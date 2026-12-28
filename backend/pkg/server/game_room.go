@@ -517,10 +517,7 @@ func (r *GameRoom) RemovePlayer(playerID string) {
 // removePlayerObject takes the player object of playerID, if it has one, out of the game, as a
 // leave does. The caller must hold simLock, and not LockObject.
 func (r *GameRoom) removePlayerObject(playerID string) {
-	// The manager keeps a nil entry for a removed object and reports it as existing, so only nil
-	// tells that it is already gone
-	playerObject, _ := r.ObjectManager.GetObject(playerID)
-	if playerObject != nil {
+	if playerObject, exists := r.ObjectManager.GetObject(playerID); exists {
 		r.removeObject(playerObject)
 	}
 }
@@ -1145,12 +1142,9 @@ func (r *GameRoom) livingPlayerPositions(exceptID string) []game_maps.Coords {
 			continue
 		}
 		obj, _ := r.ObjectManager.GetObject(id)
-		if obj == nil {
-			continue // Removed since the IDs were read
-		}
 		player, ok := obj.(*game_objects.PlayerGameObject)
 		if !ok {
-			continue
+			continue // Also when it was removed since the IDs were read
 		}
 		if x, y, alive := player.Location(); alive {
 			positions = append(positions, game_maps.Coords{X: x, Y: y})

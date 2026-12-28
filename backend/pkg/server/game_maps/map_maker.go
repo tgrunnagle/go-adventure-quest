@@ -10,8 +10,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-
-	"github.com/google/uuid"
 )
 
 type MapType string
@@ -121,6 +119,13 @@ func mergeCells(grid [][]bool) []mergedRect {
 	return rects
 }
 
+// blockID returns the ID of the block that a merged rectangle becomes. It comes from the cell of the
+// rectangle's top-left corner, which no other rectangle has, so every load of a map gives a block
+// the same ID, and saved state can refer to it.
+func blockID(r mergedRect) string {
+	return fmt.Sprintf("block-%d-%d", r.X, r.Y)
+}
+
 // rectCorners returns the pixel corner points of a merged rectangle:
 // top-left, top-right, bottom-right, bottom-left.
 func rectCorners(r mergedRect) []*geo.Point {
@@ -197,7 +202,7 @@ func CreateMapFromFile(filePath string) (*BaseMap, error) {
 	canvasX := float64(metadata.ViewSize.X) * constants.BlockSizeUnitPixels
 	canvasY := float64(metadata.ViewSize.Y) * constants.BlockSizeUnitPixels
 	for _, rect := range mergeCells(grid) {
-		id := uuid.New().String()
+		id := blockID(rect)
 		if solid, reaches := solidCorners(rect, canvasX, canvasY); reaches {
 			objects = append(objects, game_objects.NewEdgeBlockGameObject(id, rectCorners(rect), solid))
 		} else {

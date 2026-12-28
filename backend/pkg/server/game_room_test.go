@@ -1397,3 +1397,33 @@ func TestGameRoomReset_RepeatedEpisodes_NoObjectOrSubscriberGrowth(t *testing.T)
 		t.Errorf("event subscriptions after 1000 reset-and-shoot cycles = %d, want %d as after the first reset", got, wantSubscriptions)
 	}
 }
+
+// A live room is never reset, so what an arrow leaves behind would add up for as long as it runs.
+func TestGameRoom_ArrowsShotWithoutReset_NoObjectOrSubscriberGrowth(t *testing.T) {
+	t.Parallel()
+
+	room, clock := newManualClockRoom(t, nil, WithSeed(3))
+	wantObjects := room.ObjectManager.Len()
+	wantSubscriptions := room.EventManager.SubscriptionCount()
+
+	for i := range 50 {
+		arrow := placeLooseArrow(t, room, fmt.Sprintf("arrow-%d", i), 300, 200)
+		if got := room.ObjectManager.Len(); got != wantObjects+1 {
+			t.Fatalf("objects with arrow %d in the room = %d, want %d", i, got, wantObjects+1)
+		}
+		runTicks(room, clock, 16*time.Second) // Longer than a landed arrow lies
+		if inRoom(room, arrow) {
+			t.Fatalf("arrow %d is still in the room", i)
+		}
+		if object, exists := room.ObjectManager.GetObject(arrow.GetID()); exists {
+			t.Fatalf("GetObject() of removed arrow %d = %v, true, want false", i, object)
+		}
+	}
+
+	if got := room.ObjectManager.Len(); got != wantObjects {
+		t.Errorf("objects after 50 arrows came and went = %d, want %d", got, wantObjects)
+	}
+	if got := room.EventManager.SubscriptionCount(); got != wantSubscriptions {
+		t.Errorf("event subscriptions after 50 arrows came and went = %d, want %d", got, wantSubscriptions)
+	}
+}
