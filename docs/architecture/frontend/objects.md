@@ -27,6 +27,9 @@ GameObject                        # Server/client state separation
 - `setClientState()` - Updates client state
 - `changeSounds()`, `soundPlayerId()` - The sounds of a change of server state, and the player who
   causes them (see [Sounds](effects.md#sounds-soundsjs))
+- `takeTimedSounds()` - The sounds that became due by a time and that no message says, each once
+- `describe()` - The name and colour the kill feed shows for the object, null unless it is a player
+- `isBlock` - Whether `BlockLayer` draws the object, with the room
 
 **Drawn position** (`interpPosition()` in [GameObject.js](../../../frontend/public/game_objects/GameObject.js)):
 - Each server update snaps the drawn position to the server's
@@ -39,6 +42,15 @@ GameObject                        # Server/client state separation
   in constant time, since the server accepts any finite direction
 - An update without a `dir` keeps the last direction
 - Arrow sprites do not use it: they point along the exact `dir` last received
+
+## Renderers ([registry.js](../../../frontend/public/game_objects/registry.js))
+
+`RENDERERS` maps each `objectType` the server sends to the class that holds and draws it.
+`GameStateManager` looks classes up in it, or in the map its constructor gets, and otherwise uses
+only what `GameObject` defines. So a new type of object needs a class and an entry in `RENDERERS`. An
+object of a type that is not in it is logged and skipped.
+
+`player_died` also calls `onDiedAnimation()`, on an object whose `describe()` is not null.
 
 ## Individual Game Objects
 

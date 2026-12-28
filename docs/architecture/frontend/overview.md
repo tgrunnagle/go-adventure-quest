@@ -50,6 +50,7 @@ frontend/
 │   │   ├── cues.png                # Shot and catch cues: glint, break puff, ready pip, catch corners (generated)
 │   │   └── backdrop-<theme>.png    # Backdrop of each room theme (generated)
 │   └── game_objects/
+│       ├── registry.js             # RENDERERS: the class of each objectType
 │       ├── GameObject.js           # Base class with state management
 │       ├── PlayerGameObject.js     # Player rendering, cues, dash trail
 │       ├── ArrowGameObject.js      # Collectable arrows
@@ -183,7 +184,7 @@ They connect via a global singleton:
 
 | To add... | Modify |
 |-----------|--------|
-| New game object type | Create class in `public/game_objects/`, add a case to the `switch` on `objectType` in `handleGameStateUpdate()` (GameStateManager.js) |
+| New game object type | Create class in `public/game_objects/`, and add it with its `objectType` to `RENDERERS` (public/game_objects/registry.js) |
 | New WebSocket message | Add a case to the `switch` in `handleMessage()` (GameModule.js), add handler method |
 | New REST endpoint | Add function to src/Api.js |
 | New page/route | Add component to src/pages/, add a `Route` in `App` (App.js) |

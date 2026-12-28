@@ -59,6 +59,23 @@ export class GameObject {
         return [];
     }
 
+    // The names in SOUNDS of what became due by the time given and no message says, each once.
+    // Called every frame.
+    takeTimedSounds(timestamp) {
+        return [];
+    }
+
+    // The name and colour that the kill feed shows for the object, as { name, color }, or null
+    // for one that cannot kill or die
+    describe() {
+        return null;
+    }
+
+    // Whether BlockLayer draws the object, with the room and behind every other object
+    get isBlock() {
+        return false;
+    }
+
     // The ID of the player who causes this object's sounds
     soundPlayerId() {
         return this.serverState.id;
