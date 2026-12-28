@@ -20,10 +20,15 @@ const (
 	strikeRoomPx = 12.0
 	// backStepPx is how much free ground an enemy needs behind it to back away
 	backStepPx = 8.0
+	// boltRoom is how much wider than a bolt the way of a shot has to be. travel looks at places that
+	// are half a radius apart, so it can miss a corner that reaches up to 0.032 radii into the way, and
+	// the bolt itself looks at other places
+	boltRoom = 1.04
 )
 
-// think lets an enemy choose what it does in this tick, and returns the direction that it walks in.
-func (r *rules) think(a *Actor) (float64, float64) {
+// think lets an enemy choose what it does in this tick of step seconds, and returns the direction that
+// it walks in.
+func (r *rules) think(a *Actor, step float64) (float64, float64) {
 	b := a.brain
 	if a.swing != "" {
 		return 0, 0
@@ -38,7 +43,7 @@ func (r *rules) think(a *Actor) (float64, float64) {
 		b.seenX, b.seenY = b.target.x, b.target.y
 		if r.canHit(a, b.target) {
 			// Only from a target that it can hit: at a corner that is in the way it has to go nearer
-			if awayX, awayY := r.backAway(a, b.target); awayX != 0 || awayY != 0 {
+			if awayX, awayY := r.backAway(a, b.target, step); awayX != 0 || awayY != 0 {
 				a.dir = math.Atan2(-awayY, -awayX)
 				return awayX, awayY
 			}
@@ -61,21 +66,22 @@ func (r *rules) canHit(a, target *Actor) bool {
 	distance := a.distanceTo(target.x, target.y)
 	switch attack.Mechanic {
 	case MechanicShot:
-		return distance <= attack.StartPx && r.isWayFree(a, target, attack.BoltRadiusPx)
+		return distance <= attack.StartPx && r.isWayFree(a, a.x, a.y, target, attack.BoltRadiusPx*boltRoom)
 	case MechanicCharge:
-		return distance <= attack.StartPx && r.isWayFree(a, target, a.kind.RadiusPx)
+		return distance <= attack.StartPx && r.isWayFree(a, a.x, a.y, target, a.kind.RadiusPx)
 	default:
 		return distance <= a.kind.RadiusPx+attack.ReachPx+target.kind.RadiusPx-strikeRoomPx
 	}
 }
 
-// isWayFree reports whether something round can go from an actor straight on until it touches another,
-// so that an enemy does not shoot at or run into the corner that its target looks around.
-func (r *rules) isWayFree(a, target *Actor, radius float64) bool {
+// isWayFree reports whether something round can go from (x, y), where an actor is or will be, straight on
+// until it touches the target, so that an enemy does not shoot at or run into the corner that its target
+// looks around.
+func (r *rules) isWayFree(a *Actor, x, y float64, target *Actor, radius float64) bool {
 	aimX, aimY := r.aimPoint(a, target)
-	distance := max(0, a.distanceTo(aimX, aimY)-radius-target.kind.RadiusPx)
-	wayX, wayY := unit(aimX-a.x, aimY-a.y)
-	_, _, free := r.travel(a.x, a.y, radius, wayX*distance, wayY*distance)
+	distance := max(0, math.Hypot(aimX-x, aimY-y)-radius-target.kind.RadiusPx)
+	wayX, wayY := unit(aimX-x, aimY-y)
+	_, _, free := r.travel(x, y, radius, wayX*distance, wayY*distance)
 	return free
 }
 
@@ -90,14 +96,19 @@ func (r *rules) aimPoint(a, target *Actor) (float64, float64) {
 	return r.solids.Slide(target.x, target.y, a.kind.RadiusPx, 0, 0)
 }
 
-// backAway returns the direction in which an enemy goes to keep its distance from a target, or 0 if it
-// is far enough away or has no room behind it.
-func (r *rules) backAway(a, target *Actor) (float64, float64) {
+// backAway returns the direction in which an enemy goes to keep its distance from a target that it can
+// shoot at, or 0 if it is far enough away, has no room behind it or could not shoot from there. Without
+// the last it would go to and fro at a corner and never shoot.
+func (r *rules) backAway(a, target *Actor, step float64) (float64, float64) {
 	if a.distanceTo(target.x, target.y) >= a.kind.Attack.KeepAwayPx {
 		return 0, 0
 	}
 	awayX, awayY := unit(a.x-target.x, a.y-target.y)
 	if _, _, free := r.travel(a.x, a.y, a.kind.RadiusPx, awayX*backStepPx, awayY*backStepPx); !free {
+		return 0, 0
+	}
+	stepPx := a.kind.SpeedPxPerSec * step
+	if !r.isWayFree(a, a.x+awayX*stepPx, a.y+awayY*stepPx, target, a.kind.Attack.BoltRadiusPx*boltRoom) {
 		return 0, 0
 	}
 	return awayX, awayY

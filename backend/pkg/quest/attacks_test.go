@@ -488,18 +488,39 @@ func TestArcher_CornerInItsWay_GoesOnUntilItCanHit(t *testing.T) {
 	// The line between them passes the block, which is from x = 500 to 520 and ends at y = 400, but the
 	// bolt is wider
 	rows := with(empty(60, 40), 25, 19, 'B')
-	for _, heroX := range []float64{545, 600} {
+	for _, tt := range []struct{ x, y, heroX, heroY float64 }{
+		{390, 403, 545, 403},
+		{390, 403, 600, 403},
+		// A step back puts the corner in the way again
+		{420, 400, 620, 403},
+		{441, 402, 560, 403},
+		{380, 392, 545, 407},
+		{387, 389, 545, 409},
+		// The bolt only just touches the corner
+		{387, 395, 545, 409},
+		{380, 389, 545, 411},
+		{380, 395, 591, 409},
+	} {
 		room, hero := field(t, rows, "A")
 		archer := room.enemy(0)
-		room.settle(archer, 390, 403)
-		room.put(hero, heroX, 403)
+		room.settle(archer, tt.x, tt.y)
+		room.put(hero, tt.heroX, tt.heroY)
 		room.run(tick)
-		if archer.swing != "" || archer.x <= 390 {
-			t.Errorf("hero at x = %v: the archer is in %q at x = %v, want on its way past the corner", heroX, archer.swing, archer.x)
+		if archer.swing != "" || archer.x <= tt.x {
+			t.Errorf("%+v: the archer is in %q at x = %v, want on its way past the corner", tt, archer.swing, archer.x)
 		}
-		room.untilSwing(archer, SwingRecovery)
+		for range 400 {
+			if archer.swing == SwingRecovery {
+				break
+			}
+			room.run(tick)
+		}
+		if archer.swing != SwingRecovery {
+			t.Errorf("%+v: the archer at (%v, %v) never shoots", tt, archer.x, archer.y)
+			continue
+		}
 		if hits := hitsBy(room.run(500*time.Millisecond), archer); len(hits) != 1 || hero.health != Hero.MaxHealth-15 {
-			t.Errorf("hero at x = %v: %d hits, health %d: the first bolt ended at the corner", heroX, len(hits), hero.health)
+			t.Errorf("%+v: %d hits, health %d: the first bolt ended at the corner", tt, len(hits), hero.health)
 		}
 	}
 }

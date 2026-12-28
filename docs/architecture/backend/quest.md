@@ -111,7 +111,8 @@ What a charge or a bolt touches at its start but moves away from is not in its w
   the place nearest the hero where it has room to stand, so that it also reaches a hero beside a wall
   (`aimPoint()`).
 - An archer nearer than 140 px (`keepAwayPx`) to a hero that it can hit backs away. With a wall behind
-  it, it shoots from where it is (`backAway()`).
+  it, or a corner that would be in the way of its bolt from there, it shoots from where it is
+  (`backAway()`).
 - If a wall hides the hero, it goes to where it last saw it and gives up there.
 - Without a hero it goes home. It does not heal.
 
