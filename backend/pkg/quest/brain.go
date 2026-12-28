@@ -3,7 +3,8 @@ package quest
 import "math"
 
 // brain is what an enemy that follows a script knows: it waits at its home, chases a hero that it
-// sees, strikes when it is near enough, and goes home when it has lost the hero.
+// sees, attacks when that can hit, and goes home when it has lost the hero. How near it goes depends on
+// the mechanic of its attack.
 type brain struct {
 	homeX, homeY float64
 	target       *Actor
@@ -17,6 +18,8 @@ const (
 	// strikeRoomPx is how much nearer than its reach an enemy goes before it strikes, so that a hero
 	// that walks away can still be hit
 	strikeRoomPx = 12.0
+	// backStepPx is how much free ground an enemy needs behind it to back away
+	backStepPx = 8.0
 )
 
 // think lets an enemy choose what it does in this tick, and returns the direction that it walks in.
@@ -33,8 +36,11 @@ func (r *rules) think(a *Actor) (float64, float64) {
 	}
 	if r.sees(a, b.target) {
 		b.seenX, b.seenY = b.target.x, b.target.y
-		reach := a.kind.RadiusPx + a.kind.Attack.ReachPx + b.target.kind.RadiusPx - strikeRoomPx
-		if a.distanceTo(b.seenX, b.seenY) <= reach {
+		if awayX, awayY := r.backAway(a, b.target); awayX != 0 || awayY != 0 {
+			a.dir = math.Atan2(-awayY, -awayX)
+			return awayX, awayY
+		}
+		if r.canHit(a, b.target) {
 			a.dir = math.Atan2(b.seenY-a.y, b.seenX-a.x)
 			a.pressAttack()
 			return 0, 0
@@ -45,6 +51,42 @@ func (r *rules) think(a *Actor) (float64, float64) {
 		return 0, 0
 	}
 	return a.towards(b.seenX, b.seenY)
+}
+
+// canHit reports whether an enemy is where it attacks a target that it sees.
+func (r *rules) canHit(a, target *Actor) bool {
+	attack := a.kind.Attack
+	distance := a.distanceTo(target.x, target.y)
+	switch attack.Mechanic {
+	case MechanicShot:
+		return distance <= attack.StartPx && r.isWayFree(a, target, attack.BoltRadiusPx)
+	case MechanicCharge:
+		return distance <= attack.StartPx && r.isWayFree(a, target, a.kind.RadiusPx)
+	default:
+		return distance <= a.kind.RadiusPx+attack.ReachPx+target.kind.RadiusPx-strikeRoomPx
+	}
+}
+
+// isWayFree reports whether something round can go from an actor straight on until it touches another,
+// so that an enemy does not shoot at or run into the corner that its target looks around.
+func (r *rules) isWayFree(a, target *Actor, radius float64) bool {
+	distance := max(0, a.distanceTo(target.x, target.y)-radius-target.kind.RadiusPx)
+	wayX, wayY := unit(target.x-a.x, target.y-a.y)
+	_, _, free := r.travel(a.x, a.y, radius, wayX*distance, wayY*distance)
+	return free
+}
+
+// backAway returns the direction in which an enemy goes to keep its distance from a target, or 0 if it
+// is far enough away or has no room behind it.
+func (r *rules) backAway(a, target *Actor) (float64, float64) {
+	if a.distanceTo(target.x, target.y) >= a.kind.Attack.KeepAwayPx {
+		return 0, 0
+	}
+	awayX, awayY := unit(a.x-target.x, a.y-target.y)
+	if _, _, free := r.travel(a.x, a.y, a.kind.RadiusPx, awayX*backStepPx, awayY*backStepPx); !free {
+		return 0, 0
+	}
+	return awayX, awayY
 }
 
 // nearestSeen returns the nearest living hero that an enemy sees within its leash, or nil.

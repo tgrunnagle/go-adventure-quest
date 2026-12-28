@@ -36,6 +36,11 @@ type Actor struct {
 	// swing is the part of the attack that the actor is in, until swingUntil
 	swing      string
 	swingUntil time.Time
+	// chargeLeftPx is how far a charge still goes, chargeFromX and chargeFromY are where it was before
+	// this tick, and trampled is whom it has hit
+	chargeLeftPx             float64
+	chargeFromX, chargeFromY float64
+	trampled                 []*Actor
 
 	// diedAt is when the actor died, if it is dead
 	dead   bool
@@ -64,6 +69,9 @@ func newActor(id, name string, kind Kind, clock game_objects.Clock) *Actor {
 		StateMaxHealth:        kind.MaxHealth,
 		StateFaction:          string(kind.Faction),
 	})
+	if kind.ObjectType == ObjectTypeEnemy {
+		a.SetState(StateKind, kind.ID)
+	}
 	return a
 }
 
@@ -208,14 +216,26 @@ func unit(x, y float64) (float64, float64) {
 }
 
 // advanceSwing starts an attack that is due and takes a running one further. It returns whether the
-// blow falls now.
+// blow falls now, which that of a charge does in each tick of it.
 func (a *Actor) advanceSwing() bool {
 	now := a.clock.Now()
 	strikes := false
-	if a.swing == SwingWindup && !now.Before(a.swingUntil) {
+	switch {
+	case a.swing == SwingWindup && !now.Before(a.swingUntil):
 		strikes = true
+		if a.kind.Attack.Mechanic == MechanicCharge {
+			a.swing = SwingStrike
+			a.chargeLeftPx = a.kind.Attack.ChargePx()
+			a.trampled = nil
+		} else {
+			a.swing = SwingRecovery
+			a.swingUntil = a.swingUntil.Add(a.kind.Attack.Recovery)
+		}
+	case a.swing == SwingStrike && a.chargeLeftPx > 0:
+		strikes = true
+	case a.swing == SwingStrike:
 		a.swing = SwingRecovery
-		a.swingUntil = a.swingUntil.Add(a.kind.Attack.Recovery)
+		a.swingUntil = now.Add(a.kind.Attack.Recovery)
 	}
 	if a.swing == SwingRecovery && !now.Before(a.swingUntil) {
 		a.swing = ""

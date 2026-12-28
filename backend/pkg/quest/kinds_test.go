@@ -1,0 +1,87 @@
+package quest
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+// AC1.8: the numbers of the hero and each enemy, and errors that name the kind that is wrong.
+func TestKinds_DataFile(t *testing.T) {
+	t.Parallel()
+	hero, enemies, err := parseKinds(kindsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const ms = time.Millisecond
+	for _, tt := range []struct {
+		got, want Kind
+	}{
+		{hero, Kind{
+			ID: "hero", Name: "Hero", ObjectType: ObjectTypeHero, Faction: FactionHeroes,
+			MaxHealth: 100, RadiusPx: 14, SpeedPxPerSec: 170, Respawn: 3 * time.Second,
+			Attack: Attack{Mechanic: MechanicSweep, Damage: 25, Windup: 140 * ms, Recovery: 260 * ms, ReachPx: 34, HalfArcRad: 1.05},
+		}},
+		{enemies[0], Kind{
+			ID: "skeleton", Name: "Skeleton", ObjectType: ObjectTypeEnemy, Faction: FactionMonsters, Cell: 'E',
+			MaxHealth: 150, RadiusPx: 14, SpeedPxPerSec: 95, Respawn: 45 * time.Second,
+			Attack: Attack{Mechanic: MechanicSweep, Damage: 20, Windup: 450 * ms, Recovery: 650 * ms, ReachPx: 28, HalfArcRad: 0.8},
+		}},
+		{enemies[1], Kind{
+			ID: "archer", Name: "Archer", ObjectType: ObjectTypeEnemy, Faction: FactionMonsters, Cell: 'A',
+			MaxHealth: 75, RadiusPx: 14, SpeedPxPerSec: 110, Respawn: 45 * time.Second,
+			Attack: Attack{
+				Mechanic: MechanicShot, Damage: 15, Windup: 600 * ms, Recovery: 900 * ms,
+				BoltRadiusPx: 5, BoltSpeedPxPerSec: 320, BoltRangePx: 400, StartPx: 220, KeepAwayPx: 140,
+			},
+		}},
+		{enemies[2], Kind{
+			ID: "brute", Name: "Brute", ObjectType: ObjectTypeEnemy, Faction: FactionMonsters, Cell: 'R',
+			MaxHealth: 300, RadiusPx: 22, SpeedPxPerSec: 70, Respawn: 45 * time.Second,
+			Attack: Attack{
+				Mechanic: MechanicCharge, Damage: 35, Windup: 800 * ms, Recovery: 1200 * ms,
+				ChargeSpeedPxPerSec: 450, ChargeTime: 500 * ms, StartPx: 200,
+			},
+		}},
+	} {
+		if tt.got != tt.want {
+			t.Errorf("%s = %+v, want %+v", tt.want.ID, tt.got, tt.want)
+		}
+	}
+	if len(enemies) != 3 || Brute.Attack.ChargePx() != 225 {
+		t.Errorf("%d enemies and a charge of %v px, want 3 and 225", len(enemies), Brute.Attack.ChargePx())
+	}
+
+	for _, tt := range []struct {
+		name, old, new string
+		want           []string
+	}{
+		{"unknown mechanic", `"mechanic": "shot"`, `"mechanic": "spell"`, []string{`"archer"`, `"spell"`}},
+		{"no mechanic", `"mechanic": "charge", `, ``, []string{`"brute"`, "mechanic"}},
+		{"no health", `"maxHealth": 150, `, ``, []string{`"skeleton"`, "maxHealth"}},
+		{"no number of a shot", `"boltRangePx": 400,`, ``, []string{`"archer"`, "boltRangePx"}},
+		{"no number of a charge", `, "chargeMs": 500`, ``, []string{`"brute"`, "chargeMs"}},
+		{"no number of a sweep", `"reachPx": 34, `, ``, []string{`"hero"`, "reachPx"}},
+		{"negative number", `"damage": 35`, `"damage": -35`, []string{`"brute"`, "damage"}},
+		{"keeps away from where it attacks", `"keepAwayPx": 140`, `"keepAwayPx": 240`, []string{`"archer"`, "keepAwayPx"}},
+		{"cell of the blocks", `"cell": "A"`, `"cell": "B"`, []string{`"archer"`, "cell"}},
+		{"cell of another kind", `"cell": "R"`, `"cell": "A"`, []string{`"brute"`, "cell"}},
+		{"kind twice", `"kind": "brute"`, `"kind": "archer"`, []string{`"archer"`, "two"}},
+		{"misspelt number", `"radiusPx": 22`, `"radius": 22`, []string{"radius"}},
+	} {
+		changed := strings.Replace(string(kindsFile), tt.old, tt.new, 1)
+		if changed == string(kindsFile) {
+			t.Fatalf("%s: %q is not in the file", tt.name, tt.old)
+		}
+		_, _, err := parseKinds([]byte(changed))
+		if err == nil {
+			t.Errorf("%s: no error", tt.name)
+			continue
+		}
+		for _, part := range tt.want {
+			if !strings.Contains(err.Error(), part) {
+				t.Errorf("%s: the error %q does not name %s", tt.name, err, part)
+			}
+		}
+	}
+}

@@ -21,6 +21,17 @@ import (
 
 const tick = 20 * time.Millisecond
 
+// The enemies of the data file
+var Skeleton, Archer, Brute = enemyKind("skeleton"), enemyKind("archer"), enemyKind("brute")
+
+func enemyKind(id string) Kind {
+	i := slices.IndexFunc(enemyKinds, func(kind Kind) bool { return kind.ID == id })
+	if i < 0 {
+		panic("no such kind: " + id)
+	}
+	return enemyKinds[i]
+}
+
 // testRoom is a room without a server.
 type testRoom struct {
 	t       testing.TB
@@ -68,7 +79,41 @@ func (r *testRoom) Intn(n int) int                           { return r.random.I
 func (r *testRoom) Objects() []game_objects.GameObject       { return r.objects }
 func (r *testRoom) AddObject(object game_objects.GameObject) { r.objects = append(r.objects, object) }
 func (r *testRoom) ReportDeath(playerID, _ string)           { r.deaths = append(r.deaths, playerID) }
-func (r *testRoom) RemoveObject(string)                      { r.t.Fatal("the rules removed an object") }
+
+// RemoveObject takes out a bolt, the only thing that the rules may remove.
+func (r *testRoom) RemoveObject(id string) {
+	r.t.Helper()
+	i := slices.IndexFunc(r.objects, func(object game_objects.GameObject) bool { return object.GetID() == id })
+	if i < 0 {
+		r.t.Fatalf("the rules removed %s, which is not in the room", id)
+	}
+	if objectType := r.objects[i].GetObjectType(); objectType != ObjectTypeBolt {
+		r.t.Fatalf("the rules removed a %s", objectType)
+	}
+	r.objects = slices.Delete(r.objects, i, i+1)
+}
+
+// apply lets an event that makes or destroys an object do that, as the engine does.
+func (r *testRoom) apply(event *game_objects.GameEvent) {
+	r.t.Helper()
+	switch event.EventType {
+	case game_objects.EventObjectCreated:
+		r.AddObject(event.Data["object"].(game_objects.GameObject))
+	case game_objects.EventObjectDestroyed:
+		r.RemoveObject(event.Data["objectID"].(string))
+	}
+}
+
+// bolts returns the bolts that the room has.
+func (r *testRoom) bolts() []*Bolt {
+	var bolts []*Bolt
+	for _, object := range r.objects {
+		if bolt, ok := object.(*Bolt); ok {
+			bolts = append(bolts, bolt)
+		}
+	}
+	return bolts
+}
 
 func (r *testRoom) join(id string) *Actor {
 	hero := r.rules.NewPlayer(engine.Join{PlayerID: id, Name: id}).(*Actor)
@@ -99,7 +144,11 @@ func (r *testRoom) run(d time.Duration) []*game_objects.GameEvent {
 	var events []*game_objects.GameEvent
 	for range d / tick {
 		r.clock.Advance(tick)
-		events = append(events, r.rules.AfterTick(r.objects).Events...)
+		raised := r.rules.AfterTick(r.objects).Events
+		for _, event := range raised {
+			r.apply(event)
+		}
+		events = append(events, raised...)
 	}
 	return events
 }

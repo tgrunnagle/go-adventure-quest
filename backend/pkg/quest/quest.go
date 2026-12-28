@@ -23,12 +23,10 @@ const Name = "quest"
 // MapVale is the first map of the game.
 const MapVale game_maps.MapType = "vale"
 
-// The cells that a layout can have besides blocks.
+// The cells that a layout can have besides blocks and the homes of enemies, whose cells kinds.json has.
 const (
 	// cellCheckpoint is where heroes that touched it come back to life
 	cellCheckpoint = 'C'
-	// cellEnemy is the home of an enemy
-	cellEnemy = 'E'
 )
 
 //go:embed maps
