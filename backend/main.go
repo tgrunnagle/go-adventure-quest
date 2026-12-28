@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"go-ws-server/pkg/engine/server"
+	"go-ws-server/pkg/game"
 	"go-ws-server/pkg/siemexport"
 )
 
@@ -58,7 +59,7 @@ func newServer(getenv func(string) string) (*server.Server, error) {
 		server.WithPeers(getenv(server.PeersHostEnvVar), port),
 	}, limitOptions...)
 	options = append(options, siemexport.ServerOptions(getenv(siemexport.EndpointEnvVar))...)
-	srv := server.NewServer(options...)
+	srv := server.NewServer(game.Archery{}, options...)
 	if trainingStepAPIEnabled {
 		log.Printf("Training step API enabled (%s=true): stepped and accelerated rooms and POST /api/training/step are available, and the limit of %d rooms is off", server.TrainingStepAPIEnvVar, server.MaxRooms)
 	}

@@ -67,7 +67,7 @@ func TestStats_KeysSent(t *testing.T) {
 				return rr.Body.Bytes()
 			},
 			pick: func(raw map[string]json.RawMessage) json.RawMessage { return raw["playerStats"] },
-			want: []string{"deaths", "kills", "playerId", "playerName"},
+			want: []string{"playerId", "playerName", "stats"},
 		},
 	}
 	for _, tt := range tests {

@@ -79,6 +79,8 @@ type GameUpdate struct {
 	// GameMasterName is the name that the game master joined with, in every update that has
 	// GameMasterID and in no other. A spectator has no state in ObjectStates that would tell it
 	GameMasterName string `json:"gameMasterName,omitempty"`
+	// RoomState is the state of the room's rules (engine.Ruleset.RoomState), in every update
+	RoomState any `json:"roomState,omitempty"`
 	// Settings are the room's settings. Every full update of a room that is not a training room
 	// has them; other updates, and every update of a training room, leave them out
 	Settings *RoomSettings `json:"settings,omitempty"`
@@ -93,7 +95,6 @@ type RoomSettings struct {
 // TrainingStateInfo contains training-specific information for spectators
 type TrainingStateInfo struct {
 	Episode        int     `json:"episode"`        // Current training episode
-	TotalKills     int     `json:"totalKills"`     // Total kills this episode
 	ElapsedTime    float64 `json:"elapsedTime"`    // Seconds since episode start
 	TickMultiplier float64 `json:"tickMultiplier"` // Current tick speed multiplier
 }
@@ -120,8 +121,9 @@ type ErrorMessage struct {
 	Message string `json:"message"`
 }
 
-// BotAction represents a single bot action (key, click, or direction)
-type BotAction struct {
+// Action is one input of a player or of another actor that takes actions. The game says which types
+// it has and which fields they use (engine.Ruleset.ParseAction); the archery has all of these
+type Action struct {
 	Type      string  `json:"type"`                // "key", "click", or "direction"
 	Key       string  `json:"key,omitempty"`       // For key actions: W/A/S/D/SPACE
 	IsDown    bool    `json:"isDown,omitempty"`    // For key/click actions
@@ -133,7 +135,7 @@ type BotAction struct {
 
 // BotActionRequest represents a request to submit bot actions
 type BotActionRequest struct {
-	Actions []BotAction `json:"actions"`
+	Actions []Action `json:"actions"`
 }
 
 // BotActionResponse represents the response to a bot action request

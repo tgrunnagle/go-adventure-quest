@@ -217,7 +217,7 @@ func TestNewGameRoomWithTickConfig(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			room, err := NewGameRoomWithTickConfig("test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault, tt.config)
+			room, err := NewGameRoomWithTickConfig(game.Archery{}, "test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault, tt.config)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("NewGameRoomWithTickConfig() error = %v, wantErr %v", err, tt.wantErr)
 				return
@@ -235,7 +235,7 @@ func TestNewGameRoomWithTickConfig(t *testing.T) {
 }
 
 func TestTickLoopStartsAndStops(t *testing.T) {
-	room, err := NewGameRoomWithTickConfig("test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault, &TickConfig{
+	room, err := NewGameRoomWithTickConfig(game.Archery{}, "test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault, &TickConfig{
 		TickInterval: 5 * time.Millisecond, // Fast interval for quick testing
 	})
 	if err != nil {
@@ -271,7 +271,7 @@ func TestTickLoopStartsAndStops(t *testing.T) {
 }
 
 func TestTickLoopCallsCallback(t *testing.T) {
-	room, err := NewGameRoomWithTickConfig("test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault, &TickConfig{
+	room, err := NewGameRoomWithTickConfig(game.Archery{}, "test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault, &TickConfig{
 		TickInterval: 5 * time.Millisecond,
 	})
 	if err != nil {
@@ -302,7 +302,7 @@ func TestTickLoopCallsCallback(t *testing.T) {
 }
 
 func TestStopTickLoopIsIdempotent(t *testing.T) {
-	room, err := NewGameRoomWithTickConfig("test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault, nil)
+	room, err := NewGameRoomWithTickConfig(game.Archery{}, "test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault, nil)
 	if err != nil {
 		t.Fatalf("Failed to create room: %v", err)
 	}
@@ -316,7 +316,7 @@ func TestStopTickLoopIsIdempotent(t *testing.T) {
 }
 
 func TestStopTickLoopWithoutStart(t *testing.T) {
-	room, err := NewGameRoomWithTickConfig("test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault, nil)
+	room, err := NewGameRoomWithTickConfig(game.Archery{}, "test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault, nil)
 	if err != nil {
 		t.Fatalf("Failed to create room: %v", err)
 	}
@@ -326,7 +326,7 @@ func TestStopTickLoopWithoutStart(t *testing.T) {
 }
 
 func TestStartTickLoopIgnoresDoubleStart(t *testing.T) {
-	room, err := NewGameRoomWithTickConfig("test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault, &TickConfig{
+	room, err := NewGameRoomWithTickConfig(game.Archery{}, "test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault, &TickConfig{
 		TickInterval: 5 * time.Millisecond,
 	})
 	if err != nil {
@@ -422,7 +422,7 @@ func TestNewGameRoomWithTrainingConfig(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			room, err := NewGameRoomWithTrainingConfig("test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault, nil, tt.trainingOptions)
+			room, err := NewGameRoomWithTrainingConfig(game.Archery{}, "test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault, nil, tt.trainingOptions)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("NewGameRoomWithTrainingConfig() error = %v, wantErr %v", err, tt.wantErr)
 				return
@@ -443,7 +443,7 @@ func TestNewGameRoomWithTrainingConfig(t *testing.T) {
 }
 
 func TestTrainingModeKillTracking(t *testing.T) {
-	room, err := NewGameRoomWithTrainingConfig("test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault, nil, &TrainingOptions{
+	room, err := NewGameRoomWithTrainingConfig(game.Archery{}, "test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault, nil, &TrainingOptions{
 		Enabled:  true,
 		MaxKills: 5,
 	})
@@ -452,8 +452,8 @@ func TestTrainingModeKillTracking(t *testing.T) {
 	}
 
 	// Initial kill count should be 0
-	if room.GetKillCount() != 0 {
-		t.Errorf("Initial kill count should be 0, got %d", room.GetKillCount())
+	if totalKills(room) != 0 {
+		t.Errorf("Initial kill count should be 0, got %d", totalKills(room))
 	}
 
 	// Training should not be complete initially
@@ -463,9 +463,9 @@ func TestTrainingModeKillTracking(t *testing.T) {
 
 	// Increment kills
 	for i := 1; i <= 4; i++ {
-		count := room.IncrementKillCount()
-		if count != i {
-			t.Errorf("IncrementKillCount() returned %d, want %d", count, i)
+		recordDeath(room, "", "")
+		if count := totalKills(room); count != i {
+			t.Errorf("total kills %d, want %d", count, i)
 		}
 		if room.IsTrainingComplete() {
 			t.Errorf("Training should not be complete with %d kills (max is 5)", i)
@@ -473,17 +473,14 @@ func TestTrainingModeKillTracking(t *testing.T) {
 	}
 
 	// Fifth kill should complete training
-	count := room.IncrementKillCount()
-	if count != 5 {
-		t.Errorf("IncrementKillCount() returned %d, want 5", count)
-	}
+	recordDeath(room, "", "")
 	if !room.IsTrainingComplete() {
 		t.Error("Training should be complete after 5 kills")
 	}
 }
 
 func TestTrainingModeDurationTracking(t *testing.T) {
-	room, err := NewGameRoomWithTrainingConfig("test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault, nil, &TrainingOptions{
+	room, err := NewGameRoomWithTrainingConfig(game.Archery{}, "test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault, nil, &TrainingOptions{
 		Enabled:            true,
 		MaxGameDurationSec: 1, // 1 second for quick test
 	})
@@ -511,50 +508,8 @@ func TestTrainingModeDurationTracking(t *testing.T) {
 	}
 }
 
-func TestTrainingModeRespawnTime(t *testing.T) {
-	tests := []struct {
-		name               string
-		trainingOptions    *TrainingOptions
-		wantRespawnTimeSec float64
-	}{
-		{
-			name:               "No training mode",
-			trainingOptions:    nil,
-			wantRespawnTimeSec: 5.0, // Default from constants
-		},
-		{
-			name: "Training mode without instant respawn",
-			trainingOptions: &TrainingOptions{
-				Enabled:             true,
-				DisableRespawnTimer: false,
-			},
-			wantRespawnTimeSec: 5.0, // Default
-		},
-		{
-			name: "Training mode with instant respawn",
-			trainingOptions: &TrainingOptions{
-				Enabled:             true,
-				DisableRespawnTimer: true,
-			},
-			wantRespawnTimeSec: 0.0, // Instant
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			room, err := NewGameRoomWithTrainingConfig("test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault, nil, tt.trainingOptions)
-			if err != nil {
-				t.Fatalf("Failed to create room: %v", err)
-			}
-			if room.GetRespawnTimeSec() != tt.wantRespawnTimeSec {
-				t.Errorf("Room.GetRespawnTimeSec() = %v, want %v", room.GetRespawnTimeSec(), tt.wantRespawnTimeSec)
-			}
-		})
-	}
-}
-
 func TestIsTrainingModeWithNoOptions(t *testing.T) {
-	room, err := NewGameRoom("test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault)
+	room, err := NewGameRoom(game.Archery{}, "test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault)
 	if err != nil {
 		t.Fatalf("Failed to create room: %v", err)
 	}
@@ -569,7 +524,7 @@ func TestIsTrainingModeWithNoOptions(t *testing.T) {
 }
 
 func TestNewGameWithPlayerAndTrainingConfig(t *testing.T) {
-	room, player, err := NewGameWithPlayerAndTrainingConfig("test-room", "test-player", game.MapDefault, nil, &TrainingOptions{
+	room, player, err := NewGameWithPlayerAndTrainingConfig(game.Archery{}, "test-room", "test-player", game.MapDefault, nil, &TrainingOptions{
 		Enabled:             true,
 		TickMultiplier:      5.0,
 		DisableRespawnTimer: true,
@@ -595,9 +550,8 @@ func TestNewGameWithPlayerAndTrainingConfig(t *testing.T) {
 		t.Errorf("Room.TrainingOptions.MaxKills = %v, want 10", room.TrainingOptions.MaxKills)
 	}
 
-	// Verify player was added with instant respawn configuration
-	if room.GetRespawnTimeSec() != 0.0 {
-		t.Errorf("Room.GetRespawnTimeSec() = %v, want 0.0 for instant respawn", room.GetRespawnTimeSec())
+	if !room.Options().InstantRespawn {
+		t.Error("the rules are not told to respawn at once")
 	}
 }
 
@@ -605,7 +559,7 @@ func TestNewGameWithPlayerAndTrainingConfig(t *testing.T) {
 
 func TestGameRoomReset(t *testing.T) {
 	// Create a room with training mode enabled
-	room, player, err := NewGameWithPlayerAndTrainingConfig("test-room", "test-player", game.MapDefault, nil, &TrainingOptions{
+	room, player, err := NewGameWithPlayerAndTrainingConfig(game.Archery{}, "test-room", "test-player", game.MapDefault, nil, &TrainingOptions{
 		Enabled:  true,
 		MaxKills: 10,
 	})
@@ -621,12 +575,12 @@ func TestGameRoomReset(t *testing.T) {
 	playerObj := obj.(*game.PlayerGameObject)
 
 	// Increment kill count to simulate game progress
-	room.IncrementKillCount()
-	room.IncrementKillCount()
-	room.IncrementKillCount()
+	recordDeath(room, "", "")
+	recordDeath(room, "", "")
+	recordDeath(room, "", "")
 
-	if room.GetKillCount() != 3 {
-		t.Errorf("Kill count should be 3, got %d", room.GetKillCount())
+	if totalKills(room) != 3 {
+		t.Errorf("Kill count should be 3, got %d", totalKills(room))
 	}
 
 	// Modify player state to simulate gameplay (using short key names from constants)
@@ -638,8 +592,8 @@ func TestGameRoomReset(t *testing.T) {
 	room.Reset()
 
 	// Verify kill count is reset
-	if room.GetKillCount() != 0 {
-		t.Errorf("Kill count should be 0 after reset, got %d", room.GetKillCount())
+	if totalKills(room) != 0 {
+		t.Errorf("Kill count should be 0 after reset, got %d", totalKills(room))
 	}
 
 	// Verify player state is reset
@@ -675,7 +629,7 @@ func TestGameRoomReset(t *testing.T) {
 
 func TestGameRoomResetClearsNonPlayerObjects(t *testing.T) {
 	// Create a room with a player
-	room, player, err := NewGameWithPlayerAndTrainingConfig("test-room", "test-player", game.MapDefault, nil, &TrainingOptions{
+	room, player, err := NewGameWithPlayerAndTrainingConfig(game.Archery{}, "test-room", "test-player", game.MapDefault, nil, &TrainingOptions{
 		Enabled: true,
 	})
 	if err != nil {
@@ -685,7 +639,7 @@ func TestGameRoomResetClearsNonPlayerObjects(t *testing.T) {
 	// Manually add an arrow object to simulate gameplay
 	// Get the player object for the arrow's source
 	playerObj, _ := room.ObjectManager.GetObject(player.ID)
-	arrow := game.NewArrowGameObject("test-arrow", playerObj.(*game.PlayerGameObject), 400, 400, 0.5, room.wrapPosition, room.Clock())
+	arrow := game.NewArrowGameObject("test-arrow", playerObj.(*game.PlayerGameObject), 400, 400, 0.5, room.Map().WrapPosition, room.Clock())
 	room.ObjectManager.AddObject(arrow)
 
 	// Verify arrow exists
@@ -710,7 +664,7 @@ func TestGameRoomResetClearsNonPlayerObjects(t *testing.T) {
 }
 
 func TestGameRoomResetResetsTrainingStartTime(t *testing.T) {
-	room, _, err := NewGameWithPlayerAndTrainingConfig("test-room", "test-player", game.MapDefault, nil, &TrainingOptions{
+	room, _, err := NewGameWithPlayerAndTrainingConfig(game.Archery{}, "test-room", "test-player", game.MapDefault, nil, &TrainingOptions{
 		Enabled: true,
 	})
 	if err != nil {
@@ -738,7 +692,7 @@ func TestGameRoomResetResetsTrainingStartTime(t *testing.T) {
 
 func TestGameRoomResetWithSpectator(t *testing.T) {
 	// Create a room with a player
-	room, _, err := NewGameWithPlayerAndTrainingConfig("test-room", "test-player", game.MapDefault, nil, &TrainingOptions{
+	room, _, err := NewGameWithPlayerAndTrainingConfig(game.Archery{}, "test-room", "test-player", game.MapDefault, nil, &TrainingOptions{
 		Enabled: true,
 	})
 	if err != nil {
@@ -752,7 +706,7 @@ func TestGameRoomResetWithSpectator(t *testing.T) {
 	}
 
 	// Increment kill count
-	room.IncrementKillCount()
+	recordDeath(room, "", "")
 
 	// Reset the game
 	room.Reset()
@@ -780,13 +734,13 @@ func TestGameRoomResetWithSpectator(t *testing.T) {
 // Player Stats tests
 
 func TestPlayerStatsInitialization(t *testing.T) {
-	room, player, err := NewGameWithPlayerAndTrainingConfig("test-room", "test-player", game.MapDefault, nil, nil)
+	room, player, err := NewGameWithPlayerAndTrainingConfig(game.Archery{}, "test-room", "test-player", game.MapDefault, nil, nil)
 	if err != nil {
 		t.Fatalf("Failed to create room: %v", err)
 	}
 
 	// Verify player stats are initialized
-	stats, exists := room.GetPlayerStats(player.ID)
+	stats, exists := statsOf(t, room, player.ID)
 	if !exists {
 		t.Fatal("Player stats should exist after player joins")
 	}
@@ -800,7 +754,7 @@ func TestPlayerStatsInitialization(t *testing.T) {
 }
 
 func TestPlayerStatsNotInitializedForSpectators(t *testing.T) {
-	room, _, err := NewGameWithPlayerAndTrainingConfig("test-room", "test-player", game.MapDefault, nil, nil)
+	room, _, err := NewGameWithPlayerAndTrainingConfig(game.Archery{}, "test-room", "test-player", game.MapDefault, nil, nil)
 	if err != nil {
 		t.Fatalf("Failed to create room: %v", err)
 	}
@@ -812,24 +766,24 @@ func TestPlayerStatsNotInitializedForSpectators(t *testing.T) {
 	}
 
 	// Verify spectator does not have stats
-	_, exists := room.GetPlayerStats(spectator.ID)
+	_, exists := statsOf(t, room, spectator.ID)
 	if exists {
 		t.Error("Spectator should not have player stats")
 	}
 }
 
 func TestRecordKill(t *testing.T) {
-	room, player, err := NewGameWithPlayerAndTrainingConfig("test-room", "test-player", game.MapDefault, nil, nil)
+	room, player, err := NewGameWithPlayerAndTrainingConfig(game.Archery{}, "test-room", "test-player", game.MapDefault, nil, nil)
 	if err != nil {
 		t.Fatalf("Failed to create room: %v", err)
 	}
 
 	// Record some kills
-	room.RecordKill(player.ID)
-	room.RecordKill(player.ID)
-	room.RecordKill(player.ID)
+	recordDeath(room, "", player.ID)
+	recordDeath(room, "", player.ID)
+	recordDeath(room, "", player.ID)
 
-	stats, exists := room.GetPlayerStats(player.ID)
+	stats, exists := statsOf(t, room, player.ID)
 	if !exists {
 		t.Fatal("Player stats should exist")
 	}
@@ -843,16 +797,16 @@ func TestRecordKill(t *testing.T) {
 }
 
 func TestRecordDeath(t *testing.T) {
-	room, player, err := NewGameWithPlayerAndTrainingConfig("test-room", "test-player", game.MapDefault, nil, nil)
+	room, player, err := NewGameWithPlayerAndTrainingConfig(game.Archery{}, "test-room", "test-player", game.MapDefault, nil, nil)
 	if err != nil {
 		t.Fatalf("Failed to create room: %v", err)
 	}
 
 	// Record some deaths
-	room.RecordDeath(player.ID)
-	room.RecordDeath(player.ID)
+	recordDeath(room, player.ID, "")
+	recordDeath(room, player.ID, "")
 
-	stats, exists := room.GetPlayerStats(player.ID)
+	stats, exists := statsOf(t, room, player.ID)
 	if !exists {
 		t.Fatal("Player stats should exist")
 	}
@@ -866,7 +820,7 @@ func TestRecordDeath(t *testing.T) {
 }
 
 func TestRecordKillAndDeathForMultiplePlayers(t *testing.T) {
-	room, player1, err := NewGameWithPlayerAndTrainingConfig("test-room", "player1", game.MapDefault, nil, nil)
+	room, player1, err := NewGameWithPlayerAndTrainingConfig(game.Archery{}, "test-room", "player1", game.MapDefault, nil, nil)
 	if err != nil {
 		t.Fatalf("Failed to create room: %v", err)
 	}
@@ -878,15 +832,15 @@ func TestRecordKillAndDeathForMultiplePlayers(t *testing.T) {
 	}
 
 	// Simulate player1 killing player2
-	room.RecordKill(player1.ID)
-	room.RecordDeath(player2.ID)
+	recordDeath(room, "", player1.ID)
+	recordDeath(room, player2.ID, "")
 
 	// Simulate player2 killing player1
-	room.RecordKill(player2.ID)
-	room.RecordDeath(player1.ID)
+	recordDeath(room, "", player2.ID)
+	recordDeath(room, player1.ID, "")
 
 	// Check player1 stats
-	stats1, exists := room.GetPlayerStats(player1.ID)
+	stats1, exists := statsOf(t, room, player1.ID)
 	if !exists {
 		t.Fatal("Player1 stats should exist")
 	}
@@ -898,7 +852,7 @@ func TestRecordKillAndDeathForMultiplePlayers(t *testing.T) {
 	}
 
 	// Check player2 stats
-	stats2, exists := room.GetPlayerStats(player2.ID)
+	stats2, exists := statsOf(t, room, player2.ID)
 	if !exists {
 		t.Fatal("Player2 stats should exist")
 	}
@@ -910,8 +864,8 @@ func TestRecordKillAndDeathForMultiplePlayers(t *testing.T) {
 	}
 }
 
-func TestGetAllPlayerStats(t *testing.T) {
-	room, player1, err := NewGameWithPlayerAndTrainingConfig("test-room", "player1", game.MapDefault, nil, nil)
+func TestStats_AllPlayers(t *testing.T) {
+	room, player1, err := NewGameWithPlayerAndTrainingConfig(game.Archery{}, "test-room", "player1", game.MapDefault, nil, nil)
 	if err != nil {
 		t.Fatalf("Failed to create room: %v", err)
 	}
@@ -923,13 +877,13 @@ func TestGetAllPlayerStats(t *testing.T) {
 	}
 
 	// Record some stats
-	room.RecordKill(player1.ID)
-	room.RecordKill(player1.ID)
-	room.RecordDeath(player2.ID)
-	room.RecordDeath(player2.ID)
+	recordDeath(room, "", player1.ID)
+	recordDeath(room, "", player1.ID)
+	recordDeath(room, player2.ID, "")
+	recordDeath(room, player2.ID, "")
 
 	// Get all stats
-	allStats := room.GetAllPlayerStats()
+	allStats := room.Stats()
 
 	if len(allStats) != 2 {
 		t.Errorf("Expected 2 player stats, got %d", len(allStats))
@@ -939,8 +893,8 @@ func TestGetAllPlayerStats(t *testing.T) {
 	if stats, exists := allStats[player1.ID]; !exists {
 		t.Error("Player1 stats should exist in all stats")
 	} else {
-		if stats.Kills != 2 {
-			t.Errorf("Player1 kills should be 2, got %d", stats.Kills)
+		if stats["kills"] != 2 {
+			t.Errorf("Player1 kills should be 2, got %v", stats["kills"])
 		}
 	}
 
@@ -948,31 +902,31 @@ func TestGetAllPlayerStats(t *testing.T) {
 	if stats, exists := allStats[player2.ID]; !exists {
 		t.Error("Player2 stats should exist in all stats")
 	} else {
-		if stats.Deaths != 2 {
-			t.Errorf("Player2 deaths should be 2, got %d", stats.Deaths)
+		if stats["deaths"] != 2 {
+			t.Errorf("Player2 deaths should be 2, got %v", stats["deaths"])
 		}
 	}
 }
 
-func TestGetAllPlayerStatsReturnsCopy(t *testing.T) {
-	room, player, err := NewGameWithPlayerAndTrainingConfig("test-room", "test-player", game.MapDefault, nil, nil)
+func TestStats_ReturnsCopy(t *testing.T) {
+	room, player, err := NewGameWithPlayerAndTrainingConfig(game.Archery{}, "test-room", "test-player", game.MapDefault, nil, nil)
 	if err != nil {
 		t.Fatalf("Failed to create room: %v", err)
 	}
 
 	// Get stats and modify the returned copy
-	allStats := room.GetAllPlayerStats()
-	allStats[player.ID].Kills = 999
+	allStats := room.Stats()
+	allStats[player.ID]["kills"] = 999
 
 	// Verify original stats are unchanged
-	stats, _ := room.GetPlayerStats(player.ID)
+	stats, _ := statsOf(t, room, player.ID)
 	if stats.Kills != 0 {
 		t.Errorf("Original stats should be unchanged, got kills=%d", stats.Kills)
 	}
 }
 
 func TestPlayerStatsResetOnGameReset(t *testing.T) {
-	room, player1, err := NewGameWithPlayerAndTrainingConfig("test-room", "player1", game.MapDefault, nil, &TrainingOptions{
+	room, player1, err := NewGameWithPlayerAndTrainingConfig(game.Archery{}, "test-room", "player1", game.MapDefault, nil, &TrainingOptions{
 		Enabled: true,
 	})
 	if err != nil {
@@ -986,16 +940,16 @@ func TestPlayerStatsResetOnGameReset(t *testing.T) {
 	}
 
 	// Record some stats
-	room.RecordKill(player1.ID)
-	room.RecordKill(player1.ID)
-	room.RecordDeath(player1.ID)
-	room.RecordKill(player2.ID)
-	room.RecordDeath(player2.ID)
-	room.RecordDeath(player2.ID)
+	recordDeath(room, "", player1.ID)
+	recordDeath(room, "", player1.ID)
+	recordDeath(room, player1.ID, "")
+	recordDeath(room, "", player2.ID)
+	recordDeath(room, player2.ID, "")
+	recordDeath(room, player2.ID, "")
 
 	// Verify stats before reset
-	stats1Before, _ := room.GetPlayerStats(player1.ID)
-	stats2Before, _ := room.GetPlayerStats(player2.ID)
+	stats1Before, _ := statsOf(t, room, player1.ID)
+	stats2Before, _ := statsOf(t, room, player2.ID)
 	if stats1Before.Kills != 2 || stats1Before.Deaths != 1 {
 		t.Errorf("Player1 stats before reset should be kills=2 deaths=1, got kills=%d deaths=%d", stats1Before.Kills, stats1Before.Deaths)
 	}
@@ -1007,8 +961,8 @@ func TestPlayerStatsResetOnGameReset(t *testing.T) {
 	room.Reset()
 
 	// Verify stats are reset
-	stats1After, _ := room.GetPlayerStats(player1.ID)
-	stats2After, _ := room.GetPlayerStats(player2.ID)
+	stats1After, _ := statsOf(t, room, player1.ID)
+	stats2After, _ := statsOf(t, room, player2.ID)
 
 	if stats1After.Kills != 0 || stats1After.Deaths != 0 {
 		t.Errorf("Player1 stats after reset should be 0, got kills=%d deaths=%d", stats1After.Kills, stats1After.Deaths)
@@ -1019,32 +973,32 @@ func TestPlayerStatsResetOnGameReset(t *testing.T) {
 }
 
 func TestRecordKillForNonexistentPlayer(t *testing.T) {
-	room, _, err := NewGameWithPlayerAndTrainingConfig("test-room", "test-player", game.MapDefault, nil, nil)
+	room, _, err := NewGameWithPlayerAndTrainingConfig(game.Archery{}, "test-room", "test-player", game.MapDefault, nil, nil)
 	if err != nil {
 		t.Fatalf("Failed to create room: %v", err)
 	}
 
 	// Should not panic when recording kill for nonexistent player
-	room.RecordKill("nonexistent-player-id")
+	recordDeath(room, "", "nonexistent-player-id")
 
 	// Verify no stats created for nonexistent player
-	_, exists := room.GetPlayerStats("nonexistent-player-id")
+	_, exists := statsOf(t, room, "nonexistent-player-id")
 	if exists {
 		t.Error("Stats should not be created for nonexistent player")
 	}
 }
 
 func TestRecordDeathForNonexistentPlayer(t *testing.T) {
-	room, _, err := NewGameWithPlayerAndTrainingConfig("test-room", "test-player", game.MapDefault, nil, nil)
+	room, _, err := NewGameWithPlayerAndTrainingConfig(game.Archery{}, "test-room", "test-player", game.MapDefault, nil, nil)
 	if err != nil {
 		t.Fatalf("Failed to create room: %v", err)
 	}
 
 	// Should not panic when recording death for nonexistent player
-	room.RecordDeath("nonexistent-player-id")
+	recordDeath(room, "nonexistent-player-id", "")
 
 	// Verify no stats created for nonexistent player
-	_, exists := room.GetPlayerStats("nonexistent-player-id")
+	_, exists := statsOf(t, room, "nonexistent-player-id")
 	if exists {
 		t.Error("Stats should not be created for nonexistent player")
 	}
@@ -1054,7 +1008,7 @@ func TestRecordDeathForNonexistentPlayer(t *testing.T) {
 
 func TestSpectatorThrottler_NoThrottlingForNormalRoom(t *testing.T) {
 	// Create a room without training mode
-	room, err := NewGameRoom("test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault)
+	room, err := NewGameRoom(game.Archery{}, "test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault)
 	if err != nil {
 		t.Fatalf("Failed to create room: %v", err)
 	}
@@ -1069,7 +1023,7 @@ func TestSpectatorThrottler_NoThrottlingForNormalRoom(t *testing.T) {
 
 func TestSpectatorThrottler_NoThrottlingFor1xSpeed(t *testing.T) {
 	// Create a training room with 1x speed (no acceleration)
-	room, err := NewGameRoomWithTrainingConfig("test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault, nil, &TrainingOptions{
+	room, err := NewGameRoomWithTrainingConfig(game.Archery{}, "test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault, nil, &TrainingOptions{
 		Enabled:        true,
 		TickMultiplier: 1.0,
 	})
@@ -1087,7 +1041,7 @@ func TestSpectatorThrottler_NoThrottlingFor1xSpeed(t *testing.T) {
 
 func TestSpectatorThrottler_ThrottlesAcceleratedTraining(t *testing.T) {
 	// Create a training room with 10x speed
-	room, err := NewGameRoomWithTrainingConfig("test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault, nil, &TrainingOptions{
+	room, err := NewGameRoomWithTrainingConfig(game.Archery{}, "test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault, nil, &TrainingOptions{
 		Enabled:        true,
 		TickMultiplier: 10.0,
 	})
@@ -1115,7 +1069,7 @@ func TestSpectatorThrottler_ThrottlesAcceleratedTraining(t *testing.T) {
 
 func TestSpectatorThrottler_AllowsUpdateAfterMinInterval(t *testing.T) {
 	// Create a training room with 10x speed
-	room, err := NewGameRoomWithTrainingConfig("test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault, nil, &TrainingOptions{
+	room, err := NewGameRoomWithTrainingConfig(game.Archery{}, "test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault, nil, &TrainingOptions{
 		Enabled:        true,
 		TickMultiplier: 10.0,
 	})
@@ -1139,7 +1093,7 @@ func TestSpectatorThrottler_AllowsUpdateAfterMinInterval(t *testing.T) {
 
 func TestSpectatorCountAndPlayerCount(t *testing.T) {
 	// Create a room with a player
-	room, player1, err := NewGameWithPlayerAndTrainingConfig("test-room", "player1", game.MapDefault, nil, &TrainingOptions{
+	room, player1, err := NewGameWithPlayerAndTrainingConfig(game.Archery{}, "test-room", "player1", game.MapDefault, nil, &TrainingOptions{
 		Enabled: true,
 	})
 	if err != nil {
@@ -1223,7 +1177,7 @@ const (
 // newEmptyRoom builds a room with no players.
 func newEmptyRoom(t *testing.T) *GameRoom {
 	t.Helper()
-	room, err := NewGameRoomWithTrainingConfig("room-id", "room", "PASSWORD", "ABCD", game.MapDefault, nil, nil)
+	room, err := NewGameRoomWithTrainingConfig(game.Archery{}, "room-id", "room", "PASSWORD", "ABCD", game.MapDefault, nil, nil)
 	if err != nil {
 		t.Fatalf("Failed to create room: %v", err)
 	}
@@ -1269,7 +1223,7 @@ func TestAddPlayer_ConcurrentJoins_AddsEveryPlayer(t *testing.T) {
 		if got := room.GetPlayerCount(); got != concurrentJoinsPerRun {
 			t.Fatalf("GetPlayerCount() = %d, want %d", got, concurrentJoinsPerRun)
 		}
-		if got := len(room.ObjectManager.GetPlayerIDs()); got != concurrentJoinsPerRun {
+		if got := len(playersOf(room)); got != concurrentJoinsPerRun {
 			t.Fatalf("room has %d player objects, want %d", got, concurrentJoinsPerRun)
 		}
 	}
@@ -1298,7 +1252,7 @@ func TestAddPlayer_ConcurrentJoinsWithSameID_AddsExactlyOne(t *testing.T) {
 
 func TestTrainingEpisodeCounter(t *testing.T) {
 	// Create a training room
-	room, _, err := NewGameWithPlayerAndTrainingConfig("test-room", "test-player", game.MapDefault, nil, &TrainingOptions{
+	room, _, err := NewGameWithPlayerAndTrainingConfig(game.Archery{}, "test-room", "test-player", game.MapDefault, nil, &TrainingOptions{
 		Enabled: true,
 	})
 	if err != nil {
@@ -1324,7 +1278,7 @@ func TestTrainingEpisodeCounter(t *testing.T) {
 }
 
 func TestGetRoomDuration(t *testing.T) {
-	room, _, err := NewGameWithPlayerAndTrainingConfig("test-room", "test-player", game.MapDefault, nil, &TrainingOptions{
+	room, _, err := NewGameWithPlayerAndTrainingConfig(game.Archery{}, "test-room", "test-player", game.MapDefault, nil, &TrainingOptions{
 		Enabled: true,
 	})
 	if err != nil {

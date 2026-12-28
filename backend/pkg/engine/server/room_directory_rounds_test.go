@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"go-ws-server/pkg/game"
 	"io"
 	"log"
 	"maps"
@@ -360,7 +361,7 @@ func TestRoomDirectory_LostPod_Removed(t *testing.T) {
 		var routes atomic.Pointer[http.ServeMux]
 		address, _ := fakePeer(t, func(w http.ResponseWriter, r *http.Request) { routes.Load().ServeHTTP(w, r) })
 		start := func() roomEntry {
-			server := &peerPod{Server: NewServer(WithPeers("peers.invalid", "4000"))}
+			server := &peerPod{Server: NewServer(game.Archery{}, WithPeers("peers.invalid", "4000"))}
 			mux := http.NewServeMux()
 			server.RegisterInternalRoutes(mux)
 			routes.Store(mux)

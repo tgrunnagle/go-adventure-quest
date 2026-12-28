@@ -100,8 +100,8 @@ func deathsIn(t *testing.T, result *HandleEventResult) map[string]string {
 }
 
 // stompStats returns the statistics of a player that did nothing but kill by stomping.
-func stompStats(kills int) PlayerStats {
-	return PlayerStats{Kills: kills, ActionCounts: game.ActionCounts{StompKills: kills}}
+func stompStats(kills int) game.PlayerStats {
+	return game.PlayerStats{Kills: kills, ActionCounts: game.ActionCounts{StompKills: kills}}
 }
 
 var stompRespawns = []struct {
@@ -136,7 +136,7 @@ func TestPlayerStomp_FromAbove_KillsAndBounces(t *testing.T) {
 				t.Errorf("deaths = %v, want the victim killed by the stomper", deaths)
 			}
 			assertStats(t, room, "stomper", stompStats(1))
-			assertStats(t, room, "victim", PlayerStats{Deaths: 1})
+			assertStats(t, room, "victim", game.PlayerStats{Deaths: 1})
 			if !playerDead(t, roomPlayer(t, room, "victim")) || playerDead(t, roomPlayer(t, room, "stomper")) {
 				t.Error("want the victim dead and the stomper alive")
 			}
@@ -211,7 +211,7 @@ func TestPlayerStomp_OtherContacts_NobodyDies(t *testing.T) {
 
 // playFall resets the room, puts a stomper that falls at the fastest speed gap px before
 // its contact with victim, offset px to the side, and returns their stats after 4 ticks.
-func playFall(t *testing.T, room *GameRoom, tick func() *HandleEventResult, victim stompPlayer, offset, gap float64, stomperFirst bool) (stomperStats, victimStats PlayerStats) {
+func playFall(t *testing.T, room *GameRoom, tick func() *HandleEventResult, victim stompPlayer, offset, gap float64, stomperFirst bool) (stomperStats, victimStats game.PlayerStats) {
 	t.Helper()
 	room.Reset()
 	contactHeight := math.Sqrt(contactPx*contactPx - offset*offset)
@@ -224,8 +224,8 @@ func playFall(t *testing.T, room *GameRoom, tick func() *HandleEventResult, vict
 	for range 4 {
 		tick()
 	}
-	stats := room.GetAllPlayerStats()
-	return *stats["stomper"], *stats["victim"]
+	stats := room.Stats()
+	return decodeStats(t, stats["stomper"]), decodeStats(t, stats["victim"])
 }
 
 func TestPlayerStomp_OffCentreAndOrder_SameResult(t *testing.T) {
@@ -251,7 +251,7 @@ func TestPlayerStomp_OffCentreAndOrder_SameResult(t *testing.T) {
 					travel := fastestFallTick - victim.player.dy*testTickInterval.Seconds()
 					for gap := 0.1; gap <= travel+0.1; gap += 0.5 {
 						stomperStats, victimStats := playFall(t, room, tick, victim.player, offset, gap, stomperFirst)
-						if stomperStats != stompStats(wantKills) || victimStats != (PlayerStats{Deaths: wantKills}) {
+						if stomperStats != stompStats(wantKills) || victimStats != (game.PlayerStats{Deaths: wantKills}) {
 							t.Errorf("%v px before contact: stomper %+v, victim %+v, want %d kills", gap, stomperStats, victimStats, wantKills)
 						}
 					}
@@ -683,10 +683,10 @@ func TestPlayerStomp_OneDeathOneArrow(t *testing.T) {
 				if len(deaths) != 1 || deaths["victim"] != tt.wantKiller {
 					t.Errorf("deaths = %v, want the victim killed by %s", deaths, tt.wantKiller)
 				}
-				assertStats(t, room, "victim", PlayerStats{Deaths: 1})
+				assertStats(t, room, "victim", game.PlayerStats{Deaths: 1})
 				wantStats := stompStats(1)
 				if tt.arrow {
-					wantStats = PlayerStats{Kills: 1}
+					wantStats = game.PlayerStats{Kills: 1}
 				}
 				assertStats(t, room, tt.wantKiller, wantStats)
 				wantArrows := tt.wantArrows

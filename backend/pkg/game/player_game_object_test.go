@@ -21,7 +21,6 @@ func newTestPlayer(t *testing.T, clock game_objects.Clock, respawnTimeSec float6
 	return NewPlayerGameObjectWithRespawnTime(
 		"player-1",
 		"Player 1",
-		"token-1",
 		func() (float64, float64) { return spawnX, spawnY },
 		func(x, y float64) (float64, float64) { return x, y },
 		respawnTimeSec,

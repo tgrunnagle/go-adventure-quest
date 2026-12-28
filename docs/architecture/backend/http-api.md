@@ -39,7 +39,7 @@ Handlers: [http_handlers.go](../../../backend/pkg/engine/server/http_handlers.go
 | `/api/joinGame` | POST | `HandleJoinGame` | Join existing room (see Creating and joining below) |
 | `/api/rooms/{id}/state` | GET | `HandleGetRoomState` | Get current game state |
 | `/api/rooms/{id}/reset` | POST | `HandleResetGame` | Reset game: any room that is not stepped (see Reset below) |
-| `/api/rooms/{id}/stats` | GET | `HandleGetRoomStats` | Get kill/death stats |
+| `/api/rooms/{id}/stats` | GET | `HandleGetRoomStats` | Get the statistics of each player (see [Player stats](training-step.md#training-step-api)) |
 | `/api/rooms/{id}/players/{pid}/action` | POST | `HandleBotAction` | Submit bot actions (see [Bot Action API](bot-api.md#bot-action-api)) |
 | `/api/rooms/{id}/bots` | GET | `HandleListBots` | List the room's bots of the Bot Service |
 | `/api/rooms/{id}/bots` | POST | `HandleAddBot` | Add a bot of the Bot Service (see [Bot players](bot-api.md#bot-players)) |
@@ -188,4 +188,4 @@ found or reached (see [Several Pods](concurrency.md#several-pods)).
 - [bot_lists.go](../../../backend/pkg/engine/server/bot_lists.go): `ListBotsResponse`, `BotSummary`,
   `GetBotModelsResponse` and `BotModel`
 - [types/api_types.go](../../../backend/pkg/engine/types/api_types.go): `BotActionRequest`,
-  `BotAction` and `BotActionResponse`
+  `Action` and `BotActionResponse`

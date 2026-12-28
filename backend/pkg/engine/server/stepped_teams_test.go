@@ -8,13 +8,14 @@ import (
 	"net/http"
 	"testing"
 
+	"go-ws-server/pkg/engine"
 	"go-ws-server/pkg/engine/constants"
 	"go-ws-server/pkg/game"
 )
 
 const (
-	team1 = game.Team1
-	team2 = game.Team2
+	team1 = engine.Team1
+	team2 = engine.Team2
 )
 
 // teamsOf returns the team of each player of the room.
@@ -22,7 +23,7 @@ func teamsOf(room *GameRoom) map[string]int {
 	room.simLock.Lock()
 	defer room.simLock.Unlock()
 	teams := make(map[string]int)
-	for _, player := range room.playerObjects() {
+	for _, player := range playersOf(room) {
 		teams[player.GetID()] = player.Team()
 	}
 	return teams
@@ -356,7 +357,7 @@ func TestNewGameRoom_Teams_RequireStepped(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			room, err := NewGameRoom("room-id", "room", "PASSWORD", "ABCD", game.MapDefault, tt.opts...)
+			room, err := NewGameRoom(game.Archery{}, "room-id", "room", "PASSWORD", "ABCD", game.MapDefault, tt.opts...)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("error = %v, want %v", err, tt.wantErr)
 			}

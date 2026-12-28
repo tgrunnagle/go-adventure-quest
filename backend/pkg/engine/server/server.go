@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"go-ws-server/pkg/engine"
 	"go-ws-server/pkg/engine/game_objects"
 	"go-ws-server/pkg/engine/types"
 	"go-ws-server/pkg/util"
@@ -96,6 +97,8 @@ func (c *Connection) writeLocked(message types.Message) error {
 
 // Server handles WebSocket connections and game state
 type Server struct {
+	// game is what the rooms of the server run
+	game engine.Game
 
 	// Message queue for room updates
 	gameStateUpdateQueue chan GameUpdateQueueItem
@@ -183,9 +186,10 @@ func WithLoggerProvider(provider otellog.LoggerProvider) ServerOption {
 	}
 }
 
-// NewServer creates a new game server
-func NewServer(opts ...ServerOption) *Server {
+// NewServer creates a new game server, whose rooms run game
+func NewServer(game engine.Game, opts ...ServerOption) *Server {
 	server := &Server{
+		game:                 game,
 		gameStateUpdateQueue: make(chan GameUpdateQueueItem, 100), // Buffer size of 100
 		spectatorUpdateQueue: make(chan SpectatorUpdateQueueItem, 100),
 		connectionsByRoom:    make(map[string]map[string]*Connection),
@@ -290,7 +294,7 @@ func (s *Server) handleConnection(conn *Connection) {
 				log.Printf("Error unmarshalling KeyStatus payload: %v", err)
 				continue
 			}
-			s.handleKeyStatus(conn, req)
+			s.handleAction(conn, types.Action{Type: "key", Key: req.Key, IsDown: req.IsDown})
 
 		case "ClientState":
 			var req types.ClientStateRequest
@@ -298,7 +302,7 @@ func (s *Server) handleConnection(conn *Connection) {
 				log.Printf("Error unmarshalling ClientState payload: %v", err)
 				continue
 			}
-			s.handleClientState(conn, req)
+			s.handleAction(conn, types.Action{Type: "direction", Direction: req.Direction})
 
 		case "Click":
 			var req types.PlayerClickRequest
@@ -306,7 +310,7 @@ func (s *Server) handleConnection(conn *Connection) {
 				log.Printf("Error unmarshalling ClickStatus payload: %v", err)
 				continue
 			}
-			s.handlePlayerClick(conn, req)
+			s.handleAction(conn, types.Action{Type: "click", X: req.X, Y: req.Y, IsDown: req.IsDown, Button: req.Button})
 
 		case "SetSpectator":
 			var req types.SetSpectatorRequest

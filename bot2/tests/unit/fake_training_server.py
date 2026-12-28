@@ -693,6 +693,7 @@ class FakeTrainingServer:
                 }
                 for player_id in room.kills
             },
+            "roomState": {"totalKills": sum(room.deaths.values())},
         }
 
     def _random_objects(self, room: _FakeRoom) -> dict[str, Any]:

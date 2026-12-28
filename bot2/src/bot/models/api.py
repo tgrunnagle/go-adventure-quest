@@ -5,7 +5,7 @@ This module contains Pydantic models for HTTP API interactions with the game ser
 
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 # =============================================================================
 # Map API
@@ -120,8 +120,8 @@ class JoinGameResponse(BaseModel):
 class PlayerStatsDTO(BaseModel):
     """Statistics for a player since the room's last reset.
 
-    The fields that default to 0 come only with a training step; the room
-    stats endpoint reports kills and deaths.
+    The room stats endpoint nests the statistics in `stats`; a training step
+    reports them alone.
     """
 
     model_config = ConfigDict(populate_by_name=True)
@@ -135,6 +135,13 @@ class PlayerStatsDTO(BaseModel):
     arrows_shot: int = Field(default=0, alias="arrowsShot")
     dashes: int = 0
     arrow_pickups: int = Field(default=0, alias="arrowPickups")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _unnest_stats(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "stats" in data:
+            return {**data["stats"], **data}
+        return data
 
 
 class GetRoomStatsResponse(BaseModel):

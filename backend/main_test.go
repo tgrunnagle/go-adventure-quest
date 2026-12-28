@@ -19,6 +19,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"go-ws-server/pkg/engine/server"
+	"go-ws-server/pkg/game"
 )
 
 // startTestServer serves h through newHTTPServer on a loopback listener and returns its address.
@@ -94,7 +95,7 @@ func TestNewHTTPServer_IdleWebSocketSurvivesHeaderTimeout(t *testing.T) {
 	t.Parallel()
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/ws", server.NewServer().HandleWebSocket)
+	mux.HandleFunc("/ws", server.NewServer(game.Archery{}).HandleWebSocket)
 	srv, addr := startTestServer(t, mux)
 
 	ws, resp, err := websocket.DefaultDialer.Dial("ws://"+addr+"/ws", nil)

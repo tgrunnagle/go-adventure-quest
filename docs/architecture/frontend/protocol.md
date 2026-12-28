@@ -89,7 +89,7 @@ read the states. `GameStateManager` never goes back to an older state:
 - Whether this person spectates follows the newest full update too: it does while that has no player
   object with its ID. After a lost connection the page keeps the role until the next one.
 - `Spectators` lists have a `seq` of their own, and one older than the list shown is ignored.
-- `trainingInfo` follows the newest message that carried it.
+- `trainingInfo`, with the `roomState` beside it, follows the newest message that carried it.
 - `settings` follows the newest full update; an older one is ignored. A full update without it, as
   in a training room, sets it to null.
 - A successful `RejoinGameResponse` and `reset()` start over (`startUpdateOrder()`), since another

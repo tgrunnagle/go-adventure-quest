@@ -390,7 +390,7 @@ func TestRateLimit_OpenRooms(t *testing.T) {
 		lt.take()
 
 		lt.server.beforeAddRoom = func() {
-			room, _, err := NewGameWithPlayerAndTrainingConfig("room", "player", game.MapDefault, nil, nil, withCreator(netip.MustParsePrefix(firstClient+"/32")))
+			room, _, err := NewGameWithPlayerAndTrainingConfig(game.Archery{}, "room", "player", game.MapDefault, nil, nil, withCreator(netip.MustParsePrefix(firstClient+"/32")))
 			if err != nil {
 				t.Error(err)
 				return
@@ -441,7 +441,7 @@ func TestRateLimit_BehindProxies(t *testing.T) {
 		t.Skip("macOS has no loopback address but 127.0.0.1, and this needs one for each client")
 	}
 
-	s := NewServer(WithClientLimits(2))
+	s := NewServer(game.Archery{}, WithClientLimits(2))
 	removeRooms(t, s)
 	mux := http.NewServeMux()
 	s.RegisterRoutes(mux)

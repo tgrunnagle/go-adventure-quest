@@ -22,6 +22,8 @@ advances only when the trainer steps it.
 
 - [Backend overview and directory tree](backend/overview.md): summary, tech stack, source tree,
   extension points
+- [The seam between the engine and the game](backend/ruleset.md): the `Game`, `Ruleset` and `Room`
+  interfaces, and the archery's rules
 - [Server, rooms and events](backend/rooms.md): `Server`, `GameRoom` lifecycle and tick loop,
   spawning, the event system, object management
 - [Settings and the game master](backend/game-master.md)
@@ -99,7 +101,8 @@ module's `initGame()`.
 | Add or change an HTTP endpoint | [backend/http-api.md](backend/http-api.md) | `backend/pkg/engine/server/routes.go`, `http_handlers.go` |
 | Change bot players, adding bots or the Bot Action API | [backend/bot-api.md](backend/bot-api.md) | `backend/pkg/engine/server/http_handlers.go`, `bot_lists.go` |
 | Add or change a WebSocket message | [backend/websocket.md](backend/websocket.md), [frontend/protocol.md](frontend/protocol.md) | `backend/pkg/engine/server/message_handlers.go`, `frontend/public/GameModule.js` |
-| Change how a room ticks or spawns players | [backend/rooms.md](backend/rooms.md) | `backend/pkg/engine/server/game_room.go` |
+| Change the rules of a room: actions, statistics, spawns, reset | [backend/ruleset.md](backend/ruleset.md) | `backend/pkg/engine/ruleset.go`, `backend/pkg/game/ruleset.go` |
+| Change how a room ticks | [backend/rooms.md](backend/rooms.md) | `backend/pkg/engine/server/game_room.go` |
 | Change how people switch between playing and spectating | [backend/rooms.md](backend/rooms.md#role-switch), [frontend/react-app.md](frontend/react-app.md) | `backend/pkg/engine/server/role_switch.go`, `frontend/public/GameModule.js` |
 | Change room settings or the game master | [backend/game-master.md](backend/game-master.md) | `backend/pkg/engine/server/settings.go`, `settings_handlers.go`, `game_master.go` |
 | Change player movement, shooting or catching | [backend/game-objects.md](backend/game-objects.md), [backend/arrows.md](backend/arrows.md), [backend/physics.md](backend/physics.md) | `backend/pkg/game/player_game_object.go` |
@@ -133,6 +136,8 @@ module's `initGame()`.
 
 Each term links to the section that defines it.
 
+- **Ruleset**: the rules of one room, which the game supplies and the engine calls
+  ([the seam between the engine and the game](backend/ruleset.md)).
 - **Team**: one of the two sides of a stepped room created with teams ([stepped
   rooms](backend/training-step.md#stepped-rooms)).
 - **Enemy arrow**: an arrow shot by neither the player whose view it is nor a teammate of it; the

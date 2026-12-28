@@ -13,8 +13,8 @@ var mapFiles embed.FS
 // MapDefault is the map of the game.
 const MapDefault game_maps.MapType = "default"
 
-// Maps are the maps of the game. Their files are part of the binary.
-var Maps = newMaps()
+// maps are the maps of the game. Their files are part of the binary.
+var maps = newMaps()
 
 func newMaps() *game_maps.Catalog {
 	files, err := fs.Sub(mapFiles, "maps")

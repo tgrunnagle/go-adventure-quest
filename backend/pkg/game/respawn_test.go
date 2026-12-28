@@ -134,7 +134,6 @@ func TestPlayerRespawn_ConcurrentTicks_RespawnsOnce(t *testing.T) {
 	player := NewPlayerGameObjectWithRespawnTime(
 		"player-1",
 		"Player 1",
-		"token-1",
 		func() (float64, float64) {
 			respawnLocationCalls.Add(1)
 			return testSpawnX, testSpawnY

@@ -27,34 +27,18 @@ func TestGameObjectManagerGetAllObjects_AddRemoveSequences_InsertionOrder(t *tes
 		typ    string
 	}
 	add := func(id string) op { return op{id: id, typ: game.ObjectTypeArrow} }
-	addPlayer := func(id string) op { return op{id: id, typ: game.ObjectTypePlayer} }
 	remove := func(id string) op { return op{remove: true, id: id} }
 
 	tests := []struct {
-		name       string
-		ops        []op
-		clearAfter bool
-		afterClear []op
-		want       []string
+		name string
+		ops  []op
+		want []string
 	}{
 		{name: "adds keep insertion order", ops: []op{add("a"), add("b"), add("c")}, want: []string{"a", "b", "c"}},
 		{name: "remove keeps the rest in order", ops: []op{add("a"), add("b"), add("c"), remove("b")}, want: []string{"a", "c"}},
 		{name: "re-add after remove goes to the end", ops: []op{add("a"), add("b"), add("c"), remove("a"), add("a")}, want: []string{"b", "c", "a"}},
 		{name: "replacing a live object keeps its place", ops: []op{add("a"), add("b"), add("a")}, want: []string{"a", "b"}},
 		{name: "removing an unknown or removed object is a no-op", ops: []op{add("a"), remove("x"), remove("a"), remove("a"), add("b")}, want: []string{"b"}},
-		{
-			name:       "ClearNonPlayerObjects keeps players in order",
-			ops:        []op{addPlayer("p1"), add("arrow1"), addPlayer("p2"), add("arrow2"), addPlayer("p3")},
-			clearAfter: true,
-			want:       []string{"p1", "p2", "p3"},
-		},
-		{
-			name:       "objects added after a clear go to the end",
-			ops:        []op{addPlayer("p1"), add("arrow1"), addPlayer("p2")},
-			clearAfter: true,
-			afterClear: []op{add("arrow1"), add("arrow2")},
-			want:       []string{"p1", "p2", "arrow1", "arrow2"},
-		},
 	}
 
 	apply := func(manager *GameObjectManager, ops []op) {
@@ -72,10 +56,6 @@ func TestGameObjectManagerGetAllObjects_AddRemoveSequences_InsertionOrder(t *tes
 			t.Parallel()
 			manager := NewGameObjectManager(nil)
 			apply(manager, tt.ops)
-			if tt.clearAfter {
-				manager.ClearNonPlayerObjects()
-			}
-			apply(manager, tt.afterClear)
 
 			got := manager.GetAllObjects()
 			if slices.Contains(got, nil) {

@@ -36,7 +36,7 @@ Request:
       "reset": false,
       "close": false,
       "seed": 7,
-      "actions": { "<playerId>": [ { "type": "key", "key": "D", "isDown": true } ] }
+      "actions": { "<actorId>": [ { "type": "key", "key": "D", "isDown": true } ] }
     }
   ]
 }
@@ -54,7 +54,8 @@ Response:
       "objectStates": { "<objectId>": { } },
       "playerStats": {
         "<playerId>": { "kills": 0, "deaths": 0, "stompKills": 0, "catches": 0, "arrowsShot": 0, "dashes": 0, "arrowPickups": 0 }
-      }
+      },
+      "roomState": { "totalKills": 0 }
     },
     { "roomId": "…", "errorCode": "not_found", "error": "room not found" }
   ]
@@ -66,9 +67,11 @@ order:
 1. Validate everything before changing anything. The room must exist (`not_found`). `playerToken`
    must be the token of the player who created the room, the one `POST /api/createGame` returned
    (`forbidden`); a player that joined the room cannot step it. The room must be a stepped room;
-   every key of `actions` must be a non-spectator player of the room; every action must be a valid
-   `key`, `click` or `direction` action (the [Bot Action API](bot-api.md#bot-action-api) shapes);
-   each player may send at most 16 actions; `actions` is not allowed with `reset`, `seed` only with
+   every key of `actions` must be the ID of an actor of the room, which is an object that the game
+   lets actions control ([`Ruleset.Controls()`](ruleset.md#when-the-room-calls-the-rules)): in the
+   archery a player, and never a spectator; every action must be a valid `key`, `click` or
+   `direction` action (the [Bot Action API](bot-api.md#bot-action-api) shapes); each actor may get
+   at most 16 actions; `actions` is not allowed with `reset`, `seed` only with
    `reset`, and neither of them nor `reset` with `close` (all `invalid`). A room that fails gets an
    entry with `errorCode` and `error` and is not changed.
 2. With `reset: true`, reset the room for a new episode (reseeding its random source with `seed`
@@ -76,13 +79,13 @@ order:
 3. With `close: true`, remove the room at once and advance no ticks. Its entry holds only `roomId`.
    A client that is done with its rooms closes them, so that they stop counting towards the 256
    (`SteppedVecEnv.close()` does).
-4. Otherwise apply each player's actions through the same event path as `HandleBotAction`, players
-   in the order they joined, then `ticksPerStep` times advance the room's manual clock 20 ms and
+4. Otherwise apply each actor's actions through the same event path as `HandleBotAction`, actors
+   in the order they came into the room, then `ticksPerStep` times advance the room's manual clock 20 ms and
    handle one game tick. Kills and deaths are recorded by the same code as for wall-clock rooms
    (`applyEvent` in [message_handlers.go](../../../backend/pkg/engine/server/message_handlers.go)), so
    `playerStats` covers everything that happened in the step.
 
-**Player stats:** totals since the room's last reset, which clears them. A death does not. `kills`
+**Player stats:** what [`Ruleset.Stats()`](ruleset.md#the-archerys-rules) returns, totals since the room's last reset, which clears them. A death does not. `kills`
 and `deaths` count `player_died` events. The player's game object counts the rest
 ([action_counts.go](../../../backend/pkg/game/action_counts.go)), each once, where
 the server applies the action: `stompKills` (the kills that were stomps), `catches` (arrows caught,
@@ -90,7 +93,10 @@ also when the player had no room for them), `arrowsShot` (arrows fired; a cancel
 fires none, and a dropped arrow is not shot), `dashes` (dashes started; a refused one is not) and
 `arrowPickups`. An **arrow pickup** is the player taking a loose arrow lying in the room into its
 quiver, which it does only while it holds fewer than 4 arrows; a catch is not one.
-`/api/rooms/{id}/stats` reports only `kills` and `deaths`.
+`/api/rooms/{id}/stats` reports the same numbers, as `{playerId, playerName, stats}` for each player.
+
+**Room state:** what [`Ruleset.RoomState()`](ruleset.md#the-archerys-rules) returns, as in a
+[`GameState` message](websocket.md#websocket-protocol).
 
 **Response entries:** `simTimeMs` is the room's manual clock in milliseconds. It only increases, and
 a reset does not rewind it, so it shares a time base with the `shts`, `shcd`, `dcd`, `ccd` values in
@@ -153,7 +159,7 @@ update).
 **Teams in a stepped room:** a stepped room created with `teams` has two teams, 1 and 2, so a
 training client can put a teammate beside its agent. Its creator is on team 1. Each player who joins
 goes to the team its join names (`team` on `POST /api/joinGame`), or without one to the smaller
-team, and to team 1 if both have as many (`smallerTeam()`, in `newPlayerObject`). A reset keeps
+team, and to team 1 if both have as many (`smallerTeam()`). A reset keeps
 every player's team, and each player's state carries `team` in step and reset results. Nobody
 changes teams. Nobody can harm a teammate, another player of the same team (see Harm under
 [Player](game-objects.md#player)). Training scores its episodes itself.
@@ -165,7 +171,7 @@ effect on them, and `MaxGameDurationSec` is measured on their manual clock.
 |------|----------|
 | `AsStepped()` room option, `IsStepped()` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
 | `HandleTrainingStep()`, `stepRoom()` | [http_handlers.go](../../../backend/pkg/engine/server/http_handlers.go) |
-| `getSteppedState()` (what a step result carries, in one hold of `simLock`), `isCreatorToken()` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
+| `steppedResult()` (what a step result carries, in one hold of `simLock`), `isCreatorToken()` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
 | `RoomManager.AddGameRoomBelowLimit()` (the 256 cap, and the [room limit](http-api.md#http-api)) | [room_manager.go](../../../backend/pkg/engine/server/room_manager.go) |
 
 ### Spectator Throttling

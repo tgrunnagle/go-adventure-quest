@@ -89,21 +89,10 @@ frontend/src/           React: menus, inventory, crafting, trade windows
 
 ### Backend seam
 
-The room calls one interface. The exact shape is settled in stage 2.
-
-```go
-type Ruleset interface {
-    NewPlayer(room Room, join JoinInfo) GameObject
-    ParseAction(actorID string, action Action) (*GameEvent, error)  // for a player or an enemy; WebSocket, bots and training share it
-    AfterTick(room Room, objects []GameObject) TickResult           // replaces the Resolve* chain
-    AfterEvent(room Room, event *GameEvent)                         // replaces kill and death counting
-    Reset(room Room)
-    PlayerLeft(room Room, playerID string)
-    RoomState(room Room) any                                        // replaces match, lava, settings, roomEffects in updates
-    Stats(playerID string) map[string]float64                       // replaces fixed kills/deaths/arrowsShot keys
-    IsPublicEvent(t EventType) bool                                 // replaces the hard-coded list
-}
-```
+Settled in stage 2 and described in
+[the seam between the engine and the game](../architecture/backend/ruleset.md): a `Game` supplies the
+maps and makes a `Ruleset` for each room, and the rules use the room through a narrow `Room`. The
+rooms and the network are in `engine/server`.
 
 ### Bot seam
 

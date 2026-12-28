@@ -37,13 +37,16 @@ So a client has to keep reading. One that stopped, or that vanished without clos
 connected until the buffers between it and the server are full and a write runs into the deadline.
 The server sends no pings.
 
+An input that the game does not know, such as another key, is dropped without an answer
+(`Ruleset.ParseAction()`).
+
 **Client -> Server:**
 | Type | Handler | Purpose |
 |------|---------|---------|
 | `RejoinGame` | `handleRejoinGame` | Reconnect to room, as `{roomId, playerId, playerToken}` |
-| `Key` | `handleKeyStatus` | Movement input, as `{key, isDown}`: `W`, `A`, `S`, `D` or `SPACE`, in any case |
-| `ClientState` | `handleClientState` | Aim direction in radians, as `{dir}` (the Bot Action API calls it `direction`) |
-| `Click` | `handlePlayerClick` | Mouse input for shooting and catching, as `{x, y, isDown, button}`, `button` 0 for left and 2 for right |
+| `Key` | `handleAction` | Movement input, as `{key, isDown}`: `W`, `A`, `S`, `D` or `SPACE`, in any case |
+| `ClientState` | `handleAction` | Aim direction in radians, as `{dir}` (the Bot Action API calls it `direction`) |
+| `Click` | `handleAction` | Mouse input for shooting and catching, as `{x, y, isDown, button}`, `button` 0 for left and 2 for right |
 | `SetSpectator` | `handleSetSpectator` | Make the sender a spectator or a player, as `{"isSpectator": true}` or `false`, on the same connection. Without a boolean `isSpectator`, for a role the sender has already, from a bot player and in a training or stepped room it changes nothing and gets no answer (see [Role switch](rooms.md#role-switch)) |
 | `ExitGame` | `handleExitGame` | Leave room, with the payload `{}` |
 
@@ -57,9 +60,10 @@ The server sends no pings.
 | `ErrorMessage` | `{message}`: "Room not found" or "Player not found", sent by `findRoomAndPlayer()` when a `Key`, `ClientState`, `Click`, `SetSpectator` or `ExitGame` arrives on a connection whose room or player is gone. The game client shows it to the player |
 
 **GameState:** a `GameState` message (`types.GameUpdate`) has `seq`, `simTimeMs`, `fullUpdate`,
-`objectStates`, a map from object ID to state in which `null` means the object was removed, and
-`events`, a list of `{type, data}`. A training room adds `trainingInfo`, as `{episode, totalKills,
-elapsedTime, tickMultiplier}`, and `trainingComplete` once its end conditions are met (see [Training
+`objectStates`, a map from object ID to state in which `null` means the object was removed,
+`events`, a list of `{type, data}`, and `roomState`, the state of the game's rules, which is
+`{"totalKills": 3}` in the archery (see [The archery's rules](ruleset.md#the-archerys-rules)). A
+training room adds `trainingInfo`, as `{episode, elapsedTime, tickMultiplier}`, and `trainingComplete` once its end conditions are met (see [Training
 Mode](training-step.md#training-mode)). The other fields are below.
 
 **Order of updates:** each update is sent on goroutines of its own, so a slow client does not hold

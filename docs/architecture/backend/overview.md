@@ -5,7 +5,8 @@
 >
 > **Code**: [`backend/`](../../../backend/)
 >
-> **Related**: [Server, rooms and events](rooms.md), [HTTP API](http-api.md), [WebSocket
+> **Related**: [Server, rooms and events](rooms.md), [The seam between
+> the engine and the game](ruleset.md), [HTTP API](http-api.md), [WebSocket
 > protocol](websocket.md), [Bot players and the Bot Action API](bot-api.md), [Arrows](arrows.md),
 > [Architecture index](../README.md)
 
@@ -44,6 +45,7 @@ backend/
 ├── Dockerfile                        # Container configuration
 └── pkg/
     ├── engine/                       # What any game needs
+    │   ├── ruleset.go                # Game, Ruleset and Room: the seam between the engine and a game
     │   ├── server/                   # Rooms and network
     │   │   ├── server.go             # WebSocket server, update queues, connection mgmt
     │   │   ├── game_room.go          # Room lifecycle, tick loop, training mode
@@ -80,6 +82,7 @@ backend/
     │   └── types/api_types.go        # WebSocket message types, game state DTOs
     │
     ├── game/                         # The archery game
+    │   ├── ruleset.go                # The rules of a room: joins, actions, stomps, statistics, reset
     │   ├── constants.go              # Physics, player and arrow constants, object types, state keys
     │   ├── events.go                 # The event types of the game
     │   ├── maps.go, maps/            # The game's maps: JSON metadata + layout files
@@ -107,11 +110,12 @@ backend/
 | To add... | Modify |
 |-----------|--------|
 | New game object type | Implement `GameObject` interface, add to `game/`, or to `engine/game_objects/` if any game can use it. One that a map places goes in `buildMap()` in `engine/game_maps/map_maker.go`, with a character of the layout, and in `Catalog.ViewLayout()` if the map preview should show it |
+| New rule of a room, or new action, statistic or room state | See [The seam between the engine and the game](ruleset.md) |
 | New state key of a player | Add it to `game/constants.go` |
 | New HTTP endpoint | Add handler in `http_handlers.go`, register it in `RegisterRoutes()` in `routes.go`, or for a path under `/api/rooms/{id}/` in `routeRoomRequest()` there. If it makes something without a login, count it towards a [client limit](siem-and-limits.md#client-limits) after its validation, as `HandleCreateGame` does |
 | New WebSocket message | Add type to `types/api_types.go`, handler in `message_handlers.go`, and a `case` for it in the `switch msg.Type` of `handleConnection()` in `server.go` |
 | New check of a token, password or player | Report a refusal with `reportDenied()`, as the handlers do, and list a new `operation` or `reason` in [SIEM Events](siem-and-limits.md#siem-events) |
 | New SIEM event | Add a method to `siemEvents` in `siem_events.go`, with no text from a request, and a row in [SIEM Events](siem-and-limits.md#siem-events). If a client can cause it without a login, a [client limit](siem-and-limits.md#client-limits) has to bound it |
-| New event type | Add to `game/events.go`, subscribe in relevant objects, and add it to `isExternalEvent()` if clients need it. |
+| New event type | Add to `game/events.go`, subscribe in relevant objects, and add it to `IsPublicEvent()` in `game/ruleset.go` if clients need it. |
 | New map | Add JSON + layout file to `game/maps/` (see [Maps](maps.md#maps)), with a `theme` from `ROOM_THEMES`. The shipped-map tests `TestShippedLayouts_OppositeEdgesMatch` and `TestShippedMaps_FallFromSpawnLandsOnBlock` check it. Add it to `MAP_TYPES` in bot2's [`models/scenarios.py`](../../../bot2/src/bot/models/scenarios.py): bot2's `TestMapTypes.test_match_backend` fails otherwise |
 | New physics constant | Add to `game/constants.go` |

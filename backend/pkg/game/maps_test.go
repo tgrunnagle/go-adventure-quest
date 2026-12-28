@@ -116,11 +116,11 @@ func TestShippedMaps_ThemeIsKnownToClient(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	maps, err := Maps.Metadata()
+	metadata, err := maps.Metadata()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, md := range maps {
+	for _, md := range metadata {
 		if md.Theme == "" || !strings.Contains(string(client), "\n    "+md.Theme+": {") {
 			t.Errorf("map %q has theme %q, which is not a key of ROOM_THEMES", md.MapName, md.Theme)
 		}
@@ -163,7 +163,7 @@ func TestShippedMaps_SpawnsAreClearAndAboveGround(t *testing.T) {
 func TestShippedLayouts_OppositeEdgesMatch(t *testing.T) {
 	t.Parallel()
 
-	metadata, err := Maps.Metadata()
+	metadata, err := maps.Metadata()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +181,7 @@ func TestShippedLayouts_OppositeEdgesMatch(t *testing.T) {
 					t.Fatalf("row %d has %d cells, want %d", y, len(row), md.ViewSize.X)
 				}
 			}
-			rows, err := Maps.ViewLayout(md)
+			rows, err := maps.ViewLayout(md)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -250,7 +250,6 @@ func TestMap_ConcaveCorner_PlayerStopsAtWallAndFloor(t *testing.T) {
 			player := NewPlayerGameObject(
 				"player-1",
 				"Player 1",
-				"token-1",
 				func() (float64, float64) { return tt.startX, startY },
 				func(x, y float64) (float64, float64) { return x, y },
 				clock,
@@ -289,14 +288,14 @@ func TestMap_ConcaveCorner_PlayerStopsAtWallAndFloor(t *testing.T) {
 
 func TestShippedMaps_ViewLayout_MatchesLayoutFile(t *testing.T) {
 	t.Parallel()
-	maps, err := Maps.Metadata()
+	metadata, err := maps.Metadata()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, md := range maps {
+	for _, md := range metadata {
 		t.Run(md.MapName, func(t *testing.T) {
 			t.Parallel()
-			rows, err := Maps.ViewLayout(md)
+			rows, err := maps.ViewLayout(md)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -322,14 +321,14 @@ func TestShippedMaps_ViewLayout_MatchesLayoutFile(t *testing.T) {
 func TestShippedMaps_FallFromSpawnLandsOnBlock(t *testing.T) {
 	t.Parallel()
 
-	maps, err := Maps.Metadata()
+	metadata, err := maps.Metadata()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, md := range maps {
+	for _, md := range metadata {
 		t.Run(md.MapName, func(t *testing.T) {
 			t.Parallel()
-			m, err := Maps.Load(md.MapType)
+			m, err := maps.Load(md.MapType)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"go-ws-server/pkg/game"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -182,7 +183,7 @@ func TestHandleListBots(t *testing.T) {
 
 func TestHandleListBots_CORSPreflight(t *testing.T) {
 	t.Parallel()
-	server := NewServer()
+	server := NewServer(game.Archery{})
 	mux := http.NewServeMux()
 	server.RegisterRoutes(mux)
 
@@ -240,7 +241,7 @@ func TestHandleRemoveBot_OnlyABotOfTheRoom(t *testing.T) {
 
 // Not parallel: it sets BOT_SERVICE_URL.
 func TestHandleGetBotModels(t *testing.T) {
-	server := NewServer()
+	server := NewServer(game.Archery{})
 	mux := http.NewServeMux()
 	server.RegisterRoutes(mux)
 	get := func(method string) *httptest.ResponseRecorder {
@@ -308,7 +309,7 @@ func TestHandleGetBotModels(t *testing.T) {
 
 // Not parallel: it sets BOT_SERVICE_URL.
 func TestHandleGetBotModels_Cached(t *testing.T) {
-	server := NewServer()
+	server := NewServer(game.Archery{})
 	clock := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	server.botModels.now = func() time.Time { return clock }
 	mux := http.NewServeMux()
@@ -375,7 +376,7 @@ func TestHandleGetBotModels_Cached(t *testing.T) {
 
 // Not parallel: it sets BOT_SERVICE_URL.
 func TestHandleGetBotModels_SlowBotService_OneRequestShared(t *testing.T) {
-	server := NewServer()
+	server := NewServer(game.Archery{})
 	mux := http.NewServeMux()
 	server.RegisterRoutes(mux)
 

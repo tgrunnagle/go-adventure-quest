@@ -127,7 +127,7 @@ func (l *stallableListener) Accept() (net.Conn, error) {
 // the test sends every event.
 func addRoomWithoutTicks(t *testing.T, s *Server) (*GameRoom, *ConnectedPlayer) {
 	t.Helper()
-	room, player, err := NewGameWithPlayer("room", "player", game.MapDefault)
+	room, player, err := NewGameWithPlayer(game.Archery{}, "room", "player", game.MapDefault)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func addRoomWithoutTicks(t *testing.T, s *Server) (*GameRoom, *ConnectedPlayer) 
 // write to that connection is blocked.
 func roomWithStalledConnection(t *testing.T) (*Server, string, *GameRoom) {
 	t.Helper()
-	s := NewServer()
+	s := NewServer(game.Archery{})
 	room, player := addRoomWithoutTicks(t, s)
 
 	httpServer := httptest.NewUnstartedServer(http.HandlerFunc(s.HandleWebSocket))
@@ -252,7 +252,7 @@ func TestSendSpectatorUpdate_StalledConnection_ReachesOthers(t *testing.T) {
 // drop the updates of the new one.
 func TestWriteToRoomConnection_ConnectionLeftRoom_DropsMessage(t *testing.T) {
 	t.Parallel()
-	s := NewServer()
+	s := NewServer(game.Archery{})
 	oldRoom, oldPlayer := addRoomWithoutTicks(t, s)
 	room, player := addRoomWithoutTicks(t, s)
 	httpServer := httptest.NewServer(http.HandlerFunc(s.HandleWebSocket))

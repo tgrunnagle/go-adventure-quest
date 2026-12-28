@@ -58,7 +58,7 @@ tick loop and advances only when stepped (see [Stepped Rooms](training-step.md#s
 | `GameRoom` struct | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
 | `NewGameRoomWithTrainingConfig()` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
 | `WithClock()` / `AsStepped()` / `WithSeed()` / `WithTeams()` room options | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
-| `newPlayerObject()` (the player object of a join) / `removePlayerObject()` (what a leave takes out of the game) | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
+| `removePlayerObject()` (what a leave takes out of the game) | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
 | `StartTickLoop()` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
 | `Handle()` (event processing) | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
 | `Reset()` (training episode reset) | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
@@ -72,7 +72,7 @@ tick loop and advances only when stepped (see [Stepped Rooms](training-step.md#s
 **Construction options:** `NewGameRoom`, `NewGameRoomWithTickConfig` and
 `NewGameRoomWithTrainingConfig` build wall-clock rooms. `WithClock(clock)` runs the room on a
 different sim clock (see [Extrapolation](physics.md#extrapolation)). `WithSeed(seed)` seeds the
-room's random source, which picks spawn locations (see the `spawnRand` field of `GameRoom`); without
+room's random source, which picks spawn locations (see the `random` field of `GameRoom`); without
 it the room seeds itself from real entropy. `AsStepped()` makes a stepped room on a new manual
 clock. `WithTeams()` gives a [stepped room](training-step.md#stepped-rooms) two teams. Objects
 handle an event in the order they subscribed (the map's objects first), so two rooms with the same
@@ -84,7 +84,7 @@ occupied.
 - **Occupied location**: a spawn location within 100 px (`SpawnOccupiedDistancePx`) of a living
   player other than the one spawning. The distance is direct and ignores the room wrap; positions
   are those of the players' last handled events.
-- During a reset (`restartPlayers()`) only the players it has already placed occupy a location, so
+- During a reset only the players it has already placed occupy a location, so
   after a seeded reset the spawn locations depend only on the seed, not on where players stood
   before it.
 
@@ -100,8 +100,8 @@ master](game-master.md#game-master). `setSpectator()` in
   joined as one, or switched.
 - **To spectator**: its player object goes as with a leave (`removePlayerObject()`). Its stats go
   too.
-- **To player**: it gets a new player object as with a join (`newPlayerObject()`), with no kills,
-  deaths or wins. It is dead and respawns after the usual 5 s (`StartRespawning()`), without a death
+- **To player**: it gets a new player object as with a join (`Ruleset.NewPlayer()`), with no
+  statistics. It is dead and respawns after the usual 5 s (`StartRespawning()`), without a death
   counted, so that switching twice skips no respawn. It is no join: a full room does not refuse it.
 - **Refused**, without an answer: a bot player, everybody in a training or stepped room, a person
   that has the role already, and one that has left meanwhile.
@@ -135,8 +135,8 @@ Subscription-based event model with priority queue processing.
 
 **Stomps after a tick:** objects handle a tick one after another, in the order they subscribed, so a
 check inside a player's own handler would compare a player that has moved with one that has not. So
-the room checks players against each other itself: once every object has handled a `game_tick`,
-`GameRoom.Handle()` calls `ResolveStomps`. It finds every stomp first, then kills the victims in the
+the rules check players against each other: once every object has handled a `game_tick`,
+`GameRoom.Handle()` calls `Ruleset.AfterTick()`, which calls `ResolveStomps`. It finds every stomp first, then kills the victims in the
 order they joined, then bounces the stompers that did not die themselves. The `player_died` and
 `object_created` events it returns join those of the tick, so stats and updates treat a stomp like
 any other kill. [Player](game-objects.md#player) has the rule.
@@ -145,9 +145,9 @@ any other kill. [Player](game-objects.md#player) has the rule.
 whose victim is its own killer would be a self-kill, a death and no kill, which nothing in the game
 causes now.
 
-**Events sent to clients:** `GameEventManager` passes on only the event types in
-`isExternalEvent()`: `object_created`, `object_destroyed`, `player_died`, `arrow_caught` and
-`collision`.
+**Events sent to clients:** `GameEventManager` passes on `object_created`,
+`object_destroyed` and the event types that `Ruleset.IsPublicEvent()` names: `player_died`,
+`arrow_caught` and `collision`.
 
 ## Object Management
 
@@ -155,7 +155,7 @@ causes now.
 |------|----------|
 | `GameObjectManager` struct | [object_manager.go](../../../backend/pkg/engine/server/object_manager.go) |
 | `HandleEvent()` (create/destroy) | [object_manager.go](../../../backend/pkg/engine/server/object_manager.go) |
-| `ClearNonPlayerObjects()` | [object_manager.go](../../../backend/pkg/engine/server/object_manager.go) |
+| `GetDynamicObjects()` (all but the map's) | [object_manager.go](../../../backend/pkg/engine/server/object_manager.go) |
 
 - A removed object leaves nothing behind: `GetObject(id)` returns `(nil, false)` for it, so a room
   that is never reset does not grow.

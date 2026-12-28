@@ -2,7 +2,6 @@ package server
 
 import (
 	"go-ws-server/pkg/engine/game_objects"
-	"go-ws-server/pkg/game"
 	"slices"
 	"sort"
 	"sync"
@@ -26,11 +25,15 @@ type GameEventManager struct {
 	// Map of EventType -> subscribed objects, visited in subscription order
 	subscribedObjects map[game_objects.EventType]*subscriberList
 	mutex             sync.RWMutex
+	// isPublic reports whether events of a type of the game go to the clients
+	isPublic func(game_objects.EventType) bool
 }
 
-// NewGameEventManager creates a new GameEventManager
-func NewGameEventManager() *GameEventManager {
+// NewGameEventManager creates a new GameEventManager. isPublic says which types of events go to the
+// clients, besides those of objects created and destroyed.
+func NewGameEventManager(isPublic func(game_objects.EventType) bool) *GameEventManager {
 	return &GameEventManager{
+		isPublic:          isPublic,
 		subscribedObjects: make(map[game_objects.EventType]*subscriberList),
 	}
 }
@@ -196,10 +199,10 @@ func (m *GameEventManager) Handle(
 	return result
 }
 
+// isExternalEvent reports whether an event leaves the simulation: the room handles it and sends it
+// to the clients.
 func (m *GameEventManager) isExternalEvent(event *game_objects.GameEvent) bool {
 	return event.EventType == game_objects.EventObjectCreated ||
 		event.EventType == game_objects.EventObjectDestroyed ||
-		event.EventType == game.EventPlayerDied ||
-		event.EventType == game.EventArrowCaught ||
-		event.EventType == game.EventObjectCollision
+		m.isPublic(event.EventType)
 }

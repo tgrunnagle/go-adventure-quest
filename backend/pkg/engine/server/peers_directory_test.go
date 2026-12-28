@@ -91,7 +91,7 @@ func TestPeers_CodeUsedAgain_ReachesNewRoom(t *testing.T) {
 			pods[2].roundWith(t, pods[0])
 			pods[0].roomManager.RemoveGameRoom(old.ID)
 
-			room, _, err := NewGameWithPlayer("room", "player", game.MapDefault)
+			room, _, err := NewGameWithPlayer(game.Archery{}, "room", "player", game.MapDefault)
 			if err != nil {
 				t.Fatal(err)
 			}

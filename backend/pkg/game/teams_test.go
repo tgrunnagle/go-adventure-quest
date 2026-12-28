@@ -3,6 +3,7 @@ package game
 import (
 	"testing"
 
+	"go-ws-server/pkg/engine"
 	"go-ws-server/pkg/engine/simclock"
 )
 
@@ -14,11 +15,11 @@ func TestCanHarm_Teams_SparesOnlyTeammates(t *testing.T) {
 		self, nobody             bool
 		want                     bool
 	}{
-		{name: "without teams", attackerTeam: NoTeam, victimTeam: NoTeam, want: true},
-		{name: "an opponent", attackerTeam: Team1, victimTeam: Team2, want: true},
-		{name: "a teammate", attackerTeam: Team2, victimTeam: Team2, want: false},
-		{name: "itself", attackerTeam: Team1, self: true, want: true},
-		{name: "by nobody", victimTeam: Team1, nobody: true, want: true},
+		{name: "without teams", attackerTeam: engine.NoTeam, victimTeam: engine.NoTeam, want: true},
+		{name: "an opponent", attackerTeam: engine.Team1, victimTeam: engine.Team2, want: true},
+		{name: "a teammate", attackerTeam: engine.Team2, victimTeam: engine.Team2, want: false},
+		{name: "itself", attackerTeam: engine.Team1, self: true, want: true},
+		{name: "by nobody", victimTeam: engine.Team1, nobody: true, want: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -26,10 +27,10 @@ func TestCanHarm_Teams_SparesOnlyTeammates(t *testing.T) {
 			clock := simclock.NewManualClock()
 			attacker := newTestPlayer(t, clock, 0, 100, 100)
 			victim := newTestPlayer(t, clock, 0, 200, 100)
-			if tt.attackerTeam != NoTeam {
+			if tt.attackerTeam != engine.NoTeam {
 				attacker.SetTeam(tt.attackerTeam)
 			}
-			if tt.victimTeam != NoTeam {
+			if tt.victimTeam != engine.NoTeam {
 				victim.SetTeam(tt.victimTeam)
 			}
 			switch {
@@ -51,11 +52,11 @@ func TestPlayerGameObject_SetTeam_InState(t *testing.T) {
 	if _, exists := player.GetState()[StateTeam]; exists {
 		t.Fatal("a player without a team has a team in its state")
 	}
-	player.SetTeam(Team2)
-	if got := player.GetState()[StateTeam]; got != Team2 {
-		t.Errorf("team in state = %v, want %d", got, Team2)
+	player.SetTeam(engine.Team2)
+	if got := player.GetState()[StateTeam]; got != engine.Team2 {
+		t.Errorf("team in state = %v, want %d", got, engine.Team2)
 	}
-	if got := player.Team(); got != Team2 {
-		t.Errorf("Team() = %d, want %d", got, Team2)
+	if got := player.Team(); got != engine.Team2 {
+		t.Errorf("Team() = %d, want %d", got, engine.Team2)
 	}
 }

@@ -18,7 +18,7 @@ func newManualClockRoom(t *testing.T, trainingOptions *TrainingOptions, opts ...
 	t.Helper()
 	clock := simclock.NewManualClock()
 	opts = append([]RoomOption{WithClock(clock)}, opts...)
-	room, err := NewGameRoomWithTrainingConfig("room-id", "room", "PASSWORD", "ABCD", game.MapDefault, nil, trainingOptions, opts...)
+	room, err := NewGameRoomWithTrainingConfig(game.Archery{}, "room-id", "room", "PASSWORD", "ABCD", game.MapDefault, nil, trainingOptions, opts...)
 	if err != nil {
 		t.Fatalf("Failed to create room: %v", err)
 	}
@@ -62,14 +62,14 @@ func placeArrowOnVictim(t *testing.T, room *GameRoom, killer, victim *game.Playe
 	const victimX, victimY = 400.0, 200.0
 	victim.SetState(constants.StateX, victimX)
 	victim.SetState(constants.StateY, victimY)
-	arrow := game.NewArrowGameObject("arrow-on-"+victim.GetID(), killer, victimX+100, victimY, 0.5, room.wrapPosition, room.Clock())
+	arrow := game.NewArrowGameObject("arrow-on-"+victim.GetID(), killer, victimX+100, victimY, 0.5, room.Map().WrapPosition, room.Clock())
 	arrow.SetState(constants.StateX, victimX)
 	arrow.SetState(constants.StateY, victimY)
-	room.addObject(arrow)
+	room.AddObject(arrow)
 }
 
 func isRespawnLocation(room *GameRoom, x, y float64) bool {
-	for _, loc := range room.currentMap().GetRespawnLocations() {
+	for _, loc := range room.Map().GetRespawnLocations() {
 		if loc.X == x && loc.Y == y {
 			return true
 		}
@@ -81,7 +81,7 @@ func TestIsTrainingComplete_ManualClock_UsesSimTime(t *testing.T) {
 	t.Parallel()
 
 	clock := simclock.NewManualClock()
-	room, err := NewGameRoomWithTrainingConfig("test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault, nil, &TrainingOptions{
+	room, err := NewGameRoomWithTrainingConfig(game.Archery{}, "test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault, nil, &TrainingOptions{
 		Enabled:            true,
 		MaxGameDurationSec: 60,
 	}, WithClock(clock))
@@ -164,14 +164,11 @@ func TestPlayerRespawn_ZeroRespawnTime_AliveSameTick(t *testing.T) {
 	t.Parallel()
 
 	room, _ := newManualClockRoom(t, &TrainingOptions{Enabled: true, DisableRespawnTimer: true})
-	if room.GetRespawnTimeSec() != 0 {
-		t.Fatalf("room respawn time = %v, want 0", room.GetRespawnTimeSec())
-	}
 	killer, victim := roomPlayer(t, room, "killer"), roomPlayer(t, room, "victim")
 	placeArrowOnVictim(t, room, killer, victim)
 
 	// processEvent is the server's tick path: it handles the tick and records kills and deaths.
-	NewServer().processEvent(room, roomTick(room))
+	NewServer(game.Archery{}).processEvent(room, roomTick(room))
 
 	// The clock has not moved, so the victim's current state is the state that tick produced.
 	state := victim.GetState()
@@ -184,8 +181,8 @@ func TestPlayerRespawn_ZeroRespawnTime_AliveSameTick(t *testing.T) {
 	if victim.RespawnPending() {
 		t.Error("respawn pending with a respawn time of 0")
 	}
-	victimStats, _ := room.GetPlayerStats("victim")
-	killerStats, _ := room.GetPlayerStats("killer")
+	victimStats, _ := statsOf(t, room, "victim")
+	killerStats, _ := statsOf(t, room, "killer")
 	if victimStats.Deaths != 1 || killerStats.Kills != 1 {
 		t.Errorf("victim deaths = %d, killer kills = %d, want exactly one of each", victimStats.Deaths, killerStats.Kills)
 	}
@@ -251,7 +248,7 @@ type playerSnapshot struct {
 func snapshotPlayer(t *testing.T, room *GameRoom, id string) playerSnapshot {
 	t.Helper()
 	state := roomPlayer(t, room, id).GetState()
-	stats, _ := room.GetPlayerStats(id)
+	stats, _ := statsOf(t, room, id)
 	return playerSnapshot{
 		X:          state[constants.StateX].(float64),
 		Y:          state[constants.StateY].(float64),
@@ -268,7 +265,7 @@ func TestGameRoom_SameSeedSameInputs_IdenticalTrajectories(t *testing.T) {
 	t.Parallel()
 
 	const ticks = 500
-	server := NewServer()
+	server := NewServer(game.Archery{})
 	roomA, clockA := newManualClockRoom(t, nil, WithSeed(42))
 	roomB, clockB := newManualClockRoom(t, nil, WithSeed(42))
 	for _, room := range []*GameRoom{roomA, roomB} {
@@ -317,12 +314,12 @@ func TestGameRoom_DifferentSeeds_VarySpawn(t *testing.T) {
 
 	firstSpawn := func(seed int64) (float64, float64) {
 		t.Helper()
-		room, err := NewGameRoom("room-id", "room", "PASSWORD", "ABCD", game.MapDefault, WithSeed(seed))
+		room, err := NewGameRoom(game.Archery{}, "room-id", "room", "PASSWORD", "ABCD", game.MapDefault, WithSeed(seed))
 		if err != nil {
 			t.Fatalf("Failed to create room: %v", err)
 		}
-		if len(room.currentMap().GetRespawnLocations()) < 2 {
-			t.Fatalf("map has %d respawn locations, want more than one", len(room.currentMap().GetRespawnLocations()))
+		if len(room.Map().GetRespawnLocations()) < 2 {
+			t.Fatalf("map has %d respawn locations, want more than one", len(room.Map().GetRespawnLocations()))
 		}
 		addPlayer(t, room, "player")
 		return playerXY(t, roomPlayer(t, room, "player"))
@@ -353,13 +350,13 @@ func TestNewGameRoom_DefaultConstructors_UseWallClock(t *testing.T) {
 		build func() (*GameRoom, error)
 	}{
 		{name: "NewGameRoom", build: func() (*GameRoom, error) {
-			return NewGameRoom("id", "room", "PASSWORD", "ABCD", game.MapDefault)
+			return NewGameRoom(game.Archery{}, "id", "room", "PASSWORD", "ABCD", game.MapDefault)
 		}},
 		{name: "NewGameRoomWithTickConfig", build: func() (*GameRoom, error) {
-			return NewGameRoomWithTickConfig("id", "room", "PASSWORD", "ABCD", game.MapDefault, &TickConfig{TickMultiplier: 2})
+			return NewGameRoomWithTickConfig(game.Archery{}, "id", "room", "PASSWORD", "ABCD", game.MapDefault, &TickConfig{TickMultiplier: 2})
 		}},
 		{name: "NewGameRoomWithTrainingConfig", build: func() (*GameRoom, error) {
-			return NewGameRoomWithTrainingConfig("id", "room", "PASSWORD", "ABCD", game.MapDefault, nil, &TrainingOptions{Enabled: true})
+			return NewGameRoomWithTrainingConfig(game.Archery{}, "id", "room", "PASSWORD", "ABCD", game.MapDefault, nil, &TrainingOptions{Enabled: true})
 		}},
 	}
 
@@ -380,7 +377,7 @@ func TestNewGameRoom_DefaultConstructors_UseWallClock(t *testing.T) {
 func TestNewGameRoom_NilClock_ReturnsError(t *testing.T) {
 	t.Parallel()
 
-	if _, err := NewGameRoom("id", "room", "PASSWORD", "ABCD", game.MapDefault, WithClock(nil)); err == nil {
+	if _, err := NewGameRoom(game.Archery{}, "id", "room", "PASSWORD", "ABCD", game.MapDefault, WithClock(nil)); err == nil {
 		t.Error("NewGameRoom with a nil clock returned no error")
 	}
 }
@@ -389,7 +386,7 @@ func TestGameRoomHandle_ManualClock_ShotArrowUsesRoomClock(t *testing.T) {
 	t.Parallel()
 
 	clock := simclock.NewManualClock()
-	room, err := NewGameRoom("room-id", "room", "PASSWORD", "ABCD", game.MapDefault, WithClock(clock))
+	room, err := NewGameRoom(game.Archery{}, "room-id", "room", "PASSWORD", "ABCD", game.MapDefault, WithClock(clock))
 	if err != nil {
 		t.Fatalf("Failed to create room: %v", err)
 	}

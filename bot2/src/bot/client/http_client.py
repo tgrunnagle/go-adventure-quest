@@ -318,7 +318,7 @@ class GameHTTPClient:
         )
 
     async def get_game_stats(self, room_id: str) -> dict[str, PlayerStatsDTO]:
-        """Get kill/death statistics for the room.
+        """Get the statistics of the players of the room.
 
         Args:
             room_id: The room ID to get stats for.

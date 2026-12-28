@@ -59,6 +59,6 @@ func TestPlayerCatch_SendsOneEvent(t *testing.T) {
 	if obj, _ := room.ObjectManager.GetObject("arrow"); obj != nil {
 		t.Error("the caught arrow is still in the room")
 	}
-	assertStats(t, room, "victim", PlayerStats{ActionCounts: game.ActionCounts{Catches: 1}})
-	assertStats(t, room, "killer", PlayerStats{})
+	assertStats(t, room, "victim", game.PlayerStats{ActionCounts: game.ActionCounts{Catches: 1}})
+	assertStats(t, room, "killer", game.PlayerStats{})
 }

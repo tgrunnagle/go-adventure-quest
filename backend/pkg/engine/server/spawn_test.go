@@ -85,7 +85,7 @@ func TestGameRoomReset_SeededSpawn_IgnoresHistory(t *testing.T) {
 			t.Fatal("victim alive after the arrow hit")
 		}
 		clock.Advance(time.Second)
-		locations := played.currentMap().GetRespawnLocations()
+		locations := played.Map().GetRespawnLocations()
 		location := locations[int(seed)%len(locations)]
 		placePlayer(played, killer, location.X, location.Y)
 		played.reset(&seed)
@@ -104,7 +104,7 @@ func TestGameRoomReset_SeededSpawn_IgnoresHistory(t *testing.T) {
 func respawnWithKillerAt(t *testing.T, trainingOptions *TrainingOptions, seed int64, killerAt int) (got, free game_maps.Coords) {
 	t.Helper()
 	room, clock := newManualClockRoom(t, trainingOptions, WithSeed(seed))
-	locations := room.currentMap().GetRespawnLocations()
+	locations := room.Map().GetRespawnLocations()
 	if len(locations) != 2 {
 		t.Fatalf("default map has %d spawn locations, want 2", len(locations))
 	}
@@ -114,11 +114,11 @@ func respawnWithKillerAt(t *testing.T, trainingOptions *TrainingOptions, seed in
 	placePlayer(room, killer, occupied.X, occupied.Y)
 	placeArrowOnVictim(t, room, killer, victim)
 	room.Handle([]*game_objects.GameEvent{roomTick(room)})
-	if respawnSec := room.GetRespawnTimeSec(); respawnSec > 0 {
+	if !room.Options().InstantRespawn {
 		if !playerDead(t, victim) {
 			t.Fatal("victim alive after the arrow hit")
 		}
-		clock.Advance(time.Duration(respawnSec * float64(time.Second)))
+		clock.Advance(game.PlayerRespawnTimeSec * time.Second)
 		// The killer is still there when the victim comes back.
 		placePlayer(room, killer, occupied.X, occupied.Y)
 		room.Handle([]*game_objects.GameEvent{roomTick(room)})
@@ -173,7 +173,7 @@ func TestGameRoom_DeadPlayer_DoesNotOccupyLocation(t *testing.T) {
 
 	for seed := range int64(spawnTestSeeds) {
 		room, _ := newManualClockRoom(t, nil, WithSeed(seed))
-		locations := room.currentMap().GetRespawnLocations()
+		locations := room.Map().GetRespawnLocations()
 		killer, victim := roomPlayer(t, room, "killer"), roomPlayer(t, room, "victim")
 		placePlayer(room, killer, locations[0].X, locations[0].Y)
 		placePlayer(room, victim, locations[1].X, locations[1].Y)
@@ -183,46 +183,6 @@ func TestGameRoom_DeadPlayer_DoesNotOccupyLocation(t *testing.T) {
 		if got := playerSpawn(t, room, "third"); got != *locations[0] {
 			t.Errorf("seed %d: third player spawned at %+v, want the dead player's location %+v", seed, got, *locations[0])
 		}
-	}
-}
-
-func TestGameRoomSpawnLocation_OccupantDistance_DecidesFreeLocations(t *testing.T) {
-	t.Parallel()
-
-	room, err := NewGameRoom("room-id", "room", "PASSWORD", "ABCD", game.MapDefault, WithSeed(1))
-	if err != nil {
-		t.Fatalf("Failed to create room: %v", err)
-	}
-	left, right := *room.currentMap().GetRespawnLocations()[0], *room.currentMap().GetRespawnLocations()[1]
-
-	tests := []struct {
-		name      string
-		occupants []game_maps.Coords
-		want      []game_maps.Coords
-	}{
-		{name: "no occupants", want: []game_maps.Coords{left, right}},
-		{name: "occupant at 100 px", occupants: []game_maps.Coords{{X: left.X + 60, Y: left.Y + 80}}, want: []game_maps.Coords{right}},
-		{name: "occupant past 100 px", occupants: []game_maps.Coords{{X: left.X + 60, Y: left.Y + 81}}, want: []game_maps.Coords{left, right}},
-		{name: "both occupied", occupants: []game_maps.Coords{left, right}, want: []game_maps.Coords{left, right}},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			drawn := make(map[game_maps.Coords]bool)
-			for range spawnTestSeeds {
-				x, y := room.spawnLocation(tt.occupants)
-				drawn[game_maps.Coords{X: x, Y: y}] = true
-			}
-			if len(drawn) != len(tt.want) {
-				t.Errorf("drew %v, want %v", drawn, tt.want)
-			}
-			for _, location := range tt.want {
-				if !drawn[location] {
-					t.Errorf("never drew %+v", location)
-				}
-			}
-		})
 	}
 }
 

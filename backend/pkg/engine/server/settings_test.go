@@ -260,7 +260,7 @@ func TestFullUpdate_Settings(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			room, err := NewGameRoomWithTrainingConfig("room-id", "room", "PASSWORD", "ABCD", game.MapDefault, nil, tt.training, tt.opts...)
+			room, err := NewGameRoomWithTrainingConfig(game.Archery{}, "room-id", "room", "PASSWORD", "ABCD", game.MapDefault, nil, tt.training, tt.opts...)
 			if err != nil {
 				t.Fatal(err)
 			}
