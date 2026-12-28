@@ -155,16 +155,13 @@ update).
 - **Ticks per step**: N above, 1 to 50 per request. It sets how often an agent decides: 4 ticks is
   80 ms of sim time, 12.5 decisions per sim second.
 
-**Teams in a stepped room:** a stepped room created with `teams` has two [teams](matches.md#matches)
-and no rounds, so a training client can put a teammate beside its agent. Its creator is on team 1.
-Each player who joins goes to the team its join names (`team` on `POST /api/joinGame`), or without
-one to the smaller team, and to team 1 if both have as many (`smallerTeam()`, in `newPlayerObject`). A
-reset keeps every player's team, and each player's state carries `team` in step and reset results.
-Nobody switches or is moved: `setTeamLocked()` refuses every change of team in a stepped room, so a
-player's `SwitchTeam` is dropped as any refused switch is, and the game master's move answers 409
-"Teams are fixed in a training room". Nobody can harm a teammate, by the one rule of every room with
-teams (see Harm under [Player](game-objects.md#player)). Training scores its episodes itself, so the
-room has no team win.
+**Teams in a stepped room:** a stepped room created with `teams` has two teams, 1 and 2, so a
+training client can put a teammate beside its agent. Its creator is on team 1. Each player who joins
+goes to the team its join names (`team` on `POST /api/joinGame`), or without one to the smaller
+team, and to team 1 if both have as many (`smallerTeam()`, in `newPlayerObject`). A reset keeps
+every player's team, and each player's state carries `team` in step and reset results. Nobody
+changes teams. Nobody can harm a teammate, another player of the same team (see Harm under
+[Player](game-objects.md#player)). Training scores its episodes itself.
 
 Stepped rooms run as fast as they are stepped, independent of real time. `TickMultiplier` has no
 effect on them, and `MaxGameDurationSec` is measured on their manual clock.

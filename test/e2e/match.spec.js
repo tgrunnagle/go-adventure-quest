@@ -218,9 +218,9 @@ async function fillNames(page) {
   await page.getByLabel('Your Name').fill('Alice');
 }
 
-test('the create form keeps Room Name, Your Name, Select Map, First to and Teams, and the rest is in the window of advanced options', async ({ page }) => {
+test('the create form keeps Room Name, Your Name, Select Map and First to, and the rest is in the window of advanced options', async ({ page }) => {
   await openCreateForm(page);
-  for (const field of ['Room Name', 'Your Name', 'Select Map', 'First to', 'Teams']) await expect(page.getByLabel(field)).toBeVisible();
+  for (const field of ['Room Name', 'Your Name', 'Select Map', 'First to']) await expect(page.getByLabel(field)).toBeVisible();
   for (const field of MATCH_ONLY) await expect(page.getByLabel(field)).toHaveCount(0);
   await expect(advancedOptions(page)).toHaveCount(0);
   const open = page.getByRole('button', { name: 'Advanced options' });
@@ -242,7 +242,7 @@ test('with no change in the window of advanced options the create form sends the
   await expect(summary(page)).toHaveText('Default settings');
   expect(await startedRequest(page)).toEqual({
     playerName: 'Alice', roomName: 'Browser test', mapType: 'tower_1', roundsToWin: 5,
-    mapRotation: true, suddenDeath: false, teams: false,
+    mapRotation: true, suddenDeath: false,
   });
 });
 
@@ -256,7 +256,7 @@ test('unticking awards sends them as disabledFeatures, and with sudden death the
   await expect(summary(page)).toHaveText('2 settings changed');
   expect(await startedRequest(page)).toEqual({
     playerName: 'Alice', roomName: 'Browser test', mapType: 'tower_1', roundsToWin: 5,
-    mapRotation: true, suddenDeath: true, teams: false,
+    mapRotation: true, suddenDeath: true,
     disabledFeatures: ['awards'],
   });
 });
@@ -292,7 +292,7 @@ test('in free play the settings of a match are disabled and not sent, and come b
   await page.getByLabel('First to').selectOption('Free play (no rounds)');
   expect(await startedRequest(page)).toEqual({
     playerName: 'Alice', roomName: 'Browser test', mapType: 'tower_1', roundsToWin: 0,
-    mapRotation: false, suddenDeath: false, teams: false,
+    mapRotation: false, suddenDeath: false,
   });
 });
 

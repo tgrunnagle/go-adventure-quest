@@ -76,7 +76,7 @@ class BaseBot(ABC):
     def get_enemies(self) -> list[PlayerState]:
         """Get list of enemy player states (alive only).
 
-        In a match with teams a teammate is no enemy: nobody can harm one.
+        In a room with teams a teammate is no enemy: nobody can harm one.
 
         Returns:
             List of PlayerState objects for all alive enemy players.

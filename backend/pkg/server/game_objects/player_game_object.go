@@ -30,9 +30,8 @@ type PlayerGameObject struct {
 	// on the first game tick that sees it. respawnPending says whether it is set.
 	respawnDeadline time.Time
 	respawnPending  bool
-	// team is the player's team in a match room or a stepped room with teams, and NoTeam
-	// otherwise (see CanHarm).
-	// It is atomic, and eventMutex does not guard it
+	// team is the player's team in a stepped room with teams, and NoTeam
+	// otherwise (see CanHarm). It is atomic, and eventMutex does not guard it
 	team atomic.Int64
 	// respawns says whether a death now leads to a respawn. With nil it always does
 	respawns func() bool

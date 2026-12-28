@@ -316,7 +316,7 @@ class TestRuleBasedBotFindNearestEnemy:
 
 
 class TestRuleBasedBotTeams:
-    """In a match with teams a bot fights only players that are not teammates.
+    """In a room with teams a bot fights only players that are not teammates.
 
     AC3.3 of issue #372.
     """

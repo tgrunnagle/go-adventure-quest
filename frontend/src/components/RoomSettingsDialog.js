@@ -12,10 +12,6 @@ const ROUNDS_TO_WIN_OPTIONS = [
   ...Array.from({ length: MAX_ROUNDS_TO_WIN }, (_, i) => ({ value: i + 1, label: i === 0 ? '1 round' : `${i + 1} rounds` })),
 ];
 
-// The choices of "Teams", as on the create form
-const EVERYONE_FOR_THEMSELVES = 'solo';
-const TWO_TEAMS = 'teams';
-
 // The phases of a match room in which a change of settings is in effect at once; in the others it
 // waits for the next round (changeSettings in backend/pkg/server/settings.go)
 const AT_ONCE = ['waiting', 'paused'];
@@ -27,7 +23,6 @@ export function settingsOptions(settings) {
     roomName: settings.roomName ?? '',
     mapType: settings.mapType ?? '',
     roundsToWin: settings.roundsToWin ?? 0,
-    teams: Boolean(settings.teams),
     mapRotation: Boolean(settings.mapRotation),
     suddenDeath: Boolean(settings.suddenDeath),
     disabledFeatures: settings.disabledFeatures ?? [],
@@ -36,15 +31,13 @@ export function settingsOptions(settings) {
 
 // The settings to send for the choices: the whole settings, so that unchanged choices send the
 // room's own back. Without a name the room keeps its own. The choices say whether the room plays
-// matches: free play sends none of the settings of a match, and so ends the room's teams; only a
-// match has teams
+// matches: free play sends none of the settings of a match
 export function optionsSettings(options) {
   const isMatch = options.roundsToWin > 0;
   return {
     ...(options.roomName && { roomName: options.roomName }),
     ...(options.mapType && { mapType: options.mapType }),
     ...(isMatch && { roundsToWin: options.roundsToWin }),
-    ...(isMatch && options.teams && { teams: true }),
     ...requestSettings(options, isMatch),
   };
 }
@@ -160,24 +153,6 @@ const RoomSettingsDialog = ({
     </div>
   );
 
-  // Two teams or everyone for themselves, as on the create form. Free play has no teams, so there it
-  // shows everyone for themselves and is disabled, and the choice comes back with the rounds. A
-  // change starts a new match: at once in waiting and paused, else at the next round
-  const teamsField = (
-    <div className="form-group">
-      <label htmlFor="room-teams-select">Teams</label>
-      <select
-        id="room-teams-select"
-        value={isMatch && options.teams ? TWO_TEAMS : EVERYONE_FOR_THEMSELVES}
-        onChange={(e) => change({ teams: e.target.value === TWO_TEAMS })}
-        disabled={!canEdit || !isMatch}
-      >
-        <option value={EVERYONE_FOR_THEMSELVES}>Everyone for themselves</option>
-        <option value={TWO_TEAMS}>Two teams</option>
-      </select>
-    </div>
-  );
-
   return (
     <AdvancedOptionsDialog
       options={options}
@@ -188,7 +163,7 @@ const RoomSettingsDialog = ({
       okDisabled={saving || nameMissing}
       okLabel={saving ? 'Saving...' : 'OK'}
       onCancel={onClose}
-      before={<>{nameField}{mapField}{firstTo}{teamsField}</>}
+      before={<>{nameField}{mapField}{firstTo}</>}
       actions={isGameMaster && phase === 'paused' && (
         <button type="button" className="btn" onClick={onResume}>
           Resume

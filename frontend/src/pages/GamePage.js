@@ -2,7 +2,6 @@ import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from
 import { useNavigate, useLocation } from 'react-router-dom';
 import GameWrapper, { NO_ROOM_STATE } from '@/components/GameWrapper';
 import BotsPanel from '@/components/BotsPanel';
-import TeamsPanel from '@/components/TeamsPanel';
 import RoomSettingsDialog from '@/components/RoomSettingsDialog';
 import { getMaps, pauseMatch, resumeMatch } from '@/Api';
 
@@ -52,8 +51,6 @@ const GamePage = () => {
   const [gameMaster, setGameMaster] = useState(null);
   // Whether this person spectates, from the newest full update, or null before the first one
   const [spectates, setSpectates] = useState(null);
-  // The players of a match room with teams, as [{ playerId, name, team }], or null without teams
-  const [teams, setTeams] = useState(null);
   // The room's settings from the newest full update, those that wait for the next round and the
   // phase of its match, each null without one, as in a training room, while nothing waits and in
   // free play
@@ -119,7 +116,6 @@ const GamePage = () => {
     setPlayerName && setPlayerName(null);
     setGameMaster(null);
     setSpectates(null);
-    setTeams(null);
     setSettingsOpen(false);
     navigate('/');
   }, [navigate]);
@@ -181,14 +177,6 @@ const GamePage = () => {
           playerToken={queryPlayerToken}
           isGameMaster={Boolean(gameMaster?.isYou)}
         />
-        {teams && (
-          <TeamsPanel
-            roomId={queryRoomId}
-            playerToken={queryPlayerToken}
-            teams={teams}
-            isGameMaster={Boolean(gameMaster?.isYou)}
-          />
-        )}
       </div>
       
       <GameWrapper
@@ -205,7 +193,6 @@ const GamePage = () => {
         setRoomPassword={setRoomPassword}
         setGameMaster={setGameMaster}
         setIsSpectator={setSpectates}
-        setTeams={setTeams}
         setRoomState={setRoomState}
         onPauseKey={handlePauseAction}
         onExitGame={handleExitGame}
@@ -225,8 +212,6 @@ const GamePage = () => {
             <p>Click, hold, and release left mouse button to shoot arrows</p>
             <p>Right click catches an arrow, or cancels a shot while drawing</p>
             <p>Don't forget to pick up grounded arrows if you run out: they vanish after 15 seconds</p>
-            <p>In a match of two teams, press <strong>T</strong> to switch teams before a round, between rounds or while the game master pauses</p>
-            <p>The game master moves a player or a bot to the other team with <strong>Switch team</strong> in the Teams section, before a round, between rounds or during the pause</p>
             <p>The game master presses <strong>O</strong> at the end of a match to change the settings before the next one, and <strong>O</strong> again to go on</p>
             <p>Click <strong>Spectate</strong> to watch without playing, and <strong>Play</strong> to come back</p>
             <p>Press <strong>M</strong> to mute or unmute the sound</p>
@@ -235,7 +220,6 @@ const GamePage = () => {
             <p><strong>A</strong> also jumps, <strong>LB</strong> or <strong>X</strong> to dash</p>
             <p><strong>Right stick</strong> to aim, hold and release <strong>RT</strong> to shoot arrows</p>
             <p><strong>LT</strong> or <strong>B</strong> catches an arrow, or cancels a shot while drawing</p>
-            <p><strong>View</strong> switches teams, as <strong>T</strong> does</p>
           </details>
         )}
         {isSpectator && (

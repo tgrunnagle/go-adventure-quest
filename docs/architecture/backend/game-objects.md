@@ -63,9 +63,9 @@ Every object's state also has `id` and `objectType` (`player`, `arrow` or `block
   Players pass through each other, except for a stomp
 - **Harm**: one check says whether a player can harm another (`CanHarm()` in
   [teams.go](../../../backend/pkg/server/game_objects/teams.go)): always, unless the two are
-  [teammates](matches.md#matches). Arrows and stomps ask it. An arrow flies through the shooter's
-  teammates, which cannot catch it either, and a teammate does not stomp. The lava kills everyone.
-  Without teams everybody can harm everybody else
+  [teammates](training-step.md#stepped-rooms). Arrows and stomps ask it. An arrow flies through the
+  shooter's teammates, which cannot catch it either, and a teammate does not stomp. The lava kills
+  everyone. Without teams everybody can harm everybody else
 
 **Moving:** the server tracks which of W, A, S and D each player holds, and nothing about other
 keys.
@@ -208,5 +208,5 @@ sim ms), `shcd` (end of the current or last shot cooldown, sim ms, same unit as 
 count), `jc` (jump count: the air moves used; touching ground or a stomp resets it to 0 and a wall
 jump sets it to 1), `dsh` (dashing, worked out at the time of the read), `dcd` (dash cooldown end,
 sim ms, same unit as `shcd`), `cth` (catch window open, worked out at the time of the read), `ccd`
-(catch cooldown end, sim ms, same unit as `shcd`), `team` (the player's [team](matches.md#matches),
-1 or 2, only in a match room or a stepped room with teams)
+(catch cooldown end, sim ms, same unit as `shcd`), `team` (the player's
+[team](training-step.md#stepped-rooms), 1 or 2, only in a stepped room with teams)

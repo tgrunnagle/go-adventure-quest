@@ -1,7 +1,6 @@
 # React application
 
-> **Covers**: Routing, the landing page, the game page, the bots and teams panels and the game
-> wrapper.
+> **Covers**: Routing, the landing page, the game page, the bots panel and the game wrapper.
 >
 > **Code**: [`frontend/src/`](../../../frontend/src/),
 > [`frontend/src/pages/`](../../../frontend/src/pages/),
@@ -25,7 +24,7 @@ Game lobby with create/join forms.
 
 **State**: activeOption, roomName, roomCode, playerName, roomPassword, isSpectator, error,
 isLoading, maps, selectedMap, mapsStatus (loading, failed or ready), mapLoads, roundsToWin,
-wantsTeams, advancedOptions (the choices of the window of advanced options in effect: mapRotation,
+advancedOptions (the choices of the window of advanced options in effect: mapRotation,
 suddenDeath, disabledFeatures), advancedDraft (the choices of the open window, null while it is
 closed)
 
@@ -55,22 +54,15 @@ is waiting. Each failed try logs one "Error loading maps:" line to the console.
 | Player Name | Room Password |
 | Map Selection | Player Name |
 | First to | Join as Spectator checkbox |
-| Teams | |
 | Advanced options button, and the line below it | |
 
 **First to** is the number of round wins that wins a match: 3, 5 (preselected) or 10, or free play,
 which is sent as `roundsToWin: 0`. The name fields, Room Name included, take at most 64 characters,
 the server's limit.
 
-**Teams** says who plays against whom in a match: "Everyone for themselves" (preselected) or "Two
-teams", sent as `teams` (see Teams under [backend/match-settings.md](../backend/match-settings.md)).
-Free play has no rounds, so there it shows "Everyone for themselves", is disabled, and is sent as
-`false`; the choice comes back with the rounds. It stays on the form, outside the window of advanced
-options, and the line under that window's button does not count it.
-
 **Advanced options** opens
 [AdvancedOptionsDialog](../../../frontend/src/components/AdvancedOptionsDialog.js), a `<dialog>`
-with the settings of a game other than its map, rounds and teams: New map every round, Sudden death,
+with the settings of a game other than its map and rounds: New map every round, Sudden death,
 and a checkbox per [optional feature](../backend/matches.md#matches) (all features ticked at first).
 The window works on a draft: it opens with the choices in effect, **OK** puts its draft in effect
 and closes it, and **Cancel** or Escape closes it and drops the draft, so the line below the button
@@ -134,14 +126,9 @@ which opens the "Advanced options" window of the create form
 ([AdvancedOptionsDialog](#landingpage-pageslandingpagejs)) through `RoomSettingsDialog`
 ([components/RoomSettingsDialog.js](../../../frontend/src/components/RoomSettingsDialog.js)), with
 the room's settings and above them a "Room Name" field, a "Map" choice, "First to" ("Free play (no
-rounds)", or 1 to 10 rounds), which switches the room between free play and matches, and "Teams"
-("Everyone for themselves" or "Two teams", as on the create form), sent as `teams`. Which fields are
+rounds)", or 1 to 10 rounds), which switches the room between free play and matches. Which fields are
 enabled follows the mode of the draft, not the room's, so choosing free play disables and leaves out
-the settings of a match, and choosing rounds enables them; free play also ends the room's teams, and
-there "Teams" shows "Everyone for themselves" and is disabled, while the choice comes back with the
-rounds. A change of "Teams" starts a new match, with the players split at random into two teams or
-without teams (see Changing teams under [backend/match-settings.md](../backend/match-settings.md)),
-so one OK can take a room in free play to a match of two teams. "Map" lists the server's maps, which
+the settings of a match, and choosing rounds enables them. "Map" lists the server's maps, which
 the page loads when the window first opens, after "Keep current map", which it shows until a map is
 picked or while none waits: a new map is a one-off choice, not a setting, so the window sends
 `mapType` only when one is picked. `GameModule` passes the room's `settings`, its `pendingSettings`
@@ -172,11 +159,7 @@ O does nothing for anyone else, in other phases, or typed into a text field; a c
 controls on the game page list O.
 
 Below that row the page renders [BotsPanel](#botspanel-componentsbotspaneljs), the "Bots" section,
-which shows the room's bots and gives the game master buttons to add and remove them, and in a match
-room with teams [TeamsPanel](#teamspanel-componentsteamspaneljs), the "Teams" section. `GameModule`
-passes the teams to the page through `onTeamsChange`, as it passes the game master: from the
-`scores` of the newest full update, and null in a room without teams, where the page has no Teams
-section.
+which shows the room's bots and gives the game master buttons to add and remove them.
 
 **Role.** The page takes whether this person plays or spectates from `onSpectatorChange`, and from
 the URL until the first full update. The rest of the page below follows it at once when the person
@@ -217,28 +200,12 @@ Design](overview.md#hybrid-design)).
 - **Focus:** a clicked button gives up the focus, so that Space dashes and does not press it again.
   So does the choice of the difficulty once it changes.
 
-### TeamsPanel ([components/TeamsPanel.js](../../../frontend/src/components/TeamsPanel.js))
-
-The "Teams" section above the game, below the "Bots" section, only in a match room with teams.
-GamePage renders it with the room ID, the player token from the URL, the teams from `onTeamsChange`,
-and whether the player is the game master.
-
-- **Everybody in the game** sees the players of Orange and of Blue by name, in join order, as the
-  newest full update has them, so a switch with T or a move shows on every page with the full update
-  it sends.
-- **The game master** sees a "Switch team" button at each player, itself and bots included
-  (accessible name "Switch team of <name>"), which sends the other team with `setPlayerTeam()`. As
-  the buttons of the Bots section, it gives up the focus on a click, so Space dashes, is disabled
-  while its request runs, and shows the server's error on a refusal, such as "Teams change only
-  between rounds". It stays enabled while a round is played, and the server's 409 says why. The
-  buttons come and go with the role.
-
 ### GameWrapper ([components/GameWrapper.js](../../../frontend/src/components/GameWrapper.js))
 
 Bridge between React and game engine.
 
 **Props**: roomId, playerId, playerToken, isSpectator, canSwitchRole, canvasSizeX, canvasSizeY,
-setPlayerName, setRoomName, setRoomCode, setRoomPassword, setGameMaster, setIsSpectator, setTeams,
+setPlayerName, setRoomName, setRoomCode, setRoomPassword, setGameMaster, setIsSpectator,
 setRoomState, onPauseKey, onExitGame
 
 **Buttons** below the canvas: Mute, "Spectate" for a player or "Play" for a spectator, and Exit
@@ -260,8 +227,6 @@ so never in a training room, which has none.
 - `onGameMasterChange` - Propagates the game master, as `{id, name, isYou}` or null, to parent
 - `onSpectatorChange` - Propagates whether this person spectates, or null before the first full
   update, to parent through `setIsSpectator`, once for each change
-- `onTeamsChange` - Propagates the teams, as `[{playerId, name, team}]` or null, to parent through
-  `setTeams`, once for each change
 - `onRoomStateChange` - Propagates the room's settings, the settings that wait for the next round
   and the phase of its match, as `{settings, pendingSettings, phase}`, to parent, once for each
   change

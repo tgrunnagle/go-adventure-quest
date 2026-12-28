@@ -12,7 +12,6 @@
 > [`MatchScore.js`](../../../frontend/public/MatchScore.js),
 > [`Crown.js`](../../../frontend/public/Crown.js),
 > [`Countdown.js`](../../../frontend/public/Countdown.js),
-> [`TeamSwitch.js`](../../../frontend/public/TeamSwitch.js),
 > [`Hint.js`](../../../frontend/public/Hint.js), [`Lava.js`](../../../frontend/public/Lava.js),
 > [`Sounds.js`](../../../frontend/public/Sounds.js)
 >
@@ -109,8 +108,8 @@ A `player_died` event makes a kill felt, on top of the blink of the body:
 
 ## Replay ([Replay.js](../../../frontend/public/Replay.js))
 
-- **Winning kill**: the death that ends a round with a winner, a player or in a match with teams a
-  team (`winnerTeam`), the last round of a match included.
+- **Winning kill**: the death that ends a round with a winner, the last round of a match
+  included.
 - **Replay**: the last moments around a winning kill, shown again at half speed, with the word
   "Replay" at the bottom centre.
 
@@ -125,8 +124,8 @@ includes the shake and the hit-pause.
   reduced motion none are kept.
 - **Start.** `isWinningKill()` finds it in the update that ends the round, which carries the new
   phase and the deaths of its tick: the phase leaves `playing`, somebody has won, and somebody other
-  than the winner has died, or with teams somebody who is not of the team that won, as
-  `match.scores` tells. So there is no replay after a draw, or after a win because the others left.
+  than the winner has died. So there is no replay after a draw, or after a win because the others
+  left.
   `start()` also refuses one with reduced motion, or with less than `REPLAY_MIN_MS` (0.5 s) of
   pictures, as after a join or on a page that was hidden.
 - **Times.** It begins `REPLAY_DELAY_MS` (0.4 s) after that update, and shows what happened from
@@ -178,38 +177,17 @@ calls, and then only forgets on a join or a reset.
 
 In a match room every `GameState` message carries `match` (see
 [backend/matches.md](../backend/matches.md#matches)). `drawMatchScore()` draws it at the top centre,
-and returns where it ends, for players and spectators: a line per player with its name, cut to
+for players and spectators: a line per player with its name, cut to
 `OVERLAY_NAME_LENGTH` (16) characters, and its wins, in the player's colour. Below them it says that
 the game waits for a second player, who won the round or the match, or "Draw". In free play there is
 no `match` and nothing is drawn: when the room switches to free play, the score, the crowns, the
 lava and the countdown go at once.
 
-**Teams.** In a match with [teams](../backend/matches.md#matches) each entry of `match.scores` has
-`team` and the wins of the team. The score then has one line per team instead, team 1 first, with
-the names of its players in the order they joined, separated by commas, and the wins of the team, in
-the colour of the team, as "Ann, Cy 2". A team of more than `TEAM_NAMES_PER_LINE` (4) players goes
-on in the lines below, without the wins. When a team has won, `match.winnerTeam` names it, and the
-line below says "Orange wins the round" or "Blue wins the match" (`TEAM_NAMES`). An award is in the
-colour of its player's team.
-
-**Switching teams.** While the current player may switch teams, a hint at the bottom centre
-([Hint.js](../../../frontend/public/Hint.js)) says
-"Press T or View to switch teams" (`TEAM_SWITCH_HINT`), and T, in either case and without a modifier
-or a repeat, or the View button of an Xbox controller (standard mapping index 8, `Gamepad.js`),
-sends `SwitchTeam`. `canSwitchTeam()` in [TeamSwitch.js](../../../frontend/public/TeamSwitch.js)
-decides as the server does: in a match with teams, outside the rounds (`waiting`, `countdown`,
-`round_over`, `match_over`, `paused`), and not for the last player of its team once a match is on.
-The server sends a full update with the new team, which recolours the player. There is no on-screen
-button for the player's own switch; the game master's moves are buttons of the Teams section (see
-[TeamsPanel](react-app.md#teamspanel-componentsteamspaneljs)). The controls on the game page list T
-and View.
-
 **Pause.** During `paused` the score keeps the winner and the awards, and says "The game master is
-changing the settings" below the winner (`PAUSED_STATUS`). Once the game master has changed the
-teams during the pause the match has no winner and no awards, as the scores start again, and the
-score says only "The game master is changing the settings". The game master sees "Press O to change
-the settings" at the bottom during `match_over`, above the hint to switch teams when both show (see
-Pause under [GamePage](react-app.md#gamepage-pagesgamepagejs)).
+changing the settings" below the winner (`PAUSED_STATUS`). The game master sees "Press O to change
+the settings" at the bottom during `match_over`, a hint of one line
+([Hint.js](../../../frontend/public/Hint.js); see Pause under
+[GamePage](react-app.md#gamepage-pagesgamepagejs)).
 
 **Awards.** At the end of a match `match` carries the [awards](../backend/matches.md#matches) of the
 match, and for the 6 s of `match_over` a line per award follows the winner, in the order sent: its
@@ -221,11 +199,10 @@ before the client knows it. With 16 players and all five awards the box still fi
 
 **Crown.** The [leader](../backend/matches.md#matches) of a match wears a crown. `matchLeader()` in
 [Crown.js](../../../frontend/public/Crown.js) works it out from `match.scores`: the one player with
-the most wins, or with teams the one team, and nobody with a tie for the most, before anybody has
-won, or in free play. No message names it. `crownedIds()` gives the players that wear it: the
-leader, or every player of the leading team. The score draws the crown to the left of the leader's
-line, or of the leading team's, and leaves as much room at the right, so that the names stay
-centred. `GameStateManager.markLeader()` tells each player whether it leads after every update, and
+the most wins, and nobody with a tie for the most, before anybody has won, or in free play. No
+message names it. The score draws the crown to the left of the leader's line, and leaves as much
+room at the right, so that the names stay centred.
+`GameStateManager.markLeader()` tells each player whether it leads after every update, and
 `PlayerGameObject.drawLeaderCrown()` draws the crown centred above its head: over the arrow icons,
 or for the current player over its marker. The crown is the `crown` frame of `crown.png`, which
 `scripts/generate-art.js` draws, or a plain gold shape with three points until the sheet loads.

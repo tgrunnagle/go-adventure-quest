@@ -100,8 +100,6 @@ type RoomSettings struct {
 	RoundsToWin int  `json:"roundsToWin,omitempty"`
 	MapRotation bool `json:"mapRotation"`
 	SuddenDeath bool `json:"suddenDeath"`
-	// Teams is there only in a match room with teams
-	Teams bool `json:"teams,omitempty"`
 	// DisabledFeatures are the optional features that are off, sorted, and left out when none is
 	DisabledFeatures []string `json:"disabledFeatures,omitempty"`
 	// MapType is a map the game master chooses, as mapType on POST /api/createGame names it: a
@@ -133,20 +131,13 @@ type MatchStateInfo struct {
 	// CountdownEndMs is the sim time at which the countdown ends, in the unit of SimTimeMs,
 	// and 0 in the other phases
 	CountdownEndMs int64 `json:"countdownEndMs,omitempty"`
-	// The winner of the round or match that is over, also after it left, also while paused,
-	// unless the game master changed the teams during the pause. Empty in a draw and in the other
-	// phases
-	WinnerID   string `json:"winnerId"`
-	WinnerName string `json:"winnerName"`
-	// WinnerTeam is the team that won the round or match that is over, in a room with teams,
-	// where WinnerID and WinnerName are empty. Kept while paused, unless the game master changed
-	// the teams during the pause. Left out in a draw, in the other phases and in a room without
-	// teams
-	WinnerTeam int          `json:"winnerTeam,omitempty"`
+	// The winner of the round or match that is over, also after it left, also while paused.
+	// Empty in a draw and in the other phases
+	WinnerID   string       `json:"winnerId"`
+	WinnerName string       `json:"winnerName"`
 	Scores     []MatchScore `json:"scores"` // Of the players in the room, in join order
 	// Awards are given when a match is won, in the order of the award kinds, and kept through
-	// match_over and paused, unless the game master changed the teams during the pause. Left out
-	// in the other phases and when there are none
+	// match_over and paused. Left out in the other phases and when there are none
 	Awards []MatchAward `json:"awards,omitempty"`
 	// Lava is how the lava rises in this round, while playing in a room with sudden death
 	Lava *LavaInfo `json:"lava,omitempty"`
@@ -183,10 +174,7 @@ type LavaInfo struct {
 type MatchScore struct {
 	PlayerID string `json:"playerId"`
 	Name     string `json:"name"`
-	// Team is the player's team, 1 or 2, in a room with teams, and left out in other rooms
-	Team int `json:"team,omitempty"`
-	// Wins are those of the player, or in a room with teams those of its team
-	Wins int `json:"wins"`
+	Wins     int    `json:"wins"`
 }
 
 // TrainingStateInfo contains training-specific information for spectators

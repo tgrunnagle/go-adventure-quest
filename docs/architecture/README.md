@@ -26,7 +26,7 @@ time or a stepped room that advances only when the trainer steps it.
   spawning, the event system, object management
 - [Matches: rounds, phases and lava](backend/matches.md): match terms, optional features, phases,
   scoring, map rotation, sudden death, awards, pausing
-- [Match settings, mode switches, teams and the game master](backend/match-settings.md)
+- [Match settings, mode switches and the game master](backend/match-settings.md)
 - [Game objects: the player](backend/game-objects.md): moves, dash, wall jump, stomp,
   shooting, catching, harm, state keys
 - [Arrows](backend/arrows.md): flight, landing, pickup, lifetime, states, state keys
@@ -104,7 +104,7 @@ module's `initGame()`.
 | Change how a room ticks or spawns players | [backend/rooms.md](backend/rooms.md) | `backend/pkg/server/game_room.go` |
 | Change how people switch between playing and spectating | [backend/rooms.md](backend/rooms.md#role-switch), [frontend/react-app.md](frontend/react-app.md) | `backend/pkg/server/role_switch.go`, `frontend/public/GameModule.js` |
 | Change rounds, phases, scoring or lava | [backend/matches.md](backend/matches.md) | `backend/pkg/server/match.go` |
-| Change room settings, teams or the game master | [backend/match-settings.md](backend/match-settings.md) | `backend/pkg/server/settings.go`, `settings_handlers.go`, `game_master.go` |
+| Change room settings or the game master | [backend/match-settings.md](backend/match-settings.md) | `backend/pkg/server/settings.go`, `settings_handlers.go`, `game_master.go` |
 | Change player movement, shooting or catching | [backend/game-objects.md](backend/game-objects.md), [backend/arrows.md](backend/arrows.md), [backend/physics.md](backend/physics.md) | `backend/pkg/server/game_objects/player_game_object.go` |
 | Change blocks | [backend/blocks.md](backend/blocks.md) | `backend/pkg/server/game_objects/` |
 | Add or change a map | [backend/maps.md](backend/maps.md) | `backend/pkg/server/game_maps/`, `bot2/src/bot/models/scenarios.py` |
@@ -136,22 +136,21 @@ module's `initGame()`.
 
 Each term links to the section that defines it.
 
-- **Match**: rounds until one player, or one team, has won the set number of them; a **match
-  room** plays them ([matches](backend/matches.md#matches)).
+- **Match**: rounds until one player has won the set number of them; a **match room** plays them
+  ([matches](backend/matches.md#matches)).
 - **Free play**: a room with no rounds, where dead players respawn
   ([matches](backend/matches.md#matches)).
 - **Round**: a fight in which a dead player stays dead ([matches](backend/matches.md#matches)).
-- **Team**: one of the two sides of a match room with teams (created with them or switched to them
-  by the game master) or of a stepped room created with teams
-  ([matches](backend/matches.md#matches), [match settings](backend/match-settings.md)).
+- **Team**: one of the two sides of a stepped room created with teams ([stepped
+  rooms](backend/training-step.md#stepped-rooms)).
 - **Enemy arrow**: an arrow shot by neither the player whose view it is nor a teammate of it; the
   bots' observation marks it and the rule-based bot dodges only it
   ([egocentric observation](bot/actions-and-observation.md#egocentric-observation-observationegocentricpy)).
 - **Settings** and **optional features**: a room's choices, which the game master can change,
   and the features they can turn off ([matches](backend/matches.md#matches),
   [match settings](backend/match-settings.md)).
-- **Game master**: the player or spectator of a room who may manage its bots, change its settings,
-  pause a match at its end and move players between teams ([match settings](backend/match-settings.md#game-master)).
+- **Game master**: the player or spectator of a room who may manage its bots, change its settings
+  and pause a match at its end ([match settings](backend/match-settings.md#game-master)).
 - **Spectator**: a person in a room without a player object, who watches; it joined as one or
   switched to it ([role switch](backend/rooms.md#role-switch)).
 - **Role switch**: a person in a room changes between playing and spectating, on the same connection

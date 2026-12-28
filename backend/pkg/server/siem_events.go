@@ -4,8 +4,6 @@ import (
 	"context"
 	"time"
 
-	"go-ws-server/pkg/server/game_objects"
-
 	"go.opentelemetry.io/otel/attribute"
 	otellog "go.opentelemetry.io/otel/log"
 )
@@ -52,8 +50,6 @@ const (
 	deniedChangeSettings deniedOperation = "change_settings"
 	deniedPause          deniedOperation = "pause"
 	deniedResume         deniedOperation = "resume"
-	// deniedSetTeam is the request of the game master to move a player to a team
-	deniedSetTeam deniedOperation = "set_team"
 )
 
 // deniedReason is why a request was refused.
@@ -177,15 +173,9 @@ func (e siemEvents) playerDied(room *GameRoom, playerID, killerID string) {
 	e.emit(siemPlayerDied, otellog.SeverityInfo, attributes...)
 }
 
-// matchWon reports that a player, or with teams a team, won a match after the given number of
-// rounds. With a team, playerID is the member of it that joined first; without one, team is
-// game_objects.NoTeam and the event has no team.
-func (e siemEvents) matchWon(room *GameRoom, playerID string, team int, rounds int) {
-	attributes := []attribute.KeyValue{roomIDAttribute(room), playerIDAttribute(playerID), attribute.Int("rounds", rounds)}
-	if team != game_objects.NoTeam {
-		attributes = append(attributes, attribute.Int("team", team))
-	}
-	e.emit(siemMatchWon, otellog.SeverityInfo, attributes...)
+// matchWon reports that a player won a match after the given number of rounds.
+func (e siemEvents) matchWon(room *GameRoom, playerID string, rounds int) {
+	e.emit(siemMatchWon, otellog.SeverityInfo, roomIDAttribute(room), playerIDAttribute(playerID), attribute.Int("rounds", rounds))
 }
 
 // accessDenied reports a refused request. room is the room it was for, or nil if there is

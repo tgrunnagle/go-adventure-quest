@@ -20,7 +20,7 @@ export function pauseKeyAction(match, isGameMaster) {
 // Whether the hint that O pauses is shown: to the game master at the end of a match
 export const showsPauseHint = (match, isGameMaster) => pauseKeyAction(match, isGameMaster) === 'pause';
 
-// Draws the hint that O pauses, centred at centerX with its bottom at bottom. Returns where its top is
+// Draws the hint that O pauses, centred at centerX with its bottom at bottom
 export function drawPauseHint(canvasCtx, centerX, bottom) {
-    return drawHint(canvasCtx, Constants.PAUSE_HINT, centerX, bottom);
+    drawHint(canvasCtx, Constants.PAUSE_HINT, centerX, bottom);
 }

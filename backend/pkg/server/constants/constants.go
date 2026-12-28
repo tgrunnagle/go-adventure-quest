@@ -56,7 +56,7 @@ const (
 	StateCatching           = "cth"  // whether the catch window is open (boolean), worked out when the state is read
 	StateCatchCooldownUntil = "ccd"  // sim time in ms, same unit as shcd, at which the current or last catch cooldown ends (float64)
 	StateShotCooldownUntil  = "shcd" // sim time in ms, same unit as shts, at which the current or last shot cooldown ends (float64)
-	StateTeam               = "team" // of a player in a match room or a stepped room with teams, its team, 1 or 2; players of other rooms have none (int)
+	StateTeam               = "team" // of a player in a stepped room with teams, its team, 1 or 2; players of other rooms have none (int)
 )
 
 // Player constants

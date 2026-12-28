@@ -154,11 +154,7 @@ func TestFullUpdate_Settings(t *testing.T) {
 			},
 			want: `{"roomName":"room","roundsToWin":3,"mapRotation":false,"suddenDeath":true,"disabledFeatures":["awards"]}`,
 		},
-		"a match with teams": {
-			fields: map[string]any{"roundsToWin": 3, "teams": true},
-			want:   `{"roomName":"room","roundsToWin":3,"mapRotation":false,"suddenDeath":false,"teams":true}`,
-		},
-		"a match without teams, as the create form sends it": {
+		"a match with teams off": {
 			fields: map[string]any{"roundsToWin": 3, "teams": false},
 			want:   `{"roomName":"room","roundsToWin":3,"mapRotation":false,"suddenDeath":false}`,
 		},

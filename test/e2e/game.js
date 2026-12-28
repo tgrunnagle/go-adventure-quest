@@ -63,11 +63,11 @@ export async function closeAdvancedOptions(page) {
   await expect(advancedOptions(page)).toHaveCount(0);
 }
 
-// Fills in the opened create form. firstTo and teams are labels of options of those fields, which
-// are left alone without one. A new map every round is off unless mapRotation asks for it, as
+// Fills in the opened create form. firstTo is the label of an option of that field, which is
+// left alone without one. A new map every round is off unless mapRotation asks for it, as
 // the tests rely on their map. Map rotation and sudden death are in the window of advanced options,
 // which is closed again with OK
-export async function fillCreateForm(page, playerName, { mapType = DEFAULT_MAP_TYPE, firstTo, mapRotation = false, suddenDeath = false, teams } = {}) {
+export async function fillCreateForm(page, playerName, { mapType = DEFAULT_MAP_TYPE, firstTo, mapRotation = false, suddenDeath = false } = {}) {
   await page.getByLabel('Room Name').fill('Browser test');
   await page.getByLabel('Your Name').fill(playerName);
   await page.getByLabel('Select Map').selectOption(mapType);
@@ -76,7 +76,6 @@ export async function fillCreateForm(page, playerName, { mapType = DEFAULT_MAP_T
   await page.getByLabel('New map every round').setChecked(mapRotation);
   if (suddenDeath) await page.getByLabel('Sudden death').check();
   await applyAdvancedOptions(page);
-  if (teams) await page.getByLabel('Teams').selectOption(teams);
   if (firstTo) await page.getByLabel('First to').selectOption(firstTo);
 }
 
@@ -150,11 +149,11 @@ export const heldRoom = (page) => page.evaluate(() => {
 });
 
 // Alice creates a match on the open map, makes it a match of one round in the window
-// of settings, and Bob joins. options are more options of the create form, as teams
-export async function startOneRoundMatch(newPlayerPage, options = {}) {
+// of settings, and Bob joins
+export async function startOneRoundMatch(newPlayerPage) {
   const alice = await newPlayerPage();
   const bob = await newPlayerPage();
-  const room = await createGame(alice, 'Alice', { mapType: OPEN_MAP_TYPE, firstTo: '3 rounds', ...options });
+  const room = await createGame(alice, 'Alice', { mapType: OPEN_MAP_TYPE, firstTo: '3 rounds' });
   await openRoomSettings(alice);
   await advancedOptions(alice).getByLabel('First to').selectOption('1 round');
   await applyAdvancedOptions(alice);

@@ -132,8 +132,8 @@ func TestHandleCreateGame_Stepped_Validation(t *testing.T) {
 		{name: "stepped without trainingMode and with the flag off", stepped: true, flagOn: false, trainingMode: false, wantStatus: http.StatusBadRequest},
 		{name: "stepped training room with the flag on", stepped: true, flagOn: true, trainingMode: true, wantStatus: http.StatusOK},
 		{name: "stepped training room with teams", stepped: true, flagOn: true, trainingMode: true, teams: true, wantStatus: http.StatusOK},
-		{name: "teams alone", stepped: false, flagOn: true, teams: true, wantStatus: http.StatusBadRequest, wantErrorText: "teams requires roundsToWin or stepped"},
-		{name: "teams in a training room that is not stepped", stepped: false, flagOn: true, trainingMode: true, teams: true, wantStatus: http.StatusBadRequest, wantErrorText: "teams requires roundsToWin or stepped"},
+		{name: "teams alone", stepped: false, flagOn: true, teams: true, wantStatus: http.StatusBadRequest, wantErrorText: "teams requires stepped"},
+		{name: "teams in a training room that is not stepped", stepped: false, flagOn: true, trainingMode: true, teams: true, wantStatus: http.StatusBadRequest, wantErrorText: "teams requires stepped"},
 	}
 
 	for _, tt := range tests {

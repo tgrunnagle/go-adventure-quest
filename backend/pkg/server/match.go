@@ -2,7 +2,6 @@ package server
 
 import (
 	"log"
-	"slices"
 	"time"
 
 	"go-ws-server/pkg/server/constants"
@@ -39,25 +38,17 @@ type match struct {
 	roundsToWin int
 	// suddenDeath makes lava rise in every round
 	suddenDeath bool
-	// teams makes two teams play, where the side that wins a round is a team, not a player. It
-	// follows the settings in effect too, and a change of it starts a new match (see changeTeams)
-	teams bool
-	phase types.MatchPhase
+	phase       types.MatchPhase
 	// phaseStart is the sim time at which the phase began
 	phaseStart time.Time
 	// round is the number of the current or last round, from 1, and 0 while waiting
 	round int
-	// wins maps a player ID to the rounds that player has won in this match. With teams it is
-	// empty, and teamWins maps a team to the rounds it has won instead
-	wins     map[string]int
-	teamWins map[int]int
-	// winnerID and winnerName name the player who won the round or match that is over, and
-	// winnerTeam the team, in a room with teams. They are empty in a draw and in the other phases,
-	// and in paused once the game master has changed the teams (see changeTeams).
+	// wins maps a player ID to the rounds that player has won in this match
+	wins map[string]int
+	// winnerID and winnerName name the player who won the round or match that is over. They are
+	// empty in a draw and in the other phases but paused
 	winnerID, winnerName string
-	winnerTeam           int
-	// awards are those of the match that is over, and nil in the other phases and in paused once the
-	// game master has changed the teams
+	// awards are those of the match that is over, and nil in the other phases but paused
 	awards []types.MatchAward
 	// unsent says that no update has carried the phase yet
 	unsent bool
@@ -109,14 +100,12 @@ func awardsFor(players []awardee) []types.MatchAward {
 	return awards
 }
 
-func newMatch(roundsToWin int, suddenDeath, teams bool) *match {
+func newMatch(roundsToWin int, suddenDeath bool) *match {
 	return &match{
 		roundsToWin: roundsToWin,
 		suddenDeath: suddenDeath,
-		teams:       teams,
 		phase:       types.MatchPhaseWaiting,
 		wins:        make(map[string]int),
-		teamWins:    make(map[int]int),
 	}
 }
 
@@ -125,7 +114,6 @@ func (m *match) enter(phase types.MatchPhase, now time.Time) {
 	m.phase = phase
 	m.phaseStart = now
 	m.winnerID, m.winnerName = "", ""
-	m.winnerTeam = game_objects.NoTeam
 	m.awards = nil
 	m.unsent = true
 }
@@ -133,20 +121,6 @@ func (m *match) enter(phase types.MatchPhase, now time.Time) {
 // waiting reports whether the match waits for a second player.
 func (m *match) waiting() bool {
 	return m.phase == types.MatchPhaseWaiting
-}
-
-// clearWins sets the wins of every player and team to 0.
-func (m *match) clearWins() {
-	clear(m.wins)
-	clear(m.teamWins)
-}
-
-// winsOf returns the rounds that player has won in this match: with teams, those of its team.
-func (m *match) winsOf(player *game_objects.PlayerGameObject) int {
-	if m.teams {
-		return m.teamWins[player.Team()]
-	}
-	return m.wins[player.GetID()]
 }
 
 // IsMatchRoom reports whether the room plays rounds now. The game master may switch the room
@@ -231,31 +205,22 @@ func (r *GameRoom) advanceMatch() {
 		}
 	case types.MatchPhasePlaying:
 		var living []*game_objects.PlayerGameObject
-		livingTeams := make(map[int]bool)
 		for _, player := range players {
 			if _, _, alive := player.Location(); alive {
 				living = append(living, player)
-				livingTeams[player.Team()] = true
 			}
 		}
 		switch {
-		case m.teams && len(livingTeams) == 1:
-			r.winTeamRound(living[0].Team(), now)
-		case !m.teams && len(living) == 1:
+		case len(living) == 1:
 			r.winRound(living[0], now)
 		case len(living) == 0 || elapsed >= roundTimeLimit:
 			m.enter(types.MatchPhaseRoundOver, now)
 		}
 	case types.MatchPhaseRoundOver:
 		if elapsed >= roundOverTime {
-			teamsChanged := r.applyPendingSettings()
-			switch {
-			case r.match == nil:
-				// A switch to free play ends the match here
-			case teamsChanged:
-				// Player wins and team wins do not convert, so a change of teams starts a new match
-				r.startNextMatch(now)
-			default:
+			r.applyPendingSettings()
+			// A switch to free play ends the match here
+			if r.match != nil {
 				r.startRound(now)
 			}
 		}
@@ -291,13 +256,10 @@ func (r *GameRoom) startNextMatch(now time.Time) {
 	}
 }
 
-// startMatch starts round 1 of a new match, with both teams filled. The caller must hold simLock.
+// startMatch starts round 1 of a new match. The caller must hold simLock.
 func (r *GameRoom) startMatch(now time.Time) {
 	r.match.round = 0
-	r.match.clearWins()
-	if r.match.teams {
-		r.fillEmptyTeam()
-	}
+	clear(r.match.wins)
 	r.LockObject.Lock()
 	r.clearPlayerStats()
 	r.LockObject.Unlock()
@@ -336,7 +298,7 @@ func (r *GameRoom) endCountdown() {
 // hold simLock.
 func (r *GameRoom) waitForPlayers(now time.Time) {
 	r.match.round = 0
-	r.match.clearWins()
+	clear(r.match.wins)
 	r.match.enter(types.MatchPhaseWaiting, now)
 	if r.nextRoundMap != nil {
 		r.setMap(r.nextRoundMap)
@@ -364,37 +326,8 @@ func (r *GameRoom) winMatch(winner *game_objects.PlayerGameObject, now time.Time
 	m.enter(types.MatchPhaseMatchOver, now)
 	m.winnerID, m.winnerName = winner.GetID(), winner.Name
 	m.awards = r.matchAwards()
-	r.siem.matchWon(r, winner.GetID(), game_objects.NoTeam, m.round)
+	r.siem.matchWon(r, winner.GetID(), m.round)
 	log.Printf("Player %s won the match in room %s after %d rounds", winner.GetID(), r.ID, m.round)
-}
-
-// winTeamRound gives the round to team, and the match too if that was the last win it needed.
-// The caller must hold simLock.
-func (r *GameRoom) winTeamRound(team int, now time.Time) {
-	m := r.match
-	m.teamWins[team]++
-	if m.teamWins[team] >= m.roundsToWin {
-		r.winTeamMatch(team, now)
-		return
-	}
-	m.enter(types.MatchPhaseRoundOver, now)
-	m.winnerTeam = team
-}
-
-// winTeamMatch ends the match with team as its winner, and gives the awards of the match, which
-// go to players. The SIEM hears of the member of the team that joined first. The caller must hold
-// simLock, and not LockObject.
-func (r *GameRoom) winTeamMatch(team int, now time.Time) {
-	m := r.match
-	m.enter(types.MatchPhaseMatchOver, now)
-	m.winnerTeam = team
-	m.awards = r.matchAwards()
-	firstID := ""
-	if members := r.teamMembers(team); len(members) > 0 {
-		firstID = members[0].GetID()
-	}
-	r.siem.matchWon(r, firstID, team, m.round)
-	log.Printf("Team %d won the match in room %s after %d rounds", team, r.ID, m.round)
 }
 
 // matchAwards returns the awards for the players in the room, from their stats of now, and none
@@ -412,9 +345,9 @@ func (r *GameRoom) matchAwards() []types.MatchAward {
 	return awardsFor(players)
 }
 
-// playerLeftMatch gives the match to the last player left, dead or alive, when a leave
-// ends it, or with teams to the other team when a leave empties a team. That happens before
-// anyone can join: leaving must not save a player from losing. The caller must hold simLock.
+// playerLeftMatch gives the match to the last player left, dead or alive, when a leave ends it.
+// That happens before anyone can join: leaving must not save a player from losing. The caller must
+// hold simLock.
 func (r *GameRoom) playerLeftMatch(playerID string) {
 	m := r.match
 	if m == nil {
@@ -424,35 +357,13 @@ func (r *GameRoom) playerLeftMatch(playerID string) {
 	if m.phase != types.MatchPhaseCountdown && m.phase != types.MatchPhasePlaying && m.phase != types.MatchPhaseRoundOver {
 		return
 	}
-	if m.teams {
-		team, won := r.teamLeftAlone()
-		if !won {
-			return
-		}
-		r.winTeamMatch(team, r.clock.Now())
-	} else {
-		players := r.playerObjects()
-		if len(players) != 1 {
-			return
-		}
-		r.winMatch(players[0], r.clock.Now())
+	players := r.playerObjects()
+	if len(players) != 1 {
+		return
 	}
+	r.winMatch(players[0], r.clock.Now())
 	// If the leave came in a countdown, the players that are left can act now
 	r.endCountdown()
-}
-
-// teamLeftAlone returns the team that still has players when the other has none, and whether
-// there is one. The caller must hold simLock.
-func (r *GameRoom) teamLeftAlone() (int, bool) {
-	team1, team2 := len(r.teamMembers(game_objects.Team1)), len(r.teamMembers(game_objects.Team2))
-	switch {
-	case team1 == 0 && team2 > 0:
-		return game_objects.Team2, true
-	case team2 == 0 && team1 > 0:
-		return game_objects.Team1, true
-	default:
-		return game_objects.NoTeam, false
-	}
 }
 
 // matchPhaseUnsent reports whether the match entered a phase that no update has carried
@@ -474,7 +385,6 @@ func (r *GameRoom) matchInfo() *types.MatchStateInfo {
 		RoundsToWin: m.roundsToWin,
 		WinnerID:    m.winnerID,
 		WinnerName:  m.winnerName,
-		WinnerTeam:  m.winnerTeam,
 		Scores:      []types.MatchScore{},
 		Awards:      m.awards,
 		Lava:        r.lavaInfo(),
@@ -483,7 +393,7 @@ func (r *GameRoom) matchInfo() *types.MatchStateInfo {
 		info.CountdownEndMs = m.phaseStart.Add(roundCountdown).UnixMilli()
 	}
 	for _, player := range r.playerObjects() {
-		info.Scores = append(info.Scores, types.MatchScore{PlayerID: player.GetID(), Name: player.Name, Team: player.Team(), Wins: m.winsOf(player)})
+		info.Scores = append(info.Scores, types.MatchScore{PlayerID: player.GetID(), Name: player.Name, Wins: m.wins[player.GetID()]})
 	}
 	return info
 }
@@ -519,145 +429,6 @@ func (r *GameRoom) smallerTeam() int {
 		return game_objects.Team2
 	}
 	return game_objects.Team1
-}
-
-// splitTeams puts the room's players on the two teams at random, with the room's random source, so
-// that the sizes of the teams differ by at most one: in a shuffled order the players go to team 1
-// and team 2 in turn, and team 1 has the one more of an odd count. A spectator has no team. The
-// caller must hold simLock.
-func (r *GameRoom) splitTeams() {
-	players := r.playerObjects()
-	r.spawnRand.Shuffle(len(players), func(i, j int) { players[i], players[j] = players[j], players[i] })
-	for i, player := range players {
-		player.SetTeam(game_objects.Team1 + i%2)
-	}
-}
-
-// clearTeams takes every player of the room off its team. The caller must hold simLock.
-func (r *GameRoom) clearTeams() {
-	for _, player := range r.playerObjects() {
-		if player.Team() != game_objects.NoTeam {
-			player.SetTeam(game_objects.NoTeam)
-		}
-	}
-}
-
-// fillEmptyTeam moves the player that joined last over to the other team when that team has
-// nobody, so that a match always has both teams. Otherwise the teams stay as the players chose
-// them, also when one is bigger. Only the start of a match calls it. The caller must hold simLock.
-func (r *GameRoom) fillEmptyTeam() {
-	team1, team2 := r.teamMembers(game_objects.Team1), r.teamMembers(game_objects.Team2)
-	switch {
-	case len(team2) == 0 && len(team1) >= 2:
-		team1[len(team1)-1].SetTeam(game_objects.Team2)
-	case len(team1) == 0 && len(team2) >= 2:
-		team2[len(team2)-1].SetTeam(game_objects.Team1)
-	}
-}
-
-// teamSwitchPhases are the phases in which a player may change teams, by its own switch or by a
-// move of the game master: outside the rounds, the pause included, never while one is played.
-var teamSwitchPhases = []types.MatchPhase{
-	types.MatchPhaseWaiting, types.MatchPhaseCountdown, types.MatchPhaseRoundOver, types.MatchPhaseMatchOver,
-	types.MatchPhasePaused,
-}
-
-// teamTargetError is the error of a move of a player that cannot have a team: one that is not in
-// the room or a spectator. Its text is the error the client gets.
-type teamTargetError string
-
-func (e teamTargetError) Error() string { return string(e) }
-
-const (
-	// errPlayerNotInRoom is the error of a move of a player that is not in the room
-	errPlayerNotInRoom teamTargetError = "Player not found"
-	// errSpectatorNoTeam is the error of a move of a spectator
-	errSpectatorNoTeam teamTargetError = "A spectator has no team"
-	// errNoTeams is the error of a move in a room without teams
-	errNoTeams roomConflict = "This room has no teams"
-	// errTeamsFixedInTraining is the error of a move in a stepped room, whose players keep the
-	// teams they joined, with or without teams
-	errTeamsFixedInTraining roomConflict = "Teams are fixed in a training room"
-	// errTeamsDuringRound is the error of a move while a round is played
-	errTeamsDuringRound roomConflict = "Teams change only between rounds"
-	// errTeamLeftEmpty is the error of a move of the last player of a team once a match is on
-	errTeamLeftEmpty roomConflict = "A team cannot be left empty"
-)
-
-// setTeamLocked puts a player of a match room with teams on the team that target gives for the
-// team it is on, by the rules that a player's own switch and a move of the game master share,
-// and reports whether its team changed. It
-// refuses, in this order, a player that is not in the room, a spectator, a stepped room, whose
-// teams are fixed, a room without teams,
-// a change while a round is played, and one of the last player of its team in any phase but
-// waiting, which would leave a match with one team. A player that is on its target already stays,
-// with no error, also when it is the last of it. Otherwise the team is free to choose, also
-// one that is bigger already. The caller must hold simLock, and not LockObject.
-func (r *GameRoom) setTeamLocked(playerID string, target func(from int) int) (bool, error) {
-	r.LockObject.Lock()
-	connected, inRoom := r.Players[playerID]
-	r.LockObject.Unlock()
-	if !inRoom {
-		return false, errPlayerNotInRoom
-	}
-	// A spectator has no object
-	obj, _ := r.ObjectManager.GetObject(playerID)
-	player, ok := obj.(*game_objects.PlayerGameObject)
-	if connected.IsSpectator || !ok {
-		return false, errSpectatorNoTeam
-	}
-	if r.IsStepped() {
-		return false, errTeamsFixedInTraining
-	}
-	m := r.match
-	if m == nil || !m.teams {
-		return false, errNoTeams
-	}
-	from := player.Team()
-	team := target(from)
-	if from == team {
-		return false, nil
-	}
-	if !slices.Contains(teamSwitchPhases, m.phase) {
-		return false, errTeamsDuringRound
-	}
-	if m.phase != types.MatchPhaseWaiting && len(r.teamMembers(from)) <= 1 {
-		return false, errTeamLeftEmpty
-	}
-	player.SetTeam(team)
-	return true, nil
-}
-
-// otherTeam returns the team that is not team.
-func otherTeam(team int) int {
-	if team == game_objects.Team1 {
-		return game_objects.Team2
-	}
-	return game_objects.Team1
-}
-
-// switchTeam moves a player of a match room with teams to the other team, by the rules of
-// setTeamLocked, and reports whether it did. A refused switch is dropped without an answer, so
-// the reason of a refusal is not needed.
-func (r *GameRoom) switchTeam(playerID string) bool {
-	r.simLock.Lock()
-	defer r.simLock.Unlock()
-
-	changed, err := r.setTeamLocked(playerID, otherTeam)
-	return changed && err == nil
-}
-
-// movePlayerTeam puts the player with the ID given on team, for the game master with the ID
-// masterID, by the rules of setTeamLocked, and reports whether its team changed. The check of the
-// game master and the move are one hold of simLock, so a role lost meanwhile moves nobody.
-func (r *GameRoom) movePlayerTeam(masterID, playerID string, team int) (bool, error) {
-	r.simLock.Lock()
-	defer r.simLock.Unlock()
-
-	if r.GameMasterID() != masterID {
-		return false, errNotGameMaster
-	}
-	return r.setTeamLocked(playerID, func(int) int { return team })
 }
 
 const (

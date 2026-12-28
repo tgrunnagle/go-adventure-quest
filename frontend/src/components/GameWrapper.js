@@ -18,7 +18,6 @@ const GameWrapper = ({
   setRoomPassword,
   setGameMaster,
   setIsSpectator,
-  setTeams,
   setRoomState,
   onPauseKey,
   onExitGame,
@@ -65,9 +64,6 @@ const GameWrapper = ({
         onSpectatorChange: (spectates) => {
           setIsSpectator && setIsSpectator(spectates);
         },
-        onTeamsChange: (teams) => {
-          setTeams && setTeams(teams);
-        },
         onRoomStateChange: (roomState) => {
           setRoomState && setRoomState(roomState);
         },
@@ -99,7 +95,6 @@ const GameWrapper = ({
     setRoomPassword,
     setGameMaster,
     setIsSpectator,
-    setTeams,
     setRoomState,
     onPauseKey,
     setMuted,
@@ -118,7 +113,6 @@ const GameWrapper = ({
     setPlayerName && setPlayerName(null);
     setGameMaster && setGameMaster(null);
     setIsSpectator && setIsSpectator(null);
-    setTeams && setTeams(null);
     setRoomState && setRoomState(NO_ROOM_STATE);
     if (onExitGame) {
       onExitGame();

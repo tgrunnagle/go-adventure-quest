@@ -4,8 +4,7 @@ import { ArrowGameObject } from './game_objects/ArrowGameObject.js';
 import { AnimationsManager, createCatchFlash } from './AnimationsManager.js';
 import { BlockLayer } from './BlockLayer.js';
 import { Countdown, GO_STEP } from './Countdown.js';
-import { crownedIds } from './Crown.js';
-import { canSwitchTeam, drawTeamSwitchHint } from './TeamSwitch.js';
+import { matchLeader } from './Crown.js';
 import { drawPauseHint, showsPauseHint } from './Pause.js';
 import { isDevMode } from './DevMode.js';
 import { Constants } from './Constants.js';
@@ -299,11 +298,11 @@ export class GameStateManager {
         this.markLeader();
     }
 
-    // Tells each player whether it leads the match, alone or with its team, which gives it a crown
+    // Tells each player whether it leads the match, which gives it a crown
     markLeader() {
-        const crowned = crownedIds(this.match);
+        const leader = matchLeader(this.match);
         Object.entries(this.gameObjects).forEach(([objectId, gameObject]) => {
-            if (gameObject instanceof PlayerGameObject) gameObject.setClientState(crowned.has(objectId), 'isLeader');
+            if (gameObject instanceof PlayerGameObject) gameObject.setClientState(objectId === leader, 'isLeader');
         });
     }
 
@@ -363,12 +362,8 @@ export class GameStateManager {
         this.drawSpectators(canvasCtx);
         if (this.match) drawMatchScore(canvasCtx, this.match, this.canvasSizeX / 2, Constants.OVERLAY_MARGIN_PX);
         this.lava.drawWarning(canvasCtx, timestamp, this.canvasSizeX / 2, this.canvasSizeY / 3);
-        let hintBottom = this.canvasSizeY - Constants.OVERLAY_MARGIN_PX;
-        if (this.canSwitchTeam()) {
-            hintBottom = drawTeamSwitchHint(canvasCtx, this.canvasSizeX / 2, hintBottom) - Constants.OVERLAY_MARGIN_PX;
-        }
         if (showsPauseHint(this.match, this.isGameMaster)) {
-            drawPauseHint(canvasCtx, this.canvasSizeX / 2, hintBottom);
+            drawPauseHint(canvasCtx, this.canvasSizeX / 2, this.canvasSizeY - Constants.OVERLAY_MARGIN_PX);
         }
         const trainingInfoBottom = this.drawTrainingInfo(canvasCtx);
         this.killFeed.render(canvasCtx, timestamp, this.canvasSizeX - Constants.OVERLAY_MARGIN_PX,
@@ -521,11 +516,6 @@ export class GameStateManager {
 
     hasCurrentPlayer() {
         return this.currentPlayerObjectId in this.gameObjects;
-    }
-
-    // Whether the current player may switch teams now (see TeamSwitch.js)
-    canSwitchTeam() {
-        return this.hasCurrentPlayer() && canSwitchTeam(this.match, this.currentPlayerObjectId);
     }
 
     // Aims at an angle instead of at the mouse, until endPadAim(). Without an angle

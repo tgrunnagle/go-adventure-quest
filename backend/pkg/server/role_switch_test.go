@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -12,7 +11,6 @@ import (
 	"time"
 
 	"go-ws-server/pkg/server/constants"
-	"go-ws-server/pkg/server/game_objects"
 	"go-ws-server/pkg/server/types"
 )
 
@@ -120,20 +118,6 @@ func TestSetSpectator_Match(t *testing.T) {
 			m.assertPhase(types.MatchPhaseMatchOver, 1)
 			m.assertWinner("killer")
 		})
-		t.Run("the last player of a team switches in "+string(phase), func(t *testing.T) {
-			t.Parallel()
-			m := newTeamCountdownTest(t, 3)
-			if phase == types.MatchPhasePlaying {
-				m.playRound(1)
-			}
-			m.assertTeams(map[string]int{"killer": team1, "victim": team2, "third": team1, "fourth": team2})
-			m.setRole("victim", true)
-			m.assertPhase(phase, 1)
-			m.setRole("fourth", true)
-			m.assertPhase(types.MatchPhaseMatchOver, 1)
-			m.assertTeamWinner(team1)
-			m.assertTeams(map[string]int{"killer": team1, "third": team1})
-		})
 	}
 }
 
@@ -167,7 +151,6 @@ func TestSetSpectator_KeepsPlaceDropsVote(t *testing.T) {
 			t.Error("in a full room the spectator cannot play again")
 		}
 	})
-
 }
 
 func TestSetSpectator_BackToPlayer(t *testing.T) {
@@ -256,51 +239,6 @@ func TestSetSpectator_BackToPlayer(t *testing.T) {
 		m.assertPhase(types.MatchPhaseCountdown, 1)
 	})
 
-	t.Run("teams", func(t *testing.T) {
-		t.Parallel()
-		m := newTeamMatchTest(t, 3)
-		m.kill("killer", "victim")
-		m.kill("killer", "fourth")
-		m.assertTeamWins(map[int]int{team1: 1})
-		m.join("fifth")
-		m.assertTeams(map[string]int{"killer": team1, "victim": team2, "third": team1, "fourth": team2, "fifth": team1})
-		m.setRole("victim", true)
-		m.setRole("killer", true)
-		// Two are left on team 1 and one on team 2, where the killer comes back
-		m.setRole("killer", false)
-		m.assertTeams(map[string]int{"killer": team2, "third": team1, "fourth": team2, "fifth": team1})
-		m.setRole("fourth", true)
-		m.setRole("third", true)
-		m.setRole("fifth", true)
-		m.setRole("third", false)
-		m.assertTeams(map[string]int{"killer": team2, "third": team1})
-	})
-
-	t.Run("teams, with the wins of the team", func(t *testing.T) {
-		t.Parallel()
-		m := newTeamMatchTest(t, 3)
-		m.kill("killer", "victim")
-		m.kill("killer", "fourth")
-		m.setRole("victim", true)
-		m.setRole("killer", true)
-		m.setRole("fourth", true)
-		// With team 2 empty the match is over, and team 1 has won it
-		m.assertPhase(types.MatchPhaseMatchOver, 1)
-		m.setRole("killer", false)
-		m.assertTeams(map[string]int{"third": team1, "killer": team2})
-		m.setRole("victim", false)
-		m.setRole("third", true)
-		m.setRole("third", false)
-		m.assertTeams(map[string]int{"killer": team2, "victim": team1, "third": team1})
-		m.assertTeamWins(map[int]int{team1: 1})
-		wins := make(map[string]int)
-		for _, score := range m.room.matchInfo().Scores {
-			wins[score.PlayerID] = score.Wins
-		}
-		if want := map[string]int{"killer": 0, "victim": 1, "third": 1}; !maps.Equal(wins, want) {
-			t.Errorf("wins %v, want those of the teams, %v", wins, want)
-		}
-	})
 }
 
 // roleRequest is a SetSpectator payload.
@@ -517,13 +455,9 @@ func TestSetSpectator_GameMasterKeepsRights(t *testing.T) {
 // under the race detector (task be:test:race).
 func TestSetSpectator_Concurrent(t *testing.T) {
 	t.Parallel()
-	for run := range 5 {
+	for range 5 {
 		st := newSIEMTest(t)
-		opts := []RoomOption{WithRounds(2), withWallClock(newWallClock().Now)}
-		if run%2 == 1 {
-			opts = append(opts, WithTeams())
-		}
-		room, clock := newManualClockRoom(t, nil, opts...)
+		room, clock := newManualClockRoom(t, nil, WithRounds(2), withWallClock(newWallClock().Now))
 		room.setGameMaster("killer")
 		st.server.roomManager.AddGameRoom(room)
 		for _, id := range []string{"killer", "victim"} {
@@ -609,12 +543,6 @@ func assertRolesMatchObjects(t *testing.T, room *GameRoom) {
 		}
 		if !player.IsSpectator {
 			players = append(players, id)
-			if room.match != nil && room.match.teams {
-				object, _ := room.ObjectManager.GetObject(id)
-				if team := object.(*game_objects.PlayerGameObject).Team(); team != team1 && team != team2 {
-					t.Errorf("%s has team %d", id, team)
-				}
-			}
 		}
 	}
 	slices.Sort(objects)

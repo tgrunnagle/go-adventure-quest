@@ -145,10 +145,8 @@ step 3, before the overlays.
 4. Draw spectator list - top-left
 5. Draw the match score - top centre
 6. Announce the lava - centre, in the upper half
-7. Draw the team-switch hint while the current player may switch teams (`drawTeamSwitchHint()`),
-   then above it the pause hint for the game master (`drawPauseHint()`, see Pause under
-   [GamePage](react-app.md#gamepage-pagesgamepagejs)) -
-   bottom centre
+7. Draw the pause hint for the game master (`drawPauseHint()`, see Pause under
+   [GamePage](react-app.md#gamepage-pagesgamepagejs)) - bottom centre
 8. Draw training info overlay, then the kill feed below it - top-right
 9. Draw the countdown of a round - centre
 10. Draw the reticle at the pointer, over everything else

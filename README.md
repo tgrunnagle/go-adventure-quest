@@ -12,7 +12,7 @@ what was copied.
 - Archery combat: charge your shots, catch arrows in flight, and stomp on other players
 - Dashes, double jumps and wall jumps
 - Six maps, each with its own pixel-art theme
-- Matches to 3, 5 or 10 rounds, or free play, everyone for themselves or in two teams
+- Matches to 3, 5 or 10 rounds, or free play, everyone for themselves
 - Keyboard and mouse, or Xbox controller
 - Go game server that runs the simulation and sends real-time state over WebSockets
 - React frontend with a canvas game client that interpolates movement
@@ -160,8 +160,7 @@ See [bot2/README.md](bot2/README.md) to install it and train bots, and
 - The last player standing wins the round. If nobody is left, or 60 seconds pass, it is a draw
 - With sudden death, which you can turn on when you create a match, lava rises from the bottom of the room after 40 seconds and has covered it by 60. It kills who is below its surface, so get to high ground
 - The first to win the chosen number of rounds wins the match. In free play there are no rounds, and killed players come back after 5 seconds
-- In a match of two teams, orange and blue, the last team standing wins the round, and nobody can hurt a teammate. Who joins goes to the smaller team, and you can switch teams with T (View on a controller) before a round, between rounds and while the game master pauses, also to the bigger team. The game master also moves any player, bots included, to the other team with the "Switch team" buttons in the Teams section of the game page, as with T only outside the rounds. If a team leaves during a match, the other one wins it
-- The leader of a match wears a crown, and with teams the whole leading team does.
+- The leader of a match wears a crown
 - Kill other players with an arrow, or by landing on them from above
 - You start each life with four arrows and can carry no more than that. Pick up arrows from the ground before they vanish after 15 seconds, or catch them in flight
 - Hold a shot longer for more power, but not too long, or it breaks
@@ -176,5 +175,4 @@ See [bot2/README.md](bot2/README.md) to install it and train bots, and
 | Aim | Mouse | Right stick |
 | Shoot | Hold and release left click | Hold and release RT |
 | Catch an arrow, or cancel a shot | Right click | LT or B |
-| Switch teams, outside a round in a match with teams | T | View |
 | Mute | M | |

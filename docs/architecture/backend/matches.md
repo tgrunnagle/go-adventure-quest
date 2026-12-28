@@ -10,24 +10,21 @@
 > [`backend/pkg/server/types/api_types.go`](../../../backend/pkg/server/types/api_types.go),
 > [`backend/pkg/server/game_objects/player_countdown.go`](../../../backend/pkg/server/game_objects/player_countdown.go)
 >
-> **Related**: [Match settings, mode switches, teams and the game master](match-settings.md),
+> **Related**: [Match settings, mode switches and the game master](match-settings.md),
 > [Server, rooms and events](rooms.md), [HTTP API](http-api.md), [Effects, replay, kill feed, match score and
 > sounds](../frontend/effects.md)
 
 ## Matches
 
 A room created with `roundsToWin` plays rounds. The last one standing scores, and the first to
-`roundsToWin` wins the match. The next match starts by itself. In a room with teams the side that
-counts is the team: the last team standing scores, and the first team to `roundsToWin` wins the
-match (see Teams in [match-settings.md](match-settings.md)). In this section a player is one that is
-not a spectator. One that becomes a spectator during a match counts as one that left, and a spectator
-that becomes a player as one that joined (see [Role switch](rooms.md#role-switch)).
+`roundsToWin` wins the match. The next match starts by itself. In this section a player is one that
+is not a spectator. One that becomes a spectator during a match counts as one that left, and a
+spectator that becomes a player as one that joined (see [Role switch](rooms.md#role-switch)).
 
 - **Free play**: a room with no rounds. Dead players respawn after 5 s, and nothing below applies.
 - **Mode**: free play (`roundsToWin` 0) or matches (`roundsToWin` 1 to 10). The game master can
   switch a room between them (see Switching modes in [match-settings.md](match-settings.md)).
-- **Round**: a fight in which a dead player stays dead. It ends when at most one player lives, or
-  with teams when at most one team has a living player.
+- **Round**: a fight in which a dead player stays dead. It ends when at most one player lives.
 - **Countdown**: the time at the start of a round, 1.8 s (`roundCountdown`), in which the players
   are in place and nobody can act.
 - **To act**: to walk, jump, dash, fall fast, shoot or catch. Aiming is not acting.
@@ -45,12 +42,6 @@ that becomes a player as one that joined (see [Role switch](rooms.md#role-switch
   ends in a fight for the high ground.
 - **Lava**: what rises through the room in the last part of a round and kills who is below its
   surface.
-- **Team**: one of the two sides, 1 (orange) and 2 (blue), of a match room with teams, created with
-  them (`teams` on `POST /api/createGame`, `WithTeams()`) or switched to them by the game master
-  (see Changing teams under Teams in [match-settings.md](match-settings.md)), or of a [stepped
-  room](training-step.md#stepped-rooms) created with teams. Players of other rooms have none.
-- **Teammate**: another player of the same team. Nobody can harm a teammate (see Harm under
-  [Player](game-objects.md#player)).
 - **Surface**: the height of the lava, as a `y` in px. `y` grows downwards.
 - **Fundamental feature**: one every room has and nobody can turn off: walking, jumping, the wall
   jump, the fast-fall, the dash, shooting and its charge, catching, the stomp, arrows and their
@@ -58,7 +49,7 @@ that becomes a player as one that joined (see [Role switch](rooms.md#role-switch
 - **Optional feature**: a feature that a room's settings can turn off, named in `disabledFeatures`.
   Every one is on unless the settings name it, so features added later are on in rooms that do not
   know them.
-- **Settings**: a room's choices: `roundsToWin`, `mapRotation`, `suddenDeath`, `teams` and
+- **Settings**: a room's choices: `roundsToWin`, `mapRotation`, `suddenDeath` and
   `disabledFeatures`, with the meaning each has on `POST /api/createGame` (see [HTTP
   API](http-api.md#http-api)), plus `roomName`, the room's name. The room keeps them in one value,
   `settings` on `GameRoom` ([settings.go](../../../backend/pkg/server/settings.go)), which `simLock`
@@ -66,13 +57,12 @@ that becomes a player as one that joined (see [Role switch](rooms.md#role-switch
   exception: it is kept in `name` on `GameRoom`, which `simLock` also guards and `RoomName()` reads,
   since a training room has a name and no settings. Every full update carries them (see [WebSocket
   Protocol](websocket.md#websocket-protocol)). A training room has none, and every feature on,
-  except a [stepped room](training-step.md#stepped-rooms), which keeps the `suddenDeath`, `teams`
-  and `disabledFeatures` it was created with; its updates carry no settings either, and nobody can
-  change them. The [game master](match-settings.md#game-master) can change every one of them while
-  the room runs (see Changing the settings in [match-settings.md](match-settings.md)), `teams`
-  included (see Changing teams under Teams in [match-settings.md](match-settings.md)). The map is no
-  setting: the game master chooses a new one with `mapType` in a change, a one-off choice that
-  `settings` never carries, so an unrelated change never undoes a rotation.
+  except a [stepped room](training-step.md#stepped-rooms), which keeps the `suddenDeath` and
+  `teams` it was created with; its updates carry no settings either, and nobody can change them. The [game
+  master](match-settings.md#game-master) can change every one of them while the room runs (see
+  Changing the settings in [match-settings.md](match-settings.md)). The map is no setting: the game
+  master chooses a new one with `mapType` in a change, a one-off choice that `settings` never
+  carries, so an unrelated change never undoes a rotation.
 - **Between rounds**: a match room in `waiting`, `round_over`, `match_over` or `paused`.
 - **Next round**: the moment the wait of `round_over` or `match_over` ends, also when a resume or
   the loss of the pause's holder ends it early.
@@ -91,8 +81,7 @@ or reused:
 | Item | Location |
 |------|----------|
 | `match` struct, `advanceMatch()`, times | [match.go](../../../backend/pkg/server/match.go) |
-| `smallerTeam()` (the team of a join), `setTeamLocked()` (the rules of a change of team), `switchTeam()` (a player switches), `movePlayerTeam()` (the game master moves a player), `fillEmptyTeam()` (the start of a match), `splitTeams()` (the random split when teams are turned on), `clearTeams()`, `winTeamRound()`, `winTeamMatch()` | [match.go](../../../backend/pkg/server/match.go) |
-| `changeTeams()` (a change of `teams` in a match room), `applySettings()`, `applyPendingSettings()` | [settings.go](../../../backend/pkg/server/settings.go) |
+| `applySettings()`, `applyPendingSettings()` | [settings.go](../../../backend/pkg/server/settings.go) |
 | `lavaRoseAt()` (when the lava of a round or of a stepped room's episode begins to rise), `lavaInfo()` (when and where it rises), `resolveLava()` (where it is now) | [match.go](../../../backend/pkg/server/match.go) |
 | `ResolveLava()` (whom it kills) | [lava.go](../../../backend/pkg/server/game_objects/lava.go) |
 | `restartPlayers()` (clears the arrows, places the players) | [game_room.go](../../../backend/pkg/server/game_room.go) |
@@ -105,15 +94,14 @@ happened. It works out the phase from the players and the sim clock:
 |---|---|---|
 | `waiting` | Two players are in the room | A new match, with the `countdown` of round 1 |
 | `countdown` | After 1.8 s | `playing`, the same round |
-| `playing` | At most one player lives (with teams, players of at most one team), or 60 s have passed | `round_over`, or `match_over` if that win was the last one needed |
+| `playing` | At most one player lives, or 60 s have passed | `round_over`, or `match_over` if that win was the last one needed |
 | `round_over` | After 3 s, so that the client's [replay](../frontend/effects.md#replay-replayjs) of the winning kill fits | The `countdown` of the next round |
 | `match_over` | After 6 s, unless the game master pauses it first | A new match, with the `countdown` of round 1, or `waiting` with fewer than two players. A pause makes it `paused` |
 | `paused` | When the game master resumes, or the game master that paused no longer holds the role, has left, or has had no connection for 30 s | What the end of `match_over` does |
 
-- **Score**: the one living player wins the round, or with teams the one team with living players.
-  If nobody lives, or the 60 s ran out with several alive (with teams, players of both teams), the
-  round is a draw and nobody scores. The limit keeps players who hide, or whose connection is lost,
-  from holding everyone else dead. Kills after the round change no wins.
+- **Score**: the one living player wins the round. If nobody lives, or the 60 s ran out with several
+  alive, the round is a draw and nobody scores. The limit keeps players who hide, or whose
+  connection is lost, from holding everyone else dead. Kills after the round change no wins.
 - **Map rotation**: in a room with map rotation (`mapRotation` on `POST /api/createGame`), the start
   of every round but the room's first, also of the first round of a later match, draws a map with
   the room's random source: any of the server's maps but the one just played, all equally likely.
@@ -161,9 +149,7 @@ happened. It works out the phase from the players and the sim clock:
 - **Joining** in any phase but `waiting`, a player is dead until the next round.
 - **Leaving**: while players remain, the round goes on or ends by who lives. A leave that brings a
   match in `countdown`, `playing` or `round_over` down to one player makes that player, dead or
-  alive, the winner of the match at once, in `RemovePlayer`. With teams the same goes for a leave
-  that empties a team: the other team wins the match at once, and a leave that empties no team
-  changes nothing, so teams of three and one play on. So nobody escapes a loss by leaving and
+  alive, the winner of the match at once, in `RemovePlayer`. So nobody escapes a loss by leaving and
   joining again. It adds no round win. It also ends a countdown, so that the players that are left
   can act.
 - **Reset**: `POST /api/rooms/{id}/reset` is refused, since any player may call it and it would undo
@@ -191,9 +177,6 @@ happened. It works out the phase from the players and the sim clock:
   after the game master that paused it no longer holds the pause (`pauseHolderGone()`): the role has
   passed, it has left the room, or it has had no connection for 30 s (`GameMasterTimeout`), also
   when there is no candidate to take the role. During `paused` the room acts as in `match_over`:
-  `match` keeps the winner and the awards, unless the game master changes the teams (see Changing
-  teams under Teams in [match-settings.md](match-settings.md)), and a player that joins is dead
-  until the next round. The pause keeps [pending settings](#matches) made in `match_over`, and its
-  end puts them in effect. Only the end of a match pauses. Teams may change during the pause, by a
-  player's own switch and by a move of the game master (see Teams in
-  [match-settings.md](match-settings.md)). Pausing and resuming send a full update at once.
+  `match` keeps the winner and the awards, and a player that joins is dead until the next round. The
+  pause keeps [pending settings](#matches) made in `match_over`, and its end puts them in effect.
+  Only the end of a match pauses. Pausing and resuming send a full update at once.

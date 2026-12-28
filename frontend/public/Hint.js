@@ -1,7 +1,6 @@
 import { Constants } from './Constants.js';
 
-// Draws a hint of one line in a box, centred at centerX with its bottom at bottom. Returns where
-// its top is
+// Draws a hint of one line in a box, centred at centerX with its bottom at bottom
 export function drawHint(canvasCtx, text, centerX, bottom) {
     canvasCtx.save();
     canvasCtx.font = Constants.HINT_FONT;
@@ -15,5 +14,4 @@ export function drawHint(canvasCtx, text, centerX, bottom) {
     canvasCtx.textBaseline = 'middle';
     canvasCtx.fillText(text, centerX, bottom - height / 2);
     canvasCtx.restore();
-    return bottom - height;
 }

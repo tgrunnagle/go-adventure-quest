@@ -44,9 +44,8 @@ frontend/
 │   ├── Aim.js                      # Angle wrapping, when to send the aim
 │   ├── Gamepad.js                  # Turns an Xbox controller's state into held controls
 │   ├── Sprites.js                  # Sprite sheets: frame names, loading, drawing, tinting
-│   ├── TeamSwitch.js               # When the current player may switch teams, and the hint that says how
 │   ├── Pause.js                    # What O does for the game master at the end of a match, and the hint that says so
-│   ├── Hint.js                     # A hint of one line in a box at the bottom, for team switches and the pause
+│   ├── Hint.js                     # A hint of one line in a box at the bottom, for the pause
 │   ├── PlayerPose.js               # What a player's sprite shows, from its state
 │   ├── RoomThemes.js               # The room themes and a plain colour for each
 │   ├── BlockLayer.js               # Cached backdrop and tiled blocks, in the room's theme
@@ -78,7 +77,6 @@ frontend/
 │   │   ├── MapPreview.js           # The lobby's picture of the chosen map, drawn by public/MapPreview.js
 │   │   ├── BotsPanel.js            # The "Bots" section of the game page
 │   │   ├── RoomSettingsDialog.js   # The window of advanced options on the game page, with the room's settings
-│   │   ├── TeamsPanel.js           # The "Teams" section of the game page
 │   │   └── GameWrapper.js          # Canvas element + game engine bridge
 │   └── pages/
 │       ├── LandingPage.js          # Create/join game lobby
@@ -108,8 +106,7 @@ frontend/
 │   ├── player-game-object.test.mjs
 │   ├── replay.test.mjs
 │   ├── sounds.test.mjs
-│   ├── sprites.test.mjs
-│   └── team-switch.test.mjs
+│   └── sprites.test.mjs
 │
 ├── scripts/
 │   ├── generate-config.js          # .env -> public/config.js generator
@@ -124,7 +121,7 @@ frontend/
 └── package.json                    # Dependencies and scripts
 ```
 
-The browser tests, which drive the lobby and games (bots, teams, matches, the gamepad)
+The browser tests, which drive the lobby and games (bots, matches, the gamepad)
 against a `task compose` deployment, are in `test/e2e/` at the repository root (`task fe:test:e2e`).
 
 ## Core Architecture
@@ -185,7 +182,7 @@ They connect via a global singleton:
 | Kill feed calls | [KillCalls.js](../../../frontend/public/KillCalls.js) | `REVENGE`, `DOUBLE_KILL`, `KillCalls` |
 | Replay | [Replay.js](../../../frontend/public/Replay.js) | `isWinningKill`, `Replay` |
 | Match score | [MatchScore.js](../../../frontend/public/MatchScore.js) | `isRoundStart`, `AWARD_TITLES`, `drawMatchScore` |
-| Crown of the leader | [Crown.js](../../../frontend/public/Crown.js) | `matchLeader`, `crownedIds`, `drawCrown` |
+| Crown of the leader | [Crown.js](../../../frontend/public/Crown.js) | `matchLeader`, `drawCrown` |
 | Countdown | [Countdown.js](../../../frontend/public/Countdown.js) | `GO_STEP`, `Countdown` |
 | Lava | [Lava.js](../../../frontend/public/Lava.js) | `Lava`: surface, waves and notice |
 | Sounds and mute | [Sounds.js](../../../frontend/public/Sounds.js) | `SOUNDS`, `OWN_ONLY_SOUNDS`, `SoundPlayer` |

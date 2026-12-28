@@ -45,13 +45,13 @@ safe. Renaming or removing one is not.
 | `adventure_quest.player.joined` | `room.id`, `room.mode`, `player.id`, `role` (`player`, `spectator`) | A create or a join succeeds. Bots are players. `role` is the one at the join: a rejoin sends nothing, and neither does a [role switch](rooms.md#role-switch) |
 | `adventure_quest.player.left` | `room.id`, `room.mode`, `player.id` | A player exits, its connection moves to another player, or a [bot player](bot-api.md#bot-players) has no connection left. A person that loses its connection sends nothing |
 | `adventure_quest.player.died` | `room.id`, `room.mode`, `player.id`, `cause` (`opponent`, `other`), `killer.id` | A death outside training rooms, whose deaths at 20x speed would drown the rest. `opponent` is one that gives another player a kill, and only it has `killer.id`. A room sends at most 120 within any minute, also across resets, and further deaths only count in the stats |
-| `adventure_quest.match.won` | `room.id`, `player.id`, `rounds`, `team` with teams | A match is won, also because the others left. `rounds` is how many were played. In a room with [teams](matches.md#matches) it is sent once, with `team`, the team that won, and `player.id` is the member of it that joined first |
+| `adventure_quest.match.won` | `room.id`, `player.id`, `rounds` | A match is won, also because the others left. `rounds` is how many were played. |
 | `adventure_quest.access.denied` | `operation`, `reason`, `room.id` if the room exists | Access is denied, and the client is not over its `access` [limit](#client-limits) |
 | `adventure_quest.client.limited` | `limit` (`create`, `join`, `access`, `open_rooms`) | A client goes over a [client limit](#client-limits), and then at most once a minute for that client and limit while it stays over |
 
 `operation` is `join`, `rejoin`, `state`, `stats`, `reset`, `action`, `list_bots`, `add_bot`,
-`remove_bot`, `change_settings`, `pause`, `resume` or `set_team`. `/api/training/step` sends no
-denied access. `reason` is one of:
+`remove_bot`, `change_settings`, `pause` or `resume`. `/api/training/step` sends no denied access.
+`reason` is one of:
 
 - `room_not_found`: an unknown room code on a join. Other requests that get "Room not found" send
   nothing: clients make them after a room expires.
@@ -61,9 +61,8 @@ denied access. `reason` is one of:
   so the room may not exist. A rejoin checks it after the room and the player, so it always names
   the room.
 - `invalid_token`: a token that is not the player's, or no player's of the room.
-- `not_game_master`: on `add_bot`, `remove_bot`, `change_settings`, `pause`, `resume` or `set_team`,
-  a token of a player or spectator of the room that is not its [game
-  master](match-settings.md#game-master).
+- `not_game_master`: on `add_bot`, `remove_bot`, `change_settings`, `pause` or `resume`, a token of
+  a player or spectator of the room that is not its [game master](match-settings.md#game-master).
 
 Each record has the event name as its name and also as its body, for receivers that do not know the
 name field. Its time is wall-clock time, not sim time. Its severity is WARN for denied access and
