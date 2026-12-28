@@ -41,7 +41,7 @@ takes the connection to the pod that holds the room (see
   the player exits. At most one attempt is under way. The server keeps the player in the room
   meanwhile.
 - **After a successful rejoin** the error on the page goes away. The server starts a rejoined player
-  with no key held, so `resendMoveKeys()` sends a key-down for A and D if they are still held. A
+  with no key held, so `resendMoveKeys()` sends a key-down for the walk keys that are still held. A
   shot drawn before the drop has to be drawn again.
 - **A refused rejoin**, such as "Room not found" after a server restart, shows the server's error.
   The client closes the connection and does not try again.
@@ -64,7 +64,7 @@ takes the connection to the pod that holds the room (see
 
 | Type | Purpose |
 |------|---------|
-| `RejoinGameResponse` | Auth confirmation, room and player info, and the theme (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)); payload in [WebSocket protocol](../backend/websocket.md#websocket-protocol) |
+| `RejoinGameResponse` | Auth confirmation, room and player info, the game, the size of the map, and the theme (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)); payload in [WebSocket protocol](../backend/websocket.md#websocket-protocol) |
 | `GameState` | Object states + events + training info, numbered by `seq` (see [Order of updates](#order-of-updates)). A full update also carries `mapTheme` (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)). Also carries `simTimeMs`, which times the calls of the kill feed (see [Kill feed](effects.md#kill-feed-killfeedjs)) |
 | `Spectators` | `{seq, spectators}`, the names of the room's spectators and the number of this list ([WebSocket protocol](../backend/websocket.md#websocket-protocol)) |
 | `ExitGameResponse` | Exit confirmation |

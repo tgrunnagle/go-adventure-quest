@@ -14,6 +14,7 @@ export const SHEETS = {
     archery: 'archery.png',
     tiles: 'tiles.png',
     cues: 'cues.png', // drawn by scripts/generate-art.js
+    quest: 'quest.png', // drawn by scripts/generate-quest-art.js
     // The backdrop of each room theme, the size of a room. Drawn whole, so without frames
     ...Object.fromEntries(Object.keys(ROOM_THEMES).map(theme => [backdropSheet(theme), `${backdropSheet(theme)}.png`])),
 };
@@ -22,6 +23,13 @@ const playerFrame = (column, row) => ({ sheet: 'player', x: column * 20, y: row 
 const bowFrame = (column) => ({ sheet: 'archery', x: column * 16, y: 0, w: 16, h: 15 });
 const cueFrame = (column) => ({ sheet: 'cues', x: column * 11, y: 0, w: 11, h: 11 });
 const catchCueFrame = (column) => ({ sheet: 'cues', x: column * 24, y: 11, w: 24, h: 24 });
+
+// The poses of an actor seen from above, in the order of their columns in the quest sheet, which has a
+// row for each kind. Side faces right
+export const ACTOR_POSES = ['Down0', 'Down1', 'Up0', 'Up1', 'Side0', 'Side1'];
+const ACTOR_ROWS = ['hero', 'heroTint', 'skeleton'];
+const actorFrames = ACTOR_ROWS.flatMap((kind, row) => ACTOR_POSES.map(
+    (pose, column) => [kind + pose, { sheet: 'quest', x: column * 16, y: row * 18, w: 16, h: 18 }]));
 
 // The frames of each cue at the bow, in the order they show (see renderShotCue in
 // PlayerGameObject.js)
@@ -78,6 +86,15 @@ export const FRAMES = {
     // Around a player: corners that close in as a catch window opens, spread out at a miss, and
     // show as dots when it can catch again
     ...Object.fromEntries(Object.values(CATCH_CUES).flat().map((name, column) => [name, catchCueFrame(column)])),
+
+    // Actors: what is to be tinted of a hero is grey in its own frame. The weapons point right
+    ...Object.fromEntries(actorFrames),
+    sword: { sheet: 'quest', x: 0, y: 54, w: 14, h: 5 },
+    boneClub: { sheet: 'quest', x: 14, y: 54, w: 14, h: 5 },
+    // The fire of a checkpoint: out, and lit in two frames
+    fireOut: { sheet: 'quest', x: 32, y: 54, w: 14, h: 16 },
+    fireLit0: { sheet: 'quest', x: 46, y: 54, w: 14, h: 16 },
+    fireLit1: { sheet: 'quest', x: 60, y: 54, w: 14, h: 16 },
 
     ...Object.fromEntries(tileFrames),
 };

@@ -7,12 +7,12 @@
 > [`backend/pkg/game/ruleset.go`](../../../backend/pkg/game/ruleset.go)
 >
 > **Related**: [Server, rooms and events](rooms.md), [Concurrency](concurrency.md),
-> [Training step API](training-step.md)
+> [Training step API](training-step.md), [The quest](quest.md)
 
 ## Engine and game
 
 `backend/pkg/engine` runs rooms: players and connections, the tick loop, objects, events, updates,
-training. A server can run several games. `backend/pkg/game` is the archery: its objects, events, constants, maps and rules. The
+training. A server can run several games. `backend/pkg/quest` is [the quest](quest.md), and `backend/pkg/game` is the archery: its objects, events, constants, maps and rules. The
 game imports the engine, and no package of the engine imports the game. `TestEngine_DoesNotImportGame`
 ([import_graph_test.go](../../../backend/pkg/engine/import_graph_test.go)) follows the imports of
 every engine package to check it. Test files are exempt: those of `engine/server` play the archery.

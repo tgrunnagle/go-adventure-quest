@@ -7,6 +7,7 @@
 > [`backend/pkg/engine/game_maps/map_maker.go`](../../../backend/pkg/engine/game_maps/map_maker.go),
 > [`backend/pkg/engine/game_maps/map_metadata.go`](../../../backend/pkg/engine/game_maps/map_metadata.go),
 > [`backend/pkg/game/maps/`](../../../backend/pkg/game/maps/),
+> [`backend/pkg/quest/maps/`](../../../backend/pkg/quest/maps/),
 > [`frontend/public/RoomThemes.js`](../../../frontend/public/RoomThemes.js)
 >
 > **Related**: [Blocks](blocks.md), [Actions, data models and
@@ -22,7 +23,7 @@
 | Layout parser, block merging | [game_maps/map_maker.go](../../../backend/pkg/engine/game_maps/map_maker.go) |
 | Map metadata parsing | [game_maps/map_metadata.go](../../../backend/pkg/engine/game_maps/map_metadata.go) |
 | The game's maps, `game.Maps` | [game/maps.go](../../../backend/pkg/game/maps.go) |
-| Map definition files | [game/maps/](../../../backend/pkg/game/maps/) |
+| Map definition files | [game/maps/](../../../backend/pkg/game/maps/), [quest/maps/](../../../backend/pkg/quest/maps/) |
 
 Maps are defined as JSON metadata + ASCII layout files, which are embedded in the binary. A map's
 type is the name of its JSON file without the extension. The metadata (`MapMetadata` in
@@ -55,6 +56,9 @@ falling straight down from each spawn location of a shipped map lands on a block
 (`TestShippedMaps_FallFromSpawnLandsOnBlock`). Two more maps, in
 [`testdata/`](../../../backend/pkg/engine/game_maps/testdata/), have more blocks and gaps in the
 roof and the floor. Only tests of the parser and of collisions use them.
+
+The [quest](quest.md) ships one map, `vale`, of 100×75 cells (2000×1500 px) with a screen of 40×30
+cells. Its layout also has `C`, a checkpoint, and `E`, the home of an enemy.
 
 The `theme` of the metadata names the art the game client draws the map with, a key of `ROOM_THEMES`
 in [RoomThemes.js](../../../frontend/public/RoomThemes.js) (see

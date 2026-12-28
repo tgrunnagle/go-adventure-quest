@@ -1,4 +1,4 @@
-import { tileCells } from './BlockLayer.js';
+import { drawBackdrop, tileCells } from './BlockLayer.js';
 import { Constants } from './Constants.js';
 import { DEFAULT_THEME, ROOM_THEMES } from './RoomThemes.js';
 import { backdropSheet, sprites } from './Sprites.js';
@@ -39,7 +39,7 @@ export function drawMapPreview(canvas, { theme, layout }) {
         ctx.fillStyle = ROOM_THEMES[name].backdropColor;
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         if (sprites.isLoaded(backdropSheet(name))) {
-            ctx.drawImage(sprites.images[backdropSheet(name)], 0, 0, canvas.width, canvas.height);
+            drawBackdrop(ctx, name, canvas.width, canvas.height);
         }
 
         if (sprites.isLoaded('tiles')) {

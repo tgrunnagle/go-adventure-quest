@@ -15,6 +15,8 @@ Base class hierarchy with dual state management:
 GameObject                        # Server/client state separation
 └── GameObjectWithPosition        # Drawn position and direction
     ├── PlayerGameObject          # Archer + name + arrow icons + shot indicator
+    ├── HeroGameObject, EnemyGameObject  # Actors of the quest: figure, weapon, health bar
+    ├── CheckpointGameObject      # A fire of the quest
     ├── ArrowGameObject           # Grounded/flying arrow
     └── BlockGameObject           # Static polygon, drawn by BlockLayer
 ```
@@ -29,6 +31,10 @@ GameObject                        # Server/client state separation
   causes them (see [Sounds](effects.md#sounds-soundsjs))
 - `takeTimedSounds()` - The sounds that became due by a time and that no message says, each once
 - `describe()` - The name and colour the kill feed shows for the object, null unless it is a player
+  or an actor
+- `layer` - What is drawn over what: objects of a lower layer first
+- `isFollowed`, `drawHud()` - Whether a spectator's camera follows the object, and what its own player
+  sees of it over the world
 - `isBlock` - Whether `BlockLayer` draws the object, with the room
 
 **Drawn position** (`interpPosition()` in [GameObject.js](../../../frontend/public/game_objects/GameObject.js)):
@@ -57,6 +63,8 @@ object of a type that is not in it is logged and skipped.
 | Class | File | Purpose |
 |-------|------|---------|
 | **PlayerGameObject** | [PlayerGameObject.js](../../../frontend/public/game_objects/PlayerGameObject.js) | Renders as an archer (`drawArcher()`, see [Player sprite](rendering.md#player-sprite-playerposejs)) tinted by `getPlayerColor()`, which turns the player ID into a hue at a fixed saturation and lightness, or with most of that colour gone while it is committed (see Dash and commitment below). Around and above it: the shot and catch cues (see [Shot cues](effects.md#shot-cues-playergameobjectjs) and [Catch cues and flash](effects.md#catch-cues-and-flash-playergameobjectjs)), the name, and an icon per arrow. Only the current player gets a marker above its name and a short dotted line from the bow at the exact aim. Death animation with blinking where the player died, for 3 s or until the player lives again: `setServerState()` ignores the velocity of a dead player, which a full update reports as falling. |
+| **HeroGameObject**, **EnemyGameObject** | [ActorGameObject.js](../../../frontend/public/game_objects/ActorGameObject.js) | An actor of [the quest](../backend/quest.md), seen from above: a figure that looks to one of four sides (`facingOf()`) and walks in two frames, with its weapon and a health bar. The weapon goes back in the wind-up (`sw`) and crosses the arc once the blow falls (`weaponAngle()`). It flashes when it is hit, and a dead one is not drawn. While it attacks it is drawn in the server's direction, also the player's own. A hero is tinted by its player's colour and has its name above; `drawHud()` shows its player its health, its kills and "You died" at the bottom left. |
+| **CheckpointGameObject** | [CheckpointGameObject.js](../../../frontend/public/game_objects/CheckpointGameObject.js) | A fire. It burns for the player whose hero comes back there (`cp`), and is out for others. |
 | **ArrowGameObject** | [ArrowGameObject.js](../../../frontend/public/game_objects/ArrowGameObject.js) | Renders as a sprite with its tail at the position and its tip 20 px ahead, like the server's hitbox, turned to the last `dir` the server sent. A landed arrow's state has no `dir`, so it keeps that angle, and one first seen landed points straight down (`flightDir`, set in the constructor and kept by `setServerState()`). One seen landing **quivers**: `quiverAngle()` turns it by up to `ARROW_QUIVER_MAX_RAD` (8 degrees) around its tip, settling within `ARROW_QUIVER_TIME_SEC` (0.25 s). A state with `d` (destroyed) true is not drawn. Destroy animation shows an expanding 'X' for `ARROW_DESTROY_ANIMATION_TIME`. |
 | **BlockGameObject** | [BlockGameObject.js](../../../frontend/public/game_objects/BlockGameObject.js) | Static polygon from a points array. Keeps the base class's empty `render()`: `BlockLayer` tiles it, or calls `drawFlat()` for a flat green fill. No animations. |
 

@@ -1,0 +1,9 @@
+{
+  "map_name": "The Vale",
+  "theme": "vale",
+  "layout_file": "vale_layout.txt",
+  "origin_index": {"x": 0, "y": 0},
+  "spawn_indices": [{"x": 12, "y": 9}],
+  "view_size": {"x": 100, "y": 75},
+  "screen_size": {"x": 40, "y": 30}
+}

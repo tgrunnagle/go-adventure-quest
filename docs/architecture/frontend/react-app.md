@@ -100,14 +100,16 @@ disabled and a hint says "The room needs a name". The keys typed into the field 
 game master can change the settings" and one **Close** button.
 
 Below that row the page renders [BotsPanel](#botspanel-componentsbotspaneljs), the "Bots" section,
-which shows the room's bots and gives the game master buttons to add and remove them.
+which shows the room's bots and gives the game master buttons to add and remove them. It shows it in
+the archery only, which the page learns from the `game` of the rejoin.
 
 **Role.** The page takes whether this person plays or spectates from `onSpectatorChange`, and from
 the URL until the first full update. The rest of the page below follows it at once when the person
 [switches](../backend/rooms.md#role-switch).
 
 Below the game a player sees how to connect an Xbox controller, since the browser reports none
-before a button on it is pressed, and the controls of all devices in a `<details>` that starts
+before a button on it is pressed, and the controls of all devices in the room's game
+([components/GameControls.js](../../../frontend/src/components/GameControls.js)) in a `<details>` that starts
 collapsed. A spectator sees neither, but "You are spectating", that Play makes it a player (not in a
 training room), how to mute with M, and in a training
 room "Training Mode - Nx Speed", "Max Duration" and "Max Kills" from the training URL parameters.
@@ -147,7 +149,7 @@ Bridge between React and game engine.
 
 **Props**: roomId, playerId, playerToken, isSpectator, canSwitchRole, canvasSizeX, canvasSizeY,
 setPlayerName, setRoomName, setRoomCode, setRoomPassword, setGameMaster, setIsSpectator,
-setSettings, onExitGame
+setSettings, setGame, onExitGame
 
 **Buttons** below the canvas: Mute, "Spectate" for a player or "Play" for a spectator, and Exit
 Game. The second calls `switchRole()` of the game and gives up the focus, so that Space dashes and

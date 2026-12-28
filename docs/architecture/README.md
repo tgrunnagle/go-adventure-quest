@@ -18,7 +18,9 @@ physics in a tick loop (50 Hz by default), and sends state to clients over WebSo
 the Bot Service's bots send inputs over WebSocket; training sends the inputs of every room of an
 environment over HTTP, in one training step request. A room has a game master who manages its
 settings and bots, and can be a training room that runs faster than real time or a stepped room that
-advances only when the trainer steps it.
+advances only when the trainer steps it. A server runs two games, and a room's map says which one it
+plays: the archery, which bots train on, and the quest, a top-down co-op game on a map larger than the
+screen.
 
 - [Backend overview and directory tree](backend/overview.md): summary, tech stack, source tree,
   extension points
@@ -29,6 +31,7 @@ advances only when the trainer steps it.
 - [Settings and the game master](backend/game-master.md)
 - [Game objects: the player](backend/game-objects.md): moves, dash, wall jump, stomp,
   shooting, catching, harm, state keys
+- [The quest](backend/quest.md): the top-down co-op game: heroes, enemies, attacks, checkpoints
 - [Arrows](backend/arrows.md): flight, landing, pickup, lifetime, states, state keys
 - [Blocks](backend/blocks.md)
 - [HTTP API](backend/http-api.md): every REST endpoint, room codes and passwords, creating,
@@ -106,8 +109,9 @@ module's `initGame()`.
 | Change how people switch between playing and spectating | [backend/rooms.md](backend/rooms.md#role-switch), [frontend/react-app.md](frontend/react-app.md) | `backend/pkg/engine/server/role_switch.go`, `frontend/public/GameModule.js` |
 | Change room settings or the game master | [backend/game-master.md](backend/game-master.md) | `backend/pkg/engine/server/settings.go`, `settings_handlers.go`, `game_master.go` |
 | Change player movement, shooting or catching | [backend/game-objects.md](backend/game-objects.md), [backend/arrows.md](backend/arrows.md), [backend/physics.md](backend/physics.md) | `backend/pkg/game/player_game_object.go` |
+| Change the quest: heroes, enemies, attacks, checkpoints | [backend/quest.md](backend/quest.md) | `backend/pkg/quest/rules.go`, `actor.go`, `brain.go`, `constants.go` |
 | Change blocks | [backend/blocks.md](backend/blocks.md) | `backend/pkg/engine/game_objects/block_game_object.go` |
-| Add or change a map | [backend/maps.md](backend/maps.md) | `backend/pkg/game/maps/`, `backend/pkg/engine/game_maps/`, `bot2/src/bot/models/scenarios.py` |
+| Add or change a map | [backend/maps.md](backend/maps.md) | `backend/pkg/game/maps/`, `backend/pkg/quest/maps/`, `backend/pkg/engine/game_maps/`, `bot2/src/bot/models/scenarios.py` |
 | Change locking or multi-pod routing | [backend/concurrency.md](backend/concurrency.md) | `backend/pkg/engine/server/server.go`, `peers.go`, `room_directory.go` |
 | Change a deployment (compose) | [backend/concurrency.md](backend/concurrency.md#several-pods), [bot/bots-and-service.md](bot/bots-and-service.md#bot-service-service) | `docker-compose.yaml`, `Taskfile.yml` |
 | Change the training step API or stepped rooms | [backend/training-step.md](backend/training-step.md), [bot/gym.md](bot/gym.md) | `backend/pkg/engine/server/http_handlers.go`, `bot2/src/bot/gym/stepped_env.py` |
@@ -128,6 +132,7 @@ module's `initGame()`.
 | Draw a new type of object | [frontend/objects.md](frontend/objects.md#renderers-registryjs) | `frontend/public/game_objects/registry.js` |
 | Change how the client applies updates | [frontend/engine.md](frontend/engine.md) | `frontend/public/GameStateManager.js` |
 | Change the client's input, gamepad or aiming | [frontend/engine.md](frontend/engine.md) | `frontend/public/GameModule.js`, `Gamepad.js`, `Aim.js` |
+| Change the client's camera, or how it plays a game | [frontend/engine.md](frontend/engine.md#camera-camerajs) | `frontend/public/Camera.js`, `Games.js` |
 | Change the client's HTTP calls | [frontend/protocol.md](frontend/protocol.md) | `frontend/src/Api.js` |
 | Change drawing, sprites, room themes or render order | [frontend/rendering.md](frontend/rendering.md) | `frontend/public/Sprites.js`, `BlockLayer.js`, `RoomThemes.js` |
 | Change effects, the kill feed or sounds | [frontend/effects.md](frontend/effects.md) | `frontend/public/KillEffects.js`, `KillFeed.js`, `Sounds.js` |
@@ -140,6 +145,16 @@ Each term links to the section that defines it.
 
 - **Ruleset**: the rules of one room, which the game supplies and the engine calls
   ([the seam between the engine and the game](backend/ruleset.md)).
+- **Archery** and **quest**: the two games of the server ([the archery's
+  rules](backend/ruleset.md#the-archerys-rules), [the quest](backend/quest.md)).
+- **Actor**, **hero** and **enemy**: whoever has health in the quest, played by a person or by a
+  script ([actors](backend/quest.md#actors)).
+- **Faction**: the side of an actor; those of one side cannot harm each other
+  ([actors](backend/quest.md#actors)).
+- **Checkpoint**: a fire where a hero that touched it comes back to life
+  ([actors](backend/quest.md#actors)).
+- **Camera**: which part of a map larger than the screen the client shows
+  ([camera](frontend/engine.md#camera-camerajs)).
 - **Team**: one of the two sides of a stepped room created with teams ([stepped
   rooms](backend/training-step.md#stepped-rooms)).
 - **Enemy arrow**: an arrow shot by neither the player whose view it is nor a teammate of it; the

@@ -13,6 +13,7 @@ const (
 	module      = "go-ws-server/"
 	enginePath  = module + "pkg/engine"
 	gamePath    = module + "pkg/game"
+	questPath   = module + "pkg/quest"
 	backendRoot = "../.."
 )
 
@@ -39,7 +40,12 @@ func importsOf(t *testing.T, pkg string) []string {
 }
 
 func isGame(pkg string) bool {
-	return pkg == gamePath || strings.HasPrefix(pkg, gamePath+"/")
+	for _, game := range []string{gamePath, questPath} {
+		if pkg == game || strings.HasPrefix(pkg, game+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 // The engine runs any game, so no package of it may need one. Its tests may: those of the server
