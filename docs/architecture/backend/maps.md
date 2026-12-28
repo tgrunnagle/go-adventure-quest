@@ -57,8 +57,14 @@ falling straight down from each spawn location of a shipped map lands on a block
 [`testdata/`](../../../backend/pkg/engine/game_maps/testdata/), have more blocks and gaps in the
 roof and the floor. Only tests of the parser and of collisions use them.
 
-The [quest](quest.md) ships one map, `vale`, of 100×75 cells (2000×1500 px) with a screen of 40×30
-cells. Its layout also has `C`, a checkpoint, and `E`, the home of an enemy.
+The [quest](quest.md) ships two maps, both drawn with the theme `vale`:
+- `vale`, of 100×75 cells (2000×1500 px) with a screen of 40×30 cells: 15 enemies and five checkpoints.
+- `arena`, of 40×30 cells (800×600 px), so one screen: some cover, and one enemy of each kind, all of
+  which see the start.
+
+Their layouts also have `C`, a checkpoint, and the homes of enemies: `E` for a skeleton, `A` for an
+archer and `R` for a brute, the `cell` of each kind in `kinds.json`. `TestShippedMaps` checks that each
+map is closed and that everybody in it stands on free ground.
 
 The `theme` of the metadata names the art the game client draws the map with, a key of `ROOM_THEMES`
 in [RoomThemes.js](../../../frontend/public/RoomThemes.js) (see

@@ -11,10 +11,10 @@
 
 ## Overview
 
-Heroes, seen from above, explore a map larger than the screen and fight its enemies together. A room
-plays the quest when it is created on one of its maps, of which there is one, `vale`. `main.go` adds
-the game beside the archery with `server.WithGame()`. The Bot Service's bots cannot play it
-(`BotPlayers()` is false).
+Heroes, seen from above, explore a map and fight its enemies together. A room plays the quest when it is
+created on one of its [maps](maps.md#maps): `vale`, larger than the screen, with 7 skeletons, 4 archers
+and 4 brutes, or `arena`, one screen with one enemy of each kind. `main.go` adds the game beside the
+archery with `server.WithGame()`. The Bot Service's bots cannot play it (`BotPlayers()` is false).
 
 | File | Has |
 |------|-----|

@@ -586,45 +586,104 @@ func TestViewArea_FollowsTheHero(t *testing.T) {
 	}
 }
 
-// The shipped map is closed, larger than the screen, and everybody stands on free ground.
-func TestShippedMap(t *testing.T) {
+// AC2.2: every shipped map is closed, and everybody stands on free ground. The Vale is larger than the
+// screen and full of enemies; the arena is one screen, on which one of each kind sees the start.
+func TestShippedMaps(t *testing.T) {
 	t.Parallel()
-	gameMap, err := maps.Load(MapVale)
+	shipped, err := maps.Names()
 	if err != nil {
 		t.Fatal(err)
 	}
-	sizeX, sizeY := gameMap.GetSize()
-	screenX, screenY := gameMap.GetCanvasSize()
-	if sizeX <= screenX || sizeY <= screenY {
-		t.Errorf("the map has %dx%d px on a screen of %dx%d", sizeX, sizeY, screenX, screenY)
+	if !slices.Contains(shipped, string(MapVale)) || !slices.Contains(shipped, string(MapArena)) {
+		t.Fatalf("the maps are %v", shipped)
 	}
-	room := roomOn(t, engine.Options{}, gameMap)
-	if blocks := len(gameMap.GetMarks('B')); blocks < 2*(sizeX+sizeY)/20-4 {
-		t.Errorf("%d cells of blocks cannot close the map", blocks)
+	for _, name := range shipped {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			mapType := game_maps.MapType(name)
+			gameMap, err := maps.Load(mapType)
+			if err != nil {
+				t.Fatal(err)
+			}
+			room := roomOn(t, engine.Options{}, gameMap)
+			checkClosed(t, room)
+			kinds := make(map[string]int)
+			for _, a := range room.rules.actors {
+				kinds[a.kind.ID]++
+			}
+			enemies := len(room.rules.actors)
+			for _, id := range []string{"ann", "ben", "cat", "dan"} {
+				room.join(id)
+			}
+			for i, a := range room.rules.actors {
+				if room.rules.solids.Overlaps(a.x, a.y, a.kind.RadiusPx) {
+					t.Errorf("%s stands in a wall", a.GetID())
+				}
+				for _, other := range room.rules.actors[:i] {
+					if a.distanceTo(other.x, other.y) < a.kind.RadiusPx+other.kind.RadiusPx {
+						t.Errorf("%s stands in %s", a.GetID(), other.GetID())
+					}
+				}
+			}
+
+			sizeX, sizeY := gameMap.GetSize()
+			screenX, screenY := gameMap.GetCanvasSize()
+			switch mapType {
+			case MapVale:
+				if sizeX <= screenX || sizeY <= screenY {
+					t.Errorf("the map has %dx%d px on a screen of %dx%d", sizeX, sizeY, screenX, screenY)
+				}
+				if enemies != 15 || kinds["skeleton"] < 3 || kinds["archer"] < 3 || kinds["brute"] < 3 {
+					t.Errorf("%d enemies, %v, want 15 with at least 3 of each kind", enemies, kinds)
+				}
+				if len(room.rules.checkpoints) < 3 {
+					t.Errorf("%d checkpoints, want at least 3", len(room.rules.checkpoints))
+				}
+			case MapArena:
+				if sizeX != 800 || sizeY != 600 || screenX != 800 || screenY != 600 {
+					t.Errorf("the map has %dx%d px on a screen of %dx%d, want one screen of 800x600", sizeX, sizeY, screenX, screenY)
+				}
+				if enemies != 3 || kinds["skeleton"] != 1 || kinds["archer"] != 1 || kinds["brute"] != 1 {
+					t.Errorf("%d enemies, %v, want one of each kind", enemies, kinds)
+				}
+				start := gameMap.GetRespawnLocations()[0]
+				for _, a := range room.rules.actors[:enemies] {
+					if a.distanceTo(start.X, start.Y) > SightPx || room.rules.solids.Blocks(a.x, a.y, start.X, start.Y) {
+						t.Errorf("%s does not see the start", a.GetID())
+					}
+					if start.X >= screenHalf(screenX) || a.x <= screenHalf(screenX) {
+						t.Errorf("the start is at x = %v and %s at %v, want them on two sides", start.X, a.GetID(), a.x)
+					}
+				}
+			}
+		})
 	}
-	for _, at := range [][4]float64{{100, -30, 100, 40}, {100, float64(sizeY) + 30, 100, float64(sizeY) - 40}, {-30, 500, 30, 500}, {float64(sizeX) + 30, 500, float64(sizeX) - 40, 500}} {
-		if !room.rules.solids.Blocks(at[0], at[1], at[2], at[3]) {
-			t.Errorf("no wall from (%v, %v) to (%v, %v)", at[0], at[1], at[2], at[3])
-		}
+}
+
+func screenHalf(size int) float64 { return float64(size) / 2 }
+
+// checkClosed fails the test if the map of a room is open anywhere on its edge.
+func checkClosed(t *testing.T, room *testRoom) {
+	t.Helper()
+	sizeX, sizeY := room.gameMap.GetSize()
+	const cellPx = 20
+	walls := make(map[[2]int]bool)
+	for _, mark := range room.gameMap.GetMarks('B') {
+		walls[[2]int{mark.Column, mark.Row}] = true
 	}
-	heroes := []*Actor{room.join("ann"), room.join("ben"), room.join("cat"), room.join("dan")}
-	if len(room.rules.actors) < len(heroes)+10 || len(room.rules.checkpoints) < 3 {
-		t.Errorf("%d actors and %d checkpoints: the map is empty", len(room.rules.actors), len(room.rules.checkpoints))
-	}
-	for i, a := range room.rules.actors {
-		if room.rules.solids.Overlaps(a.x, a.y, a.kind.RadiusPx) {
-			t.Errorf("%s stands in a wall", a.GetID())
-		}
-		for _, other := range room.rules.actors[:i] {
-			if a.distanceTo(other.x, other.y) < a.kind.RadiusPx {
-				t.Errorf("%s stands in %s", a.GetID(), other.GetID())
+	columns, rows := sizeX/cellPx, sizeY/cellPx
+	for x := range columns {
+		for y := range rows {
+			if isEdge := x == 0 || y == 0 || x == columns-1 || y == rows-1; isEdge && !walls[[2]int{x, y}] {
+				t.Errorf("the wall around the map is open at cell (%d, %d)", x, y)
 			}
 		}
 	}
 }
 
-// playSeeded plays a scripted fight on the shipped map and returns the states of everything.
-func playSeeded(t testing.TB, seed int64, ticks int) []map[string]interface{} {
+// playSeeded plays a scripted fight on the shipped map, tick by tick. After each tick it calls check
+// with the states of everything.
+func playSeeded(t testing.TB, seed int64, ticks int, check func(tick int, states []map[string]interface{})) {
 	gameMap, err := maps.Load(MapVale)
 	if err != nil {
 		t.Fatal(err)
@@ -632,11 +691,16 @@ func playSeeded(t testing.TB, seed int64, ticks int) []map[string]interface{} {
 	room := roomOn(t, engine.Options{}, gameMap)
 	script := rand.New(rand.NewSource(seed)) //nolint:gosec // G404: the test needs repeatable draws
 	heroes := []*Actor{room.join("ann"), room.join("ben"), room.join("cat"), room.join("dan")}
-	for i, hero := range heroes {
-		home := room.enemy(i * 3)
-		room.put(hero, home.x+60, home.y+40)
+	// Each near an enemy: two skeletons, an archer and a brute
+	for i, id := range []string{"enemy-30-9", "enemy-12-37", "enemy-84-10", "enemy-74-40"} {
+		j := slices.IndexFunc(room.rules.actors, func(a *Actor) bool { return a.GetID() == id })
+		if j < 0 {
+			t.Fatalf("the map has no %s", id)
+		}
+		home := room.rules.actors[j]
+		room.put(heroes[i], home.x+60, home.y+40)
 	}
-	for range ticks {
+	for i := range ticks {
 		hero := heroes[script.Intn(len(heroes))]
 		room.key(hero, moveKeys[script.Intn(len(moveKeys))], script.Intn(2) == 0)
 		if script.Intn(4) == 0 {
@@ -644,33 +708,51 @@ func playSeeded(t testing.TB, seed int64, ticks int) []map[string]interface{} {
 			room.key(hero, "SPACE", true)
 		}
 		room.run(tick)
+		states := make([]map[string]interface{}, len(room.objects))
+		for j, object := range room.objects {
+			states[j] = object.GetState()
+		}
+		check(i, states)
 	}
-	var states []map[string]interface{}
-	for _, object := range room.objects {
-		states = append(states, object.GetState())
-	}
-	return states
 }
 
+// AC1.7: equal inputs give equal states after every tick, in a game in which every kind attacks.
 func TestSameInputs_SameGame(t *testing.T) {
 	t.Parallel()
 	const ticks = 3000
-	first, second, other := playSeeded(t, 1, ticks), playSeeded(t, 1, ticks), playSeeded(t, 2, ticks)
-	if !reflect.DeepEqual(first, second) {
-		t.Error("the same inputs give another game")
+	played := func(seed int64) [][]map[string]interface{} {
+		all := make([][]map[string]interface{}, 0, ticks)
+		playSeeded(t, seed, ticks, func(_ int, states []map[string]interface{}) { all = append(all, states) })
+		return all
 	}
-	if reflect.DeepEqual(first, other) {
+	first, other := played(1), played(2)
+	playSeeded(t, 1, ticks, func(tick int, states []map[string]interface{}) {
+		if !t.Failed() && !reflect.DeepEqual(states, first[tick]) {
+			t.Errorf("the same inputs give another game after tick %d", tick)
+		}
+	})
+	if reflect.DeepEqual(first[ticks-1], other[ticks-1]) {
 		t.Error("other inputs give the same game: the script does nothing")
 	}
-	kinds := make(map[any]bool)
-	for _, state := range first {
-		kinds[state["objectType"]] = true
-		if x, isNumber := state[constants.StateX].(float64); !isNumber || math.IsNaN(x) {
-			t.Errorf("%v is at %v", state["id"], x)
+	types, attacks := make(map[any]bool), make(map[any]bool)
+	for _, states := range first {
+		for _, state := range states {
+			types[state["objectType"]] = true
+			if state[StateSwing] == SwingWindup {
+				attacks[state[StateKind]] = true
+			}
+			if x, isNumber := state[constants.StateX].(float64); !isNumber || math.IsNaN(x) {
+				t.Fatalf("%v is at %v", state["id"], x)
+			}
 		}
 	}
-	if len(kinds) != 3 {
-		t.Errorf("the game has the kinds %v, want heroes, enemies and checkpoints", kinds)
+	if len(types) != 4 || !types[ObjectTypeBolt] {
+		t.Errorf("the game has the types %v, want heroes, enemies, checkpoints and bolts", types)
+	}
+	for _, kind := range enemyKinds {
+		if !attacks[kind.ID] {
+			t.Errorf("no %s attacks", kind.ID)
+		}
 	}
 }
 

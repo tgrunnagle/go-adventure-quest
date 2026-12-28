@@ -20,8 +20,13 @@ import (
 // Name is the name of the game.
 const Name = "quest"
 
-// MapVale is the first map of the game.
-const MapVale game_maps.MapType = "vale"
+// The maps of the game.
+const (
+	// MapVale is a world larger than the screen, to explore
+	MapVale game_maps.MapType = "vale"
+	// MapArena is one screen with one enemy of each kind, all of which see the start
+	MapArena game_maps.MapType = "arena"
+)
 
 // The cells that a layout can have besides blocks and the homes of enemies, whose cells kinds.json has.
 const (
