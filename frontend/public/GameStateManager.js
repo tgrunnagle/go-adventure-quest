@@ -1,6 +1,4 @@
-import { PlayerGameObject } from './game_objects/PlayerGameObject.js';
-import { BlockGameObject } from './game_objects/BlockGameObject.js';
-import { ArrowGameObject } from './game_objects/ArrowGameObject.js';
+import { RENDERERS } from './game_objects/registry.js';
 import { AnimationsManager, createCatchFlash } from './AnimationsManager.js';
 import { BlockLayer } from './BlockLayer.js';
 import { isDevMode } from './DevMode.js';
@@ -12,7 +10,9 @@ import { OWN_ONLY_SOUNDS, SoundPlayer } from './Sounds.js';
 import { ART_SCALE, FRAMES, sprites } from './Sprites.js';
 
 export class GameStateManager {
-    constructor() {
+    // renderers has the class of each type of object, by its objectType
+    constructor(renderers = RENDERERS) {
+        this.renderers = renderers;
         this.gameObjects = {};
         this.spectators = [];
         this.trainingInfo = null;
@@ -147,32 +147,13 @@ export class GameStateManager {
                     // null values indicate an object was destroyed, so we can skip it here
                     if (!payload.objectStates[objectId]) return;
 
-                    switch (payload.objectStates[objectId].objectType) {
-                        case 'player':
-                            this.gameObjects[objectId] = new PlayerGameObject(
-                                {
-                                    ...payload.objectStates[objectId],
-                                },
-                            );
-                            break;
-                        case 'block':
-                            this.gameObjects[objectId] = new BlockGameObject(
-                                {
-                                    ...payload.objectStates[objectId],
-                                },
-                            );
-                            break;
-                        case 'arrow':
-                            this.gameObjects[objectId] = new ArrowGameObject(
-                                {
-                                    ...payload.objectStates[objectId],
-                                },
-                            );
-                            break;
-                        default:
-                            console.error('Unknown object type: ' + payload.objectStates[objectId].objectType);
-                            return;
+                    const { objectType } = payload.objectStates[objectId];
+                    const Renderer = this.renderers.get(objectType);
+                    if (!Renderer) {
+                        console.error('Unknown object type: ' + objectType);
+                        return;
                     }
+                    this.gameObjects[objectId] = new Renderer({ ...payload.objectStates[objectId] });
                 }
                 // Update existing objects
                 else {
@@ -255,12 +236,13 @@ export class GameStateManager {
     handlePlayerDied(data, timeMs) {
         const { objectID: victimId, killerID: killerId, x, y } = data;
         const victim = this.gameObjects[victimId];
-        if (victim instanceof PlayerGameObject) {
+        const shownVictim = this.describePlayer(victimId);
+        if (shownVictim) {
             this.animationManager.registerAnimation(victim.onDiedAnimation(data));
-            this.animationManager.registerAnimation(createBurstAnimation(x, y, victim.getPlayerColor()));
+            this.animationManager.registerAnimation(createBurstAnimation(x, y, shownVictim.color));
         }
 
-        this.killFeed.add(this.describePlayer(killerId), this.describePlayer(victimId),
+        this.killFeed.add(this.describePlayer(killerId), shownVictim,
             this.killCalls.call(killerId, victimId, timeMs));
         this.playSoundOf(killerId, 'kill');
 
@@ -269,12 +251,9 @@ export class GameStateManager {
         }
     }
 
-    // A player's name and colour for the kill feed, or null for one not held
+    // A player's name and colour for the kill feed, or null for one not held or another object
     describePlayer(objectId) {
-        const player = this.gameObjects[objectId];
-        return player instanceof PlayerGameObject
-            ? { name: player.serverState.name, color: player.getPlayerColor() }
-            : null;
+        return this.gameObjects[objectId]?.describe() ?? null;
     }
 
     // Plays a sound that a player causes
@@ -310,16 +289,10 @@ export class GameStateManager {
         this.drawReticle(canvasCtx);
     }
 
-    // No message says that a shot is fully charged, that a catch window opens or closes, or
-    // that the bow, the catch or the dash is ready again after a cooldown: the times the client
-    // keeps tell
+    // Plays what no message says: the times an object keeps tell
     playTimedSounds(timestamp) {
         Object.entries(this.gameObjects).forEach(([objectId, gameObject]) => {
-            if (!(gameObject instanceof PlayerGameObject)) return;
-            if (gameObject.takeFullCharge(timestamp)) this.playSound('fullCharge', this.isCurrentPlayer(objectId));
-            if (gameObject.takeShotReady(timestamp)) this.playSound('ready', this.isCurrentPlayer(objectId));
-            if (gameObject.takeDashReady(timestamp)) this.playSound('dashReady', this.isCurrentPlayer(objectId));
-            gameObject.takeCatchSounds(timestamp).forEach(sound => this.playSound(sound, this.isCurrentPlayer(objectId)));
+            gameObject.takeTimedSounds(timestamp).forEach(sound => this.playSound(sound, this.isCurrentPlayer(objectId)));
         });
     }
 
@@ -359,7 +332,7 @@ export class GameStateManager {
         }
 
         // Covers the whole canvas unless shaken (see above), so there is no need to clear it
-        const blocks = Object.values(this.gameObjects).filter(gameObject => gameObject instanceof BlockGameObject);
+        const blocks = Object.values(this.gameObjects).filter(gameObject => gameObject.isBlock);
         this.blockLayer.render(canvasCtx, blocks, this.canvasSizeX, this.canvasSizeY);
 
         Object.values(this.gameObjects).forEach(gameObject => {

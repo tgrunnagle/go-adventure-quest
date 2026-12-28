@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { GameStateManager } from '../public/GameStateManager.js';
+import { GameObject } from '../public/game_objects/GameObject.js';
 import { ROOM_THEMES } from '../public/RoomThemes.js';
 import { FakeCanvas } from './fake-browser.mjs';
 
@@ -291,4 +292,39 @@ test('the settings of the newest full update count, and an older one or another 
     update(5, true, settings);
     manager.reset();
     assert.equal(manager.settings, null, 'the next room may have other settings');
+});
+
+test('objects of another game are held and drawn by the classes registered for them', (t) => {
+    const errors = t.mock.method(console, 'error', () => {});
+    class Slime extends GameObject {
+        render(ctx) { ctx.fillText(`slime at ${this.serverState.x}`, 0, 0); }
+        describe() { return { name: 'Slime', color: 'green' }; }
+        takeTimedSounds() { return ['kill']; }
+    }
+    class Wall extends GameObject {
+        get isBlock() { return true; }
+    }
+    const manager = new GameStateManager(new Map([['slime', Slime], ['wall', Wall]]));
+    const played = t.mock.method(manager, 'playSound', () => {});
+    const layered = t.mock.method(manager.blockLayer, 'render', () => {});
+    const update = (x) => manager.handleGameStateUpdate({
+        objectStates: { s1: { objectType: 'slime', x }, w1: { objectType: 'wall' }, p1: player('p1') },
+    });
+    update(3);
+    const slime = manager.gameObjects.s1;
+    update(4);
+
+    // The archery's player is not registered
+    assert.deepEqual(heldIds(manager), ['s1', 'w1']);
+    assert.match(errors.mock.calls[0].arguments[0], /Unknown object type: player/);
+    assert.equal(manager.gameObjects.s1, slime, 'an update changes the object, it makes no new one');
+
+    const { ctx } = new FakeCanvas();
+    manager.drawWorld(ctx, 0);
+    assert.ok(ctx.drawn.some(({ args }) => args[0] === 'slime at 4'));
+    assert.deepEqual(layered.mock.calls[0].arguments[1], [manager.gameObjects.w1]);
+    assert.deepEqual(manager.describePlayer('s1'), { name: 'Slime', color: 'green' });
+    assert.equal(manager.describePlayer('w1'), null);
+    manager.playTimedSounds(0);
+    assert.deepEqual(played.mock.calls.map(({ arguments: [sound] }) => sound), ['kill']);
 });

@@ -22,6 +22,7 @@ open game, input handling, and animation loop. Loading the module connects to no
 starts loading the sprite sheets (`sprites.load()`).
 
 **Key properties**:
+- `renderers` - The class of each `objectType`, `RENDERERS` unless the constructor gets another map
 - `canvas`, `ctx` - Canvas element and 2D context
 - `gameStateManager` - GameStateManager instance
 - `keysPressed` - Map of the held keys, by the names sent to the server (`W`, `A`, `S`, `D`,
@@ -162,7 +163,8 @@ of updates](protocol.md#order-of-updates)).
 
 1. For `fullUpdate`: Remove objects not in payload, except those that an `object_destroyed` event of
    the same message names, which step 6 removes
-2. Create new `GameObject` instances by `objectType`
+2. Create new `GameObject` instances by `objectType`, of the class that `RENDERERS` has for it (see
+   [Renderers](objects.md#renderers-registryjs))
 3. Update existing objects with `setServerState()`, and play the sounds of the change. The
    current player's object records `isCurrentPlayer`. An update without `objectStates` instead
    clears all running animations (`AnimationsManager.reset()`), and when it is full removes every

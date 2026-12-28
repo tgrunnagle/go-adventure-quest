@@ -104,8 +104,9 @@ still use the archery directly.
 
 ### Client seam
 
-A registry from `objectType` to renderer class replaces the `switch` in
-`GameStateManager.handleGameStateUpdate`.
+A registry from `objectType` to renderer class, settled in stage 2 and described in
+[renderers](../architecture/frontend/objects.md#renderers-registryjs). `GameStateManager` names no
+class of an object.
 
 ## Stages
 

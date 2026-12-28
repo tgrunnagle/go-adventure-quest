@@ -161,6 +161,20 @@ export class PlayerGameObject extends GameObjectWithPosition {
         return sounds;
     }
 
+    describe() {
+        return { name: this.serverState.name, color: this.getPlayerColor() };
+    }
+
+    // A shot is fully charged, a catch window opens or closes, or the bow, the catch or the dash
+    // is ready again after a cooldown
+    takeTimedSounds(timestamp) {
+        const sounds = [];
+        if (this.takeFullCharge(timestamp)) sounds.push('fullCharge');
+        if (this.takeShotReady(timestamp)) sounds.push('ready');
+        if (this.takeDashReady(timestamp)) sounds.push('dashReady');
+        return sounds.concat(this.takeCatchSounds(timestamp));
+    }
+
     // Returns true once per charge, on the first call after it reaches full
     // charge. False if that call comes only after the break, as when the page
     // was hidden.
