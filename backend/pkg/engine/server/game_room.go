@@ -126,6 +126,12 @@ type GameRoom struct {
 	// rules is what the game does in this room, with its state. It is set once during
 	// construction, and guarded by simLock but for the methods that engine.Ruleset names
 	rules engine.Ruleset
+	// gameName and botPlayers are what the game says of itself. They never change
+	gameName   string
+	botPlayers bool
+	// seen holds the IDs of the objects that the client of each player with a limited view knows
+	// (see view.go). It is guarded by simLock
+	seen map[string]map[string]bool
 
 	// Tick configuration
 	TickInterval   time.Duration
@@ -368,6 +374,9 @@ func NewGameRoomWithTrainingConfig(game engine.Game, id string, name string, pas
 		siem:               config.siem,
 		creator:            config.creator,
 		now:                config.now,
+		gameName:           game.Name(),
+		botPlayers:         game.BotPlayers(),
+		seen:               make(map[string]map[string]bool),
 	}
 
 	room.EventManager = NewGameEventManager(func(eventType game_objects.EventType) bool { return room.rules.IsPublicEvent(eventType) })
@@ -481,6 +490,7 @@ func (r *GameRoom) RemovePlayer(playerID string) {
 // player leaves the room, or because it spectates from now on. The caller must hold simLock, and
 // not LockObject.
 func (r *GameRoom) removePlayerObject(playerID string, spectates bool) {
+	delete(r.seen, playerID)
 	if _, exists := r.ObjectManager.GetObject(playerID); exists {
 		r.RemoveObject(playerID)
 		r.rules.PlayerLeft(playerID, spectates)

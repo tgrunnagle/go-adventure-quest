@@ -53,6 +53,7 @@ backend/
     │   │   ├── settings_handlers.go  # The game master's settings endpoint
     │   │   ├── game_master.go        # Who the room's game master is, and when the role passes on
     │   │   ├── role_switch.go        # A person switches between playing and spectating
+    │   │   ├── view.go               # What of an update goes to a player that gets a part of the map only
     │   │   ├── bot_lists.go          # Lists of a room's bots and of the bot models, from the Bot Service
     │   │   ├── http_handlers.go      # REST API endpoint implementations
     │   │   ├── http_types.go         # HTTP request/response DTOs
@@ -77,7 +78,9 @@ backend/
     │   │   ├── map_maker.go          # Layout parser, block merging
     │   │   └── map_metadata.go       # The fields of a map's JSON file
     │   ├── constants/constants.go    # Units, wrap distance, cell size, state keys any object may have
-    │   ├── geo/shape.go              # Geometric primitives (Circle, Line, Polygon), collision detection
+    │   ├── geo/                      # Geometric primitives (Circle, Line, Polygon, Box), collision detection
+    │   ├── grid/grid.go              # Uniform grid: finds what is near a place
+    │   ├── movement/slide.go         # Moves a circle among solids seen from above, sliding along them
     │   ├── simclock/simclock.go      # The sim clocks: WallClock and ManualClock
     │   └── types/api_types.go        # WebSocket message types, game state DTOs
     │

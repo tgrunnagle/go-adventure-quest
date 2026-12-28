@@ -169,6 +169,13 @@ func (s *Server) HandleListBots(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The page hides its bots without a list of them
+	if !room.botPlayers {
+		w.WriteHeader(http.StatusConflict)
+		writeJSON(w, botErrorResponse{Error: noBotPlayersMessage})
+		return
+	}
+
 	var bots []botServiceBotInfo
 	if failed := getFromBotService(r.Context(), "/bots", url.Values{"room_code": {room.RoomCode}}, &bots); failed != nil {
 		w.WriteHeader(failed.status)

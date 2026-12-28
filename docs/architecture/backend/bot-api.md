@@ -52,13 +52,13 @@ once the bot has joined or was refused, with `{success, botId}` or `{success: fa
 | Case | Status |
 |------|--------|
 | The bot is in the room | 200 |
-| The server refuses by itself: an invalid request, a wrong token, a player that is not the game master, an unknown or full room | 400, 401, 403, 404, 409 |
+| The server refuses by itself: an invalid request, a wrong token, a player that is not the game master, an unknown or full room, a room whose game the bots cannot play (`Game.BotPlayers()`) | 400, 401, 403, 404, 409 |
 | The Bot Service refuses, because the bot's join was refused, a limit of the service is reached, the model is unknown, or joining took too long | The status, error and `Retry-After` of the Bot Service. Without an error text in its answer, the error is "Bot Service error (status N)" |
 | The answer of the Bot Service is no JSON, or is no success though its status says so | 502 |
 | The Bot Service cannot be reached, or does not answer within 10 s | 503, "Bot Service unavailable" |
 
 **Listing bots:** `GET /api/rooms/{id}/bots`, with the token of any player or spectator of the room,
-returns `{success: true, bots: [{botId, playerName}]}`: the room's bots, in the order they were
+returns `{success: true, bots: [{botId, playerName}]}`, or 409 if the bots cannot play the room's game: the room's bots, in the order they were
 added. It asks the Bot Service's `GET /bots` with the room's code as `room_code`, and leaves out any
 bot of another room in the answer. Neither the room's code nor its password is in the response. A
 missing token gets 401 and a token of nobody in the room 403, each reported as denied access with

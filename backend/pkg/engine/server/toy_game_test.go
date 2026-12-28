@@ -11,12 +11,16 @@ import (
 	"go-ws-server/pkg/engine"
 	"go-ws-server/pkg/engine/game_maps"
 	"go-ws-server/pkg/engine/game_objects"
+	"go-ws-server/pkg/engine/geo"
 	"go-ws-server/pkg/engine/types"
 )
 
 // toyGame is a game with nothing of the archery: a walker, which is the player, and a slime, which
 // belongs to the room, on a line. Either walks a step a tick in the direction of its last action.
-type toyGame struct{}
+type toyGame struct {
+	// sight is how far a walker gets updates of, or 0 for the whole line
+	sight float64
+}
 
 const (
 	toySlimeID      = "slime"
@@ -26,6 +30,10 @@ const (
 	toyEventTouched = game_objects.EventType("toy_touched")
 )
 
+func (toyGame) Name() string { return "toy" }
+
+func (toyGame) BotPlayers() bool { return false }
+
 func (toyGame) Maps() *game_maps.Catalog {
 	return game_maps.NewCatalog(fstest.MapFS{
 		"field.json": {Data: []byte(`{"map_name": "Field", "theme": "meadow", "layout_file": "field.txt",
@@ -34,9 +42,9 @@ func (toyGame) Maps() *game_maps.Catalog {
 	})
 }
 
-func (toyGame) NewRuleset(room engine.Room) engine.Ruleset {
+func (g toyGame) NewRuleset(room engine.Room) engine.Ruleset {
 	room.AddObject(newToyActor(toySlimeID, "slime", toySlimeStart))
-	return &toyRules{room: room}
+	return &toyRules{room: room, sight: g.sight}
 }
 
 type toyActor struct {
@@ -60,6 +68,10 @@ func (a *toyActor) position() int {
 	return position.(int)
 }
 
+func (a *toyActor) GetBoundingShape() geo.Shape {
+	return geo.NewCircle(geo.NewPoint(float64(a.position()), 0), 0)
+}
+
 func (a *toyActor) GetEventTypes() []game_objects.EventType {
 	return []game_objects.EventType{game_objects.EventGameTick, toyEventWalk}
 }
@@ -79,6 +91,7 @@ func (a *toyActor) Handle(event *game_objects.GameEvent, _ []game_objects.GameOb
 type toyRules struct {
 	room    engine.Room
 	touches int
+	sight   float64
 }
 
 type toyRoomState struct {
@@ -156,6 +169,16 @@ func (r *toyRules) Stats() map[string]engine.Stats {
 		stats[object.GetID()] = engine.Stats{"steps": float64(object.(*toyActor).steps)}
 	}
 	return stats
+}
+
+func (r *toyRules) ViewArea(playerID string) *geo.Box {
+	for _, object := range r.room.Objects() {
+		if r.sight > 0 && object.GetID() == playerID {
+			area := geo.BoxAround(float64(object.(*toyActor).position()), 0, r.sight)
+			return &area
+		}
+	}
+	return nil
 }
 
 func (r *toyRules) EpisodeOver() bool {

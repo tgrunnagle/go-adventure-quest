@@ -346,6 +346,7 @@ class FakeTrainingServer:
                     {
                         "type": map_type,
                         "name": map_type.title(),
+                        "game": "archery",
                         "canvas_size_x": ROOM_WIDTH,
                         "canvas_size_y": ROOM_HEIGHT,
                         "theme": "meadow",

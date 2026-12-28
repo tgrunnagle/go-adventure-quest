@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"go-ws-server/pkg/engine"
-	"go-ws-server/pkg/engine/constants"
 	"go-ws-server/pkg/engine/game_maps"
 	"go-ws-server/pkg/engine/game_objects"
 	"go-ws-server/pkg/engine/types"
@@ -46,6 +45,9 @@ const errSteppedRoomInput = "room is a stepped room; send its input through POST
 // roomFullMessage is the error in the response to a join or a bot that a full room refuses.
 const roomFullMessage = "Room is full"
 
+// noBotPlayersMessage is the error of a request about the bots of a room whose game they cannot play.
+const noBotPlayersMessage = "This game has no bot players"
+
 // notGameMasterMessage is the error for a player of the room who asks for what only its game
 // master may do.
 const notGameMasterMessage = "Only the game master can do that"
@@ -77,22 +79,9 @@ func (s *Server) HandleGetMaps(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Get all map metadata
-	metadata, err := s.game.Maps().Metadata()
-	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		writeJSON(w, map[string]interface{}{
-			"error": fmt.Sprintf("Failed to get maps: %v", err),
-		})
-		return
-	}
-
-	// Convert metadata to response format
-	maps := make([]MapInfo, 0, len(metadata))
-	for _, md := range metadata {
-		canvasSizeX := int(float64(md.ViewSize.X) * float64(constants.BlockSizeUnitPixels))
-		canvasSizeY := int(float64(md.ViewSize.Y) * float64(constants.BlockSizeUnitPixels))
-		layout, err := s.game.Maps().ViewLayout(md)
+	maps := make([]MapInfo, 0)
+	for _, game := range s.games {
+		infos, err := mapInfos(game)
 		if err != nil {
 			w.WriteHeader(http.StatusInternalServerError)
 			writeJSON(w, map[string]interface{}{
@@ -100,15 +89,7 @@ func (s *Server) HandleGetMaps(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-
-		maps = append(maps, MapInfo{
-			Type:        string(md.MapType),
-			Name:        md.MapName,
-			CanvasSizeX: canvasSizeX,
-			CanvasSizeY: canvasSizeY,
-			Theme:       md.Theme,
-			Layout:      layout,
-		})
+		maps = append(maps, infos...)
 	}
 
 	// Send response
@@ -116,6 +97,33 @@ func (s *Server) HandleGetMaps(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, GetMapsResponse{
 		Maps: maps,
 	})
+}
+
+// mapInfos returns what clients learn of the maps of a game.
+func mapInfos(game engine.Game) ([]MapInfo, error) {
+	catalog := game.Maps()
+	metadata, err := catalog.Metadata()
+	if err != nil {
+		return nil, err
+	}
+	infos := make([]MapInfo, 0, len(metadata))
+	for _, md := range metadata {
+		layout, err := catalog.ViewLayout(md)
+		if err != nil {
+			return nil, err
+		}
+		canvasSizeX, canvasSizeY := md.CanvasSizePx()
+		infos = append(infos, MapInfo{
+			Type:        string(md.MapType),
+			Name:        md.MapName,
+			Game:        game.Name(),
+			CanvasSizeX: canvasSizeX,
+			CanvasSizeY: canvasSizeY,
+			Theme:       md.Theme,
+			Layout:      layout,
+		})
+	}
+	return infos, nil
 }
 
 // CreateGameRequest represents the request to create a new game
@@ -471,12 +479,12 @@ func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Validate map type before creating the game
-	if !s.game.Maps().Has(req.MapType) {
-		validTypes, _ := s.game.Maps().Names()
+	game := s.gameOf(req.MapType)
+	if game == nil {
 		w.WriteHeader(http.StatusBadRequest)
 		writeJSON(w, CreateGameHTTPResponse{
 			Success: false,
-			Error:   fmt.Sprintf("invalid mapType '%s', valid types are: %v", req.MapType, validTypes),
+			Error:   fmt.Sprintf("invalid mapType '%s', valid types are: %v", req.MapType, s.mapNames()),
 		})
 		return
 	}
@@ -521,7 +529,7 @@ func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 	if req.Teams {
 		roomOptions = append(roomOptions, WithTeams())
 	}
-	room, player, err := NewGameWithPlayerAndTrainingConfig(s.game, req.RoomName, req.PlayerName, mapType, nil, trainingOptions, roomOptions...)
+	room, player, err := NewGameWithPlayerAndTrainingConfig(game, req.RoomName, req.PlayerName, mapType, nil, trainingOptions, roomOptions...)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		writeJSON(w, CreateGameHTTPResponse{
@@ -1767,6 +1775,15 @@ func (s *Server) HandleAddBot(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, AddBotResponse{
 			Success: false,
 			Error:   notGameMasterMessage,
+		})
+		return
+	}
+
+	if !room.botPlayers {
+		w.WriteHeader(http.StatusConflict)
+		writeJSON(w, AddBotResponse{
+			Success: false,
+			Error:   noBotPlayersMessage,
 		})
 		return
 	}

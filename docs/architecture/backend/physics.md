@@ -82,6 +82,17 @@ block:
   clients keep extrapolating from the last state they were sent. Its ticks still send updates, which
   live bots need to act.
 
+### Movement seen from above
+
+A game without gravity moves its actors with `Solids`
+([movement/slide.go](../../../backend/pkg/engine/movement/slide.go)). `Slide()` moves a circle in
+steps of at most half its radius and pushes it out of what it runs into, away from the nearest point
+of the solid, so what is left of the move goes along the wall. `Blocks()` tells whether a solid is
+between two points. The solids are found through a uniform grid, `Grid`
+([grid/grid.go](../../../backend/pkg/engine/grid/grid.go)): it files each item under the square cells
+its box covers, and `Near()` looks at the cells around a place only, so a large map costs no more than
+a small one. It returns items in the order they were added, which keeps seeded rooms repeatable.
+
 ### Extrapolation
 
 Physics utilities: [game/util.go](../../../backend/pkg/game/util.go)

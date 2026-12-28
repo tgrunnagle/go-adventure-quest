@@ -33,7 +33,7 @@ Handlers: [http_handlers.go](../../../backend/pkg/engine/server/http_handlers.go
 |----------|--------|---------|---------|
 | `/health` | GET | `HandleHealth` | Health check: `{status: "ok", timestamp}` |
 | `/ws` | GET | `HandleWebSocket` | WebSocket upgrade |
-| `/api/maps` | GET | `HandleGetMaps` | List available maps: `{maps: [{type, name, theme, layout, canvas_size_x, canvas_size_y}]}` (`MapInfo`), whose size keys are the only snake_case keys of the API (see [Maps](maps.md#maps)) |
+| `/api/maps` | GET | `HandleGetMaps` | List available maps: `{maps: [{type, name, game, theme, layout, canvas_size_x, canvas_size_y}]}` (`MapInfo`) of every game the server runs, `game` being the game's name, whose size keys are the only snake_case keys of the API (see [Maps](maps.md#maps)) |
 | `/api/botModels` | GET | `HandleGetBotModels` | List the models that neural network bots can play, from the Bot Service |
 | `/api/createGame` | POST | `HandleCreateGame` | Create new room (see Creating and joining below) |
 | `/api/joinGame` | POST | `HandleJoinGame` | Join existing room (see Creating and joining below) |

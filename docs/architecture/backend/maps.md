@@ -30,23 +30,26 @@ type is the name of its JSON file without the extension. The metadata (`MapMetad
 - `map_name`: the name players see.
 - `theme`: the art the client draws the map with (see below).
 - `layout_file`: the layout file, next to the JSON file.
-- `view_size`: the canvas in cells of 20 px, `x` by `y`.
+- `view_size`: the size of the map in cells of 20 px, `x` by `y` (`Map.GetSize()`).
+- `screen_size`: for a map larger than the screen, the part a client shows at once, in cells
+  (`Map.GetCanvasSize()`, sent as the canvas size). Without it a client shows the whole map.
 - `spawn_indices`: the spawn locations, as cells of the layout.
 - `origin_index`: the cell of the layout at the canvas's top left corner. It must be (0, 0), as in
   every shipped map: `buildMap` subtracts it from the spawn locations and `ViewLayout()`
   starts at it, but places the blocks from row 0 and column 0, so any other origin would put the
   spawns and the map preview out of line with the blocks.
 
-Layout format: 'B' = block, '.' or any other character = empty. `GET /api/maps` sends each map's
+Layout format: 'B' = block, '.' or any other character = empty. A game can give other characters a
+meaning and read their cells with `Map.GetMarks()`. `GET /api/maps` sends each map's
 layout with `B` and `.`.
 
-A shipped layout is exactly the view's size, and each cell on an edge of it is like the one on the
+A layout of the archery is exactly the map's size, and each cell on an edge of it is like the one on the
 opposite edge: both `B`, or both not. A test checks both (`TestShippedLayouts_OppositeEdgesMatch`).
 Whatever leaves the room at one edge comes back at the other, and a block on an edge is [solid up to
 the wrap line](blocks.md#block), so a block on one edge only would block wraps there and leave a
 ledge out of sight. A layout larger than the view would put blocks out of sight in the wrap area.
 
-One map is shipped, `default`, with blocks only and a canvas of 40×30 cells (800×600 px). Players
+The archery ships one map, `default`, with blocks only and a canvas of 40×30 cells (800×600 px). Players
 and bots play on it, and a room keeps the map it was created with. A test checks that a player
 falling straight down from each spawn location of a shipped map lands on a block
 (`TestShippedMaps_FallFromSpawnLandsOnBlock`). Two more maps, in

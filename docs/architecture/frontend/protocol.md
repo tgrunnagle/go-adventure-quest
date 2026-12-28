@@ -17,7 +17,7 @@ Axios instance with 5s timeout. Base URL from `window.APP_CONFIG.BACKEND_API_URL
 
 | Function | Endpoint | Request | Response |
 |----------|----------|---------|----------|
-| `getMaps()` | GET `/api/maps` | - | `{maps: [{type, name, theme, layout, canvas_size_x, canvas_size_y}]}` ([HTTP API](../backend/http-api.md#http-api)); returns `maps` |
+| `getMaps()` | GET `/api/maps` | - | `{maps: [{type, name, game, theme, layout, canvas_size_x, canvas_size_y}]}` ([HTTP API](../backend/http-api.md#http-api)); returns `maps` |
 | `createGame()` | POST `/api/createGame` | `{playerName, roomName, mapType}` | `{success, roomId, playerId, playerToken, roomCode, roomName, roomPassword, canvasSizeX, canvasSizeY}`, or `{success, error}` (see Creating and joining under [HTTP API](../backend/http-api.md#http-api)) |
 | `joinGame()` | POST `/api/joinGame` | `{playerName, roomCode, roomPassword, isSpectator}` | `{success, roomId, playerId, playerToken, roomCode, isSpectator, canvasSizeX, canvasSizeY, trainingMode?, tickMultiplier?, maxGameDurationSec?, maxKills?}`, or `{success, isSpectator, error}` (`isSpectator` false) (see Creating and joining under [HTTP API](../backend/http-api.md#http-api)) |
 | `listBots(roomId, playerToken)` | GET `/api/rooms/{id}/bots` | `X-Player-Token` | `{success, bots: [{botId, playerName}]}`; returns `bots` |

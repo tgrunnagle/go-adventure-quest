@@ -8,11 +8,16 @@ package engine
 import (
 	"go-ws-server/pkg/engine/game_maps"
 	"go-ws-server/pkg/engine/game_objects"
+	"go-ws-server/pkg/engine/geo"
 	"go-ws-server/pkg/engine/types"
 )
 
 // Game is what a server runs: its maps, and the rules of its rooms.
 type Game interface {
+	// Name tells the games of a server apart, for clients too.
+	Name() string
+	// BotPlayers reports whether the bots of the Bot Service can play the game.
+	BotPlayers() bool
 	// Maps returns the maps that a room can be created on.
 	Maps() *game_maps.Catalog
 	// NewRuleset returns the rules of a new room, which keep the state of that room only. It may
@@ -62,6 +67,9 @@ type Ruleset interface {
 	// Stats returns the statistics since the last reset of each actor that has any, by its ID. The
 	// caller may keep the result.
 	Stats() map[string]Stats
+	// ViewArea returns the part of the map that a player gets updates of, or nil for all of it. What
+	// is outside stays unknown to the player's client. Only the objects of the map are always known.
+	ViewArea(playerID string) *geo.Box
 	// EpisodeOver reports whether a training episode has ended by the rules. The room itself ends
 	// one that has lasted for its maximum duration.
 	EpisodeOver() bool

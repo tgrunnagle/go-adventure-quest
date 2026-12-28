@@ -56,7 +56,7 @@ An input that the game does not know, such as another key, is dropped without an
 | `GameState` | Object states + events + training info, numbered by `seq` and timed by `simTimeMs` (see GameState below) |
 | `Spectators` | The names of the room's spectators, as `{"seq": 3, "spectators": ["Ann"]}`, sent to everyone in the room after a rejoin, an exit, a lost connection or a [role switch](rooms.md#role-switch); `spectators` is `[]` when the room has none, as after the last one left. `seq` grows with each list of the room, from 1, apart from the `seq` of `GameState`. It is taken in the same hold as the names (`nextSpectatorList()`), so of two lists the one with the higher `seq` is newer |
 | `ExitGameResponse` | Answer to `ExitGame`, always `{success: true, error: ""}`, sent after the player and its connection have been removed from the room. A failed exit gets an `ErrorMessage` instead |
-| `RejoinGameResponse` | Answer to `RejoinGame`, always with every field: on success `success: true`, an empty `error`, and `roomName, roomCode, roomPassword, playerName, playerId, mapTheme`, so every rejoining player gets the room's password, and `mapTheme` is the theme of the room's map at the time of the rejoin (see [Maps](maps.md#maps)); full updates carry it too. On failure `success: false` with `error` "Room not found", "Player not found in room" or "Invalid player token" and the other fields empty; the last two are denied accesses (`rejoin`) |
+| `RejoinGameResponse` | Answer to `RejoinGame`, always with every field: on success `success: true`, an empty `error`, and `roomName, roomCode, roomPassword, playerName, playerId, mapTheme, game, mapSizeX, mapSizeY` (the name of the room's game, and the size of its map in pixels), so every rejoining player gets the room's password, and `mapTheme` is the theme of the room's map at the time of the rejoin (see [Maps](maps.md#maps)); full updates carry it too. On failure `success: false` with `error` "Room not found", "Player not found in room" or "Invalid player token" and the other fields empty; the last two are denied accesses (`rejoin`) |
 | `ErrorMessage` | `{message}`: "Room not found" or "Player not found", sent by `findRoomAndPlayer()` when a `Key`, `ClientState`, `Click`, `SetSpectator` or `ExitGame` arrives on a connection whose room or player is gone. The game client shows it to the player |
 
 **GameState:** a `GameState` message (`types.GameUpdate`) has `seq`, `simTimeMs`, `fullUpdate`,
@@ -87,6 +87,15 @@ clock. Live bots do (see
 
 **Map theme:** every full update carries `mapTheme`, the theme of the map whose blocks it carries
 (see [Maps](maps.md#maps)). Other updates leave it out.
+
+**Views:** a game can limit what a player gets to a part of the map, the box that
+`Ruleset.ViewArea()` returns. `addViews()` in
+[view.go](../../../backend/pkg/engine/server/view.go) then works out each such player's own version
+of an update, and the room remembers which objects the player's client knows. An object whose center
+comes into the box is sent with its whole state, and one that leaves it as `null`, as if it were
+gone. Events with a place (`x`, `y`) outside the box are left out, and an update with nothing for the
+player is not sent. The map's own objects go to everyone. Spectators, step results and
+`/api/rooms/{id}/state` have the whole map, and so do the players of the archery, which has no box.
 
 **Settings:** every full update of a room that is not a training room carries the room's
 [settings](game-master.md#settings), as `"settings": {"roomName": "Friday"}`. `roomName` is the

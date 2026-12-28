@@ -992,13 +992,15 @@ class SteppedVecEnv(VecEnv):
         return Scenario(self.room_settings.map_for(env_index))
 
     def map_types(self) -> list[str]:
-        """The server's maps, as `mapType` names them, from `GET /api/maps`. Creates
-        no room.
+        """The server's maps of the game that the env plays, as `mapType` names
+        them, from `GET /api/maps`. Creates no room.
 
         Raises:
             SteppedEnvError: If the maps cannot be read
         """
-        return [info.type for info in self._get_maps().maps]
+        return [
+            info.type for info in self._get_maps().maps if info.game == self.game.name
+        ]
 
     def _build_deck(self, scenarios: ScenarioSpec) -> ScenarioDeck:
         """The deck of the scenarios allowed on the server's maps, in an order
