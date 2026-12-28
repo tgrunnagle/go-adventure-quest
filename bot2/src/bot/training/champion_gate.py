@@ -11,8 +11,6 @@ has these cells, run in this order, and stops at the first cell that fails:
   win rate
 - **mixed crowd**: a free-for-all against P[0] and P[1], when P[1] exists, win rate
 - **per map**: the main cell's episodes on each map, decisive win rate
-- **per switch**: the main cell's episodes with each switch on, and with it off,
-  decisive win rate
 
 With `combinations` in its config, a gate for a model with previous champions is
 instead the rule-based cell and one **combination cell** for every mix (with
@@ -21,20 +19,17 @@ one opponent, decisive win rate, else a free-for-all, win rate. A combination's
 threshold is the target of its number of opponents and of how many generations back
 its newest opponent is. With `team_targets` there is also a **team cell** for every
 pair of them, a 2v2 of the model and a copy of itself against the pair: the decisive
-win rate of the team, whichever of its players lives. Such a gate has no per-map or
-per-switch cell. Champion 0,
-with nothing to combine, keeps the cells above.
+win rate of the team, whichever of its players lives. Such a gate has no per-map
+cell. Champion 0, with nothing to combine, keeps the cells above.
 
 With `kill_target` in its config, a gate for a model with previous champions, of
 either kind, ends with one more cell: a **kill-target cell**, 1v1 against P[0] in
-which players respawn and the first to a number of kills wins, decisive win rate. Its
-scenarios are the gate's with sudden death off.
+which players respawn and the first to a number of kills wins, decisive win rate.
 
 The **main cell** is the previous cell, or the rule-based cell for champion 0.
 
 Each cell compares the 95% Wilson lower bound of its rate with its threshold. A cell
-with no decisive episode fails. A per-switch side with no episodes, because the
-switch is fixed, is skipped and does not fail.
+with no decisive episode fails.
 
 Each cell's episodes are split evenly between the scenario deck's maps, any
 remainder going to the first maps in the deck's order. Each map is played in turn,
@@ -75,7 +70,6 @@ from bot.gym.termination import (
 )
 from bot.models import DEFAULT_TICKS_PER_STEP, MAX_TICKS_PER_STEP
 from bot.models.scenarios import (
-    SWITCHES,
     Scenario,
     ScenarioDeck,
     ScenarioSpec,
@@ -112,7 +106,7 @@ RateKind = Literal["decisive", "win"]
 even in 1v1) or the win rate (wins over episodes, 1/3 is even in a free-for-all of
 three)."""
 
-CellOutcome = Literal["pass", "fail", "skipped"]
+CellOutcome = Literal["pass", "fail"]
 
 
 class GateConfigError(ValueError):
@@ -130,7 +124,6 @@ class GateThresholds(BaseModel):
     crowd: float = Field(0.40, ge=0, le=1)
     mixed_crowd: float = Field(0.40, ge=0, le=1)
     per_map: float = Field(0.50, ge=0, le=1)
-    per_switch: float = Field(0.50, ge=0, le=1)
 
 
 class GateEpisodes(BaseModel):
@@ -264,12 +257,12 @@ class GateConfig(BaseModel):
         thresholds: The threshold of each kind of cell
         episodes: The episodes of each opponent cell
         combinations: Play every combination of the last generations in place of the
-            cells against previous champions and the per-map and per-switch cells;
-            None for those cells
+            cells against previous champions and the per-map cells; None for
+            those cells
         kill_target: Play kill-target 1v1 cells last: against the rule-based bot, if
             the block has its threshold, then against the newest previous champion,
             if there is one; None for no such cells
-        scenarios: The maps and switches the cells play (`ScenarioSpec`)
+        scenarios: The maps the cells play (`ScenarioSpec`)
         num_envs: Rooms each map's eval env plays at once (at most its episodes)
         max_episode_steps: Server steps before an episode is a draw
         ticks_per_step: 20 ms ticks per server step of the rooms; every model
@@ -318,11 +311,9 @@ class GateCell:
         opponents: Who plays each opponent seat: one is 1v1, more a free-for-all
         rate_kind: The rate it measures
         threshold: The least lower bound that passes
-        episodes: Episodes it plays; None for a per-map or per-switch cell, which
-            takes the main cell's
+        episodes: Episodes it plays; None for a per-map cell, which takes the main
+            cell's
         map_type: The map of a per-map cell
-        switch: The switch of a per-switch cell
-        side: Whether a per-switch cell counts the switch on or off
         team: Whether it is 2v2, the gated model with a copy of itself against the
             opponents
         kill_target: The kills and step limit of a kill-target cell, else None
@@ -334,8 +325,6 @@ class GateCell:
     threshold: float
     episodes: int | None = None
     map_type: str | None = None
-    switch: str | None = None
-    side: bool | None = None
     team: bool = False
     kill_target: GateKillTarget | None = None
 
@@ -385,7 +374,7 @@ class CellResult:
         draws: Drawn
         rate: The rate it measures
         lower_bound: The 95% Wilson lower bound of the rate
-        outcome: pass, fail, or skipped (a per-switch side with no episodes)
+        outcome: pass or fail
     """
 
     cell: GateCell
@@ -428,8 +417,8 @@ class GateResult:
 
     @property
     def passed(self) -> bool:
-        """Whether every cell passed or was skipped."""
-        return not self.not_run and all(c.outcome != "fail" for c in self.cells)
+        """Whether every cell passed."""
+        return not self.not_run and all(c.outcome == "pass" for c in self.cells)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -447,7 +436,7 @@ class CellPlayer(Protocol):
     Each room plays its scenarios, one episode each; the result holds those
     episodes, with each one's scenario. With team, the rooms are 2v2: the gated
     model and a copy of itself against the two opponents. With kill_target they are
-    kill-target matches, whose scenarios have no sudden death.
+    kill-target matches.
     """
 
     def __call__(
@@ -581,12 +570,10 @@ def judge(cell: GateCell, evaluation: PolicyEvaluation) -> CellResult:
         rate = evaluation.win_rate
         lower_bound = wilson_interval(evaluation.wins, evaluation.episodes)[0]
     outcome: CellOutcome
-    if cell.switch is not None and evaluation.episodes == 0:
-        outcome = "skipped"
-    elif decisive == 0:
-        outcome = "fail"
+    if decisive > 0 and lower_bound >= cell.threshold:
+        outcome = "pass"
     else:
-        outcome = "pass" if lower_bound >= cell.threshold else "fail"
+        outcome = "fail"
     return CellResult(
         cell=cell,
         episodes=evaluation.episodes,
@@ -621,9 +608,6 @@ class ChampionGate:
         """
         self.config = config
         self.scenarios = build_scenarios(config.scenarios, server_maps)
-        self._kill_target_scenarios = build_scenarios(
-            config.scenarios.without_sudden_death(), server_maps
-        )
         self._play = play
 
     @property
@@ -706,18 +690,6 @@ class ChampionGate:
             )
             for m in self.maps
         )
-        cells.extend(
-            GateCell(
-                f"{switch} {'on' if side else 'off'}",
-                main.opponents,
-                "decisive",
-                thresholds.per_switch,
-                switch=switch,
-                side=side,
-            )
-            for switch in SWITCHES
-            for side in (True, False)
-        )
         return cells
 
     def run(
@@ -769,7 +741,7 @@ class ChampionGate:
                 team=cell.team,
                 kill_target=cell.kill_target,
             ),
-            self.scenarios if cell.kill_target is None else self._kill_target_scenarios,
+            self.scenarios,
             episodes,
             self.config.num_envs,
             self.config.seed,
@@ -777,17 +749,11 @@ class ChampionGate:
         )
 
     def _main_share(self, main: PolicyEvaluation, cell: GateCell) -> PolicyEvaluation:
-        """The main cell's episodes a per-map or per-switch cell counts."""
-        keep: list[bool] = []
-        for scenario in main.scenarios:
-            if scenario is None:
-                keep.append(False)
-            elif cell.map_type is not None:
-                keep.append(scenario["map"] == cell.map_type)
-            elif cell.switch is None:
-                keep.append(False)
-            else:
-                keep.append(bool(scenario[cell.switch]) == cell.side)
+        """The main cell's episodes a per-map cell counts."""
+        keep = [
+            scenario is not None and scenario["map"] == cell.map_type
+            for scenario in main.scenarios
+        ]
         return _select(main, keep)
 
 

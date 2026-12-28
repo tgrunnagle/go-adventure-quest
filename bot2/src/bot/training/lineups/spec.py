@@ -4,7 +4,7 @@ A spec names the run's starting model (a registry ID in the run's registry), or
 the network of a new one, its lineups (one worker process each, a list of seats,
 or a team lineup of one teammate seat and two opponent seats; see `seats`), which of
 them play to a kill target and that target, the rooms per worker, the room settings
-(maps and lava; see `RoomSettings`) or the scenarios its rooms draw
+(maps; see `RoomSettings`) or the scenarios its rooms draw
 (see `bot.models.scenarios`), the learner's decision steps, the planned and stop
 steps, the seed, the learning-rate and entropy schedules, PPO settings, the 1v1,
 free-for-all and team rewards, the snapshot and checkpoint intervals, the evaluation
@@ -42,7 +42,6 @@ from bot.models import DEFAULT_TICKS_PER_STEP, MAX_TICKS_PER_STEP, RoomSettings
 from bot.models.room_settings import ROOM_SETTING_FIELDS
 from bot.models.scenarios import (
     DEFAULT_SCENARIO_EPISODES,
-    ScenarioSettings,
     ScenarioSpec,
 )
 from bot.teams import TEAM_SIZE
@@ -64,14 +63,6 @@ if TYPE_CHECKING:
 EVALUATION_KEYWORDS: tuple[str, ...] = (RULE_BASED, RULE_BASED_VARIED, LATEST)
 """What an extra evaluation may name besides a registry model: a rule-based stage,
 or the model that was the run's latest when the snapshot was taken."""
-
-
-SCENARIO_REPLACES: tuple[str, ...] = (
-    "map_type",
-    "map_types",
-    "sudden_death",
-)
-"""The fixed room settings that `scenarios` replaces, refused together with it."""
 
 
 class LineupSpecError(ValueError):
@@ -397,12 +388,10 @@ class LineupSpec(RoomSettings):
     lists `scenarios`, which every worker's rooms and every evaluation draw from a
     deck (`ScenarioDeck`), a room taking a new card every `scenario_episodes` of
     its episodes. `scenarios` is refused together with the fixed settings it
-    replaces (`SCENARIO_REPLACES`); `lava_delay_sec` applies to every scenario with
-    sudden death.
+    replaces (`ROOM_SETTING_FIELDS`).
 
     The rooms of a lineup marked `kill_target` play kill-target matches, as the
-    `kill_target` block says. They have no sudden death, whose lava would kill every
-    respawning player: `either` is off for them, and `on` is refused.
+    `kill_target` block says.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -484,24 +473,21 @@ class LineupSpec(RoomSettings):
 
     @model_validator(mode="after")
     def _check_settings(self) -> LineupSpec:
-        """`RoomSettings`' rules, or with scenarios, those of `ScenarioSettings`.
+        """`RoomSettings`' rules, and no fixed settings beside scenarios.
 
-        Overrides the check `RoomSettings` makes: with scenarios, the
-        lava delay needs a sudden death switch that is not off rather than the
-        sudden_death that scenarios replaces.
+        Overrides the check `RoomSettings` makes.
         """
         if self.scenarios is None:
             if "scenario_episodes" in self.model_fields_set:
                 raise ValueError("scenario_episodes needs scenarios")
             self.check_rules()
             return self
-        both = [name for name in SCENARIO_REPLACES if name in self.model_fields_set]
+        both = [name for name in ROOM_SETTING_FIELDS if name in self.model_fields_set]
         if both:
             raise ValueError(
                 f"scenarios and {', '.join(both)}: set one of them (scenarios "
-                "lists the maps and sudden death)"
+                "lists the maps)"
             )
-        self.scenario_settings  # noqa: B018  checks the lava delay
         return self
 
     @model_validator(mode="after")
@@ -554,22 +540,11 @@ class LineupSpec(RoomSettings):
         return self
 
     def _check_kill_target_lineup(self, lineup: str) -> None:
-        """Refuse a kill-target lineup without the block, or with sudden death on."""
+        """Refuse a kill-target lineup without the block."""
         if self.kill_target is None:
             raise ValueError(
                 f"{lineup}.kill_target: needs the spec's kill_target block, such as "
                 f"kill_target: {{kills: {DEFAULT_KILL_TARGET}}}"
-            )
-        if self.scenarios is None:
-            field, on = "sudden_death", self.sudden_death
-        else:
-            field = "scenarios.sudden_death"
-            on = self.scenarios.sudden_death == "on"
-        if on:
-            raise ValueError(
-                f"{field}: on, but {lineup} plays to a kill target, whose rooms have "
-                "no lava: it stays until the reset and would kill every respawning "
-                "player"
             )
 
     @model_validator(mode="after")
@@ -625,27 +600,12 @@ class LineupSpec(RoomSettings):
     @property
     def room_settings(self) -> RoomSettings:
         """The run's room settings, apart from the rest of the spec; the default
-        ones with scenarios, whose rooms take theirs from `scenario_settings`."""
+        ones with scenarios, whose rooms take theirs from `scenarios`."""
         if self.scenarios is not None:
             return RoomSettings()
         return RoomSettings.model_validate(
             {name: getattr(self, name) for name in ROOM_SETTING_FIELDS}
         )
-
-    @property
-    def scenario_settings(self) -> ScenarioSettings | None:
-        """What the rooms draw their scenarios from, or None without scenarios."""
-        if self.scenarios is None:
-            return None
-        return ScenarioSettings(spec=self.scenarios, lava_delay_sec=self.lava_delay_sec)
-
-    @property
-    def kill_target_scenario_settings(self) -> ScenarioSettings | None:
-        """What a kill-target lineup's rooms draw their scenarios from: the spec's,
-        without sudden death and its lava delay, or None without scenarios."""
-        if self.scenarios is None:
-            return None
-        return ScenarioSettings(spec=self.scenarios.without_sudden_death())
 
     @property
     def decision_ticks(self) -> int:

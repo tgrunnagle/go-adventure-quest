@@ -8,18 +8,11 @@ import (
 	"testing"
 )
 
-// The self-kills serve the awards of a match only: the APIs that send player stats keep the
-// keys they had before.
-func TestStats_SelfKills_NotSent(t *testing.T) {
+// The APIs that send player stats send these keys, which bot2 and the client read.
+func TestStats_KeysSent(t *testing.T) {
 	t.Parallel()
 	s := newSteppedServer(t)
 	pair := newSteppedPair(t, s, nil)
-	pair.room.RecordDeath(pair.firstID)
-	pair.room.RecordSelfKill(pair.firstID)
-	if stats, _ := pair.room.GetPlayerStats(pair.firstID); stats.SelfKills != 1 || stats.Deaths != 1 {
-		t.Fatalf("setup: stats %+v, want a death and a self-kill", *stats)
-	}
-
 	// keysOf decodes body and returns the keys of the stats of the first player in the
 	// playerStats of what pick returns
 	keysOf := func(t *testing.T, body []byte, pick func(raw map[string]json.RawMessage) json.RawMessage) []string {
@@ -63,8 +56,6 @@ func TestStats_SelfKills_NotSent(t *testing.T) {
 			want: []string{"arrowPickups", "arrowsShot", "catches", "dashes", "deaths", "kills", "stompKills"},
 		},
 		{
-			// PlayerStatsDTO copies the fields it sends, so the json tag of SelfKills plays no
-			// part here: this case guards the mapping to the DTO
 			name: "room stats API",
 			body: func(t *testing.T) []byte {
 				t.Helper()

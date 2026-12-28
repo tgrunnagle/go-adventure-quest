@@ -228,57 +228,6 @@ func TestHandleCreateGame_TrainingModeValidation(t *testing.T) {
 	}
 }
 
-func TestHandleCreateGame_SuddenDeath(t *testing.T) {
-	t.Parallel()
-	server := NewServer()
-
-	const needsRounds = "suddenDeath requires roundsToWin"
-	tests := []struct {
-		name      string
-		settings  map[string]any
-		want      bool
-		wantError string
-	}{
-		{name: "absent", settings: map[string]any{"roundsToWin": 3}},
-		{name: "off", settings: map[string]any{"roundsToWin": 3, "suddenDeath": false}},
-		{name: "off in free play", settings: map[string]any{"suddenDeath": false}},
-		{name: "on", settings: map[string]any{"roundsToWin": 3, "suddenDeath": true}, want: true},
-		{name: "on in free play", settings: map[string]any{"suddenDeath": true}, wantError: needsRounds},
-		{name: "on with no rounds", settings: map[string]any{"roundsToWin": 0, "suddenDeath": true}, wantError: needsRounds},
-		{name: "on in training mode", settings: map[string]any{"trainingMode": true, "suddenDeath": true}, wantError: needsRounds},
-		{
-			name:      "on in training mode with rounds",
-			settings:  map[string]any{"trainingMode": true, "roundsToWin": 3, "suddenDeath": true},
-			wantError: "roundsToWin cannot be combined with trainingMode",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			body := map[string]any{"playerName": "player", "roomName": "room", "mapType": "default"}
-			maps.Copy(body, tt.settings)
-			rr := doJSON(t, server.HandleCreateGame, http.MethodPost, "/api/createGame", body, nil)
-			var resp CreateGameHTTPResponse
-			if err := json.Unmarshal(rr.Body.Bytes(), &resp); err != nil {
-				t.Fatal(err)
-			}
-			if tt.wantError != "" {
-				if rr.Code != http.StatusBadRequest || resp.Error != tt.wantError {
-					t.Errorf("status %d, error %q, want 400 and %q", rr.Code, resp.Error, tt.wantError)
-				}
-				return
-			}
-			if rr.Code != http.StatusOK {
-				t.Fatalf("status %d, want 200; body %s", rr.Code, rr.Body.String())
-			}
-			room := mustRoom(t, server, resp.RoomID)
-			if got := room.match != nil && room.match.suddenDeath; got != tt.want {
-				t.Errorf("sudden death = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestHandleCreateGame_Teams(t *testing.T) {
 	t.Parallel()
 	server := NewServer()
@@ -289,11 +238,10 @@ func TestHandleCreateGame_Teams(t *testing.T) {
 		settings  map[string]any
 		wantError string
 	}{
-		{name: "absent", settings: map[string]any{"roundsToWin": 3}},
-		{name: "off", settings: map[string]any{"roundsToWin": 3, "teams": false}},
-		{name: "off in free play", settings: map[string]any{"teams": false}},
-		{name: "on in a match", settings: map[string]any{"roundsToWin": 3, "teams": true}, wantError: needsStepped},
-		{name: "on in free play", settings: map[string]any{"teams": true}, wantError: needsStepped},
+		{name: "absent", settings: map[string]any{}},
+		{name: "off", settings: map[string]any{"teams": false}},
+		{name: "on", settings: map[string]any{"teams": true}, wantError: needsStepped},
+		{name: "on in a training room", settings: map[string]any{"trainingMode": true, "teams": true}, wantError: needsStepped},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -322,24 +270,16 @@ func TestHandleCreateGame_Teams(t *testing.T) {
 	}
 }
 
-func TestHandleCreateGame_RoundsToWin(t *testing.T) {
+func TestHandleCreateGame_PlayerName(t *testing.T) {
 	t.Parallel()
 	server := NewServer()
 
 	longestName := strings.Repeat("é", MaxPlayerNameLength)
 	tests := []struct {
-		name        string
-		playerName  string
-		roundsToWin int
-		training    bool
-		wantError   string
+		name       string
+		playerName string
+		wantError  string
 	}{
-		{name: "absent", playerName: "player"},
-		{name: "fewest", playerName: "player", roundsToWin: 1},
-		{name: "most", playerName: "player", roundsToWin: 10},
-		{name: "negative", playerName: "player", roundsToWin: -1, wantError: "roundsToWin must be between 0 and 10"},
-		{name: "too many", playerName: "player", roundsToWin: 11, wantError: "roundsToWin must be between 0 and 10"},
-		{name: "in training mode", playerName: "player", roundsToWin: 3, training: true, wantError: "roundsToWin cannot be combined with trainingMode"},
 		{name: "longest player name", playerName: longestName},
 		{name: "player name too long", playerName: longestName + "x", wantError: "PlayerName must have at most 64 characters"},
 	}
@@ -347,7 +287,7 @@ func TestHandleCreateGame_RoundsToWin(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			rr := doJSON(t, server.HandleCreateGame, http.MethodPost, "/api/createGame", CreateGameHTTPRequest{
-				PlayerName: tt.playerName, RoomName: "room", MapType: "default", TrainingMode: tt.training, RoundsToWin: tt.roundsToWin,
+				PlayerName: tt.playerName, RoomName: "room", MapType: "default",
 			}, nil)
 			var resp CreateGameHTTPResponse
 			if err := json.Unmarshal(rr.Body.Bytes(), &resp); err != nil {
@@ -361,13 +301,6 @@ func TestHandleCreateGame_RoundsToWin(t *testing.T) {
 			}
 			if rr.Code != http.StatusOK {
 				t.Fatalf("status %d, want 200; body %s", rr.Code, rr.Body.String())
-			}
-			room := mustRoom(t, server, resp.RoomID)
-			if got := room.IsMatchRoom(); got != (tt.roundsToWin > 0) {
-				t.Errorf("match room = %v with roundsToWin %d", got, tt.roundsToWin)
-			}
-			if room.IsMatchRoom() && room.match.roundsToWin != tt.roundsToWin {
-				t.Errorf("match to %d rounds, want %d", room.match.roundsToWin, tt.roundsToWin)
 			}
 		})
 	}
@@ -385,48 +318,6 @@ func TestHandleCreateGame_RoundsToWin(t *testing.T) {
 		}
 	})
 
-	t.Run("free play", func(t *testing.T) {
-		t.Parallel()
-		room, clock := newManualClockRoom(t, nil)
-		m := &matchTest{t: t, room: room, clock: clock}
-		m.kill("killer", "victim")
-		m.tick(constants.PlayerRespawnTimeSec*time.Second - time.Millisecond)
-		m.assertDead("victim", true)
-		m.tick(time.Millisecond)
-		m.assertDead("victim", false)
-		for _, update := range []*types.GameUpdate{eventUpdate(room, roomTick(room)), fullUpdate(room)} {
-			if message, err := json.Marshal(update); err != nil || strings.Contains(string(message), `"match"`) {
-				t.Errorf("update %s (%v), want one without a match", message, err)
-			}
-		}
-	})
-}
-
-func TestHandleResetGame_MatchRoom_Conflict(t *testing.T) {
-	t.Parallel()
-	server := NewServer()
-	room, clock := newManualClockRoom(t, nil, WithRounds(2))
-	server.roomManager.AddGameRoom(room) // no tick loop: the test sends every event
-	m := &matchTest{t: t, room: room, clock: clock}
-	m.tick(0)
-	m.playRound(1)
-	m.shoot("killer", "victim")
-	applyEvent(room, roomTick(room))
-	m.assertPhase(types.MatchPhaseRoundOver, 1)
-	before := room.GetAllGameObjectStates()
-
-	rr := doJSON(t, server.HandleResetGame, http.MethodPost, "/api/rooms/"+room.ID+"/reset", ResetGameHTTPRequest{},
-		map[string]string{"X-Player-Token": "victim-token"})
-
-	if rr.Code != http.StatusConflict {
-		t.Errorf("status %d, want 409; body %s", rr.Code, rr.Body.String())
-	}
-	m.assertPhase(types.MatchPhaseRoundOver, 1)
-	m.assertWins(map[string]int{"killer": 1})
-	assertStats(t, room, "killer", PlayerStats{Kills: 1})
-	if after := room.GetAllGameObjectStates(); !reflect.DeepEqual(after, before) {
-		t.Errorf("the reset request changed the states from %v to %v", before, after)
-	}
 }
 
 func TestHandleCreateGame_TrainingModeResponse(t *testing.T) {
@@ -2813,4 +2704,30 @@ func TestHandleGetMaps_ShippedMaps_LayoutFillsCanvas(t *testing.T) {
 			t.Errorf("map %q has no blocks", m.Type)
 		}
 	}
+}
+
+// The death of a player in a live room leads to a respawn after 5 s, and a reset, which any player
+// may ask for, brings it back at once with all stats at 0.
+func TestHandleResetGame_LiveRoom_RevivesAndClearsStats(t *testing.T) {
+	t.Parallel()
+	server := NewServer()
+	room, clock := newManualClockRoom(t, nil)
+	server.roomManager.AddGameRoom(room) // no tick loop: the test sends every event
+	m := &roomTest{t: t, room: room, clock: clock}
+	m.kill("killer", "victim")
+	m.tick(constants.PlayerRespawnTimeSec*time.Second - time.Millisecond)
+	m.assertDead("victim", true)
+	m.tick(time.Millisecond)
+	m.assertDead("victim", false)
+
+	m.kill("killer", "victim")
+	assertStats(t, room, "killer", PlayerStats{Kills: 2})
+	rr := doJSON(t, server.HandleResetGame, http.MethodPost, "/api/rooms/"+room.ID+"/reset", ResetGameHTTPRequest{},
+		map[string]string{"X-Player-Token": "victim-token"})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("status %d, want 200; body %s", rr.Code, rr.Body.String())
+	}
+	m.assertDead("victim", false)
+	assertStats(t, room, "killer", PlayerStats{})
+	assertStats(t, room, "victim", PlayerStats{})
 }

@@ -1,7 +1,7 @@
 package server
 
 import (
-	"slices"
+	"fmt"
 	"testing"
 	"time"
 
@@ -38,59 +38,11 @@ func storedArrow(t *testing.T, room *GameRoom, id string) *game_objects.ArrowGam
 	return obj.(*game_objects.ArrowGameObject)
 }
 
-// click sends a press or release of a mouse button at (x, y).
-func click(room *GameRoom, id string, button int, isDown bool, x, y float64) {
-	applyEvent(room, game_objects.NewGameEvent(room.ID, game_objects.EventPlayerClickInput, map[string]interface{}{
-		"playerId": id, "isDown": isDown, "button": button, "x": x, "y": y,
-	}, 1, nil))
-}
-
-// shoot makes a player fire an arrow at (x, y) at once, and returns it.
-func shoot(t *testing.T, room *GameRoom, id string, x, y float64) *game_objects.ArrowGameObject {
-	t.Helper()
-	before := make(map[string]bool)
-	for _, obj := range room.ObjectManager.GetAllObjects() {
-		before[obj.GetID()] = true
-	}
-	click(room, id, 0, true, x, y)
-	click(room, id, 0, false, x, y)
-	for _, obj := range room.ObjectManager.GetAllObjects() {
-		if arrow, ok := obj.(*game_objects.ArrowGameObject); ok && !before[arrow.GetID()] {
-			return arrow
-		}
-	}
-	t.Fatalf("%s fired no arrow", id)
-	return nil
-}
-
 // placeLooseArrow puts a landed arrow with no kind of the killer at (x, y).
 func placeLooseArrow(t *testing.T, room *GameRoom, id string, x, y float64) *game_objects.ArrowGameObject {
 	t.Helper()
 	placeArrow(room, id, roomPlayer(t, room, "killer"), x, y, true)
 	return storedArrow(t, room, id)
-}
-
-// winRound plays the round that has just started to a win by winner, which kills every other
-// player.
-func (m *matchTest) winRound(round int, winner string, players []string) {
-	m.t.Helper()
-	m.playRound(round)
-	for _, player := range players {
-		if player != winner {
-			m.kill(winner, player)
-		}
-	}
-}
-
-// endRoundWait ticks on from the end of a round or match to the countdown of the next round.
-func (m *matchTest) endRoundWait() {
-	m.t.Helper()
-	if m.room.match.phase == types.MatchPhaseMatchOver {
-		m.tick(matchOverTime)
-	} else {
-		m.assertPhase(types.MatchPhaseRoundOver, m.room.match.round)
-		m.tick(roundOverTime)
-	}
 }
 
 func inRoom(room *GameRoom, arrow *game_objects.ArrowGameObject) bool {
@@ -125,10 +77,44 @@ func newQuietServer() *Server {
 	}
 }
 
-// assertScores checks the scores in the match state that clients get, in join order.
-func (m *matchTest) assertScores(want ...types.MatchScore) {
+// roomTest plays a room on a manual clock, with the players "killer" and "victim" and any that a
+// test adds.
+type roomTest struct {
+	t     *testing.T
+	room  *GameRoom
+	clock *simclock.ManualClock
+	// arrows counts the arrows placed so far, for their IDs
+	arrows int
+}
+
+// tick moves the clock by d and applies one game tick.
+func (m *roomTest) tick(d time.Duration) {
+	m.clock.Advance(d)
+	applyEvent(m.room, roomTick(m.room))
+}
+
+// shoot puts an arrow in flight on victim, so that the next tick kills it.
+func (m *roomTest) shoot(killer, victim string) {
 	m.t.Helper()
-	if got := m.room.matchInfo().Scores; !slices.Equal(got, want) {
-		m.t.Errorf("scores = %v, want %v", got, want)
+	m.arrows++
+	target := roomPlayer(m.t, m.room, victim)
+	// Clear of the others, so that the arrow meets nobody else
+	placePlayer(m.room, target, 300+20*float64(m.arrows%10), 200)
+	x, y := playerXY(m.t, target)
+	placeArrow(m.room, fmt.Sprintf("shot-%d", m.arrows), roomPlayer(m.t, m.room, killer), x, y, false)
+}
+
+// kill makes killer shoot victim in the tick it applies.
+func (m *roomTest) kill(killer, victim string) {
+	m.t.Helper()
+	m.shoot(killer, victim)
+	m.tick(0)
+	m.assertDead(victim, true)
+}
+
+func (m *roomTest) assertDead(id string, want bool) {
+	m.t.Helper()
+	if got := playerDead(m.t, roomPlayer(m.t, m.room, id)); got != want {
+		m.t.Errorf("%s dead = %v, want %v", id, got, want)
 	}
 }

@@ -21,7 +21,6 @@ from bot.models import (
     GameUpdate,
     JoinGameRequest,
     KeyStatusRequest,
-    LavaInfo,
     PlayerClickRequest,
     PlayerState,
     Point,
@@ -537,7 +536,7 @@ class TestGameStateModel:
 
 
 class TestGameState:
-    """The game state keeps teams, blocks and lava."""
+    """The game state keeps teams and blocks."""
 
     @staticmethod
     def full_update() -> dict:
@@ -571,24 +570,15 @@ class TestGameState:
                     ],
                 },
             },
-            "match": {
-                "phase": "playing",
-                "round": 1,
-                "lava": {"startMs": 4000, "endMs": 24000, "fromY": 640, "toY": -40},
-            },
         }
 
-    def test_parses_teams_blocks_and_lava(self) -> None:
-        """AC1.5: a full update's teams, blocks and lava are in the state. A later
-        update keeps the blocks it does not name, and without a match says that there
-        is no lava."""
+    def test_parses_teams_and_blocks(self) -> None:
+        """AC1.5: a full update's teams and blocks are in the state. A later
+        update keeps the blocks it does not name."""
         state = GameState.from_update(GameUpdate.model_validate(self.full_update()))
 
         assert state.players["p1"].team == 2
         assert state.blocks["block-1"].bounds == (340.0, 500.0, 460.0, 520.0)
-        assert state.lava is not None
-        assert (state.lava.start_ms, state.lava.end_ms) == (4000, 24000)
-        assert (state.lava.from_y, state.lava.to_y) == (640, -40)
 
         later = GameUpdate.model_validate(
             {"fullUpdate": False, "objectStates": {"a1": None}}
@@ -596,7 +586,6 @@ class TestGameState:
         state = GameState.from_update(later, existing_state=state)
         assert state.arrows == {}
         assert set(state.blocks) == {"block-1"}
-        assert state.lava is None
 
         # A full update holds every object, so what it leaves out is gone.
         full = GameUpdate.model_validate({"fullUpdate": True, "objectStates": {}})
@@ -625,28 +614,6 @@ class TestGameState:
         state = GameState.from_update(update)
         assert state.players["p1"].team is None
         assert set(state.arrows) == {"a1"}
-        assert state.lava is None
-
-
-class TestLavaInfo:
-    """The surface moves evenly from fromY to toY between the two times."""
-
-    @pytest.mark.parametrize(
-        ("now_ms", "risen", "surface"),
-        [
-            (0.0, False, 640.0),
-            (4000.0, True, 640.0),
-            (14000.0, True, 300.0),
-            (24000.0, True, -40.0),
-            (90000.0, True, -40.0),
-        ],
-    )
-    def test_surface(self, now_ms: float, risen: bool, surface: float) -> None:
-        lava = LavaInfo.model_validate(
-            {"startMs": 4000, "endMs": 24000, "fromY": 640, "toY": -40}
-        )
-        assert lava.risen(now_ms) is risen
-        assert lava.surface_y(now_ms) == pytest.approx(surface)
 
 
 class TestHTTPAPIModels:

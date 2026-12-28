@@ -13,17 +13,11 @@ export const getMaps = async () => {
   return response.data.maps;
 };
 
-// mapRotation gives every round but the first a new map, and needs roundsToWin.
-// disabledFeatures names the optional features that are off, and is left out when every one is on
-export const createGame = async ({ playerName, roomName, mapType, roundsToWin, mapRotation, suddenDeath, disabledFeatures }) => {
+export const createGame = async ({ playerName, roomName, mapType }) => {
   const response = await api.post('/api/createGame', {
     playerName,
     roomName,
-    mapType,
-    roundsToWin,
-    mapRotation,
-    suddenDeath,
-    disabledFeatures
+    mapType
   });
   return response.data;
 };
@@ -65,24 +59,8 @@ export const removeBot = async (roomId, playerToken, botId) => {
   return response.data;
 };
 
-const roomPath = (roomId, action) => `/api/rooms/${encodeURIComponent(roomId)}/${action}`;
-
-// Only the game master may change the room's settings: the whole settings, as a full update
-// carries them, and mapType to choose a new map. During the rounds of a match the change waits for
-// the next round, except the room's name, which changes at once
+// Only the game master may change the room's settings, which are its name: { roomName }
 export const changeSettings = async (roomId, playerToken, settings) => {
-  const response = await api.put(roomPath(roomId, 'settings'), settings, withToken(playerToken));
-  return response.data;
-};
-
-// The game master pauses a match room at the end of a match, to change the settings before the
-// next one, and resumes it
-export const pauseMatch = async (roomId, playerToken) => {
-  const response = await api.post(roomPath(roomId, 'pause'), {}, withToken(playerToken));
-  return response.data;
-};
-
-export const resumeMatch = async (roomId, playerToken) => {
-  const response = await api.post(roomPath(roomId, 'resume'), {}, withToken(playerToken));
+  const response = await api.put(`/api/rooms/${encodeURIComponent(roomId)}/settings`, settings, withToken(playerToken));
   return response.data;
 };

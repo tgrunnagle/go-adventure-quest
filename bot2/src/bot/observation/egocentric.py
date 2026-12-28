@@ -1,15 +1,14 @@
 """Egocentric observation builder, shared by training and live bots.
 
 Builds the policy's input from one player's point of view: its own state and
-the controls it chose on the previous step, the room's lava, the other players and
-arrows relative to it, and an occupancy patch of the map centred on it.
+the controls it chose on the previous step, the other players and arrows
+relative to it, and an occupancy patch of the map centred on it.
 
 The builder never reads a clock. The caller supplies the current time in
 milliseconds, on the same time base as the `shts` (shooting start time) the
 server reports, so training on a stepped room's clock and live play on the
 server's sim clock (`GameState.sim_time_ms`) compute the same charge,
-over-charge, shot cooldown, catch cooldown and dash cooldown, and the lava's
-surface.
+over-charge, shot cooldown, catch cooldown and dash cooldown.
 
 Players and arrows are placed by `wrapped_displacement`: on each axis, the
 shorter of the way across the room and the way around its edge.
@@ -68,8 +67,6 @@ OWN_FEATURES: tuple[str, ...] = (
     "prev_shoot",
     "prev_aim_sin",
     "prev_aim_cos",
-    "lava_active",
-    "lava_rel_y",
 )
 """Own state. x and y map the room to [-1, 1]; velocities are scaled by the
 maximum player velocity; charge, jump and arrow counts are fractions in
@@ -82,9 +79,7 @@ new catch over the cooldown a miss leaves, in [0, 1]; jump_count is 1 for a
 committed player, which cannot steer until it lands; dash_cooldown is the time
 left until a new dash over the whole dash cooldown, in [0, 1]; prev_move is -1
 (left), 0 (none) or 1 (right); prev_shoot is -1 (cancel), 0 (release) or 1
-(hold). lava_active is 1 once the lava has begun to rise, and lava_rel_y then its
-surface minus the player's y over the room height, clipped (positive while the
-lava is below)."""
+(hold)."""
 
 PLAYER_FEATURES: tuple[str, ...] = (
     "present",
@@ -323,7 +318,7 @@ class EgocentricObservationBuilder:
         diagonal = math.hypot(width, height)
 
         values: list[float] = self._own_state(
-            own, game_state, now_ms, previous_controls or Controls(), width, height
+            own, now_ms, previous_controls or Controls(), width, height
         )
 
         def nearest_slots(
@@ -392,7 +387,6 @@ class EgocentricObservationBuilder:
     def _own_state(
         self,
         player: PlayerState,
-        game_state: GameState,
         now_ms: float,
         previous: Controls,
         width: float,
@@ -411,11 +405,6 @@ class EgocentricObservationBuilder:
             previous.shoot
         ]
         prev_aim = previous.aim_radians
-        lava = game_state.lava
-        lava_active = lava is not None and lava.risen(now_ms)
-        lava_rel_y = 0.0
-        if lava is not None and lava_active:
-            lava_rel_y = _clip((lava.surface_y(now_ms) - player.y) / height)
         features = {
             "x": _clip(player.x / width * 2.0 - 1.0),
             "y": _clip(player.y / height * 2.0 - 1.0),
@@ -436,8 +425,6 @@ class EgocentricObservationBuilder:
             "prev_shoot": prev_shoot,
             "prev_aim_sin": math.sin(prev_aim),
             "prev_aim_cos": math.cos(prev_aim),
-            "lava_active": float(lava_active),
-            "lava_rel_y": lava_rel_y,
         }
         return [features[name] for name in OWN_FEATURES]
 

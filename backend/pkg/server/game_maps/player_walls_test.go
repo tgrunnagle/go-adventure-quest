@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"math/rand"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -58,15 +59,10 @@ func besideEdgeBlock(x, y float64, width, height int, objects []game_objects.Gam
 	return false
 }
 
-// Random play on every map, with keys landing between ticks, never puts a player
+// Random play on the test maps, with keys landing between ticks, never puts a player
 // inside a block, nor out of sight beside a block on an edge of the room.
-func TestPlayer_RandomPlayOnEveryMap_NeverEntersWalls(t *testing.T) {
+func TestPlayer_RandomPlayOnTestMaps_NeverEntersWalls(t *testing.T) {
 	t.Parallel()
-
-	mapTypes, err := GetValidMapTypes()
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, tick := range []time.Duration{20 * time.Millisecond, 100 * time.Millisecond} {
 		t.Run(tick.String(), func(t *testing.T) {
 			t.Parallel()
@@ -76,13 +72,10 @@ func TestPlayer_RandomPlayOnEveryMap_NeverEntersWalls(t *testing.T) {
 			var mu sync.Mutex
 			kicks := 0
 			t.Run("maps", func(t *testing.T) {
-				for _, mapType := range mapTypes {
-					t.Run(mapType, func(t *testing.T) {
+				for _, tt := range testMaps {
+					t.Run(tt.file, func(t *testing.T) {
 						t.Parallel()
-						gameMap, err := CreateMap(MapType("meta/" + mapType + ".json"))
-						if err != nil {
-							t.Fatal(err)
-						}
+						gameMap := loadMap(t, filepath.Join(tt.dir, tt.file))
 						dashes, mapKicks := 0, 0
 						for seed := range int64(20) {
 							seedDashes, seedKicks := playRandomly(t, gameMap, seed, tick)
@@ -98,7 +91,7 @@ func TestPlayer_RandomPlayOnEveryMap_NeverEntersWalls(t *testing.T) {
 					})
 				}
 			})
-			if want := 10 * len(mapTypes); kicks < want {
+			if want := 10 * len(testMaps); kicks < want {
 				t.Errorf("%d wall jumps by a committed player, want at least %d for the play to cover them", kicks, want)
 			}
 		})
@@ -187,7 +180,7 @@ func playRandomly(t *testing.T, gameMap *BaseMap, seed int64, tick time.Duration
 func TestPlayer_JumpOutThroughRoofGap_StaysOutOfPocketsBesideWalls(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
-		mapType string
+		mapName string
 		startX  float64 // under a gap in the roof
 		key     string  // toward a side wall
 	}{
@@ -196,12 +189,9 @@ func TestPlayer_JumpOutThroughRoofGap_StaysOutOfPocketsBesideWalls(t *testing.T)
 		{"tower_1", 400, "A"},   // gap at x=320 to 480
 		{"tower_1", 400, "D"},
 	} {
-		t.Run(fmt.Sprintf("%s from x=%v holding %s", tt.mapType, tt.startX, tt.key), func(t *testing.T) {
+		t.Run(fmt.Sprintf("%s from x=%v holding %s", tt.mapName, tt.startX, tt.key), func(t *testing.T) {
 			t.Parallel()
-			gameMap, err := CreateMap(MapType("meta/" + tt.mapType + ".json"))
-			if err != nil {
-				t.Fatal(err)
-			}
+			gameMap := loadMap(t, filepath.Join("testdata", tt.mapName+".json"))
 			width, height := gameMap.GetCanvasSize()
 			clock := simclock.NewManualClock()
 			player := game_objects.NewPlayerGameObject("p", "p", "t",

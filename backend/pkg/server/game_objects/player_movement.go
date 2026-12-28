@@ -327,7 +327,7 @@ func (m *playerMotion) travel(moveX, moveY float64) float64 {
 // been wrapped, or that starting coordinate could itself be past the wrap line and
 // the player would hang there. A wrap that is not blocked also drops the player's last
 // stomp check, and one across the top or bottom edge can end a commitment (see
-// wrapVertically). One across the bottom edge is noted for ResolveLava.
+// wrapVertically).
 func (p *PlayerGameObject) wrap(m *playerMotion) {
 	wrappedX, wrappedY := p.wrapPosition(m.x, m.y)
 	if wrappedX == m.x && wrappedY == m.y {
@@ -338,11 +338,7 @@ func (p *PlayerGameObject) wrap(m *playerMotion) {
 	landed.x, landed.y = wrappedX, wrappedY
 	if landed.pushOut(m.solids) && math.Hypot(landed.x-wrappedX, landed.y-wrappedY) <= maxWrapPushPx {
 		if wrappedY != m.y {
-			down := wrappedY < m.y
-			landed.wrapVertically(down)
-			if down {
-				p.fellOutAt = p.clock.Now()
-			}
+			landed.wrapVertically(wrappedY < m.y)
 		}
 		*m = landed
 		// The next stomp check takes the player's way as a straight line, which this was

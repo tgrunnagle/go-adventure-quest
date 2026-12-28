@@ -1,5 +1,5 @@
 import {
-  aimAt, createGame, DRAW_MS, expect, expectOnGround, expectPlaying, expectShown, heldPlayers, OPEN_MAP_TYPE, startTwoPlayerGame, test,
+  aimAt, createGame, DRAW_MS, expect, expectOnGround, expectShown, heldPlayers, startTwoPlayerGame, test,
 } from './game.js';
 
 // Gives the page a controller that a test holds with holdPad(). It stands in for the
@@ -25,17 +25,16 @@ const holdPad = (page, { axes = {}, buttons = [] } = {}) => page.evaluate((held)
 const RIGHT_TRIGGER = 7;
 
 // Both pages have a controller, and only Alice's is used
-const startGameWithPads = (newPlayerPage, gameOptions) => startTwoPlayerGame(async () => {
+const startGameWithPads = (newPlayerPage) => startTwoPlayerGame(async () => {
   const page = await newPlayerPage();
   await addPad(page);
   return page;
-}, gameOptions);
+});
 
 const aliceX = async (page) => (await heldPlayers(page)).find(({ name }) => name === 'Alice').x;
 
 test('a player who holds the left stick moves in the other browser', async ({ newPlayerPage }) => {
   const { alice, bob } = await startGameWithPads(newPlayerPage);
-  await expectPlaying(alice);
   const startX = await aliceX(bob);
   const middleX = await bob.evaluate(() => window.gameInstance.canvasSizeX / 2);
   const direction = startX < middleX ? 1 : -1;
@@ -46,8 +45,7 @@ test('a player who holds the left stick moves in the other browser', async ({ ne
 });
 
 test('a player kills another with the right stick and the right trigger', async ({ newPlayerPage }) => {
-  const { alice, bob } = await startGameWithPads(newPlayerPage, { mapType: OPEN_MAP_TYPE, firstTo: '3 rounds' });
-  await expectPlaying(alice);
+  const { alice, bob } = await startGameWithPads(newPlayerPage);
   await expectOnGround(alice);
 
   const { angle } = await aimAt(alice, 'Alice', 'Bob');
@@ -57,7 +55,12 @@ test('a player kills another with the right stick and the right trigger', async 
   await alice.waitForTimeout(DRAW_MS);
   await holdPad(alice, { axes });
 
-  await expectShown([alice, bob], 'Alice wins the round', 'Alice  1', 'Bob  0');
+  // The arrow between the names is only in the kill feed
+  await expectShown([alice, bob], 'Alice', ' \u2192 ', 'Bob');
+  for (const page of [alice, bob]) {
+    expect((await heldPlayers(page)).map(({ name, dead }) => ({ name, dead })))
+      .toEqual([{ name: 'Alice', dead: false }, { name: 'Bob', dead: true }]);
+  }
 });
 
 test('the game page tells a player how to use an Xbox controller', async ({ newPlayerPage }) => {

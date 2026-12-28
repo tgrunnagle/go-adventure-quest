@@ -16,17 +16,15 @@ files went.
 The Go game server in `backend/` is authoritative: it holds every room in memory, runs each room's
 physics in a tick loop (50 Hz by default), and sends state to clients over WebSocket. Players and
 the Bot Service's bots send inputs over WebSocket; training sends the inputs of every room of an
-environment over HTTP, in one training step request. A room plays free play or matches of rounds, has a game
-master who manages its settings and bots, and can be a training room that runs faster than real
-time or a stepped room that advances only when the trainer steps it.
+environment over HTTP, in one training step request. A room has a game master who manages its
+settings and bots, and can be a training room that runs faster than real time or a stepped room that
+advances only when the trainer steps it.
 
 - [Backend overview and directory tree](backend/overview.md): summary, tech stack, source tree,
   extension points
 - [Server, rooms and events](backend/rooms.md): `Server`, `GameRoom` lifecycle and tick loop,
   spawning, the event system, object management
-- [Matches: rounds, phases and lava](backend/matches.md): match terms, optional features, phases,
-  scoring, map rotation, sudden death, awards, pausing
-- [Match settings, mode switches and the game master](backend/match-settings.md)
+- [Settings and the game master](backend/game-master.md)
 - [Game objects: the player](backend/game-objects.md): moves, dash, wall jump, stomp,
   shooting, catching, harm, state keys
 - [Arrows](backend/arrows.md): flight, landing, pickup, lifetime, states, state keys
@@ -89,7 +87,7 @@ module's `initGame()`.
   animations, constants
 - [Game objects](frontend/objects.md)
 - [Rendering: sprites, blocks and render order](frontend/rendering.md)
-- [Effects, replay, kill feed, match score and sounds](frontend/effects.md)
+- [Effects, kill feed and sounds](frontend/effects.md)
 - [React application](frontend/react-app.md): routing, landing page, game page, panels
 - [API client and WebSocket communication](frontend/protocol.md)
 - [Build configuration](frontend/build.md)
@@ -103,8 +101,7 @@ module's `initGame()`.
 | Add or change a WebSocket message | [backend/websocket.md](backend/websocket.md), [frontend/protocol.md](frontend/protocol.md) | `backend/pkg/server/message_handlers.go`, `frontend/public/GameModule.js` |
 | Change how a room ticks or spawns players | [backend/rooms.md](backend/rooms.md) | `backend/pkg/server/game_room.go` |
 | Change how people switch between playing and spectating | [backend/rooms.md](backend/rooms.md#role-switch), [frontend/react-app.md](frontend/react-app.md) | `backend/pkg/server/role_switch.go`, `frontend/public/GameModule.js` |
-| Change rounds, phases, scoring or lava | [backend/matches.md](backend/matches.md) | `backend/pkg/server/match.go` |
-| Change room settings or the game master | [backend/match-settings.md](backend/match-settings.md) | `backend/pkg/server/settings.go`, `settings_handlers.go`, `game_master.go` |
+| Change room settings or the game master | [backend/game-master.md](backend/game-master.md) | `backend/pkg/server/settings.go`, `settings_handlers.go`, `game_master.go` |
 | Change player movement, shooting or catching | [backend/game-objects.md](backend/game-objects.md), [backend/arrows.md](backend/arrows.md), [backend/physics.md](backend/physics.md) | `backend/pkg/server/game_objects/player_game_object.go` |
 | Change blocks | [backend/blocks.md](backend/blocks.md) | `backend/pkg/server/game_objects/` |
 | Add or change a map | [backend/maps.md](backend/maps.md) | `backend/pkg/server/game_maps/`, `bot2/src/bot/models/scenarios.py` |
@@ -128,7 +125,7 @@ module's `initGame()`.
 | Change the client's input, gamepad or aiming | [frontend/engine.md](frontend/engine.md) | `frontend/public/GameModule.js`, `Gamepad.js`, `Aim.js` |
 | Change the client's HTTP calls | [frontend/protocol.md](frontend/protocol.md) | `frontend/src/Api.js` |
 | Change drawing, sprites, room themes or render order | [frontend/rendering.md](frontend/rendering.md) | `frontend/public/Sprites.js`, `BlockLayer.js`, `RoomThemes.js` |
-| Change effects, the replay, the kill feed or sounds | [frontend/effects.md](frontend/effects.md) | `frontend/public/KillEffects.js`, `Replay.js`, `Sounds.js` |
+| Change effects, the kill feed or sounds | [frontend/effects.md](frontend/effects.md) | `frontend/public/KillEffects.js`, `KillFeed.js`, `Sounds.js` |
 | Change the lobby or the game page | [frontend/react-app.md](frontend/react-app.md) | `frontend/src/pages/` |
 | Change the frontend build or its config | [frontend/build.md](frontend/build.md) | `frontend/package.json`, `frontend/craco.config.js` |
 
@@ -136,21 +133,15 @@ module's `initGame()`.
 
 Each term links to the section that defines it.
 
-- **Match**: rounds until one player has won the set number of them; a **match room** plays them
-  ([matches](backend/matches.md#matches)).
-- **Free play**: a room with no rounds, where dead players respawn
-  ([matches](backend/matches.md#matches)).
-- **Round**: a fight in which a dead player stays dead ([matches](backend/matches.md#matches)).
 - **Team**: one of the two sides of a stepped room created with teams ([stepped
   rooms](backend/training-step.md#stepped-rooms)).
 - **Enemy arrow**: an arrow shot by neither the player whose view it is nor a teammate of it; the
   bots' observation marks it and the rule-based bot dodges only it
   ([egocentric observation](bot/actions-and-observation.md#egocentric-observation-observationegocentricpy)).
-- **Settings** and **optional features**: a room's choices, which the game master can change,
-  and the features they can turn off ([matches](backend/matches.md#matches),
-  [match settings](backend/match-settings.md)).
-- **Game master**: the player or spectator of a room who may manage its bots, change its settings
-  and pause a match at its end ([match settings](backend/match-settings.md#game-master)).
+- **Settings**: the choices of a room that its game master can change
+  ([settings](backend/game-master.md#settings)).
+- **Game master**: the player or spectator of a room who may manage its bots and change its settings
+  ([game master](backend/game-master.md#game-master)).
 - **Spectator**: a person in a room without a player object, who watches; it joined as one or
   switched to it ([role switch](backend/rooms.md#role-switch)).
 - **Role switch**: a person in a room changes between playing and spectating, on the same connection
@@ -176,14 +167,14 @@ Each term links to the section that defines it.
 - **Curriculum** and **curriculum gate**: ordered training steps against opponents, and the win
   rate a step's model must reach before the next ([opponents](bot/training.md#opponents)). Not the
   champion gate, which a lineup spec's `gate` names.
-- **Scenario** and **switch**: a map plus room settings that a training room draws, and one of its
-  on/off settings ([stepped vector environment](bot/gym.md#stepped-vector-environment-gymstepped_envpy)).
+- **Scenario** and **scenario deck**: what a training room is created with, a map, and the shuffled
+  order that gives each map an equal share ([stepped vector
+  environment](bot/gym.md#stepped-vector-environment-gymstepped_envpy)).
 - **Outcome** and **win rate**: how an episode ended for the agent, and wins over completed
   episodes ([termination](bot/termination.md#termination-gymterminationpy)).
-- **Match format** and **kill-target match**: how a training room plays an episode (one life, last one
-  standing or kill target), and a match in which players respawn and the first player to a set number
-  of kills wins ([termination](bot/termination.md#termination-gymterminationpy)). Not a match's round
-  wins, "first to N" in the live game.
+- **Match format** and **kill-target match**: how a training room plays an episode (one life, last
+  one standing or kill target), and a match in which players respawn and the first player to a set
+  number of kills wins ([termination](bot/termination.md#termination-gymterminationpy)).
 - **Arrows-held reward** and **self-landing**: a reward for the change in the arrows a bot holds, and
   an arrow that comes to rest beside its shooter, which can cost a penalty
   ([reward function](bot/gym.md#reward-function-gymrewardpy)).
@@ -196,10 +187,11 @@ Each term links to the section that defines it.
 - **Lineage** and **challenger run**: the champions of one difficulty, and one lineup run that
   tries to produce the next champion ([champion pipeline](bot/evaluation-and-champions.md#champion-pipeline-trainingchampion_pipelinepy)).
 - **Recipe** and **recipe version**: the settings that decide how a lineage's models are trained
-  (network, PPO settings, schedules, rewards, opponent sampling, scenarios and their episodes, lava delay, decision steps and episode limit, but not the gate, seed, budget, room count,
-  snapshot and checkpoint intervals, evaluation settings or notes), and the number the pipeline
-  config gives them
-  ([champion pipeline](bot/evaluation-and-champions.md#champion-pipeline-trainingchampion_pipelinepy)).
+  (network, PPO settings, schedules, rewards, opponent sampling, scenarios and their episodes,
+  decision steps and episode limit, but not the gate, seed, budget, room count, snapshot and
+  checkpoint intervals, evaluation settings or notes), and the number the pipeline config gives them
+  ([champion
+  pipeline](bot/evaluation-and-champions.md#champion-pipeline-trainingchampion_pipelinepy)).
 - **Champion**, **champion gate** and **cell**: a model the champion pipeline promoted, the cells
   a model must all pass to become the next champion, and one measured rate in it
   ([champion gate](bot/champion-gate.md#champion-gate-trainingchampion_gatepy)).
@@ -214,6 +206,5 @@ Each term links to the section that defines it.
   ([balance evaluation](bot/balance.md#balance-evaluation-trainingbalancepy)).
 - **Hiding test** and **input group**: matches between a model and an unmodified copy of itself in
   which one input group of the model's observation is set to 0, and the named set of observation
-  features that is hidden together ([hiding test](bot/hiding-test.md#hiding-test-traininghiding_testpy)).
-- **Winning kill** and **replay**: the death that ends a round with a winner, and the last moments
-  around it shown again ([replay](frontend/effects.md#replay-replayjs)).
+  features that is hidden together ([hiding
+  test](bot/hiding-test.md#hiding-test-traininghiding_testpy)).

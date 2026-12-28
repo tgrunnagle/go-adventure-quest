@@ -79,8 +79,8 @@ during a catch window or cooldown is dropped. So the mapping reconciles against 
 Pydantic v2 models for type-safe game state serialization. The models of the server's messages and
 states, from `Point` and `BaseObjectState` in [base.py](../../../bot2/src/bot/models/base.py) on,
 use `model_config = ConfigDict(populate_by_name=True)` with field aliases for snake_case/camelCase
-mapping. Not all do: `GameConstants` is a plain `BaseModel`, and `RoomSettings`, `ScenarioSpec` and
-`ScenarioSettings` are frozen and refuse unknown keys (`ConfigDict(frozen=True, extra="forbid")`).
+mapping. Not all do: `GameConstants` is a plain `BaseModel`, and `RoomSettings` and
+`ScenarioSpec` are frozen and refuse unknown keys (`ConfigDict(frozen=True, extra="forbid")`).
 
 `ModelMetadata`, the registry's record of a trained model (with its `decision_ticks` and, for a
 champion, its `difficulty` and `champion` number), is under [Model
@@ -114,23 +114,20 @@ see [Maps](../backend/maps.md)); bots and the observation read it from the game 
 
 | Reference | Description |
 |-----------|-------------|
-| [game_state.py](../../../bot2/src/bot/models/game_state.py) | `GameUpdate` - WebSocket update message, with the `lava` of `match` (`MatchUpdate`) |
-| [game_state.py](../../../bot2/src/bot/models/game_state.py) | `LavaInfo` - When and where the lava of sudden death rises: `risen(now_ms)`, `surface_y(now_ms)` |
+| [game_state.py](../../../bot2/src/bot/models/game_state.py) | `GameUpdate` - WebSocket update message |
 | [game_state.py](../../../bot2/src/bot/models/game_state.py) | `GameState` - High-level state container |
 | [game_state.py](../../../bot2/src/bot/models/game_state.py) | `GameState.from_update()` - Parse GameUpdate |
 
 `from_update()` keeps objects of the types `player`, `arrow` and `block`, in `players`, `arrows` and
-`blocks`, and skips the others. It also keeps the `lava` of the update's `match` in `lava`, which an
-update leaves out when there is none, so a state built from an update without it has none. Each of
-these fields has a default, so a state without them parses. The [stepped
-environment](gym.md#stepped-vector-environment-gymstepped_envpy) builds its states from step results
+`blocks`, and skips the others. Each of these fields has a default, so a state without them parses.
+The [stepped environment](gym.md#stepped-vector-environment-gymstepped_envpy) builds its states from step results
 instead.
 
 ### API Models (`models/api.py`)
 
 Request/response models for REST API: `CreateGameRequest`, `JoinGameRequest`,
 `GetGameStateResponse`, `BotActionRequest`, etc. The stepped environment builds its room requests as
-plain dicts (`RoomSettings.create_fields`), not from these models.
+plain dicts, not from these models.
 
 ### WebSocket Models (`models/websocket.py`)
 
@@ -158,14 +155,11 @@ training and the live `NeuralNetBot` share it.
 
 Built from any player's point of view, given its ID. The layout, in order:
 
-- Own state (`OWN_FEATURES`, 26): position (room mapped to [-1, 1]), velocity (over 600 px/s), aim
+- Own state (`OWN_FEATURES`, 24): position (room mapped to [-1, 1]), velocity (over 600 px/s), aim
   as sine and cosine, dead, shooting, charge, over-charge and cooldown fractions, catching (catch
   window open) and the catch cooldown fraction, jump count (1 when committed), dashing, dash
   cooldown fraction, arrow count, and the six controls chosen on the previous step (move as -1/0/1,
-  jump, dive, dash, shoot as 0 for release, 1 for hold and -1 for cancel, aim as sine and cosine).
-  Then `lava_active` (1 once the lava has begun to rise) and `lava_rel_y` (then the lava's surface
-  minus the player's `y` over the room height, clipped, positive while the lava is below; 0 before
-  it rises)
+  jump, dive, dash, shoot as 0 for release, 1 for hold and -1 for cancel, aim as sine and cosine)
 - Other players (`max_other_players` slots of `PLAYER_FEATURES`, 20 each, nearest first): presence,
   position relative to the player (x over room width, y over room height), velocity, aim as sine and
   cosine, dead, shooting, catching, dashing, committed (it has used both air moves and cannot steer
@@ -195,7 +189,7 @@ dodge alike.
 Flags and presence are 0 or 1, and an empty slot is all zeros. Every value lies in [-1, 1].
 
 **Size:** derived from the config, never written as a constant:
-`EgocentricObservationConfig().total_size` (295 with the defaults: 26 + 3 × 20 + 8 × 11 + 121).
+`EgocentricObservationConfig().total_size` (293 with the defaults: 24 + 3 × 20 + 8 × 11 + 121).
 A change of the layout makes every trained model unusable (see [Bot
 Service](bots-and-service.md#bot-service-service)).
 
@@ -207,9 +201,8 @@ is 1 on every arrow but the player's own.
 
 **Supplied time:** the builder never reads a clock. The caller passes the current time in
 milliseconds on the same time base as the `shts` (shooting start time), `shcd` (shot cooldown end),
-`ccd` (catch cooldown end), `dcd` (dash cooldown end) and `lava` times the
-server reports. The lava's surface uses it, and five own-state features use it, each clamped to [0, 1]. Every one but `overcharge`
-is in the other-player slots too, computed by the same code:
+`ccd` (catch cooldown end) and `dcd` (dash cooldown end) times the server reports. Five own-state
+features use it, each clamped to [0, 1]. Every one but `overcharge` is in the other-player slots too, computed by the same code:
 
 - `charge`: `(now_ms - shts) / 800` while shooting, 0 otherwise. 1 is a full charge.
 - `overcharge`: `(now_ms - shts - 800) / 1000` while shooting, 0 otherwise. At 1 the shot breaks.

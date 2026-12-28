@@ -135,7 +135,7 @@ test('a shake moves the world and not the aim', (t) => {
 test('the edges a shake uncovers have the colour of the theme', (t) => {
     const clock = fakeClock(t);
     const canvas = startGame('p3');
-    game.gameStateManager.blockLayer.setTheme('desert');
+    game.gameStateManager.blockLayer.setTheme('meadow');
     kill(playerDied('p2', 'p1'));
 
     const drawn = frame(canvas, clock, clock.now + 20);
@@ -144,7 +144,7 @@ test('the edges a shake uncovers have the colour of the theme', (t) => {
     const [first] = drawn;
     assert.equal(first.name, 'fillRect');
     assert.deepEqual(first.args, [0, 0, 800, 800]);
-    assert.equal(first.fillStyle, ROOM_THEMES.desert.backdropColor);
+    assert.equal(first.fillStyle, ROOM_THEMES.meadow.backdropColor);
 });
 
 test('a second kill restarts the shake and does not add to it', (t) => {

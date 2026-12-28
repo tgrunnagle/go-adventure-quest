@@ -1,9 +1,5 @@
 import React, { useRef, useEffect, useState } from 'react';
 
-// The room state of no room, as the game client's NO_ROOM_STATE in frontend/public/GameModule.js,
-// which the page cannot import: no settings, none that wait, no match
-export const NO_ROOM_STATE = Object.freeze({ settings: null, pendingSettings: null, phase: null });
-
 const GameWrapper = ({
   roomId,
   playerId,
@@ -18,8 +14,7 @@ const GameWrapper = ({
   setRoomPassword,
   setGameMaster,
   setIsSpectator,
-  setRoomState,
-  onPauseKey,
+  setSettings,
   onExitGame,
 }) => {
   const canvasRef = useRef(null);
@@ -64,11 +59,8 @@ const GameWrapper = ({
         onSpectatorChange: (spectates) => {
           setIsSpectator && setIsSpectator(spectates);
         },
-        onRoomStateChange: (roomState) => {
-          setRoomState && setRoomState(roomState);
-        },
-        onPauseKey: (action) => {
-          onPauseKey && onPauseKey(action);
+        onSettingsChange: (settings) => {
+          setSettings && setSettings(settings);
         },
         onMutedChange: (isMuted) => {
           setMuted(isMuted);
@@ -95,8 +87,7 @@ const GameWrapper = ({
     setRoomPassword,
     setGameMaster,
     setIsSpectator,
-    setRoomState,
-    onPauseKey,
+    setSettings,
     setMuted,
     setError
   ]);
@@ -113,7 +104,7 @@ const GameWrapper = ({
     setPlayerName && setPlayerName(null);
     setGameMaster && setGameMaster(null);
     setIsSpectator && setIsSpectator(null);
-    setRoomState && setRoomState(NO_ROOM_STATE);
+    setSettings && setSettings(null);
     if (onExitGame) {
       onExitGame();
     }

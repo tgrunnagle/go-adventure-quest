@@ -17,7 +17,6 @@ const (
 	siemPlayerJoined  = "adventure_quest.player.joined"
 	siemPlayerLeft    = "adventure_quest.player.left"
 	siemPlayerDied    = "adventure_quest.player.died"
-	siemMatchWon      = "adventure_quest.match.won"
 	siemAccessDenied  = "adventure_quest.access.denied"
 	siemClientLimited = "adventure_quest.client.limited"
 )
@@ -36,20 +35,16 @@ const (
 type deniedOperation string
 
 const (
-	deniedJoin      deniedOperation = "join"
-	deniedRejoin    deniedOperation = "rejoin"
-	deniedState     deniedOperation = "state"
-	deniedStats     deniedOperation = "stats"
-	deniedReset     deniedOperation = "reset"
-	deniedAction    deniedOperation = "action"
-	deniedAddBot    deniedOperation = "add_bot"
-	deniedRemoveBot deniedOperation = "remove_bot"
-	deniedListBots  deniedOperation = "list_bots"
-	// deniedChangeSettings, deniedPause and deniedResume are the requests of the game master to
-	// change the settings, pause at the end of a match and resume
+	deniedJoin           deniedOperation = "join"
+	deniedRejoin         deniedOperation = "rejoin"
+	deniedState          deniedOperation = "state"
+	deniedStats          deniedOperation = "stats"
+	deniedReset          deniedOperation = "reset"
+	deniedAction         deniedOperation = "action"
+	deniedAddBot         deniedOperation = "add_bot"
+	deniedRemoveBot      deniedOperation = "remove_bot"
+	deniedListBots       deniedOperation = "list_bots"
 	deniedChangeSettings deniedOperation = "change_settings"
-	deniedPause          deniedOperation = "pause"
-	deniedResume         deniedOperation = "resume"
 )
 
 // deniedReason is why a request was refused.
@@ -173,11 +168,6 @@ func (e siemEvents) playerDied(room *GameRoom, playerID, killerID string) {
 	e.emit(siemPlayerDied, otellog.SeverityInfo, attributes...)
 }
 
-// matchWon reports that a player won a match after the given number of rounds.
-func (e siemEvents) matchWon(room *GameRoom, playerID string, rounds int) {
-	e.emit(siemMatchWon, otellog.SeverityInfo, roomIDAttribute(room), playerIDAttribute(playerID), attribute.Int("rounds", rounds))
-}
-
 // accessDenied reports a refused request. room is the room it was for, or nil if there is
 // none. Handlers call Server.reportDenied instead, which limits these events.
 func (e siemEvents) accessDenied(operation deniedOperation, reason deniedReason, room *GameRoom) {
@@ -200,11 +190,8 @@ func roomIDAttribute(room *GameRoom) attribute.KeyValue {
 
 func roomModeAttribute(room *GameRoom) attribute.KeyValue {
 	mode := "free_play"
-	switch {
-	case room.IsTrainingMode():
+	if room.IsTrainingMode() {
 		mode = "training"
-	case room.IsMatchRoom():
-		mode = "match"
 	}
 	return attribute.String("room.mode", mode)
 }

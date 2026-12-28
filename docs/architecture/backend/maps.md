@@ -8,8 +8,7 @@
 > [`backend/pkg/server/game_maps/meta/`](../../../backend/pkg/server/game_maps/meta/),
 > [`frontend/public/RoomThemes.js`](../../../frontend/public/RoomThemes.js)
 >
-> **Related**: [Blocks](blocks.md),
-> [Matches: rounds, phases and lava](matches.md), [Actions, data models and
+> **Related**: [Blocks](blocks.md), [Actions, data models and
 > observation](../bot/actions-and-observation.md), [Rendering: sprites, blocks and render
 > order](../frontend/rendering.md)
 
@@ -43,16 +42,12 @@ Whatever leaves the room at one edge comes back at the other, and a block on an 
 the wrap line](blocks.md#block), so a block on one edge only would block wraps there and leave a
 ledge out of sight. A layout larger than the view would put blocks out of sight in the wrap area.
 
-Six maps are shipped, with blocks only. Bots train on all of them: a run's [room
-settings](../bot/gym.md#stepped-vector-environment-gymstepped_envpy) spread its rooms over the maps
-it names, with sudden death in its stepped rooms. A test checks that a player falling straight down
-from each spawn location of every map lands on a block
-(`TestCreateMapFromFile_ShippedMaps_FallFromSpawnLandsOnBlock`).
-
-Every map has the same canvas size, 40×30 cells (800×600 px), which a test checks
-(`TestGetAllMapsMetadata_ShippedMaps_OneCanvasSize`): a room with [map rotation](matches.md#matches)
-plays them all, and its players and arrows wrap to one canvas, that of the map the room was created
-with.
+One map is shipped, `default`, with blocks only and a canvas of 40×30 cells (800×600 px). Players
+and bots play on it, and a room keeps the map it was created with. A test checks that a player
+falling straight down from each spawn location of a shipped map lands on a block
+(`TestCreateMapFromFile_ShippedMaps_FallFromSpawnLandsOnBlock`). Two more maps, in
+[`testdata/`](../../../backend/pkg/server/game_maps/testdata/), have more blocks and gaps in the
+roof and the floor. Only tests of the parser and of collisions use them.
 
 The `theme` of the metadata names the art the game client draws the map with, a key of `ROOM_THEMES`
 in [RoomThemes.js](../../../frontend/public/RoomThemes.js) (see

@@ -304,12 +304,6 @@ class TestModelBalance:
             ),
             (
                 registry,
-                config("map", "scenarios: {maps: [keep]}\n"),
-                [],
-                ["Cannot set up the balance evaluation", "keep not among the server's"],
-            ),
-            (
-                registry,
                 config("odd", "episodes: 3\n"),
                 [],
                 ["episodes", "must be even"],
@@ -328,6 +322,15 @@ class TestModelBalance:
             output = _flat(result)
             for message in messages:
                 assert message in output, (message, output)
+
+        # A map the server lacks.
+        server.maps = ["cavern"]
+        path = config("map", "scenarios: {maps: [default]}\n")
+        result = _balance(registry, path)
+        assert result.exit_code == 2, result.stdout
+        output = _flat(result)
+        assert "Cannot set up the balance evaluation" in output
+        assert "default not among the server's" in output
         # No error came after a room was created.
         assert server.rooms == []
 

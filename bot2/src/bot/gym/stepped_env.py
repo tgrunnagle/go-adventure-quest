@@ -32,16 +32,16 @@ without a kill), whether it was a trade, and the agent's catches, shots, dashes 
 arrow pickups.
 
 The rooms are created with the run's room settings (`RoomSettings`): room i plays
-the i-th of its maps, round-robin, for the whole run, with its sudden death.
+the i-th of its maps, round-robin, for the whole run.
 
-With `scenarios` (`ScenarioSettings`) instead, the rooms draw their scenarios from
+With `scenarios` (`ScenarioSpec`) instead, the rooms draw their scenarios from
 a deck (`ScenarioDeck`), built from the server's maps (`GET /api/maps`) and dealt
 in an order that derives from the run seed. Each room takes a card when it is
 created, and again after every `scenario_episodes` of its episodes: it is closed
 and created again with the new scenario in the auto-reset path, before the reset
 request. The new room continues the env's episode count, so its seeds do not
-repeat earlier episodes'. `infos[i]["episode"]["scenario"]` holds the map and the
-switches each episode was played with.
+repeat earlier episodes'. `infos[i]["episode"]["scenario"]` holds the
+scenario each episode was played with.
 
 With `room_scenarios` instead of a deck, each room plays a list of scenarios given
 up front, one episode each, in order, and keeps its last one after the list ends.
@@ -132,7 +132,6 @@ from bot.models import (
     GameState,
     GetMapsResponse,
     JoinGameResponse,
-    LavaInfo,
     PlayerState,
     PlayerStatsDTO,
     RoomSettings,
@@ -141,7 +140,7 @@ from bot.models.scenarios import (
     DEFAULT_SCENARIO_EPISODES,
     Scenario,
     ScenarioDeck,
-    ScenarioSettings,
+    ScenarioSpec,
     build_scenarios,
 )
 from bot.observation.egocentric import (
@@ -383,7 +382,7 @@ class _Room:
     teammate_id: str | None = None
     # The team each player joined, by player ID, in a room with teams; else empty
     teams: dict[str, int] = field(default_factory=dict)
-    # The map and switches the room was created with
+    # The scenario the room was created with
     scenario: Scenario | None = None
     # The env's episode count when the room was created: its first episode's
     first_episode: int = 0
@@ -435,7 +434,7 @@ class SteppedVecEnv(VecEnv):
         decision_steps: int = 1,
         map_type: str | None = None,
         room_settings: RoomSettings | None = None,
-        scenarios: ScenarioSettings | None = None,
+        scenarios: ScenarioSpec | None = None,
         scenario_episodes: int = DEFAULT_SCENARIO_EPISODES,
         room_scenarios: Sequence[Sequence[Scenario]] | None = None,
         max_episode_steps: int = DEFAULT_MAX_EPISODE_STEPS,
@@ -475,9 +474,8 @@ class SteppedVecEnv(VecEnv):
                 takes the next card, with scenarios
             room_scenarios: Each room's scenarios, one episode each in order, in
                 place of a deck: room i plays room_scenarios[i] and keeps its last
-                scenario after it. scenarios, if given, gives their lava delay;
-                not allowed with map_type or room_settings other than
-                the default ones
+                scenario after it. Not allowed with map_type or room_settings
+                other than the default ones
             max_episode_steps: Server steps before an episode is truncated, unless
                 termination_config sets its own limit
             disable_respawn_timer: Respawn killed players within the tick
@@ -1017,18 +1015,7 @@ class SteppedVecEnv(VecEnv):
             else {}
         )
         teams = {"teams": True} if self.teammate is not None else {}
-        scenario, room_settings = self._next_scenario(env_index, episode)
-        map_type = room_settings.map_for(env_index)
-        settings = room_settings.create_fields()
-        hints = []
-        if settings:
-            hints.append(
-                f"If the message names one of the room settings this run sends "
-                f"({', '.join(settings)}), the game server may predate it; "
-                f"rebuild it from this checkout"
-            )
-        if teams:
-            hints.append(TEAMS_REFUSED_HINT)
+        scenario = self._next_scenario(env_index, episode)
         created = self._setup_request(
             "/api/createGame",
             {
@@ -1036,14 +1023,13 @@ class SteppedVecEnv(VecEnv):
                 **teams,
                 "playerName": f"{self.player_name}_{env_index}",
                 "roomName": f"{self.room_name_prefix}_{self._session}_{env_index}",
-                "mapType": map_type,
+                "mapType": scenario.map_type,
                 "trainingMode": True,
                 "disableRespawnTimer": self.disable_respawn_timer,
                 "stepped": True,
                 "seed": derive_seed(self.run_seed, env_index, episode),
-                **settings,
             },
-            refused_hint=". ".join(hints) or None,
+            refused_hint=TEAMS_REFUSED_HINT if teams else None,
         )
         game = CreateGameResponse.model_validate(created)
         room = _Room(
@@ -1102,24 +1088,16 @@ class SteppedVecEnv(VecEnv):
         scenarios = self.room_scenarios[env_index]
         return scenarios[min(episode, len(scenarios) - 1)]
 
-    def _next_scenario(
-        self, env_index: int, episode: int
-    ) -> tuple[Scenario, RoomSettings]:
+    def _next_scenario(self, env_index: int, episode: int) -> Scenario:
         """What an env's new room plays: its scenario for the episode with
-        room_scenarios, the deck's next card with scenarios, else the run's room
-        settings; and the room settings of that."""
+        room_scenarios, the deck's next card with scenarios, else its map of
+        the run's room settings."""
         scenario = self._room_scenario(env_index, episode)
         if scenario is not None:
-            return scenario, (self.scenarios or ScenarioSettings()).room_settings(
-                scenario
-            )
-        if self._deck is not None and self.scenarios is not None:
-            scenario = self._deck.deal()
-            return scenario, self.scenarios.room_settings(scenario)
-        settings = self.room_settings
-        return Scenario.from_room_settings(settings, settings.map_for(env_index)), (
-            settings
-        )
+            return scenario
+        if self._deck is not None:
+            return self._deck.deal()
+        return Scenario(self.room_settings.map_for(env_index))
 
     def map_types(self) -> list[str]:
         """The server's maps, as `mapType` names them, from `GET /api/maps`. Creates
@@ -1130,7 +1108,7 @@ class SteppedVecEnv(VecEnv):
         """
         return [info.type for info in self._get_maps().maps]
 
-    def _build_deck(self, scenarios: ScenarioSettings) -> ScenarioDeck:
+    def _build_deck(self, scenarios: ScenarioSpec) -> ScenarioDeck:
         """The deck of the scenarios allowed on the server's maps, in an order
         that derives from the run seed.
 
@@ -1140,7 +1118,7 @@ class SteppedVecEnv(VecEnv):
         """
         maps = self.map_types()
         try:
-            return ScenarioDeck(build_scenarios(scenarios.spec, maps), self.run_seed)
+            return ScenarioDeck(build_scenarios(scenarios, maps), self.run_seed)
         except ValueError as e:
             raise SteppedEnvError(str(e)) from e
 
@@ -1449,8 +1427,7 @@ class SteppedVecEnv(VecEnv):
         """Build a room's game state from a step result.
 
         A reset result carries the map's blocks; later results do not, so they are kept
-        from the reset. Every result carries the players and arrows. The lava is that of
-        the result. The players are listed in join order: the response sorts them by
+        from the reset. Every result carries the players and arrows. The players are listed in join order: the response sorts them by
         their random IDs, which would decide the order of two at the same distance in an
         observation, so a seed would not repeat.
 
@@ -1482,12 +1459,10 @@ class SteppedVecEnv(VecEnv):
                 raise SteppedEnvError(
                     f"Room {room.room_id} returned no state for its {role} {player_id}"
                 )
-        lava = result.get("lava")
         return GameState(
             players={player_id: players[player_id] for player_id in room.player_ids},
             arrows=arrows,
             blocks=room.blocks,
-            lava=LavaInfo.model_validate(lava) if lava else None,
             canvas_size_x=room.canvas_size_x,
             canvas_size_y=room.canvas_size_y,
         )
@@ -1576,9 +1551,8 @@ class SteppedVecEnv(VecEnv):
         - The opponents are the other team; the teammate is not one of them.
         - The teammate's death ends nothing by itself. With `whole_team`, the
           episode ends once both the agent and its teammate are dead.
-        - Only the opponents' kills and stomps decide what killed the agent. A
-          teammate's kill in the step the agent dies in the lava leaves that death
-          cause other.
+        - Only the opponents' kills and stomps decide what killed the agent, never
+          the teammate's.
         - Each kill of the teammate, by arrow or stomp, earns
           `teammate_kill_reward`. It is not the agent's kill.
         - The dead stay dead, so no step counts more kills than there are
@@ -1630,7 +1604,7 @@ class SteppedVecEnv(VecEnv):
                 # this can miscount a step in which one lands on another while
                 # the agent dies by an arrow.
                 new_stomp_deaths=opponent_stomp_kills - room.opponent_stomp_kills,
-                # A death no opponent is credited with (lava) is cause other.
+                # A death no opponent is credited with is cause other.
                 # With several opponents, one killing another in the step the agent
                 # dies so makes it an arrow.
                 new_opponent_kills=opponent_kills - room.opponent_kills,

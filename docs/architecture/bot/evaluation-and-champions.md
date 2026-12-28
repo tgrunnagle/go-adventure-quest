@@ -64,8 +64,8 @@ at 6 decision steps (480 ms), medium at 3 (240 ms) and hard at 1 (80 ms).
 champions, the shipped easy, medium and hard bots, at 1 decision step (80 ms), with a budget of
 200,000,000 decisions for champion 0 and 80,000,000 for the others. Champion 0 is a new `slots`
 network that starts by [imitation](lineups.md#lineup-trainer-traininglineups), and the gate has
-`combinations` and a `rule_based` threshold in its `kill_target` block. It has `recipe_version` 4
-and `pipeline.yaml` 3. Both have a `kill_target` block (first to 5 kills, at most 120 s) whose
+`combinations` and a `rule_based` threshold in its `kill_target` block. It has `recipe_version` 6
+and `pipeline.yaml` 5. Both have a `kill_target` block (first to 5 kills, at most 120 s) whose
 [reward](gym.md#reward-function-gymrewardpy) pays for arrows held and charges time and
 self-landings, and a kill-target cell in the gate. A match stalled to its limit returns less than
 one lost 4 to 5 in half the time.
@@ -142,7 +142,7 @@ against the champions, and worse at one life against the rule-based bot.
 Without the block, `combinations` does not change the lineups. The block is part of the recipe, but
 the gate and the lineups are not, so adding `combinations` beside the block, or taking it away,
 changes the lineups of the next champions under the same `recipe_version`: raise the version by hand
-to mark it. With the block, scenarios with sudden death `on` are refused.
+to mark it.
 
 **Promotion** registers the passing snapshot in `<out>/champions/`, the champions registry every
 difficulty shares so IDs never collide, as that registry's next generation (`register_copy`). Its
@@ -226,8 +226,7 @@ losses, draws, the win rate and the decisive win rate with their 95% Wilson inte
 counts, the share of the episodes each cause decided (`Cause Shares`: arrow, stomp and other; draws
 and wins without a kill have none), kills, deaths, K/D ratio and rewards.
 `--config <training config>` creates the rooms with that config's room settings, so a model is
-evaluated on the maps and lava it trained on; without it the rooms play the default map, with
-no lava. It records nothing in the registry, whatever the opponent.
+evaluated on the maps it trained on; without it the rooms play the default map. It records nothing in the registry, whatever the opponent.
 
 `bot model hiding-test <id>` says which parts of its observation a model uses, by playing it against
 itself with one input group hidden at a time: see [Hiding test](hiding-test.md).

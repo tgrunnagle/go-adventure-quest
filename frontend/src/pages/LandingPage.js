@@ -1,23 +1,9 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getMaps, createGame, joinGame } from '../Api';
-import AdvancedOptionsDialog, {
-  DEFAULT_OPTIONS, MAX_ROOM_NAME_LENGTH, requestSettings, settingsSummary,
-} from '../components/AdvancedOptionsDialog';
 import MapPreview from '../components/MapPreview';
+import { MAX_ROOM_NAME_LENGTH } from '../components/RoomSettingsDialog';
 import './LandingPage.css';
-
-// Map preselected when creating a game, if the server offers it
-const PRESELECTED_MAP_TYPE = 'tower_1';
-
-// Round wins that win a match, offered when creating a game. 0 is free play, with no rounds
-const ROUNDS_TO_WIN_OPTIONS = [
-  { value: 3, label: '3 rounds' },
-  { value: 5, label: '5 rounds' },
-  { value: 10, label: '10 rounds' },
-  { value: 0, label: 'Free play (no rounds)' },
-];
-const PRESELECTED_ROUNDS_TO_WIN = 5;
 
 // The server refuses a longer player name
 const MAX_PLAYER_NAME_LENGTH = 64;
@@ -60,22 +46,6 @@ const LandingPage = () => {
   const [mapsStatus, setMapsStatus] = useState(MAPS_LOADING);
   // Counts the presses of Retry, each of which loads the maps again
   const [mapLoads, setMapLoads] = useState(0);
-  const [roundsToWin, setRoundsToWin] = useState(PRESELECTED_ROUNDS_TO_WIN);
-  // The choices of the window of advanced options in effect: map rotation, sudden death and
-  // the optional features. They stay while it is closed
-  const [advancedOptions, setAdvancedOptions] = useState(DEFAULT_OPTIONS);
-  // The choices of the open window, which OK puts in effect and Cancel drops, null while it is closed
-  const [advancedDraft, setAdvancedDraft] = useState(null);
-  const advancedOpen = advancedDraft !== null;
-
-  // Free play has no rounds, so none of the settings of a match
-  const isMatch = roundsToWin > 0;
-  const mapRotation = isMatch && advancedOptions.mapRotation;
-  const changeAdvancedDraft = (patch) => setAdvancedDraft(draft => ({ ...draft, ...patch }));
-  const applyAdvancedDraft = () => {
-    setAdvancedOptions(advancedDraft);
-    setAdvancedDraft(null);
-  };
   const previewedMap = activeOption === 'create' ? maps.find(map => map.type === selectedMap) : undefined;
 
   useEffect(() => {
@@ -89,8 +59,7 @@ const LandingPage = () => {
         if (cancelled) return;
         setMaps(maps);
         if (maps.length > 0) {
-          const preselected = maps.find(map => map.type === PRESELECTED_MAP_TYPE) || maps[0];
-          setSelectedMap(preselected.type);
+          setSelectedMap(maps[0].type);
         }
         setMapsStatus(MAPS_READY);
       } catch (error) {
@@ -130,9 +99,7 @@ const LandingPage = () => {
       const response = await createGame({
         playerName,
         roomName,
-        mapType: selectedMap,
-        roundsToWin,
-        ...requestSettings(advancedOptions, isMatch)
+        mapType: selectedMap
       });
       
       // Navigate to game page with game info as query parameters
@@ -255,49 +222,8 @@ const LandingPage = () => {
                       </button>
                     </div>
                   )}
-                  {mapRotation && <p className="hint">The map of the first round. Each later round is on another one</p>}
                 </div>
 
-                <div className="form-group">
-                  <label htmlFor="rounds-select">First to</label>
-                  <select
-                    id="rounds-select"
-                    value={roundsToWin}
-                    onChange={(e) => setRoundsToWin(Number(e.target.value))}
-                    disabled={isLoading}
-                  >
-                    {ROUNDS_TO_WIN_OPTIONS.map(({ value, label }) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="form-group">
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => setAdvancedDraft(advancedOptions)}
-                    disabled={isLoading}
-                    aria-describedby="advanced-summary"
-                  >
-                    Advanced options
-                  </button>
-                  <p id="advanced-summary" className="hint">{settingsSummary(advancedOptions, isMatch)}</p>
-                </div>
-
-                {advancedOpen && (
-                  <AdvancedOptionsDialog
-                    options={advancedDraft}
-                    onChange={changeAdvancedDraft}
-                    isMatch={isMatch}
-                    disabled={isLoading}
-                    onOk={applyAdvancedDraft}
-                    onCancel={() => setAdvancedDraft(null)}
-                  />
-                )}
-                
                 {error && <div className="error">{error}</div>}
                 
                 <button type="submit" className="btn" disabled={isLoading}>

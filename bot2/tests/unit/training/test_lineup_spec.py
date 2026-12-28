@@ -176,15 +176,9 @@ class TestLineupSpec:
         ("overrides", "field", "message"),
         [
             (
-                {"map_type": "hourglass", "map_types": ["default"]},
+                {"map_type": "cavern", "map_types": ["default"]},
                 "map_type and map_types",
                 "set one of them",
-            ),
-            ({"lava_delay_sec": 30}, "lava_delay_sec", "needs sudden_death"),
-            (
-                {"sudden_death": True, "lava_delay_sec": 61},
-                "lava_delay_sec",
-                "less than or equal to 60",
             ),
             ({"map_types": []}, "map_types", "at least 1 item"),
         ],
@@ -206,57 +200,38 @@ class TestLineupSpec:
         path.write_text(
             yaml.safe_dump(
                 spec_values(
-                    map_types=["hourglass", "default"],
-                    sudden_death=True,
-                    lava_delay_sec=30,
+                    map_types=["cavern", "default"],
                 )
             ),
             encoding="utf-8",
         )
         settings = load_spec(path).spec.room_settings
-        assert settings.maps == ("hourglass", "default")
-        assert settings.create_fields() == {
-            "suddenDeath": True,
-            "lavaDelaySec": 30,
-        }
-        path.write_text(yaml.safe_dump(spec_values(map_type="keep")), encoding="utf-8")
-        assert load_spec(path).spec.room_settings.maps == ("keep",)
+        assert settings.maps == ("cavern", "default")
+        path.write_text(
+            yaml.safe_dump(spec_values(map_type="quarry")), encoding="utf-8"
+        )
+        assert load_spec(path).spec.room_settings.maps == ("quarry",)
         path.write_text(yaml.safe_dump(spec_values()), encoding="utf-8")
         default = load_spec(path).spec.room_settings
-        assert (default.maps, default.create_fields()) == (("default",), {})
+        assert default.maps == ("default",)
 
     @pytest.mark.parametrize(
         ("overrides", "field", "message"),
         [
             (
-                {"scenarios": {}, "map_types": ["keep"]},
+                {"scenarios": {}, "map_types": ["quarry"]},
                 "scenarios and map_types",
                 "set one of them",
             ),
             (
-                {"scenarios": {}, "map_type": "keep"},
+                {"scenarios": {}, "map_type": "quarry"},
                 "scenarios and map_type",
                 "set one of them",
             ),
             (
-                {"scenarios": {}, "map_type": "keep", "sudden_death": False},
-                "scenarios and map_type, sudden_death",
-                "set one of them",
-            ),
-            (
-                {"scenarios": {"sudden_death": "sometimes"}},
-                "scenarios.sudden_death",
-                "Input should be 'on', 'off' or 'either'",
-            ),
-            (
-                {"scenarios": {"sudden_death": 1}},
-                "scenarios.sudden_death",
-                "Input should be 'on', 'off' or 'either'",
-            ),
-            (
-                {"scenarios": {"maps": ["hourglass", "lava_lake"]}},
+                {"scenarios": {"maps": ["default", "cavern"]}},
                 "maps",
-                "'lava_lake' is not a map",
+                "'cavern' is not a map",
             ),
             (
                 {"scenarios": {}, "scenario_episodes": 0},
@@ -264,19 +239,13 @@ class TestLineupSpec:
                 "greater than or equal to 1",
             ),
             ({"scenario_episodes": 5}, "scenario_episodes", "needs scenarios"),
-            (
-                {"scenarios": {"sudden_death": "off"}, "lava_delay_sec": 10},
-                "lava_delay_sec",
-                "needs scenarios.sudden_death on or either",
-            ),
         ],
     )
     def test_scenarios_validation(
         self, tmp_path: Path, overrides: dict[str, Any], field: str, message: str
     ) -> None:
         """AC1.5 (#425): scenarios with map_types (or another fixed setting it
-        replaces), a switch value other than on, off or either, an unknown map,
-        or scenario_episodes 0 is refused, naming the field."""
+        replaces), an unknown map, or scenario_episodes 0 is refused, naming the field."""
         path = tmp_path / "spec.yaml"
         path.write_text(yaml.safe_dump(spec_values(**overrides)), encoding="utf-8")
         with pytest.raises(LineupSpecError) as error:
@@ -285,25 +254,19 @@ class TestLineupSpec:
         assert message in str(error.value)
 
     def test_scenarios(self, tmp_path: Path) -> None:
-        """A spec's scenarios block, read from YAML with a bare on, and the
-        lava delay that applies to its scenarios."""
+        """A spec's scenarios block, read from YAML."""
         path = tmp_path / "spec.yaml"
-        text = yaml.safe_dump(spec_values(lava_delay_sec=20))
+        text = yaml.safe_dump(spec_values())
         path.write_text(
-            text + "scenarios:\n  maps: [hourglass, keep]\n  sudden_death: on\n",
+            text + "scenarios:\n  maps: [default]\n",
             encoding="utf-8",
         )
         spec = load_spec(path).spec
-        settings = spec.scenario_settings
-        assert settings is not None
-        assert settings.spec == ScenarioSpec(
-            maps=["hourglass", "keep"], sudden_death="on"
-        )
-        assert settings.lava_delay_sec == 20
+        assert spec.scenarios == ScenarioSpec(maps=["default"])
         assert spec.scenario_episodes == 20
         assert spec.room_settings == RoomSettings()
         path.write_text(yaml.safe_dump(spec_values()), encoding="utf-8")
-        assert load_spec(path).spec.scenario_settings is None
+        assert load_spec(path).spec.scenarios is None
 
     @pytest.mark.parametrize(
         ("decision_steps", "message"),
@@ -818,16 +781,6 @@ class TestLineupSpec:
         ("overrides", "message"),
         [
             pytest.param(
-                {"scenarios": {"sudden_death": "on"}},
-                "scenarios.sudden_death: on, but lineups[1] plays to a kill target",
-                id="scenarios-sudden-death",
-            ),
-            pytest.param(
-                {"sudden_death": True},
-                "sudden_death: on, but lineups[1] plays to a kill target",
-                id="fixed-sudden-death",
-            ),
-            pytest.param(
                 {
                     "lineups": [
                         [["latest"]],
@@ -870,26 +823,6 @@ class TestLineupSpec:
         with pytest.raises(LineupSpecError) as error:
             load_spec(self._write(tmp_path, values))
         assert message in str(error.value)
-
-    def test_kill_target_scenarios_have_no_sudden_death(self) -> None:
-        """The kill-target rooms' scenarios are the spec's with sudden death off and
-        no lava delay, which would be refused; the other rooms keep both."""
-        spec = LineupSpec.model_validate(
-            spec_values(
-                kill_target={},
-                lineups=[self.KILL_TARGET_LINEUP, [["latest"]]],
-                scenarios={"maps": ["default"]},
-                lava_delay_sec=5,
-            )
-        )
-        rooms, target_rooms = spec.scenario_settings, spec.kill_target_scenario_settings
-        assert rooms is not None and target_rooms is not None
-        assert (rooms.spec.sudden_death, rooms.lava_delay_sec) == ("either", 5)
-        assert (target_rooms.spec.sudden_death, target_rooms.lava_delay_sec) == (
-            "off",
-            None,
-        )
-        assert target_rooms.spec.maps == ["default"]
 
     def test_team_latest_needs_init_model_id(self, tmp_path: Path) -> None:
         with pytest.raises(LineupSpecError, match=r"lineups\[1\]\.teammates\[0\]"):

@@ -33,19 +33,12 @@ frontend/
 │   ├── KillEffects.js              # A kill's particles, shake and hit-pause, reduced motion
 │   ├── KillFeed.js                 # Who killed whom, at the top right
 │   ├── KillCalls.js                # Which kills the kill feed calls out: revenge, double kill
-│   ├── MatchScore.js               # Score of a match at the top centre, when a round starts
-│   ├── Crown.js                    # Who leads a match, and the crown drawn for the leader
-│   ├── Countdown.js                # 3, 2, 1, Go! at the start of a round
-│   ├── Replay.js                   # Pictures of a match, the replay of the kill that wins a round
-│   ├── Lava.js                     # The lava of a match with sudden death, and its notice
-│   ├── PlayerName.js               # Cuts a name for the kill feed and the score
+│   ├── PlayerName.js               # Cuts a name for the kill feed
 │   ├── Sounds.js                   # Sounds made with the Web Audio API, mute
 │   ├── Constants.js                # Game timing/rendering constants
 │   ├── Aim.js                      # Angle wrapping, when to send the aim
 │   ├── Gamepad.js                  # Turns an Xbox controller's state into held controls
 │   ├── Sprites.js                  # Sprite sheets: frame names, loading, drawing, tinting
-│   ├── Pause.js                    # What O does for the game master at the end of a match, and the hint that says so
-│   ├── Hint.js                     # A hint of one line in a box at the bottom, for the pause
 │   ├── PlayerPose.js               # What a player's sprite shows, from its state
 │   ├── RoomThemes.js               # The room themes and a plain colour for each
 │   ├── BlockLayer.js               # Cached backdrop and tiled blocks, in the room's theme
@@ -54,7 +47,6 @@ frontend/
 │   │   ├── player.png              # Legs, head and torso, tinted hood and tunic
 │   │   ├── archery.png             # Bow, arrow, arrow icon, marker, reticle
 │   │   ├── tiles.png               # Tiles and decorations, a row per room theme (generated)
-│   │   ├── crown.png               # The crown of the leader of a match (generated)
 │   │   ├── cues.png                # Shot and catch cues: glint, break puff, ready pip, catch corners (generated)
 │   │   └── backdrop-<theme>.png    # Backdrop of each room theme (generated)
 │   └── game_objects/
@@ -72,11 +64,10 @@ frontend/
 │   ├── botNames.js                 # nextBotName(): the name of the next bot
 │   ├── assets/                     # The pages' images: buttons, panels, banner, backdrops (drawn by scripts/generate-art.js)
 │   ├── components/
-│   │   ├── AdvancedOptionsDialog.js # The window of advanced options of a game
-│   │   ├── AdvancedOptionsDialog.css
 │   │   ├── MapPreview.js           # The lobby's picture of the chosen map, drawn by public/MapPreview.js
 │   │   ├── BotsPanel.js            # The "Bots" section of the game page
-│   │   ├── RoomSettingsDialog.js   # The window of advanced options on the game page, with the room's settings
+│   │   ├── RoomSettingsDialog.js   # The window of settings on the game page, with the room's name
+│   │   ├── RoomSettingsDialog.css
 │   │   └── GameWrapper.js          # Canvas element + game engine bridge
 │   └── pages/
 │       ├── LandingPage.js          # Create/join game lobby
@@ -90,7 +81,7 @@ frontend/
 │   ├── bot-names.test.mjs
 │   ├── catch.test.mjs
 │   ├── connection.test.mjs
-│   ├── crown.test.mjs
+│   ├── death-animation.test.mjs
 │   ├── game-module.test.mjs
 │   ├── game-object.test.mjs
 │   ├── game-state-manager.test.mjs
@@ -99,18 +90,14 @@ frontend/
 │   ├── input.test.mjs
 │   ├── kill-effects.test.mjs
 │   ├── kill-feed.test.mjs
-│   ├── lava.test.mjs
 │   ├── map-preview.test.mjs
-│   ├── match-score.test.mjs
-│   ├── pause.test.mjs
 │   ├── player-game-object.test.mjs
-│   ├── replay.test.mjs
 │   ├── sounds.test.mjs
 │   └── sprites.test.mjs
 │
 ├── scripts/
 │   ├── generate-config.js          # .env -> public/config.js generator
-│   ├── generate-art.js             # Draws the pages' images in src/assets/, crown.png and cues.png, run by hand
+│   ├── generate-art.js             # Draws the pages' images in src/assets/ and cues.png, run by hand
 │   ├── generate-room-art.js        # Draws tiles.png and the backdrops, run by hand
 │   ├── room-tiles.js               # The tiles of each room theme, as text
 │   └── pixel-art.js                # What the two art scripts share
@@ -121,7 +108,7 @@ frontend/
 └── package.json                    # Dependencies and scripts
 ```
 
-The browser tests, which drive the lobby and games (bots, matches, the gamepad)
+The browser tests, which drive the lobby and games (fights, bots, the gamepad)
 against a `task compose` deployment, are in `test/e2e/` at the repository root (`task fe:test:e2e`).
 
 ## Core Architecture
@@ -149,7 +136,7 @@ They connect via a global singleton:
 │  ┌─────────────────────────────────────────────v───────────────┐│
 │  │                     GameModule.js                           ││
 │  │  - WebSocket connection to backend /ws                      ││
-│  │  - Keyboard (WASD, Space, M, T, O), mouse, Xbox pad         ││
+│  │  - Keyboard (WASD, Space, M), mouse, Xbox pad               ││
 │  │  - requestAnimationFrame render loop                        ││
 │  └─────────────────────────────────────────────┬───────────────┘│
 │  ┌─────────────────────────────────────────────v───────────────┐│
@@ -176,15 +163,10 @@ They connect via a global singleton:
 | WebSocket connect | [GameModule.js](../../../frontend/public/GameModule.js) | `connect()`: one connection per game, with reconnect |
 | Message routing | [GameModule.js](../../../frontend/public/GameModule.js) | `handleMessage()` switch |
 | State updates | [GameStateManager.js](../../../frontend/public/GameStateManager.js) | `handleGameStateUpdate()` |
-| Canvas rendering | [GameStateManager.js](../../../frontend/public/GameStateManager.js) | `render()`, `renderWorldOrReplay()`, `renderWorld()`, `drawWorld()` |
+| Canvas rendering | [GameStateManager.js](../../../frontend/public/GameStateManager.js) | `render()`, `renderWorld()`, `drawWorld()` |
 | Kill effects | [KillEffects.js](../../../frontend/public/KillEffects.js) | `createBurstAnimation`, `Impact` |
-| Kill feed | [KillFeed.js](../../../frontend/public/KillFeed.js) | `LAVA_KILLER`, `KillFeed` |
+| Kill feed | [KillFeed.js](../../../frontend/public/KillFeed.js) | `KillFeed` |
 | Kill feed calls | [KillCalls.js](../../../frontend/public/KillCalls.js) | `REVENGE`, `DOUBLE_KILL`, `KillCalls` |
-| Replay | [Replay.js](../../../frontend/public/Replay.js) | `isWinningKill`, `Replay` |
-| Match score | [MatchScore.js](../../../frontend/public/MatchScore.js) | `isRoundStart`, `AWARD_TITLES`, `drawMatchScore` |
-| Crown of the leader | [Crown.js](../../../frontend/public/Crown.js) | `matchLeader`, `drawCrown` |
-| Countdown | [Countdown.js](../../../frontend/public/Countdown.js) | `GO_STEP`, `Countdown` |
-| Lava | [Lava.js](../../../frontend/public/Lava.js) | `Lava`: surface, waves and notice |
 | Sounds and mute | [Sounds.js](../../../frontend/public/Sounds.js) | `SOUNDS`, `OWN_ONLY_SOUNDS`, `SoundPlayer` |
 | Sprite frames and drawing | [Sprites.js](../../../frontend/public/Sprites.js) | `SHOT_CUES`, `CATCH_CUES`, `FRAMES`, `sprites` |
 | Player pose rule | [PlayerPose.js](../../../frontend/public/PlayerPose.js) | `nextPose()` |
@@ -207,7 +189,7 @@ They connect via a global singleton:
 | New page/route | Add component to src/pages/, add a `Route` in `App` (App.js) |
 | Game constants | Update public/Constants.js |
 | New animation type | Add method to AnimationsManager.js |
-| New sound | Add its layers to `SOUNDS` (Sounds.js), and play it by that name: from `changeSounds()` for a change of an object's state, or with `playSoundOf()` if a player causes it, `playSound()` for one the client times itself, and `sounds.play()` if nobody causes it. Add it to `OWN_ONLY_SOUNDS` if only the player who causes it should hear it |
+| New sound | Add its layers to `SOUNDS` (Sounds.js), and play it by that name: from `changeSounds()` for a change of an object's state, or with `playSoundOf()` if a player causes it, or `playSound()` for one the client times itself. Add it to `OWN_ONLY_SOUNDS` if only the player who causes it should hear it |
 | Sprite art | Edit `player.png` or `archery.png` in `public/sprites/` with a pixel-art tool. Keep one image pixel per art pixel, with no partly transparent pixels, and draw things facing right |
 | Room art | Change a theme's tiles in scripts/room-tiles.js or its backdrop in scripts/generate-room-art.js, not the PNG files, and run `node scripts/generate-room-art.js` from `frontend/` |
 | New room theme | Add it at the end of `ROOM_THEMES` (public/RoomThemes.js), its tiles to `TILE_ART` (scripts/room-tiles.js) and a function that draws its backdrop to `BACKDROPS` (scripts/generate-room-art.js), run that script, and name the theme in a map's JSON file (see [backend/maps.md](../backend/maps.md#maps)) |

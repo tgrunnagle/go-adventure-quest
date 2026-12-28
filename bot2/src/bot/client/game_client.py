@@ -134,8 +134,8 @@ class GameClient:
         # Cached game state (updated by WebSocket messages or REST polling)
         self._game_state: GameState | None = None
         # seq of the newest full update applied to the cached state, 0 for none. Updates
-        # can arrive out of order, and a late full one could bring back the blocks of a
-        # map the room has left
+        # can arrive out of order, and a late full one could bring back an older
+        # state
         self._full_update_seq: int = 0
 
         self._logger = logging.getLogger(__name__)

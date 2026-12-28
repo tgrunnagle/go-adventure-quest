@@ -3,17 +3,11 @@ import { BlockGameObject } from './game_objects/BlockGameObject.js';
 import { ArrowGameObject } from './game_objects/ArrowGameObject.js';
 import { AnimationsManager, createCatchFlash } from './AnimationsManager.js';
 import { BlockLayer } from './BlockLayer.js';
-import { Countdown, GO_STEP } from './Countdown.js';
-import { matchLeader } from './Crown.js';
-import { drawPauseHint, showsPauseHint } from './Pause.js';
 import { isDevMode } from './DevMode.js';
 import { Constants } from './Constants.js';
 import { createBurstAnimation, Impact, isReducedMotion } from './KillEffects.js';
 import { KillCalls } from './KillCalls.js';
-import { KillFeed, LAVA_KILLER } from './KillFeed.js';
-import { Lava } from './Lava.js';
-import { drawMatchScore, isRoundStart } from './MatchScore.js';
-import { isWinningKill, Replay } from './Replay.js';
+import { KillFeed } from './KillFeed.js';
 import { OWN_ONLY_SOUNDS, SoundPlayer } from './Sounds.js';
 import { ART_SCALE, FRAMES, sprites } from './Sprites.js';
 
@@ -23,8 +17,6 @@ export class GameStateManager {
         this.spectators = [];
         this.trainingInfo = null;
         this.currentPlayerObjectId = null;
-        // Whether the current player is its room's game master, which the game tells it
-        this.isGameMaster = false;
         // Where the reticle is, in game coordinates as {x, y}: the last mouse position, or
         // a point along aimAngle. Null until the player aims
         this.pointer = null;
@@ -47,10 +39,7 @@ export class GameStateManager {
         this.sounds = new SoundPlayer();
         this.killFeed = new KillFeed();
         this.killCalls = new KillCalls();
-        this.lava = new Lava();
-        this.countdown = new Countdown();
         this.impact = new Impact();
-        this.replay = new Replay();
         // The picture of the world shown during a hit-pause, and the start of
         // the hit-pause it was drawn for
         this.heldCanvas = null;
@@ -96,24 +85,11 @@ export class GameStateManager {
         this.trainingInfoSeq = 0;
         // seq of the list that spectators came from. These lists have an order of their own
         this.spectatorsSeq = 0;
-        // How the match stands, null in free play. The next room may be in free play
-        this.match = null;
         // The room's settings from the newest full update, null without any, as in a training
         // room. The next room may have others
         this.settings = null;
-        // The settings that wait for the next round, from the newest full update, null while none
-        // wait
-        this.pendingSettings = null;
-        // seq of the update that match came from
-        this.matchSeq = 0;
-        // The lava of that match
-        this.lava.reset();
-        this.countdown.reset();
-        // Pictures of a match, which the next room may not have
-        this.replay.reset();
         // The kills of the last room
-        this.killCalls.forgetMatch();
-        this.markLeader();
+        this.killCalls.reset();
     }
 
     // Whether a newer update than seq has been applied to the object. Never for an
@@ -224,7 +200,7 @@ export class GameStateManager {
             this.animationManager.reset();
         }
         // A full update says which theme its blocks are drawn with. One older than the last full
-        // update applied may be of a map the room has left
+        // update applied may name one the room no longer has
         if (payload.fullUpdate && payload.mapTheme && !(payload.seq < this.fullUpdateSeq)) {
             this.blockLayer.setTheme(payload.mapTheme);
         }
@@ -232,7 +208,6 @@ export class GameStateManager {
         // may be of settings the room no longer has
         if (payload.fullUpdate && !(payload.seq < this.fullUpdateSeq)) {
             this.settings = payload.settings ?? null;
-            this.pendingSettings = payload.pendingSettings ?? null;
         }
         this.recordUpdateOrder(payload);
 
@@ -271,53 +246,19 @@ export class GameStateManager {
             this.trainingInfoSeq = payload.seq ?? this.trainingInfoSeq;
         }
 
-        // Store how the match stands for the score and the countdown
-        if (payload.match && !(payload.seq < this.matchSeq)) {
-            const previousMatch = this.match;
-            this.match = payload.match;
-            this.matchSeq = payload.seq ?? this.matchSeq;
-            this.lava.update(payload.match.lava, payload.simTimeMs);
-            if (this.match.phase !== previousMatch?.phase) this.replay.end();
-            if (isWinningKill(previousMatch, this.match, payload.events)) this.replay.start(performance.now());
-            if (isRoundStart(previousMatch, this.match)) {
-                if (this.match.round === 1) this.killCalls.forgetMatch();
-                else this.killCalls.forgetRound();
-            }
-            this.countdown.update(payload.match, payload.simTimeMs);
-        } else if (payload.fullUpdate && this.match && !(payload.seq < this.matchSeq)) {
-            // A full update of a match room always has match, so the room has switched to free
-            // play: the score, the crowns, the lava, the countdown and the phase go
-            this.match = null;
-            this.matchSeq = payload.seq ?? this.matchSeq;
-            this.lava.reset();
-            this.countdown.reset();
-            this.replay.end();
-            this.killCalls.forgetMatch();
-        }
-
-        this.markLeader();
     }
 
-    // Tells each player whether it leads the match, which gives it a crown
-    markLeader() {
-        const leader = matchLeader(this.match);
-        Object.entries(this.gameObjects).forEach(([objectId, gameObject]) => {
-            if (gameObject instanceof PlayerGameObject) gameObject.setClientState(objectId === leader, 'isLeader');
-        });
-    }
-
-    // timeMs is when the player died, on the server's sim clock. A death in the lava gives
-    // nobody a kill, so it calls out nothing
+    // timeMs is when the player died, on the server's sim clock
     handlePlayerDied(data, timeMs) {
-        const { objectID: victimId, killerID: killerId, cause, x, y } = data;
+        const { objectID: victimId, killerID: killerId, x, y } = data;
         const victim = this.gameObjects[victimId];
         if (victim instanceof PlayerGameObject) {
             this.animationManager.registerAnimation(victim.onDiedAnimation(data));
             this.animationManager.registerAnimation(createBurstAnimation(x, y, victim.getPlayerColor()));
         }
 
-        const killer = cause === 'lava' ? LAVA_KILLER : this.describePlayer(killerId);
-        this.killFeed.add(killer, this.describePlayer(victimId), this.killCalls.call(killerId, victimId, timeMs));
+        this.killFeed.add(this.describePlayer(killerId), this.describePlayer(victimId),
+            this.killCalls.call(killerId, victimId, timeMs));
         this.playSoundOf(killerId, 'kill');
 
         if (!isReducedMotion()) {
@@ -358,26 +299,18 @@ export class GameStateManager {
 
     render(canvasCtx, timestamp) {
         this.playTimedSounds(timestamp);
-        this.renderWorldOrReplay(canvasCtx, timestamp);
+        this.renderWorld(canvasCtx, timestamp);
         this.drawSpectators(canvasCtx);
-        if (this.match) drawMatchScore(canvasCtx, this.match, this.canvasSizeX / 2, Constants.OVERLAY_MARGIN_PX);
-        this.lava.drawWarning(canvasCtx, timestamp, this.canvasSizeX / 2, this.canvasSizeY / 3);
-        if (showsPauseHint(this.match, this.isGameMaster)) {
-            drawPauseHint(canvasCtx, this.canvasSizeX / 2, this.canvasSizeY - Constants.OVERLAY_MARGIN_PX);
-        }
         const trainingInfoBottom = this.drawTrainingInfo(canvasCtx);
         this.killFeed.render(canvasCtx, timestamp, this.canvasSizeX - Constants.OVERLAY_MARGIN_PX,
             trainingInfoBottom + Constants.OVERLAY_MARGIN_PX);
-        this.countdown.draw(canvasCtx, timestamp, this.canvasSizeX / 2, this.canvasSizeY / 2);
         this.drawReticle(canvasCtx);
     }
 
-    // No message says that a shot is fully charged, that a catch window opens or closes, that
-    // the bow, the catch or the dash is ready again after a cooldown, or that a step of the
-    // countdown starts: the times the client keeps tell
+    // No message says that a shot is fully charged, that a catch window opens or closes, or
+    // that the bow, the catch or the dash is ready again after a cooldown: the times the client
+    // keeps tell
     playTimedSounds(timestamp) {
-        const step = this.countdown.takeStep(timestamp);
-        if (step) this.sounds.play(step === GO_STEP ? 'go' : 'countdown', true);
         Object.entries(this.gameObjects).forEach(([objectId, gameObject]) => {
             if (!(gameObject instanceof PlayerGameObject)) return;
             if (gameObject.takeFullCharge(timestamp)) this.playSound('fullCharge', this.isCurrentPlayer(objectId));
@@ -385,19 +318,6 @@ export class GameStateManager {
             if (gameObject.takeDashReady(timestamp)) this.playSound('dashReady', this.isCurrentPlayer(objectId));
             gameObject.takeCatchSounds(timestamp).forEach(sound => this.playSound(sound, this.isCurrentPlayer(objectId)));
         });
-    }
-
-    // Draws the replay of a winning kill, or the world, which in a match is kept for a replay
-    // as it was drawn, without the overlays
-    renderWorldOrReplay(canvasCtx, timestamp) {
-        const { canvas } = canvasCtx;
-        const isOnPage = canvas.width > 0 && canvas.height > 0;
-        // The browser's Back button leaves the game without a cleanup
-        if (!isOnPage) this.replay.reset();
-        if (this.replay.draw(canvasCtx, timestamp, this.canvasSizeX, this.canvasSizeY)) return;
-
-        this.renderWorld(canvasCtx, timestamp);
-        if (this.match && isOnPage) this.replay.keep(canvas, timestamp, this.canvasSizeX, this.canvasSizeY);
     }
 
     // Draws the world, or during a hit-pause the picture of it from the first
@@ -442,8 +362,6 @@ export class GameStateManager {
         Object.values(this.gameObjects).forEach(gameObject => {
             gameObject.render(canvasCtx, timestamp);
         });
-        // Under the animations, so that a death in it is seen
-        this.lava.draw(canvasCtx, timestamp, this.canvasSizeX, this.canvasSizeY);
         this.animationManager.render(canvasCtx, timestamp);
         canvasCtx.restore();
     }

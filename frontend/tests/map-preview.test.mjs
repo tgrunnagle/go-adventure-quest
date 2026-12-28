@@ -21,16 +21,16 @@ test('the cells of a layout are its blocks, as [column, row]', () => {
 
 test('a preview is a room in plain colours until the sheets load, and then its art', async () => {
     const canvas = new FakeCanvas();
-    drawMapPreview(canvas, { theme: 'desert', layout });
+    drawMapPreview(canvas, { theme: 'meadow', layout });
     // 20 pixels a cell, as the game draws it
     assert.deepEqual([canvas.width, canvas.height], [80, 60]);
     const [backdrop, ...blocks] = drawn(canvas, 'fillRect');
-    assert.equal(backdrop.fillStyle, ROOM_THEMES.desert.backdropColor);
+    assert.equal(backdrop.fillStyle, ROOM_THEMES.meadow.backdropColor);
     assert.deepEqual(blocks.map(({ x, y }) => [x, y]), [[20, 20], [40, 20], [0, 40], [20, 40], [40, 40], [60, 40]]);
     assert.equal(drawn(canvas, 'drawImage').length, 0);
 
     images.forEach(image => image.onload());
-    await Promise.all([sprites.whenLoaded('tiles'), sprites.whenLoaded('backdrop-desert')]);
+    await Promise.all([sprites.whenLoaded('tiles'), sprites.whenLoaded('backdrop-meadow')]);
     const tilesDrawn = drawn(canvas, 'drawImage').filter(({ args }) => args.length > 5);
     assert.ok(tilesDrawn.length >= 6, 'a tile for each block cell');
     assert.ok(drawn(canvas, 'drawImage').some(({ args }) => args.length === 5), 'the backdrop');
@@ -44,6 +44,6 @@ test('a theme this client does not know is drawn as the default one', () => {
 
 test('a map without a layout is an empty room', () => {
     const canvas = new FakeCanvas();
-    drawMapPreview(canvas, { theme: 'sky' });
+    drawMapPreview(canvas, { theme: 'meadow' });
     assert.deepEqual([canvas.width, canvas.height], [20, 20]);
 });

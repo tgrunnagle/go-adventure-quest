@@ -105,7 +105,7 @@ class PolicyEvaluation:
         shots: Arrows the agent shot in each episode
         dashes: Dashes the agent started in each episode
         arrow_pickups: Arrows the agent picked up in each episode
-        scenarios: The map and switches each episode was played with, as
+        scenarios: The scenario each episode was played with, as
             `Scenario.as_info` writes them (None when the env did not report one)
     """
 

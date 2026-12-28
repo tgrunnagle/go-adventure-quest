@@ -30,8 +30,7 @@ connection is not opened again.
 **Order of full updates:** updates can arrive in another order than the server read their states in
 (see [backend/websocket.md](../backend/websocket.md#websocket-protocol)). The client drops a full
 update whose `seq` is lower than that of the last full one it applied to its cached state, so a late
-one cannot bring back the blocks of a map the room has left in a [match with map
-rotation](../backend/matches.md#matches). It still passes the message to its handlers, which read
+one cannot bring back an older state. It still passes the message to its handlers, which read
 the cached state. Other updates apply whatever their `seq`: they carry no blocks. A new
 connection starts the order again.
 
@@ -44,8 +43,8 @@ rooms itself (below).
 **Key endpoints:** `/api/createGame`, `/api/joinGame`, `/api/rooms/{id}/state`,
 `/api/rooms/{id}/players/{pid}/action`. The stepped environment calls `/api/createGame`,
 `/api/joinGame` and `/api/training/step` itself, with one synchronous `httpx.Client`. In REST mode
-`get_game_state()` polls `/api/rooms/{id}/state`, which carries no `trainingComplete` or `lava`,
-so such a state is never over and has no lava.
+`get_game_state()` polls `/api/rooms/{id}/state`, which carries no `trainingComplete`, so
+such a state is never over.
 
 ---
 

@@ -14,8 +14,8 @@
 >
 > **Related**: [Bot players and the Bot Action API](bot-api.md), [WebSocket protocol](websocket.md),
 > [Training step API and training mode](training-step.md), [SIEM events and client
-> limits](siem-and-limits.md), [Match settings, mode switches and the game
-> master](match-settings.md), [API client and WebSocket communication](../frontend/protocol.md),
+> limits](siem-and-limits.md), [Settings and the game
+> master](game-master.md), [API client and WebSocket communication](../frontend/protocol.md),
 > [Game client, bots and Bot Service](../bot/bots-and-service.md)
 
 ## HTTP API
@@ -27,8 +27,7 @@ handler by the path's suffix.
 
 Handlers: [http_handlers.go](../../../backend/pkg/server/http_handlers.go),
 [bot_lists.go](../../../backend/pkg/server/bot_lists.go) for the lists of bots and models, and
-[settings_handlers.go](../../../backend/pkg/server/settings_handlers.go) for the settings, the pause
-and the resume
+[settings_handlers.go](../../../backend/pkg/server/settings_handlers.go) for the settings
 
 | Endpoint | Method | Handler | Purpose |
 |----------|--------|---------|---------|
@@ -39,15 +38,13 @@ and the resume
 | `/api/createGame` | POST | `HandleCreateGame` | Create new room (see Creating and joining below) |
 | `/api/joinGame` | POST | `HandleJoinGame` | Join existing room (see Creating and joining below) |
 | `/api/rooms/{id}/state` | GET | `HandleGetRoomState` | Get current game state |
-| `/api/rooms/{id}/reset` | POST | `HandleResetGame` | Reset game: any room that is neither a match room nor stepped (see Reset below) |
+| `/api/rooms/{id}/reset` | POST | `HandleResetGame` | Reset game: any room that is not stepped (see Reset below) |
 | `/api/rooms/{id}/stats` | GET | `HandleGetRoomStats` | Get kill/death stats |
 | `/api/rooms/{id}/players/{pid}/action` | POST | `HandleBotAction` | Submit bot actions (see [Bot Action API](bot-api.md#bot-action-api)) |
 | `/api/rooms/{id}/bots` | GET | `HandleListBots` | List the room's bots of the Bot Service |
 | `/api/rooms/{id}/bots` | POST | `HandleAddBot` | Add a bot of the Bot Service (see [Bot players](bot-api.md#bot-players)) |
 | `/api/rooms/{id}/bots/{botId}` | DELETE | `HandleRemoveBot` | Remove such a bot of the room |
 | `/api/rooms/{id}/settings` | PUT | `HandleChangeSettings` | The game master changes the room's settings |
-| `/api/rooms/{id}/pause` | POST | `HandlePauseMatch` | The game master pauses a match room at the end of a match |
-| `/api/rooms/{id}/resume` | POST | `HandleResumeMatch` | The game master ends the pause |
 | `/api/training/sessions` | GET | `HandleGetTrainingSessions` | List the training rooms of the pod, stepped ones included: `{sessions: [{roomId, roomCode, tickMultiplier, playerCount, spectatorCount, duration}]}`. It needs no token, so anyone can read their room codes, though not their passwords |
 | `/api/training/step` | POST | `HandleTrainingStep` | Step many stepped rooms in one request (only with `TRAINING_STEP_API_ENABLED=true`; see [Training Step API](training-step.md#training-step-api)) |
 | `/internal/rooms` | GET | `handlePeerRooms` | Tell a peer whether this pod holds a room: 204 or 404 (only with `BACKEND_PEERS_HOST`; see [Several Pods](concurrency.md#several-pods)) |
@@ -91,7 +88,6 @@ answers `{success: true}` or `{success: false, error}`:
 | An unknown room, after passing the request on to the pod that holds it | 404 |
 | A token of nobody in the room | 403 "Player token is not authorized for this room", a denied access |
 | A stepped room | 409 |
-| A match room (see Rounds below) | 409 "a room with rounds cannot be reset" |
 | A body that is no JSON | 400 "Invalid request format" |
 | A wrong `roomPassword` | 403 "Invalid room password", a denied access (`reset`, `wrong_password`) |
 
@@ -104,13 +100,9 @@ only with the token of the player who created it: `/api/rooms/{id}/players/{pid}
 `/api/rooms/{id}/reset` return 409 for it, and WebSocket `Key`, `Click` and `ClientState` messages
 for it are dropped. `/api/joinGame`, `/state` and `/stats` work as for any room.
 
-**Settings of a stepped room:** with `stepped: true`, `POST /api/createGame` also accepts, with or
-without `seed`, `suddenDeath` without `roundsToWin`, with `lavaDelaySec` (optional integer, 0 to
-60): how many seconds after each reset the lava begins to rise, 40 when it is left out (see Sudden
-death under [Matches](matches.md#matches)); and `teams`, for two teams (see Teams in a stepped room
-under [Stepped Rooms](training-step.md#stepped-rooms)). `lavaDelaySec` below 0, above 60, without
-`suddenDeath` or without `stepped` gets 400. A server older than these settings answers them with
-400 and its validation message.
+**Teams:** `POST /api/createGame` accepts `teams` (bool, default false), which makes two teams play
+in a stepped room (see Teams in a stepped room under [Stepped
+Rooms](training-step.md#stepped-rooms)). In any other room it gets 400 "teams requires stepped".
 
 **Room limit:** at most 50 rooms, not counting stepped ones, may exist at once (`MaxRooms`).
 `POST /api/createGame` returns 503 with the error "The server is full, try again later" beyond that,
@@ -142,28 +134,12 @@ rejoin works in a full room too. Only a bot player leaves with its connection. A
 if the password is right. The second checks before it asks the Bot Service. The room can fill up
 before the bot joins, and then the bot's own join gets the 409.
 
-**Rounds:** `POST /api/createGame` accepts `roundsToWin`: 0 or absent is free play, and 1 to 10
-makes a match room (see [Matches](matches.md#matches)). Any other value gets 400, and so does one
-above 0 together with `trainingMode`. `/api/rooms/{id}/reset` returns 409 for a match room, also one
-that the game master has switched to matches, and one whose switch to free play waits for the next
-round. `mapRotation` (bool, default false) gives every round but the first a new map, and `mapType`
-is then the map of the first round (see Map rotation under [Matches](matches.md#matches)).
-`suddenDeath` (bool, default false) gives a match room sudden death. Without `roundsToWin` either
-gets 400, except `suddenDeath` in a stepped room (see Settings of a stepped room above). `teams`
-(bool, default false) in a room that is not stepped gets 400 "teams requires stepped".
-
 **Joining a team:** `POST /api/joinGame` accepts `team` (optional, 1 or 2). In a stepped room with
 teams the player joins that team; without `team` it joins the smaller team, and team 1 when both
 have as many. Any other value gets 400 "team must be 1 or 2", and so does `team` with `isSpectator`
 (400 "team cannot be combined with isSpectator"), before the room is looked up. In any other room,
 after the password is checked, `team` gets 400 "team requires a stepped room with teams". A refused
 join adds nobody.
-
-**Optional features:** `POST /api/createGame` accepts `disabledFeatures`, a list of the names of the
-[optional features](matches.md#matches) that are off, such as `["awards"]`. Absent or empty, every
-one is on, features added later included. An unknown name (names are case-sensitive), a repeated
-one, `awards` without `roundsToWin`, and a non-empty list together with `trainingMode` get 400, and
-no room is created. An empty list with `trainingMode` is the same as none.
 
 **Player names** have at most 64 characters (`MaxPlayerNameLength`). `/api/createGame`,
 `/api/joinGame` and `POST /api/rooms/{id}/bots` return 400 for a longer one. The first two do so for
@@ -172,40 +148,28 @@ an empty one too, while a bot without a name is called "Bot".
 **Room names** are required, may not be only spaces, and have at most 64 characters
 (`MaxRoomNameLength`), as player names. `/api/createGame` returns 400 for an empty, blank or longer
 `roomName` and creates no room, and so does `PUT /api/rooms/{id}/settings`, which then changes
-nothing. The game master renames a running room with `roomName` in its settings (see Changing the
-settings in [match-settings.md](match-settings.md)).
+nothing. The game master renames a running room with `roomName` in its
+[settings](game-master.md#settings).
 
-**Settings, pause and resume:** `PUT /api/rooms/{id}/settings` takes the whole settings as its body,
-as `settings` in a full update writes them (see [WebSocket
-Protocol](websocket.md#websocket-protocol)), so sending back those of the last full update unchanged
-is a valid request that changes nothing. `roomName` may be left out, which keeps the room's name.
-`roomName` renames the room at once in any phase, a round included. `roundsToWin` above 0 in a
-free-play room starts a match, and 0 in a match room ends it (see Switching modes in
-[match-settings.md](match-settings.md)). `mapType` (optional) chooses a new map, a one-off choice
-that is not one of the settings (see A new map in [match-settings.md](match-settings.md)). During
-the rounds of a match the rest of the change waits for the next round (see Changing the settings in
-[match-settings.md](match-settings.md)), so a change is never refused for the phase. `POST
-/api/rooms/{id}/pause` and `POST /api/rooms/{id}/resume` take no body. Each answers `{success:
+**Settings:** `PUT /api/rooms/{id}/settings` takes `{"roomName": "..."}`, as `settings` in a full
+update writes it (see [WebSocket Protocol](websocket.md#websocket-protocol)), and renames the room
+at once. Without `roomName` it changes nothing, and other keys are ignored. It answers `{success:
 true}` or `{success: false, error}`, and checks in the order of `POST /api/rooms/{id}/bots`, before
 it reads the body:
 
 | Case | Status |
 |------|--------|
-| Done, waiting for the next round, or a change that changes nothing | 200 |
+| Done, or a change that changes nothing | 200 |
 | No token | 401, a denied access |
 | An unknown room, after passing the request on to the pod that holds it | 404 |
 | A token of nobody in the room | 403 "Player token is not authorized for this room", a denied access |
 | A token of a player or spectator that is not the game master, also when the role passed while the request was handled | 403 "Only the game master can do that", a denied access |
-| A training room | 409 "A training room has no settings", or for a pause or resume "A training room has no match to pause" |
-| Settings: a body over 1 MiB or no JSON | 400 "Invalid request format" |
-| Settings: values that `POST /api/createGame` refuses, an empty or blank `roomName` or one over 64 characters, or an unknown `mapType` ("unknown mapType ...") | 400 |
-| Pause outside `match_over`, resume outside `paused`, either in free play | 409 |
+| A training room | 409 "A training room has no settings" |
+| A body over 1 MiB or no JSON | 400 "Invalid request format" |
+| An empty or blank `roomName`, or one over 64 characters | 400 |
 
-The denied accesses have the operation `change_settings`, `pause` or `resume`. There is no rate
-limit: only the game master can make them, in its own room, and settings that are not changed send
-nothing. During a rolling deploy a newer client may send a feature name that the pod holding the
-room does not know yet, and gets 400 until the deploy ends. A pod that predates `roomName` ignores
-it and answers 200 without renaming the room.
+The denied accesses have the operation `change_settings`. There is no rate limit: only the game
+master can make a change, in its own room, and one that changes nothing sends nothing.
 
 **Rooms on other pods:** with `BACKEND_PEERS_HOST` set, `/api/joinGame` and every
 `/api/rooms/{id}/...` endpoint return the answer of the pod that holds the room, whichever pod the
@@ -219,7 +183,8 @@ found or reached (see [Several Pods](concurrency.md#several-pods)).
 - [http_types.go](../../../backend/pkg/server/http_types.go): `GetMapsResponse` and `MapInfo`,
   `GetRoomStatsHTTPResponse` and `PlayerStatsDTO`, `GetTrainingSessionsResponse` and
   `TrainingSessionInfo`, `TrainingStepRequest`, `TrainingStepResponse` and `HealthCheckResponse`
-- [settings_handlers.go](../../../backend/pkg/server/settings_handlers.go): `RoomActionHTTPResponse`
+- [settings_handlers.go](../../../backend/pkg/server/settings_handlers.go):
+  `ChangeSettingsHTTPResponse`
 - [bot_lists.go](../../../backend/pkg/server/bot_lists.go): `ListBotsResponse`, `BotSummary`,
   `GetBotModelsResponse` and `BotModel`
 - [types/api_types.go](../../../backend/pkg/server/types/api_types.go): `BotActionRequest`,

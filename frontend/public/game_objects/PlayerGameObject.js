@@ -1,6 +1,5 @@
 import { GameObjectWithPosition } from "./GameObject.js";
 import { Constants } from "../Constants.js";
-import { CROWN_HEIGHT_PX, CROWN_WIDTH_PX, drawCrown } from "../Crown.js";
 import { bodySide, bowPullStep, bowShake, legsFrame, nextPose, snapAim } from "../PlayerPose.js";
 import { ART_SCALE, CATCH_CUES, FRAMES, SHOT_CUES, sprites } from "../Sprites.js";
 
@@ -8,9 +7,8 @@ import { ART_SCALE, CATCH_CUES, FRAMES, SHOT_CUES, sprites } from "../Sprites.js
 const BOW_PIVOT_X = 3;
 
 // Above a player are its name, then its arrow icons, then the current player's
-// marker, then the leader's crown. These are the distances from the top of the
-// player's circle up to the top of the icons and of the marker, leaving a small gap
-// between each.
+// marker. These are the distances from the top of the player's circle up to the top
+// of the icons and of the marker, leaving a small gap between each.
 const ARROW_ICONS_OFFSET_PX = 32;
 const MARKER_OFFSET_PX = 46;
 
@@ -290,9 +288,6 @@ export class PlayerGameObject extends GameObjectWithPosition {
         } else {
             this.drawPlainDetails(canvasCtx, predictedX, predictedY, playerRadius, dir);
         }
-        if (this.clientState.isLeader) {
-            this.drawLeaderCrown(canvasCtx, predictedX, predictedY - playerRadius, isCurrentPlayer);
-        }
 
         this.clientState.rendersSinceUpdate++;
     }
@@ -367,13 +362,6 @@ export class PlayerGameObject extends GameObjectWithPosition {
         for (let i = 0; i < arrowCount; i++) {
             sprites.draw(canvasCtx, 'arrowIcon', left + i * spacing, playerTop - ARROW_ICONS_OFFSET_PX);
         }
-    }
-
-    // Draws the crown of the leader of the match above the arrow icons, or for the current player
-    // above its marker. playerTop is the top of the player's circle.
-    drawLeaderCrown(canvasCtx, x, playerTop, isCurrentPlayer) {
-        const below = playerTop - (isCurrentPlayer ? MARKER_OFFSET_PX : ARROW_ICONS_OFFSET_PX);
-        drawCrown(canvasCtx, x - CROWN_WIDTH_PX / 2, below - Constants.CROWN_GAP_PX - CROWN_HEIGHT_PX);
     }
 
     // Draws a dotted line from the bow at the exact aim, for the current player
@@ -563,7 +551,7 @@ export class PlayerGameObject extends GameObjectWithPosition {
         let lastToggle = startTime;
 
         const blinkAnimation = (canvasCtx, timestamp) => {
-            // A new round can start before the time is up
+            // A reset of the room can bring the player back before the time is up
             if (!this.serverState.dead) return false;
             if ((timestamp - startTime) / 1000.0 >= Constants.PLAYER_DIED_ANIMATION_TIME_SEC) {
                 return false; // Animation complete

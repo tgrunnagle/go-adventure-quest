@@ -16,13 +16,12 @@
 
 # The number of this config's recipe: the settings that decide how its models are
 # trained, which are the network, PPO settings, schedules, rewards, opponent sampling,
-# scenarios and their episodes, lava delay, decision steps and episode
-# limit. Raise it by one when any of them changes, once no run is unfinished; every
-# model records it, and a lineage refuses changed settings under the same number. The
-# gate, seed, budget, rooms per worker, snapshot and checkpoint intervals, evaluation
+# scenarios and their episodes, decision steps and episode limit. Raise it by one when
+# any of them changes, once no run is unfinished; every model records it, and a lineage
+# refuses changed settings under the same number. The gate, seed, budget, rooms per worker, snapshot and checkpoint intervals, evaluation
 # settings and notes are not part of the recipe. A changed network needs a new lineage
 # too (another --out).
-recipe_version: 4
+recipe_version: 5
 
 # The difficulties a run may train (--difficulty names one). decision_steps counts
 # the rooms' 4-tick steps per decision: 4 x decision_steps ticks, at most 50 (1 s).
@@ -48,9 +47,9 @@ budget_decisions: 30000000   # a run that trains this far past its start without
 seed: 0                      # a run's seed: this + 1000 x i + champion, where i is
                              # 0 for easy, 1 for medium, 2 for hard
 
-# The scenarios every run's rooms and every gate draw (a lineup spec's scenarios).
-scenarios:
-  sudden_death: either
+# The scenarios every run's rooms and every gate draw (a lineup spec's scenarios): every
+# map by default, or those listed, such as {maps: [default]}.
+scenarios: {}
 
 # The champion gate's config without its scenarios (see bot2/README.md, The champion
 # gate); every field optional. These are the defaults, but for kill_target, whose cell a
@@ -63,7 +62,6 @@ gate:
     crowd: 0.40
     mixed_crowd: 0.40
     per_map: 0.50
-    per_switch: 0.50
   episodes:
     rule_based: 224
     rule_based_main: 3584

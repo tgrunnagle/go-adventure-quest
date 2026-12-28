@@ -11,8 +11,6 @@ what was copied.
 - Switch between playing and spectating during a game, for example to watch the bots play
 - Archery combat: charge your shots, catch arrows in flight, and stomp on other players
 - Dashes, double jumps and wall jumps
-- Six maps, each with its own pixel-art theme
-- Matches to 3, 5 or 10 rounds, or free play, everyone for themselves
 - Keyboard and mouse, or Xbox controller
 - Go game server that runs the simulation and sends real-time state over WebSockets
 - React frontend with a canvas game client that interpolates movement
@@ -137,7 +135,7 @@ The frontend will be available at `http://localhost:4001`
 
 The browser tests (`test/e2e/`) play a two-player game in headless Chromium with
 [Playwright](https://playwright.dev/): one player creates a game, another joins it, and
-they move and play a round. The game master also adds bots with the buttons, which then play. They need Node and
+they move and fight. The game master also adds bots with the buttons, which then play. They need Node and
 run against the deployment that `task compose` made from this checkout:
 
 ```bash
@@ -156,11 +154,7 @@ See [bot2/README.md](bot2/README.md) to install it and train bots, and
 
 ## Game Rules
 
-- Each round starts with a countdown: 3, 2, 1. You can aim, but not move or shoot until it is over
-- The last player standing wins the round. If nobody is left, or 60 seconds pass, it is a draw
-- With sudden death, which you can turn on when you create a match, lava rises from the bottom of the room after 40 seconds and has covered it by 60. It kills who is below its surface, so get to high ground
-- The first to win the chosen number of rounds wins the match. In free play there are no rounds, and killed players come back after 5 seconds
-- The leader of a match wears a crown
+- Killed players come back after 5 seconds, for as long as the game is open
 - Kill other players with an arrow, or by landing on them from above
 - You start each life with four arrows and can carry no more than that. Pick up arrows from the ground before they vanish after 15 seconds, or catch them in flight
 - Hold a shot longer for more power, but not too long, or it breaks

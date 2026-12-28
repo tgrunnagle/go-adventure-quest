@@ -160,15 +160,9 @@ class TestOrchestratorConfig:
         ("game_config", "field", "message"),
         [
             (
-                {"map_type": "hourglass", "map_types": ["default"]},
+                {"map_type": "cavern", "map_types": ["default"]},
                 "map_type and map_types",
                 "set one of them",
-            ),
-            ({"lava_delay_sec": 10}, "lava_delay_sec", "needs sudden_death"),
-            (
-                {"sudden_death": True, "lava_delay_sec": -1},
-                "lava_delay_sec",
-                "greater than or equal to 0",
             ),
         ],
     )
@@ -186,14 +180,12 @@ class TestOrchestratorConfig:
 
     def test_room_settings_round_trip(self, tmp_path: Path) -> None:
         """Set room settings survive to_yaml and from_yaml; unset ones stay out of
-        the file, and a lava delay of 0 is kept."""
+        the file."""
         config = OrchestratorConfig.from_dict(
             {
                 "game_config": {
                     "room_name": "T",
-                    "map_types": ["hourglass", "default"],
-                    "sudden_death": True,
-                    "lava_delay_sec": 0,
+                    "map_types": ["cavern", "default"],
                 }
             }
         )
@@ -201,12 +193,10 @@ class TestOrchestratorConfig:
         config.to_yaml(path)
         loaded = OrchestratorConfig.from_yaml(path)
         assert loaded.game_config.room_settings == config.game_config.room_settings
-        assert loaded.game_config.room_settings.lava_delay_sec == 0
+        assert loaded.game_config.room_settings.maps == ("cavern", "default")
 
         plain = OrchestratorConfig().to_dict()["game_config"]
-        assert not {"map_type", "map_types", "sudden_death", "lava_delay_sec"} & set(
-            plain
-        )
+        assert not {"map_type", "map_types"} & set(plain)
         assert OrchestratorConfig().game_config.room_settings.maps == ("default",)
 
     def test_shipped_training_yaml_loads(self) -> None:

@@ -1,5 +1,5 @@
 """Unit tests for the balance evaluation (#482): config, champion selection,
-both sides of a pairing, live-round scoring, verdicts, signals and
+both sides of a pairing, last-one-standing scoring, verdicts, signals and
 recommendations."""
 
 from collections.abc import Callable, Sequence
@@ -286,7 +286,7 @@ class TestBalance:
             for room in c[2]:
                 for scenario in room:
                     per_scenario[scenario] = per_scenario.get(scenario, 0) + 1
-        assert sorted(per_scenario.values()) == [128] * 2 * len(MAPS)
+        assert sorted(per_scenario.values()) == [256] * len(MAPS)
 
         # On the stepped env, each bot plays at its own interval on both sides.
         registry = ModelRegistry(tmp_path / "champions")
@@ -352,9 +352,9 @@ class TestBalance:
 
     def test_unknown_map_is_refused(self) -> None:
         # A map the game knows but this server lacks.
-        config = BalanceConfig.model_validate({"scenarios": {"maps": ["keep"]}})
-        with pytest.raises(ValueError, match="keep not among the server's"):
-            BalanceEvaluation(config, ["default"], MODELS, RecordingPlayer())
+        config = BalanceConfig.model_validate({"scenarios": {"maps": ["default"]}})
+        with pytest.raises(ValueError, match="default not among the server's"):
+            BalanceEvaluation(config, ["cavern"], MODELS, RecordingPlayer())
 
     def test_intervals_must_fit_the_step(self, tmp_path: Path) -> None:
         registry = ModelRegistry(tmp_path / "champions")
@@ -408,7 +408,7 @@ class TestBalanceScoring:
             {
                 "targets": {"medium_easy": 0.75},
                 "episodes": 2,
-                "scenarios": {"maps": ["hourglass"], "sudden_death": "on"},
+                "scenarios": {"maps": ["default"]},
                 "num_envs": 1,
                 "max_episode_steps": 5,
             }
@@ -432,20 +432,20 @@ class TestBalanceScoring:
         return result.pairings[0]
 
     def test_survivor_wins(self, tmp_path: Path) -> None:
-        """AC1.4: the easier bot dying in the lava is a win for the harder one, on
+        """AC1.4: the easier bot dying uncredited is a win for the harder one, on
         either side; both dying in one step is a draw, on either side."""
-        lava = self._play(
-            tmp_path / "lava",
+        uncredited = self._play(
+            tmp_path / "uncredited",
             [
-                # Medium is the agent: its opponent, easy, dies in the lava.
-                lambda server, room: server.kill_opponent_by_lava(room),
-                # Easy is the agent and dies in the lava.
-                lambda server, room: server.kill_agent_by_lava(room),
+                # Medium is the agent: its opponent, easy, dies.
+                lambda server, room: server.kill_opponent_uncredited(room),
+                # Easy is the agent and dies.
+                lambda server, room: server.kill_agent_uncredited(room),
             ],
         )
-        assert lava.as_harder == SideCounts(1, 0, 0)
-        assert lava.as_easier == SideCounts(0, 1, 0)
-        assert (lava.wins, lava.losses, lava.draws) == (2, 0, 0)
+        assert uncredited.as_harder == SideCounts(1, 0, 0)
+        assert uncredited.as_easier == SideCounts(0, 1, 0)
+        assert (uncredited.wins, uncredited.losses, uncredited.draws) == (2, 0, 0)
 
         def trade(server: FakeTrainingServer, room: int) -> None:
             server.kill_agent(room)
@@ -456,12 +456,12 @@ class TestBalanceScoring:
         assert trades.as_easier == SideCounts(0, 0, 1)
         assert (trades.wins, trades.losses, trades.draws) == (0, 0, 2)
 
-        # The harder bot dying in the lava is, as plainly, its loss on either side.
+        # The harder bot dying so is, as plainly, its loss on either side.
         harder_dies = self._play(
             tmp_path / "harder",
             [
-                lambda server, room: server.kill_agent_by_lava(room),
-                lambda server, room: server.kill_opponent_by_lava(room),
+                lambda server, room: server.kill_agent_uncredited(room),
+                lambda server, room: server.kill_opponent_uncredited(room),
             ],
         )
         assert (harder_dies.wins, harder_dies.losses) == (0, 2)

@@ -52,7 +52,6 @@ Response:
       "roomId": "…",
       "simTimeMs": 1280,
       "objectStates": { "<objectId>": { } },
-      "lava": { "startMs": 41000, "endMs": 61000, "fromY": 640, "toY": -40 },
       "playerStats": {
         "<playerId>": { "kills": 0, "deaths": 0, "stompKills": 0, "catches": 0, "arrowsShot": 0, "dashes": 0, "arrowPickups": 0 }
       }
@@ -83,9 +82,8 @@ order:
    (`applyEvent` in [message_handlers.go](../../../backend/pkg/server/message_handlers.go)), so
    `playerStats` covers everything that happened in the step.
 
-**Player stats:** totals since the room's last reset, which clears them. In a match room the start
-of a match clears them too. A death or a new round does not. `kills` and `deaths` count
-`player_died` events. The player's game object counts the rest
+**Player stats:** totals since the room's last reset, which clears them. A death does not. `kills`
+and `deaths` count `player_died` events. The player's game object counts the rest
 ([action_counts.go](../../../backend/pkg/server/game_objects/action_counts.go)), each once, where
 the server applies the action: `stompKills` (the kills that were stomps), `catches` (arrows caught,
 also when the player had no room for them), `arrowsShot` (arrows fired; a cancelled or broken shot
@@ -96,12 +94,10 @@ quiver, which it does only while it holds fewer than 4 arrows; a catch is not on
 
 **Response entries:** `simTimeMs` is the room's manual clock in milliseconds. It only increases, and
 a reset does not rewind it, so it shares a time base with the `shts`, `shcd`, `dcd`, `ccd` values in
-player state, and with `lava` below. `objectStates` carries the true states of the players and
-arrows on every step, and the map's blocks only on a reset step, since they never change. `lava` is
-the `LavaInfo` of a room with sudden death (when, after the last reset, and where its surface
-moves), on every step, and is left out otherwise. A client that does not read it sees what it saw
-before. `error` and `errorCode` are omitted on success; `errorCode` is one of `not_found`,
-`forbidden`, `invalid`. A room entry error still returns HTTP 200 with `success: true`.
+player state. `objectStates` carries the true states of the players and arrows on every step, and
+the map's blocks only on a reset step, since they never change. `error` and `errorCode` are omitted
+on success; `errorCode` is one of `not_found`, `forbidden`, `invalid`. A room entry error still
+returns HTTP 200 with `success: true`.
 
 **Request limits** (400 with `{"success": false, "error": "…"}`, and no room is stepped):
 `ticksPerStep` 1 to 50, 1 to 256 rooms, no room listed twice, body at most 1 MiB, malformed JSON.
@@ -136,9 +132,9 @@ update).
   only on a server started with `TRAINING_STEP_API_ENABLED=true` (400 otherwise).
 - `MaxGameDurationSec` - Auto-terminate after N seconds of sim time
 - `DisableRespawnTimer` - Instant respawn (0s instead of 5s)
-- `DisableRespawn` - A dead player stays dead until the room is reset, as in a round of a
-  [match](matches.md#matches). `POST /api/createGame` accepts `disableRespawn` only with `stepped`
-  (400 otherwise), and its response confirms it. It overrides `DisableRespawnTimer`
+- `DisableRespawn` - A dead player stays dead until the room is reset. `POST /api/createGame`
+  accepts `disableRespawn` only with `stepped` (400 otherwise), and its response confirms it. It
+  overrides `DisableRespawnTimer`
 - `MaxKills` - End episode after N total kills
 
 ### Stepped Rooms
@@ -147,8 +143,7 @@ update).
   through the [Training Step API](#training-step-api), and only with the token of the player who
   created it. Created with `stepped: true` on `POST /api/createGame` (requires `trainingMode` and
   `TRAINING_STEP_API_ENABLED=true`; at most 256 at once). Unlike other training rooms it can have
-  sudden death and teams (see Settings of a stepped room under [HTTP API](http-api.md#http-api)); a
-  reset restarts the lava's clock.
+  teams (see below).
 - **Step**: one request's advance of one stepped room: apply its inputs, then run N ticks of 20 ms
   sim time each. A reset step resets the room instead, a close step removes it, and both run no
   ticks.

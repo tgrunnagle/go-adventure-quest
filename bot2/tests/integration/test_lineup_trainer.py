@@ -306,8 +306,8 @@ class TestLineupTrainer:
     ) -> None:
         """AC2.1, AC2.2 of #505: `train_lineups.py` trains on a kill-target 1v1, a
         kill-target free-for-all and a one-life lineup, takes a snapshot and exits 0.
-        Its log labels the formats, a kill-target episode has more than one death, and
-        sudden death is dealt to the one-life rooms only."""
+        Its log labels the formats, a kill-target episode has more than one
+        death, and every lineup plays the scenarios' map."""
         registry = tmp_path / "registry"
         assert add_sb3_model(ModelRegistry(registry), seed=0) == "ppo_gen_000"
         n_steps = 200
@@ -327,10 +327,9 @@ class TestLineupTrainer:
                     "snapshot_interval": rollout,
                     "checkpoint_interval": 10**9,
                     "eval_episodes": 2,
-                    "scenarios": {"maps": ["default"], "sudden_death": "either"},
+                    "scenarios": {"maps": ["default"]},
                     # Every episode takes a new card.
                     "scenario_episodes": 1,
-                    "lava_delay_sec": 5,
                     "kill_target": {"kills": 3, "max_episode_steps": 400},
                     "lineups": [
                         {"seats": [["rule_based"]], "kill_target": True},
@@ -388,8 +387,8 @@ class TestLineupTrainer:
         for lineup in (0, 1):
             assert max(e["deaths"] for e in episodes[lineup]) > 1, episodes[lineup]
         assert max(e["deaths"] for e in episodes[2]) == 1
-        dealt = [{e["scenario"]["sudden_death"] for e in episodes[k]} for k in range(3)]
-        assert dealt == [{False}, {False}, {True, False}]
+        dealt = [{e["scenario"]["map"] for e in episodes[k]} for k in range(3)]
+        assert dealt == [{"default"}] * 3
 
     @requires_server
     def test_pipeline_snapshots_record_the_recipe(
@@ -407,9 +406,7 @@ class TestLineupTrainer:
                 "budget_decisions": 10_000,
                 "scenarios": {"maps": ["default"]},
                 "gate": {
-                    "thresholds": dict.fromkeys(
-                        ("rule_based", "crowd", "per_map", "per_switch"), 0
-                    ),
+                    "thresholds": dict.fromkeys(("rule_based", "crowd", "per_map"), 0),
                     "episodes": {
                         "rule_based": episodes,
                         "rule_based_main": 8,

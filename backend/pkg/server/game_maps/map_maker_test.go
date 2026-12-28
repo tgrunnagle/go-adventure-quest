@@ -320,7 +320,7 @@ func TestCreateMapFromFile_SingleCell_OneBlockMatchesCellCorners(t *testing.T) {
 func TestCreateMapFromFile_SameLayout_DeterministicBlockOrder(t *testing.T) {
 	t.Parallel()
 
-	path := filepath.Join("meta", "tower_1.json")
+	path := filepath.Join("testdata", "tower_1.json")
 	first := blockPoints(t, loadMap(t, path))
 	second := blockPoints(t, loadMap(t, path))
 
@@ -332,25 +332,23 @@ func TestCreateMapFromFile_SameLayout_DeterministicBlockOrder(t *testing.T) {
 	}
 }
 
-var shippedMaps = []struct {
-	file       string
+// testMaps are the shipped map and two with more blocks, which only tests use.
+var testMaps = []struct {
+	dir, file  string
 	wantBlocks int
 }{
-	{file: "default.json", wantBlocks: 1},
-	{file: "hourglass.json", wantBlocks: 18},
-	{file: "keep.json", wantBlocks: 12},
-	{file: "sky_islands.json", wantBlocks: 9},
-	{file: "switchback.json", wantBlocks: 15},
-	{file: "tower_1.json", wantBlocks: 19},
+	{dir: "meta", file: "default.json", wantBlocks: 1},
+	{dir: "testdata", file: "hourglass.json", wantBlocks: 18},
+	{dir: "testdata", file: "tower_1.json", wantBlocks: 19},
 }
 
-func TestCreateMapFromFile_ShippedMaps_MergedBlockCounts(t *testing.T) {
+func TestCreateMapFromFile_TestMaps_MergedBlockCounts(t *testing.T) {
 	t.Parallel()
 
-	for _, tt := range shippedMaps {
+	for _, tt := range testMaps {
 		t.Run(tt.file, func(t *testing.T) {
 			t.Parallel()
-			m := loadMap(t, filepath.Join("meta", tt.file))
+			m := loadMap(t, filepath.Join(tt.dir, tt.file))
 			if got := len(blockPoints(t, m)); got != tt.wantBlocks {
 				t.Errorf("got %d blocks, want %d", got, tt.wantBlocks)
 			}
@@ -380,42 +378,15 @@ func TestGetAllMapsMetadata_ShippedMaps_ThemeIsKnownToClient(t *testing.T) {
 	}
 }
 
-// A room with map rotation plays every shipped map, and its players and arrows wrap to one
-// canvas, so every map must have the same size.
-func TestGetAllMapsMetadata_ShippedMaps_OneCanvasSize(t *testing.T) {
-	t.Parallel()
-	maps, err := GetAllMapsMetadata()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(maps) < 2 {
-		t.Fatalf("%d maps shipped, want several", len(maps))
-	}
-	first, err := CreateMap(maps[0].MapType)
-	if err != nil {
-		t.Fatal(err)
-	}
-	wantX, wantY := first.GetCanvasSize()
-	for _, md := range maps[1:] {
-		gameMap, err := CreateMap(md.MapType)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if x, y := gameMap.GetCanvasSize(); x != wantX || y != wantY {
-			t.Errorf("map %q is %dx%d px, but %q is %dx%d px", md.MapName, x, y, maps[0].MapName, wantX, wantY)
-		}
-	}
-}
-
-func TestCreateMapFromFile_ShippedMaps_SolidAreaUnchanged(t *testing.T) {
+func TestCreateMapFromFile_TestMaps_SolidAreaUnchanged(t *testing.T) {
 	t.Parallel()
 
-	for _, tt := range shippedMaps {
+	for _, tt := range testMaps {
 		t.Run(tt.file, func(t *testing.T) {
 			t.Parallel()
-			m := loadMap(t, filepath.Join("meta", tt.file))
+			m := loadMap(t, filepath.Join(tt.dir, tt.file))
 			layoutName := strings.TrimSuffix(tt.file, ".json") + "_layout.txt"
-			grid := readLayoutGrid(t, filepath.Join("meta", layoutName))
+			grid := readLayoutGrid(t, filepath.Join(tt.dir, layoutName))
 
 			var rects []mergedRect
 			for _, points := range blockPoints(t, m) {
@@ -429,10 +400,10 @@ func TestCreateMapFromFile_ShippedMaps_SolidAreaUnchanged(t *testing.T) {
 func TestCreateMapFromFile_ShippedMaps_SpawnsAreClearAndAboveGround(t *testing.T) {
 	t.Parallel()
 
-	for _, tt := range shippedMaps {
+	for _, tt := range testMaps {
 		t.Run(tt.file, func(t *testing.T) {
 			t.Parallel()
-			m := loadMap(t, filepath.Join("meta", tt.file))
+			m := loadMap(t, filepath.Join(tt.dir, tt.file))
 			blocks := blockPoints(t, m)
 			for _, spawn := range m.GetRespawnLocations() {
 				hasGround := false
@@ -669,17 +640,18 @@ func TestViewLayout_ShippedMaps_MatchesLayoutFile(t *testing.T) {
 // The view starts at the origin, and past the layout's edge it is open space
 func TestViewLayout_OriginAndSize_CropsAndPads(t *testing.T) {
 	t.Parallel()
-	// keep_layout.txt starts with three open rows, then "...BB..."
+	// Row 13 of the layout starts with "B.......BBBBB", and row 14 has no block there. Row 29, the
+	// last, ends in blocks
 	md := &MapMetadata{
-		LayoutFile: "keep_layout.txt",
-		Origin:     LayoutIndex{X: 2, Y: 3},
+		LayoutFile: "../testdata/tower_1_layout.txt",
+		Origin:     LayoutIndex{X: 6, Y: 13},
 		ViewSize:   ViewSize{X: 4, Y: 2},
 	}
 	rows, err := md.ViewLayout()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{".BB.", ".BB."}; !reflect.DeepEqual(rows, want) {
+	if want := []string{"..BB", "...."}; !reflect.DeepEqual(rows, want) {
 		t.Errorf("got %q, want %q", rows, want)
 	}
 
@@ -688,7 +660,7 @@ func TestViewLayout_OriginAndSize_CropsAndPads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"....", "...."}; !reflect.DeepEqual(rows, want) {
+	if want := []string{"BB..", "...."}; !reflect.DeepEqual(rows, want) {
 		t.Errorf("past the edge: got %q, want %q", rows, want)
 	}
 }

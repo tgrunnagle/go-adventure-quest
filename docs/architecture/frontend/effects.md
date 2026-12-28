@@ -1,22 +1,16 @@
-# Effects, replay, kill feed, match score and sounds
+# Effects, kill feed and sounds
 
-> **Covers**: Shot and catch cues, kill effects, the replay, the kill feed, the match score, lava
-> and sounds.
+> **Covers**: Shot and catch cues, kill effects, the kill feed and sounds.
 >
 > **Code**: in `frontend/public/`:
 > [`PlayerGameObject.js`](../../../frontend/public/game_objects/PlayerGameObject.js),
 > [`KillEffects.js`](../../../frontend/public/KillEffects.js),
-> [`Replay.js`](../../../frontend/public/Replay.js),
 > [`KillFeed.js`](../../../frontend/public/KillFeed.js),
 > [`KillCalls.js`](../../../frontend/public/KillCalls.js),
-> [`MatchScore.js`](../../../frontend/public/MatchScore.js),
-> [`Crown.js`](../../../frontend/public/Crown.js),
-> [`Countdown.js`](../../../frontend/public/Countdown.js),
-> [`Hint.js`](../../../frontend/public/Hint.js), [`Lava.js`](../../../frontend/public/Lava.js),
 > [`Sounds.js`](../../../frontend/public/Sounds.js)
 >
 > **Related**: [Game objects](objects.md), [Rendering: sprites, blocks and render
-> order](rendering.md), [Matches: rounds, phases and lava](../backend/matches.md)
+> order](rendering.md)
 
 ## Shot cues ([PlayerGameObject.js](../../../frontend/public/game_objects/PlayerGameObject.js))
 
@@ -103,43 +97,8 @@ A `player_died` event makes a kill felt, on top of the blink of the body:
   during a hit-pause does not make it longer.
 
 **Reduced motion.** While the system asks for less motion (`prefers-reduced-motion`, read by
-`isReducedMotion()`), a kill causes neither a shake nor a hit-pause, and there is no
-[replay](#replay-replayjs). The particles stay, and so does the quiver of a landing arrow.
-
-## Replay ([Replay.js](../../../frontend/public/Replay.js))
-
-- **Winning kill**: the death that ends a round with a winner, the last round of a match
-  included.
-- **Replay**: the last moments around a winning kill, shown again at half speed, with the word
-  "Replay" at the bottom centre.
-
-The server sends nothing for it: the client shows pictures of what it has drawn itself, so a replay
-includes the shake and the hit-pause.
-
-- **Pictures.** In a match room, `keep()` copies the canvas after `renderWorld()` and before the
-  overlays, for the last 1.2 s, at most `REPLAY_PICTURES_PER_SEC` (60) a second. Each has half the
-  size of the room in game pixels (400x300), which is the size of the art's own pixels. The at most
-  72 canvases are used again and take about 35 MB. `reset()` frees them: when the game is left, also
-  with the browser's Back button, and when the client joins or rejoins a room. In free play and with
-  reduced motion none are kept.
-- **Start.** `isWinningKill()` finds it in the update that ends the round, which carries the new
-  phase and the deaths of its tick: the phase leaves `playing`, somebody has won, and somebody other
-  than the winner has died. So there is no replay after a draw, or after a win because the others
-  left.
-  `start()` also refuses one with reduced motion, or with less than `REPLAY_MIN_MS` (0.5 s) of
-  pictures, as after a join or on a page that was hidden.
-- **Times.** It begins `REPLAY_DELAY_MS` (0.4 s) after that update, and shows what happened from
-  `REPLAY_BEFORE_MS` (1 s) before the update to `REPLAY_AFTER_MS` (0.2 s) after it at `REPLAY_SPEED`
-  (0.5), so it takes 2.4 s. With fewer pictures it begins with the oldest one and is shorter. It is
-  over 2.8 s after the update, which fits in the 3 s of `round_over` (see
-  [backend/matches.md](../backend/matches.md#matches)).
-- **Meanwhile** it stands in for the world only. The overlays and the reticle are drawn over it, and
-  messages, keys, the aim and the sounds of the game go on. No sound plays again, and no pictures
-  are taken. It ends at once when the phase changes, as at the start of the next round's
-  [countdown](#match-score-matchscorejs), when the room switches to free play, or when the game is
-  left.
-- **Soon after a countdown** the pictures from before the kill show the players as they waited for
-  it to end. The numbers are an overlay, so they are not in them.
+`isReducedMotion()`), a kill causes neither a shake nor a hit-pause. The particles
+stay, and so does the quiver of a landing arrow.
 
 ## Kill feed ([KillFeed.js](../../../frontend/public/KillFeed.js))
 
@@ -150,103 +109,32 @@ name, an arrow and the victim's name, each in the player's colour and cut to `OV
 
 `add()` stores the names and colours when the event arrives, so a player who leaves later stays
 named. A player the client does not hold at that time, such as a killer who has left, is shown as
-"?". For a death in the lava (`cause` `lava`) "Lava", in its own colour, stands in place of the
-killer.
+"?".
 
 **Calls.** A line can end with a call in `KILL_FEED_CALL_COLOR`, a gold. `KillCalls.call()` in
 [KillCalls.js](../../../frontend/public/KillCalls.js) works it out from the `player_died` events
 this client has seen, so who joined late sees fewer calls, and the server sends nothing for it:
 
-- **Revenge**: a kill of the player who killed the killer last in this match, also in an earlier
-  round. The line says "Revenge!". A revenge settles the score: the same death does not count for a
-  second one, so if B kills A again, with no death of B in between, that line says nothing.
-- **Double kill**: a kill at most `DOUBLE_KILL_MS` (2 s) after the killer's last kill in this round.
-  The line says "Double kill!", also when it is a revenge too, and also for the second of two deaths
+- **Revenge**: a kill of the player who killed the killer last. The line says "Revenge!". A
+  revenge settles the score: the same death does not count for a second one, so if B kills A again,
+  with no death of B in between, that line says nothing.
+- **Double kill**: a kill at most `DOUBLE_KILL_MS` (2 s) after the killer's last kill. The line
+  says "Double kill!", also when it is a revenge too, and also for the second of two deaths
   one blast makes. Times are on the server's sim clock, the `simTimeMs` of the message that carries
   the event, so network latency does not count. A third kill as soon after gets the same call: there
   are no calls for three or more.
-- A death that gives nobody a kill, such as a suicide or a death in the lava, calls out nothing and
-  counts for neither.
+- A death that gives nobody a kill, such as a suicide, calls out nothing and counts for neither.
 
-`KillCalls` forgets the last kills when a round's countdown starts, and everything when a new match
-starts (the countdown of round 1, see `isRoundStart()` below), when the client joins another room,
-and on `reset()`, and everything when the room switches to free play. Free play has the same
-calls, and then only forgets on a join or a reset.
-
-## Match score ([MatchScore.js](../../../frontend/public/MatchScore.js))
-
-In a match room every `GameState` message carries `match` (see
-[backend/matches.md](../backend/matches.md#matches)). `drawMatchScore()` draws it at the top centre,
-for players and spectators: a line per player with its name, cut to
-`OVERLAY_NAME_LENGTH` (16) characters, and its wins, in the player's colour. Below them it says that
-the game waits for a second player, who won the round or the match, or "Draw". In free play there is
-no `match` and nothing is drawn: when the room switches to free play, the score, the crowns, the
-lava and the countdown go at once.
-
-**Pause.** During `paused` the score keeps the winner and the awards, and says "The game master is
-changing the settings" below the winner (`PAUSED_STATUS`). The game master sees "Press O to change
-the settings" at the bottom during `match_over`, a hint of one line
-([Hint.js](../../../frontend/public/Hint.js); see Pause under
-[GamePage](react-app.md#gamepage-pagesgamepagejs)).
-
-**Awards.** At the end of a match `match` carries the [awards](../backend/matches.md#matches) of the
-match, and for the 6 s of `match_over` a line per award follows the winner, in the order sent: its
-title, the player's name cut to 16 characters, and the count, as "Trigger-happy Ann 12", in the
-colour of that player, also one that has left. `AWARD_TITLES` names the kinds: "Best catcher"
-(`catches`), "Head stomper" (`stomps`), "Trigger-happy" (`shots`), "Always dashing" (`dashes`) and
-"Own worst enemy" (`self_kills`). A kind that is not there is not shown, so the server can add one
-before the client knows it. With 16 players and all five awards the box still fits on the canvas.
-
-**Crown.** The [leader](../backend/matches.md#matches) of a match wears a crown. `matchLeader()` in
-[Crown.js](../../../frontend/public/Crown.js) works it out from `match.scores`: the one player with
-the most wins, and nobody with a tie for the most, before anybody has won, or in free play. No
-message names it. The score draws the crown to the left of the leader's line, and leaves as much
-room at the right, so that the names stay centred.
-`GameStateManager.markLeader()` tells each player whether it leads after every update, and
-`PlayerGameObject.drawLeaderCrown()` draws the crown centred above its head: over the arrow icons,
-or for the current player over its marker. The crown is the `crown` frame of `crown.png`, which
-`scripts/generate-art.js` draws, or a plain gold shape with three points until the sheet loads.
-
-**Round start.** The server forgets the held keys when it places the players, at the start of the
-countdown of a round. So when `isRoundStart()` finds that a countdown has started,
-`Game.resendMoveKeys()` sends a key-down for A and D if they are still held, the last pressed one
-last. The server remembers them, and the player walks as soon as the countdown ends, without a new
-press. Nothing is sent again when `playing` starts. W, S and Space are not sent again, since they
-act when they are pressed, not while they are held.
-
-**Countdown.** During the countdown `match` carries `countdownEndMs`, the sim time at which it ends.
-`Countdown` in [Countdown.js](../../../frontend/public/Countdown.js) times that end from when each
-message arrived, `simTimeMs` before it, so it is off by the network latency. Of the messages of one
-countdown the one that puts the end earliest counts, so one that was held up on its way does not
-turn the countdown back. `draw()` shows 3, 2 and 1 large in the middle of the canvas,
-`COUNTDOWN_STEP_MS` (0.6 s) each, and then "Go!" for `COUNTDOWN_GO_MS` (0.5 s), also to spectators.
-A client whose first message comes later starts at the step that is due. A match that ends during
-the countdown, since a player left, ends it without "Go!". Each step has a sound (see Sounds below).
-
-## Lava ([Lava.js](../../../frontend/public/Lava.js))
-
-In a match with sudden death `match` carries `lava` during a round: when its surface starts and
-ends, in sim time, and where (see
-[backend/websocket.md](../backend/websocket.md#websocket-protocol)). `Lava` works out where the
-surface is in each frame, also for a client that joined while it rose.
-
-- **Clock.** The client does not keep the sim clock, so it counts on from when an update with
-  `simTimeMs` arrived. Of the updates of one round the one that took the least time to arrive
-  counts, so that a late one does not move the lava back.
-- **Surface.** `draw()` fills the room below it, see-through, so that what lies there shows faintly.
-  Its waves are at most `LAVA_WAVE_HEIGHT_PX` (1.5 px) off the height that kills. With reduced
-  motion it is flat, and still rises. When the round ends it stays where it was for
-  `REPLAY_AFTER_MS` (0.2 s), though it kills nobody any more, so that the hit-pause and the
-  [replay](#replay-replayjs) of the last kill show it.
-- **Notice.** `drawWarning()` shows "Sudden death" for the 3 s (`LAVA_WARNING_MS`) before it rises.
+`KillCalls.reset()` forgets every kill, when the client joins or rejoins a room and when the game is
+left.
 
 ## Sounds ([Sounds.js](../../../frontend/public/Sounds.js))
 
 The sounds come from the change between an object's old and new server state, like a shot's break,
 or from the times the client keeps of such a change, like a full charge and the end of a cooldown,
-so the server sends nothing for them, except for a kill, which has an event, and for a countdown,
-whose end is in `match`. `SOUNDS` describes each as layers of tones and filtered noise, which
-`SoundPlayer` makes with the Web Audio API. There are no sound files.
+so the server sends nothing for them, except for a kill, which has an event. `SOUNDS` describes each
+as layers of tones and filtered noise, which `SoundPlayer` makes with the Web Audio API. There are
+no sound files.
 
 | Sound | When | Found by |
 |-------|------|----------|
@@ -258,7 +146,6 @@ whose end is in `match`. `SOUNDS` describes each as layers of tones and filtered
 | `dashReady` | The dash cooldown, `DASH_COOLDOWN_SEC` (0.5 s) from a dash (`dsh` true with a new `dcd`), ends, or later once a committed player can move again | `PlayerGameObject.takeDashReady()`, asked each frame |
 | `landing` | An arrow's `ag` becomes true | `ArrowGameObject.changeSounds()` |
 | `pickup` | `ac` grows on a player that lives and lived before, and `shcd` did not change (a room reset refills the arrows too, but it also moves `shcd`) | `PlayerGameObject.changeSounds()` |
-| `countdown`, `go` | A countdown shows 3, 2 or 1, or "Go!" | `Countdown.takeStep()`, asked each frame |
 | `kill` | `player_died` | `GameStateManager.handlePlayerDied()` |
 
 - Every player's sounds play, except the cues of another player's bow, catch and dash, the sounds in

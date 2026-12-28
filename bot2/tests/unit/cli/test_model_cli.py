@@ -996,27 +996,24 @@ class TestModelEvaluate:
         add_sb3_model(registry)
         config = tmp_path / "training.yaml"
         config.write_text(
-            "game_config:\n"
-            "  room_name: T\n"
-            "  map_types: [hourglass, default]\n"
-            "  sudden_death: true\n",
+            "game_config:\n  room_name: T\n  map_types: [cavern, default]\n",
             encoding="utf-8",
         )
         server = FakeTrainingServer()
         real_env = model_cli.SteppedVecEnv
 
-        class LavaEnv(real_env):
-            """Room 0 dies in the lava, room 1 to an arrow, rooms 2 and 3 win."""
+        class ScriptedEnv(real_env):
+            """Room 0 dies uncredited, room 1 to an arrow, rooms 2 and 3 win."""
 
             def step_wait(self) -> Any:
-                server.kill_agent_by_lava(0)
+                server.kill_agent_uncredited(0)
                 server.kill_agent(1)
                 server.kill_opponent(2)
                 server.kill_opponent(3)
                 return super().step_wait()
 
         def env_on_fake_server(*args: Any, **kwargs: Any) -> object:
-            return LavaEnv(*args, transport=server.transport, **kwargs)
+            return ScriptedEnv(*args, transport=server.transport, **kwargs)
 
         monkeypatch.setattr(model_cli, "SteppedVecEnv", env_on_fake_server)
         result = runner.invoke(
@@ -1036,10 +1033,9 @@ class TestModelEvaluate:
 
         assert result.exit_code == 0, result.stdout
         output = " ".join(result.stdout.split())
-        assert "Room settings: maps hourglass, default; sudden death" in (output)
+        assert "Room settings: maps cavern, default" in output
         creates = [body for path, body in server.requests if path == "/api/createGame"]
-        assert [body["mapType"] for body in creates] == ["hourglass", "default"] * 2
-        assert all(body["suddenDeath"] for body in creates)
+        assert [body["mapType"] for body in creates] == ["cavern", "default"] * 2
         table = result.stdout.split("Evaluation Results")[1]
         assert _row(table, "│ Losses by Other").split()[-2] == "1"
         assert _row(table, "│ Losses by Arrow").split()[-2] == "1"
@@ -1049,14 +1045,15 @@ class TestModelEvaluate:
     def test_evaluate_with_a_bad_config_fails(self, tmp_path: Path) -> None:
         config = tmp_path / "training.yaml"
         config.write_text(
-            "game_config:\n  room_name: T\n  lava_delay_sec: 5\n", encoding="utf-8"
+            "game_config:\n  room_name: T\n  map_type: a\n  map_types: [b]\n",
+            encoding="utf-8",
         )
         result = runner.invoke(
             app, ["model", "evaluate", "ppo_gen_000", "--config", str(config)]
         )
         assert result.exit_code == 1
         output = " ".join(result.stdout.split())
-        assert "lava_delay_sec needs sudden_death" in output
+        assert "map_type and map_types: set one of them" in output
 
     def test_evaluate_native_model_fails(self, mixed_registry: Path) -> None:
         result = runner.invoke(
@@ -1266,7 +1263,7 @@ class TestModelGate:
         config = tmp_path / "gate.yaml"
         config.write_text(
             self.GATE + "thresholds: {rule_based: 0, previous: 0, crowd: 0, "
-            "per_map: 0, per_switch: 0}\n"
+            "per_map: 0}\n"
         )
         envs = self._fake_server(monkeypatch, killing=True)
         report = tmp_path / "out" / "gate.json"
@@ -1287,13 +1284,12 @@ class TestModelGate:
         names = ["rule-based", "previous", "crowd", "map default"]
         for name in names:
             assert f"│ {name} " in result.stdout, name
-        assert "sudden_death on" in result.stdout
         written = json.loads(report.read_text())
         assert written["result"] == "pass"
         assert written["model_id"] == gated
         assert written["previous"] == [previous]
         assert [c["name"] for c in written["cells"][:4]] == names
-        assert len(written["cells"]) == 4 + 2
+        assert len(written["cells"]) == 4
         assert written["not_run"] == []
         # No room is left open, and the gate registered nothing.
         assert all(env._created_rooms == [] for env in envs)

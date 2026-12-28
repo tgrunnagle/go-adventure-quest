@@ -82,7 +82,7 @@ func (r *GameRoom) updateGameMaster() bool {
 
 // updateGameMasterLocked is updateGameMaster for a caller that holds LockObject. Choosing the
 // game master and setting it happen in one hold, so a room never has two. The rules (see "Game
-// master" in docs/architecture/backend/match-settings.md): the role passes to a random candidate
+// master" in docs/architecture/backend/game-master.md): the role passes to a random candidate
 // when the game master has left the room or been without a connection for GameMasterTimeout.
 // Without a candidate, a game master that is still in the room keeps the role, and otherwise the
 // room has none.

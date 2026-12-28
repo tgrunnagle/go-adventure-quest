@@ -20,7 +20,7 @@ it observes. Its position never changes.
 Deaths scripted with `kill_agent` and `kill_opponent` change only the stats:
 the training rooms respawn a killed player within the tick, so a step never
 reports a dead player there. `kill` is for free-for-all rooms, which do not
-respawn: its victim is reported dead until the room's reset (`kill_by_lava` for
+respawn: its victim is reported dead until the room's reset (`kill_uncredited` for
 a death nobody is credited with). A room created with `teams` puts its creator on
 team 1 and each joining player on the team its join names, and reports each
 player's team, as a stepped room with teams does. What the respawn
@@ -49,7 +49,7 @@ MAX_ACTIONS_PER_PLAYER = 16
 START_SIM_TIME_MS = 1_700_000_000_000
 """Stepped rooms start their clock at a real-looking epoch time, not zero."""
 
-MAPS: tuple[str, ...] = ("default", "hourglass")
+MAPS: tuple[str, ...] = ("default", "cavern")
 """The maps `GET /api/maps` lists by default."""
 
 
@@ -176,7 +176,7 @@ class FakeTrainingServer:
         extra_objects: Room index -> object states added to every result of the
             room, by ID (a value of None leaves the object out)
         result_fields: Room index -> top-level fields added to every result of
-            the room, such as "lava"
+            the room
         agent_state: Extra agent state fields reported on every result
         random_player_ids: Name players by random IDs, as the real server does,
             instead of readable ones
@@ -231,8 +231,8 @@ class FakeTrainingServer:
         self.reported_teams: dict[str, int] = {}
         self._pending_agent_deaths: Counter[int] = Counter()
         self._pending_opponent_deaths: Counter[int] = Counter()
-        self._pending_agent_lava_deaths: Counter[int] = Counter()
-        self._pending_opponent_lava_deaths: Counter[int] = Counter()
+        self._pending_agent_uncredited_deaths: Counter[int] = Counter()
+        self._pending_opponent_uncredited_deaths: Counter[int] = Counter()
         self._pending_agent_stomp_kills: Counter[int] = Counter()
         self._pending_opponent_stomp_kills: Counter[int] = Counter()
         self._pending_agent_actions: defaultdict[int, Counter[str]] = defaultdict(
@@ -264,15 +264,15 @@ class FakeTrainingServer:
         if stomp:
             self._pending_agent_stomp_kills[room_index] += 1
 
-    def kill_agent_by_lava(self, room_index: int) -> None:
+    def kill_agent_uncredited(self, room_index: int) -> None:
         """Count one more death for the room's agent on its next step that no
-        player is credited with, as the lava gives."""
-        self._pending_agent_lava_deaths[room_index] += 1
+        player is credited with."""
+        self._pending_agent_uncredited_deaths[room_index] += 1
 
-    def kill_opponent_by_lava(self, room_index: int) -> None:
+    def kill_opponent_uncredited(self, room_index: int) -> None:
         """Count one more death for the room's opponent on its next step that no
         player is credited with."""
-        self._pending_opponent_lava_deaths[room_index] += 1
+        self._pending_opponent_uncredited_deaths[room_index] += 1
 
     def kill(
         self,
@@ -294,8 +294,8 @@ class FakeTrainingServer:
         if not respawn:
             room.dead.add(victim_id)
 
-    def kill_by_lava(self, room_index: int, victim_id: str) -> None:
-        """Count a death nobody is credited with (lava) in a free-for-all
+    def kill_uncredited(self, room_index: int, victim_id: str) -> None:
+        """Count a death nobody is credited with in a free-for-all
         room at once, reported as `kill` reports one."""
         room = self.rooms[room_index]
         room.deaths[victim_id] += 1
@@ -539,8 +539,10 @@ class FakeTrainingServer:
         opponent_deaths = self._pending_opponent_deaths.pop(index, 0)
         room.deaths[room.opponent_id] += opponent_deaths
         room.kills[room.agent_id] += opponent_deaths
-        room.deaths[room.agent_id] += self._pending_agent_lava_deaths.pop(index, 0)
-        room.deaths[room.opponent_id] += self._pending_opponent_lava_deaths.pop(
+        room.deaths[room.agent_id] += self._pending_agent_uncredited_deaths.pop(
+            index, 0
+        )
+        room.deaths[room.opponent_id] += self._pending_opponent_uncredited_deaths.pop(
             index, 0
         )
         room.stomp_kills[room.agent_id] += self._pending_agent_stomp_kills.pop(index, 0)

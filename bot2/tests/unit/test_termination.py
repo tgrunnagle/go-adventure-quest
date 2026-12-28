@@ -720,8 +720,8 @@ class TestTerminationTracker:
         tracker.update_from_stats(0, 1, 0, 0, new_opponent_kills=new_opponent_kills)
         assert tracker.episode_cause == cause
 
-    def test_opponent_lava_death_is_draw(self) -> None:
-        """AC3.2: a 1v1 episode where the opponent dies in the lava, which nobody is
+    def test_opponent_uncredited_death_is_draw(self) -> None:
+        """AC3.2: a 1v1 episode where the opponent dies, which nobody is
         credited with, is a draw with no cause."""
         tracker = TerminationTracker(TerminationConfig.one_life(max_timesteps=750))
         tracker.increment_timestep()

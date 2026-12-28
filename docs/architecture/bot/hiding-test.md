@@ -27,21 +27,20 @@ group of the model's observation is set to 0. The copy sees everything. A group 
 costs it matches. The test is a diagnostic: it records nothing in a registry, and no gate reads it.
 
 **Input groups.** An **input group** is a named set of observation features that the test hides
-together, by the names `EgocentricObservationConfig.feature_names` gives them (`own.lava_active`,
+together, by the names `EgocentricObservationConfig.feature_names` gives them (`own.charge`,
 `arrow.enemy`), in every slot and cell that has them:
 
 | Group | Hides |
 |---|---|
 | `nothing` | nothing: the baseline, always played |
-| `lava` | `lava_active` and `lava_rel_y` |
 | `arrows` | the arrow slots |
 | `terrain` | the occupancy patch |
 
 Every other feature is in `ALWAYS_VISIBLE`. A unit test fails for a feature that is in neither, so a
 new one has to be placed.
 
-**How it plays.** Each group plays `--episodes` one-life 1v1 matches, split evenly over every map with
-every [switch](gym.md#stepped-vector-environment-gymstepped_envpy) `either` and dealt as a [champion
+**How it plays.** Each group plays `--episodes` one-life 1v1 matches, split evenly over every map
+of the server and dealt as a [champion
 gate](champion-gate.md#champion-gate-trainingchampion_gatepy) cell's are, in at most
 `--num-envs` rooms at once, with 4 ticks per step and a limit of 750 steps. The model and its copy
 decide at the `decision_ticks` its metadata records, which must be a multiple of 4, and sample their
@@ -52,8 +51,7 @@ the same whichever others are played.
 
 **Kill-target matches.** `--kill-target <kills>` plays [kill-target
 matches](termination.md#termination-gymterminationpy) in place of one life: players respawn, the first
-to that many kills wins, the limit is 1,500 steps, and the scenarios have no sudden death, so
-`lava_active` and `lava_rel_y` are always 0 and the `lava` group shows nothing.
+to that many kills wins, and the limit is 1,500 steps.
 
 `bot model hiding-test <id> [--group <g>]... [--episodes <n>] [--num-envs <n>] [--seed <s>] [--kill-target <kills>] [--registry <r>] [--server <url>] [--report <file>]`
 runs it. `--group` repeats and defaults to every group; `--episodes` defaults to 1,800 per group,
@@ -88,9 +86,8 @@ interval is wide.
   does not win exactly half of its matches against itself.
 - A difference interval wholly below 0 says that the model uses the group.
 - No difference does not prove no use. At 1,800 matches a difference under about 3.3 points is
-  invisible, and a mechanic that hardly came up cannot cost matches: in a match much shorter than
-  the lava's delay the lava never rises.
-- With three groups beside `nothing`, about one table in seven shows a difference by chance at 95%. Repeat a surprising
-  row with another seed.
+  invisible, and a mechanic that hardly came up cannot cost matches.
+- With two groups beside `nothing`, about one table in ten shows a difference by chance at 95%. Repeat a
+  surprising row with another seed.
 - Zero is not neutral for `terrain`: an occupancy of 0 means outside the room, which the model never
   sees everywhere at once. That row shows that the test works, not how much terrain is worth.

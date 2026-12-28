@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { GameStateManager } from '../public/GameStateManager.js';
+import { ROOM_THEMES } from '../public/RoomThemes.js';
 import { FakeCanvas } from './fake-browser.mjs';
 
 const player = (id, state) => ({ id, objectType: 'player', x: 100, y: 100, dx: 0, dy: 0, dead: false, dir: 0, ...state });
@@ -248,26 +249,29 @@ for (const start of ['startUpdateOrder', 'reset']) {
 
 const block = (id, state) => ({ id, objectType: 'block', pts: [{ X: 0, Y: 0 }, { X: 20, Y: 0 }, { X: 20, Y: 20 }, { X: 0, Y: 20 }], ...state });
 
+// A second theme, to tell which of two is set
+ROOM_THEMES.other = { backdropColor: '#ffffff' };
+
 test('a full update sets the theme, and one that is not full leaves it', () => {
     const manager = new GameStateManager();
     manager.handleGameStateUpdate({ seq: 1, fullUpdate: true, mapTheme: 'meadow', objectStates: { b1: block('b1') } });
     assert.equal(manager.blockLayer.theme, 'meadow');
 
-    manager.handleGameStateUpdate({ seq: 2, fullUpdate: true, mapTheme: 'castle', objectStates: { b2: block('b2') } });
-    assert.equal(manager.blockLayer.theme, 'castle');
+    manager.handleGameStateUpdate({ seq: 2, fullUpdate: true, mapTheme: 'other', objectStates: { b2: block('b2') } });
+    assert.equal(manager.blockLayer.theme, 'other');
 
     manager.handleGameStateUpdate({ seq: 3, fullUpdate: false, objectStates: {} });
-    assert.equal(manager.blockLayer.theme, 'castle');
+    assert.equal(manager.blockLayer.theme, 'other');
 });
 
 test('an old full update keeps the theme', () => {
     const manager = new GameStateManager();
-    // The full update of the new map arrives before the last one of the old map
-    manager.handleGameStateUpdate({ seq: 5, fullUpdate: true, mapTheme: 'castle', objectStates: { b2: block('b2') } });
+    // The newer of two full updates arrives first
+    manager.handleGameStateUpdate({ seq: 5, fullUpdate: true, mapTheme: 'other', objectStates: { b2: block('b2') } });
     manager.handleGameStateUpdate({ seq: 4, fullUpdate: true, mapTheme: 'meadow', objectStates: { b1: block('b1') } });
 
-    assert.equal(manager.blockLayer.theme, 'castle');
-    assert.deepEqual(heldIds(manager), ['b2'], 'the blocks of the old map do not come back');
+    assert.equal(manager.blockLayer.theme, 'other');
+    assert.deepEqual(heldIds(manager), ['b2'], 'nor do the blocks of the older one come back');
 });
 
 test('the settings of the newest full update count, and an older one or another update changes nothing', () => {
@@ -275,7 +279,7 @@ test('the settings of the newest full update count, and an older one or another 
     const update = (seq, fullUpdate, settings) => manager.handleGameStateUpdate({
         seq, fullUpdate, settings, objectStates: { p1: player('p1') },
     });
-    const settings = { roundsToWin: 3, disabledFeatures: ['awards'] };
+    const settings = { roomName: 'Dawn' };
     update(2, true, settings);
     assert.deepEqual(manager.settings, settings);
     update(1, true, undefined);

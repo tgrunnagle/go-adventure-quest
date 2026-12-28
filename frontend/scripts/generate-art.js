@@ -1,4 +1,4 @@
-// Draws the castle-themed pixel art of the pages into src/assets/, and the crown and cue sheets
+// Draws the castle-themed pixel art of the pages into src/assets/, and the cue sheet
 // of the game into public/sprites/. The images are checked in; run
 // `node scripts/generate-art.js` from frontend/ after changing this file.
 const fs = require('fs');
@@ -406,24 +406,6 @@ function stampOutlined(p, left, top, shape, colors, outline) {
     }
 }
 
-// The crown of the leader of a match, over its head and next to its name in the score: gold with
-// two red stones and a blue one, and a dark outline so that it shows on light and dark
-function drawCrown() {
-    const shape = [
-        'y...y...y',
-        'y..yyy..y',
-        'yy.yyy.yy',
-        'lyyyyyyyy',
-        'lryybyyry',
-        'lyyyyyyyy',
-        'ddddddddd',
-    ];
-    const colors = { y: '#e5a536', l: '#ffe07a', d: '#a8641f', r: '#b93a45', b: '#3f7fd0' };
-    const p = new Picture(shape[0].length + 2, shape.length + 2);
-    stampOutlined(p, 0, 0, shape, colors, '#2a1a1c');
-    p.save(path.join(SPRITES_DIR, 'crown.png'));
-}
-
 // What shows at the bow as a shot changes, frames of 9 by 9 pixels and their outline, in a
 // row: a glint of white and gold as the shot is fully charged, a red X that bursts into a puff
 // of grey smoke and splinters as an over-charged shot breaks, and a small pip as the bow is
@@ -572,5 +554,4 @@ Object.entries({ gold: GOLD, stone: GREY, red: RED }).forEach(([name, colors]) =
 drawFrame('field.png', { outline: '#5f3a24', light: '#fffaf0', base: '#fbf1d3', dark: '#cdb88a', pressed: true });
 drawFrame('plaque.png', { outline: '#120f20', light: '#5d5675', base: '#262138', dark: '#1b172b' });
 drawFormMarks();
-drawCrown();
 drawCues();

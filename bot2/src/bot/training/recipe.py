@@ -19,7 +19,8 @@ import json
 from collections.abc import Mapping
 from typing import Any
 
-from bot.training.lineups.spec import SCENARIO_REPLACES, LineupSpec
+from bot.models.room_settings import ROOM_SETTING_FIELDS
+from bot.training.lineups.spec import LineupSpec
 
 NOT_RECIPE: tuple[str, ...] = (
     # Set per run, or how long and on how many rooms it trains
@@ -41,7 +42,7 @@ NOT_RECIPE: tuple[str, ...] = (
     "extra_evaluations",
     "notes",
     # Refused beside the scenarios every pipeline run has
-    *SCENARIO_REPLACES,
+    *ROOM_SETTING_FIELDS,
 )
 """The lineup spec's fields that are not part of the recipe."""
 

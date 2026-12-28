@@ -39,7 +39,7 @@ def count_outcomes(episodes: list[list[tuple[str, int]]]) -> Counter[str]:
 
 
 def agent_episodes(
-    server_url: str, stage: OpponentStage, agent: Agent, map_type: str = "default"
+    server_url: str, stage: OpponentStage, agent: Agent
 ) -> list[list[tuple[str, int]]]:
     """Outcome and length of each env's first EPISODES_PER_ENV one-life episodes.
 
@@ -50,7 +50,6 @@ def agent_episodes(
         num_envs=NUM_ENVS,
         http_url=server_url,
         seed=SEED,
-        map_type=map_type,
         opponent=make_opponent(stage, SEED),
         termination_config=TerminationConfig.one_life(MAX_EPISODE_STEPS),
         room_name_prefix="OpponentStages",
@@ -67,7 +66,7 @@ def agent_episodes(
     finally:
         env.close()
     outcomes = dict(count_outcomes(episodes))
-    print(f"{stage} on {map_type} against {agent}: {outcomes}")
+    print(f"{stage} against {agent}: {outcomes}")
     return episodes
 
 
@@ -93,11 +92,9 @@ def episode_differences(
     )
 
 
-def agent_outcomes(
-    server_url: str, stage: OpponentStage, agent: Agent, map_type: str = "default"
-) -> Counter[str]:
+def agent_outcomes(server_url: str, stage: OpponentStage, agent: Agent) -> Counter[str]:
     """Outcomes of the episodes `agent_episodes` plays."""
-    return count_outcomes(agent_episodes(server_url, stage, agent, map_type))
+    return count_outcomes(agent_episodes(server_url, stage, agent))
 
 
 class TestOpponentStages:
@@ -105,27 +102,9 @@ class TestOpponentStages:
 
     @requires_server
     @pytest.mark.parametrize(("agent", "wins"), [("idle", 95), ("random", 50)])
-    def test_rule_based_wins_on_default_map(
-        self, server_url: str, agent: Agent, wins: int
-    ) -> None:
+    def test_rule_based_wins(self, server_url: str, agent: Agent, wins: int) -> None:
         """AC3.1: an idle agent almost always loses, a random one at least half."""
         outcomes = agent_outcomes(server_url, "rule_based", agent)
-        assert outcomes["loss"] >= wins, outcomes
-
-    @requires_server
-    @pytest.mark.slow
-    @pytest.mark.parametrize(("map_type", "wins"), [("sky_islands", 90), ("keep", 40)])
-    def test_rule_based_beats_idle_agent_on_other_maps(
-        self, server_url: str, map_type: str, wins: int
-    ) -> None:
-        """AC3.2, on maps that replace the issue's gauntlet and tower_1 (#177).
-
-        Six seeds gave 100 wins each on sky_islands and 56 to 72 on keep, where
-        walls stop the bot often, since it does not find a way around. It never
-        wins on tower_1 or switchback: it takes the shortest way to the enemy,
-        which can lead across an edge of the room that a wall closes.
-        """
-        outcomes = agent_outcomes(server_url, "rule_based", "idle", map_type)
         assert outcomes["loss"] >= wins, outcomes
 
     @requires_server

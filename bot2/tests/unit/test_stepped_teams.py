@@ -242,7 +242,7 @@ class TestSteppedTeams:
         assert (info["episode"]["kills"], info["episode"]["cause"]) == (2, "stomp")
 
     def test_teammate_kill_does_not_set_cause(self) -> None:
-        """AC2.3: the agent dying in lava in the step its teammate kills an
+        """AC2.3: the agent dying uncredited in the step its teammate kills an
         opponent is a loss by cause other; the teammate kill still pays."""
         server = FakeTrainingServer()
         env, _, _ = make_team_env(server)
@@ -250,7 +250,7 @@ class TestSteppedTeams:
         mate = env.teammate_id(0)
         assert mate is not None
 
-        server.kill_by_lava(0, env.agent_id(0))
+        server.kill_uncredited(0, env.agent_id(0))
         server.kill(0, mate, first, stomp=True)
         reward, done, info = step(env)
         assert done

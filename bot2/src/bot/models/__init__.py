@@ -48,8 +48,6 @@ from bot.models.game_state import (
     GameState,
     GameUpdate,
     GameUpdateEvent,
-    LavaInfo,
-    MatchUpdate,
 )
 
 # The room settings of a training run
@@ -59,7 +57,6 @@ from bot.models.room_settings import RoomSettings
 from bot.models.scenarios import (
     Scenario,
     ScenarioDeck,
-    ScenarioSettings,
     ScenarioSpec,
 )
 
@@ -88,12 +85,9 @@ __all__ = [
     "GameUpdateEvent",
     "GameUpdate",
     "GameState",
-    "LavaInfo",
-    "MatchUpdate",
     "RoomSettings",
     "Scenario",
     "ScenarioDeck",
-    "ScenarioSettings",
     "ScenarioSpec",
     # HTTP API
     "MapInfo",

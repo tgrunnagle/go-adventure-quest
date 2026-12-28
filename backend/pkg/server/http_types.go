@@ -112,9 +112,8 @@ type TrainingStepResponse struct {
 }
 
 // TrainingStepRoomResult is one room's entry in a training step response. A room that was stepped
-// carries SimTimeMs, ObjectStates and PlayerStats, and Lava while it applies; a room that was
-// closed carries only RoomID; a room that failed validation carries ErrorCode and Error and was not
-// changed.
+// carries SimTimeMs, ObjectStates and PlayerStats; a room that was closed carries only RoomID; a
+// room that failed validation carries ErrorCode and Error and was not changed.
 type TrainingStepRoomResult struct {
 	RoomID string `json:"roomId"`
 	// SimTimeMs is the room's manual clock in milliseconds. It only increases; a
@@ -122,10 +121,7 @@ type TrainingStepRoomResult struct {
 	SimTimeMs *int64 `json:"simTimeMs,omitempty"`
 	// ObjectStates holds the states of the players and arrows, plus the blocks on a reset step
 	ObjectStates map[string]map[string]interface{} `json:"objectStates,omitempty"`
-	// Lava is how the lava rises after the room's last reset, while it has sudden death. Left
-	// out otherwise
-	Lava        *types.LavaInfo         `json:"lava,omitempty"`
-	PlayerStats map[string]*PlayerStats `json:"playerStats,omitempty"`
+	PlayerStats  map[string]*PlayerStats           `json:"playerStats,omitempty"`
 	// ErrorCode is one of not_found, forbidden or invalid
 	ErrorCode string `json:"errorCode,omitempty"`
 	Error     string `json:"error,omitempty"`

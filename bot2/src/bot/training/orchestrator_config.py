@@ -54,8 +54,8 @@ rejected with a message that says why, rather than with an unknown argument.
 class TrainingGameConfig:
     """Configuration of the training rooms.
 
-    map_type, map_types, sudden_death and lava_delay_sec are the run's
-    room settings (`RoomSettings`, which documents them and checks them here).
+    map_type and map_types are the run's room settings
+    (`RoomSettings`, which documents them and checks them here).
 
     Raises:
         ValueError: If the room settings break a rule of `RoomSettings`, naming
@@ -67,8 +67,6 @@ class TrainingGameConfig:
     max_game_duration_sec: int = 60
     disable_respawn_timer: bool = True
     map_types: list[str] | None = None
-    sudden_death: bool = False
-    lava_delay_sec: int | None = None
 
     def __post_init__(self) -> None:
         # Refuse settings that break a rule when the config is made, not when a
@@ -112,11 +110,8 @@ only by an orchestrator built without the CLI.
 
 
 def _is_unset(value: Any) -> bool:
-    """Whether a room setting is at its default, which `to_dict` leaves out.
-
-    0 is a setting (a lava delay of 0 s), so it is compared by identity.
-    """
-    return value is None or value is False
+    """Whether a room setting is at its default, which `to_dict` leaves out."""
+    return value is None
 
 
 @dataclass(frozen=True)
@@ -202,8 +197,8 @@ class OrchestratorConfig:
         game_server_url: URL of the game server HTTP API; the server must run
             with TRAINING_STEP_API_ENABLED=true
         game_config: Configuration for training game instances. The stepped
-            environment uses the room settings (map_type or map_types,
-            sudden_death and lava_delay_sec; see `RoomSettings`),
+            environment uses the room settings (map_type or map_types;
+            see `RoomSettings`),
             disable_respawn_timer and max_game_duration_sec (the episode's
             sim-time limit), in training and in every evaluation; from_dict
             rejects tick_multiplier and max_kills

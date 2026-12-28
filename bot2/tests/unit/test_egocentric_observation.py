@@ -13,7 +13,6 @@ from bot.models import (
     ArrowState,
     BlockState,
     GameState,
-    LavaInfo,
     PlayerState,
 )
 from bot.models.base import Point
@@ -154,7 +153,7 @@ class Layout:
 OLD_OWN_SIZE = 24
 OLD_PLAYER_SIZE = 19
 OLD_ARROW_SIZE = 10
-"""The sizes of the sections without lava and teams."""
+"""The sizes of the sections without teams."""
 
 
 def old_positions(layout: Layout) -> list[int]:
@@ -183,7 +182,7 @@ def enemy_positions(layout: Layout) -> list[int]:
 
 
 def old_view_state() -> GameState:
-    """A state without lava or teams, whose views OLD_VIEWS records."""
+    """A state without teams, whose views OLD_VIEWS records."""
     a = make_player(
         "A",
         200,
@@ -831,7 +830,7 @@ class TestEgocentricObservationConfig:
         )
 
     def test_section_sizes(self) -> None:
-        assert len(OWN_FEATURES) == OLD_OWN_SIZE + 2
+        assert len(OWN_FEATURES) == OLD_OWN_SIZE
         assert len(PLAYER_FEATURES) == OLD_PLAYER_SIZE + 1
         assert len(ARROW_FEATURES) == OLD_ARROW_SIZE + 1
         assert ARROW_FEATURES[-1] == "enemy"
@@ -1188,10 +1187,10 @@ class TestEgocentricObservation:
         )
 
     def test_size_and_bounds(self, builder: EgocentricObservationBuilder) -> None:
-        """AC1.1 (#459): 295 values in [-1, 1] for 1,000 random valid states with
-        lava and teams, and zeros in every slot that nothing fills."""
+        """AC1.1 (#459): 293 values in [-1, 1] for 1,000 random valid states with
+        teams, and zeros in every slot that nothing fills."""
         config = EgocentricObservationConfig()
-        assert config.total_size == 295
+        assert config.total_size == 293
         layout = Layout(config)
         rng = random.Random(123)  # noqa: S311  seeded test data, not security-sensitive
 
@@ -1250,10 +1249,6 @@ class TestEgocentricObservation:
                         y0 + rng.uniform(1, 300),
                     )
                 )
-            lava = None
-            if rng.random() < 0.5:
-                start = now_ms + rng.uniform(-30000, 10000)
-                lava = LavaInfo(startMs=start, endMs=start + 20000, fromY=640, toY=-40)
             previous = Controls(
                 move=rng.choice(list(Move)),
                 jump=rng.random() < 0.5,
@@ -1266,11 +1261,10 @@ class TestEgocentricObservation:
                 players,
                 arrows,
                 blocks,
-                lava=lava,
             )
             viewer = rng.choice(players).id
             obs = builder.build(state, viewer, now_ms, previous)
-            assert obs.shape == (295,)
+            assert obs.shape == (293,)
             assert np.isfinite(obs).all()
             assert obs.min() >= -1.0
             assert obs.max() <= 1.0
@@ -1285,7 +1279,7 @@ class TestEgocentricObservation:
     def test_old_features_unchanged(
         self, builder: EgocentricObservationBuilder, layout: Layout, viewer: str
     ) -> None:
-        """AC1.2: without lava or teams, the old values are where the old features are now, and every new value is 0 but
+        """AC1.2: without teams, the old values are where the old features are now, and every new value is 0 but
         `enemy` (#459 AC1.4), which marks every arrow but the viewer's own."""
         obs = builder.build(
             old_view_state(), viewer, OLD_VIEW_NOW_MS, OLD_VIEW_CONTROLS
@@ -1311,7 +1305,7 @@ class TestEgocentricObservation:
     def test_new_features(
         self, builder: EgocentricObservationBuilder, layout: Layout
     ) -> None:
-        """AC1.3: a teammate, an enemy's arrow and lava below set their values."""
+        """AC1.3: a teammate and an enemy's arrow set their values."""
         me = make_player(
             "me",
             410,
@@ -1324,16 +1318,11 @@ class TestEgocentricObservation:
             make_arrow("theirs", 300, 410, 0.0, 0.0, "enemy"),
             make_arrow("mates", 210, 410, 0.0, 0.0, "mate"),
         ]
-        lava = LavaInfo(startMs=0, endMs=1, fromY=640, toY=610)
         state = make_state(
             [me, mate, enemy],
             arrows,
-            lava=lava,
         )
         obs = builder.build(state, "me", 10_000.0)
-
-        assert layout.own(obs, "lava_active") == 1.0
-        assert layout.own(obs, "lava_rel_y") == pytest.approx(200 / ROOM)
 
         # The nearer player is the teammate, the nearer arrow the enemy's.
         assert layout.player(obs, 0, "teammate") == 1.0
@@ -1351,29 +1340,6 @@ class TestEgocentricObservation:
             [make_player("me", 400, 400, team=1), make_player("op", 500, 400)]
         )
         assert layout.player(builder.build(state, "me", 0.0), 0, "teammate") == 0.0
-
-    @pytest.mark.parametrize(
-        ("now_ms", "active", "rel_y"),
-        [
-            (3000.0, 0.0, 0.0),  # announced, not yet rising
-            (4000.0, 1.0, 240 / ROOM),  # at fromY
-            (14000.0, 1.0, -100 / ROOM),  # half way, above the player
-            (40000.0, 1.0, -440 / ROOM),  # at toY
-        ],
-    )
-    def test_lava(
-        self,
-        builder: EgocentricObservationBuilder,
-        layout: Layout,
-        now_ms: float,
-        active: float,
-        rel_y: float,
-    ) -> None:
-        lava = LavaInfo(startMs=4000, endMs=24000, fromY=640, toY=-40)
-        state = make_state([make_player("me", 400, 400)], lava=lava)
-        obs = builder.build(state, "me", now_ms)
-        assert layout.own(obs, "lava_active") == active
-        assert layout.own(obs, "lava_rel_y") == pytest.approx(rel_y)
 
     def test_previous_controls_encoded(
         self, builder: EgocentricObservationBuilder, layout: Layout

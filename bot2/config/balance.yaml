@@ -23,10 +23,9 @@ tolerance: 0.05              # each band is its target ± this, inside [0, 1]
 
 episodes: 3584               # per pairing, half with each bot as the agent; even
 
-# The scenarios the pairings play; every map, with and without sudden
-# death, by default.
-scenarios:
-  sudden_death: either
+# The scenarios the pairings play: every map by default, or those listed, such as
+# {maps: [default]}.
+scenarios: {}
 
 num_envs: 16                 # rooms each map's eval env plays at once
 max_episode_steps: 750       # server steps before an episode is a draw

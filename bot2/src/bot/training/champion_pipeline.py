@@ -56,6 +56,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from bot.atomic_file import move_into_place, read_text, replace_text
 from bot.models import DEFAULT_TICKS_PER_STEP, MAX_TICKS_PER_STEP
+from bot.models.room_settings import ROOM_SETTING_FIELDS
 from bot.models.scenarios import ScenarioSpec
 from bot.training.champion_gate import MAX_PREVIOUS, GateConfig
 from bot.training.lineups.seats import (
@@ -66,7 +67,6 @@ from bot.training.lineups.seats import (
     STATIONARY,
 )
 from bot.training.lineups.spec import (
-    SCENARIO_REPLACES,
     LineupSpec,
     LineupSpecError,
     SpecFile,
@@ -120,7 +120,7 @@ TEMPLATE_SET_BY_PIPELINE: tuple[str, ...] = (
     "stop_step",
     "scenarios",
     "recipe",
-    *SCENARIO_REPLACES,
+    *ROOM_SETTING_FIELDS,
 )
 """The lineup spec fields the pipeline sets for each run, refused in its template."""
 

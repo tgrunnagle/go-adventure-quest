@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -15,7 +14,7 @@ import (
 )
 
 // setRole makes a person a spectator or a player, which must change its role.
-func (m *matchTest) setRole(id string, isSpectator bool) {
+func (m *roomTest) setRole(id string, isSpectator bool) {
 	m.t.Helper()
 	if !m.room.setSpectator(id, isSpectator) {
 		m.t.Fatalf("setSpectator(%q, %v) changed nothing", id, isSpectator)
@@ -23,106 +22,15 @@ func (m *matchTest) setRole(id string, isSpectator bool) {
 }
 
 // assertNoObject checks that a person has no player object.
-func (m *matchTest) assertNoObject(id string) {
+func (m *roomTest) assertNoObject(id string) {
 	m.t.Helper()
 	if object, _ := m.room.ObjectManager.GetObject(id); object != nil {
 		m.t.Errorf("%s has a player object, want none", id)
 	}
 }
 
-// threeInPhase returns a match to roundsToWin between "killer", "victim" and "third", in phase.
-// The killer won every round that is over.
-func threeInPhase(t *testing.T, phase types.MatchPhase, roundsToWin int) *matchTest {
-	t.Helper()
-	room, clock := newManualClockRoom(t, nil, WithRounds(roundsToWin), withWallClock(newWallClock().Now))
-	room.setGameMaster("killer")
-	m := &matchTest{t: t, room: room, clock: clock}
-	m.join("third")
-	if phase == types.MatchPhaseWaiting {
-		return m
-	}
-	m.tick(0)
-	if phase == types.MatchPhaseCountdown {
-		return m
-	}
-	m.playRound(1)
-	if phase == types.MatchPhasePlaying {
-		return m
-	}
-	m.kill("killer", "victim")
-	m.kill("killer", "third")
-	if phase == types.MatchPhasePaused {
-		if err := room.pauseMatch("killer"); err != nil {
-			t.Fatalf("pausing at the end of the match: %v", err)
-		}
-	}
-	m.assertPhase(phase, 1)
-	return m
-}
-
-// no e2e because it needs an exact clock for every phase; spectate.spec.js shows a match that a
-// switch ends.
-func TestSetSpectator_Match(t *testing.T) {
-	t.Parallel()
-	t.Run("the match goes on between the two others", func(t *testing.T) {
-		t.Parallel()
-		tests := []struct {
-			phase             types.MatchPhase
-			roundsToWin       int
-			round, killerWins int
-			victimDead        bool
-		}{
-			{phase: types.MatchPhaseWaiting, roundsToWin: 3},
-			{phase: types.MatchPhaseCountdown, roundsToWin: 3, round: 1},
-			{phase: types.MatchPhasePlaying, roundsToWin: 3, round: 1},
-			{phase: types.MatchPhaseRoundOver, roundsToWin: 3, round: 1, killerWins: 1, victimDead: true},
-			{phase: types.MatchPhaseMatchOver, roundsToWin: 1, round: 1, killerWins: 1, victimDead: true},
-			{phase: types.MatchPhasePaused, roundsToWin: 1, round: 1, killerWins: 1, victimDead: true},
-		}
-		for _, tt := range tests {
-			t.Run(string(tt.phase), func(t *testing.T) {
-				t.Parallel()
-				m := threeInPhase(t, tt.phase, tt.roundsToWin)
-
-				m.setRole("third", true)
-				m.assertPhase(tt.phase, tt.round)
-				m.tick(0)
-				if tt.phase == types.MatchPhaseWaiting {
-					// The two others are enough for the match to start
-					m.assertPhase(types.MatchPhaseCountdown, 1)
-				} else {
-					m.assertPhase(tt.phase, tt.round)
-				}
-				m.assertNoObject("third")
-				m.assertScores(
-					types.MatchScore{PlayerID: "killer", Name: "killer", Wins: tt.killerWins},
-					types.MatchScore{PlayerID: "victim", Name: "victim"},
-				)
-				m.assertDead("killer", false)
-				m.assertDead("victim", tt.victimDead)
-				if tt.phase == types.MatchPhasePlaying {
-					// The round ends when one of the two is left
-					m.kill("killer", "victim")
-					m.assertPhase(types.MatchPhaseRoundOver, 1)
-					m.assertWinner("killer")
-				}
-			})
-		}
-	})
-
-	for _, phase := range []types.MatchPhase{types.MatchPhaseCountdown, types.MatchPhasePlaying} {
-		t.Run("the last opponent switches in "+string(phase), func(t *testing.T) {
-			t.Parallel()
-			m := matchInPhase(t, phase)
-			m.setRole("victim", true)
-			m.assertPhase(types.MatchPhaseMatchOver, 1)
-			m.assertWinner("killer")
-		})
-	}
-}
-
-// no e2e because it takes 16 people and a dead player's vote.
-func TestSetSpectator_KeepsPlaceDropsVote(t *testing.T) {
+// no e2e because it takes 16 people.
+func TestSetSpectator_KeepsPlace(t *testing.T) {
 	t.Parallel()
 	t.Run("who spectates counts among the 16", func(t *testing.T) {
 		t.Parallel()
@@ -158,7 +66,7 @@ func TestSetSpectator_BackToPlayer(t *testing.T) {
 	t.Run("free play", func(t *testing.T) {
 		t.Parallel()
 		room, clock := newManualClockRoom(t, nil)
-		m := &matchTest{t: t, room: room, clock: clock}
+		m := &roomTest{t: t, room: room, clock: clock}
 		m.kill("victim", "killer")
 		m.tick(constants.PlayerRespawnTimeSec * time.Second)
 		m.kill("killer", "victim")
@@ -183,60 +91,6 @@ func TestSetSpectator_BackToPlayer(t *testing.T) {
 		if dx := stateNumber(t, roomPlayer(t, room, "killer"), constants.StateDx); dx != 0 {
 			t.Errorf("dx = %v after the spawn, want 0 with no key held", dx)
 		}
-	})
-
-	for _, tt := range []struct {
-		phase       types.MatchPhase
-		roundsToWin int
-		// round is the round in which the player lives again
-		round int
-	}{
-		{types.MatchPhaseCountdown, 3, 2},
-		{types.MatchPhasePlaying, 3, 2},
-		{types.MatchPhaseRoundOver, 3, 2},
-		{types.MatchPhaseMatchOver, 1, 1},
-	} {
-		t.Run("match in "+string(tt.phase), func(t *testing.T) {
-			t.Parallel()
-			m := threeInPhase(t, tt.phase, tt.roundsToWin)
-			// The switch is of the player who has the wins and the kills
-			m.setRole("killer", true)
-			m.setRole("killer", false)
-			m.assertPhase(tt.phase, 1)
-			m.assertDead("killer", true)
-			assertStats(t, m.room, "killer", PlayerStats{})
-			if wins := m.room.match.wins["killer"]; wins != 0 {
-				t.Errorf("%d wins, want 0", wins)
-			}
-
-			if tt.phase == types.MatchPhaseCountdown {
-				m.playRound(1)
-				m.assertDead("killer", true)
-			}
-			if m.room.match.phase == types.MatchPhasePlaying {
-				// The dead do not count for the round, nor respawn in it
-				m.tick(constants.PlayerRespawnTimeSec * time.Second)
-				m.assertDead("killer", true)
-				m.kill("victim", "third")
-				m.assertPhase(types.MatchPhaseRoundOver, 1)
-			}
-			m.assertDead("killer", true)
-			m.tick(matchOverTime)
-			m.assertPhase(types.MatchPhaseCountdown, tt.round)
-			m.assertDead("killer", false)
-		})
-	}
-
-	t.Run("match that waits for players", func(t *testing.T) {
-		t.Parallel()
-		m := matchInPhase(t, types.MatchPhaseWaiting)
-		m.setRole("killer", true)
-		m.tick(testTickInterval)
-		m.assertPhase(types.MatchPhaseWaiting, 0)
-		m.setRole("killer", false)
-		m.assertDead("killer", false)
-		m.tick(testTickInterval)
-		m.assertPhase(types.MatchPhaseCountdown, 1)
 	})
 
 }
@@ -385,79 +239,40 @@ func TestSetSpectator_SendsUpdates(t *testing.T) {
 func TestSetSpectator_GameMasterKeepsRights(t *testing.T) {
 	t.Parallel()
 	st := newSIEMTest(t)
-	created, room := st.create(CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "default", RoundsToWin: 3})
+	created, room := st.create(freePlayRequest)
 	second := joinRoom(t, st.server, created, "second", false)
-	third := joinRoom(t, st.server, created, "third", false)
 	client := st.connect(room, created.PlayerID, created.PlayerToken)
 	st.connect(room, second.PlayerID, second.PlayerToken)
-	st.connect(room, third.PlayerID, third.PlayerToken)
-	path := "/api/rooms/" + room.ID
-	post := func(action string) {
-		t.Helper()
-		if status, message := st.doRaw(http.MethodPost, path+"/"+action, created.PlayerToken, nil); status != http.StatusOK {
-			t.Fatalf("%s: status %d with error %q, want 200", action, status, message)
-		}
-	}
-	phase := func() types.MatchPhase {
-		room.simLock.Lock()
-		defer room.simLock.Unlock()
-		return room.match.phase
-	}
-	endMatch := func() {
-		room.simLock.Lock()
-		defer room.simLock.Unlock()
-		room.match.enter(types.MatchPhaseMatchOver, room.clock.Now())
-	}
 	switchTo := func(isSpectator bool) {
 		t.Helper()
 		client.send("SetSpectator", roleRequest(isSpectator))
 		waitUntil(t, "the role has changed", func() bool { return room.isSpectator(created.PlayerID) == isSpectator })
 	}
 
-	// A pause that is held stays at both switches
-	endMatch()
-	post("pause")
 	for _, isSpectator := range []bool{true, false, true} {
 		switchTo(isSpectator)
-		if got := phase(); got != types.MatchPhasePaused {
-			t.Fatalf("phase %s after the switch, want paused", got)
-		}
 		if got := room.GameMasterID(); got != created.PlayerID {
 			t.Fatalf("game master %q after the switch, want %q", got, created.PlayerID)
 		}
 	}
 
-	// As a spectator it changes the settings, and resumes and pauses
-	settings := roomSettings(room)
-	settings.RoundsToWin = 5
-	body, err := json.Marshal(settings)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if status, message := st.doRaw(http.MethodPut, path+"/settings", created.PlayerToken, body); status != http.StatusOK {
+	// As a spectator it changes the settings
+	body := []byte(`{"roomName": "renamed"}`)
+	if status, message := st.doRaw(http.MethodPut, "/api/rooms/"+room.ID+"/settings", created.PlayerToken, body); status != http.StatusOK {
 		t.Fatalf("settings: status %d with error %q, want 200", status, message)
 	}
-	if got := roomSettings(room).RoundsToWin; got != 5 {
-		t.Errorf("rounds to win %d, want 5", got)
-	}
-	post("resume")
-	if got := phase(); got == types.MatchPhasePaused {
-		t.Error("the match is still paused after the resume")
-	}
-	endMatch()
-	post("pause")
-	if got := phase(); got != types.MatchPhasePaused {
-		t.Errorf("phase %s after the pause, want paused", got)
+	if got := room.RoomName(); got != "renamed" {
+		t.Errorf("the room is named %q, want %q", got, "renamed")
 	}
 }
 
-// Switches race ticks that start rounds, joins, exits and the updates sent to connections. Run
+// Switches race ticks that respawn players, joins, exits and the updates sent to connections. Run
 // under the race detector (task be:test:race).
 func TestSetSpectator_Concurrent(t *testing.T) {
 	t.Parallel()
 	for range 5 {
 		st := newSIEMTest(t)
-		room, clock := newManualClockRoom(t, nil, WithRounds(2), withWallClock(newWallClock().Now))
+		room, clock := newManualClockRoom(t, nil, withWallClock(newWallClock().Now))
 		room.setGameMaster("killer")
 		st.server.roomManager.AddGameRoom(room)
 		for _, id := range []string{"killer", "victim"} {
@@ -480,7 +295,7 @@ func TestSetSpectator_Concurrent(t *testing.T) {
 		runConcurrently(8, func(i int) {
 			switch i {
 			case 0:
-				// Each tick moves on half a second, so rounds end and new ones start
+				// Each tick moves on half a second, so players respawn
 				for range 300 {
 					clock.Advance(500 * time.Millisecond)
 					applyEvent(room, roomTick(room))

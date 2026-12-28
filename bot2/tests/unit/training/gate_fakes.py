@@ -16,8 +16,8 @@ from bot.training.policy_rollout import PolicyEvaluation
 from tests.unit.fake_training_server import MAPS
 
 GATE_EPISODES = 64
-"""The episodes of every opponent cell of `small_gate`: enough that a side of a
-switch, which counts half of them, can pass at 0.50."""
+"""The episodes of every opponent cell of `small_gate`: enough that one map
+of two, which counts half of them, can pass at 0.50."""
 
 
 def small_gate(**overrides: Any) -> dict[str, Any]:

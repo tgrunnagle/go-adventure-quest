@@ -20,8 +20,8 @@
 | Scope | Lock | Location | Protects |
 |-------|------|----------|----------|
 | Server | `serverLock` | [server.go](../../../backend/pkg/server/server.go) | Connection maps, activity tracking |
-| Room | `simLock` | [game_room.go](../../../backend/pkg/server/game_room.go) | The room's simulation: one event, reset, join, leave or state read at a time. Also its match, the pointer included, as the mode can change, its settings, its pending settings, its name and every other field of `GameRoom` whose comment says `simLock` guards it, such as `teams`, `nextRoundMap` and `updateSeq`. `IsSpectator` of a person in the room is written with both this lock and `LockObject` held, and read with either |
-| Room | `LockObject` | [game_room.go](../../../backend/pkg/server/game_room.go) | Player list and the connections of its players, the number of the last list of spectators, stats, kill count, episode and training start time, and the [game master](match-settings.md#game-master) |
+| Room | `simLock` | [game_room.go](../../../backend/pkg/server/game_room.go) | The room's simulation: one event, reset, join, leave or state read at a time. Also its name and every other field of `GameRoom` whose comment says `simLock` guards it, such as `updateSeq`. `IsSpectator` of a person in the room is written with both this lock and `LockObject` held, and read with either |
+| Room | `LockObject` | [game_room.go](../../../backend/pkg/server/game_room.go) | Player list and the connections of its players, the number of the last list of spectators, stats, kill count, episode and training start time, and the [game master](game-master.md#game-master) |
 | Stepped room | `stepLock` | [game_room.go](../../../backend/pkg/server/game_room.go) | One step at a time per stepped room |
 | Room spawn random | `lockedRand.mu` | [game_room.go](../../../backend/pkg/server/game_room.go) | Per-room random source (`*rand.Rand` is not concurrency-safe) |
 | Spectator throttling | `SpectatorThrottler.mu` | [game_room.go](../../../backend/pkg/server/game_room.go) | The time of the last spectator update |
@@ -38,13 +38,11 @@ changes the room's simulation. The ticks and inputs of a wall-clock room arrive 
 goroutines, and these hold the lock from start to end:
 - Handling an event with everything it raises and counts (`applyEvent` in
   [message_handlers.go](../../../backend/pkg/server/message_handlers.go)), so two ticks never work
-  on the same arrow. In a match room the change of phase that follows a tick belongs to it, so a
-  round ends once and no arrow outlives it.
-- A reset (`reset`), a join (`AddPlayer`) and a leave (`RemovePlayer`), with the win it may give in
-  a match. A [role switch](rooms.md#role-switch) (`setSpectator`) too, and the game master's actions
-  with their checks: a change of settings (`changeSettings`), a pause (`pauseMatch`), a resume
-  (`resumeMatch`), and a reset in free play (`resetFreePlay`). An event is applied before a reset or
-  after it, never across it, so no arrow from before a reset survives it.
+  on the same arrow.
+- A reset (`reset`), a join (`AddPlayer`) and a leave (`RemovePlayer`). A [role
+  switch](rooms.md#role-switch) (`setSpectator`) too, and a rename by the game master with its check
+  (`rename`). An event is applied before a reset or after it, never across it, so no arrow from
+  before a reset survives it.
 - Reading the states that go into an update and taking its `seq`: `eventUpdate` applies an event and
   reads the states it changed in one hold, `fullUpdate` reads all of them. `/state` and
   `/api/training/step` read theirs under it too (`getTimedObjectStatesFor`, `getSteppedState`), and
@@ -169,8 +167,7 @@ found".
   list per owner, by the owner's address, and never the pod's own rooms.
 - **Room list**: the IDs and codes of all rooms one owner holds at one moment. It is always
   complete, so a room that is missing from a newer list is closed.
-- **Round**: one exchange, in which a pod copies the directory of one other pod. A match has rounds
-  too, so this one is a "directory round" where both could be meant.
+- **Round**: one exchange, in which a pod copies the directory of one other pod.
 
 **Rounds:** 2 s after a round has ended the next one starts (`StartDirectoryRounds`, which `main`
 calls). The pod resolves the peers, chooses one at random and copies its answer to `GET

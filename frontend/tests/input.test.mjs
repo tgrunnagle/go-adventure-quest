@@ -60,9 +60,9 @@ test('keys belong to the page once the canvas is gone', async (t) => {
 
 test('keys typed into a text field of the game page are not sent, and space is typed', async (t) => {
     const { press, release, sent } = await loadGameWithInput(t);
-    // A text field matches the selector of fields that take text, a checkbox does not
-    const textField = { closest: (selector) => (selector.includes('input:not([type="checkbox"])') ? {} : null) };
-    const checkbox = { closest: () => null };
+    // A text field matches the selector of fields that take text, another control does not
+    const textField = { closest: (selector) => (selector === 'input, textarea' ? {} : null) };
+    const button = { closest: () => null };
 
     assert.equal(press(' ', { target: textField }), false, 'the space is typed');
     press('d', { target: textField });
@@ -70,48 +70,37 @@ test('keys typed into a text field of the game page are not sent, and space is t
     release(' ', { target: textField });
     assert.deepEqual(sent(), []);
 
-    press('d', { target: checkbox });
-    assert.deepEqual(sent(), [keyMessage('D', true)], 'a checkbox does not take the key');
+    press('d', { target: button });
+    assert.deepEqual(sent(), [keyMessage('D', true)], 'a button does not take the key');
 });
 
-test('a new round presses the held move keys again', async (t) => {
+// The server accepts the player again, as after a dropped connection
+const receiveRejoin = (game) => game.handleMessage({
+    data: JSON.stringify({ type: 'RejoinGameResponse', payload: { success: true, playerId: PLAYER_ID } }),
+});
+
+test('a rejoin presses the held move keys again', async (t) => {
     const { game, press, release, sent } = await loadGameWithInput(t);
-    let seq = 0;
-    const receive = (phase, round, messageSeq = ++seq) => {
-        const payload = { seq: messageSeq, objectStates: {}, match: { phase, round, roundsToWin: 3, winnerId: '', winnerName: '', scores: [] } };
-        game.handleMessage({ data: JSON.stringify({ type: 'GameState', payload }) });
+    const rejoin = () => {
+        receiveRejoin(game);
         return sent();
     };
-    const countdown = (round) => receive('countdown', round);
 
-    receive('waiting', 0);
-    press('d');
-    press('w');
-    press('s');
-    press(' ');
+    ['d', 'w', 's', ' '].forEach(key => press(key));
     sent();
-    assert.deepEqual(countdown(1), [keyMessage('D', true)], 'W, S and Space act when pressed, not while held');
-    assert.deepEqual(countdown(1), [], 'only as the countdown starts');
-    assert.deepEqual(receive('playing', 1), [], 'not as the players can move');
-    assert.deepEqual(receive('round_over', 1), []);
-
+    assert.deepEqual(rejoin(), [keyMessage('D', true)], 'W, S and Space act when pressed, not while held');
     press('a');
     sent();
-    assert.deepEqual(countdown(2), [keyMessage('D', true), keyMessage('A', true)], 'the last pressed one last');
+    assert.deepEqual(rejoin(), [keyMessage('D', true), keyMessage('A', true)], 'the last pressed one last');
     release('d');
     press('d');
     sent();
-    assert.deepEqual(countdown(3), [keyMessage('A', true), keyMessage('D', true)], 'also if the end of the round was missed');
-    assert.deepEqual(receive('countdown', 2, seq - 1), [], 'a late message starts no round');
+    assert.deepEqual(rejoin(), [keyMessage('A', true), keyMessage('D', true)]);
 
     release('a');
     release('d');
     sent();
-    receive('match_over', 3);
-    assert.deepEqual(countdown(1), [], 'W, S and Space alone send nothing');
-
-    game.handleMessage({ data: JSON.stringify({ type: 'GameState', payload: { seq: ++seq, objectStates: {} } }) });
-    assert.deepEqual(sent(), []);
+    assert.deepEqual(rejoin(), [], 'W, S and Space alone send nothing');
 });
 
 test('space sends the newest aim first', async (t) => {
@@ -213,20 +202,19 @@ test('the changes of one frame go out in order', async (t) => {
     ]);
 });
 
-test('a new round presses the held pad direction again', async (t) => {
+test('a rejoin presses the held pad direction again', async (t) => {
     const { game, press, padFrame, sent } = await loadGameWithInput(t);
-    const enter = (seq, phase, round) => {
-        receive(game, { seq, objectStates: {}, match: { phase, round, roundsToWin: 3, winnerId: '', winnerName: '', scores: [] } });
+    const rejoin = () => {
+        receiveRejoin(game);
         return sent();
     };
     padFrame({});
     padFrame({ axes: { 0: 1, 1: 1 }, buttons: { 0: 1, 2: 1 } });
     sent();
-    assert.deepEqual(enter(1, 'countdown', 1), [keyMessage('D', true)], 'S, W and SPACE act when pressed, not while held');
-    assert.deepEqual(enter(2, 'playing', 1), [], 'only as the countdown starts');
+    assert.deepEqual(rejoin(), [keyMessage('D', true)], 'S, W and SPACE act when pressed, not while held');
 
     press('d');
-    assert.deepEqual(enter(3, 'countdown', 2), [keyMessage('D', true)], 'once for both devices');
+    assert.deepEqual(rejoin(), [keyMessage('D', true)], 'once for both devices');
 });
 
 test('a pad without a player or canvas sends nothing', async (t) => {

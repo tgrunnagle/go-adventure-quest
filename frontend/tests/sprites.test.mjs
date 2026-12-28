@@ -136,17 +136,17 @@ const block = (column, row, width, height) => {
 test('tops only on exposed cells across blocks', () => {
     // Four cells wide, with a narrower block on its middle two
     const blocks = [block(2, 5, 4, 2), block(3, 4, 2, 1)];
-    const tiles = tileCells(blocks.flatMap(({ serverState }) => gridCells(serverState.pts)), 'frost');
+    const tiles = tileCells(blocks.flatMap(({ serverState }) => gridCells(serverState.pts)), 'meadow');
 
     const cellsOf = (pattern) => tiles.filter(({ frame }) => pattern.test(frame)).map(({ column, row }) => [column, row]);
-    assert.deepEqual(cellsOf(/^frostTop[01]$/), [[2, 5], [5, 5], [3, 4], [4, 4]]);
-    assert.equal(cellsOf(/^frostFill[012]$/).length, 6);
+    assert.deepEqual(cellsOf(/^meadowTop[01]$/), [[2, 5], [5, 5], [3, 4], [4, 4]]);
+    assert.equal(cellsOf(/^meadowFill[012]$/).length, 6);
 });
 
 test('decorations stand on and hang from blocks, in free cells only, the same every time', () => {
     // A floor, a ceiling, and a pillar between them
     const cells = [block(0, 29, 40, 1), block(0, 0, 40, 1), block(10, 1, 2, 28)].flatMap(({ serverState }) => gridCells(serverState.pts));
-    const tiles = tileCells(cells, 'cavern');
+    const tiles = tileCells(cells, 'meadow');
     const filled = new Set(cells.map(String));
     const isFilled = (column, row) => filled.has(String([column, row]));
 
@@ -156,7 +156,7 @@ test('decorations stand on and hang from blocks, in free cells only, the same ev
     plants.forEach(({ column, row }) => assert.ok(!isFilled(column, row) && isFilled(column, row + 1)));
     hanging.forEach(({ column, row }) => assert.ok(!isFilled(column, row) && isFilled(column, row - 1)));
     assert.equal(tiles.length, cells.length + plants.length + hanging.length);
-    assert.deepEqual(tileCells(cells, 'cavern'), tiles);
+    assert.deepEqual(tileCells(cells, 'meadow'), tiles);
 });
 
 test('the block layer redraws only when blocks change', () => {
@@ -180,11 +180,11 @@ test('the block layer redraws only when blocks change', () => {
     loadSheets('tiles');
     assert.equal(redraw({ blocks: [ground], width: 1000 }), true, 'the tile sheet loaded');
     assert.equal(redraw({ blocks: [ground], width: 1000 }), false);
-    layer.setTheme('desert');
+    layer.setTheme('meadow');
     assert.equal(redraw({ blocks: [ground], width: 1000 }), true, 'a new theme');
-    loadSheets(backdropSheet('castle'));
-    assert.equal(redraw({ blocks: [ground], width: 1000 }), false, 'the backdrop of another theme loaded');
-    loadSheets(backdropSheet('desert'));
+    loadSheets('archery');
+    assert.equal(redraw({ blocks: [ground], width: 1000 }), false, 'a sheet that the layer does not draw loaded');
+    loadSheets(backdropSheet('meadow'));
     assert.equal(redraw({ blocks: [ground], width: 1000 }), true, 'the backdrop loaded');
     assert.equal(canvases.length, 1);
 });

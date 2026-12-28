@@ -29,8 +29,8 @@ test('a rejoin sets the theme of the room, and leaving forgets it', async (t) =>
     const { default: game } = await import('../public/GameModule.js');
     const { blockLayer } = game.gameStateManager;
 
-    game.handleMessage({ data: JSON.stringify(rejoined(true, 'cavern')) });
-    assert.equal(blockLayer.theme, 'cavern');
+    game.handleMessage({ data: JSON.stringify(rejoined(true, 'meadow')) });
+    assert.equal(blockLayer.theme, 'meadow');
     game.cleanupGame();
     assert.equal(blockLayer.theme, null);
 });
@@ -109,6 +109,25 @@ test('the newest full update says whether this person spectates', async (t) => {
 
     game.cleanupGame();
     assert.equal(game.isSpectator, null, 'leaving forgets it');
+});
+
+test('the page hears of new settings, once each', async (t) => {
+    installFakeBrowser();
+    t.mock.method(console, 'log', () => {});
+    const { default: game } = await import('../public/GameModule.js');
+    const heard = [];
+    game.options.onSettingsChange = (settings) => heard.push(settings);
+    const update = (seq, fullUpdate, settings) => game.handleGameStateUpdate({
+        seq, fullUpdate, settings, objectStates: fullUpdate ? statesById(playerState('p1')) : {},
+    });
+    update(1, true, { roomName: 'Dawn' });
+    update(2, false);
+    update(3, true, { roomName: 'Dawn' });
+    update(4, true, { roomName: 'Dusk' });
+    assert.deepEqual(heard, [{ roomName: 'Dawn' }, { roomName: 'Dusk' }]);
+    game.cleanupGame();
+    assert.equal(heard.at(-1), null);
+    assert.equal(heard.length, 3);
 });
 
 test('a switch of the role asks for the other one', async (t) => {

@@ -36,7 +36,7 @@ from bot.models import (
     GameState,
     PlayerState,
     RoomSettings,
-    ScenarioSettings,
+    ScenarioSpec,
 )
 from bot.models.constants import DEFAULT_TICKS_PER_STEP, TICK_MS
 from bot.observation.egocentric import OWN_FEATURES
@@ -836,29 +836,32 @@ class TestSteppedRoomCatch:
                 assert agent.catch_cooldown_until <= state["simTimeMs"]
 
 
-EPISODE_MS = 60_000
-"""How long the lava test steps a room after its reset."""
+BLOCK_STEPS = 50
+"""How many steps the block test plays after the reset."""
 
 
 @pytest.mark.integration
-class TestSteppedRoomLava:
-    """Lava in a stepped room (#421 AC2.7)."""
+class TestSteppedRoomBlocks:
+    """The map's blocks in a stepped room (#421)."""
 
     @requires_server
-    def test_lava_reaches_the_step_results(self, server_url: str) -> None:
-        """Step a room with sudden death from reset to 60 s: the raw responses carry
-        the lava on every step, and the map's blocks on the reset step only."""
+    def test_blocks_are_in_the_reset_step_only(self, server_url: str) -> None:
+        """The raw response of a reset carries the map's blocks, and those of the
+        steps after it do not."""
+
+        def object_types(state: dict[str, Any]) -> set[str]:
+            return {o["objectType"] for o in state["objectStates"].values() if o}
+
         with httpx.Client(base_url=server_url, timeout=10.0) as http:
             created = http.post(
                 "/api/createGame",
                 json={
                     "playerName": "Stander",
-                    "roomName": unique_room_name("Lava"),
-                    "mapType": "hourglass",
+                    "roomName": unique_room_name("Blocks"),
+                    "mapType": "default",
                     "trainingMode": True,
                     "stepped": True,
                     "seed": 0,
-                    "suddenDeath": True,
                 },
             ).json()
             assert created["success"], f"createGame failed: {created}"
@@ -866,30 +869,12 @@ class TestSteppedRoomLava:
                 http, created["roomId"], created["playerToken"], [created["playerId"]]
             )
             try:
-                self._check_lava(room)
+                assert object_types(room.reset(seed=0)) == {"player", "block"}
+                for _ in range(BLOCK_STEPS):
+                    state = room.step(None, ticks=DEFAULT_TICKS_PER_STEP)
+                    assert object_types(state) == {"player"}
             finally:
                 room._send({"close": True}, ticks=1)
-
-    @staticmethod
-    def _check_lava(room: _SteppedRoom) -> None:
-        def object_types(state: dict[str, Any]) -> set[str]:
-            return {o["objectType"] for o in state["objectStates"].values() if o}
-
-        state = room.reset(seed=0)
-        reset_ms = state["simTimeMs"]
-        assert object_types(state) == {"player", "block"}
-        while state["simTimeMs"] - reset_ms < EPISODE_MS:
-            state = room.step(None, ticks=DEFAULT_TICKS_PER_STEP)
-            assert "block" not in object_types(state)
-            lava = state.get("lava")
-            assert lava, f"a step at {state['simTimeMs'] - reset_ms} ms has no lava"
-            assert lava["startMs"] == reset_ms + 40_000
-            assert lava["endMs"] == reset_ms + 60_000
-
-
-LAVA_ENVS = 4
-LAVA_MAX_EPISODES = 40
-"""Episodes the env test plays at most before it gives up on a death in the lava."""
 
 
 @pytest.mark.integration
@@ -897,42 +882,33 @@ class TestSteppedEnvRoomSettings:
     """A run's room settings, through the environment (#423 AC4.1)."""
 
     @requires_server
-    def test_lava_reaches_the_states(self, server_url: str) -> None:
-        """Step 4 rooms with the lava 10 s after each reset, through whole one-life
-        episodes in which everybody stands still. Every state holds the lava and the
-        map's blocks, and the agent's deaths in the lava, which nobody is credited
-        with, end episodes with cause other."""
+    def test_map_reaches_the_states(self, server_url: str) -> None:
+        """Rooms created with the settings' map hold its blocks in every state, and
+        their episodes name it, across an episode's end."""
         env = SteppedVecEnv(
-            num_envs=LAVA_ENVS,
+            num_envs=2,
             http_url=server_url,
             seed=0,
-            room_settings=RoomSettings(
-                map_types=["hourglass"],
-                sudden_death=True,
-                lava_delay_sec=10,
-            ),
-            termination_config=TerminationConfig.one_life(max_timesteps=750),
+            room_settings=RoomSettings(map_types=["default"]),
+            termination_config=TerminationConfig.one_life(max_timesteps=20),
             room_name_prefix=unique_room_name("RoomSettings"),
         )
+        idle = np.array([Controls().to_action()] * 2, dtype=np.int64)
         episodes: list[dict[str, Any]] = []
-        idle = np.array([Controls().to_action()] * LAVA_ENVS, dtype=np.int64)
         try:
             env.reset()
-            while len(episodes) < LAVA_MAX_EPISODES and not any(
-                e["cause"] == "other" for e in episodes
-            ):
+            blocks = [dict(env.game_state(i).blocks) for i in range(2)]
+            assert all(blocks)
+            for _ in range(50):
                 _, _, dones, infos = env.step(idle)
-                for i in range(LAVA_ENVS):
-                    state = env.game_state(i)
-                    assert state.lava is not None
-                    assert state.blocks
+                for i in range(2):
+                    assert len(env.game_state(i).blocks) == len(blocks[i])
                     if dones[i]:
                         episodes.append(infos[i]["episode"])
         finally:
             env.close()
-
-        causes = [(e["outcome"], e["cause"]) for e in episodes]
-        assert ("loss", "other") in causes, causes
+        assert len(episodes) >= 4
+        assert all(e["scenario"] == {"map": "default"} for e in episodes)
 
 
 SCENARIO_ENVS = 4
@@ -948,13 +924,13 @@ class TestSteppedEnvScenarios:
     @requires_server
     def test_rooms_recreated_with_each_card(self, server_url: str) -> None:
         """Step 4 rooms that take a new card after every episode, through 8
-        episodes: they span at least 2 maps, each episode is played in a new
+        episodes: they play the server's maps, each episode is played in a new
         room, and the server never holds more than 4 of the env's rooms."""
         env = SteppedVecEnv(
             num_envs=SCENARIO_ENVS,
             http_url=server_url,
             seed=0,
-            scenarios=ScenarioSettings(),
+            scenarios=ScenarioSpec(),
             scenario_episodes=1,
             termination_config=TerminationConfig.one_life(
                 max_timesteps=SCENARIO_EPISODE_STEPS
@@ -976,11 +952,12 @@ class TestSteppedEnvScenarios:
                 assert len(held) <= SCENARIO_ENVS, (
                     f"the server holds {len(held)} of the env's rooms"
                 )
+            server_maps = set(env.map_types())
         finally:
             env.close()
         assert not created & _training_room_ids(server_url)
 
         maps = {episode["scenario"]["map"] for episode in episodes}
-        assert len(maps) >= 2, maps
+        assert maps == server_maps
         # Every episode after a room's first was played in a room of its own.
         assert len(created) >= SCENARIO_ENVS + len(episodes)

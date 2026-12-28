@@ -199,7 +199,6 @@ func TestCleanup_OnlyBots_RoomRemoved(t *testing.T) {
 // unless it is a training room, and bots do not.
 func TestCleanup_ConnectedPerson_RoomStays(t *testing.T) {
 	t.Parallel()
-	match := CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "default", RoundsToWin: 3}
 	training := CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "default", TrainingMode: true}
 	tests := []struct {
 		name string
@@ -211,7 +210,6 @@ func TestCleanup_ConnectedPerson_RoomStays(t *testing.T) {
 		timeout time.Duration
 	}{
 		{name: "spectator of bots in free play", req: freePlayRequest, bots: 2, spectator: true, timeout: 4 * time.Hour},
-		{name: "spectator of bots in a match", req: match, bots: 2, spectator: true, timeout: 4 * time.Hour},
 		{name: "idle player", req: freePlayRequest, timeout: 4 * time.Hour},
 		{name: "spectator of a training room", req: training, spectator: true, timeout: 10 * time.Minute},
 	}
@@ -253,7 +251,6 @@ func TestCleanup_ConnectedPerson_RoomStays(t *testing.T) {
 // not, unless its client may drive it over HTTP alone.
 func TestCleanup_Unattended_RoomRemoved(t *testing.T) {
 	t.Parallel()
-	match := CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "default", RoundsToWin: 3}
 	training := CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "default", TrainingMode: true}
 	tests := []struct {
 		name string
@@ -264,7 +261,6 @@ func TestCleanup_Unattended_RoomRemoved(t *testing.T) {
 		stays                        bool
 	}{
 		{name: "bots, person gone", req: freePlayRequest, bots: 2},
-		{name: "bots, person gone from a match", req: match, bots: 2},
 		{name: "no bots, person gone", req: freePlayRequest},
 		{name: "person still connected", req: freePlayRequest, bots: 2, creatorStays: true, stays: true},
 		{name: "spectator still connected", req: freePlayRequest, bots: 2, spectatorStays: true, stays: true},

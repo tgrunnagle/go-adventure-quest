@@ -75,17 +75,9 @@ func (s *Server) routeRoomRequest(w http.ResponseWriter, r *http.Request) {
 		s.HandleGetRoomStats(w, r)
 		return
 	}
-	// The game master's endpoints: /api/rooms/{roomId}/settings, /pause and /resume
+	// The game master's settings endpoint: /api/rooms/{roomId}/settings
 	if strings.HasSuffix(r.URL.Path, settingsPathSuffix) {
 		s.HandleChangeSettings(w, r)
-		return
-	}
-	if strings.HasSuffix(r.URL.Path, pausePathSuffix) {
-		s.HandlePauseMatch(w, r)
-		return
-	}
-	if strings.HasSuffix(r.URL.Path, resumePathSuffix) {
-		s.HandleResumeMatch(w, r)
 		return
 	}
 	// Otherwise, handle as room state endpoint: /api/rooms/{roomId}/state

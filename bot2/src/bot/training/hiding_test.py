@@ -8,8 +8,8 @@ decisive win rate falls below that of the `nothing` group, which hides nothing. 
 row, not 50%, is the baseline: a trade is the agent's loss, so a model does not win
 exactly half of its matches against itself.
 
-Every group plays the same number of matches, dealt evenly over the maps, with and
-without sudden death. Each plays its own rooms, seeded from the run's seed and the group's
+Every group plays the same number of matches, dealt evenly over the maps.
+Each plays its own rooms, seeded from the run's seed and the group's
 place among the groups, so a group's row does not depend on which others are played.
 
 The test is a diagnostic: it records nothing in a registry, and no gate reads it.
@@ -52,7 +52,7 @@ from bot.training.registry import ModelRegistry
 from bot.training.registry.model_metadata import first_to_label
 
 DEFAULT_EPISODES = 1_800
-"""Matches per group: 300 on each of the six maps."""
+"""Matches per group: enough to show a difference of about 3.3 points."""
 
 DEFAULT_NUM_ENVS = 48
 
@@ -94,8 +94,8 @@ class HidingTestConfig:
         ticks_per_step: 20 ms ticks per server step
         max_episode_steps: Server steps before a match is cut off: a draw, or with a
             kill target the match of the player with the most kills
-        kill_target: Kills that win a match, in which players respawn and which has
-            no sudden death; None for one life
+        kill_target: Kills that win a match, in which players respawn; None for one
+            life
     """
 
     episodes: int = DEFAULT_EPISODES
@@ -333,10 +333,7 @@ class HidingTest:
             ValueError: If there are no maps
         """
         self.config = config
-        spec = ScenarioSpec()
-        if config.kill_target is not None:
-            spec = spec.without_sudden_death()
-        self.scenarios = build_scenarios(spec, server_maps)
+        self.scenarios = build_scenarios(ScenarioSpec(), server_maps)
         self.model = model
         self._options = RoomOptions(
             server_url=server_url,

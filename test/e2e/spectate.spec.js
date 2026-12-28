@@ -1,10 +1,7 @@
 import {
-  addBotWithButton, createGame, dashCooldownOf, expect, expectInGame, expectListed, expectOnGround, expectPlayerMoves, expectPlayers,
-  expectPlaying, expectShown, expectWalk, fillJoinForm, heldPlayers, joinAsSpectator, OPEN_MAP_TYPE, removeButton, shoot,
-  shownTexts, startOneRoundMatch, startTwoPlayerGame, submitJoinForm, test,
+  addBotWithButton, createGame, dashCooldownOf, expect, expectInGame, expectListed, expectPlayerMoves, expectPlayers, expectShown,
+  expectWalk, heldPlayers, joinAsSpectator, MAP_TYPE, removeButton, shownTexts, startTwoPlayerGame, test,
 } from './game.js';
-
-const FREE_PLAY = { mapType: OPEN_MAP_TYPE, firstTo: 'Free play (no rounds)' };
 
 const spectateButton = (page) => page.getByRole('button', { name: 'Spectate', exact: true });
 const playButton = (page) => page.getByRole('button', { name: 'Play', exact: true });
@@ -37,11 +34,9 @@ async function play(page) {
 
 const heldPlayer = async (page, name) => (await heldPlayers(page)).find(player => player.name === name);
 
-const heldRound = (page) => page.evaluate(() => window.gameInstance.gameStateManager.match?.round);
-
-test('a player clicks Spectate in free play: both pages lose the player and name the spectator, and the other plays on', async ({ newPlayerPage }) => {
+test('a player clicks Spectate: both pages lose the player and name the spectator, and the other plays on', async ({ newPlayerPage }) => {
   // AC1.1 and AC2.2 of #498
-  const { alice, bob } = await startTwoPlayerGame(newPlayerPage, FREE_PLAY);
+  const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
   await spectate(alice);
   for (const page of [alice, bob]) await expectPlayers(page, ['Bob']);
   await expectShown([alice, bob], 'Spectators:', 'Alice');
@@ -50,18 +45,9 @@ test('a player clicks Spectate in free play: both pages lose the player and name
   for (const watcher of [bob, alice]) await expectPlayerMoves(bob, 'Bob', watcher);
 });
 
-test('a player who clicks Spectate during a round of two leaves the match to the other', async ({ newPlayerPage }) => {
-  // AC1.2 of #498
-  const { alice, bob } = await startOneRoundMatch(newPlayerPage);
-  await expectPlaying(alice);
-  await spectateButton(alice).click();
-  await expectShown([alice, bob], 'Bob wins the match');
-  await expectSpectating(alice);
-});
-
 test('a reload keeps the role of a player who switched to spectator', async ({ newPlayerPage }) => {
   // AC1.4 of #498
-  const { alice, bob } = await startTwoPlayerGame(newPlayerPage, FREE_PLAY);
+  const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
   const roomCode = alice.locator('p', { hasText: 'Room Code:' }).locator('strong');
   const code = await roomCode.innerText();
   await spectate(alice);
@@ -76,33 +62,31 @@ test('a reload keeps the role of a player who switched to spectator', async ({ n
   await expectPlayers(bob, ['Bob']);
 });
 
-test('the game master watches a match of bots, stays the game master, and adds and removes bots', async ({ newPlayerPage }) => {
-  // AC2.1 of #498. Bots may need the whole 60 s of a round
-  test.setTimeout(180_000);
+test('the game master watches bots play, stays the game master, and adds and removes bots', async ({ newPlayerPage }) => {
+  // AC2.1 of #498
+  test.setTimeout(120_000);
   const alice = await newPlayerPage();
-  await createGame(alice, 'Alice', { mapType: OPEN_MAP_TYPE, firstTo: '10 rounds' });
+  await createGame(alice, 'Alice');
   await addBotWithButton(alice, 'Bot 1 (M)', ['Alice', 'Bot 1 (M)']);
   await addBotWithButton(alice, 'Bot 2 (M)', ['Alice', 'Bot 1 (M)', 'Bot 2 (M)']);
-  await expectPlaying(alice);
   await spectate(alice);
   await expectPlayers(alice, ['Bot 1 (M)', 'Bot 2 (M)']);
   await expect(alice.getByText('Game master: you')).toBeVisible();
 
-  const round = await heldRound(alice);
   await expectWalk(alice, ['Bot 1 (M)', 'Bot 2 (M)']);
-  await expect.poll(() => heldRound(alice), { timeout: 90_000 }).toBeGreaterThan(round);
 
   await addBotWithButton(alice, 'Bot 3 (M)', ['Bot 1 (M)', 'Bot 2 (M)', 'Bot 3 (M)']);
   await removeButton(alice, 'Bot 1 (M)').click();
   await expectListed(alice, ['Bot 2 (M)', 'Bot 3 (M)']);
   await expectPlayers(alice, ['Bot 2 (M)', 'Bot 3 (M)']);
+  await expectWalk(alice, ['Bot 2 (M)', 'Bot 3 (M)']);
   await expect(alice.getByText('Game master: you')).toBeVisible();
   await expectSpectating(alice);
 });
 
-test('a spectator clicks Play in free play, respawns after 5 s and moves on both pages', async ({ newPlayerPage }) => {
+test('a player who switched to spectator clicks Play, respawns after 5 s and moves on both pages', async ({ newPlayerPage }) => {
   // AC3.1 of #498
-  const { alice, bob } = await startTwoPlayerGame(newPlayerPage, FREE_PLAY);
+  const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
   await spectate(alice);
   await expectPlayers(bob, ['Bob']);
   await expectShown([alice, bob], 'Spectators:', 'Alice');
@@ -121,29 +105,18 @@ test('a spectator clicks Play in free play, respawns after 5 s and moves on both
   for (const watcher of [alice, bob]) await expectPlayerMoves(alice, 'Alice', watcher);
 });
 
-test('who joined as a spectator clicks Play during a match and plays from the next round on', async ({ newPlayerPage }) => {
+test('who joined as a spectator clicks Play, respawns after a wait and moves on both pages', async ({ newPlayerPage }) => {
   // AC3.2 of #498
-  test.setTimeout(60_000);
   const alice = await newPlayerPage();
-  const room = await createGame(alice, 'Alice', { mapType: OPEN_MAP_TYPE, firstTo: '3 rounds' });
+  const room = await createGame(alice, 'Alice');
   const carol = await joinAsSpectator(newPlayerPage, 'Carol', room);
-  const bob = await newPlayerPage();
-  await fillJoinForm(bob, 'Bob', room);
-  await submitJoinForm(bob);
-  await expectPlaying(alice);
-  await expectOnGround(alice);
 
   await play(carol);
   for (const page of [alice, carol]) {
-    await expectPlayers(page, ['Alice', 'Bob', 'Carol']);
+    await expectPlayers(page, ['Alice', 'Carol']);
     expect(await heldPlayer(page, 'Carol')).toMatchObject({ dead: true });
   }
-  expect(await heldRound(carol)).toBe(1);
-
-  await shoot(alice, 'Alice', 'Bob');
-  await expect.poll(() => heldRound(carol)).toBe(2);
-  await expect.poll(async () => (await heldPlayer(alice, 'Carol')).dead).toBe(false);
-  await expectPlaying(carol);
+  await expect.poll(async () => (await heldPlayer(carol, 'Carol')).dead).toBe(false);
   for (const watcher of [carol, alice]) await expectPlayerMoves(carol, 'Carol', watcher);
 });
 
@@ -154,7 +127,7 @@ test('the page of each role, and after a click on Play, Space dashes and does no
   alice.on('websocket', socket => socket.on('framesent', ({ payload }) => {
     if (String(payload).includes('"SetSpectator"')) switches++;
   }));
-  await createGame(alice, 'Alice', FREE_PLAY);
+  await createGame(alice, 'Alice');
   await expectPlayerPage(alice);
   await spectate(alice);
   await play(alice);
@@ -176,7 +149,7 @@ test('a training room offers a spectator neither button', async ({ newPlayerPage
   await page.goto('/');
   const api = await page.evaluate(() => window.APP_CONFIG.BACKEND_API_URL);
   const response = await page.request.post(`${api}/api/createGame`, {
-    data: { playerName: 'Trainee', roomName: 'Training', mapType: OPEN_MAP_TYPE, trainingMode: true },
+    data: { playerName: 'Trainee', roomName: 'Training', mapType: MAP_TYPE, trainingMode: true },
   });
   const { roomCode, roomPassword } = await response.json();
   const carol = await joinAsSpectator(newPlayerPage, 'Carol', { code: roomCode, password: roomPassword });

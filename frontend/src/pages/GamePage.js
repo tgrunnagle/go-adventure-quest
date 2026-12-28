@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import GameWrapper, { NO_ROOM_STATE } from '@/components/GameWrapper';
+import GameWrapper from '@/components/GameWrapper';
 import BotsPanel from '@/components/BotsPanel';
 import RoomSettingsDialog from '@/components/RoomSettingsDialog';
-import { getMaps, pauseMatch, resumeMatch } from '@/Api';
 
 // Keeps --reserved-height on the container at the height that the page takes besides the
 // canvas, with the controls list closed, so that App.css can size the canvas to fit the window
@@ -51,13 +50,9 @@ const GamePage = () => {
   const [gameMaster, setGameMaster] = useState(null);
   // Whether this person spectates, from the newest full update, or null before the first one
   const [spectates, setSpectates] = useState(null);
-  // The room's settings from the newest full update, those that wait for the next round and the
-  // phase of its match, each null without one, as in a training room, while nothing waits and in
-  // free play
-  const [roomState, setRoomState] = useState(NO_ROOM_STATE);
+  // The room's settings from the newest full update, or null without any, as in a training room
+  const [settings, setSettings] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  // The server's maps, for the map choice of the window of settings
-  const [maps, setMaps] = useState([]);
   const containerRef = useRef(null);
   useReservedHeight(containerRef);
 
@@ -84,30 +79,6 @@ const GamePage = () => {
     }
   }, [queryRoomId, queryPlayerId, queryPlayerToken, queryCanvasSizeX, queryCanvasSizeY, navigate]);
   
-  // The maps, for the map choice of the window of settings, once it opens: most players never
-  // open it. A failed load is tried again at the next opening
-  useEffect(() => {
-    if (!settingsOpen || maps.length > 0) return;
-    getMaps().then(setMaps).catch((error) => console.error('Error loading maps:', error));
-  }, [settingsOpen, maps.length]);
-
-  // Pauses at the end of a match and opens the window of settings ('pause'), or resumes during the
-  // pause and closes it ('resume'): for O, which the game passes on only for the game master, and
-  // for the window's Resume button
-  const handlePauseAction = useCallback(async (action) => {
-    try {
-      if (action === 'pause') {
-        await pauseMatch(queryRoomId, queryPlayerToken);
-        setSettingsOpen(true);
-      } else {
-        await resumeMatch(queryRoomId, queryPlayerToken);
-        setSettingsOpen(false);
-      }
-    } catch (error) {
-      console.error(`Error on ${action}:`, error);
-    }
-  }, [queryRoomId, queryPlayerToken]);
-
   // Handle exit game
   const handleExitGame = useCallback(() => {
     setRoomName && setRoomName(null);
@@ -126,10 +97,10 @@ const GamePage = () => {
   }
 
   // A training room has no settings, and in it nobody switches between playing and spectating
-  const canSwitchRole = Boolean(roomState.settings);
+  const canSwitchRole = Boolean(settings);
   // The game master may rename the room, and the newest full update has the name it has now. A
   // training room has no settings, so the name of the rejoin stays
-  const shownRoomName = roomState.settings?.roomName || roomName;
+  const shownRoomName = settings?.roomName || roomName;
   
   return (
     <div className="game-container" ref={containerRef}>
@@ -149,24 +120,17 @@ const GamePage = () => {
             <p>Game master: <strong>{gameMaster.isYou ? 'you' : gameMaster.name}</strong></p>
           )}
         </div>
-        {roomState.settings && (
+        {settings && (
           <div className="room-settings">
             <button type="button" className="btn" onClick={() => setSettingsOpen(true)}>
               Settings
             </button>
-            {roomState.pendingSettings && (
-              <p className="settings-pending" role="status">Settings change next round</p>
-            )}
             {settingsOpen && (
               <RoomSettingsDialog
                 roomId={queryRoomId}
                 playerToken={queryPlayerToken}
-                settings={roomState.settings}
-                pendingSettings={roomState.pendingSettings}
-                phase={roomState.phase}
+                settings={settings}
                 isGameMaster={Boolean(gameMaster?.isYou)}
-                maps={maps}
-                onResume={() => handlePauseAction('resume')}
                 onClose={() => setSettingsOpen(false)}
               />
             )}
@@ -193,8 +157,7 @@ const GamePage = () => {
         setRoomPassword={setRoomPassword}
         setGameMaster={setGameMaster}
         setIsSpectator={setSpectates}
-        setRoomState={setRoomState}
-        onPauseKey={handlePauseAction}
+        setSettings={setSettings}
         onExitGame={handleExitGame}
       />
       
@@ -212,7 +175,6 @@ const GamePage = () => {
             <p>Click, hold, and release left mouse button to shoot arrows</p>
             <p>Right click catches an arrow, or cancels a shot while drawing</p>
             <p>Don't forget to pick up grounded arrows if you run out: they vanish after 15 seconds</p>
-            <p>The game master presses <strong>O</strong> at the end of a match to change the settings before the next one, and <strong>O</strong> again to go on</p>
             <p>Click <strong>Spectate</strong> to watch without playing, and <strong>Play</strong> to come back</p>
             <p>Press <strong>M</strong> to mute or unmute the sound</p>
             <p>With an Xbox controller:</p>

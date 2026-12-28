@@ -81,8 +81,8 @@ class PlayCounts(BaseModel):
             it existed
         losses_by_arrow: Episodes lost to an arrow
         losses_by_stomp: Episodes lost to the opponent landing on the agent
-        losses_by_other: Episodes lost to a death no opponent is credited with,
-            such as lava; 0 in metadata written before it existed
+        losses_by_other: Episodes lost to a death no opponent is credited with;
+            0 in metadata written before it existed
         trades: Episodes in which the agent and an opponent died in the same
             step. With one life they are losses too; a kill-target match goes on
             after one, and can still be won

@@ -112,8 +112,8 @@ cover three times the sim time and send three times the requests, and `gamma` di
 decision; no default changes with it. The episode's time limit is
 `game_config.max_game_duration_sec` of sim time (`max_episode_steps`, 750 server steps with the
 defaults, at any `decision_steps`); the stepped environment also reads `game_config`'s room settings
-(see [Room settings](gym.md#stepped-vector-environment-gymstepped_envpy): `map_type` or `map_types`,
-`sudden_death` and `lava_delay_sec`; refused naming the field when they break a rule), for training and every
+(see [Room settings](gym.md#stepped-vector-environment-gymstepped_envpy): `map_type` or `map_types`;
+refused naming the field when they break a rule), for training and every
 evaluation, and `disable_respawn_timer`. `to_dict` leaves the room settings at their defaults out. A
 config that sets `tick_multiplier` or `max_kills` (not fields of `TrainingGameConfig`) is
 rejected. `opponent` is the stage trained against (`stationary`, `rule_based` or

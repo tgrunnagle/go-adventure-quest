@@ -8,18 +8,13 @@ export const DOUBLE_KILL = 'Double kill!';
 // who joined late sees fewer calls. Times are on the server's sim clock.
 export class KillCalls {
     constructor() {
-        this.forgetMatch();
+        this.reset();
     }
 
-    // Forgets every kill, as when a new match starts
-    forgetMatch() {
+    // Forgets every kill, as for another room
+    reset() {
         // victim ID -> the ID of the player who killed it last, until it takes revenge
         this.lastKillerOf = new Map();
-        this.forgetRound();
-    }
-
-    // Forgets when each player last killed, as when a round starts
-    forgetRound() {
         // killer ID -> the time of its last kill
         this.lastKillMs = new Map();
     }

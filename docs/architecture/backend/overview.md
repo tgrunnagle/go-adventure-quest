@@ -21,7 +21,6 @@ The backend is a multiplayer game server that:
   HTTP: one [training step](training-step.md#training-step-api) request carries the inputs for many
   rooms
 - Runs physics simulation with gravity, collision detection, and screen wrapping
-- Runs matches of rounds, where the last one standing scores, in rooms created with them
 - Supports training mode with higher tick frequencies (up to 20x) for ML bot training
 - Tracks player statistics (kills/deaths) per session
 
@@ -47,9 +46,8 @@ backend/
     ├── server/
     │   ├── server.go                 # WebSocket server, update queues, connection mgmt
     │   ├── game_room.go              # Room lifecycle, tick loop, training mode
-    │   ├── match.go                  # Phases, rounds and score of a match room
-    │   ├── settings.go               # A room's settings and its optional features
-    │   ├── settings_handlers.go      # The game master's endpoints: settings, pause and resume
+    │   ├── settings.go               # The room's name, which its game master can change
+    │   ├── settings_handlers.go      # The game master's settings endpoint
     │   ├── game_master.go            # Who the room's game master is, and when the role passes on
     │   ├── role_switch.go            # A person switches between playing and spectating
     │   ├── bot_lists.go              # Lists of a room's bots and of the bot models, from the Bot Service
@@ -82,11 +80,9 @@ backend/
     │   │   ├── player_dash.go        # Dash: start, direction, end rule
     │   │   ├── player_jump.go        # Jump and wall jump
     │   │   ├── player_catch.go       # Arrow catch: window, cooldown
-    │   │   ├── player_countdown.go   # What a player can do during the countdown of a round
     │   │   ├── player_keys.go        # Held movement keys
     │   │   ├── player_stomp.go       # Stomps: the check after a tick, death, bounce
     │   │   ├── arrow_game_object.go  # Arrow projectile with physics
-    │   │   ├── lava.go               # Who the lava of a match with sudden death kills, the check after a tick
     │   │   ├── block_game_object.go  # Static collision geometry
     │   │   ├── game_event.go         # Event type definitions
     │   │   └── util.go               # Physics extrapolation utilities
@@ -121,5 +117,5 @@ backend/
 | New check of a token, password or player | Report a refusal with `reportDenied()`, as the handlers do, and list a new `operation` or `reason` in [SIEM Events](siem-and-limits.md#siem-events) |
 | New SIEM event | Add a method to `siemEvents` in `siem_events.go`, with no text from a request, and a row in [SIEM Events](siem-and-limits.md#siem-events). If a client can cause it without a login, a [client limit](siem-and-limits.md#client-limits) has to bound it |
 | New event type | Add to `game_event.go`, subscribe in relevant objects, and add it to `isExternalEvent()` if clients need it. |
-| New map | Add JSON + layout file to `game_maps/meta/` (see [Maps](maps.md#maps)), with a `theme` from `ROOM_THEMES` and the canvas size of the other maps. Rooms with map rotation play it too. Every room that is not a training room reads every map when it is created (`loadRotation()` in `game_room.go`), so a map that does not load, or has another canvas size, stops all those rooms from being created. The shipped-map tests `TestShippedLayouts_OppositeEdgesMatch`, `TestCreateMapFromFile_ShippedMaps_FallFromSpawnLandsOnBlock` and `TestGetAllMapsMetadata_ShippedMaps_OneCanvasSize` check it. Add it to `MAP_TYPES` in bot2's [`models/scenarios.py`](../../../bot2/src/bot/models/scenarios.py): bot2's `TestMapTypes.test_match_backend` fails otherwise |
+| New map | Add JSON + layout file to `game_maps/meta/` (see [Maps](maps.md#maps)), with a `theme` from `ROOM_THEMES`. The shipped-map tests `TestShippedLayouts_OppositeEdgesMatch` and `TestCreateMapFromFile_ShippedMaps_FallFromSpawnLandsOnBlock` check it. Add it to `MAP_TYPES` in bot2's [`models/scenarios.py`](../../../bot2/src/bot/models/scenarios.py): bot2's `TestMapTypes.test_match_backend` fails otherwise |
 | New physics constant | Add to `constants/constants.go` |

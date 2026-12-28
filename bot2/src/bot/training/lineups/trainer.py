@@ -57,7 +57,7 @@ from bot.models import DEFAULT_TICKS_PER_STEP, RoomSettings
 from bot.models.scenarios import (
     DEFAULT_SCENARIO_EPISODES,
     Scenario,
-    ScenarioSettings,
+    ScenarioSpec,
 )
 from bot.training.champion_gate import (
     CellPlayer,
@@ -169,7 +169,7 @@ class EvalEnvSpec:
     decision_steps: int
     opponents: Sequence[Opponent]
     room_settings: RoomSettings = field(default_factory=RoomSettings)
-    scenarios: ScenarioSettings | None = None
+    scenarios: ScenarioSpec | None = None
     scenario_episodes: int = DEFAULT_SCENARIO_EPISODES
     teammate: str | None = None
     teammate_player: Opponent | None = None
@@ -641,11 +641,7 @@ class LineupTrainer:
                 # no seat reads it then, as `latest` needs init_model_id.
                 pool=PoolState(list(pool.model_ids), self.latest or ""),
                 room_settings=spec.room_settings,
-                scenarios=(
-                    spec.scenario_settings
-                    if target is None
-                    else spec.kill_target_scenario_settings
-                ),
+                scenarios=spec.scenarios,
                 scenario_episodes=spec.scenario_episodes,
                 env_factory=self._worker_env_factory,
                 imitate=spec.imitation is not None,
@@ -1081,7 +1077,7 @@ class LineupTrainer:
                     self._eval_opponent(opponent, seat) for seat in range(num_opponents)
                 ],
                 room_settings=self.spec.room_settings,
-                scenarios=self.spec.scenario_settings,
+                scenarios=self.spec.scenarios,
                 scenario_episodes=self.spec.scenario_episodes,
                 teammate=teammate,
                 teammate_player=(

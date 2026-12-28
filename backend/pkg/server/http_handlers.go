@@ -138,26 +138,9 @@ type CreateGameHTTPRequest struct {
 	Stepped bool `json:"stepped,omitempty"`
 	// Seed seeds the room's random source; without it the room seeds itself from real entropy.
 	Seed *int64 `json:"seed,omitempty"`
-	// RoundsToWin makes a match room, where the first player to win that many rounds wins
-	// the match. 0 is free play. It cannot be combined with trainingMode.
-	RoundsToWin int `json:"roundsToWin,omitempty"`
-	// MapRotation gives every round but the first a new map; mapType is the map of the first
-	// round. It requires roundsToWin.
-	MapRotation bool `json:"mapRotation,omitempty"`
-	// SuddenDeath makes lava rise late in every round. It requires roundsToWin, except in a
-	// stepped room, where the lava rises late in every episode.
-	SuddenDeath bool `json:"suddenDeath,omitempty"`
-	// LavaDelaySec is how many seconds after each reset the lava of a stepped room with sudden
-	// death begins to rise, 0 to 60. Without it the lava waits 40 s, as in a round. It requires
-	// suddenDeath and stepped.
-	LavaDelaySec *int `json:"lavaDelaySec,omitempty"`
 	// Teams makes two teams play, where nobody can harm a teammate. Each join may name its team.
 	// It requires stepped.
 	Teams bool `json:"teams,omitempty"`
-	// DisabledFeatures are the optional features that are off, each named once; without it every
-	// one is on. awards requires roundsToWin, and a non-empty list cannot be combined with
-	// trainingMode, except in a stepped room.
-	DisabledFeatures []string `json:"disabledFeatures,omitempty"`
 }
 
 // CreateGameResponse represents the response to a create game request
@@ -352,28 +335,8 @@ func validateAddBotRequest(req *AddBotRequest) error {
 	return nil
 }
 
-// validateRounds checks the rounds that a request to create a game asks for.
-func validateRounds(req *CreateGameHTTPRequest) error {
-	if req.RoundsToWin < 0 || req.RoundsToWin > MaxRoundsToWin {
-		return fmt.Errorf("roundsToWin must be between 0 and %d", MaxRoundsToWin)
-	}
-	if req.RoundsToWin > 0 && req.TrainingMode {
-		return errors.New("roundsToWin cannot be combined with trainingMode")
-	}
-	if req.MapRotation && req.RoundsToWin == 0 {
-		return errors.New("mapRotation requires roundsToWin")
-	}
-	if req.SuddenDeath && req.RoundsToWin == 0 && !req.Stepped {
-		return errors.New("suddenDeath requires roundsToWin")
-	}
-	if req.LavaDelaySec != nil {
-		switch {
-		case *req.LavaDelaySec < 0 || *req.LavaDelaySec > MaxLavaDelaySec:
-			return fmt.Errorf("lavaDelaySec must be between 0 and %d", MaxLavaDelaySec)
-		case !req.SuddenDeath || !req.Stepped:
-			return errors.New("lavaDelaySec requires suddenDeath and stepped")
-		}
-	}
+// validateTeams checks the teams that a request to create a game asks for.
+func validateTeams(req *CreateGameHTTPRequest) error {
 	if req.Teams && !req.Stepped {
 		return errors.New("teams requires stepped")
 	}
@@ -424,7 +387,7 @@ func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	if err := cmp.Or(validatePlayerName(req.PlayerName), validateRoomName(req.RoomName), validateRounds(&req), validateDisabledFeatures(&req)); err != nil {
+	if err := cmp.Or(validatePlayerName(req.PlayerName), validateRoomName(req.RoomName), validateTeams(&req)); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		writeJSON(w, CreateGameHTTPResponse{
 			Success: false,
@@ -558,23 +521,8 @@ func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 	if req.Seed != nil {
 		roomOptions = append(roomOptions, WithSeed(*req.Seed))
 	}
-	if req.RoundsToWin > 0 {
-		roomOptions = append(roomOptions, WithRounds(req.RoundsToWin))
-	}
-	if req.MapRotation {
-		roomOptions = append(roomOptions, WithMapRotation())
-	}
-	if req.SuddenDeath {
-		roomOptions = append(roomOptions, WithSuddenDeath())
-	}
-	if req.LavaDelaySec != nil {
-		roomOptions = append(roomOptions, WithLavaDelay(time.Duration(*req.LavaDelaySec)*time.Second))
-	}
 	if req.Teams {
 		roomOptions = append(roomOptions, WithTeams())
-	}
-	if len(req.DisabledFeatures) > 0 {
-		roomOptions = append(roomOptions, WithDisabledFeatures(req.DisabledFeatures...))
 	}
 	room, player, err := NewGameWithPlayerAndTrainingConfig(req.RoomName, req.PlayerName, mapType, nil, trainingOptions, roomOptions...)
 	if err != nil {
@@ -1069,17 +1017,6 @@ func (s *Server) HandleResetGame(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Any player may ask for a reset, and in a match it would undo a lost round. The game master
-	// may switch the room's mode at any time, so the reset checks it again in its own hold
-	if room.IsMatchRoom() {
-		w.WriteHeader(http.StatusConflict)
-		writeJSON(w, ResetGameHTTPResponse{
-			Success: false,
-			Error:   "a room with rounds cannot be reset",
-		})
-		return
-	}
-
 	// Parse optional request body for room password validation
 	var req ResetGameHTTPRequest
 	if r.Body != nil && r.ContentLength > 0 {
@@ -1105,14 +1042,7 @@ func (s *Server) HandleResetGame(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Reset the game room
-	if err := room.resetFreePlay(); err != nil {
-		w.WriteHeader(http.StatusConflict)
-		writeJSON(w, ResetGameHTTPResponse{
-			Success: false,
-			Error:   err.Error(),
-		})
-		return
-	}
+	room.Reset()
 
 	// Update room activity
 	s.serverLock.Lock()
@@ -1703,12 +1633,11 @@ func stepTick(room *GameRoom) {
 // objects given: every object after a reset, and those that can change otherwise.
 func steppedRoomResult(room *GameRoom, objects stepObjects) TrainingStepRoomResult {
 	simTimeMs := room.SimTimeMs()
-	state := room.getSteppedState(objects)
+	states := room.getSteppedStates(objects)
 	return TrainingStepRoomResult{
 		RoomID:       room.ID,
 		SimTimeMs:    &simTimeMs,
-		ObjectStates: state.objectStates,
-		Lava:         state.lava,
+		ObjectStates: states,
 		PlayerStats:  room.GetAllPlayerStats(),
 	}
 }
