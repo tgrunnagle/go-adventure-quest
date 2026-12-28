@@ -11,8 +11,7 @@
 > [`backend/pkg/server/game_objects/player_countdown.go`](../../../backend/pkg/server/game_objects/player_countdown.go)
 >
 > **Related**: [Match settings, mode switches, teams and the game master](match-settings.md),
-> [Server, rooms and events](rooms.md), [HTTP API](http-api.md), [Blocks, jump pads, spikes and
-> crumbling platforms](blocks-and-hazards.md), [Effects, replay, kill feed, match score and
+> [Server, rooms and events](rooms.md), [HTTP API](http-api.md), [Effects, replay, kill feed, match score and
 > sounds](../frontend/effects.md)
 
 ## Matches
@@ -88,12 +87,6 @@ or reused:
 | Name | Match only | Off means | Checked in |
 |---|---|---|---|
 | `awards` | yes | `match` carries no awards at `match_over`. | `matchAwards()` |
-| `jump_pads` | no | A pad throws nobody up and raises no `jump_pad_used`. | `Handle()`, which skips `ResolveJumpPads()` |
-| `spikes` | no | Spikes kill nobody. | `Handle()`, which skips `ResolveSpikes()` |
-| `crumbling_platforms` | no | No platform is set off, so each stays solid. | `ResolveCrumbles()`, told by `Handle()` |
-
-A hazard that is off keeps its place in the map's layout, since bots train on the maps: turning it
-off changes what it does, not the layout.
 
 | Item | Location |
 |------|----------|

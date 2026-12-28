@@ -40,7 +40,7 @@ from tests.unit.registry_models import add_sb3_model
 from tests.unit.training.gate_fakes import (
     GATE_EPISODES,
     ScriptedGates,
-    gate_layouts,
+    gate_maps,
     small_gate,
     write_stop,
 )
@@ -89,7 +89,7 @@ def gated_trainer(
             gate={"config": gate or small_gate(), "previous": []},
         ),
         gate_player_factory=gates,
-        gate_layouts=gate_layouts,
+        gate_maps=gate_maps,
         **options,
     )
 
@@ -119,10 +119,9 @@ class TestLineupTrainer:
         """A spec's room settings create every worker's rooms and every
         evaluation's (#423)."""
         settings = {
-            "map_types": ["foundry", "default"],
+            "map_types": ["hourglass", "default"],
             "sudden_death": True,
             "lava_delay_sec": 30,
-            "disabled_features": ["spikes"],
         }
         evaluations = ScriptedEvaluations()
         records = tmp_path / "records"
@@ -135,7 +134,7 @@ class TestLineupTrainer:
             stop_after=1600,
         ).run()
         expected = load_spec(tmp_path / "spec.yaml").spec.room_settings
-        assert expected.maps == ("foundry", "default")
+        assert expected.maps == ("hourglass", "default")
         written = read_records(records, "settings")
         assert sorted(written) == [0, 1]
         assert all(entries == [expected.model_dump()] for entries in written.values())
@@ -156,7 +155,7 @@ class TestLineupTrainer:
             tmp_path,
             spec=write_spec(
                 tmp_path / "spec.yaml",
-                scenarios={"spikes": "off"},
+                scenarios={"sudden_death": "on"},
                 scenario_episodes=2,
                 lava_delay_sec=20,
             ),
@@ -184,10 +183,9 @@ class TestLineupTrainer:
         assert isinstance(env, SteppedVecEnv)
         assert (env.scenarios, env.scenario_episodes) == (expected, 2)
         env.close()
-        # The fake server's two maps both played, never with spikes on Foundry.
-        assert {s.map_type for s in result.scenarios} == {"default", "foundry"}
-        assert all(s.spikes for s in result.scenarios if s.map_type == "default")
-        assert not any(s.spikes for s in result.scenarios if s.map_type == "foundry")
+        # The fake server's two maps both played, always with sudden death.
+        assert {s.map_type for s in result.scenarios} == {"default", "hourglass"}
+        assert all(s.sudden_death for s in result.scenarios)
         assert sum(result.scenarios.values()) == sum(result.episodes)
 
     def test_kill_target_lineups(self, tmp_path: Path) -> None:
@@ -565,7 +563,7 @@ class TestLineupTrainer:
             tmp_path,
             spec=write_spec(tmp_path / "spec.yaml", gate=gate),
             gate_player_factory=gates,
-            gate_layouts=gate_layouts,
+            gate_maps=gate_maps,
         ).run()
 
         assert result.passed is not None
@@ -597,7 +595,7 @@ class TestLineupTrainer:
             tmp_path,
             spec=write_spec(tmp_path / "spec.yaml", gate=gate),
             gate_player_factory=ScriptedGates([True]),
-            gate_layouts=gate_layouts,
+            gate_maps=gate_maps,
         ).run()
 
         assert result.passed is not None

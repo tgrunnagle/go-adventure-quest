@@ -175,7 +175,7 @@ class TestKillTarget:
         )
 
     def test_uncredited_death(self) -> None:
-        """AC1.4: a death on spikes costs the agent the death penalty, gives no
+        """AC1.4: a death in the lava costs the agent the death penalty, gives no
         opponent a kill, and the match goes on: the opponent, at 2 of 3 kills, has
         not won, and the match is still a draw between them at the limit."""
         server = FakeTrainingServer()
@@ -188,7 +188,7 @@ class TestKillTarget:
             server.kill_opponent(0)
         env.step(IDLE)
 
-        server.kill_agent_by_hazard(0)
+        server.kill_agent_by_lava(0)
         _, rewards, dones, _ = env.step(IDLE)
         assert rewards[0] == pytest.approx(-1.0)
         assert not dones[0]

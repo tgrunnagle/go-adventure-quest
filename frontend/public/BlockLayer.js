@@ -36,12 +36,10 @@ function cellNumber(column, row) {
 
 // The tiles of a theme that show blocks, as {column, row, frame}, given the cells
 // of every block: one per cell, and decorations in some of the free cells above
-// and below them. None goes in the cells of taken, as [column, row], where a jump
-// pad, spikes or a crumbling platform are
-export function tileCells(cells, theme, taken = []) {
+// and below them
+export function tileCells(cells, theme) {
     const key = (column, row) => `${column},${row}`;
     const filled = new Set(cells.map(([column, row]) => key(column, row)));
-    const takenKeys = new Set(taken.map(([column, row]) => key(column, row)));
     const tiles = [];
     const decorations = [];
     cells.forEach(([column, row]) => {
@@ -57,7 +55,7 @@ export function tileCells(cells, theme, taken = []) {
             decorations.push({ column, row: row + 1, frame: `${theme}Hang` });
         }
     });
-    return [...decorations.filter(({ column, row }) => !takenKeys.has(key(column, row))), ...tiles];
+    return [...decorations, ...tiles];
 }
 
 // The backdrop and the blocks, which rarely change, drawn once to an offscreen
@@ -88,17 +86,15 @@ export class BlockLayer {
         return this.theme !== null && sprites.isLoaded(backdropSheet(this.theme));
     }
 
-    // taken are the cells, as [column, row], of the room's jump pads, spikes and crumbling
-    // platforms, which are drawn over this layer and keep its decorations out
-    render(canvasCtx, blocks, width, height, taken = []) {
+    render(canvasCtx, blocks, width, height) {
         // What the canvas shows. Not the block objects or IDs: a full update
         // replaces every block's state, usually with the same points.
         const key = JSON.stringify([
             width, height, this.theme, sprites.isLoaded('tiles'), this.isBackdropLoaded(),
-            blocks.map(block => block.serverState.pts), taken,
+            blocks.map(block => block.serverState.pts),
         ]);
         if (key !== this.drawnKey) {
-            this.redraw(blocks, width, height, taken);
+            this.redraw(blocks, width, height);
             this.drawnKey = key;
         }
 
@@ -106,7 +102,7 @@ export class BlockLayer {
         canvasCtx.drawImage(this.canvas, 0, 0, width, height);
     }
 
-    redraw(blocks, width, height, taken = []) {
+    redraw(blocks, width, height) {
         this.canvas ??= document.createElement('canvas');
         this.canvas.width = width;
         this.canvas.height = height;
@@ -128,7 +124,7 @@ export class BlockLayer {
                 block.drawFlat(ctx);
             }
         });
-        tileCells(cells, this.theme ?? DEFAULT_THEME, taken).forEach(({ column, row, frame }) => {
+        tileCells(cells, this.theme ?? DEFAULT_THEME).forEach(({ column, row, frame }) => {
             sprites.draw(ctx, frame, column * Constants.BLOCK_CELL_PX, row * Constants.BLOCK_CELL_PX);
         });
     }

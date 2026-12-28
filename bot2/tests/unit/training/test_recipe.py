@@ -24,7 +24,7 @@ def config_values() -> dict[str, Any]:
     return {
         "recipe_version": 1,
         "difficulties": [{"name": "easy", "decision_steps": 6}],
-        "scenarios": {"spikes": "off"},
+        "scenarios": {"sudden_death": "either"},
         "challenger": {
             "network": {"hidden_sizes": [256, 256], "activation": "tanh"},
             "learning_rate": {"start": 3.0e-4, "floor": 0.1},
@@ -35,7 +35,7 @@ def config_values() -> dict[str, Any]:
     }
 
 
-FINGERPRINT = "bec9536d6501cc1ee9e2b3e1f1f22c5fe5d8b7108dbb1ce97acced7c1bab4fb7"
+FINGERPRINT = "42e092c81e149d093a45a030e62abdfe4eb83326bfc4c5ded4d2f83a621ecffc"
 """The fingerprint of `config_values`. It is kept in every model's metadata, so a
 change to it would refuse every lineage begun before."""
 
@@ -136,9 +136,9 @@ CHANGES: dict[str, list[Change]] = {
         challenger(opponent_sampling={"latest": 0.4, "earlier": 0.4}),
     ],
     "scenarios": [
-        top(scenarios={"spikes": "on"}),
-        top(scenarios={"spikes": "off", "jump_pads": "on"}),
-        top(scenarios={"spikes": "off", "maps": ["default"]}),
+        top(scenarios={"sudden_death": "on"}),
+        top(scenarios={"sudden_death": "off"}),
+        top(scenarios={"sudden_death": "either", "maps": ["default"]}),
     ],
     "scenario_episodes": [challenger(scenario_episodes=10)],
     "lava_delay_sec": [challenger(lava_delay_sec=20)],

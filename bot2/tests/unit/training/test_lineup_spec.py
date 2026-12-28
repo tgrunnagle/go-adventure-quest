@@ -176,24 +176,9 @@ class TestLineupSpec:
         ("overrides", "field", "message"),
         [
             (
-                {"map_type": "foundry", "map_types": ["default"]},
+                {"map_type": "hourglass", "map_types": ["default"]},
                 "map_type and map_types",
                 "set one of them",
-            ),
-            (
-                {"disabled_features": ["spikes", "lava"]},
-                "disabled_features",
-                "'lava' is not a feature",
-            ),
-            (
-                {"disabled_features": ["awards"]},
-                "disabled_features",
-                "'awards' is not a feature",
-            ),
-            (
-                {"disabled_features": ["spikes", "spikes"]},
-                "disabled_features",
-                "listed more than once",
             ),
             ({"lava_delay_sec": 30}, "lava_delay_sec", "needs sudden_death"),
             (
@@ -221,20 +206,18 @@ class TestLineupSpec:
         path.write_text(
             yaml.safe_dump(
                 spec_values(
-                    map_types=["foundry", "default"],
+                    map_types=["hourglass", "default"],
                     sudden_death=True,
                     lava_delay_sec=30,
-                    disabled_features=["spikes"],
                 )
             ),
             encoding="utf-8",
         )
         settings = load_spec(path).spec.room_settings
-        assert settings.maps == ("foundry", "default")
+        assert settings.maps == ("hourglass", "default")
         assert settings.create_fields() == {
             "suddenDeath": True,
             "lavaDelaySec": 30,
-            "disabledFeatures": ["spikes"],
         }
         path.write_text(yaml.safe_dump(spec_values(map_type="keep")), encoding="utf-8")
         assert load_spec(path).spec.room_settings.maps == ("keep",)
@@ -261,22 +244,17 @@ class TestLineupSpec:
                 "set one of them",
             ),
             (
-                {"scenarios": {}, "disabled_features": ["spikes"]},
-                "scenarios and disabled_features",
-                "set one of them",
-            ),
-            (
-                {"scenarios": {"spikes": "sometimes"}},
-                "scenarios.spikes",
+                {"scenarios": {"sudden_death": "sometimes"}},
+                "scenarios.sudden_death",
                 "Input should be 'on', 'off' or 'either'",
             ),
             (
-                {"scenarios": {"jump_pads": 1}},
-                "scenarios.jump_pads",
+                {"scenarios": {"sudden_death": 1}},
+                "scenarios.sudden_death",
                 "Input should be 'on', 'off' or 'either'",
             ),
             (
-                {"scenarios": {"maps": ["foundry", "lava_lake"]}},
+                {"scenarios": {"maps": ["hourglass", "lava_lake"]}},
                 "maps",
                 "'lava_lake' is not a map",
             ),
@@ -307,21 +285,19 @@ class TestLineupSpec:
         assert message in str(error.value)
 
     def test_scenarios(self, tmp_path: Path) -> None:
-        """A spec's scenarios block, read from YAML with bare on and off, and the
+        """A spec's scenarios block, read from YAML with a bare on, and the
         lava delay that applies to its scenarios."""
         path = tmp_path / "spec.yaml"
         text = yaml.safe_dump(spec_values(lava_delay_sec=20))
         path.write_text(
-            text
-            + "scenarios:\n  maps: [foundry, keep]\n  jump_pads: on\n"
-            + "  spikes: off\n",
+            text + "scenarios:\n  maps: [hourglass, keep]\n  sudden_death: on\n",
             encoding="utf-8",
         )
         spec = load_spec(path).spec
         settings = spec.scenario_settings
         assert settings is not None
         assert settings.spec == ScenarioSpec(
-            maps=["foundry", "keep"], jump_pads="on", spikes="off"
+            maps=["hourglass", "keep"], sudden_death="on"
         )
         assert settings.lava_delay_sec == 20
         assert spec.scenario_episodes == 20

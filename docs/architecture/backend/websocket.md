@@ -92,7 +92,7 @@ map. Other updates leave it out.
 sending them back to `POST /api/createGame` unchanged asks for the same room:
 
 ```json
-{ "roomName": "Friday", "roundsToWin": 3, "mapRotation": false, "suddenDeath": true, "teams": true, "disabledFeatures": ["awards", "spikes"] }
+{ "roomName": "Friday", "roundsToWin": 3, "mapRotation": false, "suddenDeath": true, "teams": true, "disabledFeatures": ["awards"] }
 ```
 
 `roomName`, `mapRotation` and `suddenDeath` are always there. `roomName` is the room's name now,

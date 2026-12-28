@@ -105,8 +105,7 @@ A `player_died` event makes a kill felt, on top of the blink of the body:
 
 **Reduced motion.** While the system asks for less motion (`prefers-reduced-motion`, read by
 `isReducedMotion()`), a kill causes neither a shake nor a hit-pause, and there is no
-[replay](#replay-replayjs), and a crumbling platform does not shake. The particles stay, and so
-does the quiver of a landing arrow.
+[replay](#replay-replayjs). The particles stay, and so does the quiver of a landing arrow.
 
 ## Replay ([Replay.js](../../../frontend/public/Replay.js))
 
@@ -153,7 +152,7 @@ name, an arrow and the victim's name, each in the player's colour and cut to `OV
 `add()` stores the names and colours when the event arrives, so a player who leaves later stays
 named. A player the client does not hold at that time, such as a killer who has left, is shown as
 "?". For a death in the lava (`cause` `lava`) "Lava", in its own colour, stands in place of the
-killer, and for one in spikes (`cause` `spikes`) "Spikes" (`SPIKES_COLOR`).
+killer.
 
 **Calls.** A line can end with a call in `KILL_FEED_CALL_COLOR`, a gold. `KillCalls.call()` in
 [KillCalls.js](../../../frontend/public/KillCalls.js) works it out from the `player_died` events
@@ -167,8 +166,8 @@ this client has seen, so who joined late sees fewer calls, and the server sends 
   one blast makes. Times are on the server's sim clock, the `simTimeMs` of the message that carries
   the event, so network latency does not count. A third kill as soon after gets the same call: there
   are no calls for three or more.
-- A death that gives nobody a kill, such as a suicide or a death in the lava or in spikes, calls out
-  nothing and counts for neither.
+- A death that gives nobody a kill, such as a suicide or a death in the lava, calls out nothing and
+  counts for neither.
 
 `KillCalls` forgets the last kills when a round's countdown starts, and everything when a new match
 starts (the countdown of round 1, see `isRoundStart()` below), when the client joins another room,
@@ -266,12 +265,11 @@ surface is in each frame, also for a client that joined while it rose.
 
 ## Sounds ([Sounds.js](../../../frontend/public/Sounds.js))
 
-The sounds come from the change between an object's old and new server state, like a shot's break
-and a crumbling platform that goes, or from the times the client keeps of such a change, like a full
-charge and the end of a cooldown, so the server sends nothing for them, except for a kill and the
-throw of a jump pad, which have events, and for a countdown, whose end is in `match`. `SOUNDS`
-describes each as layers of tones and filtered noise, which `SoundPlayer` makes with the Web Audio
-API. There are no sound files.
+The sounds come from the change between an object's old and new server state, like a shot's break,
+or from the times the client keeps of such a change, like a full charge and the end of a cooldown,
+so the server sends nothing for them, except for a kill, which has an event, and for a countdown,
+whose end is in `match`. `SOUNDS` describes each as layers of tones and filtered noise, which
+`SoundPlayer` makes with the Web Audio API. There are no sound files.
 
 | Sound | When | Found by |
 |-------|------|----------|
@@ -285,14 +283,12 @@ API. There are no sound files.
 | `pickup` | `ac` grows on a player that lives and lived before, and `shcd` did not change (a room reset refills the arrows too, but it also moves `shcd`) | `PlayerGameObject.changeSounds()` |
 | `countdown`, `go` | A countdown shows 3, 2 or 1, or "Go!" | `Countdown.takeStep()`, asked each frame |
 | `kill` | `player_died` | `GameStateManager.handlePlayerDied()` |
-| `jumpPad` | `jump_pad_used` | `GameStateManager.handleJumpPadUsed()` |
-| `crumble` | A crumbling platform's `gone` becomes true | `CrumbleGameObject.changeSounds()` |
 
 - Every player's sounds play, except the cues of another player's bow, catch and dash, the sounds in
   `OWN_ONLY_SOUNDS` (Sounds.js): `GameStateManager.playSound()` drops them when another player
   causes them, though every player sees the bow and catch cues. Those that another player causes are
-  quieter (`SOUND_OTHERS_VOLUME_RATIO`): an arrow's landing is caused by its owner, a kill by the
-  killer, and a jump pad's throw by who it throws (`GameStateManager.playSoundOf()`).
+  quieter (`SOUND_OTHERS_VOLUME_RATIO`): an arrow's landing is caused by its owner, and a kill by
+  the killer (`GameStateManager.playSoundOf()`).
 - The first state seen of an object makes no sound, so joining a game is silent.
 - The same sound does not start twice within `SOUND_REPEAT_MS` (50 ms).
 - A cue sound the client times itself (`ready`, `dashReady` and the catch's) plays only within

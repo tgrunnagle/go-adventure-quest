@@ -4,8 +4,6 @@ This module contains Pydantic models for individual game objects:
 - PlayerState: Player character state
 - ArrowState: Arrow projectile state
 - BlockState: Static block/platform state
-- TileState: A jump pad or spikes
-- CrumbleState: A crumbling platform
 """
 
 from functools import cached_property
@@ -110,36 +108,3 @@ class BlockState(BaseObjectState):
         xs = [p.x for p in self.points]
         ys = [p.y for p in self.points]
         return (min(xs), min(ys), max(xs), max(ys))
-
-
-class TileState(BaseObjectState):
-    """A map cell that acts on a player who touches it: a jump pad or spikes.
-
-    Maps to Go `TileGameObject`. It is not solid, and never changes.
-    """
-
-    model_config = ConfigDict(populate_by_name=True)
-
-    x: float = Field(alias="x")  # The cell's left edge
-    y: float = Field(alias="y")  # The cell's top edge
-    width: float = Field(alias="w")
-    height: float = Field(alias="h")
-
-
-class CrumbleState(BaseObjectState):
-    """A crumbling platform.
-
-    Maps to Go `CrumbleGameObject`. It is solid like a block until it is gone.
-    """
-
-    model_config = ConfigDict(populate_by_name=True)
-
-    points: list[Point] = Field(alias="pts")
-    gone: bool = Field(default=False, alias="gone")
-    # The sim time in ms at which it goes, or 0 while nobody has set it off
-    goes_ms: int = Field(default=0, alias="goesMs")
-
-    @property
-    def set_off(self) -> bool:
-        """Whether a player has set it off and it has not gone yet."""
-        return self.goes_ms != 0 and not self.gone

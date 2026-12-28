@@ -30,7 +30,7 @@ def registry(tmp_path: Path) -> ModelRegistry:
 def server(monkeypatch: pytest.MonkeyPatch) -> FakeTrainingServer:
     """The fake server every env of the command talks to."""
     server = FakeTrainingServer()
-    server.layouts = {"default": server.layouts["default"]}
+    server.maps = ["default"]
 
     def env_on_fake_server(*args: Any, **kwargs: Any) -> SteppedVecEnv:
         return SteppedVecEnv(*args, transport=server.transport, **kwargs)
@@ -112,7 +112,7 @@ class TestHidingTestCommand:
         result = _run(
             registry,
             "ppo_gen_000",
-            *("--group", "hazards", "--episodes", "4", "--num-envs", "2"),
+            *("--group", "lava", "--episodes", "4", "--num-envs", "2"),
             *("--seed", "7", "--report", str(report)),
         )
 
@@ -134,7 +134,7 @@ class TestHidingTestCommand:
         }
         assert [(g["group"], g["wins"]) for g in written["groups"]] == [
             ("nothing", 4),
-            ("hazards", 4),
+            ("lava", 4),
         ]
 
     def test_kill_target_matches(
@@ -151,7 +151,7 @@ class TestHidingTestCommand:
         result = _run(
             registry,
             "ppo_gen_000",
-            *("--group", "hazards", "--episodes", "4", "--kill-target", "2"),
+            *("--group", "lava", "--episodes", "4", "--kill-target", "2"),
             *("--report", str(report)),
         )
 
@@ -203,10 +203,10 @@ class TestHidingTestCommand:
         self, server: FakeTrainingServer, capsys: pytest.CaptureFixture[str]
     ) -> None:
         """At the 80 columns of redirected output, no group's numbers are cut short
-        or wrapped, even the widest that 1,792 matches give."""
+        or wrapped, even the widest that 1,800 matches give."""
         rows = [
             GroupRow(
-                GroupResult(group, 1_792, 0, 0, (0.9979, 1.0), 60.0, 1.0),
+                GroupResult(group, 1_800, 0, 0, (0.9979, 1.0), 60.0, 1.0),
                 -0.5011,
                 (-0.5243, -0.4777),
             )
@@ -224,6 +224,6 @@ class TestHidingTestCommand:
                 for line in output.splitlines()
                 if line.strip("│ ").startswith(f"{group} ")
             ] == [
-                [group, "1792", "100.0", "99.8 to 100.0", "-50.1", "-52.4 to -47.8"],
+                [group, "1800", "100.0", "99.8 to 100.0", "-50.1", "-52.4 to -47.8"],
                 [group, "60.0 s", "100.0%"],
             ]

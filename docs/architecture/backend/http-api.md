@@ -106,14 +106,12 @@ only with the token of the player who created it: `/api/rooms/{id}/players/{pid}
 for it are dropped. `/api/joinGame`, `/state` and `/stats` work as for any room.
 
 **Settings of a stepped room:** with `stepped: true`, `POST /api/createGame` also accepts, with or
-without `seed`, `disabledFeatures` naming `jump_pads`, `spikes` and `crumbling_platforms` (the
-match-only ones still need `roundsToWin`, which a training room cannot have); `suddenDeath` without
-`roundsToWin`, with `lavaDelaySec` (optional integer, 0 to 60): how many seconds after each reset
-the lava begins to rise, 40 when it is left out (see Sudden death under
-[Matches](matches.md#matches)); and `teams` without `roundsToWin` (see Teams in a stepped room under
-[Stepped Rooms](training-step.md#stepped-rooms)). `lavaDelaySec` below 0, above 60, without
-`suddenDeath` or without `stepped` gets 400. A server older than these settings answers them with
-400 and its validation message.
+without `seed`, `suddenDeath` without `roundsToWin`, with `lavaDelaySec` (optional integer, 0 to
+60): how many seconds after each reset the lava begins to rise, 40 when it is left out (see Sudden
+death under [Matches](matches.md#matches)); and `teams` without `roundsToWin` (see Teams in a
+stepped room under [Stepped Rooms](training-step.md#stepped-rooms)). `lavaDelaySec` below 0, above
+60, without `suddenDeath` or without `stepped` gets 400. A server older than these settings answers
+them with 400 and its validation message.
 
 **Room limit:** at most 50 rooms, not counting stepped ones, may exist at once (`MaxRooms`).
 `POST /api/createGame` returns 503 with the error "The server is full, try again later" beyond that,
@@ -166,11 +164,10 @@ after the password is checked, `team` gets 400 "team requires a stepped room wit
 join adds nobody.
 
 **Optional features:** `POST /api/createGame` accepts `disabledFeatures`, a list of the names of the
-[optional features](matches.md#matches) that are off, such as `["awards", "spikes"]`. Absent or
-empty, every one is on, features added later included. An unknown name (names are case-sensitive), a
-repeated one, `awards` without `roundsToWin`, and a non-empty list together with `trainingMode` in a
-room that is not stepped get 400, and no room is created. An empty list with `trainingMode` is the
-same as none.
+[optional features](matches.md#matches) that are off, such as `["awards"]`. Absent or empty, every
+one is on, features added later included. An unknown name (names are case-sensitive), a repeated
+one, `awards` without `roundsToWin`, and a non-empty list together with `trainingMode` get 400, and
+no room is created. An empty list with `trainingMode` is the same as none.
 
 **Player names** have at most 64 characters (`MaxPlayerNameLength`). `/api/createGame`,
 `/api/joinGame` and `POST /api/rooms/{id}/bots` return 400 for a longer one. The first two do so for

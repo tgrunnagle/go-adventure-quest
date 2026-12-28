@@ -828,36 +828,14 @@ func (r *GameRoom) Handle(events []*game_objects.GameEvent) *HandleEventResult {
 	// Add raised events
 	result.Events = append(result.Events, handleResults.Events...)
 
-	// Once every object has moved, let jump pads throw, check the players against each other, and let
-	// spikes and the lava of a match with sudden death kill. Spikes and the lava come after the
-	// stomps, so that a kill in the same tick counts
+	// Once every object has moved, check the players against each other, and let the lava of a match
+	// with sudden death kill. It comes after the stomps, so that a kill in the same tick counts
 	if slices.ContainsFunc(events, func(e *game_objects.GameEvent) bool { return e.EventType == game_objects.EventGameTick }) {
-		// Crumbling platforms go and come back before all of that, so that the rest of the tick sees
-		// the ground as it is now and none of the arrows that went with a platform
-		crumbled, crumbleEvents := game_objects.ResolveCrumbles(r.ID, roomObjects, r.clock.Now(), !r.featureOff(FeatureCrumblingPlatforms))
-		for _, object := range crumbled {
-			result.UpdatedObjects[object.GetID()] = object
-		}
-		result.Events = append(result.Events, crumbleEvents...)
-		if !r.featureOff(FeatureJumpPads) {
-			thrown, padEvents := game_objects.ResolveJumpPads(r.ID, roomObjects)
-			for _, player := range thrown {
-				result.UpdatedObjects[player.GetID()] = player
-			}
-			result.Events = append(result.Events, padEvents...)
-		}
 		players, stompEvents := game_objects.ResolveStomps(r.ID, roomObjects)
 		for _, player := range players {
 			result.UpdatedObjects[player.GetID()] = player
 		}
 		result.Events = append(result.Events, stompEvents...)
-		if !r.featureOff(FeatureSpikes) {
-			spiked, spikeEvents := game_objects.ResolveSpikes(r.ID, roomObjects)
-			for _, player := range spiked {
-				result.UpdatedObjects[player.GetID()] = player
-			}
-			result.Events = append(result.Events, spikeEvents...)
-		}
 		burnt, lavaEvents := r.resolveLava(roomObjects)
 		for _, player := range burnt {
 			result.UpdatedObjects[player.GetID()] = player
@@ -1282,18 +1260,12 @@ func (r *GameRoom) clearPlayerStats() {
 	}
 }
 
-// restartPlayers clears the arrows and everything else that is not a player, puts back the
-// crumbling platforms of the map, and puts each player, alive and in its initial state, at a spawn
-// location. The caller must hold simLock.
+// restartPlayers clears the arrows and everything else that is not a player, and puts each
+// player, alive and in its initial state, at a spawn location. The caller must hold simLock.
 func (r *GameRoom) restartPlayers() {
 	// Clear all non-player objects (arrows) and drop their subscriptions
 	for _, id := range r.ObjectManager.ClearNonPlayerObjects() {
 		r.EventManager.UnsubscribeAll(id)
-	}
-	for _, object := range r.currentMap().GetOrderedObjects() {
-		if crumble, ok := object.(*game_objects.CrumbleGameObject); ok {
-			crumble.Restore()
-		}
 	}
 
 	// Place the players in the order they joined, so that a seeded reset hands out the
@@ -1470,8 +1442,8 @@ type steppedState struct {
 type stepObjects int
 
 const (
-	// changingObjects are the players, arrows and every crumbling platform, leaving out
-	// the blocks, jump pads and spikes, which never change: what a step that is not a reset carries
+	// changingObjects are the players and arrows, leaving out the blocks, which never change: what
+	// a step that is not a reset carries
 	changingObjects stepObjects = iota
 	// allObjects are every object of the room, the map's included: what a reset step carries
 	allObjects
@@ -1488,7 +1460,6 @@ func (r *GameRoom) getSteppedState(objects stepObjects) steppedState {
 		states = r.ObjectManager.GetAllStates()
 	} else {
 		states = r.ObjectManager.GetDynamicStates()
-		r.addCrumbleStates(states)
 	}
 	return steppedState{objectStates: states, lava: r.lavaInfo()}
 }
@@ -1500,16 +1471,6 @@ func (r *GameRoom) isActivePlayer(playerID string) bool {
 
 	player, exists := r.Players[playerID]
 	return exists && !player.IsSpectator
-}
-
-// addCrumbleStates adds the state of every crumbling platform of the room's map to states. The
-// caller must hold simLock.
-func (r *GameRoom) addCrumbleStates(states map[string]map[string]interface{}) {
-	for _, object := range r.currentMap().GetOrderedObjects() {
-		if crumble, ok := object.(*game_objects.CrumbleGameObject); ok {
-			states[crumble.GetID()] = crumble.GetState()
-		}
-	}
 }
 
 // isCreatorToken reports whether token is that of the player who created the room, while it is

@@ -203,16 +203,6 @@ func (p *PlayerGameObject) Location() (x, y float64, alive bool) {
 	return p.State[constants.StateX].(float64), p.State[constants.StateY].(float64), !p.State[constants.StateDead].(bool)
 }
 
-// standsAt returns the player's stored location, and whether it is alive and at rest on the
-// ground there.
-func (p *PlayerGameObject) standsAt() (x, y float64, standing bool) {
-	p.eventMutex.Lock()
-	defer p.eventMutex.Unlock()
-
-	x, y, alive := p.Location()
-	return x, y, alive && p.onGround
-}
-
 // handlePlayerKeyInput processes player key input events
 func (p *PlayerGameObject) handlePlayerKeyInput(event *GameEvent, roomObjects []GameObject) (bool, []*GameEvent) {
 	// Check if this event is for this player

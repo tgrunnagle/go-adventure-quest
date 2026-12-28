@@ -36,7 +36,6 @@ from bot.training.registry import Difficulty, ModelRegistry
 from tests.unit.fake_training_server import FakeTrainingServer
 from tests.unit.registry_models import add_sb3_model
 from tests.unit.training.test_champion_gate import (
-    LAYOUTS,
     MAPS,
     FakeScenarioEnv,
 )
@@ -252,7 +251,7 @@ class TestBalance:
         decision_ticks on both sides."""
         config = BalanceConfig.model_validate({"targets": {"hard_medium": 0.75}})
         player = RecordingPlayer()
-        evaluation = BalanceEvaluation(config, LAYOUTS, MODELS, player)
+        evaluation = BalanceEvaluation(config, MAPS, MODELS, player)
         evaluation.run()
 
         sides = {
@@ -287,8 +286,7 @@ class TestBalance:
             for room in c[2]:
                 for scenario in room:
                     per_scenario[scenario] = per_scenario.get(scenario, 0) + 1
-        foundry = [n for s, n in per_scenario.items() if s.map_type == "foundry"]
-        assert len(foundry) == 16 and set(foundry) == {16}
+        assert sorted(per_scenario.values()) == [128] * 2 * len(MAPS)
 
         # On the stepped env, each bot plays at its own interval on both sides.
         registry = ModelRegistry(tmp_path / "champions")
@@ -314,7 +312,7 @@ class TestBalance:
             }
         )
         real = load_balance_player(registry, models, small, "http://fake", env_factory)
-        result = BalanceEvaluation(small, LAYOUTS, models, real).run()
+        result = BalanceEvaluation(small, MAPS, models, real).run()
         assert [(e.ticks_per_step, e.decision_steps) for e in envs] == [(4, 1), (4, 3)]
         assert [len(e.opponents) for e in envs] == [1, 1]
         # The opponent model of each side decides at its own interval.
@@ -337,7 +335,7 @@ class TestBalance:
                 "easy-1": ["win"] * 410 + ["loss"] * 1_330 + ["draw"] * 52,
             }
         )
-        result = BalanceEvaluation(config, LAYOUTS, MODELS, player).run()
+        result = BalanceEvaluation(config, MAPS, MODELS, player).run()
 
         (pairing,) = result.pairings
         assert pairing.as_harder == SideCounts(1_300, 450, 42)
@@ -353,10 +351,10 @@ class TestBalance:
         assert (report["wins"], report["losses"], report["draws"]) == (2_630, 860, 94)
 
     def test_unknown_map_is_refused(self) -> None:
-        # A map the game knows but these layouts, the server's, lack.
-        config = BalanceConfig.model_validate({"scenarios": {"maps": ["cloud_castle"]}})
-        with pytest.raises(ValueError, match="cloud_castle not among the server's"):
-            BalanceEvaluation(config, LAYOUTS, MODELS, RecordingPlayer())
+        # A map the game knows but this server lacks.
+        config = BalanceConfig.model_validate({"scenarios": {"maps": ["keep"]}})
+        with pytest.raises(ValueError, match="keep not among the server's"):
+            BalanceEvaluation(config, ["default"], MODELS, RecordingPlayer())
 
     def test_intervals_must_fit_the_step(self, tmp_path: Path) -> None:
         registry = ModelRegistry(tmp_path / "champions")
@@ -410,7 +408,7 @@ class TestBalanceScoring:
             {
                 "targets": {"medium_easy": 0.75},
                 "episodes": 2,
-                "scenarios": {"maps": ["foundry"], "spikes": "on"},
+                "scenarios": {"maps": ["hourglass"], "sudden_death": "on"},
                 "num_envs": 1,
                 "max_episode_steps": 5,
             }
@@ -428,26 +426,26 @@ class TestBalanceScoring:
         player = load_balance_player(
             registry, models, config, "http://fake", env_factory
         )
-        result = BalanceEvaluation(config, server.layouts, models, player).run()
+        result = BalanceEvaluation(config, server.maps, models, player).run()
         assert len(envs) == 2
         assert all(env._created_rooms == [] for env in envs)
         return result.pairings[0]
 
     def test_survivor_wins(self, tmp_path: Path) -> None:
-        """AC1.4: the easier bot dying on spikes is a win for the harder one, on
+        """AC1.4: the easier bot dying in the lava is a win for the harder one, on
         either side; both dying in one step is a draw, on either side."""
-        spikes = self._play(
-            tmp_path / "spikes",
+        lava = self._play(
+            tmp_path / "lava",
             [
-                # Medium is the agent: its opponent, easy, dies on spikes.
-                lambda server, room: server.kill_opponent_by_hazard(room),
-                # Easy is the agent and dies on spikes.
-                lambda server, room: server.kill_agent_by_hazard(room),
+                # Medium is the agent: its opponent, easy, dies in the lava.
+                lambda server, room: server.kill_opponent_by_lava(room),
+                # Easy is the agent and dies in the lava.
+                lambda server, room: server.kill_agent_by_lava(room),
             ],
         )
-        assert spikes.as_harder == SideCounts(1, 0, 0)
-        assert spikes.as_easier == SideCounts(0, 1, 0)
-        assert (spikes.wins, spikes.losses, spikes.draws) == (2, 0, 0)
+        assert lava.as_harder == SideCounts(1, 0, 0)
+        assert lava.as_easier == SideCounts(0, 1, 0)
+        assert (lava.wins, lava.losses, lava.draws) == (2, 0, 0)
 
         def trade(server: FakeTrainingServer, room: int) -> None:
             server.kill_agent(room)
@@ -458,12 +456,12 @@ class TestBalanceScoring:
         assert trades.as_easier == SideCounts(0, 0, 1)
         assert (trades.wins, trades.losses, trades.draws) == (0, 0, 2)
 
-        # The harder bot dying on spikes is, as plainly, its loss on either side.
+        # The harder bot dying in the lava is, as plainly, its loss on either side.
         harder_dies = self._play(
             tmp_path / "harder",
             [
-                lambda server, room: server.kill_agent_by_hazard(room),
-                lambda server, room: server.kill_opponent_by_hazard(room),
+                lambda server, room: server.kill_agent_by_lava(room),
+                lambda server, room: server.kill_opponent_by_lava(room),
             ],
         )
         assert (harder_dies.wins, harder_dies.losses) == (0, 2)

@@ -4,7 +4,7 @@ A spec names the run's starting model (a registry ID in the run's registry), or
 the network of a new one, its lineups (one worker process each, a list of seats,
 or a team lineup of one teammate seat and two opponent seats; see `seats`), which of
 them play to a kill target and that target, the rooms per worker, the room settings
-(maps, hazards and lava; see `RoomSettings`) or the scenarios its rooms draw
+(maps and lava; see `RoomSettings`) or the scenarios its rooms draw
 (see `bot.models.scenarios`), the learner's decision steps, the planned and stop
 steps, the seed, the learning-rate and entropy schedules, PPO settings, the 1v1,
 free-for-all and team rewards, the snapshot and checkpoint intervals, the evaluation
@@ -70,7 +70,6 @@ SCENARIO_REPLACES: tuple[str, ...] = (
     "map_type",
     "map_types",
     "sudden_death",
-    "disabled_features",
 )
 """The fixed room settings that `scenarios` replaces, refused together with it."""
 
@@ -500,7 +499,7 @@ class LineupSpec(RoomSettings):
         if both:
             raise ValueError(
                 f"scenarios and {', '.join(both)}: set one of them (scenarios "
-                "lists the maps and the switches)"
+                "lists the maps and sudden death)"
             )
         self.scenario_settings  # noqa: B018  checks the lava delay
         return self

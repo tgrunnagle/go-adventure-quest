@@ -536,76 +536,8 @@ class TestGameStateModel:
         assert len(active) == 0
 
 
-class TestGameStateCrumble:
-    """A crumbling platform is a block of the game state while it is there."""
-
-    @staticmethod
-    def crumble(*, gone: bool, goes_ms: int = 0) -> dict:
-        return {
-            "id": "crumble-1",
-            "objectType": "crumble",
-            "pts": [
-                {"X": 340.0, "Y": 500.0},
-                {"X": 460.0, "Y": 500.0},
-                {"X": 460.0, "Y": 520.0},
-                {"X": 340.0, "Y": 520.0},
-            ],
-            "gone": gone,
-            "goesMs": goes_ms,
-        }
-
-    @staticmethod
-    def update(*, full: bool, state: dict | None) -> GameUpdate:
-        return GameUpdate.model_validate(
-            {"fullUpdate": full, "objectStates": {"crumble-1": state}}
-        )
-
-    def test_full_update_has_it_while_solid(self) -> None:
-        state = GameState.from_update(
-            self.update(full=True, state=self.crumble(gone=False))
-        )
-        block = state.blocks["crumble-1"]
-        assert isinstance(block, BlockState)
-        assert block.bounds == (340.0, 500.0, 460.0, 520.0)
-
-    def test_full_update_leaves_it_out_while_gone(self) -> None:
-        state = GameState.from_update(
-            self.update(full=True, state=self.crumble(gone=True))
-        )
-        assert "crumble-1" not in state.blocks
-
-    def test_set_off_is_still_a_block(self) -> None:
-        state = GameState.from_update(
-            self.update(full=True, state=self.crumble(gone=False, goes_ms=1520))
-        )
-        assert "crumble-1" in state.blocks
-
-    def test_other_updates_take_it_away_and_bring_it_back(self) -> None:
-        state = GameState.from_update(
-            self.update(full=True, state=self.crumble(gone=False))
-        )
-        state = GameState.from_update(
-            self.update(full=False, state=self.crumble(gone=True)), existing_state=state
-        )
-        assert "crumble-1" not in state.blocks
-        state = GameState.from_update(
-            self.update(full=False, state=self.crumble(gone=False)),
-            existing_state=state,
-        )
-        assert "crumble-1" in state.blocks
-
-    def test_a_full_update_while_gone_replaces_the_block(self) -> None:
-        state = GameState.from_update(
-            self.update(full=True, state=self.crumble(gone=False))
-        )
-        state = GameState.from_update(
-            self.update(full=True, state=self.crumble(gone=True)), existing_state=state
-        )
-        assert "crumble-1" not in state.blocks
-
-
 class TestGameState:
-    """The game state keeps teams, hazards, lava and settings."""
+    """The game state keeps teams, blocks and lava."""
 
     @staticmethod
     def full_update() -> dict:
@@ -628,84 +560,48 @@ class TestGameState:
                     "ag": True,
                     "own": "p1",
                 },
-                "pad-1": {
-                    "id": "pad-1",
-                    "objectType": "jump_pad",
-                    "x": 200.0,
-                    "y": 740.0,
-                    "w": 20.0,
-                    "h": 20.0,
+                "block-1": {
+                    "id": "block-1",
+                    "objectType": "block",
+                    "pts": [
+                        {"X": 340.0, "Y": 500.0},
+                        {"X": 460.0, "Y": 500.0},
+                        {"X": 460.0, "Y": 520.0},
+                        {"X": 340.0, "Y": 520.0},
+                    ],
                 },
-                "spikes-1": {
-                    "id": "spikes-1",
-                    "objectType": "spikes",
-                    "x": 220.0,
-                    "y": 740.0,
-                    "w": 20.0,
-                    "h": 20.0,
-                },
-                "crumble-1": TestGameStateCrumble.crumble(gone=False, goes_ms=5400),
             },
             "match": {
                 "phase": "playing",
                 "round": 1,
                 "lava": {"startMs": 4000, "endMs": 24000, "fromY": 640, "toY": -40},
             },
-            "settings": {
-                "mapRotation": False,
-                "suddenDeath": True,
-                "disabledFeatures": ["crumbling_platforms", "spikes"],
-            },
         }
 
-    def test_parses_new_objects(self) -> None:
-        """AC1.5: a full update's teams, hazards, lava and disabled features
-        are in the state, and a later update without settings keeps
-        the disabled features."""
+    def test_parses_teams_blocks_and_lava(self) -> None:
+        """AC1.5: a full update's teams, blocks and lava are in the state. A later
+        update keeps the blocks it does not name, and without a match says that there
+        is no lava."""
         state = GameState.from_update(GameUpdate.model_validate(self.full_update()))
 
-        player = state.players["p1"]
-        assert player.team == 2
-        pad = state.jump_pads["pad-1"]
-        assert (pad.x, pad.y, pad.width, pad.height) == (200, 740, 20, 20)
-        assert set(state.spikes) == {"spikes-1"}
-        assert state.crumbles["crumble-1"].goes_ms == 5400
-        assert state.crumbles["crumble-1"].set_off
-        assert "crumble-1" in state.blocks
+        assert state.players["p1"].team == 2
+        assert state.blocks["block-1"].bounds == (340.0, 500.0, 460.0, 520.0)
         assert state.lava is not None
         assert (state.lava.start_ms, state.lava.end_ms) == (4000, 24000)
         assert (state.lava.from_y, state.lava.to_y) == (640, -40)
-        assert state.disabled_features == ["crumbling_platforms", "spikes"]
 
-        # A later update without settings or match keeps the disabled features, and
-        # says that there is no lava.
         later = GameUpdate.model_validate(
-            {
-                "fullUpdate": False,
-                "objectStates": {"spikes-1": None},
-            }
+            {"fullUpdate": False, "objectStates": {"a1": None}}
         )
         state = GameState.from_update(later, existing_state=state)
-        assert state.disabled_features == ["crumbling_platforms", "spikes"]
-        assert state.spikes == {}
-        assert set(state.jump_pads) == {"pad-1"}
+        assert state.arrows == {}
+        assert set(state.blocks) == {"block-1"}
         assert state.lava is None
 
-        # A full update without settings, as from GET /state, keeps them too.
-        rest = GameUpdate.model_validate({"fullUpdate": True, "objectStates": {}})
-        state = GameState.from_update(rest, existing_state=state)
-        assert state.disabled_features == ["crumbling_platforms", "spikes"]
-
-        # Settings without disabledFeatures turn every feature on again.
-        settings = GameUpdate.model_validate(
-            {
-                "fullUpdate": True,
-                "objectStates": {},
-                "settings": {"mapRotation": False},
-            }
-        )
-        state = GameState.from_update(settings, existing_state=state)
-        assert state.disabled_features == []
+        # A full update holds every object, so what it leaves out is gone.
+        full = GameUpdate.model_validate({"fullUpdate": True, "objectStates": {}})
+        state = GameState.from_update(full, existing_state=state)
+        assert state.blocks == {}
 
     def test_state_without_new_keys_still_parses(self) -> None:
         """AC1.5: a state with none of the new keys parses, with their defaults."""
@@ -729,33 +625,7 @@ class TestGameState:
         state = GameState.from_update(update)
         assert state.players["p1"].team is None
         assert set(state.arrows) == {"a1"}
-        assert state.jump_pads == {}
-        assert state.spikes == {}
-        assert state.crumbles == {}
         assert state.lava is None
-        assert state.disabled_features == []
-
-    def test_null_values_read_as_none(self) -> None:
-        """The server may send null for an empty list."""
-        update = GameUpdate.model_validate(
-            {
-                "fullUpdate": True,
-                "objectStates": {},
-                "settings": {"disabledFeatures": None},
-            }
-        )
-        assert update.settings is not None
-        assert update.settings.disabled_features == []
-
-    def test_gone_crumble_stays_a_crumble(self) -> None:
-        crumble = TestGameStateCrumble.crumble(gone=True, goes_ms=5400)
-        update = GameUpdate.model_validate(
-            {"fullUpdate": True, "objectStates": {"crumble-1": crumble}}
-        )
-        state = GameState.from_update(update)
-        assert "crumble-1" not in state.blocks
-        assert state.crumbles["crumble-1"].gone
-        assert not state.crumbles["crumble-1"].set_off
 
 
 class TestLavaInfo:

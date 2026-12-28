@@ -70,7 +70,7 @@ class TestSelfLanding:
 
     def test_counts_a_landing_once(self) -> None:
         """An arrow seen in flight counts on the step it lands, and not while it lies,
-        moves (its platform crumbles), or is picked up."""
+        moves, or is picked up."""
         assert play(
             (room({"a": flying(230)}), SHOT),
             (room({"a": flying(240)}), SHOT),

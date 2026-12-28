@@ -1,7 +1,7 @@
 """The room settings of a training run: what its stepped rooms are created with.
 
-A run's rooms share one `RoomSettings`: the maps, sudden death, lava delay and disabled
-features. Room i of an env plays `maps[i % len(maps)]` for the whole run, so 16 rooms on
+A run's rooms share one `RoomSettings`: the maps, sudden death and lava delay.
+Room i of an env plays `maps[i % len(maps)]` for the whole run, so 16 rooms on
 two maps have 8 on each.
 
 `map_type` names one map and means `map_types: [map_type]`; setting both is
@@ -16,21 +16,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from bot.models.constants import (
-    FEATURE_CRUMBLING_PLATFORMS,
-    FEATURE_JUMP_PADS,
-    FEATURE_SPIKES,
-)
-
 DEFAULT_MAP_TYPE: str = "default"
 """The map of a run that names none."""
-
-STEPPED_ROOM_FEATURES: tuple[str, ...] = (
-    FEATURE_JUMP_PADS,
-    FEATURE_SPIKES,
-    FEATURE_CRUMBLING_PLATFORMS,
-)
-"""The optional features a stepped room can turn off (the others need rounds)."""
 
 MAX_LAVA_DELAY_SEC: int = 60
 
@@ -39,7 +26,6 @@ ROOM_SETTING_FIELDS: tuple[str, ...] = (
     "map_types",
     "sudden_death",
     "lava_delay_sec",
-    "disabled_features",
 )
 """The fields of `RoomSettings`, which configs that embed them carry flat."""
 
@@ -53,8 +39,6 @@ class RoomSettings(BaseModel):
         sudden_death: Whether lava rises in every episode
         lava_delay_sec: Seconds after each reset at which the lava begins to rise
             (None: the server's 40); needs sudden_death
-        disabled_features: Hazards turned off: jump_pads, spikes,
-            crumbling_platforms
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -63,7 +47,6 @@ class RoomSettings(BaseModel):
     map_types: list[str] | None = Field(None, min_length=1)
     sudden_death: bool = False
     lava_delay_sec: int | None = Field(None, ge=0, le=MAX_LAVA_DELAY_SEC)
-    disabled_features: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _check_settings(self) -> RoomSettings:
@@ -84,12 +67,6 @@ class RoomSettings(BaseModel):
             )
         if self.lava_delay_sec is not None and not self.sudden_death:
             raise ValueError("lava_delay_sec needs sudden_death: true")
-        check_names(
-            "disabled_features",
-            self.disabled_features,
-            STEPPED_ROOM_FEATURES,
-            "a feature of a stepped room",
-        )
 
     @property
     def maps(self) -> tuple[str, ...]:
@@ -113,8 +90,6 @@ class RoomSettings(BaseModel):
             fields["suddenDeath"] = True
         if self.lava_delay_sec is not None:
             fields["lavaDelaySec"] = self.lava_delay_sec
-        if self.disabled_features:
-            fields["disabledFeatures"] = list(self.disabled_features)
         return fields
 
     def describe(self) -> str:
@@ -127,8 +102,6 @@ class RoomSettings(BaseModel):
                 else ""
             )
             parts.append(f"sudden death{delay}")
-        if self.disabled_features:
-            parts.append(f"off: {', '.join(self.disabled_features)}")
         return "; ".join(parts)
 
 

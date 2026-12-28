@@ -71,17 +71,6 @@ func ticksOf(d time.Duration) int {
 	return int(d / DefaultTickInterval)
 }
 
-// statesOfType returns the states in objectStates of the objects of one type, by ID.
-func statesOfType(states map[string]map[string]interface{}, objectType string) map[string]map[string]interface{} {
-	found := map[string]map[string]interface{}{}
-	for id, state := range states {
-		if state != nil && state["objectType"] == objectType {
-			found[id] = state
-		}
-	}
-	return found
-}
-
 func TestHandleCreateGame_SteppedSettings(t *testing.T) {
 	t.Parallel()
 
@@ -91,9 +80,7 @@ func TestHandleCreateGame_SteppedSettings(t *testing.T) {
 		wantStatus int
 	}{
 		{name: "a match-only feature off in a stepped room", req: CreateGameHTTPRequest{TrainingMode: true, Stepped: true, DisabledFeatures: []string{FeatureAwards}}, wantStatus: http.StatusBadRequest},
-		{name: "spikes off in a stepped room", req: CreateGameHTTPRequest{TrainingMode: true, Stepped: true, DisabledFeatures: []string{FeatureSpikes}}, wantStatus: http.StatusOK},
-		{name: "every hazard off in a stepped room", req: CreateGameHTTPRequest{TrainingMode: true, Stepped: true, DisabledFeatures: []string{FeatureJumpPads, FeatureSpikes, FeatureCrumblingPlatforms}}, wantStatus: http.StatusOK},
-		{name: "spikes off in a training room that is not stepped", req: CreateGameHTTPRequest{TrainingMode: true, DisabledFeatures: []string{FeatureSpikes}}, wantStatus: http.StatusBadRequest},
+		{name: "awards off in a training room that is not stepped", req: CreateGameHTTPRequest{TrainingMode: true, DisabledFeatures: []string{FeatureAwards}}, wantStatus: http.StatusBadRequest},
 		{name: "sudden death in a stepped room", req: CreateGameHTTPRequest{TrainingMode: true, Stepped: true, SuddenDeath: true}, wantStatus: http.StatusOK},
 		{name: "sudden death in a training room that is not stepped", req: CreateGameHTTPRequest{TrainingMode: true, SuddenDeath: true}, wantStatus: http.StatusBadRequest},
 		{name: "lava delay 0", req: CreateGameHTTPRequest{TrainingMode: true, Stepped: true, SuddenDeath: true, LavaDelaySec: intPtr(0)}, wantStatus: http.StatusOK},
@@ -124,50 +111,15 @@ func TestHandleCreateGame_SteppedSettings(t *testing.T) {
 	}
 }
 
-// The Foundry's spikes: the left pair lies on the floor at x 40 to 80, so a player that stands
-// on the floor at foundrySpikesX is in them
-const foundrySpikesX = 60.0
-
-func TestHandleTrainingStep_SpikesOff_NobodyDies(t *testing.T) {
-	t.Parallel()
-
-	for _, tt := range []struct {
-		name     string
-		disabled []string
-		wantDead bool
-	}{
-		{name: "spikes off", disabled: []string{FeatureSpikes}, wantDead: false},
-		{name: "spikes on", disabled: nil, wantDead: true},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			s := newSteppedServer(t)
-			r := newSoloStepped(t, s, CreateGameHTTPRequest{MapType: "foundry", DisabledFeatures: tt.disabled})
-			reset := r.reset(t, nil)
-			if spikes := statesOfType(reset.ObjectStates, constants.ObjectTypeSpikes); len(spikes) != 4 {
-				t.Errorf("the reset step has %d spikes objects, want the Foundry's 4", len(spikes))
-			}
-
-			placePlayer(r.room, roomPlayer(t, r.room, r.created.PlayerID), foundrySpikesX, foundryFloorY)
-			result := r.step(t, ticksOf(time.Second))
-
-			dead, _ := result.ObjectStates[r.created.PlayerID][constants.StateDead].(bool)
-			if dead != tt.wantDead || (result.PlayerStats[r.created.PlayerID].Deaths == 1) != tt.wantDead {
-				t.Errorf("dead = %v with %d deaths after a second in the spikes, want dead %v", dead, result.PlayerStats[r.created.PlayerID].Deaths, tt.wantDead)
-			}
-		})
-	}
-}
-
-// A place on the Foundry's floor clear of its spikes, jump pads and crumbling platform
-const foundryClearX = 260.0
+// A place in the middle of the default map's floor
+const floorX = 400.0
 
 // lavaReachesFloor is about how long after the lava begins to rise its surface is above a player
-// that stands on the Foundry's floor: it rises 34 px/s from 640, and is at 480.2 after 4.7 s and
-// at 479.5 one tick later.
-const lavaReachesFloor = 4700 * time.Millisecond
+// that stands on the default map's floor, at groundY: it rises 34 px/s from 640, and is at 540.04 after
+// 2.94 s and at 539.4 one tick later.
+const lavaReachesFloor = 2940 * time.Millisecond
 
-// lavaDeathAfter steps a room whose player stands on the Foundry's floor, from a reset at resetMs
+// lavaDeathAfter steps a room whose player stands on the default map's floor, from a reset at resetMs
 // whose lava begins to rise delay after it, and checks that the player is alive until the lava
 // reaches it, delay plus lavaReachesFloor after the reset, and dead within two ticks after that,
 // by one death that is nobody's kill: nothing else kills there. It returns the sim time of the
@@ -181,8 +133,8 @@ func lavaDeathAfter(t *testing.T, r soloStepped, resetMs int64, delay time.Durat
 	if dead, _ := result.ObjectStates[id][constants.StateDead].(bool); dead {
 		t.Fatalf("dead %d ms after the reset, before the lava reached it at %v", *result.SimTimeMs-resetMs, reached)
 	}
-	if y := stateFloat(t, result.ObjectStates, id, constants.StateY); y != foundryFloorY {
-		t.Fatalf("the player is at y %v, want it standing on the floor at %v", y, foundryFloorY)
+	if y := stateFloat(t, result.ObjectStates, id, constants.StateY); y != groundY {
+		t.Fatalf("the player is at y %v, want it standing on the floor at %v", y, groundY)
 	}
 	result = r.step(t, 2)
 	if dead, _ := result.ObjectStates[id][constants.StateDead].(bool); !dead {
@@ -200,11 +152,11 @@ func TestHandleTrainingStep_SuddenDeath_LavaAfterEachReset(t *testing.T) {
 	s := newSteppedServer(t)
 	t.Run("default delay", func(t *testing.T) {
 		t.Parallel()
-		r := newSoloStepped(t, s, CreateGameHTTPRequest{MapType: "foundry", SuddenDeath: true, DisableRespawn: true})
+		r := newSoloStepped(t, s, CreateGameHTTPRequest{SuddenDeath: true, DisableRespawn: true})
 		// The second episode checks that a reset starts the lava's clock again
 		for episode := range 2 {
 			reset := r.reset(t, nil)
-			placePlayer(r.room, roomPlayer(t, r.room, r.created.PlayerID), foundryClearX, foundryFloorY)
+			placePlayer(r.room, roomPlayer(t, r.room, r.created.PlayerID), floorX, groundY)
 			result := r.step(t, ticksOf(39*time.Second))
 			if dead, _ := result.ObjectStates[r.created.PlayerID][constants.StateDead].(bool); dead {
 				t.Fatalf("episode %d: dead at 39 s", episode)
@@ -217,9 +169,9 @@ func TestHandleTrainingStep_SuddenDeath_LavaAfterEachReset(t *testing.T) {
 	t.Run("lava delay 10", func(t *testing.T) {
 		t.Parallel()
 		delay := 10
-		r := newSoloStepped(t, s, CreateGameHTTPRequest{MapType: "foundry", SuddenDeath: true, LavaDelaySec: &delay, DisableRespawn: true})
+		r := newSoloStepped(t, s, CreateGameHTTPRequest{SuddenDeath: true, LavaDelaySec: &delay, DisableRespawn: true})
 		reset := r.reset(t, nil)
-		placePlayer(r.room, roomPlayer(t, r.room, r.created.PlayerID), foundryClearX, foundryFloorY)
+		placePlayer(r.room, roomPlayer(t, r.room, r.created.PlayerID), floorX, groundY)
 		if died := lavaDeathAfter(t, r, *reset.SimTimeMs, 10*time.Second); died >= 30*time.Second {
 			t.Errorf("died %v after the reset, want before 30 s", died)
 		}
@@ -230,7 +182,7 @@ func TestFullUpdate_SteppedRoom_NoSettings(t *testing.T) {
 	t.Parallel()
 
 	s := newSteppedServer(t)
-	r := newSoloStepped(t, s, CreateGameHTTPRequest{SuddenDeath: true, DisabledFeatures: []string{FeatureSpikes}})
+	r := newSoloStepped(t, s, CreateGameHTTPRequest{SuddenDeath: true})
 	r.room.simLock.Lock()
 	settings := r.room.settings
 	r.room.simLock.Unlock()

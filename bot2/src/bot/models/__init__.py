@@ -40,9 +40,7 @@ from bot.models.constants import (
 from bot.models.game_objects import (
     ArrowState,
     BlockState,
-    CrumbleState,
     PlayerState,
-    TileState,
 )
 
 # Game state models
@@ -52,7 +50,6 @@ from bot.models.game_state import (
     GameUpdateEvent,
     LavaInfo,
     MatchUpdate,
-    RoomSettingsUpdate,
 )
 
 # The room settings of a training run
@@ -87,15 +84,12 @@ __all__ = [
     "PlayerState",
     "ArrowState",
     "BlockState",
-    "TileState",
-    "CrumbleState",
     # Game State
     "GameUpdateEvent",
     "GameUpdate",
     "GameState",
     "LavaInfo",
     "MatchUpdate",
-    "RoomSettingsUpdate",
     "RoomSettings",
     "Scenario",
     "ScenarioDeck",

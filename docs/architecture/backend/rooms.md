@@ -139,36 +139,17 @@ Subscription-based event model with priority queue processing.
 | `player_click_input` | Mouse click for shooting and catching |
 | `player_direction` | Aim direction update |
 | `collision` | Object collision detected |
-| `object_created` / `object_destroyed` | Lifecycle events. An arrow that lay on a [crumbling platform](blocks-and-hazards.md#crumbling-platform) as it went is destroyed with one too |
-| `player_died` | Player death (triggers respawn, stats update). `cause` is `lava` for one in the [lava](matches.md#matches), `spikes` for one in [spikes](blocks-and-hazards.md#jump-pad-and-spikes), and left out for any other |
+| `object_created` / `object_destroyed` | Lifecycle events |
+| `player_died` | Player death (triggers respawn, stats update). `cause` is `lava` for one in the [lava](matches.md#matches), and left out for any other |
 | `arrow_caught` | A player caught another player's arrow. `objectID` is the player; `x` and `y` are where the arrow touched it |
-| `jump_pad_used` | A [jump pad](blocks-and-hazards.md#jump-pad-and-spikes) threw a player up, one event per throw. `objectID` is the player; `x` and `y` are the top left corner of the pad's cell, not where the player is |
-
-**Crumbling platforms after a tick:** once every object has handled a `game_tick`,
-`GameRoom.Handle()` first calls `ResolveCrumbles`, with the room's sim clock. It sets off each
-[crumbling platform](blocks-and-hazards.md#crumbling-platform) that a living player rests on, lets
-go those whose time has come, with an `object_destroyed` event for each arrow that lay on one, and
-brings back those whose place is free once their time is up, in the order of the map. The changed
-platforms go out in the update of the tick. It runs before every other check, so they see the ground
-as it is now and none of the arrows that went.
-
-**Jump pads after a tick:** `ResolveJumpPads` runs next. It throws up each living player that
-touches a [jump pad](blocks-and-hazards.md#jump-pad-and-spikes) and does not move up, in the order
-they joined, and adds a `jump_pad_used` event for each throw. A player is thrown by one pad per
-tick.
 
 **Stomps after a tick:** objects handle a tick one after another, in the order they subscribed, so a
 check inside a player's own handler would compare a player that has moved with one that has not. So
-the room checks players against each other itself: after the jump pads, `GameRoom.Handle()` calls
-`ResolveStomps`. It finds every stomp first, then kills the victims in the order they joined, then
-bounces the stompers that did not die themselves. The `player_died` and `object_created` events it
-returns join those of the tick, so stats and updates treat a stomp like any other kill.
-[Player](game-objects.md#player) has the rule.
-
-**Spikes after a tick:** `ResolveSpikes` runs after the stomps, like the lava, so that a player who
-dies in one gives its killer the kill. It kills the living players that touch
-[spikes](blocks-and-hazards.md#jump-pad-and-spikes), in the order they joined, with the same events
-as a stomp, before the lava.
+the room checks players against each other itself: once every object has handled a `game_tick`,
+`GameRoom.Handle()` calls `ResolveStomps`. It finds every stomp first, then kills the victims in the
+order they joined, then bounces the stompers that did not die themselves. The `player_died` and
+`object_created` events it returns join those of the tick, so stats and updates treat a stomp like
+any other kill. [Player](game-objects.md#player) has the rule.
 
 **Lava after a tick:** in a match with [sudden death](matches.md#matches), or a stepped room with
 sudden death, once the lava has begun to rise, `ResolveLava` runs last, so that a player who dies in
@@ -180,12 +161,12 @@ joined, with the same events as a stomp. The player notes when it wraps across t
 whose victim is its own killer would be a self-kill, a death and no kill, which nothing in the game
 causes now. The room counts self-kills in its player stats (`RecordSelfKill`) for the
 [awards](matches.md#matches) of a match, and sends them nowhere: the training step API and
-`/api/rooms/{id}/stats` do not have them. A death in the [lava](matches.md#matches) or in
-[spikes](blocks-and-hazards.md#jump-pad-and-spikes) has an empty `killerID`, so it is no self-kill.
+`/api/rooms/{id}/stats` do not have them. A death in the [lava](matches.md#matches) has an empty
+`killerID`, so it is no self-kill.
 
 **Events sent to clients:** `GameEventManager` passes on only the event types in
-`isExternalEvent()`: `object_created`, `object_destroyed`, `player_died`, `arrow_caught`,
-`jump_pad_used` and `collision`.
+`isExternalEvent()`: `object_created`, `object_destroyed`, `player_died`, `arrow_caught` and
+`collision`.
 
 ## Object Management
 

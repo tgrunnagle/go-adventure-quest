@@ -94,7 +94,6 @@ Registry](registry.md#model-registry-trainingregistry).
 | [constants.py](../../../bot2/src/bot/models/constants.py) | `GAME_CONSTANTS` - Module-level instance |
 | [constants.py](../../../bot2/src/bot/models/constants.py) | `TICK_MS`, `DEFAULT_TICKS_PER_STEP` - Length of a training step, shared by training and live bots |
 | [constants.py](../../../bot2/src/bot/models/constants.py) | `MAX_TICKS_PER_STEP` - 50 (1 s): the most ticks one decision may span, as the server allows per training step |
-| [constants.py](../../../bot2/src/bot/models/constants.py) | `FEATURE_JUMP_PADS`, `FEATURE_SPIKES`, `FEATURE_CRUMBLING_PLATFORMS` - The feature names the observation keys on |
 | [scenarios.py](../../../bot2/src/bot/models/scenarios.py) | `MAP_TYPES` - The shipped maps, which a spec's `scenarios.maps` may name. `TestMapTypes.test_match_backend` compares it with the backend's `game_maps/meta/` files |
 
 **Key constants:** Tick rate 50 Hz, gravity 35 m/s² for players and 20 m/s² for arrows, player speed
@@ -110,32 +109,22 @@ see [Maps](../backend/maps.md)); bots and the observation read it from the game 
 | [game_objects.py](../../../bot2/src/bot/models/game_objects.py) | `PlayerState` - Player character state, with its `team` (1 or 2) in a room with teams (a match room, or a stepped room created with `teams`) and `None` in other rooms |
 | [game_objects.py](../../../bot2/src/bot/models/game_objects.py) | `ArrowState` - Arrow projectile state |
 | [game_objects.py](../../../bot2/src/bot/models/game_objects.py) | `BlockState` - Static platform with bounds |
-| [game_objects.py](../../../bot2/src/bot/models/game_objects.py) | `TileState` (a jump pad or spikes), `CrumbleState` (a crumbling platform, with `gone` and `goes_ms`) |
 
 ### Game State (`models/game_state.py`)
 
 | Reference | Description |
 |-----------|-------------|
-| [game_state.py](../../../bot2/src/bot/models/game_state.py) | `GameUpdate` - WebSocket update message, with the `lava` of `match` (`MatchUpdate`) and the `disabledFeatures` of `settings` (`RoomSettingsUpdate`) |
+| [game_state.py](../../../bot2/src/bot/models/game_state.py) | `GameUpdate` - WebSocket update message, with the `lava` of `match` (`MatchUpdate`) |
 | [game_state.py](../../../bot2/src/bot/models/game_state.py) | `LavaInfo` - When and where the lava of sudden death rises: `risen(now_ms)`, `surface_y(now_ms)` |
 | [game_state.py](../../../bot2/src/bot/models/game_state.py) | `GameState` - High-level state container |
 | [game_state.py](../../../bot2/src/bot/models/game_state.py) | `GameState.from_update()` - Parse GameUpdate |
 
-`from_update()` keeps objects of the types `player`, `arrow`, `block`, `jump_pad`, `spikes`
-and `crumble`, in `players`, `arrows`, `blocks`, `jump_pads`, `spikes` and `crumbles`, and skips the
-others. It also keeps the `lava` of the update's `match` in `lava`, which an update leaves out when
-there is none, so a state built from an update without it has none.
-`disabled_features` is the `disabledFeatures` of the update's `settings`, which only full updates of
-rooms that are not training rooms carry; an update without `settings` keeps the disabled features of
-the state it updates. Each of these fields has a default, so a state without them parses. A [crumbling
-platform](../backend/blocks-and-hazards.md#crumbling-platform) (`crumble`) is in `crumbles` whether
-or not it is gone, and one that is not gone is one of the `blocks` too, kept under its ID with its
-`pts`, so bots do not aim through it or step into its gap, and one that is gone is not: a full
-update or any other update that carries it with `gone` true takes it out, and one with `gone` false
-puts it back. A `goesMs` that is set changes nothing until it goes. Updates apply in the order they
-arrive, so a late one can show a bot an old `gone` until the next full update, at most 10 s later.
-The [stepped environment](gym.md#stepped-vector-environment-gymstepped_envpy) builds its states from
-step results instead, with the same rules for crumbling platforms.
+`from_update()` keeps objects of the types `player`, `arrow` and `block`, in `players`, `arrows` and
+`blocks`, and skips the others. It also keeps the `lava` of the update's `match` in `lava`, which an
+update leaves out when there is none, so a state built from an update without it has none. Each of
+these fields has a default, so a state without them parses. The [stepped
+environment](gym.md#stepped-vector-environment-gymstepped_envpy) builds its states from step results
+instead.
 
 ### API Models (`models/api.py`)
 
@@ -189,17 +178,10 @@ Built from any player's point of view, given its ID. The layout, in order:
   `enemy` (1 for an enemy arrow, 0 for the player's own and its teammates')
 - Map: an 11 × 11 occupancy patch of 40 px cells centred on the player's cell, from the `MapEncoder`
   rasteriser at the room's real size (1 solid, -1 empty, 0 outside the room)
-- Hazards: an 11 × 11 hazard patch over the same cells: 1 for spikes, -1 for a jump pad, 0.5 for a
-  crumbling platform that is set off (`goes_ms` set) and not gone, and 0 elsewhere, outside the room
-  included. Where two share a cell, spikes win over a jump pad, and a jump pad over a crumbling
-  platform. A hazard that the room's settings turn off (its [optional
-  feature](../backend/matches.md#matches) is in `disabled_features`) is 0, as it acts on nobody. A
-  crumbling platform with `crumbling_platforms` off still stays solid in the occupancy patch while
-  it is there, as the server keeps it
 
 Positions relative to the player, distances and the nearest-first order use `wrapped_displacement()`
 ([geometry.py](../../../bot2/src/bot/geometry.py)), as the rule-based bot does: on each axis the
-shorter of the way across the room and the way around its edge. The map patches do not wrap.
+shorter of the way across the room and the way around its edge. The map patch does not wrap.
 
 **Enemy arrow:** an arrow whose owner (`ArrowState.owner_id`, from the server's
 [`own`](../backend/arrows.md#arrow)) is neither the player whose view it is nor a teammate of it
@@ -213,7 +195,7 @@ dodge alike.
 Flags and presence are 0 or 1, and an empty slot is all zeros. Every value lies in [-1, 1].
 
 **Size:** derived from the config, never written as a constant:
-`EgocentricObservationConfig().total_size` (416 with the defaults: 26 + 3 × 20 + 8 × 11 + 2 × 121).
+`EgocentricObservationConfig().total_size` (295 with the defaults: 26 + 3 × 20 + 8 × 11 + 121).
 A change of the layout makes every trained model unusable (see [Bot
 Service](bots-and-service.md#bot-service-service)).
 
@@ -247,7 +229,6 @@ Training passes the simulated clock; the live bot passes the sim time of the sta
 | Reference | Description |
 |-----------|-------------|
 | [map_encoder.py](../../../bot2/src/bot/observation/map_encoder.py) | `MapEncodingConfig`, `MapEncoder` - Block→occupancy grid, used for the occupancy patch |
-| [egocentric.py](../../../bot2/src/bot/observation/egocentric.py) | `_hazard_grid()` - Jump pads, spikes and set-off crumbling platforms → hazard grid, used for the hazard patch; each object's box marks every cell it overlaps |
 | [normalizer.py](../../../bot2/src/bot/observation/normalizer.py) | `NormalizationConstants` - The scales of velocities, counts, charge and cooldown times |
 
 ---

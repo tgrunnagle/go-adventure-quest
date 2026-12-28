@@ -32,17 +32,16 @@ without a kill), whether it was a trade, and the agent's catches, shots, dashes 
 arrow pickups.
 
 The rooms are created with the run's room settings (`RoomSettings`): room i plays
-the i-th of its maps, round-robin, for the whole run, with its sudden death and
-disabled features.
+the i-th of its maps, round-robin, for the whole run, with its sudden death.
 
 With `scenarios` (`ScenarioSettings`) instead, the rooms draw their scenarios from
-a deck (`ScenarioDeck`), built from the maps' layouts (`GET /api/maps`) and dealt
+a deck (`ScenarioDeck`), built from the server's maps (`GET /api/maps`) and dealt
 in an order that derives from the run seed. Each room takes a card when it is
 created, and again after every `scenario_episodes` of its episodes: it is closed
 and created again with the new scenario in the auto-reset path, before the reset
 request. The new room continues the env's episode count, so its seeds do not
 repeat earlier episodes'. `infos[i]["episode"]["scenario"]` holds the map and the
-four switches each episode was played with.
+switches each episode was played with.
 
 With `room_scenarios` instead of a deck, each room plays a list of scenarios given
 up front, one episode each, in order, and keeps its last one after the list ends.
@@ -130,7 +129,6 @@ from bot.models import (
     ArrowState,
     BlockState,
     CreateGameResponse,
-    CrumbleState,
     GameState,
     GetMapsResponse,
     JoinGameResponse,
@@ -138,7 +136,6 @@ from bot.models import (
     PlayerState,
     PlayerStatsDTO,
     RoomSettings,
-    TileState,
 )
 from bot.models.scenarios import (
     DEFAULT_SCENARIO_EPISODES,
@@ -386,9 +383,8 @@ class _Room:
     teammate_id: str | None = None
     # The team each player joined, by player ID, in a room with teams; else empty
     teams: dict[str, int] = field(default_factory=dict)
-    # The map and switches the room was created with, and the hazards it turns off
+    # The map and switches the room was created with
     scenario: Scenario | None = None
-    disabled_features: list[str] = field(default_factory=list)
     # The env's episode count when the room was created: its first episode's
     first_episode: int = 0
     # Every player, in the order they joined, which is the order the server
@@ -398,15 +394,8 @@ class _Room:
     episode: int = 0
     episode_steps: int = 0
     episode_return: float = 0.0
-    # What never changes after a reset, which only the reset step reports: the
-    # map's blocks (crumbling platforms not among them), jump pads and spikes.
+    # The map's blocks, which never change and only a reset step reports
     blocks: dict[str, BlockState] = field(default_factory=dict)
-    jump_pads: dict[str, TileState] = field(default_factory=dict)
-    spikes: dict[str, TileState] = field(default_factory=dict)
-    # Every crumbling platform as last reported, and the block of each that is
-    # not gone
-    crumbles: dict[str, CrumbleState] = field(default_factory=dict)
-    crumble_blocks: dict[str, BlockState] = field(default_factory=dict)
     state: GameState | None = None
     # What the control mapping starts from, and what the agent chose.
     previous_controls: Controls = field(default_factory=Controls)
@@ -1066,7 +1055,6 @@ class SteppedVecEnv(VecEnv):
             canvas_size_x=game.canvas_size_x,
             canvas_size_y=game.canvas_size_y,
             scenario=scenario,
-            disabled_features=list(room_settings.disabled_features),
             first_episode=episode,
             player_ids=[game.player_id],
             episode=episode,
@@ -1133,21 +1121,14 @@ class SteppedVecEnv(VecEnv):
             settings
         )
 
-    def map_layouts(self) -> dict[str, list[str]]:
-        """Each of the server's maps' layouts (a row of cells per string), by
-        map type, from `GET /api/maps`. Creates no room.
+    def map_types(self) -> list[str]:
+        """The server's maps, as `mapType` names them, from `GET /api/maps`. Creates
+        no room.
 
         Raises:
-            SteppedEnvError: If the maps cannot be read, or the server sends no
-                layouts
+            SteppedEnvError: If the maps cannot be read
         """
-        maps = self._get_maps()
-        if not any(info.layout for info in maps.maps):
-            raise SteppedEnvError(
-                f"{MAPS_ENDPOINT} sent no map layouts, which scenarios need: the "
-                "game server predates them; rebuild it from this checkout"
-            )
-        return {info.type: list(info.layout) for info in maps.maps}
+        return [info.type for info in self._get_maps().maps]
 
     def _build_deck(self, scenarios: ScenarioSettings) -> ScenarioDeck:
         """The deck of the scenarios allowed on the server's maps, in an order
@@ -1155,11 +1136,11 @@ class SteppedVecEnv(VecEnv):
 
         Raises:
             SteppedEnvError: If the maps cannot be read, or a map of the
-                scenarios is not on the server or has no layout
+                scenarios is not on the server
         """
-        layouts = self.map_layouts()
+        maps = self.map_types()
         try:
-            return ScenarioDeck(build_scenarios(scenarios.spec, layouts), self.run_seed)
+            return ScenarioDeck(build_scenarios(scenarios.spec, maps), self.run_seed)
         except ValueError as e:
             raise SteppedEnvError(str(e)) from e
 
@@ -1467,15 +1448,11 @@ class SteppedVecEnv(VecEnv):
     ) -> GameState:
         """Build a room's game state from a step result.
 
-        A reset result carries the map's blocks, jump pads and spikes; later results do
-        not, so they are kept from the reset. Every result carries the players, arrows
-        and crumbling platforms: a crumbling platform that is not gone is one of the
-        state's blocks too, and one reported gone is not until a result reports it back.
-        The lava is that of the result, and the disabled features those the room was
-        created with, since a stepped room's results carry no settings. The players are
-        listed in join order: the response sorts them by their random IDs, which would
-        decide the order of two at the same distance in an observation, so a seed would
-        not repeat.
+        A reset result carries the map's blocks; later results do not, so they are kept
+        from the reset. Every result carries the players and arrows. The lava is that of
+        the result. The players are listed in join order: the response sorts them by
+        their random IDs, which would decide the order of two at the same distance in an
+        observation, so a seed would not repeat.
 
         Raises:
             SteppedEnvError: If the agent, an opponent or the teammate has no
@@ -1484,10 +1461,6 @@ class SteppedVecEnv(VecEnv):
         self._check_no_unknown_players(room, result)
         if reset:
             room.blocks = {}
-            room.jump_pads = {}
-            room.spikes = {}
-            room.crumbles = {}
-            room.crumble_blocks = {}
         players: dict[str, PlayerState] = {}
         arrows: dict[str, ArrowState] = {}
         for object_id, state in (result.get("objectStates") or {}).items():
@@ -1498,18 +1471,8 @@ class SteppedVecEnv(VecEnv):
                 players[object_id] = PlayerState.model_validate(state)
             elif object_type == GameState.OBJECT_TYPE_ARROW:
                 arrows[object_id] = ArrowState.model_validate(state)
-            elif object_type == GameState.OBJECT_TYPE_CRUMBLE:
-                room.crumbles[object_id] = CrumbleState.model_validate(state)
-                if state.get("gone"):
-                    room.crumble_blocks.pop(object_id, None)
-                else:
-                    room.crumble_blocks[object_id] = BlockState.model_validate(state)
             elif object_type == GameState.OBJECT_TYPE_BLOCK:
                 room.blocks[object_id] = BlockState.model_validate(state)
-            elif object_type == GameState.OBJECT_TYPE_JUMP_PAD:
-                room.jump_pads[object_id] = TileState.model_validate(state)
-            elif object_type == GameState.OBJECT_TYPE_SPIKES:
-                room.spikes[object_id] = TileState.model_validate(state)
         for player_id, role in (
             (room.agent_id, "agent"),
             *((opponent_id, "opponent") for opponent_id in room.opponent_ids),
@@ -1523,16 +1486,8 @@ class SteppedVecEnv(VecEnv):
         return GameState(
             players={player_id: players[player_id] for player_id in room.player_ids},
             arrows=arrows,
-            blocks=(
-                {**room.blocks, **room.crumble_blocks}
-                if room.crumble_blocks
-                else room.blocks
-            ),
-            jump_pads=room.jump_pads,
-            spikes=room.spikes,
-            crumbles=dict(room.crumbles),
+            blocks=room.blocks,
             lava=LavaInfo.model_validate(lava) if lava else None,
-            disabled_features=list(room.disabled_features),
             canvas_size_x=room.canvas_size_x,
             canvas_size_y=room.canvas_size_y,
         )
@@ -1622,7 +1577,7 @@ class SteppedVecEnv(VecEnv):
         - The teammate's death ends nothing by itself. With `whole_team`, the
           episode ends once both the agent and its teammate are dead.
         - Only the opponents' kills and stomps decide what killed the agent. A
-          teammate's kill in the step the agent dies on spikes leaves that death
+          teammate's kill in the step the agent dies in the lava leaves that death
           cause other.
         - Each kill of the teammate, by arrow or stomp, earns
           `teammate_kill_reward`. It is not the agent's kill.
@@ -1675,7 +1630,7 @@ class SteppedVecEnv(VecEnv):
                 # this can miscount a step in which one lands on another while
                 # the agent dies by an arrow.
                 new_stomp_deaths=opponent_stomp_kills - room.opponent_stomp_kills,
-                # A death no opponent is credited with (spikes, lava) is cause other.
+                # A death no opponent is credited with (lava) is cause other.
                 # With several opponents, one killing another in the step the agent
                 # dies so makes it an arrow.
                 new_opponent_kills=opponent_kills - room.opponent_kills,

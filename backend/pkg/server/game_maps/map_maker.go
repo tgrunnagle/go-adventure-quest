@@ -33,13 +33,8 @@ func CreateMap(mapType MapType) (*BaseMap, error) {
 	return CreateMapFromFile(mapPath)
 }
 
-// The characters of a layout that are not open space. Any other character is.
-const (
-	cellBlock   = 'B'
-	cellJumpPad = 'J'
-	cellSpikes  = 'S'
-	cellCrumble = 'C'
-)
+// cellBlock is the character of a block in a layout. Any other character is open space.
+const cellBlock = 'B'
 
 // layoutRows returns the rows of layout text, each trimmed. Blank lines are skipped, and rows may
 // differ in length.
@@ -67,52 +62,6 @@ func parseLayout(layout string) [][]bool {
 		grid = append(grid, gridRow)
 	}
 	return grid
-}
-
-// cellsOf returns the cells of layout text that have the character char, as [column, row], in
-// row-major order.
-func cellsOf(layout string, char byte) [][2]int {
-	var cells [][2]int
-	for y, row := range layoutRows(layout) {
-		for x := range len(row) {
-			if row[x] == char {
-				cells = append(cells, [2]int{x, y})
-			}
-		}
-	}
-	return cells
-}
-
-// runsOf returns the unbroken runs of cells of layout text that have the character char, each
-// within one row, as mergedRects of height 1, in row-major order.
-func runsOf(layout string, char byte) []mergedRect {
-	var runs []mergedRect
-	for y, row := range layoutRows(layout) {
-		for x := 0; x < len(row); x++ {
-			if row[x] != char {
-				continue
-			}
-			start := x
-			for x < len(row) && row[x] == char {
-				x++
-			}
-			runs = append(runs, mergedRect{X: start, Y: y, Width: x - start, Height: 1})
-		}
-	}
-	return runs
-}
-
-// crumbleRuns returns the crumbling platforms of layout text, one per unbroken run of 'C' in a row,
-// in row-major order, or an error if one is shorter than constants.CrumbleMinCells.
-func crumbleRuns(layout string) ([]mergedRect, error) {
-	runs := runsOf(layout, cellCrumble)
-	for _, run := range runs {
-		if run.Width < constants.CrumbleMinCells {
-			return nil, fmt.Errorf("the crumbling platform at column %d of row %d has %d cells, want at least %d",
-				run.X, run.Y, run.Width, constants.CrumbleMinCells)
-		}
-	}
-	return runs, nil
 }
 
 // mergedRect is an axis-aligned rectangle of block cells, in cell coordinates.
@@ -242,10 +191,6 @@ func CreateMapFromFile(filePath string) (*BaseMap, error) {
 	}
 
 	grid := parseLayout(string(layoutData))
-	crumbles, err := crumbleRuns(string(layoutData))
-	if err != nil {
-		return nil, fmt.Errorf("invalid layout file %s: %w", metadata.LayoutFile, err)
-	}
 
 	// Create one block per merged rectangle of 'B' cells, in scan order. One on an edge of the
 	// canvas is solid past it, up to the wrap line.
@@ -258,21 +203,6 @@ func CreateMapFromFile(filePath string) (*BaseMap, error) {
 		} else {
 			objects = append(objects, game_objects.NewBlockGameObject(id, rectCorners(rect)))
 		}
-	}
-
-	// Then one jump pad per 'J' cell and spikes per 'S' cell, each in row-major order
-	blockSize := constants.BlockSizeUnitPixels
-	for _, cell := range cellsOf(string(layoutData), cellJumpPad) {
-		objects = append(objects, game_objects.NewJumpPadGameObject(uuid.New().String(),
-			float64(cell[0])*blockSize, float64(cell[1])*blockSize, blockSize, blockSize))
-	}
-	for _, cell := range cellsOf(string(layoutData), cellSpikes) {
-		objects = append(objects, game_objects.NewSpikesGameObject(uuid.New().String(),
-			float64(cell[0])*blockSize, float64(cell[1])*blockSize, blockSize, blockSize))
-	}
-	// And last one crumbling platform per run of 'C' cells in a row, in row-major order
-	for _, run := range crumbles {
-		objects = append(objects, game_objects.NewCrumbleGameObject(uuid.New().String(), rectCorners(run)))
 	}
 
 	// Convert spawn locations to pixel coordinates

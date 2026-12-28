@@ -194,7 +194,7 @@ func (p *PlayerGameObject) stompPosition() *stompCheckpoint {
 	return &stompCheckpoint{x: x, y: y, at: at.(time.Time)}
 }
 
-// dieAndDropArrow kills the player by a stomp, spikes or the lava, and returns the events that
+// dieAndDropArrow kills the player by a stomp or the lava, and returns the events that
 // raises, where the one of the death names cause unless that is empty. It drops one of its arrows
 // if it has any. An arrow that kills is used up and the dropped one replaces it; the others use up
 // none, so the dropped one comes out of the player's own count.
@@ -213,14 +213,9 @@ func (p *PlayerGameObject) dieAndDropArrow(roomID, killerID, cause string) []*Ga
 	return append(events, p.diedEvent(roomID, killerID, cause, x, y))
 }
 
-// bounce sends the player up after a stomp.
+// bounce sends the player up after a stomp. That counts as a landing: it gets its air moves back,
+// and a commitment or a dash ends.
 func (p *PlayerGameObject) bounce() {
-	p.throwUp(constants.PlayerStompBounceMetersPerSec * constants.PxPerMeter)
-}
-
-// throwUp sends the player up at speed, in px/s, off another player or the ground. That counts
-// as a landing: it gets its air moves back, and a commitment or a dash ends.
-func (p *PlayerGameObject) throwUp(speed float64) {
 	p.eventMutex.Lock()
 	defer p.eventMutex.Unlock()
 
@@ -232,6 +227,6 @@ func (p *PlayerGameObject) throwUp(speed float64) {
 	if motion.dashing {
 		motion.endDash()
 	}
-	motion.dy = -speed
+	motion.dy = -constants.PlayerStompBounceMetersPerSec * constants.PxPerMeter
 	p.storeMotion(motion, lastUpdate)
 }

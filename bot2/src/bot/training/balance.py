@@ -31,7 +31,7 @@ The evaluation records nothing in the registry and starts no training.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, Protocol
@@ -745,7 +745,7 @@ class BalanceEvaluation:
     def __init__(
         self,
         config: BalanceConfig,
-        layouts: Mapping[str, Sequence[str]],
+        server_maps: Collection[str],
         models: Mapping[Difficulty, BalanceModel],
         play: SidePlayer,
     ) -> None:
@@ -753,16 +753,16 @@ class BalanceEvaluation:
 
         Args:
             config: The targets, episodes, scenarios and rooms
-            layouts: Each map's layout as `GET /api/maps` sends it, by map type
+            server_maps: The maps the server has, by map type
             models: The champion each played difficulty plays
             play: Plays one map's rooms of one side
 
         Raises:
-            ValueError: If the config's scenarios name a map not in layouts, or a
-                map has no layout
+            ValueError: If the config's scenarios name a map the server
+                does not have
         """
         self.config = config
-        self.scenarios = build_scenarios(config.scenarios, layouts)
+        self.scenarios = build_scenarios(config.scenarios, server_maps)
         self.models = models
         self._play = play
 

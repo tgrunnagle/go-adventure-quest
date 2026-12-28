@@ -18,14 +18,9 @@ from bot.observation.egocentric import (
 NOTHING = "nothing"
 """The group that hides nothing: the baseline the others are compared with."""
 
-_HAZARDS = frozenset({"hazard"})
-_LAVA = frozenset({"own.lava_active", "own.lava_rel_y"})
-
 INPUT_GROUPS: dict[str, frozenset[str]] = {
     NOTHING: frozenset(),
-    "hazards": _HAZARDS,
-    "lava": _LAVA,
-    "mechanics": _HAZARDS | _LAVA,
+    "lava": frozenset({"own.lava_active", "own.lava_rel_y"}),
     "arrows": frozenset(f"arrow.{name}" for name in ARROW_FEATURES),
     "terrain": frozenset({"occupancy"}),
 }

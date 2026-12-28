@@ -998,25 +998,25 @@ class TestModelEvaluate:
         config.write_text(
             "game_config:\n"
             "  room_name: T\n"
-            "  map_types: [foundry, default]\n"
+            "  map_types: [hourglass, default]\n"
             "  sudden_death: true\n",
             encoding="utf-8",
         )
         server = FakeTrainingServer()
         real_env = model_cli.SteppedVecEnv
 
-        class HazardEnv(real_env):
+        class LavaEnv(real_env):
             """Room 0 dies in the lava, room 1 to an arrow, rooms 2 and 3 win."""
 
             def step_wait(self) -> Any:
-                server.kill_agent_by_hazard(0)
+                server.kill_agent_by_lava(0)
                 server.kill_agent(1)
                 server.kill_opponent(2)
                 server.kill_opponent(3)
                 return super().step_wait()
 
         def env_on_fake_server(*args: Any, **kwargs: Any) -> object:
-            return HazardEnv(*args, transport=server.transport, **kwargs)
+            return LavaEnv(*args, transport=server.transport, **kwargs)
 
         monkeypatch.setattr(model_cli, "SteppedVecEnv", env_on_fake_server)
         result = runner.invoke(
@@ -1036,9 +1036,9 @@ class TestModelEvaluate:
 
         assert result.exit_code == 0, result.stdout
         output = " ".join(result.stdout.split())
-        assert "Room settings: maps foundry, default; sudden death" in (output)
+        assert "Room settings: maps hourglass, default; sudden death" in (output)
         creates = [body for path, body in server.requests if path == "/api/createGame"]
-        assert [body["mapType"] for body in creates] == ["foundry", "default"] * 2
+        assert [body["mapType"] for body in creates] == ["hourglass", "default"] * 2
         assert all(body["suddenDeath"] for body in creates)
         table = result.stdout.split("Evaluation Results")[1]
         assert _row(table, "│ Losses by Other").split()[-2] == "1"
@@ -1293,7 +1293,7 @@ class TestModelGate:
         assert written["model_id"] == gated
         assert written["previous"] == [previous]
         assert [c["name"] for c in written["cells"][:4]] == names
-        assert len(written["cells"]) == 4 + 8
+        assert len(written["cells"]) == 4 + 2
         assert written["not_run"] == []
         # No room is left open, and the gate registered nothing.
         assert all(env._created_rooms == [] for env in envs)

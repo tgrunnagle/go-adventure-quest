@@ -1,38 +1,28 @@
 """Scenarios and the scenario deck: the maps and room settings a run's rooms draw.
 
-A **scenario** is a map plus room settings: sudden death on or off, and jump pads,
-spikes and crumbling platforms each on or off. Each of those four on/off settings is a
-**switch**. A run's `ScenarioSpec` lists the maps it allows and, for each switch, `on`,
-`off` or `either`. A hazard switch varies only on a map whose layout has that hazard
-(`J`, `S`, `C` in `GET /api/maps`), so no two scenarios are the same game: on a map
-without spikes every scenario has spikes on, as the server creates the room.
+A **scenario** is a map plus room settings that are on or off. Each such setting is a
+**switch**; sudden death is the only one. A run's `ScenarioSpec` lists the maps it
+allows and, for each switch, `on`, `off` or `either`.
 
 The **scenario deck** deals the scenarios a run allows in a shuffled order that
 gives each map an equal share: it deals maps in rounds of one card per map, in a
 new shuffled order each round, and each map has its own pile of its scenarios,
-dealt without replacement and reshuffled when empty. With every switch `either`
-on the eight shipped maps, the six maps without hazards have 2 scenarios each,
-Cloud Castle 4 and the Foundry 16, so every 128 cards hold each of the Foundry's
-once, each of Cloud Castle's 4 times and each other map's 8 times.
+dealt without replacement and reshuffled when empty. With sudden death `either`
+each of the six shipped maps has 2 scenarios, so every 12 cards hold each once.
 
-Nothing here talks to the server: the env passes the maps' layouts in.
+Nothing here talks to the server: the env passes the server's maps in.
 """
 
 from __future__ import annotations
 
 import itertools
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from bot.models.constants import (
-    FEATURE_CRUMBLING_PLATFORMS,
-    FEATURE_JUMP_PADS,
-    FEATURE_SPIKES,
-)
 from bot.models.room_settings import (
     MAX_LAVA_DELAY_SEC,
     RoomSettings,
@@ -40,9 +30,7 @@ from bot.models.room_settings import (
 )
 
 MAP_TYPES: tuple[str, ...] = (
-    "cloud_castle",
     "default",
-    "foundry",
     "hourglass",
     "keep",
     "sky_islands",
@@ -53,20 +41,8 @@ MAP_TYPES: tuple[str, ...] = (
 `game_maps/meta/`. A test compares the two, so a map added there fails until it is
 added here."""
 
-HAZARD_CELLS: dict[str, str] = {
-    FEATURE_JUMP_PADS: "J",
-    FEATURE_SPIKES: "S",
-    FEATURE_CRUMBLING_PLATFORMS: "C",
-}
-"""Each hazard switch and the layout cell of that hazard."""
-
-SWITCHES: tuple[str, ...] = (
-    "sudden_death",
-    FEATURE_JUMP_PADS,
-    FEATURE_SPIKES,
-    FEATURE_CRUMBLING_PLATFORMS,
-)
-"""The four switches, in the order a scenario lists them."""
+SWITCHES: tuple[str, ...] = ("sudden_death",)
+"""The switches, in the order a scenario lists them."""
 
 DEFAULT_SCENARIO_EPISODES: int = 20
 """Episodes a room plays in one scenario before it takes the next card."""
@@ -87,19 +63,12 @@ class ScenarioSpec(BaseModel):
     Attributes:
         maps: The maps (None: every map of `GET /api/maps`)
         sudden_death: Whether lava rises in every episode
-        jump_pads: Whether jump pads are on, on a map that has them
-        spikes: Whether spikes are on, on a map that has them
-        crumbling_platforms: Whether crumbling platforms are on, on a map that
-            has them
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     maps: list[str] | None = Field(None, min_length=1)
     sudden_death: SwitchValue = "either"
-    jump_pads: SwitchValue = "either"
-    spikes: SwitchValue = "either"
-    crumbling_platforms: SwitchValue = "either"
 
     @field_validator(*SWITCHES, mode="before")
     @classmethod
@@ -125,30 +94,15 @@ class ScenarioSpec(BaseModel):
 
 @dataclass(frozen=True)
 class Scenario:
-    """A map plus the four switches a room is created with.
-
-    A hazard switch is on for a map without that hazard, as the room has it on.
-    """
+    """A map plus the switches a room is created with."""
 
     map_type: str
     sudden_death: bool
-    jump_pads: bool = True
-    spikes: bool = True
-    crumbling_platforms: bool = True
 
     @classmethod
     def from_room_settings(cls, settings: RoomSettings, map_type: str) -> Scenario:
         """The scenario of a room created with fixed room settings on a map."""
-        return cls(
-            map_type,
-            settings.sudden_death,
-            *(f not in settings.disabled_features for f in HAZARD_CELLS),
-        )
-
-    @property
-    def disabled_features(self) -> list[str]:
-        """The hazards this scenario turns off, as `disabledFeatures` lists them."""
-        return [feature for feature in HAZARD_CELLS if not getattr(self, feature)]
+        return cls(map_type, settings.sudden_death)
 
     def as_info(self) -> dict[str, Any]:
         """The scenario as an episode's info holds it: the map and the switches."""
@@ -189,7 +143,6 @@ class ScenarioSettings(BaseModel):
             map_type=scenario.map_type,
             sudden_death=scenario.sudden_death,
             lava_delay_sec=self.lava_delay_sec if scenario.sudden_death else None,
-            disabled_features=scenario.disabled_features,
         )
 
 
@@ -198,49 +151,34 @@ def _values(switch: SwitchValue) -> tuple[bool, ...]:
 
 
 def build_scenarios(
-    spec: ScenarioSpec, layouts: Mapping[str, Sequence[str]]
+    spec: ScenarioSpec, server_maps: Collection[str]
 ) -> dict[str, list[Scenario]]:
     """Every scenario the spec allows, by map, in sorted map order.
 
     Args:
         spec: The scenarios the run allows
-        layouts: Each map's layout as `GET /api/maps` sends it, a row of cells
-            per string, by map type
+        server_maps: The maps the server has, by map type
 
     Raises:
-        ValueError: If the spec names a map that is not in layouts, or there are
+        ValueError: If the spec names a map the server does not have, or there are
             no maps
     """
-    maps = sorted(spec.maps if spec.maps is not None else layouts)
+    maps = sorted(spec.maps if spec.maps is not None else server_maps)
     if not maps:
         raise ValueError("No maps to draw scenarios from")
-    unknown = [m for m in maps if m not in layouts]
+    unknown = [m for m in maps if m not in server_maps]
     if unknown:
         raise ValueError(
             f"scenarios.maps: {', '.join(unknown)} not among the server's maps "
-            f"({', '.join(sorted(layouts))})"
+            f"({', '.join(sorted(server_maps))})"
         )
-    blank = [m for m in maps if not layouts[m]]
-    if blank:
-        raise ValueError(
-            f"No layout for {', '.join(blank)}, which scenarios need to know "
-            "the maps' hazards: the game server may predate layouts; rebuild it "
-            "from this checkout"
-        )
-    scenarios: dict[str, list[Scenario]] = {}
-    for map_type in maps:
-        cells = {cell for row in layouts[map_type] for cell in row}
-        options = [
-            _values(spec.sudden_death),
-            *(
-                _values(getattr(spec, feature)) if cell in cells else (True,)
-                for feature, cell in HAZARD_CELLS.items()
-            ),
-        ]
-        scenarios[map_type] = [
+    options = [_values(getattr(spec, switch)) for switch in SWITCHES]
+    return {
+        map_type: [
             Scenario(map_type, *switches) for switches in itertools.product(*options)
         ]
-    return scenarios
+        for map_type in maps
+    }
 
 
 class ScenarioDeck:

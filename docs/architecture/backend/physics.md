@@ -10,8 +10,7 @@
 > [`backend/pkg/server/game_objects/clock.go`](../../../backend/pkg/server/game_objects/clock.go),
 > [`backend/pkg/server/simclock/simclock.go`](../../../backend/pkg/server/simclock/simclock.go)
 >
-> **Related**: [Game objects: the player](game-objects.md), [Arrows](arrows.md), [Blocks, jump
-> pads, spikes and crumbling platforms](blocks-and-hazards.md), [Maps](maps.md), [Training step API
+> **Related**: [Game objects: the player](game-objects.md), [Arrows](arrows.md), [Blocks](blocks.md), [Maps](maps.md), [Training step API
 > and training mode](training-step.md)
 
 ## Physics System
@@ -41,9 +40,6 @@
 - Arrow charge: full after 0.8 s (`ArrowMaxPowerTimeSec`); a charge held 1 s past full breaks
   (`ArrowOverchargeBreakSec`) and starts a 1 s shot cooldown (`ArrowBreakCooldownSec`); a release
   that fires starts a 0.5 s shot cooldown (`ArrowShotCooldownSec`)
-- Crumbling platform: goes 0.5 s after a living player first rests on it (`CrumbleGoSec`) and is
-  back 5 s later (`CrumbleBackSec`), once its place is free (see [Crumbling
-  platform](blocks-and-hazards.md#crumbling-platform))
 
 ### Collision Detection
 
@@ -55,9 +51,8 @@ Supported shapes: Circle, Line, Polygon
 
 The player's response to solid objects is in
 [player_movement.go](../../../backend/pkg/server/game_objects/player_movement.go). The solid objects
-are the blocks and the [crumbling platforms](blocks-and-hazards.md#crumbling-platform) that are not
-gone, read from the room's objects on every move, so a platform that has gone is passable from the
-next move on. A player never ends a move overlapping a block:
+are the blocks, read from the room's objects on every move. A player never ends a move overlapping a
+block:
 
 - **Steps**: the player moves in steps of at most 10 px, half the normal radius, so a long tick
   cannot carry it through a wall.
@@ -77,9 +72,9 @@ next move on. A player never ends a move overlapping a block:
 - **World wrap**: a wrap that would land more than 10 px inside a block is blocked. The player keeps
   the coordinate it started the move with on that axis and stops there, near the wrap line 2 m
   beyond the room's edge. A wrap lands inside a block where a block on the opposite edge, solid up
-  to the wrap line (see [Block](blocks-and-hazards.md#block)), is in the way, as for a player that
-  crosses an edge beside a gap while moving sideways, or on a map with blocks outside its view,
-  which no shipped one has. Key input applies the wrap too.
+  to the wrap line (see [Block](blocks.md#block)), is in the way, as for a player that crosses an
+  edge beside a gap while moving sideways, or on a map with blocks outside its view, which no
+  shipped one has. Key input applies the wrap too.
 - **Resting state**: a player standing on the ground is reported with `dy` = 0 between ticks, since
   clients keep extrapolating from the last state they were sent. Its ticks still send updates, which
   live bots need to act.
@@ -95,9 +90,9 @@ Position and velocity are extrapolated from the time since an object's last loca
   ([`Clock`](../../../backend/pkg/server/game_objects/clock.go), `Now() time.Time`). Every game
   object in a room reads the same one, for movement, gravity, arrow charge, the over-charge break
   and shot cooldown, the dash end and dash cooldown, the 0.2 s after a wall jump, the catch window
-  and catch cooldown, the times of crumbling platforms, respawn deadlines and training episode
-  duration. Room bookkeeping that is not simulation (activity tracking, spectator throttling, room
-  age, response timestamps) keeps using real time.
+  and catch cooldown, respawn deadlines and training episode duration. Room bookkeeping that is not
+  simulation (activity tracking, spectator throttling, room age, response timestamps) keeps using
+  real time.
 - **Wall-clock room**: a room whose sim clock follows real time
   ([`simclock.WallClock`](../../../backend/pkg/server/simclock/simclock.go)): every room but the
   [stepped rooms](training-step.md#stepped-rooms). The clock reads the server's wall clock once,

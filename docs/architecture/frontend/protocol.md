@@ -69,7 +69,7 @@ takes the connection to the pod that holds the room (see
 | Type | Purpose |
 |------|---------|
 | `RejoinGameResponse` | Auth confirmation, room and player info, and the theme (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)); payload in [WebSocket protocol](../backend/websocket.md#websocket-protocol) |
-| `GameState` | Object states + events + training info or match, numbered by `seq` (see [Order of updates](#order-of-updates)). A full update also carries `mapTheme` (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)). Also carries `simTimeMs`, which each object named in it keeps in its `clientState`, for when a crumbling platform goes, and which times the countdown of a round (see [Match score](effects.md#match-score-matchscorejs)) and the lava (see [Lava](effects.md#lava-lavajs)) |
+| `GameState` | Object states + events + training info or match, numbered by `seq` (see [Order of updates](#order-of-updates)). A full update also carries `mapTheme` (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)). Also carries `simTimeMs`, which times the countdown of a round (see [Match score](effects.md#match-score-matchscorejs)) and the lava (see [Lava](effects.md#lava-lavajs)) |
 | `Spectators` | `{seq, spectators}`, the names of the room's spectators and the number of this list ([WebSocket protocol](../backend/websocket.md#websocket-protocol)) |
 | `ExitGameResponse` | Exit confirmation |
 | `ErrorMessage` | `{message}`, such as "Room not found", which the page shows through `onError` until a successful rejoin clears it (`handleErrorMessage()`; see [WebSocket protocol](../backend/websocket.md#websocket-protocol)) |

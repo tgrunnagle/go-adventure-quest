@@ -96,13 +96,12 @@ quiver, which it does only while it holds fewer than 4 arrows; a catch is not on
 
 **Response entries:** `simTimeMs` is the room's manual clock in milliseconds. It only increases, and
 a reset does not rewind it, so it shares a time base with the `shts`, `shcd`, `dcd`, `ccd` values in
-player state, and with `lava` below. `objectStates` carries the true states of the players, arrows
-and every crumbling platform on every step, and the map's blocks, jump pads and spikes only on a
-reset step, since they never change. `lava` is the `LavaInfo` of a room with sudden death (when,
-after the last reset, and where its surface moves), on every step, and is left out otherwise. A
-client that does not read it sees what it saw before. `error` and `errorCode` are omitted on
-success; `errorCode` is one of `not_found`, `forbidden`, `invalid`. A room entry error still returns
-HTTP 200 with `success: true`.
+player state, and with `lava` below. `objectStates` carries the true states of the players and
+arrows on every step, and the map's blocks only on a reset step, since they never change. `lava` is
+the `LavaInfo` of a room with sudden death (when, after the last reset, and where its surface
+moves), on every step, and is left out otherwise. A client that does not read it sees what it saw
+before. `error` and `errorCode` are omitted on success; `errorCode` is one of `not_found`,
+`forbidden`, `invalid`. A room entry error still returns HTTP 200 with `success: true`.
 
 **Request limits** (400 with `{"success": false, "error": "…"}`, and no room is stepped):
 `ticksPerStep` 1 to 50, 1 to 256 rooms, no room listed twice, body at most 1 MiB, malformed JSON.
@@ -148,8 +147,8 @@ update).
   through the [Training Step API](#training-step-api), and only with the token of the player who
   created it. Created with `stepped: true` on `POST /api/createGame` (requires `trainingMode` and
   `TRAINING_STEP_API_ENABLED=true`; at most 256 at once). Unlike other training rooms it can have
-  hazards turned off, sudden death and teams (see Settings of a stepped room under [HTTP
-  API](http-api.md#http-api)); a reset restarts the lava's clock.
+  sudden death and teams (see Settings of a stepped room under [HTTP API](http-api.md#http-api)); a
+  reset restarts the lava's clock.
 - **Step**: one request's advance of one stepped room: apply its inputs, then run N ticks of 20 ms
   sim time each. A reset step resets the room instead, a close step removes it, and both run no
   ticks.

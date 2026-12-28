@@ -15,8 +15,7 @@ import (
 )
 
 // wallDepth returns how far a player of a radius centered at (x, y) reaches into the deepest
-// solid object among objects; zero or less means it overlaps none. Jump pads and spikes are not
-// solid, and a player may be in them.
+// solid object among objects; zero or less means it overlaps none.
 func wallDepth(x, y, radius float64, objects []game_objects.GameObject) float64 {
 	deepest := math.Inf(-1)
 	for _, block := range objects {

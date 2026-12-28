@@ -41,9 +41,8 @@ func metaDir() (string, error) {
 }
 
 // ViewLayout returns the part of the map's layout that the room shows: ViewSize.Y
-// rows of ViewSize.X cells from the origin, each 'B' for a block, 'J' for a jump pad,
-// 'S' for spikes, 'C' for a cell of a crumbling platform and '.' for open space. A cell
-// past the end of the layout is open.
+// rows of ViewSize.X cells from the origin, each 'B' for a block or '.' for open space. A
+// cell past the end of the layout is open.
 func (md *MapMetadata) ViewLayout() ([]string, error) {
 	dir, err := metaDir()
 	if err != nil {
@@ -61,11 +60,8 @@ func (md *MapMetadata) ViewLayout() ([]string, error) {
 		for x := 0; x < md.ViewSize.X; x++ {
 			gridX, gridY := md.Origin.X+x, md.Origin.Y+y
 			cell := byte('.')
-			if gridY >= 0 && gridY < len(grid) && gridX >= 0 && gridX < len(grid[gridY]) {
-				switch char := grid[gridY][gridX]; char {
-				case cellBlock, cellJumpPad, cellSpikes, cellCrumble:
-					cell = char
-				}
+			if gridY >= 0 && gridY < len(grid) && gridX >= 0 && gridX < len(grid[gridY]) && grid[gridY][gridX] == cellBlock {
+				cell = cellBlock
 			}
 			row.WriteByte(cell)
 		}

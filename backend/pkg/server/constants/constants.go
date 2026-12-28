@@ -25,12 +25,6 @@ const (
 	ObjectTypePlayer = "player"
 	ObjectTypeBlock  = "block"
 	ObjectTypeArrow  = "arrow"
-	// The cells of a map that do something to a player who touches them. Neither is solid
-	ObjectTypeJumpPad = "jump_pad" // throws a player up
-	ObjectTypeSpikes  = "spikes"   // kills a player
-	// A run of cells of a map in one row that is solid until a player has rested on it for a
-	// while, then goes, and comes back
-	ObjectTypeCrumble = "crumble"
 )
 
 // Object state keys
@@ -40,8 +34,6 @@ const (
 	StateName               = "name"
 	StateX                  = "x"
 	StateY                  = "y"
-	StateWidth              = "w"
-	StateHeight             = "h"
 	StateDx                 = "dx"
 	StateDy                 = "dy"
 	StateLastLocUpdateTime  = "llut"
@@ -65,12 +57,6 @@ const (
 	StateCatchCooldownUntil = "ccd"  // sim time in ms, same unit as shcd, at which the current or last catch cooldown ends (float64)
 	StateShotCooldownUntil  = "shcd" // sim time in ms, same unit as shts, at which the current or last shot cooldown ends (float64)
 	StateTeam               = "team" // of a player in a match room or a stepped room with teams, its team, 1 or 2; players of other rooms have none (int)
-)
-
-// State keys of a crumbling platform, besides its pts
-const (
-	StateGone   = "gone"   // whether it has gone and is not solid (boolean)
-	StateGoesMs = "goesMs" // sim time in ms, same unit as shcd, at which it goes, or 0 while nobody has set it off (int64)
 )
 
 // Player constants
@@ -121,17 +107,4 @@ const (
 const (
 	BlockSizeUnitMeters float64 = 1.0
 	BlockSizeUnitPixels float64 = BlockSizeUnitMeters * PxPerMeter
-)
-
-// Jump pad and spikes constants
-const (
-	JumpPadSpeedMetersPerSec = MaxVelocityMetersPerSec // up, of a player that a jump pad throws
-	SpikesInsetPx            = 4.0                     // the part of each side of a spikes cell that does not kill
-)
-
-// Crumbling platform constants
-const (
-	CrumbleGoSec    = 0.5 // from when a living player first rests on a crumbling platform until it goes
-	CrumbleBackSec  = 5.0 // from when a crumbling platform goes until it comes back, once no living player is in its place
-	CrumbleMinCells = 4   // the fewest cells of a crumbling platform: a player never falls through a gap of 1 cell, and only from the middle of one of 2
 )

@@ -4,9 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"go-ws-server/pkg/server/constants"
 	"go-ws-server/pkg/server/game_objects"
-	"go-ws-server/pkg/server/geo"
 	"go-ws-server/pkg/server/simclock"
 	"go-ws-server/pkg/server/types"
 )
@@ -64,22 +62,6 @@ func shoot(t *testing.T, room *GameRoom, id string, x, y float64) *game_objects.
 	return nil
 }
 
-// sideline makes the room's two first players dead for good, so that they do not fall where
-// the test's players go.
-func sideline(t *testing.T, room *GameRoom) {
-	t.Helper()
-	for _, id := range []string{"killer", "victim"} {
-		roomPlayer(t, room, id).StartDead()
-	}
-}
-
-// addPost puts a block from x to x+20 on the ground, up to top.
-func addPost(room *GameRoom, id string, x, top float64) {
-	room.addObject(game_objects.NewBlockGameObject(id, []*geo.Point{
-		geo.NewPoint(x, top), geo.NewPoint(x+20, top), geo.NewPoint(x+20, 560), geo.NewPoint(x, 560),
-	}))
-}
-
 // placeLooseArrow puts a landed arrow with no kind of the killer at (x, y).
 func placeLooseArrow(t *testing.T, room *GameRoom, id string, x, y float64) *game_objects.ArrowGameObject {
 	t.Helper()
@@ -115,9 +97,16 @@ func inRoom(room *GameRoom, arrow *game_objects.ArrowGameObject) bool {
 	return exists && obj != nil
 }
 
-// arrowXY returns where an arrow is stored.
-func arrowXY(arrow *game_objects.ArrowGameObject) [2]float64 {
-	x, _ := arrow.GetStateValue(constants.StateX)
-	y, _ := arrow.GetStateValue(constants.StateY)
-	return [2]float64{x.(float64), y.(float64)}
+// stateNumber returns a number in a player's stored state.
+func stateNumber(t *testing.T, player *game_objects.PlayerGameObject, key string) float64 {
+	t.Helper()
+	value, _ := player.GetStateValue(key)
+	switch v := value.(type) {
+	case float64:
+		return v
+	case int:
+		return float64(v)
+	}
+	t.Fatalf("the player has %s = %v", key, value)
+	return 0
 }

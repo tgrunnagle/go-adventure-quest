@@ -30,12 +30,11 @@ either kind, ends with one more cell: a **kill-target cell**, 1v1 against P[0] i
 which players respawn and the first to a number of kills wins, decisive win rate. Its
 scenarios are the gate's with sudden death off.
 
-The **main cell** is the previous cell, or the rule-based cell for champion 0. A
-hazard switch counts only the main cell's episodes on maps that have that hazard.
+The **main cell** is the previous cell, or the rule-based cell for champion 0.
 
 Each cell compares the 95% Wilson lower bound of its rate with its threshold. A cell
 with no decisive episode fails. A per-switch side with no episodes, because the
-switch is fixed or no map has the hazard, is skipped and does not fail.
+switch is fixed, is skipped and does not fail.
 
 Each cell's episodes are split evenly between the scenario deck's maps, any
 remainder going to the first maps in the deck's order. Each map is played in turn,
@@ -56,7 +55,7 @@ with the balance evaluation (`bot.training.balance`) and the hiding test
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import combinations_with_replacement
 from pathlib import Path
@@ -76,7 +75,6 @@ from bot.gym.termination import (
 )
 from bot.models import DEFAULT_TICKS_PER_STEP, MAX_TICKS_PER_STEP
 from bot.models.scenarios import (
-    HAZARD_CELLS,
     SWITCHES,
     Scenario,
     ScenarioDeck,
@@ -607,31 +605,25 @@ class ChampionGate:
     def __init__(
         self,
         config: GateConfig,
-        layouts: Mapping[str, Sequence[str]],
+        server_maps: Collection[str],
         play: CellPlayer,
     ) -> None:
         """Create the gate.
 
         Args:
             config: The thresholds, episodes, scenarios and rooms
-            layouts: Each map's layout as `GET /api/maps` sends it, by map type
+            server_maps: The maps the server has, by map type
             play: Plays one map's rooms of a cell
 
         Raises:
-            ValueError: If the config's scenarios name a map not in layouts, or a
-                map has no layout
+            ValueError: If the config's scenarios name a map the server
+                does not have
         """
         self.config = config
-        self.scenarios = build_scenarios(config.scenarios, layouts)
+        self.scenarios = build_scenarios(config.scenarios, server_maps)
         self._kill_target_scenarios = build_scenarios(
-            config.scenarios.without_sudden_death(), layouts
+            config.scenarios.without_sudden_death(), server_maps
         )
-        self.hazard_maps: dict[str, set[str]] = {
-            feature: {
-                m for m in self.scenarios if any(cell in row for row in layouts[m])
-            }
-            for feature, cell in HAZARD_CELLS.items()
-        }
         self._play = play
 
     @property
@@ -795,11 +787,7 @@ class ChampionGate:
             elif cell.switch is None:
                 keep.append(False)
             else:
-                counts = (
-                    cell.switch not in HAZARD_CELLS
-                    or scenario["map"] in self.hazard_maps[cell.switch]
-                )
-                keep.append(counts and bool(scenario[cell.switch]) == cell.side)
+                keep.append(bool(scenario[cell.switch]) == cell.side)
         return _select(main, keep)
 
 
@@ -987,16 +975,16 @@ def load_gate_player(
     )
 
 
-def server_layouts(
+def server_maps(
     server_url: str, env_factory: Callable[..., SteppedVecEnv] = SteppedVecEnv
-) -> dict[str, list[str]]:
-    """Each map's layout, by map type, from the game server's `GET /api/maps`.
+) -> list[str]:
+    """The game server's maps, by map type, from its `GET /api/maps`.
 
     Raises:
-        SteppedEnvError: If the maps cannot be read, or the server sends no layouts
+        SteppedEnvError: If the maps cannot be read
     """
     env = env_factory(num_envs=1, http_url=server_url)
     try:
-        return env.map_layouts()
+        return env.map_types()
     finally:
         env.close()

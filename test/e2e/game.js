@@ -65,10 +65,9 @@ export async function closeAdvancedOptions(page) {
 
 // Fills in the opened create form. firstTo and teams are labels of options of those fields, which
 // are left alone without one. A new map every round is off unless mapRotation asks for it, as
-// the tests rely on their map. featuresOff are the labels of optional features to untick. Map
-// rotation, sudden death and the features are in the window of advanced options, which is
-// closed again with OK
-export async function fillCreateForm(page, playerName, { mapType = DEFAULT_MAP_TYPE, firstTo, mapRotation = false, suddenDeath = false, teams, featuresOff = [] } = {}) {
+// the tests rely on their map. Map rotation and sudden death are in the window of advanced options,
+// which is closed again with OK
+export async function fillCreateForm(page, playerName, { mapType = DEFAULT_MAP_TYPE, firstTo, mapRotation = false, suddenDeath = false, teams } = {}) {
   await page.getByLabel('Room Name').fill('Browser test');
   await page.getByLabel('Your Name').fill(playerName);
   await page.getByLabel('Select Map').selectOption(mapType);
@@ -76,7 +75,6 @@ export async function fillCreateForm(page, playerName, { mapType = DEFAULT_MAP_T
   await openAdvancedOptions(page);
   await page.getByLabel('New map every round').setChecked(mapRotation);
   if (suddenDeath) await page.getByLabel('Sudden death').check();
-  for (const label of featuresOff) await page.getByLabel(label, { exact: true }).uncheck();
   await applyAdvancedOptions(page);
   if (teams) await page.getByLabel('Teams').selectOption(teams);
   if (firstTo) await page.getByLabel('First to').selectOption(firstTo);

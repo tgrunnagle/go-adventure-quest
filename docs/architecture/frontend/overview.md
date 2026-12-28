@@ -62,8 +62,6 @@ frontend/
 │       ├── GameObject.js           # Base class with state management
 │       ├── PlayerGameObject.js     # Player rendering, cues, dash trail
 │       ├── ArrowGameObject.js      # Collectable arrows
-│       ├── TileGameObject.js       # Jump pads and spikes, cells of a map
-│       ├── CrumbleGameObject.js    # Crumbling platforms, which shake, go and come back
 │       └── BlockGameObject.js      # Static platforms
 │
 ├── src/                            # React application
@@ -95,7 +93,6 @@ frontend/
 │   ├── catch.test.mjs
 │   ├── connection.test.mjs
 │   ├── crown.test.mjs
-│   ├── crumble.test.mjs
 │   ├── game-module.test.mjs
 │   ├── game-object.test.mjs
 │   ├── game-state-manager.test.mjs
@@ -112,14 +109,13 @@ frontend/
 │   ├── replay.test.mjs
 │   ├── sounds.test.mjs
 │   ├── sprites.test.mjs
-│   ├── team-switch.test.mjs
-│   └── tiles.test.mjs
+│   └── team-switch.test.mjs
 │
 ├── scripts/
 │   ├── generate-config.js          # .env -> public/config.js generator
 │   ├── generate-art.js             # Draws the pages' images in src/assets/, crown.png and cues.png, run by hand
 │   ├── generate-room-art.js        # Draws tiles.png and the backdrops, run by hand
-│   ├── room-tiles.js               # The tiles of each room theme, and of jump pads and spikes, as text
+│   ├── room-tiles.js               # The tiles of each room theme, as text
 │   └── pixel-art.js                # What the two art scripts share
 ├── Dockerfile                      # Builds with Node, serves the build with nginx
 ├── nginx.conf                      # Serves the build: .js uncached, .png revalidated
@@ -128,7 +124,7 @@ frontend/
 └── package.json                    # Dependencies and scripts
 ```
 
-The browser tests, which drive the lobby and games (bots, teams, matches, tiles, the gamepad)
+The browser tests, which drive the lobby and games (bots, teams, matches, the gamepad)
 against a `task compose` deployment, are in `test/e2e/` at the repository root (`task fe:test:e2e`).
 
 ## Core Architecture
@@ -161,8 +157,7 @@ They connect via a global singleton:
 │  └─────────────────────────────────────────────┬───────────────┘│
 │  ┌─────────────────────────────────────────────v───────────────┐│
 │  │                  GameStateManager.js                        ││
-│  │  - Manages gameObjects (players, arrows, blocks,            ││
-│  │    jump pads, spikes, crumbling platforms)                  ││
+│  │  - Manages gameObjects (players, arrows, blocks)            ││
 │  │  - Processes server state updates (full + partial)          ││
 │  │  - Renders all objects to canvas each frame                 ││
 │  └─────────────────────────────────────────────────────────────┘│

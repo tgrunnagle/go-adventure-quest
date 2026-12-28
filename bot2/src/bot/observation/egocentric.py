@@ -2,8 +2,7 @@
 
 Builds the policy's input from one player's point of view: its own state and
 the controls it chose on the previous step, the room's lava, the other players and
-arrows relative to it, and an occupancy patch and a hazard patch of the map centred
-on it.
+arrows relative to it, and an occupancy patch of the map centred on it.
 
 The builder never reads a clock. The caller supplies the current time in
 milliseconds, on the same time base as the `shts` (shooting start time) the
@@ -21,13 +20,9 @@ Layout, in order (sizes derive from `EgocentricObservationConfig`):
 - `max_other_players` slots of `PLAYER_FEATURES`, nearest first
 - `max_tracked_arrows` slots of `ARROW_FEATURES`, nearest first
 - `patch_cells` x `patch_cells` occupancy patch, row-major, top row first
-- `patch_cells` x `patch_cells` hazard patch over the same cells
 
 Every value lies in [-1, 1]. Flags and presence are 0 or 1; an empty slot is
 all zeros. Occupancy cells are 1 for solid, -1 for empty and 0 outside the room.
-Hazard cells are 1 for spikes, -1 for a jump pad, 0.5 for a crumbling platform
-that is set off and not gone, and 0 elsewhere; a hazard that the room's settings
-turn off is 0.
 """
 
 import math
@@ -41,12 +36,6 @@ from numpy.typing import NDArray
 from bot.controls import Controls, Move, Shoot
 from bot.geometry import wrapped_displacement
 from bot.models import ArrowState, GameState, PlayerState
-from bot.models.constants import (
-    FEATURE_CRUMBLING_PLATFORMS,
-    FEATURE_JUMP_PADS,
-    FEATURE_SPIKES,
-)
-from bot.models.game_objects import TileState
 from bot.observation.map_encoder import MapEncoder, MapEncodingConfig
 from bot.observation.normalizer import NORMALIZATION_CONSTANTS, NormalizationConstants
 from bot.teams import are_teammates, is_enemy_arrow
@@ -144,11 +133,6 @@ arrow velocity. dir is the arrow's reported direction, else its velocity's.
 enemy is 1 for an arrow an enemy shot, 0 for the player's own and its teammates'
 (see `is_enemy_arrow`)."""
 
-HAZARD_SPIKES: float = 1.0
-HAZARD_JUMP_PAD: float = -1.0
-HAZARD_CRUMBLE_SET_OFF: float = 0.5
-"""Hazard patch values; every other cell is 0."""
-
 PATCH_OUTSIDE_ROOM: float = 0.0
 """Patch value for cells outside the room."""
 
@@ -161,8 +145,8 @@ class ObservationSections(NamedTuple):
     players: Any
     """(batch, max_other_players, per_player_size), as are the arrows"""
     arrows: Any
-    patches: Any
-    """(batch, 2, patch_cells, patch_cells): the occupancy and the hazard patch"""
+    patch: Any
+    """(batch, 1, patch_cells, patch_cells): the occupancy patch, as one channel"""
 
 
 @dataclass(frozen=True)
@@ -206,7 +190,7 @@ class EgocentricObservationConfig:
 
     @property
     def map_size(self) -> int:
-        """Size of one map patch section (the occupancy or the hazard patch)."""
+        """Size of the occupancy patch section."""
         return self.patch_cells * self.patch_cells
 
     @property
@@ -216,7 +200,7 @@ class EgocentricObservationConfig:
             self.own_size
             + self.max_other_players * self.per_player_size
             + self.max_tracked_arrows * self.per_arrow_size
-            + 2 * self.map_size
+            + self.map_size
         )
 
     @property
@@ -224,15 +208,14 @@ class EgocentricObservationConfig:
         """The name of every value of the observation vector, in order.
 
         `own.<feature>`, `player.<feature>` and `arrow.<feature>`, the same
-        names in each slot of a section, then `occupancy` and `hazard` for each
-        cell of the two patches.
+        names in each slot of a section, then `occupancy` for each cell of the
+        patch.
         """
         return (
             *[f"own.{name}" for name in OWN_FEATURES],
             *[f"player.{name}" for name in PLAYER_FEATURES] * self.max_other_players,
             *[f"arrow.{name}" for name in ARROW_FEATURES] * self.max_tracked_arrows,
             *["occupancy"] * self.map_size,
-            *["hazard"] * self.map_size,
         )
 
     def sections(self, observations: Any) -> ObservationSections:
@@ -248,7 +231,7 @@ class EgocentricObservationConfig:
             own=take(self.own_size),
             players=take(self.max_other_players, self.per_player_size),
             arrows=take(self.max_tracked_arrows, self.per_arrow_size),
-            patches=take(2, self.patch_cells, self.patch_cells),
+            patch=take(1, self.patch_cells, self.patch_cells),
         )
 
 
@@ -376,13 +359,7 @@ class EgocentricObservationBuilder:
         obs = np.empty(self.config.total_size, dtype=np.float32)
         head = len(values)
         obs[:head] = values
-        patch = self.config.map_size
-        obs[head : head + patch] = self._patch(
-            self._room_grid(game_state, width, height), own
-        )
-        obs[head + patch :] = self._patch(
-            self._hazard_grid(game_state, width, height), own
-        )
+        obs[head:] = self._patch(self._room_grid(game_state, width, height), own)
         return obs
 
     def _shared_features(self, player: PlayerState, now_ms: float) -> dict[str, float]:
@@ -528,17 +505,13 @@ class EgocentricObservationBuilder:
         }
         return [features[name] for name in ARROW_FEATURES]
 
-    def _grid_shape(self, width: float, height: float) -> tuple[int, int]:
-        """(height, width) in cells of the room rasterised at `cell_size_px`."""
-        cell = self.config.cell_size_px
-        return max(1, math.ceil(height / cell)), max(1, math.ceil(width / cell))
-
     def _room_grid(
         self, game_state: GameState, width: float, height: float
     ) -> NDArray[np.float32]:
         """The whole room's occupancy, rasterised into cells of `cell_size_px`."""
         cell = self.config.cell_size_px
-        grid_height, grid_width = self._grid_shape(width, height)
+        grid_height = max(1, math.ceil(height / cell))
+        grid_width = max(1, math.ceil(width / cell))
         encoder = self._map_encoders.get((grid_width, grid_height))
         if encoder is None:
             encoder = MapEncoder(
@@ -552,51 +525,6 @@ class EgocentricObservationBuilder:
             self._map_encoders[(grid_width, grid_height)] = encoder
         flat = encoder.encode(list(game_state.blocks.values()))
         return flat.reshape(grid_height, grid_width)
-
-    def _hazard_grid(
-        self, game_state: GameState, width: float, height: float
-    ) -> NDArray[np.float32]:
-        """The whole room's hazards, rasterised into cells of `cell_size_px`.
-
-        A cell that two hazards share shows the more dangerous: spikes over a
-        jump pad over a crumbling platform.
-        """
-        grid = np.zeros(self._grid_shape(width, height), dtype=np.float32)
-        off = set(game_state.disabled_features)
-        if FEATURE_CRUMBLING_PLATFORMS not in off:
-            for crumble in game_state.crumbles.values():
-                if crumble.set_off and crumble.points:
-                    xs = [p.x for p in crumble.points]
-                    ys = [p.y for p in crumble.points]
-                    self._mark(
-                        grid,
-                        (min(xs), min(ys), max(xs), max(ys)),
-                        HAZARD_CRUMBLE_SET_OFF,
-                    )
-        for feature, tiles, value in (
-            (FEATURE_JUMP_PADS, game_state.jump_pads, HAZARD_JUMP_PAD),
-            (FEATURE_SPIKES, game_state.spikes, HAZARD_SPIKES),
-        ):
-            if feature not in off:
-                for tile in tiles.values():
-                    self._mark(grid, _tile_bounds(tile), value)
-        return grid
-
-    def _mark(
-        self,
-        grid: NDArray[np.float32],
-        bounds: tuple[float, float, float, float],
-        value: float,
-    ) -> None:
-        """Set the cells that a box (min x, min y, max x, max y) overlaps."""
-        cell = self.config.cell_size_px
-        grid_height, grid_width = grid.shape
-        min_x, min_y, max_x, max_y = bounds
-        start_col = max(0, math.floor(min_x / cell))
-        end_col = min(grid_width, math.ceil(max_x / cell))
-        start_row = max(0, math.floor(min_y / cell))
-        end_row = min(grid_height, math.ceil(max_y / cell))
-        grid[start_row:end_row, start_col:end_col] = value
 
     def _patch(
         self, grid: NDArray[np.float32], own: PlayerState
@@ -620,8 +548,3 @@ class EgocentricObservationBuilder:
         top = row + pad - half
         left = col + pad - half
         return padded[top : top + size, left : left + size].flatten()
-
-
-def _tile_bounds(tile: TileState) -> tuple[float, float, float, float]:
-    """A tile's cell as (min x, min y, max x, max y)."""
-    return (tile.x, tile.y, tile.x + tile.width, tile.y + tile.height)

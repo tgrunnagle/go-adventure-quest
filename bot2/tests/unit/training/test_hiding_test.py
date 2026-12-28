@@ -30,7 +30,6 @@ from tests.unit.bot_states import bot_state
 from tests.unit.fake_training_server import (
     START_SIM_TIME_MS,
     FakeTrainingServer,
-    tile_state,
 )
 from tests.unit.registry_models import add_sb3_model
 
@@ -68,10 +67,6 @@ def _full_room(server: FakeTrainingServer, room: int) -> None:
             "own": "nobody",
         },
     }
-    server.reset_objects[room] = {
-        f"spikes-{i}": tile_state(f"spikes-{i}", "spikes", x, 320.0)
-        for i, x in enumerate((200.0, 600.0))
-    }
     server.result_fields[room] = {
         "lava": {
             "startMs": START_SIM_TIME_MS - 1_000,
@@ -100,7 +95,7 @@ def _test(
 ) -> HidingTest:
     return HidingTest(
         config,
-        server.layouts,
+        server.maps,
         model,
         "http://fake",
         lambda **kwargs: env(transport=server.transport, **kwargs),
@@ -119,7 +114,7 @@ class TestHidingTest:
         """AC1.3: in one match, the tested policy receives zeros in the hidden group
         and unchanged values elsewhere, while its copy receives every value."""
         server = FakeTrainingServer()
-        server.layouts = {"default": server.layouts["default"]}
+        server.maps = ["default"]
         _full_room(server, 0)
         env_gave: list[np.ndarray] = []
         copy_built: list[np.ndarray] = []
@@ -194,7 +189,7 @@ class TestHidingTest:
         """A room that has played its share plays on until the others have; its
         steps then are not counted."""
         server = FakeTrainingServer()
-        server.layouts = {"default": server.layouts["default"]}
+        server.maps = ["default"]
         # Room 0's match ends on its first step, and room 1 plays four steps.
         server.kill_opponent(0)
         config = HidingTestConfig(episodes=2, num_envs=2, max_episode_steps=4)
@@ -286,10 +281,10 @@ class TestHidingTest:
             select_groups(["arrows", "walls"])
 
     def test_every_map_and_scenario_is_dealt(self) -> None:
-        """The scenarios are every map's, with every switch either way."""
+        """The scenarios are every map's, with and without sudden death."""
         test = _test(FakeTrainingServer(), _model(IdlePolicy()), HidingTestConfig())
         assert {m: len(s) for m, s in test.scenarios.items()} == {
             "default": 2,
-            "foundry": 16,
+            "hourglass": 2,
         }
-        assert HidingTestConfig().episodes == 224 * len(MAP_TYPES)
+        assert HidingTestConfig().episodes == 300 * len(MAP_TYPES)

@@ -20,7 +20,7 @@ it observes. Its position never changes.
 Deaths scripted with `kill_agent` and `kill_opponent` change only the stats:
 the training rooms respawn a killed player within the tick, so a step never
 reports a dead player there. `kill` is for free-for-all rooms, which do not
-respawn: its victim is reported dead until the room's reset (`kill_by_hazard` for
+respawn: its victim is reported dead until the room's reset (`kill_by_lava` for
 a death nobody is credited with). A room created with `teams` puts its creator on
 team 1 and each joining player on the team its join names, and reports each
 player's team, as a stepped room with teams does. What the respawn
@@ -49,12 +49,8 @@ MAX_ACTIONS_PER_PLAYER = 16
 START_SIM_TIME_MS = 1_700_000_000_000
 """Stepped rooms start their clock at a real-looking epoch time, not zero."""
 
-LAYOUTS: dict[str, list[str]] = {
-    "default": ["....", "BBBB"],
-    "foundry": ["....", "JSCB"],
-}
-"""The maps `GET /api/maps` lists by default: one with blocks only, and one with
-jump pads, spikes and a crumbling platform."""
+MAPS: tuple[str, ...] = ("default", "hourglass")
+"""The maps `GET /api/maps` lists by default."""
 
 
 AGENT_ACTIONS = ("catches", "arrowsShot", "dashes", "arrowPickups")
@@ -151,30 +147,6 @@ def block_state(block_id: str, x: float, y: float, size: float) -> dict[str, Any
     }
 
 
-def crumble_state(
-    crumble_id: str, x: float, y: float, size: float, *, gone: bool = False
-) -> dict[str, Any]:
-    """A square crumbling platform's state as the server serialises it."""
-    return {
-        **block_state(crumble_id, x, y, size),
-        "objectType": "crumble",
-        "gone": gone,
-        "goesMs": 0,
-    }
-
-
-def tile_state(tile_id: str, object_type: str, x: float, y: float) -> dict[str, Any]:
-    """A 40 px jump pad ("jump_pad") or spikes ("spikes") cell's state."""
-    return {
-        "id": tile_id,
-        "objectType": object_type,
-        "x": x,
-        "y": y,
-        "w": 40.0,
-        "h": 40.0,
-    }
-
-
 class FakeTrainingServer:
     """In-memory stepped rooms behind an `httpx.MockTransport`.
 
@@ -203,8 +175,6 @@ class FakeTrainingServer:
             HTTP 400, as a server that predates the setting does
         extra_objects: Room index -> object states added to every result of the
             room, by ID (a value of None leaves the object out)
-        reset_objects: Room index -> object states added to the room's reset
-            results only, as the map's jump pads and spikes are
         result_fields: Room index -> top-level fields added to every result of
             the room, such as "lava"
         agent_state: Extra agent state fields reported on every result
@@ -220,7 +190,7 @@ class FakeTrainingServer:
         before_step: Step request number (from 1, resets and closes counted) ->
             a callback run as that request arrives, before it is answered, so a
             test can script a step in the middle of an env step
-        layouts: The maps `GET /api/maps` lists, map type -> layout
+        maps: The maps `GET /api/maps` lists
         fail_maps_transport: Raise `httpx.ConnectError` on this many of the next
             `GET /api/maps` requests
         maps_status: Answer every `GET /api/maps` with this HTTP status and an
@@ -250,14 +220,13 @@ class FakeTrainingServer:
         self.setup_error: str | None = None
         self.refuse_setting: str | None = None
         self.extra_objects: defaultdict[int, dict[str, Any]] = defaultdict(dict)
-        self.reset_objects: defaultdict[int, dict[str, Any]] = defaultdict(dict)
         self.result_fields: defaultdict[int, dict[str, Any]] = defaultdict(dict)
         self.agent_state: dict[str, Any] = {}
         self.random_player_ids = False
         self.ignores_disable_respawn = False
         self.malform_next_step: str | None = None
         self.before_step: dict[int, Callable[[], None]] = {}
-        self.layouts: dict[str, list[str]] = {m: list(r) for m, r in LAYOUTS.items()}
+        self.maps: list[str] = list(MAPS)
         self.fail_maps_transport = 0
         self.maps_status: int | None = None
         self.maps_body: dict[str, Any] | None = None
@@ -265,8 +234,8 @@ class FakeTrainingServer:
         self.reported_teams: dict[str, int] = {}
         self._pending_agent_deaths: Counter[int] = Counter()
         self._pending_opponent_deaths: Counter[int] = Counter()
-        self._pending_agent_hazard_deaths: Counter[int] = Counter()
-        self._pending_opponent_hazard_deaths: Counter[int] = Counter()
+        self._pending_agent_lava_deaths: Counter[int] = Counter()
+        self._pending_opponent_lava_deaths: Counter[int] = Counter()
         self._pending_agent_stomp_kills: Counter[int] = Counter()
         self._pending_opponent_stomp_kills: Counter[int] = Counter()
         self._pending_agent_actions: defaultdict[int, Counter[str]] = defaultdict(
@@ -298,15 +267,15 @@ class FakeTrainingServer:
         if stomp:
             self._pending_agent_stomp_kills[room_index] += 1
 
-    def kill_agent_by_hazard(self, room_index: int) -> None:
+    def kill_agent_by_lava(self, room_index: int) -> None:
         """Count one more death for the room's agent on its next step that no
-        player is credited with, as spikes or lava give."""
-        self._pending_agent_hazard_deaths[room_index] += 1
+        player is credited with, as the lava gives."""
+        self._pending_agent_lava_deaths[room_index] += 1
 
-    def kill_opponent_by_hazard(self, room_index: int) -> None:
+    def kill_opponent_by_lava(self, room_index: int) -> None:
         """Count one more death for the room's opponent on its next step that no
         player is credited with."""
-        self._pending_opponent_hazard_deaths[room_index] += 1
+        self._pending_opponent_lava_deaths[room_index] += 1
 
     def kill(
         self,
@@ -328,8 +297,8 @@ class FakeTrainingServer:
         if not respawn:
             room.dead.add(victim_id)
 
-    def kill_by_hazard(self, room_index: int, victim_id: str) -> None:
-        """Count a death nobody is credited with (spikes, lava) in a free-for-all
+    def kill_by_lava(self, room_index: int, victim_id: str) -> None:
+        """Count a death nobody is credited with (lava) in a free-for-all
         room at once, reported as `kill` reports one."""
         room = self.rooms[room_index]
         room.deaths[victim_id] += 1
@@ -383,9 +352,9 @@ class FakeTrainingServer:
                         "canvas_size_x": ROOM_WIDTH,
                         "canvas_size_y": ROOM_HEIGHT,
                         "theme": "meadow",
-                        "layout": layout,
+                        "layout": ["....", "BBBB"],
                     }
-                    for map_type, layout in self.layouts.items()
+                    for map_type in self.maps
                 ]
             },
         )
@@ -577,8 +546,8 @@ class FakeTrainingServer:
         opponent_deaths = self._pending_opponent_deaths.pop(index, 0)
         room.deaths[room.opponent_id] += opponent_deaths
         room.kills[room.agent_id] += opponent_deaths
-        room.deaths[room.agent_id] += self._pending_agent_hazard_deaths.pop(index, 0)
-        room.deaths[room.opponent_id] += self._pending_opponent_hazard_deaths.pop(
+        room.deaths[room.agent_id] += self._pending_agent_lava_deaths.pop(index, 0)
+        room.deaths[room.opponent_id] += self._pending_opponent_lava_deaths.pop(
             index, 0
         )
         room.stomp_kills[room.agent_id] += self._pending_agent_stomp_kills.pop(index, 0)
@@ -707,7 +676,6 @@ class FakeTrainingServer:
         if include_blocks:
             for i in range(20):
                 states[f"block-{i}"] = block_state(f"block-{i}", i * 40.0, 560.0, 40.0)
-            states.update(self.reset_objects[index])
         states.update(self.extra_objects[index])
         states = {object_id: s for object_id, s in states.items() if s is not None}
         return {

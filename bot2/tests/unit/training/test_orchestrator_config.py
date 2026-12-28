@@ -160,14 +160,9 @@ class TestOrchestratorConfig:
         ("game_config", "field", "message"),
         [
             (
-                {"map_type": "foundry", "map_types": ["default"]},
+                {"map_type": "hourglass", "map_types": ["default"]},
                 "map_type and map_types",
                 "set one of them",
-            ),
-            (
-                {"disabled_features": ["jump_pads", "volcano"]},
-                "disabled_features",
-                "'volcano' is not a feature",
             ),
             ({"lava_delay_sec": 10}, "lava_delay_sec", "needs sudden_death"),
             (
@@ -196,10 +191,9 @@ class TestOrchestratorConfig:
             {
                 "game_config": {
                     "room_name": "T",
-                    "map_types": ["foundry", "default"],
+                    "map_types": ["hourglass", "default"],
                     "sudden_death": True,
                     "lava_delay_sec": 0,
-                    "disabled_features": ["spikes"],
                 }
             }
         )

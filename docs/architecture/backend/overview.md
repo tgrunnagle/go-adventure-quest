@@ -87,8 +87,6 @@ backend/
     │   │   ├── player_stomp.go       # Stomps: the check after a tick, death, bounce
     │   │   ├── arrow_game_object.go  # Arrow projectile with physics
     │   │   ├── lava.go               # Who the lava of a match with sudden death kills, the check after a tick
-    │   │   ├── tiles.go              # Jump pads and spikes of a map: whom they throw up and kill, the checks after a tick
-    │   │   ├── crumble.go            # Crumbling platforms of a map: when one goes and comes back, the check after a tick
     │   │   ├── block_game_object.go  # Static collision geometry
     │   │   ├── game_event.go         # Event type definitions
     │   │   └── util.go               # Physics extrapolation utilities
@@ -116,12 +114,12 @@ backend/
 
 | To add... | Modify |
 |-----------|--------|
-| New game object type | Implement `GameObject` interface, add to `game_objects/`. One that a map places goes in `CreateMapFromFile()`, with a character of the layout, as the jump pads and spikes do, and in `ViewLayout()` if the map preview should show it |
+| New game object type | Implement `GameObject` interface, add to `game_objects/`. One that a map places goes in `CreateMapFromFile()`, with a character of the layout, and in `ViewLayout()` if the map preview should show it |
 | New state key of a player | Add it to `constants.go` |
 | New HTTP endpoint | Add handler in `http_handlers.go`, register it in `RegisterRoutes()` in `routes.go`, or for a path under `/api/rooms/{id}/` in `routeRoomRequest()` there. If it makes something without a login, count it towards a [client limit](siem-and-limits.md#client-limits) after its validation, as `HandleCreateGame` does |
 | New WebSocket message | Add type to `types/api_types.go`, handler in `message_handlers.go`, and a `case` for it in the `switch msg.Type` of `handleConnection()` in `server.go` |
 | New check of a token, password or player | Report a refusal with `reportDenied()`, as the handlers do, and list a new `operation` or `reason` in [SIEM Events](siem-and-limits.md#siem-events) |
 | New SIEM event | Add a method to `siemEvents` in `siem_events.go`, with no text from a request, and a row in [SIEM Events](siem-and-limits.md#siem-events). If a client can cause it without a login, a [client limit](siem-and-limits.md#client-limits) has to bound it |
 | New event type | Add to `game_event.go`, subscribe in relevant objects, and add it to `isExternalEvent()` if clients need it. |
-| New map | Add JSON + layout file to `game_maps/meta/` (see [Maps](maps.md#maps)), with a `theme` from `ROOM_THEMES` and the canvas size of the other maps. Rooms with map rotation play it too. Every room that is not a training room reads every map when it is created (`loadRotation()` in `game_room.go`), so a map that does not load, or has another canvas size, stops all those rooms from being created. The shipped-map tests `TestShippedLayouts_OppositeEdgesMatch`, `TestCreateMapFromFile_ShippedMaps_FallFromSpawnMissesPadsAndSpikes` and `TestGetAllMapsMetadata_ShippedMaps_OneCanvasSize` check it. Add it to `MAP_TYPES` in bot2's [`models/scenarios.py`](../../../bot2/src/bot/models/scenarios.py): bot2's `TestMapTypes.test_match_backend` fails otherwise |
+| New map | Add JSON + layout file to `game_maps/meta/` (see [Maps](maps.md#maps)), with a `theme` from `ROOM_THEMES` and the canvas size of the other maps. Rooms with map rotation play it too. Every room that is not a training room reads every map when it is created (`loadRotation()` in `game_room.go`), so a map that does not load, or has another canvas size, stops all those rooms from being created. The shipped-map tests `TestShippedLayouts_OppositeEdgesMatch`, `TestCreateMapFromFile_ShippedMaps_FallFromSpawnLandsOnBlock` and `TestGetAllMapsMetadata_ShippedMaps_OneCanvasSize` check it. Add it to `MAP_TYPES` in bot2's [`models/scenarios.py`](../../../bot2/src/bot/models/scenarios.py): bot2's `TestMapTypes.test_match_backend` fails otherwise |
 | New physics constant | Add to `constants/constants.go` |

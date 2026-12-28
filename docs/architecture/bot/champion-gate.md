@@ -14,7 +14,7 @@
 
 | Reference | Description |
 |-----------|-------------|
-| [champion_gate.py](../../../bot2/src/bot/training/champion_gate.py) | `GateConfig`, `GateCombinations`, `GateKillTarget`, `load_gate_config()`, `ChampionGate`, `GateCell`, `CellResult`, `GateResult`, `EnvCellPlayer`, `load_gate_player()`, `server_layouts()` - The champion gate; `play_over_maps()` and `play_rooms()`, its dealing and rooms, which the [balance evaluation](balance.md) and the [hiding test](hiding-test.md) share |
+| [champion_gate.py](../../../bot2/src/bot/training/champion_gate.py) | `GateConfig`, `GateCombinations`, `GateKillTarget`, `load_gate_config()`, `ChampionGate`, `GateCell`, `CellResult`, `GateResult`, `EnvCellPlayer`, `load_gate_player()`, `server_maps()` - The champion gate; `play_over_maps()` and `play_rooms()`, its dealing and rooms, which the [balance evaluation](balance.md) and the [hiding test](hiding-test.md) share |
 
 Nothing decides on its own whether a lineup snapshot is better than the champions
 before it; the champion gate does, and `bot model gate` runs it on any registry model. It records
@@ -42,18 +42,15 @@ lists the rest as not run:
 | older | 1v1, each of *P*[1] and *P*[2] that exist | 224 each | decisive | 0.55 |
 | crowd | free-for-all, two of *P*[0]; two `rule_based` for champion 0 | 224 | win rate | 0.40 |
 | mixed crowd | free-for-all, *P*[0] and *P*[1], when *P*[1] exists | 224 | win rate | 0.40 |
-| per map | the main cell's episodes on each map | as dealt (448 per map on eight maps) | decisive | 0.50 |
+| per map | the main cell's episodes on each map | as dealt (597 or 598 per map on six maps) | decisive | 0.50 |
 | per switch | the main cell's episodes with each switch on, and with it off | as dealt | decisive | 0.50 |
 
 The **main cell** is the previous cell, or the rule-based cell for champion 0. 1v1 cells use the
-decisive win rate (0.5 is even), and free-for-all cells the win rate (1/3 is even). A hazard switch
-counts only the main cell's episodes on maps whose layout has that hazard; sudden death counts all
-of them. With the eight maps of `MAP_TYPES`, of which the Foundry has jump pads, spikes and
-crumbling platforms and Cloud Castle crumbling platforms only, the previous cell's 3,584 episodes
-are 448 per map: the jump pad and spikes switches count the Foundry's 448 episodes, 224 per side,
-the crumbling platforms switch the 896 of the Foundry and Cloud Castle, 448 per side, and sudden
-death all 3,584, 1,792 per side. A gate with three previous champions has 6 opponent cells, a
-per-map cell for each map of the deck and 8 per-switch cells, about 4,700 episodes; the cheap
+decisive win rate (0.5 is even), and free-for-all cells the win rate (1/3 is even). The previous
+cell's 3,584 episodes are 1,792 per side of the sudden death switch, the only
+[switch](gym.md#stepped-vector-environment-gymstepped_envpy). A gate with three previous champions
+has 6 opponent cells, a per-map cell for each map of the deck (the six of `MAP_TYPES`) and 2
+per-switch cells, about 4,700 episodes; the cheap
 rule-based cell comes first. A map added to the game joins the deck, so each map's share of a cell
 shrinks unless its episode counts are raised.
 
@@ -84,8 +81,8 @@ scenarios are the gate's with sudden death off.
 
 Each cell compares the 95% Wilson lower bound of its rate with its threshold, as the curriculum
 gate of [Opponents](training.md#opponents) does, and passes at or above it. A cell with no decisive episode
-fails. A per-switch side with no episodes, because the switch is fixed (`spikes: on`) or no map has
-the hazard, is reported as `skipped` and does not fail.
+fails. A per-switch side with no episodes, because the switch is fixed (`sudden_death: on`), is
+reported as `skipped` and does not fail.
 
 Each cell's episodes are split evenly between the scenario deck's maps (`build_scenarios`' order,
 which is sorted), any remainder going to the first maps (`split_episodes`). Each map is played in
@@ -93,8 +90,8 @@ turn, in an eval env of that map's scenarios (`SteppedVecEnv` with `room_scenari
 dealt up front from a deck of that map alone and split round-robin across the env's rooms, at most
 `num_envs` (`deal_rooms`), and each room plays its cards, one episode each, grouped by scenario so a
 room is created again only when its scenario changes. A map's share is so spread evenly over its
-scenarios: on the eight maps, the previous cell's 3,584 episodes are 448 per map, the Foundry's 28
-per scenario (of 16), Cloud Castle's 112 (of 4) and each other map's 224 (of 2). Each map's env, and
+scenarios: on the six maps, the previous cell's 3,584 episodes are 597 or 598 per map, 298 or 299
+per scenario. Each map's env, and
 its deck, is seeded from the config's seed, the cell and the map (`derive_seed`). The dealing is
 `play_over_maps` and each map's env `play_rooms`.
 
@@ -122,8 +119,8 @@ is the defaults.
 runs the gate. Only `--config` is required: `--registry` defaults to `./model_registry`, and
 `--server` to `GAME_SERVER_HTTP_URL`, else `http://localhost:4000`, a game server started with
 `TRAINING_STEP_API_ENABLED=true`. `--previous` lists the previous champions newest first; more than
-3, an empty or repeated name, or the gated model itself is refused. It reads the maps' layouts from
-the server (`server_layouts`), prints each cell as it is judged, then a table of every cell run
+3, an empty or repeated name, or the gated model itself is refused. It reads the maps from
+the server (`server_maps`), prints each cell as it is judged, then a table of every cell run
 (opponents, episodes, wins, losses, draws, rate, lower bound, threshold and result) and of the cells
 not run. `--report` writes the same as JSON: `model_id`, `previous`, `result` (`pass` or `fail`),
 `cells` (each with `name`, `opponents`, `rate`, `threshold`, `episodes`, `wins`, `losses`, `draws`,

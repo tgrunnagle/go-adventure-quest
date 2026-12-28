@@ -96,7 +96,7 @@ class TestKillTargetRooms:
         info = infos[0]
         episode = info["episode"]
         assert info["TimeLimit.truncated"] is False
-        # Two players and no hazards: each death is the other's kill.
+        # Two players and no lava: each death is the other's kill.
         winner, loser = (
             (episode["kills"], episode["deaths"])
             if episode["outcome"] == "win"

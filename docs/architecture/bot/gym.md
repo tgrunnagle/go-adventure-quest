@@ -31,7 +31,7 @@ One environment, built on the server's stepped rooms. The server must run with
 | [scenarios.py](../../../bot2/src/bot/models/scenarios.py) | `ScenarioSpec`, `ScenarioSettings`, `Scenario`, `build_scenarios()`, `ScenarioDeck` - The scenarios a run's rooms draw, and the deck that deals them |
 
 **Spaces:** `action_space = MultiDiscrete(CONTROL_DIMS)` = `MultiDiscrete([3, 2, 2, 2, 3, 16])`;
-`observation_space = Box([-1, 1], shape=(EgocentricObservationConfig().total_size,))`, 416 with the
+`observation_space = Box([-1, 1], shape=(EgocentricObservationConfig().total_size,))`, 295 with the
 defaults.
 
 **Rooms.** Each env is one stepped room created through `POST /api/createGame` with `trainingMode`,
@@ -48,12 +48,11 @@ with a player the env did not join, in its object states or its player stats, st
 if that fails it logs a warning, and the server removes them after 10 idle minutes.
 
 **Room settings.** A run's **room settings** (`RoomSettings`,
-[room_settings.py](../../../bot2/src/bot/models/room_settings.py)) are the maps, sudden death, lava
-delay and disabled features its rooms are created with: `map_types` (a list) or `map_type` (one map,
-the same as `map_types: [map_type]`; setting both is refused), `sudden_death`, `lava_delay_sec` (0
-to 60) and `disabled_features` (`jump_pads`, `spikes`, `crumbling_platforms`), with the meaning each
-has on [`POST /api/createGame`](../backend/http-api.md#http-api). `lava_delay_sec` without
-`sudden_death`, an unknown or repeated feature, and an empty map list are refused, naming the field.
+[room_settings.py](../../../bot2/src/bot/models/room_settings.py)) are the maps, sudden death and
+lava delay its rooms are created with: `map_types` (a list) or `map_type` (one map,
+the same as `map_types: [map_type]`; setting both is refused), `sudden_death` and `lava_delay_sec`
+(0 to 60), with the meaning each has on [`POST /api/createGame`](../backend/http-api.md#http-api). `lava_delay_sec` without
+`sudden_death` and an empty map list are refused, naming the field.
 Room i of an env plays `map_types[i % len(map_types)]` for the whole run, so 16 rooms on two maps
 have 8 on each; a run of one room sees one map, so spread maps across rooms or lineups. Its lava
 rises `lava_delay_sec` after each reset. A setting at its default adds nothing to the create
@@ -65,8 +64,8 @@ server may predate it. `SteppedVecEnv` takes `room_settings` (or `map_type` alon
 evaluation room of a run, and `bot model evaluate --config`, uses them.
 
 **Scenarios.** Instead of fixed room settings, a run's rooms can draw scenarios from a deck. A
-**scenario** is a map plus room settings: sudden death on or off, and jump pads, spikes and
-crumbling platforms each on or off. Each of those four on/off settings is a **switch**.
+**scenario** is a map plus room settings that are on or off. Each such setting is a **switch**; sudden
+death (`sudden_death`) is the only one.
 `ScenarioSpec` ([scenarios.py](../../../bot2/src/bot/models/scenarios.py)) lists `maps` (default:
 every map of `GET /api/maps`; a name not in `MAP_TYPES`, the shipped maps, or one listed twice is
 refused) and, for each switch, `on`, `off` or `either` (default `either`; YAML's bare `on` and
@@ -75,18 +74,13 @@ refused) and, for each switch, `on`, `off` or `either` (default `either`; YAML's
 has sudden death; it is refused if that switch is `off`. `SteppedVecEnv` takes `scenarios` (a
 `ScenarioSettings`, refused together with `map_type` or room settings other than the default ones)
 and `scenario_episodes` (default 20). On its first `reset()` it reads `GET /api/maps` and builds
-every scenario the spec allows (`build_scenarios`): a hazard switch varies only on a map whose
-layout has that hazard (`J`, `S`, `C`), so no two scenarios are the same game, and on a map without
-one the scenario has it on, as the room does. With every switch `either`, the six maps without
-hazards have 2 scenarios each, Cloud Castle, whose only hazard is its crumbling platforms, 4, and
-the Foundry 16: 32 in all. A map the server does not list, or a server that sends no layouts, stops
-the env with a `SteppedEnvError`.
+every scenario the spec allows (`build_scenarios`): with sudden death `either`, 2 for each map, 12 on
+the six shipped maps. A map the server does not list stops the env with a `SteppedEnvError`.
 
 The **scenario deck** (`ScenarioDeck`) deals them in a shuffled order that gives each map an equal
 share: in rounds of one card per map, in a new shuffled order each round, each map from its own pile
-of its scenarios, dealt without replacement and reshuffled when empty. So with every switch `either`
-every 128 cards hold each of the Foundry's 16 scenarios once, each of Cloud Castle's 4 scenarios 4
-times and each other map's 2 scenarios 8 times. The deck's order derives from the run seed. Each
+of its scenarios, dealt without replacement and reshuffled when empty. So with sudden death `either`
+every 12 cards hold each scenario of the six maps once. The deck's order derives from the run seed. Each
 room takes a card when it is created, in env order, and again after every `scenario_episodes` of its
 episodes: a new card closes the room and creates a new one with that scenario, in the auto-reset
 path of `step_wait()`, before the reset request, and joins the opponents, whose player IDs are then
@@ -94,7 +88,7 @@ the new room's. The close comes first, so the env never holds more than `num_env
 room continues the env's episode count, which its create and reset seeds derive from, so its seeds
 do not repeat earlier episodes'. A failed close logs one warning per room and the run goes on (the
 server removes the room after 10 idle minutes); a failed create stops the run as the first one does.
-Each room's observation reads `disabled_features` from its own scenario. A new card costs a close, a
+A new card costs a close, a
 create and the joins, in series inside one `step_wait()`: at 20 episodes per card, one per several
 thousand steps per room. Only a lineup spec takes `scenarios`; the CLI orchestrator keeps fixed room
 settings.
@@ -105,19 +99,13 @@ gate](champion-gate.md#champion-gate-trainingchampion_gatepy) deals them: room i
 ends. A room is closed and created again, as for a new card, only when its next episode's scenario
 differs from its current one. `scenarios`, if given with it, supplies the lava delay; no
 deck is built and `GET /api/maps` is not read. It is refused with `map_type` or room settings other
-than the default ones, and unless it holds a non-empty list for each room. `map_layouts()` reads
-`GET /api/maps` and returns each map's layout by map type, creating no room; it raises
-`SteppedEnvError` when the maps cannot be read or the server sends no layouts.
+than the default ones, and unless it holds a non-empty list for each room. `map_types()` returns
+the maps of `GET /api/maps`, creating no room; it raises `SteppedEnvError` when they cannot be read.
 
-**State.** A reset result carries the map's blocks, jump pads and spikes, which never change, and
-later results do not, so they are kept from the reset. Every result carries the players, arrows and
-every crumbling platform: a crumbling platform is in `crumbles`, and in `blocks` while it is not
-gone, so it leaves the blocks on the step it is reported gone and comes back on the step it is
-reported not gone. `lava` is the result's top-level `lava`, and `disabled_features` are those the
-room was created with (the run's room settings, or the room's scenario), since a stepped room's
-results carry no settings, so the observation shows a hazard that is off as absent. The learner's
-observation and every opponent's are built from this state, each from its own player's point of
-view.
+**State.** A reset result carries the map's blocks, which never change, and later results do not, so
+they are kept from the reset. Every result carries the players and arrows. `lava` is the result's
+top-level `lava`. The learner's observation and every opponent's are built from this state, each from
+its own player's point of view.
 
 **Steps.** `ticks_per_step` (default 4, 80 ms of sim time) sets how far each server step advances
 every room. Each server step is one `POST /api/training/step` covering every room of the env, and a vector step
@@ -183,9 +171,8 @@ the env was created (`t`, as SB3's `Monitor` reports), kills, deaths, outcome (`
 `draw`) and its `cause` (`arrow`, `stomp`, `other`, or `None` for a draw or a free-for-all won
 without a kill), whether it was a `trade` (see
 [Termination](termination.md#termination-gymterminationpy)), the agent's `catches`, `shots`,
-`dashes` and `arrow_pickups`, and its `scenario`: the map (`map`) and the four switches
-(`sudden_death`, `jump_pads`, `spikes`, `crumbling_platforms`, each true or false) it was played
-with, those of the run's room settings when the rooms draw no scenarios.
+`dashes` and `arrow_pickups`, and its `scenario`: the map (`map`) and the switches
+(`sudden_death`, true or false) it was played with, those of the run's room settings when the rooms draw no scenarios.
 `infos[i]["termination_reason"]` names the rule that ended it (see
 [Termination](termination.md#termination-gymterminationpy)). The opponent is reset for the ended
 envs.

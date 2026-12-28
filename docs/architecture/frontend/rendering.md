@@ -79,8 +79,8 @@ A state without `dsh` counts as not dashing, and one without `jc` as 0.
 ## Blocks and backdrop ([BlockLayer.js](../../../frontend/public/BlockLayer.js))
 
 `BlockLayer` draws the backdrop and every block once to an offscreen canvas, which `render()` copies
-to the screen each frame. It redraws only when the blocks' points, the canvas size, the theme or
-the cells taken by jump pads, spikes and crumbling platforms change, or the tile sheet or the theme's backdrop loads, so the periodic full update does not redraw
+to the screen each frame. It redraws only when the blocks' points, the canvas size or the theme
+change, or the tile sheet or the theme's backdrop loads, so the periodic full update does not redraw
 it.
 
 **Theme.** `ROOM_THEMES` in [RoomThemes.js](../../../frontend/public/RoomThemes.js) lists the themes
@@ -106,43 +106,9 @@ only for show, and the choice depends on nothing but the cell's position, so eve
 same ones. `gridCells()` returns null for a block that is not a rectangle on the grid, and it gets a
 flat fill instead.
 
-**Jump pads and spikes.** The cells of a map that do something to a player, `jump_pad` and `spikes`
-objects with the top left corner `x`, `y` and the size `w`, `h` of their cell (see
-[backend/blocks-and-hazards.md](../backend/blocks-and-hazards.md#jump-pad-and-spikes)). They come in
-full updates, like the blocks. Their tiles are the last columns of `TILES`, `JumpPad`, `JumpPadUp`
-and `Spikes`, which `generate-room-art.js` draws from `PLAY_TILE_ART` in
-[room-tiles.js](../../../frontend/scripts/room-tiles.js), the same in every theme's row, so a player
-knows them on any map. `GameStateManager.drawWorld()` draws them each frame, after the block layer
-and before every other object, and passes their cells to `BlockLayer.render()`, whose decorations
-keep out of them. Until the tile sheet loads a pad is a grey foot under an orange plate, and spikes
-are three grey triangles. On `jump_pad_used`, `handleJumpPadUsed()` opens the pad at the event's `x`
-and `y`: it shows `JumpPadUp`, its plate up, for `JUMP_PAD_OPEN_MS` (250 ms), and the `jumpPad`
-sound plays.
-
-**Crumbling platforms.** A `crumble` object is a run of cells in one row that is solid until a
-player has rested on it, then gone for a while (see
-[backend/blocks-and-hazards.md](../backend/blocks-and-hazards.md#crumbling-platform)). Its state has
-the corner points `pts`, like a block's, `gone`, and `goesMs`, the sim time at which it goes, or 0
-while nobody has set it off. Unlike the blocks it changes, so `BlockLayer` does not draw it, and an
-update carries it whenever it changes. `GameStateManager.drawWorld()` draws it each frame with
-`CrumbleGameObject.drawCrumble()`, after the jump pads and spikes and before every other object, and
-passes its cells to `BlockLayer.render()` too, whose decorations keep out of them. Its cells are the
-theme's `CrumbleLeft`, `Crumble0` and `Crumble1` in turn, and `CrumbleRight`
-(`CrumbleGameObject.cellTiles()`), with a crack through each cell, or plain brown cells with cracks
-until the tile sheet loads. A theme without `crumbles` in `TILE_ART` gets its two top tiles in those
-columns; the `cloud` theme draws its platforms as clouds, which keep out the cracks
-(`crumbleCracks: false` in `ROOM_THEMES`) and are outlined in blue, unlike the soft, outline-free
-clouds of its backdrop. A theme's `crumbleOutlineColor` replaces `CRUMBLE_OUTLINE_COLOR` for the
-outline of one that is gone. While `goesMs` is ahead of the server's sim clock, worked out from
-`simTimeMs` and the time since the update that carried its state, it shakes left and right by
-`CRUMBLE_SHAKE_PX` every `CRUMBLE_SHAKE_STEP_MS`, also for a client that joined after it was set
-off, as a full update carries `goesMs`. With reduced motion it does not shake. While it is gone only
-its outline is drawn, and as it goes the `crumble` sound plays.
-
 **Map preview.** `drawMapPreview()` in [MapPreview.js](../../../frontend/public/MapPreview.js) draws
-the layout of `GET /api/maps` in the lobby: `B` as blocks, `J` and `S` with the same tiles, `C` as
-crumbling platforms in place, one per run in a row, drawn as in the arena (`layoutCrumbles()`), and
-any other character as open space.
+the layout of `GET /api/maps` in the lobby: `B` as blocks, with the same tiles as
+in the arena, and any other character as open space.
 
 ## Rendering
 
@@ -173,7 +139,7 @@ picture from before and its label are drawn instead. In a match the world is kep
 step 3, before the overlays.
 
 1. Copy the cached backdrop and block layer, which covers the whole canvas
-2. Draw the jump pads and spikes, then the crumbling platforms, then render all other game objects
+2. Render all game objects
 3. Render the lava over the blocks and all of these, then the animations, so that a death in it is
    seen
 4. Draw spectator list - top-left

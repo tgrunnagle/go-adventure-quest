@@ -23,10 +23,6 @@ type ArrowGameObject struct {
 	longMove atomic.Pointer[geo.Line]
 	// landedAt is the sim time at which the arrow landed, or at which it was made if it has not
 	landedAt time.Time
-	// landDir is the unit direction from the arrow's place to its point as it landed from a flight
-	// of its own, and nil for one that did not, such as one a dying player dropped. Its ticks write
-	// it, and ResolveCrumbles reads it after them
-	landDir *geo.Point
 }
 
 // NewArrowGameObject creates an arrow shot from source's position towards (toX, toY).
@@ -219,10 +215,6 @@ func (a *ArrowGameObject) handleGameTick(event *GameEvent, roomObjects []GameObj
 
 	if grounded {
 		a.landedAt = now
-		a.landDir = nil
-		if speed := math.Hypot(nextDx, nextDy); speed > 0 {
-			a.landDir = geo.NewPoint(nextDx/speed, nextDy/speed)
-		}
 		a.SetState(constants.StateArrowGrounded, true)
 		nextDx = 0.0
 		nextDy = 0.0

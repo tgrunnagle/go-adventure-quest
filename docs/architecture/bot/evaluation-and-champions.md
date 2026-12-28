@@ -226,8 +226,8 @@ losses, draws, the win rate and the decisive win rate with their 95% Wilson inte
 counts, the share of the episodes each cause decided (`Cause Shares`: arrow, stomp and other; draws
 and wins without a kill have none), kills, deaths, K/D ratio and rewards.
 `--config <training config>` creates the rooms with that config's room settings, so a model is
-evaluated on the maps, lava and hazards it trained on; without it the rooms play the default map,
-which has neither. It records nothing in the registry, whatever the opponent.
+evaluated on the maps and lava it trained on; without it the rooms play the default map, with
+no lava. It records nothing in the registry, whatever the opponent.
 
 `bot model hiding-test <id>` says which parts of its observation a model uses, by playing it against
 itself with one input group hidden at a time: see [Hiding test](hiding-test.md).

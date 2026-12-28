@@ -90,7 +90,7 @@ from bot.training.registry import (
 from tests.unit.registry_models import add_sb3_model
 from tests.unit.training.gate_fakes import (
     ScriptedGates,
-    gate_layouts,
+    gate_maps,
     small_gate,
     write_stop,
 )
@@ -416,7 +416,7 @@ class TestPipelineConfig:
         [
             (
                 "pipeline",
-                3,
+                4,
                 None,
                 NetworkConfig(kind="mlp", hidden_sizes=[256, 256], activation="tanh"),
                 None,
@@ -424,7 +424,7 @@ class TestPipelineConfig:
             ),
             (
                 "mechanics",
-                4,
+                5,
                 0.998,
                 NetworkConfig(kind="slots", hidden_sizes=[256, 256], activation="relu"),
                 0.55,
@@ -516,7 +516,7 @@ class TestPipelineConfig:
             assert (spec.imitation is None) == (champion > 0)
             assert spec.gate is not None
             cells = ChampionGate(
-                spec.gate.config, gate_layouts(), lambda *a, **k: PolicyEvaluation()
+                spec.gate.config, gate_maps(), lambda *a, **k: PolicyEvaluation()
             ).plan(spec.gate.previous)
             played = {
                 (c.opponents, c.team, c.kills): c.threshold
@@ -602,7 +602,7 @@ class TestPipelineConfig:
     def test_gate_overrides(self) -> None:
         """A difficulty's gate overrides lay over the pipeline's gate, for it
         only, and every gate draws the pipeline's scenarios."""
-        values = config_values(("easy", "hard"), scenarios={"spikes": "off"})
+        values = config_values(("easy", "hard"), scenarios={"sudden_death": "off"})
         values["difficulties"][0]["gate"] = {"thresholds": {"rule_based": 0.7}}
         config = PipelineConfig.model_validate(values)
         easy, hard = config.gate_config("easy"), config.gate_config("hard")
@@ -610,9 +610,9 @@ class TestPipelineConfig:
         assert easy.thresholds.previous == 0.55
         assert hard.thresholds.rule_based == 0.80
         assert easy.episodes.previous == small_gate()["episodes"]["previous"]
-        assert easy.scenarios.spikes == hard.scenarios.spikes == "off"
+        assert easy.scenarios.sudden_death == hard.scenarios.sudden_death == "off"
         spec = config.challenger_spec("easy", 0, [], 0)
-        assert spec.scenarios is not None and spec.scenarios.spikes == "off"
+        assert spec.scenarios is not None and spec.scenarios.sudden_death == "off"
 
 
 class TestKillTargetReward:
@@ -812,8 +812,8 @@ class TestChampionPipeline:
             server_url="http://test",
             env_factory=env_factory,
         )
-        scenario = Scenario("default", False, True, True, True)
-        plan = ChampionGate(gate, gate_layouts(), player).plan(previous)
+        scenario = Scenario("default", False)
+        plan = ChampionGate(gate, gate_maps(), player).plan(previous)
         played = [cell for cell in plan if cell.episodes is not None]
         assert any(cell.kill_target for cell in played)
         for cell in played:
@@ -1554,7 +1554,7 @@ class TestChampionPipeline:
         training again; and the difficulty's STOP stops a real run."""
         fakes: dict[str, Any] = {
             "worker_env_factory": functools.partial(fake_worker_env),
-            "gate_layouts": gate_layouts,
+            "gate_maps": gate_maps,
         }
         gates = ScriptedGates([True])
         factory = lineup_trainer_factory(
@@ -2055,12 +2055,12 @@ class TestChampionPipeline:
 
         values["challenger"]["learning_rate"]["start"] = 1.5e-4
         del values["challenger"]["free_for_all_reward"]["kill_reward"]
-        values["scenarios"] = {"spikes": "off"}
+        values["scenarios"] = {"sudden_death": "off"}
         with pytest.raises(PipelineStateError) as error:
             pipeline(FakeTrainers(), resume=True).run()
         assert (
             "version 1: free_for_all_reward.kill_reward: 0.3 -> 1.0; "
-            'scenarios.spikes: "either" -> "off". '
+            'scenarios.sudden_death: "either" -> "off". '
         ) in str(error.value)
 
     def test_resumes_an_unversioned_lineage(

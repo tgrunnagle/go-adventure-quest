@@ -81,7 +81,7 @@ test('the page hears of a new phase, new settings and settings that wait, once e
     game.handleGameStateUpdate({ seq: 1, fullUpdate: true, objectStates: players, settings, match: matchIn('playing') });
     game.handleGameStateUpdate({ seq: 2, fullUpdate: false, objectStates: {}, match: matchIn('playing') });
     game.handleGameStateUpdate({ seq: 3, fullUpdate: true, objectStates: players, settings: { ...settings }, match: matchIn('paused') });
-    const changed = { ...settings, disabledFeatures: ['spikes'] };
+    const changed = { ...settings, disabledFeatures: ['awards'] };
     game.handleGameStateUpdate({ seq: 4, fullUpdate: true, objectStates: players, settings: changed, match: matchIn('paused') });
     const pendingSettings = { ...changed, suddenDeath: true };
     game.handleGameStateUpdate({ seq: 5, fullUpdate: true, objectStates: players, settings: changed, pendingSettings, match: matchIn('paused') });

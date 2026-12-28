@@ -5,7 +5,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from bot.models import BlockState, TileState
+from bot.models import BlockState
 from bot.observation import EgocentricObservationBuilder, EgocentricObservationConfig
 from bot.observation.input_groups import (
     ALWAYS_VISIBLE,
@@ -13,13 +13,11 @@ from bot.observation.input_groups import (
     feature_mask,
 )
 from tests.unit.bot_states import bot_state
-from tests.unit.fake_training_server import block_state, tile_state
+from tests.unit.fake_training_server import block_state
 
 EXPECTED: dict[str, set[str]] = {
     "nothing": set(),
-    "hazards": {"hazard"},
     "lava": {"own.lava_active", "own.lava_rel_y"},
-    "mechanics": {"hazard", "own.lava_active", "own.lava_rel_y"},
     "arrows": {
         "arrow.present",
         "arrow.rel_x",
@@ -84,8 +82,8 @@ class TestInputGroups:
 
     def test_names_are_in_the_order_the_builder_writes(self) -> None:
         """Each section's names mark that section's values in a built observation: a
-        block shows only under `occupancy`, spikes only under `hazard`, and each kind
-        of object only in its own slots."""
+        block shows only under `occupancy`, and each kind of object only in its own
+        slots."""
         builder = EgocentricObservationBuilder()
 
         def named(name: str, **objects: Any) -> list[float]:
@@ -96,9 +94,6 @@ class TestInputGroups:
 
         # The cell the player, at (200, 300), stands in: the middle of the patch
         block = {"b": BlockState.model_validate(block_state("b", 200.0, 280.0, 40.0))}
-        spikes = {
-            "s": TileState.model_validate(tile_state("s", "spikes", 200.0, 280.0))
-        }
         middle = builder.config.map_size // 2
 
         assert named("player.present") == [1.0, 0.0, 0.0]
@@ -107,7 +102,3 @@ class TestInputGroups:
 
         occupancy = named("occupancy", blocks=block)
         assert [i for i, v in enumerate(occupancy) if v == 1.0] == [middle]
-        assert named("occupancy", spikes=spikes) == named("occupancy")
-        assert named("hazard", blocks=block) == [0.0] * builder.config.map_size
-        hazard = named("hazard", spikes=spikes)
-        assert [i for i, v in enumerate(hazard) if v != 0.0] == [middle]

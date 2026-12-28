@@ -178,21 +178,6 @@ export class Constants {
     static COUNTDOWN_OUTLINE_COLOR = '#2b2233';
     static COUNTDOWN_OUTLINE_WIDTH = 12;
 
-    // Jump pads and spikes, cells of a map (see game_objects/TileGameObject.js)
-    static JUMP_PAD_OPEN_MS = 250; // how long a pad that threw somebody stays open
-    static JUMP_PAD_PLAIN_COLOR = '#f6a13a'; // of the plate, drawn without the tiles
-    static JUMP_PAD_PLAIN_FOOT_COLOR = '#4c525c';
-    static SPIKES_PLAIN_COLOR = '#8e99a6'; // drawn without the tiles
-    static SPIKES_COLOR = '#c9d1da'; // of the spikes in the kill feed
-
-    // Crumbling platforms (see game_objects/CrumbleGameObject.js)
-    static CRUMBLE_PLAIN_COLOR = '#8a6a4a'; // of its cells, drawn without the tiles
-    static CRUMBLE_CRACK_COLOR = 'rgba(20, 12, 6, 0.75)';
-    static CRUMBLE_CRACK_WIDTH = 2;
-    static CRUMBLE_OUTLINE_COLOR = 'rgba(255, 255, 255, 0.35)'; // of where it was, while it is gone
-    static CRUMBLE_SHAKE_PX = 1.5; // how far it moves to each side while it shakes
-    static CRUMBLE_SHAKE_STEP_MS = 50; // how long it stays on one side
-
     // Lava of a match with sudden death (see Lava.js)
     static LAVA_COLOR = '#ff8a3d'; // of the notice, and of the lava in the kill feed
     static LAVA_FILL_COLOR = 'rgba(214, 52, 18, 0.8)'; // what is below the surface shows faintly

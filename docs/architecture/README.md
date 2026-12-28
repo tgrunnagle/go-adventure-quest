@@ -30,7 +30,7 @@ time or a stepped room that advances only when the trainer steps it.
 - [Game objects: the player](backend/game-objects.md): moves, dash, wall jump, stomp,
   shooting, catching, harm, state keys
 - [Arrows](backend/arrows.md): flight, landing, pickup, lifetime, states, state keys
-- [Blocks, jump pads, spikes and crumbling platforms](backend/blocks-and-hazards.md)
+- [Blocks](backend/blocks.md)
 - [HTTP API](backend/http-api.md): every REST endpoint, room codes and passwords, creating,
   joining and resetting rooms, request and response types
 - [Bot players and the Bot Action API](backend/bot-api.md): bot players, adding bots through the
@@ -106,7 +106,7 @@ module's `initGame()`.
 | Change rounds, phases, scoring or lava | [backend/matches.md](backend/matches.md) | `backend/pkg/server/match.go` |
 | Change room settings, teams or the game master | [backend/match-settings.md](backend/match-settings.md) | `backend/pkg/server/settings.go`, `settings_handlers.go`, `game_master.go` |
 | Change player movement, shooting or catching | [backend/game-objects.md](backend/game-objects.md), [backend/arrows.md](backend/arrows.md), [backend/physics.md](backend/physics.md) | `backend/pkg/server/game_objects/player_game_object.go` |
-| Add or change a hazard or a block | [backend/blocks-and-hazards.md](backend/blocks-and-hazards.md) | `backend/pkg/server/game_objects/` |
+| Change blocks | [backend/blocks.md](backend/blocks.md) | `backend/pkg/server/game_objects/` |
 | Add or change a map | [backend/maps.md](backend/maps.md) | `backend/pkg/server/game_maps/`, `bot2/src/bot/models/scenarios.py` |
 | Change locking or multi-pod routing | [backend/concurrency.md](backend/concurrency.md) | `backend/pkg/server/server.go`, `peers.go`, `room_directory.go` |
 | Change a deployment (compose) | [backend/concurrency.md](backend/concurrency.md#several-pods), [bot/bots-and-service.md](bot/bots-and-service.md#bot-service-service) | `docker-compose.yaml`, `Taskfile.yml` |
@@ -189,7 +189,7 @@ Each term links to the section that defines it.
   an arrow that comes to rest beside its shooter, which can cost a penalty
   ([reward function](bot/gym.md#reward-function-gymrewardpy)).
 - **Slot network**: a policy network with one shared encoder per kind of observation slot (players,
-  arrows) and a small convolution over the two map patches, chosen with `network.kind: slots`
+  arrows) and a small convolution over the map patch, chosen with `network.kind: slots`
   ([network kinds](bot/training.md#network-kinds-slot_networkpy)).
 - **Seat**, **lineup** and **lineup spec**: one opponent player in a room, the seats of one
   worker's rooms, and the YAML file a lineup trainer run reads

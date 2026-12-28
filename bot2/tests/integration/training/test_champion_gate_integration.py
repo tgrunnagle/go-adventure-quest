@@ -13,7 +13,7 @@ from bot.training.champion_gate import (
     ChampionGate,
     GateConfig,
     load_gate_player,
-    server_layouts,
+    server_maps,
 )
 from bot.training.registry import ModelRegistry
 from tests.conftest import requires_server
@@ -46,7 +46,7 @@ class TestChampionGateIntegration:
         old = add_sb3_model(registry, seed=1)
         model = add_sb3_model(registry, seed=2)
         player = load_gate_player(registry, model, [old], config, server_url)
-        gate = ChampionGate(config, server_layouts(server_url), player)
+        gate = ChampionGate(config, server_maps(server_url), player)
 
         result = gate.run(model, [old])
 
