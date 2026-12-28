@@ -1,0 +1,68 @@
+# Frontend Architecture - React + Canvas Game Client
+
+This document is split into topic files in [`frontend/`](frontend/). Start at the [architecture
+index](README.md), which says where to look for each task.
+
+## Topic files
+
+- [Frontend overview, directory tree and quick reference](frontend/overview.md)
+- [Game engine and state](frontend/engine.md)
+- [Game objects and items](frontend/objects.md)
+- [Rendering: sprites, blocks and render order](frontend/rendering.md)
+- [Effects, replay, kill feed, match score and sounds](frontend/effects.md)
+- [React application](frontend/react-app.md)
+- [API client and WebSocket communication](frontend/protocol.md)
+- [Build configuration](frontend/build.md)
+
+## Where each section went
+
+Each heading of the old single file, in its old order, with the topic file that holds it now.
+
+- [Tech Stack](frontend/overview.md#tech-stack)
+- [Directory Structure](frontend/overview.md#directory-structure)
+- [Core Architecture](frontend/overview.md#core-architecture)
+  - [Hybrid Design](frontend/overview.md#hybrid-design)
+- Game Engine (its sections went to several files)
+  - [GameModule (GameModule.js)](frontend/engine.md#gamemodule-gamemodulejs)
+  - [GameStateManager (GameStateManager.js)](frontend/engine.md#gamestatemanager-gamestatemanagerjs)
+  - [Aim (Aim.js)](frontend/engine.md#aim-aimjs)
+  - [AnimationsManager (AnimationsManager.js)](frontend/engine.md#animationsmanager-animationsmanagerjs)
+  - [GameObject Classes (game_objects/)](frontend/objects.md#gameobject-classes-game_objects)
+  - [Individual Game Objects](frontend/objects.md#individual-game-objects)
+  - [Sprites (Sprites.js)](frontend/rendering.md#sprites-spritesjs)
+  - [Player sprite (PlayerPose.js)](frontend/rendering.md#player-sprite-playerposejs)
+  - [Dash and commitment (PlayerGameObject.js)](frontend/objects.md#dash-and-commitment-playergameobjectjs)
+  - [Blocks and backdrop (BlockLayer.js)](frontend/rendering.md#blocks-and-backdrop-blocklayerjs)
+  - [Shot cues (PlayerGameObject.js)](frontend/effects.md#shot-cues-playergameobjectjs)
+  - [Catch cues and flash (PlayerGameObject.js)](frontend/effects.md#catch-cues-and-flash-playergameobjectjs)
+  - [Items](frontend/objects.md#items)
+  - [Kill effects (KillEffects.js)](frontend/effects.md#kill-effects-killeffectsjs)
+  - [Replay (Replay.js)](frontend/effects.md#replay-replayjs)
+  - [Kill feed (KillFeed.js)](frontend/effects.md#kill-feed-killfeedjs)
+  - [Match score (MatchScore.js)](frontend/effects.md#match-score-matchscorejs)
+  - [Lava (Lava.js)](frontend/effects.md#lava-lavajs)
+  - [Sounds (Sounds.js)](frontend/effects.md#sounds-soundsjs)
+  - [Constants (Constants.js)](frontend/engine.md#constants-constantsjs)
+- [React Application](frontend/react-app.md#react-application)
+  - [Routing (App.js)](frontend/react-app.md#routing-appjs)
+  - [LandingPage (pages/LandingPage.js)](frontend/react-app.md#landingpage-pageslandingpagejs)
+  - [GamePage (pages/GamePage.js)](frontend/react-app.md#gamepage-pagesgamepagejs)
+  - [BotsPanel (components/BotsPanel.js)](frontend/react-app.md#botspanel-componentsbotspaneljs)
+  - [TeamsPanel (components/TeamsPanel.js)](frontend/react-app.md#teamspanel-componentsteamspaneljs)
+  - [GameWrapper (components/GameWrapper.js)](frontend/react-app.md#gamewrapper-componentsgamewrapperjs)
+- [API Client (Api.js)](frontend/protocol.md#api-client-apijs)
+- [WebSocket Communication](frontend/protocol.md#websocket-communication)
+  - [Connection](frontend/protocol.md#connection)
+  - [Message Types](frontend/protocol.md#message-types)
+  - [Order of updates](frontend/protocol.md#order-of-updates)
+  - [Session State via URL](frontend/protocol.md#session-state-via-url)
+- [Rendering](frontend/rendering.md#rendering)
+  - [Render Loop](frontend/rendering.md#render-loop)
+  - [Render Order (GameStateManager.js)](frontend/rendering.md#render-order-gamestatemanagerjs)
+- [Build Configuration](frontend/build.md#build-configuration)
+  - [Scripts (package.json)](frontend/build.md#scripts-packagejson)
+  - [Path Alias (craco.config.js)](frontend/build.md#path-alias-cracoconfigjs)
+  - [Environment Config](frontend/build.md#environment-config)
+- [Quick Reference](frontend/overview.md#quick-reference)
+  - [Key Code Locations](frontend/overview.md#key-code-locations)
+  - [Extension Points](frontend/overview.md#extension-points)

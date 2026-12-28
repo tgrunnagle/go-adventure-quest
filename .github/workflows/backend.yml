@@ -1,0 +1,64 @@
+name: Backend
+
+# PRs run this through ci.yml, which has its own copy of the path list below;
+# keep the two in step. Releases run it through release.yml.
+on:
+  workflow_call:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "Taskfile.yml"
+      - ".github/workflows/backend.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.5"
+          cache-dependency-path: backend/go.sum
+
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.16.0 # keep the same as be:lint in Taskfile.yml
+          working-directory: backend
+
+      - uses: arduino/setup-task@c0bc642852239c2689f73f4ea6459c29405f3c52 # v3.0.0
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check go.mod and go.sum are tidy
+        run: task be:tidy:check
+
+      - name: Check backend formatting
+        run: task be:format:check
+
+      - name: Run go vet
+        run: task be:vet
+
+      - name: Run build
+        run: task be:build
+
+      - name: Audit dependencies for known vulnerabilities
+        run: task be:vuln
+
+      - name: Run backend tests with coverage
+        if: github.event.pull_request.draft != true
+        run: task be:test:cover
+
+      # Informational only: no threshold, so coverage never changes the result
+      - name: Write coverage to the job summary
+        if: github.event.pull_request.draft != true
+        run: cat backend/coverage.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run backend tests with the race detector
+        if: github.event.pull_request.draft != true
+        run: task be:test:race

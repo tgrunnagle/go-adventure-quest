@@ -1,0 +1,91 @@
+.items-dialog {
+  box-sizing: border-box;
+  width: min(48rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  padding: 0.5rem 1rem;
+  border: calc(8 * var(--art-px)) solid transparent;
+  border-image: url('../assets/panel.png') 8 fill;
+  image-rendering: pixelated;
+  background: none;
+  color: var(--ink);
+  text-align: center;
+}
+
+/* It opens only over the window of advanced options, whose backdrop already shades the
+   page: a second shade would darken it further */
+.items-dialog::backdrop {
+  background: none;
+}
+
+.items-dialog-header {
+  position: relative;
+  min-height: 3rem; /* the height of the Ok, which the text below must not run into */
+}
+
+.items-dialog h2 {
+  margin: 0;
+  color: #8c2f45;
+  font-family: var(--title-font);
+  font-size: 1.8rem;
+}
+
+/* A gold button like the page's others, from index.css, in the top corner */
+.items-dialog-close {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+.items-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+/* Four to a row while they fit, fewer on a narrow screen */
+@media (max-width: 44rem) {
+  .items-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr));
+  }
+}
+
+/* An item that drops is lit, one that does not is shaded */
+.item-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.6rem 0.5rem;
+  border: var(--art-px) solid #5f3a24;
+  background: #968069;
+  color: var(--ink);
+  font-family: var(--text-font);
+  font-size: 1.1rem;
+  line-height: 1.1;
+  cursor: pointer;
+}
+
+.item-card[aria-pressed='true'] {
+  background: #ffe58a;
+}
+
+.item-card:hover {
+  filter: brightness(1.08);
+}
+
+.item-card[aria-pressed='false'] .item-icon {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+.item-icon {
+  width: 96px;
+  height: 96px;
+  image-rendering: pixelated;
+}
+
+.item-name {
+  font-family: var(--title-font);
+  font-weight: bold;
+}

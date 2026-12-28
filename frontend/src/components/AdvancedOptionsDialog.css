@@ -1,0 +1,78 @@
+/* Framed like the window of items, over the page */
+.advanced-dialog {
+  box-sizing: border-box;
+  width: min(48rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  padding: 0.5rem 1rem;
+  border: calc(8 * var(--art-px)) solid transparent;
+  border-image: url('../assets/panel.png') 8 fill;
+  image-rendering: pixelated;
+  background: none;
+  color: var(--ink);
+  /* On the game page the window sits in .game-info, whose text has a shadow for the wall
+     (App.css), and on the parchment that shadow smears every line */
+  text-shadow: none;
+}
+
+.advanced-dialog::backdrop {
+  background: rgba(18, 15, 32, 0.75);
+}
+
+.advanced-dialog-header {
+  margin-bottom: 0.75rem;
+  text-align: center;
+}
+
+.advanced-dialog h2 {
+  margin: 0;
+  color: #8c2f45;
+  font-family: var(--title-font);
+  font-size: 1.8rem;
+}
+
+.advanced-dialog .form-group {
+  margin-bottom: 0.75rem;
+  text-align: left;
+}
+
+.advanced-dialog .checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  cursor: pointer;
+}
+
+.advanced-dialog .hint {
+  margin: 0.25rem 0 0.5rem;
+  color: #5f3a24;
+  font-size: 1.1rem;
+}
+
+.advanced-features {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: var(--art-px) solid #5f3a24;
+}
+
+.advanced-features legend {
+  padding: 0 0.25rem;
+  color: #8c2f45;
+  font-family: var(--title-font);
+}
+
+.advanced-feature .hint {
+  margin-left: 1.9rem;
+}
+
+/* The buttons of the window, OK and Cancel or Close, below the settings */
+.advanced-dialog-actions {
+  display: flex;
+  justify-content: center;
+  gap: 0.75rem;
+  margin: 0.5rem 0;
+}
+
+.advanced-dialog .error {
+  margin: 0.25rem 0;
+  color: #8c2f45;
+}

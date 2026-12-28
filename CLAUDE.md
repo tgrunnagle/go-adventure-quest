@@ -1,0 +1,97 @@
+# go-towerfall
+
+A multiplayer archery game: a Go game server (`backend/`), a browser client (`frontend/`), and a Python framework that trains and runs bots (`bot2/`). Browser tests are in `test/e2e/`.
+
+This file has the rules that apply to every change. The rest is in the guides below.
+
+## Guides
+
+Read the matching guide before you start; it has rules, not only background.
+
+| When you | Read |
+| --- | --- |
+| implement an issue, fix a bug, or add or change a test | [docs/agents/testing.md](docs/agents/testing.md): a test for every acceptance criterion, which level to use, running against the real stack, conventions per component |
+| change `backend/` (Go) | [docs/agents/backend.md](docs/agents/backend.md): coding practices, `be:*` tasks, error handling |
+| change `bot2/` (Python) | [docs/agents/bot2.md](docs/agents/bot2.md): coding practices, `bot2:*` tasks |
+| change `frontend/` or `test/e2e/` | [docs/agents/frontend.md](docs/agents/frontend.md): `fe:*` tasks |
+| run the game locally (compose), or change `docker-compose.yaml` | [docs/agents/deployment.md](docs/agents/deployment.md): dynamic names and ports, pointing clients at them, teardown |
+| change `.github/`, dependencies, toolchain versions, or audit and scan exceptions, or look into a CI failure | [docs/agents/ci.md](docs/agents/ci.md): what each workflow runs and when, the gate, Git LFS, pins, Dependabot |
+| need to know how a component works, or change its behaviour | [docs/architecture/README.md](docs/architecture/README.md) (see "Architecture docs" below) |
+
+Keep this file short: a rule for one component or workflow goes in its guide, and a new guide gets a row here.
+
+## Commands
+
+Prefer `task` commands (`Taskfile.yml`; `task --list` shows them all) to calling tools directly. Before you finish a change, run the ones for what you changed:
+
+- `backend/`: `task be:check` (build, vet, test) and `task be:lint`
+- `bot2/`: `task bot2:check` (lint, format, typecheck) and `task bot2:test:unit`. Outside a task, run Python through `uv` (`uv run python`).
+- `frontend/`: `task fe:build` and `task fe:test:unit`
+- `.github/workflows/`: `task workflows:lint`
+- any markdown file: `task docs:check`
+- anything a test at a higher level covers: the e2e and integration tests too (see [docs/agents/testing.md](docs/agents/testing.md))
+- any component's code: check that `docs/architecture/` still describes it (see "Architecture docs" below)
+
+## Tests for acceptance criteria
+
+Every acceptance criterion of an issue gets a passing automated test that is not vacuous (it checks the outcome the criterion states). Show it on as much of the real stack as possible: a browser test (`test/e2e/`) against a `task compose` deployment first, then an integration test against a real server, and a unit test alone only with a stated reason (`no e2e because ...`). The PR maps each criterion to its tests. Read [docs/agents/testing.md](docs/agents/testing.md).
+
+## Pull requests
+
+- PR titles must be Conventional Commits (`feat`, `fix`, `perf`, `docs`, `chore`, `ci`, `test`, `refactor`, `build`, `revert`, with `!` for a breaking change). `pr-title.yml` checks every PR's title, on drafts too, and reruns when the title is edited, with no new push. Squash merges take the PR title as the commit subject, and the generated release notes list those titles.
+- Draft PRs run static checks only; marking one ready for review adds the unit, integration and browser tests.
+
+## Public repository
+
+This repository is public. Never commit account IDs, ARNs, AWS profile names, hostnames, IPs, instance IDs, or emails, and redact them in PR text.
+
+## Local resources and deployment
+
+Several coding agents (git worktrees, other Claude sessions) often run on this machine at once and share its Docker daemon, ports, kind clusters, and temp space.
+
+### Avoid conflicting with other agents
+
+Don't create resources that another agent could also claim. That includes a fixed host port, a fixed container, compose project, network, volume, or image tag, or a fixed kind cluster name.
+
+- Prefer resources named after this checkout and host ports picked dynamically (port 0, or let Docker choose), and read the actual port back rather than assuming it.
+- If a fixed name or port is unavoidable, check that it is free first, and ask the user before taking one another agent may be using.
+- If a port or name is already taken, don't stop, remove, or replace the resource holding it unless this session created it. Report what holds it and ask the user.
+- Clean up what you start (containers, servers, background processes) when you are done, and only what you started.
+
+### Deploying
+
+Deploy with `task compose`, which picks the name and ports for you. Don't use `FIXED=true`, bare `docker compose up`, or `task be:run` unless the user asks. Read [docs/agents/deployment.md](docs/agents/deployment.md) first.
+
+## Cross-platform development
+
+The repository is developed on macOS (Apple Silicon) and Windows, and CI runs on Linux; every change must keep working on all three.
+
+- Put commands in `Taskfile.yml` tasks: Task runs them in its own POSIX shell on every OS. A script that is too long for a task is a bash script (`#!/bin/bash`, LF line endings, executable) that runs on the bash 3.2 macOS ships: no associative arrays, `mapfile`, `${var,,}` or `${var^^}`. A task runs it as `"{{.BASH}}" script.sh`, never bare `bash`: on Windows that is Git for Windows' bash, while the first `bash` on `PATH` outside Git Bash is often WSL's launcher, which runs Linux and drops variables set inline. No PowerShell, `.bat`/`.cmd`, or `platforms:` split for one OS.
+- Call only tools that macOS, Linux and Git Bash all have, with flags that BSD and GNU share: `command -v`, not `which`; no `sed -i` (its argument differs), `readlink -f`, `date -d`, or `base64 -d` (use `jq @base64d`); `sha256sum` falls back to `shasum -a 256`. A native tool on Windows can end its output with CRLF: strip it with `tr -d '\r'` where a value is compared.
+- bot2: torch comes from the CUDA index on Linux and Windows and from PyPI on macOS (`[tool.uv.sources]` in `bot2/pyproject.toml`). Intel Macs are not supported outside Docker.
+- `dev-platforms.yml` checks this weekly on macOS and Windows; run it from the Actions tab (`gh workflow run dev-platforms.yml --ref <branch>`) after changing tasks, scripts, or `bot2/pyproject.toml`.
+
+## Architecture docs
+
+[`docs/architecture/README.md`](docs/architecture/README.md) indexes how the backend, bot2 and the frontend work: a paragraph per component, a "where to look" table from a task to its topic file and code, and a glossary. Read the matching topic file before changing a component.
+
+Keep these docs up to date: a change is not finished while a topic file describes the old code.
+
+- Update the topic files in the same change as the code, not in a follow-up. This covers behaviour, and also anything else they state: APIs and messages, constants and defaults, settings, state keys, and the names and locations of files and symbols.
+- Before you finish, search `docs/architecture/` for the files, symbols and values you changed, renamed or removed, and fix every mention. A change in one component can make another component's topic file wrong (e.g. a WebSocket message that the frontend and bot2 read).
+- Describe a new feature in the topic file it belongs to, or in a new topic file. Update the index, `docs/architecture/README.md`, (component paragraph, topic list, "where to look" table, glossary) when a topic, task or term is added, moved or removed.
+- If you find a statement that was already wrong, fix it, or tell the user if it is out of scope.
+- Describe the code as it is now, not its history. Keep each topic file within its size cap: split one that would pass it into two and list both in the index.
+- Link code by file and name the symbol; never use a `#L<n>` line anchor. Run `task docs:check` after changing docs. It checks links, size and headers, not whether the text is still true.
+
+## Papercuts
+
+If a papercuts MCP server is connected (tools named `papercuts_*`), use it:
+
+- Before non-trivial work, call `papercuts_search` with this repository's context
+  (`repo_name: tgrunnagle/go-adventure-quest`) to learn known gotchas and workarounds.
+- When something costs you time (a flaky tool, a misleading error, a setup snag),
+  search first, then call `papercuts_record_occurrence` on a match or `papercuts_report`
+  for a new one, and carry on with your task. Never include secrets.
+
+If no such tools are available, ignore this section.

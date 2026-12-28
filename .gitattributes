@@ -1,0 +1,23 @@
+# Auto detect text files and perform LF normalization
+* text=auto
+
+# Sprite sheets
+*.png binary
+
+# gofmt requires LF line endings; keep Go sources LF even where core.autocrlf=true
+*.go text eol=lf
+
+# go mod tidy -diff (task be:tidy:check) compares byte for byte, so keep go.mod and go.sum LF too
+go.mod text eol=lf
+go.sum text eol=lf
+
+# A CRLF shell script fails in any bash but Git Bash's (`set: pipefail\r: invalid option`),
+# so keep scripts LF in a Windows checkout too: macOS and Linux run them
+*.sh text eol=lf
+
+# Shipped bot2 models are stored in Git LFS (run `git lfs install` once before cloning)
+bot2/models/**/*.zip filter=lfs diff=lfs merge=lfs -text
+
+# Reference models of past training runs, in Git LFS too. .lfsconfig keeps them out of a normal
+# clone or pull
+bot2/reference/**/*.zip filter=lfs diff=lfs merge=lfs -text

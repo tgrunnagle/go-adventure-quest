@@ -1,0 +1,43 @@
+# Claude Code settings
+.claude/settings.local.json
+
+# Temporary files
+CODE_REVIEW_ISSUES.md
+PR_SUMMARY.md
+
+# IDE files
+.idea/
+.vscode/
+*.swp
+*.swo
+*.code-workspace
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# Python (bot2/)
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.pytest_cache/
+.coverage
+htmlcov/
+bot2/coverage.json
+bot2/coverage.md
+
+# Go coverage (task be:test:cover)
+backend/coverage.out
+backend/coverage.txt
+backend/coverage.md
+*.egg-info/
+
+# Local docker compose deployment records (task compose)
+.compose-deployment.env
+.compose-deployments/
+.k8s-deployment.env
+
+# Cluster-admin kubeconfig of the former prod cluster, which old checkouts may still hold
+.aws-kubeconfig
+
