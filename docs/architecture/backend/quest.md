@@ -60,8 +60,9 @@ the binary:
 | Wind-up, recovery | 140 ms, 260 ms | 450 ms, 650 ms | 600 ms, 900 ms | 800 ms, 1200 ms |
 | Dead for | 3 s | 45 s | 45 s | 45 s |
 
-`parseKinds()` refuses a kind that lacks a number its mechanic needs, or has an unknown mechanic or a
-cell that means something else, with an error that names it. **A new kind of enemy** with one of the
+`parseKinds()` refuses a kind that lacks a number its mechanic needs or has one of another mechanic, that
+attacks from further away than its bolt or charge goes, or that has an unknown mechanic or a cell that
+means something else. The error names the kind. **A new kind of enemy** with one of the
 mechanics needs an entry there, its cell in a layout and a [look in the
 client](../frontend/objects.md#individual-game-objects), but no rule.
 

@@ -5,6 +5,7 @@ import (
 	_ "embed" // for kinds.json
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -59,7 +60,8 @@ type Attack struct {
 	ChargeTime          time.Duration
 
 	// How the script uses a shot or a charge. StartPx is from how far away it attacks, and KeepAwayPx
-	// how near it lets its target come, 0 for as near as it likes. It works out both for a sweep
+	// how near it lets its target come, 0 for as near as it likes. A sweep has neither: the script
+	// attacks from inside its ReachPx
 	StartPx, KeepAwayPx float64
 }
 
@@ -146,47 +148,59 @@ func parseKinds(file []byte) (Kind, []Kind, error) {
 	return hero, enemies, nil
 }
 
-// parse returns the kind of an entry, or an error if it lacks something.
+// parse returns the kind of an entry, or an error if it lacks something or has what its mechanic does
+// not use.
 func (e kindEntry) parse(objectType string, faction Faction) (Kind, error) {
 	if e.Kind == "" || e.Name == "" {
 		return Kind{}, fmt.Errorf("kind %q with the name %q: both must be given", e.Kind, e.Name)
 	}
+	a := e.Attack
+	if a.Mechanic != MechanicSweep && a.Mechanic != MechanicShot && a.Mechanic != MechanicCharge {
+		return Kind{}, fmt.Errorf("kind %q: unknown mechanic %q", e.Kind, a.Mechanic)
+	}
 	type number struct {
 		name  string
 		value float64
+		// of are the mechanics that need the number, or none if all do
+		of []Mechanic
 	}
-	a := e.Attack
 	numbers := []number{
-		{"maxHealth", float64(e.MaxHealth)}, {"radiusPx", e.RadiusPx}, {"speedPxPerSec", e.SpeedPxPerSec},
-		{"respawnMs", float64(e.RespawnMs)}, {"damage", float64(a.Damage)},
-		{"windupMs", float64(a.WindupMs)}, {"recoveryMs", float64(a.RecoveryMs)},
+		{"maxHealth", float64(e.MaxHealth), nil}, {"radiusPx", e.RadiusPx, nil}, {"speedPxPerSec", e.SpeedPxPerSec, nil},
+		{"respawnMs", float64(e.RespawnMs), nil}, {"damage", float64(a.Damage), nil},
+		{"windupMs", float64(a.WindupMs), nil}, {"recoveryMs", float64(a.RecoveryMs), nil},
+		{"reachPx", a.ReachPx, []Mechanic{MechanicSweep}}, {"halfArcRad", a.HalfArcRad, []Mechanic{MechanicSweep}},
+		{"boltRadiusPx", a.BoltRadiusPx, []Mechanic{MechanicShot}},
+		{"boltSpeedPxPerSec", a.BoltSpeedPxPerSec, []Mechanic{MechanicShot}},
+		{"boltRangePx", a.BoltRangePx, []Mechanic{MechanicShot}},
+		{"chargeSpeedPxPerSec", a.ChargeSpeedPxPerSec, []Mechanic{MechanicCharge}},
+		{"chargeMs", float64(a.ChargeMs), []Mechanic{MechanicCharge}},
+		{"startPx", a.StartPx, []Mechanic{MechanicShot, MechanicCharge}},
 	}
-	switch a.Mechanic {
-	case MechanicSweep:
-		numbers = append(numbers, number{"reachPx", a.ReachPx}, number{"halfArcRad", a.HalfArcRad})
-	case MechanicShot:
-		numbers = append(numbers, number{"boltRadiusPx", a.BoltRadiusPx}, number{"boltSpeedPxPerSec", a.BoltSpeedPxPerSec},
-			number{"boltRangePx", a.BoltRangePx}, number{"startPx", a.StartPx})
-	case MechanicCharge:
-		numbers = append(numbers, number{"chargeSpeedPxPerSec", a.ChargeSpeedPxPerSec}, number{"chargeMs", float64(a.ChargeMs)},
-			number{"startPx", a.StartPx})
-	default:
-		return Kind{}, fmt.Errorf("kind %q: unknown mechanic %q", e.Kind, a.Mechanic)
-	}
-	var missing []string
+	var missing, unused []string
 	for _, n := range numbers {
-		if n.value <= 0 {
+		isUsed := n.of == nil || slices.Contains(n.of, a.Mechanic)
+		if isUsed && n.value <= 0 {
 			missing = append(missing, n.name)
 		}
+		if !isUsed && n.value != 0 {
+			unused = append(unused, n.name)
+		}
+	}
+	// It may be left out where it is used
+	if a.Mechanic == MechanicSweep && a.KeepAwayPx != 0 {
+		unused = append(unused, "keepAwayPx")
 	}
 	if len(missing) > 0 {
 		return Kind{}, fmt.Errorf("kind %q: %s must be given and more than 0", e.Kind, strings.Join(missing, ", "))
+	}
+	if len(unused) > 0 {
+		return Kind{}, fmt.Errorf("kind %q: a %s does not use %s", e.Kind, a.Mechanic, strings.Join(unused, ", "))
 	}
 	if a.KeepAwayPx < 0 || a.KeepAwayPx > a.StartPx {
 		return Kind{}, fmt.Errorf("kind %q: keepAwayPx must be from 0 to startPx", e.Kind)
 	}
 
-	return Kind{
+	kind := Kind{
 		ID: e.Kind, Name: e.Name, ObjectType: objectType, Faction: faction,
 		MaxHealth: e.MaxHealth, RadiusPx: e.RadiusPx, SpeedPxPerSec: e.SpeedPxPerSec, Respawn: millis(e.RespawnMs),
 		Attack: Attack{
@@ -196,7 +210,15 @@ func (e kindEntry) parse(objectType string, faction Faction) (Kind, error) {
 			ChargeSpeedPxPerSec: a.ChargeSpeedPxPerSec, ChargeTime: millis(a.ChargeMs),
 			StartPx: a.StartPx, KeepAwayPx: a.KeepAwayPx,
 		},
-	}, nil
+	}
+	// Else it would attack from where it cannot hit
+	if a.Mechanic == MechanicShot && a.StartPx > a.BoltRangePx {
+		return Kind{}, fmt.Errorf("kind %q: startPx must not be more than boltRangePx", e.Kind)
+	}
+	if chargePx := kind.Attack.ChargePx(); a.Mechanic == MechanicCharge && a.StartPx > chargePx {
+		return Kind{}, fmt.Errorf("kind %q: startPx must not be more than the %v px of the charge", e.Kind, chargePx)
+	}
+	return kind, nil
 }
 
 func millis(n int) time.Duration {
