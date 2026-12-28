@@ -3,12 +3,12 @@
 > **Covers**: `POST /api/training/step`, training room configuration, stepped rooms and spectator
 > throttling.
 >
-> **Code**: [`backend/pkg/server/http_handlers.go`](../../../backend/pkg/server/http_handlers.go),
-> [`backend/pkg/server/http_types.go`](../../../backend/pkg/server/http_types.go),
-> [`backend/pkg/server/message_handlers.go`](../../../backend/pkg/server/message_handlers.go),
-> [`backend/pkg/server/game_objects/action_counts.go`](../../../backend/pkg/server/game_objects/action_counts.go),
-> [`backend/pkg/server/game_room.go`](../../../backend/pkg/server/game_room.go),
-> [`backend/pkg/server/room_manager.go`](../../../backend/pkg/server/room_manager.go)
+> **Code**: [`backend/pkg/engine/server/http_handlers.go`](../../../backend/pkg/engine/server/http_handlers.go),
+> [`backend/pkg/engine/server/http_types.go`](../../../backend/pkg/engine/server/http_types.go),
+> [`backend/pkg/engine/server/message_handlers.go`](../../../backend/pkg/engine/server/message_handlers.go),
+> [`backend/pkg/game/action_counts.go`](../../../backend/pkg/game/action_counts.go),
+> [`backend/pkg/engine/server/game_room.go`](../../../backend/pkg/engine/server/game_room.go),
+> [`backend/pkg/engine/server/room_manager.go`](../../../backend/pkg/engine/server/room_manager.go)
 >
 > **Related**: [HTTP API](http-api.md), [Bot players and the Bot Action API](bot-api.md),
 > [Physics](physics.md), [Server, rooms and events](rooms.md), [Gym environment and
@@ -21,8 +21,8 @@ registered only when the server runs with `TRAINING_STEP_API_ENABLED=true` (404 
 training-only, unversioned API: the shapes below may still change. It sends no CORS headers; it is
 not a browser API.
 
-Handler: `HandleTrainingStep` in [http_handlers.go](../../../backend/pkg/server/http_handlers.go);
-request and response types in [http_types.go](../../../backend/pkg/server/http_types.go).
+Handler: `HandleTrainingStep` in [http_handlers.go](../../../backend/pkg/engine/server/http_handlers.go);
+request and response types in [http_types.go](../../../backend/pkg/engine/server/http_types.go).
 
 Request:
 
@@ -79,12 +79,12 @@ order:
 4. Otherwise apply each player's actions through the same event path as `HandleBotAction`, players
    in the order they joined, then `ticksPerStep` times advance the room's manual clock 20 ms and
    handle one game tick. Kills and deaths are recorded by the same code as for wall-clock rooms
-   (`applyEvent` in [message_handlers.go](../../../backend/pkg/server/message_handlers.go)), so
+   (`applyEvent` in [message_handlers.go](../../../backend/pkg/engine/server/message_handlers.go)), so
    `playerStats` covers everything that happened in the step.
 
 **Player stats:** totals since the room's last reset, which clears them. A death does not. `kills`
 and `deaths` count `player_died` events. The player's game object counts the rest
-([action_counts.go](../../../backend/pkg/server/game_objects/action_counts.go)), each once, where
+([action_counts.go](../../../backend/pkg/game/action_counts.go)), each once, where
 the server applies the action: `stompKills` (the kills that were stomps), `catches` (arrows caught,
 also when the player had no room for them), `arrowsShot` (arrows fired; a cancelled or broken shot
 fires none, and a dropped arrow is not shot), `dashes` (dashes started; a refused one is not) and
@@ -120,9 +120,9 @@ update).
 
 | Item | Location |
 |------|----------|
-| `TrainingOptions` struct | [game_room.go](../../../backend/pkg/server/game_room.go) |
-| `IsTrainingComplete()` | [game_room.go](../../../backend/pkg/server/game_room.go) |
-| `ShouldThrottleSpectatorUpdate()` (spectator throttling) | [game_room.go](../../../backend/pkg/server/game_room.go) |
+| `TrainingOptions` struct | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
+| `IsTrainingComplete()` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
+| `ShouldThrottleSpectatorUpdate()` (spectator throttling) | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
 
 **Options:**
 - `TickMultiplier` (1.0-20.0x) - Raises tick frequency (a 20ms tick becomes 20ms / multiplier). It
@@ -163,10 +163,10 @@ effect on them, and `MaxGameDurationSec` is measured on their manual clock.
 
 | Item | Location |
 |------|----------|
-| `AsStepped()` room option, `IsStepped()` | [game_room.go](../../../backend/pkg/server/game_room.go) |
-| `HandleTrainingStep()`, `stepRoom()` | [http_handlers.go](../../../backend/pkg/server/http_handlers.go) |
-| `getSteppedState()` (what a step result carries, in one hold of `simLock`), `isCreatorToken()` | [game_room.go](../../../backend/pkg/server/game_room.go) |
-| `RoomManager.AddGameRoomBelowLimit()` (the 256 cap, and the [room limit](http-api.md#http-api)) | [room_manager.go](../../../backend/pkg/server/room_manager.go) |
+| `AsStepped()` room option, `IsStepped()` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
+| `HandleTrainingStep()`, `stepRoom()` | [http_handlers.go](../../../backend/pkg/engine/server/http_handlers.go) |
+| `getSteppedState()` (what a step result carries, in one hold of `simLock`), `isCreatorToken()` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
+| `RoomManager.AddGameRoomBelowLimit()` (the 256 cap, and the [room limit](http-api.md#http-api)) | [room_manager.go](../../../backend/pkg/engine/server/room_manager.go) |
 
 ### Spectator Throttling
 
@@ -175,5 +175,5 @@ overwhelming browser clients.
 
 | Item | Location |
 |------|----------|
-| `SpectatorThrottler` struct | [game_room.go](../../../backend/pkg/server/game_room.go) |
-| `ShouldThrottleSpectatorUpdate()` | [game_room.go](../../../backend/pkg/server/game_room.go) |
+| `SpectatorThrottler` struct | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
+| `ShouldThrottleSpectatorUpdate()` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |

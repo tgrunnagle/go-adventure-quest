@@ -2,10 +2,11 @@
 
 > **Covers**: How maps are defined and loaded, and who reads them.
 >
-> **Code**: [`backend/pkg/server/game_maps/map.go`](../../../backend/pkg/server/game_maps/map.go),
-> [`backend/pkg/server/game_maps/map_maker.go`](../../../backend/pkg/server/game_maps/map_maker.go),
-> [`backend/pkg/server/game_maps/map_metadata.go`](../../../backend/pkg/server/game_maps/map_metadata.go),
-> [`backend/pkg/server/game_maps/meta/`](../../../backend/pkg/server/game_maps/meta/),
+> **Code**: [`backend/pkg/engine/game_maps/map.go`](../../../backend/pkg/engine/game_maps/map.go),
+> [`backend/pkg/engine/game_maps/catalog.go`](../../../backend/pkg/engine/game_maps/catalog.go),
+> [`backend/pkg/engine/game_maps/map_maker.go`](../../../backend/pkg/engine/game_maps/map_maker.go),
+> [`backend/pkg/engine/game_maps/map_metadata.go`](../../../backend/pkg/engine/game_maps/map_metadata.go),
+> [`backend/pkg/game/maps/`](../../../backend/pkg/game/maps/),
 > [`frontend/public/RoomThemes.js`](../../../frontend/public/RoomThemes.js)
 >
 > **Related**: [Blocks](blocks.md), [Actions, data models and
@@ -16,20 +17,23 @@
 
 | Item | Location |
 |------|----------|
-| `Map` interface | [game_maps/map.go](../../../backend/pkg/server/game_maps/map.go) |
-| `CreateMap()` factory | [game_maps/map_maker.go](../../../backend/pkg/server/game_maps/map_maker.go) |
-| Map metadata parsing | [game_maps/map_metadata.go](../../../backend/pkg/server/game_maps/map_metadata.go) |
-| Map definition files | [game_maps/meta/](../../../backend/pkg/server/game_maps/meta/) |
+| `Map` interface | [game_maps/map.go](../../../backend/pkg/engine/game_maps/map.go) |
+| `Catalog`: loads and lists the maps of a game | [game_maps/catalog.go](../../../backend/pkg/engine/game_maps/catalog.go) |
+| Layout parser, block merging | [game_maps/map_maker.go](../../../backend/pkg/engine/game_maps/map_maker.go) |
+| Map metadata parsing | [game_maps/map_metadata.go](../../../backend/pkg/engine/game_maps/map_metadata.go) |
+| The game's maps, `game.Maps` | [game/maps.go](../../../backend/pkg/game/maps.go) |
+| Map definition files | [game/maps/](../../../backend/pkg/game/maps/) |
 
-Maps are defined as JSON metadata + ASCII layout files. The metadata (`MapMetadata` in
-[map_metadata.go](../../../backend/pkg/server/game_maps/map_metadata.go)) has:
+Maps are defined as JSON metadata + ASCII layout files, which are embedded in the binary. A map's
+type is the name of its JSON file without the extension. The metadata (`MapMetadata` in
+[map_metadata.go](../../../backend/pkg/engine/game_maps/map_metadata.go)) has:
 - `map_name`: the name players see.
 - `theme`: the art the client draws the map with (see below).
-- `layout_file`: the layout file, next to the JSON file in `meta/`.
+- `layout_file`: the layout file, next to the JSON file.
 - `view_size`: the canvas in cells of 20 px, `x` by `y`.
 - `spawn_indices`: the spawn locations, as cells of the layout.
 - `origin_index`: the cell of the layout at the canvas's top left corner. It must be (0, 0), as in
-  every shipped map: `CreateMapFromFile` subtracts it from the spawn locations and `ViewLayout()`
+  every shipped map: `buildMap` subtracts it from the spawn locations and `ViewLayout()`
   starts at it, but places the blocks from row 0 and column 0, so any other origin would put the
   spawns and the map preview out of line with the blocks.
 
@@ -45,8 +49,8 @@ ledge out of sight. A layout larger than the view would put blocks out of sight 
 One map is shipped, `default`, with blocks only and a canvas of 40×30 cells (800×600 px). Players
 and bots play on it, and a room keeps the map it was created with. A test checks that a player
 falling straight down from each spawn location of a shipped map lands on a block
-(`TestCreateMapFromFile_ShippedMaps_FallFromSpawnLandsOnBlock`). Two more maps, in
-[`testdata/`](../../../backend/pkg/server/game_maps/testdata/), have more blocks and gaps in the
+(`TestShippedMaps_FallFromSpawnLandsOnBlock`). Two more maps, in
+[`testdata/`](../../../backend/pkg/engine/game_maps/testdata/), have more blocks and gaps in the
 roof and the floor. Only tests of the parser and of collisions use them.
 
 The `theme` of the metadata names the art the game client draws the map with, a key of `ROOM_THEMES`
@@ -55,6 +59,6 @@ in [RoomThemes.js](../../../frontend/public/RoomThemes.js) (see
 nothing in the game. The client draws a theme it does not know as its default one, so a test on each
 side checks that every map names a known theme.
 
-`CreateMapFromFile` merges `B` cells into rectangles with a greedy row-major scan (extend right,
+`buildMap` merges `B` cells into rectangles with a greedy row-major scan (extend right,
 then down) and creates one block per rectangle, in scan order. Rectangles match bot2's `MapEncoder`,
 which reads each block as its bounding box.

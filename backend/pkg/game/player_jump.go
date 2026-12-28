@@ -1,0 +1,91 @@
+package game
+
+import (
+	"math"
+	"time"
+
+	"go-ws-server/pkg/engine/constants"
+)
+
+// wallJumpLock is how long after a wall jump the player cannot steer.
+const wallJumpLock = time.Duration(PlayerWallJumpLockSec*1000) * time.Millisecond
+
+// wallSide is the side of the player that a wall is on.
+type wallSide int
+
+const (
+	wallLeft  wallSide = -1
+	noWall    wallSide = 0
+	wallRight wallSide = 1
+)
+
+// jump makes the player jump at now: off a wall it can kick off, or else straight up if
+// it has an air move left. Either ends a dash.
+func (m *playerMotion) jump(now time.Time) {
+	const jumpSpeed = PlayerJumpSpeedMetersPerSec * constants.PxPerMeter
+	if side := m.kickableWall(); side != noWall {
+		m.dashing = false
+		m.dx = -float64(side) * PlayerSpeedXMetersPerSec * constants.PxPerMeter
+		m.dy = -jumpSpeed
+		// One air move is left, also for a player that was committed
+		m.jumpCount = PlayerMaxJumps - 1
+		m.kicking = true
+		m.kickEnd = now.Add(wallJumpLock)
+		m.lastWall = side
+		return
+	}
+	if m.committed() {
+		return
+	}
+	if m.dashing {
+		m.endDash()
+	}
+	m.dy = -jumpSpeed
+	m.jumpCount++
+	m.kicking = false
+}
+
+// kickableWall returns the side of the wall that a jump now kicks off, or noWall if it is
+// a plain jump. The side of the last kick does not count, and of two others the nearer
+// one does, or the left one on a tie.
+func (m *playerMotion) kickableWall() wallSide {
+	if m.resting() {
+		return noWall
+	}
+	leftGap, left := m.wallGap(wallLeft)
+	rightGap, right := m.wallGap(wallRight)
+	left = left && m.lastWall != wallLeft
+	right = right && m.lastWall != wallRight
+	switch {
+	case left && (!right || leftGap <= rightGap+contactSlopPx):
+		return wallLeft
+	case right:
+		return wallRight
+	default:
+		return noWall
+	}
+}
+
+// wallGap returns the horizontal gap between the player and the nearest solid on that side of
+// it, and whether one is within reach.
+func (m *playerMotion) wallGap(side wallSide) (gap float64, inReach bool) {
+	const reach = PlayerWallJumpReachPx
+	gap = reach
+	for _, solid := range m.solids {
+		// A player moved by its reach touches exactly the walls within it, and is pushed
+		// back by what the gap leaves of the reach
+		c := findContact(m.x+float64(side)*reach, m.y, m.radius, solid)
+		if c == nil || c.axisX != -float64(side) {
+			continue
+		}
+		inReach = true
+		gap = min(gap, reach-math.Abs(c.pushX))
+	}
+	return gap, inReach
+}
+
+// endKick lets a player that kicked off a wall steer again: it follows its held keys.
+func (m *playerMotion) endKick() {
+	m.kicking = false
+	m.dx = m.walkDx
+}

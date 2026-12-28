@@ -2,11 +2,11 @@
 
 > **Covers**: The `Server`, a `GameRoom`'s lifecycle and tick loop, spawning, the event system and counting kills, and object management.
 >
-> **Code**: [`backend/pkg/server/server.go`](../../../backend/pkg/server/server.go),
-> [`backend/pkg/server/game_room.go`](../../../backend/pkg/server/game_room.go),
-> [`backend/pkg/server/event_manager.go`](../../../backend/pkg/server/event_manager.go),
-> [`backend/pkg/server/game_objects/game_event.go`](../../../backend/pkg/server/game_objects/game_event.go),
-> [`backend/pkg/server/object_manager.go`](../../../backend/pkg/server/object_manager.go)
+> **Code**: [`backend/pkg/engine/server/server.go`](../../../backend/pkg/engine/server/server.go),
+> [`backend/pkg/engine/server/game_room.go`](../../../backend/pkg/engine/server/game_room.go),
+> [`backend/pkg/engine/server/event_manager.go`](../../../backend/pkg/engine/server/event_manager.go),
+> [`backend/pkg/engine/game_objects/game_event.go`](../../../backend/pkg/engine/game_objects/game_event.go),
+> [`backend/pkg/engine/server/object_manager.go`](../../../backend/pkg/engine/server/object_manager.go)
 >
 > **Related**: [Settings and the game master](game-master.md), [Concurrency model and several pods](concurrency.md),
 > [Training step API and training mode](training-step.md)
@@ -17,11 +17,11 @@ Central coordinator managing WebSocket connections and game state broadcasting.
 
 | Item | Location |
 |------|----------|
-| `Server` struct | [server.go](../../../backend/pkg/server/server.go) |
-| `NewServer()` | [server.go](../../../backend/pkg/server/server.go) |
-| `HandleWebSocket()` | [server.go](../../../backend/pkg/server/server.go) |
-| WebSocket message routing: `handleConnection()`, its `switch msg.Type` | [server.go](../../../backend/pkg/server/server.go) |
-| `sendGameUpdate()` | [server.go](../../../backend/pkg/server/server.go) |
+| `Server` struct | [server.go](../../../backend/pkg/engine/server/server.go) |
+| `NewServer()` | [server.go](../../../backend/pkg/engine/server/server.go) |
+| `HandleWebSocket()` | [server.go](../../../backend/pkg/engine/server/server.go) |
+| WebSocket message routing: `handleConnection()`, its `switch msg.Type` | [server.go](../../../backend/pkg/engine/server/server.go) |
+| `sendGameUpdate()` | [server.go](../../../backend/pkg/engine/server/server.go) |
 
 **Background goroutines** (started on `NewServer()`):
 - `runProcessGameUpdateQueue()` - Broadcasts game state to room connections
@@ -55,14 +55,14 @@ tick loop and advances only when stepped (see [Stepped Rooms](training-step.md#s
 
 | Item | Location |
 |------|----------|
-| `GameRoom` struct | [game_room.go](../../../backend/pkg/server/game_room.go) |
-| `NewGameRoomWithTrainingConfig()` | [game_room.go](../../../backend/pkg/server/game_room.go) |
-| `WithClock()` / `AsStepped()` / `WithSeed()` / `WithTeams()` room options | [game_room.go](../../../backend/pkg/server/game_room.go) |
-| `newPlayerObject()` (the player object of a join) / `removePlayerObject()` (what a leave takes out of the game) | [game_room.go](../../../backend/pkg/server/game_room.go) |
-| `StartTickLoop()` | [game_room.go](../../../backend/pkg/server/game_room.go) |
-| `Handle()` (event processing) | [game_room.go](../../../backend/pkg/server/game_room.go) |
-| `Reset()` (training episode reset) | [game_room.go](../../../backend/pkg/server/game_room.go) |
-| `TrainingOptions` struct | [game_room.go](../../../backend/pkg/server/game_room.go) |
+| `GameRoom` struct | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
+| `NewGameRoomWithTrainingConfig()` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
+| `WithClock()` / `AsStepped()` / `WithSeed()` / `WithTeams()` room options | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
+| `newPlayerObject()` (the player object of a join) / `removePlayerObject()` (what a leave takes out of the game) | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
+| `StartTickLoop()` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
+| `Handle()` (event processing) | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
+| `Reset()` (training episode reset) | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
+| `TrainingOptions` struct | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
 
 **Tick configuration:**
 - Default: 20ms (50 Hz)
@@ -94,7 +94,7 @@ A person in a room changes between playing and spectating with `SetSpectator` (s
 Protocol](websocket.md#websocket-protocol)), as often as it likes, without leaving: it keeps its ID,
 token, connection, place among the room's 16 and the role of [game
 master](game-master.md#game-master). `setSpectator()` in
-[role_switch.go](../../../backend/pkg/server/role_switch.go) does it in one hold of `simLock`.
+[role_switch.go](../../../backend/pkg/engine/server/role_switch.go) does it in one hold of `simLock`.
 
 - **Spectator**: a person in a room without a player object (`ConnectedPlayer.IsSpectator`). It
   joined as one, or switched.
@@ -114,11 +114,11 @@ Subscription-based event model with priority queue processing.
 
 | Item | Location |
 |------|----------|
-| `GameEventManager` struct | [event_manager.go](../../../backend/pkg/server/event_manager.go) |
-| `Handle()` (event dispatch) | [event_manager.go](../../../backend/pkg/server/event_manager.go) |
-| `Subscribe()` | [event_manager.go](../../../backend/pkg/server/event_manager.go) |
-| Event types | [game_event.go](../../../backend/pkg/server/game_objects/game_event.go) |
-| `GameEvent` struct | [game_event.go](../../../backend/pkg/server/game_objects/game_event.go) |
+| `GameEventManager` struct | [event_manager.go](../../../backend/pkg/engine/server/event_manager.go) |
+| `Handle()` (event dispatch) | [event_manager.go](../../../backend/pkg/engine/server/event_manager.go) |
+| `Subscribe()` | [event_manager.go](../../../backend/pkg/engine/server/event_manager.go) |
+| Event types | [game_event.go](../../../backend/pkg/engine/game_objects/game_event.go) |
+| `GameEvent` struct | [game_event.go](../../../backend/pkg/engine/game_objects/game_event.go) |
 
 **Event types:**
 | Event | Purpose |
@@ -153,9 +153,9 @@ causes now.
 
 | Item | Location |
 |------|----------|
-| `GameObjectManager` struct | [object_manager.go](../../../backend/pkg/server/object_manager.go) |
-| `HandleEvent()` (create/destroy) | [object_manager.go](../../../backend/pkg/server/object_manager.go) |
-| `ClearNonPlayerObjects()` | [object_manager.go](../../../backend/pkg/server/object_manager.go) |
+| `GameObjectManager` struct | [object_manager.go](../../../backend/pkg/engine/server/object_manager.go) |
+| `HandleEvent()` (create/destroy) | [object_manager.go](../../../backend/pkg/engine/server/object_manager.go) |
+| `ClearNonPlayerObjects()` | [object_manager.go](../../../backend/pkg/engine/server/object_manager.go) |
 
 - A removed object leaves nothing behind: `GetObject(id)` returns `(nil, false)` for it, so a room
   that is never reset does not grow.

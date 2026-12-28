@@ -2,9 +2,9 @@
 
 > **Covers**: The game master role, and the settings of a room that it can change.
 >
-> **Code**: [`backend/pkg/server/game_master.go`](../../../backend/pkg/server/game_master.go),
-> [`backend/pkg/server/settings.go`](../../../backend/pkg/server/settings.go),
-> [`backend/pkg/server/settings_handlers.go`](../../../backend/pkg/server/settings_handlers.go)
+> **Code**: [`backend/pkg/engine/server/game_master.go`](../../../backend/pkg/engine/server/game_master.go),
+> [`backend/pkg/engine/server/settings.go`](../../../backend/pkg/engine/server/settings.go),
+> [`backend/pkg/engine/server/settings_handlers.go`](../../../backend/pkg/engine/server/settings_handlers.go)
 >
 > **Related**: [Server, rooms and events](rooms.md), [HTTP API](http-api.md), [Bot players and the Bot
 > Action API](bot-api.md), [WebSocket protocol](websocket.md)
@@ -16,7 +16,7 @@ is the room's name, `roomName`. The room keeps it in `name` on `GameRoom`, which
 and `RoomName()` reads. A training room has a name too, but no settings: nobody can change it.
 
 `PUT /api/rooms/{id}/settings` (see [HTTP API](http-api.md#http-api)) changes them, at once
-(`rename()` in [settings.go](../../../backend/pkg/server/settings.go)). A request without `roomName`
+(`rename()` in [settings.go](../../../backend/pkg/engine/server/settings.go)). A request without `roomName`
 keeps the name. The check of the game master and the change are one hold of `simLock`, with
 `LockObject` taken inside it for the role, so the role cannot pass in between. The rejoin, the
 create and the full update read the name under `simLock` too, so a rename races none of them. A
@@ -25,7 +25,7 @@ change sends a full update with the new `settings`; one that changes nothing sen
 ## Game master
 
 Each room has a game master, and only it may add and remove the room's bots and change the room's
-[settings](#settings). Implemented in [game_master.go](../../../backend/pkg/server/game_master.go).
+[settings](#settings). Implemented in [game_master.go](../../../backend/pkg/engine/server/game_master.go).
 
 - **Game master**: the player or spectator of a room who may manage its bots and change its
   [settings](#settings). Not the owner of a room, which is the pod that holds it (see [Several

@@ -3,10 +3,10 @@
 > **Covers**: Bot players, how the game master adds, lists and removes bots through the Bot Service,
 > the bot models list, and the Bot Action API.
 >
-> **Code**: [`backend/pkg/server/http_handlers.go`](../../../backend/pkg/server/http_handlers.go),
-> [`backend/pkg/server/bot_lists.go`](../../../backend/pkg/server/bot_lists.go),
-> [`backend/pkg/server/routes.go`](../../../backend/pkg/server/routes.go),
-> [`backend/pkg/server/types/api_types.go`](../../../backend/pkg/server/types/api_types.go)
+> **Code**: [`backend/pkg/engine/server/http_handlers.go`](../../../backend/pkg/engine/server/http_handlers.go),
+> [`backend/pkg/engine/server/bot_lists.go`](../../../backend/pkg/engine/server/bot_lists.go),
+> [`backend/pkg/engine/server/routes.go`](../../../backend/pkg/engine/server/routes.go),
+> [`backend/pkg/engine/types/api_types.go`](../../../backend/pkg/engine/types/api_types.go)
 >
 > **Related**: [HTTP API](http-api.md), [Game master](game-master.md#game-master), [Game client,
 > bots and Bot Service](../bot/bots-and-service.md)
@@ -27,7 +27,7 @@ caller's own word, but it only takes rights away, so a lie gains nothing:
 
 **Bot Service URL:** the server reaches the Bot Service at `BOT_SERVICE_URL`, or
 `http://localhost:8080` when it is unset (`getBotServiceURL()` in
-[http_handlers.go](../../../backend/pkg/server/http_handlers.go)), for adding, listing and removing
+[http_handlers.go](../../../backend/pkg/engine/server/http_handlers.go)), for adding, listing and removing
 bots and for the list of models.
 
 **Adding a bot:** `POST /api/rooms/{id}/bots` takes
@@ -123,5 +123,5 @@ The actions are applied one by one, in order. On an invalid action the ones befo
 have already been applied when the 400 is sent. The [training step](training-step.md#training-step-api)
 instead checks every action before it applies any.
 
-Handler: [http_handlers.go](../../../backend/pkg/server/http_handlers.go) (search for
+Handler: [http_handlers.go](../../../backend/pkg/engine/server/http_handlers.go) (search for
 `HandleBotAction`)

@@ -8,7 +8,7 @@ import (
 	"os"
 	"time"
 
-	"go-ws-server/pkg/server"
+	"go-ws-server/pkg/engine/server"
 	"go-ws-server/pkg/siemexport"
 )
 

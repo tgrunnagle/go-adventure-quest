@@ -3,8 +3,8 @@
 > **Covers**: The arrow: shooting it, flight, landing, picking up, catching, lifetime, the states it
 > goes through, and its state keys.
 >
-> **Code**: [`backend/pkg/server/game_objects/arrow_game_object.go`](../../../backend/pkg/server/game_objects/arrow_game_object.go),
-> [`backend/pkg/server/constants/constants.go`](../../../backend/pkg/server/constants/constants.go)
+> **Code**: [`backend/pkg/game/arrow_game_object.go`](../../../backend/pkg/game/arrow_game_object.go),
+> [`backend/pkg/game/constants.go`](../../../backend/pkg/game/constants.go)
 >
 > **Related**: [Game objects: the player](game-objects.md), [Physics](physics.md), [Actions,
 > data models and observation](../bot/actions-and-observation.md) (the bots read `own`)
@@ -13,8 +13,8 @@
 
 | Item | Location |
 |------|----------|
-| `ArrowGameObject` | [arrow_game_object.go](../../../backend/pkg/server/game_objects/arrow_game_object.go) |
-| Arrow constants | [constants.go](../../../backend/pkg/server/constants/constants.go) |
+| `ArrowGameObject` | [arrow_game_object.go](../../../backend/pkg/game/arrow_game_object.go) |
+| Arrow constants | [constants.go](../../../backend/pkg/game/constants.go) |
 
 **States:**
 - Flying: Line-segment collision, affected by arrow gravity (20 m/s²). Each tick's move is checked

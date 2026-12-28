@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"go-ws-server/pkg/server"
+	"go-ws-server/pkg/engine/server"
 
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/attribute"

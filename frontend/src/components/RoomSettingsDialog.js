@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { changeSettings } from '../Api';
 import './RoomSettingsDialog.css';
 
-// The server refuses a longer room name (MaxRoomNameLength in backend/pkg/server/settings.go)
+// The server refuses a longer room name (MaxRoomNameLength in backend/pkg/engine/server/settings.go)
 export const MAX_ROOM_NAME_LENGTH = 64;
 
 const FAILED = 'The settings could not be saved';

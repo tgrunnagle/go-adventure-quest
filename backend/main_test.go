@@ -18,7 +18,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"go-ws-server/pkg/server"
+	"go-ws-server/pkg/engine/server"
 )
 
 // startTestServer serves h through newHTTPServer on a loopback listener and returns its address.

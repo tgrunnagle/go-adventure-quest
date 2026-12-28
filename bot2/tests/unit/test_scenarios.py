@@ -17,7 +17,7 @@ from bot.models.scenarios import (
 SERVER_MAPS = ("cavern", "default", "forest", "grove", "harbour", "quarry")
 """The maps of a server with more than ship, in the deck's order."""
 
-_META = Path(__file__).resolve().parents[3] / "backend/pkg/server/game_maps/meta"
+_META = Path(__file__).resolve().parents[3] / "backend/pkg/game/maps"
 
 
 def deal(deck: ScenarioDeck, cards: int) -> list[Scenario]:

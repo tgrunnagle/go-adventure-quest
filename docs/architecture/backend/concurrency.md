@@ -3,14 +3,14 @@
 > **Covers**: The locks and goroutines of the server, and how several backend pods pass requests for
 > a room to the pod that holds it.
 >
-> **Code**: [`backend/pkg/server/server.go`](../../../backend/pkg/server/server.go),
-> [`backend/pkg/server/game_room.go`](../../../backend/pkg/server/game_room.go),
-> [`backend/pkg/server/room_manager.go`](../../../backend/pkg/server/room_manager.go),
-> [`backend/pkg/server/peers.go`](../../../backend/pkg/server/peers.go),
-> [`backend/pkg/server/room_directory.go`](../../../backend/pkg/server/room_directory.go),
-> [`backend/pkg/server/message_handlers.go`](../../../backend/pkg/server/message_handlers.go),
-> [`backend/pkg/server/object_manager.go`](../../../backend/pkg/server/object_manager.go),
-> [`backend/pkg/server/game_objects/player_game_object.go`](../../../backend/pkg/server/game_objects/player_game_object.go)
+> **Code**: [`backend/pkg/engine/server/server.go`](../../../backend/pkg/engine/server/server.go),
+> [`backend/pkg/engine/server/game_room.go`](../../../backend/pkg/engine/server/game_room.go),
+> [`backend/pkg/engine/server/room_manager.go`](../../../backend/pkg/engine/server/room_manager.go),
+> [`backend/pkg/engine/server/peers.go`](../../../backend/pkg/engine/server/peers.go),
+> [`backend/pkg/engine/server/room_directory.go`](../../../backend/pkg/engine/server/room_directory.go),
+> [`backend/pkg/engine/server/message_handlers.go`](../../../backend/pkg/engine/server/message_handlers.go),
+> [`backend/pkg/engine/server/object_manager.go`](../../../backend/pkg/engine/server/object_manager.go),
+> [`backend/pkg/game/player_game_object.go`](../../../backend/pkg/game/player_game_object.go)
 >
 > **Related**: [Server, rooms and events](rooms.md), [WebSocket protocol](websocket.md), [HTTP
 > API](http-api.md), [SIEM events and client limits](siem-and-limits.md)
@@ -19,25 +19,25 @@
 
 | Scope | Lock | Location | Protects |
 |-------|------|----------|----------|
-| Server | `serverLock` | [server.go](../../../backend/pkg/server/server.go) | Connection maps, activity tracking |
-| Room | `simLock` | [game_room.go](../../../backend/pkg/server/game_room.go) | The room's simulation: one event, reset, join, leave or state read at a time. Also its name and every other field of `GameRoom` whose comment says `simLock` guards it, such as `updateSeq`. `IsSpectator` of a person in the room is written with both this lock and `LockObject` held, and read with either |
-| Room | `LockObject` | [game_room.go](../../../backend/pkg/server/game_room.go) | Player list and the connections of its players, the number of the last list of spectators, stats, kill count, episode and training start time, and the [game master](game-master.md#game-master) |
-| Stepped room | `stepLock` | [game_room.go](../../../backend/pkg/server/game_room.go) | One step at a time per stepped room |
-| Room spawn random | `lockedRand.mu` | [game_room.go](../../../backend/pkg/server/game_room.go) | Per-room random source (`*rand.Rand` is not concurrency-safe) |
-| Spectator throttling | `SpectatorThrottler.mu` | [game_room.go](../../../backend/pkg/server/game_room.go) | The time of the last spectator update |
-| Room manager | `roomLock` | [room_manager.go](../../../backend/pkg/server/room_manager.go) | The room registry (`gameRooms`) and the count of stepped rooms, so the room limits are checked in the same hold that adds a room. Also the version of the pod's [room list](#room-directory), so a higher version never has older rooms |
-| Room directory | `roomDirectory.mu` | [room_directory.go](../../../backend/pkg/server/room_directory.go) | The room lists of the other pods, and which addresses are the pod itself. Its holder takes no other lock and makes no network call |
-| Connection | `WriteMutex` | [server.go](../../../backend/pkg/server/server.go) | Concurrent WebSocket writes |
-| GameObject | `Mutex` | [base_game_object.go](../../../backend/pkg/server/game_objects/base_game_object.go) | State read/write |
-| Player | `eventMutex` | [player_game_object.go](../../../backend/pkg/server/game_objects/player_game_object.go) | One event at a time per player: held keys, dash, wall jump, respawn deadline, and the state as a whole |
-| ObjectManager | `Mutex` | [object_manager.go](../../../backend/pkg/server/object_manager.go) | Object collection and its insertion order |
-| EventManager | `mutex` | [event_manager.go](../../../backend/pkg/server/event_manager.go) | Subscription lists |
+| Server | `serverLock` | [server.go](../../../backend/pkg/engine/server/server.go) | Connection maps, activity tracking |
+| Room | `simLock` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | The room's simulation: one event, reset, join, leave or state read at a time. Also its name and every other field of `GameRoom` whose comment says `simLock` guards it, such as `updateSeq`. `IsSpectator` of a person in the room is written with both this lock and `LockObject` held, and read with either |
+| Room | `LockObject` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | Player list and the connections of its players, the number of the last list of spectators, stats, kill count, episode and training start time, and the [game master](game-master.md#game-master) |
+| Stepped room | `stepLock` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | One step at a time per stepped room |
+| Room spawn random | `lockedRand.mu` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | Per-room random source (`*rand.Rand` is not concurrency-safe) |
+| Spectator throttling | `SpectatorThrottler.mu` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | The time of the last spectator update |
+| Room manager | `roomLock` | [room_manager.go](../../../backend/pkg/engine/server/room_manager.go) | The room registry (`gameRooms`) and the count of stepped rooms, so the room limits are checked in the same hold that adds a room. Also the version of the pod's [room list](#room-directory), so a higher version never has older rooms |
+| Room directory | `roomDirectory.mu` | [room_directory.go](../../../backend/pkg/engine/server/room_directory.go) | The room lists of the other pods, and which addresses are the pod itself. Its holder takes no other lock and makes no network call |
+| Connection | `WriteMutex` | [server.go](../../../backend/pkg/engine/server/server.go) | Concurrent WebSocket writes |
+| GameObject | `Mutex` | [base_game_object.go](../../../backend/pkg/engine/game_objects/base_game_object.go) | State read/write |
+| Player | `eventMutex` | [player_game_object.go](../../../backend/pkg/game/player_game_object.go) | One event at a time per player: held keys, dash, wall jump, respawn deadline, and the state as a whole |
+| ObjectManager | `Mutex` | [object_manager.go](../../../backend/pkg/engine/server/object_manager.go) | Object collection and its insertion order |
+| EventManager | `mutex` | [event_manager.go](../../../backend/pkg/engine/server/event_manager.go) | Subscription lists |
 
 **Simulation lock:** a lock per room (`simLock`). Its holder is the only one that advances or
 changes the room's simulation. The ticks and inputs of a wall-clock room arrive on separate
 goroutines, and these hold the lock from start to end:
 - Handling an event with everything it raises and counts (`applyEvent` in
-  [message_handlers.go](../../../backend/pkg/server/message_handlers.go)), so two ticks never work
+  [message_handlers.go](../../../backend/pkg/engine/server/message_handlers.go)), so two ticks never work
   on the same arrow.
 - A reset (`reset`), a join (`AddPlayer`) and a leave (`RemovePlayer`). A [role
   switch](rooms.md#role-switch) (`setSpectator`) too, and a rename by the game master with its check
@@ -48,7 +48,7 @@ goroutines, and these hold the lock from start to end:
   `/api/training/step` read theirs under it too (`getTimedObjectStatesFor`, `getSteppedState`), and
   `RoomName` reads the name under it.
 - Advancing a stepped room's manual clock by a tick (`stepTick` in
-  [http_handlers.go](../../../backend/pkg/server/http_handlers.go)).
+  [http_handlers.go](../../../backend/pkg/engine/server/http_handlers.go)).
 
 When ticks fall behind, the waiting ones run one after another. Each moves the room to the sim
 clock's time by then, so a late one does little.
@@ -83,7 +83,7 @@ player's `eventMutex` at a time.
 of `/api/training/step`) + per-connection read goroutine + worker goroutines for update queues.
 
 **Client limits:** `clientLimits.mu` guards what is remembered of the clients
-([client_limits.go](../../../backend/pkg/server/client_limits.go)). Its holder takes no other lock
+([client_limits.go](../../../backend/pkg/engine/server/client_limits.go)). Its holder takes no other lock
 but that of the SIEM queue. The open rooms of a client are counted under the `RoomManager`'s
 `roomLock`, in the same hold that adds the room. The holder of `roomLock` never takes
 `clientLimits.mu`.
@@ -95,8 +95,8 @@ lock is held. The queue's own lock comes last. A goroutine of its own sends what
 ## Several Pods
 
 The backend can run as several pods behind one address, and a game can be joined and played through
-any of them. Implemented in [peers.go](../../../backend/pkg/server/peers.go) and
-[room_directory.go](../../../backend/pkg/server/room_directory.go).
+any of them. Implemented in [peers.go](../../../backend/pkg/engine/server/peers.go) and
+[room_directory.go](../../../backend/pkg/engine/server/room_directory.go).
 
 - **Owner**: the backend pod whose memory holds a room. It is the pod that created it, for the
   room's whole life.
@@ -131,7 +131,7 @@ A peer answers from its own memory only. After the second step:
 
 **A new room's code:** a create asks the peers in the same way whether one holds the code the room
 drew, and draws again if so (`Server.addRoomWithFreeCode()` in
-[server.go](../../../backend/pkg/server/server.go)). It asks before it takes `roomLock`, under which
+[server.go](../../../backend/pkg/engine/server/server.go)). It asks before it takes `roomLock`, under which
 `AddGameRoomBelowLimit` then checks the code against the pod's own rooms, so no lock is held during
 a network call. If the peers cannot be asked, the create logs that once, asks no more and checks
 only its own rooms, so a pod that is down delays a create by at most 2 s and never stops it.

@@ -2,12 +2,12 @@
 
 > **Covers**: The SIEM events the server sends over OTLP, and the limits per client.
 >
-> **Code**: [`backend/pkg/server/siem_events.go`](../../../backend/pkg/server/siem_events.go),
-> [`backend/pkg/server/client_limits.go`](../../../backend/pkg/server/client_limits.go),
-> [`backend/pkg/server/client_address.go`](../../../backend/pkg/server/client_address.go),
-> [`backend/pkg/server/server.go`](../../../backend/pkg/server/server.go),
-> [`backend/pkg/server/http_handlers.go`](../../../backend/pkg/server/http_handlers.go),
-> [`backend/pkg/server/room_manager.go`](../../../backend/pkg/server/room_manager.go),
+> **Code**: [`backend/pkg/engine/server/siem_events.go`](../../../backend/pkg/engine/server/siem_events.go),
+> [`backend/pkg/engine/server/client_limits.go`](../../../backend/pkg/engine/server/client_limits.go),
+> [`backend/pkg/engine/server/client_address.go`](../../../backend/pkg/engine/server/client_address.go),
+> [`backend/pkg/engine/server/server.go`](../../../backend/pkg/engine/server/server.go),
+> [`backend/pkg/engine/server/http_handlers.go`](../../../backend/pkg/engine/server/http_handlers.go),
+> [`backend/pkg/engine/server/room_manager.go`](../../../backend/pkg/engine/server/room_manager.go),
 > [`backend/pkg/siemexport/export.go`](../../../backend/pkg/siemexport/export.go)
 >
 > **Related**: [HTTP API](http-api.md), [Concurrency model and several pods](concurrency.md)
@@ -27,8 +27,8 @@ its metrics from the events. It is off unless `OTEL_EXPORTER_OTLP_ENDPOINT` is s
 
 | Item | Location |
 |------|----------|
-| `siemEvents` (every event, one method each) | [siem_events.go](../../../backend/pkg/server/siem_events.go) |
-| `WithLoggerProvider()` server option | [server.go](../../../backend/pkg/server/server.go) |
+| `siemEvents` (every event, one method each) | [siem_events.go](../../../backend/pkg/engine/server/siem_events.go) |
+| `WithLoggerProvider()` server option | [server.go](../../../backend/pkg/engine/server/server.go) |
 | `ServerOptions()`, `newLoggerProvider()` (endpoint check, batches, failure log) | [siemexport/export.go](../../../backend/pkg/siemexport/export.go) |
 
 The names and attributes are a contract with the SIEM's dashboards and rules. Adding one later is
@@ -105,10 +105,10 @@ is.
 
 | Item | Location |
 |------|----------|
-| `clientAddress()` (the client of a request), `RateLimitProxyHopsEnvVar` | [client_address.go](../../../backend/pkg/server/client_address.go) |
-| `clientLimits`, `ClientLimitOptions()`, `WithClientLimits()`, `MaxOpenRoomsPerClient` | [client_limits.go](../../../backend/pkg/server/client_limits.go) |
-| `AddGameRoomBelowLimit()` (the open rooms) | [room_manager.go](../../../backend/pkg/server/room_manager.go) |
-| `reportDenied()` (the `access` limit) | [http_handlers.go](../../../backend/pkg/server/http_handlers.go) |
+| `clientAddress()` (the client of a request), `RateLimitProxyHopsEnvVar` | [client_address.go](../../../backend/pkg/engine/server/client_address.go) |
+| `clientLimits`, `ClientLimitOptions()`, `WithClientLimits()`, `MaxOpenRoomsPerClient` | [client_limits.go](../../../backend/pkg/engine/server/client_limits.go) |
+| `AddGameRoomBelowLimit()` (the open rooms) | [room_manager.go](../../../backend/pkg/engine/server/room_manager.go) |
+| `reportDenied()` (the `access` limit) | [http_handlers.go](../../../backend/pkg/engine/server/http_handlers.go) |
 
 | Limit | Burst | Fills up by | Counts |
 |---|---|---|---|

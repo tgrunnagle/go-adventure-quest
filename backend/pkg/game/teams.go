@@ -1,0 +1,36 @@
+package game
+
+// The teams of a stepped room created with teams. A player of a room without teams has NoTeam.
+const (
+	NoTeam = 0
+	Team1  = 1
+	Team2  = 2
+)
+
+// Team returns the player's team, or NoTeam in a room without teams.
+func (p *PlayerGameObject) Team() int {
+	return int(p.team.Load())
+}
+
+// SetTeam puts the player in team. The team goes into the player's state.
+func (p *PlayerGameObject) SetTeam(team int) {
+	p.team.Store(int64(team))
+	p.SetState(StateTeam, team)
+}
+
+// CanHarm reports whether attacker can harm victim: it can, unless the two are teammates. A
+// player can always harm itself, and a nil attacker, which is nobody, harms everybody. Arrows
+// and stomps ask it.
+func CanHarm(attacker, victim *PlayerGameObject) bool {
+	if attacker == nil || victim == nil || attacker == victim {
+		return true
+	}
+	team := attacker.Team()
+	return team == NoTeam || team != victim.Team()
+}
+
+// shooter returns the player that shot the arrow, or nil if it is not a player's.
+func (a *ArrowGameObject) shooter() *PlayerGameObject {
+	shooter, _ := a.SourcePlayer.(*PlayerGameObject)
+	return shooter
+}
