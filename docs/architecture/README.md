@@ -114,7 +114,7 @@ module's `initGame()`.
 | Add or change a hazard or a block | [backend/blocks-and-hazards.md](backend/blocks-and-hazards.md) | `backend/pkg/server/game_objects/` |
 | Add or change a map | [backend/maps.md](backend/maps.md) | `backend/pkg/server/game_maps/`, `bot2/src/bot/models/scenarios.py` |
 | Change locking or multi-pod routing | [backend/concurrency.md](backend/concurrency.md) | `backend/pkg/server/server.go`, `peers.go`, `room_directory.go` |
-| Change a deployment (compose or kind) | [backend/concurrency.md](backend/concurrency.md#several-pods), [bot/bots-and-service.md](bot/bots-and-service.md#bot-service-service) | `docker-compose.yaml`, `k8s/README.md`, `Taskfile.yml` |
+| Change a deployment (compose) | [backend/concurrency.md](backend/concurrency.md#several-pods), [bot/bots-and-service.md](bot/bots-and-service.md#bot-service-service) | `docker-compose.yaml`, `Taskfile.yml` |
 | Change the training step API or stepped rooms | [backend/training-step.md](backend/training-step.md), [bot/gym.md](bot/gym.md) | `backend/pkg/server/http_handlers.go`, `bot2/src/bot/gym/stepped_env.py` |
 | Add or change a SIEM event or a client limit | [backend/siem-and-limits.md](backend/siem-and-limits.md) | `backend/pkg/server/siem_events.go`, `client_limits.go` |
 | Change the observation or the controls | [bot/actions-and-observation.md](bot/actions-and-observation.md) | `bot2/src/bot/observation/egocentric.py`, `bot2/src/bot/controls.py` |

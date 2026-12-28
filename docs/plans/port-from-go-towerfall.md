@@ -282,7 +282,11 @@ Assumed until milestone C: Postgres, for trades in transactions and several pods
 
 ## Baseline
 
-Checked at `50edde3` on Windows with Go 1.27.5 and Node 24.4.1: the backend builds, `go vet` is
-clean and all backend tests pass; all 369 client unit tests pass. The bot2 tests, the integration
-tests and the browser tests were not run; run them in go-towerfall before stage 0, so that failures
-after the import can be told apart from existing ones.
+Checked after stage 0 on Windows with Go 1.27.5 and Node 24.4.1: static checks, builds, all unit
+tests and all bot2 integration tests pass, the slow ones included. `task compose` deploys the game.
+
+Of the 95 browser tests, 94 passed. "two players play a match to its end" (`match.spec.js`) failed
+once and then passed 12 times in a row: the client still showed `round_over`, a phase of 3 seconds,
+after 10 seconds. The cause is unknown. It ran against backend and client code identical to
+go-towerfall's. Stage 1 removes rounds and this test with them, but if a client can miss an update,
+the engine we keep has that fault too.

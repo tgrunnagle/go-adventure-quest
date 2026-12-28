@@ -2,8 +2,7 @@ name: Dev platforms
 
 # Checks that the repository can be developed on macOS and Windows, which no PR
 # runs on: the same tasks a developer runs, on macos-latest (Apple Silicon) and
-# windows-latest (the tasks' commands run in Task's own shell; install.sh in Git
-# Bash). Weekly and on demand, not on PRs. The steps that need Docker (compose,
+# windows-latest (the tasks' commands run in Task's own shell). Weekly and on demand, not on PRs. The steps that need Docker (compose,
 # images, kind, browser tests) are left out: GitHub's macOS runners have none.
 # Scheduled workflows stop after 60 days without repository activity; re-enable
 # this one from the Actions tab if that happens.
@@ -86,10 +85,6 @@ jobs:
 
       - name: Run the game client's unit tests
         run: task fe:test:unit
-
-      # Runs k8s/install.sh, a bash script, in the OS's bash
-      - name: Render and validate the k8s manifests
-        run: task k8s:validate
 
       # Runs docs/check.sh in the OS's bash and with its awk
       - name: Check the docs

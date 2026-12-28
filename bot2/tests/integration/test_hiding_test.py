@@ -57,7 +57,13 @@ def _table_rows(output: str, group: str) -> list[list[str]]:
     ]
 
 
-SHIPPED_MODELS = Path(__file__).resolve().parents[2] / "models"
+@pytest.fixture
+def three_models(tmp_path: Path) -> Path:
+    """A registry of three different untrained models, ppo_gen_000 to 002."""
+    registry = ModelRegistry(tmp_path / "registry")
+    for seed in range(3):
+        add_sb3_model(registry, seed=seed)
+    return registry.registry_path
 
 
 @pytest.mark.integration
@@ -66,9 +72,9 @@ class TestKillTargetCommands:
 
     @requires_server
     def test_gate_plays_the_kill_target_cell(
-        self, server_url: str, tmp_path: Path
+        self, server_url: str, tmp_path: Path, three_models: Path
     ) -> None:
-        """A shipped model is gated on the one before it, with targets low enough
+        """A model is gated on the one before it, with targets low enough
         that the gate reaches its last cell and plays its 16 matches."""
         config = tmp_path / "gate.yaml"
         config.write_text(
@@ -93,7 +99,7 @@ class TestKillTargetCommands:
             [
                 *("model", "gate", "ppo_gen_002", "--previous", "ppo_gen_001"),
                 *("--config", str(config), "--report", str(report_path)),
-                *("--registry", str(SHIPPED_MODELS), "--server", server_url),
+                *("--registry", str(three_models), "--server", server_url),
             ],
         )
 
@@ -111,7 +117,7 @@ class TestKillTargetCommands:
 
     @requires_server
     def test_hiding_test_plays_to_a_kill_target(
-        self, server_url: str, tmp_path: Path
+        self, server_url: str, tmp_path: Path, three_models: Path
     ) -> None:
         """The command as the criterion names it exits 0, and its output and report
         name the format."""
@@ -121,7 +127,7 @@ class TestKillTargetCommands:
             [
                 *("model", "hiding-test", "ppo_gen_002", "--kill-target", "2"),
                 *("--group", "items", "--episodes", "8"),
-                *("--registry", str(SHIPPED_MODELS), "--server", server_url),
+                *("--registry", str(three_models), "--server", server_url),
                 *("--report", str(report_path)),
             ],
         )

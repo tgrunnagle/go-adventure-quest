@@ -6,8 +6,7 @@
 > **Code**: [`bot2/src/bot/client/`](../../../bot2/src/bot/client/),
 > [`bot2/src/bot/bots/`](../../../bot2/src/bot/bots/), [`geometry.py`](../../../bot2/src/bot/geometry.py),
 > [`teams.py`](../../../bot2/src/bot/teams.py), [`bot2/src/bot/service/`](../../../bot2/src/bot/service/),
-> [`bot2/Dockerfile`](../../../bot2/Dockerfile), [`bot2/models/`](../../../bot2/models/),
-> [`k8s/`](../../../k8s/)
+> [`bot2/Dockerfile`](../../../bot2/Dockerfile), [`bot2/models/`](../../../bot2/models/)
 >
 > **Related**: [Actions, data models and observation](actions-and-observation.md), [Model registry
 > and metrics](registry.md), [HTTP API](../backend/http-api.md), [Bot players and Bot Action
@@ -245,9 +244,9 @@ difficulty, `easy`, `medium` and `hard`. An entry is the rule-based bot, with an
 `RuleBasedBotConfig` under `rule_based`, which lay over `LIVE_RULE_BASED_CONFIG`, or a loaded model, as `{bot_type: neural_network, model_id: <id>}`. The shipped map,
 [`bot2/models/difficulties.yaml`](../../../bot2/models/difficulties.yaml), changes only through a
 reviewed PR, like the models. Without a registry, or with one that has no such file, the service
-uses `BUILT_IN_DIFFICULTY_MAP`, whose entries are all rule-based, and logs that. The shipped map has
-each difficulty play its shipped model (see Shipped model below). The built-in map has the
-rule-based bot at every difficulty, with these settings:
+uses `BUILT_IN_DIFFICULTY_MAP`, whose entries are all rule-based, and logs that. No model ships yet, so
+the shipped map has the same entries as the built-in one, which has the rule-based bot at every
+difficulty, with these settings:
 
 | Difficulty | `min_charge_sec` | `aim_error_deg` | `standoff_px` | `dodges` |
 |---|---|---|---|---|
@@ -263,26 +262,16 @@ difficulty, an unknown key, a value of another type or out of range (`aim_error_
 model that did not load. So a bot's mark never names a difficulty that it does not play.
 
 **Shipped model:** a trained model in `bot2/models/`, a model registry in the repository that the
-service's image contains. Three ship, `ppo_gen_000`, `ppo_gen_001` and `ppo_gen_002`: the champions
-0, 1 and 2 of one lineage of `config/mechanics.yaml`, which decides every 80 ms (`decision_ticks` 4), tagged `easy`, `medium` and
-`hard`, each as champion 0, in their metadata, which the shipped difficulty map plays at those difficulties. Each passed
-the [champion gate](champion-gate.md), so it beats the rule-based bot of the reference config, in one
-life and first to 5 kills, and every combination of the easier ones, on every map and scenario. `/bots/models` lists the three, and adding a `neural_network` bot of any other model answers
-400, "Model '<id>' is not available". Loading a model can run code from its file, so models come
+service's image contains. None ships yet. `/bots/models` lists them, and adding a `neural_network` bot of
+any other model answers 400, "Model '<id>' is not available". Loading a model can run code from its file, so models come
 only through a reviewed PR, which copies one there from the registry it was trained in (see the
 [bot2 README](../../../bot2/README.md#shipping-a-model)). `TestShippedModels` fails if one does not
-load or fit, if the shipped map does not have each difficulty play a shipped model of that
-difficulty, or if a model's recorded gate does not show, by the 95% Wilson interval, that it beats the
-rule-based bot and every easier model. The model files are stored in Git LFS, and the image build fails when one is an
+load or fit, or does not play the difficulty it is tagged with. The model files are stored in Git LFS, and the image build fails when one is an
 LFS pointer rather than the model; it builds with no models, and fails without
 `bot2/models/index.yaml`.
 
-**Deployment:** `task compose` and the [kind deployment](../../../k8s/README.md) run the image built
-from `bot2/Dockerfile` and set `BOT_SERVICE_URL` on the backend. It is never published to a host
-port or routed to by the tunnel. A release publishes the image as `bot2`, with the shipped models in
-it; [Running the Bot Service from a
-Release](../../../k8s/README.md#running-the-bot-service-from-a-release) says what a cluster has to
-set.
+**Deployment:** `task compose` runs the image built from `bot2/Dockerfile` and sets
+`BOT_SERVICE_URL` on the backend. It is never published to a host port.
 
 **Adding a bot:** the body of `/bots/spawn` is `room_code`, `room_password` (default `""`) and
 `bot_config`: `player_name` (default `Bot`) and either `difficulty`, or `bot_type` (`rule_based` or

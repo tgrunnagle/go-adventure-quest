@@ -52,9 +52,9 @@ test('bots added by difficulty join with its mark in their names, and move', asy
   await expectPlayers(alice, ['Alice', 'Bot (E)', 'Robot (H)']);
 });
 
-test('with the shipped models the choice offers every difficulty, and an unknown neural network bot is refused', async ({ newPlayerPage }) => {
+test('without shipped models the choice offers every difficulty, and an unknown neural network bot is refused', async ({ newPlayerPage }) => {
   // AC1.2 of #490: the page asks for no models and offers no "Neural network" option. The Bot
-  // Service ships one model per difficulty, generations 0 to 2, which the difficulty map plays
+  // Service ships no model yet, and the difficulty map plays rule-based bots
   const alice = await newPlayerPage();
   let modelRequests = 0;
   alice.on('request', (request) => {
@@ -62,9 +62,7 @@ test('with the shipped models the choice offers every difficulty, and an unknown
   });
   await createGame(alice, 'Alice', { mapType: OPEN_MAP_TYPE });
   const api = await alice.evaluate(() => window.APP_CONFIG.BACKEND_API_URL);
-  expect(await (await alice.request.get(`${api}/api/botModels`)).json()).toEqual({
-    models: [0, 1, 2].map((generation) => ({ modelId: `ppo_gen_00${generation}`, generation })),
-  });
+  expect(await (await alice.request.get(`${api}/api/botModels`)).json()).toEqual({ models: [] });
 
   await expect(addButton(alice)).toBeVisible();
   await expect(difficultyChoice(alice)).toHaveValue('medium');
@@ -101,7 +99,7 @@ test('only the game master adds bots, and the second player is one once the crea
 const xOf = async (page, name) => (await heldPlayers(page)).find(player => player.name === name)?.x;
 
 // The bot walks more than 40 px while the player of the page walks to the right. A bot of a
-// difficulty plays a trained model, which may walk toward the player or away, so only the
+// difficulty may play a trained model, which may walk toward the player or away, so only the
 // distance it covers is checked, not its direction.
 async function expectMoves(page, name) {
   const startX = await xOf(page, name);

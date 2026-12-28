@@ -53,7 +53,7 @@ from `config.js`. `Api.js` then falls back to `http://localhost:4000` for the AP
 `DEV_MODE` is the string `"true"` or `"false"` (default), read by `isDevMode()`
 ([DevMode.js](../../../frontend/public/DevMode.js)). When true, the client draws `collision` events,
 the points where blocks stop players. `docker-compose.yaml` writes its own `config.js`, with the
-value from `task compose DEV_MODE=...`. The k8s manifests leave it out, so it is off there.
+value from `task compose DEV_MODE=...`.
 
 ### Image (Dockerfile)
 
@@ -63,6 +63,4 @@ out `.env.local` and the like, but not `.env`). An `nginx:alpine` stage serves t
 4001 as UID 101, with `nginx.conf`: unknown paths fall back to `index.html` (for `/game`), `.js`
 files are `no-store` and `.png` files `no-cache`.
 
-The baked `config.js` does not count in deployments: `docker-compose.yaml` mounts its own over it,
-and the k8s manifests serve one from a ConfigMap, through their own `nginx.conf`
-([frontend-config.yaml](../../../k8s/templates/configmaps/frontend-config.yaml)).
+The baked `config.js` does not count in deployments: `docker-compose.yaml` mounts its own over it.

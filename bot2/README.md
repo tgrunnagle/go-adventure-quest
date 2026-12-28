@@ -321,7 +321,7 @@ three models with the three `[256, 256]` ones. `slots` did so in 5 (50.3% of all
 and `[512, 512]` in 6 (50.8%). Both did better in matches to 5 kills (55.1% and 54.8%) and against
 the rule-based bot, where `slots` was the best of the three.
 `config/network_base.yaml` is the spec to repeat the comparison with, and
-[reference/network_comparison/](reference/network_comparison/README.md) has its results, training
+[reference/network_comparison/](https://github.com/tgrunnagle/go-towerfall/tree/50edde36d97ecda82a6db9d54507aa70289abe65/bot2/reference/network_comparison) has its results, training
 curves and the `[256, 256]` and `slots` models, to measure a new run against.
 
 A run's models may have different kinds, sizes and activations: each plays with its own.
@@ -722,19 +722,10 @@ death. It is a diagnostic: it records nothing, and no gate reads it. See
 ### Shipping a model
 
 A **shipped model** is a trained model in [models/](models/), which the image of the Bot
-Service contains. Live bots can play only these in a deployment. Three ship, one per
-difficulty: the champions 0, 1 and 2 of one lineage of
-[config/mechanics.yaml](config/mechanics.yaml), which decides every 80 ms (4 ticks),
-registered here as `ppo_gen_000`, `ppo_gen_001` and `ppo_gen_002`.
-[models/difficulties.yaml](models/difficulties.yaml) has easy play `ppo_gen_000`, medium
-`ppo_gen_001` and hard `ppo_gen_002`. Each passed the champion gate, whose results its
-metadata records: it beats the rule-based bot in one life and first to 5 kills, and every
-combination of the easier models. In a balance evaluation of 3,584 one-life matches a
-pairing, medium won 70% of its decided matches against easy, and hard 63% against medium and
-77% against easy, which is less than the 75%, 75% and 90% that evaluation aims for. A
-difficulty is here a champion of one lineage rather than a decision interval. Each was copied
-with its difficulty and champion 0 as tags, as the first champion of a difficulty is, so that
-`bot model balance` and `bot model list` treat it as its difficulty's champion.
+Service contains. Live bots can play only these in a deployment. None ships yet, so
+[models/difficulties.yaml](models/difficulties.yaml) has the rule-based bot play every
+difficulty. A model that ships as a difficulty is copied with its difficulty and champion 0 as
+tags, so that `bot model balance` and `bot model list` treat it as its difficulty's champion.
 To add a model, copy it from the registry it was trained in, and commit the result in a PR
 of its own.
 
@@ -751,9 +742,7 @@ Git LFS, so `git add` stores it there with no extra step, and the image build ne
 objects: it fails, naming the file, when a `model.zip` is an LFS pointer.
 `tests/unit/service/test_shipped_models.py` fails if a model in `models/` does not load or
 does not fit the live game, so replace or remove it after a change to the observation or
-the controls. It also checks that the difficulty map has each difficulty play a shipped
-model of that difficulty, and that by their recorded gates each model beats the rule-based
-bot and every easier model, so a PR that changes a model or the map keeps the order. Two
+the controls. It also checks that every shipped model plays the difficulty it is tagged with. Two
 things to know before adding one:
 
 - Loading a model can run code from its file. Add only models trained by this project.

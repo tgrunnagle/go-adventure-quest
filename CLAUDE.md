@@ -1,6 +1,6 @@
 # go-towerfall
 
-A multiplayer archery game: a Go game server (`backend/`), a browser client (`frontend/`), and a Python framework that trains and runs bots (`bot2/`). Kubernetes manifests are in `k8s/`, browser tests in `test/e2e/`.
+A multiplayer archery game: a Go game server (`backend/`), a browser client (`frontend/`), and a Python framework that trains and runs bots (`bot2/`). Browser tests are in `test/e2e/`.
 
 This file has the rules that apply to every change. The rest is in the guides below.
 
@@ -14,9 +14,8 @@ Read the matching guide before you start; it has rules, not only background.
 | change `backend/` (Go) | [docs/agents/backend.md](docs/agents/backend.md): coding practices, `be:*` tasks, error handling |
 | change `bot2/` (Python) | [docs/agents/bot2.md](docs/agents/bot2.md): coding practices, `bot2:*` tasks |
 | change `frontend/` or `test/e2e/` | [docs/agents/frontend.md](docs/agents/frontend.md): `fe:*` tasks |
-| run the game locally (compose or kind), or change `docker-compose.yaml` or `k8s/` | [docs/agents/deployment.md](docs/agents/deployment.md): dynamic names and ports, pointing clients at them, teardown, manifest checks |
+| run the game locally (compose), or change `docker-compose.yaml` | [docs/agents/deployment.md](docs/agents/deployment.md): dynamic names and ports, pointing clients at them, teardown |
 | change `.github/`, dependencies, toolchain versions, or audit and scan exceptions, or look into a CI failure | [docs/agents/ci.md](docs/agents/ci.md): what each workflow runs and when, the gate, Git LFS, pins, Dependabot |
-| start, verify or recover a release | [docs/agents/releases.md](docs/agents/releases.md) |
 | need to know how a component works, or change its behaviour | [docs/architecture/README.md](docs/architecture/README.md) (see "Architecture docs" below) |
 
 Keep this file short: a rule for one component or workflow goes in its guide, and a new guide gets a row here.
@@ -28,7 +27,6 @@ Prefer `task` commands (`Taskfile.yml`; `task --list` shows them all) to calling
 - `backend/`: `task be:check` (build, vet, test) and `task be:lint`
 - `bot2/`: `task bot2:check` (lint, format, typecheck) and `task bot2:test:unit`. Outside a task, run Python through `uv` (`uv run python`).
 - `frontend/`: `task fe:build` and `task fe:test:unit`
-- `k8s/`: `task k8s:validate` and `task k8s:lint`
 - `.github/workflows/`: `task workflows:lint`
 - any markdown file: `task docs:check`
 - anything a test at a higher level covers: the e2e and integration tests too (see [docs/agents/testing.md](docs/agents/testing.md))
@@ -62,7 +60,7 @@ Don't create resources that another agent could also claim. That includes a fixe
 
 ### Deploying
 
-Deploy with `task compose` or `task k8s:cluster-setup`, which pick the name and ports for you. Don't use `FIXED=true`, `TUNNEL=true`, bare `docker compose up`, `task be:run`, or `kubectl config use-context` unless the user asks. Read [docs/agents/deployment.md](docs/agents/deployment.md) first.
+Deploy with `task compose`, which picks the name and ports for you. Don't use `FIXED=true`, bare `docker compose up`, or `task be:run` unless the user asks. Read [docs/agents/deployment.md](docs/agents/deployment.md) first.
 
 ## Cross-platform development
 
@@ -91,7 +89,7 @@ Keep these docs up to date: a change is not finished while a topic file describe
 If a papercuts MCP server is connected (tools named `papercuts_*`), use it:
 
 - Before non-trivial work, call `papercuts_search` with this repository's context
-  (`repo_name: tgrunnagle/go-towerfall`) to learn known gotchas and workarounds.
+  (`repo_name: tgrunnagle/go-adventure-quest`) to learn known gotchas and workarounds.
 - When something costs you time (a flaky tool, a misleading error, a setup snag),
   search first, then call `papercuts_record_occurrence` on a match or `papercuts_report`
   for a new one, and carry on with your task. Never include secrets.

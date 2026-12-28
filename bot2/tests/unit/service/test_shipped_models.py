@@ -13,7 +13,6 @@ from bot.service.difficulties import (
     NeuralNetworkEntry,
     load_difficulty_map,
 )
-from bot.training.policy_rollout import wilson_interval
 from bot.training.registry import ModelRegistry
 from tests.unit.fixed_spaces_env import GAME_OBSERVATION_SIZE, FixedSpacesEnv
 from tests.unit.registry_models import add_sb3_model
@@ -53,32 +52,11 @@ class TestShippedModels:
         learning-rate schedule must still load there."""
         for module in ("bot.training.lineups.trainer", "bot.training.lineups.spec"):
             monkeypatch.setitem(sys.modules, module, None)
-        registry = ModelRegistry(SHIPPED_MODELS)
-        manager = BotManager(registry=registry, http_url="", ws_url="")
-        assert len(manager.list_models()) == 3
+        assert _unusable_models(SHIPPED_MODELS) == set()
 
-    def test_each_difficulty_plays_its_shipped_model(self) -> None:
-        """AC2: the shipped difficulty map has easy, medium and hard each play a
-        shipped model that the Bot Service loads, tagged with that difficulty."""
-        registry = ModelRegistry(SHIPPED_MODELS)
-        manager = BotManager(registry=registry, http_url="", ws_url="")
-        loaded = {model.model_id: model for model in manager.list_models()}
-        difficulty_map = load_difficulty_map(
-            SHIPPED_MODELS / DIFFICULTY_MAP_FILE, loaded
-        )
-
-        played = {}
-        for difficulty, entry in difficulty_map.entries().items():
-            assert isinstance(entry, NeuralNetworkEntry), difficulty
-            assert loaded[entry.model_id].difficulty == difficulty
-            played[difficulty] = entry.model_id
-        assert sorted(played.values()) == sorted(loaded)
-
-    def test_each_beats_the_rule_based_bot_and_the_easier_ones(self) -> None:
-        """#513: by the 95% Wilson interval of the decisive win rates its gate recorded,
-        each difficulty's model beats the rule-based bot, and every easier model, both
-        in one life and, against the rule-based bot and the next easier one, first to 5
-        kills."""
+    def test_difficulties_and_shipped_models_match(self) -> None:
+        """Every shipped model plays the difficulty it is tagged with, and a
+        difficulty without one plays the rule-based bot."""
         registry = ModelRegistry(SHIPPED_MODELS)
         manager = BotManager(registry=registry, http_url="", ws_url="")
         loaded = {model.model_id: model for model in manager.list_models()}
@@ -86,29 +64,12 @@ class TestShippedModels:
             SHIPPED_MODELS / DIFFICULTY_MAP_FILE, loaded
         ).entries()
 
-        def lower_bound(model_id: str, opponent: str, kill_target: int | None) -> float:
-            """The bound in the model's recorded 1v1 matches against an opponent."""
-            [played] = [
-                e
-                for e in loaded[model_id].evaluations
-                if (e.opponent, e.num_opponents, e.kill_target)
-                == (opponent, 1, kill_target)
-            ]
-            assert played.episodes >= 400, (model_id, opponent)
-            return wilson_interval(played.wins, played.wins + played.losses)[0]
-
-        easier: list[str] = []
-        for difficulty in ("easy", "medium", "hard"):
-            entry = entries[difficulty]
-            assert isinstance(entry, NeuralNetworkEntry), difficulty
-            model_id = entry.model_id
-            assert lower_bound(model_id, "rule_based", None) > 0.8, difficulty
-            assert lower_bound(model_id, "rule_based", 5) > 0.5, difficulty
-            for other in easier:
-                assert lower_bound(model_id, other, None) > 0.5, (difficulty, other)
-            if easier:
-                assert lower_bound(model_id, easier[-1], 5) > 0.5, difficulty
-            easier.append(model_id)
+        played = {
+            difficulty: entry.model_id
+            for difficulty, entry in entries.items()
+            if isinstance(entry, NeuralNetworkEntry)
+        }
+        assert played == {model.difficulty: id_ for id_, model in loaded.items()}
 
     def test_model_of_the_old_observation_is_unusable(self, tmp_path: Path) -> None:
         """AC2.1 of #422: a model built for an observation of 282 values is left

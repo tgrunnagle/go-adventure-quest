@@ -34,7 +34,6 @@ jobs:
       frontend: ${{ steps.select.outputs.frontend }}
       frontend-e2e: ${{ steps.select.outputs.frontend-e2e }}
       integration: ${{ steps.select.outputs.integration }}
-      k8s: ${{ steps.select.outputs.k8s }}
       workflows: ${{ steps.select.outputs.workflows }}
     steps:
       # GitHub's merge of the PR into its base, and both parents. The diff from
@@ -72,7 +71,6 @@ jobs:
           component frontend frontend/
           component frontend-e2e frontend/ backend/ bot2/ test/e2e/ docker-compose.yaml
           component integration backend/ bot2/ docker-compose.yaml
-          component k8s k8s/
           component workflows .github/workflows/ docs/ '*.md'
 
   backend:
@@ -100,18 +98,13 @@ jobs:
     if: needs.changes.outputs.integration == 'true'
     uses: ./.github/workflows/integration.yml
 
-  k8s:
-    needs: changes
-    if: needs.changes.outputs.k8s == 'true'
-    uses: ./.github/workflows/k8s.yml
-
   workflows:
     needs: changes
     if: needs.changes.outputs.workflows == 'true'
     uses: ./.github/workflows/workflows.yml
 
   gate:
-    needs: [changes, backend, bot2, frontend, frontend-e2e, integration, k8s, workflows]
+    needs: [changes, backend, bot2, frontend, frontend-e2e, integration, workflows]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

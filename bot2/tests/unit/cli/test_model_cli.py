@@ -39,7 +39,6 @@ from tests.unit.registry_models import add_sb3_model
 
 runner = CliRunner()
 
-_SHIPPED_MODELS = Path(__file__).resolve().parents[3] / "models"
 _MECHANICS_CONFIG = Path(__file__).resolve().parents[3] / "config" / "mechanics.yaml"
 
 
@@ -151,17 +150,22 @@ class TestModelCli:
 
     @pytest.mark.usefixtures("wide_console")
     def test_shows_recipe_and_network(self, tmp_path: Path) -> None:
-        """AC1.3 of #504: the shipped models load and list the recipe version of
-        config/mechanics.yaml, which trained them, and `model show ppo_gen_002` prints
-        its network; a model with a recipe shows its fingerprint too, and one without
-        lists as `unversioned`."""
+        """AC1.3 of #504: a model lists the recipe version of config/mechanics.yaml, and
+        `model show` prints its network; a model with a recipe shows its fingerprint
+        too, and one without lists as `unversioned`."""
         recipe = load_pipeline_config(_MECHANICS_CONFIG).recipe("hard")
-        shipped = ModelRegistry(_SHIPPED_MODELS)
-        model_ids = [m.model_id for m in shipped.list_models()]
-        assert "ppo_gen_002" in model_ids
-        for model_id in model_ids:
-            _, metadata = shipped.get_sb3_model(model_id, device="cpu")
-            assert metadata.recipe == recipe
+        champions = ModelRegistry(tmp_path / "champions")
+        network = NetworkConfig(
+            kind="slots", hidden_sizes=[256, 256], activation="relu"
+        )
+        champion = add_sb3_model(
+            champions,
+            recipe=recipe,
+            network=network,
+            hyperparameters={"network": network.model_dump()},
+        )
+        _, metadata = champions.get_sb3_model(champion, device="cpu")
+        assert metadata.recipe == recipe
 
         def show(registry: Path, model_id: str) -> str:
             result = runner.invoke(
@@ -181,8 +185,8 @@ class TestModelCli:
                 for m in ModelRegistry(registry).list_models()
             }
 
-        assert listed(_SHIPPED_MODELS) == dict.fromkeys(model_ids, str(recipe.version))
-        shown = show(_SHIPPED_MODELS, "ppo_gen_002")
+        assert listed(champions.registry_path) == {champion: str(recipe.version)}
+        shown = show(champions.registry_path, champion)
         assert f"Recipe Version: {recipe.version} (fingerprint" in shown
         assert "Network: slots" in shown
         assert "Hidden Sizes: 256, 256" in shown

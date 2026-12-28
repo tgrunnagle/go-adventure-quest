@@ -337,25 +337,6 @@ core:
             "ortho_init": True,
         }
 
-    def test_shipped_models_have_their_recorded_network(self) -> None:
-        """The shipped models load, and the network their metadata names is theirs."""
-        from stable_baselines3 import PPO
-
-        from bot.training.lineups.trainer import COMMITTED_REGISTRY_DIR
-        from bot.training.registry import ModelRegistry
-
-        shipped = ModelRegistry(COMMITTED_REGISTRY_DIR)
-        models = shipped.list_models()
-        assert len(models) == 3
-        for entry in models:
-            config = PPOConfig.model_validate(
-                {"network": entry.hyperparameters["network"]}
-            )
-            built = PPO("MlpPolicy", FixedSpacesEnv(), **config.to_sb3_kwargs())
-            model, _ = shipped.get_sb3_model(entry.model_id, device="cpu")
-            assert str(model.policy) == str(built.policy)
-            built.policy.load_state_dict(model.policy.state_dict())
-
     @pytest.mark.parametrize("kind", ["mlp", "slots"])
     def test_model_hyperparameters_name_the_network(self, kind: str) -> None:
         """`model_hyperparameters` is the inverse of `to_sb3_kwargs`, the kind

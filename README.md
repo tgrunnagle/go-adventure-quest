@@ -1,21 +1,10 @@
-# Multiplayer Game WebSocket Server
+# go-adventure-quest
 
-A Go-based WebSocket server with a React frontend designed for multiplayer online games. This server maintains state about connected players and provides real-time game state updates.
-
-## Screenshots
-
-![The landing page in front of a castle at dusk: the Create Game form with room name, player name, map, rounds and items, next to a preview of the chosen map](docs/images/landing-create-game.png)
-
-*The landing page: set up a game and preview its map, or join an existing one.*
-
-![Hourglass, a desert map: a black hole's ring covers half the arena and pulls in two players while Robin takes aim](docs/images/hourglass-black-hole.png)
-
-*Hourglass: a black hole pulls in everyone within its ring. Marian leaves a trail while dashing.*
-
-| | |
-|---|---|
-| ![Sky Islands: a defeated player bursts into green particles while two others draw their bows](docs/images/sky-islands-kill.png) *Sky Islands: Marian takes out Scarlet* | ![The Keep, a castle hall: the score of the match at the top, and two players with their bows at full charge](docs/images/keep-match-score.png) *The Keep: Robin leads the match by two rounds* |
-| ![Switchback, a crystal cavern: an armed mine with a red light hangs under a ledge near Marian](docs/images/switchback-mine.png) *Switchback: a sticky mine waits under the ledge* | ![Ready player one, a meadow: Tuck stands at the centre of a black hole while two players jump clear of it](docs/images/meadow-black-hole.png) *Ready player one: Tuck is caught in a black hole* |
+A top-down 2D light-RPG souls-like with small-group co-op, in progress. It starts as a copy of
+[go-towerfall](https://github.com/tgrunnagle/go-towerfall), and at this stage it still is that
+archery game, which the rest of this file describes. See the
+[port plan](docs/plans/port-from-go-towerfall.md) for where it is going and
+[docs/provenance.md](docs/provenance.md) for what was copied.
 
 ## Features
 
@@ -38,7 +27,6 @@ A Go-based WebSocket server with a React frontend designed for multiplayer onlin
 - `/frontend` - React frontend application
 - `/bot2` - Python bots and reinforcement learning training
 - `/test/e2e` - Browser tests of the frontend and server together
-- `/k8s` - Kubernetes manifests for a local kind cluster
 - `/docs` - Architecture documentation
 
 ## Development Setup
@@ -46,7 +34,7 @@ A Go-based WebSocket server with a React frontend designed for multiplayer onlin
 The repository is developed on macOS (Apple Silicon) and Windows, and CI runs on Linux.
 Every task is a [go-task](https://taskfile.dev/installation/) task (`task --list`), which
 runs its commands in its own POSIX shell on every OS, so they are the same everywhere.
-The one script, `k8s/install.sh`, runs in bash: macOS and Linux have it, and on Windows
+The one script, `docs/check.sh`, runs in bash: macOS and Linux have it, and on Windows
 [Git for Windows](https://gitforwindows.org) installs it (Git Bash).
 
 | Tool | For | macOS (Homebrew) | Windows (winget) |
@@ -56,8 +44,7 @@ The one script, `k8s/install.sh`, runs in bash: macOS and Linux have it, and on 
 | Go (the `toolchain` in `backend/go.mod`) | backend | `brew install go` | `winget install GoLang.Go` |
 | uv (installs Python 3.11 itself) | bot2 | `brew install uv` | `winget install astral-sh.uv` |
 | Node 24 | frontend, browser tests | `brew install node@24` | `winget install Schniz.fnm`, then `fnm install 24` |
-| Docker with Compose 2.23.1 or later | `task compose`, images, kind | Docker Desktop, OrbStack or Colima | Docker Desktop |
-| kubectl and kind | `k8s:*` tasks | `brew install kubectl kind` | `winget install Kubernetes.kubectl`, then `task k8s:install-kind` |
+| Docker with Compose 2.23.1 or later | `task compose`, images | Docker Desktop, OrbStack or Colima | Docker Desktop |
 
 Run `git lfs install` once before cloning. `task be:test:race` also needs a C compiler:
 the Xcode command line tools on macOS (`xcode-select --install`), or gcc or clang on PATH
@@ -173,52 +160,6 @@ The task installs the test package and the browser. A failed test leaves a trace
 
 See [bot2/README.md](bot2/README.md) to install it and train bots, and
 [docs/architecture/](docs/architecture/README.md#bot2) for how it works.
-
-## Releases
-
-Releases are cut by hand: run the Release workflow on `main` with the version to publish,
-`X.Y.Z` or a pre-release such as `0.1.0-rc1`:
-
-```bash
-gh workflow run release.yml --ref main -f version=X.Y.Z
-```
-
-A release is a `vX.Y.Z` tag, a GitHub Release (marked a pre-release when the version has a
-`-` suffix), and one `linux/amd64` image per component (`backend`, `frontend`, and `bot2`,
-the Bot Service), all from the head of `main`. The run first runs the backend, bot2, frontend,
-browser test, and integration workflows on that commit, tests included, and publishes nothing
-if any of them fails. Pushes to `main` never release, and releasing never deploys: deployments
-are managed in a private infrastructure repository, which pins a release's digests. Releases
-up to v0.1.0 have `linux/arm64` images, not `linux/amd64`, and the earlier releases, up to at
-least v0.1.2, have no `bot2` image.
-
-The images are public:
-
-```bash
-docker pull ghcr.io/tgrunnagle/go-towerfall/backend:X.Y.Z
-docker pull ghcr.io/tgrunnagle/go-towerfall/frontend:X.Y.Z
-docker pull ghcr.io/tgrunnagle/go-towerfall/bot2:X.Y.Z
-```
-
-The `bot2` image carries the shipped models, so a new model ships with the next release. It
-needs the `backend` of the same release; [k8s/README.md](k8s/README.md#running-the-bot-service-from-a-release)
-says how a cluster runs it.
-
-Each image digest is signed with cosign (keyless, from `release-images.yml` on `main`, a
-reusable workflow for SLSA Build L3) and carries GitHub attestations for its build provenance
-and its SPDX SBOM. The release lists the digests in `digests.json`, next to `backend.spdx.json`,
-`frontend.spdx.json`, and `bot2.spdx.json`; one provenance attestation from `release.yml` covers
-those files, and its bundle is the asset `release-assets.sigstore.json`. The `vX.Y.Z` tag is
-signed with gitsign (keyless, from `release.yml`; GitHub shows it as unverified, since it does
-not know Sigstore's certificates). Releases up to v0.2.0 were signed by `release.yml` and have
-no tag signature or asset attestation; `task release:verify` knows them by version. To check all of it, including that
-every signature comes from the commit the tag names (needs `gh` logged in, cosign v3, and `jq`,
-plus `git` and [gitsign](https://github.com/sigstore/gitsign) for newer releases; for a release
-without `bot2` it checks the other two and says so):
-
-```bash
-task release:verify VERSION=X.Y.Z
-```
 
 ## Game Rules
 

@@ -10,8 +10,7 @@
 > [`backend/pkg/server/room_directory.go`](../../../backend/pkg/server/room_directory.go),
 > [`backend/pkg/server/message_handlers.go`](../../../backend/pkg/server/message_handlers.go),
 > [`backend/pkg/server/object_manager.go`](../../../backend/pkg/server/object_manager.go),
-> [`backend/pkg/server/game_objects/player_game_object.go`](../../../backend/pkg/server/game_objects/player_game_object.go),
-> [`k8s/`](../../../k8s/)
+> [`backend/pkg/server/game_objects/player_game_object.go`](../../../backend/pkg/server/game_objects/player_game_object.go)
 >
 > **Related**: [Server, rooms and events](rooms.md), [WebSocket protocol](websocket.md), [HTTP
 > API](http-api.md), [SIEM events and client limits](siem-and-limits.md)
@@ -108,8 +107,7 @@ any of them. Implemented in [peers.go](../../../backend/pkg/server/peers.go) and
 - **Pass on**: to send a request to the owner and return the owner's answer.
 
 `BACKEND_PEERS_HOST` names a DNS name that resolves to the address of every peer; in Kubernetes that
-is the headless Service `backend-peers` (see
-[k8s/README.md](../../../k8s/README.md#key-design-decisions)). All peers serve on port 4000, and
+would be a headless Service (this repository has no manifests yet). All peers serve on port 4000, and
 their room directories on port 4002. Without the variable, as under docker compose and in training,
 a server never looks beyond itself: it has no directory, runs no rounds and leaves port 4002 closed.
 
