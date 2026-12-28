@@ -164,7 +164,7 @@ class TestHidingTestIntegration:
         )
 
         assert [g["group"] for g in report["groups"]] == ["nothing", "arrows"]
-        assert len(report["settings"]["maps"]) == 6
+        assert report["settings"]["maps"] == ["default"]
         for g in report["groups"]:
             assert g["matches"] == 16
             assert g["wins"] + g["losses"] + g["draws"] == 16

@@ -8,7 +8,7 @@
 > [`backend/pkg/server/routes.go`](../../../backend/pkg/server/routes.go),
 > [`backend/pkg/server/types/api_types.go`](../../../backend/pkg/server/types/api_types.go)
 >
-> **Related**: [HTTP API](http-api.md), [Game master](match-settings.md#game-master), [Game client,
+> **Related**: [HTTP API](http-api.md), [Game master](game-master.md#game-master), [Game client,
 > bots and Bot Service](../bot/bots-and-service.md)
 
 ## Bot players
@@ -78,13 +78,12 @@ Bot Service runs wait for it and share its answer, and one whose client gives up
 failure is not cached. A Bot Service that cannot be reached gets 503 `{error: "Bot Service
 unavailable"}`, an error status or an answer that is no list of models 502.
 
-**Only the game master manages bots:** `POST /api/rooms/{id}/bots` and
-`DELETE /api/rooms/{id}/bots/{botId}` answer 403 with the error "Only the game master can do that"
-to the token of any other player or spectator of the room (see [Game
-master](match-settings.md#game-master)). The check comes after that of the token, which answers 403
-"Player token is not authorized for this room" to a token of nobody in the room, and before any
-request to the Bot Service. With [several pods](concurrency.md#several-pods) the owner of the room
-decides, as for every request about a room.
+**Only the game master manages bots:** `POST /api/rooms/{id}/bots` and `DELETE
+/api/rooms/{id}/bots/{botId}` answer 403 with the error "Only the game master can do that" to the
+token of any other player or spectator of the room (see [Game master](game-master.md#game-master)).
+The check comes after that of the token, which answers 403 "Player token is not authorized for this
+room" to a token of nobody in the room, and before any request to the Bot Service. With [several
+pods](concurrency.md#several-pods) the owner of the room decides, as for every request about a room.
 
 ## Bot Action API
 

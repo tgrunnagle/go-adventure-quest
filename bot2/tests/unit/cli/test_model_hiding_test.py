@@ -98,8 +98,7 @@ class TestHidingTestCommand:
     def test_settings_reach_the_rooms_and_the_report(
         self, registry: ModelRegistry, server: FakeTrainingServer, tmp_path: Path
     ) -> None:
-        """--num-envs bounds the rooms played at once, half of the scenarios have
-        sudden death, and the report holds the settings."""
+        """--num-envs bounds the rooms played at once, and the report holds the settings."""
         report = tmp_path / "reports" / "hiding.json"
 
         def kill_every_opponent() -> None:
@@ -112,14 +111,13 @@ class TestHidingTestCommand:
         result = _run(
             registry,
             "ppo_gen_000",
-            *("--group", "lava", "--episodes", "4", "--num-envs", "2"),
+            *("--group", "arrows", "--episodes", "4", "--num-envs", "2"),
             *("--seed", "7", "--report", str(report)),
         )
 
         assert result.exit_code == 0, result.output
         created = [b for path, b in server.requests if path == "/api/createGame"]
-        # The default map has two scenarios, one of them with sudden death
-        assert {b.get("suddenDeath", False) for b in created} == {True, False}
+        assert {b["mapType"] for b in created} == {"default"}
         rooms_per_step = {len(body["rooms"]) for body in server.step_requests()}
         assert max(rooms_per_step) == 2
         written = json.loads(report.read_text())
@@ -134,14 +132,14 @@ class TestHidingTestCommand:
         }
         assert [(g["group"], g["wins"]) for g in written["groups"]] == [
             ("nothing", 4),
-            ("lava", 4),
+            ("arrows", 4),
         ]
 
     def test_kill_target_matches(
         self, registry: ModelRegistry, server: FakeTrainingServer, tmp_path: Path
     ) -> None:
         """--kill-target plays matches with respawns to that many kills, at their own
-        step limit and without sudden death; the header and the report name it."""
+        step limit; the header and the report name it."""
         report = tmp_path / "hiding.json"
         # Two kills in every match's first step
         for room in range(100):
@@ -151,15 +149,12 @@ class TestHidingTestCommand:
         result = _run(
             registry,
             "ppo_gen_000",
-            *("--group", "lava", "--episodes", "4", "--kill-target", "2"),
+            *("--group", "arrows", "--episodes", "4", "--kill-target", "2"),
             *("--report", str(report)),
         )
 
         assert result.exit_code == 0, result.output
         assert "4 per group, first to 2" in result.output
-        created = [b for path, b in server.requests if path == "/api/createGame"]
-        assert created
-        assert not any(b.get("suddenDeath") for b in created)
         written = json.loads(report.read_text())
         assert written["settings"]["match_format"] == "first to 2"
         assert written["settings"]["kill_target"] == 2

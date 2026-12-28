@@ -1,0 +1,51 @@
+/* Framed like a panel, over the page */
+.settings-dialog {
+  box-sizing: border-box;
+  width: min(28rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  padding: 0.5rem 1rem;
+  border: calc(8 * var(--art-px)) solid transparent;
+  border-image: url('../assets/panel.png') 8 fill;
+  image-rendering: pixelated;
+  background: none;
+  color: var(--ink);
+  /* The window sits in .game-info, whose text has a shadow for the wall (App.css), and on the
+     parchment that shadow smears every line */
+  text-shadow: none;
+}
+
+.settings-dialog::backdrop {
+  background: rgba(18, 15, 32, 0.75);
+}
+
+.settings-dialog h2 {
+  margin: 0 0 0.75rem;
+  color: #8c2f45;
+  font-family: var(--title-font);
+  font-size: 1.8rem;
+  text-align: center;
+}
+
+.settings-dialog .form-group {
+  margin-bottom: 0.75rem;
+  text-align: left;
+}
+
+.settings-dialog .hint {
+  margin: 0.25rem 0 0.5rem;
+  color: #5f3a24;
+  font-size: 1.1rem;
+}
+
+.settings-dialog .error {
+  margin: 0.25rem 0;
+  color: #8c2f45;
+}
+
+/* OK and Cancel, or Close */
+.settings-dialog-actions {
+  display: flex;
+  justify-content: center;
+  gap: 0.75rem;
+  margin: 0.5rem 0;
+}

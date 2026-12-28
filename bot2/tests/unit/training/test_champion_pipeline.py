@@ -35,7 +35,6 @@ from unittest.mock import Mock
 import filelock
 import pytest
 import yaml
-from pydantic import ValidationError
 from stable_baselines3.common.vec_env import VecEnv
 from typer.testing import CliRunner
 
@@ -416,7 +415,7 @@ class TestPipelineConfig:
         [
             (
                 "pipeline",
-                4,
+                5,
                 None,
                 NetworkConfig(kind="mlp", hidden_sizes=[256, 256], activation="tanh"),
                 None,
@@ -424,7 +423,7 @@ class TestPipelineConfig:
             ),
             (
                 "mechanics",
-                5,
+                6,
                 0.998,
                 NetworkConfig(kind="slots", hidden_sizes=[256, 256], activation="relu"),
                 0.55,
@@ -602,7 +601,7 @@ class TestPipelineConfig:
     def test_gate_overrides(self) -> None:
         """A difficulty's gate overrides lay over the pipeline's gate, for it
         only, and every gate draws the pipeline's scenarios."""
-        values = config_values(("easy", "hard"), scenarios={"sudden_death": "off"})
+        values = config_values(("easy", "hard"), scenarios={"maps": ["default"]})
         values["difficulties"][0]["gate"] = {"thresholds": {"rule_based": 0.7}}
         config = PipelineConfig.model_validate(values)
         easy, hard = config.gate_config("easy"), config.gate_config("hard")
@@ -610,9 +609,9 @@ class TestPipelineConfig:
         assert easy.thresholds.previous == 0.55
         assert hard.thresholds.rule_based == 0.80
         assert easy.episodes.previous == small_gate()["episodes"]["previous"]
-        assert easy.scenarios.sudden_death == hard.scenarios.sudden_death == "off"
+        assert easy.scenarios.maps == hard.scenarios.maps == ["default"]
         spec = config.challenger_spec("easy", 0, [], 0)
-        assert spec.scenarios is not None and spec.scenarios.sudden_death == "off"
+        assert spec.scenarios is not None and spec.scenarios.maps == ["default"]
 
 
 class TestKillTargetReward:
@@ -812,7 +811,7 @@ class TestChampionPipeline:
             server_url="http://test",
             env_factory=env_factory,
         )
-        scenario = Scenario("default", False)
+        scenario = Scenario("default")
         plan = ChampionGate(gate, gate_maps(), player).plan(previous)
         played = [cell for cell in plan if cell.episodes is not None]
         assert any(cell.kill_target for cell in played)
@@ -823,13 +822,6 @@ class TestChampionPipeline:
             assert settings["room_scenarios"] == [[scenario]]
             # These alone could carry a setting of the challenger's into the rooms
             assert not {"scenarios", "room_settings"} & settings.keys()
-
-    def test_kill_target_block_refuses_sudden_death(self) -> None:
-        """A pipeline whose scenarios all have sudden death cannot have the block."""
-        values = config_values(scenarios={"sudden_death": "on"})
-        values["challenger"]["kill_target"] = {}
-        with pytest.raises(ValidationError, match="scenarios.sudden_death: on"):
-            PipelineConfig.model_validate(values)
 
     def test_start_models_begin_the_lineage(self, tmp_path: Path) -> None:
         """A lineage with start models trains from the newest of them, gated on
@@ -2055,12 +2047,12 @@ class TestChampionPipeline:
 
         values["challenger"]["learning_rate"]["start"] = 1.5e-4
         del values["challenger"]["free_for_all_reward"]["kill_reward"]
-        values["scenarios"] = {"sudden_death": "off"}
+        values["scenarios"] = {"maps": ["default"]}
         with pytest.raises(PipelineStateError) as error:
             pipeline(FakeTrainers(), resume=True).run()
         assert (
             "version 1: free_for_all_reward.kill_reward: 0.3 -> 1.0; "
-            'scenarios.sudden_death: "either" -> "off". '
+            'scenarios.maps: null -> ["default"]. '
         ) in str(error.value)
 
     def test_resumes_an_unversioned_lineage(

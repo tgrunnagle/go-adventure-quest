@@ -31,11 +31,11 @@ stepped env never reports a game-over signal, so `use_game_over_signal` has no e
 **Match formats.** A **match format** is how the rooms of a lineup, a gate's cell or an evaluation
 play an episode:
 
-| Format | Rooms | The dead | Ends | Lava |
-|---|---|---|---|---|
-| One life (`one_life`) | 1v1 | reset with the room | at the first death | as the scenario says |
-| Last one standing (`last_one_standing`, `last_team_standing`) | free-for-all, 2v2 | stay dead | when the agent, or every opponent, is dead; in the gate's 2v2, when a team is | as the scenario says |
-| Kill target (`kill_target`) | 1v1, free-for-all | respawn within the tick | when a player has the target kills | never: the callers turn sudden death off |
+| Format | Rooms | The dead | Ends |
+|---|---|---|---|
+| One life (`one_life`) | 1v1 | reset with the room | at the first death |
+| Last one standing (`last_one_standing`, `last_team_standing`) | free-for-all, 2v2 | stay dead | when the agent, or every opponent, is dead; in the gate's 2v2, when a team is |
+| Kill target (`kill_target`) | 1v1, free-for-all | respawn within the tick | when a player has the target kills |
 
 **One-life episodes.** Training and evaluation use `TerminationConfig.one_life(max_timesteps)`: the
 episode terminates at the first agent death or the first opponent death, and is truncated at the
@@ -60,7 +60,7 @@ lives. `last_team_standing(2, max_timesteps)`, which the champion gate's 2v2 cel
 win if the other's, a draw if both teams go out in one step. `whole_team` needs `last_standing`, and
 `SteppedVecEnv` refuses it without a teammate. The teammate's kills count towards the win, and never
 set a cause: only the other team's kills and stomps
-decide what killed the agent, so its death in the lava in the step its teammate kills is `other`.
+decide what killed the agent.
 
 **Kill-target matches.** In a **kill-target match** players respawn and the first player to a set
 number of kills wins: `TerminationConfig.kill_target(kills, max_timesteps)`, by default 5 kills
@@ -74,8 +74,7 @@ earns `win_reward`, and the match is still truncated, so the learner also adds i
 the last observation, as for any episode the limit cuts off. Both are intended, though the value
 target of that last step then leans high; it touches only the matches the limit cuts off. A death nobody is credited with costs the agent the death penalty and gives no
 opponent a kill. `SteppedVecEnv` creates the rooms, 1v1 and free-for-all, without `disableRespawn`,
-and refuses a teammate. Its callers give them no sudden death: in a stepped room the lava rises to
-the top and stays until the reset, so a respawning player would die on every tick. A match lost to an
+and refuses a teammate. A match lost to an
 opponent that killed others, without a death of the agent's, has no cause.
 
 **Controls after an unseen death.** A player that dies and respawns within one server step is alive
@@ -92,19 +91,18 @@ go of each jump and dash on the next step and presses a move key again when it i
 what decided an episode: in a win the agent's last kill, in a loss its last death, each an `arrow`,
 a `stomp` or, for a death, `other`. When one step reports several kills the step's order is unknown,
 and it counts as a stomp if any of them was one. **Cause `other`** is the cause of a death that no
-opponent is credited with, such as lava: a step in which the agent's
+opponent is credited with: a step in which the agent's
 deaths rise and no opponent's kills do (the environment passes the opponents' new kills as
-`new_opponent_kills`; without them a death is an `arrow` as before). With several opponents, one opponent killing another in the step the agent dies in
-the lava makes that death an `arrow`. The outcome rules do not change: the agent's death is a loss
-whatever its cause, and an opponent death the agent did not cause, as in the lava, is a draw in 1v1. A
+`new_opponent_kills`; without them a death is an `arrow` as before). With several opponents, one opponent killing another in the step the agent dies
+uncredited makes that death an `arrow`. The outcome rules do not change: the agent's death is a loss
+whatever its cause, and an opponent death the agent did not cause is a draw in 1v1. A
 `trade` is an episode in which the agent and the opponent died in the same step. A one-life trade is
 a loss, by whatever killed the agent.
 
 - **Outcome**: how an episode ended for the agent. `win`: the agent killed the opponent, with an
   arrow or a stomp, or in a free-for-all outlived every opponent. `loss`: the agent died; a step in
   which both players die is a loss, so trading lives is not rewarded. `draw`: the step limit was
-  reached (or, in 1v1, an opponent death the agent did not cause, such as its own arrow or the
-  lava). A kill-target match is won, lost or drawn as above. With several lives in any other
+  reached (or, in 1v1, an opponent death the agent did not cause). A kill-target match is won, lost or drawn as above. With several lives in any other
   episode, the agent won when it killed more often than it died.
 - **Win rate**: wins divided by completed episodes, draws counted as not won.
 - **Decisive win rate**: wins divided by wins plus losses, draws left out. Used to compare two

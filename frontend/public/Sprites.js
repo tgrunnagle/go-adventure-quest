@@ -13,7 +13,6 @@ export const SHEETS = {
     player: 'player.png',
     archery: 'archery.png',
     tiles: 'tiles.png',
-    crown: 'crown.png', // drawn by scripts/generate-art.js
     cues: 'cues.png', // drawn by scripts/generate-art.js
     // The backdrop of each room theme, the size of a room. Drawn whole, so without frames
     ...Object.fromEntries(Object.keys(ROOM_THEMES).map(theme => [backdropSheet(theme), `${backdropSheet(theme)}.png`])),
@@ -73,7 +72,6 @@ export const FRAMES = {
     arrowIcon: { sheet: 'archery', x: 12, y: 16, w: 5, h: 7 },
     marker: { sheet: 'archery', x: 20, y: 16, w: 7, h: 5 },
     reticle: { sheet: 'archery', x: 28, y: 16, w: 15, h: 15 },
-    crown: { sheet: 'crown', x: 0, y: 0, w: 11, h: 9 }, // of the leader of a match
     // At the bow: a glint as a shot is fully charged, a snap and a puff as it breaks, and a
     // pip as the bow is ready again
     ...Object.fromEntries(Object.values(SHOT_CUES).flat().map((name, column) => [name, cueFrame(column)])),

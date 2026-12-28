@@ -1,6 +1,5 @@
 import {
-  advancedOptions, applyAdvancedOptions, cancelAdvancedOptions, createGame, expect, expectInGame, fillJoinForm, OPEN_MAP_TYPE,
-  openAdvancedOptions, openCreateForm, startedRequest, startGame, submitJoinForm, test,
+  createGame, expect, expectInGame, fillCreateForm, fillJoinForm, MAP_TYPE, openCreateForm, startGame, submitJoinForm, test,
 } from './game.js';
 
 // The lobby tries a failed load of the maps three times, 1 s and then 2 s apart
@@ -35,7 +34,7 @@ const recordConsole = (page) => {
 
 const mapLoadErrors = (messages) => messages.filter(({ text }) => text.startsWith('Error loading maps:'));
 
-test('two failed loads of the maps are tried again, and a game is created on a chosen map', async ({ page }) => {
+test('two failed loads of the maps are tried again, and a game is created', async ({ page }) => {
   const messages = recordConsole(page);
   const requests = await routeMaps(page, (route, n) => (n <= 2 ? abort(route) : passThrough(route)));
   await openCreateForm(page);
@@ -45,12 +44,12 @@ test('two failed loads of the maps are tried again, and a game is created on a c
   await expect.poll(() => requests.count).toBe(2);
   await expect(mapError(page)).toHaveCount(0);
 
-  await expect(mapSelect(page).locator(`option[value="${OPEN_MAP_TYPE}"]`)).toBeAttached();
+  await expect(mapSelect(page).locator(`option[value="${MAP_TYPE}"]`)).toBeAttached();
   await expect(mapSelect(page)).not.toContainText('Loading maps...');
   await expect(mapError(page)).toHaveCount(0);
   expect(requests.count).toBe(3);
   expect(mapLoadErrors(messages)).toHaveLength(2);
-  await startGame(page, 'Alice', { mapType: OPEN_MAP_TYPE });
+  await startGame(page, 'Alice');
 });
 
 test('after three failed loads the maps show an error, and Retry loads them again, tries included', async ({ page }) => {
@@ -73,7 +72,7 @@ test('after three failed loads the maps show an error, and Retry loads them agai
 
   answer = passThrough;
   await retryButton(page).click();
-  await expect(mapSelect(page).locator(`option[value="${OPEN_MAP_TYPE}"]`)).toBeAttached();
+  await expect(mapSelect(page).locator(`option[value="${MAP_TYPE}"]`)).toBeAttached();
   await expect(mapSelect(page)).toBeEnabled();
   await expect(mapError(page)).toHaveCount(0);
   await expect(retryButton(page)).toHaveCount(0);
@@ -158,55 +157,20 @@ test('a load of the maps that fails after leaving the lobby is dropped, and star
   expect(mapLoadErrors(messages)).toEqual([]);
 });
 
-// The line under the button of the window of advanced options
-const advancedSummary = (page) => page.locator('#advanced-summary');
-
-// The request of the create form with the names filled in and every other field as it is at first
-const DEFAULT_REQUEST = {
-  playerName: 'Alice', roomName: 'Browser test', mapType: 'tower_1', roundsToWin: 5,
-  mapRotation: true, suddenDeath: false,
-};
-
-// Opens the create form and fills in the names
-async function openNamedCreateForm(page) {
+test('the create form asks for the names and the map, shows the map, and sends just these', async ({ page }) => {
   await openCreateForm(page);
-  await page.getByLabel('Room Name').fill('Browser test');
-  await page.getByLabel('Your Name').fill('Alice');
-}
+  await expect(mapSelect(page)).toHaveValue(MAP_TYPE);
+  const form = page.locator('form');
+  await expect(form.getByRole('textbox')).toHaveCount(2);
+  await expect(form.getByRole('combobox')).toHaveCount(1);
+  await expect(form.getByRole('checkbox')).toHaveCount(0);
+  await expect(form.getByRole('button')).toHaveText(['Start Game']);
+  const mapName = await mapSelect(page).locator('option:checked').innerText();
+  await expect(page.getByRole('img', { name: `Map ${mapName.trim()}` })).toBeVisible();
 
-test('a feature turned off and cancelled, by the button or by Escape, is in neither the line nor the request', async ({ page }) => {
-  await openNamedCreateForm(page);
-  const awards = advancedOptions(page).getByLabel('Awards', { exact: true });
-  await openAdvancedOptions(page);
-  await awards.uncheck();
-  await cancelAdvancedOptions(page);
-  await expect(advancedSummary(page)).toHaveText('Default settings');
-
-  await openAdvancedOptions(page);
-  await expect(awards).toBeChecked();
-  await awards.uncheck();
-  await page.keyboard.press('Escape');
-  await expect(advancedOptions(page)).toHaveCount(0);
-  await expect(advancedSummary(page)).toHaveText('Default settings');
-  expect(await startedRequest(page)).toEqual(DEFAULT_REQUEST);
-});
-
-test('toggles a feature, cancels, reopens, toggles and presses OK, and the line and the request have it', async ({ page }) => {
-  await openNamedCreateForm(page);
-  const awards = advancedOptions(page).getByLabel('Awards', { exact: true });
-  await openAdvancedOptions(page);
-  await awards.uncheck();
-  await cancelAdvancedOptions(page);
-  await expect(advancedSummary(page)).toHaveText('Default settings');
-
-  await openAdvancedOptions(page);
-  await expect(awards).toBeChecked();
-  await awards.uncheck();
-  await applyAdvancedOptions(page);
-  await expect(advancedSummary(page)).toHaveText('1 setting changed');
-  // The window opens again with the choices in effect
-  await openAdvancedOptions(page);
-  await expect(awards).not.toBeChecked();
-  await cancelAdvancedOptions(page);
-  expect(await startedRequest(page)).toEqual({ ...DEFAULT_REQUEST, disabledFeatures: ['awards'] });
+  await fillCreateForm(page, 'Alice');
+  const request = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/api/createGame'));
+  await page.getByRole('button', { name: 'Start Game' }).click();
+  expect((await request).postDataJSON()).toEqual({ playerName: 'Alice', roomName: 'Browser test', mapType: MAP_TYPE });
+  await expectInGame(page, 'Alice');
 });

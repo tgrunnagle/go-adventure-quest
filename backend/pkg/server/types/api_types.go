@@ -70,10 +70,8 @@ type GameUpdate struct {
 	// Training mode state (only included when training mode is enabled)
 	TrainingComplete bool               `json:"trainingComplete,omitempty"` // True when training completion conditions are met
 	TrainingInfo     *TrainingStateInfo `json:"trainingInfo,omitempty"`     // Training metadata for spectators
-	// Match is the score, in every update of a match room and in no other
-	Match *MatchStateInfo `json:"match,omitempty"`
 	// MapTheme is the theme of the map the states were read on, the art to draw it with. Every
-	// full update has it, so that it changes with the blocks; other updates leave it out
+	// full update has it; other updates leave it out
 	MapTheme string `json:"mapTheme,omitempty"`
 	// GameMasterID is the ID of the player or spectator who may manage the room's bots. Every full
 	// update has it, and leaves it out while the room has none; other updates always leave it out
@@ -84,97 +82,12 @@ type GameUpdate struct {
 	// Settings are the room's settings. Every full update of a room that is not a training room
 	// has them; other updates, and every update of a training room, leave them out
 	Settings *RoomSettings `json:"settings,omitempty"`
-	// PendingSettings are the settings the game master changed during a round of a match, which
-	// wait for the next round, written as Settings, with the room's name. A full update has them
-	// while some wait; other updates always leave them out
-	PendingSettings *RoomSettings `json:"pendingSettings,omitempty"`
 }
 
-// RoomSettings are a room's choices, written as a request to create the room would write them,
-// so that sending them back unchanged asks for the same room (see POST /api/createGame).
+// RoomSettings are the choices of a room that its game master may change while it runs.
 type RoomSettings struct {
-	// RoomName is the room's name. A full update always has it. In a change of settings it may be
-	// left out, which keeps the name; a request to create a game carries it apart from the settings
-	RoomName string `json:"roomName,omitempty"`
-	// RoundsToWin is left out in free play
-	RoundsToWin int  `json:"roundsToWin,omitempty"`
-	MapRotation bool `json:"mapRotation"`
-	SuddenDeath bool `json:"suddenDeath"`
-	// DisabledFeatures are the optional features that are off, sorted, and left out when none is
-	DisabledFeatures []string `json:"disabledFeatures,omitempty"`
-	// MapType is a map the game master chooses, as mapType on POST /api/createGame names it: a
-	// one-off choice, not a setting, so the settings of a full update never have it, and a change
-	// without it keeps the map. Only a change of settings and pendingSettings, for a map that waits
-	// for the next round, have it
-	MapType string `json:"mapType,omitempty"`
-}
-
-// MatchPhase says what a match room is doing
-type MatchPhase string
-
-const (
-	MatchPhaseWaiting   MatchPhase = "waiting"    // For a second player
-	MatchPhaseCountdown MatchPhase = "countdown"  // The start of a round, in which nobody can act
-	MatchPhasePlaying   MatchPhase = "playing"    // A round: a dead player stays dead
-	MatchPhaseRoundOver MatchPhase = "round_over" // The result of a round, before the next one
-	MatchPhaseMatchOver MatchPhase = "match_over" // The result of the match, before a new one
-	// MatchPhasePaused follows match_over while the game master changes the settings, before a
-	// new match. It has no end time
-	MatchPhasePaused MatchPhase = "paused"
-)
-
-// MatchStateInfo says how the match of a match room stands
-type MatchStateInfo struct {
-	Phase       MatchPhase `json:"phase"`
-	Round       int        `json:"round"` // From 1, and 0 while waiting
-	RoundsToWin int        `json:"roundsToWin"`
-	// CountdownEndMs is the sim time at which the countdown ends, in the unit of SimTimeMs,
-	// and 0 in the other phases
-	CountdownEndMs int64 `json:"countdownEndMs,omitempty"`
-	// The winner of the round or match that is over, also after it left, also while paused.
-	// Empty in a draw and in the other phases
-	WinnerID   string       `json:"winnerId"`
-	WinnerName string       `json:"winnerName"`
-	Scores     []MatchScore `json:"scores"` // Of the players in the room, in join order
-	// Awards are given when a match is won, in the order of the award kinds, and kept through
-	// match_over and paused. Left out in the other phases and when there are none
-	Awards []MatchAward `json:"awards,omitempty"`
-	// Lava is how the lava rises in this round, while playing in a room with sudden death
-	Lava *LavaInfo `json:"lava,omitempty"`
-}
-
-// The kinds of award, in the order an update lists them
-const (
-	AwardCatches   = "catches"    // Most arrows caught
-	AwardStomps    = "stomps"     // Most kills by stomping
-	AwardShots     = "shots"      // Most arrows shot
-	AwardDashes    = "dashes"     // Most dashes
-	AwardSelfKills = "self_kills" // Most self-kills: deaths whose killer is the victim
-)
-
-// MatchAward names the one player in the room with the highest count of something in the
-// match that is over
-type MatchAward struct {
-	Kind     string `json:"kind"`
-	PlayerID string `json:"playerId"`
-	Name     string `json:"name"`
-	Count    int    `json:"count"`
-}
-
-// LavaInfo says how the surface of the lava moves in a round: evenly from FromY at StartMs to ToY
-// at EndMs. The times are sim times in milliseconds, in the unit of GameUpdate.SimTimeMs
-type LavaInfo struct {
-	StartMs int64   `json:"startMs"`
-	EndMs   int64   `json:"endMs"`
-	FromY   float64 `json:"fromY"`
-	ToY     float64 `json:"toY"`
-}
-
-// MatchScore is one player's rounds won in the match
-type MatchScore struct {
-	PlayerID string `json:"playerId"`
-	Name     string `json:"name"`
-	Wins     int    `json:"wins"`
+	// RoomName is the room's name
+	RoomName string `json:"roomName"`
 }
 
 // TrainingStateInfo contains training-specific information for spectators

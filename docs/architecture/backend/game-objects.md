@@ -48,24 +48,25 @@ Every object's state also has `id` and `objectType` (`player`, `arrow` or `block
 - Air moves: 2 (`PlayerMaxJumps`), each a jump or a dash
 - Starting arrows: 4 (max 4), also after each respawn, whatever the player had when it died
 - Respawn time: 5s (0 in training with instant respawn)
-- Respawn (for a match room see [Matches](matches.md#matches)): death records a respawn deadline on
-  the room's sim clock (death time + respawn time); the player respawns on the first game tick at or
-  after it. There is no timer: a dead player stays dead until a tick sees the deadline. A respawn
-  time of 0 respawns the player within the tick that killed them. `Reset()` clears a pending
-  deadline. The respawn location avoids living players when the map has a free one (see
+- Respawn: death records a respawn deadline on the room's sim clock (death time + respawn time); the
+  player respawns on the first game tick at or after it. There is no timer: a dead player stays dead
+  until a tick sees the deadline. In a stepped room made with `disableRespawn` death records none,
+  and the player stays dead until the room is reset (`DisableRespawn()`). A respawn time of 0
+  respawns the player within the tick that killed them. `Reset()` clears a pending deadline. The
+  respawn location avoids living players when the map has a free one (see
   [GameRoom](rooms.md#gameroom), Spawn locations).
 - Death: an arrow in flight shot by another player kills on contact, unless the player catches it
-  (see Catching below). So do a stomp (see Stomp below), the [lava](matches.md#matches) of a match
-  with sudden death, which cannot be caught. A player dies at most once per tick: the first arrow
-  that touches it, in the order the arrows entered the room, gets the kill, and the player takes no
-  further part in that tick, also when it respawned at once. Other arrows that touch it fly on.
+  (see Catching below). So does a stomp (see Stomp below), which cannot be caught. A player dies at
+  most once per tick: the first arrow that touches it, in the order the arrows entered the room,
+  gets the kill, and the player takes no further part in that tick, also when it respawned at once.
+  Other arrows that touch it fly on.
 - Bounding shape: Circle (radius `rad`, 20 px), for arrows, stomps, pickups and blocks alike.
   Players pass through each other, except for a stomp
 - **Harm**: one check says whether a player can harm another (`CanHarm()` in
   [teams.go](../../../backend/pkg/server/game_objects/teams.go)): always, unless the two are
   [teammates](training-step.md#stepped-rooms). Arrows and stomps ask it. An arrow flies through the
-  shooter's teammates, which cannot catch it either, and a teammate does not stomp. The lava kills
-  everyone. Without teams everybody can harm everybody else
+  shooter's teammates, which cannot catch it either, and a teammate does not stomp. Without teams
+  everybody can harm everybody else
 
 **Moving:** the server tracks which of W, A, S and D each player holds, and nothing about other
 keys.

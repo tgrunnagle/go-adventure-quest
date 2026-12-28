@@ -55,7 +55,7 @@ Outcome = Literal["win", "loss", "draw"]
 
 KillCause = Literal["arrow", "stomp", "other"]
 """What killed a player: an arrow, another player landing on it, or `other`: a death
-no opponent is credited with, such as lava."""
+no opponent is credited with."""
 
 
 def episode_outcome(kills: int, deaths: int) -> Outcome:
@@ -94,9 +94,9 @@ class TerminationConfig:
             Useful for goal-conditioned training. Set to None to disable.
         target_score_diff: End episode when |kills - deaths| reaches threshold.
             Useful for competitive scenarios. Set to None to disable.
-        use_game_over_signal: Honor game's own termination signal (round/match over).
+        use_game_over_signal: Honor game's own termination signal.
             This catches server-side game endings.
-        last_standing: Judge the episode as a round of a match: the agent wins
+        last_standing: Judge the episode as last one standing: the agent wins
             when every opponent is dead and it is not, whoever killed them.
             Needs max_deaths 1 and max_opponent_deaths set to the number of
             opponents, in rooms where the dead stay dead.

@@ -270,36 +270,29 @@ func (s *Server) processEvent(room *GameRoom, event *game_objects.GameEvent) {
 	}
 }
 
-// eventUpdate applies an event to a room and returns the update to send for it, or nil
-// when nothing changed. When a match has entered a new phase, or the event changed what
-// only a full update carries, the update is a full one, also if nothing else changed. The
-// room's simulation lock is held throughout, so the states are the ones the event left behind.
+// eventUpdate applies an event to a room and returns the update to send for it, or nil when nothing
+// changed. The room's simulation lock is held throughout, so the states are the ones the event left
+// behind.
 func eventUpdate(room *GameRoom, event *game_objects.GameEvent) *types.GameUpdate {
 	room.simLock.Lock()
 	defer room.simLock.Unlock()
 
 	roomHandleResult := applyEventLocked(room, event)
-	var updates *types.GameUpdate
-	switch {
-	case room.matchPhaseUnsent() || room.fullUpdateOwed:
-		updates = fullUpdateLocked(room)
-	case len(roomHandleResult.UpdatedObjects) == 0 && len(roomHandleResult.Events) == 0:
+	if len(roomHandleResult.UpdatedObjects) == 0 && len(roomHandleResult.Events) == 0 {
 		return nil
-	default:
-		updates = &types.GameUpdate{
-			Seq:          room.nextUpdateSeq(),
-			SimTimeMs:    room.SimTimeMs(),
-			FullUpdate:   false,
-			ObjectStates: make(map[string]map[string]interface{}),
-			TrainingInfo: room.trainingInfo(),
-			Match:        room.matchInfo(),
-		}
-		for objectID, obj := range roomHandleResult.UpdatedObjects {
-			if obj == nil {
-				updates.ObjectStates[objectID] = nil
-			} else {
-				updates.ObjectStates[objectID] = obj.GetState()
-			}
+	}
+	updates := &types.GameUpdate{
+		Seq:          room.nextUpdateSeq(),
+		SimTimeMs:    room.SimTimeMs(),
+		FullUpdate:   false,
+		ObjectStates: make(map[string]map[string]interface{}),
+		TrainingInfo: room.trainingInfo(),
+	}
+	for objectID, obj := range roomHandleResult.UpdatedObjects {
+		if obj == nil {
+			updates.ObjectStates[objectID] = nil
+		} else {
+			updates.ObjectStates[objectID] = obj.GetState()
 		}
 	}
 	updates.Events = make([]types.GameUpdateEvent, 0, len(roomHandleResult.Events))
@@ -318,45 +311,31 @@ func eventUpdate(room *GameRoom, event *game_objects.GameEvent) *types.GameUpdat
 	return updates
 }
 
-// fullUpdate returns an update with the state of every object in a room. It counts as the
-// update that carries the phase of the room's match, so the caller must send it to the room.
+// fullUpdate returns an update with the state of every object in a room.
 func fullUpdate(room *GameRoom) *types.GameUpdate {
 	room.simLock.Lock()
 	defer room.simLock.Unlock()
 	return fullUpdateLocked(room)
 }
 
-// fullUpdateLocked is fullUpdate for a caller that holds the room's simulation lock. That
-// caller, too, must send the update to the room.
+// fullUpdateLocked is fullUpdate for a caller that holds the room's simulation lock.
 func fullUpdateLocked(room *GameRoom) *types.GameUpdate {
-	if room.match != nil {
-		room.match.unsent = false
-	}
-	room.fullUpdateOwed = false
-	// A training room, stepped or not, sends no settings: a stepped room keeps its own only for
-	// the checks of its features, and nobody can change them
-	var settings, pending *types.RoomSettings
+	// A training room, stepped or not, has no settings
+	var settings *types.RoomSettings
 	if !room.IsTrainingMode() {
-		settings = cloneSettings(room.settings)
-		settings.RoomName = room.name
-		if room.pendingSettings != nil {
-			pending = cloneSettings(room.pendingSettings)
-			pending.RoomName = room.name
-		}
+		settings = &types.RoomSettings{RoomName: room.name}
 	}
 	gameMasterID, gameMasterName := room.gameMaster()
 	return &types.GameUpdate{
-		Seq:             room.nextUpdateSeq(),
-		SimTimeMs:       room.SimTimeMs(),
-		FullUpdate:      true,
-		ObjectStates:    room.ObjectManager.GetAllStates(),
-		TrainingInfo:    room.trainingInfo(),
-		Match:           room.matchInfo(),
-		MapTheme:        room.currentMap().GetTheme(),
-		GameMasterID:    gameMasterID,
-		GameMasterName:  gameMasterName,
-		Settings:        settings,
-		PendingSettings: pending,
+		Seq:            room.nextUpdateSeq(),
+		SimTimeMs:      room.SimTimeMs(),
+		FullUpdate:     true,
+		ObjectStates:   room.ObjectManager.GetAllStates(),
+		TrainingInfo:   room.trainingInfo(),
+		MapTheme:       room.currentMap().GetTheme(),
+		GameMasterID:   gameMasterID,
+		GameMasterName: gameMasterName,
+		Settings:       settings,
 	}
 }
 
@@ -387,9 +366,6 @@ func applyEventLocked(room *GameRoom, event *game_objects.GameEvent) *HandleEven
 		killerID, _ := raised.Data["killerID"].(string)
 		if killerID == victimID {
 			killerID = ""
-			if victimID != "" {
-				room.RecordSelfKill(victimID)
-			}
 		}
 		if killerID != "" {
 			room.RecordKill(killerID)
@@ -402,9 +378,6 @@ func applyEventLocked(room *GameRoom, event *game_objects.GameEvent) *HandleEven
 		if room.IsTrainingMode() {
 			room.IncrementKillCount()
 		}
-	}
-	if event.EventType == game_objects.EventGameTick {
-		room.advanceMatch()
 	}
 	return result
 }

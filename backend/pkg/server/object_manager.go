@@ -23,8 +23,7 @@ type GameObjectManager struct {
 	order []string
 	Mutex sync.RWMutex
 	// gameMap is the map whose objects the room holds besides Objects, the one owner of
-	// the room's map. It is guarded by Mutex: the start of a round can put another map in
-	// its place
+	// the room's map. It never changes
 	gameMap game_maps.Map
 }
 
@@ -68,17 +67,7 @@ func (m *GameObjectManager) removeLocked(id string) {
 // CurrentMap returns the map whose objects the manager holds. It may be called on any
 // goroutine.
 func (m *GameObjectManager) CurrentMap() game_maps.Map {
-	m.Mutex.RLock()
-	defer m.Mutex.RUnlock()
 	return m.gameMap
-}
-
-// setMap puts another map in place of the current one. Its objects take the place of the
-// old map's at once. The caller must move their event subscriptions.
-func (m *GameObjectManager) setMap(gameMap game_maps.Map) {
-	m.Mutex.Lock()
-	defer m.Mutex.Unlock()
-	m.gameMap = gameMap
 }
 
 // GetObject gets a game object by ID

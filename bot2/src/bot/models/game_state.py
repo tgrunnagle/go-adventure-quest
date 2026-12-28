@@ -23,43 +23,6 @@ class GameUpdateEvent(BaseModel):
     data: dict[str, Any] = Field(default_factory=dict)
 
 
-class LavaInfo(BaseModel):
-    """When and where the lava of sudden death rises.
-
-    Maps to Go `types.LavaInfo`. Its surface moves evenly from `from_y` at
-    `start_ms` to `to_y` at `end_ms`, sim times in the unit of `simTimeMs`, and stays
-    at `to_y` after that.
-    """
-
-    model_config = ConfigDict(populate_by_name=True)
-
-    start_ms: float = Field(alias="startMs")
-    end_ms: float = Field(alias="endMs")
-    from_y: float = Field(alias="fromY")
-    to_y: float = Field(alias="toY")
-
-    def risen(self, now_ms: float) -> bool:
-        """Whether the lava has begun to rise at a sim time."""
-        return now_ms >= self.start_ms
-
-    def surface_y(self, now_ms: float) -> float:
-        """The y of the surface at a sim time; `from_y` before it rises."""
-        if now_ms <= self.start_ms:
-            return self.from_y
-        if now_ms >= self.end_ms:
-            return self.to_y
-        progress = (now_ms - self.start_ms) / (self.end_ms - self.start_ms)
-        return self.from_y + (self.to_y - self.from_y) * progress
-
-
-class MatchUpdate(BaseModel):
-    """The part of an update's `match` that bots read: the lava, while it is on."""
-
-    model_config = ConfigDict(populate_by_name=True)
-
-    lava: LavaInfo | None = None
-
-
 class GameUpdate(BaseModel):
     """Represents a game state update from WebSocket.
 
@@ -76,8 +39,6 @@ class GameUpdate(BaseModel):
     sim_time_ms: int | None = Field(default=None, alias="simTimeMs")
     events: list[GameUpdateEvent] = Field(default_factory=list)
     training_complete: bool = Field(default=False, alias="trainingComplete")
-    # Every update of a match room has it; other rooms' have none
-    match: MatchUpdate | None = None
 
     @field_validator("events", mode="before")
     @classmethod
@@ -96,8 +57,6 @@ class GameState(BaseModel):
     base of the players' shot and cooldown times. It can be apart from any wall
     clock. It is None for a state built without it, as the stepped training
     environment's are.
-
-    `lava` is the lava of sudden death while a round has it.
     """
 
     model_config = ConfigDict(populate_by_name=True)
@@ -105,7 +64,6 @@ class GameState(BaseModel):
     players: dict[str, PlayerState] = Field(default_factory=dict)
     arrows: dict[str, ArrowState] = Field(default_factory=dict)
     blocks: dict[str, BlockState] = Field(default_factory=dict)
-    lava: LavaInfo | None = Field(default=None)
     canvas_size_x: int = Field(default=800)
     canvas_size_y: int = Field(default=800)
     is_game_over: bool = Field(default=False)
@@ -134,8 +92,6 @@ class GameState(BaseModel):
 
         Returns:
             A new GameState with parsed and typed objects.
-
-        The lava is that of the update, which leaves it out when there is none.
         """
         # Start with existing state or empty collections
         if existing_state and not update.full_update:
@@ -170,7 +126,6 @@ class GameState(BaseModel):
             players=players,
             arrows=arrows,
             blocks=blocks,
-            lava=update.match.lava if update.match is not None else None,
             canvas_size_x=canvas_size_x,
             canvas_size_y=canvas_size_y,
             is_game_over=update.training_complete,

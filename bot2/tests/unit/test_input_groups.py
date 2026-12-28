@@ -17,7 +17,6 @@ from tests.unit.fake_training_server import block_state
 
 EXPECTED: dict[str, set[str]] = {
     "nothing": set(),
-    "lava": {"own.lava_active", "own.lava_rel_y"},
     "arrows": {
         "arrow.present",
         "arrow.rel_x",

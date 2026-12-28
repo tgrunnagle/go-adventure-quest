@@ -10,19 +10,18 @@
 > [`RoomThemes.js`](../../../frontend/public/RoomThemes.js)
 > and [`frontend/scripts/`](../../../frontend/scripts/)
 >
-> **Related**: [Game engine and state](engine.md), [Game objects](objects.md), [Effects,
-> replay, kill feed, match score and sounds](effects.md), [Maps](../backend/maps.md)
+> **Related**: [Game engine and state](engine.md), [Game objects](objects.md), [Effects, kill
+> feed and sounds](effects.md), [Maps](../backend/maps.md)
 
 ## Sprites ([Sprites.js](../../../frontend/public/Sprites.js))
 
 The art is PNG sheets in `frontend/public/sprites/`: `player.png`, `archery.png`, `tiles.png`,
-`crown.png`, `cues.png`, and a backdrop per room theme. They are at one image pixel per **art
-pixel**, with every pixel fully opaque or fully transparent. An art pixel is drawn as 2×2 canvas
-pixels in game coordinates (`ART_SCALE`), without smoothing. `FRAMES` names each sprite's rectangle
-in its sheet. A backdrop has no frames: it is drawn whole. `player.png` and `archery.png` are drawn
-by hand. `scripts/generate-room-art.js` writes `tiles.png` and the backdrops, and
-`scripts/generate-art.js` writes `crown.png` and `cues.png`, so a change made to those files by hand
-is lost on its next run.
+`cues.png`, and a backdrop per room theme. They are at one image pixel per **art pixel**, with every
+pixel fully opaque or fully transparent. An art pixel is drawn as 2×2 canvas pixels in game
+coordinates (`ART_SCALE`), without smoothing. `FRAMES` names each sprite's rectangle in its sheet. A
+backdrop has no frames: it is drawn whole. `player.png` and `archery.png` are drawn by hand.
+`scripts/generate-room-art.js` writes `tiles.png` and the backdrops, and `scripts/generate-art.js`
+writes `cues.png`, so a change made to those files by hand is lost on its next run.
 
 The shared `sprites` instance:
 
@@ -84,23 +83,21 @@ change, or the tile sheet or the theme's backdrop loads, so the periodic full up
 it.
 
 **Theme.** `ROOM_THEMES` in [RoomThemes.js](../../../frontend/public/RoomThemes.js) lists the themes
-a room can be drawn with. Each map of the server names one, which arrives as `mapTheme` in
-`RejoinGameResponse` and in every full update, and goes to `setTheme()`. A full update carries the
-theme of the blocks it carries, so the theme changes with them when a [match
-room](../backend/matches.md#matches) with map rotation starts a round on another map.
+a room can be drawn with, of which there is one, `meadow`. Each map of the server names one, which
+arrives as `mapTheme` in `RejoinGameResponse` and in every full update, and goes to `setTheme()`.
 `handleGameStateUpdate()` ignores the `mapTheme` of a full update older than the last full one it
-applied, like its blocks (see [Order of updates](protocol.md#order-of-updates)). A name this client does not know, or none, gives
-`DEFAULT_THEME`. `GameStateManager.reset()` forgets the theme. Until it is known the backdrop is
-`BACKDROP_COLOR`, and until its sheet loads the theme's own `backdropColor`, which also fills the
-edges that a shake uncovers.
+applied, like its blocks (see [Order of updates](protocol.md#order-of-updates)). A name this client
+does not know, or none, gives `DEFAULT_THEME`. `GameStateManager.reset()` forgets the theme. Until
+it is known the backdrop is `BACKDROP_COLOR`, and until its sheet loads the theme's own
+`backdropColor`, which also fills the edges that a shake uncovers.
 
-**Backdrop.** 400×300 art pixels, the 800×600 px of every current map. A room of another size
+**Backdrop.** 400×300 art pixels, the 800×600 px of the current map. A room of another size
 stretches it. Its colours are pale, since arrows, the aim line and names are dark:
 `generate-room-art.js` fails on one that is too dark.
 
 **Tiles.** Each 20 px cell of a block is a 10×10 art pixel tile from the theme's row of `tiles.png`,
 whose columns are `TILES` in Sprites.js. The server merges cells into rectangles, so one platform
-can be several blocks: `tileCells()` gives a cell a top, such as grass or snow, only when no block
+can be several blocks: `tileCells()` gives a cell a top, such as grass, only when no block
 has the cell above it. It also puts decorations in some free cells above and below blocks. They are
 only for show, and the choice depends on nothing but the cell's position, so every player sees the
 same ones. `gridCells()` returns null for a block that is not a rectangle on the grid, and it gets a
@@ -134,19 +131,11 @@ animate(timestamp) {
 ### Render Order ([GameStateManager.js](../../../frontend/public/GameStateManager.js))
 
 Steps 1 to 3 are the world, which a kill can shake, and hold still as one picture (see [Kill
-effects](effects.md#kill-effects-killeffectsjs)). During a [replay](effects.md#replay-replayjs) a
-picture from before and its label are drawn instead. In a match the world is kept as a picture after
-step 3, before the overlays.
+effects](effects.md#kill-effects-killeffectsjs)).
 
 1. Copy the cached backdrop and block layer, which covers the whole canvas
 2. Render all game objects
-3. Render the lava over the blocks and all of these, then the animations, so that a death in it is
-   seen
+3. Render the animations
 4. Draw spectator list - top-left
-5. Draw the match score - top centre
-6. Announce the lava - centre, in the upper half
-7. Draw the pause hint for the game master (`drawPauseHint()`, see Pause under
-   [GamePage](react-app.md#gamepage-pagesgamepagejs)) - bottom centre
-8. Draw training info overlay, then the kill feed below it - top-right
-9. Draw the countdown of a round - centre
-10. Draw the reticle at the pointer, over everything else
+5. Draw training info overlay, then the kill feed below it - top-right
+6. Draw the reticle at the pointer, over everything else

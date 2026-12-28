@@ -1,6 +1,6 @@
 import {
   addBotWithButton, addButton, botsSection, createGame, dashCooldownOf, difficultyChoice, expect, expectInGame, expectListed,
-  expectPlayerMoves, expectPlayers, expectPlaying, expectWalk, heldPlayers, joinAsSpectator, OPEN_MAP_TYPE, removeButton,
+  expectPlayerMoves, expectPlayers, expectWalk, heldPlayers, joinAsSpectator, removeButton,
   startTwoPlayerGame, test,
 } from './game.js';
 
@@ -19,7 +19,7 @@ async function addBot(page, bot) {
 
 test('a player adds a bot, sees it in the game, and it moves', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
-  await createGame(alice, 'Alice', { mapType: OPEN_MAP_TYPE });
+  await createGame(alice, 'Alice');
 
   const added = await addBot(alice, { botType: 'rule_based', playerName: 'Robot' });
   expect(await added.json()).toMatchObject({ success: true });
@@ -38,7 +38,7 @@ test('a player adds a bot, sees it in the game, and it moves', async ({ newPlaye
 test('bots added by difficulty join with its mark in their names, and move', async ({ newPlayerPage }) => {
   // AC2.4 of #489
   const alice = await newPlayerPage();
-  await createGame(alice, 'Alice', { mapType: OPEN_MAP_TYPE });
+  await createGame(alice, 'Alice');
 
   const hard = await addBot(alice, { difficulty: 'hard', playerName: 'Robot' });
   expect(hard.status()).toBe(200);
@@ -60,7 +60,7 @@ test('without shipped models the choice offers every difficulty, and an unknown 
   alice.on('request', (request) => {
     if (new URL(request.url()).pathname === '/api/botModels') modelRequests++;
   });
-  await createGame(alice, 'Alice', { mapType: OPEN_MAP_TYPE });
+  await createGame(alice, 'Alice');
   const api = await alice.evaluate(() => window.APP_CONFIG.BACKEND_API_URL);
   expect(await (await alice.request.get(`${api}/api/botModels`)).json()).toEqual({ models: [] });
 
@@ -83,7 +83,7 @@ test('without shipped models the choice offers every difficulty, and an unknown 
 });
 
 test('only the game master adds bots, and the second player is one once the creator exits', async ({ newPlayerPage }) => {
-  const { alice, bob } = await startTwoPlayerGame(newPlayerPage, { mapType: OPEN_MAP_TYPE });
+  const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
   const refused = await addBot(bob, { botType: 'rule_based', playerName: 'Robot' });
   expect(refused.status()).toBe(403);
   expect(await refused.json()).toMatchObject({ success: false, error: 'Only the game master can do that' });
@@ -110,7 +110,7 @@ async function expectMoves(page, name) {
 
 test('the game master adds a bot with a button, and it moves, and removes it', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
-  await createGame(alice, 'Alice', { mapType: OPEN_MAP_TYPE });
+  await createGame(alice, 'Alice');
   await expect(botsSection(alice)).toBeVisible();
   await expectListed(alice, []);
 
@@ -127,7 +127,7 @@ test('the game master adds a bot with a button, and it moves, and removes it', a
 test('the game master picks the difficulty of each bot, whose name has its mark', async ({ newPlayerPage }) => {
   // AC1.1 of #490
   const alice = await newPlayerPage();
-  await createGame(alice, 'Alice', { mapType: OPEN_MAP_TYPE });
+  await createGame(alice, 'Alice');
 
   // selectOption gives no focus by itself, as a click or a key of a player does
   await difficultyChoice(alice).focus();
@@ -148,7 +148,7 @@ test('the game master picks the difficulty of each bot, whose name has its mark'
 
 test('the other player sees the difficulty mark in the list, and no choice', async ({ newPlayerPage }) => {
   // AC1.3 of #490
-  const { alice, bob } = await startTwoPlayerGame(newPlayerPage, { mapType: OPEN_MAP_TYPE });
+  const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
   await difficultyChoice(alice).selectOption('Hard');
   await addBotWithButton(alice, 'Bot 1 (H)', ['Alice', 'Bob', 'Bot 1 (H)']);
 
@@ -164,16 +164,19 @@ test('after a click on Add bot, Space dashes and adds no second bot', async ({ n
   alice.on('request', (request) => {
     if (request.method() === 'POST' && /\/api\/rooms\/[^/]+\/bots$/.test(new URL(request.url()).pathname)) adds++;
   });
-  await createGame(alice, 'Alice', { mapType: OPEN_MAP_TYPE });
+  await createGame(alice, 'Alice');
   await addBotWithButton(alice, 'Bot 1 (M)', ['Alice', 'Bot 1 (M)']);
   await expect(addButton(alice)).not.toBeFocused();
   expect(adds).toBe(1);
 
-  // The bot is the second player, so a round starts, and the server ignores a dash during its countdown
-  await expectPlaying(alice);
-  const before = await dashCooldownOf(alice, 'Alice');
-  await alice.keyboard.press('Space');
-  await expect.poll(() => dashCooldownOf(alice, 'Alice')).toBeGreaterThan(before);
+  // The bot fights, so Alice may be dead at a press, which then does nothing. A respawn moves the end of
+  // the cooldown on too, but comes 5 s after the death
+  await expect(async () => {
+    await expect.poll(async () => (await heldPlayers(alice)).find(player => player.name === 'Alice').dead).toBe(false);
+    const before = await dashCooldownOf(alice, 'Alice');
+    await alice.keyboard.press('Space');
+    await expect.poll(() => dashCooldownOf(alice, 'Alice'), { timeout: 1_000 }).toBeGreaterThan(before);
+  }).toPass({ timeout: 20_000 });
 
   // The dash came from the server after the key was released, so a second add would have been sent by now
   expect(adds).toBe(1);
@@ -182,7 +185,7 @@ test('after a click on Add bot, Space dashes and adds no second bot', async ({ n
 
 test('the bots after a reload, for the other player and a spectator, and for the next game master', async ({ newPlayerPage }) => {
   test.setTimeout(90_000);
-  const { alice, bob } = await startTwoPlayerGame(newPlayerPage, { mapType: OPEN_MAP_TYPE });
+  const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
   const room = {
     code: await alice.locator('p', { hasText: 'Room Code:' }).locator('strong').innerText(),
     password: await alice.locator('p', { hasText: 'Password:' }).locator('strong').innerText(),
@@ -225,7 +228,7 @@ test('a spectator takes over a game of bots once the creator exits, and adds and
   // AC2.1 of #497
   test.setTimeout(90_000);
   const alice = await newPlayerPage();
-  const room = await createGame(alice, 'Alice', { mapType: OPEN_MAP_TYPE });
+  const room = await createGame(alice, 'Alice');
   await addBotWithButton(alice, 'Bot 1 (M)', ['Alice', 'Bot 1 (M)']);
   const carol = await joinAsSpectator(newPlayerPage, 'Carol', room);
   await expect(carol.getByText('Game master: Alice')).toBeVisible();
@@ -250,7 +253,7 @@ test('a spectator takes over a game of bots once the creator exits, and adds and
 test('of two spectators one is the game master once the creator exits, and the other sees its name', async ({ newPlayerPage }) => {
   // AC3.1 of #497
   const alice = await newPlayerPage();
-  const room = await createGame(alice, 'Alice', { mapType: OPEN_MAP_TYPE });
+  const room = await createGame(alice, 'Alice');
   await addBotWithButton(alice, 'Bot 1 (M)', ['Alice', 'Bot 1 (M)']);
   const watchers = [];
   for (const name of ['Carol', 'Dave']) {
@@ -280,7 +283,7 @@ test('without the list of bots there is no Bots section, and the game goes on', 
       status: 503, json: { success: false, error: 'Bot Service unavailable' }, headers: { 'Access-Control-Allow-Origin': '*' },
     });
   });
-  await createGame(alice, 'Alice', { mapType: OPEN_MAP_TYPE });
+  await createGame(alice, 'Alice');
 
   await expect.poll(() => refused).toBeGreaterThan(0);
   await expect(botsSection(alice)).toBeHidden();
@@ -294,7 +297,7 @@ test('without the list of bots there is no Bots section, and the game goes on', 
 test('a refused add shows the server\'s error, and the game goes on', async ({ newPlayerPage }) => {
   test.setTimeout(60_000);
   const alice = await newPlayerPage();
-  await createGame(alice, 'Alice', { mapType: OPEN_MAP_TYPE });
+  await createGame(alice, 'Alice');
   const players = ['Alice'];
   for (const name of ['Bot 1 (M)', 'Bot 2 (M)', 'Bot 3 (M)', 'Bot 4 (M)']) {
     players.push(name);

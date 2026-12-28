@@ -18,7 +18,6 @@ import (
 	"math/rand"
 	"net/netip"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -46,15 +45,10 @@ type ConnectedPlayer struct {
 	lostConnectionAt time.Time
 }
 
-// PlayerStats holds the statistics of a player since the room's last reset or the start of
-// its match
+// PlayerStats holds the statistics of a player since the room's last reset
 type PlayerStats struct {
 	Kills  int `json:"kills"`
 	Deaths int `json:"deaths"`
-	// SelfKills is how many of the deaths had the player as its own killer. It is not sent,
-	// so that the training step API and the stats API keep their keys; it serves the awards
-	// of a match
-	SelfKills int `json:"-"`
 	// ActionCounts is kept by the player's game object. It is zero in the room's own
 	// PlayerStats; GetPlayerStats and GetAllPlayerStats fill it in
 	game_objects.ActionCounts
@@ -89,8 +83,7 @@ type TrainingOptions struct {
 	MaxGameDurationSec int
 	// DisableRespawnTimer enables instant respawn when true
 	DisableRespawnTimer bool
-	// DisableRespawn keeps a dead player dead until the room is reset, as in a round of a
-	// match. It overrides DisableRespawnTimer
+	// DisableRespawn keeps a dead player dead until the room is reset. It overrides DisableRespawnTimer
 	DisableRespawn bool
 	// MaxKills is the maximum number of kills before game ends (0 = unlimited)
 	MaxKills int
@@ -142,20 +135,8 @@ type GameRoom struct {
 	Players map[string]*ConnectedPlayer
 	// Map of player ID -> stats (kills/deaths, without the action counts)
 	PlayerStats map[string]*PlayerStats
-	// wrapPosition wraps a position to the room's canvas, which is the same for every map
-	// the room plays on. It is set once during construction
+	// wrapPosition wraps a position to the room's canvas, which is that of its map. It is set once during construction
 	wrapPosition func(float64, float64) (float64, float64)
-	// rotation is every map the room may play on, read when the room is created, so that a round
-	// starts and the game master changes the map without reading a file, also once the settings
-	// turn map rotation on. rotationTypes are their types, as mapType on POST /api/createGame
-	// names them, in the same order. Both are nil in a training room. They are set once during
-	// construction
-	rotation      []game_maps.Map
-	rotationTypes []string
-	// nextRoundMap is the map the game master chose for the next round, which the next round's
-	// start puts in place of a map that rotation would draw, or nil without one. It is guarded by
-	// simLock
-	nextRoundMap game_maps.Map
 
 	// Tick configuration
 	TickInterval   time.Duration
@@ -185,7 +166,7 @@ type GameRoom struct {
 	// clock is the room's sim clock. Every game object the room creates reads
 	// simulation time from it. It is set once during construction.
 	clock game_objects.Clock
-	// spawnRand chooses spawn locations and the maps of a rotation. It is seeded during construction and may be reseeded by a seeded reset.
+	// spawnRand chooses spawn locations. It is seeded during construction and may be reseeded by a seeded reset.
 	spawnRand *lockedRand
 	// stepClock is the manual clock of a stepped room, and nil for every other
 	// room. A stepped room has no tick goroutine; it advances only when stepped.
@@ -193,35 +174,10 @@ type GameRoom struct {
 	// stepLock serialises the steps of a stepped room.
 	stepLock sync.Mutex
 
-	// match is the state of the rounds of a match room, and nil in free play. The game master may
-	// switch the room between the two, so the pointer too is guarded by simLock
-	match *match
-	// matchRoom says whether match is set, for readers that do not hold simLock, such as the SIEM
-	// events. Only a holder of simLock sets it, together with match
-	matchRoom atomic.Bool
 	// teams says that two teams play the episodes of a stepped room, and never changes. Every
 	// player that joins is put on a team
 	teams bool
 
-	// settings are the room's settings, and nil in a training room that is not stepped, which has
-	// none. Every check of an optional feature reads them here, as they may change while the room
-	// runs. A stepped room keeps those it was created with. They are guarded by simLock
-	settings *types.RoomSettings
-	// pendingSettings are settings the game master changed during a round of a match, which wait
-	// for the next round (see applyPendingSettings), and nil while none wait. They are guarded by
-	// simLock
-	pendingSettings *types.RoomSettings
-	// fullUpdateOwed says that the next update must be a full one, as it changed what full updates
-	// alone carry, such as the settings. It is guarded by simLock
-	fullUpdateOwed bool
-
-	// episodeStart is the sim time of the stepped room's last reset, or of its creation: the lava of
-	// a stepped room with sudden death begins to rise steppedLavaDelay after it. It is guarded by
-	// simLock
-	episodeStart time.Time
-	// steppedLavaDelay is how long after each reset the lava of a stepped room with sudden death
-	// begins to rise. It is set once during construction
-	steppedLavaDelay time.Duration
 	// creatorID is the ID of the player who created the room, the only one whose token may step a
 	// stepped room. It is set once, before the room is added to the server
 	creatorID string
@@ -255,13 +211,6 @@ func (l *lockedRand) Intn(n int) int {
 	return l.rand.Intn(n)
 }
 
-// Shuffle puts n elements in a random order, with swap swapping two of them.
-func (l *lockedRand) Shuffle(n int, swap func(i, j int)) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.rand.Shuffle(n, swap)
-}
-
 // Seed reseeds the random source.
 func (l *lockedRand) Seed(seed int64) {
 	l.mu.Lock()
@@ -275,17 +224,6 @@ type roomConfig struct {
 	stepClock *simclock.ManualClock
 	seed      int64
 	hasSeed   bool
-	// roundsToWin makes a match room, unless it is 0
-	roundsToWin int
-	// mapRotation gives every round of a match room but the first a new map
-	mapRotation bool
-	// suddenDeath makes lava rise in the rounds of a match room, or in the episodes of a stepped
-	// room
-	suddenDeath bool
-	// lavaDelay is how long after each reset the lava of a stepped room begins to rise
-	lavaDelay time.Duration
-	// disabledFeatures are the optional features that are off
-	disabledFeatures []string
 	// teams makes two teams play the episodes of a stepped room
 	teams   bool
 	siem    siemEvents
@@ -322,50 +260,6 @@ func WithSeed(seed int64) RoomOption {
 	}
 }
 
-// WithRounds makes the room a match room, where the first player to win roundsToWin
-// rounds wins the match. With 0 the room is in free play.
-func WithRounds(roundsToWin int) RoomOption {
-	return func(c *roomConfig) {
-		c.roundsToWin = roundsToWin
-	}
-}
-
-// WithMapRotation gives every round of a match room but the first another map, drawn from
-// every map of the server. The room's map is the map of its first round. It requires
-// WithRounds, and that every map has the same canvas size.
-func WithMapRotation() RoomOption {
-	return func(c *roomConfig) {
-		c.mapRotation = true
-	}
-}
-
-// errMapRotationWithoutRounds is the error of creating a room with map rotation and no rounds.
-var errMapRotationWithoutRounds = errors.New("map rotation requires rounds")
-
-// WithSuddenDeath makes lava rise late in every round of a match room, and in a stepped room
-// late in every episode, from its last reset. It has no effect in another room in free play.
-func WithSuddenDeath() RoomOption {
-	return func(c *roomConfig) {
-		c.suddenDeath = true
-	}
-}
-
-// WithLavaDelay sets how long after each reset the lava of a stepped room with sudden death begins
-// to rise, in place of the lavaDelay of a round. It has no effect in any other room.
-func WithLavaDelay(delay time.Duration) RoomOption {
-	return func(c *roomConfig) {
-		c.lavaDelay = delay
-	}
-}
-
-// WithDisabledFeatures turns off the optional features named, from optionalFeatures. It does not
-// check the names. A training room that is not stepped ignores it: it has every feature on.
-func WithDisabledFeatures(names ...string) RoomOption {
-	return func(c *roomConfig) {
-		c.disabledFeatures = names
-	}
-}
-
 // WithTeams makes two teams play, where nobody can harm a teammate. It requires AsStepped.
 func WithTeams() RoomOption {
 	return func(c *roomConfig) {
@@ -376,7 +270,7 @@ func WithTeams() RoomOption {
 // errTeamsWithoutStepped is the error of creating a room with teams that is not stepped.
 var errTeamsWithoutStepped = errors.New("teams require a stepped room")
 
-// withSIEMEvents makes the room report its deaths, won matches and leaves through siem.
+// withSIEMEvents makes the room report its deaths and leaves through siem.
 // Whoever creates or removes the room, or adds a player, reports that.
 func withSIEMEvents(siem siemEvents) RoomOption {
 	return func(c *roomConfig) {
@@ -411,7 +305,7 @@ func NewGameRoomWithTickConfig(id string, name string, password string, roomCode
 //
 // The room runs on a wall clock unless an option such as WithClock supplies another sim clock.
 func NewGameRoomWithTrainingConfig(id string, name string, password string, roomCode string, mapType game_maps.MapType, tickConfig *TickConfig, trainingOptions *TrainingOptions, opts ...RoomOption) (*GameRoom, error) {
-	config := roomConfig{clock: simclock.NewWallClock(), now: time.Now, lavaDelay: lavaDelay}
+	config := roomConfig{clock: simclock.NewWallClock(), now: time.Now}
 	for _, opt := range opts {
 		opt(&config)
 	}
@@ -420,10 +314,6 @@ func NewGameRoomWithTrainingConfig(id string, name string, password string, room
 	}
 	if config.clock == nil {
 		return nil, errors.New("room clock must not be nil")
-	}
-	training := trainingOptions != nil && trainingOptions.Enabled
-	if config.mapRotation && config.roundsToWin <= 0 {
-		return nil, errMapRotationWithoutRounds
 	}
 	if config.teams && config.stepClock == nil {
 		return nil, errTeamsWithoutStepped
@@ -450,21 +340,10 @@ func NewGameRoomWithTrainingConfig(id string, name string, password string, room
 		return nil, fmt.Errorf("invalid tick configuration: %v", err)
 	}
 
-	// Create and initialize the map, and in a room that is not a training room every other map
-	// too, so that the settings can turn map rotation on or change the map later
-	var baseMap game_maps.Map
-	var rotation []game_maps.Map
-	var rotationTypes []string
-	if !training {
-		rotation, rotationTypes, baseMap, err = loadRotation(mapType)
-		if err != nil {
-			return nil, fmt.Errorf("failed to create the maps of the rotation: %w", err)
-		}
-	} else {
-		baseMap, err = game_maps.CreateMap(mapType)
-		if err != nil {
-			return nil, fmt.Errorf("failed to create map: %v", err)
-		}
+	// Create and initialize the map
+	baseMap, err := game_maps.CreateMap(mapType)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create map: %v", err)
 	}
 
 	// Create spectator throttler for training mode
@@ -490,15 +369,11 @@ func NewGameRoomWithTrainingConfig(id string, name string, password string, room
 		Players:            make(map[string]*ConnectedPlayer),
 		PlayerStats:        make(map[string]*PlayerStats),
 		wrapPosition:       baseMap.WrapPosition,
-		rotation:           rotation,
-		rotationTypes:      rotationTypes,
 		TickInterval:       tickInterval,
 		TickMultiplier:     tickMultiplier,
 		TrainingOptions:    trainingOptions,
 		roomCreatedTime:    now,
 		trainingStartTime:  config.clock.Now(),
-		episodeStart:       config.clock.Now(),
-		steppedLavaDelay:   config.lavaDelay,
 		trainingKillCount:  0,
 		trainingEpisode:    1,
 		spectatorThrottler: spectatorThrottler,
@@ -511,114 +386,12 @@ func NewGameRoomWithTrainingConfig(id string, name string, password string, room
 		now:                config.now,
 	}
 
-	if config.roundsToWin > 0 {
-		room.match = newMatch(config.roundsToWin, config.suddenDeath)
-		room.matchRoom.Store(true)
-	}
-	if !training || config.stepClock != nil {
-		room.settings = newRoomSettings(&config)
-	}
-
 	// Initialize map objects
 	for _, object := range baseMap.GetOrderedObjects() {
 		room.EventManager.SubscribeToAll(object)
 	}
 
 	return room, nil
-}
-
-// loadRotation reads every map of the server, and returns them with their types, as mapType on
-// POST /api/createGame names them, and the one of mapType, which the room starts on. Every map
-// must have the same canvas size, as the players and arrows of a room wrap to one.
-func loadRotation(mapType game_maps.MapType) ([]game_maps.Map, []string, game_maps.Map, error) {
-	metadata, err := game_maps.GetAllMapsMetadata()
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	var rotation []game_maps.Map
-	var mapTypes []string
-	var first game_maps.Map
-	for _, md := range metadata {
-		gameMap, err := game_maps.CreateMap(md.MapType)
-		if err != nil {
-			return nil, nil, nil, fmt.Errorf("failed to create map %s: %w", md.MapType, err)
-		}
-		if md.MapType == mapType {
-			first = gameMap
-		}
-		rotation = append(rotation, gameMap)
-		mapTypes = append(mapTypes, strings.TrimSuffix(strings.TrimPrefix(string(md.MapType), "meta/"), ".json"))
-	}
-	if first == nil {
-		return nil, nil, nil, fmt.Errorf("unknown map %s", mapType)
-	}
-	if err := checkOneCanvasSize(rotation); err != nil {
-		return nil, nil, nil, err
-	}
-	return rotation, mapTypes, first, nil
-}
-
-// mapOfType returns the room's map of the type given, as mapType on POST /api/createGame names it,
-// or nil if it has none. It reads only what is set during construction, so it needs no lock.
-func (r *GameRoom) mapOfType(mapType string) game_maps.Map {
-	if i := slices.Index(r.rotationTypes, mapType); i >= 0 {
-		return r.rotation[i]
-	}
-	return nil
-}
-
-// checkOneCanvasSize returns an error if the maps differ in their canvas size.
-func checkOneCanvasSize(maps []game_maps.Map) error {
-	for _, gameMap := range maps[1:] {
-		wantX, wantY := maps[0].GetCanvasSize()
-		if x, y := gameMap.GetCanvasSize(); x != wantX || y != wantY {
-			return fmt.Errorf("map %q is %dx%d px, but %q is %dx%d px", gameMap.GetName(), x, y, maps[0].GetName(), wantX, wantY)
-		}
-	}
-	return nil
-}
-
-// changeMap puts a map drawn with the room's random source in place of the current one: any but
-// the current one, all equally likely. It does nothing while the settings have map rotation off.
-// The caller must hold simLock.
-func (r *GameRoom) changeMap() {
-	if len(r.rotation) < 2 || r.settings == nil || !r.settings.MapRotation {
-		return
-	}
-	current := r.currentMap()
-	others := slices.DeleteFunc(slices.Clone(r.rotation), func(gameMap game_maps.Map) bool {
-		return gameMap == current
-	})
-	r.setMap(others[r.spawnRand.Intn(len(others))])
-}
-
-// setMap puts next in place of the current map, unless it is the current one. The old map's blocks
-// leave the room with their event subscriptions, and the new map's enter. The players stay where
-// they are: the caller places them. The caller must hold simLock.
-func (r *GameRoom) setMap(next game_maps.Map) {
-	current := r.currentMap()
-	if next == current {
-		return
-	}
-	for _, object := range current.GetOrderedObjects() {
-		r.EventManager.UnsubscribeAll(object.GetID())
-	}
-	r.ObjectManager.setMap(next)
-	for _, object := range next.GetOrderedObjects() {
-		r.EventManager.SubscribeToAll(object)
-	}
-}
-
-// chooseMap puts the map the game master chose in place of the current one at once, and starts
-// over on it: the arrows go, and every player is placed, alive, at one of its spawn
-// locations. In a match room the next round starts on it too, also with map rotation on. The
-// caller must hold simLock.
-func (r *GameRoom) chooseMap(next game_maps.Map) {
-	r.setMap(next)
-	r.restartPlayers()
-	if r.match != nil {
-		r.nextRoundMap = next
-	}
 }
 
 // MaxRoomPlayers is the most players and spectators that a room holds together. The cost of a
@@ -678,8 +451,8 @@ func (r *GameRoom) addPlayer(playerID string, player *ConnectedPlayer, team int)
 }
 
 // newPlayerObject returns the player object that a join gives player, which the caller adds to the
-// room: on team, or with NoTeam on the smaller team of a room with teams, and in a match dead until
-// the next round. The caller must hold simLock and LockObject.
+// room: on team, or with NoTeam on the smaller team of a room with teams. The caller must hold
+// simLock and LockObject.
 func (r *GameRoom) newPlayerObject(player *ConnectedPlayer, team int) *game_objects.PlayerGameObject {
 	// Use room's configured respawn time (which may be 0 for training mode instant respawn)
 	respawnTime := r.GetRespawnTimeSec()
@@ -694,25 +467,10 @@ func (r *GameRoom) newPlayerObject(player *ConnectedPlayer, team int) *game_obje
 		}
 		gameObject.SetTeam(team)
 	}
-	// The rule follows the room's mode at each death, also after a switch
-	gameObject.SetRespawnCondition(r.respawns)
-	if r.match != nil && !r.match.waiting() {
-		// A player who joins during a match waits for the next round
-		gameObject.StartDead()
+	if r.TrainingOptions != nil && r.TrainingOptions.Enabled && r.TrainingOptions.DisableRespawn {
+		gameObject.DisableRespawn()
 	}
 	return gameObject
-}
-
-// respawns reports whether a player that dies now respawns: in a match room only while it waits for
-// a second player, as in a match a dead player stays dead until the next round, and in free play
-// always, but in a training room that keeps the dead dead until its reset. It reads the room's mode
-// at each death, so the rule of every player follows a switch between free play and a match. A
-// death happens in an event, so the caller holds simLock.
-func (r *GameRoom) respawns() bool {
-	if r.match != nil {
-		return r.match.waiting()
-	}
-	return r.TrainingOptions == nil || !r.TrainingOptions.Enabled || !r.TrainingOptions.DisableRespawn
 }
 
 // isSpectator reports whether playerID is a spectator of the room.
@@ -757,15 +515,13 @@ func (r *GameRoom) RemovePlayer(playerID string) {
 }
 
 // removePlayerObject takes the player object of playerID, if it has one, out of the game, as a
-// leave does: with its wins, and the match ends if one player is left.
-// The caller must hold simLock, and not LockObject.
+// leave does. The caller must hold simLock, and not LockObject.
 func (r *GameRoom) removePlayerObject(playerID string) {
 	// The manager keeps a nil entry for a removed object and reports it as existing, so only nil
 	// tells that it is already gone
 	playerObject, _ := r.ObjectManager.GetObject(playerID)
 	if playerObject != nil {
 		r.removeObject(playerObject)
-		r.playerLeftMatch(playerID)
 	}
 }
 
@@ -821,19 +577,13 @@ func (r *GameRoom) Handle(events []*game_objects.GameEvent) *HandleEventResult {
 	// Add raised events
 	result.Events = append(result.Events, handleResults.Events...)
 
-	// Once every object has moved, check the players against each other, and let the lava of a match
-	// with sudden death kill. It comes after the stomps, so that a kill in the same tick counts
+	// Once every object has moved, check the players against each other
 	if slices.ContainsFunc(events, func(e *game_objects.GameEvent) bool { return e.EventType == game_objects.EventGameTick }) {
 		players, stompEvents := game_objects.ResolveStomps(r.ID, roomObjects)
 		for _, player := range players {
 			result.UpdatedObjects[player.GetID()] = player
 		}
 		result.Events = append(result.Events, stompEvents...)
-		burnt, lavaEvents := r.resolveLava(roomObjects)
-		for _, player := range burnt {
-			result.UpdatedObjects[player.GetID()] = player
-		}
-		result.Events = append(result.Events, lavaEvents...)
 	}
 
 	// Handle object related (e.g. created/destroyed) events
@@ -1106,17 +856,6 @@ func (r *GameRoom) RecordDeath(playerID string) {
 	}
 }
 
-// RecordSelfKill counts a death of the specified player that it caused itself. RecordDeath
-// counts the death.
-func (r *GameRoom) RecordSelfKill(playerID string) {
-	r.LockObject.Lock()
-	defer r.LockObject.Unlock()
-
-	if stats, exists := r.PlayerStats[playerID]; exists {
-		stats.SelfKills++
-	}
-}
-
 // GetPlayerStats returns the stats for a specific player (thread-safe copy).
 func (r *GameRoom) GetPlayerStats(playerID string) (*PlayerStats, bool) {
 	r.LockObject.Lock()
@@ -1197,29 +936,6 @@ func (r *GameRoom) Reset() {
 func (r *GameRoom) reset(seed *int64) {
 	r.simLock.Lock()
 	defer r.simLock.Unlock()
-	r.resetLocked(seed)
-}
-
-// errResetMatch is the error of resetFreePlay in a match room: any player may ask for a reset, and
-// in a match it would undo a lost round.
-var errResetMatch = errors.New("a room with rounds cannot be reset")
-
-// resetFreePlay resets the room as Reset does, unless it is a match room, also one with a switch to
-// free play that waits for the next round. The check of the mode and the reset are one hold of
-// simLock, so a switch cannot come in between.
-func (r *GameRoom) resetFreePlay() error {
-	r.simLock.Lock()
-	defer r.simLock.Unlock()
-	if r.match != nil {
-		return errResetMatch
-	}
-	r.resetLocked(nil)
-	log.Printf("Game room %s has been reset", r.ID)
-	return nil
-}
-
-// resetLocked is reset for a caller that holds simLock.
-func (r *GameRoom) resetLocked(seed *int64) {
 	r.LockObject.Lock()
 	defer r.LockObject.Unlock()
 
@@ -1235,14 +951,13 @@ func (r *GameRoom) resetLocked(seed *int64) {
 	// Increment episode counter for training mode
 	r.trainingEpisode++
 
-	// Reset training start time for a new episode, and the lava's clock
+	// Reset training start time for a new episode
 	r.trainingStartTime = r.clock.Now()
-	r.episodeStart = r.trainingStartTime
 
 	r.clearPlayerStats()
 }
 
-// clearPlayerStats sets every player's kills, deaths, self-kills and action counts to 0. The caller must
+// clearPlayerStats sets every player's kills, deaths and action counts to 0. The caller must
 // hold simLock and LockObject.
 func (r *GameRoom) clearPlayerStats() {
 	for playerID := range r.PlayerStats {
@@ -1270,6 +985,39 @@ func (r *GameRoom) restartPlayers() {
 		player.Reset(x, y)
 		placed = append(placed, game_maps.Coords{X: x, Y: y})
 	}
+}
+
+// playerObjects returns the room's players in the order they joined. Spectators have no
+// object.
+func (r *GameRoom) playerObjects() []*game_objects.PlayerGameObject {
+	var players []*game_objects.PlayerGameObject
+	for _, id := range r.ObjectManager.GetPlayerIDs() {
+		obj, _ := r.ObjectManager.GetObject(id)
+		if player, ok := obj.(*game_objects.PlayerGameObject); ok {
+			players = append(players, player)
+		}
+	}
+	return players
+}
+
+// teamMembers returns the players of team in the order they joined. The caller must hold simLock.
+func (r *GameRoom) teamMembers(team int) []*game_objects.PlayerGameObject {
+	var members []*game_objects.PlayerGameObject
+	for _, player := range r.playerObjects() {
+		if player.Team() == team {
+			members = append(members, player)
+		}
+	}
+	return members
+}
+
+// smallerTeam returns the team with fewer players, or Team1 if both have as many: the team of a
+// player who joins without naming one. The caller must hold simLock.
+func (r *GameRoom) smallerTeam() int {
+	if len(r.teamMembers(game_objects.Team2)) < len(r.teamMembers(game_objects.Team1)) {
+		return game_objects.Team2
+	}
+	return game_objects.Team1
 }
 
 // GetRespawnTimeSec returns the respawn time for this room.
@@ -1423,14 +1171,6 @@ func (r *GameRoom) SimTimeMs() int64 {
 	return r.clock.Now().UnixMilli()
 }
 
-// steppedState is what a training step result carries of a room's simulation, read in one hold
-// of simLock.
-type steppedState struct {
-	objectStates map[string]map[string]interface{}
-	// lava is how the lava rises, while the room has sudden death, or nil
-	lava *types.LavaInfo
-}
-
 // stepObjects says which objects' states a training step result carries.
 type stepObjects int
 
@@ -1442,19 +1182,16 @@ const (
 	allObjects
 )
 
-// getSteppedState returns what a training step result carries of the room, with the states of
-// the objects given.
-func (r *GameRoom) getSteppedState(objects stepObjects) steppedState {
+// getSteppedStates returns the states that a training step result carries, those of the objects
+// given.
+func (r *GameRoom) getSteppedStates(objects stepObjects) map[string]map[string]interface{} {
 	r.simLock.Lock()
 	defer r.simLock.Unlock()
 
-	var states map[string]map[string]interface{}
 	if objects == allObjects {
-		states = r.ObjectManager.GetAllStates()
-	} else {
-		states = r.ObjectManager.GetDynamicStates()
+		return r.ObjectManager.GetAllStates()
 	}
-	return steppedState{objectStates: states, lava: r.lavaInfo()}
+	return r.ObjectManager.GetDynamicStates()
 }
 
 // isActivePlayer reports whether playerID is a non-spectator player of the room.
@@ -1476,7 +1213,7 @@ func (r *GameRoom) isCreatorToken(token string) bool {
 	return exists && token != "" && player.Token == token && !player.IsSpectator
 }
 
-// currentMap returns the map the room plays on now. It may be called on any goroutine.
+// currentMap returns the map the room plays on. It may be called on any goroutine.
 func (r *GameRoom) currentMap() game_maps.Map {
 	return r.ObjectManager.CurrentMap()
 }

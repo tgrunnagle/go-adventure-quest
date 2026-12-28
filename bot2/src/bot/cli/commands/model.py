@@ -468,8 +468,7 @@ def evaluate_model(
             "--config",
             "-c",
             help="Training configuration whose room settings the rooms are created "
-            "with (game_config: maps, sudden death); "
-            "default: the default map with none of them",
+            "with (game_config: maps); default: the default map",
         ),
     ] = None,
 ) -> None:
@@ -484,7 +483,7 @@ def evaluate_model(
     episode, and kills, deaths and rewards.
 
     --config takes the room settings of a training configuration, so a model is
-    evaluated on the maps and lava it trained on.
+    evaluated on the maps it trained on.
 
     A registry model plays at the decision interval its metadata records, in
     steps of --ticks-per-step, which must divide it; a checkpoint plays every
@@ -665,7 +664,7 @@ def _gate_table(results: list[CellResult], not_run: list[GateCell]) -> Table:
     table.add_column("Lower Bound", justify="right")
     table.add_column("Threshold", justify="right")
     table.add_column("Result")
-    styles = {"pass": "green", "fail": "red", "skipped": "yellow"}
+    styles = {"pass": "green", "fail": "red"}
     for result in results:
         cell = result.cell
         table.add_row(
@@ -738,7 +737,7 @@ def gate_model(
 
     Plays the rule-based cell, then against the previous champions (newest
     first) the previous, older, crowd and mixed crowd cells, then judges the main
-    cell's episodes per map and per switch. With combinations in the config, every
+    cell's episodes per map. With combinations in the config, every
     combination of the newest champions replaces these, and with kill_target a
     match with respawns against the newest champion comes last. Each cell compares
     the 95% Wilson lower bound of its rate with its threshold; the gate stops at the
@@ -1111,7 +1110,7 @@ def hiding_test_command(
             "--kill-target",
             min=1,
             help="Play kill-target matches: players respawn and the first to this "
-            "many kills wins, without sudden death (default: one life)",
+            "many kills wins (default: one life)",
         ),
     ] = None,
     registry_path: Annotated[
@@ -1134,8 +1133,8 @@ def hiding_test_command(
     """Show which inputs a model uses: play it against itself with one input group
     of its observation hidden at a time.
 
-    Plays 1v1 matches, of one life or to a kill target, on every map and
-    scenario against an unmodified copy of the model. Per input group, prints
+    Plays 1v1 matches, of one life or to a kill target, on every map
+    against an unmodified copy of the model. Per input group, prints
     the decisive win rate with its 95% Wilson interval, its difference from the
     row that hides nothing with Newcombe's 95% interval, and how long the
     matches were. A group whose difference lies below 0 is one the model uses;
@@ -1144,7 +1143,7 @@ def hiding_test_command(
 
     Examples:
         uv run python -m bot.cli model hiding-test ppo_gen_002 --registry models
-        uv run python -m bot.cli model hiding-test ppo_gen_002 --registry models --group lava --group terrain --report hiding.json
+        uv run python -m bot.cli model hiding-test ppo_gen_002 --registry models --group arrows --group terrain --report hiding.json
     """
     if episodes < 1:
         # Checked here because typer's own message leaves out the value.

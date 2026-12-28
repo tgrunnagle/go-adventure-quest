@@ -59,8 +59,7 @@ kill_target:
     self_landing_radius_px: 60
 max_episode_steps: 750
 
-scenarios:
-  sudden_death: either         # off in the kill-target rooms
+scenarios: {}                  # every map
 scenario_episodes: 20
 
 snapshot_interval: 5000000     # each plays 200 matches against the rule-based bot

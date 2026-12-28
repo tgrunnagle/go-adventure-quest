@@ -1,10 +1,7 @@
 import { test as base, expect } from '@playwright/test';
 
-// Its spawn points all have open ground towards the middle of the map
-const DEFAULT_MAP_TYPE = 'tower_1';
-
-// Flat ground with nothing on it, and a spawn point at each end
-export const OPEN_MAP_TYPE = 'default';
+// The one map: flat ground with nothing on it, and a spawn point at each end
+export const MAP_TYPE = 'default';
 
 // The server's arrow at full charge, in game pixels and seconds
 const ARROW_SPEED = 800;
@@ -36,71 +33,24 @@ export async function openCreateForm(page) {
   await clickCreateNewGame(page);
 }
 
-// The window of advanced options of the create form. Also a hidden one: Escape hides the window
-// before the page removes it, and getByRole finds it until then
-export const advancedOptions = (page) => page.getByRole('dialog', { name: 'Advanced options', includeHidden: true });
-
-export async function openAdvancedOptions(page) {
-  await page.getByRole('button', { name: 'Advanced options' }).click();
-  await expect(advancedOptions(page)).toBeVisible();
-}
-
-// Presses OK, which applies the window's choices and closes it
-export async function applyAdvancedOptions(page) {
-  await advancedOptions(page).getByRole('button', { name: 'OK', exact: true }).click();
-  await expect(advancedOptions(page)).toHaveCount(0);
-}
-
-// Presses Cancel, which drops the window's choices and closes it
-export async function cancelAdvancedOptions(page) {
-  await advancedOptions(page).getByRole('button', { name: 'Cancel' }).click();
-  await expect(advancedOptions(page)).toHaveCount(0);
-}
-
-// Presses Close, the one button of the window for a player that is not the game master
-export async function closeAdvancedOptions(page) {
-  await advancedOptions(page).getByRole('button', { name: 'Close' }).click();
-  await expect(advancedOptions(page)).toHaveCount(0);
-}
-
-// Fills in the opened create form. firstTo is the label of an option of that field, which is
-// left alone without one. A new map every round is off unless mapRotation asks for it, as
-// the tests rely on their map. Map rotation and sudden death are in the window of advanced options,
-// which is closed again with OK
-export async function fillCreateForm(page, playerName, { mapType = DEFAULT_MAP_TYPE, firstTo, mapRotation = false, suddenDeath = false } = {}) {
+// Fills in the opened create form
+export async function fillCreateForm(page, playerName) {
   await page.getByLabel('Room Name').fill('Browser test');
   await page.getByLabel('Your Name').fill(playerName);
-  await page.getByLabel('Select Map').selectOption(mapType);
-  // Before firstTo, which disables them for free play
-  await openAdvancedOptions(page);
-  await page.getByLabel('New map every round').setChecked(mapRotation);
-  if (suddenDeath) await page.getByLabel('Sudden death').check();
-  await applyAdvancedOptions(page);
-  if (firstTo) await page.getByLabel('First to').selectOption(firstTo);
-}
-
-// Submits the create form that Alice filled in, and returns what the lobby asked the server for,
-// which has to accept it. A window of advanced options that is open is closed with OK first
-export async function startedRequest(page) {
-  if (await advancedOptions(page).isVisible()) await applyAdvancedOptions(page);
-  const request = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/api/createGame'));
-  await page.getByRole('button', { name: 'Start Game' }).click();
-  const json = (await request).postDataJSON();
-  await expectInGame(page, 'Alice');
-  return json;
+  await page.getByLabel('Select Map').selectOption(MAP_TYPE);
 }
 
 // Submits the opened create form
-export async function startGame(page, playerName, options) {
-  await fillCreateForm(page, playerName, options);
+export async function startGame(page, playerName) {
+  await fillCreateForm(page, playerName);
   await page.getByRole('button', { name: 'Start Game' }).click();
   await expectInGame(page, playerName);
 }
 
 // Creates a game in the lobby and returns the room code and password it displays
-export async function createGame(page, playerName, options) {
+export async function createGame(page, playerName) {
   await openCreateForm(page);
-  await startGame(page, playerName, options);
+  await startGame(page, playerName);
   return {
     code: await page.locator('p', { hasText: 'Room Code:' }).locator('strong').innerText(),
     password: await page.locator('p', { hasText: 'Password:' }).locator('strong').innerText(),
@@ -123,10 +73,13 @@ export async function expectInGame(page, playerName) {
   await expect(page.getByText(`Player Name: ${playerName}`)).toBeVisible();
 }
 
-export async function startTwoPlayerGame(newPlayerPage, gameOptions) {
+// Alice creates a game and Bob joins it. She walks out from under the spawn points first: a player
+// who spawns above another lands on its head and kills it, now or at a later respawn
+export async function startTwoPlayerGame(newPlayerPage) {
   const alice = await newPlayerPage();
   const bob = await newPlayerPage();
-  const room = await createGame(alice, 'Alice', gameOptions);
+  const room = await createGame(alice, 'Alice');
+  await expectPlayerMoves(alice, 'Alice', alice, 100);
   await fillJoinForm(bob, 'Bob', room);
   await submitJoinForm(bob);
   await expectInGame(bob, 'Bob');
@@ -135,36 +88,24 @@ export async function startTwoPlayerGame(newPlayerPage, gameOptions) {
   return { alice, bob };
 }
 
-// The game page's window of settings has the name of the create form's window of advanced options
+// The window of the room's settings on the game page. Also a hidden one: Escape hides the window
+// before the page removes it, and getByRole finds it until then
+export const roomSettings = (page) => page.getByRole('dialog', { name: 'Room settings', includeHidden: true });
+
 export async function openRoomSettings(page) {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await expect(advancedOptions(page)).toBeVisible();
+  await expect(roomSettings(page)).toBeVisible();
 }
 
-// The room's settings, those that wait for the next round and the match as the game client in this
-// page holds them
-export const heldRoom = (page) => page.evaluate(() => {
-  const { settings, pendingSettings, match } = window.gameInstance.gameStateManager;
-  return { settings, pendingSettings, phase: match?.phase ?? null, roundsToWin: match?.roundsToWin ?? null };
-});
-
-// Alice creates a match on the open map, makes it a match of one round in the window
-// of settings, and Bob joins
-export async function startOneRoundMatch(newPlayerPage) {
-  const alice = await newPlayerPage();
-  const bob = await newPlayerPage();
-  const room = await createGame(alice, 'Alice', { mapType: OPEN_MAP_TYPE, firstTo: '3 rounds' });
-  await openRoomSettings(alice);
-  await advancedOptions(alice).getByLabel('First to').selectOption('1 round');
-  await applyAdvancedOptions(alice);
-  await expect.poll(async () => (await heldRoom(alice)).settings?.roundsToWin).toBe(1);
-  await fillJoinForm(bob, 'Bob', room);
-  await submitJoinForm(bob);
-  await expectInGame(bob, 'Bob');
-  await expectPlayers(alice, ['Alice', 'Bob']);
-  await expectPlayers(bob, ['Alice', 'Bob']);
-  return { alice, bob };
+// Presses a button of the window that closes it: OK, which saves the name, Cancel, which drops it, or
+// Close, the one button for a player that is not the game master
+export async function closeRoomSettings(page, button) {
+  await roomSettings(page).getByRole('button', { name: button, exact: true }).click();
+  await expect(roomSettings(page)).toHaveCount(0);
 }
+
+// The room's settings as the game client in this page holds them
+export const heldSettings = (page) => page.evaluate(() => window.gameInstance.gameStateManager.settings);
 
 // The players the game client in this page holds, as the server last sent them
 export const heldPlayers = (page) => page.evaluate(() =>
@@ -174,47 +115,26 @@ export const heldPlayers = (page) => page.evaluate(() =>
     .map(({ name, x, y, dead }) => ({ name, x, y, dead }))
     .sort((a, b) => a.name.localeCompare(b.name)));
 
-// The points of the blocks the game client in this page holds, and the theme it draws them with
-export const heldMap = (page) => page.evaluate(() => {
-  const { gameObjects, blockLayer } = window.gameInstance.gameStateManager;
-  const blocks = Object.values(gameObjects)
-    .map(object => object.serverState)
-    .filter(state => state.objectType === 'block')
-    .map(({ pts }) => JSON.stringify(pts))
-    .sort();
-  return { blocks, theme: blockLayer.theme };
-});
-
-// How many arrows the game client in this page holds
-export const heldArrows = (page) => page.evaluate(() =>
-  Object.values(window.gameInstance.gameStateManager.gameObjects)
-    .filter(object => object.serverState.objectType === 'arrow').length);
-
 export async function expectPlayers(page, names) {
   await expect.poll(async () => (await heldPlayers(page)).map(player => player.name)).toEqual(names);
 }
 
 const playerX = async (page, name) => (await heldPlayers(page)).find(player => player.name === name)?.x;
 
-// The player in page moves as it holds a key, seen in the page watcher
-export async function expectPlayerMoves(page, name, watcher = page) {
+// The player in page moves more than distance px as it holds a key, seen in the page watcher
+export async function expectPlayerMoves(page, name, watcher = page, distance = 40) {
   await expect.poll(() => playerX(watcher, name)).toBeDefined();
   const startX = await playerX(watcher, name);
   const middleX = await watcher.evaluate(() => window.gameInstance.canvasSizeX / 2);
   const [key, direction] = startX < middleX ? ['d', 1] : ['a', -1];
 
   await page.keyboard.down(key);
-  await expect.poll(async () => (await playerX(watcher, name) - startX) * direction).toBeGreaterThan(40);
+  await expect.poll(async () => (await playerX(watcher, name) - startX) * direction).toBeGreaterThan(distance);
   await page.keyboard.up(key);
 }
 
-// The countdown of the round is over, so that the players can act
-export const expectPlaying = (page) =>
-  expect.poll(() => page.evaluate(() => window.gameInstance.gameStateManager.match?.phase)).toBe('playing');
-
-// The players of the open map spawn in the air, and both stand alive on the ground. Alive too: in
-// free play a player who joins can spawn above one standing under the same spawn location and
-// land on its head, and a dead player lies on the ground but cannot shoot. It respawns 5 s later.
+// The players spawn in the air, and both stand alive on the ground. Alive too: a dead player lies on
+// the ground but cannot shoot. It respawns 5 s after its death
 export async function expectOnGround(page) {
   await expect.poll(async () => (await heldPlayers(page)).map(({ y, dead }) => ({ y: Math.round(y), dead })))
     .toEqual([{ y: 540, dead: false }, { y: 540, dead: false }]);
@@ -234,6 +154,9 @@ export async function aimAt(page, shooter, target) {
 // stand on the ground.
 export async function shoot(page, shooter, target) {
   const { from, angle } = await aimAt(page, shooter, target);
+  // The mouse has to stay on the canvas: a click beside it does not shoot
+  const width = await page.evaluate(() => window.gameInstance.canvasSizeX);
+  const reach = Math.min(300, (Math.cos(angle) < 0 ? from.x : width - from.x) - 10);
   const mouse = await page.evaluate(({ x, y }) => {
     const { canvas, canvasSizeX, canvasSizeY } = window.gameInstance;
     const rect = canvas.getBoundingClientRect();
@@ -241,7 +164,7 @@ export async function shoot(page, shooter, target) {
       x: rect.left + canvas.clientLeft + x * canvas.clientWidth / canvasSizeX,
       y: rect.top + canvas.clientTop + y * canvas.clientHeight / canvasSizeY,
     };
-  }, { x: from.x + 300 * Math.cos(angle), y: from.y + 300 * Math.sin(angle) });
+  }, { x: from.x + reach * Math.cos(angle), y: from.y + reach * Math.sin(angle) });
 
   await page.mouse.move(mouse.x, mouse.y);
   await page.mouse.down();
@@ -266,8 +189,8 @@ export const shownTexts = (page) => page.evaluate(() => new Promise((resolve) =>
   });
 }));
 
-// Both pages show the texts. They are checked at once, since the result of a round is
-// shown for 3 s only
+// Both pages show the texts. They are checked at once, since the kill feed
+// shows a kill for 4 s only
 export const expectShown = (pages, ...texts) => Promise.all(pages.map(page =>
   expect.poll(() => shownTexts(page), { intervals: [100] }).toEqual(expect.arrayContaining(texts))));
 
@@ -303,7 +226,7 @@ export async function addBotWithButton(page, name, players) {
 }
 
 // Waits until each player has walked, as the game client of the page holds it. Bots that fight each
-// other die, stand and start a new round often, so where they are at two moments says little: this
+// other die, stand and respawn often, so where they are at two moments says little: this
 // adds up how far each walks. A fall from a spawn point is straight down and changes no x, and a
 // step too long for a walk is a respawn
 export async function expectWalk(page, names) {

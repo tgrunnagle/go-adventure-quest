@@ -55,12 +55,6 @@ export class Constants {
     static PLAYER_COLOR_SATURATION_PCT = 65;
     static PLAYER_COLOR_LIGHTNESS_PCT = 50;
     static PLAYER_COMMITTED_SATURATION_PCT = 12;
-    // The font of the hints at the bottom (see Hint.js)
-    static HINT_FONT = '20px VT323, Arial';
-    // Shown at the bottom to the game master at the end of a match (see Pause.js)
-    static PAUSE_HINT = 'Press O to change the settings';
-    // The line of the match score while the game master changes the settings
-    static PAUSED_STATUS = 'The game master is changing the settings';
 
     // Dotted line at the current player's exact aim, in pixels from its position
     static AIM_LINE_START_PX = 26;
@@ -148,45 +142,7 @@ export class Constants {
 
     // Space between the overlays at the top and the edges of the canvas
     static OVERLAY_MARGIN_PX = 10;
-    static OVERLAY_NAME_LENGTH = 16; // characters of a player's name shown in the kill feed and the score
-
-    // Score of a match (see MatchScore.js)
-    static MATCH_SCORE_FONT = '20px VT323, Arial';
-    static MATCH_SCORE_BG_COLOR = 'rgba(0, 0, 0, 0.7)';
-    static MATCH_STATUS_COLOR = '#FFFFFF';
-    static MATCH_SCORE_PADDING_PX = 6;
-    static MATCH_SCORE_LINE_HEIGHT_PX = 22;
-
-    // Crown of the leader of a match, over its head and next to its name in the score (see Crown.js)
-    static CROWN_GAP_PX = 4; // between the crown and what it is next to
-    static CROWN_PLAIN_COLOR = '#e5a536'; // until its sprite is loaded
-    static CROWN_OUTLINE_COLOR = '#2a1a1c';
-
-    // Countdown of a round (see Countdown.js). The steps mirror roundCountdown, 1.8 s, in
-    // backend/pkg/server/match.go
-    static COUNTDOWN_STEPS = 3;
-    static COUNTDOWN_STEP_MS = 600;
-    static COUNTDOWN_GO_MS = 500;
-    static COUNTDOWN_FONT = '160px VT323, Arial';
-    static COUNTDOWN_COLOR = '#FFFFFF';
-    static COUNTDOWN_OUTLINE_COLOR = '#2b2233';
-    static COUNTDOWN_OUTLINE_WIDTH = 12;
-
-    // Lava of a match with sudden death (see Lava.js)
-    static LAVA_COLOR = '#ff8a3d'; // of the notice, and of the lava in the kill feed
-    static LAVA_FILL_COLOR = 'rgba(214, 52, 18, 0.8)'; // what is below the surface shows faintly
-    static LAVA_SURFACE_COLOR = '#ffd23e';
-    static LAVA_SURFACE_LINE_WIDTH = 3;
-    static LAVA_WAVE_HEIGHT_PX = 1.5; // up and down from the surface that kills, so that its edge stays true
-    static LAVA_WAVE_LENGTH_PX = 80;
-    static LAVA_WAVE_HZ = 0.5; // waves that pass a place per second
-    static LAVA_WAVE_STEP_PX = 10; // between two points of the drawn surface
-    static LAVA_WARNING_MS = 3000; // how long before the lava rises the notice shows
-    static LAVA_WARNING_TEXT = 'Sudden death';
-    static LAVA_WARNING_FONT = '48px VT323, Arial';
-    static LAVA_WARNING_BG_COLOR = 'rgba(0, 0, 0, 0.7)';
-    static LAVA_WARNING_PADDING_PX = 16;
-    static LAVA_WARNING_HEIGHT_PX = 56;
+    static OVERLAY_NAME_LENGTH = 16; // characters of a player's name shown in the kill feed
 
     // Kill feed (see KillFeed.js)
     static KILL_FEED_MAX_LINES = 4;
@@ -198,7 +154,7 @@ export class Constants {
     static KILL_FEED_LINE_HEIGHT_PX = 24;
     static KILL_FEED_LINE_GAP_PX = 4;
     static KILL_FEED_CALL_COLOR = '#ffd23e'; // of a call such as "Revenge!"
-    static DOUBLE_KILL_MS = 2000; // longest gap between two kills by a player in one round that still counts as a double kill (see KillCalls.js)
+    static DOUBLE_KILL_MS = 2000; // longest gap between two kills by a player that still counts as a double kill (see KillCalls.js)
 
     // Plain reticle, drawn until its sprite is loaded
     static RETICLE_RADIUS_PX = 9;
@@ -207,18 +163,4 @@ export class Constants {
     static RETICLE_OUTLINE_PX = 1.5; // outline on each side of the line
     static RETICLE_COLOR = '#d6203a';
     static RETICLE_OUTLINE_COLOR = '#ffffff';
-
-    // Replay of the kill that wins a round (see Replay.js)
-    static REPLAY_BEFORE_MS = 1000; // what it shows from before the kill
-    static REPLAY_AFTER_MS = 200; // and from after it
-    static REPLAY_DELAY_MS = 400; // from the kill to its replay
-    static REPLAY_SPEED = 0.5;
-    static REPLAY_MIN_MS = 500; // without pictures of this long before the kill there is no replay
-    static REPLAY_PICTURES_PER_SEC = 60; // at most, also on a faster display
-    static REPLAY_LABEL = 'Replay';
-    static REPLAY_FONT = '32px VT323, Arial';
-    static REPLAY_TEXT_COLOR = '#FFFFFF';
-    static REPLAY_BG_COLOR = 'rgba(0, 0, 0, 0.7)';
-    static REPLAY_PADDING_PX = 10;
-    static REPLAY_HEIGHT_PX = 36; // of the label
 }

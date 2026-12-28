@@ -1,84 +1,49 @@
-"""Scenarios and the scenario deck: the maps and room settings a run's rooms draw.
+"""Scenarios and the scenario deck: the maps a run's rooms draw.
 
-A **scenario** is a map plus room settings that are on or off. Each such setting is a
-**switch**; sudden death is the only one. A run's `ScenarioSpec` lists the maps it
-allows and, for each switch, `on`, `off` or `either`.
+A **scenario** is what a room is created with: a map. A run's `ScenarioSpec` lists the
+maps it allows.
 
 The **scenario deck** deals the scenarios a run allows in a shuffled order that
 gives each map an equal share: it deals maps in rounds of one card per map, in a
 new shuffled order each round, and each map has its own pile of its scenarios,
-dealt without replacement and reshuffled when empty. With sudden death `either`
-each of the six shipped maps has 2 scenarios, so every 12 cards hold each once.
+dealt without replacement and reshuffled when empty.
 
 Nothing here talks to the server: the env passes the server's maps in.
 """
 
 from __future__ import annotations
 
-import itertools
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from bot.models.room_settings import (
-    MAX_LAVA_DELAY_SEC,
-    RoomSettings,
-    check_names,
-)
+from bot.models.room_settings import check_names
 
-MAP_TYPES: tuple[str, ...] = (
-    "default",
-    "hourglass",
-    "keep",
-    "sky_islands",
-    "switchback",
-    "tower_1",
-)
+MAP_TYPES: tuple[str, ...] = ("default",)
 """Every shipped map, as `mapType` names it: the files of the backend's
 `game_maps/meta/`. A test compares the two, so a map added there fails until it is
 added here."""
 
-SWITCHES: tuple[str, ...] = ("sudden_death",)
-"""The switches, in the order a scenario lists them."""
-
 DEFAULT_SCENARIO_EPISODES: int = 20
 """Episodes a room plays in one scenario before it takes the next card."""
-
-SwitchValue = Literal["on", "off", "either"]
 
 _DECK_STREAM: int = 3
 """Keeps the deck's draws apart from the room seeds and the seat draws."""
 
 
 class ScenarioSpec(BaseModel):
-    """The scenarios a run allows: its maps, and for each switch `on`, `off` or
-    `either`.
-
-    YAML reads a bare `on` or `off` as a boolean, so true and false are taken as
-    `on` and `off`.
+    """The scenarios a run allows: its maps.
 
     Attributes:
         maps: The maps (None: every map of `GET /api/maps`)
-        sudden_death: Whether lava rises in every episode
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     maps: list[str] | None = Field(None, min_length=1)
-    sudden_death: SwitchValue = "either"
-
-    @field_validator(*SWITCHES, mode="before")
-    @classmethod
-    def _yaml_booleans(cls, value: Any) -> Any:
-        """Read YAML's bare on and off (booleans) as `on` and `off`."""
-        if value is True:
-            return "on"
-        if value is False:
-            return "off"
-        return value
 
     @model_validator(mode="after")
     def _check_maps(self) -> ScenarioSpec:
@@ -86,68 +51,21 @@ class ScenarioSpec(BaseModel):
             check_names("maps", self.maps, MAP_TYPES, "a map")
         return self
 
-    def without_sudden_death(self) -> ScenarioSpec:
-        """The same scenarios with sudden death off, for rooms whose players
-        respawn."""
-        return self.model_copy(update={"sudden_death": "off"})
-
 
 @dataclass(frozen=True)
 class Scenario:
-    """A map plus the switches a room is created with."""
+    """What a room is created with: its map."""
 
     map_type: str
-    sudden_death: bool
-
-    @classmethod
-    def from_room_settings(cls, settings: RoomSettings, map_type: str) -> Scenario:
-        """The scenario of a room created with fixed room settings on a map."""
-        return cls(map_type, settings.sudden_death)
 
     def as_info(self) -> dict[str, Any]:
-        """The scenario as an episode's info holds it: the map and the switches."""
-        return {"map": self.map_type, **{s: getattr(self, s) for s in SWITCHES}}
+        """The scenario as an episode's info holds it."""
+        return {"map": self.map_type}
 
     @classmethod
     def from_info(cls, info: Mapping[str, Any]) -> Scenario:
         """The scenario an episode's info holds, as `as_info` writes it."""
-        return cls(info["map"], *(bool(info[s]) for s in SWITCHES))
-
-
-class ScenarioSettings(BaseModel):
-    """What a run's rooms draw their scenarios from: a `ScenarioSpec`, and the
-    lava delay of every scenario that has sudden death.
-
-    Attributes:
-        spec: The scenarios the run allows
-        lava_delay_sec: Seconds after each reset at which the lava begins to rise
-            (None: the server's 40); needs sudden_death on or either
-    """
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    spec: ScenarioSpec = Field(default_factory=ScenarioSpec)
-    lava_delay_sec: int | None = Field(None, ge=0, le=MAX_LAVA_DELAY_SEC)
-
-    @model_validator(mode="after")
-    def _check_settings(self) -> ScenarioSettings:
-        """Check that the lava delay has sudden death to apply to."""
-        if self.lava_delay_sec is not None and self.spec.sudden_death == "off":
-            raise ValueError("lava_delay_sec needs scenarios.sudden_death on or either")
-        return self
-
-    def room_settings(self, scenario: Scenario) -> RoomSettings:
-        """The room settings of one scenario: its map and switches, with the lava
-        delay where it has sudden death."""
-        return RoomSettings(
-            map_type=scenario.map_type,
-            sudden_death=scenario.sudden_death,
-            lava_delay_sec=self.lava_delay_sec if scenario.sudden_death else None,
-        )
-
-
-def _values(switch: SwitchValue) -> tuple[bool, ...]:
-    return {"on": (True,), "off": (False,), "either": (True, False)}[switch]
+        return cls(info["map"])
 
 
 def build_scenarios(
@@ -172,13 +90,7 @@ def build_scenarios(
             f"scenarios.maps: {', '.join(unknown)} not among the server's maps "
             f"({', '.join(sorted(server_maps))})"
         )
-    options = [_values(getattr(spec, switch)) for switch in SWITCHES]
-    return {
-        map_type: [
-            Scenario(map_type, *switches) for switches in itertools.product(*options)
-        ]
-        for map_type in maps
-    }
+    return {map_type: [Scenario(map_type)] for map_type in maps}
 
 
 class ScenarioDeck:

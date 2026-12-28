@@ -50,14 +50,6 @@ export const SOUNDS = {
         { wave: 'square', from: 660, to: 660, sec: 0.07, gain: 0.2 },
         { wave: 'square', from: 990, to: 990, sec: 0.14, gain: 0.2, at: 0.05 },
     ],
-    // A short beep for 3, 2 and 1
-    countdown: [
-        { wave: 'square', from: 440, to: 440, sec: 0.12, gain: 0.3 },
-    ],
-    // A longer one, an octave higher, as the round starts
-    go: [
-        { wave: 'square', from: 880, to: 880, sec: 0.35, gain: 0.3 },
-    ],
     // A long, deep crash
     kill: [
         { wave: 'square', from: 240, to: 40, sec: 0.8, gain: 0.5 },

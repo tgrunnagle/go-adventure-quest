@@ -119,9 +119,7 @@ class TestLineupTrainer:
         """A spec's room settings create every worker's rooms and every
         evaluation's (#423)."""
         settings = {
-            "map_types": ["hourglass", "default"],
-            "sudden_death": True,
-            "lava_delay_sec": 30,
+            "map_types": ["cavern", "default"],
         }
         evaluations = ScriptedEvaluations()
         records = tmp_path / "records"
@@ -134,7 +132,7 @@ class TestLineupTrainer:
             stop_after=1600,
         ).run()
         expected = load_spec(tmp_path / "spec.yaml").spec.room_settings
-        assert expected.maps == ("hourglass", "default")
+        assert expected.maps == ("cavern", "default")
         written = read_records(records, "settings")
         assert sorted(written) == [0, 1]
         assert all(entries == [expected.model_dump()] for entries in written.values())
@@ -155,18 +153,16 @@ class TestLineupTrainer:
             tmp_path,
             spec=write_spec(
                 tmp_path / "spec.yaml",
-                scenarios={"sudden_death": "on"},
+                scenarios={},
                 scenario_episodes=2,
-                lava_delay_sec=20,
             ),
             evaluations=evaluations,
             record_dir=records,
             stop_after=1600,
         ).run()
         spec = load_spec(tmp_path / "spec.yaml").spec
-        expected = spec.scenario_settings
+        expected = spec.scenarios
         assert expected is not None
-        assert expected.lava_delay_sec == 20
         written = read_records(records, "scenarios")
         assert sorted(written) == [0, 1]
         assert all(
@@ -183,9 +179,8 @@ class TestLineupTrainer:
         assert isinstance(env, SteppedVecEnv)
         assert (env.scenarios, env.scenario_episodes) == (expected, 2)
         env.close()
-        # The fake server's two maps both played, always with sudden death.
-        assert {s.map_type for s in result.scenarios} == {"default", "hourglass"}
-        assert all(s.sudden_death for s in result.scenarios)
+        # The fake server's two maps both played.
+        assert {s.map_type for s in result.scenarios} == {"default", "cavern"}
         assert sum(result.scenarios.values()) == sum(result.episodes)
 
     def test_kill_target_lineups(self, tmp_path: Path) -> None:
@@ -204,8 +199,7 @@ class TestLineupTrainer:
                     {"seats": [["pool"], ["rule_based"]], "kill_target": True},
                     [["rule_based"]],
                 ],
-                scenarios={"maps": ["default"], "sudden_death": "either"},
-                lava_delay_sec=5,
+                scenarios={"maps": ["default"]},
                 ppo={"n_steps": 100, "batch_size": 100, "n_epochs": 1},
             ),
             record_dir=records,
@@ -225,10 +219,7 @@ class TestLineupTrainer:
         rewards = [r[0] for _, r in sorted(read_records(records, "reward").items())]
         assert [r["win_reward"] for r in rewards] == [1.0, 1.0, 0.0]
         drawn = [r[0] for _, r in sorted(read_records(records, "scenarios").items())]
-        assert [
-            (d["scenarios"]["spec"]["sudden_death"], d["scenarios"]["lava_delay_sec"])
-            for d in drawn
-        ] == [("off", None), ("off", None), ("either", 5)]
+        assert [d["scenarios"] for d in drawn] == [{"maps": ["default"]}] * 3
         [snapshot] = result.snapshots
         assert snapshot.hyperparameters["kill_target"]["kills"] == 2
 

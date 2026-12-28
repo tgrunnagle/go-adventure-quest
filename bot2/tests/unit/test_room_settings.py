@@ -21,48 +21,24 @@ class TestRoomSettingsMaps:
         assert [settings.map_for(i) for i in range(3)] == ["default"] * 3
 
     def test_map_type_is_a_list_of_one(self) -> None:
-        assert RoomSettings(map_type="keep").maps == ("keep",)
+        assert RoomSettings(map_type="quarry").maps == ("quarry",)
 
     def test_maps_round_robin_over_rooms(self) -> None:
-        settings = RoomSettings(map_types=["hourglass", "default", "keep"])
+        settings = RoomSettings(map_types=["cavern", "default", "quarry"])
         assert [settings.map_for(i) for i in range(7)] == [
-            "hourglass",
+            "cavern",
             "default",
-            "keep",
-            "hourglass",
+            "quarry",
+            "cavern",
             "default",
-            "keep",
-            "hourglass",
+            "quarry",
+            "cavern",
         ]
-
-
-class TestRoomSettingsCreateFields:
-    """What the settings add to a create request."""
-
-    def test_defaults_add_nothing(self) -> None:
-        assert RoomSettings().create_fields() == {}
-        assert RoomSettings(map_types=["hourglass"]).create_fields() == {}
-
-    def test_every_setting(self) -> None:
-        settings = RoomSettings(
-            sudden_death=True,
-            lava_delay_sec=0,
-        )
-        assert settings.create_fields() == {
-            "suddenDeath": True,
-            "lavaDelaySec": 0,
-        }
 
     def test_describe(self) -> None:
         assert RoomSettings().describe() == "maps default"
-        settings = RoomSettings(
-            map_types=["hourglass", "default"],
-            sudden_death=True,
-            lava_delay_sec=10,
-        )
-        assert settings.describe() == (
-            "maps hourglass, default; sudden death after 10 s"
-        )
+        settings = RoomSettings(map_types=["cavern", "default"])
+        assert settings.describe() == "maps cavern, default"
 
 
 class TestRoomSettingsValidation:
@@ -72,23 +48,12 @@ class TestRoomSettingsValidation:
         ("values", "field", "message"),
         [
             (
-                {"map_type": "keep", "map_types": ["hourglass"]},
+                {"map_type": "quarry", "map_types": ["cavern"]},
                 "map_type and map_types",
                 "set one of them",
             ),
             ({"map_types": []}, "map_types", "at least 1 item"),
             ({"map_type": ""}, "map_type", "at least 1 character"),
-            ({"lava_delay_sec": 5}, "lava_delay_sec", "needs sudden_death"),
-            (
-                {"sudden_death": True, "lava_delay_sec": -1},
-                "lava_delay_sec",
-                "greater than or equal to 0",
-            ),
-            (
-                {"sudden_death": True, "lava_delay_sec": 61},
-                "lava_delay_sec",
-                "less than or equal to 60",
-            ),
             ({"unknown": 1}, "unknown", "Extra inputs are not permitted"),
         ],
     )
@@ -98,21 +63,9 @@ class TestRoomSettingsValidation:
         assert field in str(error.value)
         assert message in str(error.value)
 
-    @pytest.mark.parametrize(
-        "values",
-        [
-            {"sudden_death": True, "lava_delay_sec": 0},
-            {"sudden_death": True, "lava_delay_sec": 60},
-        ],
-    )
-    def test_accepted(self, values: dict[str, Any]) -> None:
-        RoomSettings.model_validate(values)
-
     def test_round_trip(self) -> None:
         settings = RoomSettings(
-            map_types=["hourglass", "default"],
-            sudden_death=True,
-            lava_delay_sec=0,
+            map_types=["cavern", "default"],
         )
         assert RoomSettings.model_validate(settings.model_dump()) == settings
 
@@ -131,5 +84,5 @@ class TestRoomSettingFields:
         assert set(ROOM_SETTING_FIELDS) <= set(LineupSpec.model_fields)
 
     def test_game_config_refuses_a_broken_setting_when_made(self) -> None:
-        with pytest.raises(ValueError, match="game_config: lava_delay_sec needs"):
-            TrainingGameConfig(room_name="T", lava_delay_sec=5)
+        with pytest.raises(ValueError, match="game_config: map_type and map_types"):
+            TrainingGameConfig(room_name="T", map_type="a", map_types=["b"])

@@ -13,7 +13,6 @@ from bot.controls import CONTROL_DIMS
 from bot.gym import SteppedVecEnv
 from bot.gym import model_opponent as model_opponent_module
 from bot.gym.model_opponent import ModelOpponent
-from bot.models.scenarios import MAP_TYPES
 from bot.observation.egocentric import EgocentricObservationBuilder
 from bot.observation.input_groups import INPUT_GROUPS, feature_mask
 from bot.training.hiding_test import (
@@ -65,14 +64,6 @@ def _full_room(server: FakeTrainingServer, room: int) -> None:
             "dir": 0.5,
             "ag": False,
             "own": "nobody",
-        },
-    }
-    server.result_fields[room] = {
-        "lava": {
-            "startMs": START_SIM_TIME_MS - 1_000,
-            "endMs": START_SIM_TIME_MS + 20_000,
-            "fromY": 640.0,
-            "toY": -40.0,
         },
     }
 
@@ -280,11 +271,11 @@ class TestHidingTest:
         with pytest.raises(ValueError, match="'walls'"):
             select_groups(["arrows", "walls"])
 
-    def test_every_map_and_scenario_is_dealt(self) -> None:
-        """The scenarios are every map's, with and without sudden death."""
+    def test_every_map_is_dealt(self) -> None:
+        """The scenarios are every map's."""
         test = _test(FakeTrainingServer(), _model(IdlePolicy()), HidingTestConfig())
         assert {m: len(s) for m, s in test.scenarios.items()} == {
-            "default": 2,
-            "hourglass": 2,
+            "default": 1,
+            "cavern": 1,
         }
-        assert HidingTestConfig().episodes == 300 * len(MAP_TYPES)
+        assert HidingTestConfig().episodes == 1_800

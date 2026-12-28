@@ -49,9 +49,7 @@ snapshots as self-play does. The learner, snapshots, generations and the opponen
   the mapping is the same as the list. The spec's `kill_target` block (`KillTargetSettings`) holds
   `kills` (default 5), `max_episode_steps` (default 1,500 server steps) and `reward`, with the fields
   of the other rewards and a `win_reward` of 1.0 unless the spec sets it, also when it sets other
-  fields. The rooms have no lava: they draw the spec's scenarios with `sudden_death` off and without
-  `lava_delay_sec` (`kill_target_scenario_settings`), and their episodes' infos show it off. Refused,
-  naming the field: a kill-target lineup without the block or in a spec with sudden death `on`, a team
+  fields. Refused, naming the field: a kill-target lineup without the block, a team
   lineup with `kill_target`, and `kills` below 1. Snapshot evaluations stay one life and last one
   standing. Logs and `LineupRunResult.lineups` label such a lineup `first to 5: <seats>`.
 - **Teammate seat**: a seat whose player is on the learner's team. It takes every seat entry and
@@ -73,10 +71,8 @@ snapshots as self-play does. The learner, snapshots, generations and the opponen
   and every evaluation are created with) or `scenarios` (a
   [`ScenarioSpec`](gym.md#stepped-vector-environment-gymstepped_envpy) block, which every worker's
   rooms and every evaluation draw from a deck, a room taking a new card every `scenario_episodes`,
-  default 20, of its episodes; refused together with `map_type`, `map_types`
-  and `sudden_death`, while `lava_delay_sec` applies to every scenario with
-  sudden death; `scenario_episodes` without
-  `scenarios` is refused), decision steps (default 1; the learner decides every `decision_steps`
+  default 20, of its episodes; refused together with `map_type` and `map_types`;
+  `scenario_episodes` without `scenarios` is refused), decision steps (default 1; the learner decides every `decision_steps`
   server steps of the rooms' 4 ticks, at most 12, and every step count of the spec but
   `max_episode_steps` counts decisions), planned steps, stop step, seed, `max_episode_steps` (default 750, the server steps before a draw,
   in workers and evaluations; kill-target lineups use `kill_target.max_episode_steps` instead), learning-rate and entropy schedules, PPO settings, 1v1,
@@ -102,9 +98,8 @@ snapshots as self-play does. The learner, snapshots, generations and the opponen
   `ticks_per_step`, `network` with `--init-model-id`, and a stop step not above the starting model's
   steps (0 for a new network). The PPO settings it leaves out are the starting model's, or for a new
   network `PPOConfig`'s defaults.
-- **Scenario**, **switch** and **scenario deck**: a map plus sudden death on or off, that
-  on/off setting, and the
-  scenarios a run allows dealt in a shuffled order that gives each map an equal share; see Scenarios
+- **Scenario** and **scenario deck**: what a room is created with, a map, and the scenarios a run
+  allows dealt in a shuffled order that gives each map an equal share; see Scenarios
   under [Stepped vector environment](gym.md#stepped-vector-environment-gymstepped_envpy).
 - **Lineup trainer**: `LineupTrainer`, the multi-process trainer that runs a spec.
   `train_lineups.py` parses the arguments and calls it: the spec, `--url` (a game server's base

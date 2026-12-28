@@ -33,8 +33,7 @@ starts loading the sprite sheets (`sprites.load()`).
 - `gameMaster` - The room's game master as `{id, name, isYou}`, or null
 - `isSpectator` - Whether this person spectates: the newest full update holds no player of its own.
   Null before the first one
-- `roomState` - The room's `settings` from the newest full update, its `pendingSettings` and the
-  `phase` of its match, each null without one (a training room, nothing waiting, free play)
+- `settings` - The room's settings from the newest full update, null without any (a training room)
 
 **Key methods:**
 
@@ -54,26 +53,26 @@ starts loading the sprite sheets (`sprites.load()`).
   press and per release, without auto-repeat. Space neither scrolls the page nor presses a focused
   button. These presses are ignored once the canvas has left the page, and when they go to a text
   field of the page, such as the room's name in the window of settings, where they are typed (a
-  space too) and not sent. Before that, a few keys act on their own, without a modifier or a repeat
-  and unless they go to a text field: M mutes or unmutes (see [Sounds](effects.md#sounds-soundsjs)),
-  and O pauses and resumes for the game master
-  (`pressPauseKey()`, see Pause under [Match score](effects.md#match-score-matchscorejs))
+  space too) and not sent. Before that, M mutes or unmutes (see
+  [Sounds](effects.md#sounds-soundsjs)), without a modifier or a repeat and unless it goes to a
+  field
 - `pressKey/releaseKey` - Press or release a key for one device. The server holds one state per key,
   so a key is sent as pressed by the first device that holds it, and as released once none does
 - `handleBlur` - When the window loses focus, releases every key of the keyboard and loses the pad
   (see Controller below). The key-ups would otherwise be lost, and the server steers by the keys it
   believes are held
-- `resendMoveKeys` - When the countdown of a round starts, and after each rejoin, sends a key-down
-  for A and D if any device holds them (see [Match score](effects.md#match-score-matchscorejs))
+- `resendMoveKeys` - After each rejoin, sends a key-down for A and D if any device holds them, the
+  last pressed one last. W, S and Space are not sent again, since they act when they are pressed,
+  not while they are held
 - The mouse handlers listen on the whole `document`, not only the canvas, and unlike the key
   handlers do not check that the canvas is on the page.
 - `handleCanvasMouseMove` - Stores the mouse position in the window (`mousePosition`) and makes the
   mouse the aim device (`aimWithMouse()`)
 - `handleCanvasMouseDown/Up` - `Click` WebSocket message with position and button, through
   `startDraw()`, `releaseDraw()` and `catchOrCancel()`, which the pad calls too; a right-button
-  release goes straight to `sendClick()`. Any left or right press on the page sends one, also on its buttons and
-  panels, except a click in a window over the page (a `dialog`, such as the window of settings,
-  whose OK may lie over the room), so pressing OK during a round fires no arrow
+  release goes straight to `sendClick()`. Any left or right press on the page sends one, also on its
+  buttons and panels, except a click in a window over the page (a `dialog`, such as the window of
+  settings, whose OK may lie over the room), so pressing OK fires no arrow
 - `updatePad`, `sendPadChanges`, `losePad` - Controller input (see Controller below)
 - `sendDirection` - Current player's aim -> `ClientState` WebSocket message, called each frame and
   before each Space press (see Aim below)
@@ -113,18 +112,10 @@ Manages game object instances, processes server updates, and renders to canvas.
 - `gameObjects` - Plain object of objectId -> GameObject instance
 - `spectators` - Spectator names of the newest `Spectators` list, by its `seq` (`spectatorsSeq`)
 - `trainingInfo` - Training mode overlay data
-- `match` - How the match stands, null in free play (see [Match
-  score](effects.md#match-score-matchscorejs)). A full update without `match`, no older than the
-  match shown, sets it to null, as after a switch to free play: the score, the crowns, the lava, the
-  countdown and the phase go with it
 - `settings` - The room's settings from the newest full update (see
   [backend/websocket.md](../backend/websocket.md#websocket-protocol)), null without any, as in a
   training room. A full update without `settings` sets it to null, one older than the last full
   update applied and an update that is not full leave it as it is, and `reset()` clears it
-- `pendingSettings` - The settings that wait for the next round, from the newest full update, kept
-  as `settings` is, and null while nothing waits
-- `countdown` - Countdown instance, the countdown of the last round that started (see [Match
-  score](effects.md#match-score-matchscorejs))
 - `currentPlayerObjectId` - Player's own object ID
 - `pointer` - Where the reticle is in game coordinates, updated each frame: the mouse position, or a
   point along the controller's aim. Null until the player aims and after `reset()`
@@ -136,16 +127,11 @@ Manages game object instances, processes server updates, and renders to canvas.
 - `impact` - Impact instance, the shake and hit-pause of the last kill (see [Kill
   effects](effects.md#kill-effects-killeffectsjs))
 - `killFeed` - KillFeed instance (see [Kill feed](effects.md#kill-feed-killfeedjs))
-- `replay` - Replay instance, the last pictures of the world and the replay of a winning kill (see
-  [Replay](effects.md#replay-replayjs))
-- `lava` - Lava instance, the lava of a match with sudden death (see [Lava](effects.md#lava-lavajs))
 - `sounds` - SoundPlayer instance (see [Sounds](effects.md#sounds-soundsjs))
 - `killCalls` - KillCalls instance, the calls of the kill feed (see [Kill feed](effects.md#kill-feed-killfeedjs))
-- `isGameMaster` - Whether the current player is the game master, set by `Game.setGameMaster()`,
-  for the pause hint and the O key
-- `fullUpdateSeq`, `objectSeqs`, `trainingInfoSeq`, `matchSeq` - The order of updates, reset by
+- `fullUpdateSeq`, `objectSeqs`, `trainingInfoSeq` - The order of updates, reset by
   `startUpdateOrder()`: the first two are advanced by `recordUpdateOrder()` and read by
-  `isOutdated()`, the last two are checked in `handleGameStateUpdate()` (see [Order of
+  `isOutdated()`, the last one is checked in `handleGameStateUpdate()` (see [Order of
   updates](protocol.md#order-of-updates))
 
 **Key methods:**
@@ -154,10 +140,9 @@ Manages game object instances, processes server updates, and renders to canvas.
 |--------|---------|
 | `handleGameStateUpdate()` | Processes full/partial state updates, creates/updates/destroys objects |
 | `handlePlayerDied()` | Starts everything that shows a kill: the blink, the particles, the kill feed line, the sound, the shake and the hit-pause |
-| `render()` | Draws the world or a replay, then the overlays and the reticle. Also plays the sounds that are due of a full charge, of a bow, catch or dash that is ready again, of a catch window that opens or misses, and of a countdown (`playTimedSounds()`) |
-| `renderWorldOrReplay()` | Draws the replay of a winning kill, or the world, which it keeps as a picture in a match |
+| `render()` | Draws the world, then the overlays and the reticle. Also plays the sounds that are due of a full charge, of a bow, catch or dash that is ready again, and of a catch window that opens or misses (`playTimedSounds()`) |
 | `renderWorld()` | Draws the world, or the picture held during a hit-pause |
-| `drawWorld()` | Draws the cached backdrop and blocks, then objects, the lava and animations, all moved by the shake. |
+| `drawWorld()` | Draws the cached backdrop and blocks, then objects and animations, all moved by the shake. |
 | `handleMouseMove()` | Stores the pointer position and lets the mouse aim |
 | `handlePadAim()` | Lets the controller aim, at an angle or at the aim the player has |
 | `endPadAim()` | Lets the mouse aim again, called by `aimWithMouse()` when the mouse moves or a button of it is pressed |
@@ -171,7 +156,7 @@ Manages game object instances, processes server updates, and renders to canvas.
 
 **State update flow** (`handleGameStateUpdate`):
 Steps 1 to 3, and the removal by `object_destroyed` in step 6, skip an object that a newer message
-has been applied to, and step 7 skips training info or a match older than the one shown (see [Order
+has been applied to, and step 7 skips training info older than the one shown (see [Order
 of updates](protocol.md#order-of-updates)).
 
 1. For `fullUpdate`: Remove objects not in payload, except those that an `object_destroyed` event of
@@ -183,15 +168,14 @@ of updates](protocol.md#order-of-updates)).
    object
 4. For `fullUpdate`, unless it is older than the last full update applied: set the block layer's
    theme from `mapTheme` (`BlockLayer.setTheme()`, see [Blocks and
-   backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)), and take `settings` and
-   `pendingSettings`, each null when the update leaves it out
+   backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)), and take `settings`,
+   null when the update leaves it out
 5. Record the message's `seq` (`recordUpdateOrder()`)
 6. Process events: object_created, object_destroyed, player_died, arrow_caught, collision (drawn
    only with `DEV_MODE` on). One that names an object the client does not hold is ignored, except
    that a kill of an unknown player still gets its line, sound, shake and hit-pause, and a catch by
    an unknown player its flash
-7. Store training info for overlay, how the match stands for the score and the countdown, which can
-   end or start a replay
+7. Store training info for overlay
 
 ## Aim ([Aim.js](../../../frontend/public/Aim.js))
 
@@ -288,12 +272,5 @@ Game timing and rendering constants:
 - Spectator text settings (`SPECTATOR_TEXT_*`)
 - Training overlay settings (`TRAINING_TEXT_*`)
 - Overlay margin and name length (`OVERLAY_MARGIN_PX`, `OVERLAY_NAME_LENGTH`)
-- Match score settings (`MATCH_SCORE_*`, `MATCH_STATUS_COLOR`)
-- Countdown settings (`COUNTDOWN_*`): number and time of the steps, which mirror the server's
-  `roundCountdown`, time of "Go!", font, colours, outline
-- Lava settings (`LAVA_*`): colours, waves, the notice and how long it shows
 - Kill feed settings (`KILL_FEED_*`, `DOUBLE_KILL_MS`)
-- Hint and pause text (`HINT_FONT`, `PAUSE_HINT`, `PAUSED_STATUS`) and the crown
-  (`CROWN_*`)
 - Plain reticle settings (`RETICLE_*`): size, line and outline widths, colours
-- Replay settings (`REPLAY_*`): times, speed, pictures per second, the label

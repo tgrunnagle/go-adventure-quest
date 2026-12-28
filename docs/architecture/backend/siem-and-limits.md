@@ -21,12 +21,9 @@ its metrics from the events. It is off unless `OTEL_EXPORTER_OTLP_ENDPOINT` is s
   (`GameEvent`, see [Event System](rooms.md#event-system)), which drives the simulation.
 - **SIEM endpoint**: the base URL of an OTLP/HTTP receiver that feeds the SIEM, such as
   `http://collector.example.svc:4318`. The server posts to `<base>/v1/logs`.
-- **Room mode**: `training` for a training room, else `match` for a [match
-  room](matches.md#matches), else `free_play`, as the room is when the event is sent: the game
-  master can switch a room between free play and matches (see Switching modes in
-  [match-settings.md](match-settings.md)), so events of the same room may name either.
+- **Room mode**: `training` for a training room, else `free_play`.
 - **Denied access**: a request refused for a wrong room code, room password, player or player token,
-  or for a player that is not the [game master](match-settings.md#game-master).
+  or for a player that is not the [game master](game-master.md#game-master).
 
 | Item | Location |
 |------|----------|
@@ -40,18 +37,16 @@ safe. Renaming or removing one is not.
 | Event | Attributes | Sent when |
 |---|---|---|
 | `adventure_quest.server.started` | none | The server starts. Rooms of the process before it are gone |
-| `adventure_quest.room.created` | `room.id`, `room.mode`, `room.map` | A room is created. `room.map` is the map it was created on: no other event carries a map, and none is sent when map rotation or the game master changes the map, or the game master switches the mode |
+| `adventure_quest.room.created` | `room.id`, `room.mode`, `room.map` | A room is created. `room.map` is its map; no other event carries one |
 | `adventure_quest.room.removed` | `room.id`, `room.mode`, `reason` (`inactive`, `empty`, `unattended`, `closed`) | The cleanup removes a room, with everyone in it, or a client closes its stepped room (`closed`) |
 | `adventure_quest.player.joined` | `room.id`, `room.mode`, `player.id`, `role` (`player`, `spectator`) | A create or a join succeeds. Bots are players. `role` is the one at the join: a rejoin sends nothing, and neither does a [role switch](rooms.md#role-switch) |
 | `adventure_quest.player.left` | `room.id`, `room.mode`, `player.id` | A player exits, its connection moves to another player, or a [bot player](bot-api.md#bot-players) has no connection left. A person that loses its connection sends nothing |
 | `adventure_quest.player.died` | `room.id`, `room.mode`, `player.id`, `cause` (`opponent`, `other`), `killer.id` | A death outside training rooms, whose deaths at 20x speed would drown the rest. `opponent` is one that gives another player a kill, and only it has `killer.id`. A room sends at most 120 within any minute, also across resets, and further deaths only count in the stats |
-| `adventure_quest.match.won` | `room.id`, `player.id`, `rounds` | A match is won, also because the others left. `rounds` is how many were played. |
 | `adventure_quest.access.denied` | `operation`, `reason`, `room.id` if the room exists | Access is denied, and the client is not over its `access` [limit](#client-limits) |
 | `adventure_quest.client.limited` | `limit` (`create`, `join`, `access`, `open_rooms`) | A client goes over a [client limit](#client-limits), and then at most once a minute for that client and limit while it stays over |
 
 `operation` is `join`, `rejoin`, `state`, `stats`, `reset`, `action`, `list_bots`, `add_bot`,
-`remove_bot`, `change_settings`, `pause` or `resume`. `/api/training/step` sends no denied access.
-`reason` is one of:
+`remove_bot`, or `change_settings`. `/api/training/step` sends no denied access. `reason` is one of:
 
 - `room_not_found`: an unknown room code on a join. Other requests that get "Room not found" send
   nothing: clients make them after a room expires.
@@ -61,8 +56,8 @@ safe. Renaming or removing one is not.
   so the room may not exist. A rejoin checks it after the room and the player, so it always names
   the room.
 - `invalid_token`: a token that is not the player's, or no player's of the room.
-- `not_game_master`: on `add_bot`, `remove_bot`, `change_settings`, `pause` or `resume`, a token of
-  a player or spectator of the room that is not its [game master](match-settings.md#game-master).
+- `not_game_master`: on `add_bot`, `remove_bot`, or `change_settings`, a token of a player or
+  spectator of the room that is not its [game master](game-master.md#game-master).
 
 Each record has the event name as its name and also as its body, for receivers that do not know the
 name field. Its time is wall-clock time, not sim time. Its severity is WARN for denied access and
@@ -72,8 +67,7 @@ limited clients, and INFO for the rest. Records carry `service.name` `adventure-
 **No text from a request goes into an event:** no player or room name, room code, password, token or
 address, and no ID as the client sent it. Room and player IDs are random UUIDs made for one room and
 one join, and come from the room and player that were found. `room.map` is the name of one of the
-server's maps, the one the room was created with. With [map rotation](matches.md#matches) that is
-the map of its first round, and a map the game master chooses later changes no event.
+server's maps.
 
 **Order:** `room.created` and the `player.joined` of its creator come before any other event of the
 room. A create that fails sends nothing. Neither does a join to a full room: it is refused, but not

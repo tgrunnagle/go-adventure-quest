@@ -20,7 +20,6 @@ NOTHING = "nothing"
 
 INPUT_GROUPS: dict[str, frozenset[str]] = {
     NOTHING: frozenset(),
-    "lava": frozenset({"own.lava_active", "own.lava_rel_y"}),
     "arrows": frozenset(f"arrow.{name}" for name in ARROW_FEATURES),
     "terrain": frozenset({"occupancy"}),
 }

@@ -42,22 +42,18 @@ lists the rest as not run:
 | older | 1v1, each of *P*[1] and *P*[2] that exist | 224 each | decisive | 0.55 |
 | crowd | free-for-all, two of *P*[0]; two `rule_based` for champion 0 | 224 | win rate | 0.40 |
 | mixed crowd | free-for-all, *P*[0] and *P*[1], when *P*[1] exists | 224 | win rate | 0.40 |
-| per map | the main cell's episodes on each map | as dealt (597 or 598 per map on six maps) | decisive | 0.50 |
-| per switch | the main cell's episodes with each switch on, and with it off | as dealt | decisive | 0.50 |
+| per map | the main cell's episodes on each map | as dealt (an equal share per map) | decisive | 0.50 |
 
 The **main cell** is the previous cell, or the rule-based cell for champion 0. 1v1 cells use the
-decisive win rate (0.5 is even), and free-for-all cells the win rate (1/3 is even). The previous
-cell's 3,584 episodes are 1,792 per side of the sudden death switch, the only
-[switch](gym.md#stepped-vector-environment-gymstepped_envpy). A gate with three previous champions
-has 6 opponent cells, a per-map cell for each map of the deck (the six of `MAP_TYPES`) and 2
-per-switch cells, about 4,700 episodes; the cheap
-rule-based cell comes first. A map added to the game joins the deck, so each map's share of a cell
+decisive win rate (0.5 is even), and free-for-all cells the win rate (1/3 is even). A gate with
+three previous champions has 6 opponent cells and a per-map cell for each map of the deck, about
+4,700 episodes; the cheap rule-based cell comes first. A map added to the game joins the deck, so each map's share of a cell
 shrinks unless its episode counts are raised.
 
 **Combinations.** With `combinations` in its config (`GateCombinations`), a gate for a model with
 previous champions is the rule-based cell, then a cell for every combination, repeats included, of 1
 to n opponents from the newest m of *P*, by number of opponents and newest first: 2 + 3 + 4 = 9 for
-n = 3, m = 2. None of the table's other cells, per map and per switch included, is played. `targets` has
+n = 3, m = 2. None of the table's other cells, per map included, is played. `targets` has
 a row for each number of opponents (n rows, at most 3) and a column for each generation back (m =
 `generations`, at most 3); a combination's threshold is the row of its size at the column of its
 newest opponent. One opponent is a 1v1 cell (decisive), more a free-for-all (win rate, even at
@@ -76,13 +72,11 @@ first to `kills` (default 5) wins, or the leader after `max_episode_steps` (defa
 `rule_based` threshold in the block (default none), every model plays `rule-based kill target` against
 `rule_based`, champion 0 too: one life can be won by the opening move alone, a match cannot. A model
 with previous champions then plays `kill target` against *P*[0], and needs `threshold` (default 0.55).
-Each cell plays `episodes` matches (default 448) and judges the decisive win rate, even at 0.5. Its
-scenarios are the gate's with sudden death off.
+Each cell plays `episodes` matches (default 448) and judges the decisive win rate, even at 0.5.
 
 Each cell compares the 95% Wilson lower bound of its rate with its threshold, as the curriculum
 gate of [Opponents](training.md#opponents) does, and passes at or above it. A cell with no decisive episode
-fails. A per-switch side with no episodes, because the switch is fixed (`sudden_death: on`), is
-reported as `skipped` and does not fail.
+fails.
 
 Each cell's episodes are split evenly between the scenario deck's maps (`build_scenarios`' order,
 which is sorted), any remainder going to the first maps (`split_episodes`). Each map is played in
@@ -90,9 +84,7 @@ turn, in an eval env of that map's scenarios (`SteppedVecEnv` with `room_scenari
 dealt up front from a deck of that map alone and split round-robin across the env's rooms, at most
 `num_envs` (`deal_rooms`), and each room plays its cards, one episode each, grouped by scenario so a
 room is created again only when its scenario changes. A map's share is so spread evenly over its
-scenarios: on the six maps, the previous cell's 3,584 episodes are 597 or 598 per map, 298 or 299
-per scenario. Each map's env, and
-its deck, is seeded from the config's seed, the cell and the map (`derive_seed`). The dealing is
+scenarios. Each map's env, and its deck, is seeded from the config's seed, the cell and the map (`derive_seed`). The dealing is
 `play_over_maps` and each map's env `play_rooms`.
 
 The gated model plays at its own `decision_ticks`, and so does each previous champion, in rooms of
@@ -105,11 +97,10 @@ sampled from the policies.
 
 A **gate config** (`GateConfig`, a YAML file read with `yaml.safe_load` and validated by Pydantic
 with `extra="forbid"`, `load_gate_config`) holds `thresholds` (`rule_based`, `previous`, `older`,
-`crowd`, `mixed_crowd`, `per_map`, `per_switch`, each in [0, 1]), `episodes` (`rule_based`,
+`crowd`, `mixed_crowd`, `per_map`, each in [0, 1]), `episodes` (`rule_based`,
 `rule_based_main`, `previous`, `older`, `crowd`, `mixed_crowd`, each at least 1), `combinations`
 and `kill_target` (default none), `scenarios` (a
-[`ScenarioSpec`](gym.md#stepped-vector-environment-gymstepped_envpy), default every map with every
-switch `either`), `num_envs` (default 16, at least 1), `max_episode_steps` (default 750, at least
+[`ScenarioSpec`](gym.md#stepped-vector-environment-gymstepped_envpy), default every map), `num_envs` (default 16, at least 1), `max_episode_steps` (default 750, at least
 1), `ticks_per_step` (default 4, 1 to 50) and `seed` (default 0, at least 0), with the defaults in
 the table. An unknown key or a value outside its bounds (such as a threshold outside [0, 1] or an
 episode count of 0) is refused with `GateConfigError`, naming the file and the field. An empty file

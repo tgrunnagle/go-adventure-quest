@@ -7,7 +7,7 @@
 > [`backend/pkg/server/constants/constants.go`](../../../backend/pkg/server/constants/constants.go)
 >
 > **Related**: [Maps](maps.md), [Physics](physics.md), [Game objects: the
-> player](game-objects.md), [Matches: rounds, phases and lava](matches.md)
+> player](game-objects.md)
 
 ## Block
 

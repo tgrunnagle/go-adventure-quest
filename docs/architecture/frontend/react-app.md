@@ -4,8 +4,7 @@
 >
 > **Code**: [`frontend/src/`](../../../frontend/src/),
 > [`frontend/src/pages/`](../../../frontend/src/pages/),
-> [`frontend/src/components/`](../../../frontend/src/components/),
-> [`frontend/public/Pause.js`](../../../frontend/public/Pause.js)
+> [`frontend/src/components/`](../../../frontend/src/components/)
 >
 > **Related**: [API client and WebSocket communication](protocol.md), [Game engine and
 > state](engine.md), [HTTP API](../backend/http-api.md), [Build configuration](build.md)
@@ -23,10 +22,7 @@ Simple two-route setup using `BrowserRouter` and `Routes` in `App`:
 Game lobby with create/join forms.
 
 **State**: activeOption, roomName, roomCode, playerName, roomPassword, isSpectator, error,
-isLoading, maps, selectedMap, mapsStatus (loading, failed or ready), mapLoads, roundsToWin,
-advancedOptions (the choices of the window of advanced options in effect: mapRotation,
-suddenDeath, disabledFeatures), advancedDraft (the choices of the open window, null while it is
-closed)
+isLoading, maps, selectedMap, mapsStatus (loading, failed or ready), mapLoads
 
 **Key functions:**
 - `loadMaps()` - Fetches available maps on mount, and again on each press of Retry
@@ -53,48 +49,16 @@ is waiting. Each failed try logs one "Error loading maps:" line to the console.
 | Room Name | Room Code |
 | Player Name | Room Password |
 | Map Selection | Player Name |
-| First to | Join as Spectator checkbox |
-| Advanced options button, and the line below it | |
+| | Join as Spectator checkbox |
 
-**First to** is the number of round wins that wins a match: 3, 5 (preselected) or 10, or free play,
-which is sent as `roundsToWin: 0`. The name fields, Room Name included, take at most 64 characters,
-the server's limit.
-
-**Advanced options** opens
-[AdvancedOptionsDialog](../../../frontend/src/components/AdvancedOptionsDialog.js), a `<dialog>`
-with the settings of a game other than its map and rounds: New map every round, Sudden death,
-and a checkbox per [optional feature](../backend/matches.md#matches) (all features ticked at first).
-The window works on a draft: it opens with the choices in effect, **OK** puts its draft in effect
-and closes it, and **Cancel** or Escape closes it and drops the draft, so the line below the button
-and the request stay as they were. It is one component with its draft passed in (`options`,
-`onChange`) and its buttons' handlers (`onOk`, `onCancel`), so that the game page can show it too;
-without `onOk` it is read only and has one **Close** button. Below the button a line reads "Default
-settings", or "n settings changed" ("1 setting changed"), counting each setting that differs from
-its default and applies: in free play none of the settings of a match counts (`settingsSummary()`).
-The fields below are in the window.
-
-**Optional features** are checkboxes under "Features", of which there is one, Awards. "Start Game"
-sends the unticked ones as `disabledFeatures`, such as `["awards"]`, and leaves it out when every
-one is ticked. Awards belong to a match: in free play their checkbox is unticked, disabled and not
-sent, and comes back with its choice when rounds are chosen again, as map rotation does.
-`requestSettings()` builds this part of the request, the same way for every setting in the window.
-
-**New map every round** is a checkbox, ticked at first, sent as `mapRotation` (see
-[backend/matches.md](../backend/matches.md#matches)). Free play has no rounds, so there it is off
-and disabled, and sent as `false`; the choice comes back with the rounds. While it is ticked a hint
-below the map says that this is the map of the first round. The browser tests untick it unless a
-test asks for rotation (`fillCreateForm()` in `test/e2e/game.js`, which opens the window to set map
-rotation and sudden death), since they rely on their map.
-
-**Sudden death** makes lava rise after 40 s of each round, as its hint says. It is sent as
-`suddenDeath`, and is not ticked at first. In free play it is off, disabled and sent as `false`, and
-it has its tick back when rounds are chosen again.
+The name fields, Room Name included, take at most 64 characters, the server's limit. The create form
+preselects the first map of the server.
 
 **Map preview.** While the create form is open, a "Map Preview" card under the join card shows the
 selected map ([MapPreview](../../../frontend/src/components/MapPreview.js)), drawn from its `theme`
 and `layout` by `window.drawMapPreview`, which `GameModule.js` puts on `window` (see [Blocks and
 backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)). The column of options lines up with it
-(`options-aligned`). `tower_1` is preselected (`PRESELECTED_MAP_TYPE`), or else the first map.
+(`options-aligned`).
 
 ### GamePage ([pages/GamePage.js](../../../frontend/src/pages/GamePage.js))
 
@@ -114,49 +78,26 @@ name of the rejoin. Below it the page shows "Player Name", "Room Code" and "Pass
 set, from `onGameInfoChange`, so from the `RejoinGameResponse`.
 
 Above the game the page shows "Game master: <name>" for the room's [game
-master](../backend/match-settings.md#game-master), the player or spectator who may manage its bots,
+master](../backend/game-master.md#game-master), the player or spectator who may manage its bots,
 and "Game master: you" to the game master itself. With none it shows nothing. `GameModule` takes it
 from the newest full update (`gameMasterId` and `gameMasterName`: a spectator has no player state to
 take the name from) and passes each change to the page through `onGameMasterChange`, as it passes
 the room's name through `onGameInfoChange`. An update that is not full, or a full one older than the
 last applied, leaves it as it is.
 
-**Settings.** In a room with settings (not a training room) the page shows a "Settings" button,
-which opens the "Advanced options" window of the create form
-([AdvancedOptionsDialog](#landingpage-pageslandingpagejs)) through `RoomSettingsDialog`
+**Settings.** In a room with [settings](../backend/game-master.md#settings) (not a training room)
+the page shows a "Settings" button, which opens the "Room settings" window, a `<dialog>`
 ([components/RoomSettingsDialog.js](../../../frontend/src/components/RoomSettingsDialog.js)), with
-the room's settings and above them a "Room Name" field, a "Map" choice, "First to" ("Free play (no
-rounds)", or 1 to 10 rounds), which switches the room between free play and matches. Which fields are
-enabled follows the mode of the draft, not the room's, so choosing free play disables and leaves out
-the settings of a match, and choosing rounds enables them. "Map" lists the server's maps, which
-the page loads when the window first opens, after "Keep current map", which it shows until a map is
-picked or while none waits: a new map is a one-off choice, not a setting, so the window sends
-`mapType` only when one is picked. `GameModule` passes the room's `settings`, its `pendingSettings`
-and the phase of its match to the page through `onRoomStateChange`, as it passes the game master.
-The window opens on the pending settings while some wait, and else on the settings in effect, and
-follows them until the game master changes a choice, which starts a draft. **OK** sends the whole
-settings with `changeSettings()`, `roomName` included, and closes the window once the server accepts
-them; with nothing changed from what the window opened on it sends no request and closes, while
-sending the settings in effect back while others wait cancels those. A refusal keeps the window open
-with the server's error and the draft. **Cancel** and Escape close it and drop the draft. The game
-master can change every setting at any time: during the rounds of a match (`countdown` to
-`match_over`) the window says "A change applies next round; the room name changes at once", and
-while settings wait it says "These settings wait for the next round". While settings wait, every
-player's page says "Settings change next round" under the Settings button, until the full update of
-the next round. The name it can change at any time, a round included; it takes at most 64
-characters, and with it empty or only spaces OK is disabled and a hint says "The room needs a name".
-The keys typed into the field are not the game's (see `handleKeyDown()` in GameModule.js). Everyone else sees the
-window read only, with "Only the game master can change the settings" and one **Close** button.
-
-**Pause.** During `match_over` the game master sees "Press O to change the settings" at the bottom
-of the canvas (`PAUSE_HINT`). O, in either case and without a modifier or a repeat, calls
-`onPauseKey` with `pause` (`pauseKeyAction()` in [Pause.js](../../../frontend/public/Pause.js)), and
-the page calls `pauseMatch()` and opens the window once the server accepts (if it refuses, nothing
-opens and only the console says why), which then has a "Resume" button beside OK and
-Cancel, also when the game master opens it again with "Settings". During `paused` O again, or that
-button, drops the window's draft, calls `resumeMatch()` and closes it once the server accepts.
-O does nothing for anyone else, in other phases, or typed into a text field; a checkbox of the window does not take it. The
-controls on the game page list O.
+the one setting, "Room Name". `GameModule` passes the room's `settings` to the page through
+`onSettingsChange`, as it passes the game master. The window shows the name the room has, and
+follows it until the game master types another, which starts a draft. **OK** sends the draft with
+`changeSettings()` and closes the window once the server accepts it; with nothing changed it sends
+no request and closes. A refusal keeps the window open with the server's error and the draft.
+**Cancel** and Escape close it and drop the draft. The name takes at most 64 characters
+(`MAX_ROOM_NAME_LENGTH`, which the create form uses too), and with it empty or only spaces OK is
+disabled and a hint says "The room needs a name". The keys typed into the field are not the game's
+(see `handleKeyDown()` in GameModule.js). Everyone else sees the window read only, with "Only the
+game master can change the settings" and one **Close** button.
 
 Below that row the page renders [BotsPanel](#botspanel-componentsbotspaneljs), the "Bots" section,
 which shows the room's bots and gives the game master buttons to add and remove them.
@@ -188,7 +129,7 @@ Design](overview.md#hybrid-design)).
 - **Add bot** sends the chosen `difficulty` and the name "Bot 1", or "Bot N" with the lowest N that
   no bot in the list has (`nextBotName()` in [botNames.js](../../../frontend/src/botNames.js)). The
   Bot Service appends the difficulty's mark, so the bot joins as "Bot 1 (H)", and the list, the
-  canvas, the kill feed and the match score show that name. "Bot 3 (H)" takes the number 3 as "Bot
+  canvas and the kill feed show that name. "Bot 3 (H)" takes the number 3 as "Bot
   3" does.
 - **The list** is asked for with `listBots()` when the page opens, after each click, and every 10 s,
   so that the page shows what others did. Only the answer to the newest request is shown. The
@@ -206,7 +147,7 @@ Bridge between React and game engine.
 
 **Props**: roomId, playerId, playerToken, isSpectator, canSwitchRole, canvasSizeX, canvasSizeY,
 setPlayerName, setRoomName, setRoomCode, setRoomPassword, setGameMaster, setIsSpectator,
-setRoomState, onPauseKey, onExitGame
+setSettings, onExitGame
 
 **Buttons** below the canvas: Mute, "Spectate" for a player or "Play" for a spectator, and Exit
 Game. The second calls `switchRole()` of the game and gives up the focus, so that Space dashes and
@@ -227,10 +168,8 @@ so never in a training room, which has none.
 - `onGameMasterChange` - Propagates the game master, as `{id, name, isYou}` or null, to parent
 - `onSpectatorChange` - Propagates whether this person spectates, or null before the first full
   update, to parent through `setIsSpectator`, once for each change
-- `onRoomStateChange` - Propagates the room's settings, the settings that wait for the next round
-  and the phase of its match, as `{settings, pendingSettings, phase}`, to parent, once for each
+- `onSettingsChange` - Propagates the room's settings, or null without any, to parent, once for each
   change
-- `onPauseKey` - Tells the parent that the game master pressed O, with `pause` or `resume`
 - `onMutedChange` - Updates the label of the mute button
 - `onError` - Sets the error the page shows, such as a refused rejoin, the server's `ErrorMessage`
   ("Room not found") or "Connection error". Each successful rejoin clears it with null

@@ -24,7 +24,7 @@ def config_values() -> dict[str, Any]:
     return {
         "recipe_version": 1,
         "difficulties": [{"name": "easy", "decision_steps": 6}],
-        "scenarios": {"sudden_death": "either"},
+        "scenarios": {},
         "challenger": {
             "network": {"hidden_sizes": [256, 256], "activation": "tanh"},
             "learning_rate": {"start": 3.0e-4, "floor": 0.1},
@@ -135,13 +135,8 @@ CHANGES: dict[str, list[Change]] = {
     "opponent_sampling": [
         challenger(opponent_sampling={"latest": 0.4, "earlier": 0.4}),
     ],
-    "scenarios": [
-        top(scenarios={"sudden_death": "on"}),
-        top(scenarios={"sudden_death": "off"}),
-        top(scenarios={"sudden_death": "either", "maps": ["default"]}),
-    ],
+    "scenarios": [top(scenarios={"maps": ["default"]})],
     "scenario_episodes": [challenger(scenario_episodes=10)],
-    "lava_delay_sec": [challenger(lava_delay_sec=20)],
 }
 """Changes to each recipe setting, by the lineup spec field that holds it."""
 
@@ -173,7 +168,6 @@ SAME: dict[str, Change] = {
         opponent_sampling={"latest": 0.5},
         max_episode_steps=750,
         scenario_episodes=20,
-        lava_delay_sec=None,
     ),
     "a default left out": lambda v: v["challenger"]["learning_rate"].pop("floor"),
     "keys reordered": reordered,

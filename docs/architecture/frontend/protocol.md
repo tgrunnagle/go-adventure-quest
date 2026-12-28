@@ -18,14 +18,12 @@ Axios instance with 5s timeout. Base URL from `window.APP_CONFIG.BACKEND_API_URL
 | Function | Endpoint | Request | Response |
 |----------|----------|---------|----------|
 | `getMaps()` | GET `/api/maps` | - | `{maps: [{type, name, theme, layout, canvas_size_x, canvas_size_y}]}` ([HTTP API](../backend/http-api.md#http-api)); returns `maps` |
-| `createGame()` | POST `/api/createGame` | `{playerName, roomName, mapType, roundsToWin, mapRotation, suddenDeath, disabledFeatures?}`; `disabledFeatures` only when an optional feature is off | `{success, roomId, playerId, playerToken, roomCode, roomName, roomPassword, canvasSizeX, canvasSizeY}`, or `{success, error}` (see Creating and joining under [HTTP API](../backend/http-api.md#http-api)) |
+| `createGame()` | POST `/api/createGame` | `{playerName, roomName, mapType}` | `{success, roomId, playerId, playerToken, roomCode, roomName, roomPassword, canvasSizeX, canvasSizeY}`, or `{success, error}` (see Creating and joining under [HTTP API](../backend/http-api.md#http-api)) |
 | `joinGame()` | POST `/api/joinGame` | `{playerName, roomCode, roomPassword, isSpectator}` | `{success, roomId, playerId, playerToken, roomCode, isSpectator, canvasSizeX, canvasSizeY, trainingMode?, tickMultiplier?, maxGameDurationSec?, maxKills?}`, or `{success, isSpectator, error}` (`isSpectator` false) (see Creating and joining under [HTTP API](../backend/http-api.md#http-api)) |
 | `listBots(roomId, playerToken)` | GET `/api/rooms/{id}/bots` | `X-Player-Token` | `{success, bots: [{botId, playerName}]}`; returns `bots` |
 | `addBot(roomId, playerToken, bot)` | POST `/api/rooms/{id}/bots` | `X-Player-Token`, `{difficulty, playerName}`, with `easy`, `medium` or `hard` | `{success, botId}` |
 | `removeBot(roomId, playerToken, botId)` | DELETE `/api/rooms/{id}/bots/{botId}` | `X-Player-Token` | `{success}` |
-| `changeSettings(roomId, playerToken, settings)` | PUT `/api/rooms/{id}/settings` | `X-Player-Token`, the whole settings as a full update carries them, and `mapType?` to choose a new map | `{success}` |
-| `pauseMatch(roomId, playerToken)` | POST `/api/rooms/{id}/pause` | `X-Player-Token` | `{success}` |
-| `resumeMatch(roomId, playerToken)` | POST `/api/rooms/{id}/resume` | `X-Player-Token` | `{success}` |
+| `changeSettings(roomId, playerToken, settings)` | PUT `/api/rooms/{id}/settings` | `X-Player-Token`, `{roomName}` | `{success}` |
 
 ## WebSocket Communication
 
@@ -67,7 +65,7 @@ takes the connection to the pod that holds the room (see
 | Type | Purpose |
 |------|---------|
 | `RejoinGameResponse` | Auth confirmation, room and player info, and the theme (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)); payload in [WebSocket protocol](../backend/websocket.md#websocket-protocol) |
-| `GameState` | Object states + events + training info or match, numbered by `seq` (see [Order of updates](#order-of-updates)). A full update also carries `mapTheme` (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)). Also carries `simTimeMs`, which times the countdown of a round (see [Match score](effects.md#match-score-matchscorejs)) and the lava (see [Lava](effects.md#lava-lavajs)) |
+| `GameState` | Object states + events + training info, numbered by `seq` (see [Order of updates](#order-of-updates)). A full update also carries `mapTheme` (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)). Also carries `simTimeMs`, which times the calls of the kill feed (see [Kill feed](effects.md#kill-feed-killfeedjs)) |
 | `Spectators` | `{seq, spectators}`, the names of the room's spectators and the number of this list ([WebSocket protocol](../backend/websocket.md#websocket-protocol)) |
 | `ExitGameResponse` | Exit confirmation |
 | `ErrorMessage` | `{message}`, such as "Room not found", which the page shows through `onError` until a successful rejoin clears it (`handleErrorMessage()`; see [WebSocket protocol](../backend/websocket.md#websocket-protocol)) |
@@ -84,22 +82,19 @@ read the states. `GameStateManager` never goes back to an older state:
 - A full update says something about every object: one it leaves out is gone. So neither a removed
   object nor one missing from a newer full update comes back, and an older full update does not
   remove an object a newer message added.
-- The theme follows the newest full update that carried `mapTheme`, so a late full update of a map
-  the room has left changes neither the blocks nor the theme.
+- The theme follows the newest full update that carried `mapTheme`, so a late full update changes
+  neither the blocks nor the theme.
 - The game master follows the newest full update, which carries `gameMasterId` and `gameMasterName`
   unless the room has none (see [GamePage](react-app.md#gamepage-pagesgamepagejs)).
 - Whether this person spectates follows the newest full update too: it does while that has no player
   object with its ID. After a lost connection the page keeps the role until the next one.
 - `Spectators` lists have a `seq` of their own, and one older than the list shown is ignored.
-- `trainingInfo` and `match` each follow the newest message that carried them. A full update without
-  `match`, not older than the match shown, means the room switched to free play: the client drops
-  `match` and what hangs on it (the lava, the countdown, the replay and the kill calls).
-- `settings` and `pendingSettings` follow the newest full update; an older one is ignored. A full
-  update without them sets them to null.
+- `trainingInfo` follows the newest message that carried it.
+- `settings` follows the newest full update; an older one is ignored. A full update without it, as
+  in a training room, sets it to null.
 - A successful `RejoinGameResponse` and `reset()` start over (`startUpdateOrder()`), since another
-  room counts from 1 again. They also drop `match`, the settings and pending settings, the lava, the
-  countdown, the pictures for a replay and the kill calls: the next room may be in free play, and
-  has none. The server sends no update of the room before after that response.
+  room counts from 1 again. They also drop the settings and the kill calls. The server sends no
+  update of the room before after that response.
 - A message without `seq` always applies.
 
 `objectSeqs` holds the `seq` of the newest message about an object only until a newer full update

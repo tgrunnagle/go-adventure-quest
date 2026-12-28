@@ -70,7 +70,7 @@ func ResolveStomps(roomID string, roomObjects []GameObject) ([]*PlayerGameObject
 	var events []*GameEvent
 	for _, player := range players {
 		if killer := killers[player]; killer != nil {
-			events = append(events, player.dieAndDropArrow(roomID, killer.GetID(), "")...)
+			events = append(events, player.dieAndDropArrow(roomID, killer.GetID())...)
 			killer.countStompKill()
 			changed = append(changed, player)
 		}
@@ -194,11 +194,10 @@ func (p *PlayerGameObject) stompPosition() *stompCheckpoint {
 	return &stompCheckpoint{x: x, y: y, at: at.(time.Time)}
 }
 
-// dieAndDropArrow kills the player by a stomp or the lava, and returns the events that
-// raises, where the one of the death names cause unless that is empty. It drops one of its arrows
-// if it has any. An arrow that kills is used up and the dropped one replaces it; the others use up
-// none, so the dropped one comes out of the player's own count.
-func (p *PlayerGameObject) dieAndDropArrow(roomID, killerID, cause string) []*GameEvent {
+// dieAndDropArrow kills the player by a stomp, and returns the events that raises. It drops one of
+// its arrows if it has any. An arrow that kills is used up and the dropped one replaces it; a stomp
+// uses up none, so the dropped one comes out of the player's own count.
+func (p *PlayerGameObject) dieAndDropArrow(roomID, killerID string) []*GameEvent {
 	p.eventMutex.Lock()
 	defer p.eventMutex.Unlock()
 
@@ -210,7 +209,7 @@ func (p *PlayerGameObject) dieAndDropArrow(roomID, killerID, cause string) []*Ga
 		p.SetState(constants.StateArrowCount, arrowCount.(int)-1)
 	}
 	p.handleDeath()
-	return append(events, p.diedEvent(roomID, killerID, cause, x, y))
+	return append(events, p.diedEvent(roomID, killerID, x, y))
 }
 
 // bounce sends the player up after a stomp. That counts as a landing: it gets its air moves back,

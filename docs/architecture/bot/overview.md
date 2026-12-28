@@ -47,8 +47,8 @@ bot2/src/bot/
 │   └── model_opponent.py   # ModelOpponent: a registry model as the opponent
 ├── models/                 # Pydantic data models for game state
 │   ├── base.py             # Point and BaseObjectState, the base of the object models
-│   ├── room_settings.py    # RoomSettings: the maps and settings a run's rooms are created with
-│   └── scenarios.py        # MAP_TYPES, ScenarioSpec, ScenarioDeck: the scenarios rooms switch between
+│   ├── room_settings.py    # RoomSettings: the maps a run's rooms are created with
+│   └── scenarios.py        # MAP_TYPES, ScenarioSpec, ScenarioDeck: the scenarios rooms draw
 ├── observation/            # State-to-observation conversion
 │   ├── egocentric.py       # EgocentricObservationBuilder: the observation
 │   ├── input_groups.py     # The groups of inputs the hiding test hides
@@ -202,7 +202,7 @@ until the lineage ends:
 | Parameter | Value | Location |
 |-----------|-------|----------|
 | Tick rate | 50 Hz | [constants.py](../../../bot2/src/bot/models/constants.py) |
-| Observation size | 295 dims, derived from `EgocentricObservationConfig` | [egocentric.py](../../../bot2/src/bot/observation/egocentric.py) |
+| Observation size | 293 dims, derived from `EgocentricObservationConfig` | [egocentric.py](../../../bot2/src/bot/observation/egocentric.py) |
 | Action space | `MultiDiscrete([3, 2, 2, 2, 3, 16])` | [controls.py](../../../bot2/src/bot/controls.py) |
 | Room size | 800×600 px on every shipped map (40×30 cells of 20 px), read from the game state's canvas size; the 800×800 of `ROOM_SIZE_PIXELS_X/Y` only mirrors the server's click and arrow bound | [Maps](../backend/maps.md), [constants.py](../../../bot2/src/bot/models/constants.py) |
 | Ticks per step | 4 (80 ms of sim time) | [constants.py](../../../bot2/src/bot/models/constants.py) |
@@ -217,8 +217,8 @@ until the lineage ends:
 | Clip range (ε) | 0.2 | [ppo_config.py](../../../bot2/src/bot/config/ppo_config.py) |
 | Num environments | 4 | [orchestrator_config.py](../../../bot2/src/bot/training/orchestrator_config.py) |
 | Episode termination (training and evaluation) | One life in 1v1 (first death on either side); last one standing in free-for-alls; a lineup, a gate cell or a hiding test can play to a [kill target](termination.md#termination-gymterminationpy) | [termination.py](../../../bot2/src/bot/gym/termination.py) |
-| Room settings | The `default` map, no sudden death; room i plays `map_types[i % len(map_types)]` | [room_settings.py](../../../bot2/src/bot/models/room_settings.py) |
-| Scenarios | Every map, sudden death `either`; a room takes a new card every `scenario_episodes` 20 of its episodes | [scenarios.py](../../../bot2/src/bot/models/scenarios.py) |
+| Room settings | The `default` map; room i plays `map_types[i % len(map_types)]` | [room_settings.py](../../../bot2/src/bot/models/room_settings.py) |
+| Scenarios | Every map; a room takes a new card every `scenario_episodes` 20 of its episodes | [scenarios.py](../../../bot2/src/bot/models/scenarios.py) |
 | Self-play snapshot interval | 500,000 env steps | [orchestrator_config.py](../../../bot2/src/bot/training/orchestrator_config.py) |
 | Self-play opponents | latest 50%, earlier 30%, rule-based 20% | [orchestrator_config.py](../../../bot2/src/bot/training/orchestrator_config.py) |
 | Opponent stage | `stationary` | [orchestrator_config.py](../../../bot2/src/bot/training/orchestrator_config.py) |

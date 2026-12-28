@@ -34,7 +34,7 @@ from multiprocessing.connection import Connection
 from typing import Any
 
 from bot.models.room_settings import RoomSettings
-from bot.models.scenarios import DEFAULT_SCENARIO_EPISODES, ScenarioSettings
+from bot.models.scenarios import DEFAULT_SCENARIO_EPISODES, ScenarioSpec
 from bot.training.lineups.numpy_policy import NumpyPolicy, PolicyWeights
 from bot.training.lineups.seats import (
     RULE_BASED,
@@ -75,7 +75,7 @@ class WorkerEnvSpec:
     termination_config: Any
     reward_config: Any
     room_settings: RoomSettings = field(default_factory=RoomSettings)
-    scenarios: ScenarioSettings | None = None
+    scenarios: ScenarioSpec | None = None
     scenario_episodes: int = DEFAULT_SCENARIO_EPISODES
     teammate: Any | None = None
 
@@ -147,7 +147,7 @@ class WorkerConfig:
     decision_ticks: dict[str, int]
     pool: PoolState
     room_settings: RoomSettings = field(default_factory=RoomSettings)
-    scenarios: ScenarioSettings | None = None
+    scenarios: ScenarioSpec | None = None
     scenario_episodes: int = DEFAULT_SCENARIO_EPISODES
     env_factory: Callable[[WorkerEnvSpec], Any] = field(default=stepped_env)
     teammates: tuple[tuple[str, ...], ...] = ()

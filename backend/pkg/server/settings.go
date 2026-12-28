@@ -1,142 +1,15 @@
 package server
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
-	"reflect"
-	"slices"
 	"strings"
 	"unicode/utf8"
-
-	"go-ws-server/pkg/server/types"
 )
-
-// The names of the optional features: the features that a room's settings can turn off. They
-// are published in requests and updates, so a name is never reused.
-const (
-	// FeatureAwards off: the match carries no awards at match_over
-	FeatureAwards = "awards"
-)
-
-// optionalFeature is an optional feature, with whether only a match room has it.
-type optionalFeature struct {
-	name      string
-	matchOnly bool
-}
-
-// optionalFeatures are the optional features.
-var optionalFeatures = []optionalFeature{
-	{FeatureAwards, true},
-}
-
-// validateDisabledFeatures checks the optional features that a request to create a game turns
-// off. An empty list is the same as none. A training room takes none, except a stepped room, which
-// takes those that are not match only.
-func validateDisabledFeatures(req *CreateGameHTTPRequest) error {
-	if len(req.DisabledFeatures) == 0 {
-		return nil
-	}
-	if req.TrainingMode && !req.Stepped {
-		return errors.New("disabledFeatures cannot be combined with trainingMode")
-	}
-	for i, name := range req.DisabledFeatures {
-		feature := slices.IndexFunc(optionalFeatures, func(f optionalFeature) bool { return f.name == name })
-		if feature < 0 {
-			return fmt.Errorf("disabledFeatures has an unknown feature %q", name)
-		}
-		if slices.Contains(req.DisabledFeatures[:i], name) {
-			return fmt.Errorf("disabledFeatures has the feature %q more than once", name)
-		}
-		if optionalFeatures[feature].matchOnly && req.RoundsToWin == 0 {
-			return fmt.Errorf("disabledFeatures has %q, which requires roundsToWin", name)
-		}
-	}
-	return nil
-}
-
-// newRoomSettings returns the settings of a room built with config, written as a request to
-// create it would write them.
-func newRoomSettings(config *roomConfig) *types.RoomSettings {
-	settings := &types.RoomSettings{
-		RoundsToWin: config.roundsToWin,
-		MapRotation: config.mapRotation,
-		SuddenDeath: config.suddenDeath,
-	}
-	if len(config.disabledFeatures) > 0 {
-		settings.DisabledFeatures = slices.Sorted(slices.Values(config.disabledFeatures))
-	}
-	return settings
-}
-
-// cloneSettings returns a copy of settings, or nil for nil, that shares nothing with them, so
-// that an update keeps the settings it was read with.
-func cloneSettings(settings *types.RoomSettings) *types.RoomSettings {
-	if settings == nil {
-		return nil
-	}
-	clone := *settings
-	clone.DisabledFeatures = slices.Clone(settings.DisabledFeatures)
-	return &clone
-}
-
-// featureOff reports whether the room's settings turn an optional feature off. A training room
-// has every feature on. The caller must hold simLock.
-func (r *GameRoom) featureOff(name string) bool {
-	return r.settings != nil && slices.Contains(r.settings.DisabledFeatures, name)
-}
 
 // errNotGameMaster is the error of a request of the game master from a player that is not the
 // game master, as the role may have passed since the request was let in.
 var errNotGameMaster = errors.New("not the game master")
-
-// roomConflict is the error of a change of settings, a pause or a resume that the state of the
-// room refuses, not a fault of the request. Its text is the error the client gets.
-type roomConflict string
-
-func (c roomConflict) Error() string { return string(c) }
-
-// errNoSettings is the error for a training room, which has no settings
-const errNoSettings roomConflict = "A training room has no settings"
-
-// validateSettings checks settings that a request to change the room's settings asks for, as a
-// request to create a game would check them, and the map they choose. It reads only what is set
-// during construction, so it needs no lock.
-func (r *GameRoom) validateSettings(settings *types.RoomSettings) error {
-	req := settingsRequest(settings)
-	if err := cmp.Or(validateRounds(req), validateDisabledFeatures(req)); err != nil {
-		return err
-	}
-	if settings.MapType != "" && r.mapOfType(settings.MapType) == nil {
-		return fmt.Errorf("unknown mapType %q", settings.MapType)
-	}
-	return nil
-}
-
-// settingsRequest returns the request to create a game that asks for settings.
-func settingsRequest(settings *types.RoomSettings) *CreateGameHTTPRequest {
-	return &CreateGameHTTPRequest{
-		RoundsToWin:      settings.RoundsToWin,
-		MapRotation:      settings.MapRotation,
-		SuddenDeath:      settings.SuddenDeath,
-		DisabledFeatures: settings.DisabledFeatures,
-	}
-}
-
-// normalizeSettings returns valid settings written as a full update writes them, so that two
-// that ask for the same are equal. It keeps roomName and mapType as they are.
-func normalizeSettings(settings *types.RoomSettings) *types.RoomSettings {
-	req := settingsRequest(settings)
-	normalized := newRoomSettings(&roomConfig{
-		roundsToWin:      req.RoundsToWin,
-		mapRotation:      req.MapRotation,
-		suddenDeath:      req.SuddenDeath,
-		disabledFeatures: req.DisabledFeatures,
-	})
-	normalized.RoomName = settings.RoomName
-	normalized.MapType = settings.MapType
-	return normalized
-}
 
 // MaxRoomNameLength is the most characters a room name may have, as many as a player name.
 const MaxRoomNameLength = MaxPlayerNameLength
@@ -160,152 +33,17 @@ func (r *GameRoom) RoomName() string {
 	return r.name
 }
 
-// changeSettings makes settings, which must be valid and normalized, the room's settings for the
-// player with the ID given, and reports whether anything changed: the name, the settings in effect
-// or those that wait. Only the game master may change them. In free play, and in a match room in
-// waiting or paused, they are in effect at once, and any change that waited is dropped. In any other
-// phase of a match room they wait for the next round (see applyPendingSettings), where a second
-// change replaces the one that waits, and one that equals the settings in effect drops it. A
-// roomName renames the room in every phase, at once, and an empty one keeps its name. The check of
-// the game master and of the phase and the change are one hold of simLock, so neither the role nor
-// the phase can change in between.
-func (r *GameRoom) changeSettings(playerID string, settings *types.RoomSettings) (bool, error) {
+// rename gives the room a name, which must be valid, for the player with the ID given, and reports
+// whether that changed it. Only the game master may do so. The check of the game master and the
+// change are one hold of simLock.
+func (r *GameRoom) rename(playerID string, name string) (bool, error) {
 	r.simLock.Lock()
 	defer r.simLock.Unlock()
 
 	if r.GameMasterID() != playerID {
 		return false, errNotGameMaster
 	}
-	if r.settings == nil {
-		return false, errNoSettings
-	}
-	// The room keeps its name apart from its settings, since a training room has a name too. rest
-	// is the settings without the name, so that the comparisons and applySettings see only the
-	// other settings
-	name := cmp.Or(settings.RoomName, r.name)
-	renamed := name != r.name
+	changed := name != r.name
 	r.name = name
-	rest := *settings
-	rest.RoomName = ""
-	if !r.changesAtOnce() {
-		// The map that waits goes with the settings that wait
-		return r.setPendingSettings(&rest) || renamed, nil
-	}
-	mapType := rest.MapType
-	rest.MapType = ""
-	changed := r.pendingSettings != nil
-	r.pendingSettings = nil
-	// The map comes first: a switch to a match then starts its round 1 countdown on it, with the
-	// players held, and a switch to free play stays on it
-	if mapType != "" {
-		r.chooseMap(r.mapOfType(mapType))
-		changed = true
-	}
-	if !reflect.DeepEqual(&rest, r.settings) {
-		r.applySettings(&rest)
-		changed = true
-	}
-	return changed || renamed, nil
-}
-
-// changesAtOnce reports whether a change of settings is in effect at once: in free play, and in a
-// match room in waiting or paused, where no round is on or about to start. The caller must hold
-// simLock.
-func (r *GameRoom) changesAtOnce() bool {
-	m := r.match
-	return m == nil || m.phase == types.MatchPhaseWaiting || m.phase == types.MatchPhasePaused
-}
-
-// setPendingSettings makes settings, with the map they choose if any, those that wait for the next
-// round, in place of any that wait, or drops those that wait when settings equal the settings in
-// effect and choose no map, and reports whether that changed what waits. The caller must hold
-// simLock.
-func (r *GameRoom) setPendingSettings(settings *types.RoomSettings) bool {
-	if reflect.DeepEqual(settings, r.settings) {
-		changed := r.pendingSettings != nil
-		r.pendingSettings = nil
-		return changed
-	}
-	if reflect.DeepEqual(settings, r.pendingSettings) {
-		return false
-	}
-	r.pendingSettings = settings
-	return true
-}
-
-// applyPendingSettings puts the settings that wait for the next round in effect, if any wait. The
-// next round is the end of the wait of round_over or match_over: it runs before startRound() and
-// before endMatchOver() starts a new match or enters waiting, and so before startMatch() clears
-// the wins. A pause keeps them, and its end applies them, as the end of
-// match_over. A map that waits becomes the next round's, in place of one that rotation would draw;
-// if the settings end the match (a switch to free play), the room is put on it at once. The next
-// update is a full one, so that every player sees that nothing waits any more. The caller must hold simLock.
-func (r *GameRoom) applyPendingSettings() {
-	pending := r.pendingSettings
-	if pending == nil {
-		return
-	}
-	r.pendingSettings = nil
-	r.fullUpdateOwed = true
-	settings := *pending
-	settings.MapType = ""
-	if !reflect.DeepEqual(&settings, r.settings) {
-		r.applySettings(&settings)
-	}
-	if pending.MapType == "" {
-		return
-	}
-	// After the settings, as a switch to free play ends the match and its next round
-	if next := r.mapOfType(pending.MapType); r.match == nil {
-		r.chooseMap(next)
-	} else {
-		r.nextRoundMap = next
-	}
-}
-
-// applySettings puts settings in place of the room's, in effect at once: every check of an optional
-// feature reads them, and the match takes its count of wins and sudden death from them. A new count
-// keeps the wins, so the next round win whose winner then has at least that many wins the match.
-// roundsToWin above 0 in free play starts a match, and 0 in a match room ends it (see
-// startMatchMode and endMatchMode). The caller must hold simLock.
-func (r *GameRoom) applySettings(settings *types.RoomSettings) {
-	r.settings = settings
-	switch m := r.match; {
-	case m == nil && settings.RoundsToWin > 0:
-		r.startMatchMode(settings)
-	case m != nil && settings.RoundsToWin == 0:
-		r.endMatchMode()
-	case m != nil:
-		m.roundsToWin = settings.RoundsToWin
-		m.suddenDeath = settings.SuddenDeath
-	}
-}
-
-// startMatchMode switches a room in free play to matches by settings: the scores and the stats
-// start at 0, and with two players the countdown of round 1 starts at once, else the room waits for
-// a second player. The caller must hold simLock, and not LockObject.
-func (r *GameRoom) startMatchMode(settings *types.RoomSettings) {
-	now := r.clock.Now()
-	r.match = newMatch(settings.RoundsToWin, settings.SuddenDeath)
-	r.match.enter(types.MatchPhaseWaiting, now)
-	r.matchRoom.Store(true)
-	r.nextRoundMap = nil
-	r.LockObject.Lock()
-	r.clearPlayerStats()
-	r.LockObject.Unlock()
-	if len(r.playerObjects()) >= matchMinPlayers {
-		r.startMatch(now)
-	}
-}
-
-// endMatchMode switches a match room to free play: the match ends with its scores, and every player
-// is placed, alive, at a spawn location, and respawns from then on as in free play. It comes in
-// waiting or paused, or at the next round, never during a round. The next update is a full one,
-// without match. The caller must hold simLock.
-func (r *GameRoom) endMatchMode() {
-	r.match = nil
-	r.matchRoom.Store(false)
-	r.nextRoundMap = nil
-	r.restartPlayers()
-	r.fullUpdateOwed = true
+	return changed, nil
 }

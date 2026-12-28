@@ -1,7 +1,7 @@
 # Balance evaluation
 
 > **Covers**: The balance evaluation: the easy, medium and hard champions playing each other, the
-> pairings, live-round scoring, verdicts, signals, recommendations, the balance config, `bot model
+> pairings, last-one-standing scoring, verdicts, signals, recommendations, the balance config, `bot model
 > balance` and its report.
 >
 > **Code**:
@@ -53,12 +53,12 @@ Both halves get the same seeds, so they play the same scenarios. Each bot plays 
 `ticks_per_step`) and as the opponent (`fixed_model_opponent`). Rooms are named `Balance_*` and
 closed after each map.
 
-**Scoring.** An episode is scored as a live round ([Matches](../backend/matches.md#matches)): it
-goes to the bot alive when the other died, whatever killed it, lava included. Both dying in one
+**Scoring.** An episode is scored as last one standing: it goes to the bot alive when the
+other died, whatever killed it. Both dying in one
 server step, and the step limit, are draws. The rooms end episodes with
 `TerminationConfig.last_one_standing(1, max_episode_steps)`, which judges all but the trade, and a
 trade (`PolicyEvaluation.trades`) counts as a draw (`survivor_counts`). The champion gate's 1v1
-cells judge differently (a trade is a loss for the agent and an opponent's death in the lava a draw),
+cells judge differently (a trade is a loss for the agent and an opponent's uncredited death a draw),
 which would make the rate depend on which bot is the agent. The harder bot's wins are its wins as
 the agent plus the easier bot's losses as the agent; its rate is its decisive win rate over both
 halves (`PairingResult`).

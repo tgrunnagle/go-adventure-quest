@@ -270,9 +270,7 @@ class TestSteppedEnvFactory:
         config = make_config(tmp_path)
         config.game_config = TrainingGameConfig(
             room_name="T",
-            map_types=["hourglass", "default"],
-            sudden_death=True,
-            lava_delay_sec=10,
+            map_types=["cavern", "default"],
         )
         spec = EnvSpec(
             role=role, num_envs=2, seed=3, max_episode_steps=750, opponent="stationary"
@@ -280,7 +278,7 @@ class TestSteppedEnvFactory:
         env = stepped_env_factory(config, spec)
         assert isinstance(env, SteppedVecEnv)
         assert env.room_settings == config.game_config.room_settings
-        assert env.room_settings.maps == ("hourglass", "default")
+        assert env.room_settings.maps == ("cavern", "default")
         env.close()
 
 

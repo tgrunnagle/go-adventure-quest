@@ -2,8 +2,6 @@ import GameStateManager from './GameStateManager.js';
 import { Constants } from './Constants.js';
 import { shouldSendAim } from './Aim.js';
 import { findPad, readPad } from './Gamepad.js';
-import { PAUSE_KEY, pauseKeyAction } from './Pause.js';
-import { isRoundStart } from './MatchScore.js';
 import { sprites } from './Sprites.js';
 import { drawMapPreview } from './MapPreview.js';
 
@@ -14,8 +12,7 @@ const defaultOptions = () => {
     onGameInfoChange: null,
     onGameMasterChange: null,
     onSpectatorChange: null,
-    onRoomStateChange: null,
-    onPauseKey: null,
+    onSettingsChange: null,
     onMutedChange: null,
     onError: null,
   };
@@ -23,9 +20,6 @@ const defaultOptions = () => {
 
 // How long after a connection dropped the client tries to get it back
 const RECONNECT_DELAY_MS = 2000;
-
-// The room state of no room: no settings, none that wait, no match
-const NO_ROOM_STATE = Object.freeze({ settings: null, pendingSettings: null, phase: null });
 
 // What can hold a key down. The server holds one state per key, whichever device it is from
 const KEYBOARD = 'keyboard';
@@ -38,7 +32,7 @@ const gameKey = (e) => {
 }
 
 // Whether a key press goes to a field that takes text, where it is typed rather than played
-const isTextField = (target) => Boolean(target?.closest?.('input:not([type="checkbox"]), textarea'));
+const isTextField = (target) => Boolean(target?.closest?.('input, textarea'));
 
 // Whether a click is in a window over the page, such as the window of settings, whose buttons may
 // lie over the room: it is the window's, not a shot or a catch
@@ -68,10 +62,8 @@ class Game {
     this.gameMaster = null;
     // Whether this person spectates, from the newest full update, or null before the first one
     this.isSpectator = null;
-    // The room's settings from the newest full update, those that wait for the next round and the
-    // phase of its match, as { settings, pendingSettings, phase }, each null without one, as in a
-    // training room, while nothing waits and in free play
-    this.roomState = NO_ROOM_STATE;
+    // The room's settings from the newest full update, or null without any, as in a training room
+    this.settings = null;
     // The held keys, in the order they were pressed: key -> Set of the devices that hold it
     this.keysPressed = new Map();
     // What the controller did in the last frame (see readPad in Gamepad.js), null while it is not read
@@ -161,11 +153,10 @@ class Game {
       this.options.onSpectatorChange = callbacks.onSpectatorChange;
       this.options.onSpectatorChange(this.isSpectator);
     }
-    if (callbacks.onRoomStateChange) {
-      this.options.onRoomStateChange = callbacks.onRoomStateChange;
-      this.options.onRoomStateChange(this.roomState);
+    if (callbacks.onSettingsChange) {
+      this.options.onSettingsChange = callbacks.onSettingsChange;
+      this.options.onSettingsChange(this.settings);
     }
-    if (callbacks.onPauseKey) this.options.onPauseKey = callbacks.onPauseKey;
     if (callbacks.onMutedChange) this.options.onMutedChange = callbacks.onMutedChange;
     if (callbacks.onError) this.options.onError = callbacks.onError;
 
@@ -227,7 +218,7 @@ class Game {
     this.roomInfo = null;
     this.setGameMaster(null);
     this.setIsSpectator(null);
-    this.setRoomState(NO_ROOM_STATE);
+    this.setSettings(null);
     this.keysPressed.clear();
     this.padState = null;
     this.mousePosition = null;
@@ -414,7 +405,6 @@ class Game {
   }
 
   handleGameStateUpdate(payload) {
-    const previousMatch = this.gameStateManager.match;
     // Only a full update says who the game master is and holds every player, and one older than the
     // last full update applied may be out of date
     const isNewestFullUpdate = payload.fullUpdate && !(payload.seq < this.gameStateManager.fullUpdateSeq);
@@ -424,25 +414,18 @@ class Game {
       this.setGameMaster(id ? { id, name: payload.gameMasterName ?? '', isYou: id === this.playerInfo?.playerId } : null);
       this.setIsSpectator(!(this.playerInfo?.playerId in (payload.objectStates ?? {})));
     }
-    if (isRoundStart(previousMatch, this.gameStateManager.match)) this.resendMoveKeys();
-    const { settings, pendingSettings, match } = this.gameStateManager;
-    this.setRoomState({ settings, pendingSettings, phase: match?.phase ?? null });
+    this.setSettings(this.gameStateManager.settings);
   }
 
-  // Sets the room's settings, those that wait and the phase of its match, and tells the page if
-  // any changed
-  setRoomState(roomState) {
-    const same = roomState.phase === this.roomState.phase
-      && JSON.stringify(roomState.settings) === JSON.stringify(this.roomState.settings)
-      && JSON.stringify(roomState.pendingSettings) === JSON.stringify(this.roomState.pendingSettings);
-    if (same) return;
-    this.roomState = roomState;
-    if (this.options.onRoomStateChange) this.options.onRoomStateChange(roomState);
+  // Sets the room's settings, and tells the page if they changed
+  setSettings(settings) {
+    if (JSON.stringify(settings) === JSON.stringify(this.settings)) return;
+    this.settings = settings;
+    if (this.options.onSettingsChange) this.options.onSettingsChange(settings);
   }
 
   // Sets who the game master is, and tells the page if that changed
   setGameMaster(gameMaster) {
-    this.gameStateManager.isGameMaster = Boolean(gameMaster?.isYou);
     const same = gameMaster === this.gameMaster || (gameMaster && this.gameMaster
       && gameMaster.id === this.gameMaster.id && gameMaster.name === this.gameMaster.name && gameMaster.isYou === this.gameMaster.isYou);
     if (same) return;
@@ -515,7 +498,6 @@ class Game {
 
   handleKeyDown(e) {
     if (this.isMuteKey(e)) this.toggleMuted();
-    if (this.isPauseKey(e)) this.pressPauseKey();
 
     const key = gameKey(e);
     // The browser's Back button leaves the game without a cleanup, and the keys
@@ -534,19 +516,6 @@ class Game {
       this.sendDirection(now, { immediately: true });
     }
     this.pressKey(key, KEYBOARD);
-  }
-
-  // Whether a key press means to pause or resume, as with isMuteKey. A checkbox of the window of
-  // settings does not take the key, so that O resumes from it too
-  isPauseKey(e) {
-    return e.key.toUpperCase() === PAUSE_KEY && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey
-      && Boolean(this.canvas?.isConnected) && !e.target?.closest?.('input:not([type="checkbox"]), select, textarea');
-  }
-
-  // Tells the page to pause or resume, if the game master may now. O does nothing for anybody else
-  pressPauseKey() {
-    const action = pauseKeyAction(this.gameStateManager.match, this.gameStateManager.isGameMaster);
-    if (action && this.options.onPauseKey) this.options.onPauseKey(action);
   }
 
   handleKeyUp(e) {
@@ -586,9 +555,9 @@ class Game {
     [...this.keysPressed.keys()].forEach(key => this.releaseKey(key, device));
   }
 
-  // The server forgets the held keys when it places the players for a round, and when a
-  // player rejoins. Only the keys to walk are pressed again, in the order they were
-  // pressed: W, S and Space act when they are pressed, not while they are held.
+  // The server forgets the held keys when a player rejoins. Only the keys to walk are
+  // pressed again, in the order they were pressed: W, S and Space act when they are
+  // pressed, not while they are held.
   resendMoveKeys() {
     [...this.keysPressed.keys()]
       .filter(key => key === 'A' || key === 'D')

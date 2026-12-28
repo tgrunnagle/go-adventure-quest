@@ -54,7 +54,7 @@ class TestBalanceIntegration:
         config = tmp_path / "balance.yaml"
         config.write_text(
             "episodes: 4\n"
-            "scenarios: {maps: [default, hourglass]}\n"
+            "scenarios: {maps: [default]}\n"
             "num_envs: 2\n"
             "max_episode_steps: 40\n"
         )

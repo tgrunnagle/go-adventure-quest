@@ -24,10 +24,8 @@ game_config:
   room_name: "Training"               # Room name prefix
   map_type: "default"                 # Map of every room; or map_types (not both)
   # Room settings: what training and every evaluation's rooms are created with.
-  # Each left out keeps the default room: the default map, no lava.
-  # map_types: [keep, default]        # Maps spread over the rooms: room i plays map_types[i % len]
-  # sudden_death: true                # Lava rises in every episode
-  # lava_delay_sec: 40                # Seconds after each reset the lava begins to rise, 0 to 60; needs sudden_death
+  # Left out, every room plays the default map.
+  # map_types: [default]              # Maps spread over the rooms: room i plays map_types[i % len]
   max_game_duration_sec: 60           # Episode limit in sim time (750 server steps at 4 ticks per step); reaching it is a draw
   disable_respawn_timer: true         # Instant respawn for training
 

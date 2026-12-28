@@ -174,8 +174,8 @@ func TestHandleCreateGame_Stepped_Validation(t *testing.T) {
 			if !room.IsStepped() || room.tickStopChan != nil {
 				t.Errorf("room stepped = %v, tick loop running = %v; want a stepped room with no tick loop", room.IsStepped(), room.tickStopChan != nil)
 			}
-			if room.teams != tt.teams || room.match != nil {
-				t.Errorf("room teams = %v, match = %v; want teams %v and no match", room.teams, room.match, tt.teams)
+			if room.teams != tt.teams {
+				t.Errorf("room teams = %v, want %v", room.teams, tt.teams)
 			}
 			// The creator of a room with teams is on team 1
 			wantTeams := map[string]int{resp.PlayerID: game_objects.NoTeam}

@@ -12,7 +12,7 @@ both sides: the harder bot is the agent in half the episodes and the easier bot 
 the other half, on the same scenarios, dealt and seeded as the champion gate deals
 a cell's (`play_over_maps`). Each bot plays at its own decision interval.
 
-An episode is scored as a live round: it goes to the bot alive when the other
+An episode is scored as last one standing: it goes to the bot alive when the other
 died, whatever killed it. Both dying in one server step, and the step limit, are
 draws.
 
@@ -139,7 +139,7 @@ class BalanceConfig(BaseModel):
             play at their default targets (0.75, 0.75 and 0.90)
         tolerance: Half the width of each band
         episodes: Episodes per pairing, half from each side; even, at least 2
-        scenarios: The maps and switches the pairings play (`ScenarioSpec`)
+        scenarios: The maps the pairings play (`ScenarioSpec`)
         num_envs: Rooms each map's eval env plays at once
         max_episode_steps: Server steps before an episode is a draw
         ticks_per_step: 20 ms ticks per server step of the rooms; every model
@@ -388,7 +388,8 @@ class SidePlayer(Protocol):
 
 @dataclass(frozen=True)
 class SideCounts:
-    """One side's episodes, from its agent's view, scored as live rounds."""
+    """One side's episodes, from its agent's view, scored as last one
+    standing."""
 
     wins: int
     losses: int

@@ -195,7 +195,6 @@ func TestHandleJoinGame_Team(t *testing.T) {
 		return resp
 	}
 	rooms := map[string]CreateGameHTTPResponse{
-		"match":         createIn(CreateGameHTTPRequest{RoundsToWin: 3}),
 		"free play":     createIn(CreateGameHTTPRequest{}),
 		"stepped":       createIn(CreateGameHTTPRequest{TrainingMode: true, Stepped: true}),
 		"stepped teams": createIn(CreateGameHTTPRequest{TrainingMode: true, Stepped: true, Teams: true}),
@@ -210,15 +209,14 @@ func TestHandleJoinGame_Team(t *testing.T) {
 		status    int
 		wantError string
 	}{
-		{name: "team 1 in a match room", room: "match", team: new(1), status: http.StatusBadRequest, wantError: needsSteppedTeams},
 		{name: "team 2 in a room in free play", room: "free play", team: new(2), status: http.StatusBadRequest, wantError: needsSteppedTeams},
 		{name: "team 1 in a stepped room without teams", room: "stepped", team: new(1), status: http.StatusBadRequest, wantError: needsSteppedTeams},
 		{name: "team 3", room: "stepped teams", team: new(3), status: http.StatusBadRequest, wantError: oneOrTwo},
 		{name: "team 0", room: "stepped teams", team: new(0), status: http.StatusBadRequest, wantError: oneOrTwo},
 		{name: "team -1 in a room in free play", room: "free play", team: new(-1), status: http.StatusBadRequest, wantError: oneOrTwo},
 		{name: "a spectator with a team", room: "stepped teams", team: new(1), kind: joinAsSpectator, status: http.StatusBadRequest, wantError: "team cannot be combined with isSpectator"},
-		{name: "a bot with team 1 in a match room", room: "match", team: new(1), kind: joinAsBot, status: http.StatusBadRequest, wantError: needsSteppedTeams},
-		{name: "a wrong password with a team", room: "match", team: new(1), password: "WRONG", status: http.StatusForbidden, wantError: "invalid room password"},
+		{name: "a bot with team 1 in a room in free play", room: "free play", team: new(1), kind: joinAsBot, status: http.StatusBadRequest, wantError: needsSteppedTeams},
+		{name: "a wrong password with a team", room: "free play", team: new(1), password: "WRONG", status: http.StatusForbidden, wantError: "invalid room password"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -354,7 +352,6 @@ func TestNewGameRoom_Teams_RequireStepped(t *testing.T) {
 	}{
 		{name: "teams alone", opts: []RoomOption{WithTeams()}, wantErr: errTeamsWithoutStepped},
 		{name: "teams in a stepped room", opts: []RoomOption{AsStepped(), WithTeams()}},
-		{name: "teams with rounds", opts: []RoomOption{WithRounds(3), WithTeams()}, wantErr: errTeamsWithoutStepped},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

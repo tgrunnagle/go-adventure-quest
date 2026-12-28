@@ -58,7 +58,7 @@ func (c *playerClient) rejoin(room *GameRoom, player *ConnectedPlayer) types.Rej
 func TestHandleRejoinGame_Response_HasThemeOfMap(t *testing.T) {
 	t.Parallel()
 	s := NewServer()
-	room, player, err := NewGameWithPlayer("room", "player", "meta/hourglass.json")
+	room, player, err := NewGameWithPlayer("room", "player", "meta/default.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,8 +67,8 @@ func TestHandleRejoinGame_Response_HasThemeOfMap(t *testing.T) {
 	t.Cleanup(httpServer.Close)
 
 	client := connectPlayer(t, httpServer.URL, room, player)
-	if response := client.rejoin(room, player); !response.Success || response.MapTheme != "desert" {
-		t.Errorf("rejoin reply has success %v and theme %q, want true and %q", response.Success, response.MapTheme, "desert")
+	if response := client.rejoin(room, player); !response.Success || response.MapTheme != "meadow" {
+		t.Errorf("rejoin reply has success %v and theme %q, want true and %q", response.Success, response.MapTheme, "meadow")
 	}
 }
 

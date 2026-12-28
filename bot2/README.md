@@ -92,30 +92,27 @@ The opponent is a **stage**, set with `opponent` in the config or `--opponent`:
   Training on it is evaluated against `rule_based`, so win rates stay comparable.
 
 Episodes stay one-life on every map. A death that no opponent is credited with
-(lava) is a loss with cause **other**; an opponent dying
+is a loss with cause **other**; an opponent dying
 so is a draw, which earns the learner nothing. Training logs `loss_by_other` beside the
 arrow and stomp counts, and evaluations count `losses_by_other`.
 
 #### Room settings
 
-By default every room plays the `default` map with no lava. The
-**room settings** in `game_config` change that for training and every evaluation of
+By default every room plays the `default` map. The **room settings** in
+`game_config` change that for training and every evaluation of
 the run:
 
 ```yaml
 game_config:
   room_name: "Training"
-  map_types: [keep, default]      # room i plays map_types[i % 2]: 2 of 4 rooms each
-  sudden_death: true              # the lava rises in every episode
-  lava_delay_sec: 30              # 0 to 60 s after each reset, default 40; needs sudden_death
+  map_types: [default]            # room i plays map_types[i % len(map_types)]
 ```
 
-`map_type: keep` is the same as `map_types: [keep]`; setting both is refused.
+`map_type: default` is the same as `map_types: [default]`; setting both is refused.
 With fixed room settings, each room keeps its map for the whole run, so a run of one
 room sees one map. A setting
-that breaks a rule is refused at load with the field named, and a game server that
-predates one answers 400, which stops the run with the server's message; rebuild it
-with `task compose`. A config that sets none creates the rooms it always did. A lineup
+that breaks a rule is refused at load with the field named, and a map the game server does
+not have stops the run with the server's message. A lineup
 spec takes the same fields at its top level, or `scenarios` in their place (see The
 lineup trainer below).
 `model evaluate --config config/training.yaml` evaluates on the same settings.
@@ -145,8 +142,7 @@ uv run python -m bot.cli train curriculum resume <curriculum-id>
 ```
 
 Every step trains on the base config's room settings (see Room settings above), so a
-curriculum whose base config sets `map_types` and `sudden_death` trains on
-those maps and mechanics from scratch.
+curriculum whose base config sets `map_types` trains on those maps from scratch.
 
 Each step is an ordinary run, which `train list` shows, and starts from the model the
 one before it registered last. The whole file is checked before anything is trained.
@@ -281,8 +277,7 @@ lineups:
   - [[rule_based]]                                   # one life
 ```
 
-Its rooms have no sudden death: a scenario's `sudden_death: either` is off for them, and `on`
-is refused, and so is a 2v2 lineup with `kill_target`. The log names such a lineup
+A 2v2 lineup with `kill_target` is refused. The log names such a lineup
 `first to 5: latest`.
 
 A spec can start from a new network instead of a registry model: leave out
@@ -336,24 +331,18 @@ gate:
 ```
 
 Instead of fixed room settings, a spec can have its rooms draw **scenarios** from a
-deck, so one run trains on every map, with and without sudden death. A
-scenario is a map plus **switches**, each `on`, `off` or `either`; `sudden_death` is the only
-one:
+deck, so one run trains on every map. A scenario is what a room is created with, a map:
 
 ```yaml
 scenarios:
-  maps: [default, hourglass]      # default: every map the server lists
-  sudden_death: either            # on, off or either (the default)
+  maps: [default]                 # left out: every map the server lists
 scenario_episodes: 20             # a room takes a new card every 20 of its episodes
-lava_delay_sec: 30                # optional, for every scenario with sudden death
 ```
 
 The deck deals one card per map in each round, in a shuffled order, so every map gets an equal
-share, and each map's scenarios come up in turn: with sudden death `either` each map
-has 2. A room that takes a new card is closed and created again with it.
-`scenarios` cannot be set together with `map_type`, `map_types` or
-`sudden_death`, and `scenario_episodes` without `scenarios` is refused; `lava_delay_sec`
-applies to every scenario with sudden death. The maps are those of the game server's
+share. A room that takes a new card is closed and created again with it.
+`scenarios` cannot be set together with `map_type` or `map_types`, and `scenario_episodes`
+without `scenarios` is refused. The maps are those of the game server's
 `GET /api/maps`. Each episode's info holds its `scenario`, and the run logs its episodes by map. Evaluations draw from the deck too.
 
 The run saves a checkpoint in `--out` when it reaches the stop step, on Ctrl+C, on an
@@ -387,8 +376,8 @@ trains. `checkpoints/` is gitignored, so a run's registry and checkpoints can li
 
 The **champion gate** decides whether a model may become the next **champion** of its
 difficulty: it must pass every **cell**, a minimum win rate against the rule-based bot and
-the previous champions, 1v1 and in free-for-alls, on every map, and with sudden death on and
-off. `model gate` runs it on any registry model and records nothing in the registry:
+the previous champions, 1v1 and in free-for-alls, and on every map.
+`model gate` runs it on any registry model and records nothing in the registry:
 
 ```bash
 uv run python -m bot.cli model gate <id> --registry <registry> \
@@ -401,7 +390,7 @@ uv run python -m bot.cli model gate <id> --registry <registry> \
 instead. The cells run in this order and the gate stops at the first that fails: rule-based,
 previous, older (each earlier champion), crowd (two of the newest champion), mixed crowd
 (the two newest), then the main cell's episodes (the previous cell's, or the rule-based
-cell's for champion 0) per map and per switch side. Each cell compares the 95% Wilson
+cell's for champion 0) per map. Each cell compares the 95% Wilson
 lower bound of its rate with its threshold. It prints every cell and the cells not run, and
 exits 0 on pass, 1 on fail and 2 on an error. Every model plays at its own decision interval,
 which the config's `ticks_per_step` must divide.
@@ -416,7 +405,6 @@ thresholds:          # the least 95% Wilson lower bound of each cell's rate
   crowd: 0.40        # free-for-alls: win rate (wins over episodes)
   mixed_crowd: 0.40
   per_map: 0.50
-  per_switch: 0.50
 episodes:            # spread evenly over the maps, and each map's over its scenarios
   rule_based: 224
   rule_based_main: 3584  # the rule-based cell of champion 0, its main cell
@@ -425,8 +413,7 @@ episodes:            # spread evenly over the maps, and each map's over its scen
   crowd: 224
   mixed_crowd: 224
 scenarios:           # a lineup spec's scenarios block
-  # maps: [default, keep]  # default: every map of the server
-  sudden_death: either  # on, off or either
+  maps: [default]    # left out: every map of the server
 num_envs: 16         # rooms each map's eval env plays at once
 max_episode_steps: 750
 ticks_per_step: 4
@@ -458,14 +445,14 @@ combinations:
 
 `team_targets` adds 2v2 cells: the gated model and a copy of itself against every pair from
 those generations. The team wins when both opponents are dead and one of its own lives.
-Such a gate has no per-map or per-switch cell. The block above is 5,600 episodes (224,
+Such a gate has no per-map cell. The block above is 5,600 episodes (224,
 then 448 for each of 12 combinations); three opponents from three generations with 2v2 is
 about 11,400.
 
 With a `kill_target` block, the gate ends with 1v1 **kill-target matches**, in which players
 respawn and the first to a number of kills wins: against the rule-based bot if the block has
 a `rule_based` threshold, for champion 0 too, and against the newest previous champion, if
-there is one. Their scenarios are the gate's without sudden death. Left out (the default),
+there is one. Left out (the default),
 there are no such cells:
 
 ```yaml
@@ -588,8 +575,8 @@ same matches and rewards.
 #### The recipe version
 
 The config's **recipe** is the settings that decide how its models are trained: the network,
-PPO settings, schedules, rewards, opponent sampling, scenarios and their episodes, lava
-delay, decision steps and episode limit. `recipe_version` numbers it, and every
+PPO settings, schedules, rewards, opponent sampling, scenarios and their episodes,
+decision steps and episode limit. `recipe_version` numbers it, and every
 model a pipeline trains records that number and a fingerprint of the settings, which
 `model show` prints:
 
@@ -688,12 +675,11 @@ uv run python -m bot.cli model hiding-test ppo_gen_002 --registry models \
 ```
 
 `--group arrows --group terrain` plays only those groups, beside `nothing`, which is always
-played. The groups are `lava`, `arrows` and `terrain`. The default is 1,800 matches
-per group on every map and scenario, which shows a difference of about 3.3 points or more; a smaller one stays invisible, as does a mechanic that
-hardly comes up. With three groups beside `nothing`, about one table in seven shows a difference
+played. The groups are `arrows` and `terrain`. The default is 1,800 matches
+per group, split over every map, which shows a difference of about 3.3 points or more; a smaller one stays invisible, as does a mechanic that
+hardly comes up. With two groups beside `nothing`, about one table in ten shows a difference
 by chance, so repeat a surprising row with another `--seed`. A one-life match can end within
-seconds, so `--kill-target 5` plays matches with respawns to that many kills instead, without
-sudden death. It is a diagnostic: it records nothing, and no gate reads it. See
+seconds, so `--kill-target 5` plays matches with respawns to that many kills instead. It is a diagnostic: it records nothing, and no gate reads it. See
 `docs/architecture/bot/hiding-test.md` for the groups and every column.
 
 ### Shipping a model
@@ -869,7 +855,7 @@ uv run python -m bot.cli model list                     # List all models
 uv run python -m bot.cli model show <model-id>          # Show model details
 uv run python -m bot.cli model compare <id1> <id2>      # Compare models
 uv run python -m bot.cli model evaluate <id>            # Win rate (95% CI), wins and losses by cause and each cause's share, over 100 one-life episodes vs stationary
-uv run python -m bot.cli model evaluate <id> --opponent rule_based --config config/training.yaml  # On the config's maps and lava
+uv run python -m bot.cli model evaluate <id> --opponent rule_based --config config/training.yaml  # On the config's maps
 uv run python -m bot.cli model evaluate <id> --opponent rule_based --episodes 200  # vs the rule-based stage
 uv run python -m bot.cli model evaluate .training_runs/<run-id>/checkpoints/checkpoint_2000000.zip --episodes 200  # Evaluate a checkpoint
 uv run python -m bot.cli model evaluate <checkpoint>.zip --decision-steps 3  # A checkpoint trained at 3 decision steps (a registry model plays at the interval it records)

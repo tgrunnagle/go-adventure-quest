@@ -26,7 +26,6 @@ type stepRoomResult struct {
 	SimTimeMs    *int64                            `json:"simTimeMs"`
 	ObjectStates map[string]map[string]interface{} `json:"objectStates"`
 	PlayerStats  map[string]PlayerStats            `json:"playerStats"`
-	Lava         *types.LavaInfo                   `json:"lava"`
 	ErrorCode    string                            `json:"errorCode"`
 	Error        string                            `json:"error"`
 }
@@ -941,7 +940,7 @@ func TestCleanupInactiveRooms_SteppedRoom_UsesLastStepTime(t *testing.T) {
 func TestHandleTrainingStep_SuccessPath_NoPerStepLogs(t *testing.T) {
 	// Not parallel: it captures the process-wide logger.
 	s := newSteppedServer(t)
-	pairs := []steppedPair{newSteppedPair(t, s, nil), newSteppedPair(t, s, nil), newLavaPair(t, s)}
+	pairs := []steppedPair{newSteppedPair(t, s, nil), newSteppedPair(t, s, nil)}
 
 	var buf bytes.Buffer
 	var mu sync.Mutex
@@ -950,26 +949,18 @@ func TestHandleTrainingStep_SuccessPath_NoPerStepLogs(t *testing.T) {
 	t.Cleanup(func() { log.SetOutput(previous) })
 
 	const steps = 50
-	withLava := len(pairs) - 1
-	var sawLava bool
 	for n := range steps {
 		entries := make([]TrainingStepRoomRequest, len(pairs))
 		for i, p := range pairs {
-			// The room with lava is reset once only, so that the lava has time to rise
-			if n%10 == 0 && (i != withLava || n == 0) {
+			if n%10 == 0 {
 				entries[i] = TrainingStepRoomRequest{RoomID: p.room.ID, PlayerToken: p.firstToken, Reset: true}
 				continue
 			}
 			first, second := scriptedStepActions(n)
 			entries[i] = p.entry(map[string][]types.BotAction{p.firstID: first, p.secondID: second})
 		}
-		results := mustStep(t, s, 4, entries...)
-		sawLava = sawLava || results[withLava].Lava != nil
+		mustStep(t, s, 4, entries...)
 	}
-	if !sawLava {
-		t.Error("the room with sudden death showed no lava")
-	}
-
 	mu.Lock()
 	output := buf.String()
 	mu.Unlock()
@@ -993,25 +984,6 @@ func TestHandleTrainingStep_SuccessPath_NoPerStepLogs(t *testing.T) {
 	}
 	if len(lines) >= steps {
 		t.Errorf("%d log lines over %d steps, want none per step: %q", len(lines), steps, output)
-	}
-}
-
-// newLavaPair is a stepped pair whose steps carry everything a step result can: the lava rises 2 s
-// after each reset.
-func newLavaPair(t *testing.T, s *Server) steppedPair {
-	t.Helper()
-	lavaDelaySec := 2
-	created := createSteppedRoomWith(t, s, CreateGameHTTPRequest{
-		SuddenDeath: true, LavaDelaySec: &lavaDelaySec,
-	})
-	joined := joinRoom(t, s, created, "second", false)
-	return steppedPair{
-		room:        mustRoom(t, s, created.RoomID),
-		created:     created,
-		firstID:     created.PlayerID,
-		secondID:    joined.PlayerID,
-		firstToken:  created.PlayerToken,
-		secondToken: joined.PlayerToken,
 	}
 }
 
@@ -1226,6 +1198,44 @@ func TestHandleTrainingStep_InvalidClose_KeepsRoom(t *testing.T) {
 				t.Errorf("close = %+v, want %s", resp.Rooms, tt.want)
 			}
 			mustRoom(t, s, entry.RoomID)
+		})
+	}
+}
+
+func TestGameRoom_IsCreatorToken(t *testing.T) {
+	t.Parallel()
+
+	s := newSteppedServer(t)
+	pair := newSteppedPair(t, s, nil)
+	left := newSteppedPair(t, s, nil)
+	left.room.RemovePlayer(left.firstID)
+	// A room that NewGameWithPlayerAndTrainingConfig did not make has no creator
+	noCreator, err := NewGameRoomWithTrainingConfig("room-id", "room", "PASSWORD", "ABCD", "meta/default.json", nil, &TrainingOptions{Enabled: true}, AsStepped())
+	if err != nil {
+		t.Fatalf("Failed to create room: %v", err)
+	}
+	addPlayer(t, noCreator, "player")
+
+	tests := []struct {
+		name  string
+		room  *GameRoom
+		token string
+		want  bool
+	}{
+		{name: "the creator's token", room: pair.room, token: pair.firstToken, want: true},
+		{name: "the token of a player who joined", room: pair.room, token: pair.secondToken, want: false},
+		{name: "an empty token", room: pair.room, token: "", want: false},
+		{name: "the token of a creator that left the room", room: left.room, token: left.firstToken, want: false},
+		{name: "the other player of a room whose creator left", room: left.room, token: left.secondToken, want: false},
+		{name: "a player of a room without a creator", room: noCreator, token: "player-token", want: false},
+		{name: "an empty token in a room without a creator", room: noCreator, token: "", want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := tt.room.isCreatorToken(tt.token); got != tt.want {
+				t.Errorf("isCreatorToken = %v, want %v", got, tt.want)
+			}
 		})
 	}
 }

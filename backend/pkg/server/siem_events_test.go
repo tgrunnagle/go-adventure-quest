@@ -177,7 +177,6 @@ func TestSIEMEvents_RoomAndPlayers(t *testing.T) {
 		req        CreateGameHTTPRequest
 	}{
 		{"free play", "free_play", CreateGameHTTPRequest{MapType: "default"}},
-		{"match", "match", CreateGameHTTPRequest{MapType: "keep", RoundsToWin: 2}},
 		{"training", "training", CreateGameHTTPRequest{MapType: "default", TrainingMode: true, TickMultiplier: 20}},
 		{"stepped training", "training", CreateGameHTTPRequest{MapType: "default", TrainingMode: true, Stepped: true}},
 	}
@@ -265,7 +264,7 @@ func TestSIEMEvents_RoomAndPlayers(t *testing.T) {
 		t.Parallel()
 		st := newSIEMTest(t)
 		_, inactive := st.create(freePlayRequest)
-		_, empty := st.create(CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "default", RoundsToWin: 1})
+		_, empty := st.create(CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "default"})
 		st.create(freePlayRequest) // Stays
 		for _, playerID := range empty.ObjectManager.GetPlayerIDs() {
 			empty.RemovePlayer(playerID)
@@ -276,7 +275,7 @@ func TestSIEMEvents_RoomAndPlayers(t *testing.T) {
 		}
 
 		st.server.cleanupInactiveRooms()
-		st.assertEvents(t, removed(empty, "match", "empty"))
+		st.assertEvents(t, removed(empty, "free_play", "empty"))
 
 		st.server.serverLock.Lock()
 		st.server.lastActivity[inactive.ID] = time.Now().Add(-ROOM_INACTIVE_TIMEOUT - time.Minute)
@@ -308,15 +307,14 @@ func TestSIEMEvents_Deaths(t *testing.T) {
 		mode string
 	}{
 		{name: "free play", mode: "free_play"},
-		{name: "match", options: []RoomOption{WithRounds(3)}, mode: "match"},
 		{name: "training", training: &TrainingOptions{Enabled: true}},
 	}
 	for _, tt := range tests {
-		newRoom := func(t *testing.T) (*siemRecorder, *matchTest) {
+		newRoom := func(t *testing.T) (*siemRecorder, *roomTest) {
 			t.Helper()
 			recorder := &siemRecorder{}
 			room, clock := newManualClockRoom(t, tt.training, append(tt.options, withSIEMEvents(newSIEMEvents(recorder.provider())))...)
-			m := &matchTest{t: t, room: room, clock: clock}
+			m := &roomTest{t: t, room: room, clock: clock}
 			m.tick(0)
 			recorder.assertEvents(t)
 			return recorder, m
@@ -347,7 +345,7 @@ func TestSIEMEvents_Deaths(t *testing.T) {
 		t.Parallel()
 		recorder := &siemRecorder{}
 		room, clock := newManualClockRoom(t, nil, withSIEMEvents(newSIEMEvents(recorder.provider())))
-		m := &matchTest{t: t, room: room, clock: clock}
+		m := &roomTest{t: t, room: room, clock: clock}
 		// deaths kills the victim n times, 250 ms apart, and returns how many events that sends
 		deaths := func(n int) int {
 			t.Helper()
@@ -382,61 +380,6 @@ func TestSIEMEvents_Deaths(t *testing.T) {
 		if got := deaths(200); got != 120 {
 			t.Errorf("200 deaths after the first minute sent %d events, want 120", got)
 		}
-	})
-}
-
-func TestSIEMEvents_MatchWon(t *testing.T) {
-	t.Parallel()
-
-	newMatch := func(t *testing.T) (*siemRecorder, *matchTest) {
-		t.Helper()
-		recorder := &siemRecorder{}
-		room, clock := newManualClockRoom(t, nil, WithRounds(2), withSIEMEvents(newSIEMEvents(recorder.provider())))
-		m := &matchTest{t: t, room: room, clock: clock}
-		m.tick(0)
-		m.playRound(1)
-		return recorder, m
-	}
-	// assertWon checks that the events since the last call have one won match, or none
-	assertWon := func(t *testing.T, recorder *siemRecorder, want ...siemEvent) {
-		t.Helper()
-		var won []siemEvent
-		for _, event := range recorder.takeEvents(t) {
-			if event.name == "adventure_quest.match.won" {
-				won = append(won, event)
-			}
-		}
-		if !reflect.DeepEqual(won, want) {
-			t.Errorf("won matches:\n got %v\nwant %v", won, want)
-		}
-	}
-	wonBy := func(playerID string, rounds int64) siemEvent {
-		return siemEvent{"adventure_quest.match.won", map[string]any{"room.id": "room-id", "player.id": playerID, "rounds": rounds}}
-	}
-
-	t.Run("last round won", func(t *testing.T) {
-		t.Parallel()
-		recorder, m := newMatch(t)
-		m.kill("killer", "victim")
-		assertWon(t, recorder)
-		m.tick(roundOverTime)
-		m.playRound(2)
-		m.kill("killer", "victim")
-		assertWon(t, recorder, wonBy("killer", 2))
-		// Neither a later tick nor a leave wins it again
-		m.tick(testTickInterval)
-		m.room.RemovePlayer("victim")
-		m.tick(testTickInterval)
-		assertWon(t, recorder)
-	})
-
-	t.Run("other player leaves", func(t *testing.T) {
-		t.Parallel()
-		recorder, m := newMatch(t)
-		m.room.RemovePlayer("killer")
-		assertWon(t, recorder, wonBy("victim", 1))
-		m.tick(testTickInterval)
-		assertWon(t, recorder)
 	})
 }
 
