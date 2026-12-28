@@ -36,11 +36,12 @@ func (r *rules) think(a *Actor) (float64, float64) {
 	}
 	if r.sees(a, b.target) {
 		b.seenX, b.seenY = b.target.x, b.target.y
-		if awayX, awayY := r.backAway(a, b.target); awayX != 0 || awayY != 0 {
-			a.dir = math.Atan2(-awayY, -awayX)
-			return awayX, awayY
-		}
 		if r.canHit(a, b.target) {
+			// Only from a target that it can hit: at a corner that is in the way it has to go nearer
+			if awayX, awayY := r.backAway(a, b.target); awayX != 0 || awayY != 0 {
+				a.dir = math.Atan2(-awayY, -awayX)
+				return awayX, awayY
+			}
 			aimX, aimY := r.aimPoint(a, b.target)
 			a.dir = math.Atan2(aimY-a.y, aimX-a.x)
 			a.pressAttack()

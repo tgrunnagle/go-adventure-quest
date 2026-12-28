@@ -454,3 +454,26 @@ func TestBrute_WallInItsWay_DoesNotCharge(t *testing.T) {
 		t.Errorf("the hero has health %d: the brute ran into the corner", hero.health)
 	}
 }
+
+// An archer does not shoot at a corner that its target looks around. It goes on, nearer than it keeps
+// away from a target that it can hit, until its bolt has room.
+func TestArcher_CornerInItsWay_GoesOnUntilItCanHit(t *testing.T) {
+	t.Parallel()
+	// The line between them passes the block, which is from x = 500 to 520 and ends at y = 400, but the
+	// bolt is wider
+	rows := with(empty(60, 40), 25, 19, 'B')
+	for _, heroX := range []float64{545, 600} {
+		room, hero := field(t, rows, "A")
+		archer := room.enemy(0)
+		room.settle(archer, 390, 403)
+		room.put(hero, heroX, 403)
+		room.run(tick)
+		if archer.swing != "" || archer.x <= 390 {
+			t.Errorf("hero at x = %v: the archer is in %q at x = %v, want on its way past the corner", heroX, archer.swing, archer.x)
+		}
+		room.untilSwing(archer, SwingRecovery)
+		if hits := hitsBy(room.run(500*time.Millisecond), archer); len(hits) != 1 || hero.health != Hero.MaxHealth-15 {
+			t.Errorf("hero at x = %v: %d hits, health %d: the first bolt ended at the corner", heroX, len(hits), hero.health)
+		}
+	}
+}

@@ -108,8 +108,8 @@ What a charge or a bolt touches at its start but moves away from is not in its w
   inside its reach, an archer from 220 px and a brute from 200 px (`startPx`). An archer and a brute
   also need a way to the hero that is as wide as the bolt or the brute (`isWayFree()`). At a hero beside
   a wall, a brute charges along the wall (`aimPoint()`).
-- An archer nearer than 140 px (`keepAwayPx`) backs away. With a wall behind it, it shoots from where
-  it is (`backAway()`).
+- An archer nearer than 140 px (`keepAwayPx`) to a hero that it can hit backs away. With a wall behind
+  it, it shoots from where it is (`backAway()`).
 - If a wall hides the hero, it goes to where it last saw it and gives up there.
 - Without a hero it goes home. It does not heal.
 
