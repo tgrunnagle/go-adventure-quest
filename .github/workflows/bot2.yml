@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - "bot2/**"
+      - "backend/pkg/quest/kinds.json" # a unit test compares bot2's copy with it
       - "Taskfile.yml"
       - ".github/workflows/bot2.yml"
 

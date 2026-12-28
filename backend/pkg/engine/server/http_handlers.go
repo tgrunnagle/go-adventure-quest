@@ -1163,11 +1163,13 @@ func (s *Server) HandleGetRoomStats(w http.ResponseWriter, r *http.Request) {
 	}
 
 	stats, names := room.Stats(), room.playerNames()
-	playerStatsDTO := make(map[string]*PlayerStatsDTO, len(names))
+	playerStatsDTO := make(map[string]*PlayerStatsDTO, len(stats))
 	for playerID, playerStats := range stats {
-		// Other actors, such as enemies, have statistics too
-		if _, isPlayer := names[playerID]; !isPlayer {
-			continue
+		// Enemies have statistics too. They are objects of the room, and a player who left is not
+		if _, inRoom := names[playerID]; !inRoom {
+			if _, isObject := room.ObjectManager.GetObject(playerID); isObject {
+				continue
+			}
 		}
 		playerStatsDTO[playerID] = &PlayerStatsDTO{
 			PlayerID:   playerID,
