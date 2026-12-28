@@ -69,7 +69,8 @@ order:
    (`forbidden`); a player that joined the room cannot step it. The room must be a stepped room;
    every key of `actions` must be the ID of an actor of the room, which is an object that the game
    lets actions control ([`Ruleset.Controls()`](ruleset.md#when-the-room-calls-the-rules)): in the
-   archery a player, and never a spectator; every action must be a valid `key`, `click` or
+   archery a player, and never a spectator, in the quest also an
+   [enemy](quest.md#controlled-enemies); every action must be a valid `key`, `click` or
    `direction` action (the [Bot Action API](bot-api.md#bot-action-api) shapes); each actor may get
    at most 16 actions; `actions` is not allowed with `reset`, `seed` only with
    `reset`, and neither of them nor `reset` with `close` (all `invalid`). A room that fails gets an

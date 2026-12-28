@@ -1,13 +1,13 @@
 # The quest: the top-down co-op game
 
 > **Covers**: The rules of the quest: heroes and enemies, walking, attacks, death and checkpoints,
-> bolts, the scripted enemies, what a player gets updates of, state keys and events.
+> bolts, the scripted and the controlled enemies, what a player gets updates of, state keys and events.
 >
 > **Code**: [`backend/pkg/quest/`](../../../backend/pkg/quest/)
 >
 > **Related**: [The seam between the engine and the game](ruleset.md), [Physics](physics.md),
 > [Maps](maps.md), [WebSocket protocol](websocket.md), [Game objects of the
-> client](../frontend/objects.md)
+> client](../frontend/objects.md), [Training step API](training-step.md)
 
 ## Overview
 
@@ -24,17 +24,17 @@ archery with `server.WithGame()`. The Bot Service's bots cannot play it (`BotPla
 | [constants.go](../../../backend/pkg/quest/constants.go) | State keys, events, how far an enemy sees |
 | [actor.go](../../../backend/pkg/quest/actor.go) | `Actor`: a hero or an enemy, its inputs and its attack; `Checkpoint` |
 | [bolt.go](../../../backend/pkg/quest/bolt.go) | `Bolt`: what a shot sends |
-| [brain.go](../../../backend/pkg/quest/brain.go) | The script of an enemy |
+| [brain.go](../../../backend/pkg/quest/brain.go) | The script of an enemy, and when it follows inputs instead |
 | [rules.go](../../../backend/pkg/quest/rules.go) | The `Ruleset`: the tick, blows, death, reset, the area a player sees |
 
 ## The tick
 
-An actor by itself only notes the inputs of its player. `rules.AfterTick()` moves the world on, by the
+An actor by itself only notes its inputs. `rules.AfterTick()` moves the world on, by the
 time on the room's sim clock since the tick before:
 
 1. The dead whose time has come return to life.
-2. Every other actor chooses where it goes (a hero by its held keys, an enemy by its script), takes
-   its attack further and walks, or charges.
+2. Every other actor chooses where it goes (a hero by its held keys, an enemy by its script or
+   its [inputs](#controlled-enemies)), takes its attack further and walks, or charges.
 3. The bolts fly.
 4. The blows that are due fall, all at once, so two actors can kill each other.
 5. Those without health die, and the kills are counted.
@@ -119,6 +119,27 @@ What a charge or a bolt touches at its start but moves away from is not in its w
 It walks in a straight line and slides along walls: there is no path finding, so a wall between it and
 its way home can hold it.
 
+## Controlled enemies
+
+A [training step](training-step.md) can name an enemy in its `actions` (`Controls()`), and gives it the
+inputs of a hero: W, A, S and D to walk, a direction to turn, space for the attack of its kind. A player
+cannot: what it sends goes to its own hero, and the bot action API knows only players.
+
+An input makes an enemy a **controlled enemy** (`takeControl()`). It follows its inputs while it is
+**engaged**, which means that it has a target, and its script otherwise (`decide()`). So whoever controls
+it only fights, and cannot lead it away from its place. Inputs that come in while it is not engaged count
+once it is, but for a press of the attack, which is dropped.
+
+- **Target.** The rules choose it as for the script. A controlled enemy loses it when it dies, leaves,
+  is farther than 520 px (`LeashPx`) from the enemy's home, or has been unseen for 3 s (`forgetAfter`);
+  one without control gives up where it last saw it.
+- **Attack.** It has the full wind-up and recovery, in which the enemy neither walks nor turns, as for a
+  hero.
+- **End of control.** 500 ms (`controlFor`) of sim time after its last input the enemy lets go of its keys
+  and follows its script. An attack that it has begun runs to its end first. A reset ends the control too.
+
+An enemy that gets no input plays the same with and without a controlled one beside it.
+
 ## What a player sees
 
 `ViewArea()` gives a player the part of the map that its screen shows, plus 100 px on each side. The
@@ -136,6 +157,7 @@ type `hero` or `enemy`) has:
 | `mh` | Its full health |
 | `fac` | Its faction, `heroes` or `monsters` |
 | `kind` | Enemies only: `skeleton`, `archer` or `brute` |
+| `eng` | Enemies only: whether it is [engaged](#controlled-enemies) |
 | `sw` | The part of its attack: `windup`, `strike` (only in a charge), `recovery`, or empty |
 | `kills` | Heroes only: the enemies it has helped to kill since the reset |
 | `cp` | Heroes only: the ID of its checkpoint, empty for the start |
@@ -151,4 +173,6 @@ as `enemy-30-9`.
 A bolt comes and goes with the engine's `object_created` and `object_destroyed`.
 
 The room's state is `{"totalKills": n}`, the enemies that have died, and a training room's `maxKills`
-counts them. The statistics of a hero are `kills`, `deaths` and `damage`.
+counts them. The statistics of a hero or an enemy are `kills` (of the other side, everyone who harmed
+the dead one gets it), `deaths` and `damage`. A step result has those of all, and
+`/api/rooms/{id}/stats` those of the players.

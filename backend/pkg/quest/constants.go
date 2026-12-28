@@ -22,6 +22,8 @@ const (
 	StateKind = "kind"
 	// StateSwing is where the actor is in its attack: "", SwingWindup, SwingStrike or SwingRecovery
 	StateSwing = "sw"
+	// StateEngaged is whether an enemy has a target, so that it follows inputs if it gets any
+	StateEngaged = "eng"
 	// StateKills is how many enemies a hero has helped to kill since the reset
 	StateKills = "kills"
 	// StateCheckpoint is the ID of the checkpoint where a hero comes back to life, "" for the start
@@ -70,6 +72,10 @@ const (
 	SightPx = 260.0
 	// LeashPx is how far from its home an enemy follows a hero
 	LeashPx = 520.0
+	// controlFor is how long an input controls an enemy, and forgetAfter how long a controlled enemy
+	// keeps a target that it does not see
+	controlFor  = 500 * time.Millisecond
+	forgetAfter = 3 * time.Second
 	// CheckpointTouchPx is how near to a checkpoint a hero has to be to touch it
 	CheckpointTouchPx = 36.0
 	// SpawnSpacingPx is how far apart heroes come to life at one place

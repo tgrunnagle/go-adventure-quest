@@ -11,19 +11,19 @@ import (
 )
 
 // Actor is a hero or an enemy. The rules move all actors after a tick, in rules.AfterTick: an actor by
-// itself only notes the inputs of its player. All its fields are guarded by the simulation lock of
+// itself only notes its inputs. All its fields are guarded by the simulation lock of
 // the room; what clients get is the state of the base object, which publish writes.
 type Actor struct {
 	*game_objects.BaseGameObject
 	kind Kind
-	// brain controls an enemy, and is nil for a hero
+	// brain is the script of an enemy and what it knows, and is nil for a hero
 	brain *brain
 
 	x, y, dx, dy float64
 	// dir is where the actor looks and strikes, in radians
 	dir float64
-	// aim is where the player of a hero points. The hero looks there except while it attacks, so that a
-	// blow can be dodged
+	// aim is where the inputs point. An actor that follows them looks there except while it attacks, so
+	// that a blow can be dodged
 	aim    float64
 	health int
 
@@ -55,7 +55,7 @@ type Actor struct {
 	clock game_objects.Clock
 }
 
-// actorStats are the statistics of a hero since the last reset.
+// actorStats are the statistics of an actor since the last reset.
 type actorStats struct {
 	kills, deaths, damage int
 }
@@ -114,6 +114,8 @@ func (a *Actor) publish() bool {
 	if a.brain == nil {
 		next[StateKills] = a.stats.kills
 		next[StateCheckpoint] = checkpoint
+	} else {
+		next[StateEngaged] = a.brain.target != nil
 	}
 	changed := false
 	for key, value := range next {
@@ -132,19 +134,20 @@ func (a *Actor) GetBoundingShape() geo.Shape {
 	return geo.NewCircle(geo.NewPoint(a.x, a.y), a.kind.RadiusPx)
 }
 
-// GetEventTypes returns the inputs of a player for a hero, and nothing for an enemy.
+// GetEventTypes returns the inputs, which heroes and enemies take alike.
 func (a *Actor) GetEventTypes() []game_objects.EventType {
-	if a.brain != nil {
-		return nil
-	}
 	return []game_objects.EventType{EventMoveInput, EventTurnInput, EventAttackInput, EventInputReleased}
 }
 
-// Handle notes an input of the hero's player. It shows in the next tick.
+// Handle notes an input of the hero's player, or of whoever controls the enemy. It shows in the next
+// tick.
 func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObject) *game_objects.GameObjectHandleEventResult {
 	unchanged := game_objects.NewGameObjectHandleEventResult(false, nil)
 	if event.Data[dataPlayerID] != a.GetID() {
 		return unchanged
+	}
+	if a.brain != nil {
+		a.takeControl()
 	}
 	isDown, _ := event.Data[dataIsDown].(bool)
 	switch event.EventType {
@@ -175,9 +178,15 @@ func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObjec
 	return unchanged
 }
 
-// turn lets a hero look where its player points, unless it is dead or attacks.
+// followsInputs reports whether the actor does what its inputs say: a hero always, an enemy while it is
+// controlled and has a target.
+func (a *Actor) followsInputs() bool {
+	return a.brain == nil || (a.brain.controlled && a.brain.target != nil)
+}
+
+// turn lets an actor that follows its inputs look where they point, unless it is dead or attacks.
 func (a *Actor) turn() {
-	if a.brain == nil && !a.dead && a.swing == "" {
+	if a.followsInputs() && !a.dead && a.swing == "" {
 		a.dir = a.aim
 	}
 }
