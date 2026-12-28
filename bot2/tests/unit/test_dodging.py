@@ -462,6 +462,17 @@ class TestDodging:
         assert keys(bot, scene(LEVEL)) == []
         assert keys(bot, scene(LEVEL, LEVEL)) == [("w", True)]
 
+    def test_dodges_the_nearest_arrow_in_any_order(self) -> None:
+        """The order of a state's arrows follows their IDs, which are random."""
+        # Each alone calls for another move: a jump, and a dash.
+        near = arrow_at(-100.0, -5.0, 800.0, 0.0)
+        far = arrow_at(0.0, -150.0, 0.0, 600.0)
+        jump = keys(RuleBasedBot("bot"), scene(near))
+        assert jump == [("w", True)]
+        assert ("space", True) in keys(RuleBasedBot("bot"), scene(far))
+        assert keys(RuleBasedBot("bot"), scene(near, far)) == jump
+        assert keys(RuleBasedBot("bot"), scene(far, near)) == jump
+
     @pytest.mark.parametrize(
         "distance",
         [
