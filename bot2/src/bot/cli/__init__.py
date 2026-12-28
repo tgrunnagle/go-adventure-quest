@@ -1,4 +1,4 @@
-"""CLI module for the TowerFall ML bot training pipeline.
+"""CLI module for the Adventure Quest ML bot training pipeline.
 
 This module provides command-line tools for managing training runs,
 models, and configuration for the reinforcement learning bot.

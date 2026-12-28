@@ -1,4 +1,4 @@
-"""Bot implementations for TowerFall game."""
+"""Bot implementations for Adventure Quest game."""
 
 from bot.bots.base_bot import (
     BaseBot,

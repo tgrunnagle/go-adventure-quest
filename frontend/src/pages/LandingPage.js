@@ -208,7 +208,7 @@ const LandingPage = () => {
   return (
     <div className="landing-page">
       <div className="landing-header">
-        <h1>Go Towerfall!</h1>
+        <h1>Adventure Quest</h1>
         <p>Create a new game room or join an existing one</p>
       </div>
 

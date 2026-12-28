@@ -61,13 +61,13 @@ Against the real stack, from the repository root in a POSIX shell (Git Bash on W
 task compose                   # deploys this checkout on free ports
 task fe:test:e2e               # finds the deployment itself
 . ./.compose-deployment.env    # sets DEPLOY_BACKEND_PORT and DEPLOY_FRONTEND_PORT
-TOWERFALL_REQUIRE_SERVER=1 TOWERFALL_SERVER_URL="http://localhost:$DEPLOY_BACKEND_PORT" \
+ADVENTURE_QUEST_REQUIRE_SERVER=1 ADVENTURE_QUEST_SERVER_URL="http://localhost:$DEPLOY_BACKEND_PORT" \
   task bot2:test:integration:fast
 task compose:down
 ```
 
 - **Run `task compose` again after every code change.** The e2e and integration tests run against the deployed images, so without it they test the old code.
-- **Set `TOWERFALL_REQUIRE_SERVER=1`.** Without it, integration tests that find no server are skipped and the run still passes. Without `TOWERFALL_SERVER_URL` they use port 4000, which may be another agent's server.
+- **Set `ADVENTURE_QUEST_REQUIRE_SERVER=1`.** Without it, integration tests that find no server are skipped and the run still passes. Without `ADVENTURE_QUEST_SERVER_URL` they use port 4000, which may be another agent's server.
 - Read [deployment.md](deployment.md) before deploying, and tear down only what you deployed.
 
 While you work on one test:
@@ -76,7 +76,7 @@ While you work on one test:
 (cd backend && go test ./pkg/server -run 'TestName' -v)
 (cd bot2 && uv run pytest tests/unit/test_file.py -k name)
 (cd frontend && node --test tests/mine.test.mjs)
-(. ./.compose-deployment.env && cd test/e2e && TOWERFALL_FRONTEND_URL="http://localhost:$DEPLOY_FRONTEND_PORT" npx playwright test match.spec.js -g 'part of the title')
+(. ./.compose-deployment.env && cd test/e2e && ADVENTURE_QUEST_FRONTEND_URL="http://localhost:$DEPLOY_FRONTEND_PORT" npx playwright test match.spec.js -g 'part of the title')
 ```
 
 The last one needs `task fe:test:e2e` to have run once, which installs the package and the browser. A failed browser test leaves a trace in `test/e2e/test-results/`; open it with `npx playwright show-trace <trace.zip>`.

@@ -8,12 +8,12 @@
 > **Related**: [Gym environment and reward](gym.md), [Training orchestration, self-play
 > and opponents](training.md), [Lineup trainer](lineups.md), [Architecture index](../README.md)
 
-Python-based reinforcement learning framework for training TowerFall bots using PPO (Proximal Policy
+Python-based reinforcement learning framework for training bots using PPO (Proximal Policy
 Optimization).
 
 ## Project Summary
 
-This module provides infrastructure for training neural network agents to play TowerFall via the
+This module provides infrastructure for training neural network agents to play the game via the
 game server API. It trains Stable-Baselines3's PPO on a stepped vector environment, in which the
 server's training rooms advance only when stepped, and includes metrics logging and model
 versioning.

@@ -1,4 +1,4 @@
-"""bot - ML reinforcement learning bot for go-towerfall.
+"""bot - ML reinforcement learning bot for go-adventure-quest.
 
 This package provides a Python-based ML bot that interfaces with the Go game server.
 """

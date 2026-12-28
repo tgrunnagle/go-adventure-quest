@@ -21,7 +21,7 @@ const PeersHostEnvVar = "BACKEND_PEERS_HOST"
 const (
 	// forwardedHeader marks a request that a peer passed on. Anyone can send it, so it proves
 	// nothing about the sender.
-	forwardedHeader = "X-Towerfall-Forwarded"
+	forwardedHeader = "X-Adventure-Quest-Forwarded"
 
 	// peerRoomsPath is where a peer says whether it holds a room.
 	peerRoomsPath = "/internal/rooms"

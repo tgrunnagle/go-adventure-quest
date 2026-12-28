@@ -544,7 +544,7 @@ func TestPeers_ForwardedRequest_StaysLocal(t *testing.T) {
 				pods[1].roundWith(t, pods[0])
 			}
 			for _, request := range []peerRequest{joinRequest(room.RoomCode, room.Password), stateRequest(room.ID)} {
-				request.header = map[string]string{"X-Towerfall-Forwarded": "1", "X-Player-Token": "token"}
+				request.header = map[string]string{"X-Adventure-Quest-Forwarded": "1", "X-Player-Token": "token"}
 				request.do(t, pods[1].url).checkError(t, http.StatusNotFound, "Room not found")
 			}
 			if n := pods[0].lookups.Load() + pods[1].lookups.Load(); n != 0 {

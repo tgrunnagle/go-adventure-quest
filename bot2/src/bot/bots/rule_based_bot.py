@@ -1,4 +1,4 @@
-"""Rule-based bot implementation for TowerFall."""
+"""Rule-based bot implementation for Adventure Quest."""
 
 import math
 from dataclasses import dataclass

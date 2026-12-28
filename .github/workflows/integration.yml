@@ -36,7 +36,7 @@ jobs:
       - name: Scan game-server image
         uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
-          image: go-towerfall/game-server:ci
+          image: go-adventure-quest/game-server:ci
           config: backend/.grype.yaml
           severity-cutoff: high
           only-fixed: true
@@ -86,7 +86,7 @@ jobs:
         run: task bot2:test:integration:fast
         env:
           # Fail, rather than skip, the tests if the server is unreachable
-          TOWERFALL_REQUIRE_SERVER: "1"
+          ADVENTURE_QUEST_REQUIRE_SERVER: "1"
 
       - name: Cleanup
         if: always()
@@ -105,14 +105,14 @@ jobs:
           lfs: true
 
       - name: Build bot2 image
-        run: docker build -t go-towerfall/bot2:ci ./bot2
+        run: docker build -t go-adventure-quest/bot2:ci ./bot2
 
       # Fails on a fixable High or Critical vulnerability in the image that
       # bot2/.grype.yaml does not list as accepted.
       - name: Scan bot2 image
         uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
-          image: go-towerfall/bot2:ci
+          image: go-adventure-quest/bot2:ci
           config: bot2/.grype.yaml
           severity-cutoff: high
           only-fixed: true

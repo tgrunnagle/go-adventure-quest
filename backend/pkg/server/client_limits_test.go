@@ -491,7 +491,7 @@ func TestRateLimit_BehindProxies(t *testing.T) {
 }
 
 func limitedEvent(limit string) siemEvent {
-	return siemEvent{"towerfall.client.limited", map[string]any{"limit": limit}}
+	return siemEvent{"adventure_quest.client.limited", map[string]any{"limit": limit}}
 }
 
 // connectAs opens a WebSocket connection as a client.
@@ -550,7 +550,7 @@ func TestRateLimit_AccessDenied(t *testing.T) {
 		t.Fatalf("%d events, want 21: %v", len(events), events)
 	}
 	for _, event := range events[:20] {
-		if event.name != "towerfall.access.denied" {
+		if event.name != "adventure_quest.access.denied" {
 			t.Errorf("event %v, want only denied access before the limit", event)
 		}
 	}
@@ -559,13 +559,13 @@ func TestRateLimit_AccessDenied(t *testing.T) {
 	}
 
 	request(secondClient, "GET", "/state", "wrong", 403, notAuthorized)()
-	lt.assertEvents(t, siemEvent{"towerfall.access.denied", map[string]any{"operation": "state", "reason": "invalid_token", "room.id": room.ID}})
+	lt.assertEvents(t, siemEvent{"adventure_quest.access.denied", map[string]any{"operation": "state", "reason": "invalid_token", "room.id": room.ID}})
 
 	// One more after 3 s, over the same connection
 	lt.clock.Advance(3 * time.Second)
 	kinds[0]()
 	kinds[0]()
-	lt.assertEvents(t, siemEvent{"towerfall.access.denied", map[string]any{"operation": "rejoin", "reason": "player_not_found", "room.id": room.ID}})
+	lt.assertEvents(t, siemEvent{"adventure_quest.access.denied", map[string]any{"operation": "rejoin", "reason": "player_not_found", "room.id": room.ID}})
 
 	// The limits of joins and of denied access are apart
 	assertRefused(t, lt.join(firstClient, created, "wrong"), http.StatusForbidden, "invalid room password")
@@ -626,7 +626,7 @@ func TestRateLimit_ClientLimitedEvent(t *testing.T) {
 			limited := func() []siemEvent {
 				var events []siemEvent
 				for _, event := range lt.takeEvents(t) {
-					if event.name == "towerfall.client.limited" {
+					if event.name == "adventure_quest.client.limited" {
 						events = append(events, event)
 					}
 				}
@@ -696,7 +696,7 @@ func TestRateLimit_NoAddresses(t *testing.T) {
 	limits := map[any]int{}
 	for _, record := range records {
 		attributes := recordAttributes(&record)
-		if record.EventName() == "towerfall.client.limited" {
+		if record.EventName() == "adventure_quest.client.limited" {
 			limits[attributes["limit"]]++
 		}
 		dump := fmt.Sprint(record.EventName(), record.Body(), record.SeverityText(), attributes, record.InstrumentationScope(), record.Resource())

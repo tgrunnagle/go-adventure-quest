@@ -1,6 +1,6 @@
 import { Constants } from './Constants.js';
 
-const MUTED_STORAGE_KEY = 'towerfall.muted';
+const MUTED_STORAGE_KEY = 'adventure-quest.muted';
 
 // Each sound is made of layers that start together or after `at` seconds. A
 // layer glides from one frequency to another while it fades out: a tone of the

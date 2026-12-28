@@ -81,7 +81,7 @@ func TestHandleJoinGame_RoomFull(t *testing.T) {
 	}
 
 	assertRefused(t, join("wrong", false), http.StatusForbidden, "invalid room password")
-	st.assertEvents(t, siemEvent{"towerfall.access.denied", map[string]any{
+	st.assertEvents(t, siemEvent{"adventure_quest.access.denied", map[string]any{
 		"operation": "join", "reason": "wrong_password", "room.id": room.ID,
 	}})
 

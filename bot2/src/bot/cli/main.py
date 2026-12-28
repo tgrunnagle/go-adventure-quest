@@ -13,8 +13,8 @@ from bot.cli.commands import train as train_commands
 from bot.dashboard import cli as dashboard_commands
 
 app = typer.Typer(
-    name="towerfall-train",
-    help="ML Bot Training CLI for TowerFall",
+    name="adventure-quest-train",
+    help="ML Bot Training CLI for Adventure Quest",
     no_args_is_help=True,
     pretty_exceptions_enable=True,
 )
@@ -35,7 +35,7 @@ app.add_typer(
 
 @app.callback()
 def main_callback() -> None:
-    """TowerFall ML Bot Training CLI.
+    """Adventure Quest ML Bot Training CLI.
 
     Use the subcommands to manage training runs, inspect models,
     and validate configuration files.

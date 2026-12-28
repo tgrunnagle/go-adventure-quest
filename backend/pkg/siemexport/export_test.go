@@ -244,11 +244,11 @@ func TestSIEMExport_PostsOTLP(t *testing.T) {
 		r := newReceiver(t, nil)
 		r.listen()
 		newBackend(t, ServerOptions("http://"+r.address))
-		waitFor(t, "towerfall.server.started", 5*time.Second, func() bool { return len(r.find("towerfall.server.started")) == 1 })
+		waitFor(t, "adventure_quest.server.started", 5*time.Second, func() bool { return len(r.find("adventure_quest.server.started")) == 1 })
 
-		resource := r.find("towerfall.server.started")[0].resource
-		if resource["service.name"] != "towerfall-backend" {
-			t.Errorf("service.name = %q, want towerfall-backend", resource["service.name"])
+		resource := r.find("adventure_quest.server.started")[0].resource
+		if resource["service.name"] != "adventure-quest-backend" {
+			t.Errorf("service.name = %q, want adventure-quest-backend", resource["service.name"])
 		}
 		if _, err := uuid.Parse(resource["service.instance.id"]); err != nil {
 			t.Errorf("service.instance.id = %q: %v", resource["service.instance.id"], err)
@@ -389,14 +389,14 @@ func TestSIEMExport_EndpointDown_GameGoesOn(t *testing.T) {
 
 			game := b.createGame()
 			waitFor(t, "event of a game created after the outage", 15*time.Second, func() bool {
-				for _, event := range r.find("towerfall.room.created") {
+				for _, event := range r.find("adventure_quest.room.created") {
 					if event.attributes["room.id"] == game.RoomID {
 						return true
 					}
 				}
 				return false
 			})
-			if got := len(r.find("towerfall.access.denied")); got > tt.maxReceived {
+			if got := len(r.find("adventure_quest.access.denied")); got > tt.maxReceived {
 				t.Errorf("%d events of the outage arrived, want at most %d", got, tt.maxReceived)
 			}
 

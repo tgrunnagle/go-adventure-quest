@@ -39,15 +39,15 @@ safe. Renaming or removing one is not.
 
 | Event | Attributes | Sent when |
 |---|---|---|
-| `towerfall.server.started` | none | The server starts. Rooms of the process before it are gone |
-| `towerfall.room.created` | `room.id`, `room.mode`, `room.map` | A room is created. `room.map` is the map it was created on: no other event carries a map, and none is sent when map rotation or the game master changes the map, or the game master switches the mode |
-| `towerfall.room.removed` | `room.id`, `room.mode`, `reason` (`inactive`, `empty`, `unattended`, `closed`) | The cleanup removes a room, with everyone in it, or a client closes its stepped room (`closed`) |
-| `towerfall.player.joined` | `room.id`, `room.mode`, `player.id`, `role` (`player`, `spectator`) | A create or a join succeeds. Bots are players. `role` is the one at the join: a rejoin sends nothing, and neither does a [role switch](rooms.md#role-switch) |
-| `towerfall.player.left` | `room.id`, `room.mode`, `player.id` | A player exits, its connection moves to another player, or a [bot player](bot-api.md#bot-players) has no connection left. A person that loses its connection sends nothing |
-| `towerfall.player.died` | `room.id`, `room.mode`, `player.id`, `cause` (`opponent`, `other`), `killer.id` | A death outside training rooms, whose deaths at 20x speed would drown the rest. `opponent` is one that gives another player a kill, and only it has `killer.id`. A room sends at most 120 within any minute, also across resets, and further deaths only count in the stats |
-| `towerfall.match.won` | `room.id`, `player.id`, `rounds`, `team` with teams | A match is won, also because the others left. `rounds` is how many were played. In a room with [teams](matches.md#matches) it is sent once, with `team`, the team that won, and `player.id` is the member of it that joined first |
-| `towerfall.access.denied` | `operation`, `reason`, `room.id` if the room exists | Access is denied, and the client is not over its `access` [limit](#client-limits) |
-| `towerfall.client.limited` | `limit` (`create`, `join`, `access`, `open_rooms`) | A client goes over a [client limit](#client-limits), and then at most once a minute for that client and limit while it stays over |
+| `adventure_quest.server.started` | none | The server starts. Rooms of the process before it are gone |
+| `adventure_quest.room.created` | `room.id`, `room.mode`, `room.map` | A room is created. `room.map` is the map it was created on: no other event carries a map, and none is sent when map rotation or the game master changes the map, or the game master switches the mode |
+| `adventure_quest.room.removed` | `room.id`, `room.mode`, `reason` (`inactive`, `empty`, `unattended`, `closed`) | The cleanup removes a room, with everyone in it, or a client closes its stepped room (`closed`) |
+| `adventure_quest.player.joined` | `room.id`, `room.mode`, `player.id`, `role` (`player`, `spectator`) | A create or a join succeeds. Bots are players. `role` is the one at the join: a rejoin sends nothing, and neither does a [role switch](rooms.md#role-switch) |
+| `adventure_quest.player.left` | `room.id`, `room.mode`, `player.id` | A player exits, its connection moves to another player, or a [bot player](bot-api.md#bot-players) has no connection left. A person that loses its connection sends nothing |
+| `adventure_quest.player.died` | `room.id`, `room.mode`, `player.id`, `cause` (`opponent`, `other`), `killer.id` | A death outside training rooms, whose deaths at 20x speed would drown the rest. `opponent` is one that gives another player a kill, and only it has `killer.id`. A room sends at most 120 within any minute, also across resets, and further deaths only count in the stats |
+| `adventure_quest.match.won` | `room.id`, `player.id`, `rounds`, `team` with teams | A match is won, also because the others left. `rounds` is how many were played. In a room with [teams](matches.md#matches) it is sent once, with `team`, the team that won, and `player.id` is the member of it that joined first |
+| `adventure_quest.access.denied` | `operation`, `reason`, `room.id` if the room exists | Access is denied, and the client is not over its `access` [limit](#client-limits) |
+| `adventure_quest.client.limited` | `limit` (`create`, `join`, `access`, `open_rooms`) | A client goes over a [client limit](#client-limits), and then at most once a minute for that client and limit while it stays over |
 
 `operation` is `join`, `rejoin`, `state`, `stats`, `reset`, `action`, `list_bots`, `add_bot`,
 `remove_bot`, `change_settings`, `pause`, `resume` or `set_team`. `/api/training/step` sends no
@@ -67,7 +67,7 @@ denied access. `reason` is one of:
 
 Each record has the event name as its name and also as its body, for receivers that do not know the
 name field. Its time is wall-clock time, not sim time. Its severity is WARN for denied access and
-limited clients, and INFO for the rest. Records carry `service.name` `towerfall-backend` and a
+limited clients, and INFO for the rest. Records carry `service.name` `adventure-quest-backend` and a
 `service.instance.id` that is random for each process.
 
 **No text from a request goes into an event:** no player or room name, room code, password, token or
@@ -150,7 +150,7 @@ cluster that goes past the proxies can always choose its address.
 - A request that a client limit refuses does not count, so a client that keeps trying gets in as
   soon as the limit has filled up by one. A create that is refused because the server is full does
   count.
-- `towerfall.client.limited` tells the SIEM, without the address.
+- `adventure_quest.client.limited` tells the SIEM, without the address.
 
 **Several pods:** each [pod](concurrency.md#several-pods) counts for itself, so the limits grow with
 the pods. A join that is passed on counts on both pods. The pod that passes a request on sets

@@ -243,7 +243,7 @@ func TestCleanup_ConnectedPerson_RoomStays(t *testing.T) {
 			if roomExists(st.server, room) {
 				t.Fatalf("the room is still there after more than %v without activity", tt.timeout)
 			}
-			st.assertEvents(t, siemEvent{"towerfall.room.removed", map[string]any{"room.id": room.ID, "room.mode": roomModeAttribute(room).Value.AsString(), "reason": "inactive"}})
+			st.assertEvents(t, siemEvent{"adventure_quest.room.removed", map[string]any{"room.id": room.ID, "room.mode": roomModeAttribute(room).Value.AsString(), "reason": "inactive"}})
 		})
 	}
 }
@@ -320,7 +320,7 @@ func TestCleanup_Unattended_RoomRemoved(t *testing.T) {
 			if tt.stays {
 				return
 			}
-			st.assertEvents(t, siemEvent{"towerfall.room.removed", map[string]any{"room.id": room.ID, "room.mode": roomModeAttribute(room).Value.AsString(), "reason": "unattended"}})
+			st.assertEvents(t, siemEvent{"adventure_quest.room.removed", map[string]any{"room.id": room.ID, "room.mode": roomModeAttribute(room).Value.AsString(), "reason": "unattended"}})
 			st.server.serverLock.Lock()
 			_, activity := st.server.lastActivity[room.ID]
 			_, person := st.server.lastPersonConnected[room.ID]

@@ -1,6 +1,6 @@
 # bot2 - ML Reinforcement Learning Bot
 
-A PPO-based reinforcement learning agent for the go-towerfall game. This module provides the training infrastructure for training ML bots to play TowerFall through the game server API: a stepped vector environment and Stable-Baselines3's PPO as the learner.
+A PPO-based reinforcement learning agent for the game. This module provides the training infrastructure for training ML bots to play it through the game server API: a stepped vector environment and Stable-Baselines3's PPO as the learner.
 
 For detailed architecture information, see the bot2 topic files in [docs/architecture/](../docs/architecture/README.md#bot2).
 
@@ -55,7 +55,7 @@ bot2 at the backend URL the task prints, or at `DEPLOY_BACKEND_PORT` in
 ```bash
 export GAME_SERVER_HTTP_URL=http://localhost:<port>
 export GAME_SERVER_WS_URL=ws://localhost:<port>/ws
-export TOWERFALL_SERVER_URL=http://localhost:<port>   # read by the integration tests
+export ADVENTURE_QUEST_SERVER_URL=http://localhost:<port>   # read by the integration tests
 ```
 
 Each server step (one step request) advances every room by `ticks_per_step` 20 ms
@@ -321,7 +321,7 @@ three models with the three `[256, 256]` ones. `slots` did so in 5 (50.3% of all
 and `[512, 512]` in 6 (50.8%). Both did better in matches to 5 kills (55.1% and 54.8%) and against
 the rule-based bot, where `slots` was the best of the three.
 `config/network_base.yaml` is the spec to repeat the comparison with, and
-[reference/network_comparison/](https://github.com/tgrunnagle/go-towerfall/tree/50edde36d97ecda82a6db9d54507aa70289abe65/bot2/reference/network_comparison) has its results, training
+[the source of this copy](../docs/provenance.md#network-comparison) has its results, training
 curves and the `[256, 256]` and `slots` models, to measure a new run against.
 
 A run's models may have different kinds, sizes and activations: each plays with its own.

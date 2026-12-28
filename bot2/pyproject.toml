@@ -1,7 +1,7 @@
 [project]
 name = "bot"
 version = "0.1.0"
-description = "ML reinforcement learning bot for go-towerfall"
+description = "ML reinforcement learning bot for go-adventure-quest"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
