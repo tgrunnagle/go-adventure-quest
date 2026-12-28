@@ -1,0 +1,50 @@
+{
+  "name": "game-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "dependencies": {
+    "@fontsource/departure-mono": "^5.2.2",
+    "@fontsource/pixelify-sans": "^5.3.1",
+    "@fontsource/vt323": "^5.3.1",
+    "axios": "^1.22.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7",
+    "web-vitals": "^6.2.3"
+  },
+  "scripts": {
+    "prestart": "node scripts/generate-config.js",
+    "prebuild": "node scripts/generate-config.js",
+    "start": "cross-env PORT=4001 craco start",
+    "build": "craco build",
+    "test": "craco test",
+    "eject": "react-scripts eject"
+  },
+  "eslintConfig": {
+    "extends": [
+      "react-app",
+      "react-app/jest"
+    ]
+  },
+  "browserslist": {
+    "production": [
+      ">0.2%",
+      "not dead",
+      "not op_mini all"
+    ],
+    "development": [
+      "last 1 chrome version",
+      "last 1 firefox version",
+      "last 1 safari version"
+    ]
+  },
+  "devDependencies": {
+    "@craco/craco": "^7.1.0",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
+    "cross-env": "^10.1.0",
+    "dotenv": "^18.0.10",
+    "react-scripts": "5.0.1"
+  }
+}

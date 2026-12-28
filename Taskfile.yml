@@ -1,0 +1,952 @@
+version: '3'
+
+vars:
+  # Default deployment name for this checkout: its directory name plus a short hash
+  # of its full path, so checkouts that share a directory name don't collide.
+  DEFAULT_DEPLOY_NAME: 'towerfall-{{regexReplaceAll "[^a-z0-9-]+" (.ROOT_DIR | toSlash | base | lower | trunc 30) "-"}}-{{.ROOT_DIR | toSlash | sha256sum | trunc 6}}'
+  # Characters replaced with "-" in a DEPLOY_NAME=... given on the command line.
+  DEPLOY_NAME_INVALID: '[^a-z0-9-]+'
+  COMPOSE_FIXED_PROJECT: towerfall-fixed
+  # Host ports a FIXED=true deployment uses.
+  COMPOSE_FIXED_BACKEND_PORT: "24000"
+  COMPOSE_FIXED_FRONTEND_PORT: "24001"
+  K8S_FIXED_CLUSTER: towerfall
+  # Records the docker compose deployment this checkout made last, which a bare
+  # compose:down removes and fe:test:e2e tests. Gitignored.
+  COMPOSE_STATE_FILE: '{{.ROOT_DIR | toSlash}}/.compose-deployment.env'
+  # Holds one <project>.env record per compose deployment made from this checkout,
+  # so several named deployments can coexist. Gitignored.
+  COMPOSE_STATE_DIR: '{{.ROOT_DIR | toSlash}}/.compose-deployments'
+  # Records the kind cluster created by this checkout (k8s:* tasks). Gitignored.
+  K8S_STATE_FILE: '{{.ROOT_DIR | toSlash}}/.k8s-deployment.env'
+  # The bash that runs scripts: call it as "{{.BASH}}" script.sh. On Windows it is Git for
+  # Windows' bash, as the first bash on PATH outside Git Bash is often WSL's launcher
+  # (System32\bash.exe), which runs Linux and drops the variables set inline before it.
+  BASH:
+    sh: |
+      {{- if eq OS "windows"}}
+      git_bash="$(git --exec-path)/../../../bin/bash.exe"
+      [ -f "$git_bash" ] || { echo "Git for Windows' bash not found at $git_bash" >&2; exit 1; }
+      echo "$git_bash"
+      {{- else}}
+      echo bash
+      {{- end}}
+  # Prints the checkout directory a compose project was started from ("" if it has no containers).
+  # Usage: owner=$({{.COMPOSE_OWNER_CMD}}<project>)
+  COMPOSE_OWNER_CMD: >-
+    docker ps -a --last 1 --format '{{`{{.Label "com.docker.compose.project.working_dir"}}`}}' --filter label=com.docker.compose.project=
+
+tasks:
+  #
+  # docker compose (local deployment) tasks
+  #
+  # Parameters: DEPLOY_NAME=... names the deployment (default: towerfall-<dir>-<hash>),
+  # FIXED=true uses the shared towerfall-fixed project on COMPOSE_FIXED_*_PORT, and
+  # BACKEND_PORT=/FRONTEND_PORT= pin host ports. DEV_MODE=true shows debugging aids.
+  #
+  compose:
+    desc: >-
+      Deploy backend, frontend and Bot Service with docker compose. Default is a parallel-safe
+      deployment named after this checkout on free ports (DEPLOY_NAME=... to rename,
+      BACKEND_PORT=/FRONTEND_PORT= to pin ports). FIXED=true deploys on {{.COMPOSE_FIXED_BACKEND_PORT}}/{{.COMPOSE_FIXED_FRONTEND_PORT}}.
+      DEV_MODE=true shows debugging aids in the game client.
+      Replaces a deployment of the same name made from this checkout; deployments under other
+      names keep running.
+    vars: &compose_vars
+      FIXED: '{{.FIXED | default "false"}}'
+      DEV_MODE: '{{.DEV_MODE | default "false"}}'
+      # Requested host ports; 0 lets Docker pick a free one.
+      BACKEND_PORT: '{{.BACKEND_PORT | default (eq .FIXED "true" | ternary .COMPOSE_FIXED_BACKEND_PORT "0")}}'
+      FRONTEND_PORT: '{{.FRONTEND_PORT | default (eq .FIXED "true" | ternary .COMPOSE_FIXED_FRONTEND_PORT "0")}}'
+      PROJECT: '{{if eq .FIXED "true"}}{{.COMPOSE_FIXED_PROJECT}}{{else if .DEPLOY_NAME}}towerfall-{{regexReplaceAll .DEPLOY_NAME_INVALID (lower .DEPLOY_NAME) "-"}}{{else}}{{.DEFAULT_DEPLOY_NAME}}{{end}}'
+    silent: true
+    cmds:
+      # Refuse to replace a deployment another checkout made.
+      - |
+        here="{{.ROOT_DIR}}"; here=${here//\\//}
+        owner=$({{.COMPOSE_OWNER_CMD}}{{.PROJECT}})
+        owner=${owner//\\//}
+        if [ -n "$owner" ] && [ "$owner" != "$here" ]; then
+          echo "{{.PROJECT}} is already deployed from $owner."
+          echo "Tear it down from there, or run 'task compose:down {{if eq .FIXED "true"}}FIXED=true{{else}}DEPLOY_NAME=...{{end}}' to remove it explicitly."
+          exit 1
+        fi
+        # A redeploy: remove the earlier deployment of this name. Deployments of this
+        # checkout under other names keep running.
+        if [ -n "$owner" ] || [ -f "{{.COMPOSE_STATE_DIR}}/{{.PROJECT}}.env" ]; then
+          echo "Tearing down {{.PROJECT}}"
+          docker compose -p {{.PROJECT}} down --remove-orphans
+        fi
+      - |
+        set -e
+        # Record the deployment before starting it, so a failed start can still be torn down.
+        mkdir -p "{{.COMPOSE_STATE_DIR}}"
+        # A checkout last deployed before deployments had records has only the state file:
+        # record that deployment before the state file names this one, so it is not forgotten.
+        if [ -f "{{.COMPOSE_STATE_FILE}}" ]; then
+          prev=$(. "{{.COMPOSE_STATE_FILE}}" && echo "$DEPLOY_PROJECT")
+          if [ -n "$prev" ] && [ ! -f "{{.COMPOSE_STATE_DIR}}/$prev.env" ]; then
+            cp -p "{{.COMPOSE_STATE_FILE}}" "{{.COMPOSE_STATE_DIR}}/$prev.env"
+          fi
+        fi
+        record="{{.COMPOSE_STATE_DIR}}/{{.PROJECT}}.env"
+        echo "DEPLOY_PROJECT={{.PROJECT}}" > "$record"
+        cp "$record" "{{.COMPOSE_STATE_FILE}}"
+
+        # Tag the game-server image with this deployment's name (docker-compose.yaml
+        # defaults to :ci), so another checkout's build never retags it.
+        export GAME_SERVER_IMAGE_TAG={{.PROJECT}}
+        export DEV_MODE={{.DEV_MODE}}
+
+        # Port 0 lets Docker pick a free host port. Docker picks again on every
+        # restart, so once a port is known the container is recreated with it pinned.
+        be_req={{.BACKEND_PORT}}
+        BACKEND_HOST_PORT=$be_req docker compose -p {{.PROJECT}} up --build -d game-server
+        be=$(docker compose -p {{.PROJECT}} port game-server 4000)
+        be=${be##*:}
+        if [ "$be_req" = "0" ]; then
+          BACKEND_HOST_PORT=$be docker compose -p {{.PROJECT}} up -d game-server
+        fi
+
+        # Started by itself: an up that covers game-server too, without BACKEND_HOST_PORT,
+        # would recreate it on port 4000.
+        docker compose -p {{.PROJECT}} up --build -d --no-deps bot-service
+
+        # --no-deps leaves the running game-server untouched.
+        fe_req={{.FRONTEND_PORT}}
+        BACKEND_PUBLIC_PORT=$be FRONTEND_HOST_PORT=$fe_req \
+          docker compose -p {{.PROJECT}} up --build -d --no-deps frontend
+        fe=$(docker compose -p {{.PROJECT}} port frontend 4001)
+        fe=${fe##*:}
+        if [ "$fe_req" = "0" ]; then
+          BACKEND_PUBLIC_PORT=$be FRONTEND_HOST_PORT=$fe \
+            docker compose -p {{.PROJECT}} up -d --no-deps frontend
+        fi
+
+        printf 'DEPLOY_PROJECT=%s\nDEPLOY_BACKEND_PORT=%s\nDEPLOY_FRONTEND_PORT=%s\n' \
+          {{.PROJECT}} "$be" "$fe" > "$record"
+        cp "$record" "{{.COMPOSE_STATE_FILE}}"
+        echo ""
+        echo "Deployed {{.PROJECT}}"
+        echo "  Frontend: http://localhost:$fe"
+        echo "  Backend:  http://localhost:$be  (ws://localhost:$be/ws)"
+
+  compose:down:
+    desc: >-
+      Tear down the docker compose deployment this checkout made last (run again to remove
+      the next one it recorded). Pass DEPLOY_NAME=... or FIXED=true to tear down a specific
+      deployment instead.
+    vars: *compose_vars
+    cmds:
+      - task: compose:teardown
+        vars:
+          TARGET: '{{if or (eq .FIXED "true") .DEPLOY_NAME}}{{.PROJECT}}{{end}}'
+
+  compose:teardown:
+    internal: true
+    silent: true
+    cmds:
+      - |
+        set -e
+        state="{{.COMPOSE_STATE_FILE}}"
+        records="{{.COMPOSE_STATE_DIR}}"
+        last=""
+        if [ -f "$state" ]; then
+          . "$state"
+          last=$DEPLOY_PROJECT
+        fi
+        # Forget a deployment; if it was the last one, point the state file at the most
+        # recent deployment still recorded, so a bare compose:down removes that next.
+        forget() {
+          rm -f "$records/$1.env"
+          if [ "$1" = "$last" ]; then
+            rm -f "$state"
+            next=""
+            for f in "$records"/*.env; do
+              [ -f "$f" ] || continue
+              if [ -z "$next" ] || [ "$f" -nt "$next" ]; then next=$f; fi
+            done
+            if [ -n "$next" ]; then cp "$next" "$state"; fi
+          fi
+        }
+        target="{{.TARGET}}"
+        if [ -z "$target" ]; then
+          if [ -z "$last" ]; then
+            echo "No compose deployment recorded for this checkout."
+            exit 0
+          fi
+          # Implicit teardown: only remove the recorded project if this checkout still owns it.
+          here="{{.ROOT_DIR}}"; here=${here//\\//}
+          owner=$({{.COMPOSE_OWNER_CMD}}$last)
+          owner=${owner//\\//}
+          if [ -n "$owner" ] && [ "$owner" != "$here" ]; then
+            echo "Not tearing down $last: it is now deployed from $owner."
+            forget "$last"
+            exit 0
+          fi
+          target=$last
+        fi
+        echo "Tearing down $target"
+        docker compose -p "$target" down --remove-orphans
+        forget "$target"
+
+  compose:ls:
+    desc: List all towerfall docker compose deployments on this machine
+    cmds:
+      - docker compose ls -a --filter name=towerfall
+      - cmd: |
+          header=""
+          for f in "{{.COMPOSE_STATE_DIR}}"/*.env; do
+            [ -f "$f" ] || continue
+            if [ -z "$header" ]; then
+              echo ""
+              echo "Recorded for this checkout:"
+              header=1
+            fi
+            . "$f"
+            echo "  $DEPLOY_PROJECT  backend=${DEPLOY_BACKEND_PORT:-?} frontend=${DEPLOY_FRONTEND_PORT:-?}"
+            unset DEPLOY_BACKEND_PORT DEPLOY_FRONTEND_PORT
+          done
+          if [ -f "{{.COMPOSE_STATE_FILE}}" ]; then
+            . "{{.COMPOSE_STATE_FILE}}"
+            echo "Last deployed (task compose:down removes it): $DEPLOY_PROJECT"
+          fi
+        silent: true
+
+  #
+  # bot2 (python) tasks
+  # 
+  bot2:install:
+    dir: bot2
+    desc: Install bot2 dependencies
+    cmds:
+      - uv sync --dev
+
+  bot2:lock:check:
+    dir: bot2
+    desc: Check that bot2/uv.lock matches pyproject.toml (every other bot2 task runs uv sync, which would rewrite it)
+    cmds:
+      - uv lock --check
+
+  bot2:lint:
+    dir: bot2
+    desc: Run bot2 linting with ruff
+    cmds:
+      - uv run ruff check --select I
+      - uv run ruff check .
+    deps:
+      - bot2:install
+
+  bot2:lint:fix:
+    dir: bot2
+    desc: Run bot2 linting with ruff and fix
+    cmds:
+      - uv run ruff check --select I --fix .
+      - uv run ruff check . --fix
+    deps:
+      - bot2:install
+
+  bot2:format:
+    dir: bot2
+    desc: Fix bot2 linting issues and format code
+    cmds:
+      - uv run ruff format .
+    deps:
+      - bot2:install
+
+  bot2:format:check:
+    dir: bot2
+    desc: Check bot2 code formatting (no fix)
+    cmds:
+      - uv run ruff format --check .
+    deps:
+      - bot2:install
+
+  bot2:typecheck:
+    dir: bot2
+    desc: Run bot2 type checking with ty
+    cmds:
+      - uv run ty check .
+    deps:
+      - bot2:install
+
+  bot2:test:unit:
+    dir: bot2
+    desc: Run bot2 unit tests only (excluding slow tests, no server required)
+    cmds:
+      - uv run pytest tests/unit/ -v -m "not slow"
+    deps:
+      - bot2:install
+
+  bot2:test:unit:cover:
+    dir: bot2
+    desc: Run bot2 unit tests (excluding slow) with coverage; writes a per-package table to bot2/coverage.md (no threshold)
+    cmds:
+      - uv run pytest tests/unit/ -v -m "not slow" --cov=bot --cov-report=term --cov-report=json:coverage.json
+      - uv run python scripts/coverage_table.py coverage.json > coverage.md
+      - cat coverage.md
+    deps:
+      - bot2:install
+
+  bot2:test:unit:slow:
+    dir: bot2
+    desc: Run only the slow bot2 unit tests (SB3 learning tests; run daily in CI, not on PRs)
+    cmds:
+      - uv run pytest tests/unit/ -v -m "slow"
+    deps:
+      - bot2:install
+
+  bot2:test:integration:
+    dir: bot2
+    desc: Run all bot2 integration tests (including slow tests, requires running server)
+    cmds:
+      - uv run pytest tests/integration/ -v
+    deps:
+      - bot2:install
+
+  bot2:test:integration:fast:
+    dir: bot2
+    desc: Run bot2 integration tests (excluding slow tests, requires running server)
+    cmds:
+      - uv run pytest tests/integration/ -v -m "not slow"
+    deps:
+      - bot2:install
+
+  bot2:test:integration:slow:
+    dir: bot2
+    desc: Run slow bot2 integration tests (requires running server)
+    cmds:
+      - uv run pytest tests/integration/ -v -m "slow"
+    deps:
+      - bot2:install
+
+  bot2:test:all:
+    dir: bot2
+    desc: Run all bot2 tests (including slow tests,requires running server)
+    cmds:
+      - uv run pytest tests/ -v
+    deps:
+      - bot2:install
+
+  bot2:audit:
+    dir: bot2
+    desc: Audit bot2's locked dependencies for known vulnerabilities with pip-audit
+    cmds:
+      - |
+        set -e
+        # A temp file in bot2/ (gitignored) rather than mktemp, whose /tmp path the
+        # native uv on Windows cannot open.
+        req=".pip-audit-requirements.$$.txt"
+        trap 'rm -f "$req"' EXIT
+        uv export --frozen --no-hashes --no-emit-project --quiet -o "$req"
+        # Accepted advisories, one `--ignore-vuln <ID>` per line, each with a comment
+        # giving the reason it is accepted.
+        ignores=(
+          # pillow (GHSA-rr9w-vmjp-9cg9): ImageMath integer divide or modulo of
+          # INT32_MIN by -1 crashes the process. No release fixes it yet. bot2 never
+          # imports PIL: it comes in through matplotlib and tensorboard, which do not
+          # run ImageMath on untrusted images. Drop this once a fixed pillow ships.
+          --ignore-vuln CVE-2026-137940
+        )
+        # On Linux and Windows torch resolves from the pytorch-cuda index with a +cu132
+        # local version, which pip-audit cannot look up on PyPI: it is reported as
+        # skipped, not audited. On macOS it is PyPI's build, which is audited.
+        uvx pip-audit@2.10.1 --disable-pip --no-deps -r "$req" "${ignores[@]}"
+
+  bot2:check:
+    dir: bot2
+    desc: Run bot2 lint, format and typecheck (not the tests)
+    deps:
+      - bot2:lint
+      - bot2:format
+      - bot2:typecheck
+
+  bot2:service:
+    dir: bot2
+    desc: Run the Bot Service, with the shipped models and difficulty map unless MODEL_REGISTRY_PATH is set
+    env:
+      MODEL_REGISTRY_PATH: models
+    cmds:
+      - uv run python -m bot.service
+    deps:
+      - bot2:install
+
+  bot2:service:dev:
+    dir: bot2
+    desc: Run the Bot Service with auto-reload for development, on 127.0.0.1 only, with the same models and difficulty map
+    env:
+      MODEL_REGISTRY_PATH: models
+    cmds:
+      - uv run uvicorn --factory bot.service.__main__:create_app --reload --no-proxy-headers --host 127.0.0.1 --port 8080
+    deps:
+      - bot2:install
+
+  #
+  # backend (golang) tasks
+  #
+  be:build:
+    dir: backend
+    desc: Build the backend Go application
+    cmds:
+      - go build ./...
+
+  be:test:
+    dir: backend
+    desc: Run backend unit tests
+    cmds:
+      - go test ./... -v
+
+  be:test:cover:
+    dir: backend
+    desc: Run backend unit tests with coverage; writes a per-package table to backend/coverage.md (no threshold)
+    cmds:
+      - |
+        set -eo pipefail
+        go test ./... -v -coverprofile=coverage.out | tee coverage.txt
+        {
+          echo "### Backend coverage"
+          echo
+          echo "| Package | Coverage |"
+          echo "|---|---:|"
+          # go test prints one tab-separated summary line per package
+          awk -F'\t' '
+            $3 == "[no test files]" { print "| " $2 " | no test files |"; next }
+            $2 != "" && $NF ~ /^coverage: / {
+              c = $NF; sub(/^coverage: /, "", c); sub(/ of statements.*/, "", c)
+              print "| " $2 " | " c " |"
+            }' coverage.txt
+        } > coverage.md
+        cat coverage.md
+
+  be:test:race:
+    dir: backend
+    desc: Run all backend unit tests with the race detector (requires cgo and a C compiler)
+    cmds:
+      - go test -race ./...
+
+  be:test:short:
+    dir: backend
+    desc: Run backend unit tests (short mode)
+    cmds:
+      - go test ./... -short
+
+  be:lint:
+    dir: backend
+    desc: Run backend linting with golangci-lint
+    # golangci-lint refuses to run when built with an older Go than go.mod targets, so build
+    # it with this module's toolchain. Keep the version the same as in backend.yml.
+    # golangci-lint holds a machine-wide lock while it runs; without --allow-serial-runners a
+    # second run (e.g. from another worktree) gives up after 5 s with "parallel golangci-lint is
+    # running" (exit 3). With it, the second run waits for the lock as long as it takes. Not
+    # --allow-parallel-runners: that skips the lock, and concurrent runs then share the analysis
+    # cache unguarded.
+    cmds:
+      - GOTOOLCHAIN="$(go env GOVERSION)" go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 run --allow-serial-runners
+
+  be:format:
+    dir: backend
+    desc: Format backend Go code
+    cmds:
+      - go fmt ./...
+
+  be:format:check:
+    dir: backend
+    desc: Check backend Go code formatting (no fix)
+    cmds:
+      - test -z "$(gofmt -l .)"
+
+  be:tidy:check:
+    dir: backend
+    desc: Check that backend go.mod and go.sum are tidy (no fix)
+    cmds:
+      - go mod tidy -diff
+
+  be:vet:
+    dir: backend
+    desc: Run go vet on backend code
+    cmds:
+      - go vet ./...
+
+  be:tidy:
+    dir: backend
+    desc: Tidy backend Go modules
+    cmds:
+      - go mod tidy
+
+  be:vuln:
+    dir: backend
+    desc: Check backend modules and the Go standard library for known vulnerabilities in code the backend calls (govulncheck)
+    # `go run pkg@version` ignores go.mod, so with an installed Go older than go.mod's toolchain
+    # it builds govulncheck with the oldest Go govulncheck accepts, which cannot load this
+    # module's packages ("package requires newer Go version"). Build it with this module's
+    # toolchain, as be:lint does.
+    cmds:
+      - GOTOOLCHAIN="$(go env GOVERSION)" go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
+  be:check:
+    dir: backend
+    desc: Run all backend checks (build, vet, test)
+    cmds:
+      - task: be:build
+      - task: be:vet
+      - task: be:test
+
+  be:run:
+    dir: backend
+    desc: Run backend application
+    cmds:
+      - go run main.go
+
+  #
+  # frontend tasks
+  #
+  fe:build:
+    dir: frontend
+    desc: Install frontend dependencies (npm ci), syntax-check the game client in public/, and build as CI does (lint warnings fail)
+    cmds:
+      - npm ci
+      - |
+        set -e
+        # The game client in public/ is copied into the build without being parsed.
+        # Its files are ES modules; config.js is a plain script and parses as one too.
+        for f in $(find public -name '*.js'); do
+          node --input-type=module --check < "$f" || { echo "Syntax error in $f"; exit 1; }
+        done
+      - CI=true npm run build
+
+  fe:audit:
+    dir: frontend
+    desc: Audit the frontend's shipped npm dependencies for known vulnerabilities, high severity and above (npm audit); needs no npm ci
+    cmds:
+      # No ignore list: fix a finding with an upgrade or an `overrides` entry in
+      # package.json. --omit=dev leaves out build tooling, which is not shipped.
+      - npm audit --omit=dev --audit-level=high
+
+  fe:test:unit:
+    dir: frontend
+    desc: Run the game client's unit tests (frontend/tests/) with Node's built-in test runner; needs no npm ci
+    cmds:
+      - node --test tests/*.test.mjs
+
+  fe:test:e2e:
+    desc: >-
+      Run the browser tests (test/e2e/) with Playwright, in headless Chromium, against the deployment
+      that `task compose` made from this checkout. Installs the test package and the browser first
+    silent: true
+    cmds:
+      - |
+        set -e
+        state="{{.COMPOSE_STATE_FILE}}"
+        if [ -f "$state" ]; then . "$state"; fi
+        if [ -z "${DEPLOY_BACKEND_PORT:-}" ] || [ -z "${DEPLOY_FRONTEND_PORT:-}" ]; then
+          echo "No compose deployment recorded for this checkout. Run 'task compose' first." >&2
+          exit 1
+        fi
+        export TOWERFALL_FRONTEND_URL="http://localhost:$DEPLOY_FRONTEND_PORT"
+
+        # The containers may still be starting
+        for url in "http://localhost:$DEPLOY_BACKEND_PORT/health" "$TOWERFALL_FRONTEND_URL"; do
+          curl -fs --max-time 5 --retry 30 --retry-delay 1 --retry-max-time 30 --retry-all-errors "$url" > /dev/null ||
+            { echo "$url did not respond within 30 seconds" >&2; exit 1; }
+        done
+        # It has no host port
+        deadline=$((SECONDS + 60))
+        until docker compose -p "$DEPLOY_PROJECT" ps bot-service --format '{{`{{.Health}}`}}' | grep -qx healthy; do
+          if [ "$SECONDS" -ge "$deadline" ]; then
+            echo "bot-service was not healthy within 60 seconds" >&2
+            exit 1
+          fi
+          sleep 1
+        done
+
+        cd test/e2e
+        npm ci
+        npx playwright install --only-shell chromium
+        npx playwright test
+
+  fe:image:
+    desc: Build the frontend Docker image without keeping it (checks that frontend/Dockerfile builds)
+    cmds:
+      - docker buildx build --output type=cacheonly ./frontend
+
+  #
+  # CI configuration tasks
+  #
+  workflows:lint:
+    desc: Lint the GitHub Actions workflows with actionlint
+    cmds:
+      - go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+
+  #
+  # docs tasks
+  #
+  docs:check:
+    desc: >-
+      Check the markdown docs: every relative link resolves, no #L<n> line anchor, and each
+      architecture topic file (docs/architecture/<component>/*.md) is at most 25 KB, has its header
+      and is listed in docs/architecture/README.md
+    cmds:
+      - '"{{.BASH}}" docs/check.sh'
+
+  #
+  # release tasks
+  #
+  release:verify:
+    desc: >-
+      Verify a release (VERSION=X.Y.Z or X.Y.Z-<pre>). For each image digest in its digests.json
+      (backend and frontend, and bot2 when the release has it): the cosign signature, the build
+      provenance attestation, and the SBOM attestation, signed by release-images.yml on main at
+      the commit the vX.Y.Z tag names (by release.yml for v0.2.0 and the releases before it).
+      For releases after v0.2.0, also the gitsign signature of the tag, its version, and the
+      attestation of digests.json and the SBOMs, by release.yml on main. Needs gh (logged in),
+      cosign v3, and jq, plus git and gitsign 0.16.0 or later for releases after v0.2.0.
+      RELEASE_WORKFLOW=<path>, IMAGES_WORKFLOW=<path>, or RELEASE_REPO=<owner/repo> checks
+      against another identity (a workflow path that must fail, or a fork).
+    vars:
+      VERSION: '{{.VERSION | default ""}}'
+      RELEASE_WORKFLOW: '{{.RELEASE_WORKFLOW | default ".github/workflows/release.yml"}}'
+      IMAGES_WORKFLOW: '{{.IMAGES_WORKFLOW | default ".github/workflows/release-images.yml"}}'
+      RELEASE_REPO: '{{.RELEASE_REPO | default "tgrunnagle/go-towerfall"}}'
+    silent: true
+    cmds:
+      - |
+        set -euo pipefail
+        version={{shellQuote .VERSION}}
+        version=${version#v}
+        release_workflow={{shellQuote .RELEASE_WORKFLOW}}
+        images_workflow={{shellQuote .IMAGES_WORKFLOW}}
+        repo={{shellQuote .RELEASE_REPO}}
+        if [ -z "$version" ]; then
+          echo "Usage: task release:verify VERSION=X.Y.Z" >&2
+          exit 1
+        fi
+        tag="v$version"
+        # The releases made before release-images.yml, signed by release.yml, with no tag
+        # signature or asset attestation. The list is fixed: the kind of release is decided by
+        # its version, never by its assets or tag, which anyone with contents: write could replace.
+        legacy=(v0.1.0-rc1 v0.1.0 v0.1.1 v0.1.2 v0.2.0-rc1 v0.2.0)
+        signer=$images_workflow
+        for old in "${legacy[@]}"; do
+          if [ "$tag" = "$old" ]; then
+            signer=$release_workflow
+          fi
+        done
+        tools=(gh cosign jq)
+        if [ "$signer" = "$images_workflow" ]; then
+          tools+=(git gitsign)
+        fi
+        for tool in "${tools[@]}"; do
+          command -v "$tool" >/dev/null || { echo "$tool is not installed." >&2; exit 1; }
+        done
+        # Not every macOS has sha256sum; shasum, which it does have, prints the same line.
+        if command -v sha256sum >/dev/null; then sha256=(sha256sum); else sha256=(shasum -a 256); fi
+        if [ "$signer" = "$images_workflow" ]; then
+          # gitsign before 0.16.0 has a verify-tag advisory (GHSA-7rmh-48mx-2vwc).
+          # sed reads all of the output: a pipe closed early makes gitsign fail.
+          gitsign_version=$(gitsign version | sed -n '1s/^gitsign version v//p' | tr -d '\r')
+          if [ "$(printf '%s\n' 0.16.0 "$gitsign_version" | sort -V | head -n 1)" != 0.16.0 ]; then
+            echo "gitsign $gitsign_version is too old; 0.16.0 or later is needed." >&2
+            exit 1
+          fi
+        fi
+        issuer=https://token.actions.githubusercontent.com
+        identity() { echo "https://github.com/$repo/$1@refs/heads/main"; }
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+        gh release download "$tag" --repo "$repo" --dir "$work/assets"
+        digests=$(cat "$work/assets/digests.json")
+        # The commit the tag names; every signature and attestation must be from it.
+        # A native gh or jq on Windows can end its output with CRLF.
+        commit=$(gh api "repos/$repo/commits/$tag" --jq .sha | tr -d '\r')
+        echo "$tag -> $commit, signed by $signer"
+        failed=0
+        check() {
+          name=$1
+          shift
+          if out=$("$@" 2>&1); then
+            echo "  ok    $name"
+          else
+            echo "  FAIL  $name"
+            echo "$out" | sed 's/^/        /'
+            failed=1
+          fi
+        }
+        # backend and frontend are in every release; bot2 only in releases since it was released.
+        components=(backend frontend)
+        if echo "$digests" | jq -e 'has("bot2")' >/dev/null; then
+          components+=(bot2)
+        else
+          echo "$tag has no bot2 image (its digests.json names none); checking backend and frontend."
+        fi
+        if [ "$signer" = "$images_workflow" ]; then
+          echo "tag $tag"
+          git init -q "$work/repo"
+          git -C "$work/repo" fetch -q --depth=1 "https://github.com/$repo.git" "refs/tags/$tag:refs/tags/$tag"
+          verify_tag() {
+            tagged=$(git -C "$work/repo" rev-parse "$tag^{commit}" | tr -d '\r')
+            if [ "$tagged" != "$commit" ]; then
+              echo "The fetched tag names $tagged, GitHub says $commit."
+              return 1
+            fi
+            if [ "$(git -C "$work/repo" cat-file -t "refs/tags/$tag" | tr -d '\r')" != tag ]; then
+              echo "$tag is a lightweight tag, not a signed annotated tag."
+              return 1
+            fi
+            # gitsign does not compare the signed tag name with the ref, so a ref could
+            # point at another release's signed tag object.
+            named=$(git -C "$work/repo" cat-file tag "refs/tags/$tag" | sed -n '/^$/q;s/^tag //p' | tr -d '\r')
+            if [ "$named" != "$tag" ]; then
+              echo "refs/tags/$tag points at the signed tag object of '$named'."
+              return 1
+            fi
+            (cd "$work/repo" && gitsign verify-tag "$tag" \
+              --certificate-identity "$(identity "$release_workflow")" --certificate-oidc-issuer "$issuer" \
+              --certificate-github-workflow-repository "$repo")
+          }
+          check "gitsign signature" verify_tag
+          echo "release assets"
+          bundle="$work/assets/release-assets.sigstore.json"
+          assets=(digests.json)
+          for component in "${components[@]}"; do
+            assets+=("$component.spdx.json")
+          done
+          # gh accepts a file that matches any subject of the bundle, so each file is also
+          # matched to the subject of its own name, read once the bundle has verified.
+          # (check runs these in an if, where set -e does not apply: each step returns.)
+          verify_asset() {
+            if [ ! -f "$bundle" ]; then
+              echo "The release has no release-assets.sigstore.json."
+              return 1
+            fi
+            gh attestation verify "$work/assets/$1" --bundle "$bundle" \
+              --repo "$repo" --signer-workflow "$repo/$release_workflow" --source-ref refs/heads/main \
+              --source-digest "$commit" || return 1
+            # jq decodes the payload itself: base64's decode flag differs between macOS and GNU.
+            # A native jq on Windows can end its output with CRLF.
+            want=$(jq -r '.dsseEnvelope.payload | @base64d' "$bundle" \
+              | jq -r --arg n "$1" '.subject[] | select((.name | split("/") | last) == $n) | .digest.sha256' \
+              | tr -d '\r') || return 1
+            # From stdin: for a file name with a backslash (a Windows temp path), sha256sum
+            # escapes its output line with a leading backslash.
+            have=$("${sha256[@]}" < "$work/assets/$1" | cut -d' ' -f1) || return 1
+            if [ -z "$want" ] || [ "$want" != "$have" ]; then
+              echo "$1 has sha256 $have; the attestation's subject $1 has '${want}'."
+              return 1
+            fi
+          }
+          for asset in "${assets[@]}"; do
+            check "$asset attestation" verify_asset "$asset"
+          done
+          for file in "$work/assets"/*; do
+            name=$(basename "$file")
+            case " ${assets[*]} release-assets.sigstore.json " in
+              *" $name "*) ;;
+              *) echo "  note  $name is a release asset this task does not check." ;;
+            esac
+          done
+        fi
+        for component in "${components[@]}"; do
+          digest=$(echo "$digests" | jq -er --arg c "$component" '.[$c]' | tr -d '\r')
+          # Image paths are lowercase (release-images.yml pushes to ghcr.io/${GITHUB_REPOSITORY,,});
+          # the certificate identity and --repo keep the repository name as given.
+          ref="ghcr.io/${repo,,}/$component@$digest"
+          echo "$ref"
+          # The repository check matters for a reusable workflow: the identity names the
+          # called workflow, and the repository extension names the caller.
+          check "cosign signature" cosign verify "$ref" \
+            --certificate-identity "$(identity "$signer")" --certificate-oidc-issuer "$issuer" \
+            --certificate-github-workflow-repository "$repo" \
+            --certificate-github-workflow-sha "$commit"
+          check "build provenance attestation" gh attestation verify "oci://$ref" \
+            --repo "$repo" --signer-workflow "$repo/$signer" --source-ref refs/heads/main \
+            --source-digest "$commit"
+          check "SBOM attestation" gh attestation verify "oci://$ref" \
+            --repo "$repo" --signer-workflow "$repo/$signer" --source-ref refs/heads/main \
+            --source-digest "$commit" --predicate-type https://spdx.dev/Document/v2.3
+        done
+        if [ "$failed" -ne 0 ]; then
+          echo "$tag failed verification." >&2
+          exit 1
+        fi
+        echo "$tag verified: ${components[*]}, signed by $signer."
+
+  #
+  # kubernetes (kind) tasks
+  #
+  # By default these target a kind cluster named after this checkout
+  # (towerfall-<dir>-<hash>, or towerfall-<name> with DEPLOY_NAME=...), use images
+  # tagged with the cluster name, leave kubectl's current context alone, and skip
+  # the Cloudflare tunnel. FIXED=true targets the shared "towerfall" cluster with
+  # :latest images and the tunnel. TUNNEL=true/false overrides the tunnel choice.
+  #
+  # Without DEPLOY_NAME or FIXED, a task targets the cluster this checkout created
+  # (recorded in .k8s-deployment.env), falling back to the default name.
+  #
+  k8s:install-kind:
+    desc: Install kind (Kubernetes in Docker) for local cluster development
+    cmds:
+      - go install sigs.k8s.io/kind@latest
+    status:
+      - command -v kind
+
+  k8s:cluster-create:
+    desc: Create this checkout's kind cluster (FIXED=true for the shared "towerfall" cluster; use k8s:cluster-setup for full setup)
+    deps:
+      - k8s:install-kind
+    vars: &k8s_vars
+      K8S_CLUSTER:
+        sh: |
+          if [ "{{.FIXED}}" = "true" ]; then
+            echo "{{.K8S_FIXED_CLUSTER}}"
+          elif [ -n "{{.DEPLOY_NAME}}" ]; then
+            echo "towerfall-{{regexReplaceAll .DEPLOY_NAME_INVALID (.DEPLOY_NAME | default "" | lower) "-"}}"
+          elif [ -f "{{.K8S_STATE_FILE}}" ]; then
+            . "{{.K8S_STATE_FILE}}"
+            echo "$K8S_CLUSTER"
+          else
+            echo "{{.DEFAULT_DEPLOY_NAME}}"
+          fi
+      K8S_FIXED: '{{if eq .K8S_CLUSTER .K8S_FIXED_CLUSTER}}true{{else}}false{{end}}'
+      K8S_CONTEXT: 'kind-{{.K8S_CLUSTER}}'
+      K8S_IMAGE_TAG: '{{if eq .K8S_FIXED "true"}}latest{{else}}{{.K8S_CLUSTER}}{{end}}'
+      K8S_TUNNEL: '{{.TUNNEL | default .K8S_FIXED}}'
+    silent: true
+    cmds:
+      - |
+        set -e
+        if kind get kubeconfig --name {{.K8S_CLUSTER}} >/dev/null 2>&1; then
+          # Only a cluster this checkout created is recorded, so a bare
+          # k8s:cluster-destroy never deletes someone else's.
+          recorded=""
+          if [ -f "{{.K8S_STATE_FILE}}" ]; then . "{{.K8S_STATE_FILE}}"; recorded=$K8S_CLUSTER; fi
+          if [ "$recorded" = "{{.K8S_CLUSTER}}" ]; then
+            echo "Cluster {{.K8S_CLUSTER}} already exists (created by this checkout)"
+          else
+            echo "Cluster {{.K8S_CLUSTER}} already exists; not recording it as created by this checkout"
+          fi
+        else
+          prev=$(kubectl config current-context 2>/dev/null || true)
+          kind create cluster --name {{.K8S_CLUSTER}}
+        {{- if eq .K8S_FIXED "true"}}
+          kubectl config use-context {{.K8S_CONTEXT}}
+        {{- else}}
+          # kind switches kubectl's current context; restore it so other sessions are unaffected
+          if [ -n "$prev" ]; then kubectl config use-context "$prev"; else kubectl config unset current-context; fi
+        {{- end}}
+          echo "K8S_CLUSTER={{.K8S_CLUSTER}}" > "{{.K8S_STATE_FILE}}"
+        fi
+        echo "Cluster {{.K8S_CLUSTER}} ready (kubectl --context {{.K8S_CONTEXT}}). Run 'task k8s:build-load' then 'task k8s:deploy'"
+
+  k8s:cluster-destroy:
+    desc: Delete this checkout's kind cluster (or DEPLOY_NAME=... / FIXED=true) and its image tags
+    vars: *k8s_vars
+    silent: true
+    cmds:
+      - |
+        set -e
+        echo "Deleting cluster {{.K8S_CLUSTER}}"
+        kind delete cluster --name {{.K8S_CLUSTER}}
+        {{- if ne .K8S_FIXED "true"}}
+        docker image rm towerfall/backend:{{.K8S_IMAGE_TAG}} towerfall/frontend:{{.K8S_IMAGE_TAG}} towerfall/bot2:{{.K8S_IMAGE_TAG}} >/dev/null 2>&1 || true
+        {{- end}}
+        if [ -f "{{.K8S_STATE_FILE}}" ]; then
+          . "{{.K8S_STATE_FILE}}"
+          if [ "$K8S_CLUSTER" = "{{.K8S_CLUSTER}}" ]; then rm -f "{{.K8S_STATE_FILE}}"; fi
+        fi
+
+  k8s:validate:
+    desc: >-
+      Render the manifests in both tunnel modes (dummy tunnel values) and without bot2 (port-forward
+      mode, dummy digests), nothing applied, and validate them with kubeconform -strict
+    cmds:
+      - task: k8s:check-renders
+        vars:
+          CHECK: go run github.com/yannh/kubeconform/cmd/kubeconform@v0.8.0 -strict -summary generated
+
+  k8s:lint:
+    desc: >-
+      Check the same three renders as k8s:validate for unsafe settings, such as a container that
+      could run as root, with kube-linter (configured in k8s/.kube-linter.yaml)
+    cmds:
+      - task: k8s:check-renders
+        vars:
+          CHECK: go run golang.stackrox.io/kube-linter/cmd/kube-linter@v0.8.3 lint --config .kube-linter.yaml generated
+
+  # Runs CHECK, a command, in k8s/ after each render into generated/
+  k8s:check-renders:
+    internal: true
+    dir: k8s
+    cmds:
+      - |
+        set -e
+        for tunnel in false true; do
+          # The tunnel render has a SIEM endpoint. The others have none, unless k8s/.env or (in
+          # the render without bot2) the environment sets one
+          siem=""
+          if [ "$tunnel" = "true" ]; then siem=http://collector.example.svc:4318/otlp; fi
+          echo "Rendering with K8S_TUNNEL=$tunnel SIEM_OTLP_ENDPOINT=${siem:-(none, or from k8s/.env)}"
+          K8S_TUNNEL=$tunnel SIEM_OTLP_ENDPOINT=$siem IMAGE_REGISTRY=towerfall IMAGE_TAG=validate \
+            CF_TUNNEL_ID=00000000-0000-0000-0000-000000000000 CF_ACCOUNT_TAG=dummy-account \
+            CF_TUNNEL_SECRET=ZHVtbXk= API_DOMAIN=api.example.com FRONTEND_DOMAIN=game.example.com \
+            "{{.BASH}}" install.sh
+          {{.CHECK}}
+        done
+        echo "Rendering with K8S_TUNNEL=false K8S_BOT2=false and digest images"
+        digest=sha256:0000000000000000000000000000000000000000000000000000000000000000
+        K8S_TUNNEL=false K8S_BOT2=false \
+          BACKEND_IMAGE=ghcr.io/example/backend@$digest FRONTEND_IMAGE=ghcr.io/example/frontend@$digest \
+          "{{.BASH}}" install.sh
+        {{.CHECK}}
+
+  k8s:deploy:
+    dir: k8s
+    desc: Generate manifests and deploy to this checkout's kind cluster (TUNNEL=true needs k8s/.env)
+    vars: *k8s_vars
+    preconditions:
+      - sh: '[ "{{.K8S_TUNNEL}}" != "true" ] || [ -f .env ]'
+        msg: "k8s/.env file not found. The Cloudflare tunnel needs it: copy .env.example to .env and configure it, or pass TUNNEL=false."
+    cmds:
+      # Settings go inline rather than through env:, which an exported variable would override.
+      - K8S_CONTEXT={{.K8S_CONTEXT}} K8S_TUNNEL={{.K8S_TUNNEL}} IMAGE_TAG={{.K8S_IMAGE_TAG}} "{{.BASH}}" install.sh --apply
+
+  k8s:build-load:
+    desc: Rebuild all Docker images and load them into this checkout's kind cluster
+    vars: *k8s_vars
+    cmds:
+      - docker build -t towerfall/backend:{{.K8S_IMAGE_TAG}} ./backend
+      - docker build -t towerfall/frontend:{{.K8S_IMAGE_TAG}} ./frontend
+      - docker build -t towerfall/bot2:{{.K8S_IMAGE_TAG}} ./bot2
+      - kind load docker-image towerfall/backend:{{.K8S_IMAGE_TAG}} --name {{.K8S_CLUSTER}}
+      - kind load docker-image towerfall/frontend:{{.K8S_IMAGE_TAG}} --name {{.K8S_CLUSTER}}
+      - kind load docker-image towerfall/bot2:{{.K8S_IMAGE_TAG}} --name {{.K8S_CLUSTER}}
+      - cmd: kubectl --context {{.K8S_CONTEXT}} rollout restart -n towerfall deployment/backend deployment/frontend deployment/bot2 2>/dev/null || echo "Note - Deployments not yet created, skipping restart"
+        ignore_error: true
+
+  k8s:cluster-setup:
+    desc: Create this checkout's kind cluster, build images, and deploy all services (FIXED=true for the shared cluster)
+    cmds:
+      - task: k8s:cluster-create
+      - task: k8s:build-load
+      - task: k8s:deploy
+      - task: k8s:status
+
+  k8s:port-forward:
+    desc: Forward a local port (a free one, or FORWARD_PORT=...) to the frontend, which also proxies the backend's /api/ and /ws
+    vars: *k8s_vars
+    cmds:
+      - kubectl --context {{.K8S_CONTEXT}} -n towerfall port-forward svc/frontend-service {{.FORWARD_PORT}}:4001
+
+  k8s:logs:
+    desc: View logs from all towerfall pods in this checkout's cluster
+    vars: *k8s_vars
+    cmds:
+      - kubectl --context {{.K8S_CONTEXT}} logs -n towerfall -l app=backend --tail=50
+      - kubectl --context {{.K8S_CONTEXT}} logs -n towerfall -l app=frontend --tail=50
+      - kubectl --context {{.K8S_CONTEXT}} logs -n towerfall -l app=bot2 --tail=50
+      - kubectl --context {{.K8S_CONTEXT}} logs -n towerfall -l app=cloudflared --tail=50
+
+  k8s:status:
+    desc: Show status of all towerfall resources in this checkout's cluster
+    vars: *k8s_vars
+    cmds:
+      - kubectl --context {{.K8S_CONTEXT}} get pods,svc,deployments,configmaps -n towerfall

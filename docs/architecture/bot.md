@@ -1,0 +1,67 @@
+# bot2/ Architecture - ML Training Framework
+
+This document is split into topic files in [`bot/`](bot/). Start at the [architecture
+index](README.md), which says where to look for each task.
+
+## Topic files
+
+- [bot2 overview, directory tree and data flow](bot/overview.md)
+- [Actions, data models and observation](bot/actions-and-observation.md)
+- [Gym environment and reward](bot/gym.md)
+- [Termination, match formats and outcomes](bot/termination.md)
+- [Training orchestration, self-play and opponents](bot/training.md)
+- [Lineup trainer](bot/lineups.md)
+- [Evaluation and champion pipeline](bot/evaluation-and-champions.md)
+- [Champion gate](bot/champion-gate.md)
+- [Model registry and metrics](bot/registry.md)
+- [Game client, bots and Bot Service](bot/bots-and-service.md)
+- [CLI, configuration and dashboard](bot/cli-and-config.md)
+
+## Where each section went
+
+Each heading of the old single file, in its old order, with the topic file that holds it now.
+
+- [Project Summary](bot/overview.md#project-summary)
+- [Directory Structure](bot/overview.md#directory-structure)
+- Core Components (its sections went to several files)
+  - [Actions (`controls.py`)](bot/actions-and-observation.md#actions-controlspy)
+  - [Learner (Stable-Baselines3)](bot/overview.md#learner-stable-baselines3)
+  - [Data Models (`models/`)](bot/actions-and-observation.md#data-models-models)
+    - [Game Constants (`models/constants.py`)](bot/actions-and-observation.md#game-constants-modelsconstantspy)
+    - [Game Objects (`models/game_objects.py`)](bot/actions-and-observation.md#game-objects-modelsgame_objectspy)
+    - [Game State (`models/game_state.py`)](bot/actions-and-observation.md#game-state-modelsgame_statepy)
+    - [API Models (`models/api.py`)](bot/actions-and-observation.md#api-models-modelsapipy)
+    - [WebSocket Models (`models/websocket.py`)](bot/actions-and-observation.md#websocket-models-modelswebsocketpy)
+  - [Game Client (`client/`)](bot/bots-and-service.md#game-client-client)
+  - [Gymnasium Environments (`gym/`)](bot/gym.md#gymnasium-environments-gym)
+    - [Stepped vector environment (`gym/stepped_env.py`)](bot/gym.md#stepped-vector-environment-gymstepped_envpy)
+    - [Reward Function (`gym/reward.py`)](bot/gym.md#reward-function-gymrewardpy)
+    - [Termination (`gym/termination.py`)](bot/termination.md#termination-gymterminationpy)
+    - [Opponents](bot/training.md#opponents)
+  - [Observation Builder (`observation/`)](bot/actions-and-observation.md#observation-builder-observation)
+    - [Egocentric observation (`observation/egocentric.py`)](bot/actions-and-observation.md#egocentric-observation-observationegocentricpy)
+    - [Map encoding and normalization](bot/actions-and-observation.md#map-encoding-and-normalization)
+  - [Training Orchestration (`training/`)](bot/training.md#training-orchestration-training)
+    - [Main Orchestrator (`training/orchestrator.py`)](bot/training.md#main-orchestrator-trainingorchestratorpy)
+    - [Configuration (`training/orchestrator_config.py`)](bot/training.md#configuration-trainingorchestrator_configpy)
+    - [Self-Play (`training/self_play.py`)](bot/training.md#self-play-trainingself_playpy)
+    - [Lineup Trainer (`training/lineups/`)](bot/lineups.md#lineup-trainer-traininglineups)
+    - [Champion Pipeline (`training/champion_pipeline.py`)](bot/evaluation-and-champions.md#champion-pipeline-trainingchampion_pipelinepy)
+    - [Evaluation (`training/policy_rollout.py`)](bot/evaluation-and-champions.md#evaluation-trainingpolicy_rolloutpy)
+    - [Model Registry (`training/registry/`)](bot/registry.md#model-registry-trainingregistry)
+    - [Metrics Logging (`training/metrics/`)](bot/registry.md#metrics-logging-trainingmetrics)
+  - [Bot Implementations (`bots/`)](bot/bots-and-service.md#bot-implementations-bots)
+  - [Bot Service (`service/`)](bot/bots-and-service.md#bot-service-service)
+  - [Configuration (`config/`)](bot/cli-and-config.md#configuration-config)
+  - [CLI (`cli/`)](bot/cli-and-config.md#cli-cli)
+  - [Dashboard (`dashboard/`)](bot/cli-and-config.md#dashboard-dashboard)
+- [Data Flow](bot/overview.md#data-flow)
+  - [Training Loop](bot/overview.md#training-loop)
+  - [Environment Step](bot/overview.md#environment-step)
+  - [Self-Play](bot/overview.md#self-play)
+  - [Lineup Trainer](bot/overview.md#lineup-trainer)
+  - [Champion Pipeline](bot/overview.md#champion-pipeline)
+- [Key Defaults](bot/overview.md#key-defaults)
+- [Key Patterns](bot/overview.md#key-patterns)
+- [Dependencies](bot/overview.md#dependencies)
+- [Extension Points](bot/overview.md#extension-points)

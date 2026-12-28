@@ -1,0 +1,262 @@
+.App {
+  text-align: center;
+}
+
+.game-container {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 100vh;
+  padding: 0.5rem 1rem;
+  background: url('./assets/wall.png');
+  background-size: calc(128 * var(--art-px)) calc(96 * var(--art-px));
+  image-rendering: pixelated;
+  color: var(--parchment);
+}
+
+/* Banners and torches hang in the margins beside the canvas, in windows wide enough to
+   have them there */
+@media (min-width: 1200px) {
+  .game-container {
+    background:
+      url('./assets/banner.png') no-repeat left 1.5rem top 5rem,
+      url('./assets/banner.png') no-repeat right 1.5rem top 5rem,
+      url('./assets/torch.png') no-repeat left 1.5rem top 22rem,
+      url('./assets/torch.png') no-repeat right 1.5rem top 22rem,
+      url('./assets/wall.png');
+    background-size:
+      calc(32 * var(--art-px)) calc(72 * var(--art-px)),
+      calc(32 * var(--art-px)) calc(72 * var(--art-px)),
+      calc(32 * var(--art-px)) calc(48 * var(--art-px)),
+      calc(32 * var(--art-px)) calc(48 * var(--art-px)),
+      calc(128 * var(--art-px)) calc(96 * var(--art-px));
+  }
+}
+
+/* One compact row, to leave the window's height to the canvas */
+.game-info > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  column-gap: 1.5rem;
+  margin-bottom: 0.5rem;
+  text-shadow: 2px 2px 0 #120f20;
+}
+
+.game-info h2,
+.game-info p {
+  margin: 0;
+}
+
+.game-info h2 {
+  font-size: 1.6rem;
+}
+
+/* The text font has no bold, and browsers would smear one */
+.game-info h2,
+.game-container strong {
+  font-weight: normal;
+}
+
+.game-info h2,
+.game-info strong {
+  color: var(--gold);
+}
+
+.game-info strong {
+  font-family: var(--code-font);
+  font-size: 1.1rem;
+}
+
+/* The bots, in one compact row below the room's */
+.bots-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.5rem;
+  text-shadow: 2px 2px 0 #120f20;
+}
+
+.bots-list {
+  display: contents;
+}
+
+.bots-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  list-style: none;
+}
+
+.bots-button {
+  font-size: 0.95rem;
+  text-shadow: none;
+}
+
+.bots-choice {
+  width: auto;
+  font-size: 1.1rem;
+}
+
+.bots-error {
+  color: #ff9d8c;
+}
+
+/* The teams of a match with teams, one row each, below the bots */
+.teams-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+  text-shadow: 2px 2px 0 #120f20;
+}
+
+.teams-team {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 1rem;
+}
+
+/* In the hues of the teams (Constants.TEAM_HUES in public/Constants.js) */
+.teams-title-1 {
+  color: hsl(28, 90%, 65%);
+}
+
+.teams-title-2 {
+  color: hsl(212, 90%, 70%);
+}
+
+.teams-list {
+  display: contents;
+}
+
+.teams-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  list-style: none;
+}
+
+.teams-button {
+  font-size: 0.95rem;
+  text-shadow: none;
+}
+
+.teams-error {
+  color: #ff9d8c;
+}
+
+.game-wrapper {
+  width: 100%;
+}
+
+/* As large as the window allows without a scroll bar, leaving room for the rest
+   of the page (GamePage.js measures it into --reserved-height), but no narrower
+   than 480px unless the window is. GameModule.js matches the canvas resolution
+   to this size. */
+.game-canvas {
+  box-sizing: border-box;
+  display: block;
+  margin: 0 auto;
+  width: min(100%, max(480px, calc((100vh - var(--reserved-height, 20rem)) * var(--canvas-aspect))));
+  aspect-ratio: var(--canvas-aspect);
+  border: 2px solid #120f20;
+  background-color: #fff;
+  box-shadow: 0 0 0 var(--art-px) #85809a, 0 0 0 calc(2 * var(--art-px)) #120f20;
+}
+
+.game-controls {
+  display: flex;
+  justify-content: center;
+  gap: 1rem;
+  margin-top: 0.9rem;
+}
+
+.mute-button,
+.role-button {
+  border-image-source: url('./assets/button-stone.png');
+  color: #17132a;
+}
+
+.mute-button:active,
+.role-button:active {
+  border-image-source: url('./assets/button-stone-pressed.png');
+}
+
+.exit-button {
+  border-image-source: url('./assets/button-red.png');
+  color: #fff6e0;
+}
+
+.exit-button:active {
+  border-image-source: url('./assets/button-red-pressed.png');
+}
+
+.controls {
+  margin-top: 1rem;
+}
+
+.instructions,
+.spectator-instructions,
+.controller-hint,
+.connection-status,
+.error-message {
+  padding: 0 0.5rem;
+  border: calc(5 * var(--art-px)) solid transparent;
+  border-image: url('./assets/plaque.png') 5 fill;
+  image-rendering: pixelated;
+}
+
+.controller-hint,
+.connection-status,
+.error-message {
+  width: fit-content;
+  margin: 0 auto 0.5rem;
+}
+
+.error-message {
+  color: #ff9d8c;
+}
+
+.instructions p,
+.spectator-instructions p {
+  margin: 0.5rem 0;
+}
+
+.instructions p strong,
+.spectator-instructions p strong {
+  color: var(--gold);
+}
+
+.instructions summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  font-family: var(--title-font);
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.instructions summary::-webkit-details-marker {
+  display: none;
+}
+
+.instructions summary::before {
+  content: '';
+  width: calc(4 * var(--art-px));
+  height: calc(7 * var(--art-px));
+  background: url('./assets/arrow-right.png') no-repeat;
+  background-size: 100% 100%;
+}
+
+.instructions[open] summary::before {
+  transform: rotate(90deg);
+}

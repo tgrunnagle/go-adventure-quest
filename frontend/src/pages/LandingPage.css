@@ -1,0 +1,168 @@
+/* LandingPage.css */
+
+/* The castle keeps whole screen pixels per art pixel, and stands at the bottom of the
+   window. Its picture is 640x360. */
+.landing-page {
+  --castle-px: 3px;
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: 1rem 2rem 2rem;
+  background: #1a1735 url('../assets/castle.png') no-repeat fixed center bottom;
+  background-size: calc(640 * var(--castle-px)) calc(360 * var(--castle-px));
+  image-rendering: pixelated;
+  text-align: center;
+}
+
+@media (min-width: 1921px), (min-height: 1081px) {
+  .landing-page {
+    --castle-px: 4px;
+  }
+}
+
+@media (min-width: 2561px), (min-height: 1441px) {
+  .landing-page {
+    --castle-px: 6px;
+  }
+}
+
+.landing-header {
+  margin-bottom: 2rem;
+  color: var(--parchment);
+  text-shadow: 2px 2px 0 #1a1735;
+}
+
+.landing-header h1,
+.option-card h2 {
+  font-family: var(--title-font);
+}
+
+.landing-header h1 {
+  margin: 0.5rem 0;
+  color: var(--gold);
+  font-size: 3.5rem;
+  line-height: 1;
+  text-shadow: 0 3px 0 #a8641f, 0 6px 0 #2a1a1c;
+}
+
+.landing-header p {
+  margin: 0;
+  font-size: 1.6rem;
+}
+
+.options-container {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start; /* Align items at the top */
+  gap: 2rem;
+}
+
+.option-card {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: min(300px, 100%);
+  max-width: 400px;
+  padding: 0.75rem 1rem 1rem;
+  border: calc(8 * var(--art-px)) solid transparent;
+  border-image: url('../assets/panel.png') 8 fill;
+  image-rendering: pixelated;
+}
+
+/* While the map's card shows, the column it shares with the card to join is as
+   tall as the card to create, and the map's card takes up the difference */
+.options-container.options-aligned {
+  align-items: stretch;
+}
+
+.options-column {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2rem;
+  min-width: min(300px, 100%);
+  max-width: 400px;
+}
+
+.options-column > .option-card {
+  flex: none;
+  min-width: 0;
+  max-width: none;
+}
+
+.options-column > .map-card {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+.map-preview {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  margin: 0.75rem 0 0;
+}
+
+/* Framed like the game's canvas. Its width and height attributes are the room's
+   size, which sets its shape */
+.map-preview-canvas {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 2px solid #120f20;
+  background-color: #fff;
+  box-shadow: 0 0 0 var(--art-px) #85809a, 0 0 0 calc(2 * var(--art-px)) #120f20;
+  image-rendering: pixelated;
+}
+
+.map-preview figcaption {
+  margin-top: calc(0.5rem + 2 * var(--art-px));
+  color: #5f3a24;
+  font-size: 1.3rem;
+}
+
+.option-card h2 {
+  margin: 0;
+  color: #8c2f45;
+  font-size: 1.8rem;
+}
+
+.option-card > p {
+  margin: 0.5rem 0 1rem;
+}
+
+.form-group {
+  margin-bottom: 0.75rem;
+  text-align: left;
+}
+
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  cursor: pointer;
+}
+
+.hint {
+  margin: 0.5rem 0;
+  color: #5f3a24;
+  font-size: 1.1rem;
+}
+
+.error {
+  margin: 0.75rem 0;
+  padding: 0.5rem;
+  border: var(--art-px) solid #a02f48;
+  background-color: #f6cfc0;
+  color: #7d1f35;
+}
+
+/* The map select's own error, with its Retry button at the end of the line */
+.map-load-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}

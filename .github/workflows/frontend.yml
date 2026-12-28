@@ -1,0 +1,56 @@
+name: Frontend
+
+# PRs run this through ci.yml, which has its own copy of the path list below;
+# keep the two in step. Releases run it through release.yml.
+on:
+  workflow_call:
+  push:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - "Taskfile.yml"
+      - ".github/workflows/frontend.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: arduino/setup-task@c0bc642852239c2689f73f4ea6459c29405f3c52 # v3.0.0
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build frontend and syntax-check the game client
+        run: task fe:build
+
+      - name: Audit shipped dependencies for known vulnerabilities
+        run: task fe:audit
+
+      - name: Run game client unit tests
+        if: github.event.pull_request.draft != true
+        run: task fe:test:unit
+
+  frontend-image:
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: arduino/setup-task@c0bc642852239c2689f73f4ea6459c29405f3c52 # v3.0.0
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build frontend image
+        run: task fe:image
