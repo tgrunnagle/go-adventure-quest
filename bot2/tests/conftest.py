@@ -3,7 +3,7 @@
 This module provides:
 - Server availability checking for integration tests
 - The `requires_server` decorator to skip tests when server is unavailable
-  (or fail them when TOWERFALL_REQUIRE_SERVER=1)
+  (or fail them when ADVENTURE_QUEST_REQUIRE_SERVER=1)
 - Shared fixtures for both unit and integration tests
 - Utility functions for generating unique room names
 - Custom markers for test categorization
@@ -87,13 +87,15 @@ def pytest_sessionstart(session: pytest.Session) -> None:
 
 
 # Default server URL, can be overridden via environment variable
-DEFAULT_SERVER_URL = os.environ.get("TOWERFALL_SERVER_URL", "http://localhost:4000")
+DEFAULT_SERVER_URL = os.environ.get(
+    "ADVENTURE_QUEST_SERVER_URL", "http://localhost:4000"
+)
 
 
 def _is_server_available(
     base_url: str = DEFAULT_SERVER_URL, timeout: float = 2.0
 ) -> bool:
-    """Check if the go-towerfall server is available.
+    """Check if the go-adventure-quest server is available.
 
     The check is synchronous so that running it when this module is imported
     creates no event loop (each loop holds a socket pair, which on Windows is a
@@ -110,16 +112,16 @@ def _is_server_available(
         response = httpx.get(f"{base_url}/api/maps", timeout=timeout)
         if response.status_code != 200:
             return False
-        # Verify it's actually the go-towerfall server by checking response format
+        # Verify it's actually the go-adventure-quest server by checking response format
         data = response.json()
         return isinstance(data, dict) and "maps" in data
     except Exception:
         return False
 
 
-# With TOWERFALL_REQUIRE_SERVER=1 (as CI sets), an unreachable server fails the
+# With ADVENTURE_QUEST_REQUIRE_SERVER=1 (as CI sets), an unreachable server fails the
 # integration tests instead of skipping them, so an outage cannot pass as green.
-REQUIRE_SERVER = os.environ.get("TOWERFALL_REQUIRE_SERVER") == "1"
+REQUIRE_SERVER = os.environ.get("ADVENTURE_QUEST_REQUIRE_SERVER") == "1"
 
 
 @pytest.fixture(scope="session")
@@ -127,20 +129,20 @@ def _require_server() -> None:
     """Fail the requesting test when the server is unreachable."""
     if not _is_server_available():
         pytest.fail(
-            f"go-towerfall server at {DEFAULT_SERVER_URL} is unreachable "
-            "and TOWERFALL_REQUIRE_SERVER=1"
+            f"go-adventure-quest server at {DEFAULT_SERVER_URL} is unreachable "
+            "and ADVENTURE_QUEST_REQUIRE_SERVER=1"
         )
 
 
 # Decorator for integration tests that require a running server: skips them when
-# the server is unreachable, or fails them when TOWERFALL_REQUIRE_SERVER=1.
+# the server is unreachable, or fails them when ADVENTURE_QUEST_REQUIRE_SERVER=1.
 requires_server = (
     pytest.mark.usefixtures("_require_server")
     if REQUIRE_SERVER
     else pytest.mark.skipif(
         not _is_server_available(),
         reason=(
-            "Integration test requires running go-towerfall server at "
+            "Integration test requires running go-adventure-quest server at "
             f"{DEFAULT_SERVER_URL}"
         ),
     )
@@ -152,7 +154,7 @@ def server_url() -> str:
     """Provide the server URL for integration tests.
 
     Returns:
-        The base URL of the go-towerfall server.
+        The base URL of the go-adventure-quest server.
     """
     return DEFAULT_SERVER_URL
 

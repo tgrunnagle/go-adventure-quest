@@ -1,6 +1,7 @@
 """Unit tests for storing and loading SB3 models in the model registry."""
 
 import multiprocessing
+import platform
 import shutil
 import subprocess
 import sys
@@ -132,6 +133,9 @@ class TestCodeCommit:
     ) -> None:
         """AC3.1 of #280: what git says is checked out where the code is."""
         calls: list[tuple[list[str], Path]] = []
+        # Saving a model describes the system, for which Python runs a command of its
+        # own on Windows, once per process
+        platform.platform()
 
         def fake_run(
             argv: list[str], *, cwd: Path, **kwargs: object

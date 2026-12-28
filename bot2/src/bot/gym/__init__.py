@@ -1,4 +1,4 @@
-"""Environment module for TowerFall RL training.
+"""Environment module for Adventure Quest RL training.
 
 This module provides the stepped vector environment, which trains on the
 game server's stepped rooms through Stable-Baselines3's `VecEnv` interface,

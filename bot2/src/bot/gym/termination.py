@@ -1,4 +1,4 @@
-"""Episode termination logic for TowerFall RL training.
+"""Episode termination logic for Adventure Quest RL training.
 
 This module provides configurable episode termination conditions for training
 reinforcement learning agents. Episodes can terminate based on:

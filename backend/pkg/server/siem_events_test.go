@@ -87,7 +87,7 @@ func (r *siemRecorder) takeEvents(t *testing.T) []siemEvent {
 			t.Errorf("%s has time %v, want the wall-clock time", name, record.Timestamp())
 		}
 		severity := otellog.SeverityInfo
-		if name == "towerfall.access.denied" || name == "towerfall.client.limited" {
+		if name == "adventure_quest.access.denied" || name == "adventure_quest.client.limited" {
 			severity = otellog.SeverityWarn
 		}
 		if record.Severity() != severity || record.SeverityText() != severity.String() {
@@ -123,7 +123,7 @@ func newSIEMTest(t *testing.T, opts ...ServerOption) *siemTest {
 	s.RegisterRoutes(mux)
 	httpServer := httptest.NewServer(mux)
 	t.Cleanup(httpServer.Close)
-	recorder.assertEvents(t, siemEvent{"towerfall.server.started", map[string]any{}})
+	recorder.assertEvents(t, siemEvent{"adventure_quest.server.started", map[string]any{}})
 	return &siemTest{siemRecorder: recorder, t: t, server: s, http: httpServer}
 }
 
@@ -197,8 +197,8 @@ func TestSIEMEvents_RoomAndPlayers(t *testing.T) {
 			}
 			created, _ := st.createKeepingEvents(tt.req)
 			st.assertEvents(t,
-				siemEvent{"towerfall.room.created", map[string]any{"room.id": created.RoomID, "room.mode": tt.mode, "room.map": tt.req.MapType}},
-				siemEvent{"towerfall.player.joined", map[string]any{"room.id": created.RoomID, "room.mode": tt.mode, "player.id": created.PlayerID, "role": "player"}},
+				siemEvent{"adventure_quest.room.created", map[string]any{"room.id": created.RoomID, "room.mode": tt.mode, "room.map": tt.req.MapType}},
+				siemEvent{"adventure_quest.player.joined", map[string]any{"room.id": created.RoomID, "room.mode": tt.mode, "player.id": created.PlayerID, "role": "player"}},
 			)
 		})
 	}
@@ -230,7 +230,7 @@ func TestSIEMEvents_RoomAndPlayers(t *testing.T) {
 			created, room := st.create(freePlayRequest)
 
 			joined := joinRoom(t, st.server, created, "second", spectator)
-			st.assertEvents(t, siemEvent{"towerfall.player.joined", map[string]any{
+			st.assertEvents(t, siemEvent{"adventure_quest.player.joined", map[string]any{
 				"room.id": room.ID, "room.mode": "free_play", "player.id": joined.PlayerID, "role": role,
 			}})
 
@@ -239,7 +239,7 @@ func TestSIEMEvents_RoomAndPlayers(t *testing.T) {
 			st.assertEvents(t)
 
 			client.exit()
-			st.assertEvents(t, siemEvent{"towerfall.player.left", map[string]any{
+			st.assertEvents(t, siemEvent{"adventure_quest.player.left", map[string]any{
 				"room.id": room.ID, "room.mode": "free_play", "player.id": joined.PlayerID,
 			}})
 
@@ -257,7 +257,7 @@ func TestSIEMEvents_RoomAndPlayers(t *testing.T) {
 
 		client := st.connect(room, created.PlayerID, created.PlayerToken)
 		client.rejoin(otherRoom, &ConnectedPlayer{ID: other.PlayerID, Token: other.PlayerToken})
-		st.assertEvents(t, siemEvent{"towerfall.player.left", map[string]any{
+		st.assertEvents(t, siemEvent{"adventure_quest.player.left", map[string]any{
 			"room.id": room.ID, "room.mode": "free_play", "player.id": created.PlayerID,
 		}})
 	})
@@ -273,7 +273,7 @@ func TestSIEMEvents_RoomAndPlayers(t *testing.T) {
 		}
 		st.take()
 		removed := func(room *GameRoom, mode, reason string) siemEvent {
-			return siemEvent{"towerfall.room.removed", map[string]any{"room.id": room.ID, "room.mode": mode, "reason": reason}}
+			return siemEvent{"adventure_quest.room.removed", map[string]any{"room.id": room.ID, "room.mode": mode, "reason": reason}}
 		}
 
 		st.server.cleanupInactiveRooms()
@@ -294,7 +294,7 @@ func TestSIEMEvents_RoomAndPlayers(t *testing.T) {
 		st := newSIEMTest(t)
 		created, room := st.create(CreateGameHTTPRequest{MapType: "default", PlayerName: "first", RoomName: "room", TrainingMode: true, Stepped: true})
 		mustStep(t, st.server, 1, TrainingStepRoomRequest{RoomID: room.ID, PlayerToken: created.PlayerToken, Close: true})
-		st.assertEvents(t, siemEvent{"towerfall.room.removed", map[string]any{"room.id": room.ID, "room.mode": "training", "reason": "closed"}})
+		st.assertEvents(t, siemEvent{"adventure_quest.room.removed", map[string]any{"room.id": room.ID, "room.mode": "training", "reason": "closed"}})
 	})
 }
 
@@ -330,7 +330,7 @@ func TestSIEMEvents_Deaths(t *testing.T) {
 				return
 			}
 			attributes["room.id"], attributes["room.mode"], attributes["player.id"] = "room-id", tt.mode, playerID
-			recorder.assertEvents(t, siemEvent{"towerfall.player.died", attributes})
+			recorder.assertEvents(t, siemEvent{"adventure_quest.player.died", attributes})
 		}
 
 		t.Run(tt.name+", killed by an opponent", func(t *testing.T) {
@@ -370,7 +370,7 @@ func TestSIEMEvents_Deaths(t *testing.T) {
 			}
 			events := recorder.takeEvents(t)
 			for _, event := range events {
-				if event.name != "towerfall.player.died" {
+				if event.name != "adventure_quest.player.died" {
 					t.Errorf("event %v, want only deaths", event)
 				}
 			}
@@ -413,7 +413,7 @@ func TestSIEMEvents_MatchWon(t *testing.T) {
 		t.Helper()
 		var won []siemEvent
 		for _, event := range recorder.takeEvents(t) {
-			if event.name == "towerfall.match.won" {
+			if event.name == "adventure_quest.match.won" {
 				won = append(won, event)
 			}
 		}
@@ -422,7 +422,7 @@ func TestSIEMEvents_MatchWon(t *testing.T) {
 		}
 	}
 	wonBy := func(playerID string, rounds int64) siemEvent {
-		return siemEvent{"towerfall.match.won", map[string]any{"room.id": "room-id", "player.id": playerID, "rounds": rounds}}
+		return siemEvent{"adventure_quest.match.won", map[string]any{"room.id": "room-id", "player.id": playerID, "rounds": rounds}}
 	}
 
 	t.Run("last round won", func(t *testing.T) {
@@ -463,7 +463,7 @@ func TestSIEMEvents_MatchWon(t *testing.T) {
 		return recorder, m
 	}
 	wonByTeam := func(playerID string, team, rounds int64) siemEvent {
-		return siemEvent{"towerfall.match.won", map[string]any{"room.id": "room-id", "player.id": playerID, "rounds": rounds, "team": team}}
+		return siemEvent{"adventure_quest.match.won", map[string]any{"room.id": "room-id", "player.id": playerID, "rounds": rounds, "team": team}}
 	}
 
 	t.Run("last round won by a team", func(t *testing.T) {
@@ -532,7 +532,7 @@ func TestSIEMEvents_AccessDenied(t *testing.T) {
 		if len(roomID) > 0 {
 			attributes["room.id"] = roomID[0]
 		}
-		return siemEvent{"towerfall.access.denied", attributes}
+		return siemEvent{"adventure_quest.access.denied", attributes}
 	}
 	wrongToken := map[string]string{"X-Player-Token": "wrong"}
 	token := map[string]string{"X-Player-Token": created.PlayerToken}
@@ -672,13 +672,13 @@ func TestSIEMEvents_NoSecretsOrNames(t *testing.T) {
 			}
 		}
 	}
-	for name, want := range map[string]int{"towerfall.room.created": 1, "towerfall.player.joined": 2, "towerfall.player.left": 1} {
+	for name, want := range map[string]int{"adventure_quest.room.created": 1, "adventure_quest.player.joined": 2, "adventure_quest.player.left": 1} {
 		if seen[name] != want {
 			t.Errorf("%d %s events, want %d", seen[name], name, want)
 		}
 	}
-	if seen["towerfall.access.denied"] < 20 {
-		t.Errorf("only %d denied requests, so the test covers too little", seen["towerfall.access.denied"])
+	if seen["adventure_quest.access.denied"] < 20 {
+		t.Errorf("only %d denied requests, so the test covers too little", seen["adventure_quest.access.denied"])
 	}
 }
 

@@ -112,7 +112,7 @@ func TestHandleCreateGame_CodeTakenLocally_DrawsNewCode(t *testing.T) {
 			for _, event := range st.takeEvents(t) {
 				names = append(names, event.name)
 			}
-			if want := []string{"towerfall.room.created", "towerfall.player.joined"}; !reflect.DeepEqual(names, want) {
+			if want := []string{"adventure_quest.room.created", "adventure_quest.player.joined"}; !reflect.DeepEqual(names, want) {
 				t.Errorf("events %v, want each of %v once", names, want)
 			}
 		})

@@ -73,7 +73,7 @@ func newLoggerProvider(endpoint string) (*sdklog.LoggerProvider, error) {
 	}
 	return sdklog.NewLoggerProvider(
 		sdklog.WithResource(resource.NewSchemaless(
-			attribute.String("service.name", "towerfall-backend"),
+			attribute.String("service.name", "adventure-quest-backend"),
 			attribute.String("service.instance.id", uuid.New().String()),
 		)),
 		sdklog.WithProcessor(sdklog.NewBatchProcessor(&failureLogger{Exporter: exporter},

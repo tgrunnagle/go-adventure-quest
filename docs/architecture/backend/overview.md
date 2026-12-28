@@ -9,7 +9,7 @@
 > protocol](websocket.md), [Bot players and the Bot Action API](bot-api.md), [Arrows](arrows.md),
 > [Architecture index](../README.md)
 
-Go-based authoritative game server for a Towerfall-inspired arena combat game. Handles real-time
+Go-based authoritative game server for an arena combat game. Handles real-time
 physics simulation, WebSocket communication, and HTTP APIs for game management and ML bot
 integration.
 

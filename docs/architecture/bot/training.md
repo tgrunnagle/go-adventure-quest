@@ -164,7 +164,7 @@ the same rule, a `gamma` of 0.998 (ahead in 7 of 9) and a learning rate starting
 none) did not replace the 0.995 and 3e-4 of that spec (`mechanics.yaml` uses 0.998, as it decides three
 times as often). The results, training
 curves and six of the models are in
-go-towerfall's [`bot2/reference/network_comparison/`](https://github.com/tgrunnagle/go-towerfall/tree/50edde36d97ecda82a6db9d54507aa70289abe65/bot2/reference/network_comparison), to
+[the source of this copy](../../provenance.md#network-comparison), to
 measure new runs against.
 
 ### Self-Play (`training/self_play.py`)

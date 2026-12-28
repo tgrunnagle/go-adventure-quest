@@ -1009,7 +1009,7 @@ func (st *siemTest) doRaw(method, path, token string, body []byte) (int, string)
 
 // deniedEvent is the SIEM event of a denied access to a room.
 func deniedEvent(operation deniedOperation, reason deniedReason, room *GameRoom) siemEvent {
-	return siemEvent{"towerfall.access.denied", map[string]any{"operation": string(operation), "reason": string(reason), "room.id": room.ID}}
+	return siemEvent{"adventure_quest.access.denied", map[string]any{"operation": string(operation), "reason": string(reason), "room.id": room.ID}}
 }
 
 func TestHandleChangeSettings(t *testing.T) {

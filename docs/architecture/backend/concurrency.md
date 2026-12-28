@@ -143,7 +143,7 @@ draw the same code on different pods at the same moment can too, even when every
 because neither has added its room when the other asks.
 
 **Passing on:** the body goes along whole, up to 1 MiB; a longer one gets 400. The request carries
-`X-Towerfall-Forwarded: 1`, and a pod that receives the header answers by itself, so a request is
+`X-Adventure-Quest-Forwarded: 1`, and a pod that receives the header answers by itself, so a request is
 passed on at most once. Anyone can send the header, so it proves nothing about the sender. A
 passed-on request is never sent again: a join whose answer was lost may have added its player. A
 request that could not be passed on leaves one line in the log, without its query, which can hold a

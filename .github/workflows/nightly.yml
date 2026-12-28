@@ -72,7 +72,7 @@ jobs:
         run: task bot2:test:integration:slow
         env:
           # Fail, rather than skip, the tests if the server is unreachable
-          TOWERFALL_REQUIRE_SERVER: "1"
+          ADVENTURE_QUEST_REQUIRE_SERVER: "1"
 
       - name: Game server logs
         if: failure()

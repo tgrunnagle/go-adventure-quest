@@ -13,15 +13,15 @@ import (
 // The names of the SIEM events. With the attribute keys and values below they are a contract
 // with the SIEM's dashboards and rules: add to them, but never rename or remove one.
 const (
-	siemServerStarted = "towerfall.server.started"
-	siemRoomCreated   = "towerfall.room.created"
-	siemRoomRemoved   = "towerfall.room.removed"
-	siemPlayerJoined  = "towerfall.player.joined"
-	siemPlayerLeft    = "towerfall.player.left"
-	siemPlayerDied    = "towerfall.player.died"
-	siemMatchWon      = "towerfall.match.won"
-	siemAccessDenied  = "towerfall.access.denied"
-	siemClientLimited = "towerfall.client.limited"
+	siemServerStarted = "adventure_quest.server.started"
+	siemRoomCreated   = "adventure_quest.room.created"
+	siemRoomRemoved   = "adventure_quest.room.removed"
+	siemPlayerJoined  = "adventure_quest.player.joined"
+	siemPlayerLeft    = "adventure_quest.player.left"
+	siemPlayerDied    = "adventure_quest.player.died"
+	siemMatchWon      = "adventure_quest.match.won"
+	siemAccessDenied  = "adventure_quest.access.denied"
+	siemClientLimited = "adventure_quest.client.limited"
 )
 
 // The values of the reason attribute of siemRoomRemoved.

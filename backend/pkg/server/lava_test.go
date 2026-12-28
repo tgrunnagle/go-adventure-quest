@@ -387,7 +387,7 @@ func TestLava_Death_CountsNoKill(t *testing.T) {
 
 	assertStats(t, m.room, "victim", PlayerStats{Deaths: 1})
 	assertStats(t, m.room, "killer", PlayerStats{})
-	recorder.assertEvents(t, siemEvent{"towerfall.player.died", map[string]any{
+	recorder.assertEvents(t, siemEvent{"adventure_quest.player.died", map[string]any{
 		"room.id": "room-id", "room.mode": "match", "player.id": "victim", "cause": "other",
 	}})
 	x, y := playerXY(t, roomPlayer(t, m.room, "victim"))

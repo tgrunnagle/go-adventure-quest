@@ -1,6 +1,6 @@
-# go-towerfall
+# go-adventure-quest
 
-A multiplayer archery game: a Go game server (`backend/`), a browser client (`frontend/`), and a Python framework that trains and runs bots (`bot2/`). Browser tests are in `test/e2e/`.
+A top-down co-op RPG in the making, still a multiplayer archery game for now (see [the plan](docs/plans/)): a Go game server (`backend/`), a browser client (`frontend/`), and a Python framework that trains and runs bots (`bot2/`). Browser tests are in `test/e2e/`.
 
 This file has the rules that apply to every change. The rest is in the guides below.
 

@@ -1,6 +1,6 @@
 # backend - Go Game Server
 
-An authoritative game server for a Towerfall-inspired arena combat game. Handles real-time physics simulation, WebSocket communication, and HTTP APIs for game management and ML bot integration.
+An authoritative game server for an arena combat game. Handles real-time physics simulation, WebSocket communication, and HTTP APIs for game management and ML bot integration.
 
 For detailed architecture information, see the backend topic files in [docs/architecture/](../docs/architecture/README.md#backend).
 

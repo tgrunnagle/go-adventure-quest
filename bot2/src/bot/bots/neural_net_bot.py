@@ -1,4 +1,4 @@
-"""Neural network bot implementation for TowerFall.
+"""Neural network bot implementation for Adventure Quest.
 
 The bot plays a model trained on controls: each step it builds the
 egocentric observation, asks the model for controls, and turns them into

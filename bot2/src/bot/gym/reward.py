@@ -1,4 +1,4 @@
-"""Reward function implementation for TowerFall RL training.
+"""Reward function implementation for Adventure Quest RL training.
 
 This module provides configurable reward functions for training RL agents.
 The reward function incentivizes aggressive play (kills) while penalizing
@@ -145,7 +145,7 @@ class RewardFunction(Protocol):
 
 
 class StandardRewardFunction:
-    """Standard reward function for TowerFall training.
+    """Standard reward function for Adventure Quest training.
 
     Calculates rewards based on:
     - Kill deltas: +kill_reward for each new kill, or +stomp_kill_reward for a

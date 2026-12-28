@@ -238,7 +238,7 @@ func TestSpikes_Kill(t *testing.T) {
 			if stats, _ := room.GetPlayerStats("player"); stats.Deaths != 1 || stats.Kills != 0 {
 				t.Errorf("the player has %d deaths and %d kills, want 1 and 0", stats.Deaths, stats.Kills)
 			}
-			recorder.assertEvents(t, siemEvent{"towerfall.player.died", map[string]any{
+			recorder.assertEvents(t, siemEvent{"adventure_quest.player.died", map[string]any{
 				"room.id": "room-id", "room.mode": "free_play", "player.id": "player", "cause": "other",
 			}})
 			// As any death does, it leaves an arrow

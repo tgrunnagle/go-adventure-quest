@@ -1,4 +1,4 @@
-"""Async HTTP client wrapper for go-towerfall REST API.
+"""Async HTTP client wrapper for go-adventure-quest REST API.
 
 This module provides a clean, type-safe interface for all REST API interactions
 with the Go game server, including proper error handling, retry logic, and
@@ -78,7 +78,7 @@ class GameConnectionError(GameHTTPClientError):
 
 
 class GameHTTPClient:
-    """Async HTTP client for go-towerfall REST API interactions.
+    """Async HTTP client for go-adventure-quest REST API interactions.
 
     This client provides a clean interface for all REST API operations with
     proper error handling, configurable timeouts, and automatic retry logic

@@ -139,9 +139,9 @@ func TestHandleListBots(t *testing.T) {
 		events  []siemEvent
 	}{
 		{"missing token", nil, room.ID, http.StatusUnauthorized, "Player token is required (provide via X-Player-Token header or Authorization: Bearer header)",
-			[]siemEvent{{"towerfall.access.denied", map[string]any{"operation": "list_bots", "reason": "missing_token", "room.id": room.ID}}}},
+			[]siemEvent{{"adventure_quest.access.denied", map[string]any{"operation": "list_bots", "reason": "missing_token", "room.id": room.ID}}}},
 		{"wrong token", map[string]string{"X-Player-Token": "wrong"}, room.ID, http.StatusForbidden, "Player token is not authorized for this room",
-			[]siemEvent{{"towerfall.access.denied", map[string]any{"operation": "list_bots", "reason": "invalid_token", "room.id": room.ID}}}},
+			[]siemEvent{{"adventure_quest.access.denied", map[string]any{"operation": "list_bots", "reason": "invalid_token", "room.id": room.ID}}}},
 		{"unknown room", map[string]string{"X-Player-Token": created.PlayerToken}, "no-such-room", http.StatusNotFound, "Room not found", nil},
 	}
 	for _, tt := range refusals {

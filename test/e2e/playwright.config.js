@@ -1,9 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
 
 // `task fe:test:e2e` sets this to the deployment that `task compose` made
-const baseURL = process.env.TOWERFALL_FRONTEND_URL;
+const baseURL = process.env.ADVENTURE_QUEST_FRONTEND_URL;
 if (!baseURL) {
-  throw new Error('Set TOWERFALL_FRONTEND_URL to the frontend to test, or run `task fe:test:e2e`.');
+  throw new Error('Set ADVENTURE_QUEST_FRONTEND_URL to the frontend to test, or run `task fe:test:e2e`.');
 }
 
 export default defineConfig({

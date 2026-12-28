@@ -312,4 +312,4 @@ with the Web Audio API. There are no sound files.
 
 **Mute.** M and the button below the canvas call `Game.toggleMuted()` (GameModule.js), which tells
 React through the `onMutedChange` callback. The choice is kept in `localStorage` under
-`towerfall.muted`. If it cannot be stored, it holds until the page closes.
+`adventure-quest.muted`. If it cannot be stored, it holds until the page closes.

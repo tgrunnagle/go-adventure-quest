@@ -1,10 +1,9 @@
 # go-adventure-quest
 
-A top-down 2D light-RPG souls-like with small-group co-op, in progress. It starts as a copy of
-[go-towerfall](https://github.com/tgrunnagle/go-towerfall), and at this stage it still is that
-archery game, which the rest of this file describes. See the
-[port plan](docs/plans/port-from-go-towerfall.md) for where it is going and
-[docs/provenance.md](docs/provenance.md) for what was copied.
+A top-down 2D light-RPG souls-like with small-group co-op, in progress. It started as a copy of an
+archery game, and at this stage it still plays like one, which the rest of this file describes. See
+[docs/plans/](docs/plans/) for where it is going and [docs/provenance.md](docs/provenance.md) for
+what was copied.
 
 ## Features
 
@@ -69,9 +68,9 @@ The ports stay fixed across container restarts.
 task compose                                   # parallel deployment on free ports
 task compose DEPLOY_NAME=demo                  # choose the deployment name
 task compose BACKEND_PORT=4100 FRONTEND_PORT=4101  # pin the host ports
-task compose FIXED=true                        # the shared "fixed" slot on 24000/24001
+task compose FIXED=true                        # the shared "fixed" slot on 24100/24101
 task compose DEV_MODE=true                     # show debugging aids in the game client
-task compose:ls                                # list towerfall deployments on this machine
+task compose:ls                                # list adventure-quest deployments on this machine
 task compose:down                              # tear down what this checkout deployed last
 task compose:down DEPLOY_NAME=demo             # or tear down a specific deployment
 ```
@@ -82,10 +81,10 @@ name replaces that deployment; deployments under other names keep running, so on
 can run several. `task compose:down` removes the last one (run it again for the next).
 Neither touches a deployment started from another checkout: `task compose` refuses to
 replace one, and a bare `task compose:down` skips it. `FIXED=true` always uses the project
-name `towerfall-fixed`, so only one checkout can hold 24000/24001 at a time.
+name `adventure-quest-fixed`, so only one checkout can hold 24100/24101 at a time.
 
-With `FIXED=true`, the backend server is available at `ws://localhost:24000/ws` and the
-frontend at `http://localhost:24001`. A plain `docker compose up --build -d` uses
+With `FIXED=true`, the backend server is available at `ws://localhost:24100/ws` and the
+frontend at `http://localhost:24101`. A plain `docker compose up --build -d` uses
 `ws://localhost:4000/ws` and `http://localhost:4001` instead.
 
 The Bot Service has no host port: players reach it through the backend. The game master of a
@@ -113,11 +112,6 @@ client shows the points where blocks stop players; the backend does not read it 
 set it when running the frontend locally, put `DEV_MODE=true` in `frontend/.env`. `npm
 start` and `npm run build` then write it to the tracked `frontend/public/config.js`; don't
 commit that change.
-
-**Upgrading:** the old `task compose` started a project named after the checkout
-directory (e.g. `go-towerfall`) on 4000/4001 with `restart: always`. The new tasks never
-remove it, and it keeps holding those ports, which blocks a plain `docker compose up`. Run
-`docker compose down` once in each checkout that used the old task.
 
 ### Running Locally
 

@@ -1,4 +1,4 @@
-"""Client module for go-towerfall bot.
+"""Client module for go-adventure-quest bot.
 
 This module provides game client classes for interacting with the Go game server:
 - GameClient: Unified client supporting both WebSocket and REST modes

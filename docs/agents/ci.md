@@ -30,7 +30,7 @@ GitHub Actions runs these workflows from `.github/workflows/`. Except for `ci.ym
 - `frontend-e2e.yml` deploys with `task compose` and runs the browser tests (`task fe:test:e2e`), on ready PRs that change `frontend/`, `backend/`, `bot2/`, `test/e2e/`, or `docker-compose.yaml`. On failure it uploads the Playwright traces and prints the logs of the game server and the Bot Service. Retries are off: fix or remove a flaky test.
 - `workflows.yml` runs `task workflows:lint` and `task docs:check` on PRs that change `.github/workflows/**`, `docs/**` or any markdown file, drafts too.
 - `integration.yml` runs the non-slow integration tests against the game server, on PRs that change `backend/`, `bot2/`, or `docker-compose.yaml`.
-- CI sets `TOWERFALL_REQUIRE_SERVER=1` for integration tests, so an unreachable server fails them instead of skipping them.
+- CI sets `ADVENTURE_QUEST_REQUIRE_SERVER=1` for integration tests, so an unreachable server fails them instead of skipping them.
 - Pushes to `main` run `backend.yml`, `bot2.yml`, and `frontend.yml`, each when its component's paths, `Taskfile.yml`, or its own file changed, which keeps the Go, uv, and npm dependency caches warm for new PRs.
 
 ## Scheduled workflows

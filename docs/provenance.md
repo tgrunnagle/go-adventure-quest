@@ -3,7 +3,15 @@
 This repository started as a copy of [go-towerfall](https://github.com/tgrunnagle/go-towerfall) at
 commit `50edde36d97ecda82a6db9d54507aa70289abe65` (2026-12-27). Its history was not imported.
 
-The commit "chore: import go-towerfall at 50edde3" holds the files unmodified. These were left out:
+The pull request that imported it was squashed, so the unmodified files are not a commit on `main`.
+To compare with them, fetch the pull request, whose commit `35b33b2` holds them:
+
+```bash
+git fetch origin refs/pull/1/head
+git diff 35b33b2 HEAD -- backend/
+```
+
+These were left out:
 
 | Left out | Why |
 | --- | --- |
@@ -11,6 +19,14 @@ The commit "chore: import go-towerfall at 50edde3" holds the files unmodified. T
 | `k8s/`, and `k8s.yml` | Nothing to deploy yet |
 | `release.yml`, `release-images.yml`, `image-scan.yml` | Nothing to release yet |
 | `tools/blender-mcp/`, `docs/images/` | Not needed |
+
+## Network comparison
+
+The results, curves and models of the comparison of policy networks are in
+[`bot2/reference/network_comparison/`](https://github.com/tgrunnagle/go-towerfall/tree/50edde36d97ecda82a6db9d54507aa70289abe65/bot2/reference/network_comparison)
+of the source.
+
+## Later fixes
 
 Some comments still mention releases or Kubernetes.
 

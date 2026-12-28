@@ -81,7 +81,7 @@ class TestMainApp:
         """Test that --help works."""
         result = runner.invoke(app, ["--help"])
         assert result.exit_code == 0
-        assert "TowerFall" in result.stdout or "towerfall" in result.stdout.lower()
+        assert "ML Bot Training CLI" in result.stdout
 
     def test_no_args_shows_help(self) -> None:
         """Test that running without arguments shows help."""
