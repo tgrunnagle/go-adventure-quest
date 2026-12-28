@@ -666,7 +666,7 @@ func screenHalf(size int) float64 { return float64(size) / 2 }
 func checkClosed(t *testing.T, room *testRoom) {
 	t.Helper()
 	sizeX, sizeY := room.gameMap.GetSize()
-	const cellPx = 20
+	const cellPx = int(constants.BlockSizeUnitPixels)
 	walls := make(map[[2]int]bool)
 	for _, mark := range room.gameMap.GetMarks('B') {
 		walls[[2]int{mark.Column, mark.Row}] = true
@@ -681,7 +681,7 @@ func checkClosed(t *testing.T, room *testRoom) {
 	}
 }
 
-// playSeeded plays a scripted fight on the shipped map, tick by tick. After each tick it calls check
+// playSeeded plays a scripted fight on the Vale, tick by tick. After each tick it calls check
 // with the states of everything.
 func playSeeded(t testing.TB, seed int64, ticks int, check func(tick int, states []map[string]interface{})) {
 	gameMap, err := maps.Load(MapVale)

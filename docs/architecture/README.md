@@ -20,7 +20,7 @@ environment over HTTP, in one training step request. A room has a game master wh
 settings and bots, and can be a training room that runs faster than real time or a stepped room that
 advances only when the trainer steps it. A server runs two games, and a room's map says which one it
 plays: the archery, which bots train on, and the quest, a top-down co-op game on a map larger than the
-screen.
+screen or in a one-screen arena.
 
 - [Backend overview and directory tree](backend/overview.md): summary, tech stack, source tree,
   extension points

@@ -10,7 +10,8 @@ what was copied.
 
 - Online multiplayer: create a room and share its code and password, or join as a spectator
 - Switch between playing and spectating during a game, for example to watch the bots play
-- The quest: heroes seen from above who fight enemies together on a map larger than the screen
+- The quest: heroes seen from above who fight skeletons, archers and brutes together, on a large map or
+  in a one-screen arena
 - Archery combat: charge your shots, catch arrows in flight, and stomp on other players
 - Dashes, double jumps and wall jumps
 - Keyboard and mouse, or Xbox controller

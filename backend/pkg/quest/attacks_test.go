@@ -258,6 +258,16 @@ func TestBrute_Charge_HitsEachHeroOnceAndStopsAtWalls(t *testing.T) {
 				if offLine := (brute.x-400)*math.Sin(dir) - (brute.y-400)*math.Cos(dir); math.Abs(offLine) > 1e-6 {
 					t.Errorf("%s: the charge is %v px off its line", tt.name, offLine)
 				}
+				// Clients go on moving it by its velocity, so it has none in the tick in which it arrives
+				speed := 450.0
+				if brute.distanceTo(400, 400) > tt.wantPx-0.01 {
+					speed = 0
+				}
+				dx, _ := brute.GetStateValue("dx")
+				dy, _ := brute.GetStateValue("dy")
+				if math.Hypot(dx.(float64)-speed*math.Cos(dir), dy.(float64)-speed*math.Sin(dir)) > 1e-6 {
+					t.Errorf("%s: after %v px the velocity is (%v, %v), want %v px/s", tt.name, brute.distanceTo(400, 400), dx, dy, speed)
+				}
 			}
 			// The next attack begins in the tick in which this one ends
 			if swing == SwingRecovery && brute.swing != SwingRecovery {
@@ -278,6 +288,22 @@ func TestBrute_Charge_HitsEachHeroOnceAndStopsAtWalls(t *testing.T) {
 		}
 		if mover.health != Hero.MaxHealth {
 			t.Errorf("%s: the charge harmed a hero beside its way", tt.name)
+		}
+	}
+}
+
+// AC1.3: once per charge, so a second charge hits the same hero again.
+func TestBrute_SecondCharge_HitsTheSameHeroAgain(t *testing.T) {
+	t.Parallel()
+	room, hero := field(t, empty(60, 40), "R")
+	brute := room.enemy(0)
+	room.settle(brute, 400, 400)
+	room.put(hero, 550, 400)
+	for charge := 1; charge <= 2; charge++ {
+		room.untilSwing(brute, SwingStrike)
+		room.untilSwing(brute, SwingRecovery)
+		if want := Hero.MaxHealth - 35*charge; hero.health != want {
+			t.Errorf("the hero has health %d after charge %d, want %d", hero.health, charge, want)
 		}
 	}
 }
@@ -400,8 +426,8 @@ func TestArcher_KeepsItsDistance(t *testing.T) {
 	}
 }
 
-// A hero that hugs a wall is charged at too, along the wall, by a brute at the same wall or away from it.
-func TestBrute_HeroBesideAWall_ChargesAlongIt(t *testing.T) {
+// A hero that hugs a wall is charged at and hit too, by a brute at the same wall or away from it.
+func TestBrute_HeroBesideAWall_IsHit(t *testing.T) {
 	t.Parallel()
 	rows := empty(60, 40)
 	for x := 10; x < 50; x++ {
