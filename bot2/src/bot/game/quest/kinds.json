@@ -1,0 +1,32 @@
+{
+  "hero": {
+    "kind": "hero", "name": "Hero",
+    "maxHealth": 100, "radiusPx": 14, "speedPxPerSec": 170, "respawnMs": 3000,
+    "attack": {"mechanic": "sweep", "damage": 25, "windupMs": 140, "recoveryMs": 260, "reachPx": 34, "halfArcRad": 1.05}
+  },
+  "enemies": [
+    {
+      "kind": "skeleton", "name": "Skeleton", "cell": "E",
+      "maxHealth": 150, "radiusPx": 14, "speedPxPerSec": 95, "respawnMs": 45000,
+      "attack": {"mechanic": "sweep", "damage": 20, "windupMs": 450, "recoveryMs": 650, "reachPx": 28, "halfArcRad": 0.8}
+    },
+    {
+      "kind": "archer", "name": "Archer", "cell": "A",
+      "maxHealth": 75, "radiusPx": 14, "speedPxPerSec": 110, "respawnMs": 45000,
+      "attack": {
+        "mechanic": "shot", "damage": 15, "windupMs": 600, "recoveryMs": 900,
+        "boltRadiusPx": 5, "boltSpeedPxPerSec": 320, "boltRangePx": 400,
+        "keepAwayPx": 140, "startPx": 220
+      }
+    },
+    {
+      "kind": "brute", "name": "Brute", "cell": "R",
+      "maxHealth": 300, "radiusPx": 22, "speedPxPerSec": 70, "respawnMs": 45000,
+      "attack": {
+        "mechanic": "charge", "damage": 35, "windupMs": 800, "recoveryMs": 1200,
+        "chargeSpeedPxPerSec": 450, "chargeMs": 500,
+        "startPx": 200
+      }
+    }
+  ]
+}
