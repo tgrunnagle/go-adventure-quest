@@ -108,7 +108,8 @@ name, an arrow and the victim's name, each in the player's colour and cut to `OV
 `KILL_FEED_MAX_LINES` (4).
 
 `add()` stores the names and colours when the event arrives, so a player who leaves later stays
-named. A player the client does not hold at that time, such as a killer who has left, is shown as
+named. The death of an enemy of the quest (`actor_died`) names all who harmed it, joined by " + ", of
+those this client holds. A player the client does not hold at that time, such as a killer who has left, is shown as
 "?".
 
 **Calls.** A line can end with a call in `KILL_FEED_CALL_COLOR`, a gold. `KillCalls.call()` in
@@ -146,7 +147,9 @@ no sound files.
 | `dashReady` | The dash cooldown, `DASH_COOLDOWN_SEC` (0.5 s) from a dash (`dsh` true with a new `dcd`), ends, or later once a committed player can move again | `PlayerGameObject.takeDashReady()`, asked each frame |
 | `landing` | An arrow's `ag` becomes true | `ArrowGameObject.changeSounds()` |
 | `pickup` | `ac` grows on a player that lives and lived before, and `shcd` did not change (a room reset refills the arrows too, but it also moves `shcd`) | `PlayerGameObject.changeSounds()` |
-| `kill` | `player_died` | `GameStateManager.handlePlayerDied()` |
+| `kill` | `player_died` or `actor_died` | `GameStateManager.handlePlayerDied()`, `handleActorDied()` |
+| `hit` | `actor_hit` | `GameStateManager.handleActorHit()` |
+| `swing`, `checkpoint` | An actor's blow falls (`sw` becomes `recovery`), a hero touches another checkpoint (`cp` changes) | `changeSounds()` in ActorGameObject.js |
 
 - Every player's sounds play, except the cues of another player's bow, catch and dash, the sounds in
   `OWN_ONLY_SOUNDS` (Sounds.js): `GameStateManager.playSound()` drops them when another player

@@ -3,6 +3,10 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import GameWrapper from '@/components/GameWrapper';
 import BotsPanel from '@/components/BotsPanel';
 import RoomSettingsDialog from '@/components/RoomSettingsDialog';
+import GameControls from '@/components/GameControls';
+
+// The game that the bots of the Bot Service can play
+const GAME_WITH_BOTS = 'archery';
 
 // Keeps --reserved-height on the container at the height that the page takes besides the
 // canvas, with the controls list closed, so that App.css can size the canvas to fit the window
@@ -46,6 +50,8 @@ const GamePage = () => {
   const [roomName, setRoomName] = useState('');
   const [roomCode, setRoomCode] = useState('');
   const [roomPassword, setRoomPassword] = useState('');
+  // The name of the game that the room plays, or null before the server has said it
+  const [game, setGame] = useState(null);
   // Who may manage the room's bots, as { id, name, isYou }, or null when the room has none
   const [gameMaster, setGameMaster] = useState(null);
   // Whether this person spectates, from the newest full update, or null before the first one
@@ -85,6 +91,7 @@ const GamePage = () => {
     setRoomCode && setRoomCode(null);
     setRoomPassword && setRoomPassword(null);
     setPlayerName && setPlayerName(null);
+    setGame(null);
     setGameMaster(null);
     setSpectates(null);
     setSettingsOpen(false);
@@ -136,11 +143,13 @@ const GamePage = () => {
             )}
           </div>
         )}
-        <BotsPanel
-          roomId={queryRoomId}
-          playerToken={queryPlayerToken}
-          isGameMaster={Boolean(gameMaster?.isYou)}
-        />
+        {game === GAME_WITH_BOTS && (
+          <BotsPanel
+            roomId={queryRoomId}
+            playerToken={queryPlayerToken}
+            isGameMaster={Boolean(gameMaster?.isYou)}
+          />
+        )}
       </div>
       
       <GameWrapper
@@ -155,6 +164,7 @@ const GamePage = () => {
         setRoomName={setRoomName}
         setRoomCode={setRoomCode}
         setRoomPassword={setRoomPassword}
+        setGame={setGame}
         setGameMaster={setGameMaster}
         setIsSpectator={setSpectates}
         setSettings={setSettings}
@@ -168,20 +178,7 @@ const GamePage = () => {
         {!isSpectator && (
           <details className="instructions">
             <summary>Controls</summary>
-            <p><strong>A</strong> and <strong>D</strong> to move, <strong>W</strong> to jump, <strong>S</strong> to fall fast</p>
-            <p><strong>Space</strong> to dash towards the held keys, or along your aim with none held</p>
-            <p><strong>W</strong> in the air beside a wall to kick off it, also after your last jump or dash, but not twice in a row on the same side</p>
-            <p>Land on another player from above to kill it and bounce off</p>
-            <p>Click, hold, and release left mouse button to shoot arrows</p>
-            <p>Right click catches an arrow, or cancels a shot while drawing</p>
-            <p>Don't forget to pick up grounded arrows if you run out: they vanish after 15 seconds</p>
-            <p>Click <strong>Spectate</strong> to watch without playing, and <strong>Play</strong> to come back</p>
-            <p>Press <strong>M</strong> to mute or unmute the sound</p>
-            <p>With an Xbox controller:</p>
-            <p><strong>Left stick</strong> or <strong>D-pad</strong> to move, up to jump, and down to fall fast</p>
-            <p><strong>A</strong> also jumps, <strong>LB</strong> or <strong>X</strong> to dash</p>
-            <p><strong>Right stick</strong> to aim, hold and release <strong>RT</strong> to shoot arrows</p>
-            <p><strong>LT</strong> or <strong>B</strong> catches an arrow, or cancels a shot while drawing</p>
+            <GameControls game={game} />
           </details>
         )}
         {isSpectator && (

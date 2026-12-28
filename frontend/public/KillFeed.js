@@ -3,6 +3,7 @@ import { shortenName } from './PlayerName.js';
 
 const UNKNOWN_PLAYER = { name: '?', color: Constants.KILL_FEED_TEXT_COLOR };
 const ARROW = { name: ' \u2192 ', color: Constants.KILL_FEED_TEXT_COLOR };
+const AND = { name: ' + ', color: Constants.KILL_FEED_TEXT_COLOR };
 const SPACE = { name: ' ', color: Constants.KILL_FEED_TEXT_COLOR };
 
 // The last few kills, newest first. A line keeps the names and colours from the
@@ -16,12 +17,13 @@ export class KillFeed {
         this.lines = [];
     }
 
-    // Adds a line. killer and victim are {name, color}, or null if unknown. call is
+    // Adds a line. killer and victim are {name, color}, or null if unknown. killer can also be a list
+    // of all who killed together. call is
     // what the line calls out at its end, such as REVENGE of KillCalls.js, or null.
     add(killer, victim, call = null) {
-        const [from, to] = [killer, victim].map(player =>
-            player?.name ? { name: shortenName(player.name), color: player.color } : UNKNOWN_PLAYER);
-        const parts = [from, ARROW, to];
+        const shown = (player) => player?.name ? { name: shortenName(player.name), color: player.color } : UNKNOWN_PLAYER;
+        const killers = [killer].flat().filter(Boolean).flatMap((player, i) => i > 0 ? [AND, shown(player)] : [shown(player)]);
+        const parts = [...(killers.length > 0 ? killers : [UNKNOWN_PLAYER]), ARROW, shown(victim)];
         if (call) parts.push(SPACE, { name: call, color: Constants.KILL_FEED_CALL_COLOR });
         this.lines.unshift({ startMs: performance.now(), parts });
         this.lines.length = Math.min(this.lines.length, Constants.KILL_FEED_MAX_LINES);

@@ -62,7 +62,7 @@ An input that the game does not know, such as another key, is dropped without an
 **GameState:** a `GameState` message (`types.GameUpdate`) has `seq`, `simTimeMs`, `fullUpdate`,
 `objectStates`, a map from object ID to state in which `null` means the object was removed,
 `events`, a list of `{type, data}`, and `roomState`, the state of the game's rules, which is
-`{"totalKills": 3}` in the archery (see [The archery's rules](ruleset.md#the-archerys-rules)). A
+`{"totalKills": 3}` in the [quest](quest.md#state-keys-and-events) and in the archery (see [The archery's rules](ruleset.md#the-archerys-rules)). A
 training room adds `trainingInfo`, as `{episode, elapsedTime, tickMultiplier}`, and `trainingComplete` once its end conditions are met (see [Training
 Mode](training-step.md#training-mode)). The other fields are below.
 

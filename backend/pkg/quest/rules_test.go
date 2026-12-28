@@ -1,0 +1,647 @@
+package quest
+
+import (
+	"fmt"
+	"math"
+	"math/rand"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"go-ws-server/pkg/engine"
+	"go-ws-server/pkg/engine/constants"
+	"go-ws-server/pkg/engine/game_maps"
+	"go-ws-server/pkg/engine/game_objects"
+	"go-ws-server/pkg/engine/simclock"
+	"go-ws-server/pkg/engine/types"
+)
+
+const tick = 20 * time.Millisecond
+
+// testRoom is a room without a server.
+type testRoom struct {
+	t       testing.TB
+	options engine.Options
+	clock   *simclock.ManualClock
+	gameMap game_maps.Map
+	random  *rand.Rand
+	objects []game_objects.GameObject
+	rules   *rules
+	deaths  []string
+}
+
+// newTestRoom returns a room on a map with the rows of a layout. '@' is where heroes start.
+func newTestRoom(t testing.TB, options engine.Options, rows ...string) *testRoom {
+	t.Helper()
+	startX, startY := 0, 0
+	for y, row := range rows {
+		if x := strings.IndexByte(row, '@'); x >= 0 {
+			startX, startY = x, y
+		}
+	}
+	catalog := game_maps.NewCatalog(fstest.MapFS{
+		"test.json": {Data: fmt.Appendf(nil, `{"map_name": "Test", "layout_file": "test.txt", "view_size": {"x": %d, "y": %d},
+			"screen_size": {"x": 10, "y": 8}, "spawn_indices": [{"x": %d, "y": %d}]}`, len(rows[0]), len(rows), startX, startY)},
+		"test.txt": {Data: []byte(strings.Join(rows, "\n"))},
+	})
+	gameMap, err := catalog.Load("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return roomOn(t, options, gameMap)
+}
+
+func roomOn(t testing.TB, options engine.Options, gameMap game_maps.Map) *testRoom {
+	room := &testRoom{t: t, options: options, clock: simclock.NewManualClock(), gameMap: gameMap, random: rand.New(rand.NewSource(1))} //nolint:gosec // G404: the test needs repeatable draws
+	room.rules = Quest{}.NewRuleset(room).(*rules)
+	return room
+}
+
+func (r *testRoom) RoomID() string                           { return "room" }
+func (r *testRoom) Options() engine.Options                  { return r.options }
+func (r *testRoom) Clock() game_objects.Clock                { return r.clock }
+func (r *testRoom) Map() game_maps.Map                       { return r.gameMap }
+func (r *testRoom) Intn(n int) int                           { return r.random.Intn(n) }
+func (r *testRoom) Objects() []game_objects.GameObject       { return r.objects }
+func (r *testRoom) AddObject(object game_objects.GameObject) { r.objects = append(r.objects, object) }
+func (r *testRoom) ReportDeath(playerID, _ string)           { r.deaths = append(r.deaths, playerID) }
+func (r *testRoom) RemoveObject(string)                      { r.t.Fatal("the rules removed an object") }
+
+func (r *testRoom) join(id string) *Actor {
+	hero := r.rules.NewPlayer(engine.Join{PlayerID: id, Name: id}).(*Actor)
+	r.AddObject(hero)
+	return hero
+}
+
+// act sends an action of a player, as the engine does.
+func (r *testRoom) act(hero *Actor, action types.Action) {
+	r.t.Helper()
+	event, err := r.rules.ParseAction(hero.GetID(), action)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	for _, object := range r.objects {
+		if slices.Contains(object.GetEventTypes(), event.EventType) {
+			object.Handle(event, r.objects)
+		}
+	}
+}
+
+func (r *testRoom) key(hero *Actor, key string, isDown bool) {
+	r.act(hero, types.Action{Type: "key", Key: key, IsDown: isDown})
+}
+
+// run lets time pass and returns the events of it.
+func (r *testRoom) run(d time.Duration) []*game_objects.GameEvent {
+	var events []*game_objects.GameEvent
+	for range d / tick {
+		r.clock.Advance(tick)
+		events = append(events, r.rules.AfterTick(r.objects).Events...)
+	}
+	return events
+}
+
+// attack lets a hero strike once towards another actor and waits until it can strike again.
+func (r *testRoom) attack(hero, at *Actor) []*game_objects.GameEvent {
+	r.act(hero, types.Action{Type: "click", X: at.x, Y: at.y, IsDown: true})
+	return r.run(Hero.Attack.Windup + Hero.Attack.Recovery + tick)
+}
+
+func (r *testRoom) enemy(i int) *Actor {
+	r.t.Helper()
+	for _, a := range r.rules.actors {
+		if a.brain != nil {
+			if i == 0 {
+				return a
+			}
+			i--
+		}
+	}
+	r.t.Fatal("no such enemy")
+	return nil
+}
+
+// put moves an actor to a place, as for a test that is not about the way there.
+func (r *testRoom) put(a *Actor, x, y float64) {
+	a.x, a.y = x, y
+	r.rules.place(a)
+}
+
+func ofType(events []*game_objects.GameEvent, eventType game_objects.EventType) []*game_objects.GameEvent {
+	var found []*game_objects.GameEvent
+	for _, event := range events {
+		if event.EventType == eventType {
+			found = append(found, event)
+		}
+	}
+	return found
+}
+
+func empty(width, height int) []string {
+	rows := make([]string, height)
+	for i := range rows {
+		rows[i] = strings.Repeat(".", width)
+	}
+	return rows
+}
+
+// with returns the rows with a character in a cell.
+func with(rows []string, x, y int, cell byte) []string {
+	rows = slices.Clone(rows)
+	row := []byte(rows[y])
+	row[x] = cell
+	rows[y] = string(row)
+	return rows
+}
+
+func TestHero_EightDirections_SameSpeed(t *testing.T) {
+	t.Parallel()
+	diagonal := Hero.SpeedPxPerSec / math.Sqrt2
+	for keys, want := range map[string][2]float64{
+		"W": {0, -Hero.SpeedPxPerSec}, "A": {-Hero.SpeedPxPerSec, 0}, "S": {0, Hero.SpeedPxPerSec}, "D": {Hero.SpeedPxPerSec, 0},
+		"WA": {-diagonal, -diagonal}, "WD": {diagonal, -diagonal}, "SA": {-diagonal, diagonal}, "SD": {diagonal, diagonal},
+		"": {0, 0}, "AD": {Hero.SpeedPxPerSec, 0}, "DA": {-Hero.SpeedPxPerSec, 0},
+	} {
+		room := newTestRoom(t, engine.Options{}, with(empty(40, 40), 20, 20, '@')...)
+		hero := room.join("ann")
+		startX, startY := hero.x, hero.y
+		for _, key := range keys {
+			room.key(hero, string(key), true)
+		}
+		room.run(time.Second)
+		if math.Abs(hero.x-startX-want[0]) > 0.01 || math.Abs(hero.y-startY-want[1]) > 0.01 {
+			t.Errorf("keys %q move by (%v, %v) in 1 s, want %v", keys, hero.x-startX, hero.y-startY, want)
+		}
+		for _, key := range keys {
+			room.key(hero, string(key), false)
+		}
+		stoppedX := hero.x
+		if room.run(time.Second); hero.x != stoppedX {
+			t.Errorf("keys %q: the hero walks on without them", keys)
+		}
+	}
+}
+
+func TestHero_Wall_SlidesAlongAndNeverLeavesTheMap(t *testing.T) {
+	t.Parallel()
+	room := newTestRoom(t, engine.Options{},
+		"BBBBBBBBBB",
+		"B........B",
+		"B...@....B",
+		"B........B",
+		"B........B",
+		"BBBBBBBBBB")
+	hero := room.join("ann")
+	room.key(hero, "D", true)
+	room.key(hero, "S", true)
+	room.run(3 * time.Second)
+	if wantX, wantY := 180-Hero.RadiusPx, 100-Hero.RadiusPx; math.Abs(hero.x-wantX) > 0.01 || math.Abs(hero.y-wantY) > 0.01 {
+		t.Errorf("the hero is at (%v, %v), want in the corner (%v, %v)", hero.x, hero.y, wantX, wantY)
+	}
+	if hero.dx != 0 || hero.dy != 0 {
+		t.Errorf("in the corner the state says speed (%v, %v), want 0", hero.dx, hero.dy)
+	}
+}
+
+func TestMelee_ReachArcFactionAndWalls(t *testing.T) {
+	t.Parallel()
+	wall := with(empty(20, 20), 11, 10, 'B')
+	for _, tt := range []struct {
+		name       string
+		rows       []string
+		offX, offY float64
+		want       bool
+	}{
+		{"in front", empty(20, 20), 50, 0, true},
+		{"out of reach", empty(20, 20), 70, 0, false},
+		{"beside", empty(20, 20), 0, 50, false},
+		{"behind", empty(20, 20), -40, 0, false},
+		{"in front, behind a wall", wall, 55, 0, false},
+	} {
+		room := newTestRoom(t, engine.Options{}, with(with(tt.rows, 1, 1, 'E'), 2, 18, '@')...)
+		hero, friend, enemy := room.join("ann"), room.join("ben"), room.enemy(0)
+		enemy.kind.SpeedPxPerSec = 0
+		room.put(hero, 200, 210)
+		room.put(friend, 200+tt.offX, 210+tt.offY)
+		room.put(enemy, 200+tt.offX, 210+tt.offY)
+		room.act(hero, types.Action{Type: "direction", Direction: 0})
+		room.key(hero, "SPACE", true)
+		events := ofType(room.run(Hero.Attack.Windup+tick), EventActorHit)
+
+		wantHealth := Skeleton.MaxHealth
+		if tt.want {
+			wantHealth -= Hero.Attack.Damage
+		}
+		if enemy.health != wantHealth || (len(events) == 1) != tt.want {
+			t.Errorf("%s: enemy health %d after %d hits, want %d", tt.name, enemy.health, len(events), wantHealth)
+		}
+		if friend.health != Hero.MaxHealth {
+			t.Errorf("%s: the blow harmed a hero", tt.name)
+		}
+	}
+}
+
+// Holding the key or pressing it all the time gives no more blows than the attack takes time for, and
+// the hero stands still in one.
+func TestMelee_OneBlowAtATime_HeroStandsStill(t *testing.T) {
+	t.Parallel()
+	room := newTestRoom(t, engine.Options{}, with(with(empty(20, 20), 12, 10, 'E'), 1, 1, '@')...)
+	hero, enemy := room.join("ann"), room.enemy(0)
+	enemy.kind.SpeedPxPerSec, enemy.kind.Attack.Damage = 0, 0
+	room.put(hero, enemy.x-40, enemy.y)
+	room.act(hero, types.Action{Type: "direction", Direction: 0})
+	room.key(hero, "W", true)
+	startY := hero.y
+	var hits int
+	const presses = 100
+	for range presses {
+		room.key(hero, "SPACE", true)
+		hits += len(ofType(room.run(tick), EventActorHit))
+	}
+	attack := Hero.Attack.Windup + Hero.Attack.Recovery
+	if most := int(presses*tick/attack) + 1; hits < most-2 || hits > most {
+		t.Errorf("%d blows in %v, want about %d", hits, presses*tick, most)
+	}
+	if walked := startY - hero.y; walked > 5*Hero.SpeedPxPerSec*tick.Seconds() {
+		t.Errorf("the hero walked %v px while it struck", walked)
+	}
+}
+
+// A hero strikes where it looked when the blow began, and then looks where its player points.
+func TestMelee_TurnInABlow_WaitsForItsEnd(t *testing.T) {
+	t.Parallel()
+	room := newTestRoom(t, engine.Options{}, with(empty(20, 20), 10, 10, '@')...)
+	hero := room.join("ann")
+	room.act(hero, types.Action{Type: "direction", Direction: 1})
+	room.key(hero, "SPACE", true)
+	room.run(tick)
+	room.act(hero, types.Action{Type: "direction", Direction: 2})
+	if room.run(Hero.Attack.Windup); hero.dir != 1 {
+		t.Errorf("the hero turned to %v in its blow", hero.dir)
+	}
+	if room.run(Hero.Attack.Recovery + tick); hero.dir != 2 {
+		t.Errorf("after the blow the hero looks to %v, want 2", hero.dir)
+	}
+}
+
+func TestEnemy_SeesHero_ChasesAndStrikes(t *testing.T) {
+	t.Parallel()
+	room := newTestRoom(t, engine.Options{}, with(with(empty(40, 40), 20, 20, 'E'), 28, 20, '@')...)
+	enemy, hero := room.enemy(0), room.join("ann")
+	before := enemy.distanceTo(hero.x, hero.y)
+	room.run(time.Second)
+	if now := enemy.distanceTo(hero.x, hero.y); now > before-Skeleton.SpeedPxPerSec*0.9 {
+		t.Errorf("after 1 s the enemy is %v px away, was %v: it does not come", now, before)
+	}
+	events := room.run(4 * time.Second)
+	if hits := ofType(events, EventActorHit); len(hits) == 0 || hits[0].Data["objectID"] != "ann" || hero.health >= Hero.MaxHealth {
+		t.Errorf("the enemy did not strike the hero: %d hits, health %d", len(hits), hero.health)
+	}
+}
+
+func TestEnemy_HeroUnseen_StaysHome(t *testing.T) {
+	t.Parallel()
+	behindWall := with(empty(40, 40), 20, 20, 'E')
+	for y := range 40 {
+		behindWall = with(behindWall, 24, y, 'B')
+	}
+	for name, room := range map[string]*testRoom{
+		"far away":      newTestRoom(t, engine.Options{}, with(with(empty(40, 40), 20, 20, 'E'), 37, 20, '@')...),
+		"behind a wall": newTestRoom(t, engine.Options{}, with(behindWall, 28, 20, '@')...),
+	} {
+		enemy := room.enemy(0)
+		room.join("ann")
+		if room.run(5 * time.Second); enemy.distanceTo(enemy.brain.homeX, enemy.brain.homeY) > arrivedPx {
+			t.Errorf("%s: the enemy left its home", name)
+		}
+	}
+}
+
+func TestEnemy_HeroGetsAway_GoesHome(t *testing.T) {
+	t.Parallel()
+	room := newTestRoom(t, engine.Options{}, with(with(empty(90, 30), 10, 15, 'E'), 18, 15, '@')...)
+	enemy, hero := room.enemy(0), room.join("ann")
+	room.run(time.Second)
+	if enemy.brain.target != hero {
+		t.Fatal("the enemy does not chase the hero")
+	}
+	room.put(hero, 1700, 300)
+	room.run(8 * time.Second)
+	if enemy.brain.target != nil || enemy.distanceTo(enemy.brain.homeX, enemy.brain.homeY) > arrivedPx {
+		t.Errorf("the enemy is at (%v, %v), want back home", enemy.x, enemy.y)
+	}
+}
+
+func TestEnemies_ChaseOneHero_KeepApart(t *testing.T) {
+	t.Parallel()
+	rows := with(empty(40, 40), 30, 20, '@')
+	for y := 18; y < 23; y++ {
+		rows = with(rows, 20, y, 'E')
+	}
+	room := newTestRoom(t, engine.Options{}, rows...)
+	hero := room.join("ann")
+	hero.health = 1 << 20
+	room.run(6 * time.Second)
+	for i := range 5 {
+		for j := range i {
+			if a, b := room.enemy(i), room.enemy(j); a.distanceTo(b.x, b.y) < Skeleton.RadiusPx {
+				t.Errorf("enemies %d and %d are %v px apart", i, j, a.distanceTo(b.x, b.y))
+			}
+		}
+	}
+}
+
+func TestKill_EveryoneWhoHarmed_GetsIt(t *testing.T) {
+	t.Parallel()
+	room := newTestRoom(t, engine.Options{}, with(with(empty(40, 40), 20, 20, 'E'), 2, 2, '@')...)
+	enemy := room.enemy(0)
+	enemy.kind.Attack.Damage, enemy.kind.SpeedPxPerSec = 0, 0
+	ann, ben := room.join("ann"), room.join("ben")
+	room.join("cat")
+	room.put(ann, enemy.x-40, enemy.y)
+	room.put(ben, enemy.x+40, enemy.y)
+
+	var events []*game_objects.GameEvent
+	events = append(events, room.attack(ben, enemy)...)
+	for !enemy.dead {
+		events = append(events, room.attack(ann, enemy)...)
+	}
+	died := ofType(events, EventActorDied)
+	if len(died) != 1 || !reflect.DeepEqual(died[0].Data["killerIDs"], []string{"ben", "ann"}) {
+		t.Fatalf("deaths %v, want one by ben and ann", died)
+	}
+	if hits, want := len(ofType(events, EventActorHit)), Skeleton.MaxHealth/Hero.Attack.Damage; hits != want {
+		t.Errorf("the enemy took %d blows, want %d", hits, want)
+	}
+	stats := room.rules.Stats()
+	if stats["ann"]["kills"] != 1 || stats["ben"]["kills"] != 1 || stats["cat"]["kills"] != 0 {
+		t.Errorf("kills = %v, want 1 for ann and ben only", stats)
+	}
+	if kills, _ := ann.GetStateValue(StateKills); kills != 1 {
+		t.Errorf("the state of ann says %v kills, want 1", kills)
+	}
+	if state := room.rules.RoomState(); state != (RoomState{TotalKills: 1}) {
+		t.Errorf("room state = %v, want 1 kill", state)
+	}
+
+	room.put(ann, 60, 60)
+	room.put(ben, 60, 100)
+	room.run(Skeleton.Respawn - 2*time.Second)
+	if !enemy.dead {
+		t.Error("the enemy is back too early")
+	}
+	room.run(3 * time.Second)
+	if enemy.dead || enemy.health != Skeleton.MaxHealth || len(enemy.harmedBy) != 0 {
+		t.Error("the enemy did not come back whole")
+	}
+}
+
+func TestHero_Dies_ComesBackAtItsCheckpoint(t *testing.T) {
+	t.Parallel()
+	rows := with(with(with(empty(60, 40), 5, 5, '@'), 30, 10, 'C'), 50, 30, 'C')
+	room := newTestRoom(t, engine.Options{}, rows...)
+	hero, friend := room.join("ann"), room.join("ben")
+	first, second := room.rules.checkpoints[0], room.rules.checkpoints[1]
+	start := room.gameMap.GetRespawnLocations()[0]
+
+	dieAt := func(x, y float64) {
+		t.Helper()
+		room.put(hero, x, y)
+		room.key(hero, "D", false)
+		hero.health = 0
+		if died := ofType(room.run(tick), EventActorDied); len(died) != 1 {
+			t.Fatalf("%d deaths, want 1", len(died))
+		}
+		room.key(hero, "D", true)
+		if room.run(Hero.Respawn - 2*tick); !hero.dead || hero.x != x {
+			t.Fatalf("the hero is not lying where it died before its time")
+		}
+		room.key(hero, "D", false)
+		if room.run(4 * tick); hero.dead || hero.health != Hero.MaxHealth {
+			t.Fatal("the hero did not come back whole")
+		}
+	}
+	near := func(what string, x, y float64) {
+		t.Helper()
+		if hero.distanceTo(x, y) > SpawnSpacingPx+1 {
+			t.Errorf("%s: the hero comes back at (%v, %v), want near (%v, %v)", what, hero.x, hero.y, x, y)
+		}
+	}
+
+	dieAt(1000, 700)
+	near("without a checkpoint", start.X, start.Y)
+	if hero.distanceTo(friend.x, friend.y) < 2*Hero.RadiusPx {
+		t.Error("the hero comes back inside another one")
+	}
+	room.put(hero, first.x+20, first.y)
+	room.run(tick)
+	dieAt(1000, 700)
+	near("after the first checkpoint", first.x, first.y)
+	room.put(hero, second.x, second.y-20)
+	room.run(tick)
+	dieAt(700, 700)
+	near("after the second checkpoint", second.x, second.y)
+	if id, _ := hero.GetStateValue(StateCheckpoint); id != second.GetID() {
+		t.Errorf("the state names the checkpoint %v, want %v", id, second.GetID())
+	}
+	if deaths := room.rules.Stats()["ann"]["deaths"]; deaths != 3 || len(room.deaths) != 3 {
+		t.Errorf("%v deaths in the statistics and %d reported, want 3", deaths, len(room.deaths))
+	}
+}
+
+func TestReset_PutsEverythingBack(t *testing.T) {
+	t.Parallel()
+	room := newTestRoom(t, engine.Options{}, with(with(with(empty(40, 40), 20, 20, 'E'), 5, 5, '@'), 30, 30, 'C')...)
+	hero, enemy := room.join("ann"), room.enemy(0)
+	startX, startY := hero.x, hero.y
+	room.put(hero, room.rules.checkpoints[0].x, room.rules.checkpoints[0].y)
+	room.key(hero, "D", true)
+	room.run(time.Second)
+	hero.stats.kills = 4
+	enemy.health = 0
+	room.run(tick)
+
+	room.rules.Reset()
+	if hero.x != startX || hero.y != startY || hero.checkpoint != nil || enemy.dead || enemy.x != enemy.brain.homeX {
+		t.Error("the reset did not put hero and enemy back")
+	}
+	if stats := room.rules.Stats()["ann"]; stats["kills"] != 0 || room.rules.RoomState() != (RoomState{}) {
+		t.Errorf("counts after the reset: %v, %v", stats, room.rules.RoomState())
+	}
+	if room.run(time.Second); hero.x != startX {
+		t.Error("the hero walks on with a key from before the reset")
+	}
+}
+
+func TestPlayerLeft_EnemyForgetsIt(t *testing.T) {
+	t.Parallel()
+	room := newTestRoom(t, engine.Options{}, with(with(empty(40, 40), 20, 20, 'E'), 25, 20, '@')...)
+	hero, enemy := room.join("ann"), room.enemy(0)
+	room.run(200 * time.Millisecond)
+	if enemy.brain.target != hero {
+		t.Fatal("the enemy does not chase the hero")
+	}
+	room.rules.PlayerLeft("ann", false)
+	room.run(tick)
+	if enemy.brain.target != nil || room.rules.ViewArea("ann") != nil || len(room.rules.Stats()) != 0 {
+		t.Error("the rules still know a hero that left")
+	}
+	back := room.rules.NewPlayer(engine.Join{PlayerID: "ann", Name: "ann", FromSpectator: true}).(*Actor)
+	if !back.dead {
+		t.Error("a spectator that plays again is alive at once")
+	}
+}
+
+func TestInputReleased_HeroStops(t *testing.T) {
+	t.Parallel()
+	room := newTestRoom(t, engine.Options{}, with(empty(40, 40), 20, 20, '@')...)
+	hero := room.join("ann")
+	room.key(hero, "D", true)
+	room.run(100 * time.Millisecond)
+	hero.Handle(room.rules.ReleaseInput("ann"), nil)
+	x := hero.x
+	if room.run(time.Second); hero.x != x {
+		t.Error("the hero walks on after its player's connection is gone")
+	}
+}
+
+func TestParseAction_Refused(t *testing.T) {
+	t.Parallel()
+	room := newTestRoom(t, engine.Options{}, with(empty(10, 10), 5, 5, '@')...)
+	for _, action := range []types.Action{
+		{Type: "teleport"}, {Type: "key", Key: "Q"}, {Type: "click", Button: 2, IsDown: true}, {Type: "click", X: 1e300, IsDown: true},
+	} {
+		if event, err := room.rules.ParseAction("ann", action); err == nil {
+			t.Errorf("%+v gives %v, want an error", action, event)
+		}
+	}
+}
+
+// The view is the screen around the hero, moved to stay on the map, with its margin.
+func TestViewArea_FollowsTheHero(t *testing.T) {
+	t.Parallel()
+	room := newTestRoom(t, engine.Options{}, with(empty(50, 40), 25, 20, '@')...)
+	hero := room.join("ann")
+	for _, tt := range []struct{ x, y, left, top float64 }{
+		{500, 400, 400, 320}, {10, 10, 0, 0}, {990, 790, 800, 640},
+	} {
+		room.put(hero, tt.x, tt.y)
+		area := room.rules.ViewArea("ann")
+		if area.Left != tt.left-viewMarginPx || area.Top != tt.top-viewMarginPx ||
+			area.Right != tt.left+200+viewMarginPx || area.Bottom != tt.top+160+viewMarginPx {
+			t.Errorf("hero at (%v, %v): view %+v", tt.x, tt.y, *area)
+		}
+	}
+}
+
+// The shipped map is closed, larger than the screen, and everybody stands on free ground.
+func TestShippedMap(t *testing.T) {
+	t.Parallel()
+	gameMap, err := maps.Load(MapVale)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sizeX, sizeY := gameMap.GetSize()
+	screenX, screenY := gameMap.GetCanvasSize()
+	if sizeX <= screenX || sizeY <= screenY {
+		t.Errorf("the map has %dx%d px on a screen of %dx%d", sizeX, sizeY, screenX, screenY)
+	}
+	room := roomOn(t, engine.Options{}, gameMap)
+	if blocks := len(gameMap.GetMarks('B')); blocks < 2*(sizeX+sizeY)/20-4 {
+		t.Errorf("%d cells of blocks cannot close the map", blocks)
+	}
+	for _, at := range [][4]float64{{100, -30, 100, 40}, {100, float64(sizeY) + 30, 100, float64(sizeY) - 40}, {-30, 500, 30, 500}, {float64(sizeX) + 30, 500, float64(sizeX) - 40, 500}} {
+		if !room.rules.solids.Blocks(at[0], at[1], at[2], at[3]) {
+			t.Errorf("no wall from (%v, %v) to (%v, %v)", at[0], at[1], at[2], at[3])
+		}
+	}
+	heroes := []*Actor{room.join("ann"), room.join("ben"), room.join("cat"), room.join("dan")}
+	if len(room.rules.actors) < len(heroes)+10 || len(room.rules.checkpoints) < 3 {
+		t.Errorf("%d actors and %d checkpoints: the map is empty", len(room.rules.actors), len(room.rules.checkpoints))
+	}
+	for i, a := range room.rules.actors {
+		if room.rules.solids.Overlaps(a.x, a.y, a.kind.RadiusPx) {
+			t.Errorf("%s stands in a wall", a.GetID())
+		}
+		for _, other := range room.rules.actors[:i] {
+			if a.distanceTo(other.x, other.y) < a.kind.RadiusPx {
+				t.Errorf("%s stands in %s", a.GetID(), other.GetID())
+			}
+		}
+	}
+}
+
+// playSeeded plays a scripted fight on the shipped map and returns the states of everything.
+func playSeeded(t testing.TB, seed int64, ticks int) []map[string]interface{} {
+	gameMap, err := maps.Load(MapVale)
+	if err != nil {
+		t.Fatal(err)
+	}
+	room := roomOn(t, engine.Options{}, gameMap)
+	script := rand.New(rand.NewSource(seed)) //nolint:gosec // G404: the test needs repeatable draws
+	heroes := []*Actor{room.join("ann"), room.join("ben"), room.join("cat"), room.join("dan")}
+	for i, hero := range heroes {
+		home := room.enemy(i * 3)
+		room.put(hero, home.x+60, home.y+40)
+	}
+	for range ticks {
+		hero := heroes[script.Intn(len(heroes))]
+		room.key(hero, moveKeys[script.Intn(len(moveKeys))], script.Intn(2) == 0)
+		if script.Intn(4) == 0 {
+			room.act(hero, types.Action{Type: "direction", Direction: script.Float64() * 6})
+			room.key(hero, "SPACE", true)
+		}
+		room.run(tick)
+	}
+	var states []map[string]interface{}
+	for _, object := range room.objects {
+		states = append(states, object.GetState())
+	}
+	return states
+}
+
+func TestSameInputs_SameGame(t *testing.T) {
+	t.Parallel()
+	const ticks = 3000
+	first, second, other := playSeeded(t, 1, ticks), playSeeded(t, 1, ticks), playSeeded(t, 2, ticks)
+	if !reflect.DeepEqual(first, second) {
+		t.Error("the same inputs give another game")
+	}
+	if reflect.DeepEqual(first, other) {
+		t.Error("other inputs give the same game: the script does nothing")
+	}
+	kinds := make(map[any]bool)
+	for _, state := range first {
+		kinds[state["objectType"]] = true
+		if x, isNumber := state[constants.StateX].(float64); !isNumber || math.IsNaN(x) {
+			t.Errorf("%v is at %v", state["id"], x)
+		}
+	}
+	if len(kinds) != 3 {
+		t.Errorf("the game has the kinds %v, want heroes, enemies and checkpoints", kinds)
+	}
+}
+
+// BenchmarkTick measures a tick of the rules with four heroes among many enemies.
+func BenchmarkTick(b *testing.B) {
+	for _, enemies := range []int{15, 100, 400} {
+		b.Run(fmt.Sprintf("%d enemies", enemies), func(b *testing.B) {
+			rows := with(empty(200, 200), 100, 100, '@')
+			for i := range enemies {
+				rows = with(rows, 5+(i%20)*9, 5+(i/20)*9, 'E')
+			}
+			room := newTestRoom(b, engine.Options{}, rows...)
+			for _, id := range []string{"ann", "ben", "cat", "dan"} {
+				room.join(id).health = 1 << 30
+			}
+			room.run(5 * time.Second)
+			b.ResetTimer()
+			for b.Loop() {
+				room.run(tick)
+			}
+		})
+	}
+}

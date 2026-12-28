@@ -1,6 +1,6 @@
 import { test as base, expect } from '@playwright/test';
 
-// The one map: flat ground with nothing on it, and a spawn point at each end
+// The map of the archery: flat ground with nothing on it, and a spawn point at each end
 export const MAP_TYPE = 'default';
 
 // The server's arrow at full charge, in game pixels and seconds
@@ -34,23 +34,23 @@ export async function openCreateForm(page) {
 }
 
 // Fills in the opened create form
-export async function fillCreateForm(page, playerName) {
+export async function fillCreateForm(page, playerName, mapType = MAP_TYPE) {
   await page.getByLabel('Room Name').fill('Browser test');
   await page.getByLabel('Your Name').fill(playerName);
-  await page.getByLabel('Select Map').selectOption(MAP_TYPE);
+  await page.getByLabel('Select Map').selectOption(mapType);
 }
 
 // Submits the opened create form
-export async function startGame(page, playerName) {
-  await fillCreateForm(page, playerName);
+export async function startGame(page, playerName, mapType) {
+  await fillCreateForm(page, playerName, mapType);
   await page.getByRole('button', { name: 'Start Game' }).click();
   await expectInGame(page, playerName);
 }
 
 // Creates a game in the lobby and returns the room code and password it displays
-export async function createGame(page, playerName) {
+export async function createGame(page, playerName, mapType) {
   await openCreateForm(page);
-  await startGame(page, playerName);
+  await startGame(page, playerName, mapType);
   return {
     code: await page.locator('p', { hasText: 'Room Code:' }).locator('strong').innerText(),
     password: await page.locator('p', { hasText: 'Password:' }).locator('strong').innerText(),

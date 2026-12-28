@@ -1,0 +1,267 @@
+package quest
+
+import (
+	"math"
+	"slices"
+	"time"
+
+	"go-ws-server/pkg/engine/constants"
+	"go-ws-server/pkg/engine/game_objects"
+	"go-ws-server/pkg/engine/geo"
+)
+
+// Actor is a hero or an enemy. The rules move all actors after a tick, in rules.AfterTick: an actor by
+// itself only notes the inputs of its player. All its fields are guarded by the simulation lock of
+// the room; what clients get is the state of the base object, which publish writes.
+type Actor struct {
+	*game_objects.BaseGameObject
+	kind Kind
+	// brain controls an enemy, and is nil for a hero
+	brain *brain
+
+	x, y, dx, dy float64
+	// dir is where the actor looks and strikes, in radians
+	dir float64
+	// aim is where the player of a hero points. The hero looks there except while it attacks, so that a
+	// blow can be dodged
+	aim    float64
+	health int
+
+	// held are the movement keys that are down, in the order they were pressed
+	held []string
+	// attackPressed is when the last press of an attack was that has not become one, if attackQueued
+	attackPressed time.Time
+	attackQueued  bool
+
+	// swing is the part of the attack that the actor is in, until swingUntil
+	swing      string
+	swingUntil time.Time
+
+	// diedAt is when the actor died, if it is dead
+	dead   bool
+	diedAt time.Time
+	// harmedBy are the IDs of those that harmed it since it came to life, in the order they first did
+	harmedBy []string
+
+	// checkpoint is where a hero comes back to life, or nil for the start of the map
+	checkpoint *Checkpoint
+	stats      actorStats
+
+	clock game_objects.Clock
+}
+
+// actorStats are the statistics of a hero since the last reset.
+type actorStats struct {
+	kills, deaths, damage int
+}
+
+func newActor(id, name string, kind Kind, clock game_objects.Clock) *Actor {
+	a := &Actor{BaseGameObject: game_objects.NewBaseGameObject(id, kind.ObjectType), kind: kind, clock: clock}
+	a.SetStates(map[string]interface{}{
+		constants.StateID:     id,
+		constants.StateName:   name,
+		constants.StateRadius: kind.RadiusPx,
+		StateMaxHealth:        kind.MaxHealth,
+		StateFaction:          string(kind.Faction),
+	})
+	return a
+}
+
+// live puts the actor at a place, unharmed and without an attack. Keys that are held stay held.
+func (a *Actor) live(x, y float64) {
+	a.x, a.y, a.dx, a.dy = x, y, 0, 0
+	a.health = a.kind.MaxHealth
+	a.dead = false
+	a.swing = ""
+	a.attackQueued = false
+	a.harmedBy = nil
+}
+
+// die ends the actor's life now.
+func (a *Actor) die() {
+	a.dead = true
+	a.diedAt = a.clock.Now()
+	a.health = 0
+	a.dx, a.dy = 0, 0
+	a.swing = ""
+	a.attackQueued = false
+}
+
+// publish writes what clients get of the actor, and reports whether that changed.
+func (a *Actor) publish() bool {
+	checkpoint := ""
+	if a.checkpoint != nil {
+		checkpoint = a.checkpoint.GetID()
+	}
+	next := map[string]interface{}{
+		constants.StateX:      a.x,
+		constants.StateY:      a.y,
+		constants.StateDx:     a.dx,
+		constants.StateDy:     a.dy,
+		constants.StateDir:    a.dir,
+		constants.StateHealth: a.health,
+		constants.StateDead:   a.dead,
+		StateSwing:            a.swing,
+	}
+	if a.brain == nil {
+		next[StateKills] = a.stats.kills
+		next[StateCheckpoint] = checkpoint
+	}
+	changed := false
+	for key, value := range next {
+		if old, exists := a.GetStateValue(key); !exists || old != value {
+			changed = true
+		}
+	}
+	if changed {
+		a.SetStates(next)
+	}
+	return changed
+}
+
+// GetBoundingShape returns the circle that the actor takes up.
+func (a *Actor) GetBoundingShape() geo.Shape {
+	return geo.NewCircle(geo.NewPoint(a.x, a.y), a.kind.RadiusPx)
+}
+
+// GetEventTypes returns the inputs of a player for a hero, and nothing for an enemy.
+func (a *Actor) GetEventTypes() []game_objects.EventType {
+	if a.brain != nil {
+		return nil
+	}
+	return []game_objects.EventType{EventMoveInput, EventTurnInput, EventAttackInput, EventInputReleased}
+}
+
+// Handle notes an input of the hero's player. It shows in the next tick.
+func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObject) *game_objects.GameObjectHandleEventResult {
+	unchanged := game_objects.NewGameObjectHandleEventResult(false, nil)
+	if event.Data[dataPlayerID] != a.GetID() {
+		return unchanged
+	}
+	isDown, _ := event.Data[dataIsDown].(bool)
+	switch event.EventType {
+	case EventMoveInput:
+		key, _ := event.Data[dataKey].(string)
+		if held := slices.Index(a.held, key); held >= 0 && !isDown {
+			a.held = slices.Delete(a.held, held, held+1)
+		} else if held < 0 && isDown {
+			a.held = append(a.held, key)
+		}
+	case EventTurnInput:
+		a.aim, _ = event.Data[dataDirection].(float64)
+		a.turn()
+	case EventAttackInput:
+		if !isDown || a.dead {
+			return unchanged
+		}
+		if x, clicked := event.Data["x"].(float64); clicked {
+			y, _ := event.Data["y"].(float64)
+			a.aim = math.Atan2(y-a.y, x-a.x)
+			a.turn()
+		}
+		a.pressAttack()
+	case EventInputReleased:
+		a.held = nil
+		a.attackQueued = false
+	}
+	return unchanged
+}
+
+// turn lets a hero look where its player points, unless it is dead or attacks.
+func (a *Actor) turn() {
+	if a.brain == nil && !a.dead && a.swing == "" {
+		a.dir = a.aim
+	}
+}
+
+func (a *Actor) pressAttack() {
+	a.attackQueued = true
+	a.attackPressed = a.clock.Now()
+}
+
+// steer returns the direction that the held keys give, as a vector of length 1 or 0. Of two opposite
+// keys the one pressed last counts.
+func (a *Actor) steer() (float64, float64) {
+	var x, y float64
+	for _, key := range a.held {
+		switch key {
+		case "A":
+			x = -1
+		case "D":
+			x = 1
+		case "W":
+			y = -1
+		case "S":
+			y = 1
+		}
+	}
+	return unit(x, y)
+}
+
+// unit returns the vector with the length 1, or 0 if it has none.
+func unit(x, y float64) (float64, float64) {
+	length := math.Hypot(x, y)
+	if length == 0 {
+		return 0, 0
+	}
+	return x / length, y / length
+}
+
+// advanceSwing starts an attack that is due and takes a running one further. It returns whether the
+// blow falls now.
+func (a *Actor) advanceSwing() bool {
+	now := a.clock.Now()
+	strikes := false
+	if a.swing == SwingWindup && !now.Before(a.swingUntil) {
+		strikes = true
+		a.swing = SwingRecovery
+		a.swingUntil = a.swingUntil.Add(a.kind.Attack.Recovery)
+	}
+	if a.swing == SwingRecovery && !now.Before(a.swingUntil) {
+		a.swing = ""
+		a.turn()
+	}
+	if a.swing == "" && a.attackQueued {
+		a.attackQueued = false
+		if now.Sub(a.attackPressed) <= attackBuffer {
+			a.swing = SwingWindup
+			a.swingUntil = now.Add(a.kind.Attack.Windup)
+		}
+	}
+	return strikes
+}
+
+// canHarm reports whether an actor can harm another: not itself, nor one of its faction.
+func (a *Actor) canHarm(other *Actor) bool {
+	return a.kind.Faction != other.kind.Faction
+}
+
+// strikesAt reports whether a blow of the actor reaches another one, walls aside.
+func (a *Actor) strikesAt(other *Actor) bool {
+	offX, offY := other.x-a.x, other.y-a.y
+	if math.Hypot(offX, offY) > a.kind.RadiusPx+a.kind.Attack.ReachPx+other.kind.RadiusPx {
+		return false
+	}
+	return math.Abs(math.Remainder(math.Atan2(offY, offX)-a.dir, 2*math.Pi)) <= a.kind.Attack.HalfArcRad
+}
+
+func (a *Actor) distanceTo(x, y float64) float64 {
+	return math.Hypot(x-a.x, y-a.y)
+}
+
+// Checkpoint is a place where heroes that touched it come back to life.
+type Checkpoint struct {
+	*game_objects.BaseGameObject
+	x, y float64
+}
+
+func newCheckpoint(id string, x, y float64) *Checkpoint {
+	c := &Checkpoint{BaseGameObject: game_objects.NewBaseGameObject(id, ObjectTypeCheckpoint), x: x, y: y}
+	c.SetStates(map[string]interface{}{constants.StateID: id, constants.StateX: x, constants.StateY: y})
+	return c
+}
+
+// GetBoundingShape returns the place of the checkpoint. It is not solid.
+func (c *Checkpoint) GetBoundingShape() geo.Shape {
+	return geo.NewCircle(geo.NewPoint(c.x, c.y), 0)
+}

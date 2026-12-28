@@ -29,6 +29,8 @@ frontend/
 │   ├── DevMode.js                  # Reads DEV_MODE from config.js
 │   ├── GameModule.js               # WebSocket, input handling, animation loop
 │   ├── GameStateManager.js         # Object lifecycle, canvas rendering
+│   ├── Camera.js                   # Which part of a large world the canvas shows
+│   ├── Games.js                    # What differs between the games in the client's input
 │   ├── AnimationsManager.js        # Short-lived visual effects
 │   ├── KillEffects.js              # A kill's particles, shake and hit-pause, reduced motion
 │   ├── KillFeed.js                 # Who killed whom, at the top right
@@ -47,6 +49,7 @@ frontend/
 │   │   ├── player.png              # Legs, head and torso, tinted hood and tunic
 │   │   ├── archery.png             # Bow, arrow, arrow icon, marker, reticle
 │   │   ├── tiles.png               # Tiles and decorations, a row per room theme (generated)
+│   │   ├── quest.png               # Hero, skeleton, weapons and fires of the quest (generated)
 │   │   ├── cues.png                # Shot and catch cues: glint, break puff, ready pip, catch corners (generated)
 │   │   └── backdrop-<theme>.png    # Backdrop of each room theme (generated)
 │   └── game_objects/
@@ -54,6 +57,8 @@ frontend/
 │       ├── GameObject.js           # Base class with state management
 │       ├── PlayerGameObject.js     # Player rendering, cues, dash trail
 │       ├── ArrowGameObject.js      # Collectable arrows
+│       ├── ActorGameObject.js      # Heroes and enemies of the quest, health bars, HUD
+│       ├── CheckpointGameObject.js # The fires of the quest
 │       └── BlockGameObject.js      # Static platforms
 │
 ├── src/                            # React application
@@ -66,6 +71,7 @@ frontend/
 │   ├── assets/                     # The pages' images: buttons, panels, banner, backdrops (drawn by scripts/generate-art.js)
 │   ├── components/
 │   │   ├── MapPreview.js           # The lobby's picture of the chosen map, drawn by public/MapPreview.js
+│   │   ├── GameControls.js         # The text on the controls of each game
 │   │   ├── BotsPanel.js            # The "Bots" section of the game page
 │   │   ├── RoomSettingsDialog.js   # The window of settings on the game page, with the room's name
 │   │   ├── RoomSettingsDialog.css
@@ -93,6 +99,7 @@ frontend/
 │   ├── kill-feed.test.mjs
 │   ├── map-preview.test.mjs
 │   ├── player-game-object.test.mjs
+│   ├── quest.test.mjs
 │   ├── sounds.test.mjs
 │   └── sprites.test.mjs
 │
@@ -100,8 +107,9 @@ frontend/
 │   ├── generate-config.js          # .env -> public/config.js generator
 │   ├── generate-art.js             # Draws the pages' images in src/assets/ and cues.png, run by hand
 │   ├── generate-room-art.js        # Draws tiles.png and the backdrops, run by hand
+│   ├── generate-quest-art.js       # Draws quest.png, run by hand
 │   ├── room-tiles.js               # The tiles of each room theme, as text
-│   └── pixel-art.js                # What the two art scripts share
+│   └── pixel-art.js                # What the art scripts share
 ├── Dockerfile                      # Builds with Node, serves the build with nginx
 ├── nginx.conf                      # Serves the build: .js uncached, .png revalidated
 ├── craco.config.js                 # Path alias configuration (@/ -> src/)

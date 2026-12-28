@@ -101,6 +101,13 @@ backend/
     │   ├── arrow_game_object.go      # Arrow projectile with physics
     │   └── util.go                   # Physics extrapolation utilities
     │
+    ├── quest/                        # The top-down co-op game
+    │   ├── quest.go, maps/           # The game, its actions and its maps
+    │   ├── constants.go              # Kinds of actors, state keys, events
+    │   ├── actor.go                  # Heroes and enemies, their inputs and attacks; checkpoints
+    │   ├── brain.go                  # The script of an enemy
+    │   └── rules.go                  # The rules of a room: the tick, blows, death, reset, views
+    │
     ├── siemexport/
     │   └── export.go                 # Sends the SIEM events to an OTLP/HTTP endpoint
     │
@@ -112,9 +119,10 @@ backend/
 
 | To add... | Modify |
 |-----------|--------|
-| New game object type | Implement `GameObject` interface, add to `game/`, or to `engine/game_objects/` if any game can use it. One that a map places goes in `buildMap()` in `engine/game_maps/map_maker.go`, with a character of the layout, and in `Catalog.ViewLayout()` if the map preview should show it |
+| New game object type | Implement `GameObject` interface, add to `game/` or `quest/`, or to `engine/game_objects/` if any game can use it. One that a map places goes in `buildMap()` in `engine/game_maps/map_maker.go`, with a character of the layout, and in `Catalog.ViewLayout()` if the map preview should show it |
 | New rule of a room, or new action, statistic or room state | See [The seam between the engine and the game](ruleset.md) |
-| New state key of a player | Add it to `game/constants.go` |
+| New state key of a player | Add it to `game/constants.go`, or for an actor of the quest to `quest/constants.go` and `Actor.publish()` |
+| New kind of enemy | Add a `Kind` to `quest/constants.go`, a mark for it to the layouts and to `newRules()` in `quest/rules.go` (see [The quest](quest.md)) |
 | New HTTP endpoint | Add handler in `http_handlers.go`, register it in `RegisterRoutes()` in `routes.go`, or for a path under `/api/rooms/{id}/` in `routeRoomRequest()` there. If it makes something without a login, count it towards a [client limit](siem-and-limits.md#client-limits) after its validation, as `HandleCreateGame` does |
 | New WebSocket message | Add type to `types/api_types.go`, handler in `message_handlers.go`, and a `case` for it in the `switch msg.Type` of `handleConnection()` in `server.go` |
 | New check of a token, password or player | Report a refusal with `reportDenied()`, as the handlers do, and list a new `operation` or `reason` in [SIEM Events](siem-and-limits.md#siem-events) |

@@ -12,6 +12,7 @@ const GameWrapper = ({
   setRoomName,
   setRoomCode,
   setRoomPassword,
+  setGame,
   setGameMaster,
   setIsSpectator,
   setSettings,
@@ -52,6 +53,7 @@ const GameWrapper = ({
           setRoomCode && setRoomCode(info.roomCode);
           setRoomPassword && setRoomPassword(info.roomPassword);
           setPlayerName && setPlayerName(info.playerName);
+          setGame && setGame(info.game);
         },
         onGameMasterChange: (gameMaster) => {
           setGameMaster && setGameMaster(gameMaster);
@@ -85,6 +87,7 @@ const GameWrapper = ({
     setRoomName,
     setRoomCode,
     setRoomPassword,
+    setGame,
     setGameMaster,
     setIsSpectator,
     setSettings,
@@ -110,7 +113,7 @@ const GameWrapper = ({
     }
   };
 
-  // A clicked button keeps the focus, and Space, the dash, would press it again
+  // A clicked button keeps the focus, and Space, a key of the game, would press it again
   const handleSwitchRole = (event) => {
     event.currentTarget.blur();
     window.gameInstance?.switchRole();

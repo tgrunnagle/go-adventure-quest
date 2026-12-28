@@ -62,9 +62,11 @@ starts loading the sprite sheets (`sprites.load()`).
 - `handleBlur` - When the window loses focus, releases every key of the keyboard and loses the pad
   (see Controller below). The key-ups would otherwise be lost, and the server steers by the keys it
   believes are held
-- `resendMoveKeys` - After each rejoin, sends a key-down for A and D if any device holds them, the
-  last pressed one last. W, S and Space are not sent again, since they act when they are pressed,
-  not while they are held
+- `resendMoveKeys` - After each rejoin, sends a key-down for each walk key that any device holds, the last
+  pressed one last: A and D in the archery, all four in the quest (`walkKeys` in
+  [Games.js](../../../frontend/public/Games.js), which `rulesOf()` picks by the `game` of the
+  rejoin). The others are not sent again, since they act when they are pressed, not while they are
+  held
 - The mouse handlers listen on the whole `document`, not only the canvas, and unlike the key
   handlers do not check that the canvas is on the page.
 - `handleCanvasMouseMove` - Stores the mouse position in the window (`mousePosition`) and makes the
@@ -126,6 +128,8 @@ Manages game object instances, processes server updates, and renders to canvas.
 - `animationManager` - AnimationsManager instance
 - `blockLayer` - BlockLayer instance (see [Blocks and
   backdrop](rendering.md#blocks-and-backdrop-blocklayerjs))
+- `camera`, `worldSizeX`, `worldSizeY` - The part of the world that the canvas shows, and the size of
+  the world (see [Camera](#camera-camerajs))
 - `impact` - Impact instance, the shake and hit-pause of the last kill (see [Kill
   effects](effects.md#kill-effects-killeffectsjs))
 - `killFeed` - KillFeed instance (see [Kill feed](effects.md#kill-feed-killfeedjs))
@@ -142,9 +146,11 @@ Manages game object instances, processes server updates, and renders to canvas.
 |--------|---------|
 | `handleGameStateUpdate()` | Processes full/partial state updates, creates/updates/destroys objects |
 | `handlePlayerDied()` | Starts everything that shows a kill: the blink, the particles, the kill feed line, the sound, the shake and the hit-pause |
+| `handleActorHit()`, `handleActorDied()` | Show a blow and a death in the quest: the flash or the burst, the kill feed line, the sound, and for a death of or by the player the shake |
+| `updateCamera()` | Points the camera at the player's object, each frame |
 | `render()` | Draws the world, then the overlays and the reticle. Also plays the sounds that are due of a full charge, of a bow, catch or dash that is ready again, and of a catch window that opens or misses (`playTimedSounds()`) |
 | `renderWorld()` | Draws the world, or the picture held during a hit-pause |
-| `drawWorld()` | Draws the cached backdrop and blocks, then objects and animations, all moved by the shake. |
+| `drawWorld()` | Draws the cached backdrop and blocks, then objects by `layer` and animations, all moved by the camera and the shake. |
 | `handleMouseMove()` | Stores the pointer position and lets the mouse aim |
 | `handlePadAim()` | Lets the controller aim, at an angle or at the aim the player has |
 | `endPadAim()` | Lets the mouse aim again, called by `aimWithMouse()` when the mouse moves or a button of it is pressed |
@@ -165,7 +171,8 @@ of updates](protocol.md#order-of-updates)).
    the same message names, which step 6 removes
 2. Create new `GameObject` instances by `objectType`, of the class that `RENDERERS` has for it (see
    [Renderers](objects.md#renderers-registryjs))
-3. Update existing objects with `setServerState()`, and play the sounds of the change. The
+3. Remove objects whose state is null without an `object_destroyed` event: they left the area that
+   the player gets updates of. Update the other existing objects with `setServerState()`, and play the sounds of the change. The
    current player's object records `isCurrentPlayer`. An update without `objectStates` instead
    clears all running animations (`AnimationsManager.reset()`), and when it is full removes every
    object
@@ -174,11 +181,23 @@ of updates](protocol.md#order-of-updates)).
    backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)), and take `settings`,
    null when the update leaves it out
 5. Record the message's `seq` (`recordUpdateOrder()`)
-6. Process events: object_created, object_destroyed, player_died, arrow_caught, collision (drawn
+6. Process events: object_created, object_destroyed, player_died, actor_hit, actor_died, arrow_caught, collision (drawn
    only with `DEV_MODE` on). One that names an object the client does not hold is ignored, except
    that a kill of an unknown player still gets its line, sound, shake and hit-pause, and a catch by
    an unknown player its flash
 7. Store training info for overlay
+
+## Camera ([Camera.js](../../../frontend/public/Camera.js))
+
+A map can be larger than the canvas: `setWorldSize()` takes `mapSizeX` and `mapSizeY` of the rejoin.
+`Camera.lookAt()` puts a point in the middle of the canvas, but shows nothing past the edges of the
+world, so in a world as large as the canvas it never moves. `updateCamera()` points it at the player's
+object where it is drawn in the frame, and for a spectator at the first living object with
+`isFollowed`, a hero. The server works out the same screen for what it sends (see [What a player
+sees](../backend/quest.md#what-a-player-sees)).
+
+Everything in the world is drawn in world coordinates. `toWorld()` converts a click and the pointer
+(`toGameCoordinates()`), `toCanvas()` the reticle. The overlays are in canvas coordinates.
 
 ## Aim ([Aim.js](../../../frontend/public/Aim.js))
 

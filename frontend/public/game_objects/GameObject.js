@@ -49,7 +49,8 @@ export class GameObject {
             : {};
     }
 
-    render() {
+    // viewer is the object of this page's player, or undefined for a spectator
+    render(canvasCtx, timestamp, viewer) {
         return;
     }
 
@@ -76,9 +77,24 @@ export class GameObject {
         return false;
     }
 
+    // Objects of a higher layer are drawn over those of a lower one
+    get layer() {
+        return 0;
+    }
+
+    // Whether the camera of a spectator can follow the object
+    get isFollowed() {
+        return false;
+    }
+
     // The ID of the player who causes this object's sounds
     soundPlayerId() {
         return this.serverState.id;
+    }
+
+    // Draws over the world what the player of this object sees of it, such as its health
+    drawHud(canvasCtx, width, height) {
+        return;
     }
 
     onCreateAnimation(eventData) {

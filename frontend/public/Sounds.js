@@ -50,6 +50,20 @@ export const SOUNDS = {
         { wave: 'square', from: 660, to: 660, sec: 0.07, gain: 0.2 },
         { wave: 'square', from: 990, to: 990, sec: 0.14, gain: 0.2, at: 0.05 },
     ],
+    // A quick rush of air
+    swing: [
+        { noise: 'bandpass', from: 900, to: 2400, sec: 0.12, gain: 0.35 },
+    ],
+    // A short, dull blow
+    hit: [
+        { wave: 'square', from: 180, to: 80, sec: 0.12, gain: 0.35 },
+        { noise: 'lowpass', from: 2000, to: 400, sec: 0.1, gain: 0.5 },
+    ],
+    // Two warm, rising notes as a hero touches a new checkpoint
+    checkpoint: [
+        { wave: 'triangle', from: 440, to: 440, sec: 0.25, gain: 0.4 },
+        { wave: 'triangle', from: 660, to: 660, sec: 0.45, gain: 0.4, at: 0.14 },
+    ],
     // A long, deep crash
     kill: [
         { wave: 'square', from: 240, to: 40, sec: 0.8, gain: 0.5 },
@@ -60,7 +74,7 @@ export const SOUNDS = {
 // The cues of a player's own bow and catch (see renderShotCue and renderCatchCue in
 // PlayerGameObject.js), and of its dash getting ready: heard only by that player, though every
 // player sees the bow and catch cues
-export const OWN_ONLY_SOUNDS = new Set(['fullCharge', 'break', 'ready', 'catchOpen', 'catchMiss', 'catchReady', 'dashReady']);
+export const OWN_ONLY_SOUNDS = new Set(['fullCharge', 'break', 'ready', 'catchOpen', 'catchMiss', 'catchReady', 'dashReady', 'checkpoint']);
 
 // Plays the game's sounds with the Web Audio API. Silent, without errors, until
 // unlock() is called from a click or a key, and in a browser without Web Audio.

@@ -1,6 +1,7 @@
 import GameStateManager from './GameStateManager.js';
 import { Constants } from './Constants.js';
 import { shouldSendAim } from './Aim.js';
+import { rulesOf } from './Games.js';
 import { findPad, readPad } from './Gamepad.js';
 import { sprites } from './Sprites.js';
 import { drawMapPreview } from './MapPreview.js';
@@ -51,13 +52,15 @@ class Game {
     // Canvas and rendering
     this.canvas = null;
     this.ctx = null;
-    // Size of the game world in game pixels. CSS decides how large it is shown.
+    // Size of the canvas in game pixels, which shows all or a part of the world. CSS decides how large it is shown.
     this.canvasSizeX = 0;
     this.canvasSizeY = 0;
 
     // Game state
     this.playerInfo = null;
     this.roomInfo = null;
+    // How the client plays the room's game (see Games.js)
+    this.rules = rulesOf();
     // Who may manage the room's bots, as { id, name, isYou }, or null when the room has none
     this.gameMaster = null;
     // Whether this person spectates, from the newest full update, or null before the first one
@@ -388,6 +391,8 @@ class Game {
 
     this.gameStateManager.setCurrentPlayerObjectId(payload.playerId);
     this.gameStateManager.blockLayer.setTheme(payload.mapTheme);
+    this.rules = rulesOf(payload.game);
+    this.gameStateManager.setWorldSize(payload.mapSizeX ?? this.canvasSizeX, payload.mapSizeY ?? this.canvasSizeY);
 
     // After a dropped connection, the error is over and the server holds no key
     if (this.options.onError) {
@@ -400,6 +405,7 @@ class Game {
       this.options.onGameInfoChange({
         ...this.roomInfo,
         ...this.playerInfo,
+        game: payload.game,
       });
     }
   }
@@ -556,22 +562,23 @@ class Game {
   }
 
   // The server forgets the held keys when a player rejoins. Only the keys to walk are
-  // pressed again, in the order they were pressed: W, S and Space act when they are
-  // pressed, not while they are held.
+  // pressed again, in the order they were pressed: the others act when they are pressed,
+  // not while they are held.
   resendMoveKeys() {
     [...this.keysPressed.keys()]
-      .filter(key => key === 'A' || key === 'D')
+      .filter(key => this.rules.walkKeys.includes(key))
       .forEach(key => this.sendMessage('Key', { key, isDown: true }));
   }
 
   // Converts a mouse position in the window ({clientX, clientY}, such as a mouse
-  // event) to game coordinates, which differ from page pixels because the canvas is scaled to fit the window
+  // event) to game coordinates, which differ from page pixels because the canvas is scaled to fit the
+  // window and because it can show a part of the world only
   toGameCoordinates(e) {
     const rect = this.canvas.getBoundingClientRect();
-    return {
+    return this.gameStateManager.camera.toWorld({
       x: (e.clientX - rect.left - this.canvas.clientLeft) * this.canvasSizeX / this.canvas.clientWidth,
       y: (e.clientY - rect.top - this.canvas.clientTop) * this.canvasSizeY / this.canvas.clientHeight,
-    };
+    });
   }
 
   handleCanvasMouseMove(e) {
@@ -654,7 +661,7 @@ class Game {
     now.keys.filter(key => !before.keys.includes(key)).forEach(key => this.pressKey(key, PAD));
 
     if (now.isCatchPressed) this.catchOrCancel(this.roomCentre());
-    if (now.isDrawing && !before.isDrawing) this.startDraw(this.roomCentre());
+    if (now.isDrawing && !before.isDrawing) this.startDraw(this.padDrawPoint());
     if (!now.isDrawing && before.isDrawing) {
       this.releaseDraw(this.gameStateManager.pointAlongAim(Constants.PAD_SHOT_DISTANCE_PX));
     }
@@ -666,6 +673,14 @@ class Game {
     this.releaseKeys(PAD);
     if (this.padState?.isDrawing) this.catchOrCancel(this.roomCentre());
     this.padState = null;
+  }
+
+  // Where the controller presses the left mouse button: along the aim if the press is what acts, and
+  // else at a point that the server accepts
+  padDrawPoint() {
+    return this.rules.pressAims
+      ? this.gameStateManager.pointAlongAim(Constants.PAD_RETICLE_DISTANCE_PX)
+      : this.roomCentre();
   }
 
   // A point inside the room wherever the player is

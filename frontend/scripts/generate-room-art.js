@@ -139,8 +139,41 @@ function drawTiles() {
     p.save(path.join(OUT_DIR, 'tiles.png'));
 }
 
+// ----------------------------------------------------------------------- vale
+
+// Ground seen from above. It repeats over the map, so nothing may be cut at its edges
+function drawVale(p) {
+    const wrap = (value, size) => (value % size + size) % size;
+    const spot = (x, y, w, h, color) => {
+        for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) p.set(wrap(x + i, WIDTH), wrap(y + j, HEIGHT), color);
+    };
+    p.rect(0, 0, WIDTH, HEIGHT, '#b5d58c');
+    for (let i = 0; i < 46; i++) { // patches of other grass, with ragged edges
+        const [x, y, r, color] = [randomInt(0, WIDTH), randomInt(0, HEIGHT), randomInt(9, 26), pick(['#add083', '#bddb96'])];
+        for (let j = -r; j <= r; j++) {
+            const half = Math.round(Math.sqrt(r * r - j * j) * 1.3) + randomInt(-2, 2);
+            if (half > 0) spot(x - half, y + j, half * 2, 1, color);
+        }
+    }
+    for (let i = 0; i < 900; i++) { // blades
+        const [x, y] = [randomInt(0, WIDTH), randomInt(0, HEIGHT)];
+        spot(x, y, 1, 2, '#9cc274');
+        if (i % 3 === 0) spot(x + 2, y + 1, 1, 1, '#9cc274');
+    }
+    for (let i = 0; i < 70; i++) { // flowers and pebbles
+        const [x, y] = [randomInt(0, WIDTH), randomInt(0, HEIGHT)];
+        if (i % 3 === 0) {
+            spot(x, y, 3, 2, '#c6c2b2');
+            spot(x, y + 1, 3, 1, '#aca898');
+        } else {
+            spot(x, y, 2, 2, pick(['#fff6d8', '#f7e3a0', '#e9d3ea']));
+        }
+    }
+}
+
 const BACKDROPS = {
     meadow: drawMeadow,
+    vale: drawVale,
 };
 
 Object.keys(ROOM_THEMES).forEach((theme, i) => {

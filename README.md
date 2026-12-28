@@ -1,7 +1,8 @@
 # go-adventure-quest
 
 A top-down 2D light-RPG souls-like with small-group co-op, in progress. It started as a copy of an
-archery game, and at this stage it still plays like one, which the rest of this file describes. See
+archery game, which is still there: the map you pick for a room decides whether it plays the archery or
+the quest, the first version of the RPG. See
 [docs/plans/](docs/plans/) for where it is going and [docs/provenance.md](docs/provenance.md) for
 what was copied.
 
@@ -9,6 +10,7 @@ what was copied.
 
 - Online multiplayer: create a room and share its code and password, or join as a spectator
 - Switch between playing and spectating during a game, for example to watch the bots play
+- The quest: heroes seen from above who fight enemies together on a map larger than the screen
 - Archery combat: charge your shots, catch arrows in flight, and stomp on other players
 - Dashes, double jumps and wall jumps
 - Keyboard and mouse, or Xbox controller
@@ -153,6 +155,21 @@ See [bot2/README.md](bot2/README.md) to install it and train bots, and
 [docs/architecture/](docs/architecture/README.md#bot2) for how it works.
 
 ## Game Rules
+
+### The quest (the map "The Vale")
+
+- Fight the skeletons together: everyone who harmed one gets the kill. They come back after 45 seconds
+- A blow takes a moment to fall. Step out of its way while the enemy raises its weapon
+- Touch a fire, and you come back there 3 seconds after you die
+
+| Action | Keyboard and mouse | Xbox controller |
+|---|---|---|
+| Walk | W, A, S and D | Left stick or D-pad |
+| Aim | Mouse | Right stick |
+| Strike | Left click or Space | RT, LB or X |
+| Mute | M | |
+
+### The archery (all other maps)
 
 - Killed players come back after 5 seconds, for as long as the game is open
 - Kill other players with an arrow, or by landing on them from above

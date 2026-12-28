@@ -64,6 +64,8 @@ export class Constants {
     static AIM_LINE_COLOR = '#2b2233';
 
     static BACKDROP_COLOR = '#e9eff5'; // until the room's theme is known
+    static GROUND_WIDTH_PX = 800; // of the ground of a theme seen from above, which repeats
+    static GROUND_HEIGHT_PX = 600;
     static BLOCK_CELL_PX = 20; // side of a block grid cell, BlockSizeUnitPixels on the server
 
     // Shot timing, mirroring ArrowMaxPowerTimeSec, ArrowOverchargeBreakSec,
@@ -155,6 +157,28 @@ export class Constants {
     static KILL_FEED_LINE_GAP_PX = 4;
     static KILL_FEED_CALL_COLOR = '#ffd23e'; // of a call such as "Revenge!"
     static DOUBLE_KILL_MS = 2000; // longest gap between two kills by a player that still counts as a double kill (see KillCalls.js)
+
+    // Actors seen from above (see ActorGameObject.js)
+    static ACTOR_WALK_FRAME_MS = 160; // time each of the two walk frames shows
+    static ACTOR_SWING_SEC = 0.12; // from the blow until the weapon has crossed the arc
+    static ACTOR_SWING_ARC_RAD = 1.05; // to each side of the direction, as HalfArcRad of the hero
+    static ACTOR_WEAPON_OFFSET_PX = 12; // from the middle of the actor to the grip
+    static ACTOR_HIT_FLASH_MS = 120;
+    static HEALTH_BAR_WIDTH_PX = 32;
+    static HEALTH_BAR_HEIGHT_PX = 4;
+    static HEALTH_BAR_BG_COLOR = '#2b2233';
+    static HERO_HEALTH_COLOR = '#4fae4a';
+    static ENEMY_HEALTH_COLOR = '#c8324a';
+    static ENEMY_COLOR = '#e6e0cf'; // of an enemy without sprites, its burst, and its name
+
+    // What the player of a hero sees of it, at the bottom left of the canvas
+    static HUD_FONT = '20px VT323, Arial';
+    static HUD_TEXT_COLOR = '#FFFFFF';
+    static HUD_BG_COLOR = 'rgba(0, 0, 0, 0.7)';
+    static HUD_BAR_WIDTH_PX = 190;
+    static HUD_BAR_HEIGHT_PX = 12;
+    static HUD_DEAD_FONT = '48px VT323, Arial';
+    static HUD_DEAD_TEXT = 'You died';
 
     // Plain reticle, drawn until its sprite is loaded
     static RETICLE_RADIUS_PX = 9;

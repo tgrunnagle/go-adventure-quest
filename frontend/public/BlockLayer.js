@@ -40,22 +40,38 @@ function cellNumber(column, row) {
 export function tileCells(cells, theme) {
     const key = (column, row) => `${column},${row}`;
     const filled = new Set(cells.map(([column, row]) => key(column, row)));
+    const isTopDown = Boolean(ROOM_THEMES[theme]?.isTopDown);
     const tiles = [];
     const decorations = [];
     cells.forEach(([column, row]) => {
         const number = cellNumber(column, row);
-        if (filled.has(key(column, row - 1))) {
+        const isCovered = filled.has(key(column, row - 1));
+        // The side of a block that shows: its top, or from above its front, with a shadow at its foot
+        if (filled.has(key(column, isTopDown ? row + 1 : row - 1))) {
             const fill = number < 82 ? 'Fill0' : number < 93 ? 'Fill1' : 'Fill2';
             tiles.push({ column, row, frame: theme + fill });
         } else {
             tiles.push({ column, row, frame: theme + (number % 2 ? 'Top1' : 'Top0') });
-            if (number < 16) decorations.push({ column, row: row - 1, frame: theme + (number < 8 ? 'Plant0' : 'Plant1') });
         }
-        if (!filled.has(key(column, row + 1)) && number >= 80) {
+        if (!isCovered && number < 16) {
+            decorations.push({ column, row: row - 1, frame: theme + (number < 8 ? 'Plant0' : 'Plant1') });
+        }
+        if (!filled.has(key(column, row + 1)) && (isTopDown || number >= 80)) {
             decorations.push({ column, row: row + 1, frame: `${theme}Hang` });
         }
     });
     return [...decorations, ...tiles];
+}
+
+// Draws the loaded backdrop of a theme over a room: stretched to it, or for a theme seen from above
+// repeated at its own size
+export function drawBackdrop(ctx, theme, width, height) {
+    const image = sprites.images[backdropSheet(theme)];
+    const { isTopDown } = ROOM_THEMES[theme];
+    const [stepX, stepY] = isTopDown ? [Constants.GROUND_WIDTH_PX, Constants.GROUND_HEIGHT_PX] : [width, height];
+    for (let y = 0; y < height; y += stepY) {
+        for (let x = 0; x < width; x += stepX) ctx.drawImage(image, x, y, stepX, stepY);
+    }
 }
 
 // The backdrop and the blocks, which rarely change, drawn once to an offscreen
@@ -112,7 +128,7 @@ export class BlockLayer {
         ctx.fillRect(0, 0, width, height);
         if (this.isBackdropLoaded()) {
             ctx.imageSmoothingEnabled = false;
-            ctx.drawImage(sprites.images[backdropSheet(this.theme)], 0, 0, width, height);
+            drawBackdrop(ctx, this.theme, width, height);
         }
 
         const cells = [];

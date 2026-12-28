@@ -1,6 +1,7 @@
 import { RENDERERS } from './game_objects/registry.js';
 import { AnimationsManager, createCatchFlash } from './AnimationsManager.js';
 import { BlockLayer } from './BlockLayer.js';
+import { Camera } from './Camera.js';
 import { isDevMode } from './DevMode.js';
 import { Constants } from './Constants.js';
 import { createBurstAnimation, Impact, isReducedMotion } from './KillEffects.js';
@@ -46,8 +47,12 @@ export class GameStateManager {
         this.heldCanvas = null;
         this.heldPauseStartMs = null;
 
+        // The canvas in game pixels, and the world, of which a larger one is seen through the camera
         this.canvasSizeX = 0;
         this.canvasSizeY = 0;
+        this.worldSizeX = 0;
+        this.worldSizeY = 0;
+        this.camera = new Camera();
 
         this.startUpdateOrder();
     }
@@ -55,6 +60,13 @@ export class GameStateManager {
     setCanvasSize(canvasSizeX, canvasSizeY) {
         this.canvasSizeX = canvasSizeX;
         this.canvasSizeY = canvasSizeY;
+        // Until setWorldSize says more
+        this.setWorldSize(canvasSizeX, canvasSizeY);
+    }
+
+    setWorldSize(worldSizeX, worldSizeY) {
+        this.worldSizeX = worldSizeX;
+        this.worldSizeY = worldSizeY;
     }
 
     reset() {
@@ -66,6 +78,7 @@ export class GameStateManager {
         this.trainingInfo = null;
         this.roomState = null;
         this.blockLayer.reset();
+        this.camera = new Camera();
         this.animationManager.reset();
         this.impact.reset();
         this.heldPauseStartMs = null;
@@ -155,6 +168,13 @@ export class GameStateManager {
                     }
                     this.gameObjects[objectId] = new Renderer({ ...payload.objectStates[objectId] });
                 }
+                // An object that left the part of the world that the player gets updates of. One that
+                // is destroyed goes with its event below
+                else if (!payload.objectStates[objectId]) {
+                    const isDestroyed = payload.events?.some(({ type, data }) => type === 'object_destroyed' && data.objectID === objectId);
+                    if (!isDestroyed) delete this.gameObjects[objectId];
+                    return;
+                }
                 // Update existing objects
                 else {
                     // update only the server state
@@ -209,6 +229,12 @@ export class GameStateManager {
                     case "player_died":
                         this.handlePlayerDied(event.data, payload.simTimeMs ?? performance.now());
                         break;
+                    case "actor_hit":
+                        this.handleActorHit(event.data);
+                        break;
+                    case "actor_died":
+                        this.handleActorDied(event.data);
+                        break;
                     case "arrow_caught":
                         this.animationManager.registerAnimation(createCatchFlash(event.data.x, event.data.y));
                         break;
@@ -251,6 +277,25 @@ export class GameStateManager {
         }
     }
 
+    // A blow that hit an actor
+    handleActorHit({ objectID: victimId, attackerID: attackerId }) {
+        this.gameObjects[victimId]?.flash?.(performance.now());
+        // Loud also for the one who is hit
+        this.playSound('hit', this.isCurrentPlayer(attackerId) || this.isCurrentPlayer(victimId));
+    }
+
+    // The death of an actor, by all those who harmed it
+    handleActorDied({ objectID: victimId, killerIDs: killerIds, x, y }) {
+        const victim = this.describePlayer(victimId);
+        const killers = (killerIds ?? []).map(id => this.describePlayer(id)).filter(Boolean);
+        if (victim) this.animationManager.registerAnimation(createBurstAnimation(x, y, victim.color));
+        this.killFeed.add(killers, victim);
+
+        const isOwn = [victimId, ...(killerIds ?? [])].some(id => this.isCurrentPlayer(id));
+        this.playSound('kill', isOwn);
+        if (isOwn && !isReducedMotion()) this.impact.start(performance.now(), true);
+    }
+
     // A player's name and colour for the kill feed, or null for one not held or another object
     describePlayer(objectId) {
         return this.gameObjects[objectId]?.describe() ?? null;
@@ -281,12 +326,25 @@ export class GameStateManager {
 
     render(canvasCtx, timestamp) {
         this.playTimedSounds(timestamp);
+        this.updateCamera(timestamp);
         this.renderWorld(canvasCtx, timestamp);
         this.drawSpectators(canvasCtx);
+        this.gameObjects[this.currentPlayerObjectId]?.drawHud(canvasCtx, this.canvasSizeX, this.canvasSizeY);
         const trainingInfoBottom = this.drawTrainingInfo(canvasCtx);
         this.killFeed.render(canvasCtx, timestamp, this.canvasSizeX - Constants.OVERLAY_MARGIN_PX,
             trainingInfoBottom + Constants.OVERLAY_MARGIN_PX);
         this.drawReticle(canvasCtx);
+    }
+
+    // Points the camera at the current player, or for a spectator at the first living actor that a
+    // camera can follow, where it is drawn in this frame
+    updateCamera(timestamp) {
+        const followed = this.gameObjects[this.currentPlayerObjectId]
+            ?? Object.values(this.gameObjects).find(({ isFollowed, serverState }) => isFollowed && !serverState.dead);
+        if (!followed) return;
+        const { predictedX, predictedY } = followed.interpPosition(timestamp);
+        this.camera.lookAt(predictedX, predictedY,
+            [this.canvasSizeX, this.canvasSizeY], [this.worldSizeX, this.worldSizeY]);
     }
 
     // Plays what no message says: the times an object keeps tell
@@ -331,12 +389,16 @@ export class GameStateManager {
             canvasCtx.translate(shake.x, shake.y);
         }
 
-        // Covers the whole canvas unless shaken (see above), so there is no need to clear it
-        const blocks = Object.values(this.gameObjects).filter(gameObject => gameObject.isBlock);
-        this.blockLayer.render(canvasCtx, blocks, this.canvasSizeX, this.canvasSizeY);
+        canvasCtx.translate(-this.camera.x, -this.camera.y);
 
-        Object.values(this.gameObjects).forEach(gameObject => {
-            gameObject.render(canvasCtx, timestamp);
+        // Covers the whole canvas unless shaken (see above), so there is no need to clear it
+        const objects = Object.values(this.gameObjects);
+        this.blockLayer.render(canvasCtx, objects.filter(gameObject => gameObject.isBlock), this.worldSizeX, this.worldSizeY);
+
+        // By layer, and in the order they came within one
+        const viewer = this.gameObjects[this.currentPlayerObjectId];
+        objects.sort((a, b) => a.layer - b.layer).forEach(gameObject => {
+            gameObject.render(canvasCtx, timestamp, viewer);
         });
         this.animationManager.render(canvasCtx, timestamp);
         canvasCtx.restore();
@@ -481,7 +543,7 @@ export class GameStateManager {
     drawReticle(canvasCtx) {
         if (!this.isReticleShown()) return;
 
-        const { x, y } = this.pointer;
+        const { x, y } = this.camera.toCanvas(this.pointer);
         if (sprites.isLoaded('archery')) {
             const { w, h } = FRAMES.reticle;
             sprites.draw(canvasCtx, 'reticle', x - w * ART_SCALE / 2, y - h * ART_SCALE / 2);
