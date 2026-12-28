@@ -157,9 +157,8 @@ causes now.
 | `HandleEvent()` (create/destroy) | [object_manager.go](../../../backend/pkg/server/object_manager.go) |
 | `ClearNonPlayerObjects()` | [object_manager.go](../../../backend/pkg/server/object_manager.go) |
 
-- `RemoveObject` leaves a nil entry in `Objects`, so `GetObject(id)` returns `(nil, true)` for a
-  removed object. `RemovePlayer` relies on this: only nil tells that the player is already gone.
-  `ClearNonPlayerObjects` is the only call that deletes those entries.
+- A removed object leaves nothing behind: `GetObject(id)` returns `(nil, false)` for it, so a room
+  that is never reset does not grow.
 - `GetAllObjects` returns the map's objects first, in the order the map was built in, then the other
   objects in the order they were added.
 - The manager holds the room's map (`CurrentMap()`), which never changes.

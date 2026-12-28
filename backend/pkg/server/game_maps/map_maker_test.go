@@ -332,6 +332,46 @@ func TestCreateMapFromFile_SameLayout_DeterministicBlockOrder(t *testing.T) {
 	}
 }
 
+func TestCreateMapFromFile_TestMaps_BlockIDsStableAndUnique(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range testMaps {
+		t.Run(tt.file, func(t *testing.T) {
+			t.Parallel()
+			ids := func() []string {
+				var ids []string
+				for _, object := range loadMap(t, filepath.Join(tt.dir, tt.file)).GetOrderedObjects() {
+					ids = append(ids, object.GetID())
+				}
+				return ids
+			}
+			first, second := ids(), ids()
+			if !reflect.DeepEqual(first, second) {
+				t.Errorf("block IDs of two loads differ: %v and %v", first, second)
+			}
+			seen := make(map[string]bool)
+			for _, id := range first {
+				if seen[id] {
+					t.Errorf("block ID %s is given twice", id)
+				}
+				seen[id] = true
+			}
+			if len(first) != tt.wantBlocks {
+				t.Errorf("got %d block IDs, want %d", len(first), tt.wantBlocks)
+			}
+		})
+	}
+}
+
+func TestCreateMapFromFile_BlockID_NamesTopLeftCell(t *testing.T) {
+	t.Parallel()
+
+	objects := loadMap(t, writeMap(t, layout("....", "..BB", "..BB", "...."))).GetOrderedObjects()
+	if len(objects) != 1 || objects[0].GetID() != "block-2-1" {
+		t.Errorf("objects = %v, want one with ID block-2-1", objects)
+	}
+}
+
 // testMaps are the shipped map and two with more blocks, which only tests use.
 var testMaps = []struct {
 	dir, file  string

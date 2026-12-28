@@ -18,8 +18,7 @@ type GameObjectManagerHandleEventResult struct {
 // GameObjectManager manages a collection of game objects
 type GameObjectManager struct {
 	Objects map[string]game_objects.GameObject
-	// order holds the IDs of the live (non-nil) entries of Objects in insertion
-	// order, so a tick visits objects in the same order in every room.
+	// order holds the IDs of Objects in insertion order, so a tick visits objects in the same order in every room.
 	order []string
 	Mutex sync.RWMutex
 	// gameMap is the map whose objects the room holds besides Objects, the one owner of
@@ -41,7 +40,7 @@ func (m *GameObjectManager) AddObject(obj game_objects.GameObject) {
 	defer m.Mutex.Unlock()
 
 	id := obj.GetID()
-	if m.Objects[id] == nil {
+	if _, exists := m.Objects[id]; !exists {
 		m.order = append(m.order, id)
 	}
 	m.Objects[id] = obj
@@ -57,11 +56,11 @@ func (m *GameObjectManager) RemoveObject(id string) {
 
 // removeLocked removes a game object; the caller must hold Mutex for writing.
 func (m *GameObjectManager) removeLocked(id string) {
-	if m.Objects[id] != nil {
-		m.order = slices.DeleteFunc(m.order, func(other string) bool { return other == id })
+	if _, exists := m.Objects[id]; !exists {
+		return
 	}
-	// TODO figure out how to clean up Objects without dereference errors elsewhere
-	m.Objects[id] = nil
+	m.order = slices.DeleteFunc(m.order, func(other string) bool { return other == id })
+	delete(m.Objects, id)
 }
 
 // CurrentMap returns the map whose objects the manager holds. It may be called on any
@@ -144,10 +143,7 @@ func statesOf(objects []game_objects.GameObject) map[string]map[string]interface
 
 // ClearNonPlayerObjects removes all non-player objects (arrows) from the manager
 // and returns their IDs, so the caller can drop their event subscriptions.
-// This is used during game reset to clear the arena while keeping players. Unlike
-// RemoveObject it deletes the entries outright, and it also deletes the nil entries
-// that objects destroyed during play leave behind, so the manager does not grow
-// from one episode to the next.
+// This is used during game reset to clear the arena while keeping players.
 func (m *GameObjectManager) ClearNonPlayerObjects() []string {
 	m.Mutex.Lock()
 	defer m.Mutex.Unlock()
@@ -160,16 +156,10 @@ func (m *GameObjectManager) ClearNonPlayerObjects() []string {
 			removed = append(removed, id)
 		}
 	}
-	for id, obj := range m.Objects {
-		if obj == nil {
-			delete(m.Objects, id)
-		}
-	}
 	return removed
 }
 
-// Len returns the number of entries in Objects, including the nil entries that
-// removed objects leave behind.
+// Len returns the number of objects in the room besides the map's.
 func (m *GameObjectManager) Len() int {
 	m.Mutex.RLock()
 	defer m.Mutex.RUnlock()
