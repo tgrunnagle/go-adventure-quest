@@ -124,8 +124,9 @@ registry model's weights, set `init_model_id` (or `--init-model-id`), with any o
 ### Training enemies of the quest
 
 With `game: quest` in its config a run trains a model that plays enemies of the
-[quest](../docs/architecture/backend/quest.md) against a party of two scripted heroes, on the
-`arena` map. `enemy_kinds` lists the kinds that it learns to play.
+[quest](../docs/architecture/backend/quest.md) against a party of two heroes, on the `arena` map
+unless the config names another. `enemy_kinds` lists the kinds that it learns to play.
+`config/quest.yaml` sets `opponent: scripted_hero`, heroes that fight.
 
 ```bash
 uv run python -m bot.cli train start --config config/quest.yaml

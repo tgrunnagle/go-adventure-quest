@@ -242,14 +242,15 @@ class TestQuestEnv:
         """Nobody stands in a wall beyond the first screen, and the map ends there."""
         with _env(server_url, Quest(), map_type="vale") as env:
             env.reset()
-            state = env._rooms[0].state
-            assert state is not None
+            state = _state(env)
             actors = [*state.heroes.values(), *state.enemies.values()]
             assert max(actor.x for actor in actors) > 800
             for actor in actors:
                 here = (np.array([actor.x]), np.array([actor.y]))
                 assert not state.walls.solid(*here).any(), actor
-                assert state.walls.solid(np.array([1e5]), np.array([actor.y])).all()
+            # The Vale is 2000 px wide and 1500 px high
+            past_the_edge = (np.array([2001.0, 1000.0]), np.array([750.0, 1501.0]))
+            assert state.walls.solid(*past_the_edge).all()
 
     def test_the_decision_interval_is_that_of_the_step(self) -> None:
         """The distances above are for 160 ms."""
