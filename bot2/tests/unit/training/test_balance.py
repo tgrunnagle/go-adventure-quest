@@ -93,7 +93,6 @@ def _evaluation(outcomes: Sequence[tuple[str, bool]]) -> PolicyEvaluation:
         evaluation.shots.append(0)
         evaluation.dashes.append(0)
         evaluation.arrow_pickups.append(0)
-        evaluation.item_pickups.append(0)
         evaluation.scenarios.append(None)
     return evaluation
 
@@ -289,7 +288,7 @@ class TestBalance:
                 for scenario in room:
                     per_scenario[scenario] = per_scenario.get(scenario, 0) + 1
         foundry = [n for s, n in per_scenario.items() if s.map_type == "foundry"]
-        assert len(foundry) == 32 and set(foundry) == {8}
+        assert len(foundry) == 16 and set(foundry) == {16}
 
         # On the stepped env, each bot plays at its own interval on both sides.
         registry = ModelRegistry(tmp_path / "champions")

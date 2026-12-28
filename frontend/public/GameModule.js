@@ -2,12 +2,10 @@ import GameStateManager from './GameStateManager.js';
 import { Constants } from './Constants.js';
 import { shouldSendAim } from './Aim.js';
 import { findPad, readPad } from './Gamepad.js';
-import { ITEM_VOTE_KEYS } from './ItemVote.js';
 import { TEAM_SWITCH_KEY } from './TeamSwitch.js';
 import { PAUSE_KEY, pauseKeyAction } from './Pause.js';
 import { isRoundStart } from './MatchScore.js';
 import { sprites } from './Sprites.js';
-import { drawItemIcon } from './ItemIcon.js';
 import { drawMapPreview } from './MapPreview.js';
 
 const defaultOptions = () => {
@@ -481,8 +479,6 @@ class Game {
   setIsSpectator(isSpectator) {
     if (isSpectator === this.isSpectator) return;
     this.isSpectator = isSpectator;
-    // The server has dropped the item vote of a player who spectates now
-    if (isSpectator) this.gameStateManager.itemVote.choose(null);
     if (this.options.onSpectatorChange) this.options.onSpectatorChange(isSpectator);
   }
 
@@ -544,7 +540,6 @@ class Game {
 
   handleKeyDown(e) {
     if (this.isMuteKey(e)) this.toggleMuted();
-    if (this.isItemVoteKey(e)) this.voteForItem(ITEM_VOTE_KEYS.indexOf(e.key), performance.now());
     if (this.isTeamSwitchKey(e)) this.switchTeam();
     if (this.isPauseKey(e)) this.pressPauseKey();
 
@@ -565,12 +560,6 @@ class Game {
       this.sendDirection(now, { immediately: true });
     }
     this.pressKey(key, KEYBOARD);
-  }
-
-  // Whether a key press means to vote for a candidate of the item vote, as with isMuteKey
-  isItemVoteKey(e) {
-    return ITEM_VOTE_KEYS.includes(e.key) && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey
-      && Boolean(this.canvas?.isConnected) && !e.target?.closest?.('input, select, textarea');
   }
 
   // Whether a key press means to switch teams, as with isMuteKey
@@ -595,14 +584,6 @@ class Game {
   // Switches the current player to the other team, if it may now: with T or the controller's View
   switchTeam() {
     if (this.gameStateManager.canSwitchTeam()) this.sendMessage('SwitchTeam', {});
-  }
-
-  // Votes for the candidate of the item vote at a place from 0, if the player can vote now
-  voteForItem(index, timestamp) {
-    const kind = this.gameStateManager.itemVoteKind(index, timestamp);
-    if (!kind) return;
-    this.sendMessage('ItemVote', { kind });
-    this.gameStateManager.itemVote.choose(kind);
   }
 
   handleKeyUp(e) {
@@ -728,8 +709,7 @@ class Game {
     if (!pad) return null;
 
     const before = this.padState;
-    // A dead player votes with the D-pad, which moves a living one
-    const now = readPad(pad, before, { votes: this.gameStateManager.isCurrentPlayerDead() });
+    const now = readPad(pad, before);
     this.padState = now;
     if (now.isButtonPressed) this.unlockSounds();
     if (now.isButtonPressed || now.aimAngle != null) this.gameStateManager.handlePadAim(now.aimAngle);
@@ -737,8 +717,7 @@ class Game {
   }
 
   // Sends what changed on the controller, except the aim
-  sendPadChanges({ before, now }, timestamp) {
-    if (now.votePressed != null) this.voteForItem(now.votePressed, timestamp);
+  sendPadChanges({ before, now }) {
     if (now.isTeamSwitchPressed) this.switchTeam();
     before.keys.filter(key => !now.keys.includes(key)).forEach(key => this.releaseKey(key, PAD));
     now.keys.filter(key => !before.keys.includes(key)).forEach(key => this.pressKey(key, PAD));
@@ -817,7 +796,7 @@ class Game {
     // A dash may follow the aim, so the server needs the newest before it
     const isPadDash = padChanges?.now.keys.includes('SPACE') && !padChanges.before.keys.includes('SPACE');
     this.sendDirection(timestamp, { immediately: isPadDash });
-    if (padChanges) this.sendPadChanges(padChanges, timestamp);
+    if (padChanges) this.sendPadChanges(padChanges);
     this.updateCanvasScale();
     this.updateCursor();
     this.gameStateManager.render(this.ctx, timestamp);
@@ -830,7 +809,6 @@ const gameInstance = new Game();
 console.log("Game instance created");
 window.gameInstance = gameInstance;
 // For the lobby, which is React's and cannot import from here
-window.drawItemIcon = drawItemIcon;
 window.drawMapPreview = drawMapPreview;
 
 export default gameInstance;

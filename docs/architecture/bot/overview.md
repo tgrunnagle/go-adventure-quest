@@ -119,12 +119,12 @@ stopped before that: PPO.save (.zip), no model registered
 SteppedVecEnv.step(actions)                      # one decision
     ├── for each of decision_steps server steps:
     │   ├── map_controls(previous, wanted, player)   # agent's events, first server step only
-    │   ├── opponent(views, opponent_ids, sim_times)  # opponent's events from its own view, every server step
+    │   ├── opponent(states, opponent_ids, sim_times)  # opponent's events, every server step
     │   ├── POST /api/training/step                  # one request, every room, sent once
     │   ├── check each room: errorCode, simTimeMs    # any failure raises
     │   ├── StandardRewardFunction.calculate()       # from player stats, summed over the decision
     │   └── TerminationTracker.check_termination()   # an ended room only keeps pace after
-    ├── EgocentricObservationBuilder.build(agent's view, now_ms=simTimeMs)
+    ├── EgocentricObservationBuilder.build(state, agent_id, now_ms=simTimeMs)
     ├── POST /api/training/step (reset)          # only if episodes ended
     └── opponent.reset(ended)
     ↓
@@ -202,7 +202,7 @@ until the lineage ends:
 | Parameter | Value | Location |
 |-----------|-------|----------|
 | Tick rate | 50 Hz | [constants.py](../../../bot2/src/bot/models/constants.py) |
-| Observation size | 581 dims, derived from `EgocentricObservationConfig` | [egocentric.py](../../../bot2/src/bot/observation/egocentric.py) |
+| Observation size | 416 dims, derived from `EgocentricObservationConfig` | [egocentric.py](../../../bot2/src/bot/observation/egocentric.py) |
 | Action space | `MultiDiscrete([3, 2, 2, 2, 3, 16])` | [controls.py](../../../bot2/src/bot/controls.py) |
 | Room size | 800×600 px on every shipped map (40×30 cells of 20 px), read from the game state's canvas size; the 800×800 of `ROOM_SIZE_PIXELS_X/Y` only mirrors the server's click and arrow bound | [Maps](../backend/maps.md), [constants.py](../../../bot2/src/bot/models/constants.py) |
 | Ticks per step | 4 (80 ms of sim time) | [constants.py](../../../bot2/src/bot/models/constants.py) |
@@ -217,7 +217,7 @@ until the lineage ends:
 | Clip range (ε) | 0.2 | [ppo_config.py](../../../bot2/src/bot/config/ppo_config.py) |
 | Num environments | 4 | [orchestrator_config.py](../../../bot2/src/bot/training/orchestrator_config.py) |
 | Episode termination (training and evaluation) | One life in 1v1 (first death on either side); last one standing in free-for-alls; a lineup, a gate cell or a hiding test can play to a [kill target](termination.md#termination-gymterminationpy) | [termination.py](../../../bot2/src/bot/gym/termination.py) |
-| Room settings | The `default` map, no item drops, no sudden death, every hazard on; room i plays `map_types[i % len(map_types)]` | [room_settings.py](../../../bot2/src/bot/models/room_settings.py) |
+| Room settings | The `default` map, no sudden death, every hazard on; room i plays `map_types[i % len(map_types)]` | [room_settings.py](../../../bot2/src/bot/models/room_settings.py) |
 | Scenarios | Every map, every switch `either`; a room takes a new card every `scenario_episodes` 20 of its episodes | [scenarios.py](../../../bot2/src/bot/models/scenarios.py) |
 | Self-play snapshot interval | 500,000 env steps | [orchestrator_config.py](../../../bot2/src/bot/training/orchestrator_config.py) |
 | Self-play opponents | latest 50%, earlier 30%, rule-based 20% | [orchestrator_config.py](../../../bot2/src/bot/training/orchestrator_config.py) |

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import AdvancedOptionsDialog, {
-  ALL_ITEMS, DEFAULT_OPTIONS, MAX_ROOM_NAME_LENGTH, NO_ITEMS, SELECTED_ITEMS, noItemTicked, requestSettings,
+  MAX_ROOM_NAME_LENGTH, requestSettings,
 } from './AdvancedOptionsDialog';
 import { changeSettings } from '../Api';
 
@@ -20,11 +20,9 @@ const TWO_TEAMS = 'teams';
 // waits for the next round (changeSettings in backend/pkg/server/settings.go)
 const AT_ONCE = ['waiting', 'paused'];
 
-// The choices of the window for a room's settings, as a full update carries them. The room's
-// wait of 0 is the default one, which the window shows as Normal. The map is no setting: the
-// window keeps the current one ('') until the game master picks one, unless one waits
-export function settingsOptions(settings, items) {
-  const itemKinds = settings.itemKinds;
+// The choices of the window for a room's settings, as a full update carries them. The map is no
+// setting: the window keeps the current one ('') until the game master picks one, unless one waits
+export function settingsOptions(settings) {
   return {
     roomName: settings.roomName ?? '',
     mapType: settings.mapType ?? '',
@@ -32,39 +30,28 @@ export function settingsOptions(settings, items) {
     teams: Boolean(settings.teams),
     mapRotation: Boolean(settings.mapRotation),
     suddenDeath: Boolean(settings.suddenDeath),
-    itemChoice: !settings.itemDrops ? NO_ITEMS : itemKinds ? SELECTED_ITEMS : ALL_ITEMS,
-    itemDropIntervalSec: settings.itemDropIntervalSec || DEFAULT_OPTIONS.itemDropIntervalSec,
-    untickedKinds: itemKinds ? items.map(item => item.kind).filter(kind => !itemKinds.includes(kind)) : [],
     disabledFeatures: settings.disabledFeatures ?? [],
   };
 }
 
-// The settings to send for the choices, for a room with the settings given: the whole settings,
-// so that unchanged choices send the room's own back. Without a name the room keeps its own. The
-// choices say whether the room plays matches: free play sends none of the settings of a match, and
-// so ends the room's teams; only a match has teams
-export function optionsSettings(options, settings, items) {
+// The settings to send for the choices: the whole settings, so that unchanged choices send the
+// room's own back. Without a name the room keeps its own. The choices say whether the room plays
+// matches: free play sends none of the settings of a match, and so ends the room's teams; only a
+// match has teams
+export function optionsSettings(options) {
   const isMatch = options.roundsToWin > 0;
-  const body = {
+  return {
     ...(options.roomName && { roomName: options.roomName }),
     ...(options.mapType && { mapType: options.mapType }),
     ...(isMatch && { roundsToWin: options.roundsToWin }),
     ...(isMatch && options.teams && { teams: true }),
-    ...requestSettings(options, isMatch, items),
+    ...requestSettings(options, isMatch),
   };
-  if (body.itemDrops && settings.itemDrops && !settings.itemDropIntervalSec
-    && options.itemDropIntervalSec === DEFAULT_OPTIONS.itemDropIntervalSec) {
-    body.itemDropIntervalSec = settings.itemDropIntervalSec ?? 0;
-  }
-  // Without the list of items the kinds cannot be ticked, so they stay as they are
-  if (options.itemChoice === SELECTED_ITEMS && items.length === 0) body.itemKinds = settings.itemKinds;
-  return body;
 }
 
 // Whether the choices ask for the settings the room has, so that OK has nothing to send
-export const unchangedSettings = (options, settings, items) =>
-  JSON.stringify(optionsSettings(options, settings, items))
-    === JSON.stringify(optionsSettings(settingsOptions(settings, items), settings, items));
+export const unchangedSettings = (options, settings) =>
+  JSON.stringify(optionsSettings(options)) === JSON.stringify(optionsSettings(settingsOptions(settings)));
 
 // Whether a change of settings saved now waits for the next round: during the rounds of a match,
 // from a countdown to the end of the wait of match_over. The room's name changes at once
@@ -78,7 +65,7 @@ export const changeWaits = ({ settings, phase }) => settings.roundsToWin > 0 && 
 // Escape drop the draft. Anyone but the game master has a Close button instead. During a pause it
 // has a Resume button, which drops the draft and resumes
 const RoomSettingsDialog = ({
-  roomId, playerToken, settings, pendingSettings, phase, isGameMaster, items, itemsFailed, maps, onResume, onClose,
+  roomId, playerToken, settings, pendingSettings, phase, isGameMaster, maps, onResume, onClose,
 }) => {
   // The choices the game master has changed and not sent, null while there are none
   const [draft, setDraft] = useState(null);
@@ -87,7 +74,7 @@ const RoomSettingsDialog = ({
   // The settings the window opens on, and to which OK compares the draft: sending the settings in
   // effect while others wait is a change, as it cancels them
   const shown = pendingSettings ?? settings;
-  const options = draft ?? settingsOptions(shown, items);
+  const options = draft ?? settingsOptions(shown);
   // Which fields are enabled follows the mode of the draft, not the room's
   const isMatch = options.roundsToWin > 0;
   const lockReason = isGameMaster ? null : 'Only the game master can change the settings';
@@ -102,14 +89,14 @@ const RoomSettingsDialog = ({
   };
 
   const ok = async () => {
-    if (unchangedSettings(options, shown, items)) {
+    if (unchangedSettings(options, shown)) {
       onClose();
       return;
     }
     setSaving(true);
     setError('');
     try {
-      const response = await changeSettings(roomId, playerToken, optionsSettings(options, shown, items));
+      const response = await changeSettings(roomId, playerToken, optionsSettings(options));
       if (response.success) {
         onClose();
         return;
@@ -196,11 +183,9 @@ const RoomSettingsDialog = ({
       options={options}
       onChange={change}
       isMatch={isMatch}
-      items={items}
-      itemsFailed={itemsFailed}
       disabled={!canEdit}
       onOk={isGameMaster ? ok : undefined}
-      okDisabled={saving || nameMissing || noItemTicked(options, items)}
+      okDisabled={saving || nameMissing}
       okLabel={saving ? 'Saving...' : 'OK'}
       onCancel={onClose}
       before={<>{nameField}{mapField}{firstTo}{teamsField}</>}

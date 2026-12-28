@@ -3,7 +3,6 @@ package game_objects
 import (
 	"log"
 	"math"
-	"slices"
 	"sync/atomic"
 	"time"
 
@@ -18,63 +17,16 @@ type ArrowGameObject struct {
 	CreatedAt    time.Time
 	wrapPosition func(float64, float64) (float64, float64)
 	clock        Clock
-	// roomEffects are those of the room of the player that shot the arrow, and may be nil
-	roomEffects *RoomEffects
-	// longMove is the way the arrow flew in its last tick if that was longer than
-	// the arrow or had more than one part, as after a bounce, and nil otherwise.
-	// Players on it may touch neither the arrow's old shape nor its new one. Player
+	// longMove is the way the arrow flew in its last tick if that was longer than the arrow, and
+	// nil otherwise. Players on it may touch neither the arrow's old shape nor its new one. Player
 	// ticks read it, and in a wall-clock room they can overlap the arrow's.
-	longMove atomic.Pointer[[]flightLeg]
-	// hitPlayerAt is the centre of the player the arrow hit, and nil if it has hit none.
-	// Player ticks write it, and they can overlap when they do not go through the room.
-	// ResolveBlasts and ResolveBlinks read it
-	hitPlayerAt atomic.Pointer[geo.Point]
-	// mineSince is when the arrow became a mine, and zero if it has not. Only ResolveBlasts
-	// uses it
-	mineSince time.Time
-	// swapTarget is the player that a swap arrow hit, and nil if it has hit none. It is
-	// written like hitPlayerAt, and ResolveSwaps reads it
-	swapTarget atomic.Pointer[PlayerGameObject]
-	// extra says that the arrow is one of the two that a split shot fires besides its
-	// middle arrow, or lies in the place of one. It is set before the arrow enters the room
-	extra bool
-	// landedAt is the sim time at which the arrow landed, or at which it was made if it has not.
-	// A fall after a magnet dropped it does not count. For a mine that has ended it is the end
+	longMove atomic.Pointer[geo.Line]
+	// landedAt is the sim time at which the arrow landed, or at which it was made if it has not
 	landedAt time.Time
-	// way is the way a blink arrow has flown, one straight line for each tick. The arrow's
-	// ticks write it, and ResolveBlinks reads it after them
-	way []*geo.Line
-	// shooterDeaths is how often the player that shot the arrow had died by then, and 0 for
-	// another source. livingShooter reads it
-	shooterDeaths int64
-	// holeSince is when the arrow opened a black hole, and zero if it has not. holePulledAt is
-	// when the hole last pulled arrows. Only ResolveBlackHoles uses them
-	holeSince    time.Time
-	holePulledAt time.Time
-	// returnEnd is when a recall arrow ends its return to its shooter, and zero before it has
-	// left for that. backAtShooter says that it has reached the shooter, and handBack, from the
-	// next tick on, that ResolveRecalls gives it to the shooter
-	returnEnd     time.Time
-	backAtShooter bool
-	handBack      bool
-	// lastClear is the last place outside blocks on the way of an arrow that magnets pull, and
-	// nil for one that none has pulled since it landed. Only ResolveMagnets uses it
-	lastClear *geo.Point
 	// landDir is the unit direction from the arrow's place to its point as it landed from a flight
-	// of its own, and nil for one that did not, such as one a dying player dropped, or that a black
-	// hole or a magnet has moved since. Its ticks write it, and ResolveCrumbles reads it after them
+	// of its own, and nil for one that did not, such as one a dying player dropped. Its ticks write
+	// it, and ResolveCrumbles reads it after them
 	landDir *geo.Point
-	// falling says that the arrow falls from where a magnet dropped it, until the tick after it
-	// landed. While it does, it hits nobody, and a player with room that it touches takes it.
-	// Player ticks read it, and they can overlap the arrow's
-	falling atomic.Bool
-}
-
-// flightLeg is a straight part of the way an arrow flew in one tick.
-type flightLeg struct {
-	line *geo.Line
-	// bounced says that the arrow had bounced before it
-	bounced bool
 }
 
 // NewArrowGameObject creates an arrow shot from source's position towards (toX, toY).
@@ -126,28 +78,15 @@ func NewArrowGameObject(
 	now := clock.Now()
 	base.SetState(constants.StateLastLocUpdateTime, now)
 	base.SetState(constants.StateArrowGrounded, false)
-	base.SetState(constants.StateKind, "")
-	base.SetState(constants.StateArmed, false)
-	base.SetState(constants.StateReach, 0.0)
 
-	var roomEffects *RoomEffects
-	if player, ok := source.(*PlayerGameObject); ok {
-		roomEffects = player.roomEffects
-	}
-
-	arrow := &ArrowGameObject{
+	return &ArrowGameObject{
 		BaseGameObject: base,
 		SourcePlayer:   source,
 		CreatedAt:      now,
 		landedAt:       now,
 		wrapPosition:   wrapPosition,
 		clock:          clock,
-		roomEffects:    roomEffects,
 	}
-	if shooter, ok := source.(*PlayerGameObject); ok {
-		arrow.shooterDeaths = shooter.deaths.Load()
-	}
-	return arrow
 }
 
 // landedLifetime is how long a landed arrow lies before it vanishes.
@@ -195,19 +134,10 @@ func (a *ArrowGameObject) GetState() map[string]interface{} {
 	return state
 }
 
-// expired reports whether the arrow has lain for its whole lifetime: landedLifetime, or
-// splitExtraLifetime for an extra arrow of a split shot. The time goes on while a magnet moves
-// or drops it. A mine does not expire: its time starts when it becomes an ordinary arrow.
+// expired reports whether the arrow has lain for its whole lifetime.
 func (a *ArrowGameObject) expired() bool {
 	grounded, _ := a.GetStateValue(constants.StateArrowGrounded)
-	if (!grounded.(bool) && !a.falling.Load()) || a.isMine() {
-		return false
-	}
-	lifetime := landedLifetime
-	if a.extra {
-		lifetime = splitExtraLifetime
-	}
-	return a.clock.Now().Sub(a.landedAt) >= lifetime
+	return grounded.(bool) && a.clock.Now().Sub(a.landedAt) >= landedLifetime
 }
 
 func (a *ArrowGameObject) Handle(event *GameEvent, roomObjects []GameObject) *GameObjectHandleEventResult {
@@ -254,48 +184,18 @@ func (a *ArrowGameObject) handleGameTick(event *GameEvent, roomObjects []GameObj
 	// Check if arrow is grounded (e.g. from hitting a solid object)
 	if grounded, exists := a.GetStateValue(constants.StateArrowGrounded); exists && grounded.(bool) {
 		a.longMove.Store(nil)
-		a.falling.Store(false)
-		if !a.isRecall() {
-			return NewGameObjectHandleEventResult(a.spendOnLanding(), nil)
-		}
-		if left, changed := a.waitToReturn(now, roomObjects); !left {
-			return NewGameObjectHandleEventResult(changed, nil)
-		}
-	}
-
-	var legs []flightLeg
-	if a.isReturning() {
-		var over bool
-		if legs, over = a.flyBack(now, roomObjects); !over {
-			a.recordMove(legs)
-			return NewGameObjectHandleEventResult(true, nil)
-		}
-		// The return is over, and the arrow flies on from there for the rest of the tick
+		return NewGameObjectHandleEventResult(false, nil)
 	}
 
 	// Calculate the next location
-	nextX, nextY, nextDx, nextDy, err := GetExtrapolatedPosition(a, now, a.roomEffects)
+	nextX, nextY, nextDx, nextDy, err := GetExtrapolatedPosition(a, now)
 	if err != nil {
 		log.Printf("Failed to extrapolate arrow position: %v", err)
 		return NewGameObjectHandleEventResult(false, nil)
 	}
 
-	var grounded bool
-	bounces := 0
-	turnedSolid := false
-	if a.isBouncy() {
-		flight := a.flyBouncy(now, roomObjects)
-		nextX, nextY, nextDx, nextDy = flight.x, flight.y, flight.dx, flight.dy
-		grounded, legs, bounces = flight.landed, flight.legs, flight.bounces
-	} else {
-		if expiry, passes := a.passesBlocksUntil(); passes {
-			nextX, nextY, turnedSolid, grounded = a.flyGhost(now, expiry, nextX, nextY, nextDx, nextDy, roomObjects)
-		} else {
-			// Stop at the first solid object in the way
-			nextX, nextY, grounded = a.sweepTo(nextX, nextY, nextDx, nextDy, roomObjects)
-		}
-		legs = append(legs, flightLeg{line: geo.NewLine(a.position(), geo.NewPoint(nextX, nextY))})
-	}
+	// Stop at the first solid object in the way
+	nextX, nextY, grounded := a.sweepTo(nextX, nextY, nextDx, nextDy, roomObjects)
 
 	if !grounded && isPastDestroyDistance(nextX, nextY) {
 		a.SetState(constants.StateDestroyed, true)
@@ -315,25 +215,15 @@ func (a *ArrowGameObject) handleGameTick(event *GameEvent, roomObjects []GameObj
 		return NewGameObjectHandleEventResult(true, events)
 	}
 
-	a.recordMove(legs)
-	if a.isBlink() {
-		a.recordWay(nextX, nextY)
-	}
+	a.recordMove(geo.NewLine(a.position(), geo.NewPoint(nextX, nextY)))
 
 	if grounded {
-		falling := a.falling.Load()
-		if !falling {
-			a.landedAt = now
-		}
+		a.landedAt = now
 		a.landDir = nil
 		if speed := math.Hypot(nextDx, nextDy); speed > 0 {
 			a.landDir = geo.NewPoint(nextDx/speed, nextDy/speed)
 		}
 		a.SetState(constants.StateArrowGrounded, true)
-		if a.isBouncy() || falling {
-			// It may have turned since the last direction that clients got
-			a.SetState(constants.StateDir, math.Atan2(nextDy, nextDx))
-		}
 		nextDx = 0.0
 		nextDy = 0.0
 	}
@@ -345,30 +235,8 @@ func (a *ArrowGameObject) handleGameTick(event *GameEvent, roomObjects []GameObj
 	a.SetState(constants.StateX, nextX)
 	a.SetState(constants.StateY, nextY)
 	a.SetState(constants.StateLastLocUpdateTime, now)
-	if turnedSolid {
-		a.SetState(constants.StateKind, "")
-	}
-	if bounces > 0 {
-		// Last, so that no player tick sees the shooter in danger from the old location
-		a.SetState(constants.StateBounces, bounces)
-	}
-	if grounded && a.longMove.Load() == nil {
-		a.spendOnLanding()
-	}
 
 	return NewGameObjectHandleEventResult(true, nil)
-}
-
-// spendOnLanding makes a bouncy or split arrow that has landed an ordinary one, and reports
-// whether it was one of those. After a long move that waits for the next tick: until then a
-// player that handles a tick before the arrow can still catch it on its way.
-func (a *ArrowGameObject) spendOnLanding() bool {
-	kind, _ := a.GetStateValue(constants.StateKind)
-	if kind != constants.ItemKindBouncy && kind != constants.ItemKindSplit {
-		return false
-	}
-	a.SetState(constants.StateKind, "")
-	return true
 }
 
 // sweepTo returns the position the arrow reaches on a straight line to
@@ -400,17 +268,10 @@ func (a *ArrowGameObject) sweepTo(nextX, nextY, nextDx, nextDy float64, roomObje
 	return nextX, nextY, touchesAny(a.getBoundingShapeFor(nextX, nextY, nextDx, nextDy), solids)
 }
 
-// livingShooter returns the player that shot the arrow, or nil if there is none any more: it
-// has died since it shot, also if it has respawned, or has left the room.
-func (a *ArrowGameObject) livingShooter(roomObjects []GameObject) *PlayerGameObject {
-	shooter, ok := a.SourcePlayer.(*PlayerGameObject)
-	if !ok || !slices.Contains(roomObjects, GameObject(shooter)) {
-		return nil
-	}
-	if _, _, alive := shooter.Location(); !alive || shooter.deaths.Load() != a.shooterDeaths {
-		return nil
-	}
-	return shooter
+// canHit reports whether the arrow, where it is now, hits player. It spares the player that shot
+// it and its teammates (CanHarm), so none of them can catch it either.
+func (a *ArrowGameObject) canHit(player *PlayerGameObject) bool {
+	return a.SourcePlayer != player && CanHarm(a.shooter(), player)
 }
 
 // position returns the arrow's stored position.
@@ -420,56 +281,26 @@ func (a *ArrowGameObject) position() *geo.Point {
 	return geo.NewPoint(x.(float64), y.(float64))
 }
 
-// recordMove sets longMove for a flight along legs, before the room wrap. An arrow that stayed
-// where it was has none.
-func (a *ArrowGameObject) recordMove(legs []flightLeg) {
-	if len(legs) == 0 {
-		a.longMove.Store(nil)
-		return
+// recordMove sets longMove for a flight along way, before the room wrap.
+func (a *ArrowGameObject) recordMove(way *geo.Line) {
+	if math.Hypot(way.B.X-way.A.X, way.B.Y-way.A.Y) <= constants.ArrowLengthPx {
+		way = nil
 	}
-	if len(legs) == 1 {
-		from, to := legs[0].line.A, legs[0].line.B
-		if math.Hypot(to.X-from.X, to.Y-from.Y) <= constants.ArrowLengthPx {
-			a.longMove.Store(nil)
-			return
-		}
-	}
-	a.longMove.Store(&legs)
+	a.longMove.Store(way)
 }
 
 // passedThrough reports whether the arrow's last move, if longMove has it, crossed the
-// shape of player, and where. Of the player that shot the arrow only the part after the
-// first bounce counts, unless a magnet dropped the arrow. It is false for a destroyed arrow,
-// which has already hit something.
+// shape of player, and where. It never did for the player that shot the arrow, nor for a
+// destroyed arrow, which has already hit something.
 func (a *ArrowGameObject) passedThrough(player *PlayerGameObject, shape geo.Shape) (bool, []*geo.Point) {
-	legs := a.longMove.Load()
-	if legs == nil {
+	way := a.longMove.Load()
+	if way == nil || a.SourcePlayer == player {
 		return false, nil
 	}
 	if destroyed, exists := a.GetStateValue(constants.StateDestroyed); exists && destroyed.(bool) {
 		return false, nil
 	}
-	for _, leg := range *legs {
-		if a.SourcePlayer == player && !leg.bounced && !a.falling.Load() {
-			continue
-		}
-		if crosses, points := leg.line.CollidesWith(shape); crosses {
-			return true, points
-		}
-	}
-	return false, nil
-}
-
-// landedForGood reports whether the arrow lies on a block and can no longer turn out to have
-// hit or been caught by a player on its way there. Players that handle a tick before the
-// arrow see a long move one tick later.
-func (a *ArrowGameObject) landedForGood() bool {
-	// One that hit a player, was caught or left the room
-	if destroyed, exists := a.GetStateValue(constants.StateDestroyed); exists && destroyed.(bool) {
-		return false
-	}
-	grounded, _ := a.GetStateValue(constants.StateArrowGrounded)
-	return grounded.(bool) && a.longMove.Load() == nil
+	return way.CollidesWith(shape)
 }
 
 // touchesAny reports whether shape collides with any of solids.

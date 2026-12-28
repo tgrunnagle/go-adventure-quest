@@ -29,10 +29,8 @@ from bot.gym.opponents import Opponent
 from bot.gym.stepped_env import DEFAULT_MAX_EPISODE_STEPS, SteppedVecEnv
 from bot.gym.termination import KILL_TARGET_MAX_EPISODE_STEPS, TerminationConfig
 from bot.models import DEFAULT_TICKS_PER_STEP, TICK_MS
-from bot.models.constants import ARROW_ITEM_KINDS
 from bot.models.scenarios import (
     Scenario,
-    ScenarioSettings,
     ScenarioSpec,
     build_scenarios,
 )
@@ -60,15 +58,7 @@ DEFAULT_NUM_ENVS = 48
 
 
 class BlindedPolicy:
-    """A policy that sees 0 in place of one input group.
-
-    It also counts, from the full observation, how often items came up.
-
-    Attributes:
-        decisions: Decisions counted
-        item_in_room: Counted decisions with an item lying in the room
-        item_held: Counted decisions with an arrow item in the player's slot
-    """
+    """A policy that sees 0 in place of one input group."""
 
     def __init__(self, policy: Policy, group: str) -> None:
         """Blind a policy.
@@ -79,13 +69,6 @@ class BlindedPolicy:
         """
         self._policy = policy
         self._hidden = feature_mask(INPUT_GROUPS[group])
-        self._item_present = feature_mask(frozenset({"item.present"}))
-        self._item_slot = feature_mask(
-            frozenset(f"own.item_{kind}" for kind in ARROW_ITEM_KINDS)
-        )
-        self.decisions = 0
-        self.item_in_room = 0
-        self.item_held = 0
 
     def predict(
         self,
@@ -99,14 +82,6 @@ class BlindedPolicy:
         seen[..., self._hidden] = 0.0
         return self._policy.predict(seen, state, episode_start, deterministic)
 
-    def count(self, observations: np.ndarray, counting: np.ndarray) -> None:
-        """Count the decisions of the envs marked as counting, from their full
-        observations."""
-        counted = observations[counting]
-        self.decisions += len(counted)
-        self.item_in_room += int(counted[:, self._item_present].any(axis=1).sum())
-        self.item_held += int(counted[:, self._item_slot].any(axis=1).sum())
-
 
 @dataclass(frozen=True)
 class HidingTestConfig:
@@ -116,8 +91,6 @@ class HidingTestConfig:
         episodes: Matches per group
         num_envs: The most rooms played at once
         seed: Seed of the scenarios, the rooms and the sampled actions
-        item_drop_interval_sec: Seconds between an item taken and the next one
-            (None: the server's 10)
         ticks_per_step: 20 ms ticks per server step
         max_episode_steps: Server steps before a match is cut off: a draw, or with a
             kill target the match of the player with the most kills
@@ -128,7 +101,6 @@ class HidingTestConfig:
     episodes: int = DEFAULT_EPISODES
     num_envs: int = DEFAULT_NUM_ENVS
     seed: int = 0
-    item_drop_interval_sec: int | None = None
     ticks_per_step: int = DEFAULT_TICKS_PER_STEP
     max_episode_steps: int = DEFAULT_MAX_EPISODE_STEPS
     kill_target: int | None = None
@@ -162,7 +134,6 @@ class HidingTestConfig:
         return {
             "episodes": self.episodes,
             "num_envs": self.num_envs,
-            "item_drop_interval_sec": self.item_drop_interval_sec,
             "ticks_per_step": self.ticks_per_step,
             "max_episode_steps": self.max_episode_steps,
             **(
@@ -186,10 +157,6 @@ class GroupResult:
         interval: 95% Wilson interval of the decisive win rate
         median_match_sec: Median length of a match, in seconds of sim time
         step_limit_share: Share of the matches that reached the step limit
-        item_pickups_per_min: Items the model took per minute of sim time, hot
-            potatoes excepted
-        item_in_room_share: Share of its decisions with an item in the room
-        item_held_share: Share of its decisions with an arrow item in its slot
     """
 
     group: str
@@ -199,23 +166,17 @@ class GroupResult:
     interval: tuple[float, float]
     median_match_sec: float
     step_limit_share: float
-    item_pickups_per_min: float
-    item_in_room_share: float
-    item_held_share: float
 
     @classmethod
     def from_matches(
         cls,
         group: str,
         evaluation: PolicyEvaluation,
-        policy: BlindedPolicy,
         config: HidingTestConfig,
     ) -> GroupResult:
-        """A group's result from its matches and what its policy counted."""
+        """A group's result from its matches."""
         step_sec = config.ticks_per_step * TICK_MS / 1000
-        minutes = sum(evaluation.lengths) * step_sec / 60
         at_limit = sum(n >= config.max_episode_steps for n in evaluation.lengths)
-        decisions = max(policy.decisions, 1)
         return cls(
             group=group,
             wins=evaluation.wins,
@@ -224,9 +185,6 @@ class GroupResult:
             interval=evaluation.decisive_win_rate_interval(),
             median_match_sec=statistics.median(evaluation.lengths) * step_sec,
             step_limit_share=at_limit / evaluation.episodes,
-            item_pickups_per_min=sum(evaluation.item_pickups) / minutes,
-            item_in_room_share=policy.item_in_room / decisions,
-            item_held_share=policy.item_held / decisions,
         )
 
     @property
@@ -290,9 +248,6 @@ class GroupRow:
             ),
             "median_match_sec": r.median_match_sec,
             "step_limit_share": r.step_limit_share,
-            "item_pickups_per_min": r.item_pickups_per_min,
-            "item_in_room_share": r.item_in_room_share,
-            "item_held_share": r.item_held_share,
         }
 
 
@@ -391,9 +346,6 @@ class HidingTest:
             room_name_prefix="Hiding",
             player_name="HidingBot",
             env_factory=env_factory,
-            scenario_settings=ScenarioSettings(
-                spec=spec, item_drop_interval_sec=config.item_drop_interval_sec
-            ),
         )
 
     def run(
@@ -434,7 +386,6 @@ class HidingTest:
                 rooms,
                 seed,
                 self._options,
-                on_decision=policy.count,
             )
 
         evaluation = play_over_maps(
@@ -445,7 +396,7 @@ class HidingTest:
             self.config.seed,
             list(INPUT_GROUPS).index(group),
         )
-        return GroupResult.from_matches(group, evaluation, policy, self.config)
+        return GroupResult.from_matches(group, evaluation, self.config)
 
     def report(self, rows: Sequence[GroupRow]) -> dict[str, Any]:
         """The run as JSON: the model, seed, settings and every group's row."""

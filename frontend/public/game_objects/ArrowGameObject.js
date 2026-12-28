@@ -1,6 +1,5 @@
 import { GameObjectWithPosition } from './GameObject.js';
 import { Constants } from '../Constants.js';
-import { itemKind } from '../ItemKinds.js';
 import { ART_SCALE, FRAMES, sprites } from '../Sprites.js';
 
 export class ArrowGameObject extends GameObjectWithPosition {
@@ -28,21 +27,7 @@ export class ArrowGameObject extends GameObjectWithPosition {
     }
 
     changeSounds(prev, next) {
-        const sounds = [];
-        // Several bounces between two updates make one sound
-        if ((next.bnc ?? 0) > (prev.bnc ?? 0)) sounds.push('bounce');
-        if (ArrowGameObject.isLanding(prev, next)) sounds.push('landing');
-        return sounds;
-    }
-
-    // Whether an item gave it a power, of any kind. A used-up one is an ordinary arrow
-    isSpecial() {
-        return Boolean(this.serverState.kind);
-    }
-
-    // How opaque it is drawn
-    alpha() {
-        return (this.isSpecial() && itemKind(this.serverState.kind).arrowAlpha) || 1;
+        return ArrowGameObject.isLanding(prev, next) ? ['landing'] : [];
     }
 
     // Whoever shot it
@@ -57,13 +42,11 @@ export class ArrowGameObject extends GameObjectWithPosition {
         }
 
         const { predictedX, predictedY } = this.interpPosition(timestamp);
-        if (sprites.isLoaded('items')) {
+        if (sprites.isLoaded('archery')) {
             this.drawSprite(canvasCtx, timestamp, predictedX, predictedY);
         } else {
             this.drawPlain(canvasCtx, predictedX, predictedY);
         }
-        const { kind, ag } = this.serverState;
-        if (ag) itemKind(kind).drawOnLanded?.(canvasCtx, predictedX, predictedY, this.serverState, timestamp);
 
         this.clientState.rendersSinceUpdate++;
     }
@@ -71,20 +54,18 @@ export class ArrowGameObject extends GameObjectWithPosition {
     // The tail is at the arrow's position and the tip ahead of it, like the
     // server's hitbox
     drawSprite(canvasCtx, timestamp, x, y) {
-        const frame = this.isSpecial() ? itemKind(this.serverState.kind).arrowFrame : 'arrow';
         canvasCtx.save();
-        canvasCtx.globalAlpha = this.alpha();
         canvasCtx.translate(x, y);
         canvasCtx.rotate(this.flightDir);
         const quiver = this.quiverAngle(timestamp);
         if (quiver) {
             // The tip is stuck in the wall, so the quiver turns around it
-            const length = FRAMES[frame].w * ART_SCALE;
+            const length = FRAMES.arrow.w * ART_SCALE;
             canvasCtx.translate(length, 0);
             canvasCtx.rotate(quiver);
             canvasCtx.translate(-length, 0);
         }
-        sprites.draw(canvasCtx, frame, 0, -FRAMES[frame].h * ART_SCALE / 2);
+        sprites.draw(canvasCtx, 'arrow', 0, -FRAMES.arrow.h * ART_SCALE / 2);
         canvasCtx.restore();
     }
 
@@ -126,7 +107,6 @@ export class ArrowGameObject extends GameObjectWithPosition {
             const arrowWidth = 4;
 
             canvasCtx.save();
-            canvasCtx.globalAlpha = this.alpha();
             canvasCtx.translate(predictedX, predictedY);
             canvasCtx.rotate(dir);
 
@@ -136,7 +116,7 @@ export class ArrowGameObject extends GameObjectWithPosition {
             canvasCtx.lineTo(-arrowLength, -arrowWidth); // bottom left
             canvasCtx.closePath();
 
-            canvasCtx.fillStyle = this.isSpecial() ? itemKind(this.serverState.kind).arrowPlainColor : '#000000';
+            canvasCtx.fillStyle = '#000000';
             canvasCtx.fill();
             
             canvasCtx.restore();

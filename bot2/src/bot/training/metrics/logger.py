@@ -177,7 +177,6 @@ class MetricsLogger:
                     "shots": float(episode_data.shots),
                     "dashes": float(episode_data.dashes),
                     "arrow_pickups": float(episode_data.arrow_pickups),
-                    "item_pickups": float(episode_data.item_pickups),
                 },
                 step,
             )

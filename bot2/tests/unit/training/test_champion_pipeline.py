@@ -22,7 +22,6 @@ import functools
 import importlib.util
 import json
 import logging
-import math
 import os
 import re
 import shutil
@@ -50,7 +49,6 @@ from bot.models.scenarios import Scenario
 from bot.training.champion_gate import (
     ChampionGate,
     EnvCellPlayer,
-    GateConfig,
     GateKillTarget,
 )
 from bot.training.champion_pipeline import (
@@ -418,7 +416,7 @@ class TestPipelineConfig:
         [
             (
                 "pipeline",
-                2,
+                3,
                 None,
                 NetworkConfig(kind="mlp", hidden_sizes=[256, 256], activation="tanh"),
                 None,
@@ -426,7 +424,7 @@ class TestPipelineConfig:
             ),
             (
                 "mechanics",
-                3,
+                4,
                 0.998,
                 NetworkConfig(kind="slots", hidden_sizes=[256, 256], activation="relu"),
                 0.55,
@@ -479,14 +477,12 @@ class TestPipelineConfig:
                         "timestep_penalty": -0.002,
                         "stomp_kill_reward": None,
                         "teammate_kill_reward": 0.0,
-                        "item_pickup_reward": 0.02,
                         "arrows_held_reward": 0.05,
                         "arrows_held_cap": 2,
                         "self_landing_penalty": -0.02,
                         "self_landing_radius_px": 60.0,
                     },
                 }
-                assert spec.item_drop_interval_sec == 3
                 # The other formats keep their rewards
                 assert spec.one_v_one_reward == Rewards()
                 assert spec.free_for_all_reward == Rewards(
@@ -624,9 +620,8 @@ class TestKillTargetReward:
 
     @pytest.mark.parametrize("name", ["pipeline", "mechanics"])
     def test_stalling_loses(self, name: str) -> None:
-        """AC2.2 of #506: a match stalled to the 120 s limit with every item taken
-        returns less than one lost 4 to 5 in 60 s with the same rate of items, and
-        less than one level at 4 to 4 after 60 s."""
+        """AC2.2 of #506: a match stalled to the 120 s limit returns
+        less than one lost 4 to 5 in 60 s, and that less than one level at 4 to 4 after 60 s."""
         config = load_pipeline_config(_BOT2 / "config" / f"{name}.yaml")
         kill_target = config.recipe_spec("hard").kill_target
         assert kill_target is not None
@@ -634,8 +629,8 @@ class TestKillTargetReward:
         step_sec = 0.08
 
         def match_return(seconds: int, kills: int, deaths: int) -> float:
-            """The return of a match with an item every 3 s, its kills and deaths in
-            its last steps, and never fewer than two arrows held."""
+            """The return of a match with its kills and deaths in its last steps,
+            and never fewer than two arrows held."""
             reward_fn = StandardRewardFunction(reward)
             counts = {"playerId": "p", "playerName": "", "kills": 0, "deaths": 0}
             reward_fn.reset(PlayerStatsDTO.model_validate(counts), 4)
@@ -645,7 +640,6 @@ class TestKillTargetReward:
                 left = steps - step
                 counts["kills"] = max(0, kills - left)
                 counts["deaths"] = max(0, deaths - left)
-                counts["itemPickups"] = math.floor(step * step_sec / 3 + 1e-9)
                 stats = PlayerStatsDTO.model_validate(counts)
                 total += reward_fn.calculate(stats, 4)
             return total
@@ -654,7 +648,7 @@ class TestKillTargetReward:
         stalled = match_return(round(limit), 0, 0)
         lost = match_return(60, 4, 5)
         level = match_return(60, 4, 4)
-        assert [stalled, lost, level] == pytest.approx([-2.2, -2.1, -1.1])
+        assert [stalled, lost, level] == pytest.approx([-3.0, -2.5, -1.5])
         assert stalled < lost < level
 
 
@@ -795,16 +789,12 @@ class TestChampionPipeline:
             ]
 
     @pytest.mark.parametrize("name", ["pipeline", "mechanics"])
-    def test_gate_keeps_live_item_timing(self, name: str) -> None:
-        """AC2.3 of #506: the challenger's rooms drop an item every 3 s, and no cell of
-        its gate asks for an interval, so its rooms keep the server's 10 s."""
+    def test_gate_rooms_get_no_challenger_settings(self, name: str) -> None:
+        """AC2.3 of #506: every cell of the challenger's gate plays the scenarios dealt
+        for it, with none of the challenger's own room settings."""
         config = load_pipeline_config(_BOT2 / "config" / f"{name}.yaml")
         previous = ["ppo_gen_002", "ppo_gen_001", "ppo_gen_000"]
         spec = config.challenger_spec("hard", 3, previous[::-1], 0)
-        assert spec.scenario_settings is not None
-        assert spec.scenario_settings.item_drop_interval_sec == 3
-        assert spec.kill_target_scenario_settings is not None
-        assert spec.kill_target_scenario_settings.item_drop_interval_sec == 3
 
         class RoomsAskedFor(Exception):
             """Ends a cell once its rooms' settings are known."""
@@ -814,7 +804,6 @@ class TestChampionPipeline:
 
         assert spec.gate is not None
         gate = spec.gate.config
-        assert "item_drop_interval_sec" not in GateConfig.model_fields
         player = EnvCellPlayer(
             policy=Mock(spec=Policy),
             decision_steps=3,
@@ -823,7 +812,7 @@ class TestChampionPipeline:
             server_url="http://test",
             env_factory=env_factory,
         )
-        scenario = Scenario("default", True, False, True, True, True)
+        scenario = Scenario("default", False, True, True, True)
         plan = ChampionGate(gate, gate_layouts(), player).plan(previous)
         played = [cell for cell in plan if cell.episodes is not None]
         assert any(cell.kill_target for cell in played)
@@ -832,7 +821,7 @@ class TestChampionPipeline:
                 player(cell.opponents, [[scenario]], 0, cell.team, cell.kill_target)
             [settings] = asked.value.args
             assert settings["room_scenarios"] == [[scenario]]
-            # These alone could carry an item interval into the rooms
+            # These alone could carry a setting of the challenger's into the rooms
             assert not {"scenarios", "room_settings"} & settings.keys()
 
     def test_kill_target_block_refuses_sudden_death(self) -> None:

@@ -15,7 +15,7 @@ MATE = "mate"
 
 def arrow(x: float, y: float = 300.0, *, owner: str = ME, **state: Any) -> ArrowState:
     """An arrow lying at a place, or as `state` says."""
-    fields = {"dx": 0.0, "dy": 0.0, "ag": True, "own": owner, "kind": "", **state}
+    fields = {"dx": 0.0, "dy": 0.0, "ag": True, "own": owner, **state}
     return ArrowState.model_validate(
         {"id": "arrow", "objectType": "arrow", "x": x, "y": y, **fields}
     )
@@ -61,9 +61,6 @@ def play(*steps: Step, start: GameState | None = None) -> list[int]:
     return [tracker.update(state, counts, ME, [FOE]) for state, counts in steps]
 
 
-SPLIT = {"left": "", "middle": "split", "right": ""}
-"""The arrows of a split shot, and their kinds in flight."""
-
 SHOT = stats(arrowsShot=1)
 PICKED_UP = stats(arrowsShot=1, arrowPickups=1)
 
@@ -73,7 +70,7 @@ class TestSelfLanding:
 
     def test_counts_a_landing_once(self) -> None:
         """An arrow seen in flight counts on the step it lands, and not while it lies,
-        moves (a magnet drops it), or is picked up."""
+        moves (its platform crumbles), or is picked up."""
         assert play(
             (room({"a": flying(230)}), SHOT),
             (room({"a": flying(240)}), SHOT),
@@ -150,36 +147,6 @@ class TestSelfLanding:
             ),
             pytest.param(
                 [
-                    (room({"a": flying(230, kind="bomb")}), SHOT),
-                    (room({"a": arrow(230, kind="bomb")}), SHOT),
-                    (room({"a": arrow(230)}), SHOT),
-                ],
-                room(me={"itm": "bomb"}),
-                id="an item's power, which ends as it lands",
-            ),
-            pytest.param(
-                [(room({"a": arrow(210)}), SHOT)],
-                room(me={"itm": "bouncy"}),
-                id="an item's power, landed within its step",
-            ),
-            pytest.param(
-                [(room(), PICKED_UP)],
-                room(me={"itm": "swap"}),
-                id="an item's power, picked up within its step",
-            ),
-            pytest.param(
-                [
-                    (
-                        room({i: flying(220, kind=k) for i, k in SPLIT.items()}),
-                        SHOT,
-                    ),
-                    (room({i: arrow(220) for i in SPLIT}), SHOT),
-                ],
-                room(me={"itm": "split"}),
-                id="the three arrows of a split shot",
-            ),
-            pytest.param(
-                [
                     (room({"a": flying(230, owner=FOE)}), stats()),
                     (room({"a": arrow(230, owner=FOE)}), stats()),
                 ],
@@ -207,7 +174,7 @@ class TestSelfLanding:
             pytest.param(
                 [(room({"a": arrow(210)}), stats())],
                 None,
-                id="dropped when a shield popped",
+                id="that nobody shot",
             ),
             pytest.param(
                 [
@@ -221,14 +188,6 @@ class TestSelfLanding:
                 [(room(), {**PICKED_UP, FOE: {"deaths": 1}})],
                 None,
                 id="the arrow of a player it killed at point-blank range",
-            ),
-            pytest.param(
-                [
-                    (room({"a": flying(230)}, foe={"fx": {"shield": 0}}), SHOT),
-                    (room(), PICKED_UP),
-                ],
-                None,
-                id="the arrow of a player whose shield it popped",
             ),
             pytest.param(
                 [
@@ -250,7 +209,7 @@ class TestSelfLanding:
     )
     def test_exemptions(self, steps: list[Step], start: GameState | None) -> None:
         """AC1.4: nothing counts when the arrow lands nearer to the opponent or outside
-        the radius, has an item's power, is another player's, or was dropped."""
+        the radius, is another player's, or was dropped."""
         assert play(*steps, start=start) == [0] * len(steps)
 
     def test_the_nearest_living_opponent_counts(self) -> None:

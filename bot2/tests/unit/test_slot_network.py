@@ -44,7 +44,7 @@ def observation() -> np.ndarray:
     shape = (1, DEFAULT_EGOCENTRIC_CONFIG.total_size)
     values = np.random.default_rng(1).uniform(-1, 1, shape).astype(np.float32)
     sections = DEFAULT_EGOCENTRIC_CONFIG.sections(values)
-    for slots in (sections.players, sections.arrows, sections.items):
+    for slots in (sections.players, sections.arrows):
         slots[..., 0] = 1.0
     return values
 
@@ -68,7 +68,7 @@ class TestSlotNetwork:
         for a, b in ((0, 1), (1, 2)):
             assert np.abs(swapped(a, b) - before).max() > 1e-3
 
-        for kind in ("players", "arrows", "items"):
+        for kind in ("players", "arrows"):
             sections = DEFAULT_EGOCENTRIC_CONFIG.sections(observation)
             slot_count = getattr(sections, kind).shape[1]
             for slot in range(slot_count):
@@ -97,18 +97,16 @@ class TestSlotNetwork:
                 if name.endswith("weight")
             }
             assert shapes == {
-                "players.0.weight": (64, 27),
+                "players.0.weight": (64, 20),
                 "players.2.weight": (64, 64),
-                "arrows.0.weight": (64, 22),
+                "arrows.0.weight": (64, 11),
                 "arrows.2.weight": (64, 64),
-                "items.0.weight": (64, 20),
-                "items.2.weight": (64, 64),
                 "patches.0.weight": (16, 2, 3, 3),
                 "patches.2.weight": (32, 16, 3, 3),
                 "patches.5.weight": (128, 512),
             }
-            # Own features, three players, two arrows, both sums and the patches
-            assert extractor.features_dim == 42 + 7 * 64 + 128
+            # Own features, three players, two arrows, their sum and the patches
+            assert extractor.features_dim == 26 + 6 * 64 + 128
         for hidden in (policy.mlp_extractor.policy_net, policy.mlp_extractor.value_net):
             assert [m.out_features for m in hidden if hasattr(m, "out_features")] == [
                 256,
@@ -116,7 +114,7 @@ class TestSlotNetwork:
             ]
 
     def test_refuses_other_observations(self) -> None:
-        with pytest.raises(ValueError, match="581 values"):
+        with pytest.raises(ValueError, match="416 values"):
             PPO(
                 "MlpPolicy",
                 FixedSpacesEnv(observation_size=100),
@@ -134,11 +132,10 @@ def test_sections_follow_the_feature_names() -> None:
         (sections.own, "own."),
         (sections.players, "player."),
         (sections.arrows, "arrow."),
-        (sections.items, "item."),
         (sections.patches[:, 0], "occupancy"),
         (sections.patches[:, 1], "hazard"),
     ):
         assert all(name.startswith(prefix) for name in section.ravel())
-    for slots in (sections.players, sections.arrows, sections.items):
+    for slots in (sections.players, sections.arrows):
         assert all(name.endswith(".present") for name in slots[..., 0].ravel())
     assert sum(section.size for section in sections) == config.total_size

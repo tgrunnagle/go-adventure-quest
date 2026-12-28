@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"math/rand"
-	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -87,7 +86,7 @@ func TestPlayer_RandomPlayOnEveryMap_NeverEntersWalls(t *testing.T) {
 						}
 						dashes, mapKicks := 0, 0
 						for seed := range int64(20) {
-							seedDashes, seedKicks, _ := playRandomly(t, gameMap, seed, tick, false)
+							seedDashes, seedKicks := playRandomly(t, gameMap, seed, tick)
 							dashes += seedDashes
 							mapKicks += seedKicks
 						}
@@ -107,35 +106,6 @@ func TestPlayer_RandomPlayOnEveryMap_NeverEntersWalls(t *testing.T) {
 	}
 }
 
-// The same for a player that grows to a giant and shrinks again, wherever that happens.
-func TestGiant_RandomPlayOnEveryMap_NeverEntersWalls(t *testing.T) {
-	t.Parallel()
-
-	mapTypes, err := GetValidMapTypes()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, tick := range []time.Duration{20 * time.Millisecond, 100 * time.Millisecond} {
-		for _, mapType := range mapTypes {
-			t.Run(tick.String()+" "+mapType, func(t *testing.T) {
-				t.Parallel()
-				gameMap, err := CreateMap(MapType("meta/" + mapType + ".json"))
-				if err != nil {
-					t.Fatal(err)
-				}
-				giantTicks := 0
-				for seed := range int64(20) {
-					_, _, seedTicks := playRandomly(t, gameMap, seed, tick, true)
-					giantTicks += seedTicks
-				}
-				if giantTicks == 0 {
-					t.Error("the player was never a giant")
-				}
-			})
-		}
-	}
-}
-
 // endsCommitmentAtWall reports whether a player that had made jumpsBefore air moves has
 // just been kicked off a wall, as far as its state shows: committed before, with one air
 // move left now, and moving away from a block within 4 px of its side.
@@ -152,9 +122,8 @@ func endsCommitmentAtWall(player *game_objects.PlayerGameObject, jumpsBefore int
 }
 
 // playRandomly returns the number of keys after which the player was dashing, and of
-// those that kicked a committed player off a wall. With giant the player takes the giant item
-// every 10 s, and giantTicks counts the ticks after which it was a giant.
-func playRandomly(t *testing.T, gameMap *BaseMap, seed int64, tick time.Duration, giant bool) (dashes, kicks, giantTicks int) {
+// those that kicked a committed player off a wall.
+func playRandomly(t *testing.T, gameMap *BaseMap, seed int64, tick time.Duration) (dashes, kicks int) {
 	t.Helper()
 	const ticks = 3000
 	rng := rand.New(rand.NewSource(seed)) //nolint:gosec // G404: seeded test input, not security-sensitive
@@ -206,18 +175,10 @@ func playRandomly(t *testing.T, gameMap *BaseMap, seed int64, tick time.Duration
 			}
 		}
 		clock.Advance(tick - keyAt)
-		tickObjects := objects
-		if giant && step%int(10*time.Second/tick) == 0 {
-			x, y, _ := player.Location()
-			tickObjects = append(slices.Clone(objects), game_objects.NewItemGameObject("i", constants.ItemKindGiant, x, y))
-		}
-		player.Handle(game_objects.NewGameEvent("r", game_objects.EventGameTick, nil, 1, nil), tickObjects)
+		player.Handle(game_objects.NewGameEvent("r", game_objects.EventGameTick, nil, 1, nil), objects)
 		check(step, "a tick")
-		if radius, _ := player.GetStateValue(constants.StateRadius); radius == constants.GiantRadiusPx {
-			giantTicks++
-		}
 	}
-	return dashes, kicks, giantTicks
+	return dashes, kicks
 }
 
 // A player that jumps up out of the room through a gap in the roof, steering toward a side

@@ -4,9 +4,8 @@
 # Champion 0 is a new network that starts by imitating the rule-based bot. Every champion
 # must beat the rule-based bot, in one life and first to 5 kills, and each must beat every
 # combination of the champions before it, over all the scenarios. Most of a run's matches are
-# first to 5 kills with respawns, an item drops every 3 seconds, and the rewards make items and
-# arrows matter without letting a bot stall or farm them. config/pipeline.yaml documents every
-# field.
+# first to 5 kills with respawns, and the rewards make arrows matter without letting a bot
+# stall or farm them. config/pipeline.yaml documents every field.
 #
 # A run steps 720 rooms, more than one game server holds: start 4 and give --url for each.
 #
@@ -14,7 +13,7 @@
 #       --url http://localhost:<port> --url http://localhost:<port> ... \
 #       --out checkpoints/mechanics
 
-recipe_version: 3
+recipe_version: 4
 
 difficulties:
   - name: hard
@@ -27,14 +26,11 @@ later_budget_decisions: 80000000 # the others: on a longer schedule the learning
 seed: 0
 
 scenarios:
-  item_drops: either
   sudden_death: either           # off in the kill-target rooms
   jump_pads: either
   spikes: either
   crumbling_platforms: either
 
-# The gate judges on live matches: its rooms drop items at the server's own 10 s, not at the
-# challenger's item_drop_interval_sec.
 gate:
   thresholds:
     rule_based: 0.80
@@ -90,10 +86,10 @@ challenger:
     kill_reward: 0.3
     win_reward: 1.0
   # The lineups that play first to `kills` with respawns: all but the previous champions'
-  # seat, the free-for-all with the most opponents and 2v2. A match pays a little for items
-  # and for the first arrows held, and costs a little for time and for arrows that land at
-  # the bot's own feet, so that neither stalling nor farming pays. The 120 s limit alone
-  # costs 3.0, and 40 items taken in it pay 0.8.
+  # seat, the free-for-all with the most opponents and 2v2. A match pays a little for
+  # the first arrows held, and costs a little for time and for arrows that land at the
+  # bot's own feet, so that neither stalling nor farming pays. The 120 s limit alone costs
+  # 3.0.
   kill_target:
     kills: 5
     max_episode_steps: 1500      # 120 s
@@ -102,12 +98,10 @@ challenger:
       death_penalty: -1.0
       win_reward: 1.0
       timestep_penalty: -0.002   # per 80 ms server step
-      item_pickup_reward: 0.02
       arrows_held_reward: 0.05   # for each of the first arrows_held_cap arrows held
       arrows_held_cap: 2
       self_landing_penalty: -0.02
       self_landing_radius_px: 60
-  item_drop_interval_sec: 3      # in every lineup's rooms with items; not in the gate's
   max_episode_steps: 750         # of the other lineups
   snapshot_interval: 10000000
   checkpoint_interval: 5000000

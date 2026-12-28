@@ -714,7 +714,7 @@ class TestTerminationTracker:
     def test_death_cause_follows_opponent_kills(
         self, new_opponent_kills: int | None, cause: str
     ) -> None:
-        """A death credited to an opponent (an arrow, or a blast) is an arrow; with
+        """A death credited to an opponent is an arrow; with
         the opponents' kills unknown, as callers before #423 pass, it stays one."""
         tracker = TerminationTracker(TerminationConfig.one_life(max_timesteps=750))
         tracker.update_from_stats(0, 1, 0, 0, new_opponent_kills=new_opponent_kills)

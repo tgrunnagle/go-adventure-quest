@@ -11,7 +11,7 @@ import (
 const deathCauseSpikes = "spikes"
 
 // TileGameObject is a cell of a map that does something to a player who touches it: a jump pad,
-// which throws it up, or spikes, which kill it. It is not solid, so players, arrows and items pass
+// which throws it up, or spikes, which kill it. It is not solid, so players and arrows pass
 // through it, and it never changes, so it goes out with the blocks, in full updates only. Its state
 // has the cell's top left corner, x and y, and its size, w and h, in px.
 type TileGameObject struct {
@@ -70,7 +70,7 @@ func (t *TileGameObject) touches(x, y, radius, inset float64) bool {
 // ResolveJumpPads throws up each living player that touches a jump pad and does not move up, at
 // JumpPadSpeedMetersPerSec. That counts as a landing: it gets its air moves back, and a dash
 // ends. It returns the players it threw and a jump_pad_used event for each throw, with the pad's
-// x and y. The room calls it right after ResolveBlackHoles, once every player has moved.
+// x and y. The room calls it once every player has moved.
 func ResolveJumpPads(roomID string, roomObjects []GameObject) ([]*PlayerGameObject, []*GameEvent) {
 	pads := tilesOfType(roomObjects, constants.ObjectTypeJumpPad)
 	if len(pads) == 0 {
@@ -87,7 +87,7 @@ func ResolveJumpPads(roomID string, roomObjects []GameObject) ([]*PlayerGameObje
 		if pad == nil {
 			continue
 		}
-		player.throwUp(constants.JumpPadSpeedMetersPerSec*constants.PxPerMeter, false)
+		player.throwUp(constants.JumpPadSpeedMetersPerSec * constants.PxPerMeter)
 		thrown = append(thrown, player)
 		events = append(events, NewGameEvent(roomID, EventJumpPadUsed, map[string]interface{}{
 			"objectID": player.GetID(),
@@ -99,8 +99,8 @@ func ResolveJumpPads(roomID string, roomObjects []GameObject) ([]*PlayerGameObje
 }
 
 // ResolveSpikes kills each living player that touches spikes, without SpikesInsetPx on each side
-// of their cell, unless a shield saves it. Nobody gets a kill for that. It returns the players it
-// changed and the events that raises. The room calls it after ResolveHotPotatoes, so that a player
+// of their cell. Nobody gets a kill for that. It returns the players it
+// changed and the events that raises. The room calls it after ResolveStomps, so that a player
 // who dies otherwise in the tick does not die in spikes too.
 func ResolveSpikes(roomID string, roomObjects []GameObject) ([]*PlayerGameObject, []*GameEvent) {
 	spikes := tilesOfType(roomObjects, constants.ObjectTypeSpikes)
@@ -114,10 +114,8 @@ func ResolveSpikes(roomID string, roomObjects []GameObject) ([]*PlayerGameObject
 		if !ok || player.firstTouched(spikes, constants.SpikesInsetPx) == nil {
 			continue
 		}
-		if _, deathEvents := player.dieAndDropArrow(roomID, "", deathCauseSpikes); len(deathEvents) > 0 {
-			changed = append(changed, player)
-			events = append(events, deathEvents...)
-		}
+		changed = append(changed, player)
+		events = append(events, player.dieAndDropArrow(roomID, "", deathCauseSpikes)...)
 	}
 	return changed, events
 }

@@ -12,7 +12,6 @@ what was copied.
 - Archery combat: charge your shots, catch arrows in flight, and stomp on other players
 - Dashes, double jumps and wall jumps
 - Eight maps, each with its own pixel-art theme. One has jump pads, spikes and a crumbling platform, and Cloud Castle is nearly all clouds that crumble underfoot and drift back
-- 16 items, from bomb arrows and black holes to low gravity; choose which ones drop
 - Matches to 3, 5 or 10 rounds, or free play, everyone for themselves or in two teams
 - Keyboard and mouse, or Xbox controller
 - Go game server that runs the simulation and sends real-time state over WebSockets
@@ -162,15 +161,13 @@ See [bot2/README.md](bot2/README.md) to install it and train bots, and
 - With sudden death, which you can turn on when you create a match, lava rises from the bottom of the room after 40 seconds and has covered it by 60. It kills who is below its surface, so get to high ground
 - The first to win the chosen number of rounds wins the match. In free play there are no rounds, and killed players come back after 5 seconds
 - In a match of two teams, orange and blue, the last team standing wins the round, and nobody can hurt a teammate. Who joins goes to the smaller team, and you can switch teams with T (View on a controller) before a round, between rounds and while the game master pauses, also to the bigger team. The game master also moves any player, bots included, to the other team with the "Switch team" buttons in the Teams section of the game page, as with T only outside the rounds. If a team leaves during a match, the other one wins it
-- The leader of a match wears a crown, and with teams the whole leading team does. If items drop, a player 2 or more wins behind whoever has the most starts each round with a shield, which saves you from one death, and with teams so does every player of a team that far behind
+- The leader of a match wears a crown, and with teams the whole leading team does.
 - Kill other players with an arrow, or by landing on them from above
 - You start each life with four arrows and can carry no more than that. Pick up arrows from the ground before they vanish after 15 seconds, or catch them in flight
 - Hold a shot longer for more power, but not too long, or it breaks
 - You have two moves in the air, each a jump or a dash, until you land. You can also kick off walls
 - On some maps, jump pads throw you up higher than a jump, and spikes kill you
 - Cracked platforms, and the clouds of Cloud Castle, crumble: once somebody stands on one it shakes, half a second later it is gone with every arrow that lay on it, and 5 seconds after that it is back
-- Items drop into the arena. Take one to find out what it does
-- In a match with items, you choose the next item while you are dead: three kinds show at the bottom of the screen, and the one with the most votes drops. Vote with 1, 2 or 3, or on a controller with left, up or right on the D-pad, and vote again to change your mind
 
 | Action | Keyboard and mouse | Xbox controller |
 |---|---|---|
@@ -183,4 +180,3 @@ See [bot2/README.md](bot2/README.md) to install it and train bots, and
 | Catch an arrow, or cancel a shot | Right click | LT or B |
 | Switch teams, outside a round in a match with teams | T | View |
 | Mute | M | |
-| Vote for the next item, while dead | 1, 2 or 3 | D-pad left, up or right |

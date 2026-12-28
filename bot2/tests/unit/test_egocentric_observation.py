@@ -10,13 +10,10 @@ import pytest
 
 from bot.controls import Controls, Move, Shoot
 from bot.models import (
-    ARROW_ITEM_KINDS,
-    ITEM_KINDS,
     ArrowState,
     BlockState,
     CrumbleState,
     GameState,
-    ItemState,
     LavaInfo,
     PlayerState,
     TileState,
@@ -24,7 +21,6 @@ from bot.models import (
 from bot.models.base import Point
 from bot.observation.egocentric import (
     ARROW_FEATURES,
-    ITEM_FEATURES,
     OWN_FEATURES,
     PLAYER_FEATURES,
     EgocentricObservationBuilder,
@@ -53,9 +49,6 @@ def make_player(
     dashing: bool = False,
     dash_cooldown_until: float | None = None,
     team: int | None = None,
-    item: str = "",
-    effects: dict[str, float] | None = None,
-    cloaked: bool = False,
 ) -> PlayerState:
     return PlayerState(
         id=player_id,
@@ -79,9 +72,6 @@ def make_player(
         dashing=dashing,
         dash_cooldown_until=dash_cooldown_until,
         team=team,
-        item=item,
-        effects=effects or {},
-        cloaked=cloaked,
     )
 
 
@@ -107,10 +97,6 @@ def make_arrow(
     dx: float,
     dy: float,
     owner: str | None,
-    *,
-    kind: str = "",
-    armed: bool = False,
-    reach: float = 0.0,
 ) -> ArrowState:
     return ArrowState(
         id=arrow_id,
@@ -121,14 +107,7 @@ def make_arrow(
         dy=dy,
         ag=False,
         owner_id=owner,
-        kind=kind,
-        armed=armed,
-        reach=reach,
     )
-
-
-def make_item(item_id: str, x: float, y: float, kind: str) -> ItemState:
-    return ItemState(id=item_id, objectType="item", x=x, y=y, kind=kind)
 
 
 def make_tile(tile_id: str, object_type: str, x: float, y: float) -> TileState:
@@ -180,8 +159,7 @@ class Layout:
         self.config = config
         self.players = config.own_size
         self.arrows = self.players + config.max_other_players * config.per_player_size
-        self.items = self.arrows + config.max_tracked_arrows * config.per_arrow_size
-        self.map = self.items + config.max_tracked_items * config.per_item_size
+        self.map = self.arrows + config.max_tracked_arrows * config.per_arrow_size
         self.hazards = self.map + config.map_size
 
     def own(self, obs: np.ndarray, name: str) -> float:
@@ -195,10 +173,6 @@ class Layout:
         start = self.arrows + slot * self.config.per_arrow_size
         return float(obs[start + ARROW_FEATURES.index(name)])
 
-    def item(self, obs: np.ndarray, slot: int, name: str) -> float:
-        start = self.items + slot * self.config.per_item_size
-        return float(obs[start + ITEM_FEATURES.index(name)])
-
     def patch(self, obs: np.ndarray) -> np.ndarray:
         n = self.config.patch_cells
         return obs[self.map : self.map + n * n].reshape(n, n)
@@ -211,7 +185,7 @@ class Layout:
 OLD_OWN_SIZE = 24
 OLD_PLAYER_SIZE = 19
 OLD_ARROW_SIZE = 10
-"""The sizes of the sections before items, hazards, lava, teams and cloaks."""
+"""The sizes of the sections before hazards, lava and teams."""
 
 
 def old_positions(layout: Layout) -> list[int]:
@@ -240,7 +214,7 @@ def enemy_positions(layout: Layout) -> list[int]:
 
 
 def old_view_state() -> GameState:
-    """A state with none of the new mechanics, whose views OLD_VIEWS records."""
+    """A state without hazards, lava or teams, whose views OLD_VIEWS records."""
     a = make_player(
         "A",
         200,
@@ -876,38 +850,29 @@ class TestEgocentricObservationConfig:
             len(OWN_FEATURES)
             + 3 * len(PLAYER_FEATURES)
             + 8 * len(ARROW_FEATURES)
-            + 2 * len(ITEM_FEATURES)
             + 2 * 11 * 11
         )
         smaller = EgocentricObservationConfig(
             max_other_players=1,
             max_tracked_arrows=2,
-            max_tracked_items=1,
             patch_cells=5,
         )
         assert smaller.total_size == (
-            len(OWN_FEATURES)
-            + len(PLAYER_FEATURES)
-            + 2 * len(ARROW_FEATURES)
-            + len(ITEM_FEATURES)
-            + 2 * 25
+            len(OWN_FEATURES) + len(PLAYER_FEATURES) + 2 * len(ARROW_FEATURES) + 2 * 25
         )
 
     def test_section_sizes(self) -> None:
-        assert len(OWN_FEATURES) == OLD_OWN_SIZE + len(ARROW_ITEM_KINDS) + 9
-        assert len(PLAYER_FEATURES) == OLD_PLAYER_SIZE + 8
-        assert len(ARROW_FEATURES) == OLD_ARROW_SIZE + len(ARROW_ITEM_KINDS) + 3
+        assert len(OWN_FEATURES) == OLD_OWN_SIZE + 2
+        assert len(PLAYER_FEATURES) == OLD_PLAYER_SIZE + 1
+        assert len(ARROW_FEATURES) == OLD_ARROW_SIZE + 1
         assert ARROW_FEATURES[-1] == "enemy"
-        assert len(ITEM_FEATURES) == 4 + len(ITEM_KINDS)
-        assert (len(ARROW_ITEM_KINDS), len(ITEM_KINDS)) == (9, 16)
-        for features in (OWN_FEATURES, PLAYER_FEATURES, ARROW_FEATURES, ITEM_FEATURES):
+        for features in (OWN_FEATURES, PLAYER_FEATURES, ARROW_FEATURES):
             assert len(set(features)) == len(features)
 
     def test_built_vector_matches_size(self) -> None:
         config = EgocentricObservationConfig(
             max_other_players=1,
             max_tracked_arrows=2,
-            max_tracked_items=1,
             patch_cells=5,
         )
         builder = EgocentricObservationBuilder(config)
@@ -1255,16 +1220,12 @@ class TestEgocentricObservation:
         )
 
     def test_size_and_bounds(self, builder: EgocentricObservationBuilder) -> None:
-        """AC1.1 (#459): 581 values in [-1, 1] for 1,000 random valid states with
-        items, effects, hazards, lava, teams and cloaks, and zeros in every slot
-        that nothing fills."""
+        """AC1.1 (#459): 416 values in [-1, 1] for 1,000 random valid states with
+        hazards, lava and teams, and zeros in every slot that nothing fills."""
         config = EgocentricObservationConfig()
-        assert config.total_size == 581
+        assert config.total_size == 416
         layout = Layout(config)
         rng = random.Random(123)  # noqa: S311  seeded test data, not security-sensitive
-
-        def maybe_until(now_ms: float) -> float:
-            return rng.choice([0.0, now_ms + rng.uniform(-20000, 20000)])
 
         for n in range(1000):
             now_ms = rng.uniform(0, 1e7)
@@ -1295,22 +1256,6 @@ class TestEgocentricObservation:
                         [None, 0.0, now_ms + rng.uniform(-5000, 5000)]
                     ),
                     team=rng.choice([None, 1, 2]),
-                    item=rng.choice(["", *ARROW_ITEM_KINDS, "unknown"]),
-                    effects={
-                        kind: maybe_until(now_ms)
-                        for kind in rng.sample(
-                            [
-                                "shield",
-                                "boots",
-                                "magnet",
-                                "cloak",
-                                "giant",
-                                "hotpotato",
-                            ],
-                            rng.randint(0, 6),
-                        )
-                    },
-                    cloaked=rng.random() < 0.2,
                 )
                 for i in range(rng.randint(1, 6))
             ]
@@ -1322,9 +1267,6 @@ class TestEgocentricObservation:
                     rng.uniform(-3000, 3000),
                     rng.uniform(-3000, 3000),
                     rng.choice([None, "p0", "p1"]),
-                    kind=rng.choice(["", *ARROW_ITEM_KINDS]),
-                    armed=rng.random() < 0.2,
-                    reach=rng.choice([0.0, 200.0, rng.uniform(0, 500)]),
                 )
                 for i in range(rng.randint(0, 12))
             ]
@@ -1340,15 +1282,6 @@ class TestEgocentricObservation:
                         y0 + rng.uniform(1, 300),
                     )
                 )
-            items = [
-                make_item(
-                    f"s{n}-i{i}",
-                    rng.uniform(0, ROOM),
-                    rng.uniform(0, ROOM),
-                    rng.choice(ITEM_KINDS),
-                )
-                for i in range(rng.randint(0, 4))
-            ]
             tiles = [
                 make_tile(
                     f"s{n}-t{i}",
@@ -1386,13 +1319,9 @@ class TestEgocentricObservation:
                 players,
                 arrows,
                 blocks,
-                items={i.id: i for i in items},
                 jump_pads={t.id: t for t in tiles if t.object_type == "jump_pad"},
                 spikes={t.id: t for t in tiles if t.object_type == "spikes"},
                 crumbles={c.id: c for c in crumbles},
-                room_effects=rng.choice(
-                    [{}, {"lowgravity": now_ms + rng.uniform(-20000, 20000)}]
-                ),
                 lava=lava,
                 disabled_features=rng.sample(
                     ["jump_pads", "spikes", "crumbling_platforms"], rng.randint(0, 3)
@@ -1400,7 +1329,7 @@ class TestEgocentricObservation:
             )
             viewer = rng.choice(players).id
             obs = builder.build(state, viewer, now_ms, previous)
-            assert obs.shape == (581,)
+            assert obs.shape == (416,)
             assert np.isfinite(obs).all()
             assert obs.min() >= -1.0
             assert obs.max() <= 1.0
@@ -1409,17 +1338,13 @@ class TestEgocentricObservation:
             assert not obs[rest : layout.arrows].any()
             filled = min(len(arrows), config.max_tracked_arrows)
             rest = layout.arrows + filled * config.per_arrow_size
-            assert not obs[rest : layout.items].any()
-            filled = min(len(items), config.max_tracked_items)
-            rest = layout.items + filled * config.per_item_size
             assert not obs[rest : layout.map].any()
 
     @pytest.mark.parametrize("viewer", ["A", "B"])
     def test_old_features_unchanged(
         self, builder: EgocentricObservationBuilder, layout: Layout, viewer: str
     ) -> None:
-        """AC1.2: without items, effects, hazards, lava, teams or cloaks, the old
-        values are where the old features are now, and every new value is 0 but
+        """AC1.2: without hazards, lava or teams, the old values are where the old features are now, and every new value is 0 but
         `enemy` (#459 AC1.4), which marks every arrow but the viewer's own."""
         obs = builder.build(
             old_view_state(), viewer, OLD_VIEW_NOW_MS, OLD_VIEW_CONTROLS
@@ -1445,100 +1370,45 @@ class TestEgocentricObservation:
     def test_new_features(
         self, builder: EgocentricObservationBuilder, layout: Layout
     ) -> None:
-        """AC1.3: an item held, a shield, boots, a teammate, an armed mine, an item
-        to the right, spikes beside the player and lava below set their values."""
-        now_ms = 10_000.0
+        """AC1.3: a teammate, an enemy's arrow, spikes beside the player and lava
+        below set their values."""
         me = make_player(
             "me",
             410,
             410,
             team=1,
-            item="bomb",
-            effects={"shield": 0.0, "boots": now_ms + 4000},
         )
-        mate = make_player("mate", 410, 300, team=1, item="mine", cloaked=True)
+        mate = make_player("mate", 410, 300, team=1)
         enemy = make_player("enemy", 410, 100, team=2)
-        mine = make_arrow("mine", 300, 410, 0.0, 0.0, "enemy", kind="mine", armed=True)
-        item = make_item("item", 510, 410, "magnet")
+        arrows = [
+            make_arrow("theirs", 300, 410, 0.0, 0.0, "enemy"),
+            make_arrow("mates", 210, 410, 0.0, 0.0, "mate"),
+        ]
         spikes = make_tile("spikes", "spikes", 450, 400)
         lava = LavaInfo(startMs=0, endMs=1, fromY=640, toY=610)
         state = make_state(
             [me, mate, enemy],
-            [mine],
-            items={"item": item},
+            arrows,
             spikes={"spikes": spikes},
             lava=lava,
         )
-        obs = builder.build(state, "me", now_ms)
+        obs = builder.build(state, "me", 10_000.0)
 
-        for kind in ARROW_ITEM_KINDS:
-            assert layout.own(obs, f"item_{kind}") == float(kind == "bomb"), kind
-        assert layout.own(obs, "shield") == 1.0
-        assert layout.own(obs, "boots") == pytest.approx(0.5)
-        for name in ("magnet", "cloak", "giant", "hotpotato", "low_gravity"):
-            assert layout.own(obs, name) == 0.0, name
         assert layout.own(obs, "lava_active") == 1.0
         assert layout.own(obs, "lava_rel_y") == pytest.approx(200 / ROOM)
 
-        # The nearer player is the teammate, cloaked and holding an item.
+        # The nearer player is the teammate, the nearer arrow the enemy's.
         assert layout.player(obs, 0, "teammate") == 1.0
-        assert layout.player(obs, 0, "cloaked") == 1.0
-        assert layout.player(obs, 0, "has_item") == 1.0
         assert layout.player(obs, 1, "teammate") == 0.0
-        assert layout.player(obs, 1, "cloaked") == 0.0
-        assert layout.player(obs, 1, "has_item") == 0.0
-
-        for kind in ARROW_ITEM_KINDS:
-            assert layout.arrow(obs, 0, f"kind_{kind}") == float(kind == "mine"), kind
-        assert layout.arrow(obs, 0, "armed") == 1.0
-        assert layout.arrow(obs, 0, "reach") == 0.0
-
-        assert layout.item(obs, 0, "present") == 1.0
-        assert layout.item(obs, 0, "rel_x") == pytest.approx(100 / ROOM)
-        assert layout.item(obs, 0, "rel_y") == 0.0
-        assert layout.item(obs, 0, "distance") == pytest.approx(
-            100 / math.hypot(ROOM, ROOM)
-        )
-        for kind in ITEM_KINDS:
-            assert layout.item(obs, 0, f"kind_{kind}") == float(kind == "magnet"), kind
-        assert layout.item(obs, 1, "present") == 0.0
+        assert layout.arrow(obs, 0, "enemy") == 1.0
+        assert layout.arrow(obs, 1, "present") == 1.0
+        assert layout.arrow(obs, 1, "enemy") == 0.0
 
         hazards = layout.hazards_patch(obs)
         centre = builder.config.patch_cells // 2
         assert hazards[centre, centre + 1] == 1.0
         hazards[centre, centre + 1] = 0.0
         assert not hazards.any()
-
-    def test_opponent_effects_and_reach(
-        self, builder: EgocentricObservationBuilder, layout: Layout
-    ) -> None:
-        """Another player's shield and effects show as in its own view, and a
-        black hole's reach as a fraction of the full reach."""
-        now_ms = 10_000.0
-        effects = {
-            "shield": 0.0,
-            "boots": now_ms + 2000,
-            "magnet": now_ms + 2500,
-            "giant": now_ms + 6000,
-            "hotpotato": now_ms + 1500,
-        }
-        opponent = make_player("op", 500, 400, effects=effects)
-        hole = make_arrow("hole", 420, 400, 0.0, 0.0, "op", kind="blackhole", reach=100)
-        state = make_state([make_player("me", 400, 400), opponent], [hole])
-        seen = builder.build(state, "me", now_ms)
-        own = builder.build(state, "op", now_ms)
-        expected = {
-            "shield": 1.0,
-            "boots": 0.25,
-            "magnet": 0.5,
-            "giant": 0.75,
-            "hotpotato": 0.25,
-        }
-        for name, value in expected.items():
-            assert layout.player(seen, 0, name) == pytest.approx(value), name
-            assert layout.own(own, name) == pytest.approx(value), name
-        assert layout.arrow(seen, 0, "kind_blackhole") == 1.0
-        assert layout.arrow(seen, 0, "reach") == pytest.approx(0.5)
 
     def test_no_teammate_without_teams(
         self, builder: EgocentricObservationBuilder, layout: Layout
@@ -1549,24 +1419,6 @@ class TestEgocentricObservation:
             [make_player("me", 400, 400, team=1), make_player("op", 500, 400)]
         )
         assert layout.player(builder.build(state, "me", 0.0), 0, "teammate") == 0.0
-
-    @pytest.mark.parametrize(
-        ("until", "now_ms", "left"),
-        [(9000.0, 1000.0, 1.0), (9000.0, 5000.0, 0.5), (9000.0, 9500.0, 0.0)],
-    )
-    def test_low_gravity(
-        self,
-        builder: EgocentricObservationBuilder,
-        layout: Layout,
-        until: float,
-        now_ms: float,
-        left: float,
-    ) -> None:
-        state = make_state(
-            [make_player("me", 400, 400)], room_effects={"lowgravity": until}
-        )
-        obs = builder.build(state, "me", now_ms)
-        assert layout.own(obs, "low_gravity") == pytest.approx(left)
 
     @pytest.mark.parametrize(
         ("now_ms", "active", "rel_y"),
@@ -1590,21 +1442,6 @@ class TestEgocentricObservation:
         obs = builder.build(state, "me", now_ms)
         assert layout.own(obs, "lava_active") == active
         assert layout.own(obs, "lava_rel_y") == pytest.approx(rel_y)
-
-    def test_items_nearest_first(
-        self, builder: EgocentricObservationBuilder, layout: Layout
-    ) -> None:
-        """Items take the slots nearest first, by the wrapped distance."""
-        items = {
-            "far": make_item("far", 400, 100, "bomb"),
-            "near": make_item("near", 400, 450, "shield"),
-            "across": make_item("across", 790, 400, "lowgravity"),
-        }
-        state = make_state([make_player("me", 20, 400)], items=items)
-        obs = builder.build(state, "me", 0.0)
-        assert layout.item(obs, 0, "kind_lowgravity") == 1.0
-        assert layout.item(obs, 0, "rel_x") == pytest.approx(-110 / ROOM)
-        assert layout.item(obs, 1, "kind_shield") == 1.0
 
     def test_hazard_patch(
         self, builder: EgocentricObservationBuilder, layout: Layout

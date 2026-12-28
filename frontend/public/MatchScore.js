@@ -102,5 +102,4 @@ export function drawMatchScore(canvasCtx, match, centerX, top) {
         canvasCtx.fillStyle = color;
         canvasCtx.fillText(text, centerX, middle);
     });
-    return top + height;
 }

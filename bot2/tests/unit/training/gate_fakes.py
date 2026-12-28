@@ -58,7 +58,6 @@ def scripted_evaluation(rooms: list[list[Scenario]], win: bool) -> PolicyEvaluat
             evaluation.shots.append(1)
             evaluation.dashes.append(0)
             evaluation.arrow_pickups.append(0)
-            evaluation.item_pickups.append(0)
             evaluation.scenarios.append(scenario.as_info())
     return evaluation
 

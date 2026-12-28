@@ -1,6 +1,6 @@
 import {
   advancedOptions, applyAdvancedOptions, cancelAdvancedOptions, closeAdvancedOptions, createGame, expect, expectInGame,
-  expectOnGround, expectPlayerMoves, expectPlaying, expectShown, fillJoinForm, heldArrowsAndItems, heldMap, heldPlayers, heldRoom,
+  expectOnGround, expectPlayerMoves, expectPlaying, expectShown, fillJoinForm, heldArrows, heldMap, heldPlayers, heldRoom,
   OPEN_MAP_TYPE, openRoomSettings, shoot, startOneRoundMatch, startTwoPlayerGame, submitJoinForm, test,
 } from './game.js';
 
@@ -148,7 +148,7 @@ test('an OK the server refuses keeps the window open with its error and the draf
 });
 
 test('the game master renames the room during a round, both headings change at once, and a player that joins later gets the new name', async ({ newPlayerPage }) => {
-  const { alice, bob } = await startTwoPlayerGame(newPlayerPage, { firstTo: '3 rounds', items: 'No items' });
+  const { alice, bob } = await startTwoPlayerGame(newPlayerPage, { firstTo: '3 rounds' });
   for (const page of [alice, bob]) await expect(roomHeading(page, 'Browser test')).toBeVisible();
   await expectPlaying(alice);
 
@@ -194,7 +194,7 @@ test('the game master renames the room during a round, both headings change at o
 });
 
 test('in free play the game master changes the map, and both see it at once, with everyone alive and nothing from the old map', async ({ newPlayerPage }) => {
-  const { alice, bob } = await startTwoPlayerGame(newPlayerPage, { mapType: OPEN_MAP_TYPE, firstTo: 'Free play (no rounds)', items: 'No items' });
+  const { alice, bob } = await startTwoPlayerGame(newPlayerPage, { mapType: OPEN_MAP_TYPE, firstTo: 'Free play (no rounds)' });
   const pages = [alice, bob];
   const first = await heldMap(alice);
   // Bob can spawn above Alice and kill her by landing on her. He walks out from under the spawn
@@ -216,7 +216,7 @@ test('in free play the game master changes the map, and both see it at once, wit
     await expect.poll(async () => (await heldMap(page)).blocks, { timeout: 2_000 }).not.toEqual(first.blocks);
     await expect.poll(async () => (await heldPlayers(page)).map(({ name, dead }) => ({ name, dead })), { timeout: 2_000 })
       .toEqual([{ name: 'Alice', dead: false }, { name: 'Bob', dead: false }]);
-    expect(await heldArrowsAndItems(page)).toBe(0);
+    expect(await heldArrows(page)).toBe(0);
     // The map is no setting
     expect((await heldRoom(page)).settings.mapType).toBeUndefined();
   }

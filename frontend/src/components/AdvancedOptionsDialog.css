@@ -1,4 +1,4 @@
-/* Framed like the window of items, over the page */
+/* Framed like a panel, over the page */
 .advanced-dialog {
   box-sizing: border-box;
   width: min(48rem, calc(100vw - 2rem));

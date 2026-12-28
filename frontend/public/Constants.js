@@ -38,14 +38,12 @@ export class Constants {
     static PLAYER_SIDE_MIN_COS = 0.1; // an aim closer to vertical keeps the last side
     static PLAYER_BOW_ANGLES = 32; // directions the bow is drawn at
 
-    // Radius of a player of the normal size, the server's PlayerRadius, which its sprites are drawn
-    // for. A giant's are bigger, as its rad is.
+    // Radius of a player, the server's PlayerRadius, which its sprites are drawn for
     static PLAYER_RADIUS_PX = 20;
 
     // Air moves (jumps and dashes) a player can make before it lands or kicks off a wall.
     // Mirrors the server's PlayerMaxJumps. One that used them all is committed: it cannot steer.
     static PLAYER_MAX_AIR_MOVES = 2;
-    static BOOTS_AIR_MOVES = 3; // with feather boots, the server's FeatherBootsAirMoves
 
     // Fading copies a dashing player leaves behind
     static DASH_TRAIL_COPIES = 3;
@@ -123,111 +121,6 @@ export class Constants {
     static CATCH_FLASH_MAX_RADIUS_PX = 32;
     static CATCH_FLASH_COLOR = '#f1c40f';
 
-    // Items, and what a bomb, a shield, a swap arrow, a mine, a blink arrow, a black hole, a recall
-    // arrow, feather boots, a magnet, a cloak, a giant, a hot potato and the low gravity do
-    static ITEM_BOB_PX = 3; // up and down from its place
-    static ITEM_BOB_HZ = 0.8;
-    static BOMB_PLAIN_COLOR = '#2b2233';
-    static BOMB_PLAIN_FUSE_COLOR = '#d64545';
-    static BOUNCY_PLAIN_COLOR = '#2fae66'; // of the item and of an arrow with its power
-    static BOUNCY_PLAIN_BAND_COLOR = '#f4f1e6';
-    static SPLIT_PLAIN_COLOR = '#f08c2e'; // of the item and of an arrow with its power
-    static GHOST_PLAIN_COLOR = '#b9c4ee'; // of the item and of an arrow with its power
-    static GHOST_PLAIN_RIM_COLOR = '#2b2233';
-    static GHOST_ARROW_ALPHA = 0.5;
-    static BLACK_HOLE_PLAIN_COLOR = '#9b5de5'; // of the item, of an arrow with its power, and of the swirl of an open hole
-    static BLACK_HOLE_CORE_COLOR = '#0c0812';
-    static BLACK_HOLE_CORE_RADIUS_PX = 12;
-    static BLACK_HOLE_REACH_COLOR = 'rgba(155, 93, 229, 0.8)'; // of the ring at the edge of an open hole's reach
-    static BLACK_HOLE_REACH_FILL_COLOR = 'rgba(12, 8, 18, 0.18)'; // of the area inside it
-    static BLACK_HOLE_REACH_LINE_WIDTH = 2;
-    static BLACK_HOLE_SWIRL_HZ = 0.75; // turns per second of the swirl around the core
-    static RECALL_COLOR = '#94d82d'; // of the item, of an arrow with its power, and of the mark on a landed one
-    static RECALL_MARK_RADIUS_PX = 9; // of that mark
-    static UNKNOWN_ITEM_COLOR = '#f5f0e1'; // of a kind this client does not know
-    static UNKNOWN_ITEM_RIM_COLOR = '#2b2233';
-    static SPECIAL_ARROW_PLAIN_COLOR = '#ffd23e';
-    static SHIELD_PLAIN_COLOR = '#3b7fc4';
-    static SHIELD_PLAIN_RIM_COLOR = '#ffd23e';
-    static SHIELD_BUBBLE_OFFSET_PX = 14; // outside the player radius
-    static SHIELD_BUBBLE_LINE_WIDTH = 2;
-    static SHIELD_BUBBLE_COLOR = '#3b7fc4';
-    static SHIELD_BUBBLE_FILL_COLOR = 'rgba(143, 208, 242, 0.3)';
-    static SHIELD_POP_TIME_SEC = 0.3;
-    static SHIELD_POP_MIN_RADIUS_PX = 34; // the bubble around a player
-    static SHIELD_POP_MAX_RADIUS_PX = 60;
-    static MINE_PLAIN_COLOR = '#4a5264';
-    static MINE_PLAIN_STRIPE_COLOR = '#ffd23e';
-    static MINE_LIGHT_RADIUS_PX = 4;
-    static MINE_LIGHT_COLOR = '#ff2d2d';
-    static MINE_LIGHT_OFF_COLOR = '#5c1f2a';
-    static MINE_LIGHT_RIM_COLOR = '#2b2233';
-    static MINE_BLINK_MS = 250; // time an armed mine's light stays on, and then off
-    static EXPLOSION_TIME_SEC = 0.3;
-    static EXPLOSION_GROW_SEC = 0.12; // time until the ring has its full size
-    static EXPLOSION_LINE_WIDTH = 5;
-    static EXPLOSION_COLOR = '#e8590c';
-    static EXPLOSION_FILL_ALPHA = 0.3; // of the area inside the ring, relative to the ring
-    static SWAP_COLOR = '#22b8cf';
-    static SWAP_BACK_COLOR = '#9b5de5'; // of the arrow that points back
-    static SWAP_RING_TIME_SEC = 0.4;
-    static SWAP_RING_MIN_RADIUS_PX = 20;
-    static SWAP_RING_MAX_RADIUS_PX = 56;
-    static BLINK_COLOR = '#e64980'; // of the item, of an arrow with its power and of a puff
-    static BLINK_PUFF_TIME_SEC = 0.4;
-    static BLINK_PUFF_CLOUDS = 6; // around the place
-    static BLINK_PUFF_CLOUD_RADIUS_PX = 12; // of each, when the puff starts
-    static BLINK_PUFF_SPREAD_PX = 34; // how far from the place they drift
-    static LOW_GRAVITY_PLAIN_COLOR = '#fff3c4'; // of the moon that is the item
-    static LOW_GRAVITY_PLAIN_CRATER_COLOR = '#cdb06e';
-    static LOW_GRAVITY_TINT_COLOR = 'rgba(70, 50, 140, 0.25)'; // over the backdrop and the blocks while it lasts
-    static BOOTS_TIME_SEC = 8; // the server's FeatherBootsDurationSec
-    static BOOTS_PLAIN_COLOR = '#a9682f';
-    static BOOTS_RIM_COLOR = '#2b2233';
-    static BOOTS_WING_COLOR = '#f4f1e6'; // of the item, and of those at the feet of a player
-    static BOOTS_TIME_COLOR = '#8fd0f2'; // of the bar with the time left
-    static MAGNET_TIME_SEC = 5; // the server's MagnetDurationSec
-    static MAGNET_COLOR = '#d64545'; // of the item, of the arcs around a player, and of the bar with the time left
-    static MAGNET_POLE_COLOR = '#f4f1e6'; // of the tips of the item
-    static MAGNET_ARC_OFFSETS_PX = [18, 24]; // outside the player radius, and a shield's bubble
-    static MAGNET_ARC_HALF_RAD = 0.45; // how far each arc reaches to both sides of its middle
-    static MAGNET_ARC_LINE_WIDTH = 3;
-    static CLOAK_TIME_SEC = 6; // the server's CloakDurationSec
-    static CLOAK_PLAIN_COLOR = '#4c5fa8';
-    static CLOAK_RIM_COLOR = '#2b2233';
-    static CLOAK_TIME_COLOR = '#8fa0e0'; // of the bar with the time left
-    static CLOAK_WEARER_ALPHA = 0.5; // of a cloaked player, for itself and for spectators
-    static CLOAK_SHIMMER_ALPHA = 0.6; // of the outline that other players see, when it starts to fade
-    static CLOAK_SHIMMER_FADE_MS = 800; // less than the second from one to the next
-    static CLOAK_SHIMMER_COLOR = '#ffffff';
-    static CLOAK_SHIMMER_RIM_COLOR = '#2b2233';
-    static CLOAK_SHIMMER_LINE_WIDTH = 2;
-    static GIANT_TIME_SEC = 8; // the server's GiantDurationSec
-    static GIANT_COLOR = '#f2b632'; // of the cap of the mushroom that is the item, and of the bar with the time left
-    static GIANT_PLAIN_STEM_COLOR = '#f4e3c1';
-    static GIANT_PLAIN_RIM_COLOR = '#2b2233';
-    static HOT_POTATO_TIME_SEC = 6; // the server's HotPotatoFuseSec
-    static HOT_POTATO_FIRST_TICKS_PER_SEC = 2; // of the fuse when it is lit; from then on it ticks faster and faster
-    static HOT_POTATO_LAST_TICKS_PER_SEC = 10; // when it ends
-    static HOT_POTATO_PRESENT_COLOR = '#d64545'; // of the item, which looks like a present
-    static HOT_POTATO_RIBBON_COLOR = '#ffd23e';
-    static HOT_POTATO_STICK_COLOR = '#e0322b'; // of the dynamite that its holder has, until the sprites are loaded
-    static HOT_POTATO_FACE_COLOR = '#fff8e1'; // of the watch on the dynamite
-    static HOT_POTATO_RIM_COLOR = '#2b2233';
-    static HOT_POTATO_RADIUS_PX = 12; // half the width of that dynamite
-    static HOT_POTATO_GLOW_COLOR = '#ff2d2d'; // around the holder, and of the bar with the time left
-    static HOT_POTATO_GLOW_OFFSET_PX = 12; // outside the player radius
-    static HOT_POTATO_GLOW_MIN_ALPHA = 0.15; // when the fuse is lit
-    static HOT_POTATO_GLOW_MAX_ALPHA = 0.4; // when it ends
-
-    // Bars under the current player, one for each item with a time limit that acts on it,
-    // which shrink with the time left
-    static EFFECT_BAR_OFFSET_PX = 6; // outside the player radius
-    static EFFECT_BAR_WIDTH_PX = 40;
-    static EFFECT_BAR_HEIGHT_PX = 4;
-    static EFFECT_BAR_GAP_PX = 3; // between two
-    static EFFECT_BAR_TRACK_COLOR = 'rgba(0, 0, 0, 0.55)';
-
     // Sending the current player's aim to the server
     static AIM_SEND_INTERVAL_MS = 50; // minimum time between sends
     static AIM_SEND_TOLERANCE_RAD = 0.01; // difference from the server's aim that is not sent
@@ -284,25 +177,6 @@ export class Constants {
     static COUNTDOWN_COLOR = '#FFFFFF';
     static COUNTDOWN_OUTLINE_COLOR = '#2b2233';
     static COUNTDOWN_OUTLINE_WIDTH = 12;
-
-    // Banners of the room effects, such as the low gravity, in a row at the top centre, below
-    // the score of a match (see RoomEffects.js)
-    static ROOM_EFFECT_FONT = '20px VT323, Arial';
-    static ROOM_EFFECT_TEXT_COLOR = '#FFFFFF';
-    static ROOM_EFFECT_BG_COLOR = 'rgba(0, 0, 0, 0.7)';
-    static ROOM_EFFECT_PADDING_PX = 6;
-    static ROOM_EFFECT_HEIGHT_PX = 32; // the item's icon, at the art scale, fits in it
-    static ROOM_EFFECT_GAP_PX = 6; // between the icon and the text, and between banners
-    static ITEM_VOTE_TITLE = 'Next item';
-    static ITEM_VOTE_FONT = '20px VT323, Arial';
-    static ITEM_VOTE_TEXT_COLOR = '#FFFFFF';
-    static ITEM_VOTE_BG_COLOR = 'rgba(0, 0, 0, 0.7)';
-    static ITEM_VOTE_SLOT_PX = 48; // each way, for a candidate's icon and the number of its key
-    static ITEM_VOTE_ICON_PX = 32; // the item's icon, at the art scale, fits in it
-    static ITEM_VOTE_GAP_PX = 8; // between two candidates, and between the row and its title
-    static ITEM_VOTE_KEY_INSET_PX = 3; // of the number from the top left corner of its slot
-    static ITEM_VOTE_CHOSEN_COLOR = '#ffd23e';
-    static ITEM_VOTE_CHOSEN_LINE_WIDTH = 3;
 
     // Jump pads and spikes, cells of a map (see game_objects/TileGameObject.js)
     static JUMP_PAD_OPEN_MS = 250; // how long a pad that threw somebody stays open

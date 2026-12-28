@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from bot.models import ITEM_KINDS, RoomSettings
+from bot.models import RoomSettings
 from bot.models.room_settings import ROOM_SETTING_FIELDS, STEPPED_ROOM_FEATURES
 from bot.training.lineups.spec import LineupSpec
 from bot.training.orchestrator_config import TrainingGameConfig
@@ -45,17 +45,11 @@ class TestRoomSettingsCreateFields:
 
     def test_every_setting(self) -> None:
         settings = RoomSettings(
-            item_drops=True,
-            item_kinds=["bomb", "shield"],
-            item_drop_interval_sec=2,
             sudden_death=True,
             lava_delay_sec=0,
             disabled_features=["spikes", "jump_pads"],
         )
         assert settings.create_fields() == {
-            "itemDrops": True,
-            "itemKinds": ["bomb", "shield"],
-            "itemDropIntervalSec": 2,
             "suddenDeath": True,
             "lavaDelaySec": 0,
             "disabledFeatures": ["spikes", "jump_pads"],
@@ -65,15 +59,12 @@ class TestRoomSettingsCreateFields:
         assert RoomSettings().describe() == "maps default"
         settings = RoomSettings(
             map_types=["foundry", "default"],
-            item_drops=True,
-            item_drop_interval_sec=2,
             sudden_death=True,
             lava_delay_sec=10,
             disabled_features=["spikes"],
         )
         assert settings.describe() == (
-            "maps foundry, default; item drops (every kind) every 2 s; "
-            "sudden death after 10 s; off: spikes"
+            "maps foundry, default; sudden death after 10 s; off: spikes"
         )
 
 
@@ -90,37 +81,6 @@ class TestRoomSettingsValidation:
             ),
             ({"map_types": []}, "map_types", "at least 1 item"),
             ({"map_type": ""}, "map_type", "at least 1 character"),
-            ({"item_kinds": ["bomb"]}, "item_kinds", "needs item_drops"),
-            (
-                {"item_drops": True, "item_kinds": []},
-                "item_kinds",
-                "at least 1 item",
-            ),
-            (
-                {"item_drops": True, "item_kinds": ["sword"]},
-                "item_kinds",
-                "'sword' is not an item kind",
-            ),
-            (
-                {"item_drops": True, "item_kinds": ["bomb", "bomb"]},
-                "item_kinds",
-                "bomb listed more than once",
-            ),
-            (
-                {"item_drop_interval_sec": 5},
-                "item_drop_interval_sec",
-                "needs item_drops",
-            ),
-            (
-                {"item_drops": True, "item_drop_interval_sec": 0},
-                "item_drop_interval_sec",
-                "greater than or equal to 1",
-            ),
-            (
-                {"item_drops": True, "item_drop_interval_sec": 61},
-                "item_drop_interval_sec",
-                "less than or equal to 60",
-            ),
             ({"lava_delay_sec": 5}, "lava_delay_sec", "needs sudden_death"),
             (
                 {"sudden_death": True, "lava_delay_sec": -1},
@@ -154,8 +114,6 @@ class TestRoomSettingsValidation:
     @pytest.mark.parametrize(
         "values",
         [
-            {"item_drops": True, "item_kinds": list(ITEM_KINDS)},
-            {"item_drops": True, "item_drop_interval_sec": 60},
             {"sudden_death": True, "lava_delay_sec": 0},
             {"sudden_death": True, "lava_delay_sec": 60},
             {"disabled_features": list(STEPPED_ROOM_FEATURES)},
@@ -167,8 +125,6 @@ class TestRoomSettingsValidation:
     def test_round_trip(self) -> None:
         settings = RoomSettings(
             map_types=["foundry", "default"],
-            item_drops=True,
-            item_kinds=["mine"],
             sudden_death=True,
             lava_delay_sec=0,
             disabled_features=["crumbling_platforms"],

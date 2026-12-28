@@ -189,33 +189,25 @@ func TestSpikes_Kill(t *testing.T) {
 	for _, tt := range []struct {
 		name  string
 		x, y  float64
-		setUp func(t *testing.T, room *GameRoom, clock *simclock.ManualClock, player *game_objects.PlayerGameObject)
+		setUp func(t *testing.T, room *GameRoom, player *game_objects.PlayerGameObject)
 	}{
 		{
 			name: "walking", x: 300, y: groundY,
-			setUp: func(t *testing.T, room *GameRoom, _ *simclock.ManualClock, _ *game_objects.PlayerGameObject) {
+			setUp: func(t *testing.T, room *GameRoom, _ *game_objects.PlayerGameObject) {
 				t.Helper()
 				pressKey(room, "player", "D")
 			},
 		},
 		{
 			name: "falling", x: 350, y: 300,
-			setUp: func(*testing.T, *GameRoom, *simclock.ManualClock, *game_objects.PlayerGameObject) {},
+			setUp: func(*testing.T, *GameRoom, *game_objects.PlayerGameObject) {},
 		},
 		{
 			name: "dashing", x: 300, y: groundY,
-			setUp: func(t *testing.T, room *GameRoom, _ *simclock.ManualClock, _ *game_objects.PlayerGameObject) {
+			setUp: func(t *testing.T, room *GameRoom, _ *game_objects.PlayerGameObject) {
 				t.Helper()
 				pressKey(room, "player", "D")
 				pressKey(room, "player", "SPACE")
-			},
-		},
-		{
-			// The hole lies at (openX, bombLandY), and the spikes between it and the player
-			name: "pulled by a black hole", x: besideHole(-150), y: groundY,
-			setUp: func(t *testing.T, room *GameRoom, clock *simclock.ManualClock, _ *game_objects.PlayerGameObject) {
-				t.Helper()
-				landHole(t, room, clock)
 			},
 		},
 	} {
@@ -224,7 +216,7 @@ func TestSpikes_Kill(t *testing.T) {
 			recorder := &siemRecorder{}
 			room, clock, player := tileRoom(t, tt.x, tt.y, withSIEMEvents(newSIEMEvents(recorder.provider())))
 			addSpikes(room, "spikes", 340, groundY)
-			tt.setUp(t, room, clock, player)
+			tt.setUp(t, room, player)
 			recorder.take()
 			flyingBefore, landedBefore := usableArrows(room)
 
@@ -249,7 +241,7 @@ func TestSpikes_Kill(t *testing.T) {
 	}
 }
 
-func TestSpikes_EdgeAndShield(t *testing.T) {
+func TestSpikes_Edge(t *testing.T) {
 	t.Parallel()
 	// The spikes' cell is from x=340 to 360 on the ground, and kills without 4 px on each side
 	for _, tt := range []struct {
@@ -278,37 +270,6 @@ func TestSpikes_EdgeAndShield(t *testing.T) {
 		})
 	}
 
-	t.Run("a shield saves once", func(t *testing.T) {
-		t.Parallel()
-		room, clock, player := tileRoom(t, 200, groundY)
-		room.addObject(game_objects.NewItemGameObject("shield", constants.ItemKindShield, 200, groundY))
-		tickUpdate(t, room, clock)
-		assertShield(t, room, "player", true)
-		addSpikes(room, "spikes", 340, groundY)
-		placePlayer(room, player, 350, groundY)
-
-		update := tickUpdate(t, room, clock)
-		if len(popsIn(update)) != 1 || len(deathEventsOf(update)) != 0 {
-			t.Fatalf("pops %v and deaths %v, want the shield to pop and no death", popsIn(update), deathEventsOf(update))
-		}
-		poppedAt := clock.Now()
-		for {
-			update = tickUpdate(t, room, clock)
-			if len(popsIn(update)) != 0 {
-				t.Fatal("the shield popped again")
-			}
-			if len(deathEventsOf(update)) > 0 {
-				break
-			}
-			if clock.Now().Sub(poppedAt) > time.Second {
-				t.Fatal("the player stays in the spikes 1 s after its shield popped, and lives")
-			}
-		}
-		assertSpikesDeath(t, update, player)
-		if after := clock.Now().Sub(poppedAt); after <= time.Duration(constants.PlayerShieldGraceSec*float64(time.Second)) {
-			t.Errorf("the player died %v after its shield popped, within the grace", after)
-		}
-	})
 }
 
 // arrowFlight returns where an arrow comes to rest that starts at (x, y) with the velocity
@@ -355,49 +316,6 @@ func TestTiles_ArrowsPass(t *testing.T) {
 			want := arrowFlight(t, false, tt.x, tt.y, tt.dx, tt.dy)
 			if got := arrowFlight(t, true, tt.x, tt.y, tt.dx, tt.dy); got != want {
 				t.Errorf("the arrow lands at %v through a pad and spikes, want %v, as without them", got, want)
-			}
-		})
-	}
-}
-
-func TestJumpPad_Event_HiddenWithCloak(t *testing.T) {
-	t.Parallel()
-	// The victim has a cloak, and the killer none
-	for _, thrown := range []string{"victim", "killer"} {
-		t.Run(thrown+" thrown", func(t *testing.T) {
-			t.Parallel()
-			room, clock, _ := newCloakRoom(t)
-			// The victim falls
-			runTicks(room, clock, 100*time.Millisecond)
-			if thrown == "killer" {
-				// Falling in the air, as the victim is
-				killer := roomPlayer(t, room, "killer")
-				placePlayer(room, killer, openX+200, openY)
-				killer.SetState(constants.StateDy, 100.0)
-			}
-			at := storedXY(t, room, thrown)
-			// The pad's cell is under the player's centre, which falls
-			padX, padY := math.Floor(at[0]/tileSize)*tileSize, math.Floor(at[1]/tileSize)*tileSize
-			addPad(room, "pad", padX, padY)
-
-			update := tickUpdate(t, room, clock)
-			want := []map[string]interface{}{{"objectID": thrown, "x": padX, "y": padY}}
-			if got := eventsOf(update, game_objects.EventJumpPadUsed); !reflect.DeepEqual(got, want) {
-				t.Fatalf("spectators get %v, want %v", got, want)
-			}
-			if got := eventsOf(update.For(thrown), game_objects.EventJumpPadUsed); !reflect.DeepEqual(got, want) {
-				t.Errorf("the thrown player gets %v, want %v", got, want)
-			}
-			other := map[string]string{"victim": "killer", "killer": "victim"}[thrown]
-			got := eventsOf(update.For(other), game_objects.EventJumpPadUsed)
-			if thrown == "victim" && len(got) != 0 {
-				t.Errorf("the killer gets the throw of the cloaked victim: %v", got)
-			}
-			if thrown == "killer" && !reflect.DeepEqual(got, want) {
-				t.Errorf("the cloaked victim gets %v of the killer, who has no cloak, want %v", got, want)
-			}
-			if got := eventsOf(update.For("somebody else"), game_objects.EventJumpPadUsed); (thrown == "victim") != (len(got) == 0) {
-				t.Errorf("another player gets %v of the %s", got, thrown)
 			}
 		})
 	}
@@ -467,7 +385,7 @@ func TestTiles_DeadPlayer_Unchanged(t *testing.T) {
 	}
 }
 
-// A player whom a stomp or a blast kills in the tick it enters spikes gives its killer the kill,
+// A player whom a stomp kills in the tick it enters spikes gives its killer the kill,
 // and dies once
 func TestSpikes_KillInTheSameTick_Counts(t *testing.T) {
 	t.Parallel()
@@ -482,13 +400,6 @@ func TestSpikes_KillInTheSameTick_Counts(t *testing.T) {
 				stompPlayer{id: "killer", x: openX, y: groundY - 41, dy: fastestFall},
 				stompPlayer{id: "victim", x: openX, y: groundY})
 			return openX - tileSize/2, groundY
-		}},
-		{name: "blast", setUp: func(t *testing.T, room *GameRoom) (float64, float64) {
-			t.Helper()
-			placePlayer(room, roomPlayer(t, room, "killer"), 600, 100)
-			placePlayer(room, roomPlayer(t, room, "victim"), openX+50, groundY)
-			dropBombArrow(t, room)
-			return openX + 50 - tileSize/2, groundY
 		}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

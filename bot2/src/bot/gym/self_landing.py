@@ -1,6 +1,6 @@
-"""Self-landings: the agent's own ordinary arrows that land near it.
+"""Self-landings: the agent's own arrows that land near it.
 
-A self-landing is an ordinary arrow the agent shot that lands within a radius of the
+A self-landing is an arrow the agent shot that lands within a radius of the
 agent, and nearer to it than to the nearest living opponent. The reward function's
 `self_landing_penalty` charges each once. Distances wrap at the room's edges, as the
 observation's do.
@@ -11,16 +11,12 @@ arrows with the last step's:
 - An arrow is the agent's shot if the agent shot in the step it appears in. One that
   appears without a shot, or on the ground in a step the agent died in, is one the
   agent dropped.
-- A shot has an item's power if the agent held an arrow item when the step began, as a
-  shot is fired before the step's first tick. None of its arrows count, the two extra
-  ones of a split shot included.
 - An arrow can land and be picked up within one step, as one shot at the agent's own
   feet is, and is then in no result. It shows as an arrow pickup of the agent that no
   arrow seen lying explains, in a step in which one of its flying arrows is gone. Whoever
   picks an arrow up touches it, so such an arrow landed at the agent. A hit leaves such
   a trace too: the arrow that hit is gone, and the agent may pick up the one its victim
-  dropped. So no landing is read into a step in which another player died or anybody's
-  shield popped.
+  dropped. So no landing is read into a step in which another player died.
 """
 
 from __future__ import annotations
@@ -31,7 +27,6 @@ from typing import Any
 
 from bot.geometry import wrapped_displacement
 from bot.models import ArrowState, GameState, PlayerState
-from bot.models.constants import SHIELD_KIND
 
 
 class SelfLandingTracker:
@@ -45,7 +40,7 @@ class SelfLandingTracker:
         self._radius_px = radius_px
         self._state: GameState | None = None
         self._stats: Mapping[str, Mapping[str, Any]] = {}
-        # The agent's ordinary arrows that have not landed yet
+        # The agent's arrows that have not landed yet
         self._flying: set[str] = set()
 
     def reset(self, state: GameState, stats: Mapping[str, Mapping[str, Any]]) -> None:
@@ -73,7 +68,6 @@ class SelfLandingTracker:
         if before is None:
             raise RuntimeError("Call reset first")
         shot = self._new(stats, agent_id, "arrowsShot") > 0
-        ordinary_shot = shot and not before.players[agent_id].item
         died = self._new(stats, agent_id, "deaths") > 0
 
         old, now = _arrows_there(before), _arrows_there(state)
@@ -81,7 +75,7 @@ class SelfLandingTracker:
         landed = [now[i] for i in self._flying - gone if now[i].grounded]
         self._flying = {i for i in self._flying - gone if not now[i].grounded}
         shot_seen = False
-        if ordinary_shot:
+        if shot:
             new = {
                 i: arrow
                 for i, arrow in now.items()
@@ -94,7 +88,7 @@ class SelfLandingTracker:
             shot_seen = bool(new)
 
         landed_unseen = 0
-        if not died and not self._others_dropped(before, state, stats, agent_id):
+        if not died and not self._others_dropped(stats, agent_id):
             taken_lying = sum(a.grounded and i not in now for i, a in old.items())
             pickups = sum(self._new(stats, p, "arrowPickups") for p in stats)
             landed_unseen = max(
@@ -102,7 +96,7 @@ class SelfLandingTracker:
                 min(
                     self._new(stats, agent_id, "arrowPickups"),
                     pickups - taken_lying,
-                    len(gone) + (ordinary_shot and not shot_seen),
+                    len(gone) + (shot and not shot_seen),
                 ),
             )
 
@@ -119,21 +113,10 @@ class SelfLandingTracker:
         )
 
     def _others_dropped(
-        self,
-        before: GameState,
-        state: GameState,
-        stats: Mapping[str, Mapping[str, Any]],
-        agent_id: str,
+        self, stats: Mapping[str, Mapping[str, Any]], agent_id: str
     ) -> bool:
-        """Whether a death of another player or a popped shield may have left an arrow
-        in the step."""
-        return any(
-            p != agent_id and self._new(stats, p, "deaths") > 0 for p in stats
-        ) or any(
-            SHIELD_KIND in player.effects
-            and (i not in state.players or SHIELD_KIND not in state.players[i].effects)
-            for i, player in before.players.items()
-        )
+        """Whether a death of another player may have left an arrow in the step."""
+        return any(p != agent_id and self._new(stats, p, "deaths") > 0 for p in stats)
 
     def _new(
         self, stats: Mapping[str, Mapping[str, Any]], player_id: str, name: str

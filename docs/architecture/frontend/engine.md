@@ -10,16 +10,16 @@
 > [`frontend/public/AnimationsManager.js`](../../../frontend/public/AnimationsManager.js),
 > [`frontend/public/Constants.js`](../../../frontend/public/Constants.js)
 >
-> **Related**: [Game objects and items](objects.md), [Rendering: sprites, blocks and render
+> **Related**: [Game objects](objects.md), [Rendering: sprites, blocks and render
 > order](rendering.md), [API client and WebSocket communication](protocol.md)
 
 ## GameModule ([GameModule.js](../../../frontend/public/GameModule.js))
 
 Singleton `Game` class exposed as `window.gameInstance`. Manages the WebSocket connection of the
 open game, input handling, and animation loop. Loading the module connects to nothing. It also puts
-`drawItemIcon` and `drawMapPreview` on `window` for the React lobby, which cannot import from
-`public/`, and adds `mousedown` and `keydown` listeners that unlock sound (`unlockSounds()`), which
-stay. `initGame()` starts loading the sprite sheets (`sprites.load()`).
+`drawMapPreview` on `window` for the React lobby, which cannot import from `public/`, and adds
+`mousedown` and `keydown` listeners that unlock sound (`unlockSounds()`), which stay. `initGame()`
+starts loading the sprite sheets (`sprites.load()`).
 
 **Key properties**:
 - `canvas`, `ctx` - Canvas element and 2D context
@@ -58,10 +58,9 @@ stay. `initGame()` starts loading the sprite sheets (`sprites.load()`).
   field of the page, such as the room's name in the window of settings, where they are typed (a
   space too) and not sent. Before that, a few keys act on their own, without a modifier or a repeat
   and unless they go to a text field: M mutes or unmutes (see [Sounds](effects.md#sounds-soundsjs)),
-  T switches teams when the current player may (`switchTeam()`, see Switching teams under
-  [Match score](effects.md#match-score-matchscorejs)), O pauses and resumes for the game master (`pressPauseKey()`, see Pause under
-  [Match score](effects.md#match-score-matchscorejs)), and 1 to 3 vote for a candidate of the item vote (`voteForItem()`, see
-  [Items](objects.md#items))
+  T switches teams when the current player may (`switchTeam()`, see Switching teams under [Match
+  score](effects.md#match-score-matchscorejs)), and O pauses and resumes for the game master
+  (`pressPauseKey()`, see Pause under [Match score](effects.md#match-score-matchscorejs))
 - `pressKey/releaseKey` - Press or release a key for one device. The server holds one state per key,
   so a key is sent as pressed by the first device that holds it, and as released once none does
 - `handleBlur` - When the window loses focus, releases every key of the keyboard and loses the pad
@@ -121,7 +120,7 @@ Manages game object instances, processes server updates, and renders to canvas.
 - `match` - How the match stands, null in free play (see [Match
   score](effects.md#match-score-matchscorejs)). A full update without `match`, no older than the
   match shown, sets it to null, as after a switch to free play: the score, the crowns, the lava, the
-  countdown, the item vote and the phase go with it
+  countdown and the phase go with it
 - `settings` - The room's settings from the newest full update (see
   [backend/websocket.md](../backend/websocket.md#websocket-protocol)), null without any, as in a
   training room. A full update without `settings` sets it to null, one older than the last full
@@ -144,10 +143,8 @@ Manages game object instances, processes server updates, and renders to canvas.
 - `killFeed` - KillFeed instance (see [Kill feed](effects.md#kill-feed-killfeedjs))
 - `replay` - Replay instance, the last pictures of the world and the replay of a winning kill (see
   [Replay](effects.md#replay-replayjs))
-- `roomEffects` - RoomEffects instance, the effects of room items (see [Items](objects.md#items))
 - `lava` - Lava instance, the lava of a match with sudden death (see [Lava](effects.md#lava-lavajs))
 - `sounds` - SoundPlayer instance (see [Sounds](effects.md#sounds-soundsjs))
-- `itemVote` - ItemVote instance, the item vote of a match (see [Items](objects.md#items))
 - `killCalls` - KillCalls instance, the calls of the kill feed (see [Kill feed](effects.md#kill-feed-killfeedjs))
 - `isGameMaster` - Whether the current player is the game master, set by `Game.setGameMaster()`,
   for the pause hint and the O key
@@ -162,7 +159,7 @@ Manages game object instances, processes server updates, and renders to canvas.
 |--------|---------|
 | `handleGameStateUpdate()` | Processes full/partial state updates, creates/updates/destroys objects |
 | `handlePlayerDied()` | Starts everything that shows a kill: the blink, the particles, the kill feed line, the sound, the shake and the hit-pause |
-| `render()` | Draws the world or a replay, then the overlays and the reticle. Also plays the sounds that are due of a full charge, of a bow, catch or dash that is ready again, of a catch window that opens or misses, of a hot potato's fuse and of a countdown (`playTimedSounds()`) |
+| `render()` | Draws the world or a replay, then the overlays and the reticle. Also plays the sounds that are due of a full charge, of a bow, catch or dash that is ready again, of a catch window that opens or misses, and of a countdown (`playTimedSounds()`) |
 | `renderWorldOrReplay()` | Draws the replay of a winning kill, or the world, which it keeps as a picture in a match |
 | `renderWorld()` | Draws the world, or the picture held during a hit-pause |
 | `drawWorld()` | Draws the cached backdrop and blocks, then objects, the lava and animations, all moved by the shake. Jump pads with `jump_pads` off and spikes with `spikes` off in `settings` are not drawn, and their cells are not taken, so the backdrop and its decorations show there. A crumbling platform is drawn as always, as with `crumbling_platforms` off it stays solid |
@@ -175,7 +172,7 @@ Manages game object instances, processes server updates, and renders to canvas.
 | `drawSpectators()` | Renders spectator list (top-left) |
 | `drawTrainingInfo()` | Renders training mode overlay (top-right) and returns where it ends, so that the kill feed starts below it |
 | `isReticleShown()` | Whether there is a pointer position and a current player to aim |
-| `drawReticle()` | Draws the reticle at the pointer, or a plain ring until `items.png` loads (`drawPlainReticle()`) |
+| `drawReticle()` | Draws the reticle at the pointer, or a plain ring until `archery.png` loads (`drawPlainReticle()`) |
 
 **State update flow** (`handleGameStateUpdate`):
 Steps 1 to 3, and the removal by `object_destroyed` in step 6, skip an object that a newer message
@@ -186,22 +183,20 @@ of updates](protocol.md#order-of-updates)).
    the same message names, which step 6 removes
 2. Create new `GameObject` instances by `objectType`
 3. Update existing objects with `setServerState()`, and play the sounds of the change. Each object
-   in the payload records the message's `simTimeMs` (read by `effectLeftMs()` and
-   `CrumbleGameObject.goesInMs()`), and the current player's `isCurrentPlayer`. An update without
-   `objectStates` instead clears all running animations (`AnimationsManager.reset()`), and when it
-   is full removes every object
+   in the payload records the message's `simTimeMs` (read by `CrumbleGameObject.goesInMs()`), and
+   the current player's `isCurrentPlayer`. An update without `objectStates` instead clears all
+   running animations (`AnimationsManager.reset()`), and when it is full removes every object
 4. For `fullUpdate`, unless it is older than the last full update applied: set the block layer's
    theme from `mapTheme` (`BlockLayer.setTheme()`, see [Blocks and
    backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)), and take `settings` and
    `pendingSettings`, each null when the update leaves it out
 5. Record the message's `seq` (`recordUpdateOrder()`)
-6. Process events: object_created, object_destroyed, player_died, arrow_caught, explosion,
-   shield_popped, swap, blink, jump_pad_used (`handleJumpPadUsed()`), collision (drawn only with
-   `DEV_MODE` on). One that names an object the client does not hold is ignored, except that a kill
-   of an unknown player still gets its line, sound, shake and hit-pause, and a catch or a shield pop
-   of an unknown player its ring. An explosion names no object
+6. Process events: object_created, object_destroyed, player_died, arrow_caught, jump_pad_used
+   (`handleJumpPadUsed()`), collision (drawn only with `DEV_MODE` on). One that names an object the
+   client does not hold is ignored, except that a kill of an unknown player still gets its line,
+   sound, shake and hit-pause, and a catch by an unknown player its flash
 7. Store training info for overlay, how the match stands for the score and the countdown, which can
-   end or start a replay, and the room effects
+   end or start a replay
 
 ## Aim ([Aim.js](../../../frontend/public/Aim.js))
 
@@ -259,10 +254,6 @@ hit-pause, which change how the whole world is drawn, and the sounds.
 | Method | Purpose |
 |--------|---------|
 | `createCatchFlash()` | Returns the flash of a caught arrow, see [Catch cues and flash](effects.md#catch-cues-and-flash-playergameobjectjs). A function of the module |
-| `createShieldPop()` | Returns the ring of a shield that pops, see [Items](objects.md#items). A function of the module |
-| `createSwapRing()` | Returns a ring of a swap, see [Items](objects.md#items). A function of the module |
-| `createBlinkPuff()` | Returns the puff at one end of a blink, see [Items](objects.md#items). A function of the module |
-| `createExplosionRing()` | Returns the ring of an explosion, see [Items](objects.md#items). A function of the module |
 | `registerAnimation()` | Add animation function to active set |
 | `createCollisionAnimation()` | Creates collision effect at position, only used with `DEV_MODE` on |
 | `reset()` | Drops every running animation, called by `GameStateManager.reset()` and by an update without `objectStates` |
@@ -281,10 +272,8 @@ Game timing and rendering constants:
 - Arrow quiver settings (`ARROW_QUIVER_*`)
 - Player sprite settings (`PLAYER_*`, `AIM_LINE_*`): pose rule, bow angles, colour saturation and
   lightness, also of a committed player, aim line
-- Radius of a player of the normal size: `PLAYER_RADIUS_PX = 20`, mirroring the server's
-  `PlayerRadius`
-- Air moves: `PLAYER_MAX_AIR_MOVES = 2`, mirroring the server's `PlayerMaxJumps`, and
-  `BOOTS_AIR_MOVES = 3`, mirroring `FeatherBootsAirMoves`
+- Radius of a player: `PLAYER_RADIUS_PX = 20`, mirroring the server's `PlayerRadius`
+- Air moves: `PLAYER_MAX_AIR_MOVES = 2`, mirroring the server's `PlayerMaxJumps`
 - Dash trail settings (`DASH_TRAIL_*`): number of copies, interval, fade time, opacity
 - Backdrop colour while the theme is unknown, and block cell size (`BACKDROP_COLOR`,
   `BLOCK_CELL_PX`)
@@ -299,18 +288,6 @@ Game timing and rendering constants:
   server's `PlayerCatchCooldownSec`, the catch cue's plain colours and line width,
   `DASH_COOLDOWN_SEC = 0.5`, mirroring `PlayerDashCooldownSec`, and the catch flash's time, sizes
   and colour
-- Item, explosion, shield, swap, mine, blink, black hole, recall arrow, feather boots, magnet,
-  cloak, giant, hot potato and low gravity settings (`ITEM_BOB_*`, and a prefix per kind, such as
-  `BOMB_*`, `SHIELD_*`, `EXPLOSION_*`, `HOT_POTATO_*`): bob, plain shapes, also of an unknown kind,
-  colours of special arrows, colours, sizes and swirl speed of an open black hole, size of the mark
-  on a landed recall arrow, bubble and pop of a shield, times, sizes and colours of the rings of an
-  explosion and a swap, size, colours and blink time of a mine's light, the puff of a blink, the
-  time, plain shape and wings of feather boots, the time, colours and arcs of a magnet, the time and
-  colours of the giant item, the time, plain shape, transparency and shimmer of a cloak, the time,
-  ticks, colours, size and glow of a hot potato, and the colours of the moon and the tint of the low
-  gravity
-- Time left settings (`EFFECT_BAR_*`): place, size, gap and track colour of the bars under the
-  current player
 - Aim sending: `AIM_SEND_INTERVAL_MS = 50`, `AIM_SEND_TOLERANCE_RAD = 0.01`
 - Controller settings (`PAD_*`): press and release levels, reticle and shot distances
 - Spectator text settings (`SPECTATOR_TEXT_*`)
@@ -319,11 +296,10 @@ Game timing and rendering constants:
 - Match score settings (`MATCH_SCORE_*`, `MATCH_STATUS_COLOR`)
 - Countdown settings (`COUNTDOWN_*`): number and time of the steps, which mirror the server's
   `roundCountdown`, time of "Go!", font, colours, outline
-- Room effect banner settings (`ROOM_EFFECT_*`): font, colours, padding, height, gaps
 - Lava settings (`LAVA_*`): colours, waves, the notice and how long it shows
 - Kill feed settings (`KILL_FEED_*`, `DOUBLE_KILL_MS`)
-- Team and hint text (`TEAM_*`, `HINT_FONT`, `PAUSE_HINT`, `PAUSED_STATUS`), the crown (`CROWN_*`)
-  and the item vote (`ITEM_VOTE_*`)
+- Team and hint text (`TEAM_*`, `HINT_FONT`, `PAUSE_HINT`, `PAUSED_STATUS`) and the crown
+  (`CROWN_*`)
 - Jump pads and spikes (`JUMP_PAD_*`, `SPIKES_*`): how long a pad stays open, plain colours
 - Crumbling platforms (`CRUMBLE_*`): colours, crack, shake
 - Plain reticle settings (`RETICLE_*`): size, line and outline widths, colours

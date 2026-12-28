@@ -7,7 +7,7 @@ index](README.md), which says where to look for each task.
 
 - [Frontend overview, directory tree and quick reference](frontend/overview.md)
 - [Game engine and state](frontend/engine.md)
-- [Game objects and items](frontend/objects.md)
+- [Game objects](frontend/objects.md)
 - [Rendering: sprites, blocks and render order](frontend/rendering.md)
 - [Effects, replay, kill feed, match score and sounds](frontend/effects.md)
 - [React application](frontend/react-app.md)
@@ -35,7 +35,6 @@ Each heading of the old single file, in its old order, with the topic file that 
   - [Blocks and backdrop (BlockLayer.js)](frontend/rendering.md#blocks-and-backdrop-blocklayerjs)
   - [Shot cues (PlayerGameObject.js)](frontend/effects.md#shot-cues-playergameobjectjs)
   - [Catch cues and flash (PlayerGameObject.js)](frontend/effects.md#catch-cues-and-flash-playergameobjectjs)
-  - [Items](frontend/objects.md#items)
   - [Kill effects (KillEffects.js)](frontend/effects.md#kill-effects-killeffectsjs)
   - [Replay (Replay.js)](frontend/effects.md#replay-replayjs)
   - [Kill feed (KillFeed.js)](frontend/effects.md#kill-feed-killfeedjs)

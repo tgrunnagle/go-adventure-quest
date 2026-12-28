@@ -25,36 +25,12 @@ const (
 	ObjectTypePlayer = "player"
 	ObjectTypeBlock  = "block"
 	ObjectTypeArrow  = "arrow"
-	ObjectTypeItem   = "item"
 	// The cells of a map that do something to a player who touches them. Neither is solid
 	ObjectTypeJumpPad = "jump_pad" // throws a player up
 	ObjectTypeSpikes  = "spikes"   // kills a player
 	// A run of cells of a map in one row that is solid until a player has rested on it for a
 	// while, then goes, and comes back
 	ObjectTypeCrumble = "crumble"
-)
-
-// Item kinds. game_objects.ItemKinds lists those that can drop
-const (
-	ItemKindBomb   = "bomb"   // turns the next arrow its holder fires into a bomb arrow
-	ItemKindShield = "shield" // saves its holder from one death
-	ItemKindSwap   = "swap"   // turns the next arrow its holder fires into a swap arrow
-	ItemKindBouncy = "bouncy" // turns the next arrow its holder fires into a bouncy arrow
-	ItemKindMine   = "mine"   // turns the next arrow its holder fires into a mine where it lands
-	ItemKindSplit  = "split"  // makes the next shot of its holder fire three arrows
-	ItemKindGhost  = "ghost"  // turns the next arrow its holder fires into a ghost arrow
-	ItemKindBlink  = "blink"  // turns the next arrow its holder fires into a blink arrow
-
-	ItemKindBlackHole = "blackhole" // turns the next arrow its holder fires into a black hole where it lands
-
-	ItemKindRecall = "recall" // makes the next arrow its holder fires fly back to its shooter after it landed
-
-	ItemKindFeatherBoots = "boots"      // gives its holder one more air move and a slower fall for a while
-	ItemKindMagnet       = "magnet"     // pulls the arrows on the ground to its holder for a while
-	ItemKindCloak        = "cloak"      // hides its holder from the other players for a while
-	ItemKindGiant        = "giant"      // makes its holder twice as big for a while
-	ItemKindHotPotato    = "hotpotato"  // kills its holder after a while, unless it passes it on by touching another player
-	ItemKindLowGravity   = "lowgravity" // lowers the gravity of every player and arrow in the room for a while
 )
 
 // Object state keys
@@ -87,13 +63,6 @@ const (
 	StateDashCooldownUntil  = "dcd"  // sim time in ms, same unit as shcd, at which the current or last dash cooldown ends (float64)
 	StateCatching           = "cth"  // whether the catch window is open (boolean), worked out when the state is read
 	StateCatchCooldownUntil = "ccd"  // sim time in ms, same unit as shcd, at which the current or last catch cooldown ends (float64)
-	StateItem               = "itm"  // kind of the item the player holds, or "" (string)
-	StateEffects            = "fx"   // the player items that act on the player: kind -> sim time in ms, same unit as shcd, at which it ends, or 0 without an end (map[string]float64)
-	StateCloaked            = "clk"  // whether this is what the other players get of a cloaked player, with the place of its last shimmer; false in the true state, which the player itself and spectators get (boolean)
-	StateKind               = "kind" // what an item is; of an arrow, the arrow item whose power it has, until that is used up, otherwise "" (string)
-	StateBounces            = "bnc"  // how often a bouncy arrow has bounced; other arrows have none (int)
-	StateArmed              = "arm"  // of an arrow, whether it is a mine that a player sets off by coming near (boolean)
-	StateReach              = "rch"  // of an arrow, the reach in px of the black hole it is, while that is open, otherwise 0 (float64)
 	StateShotCooldownUntil  = "shcd" // sim time in ms, same unit as shts, at which the current or last shot cooldown ends (float64)
 	StateTeam               = "team" // of a player in a match room or a stepped room with teams, its team, 1 or 2; players of other rooms have none (int)
 )
@@ -118,12 +87,11 @@ const (
 	PlayerCatchWindowSec           = 0.15 // from the right click
 	PlayerCatchCooldownSec         = 0.75 // from the right click, after a window without a catch
 	PlayerStartingHealth           = 100
-	PlayerMaxJumps                 = 2    // air moves without feather boots, a jump or a dash each, before the player must land, on the ground or on another player, or kick off a wall
+	PlayerMaxJumps                 = 2    // air moves, a jump or a dash each, before the player must land, on the ground or on another player, or kick off a wall
 	PlayerStompMinHeightPx         = 28.0 // how far above the victim a stomper is at first contact, within about 45 degrees of straight up
 	PlayerStompMinFallMetersPerSec = 5.0  // the slowest fall that stomps
 	PlayerStompBounceMetersPerSec  = 20.0 // up, after a stomp
 	PlayerRespawnTimeSec           = 5.0
-	PlayerShieldGraceSec           = 0.5 // after its shield popped, a player cannot die for this long
 	PlayerMassKg                   = 50.0
 	PlayerStartingArrows           = 4 // also after each respawn
 	PlayerMaxArrows                = 4
@@ -146,58 +114,7 @@ const (
 	ArrowDestroyDistancePx          = ArrowDestroyDistanceMeters * PxPerMeter
 	ArrowGroundedRadiusMeters       = 0.5
 	ArrowGroundedRadiusPx           = ArrowGroundedRadiusMeters * PxPerMeter
-	ArrowLandedLifetimeSec          = 15.0 // how long a landed arrow lies before it vanishes; a mine lies for MineLifetimeSec first
-)
-
-// Item constants
-const (
-	ItemRadius            = 12.0
-	ItemDropIntervalSec   = 10.0 // from the start of the room, or from when the last item was taken, unless the room sets its own
-	BombBlastRadiusPx     = 80.0 // from the centre of a blast, of a bomb, a mine or a hot potato, to the centre of a player it kills
-	BouncyArrowBounces    = 3    // contacts with a block that a bouncy arrow bounces off; the next one lands it
-	BouncyArrowSpeedRatio = 0.9  // the part of its speed that a bouncy arrow keeps at each bounce
-	GhostArrowDurationSec = 2.0  // after the shot, a ghost arrow passes through blocks for this long
-	MineArmTimeSec        = 1.0  // from the landing, before a mine reacts to players
-	MineTriggerRadiusPx   = 50.0 // from an armed mine to the centre of a player that sets it off
-	MineLifetimeSec       = 30.0 // from the landing, until a mine that nobody set off is an ordinary arrow
-
-	BlinkArrowStepPx = 1.0 // how far apart the places are that are tried for a blink arrow's shooter, back along its way
-
-	SplitArrowAngleDeg         = 12.0 // from the middle arrow of a split shot to each of the other two
-	SplitArrowExtraLifetimeSec = 10.0 // how long those two lie before they vanish
-
-	BlackHoleLifetimeSec        = 2.0    // from when a black hole opens until it closes
-	BlackHoleReachPx            = 200.0  // from the centre of a black hole to the centre of a player or the point of an arrow it pulls
-	BlackHolePullPxPerSec2      = 7200.0 // the acceleration of a player at the centre of a black hole; it falls evenly to 0 at the edge of its reach
-	BlackHolePullDragPerSec     = 6.0    // the part of its pull velocity a player loses per second, so that the pull settles at a speed that falls towards the edge
-	BlackHoleMaxPullPxPerSec    = 600.0  // the fastest a black hole moves a player, as fast as a dash
-	BlackHoleArrowSpeedPxPerSec = 300.0  // of a landed arrow sliding towards a black hole
-
-	RecallArrowDelaySec          = 0.5  // from its landing until a recall arrow flies back
-	RecallArrowSpeedMetersPerSec = 25.0 // on its way back
-	RecallArrowReturnSec         = 3.0  // how long it flies back at most, before it is an ordinary arrow
-
-	FeatherBootsDurationSec      = 8.0 // from when feather boots are taken
-	FeatherBootsAirMoves         = 3   // the air moves of a player with feather boots, instead of PlayerMaxJumps
-	FeatherBootsFallGravityRatio = 0.6 // the part of its gravity that acts on a player with feather boots while it moves down
-
-	MagnetDurationSec            = 5.0  // from when a magnet is taken
-	MagnetArrowSpeedMetersPerSec = 15.0 // of an arrow on its way to the holder of a magnet
-
-	CloakDurationSec        = 6.0 // from when a cloak is taken; firing an arrow ends it
-	CloakShimmerIntervalSec = 1.0 // from one time the other players see where a cloaked player is to the next; the first is when it takes the cloak
-
-	GiantDurationSec              = 8.0              // from when the item is taken
-	GiantRadiusPx                 = 2 * PlayerRadius // of a player that it makes a giant
-	GiantShakeMinFallMetersPerSec = 10.0             // the slowest fall after which a giant's landing on the ground shakes it
-	GiantShakeReachPx             = 160.0            // from the centre of a giant that lands to the centre of a player it throws up
-	GiantThrowSpeedMetersPerSec   = 12.0             // up, of a player that is thrown
-
-	HotPotatoFuseSec        = 6.0 // from when a hot potato is taken until it explodes, however often it is passed on
-	HotPotatoReturnDelaySec = 0.5 // after passing on a hot potato, a player cannot be given one for this long
-
-	LowGravityDurationSec = 8.0 // from when it is taken; taking another starts it again
-	LowGravityRatio       = 0.4 // the part of their normal gravity that acts on players and arrows meanwhile
+	ArrowLandedLifetimeSec          = 15.0 // how long a landed arrow lies before it vanishes
 )
 
 // Block constants

@@ -4,7 +4,7 @@ import GameWrapper, { NO_ROOM_STATE } from '@/components/GameWrapper';
 import BotsPanel from '@/components/BotsPanel';
 import TeamsPanel from '@/components/TeamsPanel';
 import RoomSettingsDialog from '@/components/RoomSettingsDialog';
-import { getItems, getMaps, pauseMatch, resumeMatch } from '@/Api';
+import { getMaps, pauseMatch, resumeMatch } from '@/Api';
 
 // Keeps --reserved-height on the container at the height that the page takes besides the
 // canvas, with the controls list closed, so that App.css can size the canvas to fit the window
@@ -59,8 +59,6 @@ const GamePage = () => {
   // free play
   const [roomState, setRoomState] = useState(NO_ROOM_STATE);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [items, setItems] = useState([]);
-  const [itemsFailed, setItemsFailed] = useState(false);
   // The server's maps, for the map choice of the window of settings
   const [maps, setMaps] = useState([]);
   const containerRef = useRef(null);
@@ -89,14 +87,6 @@ const GamePage = () => {
     }
   }, [queryRoomId, queryPlayerId, queryPlayerToken, queryCanvasSizeX, queryCanvasSizeY, navigate]);
   
-  // The kinds of items, for the window of settings
-  useEffect(() => {
-    getItems().then(setItems).catch((error) => {
-      console.error('Error loading items:', error);
-      setItemsFailed(true);
-    });
-  }, []);
-
   // The maps, for the map choice of the window of settings, once it opens: most players never
   // open it. A failed load is tried again at the next opening
   useEffect(() => {
@@ -179,8 +169,6 @@ const GamePage = () => {
                 pendingSettings={roomState.pendingSettings}
                 phase={roomState.phase}
                 isGameMaster={Boolean(gameMaster?.isYou)}
-                items={items}
-                itemsFailed={itemsFailed}
                 maps={maps}
                 onResume={() => handlePauseAction('resume')}
                 onClose={() => setSettingsOpen(false)}
@@ -237,22 +225,6 @@ const GamePage = () => {
             <p>Click, hold, and release left mouse button to shoot arrows</p>
             <p>Right click catches an arrow, or cancels a shot while drawing</p>
             <p>Don't forget to pick up grounded arrows if you run out: they vanish after 15 seconds</p>
-            <p>Take a bomb, and your next arrow explodes where it lands or hits: stay clear of it</p>
-            <p>Take a shield, and it saves you from one death, then pops</p>
-            <p>Take a swap arrow, and your next arrow trades your place with the player it hits, and kills nobody</p>
-            <p>Take a bouncy arrow, and your next arrow bounces off blocks three times: it can then hit you too</p>
-            <p>Take a sticky mine, and your next arrow becomes a mine where it lands: when its light blinks it explodes as anyone comes near, you too</p>
-            <p>Take a split arrow, and your next shot fires three arrows in a fan for the price of one</p>
-            <p>Take a ghost arrow, and your next arrow flies through blocks for two seconds</p>
-            <p>Take a blink arrow, and you teleport to where your next arrow lands or hits</p>
-            <p>Take a black hole, and your next arrow opens one where it lands or hits: for 2 s it pulls in everyone near, you too, and the arrows on the ground. Dash to get out</p>
-            <p>Take a recall arrow, and your next arrow flies back to you after it lands, through blocks, and kills on both trips</p>
-            <p>Take feather boots, and for 8 s you have one more jump or dash in the air and fall slowly</p>
-            <p>Take a magnet, and for 5 s every arrow on the ground flies to you, until you have four</p>
-            <p>Take a cloak, and for 6 s the other players see only a shimmer of you once a second, unless you shoot</p>
-            <p>Take the giant item, a mushroom, and for 8 s you are twice as big, once there is room, and your hard landings throw the others on the ground up</p>
-            <p>Take the present, and you hold a hot potato: in 6 s it explodes and kills you and everyone near. Touch another player to pass it on</p>
-            <p>Take the moon, and everyone, arrows too, falls in low gravity for 8 seconds</p>
             <p>In a match of two teams, press <strong>T</strong> to switch teams before a round, between rounds or while the game master pauses</p>
             <p>The game master moves a player or a bot to the other team with <strong>Switch team</strong> in the Teams section, before a round, between rounds or during the pause</p>
             <p>The game master presses <strong>O</strong> at the end of a match to change the settings before the next one, and <strong>O</strong> again to go on</p>

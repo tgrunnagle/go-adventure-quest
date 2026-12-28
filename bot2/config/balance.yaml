@@ -25,7 +25,6 @@ episodes: 3584               # per pairing, half with each bot as the agent; eve
 
 # The scenarios the pairings play; every map with every switch either by default.
 scenarios:
-  item_drops: either
   sudden_death: either
   jump_pads: either
   spikes: either

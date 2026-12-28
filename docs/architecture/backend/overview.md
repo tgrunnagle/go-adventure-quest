@@ -47,7 +47,6 @@ backend/
     ├── server/
     │   ├── server.go                 # WebSocket server, update queues, connection mgmt
     │   ├── game_room.go              # Room lifecycle, tick loop, training mode
-    │   ├── item_drops.go             # Which items appear in a room, when and where
     │   ├── match.go                  # Phases, rounds and score of a match room
     │   ├── settings.go               # A room's settings and its optional features
     │   ├── settings_handlers.go      # The game master's endpoints: settings, pause, resume and teams
@@ -87,28 +86,9 @@ backend/
     │   │   ├── player_keys.go        # Held movement keys
     │   │   ├── player_stomp.go       # Stomps: the check after a tick, death, bounce
     │   │   ├── arrow_game_object.go  # Arrow projectile with physics
-    │   │   ├── item_kinds.go         # The list of item kinds that can drop
-    │   │   ├── item_game_object.go   # Items, and how a player takes one
-    │   │   ├── bomb.go               # Blasts of bomb arrows, mines and hot potatoes, and the check of the first two after a tick
-    │   │   ├── player_shield.go      # Shields: how one saves its holder
-    │   │   ├── player_effects.go     # Player items that act on a player, and the end of those with a time limit
-    │   │   ├── player_boots.go       # Feather boots: one more air move and a slower fall
-    │   │   ├── magnet.go             # Magnets: the pull on loose arrows after a tick, and their fall at its end
-    │   │   ├── cloak.go              # Cloaks: the shimmer, and what the other players get instead of the truth
-    │   │   ├── giant.go              # Giants: how one grows and shrinks, and the shake of its landing after a tick
-    │   │   ├── hot_potato.go         # Hot potatoes: how one is passed on and explodes, the check after a tick
     │   │   ├── lava.go               # Who the lava of a match with sudden death kills, the check after a tick
     │   │   ├── tiles.go              # Jump pads and spikes of a map: whom they throw up and kill, the checks after a tick
     │   │   ├── crumble.go            # Crumbling platforms of a map: when one goes and comes back, the check after a tick
-    │   │   ├── swap.go               # Swaps of swap arrows: the check after a tick
-    │   │   ├── bouncy.go             # Flight of bouncy arrows: where they meet a block, the bounce
-    │   │   ├── blink.go              # Teleports of blink arrows: the check after a tick
-    │   │   ├── mine.go               # Mines: when one arms, goes off or expires
-    │   │   ├── split.go              # The extra arrows of split shots: how they start and vanish
-    │   │   ├── ghost.go              # Flight of ghost arrows: through blocks, until the time is up
-    │   │   ├── recall.go             # Recall arrows: the flight back, and the hand-over to the shooter after a tick
-    │   │   ├── black_hole.go         # Black holes: the pull on players and arrows after a tick
-    │   │   ├── room_effects.go       # Effects of room items on everyone: the low gravity
     │   │   ├── block_game_object.go  # Static collision geometry
     │   │   ├── game_event.go         # Event type definitions
     │   │   └── util.go               # Physics extrapolation utilities
@@ -137,12 +117,11 @@ backend/
 | To add... | Modify |
 |-----------|--------|
 | New game object type | Implement `GameObject` interface, add to `game_objects/`. One that a map places goes in `CreateMapFromFile()`, with a character of the layout, as the jump pads and spikes do, and in `ViewLayout()` if the map preview should show it |
-| New kind of item | Add its kind to `constants.go` and its effect (for an arrow item, what an arrow with that `kind` does; for the others, what `takeItem()` starts), then list it in `item_kinds.go`, which makes it drop. Add it to `ITEM_KINDS` (and, for an arrow item, `ARROW_ITEM_KINDS`) in bot2's [`models/constants.py`](../../../bot2/src/bot/models/constants.py), in the same order: `TestItemKinds_MatchBotObservation` in `item_kinds_test.go` and bot2's `TestItemKinds.test_match_backend` fail otherwise. Describe how to draw it in `ITEM_KINDS` of [`frontend/public/ItemKinds.js`](../../../frontend/public/ItemKinds.js), or the game client draws it as a plain marker, as a kind it does not know |
-| New state key of a player | Add it to `constants.go`, and to `CloakedState()` in `cloak.go` if it tells where the player is or what it does |
+| New state key of a player | Add it to `constants.go` |
 | New HTTP endpoint | Add handler in `http_handlers.go`, register it in `RegisterRoutes()` in `routes.go`, or for a path under `/api/rooms/{id}/` in `routeRoomRequest()` there. If it makes something without a login, count it towards a [client limit](siem-and-limits.md#client-limits) after its validation, as `HandleCreateGame` does |
 | New WebSocket message | Add type to `types/api_types.go`, handler in `message_handlers.go`, and a `case` for it in the `switch msg.Type` of `handleConnection()` in `server.go` |
 | New check of a token, password or player | Report a refusal with `reportDenied()`, as the handlers do, and list a new `operation` or `reason` in [SIEM Events](siem-and-limits.md#siem-events) |
 | New SIEM event | Add a method to `siemEvents` in `siem_events.go`, with no text from a request, and a row in [SIEM Events](siem-and-limits.md#siem-events). If a client can cause it without a login, a [client limit](siem-and-limits.md#client-limits) has to bound it |
-| New event type | Add to `game_event.go`, subscribe in relevant objects, and add it to `isExternalEvent()` if clients need it. Then list any position of a player in it in `PlayerPositions()` in `cloak.go`. If all it tells is what a player does, add it to `tellsActionOf()` in `types/api_types.go` too, which finds the player by that entry |
+| New event type | Add to `game_event.go`, subscribe in relevant objects, and add it to `isExternalEvent()` if clients need it. |
 | New map | Add JSON + layout file to `game_maps/meta/` (see [Maps](maps.md#maps)), with a `theme` from `ROOM_THEMES` and the canvas size of the other maps. Rooms with map rotation play it too. Every room that is not a training room reads every map when it is created (`loadRotation()` in `game_room.go`), so a map that does not load, or has another canvas size, stops all those rooms from being created. The shipped-map tests `TestShippedLayouts_OppositeEdgesMatch`, `TestCreateMapFromFile_ShippedMaps_FallFromSpawnMissesPadsAndSpikes` and `TestGetAllMapsMetadata_ShippedMaps_OneCanvasSize` check it. Add it to `MAP_TYPES` in bot2's [`models/scenarios.py`](../../../bot2/src/bot/models/scenarios.py): bot2's `TestMapTypes.test_match_backend` fails otherwise |
 | New physics constant | Add to `constants/constants.go` |

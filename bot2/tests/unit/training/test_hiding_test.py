@@ -1,5 +1,5 @@
 """Unit tests for the hiding test (#503): what each side sees, the difference from
-the baseline and its interval, the item counts and the seeds."""
+the baseline and its interval, the match lengths and the seeds."""
 
 from pathlib import Path
 from typing import Any
@@ -30,7 +30,6 @@ from tests.unit.bot_states import bot_state
 from tests.unit.fake_training_server import (
     START_SIM_TIME_MS,
     FakeTrainingServer,
-    item_state,
     tile_state,
 )
 from tests.unit.registry_models import add_sb3_model
@@ -57,7 +56,6 @@ class IdlePolicy:
 def _full_room(server: FakeTrainingServer, room: int) -> None:
     """Something in a room for every input group to hide."""
     server.extra_objects[room] = {
-        "item-1": item_state("item-1", "bomb", 300.0, 300.0),
         "arrow-1": {
             "id": "arrow-1",
             "objectType": "arrow",
@@ -68,7 +66,6 @@ def _full_room(server: FakeTrainingServer, room: int) -> None:
             "dir": 0.5,
             "ag": False,
             "own": "nobody",
-            "kind": "ghost",
         },
     }
     server.reset_objects[room] = {
@@ -82,7 +79,6 @@ def _full_room(server: FakeTrainingServer, room: int) -> None:
             "fromY": 640.0,
             "toY": -40.0,
         },
-        "roomEffects": {"lowgravity": START_SIM_TIME_MS + 5_000},
     }
 
 
@@ -112,9 +108,7 @@ def _test(
 
 
 def _result(group: str, wins: int, decisive: int) -> GroupResult:
-    return GroupResult(
-        group, wins, decisive - wins, 0, (0.0, 1.0), 1.0, 0.0, 0.0, 0.0, 0.0
-    )
+    return GroupResult(group, wins, decisive - wins, 0, (0.0, 1.0), 1.0, 0.0)
 
 
 class TestHidingTest:
@@ -187,7 +181,7 @@ class TestHidingTest:
         interval: tuple[float, float],
     ) -> None:
         """AC1.6: the difference and its interval match hand-computed values."""
-        row = GroupRow.compare(_result("items", *hidden), _result("nothing", *nothing))
+        row = GroupRow.compare(_result("arrows", *hidden), _result("nothing", *nothing))
         assert row.difference == pytest.approx(difference)
         assert row.difference_interval == pytest.approx(interval, abs=1e-4)
 
@@ -196,38 +190,21 @@ class TestHidingTest:
         row = GroupRow.compare(baseline, baseline)
         assert (row.difference, row.difference_interval) == (None, None)
 
-    def test_only_counted_matches_count_for_the_item_shares(self) -> None:
+    def test_match_lengths(self) -> None:
         """A room that has played its share plays on until the others have; its
-        decisions then, here without an item, are not counted."""
+        steps then are not counted."""
         server = FakeTrainingServer()
         server.layouts = {"default": server.layouts["default"]}
-        # Room 0 holds an item, and its match ends on its first step. Room 1 has
-        # none and plays four steps.
-        server.extra_objects[0] = {"i": item_state("i", "bomb", 300.0, 300.0)}
-        server.agent_state = {"itm": "bomb"}
+        # Room 0's match ends on its first step, and room 1 plays four steps.
         server.kill_opponent(0)
         config = HidingTestConfig(episodes=2, num_envs=2, max_episode_steps=4)
 
-        result = _test(server, _model(IdlePolicy()), config).play_group("items")
+        result = _test(server, _model(IdlePolicy()), config).play_group("arrows")
 
         assert (result.wins, result.losses, result.draws) == (1, 0, 1)
-        assert result.item_in_room_share == pytest.approx(1 / 5)
-        assert result.item_held_share == 1.0
         # 1 and 4 steps of 80 ms, one of them the limit
         assert result.median_match_sec == pytest.approx(0.2)
         assert result.step_limit_share == 0.5
-
-    def test_item_pickups_per_minute(self) -> None:
-        server = FakeTrainingServer()
-        server.layouts = {"default": server.layouts["default"]}
-        for _ in range(3):
-            server.count_agent_action(0, "itemPickups")
-        config = HidingTestConfig(episodes=1, max_episode_steps=5)
-
-        result = _test(server, _model(IdlePolicy()), config).play_group("nothing")
-
-        # 3 in 5 steps of 80 ms
-        assert result.item_pickups_per_min == pytest.approx(3 / (0.4 / 60))
 
     def test_a_group_plays_the_same_rooms_whatever_else_is_played(self) -> None:
         """A group's rooms and seeds do not depend on the other groups played, and
@@ -253,10 +230,10 @@ class TestHidingTest:
                 )
             return by_group
 
-        nothing, items, terrain = seeds(["nothing", "items", "terrain"])
+        nothing, arrows, terrain = seeds(["nothing", "arrows", "terrain"])
         assert terrain and seeds(["nothing", "terrain"]) == [nothing, terrain]
         assert not set(nothing) & set(terrain)
-        assert not set(items) & set(terrain)
+        assert not set(arrows) & set(terrain)
         assert not set(nothing) & set(seeds(["nothing"], seed=1)[0])
 
     def test_loads_the_model_and_an_unblinded_copy(
@@ -280,7 +257,7 @@ class TestHidingTest:
             return predict(policy, observation, *args, **kw)
 
         monkeypatch.setattr(BasePolicy, "predict", recording)
-        state = bot_state(arrows=({"kind": "ghost"},))
+        state = bot_state(arrows=({},))
         copy = model.copy()
         # Four server steps of 80 ms: it decides on the first and the fourth
         for step in range(4):
@@ -300,19 +277,19 @@ class TestHidingTest:
 
     def test_select_groups(self) -> None:
         assert select_groups([]) == list(INPUT_GROUPS)
-        assert select_groups(["terrain", "items", "items"]) == [
+        assert select_groups(["terrain", "arrows", "arrows"]) == [
             "nothing",
-            "items",
+            "arrows",
             "terrain",
         ]
         with pytest.raises(ValueError, match="'walls'"):
-            select_groups(["items", "walls"])
+            select_groups(["arrows", "walls"])
 
     def test_every_map_and_scenario_is_dealt(self) -> None:
         """The scenarios are every map's, with every switch either way."""
         test = _test(FakeTrainingServer(), _model(IdlePolicy()), HidingTestConfig())
         assert {m: len(s) for m, s in test.scenarios.items()} == {
-            "default": 4,
-            "foundry": 32,
+            "default": 2,
+            "foundry": 16,
         }
         assert HidingTestConfig().episodes == 224 * len(MAP_TYPES)

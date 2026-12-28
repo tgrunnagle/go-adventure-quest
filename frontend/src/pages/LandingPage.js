@@ -1,8 +1,8 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getMaps, getItems, createGame, joinGame } from '../Api';
+import { getMaps, createGame, joinGame } from '../Api';
 import AdvancedOptionsDialog, {
-  DEFAULT_OPTIONS, MAX_ROOM_NAME_LENGTH, noItemTicked, requestSettings, settingsSummary,
+  DEFAULT_OPTIONS, MAX_ROOM_NAME_LENGTH, requestSettings, settingsSummary,
 } from '../components/AdvancedOptionsDialog';
 import MapPreview from '../components/MapPreview';
 import './LandingPage.css';
@@ -66,20 +66,17 @@ const LandingPage = () => {
   const [mapLoads, setMapLoads] = useState(0);
   const [roundsToWin, setRoundsToWin] = useState(PRESELECTED_ROUNDS_TO_WIN);
   const [wantsTeams, setWantsTeams] = useState(false);
-  // The choices of the window of advanced options in effect: map rotation, sudden death, items
-  // and the optional features. They stay while it is closed
+  // The choices of the window of advanced options in effect: map rotation, sudden death and
+  // the optional features. They stay while it is closed
   const [advancedOptions, setAdvancedOptions] = useState(DEFAULT_OPTIONS);
   // The choices of the open window, which OK puts in effect and Cancel drops, null while it is closed
   const [advancedDraft, setAdvancedDraft] = useState(null);
   const advancedOpen = advancedDraft !== null;
-  const [items, setItems] = useState([]);
-  const [itemsFailed, setItemsFailed] = useState(false);
 
   // Free play has no rounds, so none of the settings of a match
   const isMatch = roundsToWin > 0;
   // Free play has no rounds for a team to win
   const teams = isMatch && wantsTeams;
-  const withoutItems = noItemTicked(advancedOptions, items);
   const mapRotation = isMatch && advancedOptions.mapRotation;
   const changeAdvancedDraft = (patch) => setAdvancedDraft(draft => ({ ...draft, ...patch }));
   const applyAdvancedDraft = () => {
@@ -126,20 +123,6 @@ const LandingPage = () => {
     setMapLoads(loads => loads + 1);
   };
 
-  useEffect(() => {
-    const loadItems = async () => {
-      try {
-        setItems(await getItems());
-      } catch (error) {
-        // All items and no items work without the list
-        console.error('Error loading items:', error);
-        setItemsFailed(true);
-      }
-    };
-
-    loadItems();
-  }, []);
-
   const handleCreateGame = async (e) => {
     e.preventDefault();
     if (!roomName || !playerName || !selectedMap) {
@@ -157,7 +140,7 @@ const LandingPage = () => {
         mapType: selectedMap,
         roundsToWin,
         teams,
-        ...requestSettings(advancedOptions, isMatch, items)
+        ...requestSettings(advancedOptions, isMatch)
       });
       
       // Navigate to game page with game info as query parameters
@@ -323,8 +306,6 @@ const LandingPage = () => {
                     Advanced options
                   </button>
                   <p id="advanced-summary" className="hint">{settingsSummary(advancedOptions, isMatch)}</p>
-                  {/* The window says so itself while it is open */}
-                  {withoutItems && !advancedOpen && <p className="hint">Pick at least one item, or choose "No items"</p>}
                 </div>
 
                 {advancedOpen && (
@@ -332,8 +313,6 @@ const LandingPage = () => {
                     options={advancedDraft}
                     onChange={changeAdvancedDraft}
                     isMatch={isMatch}
-                    items={items}
-                    itemsFailed={itemsFailed}
                     disabled={isLoading}
                     onOk={applyAdvancedDraft}
                     onCancel={() => setAdvancedDraft(null)}
@@ -342,7 +321,7 @@ const LandingPage = () => {
                 
                 {error && <div className="error">{error}</div>}
                 
-                <button type="submit" className="btn" disabled={isLoading || withoutItems}>
+                <button type="submit" className="btn" disabled={isLoading}>
                   {isLoading ? 'Creating...' : 'Start Game'}
                 </button>
               </form>

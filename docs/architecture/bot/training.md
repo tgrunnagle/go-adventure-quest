@@ -34,7 +34,7 @@ metrics logger and the registry. `train()` is a coroutine, so its CLI callers aw
 that loop. Logging, checkpoints and evaluation run as an SB3 callback:
 
 - **Episodes**: each completed episode's `infos[i]["episode"]` (return, length, kills, deaths,
-  outcome, cause, trade, catches, shots, dashes, arrow and item pickups) is logged once to
+  outcome, cause, trade, catches, shots, dashes and arrow pickups) is logged once to
   `MetricsLogger` as `EpisodeMetrics`, with `win` true for a `win` outcome and one of
   `win_by_arrow`, `win_by_stomp`, `loss_by_arrow`, `loss_by_stomp` and `loss_by_other` true unless
   it was a draw or a free-for-all won without a kill. Nothing is written per env step.
@@ -113,7 +113,7 @@ decision; no default changes with it. The episode's time limit is
 `game_config.max_game_duration_sec` of sim time (`max_episode_steps`, 750 server steps with the
 defaults, at any `decision_steps`); the stepped environment also reads `game_config`'s room settings
 (see [Room settings](gym.md#stepped-vector-environment-gymstepped_envpy): `map_type` or `map_types`,
-`item_drops`, `item_kinds`, `item_drop_interval_sec`, `sudden_death`, `lava_delay_sec`,
+`sudden_death`, `lava_delay_sec`,
 `disabled_features`; refused naming the field when they break a rule), for training and every
 evaluation, and `disable_respawn_timer`. `to_dict` leaves the room settings at their defaults out. A
 config that sets `tick_multiplier` or `max_kills` (not fields of `TrainingGameConfig`) is
@@ -141,9 +141,9 @@ self-play.
 - **`mlp`** (the default, and what a config or model without a `kind` is): the hidden layers of
   `hidden_sizes` read the whole observation.
 - **`slots`**, the **slot network**: the hidden layers read the output of encoders. Each slot goes
-  through its kind's encoder (players, arrows, items; two ReLU layers of 64), whose output is
+  through its kind's encoder (players, arrows; two ReLU layers of 64), whose output is
   multiplied by the slot's `present`, so an empty slot adds nothing. The three players' encodings are
-  kept in order, the two nearest arrows' too, and all eight arrows' are summed, as are the items'.
+  kept in order, the two nearest arrows' too, and all eight arrows' are summed.
   The two map patches go through 3 × 3 convolutions of 16 and 32 channels without padding, the second
   with stride 2, then a layer of 128. The own features join them unencoded. The activation is ReLU
   throughout: any other, the default `tanh` included, is refused.
@@ -153,19 +153,18 @@ its `sections()`. A model saved with it needs the module to load
 ([model formats](registry.md#model-registry-trainingregistry)), and `numpy_policy.py` repeats its
 forward pass, so the two change together.
 
-`config/mechanics.yaml` trains a `slots` network of 256 × 2 with relu, the kind that did best against
-the rule-based bot in the comparison below. `config/pipeline.yaml` trains an `mlp` of 256 × 2 with
-tanh, because no candidate met the rule for replacing it: win more
-one-life matches than it loses in every pairing of its models with the 256 × 2 ones, after equal
-runs of `config/network_base.yaml` (three seeds a network, 20 million decisions each). Slots was
-ahead in 5 of the 9 pairings (50.3% of the decisive matches) and 512 × 2 with tanh in 6 (50.8%).
-Both did better in matches to 5 kills, about 55%, and slots did best against the rule-based bot. By
-the same rule, a `gamma` of 0.998 (ahead in 7 of 9) and a learning rate starting at 1.5e-4 (ahead in
-none) did not replace the 0.995 and 3e-4 of that spec (`mechanics.yaml` uses 0.998, as it decides three
-times as often). The results, training
-curves and six of the models are in
-[the source of this copy](../../provenance.md#network-comparison), to
-measure new runs against.
+`config/mechanics.yaml` trains a `slots` network of 256 × 2 with relu, the kind that did best
+against the rule-based bot in the comparison below. `config/pipeline.yaml` trains an `mlp` of 256 ×
+2 with tanh, because no candidate met the rule for replacing it: win more one-life matches than it
+loses in every pairing of its models with the 256 × 2 ones, after equal runs of
+`config/network_base.yaml` (three seeds a network, 20 million decisions each). Slots was ahead in 5
+of the 9 pairings (50.3% of the decisive matches) and 512 × 2 with tanh in 6 (50.8%). Both did
+better in matches to 5 kills, about 55%, and slots did best against the rule-based bot. By the same
+rule, a `gamma` of 0.998 (ahead in 7 of 9) and a learning rate starting at 1.5e-4 (ahead in none)
+did not replace the 0.995 and 3e-4 of that spec (`mechanics.yaml` uses 0.998, as it decides three
+times as often). The results and training curves are in [the source of this
+copy](../../provenance.md#network-comparison). The runs were made there, with items in the game, so
+their models read another observation and do not load here.
 
 ### Self-Play (`training/self_play.py`)
 

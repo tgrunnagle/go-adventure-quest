@@ -195,17 +195,6 @@ class TestLineupSpec:
                 "disabled_features",
                 "listed more than once",
             ),
-            ({"item_kinds": ["bomb"]}, "item_kinds", "needs item_drops"),
-            (
-                {"item_drops": True, "item_kinds": ["sword"]},
-                "item_kinds",
-                "'sword' is not an item kind",
-            ),
-            (
-                {"item_drop_interval_sec": 5},
-                "item_drop_interval_sec",
-                "needs item_drops",
-            ),
             ({"lava_delay_sec": 30}, "lava_delay_sec", "needs sudden_death"),
             (
                 {"sudden_death": True, "lava_delay_sec": 61},
@@ -233,7 +222,6 @@ class TestLineupSpec:
             yaml.safe_dump(
                 spec_values(
                     map_types=["foundry", "default"],
-                    item_drops=True,
                     sudden_death=True,
                     lava_delay_sec=30,
                     disabled_features=["spikes"],
@@ -244,7 +232,6 @@ class TestLineupSpec:
         settings = load_spec(path).spec.room_settings
         assert settings.maps == ("foundry", "default")
         assert settings.create_fields() == {
-            "itemDrops": True,
             "suddenDeath": True,
             "lavaDelaySec": 30,
             "disabledFeatures": ["spikes"],
@@ -269,8 +256,8 @@ class TestLineupSpec:
                 "set one of them",
             ),
             (
-                {"scenarios": {}, "item_drops": True, "sudden_death": False},
-                "scenarios and item_drops, sudden_death",
+                {"scenarios": {}, "map_type": "keep", "sudden_death": False},
+                "scenarios and map_type, sudden_death",
                 "set one of them",
             ),
             (
@@ -284,8 +271,8 @@ class TestLineupSpec:
                 "Input should be 'on', 'off' or 'either'",
             ),
             (
-                {"scenarios": {"item_drops": 1}},
-                "scenarios.item_drops",
+                {"scenarios": {"jump_pads": 1}},
+                "scenarios.jump_pads",
                 "Input should be 'on', 'off' or 'either'",
             ),
             (
@@ -300,19 +287,9 @@ class TestLineupSpec:
             ),
             ({"scenario_episodes": 5}, "scenario_episodes", "needs scenarios"),
             (
-                {"scenarios": {"item_drops": "off"}, "item_kinds": ["bomb"]},
-                "item_kinds",
-                "needs scenarios.item_drops on or either",
-            ),
-            (
                 {"scenarios": {"sudden_death": "off"}, "lava_delay_sec": 10},
                 "lava_delay_sec",
                 "needs scenarios.sudden_death on or either",
-            ),
-            (
-                {"scenarios": {}, "item_kinds": ["sword"]},
-                "item_kinds",
-                "'sword' is not an item kind",
             ),
         ],
     )
@@ -331,14 +308,12 @@ class TestLineupSpec:
 
     def test_scenarios(self, tmp_path: Path) -> None:
         """A spec's scenarios block, read from YAML with bare on and off, and the
-        item and lava settings that apply to its scenarios."""
+        lava delay that applies to its scenarios."""
         path = tmp_path / "spec.yaml"
-        text = yaml.safe_dump(
-            spec_values(item_kinds=["bomb", "shield"], lava_delay_sec=20)
-        )
+        text = yaml.safe_dump(spec_values(lava_delay_sec=20))
         path.write_text(
             text
-            + "scenarios:\n  maps: [foundry, keep]\n  item_drops: on\n"
+            + "scenarios:\n  maps: [foundry, keep]\n  jump_pads: on\n"
             + "  spikes: off\n",
             encoding="utf-8",
         )
@@ -346,9 +321,8 @@ class TestLineupSpec:
         settings = spec.scenario_settings
         assert settings is not None
         assert settings.spec == ScenarioSpec(
-            maps=["foundry", "keep"], item_drops="on", spikes="off"
+            maps=["foundry", "keep"], jump_pads="on", spikes="off"
         )
-        assert settings.item_kinds == ["bomb", "shield"]
         assert settings.lava_delay_sec == 20
         assert spec.scenario_episodes == 20
         assert spec.room_settings == RoomSettings()
@@ -719,12 +693,9 @@ class TestLineupSpec:
                 "teammate_kill_reward": 0.25,
             }
 
-    def test_item_and_arrow_rewards_reach_the_rooms_reward(
-        self, tmp_path: Path
-    ) -> None:
-        """#461, #506: a spec's item and arrow settings are `RewardConfig`'s, in any room kind."""
+    def test_arrow_rewards_reach_the_rooms_reward(self, tmp_path: Path) -> None:
+        """#461, #506: a spec's arrow settings are `RewardConfig`'s, in any room kind."""
         settings = {
-            "item_pickup_reward": 0.1,
             "arrows_held_reward": 0.05,
             "arrows_held_cap": 3,
             "self_landing_penalty": -0.02,
@@ -931,9 +902,8 @@ class TestLineupSpec:
             spec_values(
                 kill_target={},
                 lineups=[self.KILL_TARGET_LINEUP, [["latest"]]],
-                scenarios={"maps": ["default"], "item_drops": "on"},
+                scenarios={"maps": ["default"]},
                 lava_delay_sec=5,
-                item_drop_interval_sec=3,
             )
         )
         rooms, target_rooms = spec.scenario_settings, spec.kill_target_scenario_settings
@@ -943,7 +913,6 @@ class TestLineupSpec:
             "off",
             None,
         )
-        assert target_rooms.item_drop_interval_sec == 3
         assert target_rooms.spec.maps == ["default"]
 
     def test_team_latest_needs_init_model_id(self, tmp_path: Path) -> None:

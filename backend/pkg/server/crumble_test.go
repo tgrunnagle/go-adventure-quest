@@ -304,37 +304,21 @@ func TestCrumble_Arrows(t *testing.T) {
 		}
 	})
 
-	t.Run("the arrows that lie on it go with it, and nothing explodes", func(t *testing.T) {
+	t.Run("the arrows that lie on it go with it", func(t *testing.T) {
 		t.Parallel()
 		room, clock, player, crumble := crumbleRoom(t)
-		placeLying := func(id, kind string, x, y float64) {
-			placeArrow(room, id, player, x, y, true)
-			storedArrow(t, room, id).SetState(constants.StateKind, kind)
-		}
-		placeLying("plain", "", crumbleLeft+10, crumbleTop-10)
-		placeLying("mine", constants.ItemKindMine, crumbleLeft+30, crumbleTop-10)
-		placeLying("hole", constants.ItemKindBlackHole, crumbleLeft+60, crumbleTop-10)
-		placeLying("elsewhere", "", 200, groundY+5)
-		var updates []*types.GameUpdate
-		collect := func(update *types.GameUpdate) { updates = append(updates, update) }
+		placeLying := func(id string, x, y float64) { placeArrow(room, id, player, x, y, true) }
+		placeLying("first", crumbleLeft+10, crumbleTop-10)
+		placeLying("second", crumbleLeft+60, crumbleTop-10)
+		placeLying("elsewhere", 200, groundY+5)
 
-		collect(tickUpdate(t, room, clock))
+		tickUpdate(t, room, clock)
 		goesAt := clock.Now().Add(crumbleGoDelay)
-		// Set off: the player goes, out of reach of the mine and the black hole
+		// Set off: the player goes
 		placePlayer(room, player, 100, groundY)
-		// Landed later, so that it waits to fly back when the platform goes
-		tickUntil(t, room, clock, goesAt.Add(-200*time.Millisecond), collect)
-		placeLying("recall", constants.ItemKindRecall, crumbleLeft+70, crumbleTop-10)
-		if mine, _ := storedArrow(t, room, "mine").GetStateValue(constants.StateKind); mine != constants.ItemKindMine {
-			t.Fatalf("the mine has kind %v before the platform goes", mine)
-		}
-		if reach, _ := storedArrow(t, room, "hole").GetStateValue(constants.StateReach); reach != constants.BlackHoleReachPx {
-			t.Fatalf("the black hole has reach %v before the platform goes, want it open", reach)
-		}
-		tickUntil(t, room, clock, goesAt.Add(-testTickInterval), collect)
-		if grounded, _ := storedArrow(t, room, "recall").GetStateValue(constants.StateArrowGrounded); grounded != true {
-			t.Fatal("the recall arrow has left before the platform goes")
-		}
+		tickUntil(t, room, clock, goesAt.Add(-200*time.Millisecond), nil)
+		placeLying("landed later", crumbleLeft+70, crumbleTop-10)
+		tickUntil(t, room, clock, goesAt.Add(-testTickInterval), nil)
 
 		going := tickUpdate(t, room, clock)
 		if !crumble.Gone() {
@@ -344,10 +328,10 @@ func TestCrumble_Arrows(t *testing.T) {
 		for _, data := range eventsOf(going, game_objects.EventObjectDestroyed) {
 			destroyed = append(destroyed, data["objectID"].(string))
 		}
-		if want := []string{"plain", "mine", "hole", "recall"}; !reflect.DeepEqual(destroyed, want) {
+		if want := []string{"first", "second", "landed later"}; !reflect.DeepEqual(destroyed, want) {
 			t.Errorf("object_destroyed for %v as the platform goes, want %v", destroyed, want)
 		}
-		for _, id := range []string{"plain", "mine", "hole", "recall"} {
+		for _, id := range []string{"first", "second", "landed later"} {
 			if state, sent := going.ObjectStates[id]; !sent || state != nil {
 				t.Errorf("the update has %v for arrow %s, want it removed", state, id)
 			}
@@ -357,15 +341,6 @@ func TestCrumble_Arrows(t *testing.T) {
 		}
 		if obj, _ := room.ObjectManager.GetObject("elsewhere"); obj == nil {
 			t.Error("the arrow that lies elsewhere has gone too")
-		}
-
-		collect(going)
-		runTicks(room, clock, 2*time.Second)
-		collect(tickUpdate(t, room, clock))
-		for _, update := range updates {
-			if explosions := explosionsIn(update); len(explosions) != 0 {
-				t.Errorf("explosions %v, want none", explosions)
-			}
 		}
 	})
 }

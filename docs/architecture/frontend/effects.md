@@ -16,18 +16,18 @@
 > [`Hint.js`](../../../frontend/public/Hint.js), [`Lava.js`](../../../frontend/public/Lava.js),
 > [`Sounds.js`](../../../frontend/public/Sounds.js)
 >
-> **Related**: [Game objects and items](objects.md), [Rendering: sprites, blocks and render
+> **Related**: [Game objects](objects.md), [Rendering: sprites, blocks and render
 > order](rendering.md), [Matches: rounds, phases and lava](../backend/matches.md)
 
 ## Shot cues ([PlayerGameObject.js](../../../frontend/public/game_objects/PlayerGameObject.js))
 
 Every player, the current one and every other, shows small pixel-art cues at the tip of its bow as
 its shot changes: frames of `cues.png` (`SHOT_CUES` in Sprites.js), each shown for `CUE_FRAME_SEC`
-(0.08 s), centred `SHOT_CUE_OFFSET_PX` (6 px) past the edge of its body along the snapped aim, and
-for a [giant](objects.md#items) as many times bigger as it is. The server is authoritative: it
-breaks a shot held `ArrowOverchargeBreakSec` past full charge and starts a shot cooldown (`sht`,
-`shts` and `shcd` in the player's state; see [backend/game-objects.md](../backend/game-objects.md#player)). The cues only show it.
-Only the player's own cues are heard (see Sounds below).
+(0.08 s), centred `SHOT_CUE_OFFSET_PX` (6 px) past the edge of its body along the snapped aim. The
+server is authoritative: it breaks a shot held `ArrowOverchargeBreakSec` past full charge and starts
+a shot cooldown (`sht`, `shts` and `shcd` in the player's state; see
+[backend/game-objects.md](../backend/game-objects.md#player)). The cues only show it. Only the
+player's own cues are heard (see Sounds below).
 
 | When | Cue | Sound |
 |------|-----|-------|
@@ -43,12 +43,12 @@ each update to `updateShotIndicator()`: `sht` going true starts the charging sta
 false starts the broken state when `isShotBreak()` recognises a break (its comment gives the rule,
 including the room-reset guard); any other end of the shot removes it. A break, and a release that
 fires (`ac` drops), also start `shotCooldown`, whose end shows the pip. A cancel starts none, and a
-death, a cloak or a new charge clears it. A release that fires drops `ac`, so `isShotBreak()`
-returns false for it. The `shcd - shts` threshold is a second guard, for an update in which `ac` did
-not drop (a release and a pickup together): it holds while `ArrowShotCooldownSec` stays under 0.98
-s, since a release then moves `shcd` to at most 1.82 s plus 0.5 s past `shts`, below a break's 2.8
-s. The first state seen for a player only sets a baseline, so a player seen mid-charge or
-mid-cooldown shows nothing until its next transition.
+death or a new charge clears it. A release that fires drops `ac`, so `isShotBreak()` returns false
+for it. The `shcd - shts` threshold is a second guard, for an update in which `ac` did not drop (a
+release and a pickup together): it holds while `ArrowShotCooldownSec` stays under 0.98 s, since a
+release then moves `shcd` to at most 1.82 s plus 0.5 s past `shts`, below a break's 2.8 s. The first
+state seen for a player only sets a baseline, so a player seen mid-charge or mid-cooldown shows
+nothing until its next transition.
 
 `shotCue()` gives the cue in progress as its frames, its start, its plain colour and what to do once
 it is over, and `renderShotCue()` draws the frame that is due each frame, before the name and arrow
@@ -116,7 +116,7 @@ does the quiver of a landing arrow.
   "Replay" at the bottom centre.
 
 The server sends nothing for it: the client shows pictures of what it has drawn itself, so a replay
-shows a cloaked player only as this client saw it then, and includes the shake and the hit-pause.
+includes the shake and the hit-pause.
 
 - **Pictures.** In a match room, `keep()` copies the canvas after `renderWorld()` and before the
   overlays, for the last 1.2 s, at most `REPLAY_PICTURES_PER_SEC` (60) a second. Each has half the
@@ -228,10 +228,8 @@ leader, or every player of the leading team. The score draws the crown to the le
 line, or of the leading team's, and leaves as much room at the right, so that the names stay
 centred. `GameStateManager.markLeader()` tells each player whether it leads after every update, and
 `PlayerGameObject.drawLeaderCrown()` draws the crown centred above its head: over the arrow icons,
-or for the current player over its marker. A player that a [cloak](objects.md#items) hides from this
-client is drawn as a shimmer only, so it has no crown in the arena, and the score does not tell
-where it is. The crown is the `crown` frame of `crown.png`, which `scripts/generate-art.js` draws,
-or a plain gold shape with three points until the sheet loads.
+or for the current player over its marker. The crown is the `crown` frame of `crown.png`, which
+`scripts/generate-art.js` draws, or a plain gold shape with three points until the sheet loads.
 
 **Round start.** The server forgets the held keys when it places the players, at the start of the
 countdown of a round. So when `isRoundStart()` finds that a countdown has started,
@@ -270,37 +268,31 @@ surface is in each frame, also for a client that joined while it rose.
 
 The sounds come from the change between an object's old and new server state, like a shot's break
 and a crumbling platform that goes, or from the times the client keeps of such a change, like a full
-charge and the end of a cooldown, so the server sends nothing for them, except for a kill, the pop
-of a shield and the throw of a jump pad, which have events, and for a countdown, whose end is in
-`match`. `SOUNDS` describes each as layers of tones and filtered noise, which `SoundPlayer` makes
-with the Web Audio API. There are no sound files.
+charge and the end of a cooldown, so the server sends nothing for them, except for a kill and the
+throw of a jump pad, which have events, and for a countdown, whose end is in `match`. `SOUNDS`
+describes each as layers of tones and filtered noise, which `SoundPlayer` makes with the Web Audio
+API. There are no sound files.
 
 | Sound | When | Found by |
 |-------|------|----------|
-| `shot` | `sht` ends and `ac` drops, or `ac` drops as a cloak ends, which hid `sht` | `PlayerGameObject.changeSounds()` |
+| `shot` | `sht` ends and `ac` drops | `PlayerGameObject.changeSounds()` |
 | `fullCharge` | A player's shot reaches full charge | `PlayerGameObject.takeFullCharge()`, asked each frame |
 | `break` | `sht` ends with a break (`isShotBreak()`) | `PlayerGameObject.changeSounds()` |
 | `ready` | The shot cooldown after a release that fires or a break ends, while the player has an arrow | `PlayerGameObject.takeShotReady()`, asked each frame |
 | `catchOpen`, `catchMiss`, `catchReady` | A catch window opens, closes without a catch, or the cooldown after the miss ends | `PlayerGameObject.takeCatchSounds()`, asked each frame |
 | `dashReady` | The dash cooldown, `DASH_COOLDOWN_SEC` (0.5 s) from a dash (`dsh` true with a new `dcd`), ends, or later once a committed player can move again | `PlayerGameObject.takeDashReady()`, asked each frame |
 | `landing` | An arrow's `ag` becomes true | `ArrowGameObject.changeSounds()` |
-| `bounce` | A bouncy arrow's `bnc` grows. Several bounces in one update make one sound | `ArrowGameObject.changeSounds()` |
 | `pickup` | `ac` grows on a player that lives and lived before, and `shcd` did not change (a room reset refills the arrows too, but it also moves `shcd`) | `PlayerGameObject.changeSounds()` |
-| `fuseTick` | The fuse of a hot potato ticks, or a player has just got one | `PlayerGameObject.takeFuseTick()`, asked each frame |
 | `countdown`, `go` | A countdown shows 3, 2 or 1, or "Go!" | `Countdown.takeStep()`, asked each frame |
 | `kill` | `player_died` | `GameStateManager.handlePlayerDied()` |
-| `shieldPop` | `shield_popped` | `GameStateManager.handleGameStateUpdate()` |
 | `jumpPad` | `jump_pad_used` | `GameStateManager.handleJumpPadUsed()` |
 | `crumble` | A crumbling platform's `gone` becomes true | `CrumbleGameObject.changeSounds()` |
 
-- Every player's sounds play, except those of a player that a cloak hides from this client:
-  `GameStateManager.playSoundOf()` drops them, a kill by such a player included. The cues of a
-  player's bow, catch and dash, the sounds in `OWN_ONLY_SOUNDS` (Sounds.js), are heard only by that
-  player: `GameStateManager.playSound()` drops them when another player causes them, though every
-  player sees the cues. Only the fuse of a hot potato is heard from it too. Those that another
-  player causes are quieter (`SOUND_OTHERS_VOLUME_RATIO`): an arrow's landing or bounce is caused by
-  its owner, a kill by the killer, the pop of a shield and the ticks of a fuse by its holder, and a
-  jump pad's throw by who it throws.
+- Every player's sounds play, except the cues of another player's bow, catch and dash, the sounds in
+  `OWN_ONLY_SOUNDS` (Sounds.js): `GameStateManager.playSound()` drops them when another player
+  causes them, though every player sees the bow and catch cues. Those that another player causes are
+  quieter (`SOUND_OTHERS_VOLUME_RATIO`): an arrow's landing is caused by its owner, a kill by the
+  killer, and a jump pad's throw by who it throws (`GameStateManager.playSoundOf()`).
 - The first state seen of an object makes no sound, so joining a game is silent.
 - The same sound does not start twice within `SOUND_REPEAT_MS` (50 ms).
 - A cue sound the client times itself (`ready`, `dashReady` and the catch's) plays only within

@@ -342,16 +342,6 @@ func TestSIEMEvents_Deaths(t *testing.T) {
 			assertDeath(t, recorder, "victim", map[string]any{"cause": "opponent", "killer.id": "killer"})
 		})
 
-		t.Run(tt.name+", in the blast of its own bomb arrow", func(t *testing.T) {
-			t.Parallel()
-			recorder, m := newRoom(t)
-			placePlayer(m.room, roomPlayer(t, m.room, "killer"), openX-50, 520)
-			placePlayer(m.room, roomPlayer(t, m.room, "victim"), openX-300, 520)
-			dropBombArrow(t, m.room)
-			tickUpdate(t, m.room, m.clock)
-			assertStats(t, m.room, "killer", PlayerStats{Deaths: 1, SelfKills: 1})
-			assertDeath(t, recorder, "killer", map[string]any{"cause": "other"})
-		})
 	}
 
 	t.Run("more than a room may send", func(t *testing.T) {

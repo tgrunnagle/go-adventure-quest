@@ -1,10 +1,10 @@
 """The slot network: a policy network that reads the observation's slots with shared
 weights.
 
-`SlotExtractor` is a features extractor for SB3's `MlpPolicy`. One encoder per kind
-of slot (players, arrows, items) reads every slot of its kind, and a small
-convolution reads the two map patches. The policy's own hidden layers follow it.
-`NetworkConfig.kind` `slots` builds it, one for the actor and one for the critic.
+`SlotExtractor` is a features extractor for SB3's `MlpPolicy`. One encoder per kind of
+slot (players, arrows) reads every slot of its kind, and a small convolution reads the
+two map patches. The policy's own hidden layers follow it. `NetworkConfig.kind` `slots`
+builds it, one for the actor and one for the critic.
 
 `bot.training.lineups.numpy_policy` runs the same function in numpy; change both
 together.
@@ -53,8 +53,8 @@ class SlotExtractor(BaseFeaturesExtractor):
     """The slot network up to the policy's hidden layers.
 
     Its features are the own state, the players' encodings in order, those of the
-    `ORDERED_ARROWS` nearest arrows in order, the sum over all arrows, the sum over
-    the items, and the map patches' layer.
+    `ORDERED_ARROWS` nearest arrows in order, the sum over all arrows, and the map
+    patches' layer.
     """
 
     def __init__(self, observation_space: spaces.Box) -> None:
@@ -69,14 +69,13 @@ class SlotExtractor(BaseFeaturesExtractor):
                 f"The slot network reads the {config.total_size} values of the "
                 f"egocentric observation, got shape {observation_space.shape}"
             )
-        encodings = config.max_other_players + ORDERED_ARROWS + 2
+        encodings = config.max_other_players + ORDERED_ARROWS + 1
         super().__init__(
             observation_space,
             config.own_size + encodings * SLOT_UNITS + PATCH_UNITS,
         )
         self.players = _encoder(config.per_player_size)
         self.arrows = _encoder(config.per_arrow_size)
-        self.items = _encoder(config.per_item_size)
         side = config.patch_cells
         for stride in PATCH_STRIDES:
             side = (side - PATCH_KERNEL) // stride + 1
@@ -100,7 +99,6 @@ class SlotExtractor(BaseFeaturesExtractor):
                 _encode(self.players, sections.players).flatten(1),
                 arrows[:, :ORDERED_ARROWS].flatten(1),
                 arrows.sum(dim=1),
-                _encode(self.items, sections.items).sum(dim=1),
                 self.patches(sections.patches),
             ],
             dim=1,

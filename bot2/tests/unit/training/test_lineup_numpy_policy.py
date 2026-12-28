@@ -73,7 +73,7 @@ def observations() -> np.ndarray:
     # In the second half, slots are present or empty (all zeros), as in a game: the
     # last observation has none, and those before it some of each kind.
     sections = DEFAULT_EGOCENTRIC_CONFIG.sections(values[8:])
-    for slots in (sections.players, sections.arrows, sections.items):
+    for slots in (sections.players, sections.arrows):
         present = rng.random(slots.shape[:2]) < 0.5
         present[-1] = False
         slots[..., 0] = 1.0
@@ -199,7 +199,7 @@ class TestNumpyPolicy:
         model = slot_model()
         before = export_weights(model.policy).digest()
         with torch.no_grad():
-            model.policy.pi_features_extractor.get_parameter("items.0.bias").add_(1)
+            model.policy.pi_features_extractor.get_parameter("arrows.0.bias").add_(1)
         assert export_weights(model.policy).digest() != before
 
     def test_refuses_another_features_extractor(self) -> None:

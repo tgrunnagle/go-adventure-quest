@@ -379,7 +379,6 @@ func TestMapRotation_ConcurrentJoins(t *testing.T) {
 	const rounds, workers = 20, 12
 	m := newRotationTest(t, MaxRoundsToWin)
 	room := m.room
-	viewer := &ConnectedPlayer{ID: "viewer", IsSpectator: true}
 
 	for i := range rounds {
 		m.arrows++
@@ -403,7 +402,7 @@ func TestMapRotation_ConcurrentJoins(t *testing.T) {
 				room.RemovePlayer(player.ID)
 			case 2:
 				// A state request
-				room.getTimedObjectStatesFor(viewer)
+				room.getTimedObjectStates()
 			case 3:
 				// A rejoin reads the theme
 				room.currentMap().GetTheme()

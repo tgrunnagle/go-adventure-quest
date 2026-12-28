@@ -41,31 +41,29 @@ block but an object of its own, which does.
 - **Spikes** (`spikes`): a cell of a map that kills who touches it. An `S` in the layout.
 
 Each such cell is one object of its own. Its state has the cell's top left corner, `x` and `y`, and
-its size, `w` and `h` (20 px). Neither is solid and neither is a block, so players, arrows and items
-pass through them, and an arrow lands on the block behind. They never change and handle no events,
-so like the blocks they go out in full updates only.
+its size, `w` and `h` (20 px). Neither is solid and neither is a block, so players and arrows pass
+through them, and an arrow lands on the block behind. They never change and handle no events, so
+like the blocks they go out in full updates only.
 
 - **Throw**: a living player whose circle overlaps a pad's cell after a tick, and that does not move
   up (`dy` is not below 0), gets a velocity of 30 m/s up (`JumpPadSpeedMetersPerSec`, the velocity
   cap). That counts as a landing, as a stomp's bounce does (see Stomp under
   [Player](game-objects.md#player)): the player gets its air moves back, a commitment or the 0.2 s
   without steering after a wall jump ends and `dx` follows the held A or D, or is 0, and a dash ends
-  by its end rule. Otherwise `dx` stays. It rises about 257 px, against 200 px for a jump. A player that
-  jumps through a pad from below is not changed, and one that falls back onto the pad is thrown
-  again. Each throw raises one `jump_pad_used` event, which a [cloak](items.md#item) hides from the
-  others.
+  by its end rule. Otherwise `dx` stays. It rises about 257 px, against 200 px for a jump. A player
+  that jumps through a pad from below is not changed, and one that falls back onto the pad is thrown
+  again. Each throw raises one `jump_pad_used` event.
 - **Spikes**: a living player whose circle overlaps the cell of spikes without 4 px on each side
   (`SpikesInsetPx`) after a tick dies, so that a player next to the cell, or whose circle ends where
   the cell begins, lives. Nobody gets a kill: `player_died` has an empty `killerID` and the `cause`
-  `spikes`, and the [SIEM event](siem-and-limits.md#siem-events) has the cause `other`. A
-  [shield](items.md#item) saves once; a player that stays in the spikes dies once its grace is over.
-  As any death does, it leaves an arrow if the player had one.
-- The checks run after a tick on the stored positions, so a walk, a fall, a dash and the pull of a
-  black hole all count (see [Event System](rooms.md#event-system)).
+  `spikes`, and the [SIEM event](siem-and-limits.md#siem-events) has the cause `other`. As any death
+  does, it leaves an arrow if the player had one.
+- The checks run after a tick on the stored positions, so a walk, a fall and a dash all count (see
+  [Event System](rooms.md#event-system)).
 - **Off**: with `jump_pads` off in the room's [settings](matches.md#matches) a pad throws nobody up
   and raises no `jump_pad_used`, and with `spikes` off spikes kill nobody: `Handle()` does not call
   `ResolveJumpPads()` or `ResolveSpikes()`. The cells stay in the map and in full updates, and
-  players, arrows and items pass through them as before.
+  players and arrows pass through them as before.
 
 ## Crumbling platform
 
@@ -85,14 +83,12 @@ players and arrows alike, and a wall to wall jump off.
   0.5 s later (`CrumbleGoSec`). The time runs on if the player leaves, as by jumping off at once. A
   touch of its side, as at a wall jump, or from below does not set it off.
 - **Gone**: at `goesMs` the whole platform is gone: not solid, so players fall and arrows fly
-  through. Every arrow that lay on it goes with it, a mine, an open black hole and a recall arrow
-  that waits to fly back too, with an `object_destroyed` event each, and nothing explodes. An arrow
+  through. Every arrow that lay on it goes with it, with an `object_destroyed` event each. An arrow
   lies on it when it has landed and the arrow, from its place, the tail, to its point along the way
   it flew as it landed, touches the platform, so an arrow stuck in a block beside the platform
   stays. An arrow that did not land from a flight of its own, such as one that a dying player drops
-  at its centre, a radius above the ground, or one that a black hole or a magnet has moved since, or
-  a recall arrow that lies at the feet of a shooter with no room for it, lies on it when its place
-  is inside the platform or within 20 px of it.
+  at its centre, a radius above the ground, lies on it when its place is inside the platform or
+  within 20 px of it.
 - **Back**: 5 s after it went (`CrumbleBackSec`) it is back, not set off, unless a living player
   overlaps its place; then it waits until none does, so that nobody ends up inside it.
 - **Updates**: each change goes out with the update of its tick, like that of any other object, and

@@ -355,19 +355,7 @@ class TestStandardRewardFunctionCustomConfig:
 
 
 class TestStandardRewardFunction:
-    """The rewards for items and arrows, and the defaults."""
-
-    def test_item_pickups_earn_their_reward(self) -> None:
-        """AC2.1 of #461: each new item pays once, on top of the penalty."""
-        reward_fn = StandardRewardFunction(RewardConfig(item_pickup_reward=0.1))
-        reward_fn.reset(make_player_stats(itemPickups=1))
-
-        rewards = [
-            reward_fn.calculate(make_player_stats(itemPickups=items))
-            for items in (2, 2, 5)
-        ]
-
-        assert rewards == pytest.approx([0.1 - 0.001, -0.001, 0.3 - 0.001])
+    """The rewards for arrows, and the defaults."""
 
     def test_arrows_held(self) -> None:
         """AC1.1 of #506: only the first two arrows held pay, and losing one takes
@@ -449,21 +437,19 @@ class TestStandardRewardFunction:
 
     def test_defaults_unchanged(self, tmp_path: Path) -> None:
         """AC1.5 of #506: by default a step pays its kills, deaths and time and nothing
-        for arrows or items, and a config with a removed key is refused naming it."""
+        for arrows, and a config with a removed key is refused naming it."""
         reward_fn = StandardRewardFunction()
         reward_fn.reset(make_player_stats(), 4)
         steps = [
-            # (kills, deaths, arrow pickups, items, arrows held, self-landings), reward
-            ((0, 0, 0, 0, 0, 1), -0.001),
-            ((0, 0, 3, 1, 3, 0), -0.001),
-            ((2, 0, 3, 1, 2, 2), 1.999),
-            ((2, 1, 3, 1, 4, 0), -1.001),
-            ((3, 2, 4, 2, None, 0), -0.001),
+            # (kills, deaths, arrow pickups, arrows held, self-landings), reward
+            ((0, 0, 0, 0, 1), -0.001),
+            ((0, 0, 3, 3, 0), -0.001),
+            ((2, 0, 3, 2, 2), 1.999),
+            ((2, 1, 3, 4, 0), -1.001),
+            ((3, 2, 4, None, 0), -0.001),
         ]
-        for (kills, deaths, arrows, items, held, landings), expected in steps:
-            current = make_player_stats(
-                kills=kills, deaths=deaths, arrowPickups=arrows, itemPickups=items
-            )
+        for (kills, deaths, arrows, held, landings), expected in steps:
+            current = make_player_stats(kills=kills, deaths=deaths, arrowPickups=arrows)
             assert reward_fn.calculate(current, held, landings) == expected
 
         for name in (

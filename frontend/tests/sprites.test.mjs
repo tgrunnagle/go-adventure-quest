@@ -119,8 +119,8 @@ test('sheets load once, and a failed one logs one error', (t) => {
     assert.equal(images.length, Object.keys(SHEETS).length);
 
     images.forEach(image => (image.src.endsWith('/sprites/player.png') ? image.onerror() : image.onload()));
-    assert.ok(sprites.isLoaded('items', 'tiles'));
-    assert.equal(sprites.isLoaded('player', 'items'), false);
+    assert.ok(sprites.isLoaded('archery', 'tiles'));
+    assert.equal(sprites.isLoaded('player', 'archery'), false);
     assert.equal(error.mock.callCount(), 1);
     assert.match(error.mock.calls[0].arguments[0], /player\.png/);
 });
@@ -267,7 +267,7 @@ const arrowAngle = (arrow) => {
 };
 
 test('an arrow first seen landed points down', () => {
-    loadSheets('items');
+    loadSheets('archery');
     const arrow = new ArrowGameObject({ id: 'a', x: 100, y: 100, dx: 0, dy: 0, ag: true });
     assert.equal(arrowAngle(arrow), Math.PI / 2);
     arrow.setServerState({ id: 'a', x: 100, y: 100, dx: 0, dy: 0, ag: true });
@@ -275,7 +275,7 @@ test('an arrow first seen landed points down', () => {
 });
 
 test('an arrow has its tail at its position and its tip 20 px ahead', () => {
-    loadSheets('items');
+    loadSheets('archery');
     const ctx = recordingContext();
     new ArrowGameObject({ id: 'a', x: 100, y: 100, dx: 0, dy: 0, ag: true }).render(ctx, performance.now());
     assert.deepEqual(callsTo(ctx, 'translate'), [['translate', 100, 100]]);
@@ -291,7 +291,7 @@ test('an arrow keeps its plain shape while its sheet is missing', () => {
 });
 
 test('a destroyed arrow is not drawn', () => {
-    for (const sheets of [[], ['items']]) {
+    for (const sheets of [[], ['archery']]) {
         loadSheets(...sheets);
         const ctx = recordingContext();
         new ArrowGameObject({ id: 'a', x: 100, y: 100, dx: 100, dy: 0, dir: 0, ag: false, d: true }).render(ctx, performance.now());
@@ -300,12 +300,12 @@ test('a destroyed arrow is not drawn', () => {
 });
 
 test('an arrow the server says is not destroyed is drawn', () => {
-    loadSheets('items');
+    loadSheets('archery');
     assert.equal(arrowAngle(new ArrowGameObject({ id: 'a', x: 100, y: 100, dx: 100, dy: 0, dir: 0, ag: false, d: false })), 0);
 });
 
 test('an arrow points along its flight and keeps that angle once landed', () => {
-    loadSheets('items');
+    loadSheets('archery');
     const arrow = new ArrowGameObject({ id: 'a', x: 100, y: 100, dx: 100, dy: 0, dir: 0, ag: false });
     assert.equal(arrowAngle(arrow), 0);
     // Two updates between frames: the last direction counts though it was never drawn
@@ -328,7 +328,7 @@ test('the arrow destroy effect ends after its time', (t) => {
 });
 
 test('the game draws its blocks through the cached layer, behind the rest', () => {
-    loadSheets('tiles', 'items');
+    loadSheets('tiles', 'archery');
     const manager = new GameStateManager();
     manager.setCanvasSize(800, 600);
     const objectStates = {
@@ -342,7 +342,7 @@ test('the game draws its blocks through the cached layer, behind the rest', () =
     };
 
     manager.handleGameStateUpdate({ fullUpdate: true, objectStates });
-    assert.deepEqual(render(), [canvases[0], { sheet: 'items' }]);
+    assert.deepEqual(render(), [canvases[0], { sheet: 'archery' }]);
     framesDrawn(canvases[0].ctx).slice(-2).forEach(frame => assert.match(frame, /^meadowTop/));
     assert.deepEqual(destinations(canvases[0].ctx).slice(-2), [[0, 580, 20, 20], [20, 580, 20, 20]]);
 
@@ -436,7 +436,7 @@ test('the string is drawn in three steps up to full charge', () => {
 const PLAYER_STATE = { id: 'p', name: 'P', x: 100, y: 100, dx: 0, dy: 0, dir: 0, rad: 20, ac: 0 };
 
 test('legs follow the velocity while the body follows the aim', () => {
-    loadSheets('player', 'items');
+    loadSheets('player', 'archery');
     // The legs, tinted body and body, as 1 drawn facing right or -1 mirrored
     const sides = (state) => {
         const ctx = recordingContext();
@@ -480,7 +480,7 @@ const playerOverTime = (t, clientState = undefined) => {
 };
 
 test('the drawn legs follow the pose from frame to frame', (t) => {
-    loadSheets('player', 'items');
+    loadSheets('player', 'archery');
     const update = playerOverTime(t);
     const legs = (state, atMs) => framesDrawn(update(state, atMs))[0];
 
@@ -497,7 +497,7 @@ test('the drawn legs follow the pose from frame to frame', (t) => {
 });
 
 test('an air dash never runs', (t) => {
-    loadSheets('player', 'items');
+    loadSheets('player', 'archery');
     const update = playerOverTime(t);
     let nowMs = 1000;
     // The archer is drawn after the trail of its dash
@@ -523,7 +523,7 @@ test('an air dash never runs', (t) => {
 });
 
 test('a committed player loses its colour until it lands', (t) => {
-    loadSheets('player', 'items');
+    loadSheets('player', 'archery');
     const update = playerOverTime(t);
     const own = new PlayerGameObject(PLAYER_STATE).getPlayerColor();
     const faded = own.replace('65%', `${Constants.PLAYER_COMMITTED_SATURATION_PCT}%`);
@@ -560,7 +560,7 @@ const figuresDrawn = (ctx) => {
 const trailCopies = (ctx) => figuresDrawn(ctx).slice(0, -1);
 
 test('the dash trail fades after the dash', (t) => {
-    loadSheets('player', 'items');
+    loadSheets('player', 'archery');
     const update = playerOverTime(t);
     const dash = { dx: 600, dsh: true, jc: 1 };
     const copies = (state, atMs) => trailCopies(update(state, atMs));
@@ -598,7 +598,7 @@ test('the dash trail fades after the dash', (t) => {
 });
 
 test('the dash trail breaks at the room wrap', (t) => {
-    loadSheets('player', 'items');
+    loadSheets('player', 'archery');
     const update = playerOverTime(t);
     // An 800 px room, which wraps 40 px beyond its edges
     const xs = [800, 830, -34, -4, 26];
@@ -616,7 +616,7 @@ test('the plain circle has no dash trail', (t) => {
 });
 
 test('the drawn bow follows the shot', (t) => {
-    loadSheets('player', 'items');
+    loadSheets('player', 'archery');
     const update = playerOverTime(t);
     const bow = (state, atMs) => framesDrawn(update(state, atMs)).find(name => name.startsWith('bow'));
     const fullMs = Constants.SHOT_FULL_CHARGE_SEC * 1000;
@@ -632,7 +632,7 @@ test('the drawn bow follows the shot', (t) => {
 });
 
 test('the bow shows a glint at full charge and a puff at a break, and no ring', (t) => {
-    loadSheets('player', 'items', 'cues');
+    loadSheets('player', 'archery', 'cues');
     const update = playerOverTime(t);
     const cue = (state, atMs) => framesDrawn(update(state, atMs)).find(name => FRAMES[name]?.sheet === 'cues');
     const fullMs = Constants.SHOT_FULL_CHARGE_SEC * 1000;
@@ -656,7 +656,7 @@ test('the bow shows a glint at full charge and a puff at a break, and no ring', 
 });
 
 for (const isCurrentPlayer of [true, false]) test(`the bow shows a pip as a cooldown ends, ${isCurrentPlayer ? 'the current player\'s' : 'another player\'s'} too`, (t) => {
-    loadSheets('player', 'items', 'cues');
+    loadSheets('player', 'archery', 'cues');
     const update = playerOverTime(t, { isCurrentPlayer });
     const cue = (state, atMs) => framesDrawn(update(state, atMs)).find(name => FRAMES[name]?.sheet === 'cues');
     const frameMs = Constants.CUE_FRAME_SEC * 1000;
@@ -695,12 +695,12 @@ for (const isCurrentPlayer of [true, false]) test(`the bow shows a pip as a cool
 });
 
 test('the drawn bow moves an art pixel up and down over the last of a full charge', (t) => {
-    loadSheets('player', 'items');
+    loadSheets('player', 'archery');
     const update = playerOverTime(t);
     // Where the bow was drawn, across the aim
     const bowY = (atMs) => {
         const ctx = update({ sht: true, shts: 0, ac: 3 }, atMs);
-        const bow = callsTo(ctx, 'drawImage').find(([, image, x, y]) => image.sheet === 'items' && y === FRAMES.bow3.y && x === FRAMES.bow3.x);
+        const bow = callsTo(ctx, 'drawImage').find(([, image, x, y]) => image.sheet === 'archery' && y === FRAMES.bow3.y && x === FRAMES.bow3.x);
         return bow[7];
     };
     update({ ac: 3 }, 1000);
@@ -728,24 +728,21 @@ test('the bow shakes over the last of a full charge before the break', () => {
     assert.equal(bowShake(null, fromMs), 0);
 });
 
-test('the bow cue is centred past the edge of the body along the aim, and bigger for a giant', (t) => {
-    loadSheets('player', 'items', 'cues');
-    for (const rad of [20, 40]) {
-        const update = playerOverTime(t);
-        const scale = rad / 20;
-        update({ ac: 3, rad, dir: Math.PI / 2 }, 1000);
-        const startMs = 2000;
-        update({ sht: true, shts: 0, ac: 3, rad, dir: Math.PI / 2 }, startMs);
-        const ctx = update({ sht: true, shts: 0, ac: 3, rad, dir: Math.PI / 2 }, startMs + Constants.SHOT_FULL_CHARGE_SEC * 1000);
-        const [, , , , , , dx, dy, dw, dh] = callsTo(ctx, 'drawImage').find(([, image]) => image.sheet === 'cues');
-        assert.equal(dw, 11 * ART_SCALE * scale, `the width of rad ${rad}`);
-        assertClose(dx + dw / 2, 100);
-        assertClose(dy + dh / 2, 100 + rad + Constants.SHOT_CUE_OFFSET_PX * scale);
-    }
+test('the bow cue is centred past the edge of the body along the aim', (t) => {
+    loadSheets('player', 'archery', 'cues');
+    const update = playerOverTime(t);
+    update({ ac: 3, dir: Math.PI / 2 }, 1000);
+    const startMs = 2000;
+    update({ sht: true, shts: 0, ac: 3, dir: Math.PI / 2 }, startMs);
+    const ctx = update({ sht: true, shts: 0, ac: 3, dir: Math.PI / 2 }, startMs + Constants.SHOT_FULL_CHARGE_SEC * 1000);
+    const [, , , , , , dx, dy, dw, dh] = callsTo(ctx, 'drawImage').find(([, image]) => image.sheet === 'cues');
+    assert.equal(dw, 11 * ART_SCALE);
+    assertClose(dx + dw / 2, 100);
+    assertClose(dy + dh / 2, 100 + PLAYER_STATE.rad + Constants.SHOT_CUE_OFFSET_PX);
 });
 
 test('without the cue sheet, each bow cue is a square of its colour', (t) => {
-    loadSheets('player', 'items');
+    loadSheets('player', 'archery');
     const update = playerOverTime(t);
     const frameMs = Constants.CUE_FRAME_SEC * 1000;
     // The colour of each square drawn, and its side
@@ -771,7 +768,7 @@ test('without the cue sheet, each bow cue is a square of its colour', (t) => {
 });
 
 test('the drawn body stays on its side when the aim turns vertical', (t) => {
-    loadSheets('player', 'items');
+    loadSheets('player', 'archery');
     const update = playerOverTime(t);
     // Legs, tinted body and body are each mirrored on the left side
     const mirrored = (dir) => callsTo(update({ dir }), 'scale').filter(([, x]) => x === -1).length;
@@ -787,7 +784,7 @@ test('the drawn body stays on its side when the aim turns vertical', (t) => {
 });
 
 test('a player keeps its plain shape while a sheet it needs is missing', () => {
-    for (const missing of ['player', 'items']) {
+    for (const missing of ['player', 'archery']) {
         sprites.images = {};
         loadSheets(...Object.keys(SHEETS).filter(sheet => sheet !== missing));
         const ctx = recordingContext();
@@ -798,7 +795,7 @@ test('a player keeps its plain shape while a sheet it needs is missing', () => {
 });
 
 test('a killed player blinks where it died for 3 s', (t) => {
-    loadSheets('player', 'items');
+    loadSheets('player', 'archery');
     t.mock.method(performance, 'now', () => 1000);
     const player = new PlayerGameObject(PLAYER_STATE);
     player.setServerState({ ...PLAYER_STATE, dead: true });
@@ -824,7 +821,7 @@ test('a killed player blinks where it died for 3 s', (t) => {
 });
 
 test('only the current player gets the marker and the exact aim line', () => {
-    loadSheets('player', 'items');
+    loadSheets('player', 'archery');
     const dir = 0.15; // the bow snaps to 0.196
     const draw = (isCurrentPlayer) => {
         const ctx = recordingContext();
@@ -884,7 +881,7 @@ test('the reticle sprite is centred on the pointer', () => {
     assert.equal(callsTo(plain, 'arc').length, 1, 'a plain ring until the sheet loads');
     assert.equal(callsTo(plain, 'stroke').length, 2, 'its outline, then its line');
 
-    loadSheets('items');
+    loadSheets('archery');
     const ctx = recordingContext();
     manager.drawReticle(ctx);
     assert.deepEqual(framesDrawn(ctx), ['reticle']);
@@ -893,7 +890,7 @@ test('the reticle sprite is centred on the pointer', () => {
 });
 
 test('a frame ends with the reticle, over everything else', () => {
-    loadSheets('player', 'items', 'tiles');
+    loadSheets('player', 'archery', 'tiles');
     const manager = new GameStateManager();
     manager.setCanvasSize(800, 600);
     manager.setCurrentPlayerObjectId('player-1');
@@ -930,7 +927,7 @@ test('player colour varies only in hue', () => {
 });
 
 test('each player is tinted in its own colour', () => {
-    loadSheets('player', 'items');
+    loadSheets('player', 'archery');
     const players = ['player-1', 'player-2'].map(id => new PlayerGameObject({ ...PLAYER_STATE, id }));
     const tintedBodies = players.map((player) => {
         const ctx = recordingContext();
@@ -951,7 +948,7 @@ test('each player is tinted in its own colour', () => {
 });
 
 test('tinted frames are cached until the game resets', () => {
-    loadSheets('player', 'items');
+    loadSheets('player', 'archery');
     const manager = new GameStateManager();
     const player = new PlayerGameObject(PLAYER_STATE);
     player.render(recordingContext(), 0);

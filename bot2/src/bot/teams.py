@@ -1,6 +1,6 @@
 """Teams in a match, for the bots and the observation.
 
-In a match with teams no arrow hurts its shooter's teammates, bounced or not.
+In a match with teams no arrow hurts its shooter's teammates.
 """
 
 from collections.abc import Mapping

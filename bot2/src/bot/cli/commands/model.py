@@ -24,7 +24,6 @@ from bot.gym.opponents import OPPONENT_STAGES, Opponent, make_opponent
 from bot.gym.stepped_env import SteppedVecEnv
 from bot.gym.termination import TerminationConfig
 from bot.models import DEFAULT_TICKS_PER_STEP, MAX_TICKS_PER_STEP, TICK_MS, RoomSettings
-from bot.models.room_settings import MAX_ITEM_DROP_INTERVAL_SEC
 from bot.observation.input_groups import INPUT_GROUPS
 from bot.training.balance import (
     BalanceConfig,
@@ -469,7 +468,7 @@ def evaluate_model(
             "--config",
             "-c",
             help="Training configuration whose room settings the rooms are created "
-            "with (game_config: maps, items, sudden death, disabled features); "
+            "with (game_config: maps, sudden death, disabled features); "
             "default: the default map with none of them",
         ),
     ] = None,
@@ -481,11 +480,11 @@ def evaluate_model(
     out) with their 95% Wilson intervals, the wins and losses by arrow and by
     stomp, the losses to a death nobody was credited with (other), a
     free-for-all's wins without a kill, the share of the episodes each cause
-    decided, the trades, the agent's shots, catches, dashes, and arrow and item
-    pickups per episode, and kills, deaths and rewards.
+    decided, the trades, the agent's shots, catches, dashes and arrow pickups per
+    episode, and kills, deaths and rewards.
 
-    --config takes the room settings of a training configuration, so a model
-    is evaluated on the maps, items and hazards it trained on.
+    --config takes the room settings of a training configuration, so a model is
+    evaluated on the maps, lava and hazards it trained on.
 
     A registry model plays at the decision interval its metadata records, in
     steps of --ticks-per-step, which must divide it; a checkpoint plays every
@@ -621,7 +620,6 @@ def evaluate_model(
     table.add_row("Avg Catches", f"{play.avg_catches:.2f}")
     table.add_row("Avg Dashes", f"{play.avg_dashes:.2f}")
     table.add_row("Avg Arrow Pickups", f"{play.avg_arrow_pickups:.2f}")
-    table.add_row("Avg Item Pickups", f"{play.avg_item_pickups:.2f}")
     table.add_row("Kills", str(metrics["total_kills"]))
     table.add_row("Deaths", str(metrics["total_deaths"]))
     table.add_row("Avg Kills", f"{metrics['avg_kills']:.2f}")
@@ -1107,16 +1105,6 @@ def hiding_test_command(
             help="Seed for the scenarios, the rooms and the sampled actions",
         ),
     ] = 0,
-    item_drop_interval_sec: Annotated[
-        int | None,
-        typer.Option(
-            "--item-drop-interval-sec",
-            min=1,
-            max=MAX_ITEM_DROP_INTERVAL_SEC,
-            help="Seconds between an item taken and the next one (default: the "
-            "server's 10)",
-        ),
-    ] = None,
     kill_target: Annotated[
         int | None,
         typer.Option(
@@ -1146,16 +1134,17 @@ def hiding_test_command(
     """Show which inputs a model uses: play it against itself with one input group
     of its observation hidden at a time.
 
-    Plays 1v1 matches, of one life or to a kill target, on every map and scenario
-    against an unmodified copy of the model. Per input group, prints the decisive win
-    rate with its 95% Wilson interval, its difference from the row that hides nothing
-    with Newcombe's 95% interval, and how much the mechanics came up. A group whose difference lies
-    below 0 is one the model uses; one whose interval holds 0 may still be used.
-    Records nothing in the registry.
+    Plays 1v1 matches, of one life or to a kill target, on every map and
+    scenario against an unmodified copy of the model. Per input group, prints
+    the decisive win rate with its 95% Wilson interval, its difference from the
+    row that hides nothing with Newcombe's 95% interval, and how long the
+    matches were. A group whose difference lies below 0 is one the model uses;
+    one whose interval holds 0 may still be used. Records nothing in the
+    registry.
 
     Examples:
         uv run python -m bot.cli model hiding-test ppo_gen_002 --registry models
-        uv run python -m bot.cli model hiding-test ppo_gen_002 --registry models --group items --group powers --report hiding.json
+        uv run python -m bot.cli model hiding-test ppo_gen_002 --registry models --group hazards --group lava --report hiding.json
     """
     if episodes < 1:
         # Checked here because typer's own message leaves out the value.
@@ -1164,7 +1153,6 @@ def hiding_test_command(
         "episodes": episodes,
         "num_envs": num_envs,
         "seed": seed,
-        "item_drop_interval_sec": item_drop_interval_sec,
     }
     config = (
         HidingTestConfig(**settings)
@@ -1184,7 +1172,7 @@ def hiding_test_command(
 
     console.print()
     console.print(_hiding_test_table(rows))
-    console.print(_mechanics_table(rows))
+    console.print(_match_lengths_table(rows))
     if report_path is not None:
         _write_report(report_path, test.report(rows), _hiding_test_error)
 
@@ -1217,7 +1205,6 @@ def _print_hiding_test_header(test: HidingTest, groups: list[str]) -> None:
     """What the test plays: the model, the groups and the scenarios."""
     config = test.config
     steps = test.model.decision_steps
-    interval = config.item_drop_interval_sec
     console.print(f"[bold]Hiding test:[/bold] {test.model.model_id} against itself")
     console.print(f"[bold]Groups:[/bold] {', '.join(groups)}")
     console.print(
@@ -1229,10 +1216,6 @@ def _print_hiding_test_header(test: HidingTest, groups: list[str]) -> None:
         f"[bold]Matches:[/bold] {config.episodes} per group, {config.match_format}"
     )
     console.print(f"[bold]Seed:[/bold] {config.seed}")
-    console.print(
-        f"[bold]Item drop interval:[/bold] "
-        f"{'the server default' if interval is None else f'{interval} s'}"
-    )
     console.print(
         f"[bold]Scenarios:[/bold] {sum(len(s) for s in test.scenarios.values())} "
         f"on {len(test.scenarios)} maps ({', '.join(test.scenarios)})"
@@ -1287,20 +1270,11 @@ def _hiding_test_table(rows: list[GroupRow]) -> Table:
     return table
 
 
-def _mechanics_table(rows: list[GroupRow]) -> Table:
-    """How long every group's matches were and how much the mechanics came up."""
-    table = Table(
-        title="How Much the Mechanics Came Up",
-        caption="Item in Room and Item Held are shares of the model's decisions",
-    )
+def _match_lengths_table(rows: list[GroupRow]) -> Table:
+    """How long every group's matches were."""
+    table = Table(title="Match Lengths")
     table.add_column("Hidden", style="bold", no_wrap=True)
-    for name in (
-        "Median\nMatch",
-        "At Step\nLimit",
-        "Pickups\n/min",
-        "Item in\nRoom",
-        "Item\nHeld",
-    ):
+    for name in ("Median\nMatch", "At Step\nLimit"):
         table.add_column(name, justify="right")
     for row in rows:
         result = row.result
@@ -1308,9 +1282,6 @@ def _mechanics_table(rows: list[GroupRow]) -> Table:
             result.group,
             f"{result.median_match_sec:.1f} s",
             f"{result.step_limit_share:.1%}",
-            f"{result.item_pickups_per_min:.2f}",
-            f"{result.item_in_room_share:.1%}",
-            f"{result.item_held_share:.1%}",
         )
     return table
 

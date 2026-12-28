@@ -73,9 +73,9 @@ snapshots as self-play does. The learner, snapshots, generations and the opponen
   and every evaluation are created with) or `scenarios` (a
   [`ScenarioSpec`](gym.md#stepped-vector-environment-gymstepped_envpy) block, which every worker's
   rooms and every evaluation draw from a deck, a room taking a new card every `scenario_episodes`,
-  default 20, of its episodes; refused together with `map_type`, `map_types`, `item_drops`,
-  `sudden_death` and `disabled_features`, while `item_kinds`, `item_drop_interval_sec` and
-  `lava_delay_sec` apply to every scenario with items or sudden death; `scenario_episodes` without
+  default 20, of its episodes; refused together with `map_type`, `map_types`,
+  `sudden_death` and `disabled_features`, while `lava_delay_sec` applies to every scenario with
+  sudden death; `scenario_episodes` without
   `scenarios` is refused), decision steps (default 1; the learner decides every `decision_steps`
   server steps of the rooms' 4 ticks, at most 12, and every step count of the spec but
   `max_episode_steps` counts decisions), planned steps, stop step, seed, `max_episode_steps` (default 750, the server steps before a draw,
@@ -102,8 +102,8 @@ snapshots as self-play does. The learner, snapshots, generations and the opponen
   `ticks_per_step`, `network` with `--init-model-id`, and a stop step not above the starting model's
   steps (0 for a new network). The PPO settings it leaves out are the starting model's, or for a new
   network `PPOConfig`'s defaults.
-- **Scenario**, **switch** and **scenario deck**: a map plus room settings (item drops, sudden
-  death, and each of the three hazards on or off), one of those five on/off settings, and the
+- **Scenario**, **switch** and **scenario deck**: a map plus room settings (sudden death
+  and each of the three hazards on or off), one of those four on/off settings, and the
   scenarios a run allows dealt in a shuffled order that gives each map an equal share; see Scenarios
   under [Stepped vector environment](gym.md#stepped-vector-environment-gymstepped_envpy).
 - **Lineup trainer**: `LineupTrainer`, the multi-process trainer that runs a spec.

@@ -63,12 +63,12 @@ export async function closeAdvancedOptions(page) {
   await expect(advancedOptions(page)).toHaveCount(0);
 }
 
-// Fills in the opened create form. firstTo, teams and items are labels of options of those fields,
-// which are left alone without one. A new map every round is off unless mapRotation asks for it, as
+// Fills in the opened create form. firstTo and teams are labels of options of those fields, which
+// are left alone without one. A new map every round is off unless mapRotation asks for it, as
 // the tests rely on their map. featuresOff are the labels of optional features to untick. Map
-// rotation, sudden death, items and the features are in the window of advanced options, which is
+// rotation, sudden death and the features are in the window of advanced options, which is
 // closed again with OK
-export async function fillCreateForm(page, playerName, { mapType = DEFAULT_MAP_TYPE, firstTo, mapRotation = false, suddenDeath = false, teams, items, featuresOff = [] } = {}) {
+export async function fillCreateForm(page, playerName, { mapType = DEFAULT_MAP_TYPE, firstTo, mapRotation = false, suddenDeath = false, teams, featuresOff = [] } = {}) {
   await page.getByLabel('Room Name').fill('Browser test');
   await page.getByLabel('Your Name').fill(playerName);
   await page.getByLabel('Select Map').selectOption(mapType);
@@ -76,7 +76,6 @@ export async function fillCreateForm(page, playerName, { mapType = DEFAULT_MAP_T
   await openAdvancedOptions(page);
   await page.getByLabel('New map every round').setChecked(mapRotation);
   if (suddenDeath) await page.getByLabel('Sudden death').check();
-  if (items) await page.getByLabel('Items', { exact: true }).selectOption(items);
   for (const label of featuresOff) await page.getByLabel(label, { exact: true }).uncheck();
   await applyAdvancedOptions(page);
   if (teams) await page.getByLabel('Teams').selectOption(teams);
@@ -152,12 +151,12 @@ export const heldRoom = (page) => page.evaluate(() => {
   return { settings, pendingSettings, phase: match?.phase ?? null, roundsToWin: match?.roundsToWin ?? null };
 });
 
-// Alice creates a match on the open map without items, makes it a match of one round in the window
+// Alice creates a match on the open map, makes it a match of one round in the window
 // of settings, and Bob joins. options are more options of the create form, as teams
 export async function startOneRoundMatch(newPlayerPage, options = {}) {
   const alice = await newPlayerPage();
   const bob = await newPlayerPage();
-  const room = await createGame(alice, 'Alice', { mapType: OPEN_MAP_TYPE, firstTo: '3 rounds', items: 'No items', ...options });
+  const room = await createGame(alice, 'Alice', { mapType: OPEN_MAP_TYPE, firstTo: '3 rounds', ...options });
   await openRoomSettings(alice);
   await advancedOptions(alice).getByLabel('First to').selectOption('1 round');
   await applyAdvancedOptions(alice);
@@ -189,10 +188,10 @@ export const heldMap = (page) => page.evaluate(() => {
   return { blocks, theme: blockLayer.theme };
 });
 
-// How many arrows and items the game client in this page holds
-export const heldArrowsAndItems = (page) => page.evaluate(() =>
+// How many arrows the game client in this page holds
+export const heldArrows = (page) => page.evaluate(() =>
   Object.values(window.gameInstance.gameStateManager.gameObjects)
-    .filter(object => ['arrow', 'item'].includes(object.serverState.objectType)).length);
+    .filter(object => object.serverState.objectType === 'arrow').length);
 
 export async function expectPlayers(page, names) {
   await expect.poll(async () => (await heldPlayers(page)).map(player => player.name)).toEqual(names);

@@ -61,7 +61,7 @@ class TestHidingTestCommand:
     @pytest.mark.parametrize(
         ("model_id", "options", "named"),
         [
-            ("ppo_gen_000", ["--group", "items", "--group", "walls"], "walls"),
+            ("ppo_gen_000", ["--group", "arrows", "--group", "walls"], "walls"),
             ("ppo_gen_007", [], "ppo_gen_007"),
             ("ppo_gen_000", ["--episodes", "0"], "at least 1, got 0"),
             ("ppo_gen_000", ["--episodes", "-3"], "at least 1, got -3"),
@@ -98,26 +98,28 @@ class TestHidingTestCommand:
     def test_settings_reach_the_rooms_and_the_report(
         self, registry: ModelRegistry, server: FakeTrainingServer, tmp_path: Path
     ) -> None:
-        """The item drop interval is set in every room with items, --num-envs bounds
-        the rooms played at once, and the report holds the settings."""
+        """--num-envs bounds the rooms played at once, half of the scenarios have
+        sudden death, and the report holds the settings."""
         report = tmp_path / "reports" / "hiding.json"
-        # Every match ends on its first step, a win.
-        for room in range(100):
-            server.kill_opponent(room)
+
+        def kill_every_opponent() -> None:
+            for room in range(len(server.rooms)):
+                server.kill_opponent(room)
+
+        # Every match ends on its first step, a win, also a room's second match.
+        server.before_step = dict.fromkeys(range(1, 100), kill_every_opponent)
 
         result = _run(
             registry,
             "ppo_gen_000",
             *("--group", "hazards", "--episodes", "4", "--num-envs", "2"),
-            *("--seed", "7", "--item-drop-interval-sec", "3"),
-            *("--report", str(report)),
+            *("--seed", "7", "--report", str(report)),
         )
 
         assert result.exit_code == 0, result.output
         created = [b for path, b in server.requests if path == "/api/createGame"]
-        # Four matches of the default map's four scenarios, for each of two groups
-        assert len(created) == 8
-        assert [b.get("itemDropIntervalSec") for b in created].count(3) == 4
+        # The default map has two scenarios, one of them with sudden death
+        assert {b.get("suddenDeath", False) for b in created} == {True, False}
         rooms_per_step = {len(body["rooms"]) for body in server.step_requests()}
         assert max(rooms_per_step) == 2
         written = json.loads(report.read_text())
@@ -126,7 +128,6 @@ class TestHidingTestCommand:
         assert written["settings"] == {
             "episodes": 4,
             "num_envs": 2,
-            "item_drop_interval_sec": 3,
             "ticks_per_step": 4,
             "max_episode_steps": 750,
             "maps": ["default"],
@@ -188,7 +189,7 @@ class TestHidingTestCommand:
         result = _run(
             registry,
             "ppo_gen_000",
-            *("--group", "items", "--episodes", "1"),
+            *("--group", "arrows", "--episodes", "1"),
             *("--report", str(file / "hiding.json")),
         )
 
@@ -196,7 +197,7 @@ class TestHidingTestCommand:
         output = result.output
         assert "Cannot write the report" in output
         assert 0 <= output.find("Hiding Test") < output.index("Cannot write the report")
-        assert 0 <= output.find("How Much the Mechanics Came Up")
+        assert 0 <= output.find("Match Lengths")
 
     def test_the_widest_rows_fit_80_columns(
         self, server: FakeTrainingServer, capsys: pytest.CaptureFixture[str]
@@ -205,9 +206,7 @@ class TestHidingTestCommand:
         or wrapped, even the widest that 1,792 matches give."""
         rows = [
             GroupRow(
-                GroupResult(
-                    group, 1_792, 0, 0, (0.9979, 1.0), 60.0, 1.0, 12.34, 1.0, 1.0
-                ),
+                GroupResult(group, 1_792, 0, 0, (0.9979, 1.0), 60.0, 1.0),
                 -0.5011,
                 (-0.5243, -0.4777),
             )
@@ -215,7 +214,7 @@ class TestHidingTestCommand:
         ]
 
         console.print(model_cli._hiding_test_table(rows))
-        console.print(model_cli._mechanics_table(rows))
+        console.print(model_cli._match_lengths_table(rows))
 
         output = capsys.readouterr().out
         assert "…" not in output
@@ -226,5 +225,5 @@ class TestHidingTestCommand:
                 if line.strip("│ ").startswith(f"{group} ")
             ] == [
                 [group, "1792", "100.0", "99.8 to 100.0", "-50.1", "-52.4 to -47.8"],
-                [group, "60.0 s", "100.0%", "12.34", "100.0%", "100.0%"],
+                [group, "60.0 s", "100.0%"],
             ]

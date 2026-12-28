@@ -17,7 +17,6 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 
 	// HTTP API endpoints
 	mux.HandleFunc("/api/maps", s.HandleGetMaps)
-	mux.HandleFunc("/api/items", s.HandleGetItems)
 	mux.HandleFunc("/api/botModels", s.HandleGetBotModels)
 	mux.HandleFunc("/api/createGame", s.HandleCreateGame)
 	mux.HandleFunc("/api/joinGame", s.HandleJoinGame)

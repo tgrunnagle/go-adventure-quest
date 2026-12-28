@@ -115,7 +115,6 @@ CHANGES: dict[str, list[Change]] = {
             "stomp_kill_reward": 2.0,
             "win_reward": 2.0,
             "teammate_kill_reward": 0.1,
-            "item_pickup_reward": 0.1,
             "arrows_held_reward": 0.1,
             "arrows_held_cap": 1,
             "self_landing_penalty": -0.1,
@@ -138,12 +137,10 @@ CHANGES: dict[str, list[Change]] = {
     ],
     "scenarios": [
         top(scenarios={"spikes": "on"}),
-        top(scenarios={"spikes": "off", "item_drops": "on"}),
+        top(scenarios={"spikes": "off", "jump_pads": "on"}),
         top(scenarios={"spikes": "off", "maps": ["default"]}),
     ],
     "scenario_episodes": [challenger(scenario_episodes=10)],
-    "item_kinds": [challenger(item_kinds=["bomb"])],
-    "item_drop_interval_sec": [challenger(item_drop_interval_sec=5)],
     "lava_delay_sec": [challenger(lava_delay_sec=20)],
 }
 """Changes to each recipe setting, by the lineup spec field that holds it."""
@@ -176,7 +173,7 @@ SAME: dict[str, Change] = {
         opponent_sampling={"latest": 0.5},
         max_episode_steps=750,
         scenario_episodes=20,
-        item_kinds=None,
+        lava_delay_sec=None,
     ),
     "a default left out": lambda v: v["challenger"]["learning_rate"].pop("floor"),
     "keys reordered": reordered,

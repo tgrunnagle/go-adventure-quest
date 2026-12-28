@@ -189,7 +189,7 @@ func (s *Server) HandleListBots(w http.ResponseWriter, r *http.Request) {
 }
 
 // HandleGetBotModels handles GET /api/botModels: the models that neural network bots can play,
-// for anyone, as GET /api/items.
+// for anyone, as GET /api/maps.
 func (s *Server) HandleGetBotModels(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Access-Control-Allow-Origin", "*")

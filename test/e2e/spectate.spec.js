@@ -125,7 +125,7 @@ test('who joined as a spectator clicks Play during a match and plays from the ne
   // AC3.2 of #498
   test.setTimeout(60_000);
   const alice = await newPlayerPage();
-  const room = await createGame(alice, 'Alice', { mapType: OPEN_MAP_TYPE, firstTo: '3 rounds', items: 'No items' });
+  const room = await createGame(alice, 'Alice', { mapType: OPEN_MAP_TYPE, firstTo: '3 rounds' });
   const carol = await joinAsSpectator(newPlayerPage, 'Carol', room);
   const bob = await newPlayerPage();
   await fillJoinForm(bob, 'Bob', room);

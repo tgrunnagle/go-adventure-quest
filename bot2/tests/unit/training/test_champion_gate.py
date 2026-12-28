@@ -144,7 +144,6 @@ def _append(evaluation: PolicyEvaluation, outcome: str, scenario: Scenario) -> N
     evaluation.shots.append(0)
     evaluation.dashes.append(0)
     evaluation.arrow_pickups.append(0)
-    evaluation.item_pickups.append(0)
     evaluation.scenarios.append(scenario.as_info())
 
 
@@ -234,7 +233,7 @@ class TestChampionGate:
 
     def test_all_cells_pass(self) -> None:
         """AC1.1: three previous champions, every cell passing: 6 opponent cells,
-        7 per-map cells and 10 per-switch cells."""
+        7 per-map cells and 8 per-switch cells."""
         result = _run(ScriptedPlayer(PASSING))
 
         assert result.passed
@@ -261,7 +260,6 @@ class TestChampionGate:
         assert names[13:] == [
             f"{s} {side}"
             for s in (
-                "item_drops",
                 "sudden_death",
                 "jump_pads",
                 "spikes",
@@ -271,10 +269,10 @@ class TestChampionGate:
         ]
         by_name = {r.cell.name: r for r in result.cells}
         # The main cell's episodes are split among the per-map and per-switch
-        # cells: 512 per map, 1,792 per side of items and sudden death, and 256
-        # per side of a hazard, which only the Foundry has.
+        # cells: 512 per map, 1,792 per side of sudden death, and 256 per side
+        # of a hazard, which only the Foundry has.
         assert [by_name[f"map {m}"].episodes for m in MAPS] == [512] * 7
-        assert by_name["item_drops on"].episodes == 1_792
+        assert by_name["sudden_death on"].episodes == 1_792
         assert by_name["sudden_death off"].episodes == 1_792
         assert by_name["spikes on"].episodes == 256
         assert by_name["jump_pads off"].episodes == 256
@@ -282,7 +280,7 @@ class TestChampionGate:
         assert by_name["previous"].cell.rate_kind == "decisive"
         report = result.to_dict()
         assert report["result"] == "pass"
-        assert len(report["cells"]) == 23
+        assert len(report["cells"]) == 21
 
     def test_stops_at_first_failing_cell(self) -> None:
         """AC1.2: a previous cell at a decisive 0.60 over 3,584 episodes with 10%
@@ -305,7 +303,7 @@ class TestChampionGate:
         assert previous.rate == pytest.approx(0.56, abs=0.005)
         assert previous.lower_bound == pytest.approx(0.54, abs=0.005)
         assert previous.outcome == "fail"
-        assert len(failing.not_run) == 21
+        assert len(failing.not_run) == 19
         assert failing.not_run[0].name == "older"
         # Nothing after the previous cell was played.
         assert {opponents for opponents, _, _ in player.calls} == {
@@ -374,9 +372,9 @@ class TestChampionGate:
         assert Counter(s.map_type for s in scenarios) == {m: 512 for m in MAPS}
         per_scenario = Counter(scenarios)
         foundry = [n for s, n in per_scenario.items() if s.map_type == "foundry"]
-        assert sorted(foundry) == [16] * 32
+        assert sorted(foundry) == [32] * 16
         others = [n for s, n in per_scenario.items() if s.map_type != "foundry"]
-        assert sorted(others) == [128] * 24
+        assert sorted(others) == [256] * 12
         # Every eval env plays one map, in at most num_envs rooms.
         for env in envs:
             assert len({s.map_type for r in env.rooms for s in r}) == 1
@@ -404,7 +402,7 @@ class TestChampionGate:
         assert by_name["spikes on"].outcome == "pass"
         assert by_name["spikes on"].episodes == 512
         assert by_name["jump_pads on"].episodes == 256
-        assert len(names) == 2 + 7 + 10
+        assert len(names) == 2 + 7 + 8
 
     def test_decision_intervals(self, tmp_path: Path) -> None:
         """AC1.7: a gated model of 12 decision ticks plays at 3 decision steps in
@@ -434,7 +432,7 @@ class TestChampionGate:
             registry, gated, [eight], config, "http://fake", env_factory
         )
         assert player.decision_steps == 3
-        rooms = deal_rooms("default", [Scenario("default", False, False)], 4, 2, 0)
+        rooms = deal_rooms("default", [Scenario("default", False)], 4, 2, 0)
         player((eight,), rooms, 0)
         player(("rule_based", eight), rooms, 0)
         assert [(e.ticks_per_step, e.decision_steps) for e in envs] == [(4, 3)] * 2
@@ -487,7 +485,7 @@ class TestChampionGate:
 
     def test_lower_bound_at_the_threshold_passes(self) -> None:
         evaluation = PolicyEvaluation()
-        scenario = Scenario("default", False, False)
+        scenario = Scenario("default", False)
         for outcome in ["win"] * 60 + ["loss"] * 40:
             _append(evaluation, outcome, scenario)
         low = wilson_interval(60, 100)[0]
@@ -568,7 +566,7 @@ class TestChampionGate:
         ]
         assert len(dealt) == 448
         assert {s.sudden_death for s in dealt} == {False}
-        assert {s.item_drops for s in dealt} == {True, False}
+        assert {s.spikes for s in dealt} == {True, False}
         others = [
             s for _, rooms, _ in player.calls[: -len(MAPS)] for r in rooms for s in r
         ]
@@ -622,7 +620,7 @@ class TestChampionGate:
         player = EnvCellPlayer(
             CountingPolicy(), 1, _stationary, GateConfig(), "http://fake", env_factory
         )
-        rooms = deal_rooms("default", [Scenario("default", False, False)], 2, 1, 0)
+        rooms = deal_rooms("default", [Scenario("default", False)], 2, 1, 0)
         player((P[0],), rooms, 0, kill_target=target)
         player((P[0],), rooms, 0)
 
@@ -640,7 +638,7 @@ class TestDealing:
 
     def test_deal_rooms_round_robin(self) -> None:
         scenarios = [
-            Scenario("default", i, d) for i in (True, False) for d in (True, False)
+            Scenario("default", s, j) for s in (True, False) for j in (True, False)
         ]
         rooms = deal_rooms("default", scenarios, 10, 4, seed=3)
         assert [len(r) for r in rooms] == [3, 3, 2, 2]
@@ -874,7 +872,7 @@ class TestCombinationGate:
         player = EnvCellPlayer(
             policy, 3, _stationary, config, "http://fake", env_factory
         )
-        rooms = deal_rooms("default", [Scenario("default", False, False)], 2, 1, 0)
+        rooms = deal_rooms("default", [Scenario("default", False)], 2, 1, 0)
         player((P[0], P[1]), rooms, 0, team=True)
         player((P[0], P[1]), rooms, 0)
 

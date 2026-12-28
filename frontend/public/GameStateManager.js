@@ -1,10 +1,9 @@
 import { PlayerGameObject } from './game_objects/PlayerGameObject.js';
 import { BlockGameObject } from './game_objects/BlockGameObject.js';
 import { ArrowGameObject } from './game_objects/ArrowGameObject.js';
-import { ItemGameObject } from './game_objects/ItemGameObject.js';
 import { JumpPadGameObject, SpikesGameObject, TileGameObject } from './game_objects/TileGameObject.js';
 import { CrumbleGameObject } from './game_objects/CrumbleGameObject.js';
-import { AnimationsManager, createBlinkPuff, createCatchFlash, createExplosionRing, createShieldPop, createSwapRing } from './AnimationsManager.js';
+import { AnimationsManager, createCatchFlash } from './AnimationsManager.js';
 import { BlockLayer } from './BlockLayer.js';
 import { Countdown, GO_STEP } from './Countdown.js';
 import { crownedIds } from './Crown.js';
@@ -17,9 +16,7 @@ import { KillCalls } from './KillCalls.js';
 import { KillFeed, LAVA_KILLER, SPIKES_KILLER } from './KillFeed.js';
 import { Lava } from './Lava.js';
 import { drawMatchScore, isRoundStart } from './MatchScore.js';
-import { ItemVote } from './ItemVote.js';
 import { isWinningKill, Replay } from './Replay.js';
-import { RoomEffects } from './RoomEffects.js';
 import { OWN_ONLY_SOUNDS, SoundPlayer } from './Sounds.js';
 import { ART_SCALE, FRAMES, sprites } from './Sprites.js';
 
@@ -53,10 +50,8 @@ export class GameStateManager {
         this.sounds = new SoundPlayer();
         this.killFeed = new KillFeed();
         this.killCalls = new KillCalls();
-        this.roomEffects = new RoomEffects();
         this.lava = new Lava();
         this.countdown = new Countdown();
-        this.itemVote = new ItemVote();
         this.impact = new Impact();
         this.replay = new Replay();
         // The picture of the world shown during a hit-pause, and the start of
@@ -117,9 +112,6 @@ export class GameStateManager {
         // The lava of that match
         this.lava.reset();
         this.countdown.reset();
-        this.itemVote.reset();
-        // The effects of room items, which the next room may not have
-        this.roomEffects.reset();
         // Pictures of a match, which the next room may not have
         this.replay.reset();
         // The kills of the last room
@@ -159,7 +151,7 @@ export class GameStateManager {
     // Applies an update, except to the objects a newer one has been applied to
     handleGameStateUpdate(payload) {
         if (payload.objectStates) {
-            // Remove items not in the payload if this is a full update. One that this payload
+            // Remove objects not in the payload if this is a full update. One that this payload
             // reports as destroyed stays until that event below, which draws its animation
             if (payload.fullUpdate) {
                 const destroyedIds = new Set(payload.events
@@ -197,13 +189,6 @@ export class GameStateManager {
                             break;
                         case 'arrow':
                             this.gameObjects[objectId] = new ArrowGameObject(
-                                {
-                                    ...payload.objectStates[objectId],
-                                },
-                            );
-                            break;
-                        case 'item':
-                            this.gameObjects[objectId] = new ItemGameObject(
                                 {
                                     ...payload.objectStates[objectId],
                                 },
@@ -283,21 +268,6 @@ export class GameStateManager {
                     case "arrow_caught":
                         this.animationManager.registerAnimation(createCatchFlash(event.data.x, event.data.y));
                         break;
-                    case "explosion":
-                        this.animationManager.registerAnimation(createExplosionRing(event.data.x, event.data.y, event.data.radius));
-                        break;
-                    case "shield_popped":
-                        this.animationManager.registerAnimation(createShieldPop(event.data.x, event.data.y));
-                        this.playSoundOf(event.data.objectID, 'shieldPop');
-                        break;
-                    case "swap":
-                        this.animationManager.registerAnimation(createSwapRing(event.data.x1, event.data.y1));
-                        this.animationManager.registerAnimation(createSwapRing(event.data.x2, event.data.y2));
-                        break;
-                    case "blink":
-                        this.animationManager.registerAnimation(createBlinkPuff(event.data.x1, event.data.y1));
-                        this.animationManager.registerAnimation(createBlinkPuff(event.data.x2, event.data.y2));
-                        break;
                     case "jump_pad_used":
                         this.handleJumpPadUsed(event.data);
                         break;
@@ -331,20 +301,17 @@ export class GameStateManager {
                 else this.killCalls.forgetRound();
             }
             this.countdown.update(payload.match, payload.simTimeMs);
-            this.itemVote.update(payload.match.itemVote, payload.simTimeMs);
         } else if (payload.fullUpdate && this.match && !(payload.seq < this.matchSeq)) {
             // A full update of a match room always has match, so the room has switched to free
-            // play: the score, the crowns, the lava, the countdown, the item vote and the phase go
+            // play: the score, the crowns, the lava, the countdown and the phase go
             this.match = null;
             this.matchSeq = payload.seq ?? this.matchSeq;
             this.lava.reset();
             this.countdown.reset();
-            this.itemVote.reset();
             this.replay.end();
             this.killCalls.forgetMatch();
         }
 
-        this.roomEffects.update(payload);
         this.markLeader();
     }
 
@@ -356,8 +323,7 @@ export class GameStateManager {
         });
     }
 
-    // A pad threw a player up: the pad at (x, y) springs open, and sounds. The server does not
-    // send it to the others while a cloak hides the player
+    // A pad threw a player up: the pad at (x, y) springs open, and sounds
     handleJumpPadUsed({ objectID, x, y }) {
         const pad = Object.values(this.gameObjects).find(gameObject =>
             gameObject instanceof JumpPadGameObject && gameObject.serverState.x === x && gameObject.serverState.y === y);
@@ -394,10 +360,8 @@ export class GameStateManager {
             : null;
     }
 
-    // Plays a sound that a player causes, unless a cloak hides that player from this client
+    // Plays a sound that a player causes
     playSoundOf(playerId, sound) {
-        const player = this.gameObjects[playerId];
-        if (player instanceof PlayerGameObject && player.isHidden()) return;
         this.playSound(sound, this.isCurrentPlayer(playerId));
     }
 
@@ -423,10 +387,7 @@ export class GameStateManager {
         this.playTimedSounds(timestamp);
         this.renderWorldOrReplay(canvasCtx, timestamp);
         this.drawSpectators(canvasCtx);
-        const matchScoreBottom = this.match
-            ? drawMatchScore(canvasCtx, this.match, this.canvasSizeX / 2, Constants.OVERLAY_MARGIN_PX)
-            : 0;
-        this.roomEffects.drawBanners(canvasCtx, timestamp, this.canvasSizeX / 2, matchScoreBottom + Constants.OVERLAY_MARGIN_PX);
+        if (this.match) drawMatchScore(canvasCtx, this.match, this.canvasSizeX / 2, Constants.OVERLAY_MARGIN_PX);
         this.lava.drawWarning(canvasCtx, timestamp, this.canvasSizeX / 2, this.canvasSizeY / 3);
         let hintBottom = this.canvasSizeY - Constants.OVERLAY_MARGIN_PX;
         if (this.canSwitchTeam()) {
@@ -434,10 +395,6 @@ export class GameStateManager {
         }
         if (showsPauseHint(this.match, this.isGameMaster)) {
             drawPauseHint(canvasCtx, this.canvasSizeX / 2, hintBottom);
-        }
-        if (this.isWatching()) {
-            this.itemVote.draw(canvasCtx, timestamp, this.canvasSizeX / 2, this.canvasSizeY - Constants.OVERLAY_MARGIN_PX,
-                { canVote: this.isCurrentPlayerDead() });
         }
         const trainingInfoBottom = this.drawTrainingInfo(canvasCtx);
         this.killFeed.render(canvasCtx, timestamp, this.canvasSizeX - Constants.OVERLAY_MARGIN_PX,
@@ -447,8 +404,8 @@ export class GameStateManager {
     }
 
     // No message says that a shot is fully charged, that a catch window opens or closes, that
-    // the bow, the catch or the dash is ready again after a cooldown, that a fuse ticks or that
-    // a step of the countdown starts: the times the client keeps tell. The fuse is heard from a player that a cloak hides too
+    // the bow, the catch or the dash is ready again after a cooldown, or that a step of the
+    // countdown starts: the times the client keeps tell
     playTimedSounds(timestamp) {
         const step = this.countdown.takeStep(timestamp);
         if (step) this.sounds.play(step === GO_STEP ? 'go' : 'countdown', true);
@@ -458,7 +415,6 @@ export class GameStateManager {
             if (gameObject.takeShotReady(timestamp)) this.playSound('ready', this.isCurrentPlayer(objectId));
             if (gameObject.takeDashReady(timestamp)) this.playSound('dashReady', this.isCurrentPlayer(objectId));
             gameObject.takeCatchSounds(timestamp).forEach(sound => this.playSound(sound, this.isCurrentPlayer(objectId)));
-            if (gameObject.takeFuseTick(timestamp)) this.sounds.play('fuseTick', this.isCurrentPlayer(objectId));
         });
     }
 
@@ -518,7 +474,6 @@ export class GameStateManager {
         const crumbles = Object.values(this.gameObjects).filter(gameObject => gameObject instanceof CrumbleGameObject);
         const taken = [...tiles.map(tile => tile.cell()), ...crumbles.flatMap(crumble => crumble.cells())];
         this.blockLayer.render(canvasCtx, blocks, this.canvasSizeX, this.canvasSizeY, taken);
-        this.roomEffects.drawTint(canvasCtx, timestamp, this.canvasSizeX, this.canvasSizeY);
         // Jump pads, spikes and crumbling platforms, over the blocks and under the players
         tiles.forEach(tile => tile.drawTile(canvasCtx, timestamp, this.blockLayer.theme ?? undefined));
         crumbles.forEach(crumble => crumble.drawCrumble(canvasCtx, timestamp, this.blockLayer.theme ?? undefined));
@@ -607,26 +562,9 @@ export class GameStateManager {
         return this.currentPlayerObjectId in this.gameObjects;
     }
 
-    // Whether this client has a player, and it is dead
-    isCurrentPlayerDead() {
-        return Boolean(this.gameObjects[this.currentPlayerObjectId]?.serverState.dead);
-    }
-
-    // Whether this client only watches the game: as a spectator, which has no player, or with
-    // its player dead
-    isWatching() {
-        return !this.hasCurrentPlayer() || this.isCurrentPlayerDead();
-    }
-
     // Whether the current player may switch teams now (see TeamSwitch.js)
     canSwitchTeam() {
         return this.hasCurrentPlayer() && canSwitchTeam(this.match, this.currentPlayerObjectId);
-    }
-
-    // The candidate of the item vote that the key or the D-pad button at a place from 0 votes
-    // for, or null unless the player can vote now: it is dead and the vote is open
-    itemVoteKind(index, timestamp) {
-        return this.isCurrentPlayerDead() ? this.itemVote.kindAt(index, timestamp) : null;
     }
 
     // Aims at an angle instead of at the mouse, until endPadAim(). Without an angle
@@ -699,7 +637,7 @@ export class GameStateManager {
         if (!this.isReticleShown()) return;
 
         const { x, y } = this.pointer;
-        if (sprites.isLoaded('items')) {
+        if (sprites.isLoaded('archery')) {
             const { w, h } = FRAMES.reticle;
             sprites.draw(canvasCtx, 'reticle', x - w * ART_SCALE / 2, y - h * ART_SCALE / 2);
         } else {

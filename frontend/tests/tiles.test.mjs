@@ -143,7 +143,7 @@ const crumbleDrawn = () => {
 
 for (const { name, settings, pads, spikes } of [
     { name: 'no settings', settings: undefined, pads: true, spikes: true },
-    { name: 'settings with nothing off', settings: { itemDrops: false }, pads: true, spikes: true },
+    { name: 'settings with nothing off', settings: { suddenDeath: false }, pads: true, spikes: true },
     { name: 'jump pads off', settings: { disabledFeatures: ['jump_pads'] }, pads: false, spikes: true },
     { name: 'spikes off', settings: { disabledFeatures: ['awards', 'spikes'] }, pads: true, spikes: false },
     { name: 'both off', settings: { disabledFeatures: ['jump_pads', 'spikes'] }, pads: false, spikes: false },

@@ -132,26 +132,6 @@ func TestChangeSettings_FreePlay(t *testing.T) {
 		}
 	})
 
-	t.Run("items turned on drop one an interval after the change", func(t *testing.T) {
-		t.Parallel()
-		room, clock := newManualClockRoom(t, nil)
-		room.setGameMaster("killer")
-		runTicks(room, clock, time.Second)
-		if items := roomItems(room); len(items) != 0 {
-			t.Fatalf("%d items in a room created without items", len(items))
-		}
-		mustChange(t, room, "killer", func(settings *types.RoomSettings) {
-			settings.ItemDrops = true
-			settings.ItemKinds = []string{constants.ItemKindBomb}
-			intervalSec := 5
-			settings.ItemDropIntervalSec = &intervalSec
-		})
-		expectNextItem(t, room, clock, 5*time.Second)
-		if kind := onlyItem(t, room).Kind(); kind != constants.ItemKindBomb {
-			t.Errorf("the item is a %q, want a bomb, the one kind of the change", kind)
-		}
-	})
-
 	t.Run("crumbling platforms turned off let a platform set off go and come back, and set none off", func(t *testing.T) {
 		t.Parallel()
 		room, clock, player, crumble := crumbleRoom(t)
@@ -216,7 +196,7 @@ func (m *matchTest) toNextRound(phase types.MatchPhase) {
 
 // A change made during countdown, playing, round_over or match_over changes nothing until the next
 // round, but the name: the settings in effect stay, and every check reads them, the lava's, the
-// hazards', the items' and the awards'. At the next round the change is in effect, and nothing
+// hazards' and the awards'. At the next round the change is in effect, and nothing
 // waits any more.
 func TestChangeSettings_Pending(t *testing.T) {
 	t.Parallel()
@@ -277,24 +257,6 @@ func TestChangeSettings_Pending(t *testing.T) {
 				m.room.simLock.Unlock()
 				if !m.room.match.suddenDeath || !rises {
 					m.t.Errorf("sudden death %v and lava rising %v in the next round, want both", m.room.match.suddenDeath, rises)
-				}
-			},
-		},
-		{
-			name: "items on",
-			edit: itemsTo(1, constants.ItemKindBomb),
-			unchanged: func(m *matchTest) {
-				m.room.simLock.Lock()
-				on := m.room.itemDropsOn()
-				m.room.simLock.Unlock()
-				if on {
-					m.t.Error("items drop before the next round")
-				}
-			},
-			inEffect: func(m *matchTest) {
-				runTicks(m.room, m.clock, roundCountdown+1500*time.Millisecond)
-				if items := roomItems(m.room); len(items) != 1 {
-					m.t.Errorf("%d items in the next round 1 s after its countdown, want 1", len(items))
 				}
 			},
 		},
@@ -368,7 +330,7 @@ func TestChangeSettings_Pending(t *testing.T) {
 
 	t.Run("a change in round_over is in effect in every step of the next round's start", func(t *testing.T) {
 		t.Parallel()
-		m := matchInPhase(t, types.MatchPhaseWaiting, WithItemDrops(constants.ItemKindBomb), WithItemDropInterval(MaxItemDropIntervalSec*time.Second))
+		m := matchInPhase(t, types.MatchPhaseWaiting)
 		first := m.room.currentMap()
 		m.tick(0)
 		players := []string{"killer", "victim"}
@@ -380,21 +342,20 @@ func TestChangeSettings_Pending(t *testing.T) {
 		m.winRound(2, "killer", players)
 		m.assertPhase(types.MatchPhaseRoundOver, 2)
 
-		// The victim is 2 behind, so round 3 would give it a comeback shield
 		mustChange(t, m.room, "killer", func(settings *types.RoomSettings) {
 			settings.MapRotation = true
-			featureTurnedOff(FeatureComebackShields)(settings)
+			featureTurnedOff(FeatureSpikes)(settings)
 		})
 		m.endRoundWait()
 		m.assertPhase(types.MatchPhaseCountdown, 3)
 		if got := m.room.currentMap(); got == first {
 			t.Errorf("round 3 is on %q after map rotation was turned on, want another map", got.GetName())
 		}
-		for _, id := range players {
-			effects := roomPlayer(t, m.room, id).GetState()[constants.StateEffects].(map[string]float64)
-			if _, shielded := effects[constants.ItemKindShield]; shielded {
-				t.Errorf("%s starts round 3 with a shield after comeback shields were turned off", id)
-			}
+		m.room.simLock.Lock()
+		spikesOff := m.room.featureOff(FeatureSpikes)
+		m.room.simLock.Unlock()
+		if !spikesOff {
+			t.Error("spikes are on in round 3 after they were turned off")
 		}
 	})
 
@@ -611,7 +572,7 @@ func TestRoomName_Validation(t *testing.T) {
 		{"left out", nil, 200, "", longest},
 	} {
 		t.Run("settings, "+tt.name, func(t *testing.T) {
-			body := map[string]any{"mapRotation": false, "suddenDeath": false, "itemDrops": false}
+			body := map[string]any{"mapRotation": false, "suddenDeath": false}
 			if tt.roomName != nil {
 				body["roomName"] = *tt.roomName
 			}
@@ -667,101 +628,6 @@ func TestRoomName_Validation(t *testing.T) {
 	}
 }
 
-// itemsTo returns an edit of settings that makes items of the kinds given drop every intervalSec
-// seconds.
-func itemsTo(intervalSec int, kinds ...string) func(*types.RoomSettings) {
-	return func(settings *types.RoomSettings) {
-		settings.ItemDrops = true
-		settings.ItemKinds = kinds
-		settings.ItemDropIntervalSec = &intervalSec
-	}
-}
-
-// itemsOff is an edit of settings that turns items off.
-func itemsOff(settings *types.RoomSettings) {
-	settings.ItemDrops = false
-	settings.ItemKinds = nil
-	settings.ItemDropIntervalSec = nil
-}
-
-// takeItem lets "killer" take the one item that lies in the room, in one tick.
-func takeItem(t *testing.T, room *GameRoom, clock *simclock.ManualClock) *game_objects.ItemGameObject {
-	t.Helper()
-	item := onlyItem(t, room)
-	x, y := itemXY(t, item)
-	placePlayer(room, roomPlayer(t, room, "killer"), x, y)
-	runTicks(room, clock, testTickInterval)
-	if items := roomItems(room); len(items) != 0 {
-		t.Fatal("the item was not taken")
-	}
-	return item
-}
-
-func TestChangeSettings_ItemDrops(t *testing.T) {
-	t.Parallel()
-
-	t.Run("new kinds and interval leave the running wait, and the next item is of a new kind", func(t *testing.T) {
-		t.Parallel()
-		room, clock := newManualClockRoom(t, nil, WithItemDrops(constants.ItemKindBomb), WithItemDropInterval(10*time.Second))
-		room.setGameMaster("killer")
-		runTicks(room, clock, 4*time.Second)
-		mustChange(t, room, "killer", itemsTo(3, constants.ItemKindShield))
-		// Due 10 s after the start, not 3 s after the change
-		expectNextItem(t, room, clock, 6*time.Second)
-		if kind := onlyItem(t, room).Kind(); kind != constants.ItemKindShield {
-			t.Errorf("the item is a %q, want a shield, the one kind of the change", kind)
-		}
-	})
-
-	t.Run("an item lies, items off and on again: no second item until it is taken", func(t *testing.T) {
-		t.Parallel()
-		room, clock := newManualClockRoom(t, nil, WithItemDrops(constants.ItemKindBomb), WithItemDropInterval(time.Second))
-		room.setGameMaster("killer")
-		expectNextItem(t, room, clock, time.Second)
-		lying := onlyItem(t, room)
-		mustChange(t, room, "killer", itemsOff)
-		mustChange(t, room, "killer", itemsTo(1, constants.ItemKindBomb))
-		runTicks(room, clock, 3*time.Second)
-		if got := onlyItem(t, room); got != lying {
-			t.Fatal("another item is in the room in place of the one that lay there")
-		}
-		takeItem(t, room, clock)
-		expectNextItem(t, room, clock, time.Second)
-	})
-
-	t.Run("items off with an item lying: it goes once taken, and no new one drops", func(t *testing.T) {
-		t.Parallel()
-		room, clock := newManualClockRoom(t, nil, WithItemDrops(constants.ItemKindBomb), WithItemDropInterval(time.Second))
-		room.setGameMaster("killer")
-		expectNextItem(t, room, clock, time.Second)
-		mustChange(t, room, "killer", itemsOff)
-		runTicks(room, clock, 2*time.Second)
-		onlyItem(t, room)
-		takeItem(t, room, clock)
-		room.simLock.Lock()
-		cleared := room.itemDrops.item == nil
-		room.simLock.Unlock()
-		if !cleared {
-			t.Error("the room still holds the item that was taken")
-		}
-		runTicks(room, clock, 5*time.Second)
-		if items := roomItems(room); len(items) != 0 {
-			t.Errorf("%d items dropped with items off", len(items))
-		}
-	})
-
-	t.Run("items turned on during a pause drop none while it lasts", func(t *testing.T) {
-		t.Parallel()
-		m := matchInPhase(t, types.MatchPhasePaused)
-		mustChange(t, m.room, "killer", itemsTo(1, constants.ItemKindBomb))
-		runTicks(m.room, m.clock, 5*time.Second)
-		m.assertPhase(types.MatchPhasePaused, 1)
-		if items := roomItems(m.room); len(items) != 0 {
-			t.Errorf("%d items dropped during the pause", len(items))
-		}
-	})
-}
-
 func TestChangeSettings_Guards(t *testing.T) {
 	t.Parallel()
 
@@ -800,28 +666,16 @@ func TestChangeSettings_Guards(t *testing.T) {
 		}
 	})
 
-	t.Run("a room created with a seed cannot turn items on", func(t *testing.T) {
-		t.Parallel()
-		room, _ := newManualClockRoom(t, nil, WithSeed(1))
-		settings := roomSettings(room)
-		itemsTo(5)(settings)
-		const want = "itemDrops cannot be combined with trainingMode or seed"
-		if err := room.validateSettings(settings); err == nil || err.Error() != want {
-			t.Errorf("error %v, want %q", err, want)
-		}
-	})
 }
 
 func TestHandleChangeSettings_Requests(t *testing.T) {
 	t.Parallel()
 	st := newSIEMTest(t)
-	seed := int64(1)
-	created, room := st.create(CreateGameHTTPRequest{PlayerName: "first", RoomName: "seeded", MapType: "default", Seed: &seed})
+	created, room := st.create(CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "default"})
 	trainingCreated, trainingRoom := st.create(CreateGameHTTPRequest{PlayerName: "trainer", RoomName: "training", MapType: "default", TrainingMode: true})
 	st.take()
-	itemsOn := roomSettings(room)
-	itemsTo(5)(itemsOn)
-	body, err := json.Marshal(itemsOn)
+	before := roomSettings(room)
+	body, err := json.Marshal(edited(before, featureTurnedOff(FeatureSpikes)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -836,7 +690,6 @@ func TestHandleChangeSettings_Requests(t *testing.T) {
 		status int
 		err    string
 	}{
-		{"items on in a room created with a seed", http.MethodPut, path(room, "settings"), created.PlayerToken, body, 400, "itemDrops cannot be combined with trainingMode or seed"},
 		{"settings with another method", http.MethodPost, path(room, "settings"), created.PlayerToken, body, 405, "Method not allowed"},
 		{"pause with another method", http.MethodGet, path(room, "pause"), created.PlayerToken, nil, 405, "Method not allowed"},
 		{"a room ID with a slash", http.MethodPut, "/api/rooms/a/b/settings", created.PlayerToken, body, 400, "Invalid URL format. Expected: /api/rooms/{roomId}/settings"},
@@ -860,37 +713,8 @@ func TestHandleChangeSettings_Requests(t *testing.T) {
 			t.Errorf("status %d with Access-Control-Allow-Methods %q, want 200 and PUT, OPTIONS", rr.Code, rr.Header().Get("Access-Control-Allow-Methods"))
 		}
 	})
-	if got := roomSettings(room); got.ItemDrops {
-		t.Errorf("the seeded room has the settings %+v, want no items", got)
-	}
-}
-
-// Items turned off between rounds leave no item vote open in the next round, and none can be cast:
-// no item drops after it.
-func TestChangeSettings_ItemsTurnedOff_NoVote(t *testing.T) {
-	t.Parallel()
-	v := newVoteTest(t)
-	v.room.setGameMaster("killer")
-	if len(v.candidates()) == 0 {
-		t.Fatal("round 1 has no vote")
-	}
-	v.kill("killer", "victim")
-	v.assertPhase(types.MatchPhaseRoundOver, 1)
-	mustChange(t, v.room, "killer", func(settings *types.RoomSettings) {
-		settings.ItemDrops = false
-		settings.ItemKinds = nil
-		settings.ItemDropIntervalSec = nil
-	})
-	v.endRoundWait()
-	v.playRound(2)
-	v.room.simLock.Lock()
-	info := v.room.itemVoteInfo()
-	v.room.simLock.Unlock()
-	if info != nil {
-		t.Errorf("round 2 has the item vote %+v after items were turned off, want none", info)
-	}
-	if v.room.castItemVote("victim", game_objects.ItemKinds()[0].Kind) {
-		t.Error("a vote counts after items were turned off")
+	if got := roomSettings(room); !reflect.DeepEqual(got, before) {
+		t.Errorf("the settings are %+v after refused requests, want %+v", got, before)
 	}
 }
 
@@ -1030,9 +854,9 @@ func TestHandleChangeSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	invalid := []byte(`{"disabledFeatures": ["dash"]}`)
-	teamsInFreePlay := []byte(`{"roundsToWin": 0, "teams": true, "mapRotation": false, "suddenDeath": false, "itemDrops": false}`)
+	teamsInFreePlay := []byte(`{"roundsToWin": 0, "teams": true, "mapRotation": false, "suddenDeath": false}`)
 	noJSON := []byte(`spikes off`)
-	tooLarge := []byte(`{"itemKinds": ["` + strings.Repeat("a", maxSettingsBodyBytes) + `"]}`)
+	tooLarge := []byte(`{"disabledFeatures": ["` + strings.Repeat("a", maxSettingsBodyBytes) + `"]}`)
 	path := func(roomID string) string { return "/api/rooms/" + roomID + "/settings" }
 
 	const missing = "Player token is required (provide via X-Player-Token header or Authorization: Bearer header)"
@@ -1101,7 +925,7 @@ func (c *playerClient) fullUpdatesFor(d time.Duration) int {
 func TestChangeSettings_RoundTrip(t *testing.T) {
 	t.Parallel()
 	st := newSIEMTest(t)
-	// A match room that waits for a second player, without items, so that nothing happens in it
+	// A match room that waits for a second player, so that nothing happens in it
 	created, room := st.create(CreateGameHTTPRequest{
 		PlayerName: "first", RoomName: "room", MapType: "default", RoundsToWin: 3, MapRotation: true,
 		DisabledFeatures: []string{FeatureAwards, FeatureSpikes},
@@ -1160,7 +984,7 @@ func TestChangeSettings_Concurrent(t *testing.T) {
 		known := append(slices.Clone(names), "room")
 		// The workers report failures with t.Errorf and go on, as t.Fatalf would end only the worker
 		rename := func(name string, suddenDeath bool) (int, error) {
-			body, err := json.Marshal(map[string]any{"roomName": name, "roundsToWin": 3, "mapRotation": false, "suddenDeath": suddenDeath, "itemDrops": false})
+			body, err := json.Marshal(map[string]any{"roomName": name, "roundsToWin": 3, "mapRotation": false, "suddenDeath": suddenDeath})
 			if err != nil {
 				return 0, err
 			}
@@ -1222,7 +1046,7 @@ func TestChangeSettings_Concurrent(t *testing.T) {
 	t.Run("modes and maps", func(t *testing.T) {
 		t.Parallel()
 		for range 10 {
-			room, clock := newManualClockRoom(t, nil, WithItemDrops(constants.ItemKindBomb), withWallClock(newWallClock().Now))
+			room, clock := newManualClockRoom(t, nil, withWallClock(newWallClock().Now))
 			room.setGameMaster("killer")
 			room.setConnectedPlayers(map[string]bool{"killer": true, "victim": true})
 			free := roomSettings(room)
@@ -1368,7 +1192,7 @@ func TestChangeSettings_Concurrent(t *testing.T) {
 		}
 	})
 	for range 20 {
-		room, clock := newManualClockRoom(t, nil, WithRounds(3), WithItemDrops(constants.ItemKindBomb), withWallClock(newWallClock().Now))
+		room, clock := newManualClockRoom(t, nil, WithRounds(3), withWallClock(newWallClock().Now))
 		addPlayer(t, room, "third")
 		room.setGameMaster("killer")
 		room.setConnectedPlayers(map[string]bool{"killer": true, "victim": true, "third": true})
@@ -1377,11 +1201,9 @@ func TestChangeSettings_Concurrent(t *testing.T) {
 		suddenDeath := cloneSettings(initial)
 		suddenDeath.SuddenDeath = true
 		suddenDeath.MapRotation = true
-		suddenDeath.DisabledFeatures = []string{FeatureComebackShields, FeatureSpikes}
+		suddenDeath.DisabledFeatures = []string{FeatureAwards, FeatureSpikes}
 		fewerRounds := cloneSettings(initial)
 		fewerRounds.RoundsToWin = 2
-		fewerRounds.ItemDrops = false
-		fewerRounds.ItemDropIntervalSec = nil
 		options := []*types.RoomSettings{initial, suddenDeath, fewerRounds}
 
 		runConcurrently(5, func(i int) {
@@ -1412,13 +1234,12 @@ func TestChangeSettings_Concurrent(t *testing.T) {
 		room.simLock.Lock()
 		settings := cloneSettings(room.settings)
 		roundsToWin, suddenDeathOn := room.match.roundsToWin, room.match.suddenDeath
-		itemsOn := room.itemDropsOn()
 		room.simLock.Unlock()
 		if !slices.ContainsFunc(options, func(option *types.RoomSettings) bool { return reflect.DeepEqual(option, settings) }) {
 			t.Fatalf("the settings are %+v, want one of the changes", settings)
 		}
-		if roundsToWin != settings.RoundsToWin || suddenDeathOn != settings.SuddenDeath || itemsOn != settings.ItemDrops {
-			t.Fatalf("the match counts to %d with sudden death %v and items %v, want the settings %+v", roundsToWin, suddenDeathOn, itemsOn, settings)
+		if roundsToWin != settings.RoundsToWin || suddenDeathOn != settings.SuddenDeath {
+			t.Fatalf("the match counts to %d with sudden death %v, want the settings %+v", roundsToWin, suddenDeathOn, settings)
 		}
 	}
 }
@@ -1666,7 +1487,7 @@ func TestChangeSettings_Map(t *testing.T) {
 
 	t.Run("in free play the room starts over on the map at once", func(t *testing.T) {
 		t.Parallel()
-		room, _ := newManualClockRoom(t, nil, WithItemDrops(constants.ItemKindBomb))
+		room, _ := newManualClockRoom(t, nil)
 		room.setGameMaster("killer")
 		chosen := room.mapOfType(chosenType)
 		if chosen == nil || chosen == room.currentMap() {
@@ -1675,10 +1496,6 @@ func TestChangeSettings_Map(t *testing.T) {
 		killer := roomPlayer(t, room, "killer")
 		placeArrow(room, "grounded", killer, 300, 200, true)
 		placeArrow(room, "flying", killer, 400, 200, false)
-		room.simLock.Lock()
-		room.itemDrops.item = game_objects.NewItemGameObject("item", constants.ItemKindBomb, 500, 200)
-		room.addObject(room.itemDrops.item)
-		room.simLock.Unlock()
 		roomPlayer(t, room, "victim").SetState(constants.StateDead, true)
 		before := roomSettings(room)
 
@@ -1688,9 +1505,6 @@ func TestChangeSettings_Map(t *testing.T) {
 		}
 		if flying, grounded := usableArrows(room); flying+grounded != 0 {
 			t.Errorf("%d arrows from the old map are left", flying+grounded)
-		}
-		if items := roomItems(room); len(items) != 0 {
-			t.Errorf("%d items from the old map are left", len(items))
 		}
 		for _, id := range []string{"killer", "victim"} {
 			if playerDead(t, roomPlayer(t, room, id)) {

@@ -183,12 +183,11 @@ test('a ready or dash-ready sound heard too late, as after a hidden page, is ski
     }
 });
 
-test('a death, a cloak or a new charge before the cooldown ends leaves no ready sound', (t) => {
+test('a death or a new charge before the cooldown ends leaves no ready sound', (t) => {
     const clock = fakeClock(t);
     const { ctx } = new FakeCanvas();
     for (const [name, after] of [
         ['death', { dead: true, ac: 2 }],
-        ['cloak', { clk: true, ac: 2 }],
         ['new charge', { ...charging, ac: 2 }],
     ]) {
         const { manager, played } = managerWith(playerState('p1', { ...charging, dcd: 0 }));

@@ -9,44 +9,23 @@ until it is placed.
 import numpy as np
 from numpy.typing import NDArray
 
-from bot.models.constants import ARROW_ITEM_KINDS
 from bot.observation.egocentric import (
     ARROW_FEATURES,
     DEFAULT_EGOCENTRIC_CONFIG,
-    EFFECT_DURATION_SEC,
-    ITEM_FEATURES,
-    PLAYER_FEATURES,
     EgocentricObservationConfig,
 )
 
 NOTHING = "nothing"
 """The group that hides nothing: the baseline the others are compared with."""
 
-_ITEMS = frozenset(f"item.{name}" for name in ITEM_FEATURES)
-_POWERS = frozenset(
-    {
-        *(f"own.item_{kind}" for kind in ARROW_ITEM_KINDS),
-        "own.shield",
-        *(f"own.{effect}" for effect in EFFECT_DURATION_SEC),
-        "player.has_item",
-        "player.shield",
-        # A player's cloak is not among its features: cloaked is its own flag.
-        *(f"player.{e}" for e in EFFECT_DURATION_SEC if e in PLAYER_FEATURES),
-        *(f"arrow.kind_{kind}" for kind in ARROW_ITEM_KINDS),
-        "arrow.armed",
-        "arrow.reach",
-    }
-)
 _HAZARDS = frozenset({"hazard"})
-_ROOM_EFFECTS = frozenset({"own.low_gravity", "own.lava_active", "own.lava_rel_y"})
+_LAVA = frozenset({"own.lava_active", "own.lava_rel_y"})
 
 INPUT_GROUPS: dict[str, frozenset[str]] = {
     NOTHING: frozenset(),
-    "items": _ITEMS,
-    "powers": _POWERS,
     "hazards": _HAZARDS,
-    "room_effects": _ROOM_EFFECTS,
-    "mechanics": _ITEMS | _POWERS | _HAZARDS | _ROOM_EFFECTS | {"player.cloaked"},
+    "lava": _LAVA,
+    "mechanics": _HAZARDS | _LAVA,
     "arrows": frozenset(f"arrow.{name}" for name in ARROW_FEATURES),
     "terrain": frozenset({"occupancy"}),
 }

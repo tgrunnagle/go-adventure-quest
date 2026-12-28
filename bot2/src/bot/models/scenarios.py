@@ -1,19 +1,18 @@
 """Scenarios and the scenario deck: the maps and room settings a run's rooms draw.
 
-A **scenario** is a map plus room settings: item drops on or off, sudden death on
-or off, and jump pads, spikes and crumbling platforms each on or off. Each of those
-five on/off settings is a **switch**. A run's `ScenarioSpec` lists the maps it
-allows and, for each switch, `on`, `off` or `either`. A hazard switch varies only
-on a map whose layout has that hazard (`J`, `S`, `C` in `GET /api/maps`), so no
-two scenarios are the same game: on a map without spikes every scenario has
-spikes on, as the server creates the room.
+A **scenario** is a map plus room settings: sudden death on or off, and jump pads,
+spikes and crumbling platforms each on or off. Each of those four on/off settings is a
+**switch**. A run's `ScenarioSpec` lists the maps it allows and, for each switch, `on`,
+`off` or `either`. A hazard switch varies only on a map whose layout has that hazard
+(`J`, `S`, `C` in `GET /api/maps`), so no two scenarios are the same game: on a map
+without spikes every scenario has spikes on, as the server creates the room.
 
 The **scenario deck** deals the scenarios a run allows in a shuffled order that
 gives each map an equal share: it deals maps in rounds of one card per map, in a
 new shuffled order each round, and each map has its own pile of its scenarios,
 dealt without replacement and reshuffled when empty. With every switch `either`
-on the eight shipped maps, the six maps without hazards have 4 scenarios each,
-Cloud Castle 8 and the Foundry 32, so every 256 cards hold each of the Foundry's
+on the eight shipped maps, the six maps without hazards have 2 scenarios each,
+Cloud Castle 4 and the Foundry 16, so every 128 cards hold each of the Foundry's
 once, each of Cloud Castle's 4 times and each other map's 8 times.
 
 Nothing here talks to the server: the env passes the maps' layouts in.
@@ -35,7 +34,6 @@ from bot.models.constants import (
     FEATURE_SPIKES,
 )
 from bot.models.room_settings import (
-    MAX_ITEM_DROP_INTERVAL_SEC,
     MAX_LAVA_DELAY_SEC,
     RoomSettings,
     check_names,
@@ -63,13 +61,12 @@ HAZARD_CELLS: dict[str, str] = {
 """Each hazard switch and the layout cell of that hazard."""
 
 SWITCHES: tuple[str, ...] = (
-    "item_drops",
     "sudden_death",
     FEATURE_JUMP_PADS,
     FEATURE_SPIKES,
     FEATURE_CRUMBLING_PLATFORMS,
 )
-"""The five switches, in the order a scenario lists them."""
+"""The four switches, in the order a scenario lists them."""
 
 DEFAULT_SCENARIO_EPISODES: int = 20
 """Episodes a room plays in one scenario before it takes the next card."""
@@ -89,7 +86,6 @@ class ScenarioSpec(BaseModel):
 
     Attributes:
         maps: The maps (None: every map of `GET /api/maps`)
-        item_drops: Whether items drop
         sudden_death: Whether lava rises in every episode
         jump_pads: Whether jump pads are on, on a map that has them
         spikes: Whether spikes are on, on a map that has them
@@ -100,7 +96,6 @@ class ScenarioSpec(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     maps: list[str] | None = Field(None, min_length=1)
-    item_drops: SwitchValue = "either"
     sudden_death: SwitchValue = "either"
     jump_pads: SwitchValue = "either"
     spikes: SwitchValue = "either"
@@ -130,13 +125,12 @@ class ScenarioSpec(BaseModel):
 
 @dataclass(frozen=True)
 class Scenario:
-    """A map plus the five switches a room is created with.
+    """A map plus the four switches a room is created with.
 
     A hazard switch is on for a map without that hazard, as the room has it on.
     """
 
     map_type: str
-    item_drops: bool
     sudden_death: bool
     jump_pads: bool = True
     spikes: bool = True
@@ -147,7 +141,6 @@ class Scenario:
         """The scenario of a room created with fixed room settings on a map."""
         return cls(
             map_type,
-            settings.item_drops,
             settings.sudden_death,
             *(f not in settings.disabled_features for f in HAZARD_CELLS),
         )
@@ -169,14 +162,10 @@ class Scenario:
 
 class ScenarioSettings(BaseModel):
     """What a run's rooms draw their scenarios from: a `ScenarioSpec`, and the
-    item and lava settings of every scenario that has items or sudden death.
+    lava delay of every scenario that has sudden death.
 
     Attributes:
         spec: The scenarios the run allows
-        item_kinds: The kinds that drop (None: every kind); needs item_drops on
-            or either
-        item_drop_interval_sec: Seconds between an item taken and the next one
-            (None: the server's 10); needs item_drops on or either
         lava_delay_sec: Seconds after each reset at which the lava begins to rise
             (None: the server's 40); needs sudden_death on or either
     """
@@ -184,45 +173,20 @@ class ScenarioSettings(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     spec: ScenarioSpec = Field(default_factory=ScenarioSpec)
-    item_kinds: list[str] | None = Field(None, min_length=1)
-    item_drop_interval_sec: int | None = Field(
-        None, ge=1, le=MAX_ITEM_DROP_INTERVAL_SEC
-    )
     lava_delay_sec: int | None = Field(None, ge=0, le=MAX_LAVA_DELAY_SEC)
 
     @model_validator(mode="after")
     def _check_settings(self) -> ScenarioSettings:
-        """Check what needs a switch that is not off, through `RoomSettings`'
-        rules for the names."""
-        items = self.spec.item_drops != "off"
-        if self.item_kinds is not None and not items:
-            raise ValueError("item_kinds needs scenarios.item_drops on or either")
-        if self.item_drop_interval_sec is not None and not items:
-            raise ValueError(
-                "item_drop_interval_sec needs scenarios.item_drops on or either"
-            )
+        """Check that the lava delay has sudden death to apply to."""
         if self.lava_delay_sec is not None and self.spec.sudden_death == "off":
             raise ValueError("lava_delay_sec needs scenarios.sudden_death on or either")
-        # The names of the item kinds, checked as RoomSettings checks them
-        RoomSettings(
-            item_drops=True,
-            item_kinds=self.item_kinds,
-            item_drop_interval_sec=self.item_drop_interval_sec,
-            sudden_death=True,
-            lava_delay_sec=self.lava_delay_sec,
-        )
         return self
 
     def room_settings(self, scenario: Scenario) -> RoomSettings:
-        """The room settings of one scenario: its map and switches, with the item
-        and lava settings where it has items or sudden death."""
+        """The room settings of one scenario: its map and switches, with the lava
+        delay where it has sudden death."""
         return RoomSettings(
             map_type=scenario.map_type,
-            item_drops=scenario.item_drops,
-            item_kinds=self.item_kinds if scenario.item_drops else None,
-            item_drop_interval_sec=(
-                self.item_drop_interval_sec if scenario.item_drops else None
-            ),
             sudden_death=scenario.sudden_death,
             lava_delay_sec=self.lava_delay_sec if scenario.sudden_death else None,
             disabled_features=scenario.disabled_features,
@@ -267,7 +231,6 @@ def build_scenarios(
     for map_type in maps:
         cells = {cell for row in layouts[map_type] for cell in row}
         options = [
-            _values(spec.item_drops),
             _values(spec.sudden_death),
             *(
                 _values(getattr(spec, feature)) if cell in cells else (True,)

@@ -18,7 +18,7 @@ let manager, canvas, clock;
 beforeEach((t) => {
     clock = fakeClock(t);
     canvas = new FakeCanvas();
-    sprites.images = { player: { sheet: 'player' }, items: { sheet: 'items' }, cues: { sheet: 'cues' } };
+    sprites.images = { player: { sheet: 'player' }, archery: { sheet: 'archery' }, cues: { sheet: 'cues' } };
     manager = new GameStateManager();
     manager.setCanvasSize(800, 800);
     manager.setCurrentPlayerObjectId('me');
@@ -170,15 +170,8 @@ test('a catch cue heard too late, as after a hidden page, is skipped', (t) => {
     assert.deepEqual(played, ['catchOpen'], 'the miss and the ready came too late');
 });
 
-test('the catch cue of a giant is as much bigger as it is', () => {
-    at(0, { me: { cth: true, ccd: CCD, rad: 40 } });
-    const corners = draw(0).find(({ name, args }) => name === 'drawImage' && args[0]?.sheet === 'cues');
-    assert.equal(corners.args[7], 24 * 2 * 2, 'two times its width in art pixels times the art scale');
-    assert.equal(corners.args[5] + corners.args[7] / 2, X.me);
-});
-
 test('without the cue sheet, a catching player shows a plain outline, grey after a miss', () => {
-    sprites.images = { player: { sheet: 'player' }, items: { sheet: 'items' } };
+    sprites.images = { player: { sheet: 'player' }, archery: { sheet: 'archery' } };
     const outline = (ms) => {
         canvas.ctx.strokeStyles = [];
         const original = Object.getOwnPropertyDescriptor(canvas.ctx, 'strokeStyle');

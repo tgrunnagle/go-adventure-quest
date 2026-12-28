@@ -999,7 +999,6 @@ class TestModelEvaluate:
             "game_config:\n"
             "  room_name: T\n"
             "  map_types: [foundry, default]\n"
-            "  item_drops: true\n"
             "  sudden_death: true\n",
             encoding="utf-8",
         )
@@ -1037,12 +1036,10 @@ class TestModelEvaluate:
 
         assert result.exit_code == 0, result.stdout
         output = " ".join(result.stdout.split())
-        assert "Room settings: maps foundry, default; item drops (every kind); " in (
-            output
-        )
+        assert "Room settings: maps foundry, default; sudden death" in (output)
         creates = [body for path, body in server.requests if path == "/api/createGame"]
         assert [body["mapType"] for body in creates] == ["foundry", "default"] * 2
-        assert all(body["itemDrops"] and body["suddenDeath"] for body in creates)
+        assert all(body["suddenDeath"] for body in creates)
         table = result.stdout.split("Evaluation Results")[1]
         assert _row(table, "│ Losses by Other").split()[-2] == "1"
         assert _row(table, "│ Losses by Arrow").split()[-2] == "1"
@@ -1290,13 +1287,13 @@ class TestModelGate:
         names = ["rule-based", "previous", "crowd", "map default"]
         for name in names:
             assert f"│ {name} " in result.stdout, name
-        assert "item_drops on" in result.stdout
+        assert "sudden_death on" in result.stdout
         written = json.loads(report.read_text())
         assert written["result"] == "pass"
         assert written["model_id"] == gated
         assert written["previous"] == [previous]
         assert [c["name"] for c in written["cells"][:4]] == names
-        assert len(written["cells"]) == 4 + 10
+        assert len(written["cells"]) == 4 + 8
         assert written["not_run"] == []
         # No room is left open, and the gate registered nothing.
         assert all(env._created_rooms == [] for env in envs)

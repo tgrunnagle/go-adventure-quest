@@ -13,17 +13,10 @@ export const getMaps = async () => {
   return response.data.maps;
 };
 
-// Every kind of item that can drop: [{ kind, type, name, description }]
-export const getItems = async () => {
-  const response = await api.get('/api/items');
-  return response.data.items;
-};
-
-// Without itemKinds, item drops are of every kind. itemDropIntervalSec is the wait for the
-// next item, from the start or from when the last one was taken. mapRotation gives every round
-// but the first a new map, and needs roundsToWin, as teams, which makes two teams play, does.
-// disabledFeatures names the optional features that are off, and is left out when every one is on
-export const createGame = async ({ playerName, roomName, mapType, roundsToWin, mapRotation, suddenDeath, teams, itemDrops, itemKinds, itemDropIntervalSec, disabledFeatures }) => {
+// mapRotation gives every round but the first a new map, and needs roundsToWin, as teams, which
+// makes two teams play, does. disabledFeatures names the optional features that are off, and is
+// left out when every one is on
+export const createGame = async ({ playerName, roomName, mapType, roundsToWin, mapRotation, suddenDeath, teams, disabledFeatures }) => {
   const response = await api.post('/api/createGame', {
     playerName,
     roomName,
@@ -32,9 +25,6 @@ export const createGame = async ({ playerName, roomName, mapType, roundsToWin, m
     mapRotation,
     suddenDeath,
     teams,
-    itemDrops,
-    itemKinds,
-    itemDropIntervalSec,
     disabledFeatures
   });
   return response.data;

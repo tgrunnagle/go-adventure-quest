@@ -111,13 +111,12 @@ test('the newest full update says whether this person spectates', async (t) => {
     assert.equal(game.isSpectator, null, 'leaving forgets it');
 });
 
-test('a switch of the role asks for the other one, and the item vote of a new spectator goes', async (t) => {
+test('a switch of the role asks for the other one', async (t) => {
     installFakeBrowser();
     t.mock.method(console, 'log', () => {});
     const { default: game } = await import('../public/GameModule.js');
     const sent = [];
     t.mock.method(game, 'sendMessage', (type, payload) => sent.push({ type, payload }));
-    const { itemVote } = game.gameStateManager;
     const update = (seq, ...ids) => game.handleMessage({ data: JSON.stringify(gameState(seq, ...ids)) });
 
     game.handleMessage({ data: JSON.stringify(rejoined(true)) });
@@ -125,11 +124,8 @@ test('a switch of the role asks for the other one, and the item vote of a new sp
     assert.deepEqual(sent, [], 'nothing before the role is known');
 
     update(1, 'p1', 'p2');
-    itemVote.choose('bomb');
     game.switchRole();
-    assert.equal(itemVote.chosen, 'bomb');
     update(2, 'p1');
-    assert.equal(itemVote.chosen, null);
     game.switchRole();
     assert.deepEqual(sent, [
         { type: 'SetSpectator', payload: { isSpectator: true } },

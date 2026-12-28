@@ -198,25 +198,6 @@ func TestLava_KillInTheSameTick_Counts(t *testing.T) {
 				stompPlayer{id: "killer", x: openX, y: groundY - 41, dy: fastestFall},
 				stompPlayer{id: "victim", x: openX, y: groundY})
 		}},
-		{name: "blast", setUp: func(m *lavaTest) {
-			m.clock.Advance(before)
-			m.hold("killer", 600, 100)
-			m.hold("victim", openX+50, groundY)
-			dropBombArrow(m.t, m.room)
-		}},
-		{name: "hot potato", setUp: func(m *lavaTest) {
-			const fuse = time.Duration(constants.HotPotatoFuseSec * float64(time.Second))
-			m.clock.Advance(before + testTickInterval - fuse)
-			m.hold("killer", 200, 100)
-			m.hold("victim", 600, 100)
-			giveRoomPotato(m, "killer", 200, 100)
-			m.hold("victim", 210, 100)
-			m.hold("killer", 200, 100)
-			m.tick(0) // passes it on
-			m.clock.Advance(before - m.elapsed())
-			m.hold("killer", 200, 100)
-			m.hold("victim", 600, groundY)
-		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -241,80 +222,6 @@ func TestLava_KillInTheSameTick_Counts(t *testing.T) {
 			}
 		})
 	}
-}
-
-// giveRoomPotato lets a player at (x, y) take a hot potato from the room, without time passing.
-func giveRoomPotato(m *lavaTest, id string, x, y float64) {
-	m.t.Helper()
-	item := game_objects.NewItemGameObject("potato", constants.ItemKindHotPotato, x, y)
-	m.room.addObject(item)
-	m.tick(0)
-	if potatoEnd(m.t, m.room, id) == 0 {
-		m.t.Fatalf("%s has no hot potato", id)
-	}
-}
-
-func TestLava_Shield_SavesOnce(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name string
-		// y is where the victim is after the first touch
-		y        float64
-		wantDead bool
-	}{
-		{name: "still below the surface", y: 500, wantDead: true},
-		{name: "above it again", y: 100, wantDead: false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			m := newLavaTest(t)
-			giveShield(t, m.room, "victim")
-			m.clock.Advance(lavaStart + 5*time.Second) // the surface is at 470
-			m.hold("killer", 600, 100)
-			m.hold("victim", 200, 500)
-
-			update := m.update(testTickInterval)
-			if pops := popsIn(update); len(pops) != 1 || pops[0]["objectID"] != "victim" {
-				t.Fatalf("pops %v, want the victim's shield", pops)
-			}
-			assertShield(t, m.room, "victim", false)
-
-			popped := m.elapsed()
-			for m.elapsed() < popped+shieldGrace {
-				m.hold("killer", 600, 100)
-				m.hold("victim", 200, tt.y)
-				if deaths := deathEventsOf(m.update(testTickInterval)); len(deaths) != 0 {
-					t.Fatalf("deaths %v, %v after the pop", deaths, m.elapsed()-popped)
-				}
-			}
-			m.hold("killer", 600, 100)
-			m.hold("victim", 200, tt.y)
-			m.tick(testTickInterval)
-			m.assertDead("victim", tt.wantDead)
-			m.assertDead("killer", false)
-		})
-	}
-
-	t.Run("after a fall through the bottom", func(t *testing.T) {
-		t.Parallel()
-		m := newLavaTest(t)
-		giveShield(t, m.room, "victim")
-		m.clock.Advance(lavaStart)
-		m.hold("killer", 600, 100)
-		m.fall("victim", 635)
-		if pops := popsIn(m.update(testTickInterval)); len(pops) != 1 {
-			t.Fatalf("%d pops, want 1", len(pops))
-		}
-		// It is at the top, above the lava, so the one fall does not kill it after the grace
-		m.hold("victim", 200, 100)
-		m.hold("killer", 600, 100)
-		m.clock.Advance(shieldGrace)
-		m.hold("victim", 200, 100)
-		m.hold("killer", 600, 100)
-		m.tick(testTickInterval)
-		m.assertDead("victim", false)
-	})
 }
 
 // fall puts a player at y below the ground of the default map, beside which the room is open
@@ -467,65 +374,6 @@ func TestLava_OnlyWithSuddenDeath(t *testing.T) {
 		m.tick(roundCountdown)
 		assertLava(&types.LavaInfo{StartMs: 51_600, EndMs: 71_600, FromY: 640, ToY: -40})
 	})
-}
-
-func TestLava_Items_NoneAppear(t *testing.T) {
-	t.Parallel()
-	m := newLavaTest(t, WithItemDrops(constants.ItemKindBomb), WithItemDropInterval(39*time.Second))
-	// An item that came before the lava stays in it, as do arrows
-	m.tick(39 * time.Second)
-	item := onlyItem(t, m.room)
-	m.clock.Advance(lavaEnd - time.Second - testTickInterval - m.elapsed())
-	placeArrow(m.room, "landed", roomPlayer(t, m.room, "killer"), openX, groundY, true)
-	m.hold("killer", 200, -35)
-	m.hold("victim", 600, -35)
-	m.tick(testTickInterval)
-	m.assertPhase(types.MatchPhasePlaying, 1)
-	if got := onlyItem(t, m.room); got != item {
-		t.Errorf("item %v, want the one that lay there", got)
-	}
-	storedArrow(t, m.room, "landed")
-
-	// The next round has items again
-	m.tick(time.Second) // over: both die in the last tick
-	m.clock.Advance(roundOverTime)
-	m.startPlaying(2)
-	m.tick(39 * time.Second)
-	onlyItem(t, m.room)
-
-	// One that is due when the lava begins to rise
-	m = newLavaTest(t, WithItemDrops(constants.ItemKindBomb), WithItemDropInterval(lavaStart))
-	high := func() {
-		m.hold("killer", 200, -35)
-		m.hold("victim", 600, -35)
-	}
-	none := func() {
-		t.Helper()
-		if items := roomItems(m.room); len(items) != 0 {
-			t.Fatalf("%d items after %v", len(items), m.elapsed())
-		}
-	}
-	for m.elapsed() < lavaEnd {
-		high()
-		m.tick(100 * time.Millisecond)
-		none()
-	}
-	// Nor does the one that was due appear during the result
-	m.assertPhase(types.MatchPhaseRoundOver, 1)
-	m.tick(roundOverTime - time.Millisecond)
-	none()
-
-	// The one left alone after the lava rose gets items while it waits
-	m = newLavaTest(t, WithItemDrops(constants.ItemKindBomb), WithItemDropInterval(lavaStart))
-	m.clock.Advance(lavaStart)
-	high()
-	m.tick(0)
-	none()
-	m.room.RemovePlayer("victim")
-	m.tick(matchOverTime)
-	m.assertPhase(types.MatchPhaseWaiting, 0)
-	m.tick(lavaStart)
-	onlyItem(t, m.room)
 }
 
 // The surface that kills moves along the line that clients draw.

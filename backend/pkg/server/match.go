@@ -18,9 +18,6 @@ const (
 	MaxLavaDelaySec = 60
 
 	matchMinPlayers = 2
-	// comebackWinsBehind is how many wins fewer than the player with the most a player has at
-	// least, to start a round with a comeback shield
-	comebackWinsBehind = 2
 	// roundCountdown is the time at the start of a round in which nobody can act. The client
 	// shows it in three steps (COUNTDOWN_STEP_MS in frontend/public/Constants.js)
 	roundCountdown = 1800 * time.Millisecond
@@ -45,9 +42,7 @@ type match struct {
 	// teams makes two teams play, where the side that wins a round is a team, not a player. It
 	// follows the settings in effect too, and a change of it starts a new match (see changeTeams)
 	teams bool
-	// lavaRose says that the lava has begun to rise in the current or last round
-	lavaRose bool
-	phase    types.MatchPhase
+	phase types.MatchPhase
 	// phaseStart is the sim time at which the phase began
 	phaseStart time.Time
 	// round is the number of the current or last round, from 1, and 0 while waiting
@@ -133,9 +128,6 @@ func (m *match) enter(phase types.MatchPhase, now time.Time) {
 	m.winnerTeam = game_objects.NoTeam
 	m.awards = nil
 	m.unsent = true
-	if phase != types.MatchPhaseRoundOver && phase != types.MatchPhaseMatchOver {
-		m.lavaRose = false
-	}
 }
 
 // waiting reports whether the match waits for a second player.
@@ -198,16 +190,6 @@ func (r *GameRoom) lavaInfo() *types.LavaInfo {
 	}
 }
 
-// lavaHasRisen reports whether the lava has begun to rise in the current or last round, or in the
-// current episode of a stepped room, so that no new item drops. The caller must hold simLock.
-func (r *GameRoom) lavaHasRisen() bool {
-	if r.match != nil {
-		return r.match.lavaRose
-	}
-	roseAt, rises := r.lavaRoseAt()
-	return rises && !r.clock.Now().Before(roseAt)
-}
-
 // resolveLava lets the lava, once it has begun to rise, kill the players it has reached. In a
 // stepped room its surface stays at the top once it got there. The room calls it in each game
 // tick, holding simLock.
@@ -220,9 +202,6 @@ func (r *GameRoom) resolveLava(roomObjects []game_objects.GameObject) ([]*game_o
 	elapsed := r.clock.Now().Sub(roseAt)
 	if elapsed < 0 {
 		return nil, nil
-	}
-	if r.match != nil {
-		r.match.lavaRose = true
 	}
 	risen := min(1, elapsed.Seconds()/lavaRiseTime.Seconds())
 	surfaceY := lava.FromY + risen*(lava.ToY-lava.FromY)
@@ -340,33 +319,8 @@ func (r *GameRoom) startRound(now time.Time) {
 	r.match.round++
 	r.match.enter(types.MatchPhaseCountdown, now)
 	r.restartPlayers()
-	r.giveComebackShields()
 	for _, player := range r.playerObjects() {
 		player.StartCountdown()
-	}
-	if r.itemDropsOn() {
-		r.restartItemDrops(now.Add(roundCountdown))
-	}
-}
-
-// giveComebackShields gives a shield to every player that has at least comebackWinsBehind wins
-// fewer than the player with the most, or with teams to every player of a team that far behind
-// the other, in a room with item drops: who turned items off wants none. Nobody gets one with
-// comeback_shields off. It follows restartPlayers, which takes away any shield of the last round.
-// The caller must hold simLock.
-func (r *GameRoom) giveComebackShields() {
-	if !r.itemDropsOn() || r.featureOff(FeatureComebackShields) {
-		return
-	}
-	players := r.playerObjects()
-	most := 0
-	for _, player := range players {
-		most = max(most, r.match.winsOf(player))
-	}
-	for _, player := range players {
-		if r.match.winsOf(player) <= most-comebackWinsBehind {
-			player.GiveShield()
-		}
 	}
 }
 
@@ -524,7 +478,6 @@ func (r *GameRoom) matchInfo() *types.MatchStateInfo {
 		Scores:      []types.MatchScore{},
 		Awards:      m.awards,
 		Lava:        r.lavaInfo(),
-		ItemVote:    r.itemVoteInfo(),
 	}
 	if m.phase == types.MatchPhaseCountdown {
 		info.CountdownEndMs = m.phaseStart.Add(roundCountdown).UnixMilli()

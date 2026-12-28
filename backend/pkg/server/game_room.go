@@ -185,23 +185,9 @@ type GameRoom struct {
 	// clock is the room's sim clock. Every game object the room creates reads
 	// simulation time from it. It is set once during construction.
 	clock game_objects.Clock
-	// spawnRand chooses spawn locations, the kinds of items, the maps of a rotation and the teams of
-	// a split (see splitTeams). It is seeded during construction and
-	// may be reseeded by a seeded reset.
+	// spawnRand chooses spawn locations, the maps of a rotation and the teams of a split (see
+	// splitTeams). It is seeded during construction and may be reseeded by a seeded reset.
 	spawnRand *lockedRand
-	// seeded says that the room was created with a seed, which item drops cannot be combined
-	// with. It is set once during construction
-	seeded bool
-
-	// itemDrops is which items appear and when, and nil in a room that has never had item drops.
-	// Once the settings turn items off it stays, so that an item lying in the room is taken as
-	// before, but no new one appears (see itemDropsOn)
-	itemDrops *itemDrops
-
-	// effects are what the room items that have been taken do to everyone in the room. The
-	// pointer is set once during construction
-	effects *game_objects.RoomEffects
-
 	// stepClock is the manual clock of a stepped room, and nil for every other
 	// room. A stepped room has no tick goroutine; it advances only when stepped.
 	stepClock *simclock.ManualClock
@@ -292,11 +278,6 @@ type roomConfig struct {
 	stepClock *simclock.ManualClock
 	seed      int64
 	hasSeed   bool
-	itemDrops bool
-	// itemKinds are the kinds that drop, or every one if it is empty
-	itemKinds []string
-	// itemDropInterval is the wait for the next item, or 0 for the default one
-	itemDropInterval time.Duration
 	// roundsToWin makes a match room, unless it is 0
 	roundsToWin int
 	// mapRotation gives every round of a match room but the first a new map
@@ -341,25 +322,6 @@ func WithSeed(seed int64) RoomOption {
 	return func(c *roomConfig) {
 		c.seed = seed
 		c.hasSeed = true
-	}
-}
-
-// WithItemDrops makes items of the given kinds appear in the room during play, or of every
-// kind if none is given. It does not check the kinds. A training room that is not stepped refuses
-// it.
-func WithItemDrops(kinds ...string) RoomOption {
-	return func(c *roomConfig) {
-		c.itemDrops = true
-		c.itemKinds = kinds
-	}
-}
-
-// WithItemDropInterval sets how long after the start of the room, or after the last item was
-// taken, the next item appears. With 0 it is the default, constants.ItemDropIntervalSec. It
-// has no effect in a room without item drops.
-func WithItemDropInterval(interval time.Duration) RoomOption {
-	return func(c *roomConfig) {
-		c.itemDropInterval = interval
 	}
 }
 
@@ -466,9 +428,6 @@ func NewGameRoomWithTrainingConfig(id string, name string, password string, room
 		return nil, errors.New("room clock must not be nil")
 	}
 	training := trainingOptions != nil && trainingOptions.Enabled
-	if config.itemDrops && training && config.stepClock == nil {
-		return nil, errors.New("a training room that is not stepped cannot have item drops")
-	}
 	if config.mapRotation && config.roundsToWin <= 0 {
 		return nil, errMapRotationWithoutRounds
 	}
@@ -551,16 +510,11 @@ func NewGameRoomWithTrainingConfig(id string, name string, password string, room
 		spectatorThrottler: spectatorThrottler,
 		clock:              config.clock,
 		spawnRand:          newLockedRand(config.seed),
-		seeded:             config.hasSeed,
 		stepClock:          config.stepClock,
-		effects:            game_objects.NewRoomEffects(),
 		teams:              config.teams,
 		siem:               config.siem,
 		creator:            config.creator,
 		now:                config.now,
-	}
-	if config.itemDrops {
-		room.itemDrops = newItemDrops(config.itemKinds, config.itemDropInterval, config.clock.Now())
 	}
 
 	if config.roundsToWin > 0 {
@@ -662,7 +616,7 @@ func (r *GameRoom) setMap(next game_maps.Map) {
 }
 
 // chooseMap puts the map the game master chose in place of the current one at once, and starts
-// over on it: the arrows and the item go, and every player is placed, alive, at one of its spawn
+// over on it: the arrows go, and every player is placed, alive, at one of its spawn
 // locations. In a match room the next round starts on it too, also with map rotation on. The
 // caller must hold simLock.
 func (r *GameRoom) chooseMap(next game_maps.Map) {
@@ -736,10 +690,9 @@ func (r *GameRoom) newPlayerObject(player *ConnectedPlayer, team int) *game_obje
 	// Use room's configured respawn time (which may be 0 for training mode instant respawn)
 	respawnTime := r.GetRespawnTimeSec()
 	getRespawnLocation := func() (float64, float64) {
-		return r.spawnLocation(append(r.livingPlayerPositions(player.ID), r.minePositions()...))
+		return r.spawnLocation(r.livingPlayerPositions(player.ID))
 	}
 	gameObject := game_objects.NewPlayerGameObjectWithRespawnTime(player.ID, player.Name, player.Token, getRespawnLocation, r.wrapPosition, respawnTime, r.clock)
-	gameObject.SetRoomEffects(r.effects)
 	if r.teams {
 		// Who joins goes to the team it asked for, or else to the smaller team, also during a
 		// match
@@ -811,7 +764,7 @@ func (r *GameRoom) RemovePlayer(playerID string) {
 }
 
 // removePlayerObject takes the player object of playerID, if it has one, out of the game, as a
-// leave does: with its team, its wins and its item vote, and the match ends if one side is left.
+// leave does: with its team and its wins, and the match ends if one side is left.
 // The caller must hold simLock, and not LockObject.
 func (r *GameRoom) removePlayerObject(playerID string) {
 	// The manager keeps a nil entry for a removed object and reports it as existing, so only nil
@@ -820,10 +773,6 @@ func (r *GameRoom) removePlayerObject(playerID string) {
 	if playerObject != nil {
 		r.removeObject(playerObject)
 		r.playerLeftMatch(playerID)
-	}
-	// The vote of a player that left does not count
-	if r.itemDrops != nil {
-		r.itemDrops.forget(playerID)
 	}
 }
 
@@ -835,33 +784,13 @@ func (r *GameRoom) GetAllGameObjectStates() map[string]map[string]interface{} {
 	return r.ObjectManager.GetAllStates()
 }
 
-// getTimedObjectStatesFor returns the states of all game objects as viewer may see them, where
-// other players that are cloaked are hidden, with the sim time, in milliseconds, at which they
-// were read.
-func (r *GameRoom) getTimedObjectStatesFor(viewer *ConnectedPlayer) (map[string]map[string]interface{}, int64) {
+// getTimedObjectStates returns the states of all game objects, with the sim time, in
+// milliseconds, at which they were read.
+func (r *GameRoom) getTimedObjectStates() (map[string]map[string]interface{}, int64) {
 	r.simLock.Lock()
 	defer r.simLock.Unlock()
 
-	states := r.ObjectManager.GetAllStates()
-	if !viewer.IsSpectator {
-		hidden := r.cloakedStates()
-		delete(hidden, viewer.ID)
-		states = types.HideCloaked(states, hidden)
-	}
-	return states, r.SimTimeMs()
-}
-
-// cloakedStates returns what the other players get in place of the state of each cloaked
-// player, by its ID. The caller must hold simLock, and must read the true states in the same
-// hold.
-func (r *GameRoom) cloakedStates() map[string]map[string]interface{} {
-	cloaked := make(map[string]map[string]interface{})
-	for _, player := range r.playerObjects() {
-		if state, isCloaked := player.CloakedState(); isCloaked {
-			cloaked[player.GetID()] = state
-		}
-	}
-	return cloaked
+	return r.ObjectManager.GetAllStates(), r.SimTimeMs()
 }
 
 // playerByToken returns the player or spectator of this room that a token belongs to, or nil
@@ -899,17 +828,9 @@ func (r *GameRoom) Handle(events []*game_objects.GameEvent) *HandleEventResult {
 	// Add raised events
 	result.Events = append(result.Events, handleResults.Events...)
 
-	// Once every object has moved, let black holes pull, let jump pads throw, check the players
-	// against each other, resolve bombs and mines, set off or pass on hot potatoes, let spikes and
-	// the lava of a match with sudden death kill, let the landings of giants shake, apply swaps and
-	// blinks, hand back recall arrows, and let magnets pull. Black holes come first, as they move
-	// players and arrows, and jump pads next, at the place a pull left a player. Hot potatoes
-	// come after the stomps, bombs and mines, so that the dead get none. Spikes and the lava come
-	// after them, so that a kill in the same tick counts. Shakes come after every death, and before
-	// anybody is moved away.
-	// Swaps and blinks move players and come after every death, so that nobody is moved who died in
-	// this tick. So do recall arrows: only the living get one back. Magnets come last, and pull
-	// arrows to where their holders are by then
+	// Once every object has moved, let jump pads throw, check the players against each other, and let
+	// spikes and the lava of a match with sudden death kill. Spikes and the lava come after the
+	// stomps, so that a kill in the same tick counts
 	if slices.ContainsFunc(events, func(e *game_objects.GameEvent) bool { return e.EventType == game_objects.EventGameTick }) {
 		// Crumbling platforms go and come back before all of that, so that the rest of the tick sees
 		// the ground as it is now and none of the arrows that went with a platform
@@ -918,9 +839,6 @@ func (r *GameRoom) Handle(events []*game_objects.GameEvent) *HandleEventResult {
 			result.UpdatedObjects[object.GetID()] = object
 		}
 		result.Events = append(result.Events, crumbleEvents...)
-		for _, object := range game_objects.ResolveBlackHoles(roomObjects) {
-			result.UpdatedObjects[object.GetID()] = object
-		}
 		if !r.featureOff(FeatureJumpPads) {
 			thrown, padEvents := game_objects.ResolveJumpPads(r.ID, roomObjects)
 			for _, player := range thrown {
@@ -933,16 +851,6 @@ func (r *GameRoom) Handle(events []*game_objects.GameEvent) *HandleEventResult {
 			result.UpdatedObjects[player.GetID()] = player
 		}
 		result.Events = append(result.Events, stompEvents...)
-		blasted, blastEvents := game_objects.ResolveBlasts(r.ID, roomObjects)
-		for _, object := range blasted {
-			result.UpdatedObjects[object.GetID()] = object
-		}
-		result.Events = append(result.Events, blastEvents...)
-		heated, potatoEvents := game_objects.ResolveHotPotatoes(r.ID, roomObjects)
-		for _, object := range heated {
-			result.UpdatedObjects[object.GetID()] = object
-		}
-		result.Events = append(result.Events, potatoEvents...)
 		if !r.featureOff(FeatureSpikes) {
 			spiked, spikeEvents := game_objects.ResolveSpikes(r.ID, roomObjects)
 			for _, player := range spiked {
@@ -955,28 +863,6 @@ func (r *GameRoom) Handle(events []*game_objects.GameEvent) *HandleEventResult {
 			result.UpdatedObjects[player.GetID()] = player
 		}
 		result.Events = append(result.Events, lavaEvents...)
-		for _, player := range game_objects.ResolveShakes(roomObjects) {
-			result.UpdatedObjects[player.GetID()] = player
-		}
-		swapped, swapEvents := game_objects.ResolveSwaps(r.ID, roomObjects)
-		for _, object := range swapped {
-			result.UpdatedObjects[object.GetID()] = object
-		}
-		result.Events = append(result.Events, swapEvents...)
-		blinked, blinkEvents := game_objects.ResolveBlinks(r.ID, roomObjects)
-		for _, object := range blinked {
-			result.UpdatedObjects[object.GetID()] = object
-		}
-		result.Events = append(result.Events, blinkEvents...)
-		for _, object := range game_objects.ResolveRecalls(roomObjects) {
-			result.UpdatedObjects[object.GetID()] = object
-		}
-		for _, object := range game_objects.ResolveMagnets(roomObjects) {
-			result.UpdatedObjects[object.GetID()] = object
-		}
-		if drop := r.nextItemDrop(); drop != nil {
-			result.Events = append(result.Events, drop)
-		}
 	}
 
 	// Handle object related (e.g. created/destroyed) events
@@ -1397,11 +1283,10 @@ func (r *GameRoom) clearPlayerStats() {
 }
 
 // restartPlayers clears the arrows and everything else that is not a player, puts back the
-// crumbling platforms of the map, ends the effects of room items, starts the wait for the next
-// item again, and puts each player, alive and in its initial state, at a spawn location. The
-// caller must hold simLock.
+// crumbling platforms of the map, and puts each player, alive and in its initial state, at a spawn
+// location. The caller must hold simLock.
 func (r *GameRoom) restartPlayers() {
-	// Clear all non-player objects (arrows, items, etc.) and drop their subscriptions
+	// Clear all non-player objects (arrows) and drop their subscriptions
 	for _, id := range r.ObjectManager.ClearNonPlayerObjects() {
 		r.EventManager.UnsubscribeAll(id)
 	}
@@ -1409,10 +1294,6 @@ func (r *GameRoom) restartPlayers() {
 		if crumble, ok := object.(*game_objects.CrumbleGameObject); ok {
 			crumble.Restore()
 		}
-	}
-	r.effects.Clear()
-	if r.itemDrops != nil {
-		r.itemDrops.restart(r.clock.Now())
 	}
 
 	// Place the players in the order they joined, so that a seeded reset hands out the
@@ -1565,22 +1446,6 @@ func (r *GameRoom) livingPlayerPositions(exceptID string) []game_maps.Coords {
 	return positions
 }
 
-// minePositions returns where the landed mines lie. A respawn calls it like
-// livingPlayerPositions, so the same limits on locks apply.
-func (r *GameRoom) minePositions() []game_maps.Coords {
-	var positions []game_maps.Coords
-	for _, obj := range r.ObjectManager.GetAllObjects() {
-		arrow, ok := obj.(*game_objects.ArrowGameObject)
-		if !ok {
-			continue
-		}
-		if x, y, landed := arrow.LandedMine(); landed {
-			positions = append(positions, game_maps.Coords{X: x, Y: y})
-		}
-	}
-	return positions
-}
-
 // IsStepped reports whether the room is a stepped room, one that advances only
 // through the training step API.
 func (r *GameRoom) IsStepped() bool {
@@ -1596,21 +1461,16 @@ func (r *GameRoom) SimTimeMs() int64 {
 // steppedState is what a training step result carries of a room's simulation, read in one hold
 // of simLock.
 type steppedState struct {
-	// objectStates are the true states
 	objectStates map[string]map[string]interface{}
-	// roomEffects are the acting room effects, each with its end in sim ms, or nil
-	roomEffects map[string]float64
 	// lava is how the lava rises, while the room has sudden death, or nil
 	lava *types.LavaInfo
-	// cloaked is the hidden state of each cloaked player, by its ID, or nil
-	cloaked map[string]map[string]interface{}
 }
 
 // stepObjects says which objects' states a training step result carries.
 type stepObjects int
 
 const (
-	// changingObjects are the players, arrows, items and every crumbling platform, leaving out
+	// changingObjects are the players, arrows and every crumbling platform, leaving out
 	// the blocks, jump pads and spikes, which never change: what a step that is not a reset carries
 	changingObjects stepObjects = iota
 	// allObjects are every object of the room, the map's included: what a reset step carries
@@ -1630,15 +1490,7 @@ func (r *GameRoom) getSteppedState(objects stepObjects) steppedState {
 		states = r.ObjectManager.GetDynamicStates()
 		r.addCrumbleStates(states)
 	}
-	state := steppedState{
-		objectStates: states,
-		roomEffects:  r.effects.Active(r.clock.Now()),
-		lava:         r.lavaInfo(),
-	}
-	if cloaked := r.cloakedStates(); len(cloaked) > 0 {
-		state.cloaked = cloaked
-	}
-	return state
+	return steppedState{objectStates: states, lava: r.lavaInfo()}
 }
 
 // isActivePlayer reports whether playerID is a non-spectator player of the room.

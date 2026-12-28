@@ -1,7 +1,7 @@
 # Matches: rounds, phases and lava
 
 > **Covers**: The terms of a match, the optional features, the phases of a match room, scoring, map
-> rotation, sudden death, comeback shields, awards and pausing.
+> rotation, sudden death, awards and pausing.
 >
 > **Code**: [`backend/pkg/server/settings.go`](../../../backend/pkg/server/settings.go),
 > [`backend/pkg/server/match.go`](../../../backend/pkg/server/match.go),
@@ -41,7 +41,6 @@ that becomes a player as one that joined (see [Role switch](rooms.md#role-switch
 - **Leader**: the one player with the most wins in the match. With a tie for the most, or before
   anybody has won, there is none. No message names it: clients work it out from the wins in `match`
   (see [frontend/effects.md](../frontend/effects.md#match-score-matchscorejs)).
-- **Comeback shield**: the [shield](items.md#item) that a player far behind starts a round with.
 - **Map rotation**: a setting of a match room that gives every round but the first a new map.
 - **Sudden death**: a setting of a match room that makes lava rise in every round, so that a round
   ends in a fight for the high ground.
@@ -60,23 +59,21 @@ that becomes a player as one that joined (see [Role switch](rooms.md#role-switch
 - **Optional feature**: a feature that a room's settings can turn off, named in `disabledFeatures`.
   Every one is on unless the settings name it, so features added later are on in rooms that do not
   know them.
-- **Settings**: a room's choices: `roundsToWin`, `mapRotation`, `suddenDeath`, `teams`, `itemDrops`,
-  `itemKinds`, `itemDropIntervalSec` and `disabledFeatures`, with the meaning each has on
-  `POST /api/createGame` (see [HTTP API](http-api.md#http-api)), plus `roomName`, the room's name.
-  The room keeps them in one value, `settings` on `GameRoom`
-  ([settings.go](../../../backend/pkg/server/settings.go)), which `simLock` guards, and every check
-  of an optional feature reads it there (`featureOff()`). The name is the exception: it is kept in
-  `name` on `GameRoom`, which `simLock` also guards and `RoomName()` reads, since a training room
-  has a name and no settings. Every full update carries them (see [WebSocket
+- **Settings**: a room's choices: `roundsToWin`, `mapRotation`, `suddenDeath`, `teams` and
+  `disabledFeatures`, with the meaning each has on `POST /api/createGame` (see [HTTP
+  API](http-api.md#http-api)), plus `roomName`, the room's name. The room keeps them in one value,
+  `settings` on `GameRoom` ([settings.go](../../../backend/pkg/server/settings.go)), which `simLock`
+  guards, and every check of an optional feature reads it there (`featureOff()`). The name is the
+  exception: it is kept in `name` on `GameRoom`, which `simLock` also guards and `RoomName()` reads,
+  since a training room has a name and no settings. Every full update carries them (see [WebSocket
   Protocol](websocket.md#websocket-protocol)). A training room has none, and every feature on,
-  except a [stepped room](training-step.md#stepped-rooms), which keeps the `itemDrops`, `itemKinds`,
-  `itemDropIntervalSec`, `suddenDeath`, `teams` and `disabledFeatures` it was created with; its
-  updates carry no settings either, and nobody can change them. The [game
-  master](match-settings.md#game-master) can change every one of them while the room runs (see
-  Changing the settings in [match-settings.md](match-settings.md)), `teams` included (see Changing
-  teams under Teams in [match-settings.md](match-settings.md)). The map is no setting: the game
-  master chooses a new one with `mapType` in a change, a one-off choice that `settings` never
-  carries, so an unrelated change never undoes a rotation.
+  except a [stepped room](training-step.md#stepped-rooms), which keeps the `suddenDeath`, `teams`
+  and `disabledFeatures` it was created with; its updates carry no settings either, and nobody can
+  change them. The [game master](match-settings.md#game-master) can change every one of them while
+  the room runs (see Changing the settings in [match-settings.md](match-settings.md)), `teams`
+  included (see Changing teams under Teams in [match-settings.md](match-settings.md)). The map is no
+  setting: the game master chooses a new one with `mapType` in a change, a one-off choice that
+  `settings` never carries, so an unrelated change never undoes a rotation.
 - **Between rounds**: a match room in `waiting`, `round_over`, `match_over` or `paused`.
 - **Next round**: the moment the wait of `round_over` or `match_over` ends, also when a resume or
   the loss of the pause's holder ends it early.
@@ -90,8 +87,6 @@ or reused:
 
 | Name | Match only | Off means | Checked in |
 |---|---|---|---|
-| `comeback_shields` | yes | No player starts a round with a comeback shield. | `giveComebackShields()` |
-| `item_vote` | yes | The next item's kind is drawn as in free play, and there is no vote. | `restartItemDrops()`, before `openVote()` |
 | `awards` | yes | `match` carries no awards at `match_over`. | `matchAwards()` |
 | `jump_pads` | no | A pad throws nobody up and raises no `jump_pad_used`. | `Handle()`, which skips `ResolveJumpPads()` |
 | `spikes` | no | Spikes kill nobody. | `Handle()`, which skips `ResolveSpikes()` |
@@ -107,7 +102,7 @@ off changes what it does, not the layout.
 | `changeTeams()` (a change of `teams` in a match room), `applySettings()`, `applyPendingSettings()` | [settings.go](../../../backend/pkg/server/settings.go) |
 | `lavaRoseAt()` (when the lava of a round or of a stepped room's episode begins to rise), `lavaInfo()` (when and where it rises), `resolveLava()` (where it is now) | [match.go](../../../backend/pkg/server/match.go) |
 | `ResolveLava()` (whom it kills) | [lava.go](../../../backend/pkg/server/game_objects/lava.go) |
-| `restartPlayers()` (clears the arrows and the item, places the players) | [game_room.go](../../../backend/pkg/server/game_room.go) |
+| `restartPlayers()` (clears the arrows, places the players) | [game_room.go](../../../backend/pkg/server/game_room.go) |
 | `MatchStateInfo` (the state clients get) | [api_types.go](../../../backend/pkg/server/types/api_types.go) |
 
 `applyEvent` calls `advanceMatch()` after every game tick, when all deaths of that tick have
@@ -146,10 +141,8 @@ happened. It works out the phase from the players and the sim clock:
   - A living player whose centre is below the surface after a tick dies. So does one that has
     wrapped across the lower edge since the lava began to rise, wherever the surface is: the wrap
     happens inside the player's own move, and would otherwise carry it over the lava.
-  - It is a death like any other, with the `cause` `lava`, and nobody gets a kill for it. A
-    [shield](items.md#item) and its grace save from it, but the lava is still there after that.
-  - Arrows and an item below the surface stay as they are, and no new item appears until the next
-    round.
+  - It is a death like any other, with the `cause` `lava`, and nobody gets a kill for it.
+  - Arrows below the surface stay as they are.
   - The lava is gone when the round is over. If it reaches the last living players in the same tick,
     they all die and the round is a draw. Without sudden death there is no lava.
   - **In a stepped room** created with `suddenDeath`, which has no rounds, the lava rises in every
@@ -157,27 +150,18 @@ happened. It works out the phase from the players and the sim clock:
     for 20 s at the same speed, from the same lower wrap line to the same upper one, where its
     surface then stays until the next reset (`lavaRoseAt()`, from `episodeStart`, which `reset()`
     sets). It kills as in a round, with a `player_died` of cause `lava` that `playerStats` counts as
-    a death, and no item appears after it has begun to rise until the next reset. Each step result
-    carries it in `lava` (see [Training Step API](training-step.md#training-step-api)).
+    a death. Each step result carries it in `lava` (see [Training Step
+    API](training-step.md#training-step-api)).
 - **Starting a round** starts its countdown. It places every player, alive, at a spawn location with
-  4 arrows and no key held, and leaves no arrows on the map, nor an [item](items.md#item) in the
-  arena or with anybody. Starting a match also clears the wins and the player stats (kills, deaths,
-  self-kills and action counts). The stats otherwise add up over the match.
-- **Comeback shields**: then, in a room with item drops, whatever kinds it drops, every player with
-  at least 2 wins fewer than the player with the most (`comebackWinsBehind`), or with teams every
-  player of a team that far behind the other, gets a shield (`giveComebackShields()`,
-  `GiveShield()`). It is an ordinary one, in `fx`, that saves from one death. Who turned items off
-  wants none. So at 2 to 0 the player with 0 wins has one, and at 2 to 1 nobody does. The start of
-  the next round takes it away, used or not, and gives it again only to a player still 2 behind, so
-  a player never has more than one. Round 1 of a match has no wins, so nobody gets one then. With
-  `comeback_shields` off nobody gets one.
+  4 arrows and no key held, and leaves no arrows on the map. Starting a match also clears the wins
+  and the player stats (kills, deaths, self-kills and action counts). The stats otherwise add up
+  over the match.
 - **During the countdown** the physics run as always, so a player placed in the air falls to the
   ground, and the aim follows the input. Of the keys the server only remembers which of A and D are
   held, and when the countdown ends a player that holds one walks (`EndCountdown()`). A press of W,
   S, Space or a mouse button is dropped, not saved up
   ([player_countdown.go](../../../backend/pkg/server/game_objects/player_countdown.go)). Dropped and
-  remembered input sends no update. The 60 s of the round and the wait for its first item start when
-  the countdown ends.
+  remembered input sends no update. The 60 s of the round start when the countdown ends.
 - **Entering `waiting`** clears the wins and places the player that is left the same way.
 - **Respawn**: a death sets no respawn deadline, except while `waiting`, where the player respawns
   after 5 s.
@@ -217,7 +201,6 @@ happened. It works out the phase from the players and the sim clock:
   `match` keeps the winner and the awards, unless the game master changes the teams (see Changing
   teams under Teams in [match-settings.md](match-settings.md)), and a player that joins is dead
   until the next round. The pause keeps [pending settings](#matches) made in `match_over`, and its
-  end puts them in effect. No item drops while it lasts, since it has no end time. Only the end of a
-  match pauses. Teams may change during the pause, by a player's own switch and by a move of the
-  game master (see Teams in [match-settings.md](match-settings.md)). Pausing and resuming send a
-  full update at once.
+  end puts them in effect. Only the end of a match pauses. Teams may change during the pause, by a
+  player's own switch and by a move of the game master (see Teams in
+  [match-settings.md](match-settings.md)). Pausing and resuming send a full update at once.

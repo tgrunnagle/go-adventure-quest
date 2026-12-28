@@ -848,16 +848,14 @@ EPISODE_MS = 60_000
 
 @pytest.mark.integration
 class TestSteppedRoomHazards:
-    """Item drops, crumbling platforms and lava in a stepped room (#421 AC2.7)."""
+    """Crumbling platforms and lava in a stepped room (#421 AC2.7)."""
 
     @requires_server
-    def test_items_crumble_and_lava_reach_the_step_results(
-        self, server_url: str
-    ) -> None:
-        """Step a Foundry room with items and sudden death from reset to 60 s.
+    def test_crumble_and_lava_reach_the_step_results(self, server_url: str) -> None:
+        """Step a Foundry room with sudden death from reset to 60 s.
 
-        The responses carry an item, a change of the crumbling platform once
-        the player walks onto it, and the lava on every step. The test reads
+        The responses carry a change of the crumbling platform once the player
+        walks onto it, and the lava on every step. The test reads
         the raw responses, as no observation reads these fields yet.
         """
         with httpx.Client(base_url=server_url, timeout=10.0) as http:
@@ -870,8 +868,6 @@ class TestSteppedRoomHazards:
                     "trainingMode": True,
                     "stepped": True,
                     "seed": 0,
-                    "itemDrops": True,
-                    "itemDropIntervalSec": 2,
                     "suddenDeath": True,
                 },
             ).json()
@@ -910,7 +906,7 @@ class TestSteppedRoomHazards:
         actions: dict[str, list[dict[str, Any]]] | None = {
             walker_id: [{"type": "key", "key": direction, "isDown": True}]
         }
-        saw_item = saw_crumble_change = False
+        saw_crumble_change = False
         while state["simTimeMs"] - reset_ms < EPISODE_MS:
             state = room.step(actions, ticks=DEFAULT_TICKS_PER_STEP)
             actions = None
@@ -932,15 +928,11 @@ class TestSteppedRoomHazards:
             crumble = objects.get(crumble_id)
             assert crumble, "every step should hold the crumbling platform"
             saw_crumble_change |= crumble["goesMs"] != 0 or crumble["gone"]
-            saw_item |= any(
-                obj and obj["objectType"] == "item" for obj in objects.values()
-            )
             lava = state.get("lava")
             assert lava, f"a step at {state['simTimeMs'] - reset_ms} ms has no lava"
             assert lava["startMs"] == reset_ms + 40_000
             assert lava["endMs"] == reset_ms + 60_000
 
-        assert saw_item, "no item appeared in 60 s with a drop every 2 s"
         assert saw_crumble_change, "the platform never changed under the player"
 
 
@@ -954,13 +946,12 @@ class TestSteppedEnvRoomSettings:
     """A run's room settings, through the environment (#423 AC4.1)."""
 
     @requires_server
-    def test_items_crumbles_and_lava_reach_the_states(self, server_url: str) -> None:
-        """Step 4 Foundry rooms with an item every 2 s and the lava 10 s after
-        each reset, through whole one-life episodes.
+    def test_crumbles_and_lava_reach_the_states(self, server_url: str) -> None:
+        """Step 4 Foundry rooms with the lava 10 s after each reset, through whole one-life episodes.
 
         An agent that starts on the floor walks onto the crumbling platform and
         stops there, so the platform goes under it; the others stand still. The
-        states hold items and the platform's change, and the agent's deaths in
+        states hold the platform's change, and the agent's deaths in
         the lava, which nobody is credited with, end episodes with cause other.
         """
         env = SteppedVecEnv(
@@ -969,15 +960,13 @@ class TestSteppedEnvRoomSettings:
             seed=0,
             room_settings=RoomSettings(
                 map_types=["foundry"],
-                item_drops=True,
-                item_drop_interval_sec=2,
                 sudden_death=True,
                 lava_delay_sec=10,
             ),
             termination_config=TerminationConfig.one_life(max_timesteps=750),
             room_name_prefix=unique_room_name("RoomSettings"),
         )
-        saw_item = saw_crumble_gone = False
+        saw_crumble_gone = False
         episodes: list[dict[str, Any]] = []
         targets: list[float | None] = [None] * HAZARD_ENVS
         try:
@@ -995,7 +984,6 @@ class TestSteppedEnvRoomSettings:
                 _, _, dones, infos = env.step(actions)
                 for i in range(HAZARD_ENVS):
                     state = env.game_state(i)
-                    saw_item |= bool(state.items)
                     for crumble_id, crumble in state.crumbles.items():
                         if crumble.gone:
                             saw_crumble_gone = True
@@ -1006,7 +994,6 @@ class TestSteppedEnvRoomSettings:
         finally:
             env.close()
 
-        assert saw_item, "no state held an item, with a drop every 2 s"
         assert saw_crumble_gone, "no state showed the crumbling platform gone"
         causes = [(e["outcome"], e["cause"]) for e in episodes]
         assert ("loss", "other") in causes, causes

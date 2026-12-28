@@ -23,17 +23,13 @@ time or a stepped room that advances only when the trainer steps it.
 - [Backend overview and directory tree](backend/overview.md): summary, tech stack, source tree,
   extension points
 - [Server, rooms and events](backend/rooms.md): `Server`, `GameRoom` lifecycle and tick loop,
-  spawning, item drops and the item vote, the event system, object management
+  spawning, the event system, object management
 - [Matches: rounds, phases and lava](backend/matches.md): match terms, optional features, phases,
   scoring, map rotation, sudden death, awards, pausing
 - [Match settings, mode switches, teams and the game master](backend/match-settings.md)
 - [Game objects: the player](backend/game-objects.md): moves, dash, wall jump, stomp,
   shooting, catching, harm, state keys
 - [Arrows](backend/arrows.md): flight, landing, pickup, lifetime, states, state keys
-- [Items: kinds, explosions and player items](backend/items.md): item types, bomb, shield,
-  feather boots, magnet, cloak, giant, hot potato
-- [Items: arrow kinds and low gravity](backend/items-arrows.md): swap, bouncy, mine, split,
-  ghost, blink, black hole, recall, low gravity
 - [Blocks, jump pads, spikes and crumbling platforms](backend/blocks-and-hazards.md)
 - [HTTP API](backend/http-api.md): every REST endpoint, room codes and passwords, creating,
   joining and resetting rooms, request and response types
@@ -91,7 +87,7 @@ module's `initGame()`.
   source tree, the hybrid design, key code locations, extension points
 - [Game engine and state](frontend/engine.md): `GameModule`, `GameStateManager`, aiming,
   animations, constants
-- [Game objects and items](frontend/objects.md)
+- [Game objects](frontend/objects.md)
 - [Rendering: sprites, blocks and render order](frontend/rendering.md)
 - [Effects, replay, kill feed, match score and sounds](frontend/effects.md)
 - [React application](frontend/react-app.md): routing, landing page, game page, panels
@@ -105,12 +101,11 @@ module's `initGame()`.
 | Add or change an HTTP endpoint | [backend/http-api.md](backend/http-api.md) | `backend/pkg/server/routes.go`, `http_handlers.go` |
 | Change bot players, adding bots or the Bot Action API | [backend/bot-api.md](backend/bot-api.md) | `backend/pkg/server/http_handlers.go`, `bot_lists.go` |
 | Add or change a WebSocket message | [backend/websocket.md](backend/websocket.md), [frontend/protocol.md](frontend/protocol.md) | `backend/pkg/server/message_handlers.go`, `frontend/public/GameModule.js` |
-| Change how a room ticks, spawns or drops items | [backend/rooms.md](backend/rooms.md) | `backend/pkg/server/game_room.go`, `item_drops.go` |
+| Change how a room ticks or spawns players | [backend/rooms.md](backend/rooms.md) | `backend/pkg/server/game_room.go` |
 | Change how people switch between playing and spectating | [backend/rooms.md](backend/rooms.md#role-switch), [frontend/react-app.md](frontend/react-app.md) | `backend/pkg/server/role_switch.go`, `frontend/public/GameModule.js` |
 | Change rounds, phases, scoring or lava | [backend/matches.md](backend/matches.md) | `backend/pkg/server/match.go` |
 | Change room settings, teams or the game master | [backend/match-settings.md](backend/match-settings.md) | `backend/pkg/server/settings.go`, `settings_handlers.go`, `game_master.go` |
 | Change player movement, shooting or catching | [backend/game-objects.md](backend/game-objects.md), [backend/arrows.md](backend/arrows.md), [backend/physics.md](backend/physics.md) | `backend/pkg/server/game_objects/player_game_object.go` |
-| Add or change an item | [backend/items.md](backend/items.md), [backend/items-arrows.md](backend/items-arrows.md), [frontend/objects.md](frontend/objects.md), [bot/actions-and-observation.md](bot/actions-and-observation.md) | `backend/pkg/server/game_objects/item_kinds.go`, `bot2/src/bot/models/constants.py`, `frontend/public/ItemKinds.js` |
 | Add or change a hazard or a block | [backend/blocks-and-hazards.md](backend/blocks-and-hazards.md) | `backend/pkg/server/game_objects/` |
 | Add or change a map | [backend/maps.md](backend/maps.md) | `backend/pkg/server/game_maps/`, `bot2/src/bot/models/scenarios.py` |
 | Change locking or multi-pod routing | [backend/concurrency.md](backend/concurrency.md) | `backend/pkg/server/server.go`, `peers.go`, `room_directory.go` |
@@ -161,8 +156,6 @@ Each term links to the section that defines it.
   switched to it ([role switch](backend/rooms.md#role-switch)).
 - **Role switch**: a person in a room changes between playing and spectating, on the same connection
   ([role switch](backend/rooms.md#role-switch)).
-- **Item** and **kind**: an object a player takes by touching it, and what it does
-  ([items](backend/items.md#item)).
 - **Bot player**: a player that joined with `isBot: true` ([bot players](backend/bot-api.md#bot-players)).
 - **Training room**: a room created with training options, which may run faster than real time
   ([training mode](backend/training-step.md#training-mode)).
@@ -193,10 +186,10 @@ Each term links to the section that defines it.
   of kills wins ([termination](bot/termination.md#termination-gymterminationpy)). Not a match's round
   wins, "first to N" in the live game.
 - **Arrows-held reward** and **self-landing**: a reward for the change in the arrows a bot holds, and
-  an ordinary arrow that comes to rest beside its shooter, which can cost a penalty
+  an arrow that comes to rest beside its shooter, which can cost a penalty
   ([reward function](bot/gym.md#reward-function-gymrewardpy)).
 - **Slot network**: a policy network with one shared encoder per kind of observation slot (players,
-  arrows, items) and a small convolution over the two map patches, chosen with `network.kind: slots`
+  arrows) and a small convolution over the two map patches, chosen with `network.kind: slots`
   ([network kinds](bot/training.md#network-kinds-slot_networkpy)).
 - **Seat**, **lineup** and **lineup spec**: one opponent player in a room, the seats of one
   worker's rooms, and the YAML file a lineup trainer run reads
@@ -204,8 +197,7 @@ Each term links to the section that defines it.
 - **Lineage** and **challenger run**: the champions of one difficulty, and one lineup run that
   tries to produce the next champion ([champion pipeline](bot/evaluation-and-champions.md#champion-pipeline-trainingchampion_pipelinepy)).
 - **Recipe** and **recipe version**: the settings that decide how a lineage's models are trained
-  (network, PPO settings, schedules, rewards, opponent sampling, scenarios and their episodes, item
-  and lava settings, decision steps and episode limit, but not the gate, seed, budget, room count,
+  (network, PPO settings, schedules, rewards, opponent sampling, scenarios and their episodes, lava delay, decision steps and episode limit, but not the gate, seed, budget, room count,
   snapshot and checkpoint intervals, evaluation settings or notes), and the number the pipeline
   config gives them
   ([champion pipeline](bot/evaluation-and-champions.md#champion-pipeline-trainingchampion_pipelinepy)).

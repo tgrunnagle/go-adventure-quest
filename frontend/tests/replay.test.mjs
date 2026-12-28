@@ -264,23 +264,21 @@ test('what shows no replay: reduced motion from the middle of it on', () => {
 });
 
 test('a replay shows what was drawn', () => {
-    const cloaked = (isHidden) => playerState('p2', { x: 300, clk: isHidden });
     startGame(playing);
-    update({ objectStates: statesById(cloaked(true)), match: playing });
+    update({ objectStates: statesById(playerState('p2', { x: 300, name: 'earlier' })), match: playing });
     play(1500);
-    // Its death ends the cloak, so that this client holds where it is from now on
+    // The update of the kill has another name for it, which the client holds from now on
     kill();
-    assert.ok(!game.gameStateManager.gameObjects.p2.isHidden());
+    assert.equal(game.gameStateManager.gameObjects.p2.serverState.name, 'p2');
 
     const killedAt = clock.now;
-    const isBodyShown = ({ shows }) => shows.some(({ name, args }) => name === 'fillText' && args[0] === 'p2');
     let before = 0;
     for (let ms = REPLAY_STARTS_MS; ms < REPLAY_ENDS_MS; ms += 10) {
         const picture = replayed(frame(killedAt + ms));
         if (picture.takenMs > killedAt) continue;
         before++;
-        assert.ok(!isBodyShown(picture), `${picture.takenMs - killedAt} ms after the kill`);
-        assert.ok(texts(picture.shows).includes('p1'));
+        const shown = texts(picture.shows);
+        assert.ok(shown.includes('earlier') && !shown.includes('p2'), `${picture.takenMs - killedAt} ms after the kill`);
     }
     assert.ok(before > 150);
 });

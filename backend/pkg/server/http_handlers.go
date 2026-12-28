@@ -121,37 +121,6 @@ func (s *Server) HandleGetMaps(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// GetItemsResponse represents the response to a request for the item kinds
-type GetItemsResponse struct {
-	Items []game_objects.ItemKind `json:"items"`
-}
-
-// HandleGetItems handles HTTP requests to get the kinds of items that can drop
-func (s *Server) HandleGetItems(w http.ResponseWriter, r *http.Request) {
-	// Set response headers
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
-	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
-
-	// Handle preflight requests
-	if r.Method == "OPTIONS" {
-		w.WriteHeader(http.StatusOK)
-		return
-	}
-
-	// Only allow GET requests
-	if r.Method != "GET" {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		writeJSON(w, map[string]interface{}{
-			"error": "Method not allowed",
-		})
-		return
-	}
-
-	writeJSON(w, GetItemsResponse{Items: game_objects.ItemKinds()})
-}
-
 // CreateGameRequest represents the request to create a new game
 type CreateGameHTTPRequest struct {
 	PlayerName string `json:"playerName"`
@@ -169,16 +138,6 @@ type CreateGameHTTPRequest struct {
 	Stepped bool `json:"stepped,omitempty"`
 	// Seed seeds the room's random source; without it the room seeds itself from real entropy.
 	Seed *int64 `json:"seed,omitempty"`
-	// ItemDrops makes items appear during play. Outside a stepped room it cannot be combined
-	// with trainingMode, nor with seed, which would tell whoever picked it where the next item
-	// drops. A stepped room takes it with or without seed.
-	ItemDrops bool `json:"itemDrops,omitempty"`
-	// ItemKinds are the kinds of items that drop, from GET /api/items; without it every kind
-	// does. It requires itemDrops.
-	ItemKinds []string `json:"itemKinds,omitempty"`
-	// ItemDropIntervalSec is how many seconds after the start, or after the last item was
-	// taken, the next item appears. 0 is the default of 10. It requires itemDrops.
-	ItemDropIntervalSec int `json:"itemDropIntervalSec,omitempty"`
 	// RoundsToWin makes a match room, where the first player to win that many rounds wins
 	// the match. 0 is free play. It cannot be combined with trainingMode.
 	RoundsToWin int `json:"roundsToWin,omitempty"`
@@ -197,8 +156,8 @@ type CreateGameHTTPRequest struct {
 	// roundsToWin or stepped.
 	Teams bool `json:"teams,omitempty"`
 	// DisabledFeatures are the optional features that are off, each named once; without it every
-	// one is on. comeback_shields, item_vote and awards require roundsToWin, and a non-empty list
-	// cannot be combined with trainingMode, except in a stepped room.
+	// one is on. awards requires roundsToWin, and a non-empty list cannot be combined with
+	// trainingMode, except in a stepped room.
 	DisabledFeatures []string `json:"disabledFeatures,omitempty"`
 }
 
@@ -422,50 +381,6 @@ func validateRounds(req *CreateGameHTTPRequest) error {
 	return nil
 }
 
-// validateItemDrops checks the item drops that a request to create a game asks for. A stepped
-// room takes them with or without a seed: it takes no WebSocket input and only the training step
-// API advances it, so whoever knows its seed can use it in no game that people play.
-func validateItemDrops(req *CreateGameHTTPRequest) error {
-	if req.ItemDrops && !req.Stepped && (req.TrainingMode || req.Seed != nil) {
-		return errors.New("itemDrops cannot be combined with trainingMode or seed")
-	}
-	if req.ItemDropIntervalSec < 0 || req.ItemDropIntervalSec > MaxItemDropIntervalSec {
-		return fmt.Errorf("itemDropIntervalSec must be between 0 and %d", MaxItemDropIntervalSec)
-	}
-	if req.ItemDropIntervalSec > 0 && !req.ItemDrops {
-		return errors.New("itemDropIntervalSec requires itemDrops")
-	}
-	if req.ItemKinds == nil {
-		return nil
-	}
-	if !req.ItemDrops {
-		return errors.New("itemKinds requires itemDrops")
-	}
-	if len(req.ItemKinds) == 0 {
-		return errors.New("itemKinds must name at least one kind")
-	}
-	for i, kind := range req.ItemKinds {
-		if !slices.ContainsFunc(game_objects.ItemKinds(), func(k game_objects.ItemKind) bool { return k.Kind == kind }) {
-			return fmt.Errorf("itemKinds has an unknown kind %q", kind)
-		}
-		if slices.Contains(req.ItemKinds[:i], kind) {
-			return fmt.Errorf("itemKinds has the kind %q more than once", kind)
-		}
-	}
-	return nil
-}
-
-// itemDropOptions returns the room options for the item drops that a valid request asks for.
-func itemDropOptions(req *CreateGameHTTPRequest) []RoomOption {
-	if !req.ItemDrops {
-		return nil
-	}
-	return []RoomOption{
-		WithItemDrops(req.ItemKinds...),
-		WithItemDropInterval(time.Duration(req.ItemDropIntervalSec) * time.Second),
-	}
-}
-
 // HandleCreateGame handles HTTP requests to create a new game
 func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 	// Set response headers
@@ -510,7 +425,7 @@ func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	if err := cmp.Or(validatePlayerName(req.PlayerName), validateRoomName(req.RoomName), validateRounds(&req), validateItemDrops(&req), validateDisabledFeatures(&req)); err != nil {
+	if err := cmp.Or(validatePlayerName(req.PlayerName), validateRoomName(req.RoomName), validateRounds(&req), validateDisabledFeatures(&req)); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		writeJSON(w, CreateGameHTTPResponse{
 			Success: false,
@@ -644,7 +559,6 @@ func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 	if req.Seed != nil {
 		roomOptions = append(roomOptions, WithSeed(*req.Seed))
 	}
-	roomOptions = append(roomOptions, itemDropOptions(&req)...)
 	if req.RoundsToWin > 0 {
 		roomOptions = append(roomOptions, WithRounds(req.RoundsToWin))
 	}
@@ -1032,8 +946,7 @@ func (s *Server) HandleGetRoomState(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Verify player token belongs to a player in the room (thread-safe)
-	viewer := room.playerByToken(playerToken)
-	if viewer == nil {
+	if !room.IsPlayerTokenValid(playerToken) {
 		s.reportDenied(s.limits.clientOf(r), deniedState, deniedInvalidToken, room)
 		w.WriteHeader(http.StatusForbidden)
 		writeJSON(w, GetRoomStateResponse{
@@ -1043,8 +956,8 @@ func (s *Server) HandleGetRoomState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Get the game state as this player may see it
-	objectStates, simTimeMs := room.getTimedObjectStatesFor(viewer)
+	// Get the game state
+	objectStates, simTimeMs := room.getTimedObjectStates()
 
 	// Return success response
 	w.WriteHeader(http.StatusOK)
@@ -1706,8 +1619,7 @@ func (s *Server) stepRoom(entry TrainingStepRoomRequest, ticks int) TrainingStep
 	room.stepLock.Lock()
 	defer room.stepLock.Unlock()
 
-	// Only the room's client, which plays every seat, may step it: a step result holds the true
-	// states of cloaked players
+	// Only the room's client, which plays every seat, may step it
 	if !room.isCreatorToken(entry.PlayerToken) {
 		return fail(TrainingStepErrorForbidden, "player token is not that of the player who created this room")
 	}
@@ -1797,9 +1709,7 @@ func steppedRoomResult(room *GameRoom, objects stepObjects) TrainingStepRoomResu
 		RoomID:       room.ID,
 		SimTimeMs:    &simTimeMs,
 		ObjectStates: state.objectStates,
-		RoomEffects:  state.roomEffects,
 		Lava:         state.lava,
-		Cloaked:      state.cloaked,
 		PlayerStats:  room.GetAllPlayerStats(),
 	}
 }
