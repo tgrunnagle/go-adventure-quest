@@ -400,6 +400,33 @@ func TestArcher_KeepsItsDistance(t *testing.T) {
 	}
 }
 
+// A hero that hugs a wall is charged at too, along the wall, by a brute at the same wall or away from it.
+func TestBrute_HeroBesideAWall_ChargesAlongIt(t *testing.T) {
+	t.Parallel()
+	rows := empty(60, 40)
+	for x := 10; x < 50; x++ {
+		rows = with(rows, x, 15, 'B') // Down to y = 320
+	}
+	for _, tt := range []struct{ bruteY, heroX float64 }{
+		{320 + 22, 560}, {320 + 22, 430}, {340 + 22, 560}, {320 + 22, 415}, {450, 520},
+	} {
+		room, hero := field(t, rows, "R")
+		brute := room.enemy(0)
+		room.settle(brute, 400, tt.bruteY)
+		room.put(hero, tt.heroX, 320+Hero.RadiusPx)
+		room.run(tick)
+		if brute.swing != SwingWindup {
+			t.Errorf("brute at y = %v, hero at x = %v: the brute is in %q, want its wind-up", tt.bruteY, tt.heroX, brute.swing)
+			continue
+		}
+		room.untilSwing(brute, SwingStrike)
+		room.untilSwing(brute, SwingRecovery)
+		if hero.health != Hero.MaxHealth-35 {
+			t.Errorf("brute at y = %v, hero at x = %v: the hero has health %d after the charge", tt.bruteY, tt.heroX, hero.health)
+		}
+	}
+}
+
 // A brute walks nearer than 200 px, and does not charge at a corner that its target looks around.
 func TestBrute_WallInItsWay_DoesNotCharge(t *testing.T) {
 	t.Parallel()

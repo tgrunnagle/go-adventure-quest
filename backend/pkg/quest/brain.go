@@ -41,7 +41,8 @@ func (r *rules) think(a *Actor) (float64, float64) {
 			return awayX, awayY
 		}
 		if r.canHit(a, b.target) {
-			a.dir = math.Atan2(b.seenY-a.y, b.seenX-a.x)
+			aimX, aimY := r.aimPoint(a, b.target)
+			a.dir = math.Atan2(aimY-a.y, aimX-a.x)
 			a.pressAttack()
 			return 0, 0
 		}
@@ -70,10 +71,22 @@ func (r *rules) canHit(a, target *Actor) bool {
 // isWayFree reports whether something round can go from an actor straight on until it touches another,
 // so that an enemy does not shoot at or run into the corner that its target looks around.
 func (r *rules) isWayFree(a, target *Actor, radius float64) bool {
-	distance := max(0, a.distanceTo(target.x, target.y)-radius-target.kind.RadiusPx)
-	wayX, wayY := unit(target.x-a.x, target.y-a.y)
+	aimX, aimY := r.aimPoint(a, target)
+	distance := max(0, a.distanceTo(aimX, aimY)-radius-target.kind.RadiusPx)
+	wayX, wayY := unit(aimX-a.x, aimY-a.y)
 	_, _, free := r.travel(a.x, a.y, radius, wayX*distance, wayY*distance)
 	return free
+}
+
+// aimPoint returns where an enemy aims to hit a target: at its middle, or for a charge at the place
+// nearest to it where the enemy has room to stand. A hero beside a wall is nearer to it than a brute can
+// be, and a charge straight at the hero would end at the wall.
+func (r *rules) aimPoint(a, target *Actor) (float64, float64) {
+	touches := a.distanceTo(target.x, target.y) <= a.kind.RadiusPx+target.kind.RadiusPx
+	if a.kind.Attack.Mechanic != MechanicCharge || touches {
+		return target.x, target.y
+	}
+	return r.solids.Slide(target.x, target.y, a.kind.RadiusPx, 0, 0)
 }
 
 // backAway returns the direction in which an enemy goes to keep its distance from a target, or 0 if it
