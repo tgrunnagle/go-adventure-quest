@@ -19,7 +19,7 @@ import torch.nn as nn
 from gymnasium import spaces
 from stable_baselines3.common.torch_layers import BaseFeaturesExtractor
 
-from bot.observation.egocentric import DEFAULT_EGOCENTRIC_CONFIG
+from bot.game.observation.egocentric import DEFAULT_EGOCENTRIC_CONFIG
 
 SLOT_UNITS = 64
 """Units of each of an encoder's two layers."""

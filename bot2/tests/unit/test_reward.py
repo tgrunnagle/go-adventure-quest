@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 
-from bot.gym.reward import RewardConfig, StandardRewardFunction
+from bot.game.reward import RewardConfig, StandardRewardFunction
 from bot.models import PlayerStatsDTO
 from bot.training.lineups.spec import LineupSpecError, load_spec
 from bot.training.orchestrator_config import OrchestratorConfig
@@ -498,7 +498,7 @@ class TestImports:
 
     def test_import_from_reward_module(self) -> None:
         """Test importing directly from reward module."""
-        from bot.gym.reward import RewardConfig, StandardRewardFunction
+        from bot.game.reward import RewardConfig, StandardRewardFunction
 
         assert RewardConfig is not None
         assert StandardRewardFunction is not None

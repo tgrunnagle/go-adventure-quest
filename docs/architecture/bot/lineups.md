@@ -45,7 +45,7 @@ snapshots as self-play does. The learner, snapshots, generations and the opponen
   (`TerminationConfig.last_one_standing`).
 - **Kill-target lineup** (`SeatLineup`): a lineup of seats written as a mapping, `{seats: [seat, ...],
   kill_target: true}`, whose rooms play [kill-target
-  matches](termination.md#termination-gymterminationpy), 1v1 or free-for-all. Without `kill_target`
+  matches](termination.md#termination-gameterminationpy), 1v1 or free-for-all. Without `kill_target`
   the mapping is the same as the list. The spec's `kill_target` block (`KillTargetSettings`) holds
   `kills` (default 5), `max_episode_steps` (default 1,500 server steps) and `reward`, with the fields
   of the other rewards and a `win_reward` of 1.0 unless the spec sets it, also when it sets other

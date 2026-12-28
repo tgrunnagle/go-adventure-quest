@@ -12,13 +12,13 @@ import numpy as np
 from numpy.typing import NDArray
 
 from bot.bots.rule_based_controls import RuleBasedControls
-from bot.controls import CONTROL_DIMS
+from bot.game import GAME
 
 NO_LABEL, NO_AIM, AIMED = 0, 1, 2
 """A label's last value: nothing to learn (a dead player), controls whose aim does
 not matter, and controls with an aim."""
 
-LABEL_SIZE = len(CONTROL_DIMS) + 1
+LABEL_SIZE = len(GAME.action_dims) + 1
 
 LABEL_KEY = "imitation_label"
 """The key of a step's label in its info."""

@@ -231,7 +231,7 @@ million steps at the default interval.
 
 | Reference | Description |
 |-----------|-------------|
-| [opponents.py](../../../bot2/src/bot/gym/opponents.py) | `Opponent` Protocol; `DeathListener` Protocol, an opponent told which of its players died in a step ([why](termination.md#termination-gymterminationpy)); `unknown_opponent_message()` |
+| [opponents.py](../../../bot2/src/bot/gym/opponents.py) | `Opponent` Protocol; `DeathListener` Protocol, an opponent told which of its players died in a step ([why](termination.md#termination-gameterminationpy)); `unknown_opponent_message()` |
 | [opponents.py](../../../bot2/src/bot/gym/opponents.py) | `StationaryOpponent`, `stationary_opponent` |
 | [opponents.py](../../../bot2/src/bot/gym/opponents.py) | `RuleBasedOpponent` - One `RuleBasedBot` per env |
 | [opponents.py](../../../bot2/src/bot/gym/opponents.py) | `VariedRuleBasedOpponent` - The same, with settings drawn per episode |

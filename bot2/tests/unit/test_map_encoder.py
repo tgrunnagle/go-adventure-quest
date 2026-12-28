@@ -3,8 +3,8 @@
 import numpy as np
 import pytest
 
+from bot.game.observation import MapEncoder, MapEncodingConfig
 from bot.models.game_objects import BlockState
-from bot.observation import MapEncoder, MapEncodingConfig
 
 # =============================================================================
 # Helper Functions

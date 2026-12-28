@@ -9,7 +9,7 @@ until it is placed.
 import numpy as np
 from numpy.typing import NDArray
 
-from bot.observation.egocentric import (
+from bot.game.observation.egocentric import (
     ARROW_FEATURES,
     DEFAULT_EGOCENTRIC_CONFIG,
     EgocentricObservationConfig,

@@ -14,9 +14,9 @@ from collections import Counter
 import numpy as np
 import pytest
 
-from bot.gym.reward import RewardConfig
+from bot.game.reward import RewardConfig
+from bot.game.termination import TerminationConfig
 from bot.gym.stepped_env import SteppedEnvError, SteppedVecEnv
-from bot.gym.termination import TerminationConfig
 from tests.unit.fake_training_server import FakeTrainingServer
 from tests.unit.test_stepped_env import RecordingOpponent, idle_actions, make_env
 

@@ -11,11 +11,12 @@ from typing import Any
 import numpy as np
 import pytest
 
-from bot.controls import Controls
+from bot.game.archery import ArcheryScorer
+from bot.game.controls import Controls
+from bot.game.termination import TerminationConfig
 from bot.gym.model_opponent import ModelOpponent
 from bot.gym.opponents import make_opponent
 from bot.gym.stepped_env import SteppedVecEnv
-from bot.gym.termination import TerminationConfig
 from bot.models import DEFAULT_TICKS_PER_STEP, PlayerState
 from tests.conftest import requires_server
 from tests.integration.test_stepped_env import _stomping_controls
@@ -210,7 +211,9 @@ class TestKillTargetRooms:
                 _, _, dones, _ = env.step(HOLD_JUMP)
                 if dones[0]:
                     break
-                now = env._rooms[0].deaths[model]
+                scorer = env._scorers[0]
+                assert isinstance(scorer, ArcheryScorer)
+                now = scorer.deaths[model]
                 if now > died:
                     deaths.append(step)
                 elif _jumped(before, env.game_state(0).players[model]):

@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from bot.gym.self_landing import SelfLandingTracker
+from bot.game.self_landing import SelfLandingTracker
 from bot.models import ArrowState, GameState, PlayerState
 from tests.unit.fake_training_server import player_state
 

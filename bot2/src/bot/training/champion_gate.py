@@ -60,14 +60,14 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from stable_baselines3.common.vec_env import VecEnv
 
-from bot.gym.model_opponent import ModelOpponent
-from bot.gym.opponents import Opponent, make_opponent
-from bot.gym.stepped_env import SteppedVecEnv, derive_seed
-from bot.gym.termination import (
+from bot.game.termination import (
     DEFAULT_KILL_TARGET,
     KILL_TARGET_MAX_EPISODE_STEPS,
     TerminationConfig,
 )
+from bot.gym.model_opponent import ModelOpponent
+from bot.gym.opponents import Opponent, make_opponent
+from bot.gym.stepped_env import SteppedVecEnv, derive_seed
 from bot.models import DEFAULT_TICKS_PER_STEP, MAX_TICKS_PER_STEP
 from bot.models.scenarios import (
     Scenario,

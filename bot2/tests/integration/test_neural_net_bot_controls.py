@@ -14,7 +14,7 @@ import pytest
 
 from bot.bots.neural_net_bot import NeuralNetBotRunner
 from bot.client import ClientMode, GameClient
-from bot.controls import Controls, Move, Shoot
+from bot.game.controls import Controls, Move, Shoot
 from bot.models import GameState
 from bot.service.websocket_bot import WebSocketBotClient, WebSocketBotClientConfig
 from tests.conftest import requires_server, unique_room_name

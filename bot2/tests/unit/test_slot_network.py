@@ -6,7 +6,7 @@ import torch
 from stable_baselines3 import PPO
 
 from bot.config import NetworkConfig
-from bot.observation.egocentric import (
+from bot.game.observation.egocentric import (
     DEFAULT_EGOCENTRIC_CONFIG,
     EgocentricObservationConfig,
 )

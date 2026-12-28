@@ -32,7 +32,7 @@ versioning.
 ```
 bot2/src/bot/
 ├── atomic_file.py          # Whole-file replace and read, for files processes share
-├── controls.py             # Controls and the control mapping (training and live bots)
+├── adapter.py              # GameAdapter: what the training framework needs from a game
 ├── slot_network.py         # SlotExtractor: the encoders of the slot network
 ├── geometry.py             # Displacement in a room whose edges wrap (bots and observation)
 ├── teams.py                # Teammates and enemy arrows (bots and observation)
@@ -43,17 +43,23 @@ bot2/src/bot/
 ├── client/                 # Game server communication (HTTP/WebSocket)
 ├── config/                 # Configuration models (Pydantic/YAML)
 ├── dashboard/              # Training metrics visualization
-├── gym/                    # Stepped vector environment, opponents, reward, termination
+├── game/                   # The archery, behind GAME, its GameAdapter
+│   ├── archery.py          # Archery, the adapter, and ArcheryScorer, which scores an episode
+│   ├── controls.py         # Controls and the control mapping (training and live bots)
+│   ├── observation/        # State-to-observation conversion
+│   │   ├── egocentric.py   # EgocentricObservationBuilder: the observation
+│   │   ├── input_groups.py # The groups of inputs the hiding test hides
+│   │   ├── map_encoder.py  # MapEncoder: blocks to an occupancy grid
+│   │   └── normalizer.py   # NormalizationConstants: the observation's scales
+│   ├── reward.py           # RewardConfig, StandardRewardFunction
+│   ├── self_landing.py     # SelfLandingTracker: the agent's arrows that land by it
+│   └── termination.py      # TerminationConfig, TerminationTracker: when an episode ends
+├── gym/                    # Stepped vector environment, opponents
 │   └── model_opponent.py   # ModelOpponent: a registry model as the opponent
 ├── models/                 # Pydantic data models for game state
 │   ├── base.py             # Point and BaseObjectState, the base of the object models
 │   ├── room_settings.py    # RoomSettings: the maps a run's rooms are created with
 │   └── scenarios.py        # MAP_TYPES, ScenarioSpec, ScenarioDeck: the scenarios rooms draw
-├── observation/            # State-to-observation conversion
-│   ├── egocentric.py       # EgocentricObservationBuilder: the observation
-│   ├── input_groups.py     # The groups of inputs the hiding test hides
-│   ├── map_encoder.py      # MapEncoder: blocks to an occupancy grid
-│   └── normalizer.py       # NormalizationConstants: the observation's scales
 ├── service/                # The Bot Service: live bots, over an HTTP API
 └── training/               # Orchestration, metrics, model registry
     ├── orchestrator.py     # TrainingOrchestrator: one learner against one opponent
@@ -77,6 +83,29 @@ bot2/scripts/
 ├── train_pipeline.py       # Runs the champion pipeline (bot.training.champion_pipeline); parses arguments only
 └── train_free_for_all.py   # How ppo_gen_002 and 003 were made (models that predate the current observation)
 ```
+
+## The game adapter
+
+The training framework plays a game only through a `GameAdapter`
+([adapter.py](../../../bot2/src/bot/adapter.py)). `bot.game.GAME` is the archery's
+([archery.py](../../../bot2/src/bot/game/archery.py)). It supplies:
+
+- the action space (`action_dims`) and the control mapping: from an action of the policy to controls,
+  from controls to events, and from an event to an action of the
+  [training step API](../backend/training-step.md#training-step-api)
+- the observation (`new_observer()`, `observation_size`)
+- the state of a room, parsed from a step result (`parse_state()`)
+- the reward and the end of an episode (`new_match()`): a `Match` makes one `EpisodeScorer` per room,
+  which turns each step's state and player stats into a reward, whether the episode ended, and who
+  died
+
+`SteppedVecEnv`, `ModelOpponent`, `NeuralNetBot`, `LineupVecEnv`, the model registry, the opponent pool
+and the imitation labels import nothing else of `bot.game`, which
+[test_game_adapter.py](../../../bot2/tests/unit/test_game_adapter.py) checks. It also plays another
+small game in `SteppedVecEnv`. Code about this game's matches still uses the archery's modules
+directly: the rule-based bot, the slot network and its numpy twin, the lineup spec and worker's match
+formats, the champion gate, the balance evaluation and the hiding test. So do the state models in
+`models/`, which the live game client shares.
 
 ## Learner (Stable-Baselines3)
 
@@ -118,13 +147,14 @@ stopped before that: PPO.save (.zip), no model registered
 ```
 SteppedVecEnv.step(actions)                      # one decision
     ├── for each of decision_steps server steps:
-    │   ├── map_controls(previous, wanted, player)   # agent's events, first server step only
+    │   ├── GAME.map_controls(previous, wanted, …)   # agent's events, first server step only
     │   ├── opponent(states, opponent_ids, sim_times)  # opponent's events, every server step
     │   ├── POST /api/training/step                  # one request, every room, sent once
     │   ├── check each room: errorCode, simTimeMs    # any failure raises
-    │   ├── StandardRewardFunction.calculate()       # from player stats, summed over the decision
-    │   └── TerminationTracker.check_termination()   # an ended room only keeps pace after
-    ├── EgocentricObservationBuilder.build(state, agent_id, now_ms=simTimeMs)
+    │   └── EpisodeScorer.score(state, stats)        # the step's reward, summed over the decision, and
+    │                                                # whether the episode ended; an ended room only
+    │                                                # keeps pace after
+    ├── Observer.build(state, agent_id, now_ms=simTimeMs)
     ├── POST /api/training/step (reset)          # only if episodes ended
     └── opponent.reset(ended)
     ↓
@@ -202,8 +232,8 @@ until the lineage ends:
 | Parameter | Value | Location |
 |-----------|-------|----------|
 | Tick rate | 50 Hz | [constants.py](../../../bot2/src/bot/models/constants.py) |
-| Observation size | 293 dims, derived from `EgocentricObservationConfig` | [egocentric.py](../../../bot2/src/bot/observation/egocentric.py) |
-| Action space | `MultiDiscrete([3, 2, 2, 2, 3, 16])` | [controls.py](../../../bot2/src/bot/controls.py) |
+| Observation size | 293 dims, derived from `EgocentricObservationConfig` | [egocentric.py](../../../bot2/src/bot/game/observation/egocentric.py) |
+| Action space | `MultiDiscrete([3, 2, 2, 2, 3, 16])` | [controls.py](../../../bot2/src/bot/game/controls.py) |
 | Room size | 800×600 px on every shipped map (40×30 cells of 20 px), read from the game state's canvas size; the 800×800 of `ROOM_SIZE_PIXELS_X/Y` only mirrors the server's click and arrow bound | [Maps](../backend/maps.md), [constants.py](../../../bot2/src/bot/models/constants.py) |
 | Ticks per step | 4 (80 ms of sim time) | [constants.py](../../../bot2/src/bot/models/constants.py) |
 | Decision steps | 1 (the learner decides every server step); `ticks_per_step × decision_steps` at most 50 (1 s) | [orchestrator_config.py](../../../bot2/src/bot/training/orchestrator_config.py), [spec.py](../../../bot2/src/bot/training/lineups/spec.py) |
@@ -216,7 +246,7 @@ until the lineage ends:
 | GAE lambda | 0.95 | [ppo_config.py](../../../bot2/src/bot/config/ppo_config.py) |
 | Clip range (ε) | 0.2 | [ppo_config.py](../../../bot2/src/bot/config/ppo_config.py) |
 | Num environments | 4 | [orchestrator_config.py](../../../bot2/src/bot/training/orchestrator_config.py) |
-| Episode termination (training and evaluation) | One life in 1v1 (first death on either side); last one standing in free-for-alls; a lineup, a gate cell or a hiding test can play to a [kill target](termination.md#termination-gymterminationpy) | [termination.py](../../../bot2/src/bot/gym/termination.py) |
+| Episode termination (training and evaluation) | One life in 1v1 (first death on either side); last one standing in free-for-alls; a lineup, a gate cell or a hiding test can play to a [kill target](termination.md#termination-gameterminationpy) | [termination.py](../../../bot2/src/bot/game/termination.py) |
 | Room settings | The `default` map; room i plays `map_types[i % len(map_types)]` | [room_settings.py](../../../bot2/src/bot/models/room_settings.py) |
 | Scenarios | Every map; a room takes a new card every `scenario_episodes` 20 of its episodes | [scenarios.py](../../../bot2/src/bot/models/scenarios.py) |
 | Self-play snapshot interval | 500,000 env steps | [orchestrator_config.py](../../../bot2/src/bot/training/orchestrator_config.py) |
@@ -288,9 +318,9 @@ raised.
 
 | To add... | Implement/Modify |
 |-----------|------------------|
-| New reward function | Implement `RewardFunction` Protocol in [gym/reward.py](../../../bot2/src/bot/gym/reward.py) |
+| New reward function | Implement `RewardFunction` Protocol in [game/reward.py](../../../bot2/src/bot/game/reward.py) |
 | New opponent type | Implement the `Opponent` Protocol in [gym/opponents.py](../../../bot2/src/bot/gym/opponents.py) and pass it to `SteppedVecEnv` |
-| New observation features | Add a name to a feature list and its value in `EgocentricObservationBuilder` in [observation/egocentric.py](../../../bot2/src/bot/observation/egocentric.py), and place it in an [input group](hiding-test.md) or `ALWAYS_VISIBLE` in [observation/input_groups.py](../../../bot2/src/bot/observation/input_groups.py) |
-| New termination condition | Modify `TerminationTracker` in [gym/termination.py](../../../bot2/src/bot/gym/termination.py) |
+| New observation features | Add a name to a feature list and its value in `EgocentricObservationBuilder` in [game/observation/egocentric.py](../../../bot2/src/bot/game/observation/egocentric.py), and place it in an [input group](hiding-test.md) or `ALWAYS_VISIBLE` in [game/observation/input_groups.py](../../../bot2/src/bot/game/observation/input_groups.py) |
+| New termination condition | Modify `TerminationTracker` in [game/termination.py](../../../bot2/src/bot/game/termination.py) |
 | New metrics writer | Subclass the `MetricsWriter` ABC in [training/metrics/writers/](../../../bot2/src/bot/training/metrics/writers/) |
 | New CLI command | Add to appropriate module in [cli/commands/](../../../bot2/src/bot/cli/commands/) |

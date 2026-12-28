@@ -18,7 +18,7 @@ from typing import Any
 
 import numpy as np
 
-from bot.observation.egocentric import DEFAULT_EGOCENTRIC_CONFIG
+from bot.game.observation.egocentric import DEFAULT_EGOCENTRIC_CONFIG
 
 Layer = tuple[np.ndarray, np.ndarray]
 """A layer's weight and bias."""

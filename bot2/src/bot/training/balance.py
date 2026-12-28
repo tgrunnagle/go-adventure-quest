@@ -46,9 +46,9 @@ from pydantic import (
     model_validator,
 )
 
+from bot.game.termination import TerminationConfig
 from bot.gym.opponents import Opponent
 from bot.gym.stepped_env import SteppedVecEnv
-from bot.gym.termination import TerminationConfig
 from bot.models import DEFAULT_TICKS_PER_STEP, MAX_TICKS_PER_STEP
 from bot.models.scenarios import Scenario, ScenarioSpec, build_scenarios
 from bot.training.champion_gate import (

@@ -17,11 +17,11 @@ from stable_baselines3.common.vec_env.base_vec_env import (
     VecEnvStepReturn,
 )
 
-from bot.controls import CONTROL_DIMS
+from bot.game.controls import CONTROL_DIMS
+from bot.game.observation.egocentric import EgocentricObservationBuilder
+from bot.game.termination import TerminationConfig
 from bot.gym.opponents import Opponent, stationary_opponent
-from bot.gym.termination import TerminationConfig
 from bot.models.scenarios import Scenario, ScenarioSpec
-from bot.observation.egocentric import EgocentricObservationBuilder
 from bot.training.champion_gate import (
     ChampionGate,
     EnvCellPlayer,

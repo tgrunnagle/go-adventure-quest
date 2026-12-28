@@ -6,12 +6,12 @@ from typing import Any
 import numpy as np
 import pytest
 
-from bot.controls import Controls
+from bot.game.controls import Controls
+from bot.game.reward import RewardConfig
+from bot.game.termination import TerminationConfig
 from bot.gym.model_opponent import ModelOpponent
 from bot.gym.opponents import Opponent, stationary_opponent
-from bot.gym.reward import RewardConfig
 from bot.gym.stepped_env import SteppedVecEnv
-from bot.gym.termination import TerminationConfig
 from tests.unit.fake_training_server import FakeTrainingServer
 
 AGENT = 0

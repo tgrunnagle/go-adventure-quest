@@ -27,6 +27,7 @@ from stable_baselines3.common.vec_env import VecEnv
 
 from bot.atomic_file import move_into_place
 from bot.config.ppo_config import model_hyperparameters
+from bot.game.termination import TerminationConfig
 from bot.gym.opponents import (
     OPPONENT_STAGES,
     Opponent,
@@ -34,7 +35,6 @@ from bot.gym.opponents import (
     make_opponent,
 )
 from bot.gym.stepped_env import SteppedVecEnv
-from bot.gym.termination import TerminationConfig
 from bot.training.metrics import EpisodeMetrics, MetricsLogger, TrainingStepMetrics
 from bot.training.opponent_pool import FrozenPolicies, fixed_model_opponent
 from bot.training.orchestrator_config import OrchestratorConfig

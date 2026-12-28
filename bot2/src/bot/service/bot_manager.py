@@ -25,7 +25,6 @@ from bot.bots.rule_based_bot import (
     RuleBasedBotRunner,
 )
 from bot.client import GameAPIError, GameConnectionError
-from bot.observation.egocentric import EgocentricObservationConfig
 from bot.service.difficulties import (
     DIFFICULTY_MARKS,
     RuleBasedEntry,
@@ -247,7 +246,6 @@ class BotManager:
         """
         self._http_url = http_url
         self._ws_url = ws_url
-        self._observation_config = EgocentricObservationConfig()
         self._max_bots_per_room = max_bots_per_room
         self._max_bots = max_bots
         # The bots that are starting and those that have joined. Each holds a place in
@@ -585,7 +583,6 @@ class BotManager:
                 model=model,
                 client=None,
                 config=NeuralNetBotConfig(
-                    observation_config=self._observation_config,
                     decision_interval_ms=metadata.decision_interval_ms,
                 ),
             )

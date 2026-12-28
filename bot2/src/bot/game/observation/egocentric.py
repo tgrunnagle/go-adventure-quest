@@ -32,11 +32,14 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
-from bot.controls import Controls, Move, Shoot
+from bot.game.controls import Controls, Move, Shoot
+from bot.game.observation.map_encoder import MapEncoder, MapEncodingConfig
+from bot.game.observation.normalizer import (
+    NORMALIZATION_CONSTANTS,
+    NormalizationConstants,
+)
 from bot.geometry import wrapped_displacement
 from bot.models import ArrowState, GameState, PlayerState
-from bot.observation.map_encoder import MapEncoder, MapEncodingConfig
-from bot.observation.normalizer import NORMALIZATION_CONSTANTS, NormalizationConstants
 from bot.teams import are_teammates, is_enemy_arrow
 
 if TYPE_CHECKING:
@@ -288,7 +291,7 @@ class EgocentricObservationBuilder:
 
     def build(
         self,
-        game_state: GameState,
+        state: GameState,
         player_id: str,
         now_ms: float,
         previous_controls: Controls | None = None,
@@ -296,7 +299,7 @@ class EgocentricObservationBuilder:
         """Build the observation from one player's point of view.
 
         Args:
-            game_state: Current game state
+            state: Current game state
             player_id: ID of the player whose view to build
             now_ms: Current time in milliseconds, on the time base of the
                 server's reported shooting start time
@@ -309,12 +312,12 @@ class EgocentricObservationBuilder:
         Raises:
             ValueError: If player_id is not in the game state
         """
-        own = game_state.players.get(player_id)
+        own = state.players.get(player_id)
         if own is None:
             raise ValueError(f"Player {player_id} not found in game state")
 
-        width = float(game_state.canvas_size_x)
-        height = float(game_state.canvas_size_y)
+        width = float(state.canvas_size_x)
+        height = float(state.canvas_size_y)
         diagonal = math.hypot(width, height)
 
         values: list[float] = self._own_state(
@@ -338,23 +341,23 @@ class EgocentricObservationBuilder:
                     values.extend([0.0] * slot_size)
 
         nearest_slots(
-            [p for pid, p in game_state.players.items() if pid != player_id],
+            [p for pid, p in state.players.items() if pid != player_id],
             self.config.max_other_players,
             self.config.per_player_size,
             lambda p: self._other_player(p, own, now_ms, width, height, diagonal),
         )
         nearest_slots(
-            [a for a in game_state.arrows.values() if not a.destroyed],
+            [a for a in state.arrows.values() if not a.destroyed],
             self.config.max_tracked_arrows,
             self.config.per_arrow_size,
             lambda a: self._arrow(
-                a, own, player_id, game_state.players, width, height, diagonal
+                a, own, player_id, state.players, width, height, diagonal
             ),
         )
         obs = np.empty(self.config.total_size, dtype=np.float32)
         head = len(values)
         obs[:head] = values
-        obs[head:] = self._patch(self._room_grid(game_state, width, height), own)
+        obs[head:] = self._patch(self._room_grid(state, width, height), own)
         return obs
 
     def _shared_features(self, player: PlayerState, now_ms: float) -> dict[str, float]:

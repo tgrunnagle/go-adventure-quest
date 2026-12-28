@@ -21,6 +21,8 @@ Usage:
     env.close()
 """
 
+from bot.game.reward import RewardConfig, RewardFunction, StandardRewardFunction
+from bot.game.termination import TerminationConfig, TerminationTracker
 from bot.gym.opponents import (
     OPPONENT_STAGES,
     Opponent,
@@ -31,7 +33,6 @@ from bot.gym.opponents import (
     make_opponent,
     stationary_opponent,
 )
-from bot.gym.reward import RewardConfig, RewardFunction, StandardRewardFunction
 from bot.gym.stepped_env import (
     RoomStepError,
     SimTimeMismatchError,
@@ -39,7 +40,6 @@ from bot.gym.stepped_env import (
     SteppedVecEnv,
     TrainingStepAPIDisabledError,
 )
-from bot.gym.termination import TerminationConfig, TerminationTracker
 
 __all__ = [
     "OPPONENT_STAGES",

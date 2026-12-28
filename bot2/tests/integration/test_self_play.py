@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 from bot.config import NetworkConfig, PPOConfig, PPOCoreConfig, TrainingConfig
-from bot.controls import CONTROL_DIMS
+from bot.game.controls import CONTROL_DIMS
 from bot.gym import SteppedVecEnv, TerminationConfig
 from bot.gym.model_opponent import ModelOpponent
 from bot.training.orchestrator_config import (

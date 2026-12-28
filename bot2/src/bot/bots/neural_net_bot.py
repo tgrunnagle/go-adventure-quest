@@ -12,6 +12,7 @@ from typing import Any, Protocol
 
 import numpy as np
 
+from bot.adapter import GameAdapter
 from bot.bots.base_bot import (
     BaseBot,
     BotAction,
@@ -20,18 +21,14 @@ from bot.bots.base_bot import (
     MouseAction,
 )
 from bot.client import GameClient
-from bot.controls import Controls, controls_in_effect, map_controls
+from bot.game import GAME
 from bot.models import DEFAULT_TICKS_PER_STEP, TICK_MS, GameState
-from bot.observation.egocentric import (
-    EgocentricObservationBuilder,
-    EgocentricObservationConfig,
-)
 
 
 class ControlsModel(Protocol):
     """A model that picks controls from an observation.
 
-    A Stable-Baselines3 `PPO` with a `MultiDiscrete(CONTROL_DIMS)` action
+    A Stable-Baselines3 `PPO` with a `MultiDiscrete(GAME.action_dims)` action
     space satisfies it.
     """
 
@@ -64,7 +61,7 @@ class NeuralNetBotConfig:
             step advances, the cadence the model was trained at
     """
 
-    observation_config: EgocentricObservationConfig | None = None
+    observation_config: Any | None = None
     deterministic: bool = True
     decision_interval_ms: float = TICK_MS * DEFAULT_TICKS_PER_STEP
 
@@ -77,6 +74,7 @@ class NeuralNetBot(BaseBot):
         player_id: str,
         model: ControlsModel,
         config: NeuralNetBotConfig | None = None,
+        game: GameAdapter = GAME,
     ) -> None:
         """Initialize the neural network bot.
 
@@ -84,16 +82,16 @@ class NeuralNetBot(BaseBot):
             player_id: Unique identifier for this bot's player
             model: Model that maps an observation to controls
             config: Optional configuration for tuning bot behavior
+            game: The game the model plays
         """
         super().__init__(player_id)
         self.model = model
         self.config = config or NeuralNetBotConfig()
-        self.observation_builder = EgocentricObservationBuilder(
-            config=self.config.observation_config
-        )
+        self.game = game
+        self.observer = game.new_observer(self.config.observation_config)
         # What the control mapping starts from, and what the model chose.
-        self._previous_controls = Controls()
-        self._chosen_controls = Controls()
+        self._previous_controls = self.game.no_controls()
+        self._chosen_controls = self.game.no_controls()
 
     async def decide_actions(self) -> list[BotAction]:
         """Choose controls with the model and map them to game events.
@@ -113,29 +111,26 @@ class NeuralNetBot(BaseBot):
             return []
 
         now_ms = state.require_sim_time_ms()
-        observation = self.observation_builder.build(
+        observation = self.observer.build(
             state, self.player_id, now_ms, self._chosen_controls
         )
         action, _ = self.model.predict(
             observation, deterministic=self.config.deterministic
         )
-        wanted = Controls.from_action(np.asarray(action).reshape(-1).tolist())
-        events = map_controls(
-            self._previous_controls,
-            wanted,
-            own_player,
-            state.canvas_size_x,
-            state.canvas_size_y,
-            now_ms,
+        wanted = self.game.controls_from_action(np.asarray(action).reshape(-1).tolist())
+        events = self.game.map_controls(
+            self._previous_controls, wanted, state, self.player_id, now_ms
         )
-        self._previous_controls = controls_in_effect(wanted, own_player)
+        self._previous_controls = self.game.controls_in_effect(
+            wanted, state, self.player_id
+        )
         self._chosen_controls = wanted
         return events
 
     def reset(self) -> None:
         """Forget the previous controls, for a new game or episode."""
-        self._previous_controls = Controls()
-        self._chosen_controls = Controls()
+        self._previous_controls = self.game.no_controls()
+        self._chosen_controls = self.game.no_controls()
 
 
 async def send_bot_action(client: GameClient, action: BotAction) -> None:

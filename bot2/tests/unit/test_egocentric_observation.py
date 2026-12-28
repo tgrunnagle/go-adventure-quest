@@ -8,7 +8,14 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
-from bot.controls import Controls, Move, Shoot
+from bot.game.controls import Controls, Move, Shoot
+from bot.game.observation.egocentric import (
+    ARROW_FEATURES,
+    OWN_FEATURES,
+    PLAYER_FEATURES,
+    EgocentricObservationBuilder,
+    EgocentricObservationConfig,
+)
 from bot.models import (
     ArrowState,
     BlockState,
@@ -16,13 +23,6 @@ from bot.models import (
     PlayerState,
 )
 from bot.models.base import Point
-from bot.observation.egocentric import (
-    ARROW_FEATURES,
-    OWN_FEATURES,
-    PLAYER_FEATURES,
-    EgocentricObservationBuilder,
-    EgocentricObservationConfig,
-)
 
 ROOM = 800
 

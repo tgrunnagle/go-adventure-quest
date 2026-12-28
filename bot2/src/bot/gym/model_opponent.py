@@ -25,21 +25,15 @@ Usage:
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import numpy as np
 
-from bot.bots.base_bot import BotAction
+from bot.adapter import Controls, Event, GameAdapter, State
 from bot.bots.neural_net_bot import ControlsModel
-from bot.controls import (
-    Controls,
-    controls_after_death,
-    controls_in_effect,
-    map_controls,
-)
+from bot.game import GAME
 from bot.gym.opponents import STATIONARY, RuleBasedOpponent
-from bot.models import TICK_MS, GameState
-from bot.observation.egocentric import EgocentricObservationBuilder
+from bot.models import TICK_MS
 
 ModelChooser = Callable[[int, int], str | None]
 """The model for an env's episode, from the env index and the episode number:
@@ -56,11 +50,11 @@ class _Episode:
 
     number: int
     model_id: str | None
+    # What the control mapping starts from, and what the model chose.
+    in_effect: Controls
+    chosen: Controls
     # The room's sim time at the episode's first step, once it is seen.
     start_ms: int | None = None
-    # What the control mapping starts from, and what the model chose.
-    in_effect: Controls = field(default_factory=Controls)
-    chosen: Controls = field(default_factory=Controls)
 
 
 class ModelOpponent:
@@ -75,6 +69,7 @@ class ModelOpponent:
         choose_model: ModelChooser,
         rule_based: RuleBasedOpponent | None = None,
         decision_ticks: DecisionTicks | None = None,
+        game: GameAdapter = GAME,
     ) -> None:
         """Initialize the opponent.
 
@@ -88,22 +83,24 @@ class ModelOpponent:
                 such as `FrozenPolicies.decision_ticks`; it should be a
                 multiple of the rooms' ticks per step. If None, every model
                 decides every step
+            game: The game the models play
         """
         self._load_policy = load_policy
         self._choose_model = choose_model
         self._rule_based = rule_based or RuleBasedOpponent()
         self._decision_ticks = decision_ticks
-        self._builder = EgocentricObservationBuilder()
+        self._game = game
+        self._observer = game.new_observer()
         self._episodes: dict[int, _Episode] = {}
 
     def __call__(
         self,
-        states: Sequence[GameState],
+        states: Sequence[State],
         player_ids: Sequence[str],
         sim_times_ms: Sequence[int],
-    ) -> list[list[BotAction]]:
+    ) -> list[list[Event]]:
         self.reset([i for i in range(len(states)) if i not in self._episodes])
-        events: list[list[BotAction]] = [[] for _ in states]
+        events: list[list[Event]] = [[] for _ in states]
         envs_by_model: dict[str, list[int]] = {}
         for i, state in enumerate(states):
             episode = self._episodes[i]
@@ -122,7 +119,7 @@ class ModelOpponent:
         for model_id, envs in envs_by_model.items():
             observations = np.stack(
                 [
-                    self._builder.build(
+                    self._observer.build(
                         states[i],
                         player_ids[i],
                         now_ms=float(sim_times_ms[i]),
@@ -150,23 +147,17 @@ class ModelOpponent:
         self,
         env_index: int,
         action: np.ndarray,
-        state: GameState,
+        state: State,
         player_id: str,
         sim_time_ms: int,
-    ) -> list[BotAction]:
+    ) -> list[Event]:
         """The events for one env's sampled controls, which it remembers."""
         episode = self._episodes[env_index]
-        wanted = Controls.from_action(action.tolist())
-        player = state.players[player_id]
-        events = map_controls(
-            episode.in_effect,
-            wanted,
-            player,
-            state.canvas_size_x,
-            state.canvas_size_y,
-            sim_time_ms,
+        wanted = self._game.controls_from_action(action.tolist())
+        events = self._game.map_controls(
+            episode.in_effect, wanted, state, player_id, sim_time_ms
         )
-        episode.in_effect = controls_in_effect(wanted, player)
+        episode.in_effect = self._game.controls_in_effect(wanted, state, player_id)
         episode.chosen = wanted
         return events
 
@@ -176,7 +167,10 @@ class ModelOpponent:
         for i in env_indices:
             previous = self._episodes.get(i)
             number = 0 if previous is None else previous.number + 1
-            self._episodes[i] = _Episode(number, self._choose_model(i, number))
+            nothing = self._game.no_controls()
+            self._episodes[i] = _Episode(
+                number, self._choose_model(i, number), nothing, nothing
+            )
 
     def on_deaths(self, env_indices: Sequence[int]) -> None:
         """Count jump, dive and dash as released for the players that died, so a
@@ -187,7 +181,7 @@ class ModelOpponent:
         """
         for i in env_indices:
             episode = self._episodes[i]
-            episode.in_effect = controls_after_death(episode.in_effect)
+            episode.in_effect = self._game.controls_after_death(episode.in_effect)
 
     def model_id(self, env_index: int) -> str | None:
         """The model playing an env's current episode (None: the rule-based bot;

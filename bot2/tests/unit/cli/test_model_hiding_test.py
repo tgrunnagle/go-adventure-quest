@@ -10,8 +10,8 @@ from typer.testing import CliRunner, Result
 from bot.cli.commands import model as model_cli
 from bot.cli.main import app
 from bot.cli.utils.output import console
+from bot.game.observation.input_groups import INPUT_GROUPS
 from bot.gym import SteppedVecEnv
-from bot.observation.input_groups import INPUT_GROUPS
 from bot.training.hiding_test import GroupResult, GroupRow
 from bot.training.registry import ModelRegistry
 from tests.unit.fake_training_server import FakeTrainingServer

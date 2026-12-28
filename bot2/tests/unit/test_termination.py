@@ -10,7 +10,7 @@ Tests cover:
 
 import pytest
 
-from bot.gym.termination import (
+from bot.game.termination import (
     TerminationConfig,
     TerminationTracker,
     episode_outcome,
@@ -751,7 +751,7 @@ class TestImports:
 
     def test_import_from_termination_module(self) -> None:
         """Test importing directly from termination module."""
-        from bot.gym.termination import TerminationConfig, TerminationTracker
+        from bot.game.termination import TerminationConfig, TerminationTracker
 
         assert TerminationConfig is not None
         assert TerminationTracker is not None

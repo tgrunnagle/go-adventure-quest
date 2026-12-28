@@ -16,7 +16,8 @@ import numpy as np
 import pytest
 
 from bot.bots.base_bot import BotAction
-from bot.controls import (
+from bot.game.archery import bot_action_to_json
+from bot.game.controls import (
     CONTROL_DIMS,
     NUM_AIM_BUCKETS,
     RADIANS_PER_AIM_BUCKET,
@@ -26,10 +27,11 @@ from bot.controls import (
     controls_in_effect,
     map_controls,
 )
+from bot.game.observation.egocentric import OWN_FEATURES
+from bot.game.reward import RewardConfig
+from bot.game.termination import TerminationConfig
 from bot.geometry import wrapped_displacement
-from bot.gym.reward import RewardConfig
-from bot.gym.stepped_env import SteppedVecEnv, bot_action_to_json
-from bot.gym.termination import TerminationConfig
+from bot.gym.stepped_env import SteppedVecEnv
 from bot.models import (
     GAME_CONSTANTS,
     ArrowState,
@@ -39,7 +41,6 @@ from bot.models import (
     ScenarioSpec,
 )
 from bot.models.constants import DEFAULT_TICKS_PER_STEP, TICK_MS
-from bot.observation.egocentric import OWN_FEATURES
 from tests.conftest import requires_server, unique_room_name
 
 THROUGHPUT_ENVS = 8

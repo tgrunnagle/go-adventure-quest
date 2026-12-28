@@ -19,8 +19,7 @@ import numpy as np
 from gymnasium import spaces
 from stable_baselines3.common.vec_env import VecEnv
 
-from bot.controls import CONTROL_DIMS
-from bot.observation.egocentric import EgocentricObservationBuilder
+from bot.game import GAME
 from bot.training.lineups.worker import SnapshotUpdate, WorkerConfig, run_worker
 
 logger = logging.getLogger(__name__)
@@ -94,8 +93,8 @@ class LineupVecEnv(VecEnv):
                     os.environ.pop(name, None)
         super().__init__(
             self.rooms * len(configs),
-            EgocentricObservationBuilder().observation_space(),
-            spaces.MultiDiscrete(list(CONTROL_DIMS)),
+            GAME.new_observer().observation_space(),
+            spaces.MultiDiscrete(list(GAME.action_dims)),
         )
 
     def _receive(self) -> list[Any]:

@@ -27,8 +27,8 @@ import numpy as np
 import pytest
 
 from bot.client import ClientMode, GameClient
+from bot.game.observation.egocentric import EgocentricObservationBuilder
 from bot.models import GameState, PlayerState
-from bot.observation.egocentric import EgocentricObservationBuilder
 from tests.conftest import requires_server, unique_room_name
 
 DEFAULT_MAP_TYPE = "default"

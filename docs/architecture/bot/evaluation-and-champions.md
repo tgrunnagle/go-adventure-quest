@@ -66,7 +66,7 @@ champions, the shipped easy, medium and hard bots, at 1 decision step (80 ms), w
 network that starts by [imitation](lineups.md#lineup-trainer-traininglineups), and the gate has
 `combinations` and a `rule_based` threshold in its `kill_target` block. It has `recipe_version` 6
 and `pipeline.yaml` 5. Both have a `kill_target` block (first to 5 kills, at most 120 s) whose
-[reward](gym.md#reward-function-gymrewardpy) pays for arrows held and charges time and
+[reward](gym.md#reward-function-gamerewardpy) pays for arrows held and charges time and
 self-landings, and a kill-target cell in the gate. A match stalled to its limit returns less than
 one lost 4 to 5 in half the time.
 

@@ -6,8 +6,8 @@ import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
 
-from bot.controls import CONTROL_DIMS
-from bot.observation.egocentric import EgocentricObservationConfig
+from bot.game.controls import CONTROL_DIMS
+from bot.game.observation.egocentric import EgocentricObservationConfig
 
 GAME_OBSERVATION_SIZE: int = EgocentricObservationConfig().total_size
 GAME_ACTION_DIMS: list[int] = list(CONTROL_DIMS)

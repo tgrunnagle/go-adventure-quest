@@ -36,8 +36,8 @@ from pydantic import (
 )
 
 from bot.config.ppo_config import NetworkConfig
-from bot.gym.reward import DEFAULT_ARROWS_HELD_CAP, DEFAULT_SELF_LANDING_RADIUS_PX
-from bot.gym.termination import DEFAULT_KILL_TARGET, KILL_TARGET_MAX_EPISODE_STEPS
+from bot.game.reward import DEFAULT_ARROWS_HELD_CAP, DEFAULT_SELF_LANDING_RADIUS_PX
+from bot.game.termination import DEFAULT_KILL_TARGET, KILL_TARGET_MAX_EPISODE_STEPS
 from bot.models import DEFAULT_TICKS_PER_STEP, MAX_TICKS_PER_STEP, RoomSettings
 from bot.models.room_settings import ROOM_SETTING_FIELDS
 from bot.models.scenarios import (
@@ -831,16 +831,15 @@ def _learner(
             start_steps=start.training_metrics.total_timesteps,
             name=init_model_id,
         )
-    from bot.controls import CONTROL_DIMS
-    from bot.observation.egocentric import EgocentricObservationConfig
+    from bot.game import GAME
 
     # LineupSpec's own check already requires it; this narrows the type.
     if spec.network is None:
         raise LineupSpecError("network: required without init_model_id")
     return _Learner(
         start=None,
-        observation_size=EgocentricObservationConfig().total_size,
-        action_dims=list(CONTROL_DIMS),
+        observation_size=GAME.observation_size,
+        action_dims=list(GAME.action_dims),
         start_steps=0,
         name="a new network",
     )

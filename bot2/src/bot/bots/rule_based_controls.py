@@ -15,7 +15,7 @@ import numpy as np
 
 from bot.bots.base_bot import BotAction, KeyboardKey
 from bot.bots.rule_based_bot import RuleBasedBot, RuleBasedBotConfig
-from bot.controls import (
+from bot.game.controls import (
     NUM_AIM_BUCKETS,
     RADIANS_PER_AIM_BUCKET,
     Controls,

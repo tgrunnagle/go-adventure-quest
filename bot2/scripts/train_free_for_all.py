@@ -287,7 +287,7 @@ def stub_torch() -> None:
 
 def make_seat(seat: Seat, index: int, seed: int, pool: Path) -> Any:
     """The opponent that plays one seat, drawing who it is for each episode."""
-    from bot.controls import CONTROL_DIMS
+    from bot.game.controls import CONTROL_DIMS
     from bot.gym.model_opponent import ModelOpponent
     from bot.gym.opponents import RuleBasedOpponent, VariedRuleBasedOpponent
 
@@ -329,9 +329,9 @@ def worker(
 ) -> None:
     """Step one lineup's rooms on the parent's commands until told to close."""
     stub_torch()
+    from bot.game.reward import RewardConfig
+    from bot.game.termination import TerminationConfig
     from bot.gym import SteppedVecEnv
-    from bot.gym.reward import RewardConfig
-    from bot.gym.termination import TerminationConfig
 
     free_for_all = len(lineup) > 1
     env = None
@@ -388,8 +388,8 @@ def make_worker_env(
     from gymnasium import spaces
     from stable_baselines3.common.vec_env import VecEnv
 
-    from bot.controls import CONTROL_DIMS
-    from bot.observation.egocentric import EgocentricObservationBuilder
+    from bot.game.controls import CONTROL_DIMS
+    from bot.game.observation.egocentric import EgocentricObservationBuilder
 
     class WorkerVecEnv(VecEnv):
         def __init__(self) -> None:

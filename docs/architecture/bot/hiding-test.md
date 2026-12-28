@@ -5,7 +5,7 @@
 >
 > **Code**:
 > [`bot2/src/bot/training/hiding_test.py`](../../../bot2/src/bot/training/hiding_test.py),
-> [`bot2/src/bot/observation/input_groups.py`](../../../bot2/src/bot/observation/input_groups.py),
+> [`bot2/src/bot/game/observation/input_groups.py`](../../../bot2/src/bot/game/observation/input_groups.py),
 > [`bot2/src/bot/cli/commands/model.py`](../../../bot2/src/bot/cli/commands/model.py)
 >
 > **Related**: [Champion gate](champion-gate.md), [Evaluation and champion
@@ -18,7 +18,7 @@
 | Reference | Description |
 |-----------|-------------|
 | [hiding_test.py](../../../bot2/src/bot/training/hiding_test.py) | `HidingTestConfig`, `HidingTest`, `BlindedPolicy`, `GroupResult`, `GroupRow`, `select_groups()`, `load_hiding_test_model()` - The hiding test |
-| [input_groups.py](../../../bot2/src/bot/observation/input_groups.py) | `INPUT_GROUPS`, `ALWAYS_VISIBLE`, `feature_mask()` - The groups, by feature name |
+| [input_groups.py](../../../bot2/src/bot/game/observation/input_groups.py) | `INPUT_GROUPS`, `ALWAYS_VISIBLE`, `feature_mask()` - The groups, by feature name |
 | [policy_rollout.py](../../../bot2/src/bot/training/policy_rollout.py) | `newcombe_interval()` |
 | [champion_gate.py](../../../bot2/src/bot/training/champion_gate.py) | `play_over_maps()`, `play_rooms()` - The dealing and the rooms it shares with the champion gate |
 
@@ -50,7 +50,7 @@ the table above, so the same seed, model and settings report the same numbers, a
 the same whichever others are played.
 
 **Kill-target matches.** `--kill-target <kills>` plays [kill-target
-matches](termination.md#termination-gymterminationpy) in place of one life: players respawn, the first
+matches](termination.md#termination-gameterminationpy) in place of one life: players respawn, the first
 to that many kills wins, and the limit is 1,500 steps.
 
 `bot model hiding-test <id> [--group <g>]... [--episodes <n>] [--num-envs <n>] [--seed <s>] [--kill-target <kills>] [--registry <r>] [--server <url>] [--report <file>]`
@@ -82,7 +82,7 @@ interval is wide.
 **Reading a result:**
 
 - Compare a group with the `nothing` row, never with 50%: [a trade is the agent's
-  loss](termination.md#termination-gymterminationpy) and an opponent's uncredited death a draw, so a model
+  loss](termination.md#termination-gameterminationpy) and an opponent's uncredited death a draw, so a model
   does not win exactly half of its matches against itself.
 - A difference interval wholly below 0 says that the model uses the group.
 - No difference does not prove no use. At 1,800 matches a difference under about 3.3 points is

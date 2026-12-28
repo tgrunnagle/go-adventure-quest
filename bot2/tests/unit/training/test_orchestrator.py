@@ -26,7 +26,9 @@ from typer.testing import CliRunner
 
 from bot.cli.main import app
 from bot.config import NetworkConfig, PPOConfig, PPOCoreConfig, TrainingConfig
-from bot.controls import CONTROL_DIMS
+from bot.game.archery import ArcheryMatch, ArcheryScorer
+from bot.game.controls import CONTROL_DIMS
+from bot.game.reward import RewardConfig
 from bot.gym import (
     OpponentStage,
     RuleBasedOpponent,
@@ -35,7 +37,6 @@ from bot.gym import (
     TerminationConfig,
     VariedRuleBasedOpponent,
 )
-from bot.gym.reward import RewardConfig
 from bot.gym.stepped_env import SteppedEnvError
 from bot.training.metrics import (
     MetricsLogger,
@@ -126,6 +127,18 @@ class ClosingVecEnv(VecEnvWrapper):
         self.venv.close()
 
 
+def match_of(env: SteppedVecEnv) -> ArcheryMatch:
+    assert isinstance(env._match, ArcheryMatch)
+    return env._match
+
+
+def reward_configs(env: SteppedVecEnv) -> list[RewardConfig]:
+    """The reward configuration of each room of env."""
+    scorers = [s for s in env._scorers if isinstance(s, ArcheryScorer)]
+    assert len(scorers) == env.num_envs
+    return [s._reward_fn.config for s in scorers]
+
+
 def fake_env_factory(fail_after: int | None = None):
     def factory(config: OrchestratorConfig, spec: EnvSpec) -> VecEnv:
         env: VecEnv = DummyVecEnv([FakeGameEnv for _ in range(spec.num_envs)])
@@ -211,7 +224,7 @@ class TestSteppedEnvFactory:
         assert type(env.opponent) is opponent_type
         if isinstance(env.opponent, VariedRuleBasedOpponent):
             assert env.opponent.seed == env.run_seed == 3
-        assert env._termination_config == TerminationConfig.one_life(750)
+        assert match_of(env).termination_config == TerminationConfig.one_life(750)
         env.close()
 
     @pytest.mark.parametrize("stomp_kill_reward", [None, 0.2])
@@ -229,7 +242,7 @@ class TestSteppedEnvFactory:
         )
         env = stepped_env_factory(config, spec)
         assert isinstance(env, SteppedVecEnv)
-        assert [fn.config.stomp_kill_reward for fn in env._reward_fns] == [
+        assert [c.stomp_kill_reward for c in reward_configs(env)] == [
             stomp_kill_reward
         ] * 2
         env.close()
@@ -256,7 +269,7 @@ class TestSteppedEnvFactory:
         )
         env = stepped_env_factory(config, spec)
         assert isinstance(env, SteppedVecEnv)
-        assert [fn.config for fn in env._reward_fns] == [RewardConfig(**settings)] * 2
+        assert reward_configs(env) == [RewardConfig(**settings)] * 2
         env.close()
 
         async with TrainingOrchestrator(config, fake_env_factory()) as orchestrator:

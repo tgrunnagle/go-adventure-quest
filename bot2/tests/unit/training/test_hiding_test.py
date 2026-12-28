@@ -1,6 +1,7 @@
 """Unit tests for the hiding test (#503): what each side sees, the difference from
 the baseline and its interval, the match lengths and the seeds."""
 
+import functools
 from pathlib import Path
 from typing import Any
 
@@ -9,12 +10,12 @@ import pytest
 import torch
 from stable_baselines3.common.policies import BasePolicy
 
-from bot.controls import CONTROL_DIMS
+from bot.game.archery import Archery
+from bot.game.controls import CONTROL_DIMS
+from bot.game.observation.egocentric import EgocentricObservationBuilder
+from bot.game.observation.input_groups import INPUT_GROUPS, feature_mask
 from bot.gym import SteppedVecEnv
-from bot.gym import model_opponent as model_opponent_module
 from bot.gym.model_opponent import ModelOpponent
-from bot.observation.egocentric import EgocentricObservationBuilder
-from bot.observation.input_groups import INPUT_GROUPS, feature_mask
 from bot.training.hiding_test import (
     GroupResult,
     GroupRow,
@@ -127,8 +128,14 @@ class TestHidingTest:
                 copy_built.append(np.array(observation))
                 return observation
 
+        class RecordingGame(Archery):
+            def new_observer(self, config: Any | None = None) -> RecordingBuilder:
+                return RecordingBuilder(config)
+
         monkeypatch.setattr(
-            model_opponent_module, "EgocentricObservationBuilder", RecordingBuilder
+            ModelOpponent,
+            "__init__",
+            functools.partialmethod(ModelOpponent.__init__, game=RecordingGame()),
         )
         tested, copy = IdlePolicy(), IdlePolicy()
         config = HidingTestConfig(episodes=1, max_episode_steps=5)
