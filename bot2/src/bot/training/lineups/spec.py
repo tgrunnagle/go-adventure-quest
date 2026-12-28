@@ -4,7 +4,7 @@ A spec names the run's starting model (a registry ID in the run's registry), or
 the network of a new one, its lineups (one worker process each, a list of seats,
 or a team lineup of one teammate seat and two opponent seats; see `seats`), which of
 them play to a kill target and that target, the rooms per worker, the room settings
-(maps, items, hazards and lava; see `RoomSettings`) or the scenarios its rooms draw
+(maps, hazards and lava; see `RoomSettings`) or the scenarios its rooms draw
 (see `bot.models.scenarios`), the learner's decision steps, the planned and stop
 steps, the seed, the learning-rate and entropy schedules, PPO settings, the 1v1,
 free-for-all and team rewards, the snapshot and checkpoint intervals, the evaluation
@@ -69,7 +69,6 @@ or the model that was the run's latest when the snapshot was taken."""
 SCENARIO_REPLACES: tuple[str, ...] = (
     "map_type",
     "map_types",
-    "item_drops",
     "sudden_death",
     "disabled_features",
 )
@@ -157,7 +156,6 @@ class Rewards(BaseModel):
     stomp_kill_reward: float | None = None
     win_reward: float = 0.0
     teammate_kill_reward: float = 0.0
-    item_pickup_reward: float = 0.0
     arrows_held_reward: float = Field(0.0, ge=0, allow_inf_nan=False)
     arrows_held_cap: int = Field(DEFAULT_ARROWS_HELD_CAP, ge=1)
     self_landing_penalty: float = Field(0.0, le=0, allow_inf_nan=False)
@@ -400,8 +398,8 @@ class LineupSpec(RoomSettings):
     lists `scenarios`, which every worker's rooms and every evaluation draw from a
     deck (`ScenarioDeck`), a room taking a new card every `scenario_episodes` of
     its episodes. `scenarios` is refused together with the fixed settings it
-    replaces (`SCENARIO_REPLACES`); `item_kinds`, `item_drop_interval_sec` and
-    `lava_delay_sec` apply to every scenario with items or sudden death.
+    replaces (`SCENARIO_REPLACES`); `lava_delay_sec` applies to every scenario with
+    sudden death.
 
     The rooms of a lineup marked `kill_target` play kill-target matches, as the
     `kill_target` block says. They have no sudden death, whose lava would kill every
@@ -489,9 +487,9 @@ class LineupSpec(RoomSettings):
     def _check_settings(self) -> LineupSpec:
         """`RoomSettings`' rules, or with scenarios, those of `ScenarioSettings`.
 
-        Overrides the check `RoomSettings` makes: with scenarios, the item and
-        lava settings need a switch that is not off rather than item_drops or
-        sudden_death, which scenarios replaces.
+        Overrides the check `RoomSettings` makes: with scenarios, the
+        lava delay needs a sudden death switch that is not off rather than the
+        sudden_death that scenarios replaces.
         """
         if self.scenarios is None:
             if "scenario_episodes" in self.model_fields_set:
@@ -504,7 +502,7 @@ class LineupSpec(RoomSettings):
                 f"scenarios and {', '.join(both)}: set one of them (scenarios "
                 "lists the maps and the switches)"
             )
-        self.scenario_settings  # noqa: B018  checks the item and lava settings
+        self.scenario_settings  # noqa: B018  checks the lava delay
         return self
 
     @model_validator(mode="after")
@@ -640,12 +638,7 @@ class LineupSpec(RoomSettings):
         """What the rooms draw their scenarios from, or None without scenarios."""
         if self.scenarios is None:
             return None
-        return ScenarioSettings(
-            spec=self.scenarios,
-            item_kinds=self.item_kinds,
-            item_drop_interval_sec=self.item_drop_interval_sec,
-            lava_delay_sec=self.lava_delay_sec,
-        )
+        return ScenarioSettings(spec=self.scenarios, lava_delay_sec=self.lava_delay_sec)
 
     @property
     def kill_target_scenario_settings(self) -> ScenarioSettings | None:
@@ -653,11 +646,7 @@ class LineupSpec(RoomSettings):
         without sudden death and its lava delay, or None without scenarios."""
         if self.scenarios is None:
             return None
-        return ScenarioSettings(
-            spec=self.scenarios.without_sudden_death(),
-            item_kinds=self.item_kinds,
-            item_drop_interval_sec=self.item_drop_interval_sec,
-        )
+        return ScenarioSettings(spec=self.scenarios.without_sudden_death())
 
     @property
     def decision_ticks(self) -> int:

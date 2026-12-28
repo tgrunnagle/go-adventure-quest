@@ -52,11 +52,9 @@ Response:
       "roomId": "…",
       "simTimeMs": 1280,
       "objectStates": { "<objectId>": { } },
-      "roomEffects": { "lowgravity": 9280 },
       "lava": { "startMs": 41000, "endMs": 61000, "fromY": 640, "toY": -40 },
-      "cloaked": { "<playerId>": { "clk": true } },
       "playerStats": {
-        "<playerId>": { "kills": 0, "deaths": 0, "stompKills": 0, "catches": 0, "arrowsShot": 0, "dashes": 0, "arrowPickups": 0, "itemPickups": 0 }
+        "<playerId>": { "kills": 0, "deaths": 0, "stompKills": 0, "catches": 0, "arrowsShot": 0, "dashes": 0, "arrowPickups": 0 }
       }
     },
     { "roomId": "…", "errorCode": "not_found", "error": "room not found" }
@@ -87,31 +85,24 @@ order:
 
 **Player stats:** totals since the room's last reset, which clears them. In a match room the start
 of a match clears them too. A death or a new round does not. `kills` and `deaths` count
-`player_died` events. A death that the player caused itself, as by its own bomb arrow or mine,
-counts as a death and as nobody's kill. The player's game object counts the rest
+`player_died` events. The player's game object counts the rest
 ([action_counts.go](../../../backend/pkg/server/game_objects/action_counts.go)), each once, where
-the server applies the action: `stompKills` (the kills that were stomps; a kill by a
-[blast](items.md#item) is not one), `catches` (arrows caught, also when the player had no room for
-them), `arrowsShot` (arrows fired, [special arrows](arrows.md#arrow) included; a cancelled or
-broken shot fires none, and a dropped arrow is not shot), `dashes` (dashes started; a refused one
-is not), `arrowPickups` and `itemPickups`. An **arrow pickup** is the player taking a loose arrow
-lying in the room, or one a magnet dropped, into its quiver, which it does only while it holds fewer
-than 4 arrows; a catch is not one, and neither is a recall arrow that comes back. An **item pickup**
-is the player taking an [item](items.md#item) other than a hot potato from the room; an item that it
-leaves where it is, such as a second shield, does not count. `/api/rooms/{id}/stats` reports only
-`kills` and `deaths`.
+the server applies the action: `stompKills` (the kills that were stomps), `catches` (arrows caught,
+also when the player had no room for them), `arrowsShot` (arrows fired; a cancelled or broken shot
+fires none, and a dropped arrow is not shot), `dashes` (dashes started; a refused one is not) and
+`arrowPickups`. An **arrow pickup** is the player taking a loose arrow lying in the room into its
+quiver, which it does only while it holds fewer than 4 arrows; a catch is not one.
+`/api/rooms/{id}/stats` reports only `kills` and `deaths`.
 
 **Response entries:** `simTimeMs` is the room's manual clock in milliseconds. It only increases, and
-a reset does not rewind it, so it shares a time base with the `shts`, `shcd`, `dcd`, `ccd` and `fx`
-values in player state, and with `roomEffects` and `lava` below. `objectStates` carries the true states of the players, arrows, items and every
-crumbling platform on every step, and the map's blocks, jump pads and spikes only on a reset step,
-since they never change. `roomEffects` holds each acting room effect with the sim time in ms at
-which it ends, as on `GameUpdate`, and is left out when none acts. `lava` is the `LavaInfo` of a
-room with sudden death (when, after the last reset, and where its surface moves), on every step, and
-is left out otherwise. `cloaked` holds the hidden state of each cloaked player by its ID (see Cloak
-under [Item](items.md#item)), and is left out when nobody is cloaked. A client that reads none of
-them sees what it saw before. `error` and `errorCode` are omitted on success; `errorCode` is one of
-`not_found`, `forbidden`, `invalid`. A room entry error still returns HTTP 200 with `success: true`.
+a reset does not rewind it, so it shares a time base with the `shts`, `shcd`, `dcd`, `ccd` values in
+player state, and with `lava` below. `objectStates` carries the true states of the players, arrows
+and every crumbling platform on every step, and the map's blocks, jump pads and spikes only on a
+reset step, since they never change. `lava` is the `LavaInfo` of a room with sudden death (when,
+after the last reset, and where its surface moves), on every step, and is left out otherwise. A
+client that does not read it sees what it saw before. `error` and `errorCode` are omitted on
+success; `errorCode` is one of `not_found`, `forbidden`, `invalid`. A room entry error still returns
+HTTP 200 with `success: true`.
 
 **Request limits** (400 with `{"success": false, "error": "…"}`, and no room is stepped):
 `ticksPerStep` 1 to 50, 1 to 256 rooms, no room listed twice, body at most 1 MiB, malformed JSON.
@@ -157,9 +148,8 @@ update).
   through the [Training Step API](#training-step-api), and only with the token of the player who
   created it. Created with `stepped: true` on `POST /api/createGame` (requires `trainingMode` and
   `TRAINING_STEP_API_ENABLED=true`; at most 256 at once). Unlike other training rooms it can have
-  item drops, hazards turned off, sudden death and teams (see Settings of a stepped room under [HTTP
-  API](http-api.md#http-api)); a reset clears the items and room effects, restarts the wait for the
-  next item, and restarts the lava's clock.
+  hazards turned off, sudden death and teams (see Settings of a stepped room under [HTTP
+  API](http-api.md#http-api)); a reset restarts the lava's clock.
 - **Step**: one request's advance of one stepped room: apply its inputs, then run N ticks of 20 ms
   sim time each. A reset step resets the room instead, a close step removes it, and both run no
   ticks.

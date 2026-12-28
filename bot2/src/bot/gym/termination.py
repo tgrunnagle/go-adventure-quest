@@ -54,9 +54,8 @@ Outcome = Literal["win", "loss", "draw"]
 """How an episode ended for the agent."""
 
 KillCause = Literal["arrow", "stomp", "other"]
-"""What killed a player: an arrow (or a blast credited to a player), another player
-landing on it, or `other`: a death no opponent is credited with, such as spikes,
-lava or the player's own bomb."""
+"""What killed a player: an arrow, another player landing on it, or `other`: a death
+no opponent is credited with, such as spikes or lava."""
 
 
 def episode_outcome(kills: int, deaths: int) -> Outcome:

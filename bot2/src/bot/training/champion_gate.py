@@ -80,7 +80,6 @@ from bot.models.scenarios import (
     SWITCHES,
     Scenario,
     ScenarioDeck,
-    ScenarioSettings,
     ScenarioSpec,
     build_scenarios,
 )
@@ -93,7 +92,6 @@ from bot.training.opponent_pool import (
     fixed_model_opponent,
 )
 from bot.training.policy_rollout import (
-    DecisionHook,
     Policy,
     PolicyEvaluation,
     run_policy_episodes,
@@ -821,8 +819,6 @@ class RoomOptions:
         room_name_prefix: Prefix of the room names
         player_name: Name prefix of the agent players
         env_factory: Makes the eval env
-        scenario_settings: The item and lava settings of the rooms' scenarios
-            (None: the server's)
     """
 
     server_url: str
@@ -832,7 +828,6 @@ class RoomOptions:
     room_name_prefix: str
     player_name: str
     env_factory: EnvFactory = SteppedVecEnv
-    scenario_settings: ScenarioSettings | None = None
 
 
 def play_rooms(
@@ -843,7 +838,6 @@ def play_rooms(
     seed: int,
     options: RoomOptions,
     teammate: Opponent | None = None,
-    on_decision: DecisionHook | None = None,
 ) -> PolicyEvaluation:
     """Play rooms of scenarios, one episode per scenario, in one eval env, closed
     after.
@@ -856,7 +850,6 @@ def play_rooms(
         seed: Seed of the env
         options: The env's server, steps, episode end and names
         teammate: Who plays the agent's teammate, in 2v2 rooms with two opponents
-        on_decision: Called before each decision (see `run_policy_episodes`)
     """
     env = options.env_factory(
         num_envs=len(rooms),
@@ -872,16 +865,9 @@ def play_rooms(
         room_name_prefix=options.room_name_prefix,
         player_name=options.player_name,
         **({} if teammate is None else {"teammate": teammate}),
-        **(
-            {}
-            if options.scenario_settings is None
-            else {"scenarios": options.scenario_settings}
-        ),
     )
     try:
-        return run_policy_episodes(
-            policy, env, sum(len(r) for r in rooms), on_decision=on_decision
-        )
+        return run_policy_episodes(policy, env, sum(len(r) for r in rooms))
     finally:
         env.close()
 

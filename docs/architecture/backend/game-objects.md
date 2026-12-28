@@ -16,8 +16,8 @@
 > `backend/pkg/server/game_objects/`),
 > [`backend/pkg/server/constants/constants.go`](../../../backend/pkg/server/constants/constants.go)
 >
-> **Related**: [Arrows](arrows.md), [Items: kinds, explosions and player items](items.md), [Blocks, jump pads, spikes
-> and crumbling platforms](blocks-and-hazards.md), [Physics](physics.md)
+> **Related**: [Arrows](arrows.md), [Blocks, jump pads, spikes and crumbling
+> platforms](blocks-and-hazards.md), [Physics](physics.md)
 
 ## Game Objects
 
@@ -31,9 +31,9 @@ All game entities implement this interface.
 | `BaseGameObject` struct | [base_game_object.go](../../../backend/pkg/server/game_objects/base_game_object.go) |
 | `GameObjectHandleEventResult` | [base_game_object.go](../../../backend/pkg/server/game_objects/base_game_object.go) |
 
-Every object's state also has `id` and `objectType` (`player`, `arrow`, `item`, `block`,
-`jump_pad`, `spikes` or `crumble`), which `BaseGameObject.GetState()` adds. Clients create the
-object that an `objectType` names.
+Every object's state also has `id` and `objectType` (`player`, `arrow`, `block`, `jump_pad`,
+`spikes` or `crumble`), which `BaseGameObject.GetState()` adds. Clients create the object that an
+`objectType` names.
 
 ### Player
 
@@ -47,35 +47,28 @@ object that an `objectType` names.
   dash
 - Gravity: 35 m/s² (`PlayerGravityMetersPerSec2`), stronger than an arrow's. A jump from flat ground
   rises about 200 px and lands about 1.5 s later
-- Air moves: 2 (`PlayerMaxJumps`), each a jump or a dash, or 3 with [feather boots](items.md#item)
+- Air moves: 2 (`PlayerMaxJumps`), each a jump or a dash
 - Starting arrows: 4 (max 4), also after each respawn, whatever the player had when it died
 - Respawn time: 5s (0 in training with instant respawn)
 - Respawn (for a match room see [Matches](matches.md#matches)): death records a respawn deadline on
   the room's sim clock (death time + respawn time); the player respawns on the first game tick at or
   after it. There is no timer: a dead player stays dead until a tick sees the deadline. A respawn
   time of 0 respawns the player within the tick that killed them. `Reset()` clears a pending
-  deadline. The respawn location avoids living players and landed mines when the map has a free one
-  (see [GameRoom](rooms.md#gameroom), Spawn locations).
-- Death: an arrow in flight shot by another player, or the player's own [bouncy
-  arrow](items.md#item) after its first bounce, kills on contact, unless the player catches it (see
-  Catching below) or it is a swap arrow (see [Item](items.md#item)), and so do a stomp (see Stomp
-  below) and the blast of a bomb arrow, a mine or a hot potato (see [Item](items.md#item)) and the
-  [lava](matches.md#matches) of a match with sudden death, which cannot be caught. So do
-  [spikes](blocks-and-hazards.md#jump-pad-and-spikes). A [shield](items.md#item) saves the player
-  from any of them once. A player dies at most once per tick: the first arrow that touches it, in
-  the order the arrows entered the room, gets the kill, and the player takes no further part in that
-  tick, also when it respawned at once. Other arrows that touch it fly on.
-- Bounding shape: Circle (radius `rad`, 20 px, or 40 px for a [giant](items.md#item)), for arrows,
-  stomps, pickups and blocks alike. Players pass through each other, except for a stomp
+  deadline. The respawn location avoids living players when the map has a free one (see
+  [GameRoom](rooms.md#gameroom), Spawn locations).
+- Death: an arrow in flight shot by another player kills on contact, unless the player catches it
+  (see Catching below). So do a stomp (see Stomp below), the [lava](matches.md#matches) of a match
+  with sudden death and [spikes](blocks-and-hazards.md#jump-pad-and-spikes), which cannot be caught.
+  A player dies at most once per tick: the first arrow that touches it, in the order the arrows
+  entered the room, gets the kill, and the player takes no further part in that tick, also when it
+  respawned at once. Other arrows that touch it fly on.
+- Bounding shape: Circle (radius `rad`, 20 px), for arrows, stomps, pickups and blocks alike.
+  Players pass through each other, except for a stomp
 - **Harm**: one check says whether a player can harm another (`CanHarm()` in
   [teams.go](../../../backend/pkg/server/game_objects/teams.go)): always, unless the two are
-  [teammates](matches.md#matches). Arrows, stomps, blasts, mines and hot potatoes all ask it. An
-  arrow of any kind flies through the shooter's teammates, which cannot catch it either. A teammate
-  does not stomp. A blast spares the teammates of its killer, and a mine does not react to those of
-  its shooter. A hot potato is not passed to a teammate. What can kill its own shooter, such as its
-  blast or its bouncy arrow after a bounce, still does. Black holes, the landing of a giant and low
-  gravity move everyone, teammates too, and spikes and the lava kill everyone. Without teams
-  everybody can harm everybody else
+  [teammates](matches.md#matches). Arrows and stomps ask it. An arrow flies through the shooter's
+  teammates, which cannot catch it either, and a teammate does not stomp. Spikes and the lava kill
+  everyone. Without teams everybody can harm everybody else
 
 **Moving:** the server tracks which of W, A, S and D each player holds, and nothing about other
 keys.
@@ -83,11 +76,10 @@ keys.
   held the one pressed last wins, and releasing it gives the other one back. A repeated key-down of
   a held key sets `dx` again (a wall may have zeroed it) but does not make it the last pressed.
 - **Air move**: a jump (W) or a dash (SPACE). A player has `PlayerMaxJumps` (2) of them until it
-  next touches ground, or `FeatherBootsAirMoves` (3) while it wears [feather boots](items.md#item).
-  `jc` counts them. Touching ground resets it to 0 at once, also during a dash, so a dash along the
-  ground followed by a jump leaves one. A stomp, the throw of a [jump
-  pad](blocks-and-hazards.md#jump-pad-and-spikes), which can catch a player in the air, and the
-  shake of a [giant](items.md#item) reset it too. A wall jump sets it to 1 (see below).
+  next touches ground. `jc` counts them. Touching ground resets it to 0 at once, also during a dash,
+  so a dash along the ground followed by a jump leaves one. A stomp and the throw of a [jump
+  pad](blocks-and-hazards.md#jump-pad-and-spikes), which can catch a player in the air, reset it
+  too. A wall jump sets it to 1 (see below).
 - **Dash**: a short burst at a fixed velocity with no gravity: 30 m/s for 0.15 s
   (`PlayerDashDurationSec`), so 90 px. SPACE starts one if the player has an air move left and no
   dash cooldown is active; otherwise the press is dropped. Its release does nothing.
@@ -103,28 +95,25 @@ keys.
   - During a dash, A, D and S only update the held keys. W beside a wall is a wall jump (see below);
     otherwise, with an air move left, it ends the dash by the end rule and then jumps. Aiming and
     shooting work as usual, and an arrow kills a dashing player like any other.
-- **Committed**: `jc` has reached the player's air moves (`PlayerMaxJumps`, or
-  `FeatherBootsAirMoves` with [feather boots](items.md#item)), after a double jump as well as after
-  a dash. The player cannot steer until it lands, makes a wall jump or loops through the room (see
-  below): it keeps the `dx` it had when it committed, or the one its dash ended with, and A and D
-  only update the held keys. Gravity and walls work as usual, so a player that meets a wall falls
-  straight down. When ground ends the commitment, `dx` follows the held A or D, or is 0; during a
-  dash the end rule does that instead.
+- **Committed**: `jc` has reached the player's air moves (`PlayerMaxJumps`), after a double jump as
+  well as after a dash. The player cannot steer until it lands, makes a wall jump or loops through
+  the room (see below): it keeps the `dx` it had when it committed, or the one its dash ended with,
+  and A and D only update the held keys. Gravity and walls work as usual, so a player that meets a
+  wall falls straight down. When ground ends the commitment, `dx` follows the held A or D, or is 0;
+  during a dash the end rule does that instead.
   - **Loop**: a committed player that wraps across the top or bottom edge the same way as its last
-    such wrap, with no landing (a stomp included), respawn or swap in between, has crossed the whole
-    room. That ends the commitment as a wall jump does: `jc` becomes 1, which leaves one air move,
-    or two with [feather boots](items.md#item), and `dx` follows the held A or D, or is 0 (during a
-    dash the end rule does that). Otherwise a player falling through a gap with nothing under it
-    would loop through the room, unable to steer out. The first wrap of a fall, out of the room,
-    does not end it, nor does a wrap back the other way, a blocked one or one across a side edge.
-    Each later loop ends a new commitment again.
+    such wrap, with no landing (a stomp included) or respawn in between, has crossed the whole room.
+    That ends the commitment as a wall jump does: `jc` becomes 1, which leaves one air move, and
+    `dx` follows the held A or D, or is 0 (during a dash the end rule does that). Otherwise a player
+    falling through a gap with nothing under it would loop through the room, unable to steer out.
+    The first wrap of a fall, out of the room, does not end it, nor does a wrap back the other way,
+    a blocked one or one across a side edge. Each later loop ends a new commitment again.
 - **Wall jump**: W in the air, with a block within 4 px (`PlayerWallJumpReachPx`) of the player's
   left or right, kicks it off that wall instead of a plain jump. It needs no air move, so a
   committed player can do it, and it ends a dash at once, without the end rule. On the ground W is
   always a plain jump. The room's wrap lines are not walls.
   - `dy` becomes 26.5 m/s up and `dx` 15 m/s away from the wall, and `jc` becomes 1. That ends a
-    commitment and leaves one air move, which commits the player again, or two with [feather
-    boots](items.md#item), of which only the last one does.
+    commitment and leaves one air move, which commits the player again.
   - **Sides**: the side of the last kick does not count again until the player lands, on the ground
     or on another player. After a kick off a wall on its left, a player needs a wall on its right,
     so it can climb between two walls but not up one. With walls in reach on both sides, the one
@@ -133,15 +122,9 @@ keys.
   - **No steering**: for 0.2 s after the kick (`PlayerWallJumpLockSec`), A and D only update the
     held keys, so a player that holds the key towards the wall still gets 60 px away. Then `dx`
     follows the held A or D, or is 0 with neither. A dash or a landing, a stomp included, ends the
-    0.2 s early. So does a jump, which commits the player at the `dx` it has. With [feather
-    boots](items.md#item) that jump leaves an air move, so `dx` then follows the held A or D, or is 0.
+    0.2 s early. So does a jump, which commits the player at the `dx` it has.
 - **Fast-fall**: S in the air sets `dy` to at least 26.5 m/s down. It uses no air move and works
   while committed. On the ground it does nothing. The bots' control for it is called dive.
-- **Pull**: an open [black hole](items.md#item) moves a player by a velocity of its own, apart from
-  `dx` and `dy`, so the keys neither set nor drop it. `ResolveBlackHoles` moves the player by it
-  after each tick, stopping at blocks and wrapping at the room's edges as above, and the player's
-  own move is unchanged. A wrap across the top or bottom edge on that move counts as the player's
-  own for the Loop rule.
 - **Releasing the keys**: a death, a respawn, `Reset()`, the close of the player's last connection
   and a rejoin release every held key. The last two also set `dx` to 0 if the player can steer. In a
   stepped room connections release nothing. Respawn and `Reset()` also clear `jc`, the dash and its
@@ -158,17 +141,13 @@ players can close 24 px in a tick.
   B itself moved down at 5 m/s or more since the last check (`PlayerStompMinFallMetersPerSec`).
   Every other contact does nothing. "Relative to A" compares their speeds and leaves some slack for
   two players that fall together (8 px/s at a 20 ms tick): 1 px/s because in a wall-clock room each
-  player reads the clock on its own, plus half of what gravity, low gravity included, adds to the
-  speed since the last check, because an input between ticks, or the end of the 0.2 s after a wall
-  jump, splits that player's move into shorter steps, which cover a little more. The slack stays
-  below 5 m/s, so a fall that fast onto a standing player stomps at any tick length.
-- **Giants**: with a [giant](items.md#item) the centres are as far apart as the two radii together,
-  60 px, or 80 px for two giants. The 28 px grow in the same measure, to 42 and 56 px, so the angle
-  stays the same. To grow or to shrink is not to rise or to fall.
-- **Excluded**: players that overlapped at the last check already, and a player that respawned,
-  crossed the room's edge or was moved by a swap or a blink (see [Item](items.md#item)) since then,
-  which neither stomps nor is stomped in that check. Only the direct distance counts, not the one
-  around the edge.
+  player reads the clock on its own, plus half of what gravity adds to the speed since the last
+  check, because an input between ticks, or the end of the 0.2 s after a wall jump, splits that
+  player's move into shorter steps, which cover a little more. The slack stays below 5 m/s, so a
+  fall that fast onto a standing player stomps at any tick length.
+- **Excluded**: players that overlapped at the last check already, and a player that respawned or
+  crossed the room's edge since then, which neither stomps nor is stomped in that check. Only the
+  direct distance counts, not the one around the edge.
 - **Death**: A dies as from an arrow, also while it dashes, is committed or has its catch window
   open, and B gets the kill. If two players stomp A at once it dies once, and the one that joined
   first gets the kill. A drops one arrow if it has any, out of its own count: an arrow that kills is
@@ -196,11 +175,10 @@ All times are on the room's sim clock, in milliseconds.
   next broadcast. A release that reaches the server before that tick fires an arrow at full charge.
 - **Shot cooldown**: the time after a release or a break during which a left-click press is dropped,
   active while the sim clock reads earlier than `shcd`. A release that fires an arrow starts a
-  cooldown of `ArrowShotCooldownSec` (0.5 s): `shcd` becomes the release time plus 500 ms, one
-  cooldown also for the three arrows of a split shot. A release that fires nothing, with no arrow
-  left, starts none. A break starts a cooldown of `ArrowBreakCooldownSec` (1.0 s): `shcd` becomes
-  the break tick's time plus 1,000 ms. A new player and `Reset()` set `shcd` to the clock's reading,
-  so no cooldown is active.
+  cooldown of `ArrowShotCooldownSec` (0.5 s): `shcd` becomes the release time plus 500 ms. A release
+  that fires nothing, with no arrow left, starts none. A break starts a cooldown of
+  `ArrowBreakCooldownSec` (1.0 s): `shcd` becomes the break tick's time plus 1,000 ms. A new player
+  and `Reset()` set `shcd` to the clock's reading, so no cooldown is active.
 - **Cancel**: a right-click while shooting ends the charge with no arrow, no arrow loss and no
   cooldown. It does not also start a catch.
 - **Death** ends a charge the same way: a shot held through death is gone, with no break or cooldown
@@ -216,8 +194,7 @@ anything. Times are on the room's sim clock.
   destroyed instead of killing it, from whatever direction it comes, and raises one `arrow_caught`
   event. The player gets the arrow if it has fewer than 4; at 4 the catch still saves it and the
   arrow is lost. One window can catch several arrows. The player's own arrows pass through it as
-  always, except for a [bouncy arrow](items.md#item) that has bounced, which it catches like any
-  other.
+  always.
 - **Catch cooldown**: the time after a missed catch in which a new one cannot start. The press sets
   its end, `ccd`, to 0.75 s later (`PlayerCatchCooldownSec`), and a catch sets `ccd` to the time of
   the catch. So a window with a catch leaves no cooldown, and clicking without pause covers a fifth
@@ -229,17 +206,11 @@ anything. Times are on the room's sim clock.
 - A death and `Reset()` end the window and the cooldown, so neither outlives a respawn.
 
 **State keys:** `id`, `objectType` (`player`), `name` (the player's name), `x`, `y`, `dx`, `dy`,
-`llut` (the time of its last position update; in the hidden state of a [cloak](items.md#item), the
-time of its last shimmer), `dir`, `rad` (radius in px: 20, or 40 for a
-[giant](items.md#item)), `h` (health, always 100: a hit kills, and there is no damage), `dead`, `sht` (shooting), `shts` (shooting start time, sim
-ms), `shcd` (end of the current or last shot cooldown, sim ms, same unit as `shts`), `ac` (arrow
-count), `itm` (kind of the [arrow item](items.md#item) the player holds, or empty), `jc` (jump
-count: the air moves used; touching ground, a stomp, a jump pad's throw or a giant's shake resets it
-to 0 and a wall jump sets it to 1),
-`dsh` (dashing, worked out at the time of the read), `dcd` (dash cooldown end, sim ms, same unit as
-`shcd`), `cth` (catch window open, worked out at the time of the read), `ccd` (catch cooldown end,
-sim ms, same unit as `shcd`), `fx` (the active [player items](items.md#item): an object of kind to
-the sim ms at which it ends, same unit as `shcd`, or 0 without an end), `clk` (true in what the
-other players get of a player that a [cloak](items.md#item) hides, and false in the true state, also
-of a cloaked player), `team` (the player's [team](matches.md#matches), 1 or 2, only in a match room
-or a stepped room with teams, also in what the others get of it while it is cloaked)
+`llut` (the time of its last position update), `dir`, `rad` (radius in px: 20), `h` (health, always
+100: a hit kills, and there is no damage), `dead`, `sht` (shooting), `shts` (shooting start time,
+sim ms), `shcd` (end of the current or last shot cooldown, sim ms, same unit as `shts`), `ac` (arrow
+count), `jc` (jump count: the air moves used; touching ground, a stomp or a jump pad's throw resets
+it to 0 and a wall jump sets it to 1), `dsh` (dashing, worked out at the time of the read), `dcd`
+(dash cooldown end, sim ms, same unit as `shcd`), `cth` (catch window open, worked out at the time
+of the read), `ccd` (catch cooldown end, sim ms, same unit as `shcd`), `team` (the player's
+[team](matches.md#matches), 1 or 2, only in a match room or a stepped room with teams)

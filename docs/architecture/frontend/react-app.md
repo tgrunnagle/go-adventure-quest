@@ -6,7 +6,6 @@
 > **Code**: [`frontend/src/`](../../../frontend/src/),
 > [`frontend/src/pages/`](../../../frontend/src/pages/),
 > [`frontend/src/components/`](../../../frontend/src/components/),
-> [`frontend/public/ItemIcon.js`](../../../frontend/public/ItemIcon.js),
 > [`frontend/public/Pause.js`](../../../frontend/public/Pause.js)
 >
 > **Related**: [API client and WebSocket communication](protocol.md), [Game engine and
@@ -27,13 +26,12 @@ Game lobby with create/join forms.
 **State**: activeOption, roomName, roomCode, playerName, roomPassword, isSpectator, error,
 isLoading, maps, selectedMap, mapsStatus (loading, failed or ready), mapLoads, roundsToWin,
 wantsTeams, advancedOptions (the choices of the window of advanced options in effect: mapRotation,
-suddenDeath, itemChoice, itemDropIntervalSec, untickedKinds, disabledFeatures), advancedDraft (the
-choices of the open window, null while it is closed), items, itemsFailed
+suddenDeath, disabledFeatures), advancedDraft (the choices of the open window, null while it is
+closed)
 
 **Key functions:**
 - `loadMaps()` - Fetches available maps on mount, and again on each press of Retry
   (`retryMapLoad()`)
-- `loadItems()` - Fetches the kinds of items on mount
 - `handleCreateGame()` - Validates fields, calls API, navigates to /game with query params
 - `handleJoinGame()` - Validates fields, calls API, includes training mode params if applicable
 
@@ -73,67 +71,39 @@ options, and the line under that window's button does not count it.
 **Advanced options** opens
 [AdvancedOptionsDialog](../../../frontend/src/components/AdvancedOptionsDialog.js), a `<dialog>`
 with the settings of a game other than its map, rounds and teams: New map every round, Sudden death,
-Items, Item Drop Rate, and a checkbox per [optional feature](../backend/matches.md#matches) (all
-features ticked at first). The window works on a draft: it opens with the choices in effect, **OK** puts its
-draft in effect and closes it, and **Cancel** or Escape closes it and drops the draft, so the line
-below the button and the request stay as they were. It is one component with its draft passed in
-(`options`, `onChange`) and its buttons' handlers (`onOk`, `onCancel`), so that the game page can
-show it too; without `onOk` it is read only and has one **Close** button. Below the button a line
-reads "Default settings", or "n settings changed" ("1 setting changed"), counting each setting that
-differs from its default and applies: in free play none of the settings of a match counts, and
-without items the item drop rate does not (`settingsSummary()`). The fields below are in the window.
+and a checkbox per [optional feature](../backend/matches.md#matches) (all features ticked at first).
+The window works on a draft: it opens with the choices in effect, **OK** puts its draft in effect
+and closes it, and **Cancel** or Escape closes it and drops the draft, so the line below the button
+and the request stay as they were. It is one component with its draft passed in (`options`,
+`onChange`) and its buttons' handlers (`onOk`, `onCancel`), so that the game page can show it too;
+without `onOk` it is read only and has one **Close** button. Below the button a line reads "Default
+settings", or "n settings changed" ("1 setting changed"), counting each setting that differs from
+its default and applies: in free play none of the settings of a match counts (`settingsSummary()`).
+The fields below are in the window.
 
-**Optional features** are the checkboxes Comeback shields, Item vote, Awards, Jump pads, Spikes and
-Crumbling platforms, under "Features". "Start Game" sends the unticked ones as `disabledFeatures`,
-sorted, such as `["awards", "spikes"]`, and leaves it out when every one is ticked, so that the
-request is the one sent before the window existed. Comeback shields, Item vote and Awards belong to
-a match: in free play they are unticked, disabled and not sent, and come back with their choice when
-rounds are chosen again, as map rotation does. `requestSettings()` builds this part of the request,
-the same way for every setting in the window.
+**Optional features** are the checkboxes Awards, Jump pads, Spikes and Crumbling platforms, under
+"Features". "Start Game" sends the unticked ones as `disabledFeatures`, sorted, such as `["awards",
+"spikes"]`, and leaves it out when every one is ticked. Awards belong to a match: in free play their
+checkbox is unticked, disabled and not sent, and comes back with its choice when rounds are chosen
+again, as map rotation does. `requestSettings()` builds this part of the request, the same way for
+every setting in the window.
 
 **New map every round** is a checkbox, ticked at first, sent as `mapRotation` (see
 [backend/matches.md](../backend/matches.md#matches)). Free play has no rounds, so there it is off
 and disabled, and sent as `false`; the choice comes back with the rounds. While it is ticked a hint
 below the map says that this is the map of the first round. The browser tests untick it unless a
 test asks for rotation (`fillCreateForm()` in `test/e2e/game.js`, which opens the window to set map
-rotation, sudden death, items and the features), since they rely on their map.
+rotation, sudden death and the features), since they rely on their map.
 
 **Sudden death** makes lava rise after 40 s of each round, as its hint says. It is sent as
 `suddenDeath`, and is not ticked at first. In free play it is off, disabled and sent as `false`, and
 it has its tick back when rounds are chosen again.
 
-**Items** says which items drop:
-
-| Option | Request |
-|--------|---------|
-| All items (preselected) | `itemDrops: true` without `itemKinds`, so that kinds added to the server later drop too |
-| No items | `itemDrops: false` |
-| Select items | `itemDrops: true` and `itemKinds`, the kinds that are on |
-
-"Select items" opens [ItemsDialog](../../../frontend/src/components/ItemsDialog.js), a `<dialog>`
-with a grid of a card per kind from `getItems()`: its picture, name and description. A click turns
-the card on or off, which shades it. All are on at first. Ok or Escape closes the window, which
-opens over the window of advanced options and leaves that one open. The field then reads "Selected
-items (n of m)", so that picking "Select items" again is a change, which opens the window again. The
-choices stay while the window is closed or another option is chosen. With every item off, "Start
-Game" is disabled and a hint says why, in the window and, while it is closed, on the form. The
-option is disabled until the list is there. If the list cannot be loaded a note says so, and the
-other two options still work.
-
-**Item Drop Rate** is how long after the start, or after the last item was taken, the next one
-drops: 2, 5, 10 (preselected), 20 or 30 s, sent as `itemDropIntervalSec`. With "No items" it is
-disabled and not sent.
-
-A card's picture is drawn by `drawItemIcon()` of
-[ItemIcon.js](../../../frontend/public/ItemIcon.js), which `GameModule.js` puts on `window`: the
-item's sprite, or its plain shape until the sheet loads and for a kind without a frame.
-
 **Map preview.** While the create form is open, a "Map Preview" card under the join card shows the
 selected map ([MapPreview](../../../frontend/src/components/MapPreview.js)), drawn from its `theme`
-and `layout` by `window.drawMapPreview`, which `GameModule.js` also puts on `window` (see
-[Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)). The column of options lines
-up with it (`options-aligned`). `tower_1` is preselected (`PRESELECTED_MAP_TYPE`), or else the first
-map.
+and `layout` by `window.drawMapPreview`, which `GameModule.js` puts on `window` (see [Blocks and
+backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)). The column of options lines up with it
+(`options-aligned`). `tower_1` is preselected (`PRESELECTED_MAP_TYPE`), or else the first map.
 
 ### GamePage ([pages/GamePage.js](../../../frontend/src/pages/GamePage.js))
 
@@ -190,8 +160,7 @@ player's page says "Settings change next round" under the Settings button, until
 the next round. The name it can change at any time, a round included; it takes at most 64
 characters, and with it empty or only spaces OK is disabled and a hint says "The room needs a name".
 The keys typed into the field are not the game's (see `handleKeyDown()` in GameModule.js). Everyone else sees the
-window read only, with "Only the game master can change the settings" and one **Close** button. The
-page loads the kinds of items once, for the window of items.
+window read only, with "Only the game master can change the settings" and one **Close** button.
 
 **Pause.** During `match_over` the game master sees "Press O to change the settings" at the bottom
 of the canvas (`PAUSE_HINT`). O, in either case and without a modifier or a repeat, calls

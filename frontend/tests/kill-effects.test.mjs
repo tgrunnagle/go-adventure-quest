@@ -288,7 +288,7 @@ test('reduced motion turns off shake and pause', (t) => {
 
 test('an arrow quivers when it lands', (t) => {
     const clock = fakeClock(t);
-    sprites.images = { items: { sheet: 'items' } };
+    sprites.images = { archery: { sheet: 'archery' } };
     const landedAt = clock.now;
     const landed = { x: 100, y: 100, dx: 0, ag: true, dir: undefined };
     // Where the tip is drawn, and how far the arrow is turned from pointing right

@@ -57,7 +57,7 @@ LAYOUTS: dict[str, list[str]] = {
 jump pads, spikes and a crumbling platform."""
 
 
-AGENT_ACTIONS = ("catches", "arrowsShot", "dashes", "arrowPickups", "itemPickups")
+AGENT_ACTIONS = ("catches", "arrowsShot", "dashes", "arrowPickups")
 """The player stats that count what the agent did, as `count_agent_action` names them."""
 
 
@@ -175,21 +175,6 @@ def tile_state(tile_id: str, object_type: str, x: float, y: float) -> dict[str, 
     }
 
 
-def item_state(
-    item_id: str, kind: str, x: float, y: float, *, taken: bool = False
-) -> dict[str, Any]:
-    """An item's state as the server serialises it; a taken one is destroyed."""
-    return {
-        "id": item_id,
-        "objectType": "item",
-        "x": x,
-        "y": y,
-        "rad": 15.0,
-        "kind": kind,
-        "d": taken,
-    }
-
-
 class FakeTrainingServer:
     """In-memory stepped rooms behind an `httpx.MockTransport`.
 
@@ -221,7 +206,7 @@ class FakeTrainingServer:
         reset_objects: Room index -> object states added to the room's reset
             results only, as the map's jump pads and spikes are
         result_fields: Room index -> top-level fields added to every result of
-            the room, such as "lava", "roomEffects" or "cloaked"
+            the room, such as "lava"
         agent_state: Extra agent state fields reported on every result
         random_player_ids: Name players by random IDs, as the real server does,
             instead of readable ones
@@ -315,7 +300,7 @@ class FakeTrainingServer:
 
     def kill_agent_by_hazard(self, room_index: int) -> None:
         """Count one more death for the room's agent on its next step that no
-        player is credited with, as spikes, lava or its own bomb give."""
+        player is credited with, as spikes or lava give."""
         self._pending_agent_hazard_deaths[room_index] += 1
 
     def kill_opponent_by_hazard(self, room_index: int) -> None:
@@ -694,7 +679,7 @@ class FakeTrainingServer:
                     del stats[name]
         elif malform == "no_pickup_stats":
             for stats in results[0]["playerStats"].values():
-                del stats["arrowPickups"], stats["itemPickups"]
+                del stats["arrowPickups"]
         return httpx.Response(200, json={"success": True, "rooms": results})
 
     def _result(

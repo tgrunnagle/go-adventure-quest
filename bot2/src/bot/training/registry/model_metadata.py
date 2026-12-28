@@ -82,7 +82,7 @@ class PlayCounts(BaseModel):
         losses_by_arrow: Episodes lost to an arrow
         losses_by_stomp: Episodes lost to the opponent landing on the agent
         losses_by_other: Episodes lost to a death no opponent is credited with,
-            such as spikes, lava or the agent's own bomb; 0 in metadata written
+            such as spikes or lava; 0 in metadata written
             before it existed
         trades: Episodes in which the agent and an opponent died in the same
             step. With one life they are losses too; a kill-target match goes on
@@ -92,8 +92,6 @@ class PlayCounts(BaseModel):
         avg_dashes: Dashes the agent started per episode
         avg_arrow_pickups: Arrows the agent picked up per episode; 0 in metadata
             written before it existed
-        avg_item_pickups: Items other than hot potatoes the agent took per episode;
-            0 in metadata written before it existed
     """
 
     model_config = ConfigDict(frozen=True)
@@ -117,9 +115,6 @@ class PlayCounts(BaseModel):
     avg_arrow_pickups: float = Field(
         default=0.0, ge=0, description="Arrows picked up per episode"
     )
-    avg_item_pickups: float = Field(
-        default=0.0, ge=0, description="Items taken per episode"
-    )
 
     def describe(self) -> str:
         """The counts in one line."""
@@ -136,9 +131,8 @@ class PlayCounts(BaseModel):
             f"{self.losses_by_stomp} by stomp"
         )
         pickups = (
-            f", {self.avg_arrow_pickups:.2f} arrow pickups, "
-            f"{self.avg_item_pickups:.2f} item pickups"
-            if self.avg_arrow_pickups or self.avg_item_pickups
+            f", {self.avg_arrow_pickups:.2f} arrow pickups"
+            if self.avg_arrow_pickups
             else ""
         )
         return (

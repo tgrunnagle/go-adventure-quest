@@ -22,7 +22,7 @@ Levels, highest first. Start at the top and go down only when the level cannot s
 
 | Level (`verify:` name) | What is real | Where | Use it for |
 | --- | --- | --- | --- |
-| `e2e` | Browser, frontend, game server and Bot Service, deployed with `task compose` | `test/e2e/*.spec.js` | Anything a player can see or do: lobby, settings, a match, items, teams, live bots |
+| `e2e` | Browser, frontend, game server and Bot Service, deployed with `task compose` | `test/e2e/*.spec.js` | Anything a player can see or do: lobby, settings, a match, teams, live bots |
 | `integration` (bot2) | bot2 code against a deployed game server | `bot2/tests/integration/` | Training, stepped rooms, evaluation, the CLI, the Bot Service's API |
 | `integration` (backend) | Real `Server`s on loopback, over HTTP and WebSocket | `backend/pkg/server/*_test.go` | The HTTP and WebSocket contract, several pods, disconnects, limits |
 | `unit` | One package, with fakes or a manual clock | next to the code, `bot2/tests/unit/`, `frontend/tests/` | Rules, edge cases, exact timing, error branches |
@@ -75,7 +75,7 @@ While you work on one test:
 ```bash
 (cd backend && go test ./pkg/server -run 'TestName' -v)
 (cd bot2 && uv run pytest tests/unit/test_file.py -k name)
-(cd frontend && node --test tests/mine.test.mjs)
+(cd frontend && node --test tests/lava.test.mjs)
 (. ./.compose-deployment.env && cd test/e2e && ADVENTURE_QUEST_FRONTEND_URL="http://localhost:$DEPLOY_FRONTEND_PORT" npx playwright test match.spec.js -g 'part of the title')
 ```
 
@@ -99,7 +99,7 @@ Before you finish, run the full suite of each component you changed and of each 
 - Act as a player does (clicks, keys, the gamepad), and find elements by role, label or text.
 - For multiplayer behaviour, check the result in the other player's page too: that shows it went through the server.
 - The game is drawn on a canvas. Read what the client holds or draws with `heldPlayers`, `heldMap`, `heldRoom`, `shownTexts` and `expectShown`; only read `window.gameInstance`, don't change the game through it.
-- Use `expect.poll` for state that arrives over the WebSocket. Use `OPEN_MAP_TYPE`, and turn off the items and features the test doesn't need, so that nothing random decides the result.
+- Use `expect.poll` for state that arrives over the WebSocket. Use `OPEN_MAP_TYPE`, and turn off the features the test doesn't need, so that nothing random decides the result.
 - Stage failures with `page.route` and `page.routeWebSocket`.
 
 ### Backend tests (`backend/`)
@@ -108,7 +108,7 @@ Before you finish, run the full suite of each component you changed and of each 
 2. Use table-driven tests, and `t.Helper()` in test helper functions for better error reporting.
 3. Use `t.Parallel()` for tests that can run concurrently.
 4. Name test functions descriptively: `TestFunctionName_Scenario_ExpectedBehavior`.
-5. Test game rules on a manual clock, ticking the room, not with `time.Sleep`: `newManualClockRoom` (`sim_clock_test.go`), `runTicks` (`item_drops_test.go`), `newMatchTest` (`match_test.go`).
+5. Test game rules on a manual clock, ticking the room, not with `time.Sleep`: `newManualClockRoom` (`sim_clock_test.go`), `runTicks` (`helpers_test.go`), `newMatchTest` (`match_test.go`).
 6. Test the protocol through a real listener: `httptest.NewServer`, `connectPlayer` (`disconnect_test.go`) for a WebSocket player, and `startPeers` (`peers_test.go`) for several pods.
 7. Skip a test that takes many seconds under `testing.Short()`.
 

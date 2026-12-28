@@ -119,7 +119,7 @@ class TestPlayCounts:
             ["win stomp", "dashes"],
             # Killed again after respawning in the same step: one win, a stomp.
             ["win arrow", "win stomp"],
-            ["loss arrow", "catches", "arrowPickups", "arrowPickups", "itemPickups"],
+            ["loss arrow", "catches", "arrowPickups", "arrowPickups"],
             ["loss stomp"],
             ["loss stomp"],
             # A trade is a loss, by what killed the agent.
@@ -149,7 +149,6 @@ class TestPlayCounts:
         assert counts.avg_dashes == pytest.approx(0.1)
         assert counts.avg_catches == pytest.approx(0.1)
         assert counts.avg_arrow_pickups == pytest.approx(0.2)
-        assert counts.avg_item_pickups == pytest.approx(0.1)
 
     def test_wins_without_a_kill_are_counted(self) -> None:
         """A free-for-all is also won when the opponents kill each other."""

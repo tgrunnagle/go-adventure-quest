@@ -94,8 +94,7 @@ test('four players play a round two against two, and all see the teams and which
   // Round 1, which the two who join during it wait out, then round 2
   test.setTimeout(90_000);
   const alice = await newPlayerPage();
-  // Without items, so that nobody gets a shield
-  const room = await createGame(alice, 'Alice', { mapType: OPEN_MAP_TYPE, firstTo: '3 rounds', teams: 'Two teams', items: 'No items' });
+  const room = await createGame(alice, 'Alice', { mapType: OPEN_MAP_TYPE, firstTo: '3 rounds', teams: 'Two teams' });
   const pages = { Alice: alice };
   for (const name of ['Bob', 'Carol', 'Dave']) {
     const page = await newPlayerPage();
@@ -133,7 +132,7 @@ test('four players play a round two against two, and all see the teams and which
 
 test('a player switches teams with T outside the rounds, and not while one is played', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
-  const room = await createGame(alice, 'Alice', { mapType: OPEN_MAP_TYPE, firstTo: '3 rounds', teams: 'Two teams', items: 'No items' });
+  const room = await createGame(alice, 'Alice', { mapType: OPEN_MAP_TYPE, firstTo: '3 rounds', teams: 'Two teams' });
   const teamOf = async (page, name) => (await heldTeamPlayers(page))[name]?.team;
 
   // Alone and waiting, Alice may switch, and the hint says how
@@ -197,7 +196,7 @@ test('at the end of a match the game master pauses, adds a bot and moves it to t
 });
 
 test('while a round is played Switch team says that teams change only between rounds, and the game goes on', async ({ newPlayerPage }) => {
-  const { alice, bob } = await startTwoPlayerGame(newPlayerPage, { mapType: OPEN_MAP_TYPE, firstTo: '3 rounds', teams: 'Two teams', items: 'No items' });
+  const { alice, bob } = await startTwoPlayerGame(newPlayerPage, { mapType: OPEN_MAP_TYPE, firstTo: '3 rounds', teams: 'Two teams' });
   await expectTeams([alice, bob], ['Alice'], ['Bob']);
   await expectPlaying(alice);
   await switchButton(alice, 'Bob').click();
@@ -219,8 +218,7 @@ test('the game master switches teams on and off, and every browser shows the Tea
   // A round, so that the change that turns teams off comes in at the next one
   test.setTimeout(90_000);
   const alice = await newPlayerPage();
-  // Free play without items, so that nobody gets a shield
-  const room = await createGame(alice, 'Alice', { mapType: OPEN_MAP_TYPE, firstTo: 'Free play (no rounds)', items: 'No items' });
+  const room = await createGame(alice, 'Alice', { mapType: OPEN_MAP_TYPE, firstTo: 'Free play (no rounds)' });
   const pages = { Alice: alice };
   for (const name of ['Bob', 'Carol', 'Dave']) {
     const page = await newPlayerPage();

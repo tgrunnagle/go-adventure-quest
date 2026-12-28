@@ -8,7 +8,6 @@ import (
 
 	"go-ws-server/pkg/server/constants"
 	"go-ws-server/pkg/server/game_objects"
-	"go-ws-server/pkg/server/types"
 )
 
 // rawStepKeys steps one room entry by ticks and returns the keys of its entry in the response as
@@ -35,24 +34,6 @@ func rawStepKeys(t *testing.T, s *Server, ticks int, entry TrainingStepRoomReque
 // stepEntry returns a non-reset entry of the room without actions.
 func (r soloStepped) stepEntry() TrainingStepRoomRequest {
 	return TrainingStepRoomRequest{RoomID: r.room.ID, PlayerToken: r.created.PlayerToken}
-}
-
-// takeFirstItem waits for the first item after a reset, puts the room's player on it, and returns
-// the step in which the player takes it, with actions applied in that step.
-func takeFirstItem(t *testing.T, r soloStepped, actions []types.BotAction) stepRoomResult {
-	t.Helper()
-	reset := r.reset(t, nil)
-	item := firstItem(t, r, *reset.SimTimeMs, 2*time.Second)
-	placePlayer(r.room, roomPlayer(t, r.room, r.created.PlayerID), item.x, item.y)
-	entry := r.stepEntry()
-	if actions != nil {
-		entry.Actions = map[string][]types.BotAction{r.created.PlayerID: actions}
-	}
-	result := mustStep(t, r.s, 1, entry)[0]
-	if items := statesOfType(result.ObjectStates, constants.ObjectTypeItem); len(items) != 0 {
-		t.Fatalf("the item is still there after the player went to it: %v", items)
-	}
-	return result
 }
 
 func TestHandleTrainingStep_Crumble_ReportedEveryStep(t *testing.T) {
@@ -136,62 +117,6 @@ func testCrumbleGoesAndComesBack(t *testing.T, s *Server) {
 	}
 }
 
-func TestHandleTrainingStep_RoomEffects(t *testing.T) {
-	t.Parallel()
-
-	s := newSteppedServer(t)
-	// A seed makes where the items drop, and so what the player meets, the same on every run
-	seed := int64(5)
-	r := newSoloStepped(t, s, CreateGameHTTPRequest{Seed: &seed, ItemDrops: true, ItemKinds: []string{constants.ItemKindLowGravity}, ItemDropIntervalSec: 1})
-	result := takeFirstItem(t, r, nil)
-	want := float64(*result.SimTimeMs + 8000)
-	if got := result.RoomEffects; len(got) != 1 || got[constants.ItemKindLowGravity] != want {
-		t.Errorf("roomEffects of the step that took the item = %v, want %s ending at %v", got, constants.ItemKindLowGravity, want)
-	}
-
-	// After it ended. The next item lies untaken, so nothing starts it again
-	r.step(t, ticksOf(8*time.Second))
-	if keys := rawStepKeys(t, s, 1, r.stepEntry()); keys["roomEffects"] != nil {
-		t.Errorf("a step after the low gravity ended has roomEffects %s, want none", keys["roomEffects"])
-	}
-
-	// A room without item drops
-	plain := newSoloStepped(t, s, CreateGameHTTPRequest{})
-	if keys := rawStepKeys(t, s, 4, plain.stepEntry()); keys["roomEffects"] != nil {
-		t.Errorf("a room without item drops has roomEffects %s, want none", keys["roomEffects"])
-	}
-}
-
-func TestHandleTrainingStep_Cloak_HiddenStateBesideTrueState(t *testing.T) {
-	t.Parallel()
-
-	s := newSteppedServer(t)
-	// A seed makes where the items drop, and so what the player meets, the same on every run
-	seed := int64(5)
-	r := newSoloStepped(t, s, CreateGameHTTPRequest{Seed: &seed, ItemDrops: true, ItemKinds: []string{constants.ItemKindCloak}, ItemDropIntervalSec: 1})
-	if keys := rawStepKeys(t, s, 1, r.stepEntry()); keys["cloaked"] != nil {
-		t.Fatalf("a step with nobody cloaked has cloaked %s, want none", keys["cloaked"])
-	}
-	id := r.created.PlayerID
-	// It walks as it takes the cloak, so that its true state moves
-	result := takeFirstItem(t, r, []types.BotAction{keyAction("D", true)})
-
-	hidden, ok := result.Cloaked[id]
-	if !ok {
-		t.Fatalf("cloaked = %v, want the hidden state of %s", result.Cloaked, id)
-	}
-	if hidden[constants.StateCloaked] != true || hidden[constants.StateDx] != 0.0 {
-		t.Errorf("hidden state %v, want %s true and %s 0", hidden, constants.StateCloaked, constants.StateDx)
-	}
-	truth := result.ObjectStates[id]
-	if truth[constants.StateCloaked] != false {
-		t.Errorf("objectStates has %s = %v for the player, want its true state", constants.StateCloaked, truth[constants.StateCloaked])
-	}
-	if dx, _ := truth[constants.StateDx].(float64); dx <= 0 {
-		t.Errorf("objectStates has dx %v for the walking player, want its true velocity", truth[constants.StateDx])
-	}
-}
-
 func TestHandleTrainingStep_SuddenDeath_LavaInResult(t *testing.T) {
 	t.Parallel()
 
@@ -200,18 +125,11 @@ func TestHandleTrainingStep_SuddenDeath_LavaInResult(t *testing.T) {
 		name  string
 		req   CreateGameHTTPRequest
 		delay time.Duration
-		// noItems says that no item may appear: the lava rises from each reset on
-		noItems bool
 	}{
 		{name: "default delay", req: CreateGameHTTPRequest{SuddenDeath: true}, delay: 40 * time.Second},
 		{name: "lava delay 10", req: CreateGameHTTPRequest{SuddenDeath: true, LavaDelaySec: intPtr(10)}, delay: 10 * time.Second},
 		{name: "lava delay 60", req: CreateGameHTTPRequest{SuddenDeath: true, LavaDelaySec: intPtr(60)}, delay: 60 * time.Second},
-		{
-			name:    "lava delay 0 with item drops",
-			req:     CreateGameHTTPRequest{SuddenDeath: true, LavaDelaySec: intPtr(0), ItemDrops: true, ItemDropIntervalSec: 1},
-			delay:   0,
-			noItems: true,
-		},
+		{name: "lava delay 0", req: CreateGameHTTPRequest{SuddenDeath: true, LavaDelaySec: intPtr(0)}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -221,9 +139,6 @@ func TestHandleTrainingStep_SuddenDeath_LavaInResult(t *testing.T) {
 				startMs := resetMs + tt.delay.Milliseconds()
 				if got := result.Lava; got == nil || got.StartMs != startMs || got.EndMs != startMs+20000 || got.FromY != 640 || got.ToY != -40 {
 					t.Errorf("lava at %d ms = %+v, want from 640 at %d to -40 at %d", *result.SimTimeMs, got, startMs, startMs+20000)
-				}
-				if items := statesOfType(result.ObjectStates, constants.ObjectTypeItem); tt.noItems && len(items) != 0 {
-					t.Errorf("an item %v at %d ms, want none while the lava rises", items, *result.SimTimeMs)
 				}
 			}
 			// Before the first reset its clock runs from the room's creation

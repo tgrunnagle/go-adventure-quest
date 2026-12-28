@@ -35,11 +35,10 @@ pause, the resume and the moves between teams
 | `/health` | GET | `HandleHealth` | Health check: `{status: "ok", timestamp}` |
 | `/ws` | GET | `HandleWebSocket` | WebSocket upgrade |
 | `/api/maps` | GET | `HandleGetMaps` | List available maps: `{maps: [{type, name, theme, layout, canvas_size_x, canvas_size_y}]}` (`MapInfo`), whose size keys are the only snake_case keys of the API (see [Maps](maps.md#maps)) |
-| `/api/items` | GET | `HandleGetItems` | List the kinds of items that can drop |
 | `/api/botModels` | GET | `HandleGetBotModels` | List the models that neural network bots can play, from the Bot Service |
 | `/api/createGame` | POST | `HandleCreateGame` | Create new room (see Creating and joining below) |
 | `/api/joinGame` | POST | `HandleJoinGame` | Join existing room (see Creating and joining below) |
-| `/api/rooms/{id}/state` | GET | `HandleGetRoomState` | Get current game state, as the player of the token may see it (see the cloak under [Item](items.md#item)) |
+| `/api/rooms/{id}/state` | GET | `HandleGetRoomState` | Get current game state |
 | `/api/rooms/{id}/reset` | POST | `HandleResetGame` | Reset game: any room that is neither a match room nor stepped (see Reset below) |
 | `/api/rooms/{id}/stats` | GET | `HandleGetRoomStats` | Get kill/death stats |
 | `/api/rooms/{id}/players/{pid}/action` | POST | `HandleBotAction` | Submit bot actions (see [Bot Action API](bot-api.md#bot-action-api)) |
@@ -98,25 +97,23 @@ answers `{success: true}` or `{success: false, error}`:
 | A wrong `roomPassword` | 403 "Invalid room password", a denied access (`reset`, `wrong_password`) |
 
 **Stepped rooms:** `POST /api/createGame` accepts `stepped` (bool) and `seed` (optional int64).
-`seed` seeds the room's random source (spawn locations, and the places and kinds of items); without
-it the room seeds itself from real entropy. `stepped: true` requires `trainingMode: true` and a
-server started with `TRAINING_STEP_API_ENABLED=true` (400 otherwise), and at most 256 stepped rooms
-may exist at once (429 beyond that). A stepped room accepts simulation input only through
-`/api/training/step`, and only with the token of the player who created it:
-`/api/rooms/{id}/players/{pid}/action` and `/api/rooms/{id}/reset` return 409 for it, and WebSocket
-`Key`, `Click` and `ClientState` messages for it are dropped. `/api/joinGame`, `/state` and `/stats`
-work as for any room.
+`seed` seeds the room's random source (spawn locations); without it the room seeds itself from real
+entropy. `stepped: true` requires `trainingMode: true` and a server started with
+`TRAINING_STEP_API_ENABLED=true` (400 otherwise), and at most 256 stepped rooms may exist at once
+(429 beyond that). A stepped room accepts simulation input only through `/api/training/step`, and
+only with the token of the player who created it: `/api/rooms/{id}/players/{pid}/action` and
+`/api/rooms/{id}/reset` return 409 for it, and WebSocket `Key`, `Click` and `ClientState` messages
+for it are dropped. `/api/joinGame`, `/state` and `/stats` work as for any room.
 
-**Settings of a stepped room:** with `stepped: true`, `POST /api/createGame` also accepts
-`itemDrops`, `itemKinds` and `itemDropIntervalSec` (see Item drops below), with or without `seed`;
-`disabledFeatures` naming `jump_pads`, `spikes` and `crumbling_platforms` (the match-only ones still
-need `roundsToWin`, which a training room cannot have); `suddenDeath` without `roundsToWin`, with
-`lavaDelaySec` (optional integer, 0 to 60): how many seconds after each reset the lava begins to
-rise, 40 when it is left out (see Sudden death under [Matches](matches.md#matches)); and `teams`
-without `roundsToWin` (see Teams in a stepped room under [Stepped
-Rooms](training-step.md#stepped-rooms)). `lavaDelaySec` below 0, above 60, without `suddenDeath` or
-without `stepped` gets 400. A server older than these settings answers them with 400 and its
-validation message.
+**Settings of a stepped room:** with `stepped: true`, `POST /api/createGame` also accepts, with or
+without `seed`, `disabledFeatures` naming `jump_pads`, `spikes` and `crumbling_platforms` (the
+match-only ones still need `roundsToWin`, which a training room cannot have); `suddenDeath` without
+`roundsToWin`, with `lavaDelaySec` (optional integer, 0 to 60): how many seconds after each reset
+the lava begins to rise, 40 when it is left out (see Sudden death under
+[Matches](matches.md#matches)); and `teams` without `roundsToWin` (see Teams in a stepped room under
+[Stepped Rooms](training-step.md#stepped-rooms)). `lavaDelaySec` below 0, above 60, without
+`suddenDeath` or without `stepped` gets 400. A server older than these settings answers them with
+400 and its validation message.
 
 **Room limit:** at most 50 rooms, not counting stepped ones, may exist at once (`MaxRooms`).
 `POST /api/createGame` returns 503 with the error "The server is full, try again later" beyond that,
@@ -171,9 +168,9 @@ join adds nobody.
 **Optional features:** `POST /api/createGame` accepts `disabledFeatures`, a list of the names of the
 [optional features](matches.md#matches) that are off, such as `["awards", "spikes"]`. Absent or
 empty, every one is on, features added later included. An unknown name (names are case-sensitive), a
-repeated one, `comeback_shields`, `item_vote` or `awards` without `roundsToWin`, and a non-empty
-list together with `trainingMode` in a room that is not stepped get 400, and no room is created. An
-empty list with `trainingMode` is the same as none.
+repeated one, `awards` without `roundsToWin`, and a non-empty list together with `trainingMode` in a
+room that is not stepped get 400, and no room is created. An empty list with `trainingMode` is the
+same as none.
 
 **Player names** have at most 64 characters (`MaxPlayerNameLength`). `/api/createGame`,
 `/api/joinGame` and `POST /api/rooms/{id}/bots` return 400 for a longer one. The first two do so for
@@ -184,19 +181,6 @@ an empty one too, while a bot without a name is called "Bot".
 `roomName` and creates no room, and so does `PUT /api/rooms/{id}/settings`, which then changes
 nothing. The game master renames a running room with `roomName` in its settings (see Changing the
 settings in [match-settings.md](match-settings.md)).
-
-**Item drops:** `POST /api/createGame` accepts `itemDrops` (bool, default false), which makes items
-appear during play (see [GameRoom](rooms.md#gameroom), Item drops). Together with `trainingMode` or
-`seed` it is refused with 400, unless the room is stepped: whoever picked the seed could work out
-where the next item drops, and which. A stepped room takes no WebSocket input and only the step API
-advances it, on training servers only, so its seed tells nobody anything they could use in a game
-that people play. `itemKinds` (optional list of kinds, such as `["bomb"]`) limits the drops to those
-kinds; without it every kind drops, kinds added later included. An unknown or repeated kind, an
-empty list, and `itemKinds` without `itemDrops: true` get 400. `itemDropIntervalSec` (optional
-integer, 1 to 60) is the wait for the next item in seconds; 0 or absent is the default of 10. Any
-other value, and one above 0 without `itemDrops: true`, gets 400. `GET /api/items` returns every
-kind as `{items: [{kind, type, name, description}]}`, where `type` is `arrow`, `player` or `room`
-(see [Item](items.md#item)).
 
 **Settings, pause and resume:** `PUT /api/rooms/{id}/settings` takes the whole settings as its body,
 as `settings` in a full update writes them (see [WebSocket
@@ -224,7 +208,7 @@ the body:
 | A token of a player or spectator that is not the game master, also when the role passed while the request was handled | 403 "Only the game master can do that", a denied access |
 | A training room | 409 "A training room has no settings", or for a pause or resume "A training room has no match to pause" |
 | Settings: a body over 1 MiB or no JSON | 400 "Invalid request format" |
-| Settings: values that `POST /api/createGame` refuses, an empty or blank `roomName` or one over 64 characters, an unknown `mapType` ("unknown mapType ..."), or a seeded room with `itemDrops` | 400 |
+| Settings: values that `POST /api/createGame` refuses, an empty or blank `roomName` or one over 64 characters, or an unknown `mapType` ("unknown mapType ...") | 400 |
 | Pause outside `match_over`, resume outside `paused`, either in free play | 409 |
 
 The denied accesses have the operation `change_settings`, `pause` or `resume`. There is no rate
@@ -267,8 +251,7 @@ found or reached (see [Several Pods](concurrency.md#several-pods)).
 **Request/Response types:**
 - [http_handlers.go](../../../backend/pkg/server/http_handlers.go): `CreateGameHTTPRequest`,
   `JoinGameHTTPRequest`, their `...HTTPResponse` types, `GetRoomStateResponse`,
-  `ResetGameHTTPRequest`/`Response`, `AddBotRequest`/`Response`, `RemoveBotResponse` and
-  `GetItemsResponse`
+  `ResetGameHTTPRequest`/`Response`, `AddBotRequest`/`Response` and `RemoveBotResponse`
 - [http_types.go](../../../backend/pkg/server/http_types.go): `GetMapsResponse` and `MapInfo`,
   `GetRoomStatsHTTPResponse` and `PlayerStatsDTO`, `GetTrainingSessionsResponse` and
   `TrainingSessionInfo`, `TrainingStepRequest`, `TrainingStepResponse` and `HealthCheckResponse`

@@ -76,7 +76,7 @@ const showsLava = (page) => page.evaluate(() => {
 test('two players who stand still see the lava come, and it ends the round', async ({ newPlayerPage }) => {
   test.setTimeout(90_000); // the lava rises after 40 s
   const { alice, bob } = await startTwoPlayerGame(newPlayerPage, {
-    mapType: OPEN_MAP_TYPE, firstTo: '3 rounds', suddenDeath: true, items: 'No items',
+    mapType: OPEN_MAP_TYPE, firstTo: '3 rounds', suddenDeath: true,
   });
   const pages = [alice, bob];
   const onBoth = (check) => Promise.all(pages.map(check));
@@ -128,8 +128,7 @@ test('two players play a round, and both see the countdowns and the score', asyn
 test('two players play a match to its end, and both see the winner and the awards', async ({ newPlayerPage }) => {
   // Three rounds, each with its countdown and the 3 s after the winning kill
   test.setTimeout(60_000);
-  // Without items, so that Bob, two wins behind, gets no comeback shield in the last round
-  const { alice, bob } = await startTwoPlayerGame(newPlayerPage, { mapType: OPEN_MAP_TYPE, firstTo: '3 rounds', items: 'No items' });
+  const { alice, bob } = await startTwoPlayerGame(newPlayerPage, { mapType: OPEN_MAP_TYPE, firstTo: '3 rounds' });
   const pages = [alice, bob];
   for (const round of [1, 2, 3]) {
     await expectPlaying(alice);
@@ -210,8 +209,8 @@ test('the create form offers a new map every round, ticked at first and off in f
 });
 
 // The optional features, by the labels of their checkboxes in the window of advanced options
-const FEATURES = ['Comeback shields', 'Item vote', 'Awards', 'Jump pads', 'Spikes', 'Crumbling platforms'];
-const MATCH_ONLY = ['Comeback shields', 'Item vote', 'Awards', 'New map every round', 'Sudden death'];
+const FEATURES = ['Awards', 'Jump pads', 'Spikes', 'Crumbling platforms'];
+const MATCH_ONLY = ['Awards', 'New map every round', 'Sudden death'];
 const summary = (page) => page.locator('#advanced-summary');
 
 // Fills in the names, and leaves every other field as it is at first
@@ -223,7 +222,7 @@ async function fillNames(page) {
 test('the create form keeps Room Name, Your Name, Select Map, First to and Teams, and the rest is in the window of advanced options', async ({ page }) => {
   await openCreateForm(page);
   for (const field of ['Room Name', 'Your Name', 'Select Map', 'First to', 'Teams']) await expect(page.getByLabel(field)).toBeVisible();
-  for (const field of ['New map every round', 'Sudden death', 'Item Drop Rate', ...FEATURES]) await expect(page.getByLabel(field)).toHaveCount(0);
+  for (const field of ['New map every round', 'Sudden death', ...FEATURES]) await expect(page.getByLabel(field)).toHaveCount(0);
   await expect(advancedOptions(page)).toHaveCount(0);
   const open = page.getByRole('button', { name: 'Advanced options' });
   await expect(open).toHaveAccessibleDescription('Default settings');
@@ -233,8 +232,6 @@ test('the create form keeps Room Name, Your Name, Select Map, First to and Teams
     await expect(page.getByLabel(label)).toBeChecked();
     await expect(page.getByLabel(label)).toBeEnabled();
   }
-  await expect(page.getByLabel('Items', { exact: true })).toHaveValue('all');
-  await expect(page.getByLabel('Item Drop Rate')).toHaveValue('10');
   // Escape closes it too
   await page.keyboard.press('Escape');
   await expect(advancedOptions(page)).toHaveCount(0);
@@ -248,7 +245,7 @@ test('with no change in the window of advanced options the create form sends the
   await expect(summary(page)).toHaveText('Default settings');
   expect(await startedRequest(page)).toEqual({
     playerName: 'Alice', roomName: 'Browser test', mapType: 'tower_1', roundsToWin: 5,
-    mapRotation: true, suddenDeath: false, teams: false, itemDrops: true, itemDropIntervalSec: 10,
+    mapRotation: true, suddenDeath: false, teams: false,
   });
 });
 
@@ -262,7 +259,7 @@ test('unticking spikes and awards sends them as disabledFeatures, and the line c
   await expect(summary(page)).toHaveText('2 settings changed');
   expect(await startedRequest(page)).toEqual({
     playerName: 'Alice', roomName: 'Browser test', mapType: 'tower_1', roundsToWin: 5,
-    mapRotation: true, suddenDeath: false, teams: false, itemDrops: true, itemDropIntervalSec: 10,
+    mapRotation: true, suddenDeath: false, teams: false,
     disabledFeatures: ['awards', 'spikes'],
   });
 });
@@ -272,9 +269,9 @@ test('in free play the settings of a match are disabled and not sent, and come b
   await fillNames(page);
   await openAdvancedOptions(page);
   await page.getByLabel('Sudden death').check();
-  for (const label of ['Item vote', 'Awards', 'Spikes']) await page.getByLabel(label).uncheck();
+  for (const label of ['Awards', 'Spikes']) await page.getByLabel(label).uncheck();
   await applyAdvancedOptions(page);
-  await expect(summary(page)).toHaveText('4 settings changed');
+  await expect(summary(page)).toHaveText('3 settings changed');
 
   await page.getByLabel('First to').selectOption('Free play (no rounds)');
   await expect(summary(page)).toHaveText('1 setting changed');
@@ -290,9 +287,9 @@ test('in free play the settings of a match are disabled and not sent, and come b
 
   // Their choices come back with the rounds
   await page.getByLabel('First to').selectOption('3 rounds');
-  await expect(summary(page)).toHaveText('4 settings changed');
+  await expect(summary(page)).toHaveText('3 settings changed');
   await openAdvancedOptions(page);
-  for (const [label, checked] of [['New map every round', true], ['Sudden death', true], ['Comeback shields', true], ['Item vote', false], ['Awards', false]]) {
+  for (const [label, checked] of [['New map every round', true], ['Sudden death', true], ['Awards', false]]) {
     await expect(page.getByLabel(label)).toBeChecked({ checked });
     await expect(page.getByLabel(label)).toBeEnabled();
   }
@@ -301,7 +298,7 @@ test('in free play the settings of a match are disabled and not sent, and come b
   await page.getByLabel('First to').selectOption('Free play (no rounds)');
   expect(await startedRequest(page)).toEqual({
     playerName: 'Alice', roomName: 'Browser test', mapType: 'tower_1', roundsToWin: 0,
-    mapRotation: false, suddenDeath: false, teams: false, itemDrops: true, itemDropIntervalSec: 10,
+    mapRotation: false, suddenDeath: false, teams: false,
     disabledFeatures: ['spikes'],
   });
 });
@@ -374,7 +371,7 @@ test('at the end of a match the game master presses O, sets first to 3 and resum
 });
 
 test('the game master saves a change during a round: it waits for the next round, both pages say so, and the window opens on it', async ({ newPlayerPage }) => {
-  const { alice, bob } = await startTwoPlayerGame(newPlayerPage, { mapType: OPEN_MAP_TYPE, firstTo: '3 rounds', items: 'No items' });
+  const { alice, bob } = await startTwoPlayerGame(newPlayerPage, { mapType: OPEN_MAP_TYPE, firstTo: '3 rounds' });
   const pages = [alice, bob];
   await expectPlaying(alice);
   await openRoomSettings(alice);
@@ -410,7 +407,7 @@ test('the game master saves a change during a round: it waits for the next round
 });
 
 test('in free play with two players the game master chooses first to 3, and OK starts the countdown of round 1', async ({ newPlayerPage }) => {
-  const { alice, bob } = await startTwoPlayerGame(newPlayerPage, { mapType: OPEN_MAP_TYPE, firstTo: 'Free play (no rounds)', items: 'No items' });
+  const { alice, bob } = await startTwoPlayerGame(newPlayerPage, { mapType: OPEN_MAP_TYPE, firstTo: 'Free play (no rounds)' });
   const pages = [alice, bob];
   for (const page of pages) expect((await heldRoom(page)).phase).toBeNull();
 
@@ -434,7 +431,7 @@ test('in free play with two players the game master chooses first to 3, and OK s
 });
 
 test('in a match the game master chooses free play during a round: the round finishes, then everyone respawns with no score, and respawns on the free play timer', async ({ newPlayerPage }) => {
-  const { alice, bob } = await startTwoPlayerGame(newPlayerPage, { mapType: OPEN_MAP_TYPE, firstTo: '3 rounds', items: 'No items' });
+  const { alice, bob } = await startTwoPlayerGame(newPlayerPage, { mapType: OPEN_MAP_TYPE, firstTo: '3 rounds' });
   const pages = [alice, bob];
   await expectPlaying(alice);
   await openRoomSettings(alice);

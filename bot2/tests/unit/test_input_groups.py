@@ -5,7 +5,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from bot.models import BlockState, ItemState, TileState
+from bot.models import BlockState, TileState
 from bot.observation import EgocentricObservationBuilder, EgocentricObservationConfig
 from bot.observation.input_groups import (
     ALWAYS_VISIBLE,
@@ -13,61 +13,13 @@ from bot.observation.input_groups import (
     feature_mask,
 )
 from tests.unit.bot_states import bot_state
-from tests.unit.fake_training_server import block_state, item_state, tile_state
-
-ARROW_KINDS = [
-    "bomb",
-    "swap",
-    "bouncy",
-    "mine",
-    "split",
-    "ghost",
-    "blink",
-    "blackhole",
-    "recall",
-]
-
-ITEMS = {
-    "item.present",
-    "item.rel_x",
-    "item.rel_y",
-    "item.distance",
-    *(f"item.kind_{kind}" for kind in ARROW_KINDS),
-    "item.kind_shield",
-    "item.kind_boots",
-    "item.kind_magnet",
-    "item.kind_cloak",
-    "item.kind_giant",
-    "item.kind_hotpotato",
-    "item.kind_lowgravity",
-}
-POWERS = {
-    *(f"own.item_{kind}" for kind in ARROW_KINDS),
-    "own.shield",
-    "own.boots",
-    "own.magnet",
-    "own.cloak",
-    "own.giant",
-    "own.hotpotato",
-    "player.has_item",
-    "player.shield",
-    "player.boots",
-    "player.magnet",
-    "player.giant",
-    "player.hotpotato",
-    *(f"arrow.kind_{kind}" for kind in ARROW_KINDS),
-    "arrow.armed",
-    "arrow.reach",
-}
-ROOM_EFFECTS = {"own.low_gravity", "own.lava_active", "own.lava_rel_y"}
+from tests.unit.fake_training_server import block_state, tile_state
 
 EXPECTED: dict[str, set[str]] = {
     "nothing": set(),
-    "items": ITEMS,
-    "powers": POWERS,
     "hazards": {"hazard"},
-    "room_effects": ROOM_EFFECTS,
-    "mechanics": ITEMS | POWERS | ROOM_EFFECTS | {"hazard", "player.cloaked"},
+    "lava": {"own.lava_active", "own.lava_rel_y"},
+    "mechanics": {"hazard", "own.lava_active", "own.lava_rel_y"},
     "arrows": {
         "arrow.present",
         "arrow.rel_x",
@@ -79,9 +31,6 @@ EXPECTED: dict[str, set[str]] = {
         "arrow.grounded",
         "arrow.own",
         "arrow.distance",
-        *(f"arrow.kind_{kind}" for kind in ARROW_KINDS),
-        "arrow.armed",
-        "arrow.reach",
         "arrow.enemy",
     },
     "terrain": {"occupancy"},
@@ -110,7 +59,6 @@ class TestInputGroups:
             EgocentricObservationConfig(
                 max_other_players=1,
                 max_tracked_arrows=2,
-                max_tracked_items=3,
                 patch_cells=5,
             ),
         ],
@@ -123,8 +71,8 @@ class TestInputGroups:
         assert len(config.feature_names) == config.total_size
         assert feature_mask(INPUT_GROUPS["terrain"], config).sum() == config.map_size
         assert (
-            feature_mask(INPUT_GROUPS["items"], config).sum()
-            == config.max_tracked_items * config.per_item_size
+            feature_mask(INPUT_GROUPS["arrows"], config).sum()
+            == config.max_tracked_arrows * config.per_arrow_size
         )
 
         present = feature_mask(frozenset({"arrow.present"}), config)
@@ -142,11 +90,10 @@ class TestInputGroups:
 
         def named(name: str, **objects: Any) -> list[float]:
             """The values of a name with an enemy and these objects in the room."""
-            state = bot_state(arrows=({"kind": "ghost"},)).model_copy(update=objects)
+            state = bot_state(arrows=({},)).model_copy(update=objects)
             observation = builder.build(state, "bot", now_ms=0.0)
             return observation[feature_mask(frozenset({name}))].tolist()
 
-        items = {"i": ItemState.model_validate(item_state("i", "bomb", 300.0, 300.0))}
         # The cell the player, at (200, 300), stands in: the middle of the patch
         block = {"b": BlockState.model_validate(block_state("b", 200.0, 280.0, 40.0))}
         spikes = {
@@ -156,10 +103,7 @@ class TestInputGroups:
 
         assert named("player.present") == [1.0, 0.0, 0.0]
         assert named("arrow.present") == [1.0] + [0.0] * 7
-        assert named("arrow.kind_ghost") == [1.0] + [0.0] * 7
-        assert named("item.present") == [0.0, 0.0]
-        assert named("item.present", items=items) == [1.0, 0.0]
-        assert named("item.kind_bomb", items=items) == [1.0, 0.0]
+        assert named("arrow.enemy") == [1.0] + [0.0] * 7
 
         occupancy = named("occupancy", blocks=block)
         assert [i for i, v in enumerate(occupancy) if v == 1.0] == [middle]

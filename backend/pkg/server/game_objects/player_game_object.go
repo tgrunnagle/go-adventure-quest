@@ -30,9 +30,6 @@ type PlayerGameObject struct {
 	// on the first game tick that sees it. respawnPending says whether it is set.
 	respawnDeadline time.Time
 	respawnPending  bool
-	// deaths counts the player's deaths, so that an arrow can tell whether its shooter has
-	// died since it was shot. It is atomic, and eventMutex does not guard it
-	deaths atomic.Int64
 	// team is the player's team in a match room or a stepped room with teams, and NoTeam
 	// otherwise (see CanHarm).
 	// It is atomic, and eventMutex does not guard it
@@ -61,36 +58,13 @@ type PlayerGameObject struct {
 	// fellOutAt is when the player last wrapped across the lower edge, to the top of the room. It is
 	// zero if it has not since it was placed somewhere new, or since ResolveLava looked
 	fellOutAt time.Time
-	// thrown says that a giant's landing threw the player up (see playerMotion)
-	thrown bool
 	// catching says that the catch window is open until catchEnd, or was when the last tick ended
 	catching bool
 	catchEnd time.Time
 	// stompCheck is where the player was at the room's last stomp check (ResolveStomps).
 	// It is nil if the player was dead then, or has been moved to another place since, as by
-	// a respawn, a room wrap, a swap or a blink.
+	// a respawn or a room wrap.
 	stompCheck *stompCheckpoint
-	// shieldGraceEnd is the sim time until which the player cannot die, after its shield popped
-	shieldGraceEnd time.Time
-	// pullDx and pullDy are the velocity that black holes have given the player, on top of the
-	// one in its state, and pulledAt is when they last moved it by that (ResolveBlackHoles).
-	// pulledAt is zero while no hole pulls it
-	pullDx, pullDy float64
-	pulledAt       time.Time
-	// magnetEnd is when the player's magnet stops acting, and magnetPulledAt when it last pulled
-	// arrows (ResolveMagnets). magnetPulledAt is zero without a magnet
-	magnetEnd      time.Time
-	magnetPulledAt time.Time
-	// lastShimmer is the last one of the player's cloak. Its time is zero from when the player takes
-	// a cloak until the end of that tick
-	lastShimmer shimmer
-	// shakeAt is where the player, as a giant, has landed hard since the last ResolveShakes, and
-	// nil if it has not
-	shakeAt *geo.Point
-	// potato is the hot potato that the player holds, or nil. Nobody can give it one until
-	// potatoSafeUntil, after it passed one on (ResolveHotPotatoes)
-	potato          *hotPotato
-	potatoSafeUntil time.Time
 	// actionCounts is what the player has done since the room last cleared its stats
 	actionCounts ActionCounts
 
@@ -98,8 +72,6 @@ type PlayerGameObject struct {
 	wrapPosition       func(float64, float64) (float64, float64)
 	respawnTimeSec     float64
 	clock              Clock
-	// roomEffects are those of the player's room, and nil for a player outside one
-	roomEffects *RoomEffects
 }
 
 // NewPlayerGameObject creates a new PlayerGameObject with default respawn time
@@ -150,8 +122,6 @@ func NewPlayerGameObjectWithRespawnTime(
 	player.SetState(constants.StateShooting, false)                        // Player is not shooting
 	player.SetState(constants.StateJumpCount, 0)
 	player.SetState(constants.StateArrowCount, constants.PlayerStartingArrows) // Starting arrows
-	player.SetState(constants.StateItem, "")                                   // No item
-	player.clearEffects()
 	// A cooldown that ends now: no shot cooldown is active
 	player.SetState(constants.StateShotCooldownUntil, float64(clock.Now().UnixMilli()))
 	player.SetState(constants.StateDashCooldownUntil, float64(clock.Now().UnixMilli()))
@@ -221,9 +191,6 @@ func (p *PlayerGameObject) GetState() map[string]interface{} {
 		// until the next update, so a trace of gravity would draw it in the floor.
 		result[constants.StateDy] = 0.0
 	}
-	result[constants.StateEffects] = p.effectsAt(now)
-	// This is the true state, also of a cloaked player: see CloakedState
-	result[constants.StateCloaked] = false
 	return result
 }
 
@@ -234,6 +201,16 @@ func (p *PlayerGameObject) Location() (x, y float64, alive bool) {
 	p.Mutex.RLock()
 	defer p.Mutex.RUnlock()
 	return p.State[constants.StateX].(float64), p.State[constants.StateY].(float64), !p.State[constants.StateDead].(bool)
+}
+
+// standsAt returns the player's stored location, and whether it is alive and at rest on the
+// ground there.
+func (p *PlayerGameObject) standsAt() (x, y float64, standing bool) {
+	p.eventMutex.Lock()
+	defer p.eventMutex.Unlock()
+
+	x, y, alive := p.Location()
+	return x, y, alive && p.onGround
 }
 
 // handlePlayerKeyInput processes player key input events
@@ -276,7 +253,6 @@ func (p *PlayerGameObject) handlePlayerKeyInput(event *GameEvent, roomObjects []
 		// Never slows a faster fall, and costs no air move
 		if isDown && !motion.dashing && !motion.resting() {
 			motion.dy = math.Max(motion.dy, constants.PlayerJumpSpeedMetersPerSec*constants.PxPerMeter)
-			motion.thrown = false
 		}
 	case "A", "D": // Left and right
 		// A repeated press sets the velocity again: a wall may have stopped the player
@@ -396,7 +372,7 @@ func (p *PlayerGameObject) handlePlayerClickInput(event *GameEvent) (bool, []*Ga
 			}
 
 			p.SetState(constants.StateArrowCount, arrowCount.(int)-1) // Decrement arrow count
-			// A shot that fires starts a shot cooldown, one for all the arrows of a split shot
+			// A shot that fires starts a shot cooldown
 			p.SetState(constants.StateShotCooldownUntil, float64(p.clock.Now().UnixMilli()+shotCooldownMs))
 
 			// create an arrow
@@ -406,22 +382,8 @@ func (p *PlayerGameObject) handlePlayerClickInput(event *GameEvent) (bool, []*Ga
 			xClick := event.Data["x"].(float64)
 			yClick := event.Data["y"].(float64)
 			arrow := NewArrowGameObject(uuid.New().String(), p, xClick, yClick, powerRatio, p.wrapPosition, p.clock)
-			// The arrow item a player holds gives the arrow its power
-			arrows := []*ArrowGameObject{arrow}
-			if held := p.heldItem(); itemTypeOf(held) == ItemTypeArrow {
-				arrow.SetState(constants.StateKind, held)
-				p.SetState(constants.StateItem, "")
-				if held == constants.ItemKindSplit {
-					arrows = append(arrows, splitExtras(arrow)...)
-				}
-			}
 			p.actionCounts.ArrowsShot++
-			p.endCloak()
-			var created []*GameEvent
-			for _, shot := range arrows {
-				created = append(created, p.arrowCreated("", shot))
-			}
-			return true, created
+			return true, []*GameEvent{p.arrowCreated("", arrow)}
 		}
 		return false, nil
 	}
@@ -513,9 +475,6 @@ func (p *PlayerGameObject) handleGameTick(event *GameEvent, roomObjects []GameOb
 		}
 
 		collides, collisionPoints := otherShape.CollidesWith(playerShape)
-		if !collides && motion.isGiant() {
-			collides, collisionPoints = motion.encloses(otherShape)
-		}
 		passed, passedPoints := p.passedBy(obj, playerShape)
 		if passed {
 			collisionPoints = passedPoints
@@ -524,86 +483,53 @@ func (p *PlayerGameObject) handleGameTick(event *GameEvent, roomObjects []GameOb
 			continue
 		}
 
-		// Use or be hit by an arrow, or take an item
-		objType := obj.GetObjectType()
-		switch objType {
-		case constants.ObjectTypeArrow:
-			// A landed arrow is picked up, unless it flew through the player on its way. One that a
-			// magnet dropped is too, on its fall: it may never land where the room has no ground
-			grounded, exists := obj.GetStateValue(constants.StateArrowGrounded)
-			if (exists && grounded.(bool) && !passed) || obj.(*ArrowGameObject).falling.Load() {
-				// A bomb arrow explodes, and a blink arrow moves its shooter, before anyone can pick
-				// it up, and nobody can pick up a mine, a black hole arrow, open or not yet, or a recall
-				// arrow that is about to fly back
-				if arrow := obj.(*ArrowGameObject); arrow.isBomb() || arrow.isMine() || arrow.isBlink() || arrow.isBlackHole() || arrow.isRecall() {
-					continue
-				}
-				// Pick up arrow if we have room
-				if arrowCount, exists := p.GetStateValue(constants.StateArrowCount); exists && arrowCount.(int) < constants.PlayerMaxArrows {
-					p.SetState(constants.StateArrowCount, arrowCount.(int)+1)
-					p.actionCounts.ArrowPickups++
-					// Mark arrow as destroyed
-					obj.SetState(constants.StateDestroyedAtX, collisionPoints[0].X)
-					obj.SetState(constants.StateDestroyedAtY, collisionPoints[0].Y)
-					obj.SetState(constants.StateDestroyed, true)
-					stateChanged = true
-				}
-			} else {
-				// Check if the arrow was shot by another player, or came back to this one
-				if arrow := obj.(*ArrowGameObject); arrow.canHit(p) {
-					if p.catchOpen(now) {
-						raisedEvents = append(raisedEvents, p.catchArrow(event.RoomID, arrow, collisionPoints[0], now))
-						stateChanged = true
-						continue
-					}
-
-					if arrow.isSwap() {
-						raisedEvents = append(raisedEvents, p.hitBySwapArrow(event.RoomID, arrow, collisionPoints[0]))
-						stateChanged = true
-						continue
-					}
-
-					// Handle regular arrow collision (damage)
-					arrow.hitPlayerAt.Store(geo.NewPoint(motion.x, motion.y))
-					if absorbed, shieldEvents := p.absorbArrow(event.RoomID, arrow, collisionPoints[0], motion.x, motion.y, now); absorbed {
-						raisedEvents = append(raisedEvents, shieldEvents...)
-						stateChanged = true
-						continue
-					}
-					// Before the death, which can respawn the player with new arrows at once
-					arrowCount, _ := p.GetStateValue(constants.StateArrowCount)
-					p.handleDeath()
-					died = true
-
-					// Create a grounded arrow if the player has any. In the place of a black hole
-					// arrow one always lies, which is the hole
-					if arrowCount.(int) > 0 || arrow.isBlackHole() {
-						raisedEvents = append(raisedEvents, p.replaceArrow(event.RoomID, arrow))
-					}
-
-					// Mark arrow as destroyed
-					obj.SetState(constants.StateDestroyedAtX, collisionPoints[0].X)
-					obj.SetState(constants.StateDestroyedAtY, collisionPoints[0].Y)
-					obj.SetState(constants.StateDestroyed, true)
-
-					// Get the killer's player ID from the arrow source. A player killed by its
-					// own arrow gets no kill for that
-					killerID := ""
-					if arrow.SourcePlayer != nil {
-						killerID = arrow.SourcePlayer.GetID()
-					}
-
-					raisedEvents = append(raisedEvents, p.diedEvent(event.RoomID, killerID, "", motion.x, motion.y))
-					stateChanged = true
-				}
-			}
-		case constants.ObjectTypeItem:
-			if taken := p.takeItem(event.RoomID, obj.(*ItemGameObject), now); taken != nil {
-				motion.wearBoots(p.featherBoots(now))
-				raisedEvents = append(raisedEvents, taken)
+		// Use or be hit by an arrow
+		arrow, isArrow := obj.(*ArrowGameObject)
+		if !isArrow {
+			continue
+		}
+		// A landed arrow is picked up, unless it flew through the player on its way
+		grounded, exists := obj.GetStateValue(constants.StateArrowGrounded)
+		if exists && grounded.(bool) && !passed {
+			// Pick up arrow if we have room
+			if arrowCount, exists := p.GetStateValue(constants.StateArrowCount); exists && arrowCount.(int) < constants.PlayerMaxArrows {
+				p.SetState(constants.StateArrowCount, arrowCount.(int)+1)
+				p.actionCounts.ArrowPickups++
+				// Mark arrow as destroyed
+				arrow.ReportCollision(p, collisionPoints[0].X, collisionPoints[0].Y)
 				stateChanged = true
 			}
+			continue
 		}
+		if !arrow.canHit(p) {
+			continue
+		}
+		stateChanged = true
+		if p.catchOpen(now) {
+			raisedEvents = append(raisedEvents, p.catchArrow(event.RoomID, arrow, collisionPoints[0], now))
+			continue
+		}
+
+		// Handle regular arrow collision (damage) Before the death, which can respawn the player
+		// with new arrows at once
+		arrowCount, _ := p.GetStateValue(constants.StateArrowCount)
+		p.handleDeath()
+		died = true
+
+		// Create a grounded arrow if the player has any
+		if arrowCount.(int) > 0 {
+			raisedEvents = append(raisedEvents, p.dropArrow(event.RoomID))
+		}
+
+		// Mark arrow as destroyed
+		arrow.ReportCollision(p, collisionPoints[0].X, collisionPoints[0].Y)
+
+		// Get the killer's player ID from the arrow source
+		killerID := ""
+		if arrow.SourcePlayer != nil {
+			killerID = arrow.SourcePlayer.GetID()
+		}
+		raisedEvents = append(raisedEvents, p.diedEvent(event.RoomID, killerID, "", motion.x, motion.y))
 	}
 
 	if x.(float64) != motion.x || y.(float64) != motion.y ||
@@ -621,9 +547,6 @@ func (p *PlayerGameObject) handleGameTick(event *GameEvent, roomObjects []GameOb
 	// Update location state
 	if !died {
 		p.settle(motion)
-		if giant, _ := p.timedEffect(constants.ItemKindGiant, now); giant {
-			p.grow(motion)
-		}
 		p.storeMotion(motion, now)
 	}
 
@@ -633,15 +556,6 @@ func (p *PlayerGameObject) handleGameTick(event *GameEvent, roomObjects []GameOb
 	}
 
 	if p.breakOverchargedShot(now) {
-		stateChanged = true
-	}
-
-	if p.expireEffects(now) {
-		stateChanged = true
-	}
-
-	// Last, so that it shows where the tick put the player
-	if p.shimmerIfDue(now) {
 		stateChanged = true
 	}
 
@@ -691,8 +605,7 @@ func (p *PlayerGameObject) shotCooldownActive() bool {
 }
 
 // passedBy reports whether obj is an arrow that flew through shape, the player's, on a long
-// move in its last tick when it could hit the player or, dropped by a magnet, be picked up by
-// it, and where. The arrow may have landed since.
+// move in its last tick when it could hit the player, and where. The arrow may have landed since.
 func (p *PlayerGameObject) passedBy(obj GameObject, shape geo.Shape) (bool, []*geo.Point) {
 	arrow, ok := obj.(*ArrowGameObject)
 	if !ok {
@@ -737,19 +650,13 @@ func (p *PlayerGameObject) diedEvent(roomID, killerID, cause string, x, y float6
 }
 
 func (p *PlayerGameObject) handleDeath() {
-	p.deaths.Add(1)
 	p.SetState(constants.StateDead, true)
 	p.held = heldKeys{}
 	p.dashing = false
 	p.kicking = false
 	p.clearCatch()
-	p.dropPull()
 	// A shot held through death is gone: no arrow, no arrow loss, no cooldown
 	p.SetState(constants.StateShooting, false)
-	p.SetState(constants.StateItem, "")
-	p.clearEffects()
-	p.shrinkNow()
-	p.shakeAt = nil
 	p.SetState(constants.StateDx, 0.0)
 	p.SetState(constants.StateDy, 0.0)
 	p.SetState(constants.StateLastLocUpdateTime, p.clock.Now())
@@ -788,33 +695,17 @@ func (p *PlayerGameObject) respawnIfDue() bool {
 }
 
 // clearMovement forgets how the player moved before it was placed somewhere new: the keys
-// it held, its dash, its wall jumps, the ground under it, its last stomp check, its fall out of the
-// room, a giant's landing and the pull of black holes.
+// it held, its dash, its wall jumps, the ground under it, its last stomp check and its fall out of
+// the room.
 func (p *PlayerGameObject) clearMovement() {
 	p.stompCheck = nil
-	p.shakeAt = nil
-	p.dropPull()
 	p.held = heldKeys{}
 	p.dashing = false
 	p.kicking = false
 	p.lastWall = noWall
 	p.lastWrap = noWrapYet
 	p.fellOutAt = time.Time{}
-	p.thrown = false
 	p.onGround = false
-}
-
-// clearEffects ends every player item that acts on the player, and the times after a shield and
-// a hot potato.
-//
-// To change the effects, always store a new map, as here and in startEffect. Never change the
-// stored one: those who read the state share it, so that would be a data race.
-func (p *PlayerGameObject) clearEffects() {
-	p.SetState(constants.StateEffects, map[string]float64{})
-	p.shieldGraceEnd = time.Time{}
-	p.magnetPulledAt = time.Time{}
-	p.potato = nil
-	p.potatoSafeUntil = time.Time{}
 }
 
 // doRespawn revives the player at a respawn location with full health and all its arrows.
@@ -840,12 +731,6 @@ func (p *PlayerGameObject) doRespawn() {
 // true. From any other it stays dead until Reset. Call it before the player gets events.
 func (p *PlayerGameObject) SetRespawnCondition(respawns func() bool) {
 	p.respawns = respawns
-}
-
-// SetRoomEffects makes the player, and the arrows it fires from now on, move under the
-// effects of its room and lets it start them. Call it before the player gets events.
-func (p *PlayerGameObject) SetRoomEffects(effects *RoomEffects) {
-	p.roomEffects = effects
 }
 
 // StartDead makes a new player dead, with no respawn: it waits for Reset.
@@ -910,11 +795,6 @@ func (p *PlayerGameObject) Reset(x, y float64) {
 
 	// Reset arrow count
 	p.SetState(constants.StateArrowCount, constants.PlayerStartingArrows)
-
-	// Lose any item, and the effects of those taken
-	p.SetState(constants.StateItem, "")
-	p.clearEffects()
-	p.SetState(constants.StateRadius, constants.PlayerRadius)
 
 	// Update last location update time
 	p.SetState(constants.StateLastLocUpdateTime, p.clock.Now())

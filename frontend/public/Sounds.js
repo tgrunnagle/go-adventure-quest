@@ -50,10 +50,6 @@ export const SOUNDS = {
         { noise: 'lowpass', from: 2400, to: 200, sec: 0.5, gain: 0.8 },
         { wave: 'triangle', from: 140, to: 50, sec: 0.4, gain: 0.5, at: 0.05 },
     ],
-    // A short, rising boing
-    bounce: [
-        { wave: 'triangle', from: 260, to: 620, sec: 0.12, gain: 0.6 },
-    ],
     // A spring that throws somebody up: a long, rising boing and a metal clank
     jumpPad: [
         { wave: 'triangle', from: 160, to: 720, sec: 0.3, gain: 0.6 },
@@ -63,15 +59,6 @@ export const SOUNDS = {
     pickup: [
         { wave: 'square', from: 660, to: 660, sec: 0.07, gain: 0.2 },
         { wave: 'square', from: 990, to: 990, sec: 0.14, gain: 0.2, at: 0.05 },
-    ],
-    // A bubble that bursts: a quick rising chirp and a hiss
-    shieldPop: [
-        { wave: 'sine', from: 400, to: 1500, sec: 0.12, gain: 0.7 },
-        { noise: 'bandpass', from: 2600, to: 900, sec: 0.22, gain: 0.6, at: 0.06 },
-    ],
-    // A short, dry tick
-    fuseTick: [
-        { wave: 'square', from: 1500, to: 900, sec: 0.04, gain: 0.35 },
     ],
     // A short beep for 3, 2 and 1
     countdown: [

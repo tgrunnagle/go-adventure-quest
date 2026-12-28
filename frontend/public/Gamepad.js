@@ -41,11 +41,10 @@ const CONTROLS = [
     button(9), // Menu
     button(10), // left stick, pressed
     button(11), // right stick, pressed
-    // While the player is dead, left, up and right vote for the candidates of the item vote
-    button(12, { key: 'W', vote: 1 }), // D-pad up
+    button(12, { key: 'W' }), // D-pad up
     button(13, { key: 'S' }), // D-pad down
-    button(14, { key: 'A', vote: 0 }), // D-pad left
-    button(15, { key: 'D', vote: 2 }), // D-pad right
+    button(14, { key: 'A' }), // D-pad left
+    button(15, { key: 'D' }), // D-pad right
     button(16), // Xbox button
 ];
 
@@ -70,11 +69,10 @@ const nextPhase = ({ pressAt, releaseBelow }, level, phase) => {
 };
 
 // What a controller does now. previous is the result for the last frame, or null when
-// the reading starts. With votes the D-pad buttons that vote do that instead of holding keys.
-export function readPad(pad, previous = null, { votes = false } = {}) {
+// the reading starts.
+export function readPad(pad, previous = null) {
     const phases = CONTROLS.map((control, i) => nextPhase(control, control.level(pad), previous?.phases[i] ?? WAITING));
-    const isVote = (control) => votes && control.vote != null;
-    const held = CONTROLS.filter((control, i) => phases[i] === DOWN && !isVote(control));
+    const held = CONTROLS.filter((_, i) => phases[i] === DOWN);
     const pressed = CONTROLS.filter((_, i) => phases[i] === DOWN && previous?.phases[i] !== DOWN);
 
     return {
@@ -89,9 +87,6 @@ export function readPad(pad, previous = null, { votes = false } = {}) {
         // Pressed since the last frame
         isCatchPressed: pressed.some(control => control.catches),
         isButtonPressed: pressed.some(control => control.isButton),
-        // The place from 0 of the candidate a D-pad button pressed since the last frame votes
-        // for, or null
-        votePressed: pressed.find(isVote)?.vote ?? null,
         // Whether the button that switches teams was pressed since the last frame
         isTeamSwitchPressed: pressed.some(control => control.switchesTeam),
     };

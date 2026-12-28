@@ -26,9 +26,7 @@ type stepRoomResult struct {
 	SimTimeMs    *int64                            `json:"simTimeMs"`
 	ObjectStates map[string]map[string]interface{} `json:"objectStates"`
 	PlayerStats  map[string]PlayerStats            `json:"playerStats"`
-	RoomEffects  map[string]float64                `json:"roomEffects"`
 	Lava         *types.LavaInfo                   `json:"lava"`
-	Cloaked      map[string]map[string]interface{} `json:"cloaked"`
 	ErrorCode    string                            `json:"errorCode"`
 	Error        string                            `json:"error"`
 }
@@ -956,11 +954,11 @@ func TestHandleTrainingStep_SuccessPath_NoPerStepLogs(t *testing.T) {
 
 	const steps = 50
 	hazards := len(pairs) - 1
-	var sawItem, sawLava bool
+	var sawLava bool
 	for n := range steps {
 		entries := make([]TrainingStepRoomRequest, len(pairs))
 		for i, p := range pairs {
-			// The room with hazards is reset once only, so that its items have time to drop
+			// The room with hazards is reset once only, so that the lava has time to rise
 			if n%10 == 0 && (i != hazards || n == 0) {
 				entries[i] = TrainingStepRoomRequest{RoomID: p.room.ID, PlayerToken: p.firstToken, Reset: true}
 				continue
@@ -969,13 +967,10 @@ func TestHandleTrainingStep_SuccessPath_NoPerStepLogs(t *testing.T) {
 			entries[i] = p.entry(map[string][]types.BotAction{p.firstID: first, p.secondID: second})
 		}
 		results := mustStep(t, s, 4, entries...)
-		for _, state := range results[hazards].ObjectStates {
-			sawItem = sawItem || (state != nil && state["objectType"] == constants.ObjectTypeItem)
-		}
 		sawLava = sawLava || results[hazards].Lava != nil
 	}
-	if !sawItem || !sawLava {
-		t.Errorf("the room with hazards showed an item %v and lava %v, want both", sawItem, sawLava)
+	if !sawLava {
+		t.Error("the room with hazards showed no lava")
 	}
 
 	mu.Lock()
@@ -1004,14 +999,13 @@ func TestHandleTrainingStep_SuccessPath_NoPerStepLogs(t *testing.T) {
 	}
 }
 
-// newFoundryHazardPair is a stepped pair on the Foundry whose steps carry everything a step
-// result can: items drop every second, the lava rises 2 s after each reset, and the crumbling
-// platform is in every result.
+// newFoundryHazardPair is a stepped pair on the Foundry whose steps carry everything a step result
+// can: the lava rises 2 s after each reset, and the crumbling platform is in every result.
 func newFoundryHazardPair(t *testing.T, s *Server) steppedPair {
 	t.Helper()
 	lavaDelaySec := 2
 	created := createSteppedRoomWith(t, s, CreateGameHTTPRequest{
-		MapType: "foundry", ItemDrops: true, ItemDropIntervalSec: 1, SuddenDeath: true, LavaDelaySec: &lavaDelaySec,
+		MapType: "foundry", SuddenDeath: true, LavaDelaySec: &lavaDelaySec,
 	})
 	joined := joinRoom(t, s, created, "second", false)
 	return steppedPair{

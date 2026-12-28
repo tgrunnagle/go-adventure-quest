@@ -8,7 +8,6 @@ import (
 	"slices"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"go-ws-server/pkg/server/constants"
 	"go-ws-server/pkg/server/game_objects"
@@ -261,26 +260,6 @@ func TestTeams_PlayerLeaves(t *testing.T) {
 	})
 }
 
-func TestTeams_ComebackShield(t *testing.T) {
-	t.Parallel()
-	// Of any kind, and none drops during the test
-	m := newTeamMatchTest(t, 3, WithItemDrops(constants.ItemKindBomb), WithItemDropInterval(time.Hour))
-	for round := 1; round <= 2; round++ {
-		if round > 1 {
-			m.tick(roundOverTime)
-			m.playRound(round)
-		}
-		m.kill("killer", "victim")
-		m.kill("third", "fourth")
-	}
-	m.assertTeamWins(map[int]int{team1: 2})
-	m.tick(roundOverTime)
-	m.assertPhase(types.MatchPhaseCountdown, 3)
-	for id, want := range map[string]bool{"killer": false, "third": false, "victim": true, "fourth": true} {
-		assertShield(t, m.room, id, want)
-	}
-}
-
 // newTeamFight returns a match with teams in its first round, where the killer and the third play the
 // victim and the fourth, and nobody is near the middle of the map.
 func newTeamFight(t *testing.T) *matchTest {
@@ -294,86 +273,29 @@ func newTeamFight(t *testing.T) *matchTest {
 
 // harms are the ways in which the killer can harm a target, each of which reports whether it did.
 // The target stands or hovers where it is put, in the middle of the map, and nobody else is near.
-var harms = func() map[string]func(t *testing.T, m *matchTest, target string) bool {
-	harms := map[string]func(t *testing.T, m *matchTest, target string) bool{
-		"stomp": func(t *testing.T, m *matchTest, target string) bool {
-			startStomp(t, m.room,
-				stompPlayer{id: "killer", x: openX, y: groundY - 41, dy: fastestFall},
-				stompPlayer{id: target, x: openX, y: groundY})
-			m.tick(testTickInterval)
-			return playerDead(t, roomPlayer(t, m.room, target))
-		},
-		"blast of a bomb": func(t *testing.T, m *matchTest, target string) bool {
-			placePlayer(m.room, roomPlayer(t, m.room, target), besideMine(60), besideMineY)
-			dropArrowOf(t, m.room, "bomb", "killer", constants.ItemKindBomb, openX)
-			exploded := false
-			for range 3 {
-				exploded = exploded || len(explosionsIn(tickUpdate(t, m.room, m.clock))) > 0
-			}
-			if !exploded {
-				t.Fatal("the bomb did not explode")
-			}
-			return playerDead(t, roomPlayer(t, m.room, target))
-		},
-		"landed mine": func(t *testing.T, m *matchTest, target string) bool {
-			landMine(t, m.room, m.clock)
-			quietTicks(t, m.room, m.clock, time.Second)
-			placePlayer(m.room, roomPlayer(t, m.room, target), besideMine(40), besideMineY)
-			exploded := len(explosionsIn(tickUpdate(t, m.room, m.clock))) > 0
-			if dead := playerDead(t, roomPlayer(t, m.room, target)); dead != exploded {
-				t.Errorf("dead = %v after a tick with an explosion: %v", dead, exploded)
-			}
-			return exploded
-		},
-		"hot potato": func(t *testing.T, m *matchTest, target string) bool {
-			at := map[string][2]float64{"killer": {openX, openY}, target: {700, openY}}
-			tick := func() {
-				for id, xy := range at {
-					placePlayer(m.room, roomPlayer(t, m.room, id), xy[0], xy[1])
-				}
-				tickUpdate(t, m.room, m.clock)
-			}
-			item := game_objects.NewItemGameObject("potato", constants.ItemKindHotPotato, openX, openY)
-			m.room.addObject(item)
-			tick()
-			if !item.Taken() {
-				t.Fatal("the killer did not take the hot potato")
-			}
-			at[target] = [2]float64{openX + contactPx - 1, openY}
-			tick()
-			effects := roomPlayer(t, m.room, target).GetState()[constants.StateEffects].(map[string]float64)
-			_, holds := effects[constants.ItemKindHotPotato]
-			return holds
-		},
-	}
-	// An ordinary arrow, and one of every arrow item, flying into the target from the left
-	kinds := []string{""}
-	for _, kind := range game_objects.ItemKinds() {
-		if kind.Type == game_objects.ItemTypeArrow {
-			kinds = append(kinds, kind.Kind)
+var harms = map[string]func(t *testing.T, m *matchTest, target string) bool{
+	"stomp": func(t *testing.T, m *matchTest, target string) bool {
+		startStomp(t, m.room,
+			stompPlayer{id: "killer", x: openX, y: groundY - 41, dy: fastestFall},
+			stompPlayer{id: target, x: openX, y: groundY})
+		m.tick(testTickInterval)
+		return playerDead(t, roomPlayer(t, m.room, target))
+	},
+	// Flying into the target from the left
+	"arrow": func(t *testing.T, m *matchTest, target string) bool {
+		placePlayer(m.room, roomPlayer(t, m.room, target), openX, openY)
+		placeArrow(m.room, "arrow", roomPlayer(t, m.room, "killer"), openX-35, openY, false)
+		arrow := storedArrow(t, m.room, "arrow")
+		tickUpdate(t, m.room, m.clock)
+		// A hit or a catch uses up the arrow
+		destroyed, _ := arrow.GetStateValue(constants.StateDestroyed)
+		dead := playerDead(t, roomPlayer(t, m.room, target))
+		if dead != (destroyed == true) {
+			t.Errorf("dead = %v, but the arrow was used up: %v", dead, destroyed)
 		}
-	}
-	for _, kind := range kinds {
-		name := "ordinary arrow"
-		if kind != "" {
-			name = kind + " arrow"
-		}
-		harms[name] = func(t *testing.T, m *matchTest, target string) bool {
-			placePlayer(m.room, roomPlayer(t, m.room, target), openX, openY)
-			placeArrow(m.room, "arrow", roomPlayer(t, m.room, "killer"), openX-35, openY, false)
-			arrow := storedArrow(t, m.room, "arrow")
-			arrow.SetState(constants.StateKind, kind)
-			swapped := len(swapsIn(tickUpdate(t, m.room, m.clock))) > 0
-			// A hit or a catch uses up the arrow
-			destroyed, _ := arrow.GetStateValue(constants.StateDestroyed)
-			if hit := playerDead(t, roomPlayer(t, m.room, target)) || swapped; hit != (destroyed == true) {
-				t.Errorf("hit = %v, but the arrow was used up: %v", hit, destroyed)
-			}
-			return playerDead(t, roomPlayer(t, m.room, target)) || swapped
-		}
-	}
-	return harms
-}()
+		return dead
+	},
+}
 
 func TestTeams_NoFriendlyFire(t *testing.T) {
 	t.Parallel()
@@ -396,23 +318,6 @@ func TestTeams_NoFriendlyFire(t *testing.T) {
 	}
 }
 
-func TestTeams_OwnBlast(t *testing.T) {
-	t.Parallel()
-	m := newTeamFight(t)
-	placePlayer(m.room, roomPlayer(t, m.room, "killer"), besideMine(60), besideMineY)
-	placePlayer(m.room, roomPlayer(t, m.room, "third"), openX-(besideMine(60)-openX), besideMineY)
-	dropArrowOf(t, m.room, "bomb", "killer", constants.ItemKindBomb, openX)
-
-	deaths := make(map[string]int)
-	for range 3 {
-		maps.Copy(deaths, deathsInUpdate(tickUpdate(t, m.room, m.clock)))
-	}
-	if want := map[string]int{"killer": 1}; !maps.Equal(deaths, want) {
-		t.Errorf("deaths = %v, want %v: the killer in its own blast, and not its teammate", deaths, want)
-	}
-	assertStats(t, m.room, "killer", PlayerStats{Deaths: 1, SelfKills: 1})
-}
-
 func TestTeams_FieldsOnlyWithTeams(t *testing.T) {
 	t.Parallel()
 	for _, teams := range []bool{false, true} {
@@ -427,14 +332,8 @@ func TestTeams_FieldsOnlyWithTeams(t *testing.T) {
 			m.tick(0)
 			m.playRound(1)
 			placePlayer(room, roomPlayer(t, room, "victim"), openX, openY)
-			takeCloak(t, room, clock, "victim")
 
-			// What the killer gets: the victim cloaked, which keeps its team
-			seen := jsonOf(t, fullUpdate(room).For("killer"))
-			states := seen["objectStates"].(map[string]any)
-			if victim := states["victim"].(map[string]any); victim[constants.StateCloaked] != true {
-				t.Fatalf("the victim is not cloaked: %v", victim)
-			}
+			states := jsonOf(t, fullUpdate(room))["objectStates"].(map[string]any)
 			for _, id := range []string{"killer", "victim"} {
 				team, has := states[id].(map[string]any)[constants.StateTeam]
 				if has != teams {

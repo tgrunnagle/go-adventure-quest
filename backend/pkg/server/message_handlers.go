@@ -246,18 +246,6 @@ func (s *Server) handlePlayerClick(conn *Connection, req types.PlayerClickReques
 	s.processEvent(room, event)
 }
 
-// handleItemVote sets the sender's vote on the kind of the next item. A vote that does not
-// count is dropped without an answer, and one that does changes nothing that an update shows.
-func (s *Server) handleItemVote(conn *Connection, req types.ItemVoteRequest) {
-	room, _, exists := s.findRoomAndPlayer(conn, conn.RoomID, conn.PlayerID)
-	if !exists {
-		log.Printf("handleItemVote: Failed for find room %s or player %s", conn.RoomID, conn.PlayerID)
-		return
-	}
-	s.updateConnectionActivity(conn)
-	room.castItemVote(conn.PlayerID, req.Kind)
-}
-
 // handleSwitchTeam moves the sender to the other team, if it may switch now (see switchTeam), and
 // then sends the room a full update, which carries the new team in the player's state and in the
 // scores. A switch that is refused is dropped without an answer.
@@ -320,8 +308,6 @@ func eventUpdate(room *GameRoom, event *game_objects.GameEvent) *types.GameUpdat
 			ObjectStates: make(map[string]map[string]interface{}),
 			TrainingInfo: room.trainingInfo(),
 			Match:        room.matchInfo(),
-			RoomEffects:  room.effects.Active(room.clock.Now()),
-			Cloaked:      room.cloakedStates(),
 		}
 		for objectID, obj := range roomHandleResult.UpdatedObjects {
 			if obj == nil {
@@ -334,9 +320,8 @@ func eventUpdate(room *GameRoom, event *game_objects.GameEvent) *types.GameUpdat
 	updates.Events = make([]types.GameUpdateEvent, 0, len(roomHandleResult.Events))
 	for _, event := range roomHandleResult.Events {
 		updates.Events = append(updates.Events, types.GameUpdateEvent{
-			Type:            event.EventType,
-			Data:            event.Data,
-			PlayerPositions: event.PlayerPositions(),
+			Type: event.EventType,
+			Data: event.Data,
 		})
 	}
 
@@ -364,7 +349,7 @@ func fullUpdateLocked(room *GameRoom) *types.GameUpdate {
 	}
 	room.fullUpdateOwed = false
 	// A training room, stepped or not, sends no settings: a stepped room keeps its own only for
-	// the checks of its features and item drops, and nobody can change them
+	// the checks of its features, and nobody can change them
 	var settings, pending *types.RoomSettings
 	if !room.IsTrainingMode() {
 		settings = cloneSettings(room.settings)
@@ -383,8 +368,6 @@ func fullUpdateLocked(room *GameRoom) *types.GameUpdate {
 		TrainingInfo:    room.trainingInfo(),
 		Match:           room.matchInfo(),
 		MapTheme:        room.currentMap().GetTheme(),
-		RoomEffects:     room.effects.Active(room.clock.Now()),
-		Cloaked:         room.cloakedStates(),
 		GameMasterID:    gameMasterID,
 		GameMasterName:  gameMasterName,
 		Settings:        settings,
@@ -414,8 +397,8 @@ func applyEventLocked(room *GameRoom, event *game_objects.GameEvent) *HandleEven
 			room.RecordDeath(victimID)
 		}
 
-		// Record kill for the player who killed (if any). One that died in the blast of its
-		// own bomb arrow or mine gets no kill for that
+		// Record kill for the player who killed (if any). A player gets no kill
+		// for its own death
 		killerID, _ := raised.Data["killerID"].(string)
 		if killerID == victimID {
 			killerID = ""

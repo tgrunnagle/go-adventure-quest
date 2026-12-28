@@ -7,7 +7,6 @@ import (
 	"reflect"
 	"slices"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"go-ws-server/pkg/server/game_objects"
@@ -15,12 +14,8 @@ import (
 )
 
 // The names of the optional features: the features that a room's settings can turn off. They
-// are published in requests and updates, so a name is never removed or reused.
+// are published in requests and updates, so a name is never reused.
 const (
-	// FeatureComebackShields off: no player starts a round with a comeback shield
-	FeatureComebackShields = "comeback_shields"
-	// FeatureItemVote off: the next item's kind is drawn as in free play, and there is no vote
-	FeatureItemVote = "item_vote"
 	// FeatureAwards off: the match carries no awards at match_over
 	FeatureAwards = "awards"
 	// FeatureJumpPads off: a pad throws nobody up and raises no jump_pad_used
@@ -39,8 +34,6 @@ type optionalFeature struct {
 
 // optionalFeatures are the optional features.
 var optionalFeatures = []optionalFeature{
-	{FeatureComebackShields, true},
-	{FeatureItemVote, true},
 	{FeatureAwards, true},
 	{FeatureJumpPads, false},
 	{FeatureSpikes, false},
@@ -80,32 +73,11 @@ func newRoomSettings(config *roomConfig) *types.RoomSettings {
 		MapRotation: config.mapRotation,
 		SuddenDeath: config.suddenDeath,
 		Teams:       config.teams,
-		ItemDrops:   config.itemDrops,
-	}
-	if config.itemDrops {
-		if !isEveryItemKind(config.itemKinds) {
-			settings.ItemKinds = slices.Clone(config.itemKinds)
-		}
-		intervalSec := int(config.itemDropInterval / time.Second)
-		settings.ItemDropIntervalSec = &intervalSec
 	}
 	if len(config.disabledFeatures) > 0 {
 		settings.DisabledFeatures = slices.Sorted(slices.Values(config.disabledFeatures))
 	}
 	return settings
-}
-
-// isEveryItemKind reports whether kinds are all the kinds of items, or none, which means all.
-func isEveryItemKind(kinds []string) bool {
-	if len(kinds) == 0 {
-		return true
-	}
-	for _, kind := range game_objects.ItemKinds() {
-		if !slices.Contains(kinds, kind.Kind) {
-			return false
-		}
-	}
-	return true
 }
 
 // cloneSettings returns a copy of settings, or nil for nil, that shares nothing with them, so
@@ -115,12 +87,7 @@ func cloneSettings(settings *types.RoomSettings) *types.RoomSettings {
 		return nil
 	}
 	clone := *settings
-	clone.ItemKinds = slices.Clone(settings.ItemKinds)
 	clone.DisabledFeatures = slices.Clone(settings.DisabledFeatures)
-	if settings.ItemDropIntervalSec != nil {
-		intervalSec := *settings.ItemDropIntervalSec
-		clone.ItemDropIntervalSec = &intervalSec
-	}
 	return &clone
 }
 
@@ -144,14 +111,11 @@ func (c roomConflict) Error() string { return string(c) }
 const errNoSettings roomConflict = "A training room has no settings"
 
 // validateSettings checks settings that a request to change the room's settings asks for, as a
-// request to create a game would check them, and the map they choose. A room created with a seed
-// cannot have item drops. It reads only what is set during construction, so it needs no lock.
+// request to create a game would check them, and the map they choose. It reads only what is set
+// during construction, so it needs no lock.
 func (r *GameRoom) validateSettings(settings *types.RoomSettings) error {
 	req := settingsRequest(settings)
-	if r.seeded {
-		req.Seed = new(int64)
-	}
-	if err := cmp.Or(validateRounds(req), validateItemDrops(req), validateDisabledFeatures(req)); err != nil {
+	if err := cmp.Or(validateRounds(req), validateDisabledFeatures(req)); err != nil {
 		return err
 	}
 	if settings.MapType != "" && r.mapOfType(settings.MapType) == nil {
@@ -162,19 +126,13 @@ func (r *GameRoom) validateSettings(settings *types.RoomSettings) error {
 
 // settingsRequest returns the request to create a game that asks for settings.
 func settingsRequest(settings *types.RoomSettings) *CreateGameHTTPRequest {
-	req := &CreateGameHTTPRequest{
+	return &CreateGameHTTPRequest{
 		RoundsToWin:      settings.RoundsToWin,
 		MapRotation:      settings.MapRotation,
 		SuddenDeath:      settings.SuddenDeath,
 		Teams:            settings.Teams,
-		ItemDrops:        settings.ItemDrops,
-		ItemKinds:        settings.ItemKinds,
 		DisabledFeatures: settings.DisabledFeatures,
 	}
-	if settings.ItemDropIntervalSec != nil {
-		req.ItemDropIntervalSec = *settings.ItemDropIntervalSec
-	}
-	return req
 }
 
 // normalizeSettings returns valid settings written as a full update writes them, so that two
@@ -186,9 +144,6 @@ func normalizeSettings(settings *types.RoomSettings) *types.RoomSettings {
 		mapRotation:      req.MapRotation,
 		suddenDeath:      req.SuddenDeath,
 		teams:            req.Teams,
-		itemDrops:        req.ItemDrops,
-		itemKinds:        req.ItemKinds,
-		itemDropInterval: time.Duration(req.ItemDropIntervalSec) * time.Second,
 		disabledFeatures: req.DisabledFeatures,
 	})
 	normalized.RoomName = settings.RoomName
@@ -325,19 +280,15 @@ func (r *GameRoom) applyPendingSettings() bool {
 	return teamsChanged
 }
 
-// applySettings puts settings in place of the room's, in effect at once: every check of an
-// optional feature reads them, and the match takes its count of wins and sudden death from them.
-// A new count keeps the wins, so the next round win whose winner then has at least that many wins
-// the match. Turning items on starts the wait for the first item now, with the new kinds. While
-// items stay on, new kinds or a new interval leave the running wait as it is. Turning them off
-// leaves an item that lies in the room until it is taken. roundsToWin above 0 in free play starts
-// a match, and 0 in a match room ends it (see startMatchMode and endMatchMode). A change of teams
-// in a match room changes the players' teams at once (see changeTeams), and it reports that, as
-// the match that follows must be a new one: the caller's phase starts it. The caller must hold
-// simLock.
+// applySettings puts settings in place of the room's, in effect at once: every check of an optional
+// feature reads them, and the match takes its count of wins and sudden death from them. A new count
+// keeps the wins, so the next round win whose winner then has at least that many wins the match.
+// roundsToWin above 0 in free play starts a match, and 0 in a match room ends it (see
+// startMatchMode and endMatchMode). A change of teams in a match room changes the players' teams at
+// once (see changeTeams), and it reports that, as the match that follows must be a new one: the
+// caller's phase starts it. The caller must hold simLock.
 func (r *GameRoom) applySettings(settings *types.RoomSettings) bool {
 	teamsChanged := settings.Teams != r.settings.Teams
-	r.applyItemDrops(settings)
 	r.settings = settings
 	switch m := r.match; {
 	case m == nil && settings.RoundsToWin > 0:
@@ -412,22 +363,4 @@ func (r *GameRoom) endMatchMode() {
 	r.clearTeams()
 	r.restartPlayers()
 	r.fullUpdateOwed = true
-}
-
-// applyItemDrops puts the item drops of settings in place. The caller must hold simLock, and must
-// make settings the room's next.
-func (r *GameRoom) applyItemDrops(settings *types.RoomSettings) {
-	if settings.ItemDrops {
-		interval := time.Duration(*settings.ItemDropIntervalSec) * time.Second
-		kinds := slices.Clone(settings.ItemKinds)
-		if r.itemDropsOn() {
-			r.itemDrops.setKinds(kinds, interval)
-		} else {
-			previous := r.itemDrops
-			r.itemDrops = newItemDrops(kinds, interval, r.clock.Now())
-			if previous != nil {
-				r.itemDrops.last, r.itemDrops.item = previous.last, previous.item
-			}
-		}
-	}
 }

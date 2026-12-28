@@ -92,10 +92,9 @@ go of each jump and dash on the next step and presses a move key again when it i
 what decided an episode: in a win the agent's last kill, in a loss its last death, each an `arrow`,
 a `stomp` or, for a death, `other`. When one step reports several kills the step's order is unknown,
 and it counts as a stomp if any of them was one. **Cause `other`** is the cause of a death that no
-opponent is credited with, such as spikes, lava or the agent's own bomb: a step in which the agent's
+opponent is credited with, such as spikes or lava: a step in which the agent's
 deaths rise and no opponent's kills do (the environment passes the opponents' new kills as
-`new_opponent_kills`; without them a death is an `arrow` as before). A blast credited to an opponent
-stays an `arrow`. With several opponents, one opponent killing another in the step the agent dies in
+`new_opponent_kills`; without them a death is an `arrow` as before). With several opponents, one opponent killing another in the step the agent dies in
 the lava makes that death an `arrow`. The outcome rules do not change: the agent's death is a loss
 whatever its cause, and an opponent death the agent did not cause, as on spikes, is a draw in 1v1. A
 `trade` is an episode in which the agent and the opponent died in the same step. A one-life trade is

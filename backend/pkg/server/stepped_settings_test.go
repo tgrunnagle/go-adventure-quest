@@ -85,16 +85,11 @@ func statesOfType(states map[string]map[string]interface{}, objectType string) m
 func TestHandleCreateGame_SteppedSettings(t *testing.T) {
 	t.Parallel()
 
-	seed := int64(3)
 	tests := []struct {
 		name       string
 		req        CreateGameHTTPRequest
 		wantStatus int
 	}{
-		{name: "item drops in a training room that is not stepped", req: CreateGameHTTPRequest{TrainingMode: true, ItemDrops: true}, wantStatus: http.StatusBadRequest},
-		{name: "item drops with a seed in a live room", req: CreateGameHTTPRequest{Seed: &seed, ItemDrops: true}, wantStatus: http.StatusBadRequest},
-		{name: "item drops with a seed in a stepped room", req: CreateGameHTTPRequest{TrainingMode: true, Stepped: true, Seed: &seed, ItemDrops: true, ItemKinds: []string{constants.ItemKindBomb}, ItemDropIntervalSec: 2}, wantStatus: http.StatusOK},
-		{name: "item drops without a seed in a stepped room", req: CreateGameHTTPRequest{TrainingMode: true, Stepped: true, ItemDrops: true}, wantStatus: http.StatusOK},
 		{name: "a match-only feature off in a stepped room", req: CreateGameHTTPRequest{TrainingMode: true, Stepped: true, DisabledFeatures: []string{FeatureAwards}}, wantStatus: http.StatusBadRequest},
 		{name: "spikes off in a stepped room", req: CreateGameHTTPRequest{TrainingMode: true, Stepped: true, DisabledFeatures: []string{FeatureSpikes}}, wantStatus: http.StatusOK},
 		{name: "every hazard off in a stepped room", req: CreateGameHTTPRequest{TrainingMode: true, Stepped: true, DisabledFeatures: []string{FeatureJumpPads, FeatureSpikes, FeatureCrumblingPlatforms}}, wantStatus: http.StatusOK},
@@ -126,54 +121,6 @@ func TestHandleCreateGame_SteppedSettings(t *testing.T) {
 				t.Errorf("response %+v, want success %v with an error when refused", resp, tt.wantStatus == http.StatusOK)
 			}
 		})
-	}
-}
-
-// itemSighting is an item as a step response shows it first, with the sim time since the reset.
-type itemSighting struct {
-	kind    string
-	x, y    float64
-	afterMs int64
-}
-
-// firstItem steps the room 4 ticks at a time from its reset, whose sim time is resetMs, until a
-// step response has an item, for at most limit, and returns how it shows the item.
-func firstItem(t *testing.T, r soloStepped, resetMs int64, limit time.Duration) itemSighting {
-	t.Helper()
-	for range ticksOf(limit) / 4 {
-		result := r.step(t, 4)
-		for _, state := range statesOfType(result.ObjectStates, constants.ObjectTypeItem) {
-			return itemSighting{
-				kind:    state[constants.StateKind].(string),
-				x:       state[constants.StateX].(float64),
-				y:       state[constants.StateY].(float64),
-				afterMs: *result.SimTimeMs - resetMs,
-			}
-		}
-	}
-	t.Fatalf("no item in a step response within %v of the reset", limit)
-	return itemSighting{}
-}
-
-func TestHandleTrainingStep_ItemDrops_SeededAndRepeatable(t *testing.T) {
-	t.Parallel()
-
-	s := newSteppedServer(t)
-	seed := int64(11)
-	sightings := make([]itemSighting, 2)
-	for i := range sightings {
-		r := newSoloStepped(t, s, CreateGameHTTPRequest{Seed: &seed, ItemDrops: true, ItemDropIntervalSec: 2})
-		reset := r.reset(t, &seed)
-		if items := statesOfType(reset.ObjectStates, constants.ObjectTypeItem); len(items) != 0 {
-			t.Fatalf("room %d: the reset step has items %v, want none", i, items)
-		}
-		sightings[i] = firstItem(t, r, *reset.SimTimeMs, 2*time.Second)
-	}
-	if sightings[0].afterMs > 2000 {
-		t.Errorf("the first item appeared %d ms after the reset, want within 2000", sightings[0].afterMs)
-	}
-	if sightings[0] != sightings[1] {
-		t.Errorf("two rooms with the same seed and actions show %+v and %+v, want the same item at the same place and time", sightings[0], sightings[1])
 	}
 }
 
@@ -279,47 +226,15 @@ func TestHandleTrainingStep_SuddenDeath_LavaAfterEachReset(t *testing.T) {
 	})
 }
 
-func TestHandleTrainingStep_SuddenDeath_NoItemsDuringLava(t *testing.T) {
-	t.Parallel()
-
-	s := newSteppedServer(t)
-	delay := 5
-	r := newSoloStepped(t, s, CreateGameHTTPRequest{
-		MapType: "foundry", SuddenDeath: true, LavaDelaySec: &delay,
-		ItemDrops: true, ItemKinds: []string{constants.ItemKindLowGravity}, ItemDropIntervalSec: 2,
-	})
-	id := r.created.PlayerID
-	for episode := range 2 {
-		reset := r.reset(t, nil)
-		// Before the lava rises the first item drops
-		item := firstItem(t, r, *reset.SimTimeMs, 2*time.Second)
-
-		// The player takes it once the lava has begun to rise, and no other drops in the episode,
-		// though one would be due 2 s later
-		r.step(t, ticksOf(6*time.Second)-ticksOf(time.Duration(item.afterMs)*time.Millisecond))
-		placePlayer(r.room, roomPlayer(t, r.room, id), item.x, item.y)
-		result := r.step(t, 1)
-		if items := statesOfType(result.ObjectStates, constants.ObjectTypeItem); len(items) != 0 {
-			t.Fatalf("episode %d: the item is still there after the player went to it: %v", episode, items)
-		}
-		for range ticksOf(14*time.Second) / 10 {
-			result = r.step(t, 10)
-			if items := statesOfType(result.ObjectStates, constants.ObjectTypeItem); len(items) != 0 {
-				t.Fatalf("episode %d: an item %v appeared %d ms after the reset, while the lava rises", episode, items, *result.SimTimeMs-*reset.SimTimeMs)
-			}
-		}
-	}
-}
-
 func TestFullUpdate_SteppedRoom_NoSettings(t *testing.T) {
 	t.Parallel()
 
 	s := newSteppedServer(t)
-	r := newSoloStepped(t, s, CreateGameHTTPRequest{ItemDrops: true, SuddenDeath: true, DisabledFeatures: []string{FeatureSpikes}})
+	r := newSoloStepped(t, s, CreateGameHTTPRequest{SuddenDeath: true, DisabledFeatures: []string{FeatureSpikes}})
 	r.room.simLock.Lock()
 	settings := r.room.settings
 	r.room.simLock.Unlock()
-	if settings == nil || !settings.ItemDrops || !settings.SuddenDeath {
+	if settings == nil || !settings.SuddenDeath {
 		t.Fatalf("the stepped room keeps settings %+v, want those it was created with", settings)
 	}
 	if update := fullUpdate(r.room); update.Settings != nil {

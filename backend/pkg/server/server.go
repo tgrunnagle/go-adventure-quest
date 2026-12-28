@@ -319,14 +319,6 @@ func (s *Server) handleConnection(conn *Connection) {
 			}
 			s.handleSetSpectator(conn, req)
 
-		case "ItemVote":
-			var req types.ItemVoteRequest
-			if err := json.Unmarshal(msg.Payload, &req); err != nil {
-				log.Printf("Error unmarshalling ItemVote payload: %v", err)
-				continue
-			}
-			s.handleItemVote(conn, req)
-
 		case "ExitGame":
 			var req types.ExitGameRequest
 			if err := json.Unmarshal(msg.Payload, &req); err != nil {
@@ -501,8 +493,7 @@ func (s *Server) processGameUpdateQueue() {
 	}()
 }
 
-// sendGameUpdate sends the game state update to all connections to the room, to each as its
-// player may see it
+// sendGameUpdate sends the game state update to all connections to the room
 func (s *Server) sendGameUpdate(update GameUpdateQueueItem) error {
 	room, exists := s.roomManager.GetGameRoom(update.RoomID)
 	if !exists {
@@ -533,27 +524,17 @@ func (s *Server) sendGameUpdate(update GameUpdateQueueItem) error {
 	// If this is a training game with accelerated tick rate, check if we should throttle spectator updates
 	shouldThrottle := room.ShouldThrottleSpectatorUpdate()
 
-	// Recipients with the same view share its payload
-	payloads := make(map[*types.GameUpdate]json.RawMessage)
-	othersView := updateMessage.For("")
+	payload, err := json.Marshal(updateMessage)
+	if err != nil {
+		// Marshalling fails on a state with a NaN, a known issue. Drop such an update
+		log.Printf("sendGameUpdate:Error marshalling GameState: %v. %v", err, updateMessage)
+		return nil
+	}
 	for _, to := range recipients {
-		isSpectator := room.isSpectator(to.playerID)
 		// For training games, skip this update for spectators due to throttling, to
 		// maintain a viewable frame rate
-		if shouldThrottle && isSpectator {
+		if shouldThrottle && room.isSpectator(to.playerID) {
 			continue
-		}
-
-		view := viewOf(updateMessage, othersView, to.playerID, isSpectator)
-		payload, isMarshalled := payloads[view]
-		if !isMarshalled {
-			var err error
-			if payload, err = json.Marshal(view); err != nil {
-				// Marshalling fails on a state with a NaN, a known issue. Drop such an update
-				log.Printf("sendGameUpdate:Error marshalling GameState: %v. %v", err, view)
-				return nil
-			}
-			payloads[view] = payload
 		}
 
 		go func() {
@@ -563,19 +544,6 @@ func (s *Server) sendGameUpdate(update GameUpdateQueueItem) error {
 	}
 
 	return nil
-}
-
-// viewOf returns what a recipient gets of an update: a spectator the truth, a cloaked player the
-// truth about itself, and everybody else othersView, which is the update for a player that is not
-// cloaked. All three are the update itself while nobody is cloaked.
-func viewOf(update, othersView *types.GameUpdate, playerID string, isSpectator bool) *types.GameUpdate {
-	if isSpectator {
-		return update
-	}
-	if _, isCloaked := update.Cloaked[playerID]; isCloaked {
-		return update.For(playerID)
-	}
-	return othersView
 }
 
 // writeToRoomConnection writes a message about a room to one of its connections. Callers

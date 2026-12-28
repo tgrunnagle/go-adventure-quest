@@ -51,15 +51,13 @@ class RewardConfig:
         teammate_kill_reward: Reward for each kill of the agent's teammate, by
             arrow or stomp, in a room with teams. It is not the agent's kill.
             The environment adds it. Default: 0.0
-        item_pickup_reward: Reward for each item the agent takes, a hot potato
-            excepted. Default: 0.0
         arrows_held_reward: Reward for each of the first arrows_held_cap arrows the
             agent holds: paid when it gains one, by a pickup or a catch, and taken
             back when it loses one. Default: 0.0
         arrows_held_cap: How many arrows held count. At least 1. Default: 2
-        self_landing_penalty: Penalty (negative value) for each ordinary arrow of
-            the agent that lands near it, and nearer to it than to any living
-            opponent. Default: 0.0
+        self_landing_penalty: Penalty (negative value) for each arrow of the agent
+            that lands near it, and nearer to it than to any living opponent.
+            Default: 0.0
         self_landing_radius_px: How near that is, in px. Above 0. Default: 60.0
     """
 
@@ -69,7 +67,6 @@ class RewardConfig:
     stomp_kill_reward: float | None = None
     win_reward: float = 0.0
     teammate_kill_reward: float = 0.0
-    item_pickup_reward: float = 0.0
     arrows_held_reward: float = 0.0
     arrows_held_cap: int = DEFAULT_ARROWS_HELD_CAP
     self_landing_penalty: float = 0.0
@@ -151,7 +148,6 @@ class StandardRewardFunction:
     - Kill deltas: +kill_reward for each new kill, or +stomp_kill_reward for a
       stomp when it is set
     - Death deltas: +death_penalty (negative) for each new death
-    - Item pickup deltas: +item_pickup_reward for each new one
     - Arrows held: +arrows_held_reward for each arrow gained up to arrows_held_cap,
       and the same taken back for each one lost. Shooting an arrow and picking it up
       cancel out, and the new arrows of a respawn earn nothing, so an episode that
@@ -181,7 +177,6 @@ class StandardRewardFunction:
         self._prev_kills: int = 0
         self._prev_deaths: int = 0
         self._prev_stomp_kills: int = 0
-        self._prev_item_pickups: int = 0
         # What the arrows-held reward counts from, or None until the player is known
         # to hold some number of arrows in its current life
         self._prev_arrows_held: int | None = None
@@ -201,12 +196,10 @@ class StandardRewardFunction:
             self._prev_kills = initial_stats.kills
             self._prev_deaths = initial_stats.deaths
             self._prev_stomp_kills = initial_stats.stomp_kills
-            self._prev_item_pickups = initial_stats.item_pickups
         else:
             self._prev_kills = 0
             self._prev_deaths = 0
             self._prev_stomp_kills = 0
-            self._prev_item_pickups = 0
 
     def calculate(
         self,
@@ -220,7 +213,6 @@ class StandardRewardFunction:
             reward = (arrow_kill_delta * kill_reward) +
                      (stomp_kill_delta * stomp_kill_reward) +
                      (death_delta * death_penalty) +
-                     (item_pickup_delta * item_pickup_reward) +
                      (arrows_held_delta * arrows_held_reward) +
                      (self_landings * self_landing_penalty) +
                      timestep_penalty
@@ -232,8 +224,8 @@ class StandardRewardFunction:
             self_landings: The player's arrows that landed near it in the step.
 
         Returns:
-            Reward value for this step. If stats are unavailable, no kill,
-            death or pickup is counted.
+            Reward value for this step. If stats are unavailable, no kill or
+            death is counted.
         """
         reward = 0.0
         died = False
@@ -259,15 +251,10 @@ class StandardRewardFunction:
             reward += death_diff * self.config.death_penalty
             died = death_diff > 0
 
-            # Reward for item pickups (delta-based)
-            item_diff = current_stats.item_pickups - self._prev_item_pickups
-            reward += item_diff * self.config.item_pickup_reward
-
             # Update tracking for next step
             self._prev_kills = current_kills
             self._prev_deaths = current_deaths
             self._prev_stomp_kills = current_stats.stomp_kills
-            self._prev_item_pickups = current_stats.item_pickups
 
         reward += self._arrows_held_delta(arrows_held, died) * (
             self.config.arrows_held_reward

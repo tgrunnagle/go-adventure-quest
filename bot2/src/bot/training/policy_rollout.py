@@ -3,14 +3,13 @@
 Used by the orchestrator's periodic evaluation and by `bot model evaluate`.
 Episode results come from the `infos[i]["episode"]` entry the stepped
 environment writes when an episode ends (return, length, kills, deaths,
-outcome and its cause, trade, catches, shots, dashes, arrow and item pickups, and scenario).
+outcome and its cause, trade, catches, shots, dashes, arrow pickups, and scenario).
 The win rate is reported with a 95% Wilson score interval.
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -87,11 +86,6 @@ class Policy(Protocol):
     ) -> tuple[np.ndarray, Any]: ...
 
 
-DecisionHook = Callable[[Any, np.ndarray], None]
-"""Called before each decision with every env's observation, and whether each env
-is still playing an episode that counts."""
-
-
 @dataclass
 class PolicyEvaluation:
     """Per-episode results of a policy rollout.
@@ -111,7 +105,6 @@ class PolicyEvaluation:
         shots: Arrows the agent shot in each episode
         dashes: Dashes the agent started in each episode
         arrow_pickups: Arrows the agent picked up in each episode
-        item_pickups: Items the agent took in each episode, hot potatoes excepted
         scenarios: The map and switches each episode was played with, as
             `Scenario.as_info` writes them (None when the env did not report one)
     """
@@ -127,7 +120,6 @@ class PolicyEvaluation:
     shots: list[int] = field(default_factory=list)
     dashes: list[int] = field(default_factory=list)
     arrow_pickups: list[int] = field(default_factory=list)
-    item_pickups: list[int] = field(default_factory=list)
     scenarios: list[dict[str, Any] | None] = field(default_factory=list)
 
     @property
@@ -182,7 +174,6 @@ class PolicyEvaluation:
             avg_shots=sum(self.shots) / episodes,
             avg_dashes=sum(self.dashes) / episodes,
             avg_arrow_pickups=sum(self.arrow_pickups) / episodes,
-            avg_item_pickups=sum(self.item_pickups) / episodes,
         )
 
     def summary(self) -> dict[str, float]:
@@ -236,7 +227,6 @@ def run_policy_episodes(
     env: VecEnv,
     episodes: int,
     deterministic: bool = False,
-    on_decision: DecisionHook | None = None,
 ) -> PolicyEvaluation:
     """Play `episodes` whole episodes with a policy, from a fresh reset.
 
@@ -251,8 +241,6 @@ def run_policy_episodes(
         episodes: Episodes to complete
         deterministic: Take the policy's most likely action instead of
             sampling one
-        on_decision: Called before each decision. An env that has played its
-            share plays on until the others have, and is marked as not counting
 
     Returns:
         The results of the counted episodes, in the order they ended
@@ -266,8 +254,6 @@ def run_policy_episodes(
     result = PolicyEvaluation()
     observations = env.reset()
     while result.episodes < episodes:
-        if on_decision is not None:
-            on_decision(observations, np.less(counted, quotas))
         actions, _ = policy.predict(observations, deterministic=deterministic)
         observations, _, dones, infos = env.step(actions)
         for i, (done, info) in enumerate(zip(dones, infos, strict=True)):
@@ -287,6 +273,5 @@ def run_policy_episodes(
             result.shots.append(int(episode.get("shots", 0)))
             result.dashes.append(int(episode.get("dashes", 0)))
             result.arrow_pickups.append(int(episode.get("arrow_pickups", 0)))
-            result.item_pickups.append(int(episode.get("item_pickups", 0)))
             result.scenarios.append(episode.get("scenario"))
     return result

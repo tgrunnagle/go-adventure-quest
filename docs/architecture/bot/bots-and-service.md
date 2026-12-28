@@ -45,8 +45,8 @@ rooms itself (below).
 **Key endpoints:** `/api/createGame`, `/api/joinGame`, `/api/rooms/{id}/state`,
 `/api/rooms/{id}/players/{pid}/action`. The stepped environment calls `/api/createGame`,
 `/api/joinGame` and `/api/training/step` itself, with one synchronous `httpx.Client`. In REST mode
-`get_game_state()` polls `/api/rooms/{id}/state`, which carries no `trainingComplete`, `roomEffects`
-or `lava`, so such a state is never over and has no low gravity or lava.
+`get_game_state()` polls `/api/rooms/{id}/state`, which carries no `trainingComplete` or `lava`,
+so such a state is never over and has no lava.
 
 ---
 

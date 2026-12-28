@@ -10,9 +10,7 @@ import (
 // GetExtrapolatedPosition returns the position and velocity of p at now, a reading of
 // the room's sim clock, extrapolated from p's last location update. It is for arrows: a
 // player moves under its own gravity and dashes, see PlayerGameObject.moveTo.
-// effects, which may be nil, set the gravity: where it changes on the way, the move is split
-// there, and each part goes by the velocity at its start.
-func GetExtrapolatedPosition(p GameObject, now time.Time, effects *RoomEffects) (float64, float64, float64, float64, error) {
+func GetExtrapolatedPosition(p GameObject, now time.Time) (float64, float64, float64, float64, error) {
 	lastUpdateTime, exists := p.GetStateValue(constants.StateLastLocUpdateTime)
 	if !exists {
 		return 0.0, 0.0, 0.0, 0.0, errors.New("missing lastLocUpdateTime state")
@@ -44,12 +42,10 @@ func GetExtrapolatedPosition(p GameObject, now time.Time, effects *RoomEffects) 
 		maxSpeed = constants.ArrowMaxVelocityMetersPerSec * constants.PxPerMeter
 	}
 
-	nextX, nextY, nextDy := x.(float64), y.(float64), dy.(float64)
-	for _, phase := range effects.gravityPhases(lastUpdateTime.(time.Time), now) {
-		nextX += dx.(float64) * phase.seconds
-		nextY += nextDy * phase.seconds
-		nextDy = capVelocity(nextDy+phase.seconds*gravity*phase.ratio, maxSpeed)
-	}
+	elapsedSec := now.Sub(lastUpdateTime.(time.Time)).Seconds()
+	nextX := x.(float64) + dx.(float64)*elapsedSec
+	nextY := y.(float64) + dy.(float64)*elapsedSec
+	nextDy := capVelocity(dy.(float64)+elapsedSec*gravity, maxSpeed)
 	nextDx := capVelocity(dx.(float64), maxSpeed)
 	return nextX, nextY, nextDx, nextDy, nil
 }

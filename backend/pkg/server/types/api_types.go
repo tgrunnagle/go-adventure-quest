@@ -2,10 +2,7 @@ package types
 
 import (
 	"encoding/json"
-	"go-ws-server/pkg/server/constants"
 	"go-ws-server/pkg/server/game_objects"
-	"maps"
-	"slices"
 )
 
 // Message represents a WebSocket message
@@ -41,11 +38,6 @@ type ClientStateRequest struct {
 	Direction float64 `json:"dir"` // Direction in radians
 }
 
-// ItemVoteRequest is the vote of a dead player on the kind of the next item
-type ItemVoteRequest struct {
-	Kind string `json:"kind"` // One of the candidates of the vote
-}
-
 // SetSpectatorRequest asks for the role of its sender
 type SetSpectatorRequest struct {
 	// IsSpectator is true to spectate and false to play. Without it, nil, the request asks for
@@ -63,8 +55,6 @@ type PlayerClickRequest struct {
 type GameUpdateEvent struct {
 	Type game_objects.EventType `json:"type"`
 	Data map[string]interface{} `json:"data"`
-	// PlayerPositions says which positions in Data are those of players. See GameUpdate.For
-	PlayerPositions []game_objects.PlayerPosition `json:"-"`
 }
 
 type GameUpdate struct {
@@ -85,14 +75,6 @@ type GameUpdate struct {
 	// MapTheme is the theme of the map the states were read on, the art to draw it with. Every
 	// full update has it, so that it changes with the blocks; other updates leave it out
 	MapTheme string `json:"mapTheme,omitempty"`
-	// RoomEffects are the effects of room items that act on everyone in the room, each kind
-	// with the sim time in milliseconds, in the unit of SimTimeMs, at which it ends. Every
-	// update has them, so that a player who joins sees them; it is left out when none acts
-	RoomEffects map[string]float64 `json:"roomEffects,omitempty"`
-	// Cloaked is what the other players get in place of the state of each cloaked player, by
-	// its ID. The rest of the update is the truth, for spectators only: send a player what For
-	// returns
-	Cloaked map[string]map[string]interface{} `json:"-"`
 	// GameMasterID is the ID of the player or spectator who may manage the room's bots. Every full
 	// update has it, and leaves it out while the room has none; other updates always leave it out
 	GameMasterID string `json:"gameMasterId,omitempty"`
@@ -119,12 +101,7 @@ type RoomSettings struct {
 	MapRotation bool `json:"mapRotation"`
 	SuddenDeath bool `json:"suddenDeath"`
 	// Teams is there only in a match room with teams
-	Teams     bool `json:"teams,omitempty"`
-	ItemDrops bool `json:"itemDrops"`
-	// ItemKinds are the kinds that drop, only when the room was limited to some of them
-	ItemKinds []string `json:"itemKinds,omitempty"`
-	// ItemDropIntervalSec is 0 for the default wait, and left out without item drops
-	ItemDropIntervalSec *int `json:"itemDropIntervalSec,omitempty"`
+	Teams bool `json:"teams,omitempty"`
 	// DisabledFeatures are the optional features that are off, sorted, and left out when none is
 	DisabledFeatures []string `json:"disabledFeatures,omitempty"`
 	// MapType is a map the game master chooses, as mapType on POST /api/createGame names it: a
@@ -132,68 +109,6 @@ type RoomSettings struct {
 	// without it keeps the map. Only a change of settings and pendingSettings, for a map that waits
 	// for the next round, have it
 	MapType string `json:"mapType,omitempty"`
-}
-
-// For returns the update as a player may see it: every other player that is cloaked has the
-// state from Cloaked, and is at that place in the events too. The events that only tell what
-// such a player does are left out. It does not change u, which it returns itself if nobody else
-// is cloaked.
-func (u *GameUpdate) For(playerID string) *GameUpdate {
-	hidden := maps.Clone(u.Cloaked)
-	delete(hidden, playerID)
-	if len(hidden) == 0 {
-		return u
-	}
-	view := *u
-	view.ObjectStates = HideCloaked(u.ObjectStates, hidden)
-	view.Events = slices.DeleteFunc(slices.Clone(u.Events), func(event GameUpdateEvent) bool {
-		return event.tellsActionOf(hidden)
-	})
-	for i, event := range view.Events {
-		view.Events[i].Data = event.hide(hidden)
-	}
-	return &view
-}
-
-// HideCloaked returns states with those of the players in hidden replaced by the ones there.
-func HideCloaked(states, hidden map[string]map[string]interface{}) map[string]map[string]interface{} {
-	view := maps.Clone(states)
-	for id, state := range hidden {
-		// An update need not name every player, and has nil for one that left
-		if view[id] != nil {
-			view[id] = state
-		}
-	}
-	return view
-}
-
-// tellsActionOf reports whether all that the event says is what a player in hidden does: that it
-// caught an arrow, ran into a block, or was thrown up by a jump pad.
-func (e GameUpdateEvent) tellsActionOf(hidden map[string]map[string]interface{}) bool {
-	switch e.Type {
-	case game_objects.EventArrowCaught, game_objects.EventObjectCollision, game_objects.EventJumpPadUsed:
-	default:
-		return false
-	}
-	return slices.ContainsFunc(e.PlayerPositions, func(position game_objects.PlayerPosition) bool {
-		_, isHidden := hidden[position.PlayerID]
-		return isHidden
-	})
-}
-
-// hide returns the event's data with each position of a player in hidden replaced by the one in
-// its state there.
-func (e GameUpdateEvent) hide(hidden map[string]map[string]interface{}) map[string]interface{} {
-	data := maps.Clone(e.Data)
-	for _, position := range e.PlayerPositions {
-		state, isHidden := hidden[position.PlayerID]
-		if _, exists := data[position.XKey]; !isHidden || !exists {
-			continue
-		}
-		data[position.XKey] = state[constants.StateX]
-		data[position.YKey] = state[constants.StateY]
-	}
-	return data
 }
 
 // MatchPhase says what a match room is doing
@@ -235,16 +150,6 @@ type MatchStateInfo struct {
 	Awards []MatchAward `json:"awards,omitempty"`
 	// Lava is how the lava rises in this round, while playing in a room with sudden death
 	Lava *LavaInfo `json:"lava,omitempty"`
-	// ItemVote is the vote of the dead players on the kind of the next item, while one is open
-	ItemVote *ItemVoteInfo `json:"itemVote,omitempty"`
-}
-
-// ItemVoteInfo is the vote of the dead players on the kind of the next item
-type ItemVoteInfo struct {
-	// Kinds are the candidates, the kinds the vote is about
-	Kinds []string `json:"kinds"`
-	// EndMs is the sim time at which the item is due, in the unit of SimTimeMs
-	EndMs int64 `json:"endMs"`
 }
 
 // The kinds of award, in the order an update lists them

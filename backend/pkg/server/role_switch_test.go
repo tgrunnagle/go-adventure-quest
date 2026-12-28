@@ -168,22 +168,6 @@ func TestSetSpectator_KeepsPlaceDropsVote(t *testing.T) {
 		}
 	})
 
-	t.Run("its item vote does not count", func(t *testing.T) {
-		t.Parallel()
-		v := newVoteTest(t)
-		candidates := v.candidates()
-		v.vote("ghost1", candidates[0])
-		if votes := v.room.itemDrops.votes; len(votes) != 1 {
-			t.Fatalf("votes %v, want that of ghost1", votes)
-		}
-		v.setRole("ghost1", true)
-		if votes := v.room.itemDrops.votes; len(votes) != 0 {
-			t.Errorf("votes %v after the switch, want none", votes)
-		}
-		if v.room.castItemVote("ghost1", candidates[0]) {
-			t.Error("a spectator voted")
-		}
-	})
 }
 
 func TestSetSpectator_BackToPlayer(t *testing.T) {
@@ -535,7 +519,7 @@ func TestSetSpectator_Concurrent(t *testing.T) {
 	t.Parallel()
 	for run := range 5 {
 		st := newSIEMTest(t)
-		opts := []RoomOption{WithRounds(2), WithItemDrops(), withWallClock(newWallClock().Now)}
+		opts := []RoomOption{WithRounds(2), withWallClock(newWallClock().Now)}
 		if run%2 == 1 {
 			opts = append(opts, WithTeams())
 		}

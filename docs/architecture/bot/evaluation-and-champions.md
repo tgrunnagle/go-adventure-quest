@@ -40,9 +40,9 @@ does. Its own terms:
 
 **The pipeline config** (`PipelineConfig`, read with `yaml.safe_load` and validated by Pydantic with
 `extra="forbid"`, `load_pipeline_config`) holds `recipe_version` (required, an integer from 1; see
-"The recipe" below), `difficulties` (the difficulties a run may train,
-each a `name`, `easy`, `medium` or `hard`, its `decision_steps`, optional `gate` values laid
-over the pipeline's gate for it only, and optional `start_models`), `champions_per_lineage` (default 5), `budget_decisions`
+"The recipe" below), `difficulties` (the difficulties a run may train, each a `name`, `easy`,
+`medium` or `hard`, its `decision_steps`, optional `gate` values laid over the pipeline's gate for
+it only, and optional `start_models`), `champions_per_lineage` (default 5), `budget_decisions`
 (default 30,000,000), `seed` (default 0; a run's seed is `seed + 1000 × i + champion`, where `i` is
 its difficulty's place in `easy`, `medium`, `hard`, whatever the config lists, so for a config
 listing all three in that order it is 1,000 per difficulty before its own), `scenarios` (a
@@ -50,29 +50,25 @@ listing all three in that order it is 1,000 per difficulty before its own), `sce
 every gate draw), `gate` (the `GateConfig` defaults, without `scenarios`) and `challenger`, the
 template of every run's lineup spec: a lineup spec without the fields the pipeline sets
 (`init_model_id`, `lineups`, `seed`, `gate`, `decision_steps`, `planned_steps`, `stop_step`,
-`scenarios`, `recipe` and the fixed room settings `scenarios` replaces), whose `network` is champion 0's new network.
-An unknown key, a difficulty outside the three, a difficulty listed twice, a `4 × decision_steps`
-above 50, a gate override that does not make a gate config, a template field the pipeline sets, or a
-template that does not make a valid spec for champion 0 or a later champion is refused with
-`PipelineConfigError`, naming the file and the field, before any room is created. The config is
-validated whole, so one file serves the runs of every difficulty it lists. `--difficulty` (required:
-`easy`, `medium` or `hard`) names the run's difficulty; one the config does not list is refused
-before `--out` is touched, naming it and the config file, and the script exits 2.
+`scenarios`, `recipe` and the fixed room settings `scenarios` replaces), whose `network` is champion
+0's new network. An unknown key, a difficulty outside the three, a difficulty listed twice, a `4 ×
+decision_steps` above 50, a gate override that does not make a gate config, a template field the
+pipeline sets, or a template that does not make a valid spec for champion 0 or a later champion is
+refused with `PipelineConfigError`, naming the file and the field, before any room is created. The
+config is validated whole, so one file serves the runs of every difficulty it lists. `--difficulty`
+(required: `easy`, `medium` or `hard`) names the run's difficulty; one the config does not list is
+refused before `--out` is touched, naming it and the config file, and the script exits 2.
 [bot2/config/pipeline.yaml](../../../bot2/config/pipeline.yaml) is the maintainer's pipeline: easy
 at 6 decision steps (480 ms), medium at 3 (240 ms) and hard at 1 (80 ms).
 [bot2/config/mechanics.yaml](../../../bot2/config/mechanics.yaml) trains one lineage of three
 champions, the shipped easy, medium and hard bots, at 1 decision step (80 ms), with a budget of
-200,000,000 decisions for champion 0 and 80,000,000 for the others. Champion 0 is a new `slots` network that starts by
-[imitation](lineups.md#lineup-trainer-traininglineups), and the gate has `combinations` and a
-`rule_based` threshold in its `kill_target` block. It has `recipe_version` 3 and `pipeline.yaml` 2.
-Both have a `kill_target` block (first to 5 kills, at most 120 s) whose [reward](gym.md#reward-function-gymrewardpy) pays for items and arrows held and charges
-time and self-landings, `item_drop_interval_sec: 3`, and a kill-target cell in the gate. A match
-stalled to its limit returns less than one lost 4 to 5 in half the time.
-
-**The gate keeps the server's item timing.** `item_drop_interval_sec` is a field of the challenger's
-template, not of `GateConfig`: the challenger's rooms with items drop one every 3 s, so it meets many
-more of them, while the gate's rooms ask for no interval and keep the server's 10 s. The gate judges
-a model on the matches it will play live.
+200,000,000 decisions for champion 0 and 80,000,000 for the others. Champion 0 is a new `slots`
+network that starts by [imitation](lineups.md#lineup-trainer-traininglineups), and the gate has
+`combinations` and a `rule_based` threshold in its `kill_target` block. It has `recipe_version` 4
+and `pipeline.yaml` 3. Both have a `kill_target` block (first to 5 kills, at most 120 s) whose
+[reward](gym.md#reward-function-gymrewardpy) pays for arrows held and charges time and
+self-landings, and a kill-target cell in the gate. A match stalled to its limit returns less than
+one lost 4 to 5 in half the time.
 
 **Start models.** A difficulty's `start_models` are shipped models (IDs in `bot2/models/`), oldest
 first, that begin its lineage: they are copied into the champions registry as champions 0, 1 and so
@@ -230,8 +226,8 @@ losses, draws, the win rate and the decisive win rate with their 95% Wilson inte
 counts, the share of the episodes each cause decided (`Cause Shares`: arrow, stomp and other; draws
 and wins without a kill have none), kills, deaths, K/D ratio and rewards.
 `--config <training config>` creates the rooms with that config's room settings, so a model is
-evaluated on the maps, items and hazards it trained on; without it the rooms play the default map
-with none. It records nothing in the registry, whatever the opponent.
+evaluated on the maps, lava and hazards it trained on; without it the rooms play the default map,
+which has neither. It records nothing in the registry, whatever the opponent.
 
 `bot model hiding-test <id>` says which parts of its observation a model uses, by playing it against
 itself with one input group hidden at a time: see [Hiding test](hiding-test.md).
@@ -242,7 +238,7 @@ these: see [Champion gate](champion-gate.md).
 **Play counts** (`PlayCounts`) say how the episodes were decided and what the agent did in them:
 wins by arrow, by stomp and, in free-for-alls, without a kill (which sum to the wins), losses by
 arrow, by stomp and by other (which sum to the losses; `losses_by_other` is 0 in metadata written
-before it), trades, and the agent's catches, shots, dashes, and arrow and item pickups per episode
+before it), trades, and the agent's catches, shots, dashes and arrow pickups per episode
 (the pickups are 0 in metadata written before them). They tell a policy that
 wins by shooting from one that wins by falling on its opponent.
 

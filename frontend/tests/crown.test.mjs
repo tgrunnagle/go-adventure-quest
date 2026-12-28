@@ -14,7 +14,7 @@ const loadSheets = (...sheets) => sheets.forEach(sheet => { sprites.images[sheet
 beforeEach(() => {
     sprites.images = {};
     sprites.reset();
-    loadSheets('player', 'items', 'crown');
+    loadSheets('player', 'archery', 'crown');
 });
 
 // Ann and Bob stand apart, at the height of PLAYER_Y. Ann is the current player
@@ -102,12 +102,6 @@ test('who wears the crown', () => {
     assert.deepEqual(crownsDrawn(managerWith(matchState(1, 1))), [], 'a tie');
     assert.deepEqual(crownsDrawn(managerWith(matchState(0, 0))), [], 'no wins');
     assert.deepEqual(crownsDrawn(managerWith(undefined)), [], 'free play');
-
-    // A cloak hides Bob from Ann: the score still crowns him, but nothing shows where he is
-    const hidden = { clk: true, llut: 'shimmer', fx: { cloak: 6000 } };
-    const crowns = crownsDrawn(managerWith(matchState(0, 2), {}, hidden));
-    assert.equal(crowns.length, 1);
-    assert.ok(crowns[0].y < 100, 'only the one in the score');
 });
 
 test('the crown is a plain shape until its sheet loads', () => {
@@ -157,14 +151,13 @@ test('a team wears the crown', () => {
     assert.deepEqual(crownsDrawn(manager), [], 'nobody leads a tie');
 });
 
-test('a full update without match, as after a switch to free play, takes the score, the crowns, the lava, the countdown and the vote away', () => {
+test('a full update without match, as after a switch to free play, takes the score, the crowns, the lava and the countdown away', () => {
     const lava = { startMs: 0, endMs: 20_000, fromY: 640, toY: -40 };
     const manager = managerWith({ ...matchState(2, 1, 'countdown'), countdownEndMs: 2_000 });
     manager.handleGameStateUpdate({ seq: 2, simTimeMs: 1_000, objectStates: {}, match: { ...matchState(2, 1, 'countdown'), countdownEndMs: 2_000 } });
     assert.notEqual(manager.countdown.simEndMs, null);
-    manager.handleGameStateUpdate({ seq: 3, simTimeMs: 2_500, objectStates: {}, match: { ...matchState(2, 1), lava, itemVote: { kinds: ['bomb', 'shield'], endMs: 5_000 } } });
+    manager.handleGameStateUpdate({ seq: 3, simTimeMs: 2_500, objectStates: {}, match: { ...matchState(2, 1), lava } });
     assert.notEqual(manager.lava.course, null);
-    assert.notEqual(manager.itemVote.kinds, null);
     assert.equal(crownsDrawn(manager).length, 2);
 
     // An older full update without match changes nothing, nor does one that is not full
@@ -176,7 +169,6 @@ test('a full update without match, as after a switch to free play, takes the sco
     assert.equal(manager.match, null);
     assert.equal(manager.lava.course, null);
     assert.equal(manager.countdown.simEndMs, null);
-    assert.equal(manager.itemVote.kinds, null);
     assert.deepEqual(crownsDrawn(manager), []);
 
     // A match that comes back is shown again

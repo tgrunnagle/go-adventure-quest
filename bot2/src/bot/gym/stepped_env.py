@@ -28,12 +28,12 @@ server step the episode ended on. `infos[i]["episode"]` holds the ended episode'
 return (`r`), length in server steps (`l`), kills, deaths, outcome (`win`, `loss` or
 `draw`, see `TerminationTracker.outcome`) and its cause (`arrow`, `stomp`, `other`
 for a death no opponent is credited with, or None for a draw or a free-for-all won
-without a kill), whether it was a trade, and the agent's catches, shots, dashes, arrow
-pickups and item pickups.
+without a kill), whether it was a trade, and the agent's catches, shots, dashes and
+arrow pickups.
 
 The rooms are created with the run's room settings (`RoomSettings`): room i plays
-the i-th of its maps, round-robin, for the whole run, with its item drops, sudden
-death and disabled features.
+the i-th of its maps, round-robin, for the whole run, with its sudden death and
+disabled features.
 
 With `scenarios` (`ScenarioSettings`) instead, the rooms draw their scenarios from
 a deck (`ScenarioDeck`), built from the maps' layouts (`GET /api/maps`) and dealt
@@ -42,7 +42,7 @@ created, and again after every `scenario_episodes` of its episodes: it is closed
 and created again with the new scenario in the auto-reset path, before the reset
 request. The new room continues the env's episode count, so its seeds do not
 repeat earlier episodes'. `infos[i]["episode"]["scenario"]` holds the map and the
-five switches each episode was played with.
+four switches each episode was played with.
 
 With `room_scenarios` instead of a deck, each room plays a list of scenarios given
 up front, one episode each, in order, and keeps its last one after the list ends.
@@ -61,10 +61,6 @@ ends, so no state shows the death, but the server has let go of its keys. The en
 reads the deaths from the player stats: it counts the agent's jump, dive and dash as
 released, and tells each opponent that listens (`DeathListener`) which of its players
 died, so a held one is pressed again at the player's next decision.
-
-Each player sees what the server would show it: the
-learner's observation and each opponent's input come from that player's view of
-the room, in which every other cloaked player is replaced by its hidden state.
 
 Errors stop the run. A step is not idempotent (replaying one advances the
 room twice), so a step request is sent exactly once and any failure, room
@@ -137,7 +133,6 @@ from bot.models import (
     CrumbleState,
     GameState,
     GetMapsResponse,
-    ItemState,
     JoinGameResponse,
     LavaInfo,
     PlayerState,
@@ -181,7 +176,6 @@ REQUIRED_PLAYER_STATS: tuple[str, ...] = (
     "arrowsShot",
     "dashes",
     "arrowPickups",
-    "itemPickups",
 )
 """Player stats every training step must report: the stomp kills behind an episode's
 cause, and the agent's action counts."""
@@ -413,9 +407,7 @@ class _Room:
     # not gone
     crumbles: dict[str, CrumbleState] = field(default_factory=dict)
     crumble_blocks: dict[str, BlockState] = field(default_factory=dict)
-    # The true state of the room, and the hidden state of each cloaked player
     state: GameState | None = None
-    cloaked: dict[str, PlayerState] = field(default_factory=dict)
     # What the control mapping starts from, and what the agent chose.
     previous_controls: Controls = field(default_factory=Controls)
     chosen_controls: Controls = field(default_factory=Controls)
@@ -494,8 +486,8 @@ class SteppedVecEnv(VecEnv):
                 takes the next card, with scenarios
             room_scenarios: Each room's scenarios, one episode each in order, in
                 place of a deck: room i plays room_scenarios[i] and keeps its last
-                scenario after it. scenarios, if given, gives their item and lava
-                settings; not allowed with map_type or room_settings other than
+                scenario after it. scenarios, if given, gives their lava delay;
+                not allowed with map_type or room_settings other than
                 the default ones
             max_episode_steps: Server steps before an episode is truncated, unless
                 termination_config sets its own limit
@@ -764,16 +756,13 @@ class SteppedVecEnv(VecEnv):
 
     def _opponent_events(self) -> list[list[list[BotAction]]]:
         """Every opponent's events for every room, one list per seat, each chosen
-        from that opponent's own view of its room; the teammate's last, if any."""
+        from the state of its room; the teammate's last, if any."""
         sim_times = [r.sim_time_ms for r in self._rooms]
         opponent_events: list[list[list[BotAction]]] = []
         for seat, opponent in enumerate(self._others):
             player_ids = [self._other_ids(r)[seat] for r in self._rooms]
-            views = [
-                self._view(room, player_id)
-                for room, player_id in zip(self._rooms, player_ids, strict=True)
-            ]
-            events = opponent(views, player_ids, sim_times)
+            states = [self._state(room) for room in self._rooms]
+            events = opponent(states, player_ids, sim_times)
             if len(events) != self.num_envs:
                 raise ValueError(
                     f"Opponent returned {len(events)} event lists for "
@@ -926,7 +915,6 @@ class SteppedVecEnv(VecEnv):
                 "shots": stats.arrows_shot if stats else 0,
                 "dashes": stats.dashes if stats else 0,
                 "arrow_pickups": stats.arrow_pickups if stats else 0,
-                "item_pickups": stats.item_pickups if stats else 0,
                 "scenario": room.scenario.as_info() if room.scenario else None,
             },
         }
@@ -1477,18 +1465,17 @@ class SteppedVecEnv(VecEnv):
     def _parse_state(
         self, room: _Room, result: dict[str, Any], *, reset: bool = False
     ) -> GameState:
-        """Build a room's true game state from a step result, and keep its cloaks.
+        """Build a room's game state from a step result.
 
-        A reset result carries the map's blocks, jump pads and spikes; later
-        results do not, so they are kept from the reset. Every result carries
-        the players, arrows, items and crumbling platforms: a crumbling platform
-        that is not gone is one of the state's blocks too, and one reported gone
-        is not until a result reports it back. The room effects and the lava are
-        those of the result, and the disabled features those the room was
-        created with, since a stepped room's results carry no settings. The players
-        are listed in join order: the response sorts them by their random IDs,
-        which would decide the order of two at the same distance in an
-        observation, so a seed would not repeat.
+        A reset result carries the map's blocks, jump pads and spikes; later results do
+        not, so they are kept from the reset. Every result carries the players, arrows
+        and crumbling platforms: a crumbling platform that is not gone is one of the
+        state's blocks too, and one reported gone is not until a result reports it back.
+        The lava is that of the result, and the disabled features those the room was
+        created with, since a stepped room's results carry no settings. The players are
+        listed in join order: the response sorts them by their random IDs, which would
+        decide the order of two at the same distance in an observation, so a seed would
+        not repeat.
 
         Raises:
             SteppedEnvError: If the agent, an opponent or the teammate has no
@@ -1503,7 +1490,6 @@ class SteppedVecEnv(VecEnv):
             room.crumble_blocks = {}
         players: dict[str, PlayerState] = {}
         arrows: dict[str, ArrowState] = {}
-        items: dict[str, ItemState] = {}
         for object_id, state in (result.get("objectStates") or {}).items():
             if state is None:
                 continue
@@ -1512,10 +1498,6 @@ class SteppedVecEnv(VecEnv):
                 players[object_id] = PlayerState.model_validate(state)
             elif object_type == GameState.OBJECT_TYPE_ARROW:
                 arrows[object_id] = ArrowState.model_validate(state)
-            elif object_type == GameState.OBJECT_TYPE_ITEM:
-                # A taken item is marked destroyed, and is no longer in the room
-                if not state.get("d"):
-                    items[object_id] = ItemState.model_validate(state)
             elif object_type == GameState.OBJECT_TYPE_CRUMBLE:
                 room.crumbles[object_id] = CrumbleState.model_validate(state)
                 if state.get("gone"):
@@ -1537,11 +1519,6 @@ class SteppedVecEnv(VecEnv):
                 raise SteppedEnvError(
                     f"Room {room.room_id} returned no state for its {role} {player_id}"
                 )
-        room.cloaked = {
-            player_id: PlayerState.model_validate(state)
-            for player_id, state in (result.get("cloaked") or {}).items()
-            if player_id in players
-        }
         lava = result.get("lava")
         return GameState(
             players={player_id: players[player_id] for player_id in room.player_ids},
@@ -1551,35 +1528,13 @@ class SteppedVecEnv(VecEnv):
                 if room.crumble_blocks
                 else room.blocks
             ),
-            items=items,
             jump_pads=room.jump_pads,
             spikes=room.spikes,
             crumbles=dict(room.crumbles),
-            room_effects=dict(result.get("roomEffects") or {}),
             lava=LavaInfo.model_validate(lava) if lava else None,
             disabled_features=list(room.disabled_features),
             canvas_size_x=room.canvas_size_x,
             canvas_size_y=room.canvas_size_y,
-        )
-
-    def _view(self, room: _Room, player_id: str) -> GameState:
-        """What one player of a room sees: the true state, with the hidden state
-        of every other cloaked player in place of its own."""
-        state = self._state(room)
-        hidden = {
-            other: hidden_state
-            for other, hidden_state in room.cloaked.items()
-            if other != player_id
-        }
-        if not hidden:
-            return state
-        return state.model_copy(
-            update={
-                "players": {
-                    other: hidden.get(other, player)
-                    for other, player in state.players.items()
-                }
-            }
         )
 
     @staticmethod
@@ -1720,9 +1675,9 @@ class SteppedVecEnv(VecEnv):
                 # this can miscount a step in which one lands on another while
                 # the agent dies by an arrow.
                 new_stomp_deaths=opponent_stomp_kills - room.opponent_stomp_kills,
-                # A death no opponent is credited with (spikes, lava, the agent's
-                # own bomb) is cause other. With several opponents, one killing
-                # another in the step the agent dies so makes it an arrow.
+                # A death no opponent is credited with (spikes, lava) is cause other.
+                # With several opponents, one killing another in the step the agent
+                # dies so makes it an arrow.
                 new_opponent_kills=opponent_kills - room.opponent_kills,
             )
             room.agent_stats = reported
@@ -1777,9 +1732,9 @@ class SteppedVecEnv(VecEnv):
         )
 
     def _observe(self, room: _Room) -> NDArray[np.float32]:
-        """The agent's observation, from its own view of the room."""
+        """The agent's observation of the room."""
         return self._observation_builder.build(
-            self._view(room, room.agent_id),
+            self._state(room),
             room.agent_id,
             now_ms=float(room.sim_time_ms),
             previous_controls=room.chosen_controls,

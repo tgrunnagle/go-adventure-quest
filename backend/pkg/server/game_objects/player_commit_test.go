@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"go-ws-server/pkg/server/constants"
-	"go-ws-server/pkg/server/geo"
 	"go-ws-server/pkg/server/simclock"
 )
 
@@ -502,7 +501,7 @@ func TestPlayerCommit_LoopThroughRoom_EndsCommitment(t *testing.T) {
 }
 
 // A committed player that falls out of the room, through it and out again steers from
-// the second wrap on. A landing, a respawn or a swap in between starts the count again.
+// the second wrap on. A landing or a respawn in between starts the count again.
 func TestPlayerCommit_LoopThroughRoom_CountsFromLastLanding(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -524,10 +523,6 @@ func TestPlayerCommit_LoopThroughRoom_CountsFromLastLanding(t *testing.T) {
 		{name: "respawn", between: func(t *testing.T, player *PlayerGameObject, clock *simclock.ManualClock) {
 			t.Helper()
 			player.clearMovement()
-		}},
-		{name: "swap", between: func(t *testing.T, player *PlayerGameObject, clock *simclock.ManualClock) {
-			t.Helper()
-			player.swapTo(geo.NewCircle(geo.NewPoint(300, 300), constants.PlayerRadius), nil)
 		}},
 	}
 	for _, tt := range tests {

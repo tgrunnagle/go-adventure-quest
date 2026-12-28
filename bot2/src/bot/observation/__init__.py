@@ -6,7 +6,6 @@ vectors suitable for neural network training.
 
 from bot.observation.egocentric import (
     ARROW_FEATURES,
-    ITEM_FEATURES,
     OWN_FEATURES,
     PLAYER_FEATURES,
     EgocentricObservationBuilder,
@@ -22,7 +21,6 @@ from bot.observation.normalizer import (
 
 __all__ = [
     "ARROW_FEATURES",
-    "ITEM_FEATURES",
     "OWN_FEATURES",
     "PLAYER_FEATURES",
     "EgocentricObservationBuilder",

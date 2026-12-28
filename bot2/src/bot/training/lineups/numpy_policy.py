@@ -43,7 +43,6 @@ class SlotWeights:
     Attributes:
         players: The layers each player slot goes through
         arrows: The layers each arrow slot goes through
-        items: The layers each item slot goes through
         convolutions: The layers over the two map patches; a weight is (channels out,
             channels in, height, width)
         strides: Each convolution's stride
@@ -53,7 +52,6 @@ class SlotWeights:
 
     players: tuple[Layer, ...]
     arrows: tuple[Layer, ...]
-    items: tuple[Layer, ...]
     convolutions: tuple[Layer, ...]
     strides: tuple[int, ...]
     patches: Layer
@@ -64,7 +62,6 @@ class SlotWeights:
         return (
             *self.players,
             *self.arrows,
-            *self.items,
             *self.convolutions,
             self.patches,
         )
@@ -147,7 +144,6 @@ def _export_slots(extractor: Any) -> SlotWeights | None:
     return SlotWeights(
         players=_copy_layers(extractor.players),
         arrows=_copy_layers(extractor.arrows),
-        items=_copy_layers(extractor.items),
         convolutions=tuple(convolutions),
         strides=PATCH_STRIDES,
         patches=patches,
@@ -192,7 +188,6 @@ def _slot_features(observations: np.ndarray, weights: SlotWeights) -> np.ndarray
             encode(sections.players, weights.players).reshape(batch, -1),
             arrows[:, : weights.ordered_arrows].reshape(batch, -1),
             arrows.sum(axis=1),
-            encode(sections.items, weights.items).sum(axis=1),
             _relu_layers(patches.reshape(batch, -1), [weights.patches]),
         ],
         axis=1,

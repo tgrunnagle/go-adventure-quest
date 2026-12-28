@@ -42,7 +42,7 @@ class TestOrchestratorConfig:
     def test_old_records_can_be_resumed(self) -> None:
         """#506: a run recorded with the removed arrow pickup reward off resumes as it
         was; one that was trained with it is refused."""
-        config = OrchestratorConfig(seed=3, item_pickup_reward=0.1)
+        config = OrchestratorConfig(seed=3, arrows_held_reward=0.1)
         record = {
             **config.to_dict(),
             "arrow_pickup_reward": 0.0,
@@ -169,12 +169,11 @@ class TestOrchestratorConfig:
                 "disabled_features",
                 "'volcano' is not a feature",
             ),
-            ({"item_kinds": ["bomb"]}, "item_kinds", "needs item_drops"),
             ({"lava_delay_sec": 10}, "lava_delay_sec", "needs sudden_death"),
             (
-                {"item_drops": True, "item_drop_interval_sec": 0},
-                "item_drop_interval_sec",
-                "greater than or equal to 1",
+                {"sudden_death": True, "lava_delay_sec": -1},
+                "lava_delay_sec",
+                "greater than or equal to 0",
             ),
         ],
     )
@@ -198,9 +197,6 @@ class TestOrchestratorConfig:
                 "game_config": {
                     "room_name": "T",
                     "map_types": ["foundry", "default"],
-                    "item_drops": True,
-                    "item_kinds": ["bomb", "shield"],
-                    "item_drop_interval_sec": 2,
                     "sudden_death": True,
                     "lava_delay_sec": 0,
                     "disabled_features": ["spikes"],
@@ -214,7 +210,7 @@ class TestOrchestratorConfig:
         assert loaded.game_config.room_settings.lava_delay_sec == 0
 
         plain = OrchestratorConfig().to_dict()["game_config"]
-        assert not {"map_type", "map_types", "item_drops", "lava_delay_sec"} & set(
+        assert not {"map_type", "map_types", "sudden_death", "lava_delay_sec"} & set(
             plain
         )
         assert OrchestratorConfig().game_config.room_settings.maps == ("default",)

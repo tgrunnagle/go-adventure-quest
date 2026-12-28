@@ -501,71 +501,6 @@ class TestGameStateModel:
         # Block still exists
         assert "block-1" in new_state.blocks
 
-    def test_item_drops_updates_parse(self, game_update: GameUpdate) -> None:
-        """A room with item drops sends items and bomb states, which bots ignore."""
-        item = {
-            "id": "item-1",
-            "objectType": "item",
-            "x": 100.0,
-            "y": 300.0,
-            "rad": 12.0,
-            "kind": "bomb",
-        }
-        game_update.object_states["item-1"] = item
-        state = GameState.from_update(game_update)
-        assert set(state.players) == {"player-1", "player-2"}
-        assert set(state.arrows) == {"arrow-1"}
-        assert set(state.blocks) == {"block-1"}
-
-        player = game_update.object_states["player-1"]
-        arrow = game_update.object_states["arrow-1"]
-        assert player is not None and arrow is not None
-        updates = [
-            {"item-1": item},
-            {"item-1": None, "player-1": {**player, "itm": "bomb"}},
-            {
-                "player-1": {**player, "itm": "", "ac": 3},
-                "arrow-1": {**arrow, "kind": "bomb"},
-            },
-            {"arrow-1": {**arrow, "kind": "", "ag": True}},
-        ]
-        for object_states in updates:
-            update = GameUpdate.model_validate(
-                {
-                    "fullUpdate": False,
-                    "objectStates": object_states,
-                    "events": [
-                        {
-                            "type": "explosion",
-                            "data": {"x": 400.0, "y": 200.0, "radius": 80.0},
-                        }
-                    ],
-                }
-            )
-            state = GameState.from_update(update, existing_state=state)
-        assert state.players["player-1"].arrow_count == 3
-        assert state.arrows["arrow-1"].grounded
-
-    @pytest.mark.parametrize("kind", ["bomb", "swap", "a kind of the future"])
-    @pytest.mark.parametrize("effects", [{}, {"boots": 12500.0, "shield": 0}])
-    def test_any_item_kind_and_effects_parse(
-        self, game_update: GameUpdate, kind: str, effects: dict[str, float]
-    ) -> None:
-        """Bots read states with any kind of item and with active player items."""
-        player = game_update.object_states["player-1"]
-        arrow = game_update.object_states["arrow-1"]
-        assert player is not None and arrow is not None
-        player |= {"itm": kind, "fx": effects}
-        arrow |= {"kind": kind}
-        item = {"id": "item-1", "objectType": "item", "x": 1.0, "y": 2.0, "rad": 12.0}
-        game_update.object_states["item-1"] = {**item, "kind": kind}
-
-        state = GameState.from_update(game_update)
-        assert set(state.players) == {"player-1", "player-2"}
-        assert set(state.arrows) == {"arrow-1"}
-        assert state.players["player-1"].x == player["x"]
-        assert state.arrows["arrow-1"].x == arrow["x"]
-
     def test_get_player_by_name(self, game_update: GameUpdate) -> None:
         """Test finding player by name."""
         state = GameState.from_update(game_update)
@@ -670,15 +605,12 @@ class TestGameStateCrumble:
 
 
 class TestGameState:
-    """The game state keeps items, hazards, room effects, lava and settings."""
+    """The game state keeps teams, hazards, lava and settings."""
 
     @staticmethod
     def full_update() -> dict:
         player = {
             **player_state("p1", x=100.0, y=200.0),
-            "itm": "bomb",
-            "fx": {"shield": 0, "boots": 9000},
-            "clk": True,
             "team": 2,
         }
         return {
@@ -695,18 +627,6 @@ class TestGameState:
                     "dy": 0.0,
                     "ag": True,
                     "own": "p1",
-                    "kind": "mine",
-                    "arm": True,
-                    "rch": 0,
-                    "bnc": 2,
-                },
-                "item-1": {
-                    "id": "item-1",
-                    "objectType": "item",
-                    "x": 400.0,
-                    "y": 380.0,
-                    "rad": 12.0,
-                    "kind": "shield",
                 },
                 "pad-1": {
                     "id": "pad-1",
@@ -726,7 +646,6 @@ class TestGameState:
                 },
                 "crumble-1": TestGameStateCrumble.crumble(gone=False, goes_ms=5400),
             },
-            "roomEffects": {"lowgravity": 9280},
             "match": {
                 "phase": "playing",
                 "round": 1,
@@ -735,57 +654,41 @@ class TestGameState:
             "settings": {
                 "mapRotation": False,
                 "suddenDeath": True,
-                "itemDrops": True,
                 "disabledFeatures": ["crumbling_platforms", "spikes"],
             },
         }
 
     def test_parses_new_objects(self) -> None:
-        """AC1.5: a full update's items, hazards, room effects, lava and disabled
-        features are in the state, and a later update without settings keeps
+        """AC1.5: a full update's teams, hazards, lava and disabled features
+        are in the state, and a later update without settings keeps
         the disabled features."""
         state = GameState.from_update(GameUpdate.model_validate(self.full_update()))
 
         player = state.players["p1"]
-        assert player.item == "bomb"
-        assert player.effects == {"shield": 0.0, "boots": 9000.0}
-        assert player.cloaked is True
         assert player.team == 2
-        arrow = state.arrows["a1"]
-        assert (arrow.kind, arrow.armed, arrow.reach, arrow.bounces) == (
-            "mine",
-            True,
-            0.0,
-            2,
-        )
-        item = state.items["item-1"]
-        assert (item.kind, item.x, item.y, item.radius) == ("shield", 400, 380, 12)
         pad = state.jump_pads["pad-1"]
         assert (pad.x, pad.y, pad.width, pad.height) == (200, 740, 20, 20)
         assert set(state.spikes) == {"spikes-1"}
         assert state.crumbles["crumble-1"].goes_ms == 5400
         assert state.crumbles["crumble-1"].set_off
         assert "crumble-1" in state.blocks
-        assert state.room_effects == {"lowgravity": 9280.0}
         assert state.lava is not None
         assert (state.lava.start_ms, state.lava.end_ms) == (4000, 24000)
         assert (state.lava.from_y, state.lava.to_y) == (640, -40)
         assert state.disabled_features == ["crumbling_platforms", "spikes"]
 
-        # A later update without settings, room effects or match keeps the disabled
-        # features, and says that no room effect acts and there is no lava.
+        # A later update without settings or match keeps the disabled features, and
+        # says that there is no lava.
         later = GameUpdate.model_validate(
             {
                 "fullUpdate": False,
-                "objectStates": {"item-1": None, "spikes-1": None},
+                "objectStates": {"spikes-1": None},
             }
         )
         state = GameState.from_update(later, existing_state=state)
         assert state.disabled_features == ["crumbling_platforms", "spikes"]
-        assert state.items == {}
         assert state.spikes == {}
         assert set(state.jump_pads) == {"pad-1"}
-        assert state.room_effects == {}
         assert state.lava is None
 
         # A full update without settings, as from GET /state, keeps them too.
@@ -824,52 +727,25 @@ class TestGameState:
             }
         )
         state = GameState.from_update(update)
-        player = state.players["p1"]
-        assert (player.item, player.effects, player.cloaked) == ("", {}, False)
-        arrow = state.arrows["a1"]
-        assert (arrow.kind, arrow.armed, arrow.reach, arrow.bounces) == (
-            "",
-            False,
-            0.0,
-            0,
-        )
-        assert state.items == {}
+        assert state.players["p1"].team is None
+        assert set(state.arrows) == {"a1"}
         assert state.jump_pads == {}
         assert state.spikes == {}
         assert state.crumbles == {}
-        assert state.room_effects == {}
         assert state.lava is None
         assert state.disabled_features == []
 
     def test_null_values_read_as_none(self) -> None:
-        """The server may send null for an empty map or slot."""
-        player = PlayerState.model_validate(
-            {**player_state("p1"), "itm": None, "fx": None}
-        )
-        assert (player.item, player.effects) == ("", {})
+        """The server may send null for an empty list."""
         update = GameUpdate.model_validate(
             {
                 "fullUpdate": True,
                 "objectStates": {},
-                "roomEffects": None,
                 "settings": {"disabledFeatures": None},
             }
         )
-        assert update.room_effects == {}
         assert update.settings is not None
         assert update.settings.disabled_features == []
-
-    def test_taken_item_leaves_the_state(self) -> None:
-        state = GameState.from_update(GameUpdate.model_validate(self.full_update()))
-        taken = {
-            **self.full_update()["objectStates"]["item-1"],
-            "d": True,
-        }
-        update = GameUpdate.model_validate(
-            {"fullUpdate": False, "objectStates": {"item-1": taken}}
-        )
-        state = GameState.from_update(update, existing_state=state)
-        assert "item-1" not in state.items
 
     def test_gone_crumble_stays_a_crumble(self) -> None:
         crumble = TestGameStateCrumble.crumble(gone=True, goes_ms=5400)

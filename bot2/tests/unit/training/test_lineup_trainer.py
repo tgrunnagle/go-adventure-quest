@@ -120,7 +120,6 @@ class TestLineupTrainer:
         evaluation's (#423)."""
         settings = {
             "map_types": ["foundry", "default"],
-            "item_drops": True,
             "sudden_death": True,
             "lava_delay_sec": 30,
             "disabled_features": ["spikes"],
@@ -159,7 +158,7 @@ class TestLineupTrainer:
                 tmp_path / "spec.yaml",
                 scenarios={"spikes": "off"},
                 scenario_episodes=2,
-                item_kinds=["bomb"],
+                lava_delay_sec=20,
             ),
             evaluations=evaluations,
             record_dir=records,
@@ -168,7 +167,7 @@ class TestLineupTrainer:
         spec = load_spec(tmp_path / "spec.yaml").spec
         expected = spec.scenario_settings
         assert expected is not None
-        assert expected.item_kinds == ["bomb"]
+        assert expected.lava_delay_sec == 20
         written = read_records(records, "scenarios")
         assert sorted(written) == [0, 1]
         assert all(
@@ -394,7 +393,6 @@ class TestLineupTrainer:
             "stomp_kill_reward": None,
             "win_reward": 0.0,
             "teammate_kill_reward": 0.25,
-            "item_pickup_reward": 0.0,
             "arrows_held_reward": 0.0,
             "arrows_held_cap": 2,
             "self_landing_penalty": 0.0,

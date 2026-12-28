@@ -24,12 +24,9 @@ game_config:
   room_name: "Training"               # Room name prefix
   map_type: "default"                 # Map of every room; or map_types (not both)
   # Room settings: what training and every evaluation's rooms are created with.
-  # Each left out keeps the default room: the default map, no items, no lava,
+  # Each left out keeps the default room: the default map, no lava,
   # every hazard on.
   # map_types: [foundry, default]     # Maps spread over the rooms: room i plays map_types[i % len]
-  # item_drops: true                  # Items drop during play
-  # item_kinds: [bomb, shield]        # Only these kinds drop (default: every kind); needs item_drops
-  # item_drop_interval_sec: 10        # Seconds from an item taken to the next, 1 to 60; needs item_drops
   # sudden_death: true                # Lava rises in every episode
   # lava_delay_sec: 40                # Seconds after each reset the lava begins to rise, 0 to 60; needs sudden_death
   # disabled_features: [spikes]       # Hazards turned off: jump_pads, spikes, crumbling_platforms
@@ -83,11 +80,10 @@ opponent: stationary                  # Stage trained against, or self_play
 opponent_model_id: null               # Registry model to train against instead of the stage (not with self_play)
 
 # stomp_kill_reward: 0.2              # Reward for a kill by landing on the opponent (default: 1.0, as for an arrow)
-# item_pickup_reward: 0.1             # Reward for taking an item, a hot potato excepted (default: 0)
 # arrows_held_reward: 0.05            # Reward for each of the first arrows held: paid when the bot gains one, taken
 #                                     # back when it loses one, so shooting at its feet does not pay (default: 0)
 # arrows_held_cap: 2                  # How many arrows held count
-# self_landing_penalty: -0.02         # For an ordinary arrow of the bot that lands near it, and nearer to it than
+# self_landing_penalty: -0.02         # For an arrow of the bot that lands near it, and nearer to it than
 #                                     # to its opponent (default: 0)
 # self_landing_radius_px: 60          # How near that is
 # init_model_id: ppo_gen_000          # Registry model whose weights a new run starts from (default: a new network)

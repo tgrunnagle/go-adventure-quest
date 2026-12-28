@@ -29,12 +29,11 @@ type stompPath struct {
 	from, to stompCheckpoint
 }
 
-// ResolveStomps finds the players that landed on another one's head since the last call,
-// kills the ones below, unless a shield saves them, and bounces the ones above. It returns
-// the players it changed and the events that raises. The room calls it after all its players
-// have handled a tick, so the result does not depend on which of them moved first.
-// roomObjects holds the room's objects in the order they entered it: of two players that
-// stomp the same one, the first gets the kill.
+// ResolveStomps finds the players that landed on another one's head since the last call, kills the
+// ones below and bounces the ones above. It returns the players it changed and the events that
+// raises. The room calls it after all its players have handled a tick, so the result does not
+// depend on which of them moved first. roomObjects holds the room's objects in the order they
+// entered it: of two players that stomp the same one, the first gets the kill.
 func ResolveStomps(roomID string, roomObjects []GameObject) ([]*PlayerGameObject, []*GameEvent) {
 	var players []*PlayerGameObject
 	var paths []*stompPath
@@ -69,21 +68,16 @@ func ResolveStomps(roomID string, roomObjects []GameObject) ([]*PlayerGameObject
 	}
 
 	var events []*GameEvent
-	died := make(map[*PlayerGameObject]bool)
 	for _, player := range players {
 		if killer := killers[player]; killer != nil {
-			playerDied, deathEvents := player.dieAndDropArrow(roomID, killer.GetID(), "")
-			events = append(events, deathEvents...)
-			if playerDied {
-				died[player] = true
-				killer.countStompKill()
-			}
+			events = append(events, player.dieAndDropArrow(roomID, killer.GetID(), "")...)
+			killer.countStompKill()
 			changed = append(changed, player)
 		}
 	}
 	for _, player := range stompers {
 		// A player that died does not bounce, also when it has respawned already
-		if !died[player] {
+		if killers[player] == nil {
 			player.bounce()
 			changed = append(changed, player)
 		}
@@ -131,16 +125,15 @@ func (s *stompPath) fallSpeed() float64 {
 	return (s.to.y - s.from.y) / elapsed
 }
 
-// speedSlack returns how much faster than another player, in px/s, the player of s must
-// come down to count as coming down on it. A player moves by the speed it had at the start
-// of a step, so inputs that split its tick into shorter steps, or a wall jump's lock that
-// ends in it, make it cover more than one that falls together with it: up to half of what
-// gravity adds to the speed over the path, under the room's gravity at the time.
-// The slack stays below the slowest fall that stomps, so that such a fall onto a standing
-// player always does, however long the tick.
+// speedSlack returns how much faster than another player, in px/s, the player of s must come down
+// to count as coming down on it. A player moves by the speed it had at the start of a step, so
+// inputs that split its tick into shorter steps, or a wall jump's lock that ends in it, make it
+// cover more than one that falls together with it: up to half of what gravity adds to the speed
+// over the path. The slack stays below the slowest fall that stomps, so that such a fall onto a
+// standing player always does, however long the tick.
 func (s *stompPath) speedSlack() float64 {
 	const gravity = constants.PlayerGravityMetersPerSec2 * constants.PxPerMeter
-	slack := stompSpeedSlopPxPerSec + gravity*s.player.roomEffects.gravitySeconds(s.from.at, s.to.at)/2
+	slack := stompSpeedSlopPxPerSec + gravity*s.to.at.Sub(s.from.at).Seconds()/2
 	return math.Min(slack, stompMinFallPxPerSec-stompSpeedSlopPxPerSec)
 }
 
@@ -201,38 +194,33 @@ func (p *PlayerGameObject) stompPosition() *stompCheckpoint {
 	return &stompCheckpoint{x: x, y: y, at: at.(time.Time)}
 }
 
-// dieAndDropArrow kills the player by a stomp, a blast or the lava, unless its shield saves it.
-// It reports whether the player died, and returns the events that raises, where the one of the
-// death names cause unless that is empty. One that dies drops one of its arrows if it has any. An
-// arrow that kills is used up and the dropped one replaces it; the others use up none, so the
-// dropped one comes out of the player's own count.
-func (p *PlayerGameObject) dieAndDropArrow(roomID, killerID, cause string) (bool, []*GameEvent) {
+// dieAndDropArrow kills the player by a stomp, spikes or the lava, and returns the events that
+// raises, where the one of the death names cause unless that is empty. It drops one of its arrows
+// if it has any. An arrow that kills is used up and the dropped one replaces it; the others use up
+// none, so the dropped one comes out of the player's own count.
+func (p *PlayerGameObject) dieAndDropArrow(roomID, killerID, cause string) []*GameEvent {
 	p.eventMutex.Lock()
 	defer p.eventMutex.Unlock()
 
 	// Before the death, which can move the player to a spawn location at once
 	x, y, _ := p.Location()
-	if absorbed, popEvents := p.absorbDeath(roomID, x, y, p.clock.Now()); absorbed {
-		return false, popEvents
-	}
 	var events []*GameEvent
 	if arrowCount, exists := p.GetStateValue(constants.StateArrowCount); exists && arrowCount.(int) > 0 {
 		events = append(events, p.dropArrow(roomID))
 		p.SetState(constants.StateArrowCount, arrowCount.(int)-1)
 	}
 	p.handleDeath()
-	return true, append(events, p.diedEvent(roomID, killerID, cause, x, y))
+	return append(events, p.diedEvent(roomID, killerID, cause, x, y))
 }
 
 // bounce sends the player up after a stomp.
 func (p *PlayerGameObject) bounce() {
-	p.throwUp(constants.PlayerStompBounceMetersPerSec*constants.PxPerMeter, false)
+	p.throwUp(constants.PlayerStompBounceMetersPerSec * constants.PxPerMeter)
 }
 
 // throwUp sends the player up at speed, in px/s, off another player or the ground. That counts
-// as a landing: it gets its air moves back, and a commitment or a dash ends. byGiant says that a
-// giant's landing threw it.
-func (p *PlayerGameObject) throwUp(speed float64, byGiant bool) {
+// as a landing: it gets its air moves back, and a commitment or a dash ends.
+func (p *PlayerGameObject) throwUp(speed float64) {
 	p.eventMutex.Lock()
 	defer p.eventMutex.Unlock()
 
@@ -245,6 +233,5 @@ func (p *PlayerGameObject) throwUp(speed float64, byGiant bool) {
 		motion.endDash()
 	}
 	motion.dy = -speed
-	motion.thrown = byGiant
 	p.storeMotion(motion, lastUpdate)
 }

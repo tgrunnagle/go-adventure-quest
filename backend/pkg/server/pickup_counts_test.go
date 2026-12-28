@@ -1,7 +1,6 @@
 package server
 
 import (
-	"fmt"
 	"reflect"
 	"testing"
 
@@ -47,59 +46,6 @@ func TestPlayer_ArrowPickups_Counted(t *testing.T) {
 	}
 }
 
-func TestPlayer_ItemPickups_Counted(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name string
-		// items are the kinds of the items that the player touches, one after another
-		items []string
-		// catch makes the player catch an arrow after that
-		catch bool
-		want  game_objects.ActionCounts
-	}{
-		{name: "shield", items: []string{constants.ItemKindShield}, want: game_objects.ActionCounts{ItemPickups: 1}},
-		{name: "second shield is left", items: []string{constants.ItemKindShield, constants.ItemKindShield},
-			want: game_objects.ActionCounts{ItemPickups: 1}},
-		{name: "arrow item", items: []string{constants.ItemKindBomb}, want: game_objects.ActionCounts{ItemPickups: 1}},
-		{name: "second arrow item is left", items: []string{constants.ItemKindBomb, constants.ItemKindMine},
-			want: game_objects.ActionCounts{ItemPickups: 1}},
-		{name: "renewed effect", items: []string{constants.ItemKindFeatherBoots, constants.ItemKindFeatherBoots},
-			want: game_objects.ActionCounts{ItemPickups: 2}},
-		{name: "room item", items: []string{constants.ItemKindLowGravity}, want: game_objects.ActionCounts{ItemPickups: 1}},
-		{name: "hot potato", items: []string{constants.ItemKindHotPotato}},
-		{name: "caught arrow", catch: true, want: game_objects.ActionCounts{Catches: 1}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			room, clock := newManualClockRoom(t, nil)
-			player := joinAt(t, room, "player", openX, openY)
-			player.SetState(constants.StateArrowCount, 1)
-			tick := func() {
-				t.Helper()
-				placePlayer(room, player, openX, openY)
-				clock.Advance(testTickInterval)
-				applyEvent(room, roomTick(room))
-			}
-
-			for i, kind := range tt.items {
-				room.addObject(game_objects.NewItemGameObject(fmt.Sprintf("item-%d", i), kind, openX, openY))
-				tick()
-			}
-			if tt.catch {
-				applyEvent(room, game_objects.NewGameEvent(room.ID, game_objects.EventPlayerClickInput, map[string]interface{}{
-					"playerId": "player", "isDown": true, "button": 2, "x": openX, "y": openY,
-				}, 1, nil))
-				placeArrow(room, "arrow", roomPlayer(t, room, "killer"), openX, openY, false)
-				tick()
-			}
-			tick()
-
-			assertStats(t, room, "player", PlayerStats{ActionCounts: tt.want})
-		})
-	}
-}
-
 func TestSteppedRoom_PickupCounts(t *testing.T) {
 	t.Parallel()
 	s := newSteppedServer(t)
@@ -109,11 +55,10 @@ func TestSteppedRoom_PickupCounts(t *testing.T) {
 	placePlayer(pair.room, second, openX-200, groundY)
 	first.SetState(constants.StateArrowCount, 2)
 	placeArrow(pair.room, "arrow", second, openX, openY, true)
-	pair.room.addObject(game_objects.NewItemGameObject("item", constants.ItemKindShield, openX, openY))
 
 	stats := mustStep(t, s, 4, pair.entry(nil))[0].PlayerStats
 	want := map[string]PlayerStats{
-		pair.firstID:  {ActionCounts: game_objects.ActionCounts{ArrowPickups: 1, ItemPickups: 1}},
+		pair.firstID:  {ActionCounts: game_objects.ActionCounts{ArrowPickups: 1}},
 		pair.secondID: {},
 	}
 	if !reflect.DeepEqual(stats, want) {

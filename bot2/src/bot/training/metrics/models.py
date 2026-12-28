@@ -28,13 +28,12 @@ class EpisodeMetrics(BaseModel):
         loss_by_arrow: Whether it was lost to an arrow
         loss_by_stomp: Whether it was lost to the opponent landing on the agent
         loss_by_other: Whether it was lost to a death no opponent is credited
-            with, such as spikes, lava or the agent's own bomb
+            with, such as spikes or lava
         trade: Whether both players died in the same step
         catches: Arrows the agent caught
         shots: Arrows the agent shot
         dashes: Dashes the agent started
         arrow_pickups: Arrows the agent picked up
-        item_pickups: Items the agent took, hot potatoes excepted
         timestamp: When the episode completed
     """
 
@@ -58,7 +57,6 @@ class EpisodeMetrics(BaseModel):
     shots: int = Field(ge=0, default=0, description="Number of arrows shot")
     dashes: int = Field(ge=0, default=0, description="Number of dashes started")
     arrow_pickups: int = Field(ge=0, default=0, description="Number of arrow pickups")
-    item_pickups: int = Field(ge=0, default=0, description="Number of item pickups")
     timestamp: datetime = Field(
         default_factory=datetime.now,
         description="Episode completion timestamp",

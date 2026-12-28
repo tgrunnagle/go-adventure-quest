@@ -29,10 +29,8 @@ from bot.models.base import BaseObjectState, Point
 
 # Constants
 from bot.models.constants import (
-    ARROW_ITEM_KINDS,
     DEFAULT_TICKS_PER_STEP,
     GAME_CONSTANTS,
-    ITEM_KINDS,
     MAX_TICKS_PER_STEP,
     TICK_MS,
     GameConstants,
@@ -43,7 +41,6 @@ from bot.models.game_objects import (
     ArrowState,
     BlockState,
     CrumbleState,
-    ItemState,
     PlayerState,
     TileState,
 )
@@ -90,7 +87,6 @@ __all__ = [
     "PlayerState",
     "ArrowState",
     "BlockState",
-    "ItemState",
     "TileState",
     "CrumbleState",
     # Game State
@@ -134,6 +130,4 @@ __all__ = [
     "TICK_MS",
     "DEFAULT_TICKS_PER_STEP",
     "MAX_TICKS_PER_STEP",
-    "ITEM_KINDS",
-    "ARROW_ITEM_KINDS",
 ]

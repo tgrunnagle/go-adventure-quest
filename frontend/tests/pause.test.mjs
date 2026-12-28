@@ -77,7 +77,7 @@ test('the page hears of a new phase, new settings and settings that wait, once e
     const heard = [];
     game.options.onRoomStateChange = (roomState) => heard.push(roomState);
     const players = statesById(playerState('p1'), playerState('p2'));
-    const settings = { roundsToWin: 3, mapRotation: false, suddenDeath: false, itemDrops: false };
+    const settings = { roundsToWin: 3, mapRotation: false, suddenDeath: false };
     game.handleGameStateUpdate({ seq: 1, fullUpdate: true, objectStates: players, settings, match: matchIn('playing') });
     game.handleGameStateUpdate({ seq: 2, fullUpdate: false, objectStates: {}, match: matchIn('playing') });
     game.handleGameStateUpdate({ seq: 3, fullUpdate: true, objectStates: players, settings: { ...settings }, match: matchIn('paused') });

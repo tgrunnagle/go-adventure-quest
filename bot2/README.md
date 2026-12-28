@@ -92,13 +92,13 @@ The opponent is a **stage**, set with `opponent` in the config or `--opponent`:
   Training on it is evaluated against `rule_based`, so win rates stay comparable.
 
 Episodes stay one-life on every map. A death that no opponent is credited with
-(spikes, lava, the agent's own bomb) is a loss with cause **other**; an opponent dying
+(spikes, lava) is a loss with cause **other**; an opponent dying
 so is a draw, which earns the learner nothing. Training logs `loss_by_other` beside the
 arrow and stomp counts, and evaluations count `losses_by_other`.
 
 #### Room settings
 
-By default every room plays the `default` map with no items and every hazard on. The
+By default every room plays the `default` map with no lava and every hazard on. The
 **room settings** in `game_config` change that for training and every evaluation of
 the run:
 
@@ -106,9 +106,6 @@ the run:
 game_config:
   room_name: "Training"
   map_types: [foundry, default]   # room i plays map_types[i % 2]: 2 of 4 rooms each
-  item_drops: true                # items drop (every kind unless item_kinds names some)
-  item_kinds: [bomb, shield]      # needs item_drops
-  item_drop_interval_sec: 5       # 1 to 60, default 10; needs item_drops
   sudden_death: true              # the lava rises in every episode
   lava_delay_sec: 30              # 0 to 60 s after each reset, default 40; needs sudden_death
   disabled_features: [spikes]     # jump_pads, spikes and crumbling_platforms
@@ -121,8 +118,7 @@ that breaks a rule is refused at load with the field named, and a game server th
 predates one answers 400, which stops the run with the server's message; rebuild it
 with `task compose`. A config that sets none creates the rooms it always did. A lineup
 spec takes the same fields at its top level, or `scenarios` in their place (see The
-lineup trainer below). Each player sees what the server would
-show it: a cloaked opponent is where it last shimmered in the learner's observation.
+lineup trainer below).
 `model evaluate --config config/training.yaml` evaluates on the same settings.
 
 To train against one registry model instead of a stage, set `opponent_model_id` in
@@ -150,7 +146,7 @@ uv run python -m bot.cli train curriculum resume <curriculum-id>
 ```
 
 Every step trains on the base config's room settings (see Room settings above), so a
-curriculum whose base config sets `map_types`, `item_drops` and `sudden_death` trains on
+curriculum whose base config sets `map_types` and `sudden_death` trains on
 those maps and mechanics from scratch.
 
 Each step is an ordinary run, which `train list` shows, and starts from the model the
@@ -272,7 +268,7 @@ snapshot of an earlier run, and `--stop-after` stops a number of steps after it.
 
 Episodes are one-life in a 1v1 lineup, and the last one standing wins a free-for-all or a
 2v2. In a **kill-target lineup** players respawn instead, and the first to a number of kills
-wins, or the leader at the step limit, so matches last long enough for items to matter. Mark
+wins, or the leader at the step limit, so the opening move alone does not decide a match. Mark
 the lineup, and set the block, whose defaults are these:
 
 ```yaml
@@ -303,7 +299,7 @@ network:
 ```
 
 `network.kind` is `mlp` by default: the hidden layers read the whole observation. `slots` puts
-a **slot network** before them, which reads every player, arrow and item slot with one shared
+a **slot network** before them, which reads every player and arrow slot with one shared
 encoder per kind, and the map patches with a small convolution. It needs `relu`:
 
 ```yaml
@@ -315,14 +311,14 @@ network:
 
 `config/mechanics.yaml` trains the network above. `config/pipeline.yaml` trains an `mlp` with
 `[256, 256]` and `tanh` (`hidden_sizes` left out is `[64, 64]`). `slots` and an `mlp` with
-`[512, 512]` were compared with it in equal runs of three seeds and 20 million decisions. To replace
-it, a network had to win more one-life matches than it lost in every one of the 9 pairings of its
-three models with the three `[256, 256]` ones. `slots` did so in 5 (50.3% of all decisive matches)
-and `[512, 512]` in 6 (50.8%). Both did better in matches to 5 kills (55.1% and 54.8%) and against
-the rule-based bot, where `slots` was the best of the three.
-`config/network_base.yaml` is the spec to repeat the comparison with, and
-[the source of this copy](../docs/provenance.md#network-comparison) has its results, training
-curves and the `[256, 256]` and `slots` models, to measure a new run against.
+`[512, 512]` were compared with it in equal runs of three seeds and 20 million decisions. To
+replace it, a network had to win more one-life matches than it lost in every one of the 9
+pairings of its three models with the three `[256, 256]` ones. `slots` did so in 5 (50.3% of all
+decisive matches) and `[512, 512]` in 6 (50.8%). Both did better in matches to 5 kills (55.1%
+and 54.8%) and against the rule-based bot, where `slots` was the best of the three. The runs
+were made while the game still had items, so their models read another observation and do not
+load here. `config/network_base.yaml` is the spec to repeat the comparison with, and [the source
+of this copy](../docs/provenance.md#network-comparison) has its results and training curves.
 
 A run's models may have different kinds, sizes and activations: each plays with its own.
 
@@ -341,36 +337,32 @@ gate:
 ```
 
 Instead of fixed room settings, a spec can have its rooms draw **scenarios** from a
-deck, so one run trains on every map and every combination of items, sudden death and
-hazards. A scenario is a map plus five switches; each switch is `on`, `off` or `either`:
+deck, so one run trains on every map and every combination of sudden death and
+hazards. A scenario is a map plus four switches; each switch is `on`, `off` or `either`:
 
 ```yaml
 scenarios:
   maps: [default, foundry, keep]  # default: every map the server lists
-  item_drops: either              # on, off or either (the default)
-  sudden_death: either
+  sudden_death: either            # on, off or either (the default)
   jump_pads: either               # the hazard switches vary only on a map
   spikes: off                     #   that has the hazard (only foundry has
                                   #   pads and spikes, and cloud_castle only
                                   #   crumbling platforms)
   crumbling_platforms: either
 scenario_episodes: 20             # a room takes a new card every 20 of its episodes
-item_kinds: [bomb, shield]        # optional, for every scenario with items
 lava_delay_sec: 30                # optional, for every scenario with sudden death
 ```
 
-The deck deals one card per map in each round, in a shuffled order, so every map gets
-an equal share, and each map's scenarios come up in turn: with every switch `either`
-the six maps without hazards have 4 scenarios each, Cloud Castle, whose only hazard is
-its crumbling platforms, 8, and the Foundry 32. A room that
-takes a new card is closed and created again with it. `scenarios` cannot be set
-together with `map_type`, `map_types`, `item_drops`, `sudden_death` or
-`disabled_features`, and `scenario_episodes` without `scenarios` is refused;
-`item_kinds`, `item_drop_interval_sec` and `lava_delay_sec` apply to every scenario
-with items or sudden death. The game server's `GET /api/maps` must send each map's
-layout, which tells which maps have hazards; a server that predates layouts stops the
-run, so rebuild it with `task compose`. Each episode's info holds its
-`scenario`, and the run logs its episodes by map. Evaluations draw from the deck too.
+The deck deals one card per map in each round, in a shuffled order, so every map gets an equal
+share, and each map's scenarios come up in turn: with every switch `either` the six maps without
+hazards have 2 scenarios each, Cloud Castle, whose only hazard is its crumbling platforms, 4,
+and the Foundry 16. A room that takes a new card is closed and created again with it.
+`scenarios` cannot be set together with `map_type`, `map_types`, `sudden_death` or
+`disabled_features`, and `scenario_episodes` without `scenarios` is refused; `lava_delay_sec`
+applies to every scenario with sudden death. The game server's `GET /api/maps` must send each
+map's layout, which tells which maps have hazards; a server that predates layouts stops the run,
+so rebuild it with `task compose`. Each episode's info holds its `scenario`, and the run logs
+its episodes by map. Evaluations draw from the deck too.
 
 The run saves a checkpoint in `--out` when it reaches the stop step, on Ctrl+C, on an
 error, and once a file named `STOP` is there. Stop it and continue from its last
@@ -442,7 +434,6 @@ episodes:            # spread evenly over the maps, and each map's over its scen
   mixed_crowd: 224
 scenarios:           # a lineup spec's scenarios block: maps, and each switch on, off or either
   # maps: [default, foundry]  # default: every map of the server
-  item_drops: either
   sudden_death: either
   jump_pads: either
   spikes: either
@@ -598,24 +589,23 @@ imitation:
 
 Game servers started with `GOGC=800` in their environment step rooms faster, for some memory.
 
-Most of its matches are first to 5 kills with respawns, for up to 120 s, and an item drops
-every 3 s. The matches' `reward` pays for items picked up (`item_pickup_reward`) and for the
-first two arrows held (`arrows_held_reward`, `arrows_held_cap`; losing one takes it back), and
-charges time and each ordinary arrow of its own that lands beside it, nearer to it than to any
-opponent (`self_landing_penalty`, `self_landing_radius_px`), so neither stalling nor shooting at its own feet pays.
-[config/pipeline.yaml](config/pipeline.yaml) trains its difficulties on the same matches and
-rewards. The gate's rooms keep the server's 10 s between items, as live matches do.
+Most of its matches are first to 5 kills with respawns, for up to 120 s. The matches' `reward`
+pays for the first two arrows held (`arrows_held_reward`, `arrows_held_cap`; losing one takes it
+back), and charges time and each arrow of its own that lands beside it, nearer to it than to any
+opponent (`self_landing_penalty`, `self_landing_radius_px`), so neither stalling nor shooting at
+its own feet pays. [config/pipeline.yaml](config/pipeline.yaml) trains its difficulties on the
+same matches and rewards.
 
 #### The recipe version
 
 The config's **recipe** is the settings that decide how its models are trained: the network,
-PPO settings, schedules, rewards, opponent sampling, scenarios and their episodes, item and
-lava settings, decision steps and episode limit. `recipe_version` numbers it, and every
+PPO settings, schedules, rewards, opponent sampling, scenarios and their episodes, lava
+delay, decision steps and episode limit. `recipe_version` numbers it, and every
 model a pipeline trains records that number and a fingerprint of the settings, which
 `model show` prints:
 
 ```yaml
-recipe_version: 2   # required, an integer from 1
+recipe_version: 3   # required, an integer from 1
 ```
 
 Raise it by one when any of those settings changes. A lineage refuses to go on, with exit
@@ -708,15 +698,14 @@ uv run python -m bot.cli model hiding-test ppo_gen_002 --registry models \
     --server http://localhost:<backend port> --report hiding.json
 ```
 
-`--group items --group terrain` plays only those groups, beside `nothing`, which is always
-played. The groups are `items`, `powers`, `hazards`, `room_effects`, `mechanics` (those four
-together, and other players' `cloaked`), `arrows` and `terrain`. The default is 1,792 matches per group on every map and
-scenario, which shows a difference of about 3.3 points or more; a smaller one, and one in a
-mechanic that hardly came up (the second table), stays invisible. With seven groups about
-one table in three shows a difference by chance, so repeat a surprising row with another
-`--seed`. A one-life match often ends before the first item drops, so
-`--kill-target 5` plays matches with respawns to that many kills instead, without sudden
-death. It is a diagnostic: it records nothing, and no gate reads it. See
+`--group arrows --group terrain` plays only those groups, beside `nothing`, which is always
+played. The groups are `hazards`, `lava`, `mechanics` (those two together), `arrows` and
+`terrain`. The default is 1,792 matches per group on every map and scenario, which shows a
+difference of about 3.3 points or more; a smaller one stays invisible, as does a mechanic that
+hardly comes up. With five groups beside `nothing`, about one table in four shows a difference
+by chance, so repeat a surprising row with another `--seed`. A one-life match can end within
+seconds, so `--kill-target 5` plays matches with respawns to that many kills instead, without
+sudden death. It is a diagnostic: it records nothing, and no gate reads it. See
 `docs/architecture/bot/hiding-test.md` for the groups and every column.
 
 ### Shipping a model
@@ -892,7 +881,7 @@ uv run python -m bot.cli model list                     # List all models
 uv run python -m bot.cli model show <model-id>          # Show model details
 uv run python -m bot.cli model compare <id1> <id2>      # Compare models
 uv run python -m bot.cli model evaluate <id>            # Win rate (95% CI), wins and losses by cause and each cause's share, over 100 one-life episodes vs stationary
-uv run python -m bot.cli model evaluate <id> --opponent rule_based --config config/training.yaml  # On the config's maps, items and hazards
+uv run python -m bot.cli model evaluate <id> --opponent rule_based --config config/training.yaml  # On the config's maps, lava and hazards
 uv run python -m bot.cli model evaluate <id> --opponent rule_based --episodes 200  # vs the rule-based stage
 uv run python -m bot.cli model evaluate .training_runs/<run-id>/checkpoints/checkpoint_2000000.zip --episodes 200  # Evaluate a checkpoint
 uv run python -m bot.cli model evaluate <checkpoint>.zip --decision-steps 3  # A checkpoint trained at 3 decision steps (a registry model plays at the interval it records)

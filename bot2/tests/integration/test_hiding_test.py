@@ -31,7 +31,7 @@ def _hiding_test(
             "hiding-test",
             model_id,
             "--group",
-            "items",
+            "arrows",
             "--episodes",
             "16",
             "--seed",
@@ -126,7 +126,7 @@ class TestKillTargetCommands:
             app,
             [
                 *("model", "hiding-test", "ppo_gen_002", "--kill-target", "2"),
-                *("--group", "items", "--episodes", "8"),
+                *("--group", "arrows", "--episodes", "8"),
                 *("--registry", str(three_models), "--server", server_url),
                 *("--report", str(report_path)),
             ],
@@ -137,7 +137,7 @@ class TestKillTargetCommands:
         report = json.loads(report_path.read_text())
         assert report["settings"]["match_format"] == "first to 2"
         assert report["settings"]["max_episode_steps"] == 1_500
-        assert [g["group"] for g in report["groups"]] == ["nothing", "items"]
+        assert [g["group"] for g in report["groups"]] == ["nothing", "arrows"]
         for group in report["groups"]:
             assert group["matches"] == 8
             assert group["wins"] + group["losses"] > 0
@@ -149,7 +149,7 @@ class TestHidingTestIntegration:
     def test_table_and_report_agree_and_a_seed_repeats(
         self, server_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """AC1.1: the table and the report hold a `nothing` and an `items` row of 16
+        """AC1.1: the table and the report hold a `nothing` and an `arrows` row of 16
         matches each, with the same numbers, at the 80 columns of redirected output.
         AC1.4: a second run with the same seed,
         model and settings reports the same numbers. The registry is unchanged."""
@@ -163,7 +163,7 @@ class TestHidingTestIntegration:
             server_url, registry, model_id, tmp_path / "first.json"
         )
 
-        assert [g["group"] for g in report["groups"]] == ["nothing", "items"]
+        assert [g["group"] for g in report["groups"]] == ["nothing", "arrows"]
         assert len(report["settings"]["maps"]) == 8
         for g in report["groups"]:
             assert g["matches"] == 16
@@ -188,14 +188,9 @@ class TestHidingTestIntegration:
                     g["group"],
                     f"{g['median_match_sec']:.1f} s",
                     f"{g['step_limit_share']:.1%}",
-                    f"{g['item_pickups_per_min']:.2f}",
-                    f"{g['item_in_room_share']:.1%}",
-                    f"{g['item_held_share']:.1%}",
                 ],
             ]
-            # Real matches, half of whose scenarios drop items
             assert g["median_match_sec"] > 0
-            assert 0 < g["item_in_room_share"] < 1
 
         again_output, again = _hiding_test(
             server_url, registry, model_id, tmp_path / "second.json"

@@ -234,13 +234,12 @@ func releaseAllKeys(room *GameRoom, id string) {
 
 func TestMatch_Countdown_StartsNoClock(t *testing.T) {
 	t.Parallel()
-	room, clock := newManualClockRoom(t, nil, WithRounds(3), WithItemDrops(constants.ItemKindBomb), WithItemDropInterval(time.Second))
+	room, clock := newManualClockRoom(t, nil, WithRounds(3))
 	m := &matchTest{t: t, room: room, clock: clock}
 	m.tick(0)
 	for round := 1; round <= 2; round++ {
 		m.assertPhase(types.MatchPhaseCountdown, round)
-		// None until 1 s after the countdown
-		expectNextItem(t, room, clock, roundCountdown+time.Second)
+		runTicks(room, clock, roundCountdown+time.Second)
 		m.assertPhase(types.MatchPhasePlaying, round)
 
 		runTicks(room, clock, roundTimeLimit-time.Second-testTickInterval)

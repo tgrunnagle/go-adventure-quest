@@ -64,9 +64,7 @@ next move on. A player never ends a move overlapping a block:
 - **Push-out**: after each step, the player is pushed out of the solids it overlaps, deepest first,
   away from the nearest point on the solid. Within 36° of an axis (`CollisionAngleThreshold`) the
   push and the stop are on that axis only, which gives a player footing on a platform's edge. Nearer
-  the diagonal, the player slides around the corner and keeps its velocity. Two such corners that
-  hold a [giant](items.md#item) from both sides stop it together as a surface does, so it stands on
-  a gap of three blocks.
+  the diagonal, the player slides around the corner and keeps its velocity.
 - **Ground**: touching a surface below resets the air moves, ends a commitment and forgets the side
   of the last wall jump, unless the player is moving up.
 - **Dash end**: a move that passes the end of a dash is split there. The player moves to the end
@@ -74,10 +72,6 @@ next move on. A player never ends a move overlapping a block:
   dash covers the same distance whatever the tick length.
 - **Wall jump end**: a move that passes the end of the 0.2 s without steering after a wall jump is
   split there in the same way, so the player turns back at the same place whatever the tick length.
-- **Giant's end**: a move that passes the end of a [giant's](items.md#item) time is split there, and
-  the rest goes on at the normal size.
-- **Gravity change**: a move that passes the start or the end of the [low gravity](items.md#item) is
-  split there too, and each part falls with its own gravity.
 - **Key input** moves the player up to the time of the key with the same response, before changing
   its velocity.
 - **World wrap**: a wrap that would land more than 10 px inside a block is blocked. The player keeps
@@ -101,10 +95,9 @@ Position and velocity are extrapolated from the time since an object's last loca
   ([`Clock`](../../../backend/pkg/server/game_objects/clock.go), `Now() time.Time`). Every game
   object in a room reads the same one, for movement, gravity, arrow charge, the over-charge break
   and shot cooldown, the dash end and dash cooldown, the 0.2 s after a wall jump, the catch window
-  and catch cooldown, the grace after a shield, the end of feather boots, of a magnet, of a giant's
-  time and of a hot potato's fuse, the times of crumbling platforms, respawn deadlines, item drops
-  and training episode duration. Room bookkeeping that is not simulation (activity tracking,
-  spectator throttling, room age, response timestamps) keeps using real time.
+  and catch cooldown, the times of crumbling platforms, respawn deadlines and training episode
+  duration. Room bookkeeping that is not simulation (activity tracking, spectator throttling, room
+  age, response timestamps) keeps using real time.
 - **Wall-clock room**: a room whose sim clock follows real time
   ([`simclock.WallClock`](../../../backend/pkg/server/simclock/simclock.go)): every room but the
   [stepped rooms](training-step.md#stepped-rooms). The clock reads the server's wall clock once,
@@ -118,18 +111,16 @@ Position and velocity are extrapolated from the time since an object's last loca
   built; a player's shooting start time (`shts`), shot cooldown end (`shcd`), dash cooldown end
   (`dcd`) and catch cooldown end (`ccd`) are reported in that unit in a manually clocked room.
 
-`GetExtrapolatedPosition` extrapolates arrows, and splits the move where the room's
-gravity changes. A player's `GetState` uses the code that moves it on a tick (`moveTo` in
+`GetExtrapolatedPosition` extrapolates arrows. A player's `GetState` uses the code that moves it on
+a tick (`moveTo` in
 [player_movement.go](../../../backend/pkg/server/game_objects/player_movement.go)) without the
-solids, so it splits the movement at the end of a dash, of the 0.2 s after a wall jump, of feather
-boots or of a giant's time, or at a change of gravity, the same way.
+solids, so it splits the movement at the end of a dash and of the 0.2 s after a wall jump the same
+way.
 
 Each tick:
 1. Update position: `pos += velocity * deltaTime`
-2. Apply gravity: `dy += gravity * deltaTime`, with the player's or the arrow's gravity, times 0.4
-   during [low gravity](items.md#item) (none for a player while it dashes, and less while one with
-   [feather boots](items.md#item) moves down; see Dash end under [Collision
-   Detection](#collision-detection))
+2. Apply gravity: `dy += gravity * deltaTime`, with the player's or the arrow's gravity (none for a
+   player while it dashes; see Dash end under [Collision Detection](#collision-detection))
 3. Cap velocity to the player's or the arrow's max on each axis
 4. Check collisions (the move from step 1 is made in short steps; a contact cancels a player's
    velocity from steps 2-3, see Collision Detection, and grounds an arrow)

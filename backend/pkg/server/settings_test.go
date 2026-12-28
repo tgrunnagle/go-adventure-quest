@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"slices"
 	"testing"
-	"time"
 
 	"go-ws-server/pkg/server/constants"
 	"go-ws-server/pkg/server/game_objects"
@@ -19,31 +18,6 @@ type featureActs func(t *testing.T, opts ...RoomOption) bool
 
 // featureProbes tell for each optional feature whether it acts.
 var featureProbes = map[string]featureActs{
-	// The player two wins behind starts round 3 with a shield
-	FeatureComebackShields: func(t *testing.T, opts ...RoomOption) bool {
-		t.Helper()
-		opts = append([]RoomOption{WithRounds(3), WithItemDrops(constants.ItemKindBomb), WithItemDropInterval(time.Hour)}, opts...)
-		room, clock := newManualClockRoom(t, nil, opts...)
-		m := &matchTest{t: t, room: room, clock: clock}
-		m.tick(0)
-		players := []string{"killer", "victim"}
-		for round := 1; round <= 2; round++ {
-			m.winRound(round, "killer", players)
-			m.endRoundWait()
-		}
-		m.assertPhase(types.MatchPhaseCountdown, 3)
-		effects := roomPlayer(t, room, "victim").GetState()[constants.StateEffects].(map[string]float64)
-		_, shielded := effects[constants.ItemKindShield]
-		return shielded
-	},
-	// Round 1 of a match with item drops of every kind opens a vote on the first item
-	FeatureItemVote: func(t *testing.T, opts ...RoomOption) bool {
-		t.Helper()
-		v := newVoteTest(t, opts...)
-		v.room.simLock.Lock()
-		defer v.room.simLock.Unlock()
-		return len(v.room.itemDrops.candidates) > 0 && v.room.itemVoteInfo() != nil
-	},
 	// The winner of a match of one round, who dashed, gets the award for dashes
 	FeatureAwards: func(t *testing.T, opts ...RoomOption) bool {
 		t.Helper()
@@ -141,31 +115,6 @@ func TestDisabledFeatures(t *testing.T) {
 	}
 }
 
-func TestDisabledFeatures_ItemVoteOff_ItemsDropWithoutVote(t *testing.T) {
-	t.Parallel()
-	// Kinds that do nothing to their holder until it shoots, so that the round goes on. With
-	// three of them a vote would have candidates for every item
-	kinds := []string{constants.ItemKindBomb, constants.ItemKindSwap, constants.ItemKindBouncy}
-	v := newVoteTest(t, WithItemDrops(kinds...), WithDisabledFeatures(FeatureItemVote))
-	assertNoVote := func(when string) {
-		t.Helper()
-		v.room.simLock.Lock()
-		defer v.room.simLock.Unlock()
-		if candidates, info := v.room.itemDrops.candidates, v.room.itemVoteInfo(); len(candidates) != 0 || info != nil {
-			t.Fatalf("%s the vote has candidates %v and info %+v, want none", when, candidates, info)
-		}
-	}
-	assertNoVote("at the start of the round")
-	// The item drops when it would with a vote, of a kind drawn from the room's kinds
-	if kind := v.nextItemKind(10 * time.Second); !slices.Contains(kinds, kind) {
-		t.Fatalf("the item is a %q, which the room does not drop", kind)
-	}
-	// Taking it starts the wait for the next one, in the same tick, which opens no vote either:
-	// two kinds are left for it, which would be candidates
-	v.take()
-	assertNoVote("once the item is taken")
-}
-
 func TestDisabledFeatures_CrumblingPlatformsTurnedOff_SetOffPlatformStillGoesAndReturns(t *testing.T) {
 	t.Parallel()
 	room, clock, player := tileRoom(t, crumbleMidX, onCrumbleY)
@@ -218,18 +167,16 @@ func TestHandleCreateGame_DisabledFeatures(t *testing.T) {
 		// want are the features off in the room, or nil if the request is refused
 		want []string
 	}{
-		"left out":                        {want: []string{}},
-		"empty":                           {fields: map[string]any{"disabledFeatures": []string{}}, want: []string{}},
-		"empty in training mode":          {fields: map[string]any{"trainingMode": true, "disabledFeatures": []string{}}, want: []string{}},
-		"a hazard in free play":           {fields: map[string]any{"disabledFeatures": []string{"spikes"}}, want: []string{"spikes"}},
-		"every one in a match":            {fields: map[string]any{"roundsToWin": 3, "disabledFeatures": []string{"spikes", "awards", "jump_pads", "item_vote", "crumbling_platforms", "comeback_shields"}}, want: []string{"awards", "comeback_shields", "crumbling_platforms", "item_vote", "jump_pads", "spikes"}},
-		"an unknown name":                 {fields: map[string]any{"disabledFeatures": []string{"spikes", "dash"}}},
-		"a name of another case":          {fields: map[string]any{"disabledFeatures": []string{"Spikes"}}},
-		"a repeated name":                 {fields: map[string]any{"disabledFeatures": []string{"spikes", "jump_pads", "spikes"}}},
-		"awards without rounds":           {fields: map[string]any{"disabledFeatures": []string{"awards"}}},
-		"item_vote without rounds":        {fields: map[string]any{"itemDrops": true, "disabledFeatures": []string{"item_vote"}}},
-		"comeback_shields without rounds": {fields: map[string]any{"disabledFeatures": []string{"comeback_shields"}}},
-		"a hazard in training mode":       {fields: map[string]any{"trainingMode": true, "disabledFeatures": []string{"spikes"}}},
+		"left out":                  {want: []string{}},
+		"empty":                     {fields: map[string]any{"disabledFeatures": []string{}}, want: []string{}},
+		"empty in training mode":    {fields: map[string]any{"trainingMode": true, "disabledFeatures": []string{}}, want: []string{}},
+		"a hazard in free play":     {fields: map[string]any{"disabledFeatures": []string{"spikes"}}, want: []string{"spikes"}},
+		"every one in a match":      {fields: map[string]any{"roundsToWin": 3, "disabledFeatures": []string{"spikes", "awards", "jump_pads", "crumbling_platforms"}}, want: []string{"awards", "crumbling_platforms", "jump_pads", "spikes"}},
+		"an unknown name":           {fields: map[string]any{"disabledFeatures": []string{"spikes", "dash"}}},
+		"a name of another case":    {fields: map[string]any{"disabledFeatures": []string{"Spikes"}}},
+		"a repeated name":           {fields: map[string]any{"disabledFeatures": []string{"spikes", "jump_pads", "spikes"}}},
+		"awards without rounds":     {fields: map[string]any{"disabledFeatures": []string{"awards"}}},
+		"a hazard in training mode": {fields: map[string]any{"trainingMode": true, "disabledFeatures": []string{"spikes"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -273,53 +220,36 @@ func TestHandleCreateGame_DisabledFeatures(t *testing.T) {
 
 func TestFullUpdate_Settings(t *testing.T) {
 	t.Parallel()
-	everyKind := func() []string {
-		var kinds []string
-		for _, kind := range game_objects.ItemKinds() {
-			kinds = append(kinds, kind.Kind)
-		}
-		// In another order than the server's
-		slices.Reverse(kinds)
-		return kinds
-	}
 	for name, tt := range map[string]struct {
 		fields map[string]any
 		// want is the JSON of settings in a full update, "" for none
 		want string
 	}{
-		"free play without items": {
-			want: `{"roomName":"room","mapRotation":false,"suddenDeath":false,"itemDrops":false}`,
-		},
-		"free play with every item at the default rate": {
-			fields: map[string]any{"itemDrops": true},
-			want:   `{"roomName":"room","mapRotation":false,"suddenDeath":false,"itemDrops":true,"itemDropIntervalSec":0}`,
+		"free play": {
+			want: `{"roomName":"room","mapRotation":false,"suddenDeath":false}`,
 		},
 		"a match as the create form sends it by default": {
-			fields: map[string]any{"roundsToWin": 5, "mapRotation": true, "suddenDeath": false, "itemDrops": true, "itemDropIntervalSec": 10},
-			want:   `{"roomName":"room","roundsToWin":5,"mapRotation":true,"suddenDeath":false,"itemDrops":true,"itemDropIntervalSec":10}`,
+			fields: map[string]any{"roundsToWin": 5, "mapRotation": true, "suddenDeath": false},
+			want:   `{"roomName":"room","roundsToWin":5,"mapRotation":true,"suddenDeath":false}`,
 		},
-		"a match with some items and features off": {
+		"a match with features off": {
 			fields: map[string]any{
-				"roundsToWin": 3, "suddenDeath": true, "itemDrops": true, "itemKinds": []string{"shield", "bomb"}, "itemDropIntervalSec": 5,
+				"roundsToWin": 3, "suddenDeath": true,
 				"disabledFeatures": []string{"spikes", "awards"},
 			},
-			want: `{"roomName":"room","roundsToWin":3,"mapRotation":false,"suddenDeath":true,"itemDrops":true,"itemKinds":["shield","bomb"],"itemDropIntervalSec":5,"disabledFeatures":["awards","spikes"]}`,
+			want: `{"roomName":"room","roundsToWin":3,"mapRotation":false,"suddenDeath":true,"disabledFeatures":["awards","spikes"]}`,
 		},
 		"a match with teams": {
 			fields: map[string]any{"roundsToWin": 3, "teams": true},
-			want:   `{"roomName":"room","roundsToWin":3,"mapRotation":false,"suddenDeath":false,"teams":true,"itemDrops":false}`,
+			want:   `{"roomName":"room","roundsToWin":3,"mapRotation":false,"suddenDeath":false,"teams":true}`,
 		},
 		"a match without teams, as the create form sends it": {
 			fields: map[string]any{"roundsToWin": 3, "teams": false},
-			want:   `{"roomName":"room","roundsToWin":3,"mapRotation":false,"suddenDeath":false,"itemDrops":false}`,
-		},
-		"every item kind listed": {
-			fields: map[string]any{"itemDrops": true, "itemKinds": everyKind()},
-			want:   `{"roomName":"room","mapRotation":false,"suddenDeath":false,"itemDrops":true,"itemDropIntervalSec":0}`,
+			want:   `{"roomName":"room","roundsToWin":3,"mapRotation":false,"suddenDeath":false}`,
 		},
 		"an empty list of features": {
 			fields: map[string]any{"disabledFeatures": []string{}},
-			want:   `{"roomName":"room","mapRotation":false,"suddenDeath":false,"itemDrops":false}`,
+			want:   `{"roomName":"room","mapRotation":false,"suddenDeath":false}`,
 		},
 		"a training room": {
 			fields: map[string]any{"trainingMode": true},

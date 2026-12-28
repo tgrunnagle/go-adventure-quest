@@ -204,7 +204,6 @@ class TestLineupTrainer:
         assert resumed.latest is not None and resumed.latest > own[-1]
         assert resumed.learner is not None
         after = resumed.learner.policy.state_dict()
-        # No item drops in such short episodes, so the items' encoder does not train.
         for part in ("players", "arrows", "patches"):
             name = f"pi_features_extractor.{part}.0.weight"
             assert not torch.equal(kept[name], after[name]), f"{part} did not train"

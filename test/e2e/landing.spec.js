@@ -164,7 +164,7 @@ const advancedSummary = (page) => page.locator('#advanced-summary');
 // The request of the create form with the names filled in and every other field as it is at first
 const DEFAULT_REQUEST = {
   playerName: 'Alice', roomName: 'Browser test', mapType: 'tower_1', roundsToWin: 5,
-  mapRotation: true, suddenDeath: false, teams: false, itemDrops: true, itemDropIntervalSec: 10,
+  mapRotation: true, suddenDeath: false, teams: false,
 };
 
 // Opens the create form and fills in the names

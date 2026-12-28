@@ -47,15 +47,15 @@ lists the rest as not run:
 
 The **main cell** is the previous cell, or the rule-based cell for champion 0. 1v1 cells use the
 decisive win rate (0.5 is even), and free-for-all cells the win rate (1/3 is even). A hazard switch
-counts only the main cell's episodes on maps whose layout has that hazard; items and sudden death
-count all of them. With the eight maps of `MAP_TYPES`, of which the Foundry has jump pads, spikes
-and crumbling platforms and Cloud Castle crumbling platforms only, the previous cell's 3,584
-episodes are 448 per map: the jump pad and spikes switches count the Foundry's 448 episodes, 224 per
-side, the crumbling platforms switch the 896 of the Foundry and Cloud Castle, 448 per side, and
-items and sudden death all 3,584, 1,792 per side. A gate with three previous champions has 6
-opponent cells, a per-map cell for each map of the deck and 10 per-switch cells, about 4,700
-episodes; the cheap rule-based cell comes first. A map added to the game joins the deck, so each
-map's share of a cell shrinks unless its episode counts are raised.
+counts only the main cell's episodes on maps whose layout has that hazard; sudden death counts all
+of them. With the eight maps of `MAP_TYPES`, of which the Foundry has jump pads, spikes and
+crumbling platforms and Cloud Castle crumbling platforms only, the previous cell's 3,584 episodes
+are 448 per map: the jump pad and spikes switches count the Foundry's 448 episodes, 224 per side,
+the crumbling platforms switch the 896 of the Foundry and Cloud Castle, 448 per side, and sudden
+death all 3,584, 1,792 per side. A gate with three previous champions has 6 opponent cells, a
+per-map cell for each map of the deck and 8 per-switch cells, about 4,700 episodes; the cheap
+rule-based cell comes first. A map added to the game joins the deck, so each map's share of a cell
+shrinks unless its episode counts are raised.
 
 **Combinations.** With `combinations` in its config (`GateCombinations`), a gate for a model with
 previous champions is the rule-based cell, then a cell for every combination, repeats included, of 1
@@ -80,7 +80,7 @@ first to `kills` (default 5) wins, or the leader after `max_episode_steps` (defa
 `rule_based`, champion 0 too: one life can be won by the opening move alone, a match cannot. A model
 with previous champions then plays `kill target` against *P*[0], and needs `threshold` (default 0.55).
 Each cell plays `episodes` matches (default 448) and judges the decisive win rate, even at 0.5. Its
-scenarios are the gate's with sudden death off, and items drop at the server's own interval.
+scenarios are the gate's with sudden death off.
 
 Each cell compares the 95% Wilson lower bound of its rate with its threshold, as the curriculum
 gate of [Opponents](training.md#opponents) does, and passes at or above it. A cell with no decisive episode
@@ -93,8 +93,8 @@ turn, in an eval env of that map's scenarios (`SteppedVecEnv` with `room_scenari
 dealt up front from a deck of that map alone and split round-robin across the env's rooms, at most
 `num_envs` (`deal_rooms`), and each room plays its cards, one episode each, grouped by scenario so a
 room is created again only when its scenario changes. A map's share is so spread evenly over its
-scenarios: on the eight maps, the previous cell's 3,584 episodes are 448 per map, the Foundry's 14
-per scenario (of 32), Cloud Castle's 56 (of 8) and each other map's 112 (of 4). Each map's env, and
+scenarios: on the eight maps, the previous cell's 3,584 episodes are 448 per map, the Foundry's 28
+per scenario (of 16), Cloud Castle's 112 (of 4) and each other map's 224 (of 2). Each map's env, and
 its deck, is seeded from the config's seed, the cell and the map (`derive_seed`). The dealing is
 `play_over_maps` and each map's env `play_rooms`.
 

@@ -58,9 +58,9 @@ one player never holds both, and 14 clouds of 4 to 12 cells that go when stood o
 later, with no floor, so a player who runs out of clouds wraps around the bottom of the room. The
 others have blocks only. Bots train on the Foundry and Cloud Castle as well as on the maps with
 blocks only: a run's [room settings](../bot/gym.md#stepped-vector-environment-gymstepped_envpy)
-spread its rooms over the maps it names, with item drops, hazards turned off and sudden death in its
-stepped rooms. A test checks that a player falling straight down from each spawn location of every
-map lands on a block and passes no pad and no spikes on the way
+spread its rooms over the maps it names, with hazards turned off and sudden death in its stepped
+rooms. A test checks that a player falling straight down from each spawn location of every map lands
+on a block and passes no pad and no spikes on the way
 (`TestCreateMapFromFile_ShippedMaps_FallFromSpawnMissesPadsAndSpikes`).
 
 Every map has the same canvas size, 40×30 cells (800×600 px), which a test checks

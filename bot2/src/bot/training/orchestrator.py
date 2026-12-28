@@ -577,7 +577,6 @@ class TrainingOrchestrator:
                     shots=int(episode.get("shots", 0)),
                     dashes=int(episode.get("dashes", 0)),
                     arrow_pickups=int(episode.get("arrow_pickups", 0)),
-                    item_pickups=int(episode.get("item_pickups", 0)),
                 )
             )
 

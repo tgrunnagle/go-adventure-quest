@@ -1,5 +1,4 @@
 import { GameObjectWithPosition } from "./GameObject.js";
-import { fuseTicks, itemKind } from "../ItemKinds.js";
 import { Constants } from "../Constants.js";
 import { CROWN_HEIGHT_PX, CROWN_WIDTH_PX, drawCrown } from "../Crown.js";
 import { bodySide, bowPullStep, bowShake, legsFrame, nextPose, snapAim } from "../PlayerPose.js";
@@ -14,9 +13,6 @@ const BOW_PIVOT_X = 3;
 // between each.
 const ARROW_ICONS_OFFSET_PX = 32;
 const MARKER_OFFSET_PX = 46;
-
-// Radius of the icon of a held item where it is drawn without a sprite
-const PLAIN_ITEM_ICON_RADIUS_PX = 4;
 
 const colorOfHue = (hue, saturationPct) => `hsl(${hue}, ${saturationPct}%, ${Constants.PLAYER_COLOR_LIGHTNESS_PCT}%)`;
 
@@ -68,12 +64,6 @@ export class PlayerGameObject extends GameObjectWithPosition {
         this.bodySide = 1;
         // Figures drawn during the last dash, oldest first, as { figure, atMs }
         this.dashTrail = [];
-        // When the last shimmer of a player that a cloak hides from this client was first
-        // seen, with performance.now()
-        this.shimmerStartMs = null;
-        // The last tick taken of the fuse of the hot potato it holds (see takeFuseTick())
-        this.fuseTick = null;
-        this.updateShimmer({}, this.serverState);
     }
 
     setServerState(state, key = null) {
@@ -81,7 +71,6 @@ export class PlayerGameObject extends GameObjectWithPosition {
             this.updateShotIndicator(this.serverState, state || {});
             this.updateCatchIndicator(this.serverState, state || {});
             this.updateDashCooldown(this.serverState, state || {});
-            this.updateShimmer(this.serverState, state || {});
             if (state?.dead) {
                 // A full update gives a dead player the speed of a fall since its
                 // death, though it stays in place: drawn so, it would leave the screen
@@ -92,23 +81,6 @@ export class PlayerGameObject extends GameObjectWithPosition {
         super.setServerState(state, key);
     }
 
-    // Whether a cloak hides the player from this client. The server then sends the place of
-    // the player's last shimmer, and nothing of what it does. The player itself and spectators
-    // get the true state, with the cloak only among the effects.
-    isHidden() {
-        return this.serverState.clk === true;
-    }
-
-    // The place of a hidden player has a new time (llut) with each shimmer, also when the
-    // player stands still
-    updateShimmer(prev, next) {
-        if (!next.clk) return;
-        if (!prev.clk || next.llut !== prev.llut) this.shimmerStartMs = performance.now();
-        // Nothing drawn before it hid belongs to where it shows up again
-        this.pose = null;
-        this.dashTrail = [];
-    }
-
     // The indicator does not use the server's sim clock (simTimeMs): it times itself from when
     // the client sees each transition, off by network latency.
     updateShotIndicator(prev, next) {
@@ -116,8 +88,7 @@ export class PlayerGameObject extends GameObjectWithPosition {
         const isShooting = next.sht === true;
 
         const now = performance.now();
-        if (next.dead || next.clk || prev.clk) {
-            // Out of a cloak, the player may have drawn for any time
+        if (next.dead) {
             this.shotIndicator = null;
             this.shotCooldown = null;
         } else if (!wasShooting && isShooting) {
@@ -140,7 +111,7 @@ export class PlayerGameObject extends GameObjectWithPosition {
         const indicator = this.catchIndicator;
         const now = performance.now();
 
-        if (next.dead || next.clk || prev.clk) {
+        if (next.dead) {
             this.catchIndicator = null;
         } else if (next.cth) {
             if (!prev.cth || (indicator && next.ccd > indicator.ccd)) {
@@ -163,7 +134,7 @@ export class PlayerGameObject extends GameObjectWithPosition {
     // A dash sets dcd to the end of its cooldown as it starts. A room reset moves dcd too,
     // but to the reset time, with no dash
     updateDashCooldown(prev, next) {
-        if (next.dead || next.clk || prev.clk) {
+        if (next.dead) {
             this.dashCooldown = null;
         } else if (next.dsh && next.dcd !== prev.dcd) {
             this.dashCooldown = { endMs: performance.now() + Constants.DASH_COOLDOWN_SEC * 1000, isReadyTaken: false };
@@ -188,9 +159,6 @@ export class PlayerGameObject extends GameObjectWithPosition {
     }
 
     changeSounds(prev, next) {
-        // What a cloak hid is not heard either, but the shot that ends it is
-        if (prev.clk || next.clk) return !next.clk && !next.dead && next.ac < prev.ac ? ['shot'] : [];
-
         const sounds = [];
         if (prev.sht && !next.sht) {
             if (next.ac < prev.ac) {
@@ -266,25 +234,9 @@ export class PlayerGameObject extends GameObjectWithPosition {
         return timestamp - dueMs < Constants.CUE_SOUND_LATE_MS;
     }
 
-    // Returns true once per tick of the fuse of the player's hot potato, also when it has just
-    // got one. Several ticks between two calls, as when the page was hidden, count as one.
-    takeFuseTick(timestamp) {
-        const leftMs = this.effectLeftMs(this.serverState.fx?.hotpotato, timestamp);
-        if (!(leftMs > 0)) {
-            this.fuseTick = null;
-            return false;
-        }
-        const tick = Math.floor(fuseTicks(leftMs));
-        // An update that came faster than the last one can set the time left back a little
-        if (this.fuseTick !== null && tick <= this.fuseTick) return false;
-        this.fuseTick = tick;
-        return true;
-    }
-
     // A committed player used its last air move and cannot steer until it lands, kicks off a wall or loops through the room
     isCommitted() {
-        const airMoves = this.serverState.fx?.boots ? Constants.BOOTS_AIR_MOVES : Constants.PLAYER_MAX_AIR_MOVES;
-        return (this.serverState.jc ?? 0) >= airMoves;
+        return (this.serverState.jc ?? 0) >= Constants.PLAYER_MAX_AIR_MOVES;
     }
 
     // Utility functions
@@ -308,36 +260,27 @@ export class PlayerGameObject extends GameObjectWithPosition {
     }
 
     renderInternal(canvasCtx, timestamp) {
-        if (this.isHidden()) {
-            this.drawShimmer(canvasCtx, timestamp);
-            return;
-        }
-
         // Interpolate object position and direction
         const { predictedX, predictedY } = this.interpPosition(timestamp);
         const dir = this.interpDirection();
 
         const playerRadius = this.serverState.rad || Constants.PLAYER_RADIUS_PX;
         // The body and the bow are in different sheets, so the archer needs both
-        const hasSprites = sprites.isLoaded('player', 'items');
+        const hasSprites = sprites.isLoaded('player', 'archery');
 
-        canvasCtx.save();
-        canvasCtx.globalAlpha = this.bodyAlpha();
         if (hasSprites) {
-            this.drawArcher(canvasCtx, timestamp, predictedX, predictedY, playerRadius, dir);
+            this.drawArcher(canvasCtx, timestamp, predictedX, predictedY, dir);
         } else {
             this.drawPlainBody(canvasCtx, predictedX, predictedY, playerRadius);
         }
 
-        // Drawn before the name and arrow count so they stay readable over it
-        this.drawEffects(canvasCtx, timestamp, predictedX, predictedY, playerRadius);
-        canvasCtx.restore();
+        // Drawn before the name and arrow count so they stay readable over the cues
         this.renderCatchCue(canvasCtx, timestamp, predictedX, predictedY, playerRadius);
         this.renderShotCue(canvasCtx, timestamp, predictedX, predictedY, playerRadius, dir);
 
         const { isCurrentPlayer } = this.clientState;
         if (hasSprites && isCurrentPlayer) {
-            this.drawAimLine(canvasCtx, predictedX, predictedY, playerRadius, dir);
+            this.drawAimLine(canvasCtx, predictedX, predictedY, dir);
         }
 
         // Draw player name
@@ -361,53 +304,20 @@ export class PlayerGameObject extends GameObjectWithPosition {
         if (this.clientState.isLeader) {
             this.drawLeaderCrown(canvasCtx, predictedX, predictedY - playerRadius, isCurrentPlayer);
         }
-        if (isCurrentPlayer) {
-            this.drawEffectBars(canvasCtx, timestamp, predictedX, predictedY + playerRadius);
-        }
 
         this.clientState.rendersSinceUpdate++;
     }
 
-    // How opaque the body is, with the items that act on the player
-    bodyAlpha() {
-        return Math.min(1, ...Object.keys(this.serverState.fx ?? {}).map(kind => itemKind(kind).wearerAlpha ?? 1));
-    }
-
-    // Draws all that shows of a hidden player: the outline of its circle where it last
-    // shimmered, which fades until the next one
-    drawShimmer(canvasCtx, timestamp) {
-        const elapsedMs = Math.max(0, (timestamp ?? performance.now()) - this.shimmerStartMs);
-        if (elapsedMs >= Constants.CLOAK_SHIMMER_FADE_MS) return;
-
-        const { x, y, rad } = this.serverState;
-        canvasCtx.save();
-        canvasCtx.globalAlpha = Constants.CLOAK_SHIMMER_ALPHA * (1 - elapsedMs / Constants.CLOAK_SHIMMER_FADE_MS);
-        canvasCtx.beginPath();
-        canvasCtx.arc(x, y, rad || Constants.PLAYER_RADIUS_PX, 0, Math.PI * 2);
-        // The same path twice, so that it shows over light and dark
-        canvasCtx.lineWidth = Constants.CLOAK_SHIMMER_LINE_WIDTH * 2;
-        canvasCtx.strokeStyle = Constants.CLOAK_SHIMMER_RIM_COLOR;
-        canvasCtx.stroke();
-        canvasCtx.lineWidth = Constants.CLOAK_SHIMMER_LINE_WIDTH;
-        canvasCtx.strokeStyle = Constants.CLOAK_SHIMMER_COLOR;
-        canvasCtx.stroke();
-        canvasCtx.restore();
-    }
-
     // Legs show how the player moves; head, torso and bow show where it aims
-    drawArcher(canvasCtx, timestamp, x, y, playerRadius, dir) {
+    drawArcher(canvasCtx, timestamp, x, y, dir) {
         const now = timestamp ?? performance.now();
         this.pose = nextPose(this.pose, this.serverState, now);
         this.bodySide = bodySide(this.bodySide, dir);
         const legsSide = Math.sign(this.serverState.dx ?? 0) || this.bodySide;
 
-        // A giant's sprites are as much bigger as it is
-        const scale = playerRadius / Constants.PLAYER_RADIUS_PX;
-
         const figure = {
             x,
             y,
-            scale,
             legs: legsFrame(this.pose.legs, now),
             flipLegs: legsSide < 0,
             flipBody: this.bodySide < 0,
@@ -423,7 +333,7 @@ export class PlayerGameObject extends GameObjectWithPosition {
         canvasCtx.save();
         canvasCtx.translate(x, y);
         canvasCtx.rotate(snapAim(dir));
-        canvasCtx.scale(scale, scale * this.bodySide);
+        canvasCtx.scale(1, this.bodySide);
         // A shot about to break shakes
         sprites.draw(canvasCtx, `bow${bowPullStep(this.shotIndicator, now)}`,
             -BOW_PIVOT_X * ART_SCALE, -FRAMES.bow0.h * ART_SCALE / 2 + bowShake(this.shotIndicator, now) * ART_SCALE);
@@ -431,12 +341,12 @@ export class PlayerGameObject extends GameObjectWithPosition {
     }
 
     // The archer without its bow
-    drawFigure(canvasCtx, { x, y, scale, legs, flipLegs, flipBody, tint }) {
-        const left = x - FRAMES.body.w * ART_SCALE * scale / 2;
-        const top = y - FRAMES.body.h * ART_SCALE * scale / 2;
-        sprites.draw(canvasCtx, legs, left, top, { flip: flipLegs, scale });
-        sprites.draw(canvasCtx, 'bodyTint', left, top, { flip: flipBody, tint, scale });
-        sprites.draw(canvasCtx, 'body', left, top, { flip: flipBody, scale });
+    drawFigure(canvasCtx, { x, y, legs, flipLegs, flipBody, tint }) {
+        const left = x - FRAMES.body.w * ART_SCALE / 2;
+        const top = y - FRAMES.body.h * ART_SCALE / 2;
+        sprites.draw(canvasCtx, legs, left, top, { flip: flipLegs });
+        sprites.draw(canvasCtx, 'bodyTint', left, top, { flip: flipBody, tint });
+        sprites.draw(canvasCtx, 'body', left, top, { flip: flipBody });
     }
 
     // Draws the copies a dash left behind, each fading from when it was recorded
@@ -444,7 +354,7 @@ export class PlayerGameObject extends GameObjectWithPosition {
         this.dashTrail = this.dashTrail.filter(({ atMs }) => now - atMs < Constants.DASH_TRAIL_FADE_MS);
         this.dashTrail.forEach(({ figure, atMs }) => {
             canvasCtx.save();
-            canvasCtx.globalAlpha = this.bodyAlpha() * Constants.DASH_TRAIL_ALPHA * (1 - (now - atMs) / Constants.DASH_TRAIL_FADE_MS);
+            canvasCtx.globalAlpha = Constants.DASH_TRAIL_ALPHA * (1 - (now - atMs) / Constants.DASH_TRAIL_FADE_MS);
             this.drawFigure(canvasCtx, figure);
             canvasCtx.restore();
         });
@@ -459,27 +369,14 @@ export class PlayerGameObject extends GameObjectWithPosition {
         this.dashTrail = [...this.dashTrail, { figure, atMs: now }].slice(-Constants.DASH_TRAIL_COPIES);
     }
 
-    // Draws an icon for each arrow, and then one for the item it holds, in a centred row
-    // above the name. playerTop is the top of the player's circle.
+    // Draws an icon for each arrow in a centred row above the name. playerTop is the top of the
+    // player's circle.
     drawArrowIcons(canvasCtx, x, playerTop) {
-        const { ac, itm } = this.serverState;
-        const arrowCount = ac || 0;
+        const arrowCount = this.serverState.ac || 0;
         const spacing = (FRAMES.arrowIcon.w + 1) * ART_SCALE;
-        const iconCount = arrowCount + (itm ? 1 : 0);
-        const left = x - (iconCount * spacing - ART_SCALE) / 2;
+        const left = x - (arrowCount * spacing - ART_SCALE) / 2;
         for (let i = 0; i < arrowCount; i++) {
             sprites.draw(canvasCtx, 'arrowIcon', left + i * spacing, playerTop - ARROW_ICONS_OFFSET_PX);
-        }
-        if (!itm) return;
-        const { iconFrame, drawPlain } = itemKind(itm);
-        const itemLeft = left + arrowCount * spacing;
-        const top = playerTop - ARROW_ICONS_OFFSET_PX;
-        if (iconFrame) {
-            sprites.draw(canvasCtx, iconFrame, itemLeft, top);
-        } else {
-            // In the middle of where the icon of a known kind is
-            const { w, h } = FRAMES.arrowIcon;
-            drawPlain(canvasCtx, itemLeft + w * ART_SCALE / 2, top + h * ART_SCALE / 2, PLAIN_ITEM_ICON_RADIUS_PX);
         }
     }
 
@@ -490,50 +387,15 @@ export class PlayerGameObject extends GameObjectWithPosition {
         drawCrown(canvasCtx, x - CROWN_WIDTH_PX / 2, below - Constants.CROWN_GAP_PX - CROWN_HEIGHT_PX);
     }
 
-    // Draws the player items that act on the player, such as a shield
-    drawEffects(canvasCtx, timestamp, x, y, playerRadius) {
-        Object.entries(this.serverState.fx ?? {}).forEach(([kind, endMs]) => {
-            itemKind(kind).drawEffect?.(canvasCtx, x, y, playerRadius, this.effectLeftMs(endMs, timestamp));
-        });
-    }
-
-    // The time until an item with a time limit, which ends at endMs, stops acting. The end is on
-    // the server's sim clock, which has gone on since the last update
-    effectLeftMs(endMs, timestamp) {
-        const { simTimeMs, lastUpdateFromServer } = this.clientState;
-        return endMs - simTimeMs - ((timestamp ?? performance.now()) - lastUpdateFromServer);
-    }
-
-    // Draws a bar for each item with a time limit that acts on the player, with the part of
-    // its time that is left. playerBottom is the bottom of the player's circle.
-    drawEffectBars(canvasCtx, timestamp, x, playerBottom) {
-        const { EFFECT_BAR_WIDTH_PX: width, EFFECT_BAR_HEIGHT_PX: height } = Constants;
-        const left = x - width / 2;
-        let top = playerBottom + Constants.EFFECT_BAR_OFFSET_PX;
-        Object.entries(this.serverState.fx ?? {}).forEach(([kind, endMs]) => {
-            const { effectSec, effectColor } = itemKind(kind);
-            if (!effectSec) return;
-            const leftMs = this.effectLeftMs(endMs, timestamp);
-            if (!(leftMs > 0)) return;
-            canvasCtx.fillStyle = Constants.EFFECT_BAR_TRACK_COLOR;
-            canvasCtx.fillRect(left - 1, top - 1, width + 2, height + 2);
-            canvasCtx.fillStyle = effectColor;
-            canvasCtx.fillRect(left, top, width * Math.min(leftMs / (effectSec * 1000), 1), height);
-            top += height + Constants.EFFECT_BAR_GAP_PX;
-        });
-    }
-
     // Draws a dotted line from the bow at the exact aim, for the current player
-    drawAimLine(canvasCtx, x, y, playerRadius, dir) {
+    drawAimLine(canvasCtx, x, y, dir) {
         const dot = Constants.AIM_LINE_DOT_PX;
-        // As far outside a giant's body as outside a normal one
-        const outwards = playerRadius - Constants.PLAYER_RADIUS_PX;
         canvasCtx.save();
         canvasCtx.translate(x, y);
         canvasCtx.rotate(dir);
         canvasCtx.fillStyle = Constants.AIM_LINE_COLOR;
         for (let d = Constants.AIM_LINE_START_PX; d < Constants.AIM_LINE_END_PX; d += Constants.AIM_LINE_SPACING_PX) {
-            canvasCtx.fillRect(d + outwards, -dot / 2, dot, dot);
+            canvasCtx.fillRect(d, -dot / 2, dot, dot);
         }
         canvasCtx.restore();
     }
@@ -558,10 +420,6 @@ export class PlayerGameObject extends GameObjectWithPosition {
             canvasCtx.strokeStyle = '#000';
             canvasCtx.lineWidth = 2;
             canvasCtx.stroke();
-        }
-        const { itm } = this.serverState;
-        if (itm) {
-            itemKind(itm).drawPlain(canvasCtx, x - playerRadius + arrowCount * arrowSpacing + 4, y - playerRadius - 17, PLAIN_ITEM_ICON_RADIUS_PX);
         }
 
         // Draw velocity indicator
@@ -626,9 +484,8 @@ export class PlayerGameObject extends GameObjectWithPosition {
         const frame = PlayerGameObject.cueFrame(cue, now);
         if (frame === null) return;
 
-        const scale = playerRadius / Constants.PLAYER_RADIUS_PX;
         if (sprites.isLoaded('cues')) {
-            PlayerGameObject.drawCueSprite(canvasCtx, cue.frames[frame], x, y, scale);
+            PlayerGameObject.drawCueSprite(canvasCtx, cue.frames[frame], x, y);
             return;
         }
         canvasCtx.beginPath();
@@ -677,18 +534,16 @@ export class PlayerGameObject extends GameObjectWithPosition {
         const frame = PlayerGameObject.cueFrame(cue, timestamp ?? performance.now());
         if (frame === null) return;
 
-        // A giant's cue is as much bigger as it is
-        const scale = playerRadius / Constants.PLAYER_RADIUS_PX;
         const aim = snapAim(dir);
-        const distance = playerRadius + Constants.SHOT_CUE_OFFSET_PX * scale;
+        const distance = playerRadius + Constants.SHOT_CUE_OFFSET_PX;
         const cx = x + Math.cos(aim) * distance;
         const cy = y + Math.sin(aim) * distance;
         if (sprites.isLoaded('cues')) {
-            PlayerGameObject.drawCueSprite(canvasCtx, cue.frames[frame], cx, cy, scale);
+            PlayerGameObject.drawCueSprite(canvasCtx, cue.frames[frame], cx, cy);
             return;
         }
         // Until the sheet loads, a square that shrinks
-        const side = (cue.frames.length - frame) * 2 * ART_SCALE * scale;
+        const side = (cue.frames.length - frame) * 2 * ART_SCALE;
         canvasCtx.fillStyle = cue.plainColor;
         canvasCtx.fillRect(cx - side / 2, cy - side / 2, side, side);
     }
@@ -706,10 +561,10 @@ export class PlayerGameObject extends GameObjectWithPosition {
         return null;
     }
 
-    // Draws a frame of the cue sheet centred on (x, y), scale times its usual size
-    static drawCueSprite(canvasCtx, name, x, y, scale) {
+    // Draws a frame of the cue sheet centred on (x, y)
+    static drawCueSprite(canvasCtx, name, x, y) {
         const { w, h } = FRAMES[name];
-        sprites.draw(canvasCtx, name, x - w * ART_SCALE * scale / 2, y - h * ART_SCALE * scale / 2, { scale });
+        sprites.draw(canvasCtx, name, x - w * ART_SCALE / 2, y - h * ART_SCALE / 2);
     }
 
     onDiedAnimation(eventData) {

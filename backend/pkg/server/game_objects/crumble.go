@@ -90,13 +90,12 @@ func (c *CrumbleGameObject) Restore() bool {
 
 // ResolveCrumbles moves each crumbling platform among roomObjects on to now, a reading of the
 // room's sim clock. One that a living player rests on is set off, and goes crumbleGoDelay later,
-// whoever stands on it then. Every arrow that lies on it goes with it, mines, black holes and
-// recall arrows too, with an object_destroyed event each, and none of them explodes or flies on.
-// crumbleBackDelay after it went it comes back, once no living player overlaps its place. It
-// returns the platforms it changed and the events that raises. The room calls it once every
-// object has handled a tick and before anything else, so that the rest of the tick sees the ground
-// as it is now. Without setOff, as with crumbling platforms off in the room, no platform is set
-// off, and one that is gone or set off already still goes and comes back.
+// whoever stands on it then. Every arrow that lies on it goes with it, with an object_destroyed
+// event each. crumbleBackDelay after it went it comes back, once no living player overlaps its
+// place. It returns the platforms it changed and the events that raises. The room calls it once
+// every object has handled a tick and before anything else, so that the rest of the tick sees the
+// ground as it is now. Without setOff, as with crumbling platforms off in the room, no platform is
+// set off, and one that is gone or set off already still goes and comes back.
 func ResolveCrumbles(roomID string, roomObjects []GameObject, now time.Time, setOff bool) ([]GameObject, []*GameEvent) {
 	var crumbles []*CrumbleGameObject
 	var players []*PlayerGameObject

@@ -178,12 +178,11 @@ test('the awards of a match', async (t) => {
             winnerName: LONG_NAME, scores, awards: Object.keys(AWARD_TITLES).map(longest),
         });
         const ctx = new FakeContext(new FakeCanvas(800, 600));
-        const bottom = drawMatchScore(ctx, match, 400, Constants.OVERLAY_MARGIN_PX);
+        drawMatchScore(ctx, match, 400, Constants.OVERLAY_MARGIN_PX);
         const [box] = ctx.drawn.filter(({ name }) => name === 'fillRect');
         const [, , width, height] = box.args;
         assert.equal(ctx.drawn.filter(({ name }) => name === 'fillText').length, 16 + 1 + 5);
-        assert.ok(bottom <= 600, `the box ends at ${bottom}`);
-        assert.equal(box.y + height, bottom);
+        assert.ok(box.y + height <= 600, `the box ends at ${box.y + height}`);
         assert.ok(box.x >= 0 && box.x + width <= 800, `the box spans ${box.x} to ${box.x + width}`);
     });
 });

@@ -54,9 +54,8 @@ rejected with a message that says why, rather than with an unknown argument.
 class TrainingGameConfig:
     """Configuration of the training rooms.
 
-    map_type, map_types, item_drops, item_kinds, item_drop_interval_sec,
-    sudden_death, lava_delay_sec and disabled_features are the run's room
-    settings (`RoomSettings`, which documents them and checks them here).
+    map_type, map_types, sudden_death, lava_delay_sec and disabled_features are the
+    run's room settings (`RoomSettings`, which documents them and checks them here).
 
     Raises:
         ValueError: If the room settings break a rule of `RoomSettings`, naming
@@ -68,9 +67,6 @@ class TrainingGameConfig:
     max_game_duration_sec: int = 60
     disable_respawn_timer: bool = True
     map_types: list[str] | None = None
-    item_drops: bool = False
-    item_kinds: list[str] | None = None
-    item_drop_interval_sec: int | None = None
     sudden_death: bool = False
     lava_delay_sec: int | None = None
     disabled_features: list[str] = field(default_factory=list)
@@ -208,8 +204,7 @@ class OrchestratorConfig:
             with TRAINING_STEP_API_ENABLED=true
         game_config: Configuration for training game instances. The stepped
             environment uses the room settings (map_type or map_types,
-            item_drops, item_kinds, item_drop_interval_sec, sudden_death,
-            lava_delay_sec and disabled_features; see `RoomSettings`),
+            sudden_death, lava_delay_sec and disabled_features; see `RoomSettings`),
             disable_respawn_timer and max_game_duration_sec (the episode's
             sim-time limit), in training and in every evaluation; from_dict
             rejects tick_multiplier and max_kills
@@ -233,13 +228,11 @@ class OrchestratorConfig:
         stomp_kill_reward: Reward for killing the opponent by landing on it, in
             training and evaluation (None for the 1.0 an arrow kill earns).
             Lower it to train a bot that shoots more
-        item_pickup_reward: Reward for each item the agent takes, a hot potato
-            excepted, in training and evaluation
         arrows_held_reward: Reward for each of the first arrows_held_cap arrows the
             agent holds, in training and evaluation: paid when it gains one and
             taken back when it loses one
         arrows_held_cap: How many arrows held count
-        self_landing_penalty: Penalty (negative) for each ordinary arrow of the agent
+        self_landing_penalty: Penalty (negative) for each arrow of the agent
             that lands near it, in training and evaluation
         self_landing_radius_px: How near that is, in px
         init_model_id: Registry model whose weights a new run's learner starts
@@ -292,7 +285,6 @@ class OrchestratorConfig:
 
     # Reward
     stomp_kill_reward: float | None = None
-    item_pickup_reward: float = 0.0
     arrows_held_reward: float = 0.0
     arrows_held_cap: int = DEFAULT_ARROWS_HELD_CAP
     self_landing_penalty: float = 0.0
@@ -379,7 +371,6 @@ class OrchestratorConfig:
         """What the rooms' episodes are scored with, in training and evaluation."""
         return RewardConfig(
             stomp_kill_reward=self.stomp_kill_reward,
-            item_pickup_reward=self.item_pickup_reward,
             arrows_held_reward=self.arrows_held_reward,
             arrows_held_cap=self.arrows_held_cap,
             self_landing_penalty=self.self_landing_penalty,
@@ -439,7 +430,6 @@ class OrchestratorConfig:
             "opponent": self.opponent,
             "opponent_model_id": self.opponent_model_id,
             "stomp_kill_reward": self.stomp_kill_reward,
-            "item_pickup_reward": self.item_pickup_reward,
             "arrows_held_reward": self.arrows_held_reward,
             "arrows_held_cap": self.arrows_held_cap,
             "self_landing_penalty": self.self_landing_penalty,
