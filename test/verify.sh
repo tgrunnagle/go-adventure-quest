@@ -69,8 +69,8 @@ wait
 
 if [ "$deployed" = 1 ]; then
   . ./.compose-deployment.env
-  export TOWERFALL_REQUIRE_SERVER=1
-  export TOWERFALL_SERVER_URL="http://localhost:$DEPLOY_BACKEND_PORT"
+  export ADVENTURE_QUEST_REQUIRE_SERVER=1
+  export ADVENTURE_QUEST_SERVER_URL="http://localhost:$DEPLOY_BACKEND_PORT"
   run bot2-integration task bot2:test:integration:fast
   run e2e task fe:test:e2e
 else
