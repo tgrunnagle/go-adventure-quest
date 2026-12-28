@@ -259,14 +259,15 @@ class TestLineupWorkers:
 
     def test_stalled_worker_times_out(self, tmp_path: Path) -> None:
         """A worker that stops replying fails the step, and close kills it."""
-        env, _ = one_worker(
-            tmp_path, reply_timeout=2.0, stall_worker=0, stall_at_step=2
-        )
+        env, _ = one_worker(tmp_path, stall_worker=0, stall_at_step=2)
         try:
             env.reset()
             actions = np.zeros((2, len(CONTROL_DIMS)), dtype=np.int64)
             env.step_async(actions)
             env.step_wait()
+            # Only now: the replies above include the worker's start, which takes
+            # more than 2 seconds on a busy machine
+            env._reply_timeout = 2.0
             env.step_async(actions)
             started = time.monotonic()
             with pytest.raises(
