@@ -107,9 +107,10 @@ What a charge or a bolt touches at its start but moves away from is not in its w
   520 px of its own home (`LeashPx`). One that is struck from out of sight turns on who did it.
 - It walks to the hero and attacks when that can hit (`canHit()`): a skeleton when the hero is 12 px
   inside its reach, an archer from 220 px and a brute from 200 px (`startPx`). An archer and a brute
-  also need a way to the hero that is as wide as the bolt or the brute (`isWayFree()`). A brute aims at
-  the place nearest the hero where it has room to stand, so that it also reaches a hero beside a wall
-  (`aimPoint()`).
+  also need a free way to the hero (`isWayFree()`): an archer one that is 4% wider than its bolt
+  (`boltRoom`), so that the bolt does not catch on a corner, and a brute one as wide as itself. A brute
+  aims at the place nearest the hero where it has room to stand, so that it also reaches a hero beside
+  a wall (`aimPoint()`).
 - An archer nearer than 140 px (`keepAwayPx`) to a hero that it can hit backs away. With a wall behind
   it, or a corner that would be in the way of its bolt from there, it shoots from where it is
   (`backAway()`).

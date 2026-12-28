@@ -152,7 +152,9 @@ error is drawn from the generator passed to the bot (`rng`), which nothing else 
   - For the 0.5 s the move was chosen for, or until the arrow is gone, it keeps the same move key
     held and does not walk or jump as usual, which could take it back into the arrow. It can still
     dodge another arrow.
-  - It dodges each arrow at most once.
+  - It dodges each arrow at most once. Of several that threaten it, it dodges the nearest one that a
+    move helps against, so that the choice does not depend on the arrows' random IDs and a seeded
+    game repeats.
 
 It does not find a way around platforms or dash to attack.
 

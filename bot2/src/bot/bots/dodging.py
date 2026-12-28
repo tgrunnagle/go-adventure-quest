@@ -195,7 +195,9 @@ def choose_dodge(
     `is_enemy_arrow` says: a teammate's cannot hit the player, and one whose
     owner is not in the state can. The move is the one that keeps it
     furthest away over the next `MOVE_SEC`, if that is at least
-    `SAFE_DISTANCE_PX`.
+    `SAFE_DISTANCE_PX`. Of several threats that a move helps against, the
+    nearest is dodged, whatever the order of the state's arrows: that follows
+    their IDs, which the server draws at random.
 
     Args:
         state: The game state
@@ -220,6 +222,7 @@ def choose_dodge(
     ]
     if not arrows:
         return None
+    arrows.sort(key=lambda arrow: (_distance(state, own, arrow), arrow.x, arrow.y))
 
     boxes = [block.bounds for block in state.blocks.values()]
     threat_ticks = round(THREAT_SEC / TICK_SEC)
@@ -239,6 +242,15 @@ def choose_dodge(
         if kept[best] >= SAFE_DISTANCE_PX:
             return best, arrow.id
     return None
+
+
+def _distance(state: GameState, own: PlayerState, arrow: ArrowState) -> float:
+    """How far an arrow is from the player, the shorter way around the room."""
+    return math.hypot(
+        *wrapped_displacement(
+            own.x, own.y, arrow.x, arrow.y, state.canvas_size_x, state.canvas_size_y
+        )
+    )
 
 
 def _open_moves(

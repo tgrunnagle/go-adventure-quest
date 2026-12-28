@@ -292,7 +292,9 @@ class TestLineupTrainer:
         assert {NO_AIM, AIMED} <= kinds, "the bot walked and also shot"
         # An untrained policy is at the log of the choices, about 7.6 in all
         assert losses[0] > 6.0
-        assert losses[-1] < 0.6 * losses[0], losses
+        # A rollout has only about 100 labels with an aim, so the loss of one moves by
+        # a sixth from rollout to rollout. The mean of five is steady.
+        assert np.mean(losses[-5:]) < 0.6 * losses[0], losses
         assert trainer.learner is not None and trainer.learner.imitation is None
         assert all(episodes >= 1 for episodes in result.episodes), result.episodes
 
