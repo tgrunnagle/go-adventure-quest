@@ -237,6 +237,20 @@ class TestQuestEnv:
                 )
                 observations, *_ = env.step(_random_actions(rng, 4))
 
+    @requires_server
+    def test_map_larger_than_the_screen(self, server_url: str) -> None:
+        """Nobody stands in a wall beyond the first screen, and the map ends there."""
+        with _env(server_url, Quest(), map_type="vale") as env:
+            env.reset()
+            state = env._rooms[0].state
+            assert state is not None
+            actors = [*state.heroes.values(), *state.enemies.values()]
+            assert max(actor.x for actor in actors) > 800
+            for actor in actors:
+                here = (np.array([actor.x]), np.array([actor.y]))
+                assert not state.walls.solid(*here).any(), actor
+                assert state.walls.solid(np.array([1e5]), np.array([actor.y])).all()
+
     def test_the_decision_interval_is_that_of_the_step(self) -> None:
         """The distances above are for 160 ms."""
         assert math.prod(DECISION.values()) * TICK_MS == 160

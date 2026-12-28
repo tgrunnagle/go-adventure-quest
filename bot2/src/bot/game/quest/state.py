@@ -12,8 +12,6 @@ from numpy.typing import NDArray
 
 HERO_TYPE = "hero"
 ENEMY_TYPE = "enemy"
-BOLT_TYPE = "bolt"
-BLOCK_TYPE = "block"
 
 SIGHT_STEP_PX = 4.0
 """How far apart the points are at which a line of sight or walk is looked at."""
@@ -140,6 +138,18 @@ def _actor(actor_id: str, state: Mapping[str, Any]) -> ActorState:
     )
 
 
+def _map_size(
+    blocks: Sequence[tuple[float, float, float, float]], canvas_size: tuple[int, int]
+) -> tuple[int, int]:
+    """The size of a map in px: as far as its blocks go, which are all around it. The
+    server reports only the screen's size, and a map can be larger than the screen."""
+    width, height = canvas_size
+    return (
+        max([width, *(math.ceil(right) for _, _, right, _ in blocks)]),
+        max([height, *(math.ceil(bottom) for *_, bottom in blocks)]),
+    )
+
+
 def parse_quest_state(
     objects: Mapping[str, Any],
     player_ids: Sequence[str],
@@ -179,5 +189,7 @@ def parse_quest_state(
             f"a step result of the quest has an object without {e}: the game server "
             "predates it; rebuild it from this checkout"
         ) from e
-    walls = previous.walls if previous else Walls(blocks, *canvas_size)
+    walls = (
+        previous.walls if previous else Walls(blocks, *_map_size(blocks, canvas_size))
+    )
     return QuestState(heroes, enemies, tuple(bolts), walls)

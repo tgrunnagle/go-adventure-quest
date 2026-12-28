@@ -129,7 +129,8 @@ class ScriptedHero:
     def _step_aside(
         self, me: ActorState, state: QuestState, now_ms: float
     ) -> tuple[float, float] | None:
-        """Where to go to get out of the way of a wind-up or a bolt, or None."""
+        """Where to go to get out of the way of an enemy that winds up or strikes, or
+        None. A bolt in flight is not dodged."""
         for enemy_id, (since, dodges) in self._wind_ups.items():
             if not dodges or now_ms - since < self.settings.reaction_ms:
                 continue
@@ -140,15 +141,12 @@ class ScriptedHero:
                 if me.distance_to(enemy) < reach:
                     return me.x - enemy.x, me.y - enemy.y
                 continue
-            width, length = (
-                enemy.radius,
-                (
-                    attack.charge_speed_px_per_sec * attack.charge_ms / 1000
-                    + enemy.radius
-                ),
-            )
             if attack.mechanic == "shot":
                 width, length = attack.bolt_radius_px, attack.bolt_range_px
+            else:
+                width = enemy.radius
+                charge = attack.charge_speed_px_per_sec * attack.charge_ms / 1000
+                length = charge + enemy.radius
             aside = _out_of_line(me, enemy.x, enemy.y, enemy.direction, width, length)
             if aside is not None:
                 return aside

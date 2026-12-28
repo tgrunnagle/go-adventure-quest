@@ -74,7 +74,7 @@ from bot.training.registry import (
 )
 from tests.unit.fixed_spaces_env import FixedSpacesEnv
 from tests.unit.native_registry_entry import add_native_entry
-from tests.unit.registry_models import add_sb3_model
+from tests.unit.registry_models import add_quest_model, add_sb3_model
 from tests.unit.service.fake_game_server import FakeGameServer
 
 CONTROLS_OBSERVATION_SIZE = EgocentricObservationConfig().total_size
@@ -1576,6 +1576,19 @@ class TestBotManagerModels:
             add_sb3_model(registry, generation=generation)
         manager = _manager(registry)
         assert [model.generation for model in manager.list_models()] == [0, 1, 2]
+
+    async def test_model_of_the_quest_left_out(
+        self, registry: ModelRegistry, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """The live bots play the archery."""
+        archery, quest = add_sb3_model(registry), add_quest_model(registry)
+        manager = _manager(registry)
+        assert [model.model_id for model in manager.list_models()] == [archery]
+        self._assert_left_out(manager, caplog, quest, "game: quest, not of game: arch")
+        response = await manager.spawn_bot(_spawn_request(model_id=quest))
+        assert not response.success
+        assert response.error is not None and "not available" in response.error
+        assert manager.list_bots() == []
 
     async def test_out_of_range_decision_ticks_left_out(
         self, registry: ModelRegistry, caplog: pytest.LogCaptureFixture

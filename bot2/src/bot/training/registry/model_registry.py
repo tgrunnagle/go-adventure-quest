@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, cast
 import numpy as np
 import torch
 
+from bot.adapter import GameAdapter
 from bot.game import ARCHERY, GAME_NAMES, GameName, game_named
 from bot.models import DEFAULT_TICKS_PER_STEP
 from bot.training.registry.code_version import checkout_commit
@@ -114,15 +115,27 @@ def check_model_spaces(
             differ from the current ones
     """
     adapter = game_named(game)
-    expected_size = adapter.observation_size
-    expected_dims = list(adapter.action_dims)
-    if observation_size != expected_size or action_dims != expected_dims:
-        raise ModelSpaceMismatchError(
-            f"{name} was built for another observation or action space: "
-            f"observation size {observation_size} (expected {expected_size}), "
-            f"action dims {action_dims} (expected {expected_dims}); "
-            "train a new model with `bot train start`"
-        )
+    if (observation_size, action_dims) != _spaces_of(adapter):
+        raise _space_mismatch(name, observation_size, action_dims, adapter)
+
+
+def _spaces_of(adapter: GameAdapter) -> tuple[int, list[int]]:
+    return adapter.observation_size, list(adapter.action_dims)
+
+
+def _space_mismatch(
+    name: str,
+    observation_size: int,
+    action_dims: list[int] | None,
+    adapter: GameAdapter,
+) -> ModelSpaceMismatchError:
+    expected_size, expected_dims = _spaces_of(adapter)
+    return ModelSpaceMismatchError(
+        f"{name} was built for another observation or action space: "
+        f"observation size {observation_size} (expected {expected_size}), "
+        f"action dims {action_dims} (expected {expected_dims}); "
+        "train a new model with `bot train start`"
+    )
 
 
 def check_checkpoint_spaces(
@@ -155,12 +168,11 @@ def check_checkpoint_spaces(
     size = _sb3_observation_size(data["observation_space"])
     dims = _sb3_action_dims(data["action_space"])
     for known in GAME_NAMES:
-        adapter = game_named(known)
-        if (size, dims) == (adapter.observation_size, list(adapter.action_dims)):
-            check_model_game(name, known, game or known)
+        if (size, dims) == _spaces_of(game_named(known)):
+            if game is not None:
+                check_model_game(name, known, game)
             return known
-    check_model_spaces(name, size, dims, game or ARCHERY)
-    raise AssertionError("spaces of no game passed the check")
+    raise _space_mismatch(name, size, dims, game_named(game or ARCHERY))
 
 
 def _sb3_action_dims(action_space: "spaces.Space") -> list[int]:

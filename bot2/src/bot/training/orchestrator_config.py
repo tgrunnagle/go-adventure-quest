@@ -13,10 +13,10 @@ from typing import Any, Literal
 import yaml
 from pydantic import ValidationError
 
-from bot.adapter import DrawsLearner
 from bot.client.http_client import DEFAULT_HTTP_URL
 from bot.config import PPOConfig
-from bot.game import ARCHERY, GAME_NAMES, QUEST, GameName, game_named, require_archery
+from bot.game import ARCHERY, GAME_NAMES, QUEST, GameName, require_archery
+from bot.game.quest import Quest
 from bot.game.quest.scoring import QuestRewardConfig
 from bot.game.reward import (
     DEFAULT_ARROWS_HELD_CAP,
@@ -379,12 +379,13 @@ class OrchestratorConfig:
             raise ValueError("max_eval_episode_steps must be at least 1")
 
     def _check_quest(self) -> None:
-        """Refuse what a run of the quest cannot do.
+        """Refuse what a run of the quest cannot do. `require_archery` always raises
+        here, with the message that every tool for the archery only has.
 
         Raises:
             ValueError: Naming the setting
         """
-        adapter = game_named(QUEST, self.enemy_kinds)
+        quest = Quest(self.enemy_kinds)
         if self.opponent == SELF_PLAY:
             require_archery(self.game, "self_play")
         if self.opponent_model_id is not None:
@@ -399,8 +400,7 @@ class OrchestratorConfig:
                 self.game,
                 "A reward setting (stomp_kill_reward, arrows_held_*, self_landing_*)",
             )
-        if isinstance(adapter, DrawsLearner):
-            check_decision_ticks(adapter, self.decision_ticks)
+        check_decision_ticks(quest, self.decision_ticks)
 
     @property
     def resolved_checkpoint_dir(self) -> Path:

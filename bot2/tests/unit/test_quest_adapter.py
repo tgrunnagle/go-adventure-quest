@@ -176,6 +176,15 @@ class TestObservation:
         state = _state({BRUTE: {"kind": "huge", "dx": 9999.0, "dy": -9999.0}})
         assert observer.observation_space().contains(observer.build(state, BRUTE, 0))
 
+    def test_the_learners_own_attack(self) -> None:
+        state = _state({SKELETON: {"eng": True, "sw": "recovery"}})
+        observation = QuestObserver().build(state, SKELETON, 0.0)
+        # Then come where it looks and its velocity
+        engaged_and_swing = slice(SELF_FEATURES - 8, SELF_FEATURES - 4)
+        assert list(observation[engaged_and_swing]) == [1, 0, 0, 1]
+        at_rest = QuestObserver().build(_state(), SKELETON, 0.0)
+        assert not at_rest[engaged_and_swing].any()
+
     def test_heroes_nearest_first(self) -> None:
         state = _state({"hero-a": {"x": 460.0, "y": 310.0, "h": 50, "sw": "windup"}})
         observation = QuestObserver().build(state, SKELETON, 0.0)
@@ -241,6 +250,26 @@ class TestObservation:
         state = _state({"hero-b": at | {"h": 10}, "hero-a": at | {"h": 90}})
         observation = QuestObserver().build(state, SKELETON, 0.0)
         assert observation[HERO_PART + 4] == pytest.approx(0.1)
+
+
+class TestWalls:
+    def test_map_larger_than_the_screen(self) -> None:
+        """The walls reach as far as the map, not as far as the screen."""
+        walls = {
+            "wall-right": wall_state("wall-right", 1980, 0, 20, 1500),
+            "wall-bottom": wall_state("wall-bottom", 0, 1480, 2000, 20),
+            "wall-inside": wall_state("wall-inside", 1500, 1000, 20, 100),
+        }
+        at = {"x": 1400.0, "y": 1050.0}
+        state = _state({SKELETON: at, HEROES[0]: at | {"y": 900.0}}, walls)
+        assert state.walls.is_free(1400, 1050, 1400, 900)
+        assert not state.walls.is_free(1400, 1050, 1600, 1050)
+        assert state.walls.solid(np.array([2001.0]), np.array([700.0])).all()
+        observation = QuestObserver().build(state, SKELETON, 0.0)
+        assert observation[HERO_PART + VISIBLE] == 1
+        rays = observation[WALL_PART:]
+        assert rays[0] == (100 - WALL_STEP_PX) / WALL_RANGE_PX
+        assert rays[4] == rays[8] == rays[12] == 1
 
 
 class TestControls:
@@ -349,6 +378,20 @@ class TestScriptedHero:
         hero = self._hero()
         hero.decide(state, 0)
         assert self._down(hero.decide(state, 100)) == {"S"}
+
+    def test_steps_aside_from_a_shot(self) -> None:
+        """Out of the way of the bolt, which goes farther than a brute charges. Off that
+        way the hero goes on to the archer, with the keys that it holds already."""
+        aim = {ARCHER: {"sw": "windup", "dir": math.pi}}
+        brute = ENEMY_KINDS["brute"].attack
+        x = 490.0 - 330
+        assert 330 > brute.charge_speed_px_per_sec * brute.charge_ms / 1000 + 50
+        assert 330 < ENEMY_KINDS["archer"].attack.bolt_range_px
+        for y, keys in ((195.0, {"S"}), (185.0, {"W"}), (230.0, set())):
+            state = _state(aim | {HEROES[0]: {"x": x, "y": y}})
+            hero = self._hero()
+            hero.decide(state, 0)
+            assert self._down(hero.decide(state, 100)) == keys, y
 
     def test_walks_around_a_wall(self) -> None:
         wall = {"wall-x": wall_state("wall-x", 230, 200, 20, 200)}
