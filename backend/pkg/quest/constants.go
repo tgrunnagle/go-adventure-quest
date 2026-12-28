@@ -11,13 +11,16 @@ const (
 	ObjectTypeHero       = "hero"
 	ObjectTypeEnemy      = "enemy"
 	ObjectTypeCheckpoint = "checkpoint"
+	ObjectTypeBolt       = "bolt"
 )
 
 // State keys of actors, besides those of the engine.
 const (
 	StateMaxHealth = "mh"
 	StateFaction   = "fac"
-	// StateSwing is where the actor is in its attack: "", SwingWindup or SwingRecovery
+	// StateKind is the kind of an enemy, as kinds.json names it
+	StateKind = "kind"
+	// StateSwing is where the actor is in its attack: "", SwingWindup, SwingStrike or SwingRecovery
 	StateSwing = "sw"
 	// StateKills is how many enemies a hero has helped to kill since the reset
 	StateKills = "kills"
@@ -25,9 +28,11 @@ const (
 	StateCheckpoint = "cp"
 )
 
-// The parts of an attack. The blow falls between them.
+// The parts of an attack. The blow falls between the wind-up and the recovery: at once, or for a charge
+// all through SwingStrike.
 const (
 	SwingWindup   = "windup"
+	SwingStrike   = "strike"
 	SwingRecovery = "recovery"
 )
 
@@ -59,53 +64,6 @@ const (
 	dataIsDown    = "isDown"
 	dataDirection = "direction"
 )
-
-// Kind is what the actors of a kind have in common.
-type Kind struct {
-	ObjectType string
-	Faction    Faction
-	MaxHealth  int
-	RadiusPx   float64
-	// SpeedPxPerSec is how fast it walks
-	SpeedPxPerSec float64
-	Attack        Attack
-	// Respawn is how long it is dead
-	Respawn time.Duration
-}
-
-// Attack is a blow at everyone in front of the actor.
-type Attack struct {
-	Damage int
-	// ReachPx is how far the blow reaches from the edge of the actor
-	ReachPx float64
-	// HalfArcRad is how far to either side of its direction the blow goes
-	HalfArcRad float64
-	// Windup is the time before the blow falls, and Recovery the time after it until the actor can
-	// do something else. It stands still in both
-	Windup, Recovery time.Duration
-}
-
-// Hero is what players play.
-var Hero = Kind{
-	ObjectType:    ObjectTypeHero,
-	Faction:       FactionHeroes,
-	MaxHealth:     100,
-	RadiusPx:      14,
-	SpeedPxPerSec: 170,
-	Attack:        Attack{Damage: 25, ReachPx: 34, HalfArcRad: 1.05, Windup: 140 * time.Millisecond, Recovery: 260 * time.Millisecond},
-	Respawn:       3 * time.Second,
-}
-
-// Skeleton is the enemy that chases the heroes it sees.
-var Skeleton = Kind{
-	ObjectType:    ObjectTypeEnemy,
-	Faction:       FactionMonsters,
-	MaxHealth:     150,
-	RadiusPx:      14,
-	SpeedPxPerSec: 95,
-	Attack:        Attack{Damage: 20, ReachPx: 28, HalfArcRad: 0.8, Windup: 450 * time.Millisecond, Recovery: 650 * time.Millisecond},
-	Respawn:       45 * time.Second,
-}
 
 const (
 	// SightPx is how far away an enemy sees a hero that no wall hides

@@ -162,14 +162,19 @@ export class Constants {
     static ACTOR_WALK_FRAME_MS = 160; // time each of the two walk frames shows
     static ACTOR_SWING_SEC = 0.12; // from the blow until the weapon has crossed the arc
     static ACTOR_SWING_ARC_RAD = 1.05; // to each side of the direction, as HalfArcRad of the hero
-    static ACTOR_WEAPON_OFFSET_PX = 12; // from the middle of the actor to the grip
+    static ACTOR_WEAPON_INSET_PX = 2; // from the edge of the actor in to the grip of its weapon
+    static ACTOR_BOW_DRAW_SEC = 0.3; // from the start of the wind-up until the bow is fully drawn
     static ACTOR_HIT_FLASH_MS = 120;
     static HEALTH_BAR_WIDTH_PX = 32;
     static HEALTH_BAR_HEIGHT_PX = 4;
     static HEALTH_BAR_BG_COLOR = '#2b2233';
     static HERO_HEALTH_COLOR = '#4fae4a';
     static ENEMY_HEALTH_COLOR = '#c8324a';
-    static ENEMY_COLOR = '#e6e0cf'; // of an enemy without sprites, its burst, and its name
+    // Of an enemy without sprites, its burst, and its name
+    static SKELETON_COLOR = '#e6e0cf';
+    static ARCHER_COLOR = '#7fc4a8';
+    static BRUTE_COLOR = '#d98a6c';
+    static BOLT_COLOR = '#c8324a'; // until its sprite loads
 
     // What the player of a hero sees of it, at the bottom left of the canvas
     static HUD_FONT = '20px VT323, Arial';

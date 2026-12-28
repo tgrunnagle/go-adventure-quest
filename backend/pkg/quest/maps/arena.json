@@ -1,0 +1,8 @@
+{
+  "map_name": "The Arena",
+  "theme": "vale",
+  "layout_file": "arena_layout.txt",
+  "origin_index": {"x": 0, "y": 0},
+  "spawn_indices": [{"x": 13, "y": 15}],
+  "view_size": {"x": 40, "y": 30}
+}

@@ -3,7 +3,8 @@ package quest
 import "math"
 
 // brain is what an enemy that follows a script knows: it waits at its home, chases a hero that it
-// sees, strikes when it is near enough, and goes home when it has lost the hero.
+// sees, attacks when that can hit, and goes home when it has lost the hero. How near it goes depends on
+// the mechanic of its attack.
 type brain struct {
 	homeX, homeY float64
 	target       *Actor
@@ -17,10 +18,17 @@ const (
 	// strikeRoomPx is how much nearer than its reach an enemy goes before it strikes, so that a hero
 	// that walks away can still be hit
 	strikeRoomPx = 12.0
+	// backStepPx is how much free ground an enemy needs behind it to back away
+	backStepPx = 8.0
+	// boltRoom is how much wider than a bolt the way of a shot has to be. travel looks at places that
+	// are half a radius apart, so it can miss a corner that reaches up to 0.032 radii into the way, and
+	// the bolt itself looks at other places
+	boltRoom = 1.04
 )
 
-// think lets an enemy choose what it does in this tick, and returns the direction that it walks in.
-func (r *rules) think(a *Actor) (float64, float64) {
+// think lets an enemy choose what it does in this tick of step seconds, and returns the direction that
+// it walks in.
+func (r *rules) think(a *Actor, step float64) (float64, float64) {
 	b := a.brain
 	if a.swing != "" {
 		return 0, 0
@@ -33,9 +41,14 @@ func (r *rules) think(a *Actor) (float64, float64) {
 	}
 	if r.sees(a, b.target) {
 		b.seenX, b.seenY = b.target.x, b.target.y
-		reach := a.kind.RadiusPx + a.kind.Attack.ReachPx + b.target.kind.RadiusPx - strikeRoomPx
-		if a.distanceTo(b.seenX, b.seenY) <= reach {
-			a.dir = math.Atan2(b.seenY-a.y, b.seenX-a.x)
+		if r.canHit(a, b.target) {
+			// Only from a target that it can hit: at a corner that is in the way it has to go nearer
+			if awayX, awayY := r.backAway(a, b.target, step); awayX != 0 || awayY != 0 {
+				a.dir = math.Atan2(-awayY, -awayX)
+				return awayX, awayY
+			}
+			aimX, aimY := r.aimPoint(a, b.target)
+			a.dir = math.Atan2(aimY-a.y, aimX-a.x)
 			a.pressAttack()
 			return 0, 0
 		}
@@ -45,6 +58,60 @@ func (r *rules) think(a *Actor) (float64, float64) {
 		return 0, 0
 	}
 	return a.towards(b.seenX, b.seenY)
+}
+
+// canHit reports whether an enemy is where it attacks a target that it sees.
+func (r *rules) canHit(a, target *Actor) bool {
+	attack := a.kind.Attack
+	distance := a.distanceTo(target.x, target.y)
+	switch attack.Mechanic {
+	case MechanicShot:
+		return distance <= attack.StartPx && r.isWayFree(a, a.x, a.y, target, attack.BoltRadiusPx*boltRoom)
+	case MechanicCharge:
+		return distance <= attack.StartPx && r.isWayFree(a, a.x, a.y, target, a.kind.RadiusPx)
+	default:
+		return distance <= a.kind.RadiusPx+attack.ReachPx+target.kind.RadiusPx-strikeRoomPx
+	}
+}
+
+// isWayFree reports whether something round can go from (x, y), where an actor is or will be, straight on
+// until it touches the target, so that an enemy does not shoot at or run into the corner that its target
+// looks around.
+func (r *rules) isWayFree(a *Actor, x, y float64, target *Actor, radius float64) bool {
+	aimX, aimY := r.aimPoint(a, target)
+	distance := max(0, math.Hypot(aimX-x, aimY-y)-radius-target.kind.RadiusPx)
+	wayX, wayY := unit(aimX-x, aimY-y)
+	_, _, free := r.travel(x, y, radius, wayX*distance, wayY*distance)
+	return free
+}
+
+// aimPoint returns where an enemy aims to hit a target: at its middle, or for a charge at the place
+// nearest to it where the enemy has room to stand. A hero beside a wall is nearer to it than a brute can
+// be, and a charge straight at the hero would end at the wall.
+func (r *rules) aimPoint(a, target *Actor) (float64, float64) {
+	touches := a.distanceTo(target.x, target.y) <= a.kind.RadiusPx+target.kind.RadiusPx
+	if a.kind.Attack.Mechanic != MechanicCharge || touches {
+		return target.x, target.y
+	}
+	return r.solids.Slide(target.x, target.y, a.kind.RadiusPx, 0, 0)
+}
+
+// backAway returns the direction in which an enemy goes to keep its distance from a target that it can
+// shoot at, or 0 if it is far enough away, has no room behind it or could not shoot from there. Without
+// the last it would go to and fro at a corner and never shoot.
+func (r *rules) backAway(a, target *Actor, step float64) (float64, float64) {
+	if a.distanceTo(target.x, target.y) >= a.kind.Attack.KeepAwayPx {
+		return 0, 0
+	}
+	awayX, awayY := unit(a.x-target.x, a.y-target.y)
+	if _, _, free := r.travel(a.x, a.y, a.kind.RadiusPx, awayX*backStepPx, awayY*backStepPx); !free {
+		return 0, 0
+	}
+	stepPx := a.kind.SpeedPxPerSec * step
+	if !r.isWayFree(a, a.x+awayX*stepPx, a.y+awayY*stepPx, target, a.kind.Attack.BoltRadiusPx*boltRoom) {
+		return 0, 0
+	}
+	return awayX, awayY
 }
 
 // nearestSeen returns the nearest living hero that an enemy sees within its leash, or nil.

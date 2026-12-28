@@ -20,7 +20,7 @@ environment over HTTP, in one training step request. A room has a game master wh
 settings and bots, and can be a training room that runs faster than real time or a stepped room that
 advances only when the trainer steps it. A server runs two games, and a room's map says which one it
 plays: the archery, which bots train on, and the quest, a top-down co-op game on a map larger than the
-screen.
+screen or in a one-screen arena.
 
 - [Backend overview and directory tree](backend/overview.md): summary, tech stack, source tree,
   extension points
@@ -31,7 +31,7 @@ screen.
 - [Settings and the game master](backend/game-master.md)
 - [Game objects: the player](backend/game-objects.md): moves, dash, wall jump, stomp,
   shooting, catching, harm, state keys
-- [The quest](backend/quest.md): the top-down co-op game: heroes, enemies, attacks, checkpoints
+- [The quest](backend/quest.md): the top-down co-op game: heroes, enemies, attacks, bolts, checkpoints
 - [Arrows](backend/arrows.md): flight, landing, pickup, lifetime, states, state keys
 - [Blocks](backend/blocks.md)
 - [HTTP API](backend/http-api.md): every REST endpoint, room codes and passwords, creating,
@@ -109,7 +109,8 @@ module's `initGame()`.
 | Change how people switch between playing and spectating | [backend/rooms.md](backend/rooms.md#role-switch), [frontend/react-app.md](frontend/react-app.md) | `backend/pkg/engine/server/role_switch.go`, `frontend/public/GameModule.js` |
 | Change room settings or the game master | [backend/game-master.md](backend/game-master.md) | `backend/pkg/engine/server/settings.go`, `settings_handlers.go`, `game_master.go` |
 | Change player movement, shooting or catching | [backend/game-objects.md](backend/game-objects.md), [backend/arrows.md](backend/arrows.md), [backend/physics.md](backend/physics.md) | `backend/pkg/game/player_game_object.go` |
-| Change the quest: heroes, enemies, attacks, checkpoints | [backend/quest.md](backend/quest.md) | `backend/pkg/quest/rules.go`, `actor.go`, `brain.go`, `constants.go` |
+| Change the quest: heroes, enemies, attacks, checkpoints | [backend/quest.md](backend/quest.md) | `backend/pkg/quest/rules.go`, `actor.go`, `bolt.go`, `brain.go` |
+| Change the numbers of the quest, or add a kind of enemy | [backend/quest.md](backend/quest.md#actors) | `backend/pkg/quest/kinds.json`, `kinds.go` |
 | Change blocks | [backend/blocks.md](backend/blocks.md) | `backend/pkg/engine/game_objects/block_game_object.go` |
 | Add or change a map | [backend/maps.md](backend/maps.md) | `backend/pkg/game/maps/`, `backend/pkg/quest/maps/`, `backend/pkg/engine/game_maps/`, `bot2/src/bot/models/scenarios.py` |
 | Change locking or multi-pod routing | [backend/concurrency.md](backend/concurrency.md) | `backend/pkg/engine/server/server.go`, `peers.go`, `room_directory.go` |
@@ -151,6 +152,10 @@ Each term links to the section that defines it.
   script ([actors](backend/quest.md#actors)).
 - **Faction**: the side of an actor; those of one side cannot harm each other
   ([actors](backend/quest.md#actors)).
+- **Attack mechanic**: how the blow of an attack reaches others: a sweep, a shot or a charge
+  ([attack mechanics](backend/quest.md#attack-mechanics)).
+- **Bolt**: what an archer of the quest shoots ([attack mechanics](backend/quest.md#attack-mechanics)).
+  Not an arrow, which is the archery's object.
 - **Checkpoint**: a fire where a hero that touched it comes back to life
   ([actors](backend/quest.md#actors)).
 - **Camera**: which part of a map larger than the screen the client shows

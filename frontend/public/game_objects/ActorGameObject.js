@@ -3,8 +3,10 @@ import { ART_SCALE, FRAMES, sprites } from '../Sprites.js';
 import { GameObjectWithPosition } from './GameObject.js';
 import { playerColor } from './PlayerGameObject.js';
 
-// The parts of an attack in the state `sw`, SwingWindup and SwingRecovery on the server
+// The parts of an attack in the state `sw`, SwingWindup, SwingStrike and SwingRecovery on the server.
+// Only a charge has a strike
 const WINDUP = 'windup';
+const STRIKE = 'strike';
 const RECOVERY = 'recovery';
 
 // The side of an actor that shows when it looks at an angle: down, up or to a side
@@ -23,7 +25,8 @@ export function weaponAngle(swing, sec) {
     return 0.9;
 }
 
-// Someone with health, seen from above, who walks and strikes
+// Someone with health, seen from above, who walks and strikes. A subclass has its sprite, healthColor,
+// color, attackSound and weaponPose()
 class ActorGameObject extends GameObjectWithPosition {
     constructor(serverState, clientState) {
         super(serverState, clientState);
@@ -43,7 +46,7 @@ class ActorGameObject extends GameObjectWithPosition {
     }
 
     changeSounds(prev, next) {
-        return prev.sw === WINDUP && next.sw === RECOVERY ? ['swing'] : [];
+        return prev.sw === WINDUP && [STRIKE, RECOVERY].includes(next.sw) ? [this.attackSound] : [];
     }
 
     describe() {
@@ -98,11 +101,11 @@ class ActorGameObject extends GameObjectWithPosition {
     drawWeapon(canvasCtx, timestamp, x, y, dir) {
         const { sw } = this.serverState;
         const sec = Math.max(0, timestamp - this.swingStartMs) / 1000;
-        const { h } = FRAMES[this.weapon];
+        const { frame, angle } = this.weaponPose(sw, sec);
         canvasCtx.save();
         canvasCtx.translate(x, y);
-        canvasCtx.rotate(dir + weaponAngle(sw, sec));
-        sprites.draw(canvasCtx, this.weapon, Constants.ACTOR_WEAPON_OFFSET_PX, -h * ART_SCALE / 2);
+        canvasCtx.rotate(dir + angle);
+        sprites.draw(canvasCtx, frame, this.serverState.rad - Constants.ACTOR_WEAPON_INSET_PX, -FRAMES[frame].h * ART_SCALE / 2);
         canvasCtx.restore();
     }
 
@@ -138,9 +141,13 @@ class ActorGameObject extends GameObjectWithPosition {
 
 export class HeroGameObject extends ActorGameObject {
     sprite = 'hero';
+    attackSound = 'swing';
     tintSprite = 'heroTint';
-    weapon = 'sword';
     healthColor = Constants.HERO_HEALTH_COLOR;
+
+    weaponPose(swing, sec) {
+        return { frame: 'sword', angle: weaponAngle(swing, sec) };
+    }
 
     get layer() {
         return 2;
@@ -205,12 +212,58 @@ export class HeroGameObject extends ActorGameObject {
     }
 }
 
+// How each kind of enemy looks and sounds, by its state `kind`: its sprite and, if it has one of its own,
+// that of its wind-up and strike, its colour, the sound of its blow, and the frame and the angle of its
+// weapon, from the direction of the enemy, in a part of its attack that began sec ago
+const ENEMY_LOOKS = new Map([
+    ['skeleton', {
+        sprite: 'skeleton',
+        color: Constants.SKELETON_COLOR,
+        attackSound: 'swing',
+        weaponPose: (swing, sec) => ({ frame: 'boneClub', angle: weaponAngle(swing, sec) }),
+    }],
+    ['archer', {
+        sprite: 'archer',
+        color: Constants.ARCHER_COLOR,
+        attackSound: 'shot',
+        // Points where it shoots, and is drawn from the start of the wind-up
+        weaponPose: (swing, sec) => {
+            if (swing !== WINDUP) return { frame: 'archerBow0', angle: swing ? 0 : weaponAngle('', sec) };
+            return { frame: sec < Constants.ACTOR_BOW_DRAW_SEC ? 'archerBow1' : 'archerBow2', angle: 0 };
+        },
+    }],
+    ['brute', {
+        sprite: 'brute',
+        attackSprite: 'bruteLow',
+        color: Constants.BRUTE_COLOR,
+        attackSound: 'swing',
+        // Held back while it charges: it is the brute that hits
+        weaponPose: (swing, sec) => ({ frame: 'maul', angle: weaponAngle([WINDUP, STRIKE].includes(swing) ? WINDUP : '', sec) }),
+    }],
+]);
+
 export class EnemyGameObject extends ActorGameObject {
-    sprite = 'skeleton';
-    weapon = 'boneClub';
     healthColor = Constants.ENEMY_HEALTH_COLOR;
 
+    // One of a kind that this client does not know looks like a skeleton
+    get look() {
+        return ENEMY_LOOKS.get(this.serverState.kind) ?? ENEMY_LOOKS.get('skeleton');
+    }
+
+    get sprite() {
+        const { sprite, attackSprite } = this.look;
+        return attackSprite && [WINDUP, STRIKE].includes(this.serverState.sw) ? attackSprite : sprite;
+    }
+
+    get attackSound() {
+        return this.look.attackSound;
+    }
+
     get color() {
-        return Constants.ENEMY_COLOR;
+        return this.look.color;
+    }
+
+    weaponPose(swing, sec) {
+        return this.look.weaponPose(swing, sec);
     }
 }

@@ -10,7 +10,8 @@ what was copied.
 
 - Online multiplayer: create a room and share its code and password, or join as a spectator
 - Switch between playing and spectating during a game, for example to watch the bots play
-- The quest: heroes seen from above who fight enemies together on a map larger than the screen
+- The quest: heroes seen from above who fight skeletons, archers and brutes together, on a large map or
+  in a one-screen arena
 - Archery combat: charge your shots, catch arrows in flight, and stomp on other players
 - Dashes, double jumps and wall jumps
 - Keyboard and mouse, or Xbox controller
@@ -156,10 +157,12 @@ See [bot2/README.md](bot2/README.md) to install it and train bots, and
 
 ## Game Rules
 
-### The quest (the map "The Vale")
+### The quest (the maps "The Vale" and "The Arena")
 
-- Fight the skeletons together: everyone who harmed one gets the kill. They come back after 45 seconds
-- A blow takes a moment to fall. Step out of its way while the enemy raises its weapon
+- Fight the enemies together: everyone who harmed one gets the kill. They come back after 45 seconds
+- Skeletons swing at who is in front of them, archers shoot from a distance, and brutes charge in a straight line
+- An attack takes a moment to begin, and then goes where the enemy looked. Step aside while it raises its club, draws its bow or lowers its head
+- The Vale is a large map to explore. The Arena is one screen with one enemy of each kind
 - Touch a fire, and you come back there 3 seconds after you die
 
 | Action | Keyboard and mouse | Xbox controller |

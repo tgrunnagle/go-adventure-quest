@@ -1,5 +1,6 @@
 import {
-  createGame, expect, expectInGame, expectShown, fillJoinForm, joinAsSpectator, shownTexts, submitJoinForm, test,
+  createGame, expect, expectInGame, expectShown, fillJoinForm, joinAsSpectator, openCreateForm, shownTexts, startGame,
+  submitJoinForm, test,
 } from './game.js';
 
 // The quest's first map, and what of it lies on the way of the tests: the start in a walled camp with
@@ -10,6 +11,9 @@ const FIRE = { x: 170, y: 170 };
 const GATE_X = 440;
 const FIRST_ENEMY = 'enemy-30-9';
 const ENEMIES = 15;
+
+// One screen with one enemy of each kind, all of which see the start
+const ARENA_MAP = 'arena';
 
 // The states of the objects that the game client in this page holds, as the server last sent them
 const heldObjects = (page, objectType) => page.evaluate((objectType) =>
@@ -32,6 +36,25 @@ async function joinQuest(newPlayerPage, name, room) {
   await submitJoinForm(page);
   await expectInGame(page, name);
   return page;
+}
+
+// Notes the blows that the page hears of from now on, each with the kind of the attacker and the health
+// that the one who is hit had before and has after it. Call it before the page opens the game
+function noteHits(page) {
+  const hits = [];
+  const known = {};
+  page.on('websocket', socket => socket.on('framereceived', ({ payload }) => {
+    const message = JSON.parse(payload);
+    if (message.type !== 'GameState') return;
+    const before = { ...known };
+    Object.assign(known, message.payload.objectStates);
+    for (const { type, data } of message.payload.events ?? []) {
+      if (type !== 'actor_hit') continue;
+      const [victim, attacker] = [known[data.objectID], known[data.attackerID]];
+      hits.push({ name: victim?.name, by: attacker?.kind, damage: data.damage, from: before[data.objectID]?.h, to: victim?.h });
+    }
+  }));
+  return hits;
 }
 
 // Walks along one axis until the hero has passed a place on it
@@ -158,6 +181,48 @@ test('a hero walks in all directions with its keys, also diagonally, and a wall 
   }).toEqual([80, 80]);
   await alice.keyboard.up('w');
   await alice.keyboard.up('a');
+});
+
+test('AC2.1: the lobby offers the arena, with one enemy of each kind', async ({ newPlayerPage }) => {
+  const alice = await newPlayerPage();
+  await openCreateForm(alice);
+  await expect(alice.getByLabel('Select Map').getByRole('option', { name: 'The Arena' })).toHaveCount(1);
+  await startGame(alice, 'Alice', ARENA_MAP);
+  await expect.poll(async () => (await heldObjects(alice, 'enemy')).map(({ kind, name }) => [kind, name]).sort())
+    .toEqual([['archer', 'Archer'], ['brute', 'Brute'], ['skeleton', 'Skeleton']]);
+  await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
+  // All of the map is on the canvas
+  expect(await alice.evaluate(() => {
+    const { canvasSizeX, canvasSizeY, gameStateManager: { worldSizeX, worldSizeY } } = window.gameInstance;
+    return [canvasSizeX, canvasSizeY, worldSizeX, worldSizeY];
+  })).toEqual([800, 600, 800, 600]);
+});
+
+test('AC3.2: a bolt and a charge hurt a hero who stands still, and another player sees the bolt fly', async ({ newPlayerPage }) => {
+  const alice = await newPlayerPage();
+  const hits = noteHits(alice);
+  const room = await createGame(alice, 'Alice', ARENA_MAP);
+  const bob = await joinQuest(newPlayerPage, 'Bob', room);
+
+  // The same bolt in two places in Bob's page, further on along its way
+  const flight = await bob.waitForFunction(() => {
+    const { gameObjects } = window.gameInstance.gameStateManager;
+    window.boltsSeen ??= {};
+    for (const { serverState: bolt } of Object.values(gameObjects)) {
+      if (bolt.objectType !== 'bolt') continue;
+      const first = window.boltsSeen[bolt.id] ??= bolt;
+      const [x, y] = [bolt.x - first.x, bolt.y - first.y];
+      if (Math.hypot(x, y) > 40) return { dir: bolt.dir, way: Math.atan2(y, x) };
+    }
+    return null;
+  }, null, { timeout: 20_000 });
+  const { dir, way } = await flight.jsonValue();
+  expect(way).toBeCloseTo(dir, 3);
+
+  // Alice never moves. She loses what the bolt and the charge take, on top of what else hits her then
+  const lost = (by) => hits.filter(hit => hit.name === 'Alice' && hit.by === by && hit.from - hit.to >= hit.damage).map(({ damage }) => damage);
+  await expect.poll(() => lost('archer'), { timeout: 20_000 }).toContain(15);
+  await expect.poll(() => lost('brute'), { timeout: 20_000 }).toContain(35);
 });
 
 test('the page shows the controls of the quest and no bots', async ({ newPlayerPage }) => {

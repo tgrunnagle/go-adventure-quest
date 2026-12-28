@@ -1,4 +1,4 @@
-// Package quest is the co-op RPG: heroes, seen from above, explore a world larger than the screen and
+// Package quest is the co-op RPG: heroes, seen from above, explore a world, or stand in an arena, and
 // fight its enemies together.
 package quest
 
@@ -20,15 +20,18 @@ import (
 // Name is the name of the game.
 const Name = "quest"
 
-// MapVale is the first map of the game.
-const MapVale game_maps.MapType = "vale"
+// The maps of the game.
+const (
+	// MapVale is a world larger than the screen, to explore
+	MapVale game_maps.MapType = "vale"
+	// MapArena is one screen with one enemy of each kind, all of which see the start
+	MapArena game_maps.MapType = "arena"
+)
 
-// The cells that a layout can have besides blocks.
+// The cells that a layout can have besides blocks and the homes of enemies, whose cells kinds.json has.
 const (
 	// cellCheckpoint is where heroes that touched it come back to life
 	cellCheckpoint = 'C'
-	// cellEnemy is the home of an enemy
-	cellEnemy = 'E'
 )
 
 //go:embed maps
