@@ -1,0 +1,288 @@
+# Plan: port go-towerfall into go-adventure-quest
+
+Goal: reuse go-towerfall's server engine, bot training and web client as the base of a top-down 2D
+light-RPG souls-like with small-group co-op PvE, and remove or generalize what is specific to
+TowerFall.
+
+Source: `tgrunnagle/go-towerfall` at `50edde3` (`main`, 2026-12-27). File paths below are paths in
+that repository.
+
+## Approach
+
+1. **Import everything at one pinned commit, then cut.** The first commit is an unmodified copy, so
+   every later change shows up as a readable diff.
+2. **Cut the leaf features first** (items, hazards, rounds, lava). What is left is a small archery
+   game: a player, an arrow and blocks.
+3. **Extract the engine/game seam while that archery game still runs.** Its tests are the safety net
+   for the refactor.
+4. **Build the top-down game behind the seam, move bot training to it, then delete the archery.**
+
+The tempting alternative is to delete TowerFall first and build on what remains. It leaves the
+riskiest refactor, splitting `GameRoom`, with no working game to test against.
+
+## What the source gives us
+
+| Area | Keep as engine | Generalize | Drop |
+| --- | --- | --- | --- |
+| Rooms and loop | `room_manager.go`, `event_manager.go`, `simclock/`, tick loop, `simLock` model, seeded random source | `game_room.go`, `object_manager.go` | `match.go`, `item_drops.go`, map rotation |
+| Network | `server.go`, WebSocket envelope, `seq`/`simTimeMs` ordering, reconnect, `peers.go`, `room_directory.go`, `client_limits.go` | `message_handlers.go`, `types/api_types.go`, `http_handlers.go` | `SwitchTeam`, `ItemVote`, pause/resume endpoints |
+| Objects and physics | `base_game_object.go`, `geo/`, wall push-out in `player_movement.go` | `teams.go` (`CanHarm` becomes factions), `player_game_object.go` | Gravity, jumps, wall jumps, stomps, edge wrap, all 16 item kinds, jump pads, spikes, crumbling platforms |
+| Maps | Text layout parser, block merging, map metadata | Cell types, spawn points, map size | The eight shipped maps |
+| Room roles | Spectating, bot players | Game master becomes world owner; `settings.go` keeps the mechanism only | Match settings, teams |
+| Training | Stepped rooms, `POST /api/training/step`, `SteppedVecEnv` transport and seeding, PPO config, model registry, metrics, dashboard, lineup workers, Bot Service | Controls, observation, reward, termination, scenarios, rule-based bot | Shipped models, reference models, arrow-specific rewards |
+| Web client | Connection, input loop, gamepad, state ordering, interpolation, `Sprites.js`, `Sounds.js`, block layer, React shell | `GameStateManager.js`, `GameModule.js`, lobby and game pages | Replay, crown, match score, lava, item vote, team switch, kill calls |
+| Repo | Taskfile, compose, unit/integration/e2e layout, agent guides, docs checks | Names, architecture docs | See stage 0 |
+
+Some TowerFall mechanics are close to souls-like ones and are worth adapting, not deleting:
+
+| TowerFall | Becomes |
+| --- | --- |
+| Dash (duration, cooldown) | Dodge roll; add stamina cost and i-frames |
+| Catch window and cooldown | Parry window and its recovery |
+| Shot charge, cancel, over-charge | Heavy attack or bow draw |
+| Grace after a shield pops | Invulnerability window |
+
+## Constraints found in the code
+
+These shape the plan, because the source assumes short matches in one-screen arenas.
+
+1. **The game rules live inside the room.** `GameRoom` holds match, lava, team and item state, and
+   `GameRoom.Handle` calls about a dozen `Resolve*` functions in a fixed order. This is the main
+   thing to split.
+2. **Nothing is persisted.** There is no database. A room is removed after 1 minute without a
+   connected person, and a player is a random token that belongs to one room.
+3. **Removed objects leak.** `GameObjectManager.removeLocked` leaves a `nil` entry that only a room
+   reset clears. A persistent world never resets, so this must be fixed.
+4. **Map objects get a new random ID on every load.** Saved state that refers to a chest or a door
+   needs stable IDs.
+5. **One screen, no camera.** Every map must have the same canvas size, 800x600 px on all shipped
+   maps, and the client draws the whole room.
+6. **Everyone receives every update.** `viewOf` already builds updates per recipient, but only for
+   cloaking. It is the place to add area-of-interest filtering.
+7. **Collision checks scan every object in the room.** Fine for an arena, not for many enemies.
+8. **Commands get no answer.** `Key` and `Click` are fire-and-forget. Crafting, equipping and trading
+   need a request ID and a success or error reply.
+9. **The client does not predict its own movement.** Input takes a round trip to show. Dodges and
+   parries will feel this more than archery does.
+10. **Training is adversarial.** Self-play, the champion gate and the balance evaluation all measure
+    win rates between players. That suits trained enemies, but the two sides are no longer equal:
+    enemies and players have different bodies, moves and goals.
+11. **Only players can be controlled.** The training step API and the Bot Service send actions for
+    players, and each live bot is a player with its own WebSocket connection. Trained enemies need
+    control of non-player actors, many per room.
+
+## Target structure
+
+```
+backend/pkg/engine/     rooms, tick loop, objects, events, clock, network, peers, limits, training step
+backend/pkg/engine/geo/
+backend/pkg/game/       rules: actors, combat, enemies, items, progression, maps
+backend/pkg/store/      persistence (added with the persistence milestone)
+bot2/src/bot/           training framework, game-independent
+bot2/src/bot/game/      controls, observation, reward, termination, scripted bot
+frontend/public/engine/ connection, input, camera, state, sprites, sounds
+frontend/public/game/   object renderers, HUD
+frontend/src/           React: menus, inventory, crafting, trade windows
+```
+
+`engine` must not import `game`; a test on the import graph enforces it.
+
+### Backend seam
+
+The room calls one interface. The exact shape is settled in stage 2.
+
+```go
+type Ruleset interface {
+    NewPlayer(room Room, join JoinInfo) GameObject
+    ParseAction(actorID string, action Action) (*GameEvent, error)  // for a player or an enemy; WebSocket, bots and training share it
+    AfterTick(room Room, objects []GameObject) TickResult           // replaces the Resolve* chain
+    AfterEvent(room Room, event *GameEvent)                         // replaces kill and death counting
+    Reset(room Room)
+    PlayerLeft(room Room, playerID string)
+    RoomState(room Room) any                                        // replaces match, lava, settings, roomEffects in updates
+    Stats(playerID string) map[string]float64                       // replaces fixed kills/deaths/arrowsShot keys
+    IsPublicEvent(t EventType) bool                                 // replaces the hard-coded list
+}
+```
+
+### Bot seam
+
+One `GameAdapter` supplies the action space, the control mapping, the observation builder, the
+reward, the termination rule and the state models. Today `CONTROL_DIMS` and
+`EgocentricObservationConfig` are imported directly by `lineups/vec_env.py`, `lineups/worker.py` and
+`registry/model_registry.py`, and `stepped_env.py` imports the concrete reward, termination and
+observation classes.
+
+### Client seam
+
+A registry from `objectType` to renderer class replaces the `switch` in
+`GameStateManager.handleGameStateUpdate`.
+
+## Stages
+
+Each stage is one or more PRs, and the tests are green at the end of each.
+
+### Stage 0: import
+
+- Export the tracked files with `git archive 50edde3` and commit them unmodified, except for the
+  exclusions below. Do not import the git history.
+- Record the source commit in `docs/provenance.md`, so later engine fixes can be found with
+  `git log 50edde3..` in go-towerfall and ported by hand.
+- Leave out:
+  - `bot2/models/` and `bot2/reference/`: models of another game, stored in Git LFS
+  - `k8s/` and the release, release-image, image-scan and k8s workflows, until there is something to
+    deploy
+  - `tools/blender-mcp/` and `docs/images/`
+- Fix what the exclusions break: the Taskfile, the CI gate, the Bot Service's difficulty map and the
+  tests that load shipped models.
+
+**Done when** backend, bot2 and frontend checks pass, and `task compose` serves a playable game.
+
+### Stage 1: rename and cut the leaves
+
+- Rename everything that could collide with go-towerfall on the same machine: compose project and
+  image names, the `towerfall-fixed` slot and its ports 24000/24001, `TOWERFALL_*` variables, the
+  `X-Towerfall-Forwarded` header, page titles and the Python package metadata.
+- Keep the Go module name `go-ws-server` and the directory `bot2`. They are already generic, and
+  keeping them makes porting upstream fixes easier.
+- Delete, one PR per group, each across backend, client, bot2, tests and docs:
+  1. Items, room effects, item drops and the item vote
+  2. Jump pads, spikes and crumbling platforms
+  3. Rounds, lava, map rotation, pause, awards, replay, crown and score
+  4. Teams in live rooms. Keep `CanHarm` as the hook for factions, and keep teams in stepped rooms,
+     which the lineup trainer and the champion gate use
+- Keep self-play, the lineup trainer, the champion pipeline and gate, the balance evaluation and the
+  hiding test. Trained enemies use them in stage 4.
+
+**Done when** the game is free-play archery on one map, and a search for `towerfall` finds only the
+provenance file.
+
+### Stage 2: extract the seam
+
+- Move the generic code to `engine`, the archery to `game`, and introduce `Ruleset`.
+- Replace the fixed fields of `GameUpdate`, the player stats and the training step result with the
+  ruleset's `RoomState` and `Stats`.
+- Fix the leak of removed objects, and give map objects stable IDs.
+- Let actions name any controllable actor, not only a player, in the training step API.
+- Introduce `GameAdapter` in bot2 and the renderer registry in the client.
+
+**Done when** the archery plays as before, the import-graph test passes, a two-object toy ruleset
+runs in a test room, and training step throughput is no worse than before the stage.
+
+### Stage 3: top-down base game
+
+- New movement: eight directions, no gravity, no wrap, sliding along walls. Reuse the stepped move
+  and push-out code.
+- Maps of any size, a camera in the client, and a uniform grid for collision queries.
+- Actors with health and a faction. One melee attack, one scripted enemy that chases and attacks,
+  death and respawn at a checkpoint.
+- Area-of-interest filtering in `viewOf`.
+- Placeholder top-down pixel art in go-towerfall's style, drawn by its art scripts.
+
+**Done when** a browser test shows two players in one world killing an enemy together, on a map
+larger than the screen.
+
+### Stage 4: trained enemies
+
+- The policy controls an enemy. New controls, observation (players, allied enemies, terrain patch),
+  reward and termination go behind `GameAdapter`.
+- The other side is a party of player bots: scripted first, then snapshots of a trained party, so
+  that self-play runs with two unequal sides. Party bots exist for training and tests only.
+- Adapt the champion gate and balance evaluation to this: an enemy is measured by how often the
+  party clears the encounter and what it costs them, against a target per difficulty. The goal is a
+  fair fight, not the highest win rate.
+- Reuse the easy, medium and hard levels, which differ in how often a policy decides. Wind-up times
+  are rules of the game, so a policy can choose an attack but never skip its telegraph.
+- The Bot Service controls the enemies of a live room over one connection per room, authenticated
+  as a service. Enemies fall back to the scripted behaviour if it is unavailable.
+
+**Done when** a trained enemy beats the scripted one against the same party bots, its easy, medium
+and hard versions land in their target clear rates, and two players can fight it in a live game.
+
+### Stage 5: remove the archery
+
+- Delete the archery ruleset, renderers, adapter, maps and tests.
+- Rewrite `README.md`, `CLAUDE.md` and `docs/architecture/` for the new game.
+
+**Done when** no arrow, stomp or jump code is left. The port is complete.
+
+## After the port: game milestones
+
+Ordered so that each builds on the one before.
+
+| Milestone | Mechanics | Engine work it needs |
+| --- | --- | --- |
+| A. Login | Sign-in for invited friends only | OpenID Connect (see below) |
+| B. Combat | Stamina, dodge with i-frames, parry, poise, light and heavy attacks, two weapons, one boss | Client-side prediction of own movement; playtests at 100 to 150 ms round trip |
+| C. Persistence | Characters, persistent worlds, corpse runs | `store` package on Postgres, versioned save schema, world save and restore |
+| D. Loot | Item definitions and instances, inventory, weapons and armor, drop tables | Command messages with replies; item, enemy and recipe data in files, not code |
+| E. Progression | Experience, levels, skill trees | Stat modifiers computed from gear and skills in one place |
+| F. Crafting and NPCs | Recipes from loot, stations, NPC vendors, gold | Interaction prompts, React windows over the canvas |
+| G. Player trading | Offer, confirm, swap | One database transaction per trade; each item instance has exactly one owner |
+| H. World | Several zones, dungeons, more bosses | A world is a set of zones, each zone one room; players move between rooms |
+
+Login comes first because the combat playtests are with friends, and the server must not be open to
+everyone by then.
+
+### Login
+
+- **Any OpenID Connect provider**, chosen by configuration: issuer URL, client ID and audience. No
+  code is specific to Keycloak.
+- **Keycloak is the first provider**, run by compose with an imported realm: self-registration off,
+  users seeded.
+- **No credentials in the repository**, which is public. The realm file is committed without users;
+  they are seeded from a gitignored file, with an example file in the repository.
+- The browser uses the authorization code flow with PKCE. The backend verifies the access token
+  against the provider's published keys. A WebSocket sends its token in the first message, not in
+  the URL.
+- An account is identified by issuer and subject, not by email, so providers can change.
+- The Bot Service signs in with its own client credentials.
+- Turning login off, for training and tests, takes an explicit setting. A missing issuer stops the
+  server instead of leaving it open.
+- Watch out: the browser and the backend container reach Keycloak at different addresses, but the
+  issuer in the token must match, and compose picks its ports dynamically.
+
+Design choices to hold to from the start:
+
+- **Zone = room.** It reuses the tick loop, locks and training rooms as they are, and keeps each
+  simulation small. All zones of a world run on one server.
+- **One writer per world.** Before several backend pods run persistent worlds, a world needs a lease
+  in the database. Otherwise two pods could load the same world and duplicate items.
+- **Item changes are saved immediately**, positions and enemy state periodically.
+- **Combat numbers live in data files**, so training can vary them and balancing needs no code change.
+
+## Risks
+
+| Risk | Mitigation |
+| --- | --- |
+| Splitting `GameRoom` breaks locking or determinism | Stage 2 changes structure only; keep the seeded-room and race tests, and run them with the race detector |
+| Dodges and parries feel unfair under latency | Do combat first after the port, with simulated latency, before any content |
+| Training slows down with larger states | Measure steps per second in stages 2, 3 and 4; the grid and filtered views come before many enemies |
+| Trained enemies are unfair or dull | Target clear rates instead of maximum wins; fixed telegraphs; scripted enemies stay available |
+| Item duplication | Unique item instances, transactional moves, tests that crash between steps |
+| Scope | Milestones A to D already make a playable game; E to H are separable |
+
+## Relation to the existing Adventure Quest PRD
+
+The `adventure-quest` repository has a PRD for the same theme built on Unreal, Steam and
+player-hosted sessions. Its game design mostly holds here: combat, death, discovery, crafting and
+progression. Its technical architecture does not. This game is 2D, top-down and in pixel art like
+go-towerfall, the Go server is authoritative, worlds live on the server, and the client is a browser.
+
+## Decisions
+
+Made on 2026-12-27:
+
+1. The Adventure Quest PRD's game design applies, without Unreal and Steam.
+2. Trained bots are enemies, not companions.
+3. Login uses a configurable identity provider, starting with Keycloak and seeded users, so that
+   only invited friends can play.
+
+Assumed until milestone C: Postgres, for trades in transactions and several pods later.
+
+## Baseline
+
+Checked at `50edde3` on Windows with Go 1.27.5 and Node 24.4.1: the backend builds, `go vet` is
+clean and all backend tests pass; all 369 client unit tests pass. The bot2 tests, the integration
+tests and the browser tests were not run; run them in go-towerfall before stage 0, so that failures
+after the import can be told apart from existing ones.
