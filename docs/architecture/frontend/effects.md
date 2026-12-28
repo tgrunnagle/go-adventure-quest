@@ -149,7 +149,7 @@ no sound files.
 | `pickup` | `ac` grows on a player that lives and lived before, and `shcd` did not change (a room reset refills the arrows too, but it also moves `shcd`) | `PlayerGameObject.changeSounds()` |
 | `kill` | `player_died` or `actor_died` | `GameStateManager.handlePlayerDied()`, `handleActorDied()` |
 | `hit` | `actor_hit` | `GameStateManager.handleActorHit()` |
-| `swing`, `checkpoint` | An actor's blow falls (`sw` becomes `recovery`), a hero touches another checkpoint (`cp` changes) | `changeSounds()` in ActorGameObject.js |
+| `swing`, `checkpoint` | An actor's blow falls (`sw` goes from `windup` to `recovery` or `strike`), for an archer with the sound `shot`; a hero touches another checkpoint (`cp` changes) | `changeSounds()` in ActorGameObject.js |
 
 - Every player's sounds play, except the cues of another player's bow, catch and dash, the sounds in
   `OWN_ONLY_SOUNDS` (Sounds.js): `GameStateManager.playSound()` drops them when another player

@@ -49,7 +49,7 @@ frontend/
 │   │   ├── player.png              # Legs, head and torso, tinted hood and tunic
 │   │   ├── archery.png             # Bow, arrow, arrow icon, marker, reticle
 │   │   ├── tiles.png               # Tiles and decorations, a row per room theme (generated)
-│   │   ├── quest.png               # Hero, skeleton, weapons and fires of the quest (generated)
+│   │   ├── quest.png               # Hero, enemies, weapons, bolt and fires of the quest (generated)
 │   │   ├── cues.png                # Shot and catch cues: glint, break puff, ready pip, catch corners (generated)
 │   │   └── backdrop-<theme>.png    # Backdrop of each room theme (generated)
 │   └── game_objects/
@@ -59,6 +59,7 @@ frontend/
 │       ├── ArrowGameObject.js      # Collectable arrows
 │       ├── ActorGameObject.js      # Heroes and enemies of the quest, health bars, HUD
 │       ├── CheckpointGameObject.js # The fires of the quest
+│       ├── BoltGameObject.js       # What an archer of the quest shoots
 │       └── BlockGameObject.js      # Static platforms
 │
 ├── src/                            # React application

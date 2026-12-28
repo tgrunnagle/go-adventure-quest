@@ -1,4 +1,5 @@
 import { ArrowGameObject } from './ArrowGameObject.js';
+import { BoltGameObject } from './BoltGameObject.js';
 import { CheckpointGameObject } from './CheckpointGameObject.js';
 import { EnemyGameObject, HeroGameObject } from './ActorGameObject.js';
 import { BlockGameObject } from './BlockGameObject.js';
@@ -13,4 +14,5 @@ export const RENDERERS = new Map([
     ['hero', HeroGameObject],
     ['enemy', EnemyGameObject],
     ['checkpoint', CheckpointGameObject],
+    ['bolt', BoltGameObject],
 ]);

@@ -5,6 +5,7 @@ import { drawBackdrop, tileCells } from '../public/BlockLayer.js';
 import { Camera } from '../public/Camera.js';
 import { Constants } from '../public/Constants.js';
 import { GameStateManager } from '../public/GameStateManager.js';
+import { RENDERERS } from '../public/game_objects/registry.js';
 import { facingOf, weaponAngle } from '../public/game_objects/ActorGameObject.js';
 import { ACTOR_POSES, ART_SCALE, backdropSheet, FRAMES, sprites } from '../public/Sprites.js';
 import { FakeCanvas, installFakeBrowser } from './fake-browser.mjs';
@@ -135,7 +136,7 @@ test('an actor shows the side that it looks to, and has a frame for each', () =>
     assert.deepEqual(shown(180), { pose: 'Side', flip: true });
     assert.deepEqual(shown(90), { pose: 'Down', flip: false });
     assert.deepEqual(shown(-90), { pose: 'Up', flip: false });
-    ['hero', 'heroTint', 'skeleton'].forEach(kind => ACTOR_POSES.forEach(pose => assert.ok(FRAMES[kind + pose], kind + pose)));
+    ['hero', 'heroTint', 'skeleton', 'archer', 'brute', 'bruteLow'].forEach(kind => ACTOR_POSES.forEach(pose => assert.ok(FRAMES[kind + pose], kind + pose)));
 });
 
 test('a weapon is raised before the blow, crosses the arc in it, and rests without one', () => {
@@ -145,6 +146,104 @@ test('a weapon is raised before the blow, crosses the arc in it, and rests witho
     assert.equal(weaponAngle('recovery', Constants.ACTOR_SWING_SEC), arc);
     assert.equal(weaponAngle('recovery', 10), arc);
     assert.equal(weaponAngle('', 0), weaponAngle('', 5));
+});
+
+// What an enemy draws from the quest sheet, sec after its attack came to the part sw: each frame's name,
+// and the angle its canvas is turned by, in degrees
+const framesOf = (t, state, sec = 0) => {
+    sprites.images = { quest: { sheet: 'quest' } };
+    let now = 1000;
+    const clock = t.mock.method(performance, 'now', () => now);
+    const bones = new (RENDERERS.get('enemy'))(enemy('bones', { ...state, sw: '' }));
+    bones.setServerState({ ...bones.serverState, sw: state.sw ?? '' });
+    now += sec * 1000;
+    const { ctx } = new FakeCanvas();
+    const drawn = [];
+    ctx.drawImage = (image, x, y) => {
+        const [cos, sin] = ctx.matrix;
+        const name = Object.keys(FRAMES).find(name => FRAMES[name].sheet === image.sheet && FRAMES[name].x === x && FRAMES[name].y === y);
+        drawn.push(`${name} ${Math.round(Math.atan2(sin, cos) * 180 / Math.PI)}`);
+    };
+    bones.render(ctx, now);
+    clock.mock.restore();
+    return drawn;
+};
+const SIDES = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
+
+test('AC3.1: each kind of enemy has sprites of its own, and a wind-up that its walk does not show', (t) => {
+    const errors = t.mock.method(console, 'error');
+    const kinds = ['skeleton', 'archer', 'brute'];
+    const seen = {};
+    for (const [side, dir] of Object.entries(SIDES)) {
+        for (const kind of kinds) {
+            // Both frames of the walk, and standing still
+            const walk = [{ dx: 0 }, ...[0, 1].map(step => ({ dx: 50, step }))].flatMap(({ dx, step = 0 }) =>
+                framesOf(t, { kind, dir, dx }, step * Constants.ACTOR_WALK_FRAME_MS / 1000));
+            assert.equal(new Set(walk).size, 3, `${kind} ${side}: a weapon and two frames of a step, not ${walk}`);
+            // From its first moment to its last
+            for (const sec of [0, 0.1, 0.4, 0.79]) {
+                const windup = framesOf(t, { kind, dir, sw: 'windup' }, sec);
+                assert.equal(windup.length, 2);
+                assert.ok(windup.some(frame => !walk.includes(frame)), `${kind} ${side} after ${sec} s: ${windup} is in its walk`);
+            }
+            seen[kind] = new Set([...(seen[kind] ?? []), ...walk, ...framesOf(t, { kind, dir, sw: 'windup' })].map(frame => frame.split(' ')[0]));
+        }
+    }
+    const all = kinds.flatMap(kind => [...seen[kind]]);
+    assert.equal(new Set(all).size, all.length, 'no frame is of two kinds');
+    assert.equal(errors.mock.callCount(), 0);
+});
+
+test('AC3.1: an enemy of an unknown kind, or without one, is drawn as a skeleton', (t) => {
+    const errors = t.mock.method(console, 'error');
+    for (const sw of ['', 'windup', 'strike', 'recovery']) {
+        const skeleton = framesOf(t, { kind: 'skeleton', sw });
+        for (const kind of ['dragon', 'constructor', undefined]) {
+            assert.deepEqual(framesOf(t, { kind, sw }), skeleton);
+        }
+    }
+    const { gameObjects: { bones } } = questWith(hero('ann'), enemy('bones', { kind: 'dragon' }));
+    assert.equal(bones.describe().color, Constants.SKELETON_COLOR);
+    assert.equal(errors.mock.callCount(), 0);
+});
+
+test('the archer draws its bow where it shoots, and the brute keeps its head down in its charge', (t) => {
+    assert.deepEqual(framesOf(t, { kind: 'archer', sw: 'windup' }), ['archerSide0 0', 'archerBow1 0']);
+    assert.deepEqual(framesOf(t, { kind: 'archer', sw: 'windup' }, Constants.ACTOR_BOW_DRAW_SEC), ['archerSide0 0', 'archerBow2 0']);
+    assert.deepEqual(framesOf(t, { kind: 'archer', sw: 'recovery' }), ['archerSide0 0', 'archerBow0 0']);
+    assert.equal(framesOf(t, { kind: 'brute', sw: 'windup' })[0], 'bruteLowSide0 0');
+    assert.equal(framesOf(t, { kind: 'brute', sw: 'strike', dx: 450 })[0], 'bruteLowSide0 0');
+    assert.equal(framesOf(t, { kind: 'brute', sw: 'recovery' })[0], 'bruteSide0 0');
+});
+
+test('an attack sounds as its wind-up ends', () => {
+    const { gameObjects } = questWith(enemy('bones', { kind: 'skeleton' }), enemy('bow', { kind: 'archer' }), enemy('bull', { kind: 'brute' }), hero('ann'));
+    const sounds = (id, prev, next) => gameObjects[id].changeSounds({ sw: prev }, { sw: next });
+    assert.deepEqual(['bones', 'bow', 'bull', 'ann'].map(id => sounds(id, 'windup', id === 'bull' ? 'strike' : 'recovery')),
+        [['swing'], ['shot'], ['swing'], ['swing']]);
+    assert.deepEqual(sounds('bull', 'strike', 'recovery'), []);
+    assert.deepEqual(sounds('bow', 'windup', ''), [], 'not when it dies');
+});
+
+test('a bolt is drawn over the actors, pointing where it flies, and moves on between updates', (t) => {
+    let now = 1000;
+    t.mock.method(performance, 'now', () => now);
+    const bolt = { id: 'bolt-1', objectType: 'bolt', x: 1000, y: 700, dx: 0, dy: 320, dir: Math.PI / 2, rad: 5 };
+    const manager = questWith(hero('ann'), bolt);
+    now += 100;
+    const plain = drawnBy(manager, now).filter(({ name }) => name === 'arc');
+    assert.deepEqual(plain.map(({ x, y }) => [x, y]), [[400, 300], [400, 332]]);
+
+    ['quest', 'tiles'].forEach(sheet => { sprites.images[sheet] = { sheet }; });
+    const { ctx } = new FakeCanvas();
+    manager.gameObjects['bolt-1'].render(ctx, now);
+    const [{ args, x, y }] = ctx.drawn;
+    assert.deepEqual(args.slice(1, 3), [FRAMES.bolt.x, FRAMES.bolt.y]);
+    // Its tail is behind it, and half of its height to the side
+    assert.deepEqual([x, y].map(Math.round), [1000 + FRAMES.bolt.h, 732 + 5 - FRAMES.bolt.w * ART_SCALE]);
+
+    manager.handleGameStateUpdate({ seq: 2, objectStates: { 'bolt-1': null }, events: [{ type: 'object_destroyed', data: { objectID: 'bolt-1' } }] });
+    assert.ok(!('bolt-1' in manager.gameObjects));
 });
 
 test('while it strikes, a hero is drawn as the server says and not as its player points', () => {

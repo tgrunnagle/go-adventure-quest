@@ -25,11 +25,15 @@ const cueFrame = (column) => ({ sheet: 'cues', x: column * 11, y: 0, w: 11, h: 1
 const catchCueFrame = (column) => ({ sheet: 'cues', x: column * 24, y: 11, w: 24, h: 24 });
 
 // The poses of an actor seen from above, in the order of their columns in the quest sheet, which has a
-// row for each kind. Side faces right
+// row for each figure. Side faces right
 export const ACTOR_POSES = ['Down0', 'Down1', 'Up0', 'Up1', 'Side0', 'Side1'];
-const ACTOR_ROWS = ['hero', 'heroTint', 'skeleton'];
+const ACTOR_ROWS = ['hero', 'heroTint', 'skeleton', 'archer'];
 const actorFrames = ACTOR_ROWS.flatMap((kind, row) => ACTOR_POSES.map(
     (pose, column) => [kind + pose, { sheet: 'quest', x: column * 16, y: row * 18, w: 16, h: 18 }]));
+// The brute is larger. Its second row has the head down, for its charge
+const BRUTE_ROWS = ['brute', 'bruteLow'];
+const bruteFrames = BRUTE_ROWS.flatMap((kind, row) => ACTOR_POSES.map(
+    (pose, column) => [kind + pose, { sheet: 'quest', x: column * 24, y: 88 + row * 26, w: 24, h: 26 }]));
 
 // The frames of each cue at the bow, in the order they show (see renderShotCue in
 // PlayerGameObject.js)
@@ -89,12 +93,19 @@ export const FRAMES = {
 
     // Actors: what is to be tinted of a hero is grey in its own frame. The weapons point right
     ...Object.fromEntries(actorFrames),
-    sword: { sheet: 'quest', x: 0, y: 54, w: 14, h: 5 },
-    boneClub: { sheet: 'quest', x: 14, y: 54, w: 14, h: 5 },
+    ...Object.fromEntries(bruteFrames),
+    sword: { sheet: 'quest', x: 0, y: 72, w: 14, h: 5 },
+    boneClub: { sheet: 'quest', x: 14, y: 72, w: 14, h: 5 },
+    // At rest, half drawn and fully drawn
+    archerBow0: { sheet: 'quest', x: 74, y: 72, w: 10, h: 15 },
+    archerBow1: { sheet: 'quest', x: 84, y: 72, w: 10, h: 15 },
+    archerBow2: { sheet: 'quest', x: 94, y: 72, w: 10, h: 15 },
+    maul: { sheet: 'quest', x: 104, y: 72, w: 16, h: 7 },
+    bolt: { sheet: 'quest', x: 120, y: 72, w: 12, h: 5 },
     // The fire of a checkpoint: out, and lit in two frames
-    fireOut: { sheet: 'quest', x: 32, y: 54, w: 14, h: 16 },
-    fireLit0: { sheet: 'quest', x: 46, y: 54, w: 14, h: 16 },
-    fireLit1: { sheet: 'quest', x: 60, y: 54, w: 14, h: 16 },
+    fireOut: { sheet: 'quest', x: 32, y: 72, w: 14, h: 16 },
+    fireLit0: { sheet: 'quest', x: 46, y: 72, w: 14, h: 16 },
+    fireLit1: { sheet: 'quest', x: 60, y: 72, w: 14, h: 16 },
 
     ...Object.fromEntries(tileFrames),
 };
