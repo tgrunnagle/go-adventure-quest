@@ -228,7 +228,8 @@ public. `task bot2:service` starts it, and `task bot2:service:dev` with auto-rel
 | `DEFAULT_DEVICE` | `cpu` | Where neural network bots run. The image has no CUDA |
 
 **Models** are loaded once, when the service starts, and all bots of a model share it. A model that
-does not load, or does not fit the observation and the controls, is left out with one line in the
+does not load, does not fit the observation and the controls, or is of the
+quest, is left out with one line in the
 log, as is one whose metadata does not validate, such as a `decision_ticks` outside 1 to 50. Each
 bot decides at its model's [decision interval](#bot-implementations-bots), `20 × decision_ticks` ms
 of the model's metadata, and `/bots/models` returns each model's `decision_ticks`, `difficulty` and

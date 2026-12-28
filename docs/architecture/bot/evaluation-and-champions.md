@@ -1,6 +1,6 @@
 # Evaluation and champion pipeline
 
-> **Covers**: The champion pipeline and its lineages, policy evaluation and play counts.
+> **Covers**: The champion pipeline and its lineages, policy evaluation, and what it counts per game.
 >
 > **Code**:
 > [`bot2/src/bot/training/champion_pipeline.py`](../../../bot2/src/bot/training/champion_pipeline.py),
@@ -206,7 +206,7 @@ naming the file), a second promotion and a file that cannot be written exit 2, w
 
 | Reference | Description |
 |-----------|-------------|
-| [policy_rollout.py](../../../bot2/src/bot/training/policy_rollout.py) | `run_policy_episodes()`, `PolicyEvaluation` - Play and summarise episodes: outcomes, win rate, decisive win rate, Wilson intervals, play counts, and each episode's scenario |
+| [policy_rollout.py](../../../bot2/src/bot/training/policy_rollout.py) | `run_policy_episodes()`, `PolicyEvaluation`, and for the quest `run_enemy_episodes()`, `EnemyEvaluation` - Play and summarise episodes: outcomes, win rate, decisive win rate, Wilson intervals, play counts, and each episode's scenario |
 
 `bot model evaluate <id>` loads the SB3 model (a registry model ID, or the path of an SB3 checkpoint
 such as `checkpoint_2000000.zip`, so a model can be evaluated at a chosen step count) and plays it
@@ -233,6 +233,15 @@ itself with one input group hidden at a time: see [Hiding test](hiding-test.md).
 
 The **champion gate** judges whether a model beats the champions before it, over evaluations like
 these: see [Champion gate](champion-gate.md).
+
+A model or checkpoint of the [quest](quest-training.md) plays an enemy, not a player: `--opponent` names
+its party, `scripted_hero` or `stationary`, and `--num-opponents` is refused. Its rooms are on the arena
+unless `--config` names a map. A registry model plays the kinds of enemies that its metadata names, a
+checkpoint those of `--config`, else every kind. `--config` must be of the model's game.
+
+What an evaluation counts depends on the game. For the quest it is `EnemyPlayCounts`: the reward, the
+heroes killed, the deaths and the damage per episode. An episode is won when the party is dead and lost when
+the enemy is. The rest of this section is about the archery.
 
 **Play counts** (`PlayCounts`) say how the episodes were decided and what the agent did in them:
 wins by arrow, by stomp and, in free-for-alls, without a kill (which sum to the wins), losses by

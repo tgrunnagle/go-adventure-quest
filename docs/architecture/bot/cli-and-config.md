@@ -29,8 +29,14 @@ intervals live on `OrchestratorConfig`. A lineup spec's `network` is a `NetworkC
 that starts from a new network, and its learner takes `PPOConfig`'s defaults for the PPO settings
 the spec leaves out.
 
+`OrchestratorConfig.game` says which game a run trains for: `archery` (the default) or `quest`, whose
+settings, `enemy_kinds` and its own opponents among them, are in
+[Training enemies of the quest](quest-training.md#config-models-and-evaluation). Curricula, lineup specs and
+the configs of the champion pipeline, the gate and the balance evaluation are for the archery, and refuse
+`game: quest`.
+
 `bot2/config/` also holds the YAML files the scripts and the CLI read: `training.yaml` and
-`curriculum.yaml`, `pipeline.yaml` and `mechanics.yaml`, the [champion
+`curriculum.yaml`, `quest.yaml`, a run of the quest, `pipeline.yaml` and `mechanics.yaml`, the [champion
 pipeline](evaluation-and-champions.md#champion-pipeline-trainingchampion_pipelinepy)'s configs,
 `network_base.yaml`, the [lineup spec](lineups.md) that networks are compared with in equal runs, and
 `balance.yaml`, the [balance evaluation](balance.md)'s config, which `bot model balance --config`
@@ -152,8 +158,8 @@ in self-play that is the last snapshot. `--server`, `--seed` and `--background` 
 `train start`; `--registry` replaces the curriculum's own registry.
 
 The file is checked whole before any run is created. Refused are unknown keys, an unknown opponent,
-an empty list, a base config that sets `opponent_model_id`, an `init_model_id` that the named
-registry does not hold, a gate above the bound that `eval_episodes` wins in as many episodes would
+an empty list, a base config for the quest or one that sets `opponent_model_id`, an `init_model_id` that the named
+registry does not hold or that is of the quest, a gate above the bound that `eval_episodes` wins in as many episodes would
 show (0.963 for 100 episodes), and a self-play step with fewer steps than `snapshot_interval` if it
 has a gate or another step follows it, since it could end without a model.
 

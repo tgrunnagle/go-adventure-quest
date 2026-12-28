@@ -43,7 +43,7 @@ bot2/src/bot/
 ├── client/                 # Game server communication (HTTP/WebSocket)
 ├── config/                 # Configuration models (Pydantic/YAML)
 ├── dashboard/              # Training metrics visualization
-├── game/                   # The archery, behind GAME, its GameAdapter
+├── game/                   # The games: the archery, behind GAME, its GameAdapter; game_named() finds either
 │   ├── archery.py          # Archery, the adapter, and ArcheryScorer, which scores an episode
 │   ├── controls.py         # Controls and the control mapping (training and live bots)
 │   ├── observation/        # State-to-observation conversion
@@ -51,11 +51,13 @@ bot2/src/bot/
 │   │   ├── input_groups.py # The groups of inputs the hiding test hides
 │   │   ├── map_encoder.py  # MapEncoder: blocks to an occupancy grid
 │   │   └── normalizer.py   # NormalizationConstants: the observation's scales
+│   ├── quest/              # The quest: Quest, its GameAdapter, the party, observation and reward of an enemy
 │   ├── reward.py           # RewardConfig, StandardRewardFunction
 │   ├── self_landing.py     # SelfLandingTracker: the agent's arrows that land by it
 │   └── termination.py      # TerminationConfig, TerminationTracker: when an episode ends
 ├── gym/                    # Stepped vector environment, opponents
-│   └── model_opponent.py   # ModelOpponent: a registry model as the opponent
+│   ├── model_opponent.py   # ModelOpponent: a registry model as the opponent
+│   └── quest_env.py        # quest_env: the rooms of a learning enemy and its party
 ├── models/                 # Pydantic data models for game state
 │   ├── base.py             # Point and BaseObjectState, the base of the object models
 │   ├── room_settings.py    # RoomSettings: the maps a run's rooms are created with
@@ -88,7 +90,9 @@ bot2/scripts/
 
 The training framework plays a game only through a `GameAdapter`
 ([adapter.py](../../../bot2/src/bot/adapter.py)). `bot.game.GAME` is the archery's
-([archery.py](../../../bot2/src/bot/game/archery.py)). It supplies:
+([archery.py](../../../bot2/src/bot/game/archery.py)), the default everywhere, and `Quest` the
+[quest's](quest-training.md); `game_named()` finds the one that a config or a model names. An adapter whose
+learner is not a player also implements `DrawsLearner`. A `GameAdapter` supplies:
 
 - the action space (`action_dims`) and the control mapping: from an action of the policy to controls,
   from controls to events, and from an event to an action of the
@@ -102,7 +106,7 @@ The training framework plays a game only through a `GameAdapter`
 `SteppedVecEnv`, `ModelOpponent`, `NeuralNetBot`, `LineupVecEnv`, the model registry, the opponent pool
 and the imitation labels import nothing else of `bot.game`, which
 [test_game_adapter.py](../../../bot2/tests/unit/test_game_adapter.py) checks. It also plays another
-small game in `SteppedVecEnv`. Code about this game's matches still uses the archery's modules
+small game in `SteppedVecEnv`. Code about the archery's matches still uses the archery's modules
 directly: the rule-based bot, the slot network and its numpy twin, the lineup spec and worker's match
 formats, the champion gate, the balance evaluation and the hiding test. So do the state models in
 `models/`, which the live game client shares.
