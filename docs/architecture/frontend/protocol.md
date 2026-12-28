@@ -18,7 +18,7 @@ Axios instance with 5s timeout. Base URL from `window.APP_CONFIG.BACKEND_API_URL
 | Function | Endpoint | Request | Response |
 |----------|----------|---------|----------|
 | `getMaps()` | GET `/api/maps` | - | `{maps: [{type, name, theme, layout, canvas_size_x, canvas_size_y}]}` ([HTTP API](../backend/http-api.md#http-api)); returns `maps` |
-| `createGame()` | POST `/api/createGame` | `{playerName, roomName, mapType, roundsToWin, mapRotation, suddenDeath, teams, disabledFeatures?}`; `disabledFeatures` only when an optional feature is off | `{success, roomId, playerId, playerToken, roomCode, roomName, roomPassword, canvasSizeX, canvasSizeY}`, or `{success, error}` (see Creating and joining under [HTTP API](../backend/http-api.md#http-api)) |
+| `createGame()` | POST `/api/createGame` | `{playerName, roomName, mapType, roundsToWin, mapRotation, suddenDeath, disabledFeatures?}`; `disabledFeatures` only when an optional feature is off | `{success, roomId, playerId, playerToken, roomCode, roomName, roomPassword, canvasSizeX, canvasSizeY}`, or `{success, error}` (see Creating and joining under [HTTP API](../backend/http-api.md#http-api)) |
 | `joinGame()` | POST `/api/joinGame` | `{playerName, roomCode, roomPassword, isSpectator}` | `{success, roomId, playerId, playerToken, roomCode, isSpectator, canvasSizeX, canvasSizeY, trainingMode?, tickMultiplier?, maxGameDurationSec?, maxKills?}`, or `{success, isSpectator, error}` (`isSpectator` false) (see Creating and joining under [HTTP API](../backend/http-api.md#http-api)) |
 | `listBots(roomId, playerToken)` | GET `/api/rooms/{id}/bots` | `X-Player-Token` | `{success, bots: [{botId, playerName}]}`; returns `bots` |
 | `addBot(roomId, playerToken, bot)` | POST `/api/rooms/{id}/bots` | `X-Player-Token`, `{difficulty, playerName}`, with `easy`, `medium` or `hard` | `{success, botId}` |
@@ -26,7 +26,6 @@ Axios instance with 5s timeout. Base URL from `window.APP_CONFIG.BACKEND_API_URL
 | `changeSettings(roomId, playerToken, settings)` | PUT `/api/rooms/{id}/settings` | `X-Player-Token`, the whole settings as a full update carries them, and `mapType?` to choose a new map | `{success}` |
 | `pauseMatch(roomId, playerToken)` | POST `/api/rooms/{id}/pause` | `X-Player-Token` | `{success}` |
 | `resumeMatch(roomId, playerToken)` | POST `/api/rooms/{id}/resume` | `X-Player-Token` | `{success}` |
-| `setPlayerTeam(roomId, playerToken, playerId, team)` | PUT `/api/rooms/{id}/players/{playerId}/team` | `X-Player-Token`, `{team}` with 1 or 2 | `{success}` |
 
 ## WebSocket Communication
 
@@ -60,7 +59,6 @@ takes the connection to the pod that holds the room (see
 | `Key` | `{key: "W"/"A"/"S"/"D"/"SPACE", isDown: bool}` | GameModule.js `pressKey()`, `releaseKey()`, `resendMoveKeys()` |
 | `Click` | `{x, y, isDown, button}` (0=left, 2=right) | GameModule.js `sendClick()` |
 | `ClientState` | `{dir}` (aim in radians), while the server's aim for the living player differs, at most every 50 ms, or at once before a Space press (see [Aim](engine.md#aim-aimjs)) | GameModule.js `sendDirection()` |
-| `SwitchTeam` | `{}`, when the current player presses T or the controller's View while it may switch teams (see [Match score](effects.md#match-score-matchscorejs)) | GameModule.js `switchTeam()` |
 | `SetSpectator` | `{isSpectator}`, the other role, when the Spectate or Play button is clicked (see [GameWrapper](react-app.md#gamewrapper-componentsgamewrapperjs)) | GameModule.js `switchRole()` |
 | `ExitGame` | `{}` | GameModule.js `exitGame()` |
 
@@ -89,7 +87,7 @@ read the states. `GameStateManager` never goes back to an older state:
 - The theme follows the newest full update that carried `mapTheme`, so a late full update of a map
   the room has left changes neither the blocks nor the theme.
 - The game master follows the newest full update, which carries `gameMasterId` and `gameMasterName`
-  unless the room has none (see [GamePage](react-app.md#gamepage-pagesgamepagejs)). So do the teams of the Teams section, from its `scores`.
+  unless the room has none (see [GamePage](react-app.md#gamepage-pagesgamepagejs)).
 - Whether this person spectates follows the newest full update too: it does while that has no player
   object with its ID. After a lost connection the page keeps the role until the next one.
 - `Spectators` lists have a `seq` of their own, and one older than the list shown is ignored.

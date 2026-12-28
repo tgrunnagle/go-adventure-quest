@@ -9,7 +9,24 @@ import (
 	"testing"
 
 	"go-ws-server/pkg/server/constants"
+	"go-ws-server/pkg/server/game_objects"
 )
+
+const (
+	team1 = game_objects.Team1
+	team2 = game_objects.Team2
+)
+
+// teamsOf returns the team of each player of the room.
+func teamsOf(room *GameRoom) map[string]int {
+	room.simLock.Lock()
+	defer room.simLock.Unlock()
+	teams := make(map[string]int)
+	for _, player := range room.playerObjects() {
+		teams[player.GetID()] = player.Team()
+	}
+	return teams
+}
 
 // createSteppedTeamsRoom creates a stepped training room on the default map through the handler,
 // with teams when teams is true, and with disableRespawn when disableRespawn is true.
@@ -178,7 +195,7 @@ func TestHandleJoinGame_Team(t *testing.T) {
 		return resp
 	}
 	rooms := map[string]CreateGameHTTPResponse{
-		"match":         createIn(CreateGameHTTPRequest{RoundsToWin: 3, Teams: true}),
+		"match":         createIn(CreateGameHTTPRequest{RoundsToWin: 3}),
 		"free play":     createIn(CreateGameHTTPRequest{}),
 		"stepped":       createIn(CreateGameHTTPRequest{TrainingMode: true, Stepped: true}),
 		"stepped teams": createIn(CreateGameHTTPRequest{TrainingMode: true, Stepped: true, Teams: true}),
@@ -193,14 +210,14 @@ func TestHandleJoinGame_Team(t *testing.T) {
 		status    int
 		wantError string
 	}{
-		{name: "team 1 in a match room with teams", room: "match", team: new(1), status: http.StatusBadRequest, wantError: needsSteppedTeams},
+		{name: "team 1 in a match room", room: "match", team: new(1), status: http.StatusBadRequest, wantError: needsSteppedTeams},
 		{name: "team 2 in a room in free play", room: "free play", team: new(2), status: http.StatusBadRequest, wantError: needsSteppedTeams},
 		{name: "team 1 in a stepped room without teams", room: "stepped", team: new(1), status: http.StatusBadRequest, wantError: needsSteppedTeams},
 		{name: "team 3", room: "stepped teams", team: new(3), status: http.StatusBadRequest, wantError: oneOrTwo},
 		{name: "team 0", room: "stepped teams", team: new(0), status: http.StatusBadRequest, wantError: oneOrTwo},
 		{name: "team -1 in a room in free play", room: "free play", team: new(-1), status: http.StatusBadRequest, wantError: oneOrTwo},
 		{name: "a spectator with a team", room: "stepped teams", team: new(1), kind: joinAsSpectator, status: http.StatusBadRequest, wantError: "team cannot be combined with isSpectator"},
-		{name: "a bot with team 1 in a match room with teams", room: "match", team: new(1), kind: joinAsBot, status: http.StatusBadRequest, wantError: needsSteppedTeams},
+		{name: "a bot with team 1 in a match room", room: "match", team: new(1), kind: joinAsBot, status: http.StatusBadRequest, wantError: needsSteppedTeams},
 		{name: "a wrong password with a team", room: "match", team: new(1), password: "WRONG", status: http.StatusForbidden, wantError: "invalid room password"},
 	}
 	for _, tt := range tests {
@@ -241,51 +258,6 @@ func TestHandleJoinGame_Team(t *testing.T) {
 			}
 			if player, _ := room.GetPlayer(resp.PlayerID); player.IsBot != (accepted.kind == joinAsBot) {
 				t.Errorf("isBot = %v, want %v", player.IsBot, accepted.kind == joinAsBot)
-			}
-		})
-	}
-}
-
-func TestSteppedRoom_Teams_NoSwitch(t *testing.T) {
-	t.Parallel()
-
-	const fixed = "Teams are fixed in a training room"
-	tests := []struct {
-		name  string
-		teams bool
-		// player is the player moved: "first" for the game master, "teammate" for the one that
-		// joined it on team 1
-		player string
-		team   int
-	}{
-		{name: "a player to the other team", teams: true, player: "teammate", team: team2},
-		{name: "the game master to the other team", teams: true, player: "first", team: team2},
-		{name: "a player to its own team", teams: true, player: "teammate", team: team1},
-		{name: "a stepped room without teams", teams: false, player: "teammate", team: team1},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			s := newSteppedServer(t)
-			created := createSteppedTeamsRoom(t, s, tt.teams, false)
-			var joinTeam *int
-			if tt.teams {
-				joinTeam = new(1)
-			}
-			ids := map[string]string{"first": created.PlayerID, "teammate": joinOnTeam(t, s, created, "teammate", joinTeam)}
-			room := mustRoom(t, s, created.RoomID)
-			before := teamsOf(room)
-
-			status, message := putTeamBody(t, s, room.ID, ids[tt.player], created.PlayerToken, fmt.Sprintf(`{"team": %d}`, tt.team))
-			if status != http.StatusConflict || message != fixed {
-				t.Errorf("status %d with error %q, want 409 with %q", status, message, fixed)
-			}
-			// A player's own switch (SwitchTeam) is refused by setTeamLocked in a stepped room too
-			if room.switchTeam(ids["teammate"]) {
-				t.Error("the teammate switched teams")
-			}
-			if got := teamsOf(room); !maps.Equal(got, before) {
-				t.Errorf("teams = %v, want them unchanged from %v", got, before)
 			}
 		})
 	}
@@ -372,7 +344,7 @@ func TestSteppedRoom_Teams_NoFriendlyStomp(t *testing.T) {
 	}
 }
 
-func TestNewGameRoom_Teams_RequireRoundsOrStepped(t *testing.T) {
+func TestNewGameRoom_Teams_RequireStepped(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -380,9 +352,9 @@ func TestNewGameRoom_Teams_RequireRoundsOrStepped(t *testing.T) {
 		opts    []RoomOption
 		wantErr error
 	}{
-		{name: "teams alone", opts: []RoomOption{WithTeams()}, wantErr: errTeamsWithoutRoundsOrStepped},
+		{name: "teams alone", opts: []RoomOption{WithTeams()}, wantErr: errTeamsWithoutStepped},
 		{name: "teams in a stepped room", opts: []RoomOption{AsStepped(), WithTeams()}},
-		{name: "teams with rounds", opts: []RoomOption{WithRounds(3), WithTeams()}},
+		{name: "teams with rounds", opts: []RoomOption{WithRounds(3), WithTeams()}, wantErr: errTeamsWithoutStepped},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

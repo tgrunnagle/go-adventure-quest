@@ -156,9 +156,8 @@ other player of its team and its opponents those of the other team, so neither t
 an easier spawn. `opponent_ids` hold only the other team, and the teammate gets the state and sends
 events as an opponent does, so its frozen policy sees `teammate` 1 for the agent. By default a team
 room uses `TerminationConfig.last_one_standing(2)` (see [Termination](termination.md#termination-gymterminationpy)). A server
-that predates stepped teams answers the create with 400 `teams requires roundsToWin`; the env stops
-with the `SteppedEnvError` of a refused room setting, quoting it and adding that the server may
-predate stepped teams. A reset result that does not give every player the team the env joined it to
+that does not know `teams` refuses the create with a 400; the env stops with the `SteppedEnvError`
+of a refused room setting, quoting it and adding that the server may predate stepped teams. A reset result that does not give every player the team the env joined it to
 stops the run with a `SteppedEnvError` naming the room. Without a teammate nothing about teams is
 sent.
 

@@ -38,6 +38,8 @@ const CONTROLS = [
     { name: 'B', held: { buttons: { 1: 1 } }, messages: [padCatchOrCancel] },
     { name: 'Y, which does nothing', held: { buttons: { 3: 1 } }, messages: [] },
     { name: 'RB, which does nothing', held: { buttons: { 5: 1 } }, messages: [] },
+    { name: 'View, which does nothing', held: { buttons: { 8: 1 } }, messages: [] },
+    { name: 'Menu, which does nothing', held: { buttons: { 9: 1 } }, messages: [] },
 ];
 
 test('each control sends one press and one release', async (t) => {
@@ -145,36 +147,4 @@ test('a control held when the reading starts counts after its release', () => {
 test('a pad with fewer buttons and axes reads as let go', () => {
     const { keys, isDrawing, aimAngle } = readPad({ index: 0, axes: [], buttons: [] });
     assert.deepEqual({ keys, isDrawing, aimAngle }, { keys: [], isDrawing: false, aimAngle: null });
-});
-
-test('View switches teams while the player may, as T does', async (t) => {
-    const { game, padFrame, sent } = await loadGameWithInput(t);
-    const manager = game.gameStateManager;
-    const VIEW = 8, MENU = 9;
-    const press = (button) => {
-        padFrame({ buttons: { [button]: 1 } });
-        const messages = sent();
-        padFrame({ buttons: { [button]: 1 } });
-        padFrame({});
-        return [...messages, ...sent()];
-    };
-    const teamMatch = (phase) => ({
-        seq: phase === 'countdown' ? 1 : 2,
-        ...playerUpdate({ team: 1 }),
-        match: {
-            phase, round: 1, roundsToWin: 3, winnerId: '', winnerName: '',
-            scores: [
-                { playerId: PLAYER_ID, name: 'Me', team: 1, wins: 0 }, { playerId: 'mate', name: 'Mate', team: 1, wins: 0 },
-                { playerId: 'foe', name: 'Foe', team: 2, wins: 0 },
-            ],
-        },
-    });
-    padFrame({});
-
-    manager.handleGameStateUpdate(teamMatch('countdown'));
-    assert.deepEqual(press(VIEW), [{ type: 'SwitchTeam', payload: {} }], 'once per press, also when held');
-    assert.deepEqual(press(MENU), [], 'Menu stays free');
-
-    manager.handleGameStateUpdate(teamMatch('playing'));
-    assert.deepEqual(press(VIEW), [], 'not while a round is played');
 });

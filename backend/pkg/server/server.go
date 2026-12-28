@@ -308,9 +308,6 @@ func (s *Server) handleConnection(conn *Connection) {
 			}
 			s.handlePlayerClick(conn, req)
 
-		case "SwitchTeam":
-			s.handleSwitchTeam(conn)
-
 		case "SetSpectator":
 			var req types.SetSpectatorRequest
 			if err := json.Unmarshal(msg.Payload, &req); err != nil {

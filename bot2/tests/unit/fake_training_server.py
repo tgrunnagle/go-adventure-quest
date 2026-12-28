@@ -196,8 +196,6 @@ class FakeTrainingServer:
         maps_status: Answer every `GET /api/maps` with this HTTP status and an
             error, if set
         maps_body: Answer every `GET /api/maps` with this JSON body, if set
-        refuse_teams: Answer every createGame with teams as a server from before
-            stepped teams does: HTTP 400 "teams requires roundsToWin"
         reported_teams: Player ID -> the team every result reports for it, in
             place of the team it joined
     """
@@ -230,7 +228,6 @@ class FakeTrainingServer:
         self.fail_maps_transport = 0
         self.maps_status: int | None = None
         self.maps_body: dict[str, Any] | None = None
-        self.refuse_teams = False
         self.reported_teams: dict[str, int] = {}
         self._pending_agent_deaths: Counter[int] = Counter()
         self._pending_opponent_deaths: Counter[int] = Counter()
@@ -386,10 +383,6 @@ class FakeTrainingServer:
                     "success": False,
                     "error": f'json: unknown field "{self.refuse_setting}"',
                 },
-            )
-        if body.get("teams") and self.refuse_teams:
-            return httpx.Response(
-                400, json={"success": False, "error": "teams requires roundsToWin"}
             )
         if body.get("stepped") and self.stepped_disabled:
             return httpx.Response(

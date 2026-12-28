@@ -8,7 +8,7 @@
 > [`backend/pkg/server/game_objects/game_event.go`](../../../backend/pkg/server/game_objects/game_event.go),
 > [`backend/pkg/server/object_manager.go`](../../../backend/pkg/server/object_manager.go)
 >
-> **Related**: [Matches: rounds, phases and lava](matches.md), [Match settings, mode switches, teams
+> **Related**: [Matches: rounds, phases and lava](matches.md), [Match settings, mode switches
 > and the game master](match-settings.md), [Concurrency model and several pods](concurrency.md),
 > [Training step API and training mode](training-step.md)
 
@@ -73,18 +73,18 @@ tick loop and advances only when stepped (see [Stepped Rooms](training-step.md#s
 **Construction options:** `NewGameRoom`, `NewGameRoomWithTickConfig` and
 `NewGameRoomWithTrainingConfig` build wall-clock rooms. `WithClock(clock)` runs the room on a
 different sim clock (see [Extrapolation](physics.md#extrapolation)). `WithSeed(seed)` seeds the
-room's random source, which picks spawn locations, the maps of a rotation and the teams of a split
-(see the `spawnRand` field of `GameRoom`); without it the room seeds itself from real entropy.
-`AsStepped()` makes a stepped room on a new manual clock. `WithRounds(n)` makes a match room,
-`WithMapRotation()` gives it map rotation, `WithSuddenDeath()` sudden death and `WithTeams()` two
-teams, in a match room or a stepped room (see [Matches](matches.md#matches) and [Stepped
-Rooms](training-step.md#stepped-rooms)). `WithLavaDelay(d)` sets when the lava of a stepped room
-with sudden death begins to rise after each reset (see Sudden death under
-[Matches](matches.md#matches)); it has no effect in any other room. `WithDisabledFeatures(names...)`
-turns [optional features](matches.md#matches) off; a training room that is not stepped ignores it.
-Objects handle an event in the order they subscribed (the map's objects first when the room is
-created; a new map's objects after everything else), so two rooms with the same seed, map and manual
-clock, fed the same inputs at the same ticks, play out the same game.
+room's random source, which picks spawn locations and the maps of a rotation (see the `spawnRand`
+field of `GameRoom`); without it the room seeds itself from real entropy. `AsStepped()` makes a
+stepped room on a new manual clock. `WithRounds(n)` makes a match room, `WithMapRotation()` gives it
+map rotation, and `WithSuddenDeath()` sudden death (see [Matches](matches.md#matches)).
+`WithTeams()` gives a [stepped room](training-step.md#stepped-rooms) two teams. `WithLavaDelay(d)`
+sets when the lava of a stepped room with sudden death begins to rise after each reset (see Sudden
+death under [Matches](matches.md#matches)); it has no effect in any other room.
+`WithDisabledFeatures(names...)` turns [optional features](matches.md#matches) off; a training room
+that is not stepped ignores it. Objects handle an event in the order they subscribed (the map's
+objects first when the room is created; a new map's objects after everything else), so two rooms
+with the same seed, map and manual clock, fed the same inputs at the same ticks, play out the same
+game.
 
 **Spawn locations:** a join, a respawn, a reset and the start of a round each draw a spawn location
 with the room's random source, uniformly among the map's unoccupied locations, or among all of them
@@ -106,13 +106,13 @@ master](match-settings.md#game-master). `setSpectator()` in
 
 - **Spectator**: a person in a room without a player object (`ConnectedPlayer.IsSpectator`). It
   joined as one, or switched.
-- **To spectator**: its player object goes as with a leave (`removePlayerObject()`), with its team
-  and its wins, and a match that has only one side left is won by that side. Its stats go too.
+- **To spectator**: its player object goes as with a leave (`removePlayerObject()`), with its wins,
+  and a match that has only one player left is won by that player. Its stats go too.
 - **To player**: it gets a new player object as with a join (`newPlayerObject()`), with no kills,
-  deaths or wins, on the smaller team in a room with teams. In a match it waits for the next round,
-  except while the match is `waiting`, where it lives at once. In free play it is dead and respawns
-  after the usual 5 s (`StartRespawning()`), without a death counted, so that switching twice skips
-  no respawn. It is no join: a full room does not refuse it.
+  deaths or wins. In a match it waits for the next round, except while the match is `waiting`, where
+  it lives at once. In free play it is dead and respawns after the usual 5 s (`StartRespawning()`),
+  without a death counted, so that switching twice skips no respawn. It is no join: a full room does
+  not refuse it.
 - **Refused**, without an answer: a bot player, everybody in a training or stepped room, a person
   that has the role already, and one that has left meanwhile.
 - A switch sends the room a full update and the list of its spectators. It sends no [SIEM

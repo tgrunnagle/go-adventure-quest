@@ -14,8 +14,6 @@ const BOW_PIVOT_X = 3;
 const ARROW_ICONS_OFFSET_PX = 32;
 const MARKER_OFFSET_PX = 46;
 
-const colorOfHue = (hue, saturationPct) => `hsl(${hue}, ${saturationPct}%, ${Constants.PLAYER_COLOR_LIGHTNESS_PCT}%)`;
-
 // The colour of the player with this ID. Players differ only in hue.
 export function playerColor(id, saturationPct = Constants.PLAYER_COLOR_SATURATION_PCT) {
     // Simple hash function to choose a hue from the player ID
@@ -24,17 +22,8 @@ export function playerColor(id, saturationPct = Constants.PLAYER_COLOR_SATURATIO
         hash = id.charCodeAt(i) + ((hash << 5) - hash) | 0;
     }
 
-    return colorOfHue(Math.abs(hash) % 360, saturationPct);
+    return `hsl(${Math.abs(hash) % 360}, ${saturationPct}%, ${Constants.PLAYER_COLOR_LIGHTNESS_PCT}%)`;
 }
-
-// The colour of a team, 1 or 2, which all of its players have
-export const teamColor = (team, saturationPct = Constants.PLAYER_COLOR_SATURATION_PCT) =>
-    colorOfHue(Constants.TEAM_HUES[team], saturationPct);
-
-// The colour of a player with this ID and team: that of its team in a match with teams, where the
-// server gives it one, and otherwise its own
-export const sideColor = (id, team, saturationPct = Constants.PLAYER_COLOR_SATURATION_PCT) =>
-    (Constants.TEAM_HUES[team] === undefined ? playerColor(id, saturationPct) : teamColor(team, saturationPct));
 
 export class PlayerGameObject extends GameObjectWithPosition {
     constructor(serverState, clientState) {
@@ -241,7 +230,7 @@ export class PlayerGameObject extends GameObjectWithPosition {
 
     // Utility functions
     getPlayerColor(saturationPct) {
-        return sideColor(this.serverState.id ?? '', this.serverState.team, saturationPct);
+        return playerColor(this.serverState.id ?? '', saturationPct);
     }
 
     // The player's colour, with most of it gone while the player is committed

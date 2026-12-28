@@ -37,7 +37,7 @@ const CONTROLS = [
     button(5), // RB
     trigger(6, { catches: true }), // LT
     trigger(7, { draws: true }), // RT
-    button(8, { switchesTeam: true }), // View
+    button(8), // View
     button(9), // Menu
     button(10), // left stick, pressed
     button(11), // right stick, pressed
@@ -87,7 +87,5 @@ export function readPad(pad, previous = null) {
         // Pressed since the last frame
         isCatchPressed: pressed.some(control => control.catches),
         isButtonPressed: pressed.some(control => control.isButton),
-        // Whether the button that switches teams was pressed since the last frame
-        isTeamSwitchPressed: pressed.some(control => control.switchesTeam),
     };
 }

@@ -151,9 +151,8 @@ type CreateGameHTTPRequest struct {
 	// death begins to rise, 0 to 60. Without it the lava waits 40 s, as in a round. It requires
 	// suddenDeath and stepped.
 	LavaDelaySec *int `json:"lavaDelaySec,omitempty"`
-	// Teams makes two teams play, where nobody can harm a teammate: in a match room the last team
-	// standing wins a round, and in a stepped room each join may name its team. It requires
-	// roundsToWin or stepped.
+	// Teams makes two teams play, where nobody can harm a teammate. Each join may name its team.
+	// It requires stepped.
 	Teams bool `json:"teams,omitempty"`
 	// DisabledFeatures are the optional features that are off, each named once; without it every
 	// one is on. awards requires roundsToWin, and a non-empty list cannot be combined with
@@ -375,8 +374,8 @@ func validateRounds(req *CreateGameHTTPRequest) error {
 			return errors.New("lavaDelaySec requires suddenDeath and stepped")
 		}
 	}
-	if req.Teams && req.RoundsToWin == 0 && !req.Stepped {
-		return errors.New("teams requires roundsToWin or stepped")
+	if req.Teams && !req.Stepped {
+		return errors.New("teams requires stepped")
 	}
 	return nil
 }

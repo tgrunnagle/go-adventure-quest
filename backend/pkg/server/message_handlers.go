@@ -246,21 +246,6 @@ func (s *Server) handlePlayerClick(conn *Connection, req types.PlayerClickReques
 	s.processEvent(room, event)
 }
 
-// handleSwitchTeam moves the sender to the other team, if it may switch now (see switchTeam), and
-// then sends the room a full update, which carries the new team in the player's state and in the
-// scores. A switch that is refused is dropped without an answer.
-func (s *Server) handleSwitchTeam(conn *Connection) {
-	room, _, exists := s.findRoomAndPlayer(conn, conn.RoomID, conn.PlayerID)
-	if !exists {
-		log.Printf("handleSwitchTeam: Failed for find room %s or player %s", conn.RoomID, conn.PlayerID)
-		return
-	}
-	s.updateConnectionActivity(conn)
-	if room.switchTeam(conn.PlayerID) {
-		s.queueFullUpdate(room.ID)
-	}
-}
-
 // handleSetSpectator makes the sender a spectator or a player, if it may switch (see
 // setSpectator), and then sends the room a full update and the list of its spectators. A message
 // that changes nothing is dropped without an answer, as is one that does not name the role.

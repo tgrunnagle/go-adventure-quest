@@ -1,6 +1,7 @@
 package server
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -109,4 +110,25 @@ func stateNumber(t *testing.T, player *game_objects.PlayerGameObject, key string
 	}
 	t.Fatalf("the player has %s = %v", key, value)
 	return 0
+}
+
+// newQuietServer returns a server that runs none of its workers: the updates it queues stay in
+// its queue, so that a test can count them.
+func newQuietServer() *Server {
+	return &Server{
+		gameStateUpdateQueue: make(chan GameUpdateQueueItem, 100),
+		spectatorUpdateQueue: make(chan SpectatorUpdateQueueItem, 100),
+		connectionsByRoom:    make(map[string]map[string]*Connection),
+		lastActivity:         make(map[string]time.Time),
+		lastPersonConnected:  make(map[string]time.Time),
+		roomManager:          NewRoomManager(),
+	}
+}
+
+// assertScores checks the scores in the match state that clients get, in join order.
+func (m *matchTest) assertScores(want ...types.MatchScore) {
+	m.t.Helper()
+	if got := m.room.matchInfo().Scores; !slices.Equal(got, want) {
+		m.t.Errorf("scores = %v, want %v", got, want)
+	}
 }

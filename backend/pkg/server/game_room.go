@@ -185,8 +185,7 @@ type GameRoom struct {
 	// clock is the room's sim clock. Every game object the room creates reads
 	// simulation time from it. It is set once during construction.
 	clock game_objects.Clock
-	// spawnRand chooses spawn locations, the maps of a rotation and the teams of a split (see
-	// splitTeams). It is seeded during construction and may be reseeded by a seeded reset.
+	// spawnRand chooses spawn locations and the maps of a rotation. It is seeded during construction and may be reseeded by a seeded reset.
 	spawnRand *lockedRand
 	// stepClock is the manual clock of a stepped room, and nil for every other
 	// room. A stepped room has no tick goroutine; it advances only when stepped.
@@ -200,10 +199,8 @@ type GameRoom struct {
 	// matchRoom says whether match is set, for readers that do not hold simLock, such as the SIEM
 	// events. Only a holder of simLock sets it, together with match
 	matchRoom atomic.Bool
-	// teams says that two teams play: the rounds of a match room with teams, or the
-	// episodes of a stepped room created with teams. Every player that joins is put on a team. The
-	// game master turns it on and off in a match room with match.teams (see changeTeams and
-	// startMatchMode), and a switch to free play ends it. It is guarded by simLock
+	// teams says that two teams play the episodes of a stepped room, and never changes. Every
+	// player that joins is put on a team
 	teams bool
 
 	// settings are the room's settings, and nil in a training room that is not stepped, which has
@@ -289,7 +286,7 @@ type roomConfig struct {
 	lavaDelay time.Duration
 	// disabledFeatures are the optional features that are off
 	disabledFeatures []string
-	// teams makes two teams play the rounds of a match room, or the episodes of a stepped room
+	// teams makes two teams play the episodes of a stepped room
 	teams   bool
 	siem    siemEvents
 	creator netip.Prefix
@@ -369,18 +366,15 @@ func WithDisabledFeatures(names ...string) RoomOption {
 	}
 }
 
-// WithTeams makes two teams play, where nobody can harm a teammate: the rounds of a match room,
-// where the last team standing wins a round, or the episodes of a stepped room. It requires
-// WithRounds or AsStepped.
+// WithTeams makes two teams play, where nobody can harm a teammate. It requires AsStepped.
 func WithTeams() RoomOption {
 	return func(c *roomConfig) {
 		c.teams = true
 	}
 }
 
-// errTeamsWithoutRoundsOrStepped is the error of creating a room with teams that has no rounds and is not
-// stepped.
-var errTeamsWithoutRoundsOrStepped = errors.New("teams require rounds or a stepped room")
+// errTeamsWithoutStepped is the error of creating a room with teams that is not stepped.
+var errTeamsWithoutStepped = errors.New("teams require a stepped room")
 
 // withSIEMEvents makes the room report its deaths, won matches and leaves through siem.
 // Whoever creates or removes the room, or adds a player, reports that.
@@ -431,8 +425,8 @@ func NewGameRoomWithTrainingConfig(id string, name string, password string, room
 	if config.mapRotation && config.roundsToWin <= 0 {
 		return nil, errMapRotationWithoutRounds
 	}
-	if config.teams && config.roundsToWin <= 0 && config.stepClock == nil {
-		return nil, errTeamsWithoutRoundsOrStepped
+	if config.teams && config.stepClock == nil {
+		return nil, errTeamsWithoutStepped
 	}
 	if !config.hasSeed {
 		config.seed = rand.Int63() //nolint:gosec // G404: gameplay randomness, not security-sensitive
@@ -518,7 +512,7 @@ func NewGameRoomWithTrainingConfig(id string, name string, password string, room
 	}
 
 	if config.roundsToWin > 0 {
-		room.match = newMatch(config.roundsToWin, config.suddenDeath, config.teams)
+		room.match = newMatch(config.roundsToWin, config.suddenDeath)
 		room.matchRoom.Store(true)
 	}
 	if !training || config.stepClock != nil {
@@ -656,7 +650,7 @@ func (r *GameRoom) addPlayer(playerID string, player *ConnectedPlayer, team int)
 	r.LockObject.Lock()
 	defer r.LockObject.Unlock()
 
-	if team != game_objects.NoTeam && (!r.teams || !r.IsStepped()) {
+	if team != game_objects.NoTeam && !r.teams {
 		return errTeamNeedsSteppedTeams
 	}
 	// Check if player already exists
@@ -694,8 +688,7 @@ func (r *GameRoom) newPlayerObject(player *ConnectedPlayer, team int) *game_obje
 	}
 	gameObject := game_objects.NewPlayerGameObjectWithRespawnTime(player.ID, player.Name, player.Token, getRespawnLocation, r.wrapPosition, respawnTime, r.clock)
 	if r.teams {
-		// Who joins goes to the team it asked for, or else to the smaller team, also during a
-		// match
+		// Who joins goes to the team it asked for, or else to the smaller team
 		if team == game_objects.NoTeam {
 			team = r.smallerTeam()
 		}
@@ -764,7 +757,7 @@ func (r *GameRoom) RemovePlayer(playerID string) {
 }
 
 // removePlayerObject takes the player object of playerID, if it has one, out of the game, as a
-// leave does: with its team and its wins, and the match ends if one side is left.
+// leave does: with its wins, and the match ends if one player is left.
 // The caller must hold simLock, and not LockObject.
 func (r *GameRoom) removePlayerObject(playerID string) {
 	// The manager keeps a nil entry for a removed object and reports it as existing, so only nil

@@ -33,8 +33,6 @@ starts loading the sprite sheets (`sprites.load()`).
 - `gameMaster` - The room's game master as `{id, name, isYou}`, or null
 - `isSpectator` - Whether this person spectates: the newest full update holds no player of its own.
   Null before the first one
-- `teams` - The players of a match room with teams, from the `scores` of the newest full update, as
-  `[{playerId, name, team}]` in join order, or null in a room without teams
 - `roomState` - The room's `settings` from the newest full update, its `pendingSettings` and the
   `phase` of its match, each null without one (a training room, nothing waiting, free play)
 
@@ -58,8 +56,7 @@ starts loading the sprite sheets (`sprites.load()`).
   field of the page, such as the room's name in the window of settings, where they are typed (a
   space too) and not sent. Before that, a few keys act on their own, without a modifier or a repeat
   and unless they go to a text field: M mutes or unmutes (see [Sounds](effects.md#sounds-soundsjs)),
-  T switches teams when the current player may (`switchTeam()`, see Switching teams under [Match
-  score](effects.md#match-score-matchscorejs)), and O pauses and resumes for the game master
+  and O pauses and resumes for the game master
   (`pressPauseKey()`, see Pause under [Match score](effects.md#match-score-matchscorejs))
 - `pressKey/releaseKey` - Press or release a key for one device. The server holds one state per key,
   so a key is sent as pressed by the first device that holds it, and as released once none does
@@ -94,8 +91,7 @@ messages for a controller as for the keyboard and the mouse, so the server does 
 2. The aim is updated and sent, at once if the frame presses a dash (see Aim below).
 3. `sendPadChanges()` sends the rest of what changed: key releases, then A, D and S, W, Space, and
    clicks last. A dash therefore follows the direction pushed in the same frame. The left stick
-   pushed up is `W`, so a dash with it jumps first, as on the keyboard. A press of View switches
-   teams, as T does (see Switching teams under [Match score](effects.md#match-score-matchscorejs)).
+   pushed up is `W`, so a dash with it jumps first, as on the keyboard.
 
 A control that is held when the reading starts counts only after it has been released. That covers
 the window getting focus back, a reload, and the press that first makes the browser report the
@@ -297,7 +293,7 @@ Game timing and rendering constants:
   `roundCountdown`, time of "Go!", font, colours, outline
 - Lava settings (`LAVA_*`): colours, waves, the notice and how long it shows
 - Kill feed settings (`KILL_FEED_*`, `DOUBLE_KILL_MS`)
-- Team and hint text (`TEAM_*`, `HINT_FONT`, `PAUSE_HINT`, `PAUSED_STATUS`) and the crown
+- Hint and pause text (`HINT_FONT`, `PAUSE_HINT`, `PAUSED_STATUS`) and the crown
   (`CROWN_*`)
 - Plain reticle settings (`RETICLE_*`): size, line and outline widths, colours
 - Replay settings (`REPLAY_*`): times, speed, pictures per second, the label

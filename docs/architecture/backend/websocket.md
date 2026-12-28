@@ -9,7 +9,7 @@
 > [`backend/pkg/server/types/api_types.go`](../../../backend/pkg/server/types/api_types.go)
 >
 > **Related**: [HTTP API](http-api.md), [Concurrency model and several pods](concurrency.md), [Match
-> settings, mode switches, teams and the game master](match-settings.md), [API client and WebSocket
+> settings, mode switches and the game master](match-settings.md), [API client and WebSocket
 > communication](../frontend/protocol.md), [Game client, bots and Bot
 > Service](../bot/bots-and-service.md)
 
@@ -44,7 +44,6 @@ The server sends no pings.
 | `Key` | `handleKeyStatus` | Movement input, as `{key, isDown}`: `W`, `A`, `S`, `D` or `SPACE`, in any case |
 | `ClientState` | `handleClientState` | Aim direction in radians, as `{dir}` (the Bot Action API calls it `direction`) |
 | `Click` | `handlePlayerClick` | Mouse input for shooting and catching, as `{x, y, isDown, button}`, `button` 0 for left and 2 for right |
-| `SwitchTeam` | `handleSwitchTeam` | Move the sender to the other team of a match room with teams, with an empty payload, outside the rounds, the pause included (see Teams in [match-settings.md](match-settings.md)) |
 | `SetSpectator` | `handleSetSpectator` | Make the sender a spectator or a player, as `{"isSpectator": true}` or `false`, on the same connection. Without a boolean `isSpectator`, for a role the sender has already, from a bot player and in a training or stepped room it changes nothing and gets no answer (see [Role switch](rooms.md#role-switch)) |
 | `ExitGame` | `handleExitGame` | Leave room, with the payload `{}` |
 
@@ -55,7 +54,7 @@ The server sends no pings.
 | `Spectators` | The names of the room's spectators, as `{"seq": 3, "spectators": ["Ann"]}`, sent to everyone in the room after a rejoin, an exit, a lost connection or a [role switch](rooms.md#role-switch); `spectators` is `[]` when the room has none, as after the last one left. `seq` grows with each list of the room, from 1, apart from the `seq` of `GameState`. It is taken in the same hold as the names (`nextSpectatorList()`), so of two lists the one with the higher `seq` is newer |
 | `ExitGameResponse` | Answer to `ExitGame`, always `{success: true, error: ""}`, sent after the player and its connection have been removed from the room. A failed exit gets an `ErrorMessage` instead |
 | `RejoinGameResponse` | Answer to `RejoinGame`, always with every field: on success `success: true`, an empty `error`, and `roomName, roomCode, roomPassword, playerName, playerId, mapTheme`, so every rejoining player gets the room's password, and `mapTheme` is the theme of the room's map at the time of the rejoin (see [Maps](maps.md#maps)); full updates carry it too. On failure `success: false` with `error` "Room not found", "Player not found in room" or "Invalid player token" and the other fields empty; the last two are denied accesses (`rejoin`) |
-| `ErrorMessage` | `{message}`: "Room not found" or "Player not found", sent by `findRoomAndPlayer()` when a `Key`, `ClientState`, `Click`, `SwitchTeam`, `SetSpectator` or `ExitGame` arrives on a connection whose room or player is gone. The game client shows it to the player |
+| `ErrorMessage` | `{message}`: "Room not found" or "Player not found", sent by `findRoomAndPlayer()` when a `Key`, `ClientState`, `Click`, `SetSpectator` or `ExitGame` arrives on a connection whose room or player is gone. The game client shows it to the player |
 
 **GameState:** a `GameState` message (`types.GameUpdate`) has `seq`, `simTimeMs`, `fullUpdate`,
 `objectStates`, a map from object ID to state in which `null` means the object was removed, and
@@ -92,15 +91,14 @@ map. Other updates leave it out.
 sending them back to `POST /api/createGame` unchanged asks for the same room:
 
 ```json
-{ "roomName": "Friday", "roundsToWin": 3, "mapRotation": false, "suddenDeath": true, "teams": true, "disabledFeatures": ["awards"] }
+{ "roomName": "Friday", "roundsToWin": 3, "mapRotation": false, "suddenDeath": true, "disabledFeatures": ["awards"] }
 ```
 
 `roomName`, `mapRotation` and `suddenDeath` are always there. `roomName` is the room's name now,
 which the game master may have changed since `RejoinGameResponse` sent it. `roundsToWin` is there
-only in a match room, and `teams` only in a match room with teams. `disabledFeatures`, sorted, is
-there only when a feature is off. Other updates, and every update of a training room, leave
-`settings` out. The update holds a copy, so a change of the room's settings does not change an
-update already read.
+only in a match room. `disabledFeatures`, sorted, is there only when a feature is off. Other
+updates, and every update of a training room, leave `settings` out. The update holds a copy, so a
+change of the room's settings does not change an update already read.
 
 **Pending settings:** while the game master's change waits for the next round (see Changing the
 settings in [match-settings.md](match-settings.md)), every full update also carries
@@ -134,24 +132,17 @@ client clears the score and everything else of the match on a full update withou
 
 `round` counts from 1, and is 0 while `waiting`. `phase` is one of the phases under
 [Matches](matches.md#matches), `paused` included. `winnerId` and `winnerName` name the winner of the
-round or match that is over, also after it left, also while `paused`, unless the game master changed
-the teams during the pause; they are empty in a draw and in the other phases. During `countdown`,
-and in no other phase, `match` also carries `countdownEndMs`, the sim time in milliseconds, in the
-unit of `simTimeMs`, at which the countdown ends. During `match_over` and `paused`, and in no other
-phase, `match` carries `awards`, the [awards](matches.md#matches) of the match in the order of their
-table, each with its `kind`, the `playerId` and `name` of the player that got it, and its `count`,
-as in `"awards": [ { "kind": "shots", "playerId": "<playerId>", "name": "Ann", "count": 12 } ]`. It
-is left out when there are none, and is the same until the phase ends, unless the game master
-changes the teams during `paused`, which drops it. A client ignores a `kind` it does not know, so
-new kinds can be added. `scores` lists the players in the room in join order. A change of the phase
-always sends an update, also in a tick that changed no object, as when everybody is dead. It is a
-full one, and carries the events of its tick.
-
-**Teams:** in a match room with teams each entry of `scores` also has `team`, 1 or 2, and its `wins`
-are those of the team. When a team wins a round or the match, `match` has `winnerTeam`, the team,
-and `winnerId` and `winnerName` are empty. In a round or match that is over, all three are empty
-only in a draw. A player's state has `team` too (see [Player](game-objects.md#player)). A room
-without teams sends none of these fields.
+round or match that is over, also after it left, also while `paused`; they are empty in a draw and
+in the other phases. During `countdown`, and in no other phase, `match` also carries
+`countdownEndMs`, the sim time in milliseconds, in the unit of `simTimeMs`, at which the countdown
+ends. During `match_over` and `paused`, and in no other phase, `match` carries `awards`, the
+[awards](matches.md#matches) of the match in the order of their table, each with its `kind`, the
+`playerId` and `name` of the player that got it, and its `count`, as in `"awards": [ { "kind":
+"shots", "playerId": "<playerId>", "name": "Ann", "count": 12 } ]`. It is left out when there are
+none, and is the same until the phase ends. A client ignores a `kind` it does not know, so new kinds
+can be added. `scores` lists the players in the room in join order. A change of the phase always
+sends an update, also in a tick that changed no object, as when everybody is dead. It is a full one,
+and carries the events of its tick.
 
 **Lava:** while `playing` in a room with [sudden death](matches.md#matches), `match` also carries
 `lava`, as `{"startMs": 45000, "endMs": 65000, "fromY": 640, "toY": -40}`. Its surface moves evenly

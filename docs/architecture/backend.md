@@ -8,7 +8,7 @@ index](README.md), which says where to look for each task.
 - [Backend overview and directory tree](backend/overview.md)
 - [Server, rooms and events](backend/rooms.md)
 - [Matches: rounds, phases and lava](backend/matches.md)
-- [Match settings, mode switches, teams and the game master](backend/match-settings.md)
+- [Match settings, mode switches and the game master](backend/match-settings.md)
 - [Game objects: the player](backend/game-objects.md)
 - [Arrows](backend/arrows.md)
 - [Blocks](backend/blocks.md)

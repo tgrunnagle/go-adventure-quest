@@ -43,9 +43,8 @@ goroutines, and these hold the lock from start to end:
 - A reset (`reset`), a join (`AddPlayer`) and a leave (`RemovePlayer`), with the win it may give in
   a match. A [role switch](rooms.md#role-switch) (`setSpectator`) too, and the game master's actions
   with their checks: a change of settings (`changeSettings`), a pause (`pauseMatch`), a resume
-  (`resumeMatch`), a team switch (`switchTeam`), a move (`movePlayerTeam`), and a reset in free play
-  (`resetFreePlay`). An event is applied before a reset or after it, never across it, so no arrow
-  from before a reset survives it.
+  (`resumeMatch`), and a reset in free play (`resetFreePlay`). An event is applied before a reset or
+  after it, never across it, so no arrow from before a reset survives it.
 - Reading the states that go into an update and taking its `seq`: `eventUpdate` applies an event and
   reads the states it changed in one hold, `fullUpdate` reads all of them. `/state` and
   `/api/training/step` read theirs under it too (`getTimedObjectStatesFor`, `getSteppedState`), and

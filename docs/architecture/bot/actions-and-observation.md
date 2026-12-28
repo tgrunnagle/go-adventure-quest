@@ -106,7 +106,7 @@ see [Maps](../backend/maps.md)); bots and the observation read it from the game 
 
 | Reference | Description |
 |-----------|-------------|
-| [game_objects.py](../../../bot2/src/bot/models/game_objects.py) | `PlayerState` - Player character state, with its `team` (1 or 2) in a room with teams (a match room, or a stepped room created with `teams`) and `None` in other rooms |
+| [game_objects.py](../../../bot2/src/bot/models/game_objects.py) | `PlayerState` - Player character state, with its `team` (1 or 2) in a stepped room created with `teams` and `None` in other rooms |
 | [game_objects.py](../../../bot2/src/bot/models/game_objects.py) | `ArrowState` - Arrow projectile state |
 | [game_objects.py](../../../bot2/src/bot/models/game_objects.py) | `BlockState` - Static platform with bounds |
 
@@ -187,8 +187,8 @@ shorter of the way across the room and the way around its edge. The map patch do
 [`own`](../backend/arrows.md#arrow)) is neither the player whose view it is nor a teammate of it
 (another player of the same team: both have a `team` and it is the same). An arrow whose owner is
 not in the state, such as one who left the room, counts as an enemy's, and in a room without teams
-so does every other player's arrow. In a room with teams (a match room, or a stepped room created
-with `teams`) no arrow hurts its shooter's teammates (`CanHarm` on the server). `is_enemy_arrow()`
+so does every other player's arrow. In a room with teams (a stepped room created with `teams`) no
+arrow hurts its shooter's teammates (`CanHarm` on the server). `is_enemy_arrow()`
 ([teams.py](../../../bot2/src/bot/teams.py)) decides it for the observation and the rule-based bot's
 dodge alike.
 

@@ -13,10 +13,9 @@ export const getMaps = async () => {
   return response.data.maps;
 };
 
-// mapRotation gives every round but the first a new map, and needs roundsToWin, as teams, which
-// makes two teams play, does. disabledFeatures names the optional features that are off, and is
-// left out when every one is on
-export const createGame = async ({ playerName, roomName, mapType, roundsToWin, mapRotation, suddenDeath, teams, disabledFeatures }) => {
+// mapRotation gives every round but the first a new map, and needs roundsToWin.
+// disabledFeatures names the optional features that are off, and is left out when every one is on
+export const createGame = async ({ playerName, roomName, mapType, roundsToWin, mapRotation, suddenDeath, disabledFeatures }) => {
   const response = await api.post('/api/createGame', {
     playerName,
     roomName,
@@ -24,7 +23,6 @@ export const createGame = async ({ playerName, roomName, mapType, roundsToWin, m
     roundsToWin,
     mapRotation,
     suddenDeath,
-    teams,
     disabledFeatures
   });
   return response.data;
@@ -86,12 +84,5 @@ export const pauseMatch = async (roomId, playerToken) => {
 
 export const resumeMatch = async (roomId, playerToken) => {
   const response = await api.post(roomPath(roomId, 'resume'), {}, withToken(playerToken));
-  return response.data;
-};
-
-// Only the game master may move a player, bot or person, to team 1 or 2 of a match room with
-// teams, and only between rounds
-export const setPlayerTeam = async (roomId, playerToken, playerId, team) => {
-  const response = await api.put(`${roomPath(roomId, 'players')}/${encodeURIComponent(playerId)}/team`, { team }, withToken(playerToken));
   return response.data;
 };

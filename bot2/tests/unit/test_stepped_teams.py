@@ -129,10 +129,10 @@ class TestSteppedTeams:
         assert positions(10) != drawn
 
     def test_server_without_stepped_teams(self) -> None:
-        """AC1.4: a create refused as a server from before stepped teams refuses
-        it, quoted with a hint; and a reset whose teams are not the joins'."""
+        """AC1.4: a create refused by a server that does not know `teams`,
+        quoted with a hint; and a reset whose teams are not the joins'."""
         server = FakeTrainingServer()
-        server.refuse_teams = True
+        server.refuse_setting = "teams"
         env = make_env(
             server,
             1,
@@ -143,7 +143,7 @@ class TestSteppedTeams:
         with pytest.raises(SteppedEnvError) as error:
             env.reset()
         message = str(error.value)
-        assert "HTTP 400: teams requires roundsToWin" in message
+        assert 'HTTP 400: json: unknown field "teams"' in message
         assert "may predate stepped teams" in message
         env.close()
 

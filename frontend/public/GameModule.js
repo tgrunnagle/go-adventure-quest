@@ -2,7 +2,6 @@ import GameStateManager from './GameStateManager.js';
 import { Constants } from './Constants.js';
 import { shouldSendAim } from './Aim.js';
 import { findPad, readPad } from './Gamepad.js';
-import { TEAM_SWITCH_KEY } from './TeamSwitch.js';
 import { PAUSE_KEY, pauseKeyAction } from './Pause.js';
 import { isRoundStart } from './MatchScore.js';
 import { sprites } from './Sprites.js';
@@ -15,7 +14,6 @@ const defaultOptions = () => {
     onGameInfoChange: null,
     onGameMasterChange: null,
     onSpectatorChange: null,
-    onTeamsChange: null,
     onRoomStateChange: null,
     onPauseKey: null,
     onMutedChange: null,
@@ -28,13 +26,6 @@ const RECONNECT_DELAY_MS = 2000;
 
 // The room state of no room: no settings, none that wait, no match
 const NO_ROOM_STATE = Object.freeze({ settings: null, pendingSettings: null, phase: null });
-
-// The players of a match with teams, as [{ playerId, name, team }] in join order, or null in a
-// room without teams: free play, and a match whose scores have no team
-const teamsOf = (match) => {
-  const scores = (match?.scores ?? []).filter(({ team }) => team);
-  return scores.length > 0 ? scores.map(({ playerId, name, team }) => ({ playerId, name, team })) : null;
-};
 
 // What can hold a key down. The server holds one state per key, whichever device it is from
 const KEYBOARD = 'keyboard';
@@ -77,9 +68,6 @@ class Game {
     this.gameMaster = null;
     // Whether this person spectates, from the newest full update, or null before the first one
     this.isSpectator = null;
-    // The players of a match room with teams, from the scores of the newest full update, as
-    // [{ playerId, name, team }] in join order, or null in a room without teams
-    this.teams = null;
     // The room's settings from the newest full update, those that wait for the next round and the
     // phase of its match, as { settings, pendingSettings, phase }, each null without one, as in a
     // training room, while nothing waits and in free play
@@ -173,10 +161,6 @@ class Game {
       this.options.onSpectatorChange = callbacks.onSpectatorChange;
       this.options.onSpectatorChange(this.isSpectator);
     }
-    if (callbacks.onTeamsChange) {
-      this.options.onTeamsChange = callbacks.onTeamsChange;
-      this.options.onTeamsChange(this.teams);
-    }
     if (callbacks.onRoomStateChange) {
       this.options.onRoomStateChange = callbacks.onRoomStateChange;
       this.options.onRoomStateChange(this.roomState);
@@ -243,7 +227,6 @@ class Game {
     this.roomInfo = null;
     this.setGameMaster(null);
     this.setIsSpectator(null);
-    this.setTeams(null);
     this.setRoomState(NO_ROOM_STATE);
     this.keysPressed.clear();
     this.padState = null;
@@ -440,7 +423,6 @@ class Game {
       const id = payload.gameMasterId;
       this.setGameMaster(id ? { id, name: payload.gameMasterName ?? '', isYou: id === this.playerInfo?.playerId } : null);
       this.setIsSpectator(!(this.playerInfo?.playerId in (payload.objectStates ?? {})));
-      this.setTeams(teamsOf(payload.match));
     }
     if (isRoundStart(previousMatch, this.gameStateManager.match)) this.resendMoveKeys();
     const { settings, pendingSettings, match } = this.gameStateManager;
@@ -456,13 +438,6 @@ class Game {
     if (same) return;
     this.roomState = roomState;
     if (this.options.onRoomStateChange) this.options.onRoomStateChange(roomState);
-  }
-
-  // Sets the players of the teams, and tells the page if they changed
-  setTeams(teams) {
-    if (JSON.stringify(teams) === JSON.stringify(this.teams)) return;
-    this.teams = teams;
-    if (this.options.onTeamsChange) this.options.onTeamsChange(teams);
   }
 
   // Sets who the game master is, and tells the page if that changed
@@ -540,7 +515,6 @@ class Game {
 
   handleKeyDown(e) {
     if (this.isMuteKey(e)) this.toggleMuted();
-    if (this.isTeamSwitchKey(e)) this.switchTeam();
     if (this.isPauseKey(e)) this.pressPauseKey();
 
     const key = gameKey(e);
@@ -562,12 +536,6 @@ class Game {
     this.pressKey(key, KEYBOARD);
   }
 
-  // Whether a key press means to switch teams, as with isMuteKey
-  isTeamSwitchKey(e) {
-    return e.key.toUpperCase() === TEAM_SWITCH_KEY && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey
-      && Boolean(this.canvas?.isConnected) && !e.target?.closest?.('input, select, textarea');
-  }
-
   // Whether a key press means to pause or resume, as with isMuteKey. A checkbox of the window of
   // settings does not take the key, so that O resumes from it too
   isPauseKey(e) {
@@ -579,11 +547,6 @@ class Game {
   pressPauseKey() {
     const action = pauseKeyAction(this.gameStateManager.match, this.gameStateManager.isGameMaster);
     if (action && this.options.onPauseKey) this.options.onPauseKey(action);
-  }
-
-  // Switches the current player to the other team, if it may now: with T or the controller's View
-  switchTeam() {
-    if (this.gameStateManager.canSwitchTeam()) this.sendMessage('SwitchTeam', {});
   }
 
   handleKeyUp(e) {
@@ -718,7 +681,6 @@ class Game {
 
   // Sends what changed on the controller, except the aim
   sendPadChanges({ before, now }) {
-    if (now.isTeamSwitchPressed) this.switchTeam();
     before.keys.filter(key => !now.keys.includes(key)).forEach(key => this.releaseKey(key, PAD));
     now.keys.filter(key => !before.keys.includes(key)).forEach(key => this.pressKey(key, PAD));
 

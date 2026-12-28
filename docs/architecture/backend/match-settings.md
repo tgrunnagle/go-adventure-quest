@@ -1,7 +1,7 @@
-# Match settings, mode switches, teams and the game master
+# Match settings, mode switches and the game master
 
-> **Covers**: Changing a room's settings, switching between free play and matches, teams, and the
-> game master role.
+> **Covers**: Changing a room's settings, switching between free play and matches, and the game
+> master role.
 >
 > **Code**: [`backend/pkg/server/settings.go`](../../../backend/pkg/server/settings.go),
 > [`backend/pkg/server/game_master.go`](../../../backend/pkg/server/game_master.go),
@@ -22,9 +22,9 @@ change that would disturb a round waits for the next one; the rest is in effect 
   change becomes the pending settings, and the settings in effect stay as they are until the next
   round, so nothing about the round on changes: neither its lava nor the awards at its end.
   `applyPendingSettings()` puts them in effect at the next round, before `startRound()` and before
-  `endMatchOver()` starts a new match (where `startMatch()` fills the teams and clears the wins) or
-  enters `waiting`, so they hold in every step of the round's start. A pause keeps them, and the
-  resume applies them. The update of the tick that applies them is a full one (`fullUpdateOwed`).
+  `endMatchOver()` starts a new match (where `startMatch()` clears the wins) or enters `waiting`, so
+  they hold in every step of the round's start. A pause keeps them, and the resume applies them. The
+  update of the tick that applies them is a full one (`fullUpdateOwed`).
 - A second change replaces the pending settings. A change that equals the settings in effect cancels
   them, and one that equals them changes nothing.
 - A new `roundsToWin` keeps the wins, and `match` carries it once it is in effect. The match ends at
@@ -59,105 +59,36 @@ and `endMatchMode()`, called by `applySettings()`). The `match` pointer on `Game
 the mode, so `simLock` guards it too; `IsMatchRoom()` reads `matchRoom`, an atomic copy, for the
 SIEM events, and whoever acts on the mode checks `match` again under `simLock`.
 - **Free play to a match** is at once, as every change in free play: a new match starts, with the
-  scores and the stats at 0. With `teams` the players are first split at random into two teams (see
-  Changing teams under Teams below), so one change takes free play to a match of two teams. With two
-  players the countdown of round 1 starts in the same hold, so the full update of the change shows
-  it; with fewer the room waits for a second player.
+  scores and the stats at 0. With two players the countdown of round 1 starts in the same hold, so
+  the full update of the change shows it; with fewer the room waits for a second player.
 - **A match to free play** takes effect at the next round, or at once in `waiting` or `paused`. The
   round on finishes as a round, with its `round_over`, and then, in place of the next round, the
-  match ends, and with it its scores and its teams (every player's `team` becomes 0): every player is placed, alive, at a spawn location, as
-  at the start of a round, and respawns after 5 s from then on. The next update is a full one
-  without `match`. The choices of a match turn off with it: a change to free play must leave out
-  `mapRotation`, `suddenDeath`, `teams` and the match-only features, as `POST /api/createGame`
-  requires, which the window on the game page does.
+  match ends, and with it its scores: every player is placed, alive, at a spawn location, as at the
+  start of a round, and respawns after 5 s from then on. The next update is a full one without
+  `match`. The choices of a match turn off with it: a change to free play must leave out
+  `mapRotation`, `suddenDeath` and the match-only features, as `POST /api/createGame` requires,
+  which the window on the game page does.
 - **The rule of respawn** of every player follows the mode at each death (`respawns()`, set at the
   join of each player), so players who joined before a switch, and bots, behave as those who joined
   after it. A player who joins during a match waits for the next round, as before.
-- **Teams**: a room switched to free play has no teams, so a change to free play must leave `teams`
-  out; `teams` with `roundsToWin` 0 gets 400 "teams requires roundsToWin or stepped", as on
-  `POST /api/createGame`. A room switched to a match has teams when the change asks for them (see
-  Changing teams under Teams below).
 - `/api/rooms/{id}/reset` follows the mode (see Reset in [matches.md](matches.md)).
-
-**Teams:** a match room with teams (created with `teams`, or switched to them by the game master)
-plays two teams against each other. A player who joins is put on a team, and may then switch teams
-outside the rounds, and the [game master](#game-master) may move any player, by the same rules. A
-[stepped room](training-step.md#stepped-rooms) created with `teams` has teams too, with no rounds: a
-join may name its team, and nobody switches (see Teams in a stepped room there).
-- **Joining**: a player who joins goes to the smaller team, and to team 1 if both have as many
-  players, also during a match, in which it waits for the next round as anybody does
-  (`smallerTeam()`, in `newPlayerObject`). A spectator has no team: a player who becomes one leaves
-  its team, and a spectator who becomes a player goes to the smaller one (see [Role
-  switch](rooms.md#role-switch)).
-- **Switching**: a player sends `SwitchTeam` (see [WebSocket
-  Protocol](websocket.md#websocket-protocol)) to move to the other team (`switchTeam()`). It may do
-  so only outside the rounds: while `waiting`, in a `countdown`, in `round_over`, in `match_over`
-  and while `paused`, and never while `playing`, also when it is dead. The choice is free, so a team
-  may have more players than the other, as three against one. Only the last player of a team cannot
-  switch once a match is on, since a match needs both teams; while `waiting` anybody can. A
-  spectator cannot switch, nor can a player in a room without teams. A switch that is refused is
-  dropped without an answer; one that is done sends a full update, with the new team in the player's
-  state and in `scores`.
-- **Moving**: the game master puts any player of the room, itself, a person or a bot, on team 1 or 2
-  with `PUT /api/rooms/{id}/players/{pid}/team` (see [HTTP API](http-api.md#http-api),
-  `movePlayerTeam()`). A move obeys every rule of a switch: the phases, the last player of a team,
-  spectators, rooms without teams and the full update. One function, `setTeamLocked()`, holds these
-  rules for both, so they cannot disagree. A move to the team the player is on changes nothing and
-  sends no update, also for the last player of that team and during `playing`. The check of the game
-  master, of the player and the move are one hold of `simLock`, with `LockObject` taken inside it
-  for the role and the player, so a role lost or a player gone meanwhile moves nobody. A move is no
-  lock: a person may switch back with `SwitchTeam`. Rule-based bots read their team from each state,
-  so they follow a move.
-- **Changing teams**: the game master turns teams on or off in a match room with `teams` in a change
-  of settings (see Changing the settings above), also in the same change as a switch from free play.
-  The change follows the rule of the pending settings: in `waiting` and `paused` it is in effect at
-  once, and in `countdown`, `playing`, `round_over` and `match_over` it waits for the next round, so
-  the round on is played and scored as before. The wins of players and those of teams do not
-  convert, so a change of teams clears the wins and starts a new match (`changeTeams()`, from
-  `applySettings()`). At the end of `round_over` the next round is round 1 of a new match
-  (`startNextMatch()`, in `advanceMatch()`, when `applyPendingSettings()` reports it), with all
-  scores 0, the stats cleared and the [awards](matches.md#matches) counted afresh; at the end of
-  `match_over` or of the pause the new match starts as always; in `waiting` the match starts once
-  two players are in the room. A change in `paused` also drops the winner and the awards of the
-  match that ended, which the scores no longer show. Turning teams on splits the room's players at
-  random into two teams whose sizes differ by at most one (`splitTeams()`): it shuffles them with
-  the room's random source (`spawnRand`, the one of the spawn locations and the map rotation, so
-  rooms with different seeds can split the same players differently), and gives them team 1 and team
-  2 in turn, so team 1 has the one more of an odd count. Turning it off takes every player off its
-  team (`clearTeams()`), so the players' states carry `team` 0 and the scores none. Whoever joins
-  after the split goes to the smaller team, as always. A spectator has no team. The change, the
-  split and every other step are in one hold of `simLock`, as joins, leaves, switches, moves and the
-  start of a round are, so none of them races it.
-- **Teams stay as chosen**: a new match keeps the teams as they are, also when one is bigger. Only a
-  team that has nobody gets the player of the other team that joined last (`fillEmptyTeam()`), so
-  that a match always has both teams. So after both players of a team have left a match of two
-  against two, the next match is one against one.
-- **Rounds**: a round ends when at most one team has a living player, and that team wins it
-  (`winTeamRound()`). The wins are those of the team, so a dead member scores with its team. A match
-  is won by the first team to `roundsToWin` (`winTeamMatch()`). `match` names the team in
-  `winnerTeam`, and `winnerId` and `winnerName` are empty (see [WebSocket
-  Protocol](websocket.md#websocket-protocol)).
-- **Harm**: nobody can harm a teammate (see Harm under [Player](game-objects.md#player)).
-- **Awards** stay with players.
-- **Not**: maps have no sides, so teammates spawn where anybody does.
 
 ## Game master
 
 Each room has a game master, and only it may add and remove the room's bots, change the room's
-settings, pause and resume a match room at the end of a match, and move players between teams (see
-Pause under [Matches](matches.md#matches), and Changing the settings and Teams above). Implemented
-in [game_master.go](../../../backend/pkg/server/game_master.go). The endpoints of the game master
-in [settings_handlers.go](../../../backend/pkg/server/settings_handlers.go) share one check of the
-request (`gameMasterRequestFor()`): the token, the room and whether the player is the game master,
-in the order of the bot endpoints. For the settings, the pause and the resume,
-`gameMasterRequest()` then refuses a training room (see the statuses under
-[HTTP API](http-api.md#http-api) and [Bot players](bot-api.md#bot-players)).
+settings, and pause and resume a match room at the end of a match (see Pause under
+[Matches](matches.md#matches), and Changing the settings above). Implemented in
+[game_master.go](../../../backend/pkg/server/game_master.go). The endpoints of the game master in
+[settings_handlers.go](../../../backend/pkg/server/settings_handlers.go) share one check of the
+request (`gameMasterRequest()`): the token, the room and whether the player is the game master, in
+the order of the bot endpoints. Then it refuses a training room (see the statuses under [HTTP
+API](http-api.md#http-api) and [Bot players](bot-api.md#bot-players)).
 
 - **Game master**: the player or spectator of a room who may manage its bots, change its
-  [settings](matches.md#matches), pause a match at its end and move players between
-  [teams](matches.md#matches). Not the owner of a room, which is the pod that holds it (see [Several
-  Pods](concurrency.md#several-pods)), nor its creator, the client that the limit of open rooms
-  counts (see [Client Limits](siem-and-limits.md#client-limits)).
+  [settings](matches.md#matches), and pause a match at its end. Not the owner of a room, which is
+  the pod that holds it (see [Several Pods](concurrency.md#several-pods)), nor its creator, the
+  client that the limit of open rooms counts (see [Client
+  Limits](siem-and-limits.md#client-limits)).
 - **Candidate**: who the role can pass to (`gameMasterCandidatesLocked()`): a player with an open
   connection that is no [bot player](bot-api.md#bot-players). Only while there is no such player, a
   spectator with an open connection. A bot player never is one, and in a training or stepped room a

@@ -40,7 +40,7 @@ class PlayerState(BaseObjectState):
     catch_cooldown_until: float | None = Field(default=None, alias="ccd")
     jump_count: int = Field(alias="jc")  # Air moves used; a wall jump sets it to 1
     arrow_count: int = Field(alias="ac")
-    # The player's team, 1 or 2, in a match with teams; None in other rooms
+    # The player's team, 1 or 2, in a stepped room with teams; None in other rooms
     team: int | None = Field(default=None, alias="team")
 
     @property

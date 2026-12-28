@@ -22,7 +22,7 @@ Levels, highest first. Start at the top and go down only when the level cannot s
 
 | Level (`verify:` name) | What is real | Where | Use it for |
 | --- | --- | --- | --- |
-| `e2e` | Browser, frontend, game server and Bot Service, deployed with `task compose` | `test/e2e/*.spec.js` | Anything a player can see or do: lobby, settings, a match, teams, live bots |
+| `e2e` | Browser, frontend, game server and Bot Service, deployed with `task compose` | `test/e2e/*.spec.js` | Anything a player can see or do: lobby, settings, a match, live bots |
 | `integration` (bot2) | bot2 code against a deployed game server | `bot2/tests/integration/` | Training, stepped rooms, evaluation, the CLI, the Bot Service's API |
 | `integration` (backend) | Real `Server`s on loopback, over HTTP and WebSocket | `backend/pkg/server/*_test.go` | The HTTP and WebSocket contract, several pods, disconnects, limits |
 | `unit` | One package, with fakes or a manual clock | next to the code, `bot2/tests/unit/`, `frontend/tests/` | Rules, edge cases, exact timing, error branches |
