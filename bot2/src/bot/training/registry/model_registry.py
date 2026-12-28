@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, cast
 import numpy as np
 import torch
 
-from bot.game import GAME
+from bot.game import ARCHERY, GAME_NAMES, GameName, game_named
 from bot.models import DEFAULT_TICKS_PER_STEP
 from bot.training.registry.code_version import checkout_commit
 from bot.training.registry.model_metadata import (
@@ -76,22 +76,46 @@ class ModelSpaceMismatchError(ValueError):
     """Raised when loading a model built for other observations or controls."""
 
 
+class ModelGameMismatchError(ValueError):
+    """Raised when a model of one game is loaded for another."""
+
+    def __init__(self, name: str, game: str, needed: str) -> None:
+        super().__init__(f"{name} is of game: {game}, not of game: {needed}")
+        self.game = game
+        self.needed = needed
+
+
+def check_model_game(name: str, game: str, needed: str) -> None:
+    """Refuse a model of another game than the one it is wanted for.
+
+    Raises:
+        ModelGameMismatchError: Naming both games
+    """
+    if game != needed:
+        raise ModelGameMismatchError(name, game, needed)
+
+
 def check_model_spaces(
-    name: str, observation_size: int, action_dims: list[int] | None
+    name: str,
+    observation_size: int,
+    action_dims: list[int] | None,
+    game: GameName = ARCHERY,
 ) -> None:
-    """Refuse a model whose spaces are not the current observation and controls.
+    """Refuse a model whose spaces are not its game's current observation and controls.
 
     Args:
         name: What to call the model in the error, such as "Model 'ppo_gen_000'"
         observation_size: Observation size the model was built with
         action_dims: Choices per action component the model was built with
+        game: The model's game
 
     Raises:
         ModelSpaceMismatchError: If the observation size or the action dims
             differ from the current ones
     """
-    expected_size = GAME.observation_size
-    expected_dims = list(GAME.action_dims)
+    adapter = game_named(game)
+    expected_size = adapter.observation_size
+    expected_dims = list(adapter.action_dims)
     if observation_size != expected_size or action_dims != expected_dims:
         raise ModelSpaceMismatchError(
             f"{name} was built for another observation or action space: "
@@ -101,17 +125,24 @@ def check_model_spaces(
         )
 
 
-def check_checkpoint_spaces(path: str | Path) -> None:
-    """Refuse an SB3 archive whose spaces are not the current ones.
+def check_checkpoint_spaces(
+    path: str | Path, game: GameName | None = ARCHERY
+) -> GameName:
+    """Refuse an SB3 archive whose spaces are not the current ones of its game.
 
-    Reads the spaces stored in the archive, without building the model.
+    Reads the spaces stored in the archive, without building the model. An archive
+    does not name its game, so the game is the one with these spaces.
 
     Args:
         path: Path to an SB3 `PPO.save` archive
+        game: The game the model must be of, or None for any
+
+    Returns:
+        The game of the model
 
     Raises:
-        ModelSpaceMismatchError: If the model's spaces differ from the current
-            observation and controls
+        ModelGameMismatchError: If the model has the spaces of another game
+        ModelSpaceMismatchError: If the model's spaces are those of no game
         ValueError: If the archive holds no model data, or spaces no model of
             this project has
     """
@@ -120,11 +151,16 @@ def check_checkpoint_spaces(path: str | Path) -> None:
     data, _, _ = load_from_zip_file(path, device="cpu")
     if data is None:
         raise ValueError(f"Checkpoint {path} holds no model data")
-    check_model_spaces(
-        f"Checkpoint '{path}'",
-        _sb3_observation_size(data["observation_space"]),
-        _sb3_action_dims(data["action_space"]),
-    )
+    name = f"Checkpoint '{path}'"
+    size = _sb3_observation_size(data["observation_space"])
+    dims = _sb3_action_dims(data["action_space"])
+    for known in GAME_NAMES:
+        adapter = game_named(known)
+        if (size, dims) == (adapter.observation_size, list(adapter.action_dims)):
+            check_model_game(name, known, game or known)
+            return known
+    check_model_spaces(name, size, dims, game or ARCHERY)
+    raise AssertionError("spaces of no game passed the check")
 
 
 def _sb3_action_dims(action_space: "spaces.Space") -> list[int]:
@@ -244,6 +280,8 @@ class ModelRegistry:
         difficulty: Difficulty | None = None,
         champion: int | None = None,
         recipe: RecipeVersion | None = None,
+        game: GameName = ARCHERY,
+        enemy_kinds: list[str] | None = None,
     ) -> str:
         """Register a Stable-Baselines3 PPO model in the registry.
 
@@ -271,6 +309,8 @@ class ModelRegistry:
             difficulty: The difficulty of a champion (easy, medium or hard)
             champion: A champion's number within its difficulty, from 0
             recipe: The recipe that trained the model, if it was versioned
+            game: The game the model plays
+            enemy_kinds: The kinds of enemies a model of the quest plays
 
         Returns:
             The assigned model_id
@@ -322,6 +362,8 @@ class ModelRegistry:
                 difficulty=difficulty,
                 champion=champion,
                 recipe=recipe,
+                game=game,
+                enemy_kinds=enemy_kinds,
             )
 
             # Metadata is validated above, before anything is written. If
@@ -454,11 +496,14 @@ class ModelRegistry:
         env: "GymEnv | None" = None,
         device: torch.device | str = "auto",
         seed: int | None = None,
+        *,
+        game: GameName | None = None,
     ) -> tuple["PPO", ModelMetadata]:
         """Load a Stable-Baselines3 PPO model and its metadata by ID.
 
-        The spaces recorded in the entry's metadata are checked before any
-        weights are read, and those of the model itself after.
+        The spaces recorded in the entry's metadata are checked against those of the
+        model's own game before any weights are read, and those of the model itself
+        after.
 
         Args:
             model_id: Unique model identifier
@@ -472,6 +517,8 @@ class ModelRegistry:
                 model's seed does. None leaves them alone: the seed the model
                 was trained with is never applied, since loading an opponent
                 would then restart the learner's random numbers
+            game: The game the model must be of, where it plays or is the start of a
+                learner; None for any
 
         Returns:
             Tuple of (PPO, ModelMetadata)
@@ -480,17 +527,22 @@ class ModelRegistry:
             ModelNotFoundError: If model is not found
             LegacyModelError: If the entry is a native model, which predates
                 the SB3 format
+            ModelGameMismatchError: If the model is of another game than `game`
             ModelSpaceMismatchError: If the model's observation size or action
-                dims differ from the current observation and controls
+                dims differ from its game's current observation and controls
             ModelFileMissingError: If the model's file is not on disk
         """
         from stable_baselines3 import PPO
 
         metadata = self._load_metadata_as(model_id, ModelFormat.SB3)
+        name = f"Model '{model_id}'"
+        if game is not None:
+            check_model_game(name, metadata.game, game)
         check_model_spaces(
-            f"Model '{model_id}'",
+            name,
             metadata.architecture.observation_size,
             metadata.architecture.action_dims,
+            metadata.game,
         )
 
         checkpoint_path = self._backend.get_sb3_checkpoint_path(model_id)
@@ -508,9 +560,10 @@ class ModelRegistry:
             custom_objects=custom_objects,
         )
         check_model_spaces(
-            f"Model '{model_id}'",
+            name,
             _sb3_observation_size(model.observation_space),
             _sb3_action_dims(model.action_space),
+            metadata.game,
         )
 
         return model, metadata

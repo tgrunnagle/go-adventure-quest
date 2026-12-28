@@ -11,6 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from bot.game import ARCHERY, GameName
 from bot.models import DEFAULT_TICKS_PER_STEP, MAX_TICKS_PER_STEP, TICK_MS
 
 Difficulty = Literal["easy", "medium", "hard"]
@@ -141,6 +142,31 @@ class PlayCounts(BaseModel):
         )
 
 
+class EnemyPlayCounts(BaseModel):
+    """What a learning enemy of the quest did in an evaluation's episodes.
+
+    Attributes:
+        avg_reward: Reward per episode
+        avg_kills: Heroes killed that it had harmed, per episode
+        avg_deaths: Its own deaths per episode, of which an episode has at most one
+        avg_damage: Damage it dealt to heroes per episode, in health points
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    avg_reward: float = Field(description="Reward per episode")
+    avg_kills: float = Field(ge=0, description="Heroes killed per episode")
+    avg_deaths: float = Field(ge=0, description="Own deaths per episode")
+    avg_damage: float = Field(ge=0, description="Damage dealt per episode")
+
+    def describe(self) -> str:
+        """The counts in one line."""
+        return (
+            f"per episode {self.avg_damage:.1f} damage, {self.avg_kills:.2f} kills, "
+            f"{self.avg_deaths:.2f} deaths, reward {self.avg_reward:.2f}"
+        )
+
+
 class OpponentEvaluation(BaseModel):
     """A model's measured win rate against one opponent, or several copies of it.
 
@@ -155,7 +181,8 @@ class OpponentEvaluation(BaseModel):
             comma-separated list of one per seat, as `model evaluate --opponent`
             takes it, when the seats had different opponents
         num_opponents: Players of that opponent in each room (as many as the
-            list names, for a list). With more than one the episodes were
+            list names, for a list); the party's heroes for a model of the quest,
+            which wins when all are dead. With more than one in the archery the episodes were
             free-for-alls, which the last one standing wins, or with a teammate
             the other team of a 2v2 room
         teammate: Who played the model's teammate in a 2v2 room with teams, as
@@ -179,8 +206,8 @@ class OpponentEvaluation(BaseModel):
         win_rate: wins / episodes
         win_rate_low: Lower bound of the 95% Wilson interval
         win_rate_high: Upper bound of the 95% Wilson interval
-        play: How the episodes were decided; None in metadata written before
-            it existed
+        play: How the episodes were decided, or for a model of the quest what the
+            enemy did in them; None in metadata written before it existed
     """
 
     model_config = ConfigDict(frozen=True)
@@ -200,7 +227,7 @@ class OpponentEvaluation(BaseModel):
     win_rate: float = Field(ge=0.0, le=1.0, description="Wins over episodes")
     win_rate_low: float = Field(ge=0.0, le=1.0, description="95% Wilson lower bound")
     win_rate_high: float = Field(ge=0.0, le=1.0, description="95% Wilson upper bound")
-    play: PlayCounts | None = Field(
+    play: PlayCounts | EnemyPlayCounts | None = Field(
         default=None, description="How the episodes were decided"
     )
 
@@ -333,6 +360,10 @@ class ModelMetadata(BaseModel):
         recipe: The recipe that trained the model, for a champion pipeline's
             snapshots and champions; None for a model trained without one, and in
             metadata written before it existed
+        game: The game the model plays; the archery in metadata written before it
+            existed
+        enemy_kinds: The kinds of enemies a model of the quest learned to play; None
+            for a model of the archery
     """
 
     model_config = ConfigDict(frozen=True)
@@ -377,6 +408,10 @@ class ModelMetadata(BaseModel):
     )
     recipe: RecipeVersion | None = Field(
         default=None, description="The recipe that trained the model, if versioned"
+    )
+    game: GameName = Field(default=ARCHERY, description="The game the model plays")
+    enemy_kinds: list[str] | None = Field(
+        default=None, description="Kinds of enemies a model of the quest plays"
     )
 
     @property

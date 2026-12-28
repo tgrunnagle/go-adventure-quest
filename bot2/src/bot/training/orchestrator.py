@@ -27,6 +27,9 @@ from stable_baselines3.common.vec_env import VecEnv
 
 from bot.atomic_file import move_into_place
 from bot.config.ppo_config import model_hyperparameters
+from bot.game import QUEST
+from bot.game.quest import Quest
+from bot.game.quest.party import PARTY_SIZE
 from bot.game.termination import TerminationConfig
 from bot.gym.opponents import (
     OPPONENT_STAGES,
@@ -34,11 +37,12 @@ from bot.gym.opponents import (
     evaluation_stage,
     make_opponent,
 )
+from bot.gym.quest_env import QUEST_OPPONENTS, quest_env
 from bot.gym.stepped_env import SteppedVecEnv
 from bot.training.metrics import EpisodeMetrics, MetricsLogger, TrainingStepMetrics
 from bot.training.opponent_pool import FrozenPolicies, fixed_model_opponent
 from bot.training.orchestrator_config import OrchestratorConfig
-from bot.training.policy_rollout import run_policy_episodes
+from bot.training.policy_rollout import run_enemy_episodes, run_policy_episodes
 from bot.training.registry import (
     ModelRegistry,
     OpponentEvaluation,
@@ -90,23 +94,35 @@ def stepped_env_factory(config: OrchestratorConfig, spec: EnvSpec) -> VecEnv:
 
     Episodes are one-life: each ends at the first death on either side, or
     as a draw at the step limit. Each environment has an opponent of its own,
-    seeded with the environment's seed.
+    seeded with the environment's seed. A quest run's rooms have a learning enemy and
+    a party (`quest_env`), and end when the enemy or the whole party is dead.
     """
     prefix = "Training" if spec.role == "train" else "Evaluation"
+    settings: dict[str, Any] = {
+        "seed": spec.seed,
+        "ticks_per_step": config.ticks_per_step,
+        "decision_steps": config.decision_steps,
+        "room_settings": config.room_settings,
+        "max_episode_steps": spec.max_episode_steps,
+        "disable_respawn_timer": config.game_config.disable_respawn_timer,
+        "reward_config": config.reward_config,
+        "room_name_prefix": prefix,
+    }
+    if config.game == QUEST:
+        return quest_env(
+            Quest(config.enemy_kinds),
+            spec.num_envs,
+            config.game_server_url,
+            opponent=spec.opponent,
+            **settings,
+        )
     return SteppedVecEnv(
-        num_envs=spec.num_envs,
-        http_url=config.game_server_url,
-        seed=spec.seed,
-        ticks_per_step=config.ticks_per_step,
-        decision_steps=config.decision_steps,
-        room_settings=config.game_config.room_settings,
-        max_episode_steps=spec.max_episode_steps,
-        disable_respawn_timer=config.game_config.disable_respawn_timer,
-        reward_config=config.reward_config,
+        spec.num_envs,
+        config.game_server_url,
         termination_config=TerminationConfig.one_life(spec.max_episode_steps),
         opponent=spec.model_opponent or make_opponent(spec.opponent, spec.seed),
-        room_name_prefix=prefix,
         player_name=f"{prefix}Bot",
+        **settings,
     )
 
 
@@ -295,7 +311,9 @@ class TrainingOrchestrator:
         Path(self.config.registry_path).mkdir(parents=True, exist_ok=True)
         self.registry = ModelRegistry(registry_path=self.config.registry_path)
         self.policies = FrozenPolicies(
-            self.registry, get_device(self.config.ppo_config.training.device)
+            self.registry,
+            get_device(self.config.ppo_config.training.device),
+            self.config.game,
         )
 
         self.env = self._env_factory(
@@ -353,7 +371,7 @@ class TrainingOrchestrator:
             DecisionIntervalError: If the model's decision interval is not a
                 multiple of the run's ticks per step
         """
-        if opponent in OPPONENT_STAGES:
+        if opponent in (*OPPONENT_STAGES, *QUEST_OPPONENTS):
             return None
         if self.policies is None:
             raise RuntimeError("Must call setup() first")
@@ -379,6 +397,7 @@ class TrainingOrchestrator:
             RuntimeError: If setup() was not called first
             LegacyCheckpointError: If the file is not an SB3 archive, such as
                 a checkpoint written by the in-repo PPO
+            ModelGameMismatchError: If the checkpoint's model is of another game
             ModelSpaceMismatchError: If the checkpoint's model was built for
                 another observation or action space
         """
@@ -390,7 +409,7 @@ class TrainingOrchestrator:
                 f"be resumed; start a new run with `bot train start`"
             )
 
-        check_checkpoint_spaces(checkpoint_path)
+        check_checkpoint_spaces(checkpoint_path, self.config.game)
         self.model = PPO.load(
             checkpoint_path,
             env=self.env,
@@ -467,6 +486,7 @@ class TrainingOrchestrator:
         Raises:
             RuntimeError: If setup() was not called before train()
             ModelNotFoundError: If `init_model_id` is not in the registry
+            ModelGameMismatchError: If that model is of another game
             ValueError: If that model's network differs from the configured one
         """
         if self.env is None or self.model is None or self.registry is None:
@@ -577,6 +597,7 @@ class TrainingOrchestrator:
                     shots=int(episode.get("shots", 0)),
                     dashes=int(episode.get("dashes", 0)),
                     arrow_pickups=int(episode.get("arrow_pickups", 0)),
+                    damage=int(episode.get("damage", 0)),
                 )
             )
 
@@ -751,9 +772,16 @@ class TrainingOrchestrator:
             opponent,
         )
         try:
-            result = run_policy_episodes(
-                self.model, eval_env, self.config.eval_episodes
-            )
+            if self.config.game == QUEST:
+                result = run_enemy_episodes(
+                    self.model, eval_env, self.config.eval_episodes
+                )
+                play = result.enemy_play_counts()
+            else:
+                result = run_policy_episodes(
+                    self.model, eval_env, self.config.eval_episodes
+                )
+                play = result.play_counts()
         finally:
             eval_env.close()
         summary = result.summary()
@@ -772,7 +800,7 @@ class TrainingOrchestrator:
             "eval_avg_kills": summary["avg_kills"],
             "eval_avg_deaths": summary["avg_deaths"],
             "eval_kd_ratio": summary["kd_ratio"],
-            "eval_play": result.play_counts(),
+            "eval_play": play,
         }
         self._log_evaluation(metrics, tag)
         return metrics
@@ -870,6 +898,7 @@ class TrainingOrchestrator:
             evaluations=[
                 OpponentEvaluation(
                     opponent=metrics["eval_opponent"],
+                    num_opponents=PARTY_SIZE if self.config.game == QUEST else 1,
                     episodes=metrics["eval_episodes"],
                     wins=metrics["eval_wins"],
                     losses=metrics["eval_losses"],
@@ -882,6 +911,12 @@ class TrainingOrchestrator:
                 for metrics in evaluations
             ],
             decision_ticks=self.config.decision_ticks,
+            game=self.config.game,
+            enemy_kinds=(
+                list(Quest(self.config.enemy_kinds).enemy_kinds)
+                if self.config.game == QUEST
+                else None
+            ),
         )
         logger.info("Model registered as: %s", model_id)
         return self.registry.get_metadata(model_id)

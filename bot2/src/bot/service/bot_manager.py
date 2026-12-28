@@ -25,13 +25,19 @@ from bot.bots.rule_based_bot import (
     RuleBasedBotRunner,
 )
 from bot.client import GameAPIError, GameConnectionError
+from bot.game import ARCHERY
 from bot.service.difficulties import (
     DIFFICULTY_MARKS,
     RuleBasedEntry,
     load_difficulty_map,
 )
 from bot.service.websocket_bot import WebSocketBotClient, WebSocketBotClientConfig
-from bot.training.registry import Difficulty, ModelMetadata, ModelRegistry
+from bot.training.registry import (
+    Difficulty,
+    ModelMetadata,
+    ModelRegistry,
+    check_model_game,
+)
 
 if TYPE_CHECKING:
     from stable_baselines3 import PPO
@@ -606,6 +612,7 @@ class BotManager:
         for metadata in registry.list_models():
             model_id = metadata.model_id
             try:
+                check_model_game("The model", metadata.game, ARCHERY)
                 models[model_id] = registry.get_sb3_model(model_id, device=device)
             except Exception as e:
                 # The text of an error can have several lines

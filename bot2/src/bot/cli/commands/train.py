@@ -28,6 +28,7 @@ from bot.cli.utils.output import (
     print_warning,
 )
 from bot.gym.opponents import SELF_PLAY, TRAINING_OPPONENTS
+from bot.gym.quest_env import QUEST_OPPONENTS
 from bot.training.orchestrator import (
     checkpoint_timesteps,
     is_sb3_checkpoint,
@@ -77,8 +78,9 @@ def start(
             "--opponent",
             "-o",
             help=(
-                f"Opponent: {' or '.join(TRAINING_OPPONENTS)}; replaces the "
-                "config's opponent_model_id"
+                f"Opponent: {' or '.join(TRAINING_OPPONENTS)}, or for a config of "
+                f"the quest {' or '.join(QUEST_OPPONENTS)}; replaces the config's "
+                "opponent_model_id"
             ),
         ),
     ] = None,
@@ -164,6 +166,7 @@ def start(
     orch_config, run = _create_run(tracker, orch_config, config)
 
     console.print(f"\n[bold]Training Run:[/bold] {run.run_id}")
+    console.print(f"[bold]Game:[/bold] {orch_config.game}")
     console.print(f"[bold]Timesteps:[/bold] {orch_config.total_timesteps:,}")
     console.print(f"[bold]Environments:[/bold] {orch_config.num_envs}")
     console.print(
@@ -407,7 +410,10 @@ def resume(
         typer.Option(
             "--opponent",
             "-o",
-            help=(f"Opponent to continue against: {' or '.join(TRAINING_OPPONENTS)}"),
+            help=(
+                f"Opponent to continue against: {' or '.join(TRAINING_OPPONENTS)}, "
+                f"or for a run of the quest {' or '.join(QUEST_OPPONENTS)}"
+            ),
         ),
     ] = None,
     total_timesteps: Annotated[

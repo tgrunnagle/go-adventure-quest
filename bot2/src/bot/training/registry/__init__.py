@@ -35,12 +35,14 @@ Usage:
 
 SB3 is the only loadable format. Native entries, written by the in-repo PPO
 before it, still list; loading one raises LegacyModelError. Loading a model
-built for another observation or action space raises ModelSpaceMismatchError.
+built for other spaces than its game's raises ModelSpaceMismatchError, and loading
+one of another game than the caller needs ModelGameMismatchError.
 """
 
 from bot.training.registry.code_version import checkout_commit
 from bot.training.registry.model_metadata import (
     Difficulty,
+    EnemyPlayCounts,
     ModelFormat,
     ModelMetadata,
     NetworkArchitecture,
@@ -53,10 +55,12 @@ from bot.training.registry.model_registry import (
     LegacyModelError,
     ModelAlreadyExistsError,
     ModelFileMissingError,
+    ModelGameMismatchError,
     ModelNotFoundError,
     ModelRegistry,
     ModelSpaceMismatchError,
     check_checkpoint_spaces,
+    check_model_game,
 )
 from bot.training.registry.storage_backend import RegistryIndex, StorageBackend
 
@@ -70,6 +74,7 @@ __all__ = [
     "NetworkArchitecture",
     "OpponentEvaluation",
     "PlayCounts",
+    "EnemyPlayCounts",
     "RecipeVersion",
     # Storage
     "StorageBackend",
@@ -80,8 +85,10 @@ __all__ = [
     "ModelAlreadyExistsError",
     "ModelFileMissingError",
     "ModelSpaceMismatchError",
+    "ModelGameMismatchError",
     # Checks
     "check_checkpoint_spaces",
+    "check_model_game",
     # Code version
     "checkout_commit",
 ]

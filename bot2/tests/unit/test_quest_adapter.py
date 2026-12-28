@@ -1,0 +1,524 @@
+"""The quest's side of the training framework: a learning enemy against a party.
+
+Criteria are those of issue #22.
+"""
+
+import asyncio
+import dataclasses
+import json
+import math
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+
+from bot.adapter import DrawsLearner, Seats
+from bot.config import PPOConfig, PPOCoreConfig
+from bot.game.quest import Quest
+from bot.game.quest.controls import QuestControls, control_events, walk_towards
+from bot.game.quest.kinds import ENEMY_KINDS, HERO, Attack, Kind, check_enemy_kinds
+from bot.game.quest.observation import (
+    ALLY_FEATURES,
+    ALLY_SLOTS,
+    BOLT_FEATURES,
+    BOLT_SLOTS,
+    HERO_FEATURES,
+    HERO_SLOTS,
+    MECHANIC_PLACES,
+    MECHANICS,
+    QUEST_FEATURES,
+    RANGE_PX,
+    SELF_FEATURES,
+    WALL_RANGE_PX,
+    WALL_RAYS,
+    WALL_STEP_PX,
+    QuestObserver,
+)
+from bot.game.quest.party import HeroSettings, ScriptedHero
+from bot.game.quest.scoring import QuestRewardConfig, QuestScorer
+from bot.game.quest.state import QuestState, parse_quest_state
+from bot.gym.quest_env import make_party, quest_env
+from bot.gym.stepped_env import SteppedEnvError, SteppedVecEnv
+from bot.training.orchestrator import EnvSpec, TrainingOrchestrator
+from bot.training.orchestrator_config import OrchestratorConfig
+from bot.training.registry import ModelRegistry
+from tests.conftest import REPO_ROOT
+from tests.unit.fake_quest_server import (
+    ARCHER,
+    ARENA_WALLS,
+    BRUTE,
+    ENEMIES,
+    SKELETON,
+    FakeQuestServer,
+    actor_state,
+    wall_state,
+)
+
+URL = "http://test"
+STAND = np.zeros((1, 3), dtype=np.int64)
+HEROES = ["hero-b", "hero-a"]
+"""In the order they joined, which is not that of their IDs."""
+
+HERO_PART = SELF_FEATURES
+ALLY_PART = HERO_PART + HERO_SLOTS * HERO_FEATURES
+BOLT_PART = ALLY_PART + ALLY_SLOTS * ALLY_FEATURES
+WALL_PART = BOLT_PART + BOLT_SLOTS * BOLT_FEATURES
+VISIBLE = HERO_FEATURES - 1
+"""The place of a hero's "no wall is between" among its features."""
+
+
+def _state(
+    actors: dict[str, dict[str, Any]] | None = None,
+    extra: dict[str, dict[str, Any]] | None = None,
+) -> QuestState:
+    """The arena with a party, some fields of some actors changed."""
+    ours = actors or {}
+    objects = {
+        hero: actor_state("hero", hero, **{"y": 270.0 + 60 * i} | ours.get(hero, {}))
+        for i, hero in enumerate(HEROES)
+    }
+    for enemy, fields in ENEMIES.items():
+        objects[enemy] = actor_state("enemy", enemy, **fields | ours.get(enemy, {}))
+    objects |= ARENA_WALLS | (extra or {})
+    return parse_quest_state(dict(sorted(objects.items())), HEROES, None, (800, 600))
+
+
+def _env(
+    server: FakeQuestServer, kinds: list[str] | None = None, **settings: Any
+) -> SteppedVecEnv:
+    settings = {"num_envs": 1, "seed": 0, "opponent": "stationary"} | settings
+    return quest_env(Quest(kinds), http_url=URL, transport=server.transport, **settings)
+
+
+class TestKinds:
+    def test_numbers_are_the_servers(self) -> None:
+        """AC2.5: bot2's copy of the kinds is the server's."""
+        theirs = json.loads(
+            (REPO_ROOT / "backend/pkg/quest/kinds.json").read_text("utf-8")
+        )
+        source = Path(REPO_ROOT / "bot2/src/bot/game/quest/kinds.json")
+        assert json.loads(source.read_text("utf-8")) == theirs
+        assert list(ENEMY_KINDS) == [entry["kind"] for entry in theirs["enemies"]]
+        for entry in [theirs["hero"], *theirs["enemies"]]:
+            kind = HERO if entry["kind"] == "hero" else ENEMY_KINDS[entry["kind"]]
+            attack = entry["attack"]
+            assert (kind.max_health, kind.radius_px, kind.speed_px_per_sec) == (
+                entry["maxHealth"],
+                entry["radiusPx"],
+                entry["speedPxPerSec"],
+            )
+            assert (kind.attack.mechanic, kind.attack.damage) == (
+                attack["mechanic"],
+                attack["damage"],
+            )
+            assert kind.attack.windup_ms == attack["windupMs"]
+            assert kind.attack.recovery_ms == attack["recoveryMs"]
+            assert kind.attack.reach_px == attack.get("reachPx", 0)
+            assert kind.attack.bolt_speed_px_per_sec == attack.get(
+                "boltSpeedPxPerSec", 0
+            )
+            assert kind.attack.charge_ms == attack.get("chargeMs", 0)
+
+    def test_every_mechanic_has_a_place(self) -> None:
+        assert {k.attack.mechanic for k in ENEMY_KINDS.values()} <= set(MECHANICS)
+        assert len(MECHANICS) <= MECHANIC_PLACES
+
+    def test_kinds_of_a_config(self) -> None:
+        assert check_enemy_kinds(None) == ("skeleton", "archer", "brute")
+        assert check_enemy_kinds(["brute", "skeleton"]) == ("skeleton", "brute")
+        with pytest.raises(ValueError, match="twice"):
+            check_enemy_kinds(["brute", "brute"])
+
+
+class TestObservation:
+    def test_name_of_the_kind_is_not_observed(self) -> None:
+        """AC2.5: kinds that differ only in their names look the same."""
+        ghoul = dataclasses.replace(ENEMY_KINDS["skeleton"], kind="ghoul", name="Ghoul")
+        observer = QuestObserver({**ENEMY_KINDS, "ghoul": ghoul})
+        skeleton = observer.build(_state(), SKELETON, 0.0)
+        renamed = observer.build(
+            _state({SKELETON: {"kind": "ghoul", "name": "Ghoul"}}), SKELETON, 0.0
+        )
+        np.testing.assert_array_equal(skeleton, renamed)
+
+        stronger = dataclasses.replace(ghoul, max_health=200)
+        other = QuestObserver({**ENEMY_KINDS, "ghoul": stronger}).build(
+            _state({SKELETON: {"kind": "ghoul"}}), SKELETON, 0.0
+        )
+        assert not np.array_equal(skeleton, other)
+
+    def test_a_kind_that_the_script_uses_otherwise_looks_the_same(self) -> None:
+        """How near the server's script goes is not a number of the enemy."""
+        archer = ENEMY_KINDS["archer"]
+        attack = dataclasses.replace(archer.attack, start_px=1, keep_away_px=1)
+        kinds = {
+            **ENEMY_KINDS,
+            "archer": dataclasses.replace(archer, attack=attack),
+        }
+        np.testing.assert_array_equal(
+            QuestObserver().build(_state(), ARCHER, 0.0),
+            QuestObserver(kinds).build(_state(), ARCHER, 0.0),
+        )
+
+    def test_shape_and_range(self) -> None:
+        observer = QuestObserver()
+        observation = observer.build(_state(), BRUTE, 0.0)
+        assert observation.shape == (QUEST_FEATURES,)
+        assert observer.observation_space().contains(observation)
+        assert QUEST_FEATURES == WALL_PART + WALL_RAYS
+        assert list(observation[:MECHANIC_PLACES]) == [0, 0, 1, 0, 0, 0, 0, 0]
+
+    def test_every_value_stays_in_range(self) -> None:
+        """Also with numbers of kinds beyond today's."""
+        huge = Kind("huge", "Huge", 9999, 99, 999, Attack("sweep", 999, 9999, 9999))
+        observer = QuestObserver({**ENEMY_KINDS, "huge": huge})
+        state = _state({BRUTE: {"kind": "huge", "dx": 9999.0, "dy": -9999.0}})
+        assert observer.observation_space().contains(observer.build(state, BRUTE, 0))
+
+    def test_heroes_nearest_first(self) -> None:
+        state = _state({"hero-a": {"x": 460.0, "y": 310.0, "h": 50, "sw": "windup"}})
+        observation = QuestObserver().build(state, SKELETON, 0.0)
+        near = observation[HERO_PART : HERO_PART + HERO_FEATURES]
+        assert near[0] == 1
+        assert near[1] == pytest.approx(-50 / RANGE_PX)
+        assert near[3] == pytest.approx(50 / RANGE_PX)
+        assert near[4] == pytest.approx(0.5)
+        assert list(near[9:12]) == [1, 0, 0]
+        empty = observation[HERO_PART + 2 * HERO_FEATURES : ALLY_PART]
+        assert not empty.any()
+
+    def test_hero_behind_a_wall_is_observed(self) -> None:
+        """A living hero is there with a wall between; only "visible" changes."""
+        wall = {"wall-x": wall_state("wall-x", 380, 20, 20, 560)}
+        observer = QuestObserver()
+        seen = observer.build(_state(), SKELETON, 0.0)
+        hidden = observer.build(_state(extra=wall), SKELETON, 0.0)
+        for slot in range(2):
+            start = HERO_PART + slot * HERO_FEATURES
+            assert seen[start + VISIBLE] == 1
+            assert hidden[start + VISIBLE] == 0
+            np.testing.assert_array_equal(
+                seen[start : start + VISIBLE], hidden[start : start + VISIBLE]
+            )
+
+    def test_dead_hero_and_ally_are_not_observed(self) -> None:
+        state = _state(
+            {HEROES[0]: {"dead": True}, ARCHER: {"dead": True}, BRUTE: {"eng": True}}
+        )
+        observation = QuestObserver().build(state, SKELETON, 0.0)
+        assert observation[HERO_PART] == 1
+        assert observation[HERO_PART + HERO_FEATURES] == 0
+        assert observation[ALLY_PART] == 1
+        assert observation[ALLY_PART + 7] == 1  # the brute is engaged
+        assert observation[ALLY_PART + ALLY_FEATURES] == 0
+
+    def test_bolts_and_walls(self) -> None:
+        bolt = {
+            "id": "bolt-1",
+            "objectType": "bolt",
+            "x": 410.0,
+            "y": 310.0,
+            "dx": 320.0,
+            "dy": 0.0,
+            "dir": 0.0,
+            "rad": 5.0,
+        }
+        state = _state({SKELETON: {"x": 700.0}}, {"bolt-1": bolt})
+        observation = QuestObserver().build(state, SKELETON, 0.0)
+        assert observation[BOLT_PART] == 1
+        assert observation[BOLT_PART + 1] == pytest.approx(-290 / RANGE_PX)
+        assert observation[BOLT_PART + BOLT_FEATURES] == 0
+        # The right wall begins 80 px to the right, 75 px of the way there are free,
+        # and no wall is near to the left, above or below
+        rays = observation[WALL_PART:]
+        assert rays[0] == (80 - WALL_STEP_PX) / WALL_RANGE_PX
+        assert rays[4] == rays[8] == rays[12] == 1
+
+    def test_equal_distances_keep_the_order_of_joining(self) -> None:
+        """The random IDs of heroes decide nothing."""
+        at = {"x": 460.0, "y": 310.0}
+        state = _state({"hero-b": at | {"h": 10}, "hero-a": at | {"h": 90}})
+        observation = QuestObserver().build(state, SKELETON, 0.0)
+        assert observation[HERO_PART + 4] == pytest.approx(0.1)
+
+
+class TestControls:
+    def test_every_decision_sends_every_key(self) -> None:
+        """Whatever the server held before."""
+        quest = Quest()
+        wanted = quest.controls_from_action([2, 4, 1])
+        events = quest.map_controls(wanted, wanted, _state(), BRUTE, 0.0)
+        assert events == [
+            {"type": "key", "key": "W", "isDown": False},
+            {"type": "key", "key": "A", "isDown": False},
+            {"type": "key", "key": "S", "isDown": True},
+            {"type": "key", "key": "D", "isDown": True},
+            {"type": "direction", "direction": pytest.approx(math.pi / 2)},
+            {"type": "key", "key": "SPACE", "isDown": True},
+        ]
+        assert not any(e.get("isDown") for e in control_events(QuestControls()))
+
+    def test_walk_towards(self) -> None:
+        assert walk_towards(0, 0) == 0
+        for walk in range(1, 9):
+            angle = (walk - 1) * math.pi / 4
+            assert walk_towards(math.cos(angle), math.sin(angle)) == walk
+
+    @pytest.mark.parametrize("action", [[9, 0, 0], [0, 16, 0], [0, 0, 2], [0, 0]])
+    def test_unknown_action(self, action: list[int]) -> None:
+        with pytest.raises(ValueError, match="MultiDiscrete"):
+            Quest().controls_from_action(action)
+
+
+class TestScoring:
+    def _score(self, *steps: dict[str, dict[str, int]]) -> list[Any]:
+        scorer = QuestScorer(QuestRewardConfig(1.0, 2.0, -3.0), max_steps=3)
+        state = _state()
+        zero = {"kills": 0, "deaths": 0, "damage": 0}
+        actors = [*HEROES, *ENEMIES]
+        scorer.reset(state, dict.fromkeys(actors, zero), Seats(BRUTE, tuple(HEROES)))
+        scores = [
+            scorer.score(state, {a: zero | step.get(a, {}) for a in actors})
+            for step in steps
+        ]
+        self.info = scorer.episode_info()
+        return scores
+
+    def test_reward(self) -> None:
+        """Damage per full health of a hero, kills, and nothing for the others'."""
+        first, second = self._score(
+            {BRUTE: {"damage": 35}, ARCHER: {"damage": 15, "kills": 1}},
+            {BRUTE: {"damage": 70, "kills": 1}, HEROES[0]: {"deaths": 1}},
+        )
+        assert first.reward == pytest.approx(0.35)
+        assert second.reward == pytest.approx(0.35 + 2)
+        assert not second.terminated and second.died == {HEROES[0]}
+
+    def test_win_whoever_killed_the_party(self) -> None:
+        dead = {"deaths": 1}
+        [score] = self._score({HEROES[0]: dead, HEROES[1]: dead})
+        assert (score.terminated, score.reason) == (True, "heroes_dead")
+        assert (self.info["outcome"], self.info["kind"]) == ("win", "brute")
+
+    def test_loss_also_in_the_step_the_party_dies(self) -> None:
+        dead = {"deaths": 1}
+        [score] = self._score({HEROES[0]: dead, HEROES[1]: dead, BRUTE: dead})
+        assert (score.terminated, score.reward) == (True, -3)
+        assert (self.info["outcome"], self.info["deaths"]) == ("loss", 1)
+
+    def test_draw_at_the_step_limit(self) -> None:
+        *_, last = self._score({}, {}, {ARCHER: {"deaths": 1}})
+        assert (last.terminated, last.truncated) == (False, True)
+        assert self.info["outcome"] == "draw"
+
+
+class TestScriptedHero:
+    def _hero(self, dodge_share: float = 1.0) -> ScriptedHero:
+        hero = ScriptedHero(HEROES[0], np.random.default_rng(0))
+        hero.settings = HeroSettings(dodge_share, reaction_ms=100, strike_room_px=5)
+        return hero
+
+    @staticmethod
+    def _down(events: list[dict[str, Any]]) -> set[str]:
+        return {e["key"] for e in events if e.get("isDown")}
+
+    def test_walks_to_the_nearest_enemy(self) -> None:
+        state = _state({HEROES[0]: {"x": 200.0, "y": 310.0}})
+        assert self._down(self._hero().decide(state, 0)) == {"D"}
+
+    def test_strikes_in_reach(self) -> None:
+        state = _state({HEROES[0]: {"x": 510.0, "y": 270.0}})
+        look, strike = self._hero().decide(state, 0)
+        assert look["direction"] == pytest.approx(math.pi / 2)
+        assert strike == {"type": "key", "key": "SPACE", "isDown": True}
+
+    def test_steps_aside_from_a_wind_up(self) -> None:
+        """Out of a sweep's reach, and to the side of a charge's way."""
+        near = {"x": 470.0, "y": 310.0}
+        state = _state({HEROES[0]: near, SKELETON: {"sw": "windup", "dir": math.pi}})
+        hero = self._hero()
+        hero.decide(state, 0)
+        assert self._down(hero.decide(state, 100)) == {"A"}
+        unwary = self._hero(dodge_share=0.0)
+        unwary.decide(state, 0)
+        assert self._down(unwary.decide(state, 100)) == {"SPACE"}
+
+        ahead = {"x": 400.0, "y": 420.0}
+        state = _state({HEROES[0]: ahead, BRUTE: {"sw": "windup", "dir": math.pi}})
+        hero = self._hero()
+        hero.decide(state, 0)
+        assert self._down(hero.decide(state, 100)) == {"S"}
+
+    def test_walks_around_a_wall(self) -> None:
+        wall = {"wall-x": wall_state("wall-x", 230, 200, 20, 200)}
+        state = _state({HEROES[0]: {"x": 205.0, "y": 310.0}}, wall)
+        assert "D" not in self._down(self._hero().decide(state, 0))
+
+    def test_settings_come_from_the_seed(self) -> None:
+        def settings(seed: int, episode: int) -> list[HeroSettings]:
+            party = make_party("scripted_hero", seed)
+            drawn = []
+            for seat, player in enumerate(party):
+                for _ in range(episode + 1):
+                    player.reset([0])
+                player([_state()], [HEROES[seat]], [0])
+                drawn.append(player._heroes[0].settings)  # ty: ignore[missing-attribute]
+            return drawn
+
+        assert settings(1, 0) == settings(1, 0)
+        assert len({*settings(1, 0), *settings(1, 1), *settings(2, 0)}) == 6
+
+    def test_unknown_party(self) -> None:
+        with pytest.raises(ValueError, match="rule_based.*stationary, scripted_hero"):
+            make_party("rule_based")
+
+
+class TestQuestEnv:
+    """The stepped environment with a learner that the map brings."""
+
+    def test_the_players_are_the_party(self) -> None:
+        server = FakeQuestServer()
+        env = _env(server, ["archer"], num_envs=2)
+        try:
+            observations = env.reset()
+            assert np.asarray(observations).shape == (2, QUEST_FEATURES)
+            assert isinstance(env.game, DrawsLearner)
+            for index in range(2):
+                assert env.agent_id(index) == ARCHER
+                assert len(server.hero_ids(index)) == 2
+            creates = [b for path, b in server.requests if path == "/api/createGame"]
+            assert [b["mapType"] for b in creates] == ["arena", "arena"]
+            assert all(b["disableRespawn"] and b["stepped"] for b in creates)
+
+            env.step(np.array([[1, 8, 1], [0, 0, 0]]))
+            step = server.step_requests()[-1]["rooms"][0]
+            assert step["playerToken"] == server.rooms[0].agent_token
+            assert step["actions"][ARCHER] == control_events(QuestControls(1, 8, True))
+        finally:
+            env.close()
+
+    def test_episode_ends_and_another_learner_is_drawn(self) -> None:
+        server = FakeQuestServer()
+        env = _env(server)
+        try:
+            env.reset()
+            learners = set()
+            for _ in range(20):
+                learner = env.agent_id(0)
+                learners.add(learner)
+                server.kill_actor(0, learner)
+                _, rewards, dones, infos = env.step(STAND)
+                assert dones[0] and rewards[0] == -1
+                assert infos[0]["episode"]["outcome"] == "loss"
+                assert infos[0]["episode"]["kind"] == ENEMIES[learner]["kind"]
+            assert learners == set(ENEMIES)
+        finally:
+            env.close()
+
+    @pytest.mark.parametrize(
+        "settings",
+        [
+            {"ticks_per_step": 7, "decision_steps": 3},
+            {"ticks_per_step": 21},
+        ],
+    )
+    def test_long_decision_interval_is_refused(self, settings: dict[str, int]) -> None:
+        """AC2.6: 21 ticks are above the limit, 20 are not."""
+        server = FakeQuestServer()
+        with pytest.raises(ValueError, match=r"420 ms.*400 ms \(20 ticks\)"):
+            _env(server, None, **settings)
+        assert server.requests == []
+        _env(server, ticks_per_step=4, decision_steps=5).close()
+
+    @pytest.mark.parametrize(
+        ("kinds", "message"),
+        [(["dragon"], "'dragon' is not a kind"), ([], "at least one kind")],
+    )
+    def test_bad_kinds_are_refused(self, kinds: list[str], message: str) -> None:
+        """AC2.6"""
+        server = FakeQuestServer()
+        with pytest.raises(ValueError, match=message):
+            _env(server, kinds)
+        assert server.requests == []
+
+    def test_map_without_the_kinds(self) -> None:
+        server = FakeQuestServer()
+        server.extra_objects[0] = {
+            BRUTE: actor_state("enemy", BRUTE, **ENEMIES[SKELETON])
+        }
+        env = _env(server, ["brute"])
+        try:
+            with pytest.raises(SteppedEnvError, match="room-0.*no enemy.*brute"):
+                env.reset()
+        finally:
+            env.close()
+
+    @staticmethod
+    def _add_enemy(server: FakeQuestServer) -> None:
+        fields = ENEMIES[BRUTE]
+        server.extra_objects[0] = {"enemy-9-9": actor_state("enemy", "e", **fields)}
+
+    @staticmethod
+    def _leave_out_state(server: FakeQuestServer) -> None:
+        server.left_out.add(BRUTE)
+
+    @staticmethod
+    def _leave_out_stats(server: FakeQuestServer) -> None:
+        server.left_out_of_stats.add(BRUTE)
+
+    BROKEN = pytest.mark.parametrize(
+        ("break_server", "message"),
+        [
+            (_add_enemy, "room-0 reported enemy-9-9"),
+            (_leave_out_state, f"room-0 returned no state for its learner {BRUTE}"),
+            (_leave_out_stats, f"room-0 returned no stats for its learner {BRUTE}"),
+        ],
+    )
+
+    @BROKEN
+    def test_result_that_does_not_fit_the_room(
+        self, break_server: Any, message: str
+    ) -> None:
+        """AC2.7"""
+        server = FakeQuestServer()
+        env = _env(server, ["brute"])
+        try:
+            env.reset()
+            env.step(STAND)
+            break_server(server)
+            with pytest.raises(SteppedEnvError, match=message):
+                env.step(STAND)
+        finally:
+            env.close()
+
+    @BROKEN
+    def test_such_a_result_stops_the_run(
+        self, break_server: Any, message: str, tmp_path: Path
+    ) -> None:
+        """AC2.7: through the orchestrator, which registers no model."""
+        server = FakeQuestServer()
+        server.before_step[5] = lambda: break_server(server)
+
+        def factory(config: OrchestratorConfig, spec: EnvSpec) -> SteppedVecEnv:
+            return _env(server, config.enemy_kinds, opponent=spec.opponent)
+
+        config = OrchestratorConfig(
+            game="quest",
+            enemy_kinds=["brute"],
+            opponent="scripted_hero",
+            num_envs=1,
+            total_timesteps=64,
+            ppo_config=PPOConfig(core=PPOCoreConfig(n_steps=32, batch_size=32)),
+            checkpoint_dir=str(tmp_path / "checkpoints"),
+            registry_path=str(tmp_path / "registry"),
+            seed=0,
+        )
+
+        async def train() -> None:
+            async with TrainingOrchestrator(config, factory) as orchestrator:
+                await orchestrator.train()
+
+        with pytest.raises(SteppedEnvError, match=message):
+            asyncio.run(train())
+        assert ModelRegistry(tmp_path / "registry").list_models() == []

@@ -31,11 +31,11 @@ from pydantic import (
     Discriminator,
     Field,
     Tag,
-    ValidationError,
     model_validator,
 )
 
 from bot.config.ppo_config import NetworkConfig
+from bot.game import ARCHERY, check_config_game
 from bot.game.reward import DEFAULT_ARROWS_HELD_CAP, DEFAULT_SELF_LANDING_RADIUS_PX
 from bot.game.termination import DEFAULT_KILL_TARGET, KILL_TARGET_MAX_EPISODE_STEPS
 from bot.models import DEFAULT_TICKS_PER_STEP, MAX_TICKS_PER_STEP, RoomSettings
@@ -707,8 +707,9 @@ def load_spec(path: str | Path, name: str | None = None) -> SpecFile:
     except yaml.YAMLError as e:
         raise LineupSpecError(f"{path}: not valid YAML: {e}") from e
     try:
+        check_config_game(values, "The lineup trainer")
         spec = LineupSpec.model_validate(values or {})
-    except ValidationError as e:
+    except ValueError as e:
         raise LineupSpecError(f"{path}: {e}") from e
     return SpecFile(path, name or path.stem, hashlib.sha256(data).hexdigest(), spec)
 
@@ -723,7 +724,7 @@ def check_spec(
     """Check a spec against the run's registry, and return the starting model's
     metadata, or None for a new network.
 
-    Every model the spec names must be in the registry, an SB3 model with the
+    Every model the spec names must be in the registry, of the archery, an SB3 model with the
     learner's observation size and action dims, whose decision interval
     is a whole number of the rooms' steps (the default ticks per step), since it may
     play a seat or an evaluation, and of the gate's steps for a previous champion.
@@ -743,7 +744,11 @@ def check_spec(
         LineupSpecError: Naming the field of the first problem found
     """
     from bot.training.opponent_pool import DecisionIntervalError, fits_step
-    from bot.training.registry import ModelFormat, ModelNotFoundError
+    from bot.training.registry import (
+        ModelFormat,
+        ModelNotFoundError,
+        check_model_game,
+    )
 
     if init_model_id is not None and spec.network is not None:
         raise LineupSpecError(
@@ -770,6 +775,10 @@ def check_spec(
                 raise LineupSpecError(
                     f"{field}: model {model_id!r} is not an SB3 model"
                 )
+        try:
+            check_model_game(f"model {model_id!r}", metadata[model_id].game, ARCHERY)
+        except ValueError as e:
+            raise LineupSpecError(f"{field}: {e}") from None
         decision_ticks = metadata[model_id].decision_ticks
         steps = [DEFAULT_TICKS_PER_STEP]
         if field.startswith("gate.") and spec.gate is not None:

@@ -21,6 +21,7 @@ from bot.config import NetworkConfig
 from bot.gym import Opponent, OpponentStage, SteppedVecEnv, make_opponent
 from bot.gym.model_opponent import ModelOpponent
 from bot.training.champion_pipeline import load_pipeline_config
+from bot.training.orchestrator_config import OrchestratorConfig
 from bot.training.registry import (
     ModelRegistry,
     OpponentEvaluation,
@@ -31,11 +32,12 @@ from bot.training.registry import (
     model_registry,
 )
 from tests.unit.fake_game_env import FakeGameEnv
+from tests.unit.fake_quest_server import ARCHER, BRUTE, FakeQuestServer
 from tests.unit.fake_training_server import FakeTrainingServer
 from tests.unit.fixed_spaces_env import OLD_SPACES, FixedSpacesEnv
 from tests.unit.multi_choice_env import MultiChoiceTargetEnv
 from tests.unit.native_registry_entry import add_native_entry
-from tests.unit.registry_models import add_sb3_model
+from tests.unit.registry_models import add_quest_model, add_sb3_model
 
 runner = CliRunner()
 
@@ -1554,3 +1556,150 @@ class TestModelCopy:
         assert "disk full" in result.output
         assert target.list_models() == []
         assert list(target.registry_path.glob("models/*")) == []
+
+
+QUEST_NOT_ARCHERY = "is of game: quest, not of game: archery"
+
+
+@pytest.mark.usefixtures("wide_console")
+class TestQuestModels:
+    """Models of the quest in the `bot model` commands (issue #22)."""
+
+    @pytest.fixture
+    def registry(self, tmp_path: Path) -> ModelRegistry:
+        """ppo_gen_000 of the archery, and ppo_gen_001 of the quest."""
+        registry = ModelRegistry(tmp_path / "registry")
+        add_sb3_model(registry)
+        add_quest_model(registry, ("brute",), decision_ticks=8)
+        return registry
+
+    @pytest.fixture
+    def server(self, monkeypatch: pytest.MonkeyPatch) -> FakeQuestServer:
+        """Every env of the commands is on it, so its requests are all there are."""
+        server = FakeQuestServer()
+        real_init = SteppedVecEnv.__init__
+
+        def init(self: SteppedVecEnv, *args: Any, **kwargs: Any) -> None:
+            kwargs["transport"] = server.transport
+            real_init(self, *args, **kwargs)
+
+        monkeypatch.setattr(SteppedVecEnv, "__init__", init)
+        return server
+
+    @staticmethod
+    def _model(registry: ModelRegistry, *arguments: str) -> Result:
+        return runner.invoke(
+            app, ["model", *arguments, "--registry", str(registry.registry_path)]
+        )
+
+    def _evaluate(self, registry: ModelRegistry, *arguments: str) -> Result:
+        options = ["--episodes", "2", "--max-steps", "4", "--seed", "1"]
+        return self._model(registry, "evaluate", *arguments, *options)
+
+    def test_list_and_show_the_game(self, registry: ModelRegistry) -> None:
+        listed = self._model(registry, "list").stdout
+        assert "quest" in _row(listed, "ppo_gen_001")
+        assert "archery" in _row(listed, "ppo_gen_000")
+        shown = self._model(registry, "show", "ppo_gen_001").stdout
+        assert "Game: quest (brute)" in shown
+
+    def test_evaluates_with_its_own_game(
+        self, registry: ModelRegistry, server: FakeQuestServer
+    ) -> None:
+        """Its kinds play, against a party, and no arrows are counted."""
+        result = self._evaluate(registry, "ppo_gen_001", "-o", "scripted_hero")
+        assert result.exit_code == 0, result.stdout
+        assert "Opponent: scripted_hero x2" in result.stdout
+        assert "160 ms (2 x 4 ticks)" in result.stdout
+        table = result.stdout.split("Evaluation Results")[1]
+        assert _row(table, "Avg Damage").split()[-2] == "0.0"
+        assert _row(table, "│ Draws").split()[-2] == "2"
+        assert "Stomp" not in table and "Shots" not in table
+        played = [
+            actor
+            for body in server.step_requests()
+            for room in body["rooms"]
+            for actor in room.get("actions", {})
+            if actor.startswith("enemy")
+        ]
+        assert set(played) == {BRUTE}
+
+    def test_evaluates_a_checkpoint_with_its_own_game(
+        self, registry: ModelRegistry, server: FakeQuestServer, tmp_path: Path
+    ) -> None:
+        """A checkpoint's game is the one with its spaces, and --config has its kinds."""
+        config = tmp_path / "quest.yaml"
+        OrchestratorConfig(game="quest", enemy_kinds=["archer"]).to_yaml(config)
+        checkpoint = str(registry.registry_path / "models/ppo_gen_001/model.zip")
+        result = self._evaluate(registry, checkpoint, "--config", str(config))
+        assert result.exit_code == 0, result.stdout
+        assert "Game: quest" in result.stdout
+        assert ARCHER in server.step_requests()[1]["rooms"][0]["actions"]
+
+    @pytest.mark.parametrize(
+        ("arguments", "message"),
+        [
+            (["ppo_gen_001", "-o", "ppo_gen_000"], "game: quest.*game: archery"),
+            (["ppo_gen_001", "-o", "rule_based"], "stationary or scripted_hero"),
+            (["ppo_gen_001", "--num-opponents", "3"], "has 2 heroes"),
+            (["ppo_gen_001", "--ticks-per-step", "8", "-c", "ARCHERY"], "archery"),
+            (["ppo_gen_000", "-o", "ppo_gen_001"], QUEST_NOT_ARCHERY),
+            (["ppo_gen_000", "-c", "QUEST"], "game: archery, not of game: quest"),
+        ],
+    )
+    def test_evaluate_refuses_the_other_game(
+        self,
+        registry: ModelRegistry,
+        server: FakeQuestServer,
+        tmp_path: Path,
+        arguments: list[str],
+        message: str,
+    ) -> None:
+        """AC3.3 and AC3.5: an error, and no room."""
+        for name in ("archery", "quest"):
+            values = OrchestratorConfig.from_dict({"game": name})
+            values.to_yaml(tmp_path / name.upper())
+        arguments = [
+            str(tmp_path / a) if a in ("ARCHERY", "QUEST") else a for a in arguments
+        ]
+        result = self._evaluate(registry, *arguments)
+        assert result.exit_code == 1, result.stdout
+        assert re.search(message, " ".join(result.stdout.split())), result.stdout
+        assert server.requests == []
+
+    def test_evaluate_refuses_a_long_decision_interval(
+        self, registry: ModelRegistry, server: FakeQuestServer
+    ) -> None:
+        checkpoint = str(registry.registry_path / "models/ppo_gen_001/model.zip")
+        result = self._evaluate(registry, checkpoint, "--decision-steps", "6")
+        assert result.exit_code == 1
+        assert "400 ms" in result.stdout
+        assert server.requests == []
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            ["gate", "ppo_gen_001", "--config", "GATE"],
+            ["gate", "ppo_gen_000", "--previous", "ppo_gen_001", "--config", "GATE"],
+            ["balance", "--easy", "ppo_gen_001", "--config", "BALANCE"],
+            ["hiding-test", "ppo_gen_001"],
+        ],
+    )
+    def test_tools_of_the_archery_refuse_a_quest_model(
+        self,
+        registry: ModelRegistry,
+        server: FakeQuestServer,
+        tmp_path: Path,
+        command: list[str],
+    ) -> None:
+        """AC3.5: the gate, as the gated model and a previous champion, the balance
+        evaluation and the hiding test."""
+        (tmp_path / "GATE").write_text(TestModelGate.GATE)
+        shutil.copy(_MECHANICS_CONFIG.with_name("balance.yaml"), tmp_path / "BALANCE")
+        command = [
+            str(tmp_path / a) if a in ("GATE", "BALANCE") else a for a in command
+        ]
+        result = self._model(registry, *command)
+        assert result.exit_code != 0
+        assert QUEST_NOT_ARCHERY in " ".join(result.stdout.split()), result.stdout
+        assert server.requests == []

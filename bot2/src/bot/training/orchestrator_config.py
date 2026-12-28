@@ -13,8 +13,11 @@ from typing import Any, Literal
 import yaml
 from pydantic import ValidationError
 
+from bot.adapter import DrawsLearner
 from bot.client.http_client import DEFAULT_HTTP_URL
 from bot.config import PPOConfig
+from bot.game import ARCHERY, GAME_NAMES, QUEST, GameName, game_named, require_archery
+from bot.game.quest.scoring import QuestRewardConfig
 from bot.game.reward import (
     DEFAULT_ARROWS_HELD_CAP,
     DEFAULT_SELF_LANDING_RADIUS_PX,
@@ -27,6 +30,8 @@ from bot.gym.opponents import (
     TrainingOpponent,
     unknown_opponent_message,
 )
+from bot.gym.quest_env import QUEST_MAP, QUEST_OPPONENTS, QuestOpponent
+from bot.gym.stepped_env import check_decision_ticks
 from bot.models import (
     DEFAULT_TICKS_PER_STEP,
     MAX_TICKS_PER_STEP,
@@ -184,6 +189,11 @@ class OrchestratorConfig:
     checkpointing settings, and logging options.
 
     Attributes:
+        game: The game trained for: "archery" or "quest", where the learner is an
+            enemy. The quest has no self-play, no model opponents and none of the
+            reward settings here (see `bot.game.quest`)
+        enemy_kinds: The kinds of enemies a quest run learns to play, every kind if
+            None, which its models record; refused for the archery
         num_envs: Number of stepped rooms trained on together
         ticks_per_step: 20 ms ticks each server step advances (default 4,
             80 ms of sim time)
@@ -216,7 +226,8 @@ class OrchestratorConfig:
             episode), or "self_play", which draws each episode's opponent from
             the registry's models and the varied rule-based bot. Evaluation
             plays the same stage, except that the varied one and self-play
-            are evaluated against "rule_based"
+            are evaluated against "rule_based". For the quest the party of heroes
+            fought: "stationary" or "scripted_hero"
         opponent_model_id: Registry model to train and be evaluated against
             in place of the stage (None for the stage)
         stomp_kill_reward: Reward for killing the opponent by landing on it, in
@@ -250,6 +261,10 @@ class OrchestratorConfig:
         )
     """
 
+    # The game, and in the quest who learns
+    game: GameName = ARCHERY
+    enemy_kinds: list[str] | None = None
+
     # Environment settings
     num_envs: int = 4
     ticks_per_step: int = DEFAULT_TICKS_PER_STEP
@@ -274,7 +289,7 @@ class OrchestratorConfig:
     registry_path: str = DEFAULT_REGISTRY_PATH
 
     # Opponent settings
-    opponent: TrainingOpponent = "stationary"
+    opponent: TrainingOpponent | QuestOpponent = "stationary"
     opponent_model_id: str | None = None
 
     # Reward
@@ -309,7 +324,15 @@ class OrchestratorConfig:
             self.checkpoint_dir = None
         if not self.registry_path:
             self.registry_path = DEFAULT_REGISTRY_PATH
-        if self.opponent not in TRAINING_OPPONENTS:
+        if self.game not in GAME_NAMES:
+            raise ValueError(
+                f"Unknown game {self.game!r}: choose one of {', '.join(GAME_NAMES)}"
+            )
+        if self.game == QUEST:
+            self._check_quest()
+        elif self.enemy_kinds is not None:
+            raise ValueError("enemy_kinds is a setting of game: quest, not archery")
+        elif self.opponent not in TRAINING_OPPONENTS:
             raise ValueError(unknown_opponent_message(self.opponent))
         if self.opponent == SELF_PLAY and self.opponent_model_id is not None:
             raise ValueError(
@@ -355,14 +378,51 @@ class OrchestratorConfig:
         if self.max_eval_episode_steps < 1:
             raise ValueError("max_eval_episode_steps must be at least 1")
 
+    def _check_quest(self) -> None:
+        """Refuse what a run of the quest cannot do.
+
+        Raises:
+            ValueError: Naming the setting
+        """
+        adapter = game_named(QUEST, self.enemy_kinds)
+        if self.opponent == SELF_PLAY:
+            require_archery(self.game, "self_play")
+        if self.opponent_model_id is not None:
+            require_archery(self.game, "A model opponent (opponent_model_id)")
+        if self.opponent not in QUEST_OPPONENTS:
+            raise ValueError(
+                f"Unknown opponent {self.opponent!r} for game: quest: choose one of "
+                f"{', '.join(QUEST_OPPONENTS)}"
+            )
+        if self._archery_reward != RewardConfig():
+            require_archery(
+                self.game,
+                "A reward setting (stomp_kill_reward, arrows_held_*, self_landing_*)",
+            )
+        if isinstance(adapter, DrawsLearner):
+            check_decision_ticks(adapter, self.decision_ticks)
+
     @property
     def resolved_checkpoint_dir(self) -> Path:
         """The directory checkpoints, and relative metrics, are written to."""
         return Path(self.checkpoint_dir or DEFAULT_CHECKPOINT_DIR)
 
     @property
-    def reward_config(self) -> RewardConfig:
+    def room_settings(self) -> RoomSettings:
+        """What the run's rooms are created with: game_config's room settings, or the
+        quest's training map if a quest run names none."""
+        settings = self.game_config.room_settings
+        if self.game == QUEST and settings == RoomSettings():
+            return RoomSettings(map_type=QUEST_MAP)
+        return settings
+
+    @property
+    def reward_config(self) -> RewardConfig | QuestRewardConfig:
         """What the rooms' episodes are scored with, in training and evaluation."""
+        return QuestRewardConfig() if self.game == QUEST else self._archery_reward
+
+    @property
+    def _archery_reward(self) -> RewardConfig:
         return RewardConfig(
             stomp_kill_reward=self.stomp_kill_reward,
             arrows_held_reward=self.arrows_held_reward,
@@ -406,6 +466,8 @@ class OrchestratorConfig:
             Dictionary representation of the configuration.
         """
         return {
+            "game": self.game,
+            "enemy_kinds": self.enemy_kinds,
             "num_envs": self.num_envs,
             "ticks_per_step": self.ticks_per_step,
             "decision_steps": self.decision_steps,
