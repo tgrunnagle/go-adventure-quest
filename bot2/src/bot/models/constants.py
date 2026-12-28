@@ -77,11 +77,6 @@ class GameConstants(BaseModel):
 # Module-level instance for convenient access
 GAME_CONSTANTS = GameConstants()
 
-FEATURE_JUMP_PADS: str = "jump_pads"
-FEATURE_SPIKES: str = "spikes"
-FEATURE_CRUMBLING_PLATFORMS: str = "crumbling_platforms"
-"""Names of the optional hazard features, as `disabledFeatures` lists them."""
-
 
 TICK_MS: int = 20
 """Sim time one server tick advances: BASE_TICK_DURATION_SEC in whole milliseconds."""

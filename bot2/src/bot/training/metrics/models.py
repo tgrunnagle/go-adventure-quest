@@ -28,7 +28,7 @@ class EpisodeMetrics(BaseModel):
         loss_by_arrow: Whether it was lost to an arrow
         loss_by_stomp: Whether it was lost to the opponent landing on the agent
         loss_by_other: Whether it was lost to a death no opponent is credited
-            with, such as spikes or lava
+            with, such as lava
         trade: Whether both players died in the same step
         catches: Arrows the agent caught
         shots: Arrows the agent shot

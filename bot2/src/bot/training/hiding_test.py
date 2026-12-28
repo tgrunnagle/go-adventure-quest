@@ -8,8 +8,8 @@ decisive win rate falls below that of the `nothing` group, which hides nothing. 
 row, not 50%, is the baseline: a trade is the agent's loss, so a model does not win
 exactly half of its matches against itself.
 
-Every group plays the same number of matches, dealt evenly over the maps with every
-switch `either`. Each plays its own rooms, seeded from the run's seed and the group's
+Every group plays the same number of matches, dealt evenly over the maps, with and
+without sudden death. Each plays its own rooms, seeded from the run's seed and the group's
 place among the groups, so a group's row does not depend on which others are played.
 
 The test is a diagnostic: it records nothing in a registry, and no gate reads it.
@@ -18,7 +18,7 @@ The test is a diagnostic: it records nothing in a registry, and no gate reads it
 from __future__ import annotations
 
 import statistics
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -51,8 +51,8 @@ from bot.training.policy_rollout import Policy, PolicyEvaluation, newcombe_inter
 from bot.training.registry import ModelRegistry
 from bot.training.registry.model_metadata import first_to_label
 
-DEFAULT_EPISODES = 1_792
-"""Matches per group: 224 on each of the eight maps."""
+DEFAULT_EPISODES = 1_800
+"""Matches per group: 300 on each of the six maps."""
 
 DEFAULT_NUM_ENVS = 48
 
@@ -315,7 +315,7 @@ class HidingTest:
     def __init__(
         self,
         config: HidingTestConfig,
-        layouts: Mapping[str, Sequence[str]],
+        server_maps: Collection[str],
         model: HidingTestModel,
         server_url: str,
         env_factory: EnvFactory = SteppedVecEnv,
@@ -324,19 +324,19 @@ class HidingTest:
 
         Args:
             config: The matches, rooms and seed
-            layouts: Each map's layout as `GET /api/maps` sends it, by map type
+            server_maps: The maps the server has, by map type
             model: The tested model
             server_url: The game server's HTTP URL
             env_factory: Makes the eval envs
 
         Raises:
-            ValueError: If there are no maps, or a map has no layout
+            ValueError: If there are no maps
         """
         self.config = config
         spec = ScenarioSpec()
         if config.kill_target is not None:
             spec = spec.without_sudden_death()
-        self.scenarios = build_scenarios(spec, layouts)
+        self.scenarios = build_scenarios(spec, server_maps)
         self.model = model
         self._options = RoomOptions(
             server_url=server_url,

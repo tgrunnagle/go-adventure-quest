@@ -43,10 +43,10 @@ class SlotWeights:
     Attributes:
         players: The layers each player slot goes through
         arrows: The layers each arrow slot goes through
-        convolutions: The layers over the two map patches; a weight is (channels out,
+        convolutions: The layers over the map patch; a weight is (channels out,
             channels in, height, width)
         strides: Each convolution's stride
-        patches: The layer after the convolutions
+        patch: The layer after the convolutions
         ordered_arrows: The nearest arrows, whose encodings are also kept one by one
     """
 
@@ -54,7 +54,7 @@ class SlotWeights:
     arrows: tuple[Layer, ...]
     convolutions: tuple[Layer, ...]
     strides: tuple[int, ...]
-    patches: Layer
+    patch: Layer
     ordered_arrows: int
 
     def layers(self) -> tuple[Layer, ...]:
@@ -63,7 +63,7 @@ class SlotWeights:
             *self.players,
             *self.arrows,
             *self.convolutions,
-            self.patches,
+            self.patch,
         )
 
 
@@ -140,13 +140,13 @@ def _export_slots(extractor: Any) -> SlotWeights | None:
         raise ValueError(
             f"Cannot copy a policy with features extractor {type(extractor).__name__}"
         )
-    *convolutions, patches = _copy_layers(extractor.patches)
+    *convolutions, patch = _copy_layers(extractor.patch)
     return SlotWeights(
         players=_copy_layers(extractor.players),
         arrows=_copy_layers(extractor.arrows),
         convolutions=tuple(convolutions),
         strides=PATCH_STRIDES,
-        patches=patches,
+        patch=patch,
         ordered_arrows=ORDERED_ARROWS,
     )
 
@@ -179,16 +179,16 @@ def _slot_features(observations: np.ndarray, weights: SlotWeights) -> np.ndarray
         return _relu_layers(slots, layers) * slots[..., :1]
 
     arrows = encode(sections.arrows, weights.arrows)
-    patches = sections.patches
+    patch = sections.patch
     for layer, stride in zip(weights.convolutions, weights.strides, strict=True):
-        patches = _relu_convolution(patches, layer, stride)
+        patch = _relu_convolution(patch, layer, stride)
     return np.concatenate(
         [
             sections.own,
             encode(sections.players, weights.players).reshape(batch, -1),
             arrows[:, : weights.ordered_arrows].reshape(batch, -1),
             arrows.sum(axis=1),
-            _relu_layers(patches.reshape(batch, -1), [weights.patches]),
+            _relu_layers(patch.reshape(batch, -1), [weights.patch]),
         ],
         axis=1,
     )

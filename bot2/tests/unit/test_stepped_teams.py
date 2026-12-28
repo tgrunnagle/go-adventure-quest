@@ -250,7 +250,7 @@ class TestSteppedTeams:
         mate = env.teammate_id(0)
         assert mate is not None
 
-        server.kill_by_hazard(0, env.agent_id(0))
+        server.kill_by_lava(0, env.agent_id(0))
         server.kill(0, mate, first, stomp=True)
         reward, done, info = step(env)
         assert done

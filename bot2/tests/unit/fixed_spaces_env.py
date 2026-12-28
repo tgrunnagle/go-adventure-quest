@@ -13,6 +13,7 @@ GAME_OBSERVATION_SIZE: int = EgocentricObservationConfig().total_size
 GAME_ACTION_DIMS: list[int] = list(CONTROL_DIMS)
 
 OLD_SPACES: list[tuple[int, list[int]]] = [
+    (416, GAME_ACTION_DIMS),
     (581, GAME_ACTION_DIMS),
     (282, GAME_ACTION_DIMS),
     (264, GAME_ACTION_DIMS),
@@ -24,12 +25,9 @@ OLD_SPACES: list[tuple[int, list[int]]] = [
     (GAME_OBSERVATION_SIZE, [3, 2, 2, 2, 16]),
     (248, [3, 2, 2, 2, 16]),
 ]
-"""(observation size, action dims) of earlier models: 581 is from before items were
-removed, 282 from before the hazards, lava and teammates, 264 from before the other
-players' charge, counts and cooldowns, 255 from before the dash control and the dash and
-commitment features, 250 from before the catch features too, and 248 from before the
-shoot control's cancel and the over-charge features. The pairs with a current size or
-dims never existed; they differ in one space."""
+"""(observation size, action dims) of models that the registry must refuse: observations
+of other sizes, controls of other dims, and both. The pairs with a current size or dims
+differ in one space."""
 
 
 class FixedSpacesEnv(gym.Env[np.ndarray, np.ndarray]):

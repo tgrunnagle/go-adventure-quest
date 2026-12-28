@@ -2,11 +2,8 @@
 // pixels: L, b and d are the light, base and dark colour of the block's material, and
 // 1, 2 and 3 those of what lies on it. Other letters are a theme's own, dots are clear.
 //
-// What stands on blocks must not pass for something in play: no spikes, which look
-// deadly, and nothing small and red, like an arrow's feathers.
-//
-// The jump pads and spikes of a map are in play. Their tiles, in PLAY_TILE_ART, look the
-// same in every theme, so that a player knows them on any map.
+// What stands on blocks must not pass for something in play: nothing sharp,
+// which looks deadly, and nothing small and red, like an arrow's feathers.
 
 const BRICK = [
     'LLLLLLLLLd',
@@ -162,9 +159,7 @@ const GRASS = [
 
 // fills: inside a block. tops: what covers the top of the first fill on a block's top
 // edge. plants: stands on a block, from the bottom of the cell above. hang: hangs from
-// a block, from the top of the cell below. crumbles, if set: the cells of a crumbling
-// platform, its left end, two middles and its right end, drawn on nothing; without it a
-// crumbling platform looks like the top of a block, its two tops in turn.
+// a block, from the top of the cell below.
 const TILE_ART = {
     meadow: {
         colors: { L: '#bfc4d0', b: '#a9aebb', d: '#868c9c', 1: '#8fdc5a', 2: '#5fb53f', 3: '#3f8a35', p: '#f2789b', y: '#ffd84f', w: '#ffffff' },
@@ -238,123 +233,6 @@ const TILE_ART = {
         ],
         hang: ['LLLLLLLLLL', 'wL.wLL.LwL', 'wL..wL..L.', '.L..wL..L.', '.L...L....', '.....L....', '.....L....'],
     },
-    cloud: {
-        colors: {
-            L: '#fbfaff', b: '#e2def0', d: '#a69fc4', 1: '#ffe680', 2: '#efbd45', 3: '#b9852b',
-            f: '#5f8fd6', F: '#3f68b0', k: '#8c86a8',
-            // The clouds of the crumbling platforms: an outline, white, and their shade below
-            o: '#6f93c9', c: '#ffffff', s: '#e1ecfa', S: '#bcd3f0',
-        },
-        fills: [BRICK, SLAB, CRACKED_BRICK], // white marble
-        tops: [ // a gold cornice
-            ['1111111111', '2122212221', '3333333333', '.3...3...3'],
-            ['1111111111', '2212221222', '3333333333', '...3...3..'],
-        ],
-        plants: [ // a pennant, and a golden urn
-            ['..fff.....', '..fFFf....', '..fF......', '..k.......', '..k.......', '..k.......', '.kkk......'],
-            ['..1111....', '...22.....', '..1222....', '.122223...', '.122223...', '..2233....', '...23.....', '..1223....'],
-        ],
-        hang: ['ffffffff..', 'fFFFFFFf..', 'fFF1FFFf..', 'fFFFFFFf..', 'fFFFFFFf..', '.fFFFFf...', '..fFFf....', '...ff.....'],
-        // Puffs on top, rounded ends, and a flat shaded base. Each meets the next at the
-        // same height, so the middles go together in any order
-        crumbles: {
-            left: [
-                '..........',
-                '...ooo....',
-                '..occcoooo',
-                '.occcccccc',
-                'occccccccc',
-                'occccccccc',
-                'occccccccc',
-                'osssscssss',
-                '.oSSssssSS',
-                '..oooooooo',
-            ],
-            middles: [
-                [
-                    '...oooo...',
-                    '..occcco..',
-                    'ooccccccoo',
-                    'cccccccccc',
-                    'cccccccccc',
-                    'cccccccccc',
-                    'cccccccccc',
-                    'sssscsssss',
-                    'SSssssSSSS',
-                    'oooooooooo',
-                ],
-                [
-                    '......oo..',
-                    '.ooo.occo.',
-                    'occcocccco',
-                    'cccccccccc',
-                    'cccccccccc',
-                    'cccccccccc',
-                    'cccccccccc',
-                    'ssssssscss',
-                    'SSSssssSSS',
-                    'oooooooooo',
-                ],
-            ],
-            right: [
-                '..........',
-                '....ooo...',
-                'ooooccco..',
-                'cccccccco.',
-                'ccccccccco',
-                'ccccccccco',
-                'ccccccccco',
-                'ssssscssso',
-                'SSssssSSo.',
-                'oooooooo..',
-            ],
-        },
-    },
 };
 
-// A jump pad at rest and thrown open: an orange plate on a spring, on a metal foot
-const JUMP_PAD = [
-    '..........',
-    '..........',
-    '..........',
-    '.oooooooo.',
-    '.OOOOOOOO.',
-    '...s..s...',
-    '....ss....',
-    '...s..s...',
-    '.kkkkkkkk.',
-    'kkkkkkkkkk',
-];
-const JUMP_PAD_UP = [
-    '.oooooooo.',
-    '.OOOOOOOO.',
-    '...s..s...',
-    '....ss....',
-    '...s..s...',
-    '....ss....',
-    '...s..s...',
-    '....ss....',
-    '.kkkkkkkk.',
-    'kkkkkkkkkk',
-];
-// Three steel spikes, lit from the left, on a plate
-const SPIKES = [
-    '..........',
-    '.w...w...w',
-    '.w..wS..wS',
-    'wS..wS..wS',
-    'wS.wwSS.wS',
-    'wSSwwSSwwS',
-    'wwSwwSSwwS',
-    'wwSSwwSSwS',
-    'wwSSwwSSSS',
-    'kkkkkkkkkk',
-];
-
-// The tiles of the cells in play, in the order of their columns after a theme's own
-const PLAY_TILE_ART = {
-    colors: { o: '#f6a13a', O: '#c4622b', s: '#a7afb9', k: '#4c525c', w: '#eef2f6', S: '#8e99a6' },
-    tiles: [JUMP_PAD, JUMP_PAD_UP, SPIKES],
-};
-
-module.exports = { PLAY_TILE_ART, TILE_ART };
+module.exports = { TILE_ART };

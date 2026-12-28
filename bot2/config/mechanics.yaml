@@ -13,7 +13,7 @@
 #       --url http://localhost:<port> --url http://localhost:<port> ... \
 #       --out checkpoints/mechanics
 
-recipe_version: 4
+recipe_version: 5
 
 difficulties:
   - name: hard
@@ -27,9 +27,6 @@ seed: 0
 
 scenarios:
   sudden_death: either           # off in the kill-target rooms
-  jump_pads: either
-  spikes: either
-  crumbling_platforms: either
 
 gate:
   thresholds:

@@ -33,9 +33,7 @@ together, by the names `EgocentricObservationConfig.feature_names` gives them (`
 | Group | Hides |
 |---|---|
 | `nothing` | nothing: the baseline, always played |
-| `hazards` | the hazard patch |
 | `lava` | `lava_active` and `lava_rel_y` |
-| `mechanics` | `hazards` and `lava` |
 | `arrows` | the arrow slots |
 | `terrain` | the occupancy patch |
 
@@ -58,7 +56,7 @@ to that many kills wins, the limit is 1,500 steps, and the scenarios have no sud
 `lava_active` and `lava_rel_y` are always 0 and the `lava` group shows nothing.
 
 `bot model hiding-test <id> [--group <g>]... [--episodes <n>] [--num-envs <n>] [--seed <s>] [--kill-target <kills>] [--registry <r>] [--server <url>] [--report <file>]`
-runs it. `--group` repeats and defaults to every group; `--episodes` defaults to 1,792 per group,
+runs it. `--group` repeats and defaults to every group; `--episodes` defaults to 1,800 per group,
 `--num-envs` to 48 and `--seed` to 0; without `--kill-target` (at least 1) matches are one-life;
 `--registry` and `--server` are as for `bot model gate`. An unknown group, a model that is not in the
 registry or does not fit the step, or a number out of range is refused before any room is created. It
@@ -89,10 +87,10 @@ interval is wide.
   loss](termination.md#termination-gymterminationpy) and an opponent's uncredited death a draw, so a model
   does not win exactly half of its matches against itself.
 - A difference interval wholly below 0 says that the model uses the group.
-- No difference does not prove no use. At 1,792 matches a difference under about 3.3 points is
+- No difference does not prove no use. At 1,800 matches a difference under about 3.3 points is
   invisible, and a mechanic that hardly came up cannot cost matches: in a match much shorter than
   the lava's delay the lava never rises.
-- With five groups beside `nothing`, about one table in four shows a difference by chance at 95%. Repeat a surprising
+- With three groups beside `nothing`, about one table in seven shows a difference by chance at 95%. Repeat a surprising
   row with another seed.
 - Zero is not neutral for `terrain`: an occupancy of 0 means outside the room, which the model never
   sees everywhere at once. That row shows that the test works, not how much terrain is worth.

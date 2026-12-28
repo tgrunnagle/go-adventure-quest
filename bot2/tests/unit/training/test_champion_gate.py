@@ -45,20 +45,14 @@ from tests.unit.test_stepped_env import make_env
 
 MAPS: tuple[str, ...] = (
     "default",
-    "foundry",
+    "forest",
     "hourglass",
     "keep",
     "sky_islands",
     "switchback",
     "tower_1",
 )
-"""The seven maps the issue's numbers are worked out for, whatever maps ship
-later."""
-
-LAYOUTS: dict[str, list[str]] = {
-    m: ["....", "JSCB"] if m == "foundry" else ["....", "BBBB"] for m in MAPS
-}
-"""The seven maps: the Foundry has every hazard, the others none."""
+"""Seven maps of a server, whatever maps ship, so that 3,584 episodes are 512 each."""
 
 P = ("ppo_gen_003", "ppo_gen_002", "ppo_gen_001")
 """Three previous champions, newest first."""
@@ -163,7 +157,7 @@ def _run(
     previous: Sequence[str] = P,
     config: GateConfig | None = None,
 ) -> GateResult:
-    gate = ChampionGate(config or GateConfig(), LAYOUTS, player)
+    gate = ChampionGate(config or GateConfig(), MAPS, player)
     return gate.run("ppo_gen_004", previous)
 
 
@@ -203,7 +197,7 @@ class TestGateConfig:
         file.write_text(
             "thresholds:\n  previous: 0.6\n"
             "episodes:\n  previous: 56\n"
-            "scenarios:\n  spikes: on\n  maps: [default, foundry]\n"
+            "scenarios:\n  sudden_death: on\n  maps: [default, keep]\n"
             "num_envs: 8\n"
         )
         config = load_gate_config(file)
@@ -211,7 +205,7 @@ class TestGateConfig:
         assert config.thresholds.older == 0.55
         assert config.episodes.previous == 56
         assert config.scenarios == ScenarioSpec(
-            spikes="on", maps=["default", "foundry"]
+            sudden_death="on", maps=["default", "keep"]
         )
         assert config.num_envs == 8
         file.write_text("")
@@ -233,7 +227,7 @@ class TestChampionGate:
 
     def test_all_cells_pass(self) -> None:
         """AC1.1: three previous champions, every cell passing: 6 opponent cells,
-        7 per-map cells and 8 per-switch cells."""
+        7 per-map cells and 2 per-switch cells."""
         result = _run(ScriptedPlayer(PASSING))
 
         assert result.passed
@@ -258,29 +252,20 @@ class TestChampionGate:
         ]
         assert names[6:13] == [f"map {m}" for m in sorted(MAPS)]
         assert names[13:] == [
-            f"{s} {side}"
-            for s in (
-                "sudden_death",
-                "jump_pads",
-                "spikes",
-                "crumbling_platforms",
-            )
-            for side in ("on", "off")
+            "sudden_death on",
+            "sudden_death off",
         ]
         by_name = {r.cell.name: r for r in result.cells}
         # The main cell's episodes are split among the per-map and per-switch
-        # cells: 512 per map, 1,792 per side of sudden death, and 256 per side
-        # of a hazard, which only the Foundry has.
+        # cells: 512 per map, and 1,792 per side of sudden death.
         assert [by_name[f"map {m}"].episodes for m in MAPS] == [512] * 7
         assert by_name["sudden_death on"].episodes == 1_792
         assert by_name["sudden_death off"].episodes == 1_792
-        assert by_name["spikes on"].episodes == 256
-        assert by_name["jump_pads off"].episodes == 256
         assert by_name["crowd"].cell.rate_kind == "win"
         assert by_name["previous"].cell.rate_kind == "decisive"
         report = result.to_dict()
         assert report["result"] == "pass"
-        assert len(report["cells"]) == 21
+        assert len(report["cells"]) == 15
 
     def test_stops_at_first_failing_cell(self) -> None:
         """AC1.2: a previous cell at a decisive 0.60 over 3,584 episodes with 10%
@@ -303,7 +288,7 @@ class TestChampionGate:
         assert previous.rate == pytest.approx(0.56, abs=0.005)
         assert previous.lower_bound == pytest.approx(0.54, abs=0.005)
         assert previous.outcome == "fail"
-        assert len(failing.not_run) == 19
+        assert len(failing.not_run) == 13
         assert failing.not_run[0].name == "older"
         # Nothing after the previous cell was played.
         assert {opponents for opponents, _, _ in player.calls} == {
@@ -313,15 +298,15 @@ class TestChampionGate:
         assert failing.to_dict()["result"] == "fail"
 
     def test_per_map_cell_fails(self) -> None:
-        """AC1.3: the opponent cells pass, but the Foundry's 512 episodes of the
-        main cell, at a decisive 0.45, fail the Foundry per-map cell."""
-        player = ScriptedPlayer(PASSING, per_map={((P[0],), "foundry"): 0.45})
+        """AC1.3: the opponent cells pass, but one map's 512 episodes of the main
+        cell, at a decisive 0.45, fail that map's cell."""
+        player = ScriptedPlayer(PASSING, per_map={((P[0],), "forest"): 0.45})
         result = _run(player)
 
         assert not result.passed
         assert [r.outcome for r in result.cells[:6]] == ["pass"] * 6
         failed = result.cells[-1]
-        assert failed.cell.name == "map foundry"
+        assert failed.cell.name == "map forest"
         assert failed.episodes == 512
         assert failed.rate == pytest.approx(0.45, abs=0.005)
         assert failed.outcome == "fail"
@@ -330,8 +315,8 @@ class TestChampionGate:
 
     def test_episodes_spread_over_scenarios(self) -> None:
         """AC1.4: the previous cell's 3,584 episodes are 512 per map, each map
-        played in an eval env of its own; the Foundry's 512 are 16 per scenario,
-        each other map's 128 per scenario."""
+        played in an eval env of its own; the 512 are 256 for each
+        of the map's 2 scenarios."""
         envs: list[FakeScenarioEnv] = []
 
         def env_factory(**kwargs: Any) -> FakeScenarioEnv:
@@ -370,11 +355,7 @@ class TestChampionGate:
         assert main.episodes == 3_584
         scenarios = [Scenario.from_info(s) for s in main.scenarios if s]
         assert Counter(s.map_type for s in scenarios) == {m: 512 for m in MAPS}
-        per_scenario = Counter(scenarios)
-        foundry = [n for s, n in per_scenario.items() if s.map_type == "foundry"]
-        assert sorted(foundry) == [32] * 16
-        others = [n for s, n in per_scenario.items() if s.map_type != "foundry"]
-        assert sorted(others) == [256] * 12
+        assert sorted(Counter(scenarios).values()) == [256] * 14
         # Every eval env plays one map, in at most num_envs rooms.
         for env in envs:
             assert len({s.map_type for r in env.rooms for s in r}) == 1
@@ -384,8 +365,8 @@ class TestChampionGate:
     def test_champion_zero_and_skipped_side(self) -> None:
         """AC1.5: champion 0's main cell is the rule-based cell at 3,584 episodes,
         its crowd two rule_based, with no previous, older or mixed crowd cell; with
-        spikes on, the spikes switch's off side is skipped."""
-        config = GateConfig(scenarios=ScenarioSpec(spikes="on"))
+        sudden death off, its switch's on side is skipped."""
+        config = GateConfig(scenarios=ScenarioSpec(sudden_death="off"))
         player = ScriptedPlayer(PASSING)
         result = _run(player, previous=(), config=config)
 
@@ -396,13 +377,12 @@ class TestChampionGate:
         assert result.cells[0].episodes == 3_584
         assert result.cells[1].cell.opponents == ("rule_based", "rule_based")
         by_name = {r.cell.name: r for r in result.cells}
-        assert by_name["map foundry"].episodes == 512
-        assert by_name["spikes off"].outcome == "skipped"
-        assert by_name["spikes off"].episodes == 0
-        assert by_name["spikes on"].outcome == "pass"
-        assert by_name["spikes on"].episodes == 512
-        assert by_name["jump_pads on"].episodes == 256
-        assert len(names) == 2 + 7 + 8
+        assert by_name["map forest"].episodes == 512
+        assert by_name["sudden_death on"].outcome == "skipped"
+        assert by_name["sudden_death on"].episodes == 0
+        assert by_name["sudden_death off"].outcome == "pass"
+        assert by_name["sudden_death off"].episodes == 3_584
+        assert len(names) == 2 + 7 + 2
 
     def test_decision_intervals(self, tmp_path: Path) -> None:
         """AC1.7: a gated model of 12 decision ticks plays at 3 decision steps in
@@ -439,7 +419,7 @@ class TestChampionGate:
         assert [len(e.opponents) for e in envs] == [1, 2]
 
     def test_previous_must_be_playable(self) -> None:
-        gate = ChampionGate(GateConfig(), LAYOUTS, ScriptedPlayer(PASSING))
+        gate = ChampionGate(GateConfig(), MAPS, ScriptedPlayer(PASSING))
         for previous, message in [
             (("a", "b", "c", "d"), "at most 3"),
             (("a", "a"), "named twice"),
@@ -527,7 +507,7 @@ class TestChampionGate:
         plain, config = GateConfig(**base), GateConfig(**base, kill_target=block)
 
         def plan(gate_config: GateConfig, previous: Sequence[str]) -> list[GateCell]:
-            return ChampionGate(gate_config, LAYOUTS, ScriptedPlayer({})).plan(previous)
+            return ChampionGate(gate_config, MAPS, ScriptedPlayer({})).plan(previous)
 
         assert plain.kill_target is None
         *cells, last = plan(config, P)
@@ -566,7 +546,7 @@ class TestChampionGate:
         ]
         assert len(dealt) == 448
         assert {s.sudden_death for s in dealt} == {False}
-        assert {s.spikes for s in dealt} == {True, False}
+        assert {s.map_type for s in dealt} == set(MAPS)
         others = [
             s for _, rooms, _ in player.calls[: -len(MAPS)] for r in rooms for s in r
         ]
@@ -584,7 +564,7 @@ class TestChampionGate:
         but not the matches fails."""
         block = {"kills": 3, "rule_based": 0.6, "episodes": 64}
         config = GateConfig(kill_target=block)
-        gate = ChampionGate(config, LAYOUTS, ScriptedPlayer({}))
+        gate = ChampionGate(config, MAPS, ScriptedPlayer({}))
         cells = [c for c in gate.plan(previous) if c.kill_target is not None]
         assert [(c.name, c.opponents, c.threshold, c.episodes) for c in cells] == [
             ("rule-based kill target", ("rule_based",), 0.6, 64),
@@ -637,9 +617,7 @@ class TestDealing:
         assert split_episodes(2, ["a", "b", "c"]) == {"a": 1, "b": 1, "c": 0}
 
     def test_deal_rooms_round_robin(self) -> None:
-        scenarios = [
-            Scenario("default", s, j) for s in (True, False) for j in (True, False)
-        ]
+        scenarios = [Scenario(m, s) for m in ("default", "keep") for s in (True, False)]
         rooms = deal_rooms("default", scenarios, 10, 4, seed=3)
         assert [len(r) for r in rooms] == [3, 3, 2, 2]
         # A pile holds each scenario once: two full piles and two more cards.
@@ -900,7 +878,7 @@ class TestCombinationGate:
         two = {**COMBINATIONS, "generations": 2, "targets": [[0.5, 0.6], [0.3, 0.4]]}
         gate = ChampionGate(
             GateConfig(combinations=two),
-            LAYOUTS,
+            MAPS,
             ScriptedPlayer({}),
         )
         assert [c.opponents for c in gate.plan(P)[1:]] == [
@@ -913,7 +891,7 @@ class TestCombinationGate:
         assert [c.opponents for c in gate.plan(P[:1])[1:]] == [(P[0],), (P[0], P[0])]
         # Champion 0 has nothing to combine: the gate it has without combinations.
         assert gate.plan([]) == ChampionGate(
-            GateConfig(), LAYOUTS, ScriptedPlayer({})
+            GateConfig(), MAPS, ScriptedPlayer({})
         ).plan([])
 
     @pytest.mark.parametrize(

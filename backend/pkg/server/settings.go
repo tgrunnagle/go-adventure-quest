@@ -18,12 +18,6 @@ import (
 const (
 	// FeatureAwards off: the match carries no awards at match_over
 	FeatureAwards = "awards"
-	// FeatureJumpPads off: a pad throws nobody up and raises no jump_pad_used
-	FeatureJumpPads = "jump_pads"
-	// FeatureSpikes off: spikes kill nobody
-	FeatureSpikes = "spikes"
-	// FeatureCrumblingPlatforms off: no platform is set off, so each stays solid
-	FeatureCrumblingPlatforms = "crumbling_platforms"
 )
 
 // optionalFeature is an optional feature, with whether only a match room has it.
@@ -35,9 +29,6 @@ type optionalFeature struct {
 // optionalFeatures are the optional features.
 var optionalFeatures = []optionalFeature{
 	{FeatureAwards, true},
-	{FeatureJumpPads, false},
-	{FeatureSpikes, false},
-	{FeatureCrumblingPlatforms, false},
 }
 
 // validateDisabledFeatures checks the optional features that a request to create a game turns

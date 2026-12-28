@@ -60,7 +60,7 @@ lives. `last_team_standing(2, max_timesteps)`, which the champion gate's 2v2 cel
 win if the other's, a draw if both teams go out in one step. `whole_team` needs `last_standing`, and
 `SteppedVecEnv` refuses it without a teammate. The teammate's kills count towards the win, and never
 set a cause: only the other team's kills and stomps
-decide what killed the agent, so its death on spikes in the step its teammate kills is `other`.
+decide what killed the agent, so its death in the lava in the step its teammate kills is `other`.
 
 **Kill-target matches.** In a **kill-target match** players respawn and the first player to a set
 number of kills wins: `TerminationConfig.kill_target(kills, max_timesteps)`, by default 5 kills
@@ -92,18 +92,18 @@ go of each jump and dash on the next step and presses a move key again when it i
 what decided an episode: in a win the agent's last kill, in a loss its last death, each an `arrow`,
 a `stomp` or, for a death, `other`. When one step reports several kills the step's order is unknown,
 and it counts as a stomp if any of them was one. **Cause `other`** is the cause of a death that no
-opponent is credited with, such as spikes or lava: a step in which the agent's
+opponent is credited with, such as lava: a step in which the agent's
 deaths rise and no opponent's kills do (the environment passes the opponents' new kills as
 `new_opponent_kills`; without them a death is an `arrow` as before). With several opponents, one opponent killing another in the step the agent dies in
 the lava makes that death an `arrow`. The outcome rules do not change: the agent's death is a loss
-whatever its cause, and an opponent death the agent did not cause, as on spikes, is a draw in 1v1. A
+whatever its cause, and an opponent death the agent did not cause, as in the lava, is a draw in 1v1. A
 `trade` is an episode in which the agent and the opponent died in the same step. A one-life trade is
 a loss, by whatever killed the agent.
 
 - **Outcome**: how an episode ended for the agent. `win`: the agent killed the opponent, with an
   arrow or a stomp, or in a free-for-all outlived every opponent. `loss`: the agent died; a step in
   which both players die is a loss, so trading lives is not rewarded. `draw`: the step limit was
-  reached (or, in 1v1, an opponent death the agent did not cause, such as its own arrow, spikes or
+  reached (or, in 1v1, an opponent death the agent did not cause, such as its own arrow or the
   lava). A kill-target match is won, lost or drawn as above. With several lives in any other
   episode, the agent won when it killed more often than it died.
 - **Win rate**: wins divided by completed episodes, draws counted as not won.

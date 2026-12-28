@@ -54,11 +54,11 @@ Both halves get the same seeds, so they play the same scenarios. Each bot plays 
 closed after each map.
 
 **Scoring.** An episode is scored as a live round ([Matches](../backend/matches.md#matches)): it
-goes to the bot alive when the other died, whatever killed it, spikes included. Both dying in one
+goes to the bot alive when the other died, whatever killed it, lava included. Both dying in one
 server step, and the step limit, are draws. The rooms end episodes with
 `TerminationConfig.last_one_standing(1, max_episode_steps)`, which judges all but the trade, and a
 trade (`PolicyEvaluation.trades`) counts as a draw (`survivor_counts`). The champion gate's 1v1
-cells judge differently (a trade is a loss for the agent and an opponent's death on spikes a draw),
+cells judge differently (a trade is a loss for the agent and an opponent's death in the lava a draw),
 which would make the rate depend on which bot is the agent. The harder bot's wins are its wins as
 the agent plus the easier bot's losses as the agent; its rate is its decisive win rate over both
 halves (`PairingResult`).
@@ -116,7 +116,7 @@ a config naming one pairing remeasures only its rate.
 
 `bot model balance --config <balance.yaml> [--registry <r>] [--easy <id>] [--medium <id>] [--hard <id>] [--server <url>] [--report <file>]`
 runs it, with `model gate`'s defaults for `--registry` (`./model_registry`) and `--server`. It loads
-every played champion and reads the maps from the server (`server_layouts`) before any room is
+every played champion and reads the maps from the server (`server_maps`) before any room is
 created, prints the champions, pairings and scenarios, then a line per pairing as it ends, then a
 table (pairing, models, episodes, wins, losses, draws, rate, interval, target, verdict), the
 signals, the recommendation and what to do next: with a recommendation, to change one difficulty

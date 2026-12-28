@@ -101,11 +101,11 @@ class TestSlotNetwork:
                 "players.2.weight": (64, 64),
                 "arrows.0.weight": (64, 11),
                 "arrows.2.weight": (64, 64),
-                "patches.0.weight": (16, 2, 3, 3),
-                "patches.2.weight": (32, 16, 3, 3),
-                "patches.5.weight": (128, 512),
+                "patch.0.weight": (16, 1, 3, 3),
+                "patch.2.weight": (32, 16, 3, 3),
+                "patch.5.weight": (128, 512),
             }
-            # Own features, three players, two arrows, their sum and the patches
+            # Own features, three players, two arrows, their sum and the patch
             assert extractor.features_dim == 26 + 6 * 64 + 128
         for hidden in (policy.mlp_extractor.policy_net, policy.mlp_extractor.value_net):
             assert [m.out_features for m in hidden if hasattr(m, "out_features")] == [
@@ -114,7 +114,7 @@ class TestSlotNetwork:
             ]
 
     def test_refuses_other_observations(self) -> None:
-        with pytest.raises(ValueError, match="416 values"):
+        with pytest.raises(ValueError, match="295 values"):
             PPO(
                 "MlpPolicy",
                 FixedSpacesEnv(observation_size=100),
@@ -132,8 +132,7 @@ def test_sections_follow_the_feature_names() -> None:
         (sections.own, "own."),
         (sections.players, "player."),
         (sections.arrows, "arrow."),
-        (sections.patches[:, 0], "occupancy"),
-        (sections.patches[:, 1], "hazard"),
+        (sections.patch, "occupancy"),
     ):
         assert all(name.startswith(prefix) for name in section.ravel())
     for slots in (sections.players, sections.arrows):

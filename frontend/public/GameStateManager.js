@@ -1,8 +1,6 @@
 import { PlayerGameObject } from './game_objects/PlayerGameObject.js';
 import { BlockGameObject } from './game_objects/BlockGameObject.js';
 import { ArrowGameObject } from './game_objects/ArrowGameObject.js';
-import { JumpPadGameObject, SpikesGameObject, TileGameObject } from './game_objects/TileGameObject.js';
-import { CrumbleGameObject } from './game_objects/CrumbleGameObject.js';
 import { AnimationsManager, createCatchFlash } from './AnimationsManager.js';
 import { BlockLayer } from './BlockLayer.js';
 import { Countdown, GO_STEP } from './Countdown.js';
@@ -13,7 +11,7 @@ import { isDevMode } from './DevMode.js';
 import { Constants } from './Constants.js';
 import { createBurstAnimation, Impact, isReducedMotion } from './KillEffects.js';
 import { KillCalls } from './KillCalls.js';
-import { KillFeed, LAVA_KILLER, SPIKES_KILLER } from './KillFeed.js';
+import { KillFeed, LAVA_KILLER } from './KillFeed.js';
 import { Lava } from './Lava.js';
 import { drawMatchScore, isRoundStart } from './MatchScore.js';
 import { isWinningKill, Replay } from './Replay.js';
@@ -194,15 +192,6 @@ export class GameStateManager {
                                 },
                             );
                             break;
-                        case 'jump_pad':
-                            this.gameObjects[objectId] = new JumpPadGameObject({ ...payload.objectStates[objectId] });
-                            break;
-                        case 'spikes':
-                            this.gameObjects[objectId] = new SpikesGameObject({ ...payload.objectStates[objectId] });
-                            break;
-                        case 'crumble':
-                            this.gameObjects[objectId] = new CrumbleGameObject({ ...payload.objectStates[objectId] });
-                            break;
                         default:
                             console.error('Unknown object type: ' + payload.objectStates[objectId].objectType);
                             return;
@@ -225,8 +214,6 @@ export class GameStateManager {
                 if (objectId === this.currentPlayerObjectId) {
                     this.gameObjects[objectId].setClientState(true, 'isCurrentPlayer');
                 }
-                // What the server's sim clock read when it sent this state
-                this.gameObjects[objectId].setClientState(payload.simTimeMs, 'simTimeMs');
             }, this);
         } else {
             // For full updates with no game objects, reset all objects
@@ -267,9 +254,6 @@ export class GameStateManager {
                         break;
                     case "arrow_caught":
                         this.animationManager.registerAnimation(createCatchFlash(event.data.x, event.data.y));
-                        break;
-                    case "jump_pad_used":
-                        this.handleJumpPadUsed(event.data);
                         break;
                     case "collision":
                         // Where a block stopped a player, a debugging aid
@@ -323,16 +307,8 @@ export class GameStateManager {
         });
     }
 
-    // A pad threw a player up: the pad at (x, y) springs open, and sounds
-    handleJumpPadUsed({ objectID, x, y }) {
-        const pad = Object.values(this.gameObjects).find(gameObject =>
-            gameObject instanceof JumpPadGameObject && gameObject.serverState.x === x && gameObject.serverState.y === y);
-        pad?.throwSomebody(performance.now());
-        this.playSoundOf(objectID, 'jumpPad');
-    }
-
-    // timeMs is when the player died, on the server's sim clock. A death in the lava or in spikes
-    // gives nobody a kill, so it calls out nothing
+    // timeMs is when the player died, on the server's sim clock. A death in the lava gives
+    // nobody a kill, so it calls out nothing
     handlePlayerDied(data, timeMs) {
         const { objectID: victimId, killerID: killerId, cause, x, y } = data;
         const victim = this.gameObjects[victimId];
@@ -341,9 +317,7 @@ export class GameStateManager {
             this.animationManager.registerAnimation(createBurstAnimation(x, y, victim.getPlayerColor()));
         }
 
-        const killer = cause === 'lava' ? LAVA_KILLER
-            : cause === 'spikes' ? SPIKES_KILLER
-                : this.describePlayer(killerId);
+        const killer = cause === 'lava' ? LAVA_KILLER : this.describePlayer(killerId);
         this.killFeed.add(killer, this.describePlayer(victimId), this.killCalls.call(killerId, victimId, timeMs));
         this.playSoundOf(killerId, 'kill');
 
@@ -468,15 +442,7 @@ export class GameStateManager {
 
         // Covers the whole canvas unless shaken (see above), so there is no need to clear it
         const blocks = Object.values(this.gameObjects).filter(gameObject => gameObject instanceof BlockGameObject);
-        // Jump pads and spikes that are off are not drawn, and leave their cells to the backdrop
-        const tiles = Object.values(this.gameObjects)
-            .filter(gameObject => gameObject instanceof TileGameObject && !this.isFeatureOff(gameObject.feature()));
-        const crumbles = Object.values(this.gameObjects).filter(gameObject => gameObject instanceof CrumbleGameObject);
-        const taken = [...tiles.map(tile => tile.cell()), ...crumbles.flatMap(crumble => crumble.cells())];
-        this.blockLayer.render(canvasCtx, blocks, this.canvasSizeX, this.canvasSizeY, taken);
-        // Jump pads, spikes and crumbling platforms, over the blocks and under the players
-        tiles.forEach(tile => tile.drawTile(canvasCtx, timestamp, this.blockLayer.theme ?? undefined));
-        crumbles.forEach(crumble => crumble.drawCrumble(canvasCtx, timestamp, this.blockLayer.theme ?? undefined));
+        this.blockLayer.render(canvasCtx, blocks, this.canvasSizeX, this.canvasSizeY);
 
         Object.values(this.gameObjects).forEach(gameObject => {
             gameObject.render(canvasCtx, timestamp);
@@ -485,11 +451,6 @@ export class GameStateManager {
         this.lava.draw(canvasCtx, timestamp, this.canvasSizeX, this.canvasSizeY);
         this.animationManager.render(canvasCtx, timestamp);
         canvasCtx.restore();
-    }
-
-    // Whether the room's settings turn off an optional feature, named as in disabledFeatures
-    isFeatureOff(name) {
-        return this.settings?.disabledFeatures?.includes(name) ?? false;
     }
 
     drawSpectators(canvasCtx) {

@@ -5,12 +5,9 @@ import './AdvancedOptionsDialog.css';
 export const MAX_ROOM_NAME_LENGTH = 64;
 
 // The optional features a room can turn off, by the names of the server's disabledFeatures,
-// in the order the window lists them. matchOnly ones exist only in a game with rounds
+// in the order the window lists them. They all belong to a game with rounds
 export const OPTIONAL_FEATURES = [
-  { name: 'awards', label: 'Awards', hint: 'Titles at the end of a match', matchOnly: true },
-  { name: 'jump_pads', label: 'Jump pads', matchOnly: false },
-  { name: 'spikes', label: 'Spikes', matchOnly: false },
-  { name: 'crumbling_platforms', label: 'Crumbling platforms', matchOnly: false },
+  { name: 'awards', label: 'Awards', hint: 'Titles at the end of a match' },
 ];
 
 // The choices of the window as they are at first
@@ -22,17 +19,12 @@ export const DEFAULT_OPTIONS = {
   disabledFeatures: [],
 };
 
-// The optional features that are off and apply: in free play none of a match's. The line under
-// the button counts them and the request sends them, so both read them here
-const appliedDisabledFeatures = (options, isMatch) => options.disabledFeatures
-  .filter(name => isMatch || !OPTIONAL_FEATURES.find(feature => feature.name === name)?.matchOnly);
-
 // How many settings differ from their defaults, of those that apply
 export function changedSettings(options, isMatch) {
-  // Free play has no rounds, so neither of these applies in it
-  const changed = ['mapRotation', 'suddenDeath']
-    .filter(key => isMatch && options[key] !== DEFAULT_OPTIONS[key]).length;
-  return changed + appliedDisabledFeatures(options, isMatch).length;
+  // Free play has no rounds, so none of these applies in it
+  if (!isMatch) return 0;
+  const changed = ['mapRotation', 'suddenDeath'].filter(key => options[key] !== DEFAULT_OPTIONS[key]).length;
+  return changed + options.disabledFeatures.length;
 }
 
 // What the line under the button to open the window says
@@ -45,11 +37,11 @@ export const settingsSummary = (options, isMatch) => {
 // The settings of a request to create a game, from the choices. In free play no setting of a
 // match is sent, and with every optional feature on there is no disabledFeatures
 export function requestSettings(options, isMatch) {
-  const disabledFeatures = appliedDisabledFeatures(options, isMatch).sort();
+  const { disabledFeatures } = options;
   return {
     mapRotation: isMatch && options.mapRotation,
     suddenDeath: isMatch && options.suddenDeath,
-    ...(disabledFeatures.length > 0 && { disabledFeatures }),
+    ...(isMatch && disabledFeatures.length > 0 && { disabledFeatures }),
   };
 }
 
@@ -115,24 +107,21 @@ const AdvancedOptionsDialog = ({
       <fieldset className="form-group advanced-features">
         <legend>Features</legend>
         {!isMatch && <p className="hint">Awards are part of a game with rounds</p>}
-        {OPTIONAL_FEATURES.map(({ name, label, hint, matchOnly }) => {
-          const offered = isMatch || !matchOnly;
-          return (
-            <div key={name} className="advanced-feature">
-              <label className="checkbox-label">
-                <input
-                  type="checkbox"
-                  checked={offered && !disabledFeatures.includes(name)}
-                  onChange={(e) => toggleFeature(name, e.target.checked)}
-                  disabled={disabled || !offered}
-                  aria-describedby={hint ? `${name}-hint` : undefined}
-                />
-                {label}
-              </label>
-              {hint && <p id={`${name}-hint`} className="hint">{hint}</p>}
-            </div>
-          );
-        })}
+        {OPTIONAL_FEATURES.map(({ name, label, hint }) => (
+          <div key={name} className="advanced-feature">
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                checked={isMatch && !disabledFeatures.includes(name)}
+                onChange={(e) => toggleFeature(name, e.target.checked)}
+                disabled={disabled || !isMatch}
+                aria-describedby={`${name}-hint`}
+              />
+              {label}
+            </label>
+            <p id={`${name}-hint`} className="hint">{hint}</p>
+          </div>
+        ))}
       </fieldset>
 
       {children}

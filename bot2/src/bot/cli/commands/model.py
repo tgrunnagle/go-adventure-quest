@@ -48,7 +48,7 @@ from bot.training.champion_gate import (
     check_previous,
     load_gate_config,
     load_gate_player,
-    server_layouts,
+    server_maps,
 )
 from bot.training.hiding_test import (
     DEFAULT_EPISODES,
@@ -468,7 +468,7 @@ def evaluate_model(
             "--config",
             "-c",
             help="Training configuration whose room settings the rooms are created "
-            "with (game_config: maps, sudden death, disabled features); "
+            "with (game_config: maps, sudden death); "
             "default: the default map with none of them",
         ),
     ] = None,
@@ -484,7 +484,7 @@ def evaluate_model(
     episode, and kills, deaths and rewards.
 
     --config takes the room settings of a training configuration, so a model is
-    evaluated on the maps, lava and hazards it trained on.
+    evaluated on the maps and lava it trained on.
 
     A registry model plays at the decision interval its metadata records, in
     steps of --ticks-per-step, which must divide it; a checkpoint plays every
@@ -812,8 +812,8 @@ def _set_up_gate(
     except Exception as e:
         raise _gate_error(f"Cannot load the models: {e}") from None
     try:
-        layouts = server_layouts(server_url, SteppedVecEnv)
-        return ChampionGate(config, layouts, player), player
+        maps = server_maps(server_url, SteppedVecEnv)
+        return ChampionGate(config, maps, player), player
     except Exception as e:
         raise _gate_error(f"Cannot set up the gate: {e}") from None
 
@@ -985,8 +985,8 @@ def _set_up_balance(
     except Exception as e:
         raise _balance_error(f"Cannot load the champions: {e}") from None
     try:
-        layouts = server_layouts(server_url, SteppedVecEnv)
-        return BalanceEvaluation(config, layouts, models, player)
+        maps = server_maps(server_url, SteppedVecEnv)
+        return BalanceEvaluation(config, maps, models, player)
     except Exception as e:
         raise _balance_error(f"Cannot set up the balance evaluation: {e}") from None
 
@@ -1144,7 +1144,7 @@ def hiding_test_command(
 
     Examples:
         uv run python -m bot.cli model hiding-test ppo_gen_002 --registry models
-        uv run python -m bot.cli model hiding-test ppo_gen_002 --registry models --group hazards --group lava --report hiding.json
+        uv run python -m bot.cli model hiding-test ppo_gen_002 --registry models --group lava --group terrain --report hiding.json
     """
     if episodes < 1:
         # Checked here because typer's own message leaves out the value.
@@ -1195,8 +1195,8 @@ def _set_up_hiding_test(
     except Exception as e:
         raise _hiding_test_error(f"Cannot load the model: {e}") from None
     try:
-        layouts = server_layouts(server_url, SteppedVecEnv)
-        return HidingTest(config, layouts, model, server_url, SteppedVecEnv)
+        maps = server_maps(server_url, SteppedVecEnv)
+        return HidingTest(config, maps, model, server_url, SteppedVecEnv)
     except Exception as e:
         raise _hiding_test_error(f"Cannot set up the hiding test: {e}") from None
 

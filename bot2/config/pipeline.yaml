@@ -22,7 +22,7 @@
 # gate, seed, budget, rooms per worker, snapshot and checkpoint intervals, evaluation
 # settings and notes are not part of the recipe. A changed network needs a new lineage
 # too (another --out).
-recipe_version: 3
+recipe_version: 4
 
 # The difficulties a run may train (--difficulty names one). decision_steps counts
 # the rooms' 4-tick steps per decision: 4 x decision_steps ticks, at most 50 (1 s).
@@ -51,9 +51,6 @@ seed: 0                      # a run's seed: this + 1000 x i + champion, where i
 # The scenarios every run's rooms and every gate draw (a lineup spec's scenarios).
 scenarios:
   sudden_death: either
-  jump_pads: either
-  spikes: either
-  crumbling_platforms: either
 
 # The champion gate's config without its scenarios (see bot2/README.md, The champion
 # gate); every field optional. These are the defaults, but for kill_target, whose cell a

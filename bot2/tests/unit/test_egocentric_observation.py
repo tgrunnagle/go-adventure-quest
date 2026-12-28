@@ -12,11 +12,9 @@ from bot.controls import Controls, Move, Shoot
 from bot.models import (
     ArrowState,
     BlockState,
-    CrumbleState,
     GameState,
     LavaInfo,
     PlayerState,
-    TileState,
 )
 from bot.models.base import Point
 from bot.observation.egocentric import (
@@ -110,30 +108,6 @@ def make_arrow(
     )
 
 
-def make_tile(tile_id: str, object_type: str, x: float, y: float) -> TileState:
-    return TileState(id=tile_id, objectType=object_type, x=x, y=y, w=20.0, h=20.0)
-
-
-def make_crumble(
-    crumble_id: str,
-    min_x: float,
-    min_y: float,
-    max_x: float,
-    max_y: float,
-    *,
-    goes_ms: int = 0,
-    gone: bool = False,
-) -> CrumbleState:
-    block = make_block(crumble_id, min_x, min_y, max_x, max_y)
-    return CrumbleState(
-        id=crumble_id,
-        objectType="crumble",
-        pts=block.points,
-        gone=gone,
-        goesMs=goes_ms,
-    )
-
-
 def make_state(
     players: list[PlayerState],
     arrows: list[ArrowState] | None = None,
@@ -160,7 +134,6 @@ class Layout:
         self.players = config.own_size
         self.arrows = self.players + config.max_other_players * config.per_player_size
         self.map = self.arrows + config.max_tracked_arrows * config.per_arrow_size
-        self.hazards = self.map + config.map_size
 
     def own(self, obs: np.ndarray, name: str) -> float:
         return float(obs[OWN_FEATURES.index(name)])
@@ -177,15 +150,11 @@ class Layout:
         n = self.config.patch_cells
         return obs[self.map : self.map + n * n].reshape(n, n)
 
-    def hazards_patch(self, obs: np.ndarray) -> np.ndarray:
-        n = self.config.patch_cells
-        return obs[self.hazards : self.hazards + n * n].reshape(n, n)
-
 
 OLD_OWN_SIZE = 24
 OLD_PLAYER_SIZE = 19
 OLD_ARROW_SIZE = 10
-"""The sizes of the sections before hazards, lava and teams."""
+"""The sizes of the sections without lava and teams."""
 
 
 def old_positions(layout: Layout) -> list[int]:
@@ -214,7 +183,7 @@ def enemy_positions(layout: Layout) -> list[int]:
 
 
 def old_view_state() -> GameState:
-    """A state without hazards, lava or teams, whose views OLD_VIEWS records."""
+    """A state without lava or teams, whose views OLD_VIEWS records."""
     a = make_player(
         "A",
         200,
@@ -850,7 +819,7 @@ class TestEgocentricObservationConfig:
             len(OWN_FEATURES)
             + 3 * len(PLAYER_FEATURES)
             + 8 * len(ARROW_FEATURES)
-            + 2 * 11 * 11
+            + 11 * 11
         )
         smaller = EgocentricObservationConfig(
             max_other_players=1,
@@ -858,7 +827,7 @@ class TestEgocentricObservationConfig:
             patch_cells=5,
         )
         assert smaller.total_size == (
-            len(OWN_FEATURES) + len(PLAYER_FEATURES) + 2 * len(ARROW_FEATURES) + 2 * 25
+            len(OWN_FEATURES) + len(PLAYER_FEATURES) + 2 * len(ARROW_FEATURES) + 25
         )
 
     def test_section_sizes(self) -> None:
@@ -1185,7 +1154,6 @@ class TestEgocentricObservation:
         start = layout.players + builder.config.per_player_size
         assert not obs[start : layout.arrows].any()
         assert not obs[layout.arrows : layout.map].any()
-        assert not obs[layout.hazards :].any()
 
     def test_viewpoint_is_symmetric(
         self, builder: EgocentricObservationBuilder
@@ -1220,10 +1188,10 @@ class TestEgocentricObservation:
         )
 
     def test_size_and_bounds(self, builder: EgocentricObservationBuilder) -> None:
-        """AC1.1 (#459): 416 values in [-1, 1] for 1,000 random valid states with
-        hazards, lava and teams, and zeros in every slot that nothing fills."""
+        """AC1.1 (#459): 295 values in [-1, 1] for 1,000 random valid states with
+        lava and teams, and zeros in every slot that nothing fills."""
         config = EgocentricObservationConfig()
-        assert config.total_size == 416
+        assert config.total_size == 295
         layout = Layout(config)
         rng = random.Random(123)  # noqa: S311  seeded test data, not security-sensitive
 
@@ -1282,27 +1250,6 @@ class TestEgocentricObservation:
                         y0 + rng.uniform(1, 300),
                     )
                 )
-            tiles = [
-                make_tile(
-                    f"s{n}-t{i}",
-                    rng.choice(["jump_pad", "spikes"]),
-                    rng.uniform(-40, ROOM),
-                    rng.uniform(-40, ROOM),
-                )
-                for i in range(rng.randint(0, 8))
-            ]
-            crumbles = [
-                make_crumble(
-                    f"s{n}-c{i}",
-                    x0 := rng.uniform(0, ROOM - 120),
-                    y0 := rng.uniform(0, ROOM - 20),
-                    x0 + 120,
-                    y0 + 20,
-                    goes_ms=rng.choice([0, int(now_ms) + 500]),
-                    gone=rng.random() < 0.3,
-                )
-                for i in range(rng.randint(0, 3))
-            ]
             lava = None
             if rng.random() < 0.5:
                 start = now_ms + rng.uniform(-30000, 10000)
@@ -1319,17 +1266,11 @@ class TestEgocentricObservation:
                 players,
                 arrows,
                 blocks,
-                jump_pads={t.id: t for t in tiles if t.object_type == "jump_pad"},
-                spikes={t.id: t for t in tiles if t.object_type == "spikes"},
-                crumbles={c.id: c for c in crumbles},
                 lava=lava,
-                disabled_features=rng.sample(
-                    ["jump_pads", "spikes", "crumbling_platforms"], rng.randint(0, 3)
-                ),
             )
             viewer = rng.choice(players).id
             obs = builder.build(state, viewer, now_ms, previous)
-            assert obs.shape == (416,)
+            assert obs.shape == (295,)
             assert np.isfinite(obs).all()
             assert obs.min() >= -1.0
             assert obs.max() <= 1.0
@@ -1344,7 +1285,7 @@ class TestEgocentricObservation:
     def test_old_features_unchanged(
         self, builder: EgocentricObservationBuilder, layout: Layout, viewer: str
     ) -> None:
-        """AC1.2: without hazards, lava or teams, the old values are where the old features are now, and every new value is 0 but
+        """AC1.2: without lava or teams, the old values are where the old features are now, and every new value is 0 but
         `enemy` (#459 AC1.4), which marks every arrow but the viewer's own."""
         obs = builder.build(
             old_view_state(), viewer, OLD_VIEW_NOW_MS, OLD_VIEW_CONTROLS
@@ -1370,8 +1311,7 @@ class TestEgocentricObservation:
     def test_new_features(
         self, builder: EgocentricObservationBuilder, layout: Layout
     ) -> None:
-        """AC1.3: a teammate, an enemy's arrow, spikes beside the player and lava
-        below set their values."""
+        """AC1.3: a teammate, an enemy's arrow and lava below set their values."""
         me = make_player(
             "me",
             410,
@@ -1384,12 +1324,10 @@ class TestEgocentricObservation:
             make_arrow("theirs", 300, 410, 0.0, 0.0, "enemy"),
             make_arrow("mates", 210, 410, 0.0, 0.0, "mate"),
         ]
-        spikes = make_tile("spikes", "spikes", 450, 400)
         lava = LavaInfo(startMs=0, endMs=1, fromY=640, toY=610)
         state = make_state(
             [me, mate, enemy],
             arrows,
-            spikes={"spikes": spikes},
             lava=lava,
         )
         obs = builder.build(state, "me", 10_000.0)
@@ -1403,12 +1341,6 @@ class TestEgocentricObservation:
         assert layout.arrow(obs, 0, "enemy") == 1.0
         assert layout.arrow(obs, 1, "present") == 1.0
         assert layout.arrow(obs, 1, "enemy") == 0.0
-
-        hazards = layout.hazards_patch(obs)
-        centre = builder.config.patch_cells // 2
-        assert hazards[centre, centre + 1] == 1.0
-        hazards[centre, centre + 1] = 0.0
-        assert not hazards.any()
 
     def test_no_teammate_without_teams(
         self, builder: EgocentricObservationBuilder, layout: Layout
@@ -1442,79 +1374,6 @@ class TestEgocentricObservation:
         obs = builder.build(state, "me", now_ms)
         assert layout.own(obs, "lava_active") == active
         assert layout.own(obs, "lava_rel_y") == pytest.approx(rel_y)
-
-    def test_hazard_patch(
-        self, builder: EgocentricObservationBuilder, layout: Layout
-    ) -> None:
-        """Spikes 1, a jump pad -1, a set-off crumbling platform 0.5; one not set off
-        or gone is 0, and a solid one is in the occupancy patch."""
-        me = make_player("me", 410, 410)
-        state = make_state(
-            [me],
-            jump_pads={"pad": make_tile("pad", "jump_pad", 400, 440)},
-            spikes={"spikes": make_tile("spikes", "spikes", 360, 400)},
-            crumbles={
-                "set-off": make_crumble("set-off", 400, 360, 440, 380, goes_ms=500),
-                "idle": make_crumble("idle", 440, 360, 480, 380),
-                "gone": make_crumble("gone", 360, 360, 400, 380, goes_ms=1, gone=True),
-            },
-        )
-        obs = builder.build(state, "me", 0.0)
-        hazards = layout.hazards_patch(obs)
-        c = builder.config.patch_cells // 2
-        assert hazards[c + 1, c] == -1.0
-        assert hazards[c, c - 1] == 1.0
-        assert hazards[c - 1, c] == 0.5
-        assert hazards[c - 1, c + 1] == 0.0
-        assert hazards[c - 1, c - 1] == 0.0
-        assert np.count_nonzero(hazards) == 3
-
-    def test_disabled_hazards(
-        self, builder: EgocentricObservationBuilder, layout: Layout
-    ) -> None:
-        """AC1.4: a hazard that the settings turn off is 0 in the hazard patch, and a
-        crumbling platform that is set off stays solid in the occupancy patch."""
-        me = make_player("me", 410, 410)
-        crumble = make_crumble("crumble", 400, 440, 440, 460, goes_ms=500)
-        blocks = [make_block("crumble", 400, 440, 440, 460)]
-        pad = make_tile("pad", "jump_pad", 360, 400)
-        spikes = make_tile("spikes", "spikes", 450, 400)
-        c = builder.config.patch_cells // 2
-
-        def view(disabled: list[str]) -> tuple[np.ndarray, np.ndarray]:
-            state = make_state(
-                [me],
-                blocks=blocks,
-                jump_pads={"pad": pad},
-                spikes={"spikes": spikes},
-                crumbles={"crumble": crumble},
-                disabled_features=disabled,
-            )
-            obs = builder.build(state, "me", 0.0)
-            return layout.hazards_patch(obs), layout.patch(obs)
-
-        hazard_patch, occupancy = view([])
-        assert hazard_patch[c, c + 1] == 1.0
-        assert hazard_patch[c, c - 1] == -1.0
-        assert hazard_patch[c + 1, c] == 0.5
-        assert occupancy[c + 1, c] == 1.0
-
-        hazard_patch, _ = view(["spikes"])
-        assert hazard_patch[c, c + 1] == 0.0
-        assert hazard_patch[c, c - 1] == -1.0
-        assert hazard_patch[c + 1, c] == 0.5
-
-        hazard_patch, occupancy = view(["crumbling_platforms"])
-        assert hazard_patch[c + 1, c] == 0.0
-        assert occupancy[c + 1, c] == 1.0
-        assert hazard_patch[c, c + 1] == 1.0
-
-        hazard_patch, _ = view(["jump_pads"])
-        assert hazard_patch[c, c - 1] == 0.0
-
-        hazard_patch, occupancy = view(["jump_pads", "spikes", "crumbling_platforms"])
-        assert not hazard_patch.any()
-        assert occupancy[c + 1, c] == 1.0
 
     def test_previous_controls_encoded(
         self, builder: EgocentricObservationBuilder, layout: Layout

@@ -10,9 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from bot.models.game_objects import (
     ArrowState,
     BlockState,
-    CrumbleState,
     PlayerState,
-    TileState,
 )
 
 
@@ -62,23 +60,6 @@ class MatchUpdate(BaseModel):
     lava: LavaInfo | None = None
 
 
-class RoomSettingsUpdate(BaseModel):
-    """The part of an update's `settings` that bots read.
-
-    `disabledFeatures` is left out when every feature is on.
-    """
-
-    model_config = ConfigDict(populate_by_name=True)
-
-    disabled_features: list[str] = Field(default_factory=list, alias="disabledFeatures")
-
-    @field_validator("disabled_features", mode="before")
-    @classmethod
-    def features_null_to_empty(cls, v: list[str] | None) -> list[str]:
-        """Read null as every feature on."""
-        return v if v is not None else []
-
-
 class GameUpdate(BaseModel):
     """Represents a game state update from WebSocket.
 
@@ -97,8 +78,6 @@ class GameUpdate(BaseModel):
     training_complete: bool = Field(default=False, alias="trainingComplete")
     # Every update of a match room has it; other rooms' have none
     match: MatchUpdate | None = None
-    # Full updates of rooms that are not training rooms have them
-    settings: RoomSettingsUpdate | None = None
 
     @field_validator("events", mode="before")
     @classmethod
@@ -118,10 +97,7 @@ class GameState(BaseModel):
     clock. It is None for a state built without it, as the stepped training
     environment's are.
 
-    `jump_pads`, `spikes` and `crumbles` hold those objects by ID. A crumbling
-    platform that is not gone is in `blocks` too. `lava` is the lava of sudden death
-    while a round has it, and `disabled_features` names the optional features that the
-    room's settings turn off.
+    `lava` is the lava of sudden death while a round has it.
     """
 
     model_config = ConfigDict(populate_by_name=True)
@@ -129,11 +105,7 @@ class GameState(BaseModel):
     players: dict[str, PlayerState] = Field(default_factory=dict)
     arrows: dict[str, ArrowState] = Field(default_factory=dict)
     blocks: dict[str, BlockState] = Field(default_factory=dict)
-    jump_pads: dict[str, TileState] = Field(default_factory=dict)
-    spikes: dict[str, TileState] = Field(default_factory=dict)
-    crumbles: dict[str, CrumbleState] = Field(default_factory=dict)
     lava: LavaInfo | None = Field(default=None)
-    disabled_features: list[str] = Field(default_factory=list)
     canvas_size_x: int = Field(default=800)
     canvas_size_y: int = Field(default=800)
     is_game_over: bool = Field(default=False)
@@ -143,10 +115,6 @@ class GameState(BaseModel):
     OBJECT_TYPE_PLAYER: ClassVar[str] = "player"
     OBJECT_TYPE_ARROW: ClassVar[str] = "arrow"
     OBJECT_TYPE_BLOCK: ClassVar[str] = "block"
-    OBJECT_TYPE_JUMP_PAD: ClassVar[str] = "jump_pad"
-    OBJECT_TYPE_SPIKES: ClassVar[str] = "spikes"
-    # A crumbling platform: a block while it is there, and nothing while it is gone
-    OBJECT_TYPE_CRUMBLE: ClassVar[str] = "crumble"
 
     @classmethod
     def from_update(
@@ -167,35 +135,20 @@ class GameState(BaseModel):
         Returns:
             A new GameState with parsed and typed objects.
 
-        The lava is that of the update, which leaves it out when there is none. The
-        disabled features are those of the update's settings, or the existing state's
-        when the update has no settings.
+        The lava is that of the update, which leaves it out when there is none.
         """
         # Start with existing state or empty collections
         if existing_state and not update.full_update:
             players = dict(existing_state.players)
             arrows = dict(existing_state.arrows)
             blocks = dict(existing_state.blocks)
-            jump_pads = dict(existing_state.jump_pads)
-            spikes = dict(existing_state.spikes)
-            crumbles = dict(existing_state.crumbles)
             canvas_size_x = existing_state.canvas_size_x
             canvas_size_y = existing_state.canvas_size_y
         else:
             players = {}
             arrows = {}
             blocks = {}
-            jump_pads = {}
-            spikes = {}
-            crumbles = {}
-        collections: tuple[dict[str, Any], ...] = (
-            players,
-            arrows,
-            blocks,
-            jump_pads,
-            spikes,
-            crumbles,
-        )
+        collections: tuple[dict[str, Any], ...] = (players, arrows, blocks)
 
         # Process object states
         for object_id, state in update.object_states.items():
@@ -212,33 +165,12 @@ class GameState(BaseModel):
                 arrows[object_id] = ArrowState.model_validate(state)
             elif object_type == cls.OBJECT_TYPE_BLOCK:
                 blocks[object_id] = BlockState.model_validate(state)
-            elif object_type == cls.OBJECT_TYPE_CRUMBLE:
-                crumbles[object_id] = CrumbleState.model_validate(state)
-                if state.get("gone"):
-                    blocks.pop(object_id, None)
-                else:
-                    blocks[object_id] = BlockState.model_validate(state)
-            elif object_type == cls.OBJECT_TYPE_JUMP_PAD:
-                jump_pads[object_id] = TileState.model_validate(state)
-            elif object_type == cls.OBJECT_TYPE_SPIKES:
-                spikes[object_id] = TileState.model_validate(state)
-
-        if update.settings is not None:
-            disabled_features = list(update.settings.disabled_features)
-        elif existing_state is not None:
-            disabled_features = list(existing_state.disabled_features)
-        else:
-            disabled_features = []
 
         return cls(
             players=players,
             arrows=arrows,
             blocks=blocks,
-            jump_pads=jump_pads,
-            spikes=spikes,
-            crumbles=crumbles,
             lava=update.match.lava if update.match is not None else None,
-            disabled_features=disabled_features,
             canvas_size_x=canvas_size_x,
             canvas_size_y=canvas_size_y,
             is_game_over=update.training_complete,

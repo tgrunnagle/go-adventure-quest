@@ -81,19 +81,18 @@ settings", or "n settings changed" ("1 setting changed"), counting each setting 
 its default and applies: in free play none of the settings of a match counts (`settingsSummary()`).
 The fields below are in the window.
 
-**Optional features** are the checkboxes Awards, Jump pads, Spikes and Crumbling platforms, under
-"Features". "Start Game" sends the unticked ones as `disabledFeatures`, sorted, such as `["awards",
-"spikes"]`, and leaves it out when every one is ticked. Awards belong to a match: in free play their
-checkbox is unticked, disabled and not sent, and comes back with its choice when rounds are chosen
-again, as map rotation does. `requestSettings()` builds this part of the request, the same way for
-every setting in the window.
+**Optional features** are checkboxes under "Features", of which there is one, Awards. "Start Game"
+sends the unticked ones as `disabledFeatures`, such as `["awards"]`, and leaves it out when every
+one is ticked. Awards belong to a match: in free play their checkbox is unticked, disabled and not
+sent, and comes back with its choice when rounds are chosen again, as map rotation does.
+`requestSettings()` builds this part of the request, the same way for every setting in the window.
 
 **New map every round** is a checkbox, ticked at first, sent as `mapRotation` (see
 [backend/matches.md](../backend/matches.md#matches)). Free play has no rounds, so there it is off
 and disabled, and sent as `false`; the choice comes back with the rounds. While it is ticked a hint
 below the map says that this is the map of the first round. The browser tests untick it unless a
 test asks for rotation (`fillCreateForm()` in `test/e2e/game.js`, which opens the window to set map
-rotation, sudden death and the features), since they rely on their map.
+rotation and sudden death), since they rely on their map.
 
 **Sudden death** makes lava rise after 40 s of each round, as its hint says. It is sent as
 `suddenDeath`, and is not ticked at first. In free play it is off, disabled and sent as `false`, and

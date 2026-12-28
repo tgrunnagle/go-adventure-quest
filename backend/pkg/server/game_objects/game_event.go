@@ -12,7 +12,6 @@ const (
 	EventPlayerDirection    EventType = "player_direction"
 	EventPlayerDied         EventType = "player_died"
 	EventArrowCaught        EventType = "arrow_caught"
-	EventJumpPadUsed        EventType = "jump_pad_used"
 	EventGameTick           EventType = "game_tick"
 	EventObjectCreated      EventType = "object_created"
 	EventObjectDestroyed    EventType = "object_destroyed"

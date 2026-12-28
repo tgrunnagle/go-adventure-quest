@@ -13,11 +13,11 @@ from typing import Any
 from bot.models.scenarios import Scenario
 from bot.training.champion_gate import CellPlayer, GateConfig, GateKillTarget
 from bot.training.policy_rollout import PolicyEvaluation
-from tests.unit.fake_training_server import LAYOUTS
+from tests.unit.fake_training_server import MAPS
 
 GATE_EPISODES = 64
 """The episodes of every opponent cell of `small_gate`: enough that a side of a
-hazard switch, which counts only the Foundry's half of them, can pass at 0.50."""
+switch, which counts half of them, can pass at 0.50."""
 
 
 def small_gate(**overrides: Any) -> dict[str, Any]:
@@ -36,9 +36,9 @@ def small_gate(**overrides: Any) -> dict[str, Any]:
     return {"episodes": episodes, "num_envs": 2, **overrides}
 
 
-def gate_layouts() -> dict[str, list[str]]:
+def gate_maps() -> list[str]:
     """The fake server's maps, for the gate."""
-    return {m: list(rows) for m, rows in LAYOUTS.items()}
+    return list(MAPS)
 
 
 def scripted_evaluation(rooms: list[list[Scenario]], win: bool) -> PolicyEvaluation:

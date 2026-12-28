@@ -7,7 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from bot.models import RoomSettings
-from bot.models.room_settings import ROOM_SETTING_FIELDS, STEPPED_ROOM_FEATURES
+from bot.models.room_settings import ROOM_SETTING_FIELDS
 from bot.training.lineups.spec import LineupSpec
 from bot.training.orchestrator_config import TrainingGameConfig
 
@@ -24,15 +24,15 @@ class TestRoomSettingsMaps:
         assert RoomSettings(map_type="keep").maps == ("keep",)
 
     def test_maps_round_robin_over_rooms(self) -> None:
-        settings = RoomSettings(map_types=["foundry", "default", "keep"])
+        settings = RoomSettings(map_types=["hourglass", "default", "keep"])
         assert [settings.map_for(i) for i in range(7)] == [
-            "foundry",
+            "hourglass",
             "default",
             "keep",
-            "foundry",
+            "hourglass",
             "default",
             "keep",
-            "foundry",
+            "hourglass",
         ]
 
 
@@ -41,30 +41,27 @@ class TestRoomSettingsCreateFields:
 
     def test_defaults_add_nothing(self) -> None:
         assert RoomSettings().create_fields() == {}
-        assert RoomSettings(map_types=["foundry"]).create_fields() == {}
+        assert RoomSettings(map_types=["hourglass"]).create_fields() == {}
 
     def test_every_setting(self) -> None:
         settings = RoomSettings(
             sudden_death=True,
             lava_delay_sec=0,
-            disabled_features=["spikes", "jump_pads"],
         )
         assert settings.create_fields() == {
             "suddenDeath": True,
             "lavaDelaySec": 0,
-            "disabledFeatures": ["spikes", "jump_pads"],
         }
 
     def test_describe(self) -> None:
         assert RoomSettings().describe() == "maps default"
         settings = RoomSettings(
-            map_types=["foundry", "default"],
+            map_types=["hourglass", "default"],
             sudden_death=True,
             lava_delay_sec=10,
-            disabled_features=["spikes"],
         )
         assert settings.describe() == (
-            "maps foundry, default; sudden death after 10 s; off: spikes"
+            "maps hourglass, default; sudden death after 10 s"
         )
 
 
@@ -75,7 +72,7 @@ class TestRoomSettingsValidation:
         ("values", "field", "message"),
         [
             (
-                {"map_type": "keep", "map_types": ["foundry"]},
+                {"map_type": "keep", "map_types": ["hourglass"]},
                 "map_type and map_types",
                 "set one of them",
             ),
@@ -92,16 +89,6 @@ class TestRoomSettingsValidation:
                 "lava_delay_sec",
                 "less than or equal to 60",
             ),
-            (
-                {"disabled_features": ["awards"]},
-                "disabled_features",
-                "'awards' is not a feature of a stepped room",
-            ),
-            (
-                {"disabled_features": ["spikes", "spikes"]},
-                "disabled_features",
-                "spikes listed more than once",
-            ),
             ({"unknown": 1}, "unknown", "Extra inputs are not permitted"),
         ],
     )
@@ -116,7 +103,6 @@ class TestRoomSettingsValidation:
         [
             {"sudden_death": True, "lava_delay_sec": 0},
             {"sudden_death": True, "lava_delay_sec": 60},
-            {"disabled_features": list(STEPPED_ROOM_FEATURES)},
         ],
     )
     def test_accepted(self, values: dict[str, Any]) -> None:
@@ -124,10 +110,9 @@ class TestRoomSettingsValidation:
 
     def test_round_trip(self) -> None:
         settings = RoomSettings(
-            map_types=["foundry", "default"],
+            map_types=["hourglass", "default"],
             sudden_death=True,
             lava_delay_sec=0,
-            disabled_features=["crumbling_platforms"],
         )
         assert RoomSettings.model_validate(settings.model_dump()) == settings
 

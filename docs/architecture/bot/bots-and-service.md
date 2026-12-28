@@ -32,8 +32,7 @@ connection is not opened again.
 update whose `seq` is lower than that of the last full one it applied to its cached state, so a late
 one cannot bring back the blocks of a map the room has left in a [match with map
 rotation](../backend/matches.md#matches). It still passes the message to its handlers, which read
-the cached state. Other updates apply whatever their `seq`: they carry no blocks, only the
-[crumbling platforms](actions-and-observation.md#game-state-modelsgame_statepy) that changed. A new
+the cached state. Other updates apply whatever their `seq`: they carry no blocks. A new
 connection starts the order again.
 
 **Key methods:** `connect()`, `create_game()`, `join_game()`, `get_game_state()`,

@@ -9,8 +9,7 @@ type MapInfo struct {
 	CanvasSizeY int    `json:"canvas_size_y"`
 	// Theme is the art the client draws the map with: a key of ROOM_THEMES in frontend/public/RoomThemes.js
 	Theme string `json:"theme"`
-	// Layout is what the room shows, a row of cells per string: 'B' for a block, 'J' for a jump pad,
-	// 'S' for spikes, 'C' for a cell of a crumbling platform and '.' for open space
+	// Layout is what the room shows, a row of cells per string: 'B' for a block and '.' for open space
 	Layout []string `json:"layout"`
 }
 
@@ -121,7 +120,7 @@ type TrainingStepRoomResult struct {
 	// SimTimeMs is the room's manual clock in milliseconds. It only increases; a
 	// reset does not rewind it.
 	SimTimeMs *int64 `json:"simTimeMs,omitempty"`
-	// ObjectStates holds the states of the players, arrows and crumbling platforms, plus the blocks, jump pads and spikes on a reset step
+	// ObjectStates holds the states of the players and arrows, plus the blocks on a reset step
 	ObjectStates map[string]map[string]interface{} `json:"objectStates,omitempty"`
 	// Lava is how the lava rises after the room's last reset, while it has sudden death. Left
 	// out otherwise

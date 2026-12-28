@@ -73,8 +73,8 @@ snapshots as self-play does. The learner, snapshots, generations and the opponen
   and every evaluation are created with) or `scenarios` (a
   [`ScenarioSpec`](gym.md#stepped-vector-environment-gymstepped_envpy) block, which every worker's
   rooms and every evaluation draw from a deck, a room taking a new card every `scenario_episodes`,
-  default 20, of its episodes; refused together with `map_type`, `map_types`,
-  `sudden_death` and `disabled_features`, while `lava_delay_sec` applies to every scenario with
+  default 20, of its episodes; refused together with `map_type`, `map_types`
+  and `sudden_death`, while `lava_delay_sec` applies to every scenario with
   sudden death; `scenario_episodes` without
   `scenarios` is refused), decision steps (default 1; the learner decides every `decision_steps`
   server steps of the rooms' 4 ticks, at most 12, and every step count of the spec but
@@ -102,8 +102,8 @@ snapshots as self-play does. The learner, snapshots, generations and the opponen
   `ticks_per_step`, `network` with `--init-model-id`, and a stop step not above the starting model's
   steps (0 for a new network). The PPO settings it leaves out are the starting model's, or for a new
   network `PPOConfig`'s defaults.
-- **Scenario**, **switch** and **scenario deck**: a map plus room settings (sudden death
-  and each of the three hazards on or off), one of those four on/off settings, and the
+- **Scenario**, **switch** and **scenario deck**: a map plus sudden death on or off, that
+  on/off setting, and the
   scenarios a run allows dealt in a shuffled order that gives each map an equal share; see Scenarios
   under [Stepped vector environment](gym.md#stepped-vector-environment-gymstepped_envpy).
 - **Lineup trainer**: `LineupTrainer`, the multi-process trainer that runs a spec.
@@ -200,7 +200,7 @@ replaces the snapshot evaluations: the learner is gated as the registry's next g
 number is chosen when the gate starts, so nothing else may register in the run's registry
 meanwhile), at the
 spec's decision interval in rooms of the gate's `ticks_per_step`, each previous champion at its own,
-the rooms reading the maps' layouts from the server once when the run starts (`server_layouts`). The
+the maps read from the server once when the run starts (`server_maps`). The
 snapshot is registered only once the gate has finished, whether it passed or failed. Its
 `evaluations` are the gate's opponent cells that ran, in order (one per cell, `num_opponents` its
 seats; a 2v2 cell's has `teammate` `itself` and counts the whole team's results, and a kill-target

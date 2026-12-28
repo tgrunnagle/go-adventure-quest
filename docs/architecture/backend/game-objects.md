@@ -16,8 +16,7 @@
 > `backend/pkg/server/game_objects/`),
 > [`backend/pkg/server/constants/constants.go`](../../../backend/pkg/server/constants/constants.go)
 >
-> **Related**: [Arrows](arrows.md), [Blocks, jump pads, spikes and crumbling
-> platforms](blocks-and-hazards.md), [Physics](physics.md)
+> **Related**: [Arrows](arrows.md), [Blocks](blocks.md), [Physics](physics.md)
 
 ## Game Objects
 
@@ -31,9 +30,8 @@ All game entities implement this interface.
 | `BaseGameObject` struct | [base_game_object.go](../../../backend/pkg/server/game_objects/base_game_object.go) |
 | `GameObjectHandleEventResult` | [base_game_object.go](../../../backend/pkg/server/game_objects/base_game_object.go) |
 
-Every object's state also has `id` and `objectType` (`player`, `arrow`, `block`, `jump_pad`,
-`spikes` or `crumble`), which `BaseGameObject.GetState()` adds. Clients create the object that an
-`objectType` names.
+Every object's state also has `id` and `objectType` (`player`, `arrow` or `block`), which
+`BaseGameObject.GetState()` adds. Clients create the object that an `objectType` names.
 
 ### Player
 
@@ -58,17 +56,16 @@ Every object's state also has `id` and `objectType` (`player`, `arrow`, `block`,
   [GameRoom](rooms.md#gameroom), Spawn locations).
 - Death: an arrow in flight shot by another player kills on contact, unless the player catches it
   (see Catching below). So do a stomp (see Stomp below), the [lava](matches.md#matches) of a match
-  with sudden death and [spikes](blocks-and-hazards.md#jump-pad-and-spikes), which cannot be caught.
-  A player dies at most once per tick: the first arrow that touches it, in the order the arrows
-  entered the room, gets the kill, and the player takes no further part in that tick, also when it
-  respawned at once. Other arrows that touch it fly on.
+  with sudden death, which cannot be caught. A player dies at most once per tick: the first arrow
+  that touches it, in the order the arrows entered the room, gets the kill, and the player takes no
+  further part in that tick, also when it respawned at once. Other arrows that touch it fly on.
 - Bounding shape: Circle (radius `rad`, 20 px), for arrows, stomps, pickups and blocks alike.
   Players pass through each other, except for a stomp
 - **Harm**: one check says whether a player can harm another (`CanHarm()` in
   [teams.go](../../../backend/pkg/server/game_objects/teams.go)): always, unless the two are
   [teammates](matches.md#matches). Arrows and stomps ask it. An arrow flies through the shooter's
-  teammates, which cannot catch it either, and a teammate does not stomp. Spikes and the lava kill
-  everyone. Without teams everybody can harm everybody else
+  teammates, which cannot catch it either, and a teammate does not stomp. The lava kills everyone.
+  Without teams everybody can harm everybody else
 
 **Moving:** the server tracks which of W, A, S and D each player holds, and nothing about other
 keys.
@@ -77,9 +74,8 @@ keys.
   a held key sets `dx` again (a wall may have zeroed it) but does not make it the last pressed.
 - **Air move**: a jump (W) or a dash (SPACE). A player has `PlayerMaxJumps` (2) of them until it
   next touches ground. `jc` counts them. Touching ground resets it to 0 at once, also during a dash,
-  so a dash along the ground followed by a jump leaves one. A stomp and the throw of a [jump
-  pad](blocks-and-hazards.md#jump-pad-and-spikes), which can catch a player in the air, reset it
-  too. A wall jump sets it to 1 (see below).
+  so a dash along the ground followed by a jump leaves one. A stomp, which happens in the air,
+  resets it too. A wall jump sets it to 1 (see below).
 - **Dash**: a short burst at a fixed velocity with no gravity: 30 m/s for 0.15 s
   (`PlayerDashDurationSec`), so 90 px. SPACE starts one if the player has an air move left and no
   dash cooldown is active; otherwise the press is dropped. Its release does nothing.
@@ -209,8 +205,8 @@ anything. Times are on the room's sim clock.
 `llut` (the time of its last position update), `dir`, `rad` (radius in px: 20), `h` (health, always
 100: a hit kills, and there is no damage), `dead`, `sht` (shooting), `shts` (shooting start time,
 sim ms), `shcd` (end of the current or last shot cooldown, sim ms, same unit as `shts`), `ac` (arrow
-count), `jc` (jump count: the air moves used; touching ground, a stomp or a jump pad's throw resets
-it to 0 and a wall jump sets it to 1), `dsh` (dashing, worked out at the time of the read), `dcd`
-(dash cooldown end, sim ms, same unit as `shcd`), `cth` (catch window open, worked out at the time
-of the read), `ccd` (catch cooldown end, sim ms, same unit as `shcd`), `team` (the player's
-[team](matches.md#matches), 1 or 2, only in a match room or a stepped room with teams)
+count), `jc` (jump count: the air moves used; touching ground or a stomp resets it to 0 and a wall
+jump sets it to 1), `dsh` (dashing, worked out at the time of the read), `dcd` (dash cooldown end,
+sim ms, same unit as `shcd`), `cth` (catch window open, worked out at the time of the read), `ccd`
+(catch cooldown end, sim ms, same unit as `shcd`), `team` (the player's [team](matches.md#matches),
+1 or 2, only in a match room or a stepped room with teams)

@@ -68,7 +68,7 @@ from bot.training.champion_gate import (
     GateConfig,
     GateKillTarget,
     GateResult,
-    server_layouts,
+    server_maps,
 )
 from bot.training.imitation import ImitationPPO
 from bot.training.lineups.numpy_policy import PolicyWeights, export_weights
@@ -371,7 +371,7 @@ class LineupTrainer:
         context: Any | None = None,
         stop_file: str | Path | None = None,
         gate_player_factory: GatePlayerFactory | None = None,
-        gate_layouts: Callable[[], dict[str, list[str]]] | None = None,
+        gate_maps: Callable[[], list[str]] | None = None,
     ) -> None:
         """Set up a run; nothing starts until `run`.
 
@@ -397,8 +397,8 @@ class LineupTrainer:
                 None)
             gate_player_factory: Builds each snapshot gate's cell player (the
                 gate's rooms on the last server if None)
-            gate_layouts: Each map's layout, for the gate (read from
-                the last server if None)
+            gate_maps: The maps the gate's server has (read from the last
+                server if None)
 
         Raises:
             CommittedRegistryError: If the registry is `bot2/models/`
@@ -433,8 +433,8 @@ class LineupTrainer:
         self._gate_player_factory = gate_player_factory or env_gate_player_factory(
             server_urls[-1]
         )
-        self._gate_layouts = gate_layouts or (lambda: server_layouts(server_urls[-1]))
-        self._layouts: dict[str, list[str]] = {}
+        self._gate_maps = gate_maps or (lambda: server_maps(server_urls[-1]))
+        self._server_maps: list[str] = []
 
         self.latest: str | None = self._init_model_id
         self.start_steps = 0
@@ -557,7 +557,7 @@ class LineupTrainer:
         if self.spec.gate is not None:
             # Before any worker starts, so a server that cannot be read costs
             # nothing.
-            self._layouts = self._gate_layouts()
+            self._server_maps = self._gate_maps()
         self._out_dir.mkdir(parents=True, exist_ok=True)
 
         env = LineupVecEnv(self._worker_configs(policies, pool), self._context)
@@ -1018,7 +1018,7 @@ class LineupTrainer:
             )
             self._check_gate_stop(model_id)
 
-        gate = ChampionGate(config, self._layouts, play)
+        gate = ChampionGate(config, self._server_maps, play)
         result = gate.run(model_id, gate_spec.previous, on_cell=on_cell)
         return result, played
 

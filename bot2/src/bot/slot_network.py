@@ -3,7 +3,7 @@ weights.
 
 `SlotExtractor` is a features extractor for SB3's `MlpPolicy`. One encoder per kind of
 slot (players, arrows) reads every slot of its kind, and a small convolution reads the
-two map patches. The policy's own hidden layers follow it. `NetworkConfig.kind` `slots`
+map patch. The policy's own hidden layers follow it. `NetworkConfig.kind` `slots`
 builds it, one for the actor and one for the critic.
 
 `bot.training.lineups.numpy_policy` runs the same function in numpy; change both
@@ -31,7 +31,7 @@ PATCH_CHANNELS = (16, 32)
 PATCH_KERNEL = 3
 PATCH_STRIDES = (1, 2)
 PATCH_UNITS = 128
-"""The convolutions over the map patches (without padding), and the layer after."""
+"""The convolutions over the map patch (without padding), and the layer after."""
 
 
 def _encoder(slot_size: int) -> nn.Sequential:
@@ -54,7 +54,7 @@ class SlotExtractor(BaseFeaturesExtractor):
 
     Its features are the own state, the players' encodings in order, those of the
     `ORDERED_ARROWS` nearest arrows in order, the sum over all arrows, and the map
-    patches' layer.
+    patch's layer.
     """
 
     def __init__(self, observation_space: spaces.Box) -> None:
@@ -80,8 +80,8 @@ class SlotExtractor(BaseFeaturesExtractor):
         for stride in PATCH_STRIDES:
             side = (side - PATCH_KERNEL) // stride + 1
         first, second = PATCH_CHANNELS
-        self.patches = nn.Sequential(
-            nn.Conv2d(2, first, PATCH_KERNEL, PATCH_STRIDES[0]),
+        self.patch = nn.Sequential(
+            nn.Conv2d(1, first, PATCH_KERNEL, PATCH_STRIDES[0]),
             nn.ReLU(),
             nn.Conv2d(first, second, PATCH_KERNEL, PATCH_STRIDES[1]),
             nn.ReLU(),
@@ -99,7 +99,7 @@ class SlotExtractor(BaseFeaturesExtractor):
                 _encode(self.players, sections.players).flatten(1),
                 arrows[:, :ORDERED_ARROWS].flatten(1),
                 arrows.sum(dim=1),
-                self.patches(sections.patches),
+                self.patch(sections.patch),
             ],
             dim=1,
         )

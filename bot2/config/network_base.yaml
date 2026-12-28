@@ -61,9 +61,6 @@ max_episode_steps: 750
 
 scenarios:
   sudden_death: either         # off in the kill-target rooms
-  jump_pads: either
-  spikes: either
-  crumbling_platforms: either
 scenario_episodes: 20
 
 snapshot_interval: 5000000     # each plays 200 matches against the rule-based bot

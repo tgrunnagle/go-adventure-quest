@@ -336,9 +336,7 @@ var shippedMaps = []struct {
 	file       string
 	wantBlocks int
 }{
-	{file: "cloud_castle.json", wantBlocks: 2},
 	{file: "default.json", wantBlocks: 1},
-	{file: "foundry.json", wantBlocks: 9},
 	{file: "hourglass.json", wantBlocks: 18},
 	{file: "keep.json", wantBlocks: 12},
 	{file: "sky_islands.json", wantBlocks: 9},
@@ -460,8 +458,7 @@ func TestCreateMapFromFile_ShippedMaps_SpawnsAreClearAndAboveGround(t *testing.T
 
 // A player leaving one edge of the view reappears at the opposite one, and a block on an edge is
 // solid past it up to the wrap line. A block on only one of two opposite edges would stop that
-// wrap and leave a ledge out of sight, and a crumbling platform on an edge, which does not reach
-// past it, would leave a way around the wall it is part of.
+// wrap and leave a ledge out of sight.
 func TestShippedLayouts_OppositeEdgesMatch(t *testing.T) {
 	t.Parallel()
 
@@ -491,9 +488,6 @@ func TestShippedLayouts_OppositeEdgesMatch(t *testing.T) {
 			check := func(x, y, oppositeX, oppositeY int) {
 				t.Helper()
 				cell, opposite := rows[y][x], rows[oppositeY][oppositeX]
-				if cell == cellCrumble || opposite == cellCrumble {
-					t.Errorf("a crumbling platform is on an edge at column %d or %d of row %d or %d", x, oppositeX, y, oppositeY)
-				}
 				if (cell == cellBlock) != (opposite == cellBlock) {
 					t.Errorf("column %d of row %d and column %d of row %d are on opposite edges, but only one is a block",
 						x, y, oppositeX, oppositeY)
@@ -666,9 +660,6 @@ func TestViewLayout_ShippedMaps_MatchesLayoutFile(t *testing.T) {
 					if want := grid[y][x]; (row[x] == 'B') != want {
 						t.Errorf("cell (%d, %d) = %q, want block %v", x, y, row[x], want)
 					}
-					if want := layoutChar(t, md.LayoutFile, x, y); (want == 'J' || want == 'S' || want == 'C') && row[x] != want {
-						t.Errorf("cell (%d, %d) = %q, want %q", x, y, row[x], want)
-					}
 				}
 			}
 		})
@@ -702,75 +693,11 @@ func TestViewLayout_OriginAndSize_CropsAndPads(t *testing.T) {
 	}
 }
 
-// layoutChar returns the character of a cell of a layout file in this package's meta directory,
-// or '.' past the end of its row.
-func layoutChar(t *testing.T, layoutFile string, x, y int) byte {
-	t.Helper()
-	data, err := os.ReadFile(filepath.Join("meta", layoutFile)) //nolint:gosec // G304: test helper; callers pass layout files from this package's meta directory
-	if err != nil {
-		t.Fatal(err)
-	}
-	rows := layoutRows(string(data))
-	if y >= len(rows) || x >= len(rows[y]) {
-		return '.'
-	}
-	return rows[y][x]
-}
-
-// tilesOf returns the jump pads and spikes of a map, in build order, as the x, y, w and h of
-// their states, by object type.
-func tilesOf(m *BaseMap) map[string][][4]float64 {
-	tiles := map[string][][4]float64{}
-	for _, obj := range m.GetOrderedObjects() {
-		objectType := obj.GetObjectType()
-		if objectType != constants.ObjectTypeJumpPad && objectType != constants.ObjectTypeSpikes {
-			continue
-		}
-		state := obj.GetState()
-		tiles[objectType] = append(tiles[objectType], [4]float64{
-			state[constants.StateX].(float64), state[constants.StateY].(float64),
-			state[constants.StateWidth].(float64), state[constants.StateHeight].(float64),
-		})
-	}
-	return tiles
-}
-
-// Each 'J' is a jump pad and each 'S' spikes, a cell of its own, not solid, after the blocks
-func TestCreateMapFromFile_PadsAndSpikes_OneObjectPerCell(t *testing.T) {
-	t.Parallel()
-
-	m := loadMap(t, writeMap(t, layout("J.S.", ".JSS", "BBBB")))
-
-	want := map[string][][4]float64{
-		constants.ObjectTypeJumpPad: {{0, 0, 20, 20}, {20, 20, 20, 20}},
-		constants.ObjectTypeSpikes:  {{40, 0, 20, 20}, {40, 20, 20, 20}, {60, 20, 20, 20}},
-	}
-	if got := tilesOf(m); !reflect.DeepEqual(got, want) {
-		t.Errorf("tiles %v, want %v", got, want)
-	}
-	objects := m.GetOrderedObjects()
-	if len(objects) != 6 || objects[0].GetObjectType() != constants.ObjectTypeBlock {
-		t.Fatalf("got %d objects, the first a %s, want the block first and then 5 tiles", len(objects), objects[0].GetObjectType())
-	}
-	for _, obj := range objects[1:] {
-		if solid, exists := obj.GetProperty(game_objects.GameObjectPropertyIsSolid); exists && solid.(bool) {
-			t.Errorf("a %s is solid", obj.GetObjectType())
-		}
-		if events := obj.GetEventTypes(); len(events) != 0 {
-			t.Errorf("a %s handles %v, want no events: it never changes", obj.GetObjectType(), events)
-		}
-	}
-	if got := len(blockPoints(t, m)); got != 1 {
-		t.Errorf("got %d blocks, want 1: pads and spikes are not blocks", got)
-	}
-}
-
-// The view of a layout has its pads, spikes and crumbling platforms, and any other character is
-// open space
-func TestViewLayout_PadsAndSpikes_Kept(t *testing.T) {
+// Any character of a layout that is not a block is open space in its view
+func TestViewLayout_OtherCharacters_OpenSpace(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "layout.txt"), []byte(layout("J.S?C", "BBxBC")), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "layout.txt"), []byte(layout("x.B?C", "BBxBC")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	meta, err := metaDir()
@@ -786,14 +713,13 @@ func TestViewLayout_PadsAndSpikes_Kept(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"J.S.C", "BB.BC"}; !reflect.DeepEqual(rows, want) {
+	if want := []string{"..B..", "BB.B."}; !reflect.DeepEqual(rows, want) {
 		t.Errorf("got %q, want %q", rows, want)
 	}
 }
 
-// A player that falls straight down from a spawn location lands on a block, and touches neither
-// a jump pad nor spikes on the way: the room's first moments would throw or kill it.
-func TestCreateMapFromFile_ShippedMaps_FallFromSpawnMissesPadsAndSpikes(t *testing.T) {
+// A player that falls straight down from a spawn location lands on a block.
+func TestCreateMapFromFile_ShippedMaps_FallFromSpawnLandsOnBlock(t *testing.T) {
 	t.Parallel()
 
 	maps, err := GetAllMapsMetadata()
@@ -818,104 +744,8 @@ func TestCreateMapFromFile_ShippedMaps_FallFromSpawnMissesPadsAndSpikes(t *testi
 				}
 				if math.IsInf(landY, 1) {
 					t.Errorf("nothing under spawn (%v,%v)", spawn.X, spawn.Y)
-					continue
-				}
-				// The player's circle sweeps a column from the spawn down to where it rests
-				for objectType, tiles := range tilesOf(m) {
-					for _, tile := range tiles {
-						apartX := math.Max(tile[0]-spawn.X, spawn.X-(tile[0]+tile[2]))
-						if apartX < constants.PlayerRadius && tile[1]+tile[3] > spawn.Y-constants.PlayerRadius && tile[1] < landY {
-							t.Errorf("a player falling from spawn (%v,%v) to y=%v passes the %s at (%v,%v)",
-								spawn.X, spawn.Y, landY, objectType, tile[0], tile[1])
-						}
-					}
 				}
 			}
 		})
 	}
-}
-
-// crumblesOf returns the crumbling platforms of a map, in build order, as their pts.
-func crumblesOf(m *BaseMap) [][]*geo.Point {
-	var crumbles [][]*geo.Point
-	for _, obj := range m.GetOrderedObjects() {
-		if obj.GetObjectType() == constants.ObjectTypeCrumble {
-			points, _ := obj.GetStateValue(constants.StatePoints)
-			crumbles = append(crumbles, points.([]*geo.Point))
-		}
-	}
-	return crumbles
-}
-
-func TestCreateMapFromFile_CrumblingPlatforms(t *testing.T) {
-	t.Parallel()
-
-	t.Run("each run of C in a row is one solid platform, after the blocks and tiles", func(t *testing.T) {
-		t.Parallel()
-		m := loadMap(t, writeMap(t, layout("CCCC.CCCCC", "..J.CCCC..", "BBBBBBBBBB")))
-		want := [][]*geo.Point{
-			{{X: 0, Y: 0}, {X: 80, Y: 0}, {X: 80, Y: 20}, {X: 0, Y: 20}},
-			{{X: 100, Y: 0}, {X: 200, Y: 0}, {X: 200, Y: 20}, {X: 100, Y: 20}},
-			{{X: 80, Y: 20}, {X: 160, Y: 20}, {X: 160, Y: 40}, {X: 80, Y: 40}},
-		}
-		if got := crumblesOf(m); !reflect.DeepEqual(got, want) {
-			t.Errorf("crumbling platforms %v, want %v", got, want)
-		}
-		objects := m.GetOrderedObjects()
-		var types []string
-		for _, obj := range objects {
-			types = append(types, obj.GetObjectType())
-		}
-		wantTypes := []string{constants.ObjectTypeBlock, constants.ObjectTypeJumpPad,
-			constants.ObjectTypeCrumble, constants.ObjectTypeCrumble, constants.ObjectTypeCrumble}
-		if !reflect.DeepEqual(types, wantTypes) {
-			t.Errorf("objects %v, want %v", types, wantTypes)
-		}
-		for _, obj := range objects[2:] {
-			if solid, exists := obj.GetProperty(game_objects.GameObjectPropertyIsSolid); !exists || !solid.(bool) {
-				t.Error("a crumbling platform is not solid")
-			}
-			state := obj.GetState()
-			if state[constants.StateGone] != false || state[constants.StateGoesMs] != int64(0) {
-				t.Errorf("a new crumbling platform has %v, want it in place and not set off", state)
-			}
-		}
-	})
-
-	t.Run("a run of 3 cells is refused", func(t *testing.T) {
-		t.Parallel()
-		for _, rows := range [][]string{{"CCC.", "BBBB"}, {"CCCC.CCC", "BBBBBBBB"}, {"....", ".C..", "BBBB"}} {
-			if _, err := CreateMapFromFile(writeMap(t, layout(rows...))); err == nil {
-				t.Errorf("layout %q loads, want an error", rows)
-			}
-		}
-	})
-
-	t.Run("no shipped map has a spawn location straight above one", func(t *testing.T) {
-		t.Parallel()
-		maps, err := GetAllMapsMetadata()
-		if err != nil {
-			t.Fatal(err)
-		}
-		found := 0
-		for _, md := range maps {
-			m, err := CreateMap(md.MapType)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, points := range crumblesOf(m) {
-				found++
-				topLeft, bottomRight := points[0], points[2]
-				for _, spawn := range m.GetRespawnLocations() {
-					// The column a player's circle sweeps as it falls from the spawn
-					if topLeft.X < spawn.X+constants.PlayerRadius && bottomRight.X > spawn.X-constants.PlayerRadius && topLeft.Y >= spawn.Y {
-						t.Errorf("map %q: spawn (%v,%v) is above the crumbling platform %s", md.MapName, spawn.X, spawn.Y, formatPoints(points))
-					}
-				}
-			}
-		}
-		if found == 0 {
-			t.Error("no shipped map has a crumbling platform")
-		}
-	})
 }

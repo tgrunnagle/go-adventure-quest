@@ -113,8 +113,7 @@ decision; no default changes with it. The episode's time limit is
 `game_config.max_game_duration_sec` of sim time (`max_episode_steps`, 750 server steps with the
 defaults, at any `decision_steps`); the stepped environment also reads `game_config`'s room settings
 (see [Room settings](gym.md#stepped-vector-environment-gymstepped_envpy): `map_type` or `map_types`,
-`sudden_death`, `lava_delay_sec`,
-`disabled_features`; refused naming the field when they break a rule), for training and every
+`sudden_death` and `lava_delay_sec`; refused naming the field when they break a rule), for training and every
 evaluation, and `disable_respawn_timer`. `to_dict` leaves the room settings at their defaults out. A
 config that sets `tick_multiplier` or `max_kills` (not fields of `TrainingGameConfig`) is
 rejected. `opponent` is the stage trained against (`stationary`, `rule_based` or
@@ -144,7 +143,7 @@ self-play.
   through its kind's encoder (players, arrows; two ReLU layers of 64), whose output is
   multiplied by the slot's `present`, so an empty slot adds nothing. The three players' encodings are
   kept in order, the two nearest arrows' too, and all eight arrows' are summed.
-  The two map patches go through 3 × 3 convolutions of 16 and 32 channels without padding, the second
+  The map patch goes through 3 × 3 convolutions of 16 and 32 channels without padding, the second
   with stride 2, then a layer of 128. The own features join them unencoded. The activation is ReLU
   throughout: any other, the default `tanh` included, is refused.
 

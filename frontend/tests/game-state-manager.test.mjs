@@ -269,3 +269,22 @@ test('an old full update keeps the theme', () => {
     assert.equal(manager.blockLayer.theme, 'castle');
     assert.deepEqual(heldIds(manager), ['b2'], 'the blocks of the old map do not come back');
 });
+
+test('the settings of the newest full update count, and an older one or another update changes nothing', () => {
+    const manager = new GameStateManager();
+    const update = (seq, fullUpdate, settings) => manager.handleGameStateUpdate({
+        seq, fullUpdate, settings, objectStates: { p1: player('p1') },
+    });
+    const settings = { roundsToWin: 3, disabledFeatures: ['awards'] };
+    update(2, true, settings);
+    assert.deepEqual(manager.settings, settings);
+    update(1, true, undefined);
+    assert.deepEqual(manager.settings, settings, 'an older full update');
+    update(3, false, undefined);
+    assert.deepEqual(manager.settings, settings, 'an update that is not full');
+    update(4, true, undefined);
+    assert.equal(manager.settings, null, 'a newer full update without settings');
+    update(5, true, settings);
+    manager.reset();
+    assert.equal(manager.settings, null, 'the next room may have other settings');
+});

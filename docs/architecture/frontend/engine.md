@@ -124,8 +124,7 @@ Manages game object instances, processes server updates, and renders to canvas.
 - `settings` - The room's settings from the newest full update (see
   [backend/websocket.md](../backend/websocket.md#websocket-protocol)), null without any, as in a
   training room. A full update without `settings` sets it to null, one older than the last full
-  update applied and an update that is not full leave it as it is, and `reset()` clears it.
-  `isFeatureOff(name)` tells whether it turns an optional feature off
+  update applied and an update that is not full leave it as it is, and `reset()` clears it
 - `pendingSettings` - The settings that wait for the next round, from the newest full update, kept
   as `settings` is, and null while nothing waits
 - `countdown` - Countdown instance, the countdown of the last round that started (see [Match
@@ -162,7 +161,7 @@ Manages game object instances, processes server updates, and renders to canvas.
 | `render()` | Draws the world or a replay, then the overlays and the reticle. Also plays the sounds that are due of a full charge, of a bow, catch or dash that is ready again, of a catch window that opens or misses, and of a countdown (`playTimedSounds()`) |
 | `renderWorldOrReplay()` | Draws the replay of a winning kill, or the world, which it keeps as a picture in a match |
 | `renderWorld()` | Draws the world, or the picture held during a hit-pause |
-| `drawWorld()` | Draws the cached backdrop and blocks, then objects, the lava and animations, all moved by the shake. Jump pads with `jump_pads` off and spikes with `spikes` off in `settings` are not drawn, and their cells are not taken, so the backdrop and its decorations show there. A crumbling platform is drawn as always, as with `crumbling_platforms` off it stays solid |
+| `drawWorld()` | Draws the cached backdrop and blocks, then objects, the lava and animations, all moved by the shake. |
 | `handleMouseMove()` | Stores the pointer position and lets the mouse aim |
 | `handlePadAim()` | Lets the controller aim, at an angle or at the aim the player has |
 | `endPadAim()` | Lets the mouse aim again, called by `aimWithMouse()` when the mouse moves or a button of it is pressed |
@@ -182,19 +181,19 @@ of updates](protocol.md#order-of-updates)).
 1. For `fullUpdate`: Remove objects not in payload, except those that an `object_destroyed` event of
    the same message names, which step 6 removes
 2. Create new `GameObject` instances by `objectType`
-3. Update existing objects with `setServerState()`, and play the sounds of the change. Each object
-   in the payload records the message's `simTimeMs` (read by `CrumbleGameObject.goesInMs()`), and
-   the current player's `isCurrentPlayer`. An update without `objectStates` instead clears all
-   running animations (`AnimationsManager.reset()`), and when it is full removes every object
+3. Update existing objects with `setServerState()`, and play the sounds of the change. The
+   current player's object records `isCurrentPlayer`. An update without `objectStates` instead
+   clears all running animations (`AnimationsManager.reset()`), and when it is full removes every
+   object
 4. For `fullUpdate`, unless it is older than the last full update applied: set the block layer's
    theme from `mapTheme` (`BlockLayer.setTheme()`, see [Blocks and
    backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)), and take `settings` and
    `pendingSettings`, each null when the update leaves it out
 5. Record the message's `seq` (`recordUpdateOrder()`)
-6. Process events: object_created, object_destroyed, player_died, arrow_caught, jump_pad_used
-   (`handleJumpPadUsed()`), collision (drawn only with `DEV_MODE` on). One that names an object the
-   client does not hold is ignored, except that a kill of an unknown player still gets its line,
-   sound, shake and hit-pause, and a catch by an unknown player its flash
+6. Process events: object_created, object_destroyed, player_died, arrow_caught, collision (drawn
+   only with `DEV_MODE` on). One that names an object the client does not hold is ignored, except
+   that a kill of an unknown player still gets its line, sound, shake and hit-pause, and a catch by
+   an unknown player its flash
 7. Store training info for overlay, how the match stands for the score and the countdown, which can
    end or start a replay
 
@@ -300,7 +299,5 @@ Game timing and rendering constants:
 - Kill feed settings (`KILL_FEED_*`, `DOUBLE_KILL_MS`)
 - Team and hint text (`TEAM_*`, `HINT_FONT`, `PAUSE_HINT`, `PAUSED_STATUS`) and the crown
   (`CROWN_*`)
-- Jump pads and spikes (`JUMP_PAD_*`, `SPIKES_*`): how long a pad stays open, plain colours
-- Crumbling platforms (`CRUMBLE_*`): colours, crack, shake
 - Plain reticle settings (`RETICLE_*`): size, line and outline widths, colours
 - Replay settings (`REPLAY_*`): times, speed, pictures per second, the label

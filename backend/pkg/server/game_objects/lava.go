@@ -9,8 +9,8 @@ const deathCauseLava = "lava"
 // below its surface, at surfaceY, and each that has wrapped across the lower edge of the room at or
 // after roseAt, when the lava began to rise. That wrap happens inside the player's own move, which
 // can end at the top of the room. It returns the players it changed and the events that raises. The
-// room calls it after ResolveStomps and ResolveSpikes, so that a player who dies otherwise in the
-// tick does not die in the lava.
+// room calls it after ResolveStomps, so that a player who dies otherwise in the tick does not die
+// in the lava.
 func ResolveLava(roomID string, roomObjects []GameObject, surfaceY float64, roseAt time.Time) ([]*PlayerGameObject, []*GameEvent) {
 	var changed []*PlayerGameObject
 	var events []*GameEvent

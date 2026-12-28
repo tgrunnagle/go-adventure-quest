@@ -17,12 +17,10 @@ come at any time (`changeSettings()` in [settings.go](../../../backend/pkg/serve
 change that would disturb a round waits for the next one; the rest is in effect at once
 (`applySettings()`). Each feature reads the settings in effect at its own check, so:
 - **At once**: in free play, and in a match room in `waiting` or `paused`, a change is in effect
-  when it is accepted, and drops any pending settings. A jump pad or spikes turned off act no more
-  from the next tick. A crumbling platform already set off or gone when `crumbling_platforms` is
-  turned off still goes and comes back; only new set-offs stop.
+  when it is accepted, and drops any pending settings.
 - **At the next round**: in a match room in `countdown`, `playing`, `round_over` or `match_over` a
   change becomes the pending settings, and the settings in effect stay as they are until the next
-  round, so nothing about the round on changes: not its lava, its hazards or the awards at its end.
+  round, so nothing about the round on changes: neither its lava nor the awards at its end.
   `applyPendingSettings()` puts them in effect at the next round, before `startRound()` and before
   `endMatchOver()` starts a new match (where `startMatch()` fills the teams and clears the wins) or
   enters `waiting`, so they hold in every step of the round's start. A pause keeps them, and the

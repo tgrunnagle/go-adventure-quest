@@ -45,16 +45,6 @@ export const SOUNDS = {
         { wave: 'sine', from: 190, to: 70, sec: 0.18, gain: 0.8 },
         { noise: 'lowpass', from: 1200, to: 300, sec: 0.08, gain: 0.5 },
     ],
-    // Stone that breaks up and falls away: a crash and a low rumble
-    crumble: [
-        { noise: 'lowpass', from: 2400, to: 200, sec: 0.5, gain: 0.8 },
-        { wave: 'triangle', from: 140, to: 50, sec: 0.4, gain: 0.5, at: 0.05 },
-    ],
-    // A spring that throws somebody up: a long, rising boing and a metal clank
-    jumpPad: [
-        { wave: 'triangle', from: 160, to: 720, sec: 0.3, gain: 0.6 },
-        { wave: 'square', from: 1200, to: 600, sec: 0.06, gain: 0.2 },
-    ],
     // Two quick, high blips
     pickup: [
         { wave: 'square', from: 660, to: 660, sec: 0.07, gain: 0.2 },

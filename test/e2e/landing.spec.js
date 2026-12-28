@@ -176,15 +176,15 @@ async function openNamedCreateForm(page) {
 
 test('a feature turned off and cancelled, by the button or by Escape, is in neither the line nor the request', async ({ page }) => {
   await openNamedCreateForm(page);
-  const spikes = advancedOptions(page).getByLabel('Spikes', { exact: true });
+  const awards = advancedOptions(page).getByLabel('Awards', { exact: true });
   await openAdvancedOptions(page);
-  await spikes.uncheck();
+  await awards.uncheck();
   await cancelAdvancedOptions(page);
   await expect(advancedSummary(page)).toHaveText('Default settings');
 
   await openAdvancedOptions(page);
-  await expect(spikes).toBeChecked();
-  await spikes.uncheck();
+  await expect(awards).toBeChecked();
+  await awards.uncheck();
   await page.keyboard.press('Escape');
   await expect(advancedOptions(page)).toHaveCount(0);
   await expect(advancedSummary(page)).toHaveText('Default settings');
@@ -193,20 +193,20 @@ test('a feature turned off and cancelled, by the button or by Escape, is in neit
 
 test('toggles a feature, cancels, reopens, toggles and presses OK, and the line and the request have it', async ({ page }) => {
   await openNamedCreateForm(page);
-  const spikes = advancedOptions(page).getByLabel('Spikes', { exact: true });
+  const awards = advancedOptions(page).getByLabel('Awards', { exact: true });
   await openAdvancedOptions(page);
-  await spikes.uncheck();
+  await awards.uncheck();
   await cancelAdvancedOptions(page);
   await expect(advancedSummary(page)).toHaveText('Default settings');
 
   await openAdvancedOptions(page);
-  await expect(spikes).toBeChecked();
-  await spikes.uncheck();
+  await expect(awards).toBeChecked();
+  await awards.uncheck();
   await applyAdvancedOptions(page);
   await expect(advancedSummary(page)).toHaveText('1 setting changed');
   // The window opens again with the choices in effect
   await openAdvancedOptions(page);
-  await expect(spikes).not.toBeChecked();
+  await expect(awards).not.toBeChecked();
   await cancelAdvancedOptions(page);
-  expect(await startedRequest(page)).toEqual({ ...DEFAULT_REQUEST, disabledFeatures: ['spikes'] });
+  expect(await startedRequest(page)).toEqual({ ...DEFAULT_REQUEST, disabledFeatures: ['awards'] });
 });

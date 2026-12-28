@@ -428,9 +428,6 @@ func TestHandleTrainingStep_Reset_ReturnsFullInitialState(t *testing.T) {
 			break
 		}
 	}
-
-	// Nor a jump pad or spikes, but every crumbling platform, which can change on any step
-	assertNonResetStepOnFoundry(t, s)
 }
 
 func TestHandleTrainingStep_UnencodableState_ErrorNotEmptyBody(t *testing.T) {
@@ -944,7 +941,7 @@ func TestCleanupInactiveRooms_SteppedRoom_UsesLastStepTime(t *testing.T) {
 func TestHandleTrainingStep_SuccessPath_NoPerStepLogs(t *testing.T) {
 	// Not parallel: it captures the process-wide logger.
 	s := newSteppedServer(t)
-	pairs := []steppedPair{newSteppedPair(t, s, nil), newSteppedPair(t, s, nil), newFoundryHazardPair(t, s)}
+	pairs := []steppedPair{newSteppedPair(t, s, nil), newSteppedPair(t, s, nil), newLavaPair(t, s)}
 
 	var buf bytes.Buffer
 	var mu sync.Mutex
@@ -953,13 +950,13 @@ func TestHandleTrainingStep_SuccessPath_NoPerStepLogs(t *testing.T) {
 	t.Cleanup(func() { log.SetOutput(previous) })
 
 	const steps = 50
-	hazards := len(pairs) - 1
+	withLava := len(pairs) - 1
 	var sawLava bool
 	for n := range steps {
 		entries := make([]TrainingStepRoomRequest, len(pairs))
 		for i, p := range pairs {
-			// The room with hazards is reset once only, so that the lava has time to rise
-			if n%10 == 0 && (i != hazards || n == 0) {
+			// The room with lava is reset once only, so that the lava has time to rise
+			if n%10 == 0 && (i != withLava || n == 0) {
 				entries[i] = TrainingStepRoomRequest{RoomID: p.room.ID, PlayerToken: p.firstToken, Reset: true}
 				continue
 			}
@@ -967,10 +964,10 @@ func TestHandleTrainingStep_SuccessPath_NoPerStepLogs(t *testing.T) {
 			entries[i] = p.entry(map[string][]types.BotAction{p.firstID: first, p.secondID: second})
 		}
 		results := mustStep(t, s, 4, entries...)
-		sawLava = sawLava || results[hazards].Lava != nil
+		sawLava = sawLava || results[withLava].Lava != nil
 	}
 	if !sawLava {
-		t.Error("the room with hazards showed no lava")
+		t.Error("the room with sudden death showed no lava")
 	}
 
 	mu.Lock()
@@ -999,13 +996,13 @@ func TestHandleTrainingStep_SuccessPath_NoPerStepLogs(t *testing.T) {
 	}
 }
 
-// newFoundryHazardPair is a stepped pair on the Foundry whose steps carry everything a step result
-// can: the lava rises 2 s after each reset, and the crumbling platform is in every result.
-func newFoundryHazardPair(t *testing.T, s *Server) steppedPair {
+// newLavaPair is a stepped pair whose steps carry everything a step result can: the lava rises 2 s
+// after each reset.
+func newLavaPair(t *testing.T, s *Server) steppedPair {
 	t.Helper()
 	lavaDelaySec := 2
 	created := createSteppedRoomWith(t, s, CreateGameHTTPRequest{
-		MapType: "foundry", SuddenDeath: true, LavaDelaySec: &lavaDelaySec,
+		SuddenDeath: true, LavaDelaySec: &lavaDelaySec,
 	})
 	joined := joinRoom(t, s, created, "second", false)
 	return steppedPair{
