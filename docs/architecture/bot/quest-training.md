@@ -99,7 +99,8 @@ also in the step in which the last hero dies. It is **drawn** at the step limit.
 
 ## The party
 
-The run's `opponent` says who the heroes are: `scripted_hero`, or `stationary` for heroes that stand still.
+The run's `opponent` says who the heroes are: `scripted_hero`, or `stationary` for heroes that stand still. `stationary` is the
+default, as for the archery, so a config or `bot model evaluate` has to name the scripted party.
 
 A `ScriptedHero` walks to the nearest living enemy, around a wall if one is in the way, and strikes in reach.
 It steps aside from a wind-up that would hit it: out of the reach of a sweep, and to the side of the way of a
@@ -113,7 +114,8 @@ The heroes decide every server step, and the learner every `decision_steps` step
 
 [quest.yaml](../../../bot2/config/quest.yaml) is a full run with all three kinds. `game: quest` and
 `enemy_kinds` are fields of `OrchestratorConfig`, and of `ModelMetadata`, so a model remembers its kinds. A
-config that names no map plays the arena (`OrchestratorConfig.room_settings`).
+config that names no map plays the arena (`OrchestratorConfig.room_settings`). It can name the larger map
+`vale`, whose walls bot2 reads as far as its blocks go.
 
 A registry can hold models of both games; each is loaded and evaluated with its own game
 ([space checks](registry.md#model-registry-trainingregistry)). `bot model evaluate <id> --opponent

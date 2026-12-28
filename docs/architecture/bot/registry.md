@@ -87,8 +87,9 @@ the index replaces the file whole.
 **Games.** `ModelMetadata.game` is the game a model plays, `archery` or `quest`; metadata written before it
 existed is of the archery. `ModelMetadata.enemy_kinds` lists the kinds of enemies that a model of the
 [quest](quest-training.md) learned to play, and is `None` for the archery. One registry can hold models of
-both. A caller that needs one game passes it (`get_sb3_model(game=)`, `FrozenPolicies(game=)`, archery by
-default), and a model of the other is refused with a `ModelGameMismatchError` that names both. The opponent
+both. A caller that needs one game passes it, and a model of the other is refused:
+`get_sb3_model(game=)` takes a model of any game by default, `FrozenPolicies(game=)` one of the archery.
+The refusal is a `ModelGameMismatchError` that names both. The opponent
 pool leaves out models of the quest. `bot model show` prints the game, and `bot model list` has a `Game`
 column when the registry holds a model of the quest.
 

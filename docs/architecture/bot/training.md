@@ -34,7 +34,7 @@ metrics logger and the registry. `train()` is a coroutine, so its CLI callers aw
 that loop. Logging, checkpoints and evaluation run as an SB3 callback:
 
 - **Episodes**: each completed episode's `infos[i]["episode"]` (return, length, kills, deaths,
-  outcome, cause, trade, catches, shots, dashes and arrow pickups) is logged once to
+  outcome, cause, trade, catches, shots, dashes and arrow pickups; for the quest also damage) is logged once to
   `MetricsLogger` as `EpisodeMetrics`, with `win` true for a `win` outcome and one of
   `win_by_arrow`, `win_by_stomp`, `loss_by_arrow`, `loss_by_stomp` and `loss_by_other` true unless
   it was a draw or a free-for-all won without a kill. Nothing is written per env step.
@@ -119,7 +119,8 @@ config that sets `tick_multiplier` or `max_kills` (not fields of `TrainingGameCo
 rejected. `opponent` is the stage trained against (`stationary`, `rule_based` or
 `rule_based_varied`) or `self_play`; see Opponents for the stage each is evaluated against.
 `opponent_model_id` names one registry model to train against instead, and cannot be combined with
-`self_play`. `checkpoint_dir` is unset by default: the CLI then keeps checkpoints in the run
+`self_play`. `game: quest` trains enemies of the quest, of the kinds in `enemy_kinds`, with opponents of its
+own: see [Training enemies of the quest](quest-training.md). `checkpoint_dir` is unset by default: the CLI then keeps checkpoints in the run
 directory, and an orchestrator built without the CLI uses `./checkpoints`
 (`resolved_checkpoint_dir`). `init_model_id` names the registry model whose weights a new run starts
 from, with any opponent (unset: a new network; see [Main
@@ -189,7 +190,7 @@ metadata's `evaluations` (the second under that model's ID) and in the metrics f
 comes from the `rule_based` evaluation, so it compares across generations. `opponent_model_id`
 records the pool's latest model when the snapshot was taken.
 
-**The pool is the registry.** It holds every SB3 model whose observation size and `action_dims`
+**The pool is the registry.** It holds every SB3 model of the archery whose observation size and `action_dims`
 match the learner's, and whose `decision_ticks` is a multiple of the run's `ticks_per_step`, so that
 it can play at its own interval; a model left out is logged once. Each drawn model plays at its own
 interval (see [Model opponent](#opponents)); a snapshot plays at the run's,

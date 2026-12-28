@@ -101,7 +101,9 @@ What a charge or a bolt touches at its start but moves away from is not in its w
 
 ## The scripted enemies
 
-`think()` runs each tick for an enemy that is not in an attack:
+`think()` runs each tick for an enemy that does not follow inputs (see [Controlled
+enemies](#controlled-enemies)). In an attack it only notes whether the enemy still sees its target.
+Otherwise:
 
 - It picks the nearest living hero within 260 px (`SightPx`) that no wall hides, and that is within
   520 px of its own home (`LeashPx`). One that is struck from out of sight turns on who did it.
