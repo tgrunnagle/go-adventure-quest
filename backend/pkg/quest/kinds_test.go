@@ -52,6 +52,19 @@ func TestKinds_DataFile(t *testing.T) {
 		t.Errorf("%d enemies and a charge of %v px, want 3 and 225", len(enemies), Brute.Attack.ChargePx())
 	}
 
+	// An enemy may attack from as far away as its bolt or charge goes
+	for _, tt := range []struct{ old, new string }{
+		{`"startPx": 220`, `"startPx": 400`}, {`"startPx": 200`, `"startPx": 225`},
+	} {
+		changed := strings.Replace(string(kindsFile), tt.old, tt.new, 1)
+		if changed == string(kindsFile) {
+			t.Fatalf("%s is not in the file", tt.old)
+		}
+		if _, _, err := parseKinds([]byte(changed)); err != nil {
+			t.Errorf("%s: %v", tt.new, err)
+		}
+	}
+
 	for _, tt := range []struct {
 		name, old, new string
 		want           []string
