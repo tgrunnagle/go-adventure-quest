@@ -11,9 +11,9 @@ from stable_baselines3 import PPO
 
 from bot.bots import BaseBot, NeuralNetBot, NeuralNetBotConfig, NeuralNetBotRunner
 from bot.client import GameClient
-from bot.controls import CONTROL_DIMS, Controls, Move, Shoot, map_controls
+from bot.game.controls import CONTROL_DIMS, Controls, Move, Shoot, map_controls
+from bot.game.observation.egocentric import OWN_FEATURES, EgocentricObservationBuilder
 from bot.models import DEFAULT_TICKS_PER_STEP, TICK_MS, GameState, PlayerState
-from bot.observation.egocentric import OWN_FEATURES, EgocentricObservationBuilder
 from bot.training.orchestrator_config import OrchestratorConfig
 
 STEP_MS = TICK_MS * DEFAULT_TICKS_PER_STEP

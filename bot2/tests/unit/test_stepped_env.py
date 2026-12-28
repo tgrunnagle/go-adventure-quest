@@ -11,8 +11,16 @@ import numpy as np
 import pytest
 
 from bot.bots.base_bot import BotAction, KeyboardKey
-from bot.controls import CONTROL_DIMS, Controls, Move, Shoot
-from bot.gym.reward import RewardConfig
+from bot.game.archery import bot_action_to_json
+from bot.game.controls import CONTROL_DIMS, Controls, Move, Shoot
+from bot.game.observation.egocentric import (
+    ARROW_FEATURES,
+    OWN_FEATURES,
+    EgocentricObservationBuilder,
+    EgocentricObservationConfig,
+)
+from bot.game.reward import RewardConfig
+from bot.game.termination import TerminationConfig
 from bot.gym.stepped_env import (
     TRAINING_STEP_API_FLAG,
     RoomStepError,
@@ -21,22 +29,14 @@ from bot.gym.stepped_env import (
     SteppedVecEnv,
     TrainingStepAPIDisabledError,
     _CoalescingStream,
-    bot_action_to_json,
     derive_seed,
 )
-from bot.gym.termination import TerminationConfig
 from bot.models import GameState, PlayerState, RoomSettings
 from bot.models.scenarios import (
     Scenario,
     ScenarioDeck,
     ScenarioSpec,
     build_scenarios,
-)
-from bot.observation.egocentric import (
-    ARROW_FEATURES,
-    OWN_FEATURES,
-    EgocentricObservationBuilder,
-    EgocentricObservationConfig,
 )
 from bot.training.lineups.spec import LineupSpec
 from bot.training.orchestrator_config import OrchestratorConfig

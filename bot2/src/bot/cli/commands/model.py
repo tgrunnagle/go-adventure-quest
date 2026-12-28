@@ -20,11 +20,11 @@ from bot.cli.utils.output import (
     print_success,
 )
 from bot.client.http_client import DEFAULT_HTTP_URL
+from bot.game.observation.input_groups import INPUT_GROUPS
+from bot.game.termination import TerminationConfig
 from bot.gym.opponents import OPPONENT_STAGES, Opponent, make_opponent
 from bot.gym.stepped_env import SteppedVecEnv
-from bot.gym.termination import TerminationConfig
 from bot.models import DEFAULT_TICKS_PER_STEP, MAX_TICKS_PER_STEP, TICK_MS, RoomSettings
-from bot.observation.input_groups import INPUT_GROUPS
 from bot.training.balance import (
     BalanceConfig,
     BalanceConfigError,

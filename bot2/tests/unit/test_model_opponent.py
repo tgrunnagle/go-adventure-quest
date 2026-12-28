@@ -11,19 +11,19 @@ from stable_baselines3 import PPO
 
 from bot.bots import RuleBasedBotConfig
 from bot.bots.base_bot import BotAction
-from bot.controls import (
+from bot.game.archery import bot_action_to_json
+from bot.game.controls import (
     CONTROL_DIMS,
     Controls,
     Move,
     controls_in_effect,
     map_controls,
 )
+from bot.game.observation.egocentric import OWN_FEATURES, EgocentricObservationBuilder
 from bot.gym import SteppedVecEnv, TerminationConfig
 from bot.gym.model_opponent import ModelOpponent
 from bot.gym.opponents import RuleBasedOpponent
-from bot.gym.stepped_env import bot_action_to_json
 from bot.models import ArrowState, GameState, PlayerState
-from bot.observation.egocentric import OWN_FEATURES, EgocentricObservationBuilder
 from bot.training.opponent_pool import FrozenPolicies
 from bot.training.registry import ModelRegistry
 from tests.unit.fake_training_server import FakeTrainingServer, player_state

@@ -3,17 +3,17 @@
 > **Covers**: The controls (actions), the data models (constants, game objects, game state, API and
 > WebSocket models), and the egocentric observation.
 >
-> **Code**: [`controls.py`](../../../bot2/src/bot/controls.py),
+> **Code**: [`controls.py`](../../../bot2/src/bot/game/controls.py),
 > [`teams.py`](../../../bot2/src/bot/teams.py), [`geometry.py`](../../../bot2/src/bot/geometry.py),
 > [`bot2/src/bot/models/`](../../../bot2/src/bot/models/),
-> [`bot2/src/bot/observation/`](../../../bot2/src/bot/observation/)
+> [`bot2/src/bot/game/observation/`](../../../bot2/src/bot/game/observation/)
 >
 > **Related**: [Gym environment and reward](gym.md), [Termination](termination.md), [Game client, bots and Bot
 > Service](bots-and-service.md), [Game objects: the player](../backend/game-objects.md),
 > [Arrows](../backend/arrows.md),
 > [Maps](../backend/maps.md), [WebSocket protocol](../backend/websocket.md)
 
-## Actions (`controls.py`)
+## Actions (`game/controls.py`)
 
 **Controls** are what a player is holding this step: move (none, left, right), jump (up, down), dive
 (up, down), dash (up, down), shoot (release, hold, cancel), and an aim bucket (0 to 15, each 22.5
@@ -61,16 +61,16 @@ during a catch window or cooldown is dropped. So the mapping reconciles against 
   again because the player is observed not shooting. The observation is built with `wanted` itself,
   so the policy sees that it cancelled. The training environment also releases the three after a
   death that no state shows (`controls_after_death`), as a player can die and respawn within one
-  server step: see [Termination](termination.md#termination-gymterminationpy).
+  server step: see [Termination](termination.md#termination-gameterminationpy).
 
 | Reference | Description |
 |-----------|-------------|
-| [controls.py](../../../bot2/src/bot/controls.py) | `Move`, `Shoot` - Horizontal movement and shoot controls |
-| [controls.py](../../../bot2/src/bot/controls.py) | `CONTROL_DIMS = (3, 2, 2, 2, 3, 16)` |
-| [controls.py](../../../bot2/src/bot/controls.py) | `Controls` - Held controls, `from_action()` / `to_action()` |
-| [controls.py](../../../bot2/src/bot/controls.py) | `click_target()` - Click point along the aim, inside the room |
-| [controls.py](../../../bot2/src/bot/controls.py) | `controls_in_effect()` - Previous controls for the next step |
-| [controls.py](../../../bot2/src/bot/controls.py) | `map_controls()` - The control mapping |
+| [controls.py](../../../bot2/src/bot/game/controls.py) | `Move`, `Shoot` - Horizontal movement and shoot controls |
+| [controls.py](../../../bot2/src/bot/game/controls.py) | `CONTROL_DIMS = (3, 2, 2, 2, 3, 16)` |
+| [controls.py](../../../bot2/src/bot/game/controls.py) | `Controls` - Held controls, `from_action()` / `to_action()` |
+| [controls.py](../../../bot2/src/bot/game/controls.py) | `click_target()` - Click point along the aim, inside the room |
+| [controls.py](../../../bot2/src/bot/game/controls.py) | `controls_in_effect()` - Previous controls for the next step |
+| [controls.py](../../../bot2/src/bot/game/controls.py) | `map_controls()` - The control mapping |
 
 ---
 
@@ -139,19 +139,19 @@ ignores an `ErrorMessage`.
 
 ---
 
-## Observation Builder (`observation/`)
+## Observation Builder (`game/observation/`)
 
 Converts `GameState` to a normalized observation vector. The egocentric builder is the only one;
 training and the live `NeuralNetBot` share it.
 
-### Egocentric observation (`observation/egocentric.py`)
+### Egocentric observation (`game/observation/egocentric.py`)
 
 | Reference | Description |
 |-----------|-------------|
-| [egocentric.py](../../../bot2/src/bot/observation/egocentric.py) | `OWN_FEATURES`, `PLAYER_FEATURES`, `ARROW_FEATURES` - Section layouts |
-| [egocentric.py](../../../bot2/src/bot/observation/egocentric.py) | `EgocentricObservationConfig` - Slots and patch size; `total_size`; `feature_names`, a name per value; `sections()`, a batch split by section |
-| [input_groups.py](../../../bot2/src/bot/observation/input_groups.py) | `INPUT_GROUPS`, `ALWAYS_VISIBLE` - The features the [hiding test](hiding-test.md) hides together, by name |
-| [egocentric.py](../../../bot2/src/bot/observation/egocentric.py) | `EgocentricObservationBuilder` - `build(state, player_id, now_ms, previous_controls)` |
+| [egocentric.py](../../../bot2/src/bot/game/observation/egocentric.py) | `OWN_FEATURES`, `PLAYER_FEATURES`, `ARROW_FEATURES` - Section layouts |
+| [egocentric.py](../../../bot2/src/bot/game/observation/egocentric.py) | `EgocentricObservationConfig` - Slots and patch size; `total_size`; `feature_names`, a name per value; `sections()`, a batch split by section |
+| [input_groups.py](../../../bot2/src/bot/game/observation/input_groups.py) | `INPUT_GROUPS`, `ALWAYS_VISIBLE` - The features the [hiding test](hiding-test.md) hides together, by name |
+| [egocentric.py](../../../bot2/src/bot/game/observation/egocentric.py) | `EgocentricObservationBuilder` - `build(state, player_id, now_ms, previous_controls)` |
 
 Built from any player's point of view, given its ID. The layout, in order:
 
@@ -221,7 +221,7 @@ Training passes the simulated clock; the live bot passes the sim time of the sta
 
 | Reference | Description |
 |-----------|-------------|
-| [map_encoder.py](../../../bot2/src/bot/observation/map_encoder.py) | `MapEncodingConfig`, `MapEncoder` - Block→occupancy grid, used for the occupancy patch |
-| [normalizer.py](../../../bot2/src/bot/observation/normalizer.py) | `NormalizationConstants` - The scales of velocities, counts, charge and cooldown times |
+| [map_encoder.py](../../../bot2/src/bot/game/observation/map_encoder.py) | `MapEncodingConfig`, `MapEncoder` - Block→occupancy grid, used for the occupancy patch |
+| [normalizer.py](../../../bot2/src/bot/game/observation/normalizer.py) | `NormalizationConstants` - The scales of velocities, counts, charge and cooldown times |
 
 ---

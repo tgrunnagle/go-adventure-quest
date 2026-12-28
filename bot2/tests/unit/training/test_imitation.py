@@ -20,7 +20,7 @@ from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import DummyVecEnv
 
 from bot.bots.rule_based_controls import RuleBasedControls, nearest_aim_bucket
-from bot.controls import CONTROL_DIMS, NUM_AIM_BUCKETS, Controls, Move, Shoot
+from bot.game.controls import CONTROL_DIMS, NUM_AIM_BUCKETS, Controls, Move, Shoot
 from bot.training.imitation import ImitationPPO
 from bot.training.imitation_labels import AIMED, LABEL_KEY, NO_AIM, NO_LABEL
 from bot.training.lineups.spec import ImitationSettings, LineupSpecError, load_spec

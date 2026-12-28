@@ -5,13 +5,16 @@ from typing import Any
 import numpy as np
 import pytest
 
-from bot.models import BlockState
-from bot.observation import EgocentricObservationBuilder, EgocentricObservationConfig
-from bot.observation.input_groups import (
+from bot.game.observation import (
+    EgocentricObservationBuilder,
+    EgocentricObservationConfig,
+)
+from bot.game.observation.input_groups import (
     ALWAYS_VISIBLE,
     INPUT_GROUPS,
     feature_mask,
 )
+from bot.models import BlockState
 from tests.unit.bot_states import bot_state
 from tests.unit.fake_training_server import block_state
 

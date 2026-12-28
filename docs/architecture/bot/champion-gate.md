@@ -67,7 +67,7 @@ teams go out in one step or at the step limit, so the decisive win rate is even 
 
 **The kill-target cells.** With `kill_target` in its config (`GateKillTarget`), a gate, with or
 without combinations, ends with 1v1
-[kill-target matches](termination.md#termination-gymterminationpy), in which players respawn and the
+[kill-target matches](termination.md#termination-gameterminationpy), in which players respawn and the
 first to `kills` (default 5) wins, or the leader after `max_episode_steps` (default 1,500). With a
 `rule_based` threshold in the block (default none), every model plays `rule-based kill target` against
 `rule_based`, champion 0 too: one life can be won by the opening move alone, a match cannot. A model

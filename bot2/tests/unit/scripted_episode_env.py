@@ -16,8 +16,8 @@ import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
 
-from bot.controls import CONTROL_DIMS
-from bot.observation.egocentric import EgocentricObservationBuilder
+from bot.game.controls import CONTROL_DIMS
+from bot.game.observation.egocentric import EgocentricObservationBuilder
 
 STEP_PENALTY = -0.001
 

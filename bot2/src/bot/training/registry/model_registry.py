@@ -12,9 +12,8 @@ from typing import TYPE_CHECKING, cast
 import numpy as np
 import torch
 
-from bot.controls import CONTROL_DIMS
+from bot.game import GAME
 from bot.models import DEFAULT_TICKS_PER_STEP
-from bot.observation.egocentric import EgocentricObservationConfig
 from bot.training.registry.code_version import checkout_commit
 from bot.training.registry.model_metadata import (
     Difficulty,
@@ -91,8 +90,8 @@ def check_model_spaces(
         ModelSpaceMismatchError: If the observation size or the action dims
             differ from the current ones
     """
-    expected_size = EgocentricObservationConfig().total_size
-    expected_dims = list(CONTROL_DIMS)
+    expected_size = GAME.observation_size
+    expected_dims = list(GAME.action_dims)
     if observation_size != expected_size or action_dims != expected_dims:
         raise ModelSpaceMismatchError(
             f"{name} was built for another observation or action space: "

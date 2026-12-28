@@ -2,7 +2,7 @@
 
 A model plays 1v1 matches, of one life or to a kill target, against an unmodified
 copy of itself while one **input group** of its own observation is set to 0
-(`bot.observation.input_groups`).
+(`bot.game.observation.input_groups`).
 The copy sees everything. A group the model relies on costs it matches, so its
 decisive win rate falls below that of the `nothing` group, which hides nothing. That
 row, not 50%, is the baseline: a trade is the agent's loss, so a model does not win
@@ -25,16 +25,16 @@ from typing import Any
 import numpy as np
 from stable_baselines3.common.utils import set_random_seed
 
+from bot.game.observation.input_groups import INPUT_GROUPS, NOTHING, feature_mask
+from bot.game.termination import KILL_TARGET_MAX_EPISODE_STEPS, TerminationConfig
 from bot.gym.opponents import Opponent
 from bot.gym.stepped_env import DEFAULT_MAX_EPISODE_STEPS, SteppedVecEnv
-from bot.gym.termination import KILL_TARGET_MAX_EPISODE_STEPS, TerminationConfig
 from bot.models import DEFAULT_TICKS_PER_STEP, TICK_MS
 from bot.models.scenarios import (
     Scenario,
     ScenarioSpec,
     build_scenarios,
 )
-from bot.observation.input_groups import INPUT_GROUPS, NOTHING, feature_mask
 from bot.training.champion_gate import (
     EnvFactory,
     RoomOptions,

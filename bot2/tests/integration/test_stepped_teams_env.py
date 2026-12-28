@@ -14,18 +14,18 @@ import numpy as np
 import pytest
 
 from bot.bots.base_bot import BotAction
-from bot.controls import CONTROL_DIMS
-from bot.geometry import wrapped_displacement
-from bot.gym.opponents import RuleBasedOpponent, stationary_opponent
-from bot.gym.stepped_env import SteppedVecEnv
-from bot.gym.termination import TerminationConfig
-from bot.models import GameState
-from bot.observation.egocentric import (
+from bot.game.controls import CONTROL_DIMS
+from bot.game.observation.egocentric import (
     ARROW_FEATURES,
     OWN_FEATURES,
     PLAYER_FEATURES,
     EgocentricObservationConfig,
 )
+from bot.game.termination import TerminationConfig
+from bot.geometry import wrapped_displacement
+from bot.gym.opponents import RuleBasedOpponent, stationary_opponent
+from bot.gym.stepped_env import SteppedVecEnv
+from bot.models import GameState
 from tests.conftest import requires_server
 
 STEPS = 120

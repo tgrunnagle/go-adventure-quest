@@ -12,7 +12,7 @@ from typing import Literal
 import numpy as np
 import pytest
 
-from bot.controls import CONTROL_DIMS
+from bot.game.controls import CONTROL_DIMS
 from bot.gym import SteppedVecEnv, TerminationConfig, make_opponent
 from bot.gym.opponents import OpponentStage
 from tests.conftest import requires_server

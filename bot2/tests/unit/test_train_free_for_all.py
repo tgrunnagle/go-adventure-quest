@@ -33,9 +33,9 @@ import torch.nn as nn
 from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import DummyVecEnv
 
-from bot.controls import CONTROL_DIMS
+from bot.game.controls import CONTROL_DIMS
+from bot.game.observation.egocentric import EgocentricObservationBuilder
 from bot.gym.opponents import VariedRuleBasedOpponent
-from bot.observation.egocentric import EgocentricObservationBuilder
 from tests.unit.fixed_spaces_env import FixedSpacesEnv
 
 _BOT2 = Path(__file__).resolve().parents[2]

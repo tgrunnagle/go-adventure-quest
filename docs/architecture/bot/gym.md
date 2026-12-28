@@ -6,8 +6,8 @@
 > [`bot2/src/bot/gym/opponents.py`](../../../bot2/src/bot/gym/opponents.py),
 > [`bot2/src/bot/models/scenarios.py`](../../../bot2/src/bot/models/scenarios.py),
 > [`bot2/src/bot/models/room_settings.py`](../../../bot2/src/bot/models/room_settings.py),
-> [`bot2/src/bot/gym/reward.py`](../../../bot2/src/bot/gym/reward.py),
-> [`bot2/src/bot/gym/self_landing.py`](../../../bot2/src/bot/gym/self_landing.py)
+> [`bot2/src/bot/game/reward.py`](../../../bot2/src/bot/game/reward.py),
+> [`bot2/src/bot/game/self_landing.py`](../../../bot2/src/bot/game/self_landing.py)
 >
 > **Related**: [Termination, match formats and outcomes](termination.md), [Training orchestration, self-play and opponents](training.md), [Actions, data models
 > and observation](actions-and-observation.md), [Training step API and training
@@ -30,7 +30,7 @@ One environment, built on the server's stepped rooms. The server must run with
 | [stepped_env.py](../../../bot2/src/bot/gym/stepped_env.py) | `CoalescingTransport` - Sends each request in one write |
 | [scenarios.py](../../../bot2/src/bot/models/scenarios.py) | `ScenarioSpec`, `Scenario`, `build_scenarios()`, `ScenarioDeck` - The scenarios a run's rooms draw, and the deck that deals them |
 
-**Spaces:** `action_space = MultiDiscrete(CONTROL_DIMS)` = `MultiDiscrete([3, 2, 2, 2, 3, 16])`;
+**Spaces:** `action_space = MultiDiscrete(GAME.action_dims)` = `MultiDiscrete([3, 2, 2, 2, 3, 16])`;
 `observation_space = Box([-1, 1], shape=(EgocentricObservationConfig().total_size,))`, 293 with the
 defaults.
 
@@ -123,7 +123,7 @@ is what a run's models record as `decision_ticks`.
 
 **Free-for-all.** `extra_opponents` adds an opponent player per entry, each played by an opponent of
 its own. Such a room is created with `disableRespawn`, so the dead stay dead (a server whose response does not confirm it raises a `SteppedEnvError`), unless its episodes
-are [kill-target matches](termination.md#termination-gymterminationpy), and by default it
+are [kill-target matches](termination.md#termination-gameterminationpy), and by default it
 uses `TerminationConfig.last_one_standing()`; a `last_standing` config for another number of
 opponents is refused. Which of the players the agent is, is drawn for each episode: players are
 placed in the order they joined, and on a map with fewer spawn locations than players (the default
@@ -141,7 +141,7 @@ episode draws the agent uniformly among the four join positions, seeded as above
 other player of its team and its opponents those of the other team, so neither team nor any seat has
 an easier spawn. `opponent_ids` hold only the other team, and the teammate gets the state and sends
 events as an opponent does, so its frozen policy sees `teammate` 1 for the agent. By default a team
-room uses `TerminationConfig.last_one_standing(2)` (see [Termination](termination.md#termination-gymterminationpy)). A server
+room uses `TerminationConfig.last_one_standing(2)` (see [Termination](termination.md#termination-gameterminationpy)). A server
 that does not know `teams` refuses the create with a 400; the env stops with the `SteppedEnvError`
 quoting it and adding that the server may predate stepped teams. A reset result that does not give every player the team the env joined it to
 stops the run with a `SteppedEnvError` naming the room. Without a teammate nothing about teams is
@@ -155,11 +155,11 @@ holds its return (`r`, the sum of its rewards), length in server steps (`l`), th
 the env was created (`t`, as SB3's `Monitor` reports), kills, deaths, outcome (`win`, `loss` or
 `draw`) and its `cause` (`arrow`, `stomp`, `other`, or `None` for a draw or a free-for-all won
 without a kill), whether it was a `trade` (see
-[Termination](termination.md#termination-gymterminationpy)), the agent's `catches`, `shots`,
+[Termination](termination.md#termination-gameterminationpy)), the agent's `catches`, `shots`,
 `dashes` and `arrow_pickups`, and its `scenario`: the map (`map`) it
 was played on, that of the run's room settings when the rooms draw no scenarios.
 `infos[i]["termination_reason"]` names the rule that ended it (see
-[Termination](termination.md#termination-gymterminationpy)). The opponent is reset for the ended
+[Termination](termination.md#termination-gameterminationpy)). The opponent is reset for the ended
 envs.
 
 **Errors stop the run.** A step is not idempotent (replaying one advances the room twice), so it is
@@ -177,14 +177,14 @@ writes a request's headers and body separately; behind Docker Desktop's port pro
 waited for a delayed ACK, about 40 ms per request, so `CoalescingTransport` buffers a request's
 writes and sends them together.
 
-### Reward Function (`gym/reward.py`)
+### Reward Function (`game/reward.py`)
 
 | Reference | Description |
 |-----------|-------------|
-| [reward.py](../../../bot2/src/bot/gym/reward.py) | `RewardConfig` - Reward parameters |
-| [reward.py](../../../bot2/src/bot/gym/reward.py) | `RewardFunction` Protocol |
-| [reward.py](../../../bot2/src/bot/gym/reward.py) | `StandardRewardFunction` - Default implementation |
-| [self_landing.py](../../../bot2/src/bot/gym/self_landing.py) | `SelfLandingTracker` - Counts the agent's arrows that land beside it |
+| [reward.py](../../../bot2/src/bot/game/reward.py) | `RewardConfig` - Reward parameters |
+| [reward.py](../../../bot2/src/bot/game/reward.py) | `RewardFunction` Protocol |
+| [reward.py](../../../bot2/src/bot/game/reward.py) | `StandardRewardFunction` - Default implementation |
+| [self_landing.py](../../../bot2/src/bot/game/self_landing.py) | `SelfLandingTracker` - Counts the agent's arrows that land beside it |
 
 **Defaults:** kill_reward=1.0, death_penalty=-1.0, timestep_penalty=-0.001, stomp_kill_reward=None
 (a stomp earns `kill_reward`). A training config's `stomp_kill_reward` sets the last one; a value

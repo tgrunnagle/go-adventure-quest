@@ -27,7 +27,7 @@ from stable_baselines3 import PPO
 from stable_baselines3.common.distributions import MultiCategoricalDistribution
 from torch.nn import functional as F
 
-from bot.controls import CONTROL_DIMS
+from bot.game import GAME
 from bot.training.imitation_labels import AIMED, LABEL_KEY, LABEL_SIZE, NO_LABEL
 from bot.training.lineups.spec import ImitationSettings
 
@@ -39,7 +39,7 @@ def imitation_loss(
     with a label, the aim's over the rows whose aim matters."""
     kind = labels[:, -1]
     loss = labels.new_zeros((), dtype=th.float32)
-    last = len(CONTROL_DIMS) - 1
+    last = len(GAME.action_dims) - 1
     for control, categorical in enumerate(distribution.distribution):
         rows = kind == AIMED if control == last else kind != NO_LABEL
         if rows.any():

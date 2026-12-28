@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from bot.controls import (
+from bot.game.controls import (
     CLICK_DISTANCE_PX,
     CONTROL_DIMS,
     NUM_AIM_BUCKETS,

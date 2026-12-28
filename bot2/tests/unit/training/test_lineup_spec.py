@@ -16,10 +16,10 @@ import pytest
 import yaml
 
 from bot.config import NetworkConfig
-from bot.controls import CONTROL_DIMS
+from bot.game.controls import CONTROL_DIMS
+from bot.game.reward import RewardConfig
 from bot.gym import SteppedVecEnv, opponents
 from bot.gym.model_opponent import ModelOpponent
-from bot.gym.reward import RewardConfig
 from bot.models import RoomSettings, ScenarioSpec
 from bot.training.champion_pipeline import load_pipeline_config
 from bot.training.lineups import seats

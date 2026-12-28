@@ -68,7 +68,7 @@ such a state is never over.
 with `teams`; live rooms have none) `get_enemies()` leaves out the bot's teammates, the living players whose `team` is its own, since nobody can harm a teammate. So a
 rule-based bot closes in on, aims at and shoots only players of the other team, also when a teammate
 is nearer, and it dodges only [enemy
-arrows](actions-and-observation.md#egocentric-observation-observationegocentricpy), never a
+arrows](actions-and-observation.md#egocentric-observation-gameobservationegocentricpy), never a
 teammate's. Neural network bots see teams in their observation (`teammate` in each player slot,
 `enemy` in each arrow slot); a lineup run's team lineups train on them, as the runs of the shipped
 medium and hard models did.
@@ -137,7 +137,7 @@ error is drawn from the generator passed to the bot (`rng`), which nothing else 
   [backend/game-objects.md](../backend/game-objects.md#player)).
 
 - **Dodging** (`dodging.py`): it dodges an [enemy
-  arrow](actions-and-observation.md#egocentric-observation-observationegocentricpy) in flight (one
+  arrow](actions-and-observation.md#egocentric-observation-gameobservationegocentricpy) in flight (one
   whose owner is not the bot or a teammate of it, as `is_enemy_arrow()` decides; an arrow whose
   owner is not in the state is dodged) that will come within 30 px of it in the next 0.3 s, if it has an air move left. An arrow touches a player at 20 px.
   - `choose_dodge()` steps the arrow and the bot as the server does, blocks, room wrap and the end

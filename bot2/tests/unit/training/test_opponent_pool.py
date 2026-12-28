@@ -8,7 +8,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from bot.controls import CONTROL_DIMS, Controls, Move
+from bot.game.controls import CONTROL_DIMS, Controls, Move
 from bot.gym import SteppedVecEnv, TerminationConfig
 from bot.training.opponent_pool import (
     DecisionIntervalError,

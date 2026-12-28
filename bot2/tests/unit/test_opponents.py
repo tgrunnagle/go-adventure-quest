@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from bot.bots import RuleBasedBotConfig
-from bot.controls import CONTROL_DIMS
+from bot.game.controls import CONTROL_DIMS
 from bot.gym import (
     RuleBasedOpponent,
     SteppedVecEnv,

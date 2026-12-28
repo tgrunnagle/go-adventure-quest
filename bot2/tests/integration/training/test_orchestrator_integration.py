@@ -22,7 +22,7 @@ import pytest
 from bot.bots.neural_net_bot import NeuralNetBotConfig, NeuralNetBotRunner
 from bot.client import ClientMode, GameClient
 from bot.config import NetworkConfig, PPOConfig, PPOCoreConfig, TrainingConfig
-from bot.controls import RADIANS_PER_AIM_BUCKET
+from bot.game.controls import RADIANS_PER_AIM_BUCKET
 from bot.service.websocket_bot import WebSocketBotClient, WebSocketBotClientConfig
 from bot.training.orchestrator import TrainingOrchestrator, is_sb3_checkpoint
 from bot.training.orchestrator_config import (

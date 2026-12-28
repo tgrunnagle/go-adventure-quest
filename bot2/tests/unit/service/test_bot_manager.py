@@ -40,10 +40,10 @@ from bot.bots import (
     RuleBasedBotConfig,
     RuleBasedBotRunner,
 )
-from bot.controls import CONTROL_DIMS
+from bot.game.controls import CONTROL_DIMS
+from bot.game.observation.egocentric import EgocentricObservationConfig
 from bot.gym import RuleBasedOpponent, make_opponent
 from bot.models import GameState
-from bot.observation.egocentric import EgocentricObservationConfig
 from bot.service.bot_manager import (
     SPAWN_TIMEOUT_SEC,
     BotConfig,

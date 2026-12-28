@@ -13,7 +13,7 @@ The termination logic follows Gymnasium's terminated/truncated convention:
 - truncated: Episode cut short artificially (max timesteps reached)
 
 Usage:
-    from bot.gym.termination import TerminationConfig
+    from bot.game.termination import TerminationConfig
 
     # Default configuration (max 10,000 timesteps, 5 deaths to terminate)
     config = TerminationConfig()

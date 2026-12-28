@@ -17,8 +17,8 @@ from stable_baselines3 import PPO
 from stable_baselines3.common.torch_layers import BaseFeaturesExtractor
 
 from bot.config.ppo_config import ACTIVATIONS, NetworkConfig
-from bot.controls import CONTROL_DIMS
-from bot.observation.egocentric import (
+from bot.game.controls import CONTROL_DIMS
+from bot.game.observation.egocentric import (
     DEFAULT_EGOCENTRIC_CONFIG,
     EgocentricObservationBuilder,
 )

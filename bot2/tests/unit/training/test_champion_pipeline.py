@@ -41,8 +41,8 @@ from typer.testing import CliRunner
 from bot.cli.main import app
 from bot.cli.utils.output import console
 from bot.config import NetworkConfig
+from bot.game.reward import RewardConfig, StandardRewardFunction
 from bot.gym.opponents import StationaryOpponent
-from bot.gym.reward import RewardConfig, StandardRewardFunction
 from bot.models import PlayerStatsDTO
 from bot.models.scenarios import Scenario
 from bot.training.champion_gate import (

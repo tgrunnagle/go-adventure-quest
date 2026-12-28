@@ -15,17 +15,17 @@ from pydantic import ValidationError
 
 from bot.client.http_client import DEFAULT_HTTP_URL
 from bot.config import PPOConfig
+from bot.game.reward import (
+    DEFAULT_ARROWS_HELD_CAP,
+    DEFAULT_SELF_LANDING_RADIUS_PX,
+    RewardConfig,
+    check_arrow_rewards,
+)
 from bot.gym.opponents import (
     SELF_PLAY,
     TRAINING_OPPONENTS,
     TrainingOpponent,
     unknown_opponent_message,
-)
-from bot.gym.reward import (
-    DEFAULT_ARROWS_HELD_CAP,
-    DEFAULT_SELF_LANDING_RADIUS_PX,
-    RewardConfig,
-    check_arrow_rewards,
 )
 from bot.models import (
     DEFAULT_TICKS_PER_STEP,

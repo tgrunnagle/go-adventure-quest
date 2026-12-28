@@ -14,11 +14,10 @@ import numpy as np
 import torch
 from stable_baselines3.common.policies import BasePolicy
 
-from bot.controls import CONTROL_DIMS
+from bot.game import GAME
 from bot.gym.model_opponent import ModelOpponent
 from bot.gym.opponents import seed_or_random
 from bot.models import DEFAULT_TICKS_PER_STEP
-from bot.observation.egocentric import EgocentricObservationConfig
 from bot.training.orchestrator_config import OpponentSampling
 from bot.training.registry import ModelFormat, ModelMetadata, ModelRegistry
 
@@ -119,8 +118,8 @@ def _matches_learner(metadata: ModelMetadata) -> bool:
     architecture = metadata.architecture
     return (
         metadata.format == ModelFormat.SB3
-        and architecture.observation_size == EgocentricObservationConfig().total_size
-        and architecture.action_dims == list(CONTROL_DIMS)
+        and architecture.observation_size == GAME.observation_size
+        and architecture.action_dims == list(GAME.action_dims)
     )
 
 

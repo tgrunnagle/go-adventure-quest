@@ -3,22 +3,22 @@
 > **Covers**: When an episode ends, the match formats (one life, last one standing, kill target),
 > outcomes and causes, and a player's controls after a death no state shows.
 >
-> **Code**: [`bot2/src/bot/gym/termination.py`](../../../bot2/src/bot/gym/termination.py),
+> **Code**: [`bot2/src/bot/game/termination.py`](../../../bot2/src/bot/game/termination.py),
 > [`bot2/src/bot/gym/stepped_env.py`](../../../bot2/src/bot/gym/stepped_env.py),
 > [`bot2/src/bot/gym/model_opponent.py`](../../../bot2/src/bot/gym/model_opponent.py),
-> [`bot2/src/bot/controls.py`](../../../bot2/src/bot/controls.py)
+> [`bot2/src/bot/game/controls.py`](../../../bot2/src/bot/game/controls.py)
 >
 > **Related**: [Gym environment and reward](gym.md), [Actions, data models and
 > observation](actions-and-observation.md), [Lineup trainer](lineups.md), [Champion
 > gate](champion-gate.md), [Hiding test](hiding-test.md)
 
-## Termination (`gym/termination.py`)
+## Termination (`game/termination.py`)
 
 | Reference | Description |
 |-----------|-------------|
-| [termination.py](../../../bot2/src/bot/gym/termination.py) | `TerminationConfig` - Episode end conditions; the presets `one_life()`, `last_one_standing()`, `last_team_standing()` and `kill_target()` |
-| [termination.py](../../../bot2/src/bot/gym/termination.py) | `TerminationTracker` - Track and check conditions |
-| [termination.py](../../../bot2/src/bot/gym/termination.py) | `episode_outcome()` - Win, loss or draw from an episode's kills and deaths |
+| [termination.py](../../../bot2/src/bot/game/termination.py) | `TerminationConfig` - Episode end conditions; the presets `one_life()`, `last_one_standing()`, `last_team_standing()` and `kill_target()` |
+| [termination.py](../../../bot2/src/bot/game/termination.py) | `TerminationTracker` - Track and check conditions |
+| [termination.py](../../../bot2/src/bot/game/termination.py) | `episode_outcome()` - Win, loss or draw from an episode's kills and deaths |
 
 **Defaults:** max_timesteps=10000, max_deaths=5, use_game_over_signal=True; `max_opponent_deaths`,
 `target_kills` and `target_score_diff` (|kills - deaths|) are off. A termination condition met on the

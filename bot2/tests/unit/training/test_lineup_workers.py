@@ -22,8 +22,8 @@ import numpy as np
 import pytest
 import torch
 
-from bot.controls import CONTROL_DIMS
-from bot.observation.egocentric import EgocentricObservationBuilder
+from bot.game.controls import CONTROL_DIMS
+from bot.game.observation.egocentric import EgocentricObservationBuilder
 from bot.training.lineups.numpy_policy import PolicyWeights, export_weights
 from bot.training.lineups.seats import PoolSampling, PoolState
 from bot.training.lineups.vec_env import CLOSE_TIMEOUT_SEC, LineupVecEnv, WorkerError

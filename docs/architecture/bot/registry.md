@@ -86,7 +86,7 @@ the index replaces the file whole.
 
 **Space checks on load.** A model plays only with the observation and controls it was trained with,
 so loading one compares its observation size and action dims with the current
-`EgocentricObservationConfig().total_size` and `CONTROL_DIMS`. A model that differs, such as one
+`GAME.observation_size` and `GAME.action_dims`. A model that differs, such as one
 trained with an earlier layout, is refused with a `ModelSpaceMismatchError` that names the model and
 gives the expected and found shapes; there is no conversion, so train a new one. `get_sb3_model()`
 checks the entry's metadata before it reads any weights, and the spaces of the model itself after,

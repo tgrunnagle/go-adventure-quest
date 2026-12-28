@@ -96,11 +96,11 @@ rooms and the network are in `engine/server`.
 
 ### Bot seam
 
-One `GameAdapter` supplies the action space, the control mapping, the observation builder, the
-reward, the termination rule and the state models. Today `CONTROL_DIMS` and
-`EgocentricObservationConfig` are imported directly by `lineups/vec_env.py`, `lineups/worker.py` and
-`registry/model_registry.py`, and `stepped_env.py` imports the concrete reward, termination and
-observation classes.
+Settled in stage 2 and described in
+[the game adapter](../architecture/bot/overview.md#the-game-adapter): one `GameAdapter` supplies the
+action space, the control mapping, the observation, the state parser, the reward and the end of an
+episode. The rule-based bot, the slot network and the evaluation (champion gate, balance, hiding test)
+still use the archery directly.
 
 ### Client seam
 

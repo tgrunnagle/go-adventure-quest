@@ -10,7 +10,7 @@ Design rationale:
 - Timestep penalty (-0.001): Small negative to discourage passive play
 
 Usage:
-    from bot.gym.reward import RewardConfig, StandardRewardFunction
+    from bot.game.reward import RewardConfig, StandardRewardFunction
 
     # Default configuration
     reward_fn = StandardRewardFunction()

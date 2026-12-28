@@ -44,7 +44,7 @@ with `wanted` itself, the controls the policy chose, so it can tell a cancel fro
 release.
 
 Usage:
-    from bot.controls import CONTROL_DIMS, Controls, map_controls
+    from bot.game.controls import CONTROL_DIMS, Controls, map_controls
 
     action_space = gym.spaces.MultiDiscrete(CONTROL_DIMS)
     wanted = Controls.from_action(policy_output)

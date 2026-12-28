@@ -235,7 +235,7 @@ def _make_seat(
 
     Each model it draws plays at its own decision interval.
     """
-    from bot.controls import CONTROL_DIMS
+    from bot.game import GAME
     from bot.gym.model_opponent import ModelOpponent
     from bot.gym.opponents import RuleBasedOpponent, VariedRuleBasedOpponent
 
@@ -247,7 +247,7 @@ def _make_seat(
         if policy is None:
             seed = [config.seed, config.index, seat, zlib.crc32(model_id.encode())]
             policy = loaded[model_id] = NumpyPolicy(
-                policies[model_id], CONTROL_DIMS, seed
+                policies[model_id], GAME.action_dims, seed
             )
         return policy
 
@@ -272,8 +272,8 @@ def _make_seat(
 def run_worker(connection: Connection, config: WorkerConfig) -> None:
     """Step one lineup's rooms on the parent's commands until told to close."""
     stub_torch()
-    from bot.gym.reward import RewardConfig
-    from bot.gym.termination import TerminationConfig
+    from bot.game.reward import RewardConfig
+    from bot.game.termination import TerminationConfig
 
     seats = len(config.lineup)
     policies = dict(config.policies)

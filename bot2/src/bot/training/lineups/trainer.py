@@ -45,6 +45,7 @@ from stable_baselines3.common.vec_env import VecEnv
 
 from bot.atomic_file import move_into_place, replace_text
 from bot.config.ppo_config import PPOConfig, model_hyperparameters
+from bot.game.termination import TerminationConfig
 from bot.gym.opponents import (
     Opponent,
     RuleBasedOpponent,
@@ -52,7 +53,6 @@ from bot.gym.opponents import (
     make_opponent,
 )
 from bot.gym.stepped_env import SteppedVecEnv
-from bot.gym.termination import TerminationConfig
 from bot.models import DEFAULT_TICKS_PER_STEP, RoomSettings
 from bot.models.scenarios import (
     DEFAULT_SCENARIO_EPISODES,
