@@ -19,6 +19,7 @@ class MapInfo(BaseModel):
 
     type: str
     name: str
+    game: str
     canvas_size_x: int = Field(alias="canvas_size_x")
     canvas_size_y: int = Field(alias="canvas_size_y")
 

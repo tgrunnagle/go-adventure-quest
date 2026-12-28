@@ -10,11 +10,18 @@ import (
 	"go-ws-server/pkg/engine"
 	"go-ws-server/pkg/engine/game_maps"
 	"go-ws-server/pkg/engine/game_objects"
+	"go-ws-server/pkg/engine/geo"
 	"go-ws-server/pkg/engine/types"
 )
 
 // Archery is the game: players that shoot and stomp each other in free play.
 type Archery struct{}
+
+// Name returns the name of the game.
+func (Archery) Name() string { return "archery" }
+
+// BotPlayers reports that the bots of the Bot Service play the archery.
+func (Archery) BotPlayers() bool { return true }
 
 // Maps returns the maps of the game.
 func (Archery) Maps() *game_maps.Catalog {
@@ -221,6 +228,9 @@ func (r *ruleset) Stats() map[string]engine.Stats {
 	}
 	return all
 }
+
+// ViewArea returns nil: a client shows the whole room.
+func (r *ruleset) ViewArea(string) *geo.Box { return nil }
 
 // EpisodeOver reports whether as many players have died as the room's MaxKills.
 func (r *ruleset) EpisodeOver() bool {

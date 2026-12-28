@@ -63,6 +63,7 @@ def bot_action_to_json(action: BotAction) -> dict[str, Any]:
 class Archery:
     """The archery as a `GameAdapter`."""
 
+    name = "archery"
     action_dims = CONTROL_DIMS
     required_stats = REQUIRED_PLAYER_STATS
 

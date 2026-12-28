@@ -1,5 +1,7 @@
 package game_maps
 
+import "go-ws-server/pkg/engine/constants"
+
 // index in the layout
 type LayoutIndex struct {
 	X int `json:"x"`
@@ -18,6 +20,26 @@ type MapMetadata struct {
 	LayoutFile     string        `json:"layout_file"`
 	Origin         LayoutIndex   `json:"origin_index"`
 	SpawnLocations []LayoutIndex `json:"spawn_indices"`
-	ViewSize       ViewSize      `json:"view_size"`
-	MapType        MapType       `json:"-"` // The name of the file, not read from it
+	ViewSize       ViewSize      `json:"view_size"` // The size of the map
+	// ScreenSize is the part of the map that a client shows at once, for a map larger than the
+	// screen. Without it a client shows the whole map
+	ScreenSize *ViewSize `json:"screen_size"`
+	MapType    MapType   `json:"-"` // The name of the file, not read from it
+}
+
+// SizePx returns the size of the map in pixels.
+func (m *MapMetadata) SizePx() (int, int) {
+	return m.ViewSize.px()
+}
+
+// CanvasSizePx returns the size in pixels of the part of the map that a client shows at once.
+func (m *MapMetadata) CanvasSizePx() (int, int) {
+	if m.ScreenSize != nil {
+		return m.ScreenSize.px()
+	}
+	return m.ViewSize.px()
+}
+
+func (s ViewSize) px() (int, int) {
+	return int(float64(s.X) * constants.BlockSizeUnitPixels), int(float64(s.Y) * constants.BlockSizeUnitPixels)
 }

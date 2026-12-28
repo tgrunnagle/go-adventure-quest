@@ -2226,3 +2226,17 @@ class TestSteppedVecEnvRoomScenarios:
         assert env.map_types() == list(MAPS)
         assert [path for path, _ in server.requests] == ["/api/maps"]
         env.close()
+
+    def test_map_types_leaves_out_maps_of_other_games(self) -> None:
+        """A server can run several games, and the env plays only its own."""
+        server = FakeTrainingServer()
+        entry = {"name": "Map", "canvas_size_x": 800, "canvas_size_y": 600}
+        server.maps_body = {
+            "maps": [
+                {**entry, "type": "vale", "game": "quest"},
+                {**entry, "type": "default", "game": "archery"},
+            ]
+        }
+        env = make_env(server, num_envs=1)
+        assert env.map_types() == ["default"]
+        env.close()

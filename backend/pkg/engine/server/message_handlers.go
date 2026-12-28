@@ -99,6 +99,7 @@ func (s *Server) handleRejoinGame(conn *Connection, req types.RejoinGameRequest)
 	// Send success response. The name is read first, as nothing waits for simLock while it holds
 	// a connection's WriteMutex
 	roomName := room.RoomName()
+	mapSizeX, mapSizeY := room.Map().GetSize()
 	conn.WriteMutex.Lock()
 	err := conn.writeLocked(types.Message{
 		Type: "RejoinGameResponse",
@@ -112,6 +113,9 @@ func (s *Server) handleRejoinGame(conn *Connection, req types.RejoinGameRequest)
 					PlayerName:   player.Name,
 					PlayerID:     player.ID,
 					MapTheme:     room.Map().GetTheme(),
+					Game:         room.gameName,
+					MapSizeX:     mapSizeX,
+					MapSizeY:     mapSizeY,
 				},
 			),
 		),
@@ -228,6 +232,7 @@ func eventUpdate(room *GameRoom, event *game_objects.GameEvent) *types.GameUpdat
 		updates.TrainingComplete = room.IsTrainingComplete()
 	}
 
+	room.addViews(updates)
 	return updates
 }
 
@@ -246,7 +251,7 @@ func fullUpdateLocked(room *GameRoom) *types.GameUpdate {
 		settings = &types.RoomSettings{RoomName: room.name}
 	}
 	gameMasterID, gameMasterName := room.gameMaster()
-	return &types.GameUpdate{
+	update := &types.GameUpdate{
 		Seq:            room.nextUpdateSeq(),
 		SimTimeMs:      room.SimTimeMs(),
 		FullUpdate:     true,
@@ -258,6 +263,8 @@ func fullUpdateLocked(room *GameRoom) *types.GameUpdate {
 		GameMasterName: gameMasterName,
 		Settings:       settings,
 	}
+	room.addViews(update)
+	return update
 }
 
 // applyEvent runs an event through the room and lets the rules count what it

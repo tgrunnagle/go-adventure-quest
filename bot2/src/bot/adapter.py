@@ -120,11 +120,15 @@ class GameAdapter(Protocol):
     """One game, as the training framework sees it.
 
     Attributes:
+        name: What the server calls the game, in `GET /api/maps`
         action_dims: Choices per control: the policy's action space is
             `MultiDiscrete(action_dims)`
         observation_size: Length of the default observation
         required_stats: Player stats every step result must report
     """
+
+    @property
+    def name(self) -> str: ...
 
     @property
     def action_dims(self) -> tuple[int, ...]: ...

@@ -6,13 +6,15 @@ import (
 )
 
 type MapInfo struct {
-	Type        string `json:"type"`
-	Name        string `json:"name"`
+	Type string `json:"type"`
+	Name string `json:"name"`
+	// Game is the name of the game that the map belongs to
+	Game        string `json:"game"`
 	CanvasSizeX int    `json:"canvas_size_x"`
 	CanvasSizeY int    `json:"canvas_size_y"`
 	// Theme is the art the client draws the map with: a key of ROOM_THEMES in frontend/public/RoomThemes.js
 	Theme string `json:"theme"`
-	// Layout is what the room shows, a row of cells per string: 'B' for a block and '.' for open space
+	// Layout is the whole map, a row of cells per string: 'B' for a block and '.' for open space
 	Layout []string `json:"layout"`
 }
 

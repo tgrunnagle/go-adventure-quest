@@ -12,7 +12,7 @@
 ## Engine and game
 
 `backend/pkg/engine` runs rooms: players and connections, the tick loop, objects, events, updates,
-training. `backend/pkg/game` is the archery: its objects, events, constants, maps and rules. The
+training. A server can run several games. `backend/pkg/game` is the archery: its objects, events, constants, maps and rules. The
 game imports the engine, and no package of the engine imports the game. `TestEngine_DoesNotImportGame`
 ([import_graph_test.go](../../../backend/pkg/engine/import_graph_test.go)) follows the imports of
 every engine package to check it. Test files are exempt: those of `engine/server` play the archery.
@@ -22,7 +22,7 @@ are the contract:
 
 | Interface | Implemented by | What it is |
 |---|---|---|
-| `Game` | the game (`game.Archery`) | The maps, and `NewRuleset()`, which makes the rules of a new room. `main.go` passes it to `server.NewServer()` |
+| `Game` | the game (`game.Archery`) | Its name, whether the Bot Service's bots play it, the maps, and `NewRuleset()`, which makes the rules of a new room. `main.go` passes the first to `server.NewServer()` and any other with `server.WithGame()`. A room plays the game of its map (`gameOf()`), so map types are unique among the games |
 | `Ruleset` | the game (`ruleset`) | The rules of one room, with their state |
 | `Room` | the engine (`GameRoom`) | What the rules may use of the room: its options, clock, map, random source and objects |
 
@@ -40,6 +40,7 @@ are the contract:
 | `Reset()` | A reset, after the random source was reseeded |
 | `RoomState()` | An update or a step result is built. It goes out as `roomState` |
 | `Stats()` | A step result or `/api/rooms/{id}/stats` is built. It goes out as `playerStats` |
+| `ViewArea()` | An update is built: which part of the map a player gets updates of (see [views](websocket.md#websocket-protocol)) |
 | `EpisodeOver()` | An update of a training room is built |
 
 `ParseAction()` and `ReleaseInput()` are called without a lock, and so read nothing that changes.

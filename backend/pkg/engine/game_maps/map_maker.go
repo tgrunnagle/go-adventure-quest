@@ -9,7 +9,8 @@ import (
 	"go-ws-server/pkg/engine/geo"
 )
 
-// cellBlock is the character of a block in a layout. Any other character is open space.
+// cellBlock is the character of a block in a layout. Any other character is open space, which a game
+// may give a meaning (see Map.GetMarks).
 const cellBlock = 'B'
 
 // layoutRows returns the rows of layout text, each trimmed. Blank lines are skipped, and rows may
@@ -185,13 +186,9 @@ func buildMap(metadata *MapMetadata, layout string) *BaseMap {
 		Y: float64(metadata.Origin.Y) * float64(constants.BlockSizeUnitPixels),
 	}
 
-	return NewBaseMap(
-		metadata.MapName,
-		metadata.Theme,
-		objects,
-		spawnLocations,
-		int32(float64(metadata.ViewSize.X)*float64(constants.BlockSizeUnitPixels)),
-		int32(float64(metadata.ViewSize.Y)*float64(constants.BlockSizeUnitPixels)),
-		originCoords,
-	)
+	canvasSizeX, canvasSizeY := metadata.CanvasSizePx()
+	built := NewBaseMap(metadata.MapName, metadata.Theme, objects, spawnLocations, int32(canvasSizeX), int32(canvasSizeY), originCoords) //nolint:gosec // G115: the sizes come from the game's own files
+	built.SizeX, built.SizeY = int32(canvasX), int32(canvasY)
+	built.layout = layoutRows(layout)
+	return built
 }

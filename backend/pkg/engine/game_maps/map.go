@@ -21,12 +21,26 @@ type Map interface {
 	GetOrderedObjects() []game_objects.GameObject
 	// Returns the locations a player can spawn at; the room chooses among them
 	GetRespawnLocations() []*Coords
-	// Returns the size of the canvas in pixels
+	// Returns the size of the map in pixels
+	GetSize() (int, int)
+	// Returns the size in pixels of the part of the map that a client shows at once: the whole map,
+	// unless it is larger than the screen
 	GetCanvasSize() (int, int)
+	// Returns the cells of the layout with these characters, row by row, for the game to put its own
+	// objects there
+	GetMarks(cell byte) []Mark
 	// Returns the origin coordinates of the map in pixels
 	GetOriginCoordinates() *Coords
 	// Wraps a position to the map
 	WrapPosition(x float64, y float64) (float64, float64)
+}
+
+// Mark is a cell of the layout that is not a block.
+type Mark struct {
+	// Column and Row are the cell, which no other mark has
+	Column, Row int
+	// Center is the middle of the cell in pixels
+	Center Coords
 }
 
 type BaseMap struct {
@@ -38,8 +52,13 @@ type BaseMap struct {
 	CanvasSizeX       int32
 	CanvasSizeY       int32
 	OriginCoordinates *Coords
+	// SizeX and SizeY are the size of the map, which a canvas that is smaller shows a part of
+	SizeX, SizeY int32
+	// layout has the rows of the layout, for the marks
+	layout []string
 }
 
+// NewBaseMap returns a map that fits on its canvas.
 func NewBaseMap(name string, theme string, objects []game_objects.GameObject, respawnLocations []*Coords, canvasSizeX int32, canvasSizeY int32, originCoordinates *Coords) *BaseMap {
 	// Convert slice of objects to map keyed by object ID
 	objectMap := make(map[string]game_objects.GameObject)
@@ -56,7 +75,28 @@ func NewBaseMap(name string, theme string, objects []game_objects.GameObject, re
 		CanvasSizeX:       canvasSizeX,
 		CanvasSizeY:       canvasSizeY,
 		OriginCoordinates: originCoordinates,
+		SizeX:             canvasSizeX,
+		SizeY:             canvasSizeY,
 	}
+}
+
+func (m *BaseMap) GetSize() (int, int) {
+	return int(m.SizeX), int(m.SizeY)
+}
+
+func (m *BaseMap) GetMarks(cell byte) []Mark {
+	var marks []Mark
+	for row, line := range m.layout {
+		for column := range len(line) {
+			if line[column] == cell {
+				marks = append(marks, Mark{Column: column, Row: row, Center: Coords{
+					X: (float64(column) + 0.5) * constants.BlockSizeUnitPixels,
+					Y: (float64(row) + 0.5) * constants.BlockSizeUnitPixels,
+				}})
+			}
+		}
+	}
+	return marks
 }
 
 func (m *BaseMap) GetName() string {
@@ -89,14 +129,14 @@ func (m *BaseMap) GetOriginCoordinates() *Coords {
 
 func (m *BaseMap) WrapPosition(x float64, y float64) (float64, float64) {
 	if x < -1.0*constants.RoomWrapDistancePx {
-		x = float64(m.CanvasSizeX + constants.RoomWrapDistancePx)
-	} else if x > float64(m.CanvasSizeX+constants.RoomWrapDistancePx) {
+		x = float64(m.SizeX + constants.RoomWrapDistancePx)
+	} else if x > float64(m.SizeX+constants.RoomWrapDistancePx) {
 		x = -1.0 * constants.RoomWrapDistancePx
 	}
 
 	if y < -1.0*constants.RoomWrapDistancePx {
-		y = float64(m.CanvasSizeY + constants.RoomWrapDistancePx)
-	} else if y > float64(m.CanvasSizeY+constants.RoomWrapDistancePx) {
+		y = float64(m.SizeY + constants.RoomWrapDistancePx)
+	} else if y > float64(m.SizeY+constants.RoomWrapDistancePx) {
 		y = -1.0 * constants.RoomWrapDistancePx
 	}
 	return x, y

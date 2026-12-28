@@ -71,6 +71,7 @@ class ToyGame:
     """Two players on a line. The one control is the direction: left, none, right. A
     state is the position of each player, controls are a direction of -1 to 1."""
 
+    name = "toy"
     action_dims = (3,)
     observation_size = 2
     required_stats = ("steps",)

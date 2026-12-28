@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"go-ws-server/pkg/engine/constants"
 	"go-ws-server/pkg/engine/geo"
@@ -503,5 +504,64 @@ func TestViewLayout_OtherCharacters_OpenSpace(t *testing.T) {
 	}
 	if want := []string{"..B..", "BB.B."}; !reflect.DeepEqual(rows, want) {
 		t.Errorf("got %q, want %q", rows, want)
+	}
+}
+
+// A map with a screen size is larger than the canvas, which shows a part of it.
+func TestCatalogLoad_ScreenSize_MapLargerThanCanvas(t *testing.T) {
+	t.Parallel()
+	load := func(extra string) (*BaseMap, *MapMetadata) {
+		catalog := NewCatalog(fstest.MapFS{
+			"big.json": {Data: []byte(`{"map_name": "Big", "layout_file": "big.txt", "view_size": {"x": 50, "y": 40}` + extra + `}`)},
+			"big.txt":  {Data: []byte("BB\n.E\nE.")},
+		})
+		m, err := catalog.Load("big")
+		if err != nil {
+			t.Fatal(err)
+		}
+		metadata, err := catalog.Metadata()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m, metadata[0]
+	}
+
+	for _, tt := range []struct {
+		name, extra  string
+		wantX, wantY int
+	}{
+		{"with a screen size", `, "screen_size": {"x": 20, "y": 15}`, 400, 300},
+		{"without one", "", 1000, 800},
+	} {
+		m, md := load(tt.extra)
+		if x, y := m.GetSize(); x != 1000 || y != 800 {
+			t.Errorf("%s: map size = %d, %d, want 1000, 800", tt.name, x, y)
+		}
+		if x, y := m.GetCanvasSize(); x != tt.wantX || y != tt.wantY {
+			t.Errorf("%s: canvas size = %d, %d, want %d, %d", tt.name, x, y, tt.wantX, tt.wantY)
+		}
+		if x, y := md.CanvasSizePx(); x != tt.wantX || y != tt.wantY {
+			t.Errorf("%s: canvas size of the metadata = %d, %d, want %d, %d", tt.name, x, y, tt.wantX, tt.wantY)
+		}
+		// Wraps at the edge of the map, not at that of the canvas
+		if x, y := m.WrapPosition(900, 700); x != 900 || y != 700 {
+			t.Errorf("%s: a place on the map wraps to %v, %v", tt.name, x, y)
+		}
+	}
+}
+
+func TestGetMarks_CellsOfTheCharacter(t *testing.T) {
+	t.Parallel()
+	m := loadMap(t, writeMap(t, layout("BE..", "", "..C.", "E..E")))
+	want := []Mark{
+		{Column: 1, Row: 0, Center: Coords{X: 30, Y: 10}},
+		{Column: 0, Row: 2, Center: Coords{X: 10, Y: 50}},
+		{Column: 3, Row: 2, Center: Coords{X: 70, Y: 50}},
+	}
+	if got := m.GetMarks('E'); !reflect.DeepEqual(got, want) {
+		t.Errorf("GetMarks('E') = %v, want %v", got, want)
+	}
+	if got := m.GetMarks('Z'); len(got) != 0 {
+		t.Errorf("GetMarks('Z') = %v, want none", got)
 	}
 }

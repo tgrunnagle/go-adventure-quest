@@ -27,6 +27,11 @@ type RejoinGameResponse struct {
 	PlayerName   string `json:"playerName"`
 	PlayerID     string `json:"playerId"`
 	MapTheme     string `json:"mapTheme"` // Art to draw the room with
+	// Game is the name of the game that the room plays (engine.Game.Name)
+	Game string `json:"game"`
+	// MapSizeX and MapSizeY are the size of the map in pixels. One larger than the canvas scrolls
+	MapSizeX int `json:"mapSizeX"`
+	MapSizeY int `json:"mapSizeY"`
 }
 
 type KeyStatusRequest struct {
@@ -84,6 +89,10 @@ type GameUpdate struct {
 	// Settings are the room's settings. Every full update of a room that is not a training room
 	// has them; other updates, and every update of a training room, leave them out
 	Settings *RoomSettings `json:"settings,omitempty"`
+	// Views holds the update as it goes to each player that gets only a part of the map
+	// (engine.Ruleset.ViewArea), by the player's ID: nil if there is nothing in it for the player.
+	// Everyone else gets the update itself. It is not sent
+	Views map[string]*GameUpdate `json:"-"`
 }
 
 // RoomSettings are the choices of a room that its game master may change while it runs.

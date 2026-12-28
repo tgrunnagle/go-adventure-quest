@@ -61,7 +61,7 @@ evaluation room of a run, and `bot model evaluate --config`, uses them.
 **Scenarios.** Instead of fixed room settings, a run's rooms can draw scenarios from a deck. A
 **scenario** (`Scenario`) is what a room is created with: a map.
 `ScenarioSpec` ([scenarios.py](../../../bot2/src/bot/models/scenarios.py)) lists `maps` (default:
-every map of `GET /api/maps`; a name not in `MAP_TYPES`, the shipped maps, or one listed twice is
+every map of the adapter's game in `GET /api/maps`; a name not in `MAP_TYPES`, the shipped maps, or one listed twice is
 refused). `SteppedVecEnv` takes `scenarios` (a `ScenarioSpec`, refused together with `map_type` or room settings other than the default ones)
 and `scenario_episodes` (default 20). On its first `reset()` it reads `GET /api/maps` and builds
 every scenario the spec allows (`build_scenarios`), one for each map. A map the server does not list stops the env with a `SteppedEnvError`.
@@ -88,7 +88,7 @@ ends. A room is closed and created again, as for a new card, only when its next 
 differs from its current one. No
 deck is built and `GET /api/maps` is not read. It is refused with `map_type` or room settings other
 than the default ones, and unless it holds a non-empty list for each room. `map_types()` returns
-the maps of `GET /api/maps`, creating no room; it raises `SteppedEnvError` when they cannot be read.
+the maps in `GET /api/maps` whose `game` is the adapter's `name`, creating no room; it raises `SteppedEnvError` when they cannot be read.
 
 **State.** A reset result carries the map's blocks, which never change, and later results do not, so
 they are kept from the reset. Every result carries the players and arrows. The learner's observation and every opponent's are built from this state, each from
