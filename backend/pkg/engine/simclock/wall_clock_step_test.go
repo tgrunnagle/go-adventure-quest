@@ -72,7 +72,7 @@ type player struct {
 
 func spawnPlayer(host *fakeHost) player {
 	return player{game.NewPlayerGameObject(
-		"player-1", "Player 1", "token-1",
+		"player-1", "Player 1",
 		func() (float64, float64) { return 400, 100 },
 		func(x, y float64) (float64, float64) { return x, y },
 		host.clock(),

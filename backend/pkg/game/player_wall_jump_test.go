@@ -90,7 +90,7 @@ func TestPlayerWallJump_NotAWall_PlainJump(t *testing.T) {
 		{name: "beside the wrap line", x: -constants.RoomWrapDistancePx + 1},
 		{name: "beside another player", x: 400, other: func(t *testing.T, clock game_objects.Clock) game_objects.GameObject {
 			t.Helper()
-			return NewPlayerGameObject("other", "other", "token",
+			return NewPlayerGameObject("other", "other",
 				func() (float64, float64) { return 360, 300 }, func(x, y float64) (float64, float64) { return x, y }, clock)
 		}},
 		{name: "under a ceiling", x: 400, other: func(*testing.T, game_objects.Clock) game_objects.GameObject {

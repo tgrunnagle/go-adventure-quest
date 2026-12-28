@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"go-ws-server/pkg/engine/server"
+	"go-ws-server/pkg/game"
 
 	"github.com/google/uuid"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
@@ -177,7 +178,7 @@ type backend struct {
 
 func newBackend(t *testing.T, options []server.ServerOption) *backend {
 	mux := http.NewServeMux()
-	server.NewServer(options...).RegisterRoutes(mux)
+	server.NewServer(game.Archery{}, options...).RegisterRoutes(mux)
 	return &backend{t: t, mux: mux}
 }
 

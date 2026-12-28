@@ -58,8 +58,8 @@ func (c *playerClient) rejoin(room *GameRoom, player *ConnectedPlayer) types.Rej
 
 func TestHandleRejoinGame_Response_HasThemeOfMap(t *testing.T) {
 	t.Parallel()
-	s := NewServer()
-	room, player, err := NewGameWithPlayer("room", "player", game.MapDefault)
+	s := NewServer(game.Archery{})
+	room, player, err := NewGameWithPlayer(game.Archery{}, "room", "player", game.MapDefault)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,8 +131,8 @@ func TestHandleDisconnect_ReleasesHeldKeys(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			s := NewServer()
-			room, player, err := NewGameWithPlayer("room", "player", game.MapDefault)
+			s := NewServer(game.Archery{})
+			room, player, err := NewGameWithPlayer(game.Archery{}, "room", "player", game.MapDefault)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -160,8 +160,8 @@ func TestHandleDisconnect_ReleasesHeldKeys(t *testing.T) {
 // not release the keys the player has pressed on the new one.
 func TestHandleDisconnect_PlayerOnAnotherConnection_KeepsKeys(t *testing.T) {
 	t.Parallel()
-	s := NewServer()
-	room, player, err := NewGameWithPlayer("room", "player", game.MapDefault)
+	s := NewServer(game.Archery{})
+	room, player, err := NewGameWithPlayer(game.Archery{}, "room", "player", game.MapDefault)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +195,7 @@ func TestHandleDisconnect_SteppedRoom_KeepsKeys(t *testing.T) {
 	seed := int64(1)
 	watched, control := newSteppedPair(t, s, &seed), newSteppedPair(t, s, &seed)
 	press := func(p steppedPair) TrainingStepRoomRequest {
-		return p.entry(map[string][]types.BotAction{p.firstID: {keyAction("D", true)}})
+		return p.entry(map[string][]types.Action{p.firstID: {keyAction("D", true)}})
 	}
 	mustStep(t, s, 1, press(watched), press(control))
 

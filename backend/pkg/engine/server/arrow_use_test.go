@@ -24,11 +24,11 @@ func joinAt(t *testing.T, room *GameRoom, id string, x, y float64) *game.PlayerG
 func placeArrow(room *GameRoom, id string, source *game.PlayerGameObject, x, y float64, grounded bool) {
 	sourceX, _ := source.GetStateValue(constants.StateX)
 	sourceY, _ := source.GetStateValue(constants.StateY)
-	arrow := game.NewArrowGameObject(id, source, sourceX.(float64)+100, sourceY.(float64), 0.5, room.wrapPosition, room.Clock())
+	arrow := game.NewArrowGameObject(id, source, sourceX.(float64)+100, sourceY.(float64), 0.5, room.Map().WrapPosition, room.Clock())
 	arrow.SetState(constants.StateX, x)
 	arrow.SetState(constants.StateY, y)
 	arrow.SetState(game.StateArrowGrounded, grounded)
-	room.addObject(arrow)
+	room.AddObject(arrow)
 }
 
 func storedArrowCount(t *testing.T, player *game.PlayerGameObject) int {
@@ -56,14 +56,14 @@ func usableArrows(room *GameRoom) (flying, grounded int) {
 }
 
 // assertStats checks the statistics recorded for a player.
-func assertStats(t *testing.T, room *GameRoom, id string, want PlayerStats) {
+func assertStats(t *testing.T, room *GameRoom, id string, want game.PlayerStats) {
 	t.Helper()
-	stats, exists := room.GetPlayerStats(id)
+	stats, exists := statsOf(t, room, id)
 	if !exists {
 		t.Fatalf("no stats for %s", id)
 	}
-	if *stats != want {
-		t.Errorf("stats of %s = %+v, want %+v", id, *stats, want)
+	if stats != want {
+		t.Errorf("stats of %s = %+v, want %+v", id, stats, want)
 	}
 }
 
@@ -80,7 +80,7 @@ func TestArrow_AlreadyTaken_HasNoEffect(t *testing.T) {
 		// between runs before the tick after that
 		between    func(room *GameRoom, joiner *game.PlayerGameObject)
 		wantArrows int
-		wantStats  PlayerStats
+		wantStats  game.PlayerStats
 	}{
 		{
 			name:     "picked up by the joiner",
@@ -89,7 +89,7 @@ func TestArrow_AlreadyTaken_HasNoEffect(t *testing.T) {
 				joiner.SetState(game.StateArrowCount, 1)
 			},
 			wantArrows: 2,
-			wantStats:  PlayerStats{ActionCounts: game.ActionCounts{ArrowPickups: 1}},
+			wantStats:  game.PlayerStats{ActionCounts: game.ActionCounts{ArrowPickups: 1}},
 		},
 		{
 			name:     "killed another player",
@@ -157,14 +157,14 @@ func TestPlayerTick_OneDeathPerTick(t *testing.T) {
 		// the arrows entered the room
 		shooters   []string
 		bystander  bool // a second player stands where the victim does
-		wantStats  map[string]PlayerStats
+		wantStats  map[string]game.PlayerStats
 		wantFlying int // arrows left in the air after the tick
 	}{
 		{
 			name:      "two players, one arrow",
 			shooters:  []string{"killer"},
 			bystander: true,
-			wantStats: map[string]PlayerStats{
+			wantStats: map[string]game.PlayerStats{
 				"victim": {Deaths: 1}, "bystander": {}, "killer": {Kills: 1}, "second": {},
 			},
 			wantFlying: 0,
@@ -172,7 +172,7 @@ func TestPlayerTick_OneDeathPerTick(t *testing.T) {
 		{
 			name:     "one player, two arrows",
 			shooters: []string{"second", "killer"},
-			wantStats: map[string]PlayerStats{
+			wantStats: map[string]game.PlayerStats{
 				"victim": {Deaths: 1}, "second": {Kills: 1}, "killer": {},
 			},
 			wantFlying: 1,

@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"fmt"
+	"go-ws-server/pkg/game"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -57,13 +58,13 @@ func TestHandleJoinGame_RoomFull(t *testing.T) {
 		for _, object := range room.ObjectManager.GetAllObjects() {
 			ids["objects"] = append(ids["objects"], object.GetID())
 		}
+		for id := range room.Stats() {
+			ids["stats"] = append(ids["stats"], id)
+		}
 		room.LockObject.Lock()
 		defer room.LockObject.Unlock()
 		for id := range room.Players {
 			ids["players"] = append(ids["players"], id)
-		}
-		for id := range room.PlayerStats {
-			ids["stats"] = append(ids["stats"], id)
 		}
 		for _, list := range ids {
 			slices.Sort(list)
@@ -213,7 +214,7 @@ func TestHandleCreateGame_ServerFull(t *testing.T) {
 
 func TestHandleCreateGame_ServerFull_Concurrent(t *testing.T) {
 	t.Parallel()
-	s := NewServer()
+	s := NewServer(game.Archery{})
 	removeRooms(t, s)
 
 	var succeeded, refused atomic.Int32
@@ -258,7 +259,7 @@ func TestHandleCreateGame_AcceleratedRoom(t *testing.T) {
 		for enabled, wantError := range map[bool]string{false: tt.errorOff, true: tt.errorOn} {
 			t.Run(fmt.Sprintf("%s, training step API %v", tt.name, enabled), func(t *testing.T) {
 				t.Parallel()
-				s := NewServer(WithTrainingStepAPI(enabled))
+				s := NewServer(game.Archery{}, WithTrainingStepAPI(enabled))
 				removeRooms(t, s)
 				rr := doJSON(t, s.HandleCreateGame, http.MethodPost, "/api/createGame", CreateGameHTTPRequest{
 					PlayerName: "p", RoomName: "r", MapType: "default", TrainingMode: tt.training, TickMultiplier: tt.tickMultiplier,

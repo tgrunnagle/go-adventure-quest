@@ -73,7 +73,7 @@ func play(client *playerClient, room *GameRoom, player *ConnectedPlayer) {
 func act(t *testing.T, s *Server, room *GameRoom, player *ConnectedPlayer) {
 	t.Helper()
 	rr := doJSON(t, s.HandleBotAction, http.MethodPost, "/api/rooms/"+room.ID+"/players/"+player.ID+"/action",
-		types.BotActionRequest{Actions: []types.BotAction{keyAction("D", true)}}, map[string]string{"X-Player-Token": player.Token})
+		types.BotActionRequest{Actions: []types.Action{keyAction("D", true)}}, map[string]string{"X-Player-Token": player.Token})
 	assertStatus(t, rr, http.StatusOK)
 }
 

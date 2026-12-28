@@ -103,7 +103,7 @@ func TestGameEventManagerHandle_SubscriptionChanges_SubscriptionOrder(t *testing
 			for _, id := range []string{"a", "b", "c"} {
 				objects[id] = newRecordingObject(id, &log, testEventA, testEventB)
 			}
-			manager := NewGameEventManager()
+			manager := NewGameEventManager(func(game_objects.EventType) bool { return false })
 			tt.setup(manager, objects)
 
 			manager.Handle([]*game_objects.GameEvent{taggedEvent(testEventA, "x", 1)}, nil)
@@ -153,7 +153,7 @@ func TestGameEventManagerHandle_EqualPriorities_KeepRaiseOrder(t *testing.T) {
 			var log []string
 			recorder := newRecordingObject("r", &log, testEventA, testEventB)
 			recorder.raises = tt.raises
-			manager := NewGameEventManager()
+			manager := NewGameEventManager(func(game_objects.EventType) bool { return false })
 			manager.SubscribeToAll(recorder)
 
 			manager.Handle(tt.events, nil)

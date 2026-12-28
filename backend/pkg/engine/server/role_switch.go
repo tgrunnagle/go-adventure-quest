@@ -1,17 +1,15 @@
 package server
 
 import (
+	"go-ws-server/pkg/engine"
 	"log"
-
-	"go-ws-server/pkg/game"
 )
 
 // setSpectator makes a person of the room a spectator or a player, and reports whether that
 // changed its role. The person keeps its place, its connection and the role of game master.
 //
 // To spectator, its player object goes by the rules of a leave. To player, it gets a new object by
-// the rules of a join, but it is dead and respawns after the usual time, so that
-// nobody skips a respawn by switching twice.
+// the rules of a join, which are told that it spectated.
 //
 // It does nothing for somebody who is not in the room any more, a bot player, or in a training or
 // stepped room. The check and the switch are one hold of simLock, so nobody who has left meanwhile
@@ -29,21 +27,17 @@ func (r *GameRoom) setSpectator(playerID string, isSpectator bool) bool {
 	}
 
 	if isSpectator {
-		r.removePlayerObject(playerID)
+		r.removePlayerObject(playerID, true)
 	}
 	r.LockObject.Lock()
 	defer r.LockObject.Unlock()
 	player.IsSpectator = isSpectator
 	if isSpectator {
-		delete(r.PlayerStats, playerID)
 		log.Printf("Player %s spectates in room %s", playerID, r.ID)
 		return true
 	}
 
-	r.PlayerStats[playerID] = &PlayerStats{}
-	object := r.newPlayerObject(player, game.NoTeam)
-	object.StartRespawning()
-	r.addObject(object)
+	r.AddObject(r.rules.NewPlayer(engine.Join{PlayerID: playerID, Name: player.Name, FromSpectator: true}))
 	log.Printf("Spectator %s plays in room %s", playerID, r.ID)
 	return true
 }

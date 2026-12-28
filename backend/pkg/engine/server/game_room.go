@@ -3,18 +3,17 @@ package server
 import (
 	"errors"
 	"fmt"
+	"go-ws-server/pkg/engine"
 	"go-ws-server/pkg/engine/game_maps"
 	"go-ws-server/pkg/engine/game_objects"
 	"go-ws-server/pkg/engine/simclock"
 	"go-ws-server/pkg/engine/types"
-	"go-ws-server/pkg/game"
 	"go-ws-server/pkg/util"
 	"slices"
 	"strings"
 
 	"log"
 	"maps"
-	"math"
 	"math/rand"
 	"net/netip"
 	"sync"
@@ -43,15 +42,6 @@ type ConnectedPlayer struct {
 	// lostConnectionAt is the wall-clock time, by the room's clock, at which the player last
 	// lost its connection, or joined if it never had one. It is guarded by the room's LockObject
 	lostConnectionAt time.Time
-}
-
-// PlayerStats holds the statistics of a player since the room's last reset
-type PlayerStats struct {
-	Kills  int `json:"kills"`
-	Deaths int `json:"deaths"`
-	// ActionCounts is kept by the player's game object. It is zero in the room's own
-	// PlayerStats; GetPlayerStats and GetAllPlayerStats fill it in
-	game.ActionCounts
 }
 
 // Default tick interval constants
@@ -115,7 +105,7 @@ type GameRoom struct {
 	simLock sync.Mutex
 	// updateSeq is the number of the room's last update. It is guarded by simLock
 	updateSeq int64
-	// LockObject guards the room's players, stats, training state and game master
+	// LockObject guards the room's players, training state and game master
 	LockObject sync.Mutex
 	// gameMasterID is the ID of the player or spectator who may manage the room's bots, or ""
 	// if there is none (see game_master.go). It is guarded by LockObject
@@ -133,10 +123,9 @@ type GameRoom struct {
 	LastUpdateTime time.Time
 	// Map of player ID -> player
 	Players map[string]*ConnectedPlayer
-	// Map of player ID -> stats (kills/deaths, without the action counts)
-	PlayerStats map[string]*PlayerStats
-	// wrapPosition wraps a position to the room's canvas, which is that of its map. It is set once during construction
-	wrapPosition func(float64, float64) (float64, float64)
+	// rules is what the game does in this room, with its state. It is set once during
+	// construction, and guarded by simLock but for the methods that engine.Ruleset names
+	rules engine.Ruleset
 
 	// Tick configuration
 	TickInterval   time.Duration
@@ -150,8 +139,6 @@ type GameRoom struct {
 	// trainingStartTime is the sim clock reading at the start of the current episode
 	// (reset on each Reset() call). It must be accessed with LockObject held.
 	trainingStartTime time.Time
-	// trainingKillCount is modified during gameplay and must be accessed with LockObject held
-	trainingKillCount int
 	// trainingEpisode tracks the current episode number (incremented on reset)
 	trainingEpisode int
 
@@ -166,8 +153,8 @@ type GameRoom struct {
 	// clock is the room's sim clock. Every game object the room creates reads
 	// simulation time from it. It is set once during construction.
 	clock game_objects.Clock
-	// spawnRand chooses spawn locations. It is seeded during construction and may be reseeded by a seeded reset.
-	spawnRand *lockedRand
+	// random is the random source of the rules. It is seeded during construction and may be reseeded by a seeded reset.
+	random *lockedRand
 	// stepClock is the manual clock of a stepped room, and nil for every other
 	// room. A stepped room has no tick goroutine; it advances only when stepped.
 	stepClock *simclock.ManualClock
@@ -286,16 +273,17 @@ func withCreator(client netip.Prefix) RoomOption {
 }
 
 // NewGameRoom creates a new wall-clock game room with default tick configuration
-func NewGameRoom(id string, name string, password string, roomCode string, mapType game_maps.MapType, opts ...RoomOption) (*GameRoom, error) {
-	return NewGameRoomWithTickConfig(id, name, password, roomCode, mapType, nil, opts...)
+func NewGameRoom(game engine.Game, id string, name string, password string, roomCode string, mapType game_maps.MapType, opts ...RoomOption) (*GameRoom, error) {
+	return NewGameRoomWithTickConfig(game, id, name, password, roomCode, mapType, nil, opts...)
 }
 
 // NewGameRoomWithTickConfig creates a new wall-clock game room with custom tick configuration
-func NewGameRoomWithTickConfig(id string, name string, password string, roomCode string, mapType game_maps.MapType, tickConfig *TickConfig, opts ...RoomOption) (*GameRoom, error) {
-	return NewGameRoomWithTrainingConfig(id, name, password, roomCode, mapType, tickConfig, nil, opts...)
+func NewGameRoomWithTickConfig(game engine.Game, id string, name string, password string, roomCode string, mapType game_maps.MapType, tickConfig *TickConfig, opts ...RoomOption) (*GameRoom, error) {
+	return NewGameRoomWithTrainingConfig(game, id, name, password, roomCode, mapType, tickConfig, nil, opts...)
 }
 
-// NewGameRoomWithTrainingConfig creates a new game room with training configuration.
+// NewGameRoomWithTrainingConfig creates a new game room with training configuration, which runs
+// game.
 //
 // Tick rate precedence (highest to lowest):
 //  1. tickConfig.TickInterval (explicit interval always wins)
@@ -304,7 +292,7 @@ func NewGameRoomWithTickConfig(id string, name string, password string, roomCode
 //  4. DefaultTickInterval (20ms, 1x speed)
 //
 // The room runs on a wall clock unless an option such as WithClock supplies another sim clock.
-func NewGameRoomWithTrainingConfig(id string, name string, password string, roomCode string, mapType game_maps.MapType, tickConfig *TickConfig, trainingOptions *TrainingOptions, opts ...RoomOption) (*GameRoom, error) {
+func NewGameRoomWithTrainingConfig(game engine.Game, id string, name string, password string, roomCode string, mapType game_maps.MapType, tickConfig *TickConfig, trainingOptions *TrainingOptions, opts ...RoomOption) (*GameRoom, error) {
 	config := roomConfig{clock: simclock.NewWallClock(), now: time.Now}
 	for _, opt := range opts {
 		opt(&config)
@@ -341,7 +329,7 @@ func NewGameRoomWithTrainingConfig(id string, name string, password string, room
 	}
 
 	// Create and initialize the map
-	baseMap, err := game.Maps.Load(mapType)
+	baseMap, err := game.Maps().Load(mapType)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create map: %v", err)
 	}
@@ -363,28 +351,27 @@ func NewGameRoomWithTrainingConfig(id string, name string, password string, room
 		name:               name,
 		Password:           password,
 		RoomCode:           roomCode,
-		EventManager:       NewGameEventManager(),
 		ObjectManager:      NewGameObjectManager(baseMap),
 		LastUpdateTime:     now,
 		Players:            make(map[string]*ConnectedPlayer),
-		PlayerStats:        make(map[string]*PlayerStats),
-		wrapPosition:       baseMap.WrapPosition,
 		TickInterval:       tickInterval,
 		TickMultiplier:     tickMultiplier,
 		TrainingOptions:    trainingOptions,
 		roomCreatedTime:    now,
 		trainingStartTime:  config.clock.Now(),
-		trainingKillCount:  0,
 		trainingEpisode:    1,
 		spectatorThrottler: spectatorThrottler,
 		clock:              config.clock,
-		spawnRand:          newLockedRand(config.seed),
+		random:             newLockedRand(config.seed),
 		stepClock:          config.stepClock,
 		teams:              config.teams,
 		siem:               config.siem,
 		creator:            config.creator,
 		now:                config.now,
 	}
+
+	room.EventManager = NewGameEventManager(func(eventType game_objects.EventType) bool { return room.rules.IsPublicEvent(eventType) })
+	room.rules = game.NewRuleset(room)
 
 	// Initialize map objects
 	for _, object := range baseMap.GetOrderedObjects() {
@@ -411,7 +398,7 @@ var errTeamNeedsSteppedTeams = errors.New("team requires a stepped room with tea
 // AddPlayer adds a connected player to the game room, unless it is there already or the room
 // is full. In a room with teams a player goes to the smaller team.
 func (r *GameRoom) AddPlayer(playerID string, player *ConnectedPlayer) error {
-	return r.addPlayer(playerID, player, game.NoTeam)
+	return r.addPlayer(playerID, player, engine.NoTeam)
 }
 
 // addPlayer is AddPlayer for a player that asks for team, 1 or 2, or for no team with NoTeam,
@@ -423,7 +410,7 @@ func (r *GameRoom) addPlayer(playerID string, player *ConnectedPlayer, team int)
 	r.LockObject.Lock()
 	defer r.LockObject.Unlock()
 
-	if team != game.NoTeam && !r.teams {
+	if team != engine.NoTeam && !r.teams {
 		return errTeamNeedsSteppedTeams
 	}
 	// Check if player already exists
@@ -444,33 +431,9 @@ func (r *GameRoom) addPlayer(playerID string, player *ConnectedPlayer, team int)
 		log.Printf("Added spectator %s to room %s", player.ID, r.ID)
 		return nil
 	}
-	r.PlayerStats[playerID] = &PlayerStats{}
-	r.addObject(r.newPlayerObject(player, team))
+	r.AddObject(r.rules.NewPlayer(engine.Join{PlayerID: playerID, Name: player.Name, Team: team}))
 	log.Printf("Added player %s to room %s", player.ID, r.ID)
 	return nil
-}
-
-// newPlayerObject returns the player object that a join gives player, which the caller adds to the
-// room: on team, or with NoTeam on the smaller team of a room with teams. The caller must hold
-// simLock and LockObject.
-func (r *GameRoom) newPlayerObject(player *ConnectedPlayer, team int) *game.PlayerGameObject {
-	// Use room's configured respawn time (which may be 0 for training mode instant respawn)
-	respawnTime := r.GetRespawnTimeSec()
-	getRespawnLocation := func() (float64, float64) {
-		return r.spawnLocation(r.livingPlayerPositions(player.ID))
-	}
-	gameObject := game.NewPlayerGameObjectWithRespawnTime(player.ID, player.Name, player.Token, getRespawnLocation, r.wrapPosition, respawnTime, r.clock)
-	if r.teams {
-		// Who joins goes to the team it asked for, or else to the smaller team
-		if team == game.NoTeam {
-			team = r.smallerTeam()
-		}
-		gameObject.SetTeam(team)
-	}
-	if r.TrainingOptions != nil && r.TrainingOptions.Enabled && r.TrainingOptions.DisableRespawn {
-		gameObject.DisableRespawn()
-	}
-	return gameObject
 }
 
 // isSpectator reports whether playerID is a spectator of the room.
@@ -502,7 +465,7 @@ func (r *GameRoom) RemovePlayer(playerID string) {
 	r.simLock.Lock()
 	defer r.simLock.Unlock()
 
-	r.removePlayerObject(playerID)
+	r.removePlayerObject(playerID, false)
 
 	r.LockObject.Lock()
 	defer r.LockObject.Unlock()
@@ -514,11 +477,13 @@ func (r *GameRoom) RemovePlayer(playerID string) {
 	}
 }
 
-// removePlayerObject takes the player object of playerID, if it has one, out of the game, as a
-// leave does. The caller must hold simLock, and not LockObject.
-func (r *GameRoom) removePlayerObject(playerID string) {
-	if playerObject, exists := r.ObjectManager.GetObject(playerID); exists {
-		r.removeObject(playerObject)
+// removePlayerObject takes the object of playerID, if it has one, out of the game: because the
+// player leaves the room, or because it spectates from now on. The caller must hold simLock, and
+// not LockObject.
+func (r *GameRoom) removePlayerObject(playerID string, spectates bool) {
+	if _, exists := r.ObjectManager.GetObject(playerID); exists {
+		r.RemoveObject(playerID)
+		r.rules.PlayerLeft(playerID, spectates)
 	}
 }
 
@@ -574,13 +539,13 @@ func (r *GameRoom) Handle(events []*game_objects.GameEvent) *HandleEventResult {
 	// Add raised events
 	result.Events = append(result.Events, handleResults.Events...)
 
-	// Once every object has moved, check the players against each other
+	// Once every object has moved, let the rules look at them all
 	if slices.ContainsFunc(events, func(e *game_objects.GameEvent) bool { return e.EventType == game_objects.EventGameTick }) {
-		players, stompEvents := game.ResolveStomps(r.ID, roomObjects)
-		for _, player := range players {
-			result.UpdatedObjects[player.GetID()] = player
+		after := r.rules.AfterTick(roomObjects)
+		for _, object := range after.Updated {
+			result.UpdatedObjects[object.GetID()] = object
 		}
-		result.Events = append(result.Events, stompEvents...)
+		result.Events = append(result.Events, after.Events...)
 	}
 
 	// Handle object related (e.g. created/destroyed) events
@@ -603,14 +568,48 @@ func (r *GameRoom) Handle(events []*game_objects.GameEvent) *HandleEventResult {
 	return result
 }
 
-func (r *GameRoom) addObject(object game_objects.GameObject) {
+// RoomID returns the room's ID. With the methods below it makes the room an engine.Room.
+func (r *GameRoom) RoomID() string {
+	return r.ID
+}
+
+// Options returns the options of the room that are for the rules to keep.
+func (r *GameRoom) Options() engine.Options {
+	options := engine.Options{Teams: r.teams}
+	if r.IsTrainingMode() {
+		options.Training = true
+		options.MaxKills = r.TrainingOptions.MaxKills
+		options.InstantRespawn = r.TrainingOptions.DisableRespawnTimer
+		options.NoRespawn = r.TrainingOptions.DisableRespawn
+	}
+	return options
+}
+
+// Intn returns a random number in [0, n) from the room's random source.
+func (r *GameRoom) Intn(n int) int {
+	return r.random.Intn(n)
+}
+
+// Objects returns the objects of the room, besides the map's, in the order they were added.
+func (r *GameRoom) Objects() []game_objects.GameObject {
+	return r.ObjectManager.GetDynamicObjects()
+}
+
+// AddObject puts an object in the room and subscribes it to the events it asks for.
+func (r *GameRoom) AddObject(object game_objects.GameObject) {
 	r.ObjectManager.AddObject(object)
 	r.EventManager.SubscribeToAll(object)
 }
 
-func (r *GameRoom) removeObject(object game_objects.GameObject) {
-	r.ObjectManager.RemoveObject(object.GetID())
-	r.EventManager.UnsubscribeAll(object.GetID())
+// RemoveObject takes an object out of the room and drops its subscriptions.
+func (r *GameRoom) RemoveObject(id string) {
+	r.ObjectManager.RemoveObject(id)
+	r.EventManager.UnsubscribeAll(id)
+}
+
+// ReportDeath sends the SIEM event of a death. The caller must hold simLock.
+func (r *GameRoom) ReportDeath(playerID, killerID string) {
+	r.siem.playerDied(r, playerID, killerID)
 }
 
 func (r *GameRoom) GetNumberOfConnectedPlayers() int {
@@ -644,15 +643,15 @@ func (r *GameRoom) botsJoinedBefore(before time.Time) []string {
 	return ids
 }
 
-func NewGameWithPlayer(roomName string, playerName string, mapType game_maps.MapType) (*GameRoom, *ConnectedPlayer, error) {
-	return NewGameWithPlayerAndTickConfig(roomName, playerName, mapType, nil)
+func NewGameWithPlayer(game engine.Game, roomName string, playerName string, mapType game_maps.MapType) (*GameRoom, *ConnectedPlayer, error) {
+	return NewGameWithPlayerAndTickConfig(game, roomName, playerName, mapType, nil)
 }
 
-func NewGameWithPlayerAndTickConfig(roomName string, playerName string, mapType game_maps.MapType, tickConfig *TickConfig) (*GameRoom, *ConnectedPlayer, error) {
-	return NewGameWithPlayerAndTrainingConfig(roomName, playerName, mapType, tickConfig, nil)
+func NewGameWithPlayerAndTickConfig(game engine.Game, roomName string, playerName string, mapType game_maps.MapType, tickConfig *TickConfig) (*GameRoom, *ConnectedPlayer, error) {
+	return NewGameWithPlayerAndTrainingConfig(game, roomName, playerName, mapType, tickConfig, nil)
 }
 
-func NewGameWithPlayerAndTrainingConfig(roomName string, playerName string, mapType game_maps.MapType, tickConfig *TickConfig, trainingOptions *TrainingOptions, opts ...RoomOption) (*GameRoom, *ConnectedPlayer, error) {
+func NewGameWithPlayerAndTrainingConfig(game engine.Game, roomName string, playerName string, mapType game_maps.MapType, tickConfig *TickConfig, trainingOptions *TrainingOptions, opts ...RoomOption) (*GameRoom, *ConnectedPlayer, error) {
 	// Generate room ID, password, and room code
 	roomID := uuid.New().String()
 	password := util.GeneratePassword()
@@ -663,7 +662,7 @@ func NewGameWithPlayerAndTrainingConfig(roomName string, playerName string, mapT
 	playerToken := uuid.New().String()
 
 	// Create room with training config
-	room, err := NewGameRoomWithTrainingConfig(roomID, roomName, password, roomCode, mapType, tickConfig, trainingOptions, opts...)
+	room, err := NewGameRoomWithTrainingConfig(game, roomID, roomName, password, roomCode, mapType, tickConfig, trainingOptions, opts...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to create room: %v", err)
 	}
@@ -688,12 +687,12 @@ func NewGameWithPlayerAndTrainingConfig(roomName string, playerName string, mapT
 var errWrongRoomPassword = errors.New("invalid room password")
 
 func AddPlayerToGame(room *GameRoom, playerName string, roomPassword string, isSpectator bool) (*ConnectedPlayer, error) {
-	return joinWithPassword(room, roomPassword, &ConnectedPlayer{Name: playerName, IsSpectator: isSpectator}, game.NoTeam)
+	return joinWithPassword(room, roomPassword, &ConnectedPlayer{Name: playerName, IsSpectator: isSpectator}, engine.NoTeam)
 }
 
 // AddBotToGame adds a bot player to a room.
 func AddBotToGame(room *GameRoom, playerName string, roomPassword string) (*ConnectedPlayer, error) {
-	return joinWithPassword(room, roomPassword, &ConnectedPlayer{Name: playerName, IsBot: true}, game.NoTeam)
+	return joinWithPassword(room, roomPassword, &ConnectedPlayer{Name: playerName, IsBot: true}, engine.NoTeam)
 }
 
 // joinWithPassword gives a new player its ID and token, and adds it to a room if the password
@@ -774,22 +773,6 @@ func (r *GameRoom) StopTickLoop() {
 	}
 }
 
-// IncrementKillCount increments the training kill counter and returns the new count.
-// This should be called when a player dies during training mode.
-func (r *GameRoom) IncrementKillCount() int {
-	r.LockObject.Lock()
-	defer r.LockObject.Unlock()
-	r.trainingKillCount++
-	return r.trainingKillCount
-}
-
-// GetKillCount returns the current training kill count.
-func (r *GameRoom) GetKillCount() int {
-	r.LockObject.Lock()
-	defer r.LockObject.Unlock()
-	return r.trainingKillCount
-}
-
 // GetTrainingElapsedSeconds returns the sim time elapsed since the current episode started, in seconds.
 func (r *GameRoom) GetTrainingElapsedSeconds() float64 {
 	r.LockObject.Lock()
@@ -798,32 +781,18 @@ func (r *GameRoom) GetTrainingElapsedSeconds() float64 {
 	return r.clock.Now().Sub(start).Seconds()
 }
 
-// IsTrainingComplete checks if training completion conditions have been met.
-// Returns true if either max kills or max duration has been reached.
+// IsTrainingComplete reports whether the training episode is over: by the rules, or because it has
+// lasted for the maximum duration. The caller must hold simLock.
 func (r *GameRoom) IsTrainingComplete() bool {
-	if r.TrainingOptions == nil || !r.TrainingOptions.Enabled {
+	if !r.IsTrainingMode() {
 		return false
 	}
-
-	// Check max kills - requires lock since trainingKillCount is modified during gameplay
-	if r.TrainingOptions.MaxKills > 0 {
-		r.LockObject.Lock()
-		killCount := r.trainingKillCount
-		r.LockObject.Unlock()
-		if killCount >= r.TrainingOptions.MaxKills {
-			return true
-		}
+	if r.rules.EpisodeOver() {
+		return true
 	}
-
-	// Check max duration, measured in sim time
-	if r.TrainingOptions.MaxGameDurationSec > 0 {
-		elapsed := r.GetTrainingElapsedSeconds()
-		if int(elapsed) >= r.TrainingOptions.MaxGameDurationSec {
-			return true
-		}
-	}
-
-	return false
+	// Measured in sim time
+	maxDurationSec := r.TrainingOptions.MaxGameDurationSec
+	return maxDurationSec > 0 && int(r.GetTrainingElapsedSeconds()) >= maxDurationSec
 }
 
 // IsTrainingMode returns true if the room is in training mode.
@@ -831,96 +800,27 @@ func (r *GameRoom) IsTrainingMode() bool {
 	return r.TrainingOptions != nil && r.TrainingOptions.Enabled
 }
 
-// RecordKill increments the kill count for the specified player.
-// This should be called when a player kills another player.
-func (r *GameRoom) RecordKill(playerID string) {
+// Stats returns the statistics of the room's actors since its last reset, by their IDs.
+func (r *GameRoom) Stats() map[string]engine.Stats {
+	r.simLock.Lock()
+	defer r.simLock.Unlock()
+	return r.rules.Stats()
+}
+
+// playerNames returns the name of everyone in the room, by their IDs.
+func (r *GameRoom) playerNames() map[string]string {
 	r.LockObject.Lock()
 	defer r.LockObject.Unlock()
 
-	if stats, exists := r.PlayerStats[playerID]; exists {
-		stats.Kills++
+	names := make(map[string]string, len(r.Players))
+	for id, player := range r.Players {
+		names[id] = player.Name
 	}
-}
-
-// RecordDeath increments the death count for the specified player.
-// This should be called when a player dies.
-func (r *GameRoom) RecordDeath(playerID string) {
-	r.LockObject.Lock()
-	defer r.LockObject.Unlock()
-
-	if stats, exists := r.PlayerStats[playerID]; exists {
-		stats.Deaths++
-	}
-}
-
-// GetPlayerStats returns the stats for a specific player (thread-safe copy).
-func (r *GameRoom) GetPlayerStats(playerID string) (*PlayerStats, bool) {
-	r.LockObject.Lock()
-	defer r.LockObject.Unlock()
-
-	if stats, exists := r.PlayerStats[playerID]; exists {
-		return r.copyStats(playerID, stats), true
-	}
-	return nil, false
-}
-
-// copyStats returns a copy of a player's entry in PlayerStats with the action counts of
-// its game object, which are zero once the player has left the room. The caller must hold
-// LockObject.
-func (r *GameRoom) copyStats(playerID string, stats *PlayerStats) *PlayerStats {
-	result := *stats
-	if obj, exists := r.ObjectManager.GetObject(playerID); exists {
-		if player, ok := obj.(*game.PlayerGameObject); ok {
-			result.ActionCounts = player.ActionCounts()
-		}
-	}
-	return &result
-}
-
-// GetAllPlayerStats returns a copy of all player stats (thread-safe).
-func (r *GameRoom) GetAllPlayerStats() map[string]*PlayerStats {
-	r.LockObject.Lock()
-	defer r.LockObject.Unlock()
-
-	result := make(map[string]*PlayerStats, len(r.PlayerStats))
-	for playerID, stats := range r.PlayerStats {
-		result[playerID] = r.copyStats(playerID, stats)
-	}
-	return result
-}
-
-// PlayerStatsWithName combines player stats with player name for API responses.
-type PlayerStatsWithName struct {
-	PlayerID   string
-	PlayerName string
-	Kills      int
-	Deaths     int
-}
-
-// GetAllPlayerStatsWithNames returns stats and names for all players atomically (thread-safe).
-// This ensures consistency between stats and player names in a single lock operation.
-func (r *GameRoom) GetAllPlayerStatsWithNames() map[string]*PlayerStatsWithName {
-	r.LockObject.Lock()
-	defer r.LockObject.Unlock()
-
-	result := make(map[string]*PlayerStatsWithName, len(r.PlayerStats))
-	for playerID, stats := range r.PlayerStats {
-		playerName := ""
-		if player, ok := r.Players[playerID]; ok {
-			playerName = player.Name
-		}
-		result[playerID] = &PlayerStatsWithName{
-			PlayerID:   playerID,
-			PlayerName: playerName,
-			Kills:      stats.Kills,
-			Deaths:     stats.Deaths,
-		}
-	}
-	return result
+	return names
 }
 
 // Reset resets the game state for a new training episode.
-// This resets all players to initial positions and clears all non-player objects (arrows, etc.).
+// The rules put the objects and their own state back to the start.
 // Connected players and spectators remain in the room.
 func (r *GameRoom) Reset() {
 	r.reset(nil)
@@ -928,102 +828,25 @@ func (r *GameRoom) Reset() {
 }
 
 // reset resets the room for a new episode without logging. When seed is not nil
-// the spawn random source is reseeded first, so the episode's spawn locations
-// depend only on the seed.
+// the random source is reseeded first, so what the rules draw for the episode
+// depends only on the seed.
 func (r *GameRoom) reset(seed *int64) {
 	r.simLock.Lock()
 	defer r.simLock.Unlock()
-	r.LockObject.Lock()
-	defer r.LockObject.Unlock()
 
 	if seed != nil {
-		r.spawnRand.Seed(*seed)
+		r.random.Seed(*seed)
 	}
+	r.rules.Reset()
 
-	r.restartPlayers()
-
-	// Reset training kill count if in training mode
-	r.trainingKillCount = 0
+	r.LockObject.Lock()
+	defer r.LockObject.Unlock()
 
 	// Increment episode counter for training mode
 	r.trainingEpisode++
 
 	// Reset training start time for a new episode
 	r.trainingStartTime = r.clock.Now()
-
-	r.clearPlayerStats()
-}
-
-// clearPlayerStats sets every player's kills, deaths and action counts to 0. The caller must
-// hold simLock and LockObject.
-func (r *GameRoom) clearPlayerStats() {
-	for playerID := range r.PlayerStats {
-		r.PlayerStats[playerID] = &PlayerStats{Kills: 0, Deaths: 0}
-	}
-	for _, player := range r.playerObjects() {
-		player.ClearActionCounts()
-	}
-}
-
-// restartPlayers clears the arrows and everything else that is not a player, and puts each
-// player, alive and in its initial state, at a spawn location. The caller must hold simLock.
-func (r *GameRoom) restartPlayers() {
-	// Clear all non-player objects (arrows) and drop their subscriptions
-	for _, id := range r.ObjectManager.ClearNonPlayerObjects() {
-		r.EventManager.UnsubscribeAll(id)
-	}
-
-	// Place the players in the order they joined, so that a seeded reset hands out the
-	// same spawn locations every time. Only the players placed here occupy a location:
-	// where the others stood before must not affect the draw.
-	var placed []game_maps.Coords
-	for _, player := range r.playerObjects() {
-		x, y := r.spawnLocation(placed)
-		player.Reset(x, y)
-		placed = append(placed, game_maps.Coords{X: x, Y: y})
-	}
-}
-
-// playerObjects returns the room's players in the order they joined. Spectators have no
-// object.
-func (r *GameRoom) playerObjects() []*game.PlayerGameObject {
-	var players []*game.PlayerGameObject
-	for _, id := range r.ObjectManager.GetPlayerIDs() {
-		obj, _ := r.ObjectManager.GetObject(id)
-		if player, ok := obj.(*game.PlayerGameObject); ok {
-			players = append(players, player)
-		}
-	}
-	return players
-}
-
-// teamMembers returns the players of team in the order they joined. The caller must hold simLock.
-func (r *GameRoom) teamMembers(team int) []*game.PlayerGameObject {
-	var members []*game.PlayerGameObject
-	for _, player := range r.playerObjects() {
-		if player.Team() == team {
-			members = append(members, player)
-		}
-	}
-	return members
-}
-
-// smallerTeam returns the team with fewer players, or Team1 if both have as many: the team of a
-// player who joins without naming one. The caller must hold simLock.
-func (r *GameRoom) smallerTeam() int {
-	if len(r.teamMembers(game.Team2)) < len(r.teamMembers(game.Team1)) {
-		return game.Team2
-	}
-	return game.Team1
-}
-
-// GetRespawnTimeSec returns the respawn time for this room.
-// Returns 0 if training mode has instant respawn enabled, otherwise returns the default.
-func (r *GameRoom) GetRespawnTimeSec() float64 {
-	if r.TrainingOptions != nil && r.TrainingOptions.Enabled && r.TrainingOptions.DisableRespawnTimer {
-		return 0.0
-	}
-	return game.PlayerRespawnTimeSec
 }
 
 // ShouldThrottleSpectatorUpdate checks if a spectator update should be skipped.
@@ -1077,7 +900,6 @@ func (r *GameRoom) trainingInfo() *types.TrainingStateInfo {
 	}
 	return &types.TrainingStateInfo{
 		Episode:        r.GetTrainingEpisode(),
-		TotalKills:     r.GetKillCount(),
 		ElapsedTime:    r.GetTrainingElapsedSeconds(),
 		TickMultiplier: r.TickMultiplier,
 	}
@@ -1109,50 +931,6 @@ func (r *GameRoom) GetPlayerCount() int {
 	return count
 }
 
-// spawnLocation picks one of the map's spawn locations with the room's random
-// source, uniformly among those no occupant is within SpawnOccupiedDistancePx of,
-// or among all of them when every one is occupied.
-func (r *GameRoom) spawnLocation(occupants []game_maps.Coords) (float64, float64) {
-	locations := r.currentMap().GetRespawnLocations()
-	free := make([]*game_maps.Coords, 0, len(locations))
-	for _, location := range locations {
-		occupied := slices.ContainsFunc(occupants, func(occupant game_maps.Coords) bool {
-			return math.Hypot(occupant.X-location.X, occupant.Y-location.Y) <= game.SpawnOccupiedDistancePx
-		})
-		if !occupied {
-			free = append(free, location)
-		}
-	}
-	if len(free) == 0 {
-		free = locations
-	}
-	location := free[r.spawnRand.Intn(len(free))]
-	return location.X, location.Y
-}
-
-// livingPlayerPositions returns the positions of the living players other than
-// exceptID, as of the last event each one handled. A join calls it with LockObject
-// held and a respawn with the player's eventMutex held, so it must not take
-// LockObject or call GetState, which waits for a player's event: two players
-// respawning at once would wait for each other.
-func (r *GameRoom) livingPlayerPositions(exceptID string) []game_maps.Coords {
-	var positions []game_maps.Coords
-	for _, id := range r.ObjectManager.GetPlayerIDs() {
-		if id == exceptID {
-			continue
-		}
-		obj, _ := r.ObjectManager.GetObject(id)
-		player, ok := obj.(*game.PlayerGameObject)
-		if !ok {
-			continue // Also when it was removed since the IDs were read
-		}
-		if x, y, alive := player.Location(); alive {
-			positions = append(positions, game_maps.Coords{X: x, Y: y})
-		}
-	}
-	return positions
-}
-
 // IsStepped reports whether the room is a stepped room, one that advances only
 // through the training step API.
 func (r *GameRoom) IsStepped() bool {
@@ -1169,32 +947,47 @@ func (r *GameRoom) SimTimeMs() int64 {
 type stepObjects int
 
 const (
-	// changingObjects are the players and arrows, leaving out the blocks, which never change: what
+	// changingObjects are those besides the map's, which never change: what
 	// a step that is not a reset carries
 	changingObjects stepObjects = iota
 	// allObjects are every object of the room, the map's included: what a reset step carries
 	allObjects
 )
 
-// getSteppedStates returns the states that a training step result carries, those of the objects
-// given.
-func (r *GameRoom) getSteppedStates(objects stepObjects) map[string]map[string]interface{} {
+// steppedResult returns the result of a training step, with the states of the objects given. All of
+// it is read in one hold of simLock.
+func (r *GameRoom) steppedResult(objects stepObjects) TrainingStepRoomResult {
 	r.simLock.Lock()
 	defer r.simLock.Unlock()
 
-	if objects == allObjects {
-		return r.ObjectManager.GetAllStates()
+	simTimeMs := r.SimTimeMs()
+	result := TrainingStepRoomResult{
+		RoomID:      r.ID,
+		SimTimeMs:   &simTimeMs,
+		PlayerStats: r.rules.Stats(),
+		RoomState:   r.rules.RoomState(),
 	}
-	return r.ObjectManager.GetDynamicStates()
+	if objects == allObjects {
+		result.ObjectStates = r.ObjectManager.GetAllStates()
+	} else {
+		result.ObjectStates = r.ObjectManager.GetDynamicStates()
+	}
+	return result
 }
 
-// isActivePlayer reports whether playerID is a non-spectator player of the room.
-func (r *GameRoom) isActivePlayer(playerID string) bool {
-	r.LockObject.Lock()
-	defer r.LockObject.Unlock()
+// controllable returns the IDs of the objects that actions can control, in the order they are in
+// the room.
+func (r *GameRoom) controllable() []string {
+	r.simLock.Lock()
+	defer r.simLock.Unlock()
 
-	player, exists := r.Players[playerID]
-	return exists && !player.IsSpectator
+	var ids []string
+	for _, object := range r.ObjectManager.GetAllObjects() {
+		if r.rules.Controls(object) {
+			ids = append(ids, object.GetID())
+		}
+	}
+	return ids
 }
 
 // isCreatorToken reports whether token is that of the player who created the room, while it is
@@ -1207,8 +1000,8 @@ func (r *GameRoom) isCreatorToken(token string) bool {
 	return exists && token != "" && player.Token == token && !player.IsSpectator
 }
 
-// currentMap returns the map the room plays on. It may be called on any goroutine.
-func (r *GameRoom) currentMap() game_maps.Map {
+// Map returns the map the room plays on. It may be called on any goroutine.
+func (r *GameRoom) Map() game_maps.Map {
 	return r.ObjectManager.CurrentMap()
 }
 

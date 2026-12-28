@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"go-ws-server/pkg/engine/game_objects"
 	"go-ws-server/pkg/engine/types"
-	"go-ws-server/pkg/game"
 	"go-ws-server/pkg/util"
 	"log"
 )
@@ -112,7 +111,7 @@ func (s *Server) handleRejoinGame(conn *Connection, req types.RejoinGameRequest)
 					RoomPassword: room.Password,
 					PlayerName:   player.Name,
 					PlayerID:     player.ID,
-					MapTheme:     room.currentMap().GetTheme(),
+					MapTheme:     room.Map().GetTheme(),
 				},
 			),
 		),
@@ -134,12 +133,12 @@ func (s *Server) handleRejoinGame(conn *Connection, req types.RejoinGameRequest)
 	}
 }
 
-// handleKeyStatus handles key events (press/release)
-func (s *Server) handleKeyStatus(conn *Connection, req types.KeyStatusRequest) {
+// handleAction applies an input that a player sent as a message. One that the game does not know is
+// dropped without an answer.
+func (s *Server) handleAction(conn *Connection, action types.Action) {
 	room, _, exists := s.findRoomAndPlayer(conn, conn.RoomID, conn.PlayerID)
-
 	if !exists {
-		log.Printf("handleKeyStatus: Failed for find room %s or player %s", conn.RoomID, conn.PlayerID)
+		log.Printf("handleAction: Failed for find room %s or player %s", conn.RoomID, conn.PlayerID)
 		return
 	}
 	// A stepped room takes input only through the training step endpoint
@@ -149,21 +148,11 @@ func (s *Server) handleKeyStatus(conn *Connection, req types.KeyStatusRequest) {
 
 	s.updateConnectionActivity(conn)
 
-	// Create a PlayerInput event
-	eventData := map[string]interface{}{
-		"playerId": conn.PlayerID,
-		"key":      req.Key,
-		"isDown":   req.IsDown,
+	event, err := room.rules.ParseAction(conn.PlayerID, action)
+	if err != nil {
+		log.Printf("handleAction: dropped an input of player %s: %q", conn.PlayerID, err)
+		return
 	}
-
-	event := game_objects.NewGameEvent(
-		conn.RoomID,
-		game.EventPlayerKeyInput,
-		eventData,
-		1,   // Priority TODO centralize priority settings
-		nil, // No source object for user input
-	)
-
 	s.processEvent(room, event)
 }
 
@@ -173,78 +162,7 @@ func (s *Server) releaseHeldKeys(room *GameRoom, playerID string) {
 	if room.IsStepped() {
 		return
 	}
-	s.processEvent(room, game_objects.NewGameEvent(
-		room.ID,
-		game.EventPlayerKeysReleased,
-		map[string]interface{}{"playerId": playerID},
-		1,
-		nil, // No source object for user input
-	))
-}
-
-func (s *Server) handleClientState(conn *Connection, req types.ClientStateRequest) {
-	room, _, exists := s.findRoomAndPlayer(conn, conn.RoomID, conn.PlayerID)
-
-	if !exists {
-		log.Printf("handleClientState: Failed for find room %s or player %s", conn.RoomID, conn.PlayerID)
-		return
-	}
-	// A stepped room takes input only through the training step endpoint
-	if room.IsStepped() {
-		return
-	}
-
-	s.updateConnectionActivity(conn)
-
-	// Create a PlayerInput event
-	eventData := map[string]interface{}{
-		"playerId":  conn.PlayerID,
-		"direction": req.Direction,
-	}
-
-	event := game_objects.NewGameEvent(
-		conn.RoomID,
-		game.EventPlayerDirection,
-		eventData,
-		1,   // Priority TODO centralize priority settings
-		nil, // No source object for user input
-	)
-
-	s.processEvent(room, event)
-}
-
-func (s *Server) handlePlayerClick(conn *Connection, req types.PlayerClickRequest) {
-	room, _, exists := s.findRoomAndPlayer(conn, conn.RoomID, conn.PlayerID)
-
-	if !exists {
-		log.Printf("handlePlayerClick: Failed for find room %s or player %s", conn.RoomID, conn.PlayerID)
-		return
-	}
-	// A stepped room takes input only through the training step endpoint
-	if room.IsStepped() {
-		return
-	}
-
-	s.updateConnectionActivity(conn)
-
-	// Create a PlayerInput event
-	eventData := map[string]interface{}{
-		"playerId": conn.PlayerID,
-		"x":        req.X,
-		"y":        req.Y,
-		"isDown":   req.IsDown,
-		"button":   req.Button,
-	}
-
-	event := game_objects.NewGameEvent(
-		conn.RoomID,
-		game.EventPlayerClickInput,
-		eventData,
-		1,   // Priority TODO centralize priority settings
-		nil, // No source object for user input
-	)
-
-	s.processEvent(room, event)
+	s.processEvent(room, room.rules.ReleaseInput(playerID))
 }
 
 // handleSetSpectator makes the sender a spectator or a player, if it may switch (see
@@ -288,6 +206,7 @@ func eventUpdate(room *GameRoom, event *game_objects.GameEvent) *types.GameUpdat
 		FullUpdate:   false,
 		ObjectStates: make(map[string]map[string]interface{}),
 		TrainingInfo: room.trainingInfo(),
+		RoomState:    room.rules.RoomState(),
 	}
 	for objectID, obj := range roomHandleResult.UpdatedObjects {
 		if obj == nil {
@@ -333,15 +252,16 @@ func fullUpdateLocked(room *GameRoom) *types.GameUpdate {
 		FullUpdate:     true,
 		ObjectStates:   room.ObjectManager.GetAllStates(),
 		TrainingInfo:   room.trainingInfo(),
-		MapTheme:       room.currentMap().GetTheme(),
+		RoomState:      room.rules.RoomState(),
+		MapTheme:       room.Map().GetTheme(),
 		GameMasterID:   gameMasterID,
 		GameMasterName: gameMasterName,
 		Settings:       settings,
 	}
 }
 
-// applyEvent runs an event through the room and records the kills and deaths it
-// caused, with the room's simulation lock held.
+// applyEvent runs an event through the room and lets the rules count what it
+// raised, with the room's simulation lock held.
 func applyEvent(room *GameRoom, event *game_objects.GameEvent) *HandleEventResult {
 	room.simLock.Lock()
 	defer room.simLock.Unlock()
@@ -353,32 +273,7 @@ func applyEvent(room *GameRoom, event *game_objects.GameEvent) *HandleEventResul
 func applyEventLocked(room *GameRoom, event *game_objects.GameEvent) *HandleEventResult {
 	result := room.Handle([]*game_objects.GameEvent{event})
 	for _, raised := range result.Events {
-		if raised.EventType != game.EventPlayerDied {
-			continue
-		}
-		// Record death for the player who died
-		victimID, _ := raised.Data["objectID"].(string)
-		if victimID != "" {
-			room.RecordDeath(victimID)
-		}
-
-		// Record kill for the player who killed (if any). A player gets no kill
-		// for its own death
-		killerID, _ := raised.Data["killerID"].(string)
-		if killerID == victimID {
-			killerID = ""
-		}
-		if killerID != "" {
-			room.RecordKill(killerID)
-		}
-		if victimID != "" {
-			room.siem.playerDied(room, victimID, killerID)
-		}
-
-		// Track kills for training mode completion
-		if room.IsTrainingMode() {
-			room.IncrementKillCount()
-		}
+		room.rules.AfterEvent(raised)
 	}
 	return result
 }

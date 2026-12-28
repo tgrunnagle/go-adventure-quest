@@ -16,6 +16,7 @@ export class GameStateManager {
         this.gameObjects = {};
         this.spectators = [];
         this.trainingInfo = null;
+        this.roomState = null;
         this.currentPlayerObjectId = null;
         // Where the reticle is, in game coordinates as {x, y}: the last mouse position, or
         // a point along aimAngle. Null until the player aims
@@ -63,6 +64,7 @@ export class GameStateManager {
         this.aimAngle = null;
         this.aimOrigin = null;
         this.trainingInfo = null;
+        this.roomState = null;
         this.blockLayer.reset();
         this.animationManager.reset();
         this.impact.reset();
@@ -244,6 +246,7 @@ export class GameStateManager {
         if (payload.trainingInfo && !(payload.seq < this.trainingInfoSeq)) {
             this.trainingInfo = payload.trainingInfo;
             this.trainingInfoSeq = payload.seq ?? this.trainingInfoSeq;
+            this.roomState = payload.roomState ?? null;
         }
 
     }
@@ -393,7 +396,7 @@ export class GameStateManager {
         const lines = [
             `Training Mode - ${this.trainingInfo.tickMultiplier}x Speed`,
             `Episode: ${this.trainingInfo.episode}`,
-            `Kills: ${this.trainingInfo.totalKills}`,
+            `Kills: ${this.roomState?.totalKills ?? 0}`,
             `Time: ${this.trainingInfo.elapsedTime.toFixed(1)}s`
         ];
 

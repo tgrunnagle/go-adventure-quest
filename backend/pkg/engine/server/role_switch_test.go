@@ -71,23 +71,23 @@ func TestSetSpectator_BackToPlayer(t *testing.T) {
 		m.kill("victim", "killer")
 		m.tick(game.PlayerRespawnTimeSec * time.Second)
 		m.kill("killer", "victim")
-		assertStats(t, room, "killer", PlayerStats{Kills: 1, Deaths: 1})
+		assertStats(t, room, "killer", game.PlayerStats{Kills: 1, Deaths: 1})
 		pressKey(room, "killer", "D")
 
 		m.setRole("killer", true)
 		m.assertNoObject("killer")
-		if stats, exists := room.GetPlayerStats("killer"); exists {
+		if stats, exists := statsOf(t, room, "killer"); exists {
 			t.Errorf("a spectator has stats %+v", stats)
 		}
 		m.setRole("killer", false)
-		assertStats(t, room, "killer", PlayerStats{})
+		assertStats(t, room, "killer", game.PlayerStats{})
 		m.assertDead("killer", true)
 		m.tick(game.PlayerRespawnTimeSec*time.Second - time.Millisecond)
 		m.assertDead("killer", true)
 		m.tick(time.Millisecond)
 		m.assertDead("killer", false)
 		// The spawn is no death, and the key held before the switch moves nobody
-		assertStats(t, room, "killer", PlayerStats{})
+		assertStats(t, room, "killer", game.PlayerStats{})
 		m.tick(testTickInterval)
 		if dx := stateNumber(t, roomPlayer(t, room, "killer"), constants.StateDx); dx != 0 {
 			t.Errorf("dx = %v after the spawn, want 0 with no key held", dx)
@@ -135,7 +135,7 @@ func TestSetSpectator_Dropped(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			room, err := NewGameRoomWithTrainingConfig("room-id", "room", "PASSWORD", "ABCD", game.MapDefault, nil, tt.training, tt.opts...)
+			room, err := NewGameRoomWithTrainingConfig(game.Archery{}, "room-id", "room", "PASSWORD", "ABCD", game.MapDefault, nil, tt.training, tt.opts...)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -347,13 +347,14 @@ func assertRolesMatchObjects(t *testing.T, room *GameRoom) {
 	room.simLock.Lock()
 	defer room.simLock.Unlock()
 	var objects, players []string
-	for _, object := range room.playerObjects() {
+	stats := room.rules.Stats()
+	for _, object := range playersOf(room) {
 		objects = append(objects, object.GetID())
 	}
 	room.LockObject.Lock()
 	defer room.LockObject.Unlock()
 	for id, player := range room.Players {
-		_, hasStats := room.PlayerStats[id]
+		_, hasStats := stats[id]
 		if hasStats == player.IsSpectator {
 			t.Errorf("%s spectates = %v and has stats = %v", id, player.IsSpectator, hasStats)
 		}

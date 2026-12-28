@@ -40,7 +40,7 @@ func TestPlayer_ArrowPickups_Counted(t *testing.T) {
 			if taken := !inRoom(room, arrow); taken != tt.wantTaken {
 				t.Errorf("arrow taken = %v, want %v", taken, tt.wantTaken)
 			}
-			assertStats(t, room, "player", PlayerStats{ActionCounts: tt.want})
+			assertStats(t, room, "player", game.PlayerStats{ActionCounts: tt.want})
 		})
 	}
 }
@@ -56,7 +56,7 @@ func TestSteppedRoom_PickupCounts(t *testing.T) {
 	placeArrow(pair.room, "arrow", second, openX, openY, true)
 
 	stats := mustStep(t, s, 4, pair.entry(nil))[0].PlayerStats
-	want := map[string]PlayerStats{
+	want := map[string]game.PlayerStats{
 		pair.firstID:  {ActionCounts: game.ActionCounts{ArrowPickups: 1}},
 		pair.secondID: {},
 	}
@@ -65,7 +65,7 @@ func TestSteppedRoom_PickupCounts(t *testing.T) {
 	}
 
 	reset := TrainingStepRoomRequest{RoomID: pair.room.ID, PlayerToken: pair.firstToken, Reset: true}
-	want = map[string]PlayerStats{pair.firstID: {}, pair.secondID: {}}
+	want = map[string]game.PlayerStats{pair.firstID: {}, pair.secondID: {}}
 	if stats := mustStep(t, s, 1, reset)[0].PlayerStats; !reflect.DeepEqual(stats, want) {
 		t.Errorf("stats after a reset = %+v, want %+v", stats, want)
 	}

@@ -1,13 +1,8 @@
 package game
 
-// The teams of a stepped room created with teams. A player of a room without teams has NoTeam.
-const (
-	NoTeam = 0
-	Team1  = 1
-	Team2  = 2
-)
+import "go-ws-server/pkg/engine"
 
-// Team returns the player's team, or NoTeam in a room without teams.
+// Team returns the player's team, or engine.NoTeam in a room without teams.
 func (p *PlayerGameObject) Team() int {
 	return int(p.team.Load())
 }
@@ -26,7 +21,7 @@ func CanHarm(attacker, victim *PlayerGameObject) bool {
 		return true
 	}
 	team := attacker.Team()
-	return team == NoTeam || team != victim.Team()
+	return team == engine.NoTeam || team != victim.Team()
 }
 
 // shooter returns the player that shot the arrow, or nil if it is not a player's.

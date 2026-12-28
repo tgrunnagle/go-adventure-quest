@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"go-ws-server/pkg/engine"
 	"go-ws-server/pkg/engine/constants"
 	"go-ws-server/pkg/engine/types"
 	"go-ws-server/pkg/game"
@@ -19,7 +20,7 @@ import (
 // newSteppedServer returns a server with the training step API enabled.
 func newSteppedServer(t *testing.T) *Server {
 	t.Helper()
-	return NewServer(WithTrainingStepAPI(true))
+	return NewServer(game.Archery{}, WithTrainingStepAPI(true))
 }
 
 // doJSON sends body as JSON to handler and returns the recorded response.
@@ -139,7 +140,7 @@ func TestHandleCreateGame_Stepped_Validation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			s := NewServer(WithTrainingStepAPI(tt.flagOn))
+			s := NewServer(game.Archery{}, WithTrainingStepAPI(tt.flagOn))
 			rr := doJSON(t, s.HandleCreateGame, http.MethodPost, "/api/createGame", CreateGameHTTPRequest{
 				PlayerName:   "p",
 				RoomName:     "r",
@@ -178,9 +179,9 @@ func TestHandleCreateGame_Stepped_Validation(t *testing.T) {
 				t.Errorf("room teams = %v, want %v", room.teams, tt.teams)
 			}
 			// The creator of a room with teams is on team 1
-			wantTeams := map[string]int{resp.PlayerID: game.NoTeam}
+			wantTeams := map[string]int{resp.PlayerID: engine.NoTeam}
 			if tt.teams {
-				wantTeams[resp.PlayerID] = game.Team1
+				wantTeams[resp.PlayerID] = engine.Team1
 			}
 			if got := teamsOf(room); !maps.Equal(got, wantTeams) {
 				t.Errorf("teams = %v, want %v", got, wantTeams)
@@ -248,7 +249,7 @@ func TestSteppedRoom_LegacyInputEndpoints_Conflict(t *testing.T) {
 			name:    "bot action",
 			handler: s.HandleBotAction,
 			path:    "/api/rooms/" + created.RoomID + "/players/" + created.PlayerID + "/action",
-			body:    types.BotActionRequest{Actions: []types.BotAction{{Type: "key", Key: "D", IsDown: true}}},
+			body:    types.BotActionRequest{Actions: []types.Action{{Type: "key", Key: "D", IsDown: true}}},
 		},
 		{
 			name:    "reset",
@@ -296,9 +297,9 @@ func TestSteppedRoom_WebSocketInput_Dropped(t *testing.T) {
 	conn := &Connection{ID: "conn", RoomID: created.RoomID, PlayerID: created.PlayerID}
 
 	before := room.GetAllGameObjectStates()
-	s.handleKeyStatus(conn, types.KeyStatusRequest{Key: "D", IsDown: true})
-	s.handleClientState(conn, types.ClientStateRequest{Direction: 1.0})
-	s.handlePlayerClick(conn, types.PlayerClickRequest{X: 600, Y: 200, IsDown: true, Button: 0})
+	s.handleAction(conn, types.Action{Type: "key", Key: "D", IsDown: true})
+	s.handleAction(conn, types.Action{Type: "direction", Direction: 1.0})
+	s.handleAction(conn, types.Action{Type: "click", X: 600, Y: 200, IsDown: true, Button: 0})
 	if after := room.GetAllGameObjectStates(); !reflect.DeepEqual(before, after) {
 		t.Errorf("WebSocket input changed a stepped room:\nbefore %v\nafter  %v", before, after)
 	}

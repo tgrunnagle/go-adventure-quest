@@ -4,7 +4,6 @@ import (
 	"errors"
 	"go-ws-server/pkg/engine/game_maps"
 	"go-ws-server/pkg/engine/game_objects"
-	"go-ws-server/pkg/game"
 	"log"
 	"slices"
 	"sync"
@@ -141,24 +140,6 @@ func statesOf(objects []game_objects.GameObject) map[string]map[string]interface
 	return states
 }
 
-// ClearNonPlayerObjects removes all non-player objects (arrows) from the manager
-// and returns their IDs, so the caller can drop their event subscriptions.
-// This is used during game reset to clear the arena while keeping players.
-func (m *GameObjectManager) ClearNonPlayerObjects() []string {
-	m.Mutex.Lock()
-	defer m.Mutex.Unlock()
-
-	var removed []string
-	for _, id := range slices.Clone(m.order) {
-		// Keep player objects, remove everything else (arrows)
-		if m.Objects[id].GetObjectType() != game.ObjectTypePlayer {
-			m.removeLocked(id)
-			removed = append(removed, id)
-		}
-	}
-	return removed
-}
-
 // Len returns the number of objects in the room besides the map's.
 func (m *GameObjectManager) Len() int {
 	m.Mutex.RLock()
@@ -166,31 +147,21 @@ func (m *GameObjectManager) Len() int {
 	return len(m.Objects)
 }
 
-// GetDynamicStates returns the states of the dynamic objects (players, arrows and
-// the like), leaving out the map's objects.
-func (m *GameObjectManager) GetDynamicStates() map[string]map[string]interface{} {
+// GetDynamicObjects returns the objects besides the map's, in insertion order.
+func (m *GameObjectManager) GetDynamicObjects() []game_objects.GameObject {
 	m.Mutex.RLock()
+	defer m.Mutex.RUnlock()
+
 	objects := make([]game_objects.GameObject, 0, len(m.order))
 	for _, id := range m.order {
 		objects = append(objects, m.Objects[id])
 	}
-	m.Mutex.RUnlock()
-
-	return statesOf(objects)
+	return objects
 }
 
-// GetPlayerIDs returns the IDs of the player objects in insertion order.
-func (m *GameObjectManager) GetPlayerIDs() []string {
-	m.Mutex.RLock()
-	defer m.Mutex.RUnlock()
-
-	var ids []string
-	for _, id := range m.order {
-		if m.Objects[id].GetObjectType() == game.ObjectTypePlayer {
-			ids = append(ids, id)
-		}
-	}
-	return ids
+// GetDynamicStates returns the states of the objects besides the map's.
+func (m *GameObjectManager) GetDynamicStates() map[string]map[string]interface{} {
+	return statesOf(m.GetDynamicObjects())
 }
 
 func (m *GameObjectManager) HandleEvent(e *game_objects.GameEvent) (*GameObjectManagerHandleEventResult, error) {

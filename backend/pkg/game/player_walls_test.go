@@ -123,7 +123,7 @@ func playRandomly(t *testing.T, gameMap *game_maps.BaseMap, seed int64, tick tim
 	clock := simclock.NewManualClock()
 	spawns := gameMap.GetRespawnLocations()
 	spawn := spawns[int(seed)%len(spawns)]
-	player := NewPlayerGameObject("p", "p", "t",
+	player := NewPlayerGameObject("p", "p",
 		func() (float64, float64) { return spawn.X, spawn.Y }, gameMap.WrapPosition, clock)
 	blocks := gameMap.GetOrderedObjects()
 	objects := append(append([]game_objects.GameObject{}, blocks...), player)
@@ -195,7 +195,7 @@ func TestPlayer_JumpOutThroughRoofGap_StaysOutOfPocketsBesideWalls(t *testing.T)
 			gameMap := loadMap(t, filepath.Join("../engine/game_maps/testdata", tt.mapName+".json"))
 			width, height := gameMap.GetCanvasSize()
 			clock := simclock.NewManualClock()
-			player := NewPlayerGameObject("p", "p", "t",
+			player := NewPlayerGameObject("p", "p",
 				func() (float64, float64) { return tt.startX, 40 }, gameMap.WrapPosition, clock)
 			blocks := gameMap.GetOrderedObjects()
 			objects := append(append([]game_objects.GameObject{}, blocks...), player)
@@ -245,7 +245,7 @@ func TestPlayer_KeyPastBlockedWrapLine_LandsBackOnRoof(t *testing.T) {
 	const roofY = constants.BlockSizeUnitPixels - PlayerRadius // the roof's top is y=20
 	const tick = 20 * time.Millisecond
 	clock := simclock.NewManualClock()
-	player := NewPlayerGameObject("p", "p", "t",
+	player := NewPlayerGameObject("p", "p",
 		func() (float64, float64) { return 100, roofY }, gameMap.WrapPosition, clock)
 	objects := append(append([]game_objects.GameObject{}, gameMap.GetOrderedObjects()...), player)
 	handle := func(eventType game_objects.EventType, data map[string]interface{}) {

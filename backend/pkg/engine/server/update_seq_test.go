@@ -32,8 +32,8 @@ func (c *countingClock) Now() time.Time {
 func TestGameUpdate_SeqFollowsStates(t *testing.T) {
 	t.Parallel()
 	const ticks, fulls = 300, 100
-	s := NewServer()
-	room, player, err := NewGameWithPlayerAndTrainingConfig("room", "player", game.MapDefault, nil, nil, WithClock(&countingClock{}))
+	s := NewServer(game.Archery{})
+	room, player, err := NewGameWithPlayerAndTrainingConfig(game.Archery{}, "room", "player", game.MapDefault, nil, nil, WithClock(&countingClock{}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestGameUpdate_TrainingInfo_OnlyInTrainingMode(t *testing.T) {
 		{
 			name:    "training room",
 			options: &TrainingOptions{Enabled: true, TickMultiplier: 4},
-			want:    &types.TrainingStateInfo{Episode: 2, TotalKills: 1, ElapsedTime: 3, TickMultiplier: 4},
+			want:    &types.TrainingStateInfo{Episode: 2, ElapsedTime: 3, TickMultiplier: 4},
 		},
 		{name: "other room", options: nil, want: nil},
 	}
@@ -122,7 +122,7 @@ func TestGameUpdate_TrainingInfo_OnlyInTrainingMode(t *testing.T) {
 				t.Parallel()
 				room, clock := newManualClockRoom(t, tt.options)
 				room.reset(nil)
-				room.IncrementKillCount()
+				recordDeath(room, "", "")
 				clock.Advance(3 * time.Second)
 
 				update := build(room)
@@ -131,6 +131,10 @@ func TestGameUpdate_TrainingInfo_OnlyInTrainingMode(t *testing.T) {
 				}
 				if !reflect.DeepEqual(update.TrainingInfo, tt.want) {
 					t.Errorf("TrainingInfo = %+v, want %+v", update.TrainingInfo, tt.want)
+				}
+				// Every room sends the state of its rules
+				if want := (game.RoomState{TotalKills: 1}); update.RoomState != want {
+					t.Errorf("RoomState = %+v, want %+v", update.RoomState, want)
 				}
 			})
 		}
@@ -176,7 +180,7 @@ func TestGameUpdate_SimTime_IsTheRoomsClock(t *testing.T) {
 func TestHandleGetRoomState_SimTime_IsTheRoomsClock(t *testing.T) {
 	t.Parallel()
 
-	s := NewServer()
+	s := NewServer(game.Archery{})
 	room, clock := newManualClockRoom(t, nil)
 	s.roomManager.AddGameRoom(room)
 	clock.Advance(1500 * time.Millisecond)
@@ -213,7 +217,7 @@ func TestHandleGetRoomState_SimTime_IsTheRoomsClock(t *testing.T) {
 func TestGameUpdate_MapTheme_OnlyInFullUpdates(t *testing.T) {
 	t.Parallel()
 	room, clock := newManualClockRoom(t, nil)
-	wantTheme := room.currentMap().GetTheme()
+	wantTheme := room.Map().GetTheme()
 	if wantTheme == "" {
 		t.Fatal("the map has no theme")
 	}

@@ -18,8 +18,7 @@ import (
 // PlayerGameObject represents a player in the game
 type PlayerGameObject struct {
 	*game_objects.BaseGameObject
-	Name  string
-	Token string
+	Name string
 	// eventMutex makes the player handle one event at a time. Handle, GetState, Reset and
 	// the steps of ResolveStomps hold it from start to end, so nothing works on a state
 	// an event is halfway through writing. The room's simulation lock already keeps its
@@ -73,12 +72,11 @@ type PlayerGameObject struct {
 func NewPlayerGameObject(
 	id string,
 	name string,
-	token string,
 	getRespawnLocation func() (float64, float64),
 	wrapPosition func(float64, float64) (float64, float64),
 	clock game_objects.Clock,
 ) *PlayerGameObject {
-	return NewPlayerGameObjectWithRespawnTime(id, name, token, getRespawnLocation, wrapPosition, PlayerRespawnTimeSec, clock)
+	return NewPlayerGameObjectWithRespawnTime(id, name, getRespawnLocation, wrapPosition, PlayerRespawnTimeSec, clock)
 }
 
 // NewPlayerGameObjectWithRespawnTime creates a new PlayerGameObject with configurable respawn time.
@@ -86,7 +84,6 @@ func NewPlayerGameObject(
 func NewPlayerGameObjectWithRespawnTime(
 	id string,
 	name string,
-	token string,
 	getRespawnLocation func() (float64, float64),
 	wrapPosition func(float64, float64) (float64, float64),
 	respawnTimeSec float64,
@@ -96,7 +93,6 @@ func NewPlayerGameObjectWithRespawnTime(
 	player := &PlayerGameObject{
 		BaseGameObject:     base,
 		Name:               name,
-		Token:              token,
 		getRespawnLocation: getRespawnLocation,
 		wrapPosition:       wrapPosition,
 		respawnTimeSec:     respawnTimeSec,

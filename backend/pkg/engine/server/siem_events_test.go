@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"go-ws-server/pkg/engine/types"
+	"go-ws-server/pkg/game"
 
 	"go.opentelemetry.io/otel/attribute"
 	otellog "go.opentelemetry.io/otel/log"
@@ -117,7 +118,7 @@ type siemTest struct {
 func newSIEMTest(t *testing.T, opts ...ServerOption) *siemTest {
 	t.Helper()
 	recorder := &siemRecorder{}
-	s := NewServer(append([]ServerOption{WithTrainingStepAPI(true), WithLoggerProvider(recorder.provider())}, opts...)...)
+	s := NewServer(game.Archery{}, append([]ServerOption{WithTrainingStepAPI(true), WithLoggerProvider(recorder.provider())}, opts...)...)
 	mux := http.NewServeMux()
 	s.RegisterRoutes(mux)
 	httpServer := httptest.NewServer(mux)
@@ -266,8 +267,8 @@ func TestSIEMEvents_RoomAndPlayers(t *testing.T) {
 		_, inactive := st.create(freePlayRequest)
 		_, empty := st.create(CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "default"})
 		st.create(freePlayRequest) // Stays
-		for _, playerID := range empty.ObjectManager.GetPlayerIDs() {
-			empty.RemovePlayer(playerID)
+		for _, player := range playersOf(empty) {
+			empty.RemovePlayer(player.GetID())
 		}
 		st.take()
 		removed := func(room *GameRoom, mode, reason string) siemEvent {
@@ -335,7 +336,7 @@ func TestSIEMEvents_Deaths(t *testing.T) {
 			recorder, m := newRoom(t)
 			m.shoot("killer", "victim")
 			m.tick(0)
-			assertStats(t, m.room, "victim", PlayerStats{Deaths: 1})
+			assertStats(t, m.room, "victim", game.PlayerStats{Deaths: 1})
 			assertDeath(t, recorder, "victim", map[string]any{"cause": "opponent", "killer.id": "killer"})
 		})
 
@@ -353,7 +354,8 @@ func TestSIEMEvents_Deaths(t *testing.T) {
 				clock.Advance(250 * time.Millisecond)
 				m.kill("killer", "victim")
 				// Brings the victim back, and keeps the stats
-				room.restartPlayers()
+				victim := roomPlayer(t, room, "victim")
+				victim.Reset(playerXY(t, victim))
 			}
 			events := recorder.takeEvents(t)
 			for _, event := range events {
@@ -368,8 +370,8 @@ func TestSIEMEvents_Deaths(t *testing.T) {
 		if got := deaths(200); got != 120 {
 			t.Errorf("200 deaths sent %d events, want 120", got)
 		}
-		assertStats(t, room, "victim", PlayerStats{Deaths: 200})
-		assertStats(t, room, "killer", PlayerStats{Kills: 200})
+		assertStats(t, room, "victim", game.PlayerStats{Deaths: 200})
+		assertStats(t, room, "killer", game.PlayerStats{Kills: 200})
 
 		// A reset does not start the minute over
 		room.Reset()
@@ -572,7 +574,7 @@ func TestSIEMEvents_NoSecretsOrNames(t *testing.T) {
 func TestSIEMEvents_NoProvider_SendsNothing(t *testing.T) {
 	t.Parallel()
 	for name, options := range map[string][]ServerOption{"no option": nil, "nil provider": {WithLoggerProvider(nil)}} {
-		s := NewServer(options...)
+		s := NewServer(game.Archery{}, options...)
 		if s.siem.logger != nil {
 			t.Errorf("%s: the server has a logger", name)
 		}

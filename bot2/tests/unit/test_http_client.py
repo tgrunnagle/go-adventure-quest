@@ -402,14 +402,12 @@ class TestTrainingModeEndpoints:
                 "player-1": {
                     "playerId": "player-1",
                     "playerName": "Bot1",
-                    "kills": 5,
-                    "deaths": 2,
+                    "stats": {"kills": 5, "deaths": 2, "stompKills": 1},
                 },
                 "player-2": {
                     "playerId": "player-2",
                     "playerName": "Bot2",
-                    "kills": 2,
-                    "deaths": 5,
+                    "stats": {"kills": 2, "deaths": 5, "stompKills": 0},
                 },
             },
         }
@@ -429,6 +427,8 @@ class TestTrainingModeEndpoints:
 
             assert len(stats) == 2
             assert stats["player-1"].kills == 5
+            assert stats["player-1"].stomp_kills == 1
+            assert stats["player-1"].player_name == "Bot1"
             assert stats["player-2"].deaths == 5
 
         await client.close()

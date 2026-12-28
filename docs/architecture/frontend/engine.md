@@ -111,7 +111,8 @@ Manages game object instances, processes server updates, and renders to canvas.
 **Key properties**:
 - `gameObjects` - Plain object of objectId -> GameObject instance
 - `spectators` - Spectator names of the newest `Spectators` list, by its `seq` (`spectatorsSeq`)
-- `trainingInfo` - Training mode overlay data
+- `trainingInfo`, `roomState` - Training mode overlay data: the room's training info, and the state of
+  its rules with the kills
 - `settings` - The room's settings from the newest full update (see
   [backend/websocket.md](../backend/websocket.md#websocket-protocol)), null without any, as in a
   training room. A full update without `settings` sets it to null, one older than the last full

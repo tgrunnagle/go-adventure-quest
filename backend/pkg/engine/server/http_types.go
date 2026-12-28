@@ -1,6 +1,9 @@
 package server
 
-import "go-ws-server/pkg/engine/types"
+import (
+	"go-ws-server/pkg/engine"
+	"go-ws-server/pkg/engine/types"
+)
 
 type MapInfo struct {
 	Type        string `json:"type"`
@@ -47,12 +50,13 @@ type JoinGameResponse struct {
 	CanvasSizeY int    `json:"canvas_size_y"`
 }
 
-// PlayerStatsDTO represents kill/death statistics for a player in API responses
+// PlayerStatsDTO is the statistics of a player in API responses
 type PlayerStatsDTO struct {
-	PlayerID   string `json:"playerId"`
+	PlayerID string `json:"playerId"`
+	// PlayerName is empty once the player has left the room
 	PlayerName string `json:"playerName"`
-	Kills      int    `json:"kills"`
-	Deaths     int    `json:"deaths"`
+	// Stats are the statistics that the game keeps, by name
+	Stats engine.Stats `json:"stats"`
 }
 
 // GetRoomStatsHTTPResponse represents the response to a room stats request
@@ -99,8 +103,9 @@ type TrainingStepRoomRequest struct {
 	Close bool `json:"close,omitempty"`
 	// Seed reseeds the room's random source on a reset; it is allowed only with Reset
 	Seed *int64 `json:"seed,omitempty"`
-	// Actions maps a player ID to the actions to apply for that player before the ticks
-	Actions map[string][]types.BotAction `json:"actions,omitempty"`
+	// Actions maps the ID of a player, or of another actor that the game lets actions control, to
+	// the actions to apply for it before the ticks
+	Actions map[string][]types.Action `json:"actions,omitempty"`
 }
 
 // TrainingStepResponse is the response of POST /api/training/step. On success
@@ -112,16 +117,19 @@ type TrainingStepResponse struct {
 }
 
 // TrainingStepRoomResult is one room's entry in a training step response. A room that was stepped
-// carries SimTimeMs, ObjectStates and PlayerStats; a room that was closed carries only RoomID; a
+// carries SimTimeMs, ObjectStates, PlayerStats and RoomState; a room that was closed carries only RoomID; a
 // room that failed validation carries ErrorCode and Error and was not changed.
 type TrainingStepRoomResult struct {
 	RoomID string `json:"roomId"`
 	// SimTimeMs is the room's manual clock in milliseconds. It only increases; a
 	// reset does not rewind it.
 	SimTimeMs *int64 `json:"simTimeMs,omitempty"`
-	// ObjectStates holds the states of the players and arrows, plus the blocks on a reset step
+	// ObjectStates holds the states of the objects besides the map's, plus those on a reset step
 	ObjectStates map[string]map[string]interface{} `json:"objectStates,omitempty"`
-	PlayerStats  map[string]*PlayerStats           `json:"playerStats,omitempty"`
+	// PlayerStats holds the statistics that the game keeps of each player, or other actor, by its ID
+	PlayerStats map[string]engine.Stats `json:"playerStats,omitempty"`
+	// RoomState is the state of the room's rules (engine.Ruleset.RoomState)
+	RoomState any `json:"roomState,omitempty"`
 	// ErrorCode is one of not_found, forbidden or invalid
 	ErrorCode string `json:"errorCode,omitempty"`
 	Error     string `json:"error,omitempty"`

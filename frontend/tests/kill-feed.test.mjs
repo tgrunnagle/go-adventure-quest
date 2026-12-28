@@ -103,10 +103,11 @@ test('the kill feed starts below the training box, and is empty after a reset', 
     kill(manager, playerDied('Bob', 'Ann'));
     assert.equal(feedLines(manager, clock.now)[0].top, 10);
 
-    manager.handleGameStateUpdate({ trainingInfo: { tickMultiplier: 1, episode: 1, totalKills: 1, elapsedTime: 2 } });
+    manager.handleGameStateUpdate({ trainingInfo: { tickMultiplier: 1, episode: 1, elapsedTime: 2 }, roomState: { totalKills: 7 } });
     const { ctx } = new FakeCanvas();
     manager.drawTrainingInfo(ctx);
     const [box] = ctx.drawn;
+    assert.ok(ctx.drawn.some((drawn) => drawn.args[0] === 'Kills: 7'));
     assert.equal(feedLines(manager, clock.now)[0].top, box.y + box.args[3] + 10);
 
     manager.reset();

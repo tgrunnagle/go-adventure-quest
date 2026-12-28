@@ -6,11 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go-ws-server/pkg/engine"
 	"go-ws-server/pkg/engine/constants"
 	"go-ws-server/pkg/engine/game_maps"
 	"go-ws-server/pkg/engine/game_objects"
 	"go-ws-server/pkg/engine/types"
-	"go-ws-server/pkg/game"
 	"io"
 	"log"
 	"net/http"
@@ -78,7 +78,7 @@ func (s *Server) HandleGetMaps(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Get all map metadata
-	metadata, err := game.Maps.Metadata()
+	metadata, err := s.game.Maps().Metadata()
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		writeJSON(w, map[string]interface{}{
@@ -92,7 +92,7 @@ func (s *Server) HandleGetMaps(w http.ResponseWriter, r *http.Request) {
 	for _, md := range metadata {
 		canvasSizeX := int(float64(md.ViewSize.X) * float64(constants.BlockSizeUnitPixels))
 		canvasSizeY := int(float64(md.ViewSize.Y) * float64(constants.BlockSizeUnitPixels))
-		layout, err := game.Maps.ViewLayout(md)
+		layout, err := s.game.Maps().ViewLayout(md)
 		if err != nil {
 			w.WriteHeader(http.StatusInternalServerError)
 			writeJSON(w, map[string]interface{}{
@@ -471,8 +471,8 @@ func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Validate map type before creating the game
-	if !game.Maps.Has(req.MapType) {
-		validTypes, _ := game.Maps.Names()
+	if !s.game.Maps().Has(req.MapType) {
+		validTypes, _ := s.game.Maps().Names()
 		w.WriteHeader(http.StatusBadRequest)
 		writeJSON(w, CreateGameHTTPResponse{
 			Success: false,
@@ -521,7 +521,7 @@ func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 	if req.Teams {
 		roomOptions = append(roomOptions, WithTeams())
 	}
-	room, player, err := NewGameWithPlayerAndTrainingConfig(req.RoomName, req.PlayerName, mapType, nil, trainingOptions, roomOptions...)
+	room, player, err := NewGameWithPlayerAndTrainingConfig(s.game, req.RoomName, req.PlayerName, mapType, nil, trainingOptions, roomOptions...)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		writeJSON(w, CreateGameHTTPResponse{
@@ -573,7 +573,7 @@ func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 	s.serverLock.Unlock()
 
 	// Build response
-	canvasSizeX, canvasSizeY := room.currentMap().GetCanvasSize()
+	canvasSizeX, canvasSizeY := room.Map().GetCanvasSize()
 	response := CreateGameHTTPResponse{
 		Success:      true,
 		RoomID:       room.ID,
@@ -669,10 +669,10 @@ func (s *Server) HandleJoinGame(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	team := game.NoTeam
+	team := engine.NoTeam
 	if req.Team != nil {
 		team = *req.Team
-		if team != game.Team1 && team != game.Team2 {
+		if team != engine.Team1 && team != engine.Team2 {
 			w.WriteHeader(http.StatusBadRequest)
 			writeJSON(w, JoinGameHTTPResponse{
 				Success: false,
@@ -758,7 +758,7 @@ func (s *Server) HandleJoinGame(w http.ResponseWriter, r *http.Request) {
 	s.siem.playerJoined(room, player.ID, isSpectator)
 
 	// Get canvas size
-	canvasSizeX, canvasSizeY := room.currentMap().GetCanvasSize()
+	canvasSizeX, canvasSizeY := room.Map().GetCanvasSize()
 
 	// update last activity for the room
 	s.serverLock.Lock()
@@ -1154,15 +1154,13 @@ func (s *Server) HandleGetRoomStats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Get player stats with names atomically
-	stats := room.GetAllPlayerStatsWithNames()
+	stats, names := room.Stats(), room.playerNames()
 	playerStatsDTO := make(map[string]*PlayerStatsDTO, len(stats))
-	for playerID, stat := range stats {
+	for playerID, playerStats := range stats {
 		playerStatsDTO[playerID] = &PlayerStatsDTO{
-			PlayerID:   stat.PlayerID,
-			PlayerName: stat.PlayerName,
-			Kills:      stat.Kills,
-			Deaths:     stat.Deaths,
+			PlayerID:   playerID,
+			PlayerName: names[playerID],
+			Stats:      playerStats,
 		}
 	}
 
@@ -1325,7 +1323,7 @@ func (s *Server) HandleBotAction(w http.ResponseWriter, r *http.Request) {
 	// Process each action
 	actionsProcessed := 0
 	for _, action := range req.Actions {
-		event, err := botActionEvent(roomID, playerID, action)
+		event, err := room.rules.ParseAction(playerID, action)
 		if err != nil {
 			w.WriteHeader(http.StatusBadRequest)
 			writeJSON(w, types.BotActionResponse{
@@ -1356,45 +1354,6 @@ func (s *Server) HandleBotAction(w http.ResponseWriter, r *http.Request) {
 	log.Printf("Bot action submitted for player %s in room %s: %d actions processed", playerID, roomID, actionsProcessed) //nolint:gosec // G706: roomID and playerID matched an existing room and player above
 }
 
-// botActionEvent builds the input event for one bot action of a player, or returns
-// an error that describes why the action is invalid.
-func botActionEvent(roomID string, playerID string, action types.BotAction) (*game_objects.GameEvent, error) {
-	switch action.Type {
-	case "key":
-		// Validate key value
-		key := strings.ToUpper(action.Key)
-		if key != "W" && key != "A" && key != "S" && key != "D" && key != "SPACE" {
-			return nil, errors.New("Invalid key value. Must be W, A, S, D, or SPACE") //nolint:staticcheck // ST1005: the text is the bot action API's error message
-		}
-		eventData := map[string]interface{}{
-			"playerId": playerID,
-			"key":      key,
-			"isDown":   action.IsDown,
-		}
-		return game_objects.NewGameEvent(roomID, game.EventPlayerKeyInput, eventData, 1, nil), nil
-
-	case "click":
-		eventData := map[string]interface{}{
-			"playerId": playerID,
-			"x":        action.X,
-			"y":        action.Y,
-			"isDown":   action.IsDown,
-			"button":   action.Button,
-		}
-		return game_objects.NewGameEvent(roomID, game.EventPlayerClickInput, eventData, 1, nil), nil
-
-	case "direction":
-		eventData := map[string]interface{}{
-			"playerId":  playerID,
-			"direction": action.Direction,
-		}
-		return game_objects.NewGameEvent(roomID, game.EventPlayerDirection, eventData, 1, nil), nil
-
-	default:
-		return nil, fmt.Errorf("Invalid action type: %s. Must be key, click, or direction", action.Type) //nolint:staticcheck // ST1005: the text is the bot action API's error message, unchanged
-	}
-}
-
 // Limits of the training step endpoint
 const (
 	// MinTicksPerStep and MaxTicksPerStep bound a request's ticksPerStep
@@ -1402,8 +1361,8 @@ const (
 	MaxTicksPerStep = 50
 	// MaxTrainingStepRooms is the most rooms one request may step
 	MaxTrainingStepRooms = 256
-	// MaxTrainingStepActionsPerPlayer is the most actions one player may send in one step
-	MaxTrainingStepActionsPerPlayer = 16
+	// MaxTrainingStepActionsPerActor is the most actions one actor may send in one step
+	MaxTrainingStepActionsPerActor = 16
 	// maxTrainingStepBodyBytes caps the request body, as HandleBotAction caps its own
 	maxTrainingStepBodyBytes = 1 << 20
 )
@@ -1571,25 +1530,26 @@ func (s *Server) stepRoom(entry TrainingStepRoomRequest, ticks int) TrainingStep
 
 	if entry.Reset {
 		room.reset(entry.Seed)
-		return steppedRoomResult(room, allObjects)
+		return room.steppedResult(allObjects)
 	}
 
 	// Build every event before applying any, so that an invalid action leaves the
-	// room untouched. Players' actions are applied in the order the players joined.
-	for playerID, actions := range entry.Actions {
-		if !room.isActivePlayer(playerID) {
-			return fail(TrainingStepErrorInvalid, fmt.Sprintf("actions name %q, which is not a player of this room", playerID))
+	// room untouched. The actors' actions are applied in the order they came into the room.
+	actorIDs := room.controllable()
+	for actorID, actions := range entry.Actions {
+		if !slices.Contains(actorIDs, actorID) {
+			return fail(TrainingStepErrorInvalid, fmt.Sprintf("actions name %q, which is not a player or another actor of this room that takes actions", actorID))
 		}
-		if len(actions) > MaxTrainingStepActionsPerPlayer {
-			return fail(TrainingStepErrorInvalid, fmt.Sprintf("player %q has %d actions; at most %d are allowed per step", playerID, len(actions), MaxTrainingStepActionsPerPlayer))
+		if len(actions) > MaxTrainingStepActionsPerActor {
+			return fail(TrainingStepErrorInvalid, fmt.Sprintf("%q has %d actions; at most %d are allowed per step", actorID, len(actions), MaxTrainingStepActionsPerActor))
 		}
 	}
 	var events []*game_objects.GameEvent
-	for _, playerID := range room.ObjectManager.GetPlayerIDs() {
-		for _, action := range entry.Actions[playerID] {
-			event, err := botActionEvent(room.ID, playerID, action)
+	for _, actorID := range actorIDs {
+		for _, action := range entry.Actions[actorID] {
+			event, err := room.rules.ParseAction(actorID, action)
 			if err != nil {
-				return fail(TrainingStepErrorInvalid, fmt.Sprintf("player %q: %v", playerID, err))
+				return fail(TrainingStepErrorInvalid, fmt.Sprintf("actions of %q: %v", actorID, err))
 			}
 			events = append(events, event)
 		}
@@ -1601,7 +1561,7 @@ func (s *Server) stepRoom(entry TrainingStepRoomRequest, ticks int) TrainingStep
 	for range ticks {
 		stepTick(room)
 	}
-	return steppedRoomResult(room, changingObjects)
+	return room.steppedResult(changingObjects)
 }
 
 // closeSteppedRoom removes a stepped room that its client is done with, which frees its
@@ -1624,19 +1584,6 @@ func stepTick(room *GameRoom) {
 	defer room.simLock.Unlock()
 	room.stepClock.Advance(DefaultTickInterval)
 	applyEventLocked(room, game_objects.NewGameEvent(room.ID, game_objects.EventGameTick, nil, 1, nil))
-}
-
-// steppedRoomResult builds the response entry of a room that was stepped, with the states of the
-// objects given: every object after a reset, and those that can change otherwise.
-func steppedRoomResult(room *GameRoom, objects stepObjects) TrainingStepRoomResult {
-	simTimeMs := room.SimTimeMs()
-	states := room.getSteppedStates(objects)
-	return TrainingStepRoomResult{
-		RoomID:       room.ID,
-		SimTimeMs:    &simTimeMs,
-		ObjectStates: states,
-		PlayerStats:  room.GetAllPlayerStats(),
-	}
 }
 
 // HandleGetTrainingSessions handles HTTP requests to list active training sessions
