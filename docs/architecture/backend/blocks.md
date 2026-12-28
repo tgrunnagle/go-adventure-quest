@@ -3,8 +3,8 @@
 > **Covers**: Blocks and edge blocks.
 >
 > **Code**:
-> [`backend/pkg/server/game_objects/block_game_object.go`](../../../backend/pkg/server/game_objects/block_game_object.go),
-> [`backend/pkg/server/constants/constants.go`](../../../backend/pkg/server/constants/constants.go)
+> [`backend/pkg/engine/game_objects/block_game_object.go`](../../../backend/pkg/engine/game_objects/block_game_object.go),
+> [`backend/pkg/engine/constants/constants.go`](../../../backend/pkg/engine/constants/constants.go)
 >
 > **Related**: [Maps](maps.md), [Physics](physics.md), [Game objects: the
 > player](game-objects.md)
@@ -13,7 +13,7 @@
 
 | Item | Location |
 |------|----------|
-| `BlockGameObject` | [block_game_object.go](../../../backend/pkg/server/game_objects/block_game_object.go) |
+| `BlockGameObject` | [block_game_object.go](../../../backend/pkg/engine/game_objects/block_game_object.go) |
 
 Static geometry from the map layout: each block is one axis-aligned rectangle merged from adjacent
 `B` cells, given as four corner points (top-left, top-right, bottom-right, bottom-left). Grid-based:

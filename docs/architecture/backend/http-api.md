@@ -4,12 +4,12 @@
 > response types. Bot players and the Bot Action API are in [their own file](bot-api.md).
 >
 > **Code**: [`backend/main.go`](../../../backend/main.go),
-> [`backend/pkg/server/routes.go`](../../../backend/pkg/server/routes.go),
-> [`backend/pkg/server/http_handlers.go`](../../../backend/pkg/server/http_handlers.go),
-> [`backend/pkg/server/bot_lists.go`](../../../backend/pkg/server/bot_lists.go),
-> [`backend/pkg/server/settings_handlers.go`](../../../backend/pkg/server/settings_handlers.go),
-> [`backend/pkg/server/http_types.go`](../../../backend/pkg/server/http_types.go),
-> [`backend/pkg/server/types/api_types.go`](../../../backend/pkg/server/types/api_types.go),
+> [`backend/pkg/engine/server/routes.go`](../../../backend/pkg/engine/server/routes.go),
+> [`backend/pkg/engine/server/http_handlers.go`](../../../backend/pkg/engine/server/http_handlers.go),
+> [`backend/pkg/engine/server/bot_lists.go`](../../../backend/pkg/engine/server/bot_lists.go),
+> [`backend/pkg/engine/server/settings_handlers.go`](../../../backend/pkg/engine/server/settings_handlers.go),
+> [`backend/pkg/engine/server/http_types.go`](../../../backend/pkg/engine/server/http_types.go),
+> [`backend/pkg/engine/types/api_types.go`](../../../backend/pkg/engine/types/api_types.go),
 > [`backend/pkg/util/util.go`](../../../backend/pkg/util/util.go)
 >
 > **Related**: [Bot players and the Bot Action API](bot-api.md), [WebSocket protocol](websocket.md),
@@ -21,13 +21,13 @@
 ## HTTP API
 
 Entry point: [main.go](../../../backend/main.go) builds the server and calls `RegisterRoutes()` in
-[routes.go](../../../backend/pkg/server/routes.go), which registers every route on a `ServeMux`.
+[routes.go](../../../backend/pkg/engine/server/routes.go), which registers every route on a `ServeMux`.
 Every `/api/rooms/{id}/...` path goes to `routeRoomRequest()` in the same file, which picks the
 handler by the path's suffix.
 
-Handlers: [http_handlers.go](../../../backend/pkg/server/http_handlers.go),
-[bot_lists.go](../../../backend/pkg/server/bot_lists.go) for the lists of bots and models, and
-[settings_handlers.go](../../../backend/pkg/server/settings_handlers.go) for the settings
+Handlers: [http_handlers.go](../../../backend/pkg/engine/server/http_handlers.go),
+[bot_lists.go](../../../backend/pkg/engine/server/bot_lists.go) for the lists of bots and models, and
+[settings_handlers.go](../../../backend/pkg/engine/server/settings_handlers.go) for the settings
 
 | Endpoint | Method | Handler | Purpose |
 |----------|--------|---------|---------|
@@ -177,15 +177,15 @@ request reached. They return 503 with the error "Game server unavailable" if tha
 found or reached (see [Several Pods](concurrency.md#several-pods)).
 
 **Request/Response types:**
-- [http_handlers.go](../../../backend/pkg/server/http_handlers.go): `CreateGameHTTPRequest`,
+- [http_handlers.go](../../../backend/pkg/engine/server/http_handlers.go): `CreateGameHTTPRequest`,
   `JoinGameHTTPRequest`, their `...HTTPResponse` types, `GetRoomStateResponse`,
   `ResetGameHTTPRequest`/`Response`, `AddBotRequest`/`Response` and `RemoveBotResponse`
-- [http_types.go](../../../backend/pkg/server/http_types.go): `GetMapsResponse` and `MapInfo`,
+- [http_types.go](../../../backend/pkg/engine/server/http_types.go): `GetMapsResponse` and `MapInfo`,
   `GetRoomStatsHTTPResponse` and `PlayerStatsDTO`, `GetTrainingSessionsResponse` and
   `TrainingSessionInfo`, `TrainingStepRequest`, `TrainingStepResponse` and `HealthCheckResponse`
-- [settings_handlers.go](../../../backend/pkg/server/settings_handlers.go):
+- [settings_handlers.go](../../../backend/pkg/engine/server/settings_handlers.go):
   `ChangeSettingsHTTPResponse`
-- [bot_lists.go](../../../backend/pkg/server/bot_lists.go): `ListBotsResponse`, `BotSummary`,
+- [bot_lists.go](../../../backend/pkg/engine/server/bot_lists.go): `ListBotsResponse`, `BotSummary`,
   `GetBotModelsResponse` and `BotModel`
-- [types/api_types.go](../../../backend/pkg/server/types/api_types.go): `BotActionRequest`,
+- [types/api_types.go](../../../backend/pkg/engine/types/api_types.go): `BotActionRequest`,
   `BotAction` and `BotActionResponse`

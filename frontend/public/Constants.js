@@ -68,7 +68,7 @@ export class Constants {
 
     // Shot timing, mirroring ArrowMaxPowerTimeSec, ArrowOverchargeBreakSec,
     // ArrowBreakCooldownSec and ArrowShotCooldownSec in
-    // backend/pkg/server/constants/constants.go. The server decides when a shot
+    // backend/pkg/game/constants.go. The server decides when a shot
     // breaks; the client uses these only to show the charge and the cues and to
     // time their sounds.
     static SHOT_FULL_CHARGE_SEC = 0.8;
@@ -90,7 +90,7 @@ export class Constants {
     static SHOT_SHAKE_STEP_MS = 40;
 
     // Catch timing, mirroring PlayerCatchCooldownSec in
-    // backend/pkg/server/constants/constants.go. Only to show the cooldown.
+    // backend/pkg/game/constants.go. Only to show the cooldown.
     static CATCH_COOLDOWN_SEC = 0.75; // from the right click
 
     // Cues around a catching player (see CATCH_CUES in Sprites.js), each frame CUE_FRAME_SEC.
@@ -100,7 +100,7 @@ export class Constants {
     static CATCH_CUE_PLAIN_LINE_WIDTH = 2;
 
     // Dash timing, mirroring PlayerDashCooldownSec in
-    // backend/pkg/server/constants/constants.go. Only to sound when the player can dash again.
+    // backend/pkg/game/constants.go. Only to sound when the player can dash again.
     static DASH_COOLDOWN_SEC = 0.5; // from the start of the dash
 
     // Flash where an arrow is caught

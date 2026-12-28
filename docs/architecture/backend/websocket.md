@@ -4,9 +4,9 @@
 > sends.
 >
 > **Code**:
-> [`backend/pkg/server/message_handlers.go`](../../../backend/pkg/server/message_handlers.go),
-> [`backend/pkg/server/server.go`](../../../backend/pkg/server/server.go),
-> [`backend/pkg/server/types/api_types.go`](../../../backend/pkg/server/types/api_types.go)
+> [`backend/pkg/engine/server/message_handlers.go`](../../../backend/pkg/engine/server/message_handlers.go),
+> [`backend/pkg/engine/server/server.go`](../../../backend/pkg/engine/server/server.go),
+> [`backend/pkg/engine/types/api_types.go`](../../../backend/pkg/engine/types/api_types.go)
 >
 > **Related**: [HTTP API](http-api.md), [Concurrency model and several pods](concurrency.md), [Settings
 > and the game master](game-master.md), [API client and WebSocket
@@ -15,7 +15,7 @@
 
 ## WebSocket Protocol
 
-Message handlers: [message_handlers.go](../../../backend/pkg/server/message_handlers.go)
+Message handlers: [message_handlers.go](../../../backend/pkg/engine/server/message_handlers.go)
 
 **Connection URL:** a client opens one connection per game and names its room in the URL, as
 `/ws?roomId=<roomId>`. The `RejoinGame` message that follows joins the connection to the room. With
@@ -23,13 +23,13 @@ Message handlers: [message_handlers.go](../../../backend/pkg/server/message_hand
 room, and the upgrade is refused with 503 if that pod cannot be found or reached. A client that
 leaves `roomId` out stays on the pod it reached, which works only if that pod holds the room.
 The upgrade accepts every origin (`upgrader.CheckOrigin` in
-[server.go](../../../backend/pkg/server/server.go)), so any web page can open a game connection,
+[server.go](../../../backend/pkg/engine/server/server.go)), so any web page can open a game connection,
 and the HTTP endpoints send `Access-Control-Allow-Origin: *` (see [client
 limits](siem-and-limits.md#client-limits) for what bounds a client).
 
 **Envelope:** every message in either direction is `{type, payload}` (`types.Message`). The server
 only logs a message whose `type` it does not know or whose payload does not parse
-(`handleConnection()` in [server.go](../../../backend/pkg/server/server.go)), and answers nothing.
+(`handleConnection()` in [server.go](../../../backend/pkg/engine/server/server.go)), and answers nothing.
 
 **Deadline of a write:** a write to a connection that takes longer than 10 s
 (`WEBSOCKET_WRITE_TIMEOUT`) closes the connection, without a close frame, and it then counts as lost.
@@ -100,4 +100,4 @@ An update is written to a connection only while that connection is in the room. 
 unrelated.
 
 **Event processing flow:** `applyEvent()` and `eventUpdate()` in
-[message_handlers.go](../../../backend/pkg/server/message_handlers.go)
+[message_handlers.go](../../../backend/pkg/engine/server/message_handlers.go)

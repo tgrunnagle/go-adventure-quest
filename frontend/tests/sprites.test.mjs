@@ -100,7 +100,7 @@ test('every room theme has a backdrop the size of a room and a row of tiles', ()
 
 // CI runs only this component's tests when only the client's themes change
 test('every map of the server names a theme', () => {
-    const maps = new URL('../../backend/pkg/server/game_maps/meta/', import.meta.url);
+    const maps = new URL('../../backend/pkg/game/maps/', import.meta.url);
     const files = readdirSync(maps).filter(file => file.endsWith('.json'));
     assert.ok(files.length > 0);
     files.forEach((file) => {

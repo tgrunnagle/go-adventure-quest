@@ -1,0 +1,145 @@
+package types
+
+import (
+	"encoding/json"
+	"go-ws-server/pkg/engine/game_objects"
+)
+
+// Message represents a WebSocket message
+type Message struct {
+	Type    string          `json:"type"`
+	Payload json.RawMessage `json:"payload"`
+}
+
+// Request/Response structs
+type RejoinGameRequest struct {
+	RoomID      string `json:"roomId"`
+	PlayerID    string `json:"playerId"`
+	PlayerToken string `json:"playerToken"`
+}
+
+type RejoinGameResponse struct {
+	Success      bool   `json:"success"`
+	Error        string `json:"error"`
+	RoomName     string `json:"roomName"`
+	RoomCode     string `json:"roomCode"`
+	RoomPassword string `json:"roomPassword"`
+	PlayerName   string `json:"playerName"`
+	PlayerID     string `json:"playerId"`
+	MapTheme     string `json:"mapTheme"` // Art to draw the room with
+}
+
+type KeyStatusRequest struct {
+	Key    string `json:"key"`    // Key that changed (W, A, S, D, SPACE)
+	IsDown bool   `json:"isDown"` // True when pressed, false when released
+}
+
+type ClientStateRequest struct {
+	Direction float64 `json:"dir"` // Direction in radians
+}
+
+// SetSpectatorRequest asks for the role of its sender
+type SetSpectatorRequest struct {
+	// IsSpectator is true to spectate and false to play. Without it, nil, the request asks for
+	// nothing and is dropped
+	IsSpectator *bool `json:"isSpectator"`
+}
+
+type PlayerClickRequest struct {
+	X      float64 `json:"x"`      // Click position X
+	Y      float64 `json:"y"`      // Click position Y
+	IsDown bool    `json:"isDown"` // True for mouse down, false for mouse up
+	Button int     `json:"button"` // 0 for left click, 2 for right click
+}
+
+type GameUpdateEvent struct {
+	Type game_objects.EventType `json:"type"`
+	Data map[string]interface{} `json:"data"`
+}
+
+type GameUpdate struct {
+	// Seq grows with each update of a room. Of two updates, the one whose states were
+	// read later has the higher one, so a client can tell which is newer.
+	Seq int64 `json:"seq"`
+	// SimTimeMs is the room's sim clock when the states were read, the time base of the
+	// times in them. It can be apart from the wall clock, the server's own included.
+	SimTimeMs    int64                             `json:"simTimeMs"`
+	FullUpdate   bool                              `json:"fullUpdate"`
+	ObjectStates map[string]map[string]interface{} `json:"objectStates"` // Map of ObjectID -> ObjectState
+	Events       []GameUpdateEvent                 `json:"events"`       // List of events
+	// Training mode state (only included when training mode is enabled)
+	TrainingComplete bool               `json:"trainingComplete,omitempty"` // True when training completion conditions are met
+	TrainingInfo     *TrainingStateInfo `json:"trainingInfo,omitempty"`     // Training metadata for spectators
+	// MapTheme is the theme of the map the states were read on, the art to draw it with. Every
+	// full update has it; other updates leave it out
+	MapTheme string `json:"mapTheme,omitempty"`
+	// GameMasterID is the ID of the player or spectator who may manage the room's bots. Every full
+	// update has it, and leaves it out while the room has none; other updates always leave it out
+	GameMasterID string `json:"gameMasterId,omitempty"`
+	// GameMasterName is the name that the game master joined with, in every update that has
+	// GameMasterID and in no other. A spectator has no state in ObjectStates that would tell it
+	GameMasterName string `json:"gameMasterName,omitempty"`
+	// Settings are the room's settings. Every full update of a room that is not a training room
+	// has them; other updates, and every update of a training room, leave them out
+	Settings *RoomSettings `json:"settings,omitempty"`
+}
+
+// RoomSettings are the choices of a room that its game master may change while it runs.
+type RoomSettings struct {
+	// RoomName is the room's name
+	RoomName string `json:"roomName"`
+}
+
+// TrainingStateInfo contains training-specific information for spectators
+type TrainingStateInfo struct {
+	Episode        int     `json:"episode"`        // Current training episode
+	TotalKills     int     `json:"totalKills"`     // Total kills this episode
+	ElapsedTime    float64 `json:"elapsedTime"`    // Seconds since episode start
+	TickMultiplier float64 `json:"tickMultiplier"` // Current tick speed multiplier
+}
+
+// SpectatorUpdate names the spectators of a room
+type SpectatorUpdate struct {
+	// Seq grows with each list of the room, from 1. Lists can arrive in another order than they
+	// were read in, and of two the one with the higher Seq is newer
+	Seq        int64    `json:"seq"`
+	Spectators []string `json:"spectators"`
+}
+
+// ExitGameRequest is sent when a player wants to exit a game
+type ExitGameRequest struct {
+}
+
+type ExitGameResponse struct {
+	Success bool   `json:"success"`
+	Error   string `json:"error"`
+}
+
+// ErrorMessage is sent when an error occurs
+type ErrorMessage struct {
+	Message string `json:"message"`
+}
+
+// BotAction represents a single bot action (key, click, or direction)
+type BotAction struct {
+	Type      string  `json:"type"`                // "key", "click", or "direction"
+	Key       string  `json:"key,omitempty"`       // For key actions: W/A/S/D/SPACE
+	IsDown    bool    `json:"isDown,omitempty"`    // For key/click actions
+	X         float64 `json:"x,omitempty"`         // For click actions
+	Y         float64 `json:"y,omitempty"`         // For click actions
+	Button    int     `json:"button,omitempty"`    // For click actions: 0=left, 2=right
+	Direction float64 `json:"direction,omitempty"` // For direction actions (radians)
+}
+
+// BotActionRequest represents a request to submit bot actions
+type BotActionRequest struct {
+	Actions []BotAction `json:"actions"`
+}
+
+// BotActionResponse represents the response to a bot action request
+type BotActionResponse struct {
+	Success          bool   `json:"success"`
+	ActionsProcessed int    `json:"actionsProcessed,omitempty"`
+	Timestamp        int64  `json:"timestamp,omitempty"`
+	Error            string `json:"error,omitempty"`
+}

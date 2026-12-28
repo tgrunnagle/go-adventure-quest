@@ -16,7 +16,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"go-ws-server/pkg/server"
+	"go-ws-server/pkg/engine/server"
 
 	"github.com/google/uuid"
 	sdklog "go.opentelemetry.io/otel/sdk/log"

@@ -8,7 +8,7 @@ class NormalizationConstants:
     """Constants used for normalizing game state values.
 
     These values are derived from the game constants in
-    backend/pkg/server/constants/constants.go.
+    backend/pkg/game/constants.go.
     """
 
     # Player max velocity in px/s (30 m/s * 20 px/m = 600 px/s)

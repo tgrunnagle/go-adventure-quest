@@ -4,17 +4,17 @@
 > catching, harm) and its state keys. The arrow is in [its own file](arrows.md).
 >
 > **Code**:
-> [`base_game_object.go`](../../../backend/pkg/server/game_objects/base_game_object.go),
-> [`player_game_object.go`](../../../backend/pkg/server/game_objects/player_game_object.go),
-> [`player_movement.go`](../../../backend/pkg/server/game_objects/player_movement.go),
-> [`player_keys.go`](../../../backend/pkg/server/game_objects/player_keys.go),
-> [`player_jump.go`](../../../backend/pkg/server/game_objects/player_jump.go),
-> [`player_dash.go`](../../../backend/pkg/server/game_objects/player_dash.go),
-> [`player_stomp.go`](../../../backend/pkg/server/game_objects/player_stomp.go),
-> [`player_catch.go`](../../../backend/pkg/server/game_objects/player_catch.go),
-> [`teams.go`](../../../backend/pkg/server/game_objects/teams.go) (all in
-> `backend/pkg/server/game_objects/`),
-> [`backend/pkg/server/constants/constants.go`](../../../backend/pkg/server/constants/constants.go)
+> [`base_game_object.go`](../../../backend/pkg/engine/game_objects/base_game_object.go),
+> [`player_game_object.go`](../../../backend/pkg/game/player_game_object.go),
+> [`player_movement.go`](../../../backend/pkg/game/player_movement.go),
+> [`player_keys.go`](../../../backend/pkg/game/player_keys.go),
+> [`player_jump.go`](../../../backend/pkg/game/player_jump.go),
+> [`player_dash.go`](../../../backend/pkg/game/player_dash.go),
+> [`player_stomp.go`](../../../backend/pkg/game/player_stomp.go),
+> [`player_catch.go`](../../../backend/pkg/game/player_catch.go),
+> [`teams.go`](../../../backend/pkg/game/teams.go) (all but
+> the first in `backend/pkg/game/`),
+> [`backend/pkg/game/constants.go`](../../../backend/pkg/game/constants.go)
 >
 > **Related**: [Arrows](arrows.md), [Blocks](blocks.md), [Physics](physics.md)
 
@@ -26,9 +26,9 @@ All game entities implement this interface.
 
 | Item | Location |
 |------|----------|
-| `GameObject` interface | [base_game_object.go](../../../backend/pkg/server/game_objects/base_game_object.go) |
-| `BaseGameObject` struct | [base_game_object.go](../../../backend/pkg/server/game_objects/base_game_object.go) |
-| `GameObjectHandleEventResult` | [base_game_object.go](../../../backend/pkg/server/game_objects/base_game_object.go) |
+| `GameObject` interface | [base_game_object.go](../../../backend/pkg/engine/game_objects/base_game_object.go) |
+| `BaseGameObject` struct | [base_game_object.go](../../../backend/pkg/engine/game_objects/base_game_object.go) |
+| `GameObjectHandleEventResult` | [base_game_object.go](../../../backend/pkg/engine/game_objects/base_game_object.go) |
 
 Every object's state also has `id` and `objectType` (`player`, `arrow` or `block`), which
 `BaseGameObject.GetState()` adds. Clients create the object that an `objectType` names.
@@ -37,8 +37,8 @@ Every object's state also has `id` and `objectType` (`player`, `arrow` or `block
 
 | Item | Location |
 |------|----------|
-| `PlayerGameObject` | [player_game_object.go](../../../backend/pkg/server/game_objects/player_game_object.go) |
-| Player constants | [constants.go](../../../backend/pkg/server/constants/constants.go) |
+| `PlayerGameObject` | [player_game_object.go](../../../backend/pkg/game/player_game_object.go) |
+| Player constants | [constants.go](../../../backend/pkg/game/constants.go) |
 
 **Properties:**
 - Speed: 15 m/s (300 px/s) horizontal, 26.5 m/s (530 px/s) jump and fast-fall, 30 m/s (600 px/s)
@@ -63,7 +63,7 @@ Every object's state also has `id` and `objectType` (`player`, `arrow` or `block
 - Bounding shape: Circle (radius `rad`, 20 px), for arrows, stomps, pickups and blocks alike.
   Players pass through each other, except for a stomp
 - **Harm**: one check says whether a player can harm another (`CanHarm()` in
-  [teams.go](../../../backend/pkg/server/game_objects/teams.go)): always, unless the two are
+  [teams.go](../../../backend/pkg/game/teams.go)): always, unless the two are
   [teammates](training-step.md#stepped-rooms). Arrows and stomps ask it. An arrow flies through the
   shooter's teammates, which cannot catch it either, and a teammate does not stomp. Without teams
   everybody can harm everybody else
@@ -130,7 +130,7 @@ keys.
 **Stomp:** a kill by landing on another player from above. After each game tick the room looks at
 how every two players that lived through it moved relative to each other since the last check, as a
 straight line (`ResolveStomps` in
-[player_stomp.go](../../../backend/pkg/server/game_objects/player_stomp.go)). The first moment at
+[player_stomp.go](../../../backend/pkg/game/player_stomp.go)). The first moment at
 which they touch, when their centres are 40 px apart, decides, not where the tick ends, since two
 players can close 24 px in a tick.
 - **Conditions**: B stomps A when, at that moment, B's centre is at least 28 px above A's
@@ -181,7 +181,7 @@ All times are on the room's sim clock, in milliseconds.
 - **Death** ends a charge the same way: a shot held through death is gone, with no break or cooldown
   on respawn.
 
-**Catching** ([player_catch.go](../../../backend/pkg/server/game_objects/player_catch.go)): a
+**Catching** ([player_catch.go](../../../backend/pkg/game/player_catch.go)): a
 right-click press while the player is alive and not shooting opens the catch window, unless one is
 open or a catch cooldown is active; then the press is dropped. The right button's release never does
 anything. Times are on the room's sim clock.

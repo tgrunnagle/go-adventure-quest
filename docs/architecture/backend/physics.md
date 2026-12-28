@@ -3,12 +3,13 @@
 > **Covers**: The physics constants, collision detection, the sim clock and extrapolation.
 >
 > **Code**:
-> [`backend/pkg/server/constants/constants.go`](../../../backend/pkg/server/constants/constants.go),
-> [`backend/pkg/server/geo/shape.go`](../../../backend/pkg/server/geo/shape.go),
-> [`backend/pkg/server/game_objects/player_movement.go`](../../../backend/pkg/server/game_objects/player_movement.go),
-> [`backend/pkg/server/game_objects/util.go`](../../../backend/pkg/server/game_objects/util.go),
-> [`backend/pkg/server/game_objects/clock.go`](../../../backend/pkg/server/game_objects/clock.go),
-> [`backend/pkg/server/simclock/simclock.go`](../../../backend/pkg/server/simclock/simclock.go)
+> [`backend/pkg/engine/constants/constants.go`](../../../backend/pkg/engine/constants/constants.go),
+> [`backend/pkg/game/constants.go`](../../../backend/pkg/game/constants.go),
+> [`backend/pkg/engine/geo/shape.go`](../../../backend/pkg/engine/geo/shape.go),
+> [`backend/pkg/game/player_movement.go`](../../../backend/pkg/game/player_movement.go),
+> [`backend/pkg/game/util.go`](../../../backend/pkg/game/util.go),
+> [`backend/pkg/engine/game_objects/clock.go`](../../../backend/pkg/engine/game_objects/clock.go),
+> [`backend/pkg/engine/simclock/simclock.go`](../../../backend/pkg/engine/simclock/simclock.go)
 >
 > **Related**: [Game objects: the player](game-objects.md), [Arrows](arrows.md), [Blocks](blocks.md), [Maps](maps.md), [Training step API
 > and training mode](training-step.md)
@@ -19,9 +20,11 @@
 
 | Constant | Location |
 |----------|----------|
-| Physics constants (`AccelerationDueToGravityMetersPerSec2`, `MaxVelocityMetersPerSec`, `PxPerMeter`, `CollisionAngleThreshold`) | [constants.go](../../../backend/pkg/server/constants/constants.go) |
-| Room constants (`RoomSizeMetersX`, `RoomSizeMetersY`, `RoomWrapDistancePx` and the rest of that block) | [constants.go](../../../backend/pkg/server/constants/constants.go) |
-| Object state keys (the `State...` constants, such as `StateID`) | [constants.go](../../../backend/pkg/server/constants/constants.go) |
+| `PxPerMeter`, `RoomWrapDistancePx`, `BlockSizeUnitPixels` | [engine/constants](../../../backend/pkg/engine/constants/constants.go) |
+| Physics constants (`AccelerationDueToGravityMetersPerSec2`, `MaxVelocityMetersPerSec`, `CollisionAngleThreshold`) | [game/constants.go](../../../backend/pkg/game/constants.go) |
+| Room constants (`RoomSizeMetersX`, `RoomSizeMetersY` and the rest of that block) | [game/constants.go](../../../backend/pkg/game/constants.go) |
+| Object state keys (the `State...` constants): those any object may have, such as `StateID` | [engine/constants](../../../backend/pkg/engine/constants/constants.go) |
+| Object state keys of this game, such as `StateArrowCount` | [game/constants.go](../../../backend/pkg/game/constants.go) |
 
 **Key values:**
 - Gravity: 35 m/s² for players (`PlayerGravityMetersPerSec2`), 20 m/s² for arrows
@@ -45,12 +48,12 @@
 
 | Item | Location |
 |------|----------|
-| Shape interface | [geo/shape.go](../../../backend/pkg/server/geo/shape.go) |
+| Shape interface | [geo/shape.go](../../../backend/pkg/engine/geo/shape.go) |
 
 Supported shapes: Circle, Line, Polygon
 
 The player's response to solid objects is in
-[player_movement.go](../../../backend/pkg/server/game_objects/player_movement.go). The solid objects
+[player_movement.go](../../../backend/pkg/game/player_movement.go). The solid objects
 are the blocks, read from the room's objects on every move. A player never ends a move overlapping a
 block:
 
@@ -81,34 +84,34 @@ block:
 
 ### Extrapolation
 
-Physics utilities: [game_objects/util.go](../../../backend/pkg/server/game_objects/util.go)
+Physics utilities: [game/util.go](../../../backend/pkg/game/util.go)
 
 Position and velocity are extrapolated from the time since an object's last location update. That
 `deltaTime` comes from the room's **sim clock**, never from `time.Now` directly:
 
 - **Sim clock**: the per-room source of "now" for the simulation
-  ([`Clock`](../../../backend/pkg/server/game_objects/clock.go), `Now() time.Time`). Every game
+  ([`Clock`](../../../backend/pkg/engine/game_objects/clock.go), `Now() time.Time`). Every game
   object in a room reads the same one, for movement, gravity, arrow charge, the over-charge break
   and shot cooldown, the dash end and dash cooldown, the 0.2 s after a wall jump, the catch window
   and catch cooldown, respawn deadlines and training episode duration. Room bookkeeping that is not
   simulation (activity tracking, spectator throttling, room age, response timestamps) keeps using
   real time.
 - **Wall-clock room**: a room whose sim clock follows real time
-  ([`simclock.WallClock`](../../../backend/pkg/server/simclock/simclock.go)): every room but the
+  ([`simclock.WallClock`](../../../backend/pkg/engine/simclock/simclock.go)): every room but the
   [stepped rooms](training-step.md#stepped-rooms). The clock reads the server's wall clock once,
   when the room is made, and then adds the monotonic time that has passed. So setting the server's
   wall clock back or forward, as a time sync does, changes no charge, cooldown or movement, and
   leaves the sim clock apart from the wall clock by that much for the rest of the room's life.
   Compare sim times only with each other.
 - **Manual clock**: a sim clock that only moves when it is told to advance by a duration
-  ([`simclock.ManualClock`](../../../backend/pkg/server/simclock/simclock.go), `Advance(d)`). It
+  ([`simclock.ManualClock`](../../../backend/pkg/engine/simclock/simclock.go), `Advance(d)`). It
   starts at the Unix epoch, so its `UnixMilli()` is milliseconds of sim time since the room was
   built; a player's shooting start time (`shts`), shot cooldown end (`shcd`), dash cooldown end
   (`dcd`) and catch cooldown end (`ccd`) are reported in that unit in a manually clocked room.
 
 `GetExtrapolatedPosition` extrapolates arrows. A player's `GetState` uses the code that moves it on
 a tick (`moveTo` in
-[player_movement.go](../../../backend/pkg/server/game_objects/player_movement.go)) without the
+[player_movement.go](../../../backend/pkg/game/player_movement.go)) without the
 solids, so it splits the movement at the end of a dash and of the 0.2 s after a wall jump the same
 way.
 
