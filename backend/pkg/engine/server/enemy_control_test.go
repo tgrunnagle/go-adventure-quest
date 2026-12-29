@@ -380,27 +380,26 @@ func TestControlToken_Refused(t *testing.T) {
 	valid := issueControlToken(s, room)
 	st.take()
 
-	denied := func(reason string, attributes map[string]any) siemEvent {
-		attributes["operation"], attributes["reason"] = "control", reason
-		return siemEvent{"adventure_quest.access.denied", attributes}
+	denied := func(reason string) []siemEvent {
+		return []siemEvent{{"adventure_quest.access.denied", map[string]any{"operation": "control", "reason": reason, "room.id": room.ID}}}
 	}
-	inRoom := func() map[string]any { return map[string]any{"room.id": room.ID} }
 	for name, test := range map[string]struct {
 		roomID, token string
-		want          siemEvent
+		want          []siemEvent
 	}{
-		"wrong":          {room.ID, "wrong", denied("invalid_token", inRoom())},
-		"used":           {room.ID, used, denied("invalid_token", inRoom())},
-		"missing":        {room.ID, "", denied("missing_token", inRoom())},
-		"of a player":    {room.ID, player.Token, denied("invalid_token", inRoom())},
-		"for no room":    {"nowhere", valid, denied("room_not_found", map[string]any{})},
-		"with a newline": {room.ID, valid + "\n", denied("invalid_token", inRoom())},
+		"wrong":       {room.ID, "wrong", denied("invalid_token")},
+		"used":        {room.ID, used, denied("invalid_token")},
+		"missing":     {room.ID, "", denied("missing_token")},
+		"of a player": {room.ID, player.Token, denied("invalid_token")},
+		// No event: the room may just have ended
+		"for no room":    {"nowhere", valid, nil},
+		"with a newline": {room.ID, valid + "\n", denied("invalid_token")},
 	} {
 		c := dial(t, st.http.URL+"/ws")
 		if got := c.control(test.roomID, test.token); got.Success || got.Error == "" || got.MapSizeX != 0 {
 			t.Errorf("%s: %+v, want a refusal", name, got)
 		}
-		st.assertEvents(t, test.want)
+		st.assertEvents(t, test.want...)
 		s.queueFullUpdate(room.ID)
 		if msg, ok := c.read(100 * time.Millisecond); ok {
 			t.Errorf("%s: got a %s after the refusal", name, msg.Type)

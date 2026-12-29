@@ -64,8 +64,9 @@ pods](concurrency.md#several-pods) it reaches the pod that holds the room. An ac
 step](training-step.md#training-step-api).
 
 `ControlEnemies` fails with "Room not found" for an unknown room and with "Invalid control token" for a
-token that is wrong, used, replaced or missing. Both are [denied
-accesses](siem-and-limits.md#siem-events) with the operation `control`. A connection that is in a room
+token that is wrong, used, replaced or missing. The second is a [denied
+access](siem-and-limits.md#siem-events) with the operation `control`; the first is not, as a room can end
+before the Bot Service connects. A connection that is in a room
 already gets "Connection is already in a room", and stays what it is.
 
 `ActorActions` works only from the current controller of the room; from any other connection it does nothing.

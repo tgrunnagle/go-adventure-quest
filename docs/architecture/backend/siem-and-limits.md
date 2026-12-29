@@ -22,7 +22,7 @@ its metrics from the events. It is off unless `OTEL_EXPORTER_OTLP_ENDPOINT` is s
 - **SIEM endpoint**: the base URL of an OTLP/HTTP receiver that feeds the SIEM, such as
   `http://collector.example.svc:4318`. The server posts to `<base>/v1/logs`.
 - **Room mode**: `training` for a training room, else `free_play`.
-- **Denied access**: a request refused for a wrong room code, room password, player or player token,
+- **Denied access**: a request refused for a wrong room code, room password, player, player token or control token,
   or for a player that is not the [game master](game-master.md#game-master).
 
 | Item | Location |
@@ -56,7 +56,8 @@ enemies](enemy-control.md#messages)). `/api/training/step` sends no denied acces
 - `missing_token`: no token, or an empty one. The HTTP endpoints check the token before the room,
   so the room may not exist. A rejoin checks it after the room and the player, so it always names
   the room.
-- `invalid_token`: a token that is not the player's, or no player's of the room.
+- `invalid_token`: a token that is not the player's, or no player's of the room. On `control`, one that is
+  not the room's current control token.
 - `not_game_master`: on `add_bot`, `remove_bot`, or `change_settings`, a token of a player or
   spectator of the room that is not its [game master](game-master.md#game-master).
 

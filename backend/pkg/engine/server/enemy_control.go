@@ -211,7 +211,7 @@ func (s *Server) takeControl(conn *Connection, req types.ControlEnemiesRequest) 
 	}
 	room, exists := s.roomManager.GetGameRoom(req.RoomID)
 	if !exists {
-		s.reportDenied(conn.client, deniedControl, deniedRoomNotFound, nil)
+		// No denied access: a room can end between the request to the Bot Service and its answer
 		return nil, errors.New("Room not found") //nolint:staticcheck // ST1005: as above
 	}
 
