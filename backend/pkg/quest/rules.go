@@ -93,11 +93,11 @@ func (r *rules) PlayerLeft(playerID string, _ bool) {
 	}
 }
 
-// Controls reports whether object is a hero or an enemy. Only a training step can name an enemy: the
-// inputs of a player always go to its own hero.
+// Controls reports whether object is a hero or an enemy that is not script-only. Only a training step and
+// the room's enemy controller can name an enemy: the inputs of a player always go to its own hero.
 func (r *rules) Controls(object game_objects.GameObject) bool {
-	_, ok := object.(*Actor)
-	return ok
+	a, ok := object.(*Actor)
+	return ok && !a.kind.ScriptOnly
 }
 
 // AfterTick moves the world on: the dead whose time has come return, everyone moves, and then the

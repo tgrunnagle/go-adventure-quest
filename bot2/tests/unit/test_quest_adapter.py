@@ -117,6 +117,7 @@ class TestKinds:
                 attack["mechanic"],
                 attack["damage"],
             )
+            assert kind.script_only == entry.get("scriptOnly", False)
             assert kind.attack.windup_ms == attack["windupMs"]
             assert kind.attack.recovery_ms == attack["recoveryMs"]
             assert kind.attack.reach_px == attack.get("reachPx", 0)
@@ -134,6 +135,21 @@ class TestKinds:
         assert check_enemy_kinds(["brute", "skeleton"]) == ("skeleton", "brute")
         with pytest.raises(ValueError, match="twice"):
             check_enemy_kinds(["brute", "brute"])
+
+    def test_script_only_kind_cannot_learn(self) -> None:
+        """AC1.3 of issue #49: by default everything but the marauder learns, and a config
+        that names it is refused."""
+        assert ENEMY_KINDS["marauder"].script_only
+        assert Quest().enemy_kinds == ("skeleton", "archer", "brute")
+        with pytest.raises(ValueError, match="'marauder' only follows a script"):
+            OrchestratorConfig(game="quest", enemy_kinds=["skeleton", "marauder"])
+
+    def test_learner_beside_a_script_only_kind(self) -> None:
+        """A marauder is never drawn as the learner, and a learner sees it."""
+        state = _state({SKELETON: {"kind": "marauder", "name": "Marauder"}})
+        rng = np.random.default_rng(0)
+        assert {Quest().draw_learner(state, rng) for _ in range(50)} == {ARCHER, BRUTE}
+        assert QuestObserver().build(state, BRUTE, 0.0)[ALLY_PART] == 1
 
 
 class TestObservation:

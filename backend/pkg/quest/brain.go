@@ -34,9 +34,17 @@ const (
 	boltRoom = 1.04
 )
 
+// scripts are those of script-only enemies, by the mechanic of their attack. Every other enemy has think.
+var scripts = map[Mechanic]func(r *rules, a *Actor, step float64) (float64, float64){
+	MechanicSweep: (*rules).think,
+}
+
 // decide returns the direction that an enemy walks in in this tick of step seconds: that of its inputs
 // if it is controlled and has a target, or else that of its script.
 func (r *rules) decide(a *Actor, step float64) (float64, float64) {
+	if a.kind.ScriptOnly {
+		return scripts[a.kind.Attack.Mechanic](r, a, step)
+	}
 	b, now := a.brain, r.room.Clock().Now()
 	if b.controlled && now.Sub(b.inputAt) >= controlFor {
 		a.endControl()

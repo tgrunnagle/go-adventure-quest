@@ -22,7 +22,7 @@ import (
 const tick = 20 * time.Millisecond
 
 // The enemies of the data file
-var Skeleton, Archer, Brute = enemyKind("skeleton"), enemyKind("archer"), enemyKind("brute")
+var Skeleton, Archer, Brute, Marauder = enemyKind("skeleton"), enemyKind("archer"), enemyKind("brute"), enemyKind("marauder")
 
 // The weapons of the data file
 var Sword, Longsword, Bow = defaultWeapon, itemWeapon("longsword"), itemWeapon("bow")
@@ -800,7 +800,7 @@ func TestSameInputs_SameGame(t *testing.T) {
 	if len(types) != 5 || !types[ObjectTypeBolt] || !types[ObjectTypeItem] {
 		t.Errorf("the game has the types %v, want heroes, enemies, checkpoints, bolts and items", types)
 	}
-	for _, kind := range enemyKinds {
+	for _, kind := range []Kind{Skeleton, Archer, Brute} {
 		if !attacks[kind.ID] {
 			t.Errorf("no %s attacks", kind.ID)
 		}

@@ -29,7 +29,8 @@ def game_named(name: str, enemy_kinds: Sequence[str] | None = None) -> GameAdapt
 
     Args:
         name: One of `GAME_NAMES`
-        enemy_kinds: The kinds of enemies that learn in the quest, every kind if None
+        enemy_kinds: The kinds of enemies that learn in the quest, every one that can
+            if None
 
     Raises:
         ValueError: If the game is unknown, or enemy_kinds is empty, names an unknown

@@ -10,7 +10,7 @@
 
 game: quest                           # The game trained for: archery (the default) or quest
 enemy_kinds: [skeleton, archer, brute]  # The kinds of enemies that learn. Each reset draws one of them, then
-                                      # one enemy of that kind. Left out, every kind
+                                      # one enemy of that kind. Left out, every kind that a model can play
 
 # Environment settings
 num_envs: 16                          # Stepped rooms trained on together

@@ -26,6 +26,11 @@
         "chargeSpeedPxPerSec": 450, "chargeMs": 500,
         "startPx": 200
       }
+    },
+    {
+      "kind": "marauder", "name": "Marauder", "cell": "M", "scriptOnly": true,
+      "maxHealth": 100, "radiusPx": 14, "speedPxPerSec": 125, "respawnMs": 45000,
+      "attack": {"mechanic": "sweep", "damage": 15, "windupMs": 400, "recoveryMs": 500, "reachPx": 28, "halfArcRad": 0.8}
     }
   ]
 }
