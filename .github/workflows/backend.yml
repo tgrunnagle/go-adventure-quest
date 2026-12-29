@@ -8,6 +8,8 @@ on:
     branches: [main]
     paths:
       - "backend/**"
+      - "docker-compose.yaml"
+      - "test/be-test-db.sh"
       - "Taskfile.yml"
       - ".github/workflows/backend.yml"
 
@@ -17,7 +19,7 @@ permissions:
 jobs:
   backend:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -62,3 +64,7 @@ jobs:
       - name: Run backend tests with the race detector
         if: github.event.pull_request.draft != true
         run: task be:test:race
+
+      - name: Run the backend tests that need a database, with the race detector
+        if: github.event.pull_request.draft != true
+        run: task be:test:db RACE=true

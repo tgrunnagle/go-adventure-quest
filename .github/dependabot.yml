@@ -14,6 +14,9 @@ version: 2
 # - Python: for a minor version, also bump bot2/.python-version, which uv reads.
 #   A patch version changes only the image, which stays pinned to one.
 #
+# Postgres in docker-compose.yaml has no entry either: another major version cannot read
+# the volumes of the one before (see docs/agents/deployment.md).
+#
 # nginx:alpine is left out too, as it has no version to bump.
 updates:
   # The actions the workflows use, pinned by SHA with the version in a comment

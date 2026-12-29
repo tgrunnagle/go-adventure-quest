@@ -48,6 +48,7 @@ Two other `verify:` kinds appear in issues:
 | --- | --- | --- |
 | Every suite but the slow ones | `task verify` | Docker; it deploys this checkout |
 | Backend, unit and loopback | `task be:test` (`be:test:short` skips the slow ones, `be:test:race` adds the race detector) | nothing; `be:test:race` needs cgo and a C compiler |
+| Backend, with a database | `task be:test:db` (`RACE=true` adds the race detector) | Docker; it starts a Postgres of its own and removes it |
 | bot2 unit | `task bot2:test:unit` | nothing |
 | bot2 slow unit | `task bot2:test:unit:slow` | nothing |
 | bot2 integration, not slow | `task bot2:test:integration:fast` | a game server |
@@ -58,7 +59,7 @@ Two other `verify:` kinds appear in issues:
 
 The table in [CLAUDE.md](../../CLAUDE.md#verifying-a-change) says when to run which.
 
-`task verify` (`test/verify.sh`) runs the static checks, the unit suites and `task compose` side by side, then the integration tests, then the browser tests by themselves, because they play in real time and a busy machine can fail them. A failed suite doesn't stop the others. Each suite's output is in `.verify/<suite>.log`, and the summary with the commit, exit codes and test counts in `.verify/summary.txt`. It leaves the deployment up for reruns: remove it with `task compose:down`.
+`task verify` (`test/verify.sh`) runs the static checks, the unit suites and `task compose` side by side, then the backend tests with a database, then the integration tests, then the browser tests by themselves, because they play in real time and a busy machine can fail them. A failed suite doesn't stop the others. Each suite's output is in `.verify/<suite>.log`, and the summary with the commit, exit codes and test counts in `.verify/summary.txt`. It leaves the deployment up for reruns: remove it with `task compose:down`.
 
 `bot2:test:unit` runs on up to 8 processes and `bot2:test:integration:fast` on up to 4 (pytest-xdist). Pass `WORKERS=0` to run one in a single process, for example to rule out that tests disturb each other.
 
@@ -119,6 +120,7 @@ Before the first push, each suite the branch touches passes once, and each level
 5. Test game rules on a manual clock, ticking the room, not with `time.Sleep`: `newManualClockRoom`, `tickRoom` and `tickUntil` (`helpers_test.go`) in `engine/server`, and `newTestRoom` (`rules_test.go`) in `quest`. A test of the engine that needs no rules of the quest can use the toy game (`toy_game_test.go`).
 6. Test the protocol through a real listener: `httptest.NewServer`, `connectPlayer` (`disconnect_test.go`) for a WebSocket player, and `startPeers` (`peers_test.go`) for several pods.
 7. Skip a test that takes many seconds under `testing.Short()`.
+8. A test that needs a database takes a new one from `storetest.NewDatabase` (`backend/pkg/store/storetest`). `task be:test` skips it, and `task be:test:db` runs it, if its name begins as the pattern in `test/be-test-db.sh` says (`TestWorld`, `TestStore`, ...); another name fails. `storetest.NewProxy` cuts the connections to the database, or holds back what the server sends. To repeat one test, set `TEST_DATABASE_URL` to a Postgres of your own.
 
 ### bot2 tests (`bot2/tests/`)
 
