@@ -11,7 +11,7 @@ import yaml
 
 from bot.game import QUEST
 from bot.game.quest.adapter import MAX_DECISION_TICKS
-from bot.game.quest.kinds import ENEMY_KINDS, controllable_kinds
+from bot.game.quest.kinds import ENEMY_KINDS, LEARNABLE_KINDS
 from bot.models import TICK_MS
 from bot.training.registry import ModelMetadata, ModelNotFoundError, ModelRegistry
 
@@ -107,12 +107,12 @@ def _read(path: Path) -> dict[str, str]:
         if kind not in ENEMY_KINDS:
             raise EnemyAssignmentError(
                 f"{path}: {kind}: not a kind of enemy; "
-                f"known: {', '.join(controllable_kinds())}"
+                f"known: {', '.join(LEARNABLE_KINDS)}"
             )
         if ENEMY_KINDS[kind].script_only:
             raise EnemyAssignmentError(
                 f"{path}: {kind}: only follows a script, so no model can play it; "
-                f"known: {', '.join(controllable_kinds())}"
+                f"known: {', '.join(LEARNABLE_KINDS)}"
             )
         if not isinstance(model_id, str):
             raise EnemyAssignmentError(f"{path}: {kind}: must be the ID of a model")

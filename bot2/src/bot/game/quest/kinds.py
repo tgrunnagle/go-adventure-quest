@@ -102,10 +102,11 @@ ENEMY_KINDS: dict[str, Kind] = {
 """The kinds of enemies by ID, in the order of the file."""
 
 
-def controllable_kinds() -> tuple[str, ...]:
-    """The kinds that a model can play, in the order of the file: all but those that only
-    follow a script."""
-    return tuple(name for name, kind in ENEMY_KINDS.items() if not kind.script_only)
+LEARNABLE_KINDS: tuple[str, ...] = tuple(
+    name for name, kind in ENEMY_KINDS.items() if not kind.script_only
+)
+"""The kinds that a model can play, in the order of the file: all but those that only
+follow a script."""
 
 
 def check_enemy_kinds(kinds: Sequence[str] | None) -> tuple[str, ...]:
@@ -117,8 +118,8 @@ def check_enemy_kinds(kinds: Sequence[str] | None) -> tuple[str, ...]:
             named twice
     """
     if kinds is None:
-        return controllable_kinds()
-    known = ", ".join(controllable_kinds())
+        return LEARNABLE_KINDS
+    known = ", ".join(LEARNABLE_KINDS)
     if isinstance(kinds, str) or not kinds:
         raise ValueError(
             f"enemy_kinds must list at least one kind of enemy, got {kinds!r}; "

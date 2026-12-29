@@ -20,7 +20,7 @@ CLI are those of the archery. Only the adapter and the environment's opponents d
 | Reference | Description |
 |-----------|-------------|
 | [adapter.py](../../../bot2/src/bot/game/quest/adapter.py) | `Quest` - The quest's `GameAdapter`, which draws the learner |
-| [kinds.py](../../../bot2/src/bot/game/quest/kinds.py) | `ENEMY_KINDS`, `HERO`, `controllable_kinds()`, `check_enemy_kinds()` - The kinds' numbers, from `kinds.json`, and the sword's, from `items.json` |
+| [kinds.py](../../../bot2/src/bot/game/quest/kinds.py) | `ENEMY_KINDS`, `HERO`, `LEARNABLE_KINDS`, `check_enemy_kinds()` - The kinds' numbers, from `kinds.json`, and the sword's, from `items.json` |
 | [state.py](../../../bot2/src/bot/game/quest/state.py) | `QuestState`, `ActorState`, `BoltState`, `Walls`, `parse_quest_state()` |
 | [controls.py](../../../bot2/src/bot/game/quest/controls.py) | `QuestControls`, `control_events()` |
 | [observation.py](../../../bot2/src/bot/game/quest/observation.py) | `QuestObserver` - The observation of an enemy |
@@ -41,7 +41,7 @@ room's creator and one player that joins. The room has `disableRespawn`, so the 
 reset.
 
 `enemy_kinds` lists the kinds that learn. By default that is each kind that a model can play: the skeleton,
-the archer and the brute (`controllable_kinds()`). At each reset the seed draws one of them,
+the archer and the brute (`LEARNABLE_KINDS`). At each reset the seed draws one of them,
 and then one enemy of that kind (`Quest.draw_learner()`), so each kind is as likely as the others. The other
 enemies follow the server's [script](../backend/quest.md#the-scripted-enemies). No inputs control a [script-only
 enemy](../backend/quest.md#script-only-enemies), the marauder, so it never learns, but it fights beside a
