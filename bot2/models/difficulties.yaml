@@ -1,24 +1,12 @@
-# The difficulty map: the bot that plays each difficulty a game master can pick. The Bot
-# Service reads it once, when it starts, and does not start with an invalid one. All three
-# difficulties are required.
+# The difficulty map: the model that plays each difficulty a game master can pick. The Bot
+# Service reads it once, when it starts, and does not start with an invalid one.
 #
-# An entry is either the rule-based bot, with any fields of RuleBasedBotConfig under
-# rule_based (they lay over LIVE_RULE_BASED_CONFIG), or a model of this registry:
+# An entry names a model of this registry, or nothing:
 #   hard:
-#     bot_type: neural_network
 #     model_id: <id>
+# Nobody plays a difficulty that names nothing: a bot of it is refused.
 #
-# No model for bots is shipped yet, so these are the settings of BUILT_IN_DIFFICULTY_MAP.
-easy:
-  bot_type: rule_based
-  rule_based:
-    min_charge_sec: 0.9
-    aim_error_deg: 12.0
-    dodges: false
-medium:
-  bot_type: rule_based
-hard:
-  bot_type: rule_based
-  rule_based:
-    min_charge_sec: 0.35
-    aim_error_deg: 2.0
+# No model for bot players is shipped, so no difficulty names one.
+easy: null
+medium: null
+hard: null

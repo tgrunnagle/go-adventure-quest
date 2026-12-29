@@ -48,6 +48,7 @@ from bot.models.game_state import (
     GameState,
     GameUpdate,
     GameUpdateEvent,
+    RoomState,
 )
 
 # The room settings of a training run
@@ -85,6 +86,7 @@ __all__ = [
     "GameUpdateEvent",
     "GameUpdate",
     "GameState",
+    "RoomState",
     "RoomSettings",
     "Scenario",
     "ScenarioDeck",

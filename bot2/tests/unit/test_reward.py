@@ -10,7 +10,6 @@ Tests cover:
 """
 
 import dataclasses
-import json
 import random
 from pathlib import Path
 from typing import Any
@@ -19,9 +18,6 @@ import pytest
 
 from bot.game.reward import RewardConfig, StandardRewardFunction
 from bot.models import PlayerStatsDTO
-from bot.training.lineups.spec import LineupSpecError, load_spec
-from bot.training.orchestrator_config import OrchestratorConfig
-from tests.unit.training.lineup_specs import spec_values
 
 ARROWS_HELD = RewardConfig(
     death_penalty=0.0, timestep_penalty=0.0, arrows_held_reward=0.05
@@ -452,19 +448,6 @@ class TestStandardRewardFunction:
             current = make_player_stats(kills=kills, deaths=deaths, arrowPickups=arrows)
             assert reward_fn.calculate(current, held, landings) == expected
 
-        for name in (
-            "arrow_pickup_reward",
-            "arrow_pickup_reward_limit",
-            "arrow_pickup_reward_window_sec",
-        ):
-            with pytest.raises(TypeError, match=name):
-                OrchestratorConfig.from_dict({name: 1})
-            for block in ("one_v_one_reward", "free_for_all_reward", "team_reward"):
-                path = tmp_path / "spec.yaml"
-                path.write_text(json.dumps(spec_values(**{block: {name: 1}})))
-                with pytest.raises(LineupSpecError, match=rf"{block}\.{name}"):
-                    load_spec(path)
-
     @pytest.mark.parametrize(
         ("field", "value"),
         [
@@ -487,14 +470,6 @@ class TestStandardRewardFunction:
 
 class TestImports:
     """Tests for module imports."""
-
-    def test_import_from_bot_gym(self) -> None:
-        """Test importing reward classes from bot.gym."""
-        from bot.gym import RewardConfig, RewardFunction, StandardRewardFunction
-
-        assert RewardConfig is not None
-        assert RewardFunction is not None
-        assert StandardRewardFunction is not None
 
     def test_import_from_reward_module(self) -> None:
         """Test importing directly from reward module."""

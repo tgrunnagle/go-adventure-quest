@@ -47,6 +47,68 @@ class GameUpdate(BaseModel):
         return v if v is not None else []
 
 
+class RoomState(BaseModel):
+    """What a client knows of a room: the state of each object, as the server wrote it.
+
+    The game gives the objects their meaning (`GameAdapter.parse_state`).
+
+    Attributes:
+        objects: The states by object ID
+        canvas_size_x: The room's width in pixels
+        canvas_size_y: The room's height in pixels
+        is_game_over: Whether the training game has ended
+        sim_time_ms: The room's sim clock when the server read the states. It can be
+            apart from any wall clock. None if the server did not say
+    """
+
+    objects: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    canvas_size_x: int = 800
+    canvas_size_y: int = 800
+    is_game_over: bool = False
+    sim_time_ms: int | None = None
+
+    @classmethod
+    def from_update(
+        cls,
+        update: GameUpdate,
+        existing_state: "RoomState | None" = None,
+        canvas_size_x: int = 800,
+        canvas_size_y: int = 800,
+    ) -> "RoomState":
+        """The state after an update.
+
+        Args:
+            update: The GameUpdate message from the server.
+            existing_state: The state before, which an update that is not full adds to.
+            canvas_size_x: The room's width in pixels.
+            canvas_size_y: The room's height in pixels.
+        """
+        known = (
+            {}
+            if existing_state is None or update.full_update
+            else (existing_state.objects)
+        )
+        # None in place of a state means that the object was destroyed
+        states = {**known, **update.object_states}
+        return cls(
+            objects={i: state for i, state in states.items() if state is not None},
+            canvas_size_x=canvas_size_x,
+            canvas_size_y=canvas_size_y,
+            is_game_over=update.training_complete,
+            sim_time_ms=update.sim_time_ms,
+        )
+
+    def require_sim_time_ms(self) -> int:
+        """The sim time of a state that must have one.
+
+        Raises:
+            ValueError: If the state has no sim time
+        """
+        if self.sim_time_ms is None:
+            raise ValueError("The game state has no sim time (simTimeMs)")
+        return self.sim_time_ms
+
+
 class GameState(BaseModel):
     """High-level container for parsed game state.
 

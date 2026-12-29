@@ -7,6 +7,7 @@ import subprocess
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
+from typing import Any
 from unittest.mock import Mock
 
 import pytest
@@ -19,6 +20,7 @@ from bot.cli.curriculum_tracker import Curriculum, CurriculumTracker
 from bot.cli.main import app
 from bot.cli.run_tracker import RunTracker, TrainingRun
 from bot.config import PPOConfig, PPOCoreConfig
+from bot.gym.stepped_env import SteppedVecEnv
 from bot.training.orchestrator import EnvSpec, TrainingOrchestrator
 from bot.training.orchestrator_config import MetricsLoggerConfig, OrchestratorConfig
 from bot.training.registry import ModelMetadata, ModelRegistry
@@ -27,10 +29,10 @@ from bot.training.self_play import SelfPlayTrainer
 from tests.unit.cli.session_runs import (
     N_STEPS,
     NUM_ENVS,
-    REMOVED_REWARD_OFF,
     ROLLOUT,
     fake_env_factory,
 )
+from tests.unit.fake_training_server import FakeTrainingServer
 from tests.unit.learner_weights import (
     UpdateStart,
     record_update_starts,
@@ -38,6 +40,7 @@ from tests.unit.learner_weights import (
     same,
 )
 from tests.unit.scripted_episode_env import ScriptedEpisode, ScriptedEpisodeEnv
+from tests.unit.toy_game import TOY
 
 runner = CliRunner()
 
@@ -93,6 +96,7 @@ def write_curriculum(
 ) -> str:
     """Write a file of (opponent, gate) steps and its base config; its path."""
     values: dict[str, object] = {
+        "game": TOY,
         "num_envs": NUM_ENVS,
         "ppo_config": PPOConfig(
             core=PPOCoreConfig(n_steps=N_STEPS, batch_size=ROLLOUT, n_epochs=1)
@@ -184,6 +188,79 @@ def is_model(start: UpdateStart, registry_path: str, model_id: str) -> bool:
     return same(start.weights, registered_weights(registry, model_id))
 
 
+class TestToyGameRuns:
+    """AC2.2 of #27: the training tools for a player with opponents, on the toy game, from
+    the command line to the requests of the rooms."""
+
+    @pytest.fixture
+    def server(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> FakeTrainingServer:
+        """The server of every room."""
+        monkeypatch.chdir(tmp_path)
+        server = FakeTrainingServer()
+        real_init = SteppedVecEnv.__init__
+
+        def init(self: SteppedVecEnv, *args: Any, **kwargs: Any) -> None:
+            kwargs["transport"] = server.transport
+            real_init(self, *args, **kwargs)
+
+        monkeypatch.setattr(SteppedVecEnv, "__init__", init)
+        return server
+
+    @staticmethod
+    def _opponents_acted(server: FakeTrainingServer, first_room: int = 0) -> list[bool]:
+        """Whether the opponent of each room since the given one sent anything."""
+        return [
+            any(room.opponent_id in actions for actions in room.received_actions)
+            for room in server.rooms[first_room:]
+        ]
+
+    def test_curriculum_from_a_stationary_opponent_to_self_play(
+        self, server: FakeTrainingServer
+    ) -> None:
+        file = write_curriculum(
+            ("stationary", None), ("self_play", None), max_eval_episode_steps=10
+        )
+        exit_code, output = invoke("start", file)
+        assert exit_code == 0, output
+        curriculum = only_curriculum()
+        assert curriculum.state == "completed"
+        registered = models(curriculum)
+        assert [(m.game, m.training_metrics.total_timesteps) for m in registered] == [
+            (TOY, 2 * ROLLOUT),
+            (TOY, ROLLOUT),
+            (TOY, 2 * ROLLOUT),
+        ]
+        assert [[e.opponent for e in m.evaluations] for m in registered] == [
+            ["stationary"],
+            ["stationary", "ppo_gen_000"],
+            ["stationary", "ppo_gen_001"],
+        ]
+        # The rooms of the first step, of training and evaluation, and one or more later
+        first_step = 2 * NUM_ENVS
+        assert not any(self._opponents_acted(server)[:first_step])
+        assert any(self._opponents_acted(server, first_step))
+
+    def test_run_against_a_fixed_model(self, server: FakeTrainingServer) -> None:
+        write_curriculum(max_eval_episode_steps=10, total_timesteps=2 * ROLLOUT)
+        config = OrchestratorConfig.from_yaml("training.yaml")
+        start = ["train", "start", "--config", "training.yaml", "--registry", "reg"]
+        assert runner.invoke(app, start).exit_code == 0
+        rooms = len(server.rooms)
+        assert not any(self._opponents_acted(server))
+
+        config.opponent_model_id = "ppo_gen_000"
+        config.to_yaml("training.yaml")
+        result = runner.invoke(app, start)
+
+        assert result.exit_code == 0, result.output
+        assert all(self._opponents_acted(server, rooms))
+        _, trained = ModelRegistry("reg").list_models()
+        assert trained.opponent_model_id == "ppo_gen_000"
+        assert [e.opponent for e in trained.evaluations] == ["ppo_gen_000"]
+
+
 class TestCurriculum:
     """Steps trained in order, their gates, and continuing after a stop."""
 
@@ -193,7 +270,7 @@ class TestCurriculum:
         """AC1.2: each later step's first update starts from the last model that
         the step before it registered, with the step count at 0."""
         file = write_curriculum(
-            ("stationary", None), ("self_play", None), ("rule_based", None)
+            ("stationary", None), ("self_play", None), ("stationary", None)
         )
         exit_code, output = invoke("start", file, "--seed", "5")
         assert exit_code == 0, output
@@ -234,7 +311,7 @@ class TestCurriculum:
         """AC2.1: 0.8 takes 88 wins in 100, although 87 is above it."""
         training.wins = wins
         file = write_curriculum(
-            ("stationary", 0.8), ("rule_based", None), eval_episodes=100
+            ("stationary", 0.8), ("stationary", None), eval_episodes=100
         )
         exit_code, _ = invoke("start", file)
         assert exit_code == (0 if passes else 1)
@@ -248,15 +325,15 @@ class TestCurriculum:
         """AC2.2: with what is needed to go on from the model."""
         training.wins = 1
         file = write_curriculum(
-            ("stationary", None), ("rule_based_varied", 0.3), eval_episodes=4
+            ("stationary", None), ("stationary", 0.3), eval_episodes=4
         )
         exit_code, output = invoke("start", file)
         assert exit_code == 1
         curriculum = only_curriculum()
         assert curriculum.state == "failed"
         for part in (
-            "step 2 (rule_based_varied) did not pass its gate",
-            "ppo_gen_001 has a win rate of 0.250 against rule_based",
+            "step 2 (stationary) did not pass its gate",
+            "ppo_gen_001 has a win rate of 0.250 against stationary",
             "95% CI 0.046 to 0.699",
             "min_win_rate 0.3",
             f"--registry {curriculum.registry_path}",
@@ -298,7 +375,7 @@ class TestCurriculum:
                 raise ConnectionError("the server is gone")
 
         training.before_step = lose_server
-        file = write_curriculum(("stationary", None), ("rule_based", None))
+        file = write_curriculum(("stationary", None), ("stationary", None))
         exit_code, output = invoke("start", file)
         assert exit_code == 1
         curriculum = only_curriculum()
@@ -323,7 +400,7 @@ class TestCurriculum:
     ) -> None:
         """The unfinished run continues at its checkpoint's step, or starts again
         from the previous step's model if a kill left it without one."""
-        file = write_curriculum(("stationary", None), ("rule_based", None))
+        file = write_curriculum(("stationary", None), ("stationary", None))
 
         def interrupt_second_run(step: int) -> None:
             if len(training.configs) == 2 and step == N_STEPS + 1:
@@ -374,7 +451,7 @@ class TestCurriculum:
             created.append(run.run_id)
             return run
 
-        file = write_curriculum(("stationary", 0.3), ("rule_based", None))
+        file = write_curriculum(("stationary", 0.3), ("stationary", None))
         with monkeypatch.context() as patch:
             if point == "before the gate":
                 patch.setattr(CurriculumSession, "_check_gate", killed)
@@ -401,7 +478,7 @@ class TestCurriculum:
         assert run_of(resumed, 0) == first
         assert [(c.opponent, c.init_model_id) for c in training.configs] == [
             ("stationary", None),
-            ("rule_based", "ppo_gen_000"),
+            ("stationary", "ppo_gen_000"),
         ]
         assert [m.model_id for m in models(resumed)] == ["ppo_gen_000", "ppo_gen_001"]
 
@@ -417,7 +494,7 @@ class TestCurriculum:
         def killed(*args: object) -> None:
             raise ProcessKilled
 
-        file = write_curriculum(("stationary", gate), ("rule_based", None))
+        file = write_curriculum(("stationary", gate), ("stationary", None))
         with monkeypatch.context() as patch:
             patch.setattr(CurriculumSession, "_check_gate", killed)
             with pytest.raises(ProcessKilled):
@@ -528,7 +605,7 @@ class TestCurriculum:
             assert "Asked run" in result.output
 
         training.on_evaluation = stop
-        file = write_curriculum(("stationary", 0.3), ("rule_based", None))
+        file = write_curriculum(("stationary", 0.3), ("stationary", None))
         exit_code, output = invoke("start", file)
         assert exit_code == 0
         curriculum = only_curriculum()
@@ -557,7 +634,7 @@ class TestCurriculum:
             complete(self)
 
         monkeypatch.setattr(TrainingRun, "complete", interrupted_complete)
-        invoke("start", write_curriculum(("stationary", None), ("rule_based", None)))
+        invoke("start", write_curriculum(("stationary", None), ("stationary", None)))
         curriculum = only_curriculum()
         assert curriculum.state == "stopped"
         assert run_of(curriculum, 0).state == "completed"
@@ -588,7 +665,7 @@ class TestCurriculum:
         training.before_step = stop_at(N_STEPS)
         file = write_curriculum(
             ("stationary", None),
-            ("rule_based", None),
+            ("stationary", None),
             game_server_url="http://old:1",
         )
         assert invoke("start", file)[0] == 0
@@ -606,36 +683,9 @@ class TestCurriculum:
             for opponent, server in (
                 ("stationary", "http://old:1"),
                 ("stationary", "http://new:2"),
-                ("rule_based", "http://new:2"),
+                ("stationary", "http://new:2"),
             )
         ]
-
-    @pytest.mark.parametrize("reward", [0.0, 0.05])
-    def test_resume_from_before_the_pickup_reward_was_removed(
-        self, training: FakeTraining, reward: float
-    ) -> None:
-        """#506: a stopped curriculum whose record has the removed settings resumes if
-        the reward was off; otherwise it fails with the reason."""
-        training.before_step = stop_at(N_STEPS)
-        assert invoke("start", write_curriculum(("stationary", None)))[0] == 0
-        training.before_step = lambda step: None
-        curriculum = only_curriculum()
-        removed = {**REMOVED_REWARD_OFF, "arrow_pickup_reward": reward}
-        curriculum.config |= removed
-        curricula().save(curriculum)
-        run = run_of(curriculum, 0)
-        run.config_snapshot |= removed
-        tracker().save_run(run)
-
-        exit_code, output = invoke("resume", curriculum.curriculum_id)
-
-        if reward:
-            assert exit_code == 1
-            assert "trained with arrow_pickup_reward 0.05" in output
-            assert only_curriculum().state == "failed"
-        else:
-            assert exit_code == 0, output
-            assert only_curriculum().state == "completed"
 
     def test_last_step_may_register_no_model(self, training: FakeTraining) -> None:
         """A self-play step too short for a snapshot, with nothing after it."""
@@ -701,6 +751,7 @@ class TestCurriculum:
         assert training.configs[-1].game_server_url == server
         assert only_curriculum().state == "completed"
 
+    @pytest.mark.usefixtures("toy_game_in_children")
     def test_background_failure_is_reported(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -730,7 +781,7 @@ class TestCurriculumStatus:
         """AC3.6: states and win rates, and `-` before there is an evaluation."""
         training.wins = 1
         file = write_curriculum(
-            ("stationary", None), ("rule_based", 0.7), ("self_play", None),
+            ("stationary", None), ("stationary", 0.7), ("self_play", None),
             eval_episodes=10,
         )  # fmt: skip
 
@@ -756,7 +807,7 @@ class TestCurriculumStatus:
         third = ["3", "self_play", "-", "NOT STARTED", "-", "-", "-"]
         assert rows() == [
             first,
-            ["2", "rule_based", runs[1], "STOPPED", "64 / 128", "-", "0.7"],
+            ["2", "stationary", runs[1], "STOPPED", "64 / 128", "-", "0.7"],
             third,
         ]
         output = invoke("status", curriculum.curriculum_id)[1]
@@ -766,7 +817,7 @@ class TestCurriculumStatus:
         assert invoke("resume", curriculum.curriculum_id)[0] == 1
         assert rows() == [
             first,
-            ["2", "rule_based", runs[1], "GATE FAILED", "128 / 128", "0.100", "0.7"],
+            ["2", "stationary", runs[1], "GATE FAILED", "128 / 128", "0.100", "0.7"],
             third,
         ]
         output = invoke("status", curriculum.curriculum_id)[1]

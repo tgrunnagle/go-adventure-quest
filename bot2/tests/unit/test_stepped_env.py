@@ -478,6 +478,8 @@ def scripted_run_digest(env_class: type, **kwargs: Any) -> str:
         termination_config=ToyEnd(max_steps=6),
         opponent=RecordingOpponent(),
         game=ToyGame(),
+        # The default map of that commit, which the infos name
+        map_type="default",
         **kwargs,
     )
     rng = np.random.default_rng(11)
@@ -1271,14 +1273,14 @@ class TestSteppedVecEnvRoomSettings:
     def test_settings_reach_create_requests(self) -> None:
         """AC1.1: the settings' maps reach every create request, its 16 rooms spread
         8 per map."""
-        settings = RoomSettings(map_types=["cavern", "default"])
+        settings = RoomSettings(map_types=["vale", "arena"])
         server = FakeTrainingServer()
         env = make_env(server, num_envs=16, room_settings=settings)
         env.reset()
         requests = create_requests(server)
         assert len(requests) == 16
         maps = [body["mapType"] for body in requests]
-        assert maps == ["cavern", "default"] * 8
+        assert maps == ["vale", "arena"] * 8
         # A room keeps its map: later episodes create nothing.
         env.step(idle_actions(16))
         assert len(create_requests(server)) == 16
@@ -1304,7 +1306,7 @@ class TestSteppedVecEnvRoomSettings:
                 "stepped",
                 "seed",
             }
-            assert body["mapType"] == "default"
+            assert body["mapType"] == "arena"
         env.close()
 
         for options in ({}, {"map_type": "quarry"}):
@@ -1312,7 +1314,7 @@ class TestSteppedVecEnvRoomSettings:
             env = make_env(server, num_envs=2, **options)
             env.reset()
             assert [body["mapType"] for body in create_requests(server)] == [
-                options.get("map_type", "default")
+                options.get("map_type", "arena")
             ] * 2
             env.close()
 
@@ -1321,7 +1323,7 @@ class TestSteppedVecEnvRoomSettings:
             make_env(
                 FakeTrainingServer(),
                 map_type="quarry",
-                room_settings=RoomSettings(map_type="cavern"),
+                room_settings=RoomSettings(map_type="vale"),
             )
 
 
@@ -1451,7 +1453,7 @@ class TestSteppedVecEnvScenarios:
     def test_episode_info_holds_the_scenario(self) -> None:
         """AC1.4: an episode's info holds the scenario it was played in."""
         server = FakeTrainingServer()
-        spec = ScenarioSpec(maps=["default"])
+        spec = ScenarioSpec(maps=["arena"])
         env = one_life_scenario_env(server, 1, spec, scenario_episodes=1)
         env.reset()
         server.kill_agent(0)
@@ -1459,14 +1461,14 @@ class TestSteppedVecEnvScenarios:
         assert dones.tolist() == [True]
         # The next episode is in a new room with the same, only scenario.
         assert len(server.rooms) == 2
-        assert infos[0]["episode"]["scenario"] == {"map": "default"}
+        assert infos[0]["episode"]["scenario"] == {"map": "arena"}
         env.close()
 
     def test_no_scenarios_unchanged(self) -> None:
         """AC1.6: an env without scenarios creates the requests it created before
         scenarios: the literal create bodies of its room settings, no maps
         request, one create per room, and no room closed between episodes."""
-        maps = ["cavern", "default"]
+        maps = ["vale", "arena"]
         server = FakeTrainingServer()
         env = make_env(server, num_envs=2, room_settings=RoomSettings(map_types=maps))
         env.reset()
@@ -1512,7 +1514,7 @@ class TestSteppedVecEnvScenarios:
             assert [r.scenario for r in env._rooms] == [deck.deal() for _ in range(8)]
             # Rounds of one card per map: 4 rooms on each of the two maps.
             maps = [r.scenario.map_type for r in env._rooms if r.scenario]
-            assert sorted(maps) == ["cavern"] * 4 + ["default"] * 4
+            assert sorted(maps) == ["arena"] * 4 + ["vale"] * 4
             env.close()
 
     def test_failed_close_warns_and_the_run_goes_on(
@@ -1711,9 +1713,9 @@ class TestSteppedVecEnvScenarios:
 
     def test_map_the_server_lacks_stops_at_reset(self) -> None:
         server = FakeTrainingServer()
-        server.maps = ["cavern"]
-        env = one_life_scenario_env(server, 1, ScenarioSpec(maps=["default"]))
-        with pytest.raises(SteppedEnvError, match="scenarios.maps: default not among"):
+        server.maps = ["vale"]
+        env = one_life_scenario_env(server, 1, ScenarioSpec(maps=["arena"]))
+        with pytest.raises(SteppedEnvError, match="scenarios.maps: arena not among"):
             env.reset()
         env.close()
 
@@ -1743,11 +1745,11 @@ class TestSteppedVecEnvScenarios:
         env = make_env(
             server,
             num_envs=2,
-            room_settings=RoomSettings(map_types=["cavern", "quarry"]),
+            room_settings=RoomSettings(map_types=["vale", "quarry"]),
         )
         env.reset()
         assert [r.scenario for r in env._rooms] == [
-            Scenario("cavern"),
+            Scenario("vale"),
             Scenario("quarry"),
         ]
         env.close()
@@ -1758,7 +1760,7 @@ class TestSteppedVecEnvRoomScenarios:
 
     @staticmethod
     def scenarios() -> list[Scenario]:
-        return [Scenario("default"), Scenario("cavern")]
+        return [Scenario("arena"), Scenario("vale")]
 
     def test_rooms_play_their_lists_in_order(self) -> None:
         """Each room is created with its list's first scenario, plays one episode
@@ -1775,7 +1777,7 @@ class TestSteppedVecEnvRoomScenarios:
         env.reset()
         assert "/api/maps" not in [path for path, _ in server.requests]
         creates = create_requests(server)
-        assert [c["mapType"] for c in creates] == ["default", "cavern"]
+        assert [c["mapType"] for c in creates] == ["arena", "vale"]
 
         played: list[list[dict[str, Any]]] = [[], []]
         for _ in range(4):
@@ -1799,7 +1801,7 @@ class TestSteppedVecEnvRoomScenarios:
         with pytest.raises(ValueError, match="room_scenarios"):
             make_env(server, num_envs=2, room_scenarios=[[first], []])
         with pytest.raises(ValueError, match="not both"):
-            make_env(server, num_envs=1, map_type="cavern", room_scenarios=[[first]])
+            make_env(server, num_envs=1, map_type="vale", room_scenarios=[[first]])
 
     def test_map_types(self) -> None:
         """map_types reads GET /api/maps and creates no room."""
@@ -1816,9 +1818,9 @@ class TestSteppedVecEnvRoomScenarios:
         server.maps_body = {
             "maps": [
                 {**entry, "type": "vale", "game": "quest"},
-                {**entry, "type": "default", "game": "toy"},
+                {**entry, "type": "arena", "game": "toy"},
             ]
         }
         env = make_env(server, num_envs=1)
-        assert env.map_types() == ["default"]
+        assert env.map_types() == ["arena"]
         env.close()

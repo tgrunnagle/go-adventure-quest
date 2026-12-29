@@ -25,9 +25,6 @@ QUEST_OPPONENTS: tuple[str, ...] = get_args(QuestOpponent)
 
 SCRIPTED_HERO: QuestOpponent = "scripted_hero"
 
-QUEST_MAP: str = "arena"
-"""The quest's map for training: one room, with one enemy of each kind."""
-
 
 def make_party(stage: str, seed: int | None = None) -> list[Opponent]:
     """The heroes of the party, in the order they join.
@@ -59,7 +56,7 @@ def quest_env(
     seed: int | None = None,
     **settings: Any,
 ) -> SteppedVecEnv:
-    """The environment of a learning enemy, on the quest's map if none is given.
+    """The environment of a learning enemy, on the default map if none is given.
 
     Args:
         game: The quest, with the kinds of enemies that learn
@@ -73,8 +70,6 @@ def quest_env(
         ValueError: If the opponent is unknown, or as `SteppedVecEnv`
     """
     first, *others = make_party(opponent, seed)
-    if "room_settings" not in settings:
-        settings.setdefault("map_type", QUEST_MAP)
     return SteppedVecEnv(
         num_envs,
         http_url,

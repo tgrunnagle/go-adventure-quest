@@ -1,7 +1,7 @@
 """A fake game env with the stepped environment's spaces, for offline tests.
 
-Observations are random values in the egocentric observation space and the
-action space is `MultiDiscrete(CONTROL_DIMS)`. Each episode lasts a fixed
+Observations are random values in the observation space of a game, and the action space
+is the game's: the quest's unless told otherwise. Each episode lasts a fixed
 number of steps and ends with `info["episode"]` holding its return, length,
 kills, deaths and outcome, as the stepped environment reports them.
 """
@@ -12,21 +12,24 @@ import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
 
-from bot.game.controls import CONTROL_DIMS
-from bot.game.observation.egocentric import EgocentricObservationBuilder
+from bot.adapter import GameAdapter
+from bot.game.quest import Quest
 
 EPISODE_LENGTH = 32
 
 
 class FakeGameEnv(gym.Env[np.ndarray, np.ndarray]):
-    """Random observations in the egocentric space, fixed-length episodes."""
+    """Random observations in the space of a game, fixed-length episodes."""
 
     metadata: dict[str, Any] = {"render_modes": []}
 
-    def __init__(self, episode_length: int = EPISODE_LENGTH) -> None:
+    def __init__(
+        self, episode_length: int = EPISODE_LENGTH, game: GameAdapter | None = None
+    ) -> None:
         super().__init__()
-        self.observation_space = EgocentricObservationBuilder().observation_space()
-        self.action_space = spaces.MultiDiscrete(list(CONTROL_DIMS))
+        game = game or Quest()
+        self.observation_space = game.new_observer().observation_space()
+        self.action_space = spaces.MultiDiscrete(list(game.action_dims))
         self.episode_length = episode_length
         self._steps = 0
         self._return = 0.0

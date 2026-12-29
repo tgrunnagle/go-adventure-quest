@@ -8,15 +8,14 @@ import os
 import subprocess
 import sys
 import time
-from dataclasses import asdict
 from pathlib import Path
 
 import pytest
 
 from bot.cli.run_tracker import RunTracker, TrainingRun
 from bot.config import PPOConfig, PPOCoreConfig
-from bot.training.orchestrator_config import OrchestratorConfig, TrainingGameConfig
-from bot.training.registry import EnemyPlayCounts, ModelRegistry, PlayCounts
+from bot.training.orchestrator_config import OrchestratorConfig
+from bot.training.registry import ModelRegistry
 from tests.conftest import requires_server
 
 TOTAL = 3072
@@ -27,7 +26,7 @@ COMMAND_TIMEOUT_SECONDS = 300
 
 
 def _config(path: Path, **settings: object) -> Path:
-    """A short run: of the quest, unless the settings say otherwise."""
+    """A short run of the quest."""
     values: dict[str, object] = {
         "game": "quest",
         "enemy_kinds": KINDS,
@@ -99,7 +98,7 @@ class TestQuestTraining:
         assert (evaluation.opponent, evaluation.num_opponents) == ("scripted_hero", 2)
         assert evaluation.episodes == 8
         assert evaluation.wins + evaluation.losses + evaluation.draws == 8
-        assert isinstance(evaluation.play, EnemyPlayCounts)
+        assert evaluation.play is not None
         # Eight untrained enemies do hit somebody
         assert evaluation.play.avg_damage > 0
         assert evaluation.play.avg_deaths == evaluation.losses / 8
@@ -132,48 +131,3 @@ class TestQuestTraining:
         [metadata] = ModelRegistry(tmp_path / "model_registry").list_models()
         assert (metadata.game, metadata.enemy_kinds) == ("quest", KINDS)
         assert metadata.training_metrics.total_timesteps >= total
-
-    @requires_server
-    def test_registry_with_both_games(self, tmp_path: Path, server_url: str) -> None:
-        """AC3.3: each model is evaluated with its own game, and one of the other game
-        is refused as an opponent and as a starting model."""
-        quest = _config(tmp_path / "quest.yaml", total_timesteps=ROLLOUT)
-        archery = _config(
-            tmp_path / "archery.yaml",
-            game="archery",
-            enemy_kinds=None,
-            opponent="stationary",
-            decision_steps=1,
-            total_timesteps=ROLLOUT,
-            game_config=asdict(
-                TrainingGameConfig(room_name="Both", max_game_duration_sec=4)
-            ),
-        )
-        server = ("--server", server_url)
-        for config in (quest, archery):
-            _bot(tmp_path, "train", "start", "--config", str(config), *server)
-        registry = ModelRegistry(tmp_path / "model_registry")
-        of_quest, of_archery = registry.list_models()
-        assert (of_quest.game, of_archery.game) == ("quest", "archery")
-        assert isinstance(of_archery.evaluations[0].play, PlayCounts)
-        for metadata in (of_quest, of_archery):
-            model, _ = registry.get_sb3_model(metadata.model_id, device="cpu")
-            assert model.num_timesteps == ROLLOUT
-
-        evaluate = ("model", "evaluate", "--episodes", "2", *server)
-        opponent = ("--opponent", "scripted_hero")
-        output = _bot(tmp_path, *evaluate, of_quest.model_id, *opponent)
-        assert "Game: quest" in output and "Avg Damage" in output
-        output = _bot(tmp_path, *evaluate, "--max-steps", "50", of_archery.model_id)
-        assert "Game: archery" in output and "Avg Shots" in output
-
-        for model, other in ((of_quest, of_archery), (of_archery, of_quest)):
-            refused = (*evaluate, model.model_id, "--opponent", other.model_id)
-            output = _bot(tmp_path, *refused, exit_code=1)
-            assert "game: quest" in output and "game: archery" in output
-        for config, other in ((quest, of_archery), (archery, of_quest)):
-            start = ("train", "start", "--config", str(config), *server)
-            refused = (*start, "--init-model-id", other.model_id)
-            output = _bot(tmp_path, *refused, exit_code=1)
-            assert "game: quest" in output and "game: archery" in output
-        assert len(registry.list_models()) == 2

@@ -8,13 +8,10 @@ from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
 
-from bot.game import ARCHERY
+from bot.game import DEFAULT_GAME
 from bot.training.registry.model_metadata import ModelFormat
 
 console = Console()
-
-UNVERSIONED = "unversioned"
-"""What stands for the recipe version of a model that records none."""
 
 
 def print_error(message: str) -> None:
@@ -69,19 +66,15 @@ def create_model_table(models: list[Any]) -> Table:
     # Only the reward, timesteps and duration give way in a narrow terminal, so that
     # the others are whole in 80 columns.
     table = Table(title="Registered Models", collapse_padding=True, pad_edge=False)
-    # Only a registry that holds models of another game, or champions, shows the
-    # column, so others keep their width.
-    games = any(m.game != ARCHERY for m in models)
-    champions = any(m.difficulty is not None or m.champion is not None for m in models)
+    # Only a registry that holds models of another game shows the column, so others keep
+    # their width.
+    games = any(m.game != DEFAULT_GAME for m in models)
 
     table.add_column("Model ID", style="cyan", no_wrap=True)
     table.add_column("Gen", justify="right", style="magenta", no_wrap=True)
     table.add_column("Format", no_wrap=True, min_width=6)
     if games:
         table.add_column("Game", no_wrap=True)
-    if champions:
-        table.add_column("Champion", no_wrap=True)
-    table.add_column("Recipe", no_wrap=True)
     table.add_column("K/D", justify="right", style="green", no_wrap=True)
     table.add_column("Avg Reward", justify="right")
     table.add_column("Timesteps", justify="right")
@@ -95,8 +88,6 @@ def create_model_table(models: list[Any]) -> Table:
             str(model.generation),
             str(model.format),
             *([model.game] if games else []),
-            *([_champion_cell(model)] if champions else []),
-            UNVERSIONED if model.recipe is None else str(model.recipe.version),
             f"{metrics.kills_deaths_ratio:.2f}",
             f"{metrics.average_reward:.2f}",
             f"{metrics.total_timesteps:,}",
@@ -107,35 +98,11 @@ def create_model_table(models: list[Any]) -> Table:
     return table
 
 
-def _champion_cell(model: Any) -> str:
-    """A model's difficulty and champion number, as `model list` shows them
-    ("medium 2"); blank for a model that is not a champion."""
-    parts = [model.difficulty, None if model.champion is None else str(model.champion)]
-    return " ".join(p for p in parts if p is not None)
-
-
 def _game_label(model: Any) -> str:
     """The game a model plays, with the kinds of enemies it plays in the quest."""
     if model.enemy_kinds is None:
         return model.game
     return f"{model.game} ({', '.join(model.enemy_kinds)})"
-
-
-def _champion_lines(model: Any) -> str:
-    """The difficulty and champion number of a model's detail panel, where set."""
-    lines = ""
-    if model.difficulty is not None:
-        lines += f"\n[bold]Difficulty:[/bold] {model.difficulty}"
-    if model.champion is not None:
-        lines += f"\n[bold]Champion:[/bold] {model.champion}"
-    return lines
-
-
-def _recipe_label(model: Any) -> str:
-    """A model's recipe version and fingerprint, or `unversioned`."""
-    if model.recipe is None:
-        return UNVERSIONED
-    return f"{model.recipe.version} (fingerprint {model.recipe.fingerprint})"
 
 
 def _network_kind(model: Any) -> str:
@@ -175,8 +142,7 @@ def create_model_detail_panel(model: Any) -> Panel:
 [bold]Training Duration:[/bold] {format_duration(model.training_duration_seconds)}
 [bold]Opponent:[/bold] {model.opponent_model_id or "None (no model opponent)"}
 [bold]Code Commit:[/bold] {model.git_commit or "unknown"}
-[bold]Decision Interval:[/bold] {model.decision_interval_ms} ms{_champion_lines(model)}
-[bold]Recipe Version:[/bold] {_recipe_label(model)}
+[bold]Decision Interval:[/bold] {model.decision_interval_ms} ms
 
 [bold cyan]Performance Metrics[/bold cyan]
   K/D Ratio: {metrics.kills_deaths_ratio:.3f}

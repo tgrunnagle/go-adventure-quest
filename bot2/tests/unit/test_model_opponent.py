@@ -14,7 +14,7 @@ from bot.gym.stepped_env import SteppedVecEnv
 from bot.training.opponent_pool import FrozenPolicies
 from bot.training.registry import ModelRegistry
 from tests.unit.fake_training_server import FakeTrainingServer
-from tests.unit.registry_models import add_sb3_model, toy_spaces_env
+from tests.unit.registry_models import add_sb3_model
 from tests.unit.toy_game import (
     HOPS,
     IDLE,
@@ -209,7 +209,7 @@ class TestModelOpponent:
     def test_opponent_weights_frozen(self, tmp_path: Path) -> None:
         """AC1.3: a PPO update changes the learner and not the opponent."""
         registry = ModelRegistry(tmp_path / "registry")
-        model_id = add_sb3_model(registry, seed=1, env=toy_spaces_env(), game=TOY)
+        model_id = add_sb3_model(registry, seed=1)
         policies = FrozenPolicies(registry, "cpu", TOY)
         env = make_env(
             FakeTrainingServer(), 2, model_opponent(policies, lambda i, n: model_id)
@@ -309,7 +309,7 @@ class TestModelOpponent:
             add_sb3_model(registry, seed=5)
         samples = []
         for model_id in ("ppo_gen_000", "ppo_gen_001"):
-            FrozenPolicies(registry, "cpu")(model_id)
+            FrozenPolicies(registry, "cpu", TOY)(model_id)
             samples.append(torch.rand(4))
         assert not torch.equal(*samples)
 

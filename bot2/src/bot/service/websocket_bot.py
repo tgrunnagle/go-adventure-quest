@@ -1,7 +1,7 @@
 """WebSocket bot client for connecting bots to game servers.
 
-This module provides the WebSocketBotClient class that connects bot runners
-(NeuralNetBotRunner or RuleBasedBotRunner) to game servers via WebSocket.
+This module provides the WebSocketBotClient class that connects a bot runner
+(such as NeuralNetBotRunner) to a game server via WebSocket.
 It manages the WebSocket lifecycle and forwards game state updates to the
 bot runner for action decisions.
 """
@@ -16,7 +16,7 @@ from websockets.exceptions import ConnectionClosed, InvalidMessage
 
 from bot.client import ClientMode, GameClient, GameConnectionError
 from bot.client.game_client import DEFAULT_HTTP_URL, DEFAULT_WS_URL
-from bot.models import GameState
+from bot.models import RoomState
 
 # How long a bot goes without a GameState before it counts as lost. The server sends
 # every room a full update each 10 s, and removing a room closes no connection.
@@ -26,7 +26,7 @@ GAME_STATE_TIMEOUT_SEC = 30.0
 class BotRunnerProtocol(Protocol):
     """Protocol for bot runners that can process game state updates.
 
-    Both NeuralNetBotRunner and RuleBasedBotRunner implement this interface.
+    NeuralNetBotRunner implements this interface.
 
     Attributes:
         client: GameClient instance for sending actions to the server.
@@ -35,7 +35,7 @@ class BotRunnerProtocol(Protocol):
 
     client: GameClient | None
 
-    async def on_game_state(self, state: GameState) -> None:
+    async def on_game_state(self, state: RoomState) -> None:
         """Handle incoming game state and execute bot actions.
 
         Args:
@@ -84,7 +84,9 @@ class WebSocketBotClient:
     Example:
         # Create a placeholder client for the runner
         placeholder_client = GameClient(http_url="http://localhost:4000")
-        runner = NeuralNetBotRunner(model=model, client=placeholder_client)
+        runner = NeuralNetBotRunner(
+            model=model, game=game, client=placeholder_client
+        )
 
         # WebSocketBotClient will replace the client during start()
         bot_client = WebSocketBotClient(runner=runner, config=config)

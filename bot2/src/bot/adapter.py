@@ -1,9 +1,12 @@
 """What the training framework needs from a game.
 
-The environments, opponents, live model bots, lineup workers and the registry play a
-game only through a `GameAdapter`: its action space and control mapping, its
-observation, its state, and the reward and end of its episodes. `bot.game.GAME` is
-the adapter of the game this repository trains for.
+The environments, opponents, live model bots and the registry play a game only through
+a `GameAdapter`: its action space and control mapping, its observation, its state, and
+the reward and end of its episodes. `bot.game.game_named` finds the adapter of a game.
+
+A game's learner is a player that joins a room, against opponents like itself, unless its
+adapter is a `DrawsLearner`. A tool whose opponents are players like the learner, such as
+self-play, asks the adapter (`require_player_learner`), not for a game by its name.
 
 A state, controls, events and the two configs are opaque here: the framework keeps
 them and hands them back to the adapter that made them.
@@ -264,3 +267,21 @@ class DrawsLearner(Protocol):
             ValueError: If the room has none that can
         """
         ...
+
+
+def require_player_learner(game: GameAdapter, what: str) -> None:
+    """Refuse a game whose learner is not a player, for a tool that puts models on the
+    seats of players.
+
+    Args:
+        game: The game
+        what: The tool, such as "A curriculum"
+
+    Raises:
+        ValueError: Naming the tool and the game, with the reason
+    """
+    if isinstance(game, DrawsLearner):
+        raise ValueError(
+            f"{what} needs a game whose learner is a player with opponents like "
+            f"itself; in game: {game.name} the learner is an actor that the map brings"
+        )

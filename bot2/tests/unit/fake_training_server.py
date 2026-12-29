@@ -44,7 +44,7 @@ MAX_ACTIONS_PER_PLAYER = 16
 START_SIM_TIME_MS = 1_700_000_000_000
 """Stepped rooms start their clock at a real-looking epoch time, not zero."""
 
-MAPS: tuple[str, ...] = ("default", "cavern")
+MAPS: tuple[str, ...] = ("arena", "vale")
 """The maps `GET /api/maps` lists by default."""
 
 

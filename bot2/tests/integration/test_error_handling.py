@@ -14,9 +14,6 @@ import pytest
 from bot.client import ClientMode, GameClient, GameClientError
 from tests.conftest import requires_server, unique_room_name
 
-# Default map type for integration tests
-DEFAULT_MAP_TYPE = "default"
-
 
 @pytest.mark.integration
 class TestErrorHandling:
@@ -72,7 +69,7 @@ class TestDuplicateRoomHandling:
             response1 = await client.create_game(
                 player_name="TestBot1",
                 room_name=room_name,
-                map_type="default",
+                map_type="arena",
                 training_mode=True,
                 tick_rate_multiplier=10.0,
             )
@@ -85,7 +82,7 @@ class TestDuplicateRoomHandling:
             response2 = await client.create_game(
                 player_name="TestBot2",
                 room_name=room_name,
-                map_type="default",
+                map_type="arena",
                 training_mode=True,
                 tick_rate_multiplier=10.0,
             )
@@ -108,7 +105,7 @@ class TestDuplicateRoomHandling:
             response1 = await client1.create_game(
                 player_name="TestBot1",
                 room_name=room_name,
-                map_type="default",
+                map_type="arena",
                 training_mode=True,
                 tick_rate_multiplier=10.0,
             )
@@ -121,7 +118,7 @@ class TestDuplicateRoomHandling:
                 response2 = await client2.create_game(
                     player_name="TestBot2",
                     room_name=room_name,
-                    map_type="default",
+                    map_type="arena",
                     training_mode=True,
                     tick_rate_multiplier=10.0,
                 )
@@ -150,7 +147,7 @@ class TestClientCloseBehavior:
             await client.create_game(
                 player_name="TestBot",
                 room_name=room_name,
-                map_type="default",
+                map_type="arena",
                 training_mode=True,
                 tick_rate_multiplier=10.0,
             )
@@ -177,7 +174,7 @@ class TestTimeoutHandling:
             response = await client.create_game(
                 player_name="TestBot",
                 room_name=room_name,
-                map_type="default",
+                map_type="arena",
                 training_mode=True,
                 tick_rate_multiplier=10.0,
             )

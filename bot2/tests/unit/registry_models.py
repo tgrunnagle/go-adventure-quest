@@ -1,22 +1,23 @@
 """Register small SB3 models, so that tests have a registry to draw from."""
 
+from collections.abc import Sequence
 from typing import Any
 
+import torch
+from gymnasium import spaces
 from stable_baselines3 import PPO
 
 from bot.config import NetworkConfig
-from bot.game import ARCHERY, QUEST, GameName
+from bot.game import QUEST, GameName
 from bot.game.quest import Quest
 from bot.models import DEFAULT_TICKS_PER_STEP
 from bot.training.registry import (
-    Difficulty,
     ModelRegistry,
     OpponentEvaluation,
-    RecipeVersion,
     TrainingMetrics,
 )
 from tests.unit.fixed_spaces_env import FixedSpacesEnv
-from tests.unit.toy_game import ToyGame
+from tests.unit.toy_game import TOY
 
 
 def add_sb3_model(
@@ -29,17 +30,17 @@ def add_sb3_model(
     env: FixedSpacesEnv | None = None,
     evaluations: list[OpponentEvaluation] | None = None,
     decision_ticks: int = DEFAULT_TICKS_PER_STEP,
-    difficulty: Difficulty | None = None,
-    champion: int | None = None,
-    recipe: RecipeVersion | None = None,
     hyperparameters: dict | None = None,
     network: NetworkConfig | None = None,
-    game: GameName = ARCHERY,
+    game: GameName = TOY,
     enemy_kinds: list[str] | None = None,
+    always: Sequence[int] | None = None,
 ) -> str:
-    """Register an untrained model, as the next generation if None, and return its ID.
+    """Register an untrained model of the toy game, as the next generation if None, and
+    return its ID.
 
-    `network` builds it, in place of `hidden_sizes` with SB3's defaults.
+    `network` builds it, in place of `hidden_sizes` with SB3's defaults. It takes the
+    action `always` whatever it sees, if one is given.
     """
     model = PPO(
         "MlpPolicy",
@@ -54,6 +55,15 @@ def add_sb3_model(
             else network.policy_kwargs()
         ),
     )
+    if always is not None:
+        layer = model.policy.action_net
+        assert isinstance(layer, torch.nn.Linear)
+        with torch.no_grad():
+            layer.weight.zero_()
+            chosen = torch.cat(
+                [torch.eye(n)[a] for n, a in zip(_dims(model), always, strict=True)]
+            )
+            layer.bias.copy_(chosen * 100)
     return registry.register_sb3_model(
         model=model,
         generation=generation,
@@ -72,22 +82,20 @@ def add_sb3_model(
         training_duration_seconds=0.0,
         evaluations=evaluations,
         decision_ticks=decision_ticks,
-        difficulty=difficulty,
-        champion=champion,
-        recipe=recipe,
         game=game,
         enemy_kinds=enemy_kinds,
     )
 
 
+def _dims(model: PPO) -> list[int]:
+    space = model.action_space
+    assert isinstance(space, spaces.MultiDiscrete)
+    return space.nvec.tolist()
+
+
 def quest_spaces_env() -> FixedSpacesEnv:
     """An env with the spaces of the quest, to build a PPO with."""
     return FixedSpacesEnv(Quest.observation_size, list(Quest.action_dims))
-
-
-def toy_spaces_env() -> FixedSpacesEnv:
-    """An env with the spaces of the toy game, to build a PPO with."""
-    return FixedSpacesEnv(ToyGame.observation_size, list(ToyGame.action_dims))
 
 
 def add_quest_model(

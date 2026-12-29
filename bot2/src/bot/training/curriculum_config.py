@@ -15,7 +15,7 @@ from typing import cast
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from bot.game import ARCHERY, require_archery
+from bot.adapter import require_player_learner
 from bot.gym.opponents import (
     SELF_PLAY,
     TRAINING_OPPONENTS,
@@ -118,13 +118,13 @@ def load_base_config(curriculum: CurriculumFile, path: Path) -> OrchestratorConf
         path: Where the file is, which its `config` is relative to
 
     Raises:
-        CurriculumConfigError: If the configuration cannot be loaded, or is not for
-            the archery, whose opponents the steps are
+        CurriculumConfigError: If the configuration cannot be loaded, or its game
+            has no opponents that play as the learner does, as those of the steps do
     """
     config_path = path.parent / curriculum.config
     try:
         base = OrchestratorConfig.from_yaml(config_path)
-        require_archery(base.game, "A curriculum")
+        require_player_learner(base.adapter, "A curriculum")
         return base
     except Exception as e:
         raise CurriculumConfigError(
@@ -190,8 +190,8 @@ def check_init_model(base: OrchestratorConfig, registry_path: str | None) -> Non
         registry_path: The registry named for the curriculum; None for a new one
 
     Raises:
-        CurriculumConfigError: If that registry does not hold the model, or it is not
-            of the archery
+        CurriculumConfigError: If that registry does not hold the model, or it is of
+            another game
     """
     if base.init_model_id is None:
         return
@@ -201,7 +201,7 @@ def check_init_model(base: OrchestratorConfig, registry_path: str | None) -> Non
         for model in models:
             if model.model_id == base.init_model_id:
                 try:
-                    check_model_game(f"model '{model.model_id}'", model.game, ARCHERY)
+                    check_model_game(f"model '{model.model_id}'", model.game, base.game)
                 except ValueError as e:
                     raise CurriculumConfigError(f"config: init_model_id: {e}") from e
                 return

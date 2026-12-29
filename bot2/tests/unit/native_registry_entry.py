@@ -7,6 +7,7 @@ weights file at the path the metadata names.
 
 from datetime import datetime, timezone
 
+from bot.game import QUEST
 from bot.training.registry import (
     ModelMetadata,
     ModelRegistry,
@@ -23,6 +24,7 @@ def add_native_entry(
     *,
     hidden_size: int = 16,
     opponent_model_id: str | None = None,
+    game: str = QUEST,
 ) -> str:
     """Write a native entry for a generation and return its model ID."""
     model_id = ModelRegistry.MODEL_ID_FORMAT.format(generation=generation)
@@ -45,6 +47,7 @@ def add_native_entry(
                 hidden_size=hidden_size,
                 actor_hidden=8,
             ),
+            game=game,
             checkpoint_path=f"models/{model_id}/model.pt",
         )
     )

@@ -13,16 +13,14 @@ import numpy as np
 import torch
 
 from bot.adapter import GameAdapter
-from bot.game import ARCHERY, GAMES, GameName, game_named
+from bot.game import DEFAULT_GAME, GAMES, GameName, game_named
 from bot.models import DEFAULT_TICKS_PER_STEP
 from bot.training.registry.code_version import checkout_commit
 from bot.training.registry.model_metadata import (
-    Difficulty,
     ModelFormat,
     ModelMetadata,
     NetworkArchitecture,
     OpponentEvaluation,
-    RecipeVersion,
     TrainingMetrics,
 )
 from bot.training.registry.storage_backend import StorageBackend
@@ -100,7 +98,7 @@ def check_model_spaces(
     name: str,
     observation_size: int,
     action_dims: list[int] | None,
-    game: GameName = ARCHERY,
+    game: GameName,
 ) -> None:
     """Refuse a model whose spaces are not its game's current observation and controls.
 
@@ -138,9 +136,7 @@ def _space_mismatch(
     )
 
 
-def check_checkpoint_spaces(
-    path: str | Path, game: GameName | None = ARCHERY
-) -> GameName:
+def check_checkpoint_spaces(path: str | Path, game: GameName | None = None) -> GameName:
     """Refuse an SB3 archive whose spaces are not the current ones of its game.
 
     Reads the spaces stored in the archive, without building the model. An archive
@@ -172,7 +168,7 @@ def check_checkpoint_spaces(
             if game is not None:
                 check_model_game(name, known, game)
             return known
-    raise _space_mismatch(name, size, dims, game_named(game or ARCHERY))
+    raise _space_mismatch(name, size, dims, game_named(game or DEFAULT_GAME))
 
 
 def _sb3_action_dims(action_space: "spaces.Space") -> list[int]:
@@ -289,10 +285,7 @@ class ModelRegistry:
         notes: str | None = None,
         evaluations: list[OpponentEvaluation] | None = None,
         decision_ticks: int = DEFAULT_TICKS_PER_STEP,
-        difficulty: Difficulty | None = None,
-        champion: int | None = None,
-        recipe: RecipeVersion | None = None,
-        game: GameName = ARCHERY,
+        game: GameName = DEFAULT_GAME,
         enemy_kinds: list[str] | None = None,
     ) -> str:
         """Register a Stable-Baselines3 PPO model in the registry.
@@ -318,9 +311,6 @@ class ModelRegistry:
             evaluations: Measured win rates against opponents
             decision_ticks: The ticks_per_step the model was trained at, its
                 decision interval in 20 ms ticks (1 to 50)
-            difficulty: The difficulty of a champion (easy, medium or hard)
-            champion: A champion's number within its difficulty, from 0
-            recipe: The recipe that trained the model, if it was versioned
             game: The game the model plays
             enemy_kinds: The kinds of enemies a model of the quest plays
 
@@ -332,8 +322,7 @@ class ModelRegistry:
                 already exists
             ValueError: If the model's action space is not MultiDiscrete or
                 Discrete, or its observation space is not a Box, or
-                decision_ticks is not in 1 to 50, difficulty is not easy, medium
-                or hard, or champion is negative
+                decision_ticks is not in 1 to 50, or the game is unknown
         """
         action_dims = _sb3_action_dims(model.action_space)
         architecture = NetworkArchitecture(
@@ -371,9 +360,6 @@ class ModelRegistry:
                 evaluations=evaluations or [],
                 git_commit=git_commit,
                 decision_ticks=decision_ticks,
-                difficulty=difficulty,
-                champion=champion,
-                recipe=recipe,
                 game=game,
                 enemy_kinds=enemy_kinds,
             )
@@ -436,72 +422,6 @@ class ModelRegistry:
                 backend.delete_model(model_id)
                 raise
 
-    def register_copy(
-        self,
-        source: "ModelRegistry",
-        model_id: str,
-        *,
-        notes: str | None,
-        difficulty: Difficulty | None = None,
-        champion: int | None = None,
-    ) -> str:
-        """Register a copy of another registry's SB3 model as this registry's next
-        generation, as a champion is promoted.
-
-        The copy keeps the model's file and metadata, except its ID, generation,
-        file path, registration time, notes, difficulty and champion number. The
-        registry's file lock is held from choosing the generation until the entry
-        is in the index, as `register_sb3_model` holds it.
-
-        Args:
-            source: The registry holding the model
-            model_id: The model's ID there
-            notes: The copy's notes
-            difficulty: The copy's difficulty, for a champion
-            champion: The copy's champion number, for a champion
-
-        Returns:
-            The copy's model ID
-
-        Raises:
-            ModelNotFoundError: If the source has no such model
-            LegacyModelError: If the model is a native model
-            ModelFileMissingError: If the model's file is not on disk
-            ValueError: If difficulty or champion is not valid
-        """
-        metadata = source._load_metadata_as(model_id, ModelFormat.SB3)
-        source_path = source._backend.get_sb3_checkpoint_path(model_id)
-        if not source_path.is_file():
-            raise ModelFileMissingError(model_id, source_path)
-
-        with self._backend.lock:
-            generation = self._backend.get_next_generation()
-            copy_id = self._generate_model_id(generation)
-            copy = ModelMetadata.model_validate(
-                {
-                    **metadata.model_dump(),
-                    "model_id": copy_id,
-                    "generation": generation,
-                    "created_at": datetime.now(timezone.utc),
-                    "checkpoint_path": (
-                        f"{StorageBackend.MODELS_DIR}/{copy_id}/"
-                        f"{StorageBackend.SB3_MODEL_FILENAME}"
-                    ),
-                    "notes": notes,
-                    "difficulty": difficulty,
-                    "champion": champion,
-                }
-            )
-            target_path = self._backend.get_sb3_checkpoint_path(copy_id)
-            target_path.parent.mkdir(parents=True, exist_ok=True)
-            try:
-                shutil.copyfile(source_path, target_path)
-                self._backend.save_metadata(copy)
-            except BaseException:
-                self._backend.delete_model(copy_id)
-                raise
-        return copy_id
-
     def get_sb3_model(
         self,
         model_id: str,
@@ -561,8 +481,8 @@ class ModelRegistry:
         if not checkpoint_path.is_file():
             raise ModelFileMissingError(model_id, checkpoint_path)
         # A model loaded without an env cannot learn, so its learning-rate schedules
-        # are not unpickled: the lineup trainer's schedule is an object of training
-        # code, which the Bot Service's image cannot import.
+        # are not unpickled: a schedule can be an object of training code, which the
+        # Bot Service's image cannot import.
         custom_objects = None if env is not None else _INFERENCE_SCHEDULES
         model = PPO.load(
             checkpoint_path,

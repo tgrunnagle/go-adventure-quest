@@ -9,37 +9,21 @@ Tests cover:
 - MetricsLoggerConfig
 """
 
-from collections.abc import Callable
+import logging
 from dataclasses import fields
 from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 
 from bot.config import PPOConfig, PPOCoreConfig
 from bot.game.quest.scoring import QuestRewardConfig
-from bot.game.reward import RewardConfig
-from bot.training.balance import load_balance_config
-from bot.training.champion_gate import load_gate_config
-from bot.training.champion_pipeline import (
-    ChampionPipeline,
-    PipelineConfig,
-    PipelineStateError,
-    load_pipeline_config,
-)
 from bot.training.curriculum_config import (
     CurriculumConfigError,
     CurriculumFile,
     CurriculumStep,
     check_init_model,
     load_base_config,
-)
-from bot.training.lineups.spec import (
-    LineupSpec,
-    LineupSpecError,
-    check_spec,
-    load_spec,
 )
 from bot.training.orchestrator_config import (
     MetricsLoggerConfig,
@@ -48,10 +32,11 @@ from bot.training.orchestrator_config import (
     TrainingGameConfig,
 )
 from bot.training.registry import ModelRegistry
-from tests.unit.registry_models import add_quest_model, add_sb3_model
-from tests.unit.training.lineup_specs import fresh_spec_values, spec_values
-from tests.unit.training.pipeline_fakes import FakeTrainers
-from tests.unit.training.test_recipe import config_values
+from tests.unit.registry_models import add_quest_model
+from tests.unit.toy_game import TOY
+
+PLAYER_GAME: dict[str, Any] = {"game": TOY}
+"""A game whose learner is a player with opponents like itself."""
 
 
 class TestOrchestratorConfig:
@@ -60,36 +45,48 @@ class TestOrchestratorConfig:
     def test_self_play_settings_round_trip(self) -> None:
         config = OrchestratorConfig.from_dict(
             {
+                "game": TOY,
                 "opponent": "self_play",
                 "init_model_id": "ppo_gen_000",
                 "snapshot_interval": 1000,
-                "opponent_sampling": {"latest": 0.6, "earlier": 0.4, "rule_based": 0},
+                "opponent_sampling": {"latest": 0.6, "earlier": 0.4, "stationary": 0},
             }
         )
         assert config.opponent_sampling == OpponentSampling(0.6, 0.4, 0)
         assert OrchestratorConfig.from_dict(config.to_dict()) == config
 
-    def test_old_records_can_be_resumed(self) -> None:
-        """#506: a run recorded with the removed arrow pickup reward off resumes as it
-        was; one that was trained with it is refused."""
-        config = OrchestratorConfig(seed=3, arrows_held_reward=0.1)
-        record = {
-            **config.to_dict(),
-            "arrow_pickup_reward": 0.0,
-            "arrow_pickup_reward_limit": 1,
-            "arrow_pickup_reward_window_sec": 3.0,
+    def test_old_records_can_be_resumed(self, caplog: pytest.LogCaptureFixture) -> None:
+        """A record with settings that are gone resumes without them, and says so."""
+        config = OrchestratorConfig(seed=3)
+        record = config.to_dict() | {
+            "old_reward": 0.1,
+            "opponent_sampling": {"latest": 0.5, "earlier": 0.3, "old_bot": 0.2},
         }
-        assert OrchestratorConfig.from_record(record) == config
-        with pytest.raises(ValueError, match="arrow_pickup_reward 0.05, a reward that"):
-            OrchestratorConfig.from_record({**record, "arrow_pickup_reward": 0.05})
+        with caplog.at_level(logging.WARNING):
+            assert OrchestratorConfig.from_record(record) == config
+        text = " ".join(r.getMessage() for r in caplog.records)
+        assert "old_reward" in text
+        assert "opponent_sampling.old_bot" in text
+
+    @pytest.mark.parametrize("named", [True, False])
+    def test_records_of_the_removed_game_are_refused(self, named: bool) -> None:
+        """AC2.4: a record from before the games had names is of the only one there
+        was."""
+        record = OrchestratorConfig().to_dict() | {"game": "archery", "old_reward": 1}
+        if not named:
+            del record["game"]
+        with pytest.raises(ValueError, match="game: archery has been removed"):
+            OrchestratorConfig.from_record(record)
 
     def test_self_play_defaults(self) -> None:
-        config = OrchestratorConfig(opponent="self_play")
+        config = OrchestratorConfig(game=TOY, opponent="self_play")
         assert config.snapshot_interval == 500_000
         assert config.opponent_sampling == OpponentSampling(0.5, 0.3, 0.2)
 
     def test_opponent_model_id_accepted(self) -> None:
-        config = OrchestratorConfig.from_dict({"opponent_model_id": "ppo_gen_003"})
+        config = OrchestratorConfig.from_dict(
+            PLAYER_GAME | {"opponent_model_id": "ppo_gen_003"}
+        )
         assert config.opponent_model_id == "ppo_gen_003"
 
     @pytest.mark.parametrize(
@@ -101,19 +98,7 @@ class TestOrchestratorConfig:
             ),
             ({"snapshot_interval": 0}, "snapshot_interval must be at least 1"),
             (
-                {"self_landing_penalty": 0.02},
-                "self_landing_penalty must be at most 0",
-            ),
-            (
-                {"arrows_held_cap": 0},
-                "arrows_held_cap must be at least 1",
-            ),
-            (
-                {"self_landing_radius_px": 0},
-                "self_landing_radius_px must be greater than 0",
-            ),
-            (
-                {"opponent_sampling": {"latest": 0.5, "earlier": 0.5}},
+                {"opponent_sampling": {"latest": 0.5, "earlier": 0.6}},
                 "sum to 1",
             ),
             (
@@ -121,7 +106,7 @@ class TestOrchestratorConfig:
                     "opponent_sampling": {
                         "latest": 1.2,
                         "earlier": -0.2,
-                        "rule_based": 0,
+                        "stationary": 0,
                     }
                 },
                 "non-negative",
@@ -132,17 +117,17 @@ class TestOrchestratorConfig:
         self, settings: dict[str, Any], message: str
     ) -> None:
         with pytest.raises(ValueError, match=message):
-            OrchestratorConfig.from_dict(settings)
+            OrchestratorConfig.from_dict(PLAYER_GAME | settings)
 
     def test_opponent_stage(self) -> None:
         assert OrchestratorConfig().opponent == "stationary"
-        config = OrchestratorConfig.from_dict({"opponent": "rule_based"})
-        assert config.opponent == "rule_based"
-        assert OrchestratorConfig.from_dict(config.to_dict()).opponent == "rule_based"
+        config = OrchestratorConfig.from_dict(PLAYER_GAME | {"opponent": "self_play"})
+        assert config.opponent == "self_play"
+        assert OrchestratorConfig.from_dict(config.to_dict()).opponent == "self_play"
 
     def test_unknown_opponent_rejected(self) -> None:
-        with pytest.raises(ValueError, match="choose one of stationary, rule_based"):
-            OrchestratorConfig.from_dict({"opponent": "ppo_gen_003"})
+        with pytest.raises(ValueError, match="choose one of stationary, self_play"):
+            OrchestratorConfig.from_dict(PLAYER_GAME | {"opponent": "ppo_gen_003"})
 
     @pytest.mark.parametrize("ticks", [0, 51])
     def test_ticks_per_step_out_of_range_rejected(self, ticks: int) -> None:
@@ -157,13 +142,13 @@ class TestOrchestratorConfig:
         named."""
         with pytest.raises(ValueError, match="decision_steps"):
             OrchestratorConfig.from_dict(
-                {"ticks_per_step": ticks, "decision_steps": steps}
+                PLAYER_GAME | {"ticks_per_step": ticks, "decision_steps": steps}
             )
 
     @pytest.mark.parametrize(("ticks", "steps"), [(4, 1), (4, 12), (10, 5), (50, 1)])
     def test_decision_steps_in_bounds(self, ticks: int, steps: int) -> None:
         config = OrchestratorConfig.from_dict(
-            {"ticks_per_step": ticks, "decision_steps": steps}
+            PLAYER_GAME | {"ticks_per_step": ticks, "decision_steps": steps}
         )
         assert config.decision_ticks == ticks * steps
         assert OrchestratorConfig.from_dict(config.to_dict()) == config
@@ -190,7 +175,7 @@ class TestOrchestratorConfig:
         ("game_config", "field", "message"),
         [
             (
-                {"map_type": "cavern", "map_types": ["default"]},
+                {"map_type": "vale", "map_types": ["arena"]},
                 "map_type and map_types",
                 "set one of them",
             ),
@@ -215,7 +200,7 @@ class TestOrchestratorConfig:
             {
                 "game_config": {
                     "room_name": "T",
-                    "map_types": ["cavern", "default"],
+                    "map_types": ["vale", "arena"],
                 }
             }
         )
@@ -223,22 +208,11 @@ class TestOrchestratorConfig:
         config.to_yaml(path)
         loaded = OrchestratorConfig.from_yaml(path)
         assert loaded.game_config.room_settings == config.game_config.room_settings
-        assert loaded.game_config.room_settings.maps == ("cavern", "default")
+        assert loaded.game_config.room_settings.maps == ("vale", "arena")
 
         plain = OrchestratorConfig().to_dict()["game_config"]
         assert not {"map_type", "map_types"} & set(plain)
-        assert OrchestratorConfig().game_config.room_settings.maps == ("default",)
-
-    def test_shipped_training_yaml_loads(self) -> None:
-        path = Path(__file__).parents[3] / "config" / "training.yaml"
-        config = OrchestratorConfig.from_yaml(path)
-        assert config.ticks_per_step == 4
-        assert config.opponent_model_id is None
-        assert config.opponent == "stationary"
-        assert config.eval_episodes == 100
-        # Unset, so that each run keeps checkpoints in its own directory.
-        assert config.checkpoint_dir is None
-        assert config.ppo_config.training.device == "cpu"
+        assert OrchestratorConfig().game_config.room_settings.maps == ("arena",)
 
     @pytest.mark.parametrize("checkpoint_dir", [None, ""])
     @pytest.mark.parametrize("registry_path", [None, ""])
@@ -309,19 +283,19 @@ class TestTrainingGameConfig:
         assert config.room_name == "Test Room"
         # No map named means the default map
         assert config.map_type is None
-        assert config.room_settings.maps == ("default",)
+        assert config.room_settings.maps == ("arena",)
         assert config.max_game_duration_sec == 60
         assert config.disable_respawn_timer is True
 
     def test_custom_values(self) -> None:
         config = TrainingGameConfig(
             room_name="Custom Room",
-            map_type="arena1",
+            map_type="vale",
             max_game_duration_sec=120,
             disable_respawn_timer=False,
         )
         assert config.room_name == "Custom Room"
-        assert config.map_type == "arena1"
+        assert config.map_type == "vale"
         assert config.max_game_duration_sec == 120
         assert config.disable_respawn_timer is False
 
@@ -428,7 +402,7 @@ class TestOrchestratorConfigCustomValues:
 
     def test_custom_ticks_per_step(self) -> None:
         """Test custom ticks_per_step value and the episode limit it sets."""
-        config = OrchestratorConfig(ticks_per_step=2)
+        config = OrchestratorConfig(ticks_per_step=2, game=TOY)
         assert config.ticks_per_step == 2
         # 60 s of sim time at 40 ms per step
         assert config.max_episode_steps == 1500
@@ -779,7 +753,7 @@ QUEST: dict[str, Any] = {"game": "quest"}
 
 
 class TestQuestConfig:
-    """A config for the quest, and what is for the archery only (issue #22)."""
+    """A config for the quest, and what needs a learner that is a player."""
 
     def test_shipped_quest_yaml_loads(self) -> None:
         path = Path(__file__).parents[3] / "config" / "quest.yaml"
@@ -788,12 +762,16 @@ class TestQuestConfig:
         assert set(config.enemy_kinds or []) == {"skeleton", "archer", "brute"}
         assert config.opponent == "scripted_hero"
         assert config.decision_ticks == 8
+        assert config.eval_episodes == 100
+        # Unset, so that each run keeps checkpoints in its own directory.
+        assert config.checkpoint_dir is None
+        assert config.ppo_config.training.device == "cpu"
 
-    def test_default_is_the_archery(self) -> None:
+    def test_default_is_the_quest(self) -> None:
         config = OrchestratorConfig()
-        assert (config.game, config.enemy_kinds) == ("archery", None)
-        assert isinstance(config.reward_config, RewardConfig)
-        assert config.room_settings.maps == ("default",)
+        assert (config.game, config.enemy_kinds) == ("quest", None)
+        assert isinstance(config.reward_config, QuestRewardConfig)
+        assert OrchestratorConfig(game=TOY).reward_config is None
 
     def test_quest_settings_round_trip(self) -> None:
         config = OrchestratorConfig.from_dict(
@@ -806,104 +784,48 @@ class TestQuestConfig:
     @pytest.mark.parametrize(
         ("values", "message"),
         [
-            ({"game": "chess"}, "Unknown game 'chess': choose one of archery, quest"),
-            ({"enemy_kinds": ["brute"]}, "enemy_kinds is a setting of game: quest"),
-            ({"opponent": "scripted_hero"}, "Unknown opponent 'scripted_hero'"),
-            (QUEST | {"opponent": "rule_based"}, "stationary, scripted_hero"),
+            ({"game": "chess"}, "Unknown game 'chess': choose one of quest"),
+            ({"game": "archery"}, "game: archery has been removed"),
+            # Refused for its game, not for a setting that went with it
+            ({"game": "archery", "old_reward": 1}, "game: archery has been removed"),
+            (
+                PLAYER_GAME | {"enemy_kinds": ["brute"]},
+                "enemy_kinds is a setting of game: quest",
+            ),
+            (PLAYER_GAME | {"opponent": "scripted_hero"}, "Unknown opponent"),
+            (QUEST | {"opponent": "dancer"}, "stationary, scripted_hero"),
             (QUEST | {"enemy_kinds": []}, "at least one kind"),
             (QUEST | {"enemy_kinds": ["dragon"]}, "'dragon' is not a kind"),
             (QUEST | {"ticks_per_step": 7, "decision_steps": 3}, "400 ms"),
             (
                 QUEST | {"opponent": "self_play"},
-                "self_play is for game: archery only, not for game: quest",
+                "self_play needs a game whose learner is a player.*in game: quest",
             ),
             (
                 QUEST | {"opponent_model_id": "ppo_gen_000"},
-                "opponent_model_id.*game: archery only, not for game: quest",
+                "opponent_model_id.*needs a game whose learner is a player.*game: quest",
             ),
-            (QUEST | {"stomp_kill_reward": 0.2}, "reward.*not for game: quest"),
         ],
     )
     def test_refused(self, values: dict[str, Any], message: str) -> None:
-        """AC3.5: self-play and model opponents among them."""
+        """AC2.3, AC2.4: self-play, model opponents and the removed game among them."""
         with pytest.raises(ValueError, match=message):
             OrchestratorConfig.from_dict(values)
 
     def test_curriculum_is_refused(self, tmp_path: Path) -> None:
-        """AC3.5: a quest base config, and a quest model to start from."""
+        """AC2.3: a quest base config, and a quest model to start from."""
         OrchestratorConfig(game="quest").to_yaml(tmp_path / "quest.yaml")
         step = CurriculumStep(opponent="stationary", timesteps=1)
         curriculum = CurriculumFile(config="quest.yaml", steps=[step])
-        with pytest.raises(CurriculumConfigError, match="not for game: quest"):
+        with pytest.raises(
+            CurriculumConfigError,
+            match="A curriculum needs a game whose learner is a player",
+        ):
             load_base_config(curriculum, tmp_path / "curriculum.yaml")
 
         registry = ModelRegistry(tmp_path / "registry")
-        base = OrchestratorConfig(init_model_id=add_quest_model(registry))
+        base = OrchestratorConfig(game=TOY, init_model_id=add_quest_model(registry))
         with pytest.raises(
-            CurriculumConfigError, match="is of game: quest, not of game: archery"
+            CurriculumConfigError, match="is of game: quest, not of game: toy"
         ):
             check_init_model(base, str(registry.registry_path))
-
-    @pytest.mark.parametrize(
-        ("load", "tool"),
-        [
-            (load_spec, "The lineup trainer"),
-            (load_pipeline_config, "The champion pipeline"),
-            (load_gate_config, "The champion gate"),
-            (load_balance_config, "The balance evaluation"),
-        ],
-    )
-    def test_tools_of_the_archery_refuse_the_game(
-        self, tmp_path: Path, load: Callable[[Path], Any], tool: str
-    ) -> None:
-        """AC3.5"""
-        path = tmp_path / "config.yaml"
-        path.write_text("game: quest\n")
-        with pytest.raises(
-            ValueError, match=f"{tool} is for game: archery only, not for game: quest"
-        ):
-            load(path)
-
-    def test_imitation_refuses_the_game(self, tmp_path: Path) -> None:
-        """AC3.5: imitation is a part of a lineup spec."""
-        values = fresh_spec_values(imitation={"steps": 400})
-        path = tmp_path / "spec.yaml"
-        path.write_text(yaml.safe_dump(values | {"game": "quest"}))
-        with pytest.raises(LineupSpecError, match="not for game: quest"):
-            load_spec(path)
-
-    @pytest.mark.parametrize("field", ["init_model_id", "lineups"])
-    def test_lineup_trainer_refuses_a_quest_model(
-        self, tmp_path: Path, field: str
-    ) -> None:
-        """AC3.5: as the start, and in a seat."""
-        registry = ModelRegistry(tmp_path / "registry")
-        archery, quest = add_sb3_model(registry), add_quest_model(registry)
-        values = {"init_model_id": archery, "lineups": [[["latest"]], [[quest]]]}
-        if field == "init_model_id":
-            values = {"init_model_id": quest, "lineups": [[["latest"]]]}
-        spec = LineupSpec.model_validate(spec_values(**values, extra_evaluations=[]))
-        with pytest.raises(
-            LineupSpecError, match=rf"{field}.*is of game: quest, not of game: archery"
-        ):
-            check_spec(spec, registry)
-
-    def test_champion_pipeline_refuses_a_quest_start_model(
-        self, tmp_path: Path
-    ) -> None:
-        """AC3.5"""
-        shipped = ModelRegistry(tmp_path / "shipped")
-        quest = add_quest_model(shipped, decision_ticks=24)
-        values = config_values()
-        values["difficulties"][0]["start_models"] = [quest]
-        trainers = FakeTrainers()
-        pipeline = ChampionPipeline(
-            PipelineConfig.model_validate(values),
-            tmp_path / "out",
-            trainers,
-            difficulty="easy",
-            shipped_models=shipped.registry_path,
-        )
-        with pytest.raises(PipelineStateError, match="is of game: quest"):
-            pipeline.run()
-        assert trainers.runs == []

@@ -15,21 +15,23 @@ from pathlib import Path
 import httpx
 import pytest
 
-from bot.config import NetworkConfig
 from bot.training.registry import ModelRegistry
-from tests.unit.fake_archery_server import player_state
 from tests.unit.registry_models import add_sb3_model
 from tests.unit.service.fake_game_server import FakeGameServer
+from tests.unit.toy_game import WALK_RIGHT, walker_state
 
 BOT2_DIR = Path(__file__).parents[3]
 START_TIMEOUT_SEC = 60
 
 # Makes each import of a module named in the first argument fail, as if it was not
-# installed, and runs the Bot Service
+# installed, and runs the Bot Service, which knows the toy game too
 RUN_WITHOUT_MODULES = """
 import json, runpy, sys
 for module in json.loads(sys.argv.pop()):
     sys.modules[module] = None
+from bot.game import GAMES
+from tests.unit.toy_game import ToyGame
+GAMES[ToyGame.name] = ToyGame
 runpy.run_module("bot.service", run_name="__main__", alter_sys=True)
 """
 
@@ -84,6 +86,7 @@ async def _service_without_training(
             "GAME_SERVER_WS_URL": server.ws_url,
             "MODEL_REGISTRY_PATH": str(registry),
         },
+        cwd=BOT2_DIR,
         stderr=subprocess.PIPE,
         text=True,
     )
@@ -108,35 +111,22 @@ async def _spawn(client: httpx.AsyncClient, **config: str) -> None:
 class TestServiceWithoutTraining:
     """AC1.1: the service needs none of the packages of the default groups."""
 
-    async def test_spawns_both_kinds_of_bots(self, tmp_path: Path) -> None:
-        model_id = add_sb3_model(ModelRegistry(tmp_path))
-        async with (
-            FakeGameServer() as server,
-            _service_without_training(tmp_path, server) as client,
-        ):
-            await _spawn(client, bot_type="rule_based")
-            await _spawn(client, bot_type="neural_network", model_id=model_id)
-            bots = (await client.get("/bots")).json()
-
-        assert [bot["model_id"] for bot in bots] == [None, model_id]
-
-    async def test_plays_a_slot_model(self, tmp_path: Path) -> None:
-        """AC1.4 of #507: the service loads a slot model, and the bot it spawns acts
-        on the states of a match, which takes a decision of the network."""
-        network = NetworkConfig(kind="slots", hidden_sizes=[16], activation="relu")
-        model_id = add_sb3_model(ModelRegistry(tmp_path), network=network)
+    async def test_bot_player_plays_its_model(self, tmp_path: Path) -> None:
+        """The bot it spawns acts on the states of a match, which takes a decision of
+        the network."""
+        model_id = add_sb3_model(ModelRegistry(tmp_path), always=WALK_RIGHT)
         async with (
             FakeGameServer() as server,
             _service_without_training(tmp_path, server) as client,
         ):
             server.objects = {
-                "player": player_state("player", x=200.0),
-                "enemy": player_state("enemy", x=400.0),
+                "player": walker_state("player", 0.0),
+                "other": walker_state("other", 10.0),
             }
             await _spawn(client, bot_type="neural_network", model_id=model_id)
             [bot] = (await client.get("/bots")).json()
             assert bot["model_id"] == model_id
             async with asyncio.timeout(20):
-                while not {"Key", "Click", "Direction"} & set(server.messages):
+                while "ClientState" not in server.messages:
                     await server.send_game_state()
                     await asyncio.sleep(0.05)

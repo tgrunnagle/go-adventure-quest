@@ -8,7 +8,6 @@ from pydantic import ValidationError
 
 from bot.models import RoomSettings
 from bot.models.room_settings import ROOM_SETTING_FIELDS
-from bot.training.lineups.spec import LineupSpec
 from bot.training.orchestrator_config import TrainingGameConfig
 
 
@@ -17,28 +16,28 @@ class TestRoomSettingsMaps:
 
     def test_default_map(self) -> None:
         settings = RoomSettings()
-        assert settings.maps == ("default",)
-        assert [settings.map_for(i) for i in range(3)] == ["default"] * 3
+        assert settings.maps == ("arena",)
+        assert [settings.map_for(i) for i in range(3)] == ["arena"] * 3
 
     def test_map_type_is_a_list_of_one(self) -> None:
         assert RoomSettings(map_type="quarry").maps == ("quarry",)
 
     def test_maps_round_robin_over_rooms(self) -> None:
-        settings = RoomSettings(map_types=["cavern", "default", "quarry"])
+        settings = RoomSettings(map_types=["cavern", "arena", "quarry"])
         assert [settings.map_for(i) for i in range(7)] == [
             "cavern",
-            "default",
+            "arena",
             "quarry",
             "cavern",
-            "default",
+            "arena",
             "quarry",
             "cavern",
         ]
 
     def test_describe(self) -> None:
-        assert RoomSettings().describe() == "maps default"
-        settings = RoomSettings(map_types=["cavern", "default"])
-        assert settings.describe() == "maps cavern, default"
+        assert RoomSettings().describe() == "maps arena"
+        settings = RoomSettings(map_types=["cavern", "arena"])
+        assert settings.describe() == "maps cavern, arena"
 
 
 class TestRoomSettingsValidation:
@@ -65,7 +64,7 @@ class TestRoomSettingsValidation:
 
     def test_round_trip(self) -> None:
         settings = RoomSettings(
-            map_types=["cavern", "default"],
+            map_types=["cavern", "arena"],
         )
         assert RoomSettings.model_validate(settings.model_dump()) == settings
 
@@ -79,9 +78,6 @@ class TestRoomSettingFields:
     def test_game_config_carries_every_setting(self) -> None:
         config_fields = {f.name for f in fields(TrainingGameConfig)}
         assert set(ROOM_SETTING_FIELDS) <= config_fields
-
-    def test_lineup_spec_carries_every_setting(self) -> None:
-        assert set(ROOM_SETTING_FIELDS) <= set(LineupSpec.model_fields)
 
     def test_game_config_refuses_a_broken_setting_when_made(self) -> None:
         with pytest.raises(ValueError, match="game_config: map_type and map_types"):

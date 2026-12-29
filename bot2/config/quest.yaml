@@ -2,13 +2,19 @@
 #
 # One model learns to play every kind of enemy that enemy_kinds lists. It fights a party
 # of two scripted heroes in the arena, beside the other two enemies, which follow the
-# server's script. See docs/architecture/bot/quest-training.md, and config/training.yaml
-# for the settings that are not explained here.
+# server's script. See docs/architecture/bot/quest-training.md.
 #
 # Usage:
 #   uv run python -m bot.cli train start --config config/quest.yaml
+#
+# Training runs on stepped rooms, which advance only when stepped. The game server must be
+# started with TRAINING_STEP_API_ENABLED=true (`task compose` sets it); without it training
+# fails at the first reset with a message naming the flag.
+#
+# Every step count below (total_timesteps, n_steps, the intervals) counts the enemy's
+# decisions; episode limits count server steps. Command-line options go before these values.
 
-game: quest                           # The game trained for: archery (the default) or quest
+game: quest                           # The game trained for; the only one, and the default
 enemy_kinds: [skeleton, archer, brute]  # The kinds of enemies that learn. Each reset draws one of them, then
                                       # one enemy of that kind. Left out, every kind
 
@@ -16,16 +22,20 @@ enemy_kinds: [skeleton, archer, brute]  # The kinds of enemies that learn. Each 
 num_envs: 16                          # Stepped rooms trained on together
 ticks_per_step: 4                     # 20 ms ticks per server step (4 = 80 ms of sim time); the heroes decide every step
 decision_steps: 2                     # The enemy decides every 160 ms. At most 400 ms (20 ticks): the server gives
-                                      # an enemy back to its script 500 ms after its last input
+                                      # an enemy back to its script 500 ms after its last input. Models record
+                                      # ticks_per_step x decision_steps as decision_ticks
+# game_server_url: "http://localhost:4000"  # Default: GAME_SERVER_HTTP_URL env var, else http://localhost:4000
 
 # Game instance configuration
 game_config:
   room_name: "Quest"                  # Room name prefix
-  map_type: "arena"                   # One room with one enemy of each kind (the quest's default)
+  map_type: "arena"                   # One room with one enemy of each kind (the default)
+  # map_types: [arena, vale]          # In place of map_type: room i plays map_types[i % len]
   max_game_duration_sec: 60           # Episode limit in sim time; reaching it is a draw
   disable_respawn_timer: true
 
-# Stable-Baselines3 PPO hyperparameters
+# Stable-Baselines3 PPO hyperparameters (every field maps to a PPO argument; unknown keys
+# are rejected)
 ppo_config:
   core:
     n_steps: 512                      # Steps per environment per rollout (8,192 steps per update)
@@ -41,10 +51,10 @@ ppo_config:
     max_grad_norm: 0.5
   network:
     hidden_sizes: [128, 128]
-    activation: tanh
+    activation: tanh                  # tanh, relu or elu
     ortho_init: true
   training:
-    device: cpu
+    device: cpu                       # cpu, cuda or auto; the CPU is faster for this network
     normalize_advantage: true
     target_kl: null
 
@@ -53,9 +63,9 @@ total_timesteps: 2000000              # Decisions of the enemy
 
 # Checkpointing
 checkpoint_interval: 100000
+# checkpoint_dir: "./checkpoints"     # Default: .training_runs/<run-id>/checkpoints, one per run
 
-# Model registry. It may hold models of both games: each knows its own
-registry_path: "./model_registry"
+registry_path: "./model_registry"     # Where to store trained models
 
 # The party: scripted_hero (heroes that walk to an enemy, strike, and step aside from some
 # wind-ups, their settings drawn per episode) or stationary (heroes that stand still).
@@ -70,7 +80,7 @@ log_interval: 20480
 
 # Evaluation: against the same party, with rooms of its own
 eval_interval: 200000
-eval_episodes: 100
+eval_episodes: 100                    # Episodes per evaluation (win rate with a 95% Wilson interval)
 
 # Reproducibility
-seed: null
+seed: null                            # Random seed (null = random)

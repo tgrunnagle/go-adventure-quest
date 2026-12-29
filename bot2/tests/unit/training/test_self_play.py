@@ -17,10 +17,9 @@ from stable_baselines3.common.vec_env import DummyVecEnv, VecEnv
 
 from bot.config import NetworkConfig, PPOConfig, PPOCoreConfig, TrainingConfig
 from bot.dashboard import DataAggregator
-from bot.gym import Opponent, SteppedVecEnv, TerminationConfig, make_opponent
+from bot.gym import SteppedVecEnv
 from bot.gym.model_opponent import ModelOpponent
 from bot.gym.stepped_env import SteppedEnvError
-from bot.models import GameState, PlayerState
 from bot.training.orchestrator import (
     EnvSpec,
     TrainingOrchestrator,
@@ -35,7 +34,7 @@ from bot.training.registry import (
 )
 from bot.training.self_play import SelfPlayTrainer
 from tests.unit.capturing_metrics_logger import CapturingMetricsLogger
-from tests.unit.fake_archery_server import FakeTrainingServer, player_state
+from tests.unit.fake_training_server import FakeTrainingServer
 from tests.unit.learner_weights import (
     StateDict,
     UpdateStart,
@@ -46,11 +45,12 @@ from tests.unit.learner_weights import (
 )
 from tests.unit.registry_models import add_sb3_model
 from tests.unit.scripted_episode_env import ScriptedEpisode, ScriptedEpisodeEnv
+from tests.unit.toy_game import TOY, ToyEnd, ToyGame, ToyState, Walker
 
 NUM_ENVS = 4
 ROLLOUT = 400
 INTERVAL = 1000
-VS_RULE_BASED = [
+VS_STATIONARY = [
     ScriptedEpisode(3, "win"),
     ScriptedEpisode(2, "loss"),
     ScriptedEpisode(4, "win"),
@@ -67,13 +67,14 @@ class FakeRooms:
 
     Attributes:
         specs: What each environment was asked for
-        drawn: The opponent of each training episode (None: the rule-based bot)
+        drawn: The opponent of each training episode (`stationary` for the one that stands
+            still)
         fail_evals: Evaluation environments left to fail on their first reset
     """
 
     def __init__(self) -> None:
         self.specs: list[EnvSpec] = []
-        self.drawn: list[str | None] = []
+        self.drawn: list[str] = []
         self.fail_evals = 0
 
     def __call__(self, config: OrchestratorConfig, spec: EnvSpec) -> VecEnv:
@@ -82,7 +83,7 @@ class FakeRooms:
             if self.fail_evals:
                 self.fail_evals -= 1
                 raise SteppedEnvError("evaluation room lost")
-            script = VS_RULE_BASED if spec.opponent == "rule_based" else VS_MODEL
+            script = VS_STATIONARY if spec.opponent == "stationary" else VS_MODEL
             return DummyVecEnv([lambda: ScriptedEpisodeEnv(script)])
         assert isinstance(spec.model_opponent, ModelOpponent)
         opponent: ModelOpponent = spec.model_opponent
@@ -98,13 +99,15 @@ class FakeRooms:
             http_url="http://fake",
             transport=FakeTrainingServer().transport,
             seed=spec.seed,
-            termination_config=TerminationConfig.one_life(5),
+            game=ToyGame(),
+            termination_config=ToyEnd(max_steps=5),
             opponent=opponent,
         )
 
 
 def make_config(tmp_path: Path, **overrides: Any) -> OrchestratorConfig:
     values: dict[str, Any] = {
+        "game": TOY,
         "num_envs": NUM_ENVS,
         "total_timesteps": 3600,
         "checkpoint_dir": str(tmp_path / "checkpoints"),
@@ -196,7 +199,7 @@ class TestSelfPlayTrainer:
         assert [m.decision_ticks for m in models] == [12, 12]
         assert [m.decision_interval_ms for m in models] == [240, 240]
         roles = [role for role, _ in decision_steps]
-        assert roles.count("eval") == 3  # vs rule_based twice, vs the first once
+        assert roles.count("eval") == 3  # vs stationary twice, vs the first once
         assert {steps for _, steps in decision_steps} == {3}
 
     async def test_one_snapshot_for_several_multiples(self, tmp_path: Path) -> None:
@@ -215,42 +218,31 @@ class TestSelfPlayTrainer:
     async def test_opponents_come_from_the_growing_pool(self, tmp_path: Path) -> None:
         config = make_config(tmp_path)
         rooms = FakeRooms()
-        before_first: list[str | None] = []
+        before_first: list[str] = []
         async with SelfPlayTrainer(config, rooms) as trainer:
             on_snapshot(
                 trainer, lambda e: before_first or before_first.extend(rooms.drawn)
             )
             await trainer.train()
-        assert set(before_first) == {None}
-        assert set(rooms.drawn) == {None, "ppo_gen_000", "ppo_gen_001", "ppo_gen_002"}
+        assert set(before_first) == {"stationary"}
+        assert set(rooms.drawn) == {
+            "stationary",
+            "ppo_gen_000",
+            "ppo_gen_001",
+            "ppo_gen_002",
+        }
 
-    async def test_rule_based_share_plays_the_varied_bot(self, tmp_path: Path) -> None:
-        """From an empty registry, the opponent sends what the varied stage does."""
+    async def test_stationary_share_stands_still(self, tmp_path: Path) -> None:
+        """From an empty registry, the opponent sends nothing."""
         rooms = FakeRooms()
         async with SelfPlayTrainer(make_config(tmp_path, seed=5), rooms):
             pass
         [spec] = rooms.specs
-        assert spec.model_opponent is not None
-        state = GameState(
-            players={
-                "me": PlayerState.model_validate(
-                    player_state("me", x=600.0, shooting=True, shooting_start_time=0.0)
-                ),
-                "you": PlayerState.model_validate(player_state("you", x=450.0)),
-            }
-        )
-
-        def events(opponent: Opponent) -> list[Any]:
-            """Three episodes of 40 steps; the bot's draws show in its releases."""
-            sent = []
-            for _ in range(3):
-                opponent.reset([0])
-                sent += [opponent([state], ["me"], [80 * t]) for t in range(40)]
-            return sent
-
-        varied = events(make_opponent("rule_based_varied", 5))
-        assert events(spec.model_opponent) == varied
-        assert events(make_opponent("rule_based")) != varied
+        opponent = spec.model_opponent
+        assert opponent is not None
+        state = ToyState({"me": Walker(0.0), "you": Walker(10.0)})
+        opponent.reset([0])
+        assert [opponent([state], ["me"], [80 * t]) for t in range(40)] == [[[]]] * 40
 
     async def test_init_from_registry_model(
         self, tmp_path: Path, update_starts: list[UpdateStart]
@@ -335,7 +327,7 @@ class TestSelfPlayTrainer:
         assert len(snapshots) == 3
 
         rooms = FakeRooms()
-        drawn_before: list[str | None] = []
+        drawn_before: list[str] = []
         async with SelfPlayTrainer(config, rooms) as second:
             second.load_checkpoint(str(checkpoint))
             assert second.total_timesteps == stopped_at
@@ -350,7 +342,7 @@ class TestSelfPlayTrainer:
         assert metadata.generation == 3
         # The first update boundary at or after 4,000 steps.
         assert 4000 <= metadata.training_metrics.total_timesteps < 4400
-        assert set(drawn_before) == {None, *snapshots}
+        assert set(drawn_before) == {"stationary", *snapshots}
 
     @pytest.mark.parametrize("total", [1200, 1600])
     async def test_resume_takes_a_missed_snapshot(
@@ -553,8 +545,8 @@ class TestSelfPlayTrainer:
             trainer.metrics_logger = capture  # ty: ignore[invalid-assignment]
             await trainer.train()
         assert [s for s in capture.scalars if s[0].endswith("/wins")] == [
-            ("snapshot/vs_rule_based/wins", 2.0, 1200),
-            ("snapshot/vs_rule_based/wins", 2.0, 2000),
+            ("snapshot/vs_stationary/wins", 2.0, 1200),
+            ("snapshot/vs_stationary/wins", 2.0, 2000),
             ("snapshot/vs_previous/wins", 0.0, 2000),
         ]
 
@@ -574,14 +566,14 @@ class TestSelfPlayTrainer:
         assert rooms.specs == []
 
     async def test_snapshot_evaluations_recorded(self, tmp_path: Path) -> None:
-        """AC4.1: one result against rule_based and one against the last model."""
+        """AC4.1: one result against stationary and one against the last model."""
         config = make_config(tmp_path, total_timesteps=2000)
         rooms = FakeRooms()
         async with SelfPlayTrainer(config, rooms) as trainer:
             await trainer.train()
         metadata = ModelRegistry(config.registry_path).get_metadata("ppo_gen_001")
         assert [e.opponent for e in metadata.evaluations] == [
-            "rule_based",
+            "stationary",
             "ppo_gen_000",
         ]
         assert [(e.wins, e.losses, e.draws) for e in metadata.evaluations] == [
@@ -593,12 +585,12 @@ class TestSelfPlayTrainer:
             assert evaluation.win_rate == pytest.approx(win_rate)
             assert evaluation.win_rate_low <= win_rate < evaluation.win_rate_high
         assert metadata.opponent_model_id == "ppo_gen_000"
-        # The training metrics are the rule-based evaluation's.
+        # The training metrics are the evaluation's against the stationary opponent.
         assert metadata.training_metrics.win_rate == pytest.approx(2 / 3)
         assert metadata.training_metrics.kills_deaths_ratio == 2.0
         # The earlier model itself plays the second evaluation.
         evals = [s for s in rooms.specs if s.role == "eval"]
-        assert [s.opponent for s in evals] == ["rule_based"] * 2 + ["ppo_gen_000"]
+        assert [s.opponent for s in evals] == ["stationary"] * 2 + ["ppo_gen_000"]
         assert evals[1].model_opponent is None
         previous = evals[2].model_opponent
         assert isinstance(previous, ModelOpponent)
@@ -606,11 +598,11 @@ class TestSelfPlayTrainer:
         assert previous.model_id(0) == "ppo_gen_000"
 
     async def test_first_snapshot_has_no_previous(self, tmp_path: Path) -> None:
-        """AC4.2: into an empty registry, only the rule-based bot is played."""
+        """AC4.2: into an empty registry, only the stationary opponent is played."""
         config = make_config(tmp_path, total_timesteps=1200)
         metadata = await run(config)
         assert metadata is not None
-        assert [e.opponent for e in metadata.evaluations] == ["rule_based"]
+        assert [e.opponent for e in metadata.evaluations] == ["stationary"]
         assert metadata.opponent_model_id is None
 
     async def test_dashboard_reads_the_registry(self, tmp_path: Path) -> None:

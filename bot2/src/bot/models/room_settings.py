@@ -5,15 +5,16 @@ env plays `maps[i % len(maps)]` for the whole run, so 16 rooms on two maps have 
 on each.
 
 `map_type` names one map and means `map_types: [map_type]`; setting both is
-refused. With neither, the rooms play the `default` map.
+refused. With neither, the rooms play the `arena`.
 """
 
 from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-DEFAULT_MAP_TYPE: str = "default"
-"""The map of a run that names none."""
+DEFAULT_MAP_TYPE: str = "arena"
+"""The map of a run that names none: the quest's for training, one room with one enemy of
+each kind."""
 
 ROOM_SETTING_FIELDS: tuple[str, ...] = ("map_type", "map_types")
 """The fields of `RoomSettings`, which configs that embed them carry flat."""

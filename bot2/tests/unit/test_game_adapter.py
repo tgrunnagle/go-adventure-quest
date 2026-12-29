@@ -8,8 +8,8 @@ import pytest
 from gymnasium import spaces
 
 import bot
-from bot.adapter import GameAdapter
-from bot.game import GAME
+from bot.adapter import GameAdapter, require_player_learner
+from bot.game import DEFAULT_GAME, game_named
 from bot.gym.model_opponent import ModelOpponent
 from bot.gym.stepped_env import SteppedVecEnv
 from tests.unit.fake_training_server import FakeTrainingServer
@@ -76,11 +76,13 @@ def test_another_game_plays_in_the_stepped_env() -> None:
         "gym/stepped_env.py",
         "gym/model_opponent.py",
         "bots/neural_net_bot.py",
-        "training/lineups/vec_env.py",
+        "gym/opponents.py",
+        "config/ppo_config.py",
+        "service/bot_manager.py",
+        "service/websocket_bot.py",
         "training/registry/model_registry.py",
         "training/opponent_pool.py",
-        "training/imitation.py",
-        "training/imitation_labels.py",
+        "training/self_play.py",
     ],
 )
 def test_framework_knows_the_game_by_its_adapter_only(module: str) -> None:
@@ -94,7 +96,17 @@ def test_framework_knows_the_game_by_its_adapter_only(module: str) -> None:
     assert [name for name in imported if name.startswith("bot.game.")] == []
 
 
-def test_the_archery_is_the_game() -> None:
-    assert GAME.new_observer().observation_space().shape == (GAME.observation_size,)
-    held = GAME.controls_from_action([0] * len(GAME.action_dims))
-    assert held == GAME.no_controls()
+def test_default_game() -> None:
+    game = game_named(DEFAULT_GAME)
+    assert game.name == "quest"
+    assert game.new_observer().observation_space().shape == (game.observation_size,)
+    held = game.controls_from_action([0] * len(game.action_dims))
+    assert held == game.no_controls()
+
+
+@pytest.mark.parametrize("what", ["self_play", "A model opponent"])
+def test_learner_that_is_no_player_is_refused(what: str) -> None:
+    """AC2.3: a tool asks the adapter, whatever the game is called."""
+    require_player_learner(ToyGame(), what)
+    with pytest.raises(ValueError, match=f"{what} needs a game .*game: quest"):
+        require_player_learner(game_named("quest"), what)

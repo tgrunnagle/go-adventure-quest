@@ -742,13 +742,6 @@ class TestTerminationTracker:
 class TestImports:
     """Tests for module imports."""
 
-    def test_import_from_bot_gym(self) -> None:
-        """Test importing termination classes from bot.gym."""
-        from bot.gym import TerminationConfig, TerminationTracker
-
-        assert TerminationConfig is not None
-        assert TerminationTracker is not None
-
     def test_import_from_termination_module(self) -> None:
         """Test importing directly from termination module."""
         from bot.game.termination import TerminationConfig, TerminationTracker

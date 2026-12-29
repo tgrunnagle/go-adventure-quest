@@ -1,7 +1,6 @@
 """A learning-rate schedule that a test can recognise in a loaded model.
 
-A model pickles its schedule by reference to this module, as a lineup trainer's
-model pickles the trainer's own schedule, so a test that blocks this module can
+A model pickles its schedule by reference to this module, so a test that blocks this module can
 check whether loading a model needs the code its schedule came from.
 """
 

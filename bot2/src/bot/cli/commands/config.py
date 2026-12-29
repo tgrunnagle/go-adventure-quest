@@ -37,8 +37,8 @@ def validate(
     are within acceptable ranges.
 
     Examples:
-        uv run python -m bot.cli config validate config/training.yaml
-        uv run python -m bot.cli config validate config/training.yaml --verbose
+        uv run python -m bot.cli config validate config/quest.yaml
+        uv run python -m bot.cli config validate config/quest.yaml --verbose
     """
     # First, check if it's valid YAML
     try:
@@ -199,7 +199,7 @@ def generate(
         full: Extended training for production
 
     Examples:
-        uv run python -m bot.cli config generate config/training.yaml
+        uv run python -m bot.cli config generate config/my-run.yaml
         uv run python -m bot.cli config generate config/quick.yaml --preset quick
     """
     if output.exists() and not force:
@@ -257,8 +257,8 @@ def show(
     """Display a configuration file with syntax highlighting.
 
     Examples:
-        uv run python -m bot.cli config show config/training.yaml
-        uv run python -m bot.cli config show config/training.yaml --format json
+        uv run python -m bot.cli config show config/quest.yaml
+        uv run python -m bot.cli config show config/quest.yaml --format json
     """
     try:
         config = OrchestratorConfig.from_yaml(config_path)

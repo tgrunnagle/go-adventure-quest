@@ -1,10 +1,11 @@
-"""A fake game env that plays a scripted list of one-life episodes.
+"""A fake game env that plays a scripted list of one-life episodes, in the
+spaces of the toy game.
 
 Each scripted episode has a length and an outcome; rewards follow the default
 reward function (+1 on the killing step of a win, -1 on the dying step of a
 loss, -0.001 every step), and the episode's last step reports its return,
-length, kills, deaths, outcome, its cause and the agent's action counts in
-`info["episode"]`, as the stepped environment does. A trade is a loss. A draw is
+length, kills, deaths, outcome and damage in `info["episode"]`, as the stepped
+environment does. A draw is
 truncated at its length; a win or loss terminates. The script repeats once played
 through.
 """
@@ -16,8 +17,7 @@ import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
 
-from bot.game.controls import CONTROL_DIMS
-from bot.game.observation.egocentric import EgocentricObservationBuilder
+from tests.unit.toy_game import ToyGame, ToyObserver
 
 STEP_PENALTY = -0.001
 
@@ -26,12 +26,7 @@ STEP_PENALTY = -0.001
 class ScriptedEpisode:
     length: int
     outcome: str
-    cause: str = "arrow"
-    trade: bool = False
-    catches: int = 0
-    shots: int = 0
-    dashes: int = 0
-    arrow_pickups: int = 0
+    damage: int = 0
 
     @property
     def episode_return(self) -> float:
@@ -46,8 +41,8 @@ class ScriptedEpisodeEnv(gym.Env[np.ndarray, np.ndarray]):
 
     def __init__(self, script: list[ScriptedEpisode]) -> None:
         super().__init__()
-        self.observation_space = EgocentricObservationBuilder().observation_space()
-        self.action_space = spaces.MultiDiscrete(list(CONTROL_DIMS))
+        self.observation_space = ToyObserver().observation_space()
+        self.action_space = spaces.MultiDiscrete(list(ToyGame.action_dims))
         self.script = script
         self.resets = 0
         self.steps = 0
@@ -86,15 +81,10 @@ class ScriptedEpisodeEnv(gym.Env[np.ndarray, np.ndarray]):
             info["episode"] = {
                 "r": self._return,
                 "l": self._steps,
-                "kills": int(episode.outcome == "win" or episode.trade),
+                "kills": int(episode.outcome == "win"),
                 "deaths": int(episode.outcome == "loss"),
                 "outcome": episode.outcome,
-                "cause": None if episode.outcome == "draw" else episode.cause,
-                "trade": episode.trade,
-                "catches": episode.catches,
-                "shots": episode.shots,
-                "dashes": episode.dashes,
-                "arrow_pickups": episode.arrow_pickups,
+                "damage": episode.damage,
             }
         terminated = ended and episode.outcome != "draw"
         truncated = ended and episode.outcome == "draw"

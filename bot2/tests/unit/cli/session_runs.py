@@ -26,13 +26,6 @@ ROLLOUT = NUM_ENVS * N_STEPS
 
 CHILD_TIMEOUT_SECONDS = 60.0
 
-REMOVED_REWARD_OFF = {
-    "arrow_pickup_reward": 0.0,
-    "arrow_pickup_reward_limit": 1,
-    "arrow_pickup_reward_window_sec": 3.0,
-}
-"""What every run recorded before #506 has in its configuration."""
-
 
 def create_run(tracker: RunTracker, **overrides: object) -> TrainingRun:
     """Record a small pending run, with its registry beside the runs."""
@@ -77,10 +70,12 @@ class StepHookEnv(VecEnvWrapper):
 
 
 def fake_env_factory(before_step: Callable[[int], None] | None = None) -> EnvFactory:
-    """Fake envs; `before_step` is called in the training env only."""
+    """Fake envs of the config's game; `before_step` is called in the training env only."""
 
     def factory(config: OrchestratorConfig, spec: EnvSpec) -> VecEnv:
-        env: VecEnv = DummyVecEnv([FakeGameEnv for _ in range(spec.num_envs)])
+        env: VecEnv = DummyVecEnv(
+            [partial(FakeGameEnv, game=config.adapter)] * spec.num_envs
+        )
         if spec.role == "train" and before_step is not None:
             env = StepHookEnv(env, before_step)
         return env

@@ -41,14 +41,11 @@ one of another game than the caller needs ModelGameMismatchError.
 
 from bot.training.registry.code_version import checkout_commit
 from bot.training.registry.model_metadata import (
-    Difficulty,
-    EnemyPlayCounts,
     ModelFormat,
     ModelMetadata,
     NetworkArchitecture,
     OpponentEvaluation,
     PlayCounts,
-    RecipeVersion,
     TrainingMetrics,
 )
 from bot.training.registry.model_registry import (
@@ -70,12 +67,9 @@ __all__ = [
     "TrainingMetrics",
     "ModelMetadata",
     "ModelFormat",
-    "Difficulty",
     "NetworkArchitecture",
     "OpponentEvaluation",
     "PlayCounts",
-    "EnemyPlayCounts",
-    "RecipeVersion",
     # Storage
     "StorageBackend",
     "RegistryIndex",
