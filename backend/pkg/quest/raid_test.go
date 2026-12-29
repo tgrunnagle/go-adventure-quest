@@ -104,6 +104,29 @@ func TestMarauder_SideInAWall_ComesFromAnotherOne(t *testing.T) {
 	}
 }
 
+// One that cannot get to its side of a hero attacks from where it is, after 3.5 s near the hero.
+func TestMarauder_KeptFromItsSide_AttacksAfterItsPatience(t *testing.T) {
+	t.Parallel()
+	room, _, enemies := raiders(t, place{600, 400}, place{500, 400}, place{700, 400})
+	enemy := enemies[0]
+	room.run(2 * tick)
+	if !enemy.brain.hasSide {
+		t.Fatal("it has no side")
+	}
+	for near := 2 * tick; enemy.swing == ""; near += tick {
+		if near > patience+5*tick {
+			t.Fatalf("it has not attacked after %v", near)
+		}
+		// Within its reach, and always as far from its side
+		at := enemy.brain.side + 2
+		room.put(enemy, 600+40*math.Cos(at), 400+40*math.Sin(at))
+		room.run(tick)
+		if enemy.swing != "" && near < patience-2*tick {
+			t.Fatalf("it attacks after %v, want not before %v", near, patience)
+		}
+	}
+}
+
 // AC3.3
 func TestMarauder_MovingHero_StillAttacks(t *testing.T) {
 	t.Parallel()

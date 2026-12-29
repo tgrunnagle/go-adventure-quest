@@ -5,14 +5,16 @@ import {
 
 // The marauder, which only ever follows its script, on the map that has it: one screen with long walls, where
 // the start is at the bottom left, the skeleton behind a wall above it, and a marauder at the bottom right,
-// behind a wall that ends 60 px above the lower edge
+// behind a wall with a foot to the left, 60 px above the lower edge
 const RUINS_MAP = 'ruins';
 const SKELETON = 'enemy-6-6';
 const MARAUDER = 'enemy-33-23';
 const OTHER_MARAUDER = 'enemy-33-6';
-// The upright wall between the start and the marauder, with room below it
-const WALL = { left: 380, right: 420, bottom: 520 };
-const BELOW_WALL_Y = 552;
+// The foot of the upright wall between the start and the marauder. It goes to the left, with room below it,
+// and in the corner above it a hero is out of sight from below and from the left end of the foot
+const FOOT = { left: 220, top: 480, bottom: 520 };
+const BELOW_FOOT_Y = 550;
+const CORNER = { x: 330, y: 430 };
 
 // Ways through open ground, where only the enemy at the end sees the hero
 const WAY_TO_SKELETON = [{ x: 50, y: 470 }, { x: 50, y: 200 }];
@@ -60,22 +62,30 @@ test('AC2.1: a marauder comes around a wall to a hero that hides behind it, and 
   const engaged = await noteEnemies(alice, 'eng');
   await goUntil(alice, 'Alice', WAY_TO_MARAUDER, async () => (await enemyOf(alice, MARAUDER)).eng);
 
-  await walkTo(alice, 'Alice', 'y', BELOW_WALL_Y - 2);
-  await walkTo(alice, 'Alice', 'x', WALL.left - 30);
-  await walkTo(alice, 'Alice', 'y', 440);
+  // It follows her below the wall. There she lets it come nearer, or it would forget her on the long way
+  await walkTo(alice, 'Alice', 'y', BELOW_FOOT_Y);
+  await walkTo(alice, 'Alice', 'x', FOOT.left - 24);
+  await expect.poll(async () => {
+    const [hero, marauder] = [await heroOf(alice, 'Alice'), await enemyOf(alice, MARAUDER)];
+    return Math.hypot(marauder.x - hero.x, marauder.y - hero.y);
+  }, { intervals: [30] }).toBeLessThan(200);
+  // Two turns, so it does not see her from where it last saw her: going there is not enough
+  await walkTo(alice, 'Alice', 'y', CORNER.y);
+  await walkTo(alice, 'Alice', 'x', CORNER.x);
   await expect.poll(async () => {
     const { dx, dy } = await heroOf(alice, 'Alice');
     return [dx, dy];
   }).toEqual([0, 0]);
   const hidden = await heroOf(alice, 'Alice');
-  expect(hidden.x).toBeLessThan(WALL.left);
-  expect(hidden.y).toBeLessThan(WALL.bottom);
+  expect(hidden.x).toBeGreaterThan(FOOT.left + 100);
+  expect(hidden.y).toBeLessThan(FOOT.top);
+  expect(hidden.h).toBe(hidden.mh);
 
   await expect.poll(async () => (await heroOf(alice, 'Alice')).h, { timeout: 10_000 }).toBeLessThan(hidden.h);
   const [struck, marauder] = [await heroOf(alice, 'Alice'), await enemyOf(alice, MARAUDER)];
   expect([struck.x, struck.y]).toEqual([hidden.x, hidden.y]);
   // It is on her side of the wall, and nobody else has come
-  expect(marauder.x).toBeLessThan(WALL.right);
+  expect(marauder.y).toBeLessThan(FOOT.top);
   expect(await engaged()).toEqual([MARAUDER]);
 });
 

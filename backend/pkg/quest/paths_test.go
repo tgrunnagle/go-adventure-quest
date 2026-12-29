@@ -197,6 +197,35 @@ func TestMarauder_NoWay_StandsStill(t *testing.T) {
 	}
 }
 
+// A search covers 600 px around the home of the enemy, and not a way that leads farther.
+func TestPath_FarWay_IsNotTaken(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		// The wall between the two is open below this row, and has a gap of 20 px where they see each other
+		lastRow int
+		goes    bool
+	}{
+		{44, true},  // The way leads past y = 900, 490 px below
+		{53, false}, // Past y = 1080, 670 px below
+	} {
+		rows := empty(60, 60)
+		for y := 0; y <= tt.lastRow; y++ {
+			if y != 20 {
+				rows = with(rows, 22, y, 'B')
+			}
+		}
+		home := place{400, 410}
+		room, enemy, hero := raider(t, rows, home, place{560, 410})
+		room.run(2 * time.Second)
+		if enemy.brain.target != hero {
+			t.Fatalf("open below row %d: it does not see the hero", tt.lastRow)
+		}
+		if goes := enemy.distanceTo(home.x, home.y) > 100; goes != tt.goes || (!goes && enemy.distanceTo(home.x, home.y) != 0) {
+			t.Errorf("open below row %d: it is at (%v, %v), want on its way: %v", tt.lastRow, enemy.x, enemy.y, tt.goes)
+		}
+	}
+}
+
 // besieged returns a room with 15 marauders that all see a hero and have no room to go straight to it. It
 // stands among rocks with gaps of 20 px between them, all around or, if isOpen, with a wide one on one side.
 func besieged(t testing.TB, isOpen bool) (*testRoom, *Actor) {
