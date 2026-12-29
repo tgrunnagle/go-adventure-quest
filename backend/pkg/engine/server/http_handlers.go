@@ -1055,7 +1055,7 @@ func (s *Server) HandleResetGame(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Validate room password if provided
-		if req.RoomPassword != "" && room.Password != strings.ToUpper(req.RoomPassword) {
+		if req.RoomPassword != "" && !room.isPassword(req.RoomPassword) {
 			s.reportDenied(s.limits.clientOf(r), deniedReset, deniedWrongPassword, room)
 			w.WriteHeader(http.StatusForbidden)
 			writeJSON(w, ResetGameHTTPResponse{

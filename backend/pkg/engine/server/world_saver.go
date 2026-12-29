@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"math"
 	"sync"
 	"time"
 
@@ -77,6 +78,12 @@ func (w *worldSaver) put(code string, write worldWrite) {
 	case w.added <- struct{}{}:
 	default:
 	}
+}
+
+// delete deletes a world, also one that the database may have without the server knowing, or may still get. No
+// revision is newer than the one of the delete, so no other write of the world follows it.
+func (w *worldSaver) delete(code string) {
+	w.put(code, worldWrite{revision: math.MaxInt64})
 }
 
 // run writes what waits, until the saver stops or another server has the database.

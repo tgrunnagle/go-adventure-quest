@@ -48,10 +48,14 @@ var (
 // cannotOpenError is the error of a world that this server does not know how to open. The world stays as it
 // is.
 type cannotOpenError struct {
+	// reason is only for who knows the password, and otherwise empty
 	reason string
 }
 
 func (e *cannotOpenError) Error() string {
+	if e.reason == "" {
+		return "This world cannot be opened"
+	}
 	return "This world cannot be opened: " + e.reason
 }
 
@@ -98,12 +102,22 @@ func (s *Server) Shutdown(ctx context.Context) bool {
 	if s.worlds == nil {
 		return true
 	}
-	for _, room := range s.roomManager.stopOpening() {
+	rooms, openings := s.roomManager.stopOpening()
+	for _, room := range rooms {
 		if room.world != nil {
 			room.close(nil)
 		}
 	}
-	saved := s.worlds.flush(ctx, "")
+	// A create that is under way still has to delete the world that it has saved
+	allEnded := true
+	for _, opening := range openings {
+		select {
+		case <-opening.done:
+		case <-ctx.Done():
+			allEnded = false
+		}
+	}
+	saved := s.worlds.flush(ctx, "") && allEnded
 	s.worlds.stop()
 	return saved
 }
@@ -144,8 +158,8 @@ func (s *Server) createWorld(room *GameRoom, mapType game_maps.MapType, scripted
 	if err != nil || !saved {
 		if err != nil {
 			s.worlds.noteFailure(err)
-			// The write may have been done, or may still arrive. No revision of the world is newer than this one
-			s.worlds.put(code, worldWrite{revision: math.MaxInt64})
+			// The write may have been done, or may still arrive
+			s.worlds.delete(code)
 		}
 		// The code stays taken, as the database may have it
 		s.roomManager.addWorldCodes(code)
@@ -154,7 +168,9 @@ func (s *Server) createWorld(room *GameRoom, mapType game_maps.MapType, scripted
 	}
 	s.roomManager.addWorldCodes(code)
 	if err := s.openRoom(room, onAdd); err != nil {
-		s.worlds.put(code, worldWrite{revision: math.MaxInt64})
+		// In this order, as Shutdown waits for the opening before it writes what waits
+		s.worlds.delete(code)
+		s.roomManager.dropOpening(code, err)
 		return err
 	}
 	return nil
@@ -171,7 +187,8 @@ func (s *Server) reserveFreeCode(creator netip.Prefix) (string, error) {
 	return "", errNoFreeRoomCode
 }
 
-// openRoom adds the room of a world in the place that was kept for it, and starts its tick loop.
+// openRoom adds the room of a world in the place that was kept for it, and starts its tick loop. After an error
+// dropOpening must follow.
 func (s *Server) openRoom(room *GameRoom, onAdd func()) error {
 	// Before anyone can find the room, as the cleanup removes one without activity
 	s.serverLock.Lock()
@@ -239,12 +256,8 @@ func (s *Server) wakeWorld(ctx context.Context, code, password string, client ne
 		return nil, errRoomNotFound
 	}
 	// Checked before a place is kept, which would refuse others theirs
-	saved, _, err := s.loadWorld(ctx, code)
-	if err != nil {
+	if _, _, err := s.loadWorld(ctx, code, password); err != nil {
 		return nil, err
-	}
-	if saved.Password != strings.ToUpper(password) {
-		return nil, errWrongRoomPassword
 	}
 
 	waking, isMine, err := s.roomManager.startWaking(code, client, s.maxRooms())
@@ -259,12 +272,13 @@ func (s *Server) wakeWorld(ctx context.Context, code, password string, client ne
 			return nil, errDatabaseUnavailable
 		}
 	}
-	room, err := s.buildWorld(ctx, code, client)
+	room, err := s.buildWorld(ctx, code, password, client)
 	if err != nil {
 		s.roomManager.dropOpening(code, err)
 		return nil, err
 	}
 	if err := s.openRoom(room, func() { s.siem.roomCreated(room, string(room.world.mapType)) }); err != nil {
+		s.roomManager.dropOpening(code, err)
 		return nil, err
 	}
 	log.Printf("A world woke as game room %s", room.ID)
@@ -272,9 +286,9 @@ func (s *Server) wakeWorld(ctx context.Context, code, password string, client ne
 }
 
 // buildWorld makes the room of a world that is asleep, and that nobody else can wake meanwhile.
-func (s *Server) buildWorld(ctx context.Context, code string, client netip.Prefix) (*GameRoom, error) {
+func (s *Server) buildWorld(ctx context.Context, code, password string, client netip.Prefix) (*GameRoom, error) {
 	// Read again: the world may have been awake since the password was checked
-	saved, revision, err := s.loadWorld(ctx, code)
+	saved, revision, err := s.loadWorld(ctx, code, password)
 	if err != nil {
 		return nil, err
 	}
@@ -296,8 +310,10 @@ func (s *Server) buildWorld(ctx context.Context, code string, client netip.Prefi
 	return room, nil
 }
 
-// loadWorld reads a world from the store.
-func (s *Server) loadWorld(ctx context.Context, code string) (*worldDocument, int64, error) {
+// loadWorld reads a world from the store for a client that gives a password. Only with the right one does it say
+// why a world cannot be opened. Its errors are errRoomNotFound, errWrongRoomPassword, errDatabaseUnavailable
+// and a cannotOpenError.
+func (s *Server) loadWorld(ctx context.Context, code, password string) (*worldDocument, int64, error) {
 	document, revision, err := s.worlds.store.Load(ctx, code)
 	if err != nil {
 		s.worlds.noteFailure(err)
@@ -307,9 +323,18 @@ func (s *Server) loadWorld(ctx context.Context, code string) (*worldDocument, in
 		return nil, 0, errRoomNotFound
 	}
 	var format struct {
-		Version int `json:"version"`
+		Version  int    `json:"version"`
+		Password string `json:"password"`
 	}
-	if json.Unmarshal(document, &format) != nil || format.Version != worldVersion {
+	if err := json.Unmarshal(document, &format); err != nil || format.Password == "" {
+		// Such as in a format that has it elsewhere
+		log.Printf("A world cannot be opened: no password can be read in its document of format %d", format.Version)
+		return nil, 0, &cannotOpenError{}
+	}
+	if !passwordMatches(format.Password, password) {
+		return nil, 0, errWrongRoomPassword
+	}
+	if format.Version != worldVersion {
 		return nil, 0, &cannotOpenError{fmt.Sprintf("it is saved in the unknown format %d", format.Version)}
 	}
 	var saved worldDocument

@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -270,14 +271,15 @@ func TestWorld_KeepsWhoPlaysItsEnemies(t *testing.T) {
 	}
 }
 
-// AC1.3: however joins and the cleanup meet, a world has at most one room, everybody who was let in is in it,
-// and a removed room saves nothing. no e2e because it is a race.
+// AC1.3: however joins and the cleanup meet, a world has at most one room, and everybody who was let in is in it.
+// That a removed room saves nothing is in TestWorld_RemovedRoom_SavesNothing. no e2e because it is a race.
 func TestWorld_WakesOnce(t *testing.T) {
 	t.Parallel()
 	const rounds, joins = 40, 10
 	wt := startWorldServer(t, newWorldGame("yard"), storetest.NewDatabase(t))
 	created, room := wt.create(worldRequest)
-	woken := 0
+	// wokenInRace counts the rounds in which the cleanup removed the room before anybody joined
+	wokenInRace := 0
 	for round := range rounds {
 		// Asleep, or just left by everybody, so that the cleanup removes the room while they join
 		if round%2 == 0 {
@@ -300,6 +302,8 @@ func TestWorld_WakesOnce(t *testing.T) {
 				}
 			}
 		}()
+		// How long the cleanup is ahead differs, so that each of the two is first now and then
+		time.Sleep(time.Duration(round%8) * time.Millisecond)
 		var answers [joins]*httptest.ResponseRecorder
 		runConcurrently(joins, func(i int) {
 			time.Sleep(time.Duration(i%3) * time.Millisecond)
@@ -322,28 +326,61 @@ func TestWorld_WakesOnce(t *testing.T) {
 		if room == before {
 			continue
 		}
-		woken++
-		// The removed room neither changes nor saves
-		saved := wt.document(created.RoomCode)
-		before.simLock.Lock()
-		revision := before.world.revision
-		before.simLock.Unlock()
+		if round%2 == 1 {
+			wokenInRace++
+		}
 		if err := before.AddPlayer("late", &ConnectedPlayer{ID: "late", Name: "late"}); err == nil {
 			t.Fatal("a removed room let somebody in")
 		}
-		applyEvent(before, actionEvent(t, before, "late", types.Action{Type: "pickup"}))
-		applyEvent(before, roomTick(before))
-		before.simLock.Lock()
-		if before.world.revision != revision {
-			t.Errorf("round %d: the removed room made another document", round)
-		}
-		before.simLock.Unlock()
-		if got := wt.document(created.RoomCode); got != saved {
-			t.Errorf("round %d: after a tick of the removed room the database has %s, want %s", round, got, saved)
-		}
 	}
-	if woken < rounds/2 {
-		t.Errorf("the world woke %d times in %d rounds, which is too few to show anything", woken, rounds)
+	t.Logf("the cleanup was first in %d of %d rounds", wokenInRace, rounds/2)
+	if wokenInRace == 0 {
+		t.Error("the cleanup never removed the room before the joins, which shows nothing about their race")
+	}
+}
+
+// AC1.3: what still happens in a removed room, with a hero that could change it, does not reach the world, which
+// has woken in another room. no e2e because it is a race.
+func TestWorld_RemovedRoom_SavesNothing(t *testing.T) {
+	t.Parallel()
+	wt := startWorldServer(t, newWorldGame("yard"), storetest.NewDatabase(t))
+	created, removed := wt.create(worldRequest)
+	revision := func() int64 {
+		removed.simLock.Lock()
+		defer removed.simLock.Unlock()
+		return removed.world.revision
+	}
+	act := func(action types.Action) {
+		applyEvent(removed, actionEvent(t, removed, created.PlayerID, action))
+		applyEvent(removed, roomTick(removed))
+	}
+	first := revision()
+	act(types.Action{Type: "pickup"})
+	if owner := storedState(t, removed, worldSword, quest.StateOwner); owner != created.PlayerID || revision() == first {
+		t.Fatalf("the longsword is of %q in revision %d, want ann's in a new revision", owner, revision())
+	}
+	last, saved := removed.saveLast()
+	if !saved || !removed.close(nil) {
+		t.Fatal("the room was not saved and closed")
+	}
+	wt.server.roomManager.RemoveGameRoom(removed.ID)
+	if _, woken := wt.wakes(created, "ann"); woken == removed {
+		t.Fatal("the world is still in the removed room")
+	}
+	document := wt.document(created.RoomCode)
+
+	act(types.Action{Type: "drop", Target: worldSword})
+	if got := revision(); got != last {
+		t.Errorf("the removed room made revision %d, want still %d", got, last)
+	}
+	if owner := storedState(t, removed, worldSword, quest.StateOwner); owner != created.PlayerID {
+		t.Errorf("in the removed room the longsword is of %q, want still ann", owner)
+	}
+	if !wt.server.worlds.flush(t.Context(), created.RoomCode) {
+		t.Fatal("the world was not written")
+	}
+	if got := wt.document(created.RoomCode); got != document {
+		t.Errorf("after a drop in the removed room the database has %s, want %s", got, document)
 	}
 }
 
@@ -449,6 +486,17 @@ func TestWorld_CannotOpen_StaysSaved(t *testing.T) {
 	replace(`"kind":"wand"`, `"kind":"bow"`)
 	replace(`{"version":1,"name"`, `{"version":2,"name"`)
 	refused(wt, "it is saved in the unknown format 2")
+	// The reason is only for who knows the password
+	wrong := created
+	wrong.RoomPassword = "WRONG"
+	assertRefused(t, wt.joinAs(wrong, "ann", false), http.StatusForbidden, errWrongRoomPassword.Error())
+	replace(`"password":`, `"secret":`)
+	for _, password := range []string{created.RoomPassword, "WRONG"} {
+		unreadable := created
+		unreadable.RoomPassword = password
+		assertRefused(t, wt.joinAs(unreadable, "ann", false), http.StatusConflict, "This world cannot be opened")
+	}
+	replace(`"secret":`, `"password":`)
 	replace(`{"version":2,"name"`, `{"version":1,"name"`)
 
 	if got := wt.document(created.RoomCode); got != saved {
@@ -692,5 +740,54 @@ func TestWorld_Shutdown_SavesEverything(t *testing.T) {
 	assertStatus(t, rr, http.StatusServiceUnavailable)
 	if ids := wt.server.roomManager.GetGameRoomIDs(); len(ids) != len(created) || slices.Contains(ids, "") {
 		t.Errorf("%d rooms, want no new one after the shutdown", len(ids))
+	}
+}
+
+// slowStore holds a Save back until the test releases it.
+type slowStore struct {
+	engine.WorldStore
+	entered, release chan struct{}
+	once             sync.Once
+}
+
+func (s *slowStore) Save(ctx context.Context, code string, revision int64, document []byte) (bool, error) {
+	s.once.Do(func() {
+		close(s.entered)
+		<-s.release
+	})
+	return s.WorldStore.Save(ctx, code, revision, document)
+}
+
+// A create that is under way at a shutdown is refused, and its world, which was just saved, is deleted.
+func TestWorld_Shutdown_DuringACreate(t *testing.T) {
+	t.Parallel()
+	worlds, err := store.Open(t.Context(), storetest.NewDatabase(t), store.OpenTimeout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(worlds.Close)
+	slow := &slowStore{WorldStore: worlds, entered: make(chan struct{}), release: make(chan struct{})}
+	st := newGameSIEMTest(t, newWorldGame("yard"), WithWorldStore(slow))
+	drawCodes(st.server, "LATE")
+	answered := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		answered <- doJSON(t, st.server.HandleCreateGame, http.MethodPost, "/api/createGame", worldRequest, nil)
+	}()
+	<-slow.entered
+	ended := make(chan bool, 1)
+	go func() { ended <- st.server.Shutdown(t.Context()) }()
+	select {
+	case <-ended:
+		t.Error("the shutdown did not wait for the create")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(slow.release)
+	assertStatus(t, <-answered, http.StatusServiceUnavailable)
+	if !t.Failed() && !<-ended {
+		t.Error("the shutdown did not write everything")
+	}
+	document, _, err := worlds.Load(t.Context(), "LATE")
+	if err != nil || document != nil {
+		t.Errorf("the refused create left the world %s, %v", document, err)
 	}
 }

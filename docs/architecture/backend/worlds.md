@@ -55,7 +55,7 @@ reaches the database late, does no harm.
 
 A server that is killed loses what was not yet written: with a database that answers, a small part of a second.
 On SIGTERM or Ctrl-C the server closes the rooms of all worlds and writes what waits, for at most 5 s
-(`Server.Shutdown()`).
+(`Server.Shutdown()`). It first waits for the creates that are under way, whose worlds are then deleted.
 
 ## A new world
 
@@ -78,7 +78,8 @@ the room stays, and the cleanup tries again a minute later. So while the databas
 
 A join looks for a room with the code first, and then for a world (`wakeWorld()`):
 
-1. It reads the world and checks the password. A wrong one gets 403, and the world stays asleep.
+1. It reads the world and checks the password. A wrong one gets 403, and the world stays asleep. Why a world cannot be opened
+   is only told with the right password. If the saved password cannot be read, the answer has no reason, and the log has it.
 2. It keeps a place for the room, which counts for the limits of 50 rooms and of 10 open rooms of the client. The client that wakes a
    world counts as the creator of its room.
 3. It reads the world again, as it may have been awake since, and makes a room with a new ID from it. The room has exactly the

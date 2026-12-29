@@ -813,7 +813,13 @@ func AddBotToGame(room *GameRoom, playerName string, roomPassword string) (*Conn
 
 // isPassword reports whether a password is that of the room, without regard to case.
 func (r *GameRoom) isPassword(password string) bool {
-	return r.Password == strings.ToUpper(password)
+	return passwordMatches(r.Password, password)
+}
+
+// passwordMatches reports whether a password that a client gives is want, that of a room or a world, without
+// regard to case.
+func passwordMatches(want, given string) bool {
+	return want == strings.ToUpper(given)
 }
 
 // joinWithPassword gives a new player its ID and token, and adds it to a room if the password

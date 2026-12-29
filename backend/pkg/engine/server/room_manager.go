@@ -114,7 +114,7 @@ func (s *RoomManager) hasWorldCode(code string) bool {
 }
 
 // reserve keeps a place for the room of a new world that a client makes. Its errors are those of
-// AddGameRoomBelowLimit. Without one, finishOpening or dropOpening must follow.
+// AddGameRoomBelowLimit. Without one, finishOpening must follow, or dropOpening if there is no room.
 func (s *RoomManager) reserve(code string, client netip.Prefix, maxRooms int) error {
 	s.roomLock.Lock()
 	defer s.roomLock.Unlock()
@@ -129,7 +129,7 @@ func (s *RoomManager) reserve(code string, client netip.Prefix, maxRooms int) er
 }
 
 // startWaking returns the opening of a world that is asleep, and whether it is the caller's: then nobody else
-// has begun one, and finishOpening or dropOpening must follow. For a world that is awake it returns an
+// has begun one, and the same must follow as after reserve. For a world that is awake it returns an
 // opening that has ended with its room. Its errors are errTooManyRooms and errTooManyOpenRooms.
 func (s *RoomManager) startWaking(code string, client netip.Prefix, maxRooms int) (waking *opening, isMine bool, err error) {
 	s.roomLock.Lock()
@@ -151,13 +151,12 @@ func (s *RoomManager) startWaking(code string, client netip.Prefix, maxRooms int
 }
 
 // finishOpening adds a room in the place that was kept for its code. onAdd is that of AddGameRoomBelowLimit.
-// While the server stops it adds nothing and returns errServerStopping.
+// While the server stops it adds nothing and returns errServerStopping, and dropOpening must follow.
 func (s *RoomManager) finishOpening(room *GameRoom, onAdd func()) error {
 	s.roomLock.Lock()
 	defer s.roomLock.Unlock()
 	select {
 	case <-s.stopping:
-		s.endOpeningLocked(room.RoomCode, nil, errServerStopping)
 		return errServerStopping
 	default:
 	}
@@ -182,13 +181,13 @@ func (s *RoomManager) endOpeningLocked(code string, room *GameRoom, err error) {
 	delete(s.openings, code)
 }
 
-// stopOpening makes every opening end without a room from now on, and returns the rooms that there are. It
-// may be called once.
-func (s *RoomManager) stopOpening() []*GameRoom {
+// stopOpening makes every opening end without a room from now on, and returns the rooms that there are and
+// the openings that are under way. It may be called once.
+func (s *RoomManager) stopOpening() ([]*GameRoom, []*opening) {
 	s.roomLock.Lock()
 	defer s.roomLock.Unlock()
 	close(s.stopping)
-	return slices.Collect(maps.Values(s.gameRooms))
+	return slices.Collect(maps.Values(s.gameRooms)), slices.Collect(maps.Values(s.openings))
 }
 
 // HasMaxOpenRooms reports whether MaxOpenRoomsPerClient rooms that client created exist. It never

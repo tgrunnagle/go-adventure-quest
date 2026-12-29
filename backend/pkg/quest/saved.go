@@ -86,34 +86,56 @@ func (r *rules) Save() (json.RawMessage, error) {
 // Load replaces the items of the map by the saved ones, and keeps what heroes had for whoever plays under
 // their usernames.
 func (r *rules) Load(document json.RawMessage) error {
-	var state savedState
+	state, err := decodeState(document)
+	if err != nil {
+		return err
+	}
+	for _, item := range r.items {
+		r.room.RemoveObject(item.GetID())
+	}
+	r.items = nil
+	if err := r.loadItems(state.Items); err != nil {
+		return err
+	}
+	if err := r.loadHeroes(state.Heroes); err != nil {
+		return err
+	}
+	r.changed = false
+	return nil
+}
+
+// decodeState reads a saved state, if it is of a version that this server knows.
+func decodeState(document json.RawMessage) (*savedState, error) {
 	// The version comes first: another one may not even have the same fields
 	var format struct {
 		Version int `json:"version"`
 	}
 	if err := json.Unmarshal(document, &format); err != nil {
-		return errors.New("its items cannot be read")
+		return nil, errors.New("its items cannot be read")
 	}
 	if format.Version != savedVersion {
-		return fmt.Errorf("its items are saved in the unknown format %d", format.Version)
+		return nil, fmt.Errorf("its items are saved in the unknown format %d", format.Version)
 	}
+	var state savedState
 	if err := json.Unmarshal(document, &state); err != nil {
-		return errors.New("its items cannot be read")
+		return nil, errors.New("its items cannot be read")
 	}
+	return &state, nil
+}
 
-	for _, item := range r.items {
-		r.room.RemoveObject(item.GetID())
+// awayHero returns the hero that waits for whoever plays under a username, and makes it if there is none.
+func (r *rules) awayHero(username string) *Actor {
+	if r.away[username] == nil {
+		hero := newActor("", "", Hero, r.room.Clock())
+		hero.username = username
+		r.away[username] = hero
 	}
-	r.items = nil
-	away := func(username string) *Actor {
-		if r.away[username] == nil {
-			hero := newActor("", "", Hero, r.room.Clock())
-			hero.username = username
-			r.away[username] = hero
-		}
-		return r.away[username]
-	}
-	for _, saved := range state.Items {
+	return r.away[username]
+}
+
+// loadItems adds the saved items, on the ground or with their holders.
+func (r *rules) loadItems(items []savedItem) error {
+	for _, saved := range items {
 		i := slices.IndexFunc(itemWeapons, func(weapon *Weapon) bool { return weapon.ID == saved.Kind })
 		if i < 0 {
 			return fmt.Errorf("this server does not know its item %q", saved.Kind)
@@ -131,11 +153,16 @@ func (r *rules) Load(document json.RawMessage) error {
 			continue
 		}
 		// Nobody sees it until its hero is there (see putAway)
-		item.giveTo(away(*saved.Holder))
+		item.giveTo(r.awayHero(*saved.Holder))
 		item.changed = false
 	}
-	for username, saved := range state.Heroes {
-		hero := away(username)
+	return nil
+}
+
+// loadHeroes gives the heroes their checkpoints, and what they had in hand. The items must be loaded.
+func (r *rules) loadHeroes(heroes map[string]savedHero) error {
+	for username, saved := range heroes {
+		hero := r.awayHero(username)
 		if saved.Checkpoint != "" {
 			i := slices.IndexFunc(r.checkpoints, func(c *Checkpoint) bool { return c.GetID() == saved.Checkpoint })
 			if i < 0 {
@@ -149,6 +176,5 @@ func (r *rules) Load(document json.RawMessage) error {
 			}
 		}
 	}
-	r.changed = false
 	return nil
 }
