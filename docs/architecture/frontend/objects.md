@@ -82,6 +82,7 @@ shows its wind-up from the first moment:
 | `archer` | Bow | Points the bow where it will shoot and draws it, fully after `ACTOR_BOW_DRAW_SEC` (0.3 s) |
 | `brute` | Maul | Lowers its head (`bruteLow`) and holds the maul back, and stays so in the charge (`sw` is `strike`) |
 | `marauder` | Axe | Raises the axe to one side |
+| `hunter` | Bow of its own, violet as its hood | As the archer. Its bolts look like the archer's |
 
 **Weapons of heroes.** `WEAPONS` in [Weapons.js](../../../frontend/public/Weapons.js) has what the client
 knows of each weapon by its ID: the name, damage and attack set that the page shows, its sprite on the
