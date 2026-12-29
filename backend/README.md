@@ -38,6 +38,9 @@ task be:test
 
 # Run tests in short mode (faster)
 task be:test:short
+
+# Run the tests that need a database, which the task starts in Docker
+task be:test:db
 ```
 
 ### Running Checks
@@ -62,7 +65,7 @@ task be:vet         # Static analysis with go vet
 | `/api/createGame` | POST | Create new game room |
 | `/api/joinGame` | POST | Join existing room |
 | `/api/rooms/{id}/state` | GET | Get current game state |
-| `/api/rooms/{id}/reset` | POST | Reset game (training) |
+| `/api/rooms/{id}/reset` | POST | Reset game (training); 409 for a room whose world is saved |
 | `/api/rooms/{id}/stats` | GET | Get kill/death stats |
 | `/api/rooms/{id}/players/{pid}/action` | POST | Submit bot actions |
 | `/api/rooms/{id}/bots` | GET | List the room's bots, for any player or spectator of it; 409 in a game without [bot players](../docs/architecture/backend/bot-api.md#bot-players), as the quest is for now |
@@ -78,7 +81,8 @@ task be:vet         # Static analysis with go vet
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `TRAINING_STEP_API_ENABLED` | unset (off) | Set to `true` to allow stepped rooms (`stepped: true` on `/api/createGame`) and register `POST /api/training/step`. It also allows training rooms with a `tickMultiplier` above 1, and turns off the limit of 50 rooms. The limits of 256 stepped rooms and of 16 players and spectators in a room always apply. `createGame` is unauthenticated, so with the flag on anyone who can reach the port can create any number of rooms and step them; never set it on a publicly routed backend. See [docs/architecture/backend/training-step.md](../docs/architecture/backend/training-step.md#training-step-api). |
+| `DATABASE_URL` | unset (off) | URL of a Postgres database, such as `postgres://user@host:5432/name`, in which the server keeps its worlds. Without it a game ends with its room. The server makes the tables. It does not start if the database is not there within 30 s, was used by a newer version of the server, or `BACKEND_PEERS_HOST` is set too. The server that started last has the database, and one that had it before stops. See [docs/architecture/backend/worlds.md](../docs/architecture/backend/worlds.md). |
 | `BOT_SERVICE_URL` | `http://localhost:8080` | Bot Service that the bot and model endpoints forward to, and that the server asks to control the enemies of live rooms |
-| `BACKEND_PEERS_HOST` | unset (off) | DNS name that resolves to the address of every backend pod, this one included, each serving on port 4000. With it, a request for a room that another pod holds is passed on to that pod, so a game can be joined and played through any of them. The server then also listens on port 4002, where the pods copy from each other which pod owns which rooms. That port gives out every room code without authentication, so only the pods may reach it. See [docs/architecture/backend/concurrency.md](../docs/architecture/backend/concurrency.md#several-pods). |
+| `BACKEND_PEERS_HOST` | unset (off) | Not together with `DATABASE_URL`. DNS name that resolves to the address of every backend pod, this one included, each serving on port 4000. With it, a request for a room that another pod holds is passed on to that pod, so a game can be joined and played through any of them. The server then also listens on port 4002, where the pods copy from each other which pod owns which rooms. That port gives out every room code without authentication, so only the pods may reach it. See [docs/architecture/backend/concurrency.md](../docs/architecture/backend/concurrency.md#several-pods). |
 | `RATE_LIMIT_PROXY_HOPS` | unset (off) | Turns on the limits of how often one client (an IPv4 address or an IPv6 /64 network) creates games, joins games and causes denied access events, and of how many games it has open. The value says how to find the client: how many proxies between the internet and the server add the address they were called from to `X-Forwarded-For`. To count them, follow a request from the internet and count each proxy that adds an entry: not one that passes the header on as it is. `0` means that clients connect directly. Any value but `0` to `5` stops the server at the start. The server cannot detect a wrong count: with too few hops all players share the limits of a proxy, and with too many a client can choose its own address and has no limits. Set it before turning on SIEM events for a public server. See [docs/architecture/backend/siem-and-limits.md](../docs/architecture/backend/siem-and-limits.md#client-limits). |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | unset (off) | Base URL of an OTLP/HTTP receiver that gets the server's SIEM events, such as `http://localhost:4318`; the server posts them to `<base>/v1/logs`. Must be an absolute `http` or `https` URL; with an invalid value the server logs an error, without the value, and sends nothing. `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` has no effect. See [docs/architecture/backend/siem-and-limits.md](../docs/architecture/backend/siem-and-limits.md#siem-events). |

@@ -17,6 +17,7 @@ import (
 func (r *GameRoom) setSpectator(playerID string, isSpectator bool) bool {
 	r.simLock.Lock()
 	defer r.simLock.Unlock()
+	defer r.saveChangesLocked()
 
 	if r.closed || r.IsTrainingMode() || r.IsStepped() {
 		return false

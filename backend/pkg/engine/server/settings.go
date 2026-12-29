@@ -49,5 +49,8 @@ func (r *GameRoom) rename(playerID string, name string) (bool, error) {
 	}
 	changed := name != r.name
 	r.name = name
+	if changed && r.world != nil {
+		r.saveLocked()
+	}
 	return changed, nil
 }

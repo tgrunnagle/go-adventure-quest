@@ -7,10 +7,17 @@ import (
 	"github.com/google/uuid"
 )
 
-// GeneratePassword generates a random password for a game room
-func GeneratePassword() string {
+const (
+	// RoomPasswordLength is the length of the password of a room that ends with its game
+	RoomPasswordLength = 4
+	// WorldPasswordLength is that of a world, which lasts, so there is more time to guess it
+	WorldPasswordLength = 8
+)
+
+// GeneratePassword generates a random password for a game room, of a number of characters
+func GeneratePassword(length int) string {
 	const charset = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-	password := make([]byte, 4)
+	password := make([]byte, length)
 	for i := range password {
 		password[i] = charset[uint32(uuid.New().ID()&0xFF)%uint32(len(charset))]
 	}

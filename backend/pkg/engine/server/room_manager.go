@@ -2,7 +2,9 @@ package server
 
 import (
 	"errors"
+	"maps"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -23,7 +25,24 @@ type RoomManager struct {
 	steppedRooms int
 	// listVersion is the version of the last list that listRooms returned
 	listVersion int64
-	roomLock    sync.Mutex
+	// openings are the places kept for rooms of worlds that are being saved for the first time or that wake,
+	// by the code of the world. They count for the limits as rooms do
+	openings map[string]*opening
+	// worldCodes has the codes of all worlds, awake or asleep, which no other room gets
+	worldCodes map[string]bool
+	// stopping is closed when the server shuts down. No opening ends with a room from then on
+	stopping chan struct{}
+	roomLock sync.Mutex
+}
+
+// opening is the place that is kept for the room of a world.
+type opening struct {
+	// creator is the client that the room counts for
+	creator netip.Prefix
+	// done is closed when it has ended. Only then may others read room, or err if there is none
+	done chan struct{}
+	room *GameRoom
+	err  error
 }
 
 func NewRoomManager() *RoomManager {
@@ -31,33 +50,145 @@ func NewRoomManager() *RoomManager {
 		gameRooms: make(map[string]*GameRoom),
 		// So that the versions also rise when the server restarts
 		listVersion: time.Now().UnixNano(),
+		openings:    make(map[string]*opening),
+		worldCodes:  make(map[string]bool),
+		stopping:    make(chan struct{}),
 	}
 }
 
 // AddGameRoomBelowLimit adds a room. It returns errTooManyRooms if maxRooms rooms of its
 // kind, stepped or not, already exist, and errTooManyOpenRooms if the client that created it
 // has MaxOpenRoomsPerClient. Below the limits it returns errRoomCodeTaken if a room with the
-// same code exists. If the room is added, onAdd runs before anyone can find it. onAdd must not
+// same code or a world with it exists. If the room is added, onAdd runs before anyone can find it. onAdd must not
 // use the RoomManager.
 func (s *RoomManager) AddGameRoomBelowLimit(room *GameRoom, maxRooms int, onAdd func()) error {
 	s.roomLock.Lock()
 	defer s.roomLock.Unlock()
-	if s.hasMaxOpenRoomsLocked(room.creator) {
-		return errTooManyOpenRooms
+	if err := s.checkLimitsLocked(room.creator, room.IsStepped(), maxRooms); err != nil {
+		return err
 	}
-	existing := s.steppedRooms
-	if !room.IsStepped() {
-		existing = len(s.gameRooms) - s.steppedRooms
-	}
-	if existing >= maxRooms {
-		return errTooManyRooms
-	}
-	if _, taken := s.roomByCodeLocked(room.RoomCode); taken {
+	if s.isCodeTakenLocked(room.RoomCode) {
 		return errRoomCodeTaken
 	}
 	onAdd()
 	s.addLocked(room)
 	return nil
+}
+
+// checkLimitsLocked returns errTooManyOpenRooms or errTooManyRooms if a client cannot have another room,
+// stepped or not, of which there may be maxRooms. The caller must hold roomLock.
+func (s *RoomManager) checkLimitsLocked(client netip.Prefix, isStepped bool, maxRooms int) error {
+	if s.hasMaxOpenRoomsLocked(client) {
+		return errTooManyOpenRooms
+	}
+	existing := s.steppedRooms
+	if !isStepped {
+		existing = len(s.gameRooms) - s.steppedRooms + len(s.openings)
+	}
+	if existing >= maxRooms {
+		return errTooManyRooms
+	}
+	return nil
+}
+
+// isCodeTakenLocked reports whether a room, or a world, has a code. The caller must hold roomLock.
+func (s *RoomManager) isCodeTakenLocked(code string) bool {
+	_, hasRoom := s.roomByCodeLocked(code)
+	return hasRoom || s.openings[code] != nil || s.worldCodes[code]
+}
+
+// addWorldCodes keeps codes for the worlds that have them.
+func (s *RoomManager) addWorldCodes(codes ...string) {
+	s.roomLock.Lock()
+	defer s.roomLock.Unlock()
+	for _, code := range codes {
+		s.worldCodes[code] = true
+	}
+}
+
+// hasWorldCode reports whether a code is kept for a world.
+func (s *RoomManager) hasWorldCode(code string) bool {
+	s.roomLock.Lock()
+	defer s.roomLock.Unlock()
+	return s.worldCodes[code]
+}
+
+// reserve keeps a place for the room of a new world that a client makes. Its errors are those of
+// AddGameRoomBelowLimit. Without one, finishOpening or dropOpening must follow.
+func (s *RoomManager) reserve(code string, client netip.Prefix, maxRooms int) error {
+	s.roomLock.Lock()
+	defer s.roomLock.Unlock()
+	if err := s.checkLimitsLocked(client, false, maxRooms); err != nil {
+		return err
+	}
+	if s.isCodeTakenLocked(code) {
+		return errRoomCodeTaken
+	}
+	s.openings[code] = &opening{creator: client, done: make(chan struct{})}
+	return nil
+}
+
+// startWaking returns the opening of a world that is asleep, and whether it is the caller's: then nobody else
+// has begun one, and finishOpening or dropOpening must follow. For a world that is awake it returns an
+// opening that has ended with its room. Its errors are errTooManyRooms and errTooManyOpenRooms.
+func (s *RoomManager) startWaking(code string, client netip.Prefix, maxRooms int) (waking *opening, isMine bool, err error) {
+	s.roomLock.Lock()
+	defer s.roomLock.Unlock()
+	if underway := s.openings[code]; underway != nil {
+		return underway, false, nil
+	}
+	waking = &opening{creator: client, done: make(chan struct{})}
+	if room, isAwake := s.roomByCodeLocked(code); isAwake {
+		waking.room = room
+		close(waking.done)
+		return waking, false, nil
+	}
+	if err := s.checkLimitsLocked(client, false, maxRooms); err != nil {
+		return nil, false, err
+	}
+	s.openings[code] = waking
+	return waking, true, nil
+}
+
+// finishOpening adds a room in the place that was kept for its code. onAdd is that of AddGameRoomBelowLimit.
+// While the server stops it adds nothing and returns errServerStopping.
+func (s *RoomManager) finishOpening(room *GameRoom, onAdd func()) error {
+	s.roomLock.Lock()
+	defer s.roomLock.Unlock()
+	select {
+	case <-s.stopping:
+		s.endOpeningLocked(room.RoomCode, nil, errServerStopping)
+		return errServerStopping
+	default:
+	}
+	onAdd()
+	s.addLocked(room)
+	s.endOpeningLocked(room.RoomCode, room, nil)
+	return nil
+}
+
+// dropOpening gives up the place that was kept for a code, because of err.
+func (s *RoomManager) dropOpening(code string, err error) {
+	s.roomLock.Lock()
+	defer s.roomLock.Unlock()
+	s.endOpeningLocked(code, nil, err)
+}
+
+// endOpeningLocked ends an opening with a room or an error; the caller must hold roomLock.
+func (s *RoomManager) endOpeningLocked(code string, room *GameRoom, err error) {
+	ended := s.openings[code]
+	ended.room, ended.err = room, err
+	close(ended.done)
+	delete(s.openings, code)
+}
+
+// stopOpening makes every opening end without a room from now on, and returns the rooms that there are. It
+// may be called once.
+func (s *RoomManager) stopOpening() []*GameRoom {
+	s.roomLock.Lock()
+	defer s.roomLock.Unlock()
+	close(s.stopping)
+	return slices.Collect(maps.Values(s.gameRooms))
 }
 
 // HasMaxOpenRooms reports whether MaxOpenRoomsPerClient rooms that client created exist. It never
@@ -76,6 +207,11 @@ func (s *RoomManager) hasMaxOpenRoomsLocked(client netip.Prefix) bool {
 	open := 0
 	for _, room := range s.gameRooms {
 		if room.creator == client {
+			open++
+		}
+	}
+	for _, opening := range s.openings {
+		if opening.creator == client {
 			open++
 		}
 	}

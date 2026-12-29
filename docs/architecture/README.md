@@ -14,7 +14,8 @@ files went.
 ## Backend
 
 The Go game server in `backend/` is authoritative: it holds every room in memory, runs each room's
-physics in a tick loop (50 Hz by default), and sends state to clients over WebSocket. Players, the
+physics in a tick loop (50 Hz by default), and sends state to clients over WebSocket. With a database, a
+room that is not for training is the room of a world, which is saved and outlasts it. Players, the
 Bot Service's bots and, for the enemies of a live quest room, its enemy controller send inputs over
 WebSocket; training sends the inputs of every room of an
 environment over HTTP, in one training step request. A room has a game master who manages its
@@ -30,6 +31,8 @@ follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `
   interfaces, and when a room calls the rules
 - [Server, rooms and events](backend/rooms.md): `Server`, `GameRoom` lifecycle and tick loop,
   usernames and joining again, the event system, object management
+- [Worlds](backend/worlds.md): what is saved in Postgres and when, going to sleep and waking, one server for a
+  database
 - [Settings and the game master](backend/game-master.md)
 - [The quest](backend/quest.md): the top-down co-op game: heroes, enemies, attacks, bolts, checkpoints,
   and the scripts of the enemies, two of which find their way around walls
@@ -104,6 +107,8 @@ module's `initGame()`.
 | Change how a room ticks | [backend/rooms.md](backend/rooms.md) | `backend/pkg/engine/server/game_room.go` |
 | Change how people switch between playing and spectating | [backend/rooms.md](backend/rooms.md#role-switch), [frontend/react-app.md](frontend/react-app.md) | `backend/pkg/engine/server/role_switch.go`, `frontend/public/GameModule.js` |
 | Change what a name stands for, or how a player joins again | [backend/rooms.md](backend/rooms.md#usernames), [backend/items.md](backend/items.md#death-leaving-and-reset) | `backend/pkg/engine/server/username.go`, `AddPlayer()` in `game_room.go`, `backend/pkg/quest/item.go` |
+| Change what a world keeps, when it is saved, or how it wakes | [backend/worlds.md](backend/worlds.md) | `backend/pkg/engine/server/worlds.go`, `world_saver.go`, `backend/pkg/quest/saved.go` |
+| Change the tables or the SQL | [backend/worlds.md](backend/worlds.md#the-database) | `backend/pkg/store/store.go` |
 | Change room settings or the game master | [backend/game-master.md](backend/game-master.md) | `backend/pkg/engine/server/settings.go`, `settings_handlers.go`, `game_master.go` |
 | Change how actors move among walls | [backend/physics.md](backend/physics.md#movement-seen-from-above) | `backend/pkg/engine/movement/slide.go`, `backend/pkg/engine/grid/grid.go` |
 | Change the quest: heroes, enemies, attacks, checkpoints | [backend/quest.md](backend/quest.md) | `backend/pkg/quest/rules.go`, `actor.go`, `bolt.go`, `brain.go` |
@@ -115,7 +120,7 @@ module's `initGame()`.
 | Change blocks | [backend/blocks.md](backend/blocks.md) | `backend/pkg/engine/game_objects/block_game_object.go` |
 | Add or change a map | [backend/maps.md](backend/maps.md) | `backend/pkg/quest/maps/`, `backend/pkg/engine/game_maps/`, `bot2/src/bot/models/scenarios.py` |
 | Change locking or multi-pod routing | [backend/concurrency.md](backend/concurrency.md) | `backend/pkg/engine/server/server.go`, `peers.go`, `room_directory.go` |
-| Change a deployment (compose) | [backend/concurrency.md](backend/concurrency.md#several-pods), [bot/bots-and-service.md](bot/bots-and-service.md#bot-service-service) | `docker-compose.yaml`, `Taskfile.yml` |
+| Change a deployment (compose) | [backend/concurrency.md](backend/concurrency.md#several-pods), [backend/worlds.md](backend/worlds.md#the-database), [bot/bots-and-service.md](bot/bots-and-service.md#bot-service-service) | `docker-compose.yaml`, `Taskfile.yml` |
 | Change the training step API or stepped rooms | [backend/training-step.md](backend/training-step.md), [bot/gym.md](bot/gym.md) | `backend/pkg/engine/server/http_handlers.go`, `bot2/src/bot/gym/stepped_env.py` |
 | Add or change a SIEM event or a client limit | [backend/siem-and-limits.md](backend/siem-and-limits.md) | `backend/pkg/engine/server/siem_events.go`, `client_limits.go` |
 | Change what the training framework needs from a game | [bot/overview.md](bot/overview.md#the-game-adapter) | `bot2/src/bot/adapter.py`, `bot2/src/bot/game/__init__.py` |
@@ -143,6 +148,10 @@ Each term links to the section that defines it.
 - **Ruleset**: the rules of one room, which the game supplies and the engine calls
   ([the seam between the engine and the game](backend/ruleset.md)).
 - **Quest**: the game that the server plays ([the quest](backend/quest.md)).
+- **World**: a place with a code and a password that outlasts its rooms: it is saved, and whoever has the code
+  and the password opens it again ([worlds](backend/worlds.md)).
+- **Awake** and **asleep**: a world is awake while it has a room, and otherwise asleep, only in the database
+  ([worlds](backend/worlds.md)).
 - **Actor**, **hero** and **enemy**: whoever has health in the quest, played by a person or by a
   script ([actors](backend/quest.md#actors)).
 - **Faction**: the side of an actor; those of one side cannot harm each other

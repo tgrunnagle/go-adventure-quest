@@ -12,7 +12,7 @@
 > [`backend/pkg/engine/server/object_manager.go`](../../../backend/pkg/engine/server/object_manager.go)
 >
 > **Related**: [Server, rooms and events](rooms.md), [WebSocket protocol](websocket.md), [HTTP
-> API](http-api.md), [SIEM events and client limits](siem-and-limits.md)
+> API](http-api.md), [SIEM events and client limits](siem-and-limits.md), [Worlds](worlds.md)
 
 ## Concurrency Model
 
@@ -22,10 +22,11 @@
 | Room | `simLock` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | The room's simulation: one event, reset, join, leave or state read at a time. Also its name and every other field of `GameRoom` whose comment says `simLock` guards it, such as `updateSeq`, and the state of its [rules](ruleset.md#when-the-room-calls-the-rules), such as the stats. `IsSpectator` of a person in the room is written with both this lock and `LockObject` held, and read with either |
 | Room | `LockObject` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | Player list and the connections of its players, the number of the last list of spectators, episode and training start time, and the [game master](game-master.md#game-master) |
 | Room | both `simLock` and `LockObject` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | `closed`, whether the room is [about to be removed](rooms.md#closing-a-room): written with both held, read with either |
+| World saver | `worldSaver.lock` | [world_saver.go](../../../backend/pkg/engine/server/world_saver.go) | The documents of [worlds](worlds.md#saving) that wait to be written. Its holder takes no other lock and does not wait for the database, so a document is handed on under `simLock` |
 | Stepped room | `stepLock` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | One step at a time per stepped room |
 | Room random | `lockedRand.mu` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | Per-room random source (`*rand.Rand` is not concurrency-safe) |
 | Spectator throttling | `SpectatorThrottler.mu` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | The time of the last spectator update |
-| Room manager | `roomLock` | [room_manager.go](../../../backend/pkg/engine/server/room_manager.go) | The room registry (`gameRooms`) and the count of stepped rooms, so the room limits are checked in the same hold that adds a room. Also the version of the pod's [room list](#room-directory), so a higher version never has older rooms |
+| Room manager | `roomLock` | [room_manager.go](../../../backend/pkg/engine/server/room_manager.go) | The room registry (`gameRooms`) and the count of stepped rooms, so the room limits are checked in the same hold that adds a room. Also the version of the pod's [room list](#room-directory), so a higher version never has older rooms. And the codes of all worlds, and the places kept for rooms of worlds that are being made or woken (`openings`), which count for the limits |
 | Room directory | `roomDirectory.mu` | [room_directory.go](../../../backend/pkg/engine/server/room_directory.go) | The room lists of the other pods, and which addresses are the pod itself. Its holder takes no other lock and makes no network call |
 | Connection | `WriteMutex` | [server.go](../../../backend/pkg/engine/server/server.go) | Concurrent WebSocket writes |
 | GameObject | `Mutex` | [base_game_object.go](../../../backend/pkg/engine/game_objects/base_game_object.go) | State read/write |
@@ -75,8 +76,13 @@ in `connectionsByRoom` before it lets go, so `syncConnectedPlayersLocked` never 
 
 `serverLock` also comes before the RoomManager's `roomLock`, and `RemoveGameRoom` stops the room's tick loop
 and waits for it with `roomLock` held. The holder of `roomLock` takes no other lock but the SIEM queue's
-(`onAdd` of `AddGameRoomBelowLimit`). The cleanup takes `serverLock` only to look for the reason to remove a room
-and to forget it.
+(`onAdd` of `AddGameRoomBelowLimit` and `finishOpening`). The cleanup takes `serverLock` only to look for the
+reason to remove a room and to forget it, and not while it waits for the database or closes the room.
+
+**Worlds:** a change of what is saved, taking the document and handing it on are one hold of `simLock`, so the
+revisions of a world are in the order of its changes. No lock is held while the server waits for the database.
+A world wakes once however many join: the first keeps the place of its room under `roomLock` (`startWaking`),
+and the others wait for the room (`opening.done`).
 
 **Objects:** an object's `Mutex` guards each state value for readers without the simulation lock. The
 [rules](ruleset.md#when-the-room-calls-the-rules) run under `simLock` alone, and so do the fields of the
@@ -113,6 +119,8 @@ any of them. Implemented in [peers.go](../../../backend/pkg/engine/server/peers.
 would be a headless Service (this repository has no manifests yet). All peers serve on port 4000, and
 their room directories on port 4002. Without the variable, as under docker compose and in training,
 a server never looks beyond itself: it has no directory, runs no rounds and leaves port 4002 closed.
+A server with the variable cannot have a [database](worlds.md#one-server-for-a-database), and does not start with
+both.
 
 **Finding the owner:** a request for a room that the pod does not hold comes to `passOn` at the
 point where the answer would be "Room not found". All checks before that, such as of the method, the

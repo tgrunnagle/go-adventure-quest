@@ -9,7 +9,7 @@
 > [`backend/pkg/engine/server/object_manager.go`](../../../backend/pkg/engine/server/object_manager.go)
 >
 > **Related**: [Settings and the game master](game-master.md), [Concurrency model and several pods](concurrency.md),
-> [Training step API and training mode](training-step.md)
+> [Training step API and training mode](training-step.md), [Worlds](worlds.md)
 
 ## Server
 
@@ -37,9 +37,12 @@ Central coordinator managing WebSocket connections and game state broadcasting.
   - Activity is a message, a join, a connection, a disconnection or an action over HTTP of a person,
     a request of the game master, a reset of the room, or a training step. So a click or a movement
     key starts the time over, also for a spectator.
-  - The cleanup first closes a room (`close()`, see [Closing a room](#closing-a-room)).
+  - The cleanup first closes a room (`close()`, see [Closing a room](#closing-a-room)). The world of a
+    room is saved before, and goes to sleep (see [Worlds](worlds.md#going-to-sleep)).
   - Training and stepped rooms are inactive after 10 minutes, with a person connected or not, and are
     never removed for want of a connected person
+- `worldSaver.run()` and `runChecks()` - Only with a database: write the [worlds](worlds.md#saving), and look
+  every 5 s whether another server has the database
 - `runGameMasterChecks()` - Once a second, passes on the role of each [game
   master](game-master.md#game-master) that has had no connection for 30 s
 - `runEnemyControl()` - Once a second, asks the Bot Service to [control the
@@ -49,7 +52,8 @@ Central coordinator managing WebSocket connections and game state broadcasting.
 - `gameStateUpdateQueue` (chan, buffer 100) - Queues game state broadcasts
 - `spectatorUpdateQueue` (chan, buffer 100) - Queues spectator list broadcasts
 - `connectionsByRoom` (map[string]map[string]*Connection) - Room → Connection tracking
-- `roomManager` (*RoomManager) - All active game rooms
+- `roomManager` (*RoomManager) - All active game rooms, and the codes of all worlds
+- `worlds` (*worldSaver) - What waits to be saved, or nil without a database
 - `enemyControls` (map[string]*enemyControl) - Room → its enemy controller and control token
 
 ## GameRoom
@@ -87,13 +91,16 @@ the first free place in rings around the first spawn location of the map, or aro
 
 ### Closing a room
 
-`removeRoomIfIdle()` ([room_closing.go](../../../backend/pkg/engine/server/room_closing.go)) notes how many have
-joined or connected so far (`GameRoom.arrivals`), looks for the reason to remove a room, and closes the room only if
-nobody has come since. A join records its activity before it adds the player, so the cleanup notices it one way or the other.
+`removeInactiveRooms()` treats all rooms at the same time, and holds no lock for longer than one step of
+`removeRoomIfIdle()` ([room_closing.go](../../../backend/pkg/engine/server/room_closing.go)): it finds the reason to
+remove a room, saves its world if it has one, notes how many have joined or connected so far
+(`GameRoom.arrivals`), looks for the reason again, and closes the room only if nobody has come and nothing
+that is saved has changed since. A join records its activity before it adds the player, so the cleanup
+notices it one way or the other.
 
 A **closed room** (`GameRoom.closed`) ignores ticks and inputs, joins, leaves, rejoins, role switches, renames
 and resets until it is removed a moment later. A join that meets one waits for that (`GameRoom.gone`), and looks for the
-code again (`joinByCode()`), which is of no room any more.
+code again (`joinByCode()`): then the world wakes, or without one the code is of no room any more.
 
 ## Usernames
 
@@ -103,7 +110,8 @@ they differ only in case or in spaces around them (`username()` in
 Training rooms, stepped ones included, have no such rule.
 
 - **After a leave** or a switch to spectator, the [ruleset](ruleset.md) keeps what the name had. In the quest
-  that is its [items and checkpoint](items.md#death-leaving-and-reset). Who joins with the name gets it.
+  that is its [items and checkpoint](items.md#death-leaving-and-reset). Who joins with the name gets it. In a
+  [world](worlds.md) it lasts longer than the room.
 - **While it has a connection**, playing or spectating, a name cannot join again: 409, "\<name> is playing in
   this game".
 - **Without one**, its player is still in the room and can rejoin with its token. Whoever joins with the name

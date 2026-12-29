@@ -91,12 +91,13 @@ func (r *rules) applyItemAction(hero *Actor) {
 	case actionPickup:
 		if item := r.itemInReach(hero); item != nil {
 			item.giveTo(hero)
+			r.changed = true
 		}
 	case actionEquip:
-		if action.target == "" {
-			hero.equipped = nil
-		} else if item := r.heldItem(hero, action.target); item != nil {
+		item := r.heldItem(hero, action.target)
+		if item != hero.equipped && (item != nil || action.target == "") {
 			hero.equipped = item
+			r.changed = true
 		}
 	case actionDrop:
 		if item := r.heldItem(hero, action.target); item != nil {
@@ -104,6 +105,7 @@ func (r *rules) applyItemAction(hero *Actor) {
 				hero.equipped = nil
 			}
 			item.lie(hero.x, hero.y)
+			r.changed = true
 		}
 	}
 }
@@ -176,6 +178,7 @@ func (r *rules) giveBack(hero *Actor) {
 // dropAll puts everything that a hero holds on the ground where it is.
 func (r *rules) dropAll(hero *Actor) {
 	hero.equipped = nil
+	r.changed = true
 	for _, item := range r.items {
 		if item.holder == hero {
 			item.lie(hero.x, hero.y)

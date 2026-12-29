@@ -19,13 +19,14 @@ events, maps and rules. The game imports the engine, and no package of the engin
 every engine package to check it. Test files are exempt: those of `engine/server` play the quest
 where a test needs a whole game.
 
-They meet in three interfaces in [ruleset.go](../../../backend/pkg/engine/ruleset.go), whose comments
-are the contract:
+They meet in four interfaces in [ruleset.go](../../../backend/pkg/engine/ruleset.go) and
+[world.go](../../../backend/pkg/engine/world.go), whose comments are the contract:
 
 | Interface | Implemented by | What it is |
 |---|---|---|
 | `Game` | the game (`quest.Quest`) | Its name, whether it has [bot players](bot-api.md#bot-players), the maps, and `NewRuleset()`, which makes the rules of a new room. `main.go` passes it to `server.NewServer()`. A server runs one game |
 | `Ruleset` | the game (`rules`) | The rules of one room, with their state |
+| `SavedRuleset` | the game (`rules`), if its rooms can be saved | A `Ruleset` whose state can outlast its room, as a part of a [world](worlds.md) |
 | `Room` | the engine (`GameRoom`) | What the rules may use of the room: its options, clock, map, random source and objects |
 
 ## When the room calls the rules
@@ -44,6 +45,9 @@ are the contract:
 | `Stats()` | A step result or `/api/rooms/{id}/stats` is built. It goes out as `playerStats` |
 | `ViewArea()` | An update is built: which part of the map a player gets updates of (see [views](websocket.md#websocket-protocol)) |
 | `EpisodeOver()` | An update of a training room is built |
+| `Changed()` | After each tick, input, join, leave and role switch in the room of a world: whether what is saved has changed |
+| `Save()` | It has, or the world is made, renamed or about to sleep. It returns all of the state that is saved, which only the rules can read |
+| `Load()` | A world wakes, in a new room without players. With an error, such as for an item that the game no longer has, the world stays asleep |
 
 `ParseAction()` and `ReleaseInput()` are called without a lock, and so read nothing that changes.
 The room calls the others while it holds `simLock` (see [Concurrency](concurrency.md)), so the rules

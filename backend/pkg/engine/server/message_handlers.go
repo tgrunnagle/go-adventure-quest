@@ -268,6 +268,7 @@ func applyEventLocked(room *GameRoom, events ...*game_objects.GameEvent) *Handle
 	for _, raised := range result.Events {
 		room.rules.AfterEvent(raised)
 	}
+	room.saveChangesLocked()
 	return result
 }
 

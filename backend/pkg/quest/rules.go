@@ -42,6 +42,8 @@ type rules struct {
 	// sweep that are after each hero
 	paths   *paths
 	raiders map[*Actor][]*Actor
+	// changed is whether what Save returns has changed since it was last called
+	changed bool
 }
 
 func newRules(room engine.Room) *rules {
@@ -421,10 +423,15 @@ func (r *rules) returnToLife(a *Actor, now time.Time) {
 }
 
 func (r *rules) touchCheckpoint(hero *Actor) {
+	touched := hero.checkpoint
 	for _, checkpoint := range r.checkpoints {
 		if hero.distanceTo(checkpoint.x, checkpoint.y) <= CheckpointTouchPx {
-			hero.checkpoint = checkpoint
+			touched = checkpoint
 		}
+	}
+	if touched != hero.checkpoint {
+		hero.checkpoint = touched
+		r.changed = true
 	}
 }
 
@@ -502,6 +509,7 @@ func (r *rules) Reset() {
 		item.lie(item.homeX, item.homeY)
 	}
 	clear(r.away)
+	r.changed = true
 	r.raiders = nil
 	// Nobody is in the way of those placed before them
 	for _, a := range r.actors {

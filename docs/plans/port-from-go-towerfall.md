@@ -53,7 +53,7 @@ These shape the plan, because the source assumes short matches in one-screen are
 1. **The game rules live inside the room.** `GameRoom` holds match, lava, team and item state, and
    `GameRoom.Handle` calls about a dozen `Resolve*` functions in a fixed order. This is the main
    thing to split.
-2. **Nothing is persisted.** There is no database. A room is removed after 1 minute without a
+2. **Nothing is persisted** (solved since: [worlds](../architecture/backend/worlds.md)). There is no database. A room is removed after 1 minute without a
    connected person, and a player is a random token that belongs to one room.
 3. **Removed objects leak.** `GameObjectManager.removeLocked` leaves a `nil` entry that only a room
    reset clears. A persistent world never resets, so this must be fixed.
@@ -82,7 +82,7 @@ These shape the plan, because the source assumes short matches in one-screen are
 backend/pkg/engine/     rooms, tick loop, objects, events, clock, network, peers, limits, training step
 backend/pkg/engine/geo/
 backend/pkg/quest/      rules: actors, combat, enemies, items, progression, maps
-backend/pkg/store/      persistence (added with the persistence milestone)
+backend/pkg/store/      persistence
 bot2/src/bot/           training framework, game-independent
 bot2/src/bot/game/      controls, observation, reward, termination, scripted bot
 frontend/public/engine/ connection, input, camera, state, sprites, sounds
@@ -209,7 +209,7 @@ Ordered so that each builds on the one before.
 | --- | --- | --- |
 | A. Login | Sign-in for invited friends only | OpenID Connect (see below) |
 | B. Combat | Stamina, dodge with i-frames, parry, poise, light and heavy attacks, two weapons, one boss | Client-side prediction of own movement; playtests at 100 to 150 ms round trip |
-| C. Persistence | Characters, persistent worlds, corpse runs | `store` package on Postgres, versioned save schema, world save and restore |
+| C. Persistence | Done: [worlds](../architecture/backend/worlds.md) that sleep when everybody has left and are opened again with their code, with the items, weapons and checkpoints of their heroes. Open: worlds in the lobby, characters of accounts. There are no corpse runs: a dead hero keeps its items | `store` package on Postgres, a versioned document for each world |
 | D. Loot | Item definitions and instances, inventory, weapons and armor, drop tables. Done: weapons as items of the map, each with an attack set, and picking them up, equipping and dropping them ([items](../architecture/backend/items.md)). Open: armor, instances with stats of their own, drop tables, a limit for the inventory | Item, enemy and recipe data in files, not code (done for enemies and weapons). Equipping needs no replies |
 | E. Progression | Experience, levels, skill trees | Stat modifiers computed from gear and skills in one place |
 | F. Crafting and NPCs | Recipes from loot, stations, NPC vendors, gold | Interaction prompts, React windows over the canvas |
@@ -217,8 +217,9 @@ Ordered so that each builds on the one before.
 | H. World | Several zones, dungeons, more bosses | A world is a set of zones, each zone one room; players move between rooms |
 | I. Fair enemies | Easy, medium and hard enemies, each in a target clear rate | A trained party, self-play with two unequal sides, a champion gate and balance evaluation by clear rate |
 
-Login comes first because the combat playtests are with friends, and the server must not be open to
-everyone by then.
+Persistence was built before login: a world is protected by its code and an 8-character password, and
+its heroes belong to usernames. Login comes next, because the playtests are with friends, and the server
+must not be open to everyone by then. Heroes then belong to accounts.
 
 ### Login
 
@@ -242,9 +243,11 @@ Design choices to hold to from the start:
 
 - **Zone = room.** It reuses the tick loop, locks and training rooms as they are, and keeps each
   simulation small. All zones of a world run on one server.
-- **One writer per world.** Before several backend pods run persistent worlds, a world needs a lease
-  in the database. Otherwise two pods could load the same world and duplicate items.
-- **Item changes are saved immediately**, positions and enemy state periodically.
+- **One writer per database.** The server that started last owns it, and every write of an older one is
+  refused, so no two servers can have the same world and duplicate items. Before several backend pods run
+  persistent worlds, each world needs an owner of its own in the database.
+- **Item changes are saved immediately**, with the whole world in one document. Positions, health and enemy
+  state are not saved.
 - **Combat numbers live in data files**, so training can vary them and balancing needs no code change.
 
 ## Risks
@@ -274,7 +277,7 @@ Made on 2026-12-27:
 3. Login uses a configurable identity provider, starting with Keycloak and seeded users, so that
    only invited friends can play.
 
-Assumed until milestone C: Postgres, for trades in transactions and several pods later.
+Settled with milestone C: Postgres, for trades in transactions and several pods later.
 
 ## Baseline
 
