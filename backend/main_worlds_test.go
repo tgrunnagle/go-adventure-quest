@@ -360,6 +360,24 @@ func startServerProcess(t *testing.T, databaseURL string) *serverProcess {
 	return s
 }
 
+// killedNames are the players of TestWorld_KilledAtRandom.
+var killedNames = []string{"ann", "ben", "cat"}
+
+// nearestEnemy returns the ID of the enemy that is nearest to a hero, or otherwise if there is none.
+func (p *worldPlayer) nearestEnemy(hero map[string]any, otherwise string) string {
+	nearest, least := otherwise, math.Inf(1)
+	for id, state := range p.states {
+		if state[quest.StateFaction] != string(quest.FactionMonsters) || state[constants.StateDead] == true {
+			continue
+		}
+		distance := math.Hypot(state[constants.StateX].(float64)-hero[constants.StateX].(float64), state[constants.StateY].(float64)-hero[constants.StateY].(float64))
+		if distance < least {
+			nearest, least = id, distance
+		}
+	}
+	return nearest
+}
+
 // play joins under a name and does random things, leaving and coming back now and then, until the server is
 // gone.
 func (w *worldClient) play(name string, j *journal, random *rand.Rand) {
@@ -401,7 +419,7 @@ func (p *worldPlayer) playOn(j *journal, random *rand.Rand) bool {
 	}()
 	act := time.NewTicker(60 * time.Millisecond)
 	defer act.Stop()
-	target, wasDead := "", false
+	target, wasDead, hasDied := "", false, false
 	for {
 		select {
 		case message, isOpen := <-messages:
@@ -422,9 +440,12 @@ func (p *worldPlayer) playOn(j *journal, random *rand.Rand) bool {
 		isDead := hero[constants.StateDead] == true
 		if isDead && !wasDead {
 			j.count("die")
+			hasDied = true
 		}
 		wasDead = isDead
-		if random.Intn(60) == 0 {
+		// The last player seeks death first, as few would find it by chance
+		seeksDeath := p.name == killedNames[len(killedNames)-1] && !hasDied
+		if !seeksDeath && random.Intn(60) == 0 {
 			p.send("ExitGame", types.ExitGameRequest{})
 			for message := range messages {
 				if message.Type == "ExitGameResponse" {
@@ -435,12 +456,9 @@ func (p *worldPlayer) playOn(j *journal, random *rand.Rand) bool {
 		}
 		if p.states[target] == nil || random.Intn(30) == 0 {
 			target = slices.Sorted(maps.Keys(items))[random.Intn(len(items))]
-			// Or to an enemy, to die there
-			for _, id := range slices.Sorted(maps.Keys(p.states)) {
-				if p.states[id][quest.StateFaction] == string(quest.FactionMonsters) && random.Intn(10) == 0 {
-					target = id
-				}
-			}
+		}
+		if seeksDeath {
+			target = p.nearestEnemy(hero, target)
 		}
 		dx := p.states[target][constants.StateX].(float64) - hero[constants.StateX].(float64)
 		dy := p.states[target][constants.StateY].(float64) - hero[constants.StateY].(float64)
@@ -471,7 +489,7 @@ func (p *worldPlayer) playOn(j *journal, random *rand.Rand) bool {
 func TestWorld_KilledAtRandom(t *testing.T) {
 	t.Parallel()
 	const kills = 10
-	names := []string{"ann", "ben", "cat"}
+	names := killedNames
 	seed := time.Now().UnixNano()
 	t.Logf("seed %d", seed)
 	random := rand.New(rand.NewSource(seed)) //nolint:gosec // G404: no security decision
