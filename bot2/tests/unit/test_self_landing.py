@@ -6,7 +6,7 @@ import pytest
 
 from bot.game.self_landing import SelfLandingTracker
 from bot.models import ArrowState, GameState, PlayerState
-from tests.unit.fake_training_server import player_state
+from tests.unit.fake_archery_server import player_state
 
 ME = "me"
 FOE = "foe"

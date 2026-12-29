@@ -266,7 +266,7 @@ import numpy as np
 import torch
 from unittest.mock import MagicMock
 import bot.gym
-from tests.unit.fake_training_server import FakeTrainingServer
+from tests.unit.fake_archery_server import FakeTrainingServer
 
 assert isinstance(torch, MagicMock)
 server = FakeTrainingServer()

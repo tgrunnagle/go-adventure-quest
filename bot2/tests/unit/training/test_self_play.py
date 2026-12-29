@@ -35,7 +35,7 @@ from bot.training.registry import (
 )
 from bot.training.self_play import SelfPlayTrainer
 from tests.unit.capturing_metrics_logger import CapturingMetricsLogger
-from tests.unit.fake_training_server import FakeTrainingServer, player_state
+from tests.unit.fake_archery_server import FakeTrainingServer, player_state
 from tests.unit.learner_weights import (
     StateDict,
     UpdateStart,

@@ -14,7 +14,7 @@ from bot.game.observation.input_groups import INPUT_GROUPS
 from bot.gym import SteppedVecEnv
 from bot.training.hiding_test import GroupResult, GroupRow
 from bot.training.registry import ModelRegistry
-from tests.unit.fake_training_server import FakeTrainingServer
+from tests.unit.fake_archery_server import FakeTrainingServer
 from tests.unit.registry_models import add_sb3_model
 
 

@@ -15,7 +15,7 @@ from pydantic import ValidationError
 
 from bot.client.http_client import DEFAULT_HTTP_URL
 from bot.config import PPOConfig
-from bot.game import ARCHERY, GAME_NAMES, QUEST, GameName, require_archery
+from bot.game import ARCHERY, QUEST, GameName, check_game, require_archery
 from bot.game.quest import Quest
 from bot.game.quest.scoring import QuestRewardConfig
 from bot.game.reward import (
@@ -324,14 +324,13 @@ class OrchestratorConfig:
             self.checkpoint_dir = None
         if not self.registry_path:
             self.registry_path = DEFAULT_REGISTRY_PATH
-        if self.game not in GAME_NAMES:
-            raise ValueError(
-                f"Unknown game {self.game!r}: choose one of {', '.join(GAME_NAMES)}"
-            )
+        check_game(self.game)
         if self.game == QUEST:
             self._check_quest()
         elif self.enemy_kinds is not None:
-            raise ValueError("enemy_kinds is a setting of game: quest, not archery")
+            raise ValueError(
+                f"enemy_kinds is a setting of game: {QUEST}, not {self.game}"
+            )
         elif self.opponent not in TRAINING_OPPONENTS:
             raise ValueError(unknown_opponent_message(self.opponent))
         if self.opponent == SELF_PLAY and self.opponent_model_id is not None:

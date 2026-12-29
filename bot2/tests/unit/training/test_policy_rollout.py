@@ -13,7 +13,7 @@ from bot.training.policy_rollout import (
     wilson_interval,
 )
 from tests.unit.fake_game_env import EPISODE_LENGTH, FakeGameEnv
-from tests.unit.fake_training_server import FakeTrainingServer
+from tests.unit.fake_archery_server import FakeTrainingServer
 from tests.unit.scripted_episode_env import ScriptedEpisode, ScriptedEpisodeEnv
 
 

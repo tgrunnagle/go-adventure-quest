@@ -3,7 +3,7 @@
 from typing import Any
 
 from bot.models import ArrowState, BlockState, GameState, PlayerState
-from tests.unit.fake_training_server import block_state, player_state
+from tests.unit.fake_archery_server import block_state, player_state
 
 START_SEC = 1_700_000_000.0
 """When `charging` presses, on the supplied time base."""

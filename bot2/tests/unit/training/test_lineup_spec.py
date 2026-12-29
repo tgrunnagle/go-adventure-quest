@@ -40,7 +40,7 @@ from bot.training.lineups.spec import (
     teammate_seats,
 )
 from bot.training.registry import ModelRegistry
-from tests.unit.fake_training_server import FakeTrainingServer
+from tests.unit.fake_archery_server import FakeTrainingServer
 from tests.unit.fixed_spaces_env import FixedSpacesEnv
 from tests.unit.registry_models import add_sb3_model
 from tests.unit.training.lineup_specs import fresh_spec_values, spec_values

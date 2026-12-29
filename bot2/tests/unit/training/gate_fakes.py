@@ -13,7 +13,7 @@ from typing import Any
 from bot.models.scenarios import Scenario
 from bot.training.champion_gate import CellPlayer, GateConfig, GateKillTarget
 from bot.training.policy_rollout import PolicyEvaluation
-from tests.unit.fake_training_server import MAPS
+from tests.unit.fake_archery_server import MAPS
 
 GATE_EPISODES = 64
 """The episodes of every opponent cell of `small_gate`: enough that one map

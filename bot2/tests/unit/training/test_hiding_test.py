@@ -27,7 +27,7 @@ from bot.training.hiding_test import (
 )
 from bot.training.registry import ModelRegistry
 from tests.unit.bot_states import bot_state
-from tests.unit.fake_training_server import (
+from tests.unit.fake_archery_server import (
     START_SIM_TIME_MS,
     FakeTrainingServer,
 )

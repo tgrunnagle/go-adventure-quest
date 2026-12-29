@@ -21,7 +21,7 @@ from typing import Any
 
 import numpy as np
 
-from tests.unit.fake_training_server import FakeTrainingServer
+from tests.unit.fake_archery_server import FakeTrainingServer
 
 FAILURE_MESSAGE = "injected worker failure"
 STALL_SECONDS = 600.0

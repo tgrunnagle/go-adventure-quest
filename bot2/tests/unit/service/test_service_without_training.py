@@ -17,7 +17,7 @@ import pytest
 
 from bot.config import NetworkConfig
 from bot.training.registry import ModelRegistry
-from tests.unit.fake_training_server import player_state
+from tests.unit.fake_archery_server import player_state
 from tests.unit.registry_models import add_sb3_model
 from tests.unit.service.fake_game_server import FakeGameServer
 

@@ -21,7 +21,7 @@ from bot.gym.opponents import (
     VARIED_STANDOFF_PX,
 )
 from bot.models import GameState, PlayerState
-from tests.unit.fake_training_server import FakeTrainingServer, player_state
+from tests.unit.fake_archery_server import FakeTrainingServer, player_state
 
 
 def make_env(server: FakeTrainingServer, num_envs: int, **kwargs: Any) -> SteppedVecEnv:

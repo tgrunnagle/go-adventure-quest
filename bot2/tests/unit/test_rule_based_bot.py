@@ -17,7 +17,7 @@ from bot.bots import (
 )
 from bot.models import GAME_CONSTANTS, GameState, GameUpdate, PlayerState
 from tests.unit.bot_states import START_SEC, bot_state, charging
-from tests.unit.fake_training_server import player_state
+from tests.unit.fake_archery_server import player_state
 
 
 def _nearest_enemy(bot: RuleBasedBot) -> PlayerState | None:

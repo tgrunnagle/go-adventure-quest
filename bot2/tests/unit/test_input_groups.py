@@ -16,7 +16,7 @@ from bot.game.observation.input_groups import (
 )
 from bot.models import BlockState
 from tests.unit.bot_states import bot_state
-from tests.unit.fake_training_server import block_state
+from tests.unit.fake_archery_server import block_state
 
 EXPECTED: dict[str, set[str]] = {
     "nothing": set(),

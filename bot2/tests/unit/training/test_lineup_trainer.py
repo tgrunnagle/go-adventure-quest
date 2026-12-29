@@ -35,7 +35,7 @@ from bot.training.lineups.trainer import (
     stepped_eval_env_factory,
 )
 from bot.training.registry import ModelMetadata, ModelRegistry
-from tests.unit.fake_training_server import FakeTrainingServer
+from tests.unit.fake_archery_server import FakeTrainingServer
 from tests.unit.registry_models import add_sb3_model
 from tests.unit.training.gate_fakes import (
     GATE_EPISODES,

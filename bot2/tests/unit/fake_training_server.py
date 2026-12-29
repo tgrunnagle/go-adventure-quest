@@ -13,23 +13,16 @@ only on reset; close entries with nothing else; actions only for the room's
 players, at most 16 each), so a client sending an invalid request fails in unit
 tests too.
 
-The opponent's keys and clicks show in its next reported state (horizontal
-velocity, shooting and its start time), since the rule-based bot acts on what
-it observes. Its position never changes.
+The toy game (`tests.unit.toy_game`) is played in the rooms: the players walk one unit per
+step along a line, 10 apart at the start.
 
 Deaths scripted with `kill_agent` and `kill_opponent` change only the stats:
 the training rooms respawn a killed player within the tick, so a step never
 reports a dead player there. `kill` is for free-for-all rooms, which do not
-respawn: its victim is reported dead until the room's reset (`kill_uncredited` for
-a death nobody is credited with). A room created with `teams` puts its creator on
-team 1 and each joining player on the team its join names, and reports each
-player's team, as a stepped room with teams does. What the respawn
-does to the agent's state (position, velocity, aim) is covered by the
-integration tests against the real server.
+respawn: its victim is reported dead until the room's reset.
 """
 
 import json
-import math
 import uuid
 from collections import Counter, defaultdict
 from collections.abc import Callable
@@ -38,6 +31,8 @@ from typing import Any
 
 import httpx
 import numpy as np
+
+from tests.unit.toy_game import TOY, random_position, tree_state, walker_state
 
 ROOM_WIDTH = 800
 ROOM_HEIGHT = 600
@@ -53,10 +48,6 @@ MAPS: tuple[str, ...] = ("default", "cavern")
 """The maps `GET /api/maps` lists by default."""
 
 
-AGENT_ACTIONS = ("catches", "arrowsShot", "dashes", "arrowPickups")
-"""The player stats that count what the agent did, as `count_agent_action` names them."""
-
-
 @dataclass
 class _FakeRoom:
     room_id: str
@@ -69,82 +60,28 @@ class _FakeRoom:
     # Players in the room that no request from the env joined.
     ghost_ids: list[str] = field(default_factory=list)
     dead: set[str] = field(default_factory=set)
-    # Each player's team in a room created with teams; empty in any other room
-    teams: dict[str, int] = field(default_factory=dict)
     sim_time_ms: int = START_SIM_TIME_MS
     closed: bool = False
     kills: dict[str, int] = field(default_factory=dict)
     deaths: dict[str, int] = field(default_factory=dict)
-    stomp_kills: Counter[str] = field(default_factory=Counter)
-    agent_actions: Counter[str] = field(default_factory=Counter)
-    opponent_state: dict[str, Any] = field(default_factory=dict)
+    # Where each player is, and which way it walks
+    positions: dict[str, float] = field(default_factory=dict)
+    moves: dict[str, int] = field(default_factory=dict)
     received_actions: list[dict[str, list[dict[str, Any]]]] = field(
         default_factory=list
     )
 
+    def begin(self) -> None:
+        """Put every player where it starts, with nothing counted and nobody dead."""
+        self.kills = dict.fromkeys(self.kills, 0)
+        self.deaths = dict.fromkeys(self.kills, 0)
+        self.positions = {p: 10.0 * i for i, p in enumerate(self.kills)}
+        self.moves = dict.fromkeys(self.kills, 0)
+        self.dead.clear()
 
-def player_state(
-    player_id: str,
-    *,
-    x: float = 200.0,
-    y: float = 300.0,
-    dx: float = 0.0,
-    dy: float = 0.0,
-    direction: float = math.pi * 1.5,
-    dead: bool = False,
-    shooting: bool = False,
-    shooting_start_time: float | None = None,
-    shot_cooldown_until: float | None = None,
-    jump_count: int = 0,
-    arrow_count: int = 4,
-    dashing: bool = False,
-    dash_cooldown_until: float = 0.0,
-    catching: bool = False,
-    catch_cooldown_until: float = 0.0,
-    team: int | None = None,
-) -> dict[str, Any]:
-    """A player's state as the server serialises it, with a team only if given."""
-    state: dict[str, Any] = {
-        "id": player_id,
-        "objectType": "player",
-        "name": player_id,
-        "x": x,
-        "y": y,
-        "dx": dx,
-        "dy": dy,
-        "dir": direction,
-        "rad": 20.0,
-        "h": 100,
-        "dead": dead,
-        "sht": shooting,
-        "jc": jump_count,
-        "ac": arrow_count,
-        "dsh": dashing,
-        "dcd": dash_cooldown_until,
-        "cth": catching,
-        "ccd": catch_cooldown_until,
-    }
-    if shooting_start_time is not None:
-        state["shts"] = shooting_start_time
-    if shot_cooldown_until is not None:
-        state["shcd"] = shot_cooldown_until
-    if team is not None:
-        state["team"] = team
-    return state
-
-
-def block_state(block_id: str, x: float, y: float, size: float) -> dict[str, Any]:
-    """A square block's state as the server serialises it."""
-    return {
-        "id": block_id,
-        "objectType": "block",
-        "pts": [
-            {"X": x, "Y": y},
-            {"X": x + size, "Y": y},
-            {"X": x + size, "Y": y + size},
-            {"X": x, "Y": y + size},
-        ],
-    }
+    def join(self, player_id: str) -> None:
+        self.kills[player_id] = 0
+        self.begin()
 
 
 class FakeTrainingServer:
@@ -160,7 +97,7 @@ class FakeTrainingServer:
         fail_step_transport: Raise a transport error on the next step
         stepped_disabled: Answer createGame as a server without the step API
         step_endpoint_missing: Answer the step endpoint with a 404
-        random_states: Fill players and arrows with random values each step
+        random_states: Put the players at random places each step
         fail_setup_transport: Raise `setup_transport_error` on this many of the
             next createGame/joinGame requests, before handling them
         setup_transport_error: The transport error fail_setup_transport raises
@@ -171,20 +108,16 @@ class FakeTrainingServer:
         ghost_at_creation: Create the next room with a player in it that the
             env did not join, reported in its states and stats
         setup_error: Answer the next createGame with this HTTP 500 error text
-        refuse_setting: Answer every createGame that carries this field with
-            HTTP 400, as a server that predates the setting does
         extra_objects: Room index -> object states added to every result of the
-            room, by ID (a value of None leaves the object out)
-        result_fields: Room index -> top-level fields added to every result of
-            the room
+            room, by ID
         agent_state: Extra agent state fields reported on every result
         random_player_ids: Name players by random IDs, as the real server does,
             instead of readable ones
         ignores_disable_respawn: Answer createGame as a server from before
             disableRespawn, which does not echo it
         malform_next_step: Break the next step response: "non_json",
-            "drop_room", "no_sim_time", "no_opponent", "old_player_stats" (the
-            stats of a server from before #280), "extra_player" (a player the
+            "drop_room", "no_sim_time", "no_opponent", "old_player_stats" (stats
+            without deaths), "extra_player" (a player the
             env did not join, in the first room's states and stats) or
             "extra_player_stats" (such a player in its stats only)
         before_step: Step request number (from 1, resets and closes counted) ->
@@ -196,9 +129,10 @@ class FakeTrainingServer:
         maps_status: Answer every `GET /api/maps` with this HTTP status and an
             error, if set
         maps_body: Answer every `GET /api/maps` with this JSON body, if set
-        reported_teams: Player ID -> the team every result reports for it, in
-            place of the team it joined
     """
+
+    game = TOY
+    """The game that `GET /api/maps` names."""
 
     def __init__(self, seed: int = 0) -> None:
         self.rooms: list[_FakeRoom] = []
@@ -216,9 +150,7 @@ class FakeTrainingServer:
         self.lose_setup_answer: str | None = None
         self.ghost_at_creation = False
         self.setup_error: str | None = None
-        self.refuse_setting: str | None = None
         self.extra_objects: defaultdict[int, dict[str, Any]] = defaultdict(dict)
-        self.result_fields: defaultdict[int, dict[str, Any]] = defaultdict(dict)
         self.agent_state: dict[str, Any] = {}
         self.random_player_ids = False
         self.ignores_disable_respawn = False
@@ -228,16 +160,8 @@ class FakeTrainingServer:
         self.fail_maps_transport = 0
         self.maps_status: int | None = None
         self.maps_body: dict[str, Any] | None = None
-        self.reported_teams: dict[str, int] = {}
         self._pending_agent_deaths: Counter[int] = Counter()
         self._pending_opponent_deaths: Counter[int] = Counter()
-        self._pending_agent_uncredited_deaths: Counter[int] = Counter()
-        self._pending_opponent_uncredited_deaths: Counter[int] = Counter()
-        self._pending_agent_stomp_kills: Counter[int] = Counter()
-        self._pending_opponent_stomp_kills: Counter[int] = Counter()
-        self._pending_agent_actions: defaultdict[int, Counter[str]] = defaultdict(
-            Counter
-        )
         self._rng = np.random.default_rng(seed)
         self.transport = httpx.MockTransport(self._handle)
 
@@ -245,65 +169,28 @@ class FakeTrainingServer:
     # Scripting
     # ------------------------------------------------------------------
 
-    def kill_agent(self, room_index: int, *, stomp: bool = False) -> None:
+    def kill_agent(self, room_index: int) -> None:
         """Count one more death for the room's agent on its next step.
 
         Calls add up: a step can count several deaths, as a multi-tick step
         with instant respawn can.
         """
         self._pending_agent_deaths[room_index] += 1
-        if stomp:
-            self._pending_opponent_stomp_kills[room_index] += 1
 
-    def kill_opponent(self, room_index: int, *, stomp: bool = False) -> None:
+    def kill_opponent(self, room_index: int) -> None:
         """Count one more agent kill (an opponent death) on the room's next step.
 
         Calls add up, like kill_agent.
         """
         self._pending_opponent_deaths[room_index] += 1
-        if stomp:
-            self._pending_agent_stomp_kills[room_index] += 1
 
-    def kill_agent_uncredited(self, room_index: int) -> None:
-        """Count one more death for the room's agent on its next step that no
-        player is credited with."""
-        self._pending_agent_uncredited_deaths[room_index] += 1
-
-    def kill_opponent_uncredited(self, room_index: int) -> None:
-        """Count one more death for the room's opponent on its next step that no
-        player is credited with."""
-        self._pending_opponent_uncredited_deaths[room_index] += 1
-
-    def kill(
-        self,
-        room_index: int,
-        killer_id: str,
-        victim_id: str,
-        *,
-        stomp: bool = False,
-        respawn: bool = False,
-    ) -> None:
+    def kill(self, room_index: int, killer_id: str, victim_id: str) -> None:
         """Count a kill between two players of a free-for-all room at once. The next
-        step reports it, and the victim dead until the room's reset, or with
-        respawn alive, as a room without disableRespawn does."""
+        step reports it, and the victim dead until the room's reset."""
         room = self.rooms[room_index]
         room.kills[killer_id] += 1
-        if stomp:
-            room.stomp_kills[killer_id] += 1
-        room.deaths[victim_id] += 1
-        if not respawn:
-            room.dead.add(victim_id)
-
-    def kill_uncredited(self, room_index: int, victim_id: str) -> None:
-        """Count a death nobody is credited with in a free-for-all
-        room at once, reported as `kill` reports one."""
-        room = self.rooms[room_index]
         room.deaths[victim_id] += 1
         room.dead.add(victim_id)
-
-    def count_agent_action(self, room_index: int, name: str) -> None:
-        """Count one more of `AGENT_ACTIONS` for the room's agent on its next step."""
-        self._pending_agent_actions[room_index][name] += 1
 
     def step_requests(self) -> list[dict[str, Any]]:
         """Bodies of the training step requests received, in order."""
@@ -346,7 +233,7 @@ class FakeTrainingServer:
                     {
                         "type": map_type,
                         "name": map_type.title(),
-                        "game": "archery",
+                        "game": self.game,
                         "canvas_size_x": ROOM_WIDTH,
                         "canvas_size_y": ROOM_HEIGHT,
                         "theme": "meadow",
@@ -377,14 +264,6 @@ class FakeTrainingServer:
         if self.setup_error is not None:
             error, self.setup_error = self.setup_error, None
             return httpx.Response(500, json={"success": False, "error": error})
-        if self.refuse_setting is not None and self.refuse_setting in body:
-            return httpx.Response(
-                400,
-                json={
-                    "success": False,
-                    "error": f'json: unknown field "{self.refuse_setting}"',
-                },
-            )
         if body.get("stepped") and self.stepped_disabled:
             return httpx.Response(
                 400,
@@ -401,16 +280,12 @@ class FakeTrainingServer:
             agent_id=self._player_id(f"agent-{index}"),
             agent_token=f"token-{index}",
         )
-        room.kills[room.agent_id] = 0
-        room.deaths[room.agent_id] = 0
-        if body.get("teams"):
-            room.teams[room.agent_id] = 1
+        room.join(room.agent_id)
         if self.ghost_at_creation:
             self.ghost_at_creation = False
             ghost_id = self._player_id(f"ghost-{index}")
             room.ghost_ids.append(ghost_id)
-            room.kills[ghost_id] = 0
-            room.deaths[ghost_id] = 0
+            room.join(ghost_id)
         self.rooms.append(room)
         return httpx.Response(
             200,
@@ -439,15 +314,6 @@ class FakeTrainingServer:
 
     def _join_game(self, body: dict[str, Any]) -> httpx.Response:
         room = next(r for r in self.rooms if r.room_code == body["roomCode"])
-        team = body.get("team")
-        if team is not None and not room.teams:
-            return httpx.Response(
-                400,
-                json={
-                    "success": False,
-                    "error": "team requires a stepped room with teams",
-                },
-            )
         player_id = f"opponent-{self.room_index(room.room_id)}"
         if room.opponent_id:
             player_id = self._player_id(
@@ -458,13 +324,7 @@ class FakeTrainingServer:
             player_id = self._player_id(player_id)
             room.opponent_id = player_id
             room.opponent_token = f"opponent-token-{room.room_id}"
-        room.kills[player_id] = 0
-        room.deaths[player_id] = 0
-        if room.teams:
-            if team is None:
-                sizes = Counter(room.teams.values())
-                team = 2 if sizes[2] < sizes[1] else 1
-            room.teams[player_id] = team
+        room.join(player_id)
         return httpx.Response(
             200,
             json={
@@ -515,21 +375,18 @@ class FakeTrainingServer:
                 results.append({"roomId": room.room_id})
                 continue
             if entry.get("reset"):
-                for player_id in room.kills:
-                    room.kills[player_id] = 0
-                    room.deaths[player_id] = 0
-                room.stomp_kills.clear()
-                room.agent_actions.clear()
-                room.opponent_state = {}
-                room.dead.clear()
-                results.append(self._result(room, include_blocks=True, index=index))
+                room.begin()
+                results.append(self._result(room, include_map=True, index=index))
                 continue
             room.received_actions.append(entry.get("actions", {}))
-            for event in entry.get("actions", {}).get(room.opponent_id, []):
-                self._apply_opponent_event(room, event)
+            for player_id, events in entry.get("actions", {}).items():
+                for event in events:
+                    self._apply_event(room, player_id, event)
+            for player_id, move in room.moves.items():
+                room.positions[player_id] += move
             room.sim_time_ms += ticks * TICK_MS + self.sim_time_skew_ms.pop(index, 0)
             self._count_pending(index, room)
-            results.append(self._result(room, include_blocks=False, index=index))
+            results.append(self._result(room, include_map=False, index=index))
         return self._respond(results)
 
     def _count_pending(self, index: int, room: _FakeRoom) -> None:
@@ -540,33 +397,12 @@ class FakeTrainingServer:
         opponent_deaths = self._pending_opponent_deaths.pop(index, 0)
         room.deaths[room.opponent_id] += opponent_deaths
         room.kills[room.agent_id] += opponent_deaths
-        room.deaths[room.agent_id] += self._pending_agent_uncredited_deaths.pop(
-            index, 0
-        )
-        room.deaths[room.opponent_id] += self._pending_opponent_uncredited_deaths.pop(
-            index, 0
-        )
-        room.stomp_kills[room.agent_id] += self._pending_agent_stomp_kills.pop(index, 0)
-        room.stomp_kills[room.opponent_id] += self._pending_opponent_stomp_kills.pop(
-            index, 0
-        )
-        room.agent_actions.update(self._pending_agent_actions.pop(index, {}))
 
     @staticmethod
-    def _apply_opponent_event(room: _FakeRoom, event: dict[str, Any]) -> None:
-        """Show an input event in the opponent's state, as the real server does."""
-        state = room.opponent_state
-        if event["type"] == "click":
-            if event["isDown"] and not state.get("sht"):
-                state.update(sht=True, shts=float(room.sim_time_ms))
-            elif not event["isDown"]:
-                state["sht"] = False
-        elif event["type"] == "key" and event["key"] in ("A", "D"):
-            velocity = -300.0 if event["key"] == "A" else 300.0
-            if event["isDown"]:
-                state["dx"] = velocity
-            elif state.get("dx") == velocity:
-                state["dx"] = 0.0
+    def _apply_event(room: _FakeRoom, player_id: str, event: dict[str, Any]) -> None:
+        """Take an input event of the toy game."""
+        if event["type"] == "direction":
+            room.moves[player_id] = int(event["direction"])
 
     @staticmethod
     def _invalid_request(body: dict[str, Any]) -> str | None:
@@ -631,51 +467,26 @@ class FakeTrainingServer:
         elif malform in ("extra_player", "extra_player_stats"):
             ghost_id = "ghost-player"
             if malform == "extra_player":
-                results[0]["objectStates"][ghost_id] = player_state(ghost_id)
-            results[0]["playerStats"][ghost_id] = {
-                "kills": 0,
-                "deaths": 1,
-                "stompKills": 0,
-                **dict.fromkeys(AGENT_ACTIONS, 0),
-            }
+                results[0]["objectStates"][ghost_id] = walker_state(ghost_id)
+            results[0]["playerStats"][ghost_id] = {"kills": 0, "deaths": 1}
         elif malform == "old_player_stats":
             for stats in results[0]["playerStats"].values():
-                for name in ("stompKills", *AGENT_ACTIONS):
-                    del stats[name]
-        elif malform == "no_pickup_stats":
-            for stats in results[0]["playerStats"].values():
-                del stats["arrowPickups"]
+                del stats["deaths"]
         return httpx.Response(200, json={"success": True, "rooms": results})
 
-    def _result(
-        self, room: _FakeRoom, include_blocks: bool, index: int
-    ) -> dict[str, Any]:
-        states: dict[str, Any] = {}
+    def _result(self, room: _FakeRoom, include_map: bool, index: int) -> dict[str, Any]:
         if self.random_states:
-            states.update(self._random_objects(room))
-        else:
-            states[room.agent_id] = {
-                **player_state(room.agent_id, x=200.0),
-                **self.agent_state,
-            }
-            if room.opponent_id:
-                states[room.opponent_id] = {
-                    **player_state(room.opponent_id, x=600.0),
-                    **room.opponent_state,
-                }
-            for player_id in (*room.extra_opponent_ids, *room.ghost_ids):
-                states[player_id] = player_state(player_id, x=400.0)
-            for player_id in room.dead:
-                states[player_id]["dead"] = True
-            for player_id, team in room.teams.items():
-                states[player_id]["team"] = self.reported_teams.get(player_id, team)
-        if include_blocks:
-            for i in range(20):
-                states[f"block-{i}"] = block_state(f"block-{i}", i * 40.0, 560.0, 40.0)
-        states.update(self.extra_objects[index])
-        states = {object_id: s for object_id, s in states.items() if s is not None}
+            for player_id in room.positions:
+                room.positions[player_id] = random_position(self._rng)
+        states = {
+            player_id: walker_state(player_id, position, dead=player_id in room.dead)
+            for player_id, position in room.positions.items()
+        }
+        states[room.agent_id] |= self.agent_state
+        if include_map:
+            states |= {f"tree-{i}": tree_state(f"tree-{i}", 5.0 * i) for i in range(20)}
+        states |= self.extra_objects[index]
         return {
-            **self.result_fields[index],
             "roomId": room.room_id,
             "simTimeMs": room.sim_time_ms,
             # The real server's JSON encoder sorts them by ID.
@@ -684,51 +495,8 @@ class FakeTrainingServer:
                 player_id: {
                     "kills": room.kills[player_id],
                     "deaths": room.deaths[player_id],
-                    "stompKills": room.stomp_kills[player_id],
-                    **{
-                        name: room.agent_actions[name]
-                        if player_id == room.agent_id
-                        else 0
-                        for name in AGENT_ACTIONS
-                    },
                 }
                 for player_id in room.kills
             },
             "roomState": {"totalKills": sum(room.deaths.values())},
         }
-
-    def _random_objects(self, room: _FakeRoom) -> dict[str, Any]:
-        rng = self._rng
-        states: dict[str, Any] = {}
-        for player_id in (room.agent_id, room.opponent_id):
-            shooting = bool(rng.integers(2))
-            states[player_id] = player_state(
-                player_id,
-                x=float(rng.uniform(-60, ROOM_WIDTH + 60)),
-                y=float(rng.uniform(-60, ROOM_HEIGHT + 60)),
-                dx=float(rng.uniform(-2000, 2000)),
-                dy=float(rng.uniform(-2000, 2000)),
-                direction=float(rng.uniform(-10, 10)),
-                dead=bool(rng.integers(2)),
-                shooting=shooting,
-                shooting_start_time=(
-                    float(room.sim_time_ms - rng.uniform(0, 5000)) if shooting else None
-                ),
-                jump_count=int(rng.integers(0, 4)),
-                arrow_count=int(rng.integers(0, 6)),
-            )
-        for i in range(int(rng.integers(0, 12))):
-            arrow_id = f"arrow-{i}"
-            states[arrow_id] = {
-                "id": arrow_id,
-                "objectType": "arrow",
-                "x": float(rng.uniform(-60, ROOM_WIDTH + 60)),
-                "y": float(rng.uniform(-60, ROOM_HEIGHT + 60)),
-                "dx": float(rng.uniform(-5000, 5000)),
-                "dy": float(rng.uniform(-5000, 5000)),
-                "dir": float(rng.uniform(-10, 10)),
-                "ag": bool(rng.integers(2)),
-                "d": bool(rng.integers(2)),
-                "own": room.agent_id if rng.integers(2) else room.opponent_id,
-            }
-        return states

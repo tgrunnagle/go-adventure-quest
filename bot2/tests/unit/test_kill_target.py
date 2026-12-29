@@ -12,7 +12,7 @@ from bot.game.termination import TerminationConfig
 from bot.gym.model_opponent import ModelOpponent
 from bot.gym.opponents import Opponent, stationary_opponent
 from bot.gym.stepped_env import SteppedVecEnv
-from tests.unit.fake_training_server import FakeTrainingServer
+from tests.unit.fake_archery_server import FakeTrainingServer
 
 AGENT = 0
 """The agent in a script of kills; the opponents are 1, 2 and 3, in seat order."""

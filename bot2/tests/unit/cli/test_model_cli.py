@@ -33,7 +33,7 @@ from bot.training.registry import (
 )
 from tests.unit.fake_game_env import FakeGameEnv
 from tests.unit.fake_quest_server import ARCHER, BRUTE, FakeQuestServer
-from tests.unit.fake_training_server import FakeTrainingServer
+from tests.unit.fake_archery_server import FakeTrainingServer
 from tests.unit.fixed_spaces_env import OLD_SPACES, FixedSpacesEnv
 from tests.unit.multi_choice_env import MultiChoiceTargetEnv
 from tests.unit.native_registry_entry import add_native_entry

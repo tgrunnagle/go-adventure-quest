@@ -28,7 +28,7 @@ from bot.models import (
     RejoinGameResponse,
     WebSocketMessage,
 )
-from tests.unit.fake_training_server import player_state
+from tests.unit.fake_archery_server import player_state
 
 
 class TestPointModel:

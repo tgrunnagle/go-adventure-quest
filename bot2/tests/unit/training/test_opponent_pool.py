@@ -23,7 +23,7 @@ from bot.training.orchestrator_config import (
     OrchestratorConfig,
 )
 from bot.training.registry import ModelRegistry, TrainingMetrics, model_registry
-from tests.unit.fake_training_server import FakeTrainingServer
+from tests.unit.fake_archery_server import FakeTrainingServer
 from tests.unit.fixed_spaces_env import OLD_SPACES, FixedSpacesEnv
 from tests.unit.native_registry_entry import add_native_entry
 from tests.unit.registry_models import add_sb3_model

@@ -17,8 +17,8 @@ import pytest
 from bot.game.reward import RewardConfig
 from bot.game.termination import TerminationConfig
 from bot.gym.stepped_env import SteppedEnvError, SteppedVecEnv
-from tests.unit.fake_training_server import FakeTrainingServer
-from tests.unit.test_stepped_env import RecordingOpponent, idle_actions, make_env
+from tests.unit.fake_archery_server import FakeTrainingServer
+from tests.unit.archery_stepped_env import RecordingOpponent, idle_actions, make_env
 
 REWARDS = RewardConfig(
     kill_reward=1.0,

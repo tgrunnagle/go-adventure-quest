@@ -39,9 +39,9 @@ from bot.training.champion_gate import (
 from bot.training.opponent_pool import DecisionIntervalError
 from bot.training.policy_rollout import PolicyEvaluation, wilson_interval
 from bot.training.registry import ModelRegistry
-from tests.unit.fake_training_server import FakeTrainingServer
+from tests.unit.fake_archery_server import FakeTrainingServer
 from tests.unit.registry_models import add_sb3_model
-from tests.unit.test_stepped_env import make_env
+from tests.unit.archery_stepped_env import make_env
 
 MAPS: tuple[str, ...] = (
     "default",

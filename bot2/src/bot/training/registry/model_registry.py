@@ -13,7 +13,7 @@ import numpy as np
 import torch
 
 from bot.adapter import GameAdapter
-from bot.game import ARCHERY, GAME_NAMES, GameName, game_named
+from bot.game import ARCHERY, GAMES, GameName, game_named
 from bot.models import DEFAULT_TICKS_PER_STEP
 from bot.training.registry.code_version import checkout_commit
 from bot.training.registry.model_metadata import (
@@ -167,7 +167,7 @@ def check_checkpoint_spaces(
     name = f"Checkpoint '{path}'"
     size = _sb3_observation_size(data["observation_space"])
     dims = _sb3_action_dims(data["action_space"])
-    for known in GAME_NAMES:
+    for known in GAMES:
         if (size, dims) == _spaces_of(game_named(known)):
             if game is not None:
                 check_model_game(name, known, game)

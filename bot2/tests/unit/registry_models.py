@@ -16,6 +16,7 @@ from bot.training.registry import (
     TrainingMetrics,
 )
 from tests.unit.fixed_spaces_env import FixedSpacesEnv
+from tests.unit.toy_game import ToyGame
 
 
 def add_sb3_model(
@@ -82,6 +83,11 @@ def add_sb3_model(
 def quest_spaces_env() -> FixedSpacesEnv:
     """An env with the spaces of the quest, to build a PPO with."""
     return FixedSpacesEnv(Quest.observation_size, list(Quest.action_dims))
+
+
+def toy_spaces_env() -> FixedSpacesEnv:
+    """An env with the spaces of the toy game, to build a PPO with."""
+    return FixedSpacesEnv(ToyGame.observation_size, list(ToyGame.action_dims))
 
 
 def add_quest_model(

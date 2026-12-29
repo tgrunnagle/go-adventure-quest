@@ -33,7 +33,7 @@ from bot.training.champion_gate import deal_rooms, split_episodes
 from bot.training.opponent_pool import DecisionIntervalError
 from bot.training.policy_rollout import PolicyEvaluation
 from bot.training.registry import Difficulty, ModelRegistry
-from tests.unit.fake_training_server import FakeTrainingServer
+from tests.unit.fake_archery_server import FakeTrainingServer
 from tests.unit.registry_models import add_sb3_model
 from tests.unit.training.test_champion_gate import (
     MAPS,

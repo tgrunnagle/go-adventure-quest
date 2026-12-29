@@ -9,9 +9,11 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from typing import Annotated
 
-from bot.game import ARCHERY, GameName
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+
+from bot.game import ARCHERY, GameName, check_game
 from bot.models import DEFAULT_TICKS_PER_STEP, MAX_TICKS_PER_STEP, TICK_MS
 
 Difficulty = Literal["easy", "medium", "hard"]
@@ -409,7 +411,9 @@ class ModelMetadata(BaseModel):
     recipe: RecipeVersion | None = Field(
         default=None, description="The recipe that trained the model, if versioned"
     )
-    game: GameName = Field(default=ARCHERY, description="The game the model plays")
+    game: Annotated[GameName, AfterValidator(check_game)] = Field(
+        default=ARCHERY, description="The game the model plays"
+    )
     enemy_kinds: list[str] | None = Field(
         default=None, description="Kinds of enemies a model of the quest plays"
     )

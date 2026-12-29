@@ -4,7 +4,7 @@ import pytest
 
 from bot.models import ArrowState, PlayerState
 from bot.teams import are_teammates, is_enemy_arrow
-from tests.unit.fake_training_server import player_state
+from tests.unit.fake_archery_server import player_state
 
 
 def player(player_id: str, team: int | None) -> PlayerState:
