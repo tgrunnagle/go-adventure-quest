@@ -143,26 +143,64 @@ func TestGameRoom_SameSeedSameInputs_IdenticalTrajectories(t *testing.T) {
 	}
 }
 
+// drawNumbers draws random numbers as the rules of a room do.
+func drawNumbers(room *GameRoom) []int {
+	drawn := make([]int, 20)
+	for i := range drawn {
+		drawn[i] = room.Intn(1000)
+	}
+	return drawn
+}
+
+// seededDraws returns what a new room with a seed draws first.
+func seededDraws(t *testing.T, seed int64) []int {
+	t.Helper()
+	room, err := NewGameRoom(toyGame{}, "room-id", "room", "PASSWORD", "ABCD", toyMap, WithSeed(seed))
+	if err != nil {
+		t.Fatalf("Failed to create room: %v", err)
+	}
+	return drawNumbers(room)
+}
+
 // The rules draw their random numbers from the room, so that its seed decides them.
 func TestGameRoom_Intn_FollowsSeed(t *testing.T) {
 	t.Parallel()
-	draws := func(seed int64) []int {
-		room, err := NewGameRoom(toyGame{}, "room-id", "room", "PASSWORD", "ABCD", toyMap, WithSeed(seed))
-		if err != nil {
-			t.Fatalf("Failed to create room: %v", err)
-		}
-		drawn := make([]int, 20)
-		for i := range drawn {
-			drawn[i] = room.Intn(1000)
-		}
-		return drawn
-	}
-	first := draws(1)
-	if again := draws(1); !slices.Equal(first, again) {
+	first := seededDraws(t, 1)
+	if again := seededDraws(t, 1); !slices.Equal(first, again) {
 		t.Errorf("seed 1 draws %v and then %v", first, again)
 	}
-	if other := draws(2); slices.Equal(first, other) {
+	if other := seededDraws(t, 2); slices.Equal(first, other) {
 		t.Errorf("seeds 1 and 2 both draw %v", first)
+	}
+}
+
+func TestHandleCreateGame_Seed_DecidesDraws(t *testing.T) {
+	t.Parallel()
+	s := newSteppedServer(t)
+	seed := int64(7)
+	room, _ := s.GetRoom(createSteppedRoom(t, s, &seed).RoomID)
+	if drawn, want := drawNumbers(room), seededDraws(t, seed); !slices.Equal(drawn, want) {
+		t.Errorf("a room created with seed %d draws %v, want %v", seed, drawn, want)
+	}
+}
+
+// What an episode draws depends on the seed of its reset only, not on the room's own seed or on what
+// the room drew before.
+func TestHandleTrainingStep_ResetSeed_IgnoresHistory(t *testing.T) {
+	t.Parallel()
+	s := newSteppedServer(t)
+	resetSeed := int64(5)
+	want := seededDraws(t, resetSeed)
+	for i, roomSeed := range []int64{7, 8} {
+		created := createSteppedRoom(t, s, &roomSeed)
+		room, _ := s.GetRoom(created.RoomID)
+		for range i {
+			drawNumbers(room)
+		}
+		mustStep(t, s, 1, TrainingStepRoomRequest{RoomID: created.RoomID, PlayerToken: created.PlayerToken, Reset: true, Seed: &resetSeed})
+		if drawn := drawNumbers(room); !slices.Equal(drawn, want) {
+			t.Errorf("a room of seed %d draws %v after a reset with seed %d, want %v", roomSeed, drawn, resetSeed, want)
+		}
 	}
 }
 

@@ -236,7 +236,7 @@ class FakeTrainingServer:
                         "game": self.game,
                         "canvas_size_x": ROOM_WIDTH,
                         "canvas_size_y": ROOM_HEIGHT,
-                        "theme": "meadow",
+                        "theme": "field",
                         "layout": ["....", "BBBB"],
                     }
                     for map_type in self.maps

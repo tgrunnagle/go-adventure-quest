@@ -39,7 +39,7 @@ func (toyGame) BotPlayers() bool { return false }
 
 func (toyGame) Maps() *game_maps.Catalog {
 	return game_maps.NewCatalog(fstest.MapFS{
-		"field.json": {Data: []byte(`{"map_name": "Field", "theme": "meadow", "layout_file": "field.txt",
+		"field.json": {Data: []byte(`{"map_name": "Field", "theme": "field", "layout_file": "field.txt",
 			"origin_index": {"x": 0, "y": 0}, "spawn_indices": [{"x": 1, "y": 1}], "view_size": {"x": 4, "y": 3}}`)},
 		"field.txt": {Data: []byte("....\n....\nBBBB\n")},
 	})

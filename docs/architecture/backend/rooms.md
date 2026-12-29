@@ -80,9 +80,9 @@ room seeds itself from real entropy. `AsStepped()` makes a stepped room on a new
 handle an event in the order they subscribed (the map's objects first), so two rooms with the same
 seed, map and manual clock, fed the same inputs at the same ticks, play out the same game.
 
-**Where players appear:** the [ruleset](ruleset.md) places them. In the quest a hero starts at the first spawn
-location of the map, or the free place nearest it, and returns to life at its
-[checkpoint](quest.md#actors) (`spawnPlace()`).
+**Where players appear:** the [ruleset](ruleset.md) places them. In the quest a hero comes to life on
+the first free place in rings around the first spawn location of the map, or around its
+[checkpoint](quest.md#actors) once it has one, and on the middle only when no place is free (`spawnPlace()`).
 
 ## Role switch
 

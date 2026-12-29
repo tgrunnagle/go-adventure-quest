@@ -34,7 +34,7 @@ The shared `sprites` instance:
 | `reset()` | Drops the tinted frames, from `GameStateManager.reset()` |
 
 **Plain-shape fallback.** The game never waits for art. Until a sheet loads, or if it fails,
-whatever needs it draws a plain shape: a circle for an actor, a bolt and an item, a ring with ticks for
+whatever needs it draws a plain shape: a circle for an actor and a bolt, a bar for an item, a ring with ticks for
 the reticle, a flat green polygon for a block, a plain colour for the backdrop.
 
 `nginx.conf` serves `.png` with `Cache-Control: no-cache`, so browsers check for a new sheet on each

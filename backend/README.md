@@ -1,6 +1,6 @@
 # backend - Go Game Server
 
-An authoritative game server for an arena combat game. Handles real-time physics simulation, WebSocket communication, and HTTP APIs for game management and ML bot integration.
+An authoritative game server for a top-down co-op game, the quest. Handles real-time simulation, WebSocket communication, and HTTP APIs for game management and ML bot integration.
 
 For detailed architecture information, see the backend topic files in [docs/architecture/](../docs/architecture/README.md#backend).
 
@@ -65,7 +65,7 @@ task be:vet         # Static analysis with go vet
 | `/api/rooms/{id}/reset` | POST | Reset game (training) |
 | `/api/rooms/{id}/stats` | GET | Get kill/death stats |
 | `/api/rooms/{id}/players/{pid}/action` | POST | Submit bot actions |
-| `/api/rooms/{id}/bots` | GET | List the room's bots, for any player or spectator of it; 409 in a game without [bot players](../docs/architecture/backend/bot-api.md#bot-players), as every game is for now |
+| `/api/rooms/{id}/bots` | GET | List the room's bots, for any player or spectator of it; 409 in a game without [bot players](../docs/architecture/backend/bot-api.md#bot-players), as the quest is for now |
 | `/api/rooms/{id}/bots` | POST | Add a bot (game master only); 409 in a game without bot players, as above |
 | `/api/rooms/{id}/bots/{botId}` | DELETE | Remove a bot of the room (game master only); a bot of another room is not found |
 | `/api/training/sessions` | GET | List training sessions |
