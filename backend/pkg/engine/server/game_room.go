@@ -422,7 +422,7 @@ func (r *GameRoom) AddPlayer(playerID string, player *ConnectedPlayer) error {
 		log.Printf("Added spectator %s to room %s", player.ID, r.ID)
 		return nil
 	}
-	r.AddObject(r.rules.NewPlayer(engine.Join{PlayerID: playerID, Name: player.Name}))
+	r.AddObject(r.rules.NewPlayer(engine.Join{PlayerID: playerID, Name: player.Name, Username: username(player.Name)}))
 	log.Printf("Added player %s to room %s", player.ID, r.ID)
 	return nil
 }

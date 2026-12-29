@@ -184,6 +184,8 @@ Each term links to the section that defines it.
   ([game master](backend/game-master.md#game-master)).
 - **Spectator**: a person in a room without a player object, who watches; it joined as one or
   switched to it ([role switch](backend/rooms.md#role-switch)).
+- **Username**: the name that a player joins with. In one game it stands for one hero, which keeps its
+  items and checkpoint when its player leaves ([usernames](backend/rooms.md#usernames)).
 - **Role switch**: a person in a room changes between playing and spectating, on the same connection
   ([role switch](backend/rooms.md#role-switch)).
 - **Bot player**: a player that joined with `isBot: true` ([bot players](backend/bot-api.md#bot-players)).

@@ -84,6 +84,16 @@ seed, map and manual clock, fed the same inputs at the same ticks, play out the 
 the first free place in rings around the first spawn location of the map, or around its
 [checkpoint](quest.md#actors) once it has one, and on the middle only when no place is free (`spawnPlace()`).
 
+## Usernames
+
+**Username**: the name that a player joins with. In one game it stands for one hero. Names are the same if
+they differ only in case or in spaces around them (`username()` in
+[username.go](../../../backend/pkg/engine/server/username.go)). Any name is accepted, without a proof.
+Training rooms, stepped ones included, have no such rule.
+
+- **After a leave** or a switch to spectator, the [ruleset](ruleset.md) keeps what the name had. In the quest
+  that is its [items and checkpoint](items.md#death-leaving-and-reset).
+
 ## Role switch
 
 A person in a room changes between playing and spectating with `SetSpectator` (see [WebSocket
@@ -94,11 +104,12 @@ master](game-master.md#game-master). `setSpectator()` in
 
 - **Spectator**: a person in a room without a player object (`ConnectedPlayer.IsSpectator`). It
   joined as one, or switched.
-- **To spectator**: its player object goes as with a leave (`removePlayerObject()`). Its stats go
-  too.
+- **To spectator**: its player object goes as with a leave (`removePlayerObject()`), in the quest with its
+  items. Its stats go too.
 - **To player**: it gets a new player object as with a join (`Ruleset.NewPlayer()`), with no
-  statistics. In the quest its hero is dead and returns to life after the usual time, without a death
-  counted, so that switching twice gets nobody out of a fight. It is no join: a full room does not refuse it.
+  statistics, but with what the rules kept for its [username](#usernames). In the quest its hero is
+  dead and returns to life after the usual time, without a death counted, so that switching twice gets
+  nobody out of a fight. It is no join: a full room does not refuse it.
 - **Refused**, without an answer: a bot player, everybody in a training or stepped room, a person
   that has the role already, and one that has left meanwhile.
 - A switch sends the room a full update and the list of its spectators. It sends no [SIEM
