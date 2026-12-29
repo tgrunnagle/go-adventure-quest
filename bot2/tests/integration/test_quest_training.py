@@ -1,7 +1,8 @@
 """Integration tests for training, resuming and evaluating a model of the quest.
 
 The server must run with TRAINING_STEP_API_ENABLED=true (`task compose` sets it).
-Criteria are those of issue #22.
+The runs are of the shipped `config/quest.yaml` with fewer steps (AC2.1 of issue #27). Other
+criteria are those of issue #22.
 """
 
 import os
@@ -11,39 +12,31 @@ import time
 from pathlib import Path
 
 import pytest
+import yaml
 
 from bot.cli.run_tracker import RunTracker, TrainingRun
-from bot.config import PPOConfig, PPOCoreConfig
-from bot.training.orchestrator_config import OrchestratorConfig
 from bot.training.registry import ModelRegistry
 from tests.conftest import requires_server
 
+SHIPPED_CONFIG = Path(__file__).parents[2] / "config" / "quest.yaml"
 TOTAL = 3072
-NUM_ENVS = 4
 ROLLOUT = 512
-KINDS = ["skeleton", "brute"]
+KINDS = ["skeleton", "archer", "brute"]
 COMMAND_TIMEOUT_SECONDS = 300
 
 
-def _config(path: Path, **settings: object) -> Path:
-    """A short run of the quest."""
-    values: dict[str, object] = {
-        "game": "quest",
-        "enemy_kinds": KINDS,
-        "opponent": "scripted_hero",
-        "decision_steps": 2,
-        "num_envs": NUM_ENVS,
-        "total_timesteps": TOTAL,
-        "ppo_config": PPOConfig(
-            core=PPOCoreConfig(n_steps=ROLLOUT // NUM_ENVS, batch_size=128, n_epochs=2)
-        ).model_dump(),
+def _config(path: Path, total_timesteps: int = TOTAL) -> Path:
+    """The shipped config of the quest, with fewer steps and episodes only."""
+    config = yaml.safe_load(SHIPPED_CONFIG.read_text(encoding="utf-8"))
+    config["ppo_config"]["core"]["n_steps"] = ROLLOUT // config["num_envs"]
+    config |= {
+        "total_timesteps": total_timesteps,
         "log_interval": ROLLOUT,
         "checkpoint_interval": 1024,
-        "eval_interval": 10**9,
         "eval_episodes": 8,
         "seed": 1,
     }
-    OrchestratorConfig.from_dict(values | settings).to_yaml(path)
+    path.write_text(yaml.safe_dump(config), encoding="utf-8")
     return path
 
 
@@ -83,7 +76,7 @@ class TestQuestTraining:
     def test_run_registers_an_evaluated_model(
         self, tmp_path: Path, server_url: str
     ) -> None:
-        """AC3.1"""
+        """AC3.1, and AC2.1 of #27."""
         config = _config(tmp_path / "quest.yaml")
         output = _bot(
             tmp_path, "train", "start", "--config", str(config), "--server", server_url
@@ -105,7 +98,7 @@ class TestQuestTraining:
 
     @requires_server
     def test_stopped_run_resumes(self, tmp_path: Path, server_url: str) -> None:
-        """AC3.2: from its checkpoint, to the total steps and the registry."""
+        """AC3.2, and AC2.1 of #27: from its checkpoint, to the total steps and the registry."""
         config = _config(tmp_path / "quest.yaml", total_timesteps=10**7)
         tracker = RunTracker(tmp_path / ".training_runs")
         start = ["train", "start", "-b", "--config", str(config)]
