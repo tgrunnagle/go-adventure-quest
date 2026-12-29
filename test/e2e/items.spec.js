@@ -163,6 +163,11 @@ test('AC3.2: Q goes through the weapons, two further when pressed twice in an at
     setInterval(() => window.weaponsSeen.add(gameStateManager.gameObjects[gameStateManager.currentPlayerObjectId]?.serverState.wpn), 5);
   });
   await alice.keyboard.press(' ');
+  // Only once the attack runs: an action that arrives before it is done before it
+  await alice.waitForFunction(() => {
+    const { gameStateManager } = window.gameInstance;
+    return gameStateManager.gameObjects[gameStateManager.currentPlayerObjectId].serverState.sw !== '';
+  });
   await alice.keyboard.press('q');
   await alice.keyboard.press('q');
   await expect.poll(() => weaponOf(alice, 'Alice')).toBe('bow');

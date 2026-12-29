@@ -107,15 +107,21 @@ func (r *rules) applyItemAction(hero *Actor) {
 	}
 }
 
-// itemInReach returns the nearest item on the ground that a hero can pick up, or nil.
+// itemInReach returns the nearest item on the ground that a hero can pick up, or nil. Of items at the same
+// distance, such as those that a player dropped at one place, it is the one with the smallest ID, as in the
+// client, which shows its name (itemInReach in Inventory.js).
 func (r *rules) itemInReach(hero *Actor) *Item {
 	var nearest *Item
 	for _, item := range r.items {
-		if item.holder != nil || hero.distanceTo(item.x, item.y) > PickupPx {
+		distance := hero.distanceTo(item.x, item.y)
+		if item.holder != nil || distance > PickupPx {
 			continue
 		}
-		if nearest != nil && hero.distanceTo(item.x, item.y) >= hero.distanceTo(nearest.x, nearest.y) {
-			continue
+		if nearest != nil {
+			least := hero.distanceTo(nearest.x, nearest.y)
+			if distance > least || distance == least && item.GetID() > nearest.GetID() {
+				continue
+			}
 		}
 		if !r.solids.Blocks(hero.x, hero.y, item.x, item.y) {
 			nearest = item

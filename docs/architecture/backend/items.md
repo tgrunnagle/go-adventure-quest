@@ -64,7 +64,7 @@ sword. It can hold two bows, which only the ID tells apart.
 
 | Action | Does |
 |---|---|
-| `{type: "pickup"}` | Takes the nearest item on the ground within 40 px (`PickupPx`) that no wall hides. It does not equip it |
+| `{type: "pickup"}` | Takes the nearest item on the ground within 40 px (`PickupPx`) that no wall hides, and of several at one distance the one with the smallest ID. It does not equip it |
 | `{type: "equip", target: <item ID or "">}` | Equips a held weapon, or with `""` the sword |
 | `{type: "drop", target: <item ID>}` | Puts a held item on the ground where the hero stands. One that was equipped leaves the hero with the sword |
 

@@ -18,11 +18,12 @@ export function weaponsOf(gameObjects, hero) {
     });
 }
 
-// The item on the ground that a hero would pick up, or null. A wall may hide it, which only the server knows
+// The item on the ground that a hero would pick up, or null: the nearest, and of several at one distance the
+// one with the smallest ID, as on the server. A wall may hide it, which only the server knows
 export function itemInReach(gameObjects, hero) {
     if (hero?.serverState.objectType !== 'hero' || hero.serverState.dead) return null;
     const distance = ({ serverState: { x, y } }) => Math.hypot(x - hero.serverState.x, y - hero.serverState.y);
     return itemsOf(gameObjects)
         .filter(item => !item.serverState.own && distance(item) <= Constants.PICKUP_PX)
-        .reduce((nearest, item) => (nearest && distance(nearest) <= distance(item) ? nearest : item), null);
+        .sort((a, b) => distance(a) - distance(b) || (a.serverState.id < b.serverState.id ? -1 : 1))[0] ?? null;
 }

@@ -67,6 +67,25 @@ func TestPickup_NearestInReach(t *testing.T) {
 	}
 }
 
+// Of items at one place the one with the smallest ID is picked up, whatever their order in the room.
+func TestPickup_SamePlace_SmallestID(t *testing.T) {
+	t.Parallel()
+	for _, ids := range [][]string{{"a", "b"}, {"b", "a"}} {
+		room, hero := field(t, empty(60, 40), "")
+		room.put(hero, 440, 400)
+		for _, id := range ids {
+			room.lay(id, Bow, 450, 400)
+		}
+		room.pickup(hero)
+		room.run(tick)
+		for _, item := range room.rules.items {
+			if held := item.holder == hero; held != (item.GetID() == "a") {
+				t.Errorf("items %v: whether the hero holds %s is %v", ids, item.GetID(), held)
+			}
+		}
+	}
+}
+
 // Clients get an item only when it changes, however much its hero walks.
 func TestItem_SentOnlyWhenItChanges(t *testing.T) {
 	t.Parallel()

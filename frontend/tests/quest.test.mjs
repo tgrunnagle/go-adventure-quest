@@ -347,6 +347,8 @@ test('a player sees its weapon, and the name and the key of the nearest item in 
     assert.ok(textsOf(questWith(hero('ann', { wpn: 'longsword' }))).includes('Weapon: Longsword'));
     assert.deepEqual(prompts(hero('ann'), near), ['E: Longsword']);
     assert.deepEqual(prompts(hero('ann'), near, nearer), ['E: Bow']);
+    const [a, b] = [item('a'), item('b', { kind: 'longsword' })];
+    for (const order of [[a, b], [b, a]]) assert.deepEqual(prompts(hero('ann'), ...order), ['E: Bow'], 'of two at one place the smaller ID');
     assert.deepEqual(prompts(hero('ann'), item('far', { x: 1041 })), []);
     assert.deepEqual(prompts(hero('ann'), item('held', { own: 'bob' })), []);
     assert.deepEqual(prompts(hero('ann', { dead: true }), near), []);
