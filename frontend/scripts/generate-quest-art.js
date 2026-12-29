@@ -1,4 +1,4 @@
-// Draws the actors, weapons, bolts and fires of the quest into public/sprites/quest.png. Placeholders until
+// Draws the actors, weapons, bolts and fires of the quest, and the reticle, into public/sprites/quest.png. Placeholders until
 // the game has its own look. The image is checked in; run `node scripts/generate-quest-art.js` from
 // frontend/ after changing this file. FRAMES in public/Sprites.js says where each frame is.
 const path = require('path');
@@ -57,6 +57,13 @@ const AXE = ['........ooo....', '.......ossSo...', '......osssSSo..', 'aa....oss
 const AXE_COLORS = { a: '#7a4a2b', o: '#241c22', s: '#c9ced6', S: '#8b93a1' };
 const BOLT = ['i.........I.', 'ii.......III', '.sssssssssII', 'ii.......III', 'i.........I.'];
 const BOLT_COLORS = { i: '#e6e0cf', s: '#7a4a2b', I: '#c8324a' };
+// Where a player aims
+const RETICLE = [
+    '.......o.......', '.....ooroo.....', '....orrrrro....', '...oroorooro...', '..oro..o..oro..',
+    '.oro.......oro.', '.oro...o...oro.', 'orrro.oro.orrro', '.oro...o...oro.', '.oro.......oro.',
+    '..oro..o..oro..', '...oroorooro...', '....orrrrro....', '.....ooroo.....', '.......o.......',
+];
+const RETICLE_COLORS = { o: '#2b2233', r: '#d64545' };
 
 const BRUTE_WIDTH = 24;
 const BRUTE_HEIGHT = 26;
@@ -188,4 +195,7 @@ function drawBrute(left, top, pose, step, isLow) {
 ['Down', 'Up', 'Side'].forEach((pose, i) => [0, 1].forEach((step) => [false, true].forEach((isLow) => {
     drawBrute((i * 2 + step) * BRUTE_WIDTH, bruteTop + (isLow ? BRUTE_HEIGHT : 0), pose, step, isLow);
 })));
+// In the last row, beside the axe of the marauder
+stamp(112, marauderTop, RETICLE, RETICLE_COLORS);
+
 sheet.save(path.join(__dirname, '../public/sprites/quest.png'));

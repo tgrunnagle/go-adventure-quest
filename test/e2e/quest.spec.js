@@ -195,7 +195,7 @@ const onPage = (page, point) => page.evaluate(({ x, y }) => {
   };
 }, point);
 
-// How many pixels of the canvas near a point are of the colour of the reticle
+// How many pixels of the canvas near a point are of the red of the reticle sprite
 const reticlePixels = (page, point) => page.evaluate(({ x, y }) => new Promise((resolve) => {
   // The game has requested its callback for this frame first, so it has drawn when this one runs
   requestAnimationFrame(() => {
@@ -204,7 +204,7 @@ const reticlePixels = (page, point) => page.evaluate(({ x, y }) => new Promise((
     const { data } = ctx.getImageData(from.x, from.y, to.x - from.x, to.y - from.y);
     let count = 0;
     for (let i = 0; i < data.length; i += 4) {
-      if (data[i] === 0xd6 && data[i + 1] === 0x20 && data[i + 2] === 0x3a) count++;
+      if (data[i] === 0xd6 && data[i + 1] === 0x45 && data[i + 2] === 0x45) count++;
     }
     resolve(count);
   });

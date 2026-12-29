@@ -47,8 +47,6 @@ const GamePage = () => {
   const [roomName, setRoomName] = useState('');
   const [roomCode, setRoomCode] = useState('');
   const [roomPassword, setRoomPassword] = useState('');
-  // The name of the game that the room plays, or null before the server has said it
-  const [game, setGame] = useState(null);
   // Who may manage the room's bots, as { id, name, isYou }, or null when the room has none
   const [gameMaster, setGameMaster] = useState(null);
   // Whether this person spectates, from the newest full update, or null before the first one
@@ -88,7 +86,6 @@ const GamePage = () => {
     setRoomCode && setRoomCode(null);
     setRoomPassword && setRoomPassword(null);
     setPlayerName && setPlayerName(null);
-    setGame(null);
     setGameMaster(null);
     setSpectates(null);
     setSettingsOpen(false);
@@ -159,7 +156,6 @@ const GamePage = () => {
         setRoomName={setRoomName}
         setRoomCode={setRoomCode}
         setRoomPassword={setRoomPassword}
-        setGame={setGame}
         setGameMaster={setGameMaster}
         setIsSpectator={setSpectates}
         setSettings={setSettings}
@@ -173,7 +169,7 @@ const GamePage = () => {
         {!isSpectator && (
           <details className="instructions">
             <summary>Controls</summary>
-            <GameControls game={game} />
+            <GameControls />
           </details>
         )}
         {isSpectator && (

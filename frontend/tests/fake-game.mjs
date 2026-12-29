@@ -108,9 +108,7 @@ export const aimStick = (angle, length = 1) => ({ 2: length * Math.cos(angle), 3
 
 export const keyMessage = (key, isDown) => ({ type: 'Key', payload: { key, isDown } });
 export const aimMessage = (dir) => ({ type: 'ClientState', payload: { dir } });
-export const clickMessage = (button, isDown, { x, y }) => ({ type: 'Click', payload: { x, y, isDown, button } });
-
-// What a controller sends to draw and to catch or cancel: the middle of the room of loadGameWithInput
-const ROOM_CENTRE = { x: 400, y: 300 };
-export const padDraw = clickMessage(0, true, ROOM_CENTRE);
-export const padCatchOrCancel = clickMessage(2, true, ROOM_CENTRE);
+export const attackMessage = ({ x, y }) => ({ type: 'Click', payload: { x, y, isDown: true, button: 0 } });
+// What a controller sends to attack: a point 120 px from the player, which is at (100, 100), at an angle
+export const padAttack = (angle, { x, y } = { x: 100, y: 100 }) =>
+    attackMessage({ x: x + 120 * Math.cos(angle), y: y + 120 * Math.sin(angle) });

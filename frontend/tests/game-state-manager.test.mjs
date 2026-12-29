@@ -249,8 +249,8 @@ ROOM_THEMES.other = { backdropColor: '#ffffff' };
 
 test('a full update sets the theme, and one that is not full leaves it', () => {
     const manager = new GameStateManager();
-    manager.handleGameStateUpdate({ seq: 1, fullUpdate: true, mapTheme: 'meadow', objectStates: { b1: block('b1') } });
-    assert.equal(manager.blockLayer.theme, 'meadow');
+    manager.handleGameStateUpdate({ seq: 1, fullUpdate: true, mapTheme: 'vale', objectStates: { b1: block('b1') } });
+    assert.equal(manager.blockLayer.theme, 'vale');
 
     manager.handleGameStateUpdate({ seq: 2, fullUpdate: true, mapTheme: 'other', objectStates: { b2: block('b2') } });
     assert.equal(manager.blockLayer.theme, 'other');
@@ -263,7 +263,7 @@ test('an old full update keeps the theme', () => {
     const manager = new GameStateManager();
     // The newer of two full updates arrives first
     manager.handleGameStateUpdate({ seq: 5, fullUpdate: true, mapTheme: 'other', objectStates: { b2: block('b2') } });
-    manager.handleGameStateUpdate({ seq: 4, fullUpdate: true, mapTheme: 'meadow', objectStates: { b1: block('b1') } });
+    manager.handleGameStateUpdate({ seq: 4, fullUpdate: true, mapTheme: 'vale', objectStates: { b1: block('b1') } });
 
     assert.equal(manager.blockLayer.theme, 'other');
     assert.deepEqual(heldIds(manager), ['b2'], 'nor do the blocks of the older one come back');
@@ -293,7 +293,7 @@ test('objects of another game are held and drawn by the classes registered for t
     class Slime extends GameObject {
         render(ctx) { ctx.fillText(`slime at ${this.serverState.x}`, 0, 0); }
         describe() { return { name: 'Slime', color: 'green' }; }
-        takeTimedSounds() { return ['kill']; }
+        changeSounds(prev, next) { return next.x > prev.x ? ['hit'] : []; }
     }
     class Wall extends GameObject {
         get isBlock() { return true; }
@@ -319,6 +319,5 @@ test('objects of another game are held and drawn by the classes registered for t
     assert.deepEqual(layered.mock.calls[0].arguments[1], [manager.gameObjects.w1]);
     assert.deepEqual(manager.describePlayer('s1'), { name: 'Slime', color: 'green' });
     assert.equal(manager.describePlayer('w1'), null);
-    manager.playTimedSounds(0);
-    assert.deepEqual(played.mock.calls.map(({ arguments: [sound] }) => sound), ['kill']);
+    assert.deepEqual(played.mock.calls.map(({ arguments: [sound] }) => sound), ['hit']);
 });

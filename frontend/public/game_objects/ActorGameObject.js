@@ -1,8 +1,8 @@
 import { Constants } from '../Constants.js';
+import { playerColor } from '../PlayerColor.js';
 import { ART_SCALE, FRAMES, sprites } from '../Sprites.js';
 import { bowPose, weaponAngle, weaponOf, WINDUP } from '../Weapons.js';
 import { GameObjectWithPosition } from './GameObject.js';
-import { playerColor } from './PlayerGameObject.js';
 
 // The parts of an attack in the state `sw`, SwingWindup, SwingStrike and SwingRecovery on the server.
 // Only a charge has a strike
@@ -166,7 +166,7 @@ export class HeroGameObject extends ActorGameObject {
 
     drawOverhead(canvasCtx, x, top) {
         super.drawOverhead(canvasCtx, x, top);
-        canvasCtx.fillStyle = Constants.AIM_LINE_COLOR;
+        canvasCtx.fillStyle = Constants.HERO_NAME_COLOR;
         canvasCtx.font = '16px VT323, Arial';
         canvasCtx.textAlign = 'center';
         canvasCtx.textBaseline = 'alphabetic';

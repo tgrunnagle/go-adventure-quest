@@ -29,8 +29,8 @@ test('a rejoin sets the theme of the room, and leaving forgets it', async (t) =>
     const { default: game } = await import('../public/GameModule.js');
     const { blockLayer } = game.gameStateManager;
 
-    game.handleMessage({ data: JSON.stringify(rejoined(true, 'meadow')) });
-    assert.equal(blockLayer.theme, 'meadow');
+    game.handleMessage({ data: JSON.stringify(rejoined(true, 'vale')) });
+    assert.equal(blockLayer.theme, 'vale');
     game.cleanupGame();
     assert.equal(blockLayer.theme, null);
 });
