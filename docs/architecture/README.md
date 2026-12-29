@@ -59,7 +59,7 @@ the champion gate, the balance evaluation plays the difficulties' champions agai
 the hiding test shows which parts of its observation a model uses.
 It trains for one of two games: the archery, or the quest, where the learner is an enemy that fights a
 party of scripted heroes. Models live in a versioned registry, and the Bot Service plays them, or the
-rule-based bot, in live rooms.
+rule-based bot, in live rooms, as bots of the archery and as enemies of the quest.
 
 - [bot2 overview, directory tree and data flow](bot/overview.md): summary, source tree, the
   learner, data flow, key defaults, patterns, dependencies, extension points
@@ -82,6 +82,8 @@ rule-based bot, in live rooms.
 - [Model registry and metrics](bot/registry.md)
 - [Game client, bots and Bot Service](bot/bots-and-service.md): the async game client, the
   rule-based and neural network bots, the Bot Service
+- [Enemies of live games](bot/enemy-service.md): the model assignment, how the Bot Service plays the
+  enemies of a room, its limits
 - [CLI, configuration and dashboard](bot/cli-and-config.md)
 
 ## Frontend
@@ -116,7 +118,8 @@ module's `initGame()`.
 | Change player movement, shooting or catching | [backend/game-objects.md](backend/game-objects.md), [backend/arrows.md](backend/arrows.md), [backend/physics.md](backend/physics.md) | `backend/pkg/game/player_game_object.go` |
 | Change the quest: heroes, enemies, attacks, checkpoints | [backend/quest.md](backend/quest.md) | `backend/pkg/quest/rules.go`, `actor.go`, `bolt.go`, `brain.go` |
 | Change the numbers of the quest, or add a kind of enemy | [backend/quest.md](backend/quest.md#actors) | `backend/pkg/quest/kinds.json`, `kinds.go`, and its copy `bot2/src/bot/game/quest/kinds.json` |
-| Change how the Bot Service controls enemies in live games | [backend/enemy-control.md](backend/enemy-control.md) | `backend/pkg/engine/server/enemy_control.go` |
+| Change how the Bot Service controls enemies in live games | [backend/enemy-control.md](backend/enemy-control.md), [bot/enemy-service.md](bot/enemy-service.md) | `backend/pkg/engine/server/enemy_control.go`, `bot2/src/bot/service/enemy_controller.py` |
+| Change which model plays a kind of enemy in live games | [bot/enemy-service.md](bot/enemy-service.md) | `bot2/src/bot/service/enemy_assignment.py` |
 | Change blocks | [backend/blocks.md](backend/blocks.md) | `backend/pkg/engine/game_objects/block_game_object.go` |
 | Add or change a map | [backend/maps.md](backend/maps.md) | `backend/pkg/game/maps/`, `backend/pkg/quest/maps/`, `backend/pkg/engine/game_maps/`, `bot2/src/bot/models/scenarios.py` |
 | Change locking or multi-pod routing | [backend/concurrency.md](backend/concurrency.md) | `backend/pkg/engine/server/server.go`, `peers.go`, `room_directory.go` |
@@ -170,6 +173,8 @@ Each term links to the section that defines it.
   room ([control of enemies](backend/enemy-control.md)).
 - **Control token**: what the server gives the Bot Service to become the enemy controller of a room, once
   ([the request](backend/enemy-control.md#the-request)).
+- **Model assignment**: which model plays each kind of enemy in live games
+  ([the model assignment](bot/enemy-service.md#the-model-assignment)).
 - **Party**: the heroes that a learning enemy fights in training
   ([the party](bot/quest-training.md#the-party)).
 - **Checkpoint**: a fire where a hero that touched it comes back to life

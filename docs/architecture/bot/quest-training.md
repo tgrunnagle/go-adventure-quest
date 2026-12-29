@@ -124,6 +124,9 @@ an `EnemyPlayCounts`: reward, kills, deaths and damage per episode.
 
 **For the archery only.** Self-play, model opponents (`opponent_model_id`), the reward settings of the
 config, curricula, the lineup trainer with its imitation, the champion pipeline and gate, the balance
-evaluation, the hiding test and the Bot Service do not know the quest. Each refuses `game: quest`, or a
+evaluation, the hiding test and the Bot Service's bots do not know the quest. Each refuses `game: quest`, or a
 model of the quest, with an error that names both games and before a room is created. The Bot Service leaves
-such a model out with a warning in its log.
+such a model out of its bots' models with a warning in its log.
+
+**Live games:** the Bot Service plays [enemies of live rooms](enemy-service.md) with the models that its model
+assignment names.

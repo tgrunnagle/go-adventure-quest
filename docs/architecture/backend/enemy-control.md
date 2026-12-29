@@ -7,7 +7,7 @@
 > [`backend/pkg/engine/types/api_types.go`](../../../backend/pkg/engine/types/api_types.go)
 >
 > **Related**: [The quest](quest.md#controlled-enemies), [WebSocket protocol](websocket.md),
-> [HTTP API](http-api.md), [Server, rooms and events](rooms.md),
+> [HTTP API](http-api.md), [the Bot Service's side](../bot/enemy-service.md), [Server, rooms and events](rooms.md),
 > [SIEM events and client limits](siem-and-limits.md)
 
 ## Overview

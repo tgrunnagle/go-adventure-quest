@@ -1,4 +1,4 @@
-"""A game server as a bot of the Bot Service sees it.
+"""A game server as a bot and an enemy controller of the Bot Service see it.
 
 It can hang, refuse or go quiet at each step of a join, which the real one does not
 do on demand.
@@ -7,7 +7,7 @@ do on demand.
 import asyncio
 import json
 from types import TracebackType
-from typing import Literal, Self
+from typing import Any, Literal, Self
 
 from websockets.asyncio.server import Server, ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
@@ -54,6 +54,10 @@ class FakeGameServer:
         objects: The object states that `send_game_state` sends
         messages: Type of each other message of a player, such as `Key`
         exits: How many ExitGame messages came
+        control: Payload of the answer to a ControlEnemies message
+        control_requests: The query of the connection and the payload of each such message
+        actor_actions: When each ActorActions message came, by the event loop's time, and
+            its actors
         hung: Set once a request reached the step at hang_at, and was left without
             an answer
     """
@@ -69,6 +73,14 @@ class FakeGameServer:
         self.joins: list[tuple[dict[str, str], dict[str, object]]] = []
         self.connections: set[ServerConnection] = set()
         self.exits = 0
+        self.control: dict[str, object] = {
+            "success": True,
+            "error": "",
+            "mapSizeX": 800,
+            "mapSizeY": 600,
+        }
+        self.control_requests: list[tuple[str, dict[str, str]]] = []
+        self.actor_actions: list[tuple[float, dict[str, list[dict[str, Any]]]]] = []
         self.objects: dict[str, object] = {}
         self.messages: list[str] = []
         self.hung = asyncio.Event()
@@ -111,6 +123,14 @@ class FakeGameServer:
         for connection in list(self.connections):
             await connection.send(json.dumps(state))
 
+    async def send_update(
+        self, seq: int, objects: dict[str, Any], full: bool = False
+    ) -> None:
+        """Send everyone an update as the real server numbers them."""
+        payload = {"seq": seq, "fullUpdate": full, "objectStates": objects}
+        for connection in list(self.connections):
+            await connection.send(json.dumps({"type": "GameState", "payload": payload}))
+
     async def close_connections(self) -> None:
         for connection in list(self.connections):
             await connection.close()
@@ -150,13 +170,27 @@ class FakeGameServer:
         self.connections.add(connection)
         try:
             async for message in connection:
-                match json.loads(message)["type"]:
+                data = json.loads(message)
+                match data["type"]:
                     case "RejoinGame" if self.hang_at != "rejoin":
                         answer = {"type": "RejoinGameResponse", "payload": self.rejoin}
                         await connection.send(json.dumps(answer))
                         await connection.send(GAME_STATE)
                     case "RejoinGame":
                         self.hung.set()
+                    case "ControlEnemies":
+                        assert connection.request is not None
+                        self.control_requests.append(
+                            (connection.request.path, data["payload"])
+                        )
+                        answer = {
+                            "type": "ControlEnemiesResponse",
+                            "payload": self.control,
+                        }
+                        await connection.send(json.dumps(answer))
+                    case "ActorActions":
+                        now = asyncio.get_running_loop().time()
+                        self.actor_actions.append((now, data["payload"]["actors"]))
                     case "ExitGame":
                         self.exits += 1
                     case other:

@@ -212,6 +212,7 @@ public. `task bot2:service` starts it, and `task bot2:service:dev` with auto-rel
 | [bot_manager.py](../../../bot2/src/bot/service/bot_manager.py) | `BotManager` - Adds and removes bots, and keeps the limits |
 | [difficulties.py](../../../bot2/src/bot/service/difficulties.py) | `DifficultyMap`, `load_difficulty_map()` - Which bot plays each difficulty |
 | [websocket_bot.py](../../../bot2/src/bot/service/websocket_bot.py) | `WebSocketBotClient` - The connection of one bot |
+| [enemy_controller.py](../../../bot2/src/bot/service/enemy_controller.py) | `EnemyManager` - Plays [enemies of live games](enemy-service.md) |
 | [\_\_main\_\_.py](../../../bot2/src/bot/service/__main__.py) | Entry point, reads the environment variables |
 
 | Endpoint | Method | Purpose |
@@ -220,6 +221,7 @@ public. `task bot2:service` starts it, and `task bot2:service:dev` with auto-rel
 | `/bots/{bot_id}` | DELETE | Remove a bot from its room; with `room_code`, only a bot of that room |
 | `/bots`, `/bots/{bot_id}` | GET | The bots that have joined, in the order they joined, with `room_code` only those of that room; and one of them (404 while it is still starting) |
 | `/bots/models` | GET | The models that loaded |
+| `/enemies/control` | POST | Control the [enemies of a live room](enemy-service.md) |
 | `/health` | GET | Health check |
 
 | Variable | Default | Meaning |

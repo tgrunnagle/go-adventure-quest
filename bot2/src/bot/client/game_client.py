@@ -51,6 +51,14 @@ DEFAULT_HTTP_URL = os.getenv("GAME_SERVER_HTTP_URL", "http://localhost:4000")
 DEFAULT_WS_URL = os.getenv("GAME_SERVER_WS_URL", "ws://localhost:4000/ws")
 
 
+def room_ws_url(ws_url: str, room_id: str | None) -> str:
+    """Return ws_url with the room ID added to its query."""
+    url = urlsplit(ws_url)
+    room_query = urlencode({"roomId": room_id})
+    query = f"{url.query}&{room_query}" if url.query else room_query
+    return urlunsplit(url._replace(query=query))
+
+
 class GameClientError(GameHTTPClientError):
     """Base exception for GameClient errors."""
 
@@ -281,19 +289,12 @@ class GameClient:
     # WebSocket Methods (Real-time Mode)
     # =========================================================================
 
-    def _room_ws_url(self) -> str:
-        """Return ws_url with the room ID added to its query."""
-        url = urlsplit(self.ws_url)
-        room_query = urlencode({"roomId": self.room_id})
-        query = f"{url.query}&{room_query}" if url.query else room_query
-        return urlunsplit(url._replace(query=query))
-
     async def _connect_websocket(self) -> None:
         """Establish WebSocket connection and rejoin game."""
         if self._websocket is not None:
             return
 
-        url = self._room_ws_url()
+        url = room_ws_url(self.ws_url, self.room_id)
         self._logger.info("Connecting to WebSocket at %s", url)
         # The updates of this connection are numbered from the room's own count
         self._full_update_seq = 0

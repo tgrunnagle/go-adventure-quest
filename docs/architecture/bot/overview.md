@@ -62,7 +62,7 @@ bot2/src/bot/
 │   ├── base.py             # Point and BaseObjectState, the base of the object models
 │   ├── room_settings.py    # RoomSettings: the maps a run's rooms are created with
 │   └── scenarios.py        # MAP_TYPES, ScenarioSpec, ScenarioDeck: the scenarios rooms draw
-├── service/                # The Bot Service: live bots, over an HTTP API
+├── service/                # The Bot Service: live bots and the enemies of live rooms, over an HTTP API
 └── training/               # Orchestration, metrics, model registry
     ├── orchestrator.py     # TrainingOrchestrator: one learner against one opponent
     ├── orchestrator_config.py # OrchestratorConfig and TrainingGameConfig: a run's settings and its rooms' settings

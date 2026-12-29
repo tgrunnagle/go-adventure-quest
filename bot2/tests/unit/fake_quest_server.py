@@ -43,6 +43,7 @@ def actor_state(object_type: str, actor_id: str, **fields: Any) -> dict[str, Any
     }
     if object_type == "enemy":
         state["eng"] = False
+        state["ctl"] = False
     return state | fields
 
 

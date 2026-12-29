@@ -10,9 +10,12 @@ Tests cover:
 - Route order (models vs bot_id)
 - BotManager not initialized error
 - Spawning by difficulty, and where the difficulty map comes from
+- POST /enemies/control endpoint
 """
 
-from collections.abc import Generator
+import asyncio
+import logging
+from collections.abc import Callable, Generator
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -31,14 +34,38 @@ from bot.service.bot_manager import (
     SpawnBotRequest,
     SpawnBotResponse,
 )
-from bot.service.bot_service import app, get_bot_manager, set_bot_manager
+from bot.service.bot_service import (
+    app,
+    get_bot_manager,
+    get_enemy_manager,
+    set_bot_manager,
+)
 from bot.service.difficulties import DifficultyMapError
+from bot.service.enemy_assignment import EnemyAssignmentError
+from bot.service.enemy_controller import MAX_CONTROLLED_ROOMS
 from bot.training.registry import (
     Difficulty,
     ModelMetadata,
+    ModelRegistry,
     NetworkArchitecture,
     TrainingMetrics,
 )
+from tests.unit.registry_models import add_quest_model
+from tests.unit.service.fake_game_server import FakeGameServer
+
+
+def assert_no_bot_plays(model_id: str) -> None:
+    """The running service neither lists a model for bots nor spawns one with it."""
+    with TestClient(app) as client:
+        assert model_id not in [
+            m["model_id"] for m in client.get("/bots/models").json()
+        ]
+        bot = {"bot_type": "neural_network", "model_id": model_id}
+        answer = client.post(
+            "/bots/spawn", json={"room_code": "ABCD", "bot_config": bot}
+        )
+        assert answer.status_code == 400
+        assert model_id in answer.json()["error"]
 
 
 @pytest.fixture
@@ -982,3 +1009,112 @@ hard: {bot_type: rule_based, rule_based: {dodges: false}}
         (tmp_path / "difficulties.yaml").write_text("easy: {}", encoding="utf-8")
         with pytest.raises(DifficultyMapError, match="easy"):
             self._start(monkeypatch, tmp_path)
+
+
+class TestControlEnemies:
+    """POST /enemies/control of the service that the entry point sets up."""
+
+    @pytest.fixture
+    def start(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> Generator[Callable[..., None], None, None]:
+        """Set the service up from a registry, as main() does."""
+        import bot.service.bot_service as bot_service_module
+        from bot.service import __main__ as main_module
+
+        managers = bot_service_module._bot_manager, bot_service_module._enemy_manager
+
+        def start(registry: Path, ws_url: str = "ws://127.0.0.1:1/ws") -> None:
+            monkeypatch.setenv("MODEL_REGISTRY_PATH", str(registry))
+            monkeypatch.setenv("GAME_SERVER_WS_URL", ws_url)
+            main_module.create_app()
+
+        threads = torch.get_num_threads()
+        yield start
+        torch.set_num_threads(threads)
+        bot_service_module._bot_manager, bot_service_module._enemy_manager = managers
+
+    @staticmethod
+    def _add_enemy_model(registry: Path) -> str:
+        enemies = registry / "enemies"
+        model_id = add_quest_model(ModelRegistry(enemies))
+        (enemies / "assignment.yaml").write_text(f"skeleton: {model_id}")
+        return model_id
+
+    @staticmethod
+    async def _control(client: httpx.AsyncClient, room_id: str) -> int:
+        answer = await client.post(
+            "/enemies/control", json={"room_id": room_id, "control_token": "secret"}
+        )
+        return answer.status_code
+
+    async def test_room_above_the_limit(
+        self, start: Callable[..., None], tmp_path: Path, caplog
+    ) -> None:
+        """AC2.7: it gets 503 and no controller. That enemies without one follow their
+        script, also after a 503, is the server's part (enemy_control_test.go)."""
+        self._add_enemy_model(tmp_path)
+        async with FakeGameServer() as server:
+            start(tmp_path, server.ws_url)
+            transport = httpx.ASGITransport(app)
+            async with httpx.AsyncClient(
+                transport=transport, base_url="http://service"
+            ) as client:
+                rooms = [f"room-{i}" for i in range(MAX_CONTROLLED_ROOMS)]
+                assert [await self._control(client, r) for r in rooms] == [202] * len(
+                    rooms
+                )
+                assert await self._control(client, "one-too-many") == 503
+                async with asyncio.timeout(10):
+                    while len(server.control_requests) < len(rooms):
+                        await asyncio.sleep(0.01)
+                await asyncio.sleep(0.1)
+                await get_enemy_manager().shutdown()
+        assert {p["roomId"] for _, p in server.control_requests} == set(rooms)
+        assert "secret" not in caplog.text
+
+    @pytest.mark.parametrize("assignment", [None, "", "{}"])
+    def test_no_kind_has_a_model(
+        self, start: Callable[..., None], tmp_path: Path, assignment: str | None
+    ) -> None:
+        """AC4.5: the service starts, and answers 409."""
+        if assignment is not None:
+            (tmp_path / "enemies").mkdir()
+            (tmp_path / "enemies" / "assignment.yaml").write_text(assignment)
+        start(tmp_path)
+        with TestClient(app) as client:
+            assert client.get("/health").status_code == 200
+            body = {"room_id": "room", "control_token": "secret"}
+            assert client.post("/enemies/control", json=body).status_code == 409
+
+    def test_invalid_assignment_stops_the_start(
+        self, start: Callable[..., None], tmp_path: Path
+    ) -> None:
+        """AC4.4 through the entry point."""
+        self._add_enemy_model(tmp_path)
+        (tmp_path / "enemies" / "assignment.yaml").write_text("archer: not_there")
+        with pytest.raises(EnemyAssignmentError, match="archer: "):
+            start(tmp_path)
+
+    def test_no_bot_plays_an_enemy_model(
+        self, start: Callable[..., None], tmp_path: Path
+    ) -> None:
+        """AC4.2, also for the shipped registry in test_shipped_models.py."""
+        model_id = self._add_enemy_model(tmp_path)
+        start(tmp_path)
+        assert_no_bot_plays(model_id)
+
+    def test_requests_are_not_in_the_access_log(
+        self, start: Callable[..., None], tmp_path: Path
+    ) -> None:
+        start(tmp_path)
+
+        def is_logged(path: str) -> bool:
+            args = ("127.0.0.1:1", "POST", path, "1.1", 409)
+            record = logging.LogRecord(
+                "uvicorn.access", logging.INFO, "", 0, "%s %s %s %s %d", args, None
+            )
+            return bool(logging.getLogger("uvicorn.access").filter(record))
+
+        assert not is_logged("/enemies/control")
+        assert is_logged("/bots/spawn")
