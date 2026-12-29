@@ -39,6 +39,12 @@ const (
 	BOT_CONNECT_TIMEOUT = 30 * time.Second
 	// Time a write to a WebSocket connection may take before the connection is closed
 	WEBSOCKET_WRITE_TIMEOUT = 10 * time.Second
+	// Time between two pings to a WebSocket connection. Browsers and the WebSocket libraries of the
+	// clients answer them by themselves
+	WEBSOCKET_PING_INTERVAL = 10 * time.Second
+	// Time after which a WebSocket connection from which nothing came, not even the answer to a ping,
+	// is closed
+	WEBSOCKET_SILENCE_TIMEOUT = 30 * time.Second
 )
 
 var upgrader = websocket.Upgrader{
@@ -150,6 +156,10 @@ type Server struct {
 	// asked for, by room ID. It is guarded by serverLock
 	enemyControls map[string]*enemyControl
 
+	// pingInterval and silenceTimeout are WEBSOCKET_PING_INTERVAL and WEBSOCKET_SILENCE_TIMEOUT. Tests
+	// shorten them
+	pingInterval, silenceTimeout time.Duration
+
 	// newRoomCode draws a code for a new room. Tests replace it, to choose the codes
 	newRoomCode func() string
 
@@ -206,6 +216,8 @@ func NewServer(game engine.Game, opts ...ServerOption) *Server {
 		lastActivity:         make(map[string]time.Time),
 		lastPersonConnected:  make(map[string]time.Time),
 		roomManager:          NewRoomManager(),
+		pingInterval:         WEBSOCKET_PING_INTERVAL,
+		silenceTimeout:       WEBSOCKET_SILENCE_TIMEOUT,
 		newRoomCode:          util.GenerateRoomCode,
 		enemyControl:         newEnemyControlSettings(),
 		enemyControls:        make(map[string]*enemyControl),
@@ -269,21 +281,73 @@ func (s *Server) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 	go s.handleConnection(conn)
 }
 
-// handleConnection processes messages from a WebSocket connection
+// withPingTimes makes the server ping its connections every interval, and close one from which nothing
+// came for silence. Tests use it to wait less.
+func withPingTimes(interval, silence time.Duration) ServerOption {
+	return func(s *Server) {
+		s.pingInterval, s.silenceTimeout = interval, silence
+	}
+}
+
+// sendPings pings a connection every interval until done is closed or a ping cannot be sent, which
+// closes the connection. A ping may be sent while another goroutine writes a message.
+func (c *Connection) sendPings(interval time.Duration, done <-chan struct{}) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-done:
+			return
+		case <-ticker.C:
+			if err := c.connection.WriteControl(websocket.PingMessage, nil, time.Now().Add(WEBSOCKET_WRITE_TIMEOUT)); err != nil {
+				_ = c.connection.Close()
+				return
+			}
+		}
+	}
+}
+
+// closeWhenSilent makes reads of a connection fail once nothing has come from it for timeout, be it a
+// message, a ping or the answer to one. The returned function starts the time over, and the reader calls
+// it before each read. Only the goroutine that reads may call either.
+func (c *Connection) closeWhenSilent(timeout time.Duration) (heard func()) {
+	heard = func() { _ = c.connection.SetReadDeadline(time.Now().Add(timeout)) }
+	answerPing := c.connection.PingHandler()
+	c.connection.SetPingHandler(func(data string) error {
+		heard()
+		return answerPing(data)
+	})
+	c.connection.SetPongHandler(func(string) error {
+		heard()
+		return nil
+	})
+	return heard
+}
+
+// handleConnection processes messages from a WebSocket connection, until it is closed or silent for too
+// long
 func (s *Server) handleConnection(conn *Connection) {
+	done := make(chan struct{})
 	defer func() {
+		close(done)
+		_ = conn.connection.Close()
 		// Handle unexpected disconnection
 		s.handleDisconnect(conn)
 	}()
+	heard := conn.closeWhenSilent(s.silenceTimeout)
+	go conn.sendPings(s.pingInterval, done)
 
 	for {
 		// Read message from WebSocket
+		heard()
 		var msg types.Message
 		err := conn.connection.ReadJSON(&msg)
 		if err != nil {
-			// Check if this is a normal closure
-			if websocket.IsCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway) {
-				// Don't log every normal closure, it clutters the logs
+			var netErr net.Error
+			if errors.As(err, &netErr) && netErr.Timeout() {
+				log.Printf("Closed connection %s: nothing came from it for %v", conn.ID, s.silenceTimeout)
+			} else if websocket.IsCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway) {
+				// A normal closure. Don't log every normal closure, it clutters the logs
 				if conn.RoomID != "" {
 					log.Printf("Connection %s closed normally from room %s", conn.ID, conn.RoomID)
 				}

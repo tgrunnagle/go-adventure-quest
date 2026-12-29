@@ -34,9 +34,14 @@ only logs a message whose `type` it does not know or whose payload does not pars
 
 **Deadline of a write:** a write to a connection that takes longer than 10 s
 (`WEBSOCKET_WRITE_TIMEOUT`) closes the connection, without a close frame, and it then counts as lost.
-So a client has to keep reading. One that stopped, or that vanished without closing, counts as
-connected until the buffers between it and the server are full and a write runs into the deadline.
-The server sends no pings.
+So a client has to keep reading.
+
+**Pings:** the server pings every connection every 10 s (`WEBSOCKET_PING_INTERVAL`,
+`Connection.sendPings()`), and closes one from which nothing came for 30 s
+(`WEBSOCKET_SILENCE_TIMEOUT`, `closeWhenSilent()`): no message, no ping and no answer to one. So a
+laptop that sleeps loses its connection. Browsers and the `websockets` library of bot2 answer pings by
+themselves, so who only watches stays. After that the player has no connection, as after any other loss
+of it: it stays in the room, and can rejoin with its token.
 
 An input that the game does not know, such as another key or type of `Action`, is dropped without an answer
 (`Ruleset.ParseAction()`).

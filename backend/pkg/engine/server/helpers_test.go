@@ -183,5 +183,7 @@ func newQuietServer() *Server {
 		lastActivity:         make(map[string]time.Time),
 		lastPersonConnected:  make(map[string]time.Time),
 		roomManager:          NewRoomManager(),
+		pingInterval:         WEBSOCKET_PING_INTERVAL,
+		silenceTimeout:       WEBSOCKET_SILENCE_TIMEOUT,
 	}
 }
