@@ -31,6 +31,9 @@ const (
 	StateControlled = "ctl"
 	// StateKills is how many enemies a hero has helped to kill since the reset
 	StateKills = "kills"
+	// StateStamina is the stamina that a hero has left, and StateMaxStamina its full stamina
+	StateStamina    = "st"
+	StateMaxStamina = "mst"
 	// StateCheckpoint is the ID of the checkpoint where a hero comes back to life, "" for the start
 	StateCheckpoint = "cp"
 	// StateWeapon is the weapon of a hero, as items.json names it, and StateEquipped the ID of the item

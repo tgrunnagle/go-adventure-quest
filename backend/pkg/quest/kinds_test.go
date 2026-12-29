@@ -21,6 +21,7 @@ func TestKinds_DataFile(t *testing.T) {
 		{hero, Kind{
 			ID: "hero", Name: "Hero", ObjectType: ObjectTypeHero, Faction: FactionHeroes,
 			MaxHealth: 100, RadiusPx: 14, SpeedPxPerSec: 170, Respawn: 3 * time.Second,
+			Stamina: Stamina{Max: 100, PerSec: 40, Pause: 800 * ms},
 		}},
 		{enemies[0], Kind{
 			ID: "skeleton", Name: "Skeleton", ObjectType: ObjectTypeEnemy, Faction: FactionMonsters, Cell: 'E',
@@ -89,6 +90,8 @@ func TestKinds_DataFile(t *testing.T) {
 		{"no number of a charge", `, "chargeMs": 500`, ``, []string{`"brute"`, "chargeMs"}},
 		{"no number of a sweep", `"reachPx": 28, `, ``, []string{`"skeleton"`, "reachPx"}},
 		{"attack of the hero", `"respawnMs": 3000`, `"respawnMs": 3000, "attack": {"mechanic": "sweep"}`, []string{`"hero"`, "items.json"}},
+		{"no stamina of the hero", `"max": 100, `, ``, []string{`"hero"`, "stamina", "max"}},
+		{"stamina of an enemy", `"name": "Archer", `, `"name": "Archer", "stamina": {"max": 1}, `, []string{`"archer"`, "stamina"}},
 		{"negative number", `"damage": 35`, `"damage": -35`, []string{`"brute"`, "damage"}},
 		{"keeps away from where it attacks", `"keepAwayPx": 140`, `"keepAwayPx": 240`, []string{`"archer"`, "keepAwayPx"}},
 		{"shoots from beyond the range", `"startPx": 220`, `"startPx": 401`, []string{`"archer"`, "startPx", "boltRangePx"}},

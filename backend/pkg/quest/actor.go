@@ -26,6 +26,10 @@ type Actor struct {
 	// that a blow can be dodged
 	aim    float64
 	health int
+	// staminaLeft is the stamina that the actor had left when it last spent some, at staminaSpentAt (see
+	// stamina)
+	staminaLeft    float64
+	staminaSpentAt time.Time
 
 	// held are the movement keys that are down, in the order they were pressed
 	held []string
@@ -76,6 +80,8 @@ func newActor(id, name string, kind Kind, clock game_objects.Clock) *Actor {
 	})
 	if kind.ObjectType == ObjectTypeEnemy {
 		a.SetState(StateKind, kind.ID)
+	} else {
+		a.SetState(StateMaxStamina, kind.Stamina.Max)
 	}
 	return a
 }
@@ -96,10 +102,11 @@ func (a *Actor) attack() *Attack {
 	return &a.kind.Attack
 }
 
-// live puts the actor at a place, unharmed and without an attack. Keys that are held stay held.
+// live puts the actor at a place, unharmed, rested and without an attack. Keys that are held stay held.
 func (a *Actor) live(x, y float64) {
 	a.x, a.y, a.dx, a.dy = x, y, 0, 0
 	a.health = a.kind.MaxHealth
+	a.staminaLeft = float64(a.kind.Stamina.Max)
 	a.dead = false
 	a.swing = ""
 	a.attackQueued = false
@@ -135,6 +142,7 @@ func (a *Actor) publish() bool {
 	}
 	if a.brain == nil {
 		next[StateKills] = a.stats.kills
+		next[StateStamina] = a.shownStamina()
 		next[StateCheckpoint] = checkpoint
 		next[StateWeapon] = a.weapon().ID
 		next[StateEquipped] = ""
@@ -290,13 +298,19 @@ func (a *Actor) advanceSwing() bool {
 	return strikes
 }
 
-// startSwing starts an attack that is due, unless one runs.
+// startSwing starts an attack that is due, unless one runs. One for which there is no stamina stays due,
+// for as long as a press counts.
 func (a *Actor) startSwing() {
 	if a.swing != "" || !a.attackQueued {
 		return
 	}
-	a.attackQueued = false
-	if now := a.clock.Now(); now.Sub(a.attackPressed) <= attackBuffer {
+	now := a.clock.Now()
+	if now.Sub(a.attackPressed) > attackBuffer {
+		a.attackQueued = false
+		return
+	}
+	if a.spend(a.weapon().Stamina) {
+		a.attackQueued = false
 		a.swing = SwingWindup
 		a.swingUntil = now.Add(a.attack().Windup)
 	}

@@ -1,0 +1,60 @@
+package quest
+
+import (
+	"fmt"
+	"math"
+	"time"
+)
+
+// Stamina is what the actors of a kind spend on their moves. The zero value is that of a kind that has
+// none and pays nothing: every enemy.
+type Stamina struct {
+	Max int
+	// PerSec is how much comes back in a second, once Pause has passed since some was last spent
+	PerSec float64
+	Pause  time.Duration
+}
+
+type staminaEntry struct {
+	Max     int     `json:"max"`
+	PerSec  float64 `json:"perSec"`
+	PauseMs int     `json:"pauseMs"`
+}
+
+func (e staminaEntry) parse() (Stamina, error) {
+	err := checkNumbers("stamina", []number{
+		{"max", float64(e.Max), true}, {"perSec", e.PerSec, true}, {"pauseMs", float64(e.PauseMs), true},
+	})
+	if err != nil {
+		return Stamina{}, fmt.Errorf("stamina: %w", err)
+	}
+	return Stamina{Max: e.Max, PerSec: e.PerSec, Pause: millis(e.PauseMs)}, nil
+}
+
+// stamina returns what the actor has left now.
+func (a *Actor) stamina() float64 {
+	has := a.kind.Stamina
+	rested := a.clock.Now().Sub(a.staminaSpentAt) - has.Pause
+	return min(float64(has.Max), a.staminaLeft+max(0, rested.Seconds())*has.PerSec)
+}
+
+// shownStamina returns the stamina of the actor for clients, a whole number. It is 0 only if there is none
+// left, so that a client can tell whether a move can start.
+func (a *Actor) shownStamina() int {
+	const rounding = 1e-9
+	return int(math.Ceil(a.stamina() - rounding))
+}
+
+// spend pays for a move and reports whether it can start: with any stamina at all. One that costs more
+// than is left takes what there is, so the last bit always buys one more move.
+func (a *Actor) spend(cost int) bool {
+	if a.kind.Stamina == (Stamina{}) {
+		return true
+	}
+	left := a.stamina()
+	if left <= 0 {
+		return false
+	}
+	a.staminaLeft, a.staminaSpentAt = max(0, left-float64(cost)), a.clock.Now()
+	return true
+}

@@ -1,7 +1,8 @@
 {
   "hero": {
     "kind": "hero", "name": "Hero",
-    "maxHealth": 100, "radiusPx": 14, "speedPxPerSec": 170, "respawnMs": 3000
+    "maxHealth": 100, "radiusPx": 14, "speedPxPerSec": 170, "respawnMs": 3000,
+    "stamina": {"max": 100, "perSec": 40, "pauseMs": 800}
   },
   "enemies": [
     {

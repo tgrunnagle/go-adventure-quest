@@ -354,6 +354,7 @@ func TestMelee_TurnInABlow_WaitsForItsEnd(t *testing.T) {
 	}
 }
 
+// AC1.5 of the stamina: when each blow falls and what it takes is as it was before heroes had stamina.
 func TestEnemy_SeesHero_ChasesAndStrikes(t *testing.T) {
 	t.Parallel()
 	room := newTestRoom(t, engine.Options{}, with(with(empty(40, 40), 20, 20, 'E'), 28, 20, '@')...)
@@ -366,6 +367,28 @@ func TestEnemy_SeesHero_ChasesAndStrikes(t *testing.T) {
 	events := room.run(4 * time.Second)
 	if hits := ofType(events, EventActorHit); len(hits) == 0 || hits[0].Data["objectID"] != "ann" || hero.health >= Hero.MaxHealth {
 		t.Errorf("the enemy did not strike the hero: %d hits, health %d", len(hits), hero.health)
+	}
+
+	room = newTestRoom(t, engine.Options{}, with(with(empty(40, 40), 20, 20, 'E'), 28, 20, '@')...)
+	enemy = room.enemy(0)
+	room.join("ann")
+	start := room.clock.Now()
+	var blows []time.Duration
+	for range 6 * time.Second / tick {
+		for _, hit := range ofType(room.run(tick), EventActorHit) {
+			blows = append(blows, room.clock.Now().Sub(start))
+			if hit.Data["damage"] != 20 {
+				t.Errorf("a blow takes %v health, want 20", hit.Data["damage"])
+			}
+		}
+	}
+	if want := []time.Duration{1980 * time.Millisecond, 3100 * time.Millisecond, 4220 * time.Millisecond, 5340 * time.Millisecond}; !slices.Equal(blows, want) {
+		t.Errorf("the blows fall after %v, want %v", blows, want)
+	}
+	for _, key := range []string{StateStamina, StateMaxStamina} {
+		if value, exists := enemy.GetStateValue(key); exists {
+			t.Errorf("an enemy has the state %s: %v", key, value)
+		}
 	}
 }
 
