@@ -27,6 +27,11 @@ const BRUTE_ROWS = ['brute', 'bruteLow'];
 const bruteFrames = BRUTE_ROWS.flatMap((kind, row) => ACTOR_POSES.map(
     (pose, column) => [kind + pose, { sheet: 'quest', x: column * 24, y: 88 + row * 26, w: 24, h: 26 }]));
 
+// A hero in a roll: four quarters of a turn to the right, and the same of what is to be tinted
+export const ROLL_FRAMES = 4;
+const rollFrames = ['heroRoll', 'heroTintRoll'].flatMap((name, i) => Array.from({ length: ROLL_FRAMES }, (_, turn) => (
+    [name + turn, { sheet: 'quest', x: (i * ROLL_FRAMES + turn) * 14, y: 192, w: 14, h: 14 }])));
+
 // The tiles of a room theme, in the order of their columns in the tile sheet,
 // which has a row per theme: the top of a block, its front, a plant behind it, and
 // its shadow
@@ -42,6 +47,7 @@ export const FRAMES = {
     // Actors: what is to be tinted of a hero is grey in its own frame. The weapons point right
     ...Object.fromEntries(actorFrames),
     ...Object.fromEntries(bruteFrames),
+    ...Object.fromEntries(rollFrames),
     sword: { sheet: 'quest', x: 0, y: 72, w: 14, h: 5 },
     boneClub: { sheet: 'quest', x: 14, y: 72, w: 14, h: 5 },
     // At rest, half drawn and fully drawn

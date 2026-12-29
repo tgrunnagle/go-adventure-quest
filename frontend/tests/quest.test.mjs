@@ -19,7 +19,7 @@ beforeEach(() => { sprites.images = {}; });
 const actor = (objectType, id, state) => ({
     id, objectType, name: id, x: 1000, y: 700, dx: 0, dy: 0, dir: 0, rad: 14, h: 100, mh: 100, dead: false, sw: '', ...state,
 });
-const hero = (id, state) => actor('hero', id, { kills: 0, cp: '', ...state });
+const hero = (id, state) => actor('hero', id, { act: '', st: 100, mst: 100, kills: 0, cp: '', ...state });
 const enemy = (id, state) => actor('enemy', id, state);
 const fire = (id, x, y) => ({ id, objectType: 'checkpoint', x, y });
 const item = (id, state) => ({ id, objectType: 'item', kind: 'bow', x: 1000, y: 700, own: '', ...state });
@@ -122,6 +122,53 @@ test('a player sees the health and kills of its hero, and that it is dead', () =
     assert.ok(shown.includes('Health: 35') && shown.includes('Kills: 2') && !shown.includes(Constants.HUD_DEAD_TEXT), String(shown));
     assert.ok(textsOf(questWith(hero('ann', { h: 0, dead: true }))).includes(Constants.HUD_DEAD_TEXT));
     assert.ok(!textsOf(questWith(hero('bob'))).some(text => text.startsWith('Health')), 'not a spectator');
+});
+
+// The bars of the HUD, as [colour, width] by their order, with their background
+const barsOf = (manager, timestamp = 0) => drawnBy(manager, timestamp)
+    .filter(({ name, args }) => name === 'fillRect' && args[3] === Constants.HUD_BAR_HEIGHT_PX)
+    .map(({ fillStyle, args }) => [fillStyle, args[2]]);
+
+test('a player sees the stamina of its hero in a bar, which flashes for a moment when there is none', () => {
+    const full = Constants.HUD_BAR_WIDTH_PX;
+    const health = [[Constants.HEALTH_BAR_BG_COLOR, full], [Constants.HERO_HEALTH_COLOR, full]];
+    const stamina = (width, background = Constants.HEALTH_BAR_BG_COLOR) => [[background, full], [Constants.HERO_STAMINA_COLOR, width]];
+    assert.deepEqual(barsOf(questWith(hero('ann'))), [...health, ...stamina(full)]);
+    assert.deepEqual(barsOf(questWith(hero('ann', { st: 25 }))), [...health, ...stamina(full / 4)]);
+
+    const manager = questWith(hero('ann', { st: 0 }));
+    manager.gameObjects.ann.flashStamina(1000);
+    assert.deepEqual(barsOf(manager, 1000), [...health, ...stamina(0, Constants.HUD_STAMINA_FLASH_COLOR)]);
+    assert.deepEqual(barsOf(manager, 1000 + Constants.HUD_STAMINA_FLASH_MS), [...health, ...stamina(0)]);
+});
+
+test('a hero that rolls turns once as a ball, to the side where it goes, and then crouches', (t) => {
+    let now = 1000;
+    t.mock.method(performance, 'now', () => now);
+    t.mock.method(sprites, 'tintedFrame', (name) => ({ name }));
+    ['quest', 'tiles'].forEach(sheet => { sprites.images[sheet] = { sheet }; });
+    const manager = questWith(hero('ann'));
+    const { ann } = manager.gameObjects;
+    // The frame of the hero, that of its tint, and whether they are flipped
+    const drawn = () => {
+        const calls = [];
+        const draw = t.mock.method(sprites, 'draw', (_, name, x, y, { flip = false } = {}) => { calls.push(`${name} ${Number(flip)}`); });
+        ann.render(new FakeCanvas().ctx, now);
+        draw.mock.restore();
+        return calls;
+    };
+    for (const [dx, dir, flip] of [[270, Math.PI, 0], [-270, 0, 1], [0, 0, 0], [0, Math.PI, 1]]) {
+        ann.setServerState(hero('ann', { act: '' }));
+        ann.setServerState(hero('ann', { act: 'roll', dx, dir }));
+        for (const turn of [0, 1, 2, 3]) {
+            assert.deepEqual(drawn(), [`heroRoll${turn} ${flip}`, `heroTintRoll${turn} ${flip}`]);
+            now += Constants.HERO_ROLL_FRAME_MS;
+        }
+        ann.setServerState(hero('ann', { act: 'recover', dir }));
+        assert.deepEqual(drawn(), [`heroRoll0 ${flip}`, `heroTintRoll0 ${flip}`]);
+    }
+    ann.setServerState(hero('ann'));
+    assert.ok(drawn().some(call => call.startsWith('sword')), 'it has its weapon in its hand again');
 });
 
 test('the fire where the hero comes back burns, and the others are out', () => {
@@ -260,11 +307,13 @@ test('a bolt is drawn over the actors, pointing where it flies, and moves on bet
     assert.ok(!('bolt-1' in manager.gameObjects));
 });
 
-test('while it strikes, a hero is drawn as the server says and not as its player points', () => {
+test('while it strikes or rolls, a hero is drawn as the server says and not as its player points', () => {
     const { gameObjects: { ann } } = questWith(hero('ann', { dir: 1 }));
     ann.setClientState(2, 'dir');
     assert.equal(ann.direction(), 2);
     ann.setServerState({ ...ann.serverState, sw: 'windup' });
+    assert.equal(ann.direction(), 1);
+    ann.setServerState({ ...ann.serverState, sw: '', act: 'recover' });
     assert.equal(ann.direction(), 1);
 });
 

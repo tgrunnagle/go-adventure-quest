@@ -2,7 +2,7 @@ import {
   createGame, expect, expectPlayerMoves, expectPlayers, expectShown, expectStrikes, heldObjects, heroOf, joinAsSpectator,
   joinGame, openCreateForm, shownTexts, startGame, test,
 } from './game.js';
-import { enemyOf, strike, walkTo } from './quest.js';
+import { enemyOf, strikeInReach, walkTo } from './quest.js';
 
 // What of the quest's first map lies on the way of the tests: the start in a walled camp with a
 // fire, and an enemy outside its gate to the east, all on open ground at the same height
@@ -42,8 +42,8 @@ function noteHits(page) {
 }
 
 // Strikes at the enemy, which comes by itself, until its health has fallen below a value
-const strikeUntilBelow = (page, health) => expect.poll(async () => {
-  await strike(page, FIRST_ENEMY);
+const strikeUntilBelow = (page, name, health) => expect.poll(async () => {
+  await strikeInReach(page, name, FIRST_ENEMY);
   return (await firstEnemy(page)).h;
 }, { intervals: [150], timeout: 15_000 }).toBeLessThan(health);
 
@@ -65,9 +65,9 @@ test('two players in one world kill an enemy together, on a map larger than the 
   await Promise.all([walkTo(alice, 'Alice', 'x', GATE_X), walkTo(bob, 'Bob', 'x', GATE_X)]);
   const { mh } = await firstEnemy(alice);
   // Each of them strikes it. The enemy sees neither die: it takes six blows
-  await strikeUntilBelow(bob, mh);
+  await strikeUntilBelow(bob, 'Bob', mh);
   await expect.poll(async () => (await firstEnemy(alice)).h).toBeLessThan(mh);
-  await strikeUntilBelow(alice, 1);
+  await strikeUntilBelow(alice, 'Alice', 1);
 
   // Both see it dead, by both, and both have the kill
   await expectShown([alice, bob], 'Bob', ' + ', 'Alice', 'Skeleton', 'Kills: 1');
@@ -233,7 +233,7 @@ test('AC2.1: a player starts in the Vale that the lobby has chosen, walks, strik
   expect(hero.dir).toBeCloseTo(Math.atan2(target.y - hero.y, target.x - hero.x), 1);
 
   await alice.getByText('Controls', { exact: true }).click();
-  for (const text of ['W, A, S and D to walk', 'to strike where you point', 'to pick up a weapon, Q for your next weapon']) {
+  for (const text of ['W, A, S and D to walk', 'to strike where you point', 'Space to roll where you walk', 'to pick up a weapon, Q for your next weapon']) {
     await expect(alice.getByText(text)).toBeVisible();
   }
 });

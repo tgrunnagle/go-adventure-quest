@@ -136,7 +136,8 @@ You choose one of three maps when you create a game: The Vale, The Arena or The 
 
 - Fight the enemies together: everyone who harmed one gets the kill. They come back after 45 seconds
 - Skeletons swing at who is in front of them, archers shoot from a distance, and brutes charge in a straight line. Marauders find their way around walls, come at you from several sides and step back after each blow. Hunters shoot at where you will be if you walk on, and move to another place after each shot
-- An attack takes a moment to begin, and then goes where the enemy looked. Step aside while it raises its club or axe, draws its bow or lowers its head
+- An attack takes a moment to begin, and then goes where the enemy looked. Step aside while it raises its club or axe, draws its bow or lowers its head, or roll: nothing hurts you while you begin to roll
+- Strikes and rolls cost stamina, the yellow bar, which comes back when you pause
 - The Vale is a large map to explore. The Arena is one screen with a skeleton, an archer and a brute, and the Ruins are one with long walls, a skeleton, two marauders and a hunter
 - You begin with a sword. Longswords, which hit harder, and bows, which shoot, lie in the Vale and the Arena: pick them up, and equip one at a time. Drop a weapon to give it to another player
 - Touch a fire, and you come back there 3 seconds after you die, with all your weapons
@@ -145,7 +146,8 @@ You choose one of three maps when you create a game: The Vale, The Arena or The 
 |---|---|---|
 | Walk | W, A, S and D | Left stick or D-pad |
 | Aim | Mouse | Right stick |
-| Strike | Left click or Space | RT, LB or X |
+| Strike | Left click | RT, LB or X |
+| Roll, where you walk or else backwards | Space | B |
 | Pick up a weapon | E | Y |
 | Next weapon | Q | RB |
 | Inventory, to equip or drop a weapon | I | |

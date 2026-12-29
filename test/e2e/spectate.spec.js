@@ -1,5 +1,5 @@
 import {
-  closeRoomSettings, createGame, expect, expectInGame, expectPlayerMoves, expectPlayers, expectShown, expectStrikes, heroOf,
+  closeRoomSettings, createGame, expect, expectInGame, expectPlayerMoves, expectPlayers, expectShown, expectRolls, heroOf,
   joinAsSpectator, MAP_TYPE, openRoomSettings, roomSettings, shownTexts, startTwoPlayerGame, test,
 } from './game.js';
 
@@ -113,7 +113,7 @@ test('who joined as a spectator clicks Play, comes to life after a wait and move
   for (const watcher of [carol, alice]) await expectPlayerMoves(carol, 'Carol', watcher);
 });
 
-test('the page of each role, and after a click on Play, Space strikes and does not switch back', async ({ newPlayerPage }) => {
+test('the page of each role, and after a click on Play, Space rolls and does not switch back', async ({ newPlayerPage }) => {
   // AC4.1 of #498
   const alice = await newPlayerPage();
   let switches = 0;
@@ -127,8 +127,8 @@ test('the page of each role, and after a click on Play, Space strikes and does n
   expect(switches).toBe(2);
 
   await expect.poll(async () => (await heroOf(alice, 'Alice'))?.dead).toBe(false);
-  await expectStrikes(alice, 'Alice', () => alice.keyboard.press('Space'));
-  // The strike came from the server after the key was released, so a pressed button would have sent by now
+  await expectRolls(alice, 'Alice', () => alice.keyboard.press('Space'));
+  // The roll came from the server after the key was released, so a pressed button would have sent by now
   expect(switches).toBe(2);
   await expectPlayerPage(alice);
   await expectPlayers(alice, ['Alice']);

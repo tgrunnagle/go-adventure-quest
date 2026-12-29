@@ -16,25 +16,41 @@ export async function walkTo(page, name, axis, place) {
   await page.keyboard.up(key);
 }
 
+// Where the page shows a place of the map
+export const onPage = (page, place) => page.evaluate((place) => {
+  const { canvas, canvasSizeX, canvasSizeY, gameStateManager } = window.gameInstance;
+  const { x, y } = gameStateManager.camera.toCanvas(place);
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: rect.left + canvas.clientLeft + x * canvas.clientWidth / canvasSizeX,
+    y: rect.top + canvas.clientTop + y * canvas.clientHeight / canvasSizeY,
+  };
+}, place);
+
 // Clicks on an enemy, where the page shows it
 export async function strike(page, id) {
-  const point = await page.evaluate((id) => {
-    const { canvas, canvasSizeX, canvasSizeY, gameStateManager } = window.gameInstance;
-    const state = gameStateManager.gameObjects[id]?.serverState;
-    if (!state) return null;
-    const { x, y } = gameStateManager.camera.toCanvas(state);
-    const rect = canvas.getBoundingClientRect();
-    return {
-      x: rect.left + canvas.clientLeft + x * canvas.clientWidth / canvasSizeX,
-      y: rect.top + canvas.clientTop + y * canvas.clientHeight / canvasSizeY,
-    };
-  }, id);
-  if (point) await page.mouse.click(point.x, point.y);
+  const enemy = await enemyOf(page, id);
+  if (!enemy) return;
+  const { x, y } = await onPage(page, { x: enemy.x, y: enemy.y });
+  await page.mouse.click(x, y);
+}
+
+// Points the mouse at a place this far from the hero
+export async function aimBy(page, name, offX, offY) {
+  const hero = await heroOf(page, name);
+  const { x, y } = await onPage(page, { x: hero.x + offX, y: hero.y + offY });
+  await page.mouse.move(x, y);
 }
 
 // From how near a hero strikes: its reach of 34 px past its own edge, and it is 14 px wide to each side.
 // It stands still in a blow, so one that strikes from further away never gets there
 export const STRIKE_FROM_PX = 48;
+
+// Strikes at an enemy that comes by itself, once it is in reach: a blow at nobody costs stamina too
+export async function strikeInReach(page, name, id) {
+  const [hero, enemy] = [await heroOf(page, name), await enemyOf(page, id)];
+  if (Math.hypot(enemy.x - hero.x, enemy.y - hero.y) < STRIKE_FROM_PX + enemy.rad) await strike(page, id);
+}
 
 const DIRECTION_KEYS = ['w', 'a', 's', 'd'];
 

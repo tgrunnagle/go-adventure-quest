@@ -81,7 +81,7 @@ const BotsPanel = ({ roomId, playerToken, isGameMaster }) => {
     });
   };
 
-  // A clicked button gives up the focus, so that Space strikes and does not press it again
+  // A clicked button gives up the focus, so that Space rolls and does not press it again
   const handleAdd = (event) => {
     event.currentTarget.blur();
     const playerName = nextBotName(bots ?? []);

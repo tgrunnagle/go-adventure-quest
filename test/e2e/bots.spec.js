@@ -1,5 +1,5 @@
 import {
-  addButton, botsSection, createGame, difficultyChoice, expect, expectInGame, expectListed, expectPlayerMoves, expectStrikes,
+  addButton, botsSection, createGame, difficultyChoice, expect, expectInGame, expectListed, expectPlayerMoves, expectRolls,
   heroOf, joinAsSpectator, removeButton, startTwoPlayerGame, test,
 } from './game.js';
 
@@ -90,7 +90,7 @@ test('the game master adds a bot of a picked difficulty, sees it in the list, an
   ]);
 });
 
-test('after a click on Add bot, Space strikes and adds no second bot', async ({ newPlayerPage }) => {
+test('after a click on Add bot, Space rolls and adds no second bot', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
   const staged = new StagedBots();
   await staged.serve(alice);
@@ -101,9 +101,9 @@ test('after a click on Add bot, Space strikes and adds no second bot', async ({ 
   expect(staged.requests).toHaveLength(1);
 
   await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
-  await expectStrikes(alice, 'Alice', () => alice.keyboard.press('Space'));
+  await expectRolls(alice, 'Alice', () => alice.keyboard.press('Space'));
 
-  // The strike came from the server after the key was released, so a second add would have been sent by now
+  // The roll came from the server after the key was released, so a second add would have been sent by now
   expect(staged.requests).toHaveLength(1);
   await expectListed(alice, ['Bot 1 (M)']);
 });

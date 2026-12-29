@@ -1,6 +1,6 @@
 import GameStateManager from './GameStateManager.js';
 import { Constants } from './Constants.js';
-import { shouldSendAim } from './Aim.js';
+import { shouldSendAim, wrapAngle } from './Aim.js';
 import { findPad, readPad } from './Gamepad.js';
 import { weaponsOf } from './Inventory.js';
 import { sprites } from './Sprites.js';
@@ -31,10 +31,10 @@ const WALK_KEYS = ['W', 'A', 'S', 'D'];
 const KEYBOARD = 'keyboard';
 const PAD = 'pad';
 
-// The server's name for the key of a keyboard event, or null if the game does not use it
-const gameKey = (e) => {
-  const key = e.key === ' ' ? 'SPACE' : e.key.toUpperCase();
-  return [...WALK_KEYS, 'SPACE'].includes(key) ? key : null;
+// The server's name for the walking key of a keyboard event, or null if it is another key
+const walkKey = (e) => {
+  const key = e.key.toUpperCase();
+  return WALK_KEYS.includes(key) ? key : null;
 }
 
 // Whether a key press goes to a field that takes text, where it is typed rather than played
@@ -79,7 +79,7 @@ class Game {
     // null without a hero. And whether its window is open
     this.inventory = null;
     this.inventoryOpen = false;
-    // The weapon that the player last asked for, as { id, atMs }: the server equips it after an attack
+    // The weapon that the player last asked for, as { id, atMs }: the server equips it after an attack or a roll
     this.wantedWeapon = null;
     // The held keys, in the order they were pressed: key -> Set of the devices that hold it
     this.keysPressed = new Map();
@@ -475,7 +475,7 @@ class Game {
   }
 
   // Sends an action with items, which the server ignores from the dead. The server keeps only the newest
-  // one that waits for an attack, so whatever was wanted before is no more
+  // one that waits for an attack or a roll, so whatever was wanted before is no more
   sendItemAction(action) {
     this.wantedWeapon = null;
     const hero = this.ownHero();
@@ -589,33 +589,26 @@ class Game {
       if (isLetterPress(e, 'I')) this.toggleInventory();
     }
 
-    const key = gameKey(e);
     // The browser's Back button leaves the game without a cleanup, and the keys
     // then belong to the lobby's text fields. The keys typed into a text field of
     // the game page, such as the room's name, are not the game's either
-    if (!key || !this.canvas?.isConnected || isTextField(e.target)) return;
+    if (!this.canvas?.isConnected || isTextField(e.target)) return;
 
-    // Space would scroll the page, also while it repeats
-    if (key === 'SPACE') e.preventDefault();
-    if (e.repeat) return;
-
-    if (key === 'SPACE') {
-      // The attack follows the aim, so the server needs the newest
-      const now = performance.now();
-      this.updateAim(now);
-      this.sendDirection(now, { immediately: true });
+    if (e.key === ' ') {
+      // Space would scroll the page, also while it repeats
+      e.preventDefault();
+      if (!e.repeat) this.dodge();
     }
-    this.pressKey(key, KEYBOARD);
+    const key = walkKey(e);
+    if (key && !e.repeat) this.pressKey(key, KEYBOARD);
   }
 
   handleKeyUp(e) {
-    const key = gameKey(e);
-    // A key released when the window lost focus has had its key-up
-    if (!this.keysPressed.get(key)?.has(KEYBOARD)) return;
-
     // Space would press a focused button
-    if (key === 'SPACE') e.preventDefault();
-    this.releaseKey(key, KEYBOARD);
+    if (e.key === ' ' && this.canvas?.isConnected && !isTextField(e.target)) e.preventDefault();
+
+    // One released when the window lost focus has had its key-up already
+    this.releaseKey(walkKey(e), KEYBOARD);
   }
 
   // Without focus the window gets no key-ups, and the server would go on
@@ -630,7 +623,9 @@ class Game {
     const devices = this.keysPressed.get(key) ?? new Set();
     const isHeldByOther = [...devices].some(other => other !== device);
     this.keysPressed.set(key, devices.add(device));
-    if (!isHeldByOther) this.sendMessage('Key', { key, isDown: true });
+    if (isHeldByOther) return;
+    this.sendMessage('Key', { key, isDown: true });
+    if (key === 'SPACE') this.warnWithoutStamina();
   }
 
   // Releases a key a device holds. It stays down while another device holds it.
@@ -688,6 +683,38 @@ class Game {
   // Attacks towards a point. The server drops one outside the room, and does not need the release
   attack({ x, y }) {
     this.sendMessage('Click', { x, y, isDown: true, button: 0 });
+    this.warnWithoutStamina();
+  }
+
+  // Rolls to where the held keys lead, or without any backwards, away from the aim. The direction is that of
+  // the press, also if the server lets the roll wait
+  dodge() {
+    const hero = this.ownHero();
+    if (!hero || hero.dead) return;
+    this.updateAim(performance.now());
+    const { dir } = this.gameStateManager.getCurrentPlayerClientState();
+    const direction = this.walkDirection() ?? wrapAngle((dir ?? hero.dir) + Math.PI);
+    this.sendMessage('Action', { type: 'dodge', direction });
+    this.warnWithoutStamina();
+  }
+
+  // The direction in radians in which the held keys walk, or null without any. Of two opposite keys the one
+  // pressed last counts, as on the server
+  walkDirection() {
+    let [x, y] = [0, 0];
+    [...this.keysPressed.keys()].forEach((key) => {
+      if (key === 'A' || key === 'D') x = key === 'A' ? -1 : 1;
+      if (key === 'W' || key === 'S') y = key === 'W' ? -1 : 1;
+    });
+    return x || y ? Math.atan2(y, x) : null;
+  }
+
+  // Lets the stamina bar flash if there is none for what the player has just pressed
+  warnWithoutStamina() {
+    const hero = this.ownHero();
+    if (hero && !hero.dead && hero.st === 0) {
+      this.gameStateManager.gameObjects[this.playerInfo.playerId].flashStamina(performance.now());
+    }
   }
 
   // Only for a player whose game is on the page, and not while another window has the focus
@@ -718,6 +745,7 @@ class Game {
 
     if (now.isPickUpPressed) this.pickUp();
     if (now.isNextWeaponPressed) this.nextWeapon();
+    if (now.isDodgePressed) this.dodge();
     if (now.isAttackPressed) this.attack(this.gameStateManager.pointAlongAim(Constants.PAD_RETICLE_DISTANCE_PX));
   }
 

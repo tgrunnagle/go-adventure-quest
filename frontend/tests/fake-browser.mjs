@@ -170,7 +170,7 @@ export function fakeClock(t, now = 10_000) {
 
 export const heroState = (id, state) => ({
     id, objectType: 'hero', name: id, x: 100, y: 100, dx: 0, dy: 0, dir: 0, rad: 14, h: 100, mh: 100, dead: false,
-    sw: '', kills: 0, cp: '', ...state,
+    sw: '', act: '', st: 100, mst: 100, kills: 0, cp: '', ...state,
 });
 export const boltState = (id, state) => ({
     id, objectType: 'bolt', x: 50, y: 50, dx: 10, dy: 0, dir: 0, rad: 5, ...state,

@@ -53,11 +53,11 @@ takes the connection to the pod that holds the room (see
 | Type | Payload | Location |
 |------|---------|----------|
 | `RejoinGame` | `{roomId, playerId, playerToken}` | GameModule.js `rejoinGame()` |
-| `Key` | `{key: "W"/"A"/"S"/"D"/"SPACE", isDown: bool}` | GameModule.js `pressKey()`, `releaseKey()`, `resendMoveKeys()` |
+| `Key` | `{key: "W"/"A"/"S"/"D"/"SPACE", isDown: bool}`. `SPACE` is the attack with X or LB of a controller, not the space bar | GameModule.js `pressKey()`, `releaseKey()`, `resendMoveKeys()` |
 | `Click` | `{x, y, isDown: true, button: 0}`, a place of the map to attack towards, for a left click or RT of a controller. The release sends nothing | GameModule.js `attack()` |
-| `ClientState` | `{dir}` (aim in radians), while the server's aim for the living player differs, at most every 50 ms, or at once before an attack with Space, X or LB (see [Aim](engine.md#aim-aimjs)) | GameModule.js `sendDirection()` |
+| `ClientState` | `{dir}` (aim in radians), while the server's aim for the living player differs, at most every 50 ms, or at once before an attack with X or LB (see [Aim](engine.md#aim-aimjs)) | GameModule.js `sendDirection()` |
 | `SetSpectator` | `{isSpectator}`, the other role, when the Spectate or Play button is clicked (see [GameWrapper](react-app.md#gamewrapper-componentsgamewrapperjs)) | GameModule.js `switchRole()` |
-| `Action` | `{type: "pickup"}`, or `{type: "equip"/"drop", target}` with the ID of an item (see [Items](engine.md#gamemodule-gamemodulejs)) | GameModule.js `sendItemAction()` |
+| `Action` | `{type: "pickup"}`, or `{type: "equip"/"drop", target}` with the ID of an item (see [Items](engine.md#gamemodule-gamemodulejs)). `{type: "dodge", direction}` for a roll, in radians | GameModule.js `sendItemAction()`, `dodge()` |
 | `ExitGame` | `{}` | GameModule.js `exitGame()` |
 
 **Server -> Client:**
