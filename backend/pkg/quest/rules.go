@@ -35,6 +35,10 @@ type rules struct {
 	enemyDeaths int
 	// items are those of the map, on the ground or held
 	items []*Item
+	// paths finds the ways of script-only enemies, and is nil in a room without one. raiders are those that
+	// are after each hero
+	paths   *paths
+	raiders map[*Actor][]*Actor
 }
 
 func newRules(room engine.Room) *rules {
@@ -64,6 +68,9 @@ func newRules(room engine.Room) *rules {
 			r.actors = append(r.actors, enemy)
 			room.AddObject(enemy)
 		}
+	}
+	if scriptOnly := slices.DeleteFunc(slices.Clone(r.actors), func(a *Actor) bool { return !a.kind.ScriptOnly }); len(scriptOnly) > 0 {
+		r.paths = r.newPaths(scriptOnly)
 	}
 	r.placeItems()
 	return r
@@ -114,6 +121,9 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 		attack *Attack
 	}
 	var blows []blow
+	if r.paths != nil {
+		r.shareSides()
+	}
 	for _, a := range r.actors {
 		if a.dead {
 			r.returnToLife(a, now)
@@ -137,6 +147,10 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 		if a.brain == nil {
 			r.touchCheckpoint(a)
 		}
+	}
+
+	if r.paths != nil {
+		r.searchWays()
 	}
 
 	var result engine.TickResult
@@ -341,7 +355,8 @@ func (r *rules) harm(a, other *Actor, damage int, fromX, fromY float64) []*game_
 	}
 	if other.brain != nil && other.brain.target == nil && !a.dead && r.isActor(a) {
 		// Struck from behind or from afar, it turns on who did it, and goes where the attack came from
-		other.brain.target, other.brain.seenX, other.brain.seenY = a, fromX, fromY
+		other.brain.pursue(a)
+		other.brain.seenX, other.brain.seenY = fromX, fromY
 		other.brain.seenAt = r.room.Clock().Now()
 	}
 	return []*game_objects.GameEvent{r.event(EventActorHit, map[string]interface{}{
@@ -364,7 +379,7 @@ func (r *rules) bury() []*game_objects.GameEvent {
 			}
 		}
 		if a.brain != nil {
-			a.brain.target = nil
+			a.brain.pursue(nil)
 			r.enemyDeaths++
 		} else {
 			r.room.ReportDeath(a.GetID(), "")
@@ -469,6 +484,7 @@ func (r *rules) Reset() {
 	for _, item := range r.items {
 		item.lie(item.homeX, item.homeY)
 	}
+	r.raiders = nil
 	// Nobody is in the way of those placed before them
 	for _, a := range r.actors {
 		a.dead = true
@@ -479,7 +495,9 @@ func (r *rules) Reset() {
 	for _, a := range r.actors {
 		if a.brain != nil {
 			a.endControl()
-			a.brain.target = nil
+			a.brain.pursue(nil)
+			// Else an episode would depend on the one before it
+			a.brain.searchedAt = time.Time{}
 			a.live(a.brain.homeX, a.brain.homeY)
 		} else {
 			a.held, a.equipped, a.itemAction = nil, nil, nil

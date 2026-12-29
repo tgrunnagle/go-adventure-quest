@@ -18,6 +18,19 @@ type brain struct {
 	// controlled is whether inputs control the enemy, the last of which came at inputAt
 	controlled bool
 	inputAt    time.Time
+
+	// Of a script-only enemy. way has the corners that are left of the way that its last search found, and
+	// searchedAt is when that was
+	way        []place
+	searchedAt time.Time
+	// side is the direction from its target in which its side of it is, if hasSide
+	side    float64
+	hasSide bool
+	// near is how long it has been near its target since its last attack, hasAttacked whether it has not
+	// stepped back since that attack, and backUntil how long it steps back
+	near        time.Duration
+	hasAttacked bool
+	backUntil   time.Time
 }
 
 const (
@@ -36,7 +49,7 @@ const (
 
 // scripts are those of script-only enemies, by the mechanic of their attack. Every other enemy has think.
 var scripts = map[Mechanic]func(r *rules, a *Actor, step float64) (float64, float64){
-	MechanicSweep: (*rules).think,
+	MechanicSweep: (*rules).raid,
 }
 
 // decide returns the direction that an enemy walks in in this tick of step seconds: that of its inputs

@@ -807,8 +807,11 @@ func TestSameInputs_SameGame(t *testing.T) {
 	}
 }
 
-// BenchmarkTick measures a tick of the rules with four heroes among many enemies.
+// BenchmarkTick measures a tick of the rules with four heroes among many enemies, and the slowest tick with
+// 15 marauders that need a way around a wall.
 func BenchmarkTick(b *testing.B) {
+	b.Run("15 marauders with a way around", func(b *testing.B) { benchmarkSiege(b, true) })
+	b.Run("15 marauders without a way", func(b *testing.B) { benchmarkSiege(b, false) })
 	for _, enemies := range []int{15, 100, 400} {
 		b.Run(fmt.Sprintf("%d enemies", enemies), func(b *testing.B) {
 			rows := with(empty(200, 200), 100, 100, '@')
