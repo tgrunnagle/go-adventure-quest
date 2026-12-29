@@ -236,6 +236,12 @@ const ENEMY_LOOKS = new Map([
         // Held back while it charges: it is the brute that hits
         weaponPose: (swing, sec) => ({ frame: 'maul', angle: weaponAngle([WINDUP, STRIKE].includes(swing) ? WINDUP : '', sec) }),
     }],
+    ['marauder', {
+        sprite: 'marauder',
+        color: Constants.MARAUDER_COLOR,
+        attackSound: 'swing',
+        weaponPose: (swing, sec) => ({ frame: 'axe', angle: weaponAngle(swing, sec) }),
+    }],
 ]);
 
 export class EnemyGameObject extends ActorGameObject {

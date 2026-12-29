@@ -7,7 +7,8 @@ import (
 
 // brain is what an enemy that follows a script knows: it waits at its home, chases a hero that it
 // sees, attacks when that can hit, and goes home when it has lost the hero. How near it goes depends on
-// the mechanic of its attack. With a target it follows outside inputs instead while it gets any.
+// the mechanic of its attack. With a target it follows outside inputs instead while it gets any. A
+// script-only enemy gets none, and has a script of its own in scripts.
 type brain struct {
 	homeX, homeY float64
 	target       *Actor
@@ -18,6 +19,19 @@ type brain struct {
 	// controlled is whether inputs control the enemy, the last of which came at inputAt
 	controlled bool
 	inputAt    time.Time
+
+	// Of a script-only enemy. way has the corners that are left of the way that its last search found, and
+	// searchedAt is when that was
+	way        []place
+	searchedAt time.Time
+	// side is the direction from its target in which its side of it is, if hasSide
+	side    float64
+	hasSide bool
+	// near is how long it has been near its target since its last attack, hasAttacked whether it has not
+	// stepped back since that attack, and backUntil how long it steps back
+	near        time.Duration
+	hasAttacked bool
+	backUntil   time.Time
 }
 
 const (
@@ -34,9 +48,17 @@ const (
 	boltRoom = 1.04
 )
 
+// scripts are those of script-only enemies, by the mechanic of their attack. Every other enemy has think.
+var scripts = map[Mechanic]func(r *rules, a *Actor, step float64) (float64, float64){
+	MechanicSweep: (*rules).raid,
+}
+
 // decide returns the direction that an enemy walks in in this tick of step seconds: that of its inputs
 // if it is controlled and has a target, or else that of its script.
 func (r *rules) decide(a *Actor, step float64) (float64, float64) {
+	if a.kind.ScriptOnly {
+		return scripts[a.kind.Attack.Mechanic](r, a, step)
+	}
 	b, now := a.brain, r.room.Clock().Now()
 	if b.controlled && now.Sub(b.inputAt) >= controlFor {
 		a.endControl()
@@ -81,8 +103,8 @@ func (a *Actor) endControl() {
 	a.attackQueued = false
 }
 
-// think is the script of an enemy: it chooses what the enemy does in this tick of step seconds, and
-// returns the direction that it walks in.
+// think is the script of an enemy that is not script-only: it chooses what the enemy does in this tick of
+// step seconds, and returns the direction that it walks in.
 func (r *rules) think(a *Actor, step float64) (float64, float64) {
 	b, now := a.brain, r.room.Clock().Now()
 	if a.swing != "" {

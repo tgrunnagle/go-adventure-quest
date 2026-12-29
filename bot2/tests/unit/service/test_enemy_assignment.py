@@ -114,6 +114,15 @@ class TestInvalidAssignment:
         with pytest.raises(EnemyAssignmentError, match="archer: "):
             load_enemy_assignment(tmp_path)
 
+    def test_script_only_kind(self, tmp_path: Path) -> None:
+        """AC1.3 of issue #49, with a model that knows the mechanic of the marauder."""
+        model_id = add_quest_model(ModelRegistry(tmp_path), ("skeleton",))
+        _assign(tmp_path, f"marauder: {model_id}")
+        with pytest.raises(
+            EnemyAssignmentError, match="marauder: only follows a script"
+        ):
+            load_enemy_assignment(tmp_path)
+
     @pytest.mark.parametrize(
         ("text", "reason"),
         [

@@ -57,15 +57,19 @@ falling straight down from each spawn location of a shipped map lands on a block
 [`testdata/`](../../../backend/pkg/engine/game_maps/testdata/), have more blocks and gaps in the
 roof and the floor. Only tests of the parser and of collisions use them.
 
-The [quest](quest.md) ships two maps, both drawn with the theme `vale`:
+The [quest](quest.md) ships three maps, all drawn with the theme `vale`:
 - `vale`, of 100×75 cells (2000×1500 px) with a screen of 40×30 cells: 15 enemies, five checkpoints, a
   longsword and a bow in the camp at the start, and one more of each farther out. One archer stands alone
   south of the camp.
 - `arena`, of 40×30 cells (800×600 px), so one screen: some cover, a longsword and a bow beside the start,
-  and one enemy of each kind, all of which see the start.
+  and a skeleton, an archer and a brute, all of which see the start.
+- `ruins`, of 40×30 cells: a skeleton and two marauders, each in a corner of its own between walls of 200 px
+  or more with open ground around both ends. No enemy sees the start, and a hero can meet each of them
+  alone. The wall beside the start has a foot, in whose corner a hero is out of sight. The map has no items
+  and no checkpoints.
 
 Their layouts also have `C`, a checkpoint, and the homes of enemies: `E` for a skeleton, `A` for an
-archer and `R` for a brute, the `cell` of each kind in `kinds.json`. [Items](items.md) lie at `L`, a
+archer, `R` for a brute and `M` for a marauder, the `cell` of each kind in `kinds.json`. [Items](items.md) lie at `L`, a
 longsword, and `W`, a bow, the `cell` of each weapon in `items.json`. `TestShippedMaps` checks that each
 map is closed, that everybody in it stands on free ground, and that a hero can walk to every item.
 

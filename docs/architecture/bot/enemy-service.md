@@ -35,7 +35,7 @@ brute: ppo_gen_000
 ```
 
 The shipped one, [`bot2/models/enemies/assignment.yaml`](../../../bot2/models/enemies/assignment.yaml), names
-one model for all three kinds. It was trained with
+one model for the skeleton, the archer and the brute. It was trained with
 [`quest.yaml`](../../../bot2/config/quest.yaml), and is there to work, not to be a strong opponent. It changes
 only through a reviewed PR ([how to ship a model](../../../bot2/README.md#shipping-a-model-of-an-enemy)).
 
@@ -45,7 +45,8 @@ an empty one, no kind has a model, and the service answers every request for con
 The file and its models are read once, when the service starts. The service does not start when an entry is
 wrong, with an error that names the file and the kind (`EnemyAssignmentError`):
 
-- the kind is unknown;
+- the kind is unknown, or a [script-only](../backend/quest.md#script-only-enemies) one such as the marauder,
+  which no model can play;
 - the model is not in the registry, or does not load;
 - the model is not of the quest, or does not fit its observation and controls;
 - the model never played the attack mechanic of the kind. One that was trained on another kind with the same

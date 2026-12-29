@@ -6,7 +6,8 @@ import (
 	"time"
 )
 
-// AC1.8: the numbers of the hero and each enemy, and errors that name the kind that is wrong.
+// AC1.8: the numbers of the hero and each enemy, and errors that name the kind that is wrong. AC1.4 of the
+// marauder: one of them is a script-only kind whose attack has no script.
 func TestKinds_DataFile(t *testing.T) {
 	t.Parallel()
 	hero, enemies, err := parseKinds(kindsFile)
@@ -42,13 +43,18 @@ func TestKinds_DataFile(t *testing.T) {
 				ChargeSpeedPxPerSec: 450, ChargeTime: 500 * ms, StartPx: 200,
 			},
 		}},
+		{enemies[3], Kind{
+			ID: "marauder", Name: "Marauder", ObjectType: ObjectTypeEnemy, Faction: FactionMonsters, Cell: 'M',
+			MaxHealth: 100, RadiusPx: 14, SpeedPxPerSec: 125, Respawn: 45 * time.Second, ScriptOnly: true,
+			Attack: Attack{Mechanic: MechanicSweep, Damage: 15, Windup: 400 * ms, Recovery: 500 * ms, ReachPx: 28, HalfArcRad: 0.8},
+		}},
 	} {
 		if tt.got != tt.want {
 			t.Errorf("%s = %+v, want %+v", tt.want.ID, tt.got, tt.want)
 		}
 	}
-	if len(enemies) != 3 || Brute.Attack.ChargePx() != 225 {
-		t.Errorf("%d enemies and a charge of %v px, want 3 and 225", len(enemies), Brute.Attack.ChargePx())
+	if len(enemies) != 4 || Brute.Attack.ChargePx() != 225 {
+		t.Errorf("%d enemies and a charge of %v px, want 4 and 225", len(enemies), Brute.Attack.ChargePx())
 	}
 
 	// An enemy may attack from as far away as its bolt or charge goes
@@ -85,6 +91,9 @@ func TestKinds_DataFile(t *testing.T) {
 		{"cell of the blocks", `"cell": "A"`, `"cell": "B"`, []string{`"archer"`, "cell"}},
 		{"cell of another kind", `"cell": "R"`, `"cell": "A"`, []string{`"brute"`, "cell"}},
 		{"kind twice", `"kind": "brute"`, `"kind": "archer"`, []string{`"archer"`, "two"}},
+		{"script-only with a shot", `"cell": "A"`, `"cell": "A", "scriptOnly": true`, []string{`"archer"`, "scriptOnly", "shot"}},
+		{"script-only with a charge", `"cell": "R"`, `"cell": "R", "scriptOnly": true`, []string{`"brute"`, "scriptOnly", "charge"}},
+		{"script-only hero", `"respawnMs": 3000`, `"respawnMs": 3000, "scriptOnly": true`, []string{`"hero"`, "scriptOnly"}},
 		{"misspelt number", `"radiusPx": 22`, `"radius": 22`, []string{"radius"}},
 	} {
 		changed := strings.Replace(string(kindsFile), tt.old, tt.new, 1)

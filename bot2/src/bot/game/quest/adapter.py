@@ -45,7 +45,7 @@ class Quest:
     max_decision_ticks = MAX_DECISION_TICKS
 
     def __init__(self, enemy_kinds: Sequence[str] | None = None) -> None:
-        """Args: the kinds of enemies that learn, every kind if None.
+        """Args: the kinds of enemies that learn, every one that can if None.
 
         Raises:
             ValueError: If the list is empty or names an unknown kind

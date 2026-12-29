@@ -34,6 +34,9 @@ type Kind struct {
 	RadiusPx  float64
 	// SpeedPxPerSec is how fast it walks
 	SpeedPxPerSec float64
+	// ScriptOnly is whether no inputs can control an enemy of the kind. It has a script of its own (see
+	// scripts)
+	ScriptOnly bool
 	// Attack is that of an enemy. A hero has the one of its Weapon
 	Attack Attack
 	// Respawn is how long it is dead
@@ -94,6 +97,7 @@ type kindEntry struct {
 	RadiusPx      float64     `json:"radiusPx"`
 	SpeedPxPerSec float64     `json:"speedPxPerSec"`
 	RespawnMs     int         `json:"respawnMs"`
+	ScriptOnly    bool        `json:"scriptOnly"`
 	Attack        attackEntry `json:"attack"`
 }
 
@@ -128,6 +132,9 @@ func parseKinds(file []byte) (Kind, []Kind, error) {
 	if data.Hero.Attack != (attackEntry{}) {
 		return Kind{}, nil, fmt.Errorf("kind %q: its attack is that of its weapon, in items.json", data.Hero.Kind)
 	}
+	if data.Hero.ScriptOnly {
+		return Kind{}, nil, fmt.Errorf("kind %q: only an enemy can be scriptOnly", data.Hero.Kind)
+	}
 	hero, err := data.Hero.parse(ObjectTypeHero, FactionHeroes)
 	if err != nil {
 		return Kind{}, nil, err
@@ -142,6 +149,10 @@ func parseKinds(file []byte) (Kind, []Kind, error) {
 		if err := entry.Attack.check(true); err != nil {
 			return Kind{}, nil, fmt.Errorf("kind %q: %w", entry.Kind, err)
 		}
+		if _, exists := scripts[entry.Attack.Mechanic]; entry.ScriptOnly && !exists {
+			return Kind{}, nil, fmt.Errorf("kind %q: there is no script for a scriptOnly kind with a %s", entry.Kind, entry.Attack.Mechanic)
+		}
+		enemy.ScriptOnly = entry.ScriptOnly
 		enemy.Attack = entry.Attack.attack()
 		if ids[entry.Kind] {
 			return Kind{}, nil, fmt.Errorf("kind %q: there are two of it", entry.Kind)

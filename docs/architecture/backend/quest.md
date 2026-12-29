@@ -1,7 +1,7 @@
 # The quest: the top-down co-op game
 
 > **Covers**: The rules of the quest: heroes and enemies, walking, attacks, death and checkpoints,
-> bolts, the scripted and the controlled enemies, what a player gets updates of, state keys and events.
+> bolts, the scripted, the controlled and the script-only enemies, path finding, what a player gets updates of, state keys and events.
 >
 > **Code**: [`backend/pkg/quest/`](../../../backend/pkg/quest/)
 >
@@ -13,7 +13,8 @@
 
 Heroes, seen from above, explore a map and fight its enemies together. A room plays the quest when it is
 created on one of its [maps](maps.md#maps): `vale`, larger than the screen, with 7 skeletons, 4 archers
-and 4 brutes, or `arena`, one screen with one enemy of each kind. `main.go` adds the game beside the
+and 4 brutes, `arena`, one screen with one of each of these, or `ruins`, one screen with a skeleton and two
+marauders between long walls. `main.go` adds the game beside the
 archery with `server.WithGame()`. The Bot Service adds no bot players to it (`BotPlayers()` is false), but
 can [control its enemies](enemy-control.md).
 What a hero fights with, and picks up on the map, is in [Items of the quest](items.md).
@@ -27,7 +28,9 @@ What a hero fights with, and picks up on the map, is in [Items of the quest](ite
 | [actor.go](../../../backend/pkg/quest/actor.go) | `Actor`: a hero or an enemy, its inputs and its attack; `Checkpoint` |
 | [bolt.go](../../../backend/pkg/quest/bolt.go) | `Bolt`: what a shot sends |
 | [weapons.go, item.go, items.json](items.md) | The weapons of heroes, with their attacks, and the items |
-| [brain.go](../../../backend/pkg/quest/brain.go) | The script of an enemy, and when it follows inputs instead |
+| [brain.go](../../../backend/pkg/quest/brain.go) | The script of an enemy that is not script-only, and when it follows inputs instead |
+| [raid.go](../../../backend/pkg/quest/raid.go) | The script of a [script-only enemy](#script-only-enemies) with a sweep |
+| [paths.go](../../../backend/pkg/quest/paths.go) | [Path finding](#path-finding) for script-only enemies |
 | [rules.go](../../../backend/pkg/quest/rules.go) | The `Ruleset`: the tick, blows, death, reset, the area a player sees |
 
 ## The tick
@@ -39,35 +42,39 @@ time on the room's sim clock since the tick before:
 2. Every other actor chooses where it goes (a hero by its held keys, an enemy by its script or
    its [inputs](#controlled-enemies)), takes its attack further and walks, or charges. A hero that
    does not attack does what it wants with an [item](items.md#actions) before its next attack begins.
+   Then the [searches](#path-finding) of this tick are done.
 3. The bolts fly.
 4. The blows that are due fall, all at once, so two actors can kill each other.
 5. Those without health die, and the kills are counted.
 6. Each actor and item whose state changed and each bolt goes into the update.
 
 Actors are looked up in a [grid](physics.md) of 100 px cells, so the cost of a tick grows with the
-number of enemies and not with its square: about 1 µs per enemy.
+number of enemies and not with its square: about 1 µs for an enemy without path finding. With 15
+marauders that all search for a way the slowest tick takes about 1 to 1.5 ms.
 
 ## Actors
 
 A `Kind` has the numbers that all actors of a kind share. They are in `kinds.json`, which is embedded in
 the binary:
 
-| | Hero | Skeleton | Archer | Brute |
-|---|---|---|---|---|
-| Faction | `heroes` | `monsters` | `monsters` | `monsters` |
-| Cell in a layout | | `E` | `A` | `R` |
-| Health | 100 | 150 | 75 | 300 |
-| Radius | 14 px | 14 px | 14 px | 22 px |
-| Speed | 170 px/s | 95 px/s | 110 px/s | 70 px/s |
-| [Mechanic](#attack-mechanics) | by its [weapon](items.md#weapons-and-attack-sets) | sweep | shot | charge |
-| Damage | by its weapon | 20 | 15 | 35 |
-| Wind-up, recovery | by its weapon | 450 ms, 650 ms | 600 ms, 900 ms | 800 ms, 1200 ms |
-| Dead for | 3 s | 45 s | 45 s | 45 s |
+| | Hero | Skeleton | Archer | Brute | Marauder |
+|---|---|---|---|---|---|
+| Faction | `heroes` | `monsters` | `monsters` | `monsters` | `monsters` |
+| Cell in a layout | | `E` | `A` | `R` | `M` |
+| Health | 100 | 150 | 75 | 300 | 100 |
+| Radius | 14 px | 14 px | 14 px | 22 px | 14 px |
+| Speed | 170 px/s | 95 px/s | 110 px/s | 70 px/s | 125 px/s |
+| [Mechanic](#attack-mechanics) | by its [weapon](items.md#weapons-and-attack-sets) | sweep | shot | charge | sweep |
+| Damage | by its weapon | 20 | 15 | 35 | 15 |
+| Wind-up, recovery | by its weapon | 450 ms, 650 ms | 600 ms, 900 ms | 800 ms, 1200 ms | 400 ms, 500 ms |
+| Dead for | 3 s | 45 s | 45 s | 45 s | 45 s |
+| Can be [controlled](#controlled-enemies) | | yes | yes | yes | no |
 
 `parseKinds()` refuses a kind that lacks a number its mechanic needs or has one of another mechanic, that
 attacks from further away than its bolt or charge goes, or that has an unknown mechanic or a cell that
-means something else. It refuses an attack for the hero, whose attack is that of its weapon. The error
-names the kind. **A new kind of enemy** with one of the
+means something else. It refuses an attack for the hero, whose attack is that of its weapon, and `scriptOnly` for the hero and for a
+kind whose mechanic has no script in `scripts`. The error
+names the kind. `scriptOnly` makes the enemies of a kind [script-only](#script-only-enemies). **A new kind of enemy** with one of the
 mechanics needs an entry there, its cell in a layout and a [look in the
 client](../frontend/objects.md#individual-game-objects), but no rule.
 
@@ -91,7 +98,7 @@ client](../frontend/objects.md#individual-game-objects), but no rule.
 The `Mechanic` of an attack is how its blow reaches others. None harms the attacker's own faction.
 
 - **Sweep** (`sweep()`): hits everyone in its arc and reach that no wall hides, at once. The skeleton
-  reaches 28 px from its edge, and a hero with a sword 34 px.
+  and the marauder reach 28 px from their edge, and a hero with a sword 34 px.
 - **Shot** (`loose()`): sends a bolt from the middle of the attacker.
 - **Charge** (`charge()`, `trample()`): the attacker moves straight on, for the brute at 450 px/s for
   500 ms, so 225 px. It goes through everybody, is not pushed aside, does not slide along walls, and
@@ -107,7 +114,7 @@ What a charge or a bolt touches at its start but moves away from is not in its w
 
 ## The scripted enemies
 
-`think()` runs each tick for an enemy that does not follow inputs (see [Controlled
+`think()` runs each tick for a skeleton, an archer or a brute that does not follow inputs (see [Controlled
 enemies](#controlled-enemies)). In an attack it only notes whether the enemy still sees its target.
 Otherwise:
 
@@ -126,12 +133,54 @@ Otherwise:
 - If a wall hides the hero, it goes to where it last saw it and gives up there.
 - Without a hero it goes home. It does not heal.
 
-It walks in a straight line and slides along walls: there is no path finding, so a wall between it and
+It walks in a straight line and slides along walls, without path finding, so a wall between it and
 its way home can hold it.
+
+## Script-only enemies
+
+No inputs control an enemy of a kind with `scriptOnly` in `kinds.json`: `Controls()` is false for it, so a
+[training step](training-step.md) refuses it as an unknown actor, the [enemy
+controller](enemy-control.md) cannot move it and its `ctl` is never true. The mechanic of its attack chooses
+its script, from `scripts` in brain.go. For now there is one, `raid()` for a sweep, and one kind, the
+**marauder**.
+
+In an attack `raid()` only notes whether the enemy still sees its target. Otherwise:
+
+- **Target.** It picks a hero as [`think()`](#the-scripted-enemies) does, and turns on who hits it. For 3 s
+  (`forgetAfter`) after it last saw its hero it goes to where the hero is now. It gives up a hero that it has
+  not seen for longer, that is more than 520 px (`LeashPx`) from its home, that is dead or that left, and
+  goes home. Both ways lead around walls.
+- **Attack.** From as near as a skeleton, 12 px inside its reach: 44 px from middle to middle.
+- **Sides.** Those that are after the same hero share out the sides around it, evenly (`shareSides()`, anew
+  whenever others are after it). They keep their order around the hero, and one of them the side where it is
+  (`spreadOut()`). One that sees the hero goes around it at 90 px (`roundPx`) and attacks once it is within
+  30° (`strikeWithinRad`) of its side. It attacks from any side when it has been within 100 px (`nearPx`) for
+  3.5 s (`patience`) since its last attack, or when a wall is at its side or on the way there (`wayRound()`).
+  One alone comes straight.
+- **Step back.** After its attack it walks away from the hero for 700 ms (`stepBackFor`), facing it,
+  which takes it out of the reach of a sword. A wall behind it ends that, and so does the end of the ground that its
+  searches cover.
+- **No way.** If it sees a hero that no way leads to, it stands still and looks at it.
+
+Death and a reset end all of this (`pursue()`).
+
+### Path finding
+
+An enemy goes straight to a place when it has room to, and otherwise follows the way of its last search
+(`goTo()`). A search (`findWay()`) goes over a lattice of places 10 px apart (`latticePx`), of those within
+600 px (`searchPx`) of the enemy's home on which it has room to stand. It finds the shortest way, of steps to
+all eight neighbours, and keeps its corners. Other enemies are not in the way: they push each other apart.
+
+An enemy searches at most every 250 ms (`searchEvery`), and a room does at most 4 searches in a tick
+(`searchesPerTick`), those of the enemies whose last one is the longest ago first (`searchWays()`). What a
+search finds counts from the next tick on.
+
+`newPaths()` tests once, as the room is made, which places are free for each radius, and only in a room with a
+script-only enemy. `BenchmarkTick` measures the slowest tick with 15 marauders.
 
 ## Controlled enemies
 
-An enemy can get the inputs of a hero (`Controls()`): W, A, S and D to walk, a direction to turn, space for
+An enemy that is not [script-only](#script-only-enemies) can get the inputs of a hero (`Controls()`): W, A, S and D to walk, a direction to turn, space for
 the attack of its kind. In training they come from the `actions` of a [training step](training-step.md). In
 a live game they come from the room's [enemy controller](enemy-control.md), which the Bot Service connects,
 unless the game was created with `scriptedEnemies`. A player cannot send any: what it sends goes to its own
@@ -168,7 +217,7 @@ type `hero` or `enemy`) has:
 |-----|---------|
 | `mh` | Its full health |
 | `fac` | Its faction, `heroes` or `monsters` |
-| `kind` | Enemies only: `skeleton`, `archer` or `brute` |
+| `kind` | Enemies only: `skeleton`, `archer`, `brute` or `marauder` |
 | `eng` | Enemies only: whether it is [engaged](#controlled-enemies) |
 | `ctl` | Enemies only: whether outside inputs move it now, so it is controlled and engaged |
 | `sw` | The part of its attack: `windup`, `strike` (only in a charge), `recovery`, or empty |

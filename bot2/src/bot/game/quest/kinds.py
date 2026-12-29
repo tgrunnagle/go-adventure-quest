@@ -37,7 +37,8 @@ class Attack:
 @dataclass(frozen=True)
 class Kind:
     """What the actors of a kind have in common, as the server's `Kind` has it. The
-    attack of the hero is that of the sword, which it has without an item."""
+    attack of the hero is that of the sword, which it has without an item. No inputs
+    control an enemy of a `script_only` kind, so it can neither learn nor have a model."""
 
     kind: str
     name: str
@@ -45,6 +46,7 @@ class Kind:
     radius_px: float
     speed_px_per_sec: float
     attack: Attack
+    script_only: bool = False
 
 
 _ATTACK_FIELDS = {
@@ -72,6 +74,7 @@ def _parse(entry: dict[str, Any], attack: dict[str, Any]) -> Kind:
         radius_px=entry["radiusPx"],
         speed_px_per_sec=entry["speedPxPerSec"],
         attack=Attack(**{_ATTACK_FIELDS[key]: value for key, value in attack.items()}),
+        script_only=entry.get("scriptOnly", False),
     )
 
 
@@ -99,15 +102,24 @@ ENEMY_KINDS: dict[str, Kind] = {
 """The kinds of enemies by ID, in the order of the file."""
 
 
+LEARNABLE_KINDS: tuple[str, ...] = tuple(
+    name for name, kind in ENEMY_KINDS.items() if not kind.script_only
+)
+"""The kinds that a model can play, in the order of the file: all but those that only
+follow a script."""
+
+
 def check_enemy_kinds(kinds: Sequence[str] | None) -> tuple[str, ...]:
-    """The kinds a config names, in the order of the file; None is every kind.
+    """The kinds a config names, in the order of the file; None is every kind that a
+    model can play.
 
     Raises:
-        ValueError: If the list is empty, or a kind is unknown or named twice
+        ValueError: If the list is empty, or a kind is unknown, only follows a script or is
+            named twice
     """
     if kinds is None:
-        return tuple(ENEMY_KINDS)
-    known = ", ".join(ENEMY_KINDS)
+        return LEARNABLE_KINDS
+    known = ", ".join(LEARNABLE_KINDS)
     if isinstance(kinds, str) or not kinds:
         raise ValueError(
             f"enemy_kinds must list at least one kind of enemy, got {kinds!r}; "
@@ -117,6 +129,11 @@ def check_enemy_kinds(kinds: Sequence[str] | None) -> tuple[str, ...]:
         if kind not in ENEMY_KINDS:
             raise ValueError(
                 f"enemy_kinds: {kind!r} is not a kind of enemy; known: {known}"
+            )
+        if ENEMY_KINDS[kind].script_only:
+            raise ValueError(
+                f"enemy_kinds: {kind!r} only follows a script and cannot learn; "
+                f"known: {known}"
             )
     if len(set(kinds)) != len(kinds):
         raise ValueError(f"enemy_kinds lists a kind twice: {', '.join(kinds)}")

@@ -18,14 +18,14 @@ it: an enemy without inputs follows its script, so a room plays the same whether
 refuses, stops or does not exist.
 
 An enemy here is an actor that takes actions and that no player plays (`enemyIDs()`), so the engine names no
-game. Only the quest has any. An enemy's state key `ctl` says whether outside inputs move it now (see
+game. A [script-only enemy](quest.md#script-only-enemies) takes none, so it is not one. Only the quest has any. An enemy's state key `ctl` says whether outside inputs move it now (see
 [controlled enemies](quest.md#controlled-enemies)).
 
 ## Which rooms
 
 The server asks for a room while all of these hold:
 
-- The room had enemies when it was created, is no training room (stepped ones included), and was not created
+- The room had such enemies when it was created, is no training room (stepped ones included), and was not created
   with `scriptedEnemies: true` (`GameRoom.trainedEnemies`, which never changes).
 - A person, player or spectator, is connected to it.
 - It has no controller.
@@ -72,7 +72,7 @@ already gets "Connection is already in a room", and stays what it is.
 `ActorActions` works only from the current controller of the room; from any other connection it does nothing.
 All actions of a message are applied in one hold of `simLock`. The server drops, without an answer:
 
-- an ID that is no enemy of the room, so also that of a hero;
+- an ID that is no enemy of the room that takes actions, so also that of a hero or a marauder;
 - the actions of an enemy that has more than 16, or that are no list of actions;
 - an action that the game does not know. The enemy's other actions count.
 

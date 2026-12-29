@@ -26,7 +26,7 @@ QUEST_OPPONENTS: tuple[str, ...] = get_args(QuestOpponent)
 SCRIPTED_HERO: QuestOpponent = "scripted_hero"
 
 QUEST_MAP: str = "arena"
-"""The quest's map for training: one room, with one enemy of each kind."""
+"""The quest's map for training: one room, with one enemy of each kind that can learn."""
 
 
 def make_party(stage: str, seed: int | None = None) -> list[Opponent]:
