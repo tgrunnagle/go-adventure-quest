@@ -100,15 +100,15 @@ disabled and a hint says "The room needs a name". The keys typed into the field 
 game master can change the settings" and one **Close** button.
 
 Below that row the page renders [BotsPanel](#botspanel-componentsbotspaneljs), the "Bots" section,
-in every game. It shows itself only in a game with [bot players](../backend/bot-api.md#bot-players), and
-there is none for now.
+which shows itself only in a game with [bot players](../backend/bot-api.md#bot-players). The quest has
+none for now.
 
 **Role.** The page takes whether this person plays or spectates from `onSpectatorChange`, and from
 the URL until the first full update. The rest of the page below follows it at once when the person
 [switches](../backend/rooms.md#role-switch).
 
 Below the game a player sees how to connect an Xbox controller, since the browser reports none
-before a button on it is pressed, and the controls of all devices in the room's game
+before a button on it is pressed, and the controls of all devices
 ([components/GameControls.js](../../../frontend/src/components/GameControls.js)) in a `<details>` that starts
 collapsed. A spectator sees neither, but "You are spectating", that Play makes it a player (not in a
 training room), how to mute with M, and in a training
@@ -141,7 +141,7 @@ Design](overview.md#hybrid-design)).
 - **While a request runs** its button is disabled, until the list after it is there, so the next
   name counts the bot just added. A refusal shows the server's error, such as "This game has the
   most bots it can have", and clears with the next click.
-- **Focus:** a clicked button gives up the focus, so that Space dashes and does not press it again.
+- **Focus:** a clicked button gives up the focus, so that Space attacks and does not press it again.
   So does the choice of the difficulty once it changes.
 
 ### GameWrapper ([components/GameWrapper.js](../../../frontend/src/components/GameWrapper.js))
@@ -150,10 +150,10 @@ Bridge between React and game engine.
 
 **Props**: roomId, playerId, playerToken, isSpectator, canSwitchRole, canvasSizeX, canvasSizeY,
 setPlayerName, setRoomName, setRoomCode, setRoomPassword, setGameMaster, setIsSpectator,
-setSettings, setGame, onExitGame
+setSettings, onExitGame
 
-**Buttons** below the canvas: Mute, "Inventory (I)" for a hero of the quest, "Spectate" for a player or
-"Play" for a spectator, and Exit Game. That of the role calls `switchRole()` of the game and gives up the focus, so that Space dashes and
+**Buttons** below the canvas: Mute, "Inventory (I)" for a hero, "Spectate" for a player or
+"Play" for a spectator, and Exit Game. That of the role calls `switchRole()` of the game and gives up the focus, so that Space attacks and
 does not press it again. It is there only with `canSwitchRole`: once the room's settings are known,
 so never in a training room, which has none.
 
@@ -173,7 +173,7 @@ so never in a training room, which has none.
   update, to parent through `setIsSpectator`, once for each change
 - `onSettingsChange` - Propagates the room's settings, or null without any, to parent, once for each
   change
-- `onInventoryChange` - Sets the weapons of the player's hero, or null for a spectator and in the archery,
+- `onInventoryChange` - Sets the weapons of the player's hero, or null for a spectator,
   once for each change
 - `onInventoryOpenChange` - Shows and hides the inventory window
 - `onMutedChange` - Updates the label of the mute button

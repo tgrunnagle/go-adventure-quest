@@ -83,7 +83,7 @@ While you work on one test:
 (cd backend && go test ./pkg/engine/server -run 'TestName' -v)
 (cd bot2 && uv run pytest tests/unit/test_file.py -k name)
 (cd frontend && node --test tests/kill-feed.test.mjs)
-(. ./.compose-deployment.env && cd test/e2e && ADVENTURE_QUEST_FRONTEND_URL="http://localhost:$DEPLOY_FRONTEND_PORT" npx playwright test combat.spec.js -g 'part of the title')
+(. ./.compose-deployment.env && cd test/e2e && ADVENTURE_QUEST_FRONTEND_URL="http://localhost:$DEPLOY_FRONTEND_PORT" npx playwright test quest.spec.js -g 'part of the title')
 ```
 
 The last one needs `task fe:test:e2e` to have run once, which installs the package and the browser. A failed browser test leaves a trace in `test/e2e/test-results/`; open it with `npx playwright show-trace <trace.zip>`.
@@ -95,19 +95,19 @@ Before the first push, each suite the branch touches passes once, and each level
 ### Any level
 
 - Look for an existing test file and helpers for the feature first, and extend them.
-- Wait for a condition, not for a time. A fixed wait is only for input held for a set time (drawing the bow) or for showing that nothing happens.
+- Wait for a condition, not for a time. A fixed wait is only for input held for a set time (a key held to walk) or for showing that nothing happens.
 - Each test sets up its own room and passes alone, in any order, and beside other tests: the bot2 suites run on several processes, against the same server. Give files and ports names of the test's own (`tmp_path`, port 0).
 - Retries are off. Fix or remove a flaky test; don't add a retry, a longer sleep, or a skip.
 - Don't delete, skip or loosen an existing test to get a pass. If the change makes one wrong, update it and explain why in the PR.
 
 ### Browser tests (`test/e2e/`)
 
-- Import `test` and `expect` from `game.js`, not from Playwright. Its `newPlayerPage` fixture opens a page per player and closes it, and its helpers create, join and play games (`startTwoPlayerGame`, `expectPlaying`, `shoot`). Those for the quest are in `quest.js` (`heroOf`, `walkTo`, `strike`).
+- Import `test` and `expect` from `game.js`, not from Playwright. Its `newPlayerPage` fixture opens a page per player and closes it, and its helpers create, join and play games (`startTwoPlayerGame`, `expectPlayers`, `expectPlayerMoves`, `expectStrikes`). Those for fights are in `quest.js` (`walkTo`, `strike`).
 - Act as a player does (clicks, keys, the gamepad), and find elements by role, label or text.
 - For multiplayer behaviour, check the result in the other player's page too: that shows it went through the server.
-- The game is drawn on a canvas. Read what the client holds or draws with `heldPlayers`, `heldMap`, `heldRoom`, `shownTexts` and `expectShown`; only read `window.gameInstance`, don't change the game through it.
+- The game is drawn on a canvas. Read what the client holds or draws with `heldObjects`, `heroOf`, `heldSettings`, `shownTexts` and `expectShown`; only read `window.gameInstance`, don't change the game through it.
 - Use `expect.poll` for state that arrives over the WebSocket. Let nothing random decide the result.
-- A trained model plays the enemies of a quest game, and its choices are random. Call `scriptEnemies` before the create in a test that depends on what an enemy does. Without it, a game takes one of the Bot Service's 10 places for controlled rooms, for up to 2 minutes after the test: repeating such tests many times exhausts them.
+- `startGame` and `createGame` create a game whose enemies follow their scripts. Pass `trainedEnemies: true` only in a test of the trained models: their choices are random, and such a game takes one of the Bot Service's 10 places for controlled rooms, for up to 2 minutes after the test, so repeating such tests many times exhausts them.
 - Stage failures with `page.route` and `page.routeWebSocket`.
 
 ### Backend tests (`backend/`)
@@ -116,7 +116,7 @@ Before the first push, each suite the branch touches passes once, and each level
 2. Use table-driven tests, and `t.Helper()` in test helper functions for better error reporting.
 3. Use `t.Parallel()` for tests that can run concurrently.
 4. Name test functions descriptively: `TestFunctionName_Scenario_ExpectedBehavior`.
-5. Test game rules on a manual clock, ticking the room, not with `time.Sleep`: `newManualClockRoom` (`sim_clock_test.go`), `runTicks` and `roomTest` (`helpers_test.go`).
+5. Test game rules on a manual clock, ticking the room, not with `time.Sleep`: `newManualClockRoom`, `tickRoom` and `tickUntil` (`helpers_test.go`) in `engine/server`, and `newTestRoom` (`rules_test.go`) in `quest`. A test of the engine that needs no rules of the quest can use the toy game (`toy_game_test.go`).
 6. Test the protocol through a real listener: `httptest.NewServer`, `connectPlayer` (`disconnect_test.go`) for a WebSocket player, and `startPeers` (`peers_test.go`) for several pods.
 7. Skip a test that takes many seconds under `testing.Short()`.
 
@@ -140,7 +140,7 @@ Before the first push, each suite the branch touches passes once, and each level
 - List every AC with its level and tests, and the reason for each one below `e2e`:
 
   ```markdown
-  - AC1.1 (e2e): `test/e2e/combat.spec.js`, 'the title of the test'
+  - AC1.1 (e2e): `test/e2e/quest.spec.js`, 'the title of the test'
   - AC1.2 (integration): `bot2/tests/integration/test_x.py::TestX::test_y`, real server, no e2e because training has no browser path
   - AC1.3 (unit): `TestX_Scenario_Expected`, no e2e because AC1.1 shows the path and this is a table of refusals
   ```

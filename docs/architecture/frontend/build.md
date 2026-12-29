@@ -41,8 +41,7 @@ example with both URLs set:
 ```javascript
 window.APP_CONFIG = {
   "BACKEND_WS_URL": "ws://localhost:4000",
-  "BACKEND_API_URL": "http://localhost:4000",
-  "DEV_MODE": "false"
+  "BACKEND_API_URL": "http://localhost:4000"
 };
 ```
 
@@ -50,10 +49,7 @@ The script has no defaults for the URLs: one that `.env` and the environment lea
 from `config.js`. `Api.js` then falls back to `http://localhost:4000` for the API, and
 `GameModule.js` (`defaultOptions()`) to `ws://localhost:4000` for the WebSocket.
 
-`DEV_MODE` is the string `"true"` or `"false"` (default), read by `isDevMode()`
-([DevMode.js](../../../frontend/public/DevMode.js)). When true, the client draws `collision` events,
-the points where blocks stop players. `docker-compose.yaml` writes its own `config.js`, with the
-value from `task compose DEV_MODE=...`.
+`docker-compose.yaml` writes its own `config.js`.
 
 ### Image (Dockerfile)
 

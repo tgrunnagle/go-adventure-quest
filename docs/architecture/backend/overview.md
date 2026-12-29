@@ -7,11 +7,11 @@
 >
 > **Related**: [Server, rooms and events](rooms.md), [The seam between
 > the engine and the game](ruleset.md), [HTTP API](http-api.md), [WebSocket
-> protocol](websocket.md), [Bot players and the Bot Action API](bot-api.md), [Arrows](arrows.md),
+> protocol](websocket.md), [Bot players and the Bot Action API](bot-api.md), [The quest](quest.md),
 > [Architecture index](../README.md)
 
-Go-based authoritative game server for an arena combat game. Handles real-time
-physics simulation, WebSocket communication, and HTTP APIs for game management and ML bot
+Go-based authoritative game server for a top-down co-op game, [the quest](quest.md). Handles real-time
+simulation, WebSocket communication, and HTTP APIs for game management and ML bot
 integration.
 
 ## Project Summary
@@ -21,9 +21,9 @@ The backend is a multiplayer game server that:
 - Takes the inputs of players and of the Bot Service's bots over WebSocket, and of training over
   HTTP: one [training step](training-step.md#training-step-api) request carries the inputs for many
   rooms
-- Runs physics simulation with gravity, collision detection, and screen wrapping
+- Runs the simulation: heroes and enemies that walk among walls, attacks, items and checkpoints
 - Supports training mode with higher tick frequencies (up to 20x) for ML bot training
-- Tracks player statistics (kills/deaths) per session
+- Tracks the kills, deaths and damage of each player per room
 
 ## Tech Stack
 
@@ -44,7 +44,7 @@ backend/
 ├── go.mod / go.sum                   # Go module (go-ws-server)
 ├── Dockerfile                        # Container configuration
 └── pkg/
-    ├── engine/                       # What any game needs
+    ├── engine/                       # Rooms, network, objects, maps: what does not depend on the rules
     │   ├── ruleset.go                # Game, Ruleset and Room: the seam between the engine and a game
     │   ├── server/                   # Rooms and network
     │   │   ├── server.go             # WebSocket server, update queues, connection mgmt
@@ -78,29 +78,12 @@ backend/
     │   │   ├── map.go                # Map interface and BaseMap implementation
     │   │   ├── map_maker.go          # Layout parser, block merging
     │   │   └── map_metadata.go       # The fields of a map's JSON file
-    │   ├── constants/constants.go    # Units, wrap distance, cell size, state keys any object may have
+    │   ├── constants/constants.go    # Units, cell size, state keys any object may have
     │   ├── geo/                      # Geometric primitives (Circle, Line, Polygon, Box), collision detection
     │   ├── grid/grid.go              # Uniform grid: finds what is near a place
     │   ├── movement/slide.go         # Moves a circle among solids seen from above, sliding along them
     │   ├── simclock/simclock.go      # The sim clocks: WallClock and ManualClock
     │   └── types/api_types.go        # WebSocket message types, game state DTOs
-    │
-    ├── game/                         # The archery game
-    │   ├── ruleset.go                # The rules of a room: joins, actions, stomps, statistics, reset
-    │   ├── constants.go              # Physics, player and arrow constants, object types, state keys
-    │   ├── events.go                 # The event types of the game
-    │   ├── maps.go, maps/            # The game's maps: JSON metadata + layout files
-    │   ├── teams.go                  # A player's team, and CanHarm(): who can harm whom
-    │   ├── player_game_object.go     # Player entity with input/combat
-    │   ├── player_movement.go        # Player movement, wall push-out, room wrap
-    │   ├── action_counts.go          # Stomp kills, catches, shots, dashes and pickups per player
-    │   ├── player_dash.go            # Dash: start, direction, end rule
-    │   ├── player_jump.go            # Jump and wall jump
-    │   ├── player_catch.go           # Arrow catch: window, cooldown
-    │   ├── player_keys.go            # Held movement keys
-    │   ├── player_stomp.go           # Stomps: the check after a tick, death, bounce
-    │   ├── arrow_game_object.go      # Arrow projectile with physics
-    │   └── util.go                   # Physics extrapolation utilities
     │
     ├── quest/                        # The top-down co-op game
     │   ├── quest.go, maps/           # The game, its actions and its maps
@@ -126,15 +109,14 @@ backend/
 
 | To add... | Modify |
 |-----------|--------|
-| New game object type | Implement `GameObject` interface, add to `game/` or `quest/`, or to `engine/game_objects/` if any game can use it. One that a map places goes in `buildMap()` in `engine/game_maps/map_maker.go`, with a character of the layout, and in `Catalog.ViewLayout()` if the map preview should show it |
+| New game object type | Implement `GameObject` interface, add to `quest/`, or to `engine/game_objects/` if it does not depend on the rules. One that a map places goes in `buildMap()` in `engine/game_maps/map_maker.go`, with a character of the layout, and in `Catalog.ViewLayout()` if the map preview should show it |
 | New rule of a room, or new action, statistic or room state | See [The seam between the engine and the game](ruleset.md) |
-| New state key of a player | Add it to `game/constants.go`, or for an actor of the quest to `quest/constants.go` and `Actor.publish()` |
+| New state key of an actor | Add it to `quest/constants.go` and `Actor.publish()` |
 | New kind of enemy | Add it to `quest/kinds.json`, its cell to a layout, and its look to `ActorGameObject.js` (see [The quest](quest.md#actors)). A new way to attack is a `Mechanic` in `quest/kinds.go`, with its part in `strike()` in `quest/rules.go` and `canHit()` in `quest/brain.go`. A script-only kind needs a script for its mechanic in `scripts` there |
 | New weapon of the quest | Add it to `quest/items.json` and its copy in bot2, its cell to a layout, and its look to `Weapons.js` (see [Items](items.md#weapons-and-attack-sets)) |
 | New HTTP endpoint | Add handler in `http_handlers.go`, register it in `RegisterRoutes()` in `routes.go`, or for a path under `/api/rooms/{id}/` in `routeRoomRequest()` there. If it makes something without a login, count it towards a [client limit](siem-and-limits.md#client-limits) after its validation, as `HandleCreateGame` does |
 | New WebSocket message | Add type to `types/api_types.go`, handler in `message_handlers.go`, and a `case` for it in the `switch msg.Type` of `handleConnection()` in `server.go` |
 | New check of a token, password or player | Report a refusal with `reportDenied()`, as the handlers do, and list a new `operation` or `reason` in [SIEM Events](siem-and-limits.md#siem-events) |
 | New SIEM event | Add a method to `siemEvents` in `siem_events.go`, with no text from a request, and a row in [SIEM Events](siem-and-limits.md#siem-events). If a client can cause it without a login, a [client limit](siem-and-limits.md#client-limits) has to bound it |
-| New event type | Add to `game/events.go`, subscribe in relevant objects, and add it to `IsPublicEvent()` in `game/ruleset.go` if clients need it. |
-| New map | Add JSON + layout file to `game/maps/` (see [Maps](maps.md#maps)), with a `theme` from `ROOM_THEMES`. The shipped-map tests `TestShippedLayouts_OppositeEdgesMatch` and `TestShippedMaps_FallFromSpawnLandsOnBlock` check it. A map of the quest goes to `quest/maps/` and to `MAP_TYPES` in bot2's [`models/scenarios.py`](../../../bot2/src/bot/models/scenarios.py): bot2's `TestMapTypes.test_match_backend` fails otherwise |
-| New physics constant | Add to `game/constants.go` |
+| New event type | Add to `quest/constants.go`, subscribe in relevant objects, and add it to `IsPublicEvent()` in `quest/rules.go` if clients need it. |
+| New map | Add JSON + layout file to `quest/maps/` (see [Maps](maps.md#maps)), with a `theme` from `ROOM_THEMES` and its `order` in the list, and its type to `MAP_TYPES` in bot2's [`models/scenarios.py`](../../../bot2/src/bot/models/scenarios.py): bot2's `TestMapTypes.test_match_backend` fails otherwise. `TestShippedMaps` checks the map |

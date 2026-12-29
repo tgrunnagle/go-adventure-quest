@@ -1,10 +1,9 @@
 # Rendering: sprites, blocks and render order
 
-> **Covers**: Sprites, the player sprite, blocks and the backdrop, the render loop and the render
+> **Covers**: Sprites, blocks and the backdrop, the render loop and the render
 > order.
 >
 > **Code**: in `frontend/public/`: [`Sprites.js`](../../../frontend/public/Sprites.js),
-> [`PlayerPose.js`](../../../frontend/public/PlayerPose.js),
 > [`BlockLayer.js`](../../../frontend/public/BlockLayer.js),
 > [`MapPreview.js`](../../../frontend/public/MapPreview.js),
 > [`RoomThemes.js`](../../../frontend/public/RoomThemes.js)
@@ -15,13 +14,13 @@
 
 ## Sprites ([Sprites.js](../../../frontend/public/Sprites.js))
 
-The art is PNG sheets in `frontend/public/sprites/`: `player.png`, `archery.png`, `tiles.png`,
-`cues.png`, `quest.png`, and a backdrop per room theme. They are at one image pixel per **art pixel**, with every
+The art is PNG sheets in `frontend/public/sprites/`: `tiles.png`, `quest.png`, and a backdrop per room theme.
+They are at one image pixel per **art pixel**, with every
 pixel fully opaque or fully transparent. An art pixel is drawn as 2×2 canvas pixels in game
 coordinates (`ART_SCALE`), without smoothing. `FRAMES` names each sprite's rectangle in its sheet. A
-backdrop has no frames: it is drawn whole. `player.png` and `archery.png` are drawn by hand.
-`scripts/generate-room-art.js` writes `tiles.png` and the backdrops, and `scripts/generate-art.js`
-writes `cues.png`, and `scripts/generate-quest-art.js` writes `quest.png`, so a change made to those files by hand is lost on its next run.
+backdrop has no frames: it is drawn whole. `scripts/generate-room-art.js` writes `tiles.png` and the
+backdrops, and `scripts/generate-quest-art.js` writes `quest.png`, so a change made to those files by hand is
+lost on its next run. A unit test checks that every sheet has its file, and that every frame is used.
 
 The shared `sprites` instance:
 
@@ -35,45 +34,11 @@ The shared `sprites` instance:
 | `reset()` | Drops the tinted frames, from `GameStateManager.reset()` |
 
 **Plain-shape fallback.** The game never waits for art. Until a sheet loads, or if it fails,
-whatever needs it draws a plain shape: a circle with velocity and aim lines for a player (which
-needs both `player.png` and `archery.png`), a triangle or 'X' for an arrow, a ring with ticks for
-the reticle, a coloured square that shrinks for a shot cue, an outline of the player's circle for a
-catch cue, a flat green polygon for a block, a plain colour for the backdrop.
+whatever needs it draws a plain shape: a circle for an actor, a bolt and an item, a ring with ticks for
+the reticle, a flat green polygon for a block, a plain colour for the backdrop.
 
 `nginx.conf` serves `.png` with `Cache-Control: no-cache`, so browsers check for a new sheet on each
 load and new code does not draw an old sheet.
-
-## Player sprite ([PlayerPose.js](../../../frontend/public/PlayerPose.js))
-
-The archer is 20×20 art pixels, centred on the player's position like its hitbox. They are drawn for
-a player's radius, `PLAYER_RADIUS_PX` (20). Legs show how the player moves, and head, torso and bow
-show where it aims, so the two can face opposite ways.
-
-- **Legs** show a pose: idle, run (4 frames), rise or fall. They face the direction of travel, or
-  the body's side when `dx` is 0.
-- **Head and torso** face the left or right half of the aim (`bodySide()`). Within
-  `PLAYER_SIDE_MIN_COS` of vertical they keep their last side.
-- **Bow and arm** turn around the player's position to the nearest of 32 angles (`snapAim()`). While
-  a shot is charging (`shotIndicator`, see [Shot cues](effects.md#shot-cues-playergameobjectjs)),
-  the string is drawn back in three steps, the last at full charge (`bowPullStep()`), and over the
-  last `SHOT_SHAKE_SEC` (0.3 s) before an over-charged shot breaks, the bow moves an art pixel up
-  and down by turns every `SHOT_SHAKE_STEP_MS` (40 ms) (`bowShake()`).
-
-**Pose rule** (`nextPose()`). A player that dashes (`dsh`) or has made an air move since it touched
-ground (`jc` above 0) is in the air or about to be. A player that walked off a ledge has neither,
-and `dy` alone misleads: it flickers between 0 and about 14 px/s on a standing player, and stays
-within ±30 px/s for about 85 ms at the top of a jump. So the pose is worked out from the state, the
-previous pose and the time:
-
-1. `|dy|` above `PLAYER_AIRBORNE_SPEED_PX_SEC` (30) means airborne: rise or fall by its sign.
-2. Within that range, a dashing player shows rise, also along the ground, and one with `jc` above 0
-   keeps its last airborne pose, or rise if it had none. So neither ever shows idle or run.
-3. After a dash or an air move, a player lands as soon as `dsh` is false and `jc` is back to 0. A
-   player airborne without either, such as one that walked off a ledge, lands when `dy` goes from
-   falling to within that range, or has stayed within it for `PLAYER_LANDED_AFTER_MS` (200).
-4. A player that is not airborne runs when `dx` is not 0, and is idle otherwise.
-
-A state without `dsh` counts as not dashing, and one without `jc` as 0.
 
 ## Blocks and backdrop ([BlockLayer.js](../../../frontend/public/BlockLayer.js))
 
@@ -83,7 +48,7 @@ change, or the tile sheet or the theme's backdrop loads, so the periodic full up
 it.
 
 **Theme.** `ROOM_THEMES` in [RoomThemes.js](../../../frontend/public/RoomThemes.js) lists the themes
-a room can be drawn with: `meadow`, seen from the side, and `vale`, seen from above (`isTopDown`). Each map of the server names one, which
+a room can be drawn with, for now `vale`. Each map of the server names one, which
 arrives as `mapTheme` in `RejoinGameResponse` and in every full update, and goes to `setTheme()`.
 `handleGameStateUpdate()` ignores the `mapTheme` of a full update older than the last full one it
 applied, like its blocks (see [Order of updates](protocol.md#order-of-updates)). A name this client
@@ -91,18 +56,16 @@ does not know, or none, gives `DEFAULT_THEME`. `GameStateManager.reset()` forget
 it is known the backdrop is `BACKDROP_COLOR`, and until its sheet loads the theme's own
 `backdropColor`, which also fills the edges that a shake uncovers.
 
-**Backdrop.** 400×300 art pixels, which is 800×600 px. `drawBackdrop()` stretches one seen from the
-side to the room, and repeats one seen from above, the ground, at its own size. Its colours are pale, since arrows, the aim line and names are dark:
-`generate-room-art.js` fails on one that is too dark.
+**Backdrop.** The ground, 400×300 art pixels, which is 800×600 px (`GROUND_WIDTH_PX`, `GROUND_HEIGHT_PX`).
+`drawBackdrop()` repeats it over the world at its own size. Its colours are pale, since names and the reticle
+are dark: `generate-room-art.js` fails on one that is too dark.
 
 **Tiles.** Each 20 px cell of a block is a 10×10 art pixel tile from the theme's row of `tiles.png`,
-whose columns are `TILES` in Sprites.js. The server merges cells into rectangles, so one platform
-can be several blocks: `tileCells()` gives a cell a top, such as grass, only when no block
-has the cell above it. For a theme seen from
-above these tiles are the front of a rock instead, on the cells with no block below, and each has a
-shadow at its foot. It also puts decorations in some free cells above and below blocks. They are
-only for show, and the choice depends on nothing but the cell's position, so every player sees the
-same ones. `gridCells()` returns null for a block that is not a rectangle on the grid, and it gets a
+whose columns are `TILES` in Sprites.js. The server merges cells into rectangles, so one wall
+can be several blocks: `tileCells()` looks at the cells of all of them. A cell with no block below it is the
+front of a rock, with a shadow at its foot, and the others are its top. Some free cells above blocks
+get a plant. Plants and shadows are only for show, and the choice of a tile depends on nothing but the cell's position, so every player
+sees the same ones. `gridCells()` returns null for a block that is not a rectangle on the grid, and it gets a
 flat fill instead.
 
 **Map preview.** `drawMapPreview()` in [MapPreview.js](../../../frontend/public/MapPreview.js) draws
@@ -120,8 +83,8 @@ animate(timestamp) {
     if (!this.isRunning) return;
     const padChanges = this.updatePad();
     this.updateAim(timestamp);
-    // isPadDash: whether the pad pressed a dash in this frame
-    this.sendDirection(timestamp, { immediately: isPadDash });
+    // isPadAttack: whether the pad pressed X or LB in this frame
+    this.sendDirection(timestamp, { immediately: isPadAttack });
     if (padChanges) this.sendPadChanges(padChanges);
     this.updateCanvasScale();
     this.updateCursor();
@@ -137,10 +100,10 @@ can shake, and hold still as one picture (see [Kill
 effects](effects.md#kill-effects-killeffectsjs)).
 
 1. Copy the cached backdrop and block layer, which covers the whole world
-2. Render all game objects, by `layer`, then in the quest the name and key of the item that the player can
+2. Render all game objects, by `layer`, then the name and key of the item that the player can
    pick up
 3. Render the animations
-4. Draw the player's HUD, in the quest - bottom-left
+4. Draw the player's HUD - bottom-left
 5. Draw spectator list - top-left
 6. Draw training info overlay, then the kill feed below it - top-right
 7. Draw the reticle at the pointer, over everything else

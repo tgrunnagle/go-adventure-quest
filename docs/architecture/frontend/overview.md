@@ -25,45 +25,37 @@ canvas rendering and WebSocket communication.
 frontend/
 ├── public/                         # Game engine (vanilla JS)
 │   ├── index.html                  # Entry HTML, loads config + game module
-│   ├── config.js                   # Generated from .env (backend URLs, DEV_MODE)
-│   ├── DevMode.js                  # Reads DEV_MODE from config.js
+│   ├── config.js                   # Generated from .env (backend URLs)
 │   ├── GameModule.js               # WebSocket, input handling, animation loop
 │   ├── GameStateManager.js         # Object lifecycle, canvas rendering
 │   ├── Camera.js                   # Which part of a large world the canvas shows
-│   ├── Games.js                    # What differs between the games in the client's input
-│   ├── Weapons.js                  # The look, name and numbers of each weapon of the quest
+│   ├── Weapons.js                  # The look, name and numbers of each weapon
 │   ├── Inventory.js                # What a hero holds, and the item in its reach
 │   ├── AnimationsManager.js        # Short-lived visual effects
 │   ├── KillEffects.js              # A kill's particles, shake and hit-pause, reduced motion
 │   ├── KillFeed.js                 # Who killed whom, at the top right
-│   ├── KillCalls.js                # Which kills the kill feed calls out: revenge, double kill
+│   ├── PlayerColor.js              # The colour of a player, from its ID
 │   ├── PlayerName.js               # Cuts a name for the kill feed
 │   ├── Sounds.js                   # Sounds made with the Web Audio API, mute
 │   ├── Constants.js                # Game timing/rendering constants
 │   ├── Aim.js                      # Angle wrapping, when to send the aim
 │   ├── Gamepad.js                  # Turns an Xbox controller's state into held controls
 │   ├── Sprites.js                  # Sprite sheets: frame names, loading, drawing, tinting
-│   ├── PlayerPose.js               # What a player's sprite shows, from its state
 │   ├── RoomThemes.js               # The room themes and a plain colour for each
 │   ├── BlockLayer.js               # Cached backdrop and tiled blocks, in the room's theme
 │   ├── MapPreview.js               # Draws a whole map from its layout, for the lobby (window.drawMapPreview)
 │   ├── sprites/                    # Sprite sheets
-│   │   ├── player.png              # Legs, head and torso, tinted hood and tunic
-│   │   ├── archery.png             # Bow, arrow, arrow icon, marker, reticle
 │   │   ├── tiles.png               # Tiles and decorations, a row per room theme (generated)
-│   │   ├── quest.png               # Hero, enemies, weapons, bolt and fires of the quest (generated)
-│   │   ├── cues.png                # Shot and catch cues: glint, break puff, ready pip, catch corners (generated)
+│   │   ├── quest.png               # Hero, enemies, weapons, bolt, fires and reticle (generated)
 │   │   └── backdrop-<theme>.png    # Backdrop of each room theme (generated)
 │   └── game_objects/
 │       ├── registry.js             # RENDERERS: the class of each objectType
 │       ├── GameObject.js           # Base class with state management
-│       ├── PlayerGameObject.js     # Player rendering, cues, dash trail
-│       ├── ArrowGameObject.js      # Collectable arrows
-│       ├── ActorGameObject.js      # Heroes and enemies of the quest, health bars, HUD
-│       ├── CheckpointGameObject.js # The fires of the quest
+│       ├── ActorGameObject.js      # Heroes and enemies, health bars, HUD
+│       ├── CheckpointGameObject.js # The fires of checkpoints
 │       ├── BoltGameObject.js       # What archers and heroes with a bow shoot
-│       ├── ItemGameObject.js       # A weapon of the quest on the ground
-│       └── BlockGameObject.js      # Static platforms
+│       ├── ItemGameObject.js       # A weapon on the ground
+│       └── BlockGameObject.js      # Static walls
 │
 ├── src/                            # React application
 │   ├── index.js                    # React mount point
@@ -75,7 +67,7 @@ frontend/
 │   ├── assets/                     # The pages' images: buttons, panels, banner, backdrops (drawn by scripts/generate-art.js)
 │   ├── components/
 │   │   ├── MapPreview.js           # The lobby's picture of the chosen map, drawn by public/MapPreview.js
-│   │   ├── GameControls.js         # The text on the controls of each game
+│   │   ├── GameControls.js         # The text on the controls
 │   │   ├── BotsPanel.js            # The "Bots" section of the game page
 │   │   ├── RoomSettingsDialog.js   # The window of settings on the game page, with the room's name
 │   │   ├── RoomSettingsDialog.css
@@ -92,9 +84,7 @@ frontend/
 │   ├── fake-browser.mjs            # Canvas, Web Audio and other browser stand-ins, clock
 │   ├── aim.test.mjs
 │   ├── bot-names.test.mjs
-│   ├── catch.test.mjs
 │   ├── connection.test.mjs
-│   ├── death-animation.test.mjs
 │   ├── game-module.test.mjs
 │   ├── game-object.test.mjs
 │   ├── game-state-manager.test.mjs
@@ -104,14 +94,13 @@ frontend/
 │   ├── kill-effects.test.mjs
 │   ├── kill-feed.test.mjs
 │   ├── map-preview.test.mjs
-│   ├── player-game-object.test.mjs
 │   ├── quest.test.mjs
 │   ├── sounds.test.mjs
 │   └── sprites.test.mjs
 │
 ├── scripts/
 │   ├── generate-config.js          # .env -> public/config.js generator
-│   ├── generate-art.js             # Draws the pages' images in src/assets/ and cues.png, run by hand
+│   ├── generate-art.js             # Draws the pages' images in src/assets/, run by hand
 │   ├── generate-room-art.js        # Draws tiles.png and the backdrops, run by hand
 │   ├── generate-quest-art.js       # Draws quest.png, run by hand
 │   ├── room-tiles.js               # The tiles of each room theme, as text
@@ -156,7 +145,7 @@ They connect via a global singleton:
 │  └─────────────────────────────────────────────┬───────────────┘│
 │  ┌─────────────────────────────────────────────v───────────────┐│
 │  │                  GameStateManager.js                        ││
-│  │  - Manages gameObjects (players, arrows, blocks)            ││
+│  │  - Manages gameObjects (heroes, enemies, bolts, blocks)     ││
 │  │  - Processes server state updates (full + partial)          ││
 │  │  - Renders all objects to canvas each frame                 ││
 │  └─────────────────────────────────────────────────────────────┘│
@@ -181,10 +170,8 @@ They connect via a global singleton:
 | Canvas rendering | [GameStateManager.js](../../../frontend/public/GameStateManager.js) | `render()`, `renderWorld()`, `drawWorld()` |
 | Kill effects | [KillEffects.js](../../../frontend/public/KillEffects.js) | `createBurstAnimation`, `Impact` |
 | Kill feed | [KillFeed.js](../../../frontend/public/KillFeed.js) | `KillFeed` |
-| Kill feed calls | [KillCalls.js](../../../frontend/public/KillCalls.js) | `REVENGE`, `DOUBLE_KILL`, `KillCalls` |
 | Sounds and mute | [Sounds.js](../../../frontend/public/Sounds.js) | `SOUNDS`, `OWN_ONLY_SOUNDS`, `SoundPlayer` |
-| Sprite frames and drawing | [Sprites.js](../../../frontend/public/Sprites.js) | `SHOT_CUES`, `CATCH_CUES`, `FRAMES`, `sprites` |
-| Player pose rule | [PlayerPose.js](../../../frontend/public/PlayerPose.js) | `nextPose()` |
+| Sprite frames and drawing | [Sprites.js](../../../frontend/public/Sprites.js) | `SHEETS`, `FRAMES`, `sprites` |
 | Backdrop and blocks | [BlockLayer.js](../../../frontend/public/BlockLayer.js) | `BlockLayer` |
 | Drawn position: snap to the server's, then extrapolate | [GameObject.js](../../../frontend/public/game_objects/GameObject.js) | `interpPosition()` |
 | Drawn direction: the own aim for the current player, else the server's | [GameObject.js](../../../frontend/public/game_objects/GameObject.js) | `interpDirection()` |
@@ -204,9 +191,9 @@ They connect via a global singleton:
 | New page/route | Add component to src/pages/, add a `Route` in `App` (App.js) |
 | Game constants | Update public/Constants.js |
 | New animation type | Add method to AnimationsManager.js |
-| New sound | Add its layers to `SOUNDS` (Sounds.js), and play it by that name: from `changeSounds()` for a change of an object's state, or with `playSoundOf()` if a player causes it, or `playSound()` for one the client times itself. Add it to `OWN_ONLY_SOUNDS` if only the player who causes it should hear it |
-| Sprite art | Edit `player.png` or `archery.png` in `public/sprites/` with a pixel-art tool. Keep one image pixel per art pixel, with no partly transparent pixels, and draw things facing right |
+| New sound | Add its layers to `SOUNDS` (Sounds.js), and play it by that name: from `changeSounds()` for a change of an object's state, or with `playSoundOf()` if a player causes it. Add it to `OWN_ONLY_SOUNDS` if only the player who causes it should hear it |
+| Sprite art | Change the drawing in scripts/generate-quest-art.js, not `quest.png`, and run `node scripts/generate-quest-art.js` from `frontend/`. Keep one image pixel per art pixel, with no partly transparent pixels, and draw things facing right |
 | Room art | Change a theme's tiles in scripts/room-tiles.js or its backdrop in scripts/generate-room-art.js, not the PNG files, and run `node scripts/generate-room-art.js` from `frontend/` |
 | New room theme | Add it at the end of `ROOM_THEMES` (public/RoomThemes.js), its tiles to `TILE_ART` (scripts/room-tiles.js) and a function that draws its backdrop to `BACKDROPS` (scripts/generate-room-art.js), run that script, and name the theme in a map's JSON file (see [backend/maps.md](../backend/maps.md#maps)) |
-| New weapon of the quest | Add it to `WEAPONS` (public/Weapons.js), draw it in scripts/generate-quest-art.js and name its frames in `FRAMES`. See [backend/items.md](../backend/items.md#weapons-and-attack-sets) for the server |
-| New sprite frame | Draw it in a free area of `player.png` or `archery.png` (or enlarge the sheet), name its rectangle in `FRAMES` (Sprites.js), and draw it with `sprites.draw()`. `task fe:test:unit` checks that it fits the sheet |
+| New weapon | Add it to `WEAPONS` (public/Weapons.js), draw it in scripts/generate-quest-art.js and name its frames in `FRAMES`. See [backend/items.md](../backend/items.md#weapons-and-attack-sets) for the server |
+| New sprite frame | Draw it in a free area of `quest.png` in scripts/generate-quest-art.js (or enlarge the sheet), name its rectangle in `FRAMES` (Sprites.js), and draw it with `sprites.draw()`. `task fe:test:unit` checks that it fits the sheet and is used |

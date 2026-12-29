@@ -6,7 +6,6 @@
 > [`backend/pkg/engine/game_maps/catalog.go`](../../../backend/pkg/engine/game_maps/catalog.go),
 > [`backend/pkg/engine/game_maps/map_maker.go`](../../../backend/pkg/engine/game_maps/map_maker.go),
 > [`backend/pkg/engine/game_maps/map_metadata.go`](../../../backend/pkg/engine/game_maps/map_metadata.go),
-> [`backend/pkg/game/maps/`](../../../backend/pkg/game/maps/),
 > [`backend/pkg/quest/maps/`](../../../backend/pkg/quest/maps/),
 > [`frontend/public/RoomThemes.js`](../../../frontend/public/RoomThemes.js)
 >
@@ -21,13 +20,15 @@
 | `Catalog`: loads and lists the maps of a game | [game_maps/catalog.go](../../../backend/pkg/engine/game_maps/catalog.go) |
 | Layout parser, block merging | [game_maps/map_maker.go](../../../backend/pkg/engine/game_maps/map_maker.go) |
 | Map metadata parsing | [game_maps/map_metadata.go](../../../backend/pkg/engine/game_maps/map_metadata.go) |
-| The game's maps, `game.Maps` | [game/maps.go](../../../backend/pkg/game/maps.go) |
-| Map definition files | [game/maps/](../../../backend/pkg/game/maps/), [quest/maps/](../../../backend/pkg/quest/maps/) |
+| The game's maps (`Game.Maps()`) | [quest/quest.go](../../../backend/pkg/quest/quest.go) |
+| Map definition files | [quest/maps/](../../../backend/pkg/quest/maps/) |
 
 Maps are defined as JSON metadata + ASCII layout files, which are embedded in the binary. A map's
 type is the name of its JSON file without the extension. The metadata (`MapMetadata` in
 [map_metadata.go](../../../backend/pkg/engine/game_maps/map_metadata.go)) has:
 - `map_name`: the name players see.
+- `order`: the place of the map in the list of `GET /api/maps`, and so in the lobby: a smaller one comes
+  first, and maps with the same one go by their type.
 - `theme`: the art the client draws the map with (see below).
 - `layout_file`: the layout file, next to the JSON file.
 - `view_size`: the size of the map in cells of 20 px, `x` by `y` (`Map.GetSize()`).
@@ -43,19 +44,6 @@ Layout format: 'B' = block, '.' or any other character = empty. A game can give 
 meaning and read their cells with `Map.GetMarks()`. `GET /api/maps` sends each map's
 layout with `B` and `.`.
 
-A layout of the archery is exactly the map's size, and each cell on an edge of it is like the one on the
-opposite edge: both `B`, or both not. A test checks both (`TestShippedLayouts_OppositeEdgesMatch`).
-Whatever leaves the room at one edge comes back at the other, and a block on an edge is [solid up to
-the wrap line](blocks.md#block), so a block on one edge only would block wraps there and leave a
-ledge out of sight. A layout larger than the view would put blocks out of sight in the wrap area.
-
-The archery ships one map, `default`, with blocks only and a canvas of 40×30 cells (800×600 px). Players
-and bots play on it, and a room keeps the map it was created with. A test checks that a player
-falling straight down from each spawn location of a shipped map lands on a block
-(`TestShippedMaps_FallFromSpawnLandsOnBlock`). Two more maps, in
-[`testdata/`](../../../backend/pkg/engine/game_maps/testdata/), have more blocks and gaps in the
-roof and the floor. Only tests of the parser and of collisions use them.
-
 The [quest](quest.md) ships three maps, all drawn with the theme `vale`:
 - `vale`, of 100×75 cells (2000×1500 px) with a screen of 40×30 cells: 15 enemies, five checkpoints, a
   longsword and a bow in the camp at the start, and one more of each farther out. One archer stands alone
@@ -67,7 +55,8 @@ The [quest](quest.md) ships three maps, all drawn with the theme `vale`:
   alone. The wall beside the start has a foot, in whose corner a hero is out of sight. The map has no items
   and no checkpoints.
 
-Their layouts also have `C`, a checkpoint, and the homes of enemies: `E` for a skeleton, `A` for an
+Their order in the list is `vale`, `arena`, `ruins`. A room keeps the map it was created with. Their layouts
+also have `C`, a checkpoint, and the homes of enemies: `E` for a skeleton, `A` for an
 archer, `R` for a brute and `M` for a marauder, the `cell` of each kind in `kinds.json`. [Items](items.md) lie at `L`, a
 longsword, and `W`, a bow, the `cell` of each weapon in `items.json`. `TestShippedMaps` checks that each
 map is closed, that everybody in it stands on free ground, and that a hero can walk to every item.

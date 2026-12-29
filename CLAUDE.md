@@ -1,6 +1,6 @@
 # go-adventure-quest
 
-A top-down co-op RPG in the making, so far a small co-op quest beside the multiplayer archery game it started from (see [the plan](docs/plans/)): a Go game server (`backend/`), a browser client (`frontend/`), and a Python framework that trains and runs bots (`bot2/`). Browser tests are in `test/e2e/`.
+A top-down co-op RPG in the making, so far a small quest that heroes play together against scripted and trained enemies (see [the plan](docs/plans/)): a Go game server (`backend/`), a browser client (`frontend/`), and a Python framework that trains the enemies and plays them (`bot2/`). Browser tests are in `test/e2e/`.
 
 This file has the rules that apply to every change. The rest is in the guides below.
 

@@ -78,7 +78,7 @@ the index replaces the file whole.
 
 **Games.** `ModelMetadata.game` is the game a model plays, one of `bot.game.GAMES`: for now `quest`.
 `ModelMetadata.enemy_kinds` lists the kinds of enemies that a model of the [quest](quest-training.md) learned
-to play. Metadata that names a [game that has been removed](../../provenance.md#the-archery-in-bot2), or none,
+to play. Metadata that names a [game that has been removed](../../provenance.md#the-removed-game), or none,
 as metadata from before the field existed, is refused with an error that names the game. A listing leaves
 such an entry out with a warning, the entry can still be deleted, and its number is not used again. A caller
 that needs a model of one game passes it to `get_sb3_model(game=)`, and a model of another one is refused with

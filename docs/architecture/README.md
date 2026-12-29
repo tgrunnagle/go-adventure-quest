@@ -19,27 +19,24 @@ Bot Service's bots and, for the enemies of a live quest room, its enemy controll
 WebSocket; training sends the inputs of every room of an
 environment over HTTP, in one training step request. A room has a game master who manages its
 settings and bots, and can be a training room that runs faster than real time or a stepped room that
-advances only when the trainer steps it. A server runs two games, and a room's map says which one it
-plays: the archery, and the quest, a top-down co-op game on a map larger than the
+advances only when the trainer steps it. The engine runs the rooms, and the rules are those of the game
+behind it: the quest, a top-down co-op game on a map larger than the
 screen or on a one-screen map. Most of its enemies follow a simple script or a model; a script-only enemy
 follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `paths.go`).
 
 - [Backend overview and directory tree](backend/overview.md): summary, tech stack, source tree,
   extension points
 - [The seam between the engine and the game](backend/ruleset.md): the `Game`, `Ruleset` and `Room`
-  interfaces, and the archery's rules
+  interfaces, and when a room calls the rules
 - [Server, rooms and events](backend/rooms.md): `Server`, `GameRoom` lifecycle and tick loop,
-  spawning, the event system, object management
+  the event system, object management
 - [Settings and the game master](backend/game-master.md)
-- [Game objects: the player](backend/game-objects.md): moves, dash, wall jump, stomp,
-  shooting, catching, harm, state keys
 - [The quest](backend/quest.md): the top-down co-op game: heroes, enemies, attacks, bolts, checkpoints,
   and the scripts of the enemies, one of which finds its way around walls
 - [Items of the quest](backend/items.md): weapons and attack sets, items on the ground and held, picking
   up, equipping and dropping
 - [Control of enemies in live games](backend/enemy-control.md): the Bot Service's enemy controller, its token
   and messages, and the fallback to the script
-- [Arrows](backend/arrows.md): flight, landing, pickup, lifetime, states, state keys
 - [Blocks](backend/blocks.md)
 - [HTTP API](backend/http-api.md): every REST endpoint, room codes and passwords, creating,
   joining and resetting rooms, request and response types
@@ -50,7 +47,7 @@ follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `
   requests to the pod that owns a room
 - [Training step API and training mode](backend/training-step.md): `POST /api/training/step`,
   training rooms, stepped rooms
-- [Physics](backend/physics.md): constants, collision detection, sim clock, extrapolation
+- [Physics](backend/physics.md): units, collision detection, moving among walls, the sim clock
 - [SIEM events and client limits](backend/siem-and-limits.md)
 - [Maps](backend/maps.md)
 
@@ -103,11 +100,11 @@ module's `initGame()`.
 | Add or change an HTTP endpoint | [backend/http-api.md](backend/http-api.md) | `backend/pkg/engine/server/routes.go`, `http_handlers.go` |
 | Change bot players, adding bots or the Bot Action API | [backend/bot-api.md](backend/bot-api.md) | `backend/pkg/engine/server/http_handlers.go`, `bot_lists.go` |
 | Add or change a WebSocket message | [backend/websocket.md](backend/websocket.md), [frontend/protocol.md](frontend/protocol.md) | `backend/pkg/engine/server/message_handlers.go`, `frontend/public/GameModule.js` |
-| Change the rules of a room: actions, statistics, spawns, reset | [backend/ruleset.md](backend/ruleset.md) | `backend/pkg/engine/ruleset.go`, `backend/pkg/game/ruleset.go` |
+| Change the rules of a room: actions, statistics, spawns, reset | [backend/ruleset.md](backend/ruleset.md) | `backend/pkg/engine/ruleset.go`, `backend/pkg/quest/rules.go` |
 | Change how a room ticks | [backend/rooms.md](backend/rooms.md) | `backend/pkg/engine/server/game_room.go` |
 | Change how people switch between playing and spectating | [backend/rooms.md](backend/rooms.md#role-switch), [frontend/react-app.md](frontend/react-app.md) | `backend/pkg/engine/server/role_switch.go`, `frontend/public/GameModule.js` |
 | Change room settings or the game master | [backend/game-master.md](backend/game-master.md) | `backend/pkg/engine/server/settings.go`, `settings_handlers.go`, `game_master.go` |
-| Change player movement, shooting or catching | [backend/game-objects.md](backend/game-objects.md), [backend/arrows.md](backend/arrows.md), [backend/physics.md](backend/physics.md) | `backend/pkg/game/player_game_object.go` |
+| Change how actors move among walls | [backend/physics.md](backend/physics.md#movement-seen-from-above) | `backend/pkg/engine/movement/slide.go`, `backend/pkg/engine/grid/grid.go` |
 | Change the quest: heroes, enemies, attacks, checkpoints | [backend/quest.md](backend/quest.md) | `backend/pkg/quest/rules.go`, `actor.go`, `bolt.go`, `brain.go` |
 | Change the numbers of the quest, or add a kind of enemy | [backend/quest.md](backend/quest.md#actors) | `backend/pkg/quest/kinds.json`, `kinds.go`, and its copy `bot2/src/bot/game/quest/kinds.json` |
 | Change how the marauder fights, or how a script-only enemy finds its way | [backend/quest.md](backend/quest.md#script-only-enemies) | `backend/pkg/quest/raid.go`, `paths.go` |
@@ -115,7 +112,7 @@ module's `initGame()`.
 | Change which model plays a kind of enemy in live games | [bot/enemy-service.md](bot/enemy-service.md) | `bot2/src/bot/service/enemy_assignment.py` |
 | Change the weapons of heroes, or what they do with items | [backend/items.md](backend/items.md), [frontend/react-app.md](frontend/react-app.md#inventory-window) | `backend/pkg/quest/items.json`, `weapons.go`, `item.go`, and its copy `bot2/src/bot/game/quest/items.json`; `frontend/public/Weapons.js` |
 | Change blocks | [backend/blocks.md](backend/blocks.md) | `backend/pkg/engine/game_objects/block_game_object.go` |
-| Add or change a map | [backend/maps.md](backend/maps.md) | `backend/pkg/game/maps/`, `backend/pkg/quest/maps/`, `backend/pkg/engine/game_maps/`, `bot2/src/bot/models/scenarios.py` |
+| Add or change a map | [backend/maps.md](backend/maps.md) | `backend/pkg/quest/maps/`, `backend/pkg/engine/game_maps/`, `bot2/src/bot/models/scenarios.py` |
 | Change locking or multi-pod routing | [backend/concurrency.md](backend/concurrency.md) | `backend/pkg/engine/server/server.go`, `peers.go`, `room_directory.go` |
 | Change a deployment (compose) | [backend/concurrency.md](backend/concurrency.md#several-pods), [bot/bots-and-service.md](bot/bots-and-service.md#bot-service-service) | `docker-compose.yaml`, `Taskfile.yml` |
 | Change the training step API or stepped rooms | [backend/training-step.md](backend/training-step.md), [bot/gym.md](bot/gym.md) | `backend/pkg/engine/server/http_handlers.go`, `bot2/src/bot/gym/stepped_env.py` |
@@ -131,7 +128,7 @@ module's `initGame()`.
 | Draw a new type of object | [frontend/objects.md](frontend/objects.md#renderers-registryjs) | `frontend/public/game_objects/registry.js` |
 | Change how the client applies updates | [frontend/engine.md](frontend/engine.md) | `frontend/public/GameStateManager.js` |
 | Change the client's input, gamepad or aiming | [frontend/engine.md](frontend/engine.md) | `frontend/public/GameModule.js`, `Gamepad.js`, `Aim.js` |
-| Change the client's camera, or how it plays a game | [frontend/engine.md](frontend/engine.md#camera-camerajs) | `frontend/public/Camera.js`, `Games.js` |
+| Change the client's camera | [frontend/engine.md](frontend/engine.md#camera-camerajs) | `frontend/public/Camera.js` |
 | Change the client's HTTP calls | [frontend/protocol.md](frontend/protocol.md) | `frontend/src/Api.js` |
 | Change drawing, sprites, room themes or render order | [frontend/rendering.md](frontend/rendering.md) | `frontend/public/Sprites.js`, `BlockLayer.js`, `RoomThemes.js` |
 | Change effects, the kill feed or sounds | [frontend/effects.md](frontend/effects.md) | `frontend/public/KillEffects.js`, `KillFeed.js`, `Sounds.js` |
@@ -144,8 +141,7 @@ Each term links to the section that defines it.
 
 - **Ruleset**: the rules of one room, which the game supplies and the engine calls
   ([the seam between the engine and the game](backend/ruleset.md)).
-- **Archery** and **quest**: the two games of the server ([the archery's
-  rules](backend/ruleset.md#the-archerys-rules), [the quest](backend/quest.md)).
+- **Quest**: the game that the server plays ([the quest](backend/quest.md)).
 - **Actor**, **hero** and **enemy**: whoever has health in the quest, played by a person or by a
   script ([actors](backend/quest.md#actors)).
 - **Faction**: the side of an actor; those of one side cannot harm each other
@@ -153,7 +149,6 @@ Each term links to the section that defines it.
 - **Attack mechanic**: how the blow of an attack reaches others: a sweep, a shot or a charge
   ([attack mechanics](backend/quest.md#attack-mechanics)).
 - **Bolt**: what an archer or a hero with a bow shoots in the quest ([attack mechanics](backend/quest.md#attack-mechanics)).
-  Not an arrow, which is the archery's object.
 - **Item**: something of the quest that lies on the ground or that one hero holds; for now each is a
   weapon ([items](backend/items.md#items)).
 - **Weapon**: what a hero fights with: the sword, or an item that it has equipped. It has a damage and an
@@ -179,8 +174,6 @@ Each term links to the section that defines it.
   ([actors](backend/quest.md#actors)).
 - **Camera**: which part of a map larger than the screen the client shows
   ([camera](frontend/engine.md#camera-camerajs)).
-- **Team**: one of the two sides of a stepped room created with teams ([stepped
-  rooms](backend/training-step.md#stepped-rooms)).
 - **Settings**: the choices of a room that its game master can change
   ([settings](backend/game-master.md#settings)).
 - **Game master**: the player or spectator of a room who may manage its bots and change its settings
@@ -196,7 +189,7 @@ Each term links to the section that defines it.
   step API; a **step** applies inputs and runs a number of ticks
   ([stepped rooms](backend/training-step.md#stepped-rooms)).
 - **Sim clock**: a room's source of "now" for the simulation
-  ([physics](backend/physics.md#extrapolation)).
+  ([physics](backend/physics.md#sim-clock)).
 - **Owner** and **peer**: the backend pod that holds a room, and any pod of the same deployment
   ([several pods](backend/concurrency.md#several-pods)).
 - **Room directory**: what a backend pod knows about which peer owns which rooms

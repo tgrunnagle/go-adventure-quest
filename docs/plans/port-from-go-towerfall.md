@@ -7,6 +7,10 @@ TowerFall.
 Source: `tgrunnagle/go-towerfall` at `50edde3` (`main`, 2026-12-27). File paths below are paths in
 that repository.
 
+**The port is complete.** All stages below are done, and the server, the client and bot2 play the quest only.
+The sections up to the stages are the record of the port, and describe the code as it was when each was
+written. What comes next are the [milestones](#after-the-port-game-milestones).
+
 ## Approach
 
 1. **Import everything at one pinned commit, then cut.** The first commit is an unmodified copy, so
@@ -77,7 +81,7 @@ These shape the plan, because the source assumes short matches in one-screen are
 ```
 backend/pkg/engine/     rooms, tick loop, objects, events, clock, network, peers, limits, training step
 backend/pkg/engine/geo/
-backend/pkg/game/       rules: actors, combat, enemies, items, progression, maps
+backend/pkg/quest/      rules: actors, combat, enemies, items, progression, maps
 backend/pkg/store/      persistence (added with the persistence milestone)
 bot2/src/bot/           training framework, game-independent
 bot2/src/bot/game/      controls, observation, reward, termination, scripted bot
@@ -86,7 +90,7 @@ frontend/public/game/   object renderers, HUD
 frontend/src/           React: menus, inventory, crafting, trade windows
 ```
 
-`engine` must not import `game`; a test on the import graph enforces it.
+`engine` must not import `quest`; a test on the import graph enforces it.
 
 ### Backend seam
 
@@ -100,8 +104,7 @@ rooms and the network are in `engine/server`.
 Settled in stage 2 and described in
 [the game adapter](../architecture/bot/overview.md#the-game-adapter): one `GameAdapter` supplies the
 action space, the control mapping, the observation, the state parser, the reward and the end of an
-episode. The rule-based bot, the slot network and the evaluation (champion gate, balance, hiding test)
-still use the archery directly.
+episode.
 
 ### Client seam
 
@@ -195,7 +198,8 @@ the highest win rate.
 - Delete the archery ruleset, renderers, adapter, maps and tests.
 - Rewrite `README.md`, `CLAUDE.md` and `docs/architecture/` for the new game.
 
-**Done when** no arrow, stomp or jump code is left. The port is complete.
+**Done when** no arrow, stomp or jump code is left. Done: the port is complete. What was removed is in
+[provenance](../provenance.md#the-removed-game).
 
 ## After the port: game milestones
 

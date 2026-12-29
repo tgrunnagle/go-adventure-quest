@@ -66,7 +66,7 @@ func TestHandleGetMaps_Quest_ValeFirst(t *testing.T) {
 }
 
 // AC1.1: a create on a map that the server no longer has is refused, and names those that it has.
-func TestHandleCreateGame_ArcheryMap_RefusedWithValidMaps(t *testing.T) {
+func TestHandleCreateGame_UnknownMap_RefusedWithValidMaps(t *testing.T) {
 	t.Parallel()
 	s := NewServer(quest.Quest{})
 	rr := doJSON(t, s.HandleCreateGame, http.MethodPost, "/api/createGame",

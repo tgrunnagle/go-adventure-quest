@@ -178,7 +178,7 @@ func TestNewServer_PlaysTheQuestOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	if refused.StatusCode != http.StatusBadRequest || !strings.Contains(reply.Error, "[vale arena ruins]") {
-		t.Errorf("a create on a map of the archery: %d %q, want 400 and the maps of the quest", refused.StatusCode, reply.Error)
+		t.Errorf("a create on a map that is no more: %d %q, want 400 and the maps of the quest", refused.StatusCode, reply.Error)
 	}
 }
 
