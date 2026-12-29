@@ -42,6 +42,9 @@ const SKELETON = { o: '#3a3340', h: '#efe9d8', H: '#c8bfa8', f: '#efe9d8', e: '#
 // A skeleton in a hood, with eyes that glow
 const ARCHER = { o: '#26303a', h: '#3f6b5c', H: '#2c4d44', f: '#d9d1bb', e: '#f0a030', t: '#4f7a68', T: '#35574b', a: '#d9d1bb', b: '#a89f88' };
 
+// Somebody in a dark hood with a red scarf
+const MARAUDER = { o: '#241c22', h: '#3b3038', H: '#a8322f', f: '#d9a27c', e: '#fff3c2', t: '#6b4632', T: '#4c3024', a: '#d9a27c', b: '#33272c' };
+
 const SWORD = ['..o...........', 'aao...........', 'aaosssssssssS.', 'aaoSSSSSSSSS..', '..o...........'];
 const SWORD_COLORS = { a: '#7a4a2b', o: '#e0b040', s: '#f2f6fa', S: '#a9b6c6' };
 const LONGSWORD = ['...o..............', '...o..............', 'aaaosssssssssssssS', '...oSSSSSSSSSSSSS.', '...o..............'];
@@ -50,6 +53,8 @@ const CLUB = ['.......bbbbb..', 'aa...bbbbbbbb.', 'aabbbbbbbbbbbB', 'aa...BBBBBB
 const CLUB_COLORS = { a: '#c8bfa8', b: '#efe9d8', B: '#b4aa91' };
 const MAUL = ['..........ooooo.', '.........osssSSo', 'aa.......osssSSo', 'aaaaaaaaaosssSSo', 'aa.......osssSSo', '.........osssSSo', '..........ooooo.'];
 const MAUL_COLORS = { a: '#6b4a34', o: '#2b2233', s: '#8f8a96', S: '#625d6b' };
+const AXE = ['........ooo....', '.......ossSo...', '......osssSSo..', 'aa....ossssSSo.', 'aaaaaaaasssSSSo', 'aa....ossssSSo.', '......osssSSo..', '.......ossSo...', '........ooo....'];
+const AXE_COLORS = { a: '#7a4a2b', o: '#241c22', s: '#c9ced6', S: '#8b93a1' };
 const BOLT = ['i.........I.', 'ii.......III', '.sssssssssII', 'ii.......III', 'i.........I.'];
 const BOLT_COLORS = { i: '#e6e0cf', s: '#7a4a2b', I: '#c8324a' };
 
@@ -67,7 +72,8 @@ const FIRE_COLORS = { k: '#7a5236', l: '#57392a', g: '#aaa598', G: '#827d73', r:
 const bottom = 4 * FRAME_HEIGHT;
 const bruteTop = bottom + 16;
 const heroTop = bruteTop + 2 * BRUTE_HEIGHT;
-const sheet = new Picture(6 * BRUTE_WIDTH, heroTop + 16);
+const marauderTop = heroTop + 16;
+const sheet = new Picture(6 * BRUTE_WIDTH, marauderTop + FRAME_HEIGHT);
 
 function stamp(x, y, rows, colors) {
     rows.forEach((row) => { if (/[^\x20-\x7e]/.test(row)) throw new Error(`not ASCII: ${row}`); });
@@ -80,6 +86,7 @@ function stamp(x, y, rows, colors) {
         [HERO, HERO_TINT, SKELETON, ARCHER].forEach((colors, kind) => {
             stamp((i * 2 + step) * FRAME_WIDTH, kind * FRAME_HEIGHT, rows, colors);
         });
+        stamp((i * 2 + step) * FRAME_WIDTH, marauderTop, rows, MARAUDER);
     });
 });
 
@@ -112,6 +119,7 @@ bow(18, heroTop, '#d9a441', '#8f5f24');
 stamp(0, heroTop, LONGSWORD, LONGSWORD_COLORS);
 stamp(104, bottom, MAUL, MAUL_COLORS);
 stamp(120, bottom, BOLT, BOLT_COLORS);
+stamp(6 * FRAME_WIDTH, marauderTop, AXE, AXE_COLORS);
 
 // A filled oval with an outline, darker in its lower part
 function blob(cx, cy, rx, ry, color, shade) {
