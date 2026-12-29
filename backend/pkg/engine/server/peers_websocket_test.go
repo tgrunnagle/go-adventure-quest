@@ -15,7 +15,7 @@ import (
 
 	"go-ws-server/pkg/engine/constants"
 	"go-ws-server/pkg/engine/types"
-	"go-ws-server/pkg/game"
+	"go-ws-server/pkg/quest"
 
 	"github.com/gorilla/websocket"
 )
@@ -38,7 +38,6 @@ func TestPeers_WebSocket_PlayThroughOtherPod(t *testing.T) {
 	t.Parallel()
 	pods := startPeers(t, 2)
 	room, player := pods[0].addRoom(t)
-	object := roomPlayer(t, room, player.ID)
 
 	client := connectPlayer(t, pods[1].wsURL(room.ID), room, player)
 	if response := client.rejoin(room, player); !response.Success || response.RoomCode != room.RoomCode || response.PlayerID != player.ID {
@@ -46,20 +45,21 @@ func TestPeers_WebSocket_PlayThroughOtherPod(t *testing.T) {
 	}
 
 	client.key("D", true)
-	waitForState(t, object, constants.StateDx, game.PlayerSpeedXMetersPerSec*constants.PxPerMeter)
+	waitForState(t, room, player.ID, constants.StateDx, quest.Hero.SpeedPxPerSec)
 	client.send("ClientState", types.ClientStateRequest{Direction: 1.25})
-	waitForState(t, object, constants.StateDir, 1.25)
+	waitForState(t, room, player.ID, constants.StateDir, 1.25)
 	client.send("Click", types.PlayerClickRequest{X: 1, Y: 1, IsDown: true})
-	waitForState(t, object, game.StateShooting, true)
+	waitForState(t, room, player.ID, quest.StateSwing, quest.SwingWindup)
 
 	// An update of the owner shows what the messages did
+	pods[0].gameStateUpdateQueue <- GameUpdateQueueItem{RoomID: room.ID, Update: &types.GameUpdate{FullUpdate: true}}
 	if err := client.ws.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	for {
 		var msg types.Message
 		if err := client.ws.ReadJSON(&msg); err != nil {
-			t.Fatalf("waiting for a GameState with the shot: %v", err)
+			t.Fatalf("waiting for a GameState with the blow: %v", err)
 		}
 		if msg.Type != "GameState" {
 			continue
@@ -68,7 +68,7 @@ func TestPeers_WebSocket_PlayThroughOtherPod(t *testing.T) {
 		if err := json.Unmarshal(msg.Payload, &update); err != nil {
 			t.Fatal(err)
 		}
-		if update.ObjectStates[player.ID][game.StateShooting] == true {
+		if update.ObjectStates[player.ID][quest.StateSwing] == quest.SwingWindup {
 			break
 		}
 	}
@@ -91,15 +91,14 @@ func TestPeers_WebSocket_ClientGone(t *testing.T) {
 			t.Parallel()
 			pods := startPeers(t, 2)
 			room, player := pods[0].addRoom(t)
-			object := roomPlayer(t, room, player.ID)
 			client := connectPlayer(t, pods[1].wsURL(room.ID), room, player)
 			client.key("D", true)
-			waitForState(t, object, constants.StateDx, game.PlayerSpeedXMetersPerSec*constants.PxPerMeter)
+			waitForState(t, room, player.ID, constants.StateDx, quest.Hero.SpeedPxPerSec)
 
 			if err := tt.leave(client.ws); err != nil {
 				t.Fatal(err)
 			}
-			waitForState(t, object, constants.StateDx, 0.0)
+			waitForState(t, room, player.ID, constants.StateDx, 0.0)
 			_ = client.ws.Close() // as a browser does once the server has answered its close frame
 			waitUntil(t, "the other pod is done with the connection", func() bool { return pods[1].openRequests.Load() == 0 })
 		})
@@ -110,7 +109,6 @@ func TestPeers_WebSocket_ClientGone(t *testing.T) {
 func TestPeers_WebSocket_LogsStartAndEnd(t *testing.T) {
 	pods := startPeers(t, 2)
 	room, player := pods[0].addRoom(t)
-	object := roomPlayer(t, room, player.ID)
 
 	var mu sync.Mutex
 	var output bytes.Buffer
@@ -121,7 +119,7 @@ func TestPeers_WebSocket_LogsStartAndEnd(t *testing.T) {
 	client := connectPlayer(t, pods[1].wsURL(room.ID), room, player)
 	for _, direction := range []float64{0.5, 1, 1.5} {
 		client.send("ClientState", types.ClientStateRequest{Direction: direction})
-		waitForState(t, object, constants.StateDir, direction)
+		waitForState(t, room, player.ID, constants.StateDir, direction)
 	}
 	_ = client.ws.Close()
 	waitUntil(t, "the other pod is done with the connection", func() bool { return pods[1].openRequests.Load() == 0 })
@@ -176,7 +174,7 @@ func TestPeers_WebSocket_UnknownRoom(t *testing.T) {
 	t.Run("no peer holds it", func(t *testing.T) {
 		t.Parallel()
 		pods := startPeers(t, 2)
-		room, player, err := NewGameWithPlayer(game.Archery{}, "room", "player", game.MapDefault)
+		room, player, err := NewGameWithPlayer(quest.Quest{}, "room", "player", quest.MapVale)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -3,7 +3,6 @@ package server
 import (
 	"bytes"
 	"encoding/json"
-	"maps"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -11,16 +10,15 @@ import (
 	"testing"
 	"time"
 
-	"go-ws-server/pkg/engine"
-	"go-ws-server/pkg/engine/constants"
+	"go-ws-server/pkg/engine/game_maps"
 	"go-ws-server/pkg/engine/types"
-	"go-ws-server/pkg/game"
+	"go-ws-server/pkg/quest"
 )
 
 // newSteppedServer returns a server with the training step API enabled.
 func newSteppedServer(t *testing.T) *Server {
 	t.Helper()
-	return NewServer(game.Archery{}, WithTrainingStepAPI(true))
+	return NewServer(quest.Quest{}, WithTrainingStepAPI(true))
 }
 
 // doJSON sends body as JSON to handler and returns the recorded response.
@@ -40,13 +38,18 @@ func doJSON(t *testing.T, handler http.HandlerFunc, method, path string, body an
 	return rr
 }
 
-// createSteppedRoom creates a stepped training room on the default map through the handler.
+// createSteppedRoom creates a stepped training room on the Vale through the handler.
 func createSteppedRoom(t *testing.T, s *Server, seed *int64) CreateGameHTTPResponse {
+	t.Helper()
+	return createSteppedRoomOn(t, s, quest.MapVale, seed)
+}
+
+func createSteppedRoomOn(t *testing.T, s *Server, mapType game_maps.MapType, seed *int64) CreateGameHTTPResponse {
 	t.Helper()
 	rr := doJSON(t, s.HandleCreateGame, http.MethodPost, "/api/createGame", CreateGameHTTPRequest{
 		PlayerName:   "first",
 		RoomName:     "stepped",
-		MapType:      "default",
+		MapType:      string(mapType),
 		TrainingMode: true,
 		Stepped:      true,
 		Seed:         seed,
@@ -105,8 +108,7 @@ func TestSteppedRoom_NoStep_StateDoesNotChange(t *testing.T) {
 	}
 
 	// Set the first player moving, so any background advancement would show.
-	player := roomPlayer(t, room, created.PlayerID)
-	player.SetState(constants.StateDx, 300.0)
+	pressKey(t, room, created.PlayerID, "D")
 
 	before := room.GetAllGameObjectStates()
 	time.Sleep(time.Second)
@@ -124,7 +126,6 @@ func TestHandleCreateGame_Stepped_Validation(t *testing.T) {
 		flagOn        bool
 		trainingMode  bool
 		stepped       bool
-		teams         bool
 		wantStatus    int
 		wantErrorText string
 	}{
@@ -132,22 +133,18 @@ func TestHandleCreateGame_Stepped_Validation(t *testing.T) {
 		{name: "stepped with the flag off", stepped: true, flagOn: false, trainingMode: true, wantStatus: http.StatusBadRequest, wantErrorText: TrainingStepAPIEnvVar},
 		{name: "stepped without trainingMode and with the flag off", stepped: true, flagOn: false, trainingMode: false, wantStatus: http.StatusBadRequest},
 		{name: "stepped training room with the flag on", stepped: true, flagOn: true, trainingMode: true, wantStatus: http.StatusOK},
-		{name: "stepped training room with teams", stepped: true, flagOn: true, trainingMode: true, teams: true, wantStatus: http.StatusOK},
-		{name: "teams alone", stepped: false, flagOn: true, teams: true, wantStatus: http.StatusBadRequest, wantErrorText: "teams requires stepped"},
-		{name: "teams in a training room that is not stepped", stepped: false, flagOn: true, trainingMode: true, teams: true, wantStatus: http.StatusBadRequest, wantErrorText: "teams requires stepped"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			s := NewServer(game.Archery{}, WithTrainingStepAPI(tt.flagOn))
+			s := NewServer(quest.Quest{}, WithTrainingStepAPI(tt.flagOn))
 			rr := doJSON(t, s.HandleCreateGame, http.MethodPost, "/api/createGame", CreateGameHTTPRequest{
 				PlayerName:   "p",
 				RoomName:     "r",
-				MapType:      "default",
+				MapType:      "vale",
 				TrainingMode: tt.trainingMode,
 				Stepped:      tt.stepped,
-				Teams:        tt.teams,
 			}, nil)
 			if rr.Code != tt.wantStatus {
 				t.Fatalf("status = %d, want %d; body %s", rr.Code, tt.wantStatus, rr.Body.String())
@@ -175,17 +172,6 @@ func TestHandleCreateGame_Stepped_Validation(t *testing.T) {
 			if !room.IsStepped() || room.tickStopChan != nil {
 				t.Errorf("room stepped = %v, tick loop running = %v; want a stepped room with no tick loop", room.IsStepped(), room.tickStopChan != nil)
 			}
-			if room.teams != tt.teams {
-				t.Errorf("room teams = %v, want %v", room.teams, tt.teams)
-			}
-			// The creator of a room with teams is on team 1
-			wantTeams := map[string]int{resp.PlayerID: engine.NoTeam}
-			if tt.teams {
-				wantTeams[resp.PlayerID] = engine.Team1
-			}
-			if got := teamsOf(room); !maps.Equal(got, wantTeams) {
-				t.Errorf("teams = %v, want %v", got, wantTeams)
-			}
 		})
 	}
 }
@@ -194,7 +180,7 @@ func TestHandleCreateGame_SteppedRoomCap(t *testing.T) {
 	t.Parallel()
 
 	s := newSteppedServer(t)
-	request := CreateGameHTTPRequest{PlayerName: "p", RoomName: "r", MapType: "default", TrainingMode: true, Stepped: true}
+	request := CreateGameHTTPRequest{PlayerName: "p", RoomName: "r", MapType: "vale", TrainingMode: true, Stepped: true}
 	var firstRoomID string
 	for i := range MaxSteppedRooms {
 		rr := doJSON(t, s.HandleCreateGame, http.MethodPost, "/api/createGame", request, nil)
@@ -231,6 +217,13 @@ func TestHandleCreateGame_SteppedRoomCap(t *testing.T) {
 	}
 }
 
+// settledStates returns the states of the objects after a tick, in which the inputs before it show, with the
+// clock of the room still.
+func settledStates(room *GameRoom) map[string]map[string]interface{} {
+	applyEvent(room, roomTick(room))
+	return room.GetAllGameObjectStates()
+}
+
 func TestSteppedRoom_LegacyInputEndpoints_Conflict(t *testing.T) {
 	t.Parallel()
 
@@ -261,7 +254,7 @@ func TestSteppedRoom_LegacyInputEndpoints_Conflict(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			before := room.GetAllGameObjectStates()
+			before := settledStates(room)
 			episode := room.GetTrainingEpisode()
 
 			rr := doJSON(t, tt.handler, http.MethodPost, tt.path, tt.body, auth)
@@ -278,7 +271,7 @@ func TestSteppedRoom_LegacyInputEndpoints_Conflict(t *testing.T) {
 			if resp.Success || resp.Error == "" {
 				t.Errorf("response = %+v, want success false with an error", resp)
 			}
-			if after := room.GetAllGameObjectStates(); !reflect.DeepEqual(before, after) {
+			if after := settledStates(room); !reflect.DeepEqual(before, after) {
 				t.Errorf("room state changed:\nbefore %v\nafter  %v", before, after)
 			}
 			if got := room.GetTrainingEpisode(); got != episode {
@@ -296,11 +289,11 @@ func TestSteppedRoom_WebSocketInput_Dropped(t *testing.T) {
 	room := mustRoom(t, s, created.RoomID)
 	conn := &Connection{ID: "conn", RoomID: created.RoomID, PlayerID: created.PlayerID}
 
-	before := room.GetAllGameObjectStates()
+	before := settledStates(room)
 	s.handleAction(conn, types.Action{Type: "key", Key: "D", IsDown: true})
 	s.handleAction(conn, types.Action{Type: "direction", Direction: 1.0})
 	s.handleAction(conn, types.Action{Type: "click", X: 600, Y: 200, IsDown: true, Button: 0})
-	if after := room.GetAllGameObjectStates(); !reflect.DeepEqual(before, after) {
+	if after := settledStates(room); !reflect.DeepEqual(before, after) {
 		t.Errorf("WebSocket input changed a stepped room:\nbefore %v\nafter  %v", before, after)
 	}
 }

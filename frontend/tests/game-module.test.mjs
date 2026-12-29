@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { installFakeBrowser, playerState, statesById } from './fake-browser.mjs';
+import { installFakeBrowser, heroState, statesById } from './fake-browser.mjs';
 
 const gameState = (seq, ...ids) => ({
     type: 'GameState',
-    payload: { seq, fullUpdate: true, objectStates: statesById(...ids.map(id => playerState(id))) },
+    payload: { seq, fullUpdate: true, objectStates: statesById(...ids.map(id => heroState(id))) },
 });
 const rejoined = (success, mapTheme) => ({ type: 'RejoinGameResponse', payload: { success, playerId: 'p2', mapTheme } });
 
@@ -43,7 +43,7 @@ test('the newest full update says who the game master is, and other updates leav
     game.options.onGameMasterChange = (gameMaster) => shown.push(gameMaster);
     const update = (seq, fullUpdate, gameMasterId, gameMasterName = gameMasterId) => ({
         type: 'GameState',
-        payload: { seq, fullUpdate, gameMasterId, gameMasterName, objectStates: statesById(playerState('p1'), playerState('p2')) },
+        payload: { seq, fullUpdate, gameMasterId, gameMasterName, objectStates: statesById(heroState('p1'), heroState('p2')) },
     });
     const shownAfter = (message) => {
         game.handleMessage({ data: JSON.stringify(message) });
@@ -81,7 +81,7 @@ test('the newest full update says whether this person spectates', async (t) => {
     game.options.onSpectatorChange = (isSpectator) => heard.push(isSpectator);
     // p2 is the person at this page
     const roleAfter = (seq, fullUpdate, ...ids) => {
-        const objectStates = statesById(...ids.map(id => playerState(id)));
+        const objectStates = statesById(...ids.map(id => heroState(id)));
         game.handleMessage({ data: JSON.stringify({ type: 'GameState', payload: { seq, fullUpdate, objectStates } }) });
         return game.isSpectator;
     };
@@ -118,7 +118,7 @@ test('the page hears of new settings, once each', async (t) => {
     const heard = [];
     game.options.onSettingsChange = (settings) => heard.push(settings);
     const update = (seq, fullUpdate, settings) => game.handleGameStateUpdate({
-        seq, fullUpdate, settings, objectStates: fullUpdate ? statesById(playerState('p1')) : {},
+        seq, fullUpdate, settings, objectStates: fullUpdate ? statesById(heroState('p1')) : {},
     });
     update(1, true, { roomName: 'Dawn' });
     update(2, false);

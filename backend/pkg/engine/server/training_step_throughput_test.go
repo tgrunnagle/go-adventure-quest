@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"go-ws-server/pkg/engine/types"
-	"go-ws-server/pkg/game"
+	"go-ws-server/pkg/quest"
 
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 )
@@ -36,7 +36,7 @@ func TestHandleTrainingStep_Throughput_MeetsFloor(t *testing.T) {
 	// With an exporting provider, as on a backend with a SIEM endpoint
 	provider := sdklog.NewLoggerProvider(sdklog.WithProcessor(sdklog.NewBatchProcessor(&siemRecorder{})))
 	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
-	s := NewServer(game.Archery{}, WithTrainingStepAPI(true), WithLoggerProvider(provider))
+	s := NewServer(quest.Quest{}, WithTrainingStepAPI(true), WithLoggerProvider(provider))
 	rooms := make([]steppedPair, roomCount)
 	for i := range rooms {
 		rooms[i] = newSteppedPair(t, s, nil)
@@ -44,8 +44,8 @@ func TestHandleTrainingStep_Throughput_MeetsFloor(t *testing.T) {
 
 	// Build every request body up front, so only the handler is timed. Each room
 	// resets once per resetInterval steps, staggered so that resets spread over
-	// the requests; the other steps carry the scripted running, jumping and
-	// shooting actions.
+	// the requests; the other steps carry the scripted walking and
+	// striking actions.
 	bodies := make([][]byte, requests)
 	for n := range requests {
 		entries := make([]TrainingStepRoomRequest, roomCount)

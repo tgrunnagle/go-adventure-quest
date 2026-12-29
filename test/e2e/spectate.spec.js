@@ -1,6 +1,6 @@
 import {
-  closeRoomSettings, createGame, dashCooldownOf, expect, expectInGame, expectPlayerMoves, expectPlayers, expectShown,
-  heldPlayers, joinAsSpectator, MAP_TYPE, openRoomSettings, roomSettings, shownTexts, startTwoPlayerGame, test,
+  closeRoomSettings, createGame, expect, expectInGame, expectPlayerMoves, expectPlayers, expectShown, expectStrikes, heroOf,
+  joinAsSpectator, MAP_TYPE, openRoomSettings, roomSettings, shownTexts, startTwoPlayerGame, test,
 } from './game.js';
 
 const spectateButton = (page) => page.getByRole('button', { name: 'Spectate', exact: true });
@@ -31,8 +31,6 @@ async function play(page) {
   await playButton(page).click();
   await expectPlayerPage(page);
 }
-
-const heldPlayer = async (page, name) => (await heldPlayers(page)).find(player => player.name === name);
 
 test('a player clicks Spectate: both pages lose the player and name the spectator, and the other plays on', async ({ newPlayerPage }) => {
   // AC1.1 and AC2.2 of #498
@@ -79,7 +77,7 @@ test('the game master watches another play, stays the game master, and renames t
   await expectSpectating(alice);
 });
 
-test('a player who switched to spectator clicks Play, respawns after 5 s and moves on both pages', async ({ newPlayerPage }) => {
+test('a player who switched to spectator clicks Play, comes to life after 3 s and moves on both pages', async ({ newPlayerPage }) => {
   // AC3.1 of #498
   const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
   await spectate(alice);
@@ -90,17 +88,17 @@ test('a player who switched to spectator clicks Play, respawns after 5 s and mov
   await play(alice);
   for (const page of [alice, bob]) {
     await expectPlayers(page, ['Alice', 'Bob']);
-    expect(await heldPlayer(page, 'Alice')).toMatchObject({ dead: true });
+    expect(await heroOf(page, 'Alice')).toMatchObject({ dead: true });
     await expect.poll(() => shownTexts(page)).not.toContain('Spectators:');
   }
-  await expect.poll(async () => (await heldPlayer(alice, 'Alice')).dead, { intervals: [100] }).toBe(false);
-  // The server respawns it 5 s after the switch by its own clock, which in Docker's VM can run some
+  await expect.poll(async () => (await heroOf(alice, 'Alice')).dead, { intervals: [100] }).toBe(false);
+  // The server brings it to life 3 s after the switch by its own clock, which in Docker's VM can run some
   // percent faster than this one. TestSetSpectator_BackToPlayer checks the exact time
-  expect(Date.now() - clickedAt).toBeGreaterThan(4_000);
+  expect(Date.now() - clickedAt).toBeGreaterThan(2_400);
   for (const watcher of [alice, bob]) await expectPlayerMoves(alice, 'Alice', watcher);
 });
 
-test('who joined as a spectator clicks Play, respawns after a wait and moves on both pages', async ({ newPlayerPage }) => {
+test('who joined as a spectator clicks Play, comes to life after a wait and moves on both pages', async ({ newPlayerPage }) => {
   // AC3.2 of #498
   const alice = await newPlayerPage();
   const room = await createGame(alice, 'Alice');
@@ -109,13 +107,13 @@ test('who joined as a spectator clicks Play, respawns after a wait and moves on 
   await play(carol);
   for (const page of [alice, carol]) {
     await expectPlayers(page, ['Alice', 'Carol']);
-    expect(await heldPlayer(page, 'Carol')).toMatchObject({ dead: true });
+    expect(await heroOf(page, 'Carol')).toMatchObject({ dead: true });
   }
-  await expect.poll(async () => (await heldPlayer(carol, 'Carol')).dead).toBe(false);
+  await expect.poll(async () => (await heroOf(carol, 'Carol')).dead).toBe(false);
   for (const watcher of [carol, alice]) await expectPlayerMoves(carol, 'Carol', watcher);
 });
 
-test('the page of each role, and after a click on Play, Space dashes and does not switch back', async ({ newPlayerPage }) => {
+test('the page of each role, and after a click on Play, Space strikes and does not switch back', async ({ newPlayerPage }) => {
   // AC4.1 of #498
   const alice = await newPlayerPage();
   let switches = 0;
@@ -128,11 +126,9 @@ test('the page of each role, and after a click on Play, Space dashes and does no
   await play(alice);
   expect(switches).toBe(2);
 
-  await expect.poll(async () => (await heldPlayer(alice, 'Alice'))?.dead).toBe(false);
-  const before = await dashCooldownOf(alice, 'Alice');
-  await alice.keyboard.press('Space');
-  await expect.poll(() => dashCooldownOf(alice, 'Alice')).toBeGreaterThan(before);
-  // The dash came from the server after the key was released, so a pressed button would have sent by now
+  await expect.poll(async () => (await heroOf(alice, 'Alice'))?.dead).toBe(false);
+  await expectStrikes(alice, 'Alice', () => alice.keyboard.press('Space'));
+  // The strike came from the server after the key was released, so a pressed button would have sent by now
   expect(switches).toBe(2);
   await expectPlayerPage(alice);
   await expectPlayers(alice, ['Alice']);

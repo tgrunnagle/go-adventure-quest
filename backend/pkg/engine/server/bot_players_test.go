@@ -141,7 +141,7 @@ func TestCleanup_PlayerActivity_RoomStays(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			st := newSIEMTest(t)
-			created, room := st.create(CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "default", TrainingMode: true})
+			created, room := st.create(CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "vale", TrainingMode: true})
 			joined := joinRoom(t, st.server, created, "second", false)
 			player := &ConnectedPlayer{ID: joined.PlayerID, Token: joined.PlayerToken}
 			client := st.connect(room, player.ID, player.Token)
@@ -199,7 +199,7 @@ func TestCleanup_OnlyBots_RoomRemoved(t *testing.T) {
 // unless it is a training room, and bots do not.
 func TestCleanup_ConnectedPerson_RoomStays(t *testing.T) {
 	t.Parallel()
-	training := CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "default", TrainingMode: true}
+	training := CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "vale", TrainingMode: true}
 	tests := []struct {
 		name string
 		req  CreateGameHTTPRequest
@@ -251,7 +251,7 @@ func TestCleanup_ConnectedPerson_RoomStays(t *testing.T) {
 // not, unless its client may drive it over HTTP alone.
 func TestCleanup_Unattended_RoomRemoved(t *testing.T) {
 	t.Parallel()
-	training := CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "default", TrainingMode: true}
+	training := CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "vale", TrainingMode: true}
 	tests := []struct {
 		name string
 		req  CreateGameHTTPRequest

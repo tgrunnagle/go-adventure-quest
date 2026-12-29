@@ -12,8 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"go-ws-server/pkg/engine"
 	"go-ws-server/pkg/engine/types"
-	"go-ws-server/pkg/game"
+	"go-ws-server/pkg/quest"
 
 	"go.opentelemetry.io/otel/attribute"
 	otellog "go.opentelemetry.io/otel/log"
@@ -114,11 +115,17 @@ type siemTest struct {
 	http   *httptest.Server
 }
 
-// newSIEMTest enables the training step API, unless opts disable it.
+// newSIEMTest starts a server of the quest with bot players. It enables the training step API, unless opts
+// disable it.
 func newSIEMTest(t *testing.T, opts ...ServerOption) *siemTest {
 	t.Helper()
+	return newGameSIEMTest(t, botQuest{}, opts...)
+}
+
+func newGameSIEMTest(t *testing.T, game engine.Game, opts ...ServerOption) *siemTest {
+	t.Helper()
 	recorder := &siemRecorder{}
-	s := NewServer(botArchery{}, append([]ServerOption{WithTrainingStepAPI(true), WithLoggerProvider(recorder.provider())}, opts...)...)
+	s := NewServer(game, append([]ServerOption{WithTrainingStepAPI(true), WithLoggerProvider(recorder.provider())}, opts...)...)
 	mux := http.NewServeMux()
 	s.RegisterRoutes(mux)
 	httpServer := httptest.NewServer(mux)
@@ -168,7 +175,7 @@ func (c *playerClient) exit() {
 	}
 }
 
-var freePlayRequest = CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "default"}
+var freePlayRequest = CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "vale"}
 
 func TestSIEMEvents_RoomAndPlayers(t *testing.T) {
 	t.Parallel()
@@ -177,9 +184,9 @@ func TestSIEMEvents_RoomAndPlayers(t *testing.T) {
 		name, mode string
 		req        CreateGameHTTPRequest
 	}{
-		{"free play", "free_play", CreateGameHTTPRequest{MapType: "default"}},
-		{"training", "training", CreateGameHTTPRequest{MapType: "default", TrainingMode: true, TickMultiplier: 20}},
-		{"stepped training", "training", CreateGameHTTPRequest{MapType: "default", TrainingMode: true, Stepped: true}},
+		{"free play", "free_play", CreateGameHTTPRequest{MapType: "vale"}},
+		{"training", "training", CreateGameHTTPRequest{MapType: "vale", TrainingMode: true, TickMultiplier: 20}},
+		{"stepped training", "training", CreateGameHTTPRequest{MapType: "vale", TrainingMode: true, Stepped: true}},
 	}
 	for _, tt := range creates {
 		t.Run("create "+tt.name, func(t *testing.T) {
@@ -210,9 +217,9 @@ func TestSIEMEvents_RoomAndPlayers(t *testing.T) {
 			req    CreateGameHTTPRequest
 			status int
 		}{
-			"no names":               {CreateGameHTTPRequest{MapType: "default"}, http.StatusBadRequest},
+			"no names":               {CreateGameHTTPRequest{MapType: "vale"}, http.StatusBadRequest},
 			"unknown map":            {CreateGameHTTPRequest{PlayerName: "p", RoomName: "r", MapType: "nowhere"}, http.StatusBadRequest},
-			"too many stepped rooms": {CreateGameHTTPRequest{PlayerName: "p", RoomName: "r", MapType: "default", TrainingMode: true, Stepped: true}, http.StatusTooManyRequests},
+			"too many stepped rooms": {CreateGameHTTPRequest{PlayerName: "p", RoomName: "r", MapType: "vale", TrainingMode: true, Stepped: true}, http.StatusTooManyRequests},
 		} {
 			rr := doJSON(t, st.server.HandleCreateGame, http.MethodPost, "/api/createGame", tt.req, nil)
 			if rr.Code != tt.status {
@@ -265,10 +272,10 @@ func TestSIEMEvents_RoomAndPlayers(t *testing.T) {
 		t.Parallel()
 		st := newSIEMTest(t)
 		_, inactive := st.create(freePlayRequest)
-		_, empty := st.create(CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "default"})
+		_, empty := st.create(CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "vale"})
 		st.create(freePlayRequest) // Stays
-		for _, player := range playersOf(empty) {
-			empty.RemovePlayer(player.GetID())
+		for _, hero := range objectsOfType(empty, quest.ObjectTypeHero) {
+			empty.RemovePlayer(hero.GetID())
 		}
 		st.take()
 		removed := func(room *GameRoom, mode, reason string) siemEvent {
@@ -291,7 +298,7 @@ func TestSIEMEvents_RoomAndPlayers(t *testing.T) {
 	t.Run("close of a stepped room", func(t *testing.T) {
 		t.Parallel()
 		st := newSIEMTest(t)
-		created, room := st.create(CreateGameHTTPRequest{MapType: "default", PlayerName: "first", RoomName: "room", TrainingMode: true, Stepped: true})
+		created, room := st.create(CreateGameHTTPRequest{MapType: "vale", PlayerName: "first", RoomName: "room", TrainingMode: true, Stepped: true})
 		mustStep(t, st.server, 1, TrainingStepRoomRequest{RoomID: room.ID, PlayerToken: created.PlayerToken, Close: true})
 		st.assertEvents(t, siemEvent{"adventure_quest.room.removed", map[string]any{"room.id": room.ID, "room.mode": "training", "reason": "closed"}})
 	})
@@ -303,7 +310,6 @@ func TestSIEMEvents_Deaths(t *testing.T) {
 	tests := []struct {
 		name     string
 		training *TrainingOptions
-		options  []RoomOption
 		// mode is the room mode the events have, and empty if there are none
 		mode string
 	}{
@@ -311,51 +317,35 @@ func TestSIEMEvents_Deaths(t *testing.T) {
 		{name: "training", training: &TrainingOptions{Enabled: true}},
 	}
 	for _, tt := range tests {
-		newRoom := func(t *testing.T) (*siemRecorder, *roomTest) {
-			t.Helper()
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			recorder := &siemRecorder{}
-			room, clock := newManualClockRoom(t, tt.training, append(tt.options, withSIEMEvents(newSIEMEvents(recorder.provider())))...)
-			m := &roomTest{t: t, room: room, clock: clock}
-			m.tick(0)
+			room, _ := newToyRoom(t, tt.training, withSIEMEvents(newSIEMEvents(recorder.provider())))
+			applyEvent(room, roomTick(room))
 			recorder.assertEvents(t)
-			return recorder, m
-		}
-		// assertDeath checks that the only event is a death of playerID, or that there is none
-		assertDeath := func(t *testing.T, recorder *siemRecorder, playerID string, attributes map[string]any) {
-			t.Helper()
+
+			touchSlime(t, room, "ben")
+			assertStats(t, room, "ben", toyStats(0, 1))
 			if tt.mode == "" {
 				recorder.assertEvents(t)
 				return
 			}
-			attributes["room.id"], attributes["room.mode"], attributes["player.id"] = "room-id", tt.mode, playerID
-			recorder.assertEvents(t, siemEvent{"adventure_quest.player.died", attributes})
-		}
-
-		t.Run(tt.name+", killed by an opponent", func(t *testing.T) {
-			t.Parallel()
-			recorder, m := newRoom(t)
-			m.shoot("killer", "victim")
-			m.tick(0)
-			assertStats(t, m.room, "victim", game.PlayerStats{Deaths: 1})
-			assertDeath(t, recorder, "victim", map[string]any{"cause": "opponent", "killer.id": "killer"})
+			recorder.assertEvents(t, siemEvent{"adventure_quest.player.died", map[string]any{
+				"room.id": room.ID, "room.mode": tt.mode, "player.id": "ben", "cause": "opponent", "killer.id": toySlimeID,
+			}})
 		})
-
 	}
 
 	t.Run("more than a room may send", func(t *testing.T) {
 		t.Parallel()
 		recorder := &siemRecorder{}
-		room, clock := newManualClockRoom(t, nil, withSIEMEvents(newSIEMEvents(recorder.provider())))
-		m := &roomTest{t: t, room: room, clock: clock}
-		// deaths kills the victim n times, 250 ms apart, and returns how many events that sends
+		room, clock := newToyRoom(t, nil, withSIEMEvents(newSIEMEvents(recorder.provider())))
+		// deaths kills ben n times, 250 ms apart, and returns how many events that sends
 		deaths := func(n int) int {
 			t.Helper()
 			for range n {
 				clock.Advance(250 * time.Millisecond)
-				m.kill("killer", "victim")
-				// Brings the victim back, and keeps the stats
-				victim := roomPlayer(t, room, "victim")
-				victim.Reset(playerXY(t, victim))
+				touchSlime(t, room, "ben")
 			}
 			events := recorder.takeEvents(t)
 			for _, event := range events {
@@ -370,8 +360,7 @@ func TestSIEMEvents_Deaths(t *testing.T) {
 		if got := deaths(200); got != 120 {
 			t.Errorf("200 deaths sent %d events, want 120", got)
 		}
-		assertStats(t, room, "victim", game.PlayerStats{Deaths: 200})
-		assertStats(t, room, "killer", game.PlayerStats{Kills: 200})
+		assertStats(t, room, "ben", toyStats(0, 200))
 
 		// A reset does not start the minute over
 		room.Reset()
@@ -513,7 +502,7 @@ func TestSIEMEvents_NoSecretsOrNames(t *testing.T) {
 	t.Parallel()
 	st := newSIEMTest(t)
 
-	req := CreateGameHTTPRequest{PlayerName: "SECRET-creator", RoomName: "SECRET-room", MapType: "default"}
+	req := CreateGameHTTPRequest{PlayerName: "SECRET-creator", RoomName: "SECRET-room", MapType: "vale"}
 	created, room := st.createKeepingEvents(req)
 	joined := joinRoom(t, st.server, created, "SECRET-joiner", false)
 	client := st.connect(room, joined.PlayerID, joined.PlayerToken)
@@ -574,7 +563,7 @@ func TestSIEMEvents_NoSecretsOrNames(t *testing.T) {
 func TestSIEMEvents_NoProvider_SendsNothing(t *testing.T) {
 	t.Parallel()
 	for name, options := range map[string][]ServerOption{"no option": nil, "nil provider": {WithLoggerProvider(nil)}} {
-		s := NewServer(game.Archery{}, options...)
+		s := NewServer(quest.Quest{}, options...)
 		if s.siem.logger != nil {
 			t.Errorf("%s: the server has a logger", name)
 		}

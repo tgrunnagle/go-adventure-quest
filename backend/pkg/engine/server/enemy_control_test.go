@@ -84,7 +84,7 @@ func withoutEnemyControl() ServerOption {
 
 func newControlTest(t *testing.T, opts ...ServerOption) *siemTest {
 	t.Helper()
-	return newSIEMTest(t, append([]ServerOption{WithGame(quest.Quest{})}, opts...)...)
+	return newGameSIEMTest(t, quest.Quest{}, opts...)
 }
 
 var arenaRequest = CreateGameHTTPRequest{PlayerName: "hero", RoomName: "room", MapType: string(quest.MapArena)}
@@ -267,10 +267,10 @@ func TestTrainedEnemies_RoomsWithoutRequest(t *testing.T) {
 	st := newControlTest(t, withTestEnemyControl(botService.url, 10*time.Millisecond, time.Hour))
 
 	without := map[string]string{}
-	training, scripted, archery := arenaRequest, arenaRequest, freePlayRequest
+	training, scripted := arenaRequest, arenaRequest
 	training.TrainingMode = true
 	scripted.ScriptedEnemies = true
-	for name, req := range map[string]CreateGameHTTPRequest{"an archery room": archery, "a training room": training, "a room with scripted enemies": scripted} {
+	for name, req := range map[string]CreateGameHTTPRequest{"a training room": training, "a room with scripted enemies": scripted} {
 		room, _, _ := st.enter(req)
 		without[room.ID] = name
 	}

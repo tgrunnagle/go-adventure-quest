@@ -53,7 +53,7 @@ func TestStats_KeysSent(t *testing.T) {
 				}
 				return rooms[0]["playerStats"]
 			},
-			want: []string{"arrowPickups", "arrowsShot", "catches", "dashes", "deaths", "kills", "stompKills"},
+			want: []string{"damage", "deaths", "kills"},
 		},
 		{
 			name: "room stats API",
@@ -79,8 +79,8 @@ func TestStats_KeysSent(t *testing.T) {
 	}
 }
 
-// The archery keeps the statistics of a player who left the room.
-func TestRoomStats_PlayerLeft_StillListed(t *testing.T) {
+// A player who left the room is not in its statistics.
+func TestRoomStats_PlayerLeft_NotListed(t *testing.T) {
 	t.Parallel()
 	s := newSteppedServer(t)
 	pair := newSteppedPair(t, s, nil)
@@ -91,7 +91,7 @@ func TestRoomStats_PlayerLeft_StillListed(t *testing.T) {
 	if err := json.Unmarshal(rr.Body.Bytes(), &stats); err != nil {
 		t.Fatalf("decode %s: %v", rr.Body.String(), err)
 	}
-	if len(stats.PlayerStats) != 2 || stats.PlayerStats[pair.firstID] == nil || stats.PlayerStats[pair.secondID] == nil {
-		t.Errorf("the statistics are %s, want those of both players", rr.Body.String())
+	if len(stats.PlayerStats) != 1 || stats.PlayerStats[pair.firstID] == nil {
+		t.Errorf("the statistics are %s, want those of the player who is there", rr.Body.String())
 	}
 }

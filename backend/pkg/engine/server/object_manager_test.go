@@ -7,7 +7,7 @@ import (
 	"go-ws-server/pkg/engine/constants"
 	"go-ws-server/pkg/engine/game_maps"
 	"go-ws-server/pkg/engine/game_objects"
-	"go-ws-server/pkg/game"
+	"go-ws-server/pkg/quest"
 )
 
 func objectIDs(objects []game_objects.GameObject) []string {
@@ -26,7 +26,7 @@ func TestGameObjectManagerGetAllObjects_AddRemoveSequences_InsertionOrder(t *tes
 		id     string
 		typ    string
 	}
-	add := func(id string) op { return op{id: id, typ: game.ObjectTypeArrow} }
+	add := func(id string) op { return op{id: id, typ: quest.ObjectTypeBolt} }
 	remove := func(id string) op { return op{remove: true, id: id} }
 
 	tests := []struct {
@@ -76,16 +76,16 @@ func TestGameObjectManagerGetAllObjects_WithMap_MapObjectsFirstInBuildOrder(t *t
 		game_objects.NewBaseGameObject("block-a", constants.ObjectTypeBlock),
 		game_objects.NewBaseGameObject("block-m", constants.ObjectTypeBlock),
 	}
-	gameMap := game_maps.NewBaseMap("test", "meadow", blocks, []*game_maps.Coords{{X: 1, Y: 1}}, 800, 600, &game_maps.Coords{})
+	gameMap := game_maps.NewBaseMap("test", "vale", blocks, []*game_maps.Coords{{X: 1, Y: 1}}, 800, 600, &game_maps.Coords{})
 	if ids := objectIDs(gameMap.GetOrderedObjects()); !slices.Equal(ids, []string{"block-z", "block-a", "block-m"}) {
 		t.Fatalf("GetOrderedObjects() = %v, want the order the map was built in", ids)
 	}
 
 	manager := NewGameObjectManager(gameMap)
-	manager.AddObject(game_objects.NewBaseGameObject("player", game.ObjectTypePlayer))
-	manager.AddObject(game_objects.NewBaseGameObject("arrow", game.ObjectTypeArrow))
+	manager.AddObject(game_objects.NewBaseGameObject("hero", quest.ObjectTypeHero))
+	manager.AddObject(game_objects.NewBaseGameObject("bolt", quest.ObjectTypeBolt))
 
-	want := []string{"block-z", "block-a", "block-m", "player", "arrow"}
+	want := []string{"block-z", "block-a", "block-m", "hero", "bolt"}
 	if ids := objectIDs(manager.GetAllObjects()); !slices.Equal(ids, want) {
 		t.Errorf("GetAllObjects() order = %v, want %v", ids, want)
 	}

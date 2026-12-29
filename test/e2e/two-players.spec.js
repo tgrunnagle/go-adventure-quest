@@ -1,7 +1,12 @@
 import {
-  createGame, expect, expectInGame, expectPlayerMoves, expectPlayers, fillCreateForm, fillJoinForm, openCreateForm,
-  startTwoPlayerGame, submitJoinForm, test,
+  createGame, expect, expectInGame, expectPlayerMoves, expectPlayers, expectShown, expectStrikes, fillCreateForm, fillJoinForm,
+  heroOf, openCreateForm, shownTexts, startTwoPlayerGame, submitJoinForm, test,
 } from './game.js';
+import { enemyOf, strike, walkTo } from './quest.js';
+
+// Outside the gate of the camp, near the enemy that stands there
+const OUTSIDE_X = 480;
+const ENEMY = 'enemy-30-9';
 
 // Reports, for each player, whether the canvas is opaque at its centre and
 // whether the area around it differs from the backdrop and blocks alone. The
@@ -11,7 +16,7 @@ const drawnPlayers = (page) => page.evaluate(() => new Promise((resolve) => {
   // The game requested its callback for this frame first, so it has already
   // drawn when this one runs
   requestAnimationFrame((timestamp) => {
-    const { canvas, ctx, canvasSizeX, canvasSizeY, gameStateManager } = window.gameInstance;
+    const { canvas, ctx, gameStateManager } = window.gameInstance;
     const objects = Object.values(gameStateManager.gameObjects);
 
     const background = document.createElement('canvas');
@@ -19,13 +24,14 @@ const drawnPlayers = (page) => page.evaluate(() => new Promise((resolve) => {
     background.height = canvas.height;
     const backgroundCtx = background.getContext('2d');
     backgroundCtx.setTransform(ctx.getTransform());
+    backgroundCtx.translate(-gameStateManager.camera.x, -gameStateManager.camera.y);
     const blocks = objects.filter(object => object.serverState.objectType === 'block');
-    gameStateManager.blockLayer.render(backgroundCtx, blocks, canvasSizeX, canvasSizeY);
+    gameStateManager.blockLayer.render(backgroundCtx, blocks, gameStateManager.worldSizeX, gameStateManager.worldSizeY);
 
-    const players = objects.filter(object => object.serverState.objectType === 'player');
+    const players = objects.filter(object => object.serverState.objectType === 'hero');
     resolve(players.map((player) => {
       const { predictedX, predictedY } = player.interpPosition(timestamp);
-      const centre = ctx.getTransform().transformPoint({ x: predictedX, y: predictedY });
+      const centre = ctx.getTransform().transformPoint(gameStateManager.camera.toCanvas({ x: predictedX, y: predictedY }));
       const [x, y] = [Math.floor(centre.x), Math.floor(centre.y)];
       const area = [x - 5, y - 5, 11, 11];
       const shown = ctx.getImageData(...area).data;
@@ -53,6 +59,39 @@ test('a second player joins with the displayed code and password, and both see b
 test('a player who holds a movement key moves in the other browser', async ({ newPlayerPage }) => {
   const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
   await expectPlayerMoves(alice, 'Alice', bob);
+});
+
+test('AC2.3: two players fight side by side, see one of them die and come back, and see it leave', async ({ newPlayerPage }) => {
+  test.setTimeout(60_000);
+  const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
+  const pages = [alice, bob];
+  await expectStrikes(alice, 'Alice', () => alice.keyboard.press('Space'), bob);
+
+  // The enemy comes to Alice, whose blows both see
+  await walkTo(alice, 'Alice', 'x', OUTSIDE_X);
+  const { mh } = await enemyOf(alice, ENEMY);
+  await expect.poll(async () => {
+    await strike(alice, ENEMY);
+    return (await enemyOf(alice, ENEMY)).h;
+  }, { intervals: [150], timeout: 15_000 }).toBeLessThan(mh);
+  await expect.poll(async () => (await enemyOf(bob, ENEMY)).h).toBeLessThan(mh);
+
+  // She stands still from here on, until it has killed her
+  await expect.poll(async () => (await heroOf(bob, 'Alice')).h, { timeout: 15_000 }).toBeLessThan(100);
+  await Promise.all([
+    // The mark between the names is only in the kill feed
+    expect.poll(() => shownTexts(alice), { intervals: [100], timeout: 20_000 })
+      .toEqual(expect.arrayContaining(['Skeleton', ' \u2192 ', 'Alice', 'You died'])),
+    expect.poll(() => shownTexts(bob), { intervals: [100], timeout: 20_000 })
+      .toEqual(expect.arrayContaining(['Skeleton', ' \u2192 ', 'Alice'])),
+    ...pages.map(page => expect.poll(async () => (await heroOf(page, 'Alice')).dead, { intervals: [100], timeout: 20_000 }).toBe(true)),
+  ]);
+  expect((await heroOf(bob, 'Bob')).dead).toBe(false);
+  for (const page of pages) await expect.poll(async () => (await heroOf(page, 'Alice')).dead).toBe(false);
+  await expectPlayerMoves(alice, 'Alice', bob);
+
+  await alice.getByRole('button', { name: 'Exit Game' }).click();
+  await expectPlayers(bob, ['Bob']);
 });
 
 test('a wrong password shows an error in the lobby, and the right one then joins', async ({ newPlayerPage }) => {
@@ -106,13 +145,13 @@ test('the controls are collapsed until opened', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
   await createGame(alice, 'Alice');
   const toggle = alice.getByText('Controls', { exact: true });
-  const instructions = alice.getByText('to dash towards the held keys');
+  const instructions = alice.getByText('to strike where you point');
   await expect(toggle).toBeVisible();
   await expect(instructions).toBeHidden();
 
   await toggle.click();
   await expect(instructions).toBeVisible();
-  // Space dashes, and must not press the toggle that the click focused
+  // Space strikes, and must not press the toggle that the click focused
   await alice.keyboard.press('Space');
   await expect(instructions).toBeVisible();
 

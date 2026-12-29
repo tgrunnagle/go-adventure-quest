@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"maps"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -15,9 +16,11 @@ import (
 	"testing"
 	"time"
 
+	"go-ws-server/pkg/engine"
 	"go-ws-server/pkg/engine/constants"
+	"go-ws-server/pkg/engine/game_maps"
 	"go-ws-server/pkg/engine/types"
-	"go-ws-server/pkg/game"
+	"go-ws-server/pkg/quest"
 )
 
 // stepRoomResult is a room entry of a training step response, decoded for tests.
@@ -25,7 +28,7 @@ type stepRoomResult struct {
 	RoomID       string                            `json:"roomId"`
 	SimTimeMs    *int64                            `json:"simTimeMs"`
 	ObjectStates map[string]map[string]interface{} `json:"objectStates"`
-	PlayerStats  map[string]game.PlayerStats       `json:"playerStats"`
+	PlayerStats  map[string]engine.Stats           `json:"playerStats"`
 	ErrorCode    string                            `json:"errorCode"`
 	Error        string                            `json:"error"`
 }
@@ -36,7 +39,7 @@ type stepResponse struct {
 	Error   string           `json:"error"`
 }
 
-// steppedPair is a stepped room on the default map with two players.
+// steppedPair is a stepped room with two players, on the Vale unless a test says otherwise.
 type steppedPair struct {
 	room                    *GameRoom
 	created                 CreateGameHTTPResponse
@@ -46,7 +49,12 @@ type steppedPair struct {
 
 func newSteppedPair(t *testing.T, s *Server, seed *int64) steppedPair {
 	t.Helper()
-	created := createSteppedRoom(t, s, seed)
+	return newSteppedPairOn(t, s, quest.MapVale, seed)
+}
+
+func newSteppedPairOn(t *testing.T, s *Server, mapType game_maps.MapType, seed *int64) steppedPair {
+	t.Helper()
+	created := createSteppedRoomOn(t, s, mapType, seed)
 	joined := joinRoom(t, s, created, "second", false)
 	return steppedPair{
 		room:        mustRoom(t, s, created.RoomID),
@@ -119,10 +127,26 @@ func stateFloat(t *testing.T, states map[string]map[string]interface{}, id, key 
 	return value
 }
 
-func storedDx(t *testing.T, room *GameRoom, playerID string) float64 {
+// stepUntilDead steps the room of a pair tick by tick until its first hero is dead, and returns the result
+// of the step in which it dies.
+func stepUntilDead(t *testing.T, s *Server, pair steppedPair) stepRoomResult {
 	t.Helper()
-	dx, _ := roomPlayer(t, room, playerID).GetStateValue(constants.StateDx)
-	return dx.(float64)
+	for range 3000 {
+		if result := mustStep(t, s, 1, pair.entry(nil))[0]; stateBool(t, result.ObjectStates, pair.firstID, constants.StateDead) {
+			return result
+		}
+	}
+	t.Fatal("the hero is alive after a minute of sim time in the arena")
+	return stepRoomResult{}
+}
+
+// assertNotWalking checks that no key moves a player, which shows in the next tick.
+func assertNotWalking(t *testing.T, room *GameRoom, id string) {
+	t.Helper()
+	applyEvent(room, roomTick(room))
+	if dx := storedFloat(t, room, id, constants.StateDx); dx != 0 {
+		t.Errorf("player dx = %v, want 0: a rejected action was applied", dx)
+	}
 }
 
 func TestHandleTrainingStep_HeldRight_AdvancesEightyMillis(t *testing.T) {
@@ -130,10 +154,7 @@ func TestHandleTrainingStep_HeldRight_AdvancesEightyMillis(t *testing.T) {
 
 	s := newSteppedServer(t)
 	pair := newSteppedPair(t, s, nil)
-	// Put the first player in open air, clear of every block, so nothing stops it.
-	first := roomPlayer(t, pair.room, pair.firstID)
-	first.SetState(constants.StateX, 400.0)
-	first.SetState(constants.StateY, 200.0)
+	x := storedFloat(t, pair.room, pair.firstID, constants.StateX)
 	simBefore := pair.room.SimTimeMs()
 
 	results := mustStep(t, s, 4, pair.entry(map[string][]types.Action{pair.firstID: {keyAction("D", true)}}))
@@ -142,30 +163,29 @@ func TestHandleTrainingStep_HeldRight_AdvancesEightyMillis(t *testing.T) {
 	if got.SimTimeMs == nil || *got.SimTimeMs != simBefore+80 {
 		t.Fatalf("simTimeMs = %v, want %d", got.SimTimeMs, simBefore+80)
 	}
-	if moved := stateFloat(t, got.ObjectStates, pair.firstID, constants.StateX) - 400.0; math.Abs(moved-24) > 1e-9 {
-		t.Errorf("player moved %v px along x, want 24 (300 px/s over 80 ms)", moved)
+	if moved := stateFloat(t, got.ObjectStates, pair.firstID, constants.StateX) - x; math.Abs(moved-13.6) > 1e-9 {
+		t.Errorf("player moved %v px along x, want 13.6 (170 px/s over 80 ms)", moved)
 	}
 }
 
-func TestHandleTrainingStep_Kill_StatsAndEventInSameResponse(t *testing.T) {
+func TestHandleTrainingStep_Kill_StatsAndStateInSameResponse(t *testing.T) {
 	t.Parallel()
 
 	s := newSteppedServer(t)
-	pair := newSteppedPair(t, s, nil)
-	killer, victim := roomPlayer(t, pair.room, pair.firstID), roomPlayer(t, pair.room, pair.secondID)
-	placeArrowOnVictim(t, pair.room, killer, victim)
+	pair := newSteppedPairOn(t, s, quest.MapArena, nil)
+	result := stepUntilDead(t, s, pair)
 
-	results := mustStep(t, s, 1, pair.entry(nil))
-
-	stats := results[0].PlayerStats
-	if stats[pair.firstID].Kills != 1 || stats[pair.firstID].Deaths != 0 {
-		t.Errorf("shooter stats = %+v, want 1 kill and no deaths", stats[pair.firstID])
+	if stats := result.PlayerStats[pair.firstID]; stats["deaths"] != 1 || stats["kills"] != 0 {
+		t.Errorf("the stats of the dead hero = %v, want 1 death and no kills", stats)
 	}
-	if stats[pair.secondID].Deaths != 1 || stats[pair.secondID].Kills != 0 {
-		t.Errorf("victim stats = %+v, want 1 death and no kills", stats[pair.secondID])
+	killers := 0
+	for id, stats := range result.PlayerStats {
+		if id != pair.firstID && id != pair.secondID && stats["kills"] >= 1 {
+			killers++
+		}
 	}
-	if dead, _ := results[0].ObjectStates[pair.secondID][constants.StateDead].(bool); !dead {
-		t.Errorf("victim state dead = %v in the same response, want true", results[0].ObjectStates[pair.secondID][constants.StateDead])
+	if killers == 0 {
+		t.Errorf("the stats = %v, want a kill of an enemy", result.PlayerStats)
 	}
 }
 
@@ -176,7 +196,7 @@ func TestHandleTrainingStep_DisableRespawn_DeadUntilReset(t *testing.T) {
 	rr := doJSON(t, s.HandleCreateGame, http.MethodPost, "/api/createGame", CreateGameHTTPRequest{
 		PlayerName:          "first",
 		RoomName:            "stepped",
-		MapType:             "default",
+		MapType:             string(quest.MapArena),
 		TrainingMode:        true,
 		Stepped:             true,
 		DisableRespawnTimer: true,
@@ -189,26 +209,25 @@ func TestHandleTrainingStep_DisableRespawn_DeadUntilReset(t *testing.T) {
 	if !created.DisableRespawn {
 		t.Error("the response does not confirm disableRespawn")
 	}
-	victimID := joinRoom(t, s, created, "second", false).PlayerID
-	room := mustRoom(t, s, created.RoomID)
-	placeArrowOnVictim(t, room, roomPlayer(t, room, created.PlayerID), roomPlayer(t, room, victimID))
-	entry := TrainingStepRoomRequest{RoomID: room.ID, PlayerToken: created.PlayerToken}
+	pair := steppedPair{room: mustRoom(t, s, created.RoomID), created: created, firstID: created.PlayerID, firstToken: created.PlayerToken}
+	stepUntilDead(t, s, pair)
 
-	// 10 s of sim time, twice the respawn time
+	// 10 s of sim time, over three times the respawn time
 	var result stepRoomResult
 	for range 10 {
-		result = mustStep(t, s, 50, entry)[0]
+		result = mustStep(t, s, 50, pair.entry(nil))[0]
 	}
-	if !stateBool(t, result.ObjectStates, victimID, constants.StateDead) {
-		t.Error("the victim has respawned, want it dead until the reset")
+	if !stateBool(t, result.ObjectStates, pair.firstID, constants.StateDead) {
+		t.Error("the hero has respawned, want it dead until the reset")
 	}
-	if deaths := result.PlayerStats[victimID].Deaths; deaths != 1 {
-		t.Errorf("victim deaths = %d, want 1", deaths)
+	if deaths := result.PlayerStats[pair.firstID]["deaths"]; deaths != 1 {
+		t.Errorf("deaths = %v, want 1", deaths)
 	}
 
-	entry.Reset = true
-	if result = mustStep(t, s, 1, entry)[0]; stateBool(t, result.ObjectStates, victimID, constants.StateDead) {
-		t.Error("the victim is dead after the reset, want it alive")
+	reset := pair.entry(nil)
+	reset.Reset = true
+	if result = mustStep(t, s, 1, reset)[0]; stateBool(t, result.ObjectStates, pair.firstID, constants.StateDead) {
+		t.Error("the hero is dead after the reset, want it alive")
 	}
 }
 
@@ -218,7 +237,7 @@ func TestHandleCreateGame_DisableRespawnWithoutStepped_BadRequest(t *testing.T) 
 	rr := doJSON(t, newSteppedServer(t).HandleCreateGame, http.MethodPost, "/api/createGame", CreateGameHTTPRequest{
 		PlayerName:     "first",
 		RoomName:       "training",
-		MapType:        "default",
+		MapType:        "vale",
 		TrainingMode:   true,
 		DisableRespawn: true,
 	}, nil)
@@ -227,191 +246,38 @@ func TestHandleCreateGame_DisableRespawnWithoutStepped_BadRequest(t *testing.T) 
 	}
 }
 
-func TestHandleTrainingStep_Stomp_CountsOnce(t *testing.T) {
-	t.Parallel()
-
-	s := newSteppedServer(t)
-	rr := doJSON(t, s.HandleCreateGame, http.MethodPost, "/api/createGame", CreateGameHTTPRequest{
-		PlayerName:          "first",
-		RoomName:            "stepped",
-		MapType:             "default",
-		TrainingMode:        true,
-		Stepped:             true,
-		DisableRespawnTimer: true,
-	}, nil)
-	var created CreateGameHTTPResponse
-	if err := json.Unmarshal(rr.Body.Bytes(), &created); err != nil || rr.Code != http.StatusOK {
-		t.Fatalf("create stepped room: status %d, error %v, body %s", rr.Code, err, rr.Body.String())
-	}
-	victimID := joinRoom(t, s, created, "second", false).PlayerID
-	room := mustRoom(t, s, created.RoomID)
-	stomper := roomPlayer(t, room, created.PlayerID)
-	placePlayer(room, stomper, openX, groundY-60)
-	stomper.SetState(constants.StateDy, fastestFall)
-	placePlayer(room, roomPlayer(t, room, victimID), openX, groundY)
-
-	// The first tick checks where they are, the second one brings them together, and the
-	// rest must not count it again
-	results := mustStep(t, s, 10, TrainingStepRoomRequest{RoomID: room.ID, PlayerToken: created.PlayerToken})
-
-	want := map[string]game.PlayerStats{created.PlayerID: stompStats(1), victimID: {Deaths: 1}}
-	if stats := results[0].PlayerStats; !reflect.DeepEqual(stats, want) {
-		t.Errorf("stats = %+v, want %+v", stats, want)
-	}
-	if stateBool(t, results[0].ObjectStates, victimID, constants.StateDead) {
-		t.Error("the victim is dead after the step, want it respawned at once")
-	}
-	if kills := totalKills(room); kills != 1 {
-		t.Errorf("training kill count = %d, want 1", kills)
-	}
-}
-
-func TestHandleTrainingStep_ActionCounts_CountEachActionOnce(t *testing.T) {
-	t.Parallel()
-
-	rightClick := types.Action{Type: "click", IsDown: true, Button: 2, X: 400, Y: 400}
-	// A step takes 1 s, and a held shot breaks in the second one
-	const stepTicks = 50
-	press := func(key string) []types.Action {
-		return []types.Action{keyAction(key, true), keyAction(key, false)}
-	}
-	tests := []struct {
-		name string
-		// prepare changes the room before the first step
-		prepare func(t *testing.T, pair steppedPair)
-		// steps holds the first player's actions in each step
-		steps [][]types.Action
-		want  game.ActionCounts
-	}{
-		{name: "nothing", steps: [][]types.Action{nil}},
-		{name: "drawing a shot", steps: [][]types.Action{{clickAction(true)}}},
-		{name: "shot", steps: [][]types.Action{{clickAction(true)}, {clickAction(false)}, nil},
-			want: game.ActionCounts{ArrowsShot: 1}},
-		{name: "cancelled shot", steps: [][]types.Action{{clickAction(true)}, {rightClick, clickAction(false)}, nil}},
-		{name: "broken shot", steps: [][]types.Action{{clickAction(true)}, nil, {clickAction(false)}, nil}},
-		{name: "dash", steps: [][]types.Action{press("SPACE"), nil},
-			want: game.ActionCounts{Dashes: 1}},
-		{name: "second dash during the cooldown", steps: [][]types.Action{append(press("SPACE"), press("SPACE")...), nil},
-			want: game.ActionCounts{Dashes: 1}},
-		{name: "dash with no air move left", steps: [][]types.Action{append(append(press("W"), press("W")...), press("SPACE")...), nil}},
-		{name: "catch", steps: [][]types.Action{{rightClick}, nil},
-			prepare: func(t *testing.T, pair steppedPair) {
-				placeArrowOnVictim(t, pair.room, roomPlayer(t, pair.room, pair.secondID), roomPlayer(t, pair.room, pair.firstID))
-			},
-			want: game.ActionCounts{Catches: 1}},
-		{name: "catch window with no arrow", steps: [][]types.Action{{rightClick}, nil}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			s := newSteppedServer(t)
-			pair := newSteppedPair(t, s, nil)
-			placePlayer(pair.room, roomPlayer(t, pair.room, pair.firstID), openX, openY)
-			placePlayer(pair.room, roomPlayer(t, pair.room, pair.secondID), openX-200, groundY)
-			if tt.prepare != nil {
-				tt.prepare(t, pair)
-			}
-
-			var stats map[string]game.PlayerStats
-			for _, actions := range tt.steps {
-				stats = mustStep(t, s, stepTicks, pair.entry(map[string][]types.Action{pair.firstID: actions}))[0].PlayerStats
-			}
-
-			want := map[string]game.PlayerStats{pair.firstID: {ActionCounts: tt.want}, pair.secondID: {}}
-			if !reflect.DeepEqual(stats, want) {
-				t.Errorf("stats = %+v, want %+v", stats, want)
-			}
-
-			// A reset clears every count
-			reset := TrainingStepRoomRequest{RoomID: pair.room.ID, PlayerToken: pair.firstToken, Reset: true}
-			want = map[string]game.PlayerStats{pair.firstID: {}, pair.secondID: {}}
-			if stats := mustStep(t, s, 1, reset)[0].PlayerStats; !reflect.DeepEqual(stats, want) {
-				t.Errorf("stats after a reset = %+v, want %+v", stats, want)
-			}
-		})
-	}
-}
-
-func TestHandleTrainingStep_ActionCounts_OutliveDeath(t *testing.T) {
-	t.Parallel()
-
-	s := newSteppedServer(t)
-	pair := newSteppedPair(t, s, nil)
-	shooter, dasher := roomPlayer(t, pair.room, pair.firstID), roomPlayer(t, pair.room, pair.secondID)
-	placePlayer(pair.room, dasher, openX, openY)
-	mustStep(t, s, 1, pair.entry(map[string][]types.Action{pair.secondID: {keyAction("SPACE", true)}}))
-	// Let the dash end, then hold the player still for the arrow
-	mustStep(t, s, 20, pair.entry(nil))
-	placePlayer(pair.room, dasher, openX, openY)
-	placeArrowOnVictim(t, pair.room, shooter, dasher)
-
-	stats := mustStep(t, s, 1, pair.entry(nil))[0].PlayerStats
-
-	// The arrow was put in the room, not shot, and its kill is no stomp
-	want := map[string]game.PlayerStats{
-		pair.firstID:  {Kills: 1},
-		pair.secondID: {Deaths: 1, ActionCounts: game.ActionCounts{Dashes: 1}},
-	}
-	if !reflect.DeepEqual(stats, want) {
-		t.Errorf("stats = %+v, want %+v", stats, want)
-	}
-}
-
-func TestHandleTrainingStep_StompKill_ClearedByReset(t *testing.T) {
-	t.Parallel()
-
-	s := newSteppedServer(t)
-	pair := newSteppedPair(t, s, nil)
-	stomper := roomPlayer(t, pair.room, pair.firstID)
-	placePlayer(pair.room, stomper, openX, groundY-60)
-	stomper.SetState(constants.StateDy, fastestFall)
-	placePlayer(pair.room, roomPlayer(t, pair.room, pair.secondID), openX, groundY)
-
-	if got := mustStep(t, s, 10, pair.entry(nil))[0].PlayerStats[pair.firstID]; got != stompStats(1) {
-		t.Errorf("stomper stats = %+v, want %+v", got, stompStats(1))
-	}
-	reset := TrainingStepRoomRequest{RoomID: pair.room.ID, PlayerToken: pair.firstToken, Reset: true}
-	if got := mustStep(t, s, 1, reset)[0].PlayerStats[pair.firstID]; got != (game.PlayerStats{}) {
-		t.Errorf("stomper stats after a reset = %+v, want zeros", got)
-	}
-}
-
 func TestHandleTrainingStep_Reset_ReturnsFullInitialState(t *testing.T) {
 	t.Parallel()
 
 	s := newSteppedServer(t)
-	pair := newSteppedPair(t, s, nil)
-	killer, victim := roomPlayer(t, pair.room, pair.firstID), roomPlayer(t, pair.room, pair.secondID)
-	placeArrowOnVictim(t, pair.room, killer, victim)
-	results := mustStep(t, s, 3, pair.entry(map[string][]types.Action{pair.firstID: {keyAction("D", true)}}))
-	if results[0].PlayerStats[pair.secondID].Deaths != 1 {
-		t.Fatalf("setup: victim deaths = %d, want 1", results[0].PlayerStats[pair.secondID].Deaths)
-	}
-	simBefore := *results[0].SimTimeMs
+	pair := newSteppedPairOn(t, s, quest.MapArena, nil)
+	initial := pair.room.GetAllGameObjectStates()
+	stepUntilDead(t, s, pair)
+	simBefore := pair.room.SimTimeMs()
 
 	seed := int64(9)
-	results = mustStep(t, s, 4, TrainingStepRoomRequest{RoomID: pair.room.ID, PlayerToken: pair.firstToken, Reset: true, Seed: &seed})
+	results := mustStep(t, s, 4, TrainingStepRoomRequest{RoomID: pair.room.ID, PlayerToken: pair.firstToken, Reset: true, Seed: &seed})
 	got := results[0]
 
 	if got.SimTimeMs == nil || *got.SimTimeMs != simBefore {
 		t.Errorf("simTimeMs after reset = %v, want %d (a reset advances no ticks and does not rewind)", got.SimTimeMs, simBefore)
 	}
 	for _, id := range []string{pair.firstID, pair.secondID} {
-		state := got.ObjectStates[id]
-		if dead, _ := state[constants.StateDead].(bool); dead {
+		if stateBool(t, got.ObjectStates, id, constants.StateDead) {
 			t.Errorf("player %s dead after reset", id)
 		}
-		x, y := stateFloat(t, got.ObjectStates, id, constants.StateX), stateFloat(t, got.ObjectStates, id, constants.StateY)
-		if !isRespawnLocation(pair.room, x, y) {
-			t.Errorf("player %s at (%v, %v) after reset, want a spawn location", id, x, y)
+		for _, key := range []string{constants.StateX, constants.StateY} {
+			if at := stateFloat(t, got.ObjectStates, id, key); at != initial[id][key] {
+				t.Errorf("player %s at %s = %v after reset, want %v as at first", id, key, at, initial[id][key])
+			}
 		}
-		if stats := got.PlayerStats[id]; stats != (game.PlayerStats{}) {
-			t.Errorf("player %s stats after reset = %+v, want zero", id, stats)
+		if stats := got.PlayerStats[id]; !reflect.DeepEqual(stats, questStats(0, 0, 0)) {
+			t.Errorf("player %s stats after reset = %v, want zero", id, stats)
 		}
 	}
 	blocks := pair.room.Map().GetObjects()
 	if len(blocks) == 0 {
-		t.Fatal("default map has no blocks")
+		t.Fatal("the map has no blocks")
 	}
 	for id := range blocks {
 		if _, ok := got.ObjectStates[id]; !ok {
@@ -434,8 +300,8 @@ func TestHandleTrainingStep_UnencodableState_ErrorNotEmptyBody(t *testing.T) {
 
 	s := newSteppedServer(t)
 	healthy, broken := newSteppedPair(t, s, nil), newSteppedPair(t, s, nil)
-	// A NaN cannot be encoded as JSON.
-	roomPlayer(t, broken.room, broken.firstID).SetState(constants.StateX, math.NaN())
+	// A NaN cannot be encoded as JSON. The rules do not write this key, so it stays.
+	roomObject(t, broken.room, broken.firstID).SetState("broken", math.NaN())
 
 	rr, resp := postStep(t, s, TrainingStepRequest{TicksPerStep: 1, Rooms: []TrainingStepRoomRequest{
 		healthy.entry(nil),
@@ -553,9 +419,7 @@ func TestHandleTrainingStep_BadOrSpectatorToken_RoomNotAdvanced(t *testing.T) {
 			if got := pair.room.SimTimeMs(); got != simBefore {
 				t.Errorf("room sim time moved from %d to %d", simBefore, got)
 			}
-			if dx := storedDx(t, pair.room, pair.firstID); dx != 0 {
-				t.Errorf("player dx = %v, want 0: the rejected entry's action was applied", dx)
-			}
+			assertNotWalking(t, pair.room, pair.firstID)
 		})
 	}
 
@@ -615,9 +479,7 @@ func TestHandleTrainingStep_RequestValidation(t *testing.T) {
 			if got := pair.room.SimTimeMs(); got != simBefore {
 				t.Errorf("room sim time moved from %d to %d", simBefore, got)
 			}
-			if dx := storedDx(t, pair.room, pair.firstID); dx != 0 {
-				t.Errorf("player dx = %v, want 0: the rejected request's action was applied", dx)
-			}
+			assertNotWalking(t, pair.room, pair.firstID)
 		})
 	}
 
@@ -693,9 +555,7 @@ func TestHandleTrainingStep_RoomValidation_NothingApplied(t *testing.T) {
 			if got := pair.room.SimTimeMs(); got != 0 {
 				t.Errorf("room sim time = %d, want 0", got)
 			}
-			if dx := storedDx(t, pair.room, pair.firstID); dx != 0 {
-				t.Errorf("player dx = %v, want 0: an action of the rejected entry was applied", dx)
-			}
+			assertNotWalking(t, pair.room, pair.firstID)
 			if got := pair.room.GetTrainingEpisode(); got != episode {
 				t.Errorf("training episode = %d, want %d: the rejected entry reset the room", got, episode)
 			}
@@ -705,7 +565,7 @@ func TestHandleTrainingStep_RoomValidation_NothingApplied(t *testing.T) {
 	t.Run("wall-clock room", func(t *testing.T) {
 		t.Parallel()
 		rr := doJSON(t, s.HandleCreateGame, http.MethodPost, "/api/createGame", CreateGameHTTPRequest{
-			PlayerName: "p", RoomName: "r", MapType: "default", TrainingMode: true,
+			PlayerName: "p", RoomName: "r", MapType: "vale", TrainingMode: true,
 		}, nil)
 		var created CreateGameHTTPResponse
 		if err := json.Unmarshal(rr.Body.Bytes(), &created); err != nil || !created.Success {
@@ -721,9 +581,7 @@ func TestHandleTrainingStep_RoomValidation_NothingApplied(t *testing.T) {
 		if got := resp.Rooms[0]; got.ErrorCode != TrainingStepErrorInvalid {
 			t.Errorf("room entry = %+v, want errorCode %q", got, TrainingStepErrorInvalid)
 		}
-		if dx := storedDx(t, room, created.PlayerID); dx != 0 {
-			t.Errorf("player dx = %v, want 0: the rejected entry's action was applied", dx)
-		}
+		assertNotWalking(t, room, created.PlayerID)
 	})
 }
 
@@ -783,7 +641,7 @@ func TestTrainingStepRoute_FlagOff_NotFound(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			mux := http.NewServeMux()
-			NewServer(game.Archery{}, WithTrainingStepAPI(tt.flagOn)).RegisterRoutes(mux)
+			NewServer(quest.Quest{}, WithTrainingStepAPI(tt.flagOn)).RegisterRoutes(mux)
 
 			// An empty step request: 400 from the handler when it is registered.
 			req := httptest.NewRequest(http.MethodPost, "/api/training/step", strings.NewReader(`{"ticksPerStep": 4, "rooms": []}`))
@@ -805,55 +663,42 @@ func TestTrainingStepRoute_FlagOff_NotFound(t *testing.T) {
 }
 
 // scriptedStepActions returns the actions of the first and second player for
-// step n: running, jumping, aiming and shooting on a 40-step cycle.
+// step n: walking, turning and striking on a 40-step cycle, to the enemies of the arena and back.
 func scriptedStepActions(n int) (first, second []types.Action) {
-	click := func(isDown bool, x, y float64) types.Action {
-		return types.Action{Type: "click", IsDown: isDown, Button: 0, X: x, Y: y}
+	click := func(x, y float64) types.Action {
+		return types.Action{Type: "click", IsDown: true, X: x, Y: y}
 	}
 	switch n % 40 {
 	case 0:
 		return []types.Action{keyAction("D", true)}, []types.Action{keyAction("A", true)}
 	case 5:
-		return []types.Action{keyAction("W", true), click(true, 700, 300)}, []types.Action{{Type: "direction", Direction: 1.2}}
+		return []types.Action{keyAction("W", true), click(700, 300)}, []types.Action{{Type: "direction", Direction: 1.2}}
 	case 12:
-		return []types.Action{click(false, 700, 400)}, []types.Action{keyAction("W", true), click(true, 100, 300)}
+		return []types.Action{click(700, 300)}, []types.Action{keyAction("W", true), click(700, 300)}
 	case 20:
-		return []types.Action{keyAction("D", false), keyAction("A", true)}, []types.Action{click(false, 100, 500), keyAction("A", false)}
+		return []types.Action{keyAction("W", false), keyAction("SPACE", true)}, []types.Action{keyAction("SPACE", true), keyAction("A", false)}
 	case 30:
-		return []types.Action{keyAction("A", false)}, []types.Action{keyAction("D", true), keyAction("S", true)}
+		return []types.Action{keyAction("D", false), click(700, 300)}, []types.Action{keyAction("W", false), keyAction("D", true), keyAction("S", true)}
 	case 35:
-		return nil, []types.Action{keyAction("D", false)}
+		return nil, []types.Action{keyAction("D", false), keyAction("S", false)}
 	}
 	return nil, nil
 }
 
-// stepPositions is what two rooms are compared on at each step: the players'
-// positions and velocities in join order, and the arrows' positions in order.
-func stepPositions(t *testing.T, p steppedPair, result stepRoomResult) []float64 {
-	t.Helper()
-	var positions []float64
-	for _, id := range []string{p.firstID, p.secondID} {
-		for _, key := range []string{constants.StateX, constants.StateY, constants.StateDx, constants.StateDy} {
-			positions = append(positions, stateFloat(t, result.ObjectStates, id, key))
-		}
-	}
-	var arrows [][2]float64
+// comparableStates returns the states of a step with the IDs of the players replaced by their names, so that
+// those of two rooms can be compared.
+func comparableStates(p steppedPair, result stepRoomResult) map[string]map[string]interface{} {
+	names := map[string]string{p.firstID: "first", p.secondID: "second"}
+	states := make(map[string]map[string]interface{}, len(result.ObjectStates))
 	for id, state := range result.ObjectStates {
-		// Only arrows carry an owner
-		if _, isArrow := state[game.StateArrowOwner]; isArrow {
-			arrows = append(arrows, [2]float64{stateFloat(t, result.ObjectStates, id, constants.StateX), stateFloat(t, result.ObjectStates, id, constants.StateY)})
+		if name, isPlayer := names[id]; isPlayer {
+			state = maps.Clone(state)
+			state[constants.StateID] = name
+			id = name
 		}
+		states[id] = state
 	}
-	slices.SortFunc(arrows, func(a, b [2]float64) int {
-		if a[0] != b[0] {
-			return int(math.Copysign(1, a[0]-b[0]))
-		}
-		return int(math.Copysign(1, a[1]-b[1]))
-	})
-	for _, arrow := range arrows {
-		positions = append(positions, arrow[0], arrow[1])
-	}
-	return positions
+	return states
 }
 
 func TestHandleTrainingStep_SameSeedSameActions_SameStates(t *testing.T) {
@@ -861,9 +706,9 @@ func TestHandleTrainingStep_SameSeedSameActions_SameStates(t *testing.T) {
 
 	s := newSteppedServer(t)
 	seed := int64(11)
-	rooms := []steppedPair{newSteppedPair(t, s, &seed), newSteppedPair(t, s, &seed)}
+	rooms := []steppedPair{newSteppedPairOn(t, s, quest.MapArena, &seed), newSteppedPairOn(t, s, quest.MapArena, &seed)}
 
-	sawArrow := false
+	sawBolt, died := false, false
 	for n := range 200 {
 		entries := make([]TrainingStepRoomRequest, len(rooms))
 		for i, p := range rooms {
@@ -884,31 +729,23 @@ func TestHandleTrainingStep_SameSeedSameActions_SameStates(t *testing.T) {
 		}
 		results := mustStep(t, s, 4, entries...)
 
-		a, b := stepPositions(t, rooms[0], results[0]), stepPositions(t, rooms[1], results[1])
+		a, b := comparableStates(rooms[0], results[0]), comparableStates(rooms[1], results[1])
 		if !reflect.DeepEqual(a, b) {
 			t.Fatalf("step %d: rooms with the same seed and actions diverged:\nroom A %v\nroom B %v", n, a, b)
 		}
-		for i, p := range rooms {
-			for _, id := range []string{p.firstID, p.secondID} {
-				if _, ok := results[i].ObjectStates[id][game.StateShotCooldownUntil]; !ok {
-					t.Fatalf("step %d: room %d player %s state has no %q", n, i, id, game.StateShotCooldownUntil)
-				}
+		for i, id := range []string{rooms[0].firstID, rooms[0].secondID} {
+			statsA, statsB := results[0].PlayerStats[id], results[1].PlayerStats[[]string{rooms[1].firstID, rooms[1].secondID}[i]]
+			if !reflect.DeepEqual(statsA, statsB) {
+				t.Fatalf("step %d: the stats of player %d diverged: room A %v, room B %v", n, i, statsA, statsB)
 			}
+			died = died || statsA["deaths"] > 0
 		}
-		for j, id := range []string{rooms[0].firstID, rooms[0].secondID} {
-			other := []string{rooms[1].firstID, rooms[1].secondID}[j]
-			cooldownA := stateFloat(t, results[0].ObjectStates, id, game.StateShotCooldownUntil)
-			cooldownB := stateFloat(t, results[1].ObjectStates, other, game.StateShotCooldownUntil)
-			if cooldownA != cooldownB {
-				t.Fatalf("step %d: player %d shcd diverged: room A %v, room B %v", n, j, cooldownA, cooldownB)
-			}
-		}
-		if len(a) > 8 {
-			sawArrow = true
-		}
+		sawBolt = sawBolt || slices.ContainsFunc(slices.Collect(maps.Values(a)), func(state map[string]interface{}) bool {
+			return state["objectType"] == quest.ObjectTypeBolt
+		})
 	}
-	if !sawArrow {
-		t.Error("no arrow was ever in flight, so the comparison did not cover arrows")
+	if !sawBolt || !died {
+		t.Errorf("the rooms were too quiet for the comparison to show much: a bolt flew %v, a hero died %v", sawBolt, died)
 	}
 }
 
@@ -999,10 +836,6 @@ func (l *lockedWriter) Write(p []byte) (int, error) {
 	return l.w.Write(p)
 }
 
-func clickAction(isDown bool) types.Action {
-	return types.Action{Type: "click", IsDown: isDown, Button: 0, X: 400, Y: 400}
-}
-
 func stateBool(t *testing.T, states map[string]map[string]interface{}, id, key string) bool {
 	t.Helper()
 	value, ok := states[id][key].(bool)
@@ -1010,132 +843,6 @@ func stateBool(t *testing.T, states map[string]map[string]interface{}, id, key s
 		t.Fatalf("object %s state %q = %v, want a bool", id, key, states[id][key])
 	}
 	return value
-}
-
-func TestTrainingStep_HeldShot_BreaksAndCoolsDown(t *testing.T) {
-	t.Parallel()
-
-	const ticks = 4
-	tickMs := DefaultTickInterval.Milliseconds()
-	s := newSteppedServer(t)
-	pair := newSteppedPair(t, s, nil)
-	ac, _ := roomPlayer(t, pair.room, pair.firstID).GetStateValue(game.StateArrowCount)
-	arrowsBefore := float64(ac.(int))
-	hasArrow := func(states map[string]map[string]interface{}) bool {
-		for _, state := range states {
-			// Only arrows carry an owner
-			if _, isArrow := state[game.StateArrowOwner]; isArrow {
-				return true
-			}
-		}
-		return false
-	}
-
-	// The press is applied before the step's ticks, at the room's sim time then.
-	pressAtMs := pair.room.SimTimeMs()
-	breakMs := int64((game.ArrowMaxPowerTimeSec + game.ArrowOverchargeBreakSec) * 1000)
-	// The first tick at or after the break time breaks the shot.
-	breakTickMs := pressAtMs + (breakMs+tickMs-1)/tickMs*tickMs
-
-	results := mustStep(t, s, ticks, pair.entry(map[string][]types.Action{pair.firstID: {clickAction(true)}}))
-	var broke stepRoomResult
-	for step := 1; ; step++ {
-		got := results[0]
-		simMs := *got.SimTimeMs
-		if !stateBool(t, got.ObjectStates, pair.firstID, game.StateShooting) {
-			if simMs-pressAtMs < breakMs {
-				t.Fatalf("step %d: stopped shooting at %d ms of hold, want shooting until %d ms", step, simMs-pressAtMs, breakMs)
-			}
-			if simMs-tickMs*ticks-pressAtMs >= breakMs {
-				t.Fatalf("step %d: stopped shooting at %d ms of hold, want the step that reaches %d ms", step, simMs-pressAtMs, breakMs)
-			}
-			broke = got
-			break
-		}
-		if step > 100 {
-			t.Fatal("held shot never broke")
-		}
-		results = mustStep(t, s, ticks, pair.entry(nil))
-	}
-
-	if got := stateFloat(t, broke.ObjectStates, pair.firstID, game.StateShotCooldownUntil); got != float64(breakTickMs+1000) {
-		t.Errorf("shcd on the breaking step = %v, want %d (break tick %d ms + 1000)", got, breakTickMs+1000, breakTickMs)
-	}
-	if got := stateFloat(t, broke.ObjectStates, pair.firstID, game.StateArrowCount); got != arrowsBefore {
-		t.Errorf("arrow count = %v, want %v (unchanged)", got, arrowsBefore)
-	}
-	if hasArrow(broke.ObjectStates) {
-		t.Error("an arrow exists after the break, want none")
-	}
-	cooldownUntil := stateFloat(t, broke.ObjectStates, pair.firstID, game.StateShotCooldownUntil)
-
-	// A press in the next step is dropped.
-	results = mustStep(t, s, ticks, pair.entry(map[string][]types.Action{pair.firstID: {clickAction(true)}}))
-	if stateBool(t, results[0].ObjectStates, pair.firstID, game.StateShooting) {
-		t.Fatal("press in the step after the break started a charge, want it dropped")
-	}
-
-	// Step with no input until the sim time passes the cooldown, then press.
-	for float64(*results[0].SimTimeMs) <= cooldownUntil {
-		results = mustStep(t, s, ticks, pair.entry(nil))
-	}
-	results = mustStep(t, s, ticks, pair.entry(map[string][]types.Action{pair.firstID: {clickAction(true)}}))
-	if !stateBool(t, results[0].ObjectStates, pair.firstID, game.StateShooting) {
-		t.Error("press after simTimeMs passed shcd was dropped, want a charge to start")
-	}
-}
-
-func TestTrainingStep_Release_StartsShotCooldown(t *testing.T) {
-	t.Parallel()
-
-	const ticks = 4
-	s := newSteppedServer(t)
-	pair := newSteppedPair(t, s, nil)
-	press := map[string][]types.Action{pair.firstID: {clickAction(true)}}
-	release := map[string][]types.Action{pair.firstID: {clickAction(false)}}
-	shooting := func(result stepRoomResult) bool {
-		return stateBool(t, result.ObjectStates, pair.firstID, game.StateShooting)
-	}
-
-	results := mustStep(t, s, ticks, pair.entry(press))
-	if !shooting(results[0]) {
-		t.Fatal("setup: the press did not start a charge")
-	}
-	arrowsBefore := stateFloat(t, results[0].ObjectStates, pair.firstID, game.StateArrowCount)
-
-	// A step applies its events at its start, the previous response's simTimeMs.
-	releaseAtMs := *results[0].SimTimeMs
-	results = mustStep(t, s, ticks, pair.entry(release))
-	if got := stateFloat(t, results[0].ObjectStates, pair.firstID, game.StateArrowCount); got != arrowsBefore-1 {
-		t.Fatalf("arrow count after the release = %v, want %v", got, arrowsBefore-1)
-	}
-	if got, want := stateFloat(t, results[0].ObjectStates, pair.firstID, game.StateShotCooldownUntil), float64(releaseAtMs+500); got != want {
-		t.Errorf("shcd in the release step's response = %v, want %v (step start %d ms + 500)", got, want, releaseAtMs)
-	}
-
-	// Step with no input until the step that starts at release + 480 ms.
-	for *results[0].SimTimeMs < releaseAtMs+480 {
-		results = mustStep(t, s, ticks, pair.entry(nil))
-	}
-	if got := *results[0].SimTimeMs; got != releaseAtMs+480 {
-		t.Fatalf("setup: a step starts at %d ms, want %d", got, releaseAtMs+480)
-	}
-	results = mustStep(t, s, ticks, pair.entry(press))
-	if shooting(results[0]) {
-		t.Fatal("press in the step that starts 480 ms after the release started a charge, want it dropped")
-	}
-	if got := stateFloat(t, results[0].ObjectStates, pair.firstID, game.StateArrowCount); got != arrowsBefore-1 {
-		t.Errorf("arrow count after the dropped press = %v, want %v (unchanged)", got, arrowsBefore-1)
-	}
-
-	// The next step starts at release + 560 ms, after the cooldown.
-	if got := *results[0].SimTimeMs; got != releaseAtMs+560 {
-		t.Fatalf("setup: the next step starts at %d ms, want %d", got, releaseAtMs+560)
-	}
-	results = mustStep(t, s, ticks, pair.entry(press))
-	if !shooting(results[0]) {
-		t.Error("press in the step that starts 560 ms after the release was dropped, want a charge to start")
-	}
 }
 
 func TestHandleTrainingStep_Close_RemovesRoomAndFreesPlace(t *testing.T) {
@@ -1210,7 +917,7 @@ func TestGameRoom_IsCreatorToken(t *testing.T) {
 	left := newSteppedPair(t, s, nil)
 	left.room.RemovePlayer(left.firstID)
 	// A room that NewGameWithPlayerAndTrainingConfig did not make has no creator
-	noCreator, err := NewGameRoomWithTrainingConfig(game.Archery{}, "room-id", "room", "PASSWORD", "ABCD", game.MapDefault, nil, &TrainingOptions{Enabled: true}, AsStepped())
+	noCreator, err := NewGameRoomWithTrainingConfig(quest.Quest{}, "room-id", "room", "PASSWORD", "ABCD", quest.MapVale, nil, &TrainingOptions{Enabled: true}, AsStepped())
 	if err != nil {
 		t.Fatalf("Failed to create room: %v", err)
 	}

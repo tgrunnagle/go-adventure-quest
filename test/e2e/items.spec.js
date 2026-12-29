@@ -1,5 +1,5 @@
-import { expect, expectShown, test } from './game.js';
-import { createQuest, enemyOf, heldObjects, heroOf, joinQuest, strike, walkTo } from './quest.js';
+import { createGame, expect, expectShown, heldObjects, heroOf, joinGame, test } from './game.js';
+import { enemyOf, strike, walkTo } from './quest.js';
 
 // In the Vale: a bow and a longsword in the camp at the start, the gate of the camp to the south, and an
 // archer that stands alone in reach of it
@@ -19,7 +19,7 @@ const ownerOf = async (page, kind) => (await itemOf(page, kind))?.own;
 const weaponOf = async (page, name) => (await heroOf(page, name))?.wpn;
 
 async function enterVale(page, name) {
-  const room = await createQuest(page, name);
+  const room = await createGame(page, name);
   await expect.poll(() => heroOf(page, name)).toBeDefined();
   return room;
 }
@@ -44,7 +44,7 @@ test('AC2.1, AC2.2: a player kills an archer from afar with a bow, and drops it 
   test.setTimeout(60_000);
   const alice = await newPlayerPage();
   const room = await enterVale(alice, 'Alice');
-  const bob = await joinQuest(newPlayerPage, 'Bob', room);
+  const bob = await joinGame(newPlayerPage, 'Bob', room);
   await expect.poll(() => heroOf(bob, 'Alice')).toBeDefined();
   const [aliceId, bobId] = [(await heroOf(alice, 'Alice')).id, (await heroOf(bob, 'Bob')).id];
 

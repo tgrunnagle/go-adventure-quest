@@ -157,6 +157,12 @@ test('a load of the maps that fails after leaving the lobby is dropped, and star
   expect(mapLoadErrors(messages)).toEqual([]);
 });
 
+test('AC2.1: the lobby offers the maps of the quest only, with the Vale chosen', async ({ page }) => {
+  await openCreateForm(page);
+  await expect(mapSelect(page).locator('option')).toHaveText([/^The Vale/, /^The Arena/, /^The Ruins/]);
+  await expect(mapSelect(page)).toHaveValue(MAP_TYPE);
+});
+
 test('the create form asks for the names and the map, shows the map, and sends just these', async ({ page }) => {
   await openCreateForm(page);
   await expect(mapSelect(page)).toHaveValue(MAP_TYPE);

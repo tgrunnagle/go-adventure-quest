@@ -3,15 +3,11 @@ import assert from 'node:assert/strict';
 import { wrapAngle } from '../public/Aim.js';
 import { GameStateManager } from '../public/GameStateManager.js';
 import { sprites } from '../public/Sprites.js';
-import { fakePad } from './fake-browser.mjs';
+import { fakePad, heroState } from './fake-browser.mjs';
 
 export const PLAYER_ID = 'player-1';
 
-export const playerUpdate = (state) => ({
-    objectStates: {
-        [PLAYER_ID]: { id: PLAYER_ID, objectType: 'player', x: 100, y: 100, dx: 0, dy: 0, dead: false, dir: 3 * Math.PI / 2, ...state },
-    },
-});
+export const playerUpdate = (state) => ({ objectStates: { [PLAYER_ID]: heroState(PLAYER_ID, { dir: 3 * Math.PI / 2, ...state }) } });
 
 export const managerWithPlayer = () => {
     const manager = new GameStateManager();

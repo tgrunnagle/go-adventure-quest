@@ -1,7 +1,5 @@
-import {
-  aimAt, createGame, DRAW_MS, expect, expectOnGround, expectShown, heldPlayers, startTwoPlayerGame, test,
-} from './game.js';
-import { heldObjects, heroOf, QUEST_MAP, walkTo } from './quest.js';
+import { createGame, expect, expectStrikes, heldObjects, heroOf, startTwoPlayerGame, test } from './game.js';
+import { enemyOf, walkTo } from './quest.js';
 
 // Gives the page a controller that a test holds with holdPad(). It stands in for the
 // browser's, which Playwright cannot press.
@@ -23,9 +21,16 @@ const holdPad = (page, { axes = {}, buttons = [] } = {}) => page.evaluate((held)
   requestAnimationFrame(() => requestAnimationFrame(resolve));
 }), { axes, buttons });
 
+const A = 0;
+const B = 1;
 const Y = 3;
 const RIGHT_BUMPER = 5;
+const LEFT_TRIGGER = 6;
 const RIGHT_TRIGGER = 7;
+
+// Outside the gate of the camp, near the enemy that stands there
+const OUTSIDE_X = 480;
+const ENEMY = 'enemy-30-9';
 
 // Both pages have a controller, and only Alice's is used
 const startGameWithPads = (newPlayerPage) => startTwoPlayerGame(async () => {
@@ -34,36 +39,59 @@ const startGameWithPads = (newPlayerPage) => startTwoPlayerGame(async () => {
   return page;
 });
 
-const aliceX = async (page) => (await heldPlayers(page)).find(({ name }) => name === 'Alice').x;
+const aliceX = async (page) => (await heroOf(page, 'Alice')).x;
 
 test('a player who holds the left stick moves in the other browser', async ({ newPlayerPage }) => {
   const { alice, bob } = await startGameWithPads(newPlayerPage);
   const startX = await aliceX(bob);
-  const middleX = await bob.evaluate(() => window.gameInstance.canvasSizeX / 2);
-  const direction = startX < middleX ? 1 : -1;
-
-  await holdPad(alice, { axes: { 0: direction } });
-  await expect.poll(async () => (await aliceX(bob) - startX) * direction).toBeGreaterThan(40);
+  await holdPad(alice, { axes: { 0: 1 } });
+  await expect.poll(async () => await aliceX(bob) - startX, { intervals: [30] }).toBeGreaterThan(40);
   await holdPad(alice);
 });
 
-test('a player kills another with the right stick and the right trigger', async ({ newPlayerPage }) => {
+test('a player aims with the right stick and strikes an enemy with the right trigger', async ({ newPlayerPage }) => {
   const { alice, bob } = await startGameWithPads(newPlayerPage);
-  await expectOnGround(alice);
+  await walkTo(alice, 'Alice', 'x', OUTSIDE_X);
+  const { mh } = await enemyOf(alice, ENEMY);
+  // It comes to her. Each blow goes where the enemy is by then
+  await expect.poll(async () => {
+    const [hero, enemy] = [await heroOf(alice, 'Alice'), await enemyOf(alice, ENEMY)];
+    const angle = Math.atan2(enemy.y - hero.y, enemy.x - hero.x);
+    const axes = { 2: Math.cos(angle), 3: Math.sin(angle) };
+    await holdPad(alice, { axes, buttons: [RIGHT_TRIGGER] });
+    await holdPad(alice, { axes });
+    return (await enemyOf(bob, ENEMY)).h;
+  }, { intervals: [50], timeout: 15_000 }).toBeLessThan(mh);
+});
 
-  const { angle } = await aimAt(alice, 'Alice', 'Bob');
-  const axes = { 2: Math.cos(angle), 3: Math.sin(angle) };
-  await holdPad(alice, { axes });
-  await holdPad(alice, { axes, buttons: [RIGHT_TRIGGER] });
-  await alice.waitForTimeout(DRAW_MS);
-  await holdPad(alice, { axes });
-
-  // The arrow between the names is only in the kill feed
-  await expectShown([alice, bob], 'Alice', ' \u2192 ', 'Bob');
-  for (const page of [alice, bob]) {
-    expect((await heldPlayers(page)).map(({ name, dead }) => ({ name, dead })))
-      .toEqual([{ name: 'Alice', dead: false }, { name: 'Bob', dead: true }]);
+test('A, B and LT do nothing, and RT strikes', async ({ newPlayerPage }) => {
+  const { alice, bob } = await startGameWithPads(newPlayerPage);
+  const start = await heroOf(alice, 'Alice');
+  const sent = [];
+  await alice.exposeFunction('noteSent', (type) => { sent.push(type); });
+  await alice.evaluate(() => {
+    const game = window.gameInstance;
+    const send = game.sendMessage.bind(game);
+    game.sendMessage = (type, payload) => {
+      window.noteSent(type);
+      return send(type, payload);
+    };
+  });
+  await holdPad(alice);
+  for (const button of [A, B, LEFT_TRIGGER]) {
+    await holdPad(alice, { buttons: [button] });
+    await holdPad(alice);
   }
+  // Long enough for a message that should not come, and for what it would do
+  await alice.waitForTimeout(300);
+  expect(sent.filter(type => type !== 'ClientState')).toEqual([]);
+  expect(await heroOf(bob, 'Alice')).toMatchObject({ x: start.x, y: start.y, sw: '' });
+
+  await expectStrikes(alice, 'Alice', async () => {
+    await holdPad(alice, { buttons: [RIGHT_TRIGGER] });
+    await holdPad(alice);
+  }, bob);
+  expect(sent).toContain('Click');
 });
 
 test('the game page tells a player how to use an Xbox controller', async ({ newPlayerPage }) => {
@@ -75,17 +103,16 @@ test('the game page tells a player how to use an Xbox controller', async ({ newP
   const instructions = alice.locator('.instructions');
   await instructions.getByText('Controls', { exact: true }).click();
   for (const text of [
-    'Left stick or D-pad to move, up to jump, and down to fall fast', 'A also jumps, LB or X to dash',
-    'Right stick to aim, hold and release RT to shoot arrows', 'LT or B catches an arrow, or cancels a shot while drawing',
+    'Left stick or D-pad to walk', 'Right stick to aim, RT, LB or X to strike', 'Y to pick up a weapon, RB for your next weapon',
   ]) {
     await expect(instructions.getByText(text)).toBeVisible();
   }
 });
 
-test('AC3.2: Y picks up a weapon of the quest, and RB goes through the weapons', async ({ newPlayerPage }) => {
+test('AC3.2: Y picks up a weapon, and RB goes through the weapons', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
   await addPad(alice);
-  await createGame(alice, 'Alice', QUEST_MAP);
+  await createGame(alice, 'Alice');
   await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
   const { id } = await heroOf(alice, 'Alice');
   await holdPad(alice);

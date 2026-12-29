@@ -12,13 +12,11 @@ import (
 	"time"
 
 	"go-ws-server/pkg/engine/constants"
-	"go-ws-server/pkg/engine/game_objects"
 	"go-ws-server/pkg/engine/types"
-	"go-ws-server/pkg/game"
+	"go-ws-server/pkg/quest"
 )
 
-// countingClock moves forward a microsecond each time it is read, so every tick gives a
-// player another last update time.
+// countingClock moves forward a microsecond each time it is read, so every tick takes a walking hero on.
 type countingClock struct {
 	reads atomic.Int64
 }
@@ -27,13 +25,13 @@ func (c *countingClock) Now() time.Time {
 	return time.Unix(0, 0).Add(time.Duration(c.reads.Add(1)) * time.Microsecond)
 }
 
-// Ticks and full updates overlap. Each update of the room carries the time the player
-// last moved, which only grows, so ordering them by seq must order those times too.
+// Ticks and full updates overlap. The hero walks to the right all the time, so ordering the
+// updates by seq must order the places where they show it too.
 func TestGameUpdate_SeqFollowsStates(t *testing.T) {
 	t.Parallel()
 	const ticks, fulls = 300, 100
-	s := NewServer(game.Archery{})
-	room, player, err := NewGameWithPlayerAndTrainingConfig(game.Archery{}, "room", "player", game.MapDefault, nil, nil, WithClock(&countingClock{}))
+	s := NewServer(quest.Quest{})
+	room, player, err := NewGameWithPlayerAndTrainingConfig(quest.Quest{}, "room", "player", quest.MapVale, nil, nil, WithClock(&countingClock{}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,6 +39,7 @@ func TestGameUpdate_SeqFollowsStates(t *testing.T) {
 	httpServer := httptest.NewServer(http.HandlerFunc(s.HandleWebSocket))
 	t.Cleanup(httpServer.Close)
 	client := connectPlayer(t, httpServer.URL, room, player)
+	pressKey(t, room, player.ID, "D")
 
 	go runConcurrently(ticks+fulls, func(i int) {
 		if i%4 == 0 {
@@ -51,9 +50,9 @@ func TestGameUpdate_SeqFollowsStates(t *testing.T) {
 	})
 
 	type received struct {
-		seq     int64
-		full    bool
-		movedAt time.Time
+		seq  int64
+		full bool
+		x    float64
 	}
 	var updates []received
 	count := map[bool]int{} // by whether the update is full
@@ -72,11 +71,7 @@ func TestGameUpdate_SeqFollowsStates(t *testing.T) {
 		if err := json.Unmarshal(msg.Payload, &update); err != nil {
 			t.Fatal(err)
 		}
-		movedAt, err := time.Parse(time.RFC3339Nano, update.ObjectStates[player.ID][constants.StateLastLocUpdateTime].(string))
-		if err != nil {
-			t.Fatal(err)
-		}
-		updates = append(updates, received{seq: update.Seq, full: update.FullUpdate, movedAt: movedAt})
+		updates = append(updates, received{seq: update.Seq, full: update.FullUpdate, x: stateFloat(t, update.ObjectStates, player.ID, constants.StateX)})
 		count[update.FullUpdate]++
 	}
 
@@ -89,9 +84,10 @@ func TestGameUpdate_SeqFollowsStates(t *testing.T) {
 		if older.seq == newer.seq {
 			t.Errorf("two updates with seq %d", newer.seq)
 		}
-		if newer.movedAt.Before(older.movedAt) {
-			t.Errorf("update %d (full: %v) has states from %v, older than those of update %d (full: %v) from %v",
-				newer.seq, newer.full, newer.movedAt, older.seq, older.full, older.movedAt)
+		// Every tick moves the hero, so only a full update shows it where the one before did
+		if newer.x < older.x || (newer.x == older.x && !newer.full) {
+			t.Errorf("update %d (full: %v) has the hero at %v, and update %d (full: %v) before it at %v",
+				newer.seq, newer.full, newer.x, older.seq, older.full, older.x)
 		}
 	}
 }
@@ -120,9 +116,10 @@ func TestGameUpdate_TrainingInfo_OnlyInTrainingMode(t *testing.T) {
 		for name, build := range builders {
 			t.Run(tt.name+", "+name, func(t *testing.T) {
 				t.Parallel()
-				room, clock := newManualClockRoom(t, tt.options)
+				room, clock := newToyRoom(t, tt.options)
 				room.reset(nil)
-				recordDeath(room, "", "")
+				touchSlime(t, room, "ann")
+				applyEvent(room, actionEvent(t, room, "ann", types.Action{Type: "right"}))
 				clock.Advance(3 * time.Second)
 
 				update := build(room)
@@ -133,7 +130,7 @@ func TestGameUpdate_TrainingInfo_OnlyInTrainingMode(t *testing.T) {
 					t.Errorf("TrainingInfo = %+v, want %+v", update.TrainingInfo, tt.want)
 				}
 				// Every room sends the state of its rules
-				if want := (game.RoomState{TotalKills: 1}); update.RoomState != want {
+				if want := (toyRoomState{Touches: 1}); update.RoomState != want {
 					t.Errorf("RoomState = %+v, want %+v", update.RoomState, want)
 				}
 			})
@@ -141,16 +138,14 @@ func TestGameUpdate_TrainingInfo_OnlyInTrainingMode(t *testing.T) {
 	}
 }
 
-// A client that times shots and cooldowns needs the time the states in an update were
-// read at, on the clock their own times are on.
+// A client that draws a room between two updates needs the time the states in an update were
+// read at.
 func TestGameUpdate_SimTime_IsTheRoomsClock(t *testing.T) {
 	t.Parallel()
 
 	builders := map[string]func(room *GameRoom) *types.GameUpdate{
 		"event update": func(room *GameRoom) *types.GameUpdate {
-			return eventUpdate(room, game_objects.NewGameEvent(room.ID, game.EventPlayerClickInput, map[string]interface{}{
-				"playerId": "killer", "x": 400.0, "y": 200.0, "isDown": true, "button": 0,
-			}, 1, nil))
+			return eventUpdate(room, roomTick(room))
 		},
 		"full update": fullUpdate,
 	}
@@ -158,6 +153,7 @@ func TestGameUpdate_SimTime_IsTheRoomsClock(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			room, clock := newManualClockRoom(t, nil)
+			pressKey(t, room, "ann", "D")
 			clock.Advance(1500 * time.Millisecond)
 
 			update := build(room)
@@ -167,12 +163,6 @@ func TestGameUpdate_SimTime_IsTheRoomsClock(t *testing.T) {
 			if update.SimTimeMs != 1500 {
 				t.Errorf("SimTimeMs = %d, want 1500", update.SimTimeMs)
 			}
-			if update.FullUpdate {
-				return
-			}
-			if started := update.ObjectStates["killer"][game.StateShootingStartTime]; started != float64(update.SimTimeMs) {
-				t.Errorf("a draw at %d ms started at %v", update.SimTimeMs, started)
-			}
 		})
 	}
 }
@@ -180,7 +170,7 @@ func TestGameUpdate_SimTime_IsTheRoomsClock(t *testing.T) {
 func TestHandleGetRoomState_SimTime_IsTheRoomsClock(t *testing.T) {
 	t.Parallel()
 
-	s := NewServer(game.Archery{})
+	s := NewServer(quest.Quest{})
 	room, clock := newManualClockRoom(t, nil)
 	s.roomManager.AddGameRoom(room)
 	clock.Advance(1500 * time.Millisecond)
@@ -190,7 +180,7 @@ func TestHandleGetRoomState_SimTime_IsTheRoomsClock(t *testing.T) {
 		token string
 		want  *int64
 	}{
-		{name: "player of the room", token: "killer-token", want: new(int64(1500))},
+		{name: "player of the room", token: "ann-token", want: new(int64(1500))},
 		{name: "refused request", token: "unknown", want: nil},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -239,9 +229,9 @@ func TestGameUpdate_MapTheme_OnlyInFullUpdates(t *testing.T) {
 	if theme, has := themeOf(fullUpdate(room)); !has || theme != wantTheme {
 		t.Errorf("full update mapTheme = %q (present %v), want %q", theme, has, wantTheme)
 	}
-	clock.Advance(testTickInterval)
-	update := eventUpdate(room, roomTick(room))
-	if update == nil || update.FullUpdate {
+	pressKey(t, room, "ann", "D")
+	update := tickUpdate(t, room, clock)
+	if update.FullUpdate {
 		t.Fatalf("tick gave %+v, want an update that is not full", update)
 	}
 	if theme, has := themeOf(update); has {

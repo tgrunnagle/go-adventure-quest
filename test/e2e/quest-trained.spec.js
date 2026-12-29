@@ -1,7 +1,5 @@
-import { createGame, expect, joinAsSpectator, test } from './game.js';
-import {
-  createQuest, headFor, heldObjects, heroOf, letGo, noteEnemies, QUEST_MAP, strike, STRIKE_FROM_PX, walkTo,
-} from './quest.js';
+import { createGame, expect, heldObjects, heroOf, joinAsSpectator, MAP_TYPE, test } from './game.js';
+import { headFor, letGo, noteEnemies, strike, STRIKE_FROM_PX, walkTo } from './quest.js';
 
 // The enemies of the quest under the control of the Bot Service, which plays them with the shipped model.
 // How it plays is up to the model, and changes with it. So nothing here depends on what an enemy does:
@@ -42,7 +40,7 @@ test('AC1.1: a player meets an enemy that a trained model controls, and kills on
   alice.on('request', (request) => {
     if (request.method() === 'POST' && request.url().endsWith('/api/createGame')) createdAt = Date.now();
   });
-  await createGame(alice, 'Alice', ARENA_MAP);
+  await createGame(alice, 'Alice', ARENA_MAP, { trainedEnemies: true });
   const controlled = await noteEnemies(alice, 'ctl');
 
   // Towards the skeleton, which sees her all the way
@@ -62,7 +60,7 @@ test('AC1.2: no enemy of a game with scripted enemies is ever controlled', async
   test.setTimeout(120_000);
   const alice = await newPlayerPage();
   const createdAt = Date.now();
-  await createQuest(alice, 'Alice', ARENA_MAP);
+  await createGame(alice, 'Alice', ARENA_MAP);
   const controlled = await noteEnemies(alice, 'ctl');
   await fightUntilKill(alice, 'Alice');
   // As long as a controller may take to come to a room that wants one
@@ -74,7 +72,7 @@ test('AC1.2: no enemy of a game with scripted enemies is ever controlled', async
 test('AC2.1: a model controls the enemies that have seen a player, and no others', async ({ newPlayerPage }) => {
   test.setTimeout(60_000);
   const alice = await newPlayerPage();
-  const room = await createGame(alice, 'Alice', QUEST_MAP);
+  const room = await createGame(alice, 'Alice', MAP_TYPE, { trainedEnemies: true });
   // Alice's page has the enemies near her, and Bob's all of them
   const bob = await joinAsSpectator(newPlayerPage, 'Bob', room);
   await expect.poll(async () => (await heldObjects(bob, 'enemy')).length).toBe(VALE_ENEMIES);

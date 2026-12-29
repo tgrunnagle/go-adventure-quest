@@ -19,7 +19,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"go-ws-server/pkg/engine/server"
-	"go-ws-server/pkg/game"
+	"go-ws-server/pkg/quest"
 )
 
 // startTestServer serves h through newHTTPServer on a loopback listener and returns its address.
@@ -95,7 +95,7 @@ func TestNewHTTPServer_IdleWebSocketSurvivesHeaderTimeout(t *testing.T) {
 	t.Parallel()
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/ws", server.NewServer(game.Archery{}).HandleWebSocket)
+	mux.HandleFunc("/ws", server.NewServer(quest.Quest{}).HandleWebSocket)
 	srv, addr := startTestServer(t, mux)
 
 	ws, resp, err := websocket.DefaultDialer.Dial("ws://"+addr+"/ws", nil)
@@ -141,7 +141,7 @@ func TestNewHTTPServer_IdleWebSocketSurvivesHeaderTimeout(t *testing.T) {
 
 func TestRateLimit_Setting(t *testing.T) {
 	// Stepped rooms have no tick loop, so the rooms that this leaves behind do nothing
-	const create = `{"playerName": "p", "roomName": "r", "mapType": "default", "trainingMode": true, "stepped": true}`
+	const create = `{"playerName": "p", "roomName": "r", "mapType": "vale", "trainingMode": true, "stepped": true}`
 	newTestServer := func(hops string, isSet bool) (*server.Server, error) {
 		return newServer(func(name string) string {
 			if name == server.TrainingStepAPIEnvVar {

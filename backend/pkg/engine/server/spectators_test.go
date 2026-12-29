@@ -41,12 +41,12 @@ func (c *playerClient) spectatorsUntil(want ...string) {
 func TestNextSpectatorList_Seq(t *testing.T) {
 	t.Parallel()
 	room, _ := newManualClockRoom(t, nil)
-	for i, want := range [][]string{{}, {"victim"}, {"victim"}, {}} {
+	for i, want := range [][]string{{}, {"ben"}, {"ben"}, {}} {
 		switch i {
 		case 1:
-			room.setSpectator("victim", true)
+			room.setSpectator("ben", true)
 		case 3:
-			room.setSpectator("victim", false)
+			room.setSpectator("ben", false)
 		}
 		if names, seq := room.nextSpectatorList(); !slices.Equal(names, want) || seq != int64(i+1) {
 			t.Errorf("list %v with seq %d, want %v with %d", names, seq, want, i+1)

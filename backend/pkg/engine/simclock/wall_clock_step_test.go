@@ -1,14 +1,14 @@
 package simclock_test
 
 import (
-	"math"
+	"maps"
 	"testing"
 	"time"
 
-	"go-ws-server/pkg/engine/constants"
 	"go-ws-server/pkg/engine/game_objects"
+	"go-ws-server/pkg/engine/server"
 	"go-ws-server/pkg/engine/simclock"
-	"go-ws-server/pkg/game"
+	"go-ws-server/pkg/quest"
 )
 
 // fakeHost is a machine whose wall clock can be set apart from the time that passes.
@@ -65,129 +65,52 @@ func TestWallClockNow_HostClockStepsBack_KeepsAdvancing(t *testing.T) {
 	}
 }
 
-// player is a player on a host's WallClock, with the calls the tests make.
-type player struct {
-	*game.PlayerGameObject
-}
-
-func spawnPlayer(host *fakeHost) player {
-	return player{game.NewPlayerGameObject(
-		"player-1", "Player 1",
-		func() (float64, float64) { return 400, 100 },
-		func(x, y float64) (float64, float64) { return x, y },
-		host.clock(),
-	)}
-}
-
-func (p player) handle(event game_objects.EventType, data map[string]interface{}) *game_objects.GameObjectHandleEventResult {
-	data["playerId"] = p.GetID()
-	return p.Handle(game_objects.NewGameEvent("room-1", event, data, 1, nil), []game_objects.GameObject{p.PlayerGameObject})
-}
-
-// click presses or releases a mouse button with the pointer to the right of the player.
-func (p player) click(button int, isDown bool) *game_objects.GameObjectHandleEventResult {
-	return p.handle(game.EventPlayerClickInput, map[string]interface{}{
-		"button": button, "isDown": isDown, "x": 700.0, "y": 100.0,
-	})
-}
-
-func (p player) pressDash() {
-	p.handle(game.EventPlayerKeyInput, map[string]interface{}{"key": "SPACE", "isDown": true})
-}
-
-func (p player) value(t *testing.T, key string) interface{} {
+// swingChanges lets a hero strike once in a room on the clock of a host, and returns after how long each part
+// of the attack began. In each part, and 100 ms after the hero joined, the wall clock of the host is set back
+// by step.
+func swingChanges(t *testing.T, step time.Duration) map[string]time.Duration {
 	t.Helper()
-	value, exists := p.GetStateValue(key)
-	if !exists {
-		t.Fatalf("player has no state %q", key)
+	const tick = 10 * time.Millisecond
+	host := newFakeHost()
+	room, player, err := server.NewGameWithPlayerAndTrainingConfig(quest.Quest{}, "room", "player", quest.MapVale, nil, nil, server.WithClock(host.clock()))
+	if err != nil {
+		t.Fatal(err)
 	}
-	return value
-}
+	hero, _ := room.ObjectManager.GetObject(player.ID)
+	handle := func(event game_objects.EventType, data map[string]interface{}) {
+		room.Handle([]*game_objects.GameEvent{game_objects.NewGameEvent(room.ID, event, data, 1, nil)})
+	}
+	host.pass(100 * time.Millisecond)
+	host.stepBack(step)
+	handle(quest.EventAttackInput, map[string]interface{}{"playerId": player.ID, "isDown": true})
 
-func TestPlayerDraw_HostClockStepsBackAfterSpawn_Starts(t *testing.T) {
-	t.Parallel()
-	for _, step := range stepSizes {
-		t.Run(step.String(), func(t *testing.T) {
-			t.Parallel()
-			host := newFakeHost()
-			p := spawnPlayer(host)
-			host.pass(100 * time.Millisecond)
+	began := make(map[string]time.Duration)
+	last := ""
+	for elapsed := time.Duration(0); elapsed < 5*time.Second; elapsed += tick {
+		handle(game_objects.EventGameTick, nil)
+		if swing, _ := hero.GetStateValue(quest.StateSwing); swing != last {
+			last = swing.(string)
+			began[last] = elapsed
+			if last == "" {
+				return began
+			}
 			host.stepBack(step)
-
-			p.click(0, true)
-			if p.value(t, game.StateShooting) != true {
-				t.Error("the draw was dropped")
-			}
-		})
+		}
+		host.pass(tick)
 	}
+	t.Fatalf("with a step of %v the attack has not ended after 5 s: %v", step, began)
+	return nil
 }
 
-func TestPlayerShot_HostClockStepsBackDuringDraw_KeepsPower(t *testing.T) {
+func TestHeroAttack_HostClockStepsBack_KeepsLength(t *testing.T) {
 	t.Parallel()
-	for _, step := range stepSizes {
-		t.Run(step.String(), func(t *testing.T) {
-			t.Parallel()
-			host := newFakeHost()
-			p := spawnPlayer(host)
-			p.click(0, true)
-			host.pass(300 * time.Millisecond)
-			host.stepBack(step)
-			host.pass(100 * time.Millisecond)
-
-			result := p.click(0, false)
-			if len(result.RaisedEvents) != 1 {
-				t.Fatalf("the release raised %d events, want the arrow's creation", len(result.RaisedEvents))
-			}
-			arrow := result.RaisedEvents[0].Data["object"].(*game.ArrowGameObject)
-			dx, _ := arrow.GetStateValue(constants.StateDx)
-			// 400 ms is half a charge, halfway between 300 and 800 px/s
-			if math.Abs(dx.(float64)-550) > 1e-9 {
-				t.Errorf("the arrow left at %v px/s, want 550", dx)
-			}
-		})
+	want := swingChanges(t, stepSizes[0])
+	if len(want) != 3 || want[quest.SwingWindup] != 0 || want[quest.SwingRecovery] <= 0 || want[""] <= want[quest.SwingRecovery] {
+		t.Fatalf("the parts of the attack begin after %v, want a wind-up at once, then a recovery and the end", want)
 	}
-}
-
-func TestPlayerCooldowns_HostClockStepsBack_KeepLength(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name     string
-		press    func(p player)
-		key      string // of the state that holds the cooldown's end
-		cooldown time.Duration
-	}{
-		{name: "dash", press: player.pressDash, key: game.StateDashCooldownUntil, cooldown: 500 * time.Millisecond},
-		{name: "catch", press: func(p player) { p.click(2, true) }, key: game.StateCatchCooldownUntil, cooldown: 750 * time.Millisecond},
-	}
-	for _, tt := range tests {
-		for _, step := range stepSizes {
-			t.Run(tt.name+", "+step.String(), func(t *testing.T) {
-				t.Parallel()
-				host := newFakeHost()
-				p := spawnPlayer(host)
-				atSpawn := p.value(t, tt.key)
-
-				host.stepBack(step)
-				tt.press(p)
-				first := p.value(t, tt.key)
-				if first == atSpawn {
-					t.Fatal("the first press was dropped")
-				}
-
-				host.pass(tt.cooldown - time.Millisecond)
-				host.stepBack(step)
-				tt.press(p)
-				if got := p.value(t, tt.key); got != first {
-					t.Errorf("a press 1 ms before the cooldown's end started another: %v, then %v", first, got)
-				}
-
-				host.pass(time.Millisecond)
-				tt.press(p)
-				if got := p.value(t, tt.key); got == first {
-					t.Error("a press at the cooldown's end was dropped")
-				}
-			})
+	for _, step := range stepSizes[1:] {
+		if got := swingChanges(t, step); !maps.Equal(got, want) {
+			t.Errorf("with a step of %v the parts of the attack begin after %v, want %v as without one", step, got, want)
 		}
 	}
 }

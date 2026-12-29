@@ -1,13 +1,11 @@
 package game
 
 import (
-	"errors"
 	"go-ws-server/pkg/engine/constants"
 	"go-ws-server/pkg/engine/game_maps"
 	"go-ws-server/pkg/engine/game_objects"
 	"go-ws-server/pkg/engine/geo"
 	"go-ws-server/pkg/engine/simclock"
-	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
@@ -103,28 +101,6 @@ var testMaps = []struct {
 	{dir: "maps", file: "default.json"},
 	{dir: "../engine/game_maps/testdata", file: "hourglass.json"},
 	{dir: "../engine/game_maps/testdata", file: "tower_1.json"},
-}
-
-// A theme that the client does not know is drawn as its default one, so a typo
-// in a map's file would go unnoticed
-func TestShippedMaps_ThemeIsKnownToClient(t *testing.T) {
-	t.Parallel()
-	if _, err := os.Stat("../../../frontend"); errors.Is(err, fs.ErrNotExist) {
-		t.Skip("the game client is not next to the backend")
-	}
-	client, err := os.ReadFile("../../../frontend/public/RoomThemes.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	metadata, err := maps.Metadata()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, md := range metadata {
-		if md.Theme == "" || !strings.Contains(string(client), "\n    "+md.Theme+": {") {
-			t.Errorf("map %q has theme %q, which is not a key of ROOM_THEMES", md.MapName, md.Theme)
-		}
-	}
 }
 
 func TestShippedMaps_SpawnsAreClearAndAboveGround(t *testing.T) {

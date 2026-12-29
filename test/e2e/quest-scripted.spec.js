@@ -1,7 +1,5 @@
-import { createGame, expect, expectShown, openCreateForm, test } from './game.js';
-import {
-  createQuest, enemyOf, headFor, heldObjects, heroOf, letGo, noteEnemies, strike, STRIKE_FROM_PX, walkTo,
-} from './quest.js';
+import { createGame, expect, expectShown, heldObjects, heroOf, openCreateForm, test } from './game.js';
+import { enemyOf, headFor, letGo, noteEnemies, strike, STRIKE_FROM_PX, walkTo } from './quest.js';
 
 // The marauder, which only ever follows its script, on the map that has it: one screen with long walls, where
 // the start is at the bottom left, the skeleton behind a wall above it, and a marauder at the bottom right,
@@ -42,7 +40,7 @@ async function goUntil(page, name, way, isDone, restart = way) {
 test('AC1.1: a model controls the skeleton of the Ruins, and never a marauder', async ({ newPlayerPage }) => {
   test.setTimeout(150_000);
   const alice = await newPlayerPage();
-  await createGame(alice, 'Alice', RUINS_MAP);
+  await createGame(alice, 'Alice', RUINS_MAP, { trainedEnemies: true });
   await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
   const [controlled, attacking] = [await noteEnemies(alice, 'ctl'), await noteEnemies(alice, 'sw')];
 
@@ -57,7 +55,7 @@ test('AC1.1: a model controls the skeleton of the Ruins, and never a marauder', 
 
 test('AC2.1: a marauder comes around a wall to a hero that hides behind it, and strikes it', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
-  await createQuest(alice, 'Alice', RUINS_MAP);
+  await createGame(alice, 'Alice', RUINS_MAP);
   await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
   const engaged = await noteEnemies(alice, 'eng');
   await goUntil(alice, 'Alice', WAY_TO_MARAUDER, async () => (await enemyOf(alice, MARAUDER)).eng);
@@ -96,7 +94,7 @@ test('AC3.1: a player finds the Ruins in the lobby and kills a marauder there', 
   const alice = await newPlayerPage();
   await openCreateForm(alice);
   await expect(alice.getByLabel('Select Map').getByRole('option', { name: 'The Ruins' })).toHaveCount(1);
-  await createQuest(alice, 'Alice', RUINS_MAP);
+  await createGame(alice, 'Alice', RUINS_MAP);
   await expect.poll(async () => (await heldObjects(alice, 'enemy')).map(({ id, kind, name }) => [id, kind, name]).sort()).toEqual([
     [MARAUDER, 'marauder', 'Marauder'], [OTHER_MARAUDER, 'marauder', 'Marauder'], [SKELETON, 'skeleton', 'Skeleton'],
   ]);

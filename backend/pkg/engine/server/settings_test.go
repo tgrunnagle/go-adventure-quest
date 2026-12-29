@@ -15,7 +15,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"go-ws-server/pkg/engine/types"
-	"go-ws-server/pkg/game"
+	"go-ws-server/pkg/quest"
 )
 
 // doRaw sends a request with a raw body to the server of a siemTest, and returns the status and
@@ -135,7 +135,7 @@ func TestHandleChangeSettings(t *testing.T) {
 	created, room := st.create(freePlayRequest)
 	second := joinRoom(t, st.server, created, "second", false)
 	spectator := joinRoom(t, st.server, created, "spectator", true)
-	trainingCreated, trainingRoom := st.create(CreateGameHTTPRequest{PlayerName: "trainer", RoomName: "training", MapType: "default", TrainingMode: true})
+	trainingCreated, trainingRoom := st.create(CreateGameHTTPRequest{PlayerName: "trainer", RoomName: "training", MapType: "vale", TrainingMode: true})
 	trainingSecond := joinRoom(t, st.server, trainingCreated, "second", false)
 	st.take()
 
@@ -210,7 +210,7 @@ func TestHandleChangeSettings(t *testing.T) {
 func TestHandleChangeSettings_Update(t *testing.T) {
 	t.Parallel()
 	room, _ := newManualClockRoom(t, nil, withWallClock(newWallClock().Now))
-	room.setGameMaster("killer")
+	room.setGameMaster("ann")
 	s := newQuietServer()
 	s.roomManager.AddGameRoom(room)
 	for _, tt := range []struct {
@@ -222,7 +222,7 @@ func TestHandleChangeSettings_Update(t *testing.T) {
 		{"no name", map[string]any{}, 0},
 		{"another name", map[string]any{"roomName": "renamed"}, 1},
 	} {
-		rr := doJSON(t, s.HandleChangeSettings, http.MethodPut, "/api/rooms/"+room.ID+"/settings", tt.body, map[string]string{"X-Player-Token": "killer-token"})
+		rr := doJSON(t, s.HandleChangeSettings, http.MethodPut, "/api/rooms/"+room.ID+"/settings", tt.body, map[string]string{"X-Player-Token": "ann-token"})
 		if rr.Code != http.StatusOK {
 			t.Fatalf("%s: status %d, body %s", tt.name, rr.Code, rr.Body.String())
 		}
@@ -236,9 +236,9 @@ func TestHandleChangeSettings_Update(t *testing.T) {
 func TestRename_NotGameMaster_Refused(t *testing.T) {
 	t.Parallel()
 	room, _ := newManualClockRoom(t, nil)
-	room.setGameMaster("killer")
+	room.setGameMaster("ann")
 	before := room.RoomName()
-	if changed, err := room.rename("victim", "renamed"); changed || !errors.Is(err, errNotGameMaster) {
+	if changed, err := room.rename("ben", "renamed"); changed || !errors.Is(err, errNotGameMaster) {
 		t.Errorf("changed = %v with error %v, want %v", changed, err, errNotGameMaster)
 	}
 	if got := room.RoomName(); got != before {
@@ -260,7 +260,7 @@ func TestFullUpdate_Settings(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			room, err := NewGameRoomWithTrainingConfig(game.Archery{}, "room-id", "room", "PASSWORD", "ABCD", game.MapDefault, nil, tt.training, tt.opts...)
+			room, err := NewGameRoomWithTrainingConfig(quest.Quest{}, "room-id", "room", "PASSWORD", "ABCD", quest.MapVale, nil, tt.training, tt.opts...)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -281,6 +281,7 @@ func TestFullUpdate_Settings(t *testing.T) {
 	t.Run("an update that is not full", func(t *testing.T) {
 		t.Parallel()
 		room, clock := newManualClockRoom(t, nil)
+		pressKey(t, room, "ann", "D")
 		if update := tickUpdate(t, room, clock); update.FullUpdate || update.Settings != nil {
 			t.Errorf("a tick's update has full = %v and settings %+v, want neither", update.FullUpdate, update.Settings)
 		}
@@ -292,7 +293,7 @@ func TestFullUpdate_Settings(t *testing.T) {
 func TestChangeSettings_Concurrent(t *testing.T) {
 	t.Parallel()
 	st := newSIEMTest(t)
-	created, room := st.create(CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "default"})
+	created, room := st.create(CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "vale"})
 	second := joinRoom(t, st.server, created, "second", false)
 	secondPlayer := &ConnectedPlayer{ID: second.PlayerID, Token: second.PlayerToken}
 	path := "/api/rooms/" + room.ID + "/settings"

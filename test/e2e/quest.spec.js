@@ -1,7 +1,8 @@
 import {
-  createGame, expect, expectShown, joinAsSpectator, openCreateForm, shownTexts, startGame, test,
+  createGame, expect, expectPlayerMoves, expectPlayers, expectShown, expectStrikes, heldObjects, heroOf, joinAsSpectator,
+  joinGame, openCreateForm, shownTexts, startGame, test,
 } from './game.js';
-import { createQuest, enemyOf, heldObjects, heroOf, joinQuest, strike, walkTo } from './quest.js';
+import { enemyOf, strike, walkTo } from './quest.js';
 
 // What of the quest's first map lies on the way of the tests: the start in a walled camp with a
 // fire, and an enemy outside its gate to the east, all on open ground at the same height
@@ -48,10 +49,10 @@ const strikeUntilBelow = (page, health) => expect.poll(async () => {
 
 test('two players in one world kill an enemy together, on a map larger than the screen', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
-  const room = await createQuest(alice, 'Alice');
-  const bob = await joinQuest(newPlayerPage, 'Bob', room);
+  const room = await createGame(alice, 'Alice');
+  const bob = await joinGame(newPlayerPage, 'Bob', room);
   for (const page of [alice, bob]) {
-    await expect.poll(async () => (await heldObjects(page, 'hero')).map(({ name }) => name).sort()).toEqual(['Alice', 'Bob']);
+    await expectPlayers(page, ['Alice', 'Bob']);
     const { canvas, world } = await page.evaluate(() => {
       const { canvasSizeX, canvasSizeY, gameStateManager } = window.gameInstance;
       return { canvas: { x: canvasSizeX, y: canvasSizeY }, world: { x: gameStateManager.worldSizeX, y: gameStateManager.worldSizeY } };
@@ -78,7 +79,7 @@ test('two players in one world kill an enemy together, on a map larger than the 
 
 test('the camera follows the hero, which gets updates of what is near only', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
-  const room = await createQuest(alice, 'Alice');
+  const room = await createGame(alice, 'Alice');
   const watcher = await joinAsSpectator(newPlayerPage, 'Watcher', room);
   await expect.poll(async () => (await heldObjects(watcher, 'enemy')).length).toBe(ENEMIES);
   await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
@@ -108,7 +109,7 @@ test('the camera follows the hero, which gets updates of what is near only', asy
 
 test('a hero that touched a fire dies and comes back there with its health', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
-  await createQuest(alice, 'Alice');
+  await createGame(alice, 'Alice');
   await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
   await walkTo(alice, 'Alice', 'x', FIRE.x + 20);
   await expect.poll(async () => (await heroOf(alice, 'Alice')).cp).toBe('checkpoint-8-8');
@@ -124,7 +125,7 @@ test('a hero that touched a fire dies and comes back there with its health', asy
 
 test('a hero walks in all directions with its keys, also diagonally, and a wall stops it', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
-  await createQuest(alice, 'Alice');
+  await createGame(alice, 'Alice');
   await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
   const start = await heroOf(alice, 'Alice');
   await alice.keyboard.down('w');
@@ -160,8 +161,8 @@ test('AC2.1: the lobby offers the arena, with a skeleton, an archer and a brute'
 test('AC3.2: a bolt and a charge hurt a hero who stands still, and another player sees the bolt fly', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
   const hits = noteHits(alice);
-  const room = await createQuest(alice, 'Alice', ARENA_MAP);
-  const bob = await joinQuest(newPlayerPage, 'Bob', room);
+  const room = await createGame(alice, 'Alice', ARENA_MAP);
+  const bob = await joinGame(newPlayerPage, 'Bob', room);
 
   // The same bolt in two places in Bob's page, further on along its way
   const flight = await bob.waitForFunction(() => {
@@ -184,12 +185,62 @@ test('AC3.2: a bolt and a charge hurt a hero who stands still, and another playe
   await expect.poll(() => lost('brute'), { timeout: 20_000 }).toContain(35);
 });
 
-test('the page shows the controls of the quest and no bots', async ({ newPlayerPage }) => {
+// Where on the page the canvas shows a point of the canvas, in game pixels
+const onPage = (page, point) => page.evaluate(({ x, y }) => {
+  const { canvas, canvasSizeX, canvasSizeY } = window.gameInstance;
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: rect.left + canvas.clientLeft + x * canvas.clientWidth / canvasSizeX,
+    y: rect.top + canvas.clientTop + y * canvas.clientHeight / canvasSizeY,
+  };
+}, point);
+
+// How many pixels of the canvas near a point are of the colour of the reticle
+const reticlePixels = (page, point) => page.evaluate(({ x, y }) => new Promise((resolve) => {
+  // The game has requested its callback for this frame first, so it has drawn when this one runs
+  requestAnimationFrame(() => {
+    const { ctx } = window.gameInstance;
+    const [from, to] = [-16, 16].map(by => ctx.getTransform().transformPoint({ x: x + by, y: y + by }));
+    const { data } = ctx.getImageData(from.x, from.y, to.x - from.x, to.y - from.y);
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] === 0xd6 && data[i + 1] === 0x20 && data[i + 2] === 0x3a) count++;
+    }
+    resolve(count);
+  });
+}), point);
+
+test('AC2.1: a player starts in the Vale that the lobby has chosen, walks, strikes, and sees the reticle and the controls', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
-  await createQuest(alice, 'Alice');
+  await openCreateForm(alice);
+  await expect(alice.getByLabel('Select Map')).toHaveValue('vale');
+  await alice.getByLabel('Room Name').fill('Browser test');
+  await alice.getByLabel('Your Name').fill('Alice');
+  await alice.getByRole('button', { name: 'Start Game' }).click();
+  await expectPlayerMoves(alice, 'Alice');
+
+  // On open ground of the camp, where nothing else is red
+  const target = { x: 330, y: 120 };
+  expect(await reticlePixels(alice, target)).toBe(0);
+  const { x, y } = await onPage(alice, target);
+  await alice.mouse.move(x, y);
+  await expect.poll(() => reticlePixels(alice, target)).toBeGreaterThan(0);
+  await expect(alice.locator('canvas')).toHaveCSS('cursor', 'none');
+
+  // A left click strikes towards it
+  await expectStrikes(alice, 'Alice', () => alice.mouse.click(x, y));
+  const hero = await heroOf(alice, 'Alice');
+  expect(hero.dir).toBeCloseTo(Math.atan2(target.y - hero.y, target.x - hero.x), 1);
+
   await alice.getByText('Controls', { exact: true }).click();
-  await expect(alice.getByText('to strike where you point')).toBeVisible();
-  await expect(alice.getByText('to dash towards the held keys')).toHaveCount(0);
+  for (const text of ['W, A, S and D to walk', 'to strike where you point', 'to pick up a weapon, Q for your next weapon']) {
+    await expect(alice.getByText(text)).toBeVisible();
+  }
+});
+
+test('the page shows the game master and no bots', async ({ newPlayerPage }) => {
+  const alice = await newPlayerPage();
+  await createGame(alice, 'Alice');
   await expect(alice.getByText('Game master:')).toBeVisible();
   await expect(alice.getByRole('region', { name: 'Bots' })).toHaveCount(0);
 });
