@@ -2,7 +2,7 @@ import {
   createGame, expect, expectPlayerMoves, expectPlayers, expectShown, expectStrikes, heldObjects, heroOf, joinAsSpectator,
   joinGame, openCreateForm, shownTexts, startGame, test,
 } from './game.js';
-import { enemyOf, strike, walkTo } from './quest.js';
+import { enemyOf, strike, walkTo, walkToPlace } from './quest.js';
 
 // What of the quest's first map lies on the way of the tests: the start in a walled camp with a
 // fire, and an enemy outside its gate to the east, all on open ground at the same height
@@ -89,8 +89,7 @@ test('the camera follows the hero, which gets updates of what is near only', asy
   expect(nearStart.length).toBeLessThan(ENEMIES);
 
   // South through the other gate of the camp, away from the enemies in the east
-  await walkTo(alice, 'Alice', 'x', 245);
-  await walkTo(alice, 'Alice', 'y', 640);
+  await walkToPlace(alice, 'Alice', { x: 245, y: 640 });
   // The hero still walks for a moment after the key is up, so each look at a camera reads her place anew
   const cameraOffBy = async (page) => {
     const { y } = await heroOf(alice, 'Alice');
