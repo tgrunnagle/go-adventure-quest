@@ -637,7 +637,7 @@ func TestBots_OnlyGameMaster(t *testing.T) {
 	spectator := joinRoom(t, st.server, created, "spectator", true)
 	addBot := func(token string) *httptest.ResponseRecorder {
 		return doJSON(t, st.server.HandleAddBot, http.MethodPost, "/api/rooms/"+room.ID+"/bots",
-			AddBotRequest{BotType: "rule_based"}, map[string]string{"X-Player-Token": token})
+			AddBotRequest{BotType: "neural_network"}, map[string]string{"X-Player-Token": token})
 	}
 	removeBot := func(token string) *httptest.ResponseRecorder {
 		return doJSON(t, st.server.HandleRemoveBot, http.MethodDelete, "/api/rooms/"+room.ID+"/bots/bot",

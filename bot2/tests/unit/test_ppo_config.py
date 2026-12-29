@@ -157,13 +157,9 @@ class TestNetworkConfig:
         with pytest.raises(ValidationError):
             config.activation = "relu"  # ty: ignore[invalid-assignment]
 
-    @pytest.mark.parametrize("activation", ["tanh", "elu", None])
-    def test_slots_needs_relu(self, activation: str | None) -> None:
-        """An activation other than relu is refused, the default tanh included."""
-        values = {"kind": "slots"} | ({"activation": activation} if activation else {})
-        with pytest.raises(ValidationError, match="activation: kind slots needs relu"):
-            NetworkConfig.model_validate(values)
-        assert NetworkConfig(kind="slots", activation="relu").kind == "slots"
+    def test_other_kinds_are_refused(self) -> None:
+        with pytest.raises(ValidationError, match="kind"):
+            NetworkConfig.model_validate({"kind": "slots"})
 
 
 class TestTrainingConfig:
@@ -337,8 +333,7 @@ core:
             "ortho_init": True,
         }
 
-    @pytest.mark.parametrize("kind", ["mlp", "slots"])
-    def test_model_hyperparameters_name_the_network(self, kind: str) -> None:
+    def test_model_hyperparameters_name_the_network(self) -> None:
         """`model_hyperparameters` is the inverse of `to_sb3_kwargs`, the kind
         included."""
         from stable_baselines3 import PPO
@@ -346,7 +341,7 @@ core:
         from bot.config.ppo_config import model_hyperparameters
 
         config = PPOConfig.model_validate(
-            {"network": {"kind": kind, "hidden_sizes": [8], "activation": "relu"}}
+            {"network": {"hidden_sizes": [8], "activation": "relu"}}
         )
         model = PPO("MlpPolicy", FixedSpacesEnv(), **config.to_sb3_kwargs())
         assert model_hyperparameters(model, "cpu") == config.model_dump()

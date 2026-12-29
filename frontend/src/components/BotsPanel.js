@@ -5,6 +5,9 @@ import { nextBotName } from '@/botNames';
 // How often the list is asked for, so that the page shows what others did
 const LIST_INTERVAL_MS = 10000;
 
+// How the server answers for the list in a game that has no bot players
+const NO_BOT_PLAYERS_STATUS = 409;
+
 // The key of the add request among those that run
 const ADD = 'add';
 
@@ -20,10 +23,13 @@ const errorOf = (err) => err.response?.data?.error || 'The request failed';
 
 // The "Bots" section of the game page: the room's bots for everybody in the game, and for the
 // game master buttons to add and remove them. It is hidden while the list cannot be had, as
-// without the Bot Service, and for others while there is no bot.
+// without the Bot Service, and for others while there is no bot. In a game without bot players it
+// stays hidden, and asks no more.
 const BotsPanel = ({ roomId, playerToken, isGameMaster }) => {
   // null while the list cannot be had
   const [bots, setBots] = useState(null);
+  // False once the server has said that the game has no bot players
+  const [hasBotPlayers, setHasBotPlayers] = useState(true);
   // The keys of the requests that run: ADD and the IDs of bots being removed
   const [running, setRunning] = useState(() => new Set());
   const [error, setError] = useState(null);
@@ -38,13 +44,15 @@ const BotsPanel = ({ roomId, playerToken, isGameMaster }) => {
     let list = null;
     try {
       list = await listBots(roomId, playerToken);
-    } catch {
+    } catch (err) {
       // The section hides until the list can be had again
+      if (err.response?.status === NO_BOT_PLAYERS_STATUS) setHasBotPlayers(false);
     }
     if (request === latestList.current) setBots(list);
   }, [roomId, playerToken]);
 
   useEffect(() => {
+    if (!hasBotPlayers) return undefined;
     const lists = latestList;
     refresh();
     const timer = setInterval(refresh, LIST_INTERVAL_MS);
@@ -53,7 +61,7 @@ const BotsPanel = ({ roomId, playerToken, isGameMaster }) => {
       // An answer that comes after this is not shown
       lists.current++;
     };
-  }, [refresh]);
+  }, [refresh, hasBotPlayers]);
 
   // Runs one request of a button, with its button disabled until the list after it is there, so
   // that the name of the next bot counts the bot just added

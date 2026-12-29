@@ -10,8 +10,7 @@
 > [`backend/pkg/quest/maps/`](../../../backend/pkg/quest/maps/),
 > [`frontend/public/RoomThemes.js`](../../../frontend/public/RoomThemes.js)
 >
-> **Related**: [Blocks](blocks.md), [Actions, data models and
-> observation](../bot/actions-and-observation.md), [Rendering: sprites, blocks and render
+> **Related**: [Blocks](blocks.md), [Data models](../bot/data-models.md), [Rendering: sprites, blocks and render
 > order](../frontend/rendering.md)
 
 ## Maps
@@ -82,5 +81,4 @@ nothing in the game. The client draws a theme it does not know as its default on
 side checks that every map names a known theme.
 
 `buildMap` merges `B` cells into rectangles with a greedy row-major scan (extend right,
-then down) and creates one block per rectangle, in scan order. Rectangles match bot2's `MapEncoder`,
-which reads each block as its bounding box.
+then down) and creates one block per rectangle, in scan order.

@@ -11,6 +11,7 @@ import yaml
 from pydantic import ValidationError
 from stable_baselines3 import PPO
 
+from bot.game import QUEST
 from bot.training.registry import (
     LegacyModelError,
     ModelAlreadyExistsError,
@@ -26,15 +27,17 @@ from bot.training.registry import (
     storage_backend,
 )
 from tests.unit.fixed_spaces_env import (
-    GAME_ACTION_DIMS,
-    GAME_OBSERVATION_SIZE,
+    ACTION_DIMS,
+    OBSERVATION_SIZE,
     OLD_SPACES,
     FixedSpacesEnv,
 )
 from tests.unit.multi_choice_env import MultiChoiceTargetEnv
+from tests.unit.toy_game import TOY
 
 LEGACY_REGISTRY = Path(__file__).parent / "fixtures" / "legacy_registry"
-"""A registry written before the SB3 format: two native entries, no weights."""
+"""A registry in the layout from before the SB3 format: two native entries, no weights.
+Each names its game, without which it would be refused (`test_model_metadata.py`)."""
 
 # Fixtures
 
@@ -173,6 +176,7 @@ class TestModelMetadata:
             hyperparameters={"learning_rate": 3e-4},
             architecture=arch,
             checkpoint_path="models/ppo_gen_000/model.pt",
+            game=QUEST,
             notes="First generation model",
         )
         assert metadata.model_id == "ppo_gen_000"
@@ -193,6 +197,7 @@ class TestModelMetadata:
             hyperparameters={},
             architecture=arch,
             checkpoint_path="models/ppo_gen_001/model.pt",
+            game=QUEST,
         )
 
         data = metadata.model_dump(mode="json")
@@ -285,6 +290,7 @@ def _native_metadata(
         hyperparameters={},
         architecture=NetworkArchitecture(observation_size=114, action_size=27),
         checkpoint_path=f"models/{model_id}/model.pt",
+        game=QUEST,
     )
 
 
@@ -394,7 +400,8 @@ class TestRegistryIndex:
         """A directory the index does not name is not part of the registry."""
         backend = StorageBackend(temp_registry_path)
         backend.initialize()
-        backend._write_metadata(_native_metadata("ppo_gen_000", sample_metrics))
+        metadata = _native_metadata("ppo_gen_000", sample_metrics)
+        backend._write_metadata("ppo_gen_000", metadata.model_dump(mode="json"))
 
         assert backend.list_all_metadata() == []
         assert backend.get_next_generation() == 1
@@ -562,6 +569,7 @@ class TestModelRegistry:
         env = FixedSpacesEnv(observation_size, action_dims)
         model_id = registry.register_sb3_model(
             model=PPO("MlpPolicy", env, device="cpu"),
+            game=TOY,
             generation=0,
             opponent_model_id=None,
             training_metrics=sample_metrics,
@@ -577,9 +585,9 @@ class TestModelRegistry:
             assert f"'{model_id}'" in message
             assert (
                 f"observation size {observation_size} "
-                f"(expected {GAME_OBSERVATION_SIZE})" in message
+                f"(expected {OBSERVATION_SIZE})" in message
             )
-            assert f"action dims {action_dims} (expected {GAME_ACTION_DIMS})" in message
+            assert f"action dims {action_dims} (expected {ACTION_DIMS})" in message
 
     @pytest.mark.parametrize("decision_ticks", [0, 51])
     def test_register_refuses_out_of_range_decision_ticks(

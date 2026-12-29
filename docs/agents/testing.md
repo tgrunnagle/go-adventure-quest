@@ -22,7 +22,7 @@ Levels, highest first. Start at the top and go down only when the level cannot s
 
 | Level (`verify:` name) | What is real | Where | Use it for |
 | --- | --- | --- | --- |
-| `e2e` | Browser, frontend, game server and Bot Service, deployed with `task compose` | `test/e2e/*.spec.js` | Anything a player can see or do: lobby, settings, a fight, live bots |
+| `e2e` | Browser, frontend, game server and Bot Service, deployed with `task compose` | `test/e2e/*.spec.js` | Anything a player can see or do: lobby, settings, a fight, trained enemies |
 | `integration` (bot2) | bot2 code against a deployed game server | `bot2/tests/integration/` | Training, stepped rooms, evaluation, the CLI, the Bot Service's API |
 | `integration` (backend) | Real `Server`s on loopback, over HTTP and WebSocket | `backend/pkg/engine/server/*_test.go` | The HTTP and WebSocket contract, several pods, disconnects, limits |
 | `unit` | One package, with fakes or a manual clock | next to the code, `bot2/tests/unit/`, `frontend/tests/` | Rules, edge cases, exact timing, error branches |
@@ -123,7 +123,7 @@ Before the first push, each suite the branch touches passes once, and each level
 ### bot2 tests (`bot2/tests/`)
 
 1. Place unit tests in `tests/unit/`, integration tests in `tests/integration/`.
-2. Use class-based test organization (e.g., `class TestPointModel:`).
+2. Use class-based test organization (e.g., `class TestRoomState:`).
 3. Tests use `asyncio_mode = "auto"` - async test functions work automatically.
 4. Mark an integration test with `@pytest.mark.integration` and `@requires_server` (`tests/conftest.py`), take the URL from the `server_url` fixture, and name rooms with `unique_room_name()` or the `room_name` fixture. Close stepped rooms in a `finally`.
 5. Use `pytest.mark.slow` for long-running tests. PRs don't run them, so prefer a short test that shows the AC (untrained models, a few short episodes).

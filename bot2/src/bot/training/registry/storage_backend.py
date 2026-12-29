@@ -9,6 +9,7 @@ import logging
 import re
 import shutil
 from pathlib import Path
+from typing import Any
 
 import filelock
 import yaml
@@ -209,11 +210,12 @@ class StorageBackend:
                 )
 
     def _keep_legacy_metadata(self) -> None:
-        """Write the metadata file of every model in `index.json` that lacks one."""
+        """Write the metadata file of every model in `index.json` that lacks one, as the
+        index holds it: also of a model that is refused when it is read."""
         legacy = json.loads(read_text(self._legacy_index_path))
         for model_id, data in legacy.get("models", {}).items():
             if not self.get_metadata_path(model_id).is_file():
-                self._write_metadata(ModelMetadata.model_validate(data))
+                self._write_metadata(model_id, data)
 
     def get_model_dir(self, model_id: str) -> Path:
         """Get the directory path for a model.
@@ -276,12 +278,12 @@ class StorageBackend:
             or self.get_sb3_checkpoint_path(model_id).exists()
         )
 
-    def _write_metadata(self, metadata: ModelMetadata) -> None:
+    def _write_metadata(self, model_id: str, metadata: dict[str, Any]) -> None:
         """Replace a model's metadata file whole, creating its directory."""
-        self.get_model_dir(metadata.model_id).mkdir(parents=True, exist_ok=True)
+        self.get_model_dir(model_id).mkdir(parents=True, exist_ok=True)
         replace_text(
-            self.get_metadata_path(metadata.model_id),
-            json.dumps(metadata.model_dump(mode="json"), indent=2),
+            self.get_metadata_path(model_id),
+            json.dumps(metadata, indent=2),
         )
 
     def save_metadata(self, metadata: ModelMetadata) -> None:
@@ -294,7 +296,7 @@ class StorageBackend:
         Args:
             metadata: ModelMetadata to save
         """
-        self._write_metadata(metadata)
+        self._write_metadata(metadata.model_id, metadata.model_dump(mode="json"))
 
         with self._lock:
             index = self._read_index()

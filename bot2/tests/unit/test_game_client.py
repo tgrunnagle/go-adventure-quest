@@ -23,10 +23,10 @@ from bot.client import (
 )
 from bot.models import (
     CreateGameResponse,
-    GameState,
     GetGameStateResponse,
     JoinGameResponse,
     PlayerStatsDTO,
+    RoomState,
 )
 
 
@@ -459,7 +459,7 @@ class TestGameClientGameState:
                     async with client:
                         state = await client.get_game_state()
 
-                        assert isinstance(state, GameState)
+                        assert isinstance(state, RoomState)
                         assert state.sim_time_ms == 1500
                         mock_get_state.assert_called_once_with("room-123")
 
@@ -469,8 +469,8 @@ class TestGameClientGameState:
         client = GameClient(mode=ClientMode.WEBSOCKET)
 
         # Pre-populate cached state with empty players dict
-        client._game_state = GameState(
-            players={},
+        client._game_state = RoomState(
+            objects={},
             canvas_size_x=800,
             canvas_size_y=600,
         )
@@ -507,8 +507,8 @@ class TestGameClientWaitForGameState:
         client._websocket = AsyncMock()
 
         # Pre-populate cached state
-        expected_state = GameState(
-            players={},
+        expected_state = RoomState(
+            objects={},
             canvas_size_x=800,
             canvas_size_y=600,
         )
@@ -526,8 +526,8 @@ class TestGameClientWaitForGameState:
         client._websocket = AsyncMock()
         client._game_state = None
 
-        expected_state = GameState(
-            players={},
+        expected_state = RoomState(
+            objects={},
             canvas_size_x=800,
             canvas_size_y=600,
         )
@@ -586,7 +586,7 @@ class TestGameClientWaitForGameState:
                     async with client:
                         state = await client.wait_for_game_state()
 
-                        assert isinstance(state, GameState)
+                        assert isinstance(state, RoomState)
                         assert state.sim_time_ms == 1500
                         mock_get_state.assert_called_once_with("room-123")
 
@@ -702,7 +702,7 @@ class TestGameClientHandleMessage:
         await client._handle_message(message)
 
         assert client._game_state is not None
-        assert "player-1" in client._game_state.players
+        assert "player-1" in client._game_state.objects
         assert client._game_state.sim_time_ms == 1500
 
     @pytest.mark.asyncio
@@ -762,7 +762,7 @@ class TestGameClientClose:
         client = GameClient(mode=ClientMode.REST)
         client.player_id = "player-123"
         client.room_id = "room-456"
-        client._game_state = GameState()
+        client._game_state = RoomState()
 
         async def mock_handler(msg: dict) -> None:  # type: ignore[type-arg]
             pass
@@ -917,7 +917,7 @@ class TestGameClientUpdateOrder:
         )
 
         assert client._game_state is not None
-        assert set(client._game_state.blocks) == {"new-block"}
+        assert set(client._game_state.objects) == {"new-block"}
         assert client._game_state.sim_time_ms == 1005
         assert len(handled) == 2, "the handlers still see every message"
 
@@ -934,11 +934,11 @@ class TestGameClientUpdateOrder:
         )
 
         assert client._game_state is not None
-        assert set(client._game_state.blocks) == {"new-block"}
+        assert set(client._game_state.objects) == {"new-block"}
 
     @pytest.mark.asyncio
     async def test_partial_update_is_applied_whatever_its_seq(self) -> None:
-        """Only full updates are dropped for their seq; partial ones carry no blocks."""
+        """Only full updates are dropped for their seq; partial ones change what they name."""
         client = GameClient(mode=ClientMode.WEBSOCKET)
 
         await client._handle_message(
@@ -947,7 +947,7 @@ class TestGameClientUpdateOrder:
         await client._handle_message(_update_message(4, False, {"new-block": None}))
 
         assert client._game_state is not None
-        assert client._game_state.blocks == {}
+        assert client._game_state.objects == {}
 
     @pytest.mark.asyncio
     async def test_new_connection_applies_updates_from_its_first(self) -> None:
@@ -965,5 +965,5 @@ class TestGameClientUpdateOrder:
         )
 
         assert client._game_state is not None
-        assert set(client._game_state.blocks) == {"new-block"}
+        assert set(client._game_state.objects) == {"new-block"}
         await client.close()

@@ -66,8 +66,8 @@ func TestHandleListBots(t *testing.T) {
 	// The Bot Service answers with every field of BotInfo. A bot of another room is in the
 	// answer, as from a Bot Service that leaves out no room
 	listBody := `[
-		{"bot_id": "bot_b", "bot_type": "rule_based", "model_id": null, "player_name": "Bot 2", "room_code": "` + room.RoomCode + `", "is_connected": true},
-		{"bot_id": "bot_other", "bot_type": "rule_based", "model_id": null, "player_name": "Theirs", "room_code": "OTHER", "is_connected": true},
+		{"bot_id": "bot_b", "bot_type": "neural_network", "model_id": null, "player_name": "Bot 2", "room_code": "` + room.RoomCode + `", "is_connected": true},
+		{"bot_id": "bot_other", "bot_type": "neural_network", "model_id": null, "player_name": "Theirs", "room_code": "OTHER", "is_connected": true},
 		{"bot_id": "bot_a", "bot_type": "neural_network", "model_id": "ppo_gen_001", "player_name": "Bot 1", "room_code": "` + strings.ToLower(room.RoomCode) + `", "is_connected": false}
 	]`
 	var answerMu sync.Mutex

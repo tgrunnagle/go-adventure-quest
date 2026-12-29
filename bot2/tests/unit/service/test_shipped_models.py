@@ -1,8 +1,10 @@
 """The models that the Bot Service's image contains."""
 
+import json
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 import yaml
 from gymnasium import spaces
@@ -12,7 +14,6 @@ from bot.service.bot_manager import BotManager
 from bot.service.difficulties import (
     BUILT_IN_DIFFICULTY_MAP,
     DIFFICULTY_MAP_FILE,
-    NeuralNetworkEntry,
     load_difficulty_map,
 )
 from bot.service.enemy_assignment import (
@@ -21,12 +22,14 @@ from bot.service.enemy_assignment import (
     load_enemy_assignment,
 )
 from bot.training.registry import ModelRegistry
-from bot.training.registry.model_metadata import EnemyPlayCounts
-from tests.unit.fixed_spaces_env import GAME_OBSERVATION_SIZE, FixedSpacesEnv
+from tests.unit.fixed_spaces_env import OBSERVATION_SIZE, FixedSpacesEnv
 from tests.unit.registry_models import add_sb3_model
 
 SHIPPED_MODELS = Path(__file__).parents[3] / "models"
 SHIPPED_ENEMY_MODELS = SHIPPED_MODELS / ENEMY_REGISTRY_DIR
+
+RECORDED_ACTIONS = Path(__file__).parent / "fixtures" / "shipped_enemy_actions.json"
+"""Observations of enemies in quest rooms, and what the shipped model did."""
 
 
 def _unusable_models(path: Path) -> set[str]:
@@ -53,36 +56,14 @@ class TestShippedModels:
         assert (SHIPPED_MODELS / "index.yaml").is_file()
         assert _unusable_models(SHIPPED_MODELS) == set()
 
-    def test_shipped_models_load_without_the_training_code(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """The Bot Service's image has no training dependencies, such as
-        tensorboard, so a model whose checkpoint pickled the lineup trainer's
-        learning-rate schedule must still load there."""
-        for module in ("bot.training.lineups.trainer", "bot.training.lineups.spec"):
-            monkeypatch.setitem(sys.modules, module, None)
-        assert _unusable_models(SHIPPED_MODELS) == set()
+    def test_no_model_for_bot_players_is_shipped(self) -> None:
+        """The registry is there and empty, and no difficulty names a model."""
+        assert ModelRegistry(SHIPPED_MODELS).list_models() == []
+        difficulties = load_difficulty_map(SHIPPED_MODELS / DIFFICULTY_MAP_FILE, [])
+        assert difficulties.entries() == dict.fromkeys(("easy", "medium", "hard"))
 
-    def test_difficulties_and_shipped_models_match(self) -> None:
-        """Every shipped model plays the difficulty it is tagged with, and a
-        difficulty without one plays the rule-based bot."""
-        registry = ModelRegistry(SHIPPED_MODELS)
-        manager = BotManager(registry=registry, http_url="", ws_url="")
-        loaded = {model.model_id: model for model in manager.list_models()}
-        entries = load_difficulty_map(
-            SHIPPED_MODELS / DIFFICULTY_MAP_FILE, loaded
-        ).entries()
-
-        played = {
-            difficulty: entry.model_id
-            for difficulty, entry in entries.items()
-            if isinstance(entry, NeuralNetworkEntry)
-        }
-        assert played == {model.difficulty: id_ for id_, model in loaded.items()}
-
-    def test_model_of_the_old_observation_is_unusable(self, tmp_path: Path) -> None:
-        """AC2.1 of #422: a model built for an observation of 282 values is left
-        out."""
+    def test_model_of_another_observation_is_unusable(self, tmp_path: Path) -> None:
+        """A model built for an observation of 282 values is left out."""
         registry = ModelRegistry(tmp_path)
         usable = add_sb3_model(registry)
         old = add_sb3_model(registry, env=FixedSpacesEnv(observation_size=282))
@@ -93,7 +74,7 @@ class TestShippedModels:
     def test_unusable_model_is_found(self, tmp_path: Path) -> None:
         registry = ModelRegistry(tmp_path)
         add_sb3_model(registry)
-        other_size = FixedSpacesEnv(observation_size=GAME_OBSERVATION_SIZE + 1)
+        other_size = FixedSpacesEnv(observation_size=OBSERVATION_SIZE + 1)
         unusable = add_sb3_model(registry, env=other_size)
         (tmp_path / "models" / "not_in_the_index").mkdir()
         index_path = tmp_path / "index.yaml"
@@ -122,13 +103,9 @@ class TestShippedDifficultyMap:
             difficulty_map_path=path,
         )
 
-    def test_built_in_map_is_rule_based(self) -> None:
+    def test_built_in_map_names_no_model(self) -> None:
         entries = BUILT_IN_DIFFICULTY_MAP.entries()
-        assert {name: entry.bot_type for name, entry in entries.items()} == {
-            "easy": "rule_based",
-            "medium": "rule_based",
-            "hard": "rule_based",
-        }
+        assert entries == {"easy": None, "medium": None, "hard": None}
 
 
 class TestShippedEnemyModels:
@@ -147,10 +124,7 @@ class TestShippedEnemyModels:
             assert tuple(enemy.model.action_space.nvec) == tuple(Quest.action_dims)
             metadata = registry.get_metadata(enemy.model_id)
             assert metadata.game == "quest"
-            plays = [e.play for e in metadata.evaluations or []]
-            damage = [
-                play.avg_damage for play in plays if isinstance(play, EnemyPlayCounts)
-            ]
+            damage = [e.play.avg_damage for e in metadata.evaluations if e.play]
             assert max(damage) > 0
 
     def test_assignment_and_registry_match(self) -> None:
@@ -167,6 +141,25 @@ class TestShippedEnemyModels:
     def test_models_load_without_the_training_code(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        for module in ("bot.training.lineups.trainer", "bot.training.lineups.spec"):
-            monkeypatch.setitem(sys.modules, module, None)
+        for module in ("orchestrator", "self_play", "policy_rollout"):
+            monkeypatch.setitem(sys.modules, f"bot.training.{module}", None)
         assert load_enemy_assignment(SHIPPED_ENEMY_MODELS)
+
+    def test_model_acts_as_before_the_archery_was_removed(self) -> None:
+        """AC2.6 of #27: for each of these observations it chooses the action it chose
+        at the commit that the file names, the last one with the archery."""
+        recorded = json.loads(RECORDED_ACTIONS.read_text(encoding="utf-8"))
+        [enemy] = {
+            e.model_id: e for e in load_enemy_assignment(SHIPPED_ENEMY_MODELS).values()
+        }.values()
+        assert enemy.model_id == recorded["model_id"]
+        decisions = recorded["decisions"]
+        actions = [
+            enemy.model.predict(
+                np.array(decision["observation"], np.float32), deterministic=True
+            )[0].tolist()
+            for decision in decisions
+        ]
+        assert actions == [decision["action"] for decision in decisions]
+        # The actions differ, so a model that ignored what it sees would fail
+        assert len({tuple(action) for action in actions}) > 5

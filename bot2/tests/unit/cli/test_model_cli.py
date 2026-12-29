@@ -5,6 +5,7 @@ import re
 import shutil
 import tempfile
 from collections.abc import Iterator
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -18,15 +19,14 @@ from bot.cli.commands import model as model_cli
 from bot.cli.main import app
 from bot.cli.utils.output import console
 from bot.config import NetworkConfig
-from bot.gym import Opponent, OpponentStage, SteppedVecEnv, make_opponent
+from bot.gym import SteppedVecEnv
 from bot.gym.model_opponent import ModelOpponent
-from bot.training.champion_pipeline import load_pipeline_config
+from bot.gym.opponents import StationaryOpponent
 from bot.training.orchestrator_config import OrchestratorConfig
 from bot.training.registry import (
     ModelRegistry,
     OpponentEvaluation,
     PlayCounts,
-    RecipeVersion,
     StorageBackend,
     TrainingMetrics,
     model_registry,
@@ -35,13 +35,13 @@ from tests.unit.fake_game_env import FakeGameEnv
 from tests.unit.fake_quest_server import ARCHER, BRUTE, FakeQuestServer
 from tests.unit.fake_training_server import FakeTrainingServer
 from tests.unit.fixed_spaces_env import OLD_SPACES, FixedSpacesEnv
-from tests.unit.multi_choice_env import MultiChoiceTargetEnv
 from tests.unit.native_registry_entry import add_native_entry
-from tests.unit.registry_models import add_quest_model, add_sb3_model
+from tests.unit.registry_models import add_quest_model, add_sb3_model, quest_spaces_env
+from tests.unit.toy_game import TOY, ToyGame
 
 runner = CliRunner()
 
-_MECHANICS_CONFIG = Path(__file__).resolve().parents[3] / "config" / "mechanics.yaml"
+toy_env = partial(FakeGameEnv, game=ToyGame())
 
 
 @pytest.fixture
@@ -69,15 +69,19 @@ def mixed_registry() -> Iterator[Path]:
         path = Path(tmpdir) / "registry"
         registry = ModelRegistry(path)
         add_native_entry(
-            registry, 0, metrics.model_copy(update={"kills_deaths_ratio": 2.0})
+            registry,
+            0,
+            metrics.model_copy(update={"kills_deaths_ratio": 2.0}),
+            game=TOY,
         )
         registry.register_sb3_model(
-            model=PPO("MlpPolicy", MultiChoiceTargetEnv(), device="cpu"),
+            model=PPO("MlpPolicy", FixedSpacesEnv(), device="cpu"),
             generation=1,
             opponent_model_id="ppo_gen_000",
             training_metrics=metrics,
             hyperparameters={},
             training_duration_seconds=1.0,
+            game=TOY,
         )
         yield path
 
@@ -129,7 +133,7 @@ class TestModelCli:
         assert result.exit_code == 0, result.stdout
         assert "Model ID: ppo_gen_001" in result.stdout
         assert "Format: sb3" in result.stdout
-        assert "Action Dims: [3, 2, 4]" in result.stdout
+        assert "Action Dims: [3, 2]" in result.stdout
 
     @pytest.mark.parametrize("flag", ["--best", "--latest"])
     def test_list_single_entry_empty_registry(self, flag: str) -> None:
@@ -150,117 +154,38 @@ class TestModelCli:
         assert "Format: native" in result.stdout
         assert "Hidden Size: 16" in result.stdout
 
-    @pytest.mark.usefixtures("wide_console")
-    def test_shows_recipe_and_network(self, tmp_path: Path) -> None:
-        """AC1.3 of #504: a model lists the recipe version of config/mechanics.yaml, and
-        `model show` prints its network; a model with a recipe shows its fingerprint
-        too, and one without lists as `unversioned`."""
-        recipe = load_pipeline_config(_MECHANICS_CONFIG).recipe("hard")
-        champions = ModelRegistry(tmp_path / "champions")
-        network = NetworkConfig(
-            kind="slots", hidden_sizes=[256, 256], activation="relu"
-        )
-        champion = add_sb3_model(
-            champions,
-            recipe=recipe,
-            network=network,
-            hyperparameters={"network": network.model_dump()},
-        )
-        _, metadata = champions.get_sb3_model(champion, device="cpu")
-        assert metadata.recipe == recipe
-
-        def show(registry: Path, model_id: str) -> str:
-            result = runner.invoke(
-                app, ["model", "show", model_id, "--registry", str(registry)]
-            )
-            assert result.exit_code == 0, result.stdout
-            return result.stdout
-
-        def listed(registry: Path) -> dict[str, str]:
-            """Each model's Recipe cell of `model list`."""
-            result = runner.invoke(app, ["model", "list", "--registry", str(registry)])
-            assert result.exit_code == 0, result.stdout
-            header = next(x for x in result.stdout.splitlines() if "Model ID" in x)
-            column = _cells(header).index("Recipe")
-            return {
-                m.model_id: _cells(_row(result.stdout, m.model_id))[column]
-                for m in ModelRegistry(registry).list_models()
-            }
-
-        assert listed(champions.registry_path) == {champion: str(recipe.version)}
-        shown = show(champions.registry_path, champion)
-        assert f"Recipe Version: {recipe.version} (fingerprint" in shown
-        assert "Network: slots" in shown
-        assert "Hidden Sizes: 256, 256" in shown
-        assert "Actor Hidden" not in shown
-
-        registry = ModelRegistry(tmp_path / "unversioned")
-        model_id = add_sb3_model(registry)
-        assert listed(registry.registry_path) == {model_id: "unversioned"}
-        shown = show(registry.registry_path, model_id)
-        assert "Recipe Version: unversioned" in shown
-
-        registry = ModelRegistry(tmp_path / "registry")
-        fingerprint = "0123456789abcdef" * 4
-        model_id = add_sb3_model(
-            registry, recipe=RecipeVersion(version=3, fingerprint=fingerprint)
-        )
-        assert listed(registry.registry_path) == {model_id: "3"}
-        shown = show(registry.registry_path, model_id)
-        assert f"Recipe Version: 3 (fingerprint {fingerprint})" in shown
-        assert "Network: unknown" in shown
-        assert "Hidden Sizes: unknown" in shown
-
-        network = NetworkConfig(kind="slots", hidden_sizes=[32], activation="relu")
-        model_id = add_sb3_model(
+    def test_show_prints_the_network(self, tmp_path: Path) -> None:
+        """A model that records its network shows it, and one that does not says so."""
+        registry = ModelRegistry(tmp_path)
+        network = NetworkConfig(hidden_sizes=[32, 16], activation="relu")
+        recorded = add_sb3_model(
             registry,
             network=network,
             hyperparameters={"network": network.model_dump()},
         )
-        shown = show(registry.registry_path, model_id)
-        assert "Network: slots" in shown
-        assert "Hidden Sizes: 32" in shown
+        unrecorded = add_sb3_model(registry)
 
+        def show(model_id: str) -> str:
+            result = runner.invoke(
+                app, ["model", "show", model_id, "--registry", str(tmp_path)]
+            )
+            assert result.exit_code == 0, result.stdout
+            return result.stdout
 
-@pytest.mark.usefixtures("wide_console")
-class TestModelListCommand:
-    """`bot model list` and `show` name a champion's difficulty and number (#426)."""
+        assert "Network: mlp" in show(recorded)
+        assert "Hidden Sizes: 32, 16" in show(recorded)
+        assert "Network: unknown" in show(unrecorded)
+        assert "Hidden Sizes: unknown" in show(unrecorded)
 
-    def test_champion_columns(self, tmp_path: Path) -> None:
-        """AC2.2: the champion's row shows its difficulty and number, the other
-        model's row a blank; a registry without champions has no such column."""
-        registry = ModelRegistry(tmp_path / "registry")
-        champion = add_sb3_model(registry, difficulty="medium", champion=2)
-        other = add_sb3_model(registry)
-        path = str(registry.registry_path)
-
-        result = runner.invoke(app, ["model", "list", "--registry", path])
-        assert result.exit_code == 0, result.stdout
-        header = next(line for line in result.stdout.splitlines() if "Model ID" in line)
-        assert "Champion" in header, result.stdout
-        column = _cells(header).index("Champion")
-        assert _cells(_row(result.stdout, champion))[column] == "medium 2"
-        assert _cells(_row(result.stdout, other))[column] == ""
-
-        plain = ModelRegistry(tmp_path / "plain")
-        add_sb3_model(plain)
-        result = runner.invoke(
-            app,
-            ["model", "list", "--registry", str(plain.registry_path)],
-        )
-        assert result.exit_code == 0, result.stdout
-        assert "Champion" not in result.stdout
-
-    @pytest.mark.parametrize("tags", [{}, {"difficulty": "medium", "champion": 2}])
     def test_list_fits_80_columns(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tags: dict[str, Any]
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """In 80 columns the row still shows its generation, recipe, K/D ratio and
-        date in full, and something of every other cell, with the champion column or
-        without."""
+        """In 80 columns the row still shows its generation, K/D ratio and date in full,
+        and something of every other cell."""
         monkeypatch.setattr(console, "_width", 80)
+        monkeypatch.setattr(console, "_height", 50)
         registry = ModelRegistry(tmp_path / "registry")
-        model_id = add_sb3_model(registry, **tags)
+        model_id = add_sb3_model(registry)
         path = str(registry.registry_path)
         result = runner.invoke(app, ["model", "list", "--registry", path])
         assert result.exit_code == 0, result.stdout
@@ -269,34 +194,17 @@ class TestModelListCommand:
         assert len(row) <= 80 and row.rstrip()[-1] in "│┃", result.stdout
         cells = _cells(row)[1:-1]
         assert all(cells), result.stdout
-        champion = ["medium 2"] if tags else []
         created = f"{registry.get_metadata(model_id).created_at:%Y-%m-%d}"
-        for cell in ("0", "sb3", "unversioned", "0.00", created, *champion):
+        for cell in ("0", TOY, "sb3", "0.00", created):
             assert cell in cells, result.stdout
-
-    def test_show_names_a_champion_only(self, tmp_path: Path) -> None:
-        registry = ModelRegistry(tmp_path / "registry")
-        champion = add_sb3_model(registry, difficulty="hard", champion=0)
-        other = add_sb3_model(registry)
-        path = str(registry.registry_path)
-
-        result = runner.invoke(app, ["model", "show", champion, "--registry", path])
-        assert result.exit_code == 0, result.stdout
-        assert "Difficulty: hard" in result.stdout
-        assert "Champion: 0" in result.stdout
-
-        result = runner.invoke(app, ["model", "show", other, "--registry", path])
-        assert result.exit_code == 0, result.stdout
-        assert "Difficulty" not in result.stdout
-        assert "Champion" not in result.stdout
 
 
 def _without_new_fields(entry: dict[str, Any]) -> dict[str, Any]:
-    """A registry entry as it was written before #280, and so before #412."""
+    """A registry entry without the fields that a model need not have."""
     old = {
         name: value
         for name, value in entry.items()
-        if name not in ("git_commit", "decision_ticks", "recipe")
+        if name not in ("git_commit", "decision_ticks")
     }
     old["evaluations"] = [
         {name: value for name, value in evaluation.items() if name != "play"}
@@ -305,9 +213,129 @@ def _without_new_fields(entry: dict[str, Any]) -> dict[str, Any]:
     return old
 
 
+@pytest.mark.usefixtures("wide_console")
+class TestManagedModels:
+    """`bot model` list, compare, export and delete on models of the quest."""
+
+    @pytest.fixture
+    def registry(self, tmp_path: Path) -> ModelRegistry:
+        """ppo_gen_000, and ppo_gen_001, which kills more and dies less."""
+        registry = ModelRegistry(tmp_path / "registry")
+        for generation, (kills, deaths) in enumerate([(1.0, 2.0), (4.0, 1.0)]):
+            registry.register_sb3_model(
+                model=PPO("MlpPolicy", quest_spaces_env(), device="cpu"),
+                generation=generation,
+                opponent_model_id=None,
+                training_metrics=TrainingMetrics(
+                    total_episodes=10,
+                    total_timesteps=2048,
+                    average_reward=0.5,
+                    average_episode_length=32.0,
+                    win_rate=0.5,
+                    average_kills=kills,
+                    average_deaths=deaths,
+                    kills_deaths_ratio=kills / deaths,
+                ),
+                hyperparameters={},
+                training_duration_seconds=1.0,
+                game="quest",
+                notes="kept for the test",
+            )
+        return registry
+
+    @staticmethod
+    def _model(registry: ModelRegistry, *arguments: str, answer: str = "") -> Result:
+        return runner.invoke(
+            app,
+            ["model", *arguments, "--registry", str(registry.registry_path)],
+            input=answer,
+        )
+
+    def test_list_filters_by_generation(self, registry: ModelRegistry) -> None:
+        listed = self._model(registry, "list", "--generation", "1").stdout
+        assert "ppo_gen_001" in listed and "ppo_gen_000" not in listed
+        none = self._model(registry, "list", "--generation", "7").stdout
+        assert "No models found for generation 7" in none
+
+    def test_show_prints_the_notes(self, registry: ModelRegistry) -> None:
+        shown = self._model(registry, "show", "ppo_gen_000").stdout
+        assert "Notes: kept for the test" in shown
+
+    @pytest.mark.parametrize("order", [(0, 1), (1, 0)])
+    def test_compare_names_the_better_one(
+        self, registry: ModelRegistry, order: tuple[int, int]
+    ) -> None:
+        """Fewer deaths are better, and equal values have no winner."""
+        result = self._model(
+            registry, "compare", *(f"ppo_gen_{generation:03d}" for generation in order)
+        )
+        assert result.exit_code == 0, result.stdout
+        winners = {
+            cells[1]: cells[4]
+            for line in result.stdout.splitlines()
+            if len(cells := _cells(line)) == 6
+        }
+        assert {
+            metric: winners[metric]
+            for metric in ("K/D Ratio", "Avg Kills", "Avg Deaths", "Win Rate")
+        } == {
+            "K/D Ratio": "ppo_gen_001",
+            "Avg Kills": "ppo_gen_001",
+            "Avg Deaths": "ppo_gen_001",
+            "Win Rate": "-",
+        }
+        assert "ppo_gen_001 is better overall" in result.stdout
+
+    def test_export_writes_the_model(
+        self, registry: ModelRegistry, tmp_path: Path
+    ) -> None:
+        """The file is the registry's archive, in a directory made for it."""
+        output = tmp_path / "new" / "model.zip"
+        result = self._model(registry, "export", "ppo_gen_001", "-o", str(output))
+        assert result.exit_code == 0, result.stdout
+        source = registry.registry_path / "models" / "ppo_gen_001" / "model.zip"
+        assert output.read_bytes() == source.read_bytes()
+
+    def test_export_without_the_file_fails(
+        self, registry: ModelRegistry, tmp_path: Path
+    ) -> None:
+        (registry.registry_path / "models" / "ppo_gen_001" / "model.zip").unlink()
+        output = tmp_path / "model.zip"
+        result = self._model(registry, "export", "ppo_gen_001", "-o", str(output))
+        assert result.exit_code == 1
+        assert "Checkpoint file not found" in " ".join(result.output.split())
+        assert not output.exists()
+
+    def test_delete_asks_first(self, registry: ModelRegistry) -> None:
+        kept = self._model(registry, "delete", "ppo_gen_000", answer="n\n")
+        assert "Cancelled" in kept.stdout
+        assert [m.model_id for m in registry.list_models()] == [
+            "ppo_gen_000",
+            "ppo_gen_001",
+        ]
+        deleted = self._model(registry, "delete", "ppo_gen_000", answer="y\n")
+        assert deleted.exit_code == 0, deleted.stdout
+        assert [m.model_id for m in registry.list_models()] == ["ppo_gen_001"]
+
+    @pytest.mark.parametrize(
+        "arguments",
+        [
+            ("compare", "ppo_gen_000", "ppo_gen_009"),
+            ("export", "ppo_gen_009", "-o", "model.zip"),
+            ("delete", "ppo_gen_009", "--force"),
+            ("show", "ppo_gen_009"),
+        ],
+    )
+    def test_unknown_model_fails(
+        self, registry: ModelRegistry, arguments: tuple[str, ...]
+    ) -> None:
+        result = self._model(registry, *arguments)
+        assert result.exit_code == 1
+        assert "ppo_gen_009" in result.output
+
+
 class TestOldEntry:
-    """An SB3 entry written before kill causes, commits and decision intervals were
-    recorded."""
+    """An SB3 entry without play counts, a commit or a decision interval."""
 
     @pytest.fixture
     def old_registry(self, tmp_path: Path) -> Path:
@@ -330,9 +358,10 @@ class TestOldEntry:
             training_metrics=metrics,
             hyperparameters={},
             training_duration_seconds=1.0,
+            game=TOY,
             evaluations=[
                 OpponentEvaluation(
-                    opponent="rule_based",
+                    opponent="stationary",
                     episodes=4,
                     wins=3,
                     losses=1,
@@ -409,17 +438,10 @@ class TestNewEntry:
         monkeypatch.setattr(model_registry, "checkout_commit", lambda: "c0ffee" * 6)
         registry = ModelRegistry(tmp_path / "registry")
         play = PlayCounts(
-            wins_by_arrow=2,
-            wins_by_stomp=1,
-            losses_by_arrow=0,
-            losses_by_stomp=1,
-            trades=1,
-            avg_catches=0.25,
-            avg_shots=1.5,
-            avg_dashes=2.75,
+            avg_reward=1.5, avg_kills=0.75, avg_deaths=0.25, avg_damage=12.5
         )
         evaluation = OpponentEvaluation(
-            opponent="rule_based",
+            opponent="stationary",
             episodes=4,
             wins=3,
             losses=1,
@@ -440,14 +462,14 @@ class TestNewEntry:
         text = " ".join(result.stdout.replace("│", " ").split())
         assert f"Code Commit: {'c0ffee' * 6}" in text
         assert play.describe() in text
-        assert "vs rule_based: win rate" in text
+        assert "vs stationary: win rate" in text
 
     def test_show_names_how_many_opponents_a_free_for_all_had(
         self, tmp_path: Path
     ) -> None:
         registry = ModelRegistry(tmp_path / "registry")
         evaluation = OpponentEvaluation(
-            opponent="rule_based",
+            opponent="stationary",
             num_opponents=2,
             episodes=1,
             wins=1,
@@ -464,14 +486,14 @@ class TestNewEntry:
         )
 
         assert result.exit_code == 0, result.stdout
-        assert "vs rule_based x2: win rate" in result.stdout
+        assert "vs stationary x2: win rate" in result.stdout
 
     def test_show_names_each_opponent_of_a_mixed_free_for_all(
         self, tmp_path: Path
     ) -> None:
         registry = ModelRegistry(tmp_path / "registry")
         evaluation = OpponentEvaluation(
-            opponent="rule_based,stationary",
+            opponent="stationary,ppo_gen_000",
             num_opponents=2,
             episodes=1,
             wins=1,
@@ -488,7 +510,7 @@ class TestNewEntry:
         )
 
         assert result.exit_code == 0, result.stdout
-        assert "vs rule_based + stationary: win rate" in result.stdout
+        assert "vs stationary + ppo_gen_000: win rate" in result.stdout
 
 
 class TestModelEvaluate:
@@ -509,12 +531,13 @@ class TestModelEvaluate:
         )
         registry = ModelRegistry(tmp_path / "registry")
         registry.register_sb3_model(
-            model=PPO("MlpPolicy", DummyVecEnv([FakeGameEnv]), device="cpu"),
+            model=PPO("MlpPolicy", DummyVecEnv([toy_env]), device="cpu"),
             generation=0,
             opponent_model_id=None,
             training_metrics=metrics,
             hyperparameters={},
             training_duration_seconds=1.0,
+            game=TOY,
         )
         server = FakeTrainingServer()
         real_env = model_cli.SteppedVecEnv
@@ -561,7 +584,7 @@ class TestModelEvaluate:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A checkpoint path is evaluated directly, with its step count shown."""
-        model = PPO("MlpPolicy", DummyVecEnv([FakeGameEnv]), device="cpu")
+        model = PPO("MlpPolicy", DummyVecEnv([toy_env]), device="cpu")
         model.num_timesteps = 2_000_000
         checkpoint = tmp_path / "checkpoint_2000000.zip"
         model.save(checkpoint)
@@ -593,65 +616,30 @@ class TestModelEvaluate:
         table = result.stdout.split("Evaluation Results")[1]
         assert _row(table, "Episodes").split()[-2] == "2"
 
-    @pytest.mark.parametrize("stage", ["rule_based", "rule_based_varied"])
-    def test_evaluate_plays_the_chosen_opponent(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stage: OpponentStage
+    def test_evaluate_seeds_the_rooms(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         checkpoint = tmp_path / "checkpoint_0.zip"
-        PPO("MlpPolicy", DummyVecEnv([FakeGameEnv]), device="cpu").save(checkpoint)
-        server = FakeTrainingServer()
-        real_env = model_cli.SteppedVecEnv
-        envs: list[SteppedVecEnv] = []
-        seeds: list[int | None] = []
-
-        def recording_make_opponent(stage: OpponentStage, seed: int | None) -> Opponent:
-            seeds.append(seed)
-            return make_opponent(stage, seed)
-
-        def env_on_fake_server(*args: object, **kwargs: object) -> object:
-            env = real_env(*args, transport=server.transport, **kwargs)  # ty: ignore[invalid-argument-type]
-            envs.append(env)
-            return env
-
-        monkeypatch.setattr(model_cli, "SteppedVecEnv", env_on_fake_server)
-        monkeypatch.setattr(model_cli, "make_opponent", recording_make_opponent)
-        result = runner.invoke(
-            app,
-            [
-                "model",
-                "evaluate",
-                str(checkpoint),
-                "--opponent",
-                stage,
-                "--seed",
-                "3",
-                "--episodes",
-                "1",
-                "--max-steps",
-                "2",
-            ],
+        PPO("MlpPolicy", DummyVecEnv([toy_env]), device="cpu").save(checkpoint)
+        envs = TestEvaluateCommand._record_envs(monkeypatch)
+        result = TestEvaluateCommand._evaluate(
+            str(checkpoint), tmp_path, "--opponent", "stationary", "--seed", "3"
         )
-
         assert result.exit_code == 0, result.stdout
-        assert f"Opponent: {stage}\n" in result.stdout
+        assert "Opponent: stationary\n" in result.stdout
         [env] = envs
-        assert type(env.opponent) is type(make_opponent(stage))
-        assert [env.run_seed] == seeds == [3]
+        assert isinstance(env.opponent, StationaryOpponent)
+        assert env.run_seed == 3
 
     def test_evaluate_free_for_all(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Each opponent has a player and a seed, and one kill does not win."""
+        """Each opponent has a player, and one kill does not win."""
         checkpoint = tmp_path / "checkpoint_0.zip"
-        PPO("MlpPolicy", DummyVecEnv([FakeGameEnv]), device="cpu").save(checkpoint)
+        PPO("MlpPolicy", DummyVecEnv([toy_env]), device="cpu").save(checkpoint)
         server = FakeTrainingServer()
         real_env = model_cli.SteppedVecEnv
         envs: list[SteppedVecEnv] = []
-        seeds: list[int | None] = []
-
-        def recording_make_opponent(stage: OpponentStage, seed: int | None) -> Opponent:
-            seeds.append(seed)
-            return make_opponent(stage, seed)
 
         class KillingEnv(real_env):
             """The agent kills one opponent in each step."""
@@ -668,84 +656,44 @@ class TestModelEvaluate:
             return envs[-1]
 
         monkeypatch.setattr(model_cli, "SteppedVecEnv", env_on_fake_server)
-        monkeypatch.setattr(model_cli, "make_opponent", recording_make_opponent)
         result = runner.invoke(
             app,
             [
-                "model",
-                "evaluate",
-                str(checkpoint),
-                "--opponent",
-                "rule_based",
-                "--num-opponents",
-                "2",
-                "--seed",
-                "3",
-                "--episodes",
-                "1",
+                *("model", "evaluate", str(checkpoint), "--opponent", "stationary"),
+                *("--num-opponents", "2", "--episodes", "1"),
             ],
         )
 
         assert result.exit_code == 0, result.stdout
-        assert "Opponent: rule_based x2\n" in result.stdout
+        assert "Opponent: stationary x2\n" in result.stdout
         [env] = envs
         assert len(env.opponents) == 2
-        assert seeds == [3, 4]
         table = result.stdout.split("Evaluation Results")[1]
         assert _row(table, "│ Wins  ").split()[-2] == "1"
         assert _row(table, "│ Kills").split()[-2] == "2"
-        assert _row(table, "Wins without a Kill").split()[-2] == "0"
         assert _row(table, "Avg Episode Length").split()[-2] == "2.0"
 
     def test_evaluate_free_for_all_with_mixed_opponents(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A comma-separated --opponent names one opponent per seat."""
-        checkpoint = tmp_path / "checkpoint_0.zip"
-        PPO("MlpPolicy", DummyVecEnv([FakeGameEnv]), device="cpu").save(checkpoint)
-        server = FakeTrainingServer()
-        real_env = model_cli.SteppedVecEnv
-        envs: list[SteppedVecEnv] = []
-        made: list[tuple[OpponentStage, int | None]] = []
-
-        def recording_make_opponent(stage: OpponentStage, seed: int | None) -> Opponent:
-            made.append((stage, seed))
-            return make_opponent(stage, seed)
-
-        def env_on_fake_server(*args: Any, **kwargs: Any) -> object:
-            envs.append(real_env(*args, transport=server.transport, **kwargs))
-            return envs[-1]
-
-        monkeypatch.setattr(model_cli, "SteppedVecEnv", env_on_fake_server)
-        monkeypatch.setattr(model_cli, "make_opponent", recording_make_opponent)
-        result = runner.invoke(
-            app,
-            [
-                "model",
-                "evaluate",
-                str(checkpoint),
-                "--opponent",
-                "rule_based, rule_based_varied",
-                "--seed",
-                "3",
-                "--episodes",
-                "1",
-                "--max-steps",
-                "2",
-            ],
+        registry = ModelRegistry(tmp_path)
+        model_id = add_sb3_model(registry)
+        envs = TestEvaluateCommand._record_envs(monkeypatch)
+        result = TestEvaluateCommand._evaluate(
+            model_id, tmp_path, "--opponent", f"stationary, {model_id}"
         )
-
         assert result.exit_code == 0, result.stdout
-        assert "Opponent: rule_based + rule_based_varied\n" in result.stdout
+        assert f"Opponent: stationary + {model_id}\n" in result.stdout
         [env] = envs
-        assert len(env.opponents) == 2
-        assert made == [("rule_based", 3), ("rule_based_varied", 4)]
+        kinds = [type(opponent) for opponent in env.opponents]
+        assert kinds == [StationaryOpponent, ModelOpponent]
 
     @pytest.mark.parametrize(
         ("opponent", "extra", "message"),
         [
-            ("rule_based,rule_based", ["--num-opponents", "3"], "but --num-opponents"),
-            ("rule_based,,rule_based", [], "empty name"),
+            ("stationary,stationary", ["--num-opponents", "3"], "but --num-opponents"),
+            ("stationary,,stationary", [], "empty name"),
             ("a,b,c,d", [], "at most 3 fit"),
         ],
     )
@@ -859,7 +807,7 @@ class TestModelEvaluate:
         )
         assert result.exit_code == 1
         output = " ".join(result.stdout.split())
-        assert "choose one of stationary, rule_based" in output
+        assert "choose one of stationary, or the" in output
         assert "ID of a model in the registry" in output
 
     def test_evaluate_against_unloadable_model_fails(
@@ -934,115 +882,27 @@ class TestModelEvaluate:
         assert isinstance(opponent, ModelOpponent)
         assert opponent.model_id(0) == "ppo_gen_000"
 
-    def test_evaluate_prints_how_episodes_were_decided(
+    def test_evaluate_takes_room_settings(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """AC2.4 of #280: wins and losses by cause, trades, and what the agent did."""
+        """#423: --config's room settings create the rooms."""
         registry = ModelRegistry(tmp_path / "registry")
-        add_sb3_model(registry)
-        server = FakeTrainingServer()
-        real_env = model_cli.SteppedVecEnv
-
-        class DecidingEnv(real_env):
-            """Rooms 0 to 2 win, the first with an arrow; room 3 loses in a trade."""
-
-            def step_wait(self) -> Any:
-                for room in range(3):
-                    server.kill_opponent(room, stomp=room > 0)
-                server.kill_agent(3, stomp=True)
-                server.kill_opponent(3)
-                server.count_agent_action(0, "arrowsShot")
-                for _ in range(2):
-                    server.count_agent_action(1, "dashes")
-                    server.count_agent_action(2, "dashes")
-                return super().step_wait()
-
-        def env_on_fake_server(*args: Any, **kwargs: Any) -> object:
-            return DecidingEnv(*args, transport=server.transport, **kwargs)
-
-        monkeypatch.setattr(model_cli, "SteppedVecEnv", env_on_fake_server)
-        result = runner.invoke(
-            app,
-            [
-                "model",
-                "evaluate",
-                "ppo_gen_000",
-                "--registry",
-                str(registry.registry_path),
-                "--episodes",
-                "4",
-            ],
-        )
-
-        assert result.exit_code == 0, result.stdout
-        table = result.stdout.split("Evaluation Results")[1]
-        expected = {
-            "Wins by Arrow": "1",
-            "Wins by Stomp": "2",
-            "Losses by Arrow": "0",
-            "Losses by Stomp": "1",
-            "Trades": "1",
-            "Avg Shots": "0.25",
-            "Avg Catches": "0.00",
-            "Avg Dashes": "1.00",
-        }
-        for name, value in expected.items():
-            assert _row(table, f"│ {name}").split()[-2] == value, name
-
-    def test_evaluate_takes_room_settings_and_counts_other(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """#423: --config's room settings create the rooms, and a loss nobody was
-        credited with counts as other, beside each cause's share."""
-        registry = ModelRegistry(tmp_path / "registry")
-        add_sb3_model(registry)
+        model_id = add_sb3_model(registry)
         config = tmp_path / "training.yaml"
         config.write_text(
-            "game_config:\n  room_name: T\n  map_types: [cavern, default]\n",
+            "game: toy\ngame_config:\n  room_name: T\n  map_types: [vale, arena]\n",
             encoding="utf-8",
         )
         server = FakeTrainingServer()
-        real_env = model_cli.SteppedVecEnv
-
-        class ScriptedEnv(real_env):
-            """Room 0 dies uncredited, room 1 to an arrow, rooms 2 and 3 win."""
-
-            def step_wait(self) -> Any:
-                server.kill_agent_uncredited(0)
-                server.kill_agent(1)
-                server.kill_opponent(2)
-                server.kill_opponent(3)
-                return super().step_wait()
-
-        def env_on_fake_server(*args: Any, **kwargs: Any) -> object:
-            return ScriptedEnv(*args, transport=server.transport, **kwargs)
-
-        monkeypatch.setattr(model_cli, "SteppedVecEnv", env_on_fake_server)
-        result = runner.invoke(
-            app,
-            [
-                "model",
-                "evaluate",
-                "ppo_gen_000",
-                "--registry",
-                str(registry.registry_path),
-                "--episodes",
-                "4",
-                "--config",
-                str(config),
-            ],
+        TestEvaluateCommand._record_envs(monkeypatch, server)
+        result = TestEvaluateCommand._evaluate(
+            model_id, registry.registry_path, "--config", str(config)
         )
-
         assert result.exit_code == 0, result.stdout
         output = " ".join(result.stdout.split())
-        assert "Room settings: maps cavern, default" in output
+        assert "Room settings: maps vale, arena" in output
         creates = [body for path, body in server.requests if path == "/api/createGame"]
-        assert [body["mapType"] for body in creates] == ["cavern", "default"] * 2
-        table = result.stdout.split("Evaluation Results")[1]
-        assert _row(table, "│ Losses by Other").split()[-2] == "1"
-        assert _row(table, "│ Losses by Arrow").split()[-2] == "1"
-        shares = " ".join(_row(table, "│ Cause Shares").split())
-        assert "arrow 75.0%, stomp 0.0%, other 25.0%" in shares
+        assert [body["mapType"] for body in creates] == ["vale", "arena"]
 
     def test_evaluate_with_a_bad_config_fails(self, tmp_path: Path) -> None:
         config = tmp_path / "training.yaml"
@@ -1129,7 +989,7 @@ class TestEvaluateCommand:
         assert len(envs) == 1
 
         checkpoint = tmp_path / "checkpoint_0.zip"
-        PPO("MlpPolicy", DummyVecEnv([FakeGameEnv]), device="cpu").save(checkpoint)
+        PPO("MlpPolicy", DummyVecEnv([toy_env]), device="cpu").save(checkpoint)
         result = self._evaluate(str(checkpoint), registry.registry_path)
         assert result.exit_code == 0, result.stdout
         assert "Decision interval: 80 ms (1 x 4 ticks)" in result.stdout
@@ -1159,7 +1019,7 @@ class TestEvaluateCommand:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         checkpoint = tmp_path / "checkpoint_0.zip"
-        PPO("MlpPolicy", DummyVecEnv([FakeGameEnv]), device="cpu").save(checkpoint)
+        PPO("MlpPolicy", DummyVecEnv([toy_env]), device="cpu").save(checkpoint)
         envs = self._record_envs(monkeypatch)
         result = self._evaluate(
             str(checkpoint), tmp_path / "registry", "--decision-steps", "13"
@@ -1199,243 +1059,6 @@ class TestEvaluateCommand:
 
 
 @pytest.mark.usefixtures("wide_console")
-class TestModelGate:
-    """`bot model gate` prints every cell and exits by its result (#426)."""
-
-    GATE = (
-        "episodes: {rule_based: 2, rule_based_main: 2, previous: 2, older: 2, "
-        "crowd: 2, mixed_crowd: 2}\n"
-        "scenarios: {maps: [default]}\n"
-        "num_envs: 1\n"
-        "max_episode_steps: 3\n"
-    )
-
-    @staticmethod
-    def _fake_server(
-        monkeypatch: pytest.MonkeyPatch,
-        *,
-        killing: bool,
-        server: FakeTrainingServer | None = None,
-    ) -> list[SteppedVecEnv]:
-        """Every env on one fake server; with killing, the agent kills one live
-        opponent in every step, so each 1v1 episode is a win."""
-        server = server or FakeTrainingServer()
-        real_env = model_cli.SteppedVecEnv
-        envs: list[SteppedVecEnv] = []
-
-        class KillingEnv(real_env):
-            def step_wait(self) -> Any:
-                agent = self.agent_id(0)
-                index = server.room_index(self._rooms[0].room_id)
-                room = server.rooms[index]
-                victim = next(p for p in room.kills if p not in {agent, *room.dead})
-                server.kill(index, agent, victim)
-                return super().step_wait()
-
-        def env_on_fake_server(*args: Any, **kwargs: Any) -> object:
-            kind = KillingEnv if killing else real_env
-            envs.append(kind(*args, transport=server.transport, **kwargs))
-            return envs[-1]
-
-        monkeypatch.setattr(model_cli, "SteppedVecEnv", env_on_fake_server)
-        return envs
-
-    @staticmethod
-    def _gate(registry: ModelRegistry, model_id: str, *options: str) -> Result:
-        return runner.invoke(
-            app,
-            [
-                "model",
-                "gate",
-                model_id,
-                "--registry",
-                str(registry.registry_path),
-                "--server",
-                "http://fake",
-                *options,
-            ],
-        )
-
-    def test_passing_gate_prints_every_cell_and_exits_0(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        registry = ModelRegistry(tmp_path / "registry")
-        previous = add_sb3_model(registry)
-        gated = add_sb3_model(registry)
-        config = tmp_path / "gate.yaml"
-        config.write_text(
-            self.GATE + "thresholds: {rule_based: 0, previous: 0, crowd: 0, "
-            "per_map: 0}\n"
-        )
-        envs = self._fake_server(monkeypatch, killing=True)
-        report = tmp_path / "out" / "gate.json"
-
-        result = self._gate(
-            registry,
-            gated,
-            "--previous",
-            previous,
-            "--config",
-            str(config),
-            "--report",
-            str(report),
-        )
-
-        assert result.exit_code == 0, result.stdout
-        assert f"Gate passed: {gated}" in result.stdout
-        names = ["rule-based", "previous", "crowd", "map default"]
-        for name in names:
-            assert f"│ {name} " in result.stdout, name
-        written = json.loads(report.read_text())
-        assert written["result"] == "pass"
-        assert written["model_id"] == gated
-        assert written["previous"] == [previous]
-        assert [c["name"] for c in written["cells"][:4]] == names
-        assert len(written["cells"]) == 4
-        assert written["not_run"] == []
-        # No room is left open, and the gate registered nothing.
-        assert all(env._created_rooms == [] for env in envs)
-        assert [m.model_id for m in registry.list_models()] == [previous, gated]
-
-    def test_failing_gate_lists_cells_not_run_and_exits_1(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Every episode is a draw at the step limit, so the first cell has no
-        decisive episode and fails."""
-        registry = ModelRegistry(tmp_path / "registry")
-        gated = add_sb3_model(registry)
-        config = tmp_path / "gate.yaml"
-        config.write_text(self.GATE)
-        self._fake_server(monkeypatch, killing=False)
-        report = tmp_path / "gate.json"
-
-        result = self._gate(
-            registry, gated, "--config", str(config), "--report", str(report)
-        )
-
-        assert result.exit_code == 1, result.stdout
-        assert "Previous champions: none (champion 0)" in result.stdout
-        assert f"Gate failed: {gated}, at the rule-based cell" in result.stdout
-        assert "not run" in _row(result.stdout, "│ crowd")
-        written = json.loads(report.read_text())
-        assert written["result"] == "fail"
-        assert [c["result"] for c in written["cells"]] == ["fail"]
-        assert written["cells"][0]["draws"] == 2
-        assert [c["name"] for c in written["not_run"]][:2] == ["crowd", "map default"]
-
-    def test_team_cells_name_the_teammate(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """The 2v2 rows, played and not run, show the gated model's teammate as
-        itself; a free-for-all against the same pair shows none."""
-        registry = ModelRegistry(tmp_path / "registry")
-        old, new, gated = (add_sb3_model(registry) for _ in range(3))
-        config = tmp_path / "gate.yaml"
-        # No lower bound reaches 1, so the first 2v2 cell fails.
-        config.write_text(
-            self.GATE + "thresholds: {rule_based: 0}\n"
-            "combinations: {generations: 2, targets: [[0, 0], [0, 0]], "
-            "team_targets: [1, 1], episodes: 2}\n"
-        )
-        self._fake_server(monkeypatch, killing=True)
-
-        result = self._gate(
-            registry, gated, "--previous", f"{new},{old}", "--config", str(config)
-        )
-
-        assert result.exit_code == 1, result.stdout
-        played = _row(result.stdout, "│ 2v2: g-1 g-1 ")
-        assert f"{new} x2 with itself" in played
-        assert "fail" in played
-        not_run = _row(result.stdout, "│ 2v2: g-1 g-2 ")
-        assert f"{new} + {old} with itself" in not_run
-        assert "not run" in not_run
-        free_for_all = _row(result.stdout, "│ vs 2: g-1 g-1 ")
-        assert f"{new} x2" in free_for_all
-        assert "with itself" not in free_for_all
-
-    def test_errors_exit_2(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        registry = ModelRegistry(tmp_path / "registry")
-        gated = add_sb3_model(registry)
-        six = add_sb3_model(registry, decision_ticks=6)
-        config = tmp_path / "gate.yaml"
-        config.write_text(self.GATE)
-        envs = self._fake_server(monkeypatch, killing=False)
-
-        bad = tmp_path / "bad.yaml"
-        bad.write_text("thresholds: {previous: 2}\n")
-        result = self._gate(registry, gated, "--config", str(bad))
-        assert result.exit_code == 2
-        assert "thresholds.previous" in result.stdout
-
-        result = self._gate(registry, "ppo_gen_099", "--config", str(config))
-        assert result.exit_code == 2
-        assert "ppo_gen_099" in result.stdout
-
-        result = self._gate(registry, gated, "--previous", six, "--config", str(config))
-        assert result.exit_code == 2
-        output = " ".join(result.stdout.split())
-        assert f"'{six}' decides every 6 ticks" in output
-        assert "4 ticks per step" in output
-
-        result = self._gate(
-            registry, gated, "--previous", "a,b,c,d", "--config", str(config)
-        )
-        assert result.exit_code == 2
-        assert "at most 3" in result.stdout
-        # No error came after a room was created.
-        assert all(env._created_rooms == [] for env in envs)
-        assert all(not env._rooms for env in envs)
-
-
-@pytest.mark.usefixtures("wide_console")
-class TestModelGateErrors:
-    """`bot model gate` exits 2 when the server or the report fails (#426)."""
-
-    def test_unreadable_server_exits_2(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        registry = ModelRegistry(tmp_path / "registry")
-        gated = add_sb3_model(registry)
-        config = tmp_path / "gate.yaml"
-        config.write_text(TestModelGate.GATE)
-        server = FakeTrainingServer()
-        server.maps_status = 500
-        envs = TestModelGate._fake_server(monkeypatch, killing=False, server=server)
-
-        result = TestModelGate._gate(registry, gated, "--config", str(config))
-
-        assert result.exit_code == 2, result.stdout
-        assert "Cannot set up the gate" in result.stdout
-        assert "/api/maps failed with HTTP 500" in " ".join(result.stdout.split())
-        assert all(not env._rooms for env in envs)
-
-    def test_unwritable_report_exits_2(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        registry = ModelRegistry(tmp_path / "registry")
-        gated = add_sb3_model(registry)
-        config = tmp_path / "gate.yaml"
-        config.write_text(TestModelGate.GATE)
-        TestModelGate._fake_server(monkeypatch, killing=False)
-        blocker = tmp_path / "a-file"
-        blocker.write_text("")
-
-        result = TestModelGate._gate(
-            registry,
-            gated,
-            "--config",
-            str(config),
-            "--report",
-            str(blocker / "gate.json"),
-        )
-
-        assert result.exit_code == 2, result.stdout
-        assert "Cannot write the report" in result.stdout
-
-
 class TestModelCopy:
     """`bot model copy` between two registries."""
 
@@ -1558,16 +1181,13 @@ class TestModelCopy:
         assert list(target.registry_path.glob("models/*")) == []
 
 
-QUEST_NOT_ARCHERY = "is of game: quest, not of game: archery"
-
-
 @pytest.mark.usefixtures("wide_console")
 class TestQuestModels:
     """Models of the quest in the `bot model` commands (issue #22)."""
 
     @pytest.fixture
     def registry(self, tmp_path: Path) -> ModelRegistry:
-        """ppo_gen_000 of the archery, and ppo_gen_001 of the quest."""
+        """ppo_gen_000 of the toy game, and ppo_gen_001 of the quest."""
         registry = ModelRegistry(tmp_path / "registry")
         add_sb3_model(registry)
         add_quest_model(registry, ("brute",), decision_ticks=8)
@@ -1599,14 +1219,14 @@ class TestQuestModels:
     def test_list_and_show_the_game(self, registry: ModelRegistry) -> None:
         listed = self._model(registry, "list").stdout
         assert "quest" in _row(listed, "ppo_gen_001")
-        assert "archery" in _row(listed, "ppo_gen_000")
+        assert "toy" in _row(listed, "ppo_gen_000")
         shown = self._model(registry, "show", "ppo_gen_001").stdout
         assert "Game: quest (brute)" in shown
 
     def test_evaluates_with_its_own_game(
         self, registry: ModelRegistry, server: FakeQuestServer
     ) -> None:
-        """Its kinds play, against a party, and no arrows are counted."""
+        """Its kinds play, against a party."""
         result = self._evaluate(registry, "ppo_gen_001", "-o", "scripted_hero")
         assert result.exit_code == 0, result.stdout
         assert "Opponent: scripted_hero x2" in result.stdout
@@ -1614,7 +1234,6 @@ class TestQuestModels:
         table = result.stdout.split("Evaluation Results")[1]
         assert _row(table, "Avg Damage").split()[-2] == "0.0"
         assert _row(table, "│ Draws").split()[-2] == "2"
-        assert "Stomp" not in table and "Shots" not in table
         played = [
             actor
             for body in server.step_requests()
@@ -1639,12 +1258,15 @@ class TestQuestModels:
     @pytest.mark.parametrize(
         ("arguments", "message"),
         [
-            (["ppo_gen_001", "-o", "ppo_gen_000"], "game: quest.*game: archery"),
-            (["ppo_gen_001", "-o", "rule_based"], "stationary or scripted_hero"),
+            (["ppo_gen_001", "-o", "ppo_gen_000"], "stationary or scripted_hero"),
+            (["ppo_gen_001", "-o", "self_play"], "stationary or scripted_hero"),
             (["ppo_gen_001", "--num-opponents", "3"], "has 2 heroes"),
-            (["ppo_gen_001", "--ticks-per-step", "8", "-c", "ARCHERY"], "archery"),
-            (["ppo_gen_000", "-o", "ppo_gen_001"], QUEST_NOT_ARCHERY),
-            (["ppo_gen_000", "-c", "QUEST"], "game: archery, not of game: quest"),
+            (["ppo_gen_001", "--ticks-per-step", "8", "-c", "TOY"], "toy"),
+            (
+                ["ppo_gen_000", "-o", "ppo_gen_001"],
+                "is of game: quest, not of game: toy",
+            ),
+            (["ppo_gen_000", "-c", "QUEST"], "game: toy, not of game: quest"),
         ],
     )
     def test_evaluate_refuses_the_other_game(
@@ -1656,11 +1278,11 @@ class TestQuestModels:
         message: str,
     ) -> None:
         """AC3.3 and AC3.5: an error, and no room."""
-        for name in ("archery", "quest"):
+        for name in ("toy", "quest"):
             values = OrchestratorConfig.from_dict({"game": name})
             values.to_yaml(tmp_path / name.upper())
         arguments = [
-            str(tmp_path / a) if a in ("ARCHERY", "QUEST") else a for a in arguments
+            str(tmp_path / a) if a in ("TOY", "QUEST") else a for a in arguments
         ]
         result = self._evaluate(registry, *arguments)
         assert result.exit_code == 1, result.stdout
@@ -1676,30 +1298,36 @@ class TestQuestModels:
         assert "400 ms" in result.stdout
         assert server.requests == []
 
+    @pytest.mark.parametrize("game", ["archery", None])
     @pytest.mark.parametrize(
-        "command",
+        "arguments",
         [
-            ["gate", "ppo_gen_001", "--config", "GATE"],
-            ["gate", "ppo_gen_000", "--previous", "ppo_gen_001", "--config", "GATE"],
-            ["balance", "--easy", "ppo_gen_001", "--config", "BALANCE"],
-            ["hiding-test", "ppo_gen_001"],
+            ["show", "ppo_gen_000"],
+            ["evaluate", "ppo_gen_000"],
+            ["evaluate", "ppo_gen_002", "-o", "ppo_gen_000"],
+            ["compare", "ppo_gen_000", "ppo_gen_002"],
         ],
     )
-    def test_tools_of_the_archery_refuse_a_quest_model(
+    def test_model_of_the_removed_game_is_refused(
         self,
         registry: ModelRegistry,
         server: FakeQuestServer,
-        tmp_path: Path,
-        command: list[str],
+        game: str | None,
+        arguments: list[str],
     ) -> None:
-        """AC3.5: the gate, as the gated model and a previous champion, the balance
-        evaluation and the hiding test."""
-        (tmp_path / "GATE").write_text(TestModelGate.GATE)
-        shutil.copy(_MECHANICS_CONFIG.with_name("balance.yaml"), tmp_path / "BALANCE")
-        command = [
-            str(tmp_path / a) if a in ("GATE", "BALANCE") else a for a in command
-        ]
-        result = self._model(registry, *command)
-        assert result.exit_code != 0
-        assert QUEST_NOT_ARCHERY in " ".join(result.stdout.split()), result.stdout
+        """AC2.4 of #27: a model with `game: archery`, or without a game as its first
+        ones are, is refused by name of the game, and no room is created."""
+        add_sb3_model(registry)
+        file = registry.registry_path / "models" / "ppo_gen_000" / "metadata.json"
+        metadata = json.loads(file.read_text(encoding="utf-8"))
+        del metadata["game"]
+        if game is not None:
+            metadata["game"] = game
+        file.write_text(json.dumps(metadata), encoding="utf-8")
+
+        result = self._model(registry, *arguments)
+
+        assert result.exit_code == 1, result.stdout
+        output = " ".join(result.stdout.split())
+        assert "game: archery has been removed" in output
         assert server.requests == []

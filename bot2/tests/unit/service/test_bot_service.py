@@ -26,7 +26,6 @@ import pytest
 import torch
 from fastapi.testclient import TestClient
 
-from bot.bots import RuleBasedBotConfig
 from bot.service.bot_manager import (
     BotConfig,
     BotInfo,
@@ -40,18 +39,18 @@ from bot.service.bot_service import (
     get_enemy_manager,
     set_bot_manager,
 )
-from bot.service.difficulties import DifficultyMapError
+from bot.service.difficulties import Difficulty, DifficultyMapError
 from bot.service.enemy_assignment import EnemyAssignmentError
 from bot.service.enemy_controller import MAX_CONTROLLED_ROOMS
 from bot.training.registry import (
-    Difficulty,
     ModelMetadata,
     ModelRegistry,
     NetworkArchitecture,
     TrainingMetrics,
 )
-from tests.unit.registry_models import add_quest_model
+from tests.unit.registry_models import add_quest_model, add_sb3_model
 from tests.unit.service.fake_game_server import FakeGameServer
+from tests.unit.toy_game import TOY
 
 
 def assert_no_bot_plays(model_id: str) -> None:
@@ -95,8 +94,8 @@ def sample_bot_info() -> BotInfo:
     """Create a sample BotInfo for testing."""
     return BotInfo(
         bot_id="bot_abc123",
-        bot_type="rule_based",
-        model_id=None,
+        bot_type="neural_network",
+        model_id="ppo_gen_005",
         player_name="TestBot",
         room_code="ABC123",
         is_connected=True,
@@ -126,6 +125,7 @@ def sample_model_metadata() -> ModelMetadata:
             action_size=32,
         ),
         checkpoint_path="test.pth",
+        game=TOY,
     )
 
 
@@ -156,7 +156,11 @@ class TestSpawnBotEndpoint:
             json={
                 "room_code": "ABC123",
                 "room_password": "",
-                "bot_config": {"bot_type": "rule_based", "player_name": "TestBot"},
+                "bot_config": {
+                    "bot_type": "neural_network",
+                    "generation": 5,
+                    "player_name": "TestBot",
+                },
             },
         )
 
@@ -179,7 +183,7 @@ class TestSpawnBotEndpoint:
             json={
                 "room_code": "XYZ789",
                 "room_password": "secret123",
-                "bot_config": {"bot_type": "rule_based"},
+                "bot_config": {"bot_type": "neural_network", "generation": 5},
             },
         )
 
@@ -252,7 +256,10 @@ class TestSpawnBotEndpoint:
 
         response = client.post(
             "/bots/spawn",
-            json={"room_code": "ABC123", "bot_config": {"bot_type": "rule_based"}},
+            json={
+                "room_code": "ABC123",
+                "bot_config": {"bot_type": "neural_network", "generation": 5},
+            },
         )
 
         assert response.status_code == 429
@@ -269,7 +276,10 @@ class TestSpawnBotEndpoint:
 
         client.post(
             "/bots/spawn",
-            json={"room_code": "ABC123", "bot_config": {"bot_type": "rule_based"}},
+            json={
+                "room_code": "ABC123",
+                "bot_config": {"bot_type": "neural_network", "generation": 5},
+            },
             headers={"X-Forwarded-For": header} if header else {},
         )
 
@@ -330,7 +340,7 @@ class TestSpawnDifficulty:
     @pytest.mark.parametrize(
         "bot_config",
         [
-            {"difficulty": "hard", "bot_type": "rule_based"},
+            {"difficulty": "hard", "bot_type": "neural_network"},
             {"player_name": "Robot"},
             {"difficulty": "hard", "model_id": "ppo_gen_005"},
             {"difficulty": "hard", "generation": 0},
@@ -378,19 +388,24 @@ class TestDeleteBotEndpoint:
         assert response.status_code == 200
         mock_manager.destroy_bot.assert_called_once_with("bot_abc123", "ABC123")
 
-    async def test_delete_bot_of_another_room_is_not_found(self) -> None:
+    async def test_delete_bot_of_another_room_is_not_found(
+        self, tmp_path: Path
+    ) -> None:
         """A bot of another room is not found, and it plays on (AC1.3 of #357)."""
         with patch("bot.service.bot_manager.WebSocketBotClient") as client_class:
             bot_client = AsyncMock()
             client_class.return_value = bot_client
+            registry = ModelRegistry(tmp_path)
+            model_id = add_sb3_model(registry)
             manager = BotManager(
-                registry=None,
+                registry=registry,
                 http_url="http://localhost:4000",
                 ws_url="ws://localhost:4000/ws",
             )
             spawned = await manager.spawn_bot(
                 SpawnBotRequest(
-                    room_code="ROOM1", bot_config=BotConfig(bot_type="rule_based")
+                    room_code="ROOM1",
+                    bot_config=BotConfig(bot_type="neural_network", model_id=model_id),
                 )
             )
             assert spawned.bot_id is not None
@@ -499,7 +514,7 @@ class TestGetBotEndpoint:
         assert response.status_code == 200
         data = response.json()
         assert data["bot_id"] == "bot_abc123"
-        assert data["bot_type"] == "rule_based"
+        assert data["bot_type"] == "neural_network"
         assert data["player_name"] == "TestBot"
         assert data["room_code"] == "ABC123"
         assert data["is_connected"] is True
@@ -572,31 +587,6 @@ class TestBotService:
             ("ppo_gen_006", 12),
         ]
 
-    def test_list_models_includes_champion_fields(
-        self,
-        client: TestClient,
-        mock_manager: MagicMock,
-        sample_model_metadata: ModelMetadata,
-    ) -> None:
-        """#426: each model comes with its difficulty and champion number, None
-        for a model that is not a champion."""
-        champion = sample_model_metadata.model_copy(
-            update={
-                "model_id": "ppo_gen_006",
-                "generation": 6,
-                "difficulty": "medium",
-                "champion": 2,
-            }
-        )
-        mock_manager.list_models.return_value = [sample_model_metadata, champion]
-
-        response = client.get("/bots/models")
-
-        assert response.status_code == 200
-        assert [
-            (m["model_id"], m["difficulty"], m["champion"]) for m in response.json()
-        ] == [("ppo_gen_005", None, None), ("ppo_gen_006", "medium", 2)]
-
 
 class TestRouteOrder:
     """Tests to verify correct route order (models vs bot_id)."""
@@ -649,7 +639,7 @@ class TestBotManagerNotInitialized:
                 "/bots/spawn",
                 json={
                     "room_code": "ABC123",
-                    "bot_config": {"bot_type": "rule_based"},
+                    "bot_config": {"bot_type": "neural_network", "generation": 5},
                 },
             )
 
@@ -917,12 +907,6 @@ class TestMainEntry:
 class TestDifficultyMapSource:
     """AC1.4: the map is the file in the MODEL_REGISTRY_PATH directory, or built in."""
 
-    MAP = """
-easy: {bot_type: rule_based, rule_based: {min_charge_sec: 1.5, aim_error_deg: 30}}
-medium: {bot_type: rule_based, rule_based: {standoff_px: 100}}
-hard: {bot_type: rule_based, rule_based: {dodges: false}}
-"""
-
     @staticmethod
     def _start(monkeypatch: pytest.MonkeyPatch, registry: Path | None) -> BotManager:
         """Run main() without its server, and return the manager it sets up."""
@@ -947,43 +931,35 @@ hard: {bot_type: rule_based, rule_based: {dodges: false}}
         return manager
 
     @staticmethod
-    async def _played(manager: BotManager) -> list[RuleBasedBotConfig]:
-        """What an easy, a medium and a hard bot of the manager play."""
+    async def _played(manager: BotManager) -> list[str | None]:
+        """The models that an easy, a medium and a hard bot of the manager play."""
         difficulties: list[Difficulty] = ["easy", "medium", "hard"]
         with patch("bot.service.bot_manager.WebSocketBotClient") as client_class:
-            client_class.side_effect = lambda **_: AsyncMock()
+            client_class.side_effect = lambda **_: AsyncMock(is_connected=True)
             for difficulty in difficulties:
-                response = await manager.spawn_bot(
+                await manager.spawn_bot(
                     SpawnBotRequest(
                         room_code="ABC123", bot_config=BotConfig(difficulty=difficulty)
                     )
                 )
-                assert response.success, response.error
+            played = {bot.difficulty: bot.model_id for bot in manager.list_bots()}
             await manager.shutdown()
-        return [call.kwargs["runner"].config for call in client_class.call_args_list]
-
-    # The values of the built-in map, written out so that a change of them is seen
-    BUILT_IN = [
-        RuleBasedBotConfig(0.9, 12.0, 250.0, False),
-        RuleBasedBotConfig(0.6, 6.0, 250.0, True),
-        RuleBasedBotConfig(0.35, 2.0, 250.0, True),
-    ]
+        return [played.get(difficulty) for difficulty in difficulties]
 
     async def test_file_of_the_registry(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog
     ) -> None:
-        (tmp_path / "difficulties.yaml").write_text(self.MAP, encoding="utf-8")
+        registry = ModelRegistry(tmp_path)
+        first, second = add_sb3_model(registry), add_sb3_model(registry)
+        (tmp_path / "difficulties.yaml").write_text(
+            f"easy: {{model_id: {second}}}\nmedium: null\nhard: {{model_id: {first}}}",
+            encoding="utf-8",
+        )
 
         with caplog.at_level("INFO"):
             manager = self._start(monkeypatch, tmp_path)
 
-        played = await self._played(manager)
-        assert played == [
-            RuleBasedBotConfig(1.5, 30.0, 250.0, True),
-            RuleBasedBotConfig(0.6, 6.0, 100.0, True),
-            RuleBasedBotConfig(0.6, 6.0, 250.0, False),
-        ]
-        assert not any(a == b for a, b in zip(played, self.BUILT_IN, strict=True))
+        assert await self._played(manager) == [second, None, first]
         assert "built-in" not in caplog.text
 
     @pytest.mark.parametrize("has_registry", [True, False])
@@ -994,11 +970,13 @@ hard: {bot_type: rule_based, rule_based: {dodges: false}}
         caplog,
         has_registry: bool,
     ) -> None:
+        """Nobody plays a difficulty, also when there are models."""
+        add_sb3_model(ModelRegistry(tmp_path))
         with caplog.at_level("INFO"):
             manager = self._start(monkeypatch, tmp_path if has_registry else None)
             played = await self._played(manager)
 
-        assert played == self.BUILT_IN
+        assert played == [None, None, None]
         lines = [r.getMessage() for r in caplog.records]
         assert sum("Difficulty map: built-in" in line for line in lines) == 1
 

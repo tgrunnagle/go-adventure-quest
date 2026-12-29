@@ -18,29 +18,20 @@
 | Reference | Description |
 |-----------|-------------|
 | [ppo_config.py](../../../bot2/src/bot/config/ppo_config.py) | `PPOCoreConfig` - Algorithm parameters |
-| [ppo_config.py](../../../bot2/src/bot/config/ppo_config.py) | `NetworkConfig` - `MlpPolicy` kind (`mlp` or `slots`), hidden sizes, activation, orthogonal init; `policy_kwargs()` |
+| [ppo_config.py](../../../bot2/src/bot/config/ppo_config.py) | `NetworkConfig` - `MlpPolicy` kind (`mlp`), hidden sizes, activation, orthogonal init; `policy_kwargs()` |
 | [ppo_config.py](../../../bot2/src/bot/config/ppo_config.py) | `TrainingConfig` - Device, advantage normalization, target KL |
 | [ppo_config.py](../../../bot2/src/bot/config/ppo_config.py) | `PPOConfig` - Complete config with YAML support |
 | [ppo_config.py](../../../bot2/src/bot/config/ppo_config.py) | `to_sb3_kwargs()` - SB3 `PPO` arguments, one per field |
 
 Every `PPOConfig` field maps to an argument of SB3's `PPO`; unknown keys are rejected, so a config
 in an older shape fails instead of being ignored. Total timesteps, the seed, logging and checkpoint
-intervals live on `OrchestratorConfig`. A lineup spec's `network` is a `NetworkConfig`, for a run
-that starts from a new network, and its learner takes `PPOConfig`'s defaults for the PPO settings
-the spec leaves out.
+intervals live on `OrchestratorConfig`.
 
-`OrchestratorConfig.game` says which game a run trains for: `archery` (the default) or `quest`, whose
-settings, `enemy_kinds` and its own opponents among them, are in
-[Training enemies of the quest](quest-training.md#config-models-and-evaluation). Curricula, lineup specs and
-the configs of the champion pipeline, the gate and the balance evaluation are for the archery, and refuse
-`game: quest`.
-
-`bot2/config/` also holds the YAML files the scripts and the CLI read: `training.yaml` and
-`curriculum.yaml`, `quest.yaml`, a run of the quest, `pipeline.yaml` and `mechanics.yaml`, the [champion
-pipeline](evaluation-and-champions.md#champion-pipeline-trainingchampion_pipelinepy)'s configs,
-`network_base.yaml`, the [lineup spec](lineups.md) that networks are compared with in equal runs, and
-`balance.yaml`, the [balance evaluation](balance.md)'s config, which `bot model balance --config`
-reads.
+`OrchestratorConfig.game` says which game a run trains for: `quest`, the default and the only one for now.
+Its settings, `enemy_kinds` and its own opponents among them, are in
+[Training enemies of the quest](quest-training.md#config-models-and-evaluation). `bot2/config/` holds the YAML
+file of a run of the quest, `quest.yaml`, which explains each setting. A curriculum needs a
+[game whose learner is a player](training.md#games-with-a-player-as-the-learner), so none ships.
 
 **Device.** `TrainingConfig.device` defaults to `cpu`; `cuda` and `auto` (CUDA when present) stay
 valid, a run resumed with `--run-id` keeps the value it recorded, and `--checkpoint` takes the
@@ -70,7 +61,7 @@ OrchestratorConfig
 | [main.py](../../../bot2/src/bot/cli/main.py) | Main Typer application entry point |
 | [commands/train.py](../../../bot2/src/bot/cli/commands/train.py) | Training commands (start, resume, status, stop, running, list) |
 | [commands/curriculum.py](../../../bot2/src/bot/cli/commands/curriculum.py) | `train curriculum` commands (start, resume, status) |
-| [commands/model.py](../../../bot2/src/bot/cli/commands/model.py) | Model registry commands (list, show, compare, evaluate, gate, hiding-test, balance, copy, export, delete); `hiding-test` runs the [hiding test](hiding-test.md) (`bot.training.hiding_test`) and `balance` the [balance evaluation](balance.md) (`bot.training.balance`) |
+| [commands/model.py](../../../bot2/src/bot/cli/commands/model.py) | Model registry commands (list, show, compare, evaluate, copy, export, delete) |
 | [commands/config.py](../../../bot2/src/bot/cli/commands/config.py) | Config commands (validate, generate, show, diff) |
 | [dashboard/cli.py](../../../bot2/src/bot/dashboard/cli.py) | `dashboard` commands (generate, summary, compare), see [Dashboard](#dashboard-dashboard) |
 | [utils/](../../../bot2/src/bot/cli/utils/) | `output.py` and `progress.py`, the commands' tables, messages and progress display |
@@ -148,7 +139,8 @@ fails first they exit non-zero and print the end of the log. A resumed run that 
 step left to take is reported as ended, with exit code 0. After 60 seconds they return, say that the
 run is still starting and name the log.
 
-**Curricula.** `train curriculum start FILE` trains a [curriculum](training.md#opponents) in one
+**Curricula.** They need a game whose learner is a player, so the quest is refused.
+`train curriculum start FILE` trains a [curriculum](training.md#opponents) in one
 process, each step through a `RunSession` of its own. The YAML file names the base training config
 (`config`, relative to the file) and lists the `steps`, each with `opponent`, `timesteps` and
 optionally `min_win_rate`, its curriculum gate. A step's run takes the base config with its own opponent and
@@ -159,7 +151,7 @@ in self-play that is the last snapshot. `--server`, `--seed` and `--background` 
 
 The file is checked whole before any run is created. Refused are unknown keys, an unknown opponent,
 an empty list, a base config for the quest or one that sets `opponent_model_id`, an `init_model_id` that the named
-registry does not hold or that is of the quest, a gate above the bound that `eval_episodes` wins in as many episodes would
+registry does not hold or that is of another game than the base config's, a removed one included, a gate above the bound that `eval_episodes` wins in as many episodes would
 show (0.963 for 100 episodes), and a self-play step with fewer steps than `snapshot_interval` if it
 has a gate or another step follows it, since it could end without a model.
 
@@ -194,5 +186,3 @@ state, progress, win rate and gate, and shows a curriculum whose process died as
 | [data_aggregator.py](../../../bot2/src/bot/dashboard/data_aggregator.py) | Metrics aggregation from files |
 | [models.py](../../../bot2/src/bot/dashboard/models.py) | Dashboard data structures |
 | [visualizer.py](../../../bot2/src/bot/dashboard/visualizer.py) | Chart generation (matplotlib, `Agg` backend) |
-
----

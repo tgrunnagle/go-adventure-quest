@@ -18,26 +18,17 @@ from typing import TYPE_CHECKING, Any, Literal
 from httpx import Response
 from pydantic import BaseModel, Field, model_validator
 
+from bot.adapter import require_player_learner
 from bot.bots.neural_net_bot import NeuralNetBotConfig, NeuralNetBotRunner
-from bot.bots.rule_based_bot import (
-    LIVE_RULE_BASED_CONFIG,
-    RuleBasedBotConfig,
-    RuleBasedBotRunner,
-)
 from bot.client import GameAPIError, GameConnectionError
-from bot.game import ARCHERY
+from bot.game import game_named
 from bot.service.difficulties import (
     DIFFICULTY_MARKS,
-    RuleBasedEntry,
+    Difficulty,
     load_difficulty_map,
 )
 from bot.service.websocket_bot import WebSocketBotClient, WebSocketBotClientConfig
-from bot.training.registry import (
-    Difficulty,
-    ModelMetadata,
-    ModelRegistry,
-    check_model_game,
-)
+from bot.training.registry import ModelMetadata, ModelRegistry
 
 if TYPE_CHECKING:
     from stable_baselines3 import PPO
@@ -59,10 +50,10 @@ class BotConfig(BaseModel):
     """Configuration for spawning a bot, by difficulty or by type.
 
     Attributes:
-        difficulty: Difficulty whose bot of the difficulty map to spawn. Its mark is
+        difficulty: Difficulty whose model of the difficulty map to play. Its mark is
             appended to player_name
-        bot_type: Type of bot to spawn ("rule_based" or "neural_network"), as
-            alternative to difficulty
+        bot_type: Type of bot to spawn ("neural_network"), as alternative to
+            difficulty
         model_id: Model ID for neural network bots (e.g., "ppo_gen_005")
         generation: Generation number as alternative to model_id
         player_name: Display name for the bot in the game
@@ -71,7 +62,7 @@ class BotConfig(BaseModel):
     difficulty: Difficulty | None = Field(
         default=None, description="Difficulty to play (alternative to bot_type)"
     )
-    bot_type: Literal["rule_based", "neural_network"] | None = Field(
+    bot_type: Literal["neural_network"] | None = Field(
         default=None, description="Type of bot (alternative to difficulty)"
     )
     model_id: str | None = Field(
@@ -92,16 +83,10 @@ class BotConfig(BaseModel):
                 raise ValueError(
                     "A difficulty cannot be combined with model_id or generation"
                 )
-        elif self.bot_type == "rule_based":
-            if self.model_id is not None or self.generation is not None:
-                raise ValueError(
-                    "Rule-based bots cannot specify model_id or generation"
-                )
-        elif self.bot_type == "neural_network":
-            if self.model_id is None and self.generation is None:
-                raise ValueError(
-                    "Neural network bots require either model_id or generation"
-                )
+        elif self.model_id is None and self.generation is None:
+            raise ValueError(
+                "Neural network bots require either model_id or generation"
+            )
         return self
 
 
@@ -142,8 +127,8 @@ class BotInfo(BaseModel):
 
     Attributes:
         bot_id: Unique identifier for the bot
-        bot_type: Type of bot ("rule_based" or "neural_network")
-        model_id: Model ID if neural network bot
+        bot_type: Type of bot ("neural_network")
+        model_id: ID of the model it plays
         difficulty: Difficulty the bot was spawned with, None if by type
         player_name: Display name of the bot, with the mark of its difficulty
         room_code: Room the bot is in
@@ -160,7 +145,11 @@ class BotInfo(BaseModel):
 
 
 class _ModelRefusedError(ValueError):
-    """A neural network bot cannot get its model, for a reason the caller may see."""
+    """A bot cannot get its model, for a reason the caller may see."""
+
+    def __init__(self, message: str, status_code: int = 400) -> None:
+        super().__init__(message)
+        self.status_code = status_code
 
 
 @dataclass(frozen=True)
@@ -172,8 +161,6 @@ class _BotSpec:
     model_id: str | None = None
     generation: int | None = None
     difficulty: Difficulty | None = None
-    # Set for every rule-based bot
-    rule_based_config: RuleBasedBotConfig | None = None
 
 
 class _BotEntry:
@@ -350,7 +337,7 @@ class BotManager:
                 # It lost its game as soon as it had joined
                 return self._refuse(entry, 500, SPAWN_FAILED_MESSAGE)
             case _ModelRefusedError() as error:
-                return self._refuse(entry, 400, str(error))
+                return self._refuse(entry, error.status_code, str(error))
             case GameAPIError(status_code=int(status), response=Response() as answer):
                 return self._refuse(
                     entry,
@@ -530,28 +517,19 @@ class BotManager:
                 player_name=config.player_name,
                 model_id=config.model_id,
                 generation=config.generation,
-                rule_based_config=LIVE_RULE_BASED_CONFIG,
             )
         entry = self._difficulties[config.difficulty]
-        player_name = config.player_name + DIFFICULTY_MARKS[config.difficulty]
-        if isinstance(entry, RuleBasedEntry):
-            return _BotSpec(
-                bot_type=entry.bot_type,
-                player_name=player_name,
-                difficulty=config.difficulty,
-                rule_based_config=entry.rule_based.to_config(),
-            )
         return _BotSpec(
-            bot_type=entry.bot_type,
-            player_name=player_name,
-            model_id=entry.model_id,
+            bot_type="neural_network",
+            player_name=config.player_name + DIFFICULTY_MARKS[config.difficulty],
+            model_id=None if entry is None else entry.model_id,
             difficulty=config.difficulty,
         )
 
     def _create_bot_client(
         self, bot_id: str, spec: _BotSpec, forwarded_for: str | None
-    ) -> tuple[WebSocketBotClient, str | None]:
-        """Create a WebSocket bot client with appropriate runner.
+    ) -> tuple[WebSocketBotClient, str]:
+        """Create a WebSocket bot client whose runner plays the bot's model.
 
         Args:
             bot_id: Unique bot identifier
@@ -559,7 +537,7 @@ class BotManager:
             forwarded_for: X-Forwarded-For header for the bot's join
 
         Returns:
-            Tuple of (WebSocketBotClient, model_id or None)
+            Tuple of (WebSocketBotClient, model_id)
 
         Raises:
             _ModelRefusedError: If there is no such model
@@ -572,33 +550,23 @@ class BotManager:
             forwarded_for=forwarded_for,
         )
 
-        model_id = None
-
-        if spec.bot_type == "rule_based":
-            # Create rule-based bot runner
-            runner = RuleBasedBotRunner(
-                client=None,
-                config=spec.rule_based_config,
-            )
-        else:  # neural_network
-            model, metadata = self._find_model(spec)
-            model_id = metadata.model_id
-
-            # It decides at the cadence its model was trained at
-            runner = NeuralNetBotRunner(
-                model=model,
-                client=None,
-                config=NeuralNetBotConfig(
-                    decision_interval_ms=metadata.decision_interval_ms,
-                ),
-            )
+        model, metadata = self._find_model(spec)
+        # It decides at the cadence its model was trained at
+        runner = NeuralNetBotRunner(
+            model=model,
+            game=game_named(metadata.game),
+            client=None,
+            config=NeuralNetBotConfig(
+                decision_interval_ms=metadata.decision_interval_ms,
+            ),
+        )
 
         client = WebSocketBotClient(
             runner=runner,
             config=ws_config,
             on_lost=partial(self._drop_lost_bot, bot_id),
         )
-        return client, model_id
+        return client, metadata.model_id
 
     def _load_models(
         self, registry: ModelRegistry, device: str
@@ -612,7 +580,7 @@ class BotManager:
         for metadata in registry.list_models():
             model_id = metadata.model_id
             try:
-                check_model_game("The model", metadata.game, ARCHERY)
+                require_player_learner(game_named(metadata.game), "A bot player")
                 models[model_id] = registry.get_sb3_model(model_id, device=device)
             except Exception as e:
                 # The text of an error can have several lines
@@ -624,11 +592,16 @@ class BotManager:
         return models
 
     def _find_model(self, spec: _BotSpec) -> tuple["PPO", ModelMetadata]:
-        """Return the model that a neural network bot names.
+        """Return the model that a bot names.
 
         Raises:
-            _ModelRefusedError: If it is not among the loaded ones
+            _ModelRefusedError: If it is not among the loaded ones, or no model plays
+                the bot's difficulty
         """
+        if spec.difficulty is not None and spec.model_id is None:
+            raise _ModelRefusedError(
+                f"No bot plays the difficulty {spec.difficulty}", 409
+            )
         if spec.model_id:
             if spec.model_id in self._models:
                 return self._models[spec.model_id]

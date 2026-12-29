@@ -34,7 +34,7 @@ from bot.client import (
     GameClientError,
     GameConnectionError,
 )
-from bot.models import GameState
+from bot.models import RoomState
 from bot.service.websocket_bot import (
     WebSocketBotClient,
     WebSocketBotClientConfig,
@@ -310,7 +310,7 @@ class TestWebSocketBotClientLost:
         states_at: list[float] = []
         lost: asyncio.Queue[tuple[float, str]] = asyncio.Queue()
 
-        async def on_game_state(_: GameState) -> None:
+        async def on_game_state(_: RoomState) -> None:
             states_at.append(now())
 
         runner = MockBotRunner()
@@ -479,7 +479,7 @@ class TestWebSocketBotClientMessageHandling:
     ) -> None:
         """Game state messages are forwarded to runner.on_game_state()."""
         mock_client = AsyncMock(spec=GameClient)
-        mock_game_state = MagicMock(spec=GameState)
+        mock_game_state = MagicMock(spec=RoomState)
         mock_client._game_state = mock_game_state
         mock_game_client_class.return_value = mock_client
 
@@ -505,7 +505,7 @@ class TestWebSocketBotClientMessageHandling:
     ) -> None:
         """Non-GameState messages are ignored."""
         mock_client = AsyncMock(spec=GameClient)
-        mock_client._game_state = MagicMock(spec=GameState)
+        mock_client._game_state = MagicMock(spec=RoomState)
         mock_game_client_class.return_value = mock_client
 
         runner = MockBotRunner()
@@ -530,7 +530,7 @@ class TestWebSocketBotClientMessageHandling:
     ) -> None:
         """Messages are ignored after stop() is called."""
         mock_client = AsyncMock(spec=GameClient)
-        mock_client._game_state = MagicMock(spec=GameState)
+        mock_client._game_state = MagicMock(spec=RoomState)
         mock_game_client_class.return_value = mock_client
 
         runner = MockBotRunner()
@@ -557,7 +557,7 @@ class TestWebSocketBotClientMessageHandling:
     ) -> None:
         """Errors in runner.on_game_state() are caught and logged."""
         mock_client = AsyncMock(spec=GameClient)
-        mock_client._game_state = MagicMock(spec=GameState)
+        mock_client._game_state = MagicMock(spec=RoomState)
         mock_game_client_class.return_value = mock_client
 
         runner = MockBotRunner()
@@ -584,7 +584,7 @@ class TestWebSocketBotClientMessageHandling:
     ) -> None:
         """Messages are ignored if client is None."""
         mock_client = AsyncMock(spec=GameClient)
-        mock_client._game_state = MagicMock(spec=GameState)
+        mock_client._game_state = MagicMock(spec=RoomState)
         mock_game_client_class.return_value = mock_client
 
         runner = MockBotRunner()

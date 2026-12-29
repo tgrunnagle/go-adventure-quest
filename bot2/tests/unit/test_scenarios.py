@@ -14,10 +14,10 @@ from bot.models.scenarios import (
     build_scenarios,
 )
 
-SERVER_MAPS = ("cavern", "default", "forest", "grove", "harbour", "quarry")
+SERVER_MAPS = ("arena", "cavern", "forest", "grove", "harbour", "quarry")
 """The maps of a server with more than ship, in the deck's order."""
 
-_META = Path(__file__).resolve().parents[3] / "backend/pkg/game/maps"
+_META = Path(__file__).resolve().parents[3] / "backend/pkg/quest/maps"
 
 
 def deal(deck: ScenarioDeck, cards: int) -> list[Scenario]:
@@ -53,16 +53,16 @@ class TestScenarioDeck:
         """A map with more cards than another still gets the same share, and its pile
         is dealt out before a card comes again."""
         many = [Scenario("cavern"), Scenario("quarry"), Scenario("forest")]
-        deck = ScenarioDeck({"default": [Scenario("default")], "many": many}, seed=4)
+        deck = ScenarioDeck({"arena": [Scenario("arena")], "many": many}, seed=4)
         cards = deal(deck, 12)
-        assert cards.count(Scenario("default")) == 6
-        others = [c for c in cards if c != Scenario("default")]
+        assert cards.count(Scenario("arena")) == 6
+        others = [c for c in cards if c != Scenario("arena")]
         assert set(others[:3]) == set(others[3:]) == set(many)
 
     def test_maps_limit_the_deck(self) -> None:
-        scenarios = build_scenarios(ScenarioSpec(maps=["default"]), SERVER_MAPS)
-        assert scenarios == {"default": [Scenario("default")]}
-        assert set(deal(ScenarioDeck(scenarios, 0), 10)) == {Scenario("default")}
+        scenarios = build_scenarios(ScenarioSpec(maps=["arena"]), SERVER_MAPS)
+        assert scenarios == {"arena": [Scenario("arena")]}
+        assert set(deal(ScenarioDeck(scenarios, 0), 10)) == {Scenario("arena")}
 
     def test_scenario_from_info(self) -> None:
         scenario = Scenario("cavern")
@@ -74,8 +74,8 @@ class TestScenarioDeck:
             build_scenarios(ScenarioSpec(), [])
 
     def test_map_the_server_lacks_is_refused(self) -> None:
-        with pytest.raises(ValueError, match="scenarios.maps: default not among"):
-            build_scenarios(ScenarioSpec(maps=["default"]), ["cavern"])
+        with pytest.raises(ValueError, match="scenarios.maps: arena not among"):
+            build_scenarios(ScenarioSpec(maps=["arena"]), ["cavern"])
 
 
 class TestScenarioSpec:
@@ -83,7 +83,7 @@ class TestScenarioSpec:
         ("values", "field", "message"),
         [
             ({"maps": ["cavern"]}, "maps", "'cavern' is not a map"),
-            ({"maps": ["default", "default"]}, "maps", "listed more than once"),
+            ({"maps": ["arena", "arena"]}, "maps", "listed more than once"),
             ({"maps": []}, "maps", "at least 1 item"),
             ({"weather": "on"}, "weather", "Extra inputs are not permitted"),
         ],

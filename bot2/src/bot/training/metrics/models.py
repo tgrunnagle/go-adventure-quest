@@ -23,17 +23,6 @@ class EpisodeMetrics(BaseModel):
         kills: Number of kills during the episode
         deaths: Number of deaths during the episode
         win: Whether the episode resulted in a win
-        win_by_arrow: Whether it was won with an arrow
-        win_by_stomp: Whether it was won by landing on the opponent
-        loss_by_arrow: Whether it was lost to an arrow
-        loss_by_stomp: Whether it was lost to the opponent landing on the agent
-        loss_by_other: Whether it was lost to a death no opponent is credited
-            with
-        trade: Whether both players died in the same step
-        catches: Arrows the agent caught
-        shots: Arrows the agent shot
-        dashes: Dashes the agent started
-        arrow_pickups: Arrows the agent picked up
         damage: Damage the agent dealt, in the quest
         timestamp: When the episode completed
     """
@@ -46,18 +35,6 @@ class EpisodeMetrics(BaseModel):
     kills: int = Field(ge=0, default=0, description="Number of kills")
     deaths: int = Field(ge=0, default=0, description="Number of deaths")
     win: bool = Field(default=False, description="Whether episode was a win")
-    win_by_arrow: bool = Field(default=False, description="Whether an arrow won it")
-    win_by_stomp: bool = Field(default=False, description="Whether a stomp won it")
-    loss_by_arrow: bool = Field(default=False, description="Whether an arrow lost it")
-    loss_by_stomp: bool = Field(default=False, description="Whether a stomp lost it")
-    loss_by_other: bool = Field(
-        default=False, description="Whether a death nobody was credited with lost it"
-    )
-    trade: bool = Field(default=False, description="Whether both died in one step")
-    catches: int = Field(ge=0, default=0, description="Number of arrows caught")
-    shots: int = Field(ge=0, default=0, description="Number of arrows shot")
-    dashes: int = Field(ge=0, default=0, description="Number of dashes started")
-    arrow_pickups: int = Field(ge=0, default=0, description="Number of arrow pickups")
     damage: int = Field(ge=0, default=0, description="Damage dealt, in the quest")
     timestamp: datetime = Field(
         default_factory=datetime.now,

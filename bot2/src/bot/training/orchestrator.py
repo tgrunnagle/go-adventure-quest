@@ -27,10 +27,8 @@ from stable_baselines3.common.vec_env import VecEnv
 
 from bot.atomic_file import move_into_place
 from bot.config.ppo_config import model_hyperparameters
-from bot.game import QUEST
 from bot.game.quest import Quest
 from bot.game.quest.party import PARTY_SIZE
-from bot.game.termination import TerminationConfig
 from bot.gym.opponents import (
     OPPONENT_STAGES,
     Opponent,
@@ -42,7 +40,7 @@ from bot.gym.stepped_env import SteppedVecEnv
 from bot.training.metrics import EpisodeMetrics, MetricsLogger, TrainingStepMetrics
 from bot.training.opponent_pool import FrozenPolicies, fixed_model_opponent
 from bot.training.orchestrator_config import OrchestratorConfig
-from bot.training.policy_rollout import run_enemy_episodes, run_policy_episodes
+from bot.training.policy_rollout import run_policy_episodes
 from bot.training.registry import (
     ModelRegistry,
     OpponentEvaluation,
@@ -92,10 +90,8 @@ EnvFactory = Callable[[OrchestratorConfig, EnvSpec], VecEnv]
 def stepped_env_factory(config: OrchestratorConfig, spec: EnvSpec) -> VecEnv:
     """The default environment factory: stepped rooms on the game server.
 
-    Episodes are one-life: each ends at the first death on either side, or
-    as a draw at the step limit. Each environment has an opponent of its own,
-    seeded with the environment's seed. A quest run's rooms have a learning enemy and
-    a party (`quest_env`), and end when the enemy or the whole party is dead.
+    An episode ends as the game's match says, or as a draw at the step limit. A quest
+    run's rooms have a learning enemy and a party (`quest_env`).
     """
     prefix = "Training" if spec.role == "train" else "Evaluation"
     settings: dict[str, Any] = {
@@ -108,9 +104,10 @@ def stepped_env_factory(config: OrchestratorConfig, spec: EnvSpec) -> VecEnv:
         "reward_config": config.reward_config,
         "room_name_prefix": prefix,
     }
-    if config.game == QUEST:
+    game = config.adapter
+    if isinstance(game, Quest):
         return quest_env(
-            Quest(config.enemy_kinds),
+            game,
             spec.num_envs,
             config.game_server_url,
             opponent=spec.opponent,
@@ -119,8 +116,8 @@ def stepped_env_factory(config: OrchestratorConfig, spec: EnvSpec) -> VecEnv:
     return SteppedVecEnv(
         spec.num_envs,
         config.game_server_url,
-        termination_config=TerminationConfig.one_life(spec.max_episode_steps),
-        opponent=spec.model_opponent or make_opponent(spec.opponent, spec.seed),
+        game=game,
+        opponent=spec.model_opponent or make_opponent(spec.opponent),
         player_name=f"{prefix}Bot",
         **settings,
     )
@@ -375,7 +372,9 @@ class TrainingOrchestrator:
             return None
         if self.policies is None:
             raise RuntimeError("Must call setup() first")
-        return fixed_model_opponent(self.policies, opponent, self.config.ticks_per_step)
+        return fixed_model_opponent(
+            self.policies, opponent, self.config.adapter, self.config.ticks_per_step
+        )
 
     def load_checkpoint(self, checkpoint_path: str) -> list[str]:
         """Load a training checkpoint to resume training.
@@ -570,7 +569,6 @@ class TrainingOrchestrator:
         kills = int(episode.get("kills", 0))
         deaths = int(episode.get("deaths", 0))
         outcome = episode.get("outcome")
-        decided = (outcome, episode.get("cause"))
         self.completed_episodes += 1
         self._episode_rewards.append(reward)
         self._episode_lengths.append(length)
@@ -587,16 +585,6 @@ class TrainingOrchestrator:
                     kills=kills,
                     deaths=deaths,
                     win=outcome == "win",
-                    win_by_arrow=decided == ("win", "arrow"),
-                    win_by_stomp=decided == ("win", "stomp"),
-                    loss_by_arrow=decided == ("loss", "arrow"),
-                    loss_by_stomp=decided == ("loss", "stomp"),
-                    loss_by_other=decided == ("loss", "other"),
-                    trade=bool(episode.get("trade", False)),
-                    catches=int(episode.get("catches", 0)),
-                    shots=int(episode.get("shots", 0)),
-                    dashes=int(episode.get("dashes", 0)),
-                    arrow_pickups=int(episode.get("arrow_pickups", 0)),
                     damage=int(episode.get("damage", 0)),
                 )
             )
@@ -730,10 +718,9 @@ class TrainingOrchestrator:
     ) -> dict[str, Any]:
         """Play evaluation episodes against one opponent.
 
-        Plays `eval_episodes` one-life episodes on an evaluation environment
-        of its own, sampling actions from the policy as training does, and
-        reports wins, losses, draws, the win rate and its 95% Wilson
-        interval. Episodes end as training episodes do, capped at
+        Plays `eval_episodes` episodes on an evaluation environment of its own,
+        sampling actions from the policy as training does, and reports wins,
+        losses, draws, the win rate and its 95% Wilson interval. Episodes end as training episodes do, capped at
         max_eval_episode_steps. Each evaluation builds its own environment
         (new rooms, the same seeds) and closes it: the server removes a room
         left idle for 10 minutes, so a room kept between evaluations could
@@ -772,16 +759,9 @@ class TrainingOrchestrator:
             opponent,
         )
         try:
-            if self.config.game == QUEST:
-                result = run_enemy_episodes(
-                    self.model, eval_env, self.config.eval_episodes
-                )
-                play = result.enemy_play_counts()
-            else:
-                result = run_policy_episodes(
-                    self.model, eval_env, self.config.eval_episodes
-                )
-                play = result.play_counts()
+            result = run_policy_episodes(
+                self.model, eval_env, self.config.eval_episodes
+            )
         finally:
             eval_env.close()
         summary = result.summary()
@@ -800,7 +780,7 @@ class TrainingOrchestrator:
             "eval_avg_kills": summary["avg_kills"],
             "eval_avg_deaths": summary["avg_deaths"],
             "eval_kd_ratio": summary["kd_ratio"],
-            "eval_play": play,
+            "eval_play": result.play_counts(),
         }
         self._log_evaluation(metrics, tag)
         return metrics
@@ -874,6 +854,8 @@ class TrainingOrchestrator:
             raise RuntimeError("Components not initialized")
 
         eval_metrics = evaluations[0]
+        game = self.config.adapter
+        reward = self.config.reward_config
         training_duration = time.monotonic() - self._training_start_monotonic
 
         training_metrics = TrainingMetrics(
@@ -890,15 +872,13 @@ class TrainingOrchestrator:
             model=self.model,
             opponent_model_id=opponent_model_id,
             training_metrics=training_metrics,
-            hyperparameters={
-                **self._hyperparameters(),
-                "reward": asdict(self.config.reward_config),
-            },
+            hyperparameters=self._hyperparameters()
+            | ({} if reward is None else {"reward": asdict(reward)}),
             training_duration_seconds=training_duration,
             evaluations=[
                 OpponentEvaluation(
                     opponent=metrics["eval_opponent"],
-                    num_opponents=PARTY_SIZE if self.config.game == QUEST else 1,
+                    num_opponents=PARTY_SIZE if isinstance(game, Quest) else 1,
                     episodes=metrics["eval_episodes"],
                     wins=metrics["eval_wins"],
                     losses=metrics["eval_losses"],
@@ -912,11 +892,7 @@ class TrainingOrchestrator:
             ],
             decision_ticks=self.config.decision_ticks,
             game=self.config.game,
-            enemy_kinds=(
-                list(Quest(self.config.enemy_kinds).enemy_kinds)
-                if self.config.game == QUEST
-                else None
-            ),
+            enemy_kinds=list(game.enemy_kinds) if isinstance(game, Quest) else None,
         )
         logger.info("Model registered as: %s", model_id)
         return self.registry.get_metadata(model_id)

@@ -12,7 +12,7 @@ import (
 func (lt *limitsTest) addBotAs(client string, created CreateGameHTTPResponse) *httptest.ResponseRecorder {
 	lt.t.Helper()
 	return doJSON(lt.t, lt.http.Config.Handler.ServeHTTP, http.MethodPost, "/api/rooms/"+created.RoomID+"/bots",
-		AddBotRequest{BotType: "rule_based"}, map[string]string{"X-Forwarded-For": client, "X-Player-Token": created.PlayerToken})
+		AddBotRequest{BotType: "neural_network"}, map[string]string{"X-Forwarded-For": client, "X-Player-Token": created.PlayerToken})
 }
 
 // Not parallel: it sets BOT_SERVICE_URL.
@@ -54,7 +54,7 @@ func TestHandleAddBot_Refused_PassesReason(t *testing.T) {
 			before := makeInactive(st.server, room)
 
 			rr := doJSON(t, st.server.HandleAddBot, http.MethodPost, "/api/rooms/"+created.RoomID+"/bots",
-				AddBotRequest{BotType: "rule_based"}, map[string]string{"X-Player-Token": created.PlayerToken})
+				AddBotRequest{BotType: "neural_network"}, map[string]string{"X-Player-Token": created.PlayerToken})
 			assertRefused(t, rr, tt.wantStatus, tt.wantError)
 			if got := rr.Header().Get("Retry-After"); got != tt.retryAfter {
 				t.Errorf("Retry-After is %q, want %q", got, tt.retryAfter)
@@ -79,7 +79,7 @@ func TestHandleAddBot_AddAndRemove_AreActivity(t *testing.T) {
 	token := map[string]string{"X-Player-Token": created.PlayerToken}
 
 	before := makeInactive(st.server, room)
-	assertStatus(t, doJSON(t, st.server.HandleAddBot, http.MethodPost, "/api/rooms/"+room.ID+"/bots", AddBotRequest{BotType: "rule_based"}, token), http.StatusOK)
+	assertStatus(t, doJSON(t, st.server.HandleAddBot, http.MethodPost, "/api/rooms/"+room.ID+"/bots", AddBotRequest{BotType: "neural_network"}, token), http.StatusOK)
 	if !lastActivityOf(st.server, room).After(before) {
 		t.Error("adding a bot is no activity of the room")
 	}
@@ -148,7 +148,7 @@ func TestHandleAddBot_NoProxies_SendsNoClient(t *testing.T) {
 			st := newSIEMTest(t, opts...)
 			created, _ := st.create(freePlayRequest)
 			rr := doJSON(t, st.server.HandleAddBot, http.MethodPost, "/api/rooms/"+created.RoomID+"/bots",
-				AddBotRequest{BotType: "rule_based"}, map[string]string{"X-Player-Token": created.PlayerToken, "X-Forwarded-For": firstClient})
+				AddBotRequest{BotType: "neural_network"}, map[string]string{"X-Player-Token": created.PlayerToken, "X-Forwarded-For": firstClient})
 			assertStatus(t, rr, http.StatusOK)
 		})
 	}

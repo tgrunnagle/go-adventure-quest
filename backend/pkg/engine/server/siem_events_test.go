@@ -118,7 +118,7 @@ type siemTest struct {
 func newSIEMTest(t *testing.T, opts ...ServerOption) *siemTest {
 	t.Helper()
 	recorder := &siemRecorder{}
-	s := NewServer(game.Archery{}, append([]ServerOption{WithTrainingStepAPI(true), WithLoggerProvider(recorder.provider())}, opts...)...)
+	s := NewServer(botArchery{}, append([]ServerOption{WithTrainingStepAPI(true), WithLoggerProvider(recorder.provider())}, opts...)...)
 	mux := http.NewServeMux()
 	s.RegisterRoutes(mux)
 	httpServer := httptest.NewServer(mux)

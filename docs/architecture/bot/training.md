@@ -1,14 +1,29 @@
 # Training orchestration, self-play and opponents
 
-> **Covers**: The training orchestrator and its configuration, network kinds, self-play and the
-> opponent pool, opponents and curricula.
+> **Covers**: The training orchestrator and its configuration, self-play and the opponent pool,
+> opponents and curricula.
 >
 > **Code**: [`bot2/src/bot/training/`](../../../bot2/src/bot/training/),
 > [`bot2/src/bot/gym/`](../../../bot2/src/bot/gym/)
 >
-> **Related**: [Gym environment and reward](gym.md), [Lineup trainer](lineups.md),
-> [Model registry and metrics](registry.md), [Evaluation and champion
-> pipeline](evaluation-and-champions.md), [CLI and configuration](cli-and-config.md)
+> **Related**: [Gym environment](gym.md), [Training enemies of the quest](quest-training.md),
+> [Model registry and metrics](registry.md), [Evaluation](evaluation.md),
+> [CLI and configuration](cli-and-config.md)
+
+## Games with a player as the learner
+
+A learner is a player that joined the room, with opponents like itself, or an actor that the map brings.
+The adapter says which: one of the second kind implements `DrawsLearner`
+([adapter.py](../../../bot2/src/bot/adapter.py)).
+
+Self-play, model opponents, curricula and the bot players of the
+[Bot Service](bots-and-service.md#bot-service-service) put a model on the seat of a player, so they need a
+game of the first kind. **They have no game for now**: the quest's learner is an enemy. Each asks the adapter
+(`require_player_learner()`), not for a game by its name, and refuses the quest with that reason before a room
+is created. The unit tests run them on the [toy game](../../../bot2/tests/unit/toy_game.py), the smallest
+game whose learner is a player, and a game that has one can use them as they are.
+
+The rest of this file is for every game, unless it says that it is about these tools.
 
 ## Training Orchestration (`training/`)
 
@@ -33,11 +48,9 @@ metrics logger and the registry. `train()` is a coroutine, so its CLI callers aw
 `PPO.learn` synchronously: training blocks the event loop until it ends, and nothing else runs on
 that loop. Logging, checkpoints and evaluation run as an SB3 callback:
 
-- **Episodes**: each completed episode's `infos[i]["episode"]` (return, length, kills, deaths,
-  outcome, cause, trade, catches, shots, dashes and arrow pickups; for the quest also damage) is logged once to
-  `MetricsLogger` as `EpisodeMetrics`, with `win` true for a `win` outcome and one of
-  `win_by_arrow`, `win_by_stomp`, `loss_by_arrow`, `loss_by_stomp` and `loss_by_other` true unless
-  it was a draw or a free-for-all won without a kill. Nothing is written per env step.
+- **Episodes**: each completed episode's `infos[i]["episode"]` (return, length, kills, deaths, damage and
+  outcome) is logged once to `MetricsLogger` as `EpisodeMetrics`, with `win` true for a `win` outcome.
+  Nothing is written per env step.
 - **Updates**: PPO's update metrics (policy loss, value loss, entropy, approximate KL, clip
   fraction, learning rate) are read from SB3's logger once per update and logged as
   `TrainingStepMetrics`.
@@ -48,16 +61,15 @@ that loop. Logging, checkpoints and evaluation run as an SB3 callback:
   `eval/*`; `perf/fps` is logged at the update count.
 - **Checkpoints**: every `checkpoint_interval` steps, `PPO.save` writes `checkpoint_<steps>.zip` in
   `checkpoint_dir`, renamed into place once whole. Relative metrics directories are inside it too.
-- **Evaluation**: every `eval_interval` steps, `eval_episodes` (default 100) one-life episodes
-  against the configured stage or `opponent_model_id`'s model, or against `rule_based` when training
-  on `rule_based_varied` or by self-play, sampling actions from the policy (`deterministic=False`)
-  as in training. Each evaluation builds its own environment (`min(num_envs, eval_episodes)` rooms,
-  seeded from `seed + 1`) and closes it, so the training rooms are neither stepped nor reset. The
-  episodes are shared evenly between the evaluation rooms, each room counting its first ones to end,
-  so short episodes do not crowd out draws. It reports wins, losses, draws, the win rate and its 95%
-  Wilson interval (`wilson_interval()` in `policy_rollout.py`), and the play counts (see
-  [Evaluation](evaluation-and-champions.md#evaluation-trainingpolicy_rolloutpy)) in an `evaluation`
-  callback event, a log line and one `eval/*` record in the metrics files at the step it measured.
+- **Evaluation**: every `eval_interval` steps, `eval_episodes` (default 100) episodes against the run's
+  opponent: the party for the quest, the configured stage or `opponent_model_id`'s model otherwise, and
+  `stationary` for self-play. Actions are sampled from the policy (`deterministic=False`) as in training. Each
+  evaluation builds its own environment (`min(num_envs, eval_episodes)` rooms, seeded from `seed + 1`) and
+  closes it, so the training rooms are neither stepped nor reset. The episodes are shared evenly between the
+  evaluation rooms, each room counting its first ones to end, so short episodes do not crowd out long ones. It
+  reports wins, losses, draws, the win rate and its 95% Wilson interval, and the play counts (see
+  [Evaluation](evaluation.md)) in an `evaluation` callback event, a log line and one `eval/*` record in the
+  metrics files at the step it measured.
 
 **Starting weights.** A new run's learner is a new network or, with `init_model_id`, a copy of a
 registry model's weights, whatever the opponent. Only the weights are copied: the optimiser and the
@@ -68,7 +80,7 @@ keeps its checkpoint's weights and never loads that model again, so it may have 
 `bot train resume` loads a checkpoint with `PPO.load` and continues to `total_timesteps` with the
 step count preserved. `--opponent`, `--timesteps` and `--server`, and with `--checkpoint` only,
 `--config`, `--registry` and `--checkpoint-dir`, change what it continues with, such as
-moving a stationary-stage model on to `rule_based`. `--run-id` continues the run in its own recorded
+moving a model on from a party that stands still to `scripted_hero`. `--run-id` continues the run in its own recorded
 checkpoint directory and registry; `--checkpoint` starts a new [run](cli-and-config.md#cli-cli),
 with a run directory of its own. The seed is the configuration's (random if unset), not the
 checkpoint's, for the rooms, the opponent and PPO. The checkpoint's PPO hyperparameters are kept,
@@ -76,9 +88,9 @@ apart from the device: when a `--config` file's `ppo_config` differs, the CLI wa
 fields, and the registered metadata records the values the model trained with. A checkpoint already
 at `total_timesteps` has nothing to train and is refused, except on a plain `--run-id` resume, which
 evaluates and registers a run whose final evaluation failed. A resumed run records its new
-checkpoints, so it can be resumed again. A run or curriculum recorded with the settings of the removed
-`arrow_pickup_reward` resumes without them if that reward was 0 (`OrchestratorConfig.from_record`), and
-is refused, saying why, if it was not. A file that is not an SB3 archive (such as a checkpoint
+checkpoints, so it can be resumed again. A record can be older than the code: settings that no longer exist
+are left out with a warning (`OrchestratorConfig.from_record`), and a record that names no game is of the
+[removed one](../../provenance.md#the-archery-in-bot2) and is refused. A file that is not an SB3 archive (such as a checkpoint
 written by the in-repo PPO this replaced) is refused with an error saying it predates the SB3
 format. When training stops on an error, an environment error included, the orchestrator saves a
 checkpoint, logs the error once and re-raises it, and the CLI exits non-zero. **Only a run that
@@ -89,8 +101,8 @@ whose generation the run's record then names, except in self-play, which registe
 (see [Self-Play](#self-play-trainingself_playpy)). The registered model's `TrainingMetrics.win_rate` is the final
 evaluation's, `total_episodes` counts the training episodes completed, and
 `ModelMetadata.evaluations` holds the final evaluation (the opponent evaluated against, episodes,
-wins, losses, draws, win rate, interval and play counts). Its `hyperparameters` hold PPO's and, under
-`reward`, the settings of the rooms' `RewardConfig`.
+wins, losses, draws, win rate, interval and play counts). Its `hyperparameters` hold PPO's and, for the
+quest, the settings of the reward under `reward`.
 
 ### Configuration (`training/orchestrator_config.py`)
 
@@ -116,55 +128,18 @@ defaults, at any `decision_steps`); the stepped environment also reads `game_con
 refused naming the field when they break a rule), for training and every
 evaluation, and `disable_respawn_timer`. `to_dict` leaves the room settings at their defaults out. A
 config that sets `tick_multiplier` or `max_kills` (not fields of `TrainingGameConfig`) is
-rejected. `opponent` is the stage trained against (`stationary`, `rule_based` or
-`rule_based_varied`) or `self_play`; see Opponents for the stage each is evaluated against.
-`opponent_model_id` names one registry model to train against instead, and cannot be combined with
-`self_play`. `game: quest` trains enemies of the quest, of the kinds in `enemy_kinds`, with opponents of its
-own: see [Training enemies of the quest](quest-training.md). `checkpoint_dir` is unset by default: the CLI then keeps checkpoints in the run
+rejected. `game` is the game trained for, `quest` by default. A game that has been removed is refused with an
+error that names it. `opponent` is who the learner trains against. For the quest it is the party, `scripted_hero` or
+`stationary` (the default), and `enemy_kinds` lists the kinds of enemies that learn: see
+[Training enemies of the quest](quest-training.md). In a game whose learner is a player, it is the stage
+`stationary` or `self_play`, and `opponent_model_id` names one registry model to train against instead, which
+cannot be combined with `self_play`. `checkpoint_dir` is unset by default: the CLI then keeps checkpoints in the run
 directory, and an orchestrator built without the CLI uses `./checkpoints`
 (`resolved_checkpoint_dir`). `init_model_id` names the registry model whose weights a new run starts
 from, with any opponent (unset: a new network; see [Main
 Orchestrator](#main-orchestrator-trainingorchestratorpy)). `snapshot_interval` (default 500,000) and
-`opponent_sampling` (`latest` 0.5, `earlier` 0.3, `rule_based` 0.2, which must sum to 1) apply to
+`opponent_sampling` (`latest` 0.5, `earlier` 0.3, `stationary` 0.2, which must sum to 1) apply to
 self-play.
-
-### Network kinds (`slot_network.py`)
-
-| Reference | Description |
-|-----------|-------------|
-| [ppo_config.py](../../../bot2/src/bot/config/ppo_config.py) | `NetworkConfig` - `kind`, `hidden_sizes`, `activation` |
-| [slot_network.py](../../../bot2/src/bot/slot_network.py) | `SlotExtractor` - The slot network's encoders, an SB3 features extractor |
-| [numpy_policy.py](../../../bot2/src/bot/training/lineups/numpy_policy.py) | `NumpyPolicy` - Both kinds in numpy, for [lineup workers](lineups.md#lineup-trainer-traininglineups) |
-
-`network.kind` says what the actor and the critic, which share no weights, are made of:
-
-- **`mlp`** (the default, and what a config or model without a `kind` is): the hidden layers of
-  `hidden_sizes` read the whole observation.
-- **`slots`**, the **slot network**: the hidden layers read the output of encoders. Each slot goes
-  through its kind's encoder (players, arrows; two ReLU layers of 64), whose output is
-  multiplied by the slot's `present`, so an empty slot adds nothing. The three players' encodings are
-  kept in order, the two nearest arrows' too, and all eight arrows' are summed.
-  The map patch goes through 3 × 3 convolutions of 16 and 32 channels without padding, the second
-  with stride 2, then a layer of 128. The own features join them unencoded. The activation is ReLU
-  throughout: any other, the default `tanh` included, is refused.
-
-`SlotExtractor` is built for the observation of `EgocentricObservationConfig()` and splits it with
-its `sections()`. A model saved with it needs the module to load
-([model formats](registry.md#model-registry-trainingregistry)), and `numpy_policy.py` repeats its
-forward pass, so the two change together.
-
-`config/mechanics.yaml` trains a `slots` network of 256 × 2 with relu, the kind that did best
-against the rule-based bot in the comparison below. `config/pipeline.yaml` trains an `mlp` of 256 ×
-2 with tanh, because no candidate met the rule for replacing it: win more one-life matches than it
-loses in every pairing of its models with the 256 × 2 ones, after equal runs of
-`config/network_base.yaml` (three seeds a network, 20 million decisions each). Slots was ahead in 5
-of the 9 pairings (50.3% of the decisive matches) and 512 × 2 with tanh in 6 (50.8%). Both did
-better in matches to 5 kills, about 55%, and slots did best against the rule-based bot. By the same
-rule, a `gamma` of 0.998 (ahead in 7 of 9) and a learning rate starting at 1.5e-4 (ahead in none)
-did not replace the 0.995 and 3e-4 of that spec (`mechanics.yaml` uses 0.998, as it decides three
-times as often). The results and training curves are in [the source of this
-copy](../../provenance.md#network-comparison). The runs were made there, with items in the game, so
-their models read another observation and do not load here.
 
 ### Self-Play (`training/self_play.py`)
 
@@ -178,28 +153,27 @@ their models read another observation and do not load here.
 - **Snapshot**: a frozen copy of the learner's weights, registered in the model registry.
 - **Generation**: the registry's number for a model, assigned in order of registration. It is not a
   separate training run.
-- **Opponent pool**: every model in the run's registry, plus the rule-based bot. An episode's
+- **Opponent pool**: every model in the run's registry, plus the stationary opponent. An episode's
   opponent is drawn from it.
 
 **Snapshots.** The learner's weights change only at update boundaries, so a snapshot is taken at the
 first update boundary at or after each multiple of `snapshot_interval` env steps. Every snapshot is
 registered, whatever its strength. Before it is registered it plays `eval_episodes` episodes against
-`rule_based`, and as many against the pool's latest model if there is one. Both results go in the
+`stationary`, and as many against the pool's latest model if there is one. Both results go in the
 metadata's `evaluations` (the second under that model's ID) and in the metrics files, as
-`snapshot/vs_rule_based/*` and `snapshot/vs_previous/*`. `TrainingMetrics`, K/D ratio included,
-comes from the `rule_based` evaluation, so it compares across generations. `opponent_model_id`
+`snapshot/vs_stationary/*` and `snapshot/vs_previous/*`. `TrainingMetrics`, K/D ratio included,
+comes from the `stationary` evaluation, so it compares across generations. `opponent_model_id`
 records the pool's latest model when the snapshot was taken.
 
-**The pool is the registry.** It holds every SB3 model of the archery whose observation size and `action_dims`
+**The pool is the registry.** It holds every SB3 model of the run's game whose observation size and `action_dims`
 match the learner's, and whose `decision_ticks` is a multiple of the run's `ticks_per_step`, so that
 it can play at its own interval; a model left out is logged once. Each drawn model plays at its own
 interval (see [Model opponent](#opponents)); a snapshot plays at the run's,
 `ticks_per_step × decision_steps`. Nothing else records membership, so a self-play run needs a
 registry directory of its own: unrelated models of the same architecture would be drawn too. At the
 start of an env's episode its opponent is the latest model with probability 0.5, a uniformly random
-earlier model with 0.3, and the rule-based bot, with settings drawn as in the varied stage, with 0.2
-(`opponent_sampling`). With an empty pool it is always the rule-based bot, and with one model the
-earlier share goes to that model. A draw depends only on the seed, the env index, the episode number
+earlier model with 0.3, and the stationary opponent with 0.2 (`opponent_sampling`). With an empty pool it is
+always the stationary opponent, and with one model the earlier share goes to that model. A draw depends only on the seed, the env index, the episode number
 and the pool. If the pool's models were trained at different commits, the run warns once at startup
 and names them: the game's physics may have changed between them without changing the observation
 size. None is refused, and a model whose commit is unknown does not count as different. Only the
@@ -232,13 +206,12 @@ million steps at the default interval.
 
 | Reference | Description |
 |-----------|-------------|
-| [opponents.py](../../../bot2/src/bot/gym/opponents.py) | `Opponent` Protocol; `DeathListener` Protocol, an opponent told which of its players died in a step ([why](termination.md#termination-gameterminationpy)); `unknown_opponent_message()` |
+| [opponents.py](../../../bot2/src/bot/gym/opponents.py) | `Opponent` Protocol; `DeathListener` Protocol, an opponent told which of its players died in a step ([why](gym.md#stepped-vector-environment-gymstepped_envpy)); `unknown_opponent_message()` |
 | [opponents.py](../../../bot2/src/bot/gym/opponents.py) | `StationaryOpponent`, `stationary_opponent` |
-| [opponents.py](../../../bot2/src/bot/gym/opponents.py) | `RuleBasedOpponent` - One `RuleBasedBot` per env |
-| [opponents.py](../../../bot2/src/bot/gym/opponents.py) | `VariedRuleBasedOpponent` - The same, with settings drawn per episode |
-| [opponents.py](../../../bot2/src/bot/gym/opponents.py) | `make_opponent(stage, seed)` |
+| [opponents.py](../../../bot2/src/bot/gym/opponents.py) | `make_opponent(stage)` |
 | [opponents.py](../../../bot2/src/bot/gym/opponents.py) | `evaluation_stage(opponent)` - The stage a training run is evaluated against |
 | [model_opponent.py](../../../bot2/src/bot/gym/model_opponent.py) | `ModelOpponent` - Registry models as the opponent, one per episode |
+| [party.py](../../../bot2/src/bot/game/quest/party.py) | `ScriptedHeroOpponent` - A hero of the [quest's party](quest-training.md#the-party) |
 
 The opponent is passed to `SteppedVecEnv`. It is a callable from the batch of game states, each
 room's opponent player ID and each room's sim time (ms) to one list of events per room, and it has
@@ -247,42 +220,14 @@ env on `reset()`). Its events go in the same step request as the agent's, so the
 makes one request per server step. It is called on every server step, also between the agent's
 decisions.
 
-A **stage** is the opponent the agent currently trains against, chosen with
-`OrchestratorConfig.opponent` (and `--opponent` on `bot train start`, `bot train resume` and
-`bot model evaluate`):
+A **stage** is an opponent that no model plays, chosen with `OrchestratorConfig.opponent` (and `--opponent`
+on `bot train start`, `bot train resume` and `bot model evaluate`). There is one for every game,
+`stationary`, the default, which sends nothing: the opponent stands where it spawns. The quest adds
+`scripted_hero` for its party. A run is evaluated against the stage it trains on, and a self-play run against
+`stationary` (`evaluation_stage()`), because a win rate against drawn opponents would move with the draws.
 
-- `stationary` (default): sends nothing; the opponent stands where it spawns.
-- `rule_based`: `RuleBasedOpponent` runs one `RuleBasedBot` per env, with the reference config,
-  decides at the room's sim time (`RuleBasedBot.decide(now_sec)`), and forwards the bot's events
-  unfiltered, as the live runner does. An env's bot is replaced when its episode ends.
-- `rule_based_varied`, the **varied stage**: the rule-based bot with its three settings drawn per
-  episode (`VariedRuleBasedOpponent`), so that an agent cannot learn one bot's habits. It always
-  dodges. Each setting is uniform over its range, a constant in `opponents.py`:
-
-  | Setting | Range |
-  |---|---|
-  | `min_charge_sec` (minimum charge) | 0.1 to 0.8 |
-  | `aim_error_deg` (aim error) | 0 to 12 |
-  | `standoff_px` (standoff) | 60 to 280, inside the 400 px a full-charge arrow covers level in the bot's 0.5 s flight limit |
-
-  An episode's settings and its bot's aim error come from a generator seeded with `make_opponent`'s
-  seed, the env index and the episode number, so they do not depend on the order in which envs end.
-  The orchestrator and `bot model evaluate` pass the seed they give the environment; without one the
-  draws are random. A resumed run counts episodes from 0 again, so with the same configured seed it
-  meets its first bots again, as it does its first room seeds.
-
-A run trained on the varied stage or by self-play is evaluated against `rule_based`
-(`evaluation_stage()`), because a win rate against drawn opponents would move with the draws. The
-other stages are evaluated against themselves.
-
-Win rates against `rule_based` recorded before the bot aimed ballistically and wrapped around edges
-(#168) cannot be compared with later ones: the earlier bot never killed a player who stood still on
-the default map. Neither can win rates recorded before the 0.8 s full charge and the 15 to 40 m/s
-launch speed (#262), or before the bot dodged arrows (#225). Nothing in the metadata marks the first
-two. Models trained before #225 no longer load, since their observation size and action dims differ.
-
-A single run keeps its opponent: the stage is switched by config, not by progress. A curriculum
-advances by itself:
+A single run keeps its opponent: it is switched by config, not by progress. A curriculum, for a game whose
+learner is a player, advances by itself:
 
 - **Curriculum**: an ordered list of curriculum steps, trained one after another, each starting from
   the last one's model.
@@ -296,12 +241,13 @@ advances by itself:
 `train curriculum` trains one from a file; see [Curricula](cli-and-config.md#cli-cli).
 
 **Model opponent.** `ModelOpponent` plays the opponent player with frozen policies from the
-registry. Each env's episode has one model, chosen when the episode starts, or the rule-based bot.
+registry. Each env's episode has one model, chosen when the episode starts, or nobody, whose player stands
+still.
 Each model plays at its own decision interval, its metadata's `decision_ticks`
 (`FrozenPolicies.decision_ticks`): it decides for a room when the sim time since the room's episode
 began is a multiple of 20 × `decision_ticks` ms, and sends nothing for that room otherwise. A
 12-tick model in rooms of 4 ticks per step decides on server steps 1, 4, 7 and so on of each
-episode. The rule-based bot decides every server step. On a step where models decide it:
+episode. On a step where models decide it:
 
 1. builds the opponent player's observation for each env a model decides in, with the builder the
    agent uses, so the model sees the game from its own player's side;
@@ -310,13 +256,10 @@ episode. The rule-based bot decides every server step. On a step where models de
 
 Its policies are loaded once (`FrozenPolicies`), kept on the training device, and take no part in
 the PPO update. A model whose `decision_ticks` is not a multiple of the rooms' `ticks_per_step`
-cannot play at its own interval there: one named as a fixed opponent (`opponent_model_id`, a lineup
-seat or extra evaluation, `bot model evaluate --opponent`) is refused at setup, before any room is
-made, with a message naming the model and both values (`DecisionIntervalError` from
-`fixed_model_opponent`, `LineupSpecError` from `check_spec`), and `OpponentPool` leaves such a model
+cannot play at its own interval there: one named as a fixed opponent (`opponent_model_id`,
+`bot model evaluate --opponent`) is refused at setup, before any room is made, with a message naming the
+model and both values (`DecisionIntervalError` from `fixed_model_opponent`), and `OpponentPool` leaves such a model
 out, with one log line per model. Two settings use it: `opponent_model_id` plays one registry model
 in every episode, in place of the stage, and the run is evaluated against that model;
 `opponent: self_play` draws from the opponent pool (see
 [Self-Play](#self-play-trainingself_playpy)).
-
----

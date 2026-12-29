@@ -25,5 +25,6 @@
     "critic_hidden": 8
   },
   "checkpoint_path": "models/ppo_gen_000/model.pt",
-  "notes": null
+  "notes": null,
+  "game": "quest"
 }

@@ -1,10 +1,9 @@
 """The opponent pool: which registry model, if any, plays an episode.
 
-The pool is the registry: every SB3 model in it whose observation size and
-action dims match the learner's (all are of the archery, the one game with
-self-play), and whose decision interval is a whole number
-of the run's server steps. Nothing else records membership, so a self-play run
-uses a registry directory of its own.
+The pool is the registry: every SB3 model in it of the run's game whose observation size
+and action dims match the learner's, and whose decision interval is a whole number of the
+run's server steps. Nothing else records membership, so a self-play run uses a registry
+directory of its own.
 """
 
 from __future__ import annotations
@@ -15,9 +14,10 @@ import numpy as np
 import torch
 from stable_baselines3.common.policies import BasePolicy
 
-from bot.game import ARCHERY, GAME, GameName
+from bot.adapter import GameAdapter
+from bot.game import GameName
 from bot.gym.model_opponent import ModelOpponent
-from bot.gym.opponents import seed_or_random
+from bot.gym.opponents import STATIONARY, seed_or_random
 from bot.models import DEFAULT_TICKS_PER_STEP
 from bot.training.orchestrator_config import OpponentSampling
 from bot.training.registry import ModelFormat, ModelMetadata, ModelRegistry
@@ -25,8 +25,8 @@ from bot.training.registry import ModelFormat, ModelMetadata, ModelRegistry
 logger = logging.getLogger(__name__)
 
 _DRAW_STREAM = 1
-"""Keeps the pool's draws apart from `VariedRuleBasedOpponent`'s, which are
-seeded with the same seed, env index and episode number."""
+"""Keeps the pool's draws apart from others that are seeded with the same seed, env index
+and episode number."""
 
 
 class DecisionIntervalError(ValueError):
@@ -56,7 +56,7 @@ class FrozenPolicies:
         self,
         registry: ModelRegistry,
         device: torch.device | str,
-        game: GameName = ARCHERY,
+        game: GameName,
     ) -> None:
         self._game = game
         self._registry = registry
@@ -95,6 +95,7 @@ class FrozenPolicies:
 def fixed_model_opponent(
     policies: FrozenPolicies,
     model_id: str,
+    game: GameAdapter,
     ticks_per_step: int = DEFAULT_TICKS_PER_STEP,
 ) -> ModelOpponent:
     """One registry model as the opponent of every episode, at its own interval.
@@ -105,6 +106,7 @@ def fixed_model_opponent(
     Args:
         policies: The registry's frozen policies
         model_id: The model
+        game: The game it plays
         ticks_per_step: The rooms' ticks per server step
 
     Raises:
@@ -118,23 +120,23 @@ def fixed_model_opponent(
     return ModelOpponent(
         policies,
         lambda env_index, episode: model_id,
+        game,
         decision_ticks=policies.decision_ticks,
     )
 
 
-def _matches_learner(metadata: ModelMetadata) -> bool:
-    """Whether a model has the observation and controls every learner of the archery
-    has."""
+def _matches_learner(metadata: ModelMetadata, game: GameAdapter) -> bool:
+    """Whether a model has the observation and controls every learner of the game has."""
     architecture = metadata.architecture
     return (
         metadata.format == ModelFormat.SB3
-        and architecture.observation_size == GAME.observation_size
-        and architecture.action_dims == list(GAME.action_dims)
+        and architecture.observation_size == game.observation_size
+        and architecture.action_dims == list(game.action_dims)
     )
 
 
 class OpponentPool:
-    """Draws each episode's opponent from the registry and the rule-based bot.
+    """Draws each episode's opponent from the registry, or one that stands still.
 
     Attributes:
         model_ids: The models in the pool, by generation
@@ -143,6 +145,7 @@ class OpponentPool:
     def __init__(
         self,
         registry: ModelRegistry,
+        game: GameAdapter,
         sampling: OpponentSampling | None = None,
         seed: int | None = None,
         ticks_per_step: int = DEFAULT_TICKS_PER_STEP,
@@ -153,12 +156,14 @@ class OpponentPool:
 
         Args:
             registry: The registry whose models are the pool
+            game: The game the run trains for
             sampling: Share of the episodes each kind of opponent plays
             seed: Seed of the draws (random if None)
             ticks_per_step: The run's ticks per server step; a model whose
                 decision interval is not a multiple of it is left out
         """
         self._registry = registry
+        self._game = game
         self._ticks_per_step = ticks_per_step
         self._sampling = sampling or OpponentSampling()
         self._seed = seed_or_random(seed)
@@ -189,9 +194,12 @@ class OpponentPool:
 
     def _reason_left_out(self, metadata: ModelMetadata) -> str | None:
         """Why a model cannot be in the pool, or None if it can."""
-        if metadata.game != ARCHERY:
-            return f"it is of game: {metadata.game}, and the pool of game: {ARCHERY}"
-        if not _matches_learner(metadata):
+        if metadata.game != self._game.name:
+            return (
+                f"it is of game: {metadata.game}, and the pool of game: "
+                f"{self._game.name}"
+            )
+        if not _matches_learner(metadata, self._game):
             return "its architecture does not match the learner's"
         if not fits_step(metadata.decision_ticks, self._ticks_per_step):
             return (
@@ -219,24 +227,23 @@ class OpponentPool:
                 "; ".join(f"{', '.join(ids)} at {c[:12]}" for c, ids in models.items()),
             )
 
-    def draw(self, env_index: int, episode: int) -> str | None:
+    def draw(self, env_index: int, episode: int) -> str:
         """The opponent of one env's episode.
 
         The draw depends only on the seed, the env index, the episode number
         and the models in the pool.
 
         Returns:
-            A model ID, or None for the rule-based bot. An empty pool always
-            gives None, and a pool of one model gives it the earlier models'
-            share too
+            A model ID, or `stationary`. An empty pool always gives the latter, and a
+            pool of one model gives it the earlier models' share too
         """
         if not self.model_ids:
-            return None
+            return STATIONARY
         rng = np.random.default_rng([self._seed, env_index, episode, _DRAW_STREAM])
         share = rng.random()
-        if share < self._sampling.rule_based:
-            return None
+        if share < self._sampling.stationary:
+            return STATIONARY
         earlier = self.model_ids[:-1]
-        if not earlier or share < self._sampling.rule_based + self._sampling.latest:
+        if not earlier or share < self._sampling.stationary + self._sampling.latest:
             return self.model_ids[-1]
         return earlier[int(rng.integers(len(earlier)))]

@@ -8,8 +8,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from bot.game.controls import CONTROL_DIMS, Controls, Move
-from bot.gym import SteppedVecEnv, TerminationConfig
+from bot.gym import SteppedVecEnv
 from bot.training.opponent_pool import (
     DecisionIntervalError,
     FrozenPolicies,
@@ -27,6 +26,7 @@ from tests.unit.fake_training_server import FakeTrainingServer
 from tests.unit.fixed_spaces_env import OLD_SPACES, FixedSpacesEnv
 from tests.unit.native_registry_entry import add_native_entry
 from tests.unit.registry_models import add_sb3_model
+from tests.unit.toy_game import HOP, IDLE, TOY, ToyEnd, ToyGame, actions
 
 ENVS = 10
 EPISODES = 1000
@@ -37,7 +37,7 @@ def registry(tmp_path: Path) -> ModelRegistry:
     return ModelRegistry(tmp_path / "registry")
 
 
-def draw_all(pool: OpponentPool) -> Counter[str | None]:
+def draw_all(pool: OpponentPool) -> Counter[str]:
     """Draws of 10,000 episode starts."""
     return Counter(pool.draw(i, n) for i in range(ENVS) for n in range(EPISODES))
 
@@ -54,32 +54,38 @@ class TestOpponentPool:
     """Who plays each episode, and which registry models can."""
 
     def test_sampling_proportions(self, registry: ModelRegistry) -> None:
-        """AC2.2: 50% latest, 30% earlier, 20% rule-based, within 2 points."""
+        """AC2.2: 50% latest, 30% earlier, 20% stationary, within 2 points."""
         ids = [add_sb3_model(registry) for _ in range(4)]
-        draws = draw_all(OpponentPool(registry, seed=0))
+        draws = draw_all(OpponentPool(registry, ToyGame(), seed=0))
         assert draws[ids[-1]] / 10_000 == pytest.approx(0.5, abs=0.02)
         assert sum(draws[i] for i in ids[:-1]) / 10_000 == pytest.approx(0.3, abs=0.02)
-        assert draws[None] / 10_000 == pytest.approx(0.2, abs=0.02)
+        assert draws["stationary"] / 10_000 == pytest.approx(0.2, abs=0.02)
         # The earlier models share their part evenly.
         assert all(draws[i] / 10_000 == pytest.approx(0.1, abs=0.02) for i in ids[:-1])
 
     def test_weights_are_config(self, registry: ModelRegistry) -> None:
         ids = [add_sb3_model(registry) for _ in range(2)]
-        sampling = OpponentSampling(latest=0.0, earlier=1.0, rule_based=0.0)
-        assert draw_all(OpponentPool(registry, sampling, seed=0)) == {ids[0]: 10_000}
+        sampling = OpponentSampling(latest=0.0, earlier=1.0, stationary=0.0)
+        assert draw_all(OpponentPool(registry, ToyGame(), sampling, seed=0)) == {
+            ids[0]: 10_000
+        }
 
     def test_small_pool_fallbacks(self, registry: ModelRegistry) -> None:
-        """AC2.3: rule-based only when empty; one model takes both shares."""
-        assert draw_all(OpponentPool(registry, seed=0)) == {None: 10_000}
+        """AC2.3: stationary only when empty; one model takes both shares."""
+        assert draw_all(OpponentPool(registry, ToyGame(), seed=0)) == {
+            "stationary": 10_000
+        }
         model_id = add_sb3_model(registry)
-        draws = draw_all(OpponentPool(registry, seed=0))
-        assert set(draws) == {None, model_id}
+        draws = draw_all(OpponentPool(registry, ToyGame(), seed=0))
+        assert set(draws) == {"stationary", model_id}
         assert draws[model_id] / 10_000 == pytest.approx(0.8, abs=0.02)
 
     def test_draws_repeat_with_the_seed(self, registry: ModelRegistry) -> None:
         for _ in range(3):
             add_sb3_model(registry)
-        first, again, other = (OpponentPool(registry, seed=s) for s in (1, 1, 2))
+        first, again, other = (
+            OpponentPool(registry, ToyGame(), seed=s) for s in (1, 1, 2)
+        )
         draws = [
             [pool.draw(i, n) for i in range(4) for n in range(50)]
             for pool in (first, again, other)
@@ -102,11 +108,11 @@ class TestOpponentPool:
             add_native_entry(registry, registry.get_next_generation(), metrics)
         )
         with caplog.at_level(logging.WARNING):
-            pool = OpponentPool(registry, seed=0)
+            pool = OpponentPool(registry, ToyGame(), seed=0)
             pool.refresh()
         assert pool.model_ids == [model_id]
         assert pool.latest == model_id
-        assert set(draw_all(pool)) == {None, model_id}
+        assert set(draw_all(pool)) == {"stationary", model_id}
         messages = [record.getMessage() for record in caplog.records]
         assert [sum(i in m for m in messages) for i in excluded] == [1] * len(excluded)
         assert not any(model_id in m for m in messages)
@@ -124,6 +130,7 @@ class TestOpponentPool:
         six = add_sb3_model(registry, decision_ticks=6)
         built: list[EnvSpec] = []
         config = OrchestratorConfig(
+            game=TOY,
             ticks_per_step=4,
             opponent="stationary",
             opponent_model_id=six,
@@ -144,19 +151,23 @@ class TestOpponentPool:
         assert "4 ticks per step" in message
 
         with caplog.at_level(logging.WARNING):
-            pool = OpponentPool(registry, seed=0, ticks_per_step=4)
+            pool = OpponentPool(registry, ToyGame(), seed=0, ticks_per_step=4)
             pool.refresh()
         assert pool.model_ids == [fits]
-        assert set(draw_all(pool)) == {None, fits}
+        assert set(draw_all(pool)) == {"stationary", fits}
         messages = [r.getMessage() for r in caplog.records if six in r.getMessage()]
         assert len(messages) == 1
         assert "decides every 6 ticks" in messages[0]
         # At 2 or 6 ticks per step it fits, and is in the pool.
-        assert OpponentPool(registry, seed=0, ticks_per_step=2).model_ids == [
+        assert OpponentPool(
+            registry, ToyGame(), seed=0, ticks_per_step=2
+        ).model_ids == [
             fits,
             six,
         ]
-        assert OpponentPool(registry, seed=0, ticks_per_step=6).model_ids == [
+        assert OpponentPool(
+            registry, ToyGame(), seed=0, ticks_per_step=6
+        ).model_ids == [
             fits,
             six,
         ]
@@ -167,17 +178,16 @@ class TestOpponentPool:
         """A 12-tick model as the fixed opponent in rooms of 4 ticks per step runs
         its policy, and sends events, on server steps 1, 4 and 7 and no other."""
         model_id = add_sb3_model(registry, decision_ticks=12)
-        policies = FrozenPolicies(registry, "cpu")
+        policies = FrozenPolicies(registry, "cpu", TOY)
         assert policies.decision_ticks(model_id) == 12
-        opponent = fixed_model_opponent(policies, model_id, ticks_per_step=4)
+        opponent = fixed_model_opponent(policies, model_id, ToyGame(), ticks_per_step=4)
         policy = policies(model_id)
-        hold_right = np.array(Controls(move=Move.RIGHT).to_action(), dtype=np.int64)
+        hop = np.array(HOP, dtype=np.int64)
         decided_on: list[int] = []
 
         def recording_predict(observation: np.ndarray, **kwargs: Any) -> Any:
-            # Holding right presses the move key on every decision it maps.
             decided_on.append(step)
-            return np.tile(hold_right, (len(observation), 1)), None
+            return np.tile(hop, (len(observation), 1)), None
 
         monkeypatch.setattr(policy, "predict", recording_predict)
         server = FakeTrainingServer()
@@ -187,12 +197,13 @@ class TestOpponentPool:
             transport=server.transport,
             seed=0,
             ticks_per_step=4,
-            termination_config=TerminationConfig(max_timesteps=100),
+            game=ToyGame(),
+            termination_config=ToyEnd(max_steps=100),
             opponent=opponent,
         )
         env.reset()
         for step in range(1, 10):
-            env.step(np.zeros((1, len(CONTROL_DIMS)), dtype=np.int64))
+            env.step(actions(IDLE))
         env.close()
         assert decided_on == [1, 4, 7]
         room = server.rooms[0]
@@ -207,9 +218,9 @@ class TestOpponentPool:
         self, registry: ModelRegistry
     ) -> None:
         model_id = add_sb3_model(registry, decision_ticks=12)
-        policies = FrozenPolicies(registry, "cpu")
+        policies = FrozenPolicies(registry, "cpu", TOY)
         with pytest.raises(DecisionIntervalError, match="every 12 ticks"):
-            fixed_model_opponent(policies, model_id, ticks_per_step=8)
+            fixed_model_opponent(policies, model_id, ToyGame(), ticks_per_step=8)
 
     def test_different_commits_warn_once(
         self,
@@ -221,7 +232,7 @@ class TestOpponentPool:
         commits = ["a" * 40, "b" * 40, "a" * 40, None]
         ids = [add_model_at(registry, commit, monkeypatch) for commit in commits]
         with caplog.at_level(logging.WARNING):
-            pool = OpponentPool(registry, seed=0)
+            pool = OpponentPool(registry, ToyGame(), seed=0)
             pool.refresh()
         # None of the models is refused.
         assert pool.model_ids == ids
@@ -244,11 +255,11 @@ class TestOpponentPool:
         for commit in commits:
             add_model_at(registry, commit, monkeypatch)
         with caplog.at_level(logging.WARNING):
-            OpponentPool(registry, seed=0)
+            OpponentPool(registry, ToyGame(), seed=0)
         assert caplog.records == []
 
     def test_refresh_adds_new_models(self, registry: ModelRegistry) -> None:
-        pool = OpponentPool(registry, seed=0)
+        pool = OpponentPool(registry, ToyGame(), seed=0)
         assert pool.latest is None
         ids = [add_sb3_model(registry) for _ in range(2)]
         assert pool.model_ids == []

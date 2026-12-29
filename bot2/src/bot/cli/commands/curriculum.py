@@ -87,8 +87,8 @@ def start(
     the current run stops the curriculum.
 
     Examples:
-        uv run python -m bot.cli train curriculum start config/curriculum.yaml
-        uv run python -m bot.cli train curriculum start config/curriculum.yaml \\
+        uv run python -m bot.cli train curriculum start curriculum.yaml
+        uv run python -m bot.cli train curriculum start curriculum.yaml \\
             --server http://localhost:4000 --seed 1 --background
     """
     try:

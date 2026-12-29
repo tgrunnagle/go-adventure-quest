@@ -121,7 +121,7 @@ keys.
     follows the held A or D, or is 0 with neither. A dash or a landing, a stomp included, ends the
     0.2 s early. So does a jump, which commits the player at the `dx` it has.
 - **Fast-fall**: S in the air sets `dy` to at least 26.5 m/s down. It uses no air move and works
-  while committed. On the ground it does nothing. The bots' control for it is called dive.
+  while committed. On the ground it does nothing.
 - **Releasing the keys**: a death, a respawn, `Reset()`, the close of the player's last connection
   and a rejoin release every held key. The last two also set `dx` to 0 if the player can steer. In a
   stepped room connections release nothing. Respawn and `Reset()` also clear `jc`, the dash and its

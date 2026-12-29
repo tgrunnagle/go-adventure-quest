@@ -1,7 +1,7 @@
 """Unit tests for the SB3 training orchestrator, on a fake in-process env.
 
-The fake env has the stepped environment's spaces (the egocentric
-observation and `MultiDiscrete(CONTROL_DIMS)`) and reports each episode's
+The fake env has the stepped environment's spaces (those of the
+toy game) and reports each episode's
 return, length, kills and deaths in `infos[i]["episode"]` as the stepped
 environment does, so the orchestrator runs unchanged without a server.
 """
@@ -26,17 +26,8 @@ from typer.testing import CliRunner
 
 from bot.cli.main import app
 from bot.config import NetworkConfig, PPOConfig, PPOCoreConfig, TrainingConfig
-from bot.game.archery import ArcheryMatch, ArcheryScorer
-from bot.game.controls import CONTROL_DIMS
-from bot.game.reward import RewardConfig
-from bot.gym import (
-    OpponentStage,
-    RuleBasedOpponent,
-    StationaryOpponent,
-    SteppedVecEnv,
-    TerminationConfig,
-    VariedRuleBasedOpponent,
-)
+from bot.game import QUEST
+from bot.gym import StationaryOpponent, SteppedVecEnv
 from bot.gym.stepped_env import SteppedEnvError
 from bot.training.metrics import (
     MetricsLogger,
@@ -59,7 +50,6 @@ from bot.training.policy_rollout import wilson_interval
 from bot.training.registry import (
     ModelFormat,
     ModelGameMismatchError,
-    ModelMetadata,
     ModelNotFoundError,
     ModelRegistry,
     ModelSpaceMismatchError,
@@ -78,6 +68,7 @@ from tests.unit.learner_weights import (
 )
 from tests.unit.registry_models import add_sb3_model, quest_spaces_env
 from tests.unit.scripted_episode_env import ScriptedEpisode, ScriptedEpisodeEnv
+from tests.unit.toy_game import ACTION_DIMS, TOY, ToyEnd, ToyGame, ToyMatch
 
 NUM_ENVS = 4
 N_STEPS = 256
@@ -128,21 +119,11 @@ class ClosingVecEnv(VecEnvWrapper):
         self.venv.close()
 
 
-def match_of(env: SteppedVecEnv) -> ArcheryMatch:
-    assert isinstance(env._match, ArcheryMatch)
-    return env._match
-
-
-def reward_configs(env: SteppedVecEnv) -> list[RewardConfig]:
-    """The reward configuration of each room of env."""
-    scorers = [s for s in env._scorers if isinstance(s, ArcheryScorer)]
-    assert len(scorers) == env.num_envs
-    return [s._reward_fn.config for s in scorers]
-
-
 def fake_env_factory(fail_after: int | None = None):
     def factory(config: OrchestratorConfig, spec: EnvSpec) -> VecEnv:
-        env: VecEnv = DummyVecEnv([FakeGameEnv for _ in range(spec.num_envs)])
+        env: VecEnv = DummyVecEnv(
+            [lambda: FakeGameEnv(game=config.adapter) for _ in range(spec.num_envs)]
+        )
         if spec.role == "train" and fail_after is not None:
             env = FailingVecEnv(env, fail_after)
         return env
@@ -182,6 +163,7 @@ class CountingWriter(MetricsWriter):
 
 def make_config(tmp_path: Path, **overrides: Any) -> OrchestratorConfig:
     values: dict[str, Any] = {
+        "game": TOY,
         "num_envs": NUM_ENVS,
         "total_timesteps": ROLLOUT,
         "checkpoint_dir": str(tmp_path / "checkpoints"),
@@ -206,77 +188,23 @@ def make_config(tmp_path: Path, **overrides: Any) -> OrchestratorConfig:
 class TestSteppedEnvFactory:
     """The default factory builds one-life rooms against the spec's stage."""
 
-    @pytest.mark.parametrize(
-        ("stage", "opponent_type"),
-        [
-            ("stationary", StationaryOpponent),
-            ("rule_based", RuleBasedOpponent),
-            ("rule_based_varied", VariedRuleBasedOpponent),
-        ],
-    )
-    def test_one_life_against_spec_stage(
-        self, tmp_path: Path, stage: OpponentStage, opponent_type: type
-    ) -> None:
+    def test_room_plays_as_the_config_and_the_spec_say(self, tmp_path: Path) -> None:
         spec = EnvSpec(
-            role="train", num_envs=2, seed=3, max_episode_steps=750, opponent=stage
+            role="train",
+            num_envs=2,
+            seed=3,
+            max_episode_steps=750,
+            opponent="stationary",
         )
         env = stepped_env_factory(make_config(tmp_path), spec)
         assert isinstance(env, SteppedVecEnv)
-        assert type(env.opponent) is opponent_type
-        if isinstance(env.opponent, VariedRuleBasedOpponent):
-            assert env.opponent.seed == env.run_seed == 3
-        assert match_of(env).termination_config == TerminationConfig.one_life(750)
+        assert isinstance(env.game, ToyGame)
+        assert type(env.opponent) is StationaryOpponent
+        assert env.run_seed == 3
+        assert isinstance(env._match, ToyMatch)
+        # The game's own end of an episode, at the spec's step limit
+        assert env._match._scoring[1:] == (ToyEnd(), 750)
         env.close()
-
-    @pytest.mark.parametrize("stomp_kill_reward", [None, 0.2])
-    def test_stomp_kill_reward_reaches_the_rooms(
-        self, tmp_path: Path, stomp_kill_reward: float | None
-    ) -> None:
-        config = make_config(tmp_path, stomp_kill_reward=stomp_kill_reward)
-        config = OrchestratorConfig.from_dict(config.to_dict())
-        spec = EnvSpec(
-            role="train",
-            num_envs=2,
-            seed=3,
-            max_episode_steps=750,
-            opponent="stationary",
-        )
-        env = stepped_env_factory(config, spec)
-        assert isinstance(env, SteppedVecEnv)
-        assert [c.stomp_kill_reward for c in reward_configs(env)] == [
-            stomp_kill_reward
-        ] * 2
-        env.close()
-
-    async def test_arrow_rewards_reach_the_rooms_and_the_model(
-        self, tmp_path: Path
-    ) -> None:
-        """AC2.4 of #461: through the config file, to the rooms' reward functions
-        and the registered hyperparameters."""
-        settings = {
-            "arrows_held_reward": 0.05,
-            "arrows_held_cap": 3,
-            "self_landing_penalty": -0.02,
-            "self_landing_radius_px": 40.0,
-        }
-        config = make_config(tmp_path, **settings)
-        config = OrchestratorConfig.from_dict(config.to_dict())
-        spec = EnvSpec(
-            role="train",
-            num_envs=2,
-            seed=3,
-            max_episode_steps=750,
-            opponent="stationary",
-        )
-        env = stepped_env_factory(config, spec)
-        assert isinstance(env, SteppedVecEnv)
-        assert reward_configs(env) == [RewardConfig(**settings)] * 2
-        env.close()
-
-        async with TrainingOrchestrator(config, fake_env_factory()) as orchestrator:
-            metadata = await orchestrator.train()
-        assert metadata is not None
-        assert settings.items() <= metadata.hyperparameters["reward"].items()
 
     @pytest.mark.parametrize("role", ["train", "eval"])
     def test_room_settings_reach_the_rooms(self, tmp_path: Path, role: EnvRole) -> None:
@@ -284,7 +212,7 @@ class TestSteppedEnvFactory:
         config = make_config(tmp_path)
         config.game_config = TrainingGameConfig(
             room_name="T",
-            map_types=["cavern", "default"],
+            map_types=["vale", "arena"],
         )
         spec = EnvSpec(
             role=role, num_envs=2, seed=3, max_episode_steps=750, opponent="stationary"
@@ -292,7 +220,7 @@ class TestSteppedEnvFactory:
         env = stepped_env_factory(config, spec)
         assert isinstance(env, SteppedVecEnv)
         assert env.room_settings == config.game_config.room_settings
-        assert env.room_settings.maps == ("cavern", "default")
+        assert env.room_settings.maps == ("vale", "arena")
         env.close()
 
 
@@ -327,11 +255,19 @@ class TestOrchestrator:
             assert orchestrator.total_timesteps == 2 * ROLLOUT
 
         assert metadata.format == ModelFormat.SB3
-        assert metadata.architecture.action_dims == list(CONTROL_DIMS)
+        assert metadata.architecture.action_dims == list(ACTION_DIMS)
         assert metadata.training_metrics.total_timesteps == 2 * ROLLOUT
         # Every training episode completed, not the evaluation's.
         assert metadata.training_metrics.total_episodes == 2 * ROLLOUT // EPISODE_LENGTH
         assert metadata.training_metrics.average_kills == 2.0
+        assert metadata.hyperparameters == config.ppo_config.model_dump()
+
+    async def test_quest_model_records_its_reward(self, tmp_path: Path) -> None:
+        config = make_config(tmp_path, game=QUEST)
+        async with TrainingOrchestrator(config, fake_env_factory()) as orchestrator:
+            metadata = await orchestrator.train()
+        assert metadata is not None
+        assert config.reward_config is not None
         assert metadata.hyperparameters == {
             **config.ppo_config.model_dump(),
             "reward": asdict(config.reward_config),
@@ -418,7 +354,7 @@ class TestOrchestrator:
         init_weights = registered_weights(registry, model_id)
         config = make_config(
             tmp_path,
-            opponent="rule_based",
+            opponent="stationary",
             init_model_id=model_id,
             total_timesteps=2 * ROLLOUT,
             checkpoint_interval=ROLLOUT,
@@ -454,22 +390,21 @@ class TestOrchestrator:
     ) -> None:
         """The rooms are not reseeded from a checkpoint saved with another seed."""
         checkpoint = tmp_path / "other_seed.zip"
-        PPO("MlpPolicy", DummyVecEnv([FakeGameEnv]), seed=0, device="cpu").save(
+        PPO("MlpPolicy", FakeGameEnv(game=ToyGame()), seed=0, device="cpu").save(
             checkpoint
         )
-        config = make_config(tmp_path, seed=seed, opponent="rule_based_varied")
+        config = make_config(tmp_path, seed=seed)
         # The stepped environment makes no request before its first reset.
         async with TrainingOrchestrator(config) as orchestrator:
             env = orchestrator.env
             assert isinstance(env, SteppedVecEnv)
-            assert isinstance(env.opponent, VariedRuleBasedOpponent)
-            seeds = (env.run_seed, env.opponent.seed)
+            run_seed = env.run_seed
             orchestrator.load_checkpoint(str(checkpoint))
-            assert (env.run_seed, env.opponent.seed) == seeds
+            assert env.run_seed == run_seed
             assert orchestrator.model is not None
             assert orchestrator.model.seed == seed
             if seed is not None:
-                assert seeds == (seed, seed)
+                assert run_seed == seed
 
     async def test_legacy_checkpoint_rejected(self, tmp_path: Path) -> None:
         """AC3.6: a checkpoint from the in-repo PPO predates the SB3 format."""
@@ -508,12 +443,12 @@ class TestOrchestrator:
         assert f"observation size {observation_size}" in str(excinfo.value)
         assert f"action dims {action_dims}" in str(excinfo.value)
 
-    @pytest.mark.parametrize("game", ["archery", "quest"])
+    @pytest.mark.parametrize("game", ["toy", "quest"])
     async def test_checkpoint_of_the_other_game_rejected(
         self, tmp_path: Path, game: str
     ) -> None:
-        other = "quest" if game == "archery" else "archery"
-        envs = {"archery": FixedSpacesEnv, "quest": quest_spaces_env}
+        other = "quest" if game == "toy" else "toy"
+        envs = {"toy": FixedSpacesEnv, "quest": quest_spaces_env}
         checkpoint = tmp_path / "checkpoint_100.zip"
         PPO("MlpPolicy", envs[other](), device="cpu").save(checkpoint)
 
@@ -686,10 +621,7 @@ class TestOrchestrator:
             ),
         ]
 
-    async def _train_recording_stages(
-        self, tmp_path: Path, stage: OpponentStage
-    ) -> tuple[dict[str, str], ModelMetadata]:
-        """Train on a stage: the stage of each env role, and the metadata."""
+    async def test_evaluates_against_the_training_stage(self, tmp_path: Path) -> None:
         stages: dict[str, str] = {}
         inner = fake_env_factory()
 
@@ -697,31 +629,13 @@ class TestOrchestrator:
             stages[spec.role] = spec.opponent
             return inner(config, spec)
 
-        config = make_config(tmp_path, opponent=stage)
+        config = make_config(tmp_path, opponent="stationary")
         async with TrainingOrchestrator(config, recording_factory) as orchestrator:
             metadata = await orchestrator.train()
             assert metadata is not None
-            assert orchestrator._run_evaluation()["eval_opponent"] == stages["eval"]
-        return stages, metadata
-
-    async def test_varied_stage_evaluates_against_reference(
-        self, tmp_path: Path
-    ) -> None:
-        """AC2.1 of #169: varied training is measured against the fixed bot."""
-        stages, metadata = await self._train_recording_stages(
-            tmp_path, "rule_based_varied"
-        )
-        assert stages == {"train": "rule_based_varied", "eval": "rule_based"}
-        assert [e.opponent for e in metadata.evaluations] == ["rule_based"]
-
-    @pytest.mark.parametrize("stage", ["stationary", "rule_based"])
-    async def test_other_stages_evaluate_against_themselves(
-        self, tmp_path: Path, stage: OpponentStage
-    ) -> None:
-        """AC2.2 of #169."""
-        stages, metadata = await self._train_recording_stages(tmp_path, stage)
-        assert stages == {"train": stage, "eval": stage}
-        assert [e.opponent for e in metadata.evaluations] == [stage]
+            assert orchestrator._run_evaluation()["eval_opponent"] == "stationary"
+        assert stages == {"train": "stationary", "eval": "stationary"}
+        assert [e.opponent for e in metadata.evaluations] == ["stationary"]
 
     async def test_registered_metadata_matches_final_eval(self, tmp_path: Path) -> None:
         """AC4.2: win rate, episode counts and stage are the final evaluation's."""
@@ -729,9 +643,7 @@ class TestOrchestrator:
             ScriptedEpisode(3, "win"),
             ScriptedEpisode(2, "loss"),
             ScriptedEpisode(4, "draw"),
-            ScriptedEpisode(
-                5, "win", "stomp", catches=1, shots=2, dashes=4, arrow_pickups=2
-            ),
+            ScriptedEpisode(5, "win", damage=10),
         ]
         train = fake_env_factory()
         evaluated: list[dict[str, Any]] = []
@@ -741,9 +653,7 @@ class TestOrchestrator:
                 return train(config, spec)
             return scripted_env_factory(eval_script)(config, spec)
 
-        config = make_config(
-            tmp_path, num_envs=1, eval_episodes=4, opponent="rule_based"
-        )
+        config = make_config(tmp_path, num_envs=1, eval_episodes=4)
         async with TrainingOrchestrator(config, factory) as orchestrator:
             run_evaluation = orchestrator._run_evaluation
 
@@ -764,23 +674,21 @@ class TestOrchestrator:
         )
         assert metadata.training_metrics.win_rate == final["eval_win_rate"] == 0.5
         [evaluation] = metadata.evaluations
-        assert evaluation.opponent == "rule_based"
+        assert evaluation.opponent == "stationary"
         assert evaluation.episodes == 4
         assert (evaluation.wins, evaluation.losses, evaluation.draws) == (2, 1, 1)
         assert evaluation.win_rate == 0.5
         assert (evaluation.win_rate_low, evaluation.win_rate_high) == pytest.approx(
             wilson_interval(2, 4)
         )
-        assert evaluation.play == PlayCounts(
-            wins_by_arrow=1,
-            wins_by_stomp=1,
-            losses_by_arrow=1,
-            losses_by_stomp=0,
-            trades=0,
-            avg_catches=0.25,
-            avg_shots=0.5,
-            avg_dashes=1.0,
-            avg_arrow_pickups=0.5,
+        assert evaluation.play is not None
+        assert evaluation.play.model_dump() == pytest.approx(
+            PlayCounts(
+                avg_reward=(1 - 0.003 - 1 - 0.002 - 0.004 + 1 - 0.005) / 4,
+                avg_kills=0.5,
+                avg_deaths=0.25,
+                avg_damage=2.5,
+            ).model_dump()
         )
         # The registry round-trips the evaluation.
         stored = ModelRegistry(config.registry_path).get_metadata(metadata.model_id)
@@ -789,16 +697,14 @@ class TestOrchestrator:
     async def test_evaluation_writes_play_counts_to_metrics(
         self, tmp_path: Path
     ) -> None:
-        """The evaluation's metrics record holds how its episodes were decided."""
+        """The evaluation's metrics record holds what the agent did."""
         eval_script = [
-            ScriptedEpisode(2, "win", catches=7, shots=21, dashes=35, arrow_pickups=14),
-            *[ScriptedEpisode(2, "win")] * 3,
-            *[ScriptedEpisode(2, "win", "stomp")] * 3,
-            *[ScriptedEpisode(2, "loss")] * 2,
-            ScriptedEpisode(2, "loss", "stomp", trade=True),
-            *[ScriptedEpisode(2, "loss", "stomp")] * 4,
+            ScriptedEpisode(2, "win", damage=7),
+            ScriptedEpisode(2, "win"),
+            ScriptedEpisode(2, "loss", damage=1),
+            ScriptedEpisode(2, "draw"),
         ]
-        config = make_config(tmp_path, num_envs=1, eval_episodes=14)
+        config = make_config(tmp_path, num_envs=1, eval_episodes=4)
         capture = CapturingMetricsLogger()
         async with TrainingOrchestrator(
             config, scripted_env_factory(eval_script)
@@ -808,15 +714,9 @@ class TestOrchestrator:
 
         logged = {tag: value for tag, value, _ in capture.scalars}
         expected = {
-            "eval/wins_by_arrow": 4.0,
-            "eval/wins_by_stomp": 3.0,
-            "eval/losses_by_arrow": 2.0,
-            "eval/losses_by_stomp": 5.0,
-            "eval/trades": 1.0,
-            "eval/avg_catches": 0.5,
-            "eval/avg_shots": 1.5,
-            "eval/avg_dashes": 2.5,
-            "eval/avg_arrow_pickups": 1.0,
+            "eval/avg_kills": 0.5,
+            "eval/avg_deaths": 0.25,
+            "eval/avg_damage": 2.0,
         }
         assert {tag: logged.get(tag) for tag in expected} == expected
 
@@ -1161,9 +1061,9 @@ class TestOrchestratorMetrics:
     async def test_logs_each_completed_episode_once(self, tmp_path: Path) -> None:
         """AC3.1: three completed episodes, three EpisodeMetrics, one win."""
         script = [
-            ScriptedEpisode(100, "win", "stomp", dashes=2),  # 1 - 0.1 = 0.9
-            ScriptedEpisode(50, "loss", trade=True, catches=1),  # -1 - 0.05 = -1.05
-            ScriptedEpisode(500, "draw", shots=3, arrow_pickups=2),  # -0.5
+            ScriptedEpisode(100, "win", damage=3),  # 1 - 0.1 = 0.9
+            ScriptedEpisode(50, "loss"),  # -1 - 0.05 = -1.05
+            ScriptedEpisode(500, "draw", damage=1),  # -0.5
         ]
         config = scripted_config(tmp_path, num_envs=1, n_steps=650, total_timesteps=650)
         capture = CapturingMetricsLogger()
@@ -1183,14 +1083,7 @@ class TestOrchestratorMetrics:
         assert [e.length for e in capture.episodes] == [100, 50, 500]
         assert [e.win for e in capture.episodes] == [True, False, False]
         assert [e.episode_id for e in capture.episodes] == [0, 1, 2]
-        assert [e.win_by_stomp for e in capture.episodes] == [True, False, False]
-        assert [e.loss_by_arrow for e in capture.episodes] == [False, True, False]
-        assert not any(e.win_by_arrow or e.loss_by_stomp for e in capture.episodes)
-        assert [e.trade for e in capture.episodes] == [False, True, False]
-        assert [e.catches for e in capture.episodes] == [0, 1, 0]
-        assert [e.shots for e in capture.episodes] == [0, 0, 3]
-        assert [e.dashes for e in capture.episodes] == [2, 0, 0]
-        assert [e.arrow_pickups for e in capture.episodes] == [0, 0, 2]
+        assert [e.damage for e in capture.episodes] == [3, 0, 1]
         progress = [e["metrics"] for e in events if e["type"] == "progress"]
         assert progress[-1]["win_rate"] == pytest.approx(1 / 3)
         assert progress[-1]["draw_rate"] == pytest.approx(1 / 3)
@@ -1208,24 +1101,6 @@ class TestOrchestratorMetrics:
             step for tag, _, step in capture.scalars if tag.startswith("eval/")
         }
         assert eval_steps == {650}
-
-    async def test_logs_a_loss_nobody_was_credited_with(self, tmp_path: Path) -> None:
-        """#423: a loss with cause other is logged as loss_by_other only."""
-        script = [
-            ScriptedEpisode(50, "loss", "other"),
-            ScriptedEpisode(50, "loss", "arrow"),
-        ]
-        config = scripted_config(tmp_path, num_envs=1, n_steps=100, total_timesteps=100)
-        capture = CapturingMetricsLogger()
-        async with TrainingOrchestrator(
-            config, scripted_env_factory(script)
-        ) as orchestrator:
-            orchestrator.metrics_logger = capture  # ty: ignore[invalid-assignment]
-            await orchestrator.train()
-
-        assert [e.loss_by_other for e in capture.episodes] == [True, False]
-        assert [e.loss_by_arrow for e in capture.episodes] == [False, True]
-        assert not any(e.loss_by_stomp for e in capture.episodes)
 
     async def test_no_episodes_no_fabricated_zeros(self, tmp_path: Path) -> None:
         """AC3.2: no completed episode, no EpisodeMetrics, win rate absent."""

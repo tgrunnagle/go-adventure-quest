@@ -107,7 +107,7 @@ def create_app() -> FastAPI:
         difficulty_map_path = Path(registry_path) / DIFFICULTY_MAP_FILE
         enemy_registry_path = Path(registry_path) / ENEMY_REGISTRY_DIR
     else:
-        logger.warning("MODEL_REGISTRY_PATH not set - neural network bots unavailable")
+        logger.warning("MODEL_REGISTRY_PATH not set - no bots available")
 
     # Initialize BotManager, which loads the models and then the difficulty map
     manager = BotManager(

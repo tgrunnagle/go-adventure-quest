@@ -20,8 +20,8 @@ type Archery struct{}
 // Name returns the name of the game.
 func (Archery) Name() string { return "archery" }
 
-// BotPlayers reports that the bots of the Bot Service play the archery.
-func (Archery) BotPlayers() bool { return true }
+// BotPlayers reports that the Bot Service has no bot that plays the archery.
+func (Archery) BotPlayers() bool { return false }
 
 // Maps returns the maps of the game.
 func (Archery) Maps() *game_maps.Catalog {

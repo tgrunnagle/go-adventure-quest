@@ -22,7 +22,7 @@ are the contract:
 
 | Interface | Implemented by | What it is |
 |---|---|---|
-| `Game` | the game (`game.Archery`) | Its name, whether the Bot Service's bots play it, the maps, and `NewRuleset()`, which makes the rules of a new room. `main.go` passes the first to `server.NewServer()` and any other with `server.WithGame()`. A room plays the game of its map (`gameOf()`), so map types are unique among the games |
+| `Game` | the game (`game.Archery`) | Its name, whether it has [bot players](bot-api.md#bot-players), the maps, and `NewRuleset()`, which makes the rules of a new room. `main.go` passes the first to `server.NewServer()` and any other with `server.WithGame()`. A room plays the game of its map (`gameOf()`), so map types are unique among the games |
 | `Ruleset` | the game (`ruleset`) | The rules of one room, with their state |
 | `Room` | the engine (`GameRoom`) | What the rules may use of the room: its options, clock, map, random source and objects |
 
