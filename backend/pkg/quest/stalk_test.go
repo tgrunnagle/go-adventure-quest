@@ -332,6 +332,21 @@ func TestHunter_WallInItsWay_FindsAPlace(t *testing.T) {
 	}
 }
 
+// Also when it need not wait for a firing place any more, it does not shoot at a wall, and goes on to a firing
+// place and not to the hero.
+func TestHunter_WallInItsWay_HurriesNoShot(t *testing.T) {
+	t.Parallel()
+	block := with(empty(60, 40), 25, 19, 'B') // From x = 500 to 520 and y = 380 to 400
+	room, hunter, hero := hunted(t, block, place{390, 403}, place{545, 403}, "")
+	if !room.rules.sees(hunter, hero) {
+		t.Fatal("it does not see the hero")
+	}
+	room.hurry(hunter, hero)
+	if room.run(tick); hunter.swing != "" || !hunter.brain.hasPost {
+		t.Errorf("it is in %q, with a firing place: %v, want on its way to one", hunter.swing, hunter.brain.hasPost)
+	}
+}
+
 // AC2.4: not before 2.5 s after its recovery, and then at once.
 func TestHunter_Chased_StillShoots(t *testing.T) {
 	t.Parallel()
