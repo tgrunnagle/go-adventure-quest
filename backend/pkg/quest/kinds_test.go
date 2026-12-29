@@ -22,6 +22,7 @@ func TestKinds_DataFile(t *testing.T) {
 			ID: "hero", Name: "Hero", ObjectType: ObjectTypeHero, Faction: FactionHeroes,
 			MaxHealth: 100, RadiusPx: 14, SpeedPxPerSec: 170, Respawn: 3 * time.Second,
 			Stamina: Stamina{Max: 100, PerSec: 40, Pause: 800 * ms},
+			Roll:    Roll{Stamina: 25, SpeedPxPerSec: 270, IFrames: 300 * ms, Moving: 400 * ms, Recovery: 250 * ms},
 		}},
 		{enemies[0], Kind{
 			ID: "skeleton", Name: "Skeleton", ObjectType: ObjectTypeEnemy, Faction: FactionMonsters, Cell: 'E',
@@ -91,6 +92,9 @@ func TestKinds_DataFile(t *testing.T) {
 		{"no number of a sweep", `"reachPx": 28, `, ``, []string{`"skeleton"`, "reachPx"}},
 		{"attack of the hero", `"respawnMs": 3000`, `"respawnMs": 3000, "attack": {"mechanic": "sweep"}`, []string{`"hero"`, "items.json"}},
 		{"no stamina of the hero", `"max": 100, `, ``, []string{`"hero"`, "stamina", "max"}},
+		{"no recovery of the roll", `, "recoveryMs": 250}`, `}`, []string{`"hero"`, "roll", "recoveryMs"}},
+		{"i-frames after the roll", `"iframesMs": 300`, `"iframesMs": 401`, []string{`"hero"`, "roll", "iframesMs"}},
+		{"roll of an enemy", `"name": "Archer", `, `"name": "Archer", "roll": {"stamina": 1}, `, []string{`"archer"`, "roll"}},
 		{"stamina of an enemy", `"name": "Archer", `, `"name": "Archer", "stamina": {"max": 1}, `, []string{`"archer"`, "stamina"}},
 		{"negative number", `"damage": 35`, `"damage": -35`, []string{`"brute"`, "damage"}},
 		{"keeps away from where it attacks", `"keepAwayPx": 140`, `"keepAwayPx": 240`, []string{`"archer"`, "keepAwayPx"}},

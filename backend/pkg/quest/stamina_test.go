@@ -53,13 +53,13 @@ func TestStamina_AttacksCost(t *testing.T) {
 		for len(began) <= tt.blows {
 			room.strikeAhead(hero)
 			room.run(tick)
-			if hero.swing == SwingWindup && last != SwingWindup {
+			if hero.swing() == SwingWindup && last != SwingWindup {
 				began = append(began, room.clock.Now().Sub(start))
 				if n := len(began); n <= tt.blows {
 					staminaIs(t, tt.weapon.ID, hero, max(0, 100-n*tt.cost))
 				}
 			}
-			if last = hero.swing; room.clock.Now().Sub(start) > 20*time.Second {
+			if last = hero.swing(); room.clock.Now().Sub(start) > 20*time.Second {
 				t.Fatalf("%s: only %d blows in 20 s", tt.weapon.ID, len(began))
 			}
 		}
@@ -136,8 +136,8 @@ func TestStamina_LastBitBuysOneMove(t *testing.T) {
 		room.put(hero, 440, 400)
 		room.setStamina(hero, tt.stamina)
 		room.act(hero, types.Action{Type: "click", X: enemy.x, Y: enemy.y, IsDown: true})
-		if room.run(tick); (hero.swing == SwingWindup) != (tt.want > 0) {
-			t.Errorf("with %v stamina the hero is in %q after a press", tt.stamina, hero.swing)
+		if room.run(tick); (hero.swing() == SwingWindup) != (tt.want > 0) {
+			t.Errorf("with %v stamina the hero is in %q after a press", tt.stamina, hero.swing())
 		}
 		staminaIs(t, "after the press", hero, 0)
 		if room.run(500 * time.Millisecond); enemy.health != Skeleton.MaxHealth-tt.want {
@@ -158,10 +158,10 @@ func TestStamina_PressWithoutIt_WaitsAndIsForgotten(t *testing.T) {
 		// The first tick with stamina is a tick after the pause
 		room.run(Hero.Stamina.Pause + tick - tt.early)
 		room.strikeAhead(hero)
-		if room.run(tt.early); hero.swing != tt.want {
-			t.Errorf("pressed %v before the stamina comes back, the hero is in %q, want %q", tt.early, hero.swing, tt.want)
+		if room.run(tt.early); hero.swing() != tt.want {
+			t.Errorf("pressed %v before the stamina comes back, the hero is in %q, want %q", tt.early, hero.swing(), tt.want)
 		}
-		if room.run(tt.early); tt.want == "" && hero.swing != "" {
+		if room.run(tt.early); tt.want == "" && hero.swing() != "" {
 			t.Error("a press that was forgotten becomes an attack")
 		}
 	}

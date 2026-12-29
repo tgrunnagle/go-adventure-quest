@@ -45,10 +45,10 @@ An input that the game does not know, such as another key or type of `Action`, i
 | Type | Handler | Purpose |
 |------|---------|---------|
 | `RejoinGame` | `handleRejoinGame` | Reconnect to room, as `{roomId, playerId, playerToken}` |
-| `Key` | `handleAction` | Movement input, as `{key, isDown}`: `W`, `A`, `S`, `D` or `SPACE`, in any case |
+| `Key` | `handleAction` | Movement or attack input, as `{key, isDown}`: `W`, `A`, `S`, `D` or `SPACE` (the attack), in any case |
 | `ClientState` | `handleAction` | Aim direction in radians, as `{dir}` (the Bot Action API calls it `direction`) |
 | `Click` | `handleAction` | Attack towards a place of the map, as `{x, y, isDown, button}` with `button` 0 for left; another button is dropped |
-| `Action` | `handleAction` | Any input as the training step API has it (`types.Action`): `{type, ...}` with the fields of the type. The client sends the [actions with items](items.md#actions) this way: `{"type": "pickup"}`, `{"type": "equip", "target": "item-11-13"}`, `{"type": "drop", "target": "item-11-13"}` |
+| `Action` | `handleAction` | Any input as the training step API has it (`types.Action`): `{type, ...}` with the fields of the type. The client sends the [actions with items](items.md#actions) this way: `{"type": "pickup"}`, `{"type": "equip", "target": "item-11-13"}`, `{"type": "drop", "target": "item-11-13"}`, and the [dodge](defence.md#the-action-dodge), `{"type": "dodge", "direction": 1.57}` |
 | `SetSpectator` | `handleSetSpectator` | Make the sender a spectator or a player, as `{"isSpectator": true}` or `false`, on the same connection. Without a boolean `isSpectator`, for a role the sender has already, from a bot player and in a training or stepped room it changes nothing and gets no answer (see [Role switch](rooms.md#role-switch)) |
 | `ExitGame` | `handleExitGame` | Leave room, with the payload `{}` |
 | `ControlEnemies` | `handleControlEnemies` | The Bot Service takes control of the room's enemies, as `{roomId, controlToken}` (see [Control of enemies](enemy-control.md#messages)) |

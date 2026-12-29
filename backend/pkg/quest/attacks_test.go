@@ -34,7 +34,7 @@ func (r *testRoom) untilSwing(a *Actor, swing string) []*game_objects.GameEvent 
 	r.t.Helper()
 	var events []*game_objects.GameEvent
 	for range 1000 {
-		if a.swing == swing {
+		if a.swing() == swing {
 			return events
 		}
 		events = append(events, r.run(tick)...)
@@ -60,12 +60,12 @@ func TestArcher_HeroInRange_ShootsWhereItAimed(t *testing.T) {
 	aim := math.Atan2(90, 120)
 
 	room.run(tick)
-	if kind, _ := archer.GetStateValue(StateKind); archer.swing != SwingWindup || kind != "archer" {
-		t.Fatalf("an enemy of kind %v that sees a hero is in %q, want its wind-up", kind, archer.swing)
+	if kind, _ := archer.GetStateValue(StateKind); archer.swing() != SwingWindup || kind != "archer" {
+		t.Fatalf("an enemy of kind %v that sees a hero is in %q, want its wind-up", kind, archer.swing())
 	}
 	room.run(580 * time.Millisecond)
-	if archer.swing != SwingWindup || len(room.bolts()) != 0 {
-		t.Fatalf("after 580 ms the archer is in %q with %d bolts, want still in its wind-up", archer.swing, len(room.bolts()))
+	if archer.swing() != SwingWindup || len(room.bolts()) != 0 {
+		t.Fatalf("after 580 ms the archer is in %q with %d bolts, want still in its wind-up", archer.swing(), len(room.bolts()))
 	}
 	// The hero is elsewhere as the bolt leaves, and then back in its way, to stand there
 	room.put(hero, 400, 600)
@@ -148,7 +148,7 @@ func TestBolt_EndsAtHeroWallOrRange(t *testing.T) {
 		var lastX float64
 		for range 100 {
 			// Only the bolt acts
-			archer.swing, archer.swingUntil = SwingRecovery, room.clock.Now().Add(time.Hour)
+			archer.doing, archer.doingUntil = SwingRecovery, room.clock.Now().Add(time.Hour)
 			lastX = bolt.x
 			raised := room.run(tick)
 			events = append(events, raised...)
@@ -225,8 +225,8 @@ func TestBrute_Charge_HitsEachHeroOnceAndStopsAtWalls(t *testing.T) {
 			room.settle(skeleton, 480, 405)
 		}
 		room.run(tick)
-		if brute.swing != SwingWindup {
-			t.Fatalf("%s: the brute is in %q, want its wind-up", tt.name, brute.swing)
+		if brute.swing() != SwingWindup {
+			t.Fatalf("%s: the brute is in %q, want its wind-up", tt.name, brute.swing())
 		}
 		dir := brute.dir
 		if want := math.Atan2(tt.targetY-400, tt.targetX-400); dir != want {
@@ -239,18 +239,18 @@ func TestBrute_Charge_HitsEachHeroOnceAndStopsAtWalls(t *testing.T) {
 
 		var events []*game_objects.GameEvent
 		var lasted time.Duration
-		for brute.swing != "" {
-			swing := brute.swing
+		for brute.swing() != "" {
+			swing := brute.swing()
 			events = append(events, room.run(tick)...)
-			if brute.dir != dir && brute.swing != "" {
-				t.Fatalf("%s: the brute turns to %v in %q", tt.name, brute.dir, brute.swing)
+			if brute.dir != dir && brute.swing() != "" {
+				t.Fatalf("%s: the brute turns to %v in %q", tt.name, brute.dir, brute.swing())
 			}
-			if swing == SwingWindup && brute.swing == SwingStrike {
+			if swing == SwingWindup && brute.swing() == SwingStrike {
 				if windup := room.clock.Now().Sub(began); windup != 800*time.Millisecond {
 					t.Errorf("%s: a wind-up of %v, want 800 ms", tt.name, windup)
 				}
 			}
-			if brute.swing == SwingStrike {
+			if brute.swing() == SwingStrike {
 				lasted += tick
 				if state, _ := brute.GetStateValue(StateSwing); state != "strike" {
 					t.Errorf("%s: the state says %v in the charge", tt.name, state)
@@ -270,7 +270,7 @@ func TestBrute_Charge_HitsEachHeroOnceAndStopsAtWalls(t *testing.T) {
 				}
 			}
 			// The next attack begins in the tick in which this one ends
-			if swing == SwingRecovery && brute.swing != SwingRecovery {
+			if swing == SwingRecovery && brute.swing() != SwingRecovery {
 				break
 			}
 		}
@@ -333,8 +333,8 @@ func TestTelegraph_HeroWalksAside_IsNotHit(t *testing.T) {
 					room.settle(enemy, x, 400)
 					room.put(hero, x+distance, 400)
 					room.run(tick)
-					if enemy.swing != SwingWindup {
-						t.Fatalf("%s: the enemy is in %q, want its wind-up", name, enemy.swing)
+					if enemy.swing() != SwingWindup {
+						t.Fatalf("%s: the enemy is in %q, want its wind-up", name, enemy.swing())
 					}
 					room.key(hero, key, walks)
 					attack := enemy.kind.Attack
@@ -364,8 +364,8 @@ func TestTelegraph_HeroWalksAway_IsNotHit(t *testing.T) {
 			room.settle(enemy, 400, 400)
 			room.put(hero, 400+distance, 400)
 			room.run(tick)
-			if enemy.swing != SwingWindup {
-				t.Fatalf("from %v px it is in %q, want its wind-up", distance, enemy.swing)
+			if enemy.swing() != SwingWindup {
+				t.Fatalf("from %v px it is in %q, want its wind-up", distance, enemy.swing())
 			}
 			room.key(hero, "D", walks)
 			events := room.run(enemy.kind.Attack.Windup + 2*tick)
@@ -412,8 +412,8 @@ func TestReset_MidAttack_RemovesBolts(t *testing.T) {
 	room.put(hero, 600, 550)
 	hero.health = 1 << 20
 	room.run(840 * time.Millisecond)
-	if brute.swing != SwingStrike || brute.y == homes[1][1] || len(room.bolts()) != 1 {
-		t.Fatalf("the brute is in %q with %d bolts in flight, want a charge and a bolt", brute.swing, len(room.bolts()))
+	if brute.swing() != SwingStrike || brute.y == homes[1][1] || len(room.bolts()) != 1 {
+		t.Fatalf("the brute is in %q with %d bolts in flight, want a charge and a bolt", brute.swing(), len(room.bolts()))
 	}
 	room.rules.Reset()
 	if len(room.bolts()) != 0 || len(room.rules.bolts) != 0 {
@@ -464,8 +464,8 @@ func TestBrute_HeroBesideAWall_IsHit(t *testing.T) {
 		room.settle(brute, 400, tt.bruteY)
 		room.put(hero, tt.heroX, 320+Hero.RadiusPx)
 		room.run(tick)
-		if brute.swing != SwingWindup {
-			t.Errorf("brute at y = %v, hero at x = %v: the brute is in %q, want its wind-up", tt.bruteY, tt.heroX, brute.swing)
+		if brute.swing() != SwingWindup {
+			t.Errorf("brute at y = %v, hero at x = %v: the brute is in %q, want its wind-up", tt.bruteY, tt.heroX, brute.swing())
 			continue
 		}
 		room.untilSwing(brute, SwingStrike)
@@ -494,8 +494,8 @@ func TestBrute_WallInItsWay_DoesNotCharge(t *testing.T) {
 	room.settle(brute, 400, 405)
 	room.put(hero, 580, 405)
 	room.run(tick)
-	if brute.swing != "" || brute.x <= 400 {
-		t.Errorf("the brute is in %q at x = %v, want on its way past the corner", brute.swing, brute.x)
+	if brute.swing() != "" || brute.x <= 400 {
+		t.Errorf("the brute is in %q at x = %v, want on its way past the corner", brute.swing(), brute.x)
 	}
 	room.untilSwing(brute, SwingStrike)
 	room.untilSwing(brute, SwingRecovery)
@@ -529,16 +529,16 @@ func TestArcher_CornerInItsWay_GoesOnUntilItCanHit(t *testing.T) {
 		room.settle(archer, tt.x, tt.y)
 		room.put(hero, tt.heroX, tt.heroY)
 		room.run(tick)
-		if archer.swing != "" || archer.x <= tt.x {
-			t.Errorf("%+v: the archer is in %q at x = %v, want on its way past the corner", tt, archer.swing, archer.x)
+		if archer.swing() != "" || archer.x <= tt.x {
+			t.Errorf("%+v: the archer is in %q at x = %v, want on its way past the corner", tt, archer.swing(), archer.x)
 		}
 		for range 400 {
-			if archer.swing == SwingRecovery {
+			if archer.swing() == SwingRecovery {
 				break
 			}
 			room.run(tick)
 		}
-		if archer.swing != SwingRecovery {
+		if archer.swing() != SwingRecovery {
 			t.Errorf("%+v: the archer at (%v, %v) never shoots", tt, archer.x, archer.y)
 			continue
 		}

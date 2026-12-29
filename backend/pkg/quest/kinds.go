@@ -41,6 +41,8 @@ type Kind struct {
 	Attack Attack
 	// Stamina is that of a hero. An enemy has none
 	Stamina Stamina
+	// Roll is that of a hero. An enemy does not roll
+	Roll Roll
 	// Respawn is how long it is dead
 	Respawn time.Duration
 }
@@ -102,6 +104,7 @@ type kindEntry struct {
 	ScriptOnly    bool         `json:"scriptOnly"`
 	Attack        attackEntry  `json:"attack"`
 	Stamina       staminaEntry `json:"stamina"`
+	Roll          rollEntry    `json:"roll"`
 }
 
 type attackEntry struct {
@@ -145,6 +148,9 @@ func parseKinds(file []byte) (Kind, []Kind, error) {
 	if hero.Stamina, err = data.Hero.Stamina.parse(); err != nil {
 		return Kind{}, nil, fmt.Errorf("kind %q: %w", data.Hero.Kind, err)
 	}
+	if hero.Roll, err = data.Hero.Roll.parse(); err != nil {
+		return Kind{}, nil, fmt.Errorf("kind %q: %w", data.Hero.Kind, err)
+	}
 	enemies := make([]Kind, 0, len(data.Enemies))
 	ids, cells := make(map[string]bool), map[string]bool{"B": true, ".": true, string(cellCheckpoint): true}
 	for _, entry := range data.Enemies {
@@ -152,8 +158,8 @@ func parseKinds(file []byte) (Kind, []Kind, error) {
 		if err != nil {
 			return Kind{}, nil, err
 		}
-		if entry.Stamina != (staminaEntry{}) {
-			return Kind{}, nil, fmt.Errorf("kind %q: only the hero has stamina", entry.Kind)
+		if entry.Stamina != (staminaEntry{}) || entry.Roll != (rollEntry{}) {
+			return Kind{}, nil, fmt.Errorf("kind %q: only the hero has stamina and a roll", entry.Kind)
 		}
 		if err := entry.Attack.check(true); err != nil {
 			return Kind{}, nil, fmt.Errorf("kind %q: %w", entry.Kind, err)

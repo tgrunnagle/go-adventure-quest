@@ -489,6 +489,7 @@ func TestKill_EveryoneWhoHarmed_GetsIt(t *testing.T) {
 	}
 }
 
+// AC3.1 of the stamina: one that dies in a roll comes back with its full stamina, and stands.
 func TestHero_Dies_ComesBackAtItsCheckpoint(t *testing.T) {
 	t.Parallel()
 	rows := with(with(with(empty(60, 40), 5, 5, '@'), 30, 10, 'C'), 50, 30, 'C')
@@ -501,10 +502,16 @@ func TestHero_Dies_ComesBackAtItsCheckpoint(t *testing.T) {
 		t.Helper()
 		room.put(hero, x, y)
 		room.key(hero, "D", false)
+		room.setStamina(hero, 26)
+		room.dodge(hero, 0)
+		if room.run(tick); hero.act() != ActRoll {
+			t.Fatal("the hero does not roll")
+		}
 		hero.health = 0
 		if died := ofType(room.run(tick), EventActorDied); len(died) != 1 {
 			t.Fatalf("%d deaths, want 1", len(died))
 		}
+		x = hero.x
 		room.key(hero, "D", true)
 		if room.run(Hero.Respawn - 2*tick); !hero.dead || hero.x != x {
 			t.Fatalf("the hero is not lying where it died before its time")
@@ -512,6 +519,14 @@ func TestHero_Dies_ComesBackAtItsCheckpoint(t *testing.T) {
 		room.key(hero, "D", false)
 		if room.run(4 * tick); hero.dead || hero.health != Hero.MaxHealth {
 			t.Fatal("the hero did not come back whole")
+		}
+		staminaIs(t, "back to life", hero, 100)
+		backX := hero.x
+		if act, _ := hero.GetStateValue(StateAct); act != "" {
+			t.Errorf("back to life the hero is in %q", act)
+		}
+		if room.run(4 * tick); hero.x != backX {
+			t.Error("back to life the hero goes on with its roll")
 		}
 	}
 	near := func(what string, x, y float64) {
@@ -542,6 +557,7 @@ func TestHero_Dies_ComesBackAtItsCheckpoint(t *testing.T) {
 	}
 }
 
+// AC3.1 of the stamina: a hero that is reset in a roll has its full stamina, and stands.
 func TestReset_PutsEverythingBack(t *testing.T) {
 	t.Parallel()
 	room := newTestRoom(t, engine.Options{}, with(with(with(empty(40, 40), 20, 20, 'E'), 5, 5, '@'), 30, 30, 'C')...)
@@ -553,16 +569,31 @@ func TestReset_PutsEverythingBack(t *testing.T) {
 	hero.stats.kills = 4
 	enemy.health = 0
 	room.run(tick)
+	room.setStamina(hero, 30)
+	room.dodge(hero, 0)
+	room.run(tick)
+	staminaIs(t, "in a roll", hero, 5)
+	room.strikeAhead(hero) // Waits for the end of the roll
+	if hero.act() != ActRoll {
+		t.Fatal("the hero does not roll")
+	}
 
 	room.rules.Reset()
+	staminaIs(t, "after the reset", hero, 100)
+	if act, _ := hero.GetStateValue(StateAct); act != "" {
+		t.Errorf("after the reset the hero is in %q", act)
+	}
 	if hero.x != startX || hero.y != startY || hero.checkpoint != nil || enemy.dead || enemy.x != enemy.brain.homeX {
 		t.Error("the reset did not put hero and enemy back")
 	}
 	if stats := room.rules.Stats()["ann"]; stats["kills"] != 0 || room.rules.RoomState() != (RoomState{}) {
 		t.Errorf("counts after the reset: %v, %v", stats, room.rules.RoomState())
 	}
+	if room.run(tick); hero.swing() != "" {
+		t.Error("a press from before the reset becomes an attack")
+	}
 	if room.run(time.Second); hero.x != startX {
-		t.Error("the hero walks on with a key from before the reset")
+		t.Error("the hero walks on with a key or a roll from before the reset")
 	}
 }
 
@@ -957,6 +988,9 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 			room.act(hero, types.Action{Type: "direction", Direction: script.Float64() * 6})
 			room.key(hero, "SPACE", true)
 		}
+		if script.Intn(12) == 0 {
+			room.dodge(hero, script.Float64()*6)
+		}
 		room.run(tick)
 		states := make([]map[string]interface{}, len(room.objects))
 		for j, object := range room.objects {
@@ -969,6 +1003,7 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 // AC1.7: equal inputs give equal states after every tick, in a game in which every kind of its map attacks.
 // AC2.7 of the marauder: also in one with marauders, which find their way and share out the sides of a hero.
 // AC2.5 of the hunter: and with a hunter, which finds firing places.
+// AC3.2 of the stamina: rolls are among the inputs.
 func TestSameInputs_SameGame(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -1019,10 +1054,11 @@ func TestSameInputs_SameGame(t *testing.T) {
 			if reflect.DeepEqual(first[ticks-1], other[ticks-1]) {
 				t.Error("other inputs give the same game: the script does nothing")
 			}
-			types, kinds, attacks := make(map[any]bool), make(map[any]bool), make(map[any]bool)
+			types, kinds, attacks, acts := make(map[any]bool), make(map[any]bool), make(map[any]bool), make(map[any]bool)
 			for _, states := range first {
 				for _, state := range states {
 					types[state["objectType"]] = true
+					acts[state[StateAct]] = true
 					if state["objectType"] == ObjectTypeEnemy {
 						kinds[state[StateKind]] = true
 						attacks[state[StateKind]] = attacks[state[StateKind]] || state[StateSwing] == SwingWindup
@@ -1031,6 +1067,9 @@ func TestSameInputs_SameGame(t *testing.T) {
 						t.Fatalf("%v is at %v", state["id"], x)
 					}
 				}
+			}
+			if !acts[ActRoll] || !acts[ActRecover] {
+				t.Errorf("the heroes are in %v, want them to roll", acts)
 			}
 			for _, objectType := range tt.objectTypes {
 				if !types[objectType] {
