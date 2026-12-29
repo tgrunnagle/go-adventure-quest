@@ -54,7 +54,7 @@ type Quest struct{}
 // Name returns the name of the game.
 func (Quest) Name() string { return Name }
 
-// BotPlayers reports that the bots of the Bot Service, which play the archery, cannot play it.
+// BotPlayers reports that the Bot Service has no bot that plays a hero. It does control enemies.
 func (Quest) BotPlayers() bool { return false }
 
 // Maps returns the maps of the game.

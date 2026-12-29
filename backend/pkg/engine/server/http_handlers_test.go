@@ -1964,7 +1964,7 @@ func TestHandleAddBot(t *testing.T) {
 	// Set BOT_SERVICE_URL to mock server
 	t.Setenv("BOT_SERVICE_URL", mockBotService.URL)
 
-	server := NewServer(game.Archery{})
+	server := NewServer(botArchery{})
 
 	// First create a game to get a valid room and player token
 	createReq := CreateGameHTTPRequest{
@@ -2000,12 +2000,12 @@ func TestHandleAddBot(t *testing.T) {
 		wantError      string
 	}{
 		{
-			name:          "Valid rule-based bot request with X-Player-Token",
+			name:          "Valid bot request with X-Player-Token",
 			url:           "/api/rooms/" + roomID + "/bots",
 			token:         playerToken,
 			tokenLocation: "header",
 			request: AddBotRequest{
-				BotType:    "rule_based",
+				BotType:    "neural_network",
 				PlayerName: "TestBot",
 			},
 			wantStatusCode: http.StatusOK,
@@ -2029,7 +2029,7 @@ func TestHandleAddBot(t *testing.T) {
 			url:           "/api/rooms/" + roomID + "/bots",
 			tokenLocation: "",
 			request: AddBotRequest{
-				BotType: "rule_based",
+				BotType: "neural_network",
 			},
 			wantStatusCode: http.StatusUnauthorized,
 			wantSuccess:    false,
@@ -2041,7 +2041,7 @@ func TestHandleAddBot(t *testing.T) {
 			token:         "invalid-token",
 			tokenLocation: "header",
 			request: AddBotRequest{
-				BotType: "rule_based",
+				BotType: "neural_network",
 			},
 			wantStatusCode: http.StatusForbidden,
 			wantSuccess:    false,
@@ -2053,7 +2053,7 @@ func TestHandleAddBot(t *testing.T) {
 			token:         playerToken,
 			tokenLocation: "header",
 			request: AddBotRequest{
-				BotType: "rule_based",
+				BotType: "neural_network",
 			},
 			wantStatusCode: http.StatusNotFound,
 			wantSuccess:    false,
@@ -2065,7 +2065,7 @@ func TestHandleAddBot(t *testing.T) {
 			token:         playerToken,
 			tokenLocation: "header",
 			request: AddBotRequest{
-				BotType: "invalid_type",
+				BotType: "rule_based",
 			},
 			wantStatusCode: http.StatusBadRequest,
 			wantSuccess:    false,
@@ -2077,7 +2077,7 @@ func TestHandleAddBot(t *testing.T) {
 			token:         playerToken,
 			tokenLocation: "header",
 			request: AddBotRequest{
-				BotType:    "rule_based",
+				BotType:    "neural_network",
 				PlayerName: strings.Repeat("é", MaxPlayerNameLength),
 			},
 			wantStatusCode: http.StatusOK,
@@ -2089,7 +2089,7 @@ func TestHandleAddBot(t *testing.T) {
 			token:         playerToken,
 			tokenLocation: "header",
 			request: AddBotRequest{
-				BotType:    "rule_based",
+				BotType:    "neural_network",
 				PlayerName: strings.Repeat("é", MaxPlayerNameLength+1),
 			},
 			wantStatusCode: http.StatusBadRequest,
@@ -2102,7 +2102,7 @@ func TestHandleAddBot(t *testing.T) {
 			token:         playerToken,
 			tokenLocation: "header",
 			request: AddBotRequest{
-				BotType:    "rule_based",
+				BotType:    "neural_network",
 				PlayerName: "X (H)",
 			},
 			wantStatusCode: http.StatusBadRequest,
@@ -2114,7 +2114,7 @@ func TestHandleAddBot(t *testing.T) {
 			url:            "/api/rooms/" + roomID,
 			token:          playerToken,
 			tokenLocation:  "header",
-			request:        AddBotRequest{BotType: "rule_based"},
+			request:        AddBotRequest{BotType: "neural_network"},
 			wantStatusCode: http.StatusBadRequest,
 			wantSuccess:    false,
 			wantError:      "Invalid URL format",
@@ -2209,13 +2209,13 @@ func TestHandleAddBot_Difficulty(t *testing.T) {
 		},
 		{
 			"a name is sent as it is",
-			map[string]any{"botType": "rule_based", "playerName": "X (H) 2 "},
-			map[string]any{"bot_type": "rule_based", "player_name": "X (H) 2 "},
+			map[string]any{"botType": "neural_network", "playerName": "X (H) 2 "},
+			map[string]any{"bot_type": "neural_network", "player_name": "X (H) 2 "},
 		},
 		{
 			"a botType request has no difficulty",
-			map[string]any{"botType": "rule_based", "playerName": "Bot (X)"},
-			map[string]any{"bot_type": "rule_based", "player_name": "Bot (X)"},
+			map[string]any{"botType": "neural_network", "playerName": "Bot (X)"},
+			map[string]any{"bot_type": "neural_network", "player_name": "Bot (X)"},
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2237,7 +2237,7 @@ func TestHandleAddBot_Difficulty(t *testing.T) {
 	}{
 		{"unknown difficulty", map[string]any{"difficulty": "brutal"}, wantDifficulty},
 		{"difficulty in another case", map[string]any{"difficulty": "Hard"}, wantDifficulty},
-		{"difficulty and botType", map[string]any{"difficulty": "hard", "botType": "rule_based"},
+		{"difficulty and botType", map[string]any{"difficulty": "hard", "botType": "neural_network"},
 			"difficulty cannot be combined with botType"},
 		{"difficulty and modelId", map[string]any{"difficulty": "hard", "modelId": "model"}, wantNoModel},
 		{"difficulty and generation", map[string]any{"difficulty": "hard", "generation": 0}, wantNoModel},
@@ -2247,17 +2247,17 @@ func TestHandleAddBot_Difficulty(t *testing.T) {
 			"PlayerName must have at most 60 characters"},
 		{"mark in the name, difficulty", map[string]any{"difficulty": "hard", "playerName": "X (H)"},
 			`PlayerName cannot end in " (H)"`},
-		{"mark in the name, botType", map[string]any{"botType": "rule_based", "playerName": "X (H)"},
+		{"mark in the name, botType", map[string]any{"botType": "neural_network", "playerName": "X (H)"},
 			`PlayerName cannot end in " (H)"`},
 		{"mark of another difficulty", map[string]any{"difficulty": "hard", "playerName": "X (E)"},
 			`PlayerName cannot end in " (E)"`},
-		{"medium mark", map[string]any{"botType": "rule_based", "playerName": "X (M)"},
+		{"medium mark", map[string]any{"botType": "neural_network", "playerName": "X (M)"},
 			`PlayerName cannot end in " (M)"`},
-		{"mark and a space", map[string]any{"botType": "rule_based", "playerName": "X (H) "},
+		{"mark and a space", map[string]any{"botType": "neural_network", "playerName": "X (H) "},
 			`PlayerName cannot end in " (H)"`},
-		{"mark and a zero-width space", map[string]any{"botType": "rule_based", "playerName": "X (H)\u200b"},
+		{"mark and a zero-width space", map[string]any{"botType": "neural_network", "playerName": "X (H)\u200b"},
 			`PlayerName cannot end in " (H)"`},
-		{"mark after a no-break space", map[string]any{"botType": "rule_based", "playerName": "X\u00a0(H)"},
+		{"mark after a no-break space", map[string]any{"botType": "neural_network", "playerName": "X\u00a0(H)"},
 			`PlayerName cannot end in " (H)"`},
 	} {
 		t.Run("AC2.2: "+tt.name, func(t *testing.T) {
@@ -2347,7 +2347,7 @@ func TestHandleAddBot_DefaultPlayerName(t *testing.T) {
 
 	t.Setenv("BOT_SERVICE_URL", mockBotService.URL)
 
-	server := NewServer(game.Archery{})
+	server := NewServer(botArchery{})
 
 	// Create a game first
 	createReq := CreateGameHTTPRequest{
@@ -2368,7 +2368,7 @@ func TestHandleAddBot_DefaultPlayerName(t *testing.T) {
 
 	// Send AddBot request WITHOUT a PlayerName (should default to "Bot")
 	addBotReq := AddBotRequest{
-		BotType: "rule_based",
+		BotType: "neural_network",
 		// PlayerName intentionally omitted
 	}
 	body, _ := json.Marshal(addBotReq)
@@ -2393,7 +2393,7 @@ func TestHandleAddBot_BotServiceUnavailable(t *testing.T) {
 	// Set BOT_SERVICE_URL to an unreachable address
 	t.Setenv("BOT_SERVICE_URL", "http://localhost:59999")
 
-	server := NewServer(game.Archery{})
+	server := NewServer(botArchery{})
 
 	// Create a game first
 	createReq := CreateGameHTTPRequest{
@@ -2412,7 +2412,7 @@ func TestHandleAddBot_BotServiceUnavailable(t *testing.T) {
 
 	// Try to add a bot
 	addBotReq := AddBotRequest{
-		BotType:    "rule_based",
+		BotType:    "neural_network",
 		PlayerName: "TestBot",
 	}
 	body, _ := json.Marshal(addBotReq)

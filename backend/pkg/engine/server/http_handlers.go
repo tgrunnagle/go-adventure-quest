@@ -230,7 +230,7 @@ type ResetGameHTTPResponse struct {
 // AddBotRequest represents the request to add a bot to a game room
 type AddBotRequest struct {
 	Difficulty string `json:"difficulty,omitempty"` // "easy", "medium" or "hard"; instead of botType
-	BotType    string `json:"botType,omitempty"`    // "rule_based" or "neural_network"; instead of difficulty
+	BotType    string `json:"botType,omitempty"`    // "neural_network"; instead of difficulty
 	ModelID    string `json:"modelId,omitempty"`    // For neural_network bots
 	Generation *int   `json:"generation,omitempty"` // Alternative to modelId
 	PlayerName string `json:"playerName,omitempty"` // Bot's display name (default: "Bot")
@@ -324,8 +324,8 @@ func validateAddBotRequest(req *AddBotRequest) error {
 		}
 	case req.BotType == "":
 		return errors.New("difficulty or botType is required")
-	case req.BotType != "rule_based" && req.BotType != "neural_network":
-		return errors.New("Invalid botType. Must be 'rule_based' or 'neural_network'") //nolint:staticcheck // ST1005: the text is the API's error message
+	case req.BotType != "neural_network":
+		return errors.New("Invalid botType. Must be 'neural_network'") //nolint:staticcheck // ST1005: the text is the API's error message
 	}
 
 	// Only the Bot Service gives a bot a mark, so that a mark is always true

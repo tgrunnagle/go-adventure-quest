@@ -50,7 +50,7 @@ func startPeers(t *testing.T, n int, others ...string) []*peerPod {
 	// Where the servers serve their room directories. The others do so at their only address
 	directoryAddresses := make(map[string]string)
 	for i := range pods {
-		pod := &peerPod{Server: NewServer(game.Archery{}, WithPeers("peers.invalid", "4000"))}
+		pod := &peerPod{Server: NewServer(botArchery{}, WithPeers("peers.invalid", "4000"))}
 		mux := http.NewServeMux()
 		pod.RegisterRoutes(mux)
 		servers[i] = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -94,7 +94,7 @@ func startPeers(t *testing.T, n int, others ...string) []*peerPod {
 // addRoom adds a room with one player to the server. It has no tick loop.
 func (p *peerPod) addRoom(t *testing.T) (*GameRoom, *ConnectedPlayer) {
 	t.Helper()
-	room, player, err := NewGameWithPlayer(game.Archery{}, "room", "player", game.MapDefault)
+	room, player, err := NewGameWithPlayer(botArchery{}, "room", "player", game.MapDefault)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,7 +298,7 @@ func TestPeers_RoomRequests_ReachOwner(t *testing.T) {
 		{"stats", http.MethodGet, path + "/stats", "", http.StatusForbidden},
 		{"reset", http.MethodPost, path + "/reset", `{"roomPassword": "` + room.Password + `"}`, http.StatusForbidden},
 		{"list bots", http.MethodGet, path + "/bots", "", http.StatusForbidden},
-		{"add bot", http.MethodPost, path + "/bots", `{"botType": "rule_based"}`, http.StatusForbidden},
+		{"add bot", http.MethodPost, path + "/bots", `{"botType": "neural_network"}`, http.StatusForbidden},
 		{"remove bot", http.MethodDelete, path + "/bots/bot", "", http.StatusForbidden},
 		{"action", http.MethodPost, path + "/players/" + player.ID + "/action", `{"actions": [{"type": "key", "key": "D", "isDown": true}]}`, http.StatusUnauthorized},
 		{"malformed action", http.MethodPost, path + "/players/" + player.ID + "/action", `{`, http.StatusUnauthorized},

@@ -136,7 +136,7 @@ func TestHandleAddBot_RoomFull(t *testing.T) {
 	joined := fillRoom(t, st.server, created)
 	addBot := func() *httptest.ResponseRecorder {
 		return doJSON(t, st.server.HandleAddBot, http.MethodPost, "/api/rooms/"+room.ID+"/bots",
-			AddBotRequest{BotType: "rule_based"}, map[string]string{"X-Player-Token": created.PlayerToken})
+			AddBotRequest{BotType: "neural_network"}, map[string]string{"X-Player-Token": created.PlayerToken})
 	}
 
 	assertRefused(t, addBot(), http.StatusConflict, "Room is full")
