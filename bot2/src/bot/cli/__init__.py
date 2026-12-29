@@ -5,7 +5,7 @@ models, and configuration for the reinforcement learning bot.
 
 Usage:
     uv run python -m bot.cli --help
-    uv run python -m bot.cli train start --config config/training.yaml
+    uv run python -m bot.cli train start --config config/quest.yaml
     uv run python -m bot.cli model list
 """
 

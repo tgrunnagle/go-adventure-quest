@@ -11,6 +11,11 @@ import (
 
 // The tests of the server play the archery, unless they need another game (see toy_game_test.go).
 
+// botArchery is the archery for the tests of bot players, which none of the shipped games has.
+type botArchery struct{ game.Archery }
+
+func (botArchery) BotPlayers() bool { return true }
+
 // playersOf returns the player objects of the room in the order they joined. The caller must hold
 // simLock if the room is ticking.
 func playersOf(room *GameRoom) []*game.PlayerGameObject {

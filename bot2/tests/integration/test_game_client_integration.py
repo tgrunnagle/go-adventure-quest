@@ -10,7 +10,7 @@ Tests cover:
 import pytest
 
 from bot.client import ClientMode, GameClient
-from bot.models import GameState
+from bot.models import RoomState
 from tests.conftest import requires_server, unique_room_name
 
 
@@ -29,7 +29,7 @@ class TestGameClientIntegration:
             response = await client.create_game(
                 player_name="IntegrationTestBot",
                 room_name=room_name,
-                map_type="default",
+                map_type="arena",
                 training_mode=True,
                 tick_rate_multiplier=10.0,
             )
@@ -51,19 +51,19 @@ class TestGameClientIntegration:
             await client.create_game(
                 player_name="IntegrationTestBot",
                 room_name=room_name,
-                map_type="default",
+                map_type="arena",
                 training_mode=True,
                 tick_rate_multiplier=10.0,
             )
 
             state = await client.get_game_state()
 
-            assert isinstance(state, GameState)
+            assert isinstance(state, RoomState)
             assert state.canvas_size_x > 0
             assert state.canvas_size_y > 0
             # Our player should be in the game
             assert client.player_id is not None
-            assert client.player_id in state.players
+            assert client.player_id in state.objects
 
     @requires_server
     @pytest.mark.asyncio
@@ -76,7 +76,7 @@ class TestGameClientIntegration:
             await client.create_game(
                 player_name="IntegrationTestBot",
                 room_name=room_name,
-                map_type="default",
+                map_type="arena",
                 training_mode=True,
                 tick_rate_multiplier=10.0,
             )
@@ -88,8 +88,8 @@ class TestGameClientIntegration:
             state = await client.get_game_state()
 
             # Should still have valid state
-            assert isinstance(state, GameState)
-            assert client.player_id in state.players
+            assert isinstance(state, RoomState)
+            assert client.player_id in state.objects
 
     @requires_server
     @pytest.mark.asyncio
@@ -102,7 +102,7 @@ class TestGameClientIntegration:
             await client.create_game(
                 player_name="IntegrationTestBot",
                 room_name=room_name,
-                map_type="default",
+                map_type="arena",
                 training_mode=True,
                 tick_rate_multiplier=10.0,
             )

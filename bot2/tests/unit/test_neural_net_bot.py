@@ -1,39 +1,49 @@
-"""Unit tests for the neural network bot, which plays SB3 models on controls."""
+"""Unit tests for the neural network bot, which plays an SB3 model in the model's game."""
 
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
-import gymnasium as gym
 import numpy as np
 import pytest
-from gymnasium import spaces
 from stable_baselines3 import PPO
 
-from bot.bots import BaseBot, NeuralNetBot, NeuralNetBotConfig, NeuralNetBotRunner
+from bot.bots import NeuralNetBot, NeuralNetBotConfig, NeuralNetBotRunner
+from bot.bots.neural_net_bot import send_bot_action
 from bot.client import GameClient
-from bot.game.controls import CONTROL_DIMS, Controls, Move, Shoot, map_controls
-from bot.game.observation.egocentric import OWN_FEATURES, EgocentricObservationBuilder
-from bot.models import DEFAULT_TICKS_PER_STEP, TICK_MS, GameState, PlayerState
+from bot.models import DEFAULT_TICKS_PER_STEP, TICK_MS, RoomState
 from bot.training.orchestrator_config import OrchestratorConfig
+from tests.unit.fake_game_env import FakeGameEnv
+from tests.unit.toy_game import (
+    HOP,
+    IDLE,
+    WALK_LEFT,
+    WALK_RIGHT,
+    ToyControls,
+    ToyGame,
+    tree_state,
+    walker_state,
+)
 
 STEP_MS = TICK_MS * DEFAULT_TICKS_PER_STEP
 """Length of one training step, the runner's default decision interval."""
 
+RIGHT_AND_HOP = (2, 1)
+
 
 class StubModel:
-    """Returns fixed controls and records what it was asked."""
+    """Returns a fixed action and records what it was asked."""
 
-    def __init__(self, controls: Controls) -> None:
-        self.controls = controls
-        self.observations: list[np.ndarray] = []
+    def __init__(self, action: tuple[int, int] = IDLE) -> None:
+        self.action = action
+        self.observations: list[list[float]] = []
         self.deterministic: list[bool] = []
 
     def predict(
         self, observation: np.ndarray, *, deterministic: bool = False
     ) -> tuple[np.ndarray, Any]:
-        self.observations.append(observation)
+        self.observations.append(observation.tolist())
         self.deterministic.append(deterministic)
-        return np.array(self.controls.to_action()), None
+        return np.array(self.action), None
 
 
 class FakeClock:
@@ -49,273 +59,199 @@ class FakeClock:
         self.now_ms += ms
 
 
-def make_player(
-    player_id: str = "player-1",
-    x: float = 400.0,
-    y: float = 400.0,
+def room(
+    position: float = 0.0,
     *,
-    dead: bool = False,
-    shooting: bool = False,
-    shooting_start_time: float | None = None,
-) -> PlayerState:
-    return PlayerState(
-        id=player_id,
-        objectType="player",
-        name=player_id,
-        x=x,
-        y=y,
-        dx=0.0,
-        dy=0.0,
-        dir=0.0,
-        rad=20.0,
-        h=100,
-        dead=dead,
-        sht=shooting,
-        shooting_start_time=shooting_start_time,
-        jc=0,
-        ac=4,
-    )
+    player_id: str = "player-1",
+    sim_time_ms: int | None = 0,
+    **fields: Any,
+) -> RoomState:
+    """A room with the bot's player, another one 10 to the right of it, and a tree."""
+    walkers = [
+        walker_state(player_id, position, **fields),
+        walker_state("other", position + 10),
+    ]
+    objects = {w["id"]: w for w in walkers} | {"tree": tree_state("tree", 3.0)}
+    return RoomState(objects=objects, sim_time_ms=sim_time_ms)
 
 
-def make_state(*players: PlayerState, sim_time_ms: int | None = 0) -> GameState:
-    return GameState(players={p.id: p for p in players}, sim_time_ms=sim_time_ms)
+def bot_of(model: Any, state: RoomState | None = None) -> NeuralNetBot:
+    bot = NeuralNetBot("player-1", model, ToyGame())
+    if state is not None:
+        bot.update_state(state)
+    return bot
 
 
 class TestNeuralNetBot:
-    """NeuralNetBot plays through the observation builder and control mapping."""
+    """The bot plays through its game's observer and control mapping."""
 
-    async def test_uses_control_mapping(self) -> None:
-        """AC3.1: the bot returns what the control mapping returns."""
-        wanted = Controls(move=Move.RIGHT, jump=True, shoot=Shoot.HOLD, aim=6)
-        player = make_player(x=300, y=500)
-        state = make_state(player, make_player("enemy", 600, 500))
-        bot = NeuralNetBot("player-1", StubModel(wanted))
-        bot.update_state(state)
+    def test_sends_what_the_control_mapping_returns(self) -> None:
+        """The previous controls of a decision are the ones chosen before it."""
+        bot = bot_of(StubModel(WALK_RIGHT), room())
+        assert bot.decide_actions() == ["right"]
+        assert bot.decide_actions() == []
 
-        events = await bot.decide_actions()
-
-        assert events == map_controls(Controls(), wanted, player, 800, 800, 0.0)
-        assert events  # the stub's controls produce events
-        # On the next step the previous controls are the ones just chosen.
-        assert await bot.decide_actions() == map_controls(
-            wanted, wanted, player, 800, 800, 0.0
-        )
-
-    async def test_observation_uses_sim_time_and_previous_controls(
-        self,
-    ) -> None:
-        wanted = Controls(move=Move.LEFT, aim=4)
-        model = StubModel(wanted)
-        state = make_state(
-            make_player(shooting=True, shooting_start_time=1000.0), sim_time_ms=2000
-        )
-        bot = NeuralNetBot("player-1", model)
-        bot.update_state(state)
-
-        await bot.decide_actions()
-        await bot.decide_actions()
-
-        builder = EgocentricObservationBuilder()
-        np.testing.assert_array_equal(
-            model.observations[0], builder.build(state, "player-1", 2000.0, Controls())
-        )
-        np.testing.assert_array_equal(
-            model.observations[1], builder.build(state, "player-1", 2000.0, wanted)
-        )
-
-    async def test_chosen_cancel_is_observed(self) -> None:
-        """The model sees that it cancelled, until the bot is reset."""
-        model = StubModel(Controls(shoot=Shoot.CANCEL))
-        state = make_state(make_player(shooting=True, shooting_start_time=0.0))
-        bot = NeuralNetBot("player-1", model)
-        bot.update_state(state)
-        await bot.decide_actions()
-        await bot.decide_actions()
+    def test_observes_at_the_sim_time_with_the_controls_chosen_last(self) -> None:
+        model = StubModel(RIGHT_AND_HOP)
+        bot = bot_of(model, room(sim_time_ms=1500, ready=2000.0))
+        bot.decide_actions()
+        bot.decide_actions()
         bot.reset()
-        await bot.decide_actions()
+        bot.decide_actions()
+        assert model.observations == [
+            [10.0, 0.0, 0.0, 0.5],
+            [10.0, 1.0, 1.0, 0.5],
+            [10.0, 0.0, 0.0, 0.5],
+        ]
 
-        prev_shoot = OWN_FEATURES.index("prev_shoot")
-        assert [obs[prev_shoot] for obs in model.observations] == [0.0, -1.0, 0.0]
+    def test_mapping_gets_the_sim_time(self) -> None:
+        """The hop waits for the player to be ready."""
+        bot = bot_of(StubModel(HOP), room(sim_time_ms=749, ready=750.0))
+        assert bot.decide_actions() == []
+        bot.update_state(room(sim_time_ms=750, ready=750.0))
+        assert bot.decide_actions() == ["hop"]
 
-    async def test_state_without_sim_time_raises(self) -> None:
+    def test_continues_from_the_controls_in_effect(self) -> None:
+        """A move that the server let go of is sent again."""
+        bot = bot_of(StubModel(WALK_LEFT), room(held=True))
+        assert bot.decide_actions() == ["left"]
+        assert bot.decide_actions() == ["left"]
+
+    def test_state_without_sim_time_raises(self) -> None:
         """The bot does not fall back to a clock of its own."""
-        bot = NeuralNetBot("player-1", StubModel(Controls()))
-        bot.update_state(make_state(make_player(), sim_time_ms=None))
         with pytest.raises(ValueError, match="no sim time"):
-            await bot.decide_actions()
+            bot_of(StubModel(), room(sim_time_ms=None)).decide_actions()
 
-    async def test_catch_waits_for_cooldown_on_sim_time(self) -> None:
-        """The mapping gets the same time as the observation."""
-        bot = NeuralNetBot("player-1", StubModel(Controls(shoot=Shoot.CANCEL)))
-        player = make_player().model_copy(
-            update={"catch_cooldown_until": 750.0, "direction": 0.0}
-        )
-        bot.update_state(make_state(player, sim_time_ms=749))
-        assert await bot.decide_actions() == []
-        bot.update_state(make_state(player, sim_time_ms=750))
-        assert await bot.decide_actions() == [("mouse_right", True, player.x, player.y)]
-
-    async def test_deterministic_by_default_and_configurable(self) -> None:
-        model = StubModel(Controls())
-        bot = NeuralNetBot("player-1", model)
-        bot.update_state(make_state(make_player()))
-        await bot.decide_actions()
-        sampling = NeuralNetBot(
-            "player-1", model, NeuralNetBotConfig(deterministic=False)
-        )
-        sampling.update_state(make_state(make_player()))
-        await sampling.decide_actions()
+    def test_deterministic_by_default_and_configurable(self) -> None:
+        model = StubModel()
+        bot_of(model, room()).decide_actions()
+        config = NeuralNetBotConfig(deterministic=False)
+        sampling = NeuralNetBot("player-1", model, ToyGame(), config)
+        sampling.update_state(room())
+        sampling.decide_actions()
         assert model.deterministic == [True, False]
 
-    async def test_dead_player_sends_nothing(self) -> None:
-        bot = NeuralNetBot("player-1", StubModel(Controls(move=Move.RIGHT)))
-        bot.update_state(make_state(make_player(dead=True)))
-        assert await bot.decide_actions() == []
-
-    async def test_jump_held_through_death_pressed_on_respawn(self) -> None:
-        bot = NeuralNetBot("player-1", StubModel(Controls(jump=True)))
-        bot.update_state(make_state(make_player()))
-        assert await bot.decide_actions() == [("w", True)]
-        bot.update_state(make_state(make_player(dead=True)))
-        assert await bot.decide_actions() == []
-        bot.update_state(make_state(make_player()))
-        assert await bot.decide_actions() == [("w", True)]
-
-    async def test_no_state_or_missing_player_sends_nothing(self) -> None:
-        model = StubModel(Controls(move=Move.RIGHT))
-        bot = NeuralNetBot("player-1", model)
-        assert await bot.decide_actions() == []
-        bot.update_state(make_state(make_player("someone-else")))
-        assert await bot.decide_actions() == []
+    def test_no_state_or_missing_player_sends_nothing(self) -> None:
+        model = StubModel(WALK_RIGHT)
+        bot = bot_of(model)
+        assert bot.decide_actions() == []
+        bot.update_state(room(player_id="someone-else"))
+        assert bot.decide_actions() == []
         assert model.observations == []
 
-    async def test_reset_forgets_previous_controls(self) -> None:
-        wanted = Controls(jump=True)
-        bot = NeuralNetBot("player-1", StubModel(wanted))
-        bot.update_state(make_state(make_player()))
-        assert await bot.decide_actions() == [("w", True)]
-        assert await bot.decide_actions() == []
+    def test_reset_forgets_previous_controls(self) -> None:
+        bot = bot_of(StubModel(WALK_RIGHT), room())
+        assert bot.decide_actions() == ["right"]
+        assert bot.decide_actions() == []
         bot.reset()
-        assert await bot.decide_actions() == [("w", True)]
+        assert bot.decide_actions() == ["right"]
 
-    async def test_plays_an_sb3_model(self) -> None:
-        """A fresh SB3 PPO with the controls' spaces drives the bot."""
-        builder = EgocentricObservationBuilder()
+    def test_plays_an_sb3_model(self) -> None:
+        """A fresh PPO with the game's spaces drives the bot."""
+        game = ToyGame()
+        model = PPO("MlpPolicy", FakeGameEnv(game=game), seed=0, device="cpu")
+        action, _ = model.predict(
+            np.array([10, 0, 0, 0], np.float32), deterministic=True
+        )
+        state = game.parse_state(room().objects, ["player-1", "other"], None, (1, 1))
+        expected = game.map_controls(
+            ToyControls(),
+            game.controls_from_action(action.tolist()),
+            state,
+            "player-1",
+            0,
+        )
+        assert bot_of(model, room()).decide_actions() == expected
 
-        class _SpacesEnv(gym.Env[np.ndarray, np.ndarray]):
-            def __init__(self) -> None:
-                super().__init__()
-                self.observation_space = builder.observation_space()
-                self.action_space = spaces.MultiDiscrete(list(CONTROL_DIMS))
 
-            def reset(
-                self, *, seed: int | None = None, options: dict | None = None
-            ) -> tuple[np.ndarray, dict]:
-                super().reset(seed=seed)
-                return np.zeros(builder.size, dtype=np.float32), {}
+@pytest.fixture
+def client() -> MagicMock:
+    client = MagicMock(spec=GameClient)
+    client.player_id = "player-1"
+    client.send_keyboard_input = AsyncMock()
+    client.send_mouse_input = AsyncMock()
+    client.send_direction = AsyncMock()
+    return client
 
-            def step(
-                self, action: np.ndarray
-            ) -> tuple[np.ndarray, float, bool, bool, dict]:
-                return np.zeros(builder.size, dtype=np.float32), 0.0, True, False, {}
 
-        model = PPO("MlpPolicy", _SpacesEnv(), seed=0, device="cpu")
-        bot = NeuralNetBot("player-1", model)
-        bot.update_state(make_state(make_player()))
-        events = await bot.decide_actions()
-        assert isinstance(events, list)
+class TestSendBotAction:
+    """The actions of the training step API, over a live connection."""
 
-    def test_extends_base_bot(self) -> None:
-        assert issubclass(NeuralNetBot, BaseBot)
+    async def test_every_type(self, client: MagicMock) -> None:
+        for button in (0, 2):
+            await send_bot_action(
+                client,
+                {"type": "click", "button": button, "isDown": True, "x": 3, "y": 4},
+            )
+        await send_bot_action(client, {"type": "key", "key": "W", "isDown": False})
+        await send_bot_action(client, {"type": "direction", "direction": 0.5})
+        assert [c.args for c in client.send_mouse_input.await_args_list] == [
+            ("left", True, 3, 4),
+            ("right", True, 3, 4),
+        ]
+        client.send_keyboard_input.assert_awaited_once_with("W", False)
+        client.send_direction.assert_awaited_once_with(0.5)
+
+    async def test_unknown_type_is_refused(self, client: MagicMock) -> None:
+        with pytest.raises(ValueError, match="'dance'"):
+            await send_bot_action(client, {"type": "dance"})
 
 
 class TestNeuralNetBotRunner:
     """The runner decides once per interval and sends every event of it."""
 
-    @pytest.fixture
-    def mock_client(self) -> MagicMock:
-        client = MagicMock(spec=GameClient)
-        client.player_id = "player-1"
-        client.send_keyboard_input = AsyncMock()
-        client.send_mouse_input = AsyncMock()
-        client.send_direction = AsyncMock()
-        return client
+    async def test_sends_each_event(self, client: MagicMock) -> None:
+        runner = NeuralNetBotRunner(StubModel(RIGHT_AND_HOP), ToyGame(), client)
+        await runner.on_game_state(room())
+        client.send_direction.assert_awaited_once_with(1.0)
+        client.send_keyboard_input.assert_awaited_once_with("W", True)
+        client.send_mouse_input.assert_not_awaited()
 
-    async def test_sends_each_event(self, mock_client: MagicMock) -> None:
-        wanted = Controls(move=Move.RIGHT, shoot=Shoot.HOLD, aim=4)
-        runner = NeuralNetBotRunner(model=StubModel(wanted), client=mock_client)
-
-        await runner.on_game_state(make_state(make_player()))
-
-        mock_client.send_keyboard_input.assert_awaited_once_with("d", True)
-        mock_client.send_direction.assert_awaited_once()
-        assert mock_client.send_direction.await_args.args[0] == pytest.approx(np.pi / 2)
-        mock_client.send_mouse_input.assert_awaited_once()
-        button, pressed, x, y = mock_client.send_mouse_input.await_args.args
-        assert (button, pressed) == ("left", True)
-        assert (x, y) == pytest.approx((400.0, 500.0))
-
-    async def test_sends_cancel_as_right_click(self, mock_client: MagicMock) -> None:
-        runner = NeuralNetBotRunner(
-            model=StubModel(Controls(shoot=Shoot.CANCEL)), client=mock_client
-        )
-        player = make_player(shooting=True)
-        await runner.on_game_state(make_state(player))
-        mock_client.send_mouse_input.assert_awaited_once_with(
-            "right", True, player.x, player.y
-        )
-
-    async def test_resends_held_move_every_step(self, mock_client: MagicMock) -> None:
+    async def test_sends_again_what_the_mapping_repeats(
+        self, client: MagicMock
+    ) -> None:
         clock = FakeClock()
-        runner = NeuralNetBotRunner(
-            model=StubModel(Controls(move=Move.RIGHT)),
-            client=mock_client,
-            clock_ms=clock,
-        )
+        runner = NeuralNetBotRunner(StubModel(HOP), ToyGame(), client, clock_ms=clock)
         for _ in range(3):
-            await runner.on_game_state(make_state(make_player()))
+            await runner.on_game_state(room())
             clock.advance(STEP_MS)
-        assert mock_client.send_keyboard_input.await_count == 3
+        assert client.send_keyboard_input.await_count == 3
 
-    async def test_decides_at_interval(self, mock_client: MagicMock) -> None:
-        """AC1.1: states every tick for 1.6 s give one decision per 80 ms."""
+    async def test_decides_at_interval(self, client: MagicMock) -> None:
+        """States every tick for 1.6 s give one decision per 80 ms."""
         clock = FakeClock()
-        model = StubModel(Controls(move=Move.RIGHT))
-        runner = NeuralNetBotRunner(model=model, client=mock_client, clock_ms=clock)
+        model = StubModel(WALK_RIGHT)
+        runner = NeuralNetBotRunner(model, ToyGame(), client, clock_ms=clock)
         for _ in range(80):
-            await runner.on_game_state(make_state(make_player()))
+            await runner.on_game_state(room())
             clock.advance(20)
         assert len(model.observations) == pytest.approx(20, abs=1)
 
     async def test_decides_on_first_state_after_interval(
-        self, mock_client: MagicMock
+        self, client: MagicMock
     ) -> None:
         """The decision uses the state that ends the interval, not a skipped one."""
         clock = FakeClock()
-        model = StubModel(Controls())
-        runner = NeuralNetBotRunner(model=model, client=mock_client, clock_ms=clock)
-        await runner.on_game_state(make_state(make_player(x=100)))
+        model = StubModel()
+        runner = NeuralNetBotRunner(model, ToyGame(), client, clock_ms=clock)
+        await runner.on_game_state(room(100))
         clock.advance(STEP_MS - 1)
-        await runner.on_game_state(make_state(make_player(x=200)))
+        await runner.on_game_state(room(200))
         assert len(model.observations) == 1
         clock.advance(1)
-        latest = make_state(make_player(x=300))
+        latest = room(300)
         await runner.on_game_state(latest)
         assert len(model.observations) == 2
         assert runner.bot is not None
         assert runner.bot.current_state is latest
 
-    async def test_interval_is_configurable(self, mock_client: MagicMock) -> None:
+    async def test_interval_is_configurable(self, client: MagicMock) -> None:
         clock = FakeClock()
-        model = StubModel(Controls())
-        runner = NeuralNetBotRunner(
-            model=model,
-            client=mock_client,
-            config=NeuralNetBotConfig(decision_interval_ms=40),
-            clock_ms=clock,
-        )
+        model = StubModel()
+        config = NeuralNetBotConfig(decision_interval_ms=40)
+        runner = NeuralNetBotRunner(model, ToyGame(), client, config, clock)
         for _ in range(4):
-            await runner.on_game_state(make_state(make_player()))
+            await runner.on_game_state(room())
             clock.advance(20)
         assert len(model.observations) == 2
 
@@ -324,65 +260,48 @@ class TestNeuralNetBotRunner:
         assert NeuralNetBotConfig().decision_interval_ms == step_ms == 80
 
     async def test_skipped_state_keeps_previous_controls(
-        self, mock_client: MagicMock
+        self, client: MagicMock
     ) -> None:
-        """AC1.2: a skipped state sends nothing and leaves the controls alone."""
+        """A skipped state sends nothing and leaves the controls alone."""
         clock = FakeClock()
-        model = StubModel(Controls(jump=True))
-        runner = NeuralNetBotRunner(model=model, client=mock_client, clock_ms=clock)
-        await runner.on_game_state(make_state(make_player()))
-        mock_client.send_keyboard_input.assert_awaited_once_with("w", True)
-        mock_client.reset_mock()
+        model = StubModel(WALK_RIGHT)
+        runner = NeuralNetBotRunner(model, ToyGame(), client, clock_ms=clock)
+        await runner.on_game_state(room())
+        client.send_direction.assert_awaited_once_with(1.0)
+        client.reset_mock()
 
-        # Deciding on this state would send a key, a click and a direction.
         clock.advance(20)
-        model.controls = Controls(move=Move.RIGHT, jump=True, shoot=Shoot.HOLD, aim=4)
-        await runner.on_game_state(make_state(make_player()))
-        # Deciding on this one would count the jump as released.
-        clock.advance(20)
-        await runner.on_game_state(make_state(make_player(dead=True)))
-        mock_client.send_keyboard_input.assert_not_awaited()
-        mock_client.send_mouse_input.assert_not_awaited()
-        mock_client.send_direction.assert_not_awaited()
+        model.action = WALK_LEFT
+        await runner.on_game_state(room())
+        client.send_direction.assert_not_awaited()
 
-        clock.advance(STEP_MS - 40)
-        model.controls = Controls()
-        await runner.on_game_state(make_state(make_player()))
-        mock_client.send_keyboard_input.assert_awaited_once_with("w", False)
+        clock.advance(STEP_MS - 20)
+        model.action = WALK_RIGHT
+        await runner.on_game_state(room())
+        client.send_direction.assert_not_awaited()
 
-    async def test_decides_at_once_after_reset(self, mock_client: MagicMock) -> None:
-        """AC1.3: reset ends the interval."""
-        model = StubModel(Controls())
-        runner = NeuralNetBotRunner(
-            model=model, client=mock_client, clock_ms=FakeClock()
-        )
-        await runner.on_game_state(make_state(make_player()))
-        await runner.on_game_state(make_state(make_player()))
+    async def test_decides_at_once_and_afresh_after_reset(
+        self, client: MagicMock
+    ) -> None:
+        """A reset ends the interval, and forgets the controls."""
+        model = StubModel(WALK_RIGHT)
+        runner = NeuralNetBotRunner(model, ToyGame(), client, clock_ms=FakeClock())
+        runner.reset()
+        await runner.on_game_state(room())
+        await runner.on_game_state(room())
         assert len(model.observations) == 1
         runner.reset()
-        await runner.on_game_state(make_state(make_player()))
+        await runner.on_game_state(room())
         assert len(model.observations) == 2
+        assert client.send_direction.await_count == 2
 
     async def test_requires_client(self) -> None:
-        runner = NeuralNetBotRunner(model=StubModel(Controls()))
+        runner = NeuralNetBotRunner(StubModel(), ToyGame())
         with pytest.raises(ValueError, match="Client must be set"):
-            await runner.on_game_state(make_state(make_player()))
+            await runner.on_game_state(room())
 
-    async def test_requires_player_id(self, mock_client: MagicMock) -> None:
-        mock_client.player_id = None
-        runner = NeuralNetBotRunner(model=StubModel(Controls()), client=mock_client)
+    async def test_requires_player_id(self, client: MagicMock) -> None:
+        client.player_id = None
+        runner = NeuralNetBotRunner(StubModel(), ToyGame(), client)
         with pytest.raises(ValueError, match="player_id must be set"):
-            await runner.on_game_state(make_state(make_player()))
-
-    async def test_reset_resets_bot(self, mock_client: MagicMock) -> None:
-        clock = FakeClock()
-        runner = NeuralNetBotRunner(
-            model=StubModel(Controls(jump=True)), client=mock_client, clock_ms=clock
-        )
-        await runner.on_game_state(make_state(make_player()))
-        clock.advance(STEP_MS)
-        await runner.on_game_state(make_state(make_player()))
-        assert mock_client.send_keyboard_input.await_count == 1
-        runner.reset()
-        await runner.on_game_state(make_state(make_player()))
-        assert mock_client.send_keyboard_input.await_count == 2
+            await runner.on_game_state(room())

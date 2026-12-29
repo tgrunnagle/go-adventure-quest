@@ -5,9 +5,6 @@ import BotsPanel from '@/components/BotsPanel';
 import RoomSettingsDialog from '@/components/RoomSettingsDialog';
 import GameControls from '@/components/GameControls';
 
-// The game that the bots of the Bot Service can play
-const GAME_WITH_BOTS = 'archery';
-
 // Keeps --reserved-height on the container at the height that the page takes besides the
 // canvas, with the controls list closed, so that App.css can size the canvas to fit the window
 // without a scroll bar. Opening the list scrolls the page rather than shrinking the canvas.
@@ -143,13 +140,11 @@ const GamePage = () => {
             )}
           </div>
         )}
-        {game === GAME_WITH_BOTS && (
-          <BotsPanel
-            roomId={queryRoomId}
-            playerToken={queryPlayerToken}
-            isGameMaster={Boolean(gameMaster?.isYou)}
-          />
-        )}
+        <BotsPanel
+          roomId={queryRoomId}
+          playerToken={queryPlayerToken}
+          isGameMaster={Boolean(gameMaster?.isYou)}
+        />
       </div>
       
       <GameWrapper

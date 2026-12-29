@@ -1,35 +1,27 @@
 """Neural network bot implementation for Adventure Quest.
 
-The bot plays a model trained on controls: each step it builds the
-egocentric observation, asks the model for controls, and turns them into
+The bot plays a model trained on controls, in the game of the model: each step it builds
+the game's observation, asks the model for controls, and turns them into
 game events through the control mapping, exactly as training does.
 """
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
 import numpy as np
 
-from bot.adapter import GameAdapter
-from bot.bots.base_bot import (
-    BaseBot,
-    BotAction,
-    DirectionAction,
-    KeyboardAction,
-    MouseAction,
-)
+from bot.adapter import Event, GameAdapter
 from bot.client import GameClient
-from bot.game import GAME
-from bot.models import DEFAULT_TICKS_PER_STEP, TICK_MS, GameState
+from bot.models import DEFAULT_TICKS_PER_STEP, TICK_MS, RoomState
 
 
 class ControlsModel(Protocol):
     """A model that picks controls from an observation.
 
-    A Stable-Baselines3 `PPO` with a `MultiDiscrete(GAME.action_dims)` action
-    space satisfies it.
+    A Stable-Baselines3 `PPO` with a `MultiDiscrete` action space
+    of the game's action dims satisfies it.
     """
 
     def predict(
@@ -66,25 +58,26 @@ class NeuralNetBotConfig:
     decision_interval_ms: float = TICK_MS * DEFAULT_TICKS_PER_STEP
 
 
-class NeuralNetBot(BaseBot):
+class NeuralNetBot:
     """Bot that plays an SB3 model trained on controls."""
 
     def __init__(
         self,
         player_id: str,
         model: ControlsModel,
+        game: GameAdapter,
         config: NeuralNetBotConfig | None = None,
-        game: GameAdapter = GAME,
     ) -> None:
         """Initialize the neural network bot.
 
         Args:
             player_id: Unique identifier for this bot's player
             model: Model that maps an observation to controls
-            config: Optional configuration for tuning bot behavior
             game: The game the model plays
+            config: Optional configuration for tuning bot behavior
         """
-        super().__init__(player_id)
+        self.player_id = player_id
+        self.current_state: RoomState | None = None
         self.model = model
         self.config = config or NeuralNetBotConfig()
         self.game = game
@@ -93,24 +86,34 @@ class NeuralNetBot(BaseBot):
         self._previous_controls = self.game.no_controls()
         self._chosen_controls = self.game.no_controls()
 
-    async def decide_actions(self) -> list[BotAction]:
-        """Choose controls with the model and map them to game events.
+    def update_state(self, state: RoomState) -> None:
+        """Update the bot's knowledge of its room."""
+        self.current_state = state
 
-        Shots and cooldowns are timed at the state's sim time.
+    def decide_actions(self) -> list[Event]:
+        """Choose controls with the model and map them to the game's events.
+
+        The game's times are read at the state's sim time.
 
         Returns:
-            The control mapping's events for this step (none while the
-            player is dead or not yet in the game)
+            The control mapping's events for this step (none while the player is not
+            yet in the game)
 
         Raises:
             ValueError: If the state has no sim time
         """
-        state = self.current_state
-        own_player = self.get_own_player()
-        if state is None or own_player is None:
+        room = self.current_state
+        if room is None:
+            return []
+        player_ids = self.game.player_ids(room.objects)
+        if self.player_id not in player_ids:
             return []
 
-        now_ms = state.require_sim_time_ms()
+        now_ms = room.require_sim_time_ms()
+        # The room's state has every object, so there is no earlier one to add to
+        state = self.game.parse_state(
+            room.objects, player_ids, None, (room.canvas_size_x, room.canvas_size_y)
+        )
         observation = self.observer.build(
             state, self.player_id, now_ms, self._chosen_controls
         )
@@ -133,21 +136,27 @@ class NeuralNetBot(BaseBot):
         self._chosen_controls = self.game.no_controls()
 
 
-async def send_bot_action(client: GameClient, action: BotAction) -> None:
-    """Send one bot action through a game client."""
-    if action[0] == "direction":
-        direction_action: DirectionAction = action  # type: ignore[assignment]
-        await client.send_direction(direction_action[1])
-    elif len(action) == 4:
-        mouse_action: MouseAction = action  # type: ignore[assignment]
-        button, pressed, x, y = mouse_action
-        await client.send_mouse_input(
-            "right" if button == "mouse_right" else "left", pressed, x, y
-        )
-    else:
-        keyboard_action: KeyboardAction = action  # type: ignore[assignment]
-        key, pressed = keyboard_action
-        await client.send_keyboard_input(key, pressed)
+async def send_bot_action(client: GameClient, action: Mapping[str, Any]) -> None:
+    """Send one action of the training step API (`GameAdapter.event_to_json`) through a
+    game client.
+
+    Raises:
+        ValueError: If the action is of another type than key, click and direction
+    """
+    match action["type"]:
+        case "key":
+            await client.send_keyboard_input(action["key"], action["isDown"])
+        case "click":
+            await client.send_mouse_input(
+                "right" if action["button"] == 2 else "left",
+                action["isDown"],
+                action["x"],
+                action["y"],
+            )
+        case "direction":
+            await client.send_direction(action["direction"])
+        case other:
+            raise ValueError(f"Unknown type of action: {other!r}")
 
 
 class NeuralNetBotRunner:
@@ -165,6 +174,7 @@ class NeuralNetBotRunner:
     def __init__(
         self,
         model: ControlsModel,
+        game: GameAdapter,
         client: GameClient | None = None,
         config: NeuralNetBotConfig | None = None,
         clock_ms: Callable[[], float] = monotonic_ms,
@@ -173,6 +183,7 @@ class NeuralNetBotRunner:
 
         Args:
             model: Model that maps an observation to controls
+            game: The game the model plays
             client: GameClient for server communication (can be set later)
             config: Optional configuration for the neural net bot
             clock_ms: Monotonic time in milliseconds, which times the decision
@@ -180,12 +191,13 @@ class NeuralNetBotRunner:
         """
         self.client = client
         self.model = model
+        self.game = game
         self.config = config or NeuralNetBotConfig()
         self.bot: NeuralNetBot | None = None
         self._clock_ms = clock_ms
         self._last_decision_ms: float | None = None
 
-    async def on_game_state(self, state: GameState) -> None:
+    async def on_game_state(self, state: RoomState) -> None:
         """Handle a game state update: decide and send this step's events.
 
         A state that arrives less than the decision interval after the last
@@ -205,7 +217,9 @@ class NeuralNetBotRunner:
                 raise ValueError(
                     "Client player_id must be set before calling on_game_state"
                 )
-            self.bot = NeuralNetBot(self.client.player_id, self.model, self.config)
+            self.bot = NeuralNetBot(
+                self.client.player_id, self.model, self.game, self.config
+            )
 
         now_ms = self._clock_ms()
         if (
@@ -216,8 +230,8 @@ class NeuralNetBotRunner:
         self._last_decision_ms = now_ms
 
         self.bot.update_state(state)
-        for action in await self.bot.decide_actions():
-            await send_bot_action(self.client, action)
+        for event in self.bot.decide_actions():
+            await send_bot_action(self.client, self.game.event_to_json(event))
 
     def reset(self) -> None:
         """Reset the bot runner state for a new game/episode.

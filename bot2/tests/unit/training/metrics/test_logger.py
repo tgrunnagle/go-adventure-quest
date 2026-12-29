@@ -107,11 +107,7 @@ class TestMetricsLogger:
             kills=3,
             deaths=1,
             win=True,
-            win_by_stomp=True,
-            catches=2,
-            shots=4,
-            dashes=5,
-            arrow_pickups=6,
+            damage=6,
         )
         logger.log_episode(episode)
 
@@ -126,30 +122,9 @@ class TestMetricsLogger:
         assert metrics["kills"] == 3.0
         assert metrics["deaths"] == 1.0
         assert metrics["win"] == 1.0
-        assert metrics["win_by_stomp"] == 1.0
-        assert metrics["win_by_arrow"] == 0.0
-        assert metrics["loss_by_arrow"] == metrics["loss_by_stomp"] == 0.0
-        assert metrics["loss_by_other"] == 0.0
-        assert metrics["trade"] == 0.0
-        assert metrics["catches"] == 2.0
-        assert metrics["shots"] == 4.0
-        assert metrics["dashes"] == 5.0
-        assert metrics["arrow_pickups"] == 6.0
+        assert metrics["damage"] == 6.0
 
         logger.close()
-
-    def test_log_episode_lost_to_other(self, tmp_path: Path) -> None:
-        """#423: a loss nobody was credited with is written as loss_by_other."""
-        mock_writer = MockWriter()
-        logger = MetricsLogger(log_dir=tmp_path, writers=[mock_writer])
-        logger.log_episode(
-            EpisodeMetrics(
-                episode_id=1, total_reward=-1.0, length=10, deaths=1, loss_by_other=True
-            )
-        )
-        _, metrics, _ = mock_writer.scalar_groups[0]
-        assert metrics["loss_by_other"] == 1.0
-        assert metrics["loss_by_arrow"] == metrics["loss_by_stomp"] == 0.0
 
     def test_log_training_step(self, tmp_path: Path) -> None:
         """Test logging training step metrics."""

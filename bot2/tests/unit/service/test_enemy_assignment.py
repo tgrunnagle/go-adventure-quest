@@ -82,10 +82,10 @@ class TestInvalidAssignment:
         with pytest.raises(EnemyAssignmentError, match=f"yaml: {kind}: .*{reason}"):
             load_enemy_assignment(tmp_path)
 
-    def test_model_of_the_archery(self, tmp_path: Path) -> None:
+    def test_model_of_another_game(self, tmp_path: Path) -> None:
         model_id = add_sb3_model(ModelRegistry(tmp_path))
         _assign(tmp_path, f"brute: {model_id}")
-        with pytest.raises(EnemyAssignmentError, match="brute: .*archery, not quest"):
+        with pytest.raises(EnemyAssignmentError, match="brute: .*toy, not quest"):
             load_enemy_assignment(tmp_path)
 
     def test_model_of_another_observation(self, tmp_path: Path) -> None:

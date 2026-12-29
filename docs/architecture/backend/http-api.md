@@ -34,14 +34,14 @@ Handlers: [http_handlers.go](../../../backend/pkg/engine/server/http_handlers.go
 | `/health` | GET | `HandleHealth` | Health check: `{status: "ok", timestamp}` |
 | `/ws` | GET | `HandleWebSocket` | WebSocket upgrade |
 | `/api/maps` | GET | `HandleGetMaps` | List available maps: `{maps: [{type, name, game, theme, layout, canvas_size_x, canvas_size_y}]}` (`MapInfo`) of every game the server runs, `game` being the game's name, whose size keys are the only snake_case keys of the API (see [Maps](maps.md#maps)) |
-| `/api/botModels` | GET | `HandleGetBotModels` | List the models that neural network bots can play, from the Bot Service |
+| `/api/botModels` | GET | `HandleGetBotModels` | List the models that bot players can play, from the Bot Service |
 | `/api/createGame` | POST | `HandleCreateGame` | Create new room (see Creating and joining below) |
 | `/api/joinGame` | POST | `HandleJoinGame` | Join existing room (see Creating and joining below) |
 | `/api/rooms/{id}/state` | GET | `HandleGetRoomState` | Get current game state |
 | `/api/rooms/{id}/reset` | POST | `HandleResetGame` | Reset game: any room that is not stepped (see Reset below) |
 | `/api/rooms/{id}/stats` | GET | `HandleGetRoomStats` | Get the statistics of each player (see [Player stats](training-step.md#training-step-api)) |
 | `/api/rooms/{id}/players/{pid}/action` | POST | `HandleBotAction` | Submit bot actions (see [Bot Action API](bot-api.md#bot-action-api)) |
-| `/api/rooms/{id}/bots` | GET | `HandleListBots` | List the room's bots of the Bot Service |
+| `/api/rooms/{id}/bots` | GET | `HandleListBots` | List the room's bots of the Bot Service; 409 in a game without [bot players](bot-api.md#bot-players), as is adding one |
 | `/api/rooms/{id}/bots` | POST | `HandleAddBot` | Add a bot of the Bot Service (see [Bot players](bot-api.md#bot-players)) |
 | `/api/rooms/{id}/bots/{botId}` | DELETE | `HandleRemoveBot` | Remove such a bot of the room |
 | `/api/rooms/{id}/settings` | PUT | `HandleChangeSettings` | The game master changes the room's settings |

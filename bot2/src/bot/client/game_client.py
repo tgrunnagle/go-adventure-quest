@@ -30,10 +30,10 @@ from bot.client.http_client import (
 from bot.models import (
     BotAction,
     CreateGameResponse,
-    GameState,
     GameUpdate,
     JoinGameResponse,
     PlayerStatsDTO,
+    RoomState,
 )
 
 
@@ -88,7 +88,7 @@ class GameClient:
             await client.create_game(
                 player_name="MLBot",
                 room_name="Training",
-                map_type="default",
+                map_type="arena",
                 training_mode=True,
             )
             state = await client.get_game_state()
@@ -140,7 +140,7 @@ class GameClient:
         self.canvas_size_y: int = 800
 
         # Cached game state (updated by WebSocket messages or REST polling)
-        self._game_state: GameState | None = None
+        self._game_state: RoomState | None = None
         # seq of the newest full update applied to the cached state, 0 for none. Updates
         # can arrive out of order, and a late full one could bring back an older
         # state
@@ -194,7 +194,7 @@ class GameClient:
         Args:
             player_name: Name of the player creating the game.
             room_name: Display name for the room.
-            map_type: Map to use (e.g., "arena1").
+            map_type: Map to use (e.g., "arena").
             training_mode: Enable training mode options.
             tick_rate_multiplier: Speed multiplier for training (requires training_mode).
                 Above 1, the server must run with TRAINING_STEP_API_ENABLED=true.
@@ -384,7 +384,7 @@ class GameClient:
                         self._full_update_seq,
                     )
                 else:
-                    self._game_state = GameState.from_update(
+                    self._game_state = RoomState.from_update(
                         game_update,
                         existing_state=self._game_state,
                         canvas_size_x=self.canvas_size_x,
@@ -552,14 +552,14 @@ class GameClient:
     # Game State Methods
     # =========================================================================
 
-    async def get_game_state(self) -> GameState:
+    async def get_game_state(self) -> RoomState:
         """Get current game state.
 
         In WEBSOCKET mode: Returns cached state from last broadcast.
         In REST mode: Polls server for current state.
 
         Returns:
-            Current GameState.
+            Current RoomState.
 
         Raises:
             GameClientError: If not connected or no state available.
@@ -583,7 +583,7 @@ class GameClient:
                     "events": [],
                 }
             )
-            self._game_state = GameState.from_update(
+            self._game_state = RoomState.from_update(
                 game_update,
                 existing_state=self._game_state,
                 canvas_size_x=self.canvas_size_x,
@@ -595,7 +595,7 @@ class GameClient:
         self,
         timeout: float = 5.0,
         poll_interval: float = 0.05,
-    ) -> GameState:
+    ) -> RoomState:
         """Wait for game state to be available.
 
         In WEBSOCKET mode: Waits for the first game state broadcast from server.
@@ -609,7 +609,7 @@ class GameClient:
             poll_interval: Time between checks in seconds.
 
         Returns:
-            Current GameState once available.
+            Current RoomState once available.
 
         Raises:
             GameClientError: If not connected to a game.
@@ -637,7 +637,7 @@ class GameClient:
                             "events": [],
                         }
                     )
-                    self._game_state = GameState.from_update(
+                    self._game_state = RoomState.from_update(
                         game_update,
                         existing_state=self._game_state,
                         canvas_size_x=self.canvas_size_x,

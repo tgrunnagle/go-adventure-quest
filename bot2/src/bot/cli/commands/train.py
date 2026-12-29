@@ -125,11 +125,9 @@ def start(
     .training_runs/<run-id>/.
 
     Examples:
-        uv run python -m bot.cli train start --config config/training.yaml
+        uv run python -m bot.cli train start --config config/quest.yaml
         uv run python -m bot.cli train start --timesteps 500000 --num-envs 4
-        uv run python -m bot.cli train start --config config/training.yaml --opponent rule_based
-        uv run python -m bot.cli train start --opponent self_play \\
-            --registry ./self_play_registry --init-model-id ppo_gen_000
+        uv run python -m bot.cli train start --config config/quest.yaml --opponent stationary
     """
     # Load configuration
     orch_config = _load_config(config)
@@ -468,11 +466,7 @@ def resume(
         uv run python -m bot.cli train resume \\
             --checkpoint .training_runs/abc123/checkpoints/checkpoint_50000.zip
         uv run python -m bot.cli train resume --checkpoint model.zip \\
-            --config config/training.yaml --opponent rule_based --timesteps 12000000
-        uv run python -m bot.cli train resume --checkpoint model.zip \\
-            --config config/training.yaml --opponent self_play \\
-            --registry ./self_play_registry \\
-            --checkpoint-dir ./self_play_checkpoints --timesteps 10000000
+            --config config/quest.yaml --opponent stationary --timesteps 12000000
     """
     tracker = get_tracker()
     others_coming = False

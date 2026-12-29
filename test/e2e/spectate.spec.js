@@ -1,6 +1,6 @@
 import {
-  addBotWithButton, createGame, dashCooldownOf, expect, expectInGame, expectListed, expectPlayerMoves, expectPlayers, expectShown,
-  expectWalk, heldPlayers, joinAsSpectator, MAP_TYPE, removeButton, shownTexts, startTwoPlayerGame, test,
+  closeRoomSettings, createGame, dashCooldownOf, expect, expectInGame, expectPlayerMoves, expectPlayers, expectShown,
+  heldPlayers, joinAsSpectator, MAP_TYPE, openRoomSettings, roomSettings, shownTexts, startTwoPlayerGame, test,
 } from './game.js';
 
 const spectateButton = (page) => page.getByRole('button', { name: 'Spectate', exact: true });
@@ -62,25 +62,20 @@ test('a reload keeps the role of a player who switched to spectator', async ({ n
   await expectPlayers(bob, ['Bob']);
 });
 
-test('the game master watches bots play, stays the game master, and adds and removes bots', async ({ newPlayerPage }) => {
+test('the game master watches another play, stays the game master, and renames the room', async ({ newPlayerPage }) => {
   // AC2.1 of #498
-  test.setTimeout(120_000);
-  const alice = await newPlayerPage();
-  await createGame(alice, 'Alice');
-  await addBotWithButton(alice, 'Bot 1 (M)', ['Alice', 'Bot 1 (M)']);
-  await addBotWithButton(alice, 'Bot 2 (M)', ['Alice', 'Bot 1 (M)', 'Bot 2 (M)']);
+  const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
   await spectate(alice);
-  await expectPlayers(alice, ['Bot 1 (M)', 'Bot 2 (M)']);
+  await expectPlayers(alice, ['Bob']);
   await expect(alice.getByText('Game master: you')).toBeVisible();
+  await expectPlayerMoves(bob, 'Bob', alice);
 
-  await expectWalk(alice, ['Bot 1 (M)', 'Bot 2 (M)']);
-
-  await addBotWithButton(alice, 'Bot 3 (M)', ['Bot 1 (M)', 'Bot 2 (M)', 'Bot 3 (M)']);
-  await removeButton(alice, 'Bot 1 (M)').click();
-  await expectListed(alice, ['Bot 2 (M)', 'Bot 3 (M)']);
-  await expectPlayers(alice, ['Bot 2 (M)', 'Bot 3 (M)']);
-  await expectWalk(alice, ['Bot 2 (M)', 'Bot 3 (M)']);
+  await openRoomSettings(alice);
+  await roomSettings(alice).getByLabel('Room Name').fill('Watched');
+  await closeRoomSettings(alice, 'OK');
+  for (const page of [alice, bob]) await expect(page.getByRole('heading', { name: 'Game Room: Watched' })).toBeVisible();
   await expect(alice.getByText('Game master: you')).toBeVisible();
+  await expect(bob.getByText('Game master: Alice')).toBeVisible();
   await expectSpectating(alice);
 });
 

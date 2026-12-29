@@ -5,32 +5,34 @@ options for the TrainingOrchestrator, including environment settings, training
 hyperparameters, checkpointing, logging, and metrics.
 """
 
+import logging
 import math
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any, Literal
 
 import yaml
 from pydantic import ValidationError
 
+from bot.adapter import DrawsLearner, GameAdapter, require_player_learner
 from bot.client.http_client import DEFAULT_HTTP_URL
 from bot.config import PPOConfig
-from bot.game import ARCHERY, GAME_NAMES, QUEST, GameName, require_archery
-from bot.game.quest import Quest
-from bot.game.quest.scoring import QuestRewardConfig
-from bot.game.reward import (
-    DEFAULT_ARROWS_HELD_CAP,
-    DEFAULT_SELF_LANDING_RADIUS_PX,
-    RewardConfig,
-    check_arrow_rewards,
+from bot.game import (
+    DEFAULT_GAME,
+    QUEST,
+    REMOVED_GAME,
+    GameName,
+    check_game,
+    game_named,
 )
+from bot.game.quest.scoring import QuestRewardConfig
 from bot.gym.opponents import (
     SELF_PLAY,
     TRAINING_OPPONENTS,
     TrainingOpponent,
     unknown_opponent_message,
 )
-from bot.gym.quest_env import QUEST_MAP, QUEST_OPPONENTS, QuestOpponent
+from bot.gym.quest_env import QUEST_OPPONENTS, QuestOpponent
 from bot.gym.stepped_env import check_decision_ticks
 from bot.models import (
     DEFAULT_TICKS_PER_STEP,
@@ -40,12 +42,7 @@ from bot.models import (
 )
 from bot.models.room_settings import ROOM_SETTING_FIELDS
 
-REMOVED_REWARD_KEYS = (
-    "arrow_pickup_reward",
-    "arrow_pickup_reward_limit",
-    "arrow_pickup_reward_window_sec",
-)
-"""The settings of the removed arrow pickup reward, which older records hold."""
+logger = logging.getLogger(__name__)
 
 UNUSED_GAME_CONFIG_KEYS: tuple[str, ...] = ("tick_multiplier", "max_kills")
 """game_config keys that stepped training does not use.
@@ -119,6 +116,23 @@ def _is_unset(value: Any) -> bool:
     return value is None
 
 
+def _known(
+    data: dict[str, Any],
+    cls: "type[OrchestratorConfig | OpponentSampling]",
+    prefix: str,
+) -> dict[str, Any]:
+    """The settings of a record that a dataclass still has; the others are logged."""
+    names = {f.name for f in fields(cls)}
+    gone = [f"{prefix}{name}" for name in data if name not in names]
+    if gone:
+        logger.warning(
+            "The recorded configuration has settings that no longer exist, which are "
+            "left out: %s",
+            ", ".join(gone),
+        )
+    return {name: value for name, value in data.items() if name in names}
+
+
 @dataclass(frozen=True)
 class OpponentSampling:
     """Share of a self-play run's episodes each kind of opponent plays.
@@ -126,20 +140,20 @@ class OpponentSampling:
     Attributes:
         latest: The pool's latest model
         earlier: A uniformly random earlier model
-        rule_based: The rule-based bot, with settings drawn per episode
+        stationary: A player that stands still
     """
 
     latest: float = 0.5
     earlier: float = 0.3
-    rule_based: float = 0.2
+    stationary: float = 0.2
 
     def __post_init__(self) -> None:
-        shares = (self.latest, self.earlier, self.rule_based)
+        shares = (self.latest, self.earlier, self.stationary)
         if min(shares) < 0 or not math.isclose(sum(shares), 1.0, abs_tol=1e-6):
             raise ValueError(
                 "opponent_sampling shares must be non-negative and sum to 1, got "
                 f"latest {self.latest}, earlier {self.earlier}, "
-                f"rule_based {self.rule_based}"
+                f"stationary {self.stationary}"
             )
 
 
@@ -189,11 +203,11 @@ class OrchestratorConfig:
     checkpointing settings, and logging options.
 
     Attributes:
-        game: The game trained for: "archery" or "quest", where the learner is an
-            enemy. The quest has no self-play, no model opponents and none of the
-            reward settings here (see `bot.game.quest`)
+        game: The game trained for, "quest" by default, where the learner is an enemy.
+            Such a game has no self-play and no model opponents (see
+            `require_player_learner`)
         enemy_kinds: The kinds of enemies a quest run learns to play, every one that can if
-            None, which its models record; refused for the archery
+            None, which its models record; refused for another game
         num_envs: Number of stepped rooms trained on together
         ticks_per_step: 20 ms ticks each server step advances (default 4,
             80 ms of sim time)
@@ -221,25 +235,12 @@ class OrchestratorConfig:
             `DEFAULT_CHECKPOINT_DIR` without it (see `resolved_checkpoint_dir`)
         registry_path: Path to the model registry storage
         opponent: The stage trained against: "stationary" (an opponent that
-            stands still), "rule_based" (`RuleBasedBot`) or
-            "rule_based_varied" (`RuleBasedBot` with settings drawn per
-            episode), or "self_play", which draws each episode's opponent from
-            the registry's models and the varied rule-based bot. Evaluation
-            plays the same stage, except that the varied one and self-play
-            are evaluated against "rule_based". For the quest the party of heroes
-            fought: "stationary" or "scripted_hero"
+            stands still), or "self_play", which draws each episode's opponent from
+            the registry's models and the stationary one, and is evaluated against
+            the latter. For the quest the party of heroes fought: "stationary" or
+            "scripted_hero"
         opponent_model_id: Registry model to train and be evaluated against
             in place of the stage (None for the stage)
-        stomp_kill_reward: Reward for killing the opponent by landing on it, in
-            training and evaluation (None for the 1.0 an arrow kill earns).
-            Lower it to train a bot that shoots more
-        arrows_held_reward: Reward for each of the first arrows_held_cap arrows the
-            agent holds, in training and evaluation: paid when it gains one and
-            taken back when it loses one
-        arrows_held_cap: How many arrows held count
-        self_landing_penalty: Penalty (negative) for each arrow of the agent
-            that lands near it, in training and evaluation
-        self_landing_radius_px: How near that is, in px
         init_model_id: Registry model whose weights a new run's learner starts
             from, with any opponent (None for a new network). A resumed run
             keeps its checkpoint's weights
@@ -249,7 +250,7 @@ class OrchestratorConfig:
             opponent plays
         log_interval: Timesteps between logging progress
         eval_interval: Timesteps between evaluation runs
-        eval_episodes: Number of one-life episodes per evaluation
+        eval_episodes: Number of episodes per evaluation
         max_eval_episode_steps: Maximum steps per evaluation episode
         seed: Random seed for reproducibility (None = random)
 
@@ -262,7 +263,7 @@ class OrchestratorConfig:
     """
 
     # The game, and in the quest who learns
-    game: GameName = ARCHERY
+    game: GameName = DEFAULT_GAME
     enemy_kinds: list[str] | None = None
 
     # Environment settings
@@ -292,13 +293,6 @@ class OrchestratorConfig:
     opponent: TrainingOpponent | QuestOpponent = "stationary"
     opponent_model_id: str | None = None
 
-    # Reward
-    stomp_kill_reward: float | None = None
-    arrows_held_reward: float = 0.0
-    arrows_held_cap: int = DEFAULT_ARROWS_HELD_CAP
-    self_landing_penalty: float = 0.0
-    self_landing_radius_px: float = DEFAULT_SELF_LANDING_RADIUS_PX
-
     # The learner's starting weights
     init_model_id: str | None = None
 
@@ -324,28 +318,22 @@ class OrchestratorConfig:
             self.checkpoint_dir = None
         if not self.registry_path:
             self.registry_path = DEFAULT_REGISTRY_PATH
-        if self.game not in GAME_NAMES:
+        adapter = self.adapter
+        self._check_player_learner(adapter)
+        opponents = QUEST_OPPONENTS if self.game == QUEST else TRAINING_OPPONENTS
+        if self.opponent not in opponents:
             raise ValueError(
-                f"Unknown game {self.game!r}: choose one of {', '.join(GAME_NAMES)}"
+                f"Unknown opponent {self.opponent!r} for game: {QUEST}: choose one of "
+                f"{', '.join(QUEST_OPPONENTS)}"
+                if self.game == QUEST
+                else unknown_opponent_message(self.opponent)
             )
-        if self.game == QUEST:
-            self._check_quest()
-        elif self.enemy_kinds is not None:
-            raise ValueError("enemy_kinds is a setting of game: quest, not archery")
-        elif self.opponent not in TRAINING_OPPONENTS:
-            raise ValueError(unknown_opponent_message(self.opponent))
         if self.opponent == SELF_PLAY and self.opponent_model_id is not None:
             raise ValueError(
                 "opponent_model_id names one fixed opponent, which self_play does "
                 "not use; remove one of them (init_model_id sets the model the "
                 "learner starts from)"
             )
-        check_arrow_rewards(
-            self.arrows_held_reward,
-            self.arrows_held_cap,
-            self.self_landing_penalty,
-            self.self_landing_radius_px,
-        )
         if self.snapshot_interval < 1:
             raise ValueError("snapshot_interval must be at least 1")
         if self.num_envs < 1:
@@ -363,6 +351,8 @@ class OrchestratorConfig:
                 f"ticks; ticks_per_step x decision_steps must be at most "
                 f"{MAX_TICKS_PER_STEP} (1 s)"
             )
+        if isinstance(adapter, DrawsLearner):
+            check_decision_ticks(adapter, self.decision_ticks)
         if self.seed is not None and self.seed < 0:
             raise ValueError("seed must be non-negative")
         if self.total_timesteps < 1:
@@ -378,29 +368,21 @@ class OrchestratorConfig:
         if self.max_eval_episode_steps < 1:
             raise ValueError("max_eval_episode_steps must be at least 1")
 
-    def _check_quest(self) -> None:
-        """Refuse what a run of the quest cannot do. `require_archery` always raises
-        here, with the message that every tool for the archery only has.
+    def _check_player_learner(self, adapter: GameAdapter) -> None:
+        """Refuse opponents that play as the learner does, where it is not a player.
 
         Raises:
             ValueError: Naming the setting
         """
-        quest = Quest(self.enemy_kinds)
         if self.opponent == SELF_PLAY:
-            require_archery(self.game, "self_play")
+            require_player_learner(adapter, SELF_PLAY)
         if self.opponent_model_id is not None:
-            require_archery(self.game, "A model opponent (opponent_model_id)")
-        if self.opponent not in QUEST_OPPONENTS:
-            raise ValueError(
-                f"Unknown opponent {self.opponent!r} for game: quest: choose one of "
-                f"{', '.join(QUEST_OPPONENTS)}"
-            )
-        if self._archery_reward != RewardConfig():
-            require_archery(
-                self.game,
-                "A reward setting (stomp_kill_reward, arrows_held_*, self_landing_*)",
-            )
-        check_decision_ticks(quest, self.decision_ticks)
+            require_player_learner(adapter, "A model opponent (opponent_model_id)")
+
+    @property
+    def adapter(self) -> GameAdapter:
+        """The adapter of the run's game."""
+        return game_named(self.game, self.enemy_kinds)
 
     @property
     def resolved_checkpoint_dir(self) -> Path:
@@ -409,27 +391,14 @@ class OrchestratorConfig:
 
     @property
     def room_settings(self) -> RoomSettings:
-        """What the run's rooms are created with: game_config's room settings, or the
-        quest's training map if a quest run names none."""
-        settings = self.game_config.room_settings
-        if self.game == QUEST and settings == RoomSettings():
-            return RoomSettings(map_type=QUEST_MAP)
-        return settings
+        """What the run's rooms are created with: game_config's room settings."""
+        return self.game_config.room_settings
 
     @property
-    def reward_config(self) -> RewardConfig | QuestRewardConfig:
-        """What the rooms' episodes are scored with, in training and evaluation."""
-        return QuestRewardConfig() if self.game == QUEST else self._archery_reward
-
-    @property
-    def _archery_reward(self) -> RewardConfig:
-        return RewardConfig(
-            stomp_kill_reward=self.stomp_kill_reward,
-            arrows_held_reward=self.arrows_held_reward,
-            arrows_held_cap=self.arrows_held_cap,
-            self_landing_penalty=self.self_landing_penalty,
-            self_landing_radius_px=self.self_landing_radius_px,
-        )
+    def reward_config(self) -> QuestRewardConfig | None:
+        """What the rooms' episodes are scored with, in training and evaluation: None
+        for the game's default."""
+        return QuestRewardConfig() if self.game == QUEST else None
 
     @property
     def decision_ticks(self) -> int:
@@ -485,11 +454,6 @@ class OrchestratorConfig:
             "registry_path": self.registry_path,
             "opponent": self.opponent,
             "opponent_model_id": self.opponent_model_id,
-            "stomp_kill_reward": self.stomp_kill_reward,
-            "arrows_held_reward": self.arrows_held_reward,
-            "arrows_held_cap": self.arrows_held_cap,
-            "self_landing_penalty": self.self_landing_penalty,
-            "self_landing_radius_px": self.self_landing_radius_px,
             "init_model_id": self.init_model_id,
             "snapshot_interval": self.snapshot_interval,
             "opponent_sampling": asdict(self.opponent_sampling),
@@ -524,25 +488,29 @@ class OrchestratorConfig:
     def from_record(cls, data: dict[str, Any]) -> "OrchestratorConfig":
         """The configuration a run or curriculum recorded, for resuming it.
 
-        Records from before the arrow pickup reward was removed hold its settings. They
-        are dropped if the reward was off, which trains the same.
+        A record can be older than the code, and hold settings that no longer exist.
+        Those are left out, with a warning, since they were of a game that is refused
+        here anyway.
 
         Args:
             data: What `to_dict` returned when the run was recorded
 
         Raises:
-            ValueError: If it was trained with the removed reward, or a value is out of
-                range
-            TypeError: If it has a setting that does not exist
+            ValueError: If it is of a game that has been removed, as every record is
+                that names none, or a value is out of range
         """
-        if data.get("arrow_pickup_reward"):
-            raise ValueError(
-                f"it trained with arrow_pickup_reward {data['arrow_pickup_reward']}, "
-                "a reward that has been removed"
+        data = {"game": REMOVED_GAME, **data}
+        check_game(data["game"])
+        known = _known(data, cls, "")
+        sampling = known.get("opponent_sampling")
+        if sampling:
+            known["opponent_sampling"] = _known(
+                sampling, OpponentSampling, "opponent_sampling."
             )
-        return cls.from_dict(
-            {k: v for k, v in data.items() if k not in REMOVED_REWARD_KEYS}
-        )
+            if known["opponent_sampling"].keys() != sampling.keys():
+                # The shares left do not sum to 1
+                del known["opponent_sampling"]
+        return cls.from_dict(known)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "OrchestratorConfig":
@@ -562,6 +530,8 @@ class OrchestratorConfig:
                 "total_timesteps": 500_000,
             })
         """
+        # First, so that an old config is refused for its game, not for a setting of it
+        check_game(data.get("game", DEFAULT_GAME))
         # Extract nested configs and convert them
         ppo_config_data = data.get("ppo_config", None)
         game_config_data = data.get("game_config", None)

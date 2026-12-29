@@ -9,18 +9,8 @@ import httpcore
 import httpx
 import numpy as np
 import pytest
+from stable_baselines3.common.vec_env import VecEnv
 
-from bot.bots.base_bot import BotAction, KeyboardKey
-from bot.game.archery import bot_action_to_json
-from bot.game.controls import CONTROL_DIMS, Controls, Move, Shoot
-from bot.game.observation.egocentric import (
-    ARROW_FEATURES,
-    OWN_FEATURES,
-    EgocentricObservationBuilder,
-    EgocentricObservationConfig,
-)
-from bot.game.reward import RewardConfig
-from bot.game.termination import TerminationConfig
 from bot.gym.stepped_env import (
     TRAINING_STEP_API_FLAG,
     RoomStepError,
@@ -31,25 +21,46 @@ from bot.gym.stepped_env import (
     _CoalescingStream,
     derive_seed,
 )
-from bot.models import GameState, PlayerState, RoomSettings
+from bot.models import RoomSettings
 from bot.models.scenarios import (
     Scenario,
     ScenarioDeck,
     ScenarioSpec,
     build_scenarios,
 )
-from bot.training.lineups.spec import LineupSpec
 from bot.training.orchestrator_config import OrchestratorConfig
 from tests.unit.fake_training_server import (
     MAPS,
     START_SIM_TIME_MS,
     FakeTrainingServer,
 )
-from tests.unit.training.lineup_specs import spec_values
+from tests.unit.toy_game import (
+    ACTION_DIMS,
+    HOP,
+    HOPS,
+    IDLE,
+    LEFT,
+    RIGHT,
+    WALK_RIGHT,
+    ToyControls,
+    ToyEnd,
+    ToyGame,
+    ToyObserver,
+    ToyReward,
+    ToyState,
+    actions,
+)
 
 NUM_ENVS = 8
-REWARDS = RewardConfig(kill_reward=2.0, death_penalty=-1.5, timestep_penalty=-0.01)
-OBSERVATION_SIZE = EgocentricObservationBuilder().size
+REWARDS = ToyReward(kill=2.0, death=-1.5, step=-0.01)
+HOLD = (2, 1)
+"""The action that walks right and hops."""
+
+GOES_ON = ToyEnd(one_life=False)
+"""Only the step limit ends an episode."""
+
+MOVE, HOPPED, WAIT = 1, 2, 3
+"""The places of the observation after the way to the nearest player."""
 
 
 def make_env(
@@ -57,7 +68,7 @@ def make_env(
     num_envs: int = NUM_ENVS,
     **kwargs: object,
 ) -> SteppedVecEnv:
-    options: dict[str, object] = {"seed": 0, **kwargs}
+    options: dict[str, object] = {"seed": 0, "game": ToyGame(), **kwargs}
     return SteppedVecEnv(
         num_envs=num_envs,
         http_url="http://fake",
@@ -67,41 +78,32 @@ def make_env(
 
 
 class RecordingOpponent:
-    """Presses one key in every room; records its calls and resets."""
+    """Sends one event in every room; records its calls and resets."""
 
-    def __init__(self, key: KeyboardKey = "a") -> None:
-        self.key = key
+    def __init__(self, event: str = "left") -> None:
+        self.event = event
         self.calls: list[tuple[int, list[str], list[int]]] = []
         self.resets: list[list[int]] = []
 
     def __call__(
         self,
-        states: Sequence[GameState],
+        states: Sequence[ToyState],
         player_ids: Sequence[str],
         sim_times_ms: Sequence[int],
-    ) -> list[list[BotAction]]:
+    ) -> list[list[str]]:
         self.calls.append((len(states), list(player_ids), list(sim_times_ms)))
-        batch: list[list[BotAction]] = []
-        for _ in states:
-            batch.append([(self.key, True)])
-        return batch
+        return [[self.event] for _ in states]
 
     def reset(self, env_indices: Sequence[int]) -> None:
         self.resets.append(list(env_indices))
 
 
 def idle_actions(num_envs: int = NUM_ENVS) -> np.ndarray:
-    return np.zeros((num_envs, len(CONTROL_DIMS)), dtype=np.int64)
+    return actions(IDLE, num_envs)
 
 
 def held_actions(num_envs: int = NUM_ENVS) -> np.ndarray:
-    """Every env holds right, jump, dive and shoot at aim bucket 3."""
-    action = Controls(move=Move.RIGHT, jump=True, dive=True, shoot=Shoot.HOLD, aim=3)
-    return np.tile(np.array(action.to_action(), dtype=np.int64), (num_envs, 1))
-
-
-def own(obs: np.ndarray, name: str) -> float:
-    return float(obs[OWN_FEATURES.index(name)])
+    return actions(HOLD, num_envs)
 
 
 class TestSteppedVecEnv:
@@ -110,7 +112,7 @@ class TestSteppedVecEnv:
     def test_request_count_per_step(self) -> None:
         """AC1.1: one request per step, two when episodes end."""
         server = FakeTrainingServer()
-        env = make_env(server, termination_config=TerminationConfig(max_deaths=1))
+        env = make_env(server, termination_config=ToyEnd())
         env.reset()
         assert len(server.step_requests()) == 1
 
@@ -146,26 +148,25 @@ class TestSteppedVecEnv:
         env = make_env(
             server,
             num_envs=2,
-            termination_config=TerminationConfig(max_timesteps=3, max_deaths=1),
+            termination_config=ToyEnd(max_steps=3),
         )
         env.reset()
-        actions = held_actions(2)
+        held = held_actions(2)
 
-        env.step(actions)
+        env.step(held)
         server.kill_agent(1)
-        raw_obs, _, dones, infos = env.step(actions)
+        raw_obs, _, dones, infos = env.step(held)
         obs = np.asarray(raw_obs)
         # Env 1 terminated on a death; env 0 runs on.
         assert dones.tolist() == [False, True]
         assert infos[1]["TimeLimit.truncated"] is False
         assert infos[1]["episode"]["deaths"] == 1
         terminal = infos[1]["terminal_observation"]
-        assert own(terminal, "prev_move") == 1.0
-        assert own(obs[1], "prev_move") == 0.0
-        assert own(obs[1], "prev_shoot") == 0.0
+        assert terminal[[MOVE, HOPPED]].tolist() == [1.0, 1.0]
+        assert obs[1][[MOVE, HOPPED]].tolist() == [0.0, 0.0]
         assert "terminal_observation" not in infos[0]
 
-        raw_obs, _, dones, infos = env.step(actions)
+        raw_obs, _, dones, infos = env.step(held)
         obs = np.asarray(raw_obs)
         # Env 0 reaches the time limit at its third step.
         assert dones.tolist() == [True, False]
@@ -174,11 +175,9 @@ class TestSteppedVecEnv:
         assert infos[0]["episode"]["l"] == 3
         terminal = infos[0]["terminal_observation"]
         assert terminal.shape == env.observation_space.shape
-        assert own(terminal, "prev_move") == 1.0
-        assert own(terminal, "prev_jump") == 1.0
+        assert terminal[[MOVE, HOPPED]].tolist() == [1.0, 1.0]
         # The returned observation is the new episode's first: controls released.
-        assert own(obs[0], "prev_move") == 0.0
-        assert own(obs[0], "prev_jump") == 0.0
+        assert obs[0][[MOVE, HOPPED]].tolist() == [0.0, 0.0]
         assert not np.array_equal(obs[0], terminal)
         env.close()
 
@@ -189,12 +188,12 @@ class TestSteppedVecEnv:
         env = make_env(server, max_episode_steps=15)
         env.action_space.seed(0)
         obs = np.asarray(env.reset())
-        assert obs.shape == (NUM_ENVS, OBSERVATION_SIZE)
+        assert obs.shape == (NUM_ENVS, ToyGame.observation_size)
         assert all(env.observation_space.contains(o) for o in obs)
         for _ in range(100):
-            actions = np.stack([env.action_space.sample() for _ in range(NUM_ENVS)])
-            assert all(env.action_space.contains(a) for a in actions)
-            raw_obs, rewards, dones, infos = env.step(actions)
+            sampled = np.stack([env.action_space.sample() for _ in range(NUM_ENVS)])
+            assert all(env.action_space.contains(a) for a in sampled)
+            raw_obs, rewards, dones, infos = env.step(sampled)
             obs = np.asarray(raw_obs)
             assert obs.dtype == np.float32
             assert all(env.observation_space.contains(o) for o in obs)
@@ -299,8 +298,7 @@ class TestSteppedVecEnv:
         server = FakeTrainingServer()
         env = make_env(server, num_envs=2, opponent=opponent, ticks_per_step=3)
         env.reset()
-        actions = np.array([Controls(move=Move.RIGHT).to_action()] * 2, dtype=np.int64)
-        env.step(actions)
+        env.step(actions(WALK_RIGHT, 2))
         assert opponent.calls == [
             (2, ["opponent-0", "opponent-1"], [START_SIM_TIME_MS] * 2)
         ]
@@ -309,54 +307,38 @@ class TestSteppedVecEnv:
         assert step["ticksPerStep"] == 3
         room = step["rooms"][0]
         assert room["playerToken"] == "token-0"
-        assert {"type": "key", "key": "D", "isDown": True} in room["actions"]["agent-0"]
-        assert room["actions"]["opponent-0"] == [
-            {"type": "key", "key": "A", "isDown": True}
-        ]
+        assert room["actions"] == {
+            "agent-0": [RIGHT],
+            "opponent-0": [LEFT],
+        }
         env.close()
 
     def test_observation_uses_sim_time(self) -> None:
-        """The charge feature reads the room's sim time, not a wall clock."""
+        """The wait feature reads the room's sim time, not a wall clock."""
         server = FakeTrainingServer()
-        # The agent has held shoot for 400 ms of sim time, half a full charge.
-        server.agent_state = {"sht": True, "shts": float(START_SIM_TIME_MS - 400)}
+        server.agent_state = {"ready": float(START_SIM_TIME_MS + 400)}
         env = make_env(server, num_envs=1)
         obs = np.asarray(env.reset())
-        assert own(obs[0], "charge") == pytest.approx(0.5)
+        assert obs[0][WAIT] == pytest.approx(0.4)
         raw, _, _, _ = env.step(idle_actions(1))
-        # One 80 ms step later the charge has grown by 80 / 800.
-        assert own(np.asarray(raw)[0], "charge") == pytest.approx(0.6)
+        # One 80 ms step later 80 ms of the wait are over.
+        assert np.asarray(raw)[0][WAIT] == pytest.approx(0.32)
         env.close()
 
-    def test_cancel_is_sent_and_observed(self) -> None:
-        """A cancel is a right-click, and the next observation says it was chosen."""
-        server = FakeTrainingServer()
-        server.agent_state = {"sht": True, "shts": float(START_SIM_TIME_MS)}
-        env = make_env(server, num_envs=1)
-        env.reset()
-        cancel = np.array([Controls(shoot=Shoot.CANCEL).to_action()], dtype=np.int64)
-        obs, _, _, _ = env.step(cancel)
-        assert own(np.asarray(obs)[0], "prev_shoot") == -1.0
-        events = server.step_requests()[-1]["rooms"][0]["actions"][env.agent_id(0)]
-        assert [e["button"] for e in events if e["type"] == "click"] == [2]
-        assert own(np.asarray(env.reset())[0], "prev_shoot") == 0.0
-        env.close()
-
-    def test_catch_waits_for_cooldown_on_sim_time(self) -> None:
-        """Cancel starts a catch once the room's sim time reaches the cooldown's end."""
+    def test_controls_are_mapped_at_sim_time(self) -> None:
+        """A hop is sent once the room's sim time reaches the player's ready time."""
         server = FakeTrainingServer()
         # The first step is sent at the start time, the second one step later.
-        server.agent_state = {"ccd": float(START_SIM_TIME_MS + 80)}
+        server.agent_state = {"ready": float(START_SIM_TIME_MS + 80)}
         env = make_env(server, num_envs=1)
         env.reset()
-        cancel = np.array([Controls(shoot=Shoot.CANCEL).to_action()], dtype=np.int64)
-        buttons = []
+        sent = []
         for _ in range(2):
-            env.step(cancel)
-            actions = server.step_requests()[-1]["rooms"][0].get("actions", {})
-            events = actions.get(env.agent_id(0), [])
-            buttons.append([e["button"] for e in events if e["type"] == "click"])
-        assert buttons == [[], [2]]
+            obs, _, _, _ = env.step(actions(HOP))
+            sent.append(agent_events(server.step_requests()[-1], 0, env.agent_id(0)))
+            # The observation has what was chosen, sent or not.
+            assert np.asarray(obs)[0][HOPPED] == 1.0
+        assert sent == [[], [HOPS]]
         env.close()
 
     @pytest.mark.parametrize(
@@ -391,10 +373,10 @@ class TestSteppedVecEnv:
         class ShortOpponent(RecordingOpponent):
             def __call__(
                 self,
-                states: Sequence[GameState],
+                states: Sequence[ToyState],
                 player_ids: Sequence[str],
                 sim_times_ms: Sequence[int],
-            ) -> list[list[BotAction]]:
+            ) -> list[list[str]]:
                 return []
 
         env = make_env(FakeTrainingServer(), num_envs=2, opponent=ShortOpponent())
@@ -412,6 +394,18 @@ class TestSteppedVecEnv:
         assert [e["seed"] for e in server.step_requests()[-1]["rooms"]] == [
             derive_seed(9, i, 1) for i in range(2)
         ]
+        with pytest.raises(ValueError, match="seed must be non-negative, got -1"):
+            env.seed(-1)
+        env.close()
+
+    def test_vec_env_accessors_cover_the_chosen_envs(self) -> None:
+        """What SB3's wrappers use: the whole env's attributes and methods, one answer
+        per env asked for, and no per-env wrapper."""
+        env = make_env(FakeTrainingServer(), num_envs=2)
+        env.set_attr("render_mode", "none")
+        assert env.get_attr("render_mode") == ["none", "none"]
+        assert env.env_method("get_attr", "num_envs", indices=[1]) == [[2, 2]]
+        assert env.env_is_wrapped(VecEnv) == [False, False]
         env.close()
 
     def test_step_wait_without_step_async_raises(self) -> None:
@@ -484,9 +478,7 @@ def scripted_run_digest(env_class: type, **kwargs: Any) -> str:
 
     Two rooms on random states play seeded random actions and the agent's held
     controls; deaths and kills end some one-life episodes and the time limit the
-    rest. The episodes' wall time (`t`) is left out, and so is their `scenario`,
-    newer than the digests, which is checked to be the default room settings', and the
-    newer pickup count, which is 0.
+    rest. The episodes' wall time (`t`) is left out.
     """
     server = FakeTrainingServer(seed=3)
     server.random_states = True
@@ -496,8 +488,11 @@ def scripted_run_digest(env_class: type, **kwargs: Any) -> str:
         transport=server.transport,
         seed=5,
         reward_config=REWARDS,
-        termination_config=TerminationConfig(max_timesteps=6, max_deaths=1),
+        termination_config=ToyEnd(max_steps=6),
         opponent=RecordingOpponent(),
+        game=ToyGame(),
+        # The default map of that commit, which the infos name
+        map_type="default",
         **kwargs,
     )
     rng = np.random.default_rng(11)
@@ -507,17 +502,15 @@ def scripted_run_digest(env_class: type, **kwargs: Any) -> str:
             server.kill_agent(step % 2)
         if step % 7 == 3:
             server.kill_opponent(1)
-        actions = (
+        chosen = (
             held_actions(2)
             if step % 3 == 0
-            else np.stack([rng.integers(0, dims, size=2) for dims in CONTROL_DIMS], 1)
+            else np.stack([rng.integers(0, dims, size=2) for dims in ACTION_DIMS], 1)
         )
-        obs, rewards, dones, infos = env.step(actions)
+        obs, rewards, dones, infos = env.step(chosen)
         for info in infos:
             if "episode" in info:
                 info["episode"].pop("t")
-                assert info["episode"].pop("arrow_pickups") == 0
-                assert info["episode"].pop("scenario") == {"map": "default"}
                 info["terminal_observation"] = np.round(
                     info["terminal_observation"], 6
                 ).tolist()
@@ -530,44 +523,14 @@ def scripted_run_digest(env_class: type, **kwargs: Any) -> str:
             ]
         )
     env.close()
-    record.append(round_floats(server.step_requests()))
+    record.append(server.step_requests())
     return hashlib.sha256(json.dumps(record, sort_keys=True).encode()).hexdigest()
 
 
-def round_floats(value: Any) -> Any:
-    """`value` with every float rounded to 6 places, as the observations are.
-
-    A click's coordinates come from `math.sin` and `math.cos`, whose last bit
-    differs between C libraries (macOS and glibc), so unrounded they would make the
-    digest platform-specific.
-    """
-    if isinstance(value, float):
-        return round(value, 6)
-    if isinstance(value, dict):
-        return {key: round_floats(item) for key, item in value.items()}
-    if isinstance(value, list):
-        return [round_floats(item) for item in value]
-    return value
-
-
 ONE_DECISION_STEP_DIGEST = (
-    "a5c6376a0e2745ae0fdfc84fcf9e3be7b6b3d0d38bd0dfe93384dec0f466dcb8"
+    "a7119e7847f3c26143854489639f78023cd01985ba308c97046eda74b6b83c90"
 )
-"""`scripted_run_digest` of `SteppedVecEnv` with one decision step and the 293-value
-observation."""
-
-WITHOUT_ENEMY_DIGEST = (
-    "788fa2b2f40445e3b88feac49d8fe04538b24389d88dfc401934c76cddb9ff19"
-)
-"""`scripted_run_digest` of the observation with every `enemy` value left out, as it
-was before arrows gained it (#459): 285 values."""
-
-ZERO_OBSERVATION_DIGEST = (
-    "6ee0ea18920898b91c08ea2f99ddc1cbbffc1137a96262b1c854c193291647bf"
-)
-"""`scripted_run_digest` with every observation replaced by 282 zeros. The builder of
-282 values (commit da791cc) gives the same hash, so the requests, rewards, dones and
-infos of the run did not change when the observation grew."""
+"""`scripted_run_digest` of the environment of commit f61037a, which still had teams."""
 
 
 class TestSteppedVecEnvDecisionSteps:
@@ -614,14 +577,20 @@ class TestSteppedVecEnvDecisionSteps:
         for body in requests:
             for room in range(2):
                 events = body["rooms"][room]["actions"][env.opponent_id(room)]
-                assert events == [{"type": "key", "key": "A", "isDown": True}]
+                assert events == [LEFT]
         env.close()
 
     def test_reward_sums_server_steps(self) -> None:
         """AC1.3: the env step's reward is the sum of its server steps' rewards,
         timestep penalties included."""
         server = FakeTrainingServer()
-        env = make_env(server, num_envs=2, decision_steps=3, reward_config=REWARDS)
+        env = make_env(
+            server,
+            num_envs=2,
+            decision_steps=3,
+            reward_config=REWARDS,
+            termination_config=GOES_ON,
+        )
         env.reset()
         first = len(server.step_requests()) + 1
         server.before_step[first + 1] = lambda: server.kill_agent(0)
@@ -629,9 +598,9 @@ class TestSteppedVecEnvDecisionSteps:
         _, rewards, dones, _ = env.step(idle_actions(2))
         assert not dones.any()
         assert rewards[0] == pytest.approx(
-            REWARDS.death_penalty + REWARDS.kill_reward + 3 * REWARDS.timestep_penalty
+            REWARDS.death + REWARDS.kill + 3 * REWARDS.step
         )
-        assert rewards[1] == pytest.approx(3 * REWARDS.timestep_penalty)
+        assert rewards[1] == pytest.approx(3 * REWARDS.step)
         env.close()
 
     @pytest.mark.parametrize("end_on", [1, 2, 3])
@@ -646,12 +615,12 @@ class TestSteppedVecEnvDecisionSteps:
             num_envs=2,
             decision_steps=3,
             reward_config=REWARDS,
-            termination_config=TerminationConfig(max_deaths=1),
+            termination_config=ToyEnd(),
         )
         env.reset()
-        builder = EgocentricObservationBuilder()
+        builder = ToyObserver()
         action = held_actions(2)
-        chosen = Controls.from_action(action[1])
+        chosen = ToyGame().controls_from_action(action[1])
         first = len(server.step_requests()) + 1
         server.before_step[first + end_on - 1] = lambda: server.kill_agent(1)
         expected_terminal: list[np.ndarray] = []
@@ -686,9 +655,7 @@ class TestSteppedVecEnvDecisionSteps:
 
         assert dones.tolist() == [False, True]
         assert sim_at_end == [start_sim + end_on * 80]
-        assert rewards[1] == pytest.approx(
-            REWARDS.death_penalty + end_on * REWARDS.timestep_penalty
-        )
+        assert rewards[1] == pytest.approx(REWARDS.death + end_on * REWARDS.step)
         assert infos[1]["episode"]["l"] == end_on
         assert infos[1]["episode"]["deaths"] == 1
         np.testing.assert_array_equal(
@@ -698,13 +665,13 @@ class TestSteppedVecEnvDecisionSteps:
             env.game_state(1),
             env.agent_id(1),
             now_ms=env.sim_time_ms(1),
-            previous_controls=Controls(),
+            previous_controls=ToyControls(),
         )
         np.testing.assert_array_equal(np.asarray(obs)[1], new_first)
         # A reset neither advances nor rewinds the clock: the room's clock kept
         # pace with the third server step.
         assert env.sim_time_ms(1) == start_sim + 3 * 80
-        assert rewards[0] == pytest.approx(3 * REWARDS.timestep_penalty)
+        assert rewards[0] == pytest.approx(3 * REWARDS.step)
         env.close()
 
     def test_rooms_ending_on_different_server_steps(self) -> None:
@@ -716,7 +683,7 @@ class TestSteppedVecEnvDecisionSteps:
             num_envs=2,
             decision_steps=3,
             reward_config=REWARDS,
-            termination_config=TerminationConfig(max_deaths=1),
+            termination_config=ToyEnd(),
         )
         env.reset()
         first = len(server.step_requests()) + 1
@@ -727,8 +694,8 @@ class TestSteppedVecEnvDecisionSteps:
         assert [info["episode"]["l"] for info in infos] == [1, 3]
         assert rewards.tolist() == pytest.approx(
             [
-                REWARDS.death_penalty + REWARDS.timestep_penalty,
-                REWARDS.death_penalty + 3 * REWARDS.timestep_penalty,
+                REWARDS.death + REWARDS.step,
+                REWARDS.death + 3 * REWARDS.step,
             ]
         )
         reset = server.step_requests()[-1]
@@ -745,7 +712,7 @@ class TestSteppedVecEnvDecisionSteps:
             num_envs=1,
             decision_steps=3,
             reward_config=REWARDS,
-            termination_config=TerminationConfig(max_timesteps=4),
+            termination_config=ToyEnd(max_steps=4),
         )
         env.reset()
         _, _, dones, _ = env.step(held_actions(1))
@@ -756,7 +723,7 @@ class TestSteppedVecEnvDecisionSteps:
         assert dones[0]
         assert infos[0]["TimeLimit.truncated"] is True
         assert infos[0]["episode"]["l"] == 4
-        assert rewards[0] == pytest.approx(REWARDS.timestep_penalty)
+        assert rewards[0] == pytest.approx(REWARDS.step)
         # The decision's other two server steps carry no agent events, then the
         # room is reset.
         assert len(requests) == 4
@@ -770,58 +737,22 @@ class TestSteppedVecEnvDecisionSteps:
         """AC1.5: a learner stopped by a wall on a decision's first server step
         sends no move key on the second and third."""
         server = FakeTrainingServer()
-        # Against the right wall, with no velocity: a wall stopped it.
-        server.agent_state = {"x": 780.0, "dx": 0.0}
+        server.agent_state = {"held": True}
         env = make_env(server, num_envs=1, decision_steps=3)
         env.reset()
-        hold_right = np.array([Controls(move=Move.RIGHT).to_action()], dtype=np.int64)
-        press = {"type": "key", "key": "D", "isDown": True}
         for _ in range(2):
             before = len(server.step_requests())
-            env.step(hold_right)
+            env.step(actions(WALK_RIGHT))
             requests = server.step_requests()[before:]
             agent_id = env.agent_id(0)
-            assert press in agent_events(requests[0], 0, agent_id)
+            assert agent_events(requests[0], 0, agent_id) == [RIGHT]
             assert agent_events(requests[1], 0, agent_id) == []
             assert agent_events(requests[2], 0, agent_id) == []
         env.close()
 
-    def test_run_without_observations_is_unchanged(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Everything but the observations is as before the observation grew."""
-        monkeypatch.setattr(
-            EgocentricObservationBuilder,
-            "build",
-            lambda self, *args, **kwargs: np.zeros(282, dtype=np.float32),
-        )
-        assert scripted_run_digest(SteppedVecEnv) == ZERO_OBSERVATION_DIGEST
-
-    def test_observation_without_enemy_is_unchanged(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """#459 AC1.4: on every state of the run, each value but the arrows'
-        `enemy` is the value it was before, at its new position."""
-        config = EgocentricObservationConfig()
-        start = config.own_size + config.max_other_players * config.per_player_size
-        offset = ARROW_FEATURES.index("enemy")
-        enemy = [
-            start + slot * config.per_arrow_size + offset
-            for slot in range(config.max_tracked_arrows)
-        ]
-        build = EgocentricObservationBuilder.build
-
-        def without_enemy(
-            self: EgocentricObservationBuilder, *args: Any, **kwargs: Any
-        ) -> np.ndarray:
-            return np.delete(build(self, *args, **kwargs), enemy)
-
-        monkeypatch.setattr(EgocentricObservationBuilder, "build", without_enemy)
-        assert scripted_run_digest(SteppedVecEnv) == WITHOUT_ENEMY_DIGEST
-
     def test_one_decision_step_is_unchanged(self) -> None:
-        """AC1.6: with one decision step, the requests, rewards and infos are those
-        of the environment before decision steps, for the same seed and actions."""
+        """The requests, observations, rewards and infos are those of the environment
+        before it lost its teams, for the same seed and actions."""
         assert scripted_run_digest(SteppedVecEnv) == ONE_DECISION_STEP_DIGEST
         assert (
             scripted_run_digest(SteppedVecEnv, decision_steps=1)
@@ -1016,13 +947,13 @@ class TestSteppedVecEnvSetupAndResponses:
 
 
 class TestServerWithOldPlayerStats:
-    """A server from before #280 is refused, not read as no stomps and no actions."""
+    """A server that lacks a statistic the game needs is refused, not read as 0."""
 
     def test_reset_raises(self) -> None:
         server = FakeTrainingServer()
         server.malform_next_step = "old_player_stats"
         env = make_env(server, num_envs=2)
-        with pytest.raises(SteppedEnvError, match="room-0.*stompKills.*predates"):
+        with pytest.raises(SteppedEnvError, match="room-0.*deaths.*predates"):
             env.reset()
         env.close()
 
@@ -1031,20 +962,7 @@ class TestServerWithOldPlayerStats:
         env = make_env(server, num_envs=2)
         env.reset()
         server.malform_next_step = "old_player_stats"
-        with pytest.raises(SteppedEnvError, match="room-0.*stompKills.*predates"):
-            env.step(idle_actions(2))
-        env.close()
-
-    def test_stats_without_pickups_raise(self) -> None:
-        """AC2.3 of #461: a server that counts the other actions but no arrow pickups."""
-        server = FakeTrainingServer()
-        env = make_env(server, num_envs=2)
-        env.reset()
-        server.malform_next_step = "no_pickup_stats"
-        with pytest.raises(
-            SteppedEnvError,
-            match="room-0.*without arrowPickups: .* predates them",
-        ):
+        with pytest.raises(SteppedEnvError, match="room-0.*deaths.*predates"):
             env.step(idle_actions(2))
         env.close()
 
@@ -1054,147 +972,55 @@ class TestSteppedVecEnvRewards:
 
     def test_kill_reward_and_count(self) -> None:
         server = FakeTrainingServer()
-        env = make_env(server, num_envs=2, reward_config=REWARDS)
+        env = make_env(
+            server, num_envs=2, reward_config=REWARDS, termination_config=GOES_ON
+        )
         env.reset()
         server.kill_opponent(1)
         _, rewards, _, _ = env.step(idle_actions(2))
-        assert rewards[0] == pytest.approx(REWARDS.timestep_penalty)
-        assert rewards[1] == pytest.approx(
-            REWARDS.kill_reward + REWARDS.timestep_penalty
-        )
+        assert rewards[0] == pytest.approx(REWARDS.step)
+        assert rewards[1] == pytest.approx(REWARDS.kill + REWARDS.step)
         assert env.episode_stats(1)["episode_kills"] == 1
-        assert env.episode_stats(1)["episode_opponent_deaths"] == 1
         assert env.episode_stats(0)["episode_kills"] == 0
-        env.close()
-
-    def test_several_kills_in_one_step_all_count_without_a_cap(self) -> None:
-        """Only termination thresholds cap the kills a step is credited with."""
-        server = FakeTrainingServer()
-        env = make_env(server, num_envs=1, reward_config=REWARDS)
-        env.reset()
-        server.kill_opponent(0)
-        server.kill_opponent(0)
-        _, rewards, _, _ = env.step(idle_actions(1))
-        assert rewards[0] == pytest.approx(
-            2 * REWARDS.kill_reward + REWARDS.timestep_penalty
-        )
-        assert env.episode_stats(0)["episode_kills"] == 2
         env.close()
 
     def test_death_penalty(self) -> None:
         server = FakeTrainingServer()
-        env = make_env(server, num_envs=1, reward_config=REWARDS)
+        env = make_env(
+            server, num_envs=1, reward_config=REWARDS, termination_config=GOES_ON
+        )
         env.reset()
         server.kill_agent(0)
         _, rewards, dones, _ = env.step(idle_actions(1))
-        assert rewards[0] == pytest.approx(
-            REWARDS.death_penalty + REWARDS.timestep_penalty
-        )
+        assert rewards[0] == pytest.approx(REWARDS.death + REWARDS.step)
         assert not dones[0]
         assert env.episode_stats(0)["episode_deaths"] == 1
         env.close()
 
-    def test_target_kills_terminates_and_reports_episode(self) -> None:
+    def test_episode_return_and_the_next_one_from_zero(self) -> None:
+        """Stats that carry over a reset (the server zeroes them) pay nothing."""
         server = FakeTrainingServer()
-        env = make_env(
-            server,
-            num_envs=1,
-            reward_config=REWARDS,
-            termination_config=TerminationConfig(target_kills=1),
-        )
+        env = make_env(server, num_envs=1, reward_config=REWARDS)
         env.reset()
         env.step(idle_actions(1))
         server.kill_opponent(0)
         _, rewards, dones, infos = env.step(idle_actions(1))
         assert dones[0]
         assert infos[0]["TimeLimit.truncated"] is False
-        assert infos[0]["termination_reason"] == "target_kills"
+        assert infos[0]["termination_reason"] == "opponents_dead"
         episode = infos[0]["episode"]
-        assert episode["kills"] == 1
-        assert episode["deaths"] == 0
-        assert episode["l"] == 2
-        assert episode["r"] == pytest.approx(
-            REWARDS.kill_reward + 2 * REWARDS.timestep_penalty
-        )
+        assert (episode["kills"], episode["deaths"], episode["l"]) == (1, 0, 2)
+        assert episode["r"] == pytest.approx(REWARDS.kill + 2 * REWARDS.step)
 
-        # The reset rebased the reward on the new episode's stats: no repeat payout.
         _, rewards, dones, _ = env.step(idle_actions(1))
-        assert rewards[0] == pytest.approx(REWARDS.timestep_penalty)
+        assert rewards[0] == pytest.approx(REWARDS.step)
         assert not dones[0]
         assert env.episode_stats(0)["episode_kills"] == 0
         env.close()
 
-    def test_reward_baseline_follows_server_stats_across_reset(self) -> None:
-        """Stats that carry over a reset (the server zeroes them) pay nothing."""
-        server = FakeTrainingServer()
-        env = make_env(
-            server,
-            num_envs=1,
-            reward_config=REWARDS,
-            termination_config=TerminationConfig(max_timesteps=1),
-        )
-        env.reset()
-        server.kill_agent(0)
-        _, rewards, dones, _ = env.step(idle_actions(1))
-        assert dones[0]
-        assert rewards[0] == pytest.approx(
-            REWARDS.death_penalty + REWARDS.timestep_penalty
-        )
-        _, rewards, _, _ = env.step(idle_actions(1))
-        assert rewards[0] == pytest.approx(REWARDS.timestep_penalty)
-        env.close()
-
-
-class TestOneLifeEpisode:
-    """One life is one episode, with an outcome (default rewards)."""
-
-    STEP_PENALTY = RewardConfig().timestep_penalty
-
-    def make_one_life_env(self, server: FakeTrainingServer) -> SteppedVecEnv:
-        return make_env(
-            server,
-            num_envs=2,
-            termination_config=TerminationConfig.one_life(max_timesteps=5),
-        )
-
-    def test_kill_ends_episode_as_win(self) -> None:
-        """AC1.1: the kill step terminates with outcome win, return 1 - 0.001/step."""
-        server = FakeTrainingServer()
-        env = self.make_one_life_env(server)
-        env.reset()
-        env.step(idle_actions(2))
-        env.step(idle_actions(2))
-        server.kill_opponent(0)
-        _, rewards, dones, infos = env.step(idle_actions(2))
-        assert dones.tolist() == [True, False]
-        assert infos[0]["TimeLimit.truncated"] is False
-        assert infos[0]["termination_reason"] == "opponent_deaths"
-        episode = infos[0]["episode"]
-        assert episode["outcome"] == "win"
-        assert episode["l"] == 3
-        assert episode["r"] == pytest.approx(1.0 + 3 * self.STEP_PENALTY)
-        assert rewards[0] == pytest.approx(1.0 + self.STEP_PENALTY)
-        env.close()
-
-    def test_death_ends_episode_as_loss(self) -> None:
-        """AC1.2: the agent's death terminates the episode on that step, a loss."""
-        server = FakeTrainingServer()
-        env = self.make_one_life_env(server)
-        env.reset()
-        server.kill_agent(1)
-        _, _, dones, infos = env.step(idle_actions(2))
-        assert dones.tolist() == [False, True]
-        assert infos[1]["TimeLimit.truncated"] is False
-        assert infos[1]["termination_reason"] == "max_deaths"
-        assert infos[1]["episode"]["outcome"] == "loss"
-        assert infos[1]["episode"]["l"] == 1
-        assert infos[1]["episode"]["r"] == pytest.approx(-1.0 + self.STEP_PENALTY)
-        env.close()
-
-    def test_step_limit_is_draw(self) -> None:
-        """AC1.3: reaching max_timesteps truncates, a draw, in SB3's convention."""
-        server = FakeTrainingServer()
-        env = self.make_one_life_env(server)
+    def test_step_limit_is_a_draw(self) -> None:
+        """Reaching the environment's step limit truncates, in SB3's convention."""
+        env = make_env(FakeTrainingServer(), num_envs=2, max_episode_steps=5)
         env.reset()
         for _ in range(4):
             _, _, dones, _ = env.step(idle_actions(2))
@@ -1204,197 +1030,16 @@ class TestOneLifeEpisode:
         for info in infos:
             assert info["TimeLimit.truncated"] is True
             assert info["episode"]["outcome"] == "draw"
-            assert info["episode"]["cause"] is None
             assert info["episode"]["l"] == 5
             assert info["terminal_observation"].shape == env.observation_space.shape
-        env.close()
-
-    def test_mutual_kill_is_loss(self) -> None:
-        """AC1.4: a step in which both players die is a loss."""
-        server = FakeTrainingServer()
-        env = self.make_one_life_env(server)
-        env.reset()
-        server.kill_agent(0)
-        server.kill_opponent(0)
-        _, _, dones, infos = env.step(idle_actions(2))
-        assert dones.tolist() == [True, False]
-        assert infos[0]["TimeLimit.truncated"] is False
-        assert infos[0]["episode"]["kills"] == 1
-        assert infos[0]["episode"]["deaths"] == 1
-        assert infos[0]["episode"]["outcome"] == "loss"
-        assert infos[0]["episode"]["cause"] == "arrow"
-        assert infos[0]["episode"]["trade"] is True
-        env.close()
-
-    @pytest.mark.parametrize("stomp", [True, False])
-    def test_episode_reports_what_decided_it(self, stomp: bool) -> None:
-        """AC2.2 of #280: a win and a loss each carry what killed the loser."""
-        server = FakeTrainingServer()
-        env = self.make_one_life_env(server)
-        env.reset()
-        server.kill_opponent(0, stomp=stomp)
-        server.kill_agent(1, stomp=stomp)
-        _, _, _, infos = env.step(idle_actions(2))
-        cause = "stomp" if stomp else "arrow"
-        for info, outcome in zip(infos, ("win", "loss"), strict=True):
-            assert info["episode"]["outcome"] == outcome
-            assert info["episode"]["cause"] == cause
-            assert info["episode"]["trade"] is False
-        # The stomp is not counted again in the next episode.
-        server.kill_opponent(0)
-        server.kill_agent(1)
-        _, _, _, infos = env.step(idle_actions(2))
-        assert [info["episode"]["cause"] for info in infos] == ["arrow", "arrow"]
-        env.close()
-
-    def test_trade_takes_the_cause_of_the_agents_death(self) -> None:
-        """The agent's stomp does not make its death by an arrow a stomp."""
-        server = FakeTrainingServer()
-        env = self.make_one_life_env(server)
-        env.reset()
-        server.kill_opponent(0, stomp=True)
-        server.kill_agent(0)
-        server.kill_opponent(1)
-        server.kill_agent(1, stomp=True)
-        _, _, _, infos = env.step(idle_actions(2))
-        episodes = [info["episode"] for info in infos]
-        assert [e["outcome"] for e in episodes] == ["loss", "loss"]
-        assert [e["cause"] for e in episodes] == ["arrow", "stomp"]
-        assert all(e["trade"] for e in episodes)
-        env.close()
-
-    def test_death_nobody_is_credited_with_is_other(self) -> None:
-        """AC3.1: the agent dying, with no kill for the
-        opponent, is a loss by other; AC3.2: the opponent dying so is a draw."""
-        server = FakeTrainingServer()
-        env = self.make_one_life_env(server)
-        env.reset()
-        server.kill_agent_uncredited(0)
-        server.kill_opponent_uncredited(1)
-        _, _, dones, infos = env.step(idle_actions(2))
-        assert dones.tolist() == [True, True]
-        episodes = [info["episode"] for info in infos]
-        assert [e["outcome"] for e in episodes] == ["loss", "draw"]
-        assert [e["cause"] for e in episodes] == ["other", None]
-        # The next episode's arrow death is an arrow again.
-        server.kill_agent(0)
-        _, _, _, infos = env.step(idle_actions(2))
-        assert infos[0]["episode"]["cause"] == "arrow"
-        env.close()
-
-    def test_episode_counts_the_agents_actions(self) -> None:
-        """Catches, shots and dashes are the episode's, and start again at zero."""
-        server = FakeTrainingServer()
-        env = self.make_one_life_env(server)
-        env.reset()
-        for name in ("catches", "arrowsShot", "arrowsShot", "dashes"):
-            server.count_agent_action(0, name)
-        env.step(idle_actions(2))
-        server.count_agent_action(0, "dashes")
-        server.kill_opponent(0)
-        _, _, _, infos = env.step(idle_actions(2))
-        episode = infos[0]["episode"]
-        assert (episode["catches"], episode["shots"], episode["dashes"]) == (1, 2, 2)
-        server.kill_opponent(0)
-        _, _, _, infos = env.step(idle_actions(2))
-        episode = infos[0]["episode"]
-        assert (episode["catches"], episode["shots"], episode["dashes"]) == (0, 0, 0)
-        env.close()
-
-    def test_arrows_and_landings_are_rewarded(self) -> None:
-        """#461, #506: the rooms score the arrows the agent holds and its arrows that
-        land beside it, and an episode's info counts its pickups."""
-        server = FakeTrainingServer()
-        env = make_env(
-            server,
-            num_envs=1,
-            reward_config=RewardConfig(
-                timestep_penalty=0.0,
-                arrows_held_reward=0.05,
-                self_landing_penalty=-0.02,
-            ),
-            termination_config=TerminationConfig.one_life(max_timesteps=5),
-        )
-        for _ in range(2):  # The second episode is scored as the first
-            server.agent_state = {"ac": 2}
-            server.extra_objects[0] = {}
-            env.reset()
-            agent = env.game_state(0).players[env.agent_id(0)]
-
-            def lie(grounded: bool, agent: PlayerState = agent) -> None:
-                """Put the agent's arrow 40 px beside it, in flight or lying."""
-                server.extra_objects[0] = {
-                    "shot": {
-                        "id": "shot",
-                        "objectType": "arrow",
-                        "x": agent.x - 40,
-                        "y": agent.y,
-                        "dx": 0.0,
-                        "dy": 0.0 if grounded else 300.0,
-                        "ag": grounded,
-                        "own": env.agent_id(0),
-                    }
-                }
-
-            rewards = []
-
-            def step() -> list[dict[str, Any]]:
-                _, reward, _, infos = env.step(idle_actions(1))
-                rewards.append(float(reward[0]))
-                return infos
-
-            server.count_agent_action(0, "arrowsShot")
-            server.agent_state = {"ac": 1}
-            lie(grounded=False)
-            step()
-            lie(grounded=True)
-            step()
-            server.count_agent_action(0, "arrowPickups")
-            server.agent_state = {"ac": 2}
-            server.extra_objects[0] = {}
-            step()
-            server.agent_state = {"ac": 4}
-            step()
-            infos = step()
-
-            assert rewards == pytest.approx([-0.05, -0.02, 0.05, 0, 0])
-            episode = infos[0]["episode"]
-            assert episode["arrow_pickups"] == 1
-            assert episode["r"] == pytest.approx(sum(rewards))
-        env.close()
-
-    def test_kills_after_the_first_in_its_last_step_earn_nothing(self) -> None:
-        """A multi-tick step can kill the respawned opponent again; one kill counts.
-
-        The win's return stays 1 - 0.001 per step (AC1.1).
-        """
-        server = FakeTrainingServer()
-        env = self.make_one_life_env(server)
-        env.reset()
-        for _ in range(3):
-            server.kill_opponent(0)
-            server.kill_agent(1)
-        _, rewards, dones, infos = env.step(idle_actions(2))
-        assert dones.tolist() == [True, True]
-        assert infos[0]["episode"]["kills"] == 1
-        assert infos[0]["episode"]["outcome"] == "win"
-        assert rewards[0] == pytest.approx(1.0 + self.STEP_PENALTY)
-        assert infos[0]["episode"]["r"] == pytest.approx(1.0 + self.STEP_PENALTY)
-        assert infos[1]["episode"]["deaths"] == 1
-        assert rewards[1] == pytest.approx(-1.0 + self.STEP_PENALTY)
-        # The next episode starts from the server's stats: nothing carries over.
-        _, rewards, dones, _ = env.step(idle_actions(2))
-        assert rewards.tolist() == pytest.approx([self.STEP_PENALTY] * 2)
-        assert not dones.any()
         env.close()
 
     def test_kill_on_last_step_is_win(self) -> None:
         """A kill on the step that reaches the limit terminates as a win."""
         server = FakeTrainingServer()
-        env = self.make_one_life_env(server)
+        env = make_env(server, num_envs=2, max_episode_steps=2)
         env.reset()
-        for _ in range(4):
-            env.step(idle_actions(2))
+        env.step(idle_actions(2))
         server.kill_opponent(1)
         _, _, dones, infos = env.step(idle_actions(2))
         assert dones.tolist() == [True, True]
@@ -1403,18 +1048,31 @@ class TestOneLifeEpisode:
         assert infos[0]["episode"]["outcome"] == "draw"
         env.close()
 
+    def test_death_in_a_step_lets_go_of_the_keys(self) -> None:
+        """A player that died and respawned within a step is alive in its state, but
+        the server has let go of its keys: the agent's move is sent again."""
+        server = FakeTrainingServer()
+        env = make_env(server, num_envs=1, termination_config=GOES_ON)
+        env.reset()
+        sent = []
+        for step in range(4):
+            if step == 1:
+                server.kill_agent(0)
+            env.step(actions(WALK_RIGHT))
+            sent.append(agent_events(server.step_requests()[-1], 0, env.agent_id(0)))
+        assert sent == [[RIGHT], [], [RIGHT], []]
+        env.close()
+
 
 class TestFreeForAll:
     """Rooms with several opponents: the last one standing wins."""
 
-    REWARDS = RewardConfig(
-        kill_reward=0.5, win_reward=2.0, death_penalty=-1.0, timestep_penalty=0.0
-    )
+    REWARDS = ToyReward(kill=0.5, death=-1.0, step=0.0)
 
     def make_free_for_all(
         self, server: FakeTrainingServer, num_envs: int = 1, **kwargs: object
     ) -> tuple[SteppedVecEnv, list[RecordingOpponent]]:
-        opponents = [RecordingOpponent("a"), RecordingOpponent("d")]
+        opponents = [RecordingOpponent("left"), RecordingOpponent("right")]
         env = make_env(
             server,
             num_envs,
@@ -1449,7 +1107,7 @@ class TestFreeForAll:
         assert everyone == set(server.rooms[0].kills)
         received = server.rooms[0].received_actions[0]
         assert [received[seat] for seat in seats] == [
-            [{"type": "key", "key": key, "isDown": True}] for key in ("A", "D")
+            [event] for event in (LEFT, RIGHT)
         ]
         assert [opponent.resets for opponent in opponents] == [[[0]], [[0]]]
 
@@ -1466,12 +1124,12 @@ class TestFreeForAll:
 
         server.kill(0, agent, second)
         reward, done, info = self.step(env)
-        assert (reward, done) == (2.5, True)
+        assert (reward, done) == (0.5, True)
         assert info["episode"]["outcome"] == "win"
         assert info["episode"]["kills"] == 1
 
     def test_wins_when_the_opponents_kill_each_other(self) -> None:
-        """Outliving them is enough; such a win has no kill and no cause."""
+        """Outliving them is enough."""
         server = FakeTrainingServer()
         env, opponents = self.make_free_for_all(server)
         self.step(env)
@@ -1480,13 +1138,9 @@ class TestFreeForAll:
         server.kill(0, first, second)
         server.kill(0, second, first)
         reward, done, info = self.step(env)
-        assert (reward, done) == (2.0, True)
+        assert (reward, done) == (0.0, True)
         episode = info["episode"]
-        assert (episode["outcome"], episode["kills"], episode["cause"]) == (
-            "win",
-            0,
-            None,
-        )
+        assert (episode["outcome"], episode["kills"]) == ("win", 0)
 
     def test_dying_is_a_loss_whatever_the_kills(self) -> None:
         server = FakeTrainingServer()
@@ -1537,7 +1191,7 @@ class TestFreeForAll:
             else:
                 for other in others:
                     server.kill(0, agent, other)
-                expected = (3.0, "win", 2, 0)
+                expected = (1.0, "win", 2, 0)
             reward, done, info = self.step(env)
             assert done
             result = info["episode"]
@@ -1588,25 +1242,9 @@ class TestFreeForAll:
         env.close()
         assert server.rooms[0].closed
 
-    def test_last_standing_must_wait_for_every_opponent(self) -> None:
-        with pytest.raises(ValueError, match="max_opponent_deaths 2"):
-            make_env(
-                FakeTrainingServer(),
-                extra_opponents=[RecordingOpponent()],
-                termination_config=TerminationConfig.last_one_standing(1, 100),
-            )
-
-    def test_whole_team_needs_a_teammate(self) -> None:
-        with pytest.raises(ValueError, match="whole_team needs a teammate"):
-            make_env(
-                FakeTrainingServer(),
-                extra_opponents=[RecordingOpponent()],
-                termination_config=TerminationConfig.last_team_standing(2, 100),
-            )
-
 
 class TestHelpers:
-    """Seed derivation, event JSON and the coalescing stream."""
+    """Seed derivation and the coalescing stream."""
 
     def test_derive_seed_is_deterministic_and_distinct(self) -> None:
         assert derive_seed(5, 0, 0) == derive_seed(5, 0, 0)
@@ -1615,31 +1253,6 @@ class TestHelpers:
         }
         assert len(seeds) == 16
         assert derive_seed(5, 0, 0) != derive_seed(6, 0, 0)
-
-    def test_bot_action_to_json(self) -> None:
-        assert bot_action_to_json(("w", False)) == {
-            "type": "key",
-            "key": "W",
-            "isDown": False,
-        }
-        assert bot_action_to_json(("direction", 1.5)) == {
-            "type": "direction",
-            "direction": 1.5,
-        }
-        assert bot_action_to_json(("mouse_left", True, 10.0, 20.0)) == {
-            "type": "click",
-            "isDown": True,
-            "x": 10.0,
-            "y": 20.0,
-            "button": 0,
-        }
-        assert bot_action_to_json(("mouse_right", True, 10.0, 20.0)) == {
-            "type": "click",
-            "isDown": True,
-            "x": 10.0,
-            "y": 20.0,
-            "button": 2,
-        }
 
     def test_coalescing_stream_sends_writes_together(self) -> None:
         class RecordingStream(httpcore.NetworkStream):
@@ -1671,16 +1284,16 @@ class TestSteppedVecEnvRoomSettings:
     """Rooms are created with the run's room settings (#423, scenario 1)."""
 
     def test_settings_reach_create_requests(self) -> None:
-        """AC1.1: a spec's maps reach every create request, its 16 rooms spread 8
-        per map."""
-        spec = LineupSpec.model_validate(spec_values(map_types=["cavern", "default"]))
+        """AC1.1: the settings' maps reach every create request, its 16 rooms spread
+        8 per map."""
+        settings = RoomSettings(map_types=["vale", "arena"])
         server = FakeTrainingServer()
-        env = make_env(server, num_envs=16, room_settings=spec.room_settings)
+        env = make_env(server, num_envs=16, room_settings=settings)
         env.reset()
         requests = create_requests(server)
         assert len(requests) == 16
         maps = [body["mapType"] for body in requests]
-        assert maps == ["cavern", "default"] * 8
+        assert maps == ["vale", "arena"] * 8
         # A room keeps its map: later episodes create nothing.
         env.step(idle_actions(16))
         assert len(create_requests(server)) == 16
@@ -1706,7 +1319,7 @@ class TestSteppedVecEnvRoomSettings:
                 "stepped",
                 "seed",
             }
-            assert body["mapType"] == "default"
+            assert body["mapType"] == "arena"
         env.close()
 
         for options in ({}, {"map_type": "quarry"}):
@@ -1714,7 +1327,7 @@ class TestSteppedVecEnvRoomSettings:
             env = make_env(server, num_envs=2, **options)
             env.reset()
             assert [body["mapType"] for body in create_requests(server)] == [
-                options.get("map_type", "default")
+                options.get("map_type", "arena")
             ] * 2
             env.close()
 
@@ -1723,23 +1336,23 @@ class TestSteppedVecEnvRoomSettings:
             make_env(
                 FakeTrainingServer(),
                 map_type="quarry",
-                room_settings=RoomSettings(map_type="cavern"),
+                room_settings=RoomSettings(map_type="vale"),
             )
 
 
 class TestSteppedVecEnvState:
     """What the step results' new fields put in each player's view (#423)."""
 
-    def test_blocks_are_kept(self) -> None:
-        """The reset step's blocks stay for the episode."""
+    def test_map_is_kept(self) -> None:
+        """The objects of the map, which only a reset reports, stay for the episode."""
         server = FakeTrainingServer()
         env = make_env(server, num_envs=1)
         env.reset()
-        blocks = env.game_state(0).blocks
-        assert set(blocks) == {f"block-{i}" for i in range(20)}
+        trees = env.game_state(0).trees
+        assert set(trees) == {f"tree-{i}" for i in range(20)}
         for _ in range(3):
             env.step(idle_actions(1))
-            assert env.game_state(0).blocks == blocks
+            assert env.game_state(0).trees == trees
         env.close()
 
 
@@ -1754,7 +1367,7 @@ def one_life_scenario_env(
     **kwargs: object,
 ) -> SteppedVecEnv:
     options: dict[str, object] = {
-        "termination_config": TerminationConfig.one_life(max_timesteps=100),
+        "termination_config": ToyEnd(max_steps=100),
         "scenarios": scenarios,
         **kwargs,
     }
@@ -1853,7 +1466,7 @@ class TestSteppedVecEnvScenarios:
     def test_episode_info_holds_the_scenario(self) -> None:
         """AC1.4: an episode's info holds the scenario it was played in."""
         server = FakeTrainingServer()
-        spec = ScenarioSpec(maps=["default"])
+        spec = ScenarioSpec(maps=["arena"])
         env = one_life_scenario_env(server, 1, spec, scenario_episodes=1)
         env.reset()
         server.kill_agent(0)
@@ -1861,64 +1474,48 @@ class TestSteppedVecEnvScenarios:
         assert dones.tolist() == [True]
         # The next episode is in a new room with the same, only scenario.
         assert len(server.rooms) == 2
-        assert infos[0]["episode"]["scenario"] == {"map": "default"}
+        assert infos[0]["episode"]["scenario"] == {"map": "arena"}
         env.close()
 
     def test_no_scenarios_unchanged(self) -> None:
-        """AC1.6: a spec without scenarios creates the requests it created before
+        """AC1.6: an env without scenarios creates the requests it created before
         scenarios: the literal create bodies of its room settings, no maps
-        request, one create per room, and no room closed between episodes; and
-        the same requests as an env given only its room settings."""
-        spec = LineupSpec.model_validate(spec_values(map_types=["cavern", "default"]))
-        assert spec.scenarios is None
-
-        def run(**options: object) -> list[tuple[str, Any]]:
-            server = FakeTrainingServer()
-            env = make_env(
-                server,
-                num_envs=2,
-                termination_config=TerminationConfig.one_life(max_timesteps=100),
-                **options,
-            )
-            env.reset()
-            for step in range(25):
-                if step % 2 == 0:
-                    server.kill_agent(step % 4 // 2)
-                _, _, _, infos = env.step(idle_actions(2))
-                for info, map_type in zip(infos, ["cavern", "default"], strict=True):
-                    if "episode" in info:
-                        assert info["episode"]["scenario"] == {"map": map_type}
-            env.close()
-            requests = [
-                (path, {k: v for k, v in body.items() if k != "roomName"})
-                for path, body in server.requests
-            ]
-            assert [body for path, body in requests if path == "/api/createGame"] == [
-                {
-                    "playerName": f"MLBot_{i}",
-                    "mapType": map_type,
-                    "trainingMode": True,
-                    "disableRespawnTimer": True,
-                    "stepped": True,
-                    "seed": derive_seed(0, i, 0),
-                }
-                for i, map_type in enumerate(["cavern", "default"])
-            ]
-            assert "/api/maps" not in [path for path, _ in requests]
-            closes = [
-                body
-                for path, body in requests
-                if path == "/api/training/step"
-                and any(e.get("close") for e in body["rooms"])
-            ]
-            assert len(closes) == 1  # close() at the end
-            return requests
-
-        assert run(
-            room_settings=spec.room_settings,
-            scenarios=spec.scenarios,
-            scenario_episodes=spec.scenario_episodes,
-        ) == run(room_settings=spec.room_settings)
+        request, one create per room, and no room closed between episodes."""
+        maps = ["vale", "arena"]
+        server = FakeTrainingServer()
+        env = make_env(server, num_envs=2, room_settings=RoomSettings(map_types=maps))
+        env.reset()
+        for step in range(25):
+            if step % 2 == 0:
+                server.kill_agent(step % 4 // 2)
+            _, _, _, infos = env.step(idle_actions(2))
+            for info, map_type in zip(infos, maps, strict=True):
+                if "episode" in info:
+                    assert info["episode"]["scenario"] == {"map": map_type}
+        env.close()
+        requests = [
+            (path, {k: v for k, v in body.items() if k != "roomName"})
+            for path, body in server.requests
+        ]
+        assert [body for path, body in requests if path == "/api/createGame"] == [
+            {
+                "playerName": f"MLBot_{i}",
+                "mapType": map_type,
+                "trainingMode": True,
+                "disableRespawnTimer": True,
+                "stepped": True,
+                "seed": derive_seed(0, i, 0),
+            }
+            for i, map_type in enumerate(maps)
+        ]
+        assert "/api/maps" not in [path for path, _ in requests]
+        closes = [
+            body
+            for path, body in requests
+            if path == "/api/training/step"
+            and any(e.get("close") for e in body["rooms"])
+        ]
+        assert len(closes) == 1  # close() at the end
 
     def test_deck_order_derives_from_the_seed(self) -> None:
         """The rooms' cards are the deck's for the run seed, in env order."""
@@ -1930,7 +1527,7 @@ class TestSteppedVecEnvScenarios:
             assert [r.scenario for r in env._rooms] == [deck.deal() for _ in range(8)]
             # Rounds of one card per map: 4 rooms on each of the two maps.
             maps = [r.scenario.map_type for r in env._rooms if r.scenario]
-            assert sorted(maps) == ["cavern"] * 4 + ["default"] * 4
+            assert sorted(maps) == ["arena"] * 4 + ["vale"] * 4
             env.close()
 
     def test_failed_close_warns_and_the_run_goes_on(
@@ -2129,9 +1726,9 @@ class TestSteppedVecEnvScenarios:
 
     def test_map_the_server_lacks_stops_at_reset(self) -> None:
         server = FakeTrainingServer()
-        server.maps = ["cavern"]
-        env = one_life_scenario_env(server, 1, ScenarioSpec(maps=["default"]))
-        with pytest.raises(SteppedEnvError, match="scenarios.maps: default not among"):
+        server.maps = ["vale"]
+        env = one_life_scenario_env(server, 1, ScenarioSpec(maps=["arena"]))
+        with pytest.raises(SteppedEnvError, match="scenarios.maps: arena not among"):
             env.reset()
         env.close()
 
@@ -2161,11 +1758,11 @@ class TestSteppedVecEnvScenarios:
         env = make_env(
             server,
             num_envs=2,
-            room_settings=RoomSettings(map_types=["cavern", "quarry"]),
+            room_settings=RoomSettings(map_types=["vale", "quarry"]),
         )
         env.reset()
         assert [r.scenario for r in env._rooms] == [
-            Scenario("cavern"),
+            Scenario("vale"),
             Scenario("quarry"),
         ]
         env.close()
@@ -2176,7 +1773,7 @@ class TestSteppedVecEnvRoomScenarios:
 
     @staticmethod
     def scenarios() -> list[Scenario]:
-        return [Scenario("default"), Scenario("cavern")]
+        return [Scenario("arena"), Scenario("vale")]
 
     def test_rooms_play_their_lists_in_order(self) -> None:
         """Each room is created with its list's first scenario, plays one episode
@@ -2187,13 +1784,13 @@ class TestSteppedVecEnvRoomScenarios:
         env = make_env(
             server,
             num_envs=2,
-            termination_config=TerminationConfig.one_life(max_timesteps=100),
+            termination_config=ToyEnd(max_steps=100),
             room_scenarios=[[first, first, second], [second]],
         )
         env.reset()
         assert "/api/maps" not in [path for path, _ in server.requests]
         creates = create_requests(server)
-        assert [c["mapType"] for c in creates] == ["default", "cavern"]
+        assert [c["mapType"] for c in creates] == ["arena", "vale"]
 
         played: list[list[dict[str, Any]]] = [[], []]
         for _ in range(4):
@@ -2217,7 +1814,7 @@ class TestSteppedVecEnvRoomScenarios:
         with pytest.raises(ValueError, match="room_scenarios"):
             make_env(server, num_envs=2, room_scenarios=[[first], []])
         with pytest.raises(ValueError, match="not both"):
-            make_env(server, num_envs=1, map_type="cavern", room_scenarios=[[first]])
+            make_env(server, num_envs=1, map_type="vale", room_scenarios=[[first]])
 
     def test_map_types(self) -> None:
         """map_types reads GET /api/maps and creates no room."""
@@ -2234,9 +1831,9 @@ class TestSteppedVecEnvRoomScenarios:
         server.maps_body = {
             "maps": [
                 {**entry, "type": "vale", "game": "quest"},
-                {**entry, "type": "default", "game": "archery"},
+                {**entry, "type": "arena", "game": "toy"},
             ]
         }
         env = make_env(server, num_envs=1)
-        assert env.map_types() == ["default"]
+        assert env.map_types() == ["arena"]
         env.close()

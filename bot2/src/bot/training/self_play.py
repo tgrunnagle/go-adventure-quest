@@ -5,7 +5,7 @@ SB3 `PPO` learns for the whole run. At the first update boundary at or after
 each multiple of `snapshot_interval` env steps the learner is evaluated and a
 frozen copy of it, a snapshot, is registered as the registry's next
 generation. Each training episode's opponent is drawn from the registry's
-models and the rule-based bot (`OpponentPool`), and each model plays at its own
+models and an opponent that stands still (`OpponentPool`), and each model plays at its own
 decision interval.
 """
 
@@ -15,7 +15,7 @@ import logging
 from dataclasses import replace
 
 from bot.gym.model_opponent import ModelOpponent
-from bot.gym.opponents import Opponent, VariedRuleBasedOpponent
+from bot.gym.opponents import STATIONARY, Opponent
 from bot.training.opponent_pool import OpponentPool
 from bot.training.orchestrator import (
     EnvFactory,
@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 
 
 class SelfPlayTrainer(TrainingOrchestrator):
-    """Trains one learner against its past snapshots and the rule-based bot.
+    """Trains one learner against its past snapshots and an opponent that stands still.
 
     The run's results are its snapshots: nothing more is registered when it
     ends. A checkpoint is saved then, so the steps since the last snapshot
@@ -78,6 +78,7 @@ class SelfPlayTrainer(TrainingOrchestrator):
         self.registry.check_model_files()
         self.pool = OpponentPool(
             self.registry,
+            self.config.adapter,
             self.config.opponent_sampling,
             self.config.seed,
             ticks_per_step=self.config.ticks_per_step,
@@ -86,7 +87,7 @@ class SelfPlayTrainer(TrainingOrchestrator):
         return ModelOpponent(
             self.policies,
             self.pool.draw,
-            VariedRuleBasedOpponent(self.config.seed),
+            self.config.adapter,
             decision_ticks=self.policies.decision_ticks,
         )
 
@@ -134,7 +135,7 @@ class SelfPlayTrainer(TrainingOrchestrator):
     def _take_snapshot(self) -> None:
         """Evaluate the learner and register a copy of it.
 
-        It plays the rule-based bot, whose result fills the training metrics
+        It plays the stationary opponent, whose result fills the training metrics
         so that they compare across generations, and the pool's latest model
         if there is one.
         """
@@ -142,7 +143,7 @@ class SelfPlayTrainer(TrainingOrchestrator):
             raise RuntimeError("Must call setup() first")
         previous = self.pool.latest
         logger.info("Taking a snapshot at %s steps", f"{self.total_timesteps:,}")
-        results = [self._run_evaluation("rule_based", tag="snapshot/vs_rule_based")]
+        results = [self._run_evaluation(STATIONARY, tag="snapshot/vs_stationary")]
         if previous is not None:
             results.append(self._run_evaluation(previous, tag="snapshot/vs_previous"))
         metadata = self._register_model(results, opponent_model_id=previous)

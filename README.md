@@ -9,7 +9,7 @@ what was copied.
 ## Features
 
 - Online multiplayer: create a room and share its code and password, or join as a spectator
-- Switch between playing and spectating during a game, for example to watch the bots play
+- Switch between playing and spectating during a game, for example to watch your friends play
 - The quest: heroes seen from above who fight skeletons, archers, brutes and marauders together, on a
   large map or on one-screen maps
 - Archery combat: charge your shots, catch arrows in flight, and stomp on other players
@@ -17,14 +17,14 @@ what was copied.
 - Keyboard and mouse, or Xbox controller
 - Go game server that runs the simulation and sends real-time state over WebSockets
 - React frontend with a canvas game client that interpolates movement
-- Bots to play against: the game master adds and removes them with buttons on the game page
-- Tools to train bots with reinforcement learning (`bot2/`)
+- Enemies of the quest played by trained models, and the tools to train them with reinforcement learning
+  (`bot2/`)
 
 ## Project Structure
 
 - `/backend` - Go WebSocket server
 - `/frontend` - React frontend application
-- `/bot2` - Python bots and reinforcement learning training
+- `/bot2` - Python reinforcement learning training, and the service that plays its models in live games
 - `/test/e2e` - Browser tests of the frontend and server together
 - `/docs` - Architecture documentation
 
@@ -59,7 +59,7 @@ Requires Docker with Docker Compose 2.23.1 or later (`docker compose version`), 
 inline `configs` the compose file uses, and [go-task](https://taskfile.dev/installation/).
 
 `task compose` starts the backend server, the frontend application and the Bot Service,
-which runs bots. By default each checkout (e.g. each git worktree) gets its own
+which plays the enemies of the quest. By default each checkout (e.g. each git worktree) gets its own
 deployment, named after its directory plus a short hash of its path, and published on free
 host ports, so several can run side by side. The task prints the URLs when it finishes.
 The ports stay fixed across container restarts.
@@ -87,25 +87,9 @@ With `FIXED=true`, the backend server is available at `ws://localhost:24100/ws` 
 frontend at `http://localhost:24101`. A plain `docker compose up --build -d` uses
 `ws://localhost:4000/ws` and `http://localhost:4001` instead.
 
-The Bot Service has no host port: players reach it through the backend. The game master of a
-game, at first its creator, picks a difficulty and adds and removes bots with the buttons in
-the "Bots" section of the game page. A script can add one through the API, with the game
-master's token. The room ID and the player's token are in the address of the game page
-(`roomId` and `playerToken`):
-
-```bash
-curl -X POST http://localhost:<backend port>/api/rooms/<roomId>/bots \
-  -H 'X-Player-Token: <playerToken>' -d '{"botType": "rule_based", "playerName": "Robot"}'
-```
-
-A bot leaves its game once all people have. `GET /api/rooms/<roomId>/bots`, with the token
-of any player of the game, lists its bots. To see the bots of all games, ask the service from
-its container, with the project name that `task compose` prints:
-
-```bash
-docker compose -p <project> exec bot-service uv run python -c \
-  "import urllib.request as r; print(r.urlopen('http://127.0.0.1:8080/bots').read().decode())"
-```
+The Bot Service has no host port: only the backend reaches it. It plays the enemies of quest games with the
+trained models in the repository. No game has bot players for now, so the game page has no "Bots" section
+(see [Bot players](docs/architecture/backend/bot-api.md#bot-players)).
 
 `DEV_MODE` (default `false`) reaches the backend and the frontend. With `true`, the game
 client shows the points where blocks stop players; the backend does not read it yet. To
@@ -138,7 +122,7 @@ The frontend will be available at `http://localhost:4001`
 
 The browser tests (`test/e2e/`) play a two-player game in headless Chromium with
 [Playwright](https://playwright.dev/): one player creates a game, another joins it, and
-they move and fight. The game master also adds bots with the buttons, which then play. They need Node and
+they move and fight. They need Node and
 run against the deployment that `task compose` made from this checkout:
 
 ```bash
@@ -152,7 +136,7 @@ The task installs the test package and the browser. A failed test leaves a trace
 
 ### Bot2
 
-See [bot2/README.md](bot2/README.md) to install it and train bots, and
+See [bot2/README.md](bot2/README.md) to install it and train models, and
 [docs/architecture/](docs/architecture/README.md#bot2) for how it works.
 
 ## Game Rules

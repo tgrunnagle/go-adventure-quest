@@ -1,7 +1,9 @@
 """Unit tests for the curriculum file and the checks on it (issue #309)."""
 
+import json
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pytest
 from typer.testing import CliRunner
@@ -19,19 +21,25 @@ from bot.training.curriculum_config import (
 from bot.training.orchestrator_config import OrchestratorConfig
 from bot.training.registry import ModelRegistry
 from tests.unit.registry_models import add_sb3_model
+from tests.unit.toy_game import TOY
 
 runner = CliRunner()
 
 VALID_STEPS = """\
   - {opponent: stationary, timesteps: 500000, min_win_rate: 0.8}
-  - {opponent: rule_based_varied, timesteps: 5000000}
+  - {opponent: self_play, timesteps: 5000000}
 """
+
+
+def base_config(**settings: Any) -> OrchestratorConfig:
+    """A config of a game whose learner is a player, which a curriculum needs."""
+    return OrchestratorConfig(game=TOY, **settings)
 
 
 def start(tmp_path: Path, steps: str, base: OrchestratorConfig | None = None) -> str:
     """The output of `train curriculum start` on a file, which it must refuse
     before it creates anything."""
-    (base or OrchestratorConfig()).to_yaml(tmp_path / "training.yaml")
+    (base or base_config()).to_yaml(tmp_path / "training.yaml")
     file = tmp_path / "curriculum.yaml"
     file.write_text(f"config: training.yaml\nsteps:\n{steps}", encoding="utf-8")
     before = sorted(tmp_path.rglob("*"))
@@ -105,7 +113,7 @@ class TestCurriculumConfig:
 
     def test_base_config_mistakes_are_refused(self, tmp_path: Path) -> None:
         """A fixed model opponent, a missing file and an unknown key."""
-        fixed = OrchestratorConfig(opponent_model_id="ppo_gen_003")
+        fixed = base_config(opponent_model_id="ppo_gen_003")
         output = start(tmp_path, VALID_STEPS, fixed)
         assert "opponent_model_id (ppo_gen_003)" in output
 
@@ -120,10 +128,10 @@ class TestCurriculumConfig:
             load_base_config(contents, file)
         # The path is relative to the curriculum file, not to the current directory.
         file.parent.mkdir()
-        (file.parent / "base.yaml").write_text("num_env: 4\n")
+        (file.parent / "base.yaml").write_text("game: toy\nnum_env: 4\n")
         with pytest.raises(CurriculumConfigError, match="num_env"):
             load_base_config(contents, file)
-        (file.parent / "base.yaml").write_text("num_envs: 7\n")
+        (file.parent / "base.yaml").write_text("game: toy\nnum_envs: 7\n")
         assert load_base_config(contents, file).num_envs == 7
 
     @pytest.mark.parametrize(
@@ -132,7 +140,7 @@ class TestCurriculumConfig:
             ("  - {opponent: self_play, timesteps: 999, min_win_rate: 0.5}\n", "gate"),
             (
                 "  - {opponent: self_play, timesteps: 999}\n"
-                "  - {opponent: rule_based, timesteps: 64}\n",
+                "  - {opponent: stationary, timesteps: 64}\n",
                 "the next step",
             ),
         ],
@@ -141,7 +149,7 @@ class TestCurriculumConfig:
         self, tmp_path: Path, steps: str, dependent: str
     ) -> None:
         """AC1.5: it would leave no model for what comes after it."""
-        base = OrchestratorConfig(snapshot_interval=1000)
+        base = base_config(snapshot_interval=1000)
         output = start(tmp_path, steps, base)
         assert "step 1 (self_play): timesteps: 999 is too short" in output
         assert dependent in output
@@ -159,7 +167,7 @@ class TestCurriculumConfig:
         assert "eval_episodes: 100" in output
         assert "0.963" in output
 
-        base = OrchestratorConfig()
+        base = base_config()
         for gate, episodes in ((0.96, 100), (0.72, 10)):
             file = tmp_path / "curriculum.yaml"
             file.write_text(f"config: training.yaml\nsteps:\n{step.format(gate)}")
@@ -171,8 +179,9 @@ class TestCurriculumConfig:
     def test_step_config(self) -> None:
         """A step's own opponent and steps; the rest is the base's."""
         base = OrchestratorConfig(
+            game=TOY,
             num_envs=3,
-            opponent="rule_based",
+            opponent="stationary",
             checkpoint_dir="shared",
             init_model_id="ppo_gen_000",
         )
@@ -190,7 +199,7 @@ class TestCurriculumConfig:
     def test_init_model_is_looked_up(self, tmp_path: Path) -> None:
         """In the registry named for the curriculum, which a look does not create."""
         registry = tmp_path / "registry"
-        base = OrchestratorConfig(init_model_id="ppo_gen_000")
+        base = base_config(init_model_id="ppo_gen_000")
         for path in (None, str(registry)):
             with pytest.raises(CurriculumConfigError, match="--registry"):
                 check_init_model(base, path)
@@ -200,12 +209,18 @@ class TestCurriculumConfig:
         with pytest.raises(CurriculumConfigError, match="ppo_gen_001"):
             check_init_model(replace(base, init_model_id="ppo_gen_001"), str(registry))
 
-    def test_shipped_example_is_valid(self) -> None:
-        file = Path(__file__).parents[3] / "config" / "curriculum.yaml"
-        contents = CurriculumFile.from_yaml(file)
-        check_steps(contents.steps, load_base_config(contents, file))
-        assert [s.opponent for s in contents.steps] == [
-            "stationary",
-            "rule_based_varied",
-            "self_play",
-        ]
+    def test_init_model_of_the_removed_game_is_refused(self, tmp_path: Path) -> None:
+        """AC2.4 of #27: the error names the game, and does not say that the registry
+        lacks the model."""
+        registry = ModelRegistry(tmp_path / "registry")
+        model_id = add_sb3_model(registry)
+        file = registry.registry_path / "models" / model_id / "metadata.json"
+        entry = json.loads(file.read_text())
+        file.write_text(json.dumps(entry | {"game": "archery"}))
+        with pytest.raises(CurriculumConfigError) as error:
+            check_init_model(
+                base_config(init_model_id=model_id), str(registry.registry_path)
+            )
+        assert "init_model_id" in str(error.value)
+        assert "game: archery has been removed" in str(error.value)
+        assert "--registry" not in str(error.value)

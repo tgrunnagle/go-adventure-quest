@@ -27,7 +27,8 @@
         "critic_hidden": 8
       },
       "checkpoint_path": "models/ppo_gen_000/model.pt",
-      "notes": null
+      "notes": null,
+      "game": "quest"
     },
     "ppo_gen_001": {
       "model_id": "ppo_gen_001",
@@ -56,7 +57,8 @@
         "critic_hidden": 8
       },
       "checkpoint_path": "models/ppo_gen_001/model.pt",
-      "notes": null
+      "notes": null,
+      "game": "quest"
     }
   },
   "last_updated": "2026-12-10T05:35:45.409383+00:00"

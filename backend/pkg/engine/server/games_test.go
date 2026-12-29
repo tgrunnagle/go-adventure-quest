@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"go-ws-server/pkg/game"
+	"go-ws-server/pkg/quest"
 )
 
 // A server with two games lists the maps of both, and a room plays the game of its map.
@@ -59,24 +60,30 @@ func TestWithGame_TwoGames_MapSaysWhichIsPlayed(t *testing.T) {
 	}
 }
 
-// The Bot Service is not asked about a room whose game its bots cannot play.
-func TestBots_GameWithoutBotPlayers_Refused(t *testing.T) {
+// AC1.2 of #27: neither game of the server has bot players, so a room of either refuses to list or
+// add bots with a message that says so, and the Bot Service is not asked.
+func TestHandleAddBot_NoBotPlayers(t *testing.T) {
 	fake := startFakeBotService(t, func(*http.Request) (int, string) { return http.StatusOK, "[]" })
-	s := NewServer(game.Archery{}, WithGame(toyGame{}))
-	created := createFreeRoom(t, s, "field")
-	path := "/api/rooms/" + created.RoomID + "/bots"
-	headers := map[string]string{"X-Player-Token": created.PlayerToken}
+	s := NewServer(game.Archery{}, WithGame(quest.Quest{}))
 
-	for name, rr := range map[string]*httptest.ResponseRecorder{
-		"list": doJSON(t, s.HandleListBots, http.MethodGet, path, nil, headers),
-		"add":  doJSON(t, s.HandleAddBot, http.MethodPost, path, map[string]string{"botType": "rule_based"}, headers),
-	} {
-		if rr.Code != http.StatusConflict || !strings.Contains(rr.Body.String(), noBotPlayersMessage) {
-			t.Errorf("%s: %d %s, want 409 %q", name, rr.Code, rr.Body.String(), noBotPlayersMessage)
+	for _, mapType := range []string{string(game.MapDefault), "vale"} {
+		created := createFreeRoom(t, s, mapType)
+		path := "/api/rooms/" + created.RoomID + "/bots"
+		headers := map[string]string{"X-Player-Token": created.PlayerToken}
+		for name, rr := range map[string]*httptest.ResponseRecorder{
+			"list":              doJSON(t, s.HandleListBots, http.MethodGet, path, nil, headers),
+			"add by difficulty": doJSON(t, s.HandleAddBot, http.MethodPost, path, map[string]string{"difficulty": "medium"}, headers),
+			"add a model":       doJSON(t, s.HandleAddBot, http.MethodPost, path, map[string]string{"botType": "neural_network", "modelId": "model"}, headers),
+		} {
+			t.Run(name+" on "+mapType, func(t *testing.T) {
+				assertRefused(t, rr, http.StatusConflict, "This game has no bot players")
+			})
 		}
 	}
-	if requests := fake.take(); len(requests) != 0 {
-		t.Errorf("the Bot Service got %d requests, want none", len(requests))
+	for _, request := range fake.take() {
+		if strings.HasPrefix(request.URL.Path, "/bots") {
+			t.Errorf("the Bot Service got %s %s, want no request about bots", request.Method, request.URL.Path)
+		}
 	}
 }
 

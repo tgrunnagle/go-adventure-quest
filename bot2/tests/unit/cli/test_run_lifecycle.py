@@ -32,6 +32,7 @@ from tests.unit.cli.session_runs import (
     child_trainer,
     create_run,
 )
+from tests.unit.toy_game import TOY
 
 runner = CliRunner()
 
@@ -290,6 +291,7 @@ class TestTrainStatus:
 class TestBackgroundStart:
     """`--background` returns once the run trains, or says why it does not."""
 
+    @pytest.mark.usefixtures("toy_game_in_children")
     @pytest.mark.parametrize("cause", ["server", "model"])
     def test_early_failure_is_reported(
         self, tracker: RunTracker, tmp_path: Path, cause: str
@@ -300,6 +302,7 @@ class TestBackgroundStart:
             # Bound and not listening, so nothing else can serve this port.
             unserved.bind(("127.0.0.1", 0))
             OrchestratorConfig(
+                game=TOY,
                 num_envs=1,
                 game_server_url=f"http://127.0.0.1:{unserved.getsockname()[1]}",
                 opponent_model_id="ppo_gen_007" if cause == "model" else None,

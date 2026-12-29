@@ -2,7 +2,6 @@
 
 Tests cover:
 - BotManager initialization with and without registry
-- spawn_bot() with rule-based bots
 - spawn_bot() with neural network bots (by model_id and generation)
 - spawn_bot() error handling (invalid model, no registry, etc.)
 - spawn_bot() generates unique bot_ids
@@ -24,7 +23,6 @@ Tests cover:
 import asyncio
 import json
 from collections.abc import AsyncGenerator, Generator
-from dataclasses import asdict, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
@@ -34,16 +32,7 @@ import httpx
 import pytest
 from stable_baselines3 import PPO
 
-from bot.bots import (
-    LIVE_RULE_BASED_CONFIG,
-    NeuralNetBotRunner,
-    RuleBasedBotConfig,
-    RuleBasedBotRunner,
-)
-from bot.game.controls import CONTROL_DIMS
-from bot.game.observation.egocentric import EgocentricObservationConfig
-from bot.gym import RuleBasedOpponent, make_opponent
-from bot.models import GameState
+from bot.bots import NeuralNetBotRunner
 from bot.service.bot_manager import (
     SPAWN_TIMEOUT_SEC,
     BotConfig,
@@ -55,8 +44,6 @@ from bot.service.bot_manager import (
 from bot.service.bot_service import app, get_bot_manager
 from bot.service.difficulties import (
     DifficultyMapError,
-    RuleBasedEntry,
-    RuleBasedSettings,
     load_difficulty_map,
 )
 from bot.service.websocket_bot import (
@@ -72,30 +59,38 @@ from bot.training.registry import (
     StorageBackend,
     TrainingMetrics,
 )
-from tests.unit.fixed_spaces_env import FixedSpacesEnv
+from tests.unit.fixed_spaces_env import ACTION_DIMS, OBSERVATION_SIZE, FixedSpacesEnv
 from tests.unit.native_registry_entry import add_native_entry
 from tests.unit.registry_models import add_quest_model, add_sb3_model
 from tests.unit.service.fake_game_server import FakeGameServer
+from tests.unit.toy_game import TOY, WALK_RIGHT, walker_state
 
-CONTROLS_OBSERVATION_SIZE = EgocentricObservationConfig().total_size
+MODEL_ID = "ppo_gen_000"
+"""The model that `_registry` holds."""
 
 
 def _manager(registry: "ModelRegistry | MockModelRegistry | None" = None) -> BotManager:
-    """A manager for tests that reach no game server."""
+    """A manager for tests that reach no game server, with the models of a registry, or
+    with one model."""
     return BotManager(
-        registry=registry,  # ty: ignore[invalid-argument-type]
+        registry=registry or _registry(),  # ty: ignore[invalid-argument-type]
         http_url="http://localhost:4000",
         ws_url="ws://localhost:4000/ws",
     )
 
 
 def _manager_for(server: FakeGameServer) -> BotManager:
-    return BotManager(registry=None, http_url=server.http_url, ws_url=server.ws_url)
+    return BotManager(
+        registry=_registry(),  # ty: ignore[invalid-argument-type]
+        http_url=server.http_url,
+        ws_url=server.ws_url,
+    )
 
 
-def _rule_based_request(room_code: str = "ABCD") -> SpawnBotRequest:
+def _bot_request(room_code: str = "ABCD") -> SpawnBotRequest:
     return SpawnBotRequest(
-        room_code=room_code, bot_config=BotConfig(bot_type="rule_based")
+        room_code=room_code,
+        bot_config=BotConfig(bot_type="neural_network", model_id=MODEL_ID),
     )
 
 
@@ -131,16 +126,23 @@ class MockModelRegistry:
                 kills_deaths_ratio=1.0,
             ),
             architecture=NetworkArchitecture(
-                observation_size=CONTROLS_OBSERVATION_SIZE,
-                action_size=sum(CONTROL_DIMS),
-                action_dims=list(CONTROL_DIMS),
+                observation_size=OBSERVATION_SIZE,
+                action_size=sum(ACTION_DIMS),
+                action_dims=ACTION_DIMS,
             ),
             checkpoint_path="models/test/model.zip",
+            game=TOY,
             format=ModelFormat.SB3,
         )
         self.list_models.return_value = [metadata]
         self.get_sb3_model.return_value = (model, metadata)
         return model, metadata
+
+
+def _registry() -> MockModelRegistry:
+    registry = MockModelRegistry()
+    registry.setup_model(MODEL_ID)
+    return registry
 
 
 class TestBotManagerInit:
@@ -160,7 +162,7 @@ class TestBotManagerInit:
         assert manager._bots == {}
 
     def test_init_without_registry(self) -> None:
-        """Initialize without registry (rule-based only mode)."""
+        """Initialize without registry (no bot can play)."""
         manager = BotManager(
             registry=None,
             http_url="http://localhost:4000",
@@ -186,79 +188,6 @@ class TestBotManagerInit:
 
 class TestBotManagerSpawnBot:
     """Tests for BotManager.spawn_bot() method."""
-
-    @pytest.mark.asyncio
-    @patch("bot.service.bot_manager.WebSocketBotClient")
-    @patch("bot.service.bot_manager.RuleBasedBotRunner")
-    async def test_spawn_rule_based_bot(
-        self,
-        mock_runner_class: MagicMock,
-        mock_client_class: MagicMock,
-    ) -> None:
-        """spawn_bot() with rule-based bot returns success."""
-        mock_client = AsyncMock()
-        mock_client_class.return_value = mock_client
-        mock_runner = MagicMock()
-        mock_runner_class.return_value = mock_runner
-
-        manager = BotManager(
-            registry=None,
-            http_url="http://localhost:4000",
-            ws_url="ws://localhost:4000/ws",
-        )
-
-        request = SpawnBotRequest(
-            room_code="ABC123",
-            room_password="secret",
-            bot_config=BotConfig(
-                bot_type="rule_based",
-                player_name="RuleBot",
-            ),
-        )
-
-        response = await manager.spawn_bot(request)
-
-        assert response.success is True
-        assert response.bot_id is not None
-        assert response.bot_id.startswith("bot_")
-        assert response.error is None
-        assert len(manager._bots) == 1
-
-        # Verify runner was created correctly
-        mock_runner_class.assert_called_once()
-
-        # Verify client was created correctly
-        mock_client_class.assert_called_once()
-
-    @patch("bot.service.bot_manager.WebSocketBotClient")
-    async def test_rule_based_bot_uses_live_config(
-        self, mock_client_class: MagicMock
-    ) -> None:
-        """Live bots get the beatable setting; training gets the reference one."""
-        mock_client_class.return_value = AsyncMock()
-        manager = BotManager(
-            registry=None,
-            http_url="http://localhost:4000",
-            ws_url="ws://localhost:4000/ws",
-        )
-
-        response = await manager.spawn_bot(
-            SpawnBotRequest(
-                room_code="ABC123", bot_config=BotConfig(bot_type="rule_based")
-            )
-        )
-
-        assert response.success is True
-        runner = mock_client_class.call_args.kwargs["runner"]
-        assert isinstance(runner, RuleBasedBotRunner)
-        assert runner.config == LIVE_RULE_BASED_CONFIG
-
-        # The training stage's bots, as built for a room.
-        opponent = make_opponent("rule_based")
-        assert isinstance(opponent, RuleBasedOpponent)
-        opponent([GameState()], ["player"], [0])
-        assert opponent._bots[0].config == RuleBasedBotConfig()
-        await manager.shutdown()
 
     @patch("bot.service.bot_manager.WebSocketBotClient")
     async def test_neural_bot_uses_model_decision_interval(
@@ -521,7 +450,7 @@ class TestBotManagerSpawnBot:
 
     @pytest.mark.asyncio
     @patch("bot.service.bot_manager.WebSocketBotClient")
-    @patch("bot.service.bot_manager.RuleBasedBotRunner")
+    @patch("bot.service.bot_manager.NeuralNetBotRunner")
     async def test_spawn_bot_generates_unique_ids(
         self,
         mock_runner_class: MagicMock,
@@ -531,15 +460,11 @@ class TestBotManagerSpawnBot:
         mock_client_class.return_value = AsyncMock()
         mock_runner_class.return_value = MagicMock()
 
-        manager = BotManager(
-            registry=None,
-            http_url="http://localhost:4000",
-            ws_url="ws://localhost:4000/ws",
-        )
+        manager = _manager()
 
         request = SpawnBotRequest(
             room_code="ABC123",
-            bot_config=BotConfig(bot_type="rule_based"),
+            bot_config=BotConfig(bot_type="neural_network", model_id=MODEL_ID),
         )
 
         response1 = await manager.spawn_bot(request)
@@ -567,7 +492,7 @@ class TestBotManagerSpawnBot:
         async with FakeGameServer(hang_at) as server:
             manager = _manager_for(server)
             async with asyncio.timeout(limit + 3):
-                response = await manager.spawn_bot(_rule_based_request())
+                response = await manager.spawn_bot(_bot_request())
             assert response == SpawnBotResponse(
                 success=False, error="The game server did not answer", status_code=504
             )
@@ -600,7 +525,7 @@ class TestBotManagerSpawnBot:
         with patch("bot.service.bot_manager.WebSocketBotClient", return_value=client):
             manager = _manager()
             async with asyncio.timeout(1):
-                response = await manager.spawn_bot(_rule_based_request())
+                response = await manager.spawn_bot(_bot_request())
             assert response.status_code == 504
             client.stop.assert_not_awaited()
 
@@ -627,7 +552,7 @@ class TestBotManagerSpawnBot:
             server.join_status, server.join_headers = status, headers
             server.join_body = body
             manager = _manager_for(server)
-            response = await manager.spawn_bot(_rule_based_request())
+            response = await manager.spawn_bot(_bot_request())
             await manager.await_pending_tasks()
 
         assert response == SpawnBotResponse(
@@ -642,7 +567,7 @@ class TestBotManagerSpawnBot:
     async def test_unreachable_server(self) -> None:
         async with FakeGameServer() as server:
             manager = _manager_for(server)
-        response = await manager.spawn_bot(_rule_based_request())
+        response = await manager.spawn_bot(_bot_request())
         assert response.status_code == 504
         assert response.error == "The game server did not answer"
         await manager.shutdown()
@@ -655,7 +580,7 @@ class TestBotManagerSpawnBot:
     ) -> None:
         manager = _manager()
         with patch("bot.service.bot_manager.WebSocketBotClient", side_effect=error):
-            response = await manager.spawn_bot(_rule_based_request())
+            response = await manager.spawn_bot(_bot_request())
 
         assert response == SpawnBotResponse(
             success=False, error="The bot could not be added", status_code=500
@@ -665,7 +590,11 @@ class TestBotManagerSpawnBot:
     @pytest.mark.parametrize("has_registry", [True, False])
     async def test_unknown_model_is_a_bad_request(self, has_registry: bool) -> None:
         registry = MockModelRegistry()
-        manager = _manager(registry if has_registry else None)
+        manager = BotManager(
+            registry=registry if has_registry else None,  # ty: ignore[invalid-argument-type]
+            http_url="http://localhost:4000",
+            ws_url="ws://localhost:4000/ws",
+        )
         response = await manager.spawn_bot(_spawn_request("x"))
         assert response.status_code == 400
 
@@ -678,7 +607,7 @@ class TestBotManagerSpawnBot:
 
             client.start.side_effect = start
             manager = _manager()
-            response = await manager.spawn_bot(_rule_based_request())
+            response = await manager.spawn_bot(_bot_request())
 
         assert response.success is False
         assert response.status_code == 500
@@ -713,7 +642,7 @@ class TestBotManagerLostGame:
     async def _spawn(
         self, manager: BotManager, server: FakeGameServer
     ) -> WebSocketBotClient:
-        response = await manager.spawn_bot(_rule_based_request())
+        response = await manager.spawn_bot(_bot_request())
         assert response.bot_id is not None
         assert await self._listed_bots() == [response.bot_id]
         client = manager._bots[response.bot_id].client
@@ -737,6 +666,9 @@ class TestBotManagerLostGame:
         client = await self._spawn(manager, server)
         await server.close_connections()
         await self._assert_dropped(client, before)
+        # A loss that is told twice changes nothing
+        manager._drop_lost_bot("bot-unknown", "it is gone already")
+        assert manager.list_bots() == []
 
     async def test_no_game_state(
         self,
@@ -775,25 +707,25 @@ class TestBotManagerLimits:
     async def test_room_limit(self) -> None:
         manager = _manager()
         for _ in range(4):
-            assert (await manager.spawn_bot(_rule_based_request("ROOM"))).success
+            assert (await manager.spawn_bot(_bot_request("ROOM"))).success
 
         # The server finds a room by its code in any case
         for code in ("ROOM", "room"):
-            response = await manager.spawn_bot(_rule_based_request(code))
+            response = await manager.spawn_bot(_bot_request(code))
             assert response == SpawnBotResponse(
                 success=False,
                 error="This game has the most bots it can have",
                 status_code=409,
             )
-        assert (await manager.spawn_bot(_rule_based_request("MORE"))).success
+        assert (await manager.spawn_bot(_bot_request("MORE"))).success
 
     async def test_service_limit(self) -> None:
         manager = _manager()
         for i in range(50):
-            request = _rule_based_request(f"ROOM{i // 4}")
+            request = _bot_request(f"ROOM{i // 4}")
             assert (await manager.spawn_bot(request)).success
 
-        response = await manager.spawn_bot(_rule_based_request("MORE"))
+        response = await manager.spawn_bot(_bot_request("MORE"))
         assert response == SpawnBotResponse(
             success=False,
             error="No more bots are available, try again later",
@@ -804,7 +736,7 @@ class TestBotManagerLimits:
     async def test_spawns_at_once(self) -> None:
         manager = _manager()
         responses = await asyncio.gather(
-            *(manager.spawn_bot(_rule_based_request()) for _ in range(20))
+            *(manager.spawn_bot(_bot_request()) for _ in range(20))
         )
         added = [r.bot_id for r in responses if r.bot_id is not None]
         assert len(added) == 4
@@ -812,7 +744,7 @@ class TestBotManagerLimits:
 
         assert await manager.destroy_bot(added[0])
         responses = await asyncio.gather(
-            *(manager.spawn_bot(_rule_based_request()) for _ in range(5))
+            *(manager.spawn_bot(_bot_request()) for _ in range(5))
         )
         assert sum(r.success for r in responses) == 1
 
@@ -823,11 +755,11 @@ class TestBotManagerLimits:
             start=AsyncMock(side_effect=Exception("Connection failed"))
         )
         for _ in range(6):
-            response = await manager.spawn_bot(_rule_based_request())
+            response = await manager.spawn_bot(_bot_request())
             assert response.status_code == 500
         clients.side_effect = working
         for _ in range(4):
-            assert (await manager.spawn_bot(_rule_based_request())).success
+            assert (await manager.spawn_bot(_bot_request())).success
 
 
 class TestBotManagerDestroyBot:
@@ -835,7 +767,7 @@ class TestBotManagerDestroyBot:
 
     @pytest.mark.asyncio
     @patch("bot.service.bot_manager.WebSocketBotClient")
-    @patch("bot.service.bot_manager.RuleBasedBotRunner")
+    @patch("bot.service.bot_manager.NeuralNetBotRunner")
     async def test_destroy_bot_stops_and_removes(
         self,
         mock_runner_class: MagicMock,
@@ -847,15 +779,11 @@ class TestBotManagerDestroyBot:
         mock_client_class.return_value = mock_client
         mock_runner_class.return_value = MagicMock()
 
-        manager = BotManager(
-            registry=None,
-            http_url="http://localhost:4000",
-            ws_url="ws://localhost:4000/ws",
-        )
+        manager = _manager()
 
         request = SpawnBotRequest(
             room_code="ABC123",
-            bot_config=BotConfig(bot_type="rule_based"),
+            bot_config=BotConfig(bot_type="neural_network", model_id=MODEL_ID),
         )
 
         response = await manager.spawn_bot(request)
@@ -876,7 +804,7 @@ class TestBotManagerDestroyBot:
         mock_client = AsyncMock()
         mock_client_class.return_value = mock_client
         manager = _manager()
-        response = await manager.spawn_bot(_rule_based_request("ROOM1"))
+        response = await manager.spawn_bot(_bot_request("ROOM1"))
         assert response.bot_id is not None
 
         assert await manager.destroy_bot(response.bot_id, "ROOM2") is False
@@ -902,7 +830,7 @@ class TestBotManagerDestroyBot:
 
     @pytest.mark.asyncio
     @patch("bot.service.bot_manager.WebSocketBotClient")
-    @patch("bot.service.bot_manager.RuleBasedBotRunner")
+    @patch("bot.service.bot_manager.NeuralNetBotRunner")
     async def test_destroy_bot_handles_stop_error(
         self,
         mock_runner_class: MagicMock,
@@ -914,15 +842,11 @@ class TestBotManagerDestroyBot:
         mock_client_class.return_value = mock_client
         mock_runner_class.return_value = MagicMock()
 
-        manager = BotManager(
-            registry=None,
-            http_url="http://localhost:4000",
-            ws_url="ws://localhost:4000/ws",
-        )
+        manager = _manager()
 
         request = SpawnBotRequest(
             room_code="ABC123",
-            bot_config=BotConfig(bot_type="rule_based"),
+            bot_config=BotConfig(bot_type="neural_network", model_id=MODEL_ID),
         )
 
         response = await manager.spawn_bot(request)
@@ -940,7 +864,7 @@ class TestBotManagerGetBot:
 
     @pytest.mark.asyncio
     @patch("bot.service.bot_manager.WebSocketBotClient")
-    @patch("bot.service.bot_manager.RuleBasedBotRunner")
+    @patch("bot.service.bot_manager.NeuralNetBotRunner")
     async def test_get_bot_returns_info(
         self,
         mock_runner_class: MagicMock,
@@ -952,17 +876,14 @@ class TestBotManagerGetBot:
         mock_client_class.return_value = mock_client
         mock_runner_class.return_value = MagicMock()
 
-        manager = BotManager(
-            registry=None,
-            http_url="http://localhost:4000",
-            ws_url="ws://localhost:4000/ws",
-        )
+        manager = _manager()
 
         request = SpawnBotRequest(
             room_code="ABC123",
             room_password="secret",
             bot_config=BotConfig(
-                bot_type="rule_based",
+                bot_type="neural_network",
+                model_id=MODEL_ID,
                 player_name="TestBot",
             ),
         )
@@ -974,8 +895,8 @@ class TestBotManagerGetBot:
 
         assert info is not None
         assert info.bot_id == response.bot_id
-        assert info.bot_type == "rule_based"
-        assert info.model_id is None
+        assert info.bot_type == "neural_network"
+        assert info.model_id == MODEL_ID
         assert info.player_name == "TestBot"
         assert info.room_code == "ABC123"
         assert info.is_connected is True
@@ -1037,7 +958,7 @@ class TestBotManagerListBots:
 
     @pytest.mark.asyncio
     @patch("bot.service.bot_manager.WebSocketBotClient")
-    @patch("bot.service.bot_manager.RuleBasedBotRunner")
+    @patch("bot.service.bot_manager.NeuralNetBotRunner")
     async def test_list_bots_returns_all_active(
         self,
         mock_runner_class: MagicMock,
@@ -1047,19 +968,19 @@ class TestBotManagerListBots:
         mock_client_class.return_value = AsyncMock()
         mock_runner_class.return_value = MagicMock()
 
-        manager = BotManager(
-            registry=None,
-            http_url="http://localhost:4000",
-            ws_url="ws://localhost:4000/ws",
-        )
+        manager = _manager()
 
         request1 = SpawnBotRequest(
             room_code="ROOM1",
-            bot_config=BotConfig(bot_type="rule_based", player_name="Bot1"),
+            bot_config=BotConfig(
+                bot_type="neural_network", model_id=MODEL_ID, player_name="Bot1"
+            ),
         )
         request2 = SpawnBotRequest(
             room_code="ROOM2",
-            bot_config=BotConfig(bot_type="rule_based", player_name="Bot2"),
+            bot_config=BotConfig(
+                bot_type="neural_network", model_id=MODEL_ID, player_name="Bot2"
+            ),
         )
 
         await manager.spawn_bot(request1)
@@ -1082,7 +1003,9 @@ class TestBotManagerListBots:
         for room_code, name in [("ROOM1", "C"), ("ROOM2", "X"), ("room1", "A")]:
             request = SpawnBotRequest(
                 room_code=room_code,
-                bot_config=BotConfig(bot_type="rule_based", player_name=name),
+                bot_config=BotConfig(
+                    bot_type="neural_network", model_id=MODEL_ID, player_name=name
+                ),
             )
             assert (await manager.spawn_bot(request)).success
 
@@ -1109,7 +1032,9 @@ class TestBotManagerListBots:
             requests = [
                 SpawnBotRequest(
                     room_code="ROOM",
-                    bot_config=BotConfig(bot_type="rule_based", player_name=name),
+                    bot_config=BotConfig(
+                        bot_type="neural_network", model_id=MODEL_ID, player_name=name
+                    ),
                 )
                 for name in ("Slow", "Fast")
             ]
@@ -1152,7 +1077,7 @@ class TestBotManagerShutdown:
 
     @pytest.mark.asyncio
     @patch("bot.service.bot_manager.WebSocketBotClient")
-    @patch("bot.service.bot_manager.RuleBasedBotRunner")
+    @patch("bot.service.bot_manager.NeuralNetBotRunner")
     async def test_shutdown_stops_all_bots(
         self,
         mock_runner_class: MagicMock,
@@ -1166,15 +1091,11 @@ class TestBotManagerShutdown:
         mock_client_class.side_effect = [mock_client1, mock_client2]
         mock_runner_class.return_value = MagicMock()
 
-        manager = BotManager(
-            registry=None,
-            http_url="http://localhost:4000",
-            ws_url="ws://localhost:4000/ws",
-        )
+        manager = _manager()
 
         request = SpawnBotRequest(
             room_code="ABC123",
-            bot_config=BotConfig(bot_type="rule_based"),
+            bot_config=BotConfig(bot_type="neural_network", model_id=MODEL_ID),
         )
 
         await manager.spawn_bot(request)
@@ -1207,7 +1128,7 @@ class TestBotManagerBackgroundConnection:
 
     @pytest.mark.asyncio
     @patch("bot.service.bot_manager.WebSocketBotClient")
-    @patch("bot.service.bot_manager.RuleBasedBotRunner")
+    @patch("bot.service.bot_manager.NeuralNetBotRunner")
     async def test_background_connection_failure_removes_bot(
         self,
         mock_runner_class: MagicMock,
@@ -1219,15 +1140,11 @@ class TestBotManagerBackgroundConnection:
         mock_client_class.return_value = mock_client
         mock_runner_class.return_value = MagicMock()
 
-        manager = BotManager(
-            registry=None,
-            http_url="http://localhost:4000",
-            ws_url="ws://localhost:4000/ws",
-        )
+        manager = _manager()
 
         request = SpawnBotRequest(
             room_code="ABC123",
-            bot_config=BotConfig(bot_type="rule_based"),
+            bot_config=BotConfig(bot_type="neural_network", model_id=MODEL_ID),
         )
 
         response = await manager.spawn_bot(request)
@@ -1243,7 +1160,7 @@ class TestBotManagerBackgroundConnection:
 
     @pytest.mark.asyncio
     @patch("bot.service.bot_manager.WebSocketBotClient")
-    @patch("bot.service.bot_manager.RuleBasedBotRunner")
+    @patch("bot.service.bot_manager.NeuralNetBotRunner")
     async def test_concurrent_spawn_bot_calls(
         self,
         mock_runner_class: MagicMock,
@@ -1255,17 +1172,13 @@ class TestBotManagerBackgroundConnection:
         mock_client_class.return_value = mock_client
         mock_runner_class.return_value = MagicMock()
 
-        manager = BotManager(
-            registry=None,
-            http_url="http://localhost:4000",
-            ws_url="ws://localhost:4000/ws",
-        )
+        manager = _manager()
 
         # Spawn multiple bots concurrently
         requests = [
             SpawnBotRequest(
                 room_code=f"ROOM{i}",
-                bot_config=BotConfig(bot_type="rule_based"),
+                bot_config=BotConfig(bot_type="neural_network", model_id=MODEL_ID),
             )
             for i in range(5)
         ]
@@ -1284,7 +1197,7 @@ class TestBotManagerBackgroundConnection:
 
     @pytest.mark.asyncio
     @patch("bot.service.bot_manager.WebSocketBotClient")
-    @patch("bot.service.bot_manager.RuleBasedBotRunner")
+    @patch("bot.service.bot_manager.NeuralNetBotRunner")
     async def test_destroy_bot_twice_idempotent(
         self,
         mock_runner_class: MagicMock,
@@ -1297,15 +1210,11 @@ class TestBotManagerBackgroundConnection:
         mock_client_class.return_value = mock_client
         mock_runner_class.return_value = MagicMock()
 
-        manager = BotManager(
-            registry=None,
-            http_url="http://localhost:4000",
-            ws_url="ws://localhost:4000/ws",
-        )
+        manager = _manager()
 
         request = SpawnBotRequest(
             room_code="ABC123",
-            bot_config=BotConfig(bot_type="rule_based"),
+            bot_config=BotConfig(bot_type="neural_network", model_id=MODEL_ID),
         )
 
         response = await manager.spawn_bot(request)
@@ -1325,7 +1234,7 @@ class TestBotManagerBackgroundConnection:
 
     @pytest.mark.asyncio
     @patch("bot.service.bot_manager.WebSocketBotClient")
-    @patch("bot.service.bot_manager.RuleBasedBotRunner")
+    @patch("bot.service.bot_manager.NeuralNetBotRunner")
     async def test_shutdown_with_pending_connections(
         self,
         mock_runner_class: MagicMock,
@@ -1345,15 +1254,11 @@ class TestBotManagerBackgroundConnection:
         mock_client_class.return_value = mock_client
         mock_runner_class.return_value = MagicMock()
 
-        manager = BotManager(
-            registry=None,
-            http_url="http://localhost:4000",
-            ws_url="ws://localhost:4000/ws",
-        )
+        manager = _manager()
 
         request = SpawnBotRequest(
             room_code="ABC123",
-            bot_config=BotConfig(bot_type="rule_based"),
+            bot_config=BotConfig(bot_type="neural_network", model_id=MODEL_ID),
         )
         async with asyncio.timeout(5):
             spawn = asyncio.create_task(manager.spawn_bot(request))
@@ -1372,15 +1277,6 @@ class TestBotManagerBackgroundConnection:
 
 class TestPydanticModels:
     """Tests for Pydantic model validation."""
-
-    def test_bot_config_rule_based(self) -> None:
-        """BotConfig validates rule_based type."""
-        config = BotConfig(bot_type="rule_based")
-
-        assert config.bot_type == "rule_based"
-        assert config.model_id is None
-        assert config.generation is None
-        assert config.player_name == "Bot"
 
     def test_bot_config_neural_network_with_model_id(self) -> None:
         """BotConfig validates neural_network with model_id."""
@@ -1426,26 +1322,6 @@ class TestPydanticModels:
         with pytest.raises(ValidationError):
             BotConfig(bot_type="invalid_type")  # ty: ignore[invalid-argument-type]
 
-    def test_bot_config_rule_based_with_model_id_raises(self) -> None:
-        """BotConfig raises error for rule_based with model_id."""
-        from pydantic import ValidationError
-
-        with pytest.raises(
-            ValidationError,
-            match="Rule-based bots cannot specify model_id or generation",
-        ):
-            BotConfig(bot_type="rule_based", model_id="ppo_gen_005")
-
-    def test_bot_config_rule_based_with_generation_raises(self) -> None:
-        """BotConfig raises error for rule_based with generation."""
-        from pydantic import ValidationError
-
-        with pytest.raises(
-            ValidationError,
-            match="Rule-based bots cannot specify model_id or generation",
-        ):
-            BotConfig(bot_type="rule_based", generation=5)
-
     def test_bot_config_neural_network_without_model_or_gen_raises(self) -> None:
         """BotConfig raises error for neural_network without model_id or generation."""
         from pydantic import ValidationError
@@ -1460,12 +1336,12 @@ class TestPydanticModels:
         """SpawnBotRequest has correct defaults."""
         request = SpawnBotRequest(
             room_code="ABC123",
-            bot_config=BotConfig(bot_type="rule_based"),
+            bot_config=BotConfig(bot_type="neural_network", model_id=MODEL_ID),
         )
 
         assert request.room_code == "ABC123"
         assert request.room_password == ""
-        assert request.bot_config.bot_type == "rule_based"
+        assert request.bot_config.bot_type == "neural_network"
 
     def test_spawn_bot_response_success(self) -> None:
         """SpawnBotResponse success state."""
@@ -1580,11 +1456,13 @@ class TestBotManagerModels:
     async def test_model_of_the_quest_left_out(
         self, registry: ModelRegistry, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """The live bots play the archery."""
-        archery, quest = add_sb3_model(registry), add_quest_model(registry)
+        """Its model plays an enemy, which no bot player is."""
+        toy, quest = add_sb3_model(registry), add_quest_model(registry)
         manager = _manager(registry)
-        assert [model.model_id for model in manager.list_models()] == [archery]
-        self._assert_left_out(manager, caplog, quest, "game: quest, not of game: arch")
+        assert [model.model_id for model in manager.list_models()] == [toy]
+        self._assert_left_out(
+            manager, caplog, quest, "game: quest the learner is an actor"
+        )
         response = await manager.spawn_bot(_spawn_request(model_id=quest))
         assert not response.success
         assert response.error is not None and "not available" in response.error
@@ -1648,7 +1526,7 @@ class TestBotManagerModels:
     async def test_native_model_is_left_out(
         self, registry: ModelRegistry, caplog: pytest.LogCaptureFixture
     ) -> None:
-        model_id = add_native_entry(registry, 0, _METRICS)
+        model_id = add_native_entry(registry, 0, _METRICS, game=TOY)
         manager = _manager(registry)
         self._assert_left_out(manager, caplog, model_id, "predates the SB3 format")
         response = await manager.spawn_bot(_spawn_request(generation=0))
@@ -1658,13 +1536,13 @@ class TestBotManagerModels:
         ("env", "why"),
         [
             (
-                FixedSpacesEnv(observation_size=CONTROLS_OBSERVATION_SIZE + 5),
-                f"observation size {CONTROLS_OBSERVATION_SIZE + 5} "
-                f"(expected {CONTROLS_OBSERVATION_SIZE})",
+                FixedSpacesEnv(observation_size=OBSERVATION_SIZE + 5),
+                f"observation size {OBSERVATION_SIZE + 5} "
+                f"(expected {OBSERVATION_SIZE})",
             ),
             (
-                FixedSpacesEnv(action_dims=[3, 2, 16]),
-                f"action dims [3, 2, 16] (expected {list(CONTROL_DIMS)})",
+                FixedSpacesEnv(action_dims=[3, 4]),
+                f"action dims [3, 4] (expected {ACTION_DIMS})",
             ),
         ],
     )
@@ -1681,9 +1559,9 @@ class TestBotManagerModels:
         model_id = add_sb3_model(registry, env=env)
         if metadata_is_current:
             architecture = NetworkArchitecture(
-                observation_size=CONTROLS_OBSERVATION_SIZE,
-                action_size=sum(CONTROL_DIMS),
-                action_dims=list(CONTROL_DIMS),
+                observation_size=OBSERVATION_SIZE,
+                action_size=sum(ACTION_DIMS),
+                action_dims=ACTION_DIMS,
             )
             StorageBackend(registry.registry_path).save_metadata(
                 registry.get_metadata(model_id).model_copy(
@@ -1700,9 +1578,8 @@ class TestDifficultyMap:
     """The file of the difficulty map, which the manager reads after the models."""
 
     VALID = """
-easy: {bot_type: rule_based, rule_based: {aim_error_deg: 12}}
-medium: {bot_type: rule_based}
-hard: {bot_type: neural_network, model_id: MODEL}
+easy: null
+hard: {model_id: MODEL}
 """
 
     @pytest.fixture
@@ -1728,14 +1605,7 @@ hard: {bot_type: neural_network, model_id: MODEL}
             pytest.param(VALID, "", "the map", "valid dictionary", id="empty file"),
             pytest.param(VALID, "- easy", "the map", "valid dictionary", id="a list"),
             pytest.param(
-                "easy:", "brutal: {}\neasy:", "brutal", "not permitted", id="top key"
-            ),
-            pytest.param(
-                "aim_error_deg: 12",
-                "aim_eror_deg: 12",
-                "easy.rule_based.aim_eror_deg",
-                "not permitted",
-                id="key in rule_based",
+                "easy:", "brutal: null\neasy:", "brutal", "not permitted", id="top key"
             ),
             pytest.param(
                 "MODEL}",
@@ -1745,81 +1615,21 @@ hard: {bot_type: neural_network, model_id: MODEL}
                 id="key in an entry",
             ),
             pytest.param(
-                "medium: {bot_type: rule_based}\n",
-                "",
-                "medium",
-                "required",
-                id="missing difficulty",
-            ),
-            pytest.param(
-                "aim_error_deg: 12",
-                "aim_error_deg: -1",
-                "easy.rule_based.aim_error_deg",
-                "greater than or equal to 0",
-                id="negative aim error",
-            ),
-            pytest.param(
-                "aim_error_deg: 12",
-                "aim_error_deg: .nan",
-                "easy.rule_based.aim_error_deg",
-                "finite",
-                id="nan",
-            ),
-            pytest.param(
-                "aim_error_deg: 12",
-                "standoff_px: .inf",
-                "easy.rule_based.standoff_px",
-                "finite",
-                id="inf",
-            ),
-            pytest.param(
-                "aim_error_deg: 12",
-                "min_charge_sec: 0",
-                "easy.rule_based.min_charge_sec",
-                "greater than 0",
-                id="no charge",
-            ),
-            pytest.param(
-                "aim_error_deg: 12",
-                "standoff_px: 0",
-                "easy.rule_based.standoff_px",
-                "greater than 0",
-                id="no standoff",
-            ),
-            pytest.param(
-                "aim_error_deg: 12",
-                'aim_error_deg: "12"',
-                "easy.rule_based.aim_error_deg",
-                "valid number",
-                id="number as text",
-            ),
-            pytest.param(
-                "aim_error_deg: 12",
-                'dodges: "no"',
-                "easy.rule_based.dodges",
-                "valid boolean",
-                id="dodges as text",
-            ),
-            pytest.param(
-                "MODEL}",
-                "MODEL, rule_based: {aim_error_deg: 1}}",
-                "hard.rule_based",
-                "not permitted",
-                id="settings of a model",
-            ),
-            pytest.param(
-                "medium: {bot_type: rule_based}",
-                "medium: {bot_type: rule_based, model_id: MODEL}",
-                "medium.model_id",
-                "not permitted",
-                id="model of a rule-based bot",
-            ),
-            pytest.param(
-                ", model_id: MODEL",
-                "",
-                "hard.model_id",
+                "null",
+                "{bot_type: neural_network}",
+                "easy.model_id",
                 "required",
                 id="no model",
+            ),
+            pytest.param(
+                "null", "MODEL", "easy", "valid dictionary", id="not an entry"
+            ),
+            pytest.param(
+                "model_id: MODEL",
+                "model_id: 7",
+                "hard.model_id",
+                "valid string",
+                id="number as a model",
             ),
             pytest.param(
                 "model_id: MODEL",
@@ -1827,13 +1637,6 @@ hard: {bot_type: neural_network, model_id: MODEL}
                 "hard.model_id",
                 "Model 'OTHER' is not loaded",
                 id="model not loaded",
-            ),
-            pytest.param(
-                "medium: {bot_type: rule_based}",
-                "medium: {bot_type: human}",
-                "medium",
-                "'neural_network'",
-                id="other bot type",
             ),
         ],
     )
@@ -1871,42 +1674,90 @@ hard: {bot_type: neural_network, model_id: MODEL}
     async def test_valid_map_is_played(
         self, client_class: MagicMock, registry: MockModelRegistry, tmp_path: Path
     ) -> None:
-        """The map the refused ones are made from is valid. The names in it lay over
-        the live config."""
+        """The map the refused ones are made from is valid."""
         client_class.side_effect = lambda **_: AsyncMock()
         manager = self._manager(registry, tmp_path / "difficulties.yaml", self.VALID)
-        for difficulty in ("easy", "medium", "hard"):
-            response = await manager.spawn_bot(
-                SpawnBotRequest(
-                    room_code="ABCD", bot_config=BotConfig(difficulty=difficulty)
-                )
-            )
-            assert response.success, response.error
-
-        easy, medium, hard = [c.kwargs["runner"] for c in client_class.call_args_list]
-        assert easy.config == replace(LIVE_RULE_BASED_CONFIG, aim_error_deg=12.0)
-        assert medium.config == LIVE_RULE_BASED_CONFIG
-        assert hard.model is manager._models["MODEL"][0]
-        # The name each bot joins with is the one the service lists
-        names = ["Bot (E)", "Bot (M)", "Bot (H)"]
-        assert [
-            c.kwargs["config"].player_name for c in client_class.call_args_list
-        ] == names
-        assert [bot.player_name for bot in manager.list_bots()] == names
+        response = await manager.spawn_bot(_difficulty_request("hard"))
+        assert response.success, response.error
+        [call] = client_class.call_args_list
+        assert call.kwargs["runner"].model is manager._models["MODEL"][0]
+        # The name the bot joins with is the one the service lists
+        assert call.kwargs["config"].player_name == "Bot (H)"
+        assert [bot.player_name for bot in manager.list_bots()] == ["Bot (H)"]
         await manager.shutdown()
 
-    def test_perfect_aim_is_valid(self, tmp_path: Path) -> None:
-        """An aim error of 0 is in range, unlike a charge or a standoff of 0."""
-        path = tmp_path / "difficulties.yaml"
-        path.write_text(
-            self.VALID.replace("aim_error_deg: 12", "aim_error_deg: 0"),
-            encoding="utf-8",
-        )
-        easy = load_difficulty_map(path, ["MODEL"]).easy
-        assert isinstance(easy, RuleBasedEntry)
-        assert easy.rule_based.aim_error_deg == 0
 
-    def test_settings_are_the_fields_of_the_config(self) -> None:
-        """An entry can name any field of RuleBasedBotConfig, and those it leaves out
-        are the live config's."""
-        assert RuleBasedSettings().model_dump() == asdict(LIVE_RULE_BASED_CONFIG)
+def _difficulty_request(
+    difficulty: Literal["easy", "medium", "hard"],
+) -> SpawnBotRequest:
+    return SpawnBotRequest(
+        room_code="ABCD", bot_config=BotConfig(difficulty=difficulty)
+    )
+
+
+class TestBotPlayer:
+    """AC1.4 of #27: a bot player of a game that has them, from the difficulty map to the
+    game server."""
+
+    @staticmethod
+    def _manager(server: FakeGameServer, registry_path: Path) -> BotManager:
+        """The manager of a registry whose model of the toy game always walks right, and
+        plays the difficulty medium. Nobody plays the others."""
+        registry = ModelRegistry(registry_path)
+        model_id = add_sb3_model(registry, always=WALK_RIGHT)
+        difficulty_map = registry_path / "difficulties.yaml"
+        difficulty_map.write_text(f"easy: null\nmedium: {{model_id: {model_id}}}\n")
+        return BotManager(
+            registry=registry,
+            http_url=server.http_url,
+            ws_url=server.ws_url,
+            difficulty_map_path=difficulty_map,
+        )
+
+    async def test_joins_acts_and_leaves(self, tmp_path: Path) -> None:
+        async with FakeGameServer() as server:
+            server.objects = {
+                "player": walker_state("player", 0.0),
+                "other": walker_state("other", 10.0),
+            }
+            manager = self._manager(server, tmp_path / "registry")
+            response = await manager.spawn_bot(_difficulty_request("medium"))
+            assert response.success, response.error
+            [(_, join)] = server.joins
+            assert join["playerName"] == "Bot (M)"
+            [bot] = manager.list_bots()
+            assert (bot.model_id, bot.difficulty) == ("ppo_gen_000", "medium")
+
+            async with asyncio.timeout(10):
+                while "ClientState" not in server.messages:
+                    await server.send_game_state()
+                    await asyncio.sleep(0.02)
+            assert "Key" not in server.messages, "its model never hops"
+
+            assert await manager.destroy_bot(bot.bot_id)
+            async with asyncio.timeout(5):
+                while server.connections:
+                    await asyncio.sleep(0.01)
+            assert server.exits == 1
+            assert manager.list_bots() == []
+            await manager.shutdown()
+
+    @pytest.mark.parametrize("difficulty", ["easy", "hard"])
+    async def test_difficulty_without_a_model_is_refused(
+        self, tmp_path: Path, difficulty: Literal["easy", "hard"]
+    ) -> None:
+        """Whether the map says that nobody plays it, or leaves it out."""
+        async with FakeGameServer() as server:
+            manager = self._manager(server, tmp_path / "registry")
+            response = await manager.spawn_bot(_difficulty_request(difficulty))
+            assert response == SpawnBotResponse(
+                success=False,
+                error=f"No bot plays the difficulty {difficulty}",
+                status_code=409,
+            )
+            await manager.shutdown()
+            assert server.joins == []
+
+    async def test_built_in_map_has_no_bot(self) -> None:
+        response = await _manager().spawn_bot(_difficulty_request("medium"))
+        assert (response.status_code, response.success) == (409, False)

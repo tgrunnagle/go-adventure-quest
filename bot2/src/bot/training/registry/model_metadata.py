@@ -7,16 +7,18 @@ and metadata in the model registry system.
 from collections.abc import Sequence
 from datetime import datetime
 from enum import StrEnum
-from typing import Literal
+from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    model_validator,
+)
 
-from bot.game import ARCHERY, GameName
+from bot.game import REMOVED_GAME, GameName, check_game
 from bot.models import DEFAULT_TICKS_PER_STEP, MAX_TICKS_PER_STEP, TICK_MS
-
-Difficulty = Literal["easy", "medium", "hard"]
-"""A name for a decision interval, which a champion is promoted under, and for the level
-of a live bot (bot.service.difficulties)."""
 
 
 class ModelFormat(StrEnum):
@@ -66,96 +68,20 @@ class TrainingMetrics(BaseModel):
 
 
 class PlayCounts(BaseModel):
-    """How an evaluation's episodes were decided, and what the agent did in them.
-
-    wins_by_arrow, wins_by_stomp and wins_without_kill sum to the evaluation's
-    wins, and losses_by_arrow, losses_by_stomp and losses_by_other to its losses. In
-    kill-target matches a win or loss counts by the kill or death that came last, and a
-    free-for-all lost to an opponent's kills without a death of the agent has no cause,
-    so there the losses by cause can sum to fewer than the losses.
-
-    Attributes:
-        wins_by_arrow: Episodes won with an arrow
-        wins_by_stomp: Episodes won by landing on the opponent
-        wins_without_kill: Episodes won by outliving opponents that others
-            killed, which only a free-for-all has; 0 in metadata written before
-            it existed
-        losses_by_arrow: Episodes lost to an arrow
-        losses_by_stomp: Episodes lost to the opponent landing on the agent
-        losses_by_other: Episodes lost to a death no opponent is credited with;
-            0 in metadata written before it existed
-        trades: Episodes in which the agent and an opponent died in the same
-            step. With one life they are losses too; a kill-target match goes on
-            after one, and can still be won
-        avg_catches: Arrows the agent caught per episode
-        avg_shots: Arrows the agent shot per episode
-        avg_dashes: Dashes the agent started per episode
-        avg_arrow_pickups: Arrows the agent picked up per episode; 0 in metadata
-            written before it existed
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    wins_by_arrow: int = Field(ge=0, description="Episodes won with an arrow")
-    wins_by_stomp: int = Field(ge=0, description="Episodes won with a stomp")
-    wins_without_kill: int = Field(
-        default=0, ge=0, description="Free-for-alls won without a kill"
-    )
-    losses_by_arrow: int = Field(ge=0, description="Episodes lost to an arrow")
-    losses_by_stomp: int = Field(ge=0, description="Episodes lost to a stomp")
-    losses_by_other: int = Field(
-        default=0, ge=0, description="Episodes lost to a death nobody was credited with"
-    )
-    trades: int = Field(
-        ge=0, description="Episodes the agent and an opponent died in at once"
-    )
-    avg_catches: float = Field(ge=0, description="Arrows caught per episode")
-    avg_shots: float = Field(ge=0, description="Arrows shot per episode")
-    avg_dashes: float = Field(ge=0, description="Dashes started per episode")
-    avg_arrow_pickups: float = Field(
-        default=0.0, ge=0, description="Arrows picked up per episode"
-    )
-
-    def describe(self) -> str:
-        """The counts in one line."""
-        without_kill = (
-            f" and {self.wins_without_kill} without a kill"
-            if self.wins_without_kill
-            else ""
-        )
-        losses = (
-            f"losses {self.losses_by_arrow} by arrow, {self.losses_by_stomp} by "
-            f"stomp and {self.losses_by_other} by other"
-            if self.losses_by_other
-            else f"losses {self.losses_by_arrow} by arrow and "
-            f"{self.losses_by_stomp} by stomp"
-        )
-        pickups = (
-            f", {self.avg_arrow_pickups:.2f} arrow pickups"
-            if self.avg_arrow_pickups
-            else ""
-        )
-        return (
-            f"wins {self.wins_by_arrow} by arrow and {self.wins_by_stomp} by stomp"
-            f"{without_kill}, {losses}, {self.trades} trades; per episode {self.avg_shots:.2f} shots, "
-            f"{self.avg_catches:.2f} catches, {self.avg_dashes:.2f} dashes{pickups}"
-        )
-
-
-class EnemyPlayCounts(BaseModel):
-    """What a learning enemy of the quest did in an evaluation's episodes.
+    """What the model did in an evaluation's episodes.
 
     Attributes:
         avg_reward: Reward per episode
-        avg_kills: Heroes killed that it had harmed, per episode
-        avg_deaths: Its own deaths per episode, of which an episode has at most one
-        avg_damage: Damage it dealt to heroes per episode, in health points
+        avg_kills: Its kills per episode; in the quest, heroes killed that it had harmed
+        avg_deaths: Its own deaths per episode
+        avg_damage: Damage it dealt per episode, in health points; 0 in a game without
+            damage
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     avg_reward: float = Field(description="Reward per episode")
-    avg_kills: float = Field(ge=0, description="Heroes killed per episode")
+    avg_kills: float = Field(ge=0, description="Kills per episode")
     avg_deaths: float = Field(ge=0, description="Own deaths per episode")
     avg_damage: float = Field(ge=0, description="Damage dealt per episode")
 
@@ -170,56 +96,32 @@ class EnemyPlayCounts(BaseModel):
 class OpponentEvaluation(BaseModel):
     """A model's measured win rate against one opponent, or several copies of it.
 
-    Counts come from evaluation episodes of one life, last one standing or a kill
-    target, with actions sampled from the policy; the interval is the 95% Wilson
-    score interval of the win rate (wins over completed episodes, draws counted as
-    not won).
+    Counts come from evaluation episodes with actions sampled from the policy; the
+    interval is the 95% Wilson score interval of the win rate (wins over completed
+    episodes, draws counted as not won).
 
     Attributes:
         opponent: The opponent evaluated against (a stage name, such as
-            "stationary" or "rule_based", or a registry model's ID), or a
+            "stationary" or "scripted_hero", or a registry model's ID), or a
             comma-separated list of one per seat, as `model evaluate --opponent`
             takes it, when the seats had different opponents
         num_opponents: Players of that opponent in each room (as many as the
             list names, for a list); the party's heroes for a model of the quest,
-            which wins when all are dead. With more than one in the archery the episodes were
-            free-for-alls, which the last one standing wins, or with a teammate
-            the other team of a 2v2 room
-        teammate: Who played the model's teammate in a 2v2 room with teams, as
-            the evaluation named it (`latest` for the run's latest model, `itself`
-            for a copy of the evaluated model, whose team then wins or loses as a
-            whole), or None without one
-        kill_target: Kills that won a match, when the episodes were kill-target
-            matches, or None for one life or last one standing
+            which wins when all are dead
         episodes: Episodes completed
-        wins: Episodes the agent killed the opponent in, with an arrow or a
-            stomp; in a free-for-all, episodes it outlived every opponent in,
-            and in a 2v2 room, episodes it outlived the other team in. With
-            teammate `itself`, episodes in which the other team died and the
-            agent or its teammate lived
-        losses: Episodes the agent died in, or with teammate `itself`, episodes in
-            which both it and its teammate died and an opponent lived. A
-            kill-target match is won and lost by its kills
-        draws: Episodes that reached the step limit, or, against one opponent,
-            ended in a death of it that the agent did not cause, or, with
-            teammate `itself`, in which both teams went out in one step
+        wins: Episodes the model won, by the rules of its game
+        losses: Episodes the model lost
+        draws: Episodes that nobody won, such as those that reached the step limit
         win_rate: wins / episodes
         win_rate_low: Lower bound of the 95% Wilson interval
         win_rate_high: Upper bound of the 95% Wilson interval
-        play: How the episodes were decided, or for a model of the quest what the
-            enemy did in them; None in metadata written before it existed
+        play: What the model did in the episodes; None in metadata written before it existed
     """
 
     model_config = ConfigDict(frozen=True)
 
     opponent: str = Field(description="Opponent evaluated against")
     num_opponents: int = Field(default=1, ge=1, description="Opponents in each room")
-    teammate: str | None = Field(
-        default=None, description="Who played the teammate in a 2v2 room, if any"
-    )
-    kill_target: int | None = Field(
-        default=None, ge=1, description="Kills that won a match, if they did"
-    )
     episodes: int = Field(ge=0, description="Episodes completed")
     wins: int = Field(ge=0, description="Episodes won")
     losses: int = Field(ge=0, description="Episodes lost")
@@ -227,36 +129,18 @@ class OpponentEvaluation(BaseModel):
     win_rate: float = Field(ge=0.0, le=1.0, description="Wins over episodes")
     win_rate_low: float = Field(ge=0.0, le=1.0, description="95% Wilson lower bound")
     win_rate_high: float = Field(ge=0.0, le=1.0, description="95% Wilson upper bound")
-    play: PlayCounts | EnemyPlayCounts | None = Field(
-        default=None, description="How the episodes were decided"
+    play: PlayCounts | None = Field(
+        default=None, description="What the model did in the episodes"
     )
 
     @property
     def opponent_label(self) -> str:
-        """The opponent for display, with how many there were if several, the
-        teammate after "with" if there was one, and the kill target if any."""
+        """The opponent for display, with how many there were if several."""
         if "," in self.opponent:
             seats = self.opponent.split(",")
         else:
             seats = [self.opponent] * self.num_opponents
-        return evaluation_label(seats, self.teammate, self.kill_target)
-
-
-def evaluation_label(
-    seats: Sequence[str], teammate: str | None = None, kill_target: int | None = None
-) -> str:
-    """An evaluation for display: who played the opponent seats (`seats_label`), the
-    teammate after "with", such as "rule_based x2 with latest", and the kill target,
-    such as "rule_based, first to 5"."""
-    label = seats_label(seats)
-    if teammate is not None:
-        label += f" with {teammate}"
-    return label if kill_target is None else f"{label}, {first_to_label(kill_target)}"
-
-
-def first_to_label(kills: int) -> str:
-    """The format of kill-target matches, for display, such as "first to 5"."""
-    return f"first to {kills}"
+        return seats_label(seats)
 
 
 def seats_label(seats: Sequence[str]) -> str:
@@ -304,23 +188,6 @@ class NetworkArchitecture(BaseModel):
     )
 
 
-class RecipeVersion(BaseModel):
-    """Which recipe trained a model: the settings of the champion pipeline's config
-    that decide how its models are trained (see `bot.training.recipe`).
-
-    Attributes:
-        version: The number the config gives its recipe
-        fingerprint: SHA-256 of the recipe's settings, in hex
-    """
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    version: int = Field(ge=1, description="The config's recipe_version")
-    fingerprint: str = Field(
-        pattern=r"^[0-9a-f]{64}$", description="SHA-256 of the recipe's settings"
-    )
-
-
 class ModelMetadata(BaseModel):
     """Metadata for a registered model.
 
@@ -351,19 +218,10 @@ class ModelMetadata(BaseModel):
             ticks_per_step it was trained at; a live bot of it decides at most
             every 20 x decision_ticks ms. 4 (80 ms) in metadata written before
             it existed, as every model of that time was trained at 4
-        difficulty: The difficulty a champion was promoted under (easy, medium
-            or hard); None for a model that is not a champion, and in metadata
-            written before it existed
-        champion: The champion's number among the champions of its difficulty,
-            from 0; None for a model that is not a champion, and in metadata
-            written before it existed
-        recipe: The recipe that trained the model, for a champion pipeline's
-            snapshots and champions; None for a model trained without one, and in
-            metadata written before it existed
-        game: The game the model plays; the archery in metadata written before it
-            existed
+        game: The game the model plays. Metadata without one is of the game that was
+            removed, which is refused, as every game but those of `bot.game.GAMES`
         enemy_kinds: The kinds of enemies a model of the quest learned to play; None
-            for a model of the archery
+            for a model of another game
     """
 
     model_config = ConfigDict(frozen=True)
@@ -400,19 +258,18 @@ class ModelMetadata(BaseModel):
         le=MAX_TICKS_PER_STEP,
         description="Decision interval in 20 ms ticks, as trained",
     )
-    difficulty: Difficulty | None = Field(
-        default=None, description="Difficulty of a champion (easy, medium or hard)"
+    game: Annotated[GameName, AfterValidator(check_game)] = Field(
+        description="The game the model plays"
     )
-    champion: int | None = Field(
-        default=None, ge=0, description="Champion number within its difficulty"
-    )
-    recipe: RecipeVersion | None = Field(
-        default=None, description="The recipe that trained the model, if versioned"
-    )
-    game: GameName = Field(default=ARCHERY, description="The game the model plays")
     enemy_kinds: list[str] | None = Field(
         default=None, description="Kinds of enemies a model of the quest plays"
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _name_the_game(cls, data: Any) -> Any:
+        """Name the game of metadata from before games had names."""
+        return {"game": REMOVED_GAME, **data} if isinstance(data, dict) else data
 
     @property
     def decision_interval_ms(self) -> int:

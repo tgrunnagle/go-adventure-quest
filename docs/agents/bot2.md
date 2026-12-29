@@ -5,7 +5,7 @@ Read before changing `bot2/`. How it works: [architecture docs](../architecture/
 ## Coding practices
 
 1. Use native python typing (e.g. prefer `list` to `typing.List`, `str | None` to `typing.Optional[str]`).
-2. Python module imports should use the `bot` package name, e.g. `from bot.models import GameState`.
+2. Python module imports should use the `bot` package name, e.g. `from bot.models import RoomState`.
 3. Use Pydantic v2 patterns: `model_config = ConfigDict(...)`, `Field(alias="...")`, and `model_validate()`.
 4. When not using a `task`, always use `uv` to execute python operations, e.g. `uv run python`, `uv run pytest`, `uv add httpx`.
 5. Security lint is on: ruff runs the `S` (flake8-bandit) rules (see `pyproject.toml`). A suppression names one rule and gives a reason, e.g. `# noqa: S603  argv is fixed, no shell`.

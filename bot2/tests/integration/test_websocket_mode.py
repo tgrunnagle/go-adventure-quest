@@ -12,7 +12,7 @@ import asyncio
 import pytest
 
 from bot.client import ClientMode, GameClient
-from bot.models import GameState
+from bot.models import RoomState
 from tests.conftest import requires_server, unique_room_name
 
 
@@ -37,7 +37,7 @@ class TestWebSocketMode:
             response = await client.create_game(
                 player_name="WSTestBot",
                 room_name=room_name,
-                map_type="default",
+                map_type="arena",
                 training_mode=True,
                 tick_rate_multiplier=10.0,
             )
@@ -67,7 +67,7 @@ class TestWebSocketMode:
             await client.create_game(
                 player_name="WSTestBot",
                 room_name=room_name,
-                map_type="default",
+                map_type="arena",
                 training_mode=True,
                 tick_rate_multiplier=10.0,
             )
@@ -75,12 +75,12 @@ class TestWebSocketMode:
             # Wait for game state to be received via WebSocket
             state = await client.wait_for_game_state(timeout=5.0)
 
-            assert isinstance(state, GameState)
+            assert isinstance(state, RoomState)
             assert state.canvas_size_x > 0
             assert state.canvas_size_y > 0
             # Our player should be in the game
             assert client.player_id is not None
-            assert client.player_id in state.players
+            assert client.player_id in state.objects
 
     @requires_server
     @pytest.mark.asyncio
@@ -107,7 +107,7 @@ class TestWebSocketMode:
             await client.create_game(
                 player_name="WSTestBot",
                 room_name=room_name,
-                map_type="default",
+                map_type="arena",
                 training_mode=True,
                 tick_rate_multiplier=10.0,
             )
@@ -149,7 +149,7 @@ class TestWebSocketMode:
             response = await ws_client.create_game(
                 player_name="WSBot",
                 room_name=room_name,
-                map_type="default",
+                map_type="arena",
                 training_mode=True,
                 tick_rate_multiplier=10.0,
             )
@@ -164,7 +164,7 @@ class TestWebSocketMode:
             )
             assert rest_response.object_states is not None
 
-            # Parse REST response into GameState for comparison
+            # Parse REST response into RoomState for comparison
             from bot.models import GameUpdate
 
             game_update = GameUpdate.model_validate(
@@ -174,7 +174,7 @@ class TestWebSocketMode:
                     "events": [],
                 }
             )
-            rest_state = GameState.from_update(
+            rest_state = RoomState.from_update(
                 game_update,
                 existing_state=None,
                 canvas_size_x=response.canvas_size_x,
@@ -186,18 +186,14 @@ class TestWebSocketMode:
             assert ws_state.canvas_size_y == rest_state.canvas_size_y
 
             # Both states should have the same player
-            assert ws_client.player_id in ws_state.players
-            assert ws_client.player_id in rest_state.players
+            assert ws_client.player_id in ws_state.objects
+            assert ws_client.player_id in rest_state.objects
 
-            # Player attributes should be consistent
-            ws_player = ws_state.players[ws_client.player_id]
-            rest_player = rest_state.players[ws_client.player_id]
-
-            # Basic player state should match
-            # Note: position might differ slightly due to timing
-            assert ws_player.dead == rest_player.dead
-            assert ws_player.health == rest_player.health
-            assert ws_player.name == rest_player.name
+            # What cannot change between the two reads is the same
+            ws_player = ws_state.objects[ws_client.player_id]
+            rest_player = rest_state.objects[ws_client.player_id]
+            for field in ("name", "dead", "h", "mh"):
+                assert ws_player[field] == rest_player[field], field
 
     @requires_server
     @pytest.mark.asyncio
@@ -215,7 +211,7 @@ class TestWebSocketMode:
             await client.create_game(
                 player_name="WSTestBot",
                 room_name=room_name,
-                map_type="default",
+                map_type="arena",
                 training_mode=True,
                 tick_rate_multiplier=10.0,
             )
@@ -223,7 +219,7 @@ class TestWebSocketMode:
             # Wait for initial state
             initial_state = await client.wait_for_game_state(timeout=5.0)
             assert client.player_id is not None
-            assert client.player_id in initial_state.players
+            assert client.player_id in initial_state.objects
 
             # Send keyboard input via WebSocket
             await client.send_keyboard_input("d", True)  # Press right
@@ -247,8 +243,8 @@ class TestWebSocketMode:
             updated_state = await client.get_game_state()
 
             # State should still be valid
-            assert isinstance(updated_state, GameState)
-            assert client.player_id in updated_state.players
+            assert isinstance(updated_state, RoomState)
+            assert client.player_id in updated_state.objects
 
     @requires_server
     @pytest.mark.asyncio
@@ -266,7 +262,7 @@ class TestWebSocketMode:
             await client.create_game(
                 player_name="WSTestBot",
                 room_name=room_name,
-                map_type="default",
+                map_type="arena",
                 training_mode=True,
                 tick_rate_multiplier=10.0,
             )
@@ -311,7 +307,7 @@ class TestWebSocketReconnection:
             response = await client1.create_game(
                 player_name="WSTestBot1",
                 room_name=room_name,
-                map_type="default",
+                map_type="arena",
                 training_mode=True,
                 tick_rate_multiplier=10.0,
             )
@@ -325,8 +321,8 @@ class TestWebSocketReconnection:
 
             # Wait for initial game state
             state1 = await client1.wait_for_game_state(timeout=5.0)
-            assert isinstance(state1, GameState)
-            assert player_id in state1.players
+            assert isinstance(state1, RoomState)
+            assert player_id in state1.objects
 
         # Client1 is now closed. Create a new WebSocket connection
         # and rejoin using the stored credentials.
@@ -350,7 +346,7 @@ class TestWebSocketReconnection:
 
             # Should receive game state after rejoining
             state2 = await client2.wait_for_game_state(timeout=5.0)
-            assert isinstance(state2, GameState)
+            assert isinstance(state2, RoomState)
 
             # Same player should still be in the game
-            assert player_id in state2.players
+            assert player_id in state2.objects

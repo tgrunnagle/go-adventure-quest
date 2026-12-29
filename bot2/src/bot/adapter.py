@@ -1,9 +1,12 @@
 """What the training framework needs from a game.
 
-The environments, opponents, live model bots, lineup workers and the registry play a
-game only through a `GameAdapter`: its action space and control mapping, its
-observation, its state, and the reward and end of its episodes. `bot.game.GAME` is
-the adapter of the game this repository trains for.
+The environments, opponents, live model bots and the registry play a game only through
+a `GameAdapter`: its action space and control mapping, its observation, its state, and
+the reward and end of its episodes. `bot.game.game_named` finds the adapter of a game.
+
+A game's learner is a player that joins a room, against opponents like itself, unless its
+adapter is a `DrawsLearner`. A tool whose opponents are players like the learner, such as
+self-play, asks the adapter (`require_player_learner`), not for a game by its name.
 
 A state, controls, events and the two configs are opaque here: the framework keeps
 them and hands them back to the adapter that made them.
@@ -40,12 +43,10 @@ class Seats:
     Attributes:
         agent_id: The player that learns, or in a game that `DrawsLearner` the actor
         opponent_ids: Its opponents
-        teammate_id: Its teammate, in a room with teams
     """
 
     agent_id: str
     opponent_ids: tuple[str, ...]
-    teammate_id: str | None = None
 
 
 class StepScore(NamedTuple):
@@ -150,7 +151,6 @@ class GameAdapter(Protocol):
         termination_config: Any | None,
         *,
         opponents: int,
-        teammate: bool,
         max_episode_steps: int,
     ) -> Match:
         """The match that an environment's rooms play.
@@ -160,7 +160,6 @@ class GameAdapter(Protocol):
             termination_config: The game's rule for the end of an episode, or None
                 for the one that fits the players
             opponents: Opponents per room
-            teammate: Whether the agent has a teammate
             max_episode_steps: Server steps before an episode is truncated, unless
                 termination_config sets its own limit
 
@@ -190,10 +189,6 @@ class GameAdapter(Protocol):
                 reset
             canvas_size: The room's width and height in pixels
         """
-        ...
-
-    def team(self, state: State, player_id: str) -> int | None:
-        """The team a player is on in a room with teams."""
         ...
 
     def no_controls(self) -> Controls:
@@ -264,3 +259,21 @@ class DrawsLearner(Protocol):
             ValueError: If the room has none that can
         """
         ...
+
+
+def require_player_learner(game: GameAdapter, what: str) -> None:
+    """Refuse a game whose learner is not a player, for a tool that puts models on the
+    seats of players.
+
+    Args:
+        game: The game
+        what: The tool, such as "A curriculum"
+
+    Raises:
+        ValueError: Naming the tool and the game, with the reason
+    """
+    if isinstance(game, DrawsLearner):
+        raise ValueError(
+            f"{what} needs a game whose learner is a player with opponents like "
+            f"itself; in game: {game.name} the learner is an actor that the map brings"
+        )

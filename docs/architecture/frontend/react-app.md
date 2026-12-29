@@ -100,8 +100,8 @@ disabled and a hint says "The room needs a name". The keys typed into the field 
 game master can change the settings" and one **Close** button.
 
 Below that row the page renders [BotsPanel](#botspanel-componentsbotspaneljs), the "Bots" section,
-which shows the room's bots and gives the game master buttons to add and remove them. It shows it in
-the archery only, which the page learns from the `game` of the rejoin.
+in every game. It shows itself only in a game with [bot players](../backend/bot-api.md#bot-players), and
+there is none for now.
 
 **Role.** The page takes whether this person plays or spectates from `onSpectatorChange`, and from
 the URL until the first full update. The rest of the page below follows it at once when the person
@@ -126,7 +126,7 @@ Design](overview.md#hybrid-design)).
   with the role, as `onGameMasterChange` reports it.
 - **Difficulty:** the game master chooses next to "Add bot" between Easy, Medium, the default, and
   Hard. The choice is there whenever the section is, with the same options whichever models the Bot
-  Service has: the page does not ask for models, and the Bot Service picks the bot that plays a
+  Service has: the page does not ask for models, and the Bot Service picks the model that plays a
   difficulty (see [Bot players](../backend/bot-api.md#bot-players)).
 - **Add bot** sends the chosen `difficulty` and the name "Bot 1", or "Bot N" with the lowest N that
   no bot in the list has (`nextBotName()` in [botNames.js](../../../frontend/src/botNames.js)). The
@@ -136,7 +136,8 @@ Design](overview.md#hybrid-design)).
 - **The list** is asked for with `listBots()` when the page opens, after each click, and every 10 s,
   so that the page shows what others did. Only the answer to the newest request is shown. The
   section is hidden while the list cannot be had, so a deployment without the Bot Service shows
-  none. For others than the game master it is hidden while there is no bot.
+  none. An answer of 409 says that the room's game has no bot players: the section stays hidden and the page
+  asks no more. For others than the game master it is hidden while there is no bot.
 - **While a request runs** its button is disabled, until the list after it is there, so the next
   name counts the bot just added. A refusal shows the server's error, such as "This game has the
   most bots it can have", and clears with the next click.

@@ -1,88 +1,11 @@
-"""Game constants matching Go server values.
-
-This module contains physics and game constants that match the Go server implementation.
-These constants are useful for bot logic, observation normalization, and simulation.
-It also holds DEFAULT_TICKS_PER_STEP, a training default rather than a server value,
-which training and live bots share.
-"""
-
-from pydantic import BaseModel
-
-
-class GameConstants(BaseModel):
-    """Physics and game constants matching Go server values.
-
-    All values are class-level defaults that match the server implementation.
-    This model can be instantiated if custom values are needed for testing.
-    """
-
-    # Tick/timing constants
-    TICK_RATE_HZ: float = 50.0  # Server processes at 50 ticks per second
-    BASE_TICK_DURATION_SEC: float = 0.02  # 1 / TICK_RATE_HZ = 20ms
-
-    # Physics constants
-    GRAVITY_METERS_PER_SEC2: float = 20.0  # Arrows
-    MAX_VELOCITY_METERS_PER_SEC: float = 30.0  # On each axis; arrows have their own
-    PX_PER_METER: float = 20.0
-
-    # Room constants
-    ROOM_SIZE_METERS_X: float = 40.0
-    ROOM_SIZE_METERS_Y: float = 40.0
-    ROOM_SIZE_PIXELS_X: float = 800.0  # ROOM_SIZE_METERS_X * PX_PER_METER
-    ROOM_SIZE_PIXELS_Y: float = 800.0  # ROOM_SIZE_METERS_Y * PX_PER_METER
-    ROOM_WRAP_DISTANCE_METERS: float = 2.0
-    ROOM_WRAP_DISTANCE_PX: float = 40.0  # ROOM_WRAP_DISTANCE_METERS * PX_PER_METER
-
-    # Player constants
-    PLAYER_RADIUS: float = 20.0
-    PLAYER_SPEED_X_METERS_PER_SEC: float = 15.0
-    PLAYER_JUMP_SPEED_METERS_PER_SEC: float = 26.5
-    PLAYER_GRAVITY_METERS_PER_SEC2: float = 35.0
-    PLAYER_DASH_SPEED_METERS_PER_SEC: float = 30.0
-    PLAYER_DASH_DURATION_SEC: float = 0.15
-    PLAYER_DASH_COOLDOWN_SEC: float = 0.5  # From the start of the dash
-    PLAYER_CATCH_WINDOW_SEC: float = 0.15  # From the right click
-    PLAYER_CATCH_COOLDOWN_SEC: float = 0.75  # From the right click, after a miss
-    PLAYER_STARTING_HEALTH: int = 100
-    PLAYER_MAX_JUMPS: int = 2  # Air moves, a jump or a dash each
-    PLAYER_RESPAWN_TIME_SEC: float = 5.0
-    PLAYER_MASS_KG: float = 50.0
-    PLAYER_STARTING_ARROWS: int = 4
-    PLAYER_MAX_ARROWS: int = 4
-
-    # Arrow constants
-    ARROW_MIN_LAUNCH_SPEED_METERS_PER_SEC: float = 15.0  # Released at the press time
-    ARROW_MAX_LAUNCH_SPEED_METERS_PER_SEC: float = 40.0  # At full charge
-    ARROW_MAX_POWER_TIME_SEC: float = 0.8  # Time to full charge
-    ARROW_OVERCHARGE_BREAK_SEC: float = 1.0  # Hold past full charge that breaks a shot
-    ARROW_BREAK_COOLDOWN_SEC: float = 1.0  # Shot cooldown a break starts
-    ARROW_MASS_KG: float = 0.1
-    ARROW_MAX_VELOCITY_METERS_PER_SEC: float = 40.0  # On each axis
-    ARROW_LENGTH_METERS: float = 1.0
-    ARROW_LENGTH_PX: float = 20.0  # ARROW_LENGTH_METERS * PX_PER_METER
-    ARROW_DESTROY_DISTANCE_METERS: float = 5.0
-    ARROW_DESTROY_DISTANCE_PX: float = (
-        100.0  # ARROW_DESTROY_DISTANCE_METERS * PX_PER_METER
-    )
-    ARROW_GROUNDED_RADIUS_METERS: float = 0.5
-    ARROW_GROUNDED_RADIUS_PX: float = (
-        10.0  # ARROW_GROUNDED_RADIUS_METERS * PX_PER_METER
-    )
-
-    # Block constants
-    BLOCK_SIZE_UNIT_METERS: float = 1.0
-    BLOCK_SIZE_UNIT_PIXELS: float = 20.0  # BLOCK_SIZE_UNIT_METERS * PX_PER_METER
-
-
-# Module-level instance for convenient access
-GAME_CONSTANTS = GameConstants()
-
+"""The timing that training and live bots share with the server."""
 
 TICK_MS: int = 20
-"""Sim time one server tick advances: BASE_TICK_DURATION_SEC in whole milliseconds."""
+"""Sim time one server tick advances, in milliseconds."""
 
 DEFAULT_TICKS_PER_STEP: int = 4
-"""Ticks each training step advances: 80 ms of sim time per decision."""
+"""Ticks each training step advances: 80 ms of sim time per decision. This is a training
+default rather than a value of the server."""
 
 MAX_TICKS_PER_STEP: int = 50
 """Most ticks one step may advance (the server's MaxTicksPerStep), 1 s; also the

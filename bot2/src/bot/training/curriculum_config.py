@@ -15,7 +15,7 @@ from typing import cast
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from bot.game import ARCHERY, require_archery
+from bot.adapter import require_player_learner
 from bot.gym.opponents import (
     SELF_PLAY,
     TRAINING_OPPONENTS,
@@ -23,7 +23,12 @@ from bot.gym.opponents import (
 )
 from bot.training.orchestrator_config import OrchestratorConfig
 from bot.training.policy_rollout import wilson_interval
-from bot.training.registry import ModelRegistry, StorageBackend, check_model_game
+from bot.training.registry import (
+    ModelNotFoundError,
+    ModelRegistry,
+    StorageBackend,
+    check_model_game,
+)
 
 
 class CurriculumConfigError(ValueError):
@@ -118,13 +123,13 @@ def load_base_config(curriculum: CurriculumFile, path: Path) -> OrchestratorConf
         path: Where the file is, which its `config` is relative to
 
     Raises:
-        CurriculumConfigError: If the configuration cannot be loaded, or is not for
-            the archery, whose opponents the steps are
+        CurriculumConfigError: If the configuration cannot be loaded, or its game
+            has no opponents that play as the learner does, as those of the steps do
     """
     config_path = path.parent / curriculum.config
     try:
         base = OrchestratorConfig.from_yaml(config_path)
-        require_archery(base.game, "A curriculum")
+        require_player_learner(base.adapter, "A curriculum")
         return base
     except Exception as e:
         raise CurriculumConfigError(
@@ -190,21 +195,21 @@ def check_init_model(base: OrchestratorConfig, registry_path: str | None) -> Non
         registry_path: The registry named for the curriculum; None for a new one
 
     Raises:
-        CurriculumConfigError: If that registry does not hold the model, or it is not
-            of the archery
+        CurriculumConfigError: If that registry does not hold the model, or it is of
+            another game, one that was removed included
     """
     if base.init_model_id is None:
         return
     # Opening a registry creates it, so look whether there is one first.
     if registry_path and StorageBackend.holds_registry(registry_path):
-        models = ModelRegistry(registry_path).list_models()
-        for model in models:
-            if model.model_id == base.init_model_id:
-                try:
-                    check_model_game(f"model '{model.model_id}'", model.game, ARCHERY)
-                except ValueError as e:
-                    raise CurriculumConfigError(f"config: init_model_id: {e}") from e
-                return
+        try:
+            model = ModelRegistry(registry_path).get_metadata(base.init_model_id)
+            check_model_game(f"model '{model.model_id}'", model.game, base.game)
+            return
+        except ModelNotFoundError:
+            pass
+        except ValueError as e:
+            raise CurriculumConfigError(f"config: init_model_id: {e}") from e
     where = registry_path or "the curriculum's own registry, which starts empty"
     raise CurriculumConfigError(
         f"config: init_model_id: model '{base.init_model_id}' is not in {where}; "

@@ -65,8 +65,8 @@ task be:vet         # Static analysis with go vet
 | `/api/rooms/{id}/reset` | POST | Reset game (training) |
 | `/api/rooms/{id}/stats` | GET | Get kill/death stats |
 | `/api/rooms/{id}/players/{pid}/action` | POST | Submit bot actions |
-| `/api/rooms/{id}/bots` | GET | List the room's bots, for any player or spectator of it |
-| `/api/rooms/{id}/bots` | POST | Add a bot (game master only) |
+| `/api/rooms/{id}/bots` | GET | List the room's bots, for any player or spectator of it; 409 in a game without [bot players](../docs/architecture/backend/bot-api.md#bot-players), as every game is for now |
+| `/api/rooms/{id}/bots` | POST | Add a bot (game master only); 409 in a game without bot players, as above |
 | `/api/rooms/{id}/bots/{botId}` | DELETE | Remove a bot of the room (game master only); a bot of another room is not found |
 | `/api/training/sessions` | GET | List training sessions |
 | `/api/training/step` | POST | Step many stepped rooms in one request (only with `TRAINING_STEP_API_ENABLED=true`) |

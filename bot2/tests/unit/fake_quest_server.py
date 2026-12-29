@@ -84,6 +84,8 @@ class FakeQuestServer(FakeTrainingServer):
         left_out_of_stats: IDs of actors that no step reports statistics of
     """
 
+    game = "quest"
+
     def __init__(self) -> None:
         super().__init__()
         self.actors: defaultdict[int, dict[str, dict[str, Any]]] = defaultdict(dict)
@@ -114,10 +116,12 @@ class FakeQuestServer(FakeTrainingServer):
             entry = {**entry, "actions": others}
         return FakeTrainingServer._invalid_entry(room, entry)
 
-    def _result(
-        self, room: _FakeRoom, include_blocks: bool, index: int
-    ) -> dict[str, Any]:
-        if include_blocks:
+    @staticmethod
+    def _apply_event(room: _FakeRoom, player_id: str, event: dict[str, Any]) -> None:
+        """Nobody moves."""
+
+    def _result(self, room: _FakeRoom, include_map: bool, index: int) -> dict[str, Any]:
+        if include_map:
             self.actors[index] = {}
             self.stats[index] = {}
         ours = self.actors[index]
@@ -139,7 +143,7 @@ class FakeQuestServer(FakeTrainingServer):
             }
             for actor in states
         }
-        if include_blocks:
+        if include_map:
             states |= ARENA_WALLS
         else:
             states = {i: s for i, s in states.items() if i not in self.left_out}

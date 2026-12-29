@@ -20,7 +20,7 @@ WebSocket; training sends the inputs of every room of an
 environment over HTTP, in one training step request. A room has a game master who manages its
 settings and bots, and can be a training room that runs faster than real time or a stepped room that
 advances only when the trainer steps it. A server runs two games, and a room's map says which one it
-plays: the archery, which bots train on, and the quest, a top-down co-op game on a map larger than the
+plays: the archery, and the quest, a top-down co-op game on a map larger than the
 screen or on a one-screen map. Most of its enemies follow a simple script or a model; a script-only enemy
 follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `paths.go`).
 
@@ -56,37 +56,24 @@ follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `
 
 ## bot2
 
-The Python framework in `bot2/` trains bots with Stable-Baselines3's PPO on a stepped vector
-environment: one HTTP request steps every room of the environment. A learner trains against
-the rule-based bot, against snapshots of itself (self-play), or on many lineups at once in worker
-processes (the lineup trainer). The champion pipeline runs lineup training until a snapshot passes
-the champion gate, the balance evaluation plays the difficulties' champions against each other, and
-the hiding test shows which parts of its observation a model uses.
-It trains for one of two games: the archery, or the quest, where the learner is an enemy that fights a
-party of scripted heroes. Models live in a versioned registry, and the Bot Service plays them, or the
-rule-based bot, in live rooms, as bots of the archery and as enemies of the quest.
+The Python framework in `bot2/` trains models with Stable-Baselines3's PPO on a stepped vector
+environment: one HTTP request steps every room of the environment. It trains for one game for now, the
+quest, where the learner is an enemy that fights a party of scripted heroes. Self-play, model opponents,
+curricula and bot players are for a game whose learner is a player, and have none for now. Models live in a
+versioned registry, and the Bot Service plays them in live rooms, as enemies of the quest.
 
-- [bot2 overview, directory tree and data flow](bot/overview.md): summary, source tree, the
-  learner, data flow, key defaults, patterns, dependencies, extension points
-- [Actions, data models and observation](bot/actions-and-observation.md): controls, data models,
-  the egocentric observation
-- [Gym environment and reward](bot/gym.md): the stepped vector environment, scenarios, reward
+- [bot2 overview, directory tree and data flow](bot/overview.md): summary, source tree, the game adapter,
+  the learner, data flow, key defaults, patterns, dependencies, extension points
+- [Data models](bot/data-models.md): constants, the state of a room, the messages of the APIs
+- [Gym environment](bot/gym.md): the stepped vector environment, its opponents, scenarios and resets
 - [Training enemies of the quest](bot/quest-training.md): the learning enemy, its party, controls,
   observation, reward and config
-- [Termination, match formats and outcomes](bot/termination.md): when an episode ends and who won it:
-  one life, last one standing, kill target
 - [Training orchestration, self-play and opponents](bot/training.md): orchestrator and its config,
-  network kinds, self-play and the opponent pool, opponents and curricula
-- [Lineup trainer](bot/lineups.md): seats, lineups, specs, workers, snapshots, the gate
-- [Evaluation and champion pipeline](bot/evaluation-and-champions.md)
-- [Champion gate](bot/champion-gate.md): the cells a model must pass to become a champion
-- [Hiding test](bot/hiding-test.md): which inputs a model uses, the input groups, how to read a
-  result
-- [Balance evaluation](bot/balance.md): the champions of different difficulties playing each other,
-  verdicts and recommendations
+  which games have a player as the learner, self-play and the opponent pool, opponents and curricula
+- [Evaluation](bot/evaluation.md): outcomes, win rates, `bot model evaluate`
 - [Model registry and metrics](bot/registry.md)
-- [Game client, bots and Bot Service](bot/bots-and-service.md): the async game client, the
-  rule-based and neural network bots, the Bot Service
+- [Game client, bots and Bot Service](bot/bots-and-service.md): the async game client, the bot that plays
+  a model as a player, the Bot Service
 - [Enemies of live games](bot/enemy-service.md): the model assignment, how the Bot Service plays the
   enemies of a room, its limits
 - [CLI, configuration and dashboard](bot/cli-and-config.md)
@@ -133,19 +120,13 @@ module's `initGame()`.
 | Change a deployment (compose) | [backend/concurrency.md](backend/concurrency.md#several-pods), [bot/bots-and-service.md](bot/bots-and-service.md#bot-service-service) | `docker-compose.yaml`, `Taskfile.yml` |
 | Change the training step API or stepped rooms | [backend/training-step.md](backend/training-step.md), [bot/gym.md](bot/gym.md) | `backend/pkg/engine/server/http_handlers.go`, `bot2/src/bot/gym/stepped_env.py` |
 | Add or change a SIEM event or a client limit | [backend/siem-and-limits.md](backend/siem-and-limits.md) | `backend/pkg/engine/server/siem_events.go`, `client_limits.go` |
-| Change what the training framework needs from a game | [bot/overview.md](bot/overview.md#the-game-adapter) | `bot2/src/bot/adapter.py`, `bot2/src/bot/game/archery.py` |
+| Change what the training framework needs from a game | [bot/overview.md](bot/overview.md#the-game-adapter) | `bot2/src/bot/adapter.py`, `bot2/src/bot/game/__init__.py` |
 | Change how enemies of the quest are trained: observation, reward, party | [bot/quest-training.md](bot/quest-training.md) | `bot2/src/bot/game/quest/`, `bot2/src/bot/gym/quest_env.py`, `bot2/config/quest.yaml` |
-| Change the observation or the controls | [bot/actions-and-observation.md](bot/actions-and-observation.md) | `bot2/src/bot/game/observation/egocentric.py`, `bot2/src/bot/game/controls.py` |
-| Change the reward, episode end or match formats | [bot/gym.md](bot/gym.md), [bot/termination.md](bot/termination.md) | `bot2/src/bot/game/reward.py`, `self_landing.py`, `termination.py` |
 | Change training, self-play or opponents | [bot/training.md](bot/training.md) | `bot2/src/bot/training/orchestrator.py`, `self_play.py` |
-| Change the lineup trainer | [bot/lineups.md](bot/lineups.md) | `bot2/src/bot/training/lineups/` |
-| Change evaluation, the champion gate or the pipeline | [bot/evaluation-and-champions.md](bot/evaluation-and-champions.md), [bot/champion-gate.md](bot/champion-gate.md) | `bot2/src/bot/training/policy_rollout.py`, `champion_gate.py`, `champion_pipeline.py`, `recipe.py` |
-| See or change which inputs a model uses (the hiding test) | [bot/hiding-test.md](bot/hiding-test.md) | `bot2/src/bot/training/hiding_test.py`, `bot2/src/bot/game/observation/input_groups.py` |
-| Change or add a network kind | [bot/training.md](bot/training.md#network-kinds-slot_networkpy) | `bot2/src/bot/slot_network.py`, `bot2/src/bot/config/ppo_config.py`, `bot2/src/bot/training/lineups/numpy_policy.py` |
-| Change the balance evaluation | [bot/balance.md](bot/balance.md) | `bot2/src/bot/training/balance.py`, `bot2/config/balance.yaml` |
+| Change how models are evaluated | [bot/evaluation.md](bot/evaluation.md) | `bot2/src/bot/training/policy_rollout.py`, `bot2/src/bot/cli/commands/model.py` |
 | Change the model registry | [bot/registry.md](bot/registry.md) | `bot2/src/bot/training/registry/` |
 | Change training metrics or the dashboard | [bot/registry.md](bot/registry.md#metrics-logging-trainingmetrics), [bot/cli-and-config.md](bot/cli-and-config.md#dashboard-dashboard) | `bot2/src/bot/training/metrics/`, `bot2/src/bot/dashboard/` |
-| Change the rule-based bot, bot2's game client or the Bot Service | [bot/bots-and-service.md](bot/bots-and-service.md) | `bot2/src/bot/bots/`, `bot2/src/bot/client/`, `bot2/src/bot/service/` |
+| Change bot2's game client, its bot players or the Bot Service | [bot/bots-and-service.md](bot/bots-and-service.md) | `bot2/src/bot/bots/`, `bot2/src/bot/client/`, `bot2/src/bot/service/` |
 | Add or change a CLI command | [bot/cli-and-config.md](bot/cli-and-config.md) | `bot2/src/bot/cli/` |
 | Draw a new type of object | [frontend/objects.md](frontend/objects.md#renderers-registryjs) | `frontend/public/game_objects/registry.js` |
 | Change how the client applies updates | [frontend/engine.md](frontend/engine.md) | `frontend/public/GameStateManager.js` |
@@ -200,9 +181,6 @@ Each term links to the section that defines it.
   ([camera](frontend/engine.md#camera-camerajs)).
 - **Team**: one of the two sides of a stepped room created with teams ([stepped
   rooms](backend/training-step.md#stepped-rooms)).
-- **Enemy arrow**: an arrow shot by neither the player whose view it is nor a teammate of it; the
-  bots' observation marks it and the rule-based bot dodges only it
-  ([egocentric observation](bot/actions-and-observation.md#egocentric-observation-gameobservationegocentricpy)).
 - **Settings**: the choices of a room that its game master can change
   ([settings](backend/game-master.md#settings)).
 - **Game master**: the player or spectator of a room who may manage its bots and change its settings
@@ -230,46 +208,14 @@ Each term links to the section that defines it.
   episode's opponent is drawn from
   ([self-play](bot/training.md#self-play-trainingself_playpy)).
 - **Curriculum** and **curriculum gate**: ordered training steps against opponents, and the win
-  rate a step's model must reach before the next ([opponents](bot/training.md#opponents)). Not the
-  champion gate, which a lineup spec's `gate` names.
+  rate a step's model must reach before the next ([opponents](bot/training.md#opponents)).
 - **Scenario** and **scenario deck**: what a training room is created with, a map, and the shuffled
   order that gives each map an equal share ([stepped vector
   environment](bot/gym.md#stepped-vector-environment-gymstepped_envpy)).
-- **Outcome** and **win rate**: how an episode ended for the agent, and wins over completed
-  episodes ([termination](bot/termination.md#termination-gameterminationpy)).
-- **Match format** and **kill-target match**: how a training room plays an episode (one life, last
-  one standing or kill target), and a match in which players respawn and the first player to a set
-  number of kills wins ([termination](bot/termination.md#termination-gameterminationpy)).
-- **Arrows-held reward** and **self-landing**: a reward for the change in the arrows a bot holds, and
-  an arrow that comes to rest beside its shooter, which can cost a penalty
-  ([reward function](bot/gym.md#reward-function-gamerewardpy)).
-- **Slot network**: a policy network with one shared encoder per kind of observation slot (players,
-  arrows) and a small convolution over the map patch, chosen with `network.kind: slots`
-  ([network kinds](bot/training.md#network-kinds-slot_networkpy)).
-- **Seat**, **lineup** and **lineup spec**: one opponent player in a room, the seats of one
-  worker's rooms, and the YAML file a lineup trainer run reads
-  ([lineup trainer](bot/lineups.md#lineup-trainer-traininglineups)).
-- **Lineage** and **challenger run**: the champions of one difficulty, and one lineup run that
-  tries to produce the next champion ([champion pipeline](bot/evaluation-and-champions.md#champion-pipeline-trainingchampion_pipelinepy)).
-- **Recipe** and **recipe version**: the settings that decide how a lineage's models are trained
-  (network, PPO settings, schedules, rewards, opponent sampling, scenarios and their episodes,
-  decision steps and episode limit, but not the gate, seed, budget, room count, snapshot and
-  checkpoint intervals, evaluation settings or notes), and the number the pipeline config gives them
-  ([champion
-  pipeline](bot/evaluation-and-champions.md#champion-pipeline-trainingchampion_pipelinepy)).
-- **Champion**, **champion gate** and **cell**: a model the champion pipeline promoted, the cells
-  a model must all pass to become the next champion, and one measured rate in it
-  ([champion gate](bot/champion-gate.md#champion-gate-trainingchampion_gatepy)).
-- **Difficulty**: `easy`, `medium` or `hard`. In the champion pipeline, the name of a decision
-  interval ([champion gate](bot/champion-gate.md#champion-gate-trainingchampion_gatepy)); for
-  a live bot, the level a game master picks ([Bot Service](bot/bots-and-service.md#bot-service-service)).
-- **Difficulty map** and **difficulty mark**: which bot the Bot Service plays for each difficulty,
+- **Outcome** and **win rate**: how an episode ended for the learner, and wins over completed
+  episodes ([evaluation](bot/evaluation.md#evaluation-trainingpolicy_rolloutpy)).
+- **Difficulty**: `easy`, `medium` or `hard`, the level of a bot player that a game master picks
+  ([Bot Service](bot/bots-and-service.md#bot-service-service)).
+- **Difficulty map** and **difficulty mark**: which model the Bot Service plays for each difficulty,
   and the end of such a bot's name, such as " (H)"
   ([Bot Service](bot/bots-and-service.md#bot-service-service)).
-- **Pairing** and **balance evaluation**: two difficulties, the harder and the easier, whose
-  champions play each other 1v1, and one run over the configured pairings with a verdict for each
-  ([balance evaluation](bot/balance.md#balance-evaluation-trainingbalancepy)).
-- **Hiding test** and **input group**: matches between a model and an unmodified copy of itself in
-  which one input group of the model's observation is set to 0, and the named set of observation
-  features that is hidden together ([hiding
-  test](bot/hiding-test.md#hiding-test-traininghiding_testpy)).
