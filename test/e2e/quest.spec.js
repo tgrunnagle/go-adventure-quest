@@ -90,14 +90,19 @@ test('the camera follows the hero, which gets updates of what is near only', asy
   // South through the other gate of the camp, away from the enemies in the east
   await walkTo(alice, 'Alice', 'x', 245);
   await walkTo(alice, 'Alice', 'y', 640);
-  const { x, y } = await heroOf(alice, 'Alice');
-  await expect.poll(async () => Math.abs((await camera(alice)).y - (y - 300))).toBeLessThanOrEqual(2);
+  // The hero still walks for a moment after the key is up, so each look at a camera reads her place anew
+  const cameraOffBy = async (page) => {
+    const { y } = await heroOf(alice, 'Alice');
+    return Math.abs((await camera(page)).y - (y - 300));
+  };
+  await expect.poll(() => cameraOffBy(alice)).toBeLessThanOrEqual(2);
+  const { x } = await heroOf(alice, 'Alice');
   expect((await camera(alice)).x).toBe(Math.max(0, Math.round(x - 400)));
   // The first enemy has left the area, and others have come into it
   await expect.poll(async () => (await heldObjects(alice, 'enemy')).map(({ id }) => id)).not.toContain(FIRST_ENEMY);
   expect((await heldObjects(alice, 'enemy')).some(({ id }) => !nearStart.includes(id))).toBe(true);
   // The spectator follows the hero, and has them all
-  await expect.poll(async () => Math.abs((await camera(watcher)).y - (y - 300))).toBeLessThanOrEqual(2);
+  await expect.poll(() => cameraOffBy(watcher)).toBeLessThanOrEqual(2);
   expect(await heldObjects(watcher, 'enemy')).toHaveLength(ENEMIES);
 });
 
