@@ -172,11 +172,59 @@ func TestJoin_TakesPlace_OfGameMaster(t *testing.T) {
 	}
 }
 
+// A spectator takes a place too: the hero before it is gone, and its items wait for the username to play.
+func TestJoin_TakesPlace_AsSpectator(t *testing.T) {
+	t.Parallel()
+	st := newSIEMTest(t)
+	created, room := st.create(freePlayRequest)
+	room.StopTickLoop() // The test runs the ticks
+	client := st.connect(room, created.PlayerID, created.PlayerToken)
+	items := holdItems(t, room, created.PlayerID)
+	client.disconnect(room, created.PlayerID)
+
+	joined := decodeJoin(t, st.joinAs(created, "First", true))
+	assertRole(t, room, joined.PlayerID, true)
+	if _, inRoom := room.GetPlayer(created.PlayerID); inRoom {
+		t.Error("the player whose place was taken is still in the room")
+	}
+	for _, object := range room.ObjectManager.GetAllObjects() {
+		if id := object.GetID(); id == created.PlayerID || slices.Contains(items, id) {
+			t.Errorf("%s is still in the room", id)
+		}
+	}
+
+	if !room.setSpectator(joined.PlayerID, false) {
+		t.Fatal("the switch to player changed nothing")
+	}
+	applyEvent(room, roomTick(room))
+	for _, item := range items {
+		if owner := storedState(t, room, item, quest.StateOwner); owner != joined.PlayerID {
+			t.Errorf("%s is of %v, want the new player", item, owner)
+		}
+	}
+	if equipped := storedState(t, room, joined.PlayerID, quest.StateEquipped); equipped != items[0] {
+		t.Errorf("the new hero has %v equipped, want %s", equipped, items[0])
+	}
+}
+
+// The others get the list without the spectator whose place a player took, before that one connects.
+func TestJoin_TakesPlace_OfSpectator_SendsList(t *testing.T) {
+	t.Parallel()
+	st := newSIEMTest(t)
+	created, room := st.create(freePlayRequest)
+	watched := joinRoom(t, st.server, created, "Ann", true)
+	host := st.connect(room, created.PlayerID, created.PlayerToken)
+	st.connect(room, watched.PlayerID, watched.PlayerToken).disconnect(room, watched.PlayerID)
+	host.spectatorsUntil("Ann")
+
+	assertStatus(t, st.joinAs(created, "ann", false), http.StatusOK)
+	host.spectatorsUntil()
+}
+
 // holdItems gives a player of a room without a tick loop every item of the camp, by its inputs, with the
 // first one equipped, and returns their IDs.
 func holdItems(t *testing.T, room *GameRoom, playerID string) []string {
 	t.Helper()
-	hero := roomObject(t, room, playerID).(*quest.Actor)
 	var ids []string
 	for _, item := range objectsOfType(room, quest.ObjectTypeItem) {
 		x, y := storedFloat(t, room, item.GetID(), constants.StateX), storedFloat(t, room, item.GetID(), constants.StateY)
@@ -190,7 +238,7 @@ func holdItems(t *testing.T, room *GameRoom, playerID string) []string {
 		ids = append(ids, item.GetID())
 	}
 	if len(ids) != 2 {
-		t.Fatalf("%s holds %v, want the two items of the camp", hero.GetID(), ids)
+		t.Fatalf("%s holds %v, want the two items of the camp", playerID, ids)
 	}
 	applyEvent(room, actionEvent(t, room, playerID, types.Action{Type: "equip", Target: ids[0]}))
 	waitForState(t, room, playerID, quest.StateEquipped, ids[0])
@@ -215,10 +263,81 @@ func walkHero(t *testing.T, room *GameRoom, playerID, axis, back, forth string, 
 	applyEvent(room, actionEvent(t, room, playerID, keyAction(key, false)))
 }
 
+// nameRace is a room in which the username "first" is lost and claimed again, round after round.
+type nameRace struct {
+	st      *siemTest
+	created CreateGameHTTPResponse
+	room    *GameRoom
+	// playing is the player of the name, and tokens has the token of each that ever was, by ID
+	playing string
+	tokens  map[string]string
+}
+
+// run drops the connection of the player. Then it tries to rejoin while 10 others join under its name, and
+// exactly one of them all must be answered with success. That one plays from then on, with a connection.
+// Returns whether it is the rejoin.
+func (r *nameRace) run(t *testing.T, round int) bool {
+	t.Helper()
+	const joins = 10
+	// The rejoin comes a little before the joins, a little after the first, or with them
+	const headStart = 3 * time.Millisecond
+	before := r.playing
+	dropConnections(t, r.room, r.st.server, before)
+	rejoiner := dial(t, r.st.http.URL+"/ws")
+	var responses [joins]*httptest.ResponseRecorder
+	var rejoin types.RejoinGameResponse
+	runConcurrently(joins+1, func(i int) {
+		if (i == joins && round%3 == 1) || (i < joins && round%3 == 2) {
+			time.Sleep(headStart)
+		}
+		if i == joins {
+			rejoin = tryRejoin(rejoiner, r.room, before, r.tokens[before])
+			return
+		}
+		responses[i] = r.st.joinAs(r.created, []string{"first", "FIRST", " First "}[i%3], false)
+	})
+
+	var winners []string
+	if rejoin.Success {
+		winners = append(winners, before)
+	}
+	for _, rr := range responses {
+		if rr.Code != http.StatusOK {
+			if rr.Code != http.StatusConflict || !strings.Contains(rr.Body.String(), "is playing in this game") {
+				t.Errorf("a join got %d %s, want success or a name that is taken", rr.Code, rr.Body.String())
+			}
+			continue
+		}
+		joined := decodeJoin(t, rr)
+		winners = append(winners, joined.PlayerID)
+		r.tokens[joined.PlayerID] = joined.PlayerToken
+	}
+	if len(winners) != 1 {
+		t.Fatalf("round %d: %v were answered with success, want one", round, winners)
+	}
+	r.playing = winners[0]
+	if !rejoin.Success {
+		r.st.connect(r.room, r.playing, r.tokens[r.playing])
+	}
+	return rejoin.Success
+}
+
+// checkTokens checks that the server takes the token of the player of the name, and of none before it.
+func (r *nameRace) checkTokens(t *testing.T, round int) {
+	t.Helper()
+	for id, token := range r.tokens {
+		if r.room.IsPlayerTokenValid(token) != (id == r.playing) {
+			t.Errorf("round %d: whether the token of %s is valid is %v", round, id, id != r.playing)
+		}
+		if id != r.playing && tryRejoin(dial(t, r.st.http.URL+"/ws"), r.room, id, token).Success {
+			t.Errorf("round %d: a player whose place was taken rejoined", round)
+		}
+	}
+}
+
 // AC1.3: no e2e because it is a race.
 func TestJoin_SameNameAtOnce(t *testing.T) {
 	t.Parallel()
-	const joins = 10
 	outcomes := make(map[string]int)
 	var lock sync.Mutex
 	t.Run("rounds", func(t *testing.T) {
@@ -233,65 +352,20 @@ func TestJoin_SameNameAtOnce(t *testing.T) {
 				// A name comes back also if the room is full
 				fillRoom(t, st.server, created)
 
-				tokens := map[string]string{created.PlayerID: created.PlayerToken}
-				playing := created.PlayerID
+				race := nameRace{
+					st: st, created: created, room: room,
+					playing: created.PlayerID, tokens: map[string]string{created.PlayerID: created.PlayerToken},
+				}
 				for round := range 25 {
-					dropConnections(t, room, st.server, playing)
-					before := playing
-					rejoiner := dial(t, st.http.URL+"/ws")
-					var responses [joins]*httptest.ResponseRecorder
-					var rejoin types.RejoinGameResponse
-					// The rejoin comes a little before the joins, a little after the first, or with them
-					const headStart = 3 * time.Millisecond
-					runConcurrently(joins+1, func(i int) {
-						if (i == joins && round%3 == 1) || (i < joins && round%3 == 2) {
-							time.Sleep(headStart)
-						}
-						if i == joins {
-							rejoin = tryRejoin(rejoiner, room, before, tokens[before])
-							return
-						}
-						responses[i] = st.joinAs(created, []string{"first", "FIRST", " First "}[i%3], false)
-					})
-
-					// Whoever was answered with success has a player, and there is one
-					var winners []string
-					if rejoin.Success {
-						winners = append(winners, before)
+					outcome := "join"
+					if race.run(t, round) {
+						outcome = "rejoin"
 					}
-					for _, rr := range responses {
-						if rr.Code == http.StatusOK {
-							joined := decodeJoin(t, rr)
-							winners = append(winners, joined.PlayerID)
-							tokens[joined.PlayerID] = joined.PlayerToken
-						} else if rr.Code != http.StatusConflict || !strings.Contains(rr.Body.String(), "is playing in this game") {
-							t.Errorf("a join got %d %s, want success or a name that is taken", rr.Code, rr.Body.String())
-						}
-					}
-					if len(winners) != 1 {
-						t.Fatalf("round %d: %v were answered with success, want one", round, winners)
-					}
-					playing = winners[0]
 					lock.Lock()
-					if rejoin.Success {
-						outcomes["rejoin"]++
-					} else {
-						outcomes["join"]++
-					}
+					outcomes[outcome]++
 					lock.Unlock()
-
-					for id, token := range tokens {
-						if room.IsPlayerTokenValid(token) != (id == playing) {
-							t.Errorf("round %d: whether the token of %s is valid is %v", round, id, id != playing)
-						}
-						if id != playing && tryRejoin(dial(t, st.http.URL+"/ws"), room, id, token).Success {
-							t.Errorf("round %d: a player whose place was taken rejoined", round)
-						}
-					}
-					if !rejoin.Success {
-						st.connect(room, playing, tokens[playing])
-					}
-					checkOneHero(t, room, playing, items)
+					race.checkTokens(t, round)
+					checkOneHero(t, room, race.playing, items)
 				}
 			})
 		}

@@ -29,7 +29,7 @@ follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `
 - [The seam between the engine and the game](backend/ruleset.md): the `Game`, `Ruleset` and `Room`
   interfaces, and when a room calls the rules
 - [Server, rooms and events](backend/rooms.md): `Server`, `GameRoom` lifecycle and tick loop,
-  the event system, object management
+  usernames and joining again, the event system, object management
 - [Settings and the game master](backend/game-master.md)
 - [The quest](backend/quest.md): the top-down co-op game: heroes, enemies, attacks, bolts, checkpoints,
   and the scripts of the enemies, two of which find their way around walls

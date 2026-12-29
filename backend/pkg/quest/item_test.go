@@ -405,6 +405,21 @@ func TestItemActions_Refused(t *testing.T) {
 	}
 }
 
+// A hero with a checkpoint and nothing else has something to keep too.
+func TestLeave_KeepsCheckpoint_WithoutItems(t *testing.T) {
+	t.Parallel()
+	room, hero := field(t, empty(60, 40), "")
+	hero.checkpoint = newCheckpoint("fire", 700, 500)
+	room.leave("ann")
+
+	back := room.rules.NewPlayer(engine.Join{PlayerID: "ann-2", Name: "Ann", Username: "ann"}).(*Actor)
+	room.AddObject(back)
+	room.run(tick)
+	if back.GetState()[StateCheckpoint] != "fire" || back.distanceTo(700, 500) > SpawnSpacingPx+1 {
+		t.Errorf("comes back at (%v, %v) with checkpoint %v, want at the fire", back.x, back.y, back.GetState()[StateCheckpoint])
+	}
+}
+
 // A reset puts the items of a name that is away on the map too, and keeps nothing for the name.
 func TestReset_ItemsOfTheAway(t *testing.T) {
 	t.Parallel()

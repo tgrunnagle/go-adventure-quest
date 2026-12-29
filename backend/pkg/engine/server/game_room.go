@@ -417,7 +417,7 @@ func (e *nameTakenError) Error() string {
 // AddPlayer adds a player to the game room, unless it is there already, its username is taken or the
 // room is full. In a room that is no training room it takes the place of the player with its username, if
 // that one has no connection. That, and the change of players, are one hold of LockObject, so no rejoin
-// comes in between (see connectPlayer).
+// comes in between (see claimConnection).
 func (r *GameRoom) AddPlayer(playerID string, player *ConnectedPlayer) error {
 	r.simLock.Lock()
 	defer r.simLock.Unlock()
@@ -481,16 +481,16 @@ func (r *GameRoom) playerOfNameLocked(name string) *ConnectedPlayer {
 	return nil
 }
 
-// errPlayerNotFound and errInvalidPlayerToken are the errors of connectPlayer. Clients get their texts.
+// errPlayerNotFound and errInvalidPlayerToken are the errors of claimConnection. Clients get their texts.
 var (
 	errPlayerNotFound     = errors.New("Player not found in room") //nolint:staticcheck // ST1005: sent to the client
 	errInvalidPlayerToken = errors.New("Invalid player token")     //nolint:staticcheck // ST1005: sent to the client
 )
 
-// connectPlayer records that a player has an open connection, if it is in the room and token is its. Both
+// claimConnection records that a player has an open connection, if it is in the room and token is its. Both
 // are one hold of LockObject, so a player that has connected keeps its place, and one whose place somebody
 // took does not connect.
-func (r *GameRoom) connectPlayer(playerID, token string) (*ConnectedPlayer, error) {
+func (r *GameRoom) claimConnection(playerID, token string) (*ConnectedPlayer, error) {
 	r.LockObject.Lock()
 	defer r.LockObject.Unlock()
 

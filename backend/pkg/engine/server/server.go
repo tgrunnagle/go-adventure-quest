@@ -347,7 +347,7 @@ func (s *Server) handleConnection(conn *Connection) {
 			if errors.As(err, &netErr) && netErr.Timeout() {
 				log.Printf("Closed connection %s: nothing came from it for %v", conn.ID, s.silenceTimeout)
 			} else if websocket.IsCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway) {
-				// A normal closure. Don't log every normal closure, it clutters the logs
+				// Don't log every normal closure, it clutters the logs
 				if conn.RoomID != "" {
 					log.Printf("Connection %s closed normally from room %s", conn.ID, conn.RoomID)
 				}

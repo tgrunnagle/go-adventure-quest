@@ -1,6 +1,6 @@
 # Server, rooms and events
 
-> **Covers**: The `Server`, a `GameRoom`'s lifecycle and tick loop, the options of a room, the event system, and object management.
+> **Covers**: The `Server`, a `GameRoom`'s lifecycle and tick loop, the options of a room, usernames and joining again, the event system, and object management.
 >
 > **Code**: [`backend/pkg/engine/server/server.go`](../../../backend/pkg/engine/server/server.go),
 > [`backend/pkg/engine/server/game_room.go`](../../../backend/pkg/engine/server/game_room.go),
@@ -98,7 +98,8 @@ Training rooms, stepped ones included, have no such rule.
 - **Without one**, its player is still in the room and can rejoin with its token. Whoever joins with the name
   first takes its place (`AddPlayer()`): the old player leaves, its token is worth nothing any more, and the new
   one gets what the name had, and the role of [game master](game-master.md#game-master) if the old one had it. A
-  full room does not refuse it, as nobody is added. The room gets a full update.
+  full room does not refuse it, as nobody is added. The room gets a full update and the
+  list of its spectators.
 - **Joined but never connected**, a player keeps its name for 10 s (`NAME_CONNECT_TIMEOUT`). A page connects
   right after its join, and of two joins at once the second must not take the player from the first.
 

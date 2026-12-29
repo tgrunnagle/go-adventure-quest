@@ -67,7 +67,7 @@ the server tells a room who has a connection, while holding it. So a holder of `
 
 **Joins and rejoins of one name** can race, and one hold of `LockObject` decides each. `AddPlayer` finds the
 player of the [name](rooms.md#usernames), checks that it has no connection and puts the new player in its place
-in one hold, with `simLock` held around it as for every join. `connectPlayer` finds the player of a rejoin,
+in one hold, with `simLock` held around it as for every join. `claimConnection` finds the player of a rejoin,
 checks its token and marks it as connected in one hold. So a rejoin either comes first, and the joins are
 refused, or finds its player gone. `registerPlayer` calls it with `serverLock` held, and records the connection
 in `connectionsByRoom` before it lets go, so `syncConnectedPlayersLocked` never misses it.

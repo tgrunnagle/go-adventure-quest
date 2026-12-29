@@ -738,8 +738,9 @@ func (s *Server) HandleJoinGame(w http.ResponseWriter, r *http.Request) {
 	s.recordActivityLocked(room.ID, player.IsBot)
 	s.serverLock.Unlock()
 	if player.tookPlace {
-		// The others see that the player before is gone, also if this one never connects
+		// The others see that the player or spectator before is gone, also if this one never connects
 		s.queueFullUpdate(room.ID)
+		s.spectatorUpdateQueue <- SpectatorUpdateQueueItem{RoomID: room.ID}
 	}
 
 	// Build response
