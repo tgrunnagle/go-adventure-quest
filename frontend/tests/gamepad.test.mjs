@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { wrapAngle } from '../public/Aim.js';
 import { readPad } from '../public/Gamepad.js';
 import { fakePad } from './fake-browser.mjs';
 import {
-    aimStick, assertSameAngle, keyMessage, loadGameWithInput, padAttack, PLAYER_ID, playerUpdate,
+    aimStick, assertSameAngle, dodgeMessage, keyMessage, loadGameWithInput, padAttack, PLAYER_ID, playerUpdate,
 } from './fake-game.mjs';
 
 // Reads a pad that was at rest, frame by frame
@@ -30,7 +31,8 @@ const CONTROLS = [
     { name: 'LB', held: { buttons: { 4: 1 } }, messages: key('SPACE') },
     { name: 'RT', held: { buttons: { 7: 1 } }, messages: [padAttack(STRAIGHT_UP)] },
     { name: 'LT, which does nothing', held: { buttons: { 6: 1 } }, messages: [] },
-    { name: 'B, which does nothing', held: { buttons: { 1: 1 } }, messages: [] },
+    // Away from the aim, which is straight up
+    { name: 'B', held: { buttons: { 1: 1 } }, messages: [dodgeMessage(wrapAngle(STRAIGHT_UP + Math.PI))] },
     { name: 'Y', held: { buttons: { 3: 1 } }, messages: [{ type: 'Action', payload: { type: 'pickup' } }] },
     { name: 'RB, which does nothing with the sword alone', held: { buttons: { 5: 1 } }, messages: [] },
     { name: 'View, which does nothing', held: { buttons: { 8: 1 } }, messages: [] },

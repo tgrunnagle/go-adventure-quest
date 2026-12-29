@@ -81,7 +81,7 @@ func (r *rules) decide(a *Actor, step float64) (float64, float64) {
 		b.target = r.nearestSeen(a)
 	}
 	if b.target == nil {
-		a.attackQueued = false
+		a.pressed = nil
 		return r.think(a, step)
 	}
 	if r.sees(a, b.target) {
@@ -110,14 +110,14 @@ func (a *Actor) takeControl() {
 func (a *Actor) endControl() {
 	a.brain.controlled = false
 	a.held = nil
-	a.attackQueued = false
+	a.pressed = nil
 }
 
 // think is the script of an enemy that is not script-only: it chooses what the enemy does in this tick of
 // step seconds, and returns the direction that it walks in.
 func (r *rules) think(a *Actor, step float64) (float64, float64) {
 	b, now := a.brain, r.room.Clock().Now()
-	if a.swing != "" {
+	if a.doing != "" {
 		if b.target != nil && r.sees(a, b.target) {
 			b.seenAt = now
 		}

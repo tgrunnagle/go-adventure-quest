@@ -1,24 +1,103 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { wrapAngle } from '../public/Aim.js';
 import { fakePad } from './fake-browser.mjs';
 import {
-    aimMessage, aimStick, assertSameAngle, attackMessage, keyMessage, loadGameWithInput, managerWithPlayer, padAttack,
+    aimMessage, aimStick, assertSameAngle, attackMessage, dodgeMessage, keyMessage, loadGameWithInput, managerWithPlayer, padAttack,
     PLAYER_ID, playerUpdate,
 } from './fake-game.mjs';
 
-test('space is sent as one press and one release', async (t) => {
+// AC2.4 and AC2.7: Space rolls, and does not strike
+test('space is sent as one roll and never as a key', async (t) => {
     const { press, release, sent } = await loadGameWithInput(t);
 
     assert.equal(press(' '), true, 'does not scroll the page');
     assert.equal(press(' ', { repeat: true }), true, 'nor while it repeats');
     press(' ', { repeat: true });
-    assert.deepEqual(sent(), [keyMessage('SPACE', true)]);
+    // Backwards from straight up, where the hero looks
+    assert.deepEqual(sent(), [dodgeMessage(wrapAngle(UP + Math.PI))]);
 
     assert.equal(release(' '), true, 'does not press a focused button');
-    assert.deepEqual(sent(), [keyMessage('SPACE', false)]);
     release(' ');
     assert.deepEqual(sent(), []);
+    press(' ');
+    assert.equal(sent().length, 1, 'a new press counts again');
+});
+
+// AC2.4
+test('a roll goes where the held keys walk, and without any away from the aim', async (t) => {
+    const { game, press, release, padFrame, sent } = await loadGameWithInput(t);
+    const [right, down, left, up] = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+    // The direction of the one roll that is sent
+    const rolled = (message) => {
+        const rolls = sent().filter(({ type }) => type === 'Action');
+        assert.equal(rolls.length, 1, message);
+        assert.equal(rolls[0].payload.type, 'dodge', message);
+        return rolls[0].payload.direction;
+    };
+    for (const [keys, direction] of [
+        ['d', right], ['s', down], ['a', left], ['w', up], ['ds', Math.PI / 4], ['wa', -3 * Math.PI / 4],
+        ['ad', right], ['da', left], ['wsd', Math.PI / 4], ['swd', -Math.PI / 4],
+    ]) {
+        [...keys].forEach(key => press(key));
+        press(' ');
+        assertSameAngle(rolled(keys), direction, `with ${keys} held`);
+        [...keys].forEach(key => release(key));
+        release(' ');
+    }
+
+    // The player is at (100, 100). No frame between the move of the mouse and the press
+    for (const [clientX, clientY, away] of [[200, 100, left], [100, 200, up], [0, 0, Math.PI / 4]]) {
+        game.handleCanvasMouseMove({ clientX, clientY });
+        press(' ');
+        assertSameAngle(rolled('the mouse'), away, `away from (${clientX}, ${clientY})`);
+    }
+
+    padFrame({});
+    padFrame({ axes: { 0: 1, ...aimStick(up) }, buttons: { 1: 1 } });
+    assertSameAngle(rolled('B with the stick'), right, 'where the left stick walks');
+    padFrame({ axes: aimStick(up) });
+    padFrame({ axes: aimStick(up), buttons: { 1: 1 } });
+    assertSameAngle(rolled('B without the stick'), down, 'away from the right stick');
+});
+
+test('the dead and spectators do not roll', async (t) => {
+    const { game, press, padFrame, sent } = await loadGameWithInput(t);
+    const tryIt = () => {
+        press(' ');
+        [{}, { buttons: { 1: 1 } }].forEach(held => padFrame(held));
+        return sent().filter(({ type }) => type === 'Action');
+    };
+    assert.equal(tryIt().length, 2);
+    game.gameStateManager.handleGameStateUpdate(playerUpdate({ dead: true }));
+    assert.deepEqual(tryIt(), []);
+    game.gameStateManager.handleGameStateUpdate(playerUpdate());
+    game.gameStateManager.setCurrentPlayerObjectId('spectator-1');
+    assert.deepEqual(tryIt(), []);
+});
+
+test('the stamina bar flashes when a press finds none', async (t) => {
+    const { game, press, padFrame } = await loadGameWithInput(t);
+    const hero = () => game.gameStateManager.gameObjects[PLAYER_ID];
+    const presses = {
+        'a click': () => game.handleCanvasMouseDown({ clientX: 200, clientY: 100, button: 0 }),
+        space: () => press(' '),
+        ...Object.fromEntries([['B', 1], ['X', 2], ['LB', 4], ['RT', 7]].map(([name, button]) => (
+            [name, () => [{}, { buttons: { [button]: 1 } }, {}].forEach(held => padFrame(held))]))),
+    };
+    for (const [name, pressIt] of Object.entries(presses)) {
+        for (const [state, flashes] of [[{ st: 0 }, true], [{ st: 1 }, false], [{ st: 0, dead: true }, false]]) {
+            game.gameStateManager.handleGameStateUpdate(playerUpdate(state));
+            hero().staminaFlashStartMs = null;
+            pressIt();
+            assert.equal(hero().isStaminaFlashing(performance.now()), flashes, `${name} with ${JSON.stringify(state)}`);
+        }
+    }
+    game.gameStateManager.handleGameStateUpdate(playerUpdate({ st: 0 }));
+    hero().staminaFlashStartMs = null;
+    press('d');
+    assert.equal(hero().isStaminaFlashing(performance.now()), false, 'to walk costs nothing');
 });
 
 test('movement keys are sent in either case, and no other key is', async (t) => {
@@ -88,7 +167,7 @@ test('a rejoin presses the held move keys again', async (t) => {
 
     ['d', 's', ' '].forEach(key => press(key));
     sent();
-    assert.deepEqual(rejoin(), [keyMessage('D', true), keyMessage('S', true)], 'Space acts when pressed, not while held');
+    assert.deepEqual(rejoin(), [keyMessage('D', true), keyMessage('S', true)], 'Space acts when pressed');
     ['w', 'a'].forEach(key => press(key));
     release('s');
     sent();
@@ -101,44 +180,6 @@ test('a rejoin presses the held move keys again', async (t) => {
     ['w', 'a', 'd'].forEach(key => release(key));
     sent();
     assert.deepEqual(rejoin(), [], 'Space alone sends nothing');
-});
-
-test('space sends the newest aim first', async (t) => {
-    let nowMs = 1000;
-    t.mock.method(performance, 'now', () => nowMs);
-    const { game, press, release, sent } = await loadGameWithInput(t);
-    const manager = game.gameStateManager;
-    const moveMouse = (clientX, clientY) => game.handleCanvasMouseMove({ clientX, clientY });
-
-    // The player is at (100, 100), and the server aims it straight up
-    moveMouse(200, 100);
-    game.animate(nowMs);
-    assert.deepEqual(sent(), [aimMessage(0)]);
-
-    // No frame between the move and the press
-    nowMs += 10;
-    moveMouse(100, 200);
-    press(' ');
-    assert.deepEqual(sent(), [aimMessage(Math.PI / 2), keyMessage('SPACE', true)]);
-    release(' ');
-    sent();
-
-    // The press counts for the 50 ms between the other sends
-    nowMs += 40;
-    moveMouse(200, 100);
-    game.animate(nowMs);
-    assert.deepEqual(sent(), []);
-
-    // The server's last state predates the last aim sent: it still shows straight up
-    moveMouse(100, 0);
-    press(' ');
-    assert.deepEqual(sent(), [aimMessage(-Math.PI / 2), keyMessage('SPACE', true)]);
-    release(' ');
-    sent();
-
-    manager.handleGameStateUpdate(playerUpdate({ dir: -Math.PI / 2 }));
-    press(' ');
-    assert.deepEqual(sent(), [keyMessage('SPACE', true)], 'the server has the aim already');
 });
 
 const receive = (game, payload) => game.handleMessage({ data: JSON.stringify({ type: 'GameState', payload }) });
@@ -187,6 +228,14 @@ test('a pad attack with a key sends the direction or the newest aim first', asyn
     assert.deepEqual(sent(), [aimMessage(Math.PI), keyMessage('SPACE', true)]);
     padFrame({ axes: aimStick(0), buttons: { 2: 1 } }, 1130);
     assert.deepEqual(sent(), [], 'only the press of an attack skips the wait');
+
+    // The server's last state predates the last aim sent: it still shows straight up
+    padFrame({}, 1130);
+    sent();
+    padFrame({ axes: aimStick(UP), buttons: { 2: 1 } }, 1140);
+    const [aim, attack] = sent();
+    assertSameAngle(aim.payload.dir, UP, 'the aim');
+    assert.deepEqual(attack, keyMessage('SPACE', true));
 });
 
 test('the changes of one frame go out in order', async (t) => {

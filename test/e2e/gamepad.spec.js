@@ -1,4 +1,4 @@
-import { createGame, expect, expectStrikes, heldObjects, heroOf, startTwoPlayerGame, test } from './game.js';
+import { createGame, expect, expectRolls, expectStrikes, heldObjects, heroOf, startTwoPlayerGame, test } from './game.js';
 import { enemyOf, walkTo } from './quest.js';
 
 // Gives the page a controller that a test holds with holdPad(). It stands in for the
@@ -64,21 +64,22 @@ test('a player aims with the right stick and strikes an enemy with the right tri
   }, { intervals: [50], timeout: 15_000 }).toBeLessThan(mh);
 });
 
-test('A, B and LT do nothing, and RT strikes', async ({ newPlayerPage }) => {
+test('AC2.7: B rolls and does not strike, A and LT do nothing, and RT strikes', async ({ newPlayerPage }) => {
   const { alice, bob } = await startGameWithPads(newPlayerPage);
   const start = await heroOf(alice, 'Alice');
+  // Its type, or that of an action
   const sent = [];
   await alice.exposeFunction('noteSent', (type) => { sent.push(type); });
   await alice.evaluate(() => {
     const game = window.gameInstance;
     const send = game.sendMessage.bind(game);
     game.sendMessage = (type, payload) => {
-      window.noteSent(type);
+      window.noteSent(type === 'Action' ? payload.type : type);
       return send(type, payload);
     };
   });
   await holdPad(alice);
-  for (const button of [A, B, LEFT_TRIGGER]) {
+  for (const button of [A, LEFT_TRIGGER]) {
     await holdPad(alice, { buttons: [button] });
     await holdPad(alice);
   }
@@ -92,6 +93,29 @@ test('A, B and LT do nothing, and RT strikes', async ({ newPlayerPage }) => {
     await holdPad(alice);
   }, bob);
   expect(sent).toContain('Click');
+  await expect.poll(async () => (await heroOf(alice, 'Alice')).sw).toBe('');
+
+  // Without a stick, away from where she looks, which is down as she starts
+  sent.length = 0;
+  let strikes = 0;
+  await alice.exposeFunction('noteStrike', () => { strikes++; });
+  await alice.evaluate(() => {
+    const look = () => {
+      const { gameObjects } = window.gameInstance.gameStateManager;
+      if (Object.values(gameObjects).some(({ serverState }) => serverState.name === 'Alice' && serverState.sw)) window.noteStrike();
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await expectRolls(alice, 'Alice', async () => {
+    await holdPad(alice, { buttons: [B] });
+    await holdPad(alice);
+  }, bob);
+  await expect.poll(async () => (await heroOf(bob, 'Alice')).act).toBe('');
+  expect(sent.filter(type => type !== 'ClientState')).toEqual(['dodge']);
+  expect(strikes).toBe(0);
+  const end = await heroOf(bob, 'Alice');
+  expect(Math.hypot(end.x - start.x, end.y - start.y)).toBeGreaterThan(80);
 });
 
 test('the game page tells a player how to use an Xbox controller', async ({ newPlayerPage }) => {
@@ -103,7 +127,7 @@ test('the game page tells a player how to use an Xbox controller', async ({ newP
   const instructions = alice.locator('.instructions');
   await instructions.getByText('Controls', { exact: true }).click();
   for (const text of [
-    'Left stick or D-pad to walk', 'Right stick to aim, RT, LB or X to strike', 'Y to pick up a weapon, RB for your next weapon',
+    'Left stick or D-pad to walk', 'Right stick to aim, RT, LB or X to strike, B to roll', 'Y to pick up a weapon, RB for your next weapon',
   ]) {
     await expect(instructions.getByText(text)).toBeVisible();
   }

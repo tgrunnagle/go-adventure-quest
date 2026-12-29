@@ -29,7 +29,7 @@ const (
 func (r *rules) raid(a *Actor, step float64) (float64, float64) {
 	b, now := a.brain, r.room.Clock().Now()
 	sees := r.watch(a)
-	if a.swing != "" {
+	if a.doing != "" {
 		b.hasAttacked, b.near = true, 0
 		return 0, 0
 	}

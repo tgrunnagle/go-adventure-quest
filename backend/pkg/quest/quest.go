@@ -73,11 +73,11 @@ var moveKeys = []string{"W", "A", "S", "D"}
 const attackKey = "SPACE"
 
 // errNoSuchAction is the error of an action that the game does not have. Its text goes to clients.
-var errNoSuchAction = errors.New("Invalid action. Must be a key (W, A, S, D or SPACE), a left click, a direction, a pickup, an equip or a drop") //nolint:staticcheck // ST1005: the error messages of the API start with a capital
+var errNoSuchAction = errors.New("Invalid action. Must be a key (W, A, S, D or SPACE), a left click, a direction, a dodge, a pickup, an equip or a drop") //nolint:staticcheck // ST1005: the error messages of the API start with a capital
 
 // ParseAction returns the input event of an action: W, A, S and D move, a direction turns the hero,
 // SPACE attacks where it looks and a left click attacks where it points. pickup, equip and drop are for
-// items.
+// items. dodge rolls in a direction, which only a hero can.
 func (r *rules) ParseAction(actorID string, action types.Action) (*game_objects.GameEvent, error) {
 	data := map[string]interface{}{dataPlayerID: actorID}
 	switch action.Type {
@@ -108,6 +108,13 @@ func (r *rules) ParseAction(actorID string, action types.Action) (*game_objects.
 	case "direction":
 		data[dataDirection] = math.Remainder(action.Direction, 2*math.Pi)
 		return r.event(EventTurnInput, data), nil
+
+	case actionDodge:
+		if r.enemyIDs[actorID] {
+			return nil, errors.New("Invalid action. An enemy cannot dodge") //nolint:staticcheck // ST1005: as above
+		}
+		data[dataDirection] = math.Remainder(action.Direction, 2*math.Pi)
+		return r.event(EventDodgeInput, data), nil
 
 	case actionPickup, actionEquip, actionDrop:
 		data[dataAction], data[dataTarget] = action.Type, action.Target

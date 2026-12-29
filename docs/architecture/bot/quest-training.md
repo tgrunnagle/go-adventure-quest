@@ -82,7 +82,7 @@ arena that is most of the time.
 - The name of the kind is not observed. Two kinds with the same mechanic and numbers look the same, so one
   policy can play several kinds, and a new kind with a known mechanic can use a policy that exists, unless it is
   script-only. How near the server's script goes (`startPx`, `keepAwayPx`) is not observed either.
-- [Items](../backend/items.md), the weapon of a hero and the bolts of heroes are not observed
+- [Items](../backend/items.md), the weapon, stamina and rolls of a hero and the bolts of heroes are not observed
   (`parse_quest_state()` leaves them out). So a model that was trained when only enemies shot sees the same
   in a room where heroes have bows.
 - Of two actors at the same distance the first one comes first: heroes in the order they joined, enemies by
@@ -115,6 +115,8 @@ It steps aside from a wind-up that would hit it: out of the reach of a sweep, an
 bolt or a charge. Each episode draws how well it does that (`HeroSettings`: the share of wind-ups it dodges,
 its reaction time, and how near it goes before it strikes), from a generator seeded with the seed, the seat,
 the env and the episode. Against three scripted enemies the party wins about four fights of five.
+Its heroes pay [stamina](../backend/defence.md#stamina) for their blows as players do, and never roll.
+If a blow does not begin for want of stamina, a hero lets go of its walking keys and stands until it does.
 
 The heroes decide every server step, and the learner every `decision_steps` steps.
 

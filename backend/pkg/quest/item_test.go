@@ -157,8 +157,8 @@ func TestEquip_DuringAttack_Waits(t *testing.T) {
 		}
 		room.act(hero, types.Action{Type: "click", X: enemy.x, Y: enemy.y, IsDown: true})
 		room.run(tick)
-		if hero.swing != SwingWindup {
-			t.Fatalf("the hero is in %q, want its wind-up", hero.swing)
+		if hero.swing() != SwingWindup {
+			t.Fatalf("the hero is in %q, want its wind-up", hero.swing())
 		}
 		return room, hero, enemy, item
 	}
@@ -172,12 +172,12 @@ func TestEquip_DuringAttack_Waits(t *testing.T) {
 	}
 	room.key(hero, "SPACE", true)
 	room.run(80 * time.Millisecond)
-	if hero.swing != SwingRecovery || hero.weapon() != Sword {
-		t.Fatalf("the hero is in %q with the weapon %s just before the end of the attack", hero.swing, hero.weapon().ID)
+	if hero.swing() != SwingRecovery || hero.weapon() != Sword {
+		t.Fatalf("the hero is in %q with the weapon %s just before the end of the attack", hero.swing(), hero.weapon().ID)
 	}
 	room.run(tick)
-	if hero.swing != SwingWindup || hero.weapon() != Bow {
-		t.Fatalf("the hero is in %q with the weapon %s after the attack, want the next one with the bow", hero.swing, hero.weapon().ID)
+	if hero.swing() != SwingWindup || hero.weapon() != Bow {
+		t.Fatalf("the hero is in %q with the weapon %s after the attack, want the next one with the bow", hero.swing(), hero.weapon().ID)
 	}
 	if room.untilSwing(hero, SwingRecovery); len(room.bolts()) != 1 {
 		t.Error("the attack that was pressed meanwhile did not shoot")
@@ -266,7 +266,7 @@ func TestItems_DeathAndLeave(t *testing.T) {
 	room.run(tick)
 	room.equip(hero, other.GetID())
 	hero.Handle(room.rules.ReleaseInput("ann"), nil)
-	if room.run(tick); hero.swing == "" || hero.weapon() != Bow {
+	if room.run(tick); hero.swing() == "" || hero.weapon() != Bow {
 		t.Fatal("the equip does not wait for the attack")
 	}
 	room.run(time.Second)

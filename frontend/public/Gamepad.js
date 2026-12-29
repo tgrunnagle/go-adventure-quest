@@ -30,7 +30,7 @@ const CONTROLS = [
     stick((pad) => axis(pad, 1), Constants.PAD_VERTICAL_PRESS, Constants.PAD_VERTICAL_RELEASE, { key: 'S' }),
     stick((pad) => Math.hypot(axis(pad, 2), axis(pad, 3)), Constants.PAD_AIM_PRESS, Constants.PAD_AIM_PRESS, { aims: true }),
     button(0), // A
-    button(1), // B
+    button(1, { dodges: true }), // B
     button(2, { key: 'SPACE' }), // X
     button(3, { picksUp: true }), // Y
     button(4, { key: 'SPACE' }), // LB
@@ -84,6 +84,7 @@ export function readPad(pad, previous = null) {
         aimAngle: held.some(control => control.aims) ? Math.atan2(axis(pad, 3), axis(pad, 2)) : null,
         // Pressed since the last frame
         isAttackPressed: pressed.some(control => control.attacks),
+        isDodgePressed: pressed.some(control => control.dodges),
         isPickUpPressed: pressed.some(control => control.picksUp),
         isNextWeaponPressed: pressed.some(control => control.switchesWeapon),
         isButtonPressed: pressed.some(control => control.isButton),

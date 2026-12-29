@@ -34,6 +34,12 @@ const LEGS = {
 };
 LEGS.Up = LEGS.Down;
 
+// A hero that has curled up for a roll to the right
+const ROLL = [
+    '....oooooo....', '..oohhhhhhoo..', '.ohhhhhhhhhho.', '.ohhhhhfffHho.', 'ohhhhhffffefho', 'ohhhhhfffffffo', 'oHhhtttaafffo.',
+    'oHHttttaaaabbo', 'oTttttttaabbbo', 'oTTttttttobbbo', '.oTTttttobbbo.', '.oTTTTTobbbbo.', '..ooTTTobbbo..', '....oooooo....',
+];
+
 const HERO = { o: '#2b2233', f: '#f0c39a', e: '#2b2233', a: '#f0c39a', b: '#5a4636' };
 // Grey, so that the client can tint them
 const HERO_TINT = { h: '#e2e2e2', H: '#b4b4b4', t: '#cfcfcf', T: '#a0a0a0' };
@@ -84,7 +90,8 @@ const bruteTop = bottom + 16;
 const heroTop = bruteTop + 2 * BRUTE_HEIGHT;
 const marauderTop = heroTop + 16;
 const hunterTop = marauderTop + FRAME_HEIGHT;
-const sheet = new Picture(6 * BRUTE_WIDTH, hunterTop + FRAME_HEIGHT);
+const rollTop = hunterTop + FRAME_HEIGHT;
+const sheet = new Picture(6 * BRUTE_WIDTH, rollTop + ROLL.length);
 
 function stamp(x, y, rows, colors) {
     rows.forEach((row) => { if (/[^\x20-\x7e]/.test(row)) throw new Error(`not ASCII: ${row}`); });
@@ -101,6 +108,12 @@ function stamp(x, y, rows, colors) {
         stamp((i * 2 + step) * FRAME_WIDTH, hunterTop, rows, HUNTER);
     });
 });
+
+// Turned a quarter further to the right each time
+const turnRight = (rows) => rows.map((_, y) => rows.map((_, x) => rows[rows.length - 1 - x][y]).join(''));
+for (let turn = 0, rows = ROLL; turn < 4; turn++, rows = turnRight(rows)) {
+    [HERO, HERO_TINT].forEach((colors, i) => stamp((i * 4 + turn) * ROLL.length, rollTop, rows, colors));
+}
 
 stamp(0, bottom, SWORD, SWORD_COLORS);
 stamp(14, bottom, CLUB, CLUB_COLORS);

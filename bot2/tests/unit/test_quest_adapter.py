@@ -412,6 +412,24 @@ class TestScriptedHero:
         assert look["direction"] == pytest.approx(math.pi / 2)
         assert strike == {"type": "key", "key": "SPACE", "isDown": True}
 
+    def test_stands_while_a_strike_does_not_begin(self) -> None:
+        """Without stamina no blow stops the hero, so it lets go of its keys."""
+        hero = self._hero()
+        far = _state({HEROES[0]: {"x": 200.0, "y": 310.0}})
+        assert self._down(hero.decide(far, 0)) == {"D"}
+        near = _state({HEROES[0]: {"x": 510.0, "y": 270.0}})
+        release = {"type": "key", "key": "D", "isDown": False}
+        assert release not in hero.decide(near, 100)
+        assert release in hero.decide(near, 200)
+        assert self._down(hero.decide(near, 300)) == {"SPACE"}
+        assert self._down(hero.decide(far, 400)) == {"D"}
+
+        # A blow that begins stops it, and it keeps its keys
+        swinging = {"x": 510.0, "y": 270.0, "sw": "recovery"}
+        assert release not in hero.decide(near, 500)
+        assert hero.decide(_state({HEROES[0]: swinging}), 600) == []
+        assert release not in hero.decide(near, 700)
+
     def test_steps_aside_from_a_wind_up(self) -> None:
         """Out of a sweep's reach, and to the side of a charge's way."""
         near = {"x": 470.0, "y": 310.0}

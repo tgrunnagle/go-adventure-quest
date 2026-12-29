@@ -203,12 +203,13 @@ the highest win rate.
 
 ## After the port: game milestones
 
-Ordered so that each builds on the one before.
+Ordered so that each builds on the one before, but for combat (B), which begins before login (A): stamina and
+the dodge need nothing of it.
 
 | Milestone | Mechanics | Engine work it needs |
 | --- | --- | --- |
 | A. Login | Sign-in for invited friends only | OpenID Connect (see below) |
-| B. Combat | Stamina, dodge with i-frames, parry, poise, light and heavy attacks, two weapons, one boss | Client-side prediction of own movement; playtests at 100 to 150 ms round trip |
+| B. Combat | Stamina, dodge with i-frames, parry, poise, light and heavy attacks, two weapons, one boss. Done: stamina and the dodge roll with i-frames ([defence](../architecture/backend/defence.md)), and more than two weapons. Open: guard and parry, poise, light and heavy attacks, a boss | Client-side prediction of own movement; playtests at 100 to 150 ms round trip |
 | C. Persistence | Characters, persistent worlds, corpse runs | `store` package on Postgres, versioned save schema, world save and restore |
 | D. Loot | Item definitions and instances, inventory, weapons and armor, drop tables. Done: weapons as items of the map, each with an attack set, and picking them up, equipping and dropping them ([items](../architecture/backend/items.md)). Open: armor, instances with stats of their own, drop tables, a limit for the inventory | Item, enemy and recipe data in files, not code (done for enemies and weapons). Equipping needs no replies |
 | E. Progression | Experience, levels, skill trees | Stat modifiers computed from gear and skills in one place |
@@ -217,7 +218,7 @@ Ordered so that each builds on the one before.
 | H. World | Several zones, dungeons, more bosses | A world is a set of zones, each zone one room; players move between rooms |
 | I. Fair enemies | Easy, medium and hard enemies, each in a target clear rate | A trained party, self-play with two unequal sides, a champion gate and balance evaluation by clear rate |
 
-Login comes first because the combat playtests are with friends, and the server must not be open to
+Login has to be there before the combat playtests with friends, because the server must not be open to
 everyone by then.
 
 ### Login
