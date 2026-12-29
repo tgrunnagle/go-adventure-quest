@@ -388,7 +388,7 @@ test('every sprite is used: each sheet holds frames or is a backdrop, and the cl
     const clockMs = performance.now();
     const looks = [
         ...['', 'longsword', 'bow'].map(wpn => ({ objectType: 'hero', wpn })),
-        ...['skeleton', 'archer', 'brute', 'marauder'].map(kind => ({ objectType: 'enemy', kind })),
+        ...['skeleton', 'archer', 'brute', 'marauder', 'hunter'].map(kind => ({ objectType: 'enemy', kind })),
     ];
     for (const look of looks) for (const dir of [0, Math.PI / 2, -Math.PI / 2]) for (const sw of ['', 'windup', 'strike', 'recovery']) {
         for (const ms of [0, 100, 200, 2000]) for (const dx of [0, 100]) {

@@ -139,7 +139,7 @@ test('an actor shows the side that it looks to, and has a frame for each', () =>
     assert.deepEqual(shown(180), { pose: 'Side', flip: true });
     assert.deepEqual(shown(90), { pose: 'Down', flip: false });
     assert.deepEqual(shown(-90), { pose: 'Up', flip: false });
-    ['hero', 'heroTint', 'skeleton', 'archer', 'brute', 'bruteLow', 'marauder'].forEach(kind => ACTOR_POSES.forEach(pose => assert.ok(FRAMES[kind + pose], kind + pose)));
+    ['hero', 'heroTint', 'skeleton', 'archer', 'brute', 'bruteLow', 'marauder', 'hunter'].forEach(kind => ACTOR_POSES.forEach(pose => assert.ok(FRAMES[kind + pose], kind + pose)));
 });
 
 test('a weapon is raised before the blow, crosses the arc in it, and rests without one', () => {
@@ -178,12 +178,12 @@ const framesOfActor = (t, actorState, sw = '', sec = 0) => {
 };
 const SIDES = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
 
-// AC3.7 of the marauder
+// AC3.7 of the marauder, AC3.2 of the hunter
 test('AC3.1: each kind of enemy has sprites of its own, and a wind-up that its walk does not show', (t) => {
     const errors = t.mock.method(console, 'error');
     const { enemies } = JSON.parse(readFileSync(new URL('../../backend/pkg/quest/kinds.json', import.meta.url), 'utf8'));
     const kinds = enemies.map(({ kind }) => kind);
-    assert.ok(kinds.includes('marauder'));
+    assert.ok(kinds.includes('marauder') && kinds.includes('hunter'));
     const seen = {};
     for (const [side, dir] of Object.entries(SIDES)) {
         for (const kind of kinds) {
@@ -218,20 +218,23 @@ test('AC3.1: an enemy of an unknown kind, or without one, is drawn as a skeleton
     assert.equal(errors.mock.callCount(), 0);
 });
 
-test('the archer draws its bow where it shoots, and the brute keeps its head down in its charge', (t) => {
+test('the archer and the hunter draw their bows where they shoot, and the brute keeps its head down in its charge', (t) => {
     assert.deepEqual(framesOf(t, { kind: 'archer', sw: 'windup' }), ['archerSide0 0', 'archerBow1 0']);
     assert.deepEqual(framesOf(t, { kind: 'archer', sw: 'windup' }, Constants.ACTOR_BOW_DRAW_SEC), ['archerSide0 0', 'archerBow2 0']);
     assert.deepEqual(framesOf(t, { kind: 'archer', sw: 'recovery' }), ['archerSide0 0', 'archerBow0 0']);
+    assert.deepEqual(framesOf(t, { kind: 'hunter', sw: 'windup' }), ['hunterSide0 0', 'hunterBow1 0']);
+    assert.deepEqual(framesOf(t, { kind: 'hunter', sw: 'windup' }, Constants.ACTOR_BOW_DRAW_SEC), ['hunterSide0 0', 'hunterBow2 0']);
+    assert.deepEqual(framesOf(t, { kind: 'hunter', sw: 'recovery' }), ['hunterSide0 0', 'hunterBow0 0']);
     assert.equal(framesOf(t, { kind: 'brute', sw: 'windup' })[0], 'bruteLowSide0 0');
     assert.equal(framesOf(t, { kind: 'brute', sw: 'strike', dx: 450 })[0], 'bruteLowSide0 0');
     assert.equal(framesOf(t, { kind: 'brute', sw: 'recovery' })[0], 'bruteSide0 0');
 });
 
 test('an attack sounds as its wind-up ends', () => {
-    const { gameObjects } = questWith(enemy('bones', { kind: 'skeleton' }), enemy('bow', { kind: 'archer' }), enemy('bull', { kind: 'brute' }), hero('ann'));
+    const { gameObjects } = questWith(enemy('bones', { kind: 'skeleton' }), enemy('bow', { kind: 'archer' }), enemy('bull', { kind: 'brute' }), enemy('hawk', { kind: 'hunter' }), hero('ann'));
     const sounds = (id, prev, next) => gameObjects[id].changeSounds({ sw: prev }, { sw: next });
-    assert.deepEqual(['bones', 'bow', 'bull', 'ann'].map(id => sounds(id, 'windup', id === 'bull' ? 'strike' : 'recovery')),
-        [['swing'], ['shot'], ['swing'], ['swing']]);
+    assert.deepEqual(['bones', 'bow', 'bull', 'hawk', 'ann'].map(id => sounds(id, 'windup', id === 'bull' ? 'strike' : 'recovery')),
+        [['swing'], ['shot'], ['swing'], ['shot'], ['swing']]);
     assert.deepEqual(sounds('bull', 'strike', 'recovery'), []);
     assert.deepEqual(sounds('bow', 'windup', ''), [], 'not when it dies');
 });

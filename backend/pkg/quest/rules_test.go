@@ -26,7 +26,10 @@ import (
 const tick = 20 * time.Millisecond
 
 // The enemies of the data file
-var Skeleton, Archer, Brute, Marauder = enemyKind("skeleton"), enemyKind("archer"), enemyKind("brute"), enemyKind("marauder")
+var (
+	Skeleton, Archer, Brute = enemyKind("skeleton"), enemyKind("archer"), enemyKind("brute")
+	Marauder, Hunter        = enemyKind("marauder"), enemyKind("hunter")
+)
 
 // The weapons of the data file
 var Sword, Longsword, Bow = defaultWeapon, itemWeapon("longsword"), itemWeapon("bow")
@@ -605,7 +608,7 @@ func TestViewArea_FollowsTheHero(t *testing.T) {
 // AC2.2: every shipped map is closed, and everybody stands on free ground. The Vale is larger than the
 // screen and full of enemies; the arena is one screen, on which one skeleton, archer and brute see the start.
 // AC2.8 of the items: a hero can walk to each of them. AC3.8 of the marauder: nobody sees the start of the
-// Ruins, and a hero can meet each of its enemies alone.
+// Ruins, and a hero can meet each of its enemies alone. AC3.3 of the hunter: it is one of them.
 func TestShippedMaps(t *testing.T) {
 	t.Parallel()
 	shipped, err := maps.Names()
@@ -685,8 +688,8 @@ func TestShippedMaps(t *testing.T) {
 				if sizeX != 800 || sizeY != 600 || screenX != 800 || screenY != 600 {
 					t.Errorf("the map has %dx%d px on a screen of %dx%d, want one screen of 800x600", sizeX, sizeY, screenX, screenY)
 				}
-				if enemies != 3 || kinds["skeleton"] != 1 || kinds["marauder"] != 2 {
-					t.Errorf("%d enemies, %v, want a skeleton and two marauders", enemies, kinds)
+				if enemies != 4 || kinds["skeleton"] != 1 || kinds["marauder"] != 2 || kinds["hunter"] != 1 {
+					t.Errorf("%d enemies, %v, want a skeleton, two marauders and a hunter", enemies, kinds)
 				}
 				start := gameMap.GetRespawnLocations()[0]
 				seen := func(a *Actor, at place) bool {
@@ -942,6 +945,7 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 
 // AC1.7: equal inputs give equal states after every tick, in a game in which every kind of its map attacks.
 // AC2.7 of the marauder: also in one with marauders, which find their way and share out the sides of a hero.
+// AC2.5 of the hunter: and with a hunter, which finds firing places.
 func TestSameInputs_SameGame(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -952,10 +956,11 @@ func TestSameInputs_SameGame(t *testing.T) {
 		// Two skeletons, an archer and a brute
 		{seededFight{mapType: MapVale, nearEnemies: []string{"enemy-30-9", "enemy-12-37", "enemy-84-10", "enemy-74-40"}},
 			[]string{ObjectTypeHero, ObjectTypeEnemy, ObjectTypeCheckpoint, ObjectTypeBolt, ObjectTypeItem}},
-		// The first hero begins where both marauders go after it, and the others apart from it. A marauder
-		// also has to find a way around a wall. All live on, so that the marauders go on for the whole game
-		{seededFight{mapType: MapRuins, starts: []place{{750, 300}, {60, 500}, {200, 560}, {340, 300}}, isDeathless: true},
-			[]string{ObjectTypeHero, ObjectTypeEnemy}},
+		// The first hero begins where both marauders go after it, and the others apart from it, the last one in
+		// sight of the hunter. A marauder also has to find a way around a wall. All live on, so that the
+		// marauders go on for the whole game
+		{seededFight{mapType: MapRuins, starts: []place{{750, 300}, {60, 500}, {340, 300}, {440, 190}}, isDeathless: true},
+			[]string{ObjectTypeHero, ObjectTypeEnemy, ObjectTypeBolt}},
 	} {
 		t.Run(string(tt.mapType), func(t *testing.T) {
 			t.Parallel()
@@ -966,10 +971,13 @@ func TestSameInputs_SameGame(t *testing.T) {
 				return all
 			}
 			first, other := played(1), played(2)
-			foundWay, hasSide, hasRaiders := false, false, false
+			foundWay, hasSide, hasRaiders, foundPosts := false, false, false, make(map[place]bool)
 			tt.play(t, 1, ticks, func(room *testRoom, tick int, states []map[string]interface{}) {
 				for _, a := range room.rules.actors {
-					if a.kind.ScriptOnly {
+					if a.kind.ID == Hunter.ID && a.brain.hasPost {
+						foundPosts[a.brain.post] = true
+					}
+					if a.kind.ID == Marauder.ID {
 						hasRaiders = true
 						foundWay = foundWay || (a.brain.target != nil && len(a.brain.way) > 0)
 						hasSide = hasSide || a.brain.hasSide
@@ -981,6 +989,9 @@ func TestSameInputs_SameGame(t *testing.T) {
 			})
 			if hasRaiders && (!foundWay || !hasSide) {
 				t.Errorf("a marauder finds a way to a hero: %v, two share out its sides: %v, want both", foundWay, hasSide)
+			}
+			if hasRaiders && len(foundPosts) < 2 {
+				t.Errorf("the hunter has the firing places %v, want several", foundPosts)
 			}
 			if reflect.DeepEqual(first[ticks-1], other[ticks-1]) {
 				t.Error("other inputs give the same game: the script does nothing")
@@ -1016,10 +1027,13 @@ func TestSameInputs_SameGame(t *testing.T) {
 }
 
 // BenchmarkTick measures a tick of the rules with four heroes among many enemies, and the slowest tick with
-// 15 marauders that need a way around walls, which there is or is not.
+// 15 marauders that need a way around walls, which there is or is not, and with 15 hunters that look for a
+// firing place, which there is or is not.
 func BenchmarkTick(b *testing.B) {
 	b.Run("15 marauders with a way around", func(b *testing.B) { benchmarkSiege(b, true) })
 	b.Run("15 marauders without a way", func(b *testing.B) { benchmarkSiege(b, false) })
+	b.Run("15 hunters with firing places", func(b *testing.B) { benchmarkSurrounded(b, true) })
+	b.Run("15 hunters without one", func(b *testing.B) { benchmarkSurrounded(b, false) })
 	for _, enemies := range []int{15, 100, 400} {
 		b.Run(fmt.Sprintf("%d enemies", enemies), func(b *testing.B) {
 			rows := with(empty(200, 200), 100, 100, '@')

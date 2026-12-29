@@ -72,7 +72,7 @@ already gets "Connection is already in a room", and stays what it is.
 `ActorActions` works only from the current controller of the room; from any other connection it does nothing.
 All actions of a message are applied in one hold of `simLock`. The server drops, without an answer:
 
-- an ID that is no enemy of the room that takes actions, so also that of a hero or a marauder;
+- an ID that is no enemy of the room that takes actions, so also that of a hero, a marauder or a hunter;
 - the actions of an enemy that has more than 16, or that are no list of actions;
 - an action that the game does not know. The enemy's other actions count.
 

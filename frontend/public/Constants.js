@@ -86,6 +86,7 @@ export class Constants {
     static ARCHER_COLOR = '#7fc4a8';
     static BRUTE_COLOR = '#d98a6c';
     static MARAUDER_COLOR = '#c65b4a';
+    static HUNTER_COLOR = '#9a82d8';
     static BOLT_COLOR = '#c8324a'; // until its sprite loads
 
     // What the player of a hero sees of it, at the bottom left of the canvas

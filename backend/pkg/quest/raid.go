@@ -28,19 +28,12 @@ const (
 // same one, and steps back after each attack. It returns the direction that it walks in.
 func (r *rules) raid(a *Actor, step float64) (float64, float64) {
 	b, now := a.brain, r.room.Clock().Now()
-	sees := b.target != nil && r.sees(a, b.target)
-	if sees {
-		b.seenAt = now
-	}
+	sees := r.watch(a)
 	if a.swing != "" {
 		b.hasAttacked, b.near = true, 0
 		return 0, 0
 	}
-	if r.hasLost(a) || now.Sub(b.seenAt) >= forgetAfter {
-		b.pursue(r.nearestSeen(a))
-		sees = b.target != nil
-		b.seenAt = now
-	}
+	sees = r.keepTarget(a, sees)
 	if b.target == nil {
 		return r.goHome(a)
 	}
@@ -69,6 +62,35 @@ func (r *rules) raid(a *Actor, step float64) (float64, float64) {
 			return 0, 0
 		}
 	}
+	return r.follow(a, sees)
+}
+
+// watch notes and returns whether a script-only enemy sees its target.
+func (r *rules) watch(a *Actor) bool {
+	b := a.brain
+	if b.target == nil || !r.sees(a, b.target) {
+		return false
+	}
+	b.seenAt = r.room.Clock().Now()
+	return true
+}
+
+// keepTarget gives a script-only enemy another target, or none, if it has lost the one it has or not seen it
+// for 3 s. It returns whether the enemy sees its target, given whether it saw the one before.
+func (r *rules) keepTarget(a *Actor, sees bool) bool {
+	b, now := a.brain, r.room.Clock().Now()
+	if !r.hasLost(a) && now.Sub(b.seenAt) < forgetAfter {
+		return sees
+	}
+	b.pursue(r.nearestSeen(a))
+	b.seenAt = now
+	return b.target != nil
+}
+
+// follow returns the direction in which a script-only enemy goes to its target, around walls. One that sees
+// it, but has no way to it, looks at it.
+func (r *rules) follow(a *Actor, sees bool) (float64, float64) {
+	target := a.brain.target
 	x, y := r.goTo(a, place{target.x, target.y}, sees && r.isWayFree(a, a.x, a.y, target, a.kind.RadiusPx))
 	if x == 0 && y == 0 && sees {
 		a.face(target)
@@ -90,10 +112,11 @@ func (r *rules) goHome(a *Actor) (float64, float64) {
 // pursue gives an enemy another target, or none, and ends what a script-only one did about the last one.
 func (b *brain) pursue(target *Actor) {
 	if target != b.target {
-		b.target, b.way, b.hasSide, b.near = target, nil, false, 0
+		b.target, b.way, b.hasSide, b.near, b.hasPost = target, nil, false, 0, false
 	}
 	if target == nil {
 		b.hasAttacked, b.backUntil = false, time.Time{}
+		b.hasShot, b.waitsSince = false, time.Time{}
 	}
 }
 
@@ -140,12 +163,12 @@ func (r *rules) wayRound(a *Actor) (place, bool) {
 	return to, r.hasRoomTo(a, to)
 }
 
-// shareSides gives the script-only enemies that are after the same hero a side of it each, evenly, whenever
-// there are others than in the tick before. One alone has none: it comes straight.
+// shareSides gives the script-only enemies with a sweep that are after the same hero a side of it each,
+// evenly, whenever there are others than in the tick before. One alone has none: it comes straight.
 func (r *rules) shareSides() {
 	groups := make(map[*Actor][]*Actor)
 	for _, a := range r.actors {
-		if a.kind.ScriptOnly && !a.dead && a.brain.target != nil {
+		if a.kind.ScriptOnly && a.kind.Attack.Mechanic == MechanicSweep && !a.dead && a.brain.target != nil {
 			groups[a.brain.target] = append(groups[a.brain.target], a)
 		}
 	}

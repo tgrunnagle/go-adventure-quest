@@ -4,6 +4,8 @@ import (
 	"math"
 	"slices"
 	"time"
+
+	"go-ws-server/pkg/engine/geo"
 )
 
 const (
@@ -36,6 +38,8 @@ type paths struct {
 	columns, rows int
 	// free says for each place of the lattice, row by row, whether an enemy of a radius has room there
 	free map[float64][]bool
+	// walls are the solids of the map, and near those that the running search looks at
+	walls, near []geo.Box
 	// wishes are the searches that enemies ask for in this tick
 	wishes []wish
 
@@ -49,10 +53,11 @@ type paths struct {
 	next    [diagonalCost + 1][]int
 }
 
-// wish is a search that an enemy asks for.
+// wish is a search that an enemy asks for: of the way to a place, or of a firing place.
 type wish struct {
-	by *Actor
-	to place
+	by      *Actor
+	to      place
+	forPost bool
 }
 
 // newPaths prepares the search for the ways of enemies.
@@ -73,6 +78,12 @@ func (r *rules) newPaths(enemies []*Actor) *paths {
 		}
 		p.free[radius] = free
 	}
+	for _, block := range r.room.Map().GetOrderedObjects() {
+		// Each is a rectangle of cells
+		if shape, ok := block.GetBoundingShape().(*geo.Polygon); ok {
+			p.walls = append(p.walls, shape.Bounds())
+		}
+	}
 	return p
 }
 
@@ -89,9 +100,7 @@ func (r *rules) goTo(a *Actor, to place, isFree bool) (float64, float64) {
 		b.way = nil
 		return a.towards(to.x, to.y)
 	}
-	if b.searchedAt.IsZero() || r.room.Clock().Now().Sub(b.searchedAt) >= searchEvery {
-		r.paths.wishes = append(r.paths.wishes, wish{a, to})
-	}
+	r.askFor(wish{by: a, to: to})
 	for len(b.way) > 0 && (a.distanceTo(b.way[0].x, b.way[0].y) <= arrivedPx || (len(b.way) > 1 && r.hasRoomTo(a, b.way[1]))) {
 		b.way = b.way[1:]
 	}
@@ -99,6 +108,19 @@ func (r *rules) goTo(a *Actor, to place, isFree bool) (float64, float64) {
 		return 0, 0
 	}
 	return a.towards(b.way[0].x, b.way[0].y)
+}
+
+// askFor asks for a search, unless the last one of the enemy was less than 250 ms ago or it has asked for
+// another one in this tick.
+func (r *rules) askFor(w wish) {
+	p, searchedAt := r.paths, w.by.brain.searchedAt
+	if !searchedAt.IsZero() && r.room.Clock().Now().Sub(searchedAt) < searchEvery {
+		return
+	}
+	if last := len(p.wishes) - 1; last >= 0 && p.wishes[last].by == w.by {
+		return // The enemies have their turns one after the other
+	}
+	p.wishes = append(p.wishes, w)
 }
 
 // hasRoomTo reports whether an actor can go straight to a place.
@@ -115,22 +137,40 @@ func (r *rules) searchWays() {
 	slices.SortStableFunc(wishes, func(a, b wish) int { return a.by.brain.searchedAt.Compare(b.by.brain.searchedAt) })
 	for _, w := range wishes[:min(len(wishes), searchesPerTick)] {
 		w.by.brain.searchedAt = r.room.Clock().Now()
-		w.by.brain.way = r.findWay(w.by, w.to)
+		if w.forPost {
+			r.findPost(w.by)
+		} else {
+			w.by.brain.way = r.findWay(w.by, w.to)
+		}
 	}
 }
 
 // findWay returns the corners of the shortest way of an enemy to a place, up to searchPx from its home, or
 // nil if there is none. The last one is the place of the lattice nearest to the goal that has it in sight.
 func (r *rules) findWay(a *Actor, to place) []place {
-	p, radius := r.paths, a.kind.RadiusPx
-	start := p.nearest(a, place{a.x, a.y}, func(at place) bool {
-		_, _, free := r.travel(a.x, a.y, radius-grazePx, at.x-a.x, at.y-a.y)
-		return free
-	})
-	goal := p.nearest(a, to, func(at place) bool { return !r.solids.Blocks(at.x, at.y, to.x, to.y) })
-	if start < 0 || goal < 0 || !p.reach(a, start, goal) {
+	start, goal := r.startOf(a), r.goalAt(a, to)
+	if start < 0 || goal < 0 || r.paths.reach(a, start, func(i int) bool { return i == goal }) < 0 {
 		return nil
 	}
+	return r.paths.corners(start, goal, a.kind.RadiusPx)
+}
+
+// startOf returns the index of the place of the lattice where the ways of an enemy begin, or -1.
+func (r *rules) startOf(a *Actor) int {
+	return r.paths.nearest(a, place{a.x, a.y}, func(at place) bool {
+		_, _, free := r.travel(a.x, a.y, a.kind.RadiusPx-grazePx, at.x-a.x, at.y-a.y)
+		return free
+	})
+}
+
+// goalAt returns the index of the place of the lattice where the ways of an enemy to a place end, or -1.
+func (r *rules) goalAt(a *Actor, to place) int {
+	return r.paths.nearest(a, to, func(at place) bool { return !r.solids.Blocks(at.x, at.y, to.x, to.y) })
+}
+
+// corners returns the corners of the way that the last search found from one place of the lattice to another,
+// both included, for an enemy of a radius.
+func (p *paths) corners(start, goal int, radius float64) []place {
 	way := []int{goal}
 	for i := goal; i != start; {
 		i = p.from[i]
@@ -176,12 +216,12 @@ func (b *brain) isInSearch(at place) bool {
 }
 
 // reach goes over the lattice from one place, in the order of the cost to get there, until it comes to
-// another one, and reports whether it does. Then from leads back.
+// one that is a goal, and returns its index, or -1 if there is none. Then from leads back.
 //
 // It does not look at what is between two neighbours. The walls are of cells of 20 px, so the narrowest
 // gaps between them are 20 and 28.3 px wide, and what has room on both sides of one, a step apart, fits
 // through or slides along its corner.
-func (p *paths) reach(a *Actor, start, goal int) bool {
+func (p *paths) reach(a *Actor, start int, isGoal func(i int) bool) int {
 	free := p.free[a.kind.RadiusPx]
 	p.search++
 	for i := range p.next {
@@ -197,8 +237,8 @@ func (p *paths) reach(a *Actor, start, goal int) bool {
 			if p.cost[i] != cost {
 				continue // It was reached for less since
 			}
-			if i == goal {
-				return true
+			if isGoal(i) {
+				return i
 			}
 			empty = 0
 			column, row := i%p.columns, i/p.columns
@@ -218,7 +258,7 @@ func (p *paths) reach(a *Actor, start, goal int) bool {
 			}
 		}
 	}
-	return false
+	return -1
 }
 
 // isLineFree reports whether something of a radius can go straight from one place of the lattice to

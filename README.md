@@ -9,8 +9,8 @@ the game whose code it started from.
 
 - Online multiplayer: create a room and share its code and password, or join as a spectator
 - Switch between playing and spectating during a game, for example to watch your friends play
-- Heroes seen from above who fight skeletons, archers, brutes and marauders together, on a large map to
-  explore or on one-screen maps
+- Heroes seen from above who fight skeletons, archers, brutes, marauders and hunters together, on a large
+  map to explore or on one-screen maps
 - Swords, longswords and bows to find, equip and hand on, and fires to come back to after a death
 - Keyboard and mouse, or Xbox controller
 - Go game server that runs the simulation and sends real-time state over WebSockets
@@ -135,9 +135,9 @@ See [bot2/README.md](bot2/README.md) to install it and train models, and
 You choose one of three maps when you create a game: The Vale, The Arena or The Ruins.
 
 - Fight the enemies together: everyone who harmed one gets the kill. They come back after 45 seconds
-- Skeletons swing at who is in front of them, archers shoot from a distance, and brutes charge in a straight line. Marauders find their way around walls, come at you from several sides and step back after each blow
+- Skeletons swing at who is in front of them, archers shoot from a distance, and brutes charge in a straight line. Marauders find their way around walls, come at you from several sides and step back after each blow. Hunters shoot at where you will be if you walk on, and move to another place after each shot
 - An attack takes a moment to begin, and then goes where the enemy looked. Step aside while it raises its club or axe, draws its bow or lowers its head
-- The Vale is a large map to explore. The Arena is one screen with a skeleton, an archer and a brute, and the Ruins are one with long walls, a skeleton and two marauders
+- The Vale is a large map to explore. The Arena is one screen with a skeleton, an archer and a brute, and the Ruins are one with long walls, a skeleton, two marauders and a hunter
 - You begin with a sword. Longswords, which hit harder, and bows, which shoot, lie in the Vale and the Arena: pick them up, and equip one at a time. Drop a weapon to give it to another player
 - Touch a fire, and you come back there 3 seconds after you die, with all your weapons
 

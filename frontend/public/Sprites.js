@@ -21,7 +21,7 @@ export const SHEETS = {
 export const ACTOR_POSES = ['Down0', 'Down1', 'Up0', 'Up1', 'Side0', 'Side1'];
 const ACTOR_ROWS = ['hero', 'heroTint', 'skeleton', 'archer'];
 const actorRow = (kind, y) => ACTOR_POSES.map((pose, column) => [kind + pose, { sheet: 'quest', x: column * 16, y, w: 16, h: 18 }]);
-const actorFrames = [...ACTOR_ROWS.flatMap((kind, row) => actorRow(kind, row * 18)), ...actorRow('marauder', 156)];
+const actorFrames = [...ACTOR_ROWS.flatMap((kind, row) => actorRow(kind, row * 18)), ...actorRow('marauder', 156), ...actorRow('hunter', 174)];
 // The brute is larger. Its second row has the head down, for its charge
 const BRUTE_ROWS = ['brute', 'bruteLow'];
 const bruteFrames = BRUTE_ROWS.flatMap((kind, row) => ACTOR_POSES.map(
@@ -55,9 +55,12 @@ export const FRAMES = {
     heroBow0: { sheet: 'quest', x: 18, y: 140, w: 10, h: 15 },
     heroBow1: { sheet: 'quest', x: 28, y: 140, w: 10, h: 15 },
     heroBow2: { sheet: 'quest', x: 38, y: 140, w: 10, h: 15 },
-    // Of the marauder, in the last row of the sheet, beside it
+    // Of the marauder and of the hunter, each beside its row
     axe: { sheet: 'quest', x: 96, y: 156, w: 15, h: 9 },
     reticle: { sheet: 'quest', x: 112, y: 156, w: 15, h: 15 },
+    hunterBow0: { sheet: 'quest', x: 96, y: 174, w: 10, h: 15 },
+    hunterBow1: { sheet: 'quest', x: 106, y: 174, w: 10, h: 15 },
+    hunterBow2: { sheet: 'quest', x: 116, y: 174, w: 10, h: 15 },
     // The fire of a checkpoint: out, and lit in two frames
     fireOut: { sheet: 'quest', x: 32, y: 72, w: 14, h: 16 },
     fireLit0: { sheet: 'quest', x: 46, y: 72, w: 14, h: 16 },

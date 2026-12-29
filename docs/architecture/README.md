@@ -22,7 +22,7 @@ settings and bots, and can be a training room that runs faster than real time or
 advances only when the trainer steps it. The engine runs the rooms, and the rules are those of the game
 behind it: the quest, a top-down co-op game on a map larger than the
 screen or on a one-screen map. Most of its enemies follow a simple script or a model; a script-only enemy
-follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `paths.go`).
+follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `stalk.go`, `paths.go`).
 
 - [Backend overview and directory tree](backend/overview.md): summary, tech stack, source tree,
   extension points
@@ -32,7 +32,7 @@ follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `
   the event system, object management
 - [Settings and the game master](backend/game-master.md)
 - [The quest](backend/quest.md): the top-down co-op game: heroes, enemies, attacks, bolts, checkpoints,
-  and the scripts of the enemies, one of which finds its way around walls
+  and the scripts of the enemies, two of which find their way around walls
 - [Items of the quest](backend/items.md): weapons and attack sets, items on the ground and held, picking
   up, equipping and dropping
 - [Control of enemies in live games](backend/enemy-control.md): the Bot Service's enemy controller, its token
@@ -107,7 +107,7 @@ module's `initGame()`.
 | Change how actors move among walls | [backend/physics.md](backend/physics.md#movement-seen-from-above) | `backend/pkg/engine/movement/slide.go`, `backend/pkg/engine/grid/grid.go` |
 | Change the quest: heroes, enemies, attacks, checkpoints | [backend/quest.md](backend/quest.md) | `backend/pkg/quest/rules.go`, `actor.go`, `bolt.go`, `brain.go` |
 | Change the numbers of the quest, or add a kind of enemy | [backend/quest.md](backend/quest.md#actors) | `backend/pkg/quest/kinds.json`, `kinds.go`, and its copy `bot2/src/bot/game/quest/kinds.json` |
-| Change how the marauder fights, or how a script-only enemy finds its way | [backend/quest.md](backend/quest.md#script-only-enemies) | `backend/pkg/quest/raid.go`, `paths.go` |
+| Change how the marauder or the hunter fights, or how a script-only enemy finds its way | [backend/quest.md](backend/quest.md#script-only-enemies) | `backend/pkg/quest/raid.go`, `stalk.go`, `paths.go` |
 | Change how the Bot Service controls enemies in live games | [backend/enemy-control.md](backend/enemy-control.md), [bot/enemy-service.md](bot/enemy-service.md) | `backend/pkg/engine/server/enemy_control.go`, `bot2/src/bot/service/enemy_controller.py` |
 | Change which model plays a kind of enemy in live games | [bot/enemy-service.md](bot/enemy-service.md) | `bot2/src/bot/service/enemy_assignment.py` |
 | Change the weapons of heroes, or what they do with items | [backend/items.md](backend/items.md), [frontend/react-app.md](frontend/react-app.md#inventory-window) | `backend/pkg/quest/items.json`, `weapons.go`, `item.go`, and its copy `bot2/src/bot/game/quest/items.json`; `frontend/public/Weapons.js` |
@@ -148,7 +148,7 @@ Each term links to the section that defines it.
   ([actors](backend/quest.md#actors)).
 - **Attack mechanic**: how the blow of an attack reaches others: a sweep, a shot or a charge
   ([attack mechanics](backend/quest.md#attack-mechanics)).
-- **Bolt**: what an archer or a hero with a bow shoots in the quest ([attack mechanics](backend/quest.md#attack-mechanics)).
+- **Bolt**: what an archer, a hunter or a hero with a bow shoots in the quest ([attack mechanics](backend/quest.md#attack-mechanics)).
 - **Item**: something of the quest that lies on the ground or that one hero holds; for now each is a
   weapon ([items](backend/items.md#items)).
 - **Weapon**: what a hero fights with: the sword, or an item that it has equipped. It has a damage and an
@@ -161,7 +161,11 @@ Each term links to the section that defines it.
   enemy controller, while it is **engaged**, which means that it has a target
   ([controlled enemies](backend/quest.md#controlled-enemies)).
 - **Script-only enemy**: an enemy of a kind that no inputs can control, with a script of its own that finds
-  its way around walls; for now the marauder ([script-only enemies](backend/quest.md#script-only-enemies)).
+  its way around walls: the marauder or the hunter ([script-only enemies](backend/quest.md#script-only-enemies)).
+- **Hunter**: the script-only kind with a shot, which aims where a hero will be and moves between its shots
+  ([the hunter](backend/quest.md#the-hunter)).
+- **Firing place**: ground from which a hunter can hit its hero, neither too near nor too far away and not where
+  it last shot ([the hunter](backend/quest.md#the-hunter)).
 - **Enemy controller**: the connection of the Bot Service that sends the inputs of the enemies of one live
   room ([control of enemies](backend/enemy-control.md)).
 - **Control token**: what the server gives the Bot Service to become the enemy controller of a room, once

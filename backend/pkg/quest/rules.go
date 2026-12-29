@@ -35,8 +35,8 @@ type rules struct {
 	enemyDeaths int
 	// items are those of the map, on the ground or held
 	items []*Item
-	// paths finds the ways of script-only enemies, and is nil in a room without one. raiders are those that
-	// are after each hero
+	// paths finds the ways of script-only enemies, and is nil in a room without one. raiders are those with a
+	// sweep that are after each hero
 	paths   *paths
 	raiders map[*Actor][]*Actor
 }

@@ -242,6 +242,12 @@ const ENEMY_LOOKS = new Map([
         attackSound: 'swing',
         weaponPose: (swing, sec) => ({ frame: 'axe', angle: weaponAngle(swing, sec) }),
     }],
+    ['hunter', {
+        sprite: 'hunter',
+        color: Constants.HUNTER_COLOR,
+        attackSound: 'shot',
+        weaponPose: bowPose(['hunterBow0', 'hunterBow1', 'hunterBow2'], Constants.ACTOR_BOW_DRAW_SEC),
+    }],
 ]);
 
 export class EnemyGameObject extends ActorGameObject {

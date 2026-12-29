@@ -45,6 +45,9 @@ const ARCHER = { o: '#26303a', h: '#3f6b5c', H: '#2c4d44', f: '#d9d1bb', e: '#f0
 // Somebody in a dark hood with a red scarf
 const MARAUDER = { o: '#241c22', h: '#3b3038', H: '#a8322f', f: '#d9a27c', e: '#fff3c2', t: '#6b4632', T: '#4c3024', a: '#d9a27c', b: '#33272c' };
 
+// Somebody in a violet hood
+const HUNTER = { o: '#1f1a33', h: '#6b4fa0', H: '#4a3575', f: '#e8b48c', e: '#7ff0ff', t: '#8c7a4a', T: '#665733', a: '#e8b48c', b: '#3b3324' };
+
 const SWORD = ['..o...........', 'aao...........', 'aaosssssssssS.', 'aaoSSSSSSSSS..', '..o...........'];
 const SWORD_COLORS = { a: '#7a4a2b', o: '#e0b040', s: '#f2f6fa', S: '#a9b6c6' };
 const LONGSWORD = ['...o..............', '...o..............', 'aaaosssssssssssssS', '...oSSSSSSSSSSSSS.', '...o..............'];
@@ -80,7 +83,8 @@ const bottom = 4 * FRAME_HEIGHT;
 const bruteTop = bottom + 16;
 const heroTop = bruteTop + 2 * BRUTE_HEIGHT;
 const marauderTop = heroTop + 16;
-const sheet = new Picture(6 * BRUTE_WIDTH, marauderTop + FRAME_HEIGHT);
+const hunterTop = marauderTop + FRAME_HEIGHT;
+const sheet = new Picture(6 * BRUTE_WIDTH, hunterTop + FRAME_HEIGHT);
 
 function stamp(x, y, rows, colors) {
     rows.forEach((row) => { if (/[^\x20-\x7e]/.test(row)) throw new Error(`not ASCII: ${row}`); });
@@ -94,6 +98,7 @@ function stamp(x, y, rows, colors) {
             stamp((i * 2 + step) * FRAME_WIDTH, kind * FRAME_HEIGHT, rows, colors);
         });
         stamp((i * 2 + step) * FRAME_WIDTH, marauderTop, rows, MARAUDER);
+        stamp((i * 2 + step) * FRAME_WIDTH, hunterTop, rows, HUNTER);
     });
 });
 
@@ -120,9 +125,10 @@ const bow = (left, y, light, dark) => [0, 2, 4].forEach((pull, i) => {
         sheet.set(x + 9, y + 7, '#c8324a');
     }
 });
-// Of the archer, and of a hero
+// Of the archer, of a hero, and of the hunter
 bow(74, bottom, '#8a5530', '#5e3820');
 bow(18, heroTop, '#d9a441', '#8f5f24');
+bow(6 * FRAME_WIDTH, hunterTop, '#7d6bd6', '#3d2f7a');
 stamp(0, heroTop, LONGSWORD, LONGSWORD_COLORS);
 stamp(104, bottom, MAUL, MAUL_COLORS);
 stamp(120, bottom, BOLT, BOLT_COLORS);
@@ -195,7 +201,7 @@ function drawBrute(left, top, pose, step, isLow) {
 ['Down', 'Up', 'Side'].forEach((pose, i) => [0, 1].forEach((step) => [false, true].forEach((isLow) => {
     drawBrute((i * 2 + step) * BRUTE_WIDTH, bruteTop + (isLow ? BRUTE_HEIGHT : 0), pose, step, isLow);
 })));
-// In the last row, beside the axe of the marauder
+// In the row of the marauder, beside its axe
 stamp(112, marauderTop, RETICLE, RETICLE_COLORS);
 
 sheet.save(path.join(__dirname, '../public/sprites/quest.png'));

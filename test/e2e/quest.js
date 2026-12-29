@@ -55,6 +55,27 @@ export async function noteEnemies(page, key) {
   return () => page.evaluate((key) => [...window.notedEnemies[key]], key);
 }
 
+// Notes in the page, each frame from now on, each wind-up of an enemy as it begins: where the enemy is, and
+// the health of a hero. Returns a function that reads them
+export async function noteWindups(page, id, name) {
+  await page.evaluate(([id, name]) => {
+    window.notedWindups = [];
+    let last = '';
+    const look = () => {
+      const states = Object.values(window.gameInstance?.gameStateManager.gameObjects ?? {}).map(({ serverState }) => serverState);
+      const enemy = states.find(state => state.id === id);
+      const swing = enemy?.sw ?? '';
+      if (swing === 'windup' && last !== 'windup') {
+        window.notedWindups.push({ x: enemy.x, y: enemy.y, heroHealth: states.find(state => state.name === name)?.h });
+      }
+      last = swing;
+      requestAnimationFrame(look);
+    };
+    look();
+  }, [id, name]);
+  return () => page.evaluate(() => window.notedWindups);
+}
+
 // Holds the keys that lead the hero to a place, and no other direction
 export async function headFor(page, hero, place) {
   const [x, y] = [place.x - hero.x, place.y - hero.y];

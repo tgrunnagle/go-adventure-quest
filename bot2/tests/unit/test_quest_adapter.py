@@ -137,12 +137,15 @@ class TestKinds:
             check_enemy_kinds(["brute", "brute"])
 
     def test_script_only_kind_cannot_learn(self) -> None:
-        """AC1.3 of issue #49: by default everything but the marauder learns, and a config
-        that names it is refused."""
+        """AC1.3 of issue #49: by default everything but the marauder and the hunter learns,
+        and a config that names one is refused."""
         assert ENEMY_KINDS["marauder"].script_only
+        assert ENEMY_KINDS["hunter"].script_only
         assert Quest().enemy_kinds == ("skeleton", "archer", "brute")
         with pytest.raises(ValueError, match="'marauder' only follows a script"):
             OrchestratorConfig(game="quest", enemy_kinds=["skeleton", "marauder"])
+        with pytest.raises(ValueError, match="'hunter' only follows a script"):
+            OrchestratorConfig(game="quest", enemy_kinds=["hunter"])
 
     def test_learner_beside_a_script_only_kind(self) -> None:
         """A marauder is never drawn as the learner, and a learner sees it."""
