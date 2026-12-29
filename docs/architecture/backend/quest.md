@@ -12,11 +12,10 @@
 ## Overview
 
 Heroes, seen from above, explore a map and fight its enemies together. A room plays the quest when it is
-created on one of its [maps](maps.md#maps): `vale`, larger than the screen, with 7 skeletons, 4 archers
-and 4 brutes, `arena`, one screen with one of each of these, or `ruins`, one screen with a skeleton, two
-marauders and a hunter between long walls. `main.go` adds the game beside the
-archery with `server.WithGame()`. The Bot Service adds no bot players to it (`BotPlayers()` is false), but
-can [control its enemies](enemy-control.md).
+created on one of its [maps](maps.md#maps): `vale`, larger than the screen, with 7 skeletons, 4 archers and 4
+brutes, `arena`, one screen with one of each of these, or `ruins`, one screen with a skeleton, two marauders
+and a hunter between long walls. `main.go` adds the game beside the archery with `server.WithGame()`. The Bot
+Service adds no bot players to it (`BotPlayers()` is false), but can [control its enemies](enemy-control.md).
 What a hero fights with, and picks up on the map, is in [Items of the quest](items.md).
 
 | File | Has |
@@ -105,11 +104,12 @@ The `Mechanic` of an attack is how its blow reaches others. None harms the attac
   500 ms, so 225 px. It goes through everybody, is not pushed aside, does not slide along walls, and
   hits everyone in its way once. The first wall ends it, and the recovery begins.
 
-**Bolt.** A `Bolt` is an object of the room. That of the archer and the hunter has a radius of 5 px and flies at 320 px/s for
-400 px, and that of a [bow](items.md#weapons-and-attack-sets) at 420 px/s for 360 px. It hits the first actor of the other faction that it touches and ends there, at a wall or at its
-range (`fly()`). It passes through its own faction and the dead. It keeps the attack that it was shot
-with, whether its shooter changes its weapon, dies or leaves, and a shooter that is still in the room gets
-the hit and the kill. Its ID is `bolt-<n>`, counted from the last reset.
+**Bolt.** A `Bolt` is an object of the room. That of the archer and the hunter has a radius of 5 px and flies
+at 320 px/s for 400 px, and that of a [bow](items.md#weapons-and-attack-sets) at 420 px/s for 360 px. It hits
+the first actor of the other faction that it touches and ends there, at a wall or at its range (`fly()`). It
+passes through its own faction and the dead. It keeps the attack that it was shot with, whether its shooter
+changes its weapon, dies or leaves, and a shooter that is still in the room gets the hit and the kill. Its ID
+is `bolt-<n>`, counted from the last reset.
 
 What a charge or a bolt touches at its start but moves away from is not in its way (`touchesAt()`).
 
@@ -140,10 +140,10 @@ its way home can hold it.
 ## Script-only enemies
 
 No inputs control an enemy of a kind with `scriptOnly` in `kinds.json`: `Controls()` is false for it, so a
-[training step](training-step.md) refuses it as an unknown actor, the [enemy
-controller](enemy-control.md) cannot move it and its `ctl` is never true. The mechanic of its attack chooses
-its script, from `scripts` in brain.go: `raid()` for a sweep, that of the **marauder**, and `stalk()` for a shot, that of
-the [**hunter**](#the-hunter). There is none for a charge.
+[training step](training-step.md) refuses it as an unknown actor, the [enemy controller](enemy-control.md)
+cannot move it and its `ctl` is never true. The mechanic of its attack chooses its script, from `scripts` in
+brain.go: `raid()` for a sweep, that of the **marauder**, and `stalk()` for a shot, that of the
+[**hunter**](#the-hunter). There is none for a charge.
 
 In an attack both only note whether the enemy still sees its target (`watch()`). They share how it chooses and
 follows one:
@@ -159,9 +159,9 @@ Death and a reset end all that it does about a hero (`pursue()`).
 ### The marauder
 
 - **Attack.** From as near as a skeleton, 12 px inside its reach: 44 px from middle to middle.
-- **Sides.** The marauders that are after the same hero share out the sides around it, evenly (`shareSides()`, anew
-  whenever others are after it). They keep their order around the hero, and one of them the side where it is
-  (`spreadOut()`). One that sees the hero goes around it at 90 px (`roundPx`) and attacks once it is within
+- **Sides.** The marauders that are after the same hero share out the sides around it, evenly (`shareSides()`,
+  anew whenever others are after it). They keep their order around the hero, and one of them the side where it
+  is (`spreadOut()`). One that sees the hero goes around it at 90 px (`roundPx`) and attacks once it is within
   30° (`strikeWithinRad`) of its side. It attacks from any side when it has been within 100 px (`nearPx`) for
   3.5 s (`patience`) since its last attack, or when a wall is at its side or on the way there (`wayRound()`).
   One alone comes straight.
@@ -178,10 +178,10 @@ Death and a reset end all that it does about a hero (`pursue()`).
 - **Range.** If the bolt would meet the hero beyond its 400 px, the hunter does not shoot but follows the hero.
 - **Firing place.** Ground from 140 px (`keepAwayPx`) to 240 px (`startPx`) from the hero, at least 60 px
   (`movePx`) from where the hunter last shot, with a free way for its bolt, 4% wider than the bolt as for an
-  archer (`isFiringPlace()`). The hunter shoots as soon as it stands on one. Otherwise it goes to the one with the
-  shortest way (`findPost()`), of two equally near the one that the search comes to first. It keeps that one
-  while it is still a firing place, and then goes on to it until a search has found another one, unless the hero
-  is more than 240 px away. Without one it goes to the hero.
+  archer (`isFiringPlace()`). The hunter shoots as soon as it stands on one. Otherwise it goes to the one with
+  the shortest way (`findPost()`), of two equally near the one that the search comes to first. It keeps that
+  one while it is still a firing place, and then goes on to it until a search has found another one, unless
+  the hero is more than 240 px away. Without one it goes to the hero.
 - **Hurry.** When it has had a target for 2.5 s (`hurryAfter`) without a shot, counted from the end of its last
   recovery if there was one, it shoots from where it is, as soon as its bolt has a free way. So a hero cannot
   keep it running.

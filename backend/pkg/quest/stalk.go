@@ -44,30 +44,27 @@ func (r *rules) stalk(a *Actor, step float64) (float64, float64) {
 		here = b.post
 	}
 	if sees && (now.Sub(b.waitsSince) >= hurryAfter || a.isFiringPlace(here, target, walls)) {
-		aim, inRange := r.lead(a, target)
+		began, inRange := r.shoot(a, here)
+		if began {
+			return 0, 0
+		}
 		if !inRange {
 			b.hasPost = false
 			return r.follow(a, sees)
-		}
-		if !a.hasShotAt(here, aim, target.kind.RadiusPx, walls) {
-			aim = place{target.x, target.y}
-		}
-		if a.hasShotAt(here, aim, target.kind.RadiusPx, walls) {
-			a.dir = math.Atan2(aim.y-a.y, aim.x-a.x)
-			a.pressAttack()
-			return 0, 0
 		}
 	}
 
 	if !b.hasPost || !a.isFiringPlace(b.post, target, walls) {
 		r.askFor(wish{by: a, forPost: true})
 		if a.distanceTo(target.x, target.y) > a.kind.Attack.StartPx {
-			b.hasPost = false // Any other one is nearer to the target
+			// The target is out of shooting range, so any new firing place is closer to it: follow it until
+			// the search answers
+			b.hasPost = false
 		}
 	}
 	if b.hasPost {
-		// Also to one that is none any more, until a search finds another one or that there is none: the
-		// target is too near to go towards it
+		// It keeps going to a place that is no firing place any more, until the next search replaces or drops
+		// it: the target is too near to walk towards
 		x, y := r.goToPost(a, step)
 		if x == 0 && y == 0 && sees {
 			a.face(target)
@@ -79,6 +76,26 @@ func (r *rules) stalk(a *Actor, step float64) (float64, float64) {
 		return 0, 0
 	}
 	return r.follow(a, sees)
+}
+
+// shoot begins an attack of an enemy from the place where it is, at where its target will be, or at the target
+// itself if a wall is in the way there. It does not if the bolt would end before the target, which inRange
+// reports, or if a wall is in the way of both.
+func (r *rules) shoot(a *Actor, here place) (began, inRange bool) {
+	target, walls := a.brain.target, r.paths.walls
+	aim, inRange := r.lead(a, target)
+	if !inRange {
+		return false, false
+	}
+	if !a.hasClearShot(here, aim, target.kind.RadiusPx, walls) {
+		aim = place{target.x, target.y}
+		if !a.hasClearShot(here, aim, target.kind.RadiusPx, walls) {
+			return false, true
+		}
+	}
+	a.dir = math.Atan2(aim.y-a.y, aim.x-a.x)
+	a.pressAttack()
+	return true, true
 }
 
 // goToPost returns the direction in which an enemy goes to its firing place, or 0 if it is there. It is
@@ -134,12 +151,13 @@ func (a *Actor) isFiringPlace(at place, target *Actor, walls []geo.Box) bool {
 	if b.hasShot && math.Hypot(b.shotFrom.x-at.x, b.shotFrom.y-at.y) < movePx {
 		return false
 	}
-	return a.hasShotAt(at, place{target.x, target.y}, target.kind.RadiusPx, walls)
+	return a.hasClearShot(at, place{target.x, target.y}, target.kind.RadiusPx, walls)
 }
 
-// hasShotAt reports whether a bolt of an enemy at one place has a free way until it touches something of a
-// radius at another one.
-func (a *Actor) hasShotAt(from, to place, radius float64, walls []geo.Box) bool {
+// hasClearShot reports whether a bolt of an enemy at one place has a free way until it touches something of a
+// radius at another one. It goes over a list of walls, and not along the way as isWayFree does, since a search
+// for a firing place asks it for so many places that this would take several times as long.
+func (a *Actor) hasClearShot(from, to place, radius float64, walls []geo.Box) bool {
 	boltPx := a.kind.Attack.BoltRadiusPx * boltRoom
 	distance := max(0, math.Hypot(to.x-from.x, to.y-from.y)-boltPx-radius)
 	wayX, wayY := unit(to.x-from.x, to.y-from.y)

@@ -349,6 +349,19 @@ func TestPath_SearchesAreRare(t *testing.T) {
 	}
 }
 
+// An enemy that asks for a firing place and then for a way in the same tick gets one search, the first.
+func TestPath_AsksTwice_SearchesOnce(t *testing.T) {
+	t.Parallel()
+	room, hunter, hero := hunted(t, empty(60, 50), place{600, 500}, place{690, 500}, "")
+	hunter.brain.pursue(hero)
+	hunter.brain.searchedAt = time.Time{}
+	room.rules.askFor(wish{by: hunter, forPost: true})
+	room.rules.askFor(wish{by: hunter, to: place{hero.x, hero.y}})
+	if wishes := room.rules.paths.wishes; len(wishes) != 1 || wishes[0].by != hunter || !wishes[0].forPost {
+		t.Errorf("it has the wishes %+v, want only that for a firing place", wishes)
+	}
+}
+
 // With more marauders than there are searches for, everyone still gets a turn.
 func TestPath_ManyAsk_LongestWaitFirst(t *testing.T) {
 	t.Parallel()

@@ -65,14 +65,15 @@ The [quest](quest.md) ships three maps, all drawn with the theme `vale`:
   and a skeleton, an archer and a brute, all of which see the start.
 - `ruins`, of 40×30 cells: a skeleton and two marauders, each in a corner of its own between walls of 200 px
   or more with open ground around both ends, and a hunter at the top, right of the middle, beside a marauder.
-  A wall below the two hides each from a hero that comes to the other one. No enemy sees the start, and a hero can meet each of them
-  alone. The wall beside the start has a foot, in whose corner a hero is out of sight. The map has no items
-  and no checkpoints.
+  A wall below the two hides each from a hero that comes to the other one. No enemy sees the start, and a hero
+  can meet each of them alone. The wall beside the start has a foot, in whose corner a hero is out of sight.
+  The map has no items and no checkpoints.
 
-Their layouts also have `C`, a checkpoint, and the homes of enemies: `E` for a skeleton, `A` for an
-archer, `R` for a brute, `M` for a marauder and `H` for a hunter, the `cell` of each kind in `kinds.json`. [Items](items.md) lie at `L`, a
-longsword, and `W`, a bow, the `cell` of each weapon in `items.json`. `TestShippedMaps` checks that each
-map is closed, that everybody in it stands on free ground, and that a hero can walk to every item.
+Their layouts also have `C`, a checkpoint, and the homes of enemies: `E` for a skeleton, `A` for an archer,
+`R` for a brute, `M` for a marauder and `H` for a hunter, the `cell` of each kind in `kinds.json`.
+[Items](items.md) lie at `L`, a longsword, and `W`, a bow, the `cell` of each weapon in `items.json`.
+`TestShippedMaps` checks that each map is closed, that everybody in it stands on free ground, and that a hero
+can walk to every item.
 
 The `theme` of the metadata names the art the game client draws the map with, a key of `ROOM_THEMES`
 in [RoomThemes.js](../../../frontend/public/RoomThemes.js) (see

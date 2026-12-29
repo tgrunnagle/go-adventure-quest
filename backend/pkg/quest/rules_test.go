@@ -864,8 +864,8 @@ func TestSameInputs_SameGame(t *testing.T) {
 		{seededFight{mapType: MapVale, nearEnemies: []string{"enemy-30-9", "enemy-12-37", "enemy-84-10", "enemy-74-40"}},
 			[]string{ObjectTypeHero, ObjectTypeEnemy, ObjectTypeCheckpoint, ObjectTypeBolt, ObjectTypeItem}},
 		// The first hero begins where both marauders go after it, and the others apart from it, the last one in
-		// sight of the hunter. A marauder
-		// also has to find a way around a wall. All live on, so that the marauders go on for the whole game
+		// sight of the hunter. A marauder also has to find a way around a wall. All live on, so that the
+		// marauders go on for the whole game
 		{seededFight{mapType: MapRuins, starts: []place{{750, 300}, {60, 500}, {340, 300}, {440, 190}}, isDeathless: true},
 			[]string{ObjectTypeHero, ObjectTypeEnemy, ObjectTypeBolt}},
 	} {

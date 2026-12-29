@@ -3,10 +3,10 @@ import {
   createQuest, enemyOf, headFor, heldObjects, heroOf, letGo, noteEnemies, noteWindups, strike, STRIKE_FROM_PX, walkTo,
 } from './quest.js';
 
-// The marauder and the hunter, which only ever follow their scripts, on the map that has them: one screen with long walls, where
-// the start is at the bottom left, the skeleton behind a wall above it, and a marauder at the bottom right,
-// behind a wall with a foot to the left, 60 px above the lower edge. The hunter is at the top, right of the
-// middle, over a wall that begins at x = 480
+// The marauder and the hunter, which only ever follow their scripts, on the map that has them: one screen
+// with long walls, where the start is at the bottom left, the skeleton behind a wall above it, and a marauder
+// at the bottom right, behind a wall with a foot to the left, 60 px above the lower edge. The hunter is at
+// the top, right of the middle, over a wall that begins at x = 480
 const RUINS_MAP = 'ruins';
 const SKELETON = 'enemy-6-6';
 const MARAUDER = 'enemy-33-23';

@@ -259,9 +259,12 @@ func TestHunter_Cornered_GetsOut(t *testing.T) {
 	for _, degrees := range []float64{0, 20, 45, 70, 90} {
 		x, y := math.Cos(degrees*math.Pi/180), math.Sin(degrees*math.Pi/180)
 		room, hunter, hero := hunted(t, rows, place{corner, corner}, place{corner + 80*x, corner + 80*y}, "")
-		for hunter.swing == "" {
+		for took := time.Duration(0); hunter.swing == "" && took < 5*time.Second; took += tick {
 			room.run(tick)
 			room.checkFree(hunter)
+		}
+		if hunter.swing == "" {
+			t.Fatalf("hero at %v degrees: it does not shoot", degrees)
 		}
 		if distance := hunter.distanceTo(hero.x, hero.y); distance < 140-1e-6 {
 			t.Errorf("hero at %v degrees: the next shot is from %v px, want 140 or more", degrees, distance)
@@ -315,6 +318,11 @@ func TestHunter_WallInItsWay_FindsAPlace(t *testing.T) {
 			}
 			if shot == 0 && hunter.distanceTo(tt.home.x, tt.home.y) < 1 {
 				t.Errorf("%s: it shoots from where the wall is in the way", tt.name)
+			}
+			// The first shots can be from firing places that it comes to on its way. This one is from right where
+			// it goes to: a few pixels off, a wall could be in the way of its bolt
+			if off := hunter.distanceTo(hunter.brain.post.x, hunter.brain.post.y); shot == 2 && off > therePx {
+				t.Errorf("%s: it shoots from %v px beside its firing place", tt.name, off)
 			}
 			events := append(room.untilSwing(hunter, SwingRecovery), room.untilSwing(hunter, "")...)
 			if len(hitsBy(events, hunter)) != 1 {
@@ -374,6 +382,38 @@ func TestHunter_NoFiringPlace_ComesToTheHero(t *testing.T) {
 	}
 	if room.run(200 * time.Millisecond); hunter.swing != SwingWindup {
 		t.Errorf("after 2.6 s it is in %q, want its wind-up", hunter.swing)
+	}
+}
+
+// Without a firing place it also finds its way around a wall to the hero.
+func TestHunter_NoFiringPlaceBehindAWall_FindsItsWay(t *testing.T) {
+	t.Parallel()
+	// A closed room of 120 by 120 px, too small to be 140 px away anywhere, with a wall from the top to 40 px
+	// above the bottom between the two
+	rows := empty(60, 40)
+	for x := 20; x <= 27; x++ {
+		for y := 18; y <= 25; y++ {
+			if x == 20 || x == 27 || y == 18 || y == 25 || (x == 23 && y < 23) {
+				rows = with(rows, x, y, 'B')
+			}
+		}
+	}
+	const wallEndsX = 480
+	room, hunter, hero := hunted(t, rows, place{440, 394}, place{510, 394}, "")
+	if room.rules.sees(hunter, hero) {
+		t.Fatal("it sees the hero")
+	}
+	hunter.brain.pursue(hero)
+	hunter.brain.seenAt = room.clock.Now()
+	for took := time.Duration(0); hunter.x < wallEndsX+hunter.kind.RadiusPx; took += tick {
+		if took > 2*time.Second {
+			t.Fatalf("after %v it is at (%v, %v), want on the hero's side of the wall", took, hunter.x, hunter.y)
+		}
+		room.run(tick)
+		room.checkFree(hunter)
+		if hunter.brain.hasPost {
+			t.Fatalf("it has the firing place %v", hunter.brain.post)
+		}
 	}
 }
 
