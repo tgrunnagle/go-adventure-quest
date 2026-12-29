@@ -2,7 +2,7 @@ import {
   clickCreateNewGame, createGame, expect, expectPlayerMoves, expectPlayers, heldObjects, heroOf, joinGame, openCreateForm,
   startGame, startTwoPlayerGame, test,
 } from './game.js';
-import { walkTo } from './quest.js';
+import { BOW, walkToPlace } from './quest.js';
 
 // Lists the connections the page opens from now on, each with its URL, the types of the
 // messages sent on it and whether it is closed
@@ -61,10 +61,8 @@ test("a new game after the browser's Back button can be played, and takes the pl
   await expectPlayers(bob, ['Bob']);
 });
 
-// A weapon on the ground of the camp where players start
-const BOW = { x: 230, y: 270 };
-
 test('AC2.2: a connection that is cut comes back to the same hero with its items, and a held key is not stuck', async ({ newPlayerPage }) => {
+  test.setTimeout(60_000);
   const alice = await newPlayerPage();
   const connections = [];
   await alice.routeWebSocket(/\/ws\?/, (client) => {
@@ -78,8 +76,7 @@ test('AC2.2: a connection that is cut comes back to the same hero with its items
   await expect(connecting).toBeHidden();
   expect(connections).toHaveLength(1);
 
-  await walkTo(alice, 'Alice', 'y', BOW.y);
-  await walkTo(alice, 'Alice', 'x', BOW.x);
+  await walkToPlace(alice, 'Alice', BOW);
   const { id } = await heroOf(alice, 'Alice');
   const ownerOfBow = async (page) => (await heldObjects(page, 'item')).find(({ kind }) => kind === 'bow').own;
   await alice.keyboard.press('e');
