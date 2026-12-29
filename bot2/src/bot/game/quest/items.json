@@ -12,8 +12,8 @@
   },
   "defaultWeapon": "sword",
   "weapons": [
-    {"weapon": "sword", "name": "Sword", "damage": 25, "attackSet": "melee"},
-    {"weapon": "longsword", "name": "Longsword", "cell": "L", "damage": 35, "attackSet": "melee"},
-    {"weapon": "bow", "name": "Bow", "cell": "W", "damage": 15, "attackSet": "ranged"}
+    {"weapon": "sword", "name": "Sword", "damage": 25, "attackSet": "melee", "stamina": 15},
+    {"weapon": "longsword", "name": "Longsword", "cell": "L", "damage": 35, "attackSet": "melee", "stamina": 20},
+    {"weapon": "bow", "name": "Bow", "cell": "W", "damage": 15, "attackSet": "ranged", "stamina": 12}
   ]
 }

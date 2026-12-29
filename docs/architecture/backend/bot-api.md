@@ -109,7 +109,8 @@ For ML bot integration via HTTP POST to `/api/rooms/{id}/players/{pid}/action`:
 A `key` is `W` (up), `A` (left), `S` (down), `D` (right) or `SPACE` (attack), in any case; any
 other is rejected with 400. A `click` has `button` 0 (left) and attacks towards its place; another button is
 rejected too. [Actors](quest.md#actors) says what each does, and `pickup`, `equip` and `drop` are the
-[actions with items](items.md#actions). A `direction` is the aim in radians, as `direction`; the WebSocket's
+[actions with items](items.md#actions), and `dodge` is the [roll](defence.md#the-action-dodge), towards its
+`direction`. A `direction` is the aim in radians, as `direction`; the WebSocket's
 `ClientState` names the same value `dir` (see [WebSocket protocol](websocket.md#websocket-protocol)).
 
 The token is the player's, from `X-Player-Token` or `Authorization: Bearer`. A success answers

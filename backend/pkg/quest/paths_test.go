@@ -89,7 +89,7 @@ func TestMarauder_Pocket_GoesAround(t *testing.T) {
 		}
 
 		took := time.Duration(0)
-		for ; enemy.swing == "" && took < 2*shortest; took += tick {
+		for ; enemy.swing() == "" && took < 2*shortest; took += tick {
 			room.run(tick)
 			room.checkFree(enemy)
 		}
@@ -178,8 +178,8 @@ func TestMarauder_NoWay_StandsStill(t *testing.T) {
 		hero.y = 410 + float64(i%5)
 		room.rules.place(hero)
 		room.run(tick)
-		if enemy.x != 400 || enemy.y != 410 || enemy.swing != "" {
-			t.Fatalf("after tick %d it is at (%v, %v) in %q, want still at its place", i, enemy.x, enemy.y, enemy.swing)
+		if enemy.x != 400 || enemy.y != 410 || enemy.swing() != "" {
+			t.Fatalf("after tick %d it is at (%v, %v) in %q, want still at its place", i, enemy.x, enemy.y, enemy.swing())
 		}
 		if want := math.Atan2(hero.y-410, 200); enemy.dir != want {
 			t.Fatalf("after tick %d it looks to %v, want to the hero at %v", i, enemy.dir, want)

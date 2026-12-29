@@ -15,6 +15,11 @@ export const SOUNDS = {
     swing: [
         { noise: 'bandpass', from: 900, to: 2400, sec: 0.12, gain: 0.35 },
     ],
+    // Cloth that sweeps over the ground
+    roll: [
+        { noise: 'lowpass', from: 500, to: 1400, sec: 0.14, gain: 0.45 },
+        { noise: 'lowpass', from: 1200, to: 200, sec: 0.24, gain: 0.45, at: 0.12 },
+    ],
     // A short, dull blow
     hit: [
         { wave: 'square', from: 180, to: 80, sec: 0.12, gain: 0.35 },

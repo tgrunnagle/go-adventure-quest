@@ -54,6 +54,7 @@ makes with the Web Audio API. There are no sound files.
 | `kill` | `actor_died` | `GameStateManager.handleActorDied()` |
 | `hit` | `actor_hit` | `GameStateManager.handleActorHit()` |
 | `swing`, `shot` | An actor's blow falls (`sw` goes from `windup` to `recovery` or `strike`): `shot` for an archer, a hunter or a hero with a bow, `swing` for the others | `changeSounds()` in ActorGameObject.js |
+| `roll` | A hero begins to roll (`act` becomes `roll`) | `changeSounds()` of `HeroGameObject` |
 | `checkpoint` | A hero touches another checkpoint (`cp` changes) | `changeSounds()` of `HeroGameObject` |
 
 - Every player's sounds play, except those in `OWN_ONLY_SOUNDS` (Sounds.js), for now `checkpoint`:

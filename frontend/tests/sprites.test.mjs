@@ -396,6 +396,13 @@ test('every sprite is used: each sheet holds frames or is a backdrop, and the cl
             draw(ctx => new Renderer(heroState('p', { ...look, dir, sw, dx })).render(ctx, clockMs + ms));
         }
     }
+    // In the middle of each frame, as at its edge a rounding error decides which one shows
+    for (const ms of [50, 150, 250, 350]) {
+        const roller = new HeroGameObject(heroState('p'));
+        roller.setServerState(heroState('p', { act: 'roll', dx: 270 }));
+        roller.rollStartMs = clockMs;
+        draw(ctx => roller.render(ctx, clockMs + ms));
+    }
     // The rest of what lies on the ground, flies and burns
     draw(ctx => new (RENDERERS.get('bolt'))(boltState('b')).render(ctx, clockMs));
     for (const kind of ['longsword', 'bow']) {

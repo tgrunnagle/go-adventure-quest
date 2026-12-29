@@ -52,8 +52,8 @@ starts loading the sprite sheets (`sprites.load()`).
 | `rejoinGame()` | Sends `RejoinGame`, each time the connection opens |
 
 **Input handling**:
-- `handleKeyDown/Up` - W, A, S, D and Space (sent as `SPACE`) -> one `Key` WebSocket message per
-  press and per release, without auto-repeat. Space neither scrolls the page nor presses a focused
+- `handleKeyDown/Up` - W, A, S and D -> one `Key` WebSocket message per press and per release, without
+  auto-repeat. Space -> one roll per press (see Roll below). Space neither scrolls the page nor presses a focused
   button. These presses are ignored once the canvas has left the page, and when they go to a text
   field of the page, such as the room's name in the window of settings, where they are typed (a
   space too) and not sent. Before that, M mutes or unmutes (see
@@ -65,7 +65,7 @@ starts loading the sprite sheets (`sprites.load()`).
   (see Controller below). The key-ups would otherwise be lost, and the server steers by the keys it
   believes are held
 - `resendMoveKeys` - After each rejoin, sends a key-down for each walk key that any device holds, the last
-  pressed one last (`WALK_KEYS`). Space is not sent again, since it acts when it is pressed, not
+  pressed one last (`WALK_KEYS`). `SPACE` of a controller is not sent again, since it acts when it is pressed, not
   while it is held
 - The mouse handlers listen on the whole `document`, not only the canvas, and unlike the key
   handlers do not check that the canvas is on the page.
@@ -77,7 +77,16 @@ starts loading the sprite sheets (`sprites.load()`).
   such as the window of settings, whose OK may lie over the room), so pressing OK attacks nobody
 - `updatePad`, `sendPadChanges`, `losePad` - Controller input (see Controller below)
 - `sendDirection` - Current player's aim -> `ClientState` WebSocket message, called each frame and
-  before each Space press (see Aim below)
+  before each attack with X or LB (see Aim below)
+
+**Roll.** Space, or B of a controller, calls `dodge()`, which sends the message `Action` with
+`{type: "dodge", direction}` for a living hero. `walkDirection()` gives the direction of the held walk keys, of both
+devices, with the last pressed of two opposite ones as on the server. Without any the hero rolls backwards, away
+from the newest aim. The server rolls in the direction from the press, also if the roll has to wait
+([the roll](../backend/defence.md#the-roll)).
+
+**Without stamina.** After each press of an attack or a roll, `warnWithoutStamina()` lets the
+[stamina bar](objects.md#individual-game-objects) flash if the living hero has none.
 
 **Items.** A living hero acts with its items through these, which send the message [`Action`](../backend/items.md#actions):
 
@@ -91,7 +100,7 @@ starts loading the sprite sheets (`sprites.load()`).
 spectator, in a text field, or with a modifier. `weaponsOf()` in
 [Inventory.js](../../../frontend/public/Inventory.js) has the order of the weapons: the sword, then the held
 items by their weapon and their ID, and after the last one the sword again. The server equips only after an
-attack, so `nextWeapon()` goes on from the weapon asked for last (`wantedWeapon`) for `WEAPON_WANTED_MS`
+attack or a roll, so `nextWeapon()` goes on from the weapon asked for last (`wantedWeapon`) for `WEAPON_WANTED_MS`
 (1 s) after that: two presses in an attack go two further. Any other action with items ends that.
 
 **Controller** ([Gamepad.js](../../../frontend/public/Gamepad.js)). The client sends the same
@@ -103,10 +112,10 @@ messages for a controller as for the keyboard and the mouse, so the server does 
    `readPad()` (Gamepad.js) compares it with the last frame. The left stick and the triggers are
    pressed at one level and released below a lower one (the `PAD_*` constants), so one that wavers
    sends nothing more. The right stick has a single threshold, `PAD_AIM_PRESS`. The `CONTROLS` table
-   in Gamepad.js says what each control does. A, B and LT do nothing.
+   in Gamepad.js says what each control does. A and LT do nothing.
 2. The aim is updated and sent, at once if the frame presses an attack (see Aim below).
-3. `sendPadChanges()` sends the rest of what changed: key releases, then the keys A, D, S, W and Space,
-   and the click of RT last. An attack therefore follows the direction aimed in the same frame.
+3. `sendPadChanges()` sends the rest of what changed: key releases, then the keys A, D, S, W and `SPACE`,
+   the items, the roll of B, and the click of RT last. An attack therefore follows the direction aimed in the same frame.
 
 A control that is held when the reading starts counts only after it has been released. That covers
 the window getting focus back, a reload, and the press that first makes the browser report the
@@ -240,9 +249,9 @@ has, or before any aim the one the server has, so the aim does not jump.
 **Attacking with a controller.** RT attacks towards a point `PAD_RETICLE_DISTANCE_PX` from the player along
 its aim, where the reticle is (`pointAlongAim()`).
 
-**Aim before an attack.** Space attacks where the server has the hero looking, which can be 50 ms old. So
-just before the Space key-down, `handleKeyDown()` computes the aim anew and sends it without waiting for the
-interval, and `animate()` does the same for X and LB of a controller. It skips the send only when the aim
+**Aim before an attack.** X and LB of a controller attack where the server has the hero looking, which can be
+50 ms old. So just before their key-down `animate()` sends the newest aim without waiting for the interval. It
+skips the send only when the aim
 matches both the server's last state and the last aim sent, since that state can be older than the send.
 
 ## AnimationsManager ([AnimationsManager.js](../../../frontend/public/AnimationsManager.js))
@@ -273,7 +282,7 @@ Game timing and rendering constants:
   (`BACKDROP_COLOR`, `GROUND_*`, `BLOCK_CELL_PX`)
 - Aim sending: `AIM_SEND_INTERVAL_MS = 50`, `AIM_SEND_TOLERANCE_RAD = 0.01`
 - Controller settings (`PAD_*`): press and release levels, reticle distance
-- Actors: walk frames, swing, bow draw, health bars, names (`ACTOR_*`, `HERO_*`, `ENEMY_*`), and the HUD
+- Actors: walk frames, swing, bow draw, health bars, names, rolls (`ACTOR_*`, `HERO_*`, `ENEMY_*`), and the HUD with its bars
 - Items: `PICKUP_PX = 40`, mirroring the server's `PickupPx`, the look of an item and its text (`ITEM_*`),
   and `WEAPON_WANTED_MS`
 - Spectator text settings (`SPECTATOR_TEXT_*`)

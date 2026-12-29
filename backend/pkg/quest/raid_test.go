@@ -44,7 +44,7 @@ func TestMarauder_Group_ComesFromAllSides(t *testing.T) {
 		for range 5 * time.Second / tick {
 			room.run(tick)
 			for _, enemy := range enemies {
-				if _, exists := from[enemy]; !exists && enemy.swing == SwingWindup {
+				if _, exists := from[enemy]; !exists && enemy.swing() == SwingWindup {
 					from[enemy] = math.Atan2(enemy.y-hero.y, enemy.x-hero.x)
 				}
 			}
@@ -64,7 +64,7 @@ func TestMarauder_Group_ComesFromAllSides(t *testing.T) {
 	room, hero, enemies := raiders(t, place{610, 400}, place{400, 330})
 	straight := math.Atan2(70, 210)
 	took := time.Duration(0)
-	for ; enemies[0].swing == "" && took < 5*time.Second; took += tick {
+	for ; enemies[0].swing() == "" && took < 5*time.Second; took += tick {
 		room.run(tick)
 		if off := (enemies[0].x-400)*math.Sin(straight) - (enemies[0].y-330)*math.Cos(straight); math.Abs(off) > 1e-6 {
 			t.Fatalf("one alone is %v px beside the straight way", off)
@@ -93,7 +93,7 @@ func TestMarauder_SideInAWall_ComesFromAnotherOne(t *testing.T) {
 	for range patience / tick {
 		room.run(tick)
 		for i := range 3 {
-			attacked[room.enemy(i)] = attacked[room.enemy(i)] || room.enemy(i).swing == SwingWindup
+			attacked[room.enemy(i)] = attacked[room.enemy(i)] || room.enemy(i).swing() == SwingWindup
 			room.checkFree(room.enemy(i))
 		}
 	}
@@ -113,7 +113,7 @@ func TestMarauder_KeptFromItsSide_AttacksAfterItsPatience(t *testing.T) {
 	if !enemy.brain.hasSide {
 		t.Fatal("it has no side")
 	}
-	for near := 2 * tick; enemy.swing == ""; near += tick {
+	for near := 2 * tick; enemy.swing() == ""; near += tick {
 		if near > patience+5*tick {
 			t.Fatalf("it has not attacked after %v", near)
 		}
@@ -121,7 +121,7 @@ func TestMarauder_KeptFromItsSide_AttacksAfterItsPatience(t *testing.T) {
 		at := enemy.brain.side + 2
 		room.put(enemy, 600+40*math.Cos(at), 400+40*math.Sin(at))
 		room.run(tick)
-		if enemy.swing != "" && near < patience-2*tick {
+		if enemy.swing() != "" && near < patience-2*tick {
 			t.Fatalf("it attacks after %v, want not before %v", near, patience)
 		}
 	}
@@ -145,7 +145,7 @@ func TestMarauder_MovingHero_StillAttacks(t *testing.T) {
 					if _, exists := near[enemy]; !exists && enemy.distanceTo(hero.x, hero.y) <= 100 {
 						near[enemy] = now
 					}
-					if _, exists := attacks[enemy]; !exists && enemy.swing == SwingWindup {
+					if _, exists := attacks[enemy]; !exists && enemy.swing() == SwingWindup {
 						attacks[enemy] = now
 					}
 				}
@@ -172,7 +172,7 @@ func TestMarauder_StepsBack(t *testing.T) {
 		for range 1000 {
 			before := enemy.distanceTo(hero.x, hero.y)
 			room.run(tick)
-			if enemy.swing != "" {
+			if enemy.swing() != "" {
 				break
 			}
 			if now := enemy.distanceTo(hero.x, hero.y); now > before {
@@ -202,7 +202,7 @@ func TestMarauder_StepsBack(t *testing.T) {
 		room.untilSwing(enemy, SwingRecovery)
 		room.untilSwing(enemy, "")
 		waited := time.Duration(0)
-		for ; enemy.swing == "" && waited < time.Second; waited += tick {
+		for ; enemy.swing() == "" && waited < time.Second; waited += tick {
 			room.run(tick)
 		}
 		if waited >= 200*time.Millisecond {

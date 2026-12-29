@@ -46,9 +46,9 @@ func TestItems_DataFile(t *testing.T) {
 		t.Fatalf("%d weapons besides the sword, want 2", len(items))
 	}
 	for _, tt := range []struct{ got, want Weapon }{
-		{*sword, Weapon{ID: "sword", Name: "Sword", AttackSet: "melee", Primary: withDamage(melee, 25)}},
-		{*items[0], Weapon{ID: "longsword", Name: "Longsword", Cell: 'L', AttackSet: "melee", Primary: withDamage(melee, 35)}},
-		{*items[1], Weapon{ID: "bow", Name: "Bow", Cell: 'W', AttackSet: "ranged", Primary: withDamage(ranged, 15)}},
+		{*sword, Weapon{ID: "sword", Name: "Sword", AttackSet: "melee", Stamina: 15, Primary: withDamage(melee, 25)}},
+		{*items[0], Weapon{ID: "longsword", Name: "Longsword", Cell: 'L', AttackSet: "melee", Stamina: 20, Primary: withDamage(melee, 35)}},
+		{*items[1], Weapon{ID: "bow", Name: "Bow", Cell: 'W', AttackSet: "ranged", Stamina: 12, Primary: withDamage(ranged, 15)}},
 	} {
 		if tt.got != tt.want {
 			t.Errorf("%s = %+v, want %+v", tt.want.ID, tt.got, tt.want)
@@ -70,6 +70,7 @@ func TestItems_DataFile(t *testing.T) {
 		{"distance that the script keeps", `"reachPx": 34`, `"keepAwayPx": 5, "reachPx": 34`, []string{`"melee"`, "keepAwayPx"}},
 		{"damage of a set", `"reachPx": 34`, `"damage": 5, "reachPx": 34`, []string{`"melee"`, "damage"}},
 		{"no damage", `"damage": 35, `, ``, []string{`"longsword"`, "damage"}},
+		{"no stamina", `, "stamina": 12`, ``, []string{`"bow"`, "stamina"}},
 		{"no name", `"name": "Bow", `, ``, []string{`"bow"`, "name"}},
 		{"no cell", `"cell": "W", `, ``, []string{`"bow"`, "cell"}},
 		{"cell of an enemy", `"cell": "W"`, `"cell": "A"`, []string{`"bow"`, "cell"}},
@@ -145,8 +146,8 @@ func TestBow_ShootsEnemiesOnly(t *testing.T) {
 	room.run(tick)
 	room.look(hero, 2) // Too late for this shot
 	room.run(240 * time.Millisecond)
-	if hero.swing != SwingWindup || len(room.bolts()) != 0 {
-		t.Fatalf("after 240 ms the hero is in %q with %d bolts, want its wind-up", hero.swing, len(room.bolts()))
+	if hero.swing() != SwingWindup || len(room.bolts()) != 0 {
+		t.Fatalf("after 240 ms the hero is in %q with %d bolts, want its wind-up", hero.swing(), len(room.bolts()))
 	}
 	room.run(tick)
 	bolts := room.bolts()
@@ -190,7 +191,7 @@ func TestBolt_ShooterChanged_KeepsDamage(t *testing.T) {
 	}{
 		{"nothing", func(*testRoom, *Actor, *Item) {}, true},
 		{"drops the bow", func(room *testRoom, hero *Actor, bow *Item) {
-			hero.swing = "" // The attack is over
+			hero.doing = "" // The attack is over
 			room.act(hero, types.Action{Type: "drop", Target: bow.GetID()})
 			if room.run(tick); hero.weapon() != Sword {
 				room.t.Fatal("the hero still has the bow")

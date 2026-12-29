@@ -42,8 +42,8 @@ func TestControlledEnemy_Engaged_FollowsInputs(t *testing.T) {
 		if walked, want := enemy.x-600, 0.4*enemy.kind.SpeedPxPerSec; math.Abs(walked-want) > 0.01 || enemy.y != 400 {
 			t.Errorf("%s: walked %v px to the right, want %v", enemy.kind.ID, walked, want)
 		}
-		if enemy.dir != 1 || enemy.swing != "" {
-			t.Errorf("%s: looks to %v in %q, want 1 and no attack of its script", enemy.kind.ID, enemy.dir, enemy.swing)
+		if enemy.dir != 1 || enemy.swing() != "" {
+			t.Errorf("%s: looks to %v in %q, want 1 and no attack of its script", enemy.kind.ID, enemy.dir, enemy.swing())
 		}
 		if state, _ := enemy.GetStateValue(StateEngaged); state != true {
 			t.Errorf("%s: the state says engaged = %v", enemy.kind.ID, state)
@@ -71,19 +71,19 @@ func TestControlledEnemy_Attack_KeepsTelegraph(t *testing.T) {
 		room.key(enemy, "SPACE", true)
 		room.run(tick)
 		lasted := make(map[string]time.Duration)
-		for enemy.swing != "" {
-			lasted[enemy.swing] += tick
+		for enemy.swing() != "" {
+			lasted[enemy.swing()] += tick
 			if enemy.dir != 1 {
-				t.Fatalf("%s: turned to %v in its %s", enemy.kind.ID, enemy.dir, enemy.swing)
+				t.Fatalf("%s: turned to %v in its %s", enemy.kind.ID, enemy.dir, enemy.swing())
 			}
 			x, y := enemy.x, enemy.y
 			// Everything that could cut it short, but no press late enough to begin the next one
 			room.look(enemy, 2)
-			room.key(enemy, "D", lasted[enemy.swing]%(2*tick) == 0)
+			room.key(enemy, "D", lasted[enemy.swing()]%(2*tick) == 0)
 			room.key(enemy, "SPACE", lasted[SwingRecovery] == 0)
-			before := enemy.swing
+			before := enemy.swing()
 			room.run(tick)
-			if before != SwingStrike && enemy.swing == before && (enemy.x != x || enemy.y != y) {
+			if before != SwingStrike && enemy.swing() == before && (enemy.x != x || enemy.y != y) {
 				t.Fatalf("%s: walks in its %s", enemy.kind.ID, before)
 			}
 			if lasted[SwingWindup] > 10*time.Second {
@@ -118,8 +118,8 @@ func TestControlledEnemy_NotEngaged_FollowsScript(t *testing.T) {
 	for range 10 {
 		step()
 	}
-	if enemy.distanceTo(600, 400) > arrivedPx || enemy.swing != "" {
-		t.Errorf("without a target it is at (%v, %v) in %q, want back at its home", enemy.x, enemy.y, enemy.swing)
+	if enemy.distanceTo(600, 400) > arrivedPx || enemy.swing() != "" {
+		t.Errorf("without a target it is at (%v, %v) in %q, want back at its home", enemy.x, enemy.y, enemy.swing())
 	}
 	if state, _ := enemy.GetStateValue(StateEngaged); state != false {
 		t.Errorf("the state says engaged = %v", state)
@@ -131,11 +131,11 @@ func TestControlledEnemy_NotEngaged_FollowsScript(t *testing.T) {
 	room.put(hero, 400, 400)
 	x := enemy.x
 	step()
-	if enemy.swing != SwingWindup || enemy.dir != 1 || enemy.x != x {
-		t.Errorf("once engaged it is in %q and looks to %v, want the attack of its inputs", enemy.swing, enemy.dir)
+	if enemy.swing() != SwingWindup || enemy.dir != 1 || enemy.x != x {
+		t.Errorf("once engaged it is in %q and looks to %v, want the attack of its inputs", enemy.swing(), enemy.dir)
 	}
 	room.key(enemy, "SPACE", false)
-	for enemy.swing != "" {
+	for enemy.swing() != "" {
 		room.look(enemy, 1)
 		room.run(tick)
 	}
@@ -166,8 +166,8 @@ func TestControlledEnemy_InputStops_FollowsScript(t *testing.T) {
 	room.key(enemy, "SPACE", true)
 	room.run(tick)
 	for passed := time.Duration(0); passed < Skeleton.Attack.Windup+Skeleton.Attack.Recovery; passed += tick {
-		if enemy.swing == "" || enemy.dir != 1 {
-			t.Fatalf("%v into the attack it is in %q and looks to %v", passed, enemy.swing, enemy.dir)
+		if enemy.swing() == "" || enemy.dir != 1 {
+			t.Fatalf("%v into the attack it is in %q and looks to %v", passed, enemy.swing(), enemy.dir)
 		}
 		room.run(tick)
 	}

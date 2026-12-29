@@ -33,6 +33,8 @@ type rules struct {
 	boltsLoosed int
 	lastTick    time.Time
 	enemyDeaths int
+	// enemyIDs are the IDs of the map's enemies. They never change, so ParseAction can read them
+	enemyIDs map[string]bool
 	// items are those of the map, on the ground, held, or put away with a hero
 	items []*Item
 	// away are the heroes whose players left or spectate, by username, if they had an item or a
@@ -45,7 +47,10 @@ type rules struct {
 }
 
 func newRules(room engine.Room) *rules {
-	r := &rules{room: room, places: grid.New[*Actor](gridCellPx), lastTick: room.Clock().Now(), away: make(map[string]*Actor)}
+	r := &rules{
+		room: room, places: grid.New[*Actor](gridCellPx), lastTick: room.Clock().Now(),
+		enemyIDs: make(map[string]bool), away: make(map[string]*Actor),
+	}
 
 	var shapes []*geo.Polygon
 	for _, block := range room.Map().GetOrderedObjects() {
@@ -69,6 +74,7 @@ func newRules(room engine.Room) *rules {
 			r.place(enemy)
 			enemy.publish()
 			r.actors = append(r.actors, enemy)
+			r.enemyIDs[enemy.GetID()] = true
 			room.AddObject(enemy)
 		}
 	}
@@ -153,10 +159,11 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 		if a.advanceSwing() {
 			blows = append(blows, blow{a, attack})
 		}
-		if a.brain == nil && a.swing == "" {
+		a.advanceRoll()
+		if a.brain == nil && a.doing == "" {
 			r.applyItemAction(a)
 		}
-		a.startSwing()
+		a.startPressed()
 		r.move(a, steerX, steerY, step)
 		if a.brain == nil {
 			r.touchCheckpoint(a)
@@ -190,14 +197,18 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 	return result
 }
 
-// move walks an actor for step seconds in a direction. It stands still while it attacks, but for a
-// charge.
+// move walks an actor for step seconds in a direction. It stands still while it attacks or recovers from a
+// roll, but for a charge and the roll itself.
 func (r *rules) move(a *Actor, steerX, steerY, step float64) {
-	if a.swing == SwingStrike {
+	if a.doing == SwingStrike {
 		r.charge(a, step)
 		return
 	}
-	if a.swing != "" {
+	if a.rollLeftPx > 0 {
+		r.roll(a, step)
+		return
+	}
+	if a.doing != "" {
 		steerX, steerY = 0, 0
 	}
 	a.dx, a.dy = steerX*a.kind.SpeedPxPerSec, steerY*a.kind.SpeedPxPerSec
@@ -209,6 +220,11 @@ func (r *rules) move(a *Actor, steerX, steerY, step float64) {
 	if moveX == 0 && moveY == 0 {
 		return
 	}
+	r.slide(a, moveX, moveY, step)
+}
+
+// slide moves an actor by (moveX, moveY) in step seconds, along the walls that are in its way.
+func (r *rules) slide(a *Actor, moveX, moveY, step float64) {
 	x, y := r.solids.Slide(a.x, a.y, a.kind.RadiusPx, moveX, moveY)
 	// Clients go on moving the actor by its velocity: into a wall it has none
 	if step > 0 && a.dx != 0 && math.Abs(x-a.x) < 1e-6 {
@@ -328,11 +344,11 @@ func (r *rules) strike(a *Actor, attack *Attack) []*game_objects.GameEvent {
 	}
 }
 
-// sweep hits everyone in the arc and reach of an actor that no wall hides.
+// sweep hits everyone in the arc and reach of an actor that no wall hides and that does not evade it.
 func (r *rules) sweep(a *Actor, attack *Attack) []*game_objects.GameEvent {
 	var events []*game_objects.GameEvent
 	for _, other := range r.actorsNear(a.x, a.y, a.kind.RadiusPx+attack.ReachPx) {
-		if other.dead || !a.canHarm(other) || !a.strikesAt(other, attack) || r.solids.Blocks(a.x, a.y, other.x, other.y) {
+		if other.dead || other.evades() || !a.canHarm(other) || !a.strikesAt(other, attack) || r.solids.Blocks(a.x, a.y, other.x, other.y) {
 			continue
 		}
 		events = append(events, r.harm(a, other, attack.Damage, a.x, a.y)...)
@@ -340,7 +356,8 @@ func (r *rules) sweep(a *Actor, attack *Attack) []*game_objects.GameEvent {
 	return events
 }
 
-// trample hits everyone in the way that a charging actor has gone in this tick, each once in a charge.
+// trample hits everyone in the way that a charging actor has gone in this tick. That is settled once
+// for each in a charge, as it first touches them: whoever evades it then is not hurt by the rest of it.
 func (r *rules) trample(a *Actor, attack *Attack) []*game_objects.GameEvent {
 	var events []*game_objects.GameEvent
 	for _, other := range r.actorsAlong(a.chargeFromX, a.chargeFromY, a.x, a.y, a.kind.RadiusPx) {
@@ -349,7 +366,9 @@ func (r *rules) trample(a *Actor, attack *Attack) []*game_objects.GameEvent {
 		}
 		if _, touches := touchesAt(a.chargeFromX, a.chargeFromY, a.x, a.y, a.kind.RadiusPx, other); touches {
 			a.trampled = append(a.trampled, other)
-			events = append(events, r.harm(a, other, attack.Damage, a.x, a.y)...)
+			if !other.evades() {
+				events = append(events, r.harm(a, other, attack.Damage, a.x, a.y)...)
+			}
 		}
 	}
 	return events
