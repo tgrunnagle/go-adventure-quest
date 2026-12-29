@@ -33,6 +33,8 @@ type rules struct {
 	boltsLoosed int
 	lastTick    time.Time
 	enemyDeaths int
+	// items are those of the map, on the ground or held
+	items []*Item
 }
 
 func newRules(room engine.Room) *rules {
@@ -63,6 +65,7 @@ func newRules(room engine.Room) *rules {
 			room.AddObject(enemy)
 		}
 	}
+	r.placeItems()
 	return r
 }
 
@@ -81,9 +84,10 @@ func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 	return hero
 }
 
-// PlayerLeft forgets the hero of a player that left or spectates now.
+// PlayerLeft forgets the hero of a player that left or spectates now. What it held stays where it was.
 func (r *rules) PlayerLeft(playerID string, _ bool) {
 	if i := slices.IndexFunc(r.actors, func(a *Actor) bool { return a.GetID() == playerID }); i >= 0 {
+		r.dropAll(r.actors[i])
 		r.places.Remove(r.actors[i])
 		r.actors = slices.Delete(r.actors, i, i+1)
 	}
@@ -125,6 +129,9 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 		if a.advanceSwing() {
 			blows = append(blows, blow{a, attack})
 		}
+		if a.brain == nil && a.swing == "" {
+			r.applyItemAction(a)
+		}
 		a.startSwing()
 		r.move(a, steerX, steerY, step)
 		if a.brain == nil {
@@ -145,6 +152,12 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 	}
 	for _, b := range r.bolts {
 		result.Updated = append(result.Updated, b)
+	}
+	for _, item := range r.items {
+		if item.changed {
+			item.changed = false
+			result.Updated = append(result.Updated, item)
+		}
 	}
 	return result
 }
@@ -444,7 +457,8 @@ func (r *rules) isActor(a *Actor) bool {
 func (r *rules) AfterEvent(*game_objects.GameEvent) {}
 
 // Reset puts the enemies back to their homes and the heroes, in the order they joined, to the start of
-// the map, all alive, removes the bolts, and sets all counts to 0.
+// the map, all alive and without items, the items to where the map has them, removes the bolts, and sets
+// all counts to 0.
 func (r *rules) Reset() {
 	for _, b := range r.bolts {
 		r.room.RemoveObject(b.GetID())
@@ -452,6 +466,9 @@ func (r *rules) Reset() {
 	r.bolts, r.boltsLoosed = nil, 0
 	r.enemyDeaths = 0
 	r.lastTick = r.room.Clock().Now()
+	for _, item := range r.items {
+		item.lie(item.homeX, item.homeY)
+	}
 	// Nobody is in the way of those placed before them
 	for _, a := range r.actors {
 		a.dead = true
@@ -465,7 +482,7 @@ func (r *rules) Reset() {
 			a.brain.target = nil
 			a.live(a.brain.homeX, a.brain.homeY)
 		} else {
-			a.held = nil
+			a.held, a.equipped, a.itemAction = nil, nil, nil
 			a.live(r.spawnPlace(a))
 		}
 		r.place(a)

@@ -24,8 +24,16 @@ const tick = 20 * time.Millisecond
 // The enemies of the data file
 var Skeleton, Archer, Brute = enemyKind("skeleton"), enemyKind("archer"), enemyKind("brute")
 
-// The weapon of heroes in the data file
-var Sword = defaultWeapon
+// The weapons of the data file
+var Sword, Longsword, Bow = defaultWeapon, itemWeapon("longsword"), itemWeapon("bow")
+
+func itemWeapon(id string) *Weapon {
+	i := slices.IndexFunc(itemWeapons, func(weapon *Weapon) bool { return weapon.ID == id })
+	if i < 0 {
+		panic("no such weapon: " + id)
+	}
+	return itemWeapons[i]
+}
 
 func enemyKind(id string) Kind {
 	i := slices.IndexFunc(enemyKinds, func(kind Kind) bool { return kind.ID == id })
@@ -592,6 +600,7 @@ func TestViewArea_FollowsTheHero(t *testing.T) {
 
 // AC2.2: every shipped map is closed, and everybody stands on free ground. The Vale is larger than the
 // screen and full of enemies; the arena is one screen, on which one of each kind sees the start.
+// AC2.8 of the items: a hero can walk to each of them.
 func TestShippedMaps(t *testing.T) {
 	t.Parallel()
 	shipped, err := maps.Names()
@@ -630,6 +639,8 @@ func TestShippedMaps(t *testing.T) {
 				}
 			}
 
+			items := checkItems(t, room)
+
 			sizeX, sizeY := gameMap.GetSize()
 			screenX, screenY := gameMap.GetCanvasSize()
 			switch mapType {
@@ -643,12 +654,18 @@ func TestShippedMaps(t *testing.T) {
 				if len(room.rules.checkpoints) < 3 {
 					t.Errorf("%d checkpoints, want at least 3", len(room.rules.checkpoints))
 				}
+				if items["longsword"] != 2 || items["bow"] != 2 || len(items) != 2 {
+					t.Errorf("the items are %v, want two longswords and two bows", items)
+				}
 			case MapArena:
 				if sizeX != 800 || sizeY != 600 || screenX != 800 || screenY != 600 {
 					t.Errorf("the map has %dx%d px on a screen of %dx%d, want one screen of 800x600", sizeX, sizeY, screenX, screenY)
 				}
 				if enemies != 3 || kinds["skeleton"] != 1 || kinds["archer"] != 1 || kinds["brute"] != 1 {
 					t.Errorf("%d enemies, %v, want one of each kind", enemies, kinds)
+				}
+				if items["longsword"] != 1 || items["bow"] != 1 || len(items) != 2 {
+					t.Errorf("the items are %v, want a longsword and a bow", items)
 				}
 				start := gameMap.GetRespawnLocations()[0]
 				for _, a := range room.rules.actors[:enemies] {
@@ -662,6 +679,36 @@ func TestShippedMaps(t *testing.T) {
 			}
 		})
 	}
+}
+
+// checkItems fails the test if a hero cannot walk from the start to an item of the map, and returns how
+// many there are of each kind.
+func checkItems(t *testing.T, room *testRoom) map[string]int {
+	t.Helper()
+	const stepPx = 10.0
+	start := room.gameMap.GetRespawnLocations()[0]
+	type place struct{ x, y float64 }
+	reached := map[place]bool{{start.X, start.Y}: true}
+	for next := []place{{start.X, start.Y}}; len(next) > 0; next = next[1:] {
+		for _, to := range []place{
+			{next[0].x - stepPx, next[0].y}, {next[0].x + stepPx, next[0].y},
+			{next[0].x, next[0].y - stepPx}, {next[0].x, next[0].y + stepPx},
+		} {
+			if !reached[to] && !room.rules.solids.Overlaps(to.x, to.y, Hero.RadiusPx) {
+				reached[to] = true
+				next = append(next, to)
+			}
+		}
+	}
+	items := make(map[string]int)
+	for _, item := range room.rules.items {
+		items[item.weapon.ID]++
+		// All places of the search are middles of cells or edges between them, and items lie in middles
+		if !reached[place{item.x, item.y}] {
+			t.Errorf("no hero can walk from the start to %s at (%v, %v)", item.GetID(), item.x, item.y)
+		}
+	}
+	return items
 }
 
 func screenHalf(size int) float64 { return float64(size) / 2 }
@@ -750,8 +797,8 @@ func TestSameInputs_SameGame(t *testing.T) {
 			}
 		}
 	}
-	if len(types) != 4 || !types[ObjectTypeBolt] {
-		t.Errorf("the game has the types %v, want heroes, enemies, checkpoints and bolts", types)
+	if len(types) != 5 || !types[ObjectTypeBolt] || !types[ObjectTypeItem] {
+		t.Errorf("the game has the types %v, want heroes, enemies, checkpoints, bolts and items", types)
 	}
 	for _, kind := range enemyKinds {
 		if !attacks[kind.ID] {

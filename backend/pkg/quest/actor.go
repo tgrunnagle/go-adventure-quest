@@ -33,6 +33,11 @@ type Actor struct {
 	attackPressed time.Time
 	attackQueued  bool
 
+	// equipped is the item that a hero fights with, or nil for the default weapon, and itemAction what it
+	// wants to do with an item as soon as it does not attack
+	equipped   *Item
+	itemAction *itemAction
+
 	// swing is the part of the attack that the actor is in, until swingUntil
 	swing      string
 	swingUntil time.Time
@@ -77,6 +82,9 @@ func newActor(id, name string, kind Kind, clock game_objects.Clock) *Actor {
 
 // weapon returns what a hero fights with.
 func (a *Actor) weapon() *Weapon {
+	if a.equipped != nil {
+		return a.equipped.weapon
+	}
 	return defaultWeapon
 }
 
@@ -106,6 +114,7 @@ func (a *Actor) die() {
 	a.dx, a.dy = 0, 0
 	a.swing = ""
 	a.attackQueued = false
+	a.itemAction = nil
 }
 
 // publish writes what clients get of the actor, and reports whether that changed.
@@ -128,6 +137,10 @@ func (a *Actor) publish() bool {
 		next[StateKills] = a.stats.kills
 		next[StateCheckpoint] = checkpoint
 		next[StateWeapon] = a.weapon().ID
+		next[StateEquipped] = ""
+		if a.equipped != nil {
+			next[StateEquipped] = a.equipped.GetID()
+		}
 	} else {
 		next[StateEngaged] = a.brain.target != nil
 	}
@@ -150,7 +163,7 @@ func (a *Actor) GetBoundingShape() geo.Shape {
 
 // GetEventTypes returns the inputs, which heroes and enemies take alike.
 func (a *Actor) GetEventTypes() []game_objects.EventType {
-	return []game_objects.EventType{EventMoveInput, EventTurnInput, EventAttackInput, EventInputReleased}
+	return []game_objects.EventType{EventMoveInput, EventTurnInput, EventAttackInput, EventInputReleased, EventItemInput}
 }
 
 // Handle notes an input of the hero's player, or of whoever controls the enemy. It shows in the next
@@ -158,6 +171,15 @@ func (a *Actor) GetEventTypes() []game_objects.EventType {
 func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObject) *game_objects.GameObjectHandleEventResult {
 	unchanged := game_objects.NewGameObjectHandleEventResult(false, nil)
 	if event.Data[dataPlayerID] != a.GetID() {
+		return unchanged
+	}
+	if event.EventType == EventItemInput {
+		// Only the living carry items, and enemies never do
+		if a.brain == nil && !a.dead {
+			name, _ := event.Data[dataAction].(string)
+			target, _ := event.Data[dataTarget].(string)
+			a.itemAction = &itemAction{name: name, target: target}
+		}
 		return unchanged
 	}
 	if a.brain != nil {

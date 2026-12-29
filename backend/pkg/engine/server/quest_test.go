@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"go-ws-server/pkg/engine/game_objects"
@@ -128,5 +129,106 @@ func TestQuest_TrainingStep_ControlsEnemy(t *testing.T) {
 	}
 	if len(stats.PlayerStats) != 1 || stats.PlayerStats[created.PlayerID] == nil {
 		t.Errorf("the statistics of the room are %s, want only the player's", rr.Body.String())
+	}
+}
+
+// AC2.6 of the items: a player sends actions with items as an Action message. One of an unknown type or
+// shape is dropped without an answer, and the connection goes on.
+func TestQuest_ActionMessage_PicksUpAndEquips(t *testing.T) {
+	t.Parallel()
+	s := NewServer(game.Archery{}, WithGame(quest.Quest{}))
+	httpServer := httptest.NewServer(http.HandlerFunc(s.HandleWebSocket))
+	t.Cleanup(httpServer.Close)
+	room, player, clock := questRoom(t, s)
+	client := connectPlayer(t, httpServer.URL, room, player)
+
+	advance := func() {
+		clock.Advance(DefaultTickInterval)
+		applyEvent(room, game_objects.NewGameEvent(room.ID, game_objects.EventGameTick, nil, 1, nil))
+	}
+	tick := func() {
+		// The reply comes after the server has applied what was sent before
+		client.rejoin(room, player)
+		advance()
+	}
+	// walk goes to the left, and also down. It is a request, since a rejoin releases the keys
+	walk := func(down bool) {
+		doJSON(t, s.HandleBotAction, http.MethodPost, "/api/rooms/"+room.ID+"/players/"+player.ID+"/action",
+			types.BotActionRequest{Actions: []types.Action{{Type: "key", Key: "A", IsDown: true}, {Type: "key", Key: "S", IsDown: down}}},
+			map[string]string{"X-Player-Token": player.Token})
+	}
+	state := func(id string) map[string]interface{} {
+		room.simLock.Lock()
+		defer room.simLock.Unlock()
+		object, exists := room.ObjectManager.GetObject(id)
+		if !exists {
+			t.Fatalf("there is no %s", id)
+		}
+		return object.GetState()
+	}
+	var bow string
+	for _, object := range room.ObjectManager.GetAllObjects() {
+		if object.GetObjectType() == quest.ObjectTypeItem && object.GetState()[quest.StateKind] == "bow" {
+			bow = object.GetID()
+		}
+	}
+	// The bow lies to the left of the start and a little below it
+	for i := range 80 {
+		client.send("Action", map[string]any{"type": "teleport", "target": bow})
+		client.send("Action", "pickup")
+		client.send("Action", map[string]any{"type": "pickup"})
+		client.rejoin(room, player)
+		walk(i < 8)
+		advance()
+		if state(bow)[quest.StateOwner] == player.ID {
+			break
+		}
+	}
+	if owner := state(bow)[quest.StateOwner]; owner != player.ID {
+		t.Fatalf("the bow is of %q, want the player's", owner)
+	}
+	client.send("Action", map[string]any{"type": "equip", "target": bow})
+	tick()
+	if hero := state(player.ID); hero[quest.StateWeapon] != "bow" || hero[quest.StateEquipped] != bow {
+		t.Errorf("the hero has the state %v, want it to have the bow", hero)
+	}
+	client.send("Action", map[string]any{"type": "drop", "target": bow})
+	tick()
+	if hero := state(player.ID); hero[quest.StateWeapon] != "sword" || state(bow)[quest.StateOwner] != "" {
+		t.Errorf("after the drop the hero has the state %v and the bow %v", hero, state(bow))
+	}
+}
+
+// AC2.6 of the items: the error of a training step for an unknown type does not repeat what was sent.
+func TestQuest_TrainingStep_UnknownAction_IsNotRepeated(t *testing.T) {
+	t.Parallel()
+	s := NewServer(game.Archery{}, WithGame(quest.Quest{}), WithTrainingStepAPI(true))
+	rr := doJSON(t, s.HandleCreateGame, http.MethodPost, "/api/createGame", CreateGameHTTPRequest{
+		PlayerName: "player", RoomName: "room", MapType: string(quest.MapArena), TrainingMode: true, Stepped: true,
+	}, nil)
+	var created CreateGameHTTPResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &created); err != nil || !created.Success {
+		t.Fatalf("create a stepped room: %d %s", rr.Code, rr.Body.String())
+	}
+	step := func(action types.Action) (*httptest.ResponseRecorder, TrainingStepResponse) {
+		rr := doJSON(t, s.HandleTrainingStep, http.MethodPost, "/api/training/step", TrainingStepRequest{
+			TicksPerStep: 1, Rooms: []TrainingStepRoomRequest{{
+				RoomID: created.RoomID, PlayerToken: created.PlayerToken, Actions: map[string][]types.Action{created.PlayerID: {action}},
+			}},
+		}, nil)
+		var response TrainingStepResponse
+		if err := json.Unmarshal(rr.Body.Bytes(), &response); err != nil {
+			t.Fatal(err)
+		}
+		return rr, response
+	}
+	rr, response := step(types.Action{Type: "summon", Target: "a-dragon"})
+	body := rr.Body.String()
+	failed := rr.Code != http.StatusOK || (len(response.Rooms) == 1 && response.Rooms[0].Error != "")
+	if !failed || !strings.Contains(body, "Invalid action") || strings.Contains(body, "summon") || strings.Contains(body, "a-dragon") {
+		t.Errorf("an unknown type: %d %s, want an error that does not repeat it", rr.Code, body)
+	}
+	if rr, response = step(types.Action{Type: "pickup"}); len(response.Rooms) != 1 || response.Rooms[0].Error != "" {
+		t.Errorf("a pickup in a training step: %d %s", rr.Code, rr.Body.String())
 	}
 }

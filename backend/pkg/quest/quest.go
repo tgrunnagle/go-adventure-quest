@@ -28,7 +28,8 @@ const (
 	MapArena game_maps.MapType = "arena"
 )
 
-// The cells that a layout can have besides blocks and the homes of enemies, whose cells kinds.json has.
+// The cells that a layout can have besides blocks, the homes of enemies, whose cells kinds.json
+// has, and weapons, whose cells items.json has.
 const (
 	// cellCheckpoint is where heroes that touched it come back to life
 	cellCheckpoint = 'C'
@@ -59,7 +60,7 @@ func (Quest) BotPlayers() bool { return false }
 // Maps returns the maps of the game.
 func (Quest) Maps() *game_maps.Catalog { return maps }
 
-// NewRuleset returns the rules of a new room, and puts the map's checkpoints and enemies in it.
+// NewRuleset returns the rules of a new room, and puts the map's checkpoints, enemies and items in it.
 func (Quest) NewRuleset(room engine.Room) engine.Ruleset {
 	return newRules(room)
 }
@@ -70,10 +71,11 @@ var moveKeys = []string{"W", "A", "S", "D"}
 const attackKey = "SPACE"
 
 // errNoSuchAction is the error of an action that the game does not have. Its text goes to clients.
-var errNoSuchAction = errors.New("Invalid action. Must be a key (W, A, S, D or SPACE), a left click or a direction") //nolint:staticcheck // ST1005: the error messages of the API start with a capital
+var errNoSuchAction = errors.New("Invalid action. Must be a key (W, A, S, D or SPACE), a left click, a direction, a pickup, an equip or a drop") //nolint:staticcheck // ST1005: the error messages of the API start with a capital
 
 // ParseAction returns the input event of an action: W, A, S and D move, a direction turns the hero,
-// SPACE attacks where it looks and a left click attacks where it points.
+// SPACE attacks where it looks and a left click attacks where it points. pickup, equip and drop are for
+// items.
 func (r *rules) ParseAction(actorID string, action types.Action) (*game_objects.GameEvent, error) {
 	data := map[string]interface{}{dataPlayerID: actorID}
 	switch action.Type {
@@ -104,6 +106,10 @@ func (r *rules) ParseAction(actorID string, action types.Action) (*game_objects.
 	case "direction":
 		data[dataDirection] = math.Remainder(action.Direction, 2*math.Pi)
 		return r.event(EventTurnInput, data), nil
+
+	case actionPickup, actionEquip, actionDrop:
+		data[dataAction], data[dataTarget] = action.Type, action.Target
+		return r.event(EventItemInput, data), nil
 
 	default:
 		return nil, errNoSuchAction
