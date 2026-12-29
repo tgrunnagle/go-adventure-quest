@@ -27,9 +27,14 @@ func main() {
 		log.Fatal("The server does not start: ", err)
 	}
 
+	httpServers, err := listen(newHTTPServers(srv))
+	if err != nil {
+		log.Fatal("The server does not start: ", err)
+	}
+
 	stopSignal, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := serve(stopSignal, srv, newHTTPServers(srv)); err != nil {
+	if err := serve(stopSignal, srv, httpServers); err != nil {
 		log.Fatal("The server stops: ", err)
 	}
 }
@@ -38,18 +43,36 @@ func main() {
 // container 10 s after it asked it to stop.
 const shutdownTimeout = 5 * time.Second
 
-// serve runs the HTTP servers of srv until stopSignal ends, and then saves the worlds. It returns an error if
-// something else stops the server, or if not everything could be saved.
-func serve(stopSignal context.Context, srv *server.Server, httpServers []*http.Server) error {
-	failed := make(chan error, len(httpServers))
+// listeningServer is an HTTP server with the listener that it is to serve on.
+type listeningServer struct {
+	*http.Server
+	listener net.Listener
+}
+
+// listen makes HTTP servers listen on their addresses.
+func listen(httpServers []*http.Server) ([]listeningServer, error) {
+	var listening []listeningServer
 	for _, httpServer := range httpServers {
 		listener, err := net.Listen("tcp", httpServer.Addr)
 		if err != nil {
-			return fmt.Errorf("listen on %s: %w", httpServer.Addr, err)
+			for _, other := range listening {
+				_ = other.listener.Close()
+			}
+			return nil, fmt.Errorf("listen on %s: %w", httpServer.Addr, err)
 		}
-		log.Printf("Starting server on %s", listener.Addr())
+		listening = append(listening, listeningServer{httpServer, listener})
+	}
+	return listening, nil
+}
+
+// serve runs the HTTP servers of srv until stopSignal ends, and then saves the worlds. It returns an error if
+// something else stops the server, or if not everything could be saved.
+func serve(stopSignal context.Context, srv *server.Server, httpServers []listeningServer) error {
+	failed := make(chan error, len(httpServers))
+	for _, httpServer := range httpServers {
+		log.Printf("Starting server on %s", httpServer.listener.Addr())
 		go func() {
-			failed <- fmt.Errorf("serve on %s: %w", httpServer.Addr, httpServer.Serve(listener))
+			failed <- fmt.Errorf("serve on %s: %w", httpServer.Addr, httpServer.Serve(httpServer.listener))
 		}()
 	}
 	srv.StartDirectoryRounds(context.Background())

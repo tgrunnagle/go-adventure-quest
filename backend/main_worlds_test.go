@@ -46,7 +46,10 @@ func TestMain(m *testing.M) {
 	stopSignal, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
 	srv, err := newServer(os.Getenv)
 	if err == nil {
-		err = serve(stopSignal, srv, []*http.Server{loopbackServer(srv)})
+		var httpServers []listeningServer
+		if httpServers, err = listen([]*http.Server{loopbackServer(srv)}); err == nil {
+			err = serve(stopSignal, srv, httpServers)
+		}
 	}
 	stop()
 	if err != nil {
@@ -60,6 +63,20 @@ func loopbackServer(srv *server.Server) *http.Server {
 	mux := http.NewServeMux()
 	srv.RegisterRoutes(mux)
 	return newHTTPServer("127.0.0.1:0", mux)
+}
+
+// startServing runs serve with srv on a free port until stopSignal ends or the test does. It returns the address,
+// and the channel on which the error of serve comes.
+func startServing(t *testing.T, stopSignal context.Context, srv *server.Server) (string, <-chan error) {
+	t.Helper()
+	httpServers, err := listen([]*http.Server{loopbackServer(srv)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = httpServers[0].Close() })
+	ended := make(chan error, 1)
+	go func() { ended <- serve(stopSignal, srv, httpServers) }()
+	return httpServers[0].listener.Addr().String(), ended
 }
 
 // environment returns a getenv with these variables.
@@ -152,20 +169,9 @@ func TestStore_ReplacedServerAndLateWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ended := make(chan error, 1)
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := listener.Addr().String()
-	_ = listener.Close()
-	httpServer := loopbackServer(first)
-	httpServer.Addr = addr
-	defer func() { _ = httpServer.Close() }()
-	go func() { ended <- serve(t.Context(), first, []*http.Server{httpServer}) }()
+	addr, ended := startServing(t, t.Context(), first)
 
 	w := &worldClient{t: t, addr: addr}
-	w.waitUntilUp()
 	w.create("arena")
 	p := w.join("ben")
 	defer p.close()
@@ -215,21 +221,10 @@ func TestStore_StopWithoutDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := listener.Addr().String()
-	_ = listener.Close()
-	httpServer := loopbackServer(srv)
-	httpServer.Addr = addr
-	defer func() { _ = httpServer.Close() }()
 	stopSignal, stop := context.WithCancel(t.Context())
 	defer stop()
-	ended := make(chan error, 1)
-	go func() { ended <- serve(stopSignal, srv, []*http.Server{httpServer}) }()
+	addr, ended := startServing(t, stopSignal, srv)
 	w := &worldClient{t: t, addr: addr}
-	w.waitUntilUp()
 	w.create("arena")
 
 	proxy.Cut()
@@ -257,10 +252,7 @@ func TestStore_ReplacedServer_Idle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ended := make(chan error, 1)
-	httpServer := loopbackServer(first)
-	defer func() { _ = httpServer.Close() }()
-	go func() { ended <- serve(t.Context(), first, []*http.Server{httpServer}) }()
+	_, ended := startServing(t, t.Context(), first)
 	second, err := store.Open(t.Context(), database, store.OpenTimeout)
 	if err != nil {
 		t.Fatal(err)
@@ -666,20 +658,6 @@ type worldClient struct {
 	t                                 *testing.T
 	addr                              string
 	roomID, code, password, hostToken string
-}
-
-func (w *worldClient) waitUntilUp() {
-	w.t.Helper()
-	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		resp, err := http.Get("http://" + w.addr + "/health")
-		if err == nil {
-			_ = resp.Body.Close()
-			return
-		}
-		if time.Now().After(deadline) {
-			w.t.Fatalf("the server is not up: %v", err)
-		}
-	}
 }
 
 // request sends a request and decodes the answer, which must be a success.
