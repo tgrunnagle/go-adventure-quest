@@ -687,6 +687,23 @@ class TestCurriculum:
             )
         ]
 
+    def test_resume_of_the_removed_game_is_refused(
+        self, training: FakeTraining
+    ) -> None:
+        """AC2.4 of #27: a curriculum recorded for the archery, whose record can hold
+        settings that no longer exist, trains nothing more."""
+        training.before_step = stop_at(N_STEPS)
+        assert invoke("start", write_curriculum(("stationary", None)))[0] == 0
+        recorded = only_curriculum()
+        recorded.config |= {"game": "archery", "old_reward": 1}
+        curricula().save(recorded)
+        trained = len(training.configs)
+
+        exit_code, output = invoke("resume", recorded.curriculum_id)
+        assert exit_code == 1
+        assert "game: archery has been removed" in output
+        assert len(training.configs) == trained
+
     def test_last_step_may_register_no_model(self, training: FakeTraining) -> None:
         """A self-play step too short for a snapshot, with nothing after it."""
         file = write_curriculum(

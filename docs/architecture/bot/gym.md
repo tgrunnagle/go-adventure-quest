@@ -1,16 +1,15 @@
-# Gym environment and reward
+# Gym environment
 
-> **Covers**: The stepped vector environment, scenarios and the reward function.
+> **Covers**: The stepped vector environment: its rooms, learner, opponents, scenarios, steps, resets and
+> errors.
 >
 > **Code**: [`bot2/src/bot/gym/stepped_env.py`](../../../bot2/src/bot/gym/stepped_env.py),
 > [`bot2/src/bot/gym/opponents.py`](../../../bot2/src/bot/gym/opponents.py),
 > [`bot2/src/bot/models/scenarios.py`](../../../bot2/src/bot/models/scenarios.py),
-> [`bot2/src/bot/models/room_settings.py`](../../../bot2/src/bot/models/room_settings.py),
-> [`bot2/src/bot/game/reward.py`](../../../bot2/src/bot/game/reward.py),
-> [`bot2/src/bot/game/self_landing.py`](../../../bot2/src/bot/game/self_landing.py)
+> [`bot2/src/bot/models/room_settings.py`](../../../bot2/src/bot/models/room_settings.py)
 >
-> **Related**: [Termination, match formats and outcomes](termination.md), [Training orchestration, self-play and opponents](training.md), [Actions, data models
-> and observation](actions-and-observation.md), [Training step API and training
+> **Related**: [Training enemies of the quest](quest-training.md), [Training orchestration, self-play and
+> opponents](training.md), [The game adapter](overview.md#the-game-adapter), [Training step API and training
 > mode](../backend/training-step.md)
 
 ## Gymnasium Environments (`gym/`)
@@ -25,18 +24,17 @@ One environment, built on the server's stepped rooms. The server must run with
 | [stepped_env.py](../../../bot2/src/bot/gym/stepped_env.py) | `SteppedVecEnv` - SB3 `VecEnv` over stepped rooms |
 | [stepped_env.py](../../../bot2/src/bot/gym/stepped_env.py) | `reset()` - Create rooms on first use, then one reset step |
 | [stepped_env.py](../../../bot2/src/bot/gym/stepped_env.py) | `step_wait()` - One step request per server step of a decision, then one reset request for ended envs |
-| [opponents.py](../../../bot2/src/bot/gym/opponents.py) | `Opponent` Protocol, `StationaryOpponent`, `RuleBasedOpponent`, `VariedRuleBasedOpponent`, `make_opponent()`, `evaluation_stage()` |
+| [opponents.py](../../../bot2/src/bot/gym/opponents.py) | `Opponent` Protocol, `StationaryOpponent`, `make_opponent()`, `evaluation_stage()` |
 | [stepped_env.py](../../../bot2/src/bot/gym/stepped_env.py) | `SteppedEnvError` and its subclasses `TrainingStepAPIDisabledError`, `RoomStepError`, `SimTimeMismatchError` |
 | [stepped_env.py](../../../bot2/src/bot/gym/stepped_env.py) | `CoalescingTransport` - Sends each request in one write |
 | [scenarios.py](../../../bot2/src/bot/models/scenarios.py) | `ScenarioSpec`, `Scenario`, `build_scenarios()`, `ScenarioDeck` - The scenarios a run's rooms draw, and the deck that deals them |
 
-**Spaces:** `action_space = MultiDiscrete(GAME.action_dims)` = `MultiDiscrete([3, 2, 2, 2, 3, 16])`;
-`observation_space = Box([-1, 1], shape=(EgocentricObservationConfig().total_size,))`, 293 with the
-defaults. For the quest see [Training enemies of the quest](quest-training.md).
+**Spaces.** The action space is `MultiDiscrete(game.action_dims)`, and the observation space is that of the
+game's observer. For the quest see [Training enemies of the quest](quest-training.md).
 
 **Rooms.** Each env is one stepped room created through `POST /api/createGame` with `trainingMode`,
-`stepped`, `disableRespawnTimer`, a `seed` and the run's room settings, with an opponent player
-joined through `POST /api/joinGame`. Rooms are created on the first `reset()` and reused afterwards,
+`stepped`, `disableRespawnTimer`, a `seed` and the run's room settings, with each other player joined
+through `POST /api/joinGame`. Rooms are created on the first `reset()` and reused afterwards,
 except that a room drawing scenarios (see Scenarios below) is created again for each new card. Every
 room seed derives from the run seed, the env index and the episode number (`derive_seed`), so two
 environments with the same run seed and the same actions see the same games. Creation and joining
@@ -62,11 +60,11 @@ when the env is made.
 created with: `map_types` (a list) or `map_type` (one map, the same as `map_types: [map_type]`).
 Setting both and an empty map list are refused, naming the field.
 Room i of an env plays `map_types[i % len(map_types)]` for the whole run, so 16 rooms on two maps
-have 8 on each; a run of one room sees one map, so spread maps across rooms or lineups. A run that
-sets neither plays the `default` map. A create the server refuses with a 400, such as one of a map it
+have 8 on each; a run of one room sees one map, so spread maps across rooms. A run that
+sets neither plays the `arena`. A create the server refuses with a 400, such as one of a map it
 does not have, stops the env with a `SteppedEnvError` that quotes its message. `SteppedVecEnv` takes `room_settings` (or `map_type` alone);
-`OrchestratorConfig.game_config` and `LineupSpec` carry the fields flat, and every training and
-evaluation room of a run, and `bot model evaluate --config`, uses them.
+`OrchestratorConfig.game_config` carries the fields flat, and every training and evaluation room of a run,
+and `bot model evaluate --config`, uses them.
 
 **Scenarios.** Instead of fixed room settings, a run's rooms can draw scenarios from a deck. A
 **scenario** (`Scenario`) is what a room is created with: a map.
@@ -88,11 +86,9 @@ do not repeat earlier episodes'. A failed close logs one warning per room and th
 server removes the room after 10 idle minutes); a failed create stops the run as the first one does.
 A new card costs a close, a
 create and the joins, in series inside one `step_wait()`: at 20 episodes per card, one per several
-thousand steps per room. Only a lineup spec takes `scenarios`; the CLI orchestrator keeps fixed room
-settings.
+thousand steps per room. No command takes `scenarios`: the orchestrator keeps fixed room settings.
 
-Instead of a deck, `room_scenarios` gives each room a list of scenarios up front, as the [champion
-gate](champion-gate.md#champion-gate-trainingchampion_gatepy) deals them: room i plays
+Instead of a deck, `room_scenarios` gives each room a list of scenarios up front: room i plays
 `room_scenarios[i]`, one episode per scenario in order, and keeps its last scenario after the list
 ends. A room is closed and created again, as for a new card, only when its next episode's scenario
 differs from its current one. No
@@ -100,84 +96,63 @@ deck is built and `GET /api/maps` is not read. It is refused with `map_type` or 
 than the default ones, and unless it holds a non-empty list for each room. `map_types()` returns
 the maps in `GET /api/maps` whose `game` is the adapter's `name`, creating no room; it raises `SteppedEnvError` when they cannot be read.
 
-**State.** A reset result carries the map's blocks, which never change, and later results do not, so
-they are kept from the reset. Every result carries the players and arrows. The learner's observation and every opponent's are built from this state, each from
-its own player's point of view.
+**State.** A reset result carries the map's objects, which never change, and later results do not, so the
+adapter keeps them from the reset (`parse_state()`). Every result carries the players and what else moves.
+The learner's observation and every opponent's are built from this state, each from its own point of view.
 
 **Steps.** `ticks_per_step` (default 4, 80 ms of sim time) sets how far each server step advances
 every room. Each server step is one `POST /api/training/step` covering every room of the env, and a vector step
 is one decision of `decision_steps` server steps (see Decision steps below): on its first server
 step the agent's controls go through the control mapping, and on every server step the opponent (see
-[Opponents](training.md#opponents)) adds its events. The response's object states (see State below)
-become each room's `GameState`, the observation is built with the room's `simTimeMs` as the current
-time, and reward and termination come from `StandardRewardFunction` and `TerminationTracker`, fed
-from the response's player stats. Each episode starts with every control released.
+[Opponents](training.md#opponents)) adds its events. The adapter parses the response's object states, the
+observation is built with the room's `simTimeMs` as the current time, and the game's `EpisodeScorer` gives
+the reward and says whether the episode has ended, from the state and the response's player stats. Each
+episode starts with every control released.
 
 **Decision steps.** `decision_steps` (default 1) is how many server steps one env step spans: one
 env step is one decision of the agent, and "server step" is one step request. With `decision_steps`
 k, `step_wait()` sends k requests. The agent's controls go through the control mapping on the
 decision's first server step only, and it sends nothing on the other k − 1, as a live bot sends
 nothing between decisions. That is narrower than holding its controls: the mapping is not run again,
-so a wall stop (the move key is pressed every mapped step, since a wall zeroes velocity) or a click
-the server dropped is corrected only at the next decision. The opponents are called, and send
+so an input that the server dropped is corrected only at the next decision. The opponents are called, and send
 events, on every server step, so the agent trains against full-speed play. The env step's reward is
-the sum of its server steps' rewards, so the timestep penalty per second of sim time does not
-change, and each room's sim time rises by k × `ticks_per_step` × 20 ms per env step. A room whose
+the sum of its server steps' rewards, and each room's sim time rises by k × `ticks_per_step` × 20 ms per env step. A room whose
 episode ends inside a decision still takes the decision's remaining server steps, with no agent
 events, and what they return is ignored: its terminal observation, reward and info come from the
 server step it ended on, and it is reset at the end of `step_wait()`, so every room takes the same
-requests. Episode limits (`max_episode_steps`, the termination config's `max_timesteps`) and
+requests. The episode limit (`max_episode_steps`) and
 `infos[i]["episode"]["l"]` count server steps, so an episode lasts at most 60 s of sim time at any
 interval. `ticks_per_step × decision_steps` is the decision interval in ticks, at most 50 (1 s): it
 is what a run's models record as `decision_ticks`.
 
-**Free-for-all.** `extra_opponents` adds an opponent player per entry, each played by an opponent of
-its own. Such a room is created with `disableRespawn`, so the dead stay dead (a server whose response does not confirm it raises a `SteppedEnvError`), unless its episodes
-are [kill-target matches](termination.md#termination-gameterminationpy), and by default it
-uses `TerminationConfig.last_one_standing()`; a `last_standing` config for another number of
-opponents is refused. Which of the players the agent is, is drawn for each episode: players are
-placed in the order they joined, and on a map with fewer spawn locations than players (the default
-map has two) the last one starts on top of another and dies first more often, so an agent that
-always joined first would have an easier game than its opponents. The draw depends only on the run
-seed, the env and the episode. `bot model evaluate --num-opponents 2` plays one, and a
-comma-separated `--opponent ppo_gen_001,ppo_gen_002` names a different opponent for each seat.
-Training through the CLI has one opponent.
+**Several opponents.** `extra_opponents` adds an opponent player per entry, each played by an opponent of
+its own. Unless the game brings its learner, which of the players the agent is, is drawn for each episode,
+because the place in the join order can make a game easier. The draw depends only on the run seed, the env
+and the episode. The game's match says whether the dead stay dead until the reset (`dead_stay_dead`): the
+rooms are then created with `disableRespawn`, and a server whose response does not confirm it raises a
+`SteppedEnvError`.
 
-**Teams.** With `teammate`, an opponent that plays a player on the agent's team, and exactly two
-opponents (`opponent` and one `extra_opponents` entry; any other count is refused), the rooms are 2v2
-with teams: created with `teams` and `disableRespawn`, the creator on team 1 and the three joins on
-teams 2, 1 and 2 (`JOIN_TEAMS`), so the join positions alternate teams as spawns are handed out. Each
-episode draws the agent uniformly among the four join positions, seeded as above; its teammate is the
-other player of its team and its opponents those of the other team, so neither team nor any seat has
-an easier spawn. `opponent_ids` hold only the other team, and the teammate gets the state and sends
-events as an opponent does, so its frozen policy sees `teammate` 1 for the agent. By default a team
-room uses `TerminationConfig.last_one_standing(2)` (see [Termination](termination.md#termination-gameterminationpy)). A server
-that does not know `teams` refuses the create with a 400; the env stops with the `SteppedEnvError`
-quoting it and adding that the server may predate stepped teams. A reset result that does not give every player the team the env joined it to
-stops the run with a `SteppedEnvError` naming the room. Without a teammate nothing about teams is
-sent.
+**A death that no state shows.** In a room where players respawn, one that dies and comes back within one
+server step is alive in every state, but the server has let go of its keys. The environment reads the deaths
+from the player stats and counts the agent's keys as released (`controls_after_death()`), and it tells an
+opponent which of its players died (`DeathListener.on_deaths`, which `ModelOpponent` has). A held key is
+pressed again at the player's next decision that wants it.
 
 **Auto-reset.** An env whose episode ended is reset within the same step, in SB3's convention: one
 more request resets only the ended rooms; the returned observation is the new episode's first;
 `infos[i]["terminal_observation"]` holds the ended episode's last; `infos[i]["TimeLimit.truncated"]`
 is true when the time limit cut it off rather than a termination rule; and `infos[i]["episode"]`
 holds its return (`r`, the sum of its rewards), length in server steps (`l`), the wall seconds since
-the env was created (`t`, as SB3's `Monitor` reports), kills, deaths, outcome (`win`, `loss` or
-`draw`) and its `cause` (`arrow`, `stomp`, `other`, or `None` for a draw or a free-for-all won
-without a kill), whether it was a `trade` (see
-[Termination](termination.md#termination-gameterminationpy)), the agent's `catches`, `shots`,
-`dashes` and `arrow_pickups`, and its `scenario`: the map (`map`) it
-was played on, that of the run's room settings when the rooms draw no scenarios.
-`infos[i]["termination_reason"]` names the rule that ended it (see
-[Termination](termination.md#termination-gameterminationpy)). The opponent is reset for the ended
-envs.
+the env was created (`t`, as SB3's `Monitor` reports), its `scenario`, which is the map (`map`) it was played
+on, and what the game says of the episode (`EpisodeScorer.episode_info()`), such as the kills, the deaths and
+the outcome. `infos[i]["termination_reason"]` names the rule that ended it. The opponent is reset for the
+ended envs.
 
 **Errors stop the run.** A step is not idempotent (replaying one advances the room twice), so it is
 sent exactly once. A transport failure, a non-200 response, a room entry with an `errorCode`, or a
 `simTimeMs` that did not rise by exactly 20 ms × `ticks_per_step` raises a `SteppedEnvError` naming
-the room and the values; no observation is returned. So do player stats without `stompKills`,
-`catches`, `arrowsShot`, `dashes` or `arrowPickups`: the server predates them, and
-reading them as 0 would record its stomps as arrow kills and the agent's actions as none. A server
+the room and the values; no observation is returned. So do player stats without one of the statistics that
+the game needs (`required_stats`), since reading them as 0 would train on wrong rewards. A server
 without the step API fails at reset with `TrainingStepAPIDisabledError`, whose message names
 `TRAINING_STEP_API_ENABLED`.
 
@@ -186,42 +161,3 @@ env-steps per second floor (`tests/integration/test_stepped_env.py::TestThroughp
 writes a request's headers and body separately; behind Docker Desktop's port proxy the second write
 waited for a delayed ACK, about 40 ms per request, so `CoalescingTransport` buffers a request's
 writes and sends them together.
-
-### Reward Function (`game/reward.py`)
-
-| Reference | Description |
-|-----------|-------------|
-| [reward.py](../../../bot2/src/bot/game/reward.py) | `RewardConfig` - Reward parameters |
-| [reward.py](../../../bot2/src/bot/game/reward.py) | `RewardFunction` Protocol |
-| [reward.py](../../../bot2/src/bot/game/reward.py) | `StandardRewardFunction` - Default implementation |
-| [self_landing.py](../../../bot2/src/bot/game/self_landing.py) | `SelfLandingTracker` - Counts the agent's arrows that land beside it |
-
-**Defaults:** kill_reward=1.0, death_penalty=-1.0, timestep_penalty=-0.001, stomp_kill_reward=None
-(a stomp earns `kill_reward`). A training config's `stomp_kill_reward` sets the last one; a value
-below 1.0 trains a bot that wins more by arrow and less by landing on the opponent. `win_reward`
-(0.0), which the environment adds when the agent wins the episode, is for free-for-alls, team rooms
-and kill-target matches, where a kill is not yet a win. `teammate_kill_reward` (0.0), which the environment adds for
-each kill of the agent's teammate in a team room, by arrow or stomp, is not the agent's kill: it
-earns no `kill_reward` and is not in the episode's `kills`.
-
-**Arrows:** two parts, both 0.0 by default. A training config, and each reward of a
-lineup spec, sets them.
-
-- `arrows_held_reward` (0 or above) is paid on the change in `min(arrows held, arrows_held_cap)` (cap 2, at least
-  1) over a step: gained for each arrow up to the cap, however it came (a pickup or a catch), and
-  taken back for each one lost. Shooting an arrow and picking it up cancel out, so it cannot be
-  farmed; a pickup as such earns nothing. A death's step pays nothing and the count starts again from the arrows the agent has when
-  it next lives, so a respawn's 4 arrows earn nothing. An episode starts with 4, so with a cap of at
-  most 4 the part never sums above 0: it makes running out of arrows cost, and refilling win that back.
-- `self_landing_penalty` (0 or below) is charged once for each arrow of the agent that comes to rest
-  within `self_landing_radius_px` (60, above 0) of the agent and nearer to it than to every living
-  opponent, by the wrapped distance. Picking the arrow up does not refund it. Other players' arrows
-  and arrows dropped by a death are free, and so is every landing while the agent is dead or no
-  opponent lives.
-
-`SelfLandingTracker` finds the landings in the step results: an arrow of the agent seen in flight
-that now lies, one shot and landed within the step, and one that was also picked up within it, which
-no result shows and the agent's `arrowsShot` and `arrowPickups` counts give away. A hit leaves the
-same trace when the agent picks up the arrow its victim dropped, so no such landing is counted in a
-step in which another player died. In a step in which the agent dies, arrows first seen lying are
-taken for dropped ones.

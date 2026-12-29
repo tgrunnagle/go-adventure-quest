@@ -6,8 +6,7 @@
 > **Code**: [`backend/pkg/game/arrow_game_object.go`](../../../backend/pkg/game/arrow_game_object.go),
 > [`backend/pkg/game/constants.go`](../../../backend/pkg/game/constants.go)
 >
-> **Related**: [Game objects: the player](game-objects.md), [Physics](physics.md), [Actions,
-> data models and observation](../bot/actions-and-observation.md) (the bots read `own`)
+> **Related**: [Game objects: the player](game-objects.md), [Physics](physics.md)
 
 ## Arrow
 
@@ -57,8 +56,5 @@ rest from the start.
 velocity, worked out at the time of the read), `ag` (grounded), `d` (destroyed), `dAtX` and `dAtY`
 (where it was used up or went too far outside the room), `own`.
 - **`own`**: the player ID of the shooter. A dropped arrow has the player that dropped it. Every
-  arrow the server makes has one. Clients and bots tell from it whose arrow it is: the game client
-  plays the arrow's sounds as that player's (`soundPlayerId()`), and bot2 reads it as
-  `ArrowState.owner_id` and, together with the players' `team`, marks an arrow that can hurt the bot
-  as an enemy's (`is_enemy_arrow()`, see [Actions, data models and
-  observation](../bot/actions-and-observation.md)). A change to `own` breaks both.
+  arrow the server makes has one. The game client plays the arrow's sounds as that player's
+  (`soundPlayerId()`).

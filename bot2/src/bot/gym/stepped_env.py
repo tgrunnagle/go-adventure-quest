@@ -528,7 +528,6 @@ class SteppedVecEnv(VecEnv):
             reward_config,
             termination_config,
             opponents=len(self.opponents),
-            teammate=False,
             max_episode_steps=max_episode_steps,
         )
         self._scorers = [self._match.new_scorer() for _ in range(num_envs)]
@@ -849,18 +848,9 @@ class SteppedVecEnv(VecEnv):
         """The (first) opponent's player ID in one env's room."""
         return self._rooms[env_index].opponent_ids[0]
 
-    def opponent_ids(self, env_index: int) -> list[str]:
-        """Every opponent's player ID in one env's room, in seat order."""
-        return list(self._rooms[env_index].opponent_ids)
-
     def episode_stats(self, env_index: int) -> dict[str, int]:
         """One env's current episode so far (`EpisodeScorer.episode_stats`)."""
         return self._scorers[env_index].episode_stats()
-
-    def held_controls(self, env_index: int) -> Controls:
-        """The controls the agent holds in one env's room
-        (`GameAdapter.controls_in_effect`)."""
-        return self._rooms[env_index].previous_controls
 
     def sim_time_ms(self, env_index: int) -> int:
         """The sim time of one env's room, in milliseconds."""

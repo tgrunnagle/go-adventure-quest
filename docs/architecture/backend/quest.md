@@ -14,7 +14,7 @@
 Heroes, seen from above, explore a map and fight its enemies together. A room plays the quest when it is
 created on one of its [maps](maps.md#maps): `vale`, larger than the screen, with 7 skeletons, 4 archers
 and 4 brutes, or `arena`, one screen with one enemy of each kind. `main.go` adds the game beside the
-archery with `server.WithGame()`. The Bot Service adds no bot players to it (`BotPlayers()` is false), but
+archery with `server.WithGame()`. It has no [bot players](bot-api.md#bot-players), but the Bot Service
 can [control its enemies](enemy-control.md).
 What a hero fights with, and picks up on the map, is in [Items of the quest](items.md).
 

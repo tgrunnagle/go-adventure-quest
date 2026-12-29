@@ -4,12 +4,10 @@ This package provides type-safe data validation and serialization for all intera
 between the Python bot and the Go game server.
 
 Usage:
-    from bot.models import GameState, PlayerState, GameUpdate
+    from bot.models import GameUpdate, RoomState
     from bot.models import CreateGameRequest, JoinGameResponse
-    from bot.models import GAME_CONSTANTS, GameConstants
 """
 
-# Base models
 # HTTP API models
 from bot.models.api import (
     BotAction,
@@ -25,27 +23,16 @@ from bot.models.api import (
     MapInfo,
     PlayerStatsDTO,
 )
-from bot.models.base import BaseObjectState, Point
 
 # Constants
 from bot.models.constants import (
     DEFAULT_TICKS_PER_STEP,
-    GAME_CONSTANTS,
     MAX_TICKS_PER_STEP,
     TICK_MS,
-    GameConstants,
-)
-
-# Game object models
-from bot.models.game_objects import (
-    ArrowState,
-    BlockState,
-    PlayerState,
 )
 
 # Game state models
 from bot.models.game_state import (
-    GameState,
     GameUpdate,
     GameUpdateEvent,
     RoomState,
@@ -75,17 +62,9 @@ from bot.models.websocket import (
 )
 
 __all__ = [
-    # Base
-    "Point",
-    "BaseObjectState",
-    # Game Objects
-    "PlayerState",
-    "ArrowState",
-    "BlockState",
     # Game State
     "GameUpdateEvent",
     "GameUpdate",
-    "GameState",
     "RoomState",
     "RoomSettings",
     "Scenario",
@@ -115,8 +94,6 @@ __all__ = [
     "ExitGameResponse",
     "ErrorMessage",
     # Constants
-    "GameConstants",
-    "GAME_CONSTANTS",
     "TICK_MS",
     "DEFAULT_TICKS_PER_STEP",
     "MAX_TICKS_PER_STEP",

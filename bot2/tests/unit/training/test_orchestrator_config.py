@@ -97,6 +97,13 @@ class TestOrchestratorConfig:
                 "opponent_model_id names one fixed opponent",
             ),
             ({"snapshot_interval": 0}, "snapshot_interval must be at least 1"),
+            ({"log_interval": 0}, "log_interval must be at least 1"),
+            ({"eval_interval": 0}, "eval_interval must be at least 1"),
+            ({"eval_episodes": 0}, "eval_episodes must be at least 1"),
+            (
+                {"max_eval_episode_steps": 0},
+                "max_eval_episode_steps must be at least 1",
+            ),
             (
                 {"opponent_sampling": {"latest": 0.5, "earlier": 0.6}},
                 "sum to 1",

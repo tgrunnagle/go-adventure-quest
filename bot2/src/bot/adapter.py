@@ -43,12 +43,10 @@ class Seats:
     Attributes:
         agent_id: The player that learns, or in a game that `DrawsLearner` the actor
         opponent_ids: Its opponents
-        teammate_id: Its teammate, in a room with teams
     """
 
     agent_id: str
     opponent_ids: tuple[str, ...]
-    teammate_id: str | None = None
 
 
 class StepScore(NamedTuple):
@@ -153,7 +151,6 @@ class GameAdapter(Protocol):
         termination_config: Any | None,
         *,
         opponents: int,
-        teammate: bool,
         max_episode_steps: int,
     ) -> Match:
         """The match that an environment's rooms play.
@@ -163,7 +160,6 @@ class GameAdapter(Protocol):
             termination_config: The game's rule for the end of an episode, or None
                 for the one that fits the players
             opponents: Opponents per room
-            teammate: Whether the agent has a teammate
             max_episode_steps: Server steps before an episode is truncated, unless
                 termination_config sets its own limit
 
@@ -193,10 +189,6 @@ class GameAdapter(Protocol):
                 reset
             canvas_size: The room's width and height in pixels
         """
-        ...
-
-    def team(self, state: State, player_id: str) -> int | None:
-        """The team a player is on in a room with teams."""
         ...
 
     def no_controls(self) -> Controls:

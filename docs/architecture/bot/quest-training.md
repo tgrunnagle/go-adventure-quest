@@ -1,21 +1,21 @@
 # Training enemies of the quest
 
 > **Covers**: How a model learns to play enemies of the quest: the adapter, who learns, the party, the
-> controls, the observation, the reward and the end of an episode, the config, and what is for the
-> archery only.
+> controls, the observation, the reward and the end of an episode, the config, and what the quest cannot
+> use.
 >
 > **Code**: [`bot2/src/bot/game/quest/`](../../../bot2/src/bot/game/quest/),
 > [`bot2/src/bot/gym/quest_env.py`](../../../bot2/src/bot/gym/quest_env.py),
 > [`bot2/config/quest.yaml`](../../../bot2/config/quest.yaml)
 >
 > **Related**: [The quest](../backend/quest.md), [Gym environment and reward](gym.md), [bot2
-> overview](overview.md), [Training orchestration](training.md), [Evaluation](evaluation-and-champions.md),
+> overview](overview.md), [Training orchestration](training.md), [Evaluation](evaluation.md),
 > [Model registry](registry.md)
 
 The learner is not a player. It is an enemy that the map brings, and the players of the room are the
 **party**: the heroes that it fights. One model can learn several kinds of enemies. It is trained with
-`bot train start --config config/quest.yaml`, and the [orchestrator](training.md), the registry and the
-CLI are those of the archery. Only the adapter and the environment's opponents differ.
+`bot train start --config config/quest.yaml`, by the [orchestrator](training.md) that would train for any
+game. What is the quest's own is its adapter and the opponents of its environment.
 
 | Reference | Description |
 |-----------|-------------|
@@ -105,7 +105,7 @@ also in the step in which the last hero dies. It is **drawn** at the step limit.
 ## The party
 
 The run's `opponent` says who the heroes are: `scripted_hero`, or `stationary` for heroes that stand still. `stationary` is the
-default, as for the archery, so a config or `bot model evaluate` has to name the scripted party.
+default, so a config or `bot model evaluate` has to name the scripted party.
 
 A `ScriptedHero` walks to the nearest living enemy, around a wall if one is in the way, and strikes in reach.
 It steps aside from a wind-up that would hit it: out of the reach of a sweep, and to the side of the way of a
@@ -122,16 +122,15 @@ The heroes decide every server step, and the learner every `decision_steps` step
 config that names no map plays the arena (`OrchestratorConfig.room_settings`). It can name the larger map
 `vale`, whose walls bot2 reads as far as its blocks go.
 
-A registry can hold models of both games; each is loaded and evaluated with its own game
-([space checks](registry.md#model-registry-trainingregistry)). `bot model evaluate <id> --opponent
+`bot model evaluate <id> --opponent
 scripted_hero` plays a model against the party. An evaluation records wins, losses and draws, and as `play`
-an `EnemyPlayCounts`: reward, kills, deaths and damage per episode.
+the reward, kills, deaths and damage per episode.
 
-**For the archery only.** Self-play, model opponents (`opponent_model_id`), the reward settings of the
-config, curricula, the lineup trainer with its imitation, the champion pipeline and gate, the balance
-evaluation, the hiding test and the Bot Service's bots do not know the quest. Each refuses `game: quest`, or a
-model of the quest, with an error that names both games and before a room is created. The Bot Service leaves
-such a model out of its bots' models with a warning in its log.
+**Not for the quest.** Self-play, model opponents (`opponent_model_id`), curricula and the Bot Service's bot
+players put models on the seats of players, and the learner of the quest is not a player. Each refuses the
+quest with an error that gives this reason, before a room is created
+([games with a player as the learner](training.md#games-with-a-player-as-the-learner)). The Bot Service leaves
+a model of the quest out of the models for bots, with a warning in its log.
 
 **Live games:** the Bot Service plays [enemies of live rooms](enemy-service.md) with the models that its model
 assignment names.

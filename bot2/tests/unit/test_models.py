@@ -3,617 +3,113 @@
 Tests cover:
 - Model validation with real game state JSON samples
 - Serialization produces valid JSON for server
-- GameState.from_update() correctly parses GameUpdate into typed objects
+- RoomState.from_update() adds the updates of a room up
 - All imports work correctly
 """
 
 import pytest
 
 from bot.models import (
-    GAME_CONSTANTS,
-    ArrowState,
-    BlockState,
     BotActionRequest,
     CreateGameRequest,
     CreateGameResponse,
-    GameConstants,
-    GameState,
     GameUpdate,
     JoinGameRequest,
     KeyStatusRequest,
     PlayerClickRequest,
-    PlayerState,
-    Point,
     RejoinGameRequest,
     RejoinGameResponse,
+    RoomState,
     WebSocketMessage,
 )
-from tests.unit.fake_archery_server import player_state
-
-
-class TestPointModel:
-    """Tests for Point model."""
-
-    def test_point_creation(self) -> None:
-        """Test basic point creation."""
-        # Use alias names (X, Y) for type checker compatibility
-        point = Point(X=100.0, Y=200.0)
-        assert point.x == 100.0
-        assert point.y == 200.0
-
-    def test_point_from_json(self) -> None:
-        """Test point parsing from JSON."""
-        data = {"x": 150.5, "y": 250.5}
-        point = Point.model_validate(data)
-        assert point.x == 150.5
-        assert point.y == 250.5
-
-    def test_point_serialization(self) -> None:
-        """Test point serialization to dict."""
-        # Use alias names (X, Y) for type checker compatibility
-        point = Point(X=100.0, Y=200.0)
-        data = point.model_dump()
-        assert data == {"x": 100.0, "y": 200.0}
-
-
-class TestPlayerStateModel:
-    """Tests for PlayerState model."""
-
-    @pytest.fixture
-    def player_json(self) -> dict:
-        """Sample player state JSON from server."""
-        return {
-            "id": "player-123",
-            "objectType": "player",
-            "name": "TestBot",
-            "x": 400.0,
-            "y": 300.0,
-            "dx": 5.0,
-            "dy": -10.0,
-            "dir": 0.0,
-            "rad": 20.0,
-            "h": 100,
-            "dead": False,
-            "sht": False,
-            "jc": 0,
-            "ac": 4,
-        }
-
-    def test_player_state_parsing(self, player_json: dict) -> None:
-        """Test parsing player state from server JSON."""
-        player = PlayerState.model_validate(player_json)
-
-        assert player.id == "player-123"
-        assert player.object_type == "player"
-        assert player.name == "TestBot"
-        assert player.x == 400.0
-        assert player.y == 300.0
-        assert player.dx == 5.0
-        assert player.dy == -10.0
-        assert player.direction == 0.0
-        assert player.radius == 20.0
-        assert player.health == 100
-        assert player.dead is False
-        assert player.shooting is False
-        assert player.jump_count == 0
-        assert player.arrow_count == 4
-
-    def test_player_state_serialization(self, player_json: dict) -> None:
-        """Test player state serialization with aliases."""
-        player = PlayerState.model_validate(player_json)
-        data = player.model_dump(by_alias=True)
-
-        # Verify aliases are used
-        assert data["objectType"] == "player"
-        assert data["dir"] == 0.0
-        assert data["rad"] == 20.0
-        assert data["h"] == 100
-        assert data["sht"] is False
-        assert data["jc"] == 0
-        assert data["ac"] == 4
-
-    def test_player_state_with_shooting(self) -> None:
-        """Test player state while shooting."""
-        data = {
-            "id": "player-456",
-            "objectType": "player",
-            "name": "Archer",
-            "x": 200.0,
-            "y": 400.0,
-            "dx": 0.0,
-            "dy": 0.0,
-            "dir": 1.57,
-            "rad": 20.0,
-            "h": 80,
-            "dead": False,
-            "sht": True,
-            "shts": 1234567.89,
-            "jc": 1,
-            "ac": 3,
-        }
-        player = PlayerState.model_validate(data)
-        assert player.shooting is True
-        assert player.shooting_start_time == 1234567.89
-
-
-class TestPlayerState:
-    """The over-charge rule's state, as the server reports it."""
-
-    def test_parses_catch_state(self) -> None:
-        """`cth` and `ccd` parse; absent, there is no window or cooldown."""
-        data = player_state("p1", catching=True, catch_cooldown_until=750.0)
-        player = PlayerState.model_validate(data)
-        assert player.catching
-        assert player.catch_cooldown_until == 750.0
-        del data["cth"], data["ccd"]
-        player = PlayerState.model_validate(data)
-        assert not player.catching
-        assert player.catch_cooldown_until is None
-
-    def test_parses_shot_cooldown_until(self) -> None:
-        """AC1.1: `shcd` parses into shot_cooldown_until; absent, it is None."""
-        data = {
-            "id": "player-1",
-            "objectType": "player",
-            "name": "Archer",
-            "x": 200.0,
-            "y": 400.0,
-            "dx": 0.0,
-            "dy": 0.0,
-            "dir": 0.0,
-            "rad": 20.0,
-            "h": 100,
-            "dead": False,
-            "sht": False,
-            "jc": 0,
-            "ac": 4,
-        }
-        assert PlayerState.model_validate(data).shot_cooldown_until is None
-        player = PlayerState.model_validate({**data, "shcd": 5000.0})
-        assert player.shot_cooldown_until == 5000.0
-
-    def test_parses_dash_state(self) -> None:
-        """#223: `dsh` and `dcd` parse; absent, the player is not dashing."""
-        data = player_state("player-1", dashing=True, dash_cooldown_until=650.0)
-        player = PlayerState.model_validate(data)
-        assert player.dashing
-        assert player.dash_cooldown_until == 650.0
-        del data["dsh"], data["dcd"]
-        player = PlayerState.model_validate(data)
-        assert not player.dashing
-        assert player.dash_cooldown_until is None
-
-    @pytest.mark.parametrize(
-        ("jump_count", "committed"), [(0, False), (1, False), (2, True)]
-    )
-    def test_committed_by_the_last_air_move(
-        self, jump_count: int, committed: bool
-    ) -> None:
-        player = PlayerState.model_validate(
-            player_state("player-1", jump_count=jump_count)
-        )
-        assert player.committed is committed
-
-
-class TestArrowStateModel:
-    """Tests for ArrowState model."""
-
-    def test_arrow_state_parsing(self) -> None:
-        """Test parsing arrow state from server JSON."""
-        data = {
-            "id": "arrow-789",
-            "objectType": "arrow",
-            "x": 300.0,
-            "y": 250.0,
-            "dx": 15.0,
-            "dy": -5.0,
-            "dir": -0.32,
-            "ag": False,
-        }
-        arrow = ArrowState.model_validate(data)
-
-        assert arrow.id == "arrow-789"
-        assert arrow.object_type == "arrow"
-        assert arrow.x == 300.0
-        assert arrow.y == 250.0
-        assert arrow.dx == 15.0
-        assert arrow.dy == -5.0
-        assert arrow.direction == -0.32
-        assert arrow.grounded is False
-        assert arrow.destroyed is False
-
-    def test_arrow_state_grounded(self) -> None:
-        """Test arrow state when grounded."""
-        data = {
-            "id": "arrow-101",
-            "objectType": "arrow",
-            "x": 500.0,
-            "y": 600.0,
-            "dx": 0.0,
-            "dy": 0.0,
-            "ag": True,
-        }
-        arrow = ArrowState.model_validate(data)
-        assert arrow.grounded is True
-
-    def test_arrow_state_serialization(self) -> None:
-        """Test arrow state serialization with aliases."""
-        arrow = ArrowState.model_validate(
-            {
-                "id": "arrow-1",
-                "objectType": "arrow",
-                "x": 100.0,
-                "y": 200.0,
-                "dx": 10.0,
-                "dy": -5.0,
-                "ag": False,
-            }
-        )
-        data = arrow.model_dump(by_alias=True)
-        assert data["objectType"] == "arrow"
-        assert data["ag"] is False
-
-
-class TestBlockStateModel:
-    """Tests for BlockState model."""
-
-    def test_block_state_parsing(self) -> None:
-        """Test parsing block state with polygon points."""
-        data = {
-            "id": "block-001",
-            "objectType": "block",
-            "pts": [
-                {"x": 0.0, "y": 0.0},
-                {"x": 100.0, "y": 0.0},
-                {"x": 100.0, "y": 20.0},
-                {"x": 0.0, "y": 20.0},
-            ],
-        }
-        block = BlockState.model_validate(data)
-
-        assert block.id == "block-001"
-        assert block.object_type == "block"
-        assert len(block.points) == 4
-        assert block.points[0].x == 0.0
-        assert block.points[0].y == 0.0
-        assert block.points[2].x == 100.0
-        assert block.points[2].y == 20.0
 
 
 class TestGameUpdateModel:
     """Tests for GameUpdate model."""
 
-    @pytest.fixture
-    def full_update_json(self) -> dict:
-        """Sample full game update from server."""
-        return {
-            "fullUpdate": True,
-            "objectStates": {
-                "player-1": {
-                    "id": "player-1",
-                    "objectType": "player",
-                    "name": "Bot1",
-                    "x": 100.0,
-                    "y": 200.0,
-                    "dx": 0.0,
-                    "dy": 0.0,
-                    "dir": 0.0,
-                    "rad": 20.0,
-                    "h": 100,
-                    "dead": False,
-                    "sht": False,
-                    "jc": 0,
-                    "ac": 4,
-                },
-                "block-1": {
-                    "id": "block-1",
-                    "objectType": "block",
-                    "pts": [
-                        {"x": 300.0, "y": 700.0},
-                        {"x": 500.0, "y": 700.0},
-                        {"x": 500.0, "y": 720.0},
-                        {"x": 300.0, "y": 720.0},
-                    ],
-                },
-            },
-            "events": [{"type": "GameStart", "data": {}}],
-        }
-
-    def test_game_update_parsing(self, full_update_json: dict) -> None:
-        """Test parsing full game update."""
-        update = GameUpdate.model_validate(full_update_json)
-
-        assert update.full_update is True
-        assert "player-1" in update.object_states
-        assert "block-1" in update.object_states
-        assert len(update.events) == 1
-        assert update.events[0].type == "GameStart"
-        assert update.sim_time_ms is None  # the sample has none
-
-    def test_game_update_with_destroyed_object(self) -> None:
-        """Test game update with destroyed object (null value)."""
-        data = {
-            "fullUpdate": False,
-            "objectStates": {
-                "arrow-1": None,  # Destroyed
-                "player-1": {
-                    "id": "player-1",
-                    "objectType": "player",
-                    "name": "Test",
-                    "x": 100.0,
-                    "y": 200.0,
-                    "dx": 0.0,
-                    "dy": 0.0,
-                    "dir": 0.0,
-                    "rad": 20.0,
-                    "h": 100,
-                    "dead": False,
-                    "sht": False,
-                    "jc": 0,
-                    "ac": 4,
-                },
-            },
-            "events": [],
-        }
-        update = GameUpdate.model_validate(data)
-        assert update.object_states["arrow-1"] is None
-        assert update.object_states["player-1"] is not None
-
-
-class TestGameStateModel:
-    """Tests for GameState model and from_update method."""
-
-    @pytest.fixture
-    def game_update(self) -> GameUpdate:
-        """Create a sample game update."""
-        return GameUpdate.model_validate(
-            {
-                "fullUpdate": True,
-                "objectStates": {
-                    "player-1": {
-                        "id": "player-1",
-                        "objectType": "player",
-                        "name": "Bot1",
-                        "x": 100.0,
-                        "y": 200.0,
-                        "dx": 0.0,
-                        "dy": 0.0,
-                        "dir": 0.0,
-                        "rad": 20.0,
-                        "h": 100,
-                        "dead": False,
-                        "sht": False,
-                        "jc": 0,
-                        "ac": 4,
-                    },
-                    "player-2": {
-                        "id": "player-2",
-                        "objectType": "player",
-                        "name": "Bot2",
-                        "x": 700.0,
-                        "y": 200.0,
-                        "dx": 0.0,
-                        "dy": 0.0,
-                        "dir": 3.14,
-                        "rad": 20.0,
-                        "h": 50,
-                        "dead": False,
-                        "sht": False,
-                        "jc": 0,
-                        "ac": 2,
-                    },
-                    "arrow-1": {
-                        "id": "arrow-1",
-                        "objectType": "arrow",
-                        "x": 400.0,
-                        "y": 200.0,
-                        "dx": 20.0,
-                        "dy": 0.0,
-                        "ag": False,
-                    },
-                    "block-1": {
-                        "id": "block-1",
-                        "objectType": "block",
-                        "pts": [
-                            {"x": 0.0, "y": 780.0},
-                            {"x": 800.0, "y": 780.0},
-                            {"x": 800.0, "y": 800.0},
-                            {"x": 0.0, "y": 800.0},
-                        ],
-                    },
-                },
-                "events": [],
-            }
-        )
-
-    def test_game_state_from_update(self, game_update: GameUpdate) -> None:
-        """Test GameState.from_update creates typed objects."""
-        state = GameState.from_update(game_update)
-
-        assert len(state.players) == 2
-        assert len(state.arrows) == 1
-        assert len(state.blocks) == 1
-
-        # Verify typed access
-        player1 = state.players["player-1"]
-        assert isinstance(player1, PlayerState)
-        assert player1.name == "Bot1"
-        assert player1.health == 100
-
-        arrow1 = state.arrows["arrow-1"]
-        assert isinstance(arrow1, ArrowState)
-        assert arrow1.dx == 20.0
-
-    def test_game_state_without_sim_time(self, game_update: GameUpdate) -> None:
-        state = GameState.from_update(game_update)
-        assert state.sim_time_ms is None
-        with pytest.raises(ValueError, match="no sim time"):
-            state.require_sim_time_ms()
-
-    def test_game_state_incremental_update(self, game_update: GameUpdate) -> None:
-        """Test incremental update merges with existing state."""
-        initial_state = GameState.from_update(game_update)
-
-        # Incremental update: player moved, arrow destroyed
-        incremental = GameUpdate.model_validate(
-            {
-                "fullUpdate": False,
-                "objectStates": {
-                    "player-1": {
-                        "id": "player-1",
-                        "objectType": "player",
-                        "name": "Bot1",
-                        "x": 150.0,  # Moved
-                        "y": 200.0,
-                        "dx": 10.0,
-                        "dy": 0.0,
-                        "dir": 0.0,
-                        "rad": 20.0,
-                        "h": 100,
-                        "dead": False,
-                        "sht": False,
-                        "jc": 0,
-                        "ac": 4,
-                    },
-                    "arrow-1": None,  # Destroyed
-                },
-                "simTimeMs": 1520,
-                "events": [],
-            }
-        )
-
-        new_state = GameState.from_update(incremental, existing_state=initial_state)
-
-        # Player updated
-        assert new_state.players["player-1"].x == 150.0
-        assert new_state.players["player-1"].dx == 10.0
-
-        # Player 2 still exists from previous state
-        assert "player-2" in new_state.players
-
-        # Arrow removed
-        assert "arrow-1" not in new_state.arrows
-
-        # The state is as of the update
-        assert new_state.require_sim_time_ms() == 1520
-
-        # Block still exists
-        assert "block-1" in new_state.blocks
-
-    def test_get_player_by_name(self, game_update: GameUpdate) -> None:
-        """Test finding player by name."""
-        state = GameState.from_update(game_update)
-
-        bot1 = state.get_player_by_name("Bot1")
-        assert bot1 is not None
-        assert bot1.id == "player-1"
-
-        unknown = state.get_player_by_name("Unknown")
-        assert unknown is None
-
-    def test_get_living_players(self, game_update: GameUpdate) -> None:
-        """Test getting living players."""
-        state = GameState.from_update(game_update)
-        living = state.get_living_players()
-        assert len(living) == 2
-
-        # Kill one player
-        state.players["player-1"].dead = True
-        living = state.get_living_players()
-        assert len(living) == 1
-        assert living[0].id == "player-2"
-
-    def test_get_active_arrows(self, game_update: GameUpdate) -> None:
-        """Test getting active arrows."""
-        state = GameState.from_update(game_update)
-        active = state.get_active_arrows()
-        assert len(active) == 1
-
-        # Destroy the arrow
-        state.arrows["arrow-1"].destroyed = True
-        active = state.get_active_arrows()
-        assert len(active) == 0
-
-
-class TestGameState:
-    """The game state keeps teams and blocks."""
-
-    @staticmethod
-    def full_update() -> dict:
-        player = {
-            **player_state("p1", x=100.0, y=200.0),
-            "team": 2,
-        }
-        return {
-            "fullUpdate": True,
-            "simTimeMs": 5000,
-            "objectStates": {
-                "p1": player,
-                "a1": {
-                    "id": "a1",
-                    "objectType": "arrow",
-                    "x": 300.0,
-                    "y": 300.0,
-                    "dx": 0.0,
-                    "dy": 0.0,
-                    "ag": True,
-                    "own": "p1",
-                },
-                "block-1": {
-                    "id": "block-1",
-                    "objectType": "block",
-                    "pts": [
-                        {"X": 340.0, "Y": 500.0},
-                        {"X": 460.0, "Y": 500.0},
-                        {"X": 460.0, "Y": 520.0},
-                        {"X": 340.0, "Y": 520.0},
-                    ],
-                },
-            },
-        }
-
-    def test_parses_teams_and_blocks(self) -> None:
-        """AC1.5: a full update's teams and blocks are in the state. A later
-        update keeps the blocks it does not name."""
-        state = GameState.from_update(GameUpdate.model_validate(self.full_update()))
-
-        assert state.players["p1"].team == 2
-        assert state.blocks["block-1"].bounds == (340.0, 500.0, 460.0, 520.0)
-
-        later = GameUpdate.model_validate(
-            {"fullUpdate": False, "objectStates": {"a1": None}}
-        )
-        state = GameState.from_update(later, existing_state=state)
-        assert state.arrows == {}
-        assert set(state.blocks) == {"block-1"}
-
-        # A full update holds every object, so what it leaves out is gone.
-        full = GameUpdate.model_validate({"fullUpdate": True, "objectStates": {}})
-        state = GameState.from_update(full, existing_state=state)
-        assert state.blocks == {}
-
-    def test_state_without_new_keys_still_parses(self) -> None:
-        """AC1.5: a state with none of the new keys parses, with their defaults."""
+    def test_parses_a_full_update(self) -> None:
         update = GameUpdate.model_validate(
             {
                 "fullUpdate": True,
                 "objectStates": {
-                    "p1": player_state("p1"),
-                    "a1": {
-                        "id": "a1",
-                        "objectType": "arrow",
-                        "x": 1.0,
-                        "y": 2.0,
-                        "dx": 0.0,
-                        "dy": 0.0,
-                        "ag": False,
-                    },
+                    "hero": {"id": "hero", "x": 1.5},
+                    "wall": {"id": "wall"},
                 },
+                "events": [{"type": "GameStart", "data": {}}],
             }
         )
-        state = GameState.from_update(update)
-        assert state.players["p1"].team is None
-        assert set(state.arrows) == {"a1"}
+
+        assert update.full_update is True
+        assert update.object_states["hero"] == {"id": "hero", "x": 1.5}
+        assert "wall" in update.object_states
+        assert [event.type for event in update.events] == ["GameStart"]
+        assert update.sim_time_ms is None  # the sample has none
+
+    def test_a_destroyed_object_is_null(self) -> None:
+        update = GameUpdate.model_validate(
+            {"fullUpdate": False, "objectStates": {"bolt": None, "hero": {}}}
+        )
+        assert update.object_states == {"bolt": None, "hero": {}}
+
+    def test_null_events_are_none(self) -> None:
+        update = GameUpdate.model_validate(
+            {"fullUpdate": False, "objectStates": {}, "events": None}
+        )
+        assert update.events == []
+
+
+class TestRoomState:
+    """Tests for RoomState, which adds the updates of a room up."""
+
+    FULL = GameUpdate.model_validate(
+        {
+            "fullUpdate": True,
+            "objectStates": {
+                "hero": {"id": "hero", "x": 100.0},
+                "bolt": {"id": "bolt", "x": 300.0},
+                "wall": {"id": "wall"},
+            },
+            "simTimeMs": 1500,
+        }
+    )
+
+    def test_a_full_update_is_the_whole_state(self) -> None:
+        before = RoomState(objects={"gone": {"id": "gone"}})
+        state = RoomState.from_update(self.FULL, before, 1600, 900)
+        assert set(state.objects) == {"hero", "bolt", "wall"}
+        assert (state.canvas_size_x, state.canvas_size_y) == (1600, 900)
+        assert state.require_sim_time_ms() == 1500
+        assert not state.is_game_over
+
+    def test_another_update_changes_what_it_names(self) -> None:
+        before = RoomState.from_update(self.FULL)
+        state = RoomState.from_update(
+            GameUpdate.model_validate(
+                {
+                    "fullUpdate": False,
+                    "objectStates": {"hero": {"id": "hero", "x": 150.0}, "bolt": None},
+                    "simTimeMs": 1520,
+                    "trainingComplete": True,
+                }
+            ),
+            before,
+        )
+        assert state.objects == {
+            "hero": {"id": "hero", "x": 150.0},
+            "wall": {"id": "wall"},
+        }
+        assert state.require_sim_time_ms() == 1520
+        assert state.is_game_over
+        # The state before is unchanged
+        assert before.objects["hero"]["x"] == 100.0
+
+    def test_a_state_without_sim_time_is_refused_where_it_is_needed(self) -> None:
+        state = RoomState.from_update(
+            GameUpdate.model_validate({"fullUpdate": True, "objectStates": {}})
+        )
+        assert state.sim_time_ms is None
+        with pytest.raises(ValueError, match="no sim time"):
+            state.require_sim_time_ms()
 
 
 class TestHTTPAPIModels:
@@ -754,40 +250,6 @@ class TestWebSocketModels:
         assert data["payload"]["key"] == "W"
 
 
-class TestConstants:
-    """Tests for game constants."""
-
-    def test_game_constants_values(self) -> None:
-        """Test GameConstants has correct default values."""
-        assert GAME_CONSTANTS.GRAVITY_METERS_PER_SEC2 == 20.0
-        assert GAME_CONSTANTS.PLAYER_GRAVITY_METERS_PER_SEC2 == 35.0
-        assert GAME_CONSTANTS.PLAYER_JUMP_SPEED_METERS_PER_SEC == 26.5
-        assert GAME_CONSTANTS.PX_PER_METER == 20.0
-        assert GAME_CONSTANTS.ROOM_SIZE_PIXELS_X == 800.0
-        assert GAME_CONSTANTS.PLAYER_RADIUS == 20.0
-        assert GAME_CONSTANTS.PLAYER_MAX_JUMPS == 2
-        assert GAME_CONSTANTS.PLAYER_DASH_SPEED_METERS_PER_SEC == 30.0
-        assert GAME_CONSTANTS.PLAYER_DASH_DURATION_SEC == 0.15
-        assert GAME_CONSTANTS.PLAYER_DASH_COOLDOWN_SEC == 0.5
-        assert GAME_CONSTANTS.PLAYER_CATCH_WINDOW_SEC == 0.15
-        assert GAME_CONSTANTS.PLAYER_CATCH_COOLDOWN_SEC == 0.75
-        assert GAME_CONSTANTS.PLAYER_STARTING_ARROWS == 4
-        assert GAME_CONSTANTS.ARROW_MAX_POWER_TIME_SEC == 0.8
-        assert GAME_CONSTANTS.ARROW_MIN_LAUNCH_SPEED_METERS_PER_SEC == 15.0
-        assert GAME_CONSTANTS.ARROW_MAX_LAUNCH_SPEED_METERS_PER_SEC == 40.0
-        assert GAME_CONSTANTS.ARROW_MAX_VELOCITY_METERS_PER_SEC == 40.0
-        assert GAME_CONSTANTS.MAX_VELOCITY_METERS_PER_SEC == 30.0
-        assert GAME_CONSTANTS.ARROW_OVERCHARGE_BREAK_SEC == 1.0
-        assert GAME_CONSTANTS.ARROW_BREAK_COOLDOWN_SEC == 1.0
-
-    def test_game_constants_instantiation(self) -> None:
-        """Test GameConstants can be instantiated with custom values."""
-        custom = GameConstants(GRAVITY_METERS_PER_SEC2=10.0)
-        assert custom.GRAVITY_METERS_PER_SEC2 == 10.0
-        # Other values remain default
-        assert custom.PX_PER_METER == 20.0
-
-
 class TestImports:
     """Tests to verify all imports work correctly."""
 
@@ -799,27 +261,3 @@ class TestImports:
             # This will raise if import fails
             obj = getattr(__import__("bot.models", fromlist=[name]), name)
             assert obj is not None
-
-    def test_direct_module_imports(self) -> None:
-        """Test imports from specific modules work."""
-        from bot.models.api import CreateGameRequest, JoinGameResponse
-        from bot.models.base import BaseObjectState, Point
-        from bot.models.constants import GAME_CONSTANTS, GameConstants
-        from bot.models.game_objects import ArrowState, BlockState, PlayerState
-        from bot.models.game_state import GameState, GameUpdate
-        from bot.models.websocket import KeyStatusRequest, WebSocketMessage
-
-        # All imports successful
-        assert Point is not None
-        assert BaseObjectState is not None
-        assert PlayerState is not None
-        assert ArrowState is not None
-        assert BlockState is not None
-        assert GameState is not None
-        assert GameUpdate is not None
-        assert CreateGameRequest is not None
-        assert JoinGameResponse is not None
-        assert KeyStatusRequest is not None
-        assert WebSocketMessage is not None
-        assert GAME_CONSTANTS is not None
-        assert GameConstants is not None

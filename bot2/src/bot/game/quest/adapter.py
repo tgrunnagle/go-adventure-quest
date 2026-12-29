@@ -63,18 +63,15 @@ class Quest:
         termination_config: Any | None,
         *,
         opponents: int,
-        teammate: bool,
         max_episode_steps: int,
     ) -> QuestMatch:
         """The one match of the quest: a life of the learner against the party.
 
         Raises:
-            ValueError: If a termination_config or a teammate is given
+            ValueError: If a termination_config is given
         """
         if termination_config is not None:
             raise ValueError("The quest has one match: give no termination_config")
-        if teammate:
-            raise ValueError("The quest has no teams of players: give no teammate")
         return QuestMatch(reward_config or QuestRewardConfig(), max_episode_steps)
 
     def player_ids(self, objects: Mapping[str, Any]) -> list[str]:
@@ -111,9 +108,6 @@ class Quest:
         canvas_size: tuple[int, int],
     ) -> QuestState:
         return parse_quest_state(objects, player_ids, previous, canvas_size)
-
-    def team(self, state: QuestState, player_id: str) -> int | None:
-        return None
 
     def no_controls(self) -> QuestControls:
         return QuestControls()

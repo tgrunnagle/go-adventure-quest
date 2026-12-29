@@ -13,6 +13,13 @@
 
 ## Bot players
 
+**No game has bot players for now.** A game says whether the Bot Service has models that play it as players
+(`Game.BotPlayers()`, see [the seam](ruleset.md)), and both the archery and the quest say no: in their rooms,
+listing and adding bots get 409 with an error that the game has no bot players, before any request to the Bot
+Service, and the game page hides its [bots panel](../frontend/react-app.md#botspanel-componentsbotspaneljs).
+The enemies of the quest are no bot players: the Bot Service
+[controls them](enemy-control.md) in another way. What follows is for a game that has bot players.
+
 **Bot players:** a bot player is a player that joined with `isBot: true`. `POST /api/joinGame`
 accepts `isBot` (bool, default false), and together with `isSpectator` it gets 400. The bots of the
 Bot Service set it. Training clients do not, so to the server they are ordinary players. It is the
@@ -33,11 +40,10 @@ bots, for the list of models, and to ask for [enemy controllers](enemy-control.m
 **Adding a bot:** `POST /api/rooms/{id}/bots` takes
 `{difficulty, botType, modelId, generation, playerName}` (`AddBotRequest`), with either `difficulty`
 or `botType`:
-- `difficulty` is `easy`, `medium` or `hard`. The Bot Service picks the bot that plays it and appends
+- `difficulty` is `easy`, `medium` or `hard`. The Bot Service picks the model that plays it and appends
   the difficulty's mark, ` (E)`, ` (M)` or ` (H)`, to the bot's name (see [Bot
   Service](../bot/bots-and-service.md#bot-service-service)).
-- `botType` is `rule_based` or `neural_network`, and `modelId` or `generation` picks the model of a
-  neural network bot.
+- `botType` is `neural_network`, and `modelId` or `generation` picks the model.
 
 `playerName` is optional. A name has at most 64 characters, its mark included, so 60 with a
 `difficulty`. One that already ends in a mark is refused, also with spaces or invisible characters
@@ -52,14 +58,14 @@ once the bot has joined or was refused, with `{success, botId}` or `{success: fa
 | Case | Status |
 |------|--------|
 | The bot is in the room | 200 |
-| The server refuses by itself: an invalid request, a wrong token, a player that is not the game master, an unknown or full room, a room whose game the bots cannot play (`Game.BotPlayers()`) | 400, 401, 403, 404, 409 |
-| The Bot Service refuses, because the bot's join was refused, a limit of the service is reached, the model is unknown, or joining took too long | The status, error and `Retry-After` of the Bot Service. Without an error text in its answer, the error is "Bot Service error (status N)" |
+| The server refuses by itself: an invalid request, a wrong token, a player that is not the game master, an unknown or full room, a room whose game has no bot players (`Game.BotPlayers()`) | 400, 401, 403, 404, 409 |
+| The Bot Service refuses, because the bot's join was refused, a limit of the service is reached, the model is unknown, no model plays the difficulty, or joining took too long | The status, error and `Retry-After` of the Bot Service. Without an error text in its answer, the error is "Bot Service error (status N)" |
 | The answer of the Bot Service is no JSON, or is no success though its status says so | 502 |
 | The Bot Service cannot be reached, or does not answer within 10 s | 503, "Bot Service unavailable" |
 
 **Listing bots:** `GET /api/rooms/{id}/bots`, with the token of any player or spectator of the room,
-returns `{success: true, bots: [{botId, playerName}]}`, or 409 if the bots cannot play the room's game: the room's bots, in the order they were
-added. It asks the Bot Service's `GET /bots` with the room's code as `room_code`, and leaves out any
+returns `{success: true, bots: [{botId, playerName}]}`, or 409 if the room's game has no bot players. These are the
+room's bots, in the order they were added. It asks the Bot Service's `GET /bots` with the room's code as `room_code`, and leaves out any
 bot of another room in the answer. Neither the room's code nor its password is in the response. A
 missing token gets 401 and a token of nobody in the room 403, each reported as denied access with
 the operation `list_bots`, an unknown room 404, and a Bot Service that cannot be reached 503 "Bot

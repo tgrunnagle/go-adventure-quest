@@ -666,6 +666,9 @@ class TestBotManagerLostGame:
         client = await self._spawn(manager, server)
         await server.close_connections()
         await self._assert_dropped(client, before)
+        # A loss that is told twice changes nothing
+        manager._drop_lost_bot("bot-unknown", "it is gone already")
+        assert manager.list_bots() == []
 
     async def test_no_game_state(
         self,

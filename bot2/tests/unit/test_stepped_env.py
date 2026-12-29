@@ -9,6 +9,7 @@ import httpcore
 import httpx
 import numpy as np
 import pytest
+from stable_baselines3.common.vec_env import VecEnv
 
 from bot.gym.stepped_env import (
     TRAINING_STEP_API_FLAG,
@@ -393,6 +394,18 @@ class TestSteppedVecEnv:
         assert [e["seed"] for e in server.step_requests()[-1]["rooms"]] == [
             derive_seed(9, i, 1) for i in range(2)
         ]
+        with pytest.raises(ValueError, match="seed must be non-negative, got -1"):
+            env.seed(-1)
+        env.close()
+
+    def test_vec_env_accessors_cover_the_chosen_envs(self) -> None:
+        """What SB3's wrappers use: the whole env's attributes and methods, one answer
+        per env asked for, and no per-env wrapper."""
+        env = make_env(FakeTrainingServer(), num_envs=2)
+        env.set_attr("render_mode", "none")
+        assert env.get_attr("render_mode") == ["none", "none"]
+        assert env.env_method("get_attr", "num_envs", indices=[1]) == [[2, 2]]
+        assert env.env_is_wrapped(VecEnv) == [False, False]
         env.close()
 
     def test_step_wait_without_step_async_raises(self) -> None:

@@ -36,7 +36,7 @@ from tests.unit.fake_quest_server import ARCHER, BRUTE, FakeQuestServer
 from tests.unit.fake_training_server import FakeTrainingServer
 from tests.unit.fixed_spaces_env import OLD_SPACES, FixedSpacesEnv
 from tests.unit.native_registry_entry import add_native_entry
-from tests.unit.registry_models import add_quest_model, add_sb3_model
+from tests.unit.registry_models import add_quest_model, add_sb3_model, quest_spaces_env
 from tests.unit.toy_game import TOY, ToyGame
 
 runner = CliRunner()
@@ -211,6 +211,127 @@ def _without_new_fields(entry: dict[str, Any]) -> dict[str, Any]:
         for evaluation in entry["evaluations"]
     ]
     return old
+
+
+@pytest.mark.usefixtures("wide_console")
+class TestManagedModels:
+    """`bot model` list, compare, export and delete on models of the quest."""
+
+    @pytest.fixture
+    def registry(self, tmp_path: Path) -> ModelRegistry:
+        """ppo_gen_000, and ppo_gen_001, which kills more and dies less."""
+        registry = ModelRegistry(tmp_path / "registry")
+        for generation, (kills, deaths) in enumerate([(1.0, 2.0), (4.0, 1.0)]):
+            registry.register_sb3_model(
+                model=PPO("MlpPolicy", quest_spaces_env(), device="cpu"),
+                generation=generation,
+                opponent_model_id=None,
+                training_metrics=TrainingMetrics(
+                    total_episodes=10,
+                    total_timesteps=2048,
+                    average_reward=0.5,
+                    average_episode_length=32.0,
+                    win_rate=0.5,
+                    average_kills=kills,
+                    average_deaths=deaths,
+                    kills_deaths_ratio=kills / deaths,
+                ),
+                hyperparameters={},
+                training_duration_seconds=1.0,
+                game="quest",
+                notes="kept for the test",
+            )
+        return registry
+
+    @staticmethod
+    def _model(registry: ModelRegistry, *arguments: str, answer: str = "") -> Result:
+        return runner.invoke(
+            app,
+            ["model", *arguments, "--registry", str(registry.registry_path)],
+            input=answer,
+        )
+
+    def test_list_filters_by_generation(self, registry: ModelRegistry) -> None:
+        listed = self._model(registry, "list", "--generation", "1").stdout
+        assert "ppo_gen_001" in listed and "ppo_gen_000" not in listed
+        none = self._model(registry, "list", "--generation", "7").stdout
+        assert "No models found for generation 7" in none
+
+    def test_show_prints_the_notes(self, registry: ModelRegistry) -> None:
+        shown = self._model(registry, "show", "ppo_gen_000").stdout
+        assert "Notes: kept for the test" in shown
+
+    @pytest.mark.parametrize("order", [(0, 1), (1, 0)])
+    def test_compare_names_the_better_one(
+        self, registry: ModelRegistry, order: tuple[int, int]
+    ) -> None:
+        """Fewer deaths are better, and equal values have no winner."""
+        result = self._model(
+            registry, "compare", *(f"ppo_gen_{generation:03d}" for generation in order)
+        )
+        assert result.exit_code == 0, result.stdout
+        winners = {
+            cells[1]: cells[4]
+            for line in result.stdout.splitlines()
+            if len(cells := _cells(line)) == 6
+        }
+        assert {
+            metric: winners[metric]
+            for metric in ("K/D Ratio", "Avg Kills", "Avg Deaths", "Win Rate")
+        } == {
+            "K/D Ratio": "ppo_gen_001",
+            "Avg Kills": "ppo_gen_001",
+            "Avg Deaths": "ppo_gen_001",
+            "Win Rate": "-",
+        }
+        assert "ppo_gen_001 is better overall" in result.stdout
+
+    def test_export_writes_the_model(
+        self, registry: ModelRegistry, tmp_path: Path
+    ) -> None:
+        """The file is the registry's archive, in a directory made for it."""
+        output = tmp_path / "new" / "model.zip"
+        result = self._model(registry, "export", "ppo_gen_001", "-o", str(output))
+        assert result.exit_code == 0, result.stdout
+        source = registry.registry_path / "models" / "ppo_gen_001" / "model.zip"
+        assert output.read_bytes() == source.read_bytes()
+
+    def test_export_without_the_file_fails(
+        self, registry: ModelRegistry, tmp_path: Path
+    ) -> None:
+        (registry.registry_path / "models" / "ppo_gen_001" / "model.zip").unlink()
+        output = tmp_path / "model.zip"
+        result = self._model(registry, "export", "ppo_gen_001", "-o", str(output))
+        assert result.exit_code == 1
+        assert "Checkpoint file not found" in " ".join(result.output.split())
+        assert not output.exists()
+
+    def test_delete_asks_first(self, registry: ModelRegistry) -> None:
+        kept = self._model(registry, "delete", "ppo_gen_000", answer="n\n")
+        assert "Cancelled" in kept.stdout
+        assert [m.model_id for m in registry.list_models()] == [
+            "ppo_gen_000",
+            "ppo_gen_001",
+        ]
+        deleted = self._model(registry, "delete", "ppo_gen_000", answer="y\n")
+        assert deleted.exit_code == 0, deleted.stdout
+        assert [m.model_id for m in registry.list_models()] == ["ppo_gen_001"]
+
+    @pytest.mark.parametrize(
+        "arguments",
+        [
+            ("compare", "ppo_gen_000", "ppo_gen_009"),
+            ("export", "ppo_gen_009", "-o", "model.zip"),
+            ("delete", "ppo_gen_009", "--force"),
+            ("show", "ppo_gen_009"),
+        ],
+    )
+    def test_unknown_model_fails(
+        self, registry: ModelRegistry, arguments: tuple[str, ...]
+    ) -> None:
+        result = self._model(registry, *arguments)
+        assert result.exit_code == 1
+        assert "ppo_gen_009" in result.output
 
 
 class TestOldEntry:

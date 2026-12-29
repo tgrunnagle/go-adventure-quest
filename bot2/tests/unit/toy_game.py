@@ -203,7 +203,6 @@ class ToyGame:
         *,
         opponents: int,
         max_episode_steps: int,
-        **_: Any,
     ) -> ToyMatch:
         end = termination_config or ToyEnd()
         return ToyMatch(
@@ -236,9 +235,6 @@ class ToyGame:
             return ToyState(players, previous.trees)
         trees = [i for i, state in objects.items() if state["objectType"] == TREE]
         return ToyState(players, tuple(trees))
-
-    def team(self, state: ToyState, player_id: str) -> int | None:
-        return None
 
     def no_controls(self) -> ToyControls:
         return ToyControls()

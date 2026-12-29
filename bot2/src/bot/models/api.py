@@ -131,11 +131,6 @@ class PlayerStatsDTO(BaseModel):
     player_name: str = Field(alias="playerName")
     kills: int
     deaths: int
-    stomp_kills: int = Field(default=0, alias="stompKills")
-    catches: int = 0
-    arrows_shot: int = Field(default=0, alias="arrowsShot")
-    dashes: int = 0
-    arrow_pickups: int = Field(default=0, alias="arrowPickups")
 
     @model_validator(mode="before")
     @classmethod
