@@ -267,8 +267,41 @@ func (a *Actor) turn() {
 	}
 }
 
+// press is what an actor wants to do as soon as it can: attack, or roll in a direction.
+type press struct {
+	at        time.Time
+	isRoll    bool
+	direction float64
+}
+
 func (a *Actor) pressAttack() {
 	a.pressed = &press{at: a.clock.Now()}
+}
+
+// startPressed starts the attack or the roll that was pressed last, unless the actor does something. One for
+// which there is no stamina stays due, for as long as a press counts.
+func (a *Actor) startPressed() {
+	if a.doing != "" || a.pressed == nil {
+		return
+	}
+	now, pressed := a.clock.Now(), a.pressed
+	if now.Sub(pressed.at) > pressBuffer {
+		a.pressed = nil
+		return
+	}
+	cost := a.weapon().Stamina
+	if pressed.isRoll {
+		cost = a.kind.Roll.Stamina
+	}
+	if !a.spend(cost) {
+		return
+	}
+	a.pressed = nil
+	if pressed.isRoll {
+		a.startRoll(pressed.direction)
+	} else {
+		a.doing, a.doingUntil = SwingWindup, now.Add(a.attack().Windup)
+	}
 }
 
 // steer returns the direction that the held keys give, as a vector of length 1 or 0. Of two opposite

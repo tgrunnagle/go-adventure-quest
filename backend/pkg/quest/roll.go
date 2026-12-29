@@ -43,40 +43,12 @@ func (e rollEntry) parse() (Roll, error) {
 	}, nil
 }
 
-// press is what an actor wants to do as soon as it can: attack, or roll in a direction.
-type press struct {
-	at        time.Time
-	isRoll    bool
-	direction float64
-}
-
-// startPressed starts the attack or the roll that was pressed last, unless the actor does something. One for
-// which there is no stamina stays due, for as long as a press counts.
-func (a *Actor) startPressed() {
-	if a.doing != "" || a.pressed == nil {
-		return
-	}
-	now, pressed := a.clock.Now(), a.pressed
-	if now.Sub(pressed.at) > pressBuffer {
-		a.pressed = nil
-		return
-	}
-	cost := a.weapon().Stamina
-	if pressed.isRoll {
-		cost = a.kind.Roll.Stamina
-	}
-	if !a.spend(cost) {
-		return
-	}
-	a.pressed = nil
-	if pressed.isRoll {
-		roll := a.kind.Roll
-		a.doing, a.doingUntil = ActRoll, now.Add(roll.Moving)
-		a.rollX, a.rollY = math.Cos(pressed.direction), math.Sin(pressed.direction)
-		a.rollLeftPx = roll.SpeedPxPerSec * roll.Moving.Seconds()
-	} else {
-		a.doing, a.doingUntil = SwingWindup, now.Add(a.attack().Windup)
-	}
+// startRoll starts a roll in a direction.
+func (a *Actor) startRoll(direction float64) {
+	roll := a.kind.Roll
+	a.doing, a.doingUntil = ActRoll, a.clock.Now().Add(roll.Moving)
+	a.rollX, a.rollY = math.Cos(direction), math.Sin(direction)
+	a.rollLeftPx = roll.SpeedPxPerSec * roll.Moving.Seconds()
 }
 
 // advanceRoll takes a running roll further.

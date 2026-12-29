@@ -122,6 +122,8 @@ test('AC2.1: with its back to a wall, a hero that rolls under the club takes no 
   // too late or too early, which costs her health: she has enough for three attempts
   let evaded;
   for (let attempt = 0; attempt < 3 && !evaded; attempt++) {
+    // Not in a wind-up that runs already, which may be almost over
+    await alice.waitForFunction(() => window.windupStartMs === null, null, { timeout: 15_000 });
     const seen = (await blows()).length;
     const { h } = await heroOf(alice, 'Alice');
     await alice.waitForFunction(() => window.windupStartMs !== null && performance.now() - window.windupStartMs > 200,

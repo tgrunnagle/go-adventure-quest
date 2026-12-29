@@ -14,9 +14,9 @@ func (r *testRoom) dodge(hero *Actor, direction float64) {
 	r.act(hero, types.Action{Type: "dodge", Direction: direction})
 }
 
-// attacked lets an enemy attack once towards a hero that stands in its way, and another hero behind that
-// one, which roll never and after rollAt ticks (never if it is negative), on the spot. It returns the ticks
-// after which each of the two is hit.
+// attacked lets an enemy attack once towards a hero that stands in its way, with another hero behind that one.
+// The first hero rolls on the spot after rollAt ticks, or never if that is negative, and the one behind never
+// rolls. It returns the ticks after which the first hero is hit, and those after which the one behind is.
 func attacked(t *testing.T, cell string, rollAt int) (hits, hitsBehind []int) {
 	t.Helper()
 	room, hero := field(t, empty(60, 40), cell)
@@ -199,28 +199,30 @@ func TestRoll_OneThingAtATime(t *testing.T) {
 	t.Parallel()
 	attack := func(room *testRoom, hero *Actor) { room.strikeAhead(hero) }
 	roll := func(room *testRoom, hero *Actor) { room.dodge(hero, math.Pi) }
+	rollBack := func(room *testRoom, hero *Actor) { room.dodge(hero, 0) }
 	both := func(first, second func(*testRoom, *Actor)) func(*testRoom, *Actor) {
 		return func(room *testRoom, hero *Actor) { first(room, hero); second(room, hero) }
 	}
 	const rolls, strikes = 660 * time.Millisecond, 400 * time.Millisecond
 	for _, tt := range []struct {
-		name    string
-		first   func(*testRoom, *Actor)
-		lasts   time.Duration
-		press   func(*testRoom, *Actor)
-		early   time.Duration
-		wantNow string
-		want    string // What the hero is in as soon as the first is over
+		name  string
+		first func(*testRoom, *Actor)
+		lasts time.Duration
+		press func(*testRoom, *Actor)
+		early time.Duration
+		want  string // What the hero is in as soon as the first is over
 	}{
-		{"an attack late in a roll", roll, rolls, attack, 240 * time.Millisecond, "", SwingWindup},
-		{"an attack early in a roll", roll, rolls, attack, 260 * time.Millisecond, "", ""},
-		{"a roll late in a roll", roll, rolls, roll, 240 * time.Millisecond, "", ActRoll},
-		{"a roll early in a roll", roll, rolls, roll, 260 * time.Millisecond, "", ""},
-		{"a roll late in an attack", attack, strikes, roll, 240 * time.Millisecond, "", ActRoll},
-		{"a roll early in an attack", attack, strikes, roll, 260 * time.Millisecond, "", ""},
-		{"a roll and then an attack in a roll", roll, rolls, both(roll, attack), 100 * time.Millisecond, "", SwingWindup},
-		{"an attack and then a roll in a roll", roll, rolls, both(attack, roll), 100 * time.Millisecond, "", ActRoll},
-		{"an attack and then a roll in an attack", attack, strikes, both(attack, roll), 100 * time.Millisecond, "", ActRoll},
+		{"an attack late in a roll", roll, rolls, attack, 240 * time.Millisecond, SwingWindup},
+		{"an attack early in a roll", roll, rolls, attack, 260 * time.Millisecond, ""},
+		{"a roll late in a roll", roll, rolls, roll, 240 * time.Millisecond, ActRoll},
+		{"a roll early in a roll", roll, rolls, roll, 260 * time.Millisecond, ""},
+		{"a roll late in an attack", attack, strikes, roll, 240 * time.Millisecond, ActRoll},
+		{"a roll early in an attack", attack, strikes, roll, 260 * time.Millisecond, ""},
+		{"a roll and then an attack in a roll", roll, rolls, both(roll, attack), 100 * time.Millisecond, SwingWindup},
+		{"an attack and then a roll in a roll", roll, rolls, both(attack, roll), 100 * time.Millisecond, ActRoll},
+		{"an attack and then a roll in an attack", attack, strikes, both(attack, roll), 100 * time.Millisecond, ActRoll},
+		{"an attack while a roll moves", roll, rolls, attack, 560 * time.Millisecond, ""},
+		{"a roll while a roll moves", roll, rolls, rollBack, 560 * time.Millisecond, ""},
 	} {
 		room, hero := alone(t)
 		tt.first(room, hero)
@@ -230,9 +232,13 @@ func TestRoll_OneThingAtATime(t *testing.T) {
 			t.Fatalf("%s: the hero is in %q after the first press", tt.name, busy)
 		}
 		room.run(tt.lasts - tt.early)
-		before, stamina := hero.doing, hero.staminaLeft
+		before, stamina, dx := hero.doing, hero.staminaLeft, hero.dx
 		tt.press(room, hero)
-		for room.run(tick); hero.doingUntil.After(room.clock.Now()) && hero.pressed != nil; room.run(tick) {
+		room.run(tick)
+		if before == ActRoll && (hero.doing != ActRoll || hero.dx != dx) {
+			t.Errorf("%s: the hero is in %q and moves by %v, want its roll by %v to go on", tt.name, hero.doing, hero.dx, dx)
+		}
+		for ; hero.doingUntil.After(room.clock.Now()) && hero.pressed != nil; room.run(tick) {
 			if hero.staminaLeft != stamina {
 				t.Fatalf("%s: paid for before it begins", tt.name)
 			}
