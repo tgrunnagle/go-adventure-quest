@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - "frontend/**"
+      - "backend/pkg/quest/items.json" # a unit test compares the client's weapons with it
       - "Taskfile.yml"
       - ".github/workflows/frontend.yml"
 

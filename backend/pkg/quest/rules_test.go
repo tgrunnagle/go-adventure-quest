@@ -24,6 +24,9 @@ const tick = 20 * time.Millisecond
 // The enemies of the data file
 var Skeleton, Archer, Brute = enemyKind("skeleton"), enemyKind("archer"), enemyKind("brute")
 
+// The weapon of heroes in the data file
+var Sword = defaultWeapon
+
 func enemyKind(id string) Kind {
 	i := slices.IndexFunc(enemyKinds, func(kind Kind) bool { return kind.ID == id })
 	if i < 0 {
@@ -156,7 +159,7 @@ func (r *testRoom) run(d time.Duration) []*game_objects.GameEvent {
 // attack lets a hero strike once towards another actor and waits until it can strike again.
 func (r *testRoom) attack(hero, at *Actor) []*game_objects.GameEvent {
 	r.act(hero, types.Action{Type: "click", X: at.x, Y: at.y, IsDown: true})
-	return r.run(Hero.Attack.Windup + Hero.Attack.Recovery + tick)
+	return r.run(Sword.Primary.Windup + Sword.Primary.Recovery + tick)
 }
 
 func (r *testRoom) enemy(i int) *Actor {
@@ -278,11 +281,11 @@ func TestMelee_ReachArcFactionAndWalls(t *testing.T) {
 		room.put(enemy, 200+tt.offX, 210+tt.offY)
 		room.act(hero, types.Action{Type: "direction", Direction: 0})
 		room.key(hero, "SPACE", true)
-		events := ofType(room.run(Hero.Attack.Windup+tick), EventActorHit)
+		events := ofType(room.run(Sword.Primary.Windup+tick), EventActorHit)
 
 		wantHealth := Skeleton.MaxHealth
 		if tt.want {
-			wantHealth -= Hero.Attack.Damage
+			wantHealth -= Sword.Primary.Damage
 		}
 		if enemy.health != wantHealth || (len(events) == 1) != tt.want {
 			t.Errorf("%s: enemy health %d after %d hits, want %d", tt.name, enemy.health, len(events), wantHealth)
@@ -310,7 +313,7 @@ func TestMelee_OneBlowAtATime_HeroStandsStill(t *testing.T) {
 		room.key(hero, "SPACE", true)
 		hits += len(ofType(room.run(tick), EventActorHit))
 	}
-	attack := Hero.Attack.Windup + Hero.Attack.Recovery
+	attack := Sword.Primary.Windup + Sword.Primary.Recovery
 	if most := int(presses*tick/attack) + 1; hits < most-2 || hits > most {
 		t.Errorf("%d blows in %v, want about %d", hits, presses*tick, most)
 	}
@@ -328,10 +331,10 @@ func TestMelee_TurnInABlow_WaitsForItsEnd(t *testing.T) {
 	room.key(hero, "SPACE", true)
 	room.run(tick)
 	room.act(hero, types.Action{Type: "direction", Direction: 2})
-	if room.run(Hero.Attack.Windup); hero.dir != 1 {
+	if room.run(Sword.Primary.Windup); hero.dir != 1 {
 		t.Errorf("the hero turned to %v in its blow", hero.dir)
 	}
-	if room.run(Hero.Attack.Recovery + tick); hero.dir != 2 {
+	if room.run(Sword.Primary.Recovery + tick); hero.dir != 2 {
 		t.Errorf("after the blow the hero looks to %v, want 2", hero.dir)
 	}
 }
@@ -422,7 +425,7 @@ func TestKill_EveryoneWhoHarmed_GetsIt(t *testing.T) {
 	if len(died) != 1 || !reflect.DeepEqual(died[0].Data["killerIDs"], []string{"ben", "ann"}) {
 		t.Fatalf("deaths %v, want one by ben and ann", died)
 	}
-	if hits, want := len(ofType(events, EventActorHit)), Skeleton.MaxHealth/Hero.Attack.Damage; hits != want {
+	if hits, want := len(ofType(events, EventActorHit)), Skeleton.MaxHealth/Sword.Primary.Damage; hits != want {
 		t.Errorf("the enemy took %d blows, want %d", hits, want)
 	}
 	stats := room.rules.Stats()

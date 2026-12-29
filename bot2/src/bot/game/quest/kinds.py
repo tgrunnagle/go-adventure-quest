@@ -1,8 +1,8 @@
 """The kinds of actors of the quest, and their numbers.
 
-`kinds.json` is a copy of the server's `backend/pkg/quest/kinds.json`, since the bot2
-package is installed without the backend. A test compares the two, so copy the server's
-file here when it changes.
+`kinds.json` and `items.json` are copies of the server's files in `backend/pkg/quest/`,
+since the bot2 package is installed without the backend. A test compares them, so copy
+the server's files here when they change.
 """
 
 from __future__ import annotations
@@ -36,7 +36,8 @@ class Attack:
 
 @dataclass(frozen=True)
 class Kind:
-    """What the actors of a kind have in common, as the server's `Kind` has it."""
+    """What the actors of a kind have in common, as the server's `Kind` has it. The
+    attack of the hero is that of the sword, which it has without an item."""
 
     kind: str
     name: str
@@ -63,24 +64,38 @@ _ATTACK_FIELDS = {
 }
 
 
-def _parse(entry: dict[str, Any]) -> Kind:
+def _parse(entry: dict[str, Any], attack: dict[str, Any]) -> Kind:
     return Kind(
         kind=entry["kind"],
         name=entry["name"],
         max_health=entry["maxHealth"],
         radius_px=entry["radiusPx"],
         speed_px_per_sec=entry["speedPxPerSec"],
-        attack=Attack(
-            **{_ATTACK_FIELDS[key]: value for key, value in entry["attack"].items()}
-        ),
+        attack=Attack(**{_ATTACK_FIELDS[key]: value for key, value in attack.items()}),
     )
 
 
-_FILE = json.loads(files("bot.game.quest").joinpath("kinds.json").read_text("utf-8"))
+def _read(name: str) -> dict[str, Any]:
+    data: dict[str, Any] = json.loads(
+        files("bot.game.quest").joinpath(name).read_text("utf-8")
+    )
+    return data
 
-HERO: Kind = _parse(_FILE["hero"])
 
-ENEMY_KINDS: dict[str, Kind] = {e["kind"]: _parse(e) for e in _FILE["enemies"]}
+def _default_attack(items: dict[str, Any]) -> dict[str, Any]:
+    """The attack of the weapon that a hero has without an item, with its damage."""
+    [weapon] = [w for w in items["weapons"] if w["weapon"] == items["defaultWeapon"]]
+    primary = items["attackSets"][weapon["attackSet"]]["primary"]
+    return {**primary, "damage": weapon["damage"]}
+
+
+_KINDS = _read("kinds.json")
+
+HERO: Kind = _parse(_KINDS["hero"], _default_attack(_read("items.json")))
+
+ENEMY_KINDS: dict[str, Kind] = {
+    e["kind"]: _parse(e, e["attack"]) for e in _KINDS["enemies"]
+}
 """The kinds of enemies by ID, in the order of the file."""
 
 

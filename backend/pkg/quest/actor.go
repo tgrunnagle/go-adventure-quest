@@ -75,6 +75,19 @@ func newActor(id, name string, kind Kind, clock game_objects.Clock) *Actor {
 	return a
 }
 
+// weapon returns what a hero fights with.
+func (a *Actor) weapon() *Weapon {
+	return defaultWeapon
+}
+
+// attack returns the attack of the actor: that of its kind for an enemy, and that of its weapon for a hero.
+func (a *Actor) attack() *Attack {
+	if a.kind.ObjectType == ObjectTypeHero {
+		return &a.weapon().Primary
+	}
+	return &a.kind.Attack
+}
+
 // live puts the actor at a place, unharmed and without an attack. Keys that are held stay held.
 func (a *Actor) live(x, y float64) {
 	a.x, a.y, a.dx, a.dy = x, y, 0, 0
@@ -114,6 +127,7 @@ func (a *Actor) publish() bool {
 	if a.brain == nil {
 		next[StateKills] = a.stats.kills
 		next[StateCheckpoint] = checkpoint
+		next[StateWeapon] = a.weapon().ID
 	} else {
 		next[StateEngaged] = a.brain.target != nil
 	}
@@ -224,40 +238,45 @@ func unit(x, y float64) (float64, float64) {
 	return x / length, y / length
 }
 
-// advanceSwing starts an attack that is due and takes a running one further. It returns whether the
-// blow falls now, which that of a charge does in each tick of it.
+// advanceSwing takes a running attack further. It returns whether its blow falls now, which that of a
+// charge does in each tick of it.
 func (a *Actor) advanceSwing() bool {
-	now := a.clock.Now()
+	now, attack := a.clock.Now(), a.attack()
 	strikes := false
 	switch {
 	case a.swing == SwingWindup && !now.Before(a.swingUntil):
 		strikes = true
-		if a.kind.Attack.Mechanic == MechanicCharge {
+		if attack.Mechanic == MechanicCharge {
 			a.swing = SwingStrike
-			a.chargeLeftPx = a.kind.Attack.ChargePx()
+			a.chargeLeftPx = attack.ChargePx()
 			a.trampled = nil
 		} else {
 			a.swing = SwingRecovery
-			a.swingUntil = a.swingUntil.Add(a.kind.Attack.Recovery)
+			a.swingUntil = a.swingUntil.Add(attack.Recovery)
 		}
 	case a.swing == SwingStrike && a.chargeLeftPx > 0:
 		strikes = true
 	case a.swing == SwingStrike:
 		a.swing = SwingRecovery
-		a.swingUntil = now.Add(a.kind.Attack.Recovery)
+		a.swingUntil = now.Add(attack.Recovery)
 	}
 	if a.swing == SwingRecovery && !now.Before(a.swingUntil) {
 		a.swing = ""
 		a.turn()
 	}
-	if a.swing == "" && a.attackQueued {
-		a.attackQueued = false
-		if now.Sub(a.attackPressed) <= attackBuffer {
-			a.swing = SwingWindup
-			a.swingUntil = now.Add(a.kind.Attack.Windup)
-		}
-	}
 	return strikes
+}
+
+// startSwing starts an attack that is due, unless one runs.
+func (a *Actor) startSwing() {
+	if a.swing != "" || !a.attackQueued {
+		return
+	}
+	a.attackQueued = false
+	if now := a.clock.Now(); now.Sub(a.attackPressed) <= attackBuffer {
+		a.swing = SwingWindup
+		a.swingUntil = now.Add(a.attack().Windup)
+	}
 }
 
 // canHarm reports whether an actor can harm another: not itself, nor one of its faction.
@@ -265,13 +284,13 @@ func (a *Actor) canHarm(other *Actor) bool {
 	return a.kind.Faction != other.kind.Faction
 }
 
-// strikesAt reports whether a blow of the actor reaches another one, walls aside.
-func (a *Actor) strikesAt(other *Actor) bool {
+// strikesAt reports whether a sweep of the actor reaches another one, walls aside.
+func (a *Actor) strikesAt(other *Actor, attack *Attack) bool {
 	offX, offY := other.x-a.x, other.y-a.y
-	if math.Hypot(offX, offY) > a.kind.RadiusPx+a.kind.Attack.ReachPx+other.kind.RadiusPx {
+	if math.Hypot(offX, offY) > a.kind.RadiusPx+attack.ReachPx+other.kind.RadiusPx {
 		return false
 	}
-	return math.Abs(math.Remainder(math.Atan2(offY, offX)-a.dir, 2*math.Pi)) <= a.kind.Attack.HalfArcRad
+	return math.Abs(math.Remainder(math.Atan2(offY, offX)-a.dir, 2*math.Pi)) <= attack.HalfArcRad
 }
 
 func (a *Actor) distanceTo(x, y float64) float64 {

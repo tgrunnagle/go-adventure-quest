@@ -14,10 +14,11 @@ const (
 	ObjectTypeBolt       = "bolt"
 )
 
-// State keys of actors, besides those of the engine.
+// State keys, besides those of the engine.
 const (
 	StateMaxHealth = "mh"
-	StateFaction   = "fac"
+	// StateFaction is the side of an actor, and of a bolt that of its shooter
+	StateFaction = "fac"
 	// StateKind is the kind of an enemy, as kinds.json names it
 	StateKind = "kind"
 	// StateSwing is where the actor is in its attack: "", SwingWindup, SwingStrike or SwingRecovery
@@ -28,6 +29,8 @@ const (
 	StateKills = "kills"
 	// StateCheckpoint is the ID of the checkpoint where a hero comes back to life, "" for the start
 	StateCheckpoint = "cp"
+	// StateWeapon is the weapon of a hero, as items.json names it
+	StateWeapon = "wpn"
 )
 
 // The parts of an attack. The blow falls between the wind-up and the recovery: at once, or for a charge
