@@ -18,6 +18,23 @@ services:
       BOT_SERVICE_URL: http://bot-service:8080
     restart: always
 
+  # The worlds. It has no password, so it gets no host port: only this deployment's network reaches it.
+  # A deployment keeps its volume when it is made again or taken down (see docs/agents/deployment.md).
+  database:
+    # be:test:db runs this image too. Another major version cannot read the volume of this one.
+    image: postgres:18.7-alpine3.25
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      # Not over the socket, which the server of the image's setup listens on before the real one
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    restart: always
+
   # Live bots. It has no authentication, so it gets no host port: players reach it
   # through the game server, which checks their token.
   bot-service:
@@ -53,6 +70,9 @@ services:
       # to this deployment's backend host port.
       - source: frontend_config
         target: /usr/share/nginx/html/config.js
+
+volumes:
+  database:
 
 configs:
   frontend_config:

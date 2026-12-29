@@ -439,6 +439,17 @@ tasks:
     cmds:
       - go test -race ./...
 
+  be:test:db:
+    dir: backend
+    desc: >-
+      Run the backend tests that need a database, against a Postgres container that it starts on a free
+      port and removes (RACE=true for the race detector)
+    silent: true
+    env:
+      RACE: '{{.RACE | default "false"}}'
+    cmds:
+      - '"{{.BASH}}" ../test/be-test-db.sh "{{.DEFAULT_DEPLOY_NAME}}-test-db"'
+
   be:test:short:
     dir: backend
     desc: Run backend unit tests (short mode)
