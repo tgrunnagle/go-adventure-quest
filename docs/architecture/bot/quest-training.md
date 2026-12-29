@@ -81,8 +81,7 @@ arena that is most of the time.
 - A living hero is observed behind a wall too; only the last value says that a wall is between.
 - The name of the kind is not observed. Two kinds with the same mechanic and numbers look the same, so one
   policy can play several kinds, and a new kind with a known mechanic can use a policy that exists, unless it is
-  script-only. How near
-  the server's script goes (`startPx`, `keepAwayPx`) is not observed either.
+  script-only. How near the server's script goes (`startPx`, `keepAwayPx`) is not observed either.
 - [Items](../backend/items.md), the weapon of a hero and the bolts of heroes are not observed
   (`parse_quest_state()` leaves them out). So a model that was trained when only enemies shot sees the same
   in a room where heroes have bows.

@@ -117,7 +117,7 @@ func TestMarauder_KeptFromItsSide_AttacksAfterItsPatience(t *testing.T) {
 		if near > patience+5*tick {
 			t.Fatalf("it has not attacked after %v", near)
 		}
-		// Within its reach, and always as far from its side
+		// Within its reach, and always 2 rad from its side, which is more than strikeWithinRad
 		at := enemy.brain.side + 2
 		room.put(enemy, 600+40*math.Cos(at), 400+40*math.Sin(at))
 		room.run(tick)

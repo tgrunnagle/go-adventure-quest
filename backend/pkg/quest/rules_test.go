@@ -859,8 +859,8 @@ func TestSameInputs_SameGame(t *testing.T) {
 		// Two skeletons, an archer and a brute
 		{seededFight{mapType: MapVale, nearEnemies: []string{"enemy-30-9", "enemy-12-37", "enemy-84-10", "enemy-74-40"}},
 			[]string{ObjectTypeHero, ObjectTypeEnemy, ObjectTypeCheckpoint, ObjectTypeBolt, ObjectTypeItem}},
-		// One where both marauders come to it, on a way around a wall, and the others apart. All live
-		// on, so that the marauders go on for the whole game
+		// The first hero begins where both marauders go after it, and the others apart from it. A marauder
+		// also has to find a way around a wall. All live on, so that the marauders go on for the whole game
 		{seededFight{mapType: MapRuins, starts: []place{{750, 300}, {60, 500}, {200, 560}, {340, 300}}, isDeathless: true},
 			[]string{ObjectTypeHero, ObjectTypeEnemy}},
 	} {
@@ -873,12 +873,12 @@ func TestSameInputs_SameGame(t *testing.T) {
 				return all
 			}
 			first, other := played(1), played(2)
-			goesAWay, hasSide, hasRaiders := false, false, false
+			foundWay, hasSide, hasRaiders := false, false, false
 			tt.play(t, 1, ticks, func(room *testRoom, tick int, states []map[string]interface{}) {
 				for _, a := range room.rules.actors {
 					if a.kind.ScriptOnly {
 						hasRaiders = true
-						goesAWay = goesAWay || (a.brain.target != nil && len(a.brain.way) > 0)
+						foundWay = foundWay || (a.brain.target != nil && len(a.brain.way) > 0)
 						hasSide = hasSide || a.brain.hasSide
 					}
 				}
@@ -886,8 +886,8 @@ func TestSameInputs_SameGame(t *testing.T) {
 					t.Errorf("the same inputs give another game after tick %d", tick)
 				}
 			})
-			if hasRaiders && (!goesAWay || !hasSide) {
-				t.Errorf("a marauder finds a way to a hero: %v, two share out its sides: %v, want both", goesAWay, hasSide)
+			if hasRaiders && (!foundWay || !hasSide) {
+				t.Errorf("a marauder finds a way to a hero: %v, two share out its sides: %v, want both", foundWay, hasSide)
 			}
 			if reflect.DeepEqual(first[ticks-1], other[ticks-1]) {
 				t.Error("other inputs give the same game: the script does nothing")
