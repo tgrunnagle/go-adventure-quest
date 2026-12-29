@@ -14,8 +14,9 @@ files went.
 ## Backend
 
 The Go game server in `backend/` is authoritative: it holds every room in memory, runs each room's
-physics in a tick loop (50 Hz by default), and sends state to clients over WebSocket. Players and
-the Bot Service's bots send inputs over WebSocket; training sends the inputs of every room of an
+physics in a tick loop (50 Hz by default), and sends state to clients over WebSocket. Players, the
+Bot Service's bots and, for the enemies of a live quest room, its enemy controller send inputs over
+WebSocket; training sends the inputs of every room of an
 environment over HTTP, in one training step request. A room has a game master who manages its
 settings and bots, and can be a training room that runs faster than real time or a stepped room that
 advances only when the trainer steps it. A server runs two games, and a room's map says which one it

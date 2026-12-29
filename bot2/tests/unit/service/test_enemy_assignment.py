@@ -58,7 +58,8 @@ class TestValidAssignment:
 
 class TestInvalidAssignment:
     """AC4.4: each stops the service, whose start this is, with an error that names the
-    kind. `TestMainEntry` in test_bot_service.py goes through the entry point."""
+    kind. `TestControlEnemies.test_invalid_assignment_stops_the_start`
+    in test_bot_service.py goes through the entry point."""
 
     @pytest.mark.parametrize(
         ("kind", "trained", "settings", "reason"),

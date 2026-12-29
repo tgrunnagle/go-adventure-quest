@@ -265,8 +265,8 @@ model that did not load. So a bot's mark never names a difficulty that it does n
 
 **Shipped model:** a trained model in `bot2/models/`, a model registry in the repository that the
 service's image contains. None for bots ships yet; those of [enemies](enemy-service.md) have a registry
-of their own in it, `enemies/`. `/bots/models` lists them, and adding a `neural_network` bot of
-any other model answers 400, "Model '<id>' is not available". Loading a model can run code from its file, so models come
+of their own in it, `enemies/`. `/bots/models` lists the shipped models of bots, not those of
+enemies, and adding a `neural_network` bot of any other model answers 400, "Model '<id>' is not available". Loading a model can run code from its file, so models come
 only through a reviewed PR, which copies one there from the registry it was trained in (see the
 [bot2 README](../../../bot2/README.md#shipping-a-model)). `TestShippedModels` fails if one does not
 load or fit, or does not play the difficulty it is tagged with. The model files are stored in Git LFS, and the image build fails when one is an

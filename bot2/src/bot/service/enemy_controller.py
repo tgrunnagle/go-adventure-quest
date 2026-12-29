@@ -306,7 +306,13 @@ class EnemyManager:
         ws_url: str,
         max_rooms: int = MAX_CONTROLLED_ROOMS,
     ) -> None:
-        """Args: the model of each kind, the game server's WebSocket URL, the limit."""
+        """Initialize the manager.
+
+        Args:
+            assignment: The model of each kind that has one
+            ws_url: The game server's WebSocket URL
+            max_rooms: The most rooms to control at once
+        """
         self._assignment = dict(assignment)
         self._ws_url = ws_url
         self._max_rooms = max_rooms

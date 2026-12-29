@@ -18,7 +18,8 @@
 Message handlers: [message_handlers.go](../../../backend/pkg/engine/server/message_handlers.go)
 
 **Connection URL:** a client opens one connection per game and names its room in the URL, as
-`/ws?roomId=<roomId>`. The `RejoinGame` message that follows joins the connection to the room. With
+`/ws?roomId=<roomId>`. The `RejoinGame` message that follows joins the connection to the room; the Bot
+Service's [enemy controller](enemy-control.md) sends `ControlEnemies` instead. With
 [several pods](concurrency.md#several-pods), `roomId` takes the connection to the pod that holds the
 room, and the upgrade is refused with 503 if that pod cannot be found or reached. A client that
 leaves `roomId` out stays on the pod it reached, which works only if that pod holds the room.

@@ -137,8 +137,10 @@ The opponents are `scripted_hero` and `stationary` (the default: heroes that sta
 is won when both heroes are dead, and lost when the enemy dies. Models of both games can share a
 registry, but one cannot be the opponent or the starting model of the other. Self-play, model
 opponents, curricula, the lineup trainer, the champion pipeline and gate, the balance evaluation, the
-hiding test and the Bot Service are for the archery only. See
-[Training enemies of the quest](../docs/architecture/bot/quest-training.md).
+hiding test and the Bot Service's bots are for the archery only. See
+[Training enemies of the quest](../docs/architecture/bot/quest-training.md). The Bot Service plays the
+enemies of live quest games with the models that its assignment names (see [Shipping a model of an
+enemy](#shipping-a-model-of-an-enemy)).
 
 ### Curriculum
 
@@ -704,11 +706,11 @@ seconds, so `--kill-target 5` plays matches with respawns to that many kills ins
 ### Shipping a model
 
 A **shipped model** is a trained model in [models/](models/), which the image of the Bot
-Service contains. The enemies of the quest have a registry of their own, see [Shipping a model
-of an enemy](#shipping-a-model-of-an-enemy). Live bots can play only the others in a deployment.
-None ships for them yet, so
+Service contains. In a deployment, live bots can play only the shipped models of the registry in
+`models/`. None ships there yet, so
 [models/difficulties.yaml](models/difficulties.yaml) has the rule-based bot play every
-difficulty. A model that ships as a difficulty is copied with its difficulty and champion 0 as
+difficulty. The enemies of the quest have a registry of their own, see [Shipping a model of an
+enemy](#shipping-a-model-of-an-enemy). A model that ships as a difficulty is copied with its difficulty and champion 0 as
 tags, so that `bot model balance` and `bot model list` treat it as its difficulty's champion.
 To add a model, copy it from the registry it was trained in, and commit the result in a PR
 of its own.
