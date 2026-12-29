@@ -202,8 +202,8 @@ func (e attackEntry) check(ofEnemy bool) error {
 		{"chargeSpeedPxPerSec", e.ChargeSpeedPxPerSec, isCharge}, {"chargeMs", float64(e.ChargeMs), isCharge},
 		{"startPx", e.StartPx, ofEnemy && !isSweep},
 	}
+	// Only the shot or charge of an enemy may have keepAwayPx, and it may leave it out
 	if !ofEnemy || isSweep {
-		// The shot or charge of an enemy may leave it out or have it
 		numbers = append(numbers, number{"keepAwayPx", e.KeepAwayPx, false})
 	}
 	if err := checkNumbers(string(e.Mechanic), numbers); err != nil {

@@ -5,7 +5,7 @@ import { GameObjectWithPosition } from './GameObject.js';
 import { playerColor } from './PlayerGameObject.js';
 
 // The parts of an attack in the state `sw`, SwingWindup, SwingStrike and SwingRecovery on the server.
-// Only a charge has a strike. WINDUP is in Weapons.js
+// Only a charge has a strike
 const STRIKE = 'strike';
 const RECOVERY = 'recovery';
 

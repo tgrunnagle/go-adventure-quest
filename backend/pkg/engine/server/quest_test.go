@@ -8,7 +8,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"go-ws-server/pkg/engine/constants"
 	"go-ws-server/pkg/engine/game_objects"
 	"go-ws-server/pkg/engine/simclock"
 	"go-ws-server/pkg/engine/types"
@@ -133,7 +135,8 @@ func TestQuest_TrainingStep_ControlsEnemy(t *testing.T) {
 }
 
 // AC2.6 of the items: a player sends actions with items as an Action message. One of an unknown type or
-// shape is dropped without an answer, and the connection goes on.
+// shape is dropped without an answer, and the connection goes on. AC2.5: a player that loses its connection
+// has its items when it connects again.
 func TestQuest_ActionMessage_PicksUpAndEquips(t *testing.T) {
 	t.Parallel()
 	s := NewServer(game.Archery{}, WithGame(quest.Quest{}))
@@ -172,10 +175,25 @@ func TestQuest_ActionMessage_PicksUpAndEquips(t *testing.T) {
 			bow = object.GetID()
 		}
 	}
+	client.send("Action", map[string]any{"type": "teleport", "target": bow})
+	client.send("Action", "pickup")
+	client.send("RejoinGame", types.RejoinGameRequest{RoomID: room.ID, PlayerID: player.ID, PlayerToken: player.Token})
+	for {
+		var msg types.Message
+		if err := client.ws.ReadJSON(&msg); err != nil {
+			t.Fatalf("after invalid actions: %v", err)
+		}
+		if msg.Type == "RejoinGameResponse" {
+			break
+		}
+		// What the room sends by itself. The answer to an action would come before that to the rejoin
+		if msg.Type != "GameState" && msg.Type != "Spectators" {
+			t.Errorf("an invalid action was answered with %s %s", msg.Type, msg.Payload)
+		}
+	}
+
 	// The bow lies to the left of the start and a little below it
 	for i := range 80 {
-		client.send("Action", map[string]any{"type": "teleport", "target": bow})
-		client.send("Action", "pickup")
 		client.send("Action", map[string]any{"type": "pickup"})
 		client.rejoin(room, player)
 		walk(i < 8)
@@ -192,6 +210,26 @@ func TestQuest_ActionMessage_PicksUpAndEquips(t *testing.T) {
 	if hero := state(player.ID); hero[quest.StateWeapon] != "bow" || hero[quest.StateEquipped] != bow {
 		t.Errorf("the hero has the state %v, want it to have the bow", hero)
 	}
+
+	// The hero stops once the server has noticed that the connection is gone
+	waitForWalk := func(walks bool) {
+		for deadline := time.Now().Add(5 * time.Second); (state(player.ID)[constants.StateDx] != 0.0) != walks; time.Sleep(time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("whether the hero walks is not %v after 5 s", walks)
+			}
+			advance()
+		}
+	}
+	client.key("D", true)
+	waitForWalk(true)
+	_ = client.ws.Close()
+	waitForWalk(false)
+	client = connectPlayer(t, httpServer.URL, room, player)
+	tick()
+	if hero := state(player.ID); hero[quest.StateWeapon] != "bow" || hero[quest.StateEquipped] != bow || state(bow)[quest.StateOwner] != player.ID {
+		t.Errorf("after a new connection the hero has the state %v and the bow %v", hero, state(bow))
+	}
+
 	client.send("Action", map[string]any{"type": "drop", "target": bow})
 	tick()
 	if hero := state(player.ID); hero[quest.StateWeapon] != "sword" || state(bow)[quest.StateOwner] != "" {

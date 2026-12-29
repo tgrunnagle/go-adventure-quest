@@ -73,7 +73,7 @@ order:
    [enemy](quest.md#controlled-enemies); every action must be a valid `key`, `click` or
    `direction` action (the [Bot Action API](bot-api.md#bot-action-api) shapes), or in the quest a
    `pickup`, `equip` or `drop` ([actions with items](items.md#actions), which do nothing for an enemy).
-   The error for another type does not repeat what was sent; each actor may get
+   In the quest, the error for another type does not repeat what was sent; each actor may get
    at most 16 actions; `actions` is not allowed with `reset`, `seed` only with
    `reset`, and neither of them nor `reset` with `close` (all `invalid`). A room that fails gets an
    entry with `errorCode` and `error` and is not changed.

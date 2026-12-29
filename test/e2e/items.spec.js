@@ -138,6 +138,9 @@ test('AC3.1: the window of the inventory follows pickups, equips and drops, and 
 
   await alice.keyboard.press('i');
   await expect(inventoryWindow(alice)).toHaveCount(0);
+  await alice.keyboard.press('i');
+  await inventoryWindow(alice).getByRole('button', { name: 'Close' }).click();
+  await expect(inventoryWindow(alice)).toHaveCount(0);
 });
 
 test('AC3.2: Q goes through the weapons, two further when pressed twice in an attack, and does nothing in a text field or for a spectator', async ({ newPlayerPage }) => {

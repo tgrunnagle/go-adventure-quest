@@ -161,7 +161,7 @@ export class Constants {
     // Actors seen from above (see ActorGameObject.js)
     static ACTOR_WALK_FRAME_MS = 160; // time each of the two walk frames shows
     static ACTOR_SWING_SEC = 0.12; // from the blow until the weapon has crossed the arc
-    static ACTOR_SWING_ARC_RAD = 1.05; // to each side of the direction, as HalfArcRad of the hero
+    static ACTOR_SWING_ARC_RAD = 1.05; // to each side of the direction, as halfArcRad of the melee attack set in backend/pkg/quest/items.json
     static ACTOR_WEAPON_INSET_PX = 2; // from the edge of the actor in to the grip of its weapon
     static ACTOR_BOW_DRAW_SEC = 0.3; // from the start of the wind-up until the bow is fully drawn
     static HERO_BOW_DRAW_SEC = 0.12; // the same for a hero, whose wind-up is shorter

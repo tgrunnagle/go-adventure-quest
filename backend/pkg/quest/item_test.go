@@ -248,13 +248,24 @@ func TestItems_DeathAndLeave(t *testing.T) {
 		t.Error("the drop that waited when the hero died was applied")
 	}
 
-	// A lost connection, also with an action waiting
+	// A lost connection. An action that waits for an attack is done after it all the same
 	room, hero, bow, other = begin()
 	room.key(hero, "D", true)
 	hero.Handle(room.rules.ReleaseInput("ann"), nil)
 	room.run(time.Second)
 	if hero.weapon() != Bow || bow.holder != hero || other.holder != hero {
 		t.Error("the hero lost items with its connection")
+	}
+	room.key(hero, "SPACE", true)
+	room.run(tick)
+	room.equip(hero, other.GetID())
+	hero.Handle(room.rules.ReleaseInput("ann"), nil)
+	if room.run(tick); hero.swing == "" || hero.weapon() != Bow {
+		t.Fatal("the equip does not wait for the attack")
+	}
+	room.run(time.Second)
+	if hero.weapon() != Longsword || bow.holder != hero || other.holder != hero {
+		t.Error("the equip that waited when the connection was lost was not applied, or items are lost")
 	}
 
 	for _, dead := range []bool{false, true} {
