@@ -68,6 +68,7 @@ func (r *GameRoom) setConnectedPlayers(connected map[string]bool) bool {
 			player.lostConnectionAt = now
 		}
 		player.connected = connected[id]
+		player.wasConnected = player.wasConnected || player.connected
 	}
 	return r.updateGameMasterLocked(now)
 }

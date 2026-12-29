@@ -5,9 +5,14 @@ Tests cover:
 - Fetching game state after creation
 - Submitting bot actions
 - Getting kill/death statistics
+- Staying connected without sending anything
 """
 
+import asyncio
+import functools
+
 import pytest
+import websockets
 
 from bot.client import ClientMode, GameClient
 from bot.models import RoomState
@@ -116,3 +121,48 @@ class TestGameClientIntegration:
             player_stats = stats[client.player_id]
             assert player_stats.kills >= 0
             assert player_stats.deaths >= 0
+
+    @requires_server
+    @pytest.mark.asyncio
+    async def test_silent_client_stays_connected(
+        self, server_url: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """AC2.2: a client that sends nothing for more than 30 s stays connected.
+
+        The server closes a connection from which nothing came for 30 s, not even
+        the answer to its pings.
+        """
+        # The library also sends pings of its own, which would hide that its answers
+        # to those of the server are enough
+        monkeypatch.setattr(
+            websockets,
+            "connect",
+            functools.partial(websockets.connect, ping_interval=None),
+        )
+        client = GameClient(
+            http_url=server_url,
+            ws_url=server_url.replace("http://", "ws://") + "/ws",
+            mode=ClientMode.WEBSOCKET,
+        )
+
+        async with client:
+            await client.create_game(
+                player_name="Silent",
+                room_name=unique_room_name("Silent"),
+                map_type="vale",
+            )
+            await client.wait_for_game_state(timeout=5.0)
+
+            # Longer than the 30 s and the 10 s between two pings together
+            with pytest.raises(TimeoutError):
+                await asyncio.wait_for(client.wait_closed(), timeout=42.0)
+
+            # An update comes still, at the latest with the full one every 10 s
+            updated = asyncio.Event()
+
+            async def on_message(message: dict) -> None:
+                if message.get("type") == "GameState":
+                    updated.set()
+
+            client.register_message_handler(on_message)
+            await asyncio.wait_for(updated.wait(), timeout=15.0)

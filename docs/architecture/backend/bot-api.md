@@ -31,6 +31,7 @@ caller's own word, but it only takes rights away, so a lie gains nothing:
 - A bot player that loses its last connection leaves the room at once. It never rejoins.
 - A bot joins over HTTP before it connects. The cleanup removes a bot player that has no connection
   30 s after its join (`BOT_CONNECT_TIMEOUT`).
+- Its name is a [username](rooms.md#usernames) like any other, so a second bot of one name is refused.
 
 **Bot Service URL:** the server reaches the Bot Service at `BOT_SERVICE_URL`, or
 `http://localhost:8080` when it is unset (`getBotServiceURL()` in

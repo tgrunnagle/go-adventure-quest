@@ -98,14 +98,14 @@ func (r *testRoom) Objects() []game_objects.GameObject       { return r.objects 
 func (r *testRoom) AddObject(object game_objects.GameObject) { r.objects = append(r.objects, object) }
 func (r *testRoom) ReportDeath(playerID, _ string)           { r.deaths = append(r.deaths, playerID) }
 
-// RemoveObject takes out a bolt, the only thing that the rules may remove.
+// RemoveObject takes out a bolt or an item, the only things that the rules may remove.
 func (r *testRoom) RemoveObject(id string) {
 	r.t.Helper()
 	i := slices.IndexFunc(r.objects, func(object game_objects.GameObject) bool { return object.GetID() == id })
 	if i < 0 {
 		r.t.Fatalf("the rules removed %s, which is not in the room", id)
 	}
-	if objectType := r.objects[i].GetObjectType(); objectType != ObjectTypeBolt {
+	if objectType := r.objects[i].GetObjectType(); objectType != ObjectTypeBolt && objectType != ObjectTypeItem {
 		r.t.Fatalf("the rules removed a %s", objectType)
 	}
 	r.objects = slices.Delete(r.objects, i, i+1)
@@ -134,7 +134,7 @@ func (r *testRoom) bolts() []*Bolt {
 }
 
 func (r *testRoom) join(id string) *Actor {
-	hero := r.rules.NewPlayer(engine.Join{PlayerID: id, Name: id}).(*Actor)
+	hero := r.rules.NewPlayer(engine.Join{PlayerID: id, Name: id, Username: id}).(*Actor)
 	r.AddObject(hero)
 	return hero
 }
@@ -611,7 +611,7 @@ func TestPlayerLeft_EnemyForgetsIt(t *testing.T) {
 	if enemy.brain.target != nil || room.rules.ViewArea("ann") != nil || hasStats {
 		t.Error("the rules still know a hero that left")
 	}
-	back := room.rules.NewPlayer(engine.Join{PlayerID: "ann", Name: "ann", FromSpectator: true}).(*Actor)
+	back := room.rules.NewPlayer(engine.Join{PlayerID: "ann", Name: "ann", Username: "ann", FromSpectator: true}).(*Actor)
 	if !back.dead {
 		t.Error("a spectator that plays again is alive at once")
 	}

@@ -1,10 +1,7 @@
 import { createGame, expect, expectShown, heldObjects, heroOf, joinGame, test } from './game.js';
-import { enemyOf, strike, walkTo } from './quest.js';
+import { BOW, enemyOf, itemById, LONGSWORD, strike, walkToPlace, weaponOf } from './quest.js';
 
-// In the Vale: a bow and a longsword in the camp at the start, the gate of the camp to the south, and an
-// archer that stands alone in reach of it
-const BOW = { x: 230, y: 270 };
-const LONGSWORD = { x: 330, y: 270 };
+// In the Vale: the gate of the camp at the start, to its south, and an archer that stands alone in reach of it
 const GATE = { x: 240, y: 342 };
 const ARCHER = 'enemy-5-28';
 const REACH = 40;
@@ -16,17 +13,11 @@ const weaponsListed = (page) => inventoryWindow(page).getByRole('listitem').loca
 // The item of a kind that the page holds. Only one of each is near the start
 const itemOf = async (page, kind) => (await heldObjects(page, 'item')).find(item => item.kind === kind);
 const ownerOf = async (page, kind) => (await itemOf(page, kind))?.own;
-const weaponOf = async (page, name) => (await heroOf(page, name))?.wpn;
 
 async function enterVale(page, name) {
   const room = await createGame(page, name);
   await expect.poll(() => heroOf(page, name)).toBeDefined();
   return room;
-}
-
-async function walkToPlace(page, name, { x, y }) {
-  await walkTo(page, name, 'x', x);
-  await walkTo(page, name, 'y', y);
 }
 
 // The payloads of the messages of a type that the page sends from now on. Call it before the page opens
@@ -187,12 +178,13 @@ test('AC3.2: Q goes through the weapons, two further when pressed twice in an at
 
   await alice.keyboard.press('i');
   await expect(inventoryWindow(alice)).toBeVisible();
+  const { id } = await itemOf(alice, 'longsword');
   await alice.getByRole('button', { name: 'Spectate' }).click();
   await expect(alice.getByText('You are spectating')).toBeVisible();
   await expect(inventoryWindow(alice)).toHaveCount(0);
   await expect(alice.getByRole('button', { name: 'Inventory (I)' })).toHaveCount(0);
-  // What the hero held lies where it was
-  await expect.poll(() => ownerOf(alice, 'longsword')).toBe('');
+  // What the hero held is out of the room with it
+  await expect.poll(() => itemById(alice, id)).toBeUndefined();
   for (const key of ['e', 'q', 'i']) await alice.keyboard.press(key);
   await alice.waitForTimeout(200);
   expect(actions).toEqual([]);

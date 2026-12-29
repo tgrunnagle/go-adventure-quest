@@ -1,7 +1,8 @@
 import {
-  closeRoomSettings, createGame, expect, expectInGame, expectPlayerMoves, expectPlayers, expectShown, expectRolls, heroOf,
-  joinAsSpectator, MAP_TYPE, openRoomSettings, roomSettings, shownTexts, startTwoPlayerGame, test,
+  closeRoomSettings, createGame, expect, expectInGame, expectPlayerMoves, expectPlayers, expectShown, expectRolls,
+  heldObjects, heroOf, joinAsSpectator, MAP_TYPE, openRoomSettings, roomSettings, shownTexts, startTwoPlayerGame, test,
 } from './game.js';
+import { itemById, takeWeapons, walkToPlace, weaponOf } from './quest.js';
 
 const spectateButton = (page) => page.getByRole('button', { name: 'Spectate', exact: true });
 const playButton = (page) => page.getByRole('button', { name: 'Play', exact: true });
@@ -96,6 +97,33 @@ test('a player who switched to spectator clicks Play, comes to life after 3 s an
   // percent faster than this one. TestSetSpectator_BackToPlayer checks the exact time
   expect(Date.now() - clickedAt).toBeGreaterThan(2_400);
   for (const watcher of [alice, bob]) await expectPlayerMoves(alice, 'Alice', watcher);
+});
+
+test('AC1.4: a player that spectates and plays again has its items and its weapon, which nobody else could take', async ({ newPlayerPage }) => {
+  test.setTimeout(60_000);
+  const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
+  const items = await takeWeapons(alice, 'Alice');
+  const { id, x, y } = await heroOf(alice, 'Alice');
+  for (const item of items) await expect.poll(async () => (await itemById(bob, item))?.own).toBe(id);
+
+  await spectate(alice);
+  for (const page of [alice, bob]) {
+    for (const item of items) await expect.poll(() => itemById(page, item)).toBeUndefined();
+  }
+  // Where the hero was, Bob finds nothing to pick up
+  await walkToPlace(bob, 'Bob', { x, y });
+  await bob.keyboard.press('e');
+  await bob.waitForTimeout(500);
+  const bobId = (await heroOf(bob, 'Bob')).id;
+  expect((await heldObjects(alice, 'item')).filter(({ own }) => own === bobId)).toEqual([]);
+
+  await play(alice);
+  for (const page of [alice, bob]) {
+    await expect.poll(() => weaponOf(page, 'Alice')).toBe('bow');
+    for (const item of items) await expect.poll(async () => (await itemById(page, item))?.own).toBe(id);
+  }
+  await expect.poll(async () => (await heroOf(alice, 'Alice')).dead).toBe(false);
+  expect(await weaponOf(alice, 'Alice')).toBe('bow');
 });
 
 test('who joined as a spectator clicks Play, comes to life after a wait and moves on both pages', async ({ newPlayerPage }) => {

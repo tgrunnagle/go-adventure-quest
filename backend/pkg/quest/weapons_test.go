@@ -287,7 +287,7 @@ func (r *testRoom) leave(id string) {
 
 // rejoin brings back a player that spectated.
 func (r *testRoom) rejoin(id string) *Actor {
-	hero := r.rules.NewPlayer(engine.Join{PlayerID: id, Name: id, FromSpectator: true}).(*Actor)
+	hero := r.rules.NewPlayer(engine.Join{PlayerID: id, Name: id, Username: id, FromSpectator: true}).(*Actor)
 	r.AddObject(hero)
 	return hero
 }

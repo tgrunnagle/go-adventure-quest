@@ -9,11 +9,68 @@ export async function walkTo(page, name, axis, place) {
   const isForward = place > start;
   const key = axis === 'x' ? (isForward ? 'd' : 'a') : (isForward ? 's' : 'w');
   await page.keyboard.down(key);
-  await expect.poll(async () => {
-    const at = (await heroOf(page, name))[axis];
-    return isForward ? at >= place : at <= place;
-  }, { intervals: [20], timeout: 15_000 }).toBe(true);
+  // The page itself lets the key go: on a busy machine a call to it takes long enough to walk far past the place
+  await page.evaluate(([name, axis, place, isForward, key]) => new Promise((resolve, reject) => {
+    const deadline = Date.now() + 15_000;
+    const look = () => {
+      const at = Object.values(window.gameInstance.gameStateManager.gameObjects).map(({ serverState }) => serverState)
+        .find(state => state.objectType === 'hero' && state.name === name)?.[axis];
+      const isThere = isForward ? at >= place : at <= place;
+      if (!isThere && Date.now() < deadline) {
+        setTimeout(look, 10);
+        return;
+      }
+      window.dispatchEvent(new KeyboardEvent('keyup', { key }));
+      if (isThere) resolve();
+      else reject(new Error(`${name} did not get to ${axis} ${place}, but to ${at}`));
+    };
+    look();
+  }), [name, axis, place, isForward, key]);
   await page.keyboard.up(key);
+}
+
+// Walks until the hero stands within 15 px of a place on each axis. When a
+// busy page takes it past the place, it goes back
+export async function walkToPlace(page, name, place) {
+  const isNear = (hero, axis) => Math.abs(hero[axis] - place[axis]) <= 15;
+  await expect(async () => {
+    for (const axis of ['x', 'y']) {
+      if (!isNear(await heroOf(page, name), axis)) await walkTo(page, name, axis, place[axis]);
+    }
+    await expect.poll(async () => {
+      const { dx, dy } = await heroOf(page, name);
+      return [dx, dy];
+    }, { intervals: [20] }).toEqual([0, 0]);
+    const hero = await heroOf(page, name);
+    expect([isNear(hero, 'x'), isNear(hero, 'y')]).toEqual([true, true]);
+  }).toPass({ intervals: [20], timeout: 20_000 });
+}
+
+// The weapons in the camp of the Vale, where players start
+export const BOW = { x: 230, y: 270 };
+export const LONGSWORD = { x: 330, y: 270 };
+
+export const weaponOf = async (page, name) => (await heroOf(page, name))?.wpn;
+
+// The item with an ID as the page holds it, or undefined
+export const itemById = async (page, id) => (await heldObjects(page, 'item')).find(item => item.id === id);
+
+// The player of a new hero in the camp picks up the bow and the longsword there, and equips the bow. Returns
+// the IDs of the two items
+export async function takeWeapons(page, name) {
+  const heroId = (await heroOf(page, name)).id;
+  const held = async () => (await heldObjects(page, 'item')).filter(item => item.own === heroId);
+  await walkToPlace(page, name, BOW);
+  await page.keyboard.press('e');
+  await expect.poll(async () => (await held()).map(({ kind }) => kind)).toEqual(['bow']);
+  await walkToPlace(page, name, LONGSWORD);
+  await page.keyboard.press('e');
+  await expect.poll(async () => (await held()).map(({ kind }) => kind).sort()).toEqual(['bow', 'longsword']);
+  for (const next of ['longsword', 'bow']) {
+    await page.keyboard.press('q');
+    await expect.poll(() => weaponOf(page, name)).toBe(next);
+  }
+  return (await held()).map(({ id }) => id);
 }
 
 // Where the page shows a place of the map

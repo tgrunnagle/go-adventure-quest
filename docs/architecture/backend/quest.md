@@ -99,6 +99,8 @@ client](../frontend/objects.md#individual-game-objects), but no rule.
   has touched one it returns to the start of the map. Several heroes at one place stand around it.
 - **Spectating.** Who switches from spectating to playing starts dead, so that nobody gets out of a
   fight by switching twice.
+- **Leaving.** A player that leaves or spectates keeps its checkpoint and its items for its username
+  ([items](items.md#death-leaving-and-reset)). Its statistics go.
 
 ## Attack mechanics
 

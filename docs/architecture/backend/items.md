@@ -43,8 +43,9 @@ file](../bot/quest-training.md), which has to change with it.
 
 ## Items
 
-The map brings the items (`placeItems()`), one for each cell of a weapon, and each is one object of the
-room for as long as the room lives. So none is ever made or lost, and each has at most one owner.
+The map brings the items (`placeItems()`), one for each cell of a weapon, and each stays the same for as
+long as the room lives. So none is ever made or lost, and each has at most one owner. It is an object of the
+room, except while its owner is away (see [Death, leaving and reset](#death-leaving-and-reset)).
 
 | Key | Meaning |
 |-----|---------|
@@ -82,7 +83,13 @@ step](training-step.md) in its `actions`.
 ## Death, leaving and reset
 
 - A dead hero keeps its items and its weapon, and comes back with them. Death discards an action that waits.
-- When a player leaves or spectates, its items lie where its hero last was (`dropAll()`). If it plays again,
-  it begins with the sword.
-- A player that only lost its connection keeps everything.
-- A reset puts every item back to its cell and gives every hero the sword.
+- When a player leaves or spectates, the rules keep its items, the equipped one and its checkpoint for its
+  [username](rooms.md#usernames) (`putAway()`, `rules.away`). The items count as held, but are no objects of
+  the room meanwhile, so nobody sees or gets them. Who next plays under the name gets everything back
+  (`giveBack()`) and stands at the checkpoint with full health; one that spectated comes to life there after
+  the usual time.
+- In a training room nothing is kept: the items of a player that leaves lie where its hero last was
+  (`dropAll()`).
+- A player that only lost its connection stays in the room with everything.
+- A reset puts every item back to its cell, also those of players that are away, and gives every hero the
+  sword. Nothing is kept for a name after it.

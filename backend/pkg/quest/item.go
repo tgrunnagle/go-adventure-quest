@@ -9,7 +9,7 @@ import (
 )
 
 // Item is a weapon that lies on the ground or that one hero holds. The map brings it, and it stays the
-// same object of the room for as long as the room lives, so none is ever made or lost.
+// same for as long as the room lives, so none is ever made or lost.
 type Item struct {
 	*game_objects.BaseGameObject
 	weapon *Weapon
@@ -17,7 +17,8 @@ type Item struct {
 	homeX, homeY float64
 	// x and y are where it lies or, while it is held, where it last lay
 	x, y float64
-	// holder is the hero that holds it, or nil
+	// holder is the hero that holds it, or nil. It stays the holder while its player is away, when the
+	// item is no object of the room (see rules.away)
 	holder *Actor
 	// changed is whether its state has changed since the last tick
 	changed bool
@@ -138,6 +139,38 @@ func (r *rules) heldItem(hero *Actor, id string) *Item {
 		}
 	}
 	return nil
+}
+
+// putAway keeps the items, the equipped one and the checkpoint of a hero whose player is away. Its items are
+// not in the room meanwhile, so nobody sees or gets them.
+func (r *rules) putAway(hero *Actor) {
+	hasAny := hero.checkpoint != nil
+	for _, item := range r.items {
+		if item.holder == hero {
+			r.room.RemoveObject(item.GetID())
+			item.changed = false
+			hasAny = true
+		}
+	}
+	if hasAny {
+		r.away[hero.username] = hero
+	}
+}
+
+// giveBack gives a new hero what was kept for its username.
+func (r *rules) giveBack(hero *Actor) {
+	before, wasAway := r.away[hero.username]
+	if !wasAway {
+		return
+	}
+	delete(r.away, hero.username)
+	for _, item := range r.items {
+		if item.holder == before {
+			item.giveTo(hero)
+			r.room.AddObject(item)
+		}
+	}
+	hero.equipped, hero.checkpoint = before.equipped, before.checkpoint
 }
 
 // dropAll puts everything that a hero holds on the ground where it is.

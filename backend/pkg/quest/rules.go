@@ -35,8 +35,11 @@ type rules struct {
 	enemyDeaths int
 	// enemyIDs are the IDs of the map's enemies. They never change, so ParseAction can read them
 	enemyIDs map[string]bool
-	// items are those of the map, on the ground or held
+	// items are those of the map, on the ground, held, or put away with a hero
 	items []*Item
+	// away are the heroes whose players left or spectate, by username, if they had an item or a
+	// checkpoint. Whoever next plays under the username gets these. A training room has none
+	away map[string]*Actor
 	// paths finds the ways of script-only enemies, and is nil in a room without one. raiders are those with a
 	// sweep that are after each hero
 	paths   *paths
@@ -45,7 +48,8 @@ type rules struct {
 
 func newRules(room engine.Room) *rules {
 	r := &rules{
-		room: room, places: grid.New[*Actor](gridCellPx), lastTick: room.Clock().Now(), enemyIDs: make(map[string]bool),
+		room: room, places: grid.New[*Actor](gridCellPx), lastTick: room.Clock().Now(),
+		enemyIDs: make(map[string]bool), away: make(map[string]*Actor),
 	}
 
 	var shapes []*geo.Polygon
@@ -81,11 +85,14 @@ func newRules(room engine.Room) *rules {
 	return r
 }
 
-// NewPlayer returns the hero of a join, at the start of the map. One that spectated before is dead and
-// comes to life after the usual time, so that nobody gets out of a fight by switching twice.
+// NewPlayer returns the hero of a join, with what was kept for its username: at its checkpoint, or at the
+// start of the map before it has one. One that spectated before is dead and comes to life after the usual
+// time, so that nobody gets out of a fight by switching twice.
 func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 	hero := newActor(join.PlayerID, join.Name, Hero, r.room.Clock())
+	hero.username = join.Username
 	hero.dir, hero.aim = math.Pi/2, math.Pi/2
+	r.giveBack(hero)
 	hero.live(r.spawnPlace(hero))
 	if join.FromSpectator {
 		hero.die()
@@ -96,13 +103,21 @@ func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 	return hero
 }
 
-// PlayerLeft forgets the hero of a player that left or spectates now. What it held stays where it was.
+// PlayerLeft takes out the hero of a player that left or spectates now, and keeps what it had for its
+// username. In a training room, what it held stays where it was.
 func (r *rules) PlayerLeft(playerID string, _ bool) {
-	if i := slices.IndexFunc(r.actors, func(a *Actor) bool { return a.GetID() == playerID }); i >= 0 {
-		r.dropAll(r.actors[i])
-		r.places.Remove(r.actors[i])
-		r.actors = slices.Delete(r.actors, i, i+1)
+	i := slices.IndexFunc(r.actors, func(a *Actor) bool { return a.GetID() == playerID })
+	if i < 0 {
+		return
 	}
+	hero := r.actors[i]
+	if r.room.Options().Training {
+		r.dropAll(hero)
+	} else {
+		r.putAway(hero)
+	}
+	r.places.Remove(hero)
+	r.actors = slices.Delete(r.actors, i, i+1)
 }
 
 // Controls reports whether object is a hero or an enemy that is not script-only. Only a training step and
@@ -490,8 +505,8 @@ func (r *rules) isActor(a *Actor) bool {
 func (r *rules) AfterEvent(*game_objects.GameEvent) {}
 
 // Reset puts the enemies back to their homes and the heroes, in the order they joined, to the start of
-// the map, all alive and without items, the items to where the map has them, removes the bolts, and sets
-// all counts to 0.
+// the map, all alive and without items, all items to where the map has them, also those of players that
+// are away, for whom nothing is kept any more. It removes the bolts, and sets all counts to 0.
 func (r *rules) Reset() {
 	for _, b := range r.bolts {
 		r.room.RemoveObject(b.GetID())
@@ -500,8 +515,12 @@ func (r *rules) Reset() {
 	r.enemyDeaths = 0
 	r.lastTick = r.room.Clock().Now()
 	for _, item := range r.items {
+		if item.holder != nil && !r.isActor(item.holder) {
+			r.room.AddObject(item)
+		}
 		item.lie(item.homeX, item.homeY)
 	}
+	clear(r.away)
 	r.raiders = nil
 	// Nobody is in the way of those placed before them
 	for _, a := range r.actors {

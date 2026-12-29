@@ -32,7 +32,7 @@ are the contract:
 
 | Method | When |
 |---|---|
-| `NewPlayer()`, `PlayerLeft()` | A join and a leave, and both directions of a [role switch](rooms.md#role-switch) |
+| `NewPlayer()`, `PlayerLeft()` | A join and a leave, and both directions of a [role switch](rooms.md#role-switch). Outside of training rooms, the rules keep what a player had at its leave for its [username](rooms.md#usernames), which `Join.Username` carries: the engine knows nothing of it |
 | `ParseAction()` | An input arrives: a WebSocket message, a [bot action](bot-api.md#bot-action-api) or an action of a [training step](training-step.md#training-step-api). It checks the action and returns its event |
 | `ReleaseInput()` | A player's connection is gone: the event that lets go of its keys |
 | `Controls()` | A training step or an [enemy controller](enemy-control.md) names an object, and once for the objects of a new room |
