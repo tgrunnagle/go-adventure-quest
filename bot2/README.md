@@ -78,7 +78,7 @@ still lasts at most 60 s of sim time.
 
 A run trains a model that plays enemies of the quest against a party of two heroes, on the `arena` map
 unless the config names another. `enemy_kinds` lists the kinds that it learns to play, which cannot be the
-marauder: that one only follows a script.
+marauder or the hunter: those only follow a script.
 
 ```bash
 uv run python -m bot.cli train start --config config/quest.yaml
@@ -258,7 +258,7 @@ uv run python -m bot.cli model copy <model id> --registry <training registry> --
 ```
 
 Then name it in the assignment in the same PR. A kind without an entry follows the server's
-script, and the marauder always does: it cannot have an entry. The Bot Service does not start when a model does not load, does not know the attack
+script, and the marauder and the hunter always do: they cannot have an entry. The Bot Service does not start when a model does not load, does not know the attack
 mechanic of its kind, or decides less often than every 400 ms, and the unit tests fail then too.
 After shipping a larger model, or one that decides more often, measure again how many rooms one
 service can control (see `docs/architecture/bot/enemy-service.md`).

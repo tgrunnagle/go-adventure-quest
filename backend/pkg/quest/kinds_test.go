@@ -7,7 +7,7 @@ import (
 )
 
 // AC1.8: the numbers of the hero and each enemy, and errors that name the kind that is wrong. AC1.4 of the
-// marauder: one of them is a script-only kind whose attack has no script.
+// marauder: one of them is a script-only kind whose attack has no script, a charge.
 func TestKinds_DataFile(t *testing.T) {
 	t.Parallel()
 	hero, enemies, err := parseKinds(kindsFile)
@@ -48,13 +48,21 @@ func TestKinds_DataFile(t *testing.T) {
 			MaxHealth: 100, RadiusPx: 14, SpeedPxPerSec: 125, Respawn: 45 * time.Second, ScriptOnly: true,
 			Attack: Attack{Mechanic: MechanicSweep, Damage: 15, Windup: 400 * ms, Recovery: 500 * ms, ReachPx: 28, HalfArcRad: 0.8},
 		}},
+		{enemies[4], Kind{
+			ID: "hunter", Name: "Hunter", ObjectType: ObjectTypeEnemy, Faction: FactionMonsters, Cell: 'H',
+			MaxHealth: 75, RadiusPx: 14, SpeedPxPerSec: 120, Respawn: 45 * time.Second, ScriptOnly: true,
+			Attack: Attack{
+				Mechanic: MechanicShot, Damage: 15, Windup: 600 * ms, Recovery: 700 * ms,
+				BoltRadiusPx: 5, BoltSpeedPxPerSec: 320, BoltRangePx: 400, StartPx: 240, KeepAwayPx: 140,
+			},
+		}},
 	} {
 		if tt.got != tt.want {
 			t.Errorf("%s = %+v, want %+v", tt.want.ID, tt.got, tt.want)
 		}
 	}
-	if len(enemies) != 4 || Brute.Attack.ChargePx() != 225 {
-		t.Errorf("%d enemies and a charge of %v px, want 4 and 225", len(enemies), Brute.Attack.ChargePx())
+	if len(enemies) != 5 || Brute.Attack.ChargePx() != 225 {
+		t.Errorf("%d enemies and a charge of %v px, want 5 and 225", len(enemies), Brute.Attack.ChargePx())
 	}
 
 	// An enemy may attack from as far away as its bolt or charge goes
@@ -91,7 +99,6 @@ func TestKinds_DataFile(t *testing.T) {
 		{"cell of the blocks", `"cell": "A"`, `"cell": "B"`, []string{`"archer"`, "cell"}},
 		{"cell of another kind", `"cell": "R"`, `"cell": "A"`, []string{`"brute"`, "cell"}},
 		{"kind twice", `"kind": "brute"`, `"kind": "archer"`, []string{`"archer"`, "two"}},
-		{"script-only with a shot", `"cell": "A"`, `"cell": "A", "scriptOnly": true`, []string{`"archer"`, "scriptOnly", "shot"}},
 		{"script-only with a charge", `"cell": "R"`, `"cell": "R", "scriptOnly": true`, []string{`"brute"`, "scriptOnly", "charge"}},
 		{"script-only hero", `"respawnMs": 3000`, `"respawnMs": 3000, "scriptOnly": true`, []string{`"hero"`, "scriptOnly"}},
 		{"misspelt number", `"radiusPx": 22`, `"radius": 22`, []string{"radius"}},
