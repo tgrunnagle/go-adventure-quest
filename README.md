@@ -140,6 +140,7 @@ You choose one of three maps when you create a game: The Vale, The Arena or The 
 - The Vale is a large map to explore. The Arena is one screen with a skeleton, an archer and a brute, and the Ruins are one with long walls, a skeleton, two marauders and a hunter
 - You begin with a sword. Longswords, which hit harder, and bows, which shoot, lie in the Vale and the Arena: pick them up, and equip one at a time. Drop a weapon to give it to another player
 - Touch a fire, and you come back there 3 seconds after you die, with all your weapons
+- Your name is your hero: leave a game and join it again under the same name, and you have your weapons and your fire back. Nobody can join under the name of somebody who is playing
 
 | Action | Keyboard and mouse | Xbox controller |
 |---|---|---|

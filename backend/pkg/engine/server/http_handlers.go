@@ -703,6 +703,15 @@ func (s *Server) HandleJoinGame(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
+		var nameTaken *nameTakenError
+		if errors.As(err, &nameTaken) {
+			w.WriteHeader(http.StatusConflict)
+			writeJSON(w, JoinGameHTTPResponse{
+				Success: false,
+				Error:   nameTaken.Error(),
+			})
+			return
+		}
 		if errors.Is(err, errWrongRoomPassword) {
 			s.reportDenied(client, deniedJoin, deniedWrongPassword, room)
 			w.WriteHeader(http.StatusForbidden)
@@ -728,6 +737,11 @@ func (s *Server) HandleJoinGame(w http.ResponseWriter, r *http.Request) {
 	s.serverLock.Lock()
 	s.recordActivityLocked(room.ID, player.IsBot)
 	s.serverLock.Unlock()
+	if player.tookPlace {
+		// The others see that the player or spectator before is gone, also if this one never connects
+		s.queueFullUpdate(room.ID)
+		s.spectatorUpdateQueue <- SpectatorUpdateQueueItem{RoomID: room.ID}
+	}
 
 	// Build response
 	response := JoinGameHTTPResponse{

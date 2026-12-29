@@ -34,9 +34,15 @@ only logs a message whose `type` it does not know or whose payload does not pars
 
 **Deadline of a write:** a write to a connection that takes longer than 10 s
 (`WEBSOCKET_WRITE_TIMEOUT`) closes the connection, without a close frame, and it then counts as lost.
-So a client has to keep reading. One that stopped, or that vanished without closing, counts as
-connected until the buffers between it and the server are full and a write runs into the deadline.
-The server sends no pings.
+So a client has to keep reading.
+
+**Pings:** the server pings every connection every 10 s (`WEBSOCKET_PING_INTERVAL`,
+`Connection.sendPings()`), and closes one from which nothing came for 30 s
+(`WEBSOCKET_SILENCE_TIMEOUT`, `closeWhenSilent()`): no message, no ping and no answer to one. So a
+laptop that sleeps loses its connection. Browsers and the `websockets` library of bot2 answer pings by
+themselves, so who only watches stays. After that the player has no connection, as after any other loss
+of it: it stays in the room, and can rejoin with its token, until somebody joins with its
+[name](rooms.md#usernames).
 
 An input that the game does not know, such as another key or type of `Action`, is dropped without an answer
 (`Ruleset.ParseAction()`).
@@ -60,7 +66,7 @@ An input that the game does not know, such as another key or type of `Action`, i
 | `GameState` | Object states + events + training info, numbered by `seq` and timed by `simTimeMs` (see GameState below) |
 | `Spectators` | The names of the room's spectators, as `{"seq": 3, "spectators": ["Ann"]}`, sent to everyone in the room, but not to an [enemy controller](enemy-control.md), after a rejoin, an exit, a lost connection or a [role switch](rooms.md#role-switch); `spectators` is `[]` when the room has none, as after the last one left. `seq` grows with each list of the room, from 1, apart from the `seq` of `GameState`. It is taken in the same hold as the names (`nextSpectatorList()`), so of two lists the one with the higher `seq` is newer |
 | `ExitGameResponse` | Answer to `ExitGame`, always `{success: true, error: ""}`, sent after the player and its connection have been removed from the room. A failed exit gets an `ErrorMessage` instead |
-| `RejoinGameResponse` | Answer to `RejoinGame`, always with every field: on success `success: true`, an empty `error`, and `roomName, roomCode, roomPassword, playerName, playerId, mapTheme, game, mapSizeX, mapSizeY` (the name of the room's game, and the size of its map in pixels), so every rejoining player gets the room's password, and `mapTheme` is the theme of the room's map at the time of the rejoin (see [Maps](maps.md#maps)); full updates carry it too. On failure `success: false` with `error` "Room not found", "Player not found in room" or "Invalid player token" and the other fields empty; the last two are denied accesses (`rejoin`) |
+| `RejoinGameResponse` | Answer to `RejoinGame`, always with every field: on success `success: true`, an empty `error`, and `roomName, roomCode, roomPassword, playerName, playerId, mapTheme, game, mapSizeX, mapSizeY` (the name of the room's game, and the size of its map in pixels), so every rejoining player gets the room's password, and `mapTheme` is the theme of the room's map at the time of the rejoin (see [Maps](maps.md#maps)); full updates carry it too. On failure `success: false` with `error` "Room not found", "Player not found in room" or "Invalid player token" and the other fields empty; the last two are denied accesses (`rejoin`). "Player not found in room" is also the answer to a player whose place somebody took who joined with its [name](rooms.md#usernames) |
 | `ControlEnemiesResponse` | Answer to `ControlEnemies`, as `{success, error, mapSizeX, mapSizeY}` (see [Control of enemies](enemy-control.md#messages)) |
 | `ErrorMessage` | `{message}`: "Room not found" or "Player not found", sent by `findRoomAndPlayer()` when a `Key`, `ClientState`, `Click`, `Action`, `SetSpectator` or `ExitGame` arrives on a connection whose room or player is gone. The game client shows it to the player |
 

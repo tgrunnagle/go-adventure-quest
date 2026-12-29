@@ -74,7 +74,7 @@ func (lt *limitsTest) mustCreate(client string) CreateGameHTTPResponse {
 
 func (lt *limitsTest) join(client string, created CreateGameHTTPResponse, password string) *httptest.ResponseRecorder {
 	lt.t.Helper()
-	return lt.post(client, "/api/joinGame", JoinGameHTTPRequest{PlayerName: "p", RoomCode: created.RoomCode, RoomPassword: password})
+	return lt.post(client, "/api/joinGame", JoinGameHTTPRequest{PlayerName: newName("p"), RoomCode: created.RoomCode, RoomPassword: password})
 }
 
 // closeRooms removes every room.

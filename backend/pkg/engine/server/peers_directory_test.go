@@ -164,20 +164,22 @@ func TestPeers_KnownOwner_WithoutDNS(t *testing.T) {
 	pod.roundWith(t, pods[0])
 	pod.peers.resolve = func(context.Context) ([]string, error) { return nil, errors.New("no such host") }
 
-	requests := []peerRequest{joinRequest(room.RoomCode, room.Password), ownerRequest(room, player)}
+	requests := func() []peerRequest {
+		return []peerRequest{joinRequest(room.RoomCode, room.Password), ownerRequest(room, player)}
+	}
 	for _, by := range []time.Duration{0, 15 * time.Second, 15 * time.Second} {
 		clock.Advance(by)
 		if err := pod.peers.directoryRound(t.Context()); err == nil {
 			t.Error("a round without DNS succeeded")
 		}
-		for _, request := range requests {
+		for _, request := range requests() {
 			if got := request.do(t, pod.url); got.status != http.StatusOK {
 				t.Errorf("after another %v, %s got %d %v, want 200", by, request.path, got.status, got.body)
 			}
 		}
 	}
 	clock.Advance(time.Millisecond)
-	for _, request := range requests {
+	for _, request := range requests() {
 		request.do(t, pod.url).checkError(t, http.StatusServiceUnavailable, "Game server unavailable")
 	}
 }

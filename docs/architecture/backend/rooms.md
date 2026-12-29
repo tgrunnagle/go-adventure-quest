@@ -1,6 +1,6 @@
 # Server, rooms and events
 
-> **Covers**: The `Server`, a `GameRoom`'s lifecycle and tick loop, the options of a room, the event system, and object management.
+> **Covers**: The `Server`, a `GameRoom`'s lifecycle and tick loop, the options of a room, usernames and joining again, the event system, and object management.
 >
 > **Code**: [`backend/pkg/engine/server/server.go`](../../../backend/pkg/engine/server/server.go),
 > [`backend/pkg/engine/server/game_room.go`](../../../backend/pkg/engine/server/game_room.go),
@@ -84,6 +84,29 @@ seed, map and manual clock, fed the same inputs at the same ticks, play out the 
 the first free place in rings around the first spawn location of the map, or around its
 [checkpoint](quest.md#actors) once it has one, and on the middle only when no place is free (`spawnPlace()`).
 
+## Usernames
+
+**Username**: the name that a player joins with. In one game it stands for one hero. Names are the same if
+they differ only in case or in spaces around them (`username()` in
+[username.go](../../../backend/pkg/engine/server/username.go)). Any name is accepted, without a proof.
+Training rooms, stepped ones included, have no such rule.
+
+- **After a leave** or a switch to spectator, the [ruleset](ruleset.md) keeps what the name had. In the quest
+  that is its [items and checkpoint](items.md#death-leaving-and-reset). Who joins with the name gets it.
+- **While it has a connection**, playing or spectating, a name cannot join again: 409, "\<name> is playing in
+  this game".
+- **Without one**, its player is still in the room and can rejoin with its token. Whoever joins with the name
+  first takes its place (`AddPlayer()`): the old player leaves, its token is worth nothing any more, and the new
+  one gets what the name had, and the role of [game master](game-master.md#game-master) if the old one had it. A
+  full room does not refuse it, as nobody is added. The room gets a full update and the
+  list of its spectators.
+- **Joined but never connected**, a player keeps its name for 10 s (`NAME_CONNECT_TIMEOUT`). A page connects
+  right after its join, and of two joins at once the second must not take the player from the first.
+
+That a player has no connection and its replacement are one hold of `LockObject`, and so are the check of a
+rejoin and its connection (see [Concurrency](concurrency.md#concurrency-model)). Bot players follow the same
+rules.
+
 ## Role switch
 
 A person in a room changes between playing and spectating with `SetSpectator` (see [WebSocket
@@ -94,11 +117,12 @@ master](game-master.md#game-master). `setSpectator()` in
 
 - **Spectator**: a person in a room without a player object (`ConnectedPlayer.IsSpectator`). It
   joined as one, or switched.
-- **To spectator**: its player object goes as with a leave (`removePlayerObject()`). Its stats go
-  too.
+- **To spectator**: its player object goes as with a leave (`removePlayerObject()`), in the quest with its
+  items. Its stats go too.
 - **To player**: it gets a new player object as with a join (`Ruleset.NewPlayer()`), with no
-  statistics. In the quest its hero is dead and returns to life after the usual time, without a death
-  counted, so that switching twice gets nobody out of a fight. It is no join: a full room does not refuse it.
+  statistics, but with what the rules kept for its [username](#usernames). In the quest its hero is
+  dead and returns to life after the usual time, without a death counted, so that switching twice gets
+  nobody out of a fight. It is no join: a full room does not refuse it.
 - **Refused**, without an answer: a bot player, everybody in a training or stepped room, a person
   that has the role already, and one that has left meanwhile.
 - A switch sends the room a full update and the list of its spectators. It sends no [SIEM

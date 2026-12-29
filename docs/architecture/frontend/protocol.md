@@ -39,10 +39,11 @@ takes the connection to the pod that holds the room (see
 - **Drop:** a socket error shows "Connection error" on the page. When the connection closes with any
   code but 1000 and 1001, the page shows "Connecting to server...", and the client tries again every 2 s (`RECONNECT_DELAY_MS`) until it connects or
   the player exits. At most one attempt is under way. The server keeps the player in the room
-  meanwhile.
+  meanwhile, until somebody joins with its [username](../backend/rooms.md#usernames) and takes its place.
 - **After a successful rejoin** the error on the page goes away. The server starts a rejoined player
   with no key held, so `resendMoveKeys()` sends a key-down for the walk keys that are still held.
-- **A refused rejoin**, such as "Room not found" after a server restart, shows the server's error.
+- **A refused rejoin**, such as "Room not found" after a server restart, or "Player not found in
+  room" when somebody took the player's place, shows the server's error.
   The client closes the connection and does not try again.
 - **Late events:** a message or event of a connection that is no longer the current one is ignored.
 

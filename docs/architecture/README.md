@@ -29,7 +29,7 @@ follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `
 - [The seam between the engine and the game](backend/ruleset.md): the `Game`, `Ruleset` and `Room`
   interfaces, and when a room calls the rules
 - [Server, rooms and events](backend/rooms.md): `Server`, `GameRoom` lifecycle and tick loop,
-  the event system, object management
+  usernames and joining again, the event system, object management
 - [Settings and the game master](backend/game-master.md)
 - [The quest](backend/quest.md): the top-down co-op game: heroes, enemies, attacks, bolts, checkpoints,
   and the scripts of the enemies, two of which find their way around walls
@@ -103,6 +103,7 @@ module's `initGame()`.
 | Change the rules of a room: actions, statistics, spawns, reset | [backend/ruleset.md](backend/ruleset.md) | `backend/pkg/engine/ruleset.go`, `backend/pkg/quest/rules.go` |
 | Change how a room ticks | [backend/rooms.md](backend/rooms.md) | `backend/pkg/engine/server/game_room.go` |
 | Change how people switch between playing and spectating | [backend/rooms.md](backend/rooms.md#role-switch), [frontend/react-app.md](frontend/react-app.md) | `backend/pkg/engine/server/role_switch.go`, `frontend/public/GameModule.js` |
+| Change what a name stands for, or how a player joins again | [backend/rooms.md](backend/rooms.md#usernames), [backend/items.md](backend/items.md#death-leaving-and-reset) | `backend/pkg/engine/server/username.go`, `AddPlayer()` in `game_room.go`, `backend/pkg/quest/item.go` |
 | Change room settings or the game master | [backend/game-master.md](backend/game-master.md) | `backend/pkg/engine/server/settings.go`, `settings_handlers.go`, `game_master.go` |
 | Change how actors move among walls | [backend/physics.md](backend/physics.md#movement-seen-from-above) | `backend/pkg/engine/movement/slide.go`, `backend/pkg/engine/grid/grid.go` |
 | Change the quest: heroes, enemies, attacks, checkpoints | [backend/quest.md](backend/quest.md) | `backend/pkg/quest/rules.go`, `actor.go`, `bolt.go`, `brain.go` |
@@ -184,6 +185,8 @@ Each term links to the section that defines it.
   ([game master](backend/game-master.md#game-master)).
 - **Spectator**: a person in a room without a player object, who watches; it joined as one or
   switched to it ([role switch](backend/rooms.md#role-switch)).
+- **Username**: the name that a player joins with. In one game it stands for one hero, which keeps its
+  items and checkpoint when its player leaves ([usernames](backend/rooms.md#usernames)).
 - **Role switch**: a person in a room changes between playing and spectating, on the same connection
   ([role switch](backend/rooms.md#role-switch)).
 - **Bot player**: a player that joined with `isBot: true` ([bot players](backend/bot-api.md#bot-players)).

@@ -53,6 +53,7 @@ backend/
     │   │   ├── settings_handlers.go  # The game master's settings endpoint
     │   │   ├── game_master.go        # Who the room's game master is, and when the role passes on
     │   │   ├── role_switch.go        # A person switches between playing and spectating
+    │   │   ├── username.go           # Which names stand for one hero
     │   │   ├── view.go               # What of an update goes to a player that gets a part of the map only
     │   │   ├── enemy_control.go      # Asks the Bot Service to control the enemies of live rooms, and takes its messages
     │   │   ├── bot_lists.go          # Lists of a room's bots and of the bot models, from the Bot Service

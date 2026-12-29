@@ -36,9 +36,12 @@ type ConnectedPlayer struct {
 	IsBot bool
 	// joinedAt is the wall-clock time at which the player was added to its room
 	joinedAt time.Time
-	// connected is whether the player has an open connection to its room. It is guarded by the
-	// room's LockObject
-	connected bool
+	// connected is whether the player has an open connection to its room, and wasConnected whether it
+	// ever had one. They are guarded by the room's LockObject
+	connected, wasConnected bool
+	// tookPlace is whether the player took the place of one with the same username when it joined. It is
+	// written before the player is in the room, and never changes
+	tookPlace bool
 	// lostConnectionAt is the wall-clock time, by the room's clock, at which the player last
 	// lost its connection, or joined if it never had one. It is guarded by the room's LockObject
 	lostConnectionAt time.Time
@@ -396,8 +399,25 @@ var errRoomFull = errors.New("room is full")
 // errPlayerExists is the error of AddPlayer for a player that is already in the room.
 var errPlayerExists = errors.New("player is already in the room")
 
-// AddPlayer adds a connected player to the game room, unless it is there already or the room
-// is full.
+// NAME_CONNECT_TIMEOUT is how long a player that has joined keeps its username to itself without having
+// connected. A page connects right after its join, and without this another join in between would take the
+// player from it.
+const NAME_CONNECT_TIMEOUT = 10 * time.Second
+
+// nameTakenError is the error of AddPlayer for the username of a player that is playing in the room.
+type nameTakenError struct {
+	// name is that of the player in the room
+	name string
+}
+
+func (e *nameTakenError) Error() string {
+	return e.name + " is playing in this game"
+}
+
+// AddPlayer adds a player to the game room, unless it is there already, its username is taken or the
+// room is full. In a room that is no training room it takes the place of the player with its username, if
+// that one has no connection. That, and the change of players, are one hold of LockObject, so no rejoin
+// comes in between (see claimConnection).
 func (r *GameRoom) AddPlayer(playerID string, player *ConnectedPlayer) error {
 	r.simLock.Lock()
 	defer r.simLock.Unlock()
@@ -408,23 +428,81 @@ func (r *GameRoom) AddPlayer(playerID string, player *ConnectedPlayer) error {
 	if _, exists := r.Players[playerID]; exists {
 		return errPlayerExists
 	}
-	if len(r.Players) >= MaxRoomPlayers {
+	now := r.now()
+	before := r.playerOfNameLocked(player.Name)
+	if before != nil && (before.connected || !before.wasConnected && now.Sub(before.lostConnectionAt) < NAME_CONNECT_TIMEOUT) {
+		return &nameTakenError{name: before.Name}
+	}
+	if before == nil && len(r.Players) >= MaxRoomPlayers {
 		return errRoomFull
 	}
 
 	// Add player to the room. It has no connection yet
 	player.joinedAt = time.Now()
-	player.connected = false
-	player.lostConnectionAt = r.now()
+	player.connected, player.wasConnected = false, false
+	player.lostConnectionAt = now
+	player.tookPlace = before != nil
+	if before != nil {
+		r.removePlayerObject(before.ID, false)
+		delete(r.Players, before.ID)
+		r.siem.playerLeft(r, before.ID)
+	}
 	r.Players[playerID] = player
+	if before != nil && before.ID == r.gameMasterID {
+		// The role belongs to the place, but a bot player never has it
+		if player.IsBot {
+			r.updateGameMasterLocked(now)
+		} else {
+			r.gameMasterID = playerID
+		}
+	}
 
 	if player.IsSpectator {
 		log.Printf("Added spectator %s to room %s", player.ID, r.ID)
 		return nil
 	}
-	r.AddObject(r.rules.NewPlayer(engine.Join{PlayerID: playerID, Name: player.Name}))
+	r.AddObject(r.rules.NewPlayer(engine.Join{PlayerID: playerID, Name: player.Name, Username: username(player.Name)}))
 	log.Printf("Added player %s to room %s", player.ID, r.ID)
 	return nil
+}
+
+// playerOfNameLocked returns the player or spectator of the room whose username is that of name, or nil if
+// there is none, as always in a training room, where names mean nothing. The caller must hold LockObject.
+func (r *GameRoom) playerOfNameLocked(name string) *ConnectedPlayer {
+	if r.IsTrainingMode() {
+		return nil
+	}
+	wanted := username(name)
+	for _, player := range r.Players {
+		if username(player.Name) == wanted {
+			return player
+		}
+	}
+	return nil
+}
+
+// errPlayerNotFound and errInvalidPlayerToken are the errors of claimConnection. Clients get their texts.
+var (
+	errPlayerNotFound     = errors.New("Player not found in room") //nolint:staticcheck // ST1005: sent to the client
+	errInvalidPlayerToken = errors.New("Invalid player token")     //nolint:staticcheck // ST1005: sent to the client
+)
+
+// claimConnection records that a player has an open connection, if it is in the room and token is its. Both
+// are one hold of LockObject, so a player that has connected keeps its place, and one whose place somebody
+// took does not connect.
+func (r *GameRoom) claimConnection(playerID, token string) (*ConnectedPlayer, error) {
+	r.LockObject.Lock()
+	defer r.LockObject.Unlock()
+
+	player, exists := r.Players[playerID]
+	if !exists {
+		return nil, errPlayerNotFound
+	}
+	if player.Token != token {
+		return nil, errInvalidPlayerToken
+	}
+	player.connected, player.wasConnected = true, true
+	return player, nil
 }
 
 // isSpectator reports whether playerID is a spectator of the room.
@@ -469,8 +547,7 @@ func (r *GameRoom) RemovePlayer(playerID string) {
 }
 
 // removePlayerObject takes the object of playerID, if it has one, out of the game: because the
-// player leaves the room, or because it spectates from now on. The caller must hold simLock, and
-// not LockObject.
+// player leaves the room, or because it spectates from now on. The caller must hold simLock.
 func (r *GameRoom) removePlayerObject(playerID string, spectates bool) {
 	delete(r.seen, playerID)
 	if _, exists := r.ObjectManager.GetObject(playerID); exists {

@@ -12,11 +12,18 @@ import (
 	"go-ws-server/pkg/engine/simclock"
 	"go-ws-server/pkg/engine/types"
 	"go-ws-server/pkg/quest"
+
+	"github.com/google/uuid"
 )
 
 // The tests of the server play the quest, or a toy whose rules a test can decide (see toy_game_test.go).
 
 const testTickInterval = 20 * time.Millisecond
+
+// newName returns a name that nobody else in a room has.
+func newName(prefix string) string {
+	return prefix + "-" + uuid.NewString()
+}
 
 // botQuest is a game for the tests of bot players, which the quest does not have.
 type botQuest struct{ quest.Quest }
@@ -183,5 +190,7 @@ func newQuietServer() *Server {
 		lastActivity:         make(map[string]time.Time),
 		lastPersonConnected:  make(map[string]time.Time),
 		roomManager:          NewRoomManager(),
+		pingInterval:         WEBSOCKET_PING_INTERVAL,
+		silenceTimeout:       WEBSOCKET_SILENCE_TIMEOUT,
 	}
 }

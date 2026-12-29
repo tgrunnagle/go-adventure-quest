@@ -63,7 +63,16 @@ its updates come, pile up until it disconnects. A connection's `WriteMutex` come
 room, and `handleControlEnemies` takes a room's enemies and answers before any update. So never write to a connection, or wait for its `WriteMutex`, while holding `serverLock`.
 `serverLock` comes before a room's `LockObject`: the cleanup asks a room whether it has people, and
 the server tells a room who has a connection, while holding it. So a holder of `LockObject` or
-`simLock` never waits for `serverLock`. `serverLock` also comes before the RoomManager's `roomLock`:
+`simLock` never waits for `serverLock`.
+
+**Joins and rejoins of one name** can race, and one hold of `LockObject` decides each. `AddPlayer` finds the
+player of the [name](rooms.md#usernames), checks that it has no connection and puts the new player in its place
+in one hold, with `simLock` held around it as for every join. `claimConnection` finds the player of a rejoin,
+checks its token and marks it as connected in one hold. So a rejoin either comes first, and the joins are
+refused, or finds its player gone. `registerPlayer` calls it with `serverLock` held, and records the connection
+in `connectionsByRoom` before it lets go, so `syncConnectedPlayersLocked` never misses it.
+
+`serverLock` also comes before the RoomManager's `roomLock`:
 the cleanup looks up and removes rooms while holding it (`removeInactiveRooms`), and
 `RemoveGameRoom` stops the room's tick loop and waits for it with both held. The holder of
 `roomLock` takes no other lock but the SIEM queue's (`onAdd` of `AddGameRoomBelowLimit`).
@@ -75,7 +84,8 @@ from inside an event, so its `GetState` is never called with the manager's `Mute
 takes `simLock` or `LockObject`.
 
 **Pattern:** Per-room tick goroutine (none for stepped rooms, which advance on the request goroutine
-of `/api/training/step`) + per-connection read goroutine + worker goroutines for update queues.
+of `/api/training/step`) + per-connection read goroutine, and one that sends its
+[pings](websocket.md#websocket-protocol) + worker goroutines for update queues.
 
 **Client limits:** `clientLimits.mu` guards what is remembered of the clients
 ([client_limits.go](../../../backend/pkg/engine/server/client_limits.go)). Its holder takes no other lock

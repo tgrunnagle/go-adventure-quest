@@ -53,6 +53,8 @@ in the room without a connection, and the role also passes on after a time witho
   [Role switch](rooms.md#role-switch)).
 - A spectator that has the role keeps it when a player joins or connects. The role passes from it
   only as from a player.
+- Who joins with the [name](rooms.md#usernames) of a game master without a connection takes its place, and
+  the role with it. A bot player does not: then the role passes on as when the game master exits.
 - A player that lost the role and comes back is an ordinary player. A player that rejoins within 30
   s keeps it.
 - Choosing and setting the role is one step, under `LockObject`, in the same hold that removes a

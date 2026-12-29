@@ -101,7 +101,7 @@ func TestHandleAddBot_SendsClient(t *testing.T) {
 			t.Errorf("decoding the spawn: %v", err)
 		}
 		rr := lt.post(r.Header.Get("X-Forwarded-For"), "/api/joinGame", JoinGameHTTPRequest{
-			PlayerName: spawn.BotConfig.PlayerName, RoomCode: spawn.RoomCode, RoomPassword: spawn.RoomPassword, IsBot: true,
+			PlayerName: newName(spawn.BotConfig.PlayerName), RoomCode: spawn.RoomCode, RoomPassword: spawn.RoomPassword, IsBot: true,
 		})
 		if rr.Code != http.StatusOK {
 			w.Header().Set("Retry-After", rr.Header().Get("Retry-After"))
