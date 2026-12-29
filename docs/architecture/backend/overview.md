@@ -106,8 +106,10 @@ backend/
     │   ├── kinds.go, kinds.json      # The numbers of each kind of actor, the attack mechanics
     │   ├── constants.go              # State keys, events
     │   ├── actor.go                  # Heroes and enemies, their inputs and attacks; checkpoints
-    │   ├── bolt.go                   # What an archer shoots
+    │   ├── bolt.go                   # What archers and bows shoot
     │   ├── brain.go                  # The script of an enemy
+    │   ├── weapons.go, items.json    # The weapons of heroes and their attack sets
+    │   ├── item.go                   # Items on the ground and held, the actions with them
     │   └── rules.go                  # The rules of a room: the tick, blows, death, reset, views
     │
     ├── siemexport/
@@ -125,6 +127,7 @@ backend/
 | New rule of a room, or new action, statistic or room state | See [The seam between the engine and the game](ruleset.md) |
 | New state key of a player | Add it to `game/constants.go`, or for an actor of the quest to `quest/constants.go` and `Actor.publish()` |
 | New kind of enemy | Add it to `quest/kinds.json`, its cell to a layout, and its look to `ActorGameObject.js` (see [The quest](quest.md#actors)). A new way to attack is a `Mechanic` in `quest/kinds.go`, with its part in `strike()` in `quest/rules.go` and `canHit()` in `quest/brain.go` |
+| New weapon of the quest | Add it to `quest/items.json` and its copy in bot2, its cell to a layout, and its look to `Weapons.js` (see [Items](items.md#weapons-and-attack-sets)) |
 | New HTTP endpoint | Add handler in `http_handlers.go`, register it in `RegisterRoutes()` in `routes.go`, or for a path under `/api/rooms/{id}/` in `routeRoomRequest()` there. If it makes something without a login, count it towards a [client limit](siem-and-limits.md#client-limits) after its validation, as `HandleCreateGame` does |
 | New WebSocket message | Add type to `types/api_types.go`, handler in `message_handlers.go`, and a `case` for it in the `switch msg.Type` of `handleConnection()` in `server.go` |
 | New check of a token, password or player | Report a refusal with `reportDenied()`, as the handlers do, and list a new `operation` or `reason` in [SIEM Events](siem-and-limits.md#siem-events) |

@@ -1,6 +1,6 @@
 # React application
 
-> **Covers**: Routing, the landing page, the game page, the bots panel and the game wrapper.
+> **Covers**: Routing, the landing page, the game page, the bots panel, the game wrapper and the inventory window.
 >
 > **Code**: [`frontend/src/`](../../../frontend/src/),
 > [`frontend/src/pages/`](../../../frontend/src/pages/),
@@ -151,8 +151,8 @@ Bridge between React and game engine.
 setPlayerName, setRoomName, setRoomCode, setRoomPassword, setGameMaster, setIsSpectator,
 setSettings, setGame, onExitGame
 
-**Buttons** below the canvas: Mute, "Spectate" for a player or "Play" for a spectator, and Exit
-Game. The second calls `switchRole()` of the game and gives up the focus, so that Space dashes and
+**Buttons** below the canvas: Mute, "Inventory (I)" for a hero of the quest, "Spectate" for a player or
+"Play" for a spectator, and Exit Game. That of the role calls `switchRole()` of the game and gives up the focus, so that Space dashes and
 does not press it again. It is there only with `canSwitchRole`: once the room's settings are known,
 so never in a training room, which has none.
 
@@ -172,6 +172,23 @@ so never in a training room, which has none.
   update, to parent through `setIsSpectator`, once for each change
 - `onSettingsChange` - Propagates the room's settings, or null without any, to parent, once for each
   change
+- `onInventoryChange` - Sets the weapons of the player's hero, or null for a spectator and in the archery,
+  once for each change
+- `onInventoryOpenChange` - Shows and hides the inventory window
 - `onMutedChange` - Updates the label of the mute button
 - `onError` - Sets the error the page shows, such as a refused rejoin, the server's `ErrorMessage`
   ("Room not found") or "Connection error". Each successful rejoin clears it with null
+
+### Inventory window
+
+[InventoryWindow](../../../frontend/src/components/InventoryWindow.js), which `GameWrapper` shows over the
+right of the game while the player has it open: with I, the "Inventory (I)" button or its own **Close**. It
+lists the weapons of the hero in the order in which Q goes through them, the sword first, each with its name,
+damage and attack set. The equipped one says "Equipped" and the others have **Equip**. All but the sword have
+**Drop**. The list is `inventory` of `GameModule`, which follows the server's updates, so it changes with
+each pickup and only once the server has done what a button asks. The buttons are disabled while the hero is
+dead.
+
+It is a `<dialog>` that is open but not modal, so the player walks and fights on beside it. A click in it is
+no attack (see `handleCanvasMouseDown()` in [GameModule](engine.md#gamemodule-gamemodulejs)). A clicked
+button gives up the focus, or Space would press it again. The window closes when the player spectates.

@@ -102,7 +102,7 @@ Before the first push, each suite the branch touches passes once, and each level
 
 ### Browser tests (`test/e2e/`)
 
-- Import `test` and `expect` from `game.js`, not from Playwright. Its `newPlayerPage` fixture opens a page per player and closes it, and its helpers create, join and play games (`startTwoPlayerGame`, `expectPlaying`, `shoot`).
+- Import `test` and `expect` from `game.js`, not from Playwright. Its `newPlayerPage` fixture opens a page per player and closes it, and its helpers create, join and play games (`startTwoPlayerGame`, `expectPlaying`, `shoot`). Those for the quest are in `quest.js` (`heroOf`, `walkTo`, `strike`).
 - Act as a player does (clicks, keys, the gamepad), and find elements by role, label or text.
 - For multiplayer behaviour, check the result in the other player's page too: that shows it went through the server.
 - The game is drawn on a canvas. Read what the client holds or draws with `heldPlayers`, `heldMap`, `heldRoom`, `shownTexts` and `expectShown`; only read `window.gameInstance`, don't change the game through it.

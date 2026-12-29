@@ -1,0 +1,88 @@
+# Items of the quest: weapons and attack sets
+
+> **Covers**: The weapons of heroes and their attack sets, the data file, items on the ground and in a
+> hero's hands, the actions with items, what happens to items on death, leaving and reset, state keys.
+>
+> **Code**: [`backend/pkg/quest/`](../../../backend/pkg/quest/)
+>
+> **Related**: [The quest](quest.md), [Maps](maps.md), [WebSocket protocol](websocket.md), [Training step
+> API](training-step.md), [Game objects of the client](../frontend/objects.md), [React
+> application](../frontend/react-app.md#inventory-window)
+
+A hero fights with a **weapon**. Without an item that is the sword, so nobody is ever unarmed. Other
+weapons are **items**: they lie on the map, and heroes pick them up, equip them and drop them. All that a
+hero holds is its **inventory**, which has no limit.
+
+| File | Has |
+|------|-----|
+| [items.json](../../../backend/pkg/quest/items.json) | The attack sets and the weapons |
+| [weapons.go](../../../backend/pkg/quest/weapons.go) | `Weapon`; reads and checks the file (`parseItems()`) |
+| [item.go](../../../backend/pkg/quest/item.go) | `Item`, and what the rules do with the actions (`applyItemAction()`) |
+
+## Weapons and attack sets
+
+An **attack set** is a named set of attacks by their slots. There is one slot, `primary`, which the press of
+an attack starts. An attack there has the numbers of its [mechanic](quest.md#attack-mechanics), as in
+`kinds.json`, but neither a damage nor the distances of the script (`startPx`, `keepAwayPx`). A weapon names
+its attack set and has the damage.
+
+| Weapon | ID | Cell | Attack set | Damage | Wind-up, recovery | Reaches |
+|---|---|---|---|---|---|---|
+| Sword | `sword` | none | `melee`: a sweep | 25 | 140 ms, 260 ms | 34 px from the hero's edge, 1.05 rad to each side |
+| Longsword | `longsword` | `L` | `melee` | 35 | the same | the same |
+| Bow | `bow` | `W` | `ranged`: a shot | 15 | 250 ms, 350 ms | a bolt of 5 px radius, 420 px/s, for 360 px |
+
+`defaultWeapon` names the weapon of a hero without an item. It is no item: it has no cell, and nobody can
+drop it. The file is embedded in the binary. `parseItems()` refuses a weapon without a known attack set, an
+attack set without `primary`, a number that is missing or that its mechanic does not use, and a cell that
+means something else. The error names the entry.
+
+**A new weapon** with a known attack set needs an entry, its cell in a layout, a look in
+[Weapons.js](../../../frontend/public/Weapons.js) and a sprite, but no rule. bot2 has a [copy of the
+file](../bot/quest-training.md), which has to change with it.
+
+## Items
+
+The map brings the items (`placeItems()`), one for each cell of a weapon, and each is one object of the
+room for as long as the room lives. So none is ever made or lost, and each has at most one owner.
+
+| Key | Meaning |
+|-----|---------|
+| `id` | `item-<column>-<row>`, the cell where the map has it |
+| `kind` | The ID of its weapon |
+| `x`, `y` | Where it lies or, while a hero holds it, where it last lay |
+| `own` | The ID of the hero that holds it, `""` on the ground |
+
+The shape of a held item is where its hero is, so whoever [sees](quest.md#what-a-player-sees) the hero gets
+the item too. Its state does not change with the hero's steps, so it goes out only when somebody picks it up
+or drops it.
+
+A hero has the state keys `wpn`, the ID of its weapon, and `eq`, the ID of the equipped item or `""` for the
+sword. It can hold two bows, which only the ID tells apart.
+
+## Actions
+
+| Action | Does |
+|---|---|
+| `{type: "pickup"}` | Takes the nearest item on the ground within 40 px (`PickupPx`) that no wall hides. It does not equip it |
+| `{type: "equip", target: <item ID or "">}` | Equips a held weapon, or with `""` the sword |
+| `{type: "drop", target: <item ID>}` | Puts a held item on the ground where the hero stands. One that was equipped leaves the hero with the sword |
+
+Clients send them as the [WebSocket message `Action`](websocket.md), and a [training
+step](training-step.md) in its `actions`.
+
+- They take effect in the next tick, in the order in which the heroes joined. Of two heroes that reach for
+  one item in the same tick, the one that joined first gets it.
+- A hero has at most one action waiting (`Actor.itemAction`), and a newer one replaces it.
+- During an attack the action waits for its end. The attack goes on with the weapon that it began with. The
+  action goes before the next attack, also one that is already pressed.
+- An action that cannot be done changes nothing and gets no answer: nothing in reach, an item that the hero
+  does not hold, a dead hero, an enemy.
+
+## Death, leaving and reset
+
+- A dead hero keeps its items and its weapon, and comes back with them. Death discards an action that waits.
+- When a player leaves or spectates, its items lie where its hero last was (`dropAll()`). If it plays again,
+  it begins with the sword.
+- A player that only lost its connection keeps everything.
+- A reset puts every item back to its cell and gives every hero the sword.

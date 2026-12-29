@@ -58,13 +58,16 @@ falling straight down from each spawn location of a shipped map lands on a block
 roof and the floor. Only tests of the parser and of collisions use them.
 
 The [quest](quest.md) ships two maps, both drawn with the theme `vale`:
-- `vale`, of 100×75 cells (2000×1500 px) with a screen of 40×30 cells: 15 enemies and five checkpoints.
-- `arena`, of 40×30 cells (800×600 px), so one screen: some cover, and one enemy of each kind, all of
-  which see the start.
+- `vale`, of 100×75 cells (2000×1500 px) with a screen of 40×30 cells: 15 enemies, five checkpoints, a
+  longsword and a bow in the camp at the start, and one more of each farther out. One archer stands alone
+  south of the camp.
+- `arena`, of 40×30 cells (800×600 px), so one screen: some cover, a longsword and a bow beside the start,
+  and one enemy of each kind, all of which see the start.
 
 Their layouts also have `C`, a checkpoint, and the homes of enemies: `E` for a skeleton, `A` for an
-archer and `R` for a brute, the `cell` of each kind in `kinds.json`. `TestShippedMaps` checks that each
-map is closed and that everybody in it stands on free ground.
+archer and `R` for a brute, the `cell` of each kind in `kinds.json`. [Items](items.md) lie at `L`, a
+longsword, and `W`, a bow, the `cell` of each weapon in `items.json`. `TestShippedMaps` checks that each
+map is closed, that everybody in it stands on free ground, and that a hero can walk to every item.
 
 The `theme` of the metadata names the art the game client draws the map with, a key of `ROOM_THEMES`
 in [RoomThemes.js](../../../frontend/public/RoomThemes.js) (see

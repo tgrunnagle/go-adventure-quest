@@ -58,6 +58,7 @@ takes the connection to the pod that holds the room (see
 | `Click` | `{x, y, isDown, button}` (0=left, 2=right) | GameModule.js `sendClick()` |
 | `ClientState` | `{dir}` (aim in radians), while the server's aim for the living player differs, at most every 50 ms, or at once before a Space press (see [Aim](engine.md#aim-aimjs)) | GameModule.js `sendDirection()` |
 | `SetSpectator` | `{isSpectator}`, the other role, when the Spectate or Play button is clicked (see [GameWrapper](react-app.md#gamewrapper-componentsgamewrapperjs)) | GameModule.js `switchRole()` |
+| `Action` | `{type: "pickup"}`, or `{type: "equip"/"drop", target}` with the ID of an item, in the quest (see [Items](engine.md#gamemodule-gamemodulejs)) | GameModule.js `sendItemAction()` |
 | `ExitGame` | `{}` | GameModule.js `exitGame()` |
 
 **Server -> Client:**

@@ -60,8 +60,9 @@ These shape the plan, because the source assumes short matches in one-screen are
 6. **Everyone receives every update.** `viewOf` already builds updates per recipient, but only for
    cloaking. It is the place to add area-of-interest filtering.
 7. **Collision checks scan every object in the room.** Fine for an arena, not for many enemies.
-8. **Commands get no answer.** `Key` and `Click` are fire-and-forget. Crafting, equipping and trading
-   need a request ID and a success or error reply.
+8. **Commands get no answer.** `Key` and `Click` are fire-and-forget. Crafting and trading need a request
+   ID and a success or error reply. Picking up, equipping and dropping do not: the next update shows
+   whether they worked.
 9. **The client does not predict its own movement.** Input takes a round trip to show. Dodges and
    parries will feel this more than archery does.
 10. **Training is adversarial.** Self-play, the champion gate and the balance evaluation all measure
@@ -205,7 +206,7 @@ Ordered so that each builds on the one before.
 | A. Login | Sign-in for invited friends only | OpenID Connect (see below) |
 | B. Combat | Stamina, dodge with i-frames, parry, poise, light and heavy attacks, two weapons, one boss | Client-side prediction of own movement; playtests at 100 to 150 ms round trip |
 | C. Persistence | Characters, persistent worlds, corpse runs | `store` package on Postgres, versioned save schema, world save and restore |
-| D. Loot | Item definitions and instances, inventory, weapons and armor, drop tables | Command messages with replies; item, enemy and recipe data in files, not code |
+| D. Loot | Item definitions and instances, inventory, weapons and armor, drop tables. Done: weapons as items of the map, each with an attack set, and picking them up, equipping and dropping them ([items](../architecture/backend/items.md)). Open: armor, instances with stats of their own, drop tables, a limit for the inventory | Item, enemy and recipe data in files, not code (done for enemies and weapons). Equipping needs no replies |
 | E. Progression | Experience, levels, skill trees | Stat modifiers computed from gear and skills in one place |
 | F. Crafting and NPCs | Recipes from loot, stations, NPC vendors, gold | Interaction prompts, React windows over the canvas |
 | G. Player trading | Offer, confirm, swap | One database transaction per trade; each item instance has exactly one owner |

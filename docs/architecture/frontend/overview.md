@@ -31,6 +31,8 @@ frontend/
 │   ├── GameStateManager.js         # Object lifecycle, canvas rendering
 │   ├── Camera.js                   # Which part of a large world the canvas shows
 │   ├── Games.js                    # What differs between the games in the client's input
+│   ├── Weapons.js                  # The look, name and numbers of each weapon of the quest
+│   ├── Inventory.js                # What a hero holds, and the item in its reach
 │   ├── AnimationsManager.js        # Short-lived visual effects
 │   ├── KillEffects.js              # A kill's particles, shake and hit-pause, reduced motion
 │   ├── KillFeed.js                 # Who killed whom, at the top right
@@ -59,7 +61,8 @@ frontend/
 │       ├── ArrowGameObject.js      # Collectable arrows
 │       ├── ActorGameObject.js      # Heroes and enemies of the quest, health bars, HUD
 │       ├── CheckpointGameObject.js # The fires of the quest
-│       ├── BoltGameObject.js       # What an archer of the quest shoots
+│       ├── BoltGameObject.js       # What archers and heroes with a bow shoot
+│       ├── ItemGameObject.js       # A weapon of the quest on the ground
 │       └── BlockGameObject.js      # Static platforms
 │
 ├── src/                            # React application
@@ -76,6 +79,8 @@ frontend/
 │   │   ├── BotsPanel.js            # The "Bots" section of the game page
 │   │   ├── RoomSettingsDialog.js   # The window of settings on the game page, with the room's name
 │   │   ├── RoomSettingsDialog.css
+│   │   ├── InventoryWindow.js      # The window with the weapons of the player's hero
+│   │   ├── InventoryWindow.css
 │   │   └── GameWrapper.js          # Canvas element + game engine bridge
 │   └── pages/
 │       ├── LandingPage.js          # Create/join game lobby
@@ -118,7 +123,7 @@ frontend/
 └── package.json                    # Dependencies and scripts
 ```
 
-The browser tests, which drive the lobby and games (fights, bots, the gamepad)
+The browser tests, which drive the lobby and games (fights, bots, the gamepad, items)
 against a `task compose` deployment, are in `test/e2e/` at the repository root (`task fe:test:e2e`).
 
 ## Core Architecture
@@ -146,7 +151,7 @@ They connect via a global singleton:
 │  ┌─────────────────────────────────────────────v───────────────┐│
 │  │                     GameModule.js                           ││
 │  │  - WebSocket connection to backend /ws                      ││
-│  │  - Keyboard (WASD, Space, M), mouse, Xbox pad               ││
+│  │  - Keyboard (WASD, Space, M, E, Q, I), mouse, Xbox pad      ││
 │  │  - requestAnimationFrame render loop                        ││
 │  └─────────────────────────────────────────────┬───────────────┘│
 │  ┌─────────────────────────────────────────────v───────────────┐│
@@ -203,4 +208,5 @@ They connect via a global singleton:
 | Sprite art | Edit `player.png` or `archery.png` in `public/sprites/` with a pixel-art tool. Keep one image pixel per art pixel, with no partly transparent pixels, and draw things facing right |
 | Room art | Change a theme's tiles in scripts/room-tiles.js or its backdrop in scripts/generate-room-art.js, not the PNG files, and run `node scripts/generate-room-art.js` from `frontend/` |
 | New room theme | Add it at the end of `ROOM_THEMES` (public/RoomThemes.js), its tiles to `TILE_ART` (scripts/room-tiles.js) and a function that draws its backdrop to `BACKDROPS` (scripts/generate-room-art.js), run that script, and name the theme in a map's JSON file (see [backend/maps.md](../backend/maps.md#maps)) |
+| New weapon of the quest | Add it to `WEAPONS` (public/Weapons.js), draw it in scripts/generate-quest-art.js and name its frames in `FRAMES`. See [backend/items.md](../backend/items.md#weapons-and-attack-sets) for the server |
 | New sprite frame | Draw it in a free area of `player.png` or `archery.png` (or enlarge the sheet), name its rectangle in `FRAMES` (Sprites.js), and draw it with `sprites.draw()`. `task fe:test:unit` checks that it fits the sheet |

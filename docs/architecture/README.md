@@ -32,6 +32,8 @@ screen or in a one-screen arena.
 - [Game objects: the player](backend/game-objects.md): moves, dash, wall jump, stomp,
   shooting, catching, harm, state keys
 - [The quest](backend/quest.md): the top-down co-op game: heroes, enemies, attacks, bolts, checkpoints
+- [Items of the quest](backend/items.md): weapons and attack sets, items on the ground and held, picking
+  up, equipping and dropping
 - [Arrows](backend/arrows.md): flight, landing, pickup, lifetime, states, state keys
 - [Blocks](backend/blocks.md)
 - [HTTP API](backend/http-api.md): every REST endpoint, room codes and passwords, creating,
@@ -114,6 +116,7 @@ module's `initGame()`.
 | Change player movement, shooting or catching | [backend/game-objects.md](backend/game-objects.md), [backend/arrows.md](backend/arrows.md), [backend/physics.md](backend/physics.md) | `backend/pkg/game/player_game_object.go` |
 | Change the quest: heroes, enemies, attacks, checkpoints | [backend/quest.md](backend/quest.md) | `backend/pkg/quest/rules.go`, `actor.go`, `bolt.go`, `brain.go` |
 | Change the numbers of the quest, or add a kind of enemy | [backend/quest.md](backend/quest.md#actors) | `backend/pkg/quest/kinds.json`, `kinds.go`, and its copy `bot2/src/bot/game/quest/kinds.json` |
+| Change the weapons of heroes, or what they do with items | [backend/items.md](backend/items.md), [frontend/react-app.md](frontend/react-app.md#inventory-window) | `backend/pkg/quest/items.json`, `weapons.go`, `item.go`, and its copy `bot2/src/bot/game/quest/items.json`; `frontend/public/Weapons.js` |
 | Change blocks | [backend/blocks.md](backend/blocks.md) | `backend/pkg/engine/game_objects/block_game_object.go` |
 | Add or change a map | [backend/maps.md](backend/maps.md) | `backend/pkg/game/maps/`, `backend/pkg/quest/maps/`, `backend/pkg/engine/game_maps/`, `bot2/src/bot/models/scenarios.py` |
 | Change locking or multi-pod routing | [backend/concurrency.md](backend/concurrency.md) | `backend/pkg/engine/server/server.go`, `peers.go`, `room_directory.go` |
@@ -158,8 +161,16 @@ Each term links to the section that defines it.
   ([actors](backend/quest.md#actors)).
 - **Attack mechanic**: how the blow of an attack reaches others: a sweep, a shot or a charge
   ([attack mechanics](backend/quest.md#attack-mechanics)).
-- **Bolt**: what an archer of the quest shoots ([attack mechanics](backend/quest.md#attack-mechanics)).
+- **Bolt**: what an archer or a hero with a bow shoots in the quest ([attack mechanics](backend/quest.md#attack-mechanics)).
   Not an arrow, which is the archery's object.
+- **Item**: something of the quest that lies on the ground or that one hero holds; for now each is a
+  weapon ([items](backend/items.md#items)).
+- **Weapon**: what a hero fights with: the sword, or an item that it has equipped. It has a damage and an
+  attack set ([weapons and attack sets](backend/items.md#weapons-and-attack-sets)).
+- **Attack set**: the attacks that a weapon gives, by their slots: `melee` or `ranged`
+  ([weapons and attack sets](backend/items.md#weapons-and-attack-sets)).
+- **Inventory**: all the items that a hero holds, and the window that shows them
+  ([items](backend/items.md), [inventory window](frontend/react-app.md#inventory-window)).
 - **Controlled enemy**: an enemy that follows the inputs of training steps in place of its script, while it
   is **engaged**, which means that it has a target
   ([controlled enemies](backend/quest.md#controlled-enemies)).

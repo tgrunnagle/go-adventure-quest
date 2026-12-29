@@ -164,6 +164,7 @@ export class Constants {
     static ACTOR_SWING_ARC_RAD = 1.05; // to each side of the direction, as HalfArcRad of the hero
     static ACTOR_WEAPON_INSET_PX = 2; // from the edge of the actor in to the grip of its weapon
     static ACTOR_BOW_DRAW_SEC = 0.3; // from the start of the wind-up until the bow is fully drawn
+    static HERO_BOW_DRAW_SEC = 0.12; // the same for a hero, whose wind-up is shorter
     static ACTOR_HIT_FLASH_MS = 120;
     static HEALTH_BAR_WIDTH_PX = 32;
     static HEALTH_BAR_HEIGHT_PX = 4;
@@ -182,8 +183,20 @@ export class Constants {
     static HUD_BG_COLOR = 'rgba(0, 0, 0, 0.7)';
     static HUD_BAR_WIDTH_PX = 190;
     static HUD_BAR_HEIGHT_PX = 12;
+    static HUD_LINE_HEIGHT_PX = 20;
     static HUD_DEAD_FONT = '48px VT323, Arial';
     static HUD_DEAD_TEXT = 'You died';
+
+    // Items of the quest (see ItemGameObject.js and Inventory.js)
+    static PICKUP_PX = 40; // PickupPx in backend/pkg/quest/constants.go
+    static ITEM_COLOR = '#e0b040'; // until its sprite loads
+    static ITEM_SHADOW_COLOR = 'rgba(18, 15, 32, 0.3)';
+    static ITEM_SHADOW_PX = 16;
+    static ITEM_PROMPT_FONT = '18px VT323, Arial';
+    static ITEM_PROMPT_OFFSET_PX = 30; // from the item down to the middle of the text
+    // How long after a press for the next weapon another press goes on from it, rather than from the weapon
+    // that the server says. Longer than any attack of a hero, for whose end the server waits
+    static WEAPON_WANTED_MS = 1000;
 
     // Plain reticle, drawn until its sprite is loaded
     static RETICLE_RADIUS_PX = 9;

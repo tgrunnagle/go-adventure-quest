@@ -8,6 +8,7 @@ import { createBurstAnimation, Impact, isReducedMotion } from './KillEffects.js'
 import { KillCalls } from './KillCalls.js';
 import { KillFeed } from './KillFeed.js';
 import { OWN_ONLY_SOUNDS, SoundPlayer } from './Sounds.js';
+import { itemInReach } from './Inventory.js';
 import { ART_SCALE, FRAMES, sprites } from './Sprites.js';
 
 export class GameStateManager {
@@ -400,6 +401,8 @@ export class GameStateManager {
         objects.sort((a, b) => a.layer - b.layer).forEach(gameObject => {
             gameObject.render(canvasCtx, timestamp, viewer);
         });
+        // By the key of the device that the player aims with
+        itemInReach(this.gameObjects, viewer)?.drawPrompt(canvasCtx, this.aimAngle == null ? 'E' : 'Y');
         this.animationManager.render(canvasCtx, timestamp);
         canvasCtx.restore();
     }

@@ -101,6 +101,11 @@ export const FRAMES = {
     archerBow1: { sheet: 'quest', x: 84, y: 72, w: 10, h: 15 },
     archerBow2: { sheet: 'quest', x: 94, y: 72, w: 10, h: 15 },
     maul: { sheet: 'quest', x: 104, y: 72, w: 16, h: 7 },
+    // Of heroes only, in the last row of the sheet
+    longsword: { sheet: 'quest', x: 0, y: 140, w: 18, h: 5 },
+    heroBow0: { sheet: 'quest', x: 18, y: 140, w: 10, h: 15 },
+    heroBow1: { sheet: 'quest', x: 28, y: 140, w: 10, h: 15 },
+    heroBow2: { sheet: 'quest', x: 38, y: 140, w: 10, h: 15 },
     bolt: { sheet: 'quest', x: 120, y: 72, w: 12, h: 5 },
     // The fire of a checkpoint: out, and lit in two frames
     fireOut: { sheet: 'quest', x: 32, y: 72, w: 14, h: 16 },

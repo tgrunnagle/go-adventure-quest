@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { beforeEach, test } from 'node:test';
 
 import { drawBackdrop, tileCells } from '../public/BlockLayer.js';
@@ -6,7 +7,8 @@ import { Camera } from '../public/Camera.js';
 import { Constants } from '../public/Constants.js';
 import { GameStateManager } from '../public/GameStateManager.js';
 import { RENDERERS } from '../public/game_objects/registry.js';
-import { facingOf, weaponAngle } from '../public/game_objects/ActorGameObject.js';
+import { facingOf } from '../public/game_objects/ActorGameObject.js';
+import { DEFAULT_WEAPON, weaponAngle, WEAPONS } from '../public/Weapons.js';
 import { ACTOR_POSES, ART_SCALE, backdropSheet, FRAMES, sprites } from '../public/Sprites.js';
 import { FakeCanvas, installFakeBrowser } from './fake-browser.mjs';
 import { loadGameWithInput, PLAYER_ID } from './fake-game.mjs';
@@ -20,6 +22,7 @@ const actor = (objectType, id, state) => ({
 const hero = (id, state) => actor('hero', id, { kills: 0, cp: '', ...state });
 const enemy = (id, state) => actor('enemy', id, state);
 const fire = (id, x, y) => ({ id, objectType: 'checkpoint', x, y });
+const item = (id, state) => ({ id, objectType: 'item', kind: 'bow', x: 1000, y: 700, own: '', ...state });
 const byId = (...states) => Object.fromEntries(states.map(state => [state.id, state]));
 
 // A manager on an 800x600 canvas in a world of 2000x1500, whose player is ann
@@ -150,22 +153,27 @@ test('a weapon is raised before the blow, crosses the arc in it, and rests witho
 
 // What an enemy draws from the quest sheet, sec after its attack came to the part sw: each frame's name,
 // and the angle its canvas is turned by, in degrees
-const framesOf = (t, state, sec = 0) => {
+const framesOf = (t, state, sec = 0) => framesOfActor(t, enemy('bones', { ...state, sw: '' }), state.sw, sec);
+const framesOfActor = (t, actorState, sw = '', sec = 0) => {
     sprites.images = { quest: { sheet: 'quest' } };
     let now = 1000;
     const clock = t.mock.method(performance, 'now', () => now);
-    const bones = new (RENDERERS.get('enemy'))(enemy('bones', { ...state, sw: '' }));
-    bones.setServerState({ ...bones.serverState, sw: state.sw ?? '' });
+    const bones = new (RENDERERS.get(actorState.objectType))(actorState);
+    bones.setServerState({ ...bones.serverState, sw });
     now += sec * 1000;
     const { ctx } = new FakeCanvas();
     const drawn = [];
+    // The tinted part of a hero is a picture of its own
+    const tint = t.mock.method(sprites, 'tintedFrame', () => null);
     ctx.drawImage = (image, x, y) => {
+        if (!image) return;
         const [cos, sin] = ctx.matrix;
         const name = Object.keys(FRAMES).find(name => FRAMES[name].sheet === image.sheet && FRAMES[name].x === x && FRAMES[name].y === y);
         drawn.push(`${name} ${Math.round(Math.atan2(sin, cos) * 180 / Math.PI)}`);
     };
     bones.render(ctx, now);
     clock.mock.restore();
+    tint.mock.restore();
     return drawn;
 };
 const SIDES = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
@@ -276,6 +284,84 @@ test('the ground repeats at its own size over a large world, and the sky of a ro
     assert.ok(ground.every(([x, y, w, h]) => x % 800 === 0 && y % 600 === 0 && w === 400 * ART_SCALE && h === 300 * ART_SCALE));
 });
 
+test('the client knows every weapon of the server, with its numbers', () => {
+    const file = new URL('../../backend/pkg/quest/items.json', import.meta.url);
+    const { defaultWeapon, weapons } = JSON.parse(readFileSync(file, 'utf8'));
+    assert.equal(DEFAULT_WEAPON, defaultWeapon);
+    const known = [...WEAPONS].map(([weapon, { name, damage, attackSet }]) => ({ weapon, name, damage, attackSet }));
+    assert.deepEqual(known, weapons.map(({ weapon, name, damage, attackSet }) => ({ weapon, name, damage, attackSet })));
+});
+
+// What an item on the ground draws from the quest sheet
+const groundFrame = (kind) => {
+    sprites.images = { quest: { sheet: 'quest' } };
+    const { ctx } = new FakeCanvas();
+    new (RENDERERS.get('item'))(item('item-1-1', { kind })).render(ctx, 0);
+    return ctx.drawn.filter(({ name }) => name === 'drawImage').map(({ args }) => String(args.slice(1, 5)));
+};
+
+test('AC3.3: each weapon has a sprite of its own, in the hand and on the ground', (t) => {
+    const errors = t.mock.method(console, 'error');
+    const inHand = {};
+    for (const kind of WEAPONS.keys()) {
+        const frames = ['', 'windup', 'recovery'].flatMap(sw => [0, 0.2].flatMap(sec => framesOfActor(t, hero('ann', { wpn: kind }), sw, sec)));
+        inHand[kind] = new Set(frames.map(frame => frame.split(' ')[0]).filter(frame => !frame.startsWith('heroSide')));
+        assert.ok(inHand[kind].size > 0, kind);
+    }
+    const all = Object.values(inHand).flatMap(frames => [...frames]);
+    assert.equal(new Set(all).size, all.length, `a frame is of two weapons: ${all}`);
+
+    const onGround = [...WEAPONS.keys()].map(groundFrame);
+    assert.ok(onGround.every(frames => frames.length === 1));
+    assert.equal(new Set(onGround.flat()).size, WEAPONS.size, 'two weapons look the same on the ground');
+    assert.equal(errors.mock.callCount(), 0);
+});
+
+test('AC3.3: a weapon that the client does not know is drawn as a sword', (t) => {
+    const errors = t.mock.method(console, 'error');
+    for (const wpn of ['halberd', 'constructor', undefined]) {
+        for (const sw of ['', 'windup', 'recovery']) {
+            assert.deepEqual(framesOfActor(t, hero('ann', { wpn }), sw), framesOfActor(t, hero('ann', { wpn: 'sword' }), sw));
+        }
+        assert.deepEqual(groundFrame(wpn), groundFrame('sword'));
+    }
+    sprites.images = {};
+    const shown = textsOf(questWith(hero('ann', { wpn: 'halberd' }), item('item-1-1', { kind: 'halberd' })));
+    assert.ok(shown.includes('Weapon: halberd') && shown.includes('E: halberd'), String(shown));
+    assert.equal(errors.mock.callCount(), 0);
+});
+
+test('a hero draws a bow where it shoots, and the shot sounds as one', (t) => {
+    const weapon = (sw, sec) => framesOfActor(t, hero('ann', { wpn: 'bow' }), sw, sec).at(-1);
+    assert.equal(weapon('windup'), 'heroBow1 0');
+    assert.equal(weapon('windup', Constants.HERO_BOW_DRAW_SEC), 'heroBow2 0');
+    assert.equal(weapon('recovery'), 'heroBow0 0');
+    const { ann } = questWith(hero('ann', { wpn: 'bow' })).gameObjects;
+    assert.deepEqual(ann.changeSounds({ sw: 'windup' }, { sw: 'recovery' }), ['shot']);
+});
+
+test('a player sees its weapon, and the name and the key of the nearest item in reach', () => {
+    const near = item('near', { x: 1030, kind: 'longsword' });
+    const nearer = item('nearer', { x: 1000, y: 710 });
+    const prompts = (...states) => textsOf(questWith(...states)).filter(text => /^[EY]: /.test(text));
+    assert.ok(textsOf(questWith(hero('ann', { wpn: 'longsword' }))).includes('Weapon: Longsword'));
+    assert.deepEqual(prompts(hero('ann'), near), ['E: Longsword']);
+    assert.deepEqual(prompts(hero('ann'), near, nearer), ['E: Bow']);
+    assert.deepEqual(prompts(hero('ann'), item('far', { x: 1041 })), []);
+    assert.deepEqual(prompts(hero('ann'), item('held', { own: 'bob' })), []);
+    assert.deepEqual(prompts(hero('ann', { dead: true }), near), []);
+    assert.deepEqual(prompts(hero('bob'), near), [], 'a spectator picks nothing up');
+    const manager = questWith(hero('ann'), near);
+    manager.handlePadAim(0);
+    assert.ok(textsOf(manager).includes('Y: Longsword'));
+});
+
+test('an item that a hero holds is not drawn on the ground', () => {
+    const { ctx } = new FakeCanvas();
+    new (RENDERERS.get('item'))(item('held', { own: 'ann' })).render(ctx, 0);
+    assert.deepEqual(ctx.drawn, []);
+});
+
 // The game client in a room of the quest, with its hero in the middle of the world
 const questGame = async (t) => {
     const input = await loadGameWithInput(t);
@@ -311,4 +397,110 @@ test('the trigger of a controller strikes along the aim', async (t) => {
     padFrame({ axes: { 2: 1 }, buttons: { 7: 1 } });
     const click = game.socket.sent.find(({ type, payload }) => type === 'Click' && payload.isDown);
     assert.deepEqual(click?.payload, { x: 1000 + Constants.PAD_RETICLE_DISTANCE_PX, y: 700, isDown: true, button: 0 });
+});
+
+// The game with these items, and what it sends for them
+const gameWithItems = async (t, ...states) => {
+    const input = await questGame(t);
+    let seq = 1;
+    const update = (...objects) => input.game.handleMessage({ data: JSON.stringify({ type: 'GameState', payload: { seq: ++seq, objectStates: byId(...objects) } }) });
+    const actions = () => input.sent().filter(({ type }) => type === 'Action').map(({ payload }) => payload);
+    update(...states);
+    actions();
+    return { ...input, update, actions };
+};
+const equip = (target) => ({ type: 'equip', target });
+const mine = (id, state) => item(id, { own: PLAYER_ID, ...state });
+
+test('AC3.2: the key for the next weapon goes through them in a fixed order, also with two of a kind', async (t) => {
+    const { press, actions, update } = await gameWithItems(t, mine('item-9-9'), mine('item-2-2'), mine('item-5-5', { kind: 'longsword' }), item('item-1-1'));
+    const order = ['item-5-5', 'item-2-2', 'item-9-9', ''];
+    for (const id of [...order, ...order]) {
+        press('q');
+        assert.deepEqual(actions(), [equip(id)]);
+        update(hero(PLAYER_ID, { eq: id, wpn: 'any' }));
+    }
+});
+
+test('AC3.2: pressed twice in one attack it goes two further, and later on from the weapon of the hero', async (t) => {
+    let now = 1000;
+    t.mock.method(performance, 'now', () => now);
+    const { press, actions, update } = await gameWithItems(t, mine('a', { kind: 'longsword' }), mine('b'));
+    const attacking = hero(PLAYER_ID, { sw: 'windup', eq: '' });
+    update(attacking);
+    press('q');
+    now += 100;
+    update(attacking);
+    press('q');
+    assert.deepEqual(actions(), [equip('a'), equip('b')]);
+    now += Constants.WEAPON_WANTED_MS;
+    press('q');
+    assert.deepEqual(actions(), [equip('a')], 'as if the server had refused the others');
+    // Whatever else the player does replaces what waits
+    press('e');
+    press('q');
+    assert.deepEqual(actions(), [{ type: 'pickup' }, equip('a')]);
+    update(mine('a', { kind: 'longsword', own: 'bob' }));
+    press('q');
+    assert.deepEqual(actions(), [equip('b')], 'one that the hero does not hold any more');
+});
+
+test('AC3.2: the keys for items do nothing in a text field, with a modifier, when dead, without a hero or in the archery', async (t) => {
+    const { game, press, actions, update, rejoin } = await gameWithItems(t, mine('a'));
+    const field = { closest: (selector) => selector.includes('input') };
+    for (const key of ['e', 'q', 'i']) {
+        press(key, { target: field });
+        press(key, { ctrlKey: true });
+        press(key, { repeat: true });
+    }
+    assert.deepEqual(actions(), []);
+    assert.equal(game.inventoryOpen, false);
+    update(hero(PLAYER_ID, { dead: true }));
+    ['e', 'q'].forEach(key => press(key));
+    assert.deepEqual(actions(), []);
+
+    update(hero(PLAYER_ID));
+    ['E', 'Q', 'I'].forEach(key => press(key));
+    assert.deepEqual(actions(), [{ type: 'pickup' }, equip('a')]);
+    assert.equal(game.inventoryOpen, true);
+
+    // Spectating closes the window
+    game.handleMessage({ data: JSON.stringify({ type: 'GameState', payload: { seq: 99, fullUpdate: true, objectStates: byId(item('a')) } }) });
+    assert.deepEqual([game.inventory, game.inventoryOpen], [null, false]);
+    ['e', 'q', 'i'].forEach(key => press(key));
+    assert.deepEqual(actions(), []);
+    assert.equal(game.inventoryOpen, false);
+
+    rejoin({ game: 'archery' });
+    game.handleMessage({ data: JSON.stringify({ type: 'GameState', payload: { seq: 100, fullUpdate: true, objectStates: byId(hero(PLAYER_ID)) } }) });
+    ['e', 'q', 'i'].forEach(key => press(key));
+    assert.deepEqual([actions(), game.inventory], [[], null]);
+});
+
+test('AC3.2: Y of a controller picks up and RB takes the next weapon, once for each press', async (t) => {
+    const { padFrame, actions } = await gameWithItems(t, mine('a'));
+    padFrame({});
+    for (const [button, action] of [[3, { type: 'pickup' }], [5, equip('a')]]) {
+        padFrame({ buttons: { [button]: 1 } });
+        padFrame({ buttons: { [button]: 1 } });
+        padFrame({});
+        assert.deepEqual(actions(), [action]);
+    }
+});
+
+test('AC3.1: the page hears what the hero has, only when that changes', async (t) => {
+    const { game, update } = await gameWithItems(t);
+    const heard = [];
+    game.options.onInventoryChange = (inventory) => heard.push(inventory);
+    const sword = { id: '', name: 'Sword', damage: 25, attackSet: 'melee' };
+    const bow = { id: 'a', name: 'Bow', damage: 15, attackSet: 'ranged' };
+    update(mine('a'));
+    update(hero(PLAYER_ID, { x: 1010 }));
+    update(hero(PLAYER_ID, { x: 1020, wpn: 'bow', eq: 'a' }));
+    update(hero(PLAYER_ID, { dead: true, wpn: 'bow', eq: 'a' }));
+    assert.deepEqual(heard, [
+        { weapons: [{ ...sword, isEquipped: true }, { ...bow, isEquipped: false }], canAct: true },
+        { weapons: [{ ...sword, isEquipped: false }, { ...bow, isEquipped: true }], canAct: true },
+        { weapons: [{ ...sword, isEquipped: false }, { ...bow, isEquipped: true }], canAct: false },
+    ]);
 });

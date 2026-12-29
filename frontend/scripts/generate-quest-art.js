@@ -44,6 +44,8 @@ const ARCHER = { o: '#26303a', h: '#3f6b5c', H: '#2c4d44', f: '#d9d1bb', e: '#f0
 
 const SWORD = ['..o...........', 'aao...........', 'aaosssssssssS.', 'aaoSSSSSSSSS..', '..o...........'];
 const SWORD_COLORS = { a: '#7a4a2b', o: '#e0b040', s: '#f2f6fa', S: '#a9b6c6' };
+const LONGSWORD = ['...o..............', '...o..............', 'aaaosssssssssssssS', '...oSSSSSSSSSSSSS.', '...o..............'];
+const LONGSWORD_COLORS = { a: '#2f3f6b', o: '#a9b6c6', s: '#dff1ff', S: '#7f9cc0' };
 const CLUB = ['.......bbbbb..', 'aa...bbbbbbbb.', 'aabbbbbbbbbbbB', 'aa...BBBBBBBB.', '.......BBBBB..'];
 const CLUB_COLORS = { a: '#c8bfa8', b: '#efe9d8', B: '#b4aa91' };
 const MAUL = ['..........ooooo.', '.........osssSSo', 'aa.......osssSSo', 'aaaaaaaaaosssSSo', 'aa.......osssSSo', '.........osssSSo', '..........ooooo.'];
@@ -64,7 +66,8 @@ const FIRE_COLORS = { k: '#7a5236', l: '#57392a', g: '#aaa598', G: '#827d73', r:
 
 const bottom = 4 * FRAME_HEIGHT;
 const bruteTop = bottom + 16;
-const sheet = new Picture(6 * BRUTE_WIDTH, bruteTop + 2 * BRUTE_HEIGHT);
+const heroTop = bruteTop + 2 * BRUTE_HEIGHT;
+const sheet = new Picture(6 * BRUTE_WIDTH, heroTop + 16);
 
 function stamp(x, y, rows, colors) {
     rows.forEach((row) => { if (/[^\x20-\x7e]/.test(row)) throw new Error(`not ASCII: ${row}`); });
@@ -88,21 +91,25 @@ FLAMES.forEach((flame, i) => {
     stamp(46 + i * 14, bottom + 1, flame, FIRE_COLORS);
 });
 
-// The bow of the archer, pointing right: its string at rest, half drawn and fully drawn with a bolt
-[0, 2, 4].forEach((pull, i) => {
-    const [x, y] = [74 + i * 10, bottom];
+// A bow pointing right: its string at rest, half drawn and fully drawn with a bolt
+const bow = (left, y, light, dark) => [0, 2, 4].forEach((pull, i) => {
+    const x = left + i * 10;
     for (let j = 0; j < 15; j++) {
         const fromTip = Math.min(j, 14 - j);
         sheet.set(x + 4 - Math.round(pull * fromTip / 7), y + j, '#efe9d8');
         const wood = x + 4 + Math.round(4 * Math.sqrt(fromTip / 7));
-        sheet.set(wood, y + j, '#8a5530');
-        sheet.set(wood + 1, y + j, '#5e3820');
+        sheet.set(wood, y + j, light);
+        sheet.set(wood + 1, y + j, dark);
     }
     if (pull) {
         sheet.rect(x + 4 - pull, y + 7, 5 + pull, 1, '#7a4a2b');
         sheet.set(x + 9, y + 7, '#c8324a');
     }
 });
+// Of the archer, and of a hero
+bow(74, bottom, '#8a5530', '#5e3820');
+bow(18, heroTop, '#d9a441', '#8f5f24');
+stamp(0, heroTop, LONGSWORD, LONGSWORD_COLORS);
 stamp(104, bottom, MAUL, MAUL_COLORS);
 stamp(120, bottom, BOLT, BOLT_COLORS);
 

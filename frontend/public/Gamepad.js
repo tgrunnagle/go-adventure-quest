@@ -32,9 +32,9 @@ const CONTROLS = [
     button(0, { key: 'W' }), // A
     button(1, { catches: true }), // B
     button(2, { key: 'SPACE' }), // X
-    button(3), // Y
+    button(3, { picksUp: true }), // Y
     button(4, { key: 'SPACE' }), // LB
-    button(5), // RB
+    button(5, { switchesWeapon: true }), // RB
     trigger(6, { catches: true }), // LT
     trigger(7, { draws: true }), // RT
     button(8), // View
@@ -86,6 +86,8 @@ export function readPad(pad, previous = null) {
         aimAngle: held.some(control => control.aims) ? Math.atan2(axis(pad, 3), axis(pad, 2)) : null,
         // Pressed since the last frame
         isCatchPressed: pressed.some(control => control.catches),
+        isPickUpPressed: pressed.some(control => control.picksUp),
+        isNextWeaponPressed: pressed.some(control => control.switchesWeapon),
         isButtonPressed: pressed.some(control => control.isButton),
     };
 }
