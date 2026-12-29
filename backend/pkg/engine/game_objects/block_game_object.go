@@ -24,12 +24,3 @@ func (b *BlockGameObject) GetBoundingShape() geo.Shape {
 	points, _ := b.GetStateValue(constants.StatePoints)
 	return geo.NewPolygon(points.([]*geo.Point))
 }
-
-func (b *BlockGameObject) GetProperty(key GameObjectProperty) (interface{}, bool) {
-	switch key {
-	case GameObjectPropertyIsSolid:
-		return true, true
-	default:
-		return nil, false
-	}
-}
