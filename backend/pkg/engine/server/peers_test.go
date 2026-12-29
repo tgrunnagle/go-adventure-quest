@@ -201,7 +201,7 @@ func (r peerResponse) checkCORS(t *testing.T) {
 }
 
 func joinRequest(code, password string) peerRequest {
-	body, _ := json.Marshal(JoinGameHTTPRequest{PlayerName: "joiner", RoomCode: code, RoomPassword: password})
+	body, _ := json.Marshal(JoinGameHTTPRequest{PlayerName: newName("joiner"), RoomCode: code, RoomPassword: password})
 	return peerRequest{method: http.MethodPost, path: "/api/joinGame", body: string(body)}
 }
 

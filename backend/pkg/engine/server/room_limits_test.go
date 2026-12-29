@@ -105,7 +105,7 @@ func TestHandleJoinGame_RoomFull_Concurrent(t *testing.T) {
 	var succeeded, refused atomic.Int32
 	runConcurrently(40, func(i int) {
 		rr := doJSON(t, st.server.HandleJoinGame, http.MethodPost, "/api/joinGame", JoinGameHTTPRequest{
-			PlayerName: "player", RoomCode: created.RoomCode, RoomPassword: created.RoomPassword, IsSpectator: i%4 == 0,
+			PlayerName: fmt.Sprintf("player-%d", i), RoomCode: created.RoomCode, RoomPassword: created.RoomPassword, IsSpectator: i%4 == 0,
 		}, nil)
 		switch rr.Code {
 		case http.StatusOK:

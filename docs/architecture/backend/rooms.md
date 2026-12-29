@@ -92,7 +92,19 @@ they differ only in case or in spaces around them (`username()` in
 Training rooms, stepped ones included, have no such rule.
 
 - **After a leave** or a switch to spectator, the [ruleset](ruleset.md) keeps what the name had. In the quest
-  that is its [items and checkpoint](items.md#death-leaving-and-reset).
+  that is its [items and checkpoint](items.md#death-leaving-and-reset). Who joins with the name gets it.
+- **While it has a connection**, playing or spectating, a name cannot join again: 409, "\<name> is playing in
+  this game".
+- **Without one**, its player is still in the room and can rejoin with its token. Whoever joins with the name
+  first takes its place (`AddPlayer()`): the old player leaves, its token is worth nothing any more, and the new
+  one gets what the name had, and the role of [game master](game-master.md#game-master) if the old one had it. A
+  full room does not refuse it, as nobody is added. The room gets a full update.
+- **Joined but never connected**, a player keeps its name for 10 s (`NAME_CONNECT_TIMEOUT`). A page connects
+  right after its join, and of two joins at once the second must not take the player from the first.
+
+That a player has no connection and its replacement are one hold of `LockObject`, and so are the check of a
+rejoin and its connection (see [Concurrency](concurrency.md#concurrency-model)). Bot players follow the same
+rules.
 
 ## Role switch
 

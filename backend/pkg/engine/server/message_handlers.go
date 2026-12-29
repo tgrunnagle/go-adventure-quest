@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"go-ws-server/pkg/engine/game_objects"
 	"go-ws-server/pkg/engine/types"
 	"go-ws-server/pkg/util"
@@ -47,33 +48,21 @@ func (s *Server) handleRejoinGame(conn *Connection, req types.RejoinGameRequest)
 		return
 	}
 
-	player, exists := room.GetPlayer(req.PlayerID)
-	if !exists {
-		log.Printf("handleRejoinGame: Player %s not found in room %s", req.PlayerID, req.RoomID)
-		s.reportDenied(conn.client, deniedRejoin, deniedPlayerNotFound, room)
-		conn.WriteMutex.Lock()
-		err := conn.writeLocked(types.Message{
-			Type:    "RejoinGameResponse",
-			Payload: util.Must(json.Marshal(types.RejoinGameResponse{Success: false, Error: "Player not found in room"})),
-		})
-		conn.WriteMutex.Unlock()
-		if err != nil {
-			log.Printf("handleRejoinGame: Error sending RejoinGameResponse to connection %s: %v", conn.ID, err)
-		}
-		return
-	}
-
-	if player.Token != req.PlayerToken {
-		log.Printf("handleRejoinGame: Invalid player token for player %s in room %s", req.PlayerID, req.RoomID)
-		reason := deniedInvalidToken
-		if req.PlayerToken == "" {
-			reason = deniedMissingToken
+	player, gameMasterChanged, err := s.registerPlayer(conn, room, req)
+	if err != nil {
+		log.Printf("handleRejoinGame: Refused player %s in room %s: %v", req.PlayerID, req.RoomID, err)
+		reason := deniedPlayerNotFound
+		if errors.Is(err, errInvalidPlayerToken) {
+			reason = deniedInvalidToken
+			if req.PlayerToken == "" {
+				reason = deniedMissingToken
+			}
 		}
 		s.reportDenied(conn.client, deniedRejoin, reason, room)
 		conn.WriteMutex.Lock()
 		err := conn.writeLocked(types.Message{
 			Type:    "RejoinGameResponse",
-			Payload: util.Must(json.Marshal(types.RejoinGameResponse{Success: false, Error: "Invalid player token"})),
+			Payload: util.Must(json.Marshal(types.RejoinGameResponse{Success: false, Error: err.Error()})),
 		})
 		conn.WriteMutex.Unlock()
 		if err != nil {
@@ -81,16 +70,9 @@ func (s *Server) handleRejoinGame(conn *Connection, req types.RejoinGameRequest)
 		}
 		return
 	}
-
-	// Update connection with new room and player
-	s.serverLock.Lock()
-	conn.RoomID = room.ID
-	conn.PlayerID = player.ID
-	conn.isBot = player.IsBot
-	s.serverLock.Unlock()
-
-	// Add connection to room
-	s.addConnectionForRoom(conn, room)
+	if gameMasterChanged {
+		s.queueFullUpdate(room.ID)
+	}
 
 	// The key-ups of keys pressed on an earlier connection may never arrive, so start
 	// with no key held
@@ -101,7 +83,7 @@ func (s *Server) handleRejoinGame(conn *Connection, req types.RejoinGameRequest)
 	roomName := room.RoomName()
 	mapSizeX, mapSizeY := room.Map().GetSize()
 	conn.WriteMutex.Lock()
-	err := conn.writeLocked(types.Message{
+	err = conn.writeLocked(types.Message{
 		Type: "RejoinGameResponse",
 		Payload: util.Must(
 			json.Marshal(
@@ -318,18 +300,28 @@ func (s *Server) handleExitGame(conn *Connection, _ types.ExitGameRequest) {
 	s.spectatorUpdateQueue <- SpectatorUpdateQueueItem{RoomID: room.ID}
 }
 
-func (s *Server) addConnectionForRoom(conn *Connection, room *GameRoom) {
+// registerPlayer makes conn a connection of the player that req names, and reports whether that changed the
+// game master of the room. It refuses with an error of connectPlayer, and then changes nothing. The player is
+// checked and gets its connection in one hold of the room's LockObject, so nobody can take its place in
+// between, and everybody afterwards finds it connected: serverLock is held until the server has the
+// connection too.
+func (s *Server) registerPlayer(conn *Connection, room *GameRoom, req types.RejoinGameRequest) (*ConnectedPlayer, bool, error) {
 	s.serverLock.Lock()
+	defer s.serverLock.Unlock()
+
+	player, err := room.connectPlayer(req.PlayerID, req.PlayerToken)
+	if err != nil {
+		return nil, false, err
+	}
+	conn.RoomID = room.ID
+	conn.PlayerID = player.ID
+	conn.isBot = player.IsBot
 	if _, exists := s.connectionsByRoom[room.ID]; !exists {
 		s.connectionsByRoom[room.ID] = make(map[string]*Connection)
 	}
 	s.connectionsByRoom[room.ID][conn.ID] = conn
 	s.recordActivityLocked(room.ID, conn.isBot)
-	gameMasterChanged := s.syncConnectedPlayersLocked(room.ID)
-	s.serverLock.Unlock()
-	if gameMasterChanged {
-		s.queueFullUpdate(room.ID)
-	}
+	return player, s.syncConnectedPlayersLocked(room.ID), nil
 }
 
 func (s *Server) removeConnectionForRoom(conn *Connection, room *GameRoom) {

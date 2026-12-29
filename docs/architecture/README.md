@@ -103,6 +103,7 @@ module's `initGame()`.
 | Change the rules of a room: actions, statistics, spawns, reset | [backend/ruleset.md](backend/ruleset.md) | `backend/pkg/engine/ruleset.go`, `backend/pkg/quest/rules.go` |
 | Change how a room ticks | [backend/rooms.md](backend/rooms.md) | `backend/pkg/engine/server/game_room.go` |
 | Change how people switch between playing and spectating | [backend/rooms.md](backend/rooms.md#role-switch), [frontend/react-app.md](frontend/react-app.md) | `backend/pkg/engine/server/role_switch.go`, `frontend/public/GameModule.js` |
+| Change what a name stands for, or how a player joins again | [backend/rooms.md](backend/rooms.md#usernames), [backend/items.md](backend/items.md#death-leaving-and-reset) | `backend/pkg/engine/server/username.go`, `AddPlayer()` in `game_room.go`, `backend/pkg/quest/item.go` |
 | Change room settings or the game master | [backend/game-master.md](backend/game-master.md) | `backend/pkg/engine/server/settings.go`, `settings_handlers.go`, `game_master.go` |
 | Change how actors move among walls | [backend/physics.md](backend/physics.md#movement-seen-from-above) | `backend/pkg/engine/movement/slide.go`, `backend/pkg/engine/grid/grid.go` |
 | Change the quest: heroes, enemies, attacks, checkpoints | [backend/quest.md](backend/quest.md) | `backend/pkg/quest/rules.go`, `actor.go`, `bolt.go`, `brain.go` |

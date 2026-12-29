@@ -2,6 +2,7 @@ package server
 
 import (
 	"net"
+	"net/http"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -13,7 +14,9 @@ import (
 type silentProxy struct {
 	url    string
 	silent atomic.Bool
-	// lastPassed is when it last passed bytes on to the server, in nanoseconds since the Unix epoch
+	// lastPassed is when it last passed bytes on to the server, in nanoseconds since started: the wall
+	// clock may step
+	started    time.Time
 	lastPassed atomic.Int64
 }
 
@@ -25,7 +28,7 @@ func newSilentProxy(t *testing.T, url string) *silentProxy {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = listener.Close() })
-	p := &silentProxy{url: "http://" + listener.Addr().String()}
+	p := &silentProxy{url: "http://" + listener.Addr().String(), started: time.Now()}
 	pass := func(from, to net.Conn, toServer bool) {
 		buffer := make([]byte, 32<<10)
 		for {
@@ -37,7 +40,7 @@ func newSilentProxy(t *testing.T, url string) *silentProxy {
 				continue
 			}
 			if toServer {
-				p.lastPassed.Store(time.Now().UnixNano())
+				p.lastPassed.Store(int64(time.Since(p.started)))
 			}
 			if _, err := to.Write(buffer[:n]); err != nil {
 				return
@@ -93,6 +96,7 @@ func TestConnection_Silent_IsClosed(t *testing.T) {
 	st := newSIEMTest(t, withPingTimes(WEBSOCKET_PING_INTERVAL/faster, timeout))
 	created, room := st.create(freePlayRequest)
 	joined := joinRoom(t, st.server, created, "watcher", true)
+	other := joinRoom(t, st.server, created, "other", false)
 
 	watcher := st.connect(room, joined.PlayerID, joined.PlayerToken)
 	watcher.readOn()
@@ -114,18 +118,25 @@ func TestConnection_Silent_IsClosed(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	if silence := time.Since(time.Unix(0, proxy.lastPassed.Load())); silence < timeout || silence >= limit {
+	if silence := time.Since(proxy.started) - time.Duration(proxy.lastPassed.Load()); silence < timeout || silence >= limit {
 		t.Errorf("the connection was closed %v after the last thing came from it, want from %v to %v", silence, timeout, limit)
 	}
 	if !hasConnection(room, joined.PlayerID) || time.Since(watchesSince) < 2*timeout {
 		t.Error("the connection that only watches and answers pings was closed")
 	}
 
-	// The player stays in the room, and can come back with its token
+	// The player stays in the room, and can come back with its token. Its name can join too, right after the
+	// connection was closed
+	proxy.silent.Store(false)
+	second := &ConnectedPlayer{ID: other.PlayerID, Token: other.PlayerToken}
+	connectPlayer(t, proxy.url+"/ws", room, second).readOn()
+	assertRefused(t, st.joinAs(created, "other", false), http.StatusConflict, "other is playing in this game")
+	proxy.silent.Store(true)
+	waitUntil(t, "the other silent connection is closed", func() bool { return !hasConnection(room, second.ID) })
+	assertStatus(t, st.joinAs(created, "Other", false), http.StatusOK)
 	again := connectPlayer(t, st.http.URL+"/ws", room, player)
 	if !hasConnection(room, player.ID) {
 		t.Error("the player could not rejoin with its token")
 	}
-	_ = again.ws.Close()
-	waitUntil(t, "the player has no connection again", func() bool { return !hasConnection(room, player.ID) })
+	again.disconnect(room, player.ID)
 }

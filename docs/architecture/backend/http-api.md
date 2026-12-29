@@ -129,7 +129,7 @@ way, and without `trainingMode` it is ignored.
 
 **Player limit:** a room holds at most 16 players and spectators together (`MaxRoomPlayers`). Bots
 count as players. A player that lost its connection stays in the room and keeps its place, so a
-rejoin works in a full room too. Only a bot player leaves with its connection. A bot that is removed
+rejoin works in a full room too, and so does a join that takes its place (see Usernames below). Only a bot player leaves with its connection. A bot that is removed
 (`DELETE /api/rooms/{id}/bots/{botId}`) exits the room and frees its place. `/api/joinGame` and
 `POST /api/rooms/{id}/bots` return 409 with the error "Room is full" for a full room, the first only
 if the password is right. The second checks before it asks the Bot Service. The room can fill up
@@ -138,6 +138,12 @@ before the bot joins, and then the bot's own join gets the 409.
 **Player names** have at most 64 characters (`MaxPlayerNameLength`). `/api/createGame`,
 `/api/joinGame` and `POST /api/rooms/{id}/bots` return 400 for a longer one. The first two do so for
 an empty one too, while a bot without a name is called "Bot".
+
+**Usernames:** outside of training rooms a name stands for one hero of the game (see
+[Usernames](rooms.md#usernames)). `/api/joinGame` returns 409 with the error "\<name> is playing in this game"
+for the name of a player or spectator that has a connection, or joined less than 10 s ago and has none yet;
+\<name> is as that player wrote it. For one that has lost its connection the join succeeds, and that player's
+token gets 403 from then on. This check comes after the password, and before the player limit.
 
 **Room names** are required, may not be only spaces, and have at most 64 characters
 (`MaxRoomNameLength`), as player names. `/api/createGame` returns 400 for an empty, blank or longer

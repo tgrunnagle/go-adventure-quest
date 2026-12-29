@@ -14,7 +14,7 @@ import (
 func joinBot(t *testing.T, s *Server, created CreateGameHTTPResponse) JoinGameHTTPResponse {
 	t.Helper()
 	rr := doJSON(t, s.HandleJoinGame, http.MethodPost, "/api/joinGame", JoinGameHTTPRequest{
-		PlayerName: "bot", RoomCode: created.RoomCode, RoomPassword: created.RoomPassword, IsBot: true,
+		PlayerName: newName("bot"), RoomCode: created.RoomCode, RoomPassword: created.RoomPassword, IsBot: true,
 	}, nil)
 	assertStatus(t, rr, http.StatusOK)
 	var joined JoinGameHTTPResponse
@@ -397,7 +397,7 @@ func TestHandleDisconnect_Bot_LeavesRoom(t *testing.T) {
 	joined := joinBot(t, st.server, created)
 	bot := &ConnectedPlayer{ID: joined.PlayerID, Token: joined.PlayerToken}
 	for room.GetNumberOfConnectedPlayers() < MaxRoomPlayers {
-		joinRoom(t, st.server, created, "player", false)
+		joinRoom(t, st.server, created, newName("player"), false)
 	}
 	join := func() *httptest.ResponseRecorder {
 		return doJSON(t, st.server.HandleJoinGame, http.MethodPost, "/api/joinGame", JoinGameHTTPRequest{
