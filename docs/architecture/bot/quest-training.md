@@ -20,7 +20,7 @@ CLI are those of the archery. Only the adapter and the environment's opponents d
 | Reference | Description |
 |-----------|-------------|
 | [adapter.py](../../../bot2/src/bot/game/quest/adapter.py) | `Quest` - The quest's `GameAdapter`, which draws the learner |
-| [kinds.py](../../../bot2/src/bot/game/quest/kinds.py) | `ENEMY_KINDS`, `HERO`, `check_enemy_kinds()` - The kinds' numbers, from `kinds.json`, and the sword's, from `items.json` |
+| [kinds.py](../../../bot2/src/bot/game/quest/kinds.py) | `ENEMY_KINDS`, `HERO`, `controllable_kinds()`, `check_enemy_kinds()` - The kinds' numbers, from `kinds.json`, and the sword's, from `items.json` |
 | [state.py](../../../bot2/src/bot/game/quest/state.py) | `QuestState`, `ActorState`, `BoltState`, `Walls`, `parse_quest_state()` |
 | [controls.py](../../../bot2/src/bot/game/quest/controls.py) | `QuestControls`, `control_events()` |
 | [observation.py](../../../bot2/src/bot/game/quest/observation.py) | `QuestObserver` - The observation of an enemy |
@@ -36,13 +36,16 @@ weapon in `items.json`: the heroes of the party pick nothing up.
 
 ## Rooms and the learner
 
-Each env is one stepped room on the `arena` map, which has one enemy of each kind. Its two heroes are the
+Each env is one stepped room on the `arena` map, which has a skeleton, an archer and a brute. Its two heroes are the
 room's creator and one player that joins. The room has `disableRespawn`, so the dead stay dead until the
 reset.
 
-`enemy_kinds` lists the kinds that learn (every kind by default). At each reset the seed draws one of them,
+`enemy_kinds` lists the kinds that learn. By default that is each kind that a model can play: the skeleton,
+the archer and the brute (`controllable_kinds()`). At each reset the seed draws one of them,
 and then one enemy of that kind (`Quest.draw_learner()`), so each kind is as likely as the others. The other
-enemies follow the server's [script](../backend/quest.md#the-scripted-enemies). A list that is empty or names an unknown
+enemies follow the server's [script](../backend/quest.md#the-scripted-enemies). No inputs control a [script-only
+enemy](../backend/quest.md#script-only-enemies), the marauder, so it never learns, but it fights beside a
+learner on a map that has it. A list that is empty or names an unknown or a script-only
 kind is refused before any room is created. A map without an enemy of these kinds stops the run.
 
 The environment knows such a game by the `DrawsLearner` protocol
@@ -117,7 +120,7 @@ The heroes decide every server step, and the learner every `decision_steps` step
 
 ## Config, models and evaluation
 
-[quest.yaml](../../../bot2/config/quest.yaml) is a full run with all three kinds. `game: quest` and
+[quest.yaml](../../../bot2/config/quest.yaml) is a full run with the three kinds that can learn. `game: quest` and
 `enemy_kinds` are fields of `OrchestratorConfig`, and of `ModelMetadata`, so a model remembers its kinds. A
 config that names no map plays the arena (`OrchestratorConfig.room_settings`). It can name the larger map
 `vale`, whose walls bot2 reads as far as its blocks go.

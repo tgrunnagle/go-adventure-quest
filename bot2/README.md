@@ -125,7 +125,8 @@ registry model's weights, set `init_model_id` (or `--init-model-id`), with any o
 
 With `game: quest` in its config a run trains a model that plays enemies of the
 [quest](../docs/architecture/backend/quest.md) against a party of two heroes, on the `arena` map
-unless the config names another. `enemy_kinds` lists the kinds that it learns to play.
+unless the config names another. `enemy_kinds` lists the kinds that it learns to play,
+which cannot be the marauder: that one only follows a script.
 `config/quest.yaml` sets `opponent: scripted_hero`, heroes that fight.
 
 ```bash
@@ -761,7 +762,7 @@ uv run python -m bot.cli model copy <model id> --registry <training registry> --
 ```
 
 Then name it in the assignment in the same PR. A kind without an entry follows the server's
-script. The Bot Service does not start when a model does not load, does not know the attack
+script, and the marauder always does: it cannot have an entry. The Bot Service does not start when a model does not load, does not know the attack
 mechanic of its kind, or decides less often than every 400 ms, and the unit tests fail then too.
 After shipping a larger model, or one that decides more often, measure again how many rooms one
 service can control (see `docs/architecture/bot/enemy-service.md`).

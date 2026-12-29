@@ -1,0 +1,107 @@
+import { createGame, expect, expectShown, openCreateForm, test } from './game.js';
+import {
+  createQuest, enemyOf, headFor, heldObjects, heroOf, letGo, noteEnemies, strike, STRIKE_FROM_PX, walkTo,
+} from './quest.js';
+
+// The marauder, which only ever follows its script, on the map that has it: one screen with long walls, where
+// the start is at the bottom left, the skeleton behind a wall above it, and a marauder at the bottom right,
+// behind a wall that ends 60 px above the lower edge
+const RUINS_MAP = 'ruins';
+const SKELETON = 'enemy-6-6';
+const MARAUDER = 'enemy-33-23';
+const OTHER_MARAUDER = 'enemy-33-6';
+// The upright wall between the start and the marauder, with room below it
+const WALL = { left: 380, right: 420, bottom: 520 };
+const BELOW_WALL_Y = 552;
+
+// Ways through open ground, where only the enemy at the end sees the hero
+const WAY_TO_SKELETON = [{ x: 50, y: 470 }, { x: 50, y: 200 }];
+const WAY_TO_MARAUDER = [{ x: 110, y: 555 }, { x: 460, y: 555 }];
+const WAY_FROM_SKELETON = [{ x: 50, y: 250 }, { x: 50, y: 470 }, ...WAY_TO_MARAUDER];
+
+// Walks along a way until isDone. A hero that dies on it takes restart from the start of the map
+async function goUntil(page, name, way, isDone, restart = way) {
+  let [left, hasDied] = [way, false];
+  await expect.poll(async () => {
+    if (await isDone()) return true;
+    const hero = await heroOf(page, name);
+    if (hero.dead) {
+      hasDied = true;
+    } else if (hasDied) {
+      [left, hasDied] = [restart, false];
+    }
+    if (left.length > 1 && Math.hypot(left[0].x - hero.x, left[0].y - hero.y) < 20) left = left.slice(1);
+    await headFor(page, hero, left[0]);
+    return false;
+  }, { intervals: [30], timeout: 45_000 }).toBe(true);
+  await letGo(page);
+}
+
+test('AC1.1: a model controls the skeleton of the Ruins, and never a marauder', async ({ newPlayerPage }) => {
+  test.setTimeout(150_000);
+  const alice = await newPlayerPage();
+  await createGame(alice, 'Alice', RUINS_MAP);
+  await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
+  const [controlled, attacking] = [await noteEnemies(alice, 'ctl'), await noteEnemies(alice, 'sw')];
+
+  await goUntil(alice, 'Alice', WAY_TO_SKELETON, async () => (await controlled()).includes(SKELETON));
+  // Now the game has a controller. The marauder sees her, comes and attacks, as its script says
+  const isAttacking = async () => (await enemyOf(alice, MARAUDER)).eng && (await attacking()).includes(MARAUDER);
+  await goUntil(alice, 'Alice', WAY_FROM_SKELETON, isAttacking, WAY_TO_MARAUDER);
+  // Longer than a model takes to decide, several times
+  await alice.waitForTimeout(1000);
+  expect(await controlled()).toEqual([SKELETON]);
+});
+
+test('AC2.1: a marauder comes around a wall to a hero that hides behind it, and strikes it', async ({ newPlayerPage }) => {
+  const alice = await newPlayerPage();
+  await createQuest(alice, 'Alice', RUINS_MAP);
+  await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
+  const engaged = await noteEnemies(alice, 'eng');
+  await goUntil(alice, 'Alice', WAY_TO_MARAUDER, async () => (await enemyOf(alice, MARAUDER)).eng);
+
+  await walkTo(alice, 'Alice', 'y', BELOW_WALL_Y - 2);
+  await walkTo(alice, 'Alice', 'x', WALL.left - 30);
+  await walkTo(alice, 'Alice', 'y', 440);
+  await expect.poll(async () => {
+    const { dx, dy } = await heroOf(alice, 'Alice');
+    return [dx, dy];
+  }).toEqual([0, 0]);
+  const hidden = await heroOf(alice, 'Alice');
+  expect(hidden.x).toBeLessThan(WALL.left);
+  expect(hidden.y).toBeLessThan(WALL.bottom);
+
+  await expect.poll(async () => (await heroOf(alice, 'Alice')).h, { timeout: 10_000 }).toBeLessThan(hidden.h);
+  const [struck, marauder] = [await heroOf(alice, 'Alice'), await enemyOf(alice, MARAUDER)];
+  expect([struck.x, struck.y]).toEqual([hidden.x, hidden.y]);
+  // It is on her side of the wall, and nobody else has come
+  expect(marauder.x).toBeLessThan(WALL.right);
+  expect(await engaged()).toEqual([MARAUDER]);
+});
+
+test('AC3.1: a player finds the Ruins in the lobby and kills a marauder there', async ({ newPlayerPage }) => {
+  test.setTimeout(150_000);
+  const alice = await newPlayerPage();
+  await openCreateForm(alice);
+  await expect(alice.getByLabel('Select Map').getByRole('option', { name: 'The Ruins' })).toHaveCount(1);
+  await createQuest(alice, 'Alice', RUINS_MAP);
+  await expect.poll(async () => (await heldObjects(alice, 'enemy')).map(({ id, kind, name }) => [id, kind, name]).sort()).toEqual([
+    [MARAUDER, 'marauder', 'Marauder'], [OTHER_MARAUDER, 'marauder', 'Marauder'], [SKELETON, 'skeleton', 'Skeleton'],
+  ]);
+  await expectShown([alice], 'Kills: 0');
+
+  // She may die on the way: it keeps its wounds
+  await expect.poll(async () => {
+    const sees = async () => (await enemyOf(alice, MARAUDER)).eng || (await enemyOf(alice, MARAUDER)).dead;
+    if (!(await sees())) await goUntil(alice, 'Alice', WAY_TO_MARAUDER, sees);
+    const [hero, marauder] = [await heroOf(alice, 'Alice'), await enemyOf(alice, MARAUDER)];
+    if (!hero.dead && !marauder.dead) {
+      await headFor(alice, hero, marauder);
+      if (Math.hypot(marauder.x - hero.x, marauder.y - hero.y) < STRIKE_FROM_PX) await strike(alice, MARAUDER);
+    }
+    return marauder.dead;
+  }, { intervals: [30], timeout: 90_000 }).toBe(true);
+  await letGo(alice);
+  await expectShown([alice], 'Alice', 'Marauder', 'Kills: 1');
+  expect((await heroOf(alice, 'Alice')).kills).toBe(1);
+});

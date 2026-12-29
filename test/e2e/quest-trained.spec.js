@@ -1,11 +1,13 @@
 import { createGame, expect, joinAsSpectator, test } from './game.js';
-import { createQuest, heldObjects, heroOf, QUEST_MAP, strike, walkTo } from './quest.js';
+import {
+  createQuest, headFor, heldObjects, heroOf, letGo, noteEnemies, QUEST_MAP, strike, STRIKE_FROM_PX, walkTo,
+} from './quest.js';
 
 // The enemies of the quest under the control of the Bot Service, which plays them with the shipped model.
 // How it plays is up to the model, and changes with it. So nothing here depends on what an enemy does:
 // only on who controls it, and on that it can be fought
 
-// One screen with one enemy of each kind, all of which see the start
+// One screen with one enemy of each kind that a model can play, all of which see the start
 const ARENA_MAP = 'arena';
 
 const VALE_ENEMIES = 15;
@@ -15,35 +17,6 @@ const VALE_SEEN_FROM_Y = 525;
 const VALE_SEERS = ['enemy-12-37', 'enemy-24-28', 'enemy-5-28'];
 // And this one is near, but does not
 const VALE_BLIND = 'enemy-30-9';
-
-// From how near a hero strikes: its reach of 34 px past its own edge, and it is 14 px wide to each side.
-// It stands still in a blow, so one that strikes from further away never gets there
-const STRIKE_FROM_PX = 48;
-
-const DIRECTION_KEYS = ['w', 'a', 's', 'd'];
-
-// Notes in the page, each frame from now on, which enemies it has seen under control. Returns a function
-// that reads their IDs
-async function noteControlled(page) {
-  await page.evaluate(() => {
-    window.controlledEnemies = new Set();
-    const look = () => {
-      for (const { serverState } of Object.values(window.gameInstance?.gameStateManager.gameObjects ?? {})) {
-        if (serverState.ctl) window.controlledEnemies.add(serverState.id);
-      }
-      requestAnimationFrame(look);
-    };
-    look();
-  });
-  return () => page.evaluate(() => [...window.controlledEnemies]);
-}
-
-// Holds the keys that lead the hero to a place, and no other direction
-async function headFor(page, hero, place) {
-  const [x, y] = [place.x - hero.x, place.y - hero.y];
-  const wanted = { w: y < -10, a: x < -10, s: y > 10, d: x > 10 };
-  for (const key of DIRECTION_KEYS) await page.keyboard[wanted[key] ? 'down' : 'up'](key);
-}
 
 // Goes after the nearest living enemy and strikes at it, also after deaths of its own, until the hero has
 // a kill. An enemy keeps its wounds while the hero is dead, so this ends however the enemies fight
@@ -59,7 +32,7 @@ async function fightUntilKill(page, name) {
     }
     return 0;
   }, { intervals: [50], timeout: 90_000 }).toBeGreaterThan(0);
-  for (const key of DIRECTION_KEYS) await page.keyboard.up(key);
+  await letGo(page);
 }
 
 test('AC1.1: a player meets an enemy that a trained model controls, and kills one', async ({ newPlayerPage }) => {
@@ -70,7 +43,7 @@ test('AC1.1: a player meets an enemy that a trained model controls, and kills on
     if (request.method() === 'POST' && request.url().endsWith('/api/createGame')) createdAt = Date.now();
   });
   await createGame(alice, 'Alice', ARENA_MAP);
-  const controlled = await noteControlled(alice);
+  const controlled = await noteEnemies(alice, 'ctl');
 
   // Towards the skeleton, which sees her all the way
   await alice.keyboard.down('d');
@@ -90,7 +63,7 @@ test('AC1.2: no enemy of a game with scripted enemies is ever controlled', async
   const alice = await newPlayerPage();
   const createdAt = Date.now();
   await createQuest(alice, 'Alice', ARENA_MAP);
-  const controlled = await noteControlled(alice);
+  const controlled = await noteEnemies(alice, 'ctl');
   await fightUntilKill(alice, 'Alice');
   // As long as a controller may take to come to a room that wants one
   await expect.poll(() => Date.now() - createdAt, { timeout: 20_000 }).toBeGreaterThan(15_000);

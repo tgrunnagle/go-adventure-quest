@@ -134,6 +134,128 @@ func TestQuest_TrainingStep_ControlsEnemy(t *testing.T) {
 	}
 }
 
+// AC1.2 of the marauder: a training step cannot name one, and what an enemy controller sends for one does
+// nothing, while the skeleton of the same message does what it is told.
+func TestScriptOnlyEnemy_NotControlled(t *testing.T) {
+	t.Parallel()
+	st := newControlTest(t, withoutEnemyControl(), WithTrainingStepAPI(true))
+	s := st.server
+	idsOf := func(room *GameRoom, kind string) []string {
+		var ids []string
+		for _, state := range enemyStates(room) {
+			if state[quest.StateKind] == kind {
+				ids = append(ids, state["id"].(string))
+			}
+		}
+		return ids
+	}
+
+	rr := doJSON(t, s.HandleCreateGame, http.MethodPost, "/api/createGame", CreateGameHTTPRequest{
+		PlayerName: "player", RoomName: "room", MapType: string(quest.MapRuins), TrainingMode: true, Stepped: true,
+	}, nil)
+	var created CreateGameHTTPResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &created); err != nil || !created.Success {
+		t.Fatalf("create a stepped room: %d %s", rr.Code, rr.Body.String())
+	}
+	stepped := mustRoom(t, s, created.RoomID)
+	stepError := func(actorID string) string {
+		rr := doJSON(t, s.HandleTrainingStep, http.MethodPost, "/api/training/step", TrainingStepRequest{
+			TicksPerStep: 1, Rooms: []TrainingStepRoomRequest{{RoomID: stepped.ID, PlayerToken: created.PlayerToken,
+				Actions: map[string][]types.Action{actorID: {{Type: "key", Key: "D", IsDown: true}}}}},
+		}, nil)
+		var response TrainingStepResponse
+		if err := json.Unmarshal(rr.Body.Bytes(), &response); err != nil || len(response.Rooms) != 1 {
+			t.Fatalf("step: %d %s", rr.Code, rr.Body.String())
+		}
+		return response.Rooms[0].Error
+	}
+	marauders, skeletons := idsOf(stepped, "marauder"), idsOf(stepped, "skeleton")
+	if len(marauders) != 2 || len(skeletons) != 1 {
+		t.Fatalf("the room has the marauders %v and the skeletons %v", marauders, skeletons)
+	}
+	unknown := stepError("nobody")
+	if got := stepError(marauders[0]); unknown == "" || got != strings.ReplaceAll(unknown, "nobody", marauders[0]) {
+		t.Errorf("a step that names a marauder: %q, want %q as for an unknown actor", got, unknown)
+	}
+	if got := stepError(skeletons[0]); got != "" {
+		t.Errorf("a step that names the skeleton: %q", got)
+	}
+
+	// Two rooms with the same game, of which one has a controller. One hero walks to the skeleton and another
+	// one to a marauder
+	type ruins struct {
+		room   *GameRoom
+		clock  *simclock.ManualClock
+		heroes [2]string
+	}
+	newRuins := func() ruins {
+		clock := simclock.NewManualClock()
+		room, first, err := NewGameWithPlayerAndTrainingConfig(quest.Quest{}, "room", "ann", quest.MapRuins, nil, nil, WithClock(clock))
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.roomManager.AddGameRoom(room)
+		second, err := AddPlayerToGame(room, "ben", room.Password, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ruins{room, clock, [2]string{first.ID, second.ID}}
+	}
+	tick := func(r ruins) {
+		r.clock.Advance(DefaultTickInterval)
+		applyEvent(r.room, game_objects.NewGameEvent(r.room.ID, game_objects.EventGameTick, nil, 1, nil))
+	}
+	walk := func(r ruins, hero int, key, axis string, until float64) {
+		for _, isDown := range []bool{true, false} {
+			event, err := r.room.rules.ParseAction(r.heroes[hero], types.Action{Type: "key", Key: key, IsDown: isDown})
+			if err != nil {
+				t.Fatal(err)
+			}
+			applyEvent(r.room, event)
+			for i := 0; isDown; i++ {
+				at := r.room.GetAllGameObjectStates()[r.heroes[hero]][axis].(float64)
+				if (key == "D" || key == "S") == (at >= until) {
+					break
+				}
+				if i > 500 {
+					t.Fatalf("hero %d does not get to %s = %v", hero, axis, until)
+				}
+				tick(r)
+			}
+		}
+	}
+	controlled, untouched := newRuins(), newRuins()
+	for _, r := range []ruins{controlled, untouched} {
+		walk(r, 0, "A", "x", 50)
+		walk(r, 1, "S", "y", 550)
+		walk(r, 0, "W", "y", 260)
+		walk(r, 1, "D", "x", 460)
+	}
+	room := controlled.room
+	controller := st.connectController(room, issueControlToken(s, room))
+	marauder := marauders[slices.IndexFunc(marauders, func(id string) bool { return room.GetAllGameObjectStates()[id][quest.StateEngaged] == true })]
+	skeleton := skeletons[0]
+	x := room.GetAllGameObjectStates()[skeleton]["x"].(float64)
+	inputs := []map[string]any{{"type": "key", "key": "D", "isDown": true}, {"type": "direction", "direction": 1.0}, {"type": "key", "key": "SPACE", "isDown": true}}
+	for i := range 100 {
+		controller.actorsHandled(s, room, map[string]any{marauder: inputs, skeleton: inputs[:2]})
+		tick(controlled)
+		tick(untouched)
+		states, want := room.GetAllGameObjectStates(), untouched.room.GetAllGameObjectStates()
+		if states[marauder][quest.StateEngaged] != true || states[marauder][quest.StateControlled] != false {
+			t.Fatalf("after tick %d the marauder is %v, want it engaged and not controlled", i, states[marauder])
+		}
+		for _, id := range marauders {
+			if !reflect.DeepEqual(states[id], want[id]) {
+				t.Fatalf("after tick %d %s is %v, want %v as without inputs", i, id, states[id], want[id])
+			}
+		}
+	}
+	if state := room.GetAllGameObjectStates()[skeleton]; state[quest.StateControlled] != true || state["dir"] != 1.0 || state["x"].(float64) < x+100 {
+		t.Errorf("the skeleton is %v, want it to walk right from %v and look to 1 as its inputs say", state, x)
+	}
+}
+
 // itemTest is a player that is connected to a room of the quest with a bow, bowID, near its hero.
 type itemTest struct {
 	t      *testing.T

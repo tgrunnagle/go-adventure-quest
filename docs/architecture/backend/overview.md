@@ -108,7 +108,9 @@ backend/
     │   ├── constants.go              # State keys, events
     │   ├── actor.go                  # Heroes and enemies, their inputs and attacks; checkpoints
     │   ├── bolt.go                   # What archers and bows shoot
-    │   ├── brain.go                  # The script of an enemy
+    │   ├── brain.go                  # The script of an enemy that inputs can control
+    │   ├── raid.go                   # The script of a script-only enemy with a sweep
+    │   ├── paths.go                  # The ways of script-only enemies around walls
     │   ├── weapons.go, items.json    # The weapons of heroes and their attack sets
     │   ├── item.go                   # Items on the ground and held, the actions with them
     │   └── rules.go                  # The rules of a room: the tick, blows, death, reset, views
@@ -127,7 +129,7 @@ backend/
 | New game object type | Implement `GameObject` interface, add to `game/` or `quest/`, or to `engine/game_objects/` if any game can use it. One that a map places goes in `buildMap()` in `engine/game_maps/map_maker.go`, with a character of the layout, and in `Catalog.ViewLayout()` if the map preview should show it |
 | New rule of a room, or new action, statistic or room state | See [The seam between the engine and the game](ruleset.md) |
 | New state key of a player | Add it to `game/constants.go`, or for an actor of the quest to `quest/constants.go` and `Actor.publish()` |
-| New kind of enemy | Add it to `quest/kinds.json`, its cell to a layout, and its look to `ActorGameObject.js` (see [The quest](quest.md#actors)). A new way to attack is a `Mechanic` in `quest/kinds.go`, with its part in `strike()` in `quest/rules.go` and `canHit()` in `quest/brain.go` |
+| New kind of enemy | Add it to `quest/kinds.json`, its cell to a layout, and its look to `ActorGameObject.js` (see [The quest](quest.md#actors)). A new way to attack is a `Mechanic` in `quest/kinds.go`, with its part in `strike()` in `quest/rules.go` and `canHit()` in `quest/brain.go`. A script-only kind needs a script for its mechanic in `scripts` there |
 | New weapon of the quest | Add it to `quest/items.json` and its copy in bot2, its cell to a layout, and its look to `Weapons.js` (see [Items](items.md#weapons-and-attack-sets)) |
 | New HTTP endpoint | Add handler in `http_handlers.go`, register it in `RegisterRoutes()` in `routes.go`, or for a path under `/api/rooms/{id}/` in `routeRoomRequest()` there. If it makes something without a login, count it towards a [client limit](siem-and-limits.md#client-limits) after its validation, as `HandleCreateGame` does |
 | New WebSocket message | Add type to `types/api_types.go`, handler in `message_handlers.go`, and a `case` for it in the `switch msg.Type` of `handleConnection()` in `server.go` |

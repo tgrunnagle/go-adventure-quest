@@ -237,7 +237,7 @@ these: see [Champion gate](champion-gate.md).
 A model or checkpoint of the [quest](quest-training.md) plays an enemy, not a player: `--opponent` names
 its party, `scripted_hero` or `stationary`, and `--num-opponents` is refused. Its rooms are on the arena
 unless `--config` names a map. A registry model plays the kinds of enemies that its metadata names, a
-checkpoint those of `--config`, else every kind. `--config` must be of the model's game.
+checkpoint those of `--config`, else every kind that can learn. `--config` must be of the model's game.
 
 What an evaluation counts depends on the game. For the quest it is `EnemyPlayCounts`: the reward, the
 heroes killed, the deaths and the damage per episode. An episode is won when the party is dead and lost when
