@@ -75,19 +75,21 @@ test('AC1.4: a player strikes until its stamina is gone, and sees the bar fall, 
 });
 
 // Notes in the page, each frame from now on, each blow of the enemy: whether the hero was in a roll as it fell,
-// and its health and place then. window.windupStartMs is when the wind-up that runs began, or null
+// its health before and after it, and its place. window.windupStartMs is when the wind-up that runs began, or null
 async function noteBlows(page, id, name) {
   await page.evaluate(([id, name]) => {
     window.notedBlows = [];
     window.windupStartMs = null;
-    let last = '';
+    let [last, before] = ['', null];
     const look = () => {
       const states = Object.values(window.gameInstance.gameStateManager.gameObjects).map(({ serverState }) => serverState);
       const swing = states.find(state => state.id === id)?.sw ?? '';
       const hero = states.find(state => state.name === name);
-      if (swing === 'recovery' && last === 'windup') window.notedBlows.push({ act: hero.act, h: hero.h, x: hero.x, y: hero.y });
+      if (swing === 'recovery' && last === 'windup') {
+        window.notedBlows.push({ act: hero.act, before, h: hero.h, x: hero.x, y: hero.y });
+      }
       if (swing !== last) window.windupStartMs = swing === 'windup' ? performance.now() : null;
-      last = swing;
+      [last, before] = [swing, hero.h];
       requestAnimationFrame(look);
     };
     look();
@@ -110,10 +112,11 @@ test('AC2.1: with its back to a wall, a hero that rolls under the club takes no 
   await aimBy(alice, 'Alice', 100, 0);
   const [blows, bobsBlows] = [await noteBlows(alice, ENEMY, 'Alice'), await noteBlows(bob, ENEMY, 'Alice')];
 
-  // Here the club reaches her while she stands
+  // Here the club reaches her while she stands. It may have done so before, on her way
   await expect.poll(async () => (await blows()).length, { timeout: 15_000 }).toBeGreaterThan(0);
   const [first] = await blows();
-  expect(first).toMatchObject({ act: '', h: 80 });
+  expect(first.act).toBe('');
+  expect(first.before - first.h).toBe(20);
 
   // She rolls while the club is up, against the wall, so she stays within its reach. A page that is slow presses
   // too late or too early, which costs her health: she has enough for three attempts
