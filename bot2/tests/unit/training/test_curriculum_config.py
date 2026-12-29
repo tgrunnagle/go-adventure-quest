@@ -1,5 +1,6 @@
 """Unit tests for the curriculum file and the checks on it (issue #309)."""
 
+import json
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -207,3 +208,19 @@ class TestCurriculumConfig:
         check_init_model(base, str(registry))
         with pytest.raises(CurriculumConfigError, match="ppo_gen_001"):
             check_init_model(replace(base, init_model_id="ppo_gen_001"), str(registry))
+
+    def test_init_model_of_the_removed_game_is_refused(self, tmp_path: Path) -> None:
+        """AC2.4 of #27: the error names the game, and does not say that the registry
+        lacks the model."""
+        registry = ModelRegistry(tmp_path / "registry")
+        model_id = add_sb3_model(registry)
+        file = registry.registry_path / "models" / model_id / "metadata.json"
+        entry = json.loads(file.read_text())
+        file.write_text(json.dumps(entry | {"game": "archery"}))
+        with pytest.raises(CurriculumConfigError) as error:
+            check_init_model(
+                base_config(init_model_id=model_id), str(registry.registry_path)
+            )
+        assert "init_model_id" in str(error.value)
+        assert "game: archery has been removed" in str(error.value)
+        assert "--registry" not in str(error.value)

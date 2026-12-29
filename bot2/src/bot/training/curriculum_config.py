@@ -23,7 +23,12 @@ from bot.gym.opponents import (
 )
 from bot.training.orchestrator_config import OrchestratorConfig
 from bot.training.policy_rollout import wilson_interval
-from bot.training.registry import ModelRegistry, StorageBackend, check_model_game
+from bot.training.registry import (
+    ModelNotFoundError,
+    ModelRegistry,
+    StorageBackend,
+    check_model_game,
+)
 
 
 class CurriculumConfigError(ValueError):
@@ -191,20 +196,20 @@ def check_init_model(base: OrchestratorConfig, registry_path: str | None) -> Non
 
     Raises:
         CurriculumConfigError: If that registry does not hold the model, or it is of
-            another game
+            another game, one that was removed included
     """
     if base.init_model_id is None:
         return
     # Opening a registry creates it, so look whether there is one first.
     if registry_path and StorageBackend.holds_registry(registry_path):
-        models = ModelRegistry(registry_path).list_models()
-        for model in models:
-            if model.model_id == base.init_model_id:
-                try:
-                    check_model_game(f"model '{model.model_id}'", model.game, base.game)
-                except ValueError as e:
-                    raise CurriculumConfigError(f"config: init_model_id: {e}") from e
-                return
+        try:
+            model = ModelRegistry(registry_path).get_metadata(base.init_model_id)
+            check_model_game(f"model '{model.model_id}'", model.game, base.game)
+            return
+        except ModelNotFoundError:
+            pass
+        except ValueError as e:
+            raise CurriculumConfigError(f"config: init_model_id: {e}") from e
     where = registry_path or "the curriculum's own registry, which starts empty"
     raise CurriculumConfigError(
         f"config: init_model_id: model '{base.init_model_id}' is not in {where}; "
