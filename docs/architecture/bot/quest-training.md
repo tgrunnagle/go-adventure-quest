@@ -114,8 +114,9 @@ A `ScriptedHero` walks to the nearest living enemy, around a wall if one is in t
 It steps aside from a wind-up that would hit it: out of the reach of a sweep, and to the side of the way of a
 bolt or a charge. Each episode draws how well it does that (`HeroSettings`: the share of wind-ups it dodges,
 its reaction time, and how near it goes before it strikes), from a generator seeded with the seed, the seat,
-the env and the episode. Against three scripted enemies the party wins more than four fights of five.
+the env and the episode. Against three scripted enemies the party wins about four fights of five.
 Its heroes pay [stamina](../backend/defence.md#stamina) for their blows as players do, and never roll.
+If a blow does not begin for want of stamina, a hero lets go of its walking keys and stands until it does.
 
 The heroes decide every server step, and the learner every `decision_steps` steps.
 

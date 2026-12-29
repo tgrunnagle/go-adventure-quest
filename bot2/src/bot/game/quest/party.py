@@ -74,6 +74,8 @@ class ScriptedHero:
         self.settings = HeroSettings.draw(rng)
         self._rng = rng
         self._held = ""
+        # Whether its last decision was a strike
+        self._struck = False
         self._target: str | None = None
         # The side it walks around a wall on, while one is in its way
         self._side = 0
@@ -83,6 +85,7 @@ class ScriptedHero:
     def decide(self, state: QuestState, now_ms: float) -> list[dict[str, Any]]:
         """The hero's inputs for a step, as actions of the training step API."""
         me = state.heroes[self.hero_id]
+        struck, self._struck = self._struck, False
         self._watch(state, now_ms)
         if me.dead or me.swing:
             return []
@@ -97,7 +100,11 @@ class ScriptedHero:
             state.walls.is_free(me.x, me.y, target.x, target.y)
         ):
             direction = math.atan2(target.y - me.y, target.x - me.x)
-            return [look_event(direction), key_event("SPACE", True)]
+            # A blow stops it by itself. If the last one did not begin, for want of
+            # stamina, it lets go of its keys so as not to walk on into its target
+            stand = self._walk(0) if struck else []
+            self._struck = True
+            return [*stand, look_event(direction), key_event("SPACE", True)]
         return self._walk(self._way_to(me, state, target))
 
     def _watch(self, state: QuestState, now_ms: float) -> None:
