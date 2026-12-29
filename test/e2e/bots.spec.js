@@ -1,6 +1,6 @@
 import {
-  addButton, botsSection, createGame, dashCooldownOf, difficultyChoice, expect, expectInGame, expectListed, expectPlayerMoves,
-  joinAsSpectator, removeButton, startTwoPlayerGame, test,
+  addButton, botsSection, createGame, difficultyChoice, expect, expectInGame, expectListed, expectPlayerMoves, expectStrikes,
+  heroOf, joinAsSpectator, removeButton, startTwoPlayerGame, test,
 } from './game.js';
 
 // No game has bot players for now, so the answers about a room's bots are staged here. The rest, as who
@@ -90,7 +90,7 @@ test('the game master adds a bot of a picked difficulty, sees it in the list, an
   ]);
 });
 
-test('after a click on Add bot, Space dashes and adds no second bot', async ({ newPlayerPage }) => {
+test('after a click on Add bot, Space strikes and adds no second bot', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
   const staged = new StagedBots();
   await staged.serve(alice);
@@ -100,11 +100,10 @@ test('after a click on Add bot, Space dashes and adds no second bot', async ({ n
   await expect(addButton(alice)).not.toBeFocused();
   expect(staged.requests).toHaveLength(1);
 
-  const before = await dashCooldownOf(alice, 'Alice');
-  await alice.keyboard.press('Space');
-  await expect.poll(() => dashCooldownOf(alice, 'Alice')).toBeGreaterThan(before);
+  await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
+  await expectStrikes(alice, 'Alice', () => alice.keyboard.press('Space'));
 
-  // The dash came from the server after the key was released, so a second add would have been sent by now
+  // The strike came from the server after the key was released, so a second add would have been sent by now
   expect(staged.requests).toHaveLength(1);
   await expectListed(alice, ['Bot 1 (M)']);
 });
@@ -112,11 +111,7 @@ test('after a click on Add bot, Space dashes and adds no second bot', async ({ n
 test('the bots after a reload, for the other player and a spectator, and for the next game master', async ({ newPlayerPage }) => {
   // AC1.3 of #490 too: the others see the difficulty mark in the list, and no choice
   test.setTimeout(90_000);
-  const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
-  const room = {
-    code: await alice.locator('p', { hasText: 'Room Code:' }).locator('strong').innerText(),
-    password: await alice.locator('p', { hasText: 'Password:' }).locator('strong').innerText(),
-  };
+  const { alice, bob, room } = await startTwoPlayerGame(newPlayerPage);
   const carol = await joinAsSpectator(newPlayerPage, 'Carol', room);
   // The pages have heard from the server that there are no bots, and ask again after a reload only
   const staged = new StagedBots();

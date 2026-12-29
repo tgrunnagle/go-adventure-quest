@@ -24,7 +24,10 @@ type MapMetadata struct {
 	// ScreenSize is the part of the map that a client shows at once, for a map larger than the
 	// screen. Without it a client shows the whole map
 	ScreenSize *ViewSize `json:"screen_size"`
-	MapType    MapType   `json:"-"` // The name of the file, not read from it
+	// Order is the place of the map in the list of its game: a smaller one comes first, and maps of the
+	// same order go by name. Clients offer the first map unless the player chooses another
+	Order   int     `json:"order"`
+	MapType MapType `json:"-"` // The name of the file, not read from it
 }
 
 // SizePx returns the size of the map in pixels.

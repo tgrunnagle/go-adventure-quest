@@ -26,15 +26,26 @@ The results, curves and models of the comparison of policy networks are in
 [`bot2/reference/network_comparison/`](https://github.com/tgrunnagle/go-towerfall/tree/50edde36d97ecda82a6db9d54507aa70289abe65/bot2/reference/network_comparison)
 of the source.
 
-## The archery in bot2
+## The removed game
 
-bot2 trained and ran bots for the archery until they were removed. The archery itself is still in the server
-and the client. The last commit that has them in bot2 is
+go-towerfall is an archery game seen from the side. This repository played it beside the quest until it was
+removed, first from bot2 and then from the server and the client.
+
+The last commit that has it in the server and the client is
+[`9a4ddac`](https://github.com/tgrunnagle/go-adventure-quest/tree/9a4ddacc52ed3fa12ee6ceaff8d2e5454288b0bc).
+What was removed there:
+
+- the archery's rules, player, arrow and map (`backend/pkg/game/`), and its drawing, sounds and sprites
+- what only the archery used of the engine: teams in stepped rooms, the wrap around the edges of a map, blocks
+  that are solid beyond the edges, and several games in one server
+- the setting `DEV_MODE`, which showed where the archery's blocks stopped players
+
+The last commit that has it in bot2 is
 [`8eb24ee`](https://github.com/tgrunnagle/go-adventure-quest/tree/8eb24ee50722417db00ccb50862775d9baa4b1ba/bot2).
-What was removed:
+What was removed there:
 
 - the archery's adapter, controls, observation, reward, termination, state models and match formats
-- teams in bot2's stepped rooms (the server still has them)
+- teams in bot2's stepped rooms
 - the rule-based bot, its settings in the difficulty map, and its imitation
 - the lineup trainer and the slot network
 - the champion pipeline, the champion gate, the balance evaluation and the hiding test, with their commands

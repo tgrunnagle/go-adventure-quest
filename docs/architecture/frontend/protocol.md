@@ -41,8 +41,7 @@ takes the connection to the pod that holds the room (see
   the player exits. At most one attempt is under way. The server keeps the player in the room
   meanwhile.
 - **After a successful rejoin** the error on the page goes away. The server starts a rejoined player
-  with no key held, so `resendMoveKeys()` sends a key-down for the walk keys that are still held. A
-  shot drawn before the drop has to be drawn again.
+  with no key held, so `resendMoveKeys()` sends a key-down for the walk keys that are still held.
 - **A refused rejoin**, such as "Room not found" after a server restart, shows the server's error.
   The client closes the connection and does not try again.
 - **Late events:** a message or event of a connection that is no longer the current one is ignored.
@@ -55,10 +54,10 @@ takes the connection to the pod that holds the room (see
 |------|---------|----------|
 | `RejoinGame` | `{roomId, playerId, playerToken}` | GameModule.js `rejoinGame()` |
 | `Key` | `{key: "W"/"A"/"S"/"D"/"SPACE", isDown: bool}` | GameModule.js `pressKey()`, `releaseKey()`, `resendMoveKeys()` |
-| `Click` | `{x, y, isDown, button}` (0=left, 2=right) | GameModule.js `sendClick()` |
-| `ClientState` | `{dir}` (aim in radians), while the server's aim for the living player differs, at most every 50 ms, or at once before a Space press (see [Aim](engine.md#aim-aimjs)) | GameModule.js `sendDirection()` |
+| `Click` | `{x, y, isDown: true, button: 0}`, a place of the map to attack towards, for a left click or RT of a controller. The release sends nothing | GameModule.js `attack()` |
+| `ClientState` | `{dir}` (aim in radians), while the server's aim for the living player differs, at most every 50 ms, or at once before an attack with Space, X or LB (see [Aim](engine.md#aim-aimjs)) | GameModule.js `sendDirection()` |
 | `SetSpectator` | `{isSpectator}`, the other role, when the Spectate or Play button is clicked (see [GameWrapper](react-app.md#gamewrapper-componentsgamewrapperjs)) | GameModule.js `switchRole()` |
-| `Action` | `{type: "pickup"}`, or `{type: "equip"/"drop", target}` with the ID of an item, in the quest (see [Items](engine.md#gamemodule-gamemodulejs)) | GameModule.js `sendItemAction()` |
+| `Action` | `{type: "pickup"}`, or `{type: "equip"/"drop", target}` with the ID of an item (see [Items](engine.md#gamemodule-gamemodulejs)) | GameModule.js `sendItemAction()` |
 | `ExitGame` | `{}` | GameModule.js `exitGame()` |
 
 **Server -> Client:**
@@ -66,7 +65,7 @@ takes the connection to the pod that holds the room (see
 | Type | Purpose |
 |------|---------|
 | `RejoinGameResponse` | Auth confirmation, room and player info, the game, the size of the map, and the theme (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)); payload in [WebSocket protocol](../backend/websocket.md#websocket-protocol) |
-| `GameState` | Object states + events + training info, numbered by `seq` (see [Order of updates](#order-of-updates)). A full update also carries `mapTheme` (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)). Also carries `simTimeMs`, which times the calls of the kill feed (see [Kill feed](effects.md#kill-feed-killfeedjs)) |
+| `GameState` | Object states + events + training info, numbered by `seq` (see [Order of updates](#order-of-updates)). A full update also carries `mapTheme` (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)). Also carries `simTimeMs`, which the client does not use |
 | `Spectators` | `{seq, spectators}`, the names of the room's spectators and the number of this list ([WebSocket protocol](../backend/websocket.md#websocket-protocol)) |
 | `ExitGameResponse` | Exit confirmation |
 | `ErrorMessage` | `{message}`, such as "Room not found", which the page shows through `onError` until a successful rejoin clears it (`handleErrorMessage()`; see [WebSocket protocol](../backend/websocket.md#websocket-protocol)) |
@@ -94,7 +93,7 @@ read the states. `GameStateManager` never goes back to an older state:
 - `settings` follows the newest full update; an older one is ignored. A full update without it, as
   in a training room, sets it to null.
 - A successful `RejoinGameResponse` and `reset()` start over (`startUpdateOrder()`), since another
-  room counts from 1 again. They also drop the settings and the kill calls. The server sends no
+  room counts from 1 again. They also drop the settings. The server sends no
   update of the room before after that response.
 - A message without `seq` always applies.
 

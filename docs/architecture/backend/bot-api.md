@@ -13,8 +13,8 @@
 
 ## Bot players
 
-**No game has bot players for now.** A game says whether the Bot Service has models that play it as players
-(`Game.BotPlayers()`, see [the seam](ruleset.md)), and both the archery and the quest say no: in their rooms,
+**The quest has no bot players for now.** A game says whether the Bot Service has models that play it as players
+(`Game.BotPlayers()`, see [the seam](ruleset.md)), and the quest says no: in its rooms,
 listing and adding bots get 409 with an error that the game has no bot players, before any request to the Bot
 Service, and the game page hides its [bots panel](../frontend/react-app.md#botspanel-componentsbotspaneljs).
 The enemies of the quest are no bot players: the Bot Service
@@ -105,9 +105,10 @@ For ML bot integration via HTTP POST to `/api/rooms/{id}/players/{pid}/action`:
 }
 ```
 
-A `key` is `W` (jump), `A` (left), `S` (fast-fall), `D` (right) or `SPACE` (dash), in any case; any
-other is rejected with 400. [Player](game-objects.md#player) says what each does. A `click` has
-`button` 0 (left) or 2 (right). A `direction` is the aim in radians, as `direction`; the WebSocket's
+A `key` is `W` (up), `A` (left), `S` (down), `D` (right) or `SPACE` (attack), in any case; any
+other is rejected with 400. A `click` has `button` 0 (left) and attacks towards its place; another button is
+rejected too. [Actors](quest.md#actors) says what each does, and `pickup`, `equip` and `drop` are the
+[actions with items](items.md#actions). A `direction` is the aim in radians, as `direction`; the WebSocket's
 `ClientState` names the same value `dir` (see [WebSocket protocol](websocket.md#websocket-protocol)).
 
 The token is the player's, from `X-Player-Token` or `Authorization: Bearer`. A success answers
@@ -123,7 +124,7 @@ The token is the player's, from `X-Player-Token` or `Authorization: Bearer`. A s
 | A token that is not the player's | 401 "Invalid player token", a denied access (`invalid_token`); the other endpoints answer 403 |
 | A stepped room | 409 |
 | A body over 1 MiB or no JSON | 400 "Invalid request format" |
-| An action of an unknown `type`, or an invalid `key` | 400 |
+| An action of an unknown `type`, or an invalid `key` or `click` | 400 |
 
 The actions are applied one by one, in order. On an invalid action the ones before it in the list
 have already been applied when the 400 is sent. The [training step](training-step.md#training-step-api)

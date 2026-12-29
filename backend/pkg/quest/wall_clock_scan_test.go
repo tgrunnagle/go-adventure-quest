@@ -1,26 +1,26 @@
-package game
+package quest
 
 import (
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 )
 
 // TestGameObjects_NoDirectWallClockUse keeps simulation code on the room's sim
-// clock: no file in this package or of the engine's objects may read the wall clock directly, and non-test
-// files may not wait on or schedule by real time either.
+// clock: no file of this package or of the engine's objects may read the wall clock directly, nor wait on
+// or schedule by real time. Tests may: one measures how long searches take.
 func TestGameObjects_NoDirectWallClockUse(t *testing.T) {
 	t.Parallel()
 
-	// Forbidden in every file, tests included: these read the wall clock.
-	forbiddenEverywhere := map[string]bool{"Now": true, "Since": true, "Until": true, "AfterFunc": true}
-	// Also forbidden in non-test files: these wait on or schedule by real time.
-	// Tests may still sleep, to show that real time alone changes nothing.
-	forbiddenInCode := map[string]bool{"Sleep": true, "After": true, "Tick": true, "NewTimer": true, "NewTicker": true}
+	forbidden := map[string]bool{
+		"Now": true, "Since": true, "Until": true, "AfterFunc": true,
+		"Sleep": true, "After": true, "Tick": true, "NewTimer": true, "NewTicker": true,
+	}
 
 	var files []string
 	for _, dir := range []string{".", "../engine/game_objects"} {
@@ -28,6 +28,7 @@ func TestGameObjects_NoDirectWallClockUse(t *testing.T) {
 		if err != nil {
 			t.Fatalf("failed to list the files of %s: %v", dir, err)
 		}
+		found = slices.DeleteFunc(found, func(file string) bool { return strings.HasSuffix(file, "_test.go") })
 		if len(found) == 0 {
 			t.Fatalf("found no Go files to scan in %s", dir)
 		}
@@ -40,8 +41,6 @@ func TestGameObjects_NoDirectWallClockUse(t *testing.T) {
 		if err != nil {
 			t.Fatalf("failed to parse %s: %v", file, err)
 		}
-
-		isTest := strings.HasSuffix(file, "_test.go")
 
 		// Find the name the file imports the time package under, if any.
 		timeName := ""
@@ -74,7 +73,7 @@ func TestGameObjects_NoDirectWallClockUse(t *testing.T) {
 				return true
 			}
 			name := selector.Sel.Name
-			if forbiddenEverywhere[name] || (!isTest && forbiddenInCode[name]) {
+			if forbidden[name] {
 				t.Errorf("%s: references time.%s; use the room's sim clock instead", fset.Position(selector.Pos()), name)
 			}
 			return true

@@ -35,19 +35,18 @@ function cellNumber(column, row) {
 }
 
 // The tiles of a theme that show blocks, as {column, row, frame}, given the cells
-// of every block: one per cell, and decorations in some of the free cells above
-// and below them
+// of every block: one per cell, plants in some of the free cells above them, and
+// a shadow in the free cells below them
 export function tileCells(cells, theme) {
     const key = (column, row) => `${column},${row}`;
     const filled = new Set(cells.map(([column, row]) => key(column, row)));
-    const isTopDown = Boolean(ROOM_THEMES[theme]?.isTopDown);
     const tiles = [];
     const decorations = [];
     cells.forEach(([column, row]) => {
         const number = cellNumber(column, row);
         const isCovered = filled.has(key(column, row - 1));
-        // The side of a block that shows: its top, or from above its front, with a shadow at its foot
-        if (filled.has(key(column, isTopDown ? row + 1 : row - 1))) {
+        const isFront = !filled.has(key(column, row + 1));
+        if (!isFront) {
             const fill = number < 82 ? 'Fill0' : number < 93 ? 'Fill1' : 'Fill2';
             tiles.push({ column, row, frame: theme + fill });
         } else {
@@ -56,19 +55,17 @@ export function tileCells(cells, theme) {
         if (!isCovered && number < 16) {
             decorations.push({ column, row: row - 1, frame: theme + (number < 8 ? 'Plant0' : 'Plant1') });
         }
-        if (!filled.has(key(column, row + 1)) && (isTopDown || number >= 80)) {
+        if (isFront) {
             decorations.push({ column, row: row + 1, frame: `${theme}Hang` });
         }
     });
     return [...decorations, ...tiles];
 }
 
-// Draws the loaded backdrop of a theme over a room: stretched to it, or for a theme seen from above
-// repeated at its own size
+// Draws the loaded backdrop of a theme over a room, repeated at its own size
 export function drawBackdrop(ctx, theme, width, height) {
     const image = sprites.images[backdropSheet(theme)];
-    const { isTopDown } = ROOM_THEMES[theme];
-    const [stepX, stepY] = isTopDown ? [Constants.GROUND_WIDTH_PX, Constants.GROUND_HEIGHT_PX] : [width, height];
+    const [stepX, stepY] = [Constants.GROUND_WIDTH_PX, Constants.GROUND_HEIGHT_PX];
     for (let y = 0; y < height; y += stepY) {
         for (let x = 0; x < width; x += stepX) ctx.drawImage(image, x, y, stepX, stepY);
     }

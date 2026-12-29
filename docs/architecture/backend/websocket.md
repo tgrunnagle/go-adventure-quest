@@ -47,8 +47,8 @@ An input that the game does not know, such as another key or type of `Action`, i
 | `RejoinGame` | `handleRejoinGame` | Reconnect to room, as `{roomId, playerId, playerToken}` |
 | `Key` | `handleAction` | Movement input, as `{key, isDown}`: `W`, `A`, `S`, `D` or `SPACE`, in any case |
 | `ClientState` | `handleAction` | Aim direction in radians, as `{dir}` (the Bot Action API calls it `direction`) |
-| `Click` | `handleAction` | Mouse input for shooting and catching, as `{x, y, isDown, button}`, `button` 0 for left and 2 for right |
-| `Action` | `handleAction` | Any input as the training step API has it (`types.Action`): `{type, ...}` with the fields of the type. The client sends the [actions with items](items.md#actions) of the quest this way: `{"type": "pickup"}`, `{"type": "equip", "target": "item-11-13"}`, `{"type": "drop", "target": "item-11-13"}` |
+| `Click` | `handleAction` | Attack towards a place of the map, as `{x, y, isDown, button}` with `button` 0 for left; another button is dropped |
+| `Action` | `handleAction` | Any input as the training step API has it (`types.Action`): `{type, ...}` with the fields of the type. The client sends the [actions with items](items.md#actions) this way: `{"type": "pickup"}`, `{"type": "equip", "target": "item-11-13"}`, `{"type": "drop", "target": "item-11-13"}` |
 | `SetSpectator` | `handleSetSpectator` | Make the sender a spectator or a player, as `{"isSpectator": true}` or `false`, on the same connection. Without a boolean `isSpectator`, for a role the sender has already, from a bot player and in a training or stepped room it changes nothing and gets no answer (see [Role switch](rooms.md#role-switch)) |
 | `ExitGame` | `handleExitGame` | Leave room, with the payload `{}` |
 | `ControlEnemies` | `handleControlEnemies` | The Bot Service takes control of the room's enemies, as `{roomId, controlToken}` (see [Control of enemies](enemy-control.md#messages)) |
@@ -67,7 +67,7 @@ An input that the game does not know, such as another key or type of `Action`, i
 **GameState:** a `GameState` message (`types.GameUpdate`) has `seq`, `simTimeMs`, `fullUpdate`,
 `objectStates`, a map from object ID to state in which `null` means the object was removed,
 `events`, a list of `{type, data}`, and `roomState`, the state of the game's rules, which is
-`{"totalKills": 3}` in the [quest](quest.md#state-keys-and-events) and in the archery (see [The archery's rules](ruleset.md#the-archerys-rules)). A
+`{"totalKills": 3}` in the [quest](quest.md#state-keys-and-events). A
 training room adds `trainingInfo`, as `{episode, elapsedTime, tickMultiplier}`, and `trainingComplete` once its end conditions are met (see [Training
 Mode](training-step.md#training-mode)). The other fields are below.
 
@@ -83,11 +83,10 @@ than the last full one it applied, and otherwise ignores `seq` (see
 [bot/bots-and-service.md](../bot/bots-and-service.md#game-client-client)).
 
 **Sim time:** every `GameState` message carries `simTimeMs`, the room's sim clock (see
-[Extrapolation](physics.md#extrapolation)) in milliseconds, read in the same hold of the simulation
-lock as its states. The response of `/api/rooms/{id}/state` carries it too. It is the time base of
-the `shts`, `shcd`, `dcd` and `ccd` values in player states, so a client that needs to know how long
-a shot has been held, or what is left of a cooldown, compares them with it and never with its own
-clock. Live bots do (see
+[Sim clock](physics.md#sim-clock)) in milliseconds, read in the same hold of the simulation
+lock as its states. The response of `/api/rooms/{id}/state` carries it too. A
+client that needs to know how much time passed in the game compares these and never uses its own clock.
+Live bots do (see
 [bot/bots-and-service.md](../bot/bots-and-service.md#bot-implementations-bots)).
 
 **Map theme:** every full update carries `mapTheme`, the theme of the map whose blocks it carries
@@ -101,7 +100,7 @@ comes into the box is sent with its whole state, and one that leaves it as `null
 gone. Events with a place (`x`, `y`) outside the box are left out, and an update with nothing for the
 player is not sent. The map's own objects go to everyone. Spectators, the [enemy
 controller](enemy-control.md), step results and
-`/api/rooms/{id}/state` have the whole map, and so do the players of the archery, which has no box.
+`/api/rooms/{id}/state` have the whole map.
 
 **Settings:** every full update of a room that is not a training room carries the room's
 [settings](game-master.md#settings), as `"settings": {"roomName": "Friday"}`. `roomName` is the

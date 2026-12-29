@@ -1,7 +1,6 @@
 import GameStateManager from './GameStateManager.js';
 import { Constants } from './Constants.js';
 import { shouldSendAim } from './Aim.js';
-import { rulesOf } from './Games.js';
 import { findPad, readPad } from './Gamepad.js';
 import { weaponsOf } from './Inventory.js';
 import { sprites } from './Sprites.js';
@@ -25,6 +24,9 @@ const defaultOptions = () => {
 // How long after a connection dropped the client tries to get it back
 const RECONNECT_DELAY_MS = 2000;
 
+// The keys that do something for as long as they are held
+const WALK_KEYS = ['W', 'A', 'S', 'D'];
+
 // What can hold a key down. The server holds one state per key, whichever device it is from
 const KEYBOARD = 'keyboard';
 const PAD = 'pad';
@@ -32,7 +34,7 @@ const PAD = 'pad';
 // The server's name for the key of a keyboard event, or null if the game does not use it
 const gameKey = (e) => {
   const key = e.key === ' ' ? 'SPACE' : e.key.toUpperCase();
-  return ['W', 'A', 'S', 'D', 'SPACE'].includes(key) ? key : null;
+  return [...WALK_KEYS, 'SPACE'].includes(key) ? key : null;
 }
 
 // Whether a key press goes to a field that takes text, where it is typed rather than played
@@ -44,7 +46,7 @@ const isLetterPress = (e, letter) => e.key.toUpperCase() === letter && !e.repeat
   && !e.target?.closest?.('input, select, textarea');
 
 // Whether a click is in a window over the page, such as those of settings and items, whose buttons may
-// lie over the room: it is the window's, not a shot or a catch
+// lie over the room: it is the window's, not an attack
 const isInDialog = (target) => Boolean(target?.closest?.('dialog'));
 
 class Game {
@@ -67,8 +69,6 @@ class Game {
     // Game state
     this.playerInfo = null;
     this.roomInfo = null;
-    // How the client plays the room's game (see Games.js)
-    this.rules = rulesOf();
     // Who may manage the room's bots, as { id, name, isYou }, or null when the room has none
     this.gameMaster = null;
     // Whether this person spectates, from the newest full update, or null before the first one
@@ -76,7 +76,7 @@ class Game {
     // The room's settings from the newest full update, or null without any, as in a training room
     this.settings = null;
     // What the player's hero has to fight with, as { weapons, canAct } (see weaponsOf in Inventory.js), or
-    // null without a hero and in a game without items. And whether its window is open
+    // null without a hero. And whether its window is open
     this.inventory = null;
     this.inventoryOpen = false;
     // The weapon that the player last asked for, as { id, atMs }: the server equips it after an attack
@@ -120,7 +120,6 @@ class Game {
     this.handleBlur = this.handleBlur.bind(this);
     this.handleCanvasMouseMove = this.handleCanvasMouseMove.bind(this);
     this.handleCanvasMouseDown = this.handleCanvasMouseDown.bind(this);
-    this.handleCanvasMouseUp = this.handleCanvasMouseUp.bind(this);
     this.animate = this.animate.bind(this);
     this.unlockSounds = this.unlockSounds.bind(this);
 
@@ -203,7 +202,6 @@ class Game {
     window.addEventListener('blur', this.handleBlur);
     document.addEventListener('mousemove', this.handleCanvasMouseMove);
     document.addEventListener('mousedown', this.handleCanvasMouseDown);
-    document.addEventListener('mouseup', this.handleCanvasMouseUp);
 
     this.playerInfo = { playerId, playerToken };
     this.roomInfo = { roomId };
@@ -231,7 +229,6 @@ class Game {
     window.removeEventListener('blur', this.handleBlur);
     document.removeEventListener('mousemove', this.handleCanvasMouseMove);
     document.removeEventListener('mousedown', this.handleCanvasMouseDown);
-    document.removeEventListener('mouseup', this.handleCanvasMouseUp);
 
     // Reset canvas
     if (this.canvas) this.canvas.style.cursor = '';
@@ -414,7 +411,6 @@ class Game {
 
     this.gameStateManager.setCurrentPlayerObjectId(payload.playerId);
     this.gameStateManager.blockLayer.setTheme(payload.mapTheme);
-    this.rules = rulesOf(payload.game);
     this.gameStateManager.setWorldSize(payload.mapSizeX ?? this.canvasSizeX, payload.mapSizeY ?? this.canvasSizeY);
 
     // After a dropped connection, the error is over and the server holds no key
@@ -428,7 +424,6 @@ class Game {
       this.options.onGameInfoChange({
         ...this.roomInfo,
         ...this.playerInfo,
-        game: payload.game,
       });
     }
   }
@@ -447,9 +442,9 @@ class Game {
     this.setInventory(this.readInventory());
   }
 
-  // The state of the hero of this player on the server, or null without one that can hold items
+  // The state of the hero of this player on the server, or null without one
   ownHero() {
-    if (!this.rules.hasItems || !this.gameStateManager.hasCurrentPlayer()) return null;
+    if (!this.gameStateManager.hasCurrentPlayer()) return null;
     return this.gameStateManager.gameObjects[this.playerInfo?.playerId]?.serverState ?? null;
   }
 
@@ -605,7 +600,7 @@ class Game {
     if (e.repeat) return;
 
     if (key === 'SPACE') {
-      // With no key held the dash follows the aim, so the server needs the newest
+      // The attack follows the aim, so the server needs the newest
       const now = performance.now();
       this.updateAim(now);
       this.sendDirection(now, { immediately: true });
@@ -655,7 +650,7 @@ class Game {
   // not while they are held.
   resendMoveKeys() {
     [...this.keysPressed.keys()]
-      .filter(key => this.rules.walkKeys.includes(key))
+      .filter(key => WALK_KEYS.includes(key))
       .forEach(key => this.sendMessage('Key', { key, isDown: true }));
   }
 
@@ -685,42 +680,14 @@ class Game {
     if (isInDialog(e.target)) return;
     this.aimWithMouse(e);
 
-    // Only handle left (0) and right (2) clicks
+    // Only the left button does something
     // https://developer.mozilla.org/en-US/docs/Web/API/MouseEvent/button
-    if (e.button !== 0 && e.button !== 2) return;
-    
-    const point = this.toGameCoordinates(e);
-    if (e.button === 0) this.startDraw(point);
-    else this.catchOrCancel(point);
+    if (e.button === 0) this.attack(this.toGameCoordinates(e));
   }
 
-  handleCanvasMouseUp(e) {
-    // Only handle left (0) and right (2) clicks
-    if (e.button !== 0 && e.button !== 2) return;
-    if (isInDialog(e.target)) return;
-
-    const point = this.toGameCoordinates(e);
-    if (e.button === 0) this.releaseDraw(point);
-    else this.sendClick(2, false, point);
-  }
-
-  // Starts to draw the bow. The server drops a point outside the room.
-  startDraw(point) {
-    this.sendClick(0, true, point);
-  }
-
-  // Shoots from the player towards the point
-  releaseDraw(point) {
-    this.sendClick(0, false, point);
-  }
-
-  // Cancels a drawn shot, or else catches arrows. The point does not matter.
-  catchOrCancel(point) {
-    this.sendClick(2, true, point);
-  }
-
-  sendClick(button, isDown, { x, y }) {
-    this.sendMessage('Click', { x, y, isDown, button });
+  // Attacks towards a point. The server drops one outside the room, and does not need the release
+  attack({ x, y }) {
+    this.sendMessage('Click', { x, y, isDown: true, button: 0 });
   }
 
   // Only for a player whose game is on the page, and not while another window has the focus
@@ -751,32 +718,13 @@ class Game {
 
     if (now.isPickUpPressed) this.pickUp();
     if (now.isNextWeaponPressed) this.nextWeapon();
-    if (now.isCatchPressed) this.catchOrCancel(this.roomCentre());
-    if (now.isDrawing && !before.isDrawing) this.startDraw(this.padDrawPoint());
-    if (!now.isDrawing && before.isDrawing) {
-      this.releaseDraw(this.gameStateManager.pointAlongAim(Constants.PAD_SHOT_DISTANCE_PX));
-    }
+    if (now.isAttackPressed) this.attack(this.gameStateManager.pointAlongAim(Constants.PAD_RETICLE_DISTANCE_PX));
   }
 
-  // Lets go of everything the controller holds when it can no longer be read. A draw is
-  // cancelled, since its release would shoot.
+  // Lets go of everything the controller holds when it can no longer be read
   losePad() {
     this.releaseKeys(PAD);
-    if (this.padState?.isDrawing) this.catchOrCancel(this.roomCentre());
     this.padState = null;
-  }
-
-  // Where the controller presses the left mouse button: along the aim if the press is what acts, and
-  // else at a point that the server accepts
-  padDrawPoint() {
-    return this.rules.pressAims
-      ? this.gameStateManager.pointAlongAim(Constants.PAD_RETICLE_DISTANCE_PX)
-      : this.roomCentre();
-  }
-
-  // A point inside the room wherever the player is
-  roomCentre() {
-    return { x: this.canvasSizeX / 2, y: this.canvasSizeY / 2 };
   }
 
   // Points the current player at the mouse, or where the controller aims if that was used last
@@ -830,9 +778,9 @@ class Game {
 
     const padChanges = this.updatePad();
     this.updateAim(timestamp);
-    // A dash may follow the aim, so the server needs the newest before it
-    const isPadDash = padChanges?.now.keys.includes('SPACE') && !padChanges.before.keys.includes('SPACE');
-    this.sendDirection(timestamp, { immediately: isPadDash });
+    // An attack with a key follows the aim, so the server needs the newest before it
+    const isPadAttack = padChanges?.now.keys.includes('SPACE') && !padChanges.before.keys.includes('SPACE');
+    this.sendDirection(timestamp, { immediately: isPadAttack });
     if (padChanges) this.sendPadChanges(padChanges);
     this.updateCanvasScale();
     this.updateCursor();

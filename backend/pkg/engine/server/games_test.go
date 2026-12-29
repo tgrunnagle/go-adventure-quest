@@ -4,18 +4,17 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
-	"go-ws-server/pkg/game"
 	"go-ws-server/pkg/quest"
 )
 
-// A server with two games lists the maps of both, and a room plays the game of its map.
-func TestWithGame_TwoGames_MapSaysWhichIsPlayed(t *testing.T) {
+// A server lists the maps of its game, and its rooms play that game.
+func TestNewServer_AnotherGame_IsPlayed(t *testing.T) {
 	t.Parallel()
-	s := NewServer(game.Archery{}, WithGame(toyGame{}))
+	s := NewServer(toyGame{})
 	httpServer := httptest.NewServer(http.HandlerFunc(s.HandleWebSocket))
 	t.Cleanup(httpServer.Close)
 
@@ -24,61 +23,76 @@ func TestWithGame_TwoGames_MapSaysWhichIsPlayed(t *testing.T) {
 	if err := json.Unmarshal(rr.Body.Bytes(), &maps); err != nil {
 		t.Fatal(err)
 	}
-	var listed [][2]string
-	for _, info := range maps.Maps {
-		listed = append(listed, [2]string{info.Type, info.Game})
-	}
-	if want := [][2]string{{"default", "archery"}, {"field", "toy"}}; !reflect.DeepEqual(listed, want) {
-		t.Errorf("maps and their games = %v, want %v", listed, want)
+	if len(maps.Maps) != 1 || maps.Maps[0].Type != string(toyMap) || maps.Maps[0].Game != "toy" {
+		t.Errorf("the maps are %+v, want the one of the toy", maps.Maps)
 	}
 
-	for _, tt := range []struct {
-		mapType, wantGame, wantPlayer string
-		wantSizeX, wantSizeY          int
-	}{
-		{"default", "archery", "player", 800, 600},
-		{"field", "toy", "walker", 80, 60},
-	} {
-		created := createFreeRoom(t, s, tt.mapType)
-		room := mustRoom(t, s, created.RoomID)
-		player, _ := room.GetPlayer(created.PlayerID)
-		object, _ := room.ObjectManager.GetObject(created.PlayerID)
-		if got := object.GetObjectType(); got != tt.wantPlayer {
-			t.Errorf("a player on %s is a %s, want a %s", tt.mapType, got, tt.wantPlayer)
-		}
-		reply := connectPlayer(t, httpServer.URL, room, player).rejoin(room, player)
-		if reply.Game != tt.wantGame || reply.MapSizeX != tt.wantSizeX || reply.MapSizeY != tt.wantSizeY {
-			t.Errorf("rejoin on %s says %q, %dx%d, want %q, %dx%d", tt.mapType,
-				reply.Game, reply.MapSizeX, reply.MapSizeY, tt.wantGame, tt.wantSizeX, tt.wantSizeY)
-		}
+	created := createFreeRoom(t, s, string(toyMap))
+	room := mustRoom(t, s, created.RoomID)
+	player, _ := room.GetPlayer(created.PlayerID)
+	if got := roomObject(t, room, created.PlayerID).GetObjectType(); got != "walker" {
+		t.Errorf("the player is a %s, want a walker", got)
+	}
+	if reply := connectPlayer(t, httpServer.URL, room, player).rejoin(room, player); reply.Game != "toy" || reply.MapSizeX != 80 || reply.MapSizeY != 60 {
+		t.Errorf("the rejoin says %q, %dx%d, want the toy, 80x60", reply.Game, reply.MapSizeX, reply.MapSizeY)
 	}
 
 	rr = doJSON(t, s.HandleCreateGame, http.MethodPost, "/api/createGame",
-		CreateGameHTTPRequest{PlayerName: "player", RoomName: "room", MapType: "nowhere"}, nil)
-	if body := rr.Body.String(); rr.Code != http.StatusBadRequest || !strings.Contains(body, "default field") {
-		t.Errorf("a map of no game: %d %s, want 400 with the maps of both games", rr.Code, body)
+		CreateGameHTTPRequest{PlayerName: "player", RoomName: "room", MapType: "vale"}, nil)
+	if body := rr.Body.String(); rr.Code != http.StatusBadRequest || !strings.Contains(body, string(toyMap)) {
+		t.Errorf("a map of another game: %d %s, want 400 with the map of the toy", rr.Code, body)
 	}
 }
 
-// AC1.2 of #27: neither game of the server has bot players, so a room of either refuses to list or
-// add bots with a message that says so, and the Bot Service is not asked.
+// AC1.1: the maps are those of the quest only, the Vale first, which the lobby offers before the others.
+func TestHandleGetMaps_Quest_ValeFirst(t *testing.T) {
+	t.Parallel()
+	s := NewServer(quest.Quest{})
+	rr := doJSON(t, s.HandleGetMaps, http.MethodGet, "/api/maps", nil, nil)
+	var response GetMapsResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	var types []string
+	for _, m := range response.Maps {
+		types = append(types, m.Type)
+		if m.Game != "quest" {
+			t.Errorf("map %q is of the game %q, want quest", m.Type, m.Game)
+		}
+	}
+	if want := []string{"vale", "arena", "ruins"}; !slices.Equal(types, want) {
+		t.Errorf("the maps are %v, want %v", types, want)
+	}
+}
+
+// AC1.1: a create on a map that the server no longer has is refused, and names those that it has.
+func TestHandleCreateGame_UnknownMap_RefusedWithValidMaps(t *testing.T) {
+	t.Parallel()
+	s := NewServer(quest.Quest{})
+	rr := doJSON(t, s.HandleCreateGame, http.MethodPost, "/api/createGame",
+		CreateGameHTTPRequest{PlayerName: "player", RoomName: "room", MapType: "default"}, nil)
+	assertRefused(t, rr, http.StatusBadRequest, "invalid mapType 'default', valid types are: [vale arena ruins]")
+	if ids := s.roomManager.GetGameRoomIDs(); len(ids) != 0 {
+		t.Errorf("rooms %v after a refused create, want none", ids)
+	}
+}
+
+// AC1.2 of #27: the quest has no bot players, so a room of it refuses to list or add bots with a message
+// that says so, and the Bot Service is not asked.
 func TestHandleAddBot_NoBotPlayers(t *testing.T) {
 	fake := startFakeBotService(t, func(*http.Request) (int, string) { return http.StatusOK, "[]" })
-	s := NewServer(game.Archery{}, WithGame(quest.Quest{}))
-
-	for _, mapType := range []string{string(game.MapDefault), "vale"} {
-		created := createFreeRoom(t, s, mapType)
-		path := "/api/rooms/" + created.RoomID + "/bots"
-		headers := map[string]string{"X-Player-Token": created.PlayerToken}
-		for name, rr := range map[string]*httptest.ResponseRecorder{
-			"list":              doJSON(t, s.HandleListBots, http.MethodGet, path, nil, headers),
-			"add by difficulty": doJSON(t, s.HandleAddBot, http.MethodPost, path, map[string]string{"difficulty": "medium"}, headers),
-			"add a model":       doJSON(t, s.HandleAddBot, http.MethodPost, path, map[string]string{"botType": "neural_network", "modelId": "model"}, headers),
-		} {
-			t.Run(name+" on "+mapType, func(t *testing.T) {
-				assertRefused(t, rr, http.StatusConflict, "This game has no bot players")
-			})
-		}
+	s := NewServer(quest.Quest{})
+	created := createFreeRoom(t, s, string(quest.MapVale))
+	path := "/api/rooms/" + created.RoomID + "/bots"
+	headers := map[string]string{"X-Player-Token": created.PlayerToken}
+	for name, rr := range map[string]*httptest.ResponseRecorder{
+		"list":              doJSON(t, s.HandleListBots, http.MethodGet, path, nil, headers),
+		"add by difficulty": doJSON(t, s.HandleAddBot, http.MethodPost, path, map[string]string{"difficulty": "medium"}, headers),
+		"add a model":       doJSON(t, s.HandleAddBot, http.MethodPost, path, map[string]string{"botType": "neural_network", "modelId": "model"}, headers),
+	} {
+		t.Run(name, func(t *testing.T) {
+			assertRefused(t, rr, http.StatusConflict, "This game has no bot players")
+		})
 	}
 	for _, request := range fake.take() {
 		if strings.HasPrefix(request.URL.Path, "/bots") {

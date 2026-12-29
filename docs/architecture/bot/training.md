@@ -90,7 +90,7 @@ at `total_timesteps` has nothing to train and is refused, except on a plain `--r
 evaluates and registers a run whose final evaluation failed. A resumed run records its new
 checkpoints, so it can be resumed again. A record can be older than the code: settings that no longer exist
 are left out with a warning (`OrchestratorConfig.from_record`), and a record that names no game is of the
-[removed one](../../provenance.md#the-archery-in-bot2) and is refused. A file that is not an SB3 archive (such as a checkpoint
+[removed one](../../provenance.md#the-removed-game) and is refused. A file that is not an SB3 archive (such as a checkpoint
 written by the in-repo PPO this replaced) is refused with an error saying it predates the SB3
 format. When training stops on an error, an environment error included, the orchestrator saves a
 checkpoint, logs the error once and re-raises it, and the CLI exits non-zero. **Only a run that

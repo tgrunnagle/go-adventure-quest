@@ -208,7 +208,7 @@ test('after a drop the client rejoins, clears the error and walks on with the he
 
     second.receive('RejoinGameResponse', rejoined);
     assert.equal(shown.error, null);
-    assert.deepEqual(second.sent.slice(1), [keyMessage('D', true)], 'not W, which would jump, nor A, let go since');
+    assert.deepEqual(second.sent.slice(1), [keyMessage('D', true), keyMessage('W', true)], 'not A, let go since');
 });
 
 test('a refused rejoin shows its error and is not tried again', async (t) => {

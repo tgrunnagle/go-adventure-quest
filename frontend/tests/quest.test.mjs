@@ -277,15 +277,11 @@ test('seen from above, a rock shows its front where open ground is below it, wit
     assert.deepEqual(framesAt(tiles, 9), ['valeHang', 'valeHang', 'valeHang']);
 });
 
-test('the ground repeats at its own size over a large world, and the sky of a room is stretched', () => {
-    sprites.images = { [backdropSheet('vale')]: {}, [backdropSheet('meadow')]: {} };
-    const draws = (theme) => {
-        const { ctx } = new FakeCanvas();
-        drawBackdrop(ctx, theme, 2000, 1500);
-        return ctx.drawn.map(({ args }) => args.slice(1));
-    };
-    assert.deepEqual(draws('meadow'), [[0, 0, 2000, 1500]]);
-    const ground = draws('vale');
+test('the ground repeats at its own size over a large world', () => {
+    sprites.images = { [backdropSheet('vale')]: {} };
+    const { ctx } = new FakeCanvas();
+    drawBackdrop(ctx, 'vale', 2000, 1500);
+    const ground = ctx.drawn.map(({ args }) => args.slice(1));
     assert.equal(ground.length, 9);
     assert.ok(ground.every(([x, y, w, h]) => x % 800 === 0 && y % 600 === 0 && w === 400 * ART_SCALE && h === 300 * ART_SCALE));
 });
@@ -376,7 +372,7 @@ const questGame = async (t) => {
     const { game } = input;
     const messageOf = (type, payload) => game.handleMessage({ data: JSON.stringify({ type, payload }) });
     const rejoin = (extra) => messageOf('RejoinGameResponse', { success: true, playerId: PLAYER_ID, mapTheme: 'vale', ...extra });
-    rejoin({ game: 'quest', mapSizeX: 2000, mapSizeY: 1500 });
+    rejoin({ mapSizeX: 2000, mapSizeY: 1500 });
     messageOf('GameState', { seq: 1, fullUpdate: true, objectStates: byId(hero(PLAYER_ID)) });
     game.gameStateManager.updateCamera(performance.now());
     return { ...input, rejoin };
@@ -392,11 +388,9 @@ test('after a dropped connection all four walk keys that are held go out again',
     const { game, press, rejoin } = await questGame(t);
     ['w', 'd', ' '].forEach(key => press(key));
     const before = game.socket.sent.length;
-    rejoin({ game: 'quest' });
+    rejoin({});
     const again = () => game.socket.sent.slice(before).filter(({ type }) => type === 'Key').map(({ payload }) => payload.key);
     assert.deepEqual(again(), ['W', 'D']);
-    rejoin({ game: 'archery' });
-    assert.deepEqual(again(), ['W', 'D', 'D'], 'the archery walks with A and D only');
 });
 
 test('the trigger of a controller strikes along the aim', async (t) => {
@@ -453,8 +447,8 @@ test('AC3.2: pressed twice in one attack it goes two further, and later on from 
     assert.deepEqual(actions(), [equip('b')], 'one that the hero does not hold any more');
 });
 
-test('AC3.2: the keys for items do nothing in a text field, with a modifier, when dead, without a hero or in the archery', async (t) => {
-    const { game, press, actions, update, rejoin } = await gameWithItems(t, mine('a'));
+test('AC3.2: the keys for items do nothing in a text field, with a modifier, when dead or without a hero', async (t) => {
+    const { game, press, actions, update } = await gameWithItems(t, mine('a'));
     const field = { closest: (selector) => selector.includes('input') };
     for (const key of ['e', 'q', 'i']) {
         press(key, { target: field });
@@ -478,11 +472,6 @@ test('AC3.2: the keys for items do nothing in a text field, with a modifier, whe
     ['e', 'q', 'i'].forEach(key => press(key));
     assert.deepEqual(actions(), []);
     assert.equal(game.inventoryOpen, false);
-
-    rejoin({ game: 'archery' });
-    game.handleMessage({ data: JSON.stringify({ type: 'GameState', payload: { seq: 100, fullUpdate: true, objectStates: byId(hero(PLAYER_ID)) } }) });
-    ['e', 'q', 'i'].forEach(key => press(key));
-    assert.deepEqual([actions(), game.inventory], [[], null]);
 });
 
 test('AC3.2: Y of a controller picks up and RB takes the next weapon, once for each press', async (t) => {

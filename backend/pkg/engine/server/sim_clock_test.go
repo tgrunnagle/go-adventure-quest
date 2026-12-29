@@ -2,86 +2,22 @@ package server
 
 import (
 	"math"
+	"reflect"
+	"slices"
 	"testing"
 	"time"
 
 	"go-ws-server/pkg/engine/constants"
-	"go-ws-server/pkg/engine/game_objects"
 	"go-ws-server/pkg/engine/simclock"
-	"go-ws-server/pkg/game"
+	"go-ws-server/pkg/engine/types"
+	"go-ws-server/pkg/quest"
 )
-
-const testTickInterval = 20 * time.Millisecond
-
-// newManualClockRoom builds a room on a manual clock with two players, "killer" and "victim".
-func newManualClockRoom(t *testing.T, trainingOptions *TrainingOptions, opts ...RoomOption) (*GameRoom, *simclock.ManualClock) {
-	t.Helper()
-	clock := simclock.NewManualClock()
-	opts = append([]RoomOption{WithClock(clock)}, opts...)
-	room, err := NewGameRoomWithTrainingConfig(game.Archery{}, "room-id", "room", "PASSWORD", "ABCD", game.MapDefault, nil, trainingOptions, opts...)
-	if err != nil {
-		t.Fatalf("Failed to create room: %v", err)
-	}
-	for _, id := range []string{"killer", "victim"} {
-		addPlayer(t, room, id)
-	}
-	return room, clock
-}
-
-func roomPlayer(t *testing.T, room *GameRoom, id string) *game.PlayerGameObject {
-	t.Helper()
-	obj, exists := room.ObjectManager.GetObject(id)
-	if !exists || obj == nil {
-		t.Fatalf("player %s not in room", id)
-	}
-	return obj.(*game.PlayerGameObject)
-}
-
-func roomTick(room *GameRoom) *game_objects.GameEvent {
-	return game_objects.NewGameEvent(room.ID, game_objects.EventGameTick, nil, 1, nil)
-}
-
-func playerXY(t *testing.T, player *game.PlayerGameObject) (float64, float64) {
-	t.Helper()
-	x, _ := player.GetStateValue(constants.StateX)
-	y, _ := player.GetStateValue(constants.StateY)
-	return x.(float64), y.(float64)
-}
-
-func playerDead(t *testing.T, player *game.PlayerGameObject) bool {
-	t.Helper()
-	dead, _ := player.GetStateValue(constants.StateDead)
-	return dead.(bool)
-}
-
-// placeArrowOnVictim moves the victim to the middle of the room, clear of every
-// spawn location, and places a flying arrow shot by the killer on top of it, so
-// the next tick kills the victim.
-func placeArrowOnVictim(t *testing.T, room *GameRoom, killer, victim *game.PlayerGameObject) {
-	t.Helper()
-	const victimX, victimY = 400.0, 200.0
-	victim.SetState(constants.StateX, victimX)
-	victim.SetState(constants.StateY, victimY)
-	arrow := game.NewArrowGameObject("arrow-on-"+victim.GetID(), killer, victimX+100, victimY, 0.5, room.Map().WrapPosition, room.Clock())
-	arrow.SetState(constants.StateX, victimX)
-	arrow.SetState(constants.StateY, victimY)
-	room.AddObject(arrow)
-}
-
-func isRespawnLocation(room *GameRoom, x, y float64) bool {
-	for _, loc := range room.Map().GetRespawnLocations() {
-		if loc.X == x && loc.Y == y {
-			return true
-		}
-	}
-	return false
-}
 
 func TestIsTrainingComplete_ManualClock_UsesSimTime(t *testing.T) {
 	t.Parallel()
 
 	clock := simclock.NewManualClock()
-	room, err := NewGameRoomWithTrainingConfig(game.Archery{}, "test-id", "test-room", "PASSWORD", "ABCD", game.MapDefault, nil, &TrainingOptions{
+	room, err := NewGameRoomWithTrainingConfig(quest.Quest{}, "test-id", "test-room", "PASSWORD", "ABCD", quest.MapVale, nil, &TrainingOptions{
 		Enabled:            true,
 		MaxGameDurationSec: 60,
 	}, WithClock(clock))
@@ -115,230 +51,156 @@ func TestIsTrainingComplete_ManualClock_UsesSimTime(t *testing.T) {
 	}
 }
 
+// A reset leaves nothing of the life before it: a room in which a hero is dead and waits to come back goes on
+// after it as one in which nothing has happened.
 func TestGameRoomReset_PendingRespawn_Cleared(t *testing.T) {
 	t.Parallel()
+	room, clock := newArenaRoom(t, nil, WithSeed(7))
+	control, controlClock := newArenaRoom(t, nil, WithSeed(7))
 
-	// Two rooms with the same seed: in one the victim dies before Reset, in the
-	// control room nobody does. Reset draws the same spawn locations in both, so
-	// from then on the rooms must stay identical. A stale respawn in the first
-	// room would draw another spawn location and move the victim, and they would
-	// diverge at the old deadline.
-	room, clock := newManualClockRoom(t, nil, WithSeed(7))
-	control, controlClock := newManualClockRoom(t, nil, WithSeed(7))
-	killer, victim := roomPlayer(t, room, "killer"), roomPlayer(t, room, "victim")
-
-	placeArrowOnVictim(t, room, killer, victim)
-	room.Handle([]*game_objects.GameEvent{roomTick(room)})
-	control.Handle([]*game_objects.GameEvent{roomTick(control)})
-	if !playerDead(t, victim) || !victim.RespawnPending() {
-		t.Fatalf("victim dead=%v respawnPending=%v after the arrow hit, want a dead player waiting to respawn", playerDead(t, victim), victim.RespawnPending())
-	}
-
+	tickUntil(t, room, clock, "ann dies", func() bool { return isDead(t, room, "ann") })
 	room.Reset()
 	control.Reset()
-	if playerDead(t, victim) {
-		t.Fatal("victim still dead after Reset")
-	}
-	if victim.RespawnPending() {
-		t.Fatal("respawn still pending after Reset")
-	}
+	assertDead(t, room, "ann", false)
 
-	// Tick 20 ms at a time to 6 s, past the old 5 s deadline.
-	for elapsed := testTickInterval; elapsed <= 6*time.Second; elapsed += testTickInterval {
-		clock.Advance(testTickInterval)
-		controlClock.Advance(testTickInterval)
-		room.Handle([]*game_objects.GameEvent{roomTick(room)})
-		control.Handle([]*game_objects.GameEvent{roomTick(control)})
-		for _, id := range []string{"killer", "victim"} {
-			if got, want := snapshotPlayer(t, room, id), snapshotPlayer(t, control, id); got != want {
-				t.Fatalf("%v after Reset: player %s = %+v, want %+v as in the room where nobody died", elapsed, id, got, want)
-			}
+	// Past the time at which the dead hero would have come back
+	for elapsed := time.Duration(0); elapsed <= quest.Hero.Respawn+time.Second; elapsed += testTickInterval {
+		if got, want := room.GetAllGameObjectStates(), control.GetAllGameObjectStates(); !reflect.DeepEqual(got, want) {
+			t.Fatalf("%v after the reset the objects are\n%v, want\n%v as in the room where nobody died", elapsed, got, want)
 		}
-	}
-	if victim.RespawnPending() {
-		t.Error("respawn pending after ticking past the old deadline")
+		tickRoom(room, clock)
+		tickRoom(control, controlClock)
 	}
 }
 
-func TestPlayerRespawn_ZeroRespawnTime_AliveSameTick(t *testing.T) {
+func TestPlayerRespawn_DisableRespawnTimer_AliveNextTick(t *testing.T) {
 	t.Parallel()
-
-	room, _ := newManualClockRoom(t, &TrainingOptions{Enabled: true, DisableRespawnTimer: true})
-	killer, victim := roomPlayer(t, room, "killer"), roomPlayer(t, room, "victim")
-	placeArrowOnVictim(t, room, killer, victim)
-
-	// processEvent is the server's tick path: it handles the tick and records kills and deaths.
-	NewServer(game.Archery{}).processEvent(room, roomTick(room))
-
-	// The clock has not moved, so the victim's current state is the state that tick produced.
-	state := victim.GetState()
-	if state[constants.StateDead].(bool) {
-		t.Fatal("victim dead after the tick that killed them, want alive with instant respawn")
-	}
-	if x, y := state[constants.StateX].(float64), state[constants.StateY].(float64); !isRespawnLocation(room, x, y) {
-		t.Errorf("victim at (%v, %v), want a respawn location", x, y)
-	}
-	if victim.RespawnPending() {
-		t.Error("respawn pending with a respawn time of 0")
-	}
-	victimStats, _ := statsOf(t, room, "victim")
-	killerStats, _ := statsOf(t, room, "killer")
-	if victimStats.Deaths != 1 || killerStats.Kills != 1 {
-		t.Errorf("victim deaths = %d, killer kills = %d, want exactly one of each", victimStats.Deaths, killerStats.Kills)
-	}
-}
-
-// scriptedInputs returns the input events for tick, for player IDs "killer" and
-// "victim". The killer first takes a point-blank shot (the caller starts both
-// players on one point, so it kills the victim, who respawns 5 s later); then both
-// run, jump and shoot at each other on a 150-tick cycle.
-func scriptedInputs(roomID string, tick int) []*game_objects.GameEvent {
-	key := func(playerID, key string, isDown bool) *game_objects.GameEvent {
-		return game_objects.NewGameEvent(roomID, game.EventPlayerKeyInput, map[string]interface{}{
-			"playerId": playerID, "key": key, "isDown": isDown,
-		}, 1, nil)
-	}
-	click := func(playerID string, isDown bool, x, y float64) *game_objects.GameEvent {
-		return game_objects.NewGameEvent(roomID, game.EventPlayerClickInput, map[string]interface{}{
-			"playerId": playerID, "isDown": isDown, "button": 0, "x": x, "y": y,
-		}, 1, nil)
-	}
-
-	switch tick {
-	case 20:
-		return []*game_objects.GameEvent{click("killer", true, 400, 300)}
-	case 40:
-		return []*game_objects.GameEvent{click("killer", false, 400, 300)}
-	}
-	if tick < 60 {
-		return nil
-	}
-
-	switch (tick - 60) % 150 {
-	case 0:
-		return []*game_objects.GameEvent{key("killer", "D", true), key("victim", "A", true)}
-	case 10:
-		return []*game_objects.GameEvent{key("killer", "W", true)}
-	case 25:
-		return []*game_objects.GameEvent{click("killer", true, 700, 300)}
-	case 50:
-		return []*game_objects.GameEvent{click("killer", false, 700, 500)}
-	case 60:
-		return []*game_objects.GameEvent{click("victim", true, 100, 300), key("victim", "W", true)}
-	case 90:
-		return []*game_objects.GameEvent{click("victim", false, 100, 500)}
-	case 100:
-		return []*game_objects.GameEvent{key("killer", "D", false), key("killer", "A", true)}
-	case 120:
-		return []*game_objects.GameEvent{key("victim", "A", false), key("victim", "D", true), key("killer", "A", false)}
-	case 140:
-		return []*game_objects.GameEvent{key("victim", "D", false)}
-	}
-	return nil
-}
-
-// playerSnapshot is the per-player state two rooms are compared on.
-type playerSnapshot struct {
-	X, Y, Dx, Dy  float64
-	ArrowCount    int
-	Dead          bool
-	Kills, Deaths int
-}
-
-func snapshotPlayer(t *testing.T, room *GameRoom, id string) playerSnapshot {
-	t.Helper()
-	state := roomPlayer(t, room, id).GetState()
-	stats, _ := statsOf(t, room, id)
-	return playerSnapshot{
-		X:          state[constants.StateX].(float64),
-		Y:          state[constants.StateY].(float64),
-		Dx:         state[constants.StateDx].(float64),
-		Dy:         state[constants.StateDy].(float64),
-		ArrowCount: state[game.StateArrowCount].(int),
-		Dead:       state[constants.StateDead].(bool),
-		Kills:      stats.Kills,
-		Deaths:     stats.Deaths,
+	for _, tt := range []struct {
+		name    string
+		options TrainingOptions
+		// deadFor is how much later than the tick that kills it the hero is back
+		deadFor time.Duration
+	}{
+		{"respawn timer", TrainingOptions{Enabled: true}, quest.Hero.Respawn},
+		{"no respawn timer", TrainingOptions{Enabled: true, DisableRespawnTimer: true}, testTickInterval},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			room, clock := newArenaRoom(t, &tt.options)
+			dead := func() bool { return isDead(t, room, "ann") }
+			tickUntil(t, room, clock, "ann dies", dead)
+			if got := tickUntil(t, room, clock, "ann comes back", func() bool { return !dead() }); got != tt.deadFor {
+				t.Errorf("ann is back after %v, want %v", got, tt.deadFor)
+			}
+			if deaths := room.Stats()["ann"]["deaths"]; deaths != 1 {
+				t.Errorf("ann has %v deaths, want 1", deaths)
+			}
+		})
 	}
 }
 
 func TestGameRoom_SameSeedSameInputs_IdenticalTrajectories(t *testing.T) {
 	t.Parallel()
 
-	const ticks = 500
-	server := NewServer(game.Archery{})
-	roomA, clockA := newManualClockRoom(t, nil, WithSeed(42))
-	roomB, clockB := newManualClockRoom(t, nil, WithSeed(42))
-	for _, room := range []*GameRoom{roomA, roomB} {
-		x, y := playerXY(t, roomPlayer(t, room, "killer"))
-		placePlayer(room, roomPlayer(t, room, "victim"), x, y)
-	}
+	const ticks = 1500
+	server := NewServer(quest.Quest{})
+	roomA, clockA := newArenaRoom(t, nil, WithSeed(42))
+	roomB, clockB := newArenaRoom(t, nil, WithSeed(42))
 
-	arrowsFired, victimRespawned := false, false
+	boltFlew, heroRespawned := false, false
 	for tick := range ticks {
 		for _, run := range []struct {
 			room  *GameRoom
 			clock *simclock.ManualClock
 		}{{roomA, clockA}, {roomB, clockB}} {
 			run.clock.Advance(testTickInterval)
-			for _, input := range scriptedInputs(run.room.ID, tick) {
-				server.processEvent(run.room, input)
+			if tick%4 == 0 {
+				first, second := scriptedStepActions(tick / 4)
+				for id, actions := range map[string][]types.Action{"ann": first, "ben": second} {
+					for _, action := range actions {
+						server.processEvent(run.room, actionEvent(t, run.room, id, action))
+					}
+				}
 			}
 			server.processEvent(run.room, roomTick(run.room))
 		}
 
-		for _, id := range []string{"killer", "victim"} {
-			a, b := snapshotPlayer(t, roomA, id), snapshotPlayer(t, roomB, id)
-			if a != b {
-				t.Fatalf("tick %d: player %s diverged:\nroom A: %+v\nroom B: %+v", tick, id, a, b)
-			}
-			if a.ArrowCount < game.PlayerStartingArrows {
-				arrowsFired = true
-			}
-			if id == "victim" && a.Deaths > 0 && !a.Dead {
-				victimRespawned = true
-			}
+		a, b := roomA.GetAllGameObjectStates(), roomB.GetAllGameObjectStates()
+		if !reflect.DeepEqual(a, b) {
+			t.Fatalf("tick %d: the rooms diverged:\nroom A: %v\nroom B: %v", tick, a, b)
 		}
+		if statsA, statsB := roomA.Stats(), roomB.Stats(); !reflect.DeepEqual(statsA, statsB) {
+			t.Fatalf("tick %d: the statistics diverged:\nroom A: %v\nroom B: %v", tick, statsA, statsB)
+		}
+		boltFlew = boltFlew || len(objectsOfType(roomA, quest.ObjectTypeBolt)) > 0
+		heroRespawned = heroRespawned || (roomA.Stats()["ann"]["deaths"] > 0 && !isDead(t, roomA, "ann"))
 	}
 
-	// The scripted game must exercise shooting, a kill and a respawn, or the
-	// comparison above proves little.
-	killer, victim := snapshotPlayer(t, roomA, "killer"), snapshotPlayer(t, roomA, "victim")
-	if !arrowsFired || killer.Kills == 0 || victim.Deaths == 0 || !victimRespawned {
-		t.Errorf("scripted game too quiet: arrows fired %v, killer kills %d, victim deaths %d, victim respawned %v",
-			arrowsFired, killer.Kills, victim.Deaths, victimRespawned)
+	// The scripted game must have attacks of both sides, a death and a respawn, or the comparison above
+	// proves little.
+	if damage := roomA.Stats()["ann"]["damage"]; !boltFlew || !heroRespawned || damage == 0 {
+		t.Errorf("scripted game too quiet: a bolt flew %v, ann respawned %v and did %v damage", boltFlew, heroRespawned, damage)
 	}
 }
 
-func TestGameRoom_DifferentSeeds_VarySpawn(t *testing.T) {
+// drawNumbers draws random numbers as the rules of a room do.
+func drawNumbers(room *GameRoom) []int {
+	drawn := make([]int, 20)
+	for i := range drawn {
+		drawn[i] = room.Intn(1000)
+	}
+	return drawn
+}
+
+// seededDraws returns what a new room with a seed draws first.
+func seededDraws(t *testing.T, seed int64) []int {
+	t.Helper()
+	room, err := NewGameRoom(toyGame{}, "room-id", "room", "PASSWORD", "ABCD", toyMap, WithSeed(seed))
+	if err != nil {
+		t.Fatalf("Failed to create room: %v", err)
+	}
+	return drawNumbers(room)
+}
+
+// The rules draw their random numbers from the room, so that its seed decides them.
+func TestGameRoom_Intn_FollowsSeed(t *testing.T) {
 	t.Parallel()
-
-	firstSpawn := func(seed int64) (float64, float64) {
-		t.Helper()
-		room, err := NewGameRoom(game.Archery{}, "room-id", "room", "PASSWORD", "ABCD", game.MapDefault, WithSeed(seed))
-		if err != nil {
-			t.Fatalf("Failed to create room: %v", err)
-		}
-		if len(room.Map().GetRespawnLocations()) < 2 {
-			t.Fatalf("map has %d respawn locations, want more than one", len(room.Map().GetRespawnLocations()))
-		}
-		addPlayer(t, room, "player")
-		return playerXY(t, roomPlayer(t, room, "player"))
+	first := seededDraws(t, 1)
+	if again := seededDraws(t, 1); !slices.Equal(first, again) {
+		t.Errorf("seed 1 draws %v and then %v", first, again)
 	}
-
-	differing := 0
-	for i := range int64(10) {
-		ax, ay := firstSpawn(i)
-		bx, by := firstSpawn(i + 1000)
-		if ax != bx || ay != by {
-			differing++
-		}
-		// The same seed always gives the same spawn.
-		if cx, cy := firstSpawn(i); cx != ax || cy != ay {
-			t.Errorf("seed %d spawned the first player at (%v, %v) and then (%v, %v)", i, ax, ay, cx, cy)
-		}
+	if other := seededDraws(t, 2); slices.Equal(first, other) {
+		t.Errorf("seeds 1 and 2 both draw %v", first)
 	}
-	if differing == 0 {
-		t.Error("ten pairs of different seeds all spawned the first player at the same location")
+}
+
+func TestHandleCreateGame_Seed_DecidesDraws(t *testing.T) {
+	t.Parallel()
+	s := newSteppedServer(t)
+	seed := int64(7)
+	room, _ := s.GetRoom(createSteppedRoom(t, s, &seed).RoomID)
+	if drawn, want := drawNumbers(room), seededDraws(t, seed); !slices.Equal(drawn, want) {
+		t.Errorf("a room created with seed %d draws %v, want %v", seed, drawn, want)
+	}
+}
+
+// What an episode draws depends on the seed of its reset only, not on the room's own seed or on what
+// the room drew before.
+func TestHandleTrainingStep_ResetSeed_IgnoresHistory(t *testing.T) {
+	t.Parallel()
+	s := newSteppedServer(t)
+	resetSeed := int64(5)
+	want := seededDraws(t, resetSeed)
+	for i, roomSeed := range []int64{7, 8} {
+		created := createSteppedRoom(t, s, &roomSeed)
+		room, _ := s.GetRoom(created.RoomID)
+		for range i {
+			drawNumbers(room)
+		}
+		mustStep(t, s, 1, TrainingStepRoomRequest{RoomID: created.RoomID, PlayerToken: created.PlayerToken, Reset: true, Seed: &resetSeed})
+		if drawn := drawNumbers(room); !slices.Equal(drawn, want) {
+			t.Errorf("a room of seed %d draws %v after a reset with seed %d, want %v", roomSeed, drawn, resetSeed, want)
+		}
 	}
 }
 
@@ -350,13 +212,13 @@ func TestNewGameRoom_DefaultConstructors_UseWallClock(t *testing.T) {
 		build func() (*GameRoom, error)
 	}{
 		{name: "NewGameRoom", build: func() (*GameRoom, error) {
-			return NewGameRoom(game.Archery{}, "id", "room", "PASSWORD", "ABCD", game.MapDefault)
+			return NewGameRoom(quest.Quest{}, "id", "room", "PASSWORD", "ABCD", quest.MapVale)
 		}},
 		{name: "NewGameRoomWithTickConfig", build: func() (*GameRoom, error) {
-			return NewGameRoomWithTickConfig(game.Archery{}, "id", "room", "PASSWORD", "ABCD", game.MapDefault, &TickConfig{TickMultiplier: 2})
+			return NewGameRoomWithTickConfig(quest.Quest{}, "id", "room", "PASSWORD", "ABCD", quest.MapVale, &TickConfig{TickMultiplier: 2})
 		}},
 		{name: "NewGameRoomWithTrainingConfig", build: func() (*GameRoom, error) {
-			return NewGameRoomWithTrainingConfig(game.Archery{}, "id", "room", "PASSWORD", "ABCD", game.MapDefault, nil, &TrainingOptions{Enabled: true})
+			return NewGameRoomWithTrainingConfig(quest.Quest{}, "id", "room", "PASSWORD", "ABCD", quest.MapVale, nil, &TrainingOptions{Enabled: true})
 		}},
 	}
 
@@ -377,60 +239,26 @@ func TestNewGameRoom_DefaultConstructors_UseWallClock(t *testing.T) {
 func TestNewGameRoom_NilClock_ReturnsError(t *testing.T) {
 	t.Parallel()
 
-	if _, err := NewGameRoom(game.Archery{}, "id", "room", "PASSWORD", "ABCD", game.MapDefault, WithClock(nil)); err == nil {
+	if _, err := NewGameRoom(quest.Quest{}, "id", "room", "PASSWORD", "ABCD", quest.MapVale, WithClock(nil)); err == nil {
 		t.Error("NewGameRoom with a nil clock returned no error")
 	}
 }
 
-func TestGameRoomHandle_ManualClock_ShotArrowUsesRoomClock(t *testing.T) {
+func TestGameRoomHandle_ManualClock_HeroUsesRoomClock(t *testing.T) {
 	t.Parallel()
+	room, clock := newManualClockRoom(t, nil)
+	pressKey(t, room, "ann", "D")
+	start := storedFloat(t, room, "ann", constants.StateX)
 
-	clock := simclock.NewManualClock()
-	room, err := NewGameRoom(game.Archery{}, "room-id", "room", "PASSWORD", "ABCD", game.MapDefault, WithClock(clock))
-	if err != nil {
-		t.Fatalf("Failed to create room: %v", err)
-	}
-	addPlayer(t, room, "shooter")
-	shooter := roomPlayer(t, room, "shooter")
-	shooter.SetState(constants.StateX, 400.0)
-	shooter.SetState(constants.StateY, 200.0)
-
-	click := func(isDown bool) *game_objects.GameEvent {
-		return game_objects.NewGameEvent(room.ID, game.EventPlayerClickInput, map[string]interface{}{
-			"playerId": "shooter", "isDown": isDown, "button": 0, "x": 600.0, "y": 200.0,
-		}, 1, nil)
-	}
-	room.Handle([]*game_objects.GameEvent{click(true)})
-	clock.Advance(time.Second)
-	room.Handle([]*game_objects.GameEvent{click(false)})
-
-	var arrow game_objects.GameObject
-	for _, obj := range room.ObjectManager.GetAllObjects() {
-		if obj.GetObjectType() == game.ObjectTypeArrow {
-			arrow = obj
-		}
-	}
-	if arrow == nil {
-		t.Fatal("releasing the shot through room.Handle created no arrow")
-	}
-	arrowX := func() float64 {
-		x, _ := arrow.GetStateValue(constants.StateX)
-		return x.(float64)
+	// With the room clock still, a tick does not move the hero.
+	applyEvent(room, roomTick(room))
+	if got := storedFloat(t, room, "ann", constants.StateX); got != start {
+		t.Fatalf("the hero moved from x=%v to x=%v on a tick with the room clock still", start, got)
 	}
 
-	// With the room clock still, a tick does not move the arrow.
-	startX := arrowX()
-	room.Handle([]*game_objects.GameEvent{roomTick(room)})
-	if got := arrowX(); got != startX {
-		t.Fatalf("arrow moved from x=%v to x=%v on a tick with the room clock still", startX, got)
-	}
-
-	// After 20 ms of room clock, it moves by its velocity times 0.02 s.
-	dx, _ := arrow.GetStateValue(constants.StateDx)
-	want := dx.(float64) * testTickInterval.Seconds()
-	clock.Advance(testTickInterval)
-	room.Handle([]*game_objects.GameEvent{roomTick(room)})
-	if moved := arrowX() - startX; math.Abs(moved-want) > 1e-9 {
-		t.Errorf("arrow moved %v px over 20 ms of room clock, want %v", moved, want)
+	tickRoom(room, clock)
+	want := quest.Hero.SpeedPxPerSec * testTickInterval.Seconds()
+	if moved := storedFloat(t, room, "ann", constants.StateX) - start; math.Abs(moved-want) > 1e-9 {
+		t.Errorf("the hero moved %v px over 20 ms of room clock, want %v", moved, want)
 	}
 }

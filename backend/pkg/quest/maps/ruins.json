@@ -1,5 +1,6 @@
 {
   "map_name": "The Ruins",
+  "order": 3,
   "theme": "vale",
   "layout_file": "ruins_layout.txt",
   "origin_index": {"x": 0, "y": 0},

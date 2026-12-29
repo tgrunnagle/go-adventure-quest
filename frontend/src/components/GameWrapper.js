@@ -13,7 +13,6 @@ const GameWrapper = ({
   setRoomName,
   setRoomCode,
   setRoomPassword,
-  setGame,
   setGameMaster,
   setIsSpectator,
   setSettings,
@@ -24,7 +23,7 @@ const GameWrapper = ({
   const [error, setError] = useState(null);
   const [muted, setMuted] = useState(() => Boolean(window.gameInstance?.isMuted()));
 
-  // What the player's hero has, or null without one and in a game without items (see GameModule.js)
+  // What the player's hero has, or null without one (see GameModule.js)
   const [inventory, setInventory] = useState(null);
   const [inventoryOpen, setInventoryOpen] = useState(false);
 
@@ -58,7 +57,6 @@ const GameWrapper = ({
           setRoomCode && setRoomCode(info.roomCode);
           setRoomPassword && setRoomPassword(info.roomPassword);
           setPlayerName && setPlayerName(info.playerName);
-          setGame && setGame(info.game);
         },
         onGameMasterChange: (gameMaster) => {
           setGameMaster && setGameMaster(gameMaster);
@@ -94,7 +92,6 @@ const GameWrapper = ({
     setRoomName,
     setRoomCode,
     setRoomPassword,
-    setGame,
     setGameMaster,
     setIsSpectator,
     setSettings,

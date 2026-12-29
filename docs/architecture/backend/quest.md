@@ -11,11 +11,12 @@
 
 ## Overview
 
-Heroes, seen from above, explore a map and fight its enemies together. A room plays the quest when it is
-created on one of its [maps](maps.md#maps): `vale`, larger than the screen, with 7 skeletons, 4 archers and 4
-brutes, `arena`, one screen with one of each of these, or `ruins`, one screen with a skeleton, two marauders
-and a hunter between long walls. `main.go` adds the game beside the archery with `server.WithGame()`. It has
-no [bot players](bot-api.md#bot-players), but the Bot Service can [control its enemies](enemy-control.md).
+Heroes, seen from above, explore a map and fight its enemies together. A room is created on one
+of its [maps](maps.md#maps): `vale`, larger than the screen, with 7 skeletons, 4 archers
+and 4 brutes, `arena`, one screen with one of each of these, or `ruins`, one screen with a skeleton, two
+marauders and a hunter between long walls. It is the
+game that `main.go` gives to `server.NewServer()`. It has no [bot players](bot-api.md#bot-players), but the Bot Service
+can [control its enemies](enemy-control.md).
 What a hero fights with, and picks up on the map, is in [Items of the quest](items.md).
 
 | File | Has |
@@ -79,7 +80,7 @@ mechanics needs an entry there, its cell in a layout and a [look in the
 client](../frontend/objects.md#individual-game-objects), but no rule.
 
 - **Walking.** W, A, S and D go in eight directions at the same speed, also diagonally. Of two
-  opposite keys the one pressed last counts. There is no gravity and the map does not wrap.
+  opposite keys the one pressed last counts. The blocks at the edges of a map stop everybody.
   `movement.Solids.Slide()` stops an actor at a wall and lets it slide along. Heroes walk through
   everybody; enemies push each other apart.
 - **Attack.** Space attacks where the hero looks, a left click where it points. The blow falls after

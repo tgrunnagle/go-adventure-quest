@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
-	"math"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -16,42 +15,39 @@ import (
 	"time"
 
 	"go-ws-server/pkg/engine/constants"
-	"go-ws-server/pkg/engine/game_objects"
 	"go-ws-server/pkg/engine/types"
-	"go-ws-server/pkg/game"
+	"go-ws-server/pkg/quest"
 )
 
-func leftClick(roomID, playerID string, isDown bool) *game_objects.GameEvent {
-	return game_objects.NewGameEvent(roomID, game.EventPlayerClickInput, map[string]interface{}{
-		"playerId": playerID, "x": openX, "y": openY, "isDown": isDown, "button": 0,
-	}, 1, nil)
-}
-
-// Every shot is charged before the reset and released around it. A release the room
-// applies before the reset leaves an arrow the reset clears, and one it applies after
-// finds no charge. So any arrow left over was added by an event the reset interrupted.
+// Each round starts when the archer of the arena is about to shoot, so that one of its ticks looses the
+// bolt and a reset runs alongside. A bolt that is loosed before the reset goes with it, and after it nobody
+// is ready to shoot. So any bolt left over was added by a tick the reset interrupted.
 func TestGameRoom_ConcurrentEventsAndReset_NoLeftovers(t *testing.T) {
 	t.Parallel()
-	const rounds, shooters, workersPerKind = 100, 8, 8
-	room := newEmptyRoom(t)
-	shooterID := func(i int) string { return fmt.Sprintf("shooter-%d", i) }
-	for i := range shooters {
-		joinAt(t, room, shooterID(i), openX, openY)
+	const rounds, workersPerKind = 100, 8
+	// The ticks of a round take less than any wind-up, but reach the end of the one that runs
+	const roundTick = 40 * time.Millisecond
+	room, clock := newArenaRoom(t, nil)
+	archer := enemiesOfKind(room, "archer")[0]
+	const windup = 600 * time.Millisecond // Of the archer in kinds.json
+	objects, subscriptions := room.ObjectManager.Len(), room.EventManager.SubscriptionCount()
+	bolts := func() int { return len(objectsOfType(room, quest.ObjectTypeBolt)) }
+	aim := func() {
+		tickUntil(t, room, clock, "the archer draws", func() bool { return storedState(t, room, archer, quest.StateSwing) == quest.SwingWindup })
+		clock.Advance(windup - 2*roundTick)
 	}
-	subscriptions := room.EventManager.SubscriptionCount()
 
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		for round := range rounds {
-			for i := range shooters {
-				applyEvent(room, leftClick(room.ID, shooterID(i), true))
-			}
+			aim()
 			runConcurrently(5*workersPerKind, func(i int) {
 				switch i % 5 {
 				case 0:
-					applyEvent(room, leftClick(room.ID, shooterID(i/5), false))
+					applyEvent(room, room.rules.ReleaseInput([]string{"ann", "ben"}[i/5%2]))
 				case 1:
+					clock.Advance(roundTick)
 					applyEvent(room, roomTick(room))
 				case 2:
 					id := fmt.Sprintf("joined-%d-%d", round, i)
@@ -65,13 +61,25 @@ func TestGameRoom_ConcurrentEventsAndReset_NoLeftovers(t *testing.T) {
 					}
 				}
 			})
-			if flying, grounded := usableArrows(room); flying+grounded != 0 {
-				t.Errorf("round %d: %d arrows in the room after the last reset, want none", round, flying+grounded)
+			if got := bolts(); got != 0 {
+				t.Errorf("round %d: %d bolts in the room after the last reset, want none", round, got)
+			}
+			if got := room.ObjectManager.Len(); got != objects {
+				t.Errorf("round %d: %d objects after the last reset, want %d", round, got, objects)
 			}
 			if got := room.EventManager.SubscriptionCount(); got != subscriptions {
 				t.Errorf("round %d: %d subscriptions after the last reset, want %d", round, got, subscriptions)
 			}
 			room.reset(nil)
+		}
+		// Without a reset the ticks of a round do loose a bolt, or the rounds show nothing
+		aim()
+		for range workersPerKind {
+			clock.Advance(roundTick)
+			applyEvent(room, roomTick(room))
+		}
+		if bolts() == 0 {
+			t.Error("the ticks of a round loose no bolt")
 		}
 	}()
 	select {
@@ -127,7 +135,7 @@ func (l *stallableListener) Accept() (net.Conn, error) {
 // the test sends every event.
 func addRoomWithoutTicks(t *testing.T, s *Server) (*GameRoom, *ConnectedPlayer) {
 	t.Helper()
-	room, player, err := NewGameWithPlayer(game.Archery{}, "room", "player", game.MapDefault)
+	room, player, err := NewGameWithPlayer(quest.Quest{}, "room", "player", quest.MapVale)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +148,7 @@ func addRoomWithoutTicks(t *testing.T, s *Server) (*GameRoom, *ConnectedPlayer) 
 // write to that connection is blocked.
 func roomWithStalledConnection(t *testing.T) (*Server, string, *GameRoom) {
 	t.Helper()
-	s := NewServer(game.Archery{})
+	s := NewServer(quest.Quest{})
 	room, player := addRoomWithoutTicks(t, s)
 
 	httpServer := httptest.NewUnstartedServer(http.HandlerFunc(s.HandleWebSocket))
@@ -182,12 +190,13 @@ func TestSendGameUpdate_StalledConnection_RoomGoesOn(t *testing.T) {
 		{name: "other room", room: otherRoom, player: otherPlayer},
 	} {
 		client := connectPlayer(t, url, tt.room, tt.player)
-		// The player turns to another direction in each event, so each of its updates
+		// The player turns to another direction before each tick, so each of its updates
 		// can be told apart. None may be held up by the stalled connection.
 		const updates = 30
+		direction := func(i int) float64 { return float64(i) / 16 }
 		for i := 1; i <= updates; i++ {
-			s.processEvent(tt.room, game_objects.NewGameEvent(tt.room.ID, game.EventPlayerDirection,
-				map[string]interface{}{"playerId": tt.player.ID, "direction": float64(i)}, 1, nil))
+			s.processEvent(tt.room, actionEvent(t, tt.room, tt.player.ID, types.Action{Type: "direction", Direction: direction(i)}))
+			s.processEvent(tt.room, roomTick(tt.room))
 		}
 		if err := client.ws.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
 			t.Fatal(err)
@@ -206,8 +215,11 @@ func TestSendGameUpdate_StalledConnection_RoomGoesOn(t *testing.T) {
 				t.Fatal(err)
 			}
 			if !update.FullUpdate {
-				if dir, ok := update.ObjectStates[tt.player.ID][constants.StateDir].(float64); ok && dir == math.Trunc(dir) {
-					received[dir] = true
+				dir, ok := update.ObjectStates[tt.player.ID][constants.StateDir].(float64)
+				for i := 1; ok && i <= updates; i++ {
+					if dir == direction(i) {
+						received[dir] = true
+					}
 				}
 			}
 		}
@@ -252,7 +264,7 @@ func TestSendSpectatorUpdate_StalledConnection_ReachesOthers(t *testing.T) {
 // drop the updates of the new one.
 func TestWriteToRoomConnection_ConnectionLeftRoom_DropsMessage(t *testing.T) {
 	t.Parallel()
-	s := NewServer(game.Archery{})
+	s := NewServer(quest.Quest{})
 	oldRoom, oldPlayer := addRoomWithoutTicks(t, s)
 	room, player := addRoomWithoutTicks(t, s)
 	httpServer := httptest.NewServer(http.HandlerFunc(s.HandleWebSocket))

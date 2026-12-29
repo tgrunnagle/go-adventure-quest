@@ -10,19 +10,11 @@ export function backdropSheet(theme) {
 
 // File in sprites/ for each sheet, at one image pixel per art pixel
 export const SHEETS = {
-    player: 'player.png',
-    archery: 'archery.png',
     tiles: 'tiles.png',
-    cues: 'cues.png', // drawn by scripts/generate-art.js
     quest: 'quest.png', // drawn by scripts/generate-quest-art.js
-    // The backdrop of each room theme, the size of a room. Drawn whole, so without frames
+    // The backdrop of each room theme. Drawn whole, so without frames
     ...Object.fromEntries(Object.keys(ROOM_THEMES).map(theme => [backdropSheet(theme), `${backdropSheet(theme)}.png`])),
 };
-
-const playerFrame = (column, row) => ({ sheet: 'player', x: column * 20, y: row * 20, w: 20, h: 20 });
-const bowFrame = (column) => ({ sheet: 'archery', x: column * 16, y: 0, w: 16, h: 15 });
-const cueFrame = (column) => ({ sheet: 'cues', x: column * 11, y: 0, w: 11, h: 11 });
-const catchCueFrame = (column) => ({ sheet: 'cues', x: column * 24, y: 11, w: 24, h: 24 });
 
 // The poses of an actor seen from above, in the order of their columns in the quest sheet, which has a
 // row for each figure. Side faces right
@@ -35,25 +27,9 @@ const BRUTE_ROWS = ['brute', 'bruteLow'];
 const bruteFrames = BRUTE_ROWS.flatMap((kind, row) => ACTOR_POSES.map(
     (pose, column) => [kind + pose, { sheet: 'quest', x: column * 24, y: 88 + row * 26, w: 24, h: 26 }]));
 
-// The frames of each cue at the bow, in the order they show (see renderShotCue in
-// PlayerGameObject.js)
-export const SHOT_CUES = {
-    fullCharge: ['chargeGlint0', 'chargeGlint1', 'chargeGlint2'],
-    broken: ['breakPuff0', 'breakPuff1', 'breakPuff2'],
-    ready: ['readyPip0', 'readyPip1'],
-};
-
-// The frames of each cue around a catching player, in the order they show (see renderCatchCue
-// in PlayerGameObject.js)
-export const CATCH_CUES = {
-    open: ['catchOpen0', 'catchOpen1'],
-    missed: ['catchMiss0', 'catchMiss1'],
-    ready: ['catchReady0', 'catchReady1'],
-};
-
 // The tiles of a room theme, in the order of their columns in the tile sheet,
-// which has a row per theme: inside a block, on top of one, standing on one, and
-// hanging from one
+// which has a row per theme: the top of a block, its front, a plant behind it, and
+// its shadow
 export const TILES = [
     'Fill0', 'Fill1', 'Fill2', 'Top0', 'Top1', 'Plant0', 'Plant1', 'Hang',
 ];
@@ -61,36 +37,8 @@ const tileFrames = Object.keys(ROOM_THEMES).flatMap((theme, row) => TILES.map(
     (tile, column) => [theme + tile, { sheet: 'tiles', x: column * 10, y: row * 10, w: 10, h: 10 }]));
 
 // Each named sprite's rectangle in its sheet, in art pixels. Everything with a
-// direction is drawn facing right, except the arrow icon.
+// direction is drawn facing right.
 export const FRAMES = {
-    legsIdle: playerFrame(0, 0),
-    legsRun0: playerFrame(1, 0),
-    legsRun1: playerFrame(2, 0),
-    legsRun2: playerFrame(3, 0),
-    legsRun3: playerFrame(4, 0),
-    legsRise: playerFrame(0, 1),
-    legsFall: playerFrame(1, 1),
-    // Head and torso without the hood and tunic, which are grey in their own
-    // frame so that they can be tinted
-    body: playerFrame(2, 1),
-    bodyTint: playerFrame(3, 1),
-
-    // Bow and arm, from the string at rest to fully drawn
-    bow0: bowFrame(0),
-    bow1: bowFrame(1),
-    bow2: bowFrame(2),
-    bow3: bowFrame(3),
-    arrow: { sheet: 'archery', x: 0, y: 16, w: 10, h: 5 },
-    arrowIcon: { sheet: 'archery', x: 12, y: 16, w: 5, h: 7 },
-    marker: { sheet: 'archery', x: 20, y: 16, w: 7, h: 5 },
-    reticle: { sheet: 'archery', x: 28, y: 16, w: 15, h: 15 },
-    // At the bow: a glint as a shot is fully charged, a snap and a puff as it breaks, and a
-    // pip as the bow is ready again
-    ...Object.fromEntries(Object.values(SHOT_CUES).flat().map((name, column) => [name, cueFrame(column)])),
-    // Around a player: corners that close in as a catch window opens, spread out at a miss, and
-    // show as dots when it can catch again
-    ...Object.fromEntries(Object.values(CATCH_CUES).flat().map((name, column) => [name, catchCueFrame(column)])),
-
     // Actors: what is to be tinted of a hero is grey in its own frame. The weapons point right
     ...Object.fromEntries(actorFrames),
     ...Object.fromEntries(bruteFrames),
@@ -109,6 +57,7 @@ export const FRAMES = {
     heroBow2: { sheet: 'quest', x: 38, y: 140, w: 10, h: 15 },
     // Of the marauder and of the hunter, each beside its row
     axe: { sheet: 'quest', x: 96, y: 156, w: 15, h: 9 },
+    reticle: { sheet: 'quest', x: 112, y: 156, w: 15, h: 15 },
     hunterBow0: { sheet: 'quest', x: 96, y: 174, w: 10, h: 15 },
     hunterBow1: { sheet: 'quest', x: 106, y: 174, w: 10, h: 15 },
     hunterBow2: { sheet: 'quest', x: 116, y: 174, w: 10, h: 15 },

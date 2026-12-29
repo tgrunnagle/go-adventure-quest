@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"go-ws-server/pkg/engine/server"
-	"go-ws-server/pkg/game"
+	"go-ws-server/pkg/quest"
 
 	"github.com/google/uuid"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
@@ -178,7 +178,7 @@ type backend struct {
 
 func newBackend(t *testing.T, options []server.ServerOption) *backend {
 	mux := http.NewServeMux()
-	server.NewServer(game.Archery{}, options...).RegisterRoutes(mux)
+	server.NewServer(quest.Quest{}, options...).RegisterRoutes(mux)
 	return &backend{t: t, mux: mux}
 }
 
@@ -206,7 +206,7 @@ func (b *backend) call(method, path, token string, body any, status int, respons
 func (b *backend) createGame() server.CreateGameHTTPResponse {
 	b.t.Helper()
 	var created server.CreateGameHTTPResponse
-	b.call("POST", "/api/createGame", "", map[string]any{"playerName": "p", "roomName": "r", "mapType": "default"}, http.StatusOK, &created)
+	b.call("POST", "/api/createGame", "", map[string]any{"playerName": "p", "roomName": "r", "mapType": "vale"}, http.StatusOK, &created)
 	return created
 }
 

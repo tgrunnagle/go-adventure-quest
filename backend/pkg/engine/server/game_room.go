@@ -167,10 +167,6 @@ type GameRoom struct {
 	// stepLock serialises the steps of a stepped room.
 	stepLock sync.Mutex
 
-	// teams says that two teams play the episodes of a stepped room, and never changes. Every
-	// player that joins is put on a team
-	teams bool
-
 	// trainedEnemies says that the room has actors that no player plays, and that the Bot Service may
 	// control them: the room is no training room and was not created with scripted enemies. It never
 	// changes
@@ -222,8 +218,6 @@ type roomConfig struct {
 	stepClock *simclock.ManualClock
 	seed      int64
 	hasSeed   bool
-	// teams makes two teams play the episodes of a stepped room
-	teams bool
 	// scriptedEnemies keeps the Bot Service from controlling enemies
 	scriptedEnemies bool
 	siem            siemEvents
@@ -260,22 +254,12 @@ func WithSeed(seed int64) RoomOption {
 	}
 }
 
-// WithTeams makes two teams play, where nobody can harm a teammate. It requires AsStepped.
-func WithTeams() RoomOption {
-	return func(c *roomConfig) {
-		c.teams = true
-	}
-}
-
 // withScriptedEnemies keeps the Bot Service from controlling the room's enemies.
 func withScriptedEnemies() RoomOption {
 	return func(c *roomConfig) {
 		c.scriptedEnemies = true
 	}
 }
-
-// errTeamsWithoutStepped is the error of creating a room with teams that is not stepped.
-var errTeamsWithoutStepped = errors.New("teams require a stepped room")
 
 // withSIEMEvents makes the room report its deaths and leaves through siem.
 // Whoever creates or removes the room, or adds a player, reports that.
@@ -322,9 +306,6 @@ func NewGameRoomWithTrainingConfig(game engine.Game, id string, name string, pas
 	}
 	if config.clock == nil {
 		return nil, errors.New("room clock must not be nil")
-	}
-	if config.teams && config.stepClock == nil {
-		return nil, errTeamsWithoutStepped
 	}
 	if !config.hasSeed {
 		config.seed = rand.Int63() //nolint:gosec // G404: gameplay randomness, not security-sensitive
@@ -384,7 +365,6 @@ func NewGameRoomWithTrainingConfig(game engine.Game, id string, name string, pas
 		clock:              config.clock,
 		random:             newLockedRand(config.seed),
 		stepClock:          config.stepClock,
-		teams:              config.teams,
 		siem:               config.siem,
 		creator:            config.creator,
 		now:                config.now,
@@ -416,28 +396,14 @@ var errRoomFull = errors.New("room is full")
 // errPlayerExists is the error of AddPlayer for a player that is already in the room.
 var errPlayerExists = errors.New("player is already in the room")
 
-// errTeamNeedsSteppedTeams is the error of addPlayer for a team asked for in a room that is not a
-// stepped room with teams, where who joins cannot choose a team.
-var errTeamNeedsSteppedTeams = errors.New("team requires a stepped room with teams")
-
 // AddPlayer adds a connected player to the game room, unless it is there already or the room
-// is full. In a room with teams a player goes to the smaller team.
+// is full.
 func (r *GameRoom) AddPlayer(playerID string, player *ConnectedPlayer) error {
-	return r.addPlayer(playerID, player, engine.NoTeam)
-}
-
-// addPlayer is AddPlayer for a player that asks for team, 1 or 2, or for no team with NoTeam,
-// which puts it on the smaller team of a room with teams. Only a stepped room with teams takes a
-// team; any other room refuses it, and adds nobody.
-func (r *GameRoom) addPlayer(playerID string, player *ConnectedPlayer, team int) error {
 	r.simLock.Lock()
 	defer r.simLock.Unlock()
 	r.LockObject.Lock()
 	defer r.LockObject.Unlock()
 
-	if team != engine.NoTeam && !r.teams {
-		return errTeamNeedsSteppedTeams
-	}
 	// Check if player already exists
 	if _, exists := r.Players[playerID]; exists {
 		return errPlayerExists
@@ -456,7 +422,7 @@ func (r *GameRoom) addPlayer(playerID string, player *ConnectedPlayer, team int)
 		log.Printf("Added spectator %s to room %s", player.ID, r.ID)
 		return nil
 	}
-	r.AddObject(r.rules.NewPlayer(engine.Join{PlayerID: playerID, Name: player.Name, Team: team}))
+	r.AddObject(r.rules.NewPlayer(engine.Join{PlayerID: playerID, Name: player.Name}))
 	log.Printf("Added player %s to room %s", player.ID, r.ID)
 	return nil
 }
@@ -601,7 +567,7 @@ func (r *GameRoom) RoomID() string {
 
 // Options returns the options of the room that are for the rules to keep.
 func (r *GameRoom) Options() engine.Options {
-	options := engine.Options{Teams: r.teams}
+	options := engine.Options{}
 	if r.IsTrainingMode() {
 		options.Training = true
 		options.MaxKills = r.TrainingOptions.MaxKills
@@ -713,17 +679,17 @@ func NewGameWithPlayerAndTrainingConfig(game engine.Game, roomName string, playe
 var errWrongRoomPassword = errors.New("invalid room password")
 
 func AddPlayerToGame(room *GameRoom, playerName string, roomPassword string, isSpectator bool) (*ConnectedPlayer, error) {
-	return joinWithPassword(room, roomPassword, &ConnectedPlayer{Name: playerName, IsSpectator: isSpectator}, engine.NoTeam)
+	return joinWithPassword(room, roomPassword, &ConnectedPlayer{Name: playerName, IsSpectator: isSpectator})
 }
 
 // AddBotToGame adds a bot player to a room.
 func AddBotToGame(room *GameRoom, playerName string, roomPassword string) (*ConnectedPlayer, error) {
-	return joinWithPassword(room, roomPassword, &ConnectedPlayer{Name: playerName, IsBot: true}, engine.NoTeam)
+	return joinWithPassword(room, roomPassword, &ConnectedPlayer{Name: playerName, IsBot: true})
 }
 
 // joinWithPassword gives a new player its ID and token, and adds it to a room if the password
-// is right, on team as addPlayer takes it.
-func joinWithPassword(room *GameRoom, roomPassword string, player *ConnectedPlayer, team int) (*ConnectedPlayer, error) {
+// is right.
+func joinWithPassword(room *GameRoom, roomPassword string, player *ConnectedPlayer) (*ConnectedPlayer, error) {
 	if room.Password != strings.ToUpper(roomPassword) {
 		return nil, errWrongRoomPassword
 	}
@@ -732,7 +698,7 @@ func joinWithPassword(room *GameRoom, roomPassword string, player *ConnectedPlay
 	player.Token = uuid.New().String()
 
 	// Add player to room
-	if err := room.addPlayer(player.ID, player, team); err != nil {
+	if err := room.AddPlayer(player.ID, player); err != nil {
 		return nil, fmt.Errorf("failed to add player to room: %w", err)
 	}
 

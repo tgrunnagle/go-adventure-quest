@@ -21,7 +21,7 @@ import (
 	"time"
 
 	"go-ws-server/pkg/engine/simclock"
-	"go-ws-server/pkg/game"
+	"go-ws-server/pkg/quest"
 
 	"github.com/gorilla/websocket"
 )
@@ -50,7 +50,7 @@ func startPeers(t *testing.T, n int, others ...string) []*peerPod {
 	// Where the servers serve their room directories. The others do so at their only address
 	directoryAddresses := make(map[string]string)
 	for i := range pods {
-		pod := &peerPod{Server: NewServer(botArchery{}, WithPeers("peers.invalid", "4000"))}
+		pod := &peerPod{Server: NewServer(botQuest{}, WithPeers("peers.invalid", "4000"))}
 		mux := http.NewServeMux()
 		pod.RegisterRoutes(mux)
 		servers[i] = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -94,7 +94,7 @@ func startPeers(t *testing.T, n int, others ...string) []*peerPod {
 // addRoom adds a room with one player to the server. It has no tick loop.
 func (p *peerPod) addRoom(t *testing.T) (*GameRoom, *ConnectedPlayer) {
 	t.Helper()
-	room, player, err := NewGameWithPlayer(botArchery{}, "room", "player", game.MapDefault)
+	room, player, err := NewGameWithPlayer(botQuest{}, "room", "player", quest.MapVale)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -577,7 +577,7 @@ func TestWithPeers_ResolvesHost(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s := NewServer(game.Archery{}, WithPeers(host, port))
+	s := NewServer(quest.Quest{}, WithPeers(host, port))
 	mux := http.NewServeMux()
 	s.RegisterRoutes(mux)
 	server := httptest.NewServer(mux)
@@ -590,7 +590,7 @@ func TestWithPeers_ResolvesHost(t *testing.T) {
 // A peer serves its room directory at the address it resolved to, on a port of its own.
 func TestWithPeers_DirectoryAddress(t *testing.T) {
 	t.Parallel()
-	peers := NewServer(game.Archery{}, WithPeers("peers.invalid", "4000")).peers
+	peers := NewServer(quest.Quest{}, WithPeers("peers.invalid", "4000")).peers
 	for address, want := range map[string]string{"192.0.2.1:4000": "192.0.2.1:4002", "[2001:db8::1]:4000": "[2001:db8::1]:4002"} {
 		if got := peers.directoryAddress(address); got != want {
 			t.Errorf("the directory of %s is at %q, want %q", address, got, want)
@@ -744,7 +744,7 @@ func TestHandleCreateGame_PeerUnreachable_CreatesRoom(t *testing.T) {
 
 func TestPeers_Disabled(t *testing.T) {
 	t.Parallel()
-	for name, s := range map[string]*Server{"no option": NewServer(game.Archery{}), "empty host": NewServer(game.Archery{}, WithPeers("", "4000"))} {
+	for name, s := range map[string]*Server{"no option": NewServer(quest.Quest{}), "empty host": NewServer(quest.Quest{}, WithPeers("", "4000"))} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			if s.peers != nil || s.HasPeers() {

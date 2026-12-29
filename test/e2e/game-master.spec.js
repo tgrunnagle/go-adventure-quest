@@ -1,8 +1,7 @@
 import {
-  botsSection, closeRoomSettings, createGame, expect, expectInGame, fillJoinForm, heldSettings, joinAsSpectator, MAP_TYPE,
-  openRoomSettings, roomSettings, startTwoPlayerGame, submitJoinForm, test,
+  botsSection, closeRoomSettings, createGame, expect, heldSettings, joinAsSpectator, joinGame, openRoomSettings, roomSettings,
+  startTwoPlayerGame, test,
 } from './game.js';
-import { QUEST_MAP } from './quest.js';
 
 // Records the changes of settings that page sends from now on
 const recordSettingsRequests = (page) => {
@@ -102,7 +101,7 @@ test('an OK the server refuses keeps the window open with its error and the draf
 });
 
 test('the game master renames the room, both headings change at once, and a player that joins later gets the new name', async ({ newPlayerPage }) => {
-  const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
+  const { alice, bob, room } = await startTwoPlayerGame(newPlayerPage);
   for (const page of [alice, bob]) await expect(roomHeading(page, 'Browser test')).toBeVisible();
 
   await openRoomSettings(alice);
@@ -129,35 +128,28 @@ test('the game master renames the room, both headings change at once, and a play
   expect(requests).toEqual([{ roomName: 'Dawn wars' }]);
   for (const page of [alice, bob]) await expect(roomHeading(page, 'Dawn wars')).toBeVisible();
 
-  const carol = await newPlayerPage();
-  const code = await alice.locator('p', { hasText: 'Room Code:' }).locator('strong').innerText();
-  const password = await alice.locator('p', { hasText: 'Password:' }).locator('strong').innerText();
-  await fillJoinForm(carol, 'Carol', { code, password });
-  await submitJoinForm(carol);
-  await expectInGame(carol, 'Carol');
+  const carol = await joinGame(newPlayerPage, 'Carol', room);
   await expect(roomHeading(carol, 'Dawn wars')).toBeVisible();
 });
 
-for (const [game, mapType] of [['archery', MAP_TYPE], ['quest', QUEST_MAP]]) {
-  test(`the page of the ${game} shows no bots, and its game master renames the room`, async ({ newPlayerPage }) => {
-    // AC1.1 of #27
-    const alice = await newPlayerPage();
-    const listed = alice.waitForResponse(response =>
-      response.request().method() === 'GET' && /\/api\/rooms\/[^/]+\/bots$/.test(new URL(response.url()).pathname));
-    await createGame(alice, 'Alice', mapType);
-    // The page has asked, and the server has said that there are none to have
-    const answer = await listed;
-    expect(answer.status()).toBe(409);
-    expect(await answer.json()).toMatchObject({ error: 'This game has no bot players' });
+test('the page shows no bots, and the game master renames the room', async ({ newPlayerPage }) => {
+  // AC1.1 of #27
+  const alice = await newPlayerPage();
+  const listed = alice.waitForResponse(response =>
+    response.request().method() === 'GET' && /\/api\/rooms\/[^/]+\/bots$/.test(new URL(response.url()).pathname));
+  await createGame(alice, 'Alice');
+  // The page has asked, and the server has said that there are none to have
+  const answer = await listed;
+  expect(answer.status()).toBe(409);
+  expect(await answer.json()).toMatchObject({ error: 'This game has no bot players' });
 
-    await expect(alice.getByText('Game master: you')).toBeVisible();
-    await expect(roomHeading(alice, 'Browser test')).toBeVisible();
-    await renameRoom(alice, 'No bots here');
-    await expect(roomHeading(alice, 'No bots here')).toBeVisible();
-    await expect(botsSection(alice)).toHaveCount(0);
-    await expect(alice.getByRole('button', { name: 'Add bot' })).toHaveCount(0);
-  });
-}
+  await expect(alice.getByText('Game master: you')).toBeVisible();
+  await expect(roomHeading(alice, 'Browser test')).toBeVisible();
+  await renameRoom(alice, 'No bots here');
+  await expect(roomHeading(alice, 'No bots here')).toBeVisible();
+  await expect(botsSection(alice)).toHaveCount(0);
+  await expect(alice.getByRole('button', { name: 'Add bot' })).toHaveCount(0);
+});
 
 test('a spectator takes over a game once its creator exits, and renames the room while it watches', async ({ newPlayerPage }) => {
   // AC2.1 of #497

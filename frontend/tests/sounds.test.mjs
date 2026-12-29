@@ -1,19 +1,16 @@
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import { beforeEach, test } from 'node:test';
 
-import { Constants } from '../public/Constants.js';
 import { GameStateManager } from '../public/GameStateManager.js';
 import { OWN_ONLY_SOUNDS, SoundPlayer, SOUNDS } from '../public/Sounds.js';
 import { sprites } from '../public/Sprites.js';
 import {
-    arrowState, FakeAudioContext, FakeCanvas, fakeClock, installFakeBrowser, playerDied, playerState, statesById,
+    actorDied, boltState, FakeAudioContext, FakeCanvas, fakeClock, heroState, installFakeBrowser, statesById,
 } from './fake-browser.mjs';
 
 const browser = installFakeBrowser();
 const { default: game } = await import('../public/GameModule.js');
-
-const SHOT_START = 10_000;
-const charging = { sht: true, shts: SHOT_START, ac: 3 };
 
 let stored;
 
@@ -41,213 +38,66 @@ const managerWith = (...states) => {
 };
 
 const changes = [
-    { name: 'shot', sound: 'shot', from: charging, to: { sht: false, ac: 2 } },
-    { name: 'shot with the last arrow', sound: 'shot', from: { ...charging, ac: 1 }, to: { sht: false, ac: 0 } },
-    { name: 'cancelled shot', sound: null, from: charging, to: { sht: false, ac: 3 } },
-    { name: 'charge that starts', sound: null, from: { ac: 3 }, to: charging },
-    { name: 'break', sound: 'break', from: charging, to: { sht: false, ac: 3, shcd: SHOT_START + 2800 } },
-    { name: 'pickup', sound: 'pickup', from: { ac: 2 }, to: { ac: 3 } },
-    { name: 'pickup while charging', sound: 'pickup', from: charging, to: { ...charging, ac: 4 } },
-    { name: 'death while charging', sound: null, from: charging, to: { sht: false, dead: true, ac: 3 } },
-    { name: 'respawn', sound: null, from: { dead: true, ac: 3 }, to: { ac: 4 } },
-    { name: 'movement', sound: null, from: { x: 100 }, to: { x: 120, dx: 300 } },
+    { name: 'blow with the sword', sound: 'swing', from: { sw: 'windup' }, to: { sw: 'recovery' } },
+    { name: 'shot with a bow', sound: 'shot', from: { sw: 'windup', wpn: 'bow' }, to: { sw: 'recovery', wpn: 'bow' } },
+    { name: 'wind-up that starts', sound: null, from: {}, to: { sw: 'windup' } },
+    { name: 'death in a wind-up', sound: null, from: { sw: 'windup' }, to: { sw: '', dead: true } },
+    { name: 'new checkpoint', sound: 'checkpoint', from: { cp: 'a' }, to: { cp: 'b' } },
+    { name: 'respawn', sound: null, from: { dead: true }, to: {} },
+    { name: 'movement', sound: null, from: { x: 100 }, to: { x: 120, dx: 170 } },
 ];
 
-test('each change plays its sound once', (t) => {
-    const clock = fakeClock(t);
+test('each change plays its sound once', () => {
     for (const id of ['p1', 'p2']) {
         for (const { name, sound, from, to } of changes) {
-            const { manager, played } = managerWith(playerState(id, from));
-            const next = { objectStates: statesById(playerState(id, to)) };
+            const { manager, played } = managerWith(heroState(id, from));
+            const next = { objectStates: statesById(heroState(id, to)) };
             manager.handleGameStateUpdate(next);
             manager.handleGameStateUpdate(next);
-            // The cues of a bow are heard only by its player
+            // Some are heard only by the player who causes them
             const heard = sound && (id === 'p1' || !OWN_ONLY_SOUNDS.has(sound));
             assert.deepEqual(played, heard ? [[sound, id === 'p1']] : [], `${name} of ${id}`);
         }
     }
 
-    // An arrow's landing is caused by whoever shot it
-    for (const own of ['p1', 'p2']) {
-        const { manager, played } = managerWith(arrowState('a', { own }));
-        const landed = { objectStates: statesById(arrowState('a', { own, dx: 0, ag: true })) };
-        manager.handleGameStateUpdate(landed);
-        manager.handleGameStateUpdate(landed);
-        assert.deepEqual(played, [['landing', own === 'p1']]);
-    }
-
     for (const killerID of ['p1', 'p2']) {
-        const { manager, played } = managerWith(playerState('p1'), playerState('p2'), playerState('p3'));
+        const { manager, played } = managerWith(heroState('p1'), heroState('p2'), heroState('p3'));
         manager.handleGameStateUpdate({
-            objectStates: statesById(playerState('p3', { dead: true })),
-            events: [playerDied('p3', killerID)],
+            objectStates: statesById(heroState('p3', { dead: true })),
+            events: [
+                { type: 'actor_hit', data: { objectID: 'p3', attackerID: killerID } },
+                actorDied('p3', [killerID]),
+            ],
         });
-        assert.deepEqual(played, [['kill', killerID === 'p1']]);
-    }
-
-    // Full charge comes with time, not with a message
-    for (const id of ['p1', 'p2']) {
-        const { manager, played } = managerWith(playerState(id, { ac: 3 }));
-        const chargeAt = clock.now;
-        manager.handleGameStateUpdate({ objectStates: statesById(playerState(id, charging)) });
-        const { ctx } = new FakeCanvas();
-        const fullMs = Constants.SHOT_FULL_CHARGE_SEC * 1000;
-        manager.render(ctx, chargeAt + fullMs - 1);
-        assert.deepEqual(played, []);
-        for (const ms of [0, 16, 500, 1500]) manager.render(ctx, chargeAt + fullMs + ms);
-        assert.deepEqual(played, id === 'p1' ? [['fullCharge', true]] : [], 'only its player hears it');
+        assert.deepEqual(played, [['hit', killerID === 'p1'], ['kill', killerID === 'p1']]);
     }
 });
 
-test('a shot that ends before full charge, or is seen again only after the break, has no full charge sound', (t) => {
-    const clock = fakeClock(t);
-    const { ctx } = new FakeCanvas();
-
-    const { manager, played } = managerWith(playerState('p1', { ac: 3 }));
-    const chargeAt = clock.now;
-    manager.handleGameStateUpdate({ objectStates: statesById(playerState('p1', charging)) });
-    manager.handleGameStateUpdate({ objectStates: statesById(playerState('p1', { ac: 3 })) });
-    manager.render(ctx, chargeAt + 900);
-    assert.deepEqual(played, []);
-
-    manager.handleGameStateUpdate({ objectStates: statesById(playerState('p1', charging)) });
-    manager.render(ctx, chargeAt + 1800);
-    assert.deepEqual(played, []);
-});
-
-test('the current player hears its bow get ready after a shot or a break, once', (t) => {
-    const clock = fakeClock(t);
-    const { ctx } = new FakeCanvas();
-    for (const [end, cooldownSec] of [
-        [{ sht: false, ac: 2 }, Constants.SHOT_COOLDOWN_SEC],
-        [{ sht: false, ac: 3, shcd: SHOT_START + 2800 }, Constants.SHOT_BREAK_COOLDOWN_SEC],
-    ]) {
-        for (const id of ['p1', 'p2']) {
-            const { manager, played } = managerWith(playerState(id, charging));
-            const endAt = clock.now;
-            manager.handleGameStateUpdate({ objectStates: statesById(playerState(id, end)) });
-            played.length = 0;
-            manager.render(ctx, endAt + cooldownSec * 1000 - 1);
-            assert.deepEqual(played, []);
-            for (const ms of [0, 16, 500]) manager.render(ctx, endAt + cooldownSec * 1000 + ms);
-            assert.deepEqual(played, id === 'p1' ? [['ready', true]] : [], `ready for ${id}`);
-        }
-    }
-
-    // A cancel has no cooldown
-    const { manager, played } = managerWith(playerState('p1', charging));
-    const endAt = clock.now;
-    manager.handleGameStateUpdate({ objectStates: statesById(playerState('p1', { sht: false, ac: 3 })) });
-    for (const ms of [0, 600, 1200]) manager.render(ctx, endAt + ms);
-    assert.deepEqual(played, []);
-});
-
-test('only the current player hears that it can dash again, once', (t) => {
-    const clock = fakeClock(t);
-    const { ctx } = new FakeCanvas();
-    const cooldownMs = Constants.DASH_COOLDOWN_SEC * 1000;
-    for (const id of ['p1', 'p2']) {
-        const { manager, played } = managerWith(playerState(id, { dcd: 0 }));
-        const dashAt = clock.now;
-        manager.handleGameStateUpdate({ objectStates: statesById(playerState(id, { dsh: true, dcd: SHOT_START + 500 })) });
-        manager.handleGameStateUpdate({ objectStates: statesById(playerState(id, { dsh: false, dcd: SHOT_START + 500 })) });
-        manager.render(ctx, dashAt + cooldownMs - 1);
-        assert.deepEqual(played, []);
-        for (const ms of [0, 16, 500]) manager.render(ctx, dashAt + cooldownMs + ms);
-        assert.deepEqual(played, id === 'p1' ? [['dashReady', true]] : [], `dash of ${id}`);
-    }
-
-    // A room reset moves dcd with no dash
-    const { manager, played } = managerWith(playerState('p1', { dcd: 0 }));
-    const resetAt = clock.now;
-    manager.handleGameStateUpdate({ objectStates: statesById(playerState('p1', { dcd: SHOT_START })) });
-    for (const ms of [0, 600, 1200]) manager.render(ctx, resetAt + ms);
-    assert.deepEqual(played, []);
-});
-
-test('a ready or dash-ready sound heard too late, as after a hidden page, is skipped', (t) => {
-    const clock = fakeClock(t);
-    const { ctx } = new FakeCanvas();
-    const late = Constants.CUE_SOUND_LATE_MS;
-    for (const lateness of [late - 1, late]) {
-        const { manager, played } = managerWith(playerState('p1', { ...charging, dcd: 0 }));
-        const endAt = clock.now;
-        manager.handleGameStateUpdate({ objectStates: statesById(playerState('p1', { sht: false, ac: 2, dcd: 0 })) });
-        manager.handleGameStateUpdate({ objectStates: statesById(playerState('p1', { ac: 2, dsh: true, dcd: SHOT_START + 500 })) });
-        played.length = 0;
-        // The shot and the dash end their cooldowns at the same time
-        const dueAt = endAt + Constants.SHOT_COOLDOWN_SEC * 1000;
-        manager.render(ctx, dueAt + lateness);
-        manager.render(ctx, dueAt + lateness + 500);
-        assert.deepEqual(played, lateness < late ? [['ready', true], ['dashReady', true]] : [], `${lateness} ms late`);
-    }
-});
-
-test('a death or a new charge before the cooldown ends leaves no ready sound', (t) => {
-    const clock = fakeClock(t);
-    const { ctx } = new FakeCanvas();
-    for (const [name, after] of [
-        ['death', { dead: true, ac: 2 }],
-        ['new charge', { ...charging, ac: 2 }],
-    ]) {
-        const { manager, played } = managerWith(playerState('p1', { ...charging, dcd: 0 }));
-        const endAt = clock.now;
-        manager.handleGameStateUpdate({ objectStates: statesById(playerState('p1', { sht: false, ac: 2, dsh: true, dcd: SHOT_START + 500 })) });
-        manager.handleGameStateUpdate({ objectStates: statesById(playerState('p1', { ...after, dcd: SHOT_START + 500 })) });
-        played.length = 0;
-        for (const ms of [0, 100, 500, 600, 1200]) manager.render(ctx, endAt + ms);
-        const heard = played.map(([sound]) => sound).filter(sound => sound === 'ready' || sound === 'dashReady');
-        // A new charge ends only the shot's cooldown
-        assert.deepEqual(heard, name === 'new charge' ? ['dashReady'] : [], name);
-    }
-});
-
-test('no ready sound after the last arrow, and no dash-ready sound until a committed player lands', (t) => {
-    const clock = fakeClock(t);
-    const { ctx } = new FakeCanvas();
-    const last = managerWith(playerState('p1', { ...charging, ac: 1 }));
-    const endAt = clock.now;
-    last.manager.handleGameStateUpdate({ objectStates: statesById(playerState('p1', { sht: false, ac: 0 })) });
-    last.played.length = 0;
-    for (const ms of [500, 520, 1000]) last.manager.render(ctx, endAt + ms);
-    assert.deepEqual(last.played, []);
-
-    // A jump, then an air dash: both air moves used
-    const { manager, played } = managerWith(playerState('p1', { dcd: 0, jc: 1 }));
-    const dashAt = clock.now;
-    manager.handleGameStateUpdate({ objectStates: statesById(playerState('p1', { dsh: true, dcd: SHOT_START + 500, jc: 2 })) });
-    manager.handleGameStateUpdate({ objectStates: statesById(playerState('p1', { dsh: false, dcd: SHOT_START + 500, jc: 2 })) });
-    // A frame comes every 16 ms or so
-    for (let ms = 500; ms < 2000; ms += 16) manager.render(ctx, dashAt + ms);
-    assert.deepEqual(played, [], 'still in the air');
-    clock.now = dashAt + 2000;
-    manager.handleGameStateUpdate({ objectStates: statesById(playerState('p1', { dsh: false, dcd: SHOT_START + 500, jc: 0 })) });
-    manager.render(ctx, dashAt + 2000);
-    manager.render(ctx, dashAt + 2100);
-    assert.deepEqual(played, [['dashReady', true]], 'heard on landing, once');
-});
-
-test('joining and resets are silent', (t) => {
-    const clock = fakeClock(t);
-    const states = [
-        playerState('p1', charging), playerState('p2', { ac: 3 }), playerState('p3', { dead: true }),
-        arrowState('a1'), arrowState('a2', { ag: true, dx: 0 }),
-    ];
-    const { manager, played } = managerWith(...states);
-    manager.render(new FakeCanvas().ctx, clock.now + 2500);
-    assert.deepEqual(played, [], 'joining, with a shot charging since before');
+test('joining and resets are silent', () => {
+    const { manager, played } = managerWith(
+        heroState('p1', { sw: 'windup' }), heroState('p2', { cp: 'a' }), heroState('p3', { dead: true }), boltState('a1'));
+    manager.render(new FakeCanvas().ctx, performance.now() + 2500);
+    assert.deepEqual(played, [], 'joining, with an attack that began before');
 
     for (const fullUpdate of [true, false]) {
-        for (const before of [{ ac: 3 }, charging, { ac: 3, dead: true }]) {
-            const reset = managerWith(playerState('p1', before), playerState('p2', before));
-            const after = { ac: 4, shcd: SHOT_START + 1500 };
-            reset.manager.handleGameStateUpdate({
-                fullUpdate,
-                objectStates: statesById(playerState('p1', after), playerState('p2', after)),
-            });
+        for (const before of [{}, { sw: 'windup' }, { cp: 'a', dead: true }]) {
+            const reset = managerWith(heroState('p1', before), heroState('p2', before));
+            reset.manager.handleGameStateUpdate({ fullUpdate, objectStates: statesById(heroState('p1'), heroState('p2')) });
             assert.deepEqual(reset.played, [], `reset by a ${fullUpdate ? 'full' : 'partial'} update`);
         }
     }
+});
+
+// The game names a sound where it plays it, or in the look of an actor or a weapon
+test('every sound is used, and every sound that is used exists', () => {
+    const folder = new URL('../public/', import.meta.url);
+    const files = readdirSync(folder, { recursive: true }).filter(file => file.endsWith('.js') && file !== 'Sounds.js');
+    const source = files.map(file => readFileSync(new URL(file.replaceAll('\\', '/'), folder), 'utf8')).join('\n');
+    const uses = [
+        /playSound(?:Of)?\([^)]*?'(\w+)'/g, /(?:attackSound|sound): '(\w+)'/g, /\? \['(\w+)'\] : \[\]/g,
+    ].flatMap(pattern => [...source.matchAll(pattern)].map(([, name]) => name));
+    assert.deepEqual([...new Set(uses)].sort(), Object.keys(SOUNDS).sort());
+    OWN_ONLY_SOUNDS.forEach(name => assert.ok(name in SOUNDS, name));
 });
 
 test('no audio leaves the game running', (t) => {
@@ -258,8 +108,8 @@ test('no audio leaves the game running', (t) => {
         const canvas = new FakeCanvas();
         game.initGame(canvas, 'room', 'p1', 'token', 800, 800);
         const update = (payload) => game.handleMessage({ data: JSON.stringify({ type: 'GameState', payload }) });
-        update({ fullUpdate: true, objectStates: statesById(playerState('p1', { ac: 2 }), playerState('p2', { x: 300 })) });
-        update({ objectStates: statesById(playerState('p1', { ac: 3 })), events: [playerDied('p2', 'p1')] });
+        update({ fullUpdate: true, objectStates: statesById(heroState('p1', { sw: 'windup' }), heroState('p2', { x: 300 })) });
+        update({ objectStates: statesById(heroState('p1', { sw: 'recovery' })), events: [actorDied('p2', ['p1'])] });
         game.animate(clock.now + 100);
         assert.ok(canvas.ctx.drawn.some(({ name, x }) => name === 'arc' && x > 50), 'the players are drawn');
         assert.equal(error.mock.callCount(), 0);
@@ -288,7 +138,7 @@ test('no audio leaves the game running', (t) => {
     browser.dispatch('mousedown', { button: 1 });
     playGame();
     assert.equal(FakeAudioContext.created.length, 1);
-    assert.equal(FakeAudioContext.created[0].started.length, SOUNDS.pickup.length + SOUNDS.kill.length);
+    assert.equal(FakeAudioContext.created[0].started.length, SOUNDS.swing.length + SOUNDS.kill.length);
 });
 
 const unlockedPlayer = () => {
@@ -328,10 +178,10 @@ test('the same sound does not start twice within 50 ms', (t) => {
         return started.length > before;
     };
 
-    assert.equal(startsAfter('landing', 0), true);
-    assert.equal(startsAfter('landing', 49), false);
+    assert.equal(startsAfter('hit', 0), true);
+    assert.equal(startsAfter('hit', 49), false);
     assert.equal(startsAfter('shot', 0), true, 'another sound may');
-    assert.equal(startsAfter('landing', 1), true);
+    assert.equal(startsAfter('hit', 1), true);
 });
 
 test('M and the button mute, and the choice is kept', (t) => {

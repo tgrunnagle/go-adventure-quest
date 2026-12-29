@@ -33,7 +33,7 @@ Handlers: [http_handlers.go](../../../backend/pkg/engine/server/http_handlers.go
 |----------|--------|---------|---------|
 | `/health` | GET | `HandleHealth` | Health check: `{status: "ok", timestamp}` |
 | `/ws` | GET | `HandleWebSocket` | WebSocket upgrade |
-| `/api/maps` | GET | `HandleGetMaps` | List available maps: `{maps: [{type, name, game, theme, layout, canvas_size_x, canvas_size_y}]}` (`MapInfo`) of every game the server runs, `game` being the game's name, whose size keys are the only snake_case keys of the API (see [Maps](maps.md#maps)) |
+| `/api/maps` | GET | `HandleGetMaps` | List available maps: `{maps: [{type, name, game, theme, layout, canvas_size_x, canvas_size_y}]}` (`MapInfo`), by the `order` of each map, `game` being the game's name, whose size keys are the only snake_case keys of the API (see [Maps](maps.md#maps)) |
 | `/api/botModels` | GET | `HandleGetBotModels` | List the models that bot players can play, from the Bot Service |
 | `/api/createGame` | POST | `HandleCreateGame` | Create new room (see Creating and joining below) |
 | `/api/joinGame` | POST | `HandleJoinGame` | Join existing room (see Creating and joining below) |
@@ -66,14 +66,15 @@ answers 503 "The server is full, try again later". An unknown code on `/api/join
 not found" (after asking the other pods, see Rooms on other pods below). A wrong password gets 403
 "invalid room password", and is reported as a denied access (`join`, `wrong_password`).
 
-**Creating and joining:** `POST /api/createGame` answers `{success, playerId, playerToken, roomId,
+**Creating and joining:** `POST /api/createGame` takes the `mapType` of one of the maps of `GET /api/maps`, and
+answers 400 for another one with an error that lists the valid ones. It answers `{success, playerId, playerToken, roomId,
 roomCode, roomName, roomPassword, canvasSizeX, canvasSizeY}`, and in a training room also the
 training options it took (`trainingMode`, `tickMultiplier`, `maxGameDurationSec`,
 `disableRespawnTimer`, `disableRespawn`, `maxKills`, `stepped`). `POST /api/joinGame` takes
-`{playerName, roomCode, roomPassword, isSpectator, isBot, team}` and answers `{success, playerId,
+`{playerName, roomCode, roomPassword, isSpectator, isBot}` and answers `{success, playerId,
 playerToken, roomId, roomCode, isSpectator, canvasSizeX, canvasSizeY}`, and for a training room
 also `trainingMode`, `tickMultiplier`, `maxGameDurationSec` and `maxKills`. The canvas is the
-map's (800x600 for every shipped map, see [Maps](maps.md#maps)). A refusal of either is
+screen of the map (800x600 for every shipped map, see [Maps](maps.md#maps)). A refusal of either is
 `{success: false, error}`, and a refused join also carries `isSpectator: false`.
 
 **Reset:** `POST /api/rooms/{id}/reset` takes the token of any player or spectator of the room, with
@@ -92,17 +93,13 @@ answers `{success: true}` or `{success: false, error}`:
 | A wrong `roomPassword` | 403 "Invalid room password", a denied access (`reset`, `wrong_password`) |
 
 **Stepped rooms:** `POST /api/createGame` accepts `stepped` (bool) and `seed` (optional int64).
-`seed` seeds the room's random source (spawn locations); without it the room seeds itself from real
+`seed` seeds the room's random source, which the quest does not draw from; without it the room seeds itself from real
 entropy. `stepped: true` requires `trainingMode: true` and a server started with
 `TRAINING_STEP_API_ENABLED=true` (400 otherwise), and at most 256 stepped rooms may exist at once
 (429 beyond that). A stepped room accepts simulation input only through `/api/training/step`, and
 only with the token of the player who created it: `/api/rooms/{id}/players/{pid}/action` and
 `/api/rooms/{id}/reset` return 409 for it, and WebSocket `Key`, `Click` and `ClientState` messages
 for it are dropped. `/api/joinGame`, `/state` and `/stats` work as for any room.
-
-**Teams:** `POST /api/createGame` accepts `teams` (bool, default false), which makes two teams play
-in a stepped room (see Teams in a stepped room under [Stepped
-Rooms](training-step.md#stepped-rooms)). In any other room it gets 400 "teams requires stepped".
 
 **Scripted enemies:** `POST /api/createGame` accepts `scriptedEnemies` (bool, default false), which keeps the
 Bot Service from [controlling the room's enemies](enemy-control.md). It changes nothing in a room without
@@ -137,13 +134,6 @@ rejoin works in a full room too. Only a bot player leaves with its connection. A
 `POST /api/rooms/{id}/bots` return 409 with the error "Room is full" for a full room, the first only
 if the password is right. The second checks before it asks the Bot Service. The room can fill up
 before the bot joins, and then the bot's own join gets the 409.
-
-**Joining a team:** `POST /api/joinGame` accepts `team` (optional, 1 or 2). In a stepped room with
-teams the player joins that team; without `team` it joins the smaller team, and team 1 when both
-have as many. Any other value gets 400 "team must be 1 or 2", and so does `team` with `isSpectator`
-(400 "team cannot be combined with isSpectator"), before the room is looked up. In any other room,
-after the password is checked, `team` gets 400 "team requires a stepped room with teams". A refused
-join adds nobody.
 
 **Player names** have at most 64 characters (`MaxPlayerNameLength`). `/api/createGame`,
 `/api/joinGame` and `POST /api/rooms/{id}/bots` return 400 for a longer one. The first two do so for

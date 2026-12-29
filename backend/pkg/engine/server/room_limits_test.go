@@ -3,7 +3,7 @@ package server
 import (
 	"encoding/json"
 	"fmt"
-	"go-ws-server/pkg/game"
+	"go-ws-server/pkg/quest"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -214,7 +214,7 @@ func TestHandleCreateGame_ServerFull(t *testing.T) {
 
 func TestHandleCreateGame_ServerFull_Concurrent(t *testing.T) {
 	t.Parallel()
-	s := NewServer(game.Archery{})
+	s := NewServer(quest.Quest{})
 	removeRooms(t, s)
 
 	var succeeded, refused atomic.Int32
@@ -259,10 +259,10 @@ func TestHandleCreateGame_AcceleratedRoom(t *testing.T) {
 		for enabled, wantError := range map[bool]string{false: tt.errorOff, true: tt.errorOn} {
 			t.Run(fmt.Sprintf("%s, training step API %v", tt.name, enabled), func(t *testing.T) {
 				t.Parallel()
-				s := NewServer(game.Archery{}, WithTrainingStepAPI(enabled))
+				s := NewServer(quest.Quest{}, WithTrainingStepAPI(enabled))
 				removeRooms(t, s)
 				rr := doJSON(t, s.HandleCreateGame, http.MethodPost, "/api/createGame", CreateGameHTTPRequest{
-					PlayerName: "p", RoomName: "r", MapType: "default", TrainingMode: tt.training, TickMultiplier: tt.tickMultiplier,
+					PlayerName: "p", RoomName: "r", MapType: "vale", TrainingMode: tt.training, TickMultiplier: tt.tickMultiplier,
 				}, nil)
 				if wantError != "" {
 					assertRefused(t, rr, http.StatusBadRequest, wantError)

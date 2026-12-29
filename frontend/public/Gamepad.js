@@ -29,14 +29,14 @@ const CONTROLS = [
     stick((pad) => -axis(pad, 1), Constants.PAD_VERTICAL_PRESS, Constants.PAD_VERTICAL_RELEASE, { key: 'W' }),
     stick((pad) => axis(pad, 1), Constants.PAD_VERTICAL_PRESS, Constants.PAD_VERTICAL_RELEASE, { key: 'S' }),
     stick((pad) => Math.hypot(axis(pad, 2), axis(pad, 3)), Constants.PAD_AIM_PRESS, Constants.PAD_AIM_PRESS, { aims: true }),
-    button(0, { key: 'W' }), // A
-    button(1, { catches: true }), // B
+    button(0), // A
+    button(1), // B
     button(2, { key: 'SPACE' }), // X
     button(3, { picksUp: true }), // Y
     button(4, { key: 'SPACE' }), // LB
     button(5, { switchesWeapon: true }), // RB
-    trigger(6, { catches: true }), // LT
-    trigger(7, { draws: true }), // RT
+    trigger(6), // LT
+    trigger(7, { attacks: true }), // RT
     button(8), // View
     button(9), // Menu
     button(10), // left stick, pressed
@@ -48,8 +48,7 @@ const CONTROLS = [
     button(16), // Xbox button
 ];
 
-// The order in which keys pressed at once are sent, so that a dash goes last and
-// sees the direction
+// The order in which keys pressed at once are sent, so that an attack goes last
 const KEY_ORDER = ['A', 'D', 'S', 'W', 'SPACE'];
 
 // The first connected controller with the standard mapping, or null. Browsers report
@@ -80,12 +79,11 @@ export function readPad(pad, previous = null) {
         phases,
         // The keys held, by the names sent to the server
         keys: KEY_ORDER.filter(key => held.some(control => control.key === key)),
-        isDrawing: held.some(control => control.draws),
         // The angle of the right stick in radians, 0 to the right and positive down, or
         // null while it is let go
         aimAngle: held.some(control => control.aims) ? Math.atan2(axis(pad, 3), axis(pad, 2)) : null,
         // Pressed since the last frame
-        isCatchPressed: pressed.some(control => control.catches),
+        isAttackPressed: pressed.some(control => control.attacks),
         isPickUpPressed: pressed.some(control => control.picksUp),
         isNextWeaponPressed: pressed.some(control => control.switchesWeapon),
         isButtonPressed: pressed.some(control => control.isButton),

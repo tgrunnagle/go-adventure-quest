@@ -11,45 +11,6 @@ export const SOUNDS = {
         { wave: 'triangle', from: 520, to: 170, sec: 0.25, gain: 0.6 },
         { noise: 'bandpass', from: 3000, to: 700, sec: 0.3, gain: 0.6 },
     ],
-    // Two rising bell notes
-    fullCharge: [
-        { wave: 'sine', from: 880, to: 880, sec: 0.2, gain: 0.5 },
-        { wave: 'sine', from: 1320, to: 1320, sec: 0.4, gain: 0.5, at: 0.09 },
-    ],
-    // A soft, high click as the bow can shoot again after a cooldown
-    ready: [
-        { wave: 'sine', from: 1760, to: 1760, sec: 0.06, gain: 0.25 },
-    ],
-    // A soft rush of air as a catch window opens
-    catchOpen: [
-        { noise: 'bandpass', from: 1800, to: 3200, sec: 0.08, gain: 0.25 },
-    ],
-    // A dull, low tap as a window closes without a catch
-    catchMiss: [
-        { wave: 'triangle', from: 220, to: 140, sec: 0.1, gain: 0.3 },
-    ],
-    // A soft, lower click than the bow's as the player can catch again
-    catchReady: [
-        { wave: 'sine', from: 1320, to: 1320, sec: 0.05, gain: 0.2 },
-    ],
-    // A very soft, short blip as the player can dash again
-    dashReady: [
-        { wave: 'triangle', from: 900, to: 1100, sec: 0.04, gain: 0.12 },
-    ],
-    // A falling buzz
-    break: [
-        { wave: 'sawtooth', from: 300, to: 70, sec: 0.6, gain: 0.4 },
-    ],
-    // A short knock on stone
-    landing: [
-        { wave: 'sine', from: 190, to: 70, sec: 0.18, gain: 0.8 },
-        { noise: 'lowpass', from: 1200, to: 300, sec: 0.08, gain: 0.5 },
-    ],
-    // Two quick, high blips
-    pickup: [
-        { wave: 'square', from: 660, to: 660, sec: 0.07, gain: 0.2 },
-        { wave: 'square', from: 990, to: 990, sec: 0.14, gain: 0.2, at: 0.05 },
-    ],
     // A quick rush of air
     swing: [
         { noise: 'bandpass', from: 900, to: 2400, sec: 0.12, gain: 0.35 },
@@ -71,10 +32,8 @@ export const SOUNDS = {
     ],
 };
 
-// The cues of a player's own bow and catch (see renderShotCue and renderCatchCue in
-// PlayerGameObject.js), and of its dash getting ready: heard only by that player, though every
-// player sees the bow and catch cues
-export const OWN_ONLY_SOUNDS = new Set(['fullCharge', 'break', 'ready', 'catchOpen', 'catchMiss', 'catchReady', 'dashReady', 'checkpoint']);
+// Heard only by the player who causes them
+export const OWN_ONLY_SOUNDS = new Set(['checkpoint']);
 
 // Plays the game's sounds with the Web Audio API. Silent, without errors, until
 // unlock() is called from a click or a key, and in a browser without Web Audio.

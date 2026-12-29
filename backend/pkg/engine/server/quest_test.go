@@ -14,7 +14,6 @@ import (
 	"go-ws-server/pkg/engine/game_objects"
 	"go-ws-server/pkg/engine/simclock"
 	"go-ws-server/pkg/engine/types"
-	"go-ws-server/pkg/game"
 	"go-ws-server/pkg/quest"
 )
 
@@ -47,7 +46,7 @@ func enemyStates(room *GameRoom) []map[string]interface{} {
 // player sends on its connection goes to its own hero, whomever it names.
 func TestPlayerToken_CannotControlEnemy(t *testing.T) {
 	t.Parallel()
-	s := NewServer(game.Archery{}, WithGame(quest.Quest{}))
+	s := NewServer(quest.Quest{})
 	httpServer := httptest.NewServer(http.HandlerFunc(s.HandleWebSocket))
 	t.Cleanup(httpServer.Close)
 	room, player, clock := questRoom(t, s)
@@ -94,7 +93,7 @@ func TestPlayerToken_CannotControlEnemy(t *testing.T) {
 // list its players only.
 func TestQuest_TrainingStep_ControlsEnemy(t *testing.T) {
 	t.Parallel()
-	s := NewServer(game.Archery{}, WithGame(quest.Quest{}), WithTrainingStepAPI(true))
+	s := NewServer(quest.Quest{}, WithTrainingStepAPI(true))
 	rr := doJSON(t, s.HandleCreateGame, http.MethodPost, "/api/createGame", CreateGameHTTPRequest{
 		PlayerName: "player", RoomName: "room", MapType: string(quest.MapArena), TrainingMode: true, Stepped: true,
 	}, nil)
@@ -277,7 +276,7 @@ type itemTest struct {
 
 func newItemTest(t *testing.T) *itemTest {
 	t.Helper()
-	s := NewServer(game.Archery{}, WithGame(quest.Quest{}))
+	s := NewServer(quest.Quest{})
 	httpServer := httptest.NewServer(http.HandlerFunc(s.HandleWebSocket))
 	t.Cleanup(httpServer.Close)
 	room, player, clock := questRoom(t, s)
@@ -416,7 +415,7 @@ func TestQuest_Reconnect_KeepsItems(t *testing.T) {
 // AC2.6 of the items: the error of a training step for an unknown type does not repeat what was sent.
 func TestQuest_TrainingStep_UnknownAction_IsNotRepeated(t *testing.T) {
 	t.Parallel()
-	s := NewServer(game.Archery{}, WithGame(quest.Quest{}), WithTrainingStepAPI(true))
+	s := NewServer(quest.Quest{}, WithTrainingStepAPI(true))
 	rr := doJSON(t, s.HandleCreateGame, http.MethodPost, "/api/createGame", CreateGameHTTPRequest{
 		PlayerName: "player", RoomName: "room", MapType: string(quest.MapArena), TrainingMode: true, Stepped: true,
 	}, nil)

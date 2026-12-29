@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"log"
 	"net"
@@ -19,7 +20,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"go-ws-server/pkg/engine/server"
-	"go-ws-server/pkg/game"
+	"go-ws-server/pkg/quest"
 )
 
 // startTestServer serves h through newHTTPServer on a loopback listener and returns its address.
@@ -95,7 +96,7 @@ func TestNewHTTPServer_IdleWebSocketSurvivesHeaderTimeout(t *testing.T) {
 	t.Parallel()
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/ws", server.NewServer(game.Archery{}).HandleWebSocket)
+	mux.HandleFunc("/ws", server.NewServer(quest.Quest{}).HandleWebSocket)
 	srv, addr := startTestServer(t, mux)
 
 	ws, resp, err := websocket.DefaultDialer.Dial("ws://"+addr+"/ws", nil)
@@ -139,9 +140,51 @@ func TestNewHTTPServer_IdleWebSocketSurvivesHeaderTimeout(t *testing.T) {
 	}
 }
 
+// AC1.1: the server that main runs has the quest as its only game.
+func TestNewServer_PlaysTheQuestOnly(t *testing.T) {
+	srv, err := newServer(func(string) string { return "" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	srv.RegisterRoutes(mux)
+	_, addr := startTestServer(t, mux)
+
+	resp, err := http.Get("http://" + addr + "/api/maps")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var listed server.GetMapsResponse
+	if err := json.NewDecoder(resp.Body).Decode(&listed); err != nil {
+		t.Fatal(err)
+	}
+	var maps []string
+	for _, m := range listed.Maps {
+		maps = append(maps, m.Game+" "+m.Type)
+	}
+	if want := []string{"quest vale", "quest arena", "quest ruins"}; !slices.Equal(maps, want) {
+		t.Errorf("the maps are %q, want %q", maps, want)
+	}
+
+	refused, err := http.Post("http://"+addr+"/api/createGame", "application/json",
+		strings.NewReader(`{"playerName": "p", "roomName": "r", "mapType": "default"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = refused.Body.Close() }()
+	var reply server.CreateGameHTTPResponse
+	if err := json.NewDecoder(refused.Body).Decode(&reply); err != nil {
+		t.Fatal(err)
+	}
+	if refused.StatusCode != http.StatusBadRequest || !strings.Contains(reply.Error, "[vale arena ruins]") {
+		t.Errorf("a create on a map that is no more: %d %q, want 400 and the maps of the quest", refused.StatusCode, reply.Error)
+	}
+}
+
 func TestRateLimit_Setting(t *testing.T) {
 	// Stepped rooms have no tick loop, so the rooms that this leaves behind do nothing
-	const create = `{"playerName": "p", "roomName": "r", "mapType": "default", "trainingMode": true, "stepped": true}`
+	const create = `{"playerName": "p", "roomName": "r", "mapType": "vale", "trainingMode": true, "stepped": true}`
 	newTestServer := func(hops string, isSet bool) (*server.Server, error) {
 		return newServer(func(name string) string {
 			if name == server.TrainingStepAPIEnvVar {

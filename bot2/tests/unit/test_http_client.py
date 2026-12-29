@@ -106,14 +106,14 @@ class TestGetMaps:
                 {
                     "type": "arena1",
                     "name": "Arena 1",
-                    "game": "archery",
+                    "game": "quest",
                     "canvas_size_x": 800,
                     "canvas_size_y": 600,
                 },
                 {
                     "type": "arena2",
                     "name": "Arena 2",
-                    "game": "archery",
+                    "game": "quest",
                     "canvas_size_x": 1024,
                     "canvas_size_y": 768,
                 },

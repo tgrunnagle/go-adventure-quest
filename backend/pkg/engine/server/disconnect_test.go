@@ -6,12 +6,10 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"go-ws-server/pkg/engine/constants"
-	"go-ws-server/pkg/engine/game_objects"
 	"go-ws-server/pkg/engine/types"
-	"go-ws-server/pkg/game"
+	"go-ws-server/pkg/quest"
 
 	"github.com/gorilla/websocket"
 )
@@ -58,8 +56,8 @@ func (c *playerClient) rejoin(room *GameRoom, player *ConnectedPlayer) types.Rej
 
 func TestHandleRejoinGame_Response_HasThemeOfMap(t *testing.T) {
 	t.Parallel()
-	s := NewServer(game.Archery{})
-	room, player, err := NewGameWithPlayer(game.Archery{}, "room", "player", game.MapDefault)
+	s := NewServer(quest.Quest{})
+	room, player, err := NewGameWithPlayer(quest.Quest{}, "room", "player", quest.MapVale)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,8 +66,8 @@ func TestHandleRejoinGame_Response_HasThemeOfMap(t *testing.T) {
 	t.Cleanup(httpServer.Close)
 
 	client := connectPlayer(t, httpServer.URL, room, player)
-	if response := client.rejoin(room, player); !response.Success || response.MapTheme != "meadow" {
-		t.Errorf("rejoin reply has success %v and theme %q, want true and %q", response.Success, response.MapTheme, "meadow")
+	if response := client.rejoin(room, player); !response.Success || response.MapTheme != "vale" {
+		t.Errorf("rejoin reply has success %v and theme %q, want true and %q", response.Success, response.MapTheme, "vale")
 	}
 }
 
@@ -89,40 +87,28 @@ func (c *playerClient) key(key string, isDown bool) {
 	c.send("Key", types.KeyStatusRequest{Key: key, IsDown: isDown})
 }
 
-// waitForState waits until the stored state of player has want under key.
-func waitForState(t *testing.T, player *game.PlayerGameObject, key string, want any) {
-	t.Helper()
-	var got any
-	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
-		if got, _ = player.GetStateValue(key); got == want {
-			return
-		}
-	}
-	t.Fatalf("%s = %v, want %v", key, got, want)
-}
-
 func TestHandleDisconnect_ReleasesHeldKeys(t *testing.T) {
 	t.Parallel()
-	const walk = game.PlayerSpeedXMetersPerSec * constants.PxPerMeter
+	walk := quest.Hero.SpeedPxPerSec
 
 	tests := []struct {
 		name string
 		// reconnect closes the connection that holds D and returns the player's new one
-		reconnect func(t *testing.T, old *playerClient, connect func() *playerClient, object *game.PlayerGameObject) *playerClient
+		reconnect func(t *testing.T, old *playerClient, connect func() *playerClient, waitForDx func(want float64)) *playerClient
 	}{
 		{
 			name: "closes, then rejoins",
-			reconnect: func(t *testing.T, old *playerClient, connect func() *playerClient, object *game.PlayerGameObject) *playerClient {
+			reconnect: func(t *testing.T, old *playerClient, connect func() *playerClient, waitForDx func(want float64)) *playerClient {
 				_ = old.ws.Close()
-				waitForState(t, object, constants.StateDx, 0.0)
+				waitForDx(0)
 				return connect()
 			},
 		},
 		{
 			name: "rejoins before the old connection closes",
-			reconnect: func(t *testing.T, old *playerClient, connect func() *playerClient, object *game.PlayerGameObject) *playerClient {
+			reconnect: func(t *testing.T, old *playerClient, connect func() *playerClient, waitForDx func(want float64)) *playerClient {
 				c := connect()
-				waitForState(t, object, constants.StateDx, 0.0)
+				waitForDx(0)
 				_ = old.ws.Close()
 				return c
 			},
@@ -131,27 +117,30 @@ func TestHandleDisconnect_ReleasesHeldKeys(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			s := NewServer(game.Archery{})
-			room, player, err := NewGameWithPlayer(game.Archery{}, "room", "player", game.MapDefault)
+			s := NewServer(quest.Quest{})
+			room, player, err := NewGameWithPlayer(quest.Quest{}, "room", "player", quest.MapVale)
 			if err != nil {
 				t.Fatal(err)
 			}
-			s.roomManager.AddGameRoom(room) // no tick loop: only keys move the player
+			s.roomManager.AddGameRoom(room) // no tick loop: waitForState runs the ticks
 			httpServer := httptest.NewServer(http.HandlerFunc(s.HandleWebSocket))
 			t.Cleanup(httpServer.Close)
-			object := roomPlayer(t, room, player.ID)
+			waitForDx := func(want float64) {
+				t.Helper()
+				waitForState(t, room, player.ID, constants.StateDx, want)
+			}
 			connect := func() *playerClient { return connectPlayer(t, httpServer.URL, room, player) }
 
 			first := connect()
 			first.key("D", true)
-			waitForState(t, object, constants.StateDx, walk)
+			waitForDx(walk)
 
-			second := tt.reconnect(t, first, connect, object)
+			second := tt.reconnect(t, first, connect, waitForDx)
 			// With D still held, releasing A would turn the player right again
 			second.key("A", true)
-			waitForState(t, object, constants.StateDx, -walk)
+			waitForDx(-walk)
 			second.key("A", false)
-			waitForState(t, object, constants.StateDx, 0.0)
+			waitForDx(0)
 		})
 	}
 }
@@ -160,8 +149,9 @@ func TestHandleDisconnect_ReleasesHeldKeys(t *testing.T) {
 // not release the keys the player has pressed on the new one.
 func TestHandleDisconnect_PlayerOnAnotherConnection_KeepsKeys(t *testing.T) {
 	t.Parallel()
-	s := NewServer(game.Archery{})
-	room, player, err := NewGameWithPlayer(game.Archery{}, "room", "player", game.MapDefault)
+	// The connections have no WebSocket, so no worker of the server may write to them
+	s := newQuietServer()
+	room, player, err := NewGameWithPlayer(quest.Quest{}, "room", "player", quest.MapVale)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,20 +159,11 @@ func TestHandleDisconnect_PlayerOnAnotherConnection_KeepsKeys(t *testing.T) {
 	oldConn := &Connection{ID: "old", RoomID: room.ID, PlayerID: player.ID}
 	newConn := &Connection{ID: "new", RoomID: room.ID, PlayerID: player.ID}
 	s.connectionsByRoom[room.ID] = map[string]*Connection{oldConn.ID: oldConn, newConn.ID: newConn}
-	// They have no WebSocket, so the server's periodic full update must not find them
-	// when other tests keep the process running
-	t.Cleanup(func() {
-		s.serverLock.Lock()
-		defer s.serverLock.Unlock()
-		delete(s.connectionsByRoom, room.ID)
-	})
-	object := roomPlayer(t, room, player.ID)
-	press := game_objects.NewGameEvent(room.ID, game.EventPlayerKeyInput,
-		map[string]interface{}{"playerId": player.ID, "key": "D", "isDown": true}, 1, nil)
-	applyEvent(room, press)
+	pressKey(t, room, player.ID, "D")
 
 	s.handleDisconnect(oldConn)
-	if dx, _ := object.GetStateValue(constants.StateDx); dx != game.PlayerSpeedXMetersPerSec*constants.PxPerMeter {
+	applyEvent(room, roomTick(room))
+	if dx := storedFloat(t, room, player.ID, constants.StateDx); dx != quest.Hero.SpeedPxPerSec {
 		t.Errorf("dx = %v after the old connection closed, want the player still walking", dx)
 	}
 }
@@ -200,7 +181,7 @@ func TestHandleDisconnect_SteppedRoom_KeepsKeys(t *testing.T) {
 	mustStep(t, s, 1, press(watched), press(control))
 
 	s.handleDisconnect(&Connection{ID: "conn", RoomID: watched.room.ID, PlayerID: watched.firstID})
-	if dx := storedDx(t, watched.room, watched.firstID); dx <= 0 {
+	if dx := storedFloat(t, watched.room, watched.firstID, constants.StateDx); dx <= 0 {
 		t.Errorf("dx = %v after the disconnect, want the player still walking right", dx)
 	}
 	results := mustStep(t, s, 4, watched.entry(nil), control.entry(nil))

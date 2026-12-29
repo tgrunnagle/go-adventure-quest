@@ -3,20 +3,20 @@ package server
 import (
 	"bytes"
 	"encoding/json"
-	"go-ws-server/pkg/engine/constants"
-	"go-ws-server/pkg/engine/types"
-	"go-ws-server/pkg/game"
-	"maps"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
-	"time"
+
+	"go-ws-server/pkg/engine"
+	"go-ws-server/pkg/engine/constants"
+	"go-ws-server/pkg/engine/types"
+	"go-ws-server/pkg/quest"
 )
 
 func TestHandleCreateGame_TrainingModeValidation(t *testing.T) {
-	server := NewServer(game.Archery{}, WithTrainingStepAPI(true))
+	server := NewServer(quest.Quest{}, WithTrainingStepAPI(true))
 
 	tests := []struct {
 		name           string
@@ -30,7 +30,7 @@ func TestHandleCreateGame_TrainingModeValidation(t *testing.T) {
 			request: CreateGameHTTPRequest{
 				PlayerName:          "TestPlayer",
 				RoomName:            "TestRoom",
-				MapType:             "default",
+				MapType:             "vale",
 				TrainingMode:        true,
 				TickMultiplier:      10.0,
 				MaxGameDurationSec:  60,
@@ -46,7 +46,7 @@ func TestHandleCreateGame_TrainingModeValidation(t *testing.T) {
 			request: CreateGameHTTPRequest{
 				PlayerName:     "TestPlayer",
 				RoomName:       "TestRoom",
-				MapType:        "default",
+				MapType:        "vale",
 				TrainingMode:   true,
 				TickMultiplier: 1.0,
 			},
@@ -59,7 +59,7 @@ func TestHandleCreateGame_TrainingModeValidation(t *testing.T) {
 			request: CreateGameHTTPRequest{
 				PlayerName:     "TestPlayer",
 				RoomName:       "TestRoom",
-				MapType:        "default",
+				MapType:        "vale",
 				TrainingMode:   true,
 				TickMultiplier: 20.0, // Max is 20x due to MinTickInterval of 1ms
 			},
@@ -72,7 +72,7 @@ func TestHandleCreateGame_TrainingModeValidation(t *testing.T) {
 			request: CreateGameHTTPRequest{
 				PlayerName:     "TestPlayer",
 				RoomName:       "TestRoom",
-				MapType:        "default",
+				MapType:        "vale",
 				TrainingMode:   true,
 				TickMultiplier: 0.5,
 			},
@@ -85,7 +85,7 @@ func TestHandleCreateGame_TrainingModeValidation(t *testing.T) {
 			request: CreateGameHTTPRequest{
 				PlayerName:     "TestPlayer",
 				RoomName:       "TestRoom",
-				MapType:        "default",
+				MapType:        "vale",
 				TrainingMode:   true,
 				TickMultiplier: 21.0,
 			},
@@ -98,7 +98,7 @@ func TestHandleCreateGame_TrainingModeValidation(t *testing.T) {
 			request: CreateGameHTTPRequest{
 				PlayerName:         "TestPlayer",
 				RoomName:           "TestRoom",
-				MapType:            "default",
+				MapType:            "vale",
 				TrainingMode:       true,
 				MaxGameDurationSec: -1,
 			},
@@ -111,7 +111,7 @@ func TestHandleCreateGame_TrainingModeValidation(t *testing.T) {
 			request: CreateGameHTTPRequest{
 				PlayerName:         "TestPlayer",
 				RoomName:           "TestRoom",
-				MapType:            "default",
+				MapType:            "vale",
 				TrainingMode:       true,
 				MaxGameDurationSec: 3601,
 			},
@@ -124,7 +124,7 @@ func TestHandleCreateGame_TrainingModeValidation(t *testing.T) {
 			request: CreateGameHTTPRequest{
 				PlayerName:   "TestPlayer",
 				RoomName:     "TestRoom",
-				MapType:      "default",
+				MapType:      "vale",
 				TrainingMode: true,
 				MaxKills:     -1,
 			},
@@ -137,7 +137,7 @@ func TestHandleCreateGame_TrainingModeValidation(t *testing.T) {
 			request: CreateGameHTTPRequest{
 				PlayerName:     "TestPlayer",
 				RoomName:       "TestRoom",
-				MapType:        "default",
+				MapType:        "vale",
 				TrainingMode:   false,
 				TickMultiplier: 200.0, // Invalid but should be ignored
 				MaxKills:       -5,    // Invalid but should be ignored
@@ -151,7 +151,7 @@ func TestHandleCreateGame_TrainingModeValidation(t *testing.T) {
 			request: CreateGameHTTPRequest{
 				PlayerName:     "TestPlayer",
 				RoomName:       "TestRoom",
-				MapType:        "default",
+				MapType:        "vale",
 				TrainingMode:   true,
 				TickMultiplier: 0, // Should be allowed, uses default
 			},
@@ -229,51 +229,9 @@ func TestHandleCreateGame_TrainingModeValidation(t *testing.T) {
 	}
 }
 
-func TestHandleCreateGame_Teams(t *testing.T) {
-	t.Parallel()
-	server := NewServer(game.Archery{})
-
-	const needsStepped = "teams requires stepped"
-	tests := []struct {
-		name      string
-		settings  map[string]any
-		wantError string
-	}{
-		{name: "absent", settings: map[string]any{}},
-		{name: "off", settings: map[string]any{"teams": false}},
-		{name: "on", settings: map[string]any{"teams": true}, wantError: needsStepped},
-		{name: "on in a training room", settings: map[string]any{"trainingMode": true, "teams": true}, wantError: needsStepped},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			body := map[string]any{"playerName": "player", "roomName": "room", "mapType": "default"}
-			maps.Copy(body, tt.settings)
-			rr := doJSON(t, server.HandleCreateGame, http.MethodPost, "/api/createGame", body, nil)
-			var resp CreateGameHTTPResponse
-			if err := json.Unmarshal(rr.Body.Bytes(), &resp); err != nil {
-				t.Fatal(err)
-			}
-			if tt.wantError != "" {
-				if rr.Code != http.StatusBadRequest || resp.Error != tt.wantError {
-					t.Errorf("status %d, error %q, want 400 and %q", rr.Code, resp.Error, tt.wantError)
-				}
-				return
-			}
-			if rr.Code != http.StatusOK {
-				t.Fatalf("status %d, want 200; body %s", rr.Code, rr.Body.String())
-			}
-			room := mustRoom(t, server, resp.RoomID)
-			if room.teams {
-				t.Error("the room has teams, want none")
-			}
-		})
-	}
-}
-
 func TestHandleCreateGame_PlayerName(t *testing.T) {
 	t.Parallel()
-	server := NewServer(game.Archery{})
+	server := NewServer(quest.Quest{})
 
 	longestName := strings.Repeat("é", MaxPlayerNameLength)
 	tests := []struct {
@@ -288,7 +246,7 @@ func TestHandleCreateGame_PlayerName(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			rr := doJSON(t, server.HandleCreateGame, http.MethodPost, "/api/createGame", CreateGameHTTPRequest{
-				PlayerName: tt.playerName, RoomName: "room", MapType: "default",
+				PlayerName: tt.playerName, RoomName: "room", MapType: "vale",
 			}, nil)
 			var resp CreateGameHTTPResponse
 			if err := json.Unmarshal(rr.Body.Bytes(), &resp); err != nil {
@@ -322,13 +280,13 @@ func TestHandleCreateGame_PlayerName(t *testing.T) {
 }
 
 func TestHandleCreateGame_TrainingModeResponse(t *testing.T) {
-	server := NewServer(game.Archery{}, WithTrainingStepAPI(true))
+	server := NewServer(quest.Quest{}, WithTrainingStepAPI(true))
 
 	// Create a training mode game and verify all fields are returned correctly
 	request := CreateGameHTTPRequest{
 		PlayerName:          "TestPlayer",
 		RoomName:            "TestRoom",
-		MapType:             "default",
+		MapType:             "vale",
 		TrainingMode:        true,
 		TickMultiplier:      5.0,
 		MaxGameDurationSec:  120,
@@ -391,19 +349,19 @@ func TestHandleCreateGame_MapTypeOutsideMapDirectory_Rejected(t *testing.T) {
 		name    string
 		mapType string
 	}{
-		{name: "parent directory", mapType: "../default"},
+		{name: "parent directory", mapType: "../vale"},
 		{name: "two parents up", mapType: "../../go"},
-		// These two resolve to the real default map, so only the name check stops them
-		{name: "out and back to a real map", mapType: "../meta/default"},
-		{name: "current directory prefix on a real map", mapType: "./default"},
-		{name: "backslash separators", mapType: `..\meta\default`},
+		// These two resolve to the real map of the Vale, so only the name check stops them
+		{name: "out and back to a real map", mapType: "../maps/vale"},
+		{name: "current directory prefix on a real map", mapType: "./vale"},
+		{name: "backslash separators", mapType: `..\maps\vale`},
 		{name: "absolute path", mapType: "/etc/passwd"},
-		{name: "file name with extension", mapType: "default.json"},
+		{name: "file name with extension", mapType: "vale.json"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			server := NewServer(game.Archery{})
+			server := NewServer(quest.Quest{})
 
 			body, err := json.Marshal(CreateGameHTTPRequest{
 				PlayerName: "TestPlayer",
@@ -441,13 +399,13 @@ func TestHandleCreateGame_MapTypeOutsideMapDirectory_Rejected(t *testing.T) {
 }
 
 func TestHandleGetRoomState(t *testing.T) {
-	server := NewServer(game.Archery{})
+	server := NewServer(quest.Quest{})
 
 	// First create a game to get a valid room and player token
 	createReq := CreateGameHTTPRequest{
 		PlayerName: "TestPlayer",
 		RoomName:   "TestRoom",
-		MapType:    "default",
+		MapType:    "vale",
 	}
 	createBody, _ := json.Marshal(createReq)
 	createHttpReq := httptest.NewRequest(http.MethodPost, "/api/createGame", bytes.NewReader(createBody))
@@ -596,7 +554,7 @@ func TestHandleGetRoomState(t *testing.T) {
 }
 
 func TestHandleGetRoomState_MethodNotAllowed(t *testing.T) {
-	server := NewServer(game.Archery{})
+	server := NewServer(quest.Quest{})
 
 	// Test that non-GET methods are rejected (except OPTIONS for CORS)
 	methods := []string{http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodPatch}
@@ -616,7 +574,7 @@ func TestHandleGetRoomState_MethodNotAllowed(t *testing.T) {
 }
 
 func TestHandleGetRoomState_CORSPreflight(t *testing.T) {
-	server := NewServer(game.Archery{})
+	server := NewServer(quest.Quest{})
 
 	req := httptest.NewRequest(http.MethodOptions, "/api/rooms/test-room/state", nil)
 	rr := httptest.NewRecorder()
@@ -637,13 +595,13 @@ func TestHandleGetRoomState_CORSPreflight(t *testing.T) {
 }
 
 func TestHandleGetRoomState_ResponseContainsPlayerState(t *testing.T) {
-	server := NewServer(game.Archery{})
+	server := NewServer(quest.Quest{})
 
 	// Create a game
 	createReq := CreateGameHTTPRequest{
 		PlayerName: "TestPlayer",
 		RoomName:   "TestRoom",
-		MapType:    "default",
+		MapType:    "vale",
 	}
 	createBody, _ := json.Marshal(createReq)
 	createHttpReq := httptest.NewRequest(http.MethodPost, "/api/createGame", bytes.NewReader(createBody))
@@ -755,13 +713,13 @@ func TestExtractBotActionPathParams(t *testing.T) {
 }
 
 func TestHandleBotAction(t *testing.T) {
-	server := NewServer(game.Archery{})
+	server := NewServer(quest.Quest{})
 
 	// First create a game to get a valid room and player token
 	createReq := CreateGameHTTPRequest{
 		PlayerName: "TestBot",
 		RoomName:   "TestRoom",
-		MapType:    "default",
+		MapType:    "vale",
 	}
 	createBody, _ := json.Marshal(createReq)
 	createHttpReq := httptest.NewRequest(http.MethodPost, "/api/createGame", bytes.NewReader(createBody))
@@ -903,7 +861,7 @@ func TestHandleBotAction(t *testing.T) {
 			},
 			wantStatusCode: http.StatusBadRequest,
 			wantSuccess:    false,
-			wantError:      "Invalid action type: invalid",
+			wantError:      "Invalid action. Must be a key",
 		},
 		{
 			name:  "Invalid key value",
@@ -916,7 +874,7 @@ func TestHandleBotAction(t *testing.T) {
 			},
 			wantStatusCode: http.StatusBadRequest,
 			wantSuccess:    false,
-			wantError:      "Invalid key value. Must be W, A, S, D, or SPACE",
+			wantError:      "Invalid action. Must be a key",
 		},
 		{
 			name:           "Invalid URL format",
@@ -970,7 +928,7 @@ func TestHandleBotAction(t *testing.T) {
 }
 
 func TestHandleBotAction_MethodNotAllowed(t *testing.T) {
-	server := NewServer(game.Archery{})
+	server := NewServer(quest.Quest{})
 
 	// Test that non-POST methods are rejected (except OPTIONS for CORS)
 	methods := []string{http.MethodGet, http.MethodPut, http.MethodDelete, http.MethodPatch}
@@ -990,7 +948,7 @@ func TestHandleBotAction_MethodNotAllowed(t *testing.T) {
 }
 
 func TestHandleBotAction_CORSPreflight(t *testing.T) {
-	server := NewServer(game.Archery{})
+	server := NewServer(quest.Quest{})
 
 	req := httptest.NewRequest(http.MethodOptions, "/api/rooms/test-room/players/test-player/action", nil)
 	rr := httptest.NewRecorder()
@@ -1011,13 +969,13 @@ func TestHandleBotAction_CORSPreflight(t *testing.T) {
 }
 
 func TestHandleBotAction_KeyCaseInsensitive(t *testing.T) {
-	server := NewServer(game.Archery{})
+	server := NewServer(quest.Quest{})
 
 	// Create a game
 	createReq := CreateGameHTTPRequest{
 		PlayerName: "TestBot",
 		RoomName:   "TestRoom",
-		MapType:    "default",
+		MapType:    "vale",
 	}
 	createBody, _ := json.Marshal(createReq)
 	createHttpReq := httptest.NewRequest(http.MethodPost, "/api/createGame", bytes.NewReader(createBody))
@@ -1081,9 +1039,9 @@ func TestHandleBotAction_KeyCaseInsensitive(t *testing.T) {
 	}
 }
 
-func TestBotActionKeys_Dash_AcceptedOnBothEndpoints(t *testing.T) {
+func TestBotActionKeys_Space_AcceptedOnBothEndpoints(t *testing.T) {
 	t.Parallel()
-	tests := []struct {
+	for _, tt := range []struct {
 		key  string
 		want bool
 	}{
@@ -1091,25 +1049,24 @@ func TestBotActionKeys_Dash_AcceptedOnBothEndpoints(t *testing.T) {
 		{key: "SPACE", want: true},
 		{key: "x", want: false},
 		{key: " ", want: false},
-	}
-	for _, tt := range tests {
+	} {
+		want := ""
+		if tt.want {
+			want = quest.SwingWindup
+		}
 		t.Run("bot action "+tt.key, func(t *testing.T) {
 			t.Parallel()
-			s := NewServer(game.Archery{})
-			room, player, err := NewGameWithPlayer(game.Archery{}, "room", "player", game.MapDefault)
-			if err != nil {
-				t.Fatal(err)
-			}
-			s.roomManager.AddGameRoom(room)
+			s := NewServer(quest.Quest{})
+			room, player := addRoomWithoutTicks(t, s)
 			rr := doJSON(t, s.HandleBotAction, http.MethodPost, "/api/rooms/"+room.ID+"/players/"+player.ID+"/action",
 				types.BotActionRequest{Actions: []types.Action{keyAction(tt.key, true)}},
 				map[string]string{"X-Player-Token": player.Token})
 			if accepted := rr.Code == http.StatusOK; accepted != tt.want {
 				t.Errorf("status = %d, want accepted = %v (%s)", rr.Code, tt.want, rr.Body.String())
 			}
-			until, _ := roomPlayer(t, room, player.ID).GetStateValue(game.StateDashCooldownUntil)
-			if dashed := until.(float64) > float64(room.SimTimeMs()); dashed != tt.want {
-				t.Errorf("dash cooldown active = %v, want %v", dashed, tt.want)
+			applyEvent(room, roomTick(room))
+			if swing := storedState(t, room, player.ID, quest.StateSwing); swing != want {
+				t.Errorf("one tick after the press the hero is in the part %q of its attack, want %q", swing, want)
 			}
 		})
 		t.Run("training step "+tt.key, func(t *testing.T) {
@@ -1123,21 +1080,21 @@ func TestBotActionKeys_Dash_AcceptedOnBothEndpoints(t *testing.T) {
 			if accepted := result.ErrorCode == ""; accepted != tt.want {
 				t.Errorf("error %q (%s), want accepted = %v", result.ErrorCode, result.Error, tt.want)
 			}
-			if tt.want && !stateBool(t, result.ObjectStates, pair.firstID, game.StateDashing) {
-				t.Error("not dashing one tick after the press")
+			if tt.want && result.ObjectStates[pair.firstID][quest.StateSwing] != want {
+				t.Errorf("the hero is %v one tick after the press, want it to attack", result.ObjectStates[pair.firstID])
 			}
 		})
 	}
 }
 
 func TestHandleResetGame(t *testing.T) {
-	server := NewServer(game.Archery{})
+	server := NewServer(quest.Quest{})
 
 	// First create a game to get a valid room and player token
 	createReq := CreateGameHTTPRequest{
 		PlayerName:   "TestPlayer",
 		RoomName:     "TestRoom",
-		MapType:      "default",
+		MapType:      "vale",
 		TrainingMode: true,
 	}
 	createBody, _ := json.Marshal(createReq)
@@ -1276,7 +1233,7 @@ func TestHandleResetGame(t *testing.T) {
 }
 
 func TestHandleResetGame_MethodNotAllowed(t *testing.T) {
-	server := NewServer(game.Archery{})
+	server := NewServer(quest.Quest{})
 
 	// Test that non-POST methods are rejected (except OPTIONS for CORS)
 	methods := []string{http.MethodGet, http.MethodPut, http.MethodDelete, http.MethodPatch}
@@ -1296,7 +1253,7 @@ func TestHandleResetGame_MethodNotAllowed(t *testing.T) {
 }
 
 func TestHandleResetGame_CORSPreflight(t *testing.T) {
-	server := NewServer(game.Archery{})
+	server := NewServer(quest.Quest{})
 
 	req := httptest.NewRequest(http.MethodOptions, "/api/rooms/test-room/reset", nil)
 	rr := httptest.NewRecorder()
@@ -1317,13 +1274,13 @@ func TestHandleResetGame_CORSPreflight(t *testing.T) {
 }
 
 func TestHandleResetGame_ResetsPlayerState(t *testing.T) {
-	server := NewServer(game.Archery{})
+	server := NewServer(quest.Quest{})
 
 	// Create a game
 	createReq := CreateGameHTTPRequest{
 		PlayerName:   "TestPlayer",
 		RoomName:     "TestRoom",
-		MapType:      "default",
+		MapType:      "vale",
 		TrainingMode: true,
 	}
 	createBody, _ := json.Marshal(createReq)
@@ -1367,13 +1324,9 @@ func TestHandleResetGame_ResetsPlayerState(t *testing.T) {
 	botActionReq.Header.Set("Authorization", "Bearer "+playerToken)
 	server.HandleBotAction(httptest.NewRecorder(), botActionReq)
 
-	// Get the room and player object for direct state verification
-	room, exists := server.GetRoom(roomID)
-	if !exists {
-		t.Fatal("Room should exist")
-	}
-
-	// Stop the tick loop to prevent background ticks from modifying state
+	// Once the hero walks, stop the tick loop, so that only the reset changes the state
+	room := mustRoom(t, server, roomID)
+	waitUntil(t, "the hero walks", func() bool { return storedFloat(t, room, playerID, constants.StateX) > initialX+1 })
 	room.StopTickLoop()
 
 	// Reset the game via HTTP API
@@ -1386,55 +1339,23 @@ func TestHandleResetGame_ResetsPlayerState(t *testing.T) {
 		t.Fatalf("HandleResetGame() failed with status %v", resetRR.Code)
 	}
 
-	// Verify player state is reset by checking raw state values directly
-	// Note: We use GetStateValue() instead of the HTTP API's GetState() because
-	// PlayerGameObject.GetState() applies extrapolation (including gravity) based on
-	// time elapsed since lastLocUpdateTime, which causes flaky tests.
-	playerObj, exists := room.ObjectManager.GetObject(playerID)
-	if !exists {
-		t.Fatal("Player should still exist after reset")
+	for key, want := range map[string]any{
+		constants.StateX: initialX, constants.StateY: initialY, constants.StateDx: 0.0, constants.StateDy: 0.0, constants.StateDead: false,
+	} {
+		if got := storedState(t, room, playerID, key); got != want {
+			t.Errorf("%s after the reset = %v, want %v", key, got, want)
+		}
 	}
-
-	// Verify dx and dy are reset to 0
-	if dx, exists := playerObj.GetStateValue("dx"); !exists || dx.(float64) != 0.0 {
-		t.Errorf("Player dx after reset = %v, want 0", dx)
-	}
-	if dy, exists := playerObj.GetStateValue("dy"); !exists || dy.(float64) != 0.0 {
-		t.Errorf("Player dy after reset = %v, want 0", dy)
-	}
-
-	// Verify player is not dead
-	if dead, exists := playerObj.GetStateValue("dead"); !exists || dead.(bool) {
-		t.Errorf("Player dead after reset = %v, want false", dead)
-	}
-
-	// Verify arrows are reset to starting count (4)
-	if arrowCount, exists := playerObj.GetStateValue("ac"); !exists || arrowCount.(int) != 4 {
-		t.Errorf("Player arrows after reset = %v, want 4", arrowCount)
-	}
-
-	// Verify position is set (may have changed to a new respawn location)
-	resetX, xExists := playerObj.GetStateValue("x")
-	resetY, yExists := playerObj.GetStateValue("y")
-	if !xExists {
-		t.Error("Player x position should be set after reset")
-	}
-	if !yExists {
-		t.Error("Player y position should be set after reset")
-	}
-
-	// Log initial and reset positions for informational purposes
-	t.Logf("Initial position: (%v, %v), Reset position: (%v, %v)", initialX, initialY, resetX, resetY)
 }
 
 func TestHandleGetRoomStats(t *testing.T) {
-	server := NewServer(game.Archery{})
+	server := NewServer(quest.Quest{})
 
 	// First create a game to get a valid room and player token
 	createReq := CreateGameHTTPRequest{
 		PlayerName: "TestPlayer",
 		RoomName:   "TestRoom",
-		MapType:    "default",
+		MapType:    "vale",
 	}
 	createBody, _ := json.Marshal(createReq)
 	createHttpReq := httptest.NewRequest(http.MethodPost, "/api/createGame", bytes.NewReader(createBody))
@@ -1580,7 +1501,7 @@ func TestHandleGetRoomStats(t *testing.T) {
 }
 
 func TestHandleGetRoomStats_MethodNotAllowed(t *testing.T) {
-	server := NewServer(game.Archery{})
+	server := NewServer(quest.Quest{})
 
 	// Test that non-GET methods are rejected (except OPTIONS for CORS)
 	methods := []string{http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodPatch}
@@ -1600,7 +1521,7 @@ func TestHandleGetRoomStats_MethodNotAllowed(t *testing.T) {
 }
 
 func TestHandleGetRoomStats_CORSPreflight(t *testing.T) {
-	server := NewServer(game.Archery{})
+	server := NewServer(quest.Quest{})
 
 	req := httptest.NewRequest(http.MethodOptions, "/api/rooms/test-room/stats", nil)
 	rr := httptest.NewRecorder()
@@ -1621,13 +1542,13 @@ func TestHandleGetRoomStats_CORSPreflight(t *testing.T) {
 }
 
 func TestHandleGetRoomStats_ReturnsPlayerStats(t *testing.T) {
-	server := NewServer(game.Archery{})
+	server := NewServer(quest.Quest{})
 
 	// Create a game with a player
 	createReq := CreateGameHTTPRequest{
 		PlayerName: "Player1",
 		RoomName:   "TestRoom",
-		MapType:    "default",
+		MapType:    "vale",
 	}
 	createBody, _ := json.Marshal(createReq)
 	createHttpReq := httptest.NewRequest(http.MethodPost, "/api/createGame", bytes.NewReader(createBody))
@@ -1680,150 +1601,25 @@ func TestHandleGetRoomStats_ReturnsPlayerStats(t *testing.T) {
 	}
 }
 
+// The room of a toy, whose own actor has statistics too: they are not among those of the players.
 func TestHandleGetRoomStats_WithMultiplePlayers(t *testing.T) {
-	server := NewServer(game.Archery{})
+	server := NewServer(toyGame{})
+	room, _ := newToyRoom(t, nil)
+	server.roomManager.AddGameRoom(room)
+	touchSlime(t, room, "ben")
+	touchSlime(t, room, "ben")
 
-	// Create a game with a player
-	createReq := CreateGameHTTPRequest{
-		PlayerName: "Player1",
-		RoomName:   "TestRoom",
-		MapType:    "default",
-	}
-	createBody, _ := json.Marshal(createReq)
-	createHttpReq := httptest.NewRequest(http.MethodPost, "/api/createGame", bytes.NewReader(createBody))
-	createHttpReq.Header.Set("Content-Type", "application/json")
-	createRR := httptest.NewRecorder()
-	server.HandleCreateGame(createRR, createHttpReq)
-
-	var createResp CreateGameHTTPResponse
-	if err := json.NewDecoder(createRR.Body).Decode(&createResp); err != nil {
-		t.Fatalf("Failed to decode create game response: %v", err)
-	}
-
-	roomID := createResp.RoomID
-	player1Token := createResp.PlayerToken
-
-	// Get the room and add a second player directly via the room manager
-	room, _ := server.roomManager.GetGameRoom(roomID)
-	player2, _ := AddPlayerToGame(room, "Player2", room.Password, false)
-
-	// Record some stats
-	recordDeath(room, "", createResp.PlayerID)
-	recordDeath(room, "", createResp.PlayerID)
-	recordDeath(room, player2.ID, "")
-	recordDeath(room, player2.ID, "")
-
-	// Get stats
-	req := httptest.NewRequest(http.MethodGet, "/api/rooms/"+roomID+"/stats", nil)
-	req.Header.Set("X-Player-Token", player1Token)
-	rr := httptest.NewRecorder()
-	server.HandleGetRoomStats(rr, req)
-
+	rr := doJSON(t, server.HandleGetRoomStats, http.MethodGet, "/api/rooms/"+room.ID+"/stats", nil, map[string]string{"X-Player-Token": "ann-token"})
 	var response GetRoomStatsHTTPResponse
-	if err := json.NewDecoder(rr.Body).Decode(&response); err != nil {
-		t.Fatalf("Failed to decode response: %v", err)
+	if err := json.Unmarshal(rr.Body.Bytes(), &response); err != nil || !response.Success {
+		t.Fatalf("status %d, error %v, body %s", rr.Code, err, rr.Body.String())
 	}
-
-	if !response.Success {
-		t.Fatalf("HandleGetRoomStats() failed: %s", response.Error)
+	got := make(map[string]engine.Stats)
+	for id, player := range response.PlayerStats {
+		got[id] = player.Stats
 	}
-
-	// Verify we have stats for both players
-	if len(response.PlayerStats) != 2 {
-		t.Errorf("Expected 2 player stats, got %d", len(response.PlayerStats))
-	}
-
-	// Check Player1 stats
-	player1Stats, exists := response.PlayerStats[createResp.PlayerID]
-	if !exists {
-		t.Fatal("Player1 stats should exist")
-	}
-	if player1Stats.Stats["kills"] != 2 {
-		t.Errorf("Player1 kills should be 2, got %v", player1Stats.Stats["kills"])
-	}
-	if player1Stats.Stats["deaths"] != 0 {
-		t.Errorf("Player1 deaths should be 0, got %v", player1Stats.Stats["deaths"])
-	}
-
-	// Check Player2 stats
-	player2Stats, exists := response.PlayerStats[player2.ID]
-	if !exists {
-		t.Fatal("Player2 stats should exist")
-	}
-	if player2Stats.Stats["kills"] != 0 {
-		t.Errorf("Player2 kills should be 0, got %v", player2Stats.Stats["kills"])
-	}
-	if player2Stats.Stats["deaths"] != 2 {
-		t.Errorf("Player2 deaths should be 2, got %v", player2Stats.Stats["deaths"])
-	}
-}
-
-func TestHandleGetRoomStats_StatsResetAfterGameReset(t *testing.T) {
-	server := NewServer(game.Archery{})
-
-	// Create a training mode game
-	createReq := CreateGameHTTPRequest{
-		PlayerName:   "Player1",
-		RoomName:     "TestRoom",
-		MapType:      "default",
-		TrainingMode: true,
-	}
-	createBody, _ := json.Marshal(createReq)
-	createHttpReq := httptest.NewRequest(http.MethodPost, "/api/createGame", bytes.NewReader(createBody))
-	createHttpReq.Header.Set("Content-Type", "application/json")
-	createRR := httptest.NewRecorder()
-	server.HandleCreateGame(createRR, createHttpReq)
-
-	var createResp CreateGameHTTPResponse
-	if err := json.NewDecoder(createRR.Body).Decode(&createResp); err != nil {
-		t.Fatalf("Failed to decode create game response: %v", err)
-	}
-
-	roomID := createResp.RoomID
-	playerID := createResp.PlayerID
-	playerToken := createResp.PlayerToken
-
-	// Record some stats directly on the room
-	room, _ := server.roomManager.GetGameRoom(roomID)
-	recordDeath(room, "", playerID)
-	recordDeath(room, "", playerID)
-	recordDeath(room, playerID, "")
-
-	// Verify stats before reset
-	req1 := httptest.NewRequest(http.MethodGet, "/api/rooms/"+roomID+"/stats", nil)
-	req1.Header.Set("X-Player-Token", playerToken)
-	rr1 := httptest.NewRecorder()
-	server.HandleGetRoomStats(rr1, req1)
-
-	var response1 GetRoomStatsHTTPResponse
-	if err := json.NewDecoder(rr1.Body).Decode(&response1); err != nil {
-		t.Fatalf("Failed to decode response: %v", err)
-	}
-
-	if response1.PlayerStats[playerID].Stats["kills"] != 2 || response1.PlayerStats[playerID].Stats["deaths"] != 1 {
-		t.Errorf("Stats before reset: kills=%v deaths=%v, want kills=2 deaths=1",
-			response1.PlayerStats[playerID].Stats["kills"], response1.PlayerStats[playerID].Stats["deaths"])
-	}
-
-	// Reset the game
-	resetReq := httptest.NewRequest(http.MethodPost, "/api/rooms/"+roomID+"/reset", nil)
-	resetReq.Header.Set("X-Player-Token", playerToken)
-	server.HandleResetGame(httptest.NewRecorder(), resetReq)
-
-	// Verify stats after reset
-	req2 := httptest.NewRequest(http.MethodGet, "/api/rooms/"+roomID+"/stats", nil)
-	req2.Header.Set("X-Player-Token", playerToken)
-	rr2 := httptest.NewRecorder()
-	server.HandleGetRoomStats(rr2, req2)
-
-	var response2 GetRoomStatsHTTPResponse
-	if err := json.NewDecoder(rr2.Body).Decode(&response2); err != nil {
-		t.Fatalf("Failed to decode response: %v", err)
-	}
-
-	if response2.PlayerStats[playerID].Stats["kills"] != 0 || response2.PlayerStats[playerID].Stats["deaths"] != 0 {
-		t.Errorf("Stats after reset: kills=%v deaths=%v, want kills=0 deaths=0",
-			response2.PlayerStats[playerID].Stats["kills"], response2.PlayerStats[playerID].Stats["deaths"])
+	if want := map[string]engine.Stats{"ann": toyStats(0, 0), "ben": toyStats(0, 2)}; !reflect.DeepEqual(got, want) {
+		t.Errorf("the statistics are %v, want %v", got, want)
 	}
 }
 
@@ -1964,13 +1760,13 @@ func TestHandleAddBot(t *testing.T) {
 	// Set BOT_SERVICE_URL to mock server
 	t.Setenv("BOT_SERVICE_URL", mockBotService.URL)
 
-	server := NewServer(botArchery{})
+	server := NewServer(botQuest{})
 
 	// First create a game to get a valid room and player token
 	createReq := CreateGameHTTPRequest{
 		PlayerName: "TestPlayer",
 		RoomName:   "TestRoom",
-		MapType:    "default",
+		MapType:    "vale",
 	}
 	createBody, _ := json.Marshal(createReq)
 	createHttpReq := httptest.NewRequest(http.MethodPost, "/api/createGame", bytes.NewReader(createBody))
@@ -2278,7 +2074,7 @@ func TestHandleAddBot_Difficulty(t *testing.T) {
 }
 
 func TestHandleAddBot_MethodNotAllowed(t *testing.T) {
-	server := NewServer(game.Archery{})
+	server := NewServer(quest.Quest{})
 
 	// GET of the path lists the bots, see TestHandleListBots
 	methods := []string{http.MethodPut, http.MethodDelete, http.MethodPatch}
@@ -2298,7 +2094,7 @@ func TestHandleAddBot_MethodNotAllowed(t *testing.T) {
 }
 
 func TestHandleAddBot_CORSPreflight(t *testing.T) {
-	server := NewServer(game.Archery{})
+	server := NewServer(quest.Quest{})
 
 	req := httptest.NewRequest(http.MethodOptions, "/api/rooms/test-room/bots", nil)
 	rr := httptest.NewRecorder()
@@ -2347,13 +2143,13 @@ func TestHandleAddBot_DefaultPlayerName(t *testing.T) {
 
 	t.Setenv("BOT_SERVICE_URL", mockBotService.URL)
 
-	server := NewServer(botArchery{})
+	server := NewServer(botQuest{})
 
 	// Create a game first
 	createReq := CreateGameHTTPRequest{
 		PlayerName: "TestPlayer",
 		RoomName:   "TestRoom",
-		MapType:    "default",
+		MapType:    "vale",
 	}
 	createBody, _ := json.Marshal(createReq)
 	createHttpReq := httptest.NewRequest(http.MethodPost, "/api/createGame", bytes.NewReader(createBody))
@@ -2393,13 +2189,13 @@ func TestHandleAddBot_BotServiceUnavailable(t *testing.T) {
 	// Set BOT_SERVICE_URL to an unreachable address
 	t.Setenv("BOT_SERVICE_URL", "http://localhost:59999")
 
-	server := NewServer(botArchery{})
+	server := NewServer(botQuest{})
 
 	// Create a game first
 	createReq := CreateGameHTTPRequest{
 		PlayerName: "TestPlayer",
 		RoomName:   "TestRoom",
-		MapType:    "default",
+		MapType:    "vale",
 	}
 	createBody, _ := json.Marshal(createReq)
 	createHttpReq := httptest.NewRequest(http.MethodPost, "/api/createGame", bytes.NewReader(createBody))
@@ -2460,13 +2256,13 @@ func TestHandleRemoveBot(t *testing.T) {
 	// Set BOT_SERVICE_URL to mock server
 	t.Setenv("BOT_SERVICE_URL", mockBotService.URL)
 
-	server := NewServer(game.Archery{})
+	server := NewServer(quest.Quest{})
 
 	// First create a game to get a valid room and player token
 	createReq := CreateGameHTTPRequest{
 		PlayerName: "TestPlayer",
 		RoomName:   "TestRoom",
-		MapType:    "default",
+		MapType:    "vale",
 	}
 	createBody, _ := json.Marshal(createReq)
 	createHttpReq := httptest.NewRequest(http.MethodPost, "/api/createGame", bytes.NewReader(createBody))
@@ -2591,7 +2387,7 @@ func TestHandleRemoveBot(t *testing.T) {
 }
 
 func TestHandleRemoveBot_MethodNotAllowed(t *testing.T) {
-	server := NewServer(game.Archery{})
+	server := NewServer(quest.Quest{})
 
 	methods := []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch}
 
@@ -2610,7 +2406,7 @@ func TestHandleRemoveBot_MethodNotAllowed(t *testing.T) {
 }
 
 func TestHandleRemoveBot_CORSPreflight(t *testing.T) {
-	server := NewServer(game.Archery{})
+	server := NewServer(quest.Quest{})
 
 	req := httptest.NewRequest(http.MethodOptions, "/api/rooms/test-room/bots/bot123", nil)
 	rr := httptest.NewRecorder()
@@ -2633,13 +2429,13 @@ func TestHandleRemoveBot_BotServiceUnavailable(t *testing.T) {
 	// Set BOT_SERVICE_URL to an unreachable address
 	t.Setenv("BOT_SERVICE_URL", "http://localhost:59999")
 
-	server := NewServer(game.Archery{})
+	server := NewServer(quest.Quest{})
 
 	// Create a game first
 	createReq := CreateGameHTTPRequest{
 		PlayerName: "TestPlayer",
 		RoomName:   "TestRoom",
-		MapType:    "default",
+		MapType:    "vale",
 	}
 	createBody, _ := json.Marshal(createReq)
 	createHttpReq := httptest.NewRequest(http.MethodPost, "/api/createGame", bytes.NewReader(createBody))
@@ -2672,9 +2468,9 @@ func TestHandleRemoveBot_BotServiceUnavailable(t *testing.T) {
 	}
 }
 
-func TestHandleGetMaps_ShippedMaps_LayoutFillsCanvas(t *testing.T) {
+func TestHandleGetMaps_ShippedMaps_LayoutIsWholeMap(t *testing.T) {
 	t.Parallel()
-	server := NewServer(game.Archery{})
+	server := NewServer(quest.Quest{})
 	rr := httptest.NewRecorder()
 	server.HandleGetMaps(rr, httptest.NewRequest(http.MethodGet, "/api/maps", nil))
 	if rr.Code != http.StatusOK {
@@ -2693,42 +2489,80 @@ func TestHandleGetMaps_ShippedMaps_LayoutFillsCanvas(t *testing.T) {
 		if m.Theme == "" {
 			t.Errorf("map %q has no theme", m.Type)
 		}
-		if len(m.Layout)*cell != m.CanvasSizeY {
+		if len(m.Layout)*cell < m.CanvasSizeY {
 			t.Errorf("map %q has %d rows for a canvas %d high", m.Type, len(m.Layout), m.CanvasSizeY)
+			continue
 		}
 		for y, row := range m.Layout {
-			if len(row)*cell != m.CanvasSizeX || strings.Trim(row, "B.JSC") != "" {
+			if len(row) != len(m.Layout[0]) || len(row)*cell < m.CanvasSizeX || strings.Trim(row, "B.") != "" {
 				t.Errorf("map %q row %d is %q, for a canvas %d wide", m.Type, y, row, m.CanvasSizeX)
 			}
 		}
-		if !strings.Contains(strings.Join(m.Layout, ""), "B") {
-			t.Errorf("map %q has no blocks", m.Type)
+		if edge := m.Layout[0]; strings.Trim(edge, "B") != "" {
+			t.Errorf("map %q has the edge %q, want blocks", m.Type, edge)
 		}
 	}
 }
 
-// The death of a player in a live room leads to a respawn after 5 s, and a reset, which any player
-// may ask for, brings it back at once with all stats at 0.
+// A reset, which any player may ask for, brings a dead player of a live room back at once, with all stats at 0.
 func TestHandleResetGame_LiveRoom_RevivesAndClearsStats(t *testing.T) {
 	t.Parallel()
-	server := NewServer(game.Archery{})
-	room, clock := newManualClockRoom(t, nil)
+	server := NewServer(quest.Quest{})
+	room, clock := newArenaRoom(t, nil)
 	server.roomManager.AddGameRoom(room) // no tick loop: the test sends every event
-	m := &roomTest{t: t, room: room, clock: clock}
-	m.kill("killer", "victim")
-	m.tick(game.PlayerRespawnTimeSec*time.Second - time.Millisecond)
-	m.assertDead("victim", true)
-	m.tick(time.Millisecond)
-	m.assertDead("victim", false)
+	stats := func() engine.Stats {
+		t.Helper()
+		rr := doJSON(t, server.HandleGetRoomStats, http.MethodGet, "/api/rooms/"+room.ID+"/stats", nil, map[string]string{"X-Player-Token": "ann-token"})
+		var response GetRoomStatsHTTPResponse
+		if err := json.Unmarshal(rr.Body.Bytes(), &response); err != nil || response.PlayerStats["ann"] == nil {
+			t.Fatalf("stats: status %d, body %s", rr.Code, rr.Body.String())
+		}
+		return response.PlayerStats["ann"].Stats
+	}
+	tickUntil(t, room, clock, "ann dies", func() bool { return isDead(t, room, "ann") })
+	if got := stats(); got["deaths"] != 1 {
+		t.Errorf("the statistics of the dead player are %v, want 1 death", got)
+	}
 
-	m.kill("killer", "victim")
-	assertStats(t, room, "killer", game.PlayerStats{Kills: 2})
 	rr := doJSON(t, server.HandleResetGame, http.MethodPost, "/api/rooms/"+room.ID+"/reset", ResetGameHTTPRequest{},
-		map[string]string{"X-Player-Token": "victim-token"})
+		map[string]string{"X-Player-Token": "ben-token"})
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status %d, want 200; body %s", rr.Code, rr.Body.String())
 	}
-	m.assertDead("victim", false)
-	assertStats(t, room, "killer", game.PlayerStats{})
-	assertStats(t, room, "victim", game.PlayerStats{})
+	assertDead(t, room, "ann", false)
+	if got := stats(); !reflect.DeepEqual(got, questStats(0, 0, 0)) {
+		t.Errorf("the statistics after the reset are %v, want zeros", got)
+	}
+}
+
+// Only training rooms are sessions, each with who is in it.
+func TestHandleGetTrainingSessions_TrainingRoomsOnly(t *testing.T) {
+	t.Parallel()
+	server := NewServer(quest.Quest{}, WithTrainingStepAPI(true))
+	createFreeRoom(t, server, "vale")
+	rr := doJSON(t, server.HandleCreateGame, http.MethodPost, "/api/createGame",
+		CreateGameHTTPRequest{PlayerName: "player", RoomName: "room", MapType: "arena", TrainingMode: true, TickMultiplier: 1, Stepped: true}, nil)
+	var created CreateGameHTTPResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &created); err != nil || !created.Success {
+		t.Fatalf("create a training room: %d %s", rr.Code, rr.Body.String())
+	}
+	if _, err := AddPlayerToGame(mustRoom(t, server, created.RoomID), "watcher", created.RoomPassword, true); err != nil {
+		t.Fatal(err)
+	}
+
+	rr = doJSON(t, server.HandleGetTrainingSessions, http.MethodGet, "/api/training/sessions", nil, nil)
+	var response GetTrainingSessionsResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &response); err != nil || rr.Code != http.StatusOK {
+		t.Fatalf("list the sessions: %d %s", rr.Code, rr.Body.String())
+	}
+	if len(response.Sessions) != 1 {
+		t.Fatalf("sessions %+v, want the one of the training room", response.Sessions)
+	}
+	if s := response.Sessions[0]; s.RoomID != created.RoomID || s.PlayerCount != 1 || s.SpectatorCount != 1 {
+		t.Errorf("session %+v, want room %s with a player and a spectator", s, created.RoomID)
+	}
+
+	if rr := doJSON(t, server.HandleGetTrainingSessions, http.MethodPost, "/api/training/sessions", nil, nil); rr.Code != http.StatusMethodNotAllowed {
+		t.Errorf("a POST gets %d, want %d", rr.Code, http.StatusMethodNotAllowed)
+	}
 }

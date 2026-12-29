@@ -1,9 +1,12 @@
 package quest
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"math"
 	"math/rand"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -795,6 +798,96 @@ func checkClosed(t *testing.T, room *testRoom) {
 			if isEdge := x == 0 || y == 0 || x == columns-1 || y == rows-1; isEdge && !walls[[2]int{x, y}] {
 				t.Errorf("the wall around the map is open at cell (%d, %d)", x, y)
 			}
+		}
+	}
+}
+
+// AC1.4 of #28: whatever goes straight at the edge of a shipped map from inside stops at its wall, also in
+// one long step: heroes and enemies, which slide, and charges and bolts, which end there.
+func TestSolids_MapEdge(t *testing.T) {
+	t.Parallel()
+	shipped, err := maps.Names()
+	if err != nil {
+		t.Fatal(err)
+	}
+	radii := map[string]float64{
+		"hero": Hero.RadiusPx, "skeleton": Skeleton.RadiusPx, "archer": Archer.RadiusPx, "brute": Brute.RadiusPx,
+		"marauder": Marauder.RadiusPx, "bolt": Archer.Attack.BoltRadiusPx,
+	}
+	for _, name := range shipped {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			gameMap, err := maps.Load(game_maps.MapType(name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			room := roomOn(t, engine.Options{}, gameMap)
+			sizeX, sizeY := gameMap.GetSize()
+			const wall = constants.BlockSizeUnitPixels
+			right, bottom := float64(sizeX)-wall, float64(sizeY)-wall
+			for what, radius := range radii {
+				for _, edge := range []struct {
+					name             string
+					alongX, alongY   bool
+					x, y, wayX, wayY float64
+				}{
+					{name: "left", alongY: true, x: wall + radius, wayX: -1},
+					{name: "right", alongY: true, x: right - radius, wayX: 1},
+					{name: "top", alongX: true, y: wall + radius, wayY: -1},
+					{name: "bottom", alongX: true, y: bottom - radius, wayY: 1},
+				} {
+					stopped := 0
+					for along := wall + radius; along <= max(right, bottom)-radius; along += 5 {
+						// Where it must stop, and a place 40 px before that
+						x, y := edge.x, edge.y
+						if edge.alongX {
+							x = along
+						} else {
+							y = along
+						}
+						fromX, fromY := x-40*edge.wayX, y-40*edge.wayY
+						if x > right-radius || y > bottom-radius || room.rules.solids.Overlaps(fromX, fromY, radius) || room.rules.solids.Blocks(fromX, fromY, x, y) {
+							continue
+						}
+						for _, length := range []float64{45, 3000} {
+							atX, atY := room.rules.solids.Slide(fromX, fromY, radius, length*edge.wayX, length*edge.wayY)
+							if math.Hypot(atX-x, atY-y) > 0.01 {
+								t.Fatalf("%s: a %s slides %v px from (%v, %v) to (%v, %v), want (%v, %v)", edge.name, what, length, fromX, fromY, atX, atY, x, y)
+							}
+							atX, atY, free := room.rules.travel(fromX, fromY, radius, length*edge.wayX, length*edge.wayY)
+							if free || math.Hypot(atX-x, atY-y) > 0.01 {
+								t.Fatalf("%s: a %s flies %v px from (%v, %v) to (%v, %v), free %v, want it to end at (%v, %v)", edge.name, what, length, fromX, fromY, atX, atY, free, x, y)
+							}
+						}
+						stopped++
+					}
+					if stopped < 20 {
+						t.Errorf("%s: a %s was tried at %d places only", edge.name, what, stopped)
+					}
+				}
+			}
+		})
+	}
+}
+
+// The client draws a map whose theme it does not know as its default one, so a typo in the file of a map
+// would go unnoticed.
+func TestShippedMaps_ThemeIsKnownToClient(t *testing.T) {
+	t.Parallel()
+	if _, err := os.Stat("../../../frontend"); errors.Is(err, fs.ErrNotExist) {
+		t.Skip("the game client is not next to the backend")
+	}
+	client, err := os.ReadFile("../../../frontend/public/RoomThemes.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	metadata, err := maps.Metadata()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, md := range metadata {
+		if md.Theme == "" || !strings.Contains(string(client), "\n    "+md.Theme+": {") {
+			t.Errorf("map %q has the theme %q, which is not a key of ROOM_THEMES", md.MapName, md.Theme)
 		}
 	}
 }

@@ -12,17 +12,20 @@ import (
 	"go-ws-server/pkg/engine/game_maps"
 	"go-ws-server/pkg/engine/game_objects"
 	"go-ws-server/pkg/engine/geo"
+	"go-ws-server/pkg/engine/simclock"
 	"go-ws-server/pkg/engine/types"
 )
 
-// toyGame is a game with nothing of the archery: a walker, which is the player, and a slime, which
-// belongs to the room, on a line. Either walks a step a tick in the direction of its last action.
+// toyGame is a game with nothing of the quest: a walker, which is the player, and a slime, which
+// belongs to the room, on a line. Either walks a step a tick in the direction of its last action, and the
+// slime kills the walkers that it touches.
 type toyGame struct {
 	// sight is how far a walker gets updates of, or 0 for the whole line
 	sight float64
 }
 
 const (
+	toyMap          = game_maps.MapType("field")
 	toySlimeID      = "slime"
 	toyWalkerStart  = 0
 	toySlimeStart   = 10
@@ -36,7 +39,7 @@ func (toyGame) BotPlayers() bool { return false }
 
 func (toyGame) Maps() *game_maps.Catalog {
 	return game_maps.NewCatalog(fstest.MapFS{
-		"field.json": {Data: []byte(`{"map_name": "Field", "theme": "meadow", "layout_file": "field.txt",
+		"field.json": {Data: []byte(`{"map_name": "Field", "theme": "field", "layout_file": "field.txt",
 			"origin_index": {"x": 0, "y": 0}, "spawn_indices": [{"x": 1, "y": 1}], "view_size": {"x": 4, "y": 3}}`)},
 		"field.txt": {Data: []byte("....\n....\nBBBB\n")},
 	})
@@ -49,7 +52,7 @@ func (g toyGame) NewRuleset(room engine.Room) engine.Ruleset {
 
 type toyActor struct {
 	*game_objects.BaseGameObject
-	start, direction, steps int
+	start, direction, steps, deaths int
 }
 
 func newToyActor(id, objectType string, start int) *toyActor {
@@ -59,7 +62,7 @@ func newToyActor(id, objectType string, start int) *toyActor {
 }
 
 func (a *toyActor) reset() {
-	a.direction, a.steps = 0, 0
+	a.direction, a.steps, a.deaths = 0, 0, 0
 	a.SetState("position", a.start)
 }
 
@@ -128,7 +131,8 @@ func (r *toyRules) ReleaseInput(playerID string) *game_objects.GameEvent {
 	return r.walk(playerID, 0)
 }
 
-// AfterTick finds the walkers that stand on the slime. A touch throws the walker back to its start.
+// AfterTick finds the walkers that stand on the slime. A touch is a death, which throws the walker back to
+// its start.
 func (r *toyRules) AfterTick([]game_objects.GameObject) engine.TickResult {
 	var result engine.TickResult
 	var slime *toyActor
@@ -137,6 +141,8 @@ func (r *toyRules) AfterTick([]game_objects.GameObject) engine.TickResult {
 			slime = actor
 		} else if actor.position() == slime.position() {
 			actor.SetState("position", actor.start)
+			actor.deaths++
+			r.room.ReportDeath(actor.GetID(), slime.GetID())
 			result.Updated = append(result.Updated, actor)
 			result.Events = append(result.Events, game_objects.NewGameEvent(r.room.RoomID(), toyEventTouched, map[string]interface{}{"walker": actor.GetID()}, 1, nil))
 		}
@@ -166,7 +172,7 @@ func (r *toyRules) RoomState() any { return toyRoomState{Touches: r.touches} }
 func (r *toyRules) Stats() map[string]engine.Stats {
 	stats := make(map[string]engine.Stats)
 	for _, object := range r.room.Objects() {
-		stats[object.GetID()] = engine.Stats{"steps": float64(object.(*toyActor).steps)}
+		stats[object.GetID()] = toyStats(object.(*toyActor).steps, object.(*toyActor).deaths)
 	}
 	return stats
 }
@@ -186,6 +192,31 @@ func (r *toyRules) EpisodeOver() bool {
 	return maxKills > 0 && r.touches >= maxKills
 }
 
+func toyStats(steps, deaths int) engine.Stats {
+	return engine.Stats{"steps": float64(steps), "deaths": float64(deaths)}
+}
+
+// newToyRoom is newClockRoom for the toy.
+func newToyRoom(t *testing.T, trainingOptions *TrainingOptions, opts ...RoomOption) (*GameRoom, *simclock.ManualClock) {
+	t.Helper()
+	return newClockRoom(t, toyGame{}, toyMap, trainingOptions, opts...)
+}
+
+// touchSlime puts a walker on the slime of a room of the toy and runs a tick, in which it dies.
+func touchSlime(t *testing.T, room *GameRoom, walkerID string) {
+	t.Helper()
+	slime := roomObject(t, room, toySlimeID).(*toyActor)
+	roomObject(t, room, walkerID).SetState("position", slime.position())
+	applyEvent(room, roomTick(room))
+}
+
+// touches returns how many walkers have touched the slime since the last reset.
+func touches(room *GameRoom) int {
+	room.simLock.Lock()
+	defer room.simLock.Unlock()
+	return room.rules.RoomState().(toyRoomState).Touches
+}
+
 // toyStep is what a step result says of the toy.
 type toyStep struct {
 	Positions map[string]float64
@@ -194,7 +225,7 @@ type toyStep struct {
 	Touches   int
 }
 
-// A game other than the archery runs in a room of the server, from the API that creates it to the
+// A game other than the quest runs in a room of the server, from the API that creates it to the
 // one that trains bots, and its enemy takes actions as the player does.
 func TestToyGame_TwoActors_RunThroughAPIs(t *testing.T) {
 	t.Parallel()

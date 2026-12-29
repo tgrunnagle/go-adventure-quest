@@ -1,11 +1,9 @@
 import { RENDERERS } from './game_objects/registry.js';
-import { AnimationsManager, createCatchFlash } from './AnimationsManager.js';
+import { AnimationsManager } from './AnimationsManager.js';
 import { BlockLayer } from './BlockLayer.js';
 import { Camera } from './Camera.js';
-import { isDevMode } from './DevMode.js';
 import { Constants } from './Constants.js';
 import { createBurstAnimation, Impact, isReducedMotion } from './KillEffects.js';
-import { KillCalls } from './KillCalls.js';
 import { KillFeed } from './KillFeed.js';
 import { OWN_ONLY_SOUNDS, SoundPlayer } from './Sounds.js';
 import { itemInReach } from './Inventory.js';
@@ -41,7 +39,6 @@ export class GameStateManager {
         this.blockLayer = new BlockLayer();
         this.sounds = new SoundPlayer();
         this.killFeed = new KillFeed();
-        this.killCalls = new KillCalls();
         this.impact = new Impact();
         // The picture of the world shown during a hit-pause, and the start of
         // the hit-pause it was drawn for
@@ -104,8 +101,6 @@ export class GameStateManager {
         // The room's settings from the newest full update, null without any, as in a training
         // room. The next room may have others
         this.settings = null;
-        // The kills of the last room
-        this.killCalls.reset();
     }
 
     // Whether a newer update than seq has been applied to the object. Never for an
@@ -227,21 +222,11 @@ export class GameStateManager {
                         this.animationManager.registerAnimation(this.gameObjects[destroyedId]?.onDestroyAnimation?.(event.data));
                         if (!this.isOutdated(destroyedId, payload.seq)) delete this.gameObjects[destroyedId];
                         break;
-                    case "player_died":
-                        this.handlePlayerDied(event.data, payload.simTimeMs ?? performance.now());
-                        break;
                     case "actor_hit":
                         this.handleActorHit(event.data);
                         break;
                     case "actor_died":
                         this.handleActorDied(event.data);
-                        break;
-                    case "arrow_caught":
-                        this.animationManager.registerAnimation(createCatchFlash(event.data.x, event.data.y));
-                        break;
-                    case "collision":
-                        // Where a block stopped a player, a debugging aid
-                        if (isDevMode()) this.animationManager.registerAnimation(this.animationManager.createCollisionAnimation(event.data));
                         break;
                     default:
                         console.error('Unknown event type: ' + event.type);
@@ -257,25 +242,6 @@ export class GameStateManager {
             this.roomState = payload.roomState ?? null;
         }
 
-    }
-
-    // timeMs is when the player died, on the server's sim clock
-    handlePlayerDied(data, timeMs) {
-        const { objectID: victimId, killerID: killerId, x, y } = data;
-        const victim = this.gameObjects[victimId];
-        const shownVictim = this.describePlayer(victimId);
-        if (shownVictim) {
-            this.animationManager.registerAnimation(victim.onDiedAnimation(data));
-            this.animationManager.registerAnimation(createBurstAnimation(x, y, shownVictim.color));
-        }
-
-        this.killFeed.add(this.describePlayer(killerId), shownVictim,
-            this.killCalls.call(killerId, victimId, timeMs));
-        this.playSoundOf(killerId, 'kill');
-
-        if (!isReducedMotion()) {
-            this.impact.start(performance.now(), this.isCurrentPlayer(killerId) || this.isCurrentPlayer(victimId));
-        }
     }
 
     // A blow that hit an actor
@@ -326,7 +292,6 @@ export class GameStateManager {
     }
 
     render(canvasCtx, timestamp) {
-        this.playTimedSounds(timestamp);
         this.updateCamera(timestamp);
         this.renderWorld(canvasCtx, timestamp);
         this.drawSpectators(canvasCtx);
@@ -346,13 +311,6 @@ export class GameStateManager {
         const { predictedX, predictedY } = followed.interpPosition(timestamp);
         this.camera.lookAt(predictedX, predictedY,
             [this.canvasSizeX, this.canvasSizeY], [this.worldSizeX, this.worldSizeY]);
-    }
-
-    // Plays what no message says: the times an object keeps tell
-    playTimedSounds(timestamp) {
-        Object.entries(this.gameObjects).forEach(([objectId, gameObject]) => {
-            gameObject.takeTimedSounds(timestamp).forEach(sound => this.playSound(sound, this.isCurrentPlayer(objectId)));
-        });
     }
 
     // Draws the world, or during a hit-pause the picture of it from the first
@@ -547,7 +505,7 @@ export class GameStateManager {
         if (!this.isReticleShown()) return;
 
         const { x, y } = this.camera.toCanvas(this.pointer);
-        if (sprites.isLoaded('archery')) {
+        if (sprites.isLoaded('quest')) {
             const { w, h } = FRAMES.reticle;
             sprites.draw(canvasCtx, 'reticle', x - w * ART_SCALE / 2, y - h * ART_SCALE / 2);
         } else {

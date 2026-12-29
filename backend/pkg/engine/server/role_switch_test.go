@@ -11,24 +11,8 @@ import (
 
 	"go-ws-server/pkg/engine/constants"
 	"go-ws-server/pkg/engine/types"
-	"go-ws-server/pkg/game"
+	"go-ws-server/pkg/quest"
 )
-
-// setRole makes a person a spectator or a player, which must change its role.
-func (m *roomTest) setRole(id string, isSpectator bool) {
-	m.t.Helper()
-	if !m.room.setSpectator(id, isSpectator) {
-		m.t.Fatalf("setSpectator(%q, %v) changed nothing", id, isSpectator)
-	}
-}
-
-// assertNoObject checks that a person has no player object.
-func (m *roomTest) assertNoObject(id string) {
-	m.t.Helper()
-	if object, _ := m.room.ObjectManager.GetObject(id); object != nil {
-		m.t.Errorf("%s has a player object, want none", id)
-	}
-}
 
 // no e2e because it takes 16 people.
 func TestSetSpectator_KeepsPlace(t *testing.T) {
@@ -64,36 +48,39 @@ func TestSetSpectator_KeepsPlace(t *testing.T) {
 
 func TestSetSpectator_BackToPlayer(t *testing.T) {
 	t.Parallel()
-	t.Run("free play", func(t *testing.T) {
-		t.Parallel()
-		room, clock := newManualClockRoom(t, nil)
-		m := &roomTest{t: t, room: room, clock: clock}
-		m.kill("victim", "killer")
-		m.tick(game.PlayerRespawnTimeSec * time.Second)
-		m.kill("killer", "victim")
-		assertStats(t, room, "killer", game.PlayerStats{Kills: 1, Deaths: 1})
-		pressKey(room, "killer", "D")
-
-		m.setRole("killer", true)
-		m.assertNoObject("killer")
-		if stats, exists := statsOf(t, room, "killer"); exists {
-			t.Errorf("a spectator has stats %+v", stats)
+	room, clock := newArenaRoom(t, nil)
+	setRole := func(isSpectator bool) {
+		t.Helper()
+		if !room.setSpectator("ann", isSpectator) {
+			t.Fatalf("setSpectator(%v) changed nothing", isSpectator)
 		}
-		m.setRole("killer", false)
-		assertStats(t, room, "killer", game.PlayerStats{})
-		m.assertDead("killer", true)
-		m.tick(game.PlayerRespawnTimeSec*time.Second - time.Millisecond)
-		m.assertDead("killer", true)
-		m.tick(time.Millisecond)
-		m.assertDead("killer", false)
-		// The spawn is no death, and the key held before the switch moves nobody
-		assertStats(t, room, "killer", game.PlayerStats{})
-		m.tick(testTickInterval)
-		if dx := stateNumber(t, roomPlayer(t, room, "killer"), constants.StateDx); dx != 0 {
-			t.Errorf("dx = %v after the spawn, want 0 with no key held", dx)
-		}
-	})
+	}
+	tickUntil(t, room, clock, "ann dies", func() bool { return isDead(t, room, "ann") })
+	tickUntil(t, room, clock, "ann is back", func() bool { return !isDead(t, room, "ann") })
+	pressKey(t, room, "ann", "D")
 
+	setRole(true)
+	if object, _ := room.ObjectManager.GetObject("ann"); object != nil {
+		t.Error("a spectator has a hero, want none")
+	}
+	if stats, exists := room.Stats()["ann"]; exists {
+		t.Errorf("a spectator has stats %v", stats)
+	}
+	setRole(false)
+	assertStats(t, room, "ann", questStats(0, 0, 0))
+	assertDead(t, room, "ann", true)
+	clock.Advance(quest.Hero.Respawn - time.Millisecond)
+	applyEvent(room, roomTick(room))
+	assertDead(t, room, "ann", true)
+	clock.Advance(time.Millisecond)
+	applyEvent(room, roomTick(room))
+	assertDead(t, room, "ann", false)
+	// The spawn is no death, and the key held before the switch moves nobody
+	assertStats(t, room, "ann", questStats(0, 0, 0))
+	tickRoom(room, clock)
+	if dx := storedFloat(t, room, "ann", constants.StateDx); dx != 0 {
+		t.Errorf("dx = %v after the spawn, want 0 with no key held", dx)
+	}
 }
 
 // roleRequest is a SetSpectator payload.
@@ -135,7 +122,7 @@ func TestSetSpectator_Dropped(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			room, err := NewGameRoomWithTrainingConfig(game.Archery{}, "room-id", "room", "PASSWORD", "ABCD", game.MapDefault, nil, tt.training, tt.opts...)
+			room, err := NewGameRoomWithTrainingConfig(quest.Quest{}, "room-id", "room", "PASSWORD", "ABCD", quest.MapVale, nil, tt.training, tt.opts...)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -273,10 +260,10 @@ func TestSetSpectator_Concurrent(t *testing.T) {
 	t.Parallel()
 	for range 5 {
 		st := newSIEMTest(t)
-		room, clock := newManualClockRoom(t, nil, withWallClock(newWallClock().Now))
-		room.setGameMaster("killer")
+		room, clock := newArenaRoom(t, nil, withWallClock(newWallClock().Now))
+		room.setGameMaster("ann")
 		st.server.roomManager.AddGameRoom(room)
-		for _, id := range []string{"killer", "victim"} {
+		for _, id := range []string{"ann", "ben"} {
 			client := connectPlayer(t, st.http.URL+"/ws", room, &ConnectedPlayer{ID: id, Token: id + "-token"})
 			// Read everything, so that no write waits
 			go func() {
@@ -328,14 +315,14 @@ func TestSetSpectator_Concurrent(t *testing.T) {
 			default:
 				// Several workers switch the same two
 				for j := range 300 {
-					room.setSpectator([]string{"killer", "victim"}[j%2], (i+j/2)%2 == 0)
+					room.setSpectator([]string{"ann", "ben"}[j%2], (i+j/2)%2 == 0)
 				}
 			}
 		})
 
 		assertRolesMatchObjects(t, room)
 		if got := room.GetNumberOfConnectedPlayers(); got != 2 {
-			t.Errorf("%d people in the room, want the killer and the victim", got)
+			t.Errorf("%d people in the room, want ann and ben", got)
 		}
 	}
 }
@@ -348,7 +335,7 @@ func assertRolesMatchObjects(t *testing.T, room *GameRoom) {
 	defer room.simLock.Unlock()
 	var objects, players []string
 	stats := room.rules.Stats()
-	for _, object := range playersOf(room) {
+	for _, object := range objectsOfType(room, quest.ObjectTypeHero) {
 		objects = append(objects, object.GetID())
 	}
 	room.LockObject.Lock()

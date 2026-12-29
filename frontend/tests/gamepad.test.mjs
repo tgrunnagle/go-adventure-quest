@@ -4,8 +4,7 @@ import { test } from 'node:test';
 import { readPad } from '../public/Gamepad.js';
 import { fakePad } from './fake-browser.mjs';
 import {
-    aimStick, assertSameAngle, clickMessage, keyMessage, loadGameWithInput, padCatchOrCancel, padDraw, PLAYER_ID,
-    playerUpdate,
+    aimStick, assertSameAngle, keyMessage, loadGameWithInput, padAttack, PLAYER_ID, playerUpdate,
 } from './fake-game.mjs';
 
 // Reads a pad that was at rest, frame by frame
@@ -15,10 +14,6 @@ const readFrames = (...frames) => {
 };
 
 const STRAIGHT_UP = 3 * Math.PI / 2;
-// 100,000 px from the player at (100, 100)
-const farPoint = (angle) => ({ x: 100 + 100_000 * Math.cos(angle), y: 100 + 100_000 * Math.sin(angle) });
-
-const shoot = clickMessage(0, false, farPoint(STRAIGHT_UP));
 const key = (name) => [keyMessage(name, true), keyMessage(name, false)];
 
 const CONTROLS = [
@@ -30,14 +25,14 @@ const CONTROLS = [
     { name: 'D-pad right', held: { buttons: { 15: 1 } }, messages: key('D') },
     { name: 'D-pad up', held: { buttons: { 12: 1 } }, messages: key('W') },
     { name: 'D-pad down', held: { buttons: { 13: 1 } }, messages: key('S') },
-    { name: 'A', held: { buttons: { 0: 1 } }, messages: key('W') },
+    { name: 'A, which does nothing', held: { buttons: { 0: 1 } }, messages: [] },
     { name: 'X', held: { buttons: { 2: 1 } }, messages: key('SPACE') },
     { name: 'LB', held: { buttons: { 4: 1 } }, messages: key('SPACE') },
-    { name: 'RT', held: { buttons: { 7: 1 } }, messages: [padDraw, shoot] },
-    { name: 'LT', held: { buttons: { 6: 1 } }, messages: [padCatchOrCancel] },
-    { name: 'B', held: { buttons: { 1: 1 } }, messages: [padCatchOrCancel] },
-    { name: 'Y, which does nothing in the archery', held: { buttons: { 3: 1 } }, messages: [] },
-    { name: 'RB, which does nothing in the archery', held: { buttons: { 5: 1 } }, messages: [] },
+    { name: 'RT', held: { buttons: { 7: 1 } }, messages: [padAttack(STRAIGHT_UP)] },
+    { name: 'LT, which does nothing', held: { buttons: { 6: 1 } }, messages: [] },
+    { name: 'B, which does nothing', held: { buttons: { 1: 1 } }, messages: [] },
+    { name: 'Y', held: { buttons: { 3: 1 } }, messages: [{ type: 'Action', payload: { type: 'pickup' } }] },
+    { name: 'RB, which does nothing with the sword alone', held: { buttons: { 5: 1 } }, messages: [] },
     { name: 'View, which does nothing', held: { buttons: { 8: 1 } }, messages: [] },
     { name: 'Menu, which does nothing', held: { buttons: { 9: 1 } }, messages: [] },
 ];
@@ -61,18 +56,18 @@ test('a wavering stick sends one press', async (t) => {
     const { padFrame, sent } = await loadGameWithInput(t);
     const wavering = [
         { name: 'walk', held: (level) => ({ axes: { 0: level } }), levels: [0.35, 0.26, 0.34, 0.25, 0.36], below: 0.24, press: keyMessage('D', true) },
-        { name: 'jump', held: (level) => ({ axes: { 1: -level } }), levels: [0.6, 0.46, 0.59, 0.45, 0.61], below: 0.44, press: keyMessage('W', true) },
-        { name: 'fall', held: (level) => ({ axes: { 1: level } }), levels: [0.6, 0.46, 0.59, 0.45, 0.61], below: 0.44, press: keyMessage('S', true) },
-        { name: 'trigger', held: (level) => ({ buttons: { 7: level } }), levels: [0.35, 0.21, 0.34, 0.2, 0.36], below: 0.19, press: padDraw },
+        { name: 'walk up', held: (level) => ({ axes: { 1: -level } }), levels: [0.6, 0.46, 0.59, 0.45, 0.61], below: 0.44, press: keyMessage('W', true) },
+        { name: 'walk down', held: (level) => ({ axes: { 1: level } }), levels: [0.6, 0.46, 0.59, 0.45, 0.61], below: 0.44, press: keyMessage('S', true) },
+        { name: 'trigger', held: (level) => ({ buttons: { 7: level } }), levels: [0.35, 0.21, 0.34, 0.2, 0.36], below: 0.19, press: padAttack(STRAIGHT_UP), sendsRelease: false },
     ];
     padFrame({});
-    for (const { name, held, levels, below, press } of wavering) {
+    for (const { name, held, levels, below, press, sendsRelease = true } of wavering) {
         padFrame(held(levels[0] - 0.01));
         assert.deepEqual(sent(), [], `${name} under the first threshold`);
         levels.forEach(level => padFrame(held(level)));
         assert.deepEqual(sent(), [press], name);
         padFrame(held(below));
-        assert.equal(sent().length, 1, `${name} released`);
+        assert.equal(sent().length, sendsRelease ? 1 : 0, `${name} released`);
     }
 });
 
@@ -119,8 +114,8 @@ test('stick directions', () => {
     assert.deepEqual(keysAt(0.9, -0.5), ['D'], 'a walk with a slight tilt up');
 });
 
-test('keys pressed at once are ordered with the dash last', () => {
-    const [{ keys }] = readFrames({ axes: { 0: 1, 1: 1 }, buttons: { 0: 1, 2: 1, 14: 1 } });
+test('keys pressed at once are ordered with the attack last', () => {
+    const [{ keys }] = readFrames({ axes: { 0: 1, 1: 1 }, buttons: { 2: 1, 12: 1, 14: 1 } });
     assert.deepEqual(keys, ['A', 'D', 'S', 'W', 'SPACE']);
 });
 
@@ -134,17 +129,18 @@ test('a key is held while one of its controls is', () => {
 test('a control held when the reading starts counts after its release', () => {
     const rightTrigger = (value) => fakePad({ buttons: { 7: value } });
     let state = null;
-    const isDrawing = (value) => (state = readPad(rightTrigger(value), state)).isDrawing;
+    const attacks = (value) => (state = readPad(rightTrigger(value), state)).isAttackPressed;
 
-    assert.equal(isDrawing(1), false);
-    assert.equal(isDrawing(1), false);
-    assert.equal(isDrawing(0.25), false, 'not released yet');
-    assert.equal(isDrawing(1), false);
-    assert.equal(isDrawing(0), false);
-    assert.equal(isDrawing(1), true);
+    assert.equal(attacks(1), false);
+    assert.equal(attacks(1), false);
+    assert.equal(attacks(0.25), false, 'not released yet');
+    assert.equal(attacks(1), false);
+    assert.equal(attacks(0), false);
+    assert.equal(attacks(1), true);
+    assert.equal(attacks(1), false, 'once per press');
 });
 
 test('a pad with fewer buttons and axes reads as let go', () => {
-    const { keys, isDrawing, aimAngle } = readPad({ index: 0, axes: [], buttons: [] });
-    assert.deepEqual({ keys, isDrawing, aimAngle }, { keys: [], isDrawing: false, aimAngle: null });
+    const { keys, isAttackPressed, aimAngle } = readPad({ index: 0, axes: [], buttons: [] });
+    assert.deepEqual({ keys, isAttackPressed, aimAngle }, { keys: [], isAttackPressed: false, aimAngle: null });
 });

@@ -6,7 +6,6 @@
 > **Code**: [`backend/pkg/engine/server/http_handlers.go`](../../../backend/pkg/engine/server/http_handlers.go),
 > [`backend/pkg/engine/server/http_types.go`](../../../backend/pkg/engine/server/http_types.go),
 > [`backend/pkg/engine/server/message_handlers.go`](../../../backend/pkg/engine/server/message_handlers.go),
-> [`backend/pkg/game/action_counts.go`](../../../backend/pkg/game/action_counts.go),
 > [`backend/pkg/engine/server/game_room.go`](../../../backend/pkg/engine/server/game_room.go),
 > [`backend/pkg/engine/server/room_manager.go`](../../../backend/pkg/engine/server/room_manager.go)
 >
@@ -53,7 +52,7 @@ Response:
       "simTimeMs": 1280,
       "objectStates": { "<objectId>": { } },
       "playerStats": {
-        "<playerId>": { "kills": 0, "deaths": 0, "stompKills": 0, "catches": 0, "arrowsShot": 0, "dashes": 0, "arrowPickups": 0 }
+        "<actorId>": { "kills": 0, "deaths": 0, "damage": 0 }
       },
       "roomState": { "totalKills": 0 }
     },
@@ -68,12 +67,11 @@ order:
    must be the token of the player who created the room, the one `POST /api/createGame` returned
    (`forbidden`); a player that joined the room cannot step it. The room must be a stepped room;
    every key of `actions` must be the ID of an actor of the room, which is an object that the game
-   lets actions control ([`Ruleset.Controls()`](ruleset.md#when-the-room-calls-the-rules)): in the
-   archery a player, and never a spectator, in the quest also an
-   [enemy](quest.md#controlled-enemies) that is not [script-only](quest.md#script-only-enemies);
+   lets actions control ([`Ruleset.Controls()`](ruleset.md#when-the-room-calls-the-rules)): a
+   player, never a spectator, or an [enemy](quest.md#controlled-enemies) that is not [script-only](quest.md#script-only-enemies);
    every action must be a valid `key`, `click` or `direction` action (the
-   [Bot Action API](bot-api.md#bot-action-api) shapes), or in the quest a `pickup`, `equip` or
-   `drop` ([actions with items](items.md#actions), which do nothing for an enemy). In the quest, the
+   [Bot Action API](bot-api.md#bot-action-api) shapes), or a `pickup`, `equip` or
+   `drop` ([actions with items](items.md#actions), which do nothing for an enemy). The
    error for another type does not repeat what was sent; each actor may get at most 16 actions;
    `actions` is not allowed with `reset`, `seed` only with `reset`, and neither of them nor `reset` with `close` (all `invalid`). A room that fails gets an
    entry with `errorCode` and `error` and is not changed.
@@ -88,23 +86,18 @@ order:
    (`applyEvent` in [message_handlers.go](../../../backend/pkg/engine/server/message_handlers.go)), so
    `playerStats` covers everything that happened in the step.
 
-**Player stats:** what [`Ruleset.Stats()`](ruleset.md#the-archerys-rules) returns, totals since the room's last reset, which clears them. A death does not. `kills`
-and `deaths` count `player_died` events. The player's game object counts the rest
-([action_counts.go](../../../backend/pkg/game/action_counts.go)), each once, where
-the server applies the action: `stompKills` (the kills that were stomps), `catches` (arrows caught,
-also when the player had no room for them), `arrowsShot` (arrows fired; a cancelled or broken shot
-fires none, and a dropped arrow is not shot), `dashes` (dashes started; a refused one is not) and
-`arrowPickups`. An **arrow pickup** is the player taking a loose arrow lying in the room into its
-quiver, which it does only while it holds fewer than 4 arrows; a catch is not one.
-`/api/rooms/{id}/stats` reports the same numbers, as `{playerId, playerName, stats}` for each player.
+**Player stats:** what [`Ruleset.Stats()`](ruleset.md#when-the-room-calls-the-rules) returns, totals since the
+room's last reset, which clears them. A death does not. In the quest each hero and enemy has `kills`,
+`deaths` and `damage` (see [State keys and events](quest.md#state-keys-and-events)).
+`/api/rooms/{id}/stats` reports the same numbers of the players only, as `{playerId, playerName, stats}`
+for each.
 
-**Room state:** what [`Ruleset.RoomState()`](ruleset.md#the-archerys-rules) returns, as in a
+**Room state:** what [`Ruleset.RoomState()`](ruleset.md#when-the-room-calls-the-rules) returns, as in a
 [`GameState` message](websocket.md#websocket-protocol).
 
 **Response entries:** `simTimeMs` is the room's manual clock in milliseconds. It only increases, and
-a reset does not rewind it, so it shares a time base with the `shts`, `shcd`, `dcd`, `ccd` values in
-player state. `objectStates` carries the true states of the players and arrows on every step, and
-the map's blocks only on a reset step, since they never change. `error` and `errorCode` are omitted
+a reset does not rewind it. `objectStates` carries the true states of the heroes, enemies, bolts and other
+objects on every step, and the map's blocks only on a reset step, since they never change. `error` and `errorCode` are omitted
 on success; `errorCode` is one of `not_found`, `forbidden`, `invalid`. A room entry error still
 returns HTTP 200 with `success: true`.
 
@@ -140,32 +133,23 @@ update).
   more often. A room with one above 1 is an **accelerated room**, which `POST /api/createGame` makes
   only on a server started with `TRAINING_STEP_API_ENABLED=true` (400 otherwise).
 - `MaxGameDurationSec` - Auto-terminate after N seconds of sim time
-- `DisableRespawnTimer` - Instant respawn (0s instead of 5s)
+- `DisableRespawnTimer` - The dead return to life on the next tick
 - `DisableRespawn` - A dead player stays dead until the room is reset. `POST /api/createGame`
   accepts `disableRespawn` only with `stepped` (400 otherwise), and its response confirms it. It
   overrides `DisableRespawnTimer`
-- `MaxKills` - End episode after N total kills
+- `MaxKills` - End episode after N total kills, in the quest of enemies
 
 ### Stepped Rooms
 
 - **Stepped room**: a training room with a manual clock and no tick goroutine. It advances only
   through the [Training Step API](#training-step-api), and only with the token of the player who
   created it. Created with `stepped: true` on `POST /api/createGame` (requires `trainingMode` and
-  `TRAINING_STEP_API_ENABLED=true`; at most 256 at once). Unlike other training rooms it can have
-  teams (see below).
+  `TRAINING_STEP_API_ENABLED=true`; at most 256 at once).
 - **Step**: one request's advance of one stepped room: apply its inputs, then run N ticks of 20 ms
   sim time each. A reset step resets the room instead, a close step removes it, and both run no
   ticks.
 - **Ticks per step**: N above, 1 to 50 per request. It sets how often an agent decides: 4 ticks is
   80 ms of sim time, 12.5 decisions per sim second.
-
-**Teams in a stepped room:** a stepped room created with `teams` has two teams, 1 and 2, so a
-training client can put a teammate beside its agent. Its creator is on team 1. Each player who joins
-goes to the team its join names (`team` on `POST /api/joinGame`), or without one to the smaller
-team, and to team 1 if both have as many (`smallerTeam()`). A reset keeps
-every player's team, and each player's state carries `team` in step and reset results. Nobody
-changes teams. Nobody can harm a teammate, another player of the same team (see Harm under
-[Player](game-objects.md#player)). Training scores its episodes itself.
 
 Stepped rooms run as fast as they are stepped, independent of real time. `TickMultiplier` has no
 effect on them, and `MaxGameDurationSec` is measured on their manual clock.

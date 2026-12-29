@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"go-ws-server/pkg/engine/types"
-	"go-ws-server/pkg/game"
+	"go-ws-server/pkg/quest"
 )
 
 // wallClock is a wall clock that a test sets.
@@ -64,7 +64,7 @@ func newGameMasterRoom(t *testing.T, players map[string]string) *gameMasterRoom 
 func newGameMasterRoomWith(t *testing.T, training *TrainingOptions, players map[string]string, opts ...RoomOption) *gameMasterRoom {
 	t.Helper()
 	clock := newWallClock()
-	room, err := NewGameRoomWithTrainingConfig(game.Archery{}, "room-id", "room", "PASSWORD", "CODE", game.MapDefault, nil, training, append(opts, withWallClock(clock.Now))...)
+	room, err := NewGameRoomWithTrainingConfig(quest.Quest{}, "room-id", "room", "PASSWORD", "CODE", quest.MapVale, nil, training, append(opts, withWallClock(clock.Now))...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -459,9 +459,9 @@ func TestGameMaster_ResetAndNewMatch_KeepRole(t *testing.T) {
 // master that lost its connection on.
 func TestGameMaster_Connections_Server(t *testing.T) {
 	t.Parallel()
-	s := NewServer(game.Archery{})
+	s := NewServer(quest.Quest{})
 	clock := newWallClock()
-	room, creator, err := NewGameWithPlayerAndTrainingConfig(game.Archery{}, "room", "creator", game.MapDefault, nil, nil, withWallClock(clock.Now))
+	room, creator, err := NewGameWithPlayerAndTrainingConfig(quest.Quest{}, "room", "creator", quest.MapVale, nil, nil, withWallClock(clock.Now))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,7 +2,7 @@ package server
 
 import (
 	"errors"
-	"go-ws-server/pkg/game"
+	"go-ws-server/pkg/quest"
 	"net/http"
 	"net/netip"
 	"reflect"
@@ -25,7 +25,7 @@ func drawCodes(s *Server, codes ...string) *int {
 // newRoomWithCode returns a room that no server holds yet.
 func newRoomWithCode(t *testing.T, code string, opts ...RoomOption) *GameRoom {
 	t.Helper()
-	room, _, err := NewGameWithPlayerAndTrainingConfig(game.Archery{}, "room", "player", game.MapDefault, nil, nil, opts...)
+	room, _, err := NewGameWithPlayerAndTrainingConfig(quest.Quest{}, "room", "player", quest.MapVale, nil, nil, opts...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestRoomManager_AddGameRoomBelowLimit_AtLimitAndCodeTaken_LimitWins(t *test
 
 func TestHandleCreateGame_CodeTakenLocally_DrawsNewCode(t *testing.T) {
 	t.Parallel()
-	stepped := CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "default", TrainingMode: true, Stepped: true}
+	stepped := CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "vale", TrainingMode: true, Stepped: true}
 	for name, req := range map[string]CreateGameHTTPRequest{"with a tick loop": freePlayRequest, "stepped": stepped} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

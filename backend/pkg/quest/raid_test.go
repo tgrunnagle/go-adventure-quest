@@ -310,7 +310,7 @@ func TestMarauder_Inputs_DoNothing(t *testing.T) {
 	}
 }
 
-// Struck from out of its sight, it goes to where the hero is, and not to where the arrow came from.
+// Struck from out of its sight, it goes to where the hero is, and not to where the bolt came from.
 func TestMarauder_StruckFromAfar_GoesToTheHero(t *testing.T) {
 	t.Parallel()
 	room, hero, enemies := raiders(t, place{700, 400}, place{400, 400})

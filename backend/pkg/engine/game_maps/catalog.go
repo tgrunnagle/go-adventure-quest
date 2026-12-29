@@ -1,10 +1,12 @@
 package game_maps
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io/fs"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -37,7 +39,7 @@ func (c *Catalog) Load(mapType MapType) (*BaseMap, error) {
 	return buildMap(metadata, layout), nil
 }
 
-// Metadata returns the metadata of every map, in the order of the maps' names.
+// Metadata returns the metadata of every map, by their order (see MapMetadata.Order).
 func (c *Catalog) Metadata() ([]*MapMetadata, error) {
 	files, err := fs.ReadDir(c.files, ".")
 	if err != nil {
@@ -55,6 +57,8 @@ func (c *Catalog) Metadata() ([]*MapMetadata, error) {
 		}
 		all = append(all, metadata)
 	}
+	// The files come by name, which a stable sort keeps for maps of the same order
+	slices.SortStableFunc(all, func(a, b *MapMetadata) int { return cmp.Compare(a.Order, b.Order) })
 	return all, nil
 }
 

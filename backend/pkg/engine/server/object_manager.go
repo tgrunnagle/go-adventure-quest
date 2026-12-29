@@ -130,8 +130,8 @@ func (m *GameObjectManager) GetAllStates() map[string]map[string]interface{} {
 }
 
 // statesOf returns the state of each object by its ID. Callers must not hold a
-// manager's Mutex: a player's GetState waits for the event the player is handling,
-// and a respawn reads the manager from inside one.
+// manager's Mutex: GetState may wait for the event that the object is handling, and an
+// object may read the manager from inside one.
 func statesOf(objects []game_objects.GameObject) map[string]map[string]interface{} {
 	states := make(map[string]map[string]interface{}, len(objects))
 	for _, obj := range objects {

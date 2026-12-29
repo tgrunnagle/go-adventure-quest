@@ -9,8 +9,7 @@
 > [`backend/pkg/engine/server/peers.go`](../../../backend/pkg/engine/server/peers.go),
 > [`backend/pkg/engine/server/room_directory.go`](../../../backend/pkg/engine/server/room_directory.go),
 > [`backend/pkg/engine/server/message_handlers.go`](../../../backend/pkg/engine/server/message_handlers.go),
-> [`backend/pkg/engine/server/object_manager.go`](../../../backend/pkg/engine/server/object_manager.go),
-> [`backend/pkg/game/player_game_object.go`](../../../backend/pkg/game/player_game_object.go)
+> [`backend/pkg/engine/server/object_manager.go`](../../../backend/pkg/engine/server/object_manager.go)
 >
 > **Related**: [Server, rooms and events](rooms.md), [WebSocket protocol](websocket.md), [HTTP
 > API](http-api.md), [SIEM events and client limits](siem-and-limits.md)
@@ -29,7 +28,6 @@
 | Room directory | `roomDirectory.mu` | [room_directory.go](../../../backend/pkg/engine/server/room_directory.go) | The room lists of the other pods, and which addresses are the pod itself. Its holder takes no other lock and makes no network call |
 | Connection | `WriteMutex` | [server.go](../../../backend/pkg/engine/server/server.go) | Concurrent WebSocket writes |
 | GameObject | `Mutex` | [base_game_object.go](../../../backend/pkg/engine/game_objects/base_game_object.go) | State read/write |
-| Player | `eventMutex` | [player_game_object.go](../../../backend/pkg/game/player_game_object.go) | One event at a time per player: held keys, dash, wall jump, respawn deadline, and the state as a whole |
 | ObjectManager | `Mutex` | [object_manager.go](../../../backend/pkg/engine/server/object_manager.go) | Object collection and its insertion order |
 | EventManager | `mutex` | [event_manager.go](../../../backend/pkg/engine/server/event_manager.go) | Subscription lists |
 
@@ -38,10 +36,10 @@ changes the room's simulation. The ticks and inputs of a wall-clock room arrive 
 goroutines, and these hold the lock from start to end:
 - Handling an event with everything it raises and counts (`applyEvent` in
   [message_handlers.go](../../../backend/pkg/engine/server/message_handlers.go)), so two ticks never work
-  on the same arrow.
+  on the same object.
 - A reset (`reset`), a join (`AddPlayer`) and a leave (`RemovePlayer`). A [role
   switch](rooms.md#role-switch) (`setSpectator`) too, and a rename by the game master with its check
-  (`rename`). An event is applied before a reset or after it, never across it, so no arrow from
+  (`rename`). An event is applied before a reset or after it, never across it, so no bolt from
   before a reset survives it.
 - Reading the states that go into an update and taking its `seq`: `eventUpdate` applies an event and
   reads the states it changed in one hold, `fullUpdate` reads all of them. `/state` and
@@ -53,7 +51,7 @@ goroutines, and these hold the lock from start to end:
 When ticks fall behind, the waiting ones run one after another. Each moves the room to the sim
 clock's time by then, so a late one does little.
 
-**Lock order:** `stepLock`, then `simLock`, then `LockObject`, then a player's `eventMutex`, then
+**Lock order:** `stepLock`, then `simLock`, then `LockObject`, then
 the ObjectManager's `Mutex`. Nothing that holds one of the later ones waits for `simLock`. No
 connection is written to while it is held: an update is queued after its release, and each
 connection is written to on a goroutine of its own (`writeToRoomConnection`), so one that stopped
@@ -70,14 +68,11 @@ the cleanup looks up and removes rooms while holding it (`removeInactiveRooms`),
 `RemoveGameRoom` stops the room's tick loop and waits for it with both held. The holder of
 `roomLock` takes no other lock but the SIEM queue's (`onAdd` of `AddGameRoomBelowLimit`).
 
-**One event at a time per player:** `Handle`, `GetState` and `Reset` of a player, and each step of
-the stomp check on it, hold its `eventMutex` from start to end, so a read that does not take the
-simulation lock sees no half-written state either. `Mutex` still guards each state value for readers
-that do not wait, such as another object's collision check. A player inside an event may take the
-ObjectManager's `Mutex` (a respawn looks for a free spawn location), so `GetState` is never called
-with that held, and an event never takes `simLock` or `LockObject` or calls a player's `GetState`. A
-respawn reads the other players through `Location()` instead. The stomp check after a tick takes one
-player's `eventMutex` at a time.
+**Objects:** an object's `Mutex` guards each state value for readers without the simulation lock. The
+[rules](ruleset.md#when-the-room-calls-the-rules) run under `simLock` alone, and so do the fields of the
+quest's actors, which only `Actor.publish()` copies into the state. An object may read the ObjectManager
+from inside an event, so its `GetState` is never called with the manager's `Mutex` held, and an event never
+takes `simLock` or `LockObject`.
 
 **Pattern:** Per-room tick goroutine (none for stepped rooms, which advance on the request goroutine
 of `/api/training/step`) + per-connection read goroutine + worker goroutines for update queues.

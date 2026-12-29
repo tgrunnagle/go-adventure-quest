@@ -13,14 +13,9 @@ export class GameObject {
     constructor(serverState, clientState) {
         this.serverState = serverState ? { ...serverState } : {};
         this.clientState = clientState ? { ...clientState } : defaultClientState();
-        this.getStatePreferClient = this.getStatePreferClient.bind(this);
         this.setServerState = this.setServerState.bind(this);
         this.setClientState = this.setClientState.bind(this);
         this.render = this.render.bind(this);
-    }
-
-    getStatePreferClient(key) {
-        return this.clientState[key] == null ? this.serverState[key] : this.clientState[key];
     }
 
     setServerState(state, key = null) {
@@ -57,12 +52,6 @@ export class GameObject {
     // The names in SOUNDS (see Sounds.js) of what changed from one server state
     // to the next. Not called for the first state, so joining a game is silent.
     changeSounds(prev, next) {
-        return [];
-    }
-
-    // The names in SOUNDS of what became due by the time given and no message says, each once.
-    // Called every frame.
-    takeTimedSounds(timestamp) {
         return [];
     }
 
@@ -159,7 +148,7 @@ export class GameObjectWithPosition extends GameObject {
             return this.clientState.dir;
         }
 
-        // Some updates carry no direction, such as a landed arrow's
+        // A state without a direction leaves the last one
         if (this.serverState.dir == null) {
             return this.clientState.dir;
         }

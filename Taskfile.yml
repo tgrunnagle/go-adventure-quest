@@ -52,19 +52,17 @@ tasks:
   #
   # Parameters: DEPLOY_NAME=... names the deployment (default: adventure-quest-<dir>-<hash>),
   # FIXED=true uses the shared adventure-quest-fixed project on COMPOSE_FIXED_*_PORT, and
-  # BACKEND_PORT=/FRONTEND_PORT= pin host ports. DEV_MODE=true shows debugging aids.
+  # BACKEND_PORT=/FRONTEND_PORT= pin host ports.
   #
   compose:
     desc: >-
       Deploy backend, frontend and Bot Service with docker compose. Default is a parallel-safe
       deployment named after this checkout on free ports (DEPLOY_NAME=... to rename,
       BACKEND_PORT=/FRONTEND_PORT= to pin ports). FIXED=true deploys on {{.COMPOSE_FIXED_BACKEND_PORT}}/{{.COMPOSE_FIXED_FRONTEND_PORT}}.
-      DEV_MODE=true shows debugging aids in the game client.
       Replaces a deployment of the same name made from this checkout; deployments under other
       names keep running.
     vars: &compose_vars
       FIXED: '{{.FIXED | default "false"}}'
-      DEV_MODE: '{{.DEV_MODE | default "false"}}'
       # Requested host ports; 0 lets Docker pick a free one.
       BACKEND_PORT: '{{.BACKEND_PORT | default (eq .FIXED "true" | ternary .COMPOSE_FIXED_BACKEND_PORT "0")}}'
       FRONTEND_PORT: '{{.FRONTEND_PORT | default (eq .FIXED "true" | ternary .COMPOSE_FIXED_FRONTEND_PORT "0")}}'
@@ -106,7 +104,6 @@ tasks:
         # Tag the game-server image with this deployment's name (docker-compose.yaml
         # defaults to :ci), so another checkout's build never retags it.
         export GAME_SERVER_IMAGE_TAG={{.PROJECT}}
-        export DEV_MODE={{.DEV_MODE}}
 
         # Port 0 lets Docker pick a free host port. Docker picks again on every
         # restart, so once a port is known the container is recreated with it pinned.

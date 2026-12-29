@@ -1,6 +1,8 @@
 import {
-  clickCreateNewGame, createGame, expect, expectPlayerMoves, expectPlayers, openCreateForm, startGame, startTwoPlayerGame, test,
+  clickCreateNewGame, createGame, expect, expectPlayerMoves, expectPlayers, heldObjects, heroOf, joinGame, openCreateForm,
+  startGame, startTwoPlayerGame, test,
 } from './game.js';
+import { walkTo } from './quest.js';
 
 // Lists the connections the page opens from now on, each with its URL, the types of the
 // messages sent on it and whether it is closed
@@ -59,22 +61,53 @@ test("a new game after the browser's Back button can be played, and takes the pl
   await expectPlayers(bob, ['Bob']);
 });
 
-test('a connection that is cut comes back, and the player plays on', async ({ page }) => {
+// A weapon on the ground of the camp where players start
+const BOW = { x: 230, y: 270 };
+
+test('AC2.2: a connection that is cut comes back to the same hero with its items, and a held key is not stuck', async ({ newPlayerPage }) => {
+  const alice = await newPlayerPage();
   const connections = [];
-  await page.routeWebSocket(/\/ws\?/, (client) => {
+  await alice.routeWebSocket(/\/ws\?/, (client) => {
     connections.push({ client, server: client.connectToServer() });
   });
-  await createGame(page, 'Alice');
-  await expectPlayers(page, ['Alice']);
-  const connecting = page.getByText('Connecting to server...');
+  const room = await createGame(alice, 'Alice');
+  await expectPlayers(alice, ['Alice']);
+  const bob = await joinGame(newPlayerPage, 'Bob', room);
+  await expectPlayers(bob, ['Alice', 'Bob']);
+  const connecting = alice.getByText('Connecting to server...');
   await expect(connecting).toBeHidden();
   expect(connections).toHaveLength(1);
 
+  await walkTo(alice, 'Alice', 'y', BOW.y);
+  await walkTo(alice, 'Alice', 'x', BOW.x);
+  const { id } = await heroOf(alice, 'Alice');
+  const ownerOfBow = async (page) => (await heldObjects(page, 'item')).find(({ kind }) => kind === 'bow').own;
+  await alice.keyboard.press('e');
+  await expect.poll(() => ownerOfBow(alice)).toBe(id);
+  await alice.keyboard.press('q');
+  await expect.poll(async () => (await heroOf(alice, 'Alice')).wpn).toBe('bow');
+
+  // The connection is cut while she walks, and she lets go of the key without one. The wall is far off
+  const speedSeenByBob = async () => (await heroOf(bob, 'Alice')).dy;
+  await alice.keyboard.down('w');
+  await expect.poll(speedSeenByBob, { intervals: [20] }).toBeLessThan(0);
   const [{ client, server }] = connections;
   await Promise.all([client.close({ code: 4000 }), server.close()]);
   await expect(connecting).toBeVisible();
+  await expect.poll(speedSeenByBob, { intervals: [20] }).toBe(0);
+  const stopped = await heroOf(bob, 'Alice');
+  expect(stopped.y).toBeGreaterThan(120);
+  await alice.keyboard.up('w');
+
   await expect(connecting).toBeHidden({ timeout: 5_000 });
-  await expect(page.locator('.error-message')).toBeHidden();
+  await expect(alice.locator('.error-message')).toBeHidden();
   expect(connections).toHaveLength(2);
-  await expectPlayerMoves(page, 'Alice');
+  await expectPlayers(alice, ['Alice', 'Bob']);
+  // Long enough for a key that is still down to move her
+  await alice.waitForTimeout(500);
+  for (const page of [alice, bob]) {
+    expect(await heroOf(page, 'Alice')).toMatchObject({ id, wpn: 'bow', dx: 0, dy: 0, x: stopped.x, y: stopped.y });
+    expect(await ownerOfBow(page)).toBe(id);
+  }
+  await expectPlayerMoves(alice, 'Alice', bob);
 });

@@ -31,8 +31,6 @@ type Map interface {
 	GetMarks(cell byte) []Mark
 	// Returns the origin coordinates of the map in pixels
 	GetOriginCoordinates() *Coords
-	// Wraps a position to the map
-	WrapPosition(x float64, y float64) (float64, float64)
 }
 
 // Mark is a cell of the layout that is not a block.
@@ -125,19 +123,4 @@ func (m *BaseMap) GetCanvasSize() (int, int) {
 
 func (m *BaseMap) GetOriginCoordinates() *Coords {
 	return m.OriginCoordinates
-}
-
-func (m *BaseMap) WrapPosition(x float64, y float64) (float64, float64) {
-	if x < -1.0*constants.RoomWrapDistancePx {
-		x = float64(m.SizeX + constants.RoomWrapDistancePx)
-	} else if x > float64(m.SizeX+constants.RoomWrapDistancePx) {
-		x = -1.0 * constants.RoomWrapDistancePx
-	}
-
-	if y < -1.0*constants.RoomWrapDistancePx {
-		y = float64(m.SizeY + constants.RoomWrapDistancePx)
-	} else if y > float64(m.SizeY+constants.RoomWrapDistancePx) {
-		y = -1.0 * constants.RoomWrapDistancePx
-	}
-	return x, y
 }

@@ -20,15 +20,6 @@ func NewGameObjectHandleEventResult(stateChanged bool, raisedEvents []*GameEvent
 	}
 }
 
-type GameObjectProperty int
-
-const (
-	// true / false, indicates the object should stop when colliding with another solid object
-	GameObjectPropertyIsSolid GameObjectProperty = iota
-	// mass of the object in kilograms
-	GameObjectPropertyMassKg
-)
-
 // GameObject is an interface that all game objects must implement
 type GameObject interface {
 	// GetID returns the unique identifier of the game object
@@ -56,9 +47,6 @@ type GameObject interface {
 
 	// GetBoundingShape returns the bounding shape of the game object
 	GetBoundingShape() geo.Shape
-
-	// GetProperty returns the game object's properties
-	GetProperty(key GameObjectProperty) (interface{}, bool)
 }
 
 // BaseGameObject provides a base implementation of the GameObject interface
@@ -147,9 +135,4 @@ func (g *BaseGameObject) GetEventTypes() []EventType {
 // GetBoundingShape returns the bounding shape of the game object
 func (g *BaseGameObject) GetBoundingShape() geo.Shape {
 	return nil
-}
-
-// GetProperty returns the game object's properties
-func (g *BaseGameObject) GetProperty(key GameObjectProperty) (interface{}, bool) {
-	return nil, false
 }

@@ -168,12 +168,12 @@ export function fakeClock(t, now = 10_000) {
     return clock;
 }
 
-export const playerState = (id, state) => ({
-    id, objectType: 'player', name: id, x: 100, y: 100, dx: 0, dy: 0, dead: false, dir: 0,
-    sht: false, shcd: 5000, ac: 4, ...state,
+export const heroState = (id, state) => ({
+    id, objectType: 'hero', name: id, x: 100, y: 100, dx: 0, dy: 0, dir: 0, rad: 14, h: 100, mh: 100, dead: false,
+    sw: '', kills: 0, cp: '', ...state,
 });
-export const arrowState = (id, state) => ({
-    id, objectType: 'arrow', x: 50, y: 50, dx: 10, dy: 0, dir: 0, ag: false, ...state,
+export const boltState = (id, state) => ({
+    id, objectType: 'bolt', x: 50, y: 50, dx: 10, dy: 0, dir: 0, rad: 5, ...state,
 });
 // A 100 px square block with its top left corner at (x, y)
 export const blockState = (id, x, y) => ({
@@ -181,6 +181,6 @@ export const blockState = (id, x, y) => ({
 });
 
 export const statesById = (...states) => Object.fromEntries(states.map(state => [state.id, state]));
-export const playerDied = (objectID, killerID, position = { x: 100, y: 100 }) => ({
-    type: 'player_died', data: { objectID, killerID, ...position },
+export const actorDied = (objectID, killerIDs, position = { x: 100, y: 100 }) => ({
+    type: 'actor_died', data: { objectID, killerIDs, ...position },
 });

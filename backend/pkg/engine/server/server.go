@@ -100,8 +100,8 @@ func (c *Connection) writeLocked(message types.Message) error {
 
 // Server handles WebSocket connections and game state
 type Server struct {
-	// games are what the rooms of the server can run. The map of a room says which one it is
-	games []engine.Game
+	// game is what the rooms of the server run
+	game engine.Game
 
 	// Message queue for room updates
 	gameStateUpdateQueue chan GameUpdateQueueItem
@@ -196,38 +196,10 @@ func WithLoggerProvider(provider otellog.LoggerProvider) ServerOption {
 	}
 }
 
-// WithGame makes the server run another game too. The map that a room is created on says which game
-// it plays, so no two games may have a map of the same name.
-func WithGame(game engine.Game) ServerOption {
-	return func(s *Server) {
-		s.games = append(s.games, game)
-	}
-}
-
-// gameOf returns the game that a map belongs to, or nil if no game has a map of this name.
-func (s *Server) gameOf(mapType string) engine.Game {
-	for _, game := range s.games {
-		if game.Maps().Has(mapType) {
-			return game
-		}
-	}
-	return nil
-}
-
-// mapNames returns the names of the maps of all games.
-func (s *Server) mapNames() []string {
-	var all []string
-	for _, game := range s.games {
-		names, _ := game.Maps().Names()
-		all = append(all, names...)
-	}
-	return all
-}
-
 // NewServer creates a new game server, whose rooms run game
 func NewServer(game engine.Game, opts ...ServerOption) *Server {
 	server := &Server{
-		games:                []engine.Game{game},
+		game:                 game,
 		gameStateUpdateQueue: make(chan GameUpdateQueueItem, 100), // Buffer size of 100
 		spectatorUpdateQueue: make(chan SpectatorUpdateQueueItem, 100),
 		connectionsByRoom:    make(map[string]map[string]*Connection),

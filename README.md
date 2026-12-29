@@ -1,23 +1,21 @@
 # go-adventure-quest
 
-A top-down 2D light-RPG souls-like with small-group co-op, in progress. It started as a copy of an
-archery game, which is still there: the map you pick for a room decides whether it plays the archery or
-the quest, the first version of the RPG. See
+A top-down 2D light-RPG souls-like with small-group co-op, in progress. So far it is a quest: heroes fight
+the enemies of a map together. See
 [docs/plans/](docs/plans/) for where it is going and [docs/provenance.md](docs/provenance.md) for
-what was copied.
+the game whose code it started from.
 
 ## Features
 
 - Online multiplayer: create a room and share its code and password, or join as a spectator
 - Switch between playing and spectating during a game, for example to watch your friends play
-- The quest: heroes seen from above who fight skeletons, archers, brutes, marauders and hunters together, on a
-  large map or on one-screen maps
-- Archery combat: charge your shots, catch arrows in flight, and stomp on other players
-- Dashes, double jumps and wall jumps
+- Heroes seen from above who fight skeletons, archers, brutes, marauders and hunters together, on a large
+  map to explore or on one-screen maps
+- Swords, longswords and bows to find, equip and hand on, and fires to come back to after a death
 - Keyboard and mouse, or Xbox controller
 - Go game server that runs the simulation and sends real-time state over WebSockets
 - React frontend with a canvas game client that interpolates movement
-- Enemies of the quest played by trained models, and the tools to train them with reinforcement learning
+- Enemies played by trained models, and the tools to train them with reinforcement learning
   (`bot2/`)
 
 ## Project Structure
@@ -59,7 +57,7 @@ Requires Docker with Docker Compose 2.23.1 or later (`docker compose version`), 
 inline `configs` the compose file uses, and [go-task](https://taskfile.dev/installation/).
 
 `task compose` starts the backend server, the frontend application and the Bot Service,
-which plays the enemies of the quest. By default each checkout (e.g. each git worktree) gets its own
+which plays the enemies. By default each checkout (e.g. each git worktree) gets its own
 deployment, named after its directory plus a short hash of its path, and published on free
 host ports, so several can run side by side. The task prints the URLs when it finishes.
 The ports stay fixed across container restarts.
@@ -69,7 +67,6 @@ task compose                                   # parallel deployment on free por
 task compose DEPLOY_NAME=demo                  # choose the deployment name
 task compose BACKEND_PORT=4100 FRONTEND_PORT=4101  # pin the host ports
 task compose FIXED=true                        # the shared "fixed" slot on 24100/24101
-task compose DEV_MODE=true                     # show debugging aids in the game client
 task compose:ls                                # list adventure-quest deployments on this machine
 task compose:down                              # tear down what this checkout deployed last
 task compose:down DEPLOY_NAME=demo             # or tear down a specific deployment
@@ -87,15 +84,9 @@ With `FIXED=true`, the backend server is available at `ws://localhost:24100/ws` 
 frontend at `http://localhost:24101`. A plain `docker compose up --build -d` uses
 `ws://localhost:4000/ws` and `http://localhost:4001` instead.
 
-The Bot Service has no host port: only the backend reaches it. It plays the enemies of quest games with the
-trained models in the repository. No game has bot players for now, so the game page has no "Bots" section
+The Bot Service has no host port: only the backend reaches it. It plays the enemies with the
+trained models in the repository. The game has no bot players for now, so the game page has no "Bots" section
 (see [Bot players](docs/architecture/backend/bot-api.md#bot-players)).
-
-`DEV_MODE` (default `false`) reaches the backend and the frontend. With `true`, the game
-client shows the points where blocks stop players; the backend does not read it yet. To
-set it when running the frontend locally, put `DEV_MODE=true` in `frontend/.env`. `npm
-start` and `npm run build` then write it to the tracked `frontend/public/config.js`; don't
-commit that change.
 
 ### Running Locally
 
@@ -141,7 +132,7 @@ See [bot2/README.md](bot2/README.md) to install it and train models, and
 
 ## Game Rules
 
-### The quest (the maps "The Vale", "The Arena" and "The Ruins")
+You choose one of three maps when you create a game: The Vale, The Arena or The Ruins.
 
 - Fight the enemies together: everyone who harmed one gets the kill. They come back after 45 seconds
 - Skeletons swing at who is in front of them, archers shoot from a distance, and brutes charge in a straight line. Marauders find their way around walls, come at you from several sides and step back after each blow. Hunters shoot at where you will be if you walk on, and move to another place after each shot
@@ -158,23 +149,4 @@ See [bot2/README.md](bot2/README.md) to install it and train models, and
 | Pick up a weapon | E | Y |
 | Next weapon | Q | RB |
 | Inventory, to equip or drop a weapon | I | |
-| Mute | M | |
-
-### The archery (all other maps)
-
-- Killed players come back after 5 seconds, for as long as the game is open
-- Kill other players with an arrow, or by landing on them from above
-- You start each life with four arrows and can carry no more than that. Pick up arrows from the ground before they vanish after 15 seconds, or catch them in flight
-- Hold a shot longer for more power, but not too long, or it breaks
-- You have two moves in the air, each a jump or a dash, until you land. You can also kick off walls
-
-| Action | Keyboard and mouse | Xbox controller |
-|---|---|---|
-| Move | A and D | Left stick or D-pad |
-| Jump, or kick off a wall | W | A, or up |
-| Fall fast | S | Down |
-| Dash | Space | LB or X |
-| Aim | Mouse | Right stick |
-| Shoot | Hold and release left click | Hold and release RT |
-| Catch an arrow, or cancel a shot | Right click | LT or B |
 | Mute | M | |

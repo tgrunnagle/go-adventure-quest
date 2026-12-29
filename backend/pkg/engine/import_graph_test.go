@@ -12,7 +12,6 @@ import (
 const (
 	module      = "go-ws-server/"
 	enginePath  = module + "pkg/engine"
-	gamePath    = module + "pkg/game"
 	questPath   = module + "pkg/quest"
 	backendRoot = "../.."
 )
@@ -40,16 +39,11 @@ func importsOf(t *testing.T, pkg string) []string {
 }
 
 func isGame(pkg string) bool {
-	for _, game := range []string{gamePath, questPath} {
-		if pkg == game || strings.HasPrefix(pkg, game+"/") {
-			return true
-		}
-	}
-	return false
+	return pkg == questPath || strings.HasPrefix(pkg, questPath+"/")
 }
 
 // The engine runs any game, so no package of it may need one. Its tests may: those of the server
-// play the archery.
+// play the quest.
 func TestEngine_DoesNotImportGame(t *testing.T) {
 	t.Parallel()
 	var packages []string
@@ -71,7 +65,7 @@ func TestEngine_DoesNotImportGame(t *testing.T) {
 			t.Fatalf("found packages %v, want also %s", packages, want)
 		}
 	}
-	if !slices.Contains(importsOf(t, enginePath+"/server"), enginePath) || !slices.ContainsFunc(importsOf(t, gamePath), func(pkg string) bool { return pkg == enginePath }) {
+	if !slices.Contains(importsOf(t, enginePath+"/server"), enginePath) || !slices.ContainsFunc(importsOf(t, questPath), func(pkg string) bool { return pkg == enginePath }) {
 		t.Fatal("neither the server nor the game was found to import the seam")
 	}
 

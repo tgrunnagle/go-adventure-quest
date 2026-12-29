@@ -70,7 +70,7 @@ The training framework plays a game only through a `GameAdapter`
 ([game/\_\_init\_\_.py](../../../bot2/src/bot/game/__init__.py)) lists the games: `quest`, whose adapter is
 [`Quest`](quest-training.md) and which is the default. `game_named()` finds the one that a config or a model
 names, and refuses an unknown game, and one that has been
-[removed](../../provenance.md#the-archery-in-bot2), with an error that names it. An adapter whose learner is
+[removed](../../provenance.md#the-removed-game), with an error that names it. An adapter whose learner is
 not a player also implements `DrawsLearner`, by which the tools that need a player as the learner refuse it
 ([which ones](training.md#games-with-a-player-as-the-learner)). A `GameAdapter` supplies:
 

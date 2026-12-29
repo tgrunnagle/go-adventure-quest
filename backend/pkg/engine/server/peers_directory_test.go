@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"go-ws-server/pkg/engine/simclock"
-	"go-ws-server/pkg/game"
+	"go-ws-server/pkg/quest"
 )
 
 // checkLookups checks how often each pod was asked for a room since the last check.
@@ -91,7 +91,7 @@ func TestPeers_CodeUsedAgain_ReachesNewRoom(t *testing.T) {
 			pods[2].roundWith(t, pods[0])
 			pods[0].roomManager.RemoveGameRoom(old.ID)
 
-			room, _, err := NewGameWithPlayer(game.Archery{}, "room", "player", game.MapDefault)
+			room, _, err := NewGameWithPlayer(quest.Quest{}, "room", "player", quest.MapVale)
 			if err != nil {
 				t.Fatal(err)
 			}

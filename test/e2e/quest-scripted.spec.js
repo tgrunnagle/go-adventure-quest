@@ -1,7 +1,5 @@
-import { createGame, expect, expectShown, openCreateForm, shownTexts, test } from './game.js';
-import {
-  createQuest, enemyOf, headFor, heldObjects, heroOf, letGo, noteEnemies, noteWindups, strike, STRIKE_FROM_PX, walkTo,
-} from './quest.js';
+import { createGame, expect, expectShown, heldObjects, heroOf, openCreateForm, shownTexts, test } from './game.js';
+import { enemyOf, headFor, letGo, noteEnemies, noteWindups, strike, STRIKE_FROM_PX, walkTo } from './quest.js';
 
 // The marauder and the hunter, which only ever follow their scripts, on the map that has them: one screen
 // with long walls, where the start is at the bottom left, the skeleton behind a wall above it, and a marauder
@@ -47,7 +45,7 @@ async function goUntil(page, name, way, isDone, restart = way) {
 test('AC1.1: a model controls the skeleton of the Ruins, and never a marauder', async ({ newPlayerPage }) => {
   test.setTimeout(150_000);
   const alice = await newPlayerPage();
-  await createGame(alice, 'Alice', RUINS_MAP);
+  await createGame(alice, 'Alice', RUINS_MAP, { trainedEnemies: true });
   await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
   const [controlled, attacking] = [await noteEnemies(alice, 'ctl'), await noteEnemies(alice, 'sw')];
 
@@ -62,7 +60,7 @@ test('AC1.1: a model controls the skeleton of the Ruins, and never a marauder', 
 
 test('AC2.1: a marauder comes around a wall to a hero that hides behind it, and strikes it', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
-  await createQuest(alice, 'Alice', RUINS_MAP);
+  await createGame(alice, 'Alice', RUINS_MAP);
   await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
   const engaged = await noteEnemies(alice, 'eng');
   await goUntil(alice, 'Alice', WAY_TO_MARAUDER, async () => (await enemyOf(alice, MARAUDER)).eng);
@@ -101,7 +99,7 @@ test('AC3.1: a player finds the Ruins in the lobby and kills a marauder there', 
   const alice = await newPlayerPage();
   await openCreateForm(alice);
   await expect(alice.getByLabel('Select Map').getByRole('option', { name: 'The Ruins' })).toHaveCount(1);
-  await createQuest(alice, 'Alice', RUINS_MAP);
+  await createGame(alice, 'Alice', RUINS_MAP);
   await expect.poll(async () => (await heldObjects(alice, 'enemy')).map(({ id, kind, name }) => [id, kind, name]).sort()).toEqual([
     [HUNTER, 'hunter', 'Hunter'], [MARAUDER, 'marauder', 'Marauder'], [OTHER_MARAUDER, 'marauder', 'Marauder'], [SKELETON, 'skeleton', 'Skeleton'],
   ]);
@@ -125,7 +123,7 @@ test('AC3.1: a player finds the Ruins in the lobby and kills a marauder there', 
 
 test('AC2.1 of the hunter: it hits a hero that stands still from two places', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
-  await createQuest(alice, 'Alice', RUINS_MAP);
+  await createGame(alice, 'Alice', RUINS_MAP);
   await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
   const [engaged, windups] = [await noteEnemies(alice, 'eng'), await noteWindups(alice, HUNTER, 'Alice')];
   await goUntil(alice, 'Alice', WAY_TO_HUNTER, async () => (await heroOf(alice, 'Alice')).y <= IN_SIGHT_OF_HUNTER_Y);
@@ -151,7 +149,7 @@ test('AC2.1 of the hunter: it hits a hero that stands still from two places', as
 test('AC3.1 of the hunter: a player kills it, and no model ever controls it', async ({ newPlayerPage }) => {
   test.setTimeout(180_000);
   const alice = await newPlayerPage();
-  await createGame(alice, 'Alice', RUINS_MAP);
+  await createGame(alice, 'Alice', RUINS_MAP, { trainedEnemies: true });
   await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
   const [controlled, engaged] = [await noteEnemies(alice, 'ctl'), await noteEnemies(alice, 'eng')];
   await goUntil(alice, 'Alice', WAY_TO_SKELETON, async () => (await controlled()).includes(SKELETON));

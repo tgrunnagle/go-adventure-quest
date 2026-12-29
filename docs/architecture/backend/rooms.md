@@ -1,6 +1,6 @@
 # Server, rooms and events
 
-> **Covers**: The `Server`, a `GameRoom`'s lifecycle and tick loop, spawning, the event system and counting kills, and object management.
+> **Covers**: The `Server`, a `GameRoom`'s lifecycle and tick loop, the options of a room, the event system, and object management.
 >
 > **Code**: [`backend/pkg/engine/server/server.go`](../../../backend/pkg/engine/server/server.go),
 > [`backend/pkg/engine/server/game_room.go`](../../../backend/pkg/engine/server/game_room.go),
@@ -60,7 +60,7 @@ tick loop and advances only when stepped (see [Stepped Rooms](training-step.md#s
 |------|----------|
 | `GameRoom` struct | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
 | `NewGameRoomWithTrainingConfig()` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
-| `WithClock()` / `AsStepped()` / `WithSeed()` / `WithTeams()` room options | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
+| `WithClock()` / `AsStepped()` / `WithSeed()` room options | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
 | `removePlayerObject()` (what a leave takes out of the game) | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
 | `StartTickLoop()` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
 | `Handle()` (event processing) | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
@@ -74,22 +74,15 @@ tick loop and advances only when stepped (see [Stepped Rooms](training-step.md#s
 
 **Construction options:** `NewGameRoom`, `NewGameRoomWithTickConfig` and
 `NewGameRoomWithTrainingConfig` build wall-clock rooms. `WithClock(clock)` runs the room on a
-different sim clock (see [Extrapolation](physics.md#extrapolation)). `WithSeed(seed)` seeds the
-room's random source, which picks spawn locations (see the `random` field of `GameRoom`); without
-it the room seeds itself from real entropy. `AsStepped()` makes a stepped room on a new manual
-clock. `WithTeams()` gives a [stepped room](training-step.md#stepped-rooms) two teams. Objects
+different sim clock (see [Sim clock](physics.md#sim-clock)). `WithSeed(seed)` seeds the
+room's random source (`Room.Intn()`), which the rules may draw from and the quest does not; without it the
+room seeds itself from real entropy. `AsStepped()` makes a stepped room on a new manual clock. Objects
 handle an event in the order they subscribed (the map's objects first), so two rooms with the same
 seed, map and manual clock, fed the same inputs at the same ticks, play out the same game.
 
-**Spawn locations:** a join, a respawn and a reset each draw a spawn location with the room's random
-source, uniformly among the map's unoccupied locations, or among all of them when every one is
-occupied.
-- **Occupied location**: a spawn location within 100 px (`SpawnOccupiedDistancePx`) of a living
-  player other than the one spawning. The distance is direct and ignores the room wrap; positions
-  are those of the players' last handled events.
-- During a reset only the players it has already placed occupy a location, so
-  after a seeded reset the spawn locations depend only on the seed, not on where players stood
-  before it.
+**Where players appear:** the [ruleset](ruleset.md) places them. In the quest a hero comes to life on
+the first free place in rings around the first spawn location of the map, or around its
+[checkpoint](quest.md#actors) once it has one, and on the middle only when no place is free (`spawnPlace()`).
 
 ## Role switch
 
@@ -104,8 +97,8 @@ master](game-master.md#game-master). `setSpectator()` in
 - **To spectator**: its player object goes as with a leave (`removePlayerObject()`). Its stats go
   too.
 - **To player**: it gets a new player object as with a join (`Ruleset.NewPlayer()`), with no
-  statistics. It is dead and respawns after the usual 5 s (`StartRespawning()`), without a death
-  counted, so that switching twice skips no respawn. It is no join: a full room does not refuse it.
+  statistics. In the quest its hero is dead and returns to life after the usual time, without a death
+  counted, so that switching twice gets nobody out of a fight. It is no join: a full room does not refuse it.
 - **Refused**, without an answer: a bot player, everybody in a training or stepped room, a person
   that has the role already, and one that has left meanwhile.
 - A switch sends the room a full update and the list of its spectators. It sends no [SIEM
@@ -123,39 +116,34 @@ Subscription-based event model with priority queue processing.
 | Event types | [game_event.go](../../../backend/pkg/engine/game_objects/game_event.go) |
 | `GameEvent` struct | [game_event.go](../../../backend/pkg/engine/game_objects/game_event.go) |
 
-**Event types:**
+**Event types of the engine:**
 | Event | Purpose |
 |-------|---------|
-| `game_tick` | Physics simulation step (fired by room tick loop) |
-| `player_key_input` | Key press/release: W, A, S, D or SPACE |
-| `player_keys_released` | Release of every key a player holds, when its connection closes or it rejoins |
-| `player_click_input` | Mouse click for shooting and catching |
-| `player_direction` | Aim direction update |
-| `collision` | Object collision detected |
-| `object_created` / `object_destroyed` | Lifecycle events |
-| `player_died` | Player death (triggers respawn, stats update). |
-| `arrow_caught` | A player caught another player's arrow. `objectID` is the player; `x` and `y` are where the arrow touched it |
+| `game_tick` | A step of the simulation (fired by the tick loop or a training step) |
+| `object_created` / `object_destroyed` | An object enters or leaves the room |
 
-**Stomps after a tick:** objects handle a tick one after another, in the order they subscribed, so a
-check inside a player's own handler would compare a player that has moved with one that has not. So
-the rules check players against each other: once every object has handled a `game_tick`,
-`GameRoom.Handle()` calls `Ruleset.AfterTick()`, which calls `ResolveStomps`. It finds every stomp first, then kills the victims in the
-order they joined, then bounces the stompers that did not die themselves. The `player_died` and
-`object_created` events it returns join those of the tick, so stats and updates treat a stomp like
-any other kill. [Player](game-objects.md#player) has the rule.
+A game adds its own: those of the inputs that `Ruleset.ParseAction()` returns, and those that tell clients
+what happened ([events of the quest](quest.md#state-keys-and-events)).
 
-**Counting kills:** `player_died` names the victim (`objectID`) and the killer (`killerID`). A death
-whose victim is its own killer would be a self-kill, a death and no kill, which nothing in the game
-causes now.
+**After a tick:** objects handle a tick one after another, in the order they subscribed, so a check of two
+objects against each other inside a handler would compare one that has moved with one that has not. So once
+every object has handled a `game_tick`, `GameRoom.Handle()` calls `Ruleset.AfterTick()`, which sees them
+all at the same time. The quest does its whole [tick](quest.md#the-tick) there. The events it returns join
+those of the tick.
 
 **Events sent to clients:** `GameEventManager` passes on `object_created`,
-`object_destroyed` and the event types that `Ruleset.IsPublicEvent()` names: `player_died`,
-`arrow_caught` and `collision`.
+`object_destroyed` and the event types that `Ruleset.IsPublicEvent()` names: `actor_hit` and `actor_died`
+in the quest.
 
 ## Object Management
 
+Everything in a room implements `GameObject`. Each object's state also has `id` and `objectType` (such as
+`hero`, `enemy`, `bolt` or `block`), which `BaseGameObject.GetState()` adds. Clients create the object that
+an `objectType` names.
+
 | Item | Location |
 |------|----------|
+| `GameObject` interface, `BaseGameObject`, `GameObjectHandleEventResult` | [base_game_object.go](../../../backend/pkg/engine/game_objects/base_game_object.go) |
 | `GameObjectManager` struct | [object_manager.go](../../../backend/pkg/engine/server/object_manager.go) |
 | `HandleEvent()` (create/destroy) | [object_manager.go](../../../backend/pkg/engine/server/object_manager.go) |
 | `GetDynamicObjects()` (all but the map's) | [object_manager.go](../../../backend/pkg/engine/server/object_manager.go) |
@@ -165,5 +153,6 @@ causes now.
 - `GetAllObjects` returns the map's objects first, in the order the map was built in, then the other
   objects in the order they were added.
 - The manager holds the room's map (`CurrentMap()`), which never changes.
-- `statesOf` and `GetAllStates` must not be called with the manager's `Mutex` held: a player's
-  `GetState` waits for the event the player is handling.
+- `statesOf` and `GetAllStates` must not be called with the manager's `Mutex` held: an object's
+  `GetState` may wait for the event the object is handling, and an object may read the manager from inside
+  one.

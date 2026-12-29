@@ -1,5 +1,6 @@
 {
   "map_name": "The Vale",
+  "order": 1,
   "theme": "vale",
   "layout_file": "vale_layout.txt",
   "origin_index": {"x": 0, "y": 0},
