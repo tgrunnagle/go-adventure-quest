@@ -57,6 +57,14 @@ export async function createGame(page, playerName, mapType) {
   };
 }
 
+// Keeps the Bot Service from controlling the enemies of the games that the page creates, for a test that
+// needs them to follow their script. The lobby has no such choice, so it changes the page's request
+export const scriptEnemies = (page) => page.route('**/api/createGame', (route) => {
+  const request = route.request();
+  if (request.method() !== 'POST') return route.continue();
+  return route.continue({ postData: { ...request.postDataJSON(), scriptedEnemies: true } });
+});
+
 export async function fillJoinForm(page, playerName, { code, password }) {
   await page.goto('/');
   await page.getByRole('button', { name: 'Join Existing Game' }).click();

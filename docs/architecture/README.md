@@ -32,6 +32,8 @@ screen or in a one-screen arena.
 - [Game objects: the player](backend/game-objects.md): moves, dash, wall jump, stomp,
   shooting, catching, harm, state keys
 - [The quest](backend/quest.md): the top-down co-op game: heroes, enemies, attacks, bolts, checkpoints
+- [Control of enemies in live games](backend/enemy-control.md): the Bot Service's enemy controller, its token
+  and messages, and the fallback to the script
 - [Arrows](backend/arrows.md): flight, landing, pickup, lifetime, states, state keys
 - [Blocks](backend/blocks.md)
 - [HTTP API](backend/http-api.md): every REST endpoint, room codes and passwords, creating,
@@ -114,6 +116,7 @@ module's `initGame()`.
 | Change player movement, shooting or catching | [backend/game-objects.md](backend/game-objects.md), [backend/arrows.md](backend/arrows.md), [backend/physics.md](backend/physics.md) | `backend/pkg/game/player_game_object.go` |
 | Change the quest: heroes, enemies, attacks, checkpoints | [backend/quest.md](backend/quest.md) | `backend/pkg/quest/rules.go`, `actor.go`, `bolt.go`, `brain.go` |
 | Change the numbers of the quest, or add a kind of enemy | [backend/quest.md](backend/quest.md#actors) | `backend/pkg/quest/kinds.json`, `kinds.go`, and its copy `bot2/src/bot/game/quest/kinds.json` |
+| Change how the Bot Service controls enemies in live games | [backend/enemy-control.md](backend/enemy-control.md) | `backend/pkg/engine/server/enemy_control.go` |
 | Change blocks | [backend/blocks.md](backend/blocks.md) | `backend/pkg/engine/game_objects/block_game_object.go` |
 | Add or change a map | [backend/maps.md](backend/maps.md) | `backend/pkg/game/maps/`, `backend/pkg/quest/maps/`, `backend/pkg/engine/game_maps/`, `bot2/src/bot/models/scenarios.py` |
 | Change locking or multi-pod routing | [backend/concurrency.md](backend/concurrency.md) | `backend/pkg/engine/server/server.go`, `peers.go`, `room_directory.go` |
@@ -160,9 +163,13 @@ Each term links to the section that defines it.
   ([attack mechanics](backend/quest.md#attack-mechanics)).
 - **Bolt**: what an archer of the quest shoots ([attack mechanics](backend/quest.md#attack-mechanics)).
   Not an arrow, which is the archery's object.
-- **Controlled enemy**: an enemy that follows the inputs of training steps in place of its script, while it
-  is **engaged**, which means that it has a target
+- **Controlled enemy**: an enemy that follows outside inputs in place of its script, in training or from an
+  enemy controller, while it is **engaged**, which means that it has a target
   ([controlled enemies](backend/quest.md#controlled-enemies)).
+- **Enemy controller**: the connection of the Bot Service that sends the inputs of the enemies of one live
+  room ([control of enemies](backend/enemy-control.md)).
+- **Control token**: what the server gives the Bot Service to become the enemy controller of a room, once
+  ([the request](backend/enemy-control.md#the-request)).
 - **Party**: the heroes that a learning enemy fights in training
   ([the party](bot/quest-training.md#the-party)).
 - **Checkpoint**: a fire where a hero that touched it comes back to life

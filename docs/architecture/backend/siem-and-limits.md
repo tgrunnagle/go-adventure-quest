@@ -46,7 +46,8 @@ safe. Renaming or removing one is not.
 | `adventure_quest.client.limited` | `limit` (`create`, `join`, `access`, `open_rooms`) | A client goes over a [client limit](#client-limits), and then at most once a minute for that client and limit while it stays over |
 
 `operation` is `join`, `rejoin`, `state`, `stats`, `reset`, `action`, `list_bots`, `add_bot`,
-`remove_bot`, or `change_settings`. `/api/training/step` sends no denied access. `reason` is one of:
+`remove_bot`, `change_settings`, or `control` ([control of a room's
+enemies](enemy-control.md#messages)). `/api/training/step` sends no denied access. `reason` is one of:
 
 - `room_not_found`: an unknown room code on a join. Other requests that get "Room not found" send
   nothing: clients make them after a room expires.

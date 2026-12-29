@@ -24,6 +24,8 @@ const (
 	StateSwing = "sw"
 	// StateEngaged is whether an enemy has a target, so that it follows inputs if it gets any
 	StateEngaged = "eng"
+	// StateControlled is whether inputs move an enemy now: it gets some and has a target
+	StateControlled = "ctl"
 	// StateKills is how many enemies a hero has helped to kill since the reset
 	StateKills = "kills"
 	// StateCheckpoint is the ID of the checkpoint where a hero comes back to life, "" for the start

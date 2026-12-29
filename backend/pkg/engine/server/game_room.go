@@ -171,6 +171,11 @@ type GameRoom struct {
 	// player that joins is put on a team
 	teams bool
 
+	// trainedEnemies says that the room has actors that no player plays, and that the Bot Service may
+	// control them: the room is no training room and was not created with scripted enemies. It never
+	// changes
+	trainedEnemies bool
+
 	// creatorID is the ID of the player who created the room, the only one whose token may step a
 	// stepped room. It is set once, before the room is added to the server
 	creatorID string
@@ -218,9 +223,11 @@ type roomConfig struct {
 	seed      int64
 	hasSeed   bool
 	// teams makes two teams play the episodes of a stepped room
-	teams   bool
-	siem    siemEvents
-	creator netip.Prefix
+	teams bool
+	// scriptedEnemies keeps the Bot Service from controlling enemies
+	scriptedEnemies bool
+	siem            siemEvents
+	creator         netip.Prefix
 	// now reads the wall clock, for the connections of the players
 	now func() time.Time
 }
@@ -257,6 +264,13 @@ func WithSeed(seed int64) RoomOption {
 func WithTeams() RoomOption {
 	return func(c *roomConfig) {
 		c.teams = true
+	}
+}
+
+// withScriptedEnemies keeps the Bot Service from controlling the room's enemies.
+func withScriptedEnemies() RoomOption {
+	return func(c *roomConfig) {
+		c.scriptedEnemies = true
 	}
 }
 
@@ -381,6 +395,8 @@ func NewGameRoomWithTrainingConfig(game engine.Game, id string, name string, pas
 
 	room.EventManager = NewGameEventManager(func(eventType game_objects.EventType) bool { return room.rules.IsPublicEvent(eventType) })
 	room.rules = game.NewRuleset(room)
+	// There are no players yet, so whatever takes actions now belongs to the room
+	room.trainedEnemies = !config.scriptedEnemies && !room.IsTrainingMode() && len(room.controllable()) > 0
 
 	// Initialize map objects
 	for _, object := range baseMap.GetOrderedObjects() {

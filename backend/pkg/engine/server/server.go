@@ -68,9 +68,12 @@ type Connection struct {
 	connection *websocket.Conn
 	RoomID     string
 	PlayerID   string
-	// isBot is whether the player is a bot player
-	isBot      bool
-	WriteMutex sync.Mutex
+	// isBot is whether the player is a bot player, or nobody: an enemy controller
+	isBot bool
+	// isController is whether the connection controls, or has controlled, the enemies of its room.
+	// It is written with serverLock held
+	isController bool
+	WriteMutex   sync.Mutex
 	// client is the client of the request that opened the connection, and the zero value
 	// while the client limits are off
 	client netip.Prefix
@@ -139,6 +142,13 @@ type Server struct {
 
 	// botModels caches the Bot Service's models for GET /api/botModels
 	botModels botModelsCache
+
+	// enemyControl is how the server gets controllers for the enemies of its rooms (see
+	// enemy_control.go)
+	enemyControl enemyControlSettings
+	// enemyControls is what the server knows of the controller of each room that had one or was
+	// asked for, by room ID. It is guarded by serverLock
+	enemyControls map[string]*enemyControl
 
 	// newRoomCode draws a code for a new room. Tests replace it, to choose the codes
 	newRoomCode func() string
@@ -225,6 +235,8 @@ func NewServer(game engine.Game, opts ...ServerOption) *Server {
 		lastPersonConnected:  make(map[string]time.Time),
 		roomManager:          NewRoomManager(),
 		newRoomCode:          util.GenerateRoomCode,
+		enemyControl:         newEnemyControlSettings(),
+		enemyControls:        make(map[string]*enemyControl),
 	}
 	for _, opt := range opts {
 		opt(server)
@@ -248,6 +260,9 @@ func NewServer(game engine.Game, opts ...ServerOption) *Server {
 
 	// Start the worker that passes on the role of game masters without a connection
 	go server.runGameMasterChecks()
+
+	// Start the worker that asks the Bot Service to control enemies
+	go server.runEnemyControl()
 
 	// Note: Per-room tick loops are started when rooms are added via AddGameRoomAndStartTick
 
@@ -306,6 +321,11 @@ func (s *Server) handleConnection(conn *Connection) {
 			break
 		}
 
+		// The controller of a room's enemies sends their actions and nothing else
+		if conn.isController && msg.Type != "ActorActions" {
+			continue
+		}
+
 		// Process message based on type
 		switch msg.Type {
 		case "RejoinGame":
@@ -356,6 +376,23 @@ func (s *Server) handleConnection(conn *Connection) {
 			}
 			s.handleExitGame(conn, req)
 
+		// The errors of these two are not logged: they may quote a token
+		case "ControlEnemies":
+			var req types.ControlEnemiesRequest
+			if err := json.Unmarshal(msg.Payload, &req); err != nil {
+				log.Printf("Error unmarshalling ControlEnemies payload")
+				continue
+			}
+			s.handleControlEnemies(conn, req)
+
+		case "ActorActions":
+			var req types.ActorActionsRequest
+			if err := json.Unmarshal(msg.Payload, &req); err != nil {
+				log.Printf("Error unmarshalling ActorActions payload")
+				continue
+			}
+			s.handleActorActions(conn, req)
+
 		default:
 			log.Printf("Unknown message type: %s", msg.Type)
 		}
@@ -366,6 +403,11 @@ func (s *Server) handleConnection(conn *Connection) {
 func (s *Server) handleDisconnect(conn *Connection) {
 	// If connection is not associated with a room, nothing to do
 	if conn.RoomID == "" {
+		return
+	}
+
+	if conn.isController {
+		s.loseController(conn, "its controller's connection closed")
 		return
 	}
 
@@ -417,7 +459,9 @@ func (s *Server) syncConnectedPlayersLocked(roomID string) bool {
 	}
 	connected := make(map[string]bool)
 	for _, conn := range s.connectionsByRoom[roomID] {
-		connected[conn.PlayerID] = true
+		if !conn.isController {
+			connected[conn.PlayerID] = true
+		}
 	}
 	return room.setConnectedPlayers(connected)
 }
@@ -459,11 +503,12 @@ func (s *Server) recordActivityLocked(roomID string, byBot bool) {
 	}
 }
 
-// forgetRoomLocked drops what the server records per room, for a room it removed. The caller
-// must hold serverLock.
+// forgetRoomLocked drops what the server records per room, for a room it removed, and closes the
+// connection of its controller. The caller must hold serverLock.
 func (s *Server) forgetRoomLocked(roomID string) {
 	delete(s.lastActivity, roomID)
 	delete(s.lastPersonConnected, roomID)
+	s.forgetEnemyControlLocked(roomID)
 }
 
 // hasConnectedPersonLocked reports whether a person, player or spectator, has a connection to a
@@ -634,11 +679,13 @@ func (s *Server) sendSpectatorUpdate(update SpectatorUpdateQueueItem) error {
 		Spectators: spectators,
 	}
 
-	// Send update to all connections in this room
+	// Send update to all connections in this room, but not to the controller of its enemies
 	connectionsToUpdate := make([]*Connection, 0)
 	s.serverLock.Lock()
 	for _, conn := range s.connectionsByRoom[update.RoomID] {
-		connectionsToUpdate = append(connectionsToUpdate, conn)
+		if !conn.isController {
+			connectionsToUpdate = append(connectionsToUpdate, conn)
+		}
 	}
 	s.serverLock.Unlock()
 

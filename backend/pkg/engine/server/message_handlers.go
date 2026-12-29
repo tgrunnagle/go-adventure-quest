@@ -185,22 +185,22 @@ func (s *Server) handleSetSpectator(conn *Connection, req types.SetSpectatorRequ
 	}
 }
 
-// processEvent applies an event to a room and queues the resulting update for the
+// processEvent applies events to a room and queues the resulting update for the
 // room's WebSocket connections.
-func (s *Server) processEvent(room *GameRoom, event *game_objects.GameEvent) {
-	if update := eventUpdate(room, event); update != nil {
+func (s *Server) processEvent(room *GameRoom, events ...*game_objects.GameEvent) {
+	if update := eventUpdate(room, events...); update != nil {
 		s.gameStateUpdateQueue <- GameUpdateQueueItem{RoomID: room.ID, Update: update}
 	}
 }
 
-// eventUpdate applies an event to a room and returns the update to send for it, or nil when nothing
-// changed. The room's simulation lock is held throughout, so the states are the ones the event left
+// eventUpdate applies events to a room, in their order, and returns the update to send for it, or nil when nothing
+// changed. The room's simulation lock is held throughout, so the states are the ones the events left
 // behind.
-func eventUpdate(room *GameRoom, event *game_objects.GameEvent) *types.GameUpdate {
+func eventUpdate(room *GameRoom, events ...*game_objects.GameEvent) *types.GameUpdate {
 	room.simLock.Lock()
 	defer room.simLock.Unlock()
 
-	roomHandleResult := applyEventLocked(room, event)
+	roomHandleResult := applyEventLocked(room, events...)
 	if len(roomHandleResult.UpdatedObjects) == 0 && len(roomHandleResult.Events) == 0 {
 		return nil
 	}
@@ -275,10 +275,11 @@ func applyEvent(room *GameRoom, event *game_objects.GameEvent) *HandleEventResul
 	return applyEventLocked(room, event)
 }
 
-// applyEventLocked is applyEvent for a caller that holds the room's simulation lock.
+// applyEventLocked is applyEvent for a caller that holds the room's simulation lock, for one event
+// or several in their order.
 // Every path that advances a room's simulation goes through it.
-func applyEventLocked(room *GameRoom, event *game_objects.GameEvent) *HandleEventResult {
-	result := room.Handle([]*game_objects.GameEvent{event})
+func applyEventLocked(room *GameRoom, events ...*game_objects.GameEvent) *HandleEventResult {
+	result := room.Handle(events)
 	for _, raised := range result.Events {
 		room.rules.AfterEvent(raised)
 	}

@@ -33,7 +33,7 @@ are the contract:
 | `NewPlayer()`, `PlayerLeft()` | A join and a leave, and both directions of a [role switch](rooms.md#role-switch) |
 | `ParseAction()` | An input arrives: a WebSocket message, a [bot action](bot-api.md#bot-action-api) or an action of a [training step](training-step.md#training-step-api). It checks the action and returns its event |
 | `ReleaseInput()` | A player's connection is gone: the event that lets go of its keys |
-| `Controls()` | A training step names an object in its `actions` |
+| `Controls()` | A training step or an [enemy controller](enemy-control.md) names an object, and once for the objects of a new room |
 | `AfterTick()` | Every object has handled a tick |
 | `AfterEvent()` | An event that goes to the clients has been handled |
 | `IsPublicEvent()` | An event was raised: whether it goes to the clients |
@@ -48,8 +48,9 @@ The room calls the others while it holds `simLock` (see [Concurrency](concurrenc
 need no lock for their state, and must not wait for anything that needs `simLock`.
 
 A game's objects take part in events as before: they subscribe with `GetEventTypes()`. An actor that
-is not a player, such as an enemy, is an object for which `Controls()` returns true. A training step
-then controls it by its ID, and it can have an entry in `Stats()`.
+is not a player, such as an enemy, is an object for which `Controls()` returns true. A training step or, in
+a live room, the [Bot Service](enemy-control.md) then controls it by its ID, and it can have an entry in
+`Stats()`.
 
 `TestToyGame_TwoActors_RunThroughAPIs`
 ([toy_game_test.go](../../../backend/pkg/engine/server/toy_game_test.go)) has the smallest game: a

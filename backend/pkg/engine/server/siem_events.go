@@ -45,6 +45,8 @@ const (
 	deniedRemoveBot      deniedOperation = "remove_bot"
 	deniedListBots       deniedOperation = "list_bots"
 	deniedChangeSettings deniedOperation = "change_settings"
+	// deniedControl is control of the enemies of a room
+	deniedControl deniedOperation = "control"
 )
 
 // deniedReason is why a request was refused.

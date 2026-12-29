@@ -146,6 +146,9 @@ type CreateGameHTTPRequest struct {
 	// Teams makes two teams play, where nobody can harm a teammate. Each join may name its team.
 	// It requires stepped.
 	Teams bool `json:"teams,omitempty"`
+	// ScriptedEnemies keeps the Bot Service from controlling the room's enemies, which then always
+	// follow their script. It changes nothing in a room without enemies.
+	ScriptedEnemies bool `json:"scriptedEnemies,omitempty"`
 }
 
 // CreateGameResponse represents the response to a create game request
@@ -528,6 +531,9 @@ func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Teams {
 		roomOptions = append(roomOptions, WithTeams())
+	}
+	if req.ScriptedEnemies {
+		roomOptions = append(roomOptions, withScriptedEnemies())
 	}
 	room, player, err := NewGameWithPlayerAndTrainingConfig(game, req.RoomName, req.PlayerName, mapType, nil, trainingOptions, roomOptions...)
 	if err != nil {

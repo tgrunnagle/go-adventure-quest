@@ -104,6 +104,10 @@ for it are dropped. `/api/joinGame`, `/state` and `/stats` work as for any room.
 in a stepped room (see Teams in a stepped room under [Stepped
 Rooms](training-step.md#stepped-rooms)). In any other room it gets 400 "teams requires stepped".
 
+**Scripted enemies:** `POST /api/createGame` accepts `scriptedEnemies` (bool, default false), which keeps the
+Bot Service from [controlling the room's enemies](enemy-control.md). It changes nothing in a room without
+enemies. The lobby does not offer it.
+
 **Room limit:** at most 50 rooms, not counting stepped ones, may exist at once (`MaxRooms`).
 `POST /api/createGame` returns 503 with the error "The server is full, try again later" beyond that,
 until the cleanup removes a room. A server started with `TRAINING_STEP_API_ENABLED=true` is marked

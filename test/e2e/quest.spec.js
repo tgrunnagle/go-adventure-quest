@@ -1,6 +1,6 @@
 import {
-  createGame, expect, expectInGame, expectShown, fillJoinForm, joinAsSpectator, openCreateForm, shownTexts, startGame,
-  submitJoinForm, test,
+  createGame, expect, expectInGame, expectShown, fillJoinForm, joinAsSpectator, openCreateForm, scriptEnemies, shownTexts,
+  startGame, submitJoinForm, test,
 } from './game.js';
 
 // The quest's first map, and what of it lies on the way of the tests: the start in a walled camp with
@@ -28,7 +28,11 @@ const camera = (page) => page.evaluate(() => {
   return { x, y };
 });
 
-const createQuest = (page, name) => createGame(page, name, QUEST_MAP);
+// A game whose enemies follow their script, whatever a trained model would do
+async function createQuest(page, name, map = QUEST_MAP) {
+  await scriptEnemies(page);
+  return createGame(page, name, map);
+}
 
 async function joinQuest(newPlayerPage, name, room) {
   const page = await newPlayerPage();
@@ -201,7 +205,7 @@ test('AC2.1: the lobby offers the arena, with one enemy of each kind', async ({ 
 test('AC3.2: a bolt and a charge hurt a hero who stands still, and another player sees the bolt fly', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
   const hits = noteHits(alice);
-  const room = await createGame(alice, 'Alice', ARENA_MAP);
+  const room = await createQuest(alice, 'Alice', ARENA_MAP);
   const bob = await joinQuest(newPlayerPage, 'Bob', room);
 
   // The same bolt in two places in Bob's page, further on along its way

@@ -41,12 +41,15 @@ Central coordinator managing WebSocket connections and game state broadcasting.
     never removed for want of a connected person
 - `runGameMasterChecks()` - Once a second, passes on the role of each [game
   master](game-master.md#game-master) that has had no connection for 30 s
+- `runEnemyControl()` - Once a second, asks the Bot Service to [control the
+  enemies](enemy-control.md) of the rooms that need it
 
 **Key fields:**
 - `gameStateUpdateQueue` (chan, buffer 100) - Queues game state broadcasts
 - `spectatorUpdateQueue` (chan, buffer 100) - Queues spectator list broadcasts
 - `connectionsByRoom` (map[string]map[string]*Connection) - Room → Connection tracking
 - `roomManager` (*RoomManager) - All active game rooms
+- `enemyControls` (map[string]*enemyControl) - Room → its enemy controller and control token
 
 ## GameRoom
 
