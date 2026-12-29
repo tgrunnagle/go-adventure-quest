@@ -167,6 +167,20 @@ func TestHunter_NoWayToWhereTheHeroWillBe_AimsAtTheHero(t *testing.T) {
 	}
 }
 
+// A hero stands still in its attack, whatever keys it holds.
+func TestHunter_HeroAttacks_AimsAtTheHero(t *testing.T) {
+	t.Parallel()
+	for _, attacks := range []bool{true, false} {
+		room, hunter, hero := hunted(t, empty(60, 50), place{600, 500}, place{780, 500}, "S")
+		if attacks {
+			hero.swing, hero.swingUntil = SwingWindup, room.clock.Now().Add(Sword.Primary.Windup)
+		}
+		if room.run(tick); hunter.swing != SwingWindup || (hunter.dir == 0) != attacks {
+			t.Errorf("hero attacks %v: it is in %q and looks to %v, want its wind-up, at the hero: %v", attacks, hunter.swing, hunter.dir, attacks)
+		}
+	}
+}
+
 // AC1.4
 func TestHunter_HeroWalksAway_NoWastedShot(t *testing.T) {
 	t.Parallel()
