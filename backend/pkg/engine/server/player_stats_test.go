@@ -78,3 +78,20 @@ func TestStats_KeysSent(t *testing.T) {
 		})
 	}
 }
+
+// The archery keeps the statistics of a player who left the room.
+func TestRoomStats_PlayerLeft_StillListed(t *testing.T) {
+	t.Parallel()
+	s := newSteppedServer(t)
+	pair := newSteppedPair(t, s, nil)
+	pair.room.RemovePlayer(pair.secondID)
+
+	rr := doJSON(t, s.HandleGetRoomStats, http.MethodGet, "/api/rooms/"+pair.room.ID+"/stats", nil, map[string]string{"X-Player-Token": pair.firstToken})
+	var stats GetRoomStatsHTTPResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &stats); err != nil {
+		t.Fatalf("decode %s: %v", rr.Body.String(), err)
+	}
+	if len(stats.PlayerStats) != 2 || stats.PlayerStats[pair.firstID] == nil || stats.PlayerStats[pair.secondID] == nil {
+		t.Errorf("the statistics are %s, want those of both players", rr.Body.String())
+	}
+}

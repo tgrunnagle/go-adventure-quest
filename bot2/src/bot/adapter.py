@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, NamedTuple, Protocol, TypeAlias
+from typing import Any, NamedTuple, Protocol, TypeAlias, runtime_checkable
 
 import numpy as np
 from gymnasium import spaces
@@ -29,7 +29,8 @@ Event: TypeAlias = Any
 """One input of a player, from `GameAdapter.map_controls` or a scripted opponent."""
 
 Stats: TypeAlias = Mapping[str, Mapping[str, Any]]
-"""A room's `playerStats`: each player's statistics since the reset, by its ID."""
+"""A room's `playerStats`: the statistics of each player, and of each other actor that the
+game keeps some of, since the reset, by its ID."""
 
 
 @dataclass(frozen=True)
@@ -37,7 +38,7 @@ class Seats:
     """Who plays a room's episode, by player ID.
 
     Attributes:
-        agent_id: The player that learns
+        agent_id: The player that learns, or in a game that `DrawsLearner` the actor
         opponent_ids: Its opponents
         teammate_id: Its teammate, in a room with teams
     """
@@ -231,4 +232,35 @@ class GameAdapter(Protocol):
 
     def event_to_json(self, event: Event) -> dict[str, Any]:
         """An event as an action of the training step API."""
+        ...
+
+
+@runtime_checkable
+class DrawsLearner(Protocol):
+    """A `GameAdapter` whose learner is not a player that joined, but an actor that the
+    map brings, such as an enemy.
+
+    Every player is then an opponent of the learner. The environment draws the learner
+    anew at each reset, and sends the learner's inputs with the token of the player who
+    created the room, as it sends everybody's.
+
+    Attributes:
+        max_decision_ticks: The longest decision interval at which the server still
+            follows the learner's inputs, in 20 ms ticks
+    """
+
+    @property
+    def max_decision_ticks(self) -> int: ...
+
+    def other_actor_ids(self, objects: Mapping[str, Any]) -> list[str]:
+        """The IDs of the actors that are not players, among a step result's
+        `objectStates`. A room keeps the ones it has at its first reset."""
+        ...
+
+    def draw_learner(self, state: State, rng: np.random.Generator) -> str:
+        """The ID of the actor that learns in the episode that a reset has begun.
+
+        Raises:
+            ValueError: If the room has none that can
+        """
         ...

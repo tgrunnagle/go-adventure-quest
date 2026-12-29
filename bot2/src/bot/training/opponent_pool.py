@@ -1,7 +1,8 @@
 """The opponent pool: which registry model, if any, plays an episode.
 
 The pool is the registry: every SB3 model in it whose observation size and
-action dims match the learner's, and whose decision interval is a whole number
+action dims match the learner's (all are of the archery, the one game with
+self-play), and whose decision interval is a whole number
 of the run's server steps. Nothing else records membership, so a self-play run
 uses a registry directory of its own.
 """
@@ -14,7 +15,7 @@ import numpy as np
 import torch
 from stable_baselines3.common.policies import BasePolicy
 
-from bot.game import GAME
+from bot.game import ARCHERY, GAME, GameName
 from bot.gym.model_opponent import ModelOpponent
 from bot.gym.opponents import seed_or_random
 from bot.models import DEFAULT_TICKS_PER_STEP
@@ -49,9 +50,15 @@ def fits_step(decision_ticks: int, ticks_per_step: int) -> bool:
 
 class FrozenPolicies:
     """Registry models' policies, loaded once each and never trained, and their
-    decision intervals."""
+    decision intervals. A model of another game than the policies' is refused."""
 
-    def __init__(self, registry: ModelRegistry, device: torch.device | str) -> None:
+    def __init__(
+        self,
+        registry: ModelRegistry,
+        device: torch.device | str,
+        game: GameName = ARCHERY,
+    ) -> None:
+        self._game = game
         self._registry = registry
         self._device = device
         self._policies: dict[str, BasePolicy] = {}
@@ -64,7 +71,9 @@ class FrozenPolicies:
         """
         policy = self._policies.get(model_id)
         if policy is None:
-            model, _ = self._registry.get_sb3_model(model_id, device=self._device)
+            model, _ = self._registry.get_sb3_model(
+                model_id, device=self._device, game=self._game
+            )
             policy = model.policy
             policy.set_training_mode(False)
             policy.requires_grad_(False)
@@ -114,7 +123,8 @@ def fixed_model_opponent(
 
 
 def _matches_learner(metadata: ModelMetadata) -> bool:
-    """Whether a model has the observation and controls every learner has."""
+    """Whether a model has the observation and controls every learner of the archery
+    has."""
     architecture = metadata.architecture
     return (
         metadata.format == ModelFormat.SB3
@@ -179,6 +189,8 @@ class OpponentPool:
 
     def _reason_left_out(self, metadata: ModelMetadata) -> str | None:
         """Why a model cannot be in the pool, or None if it can."""
+        if metadata.game != ARCHERY:
+            return f"it is of game: {metadata.game}, and the pool of game: {ARCHERY}"
         if not _matches_learner(metadata):
             return "its architecture does not match the learner's"
         if not fits_step(metadata.decision_ticks, self._ticks_per_step):

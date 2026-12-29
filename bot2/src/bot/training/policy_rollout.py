@@ -3,7 +3,8 @@
 Used by the orchestrator's periodic evaluation and by `bot model evaluate`.
 Episode results come from the `infos[i]["episode"]` entry the stepped
 environment writes when an episode ends (return, length, kills, deaths,
-outcome and its cause, trade, catches, shots, dashes, arrow pickups, and scenario).
+outcome and its cause, trade, catches, shots, dashes, arrow pickups, and scenario;
+for the quest the damage dealt, and nothing of arrows).
 The win rate is reported with a 95% Wilson score interval.
 """
 
@@ -16,7 +17,7 @@ from typing import Any, Protocol
 import numpy as np
 from stable_baselines3.common.vec_env import VecEnv
 
-from bot.training.registry.model_metadata import PlayCounts
+from bot.training.registry.model_metadata import EnemyPlayCounts, PlayCounts
 
 Z_95 = 1.959963984540054
 """Standard normal quantile of a two-sided 95% interval."""
@@ -159,7 +160,8 @@ class PolicyEvaluation:
         return wilson_interval(self.wins, self.wins + self.losses)
 
     def play_counts(self) -> PlayCounts:
-        """How the episodes were decided, and what the agent did in them."""
+        """How the episodes of the archery were decided, and what the agent did in
+        them."""
         decided = list(zip(self.outcomes, self.causes, strict=True))
         episodes = max(self.episodes, 1)
         return PlayCounts(
@@ -175,6 +177,22 @@ class PolicyEvaluation:
             avg_dashes=sum(self.dashes) / episodes,
             avg_arrow_pickups=sum(self.arrow_pickups) / episodes,
         )
+
+    def record(self, episode: dict[str, Any]) -> None:
+        """Add an episode, from its `infos` entry."""
+        self.rewards.append(float(episode.get("r", 0.0)))
+        self.lengths.append(int(episode.get("l", 0)))
+        self.kills.append(int(episode.get("kills", 0)))
+        self.deaths.append(int(episode.get("deaths", 0)))
+        outcome = episode.get("outcome")
+        self.outcomes.append(None if outcome is None else str(outcome))
+        self.causes.append(episode.get("cause"))
+        self.trades.append(bool(episode.get("trade", False)))
+        self.catches.append(int(episode.get("catches", 0)))
+        self.shots.append(int(episode.get("shots", 0)))
+        self.dashes.append(int(episode.get("dashes", 0)))
+        self.arrow_pickups.append(int(episode.get("arrow_pickups", 0)))
+        self.scenarios.append(episode.get("scenario"))
 
     def summary(self) -> dict[str, float]:
         """Aggregate metrics over the episodes (zeros when there are none)."""
@@ -222,6 +240,31 @@ class PolicyEvaluation:
         }
 
 
+@dataclass
+class EnemyEvaluation(PolicyEvaluation):
+    """The results of a learning enemy of the quest.
+
+    Attributes:
+        damage: Damage the enemy dealt in each episode
+    """
+
+    damage: list[int] = field(default_factory=list)
+
+    def record(self, episode: dict[str, Any]) -> None:
+        super().record(episode)
+        self.damage.append(int(episode.get("damage", 0)))
+
+    def enemy_play_counts(self) -> EnemyPlayCounts:
+        """What the enemy did in the episodes."""
+        episodes = max(self.episodes, 1)
+        return EnemyPlayCounts(
+            avg_reward=sum(self.rewards) / episodes,
+            avg_kills=sum(self.kills) / episodes,
+            avg_deaths=sum(self.deaths) / episodes,
+            avg_damage=sum(self.damage) / episodes,
+        )
+
+
 def run_policy_episodes(
     policy: Policy,
     env: VecEnv,
@@ -245,13 +288,32 @@ def run_policy_episodes(
     Returns:
         The results of the counted episodes, in the order they ended
     """
+    result = PolicyEvaluation()
+    _run_episodes(policy, env, episodes, deterministic, result)
+    return result
+
+
+def run_enemy_episodes(policy: Policy, env: VecEnv, episodes: int) -> EnemyEvaluation:
+    """`run_policy_episodes` for a policy that plays an enemy of the quest."""
+    result = EnemyEvaluation()
+    _run_episodes(policy, env, episodes, False, result)
+    return result
+
+
+def _run_episodes(
+    policy: Policy,
+    env: VecEnv,
+    episodes: int,
+    deterministic: bool,
+    result: PolicyEvaluation,
+) -> None:
+    """Play the episodes and record them in `result`."""
     num_envs = env.num_envs
     quotas = [
         episodes // num_envs + (1 if i < episodes % num_envs else 0)
         for i in range(num_envs)
     ]
     counted = [0] * num_envs
-    result = PolicyEvaluation()
     observations = env.reset()
     while result.episodes < episodes:
         actions, _ = policy.predict(observations, deterministic=deterministic)
@@ -260,18 +322,4 @@ def run_policy_episodes(
             if not done or counted[i] >= quotas[i]:
                 continue
             counted[i] += 1
-            episode = info.get("episode", {})
-            result.rewards.append(float(episode.get("r", 0.0)))
-            result.lengths.append(int(episode.get("l", 0)))
-            result.kills.append(int(episode.get("kills", 0)))
-            result.deaths.append(int(episode.get("deaths", 0)))
-            outcome = episode.get("outcome")
-            result.outcomes.append(None if outcome is None else str(outcome))
-            result.causes.append(episode.get("cause"))
-            result.trades.append(bool(episode.get("trade", False)))
-            result.catches.append(int(episode.get("catches", 0)))
-            result.shots.append(int(episode.get("shots", 0)))
-            result.dashes.append(int(episode.get("dashes", 0)))
-            result.arrow_pickups.append(int(episode.get("arrow_pickups", 0)))
-            result.scenarios.append(episode.get("scenario"))
-    return result
+            result.record(info.get("episode", {}))

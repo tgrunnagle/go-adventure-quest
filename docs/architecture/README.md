@@ -55,7 +55,8 @@ the rule-based bot, against snapshots of itself (self-play), or on many lineups 
 processes (the lineup trainer). The champion pipeline runs lineup training until a snapshot passes
 the champion gate, the balance evaluation plays the difficulties' champions against each other, and
 the hiding test shows which parts of its observation a model uses.
-Models live in a versioned registry, and the Bot Service plays them, or the
+It trains for one of two games: the archery, or the quest, where the learner is an enemy that fights a
+party of scripted heroes. Models live in a versioned registry, and the Bot Service plays them, or the
 rule-based bot, in live rooms.
 
 - [bot2 overview, directory tree and data flow](bot/overview.md): summary, source tree, the
@@ -63,6 +64,8 @@ rule-based bot, in live rooms.
 - [Actions, data models and observation](bot/actions-and-observation.md): controls, data models,
   the egocentric observation
 - [Gym environment and reward](bot/gym.md): the stepped vector environment, scenarios, reward
+- [Training enemies of the quest](bot/quest-training.md): the learning enemy, its party, controls,
+  observation, reward and config
 - [Termination, match formats and outcomes](bot/termination.md): when an episode ends and who won it:
   one life, last one standing, kill target
 - [Training orchestration, self-play and opponents](bot/training.md): orchestrator and its config,
@@ -110,7 +113,7 @@ module's `initGame()`.
 | Change room settings or the game master | [backend/game-master.md](backend/game-master.md) | `backend/pkg/engine/server/settings.go`, `settings_handlers.go`, `game_master.go` |
 | Change player movement, shooting or catching | [backend/game-objects.md](backend/game-objects.md), [backend/arrows.md](backend/arrows.md), [backend/physics.md](backend/physics.md) | `backend/pkg/game/player_game_object.go` |
 | Change the quest: heroes, enemies, attacks, checkpoints | [backend/quest.md](backend/quest.md) | `backend/pkg/quest/rules.go`, `actor.go`, `bolt.go`, `brain.go` |
-| Change the numbers of the quest, or add a kind of enemy | [backend/quest.md](backend/quest.md#actors) | `backend/pkg/quest/kinds.json`, `kinds.go` |
+| Change the numbers of the quest, or add a kind of enemy | [backend/quest.md](backend/quest.md#actors) | `backend/pkg/quest/kinds.json`, `kinds.go`, and its copy `bot2/src/bot/game/quest/kinds.json` |
 | Change blocks | [backend/blocks.md](backend/blocks.md) | `backend/pkg/engine/game_objects/block_game_object.go` |
 | Add or change a map | [backend/maps.md](backend/maps.md) | `backend/pkg/game/maps/`, `backend/pkg/quest/maps/`, `backend/pkg/engine/game_maps/`, `bot2/src/bot/models/scenarios.py` |
 | Change locking or multi-pod routing | [backend/concurrency.md](backend/concurrency.md) | `backend/pkg/engine/server/server.go`, `peers.go`, `room_directory.go` |
@@ -118,6 +121,7 @@ module's `initGame()`.
 | Change the training step API or stepped rooms | [backend/training-step.md](backend/training-step.md), [bot/gym.md](bot/gym.md) | `backend/pkg/engine/server/http_handlers.go`, `bot2/src/bot/gym/stepped_env.py` |
 | Add or change a SIEM event or a client limit | [backend/siem-and-limits.md](backend/siem-and-limits.md) | `backend/pkg/engine/server/siem_events.go`, `client_limits.go` |
 | Change what the training framework needs from a game | [bot/overview.md](bot/overview.md#the-game-adapter) | `bot2/src/bot/adapter.py`, `bot2/src/bot/game/archery.py` |
+| Change how enemies of the quest are trained: observation, reward, party | [bot/quest-training.md](bot/quest-training.md) | `bot2/src/bot/game/quest/`, `bot2/src/bot/gym/quest_env.py`, `bot2/config/quest.yaml` |
 | Change the observation or the controls | [bot/actions-and-observation.md](bot/actions-and-observation.md) | `bot2/src/bot/game/observation/egocentric.py`, `bot2/src/bot/game/controls.py` |
 | Change the reward, episode end or match formats | [bot/gym.md](bot/gym.md), [bot/termination.md](bot/termination.md) | `bot2/src/bot/game/reward.py`, `self_landing.py`, `termination.py` |
 | Change training, self-play or opponents | [bot/training.md](bot/training.md) | `bot2/src/bot/training/orchestrator.py`, `self_play.py` |
@@ -156,6 +160,11 @@ Each term links to the section that defines it.
   ([attack mechanics](backend/quest.md#attack-mechanics)).
 - **Bolt**: what an archer of the quest shoots ([attack mechanics](backend/quest.md#attack-mechanics)).
   Not an arrow, which is the archery's object.
+- **Controlled enemy**: an enemy that follows the inputs of training steps in place of its script, while it
+  is **engaged**, which means that it has a target
+  ([controlled enemies](backend/quest.md#controlled-enemies)).
+- **Party**: the heroes that a learning enemy fights in training
+  ([the party](bot/quest-training.md#the-party)).
 - **Checkpoint**: a fire where a hero that touched it comes back to life
   ([actors](backend/quest.md#actors)).
 - **Camera**: which part of a map larger than the screen the client shows

@@ -9,19 +9,49 @@ Tests cover:
 - MetricsLoggerConfig
 """
 
+from collections.abc import Callable
 from dataclasses import fields
 from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 from bot.config import PPOConfig, PPOCoreConfig
+from bot.game.quest.scoring import QuestRewardConfig
+from bot.game.reward import RewardConfig
+from bot.training.balance import load_balance_config
+from bot.training.champion_gate import load_gate_config
+from bot.training.champion_pipeline import (
+    ChampionPipeline,
+    PipelineConfig,
+    PipelineStateError,
+    load_pipeline_config,
+)
+from bot.training.curriculum_config import (
+    CurriculumConfigError,
+    CurriculumFile,
+    CurriculumStep,
+    check_init_model,
+    load_base_config,
+)
+from bot.training.lineups.spec import (
+    LineupSpec,
+    LineupSpecError,
+    check_spec,
+    load_spec,
+)
 from bot.training.orchestrator_config import (
     MetricsLoggerConfig,
     OpponentSampling,
     OrchestratorConfig,
     TrainingGameConfig,
 )
+from bot.training.registry import ModelRegistry
+from tests.unit.registry_models import add_quest_model, add_sb3_model
+from tests.unit.training.lineup_specs import fresh_spec_values, spec_values
+from tests.unit.training.pipeline_fakes import FakeTrainers
+from tests.unit.training.test_recipe import config_values
 
 
 class TestOrchestratorConfig:
@@ -743,3 +773,137 @@ game_config:
             restored.game_config.max_game_duration_sec
             == original.game_config.max_game_duration_sec
         )
+
+
+QUEST: dict[str, Any] = {"game": "quest"}
+
+
+class TestQuestConfig:
+    """A config for the quest, and what is for the archery only (issue #22)."""
+
+    def test_shipped_quest_yaml_loads(self) -> None:
+        path = Path(__file__).parents[3] / "config" / "quest.yaml"
+        config = OrchestratorConfig.from_yaml(path)
+        assert config.game == "quest"
+        assert set(config.enemy_kinds or []) == {"skeleton", "archer", "brute"}
+        assert config.opponent == "scripted_hero"
+        assert config.decision_ticks == 8
+
+    def test_default_is_the_archery(self) -> None:
+        config = OrchestratorConfig()
+        assert (config.game, config.enemy_kinds) == ("archery", None)
+        assert isinstance(config.reward_config, RewardConfig)
+        assert config.room_settings.maps == ("default",)
+
+    def test_quest_settings_round_trip(self) -> None:
+        config = OrchestratorConfig.from_dict(
+            QUEST | {"enemy_kinds": ["brute"], "opponent": "scripted_hero"}
+        )
+        assert OrchestratorConfig.from_dict(config.to_dict()) == config
+        assert isinstance(config.reward_config, QuestRewardConfig)
+        assert config.room_settings.maps == ("arena",)
+
+    @pytest.mark.parametrize(
+        ("values", "message"),
+        [
+            ({"game": "chess"}, "Unknown game 'chess': choose one of archery, quest"),
+            ({"enemy_kinds": ["brute"]}, "enemy_kinds is a setting of game: quest"),
+            ({"opponent": "scripted_hero"}, "Unknown opponent 'scripted_hero'"),
+            (QUEST | {"opponent": "rule_based"}, "stationary, scripted_hero"),
+            (QUEST | {"enemy_kinds": []}, "at least one kind"),
+            (QUEST | {"enemy_kinds": ["dragon"]}, "'dragon' is not a kind"),
+            (QUEST | {"ticks_per_step": 7, "decision_steps": 3}, "400 ms"),
+            (
+                QUEST | {"opponent": "self_play"},
+                "self_play is for game: archery only, not for game: quest",
+            ),
+            (
+                QUEST | {"opponent_model_id": "ppo_gen_000"},
+                "opponent_model_id.*game: archery only, not for game: quest",
+            ),
+            (QUEST | {"stomp_kill_reward": 0.2}, "reward.*not for game: quest"),
+        ],
+    )
+    def test_refused(self, values: dict[str, Any], message: str) -> None:
+        """AC3.5: self-play and model opponents among them."""
+        with pytest.raises(ValueError, match=message):
+            OrchestratorConfig.from_dict(values)
+
+    def test_curriculum_is_refused(self, tmp_path: Path) -> None:
+        """AC3.5: a quest base config, and a quest model to start from."""
+        OrchestratorConfig(game="quest").to_yaml(tmp_path / "quest.yaml")
+        step = CurriculumStep(opponent="stationary", timesteps=1)
+        curriculum = CurriculumFile(config="quest.yaml", steps=[step])
+        with pytest.raises(CurriculumConfigError, match="not for game: quest"):
+            load_base_config(curriculum, tmp_path / "curriculum.yaml")
+
+        registry = ModelRegistry(tmp_path / "registry")
+        base = OrchestratorConfig(init_model_id=add_quest_model(registry))
+        with pytest.raises(
+            CurriculumConfigError, match="is of game: quest, not of game: archery"
+        ):
+            check_init_model(base, str(registry.registry_path))
+
+    @pytest.mark.parametrize(
+        ("load", "tool"),
+        [
+            (load_spec, "The lineup trainer"),
+            (load_pipeline_config, "The champion pipeline"),
+            (load_gate_config, "The champion gate"),
+            (load_balance_config, "The balance evaluation"),
+        ],
+    )
+    def test_tools_of_the_archery_refuse_the_game(
+        self, tmp_path: Path, load: Callable[[Path], Any], tool: str
+    ) -> None:
+        """AC3.5"""
+        path = tmp_path / "config.yaml"
+        path.write_text("game: quest\n")
+        with pytest.raises(
+            ValueError, match=f"{tool} is for game: archery only, not for game: quest"
+        ):
+            load(path)
+
+    def test_imitation_refuses_the_game(self, tmp_path: Path) -> None:
+        """AC3.5: imitation is a part of a lineup spec."""
+        values = fresh_spec_values(imitation={"steps": 400})
+        path = tmp_path / "spec.yaml"
+        path.write_text(yaml.safe_dump(values | {"game": "quest"}))
+        with pytest.raises(LineupSpecError, match="not for game: quest"):
+            load_spec(path)
+
+    @pytest.mark.parametrize("field", ["init_model_id", "lineups"])
+    def test_lineup_trainer_refuses_a_quest_model(
+        self, tmp_path: Path, field: str
+    ) -> None:
+        """AC3.5: as the start, and in a seat."""
+        registry = ModelRegistry(tmp_path / "registry")
+        archery, quest = add_sb3_model(registry), add_quest_model(registry)
+        values = {"init_model_id": archery, "lineups": [[["latest"]], [[quest]]]}
+        if field == "init_model_id":
+            values = {"init_model_id": quest, "lineups": [[["latest"]]]}
+        spec = LineupSpec.model_validate(spec_values(**values, extra_evaluations=[]))
+        with pytest.raises(
+            LineupSpecError, match=rf"{field}.*is of game: quest, not of game: archery"
+        ):
+            check_spec(spec, registry)
+
+    def test_champion_pipeline_refuses_a_quest_start_model(
+        self, tmp_path: Path
+    ) -> None:
+        """AC3.5"""
+        shipped = ModelRegistry(tmp_path / "shipped")
+        quest = add_quest_model(shipped, decision_ticks=24)
+        values = config_values()
+        values["difficulties"][0]["start_models"] = [quest]
+        trainers = FakeTrainers()
+        pipeline = ChampionPipeline(
+            PipelineConfig.model_validate(values),
+            tmp_path / "out",
+            trainers,
+            difficulty="easy",
+            shipped_models=shipped.registry_path,
+        )
+        with pytest.raises(PipelineStateError, match="is of game: quest"):
+            pipeline.run()
+        assert trainers.runs == []

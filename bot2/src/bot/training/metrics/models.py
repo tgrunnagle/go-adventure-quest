@@ -34,6 +34,7 @@ class EpisodeMetrics(BaseModel):
         shots: Arrows the agent shot
         dashes: Dashes the agent started
         arrow_pickups: Arrows the agent picked up
+        damage: Damage the agent dealt, in the quest
         timestamp: When the episode completed
     """
 
@@ -57,6 +58,7 @@ class EpisodeMetrics(BaseModel):
     shots: int = Field(ge=0, default=0, description="Number of arrows shot")
     dashes: int = Field(ge=0, default=0, description="Number of dashes started")
     arrow_pickups: int = Field(ge=0, default=0, description="Number of arrow pickups")
+    damage: int = Field(ge=0, default=0, description="Damage dealt, in the quest")
     timestamp: datetime = Field(
         default_factory=datetime.now,
         description="Episode completion timestamp",

@@ -174,20 +174,20 @@ larger than the screen.
 
 ### Stage 4: trained enemies
 
-- The policy controls an enemy. New controls, observation (players, allied enemies, terrain patch),
-  reward and termination go behind `GameAdapter`.
-- The other side is a party of player bots: scripted first, then snapshots of a trained party, so
-  that self-play runs with two unequal sides. Party bots exist for training and tests only.
-- Adapt the champion gate and balance evaluation to this: an enemy is measured by how often the
-  party clears the encounter and what it costs them, against a target per difficulty. The goal is a
-  fair fight, not the highest win rate.
-- Reuse the easy, medium and hard levels, which differ in how often a policy decides. Wind-up times
-  are rules of the game, so a policy can choose an attack but never skip its telegraph.
+- The policy controls an enemy. New controls, observation (players, allied enemies, the walls
+  around it), reward and termination go behind `GameAdapter`. One model can play several kinds.
+- The other side is a party of scripted player bots. Party bots exist for training and tests only.
+- Wind-up times are rules of the game, so a policy can choose an attack but never skip its telegraph.
 - The Bot Service controls the enemies of a live room over one connection per room, authenticated
   as a service. Enemies fall back to the scripted behaviour if it is unavailable.
 
-**Done when** a trained enemy beats the scripted one against the same party bots, its easy, medium
-and hard versions land in their target clear rates, and two players can fight it in a live game.
+**Done when** the training pipeline works, from a config to a registered and evaluated model of the
+quest, and the runtime does: two players can fight a trained enemy in a live game.
+
+How good the enemies are is left to a later milestone (I in the table below): a trained party with self-play between two
+unequal sides, easy, medium and hard levels that differ in how often a policy decides, and a champion
+gate and balance evaluation against a target clear rate per level. The goal there is a fair fight, not
+the highest win rate.
 
 ### Stage 5: remove the archery
 
@@ -210,6 +210,7 @@ Ordered so that each builds on the one before.
 | F. Crafting and NPCs | Recipes from loot, stations, NPC vendors, gold | Interaction prompts, React windows over the canvas |
 | G. Player trading | Offer, confirm, swap | One database transaction per trade; each item instance has exactly one owner |
 | H. World | Several zones, dungeons, more bosses | A world is a set of zones, each zone one room; players move between rooms |
+| I. Fair enemies | Easy, medium and hard enemies, each in a target clear rate | A trained party, self-play with two unequal sides, a champion gate and balance evaluation by clear rate |
 
 Login comes first because the combat playtests are with friends, and the server must not be open to
 everyone by then.

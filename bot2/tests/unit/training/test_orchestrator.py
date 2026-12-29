@@ -58,6 +58,7 @@ from bot.training.orchestrator_config import (
 from bot.training.policy_rollout import wilson_interval
 from bot.training.registry import (
     ModelFormat,
+    ModelGameMismatchError,
     ModelMetadata,
     ModelNotFoundError,
     ModelRegistry,
@@ -75,7 +76,7 @@ from tests.unit.learner_weights import (
     same,
     weights,
 )
-from tests.unit.registry_models import add_sb3_model
+from tests.unit.registry_models import add_sb3_model, quest_spaces_env
 from tests.unit.scripted_episode_env import ScriptedEpisode, ScriptedEpisodeEnv
 
 NUM_ENVS = 4
@@ -506,6 +507,25 @@ class TestOrchestrator:
         assert str(checkpoint) in str(excinfo.value)
         assert f"observation size {observation_size}" in str(excinfo.value)
         assert f"action dims {action_dims}" in str(excinfo.value)
+
+    @pytest.mark.parametrize("game", ["archery", "quest"])
+    async def test_checkpoint_of_the_other_game_rejected(
+        self, tmp_path: Path, game: str
+    ) -> None:
+        other = "quest" if game == "archery" else "archery"
+        envs = {"archery": FixedSpacesEnv, "quest": quest_spaces_env}
+        checkpoint = tmp_path / "checkpoint_100.zip"
+        PPO("MlpPolicy", envs[other](), device="cpu").save(checkpoint)
+
+        def factory(config: OrchestratorConfig, spec: EnvSpec) -> VecEnv:
+            return DummyVecEnv([envs[game]])
+
+        config = make_config(tmp_path, game=game)
+        async with TrainingOrchestrator(config, factory) as orchestrator:
+            with pytest.raises(
+                ModelGameMismatchError, match=f"game: {other}, not of game: {game}"
+            ):
+                orchestrator.load_checkpoint(str(checkpoint))
 
     async def test_periodic_checkpoints_are_sb3_archives(self, tmp_path: Path) -> None:
         config = make_config(

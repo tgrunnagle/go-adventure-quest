@@ -1,15 +1,23 @@
 package quest
 
-import "math"
+import (
+	"math"
+	"time"
+)
 
 // brain is what an enemy that follows a script knows: it waits at its home, chases a hero that it
 // sees, attacks when that can hit, and goes home when it has lost the hero. How near it goes depends on
-// the mechanic of its attack.
+// the mechanic of its attack. With a target it follows outside inputs instead while it gets any.
 type brain struct {
 	homeX, homeY float64
 	target       *Actor
 	// seenX and seenY are where it last saw its target
 	seenX, seenY float64
+	// seenAt is when it last saw its target
+	seenAt time.Time
+	// controlled is whether inputs control the enemy, the last of which came at inputAt
+	controlled bool
+	inputAt    time.Time
 }
 
 const (
@@ -26,21 +34,71 @@ const (
 	boltRoom = 1.04
 )
 
-// think lets an enemy choose what it does in this tick of step seconds, and returns the direction that
-// it walks in.
-func (r *rules) think(a *Actor, step float64) (float64, float64) {
+// decide returns the direction that an enemy walks in in this tick of step seconds: that of its inputs
+// if it is controlled and has a target, or else that of its script.
+func (r *rules) decide(a *Actor, step float64) (float64, float64) {
+	b, now := a.brain, r.room.Clock().Now()
+	if b.controlled && now.Sub(b.inputAt) >= controlFor {
+		a.endControl()
+	}
+	if !b.controlled {
+		return r.think(a, step)
+	}
+	// Also in an attack, which the script does not look up from
+	if r.hasLost(a) || (now.Sub(b.seenAt) >= forgetAfter && !r.sees(a, b.target)) {
+		b.target = r.nearestSeen(a)
+	}
+	if b.target == nil {
+		a.attackQueued = false
+		return r.think(a, step)
+	}
+	if r.sees(a, b.target) {
+		b.seenX, b.seenY, b.seenAt = b.target.x, b.target.y, now
+	}
+	a.turn()
+	return a.steer()
+}
+
+// hasLost reports whether an enemy has no target, or one that is dead, gone or too far from its home.
+func (r *rules) hasLost(a *Actor) bool {
 	b := a.brain
+	return b.target == nil || b.target.dead || !r.isActor(b.target) || b.target.distanceTo(b.homeX, b.homeY) > LeashPx
+}
+
+// takeControl notes that an enemy gets an input now.
+func (a *Actor) takeControl() {
+	if !a.brain.controlled {
+		// Until an input turns it, it goes on looking where it does
+		a.aim = a.dir
+	}
+	a.brain.controlled, a.brain.inputAt = true, a.clock.Now()
+}
+
+// endControl gives an enemy back to its script. An attack that it has begun runs to its end.
+func (a *Actor) endControl() {
+	a.brain.controlled = false
+	a.held = nil
+	a.attackQueued = false
+}
+
+// think is the script of an enemy: it chooses what the enemy does in this tick of step seconds, and
+// returns the direction that it walks in.
+func (r *rules) think(a *Actor, step float64) (float64, float64) {
+	b, now := a.brain, r.room.Clock().Now()
 	if a.swing != "" {
+		if b.target != nil && r.sees(a, b.target) {
+			b.seenAt = now
+		}
 		return 0, 0
 	}
-	if b.target == nil || b.target.dead || !r.isActor(b.target) || b.target.distanceTo(b.homeX, b.homeY) > LeashPx {
+	if r.hasLost(a) {
 		b.target = r.nearestSeen(a)
 	}
 	if b.target == nil {
 		return a.towards(b.homeX, b.homeY)
 	}
 	if r.sees(a, b.target) {
-		b.seenX, b.seenY = b.target.x, b.target.y
+		b.seenX, b.seenY, b.seenAt = b.target.x, b.target.y, now
 		if r.canHit(a, b.target) {
 			// Only from a target that it can hit: at a corner that is in the way it has to go nearer
 			if awayX, awayY := r.backAway(a, b.target, step); awayX != 0 || awayY != 0 {

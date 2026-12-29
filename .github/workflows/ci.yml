@@ -67,7 +67,8 @@ jobs:
 
           echo "Selected:"
           component backend backend/
-          component bot2 bot2/
+          # A bot2 unit test compares bot2's copy of kinds.json with the server's
+          component bot2 bot2/ backend/pkg/quest/kinds.json
           component frontend frontend/
           component frontend-e2e frontend/ backend/ bot2/ test/e2e/ docker-compose.yaml
           component integration backend/ bot2/ docker-compose.yaml

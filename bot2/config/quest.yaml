@@ -1,0 +1,76 @@
+# Training of a model that plays enemies of the quest
+#
+# One model learns to play every kind of enemy that enemy_kinds lists. It fights a party
+# of two scripted heroes in the arena, beside the other two enemies, which follow the
+# server's script. See docs/architecture/bot/quest-training.md, and config/training.yaml
+# for the settings that are not explained here.
+#
+# Usage:
+#   uv run python -m bot.cli train start --config config/quest.yaml
+
+game: quest                           # The game trained for: archery (the default) or quest
+enemy_kinds: [skeleton, archer, brute]  # The kinds of enemies that learn. Each reset draws one of them, then
+                                      # one enemy of that kind. Left out, every kind
+
+# Environment settings
+num_envs: 16                          # Stepped rooms trained on together
+ticks_per_step: 4                     # 20 ms ticks per server step (4 = 80 ms of sim time); the heroes decide every step
+decision_steps: 2                     # The enemy decides every 160 ms. At most 400 ms (20 ticks): the server gives
+                                      # an enemy back to its script 500 ms after its last input
+
+# Game instance configuration
+game_config:
+  room_name: "Quest"                  # Room name prefix
+  map_type: "arena"                   # One room with one enemy of each kind (the quest's default)
+  max_game_duration_sec: 60           # Episode limit in sim time; reaching it is a draw
+  disable_respawn_timer: true
+
+# Stable-Baselines3 PPO hyperparameters
+ppo_config:
+  core:
+    n_steps: 512                      # Steps per environment per rollout (8,192 steps per update)
+    batch_size: 256
+    n_epochs: 10
+    learning_rate: 0.0003
+    gamma: 0.99
+    gae_lambda: 0.95
+    clip_range: 0.2
+    clip_range_vf: null
+    ent_coef: 0.01
+    vf_coef: 0.5
+    max_grad_norm: 0.5
+  network:
+    hidden_sizes: [128, 128]
+    activation: tanh
+    ortho_init: true
+  training:
+    device: cpu
+    normalize_advantage: true
+    target_kl: null
+
+# Training settings
+total_timesteps: 2000000              # Decisions of the enemy
+
+# Checkpointing
+checkpoint_interval: 100000
+
+# Model registry. It may hold models of both games: each knows its own
+registry_path: "./model_registry"
+
+# The party: scripted_hero (heroes that walk to an enemy, strike, and step aside from some
+# wind-ups, their settings drawn per episode) or stationary (heroes that stand still).
+# There is no self-play and no model opponent for the quest.
+# The episode is won when both heroes are dead, and lost when the enemy dies.
+opponent: scripted_hero
+
+# init_model_id: ppo_gen_000          # A model of the quest whose weights a new run starts from
+
+# Logging
+log_interval: 20480
+
+# Evaluation: against the same party, with rooms of its own
+eval_interval: 200000
+eval_episodes: 100
+
+# Reproducibility
+seed: null

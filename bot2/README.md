@@ -121,6 +121,25 @@ To train against one registry model instead of a stage, set `opponent_model_id` 
 the config; the run is then evaluated against that model. To start a run from a
 registry model's weights, set `init_model_id` (or `--init-model-id`), with any opponent.
 
+### Training enemies of the quest
+
+With `game: quest` in its config a run trains a model that plays enemies of the
+[quest](../docs/architecture/backend/quest.md) against a party of two heroes, on the `arena` map
+unless the config names another. `enemy_kinds` lists the kinds that it learns to play.
+`config/quest.yaml` sets `opponent: scripted_hero`, heroes that fight.
+
+```bash
+uv run python -m bot.cli train start --config config/quest.yaml
+uv run python -m bot.cli model evaluate <id> --opponent scripted_hero
+```
+
+The opponents are `scripted_hero` and `stationary` (the default: heroes that stand still). An episode
+is won when both heroes are dead, and lost when the enemy dies. Models of both games can share a
+registry, but one cannot be the opponent or the starting model of the other. Self-play, model
+opponents, curricula, the lineup trainer, the champion pipeline and gate, the balance evaluation, the
+hiding test and the Bot Service are for the archery only. See
+[Training enemies of the quest](../docs/architecture/bot/quest-training.md).
+
 ### Curriculum
 
 `train curriculum start` trains through several stages from one command. Its file

@@ -57,9 +57,10 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, Protocol
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from stable_baselines3.common.vec_env import VecEnv
 
+from bot.game import ARCHERY, check_config_game
 from bot.game.termination import (
     DEFAULT_KILL_TARGET,
     KILL_TARGET_MAX_EPISODE_STEPS,
@@ -297,8 +298,9 @@ def load_gate_config(path: str | Path) -> GateConfig:
     except yaml.YAMLError as e:
         raise GateConfigError(f"{path}: not valid YAML: {e}") from e
     try:
+        check_config_game(values, "The champion gate")
         return GateConfig.model_validate(values or {})
-    except ValidationError as e:
+    except ValueError as e:
         raise GateConfigError(f"{path}: {e}") from e
 
 
@@ -914,12 +916,15 @@ def load_gate_player(
 
     Raises:
         ModelNotFoundError: If a model is not in the registry
+        ModelGameMismatchError: If a model is not of the archery
         DecisionIntervalError: If a model's decision_ticks is not a multiple of
             the config's ticks_per_step
         Whatever `ModelRegistry.get_sb3_model` raises for a model that cannot load
     """
     ticks_per_step = config.ticks_per_step
-    model, metadata = registry.get_sb3_model(model_id, device="cpu", seed=config.seed)
+    model, metadata = registry.get_sb3_model(
+        model_id, device="cpu", seed=config.seed, game=ARCHERY
+    )
     if not fits_step(metadata.decision_ticks, ticks_per_step):
         raise DecisionIntervalError(model_id, metadata.decision_ticks, ticks_per_step)
     policies = FrozenPolicies(registry, "cpu")

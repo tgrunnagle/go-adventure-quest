@@ -31,6 +31,7 @@ from typing import Literal, Protocol, get_args, runtime_checkable
 
 import numpy as np
 
+from bot.adapter import Event, State
 from bot.bots.base_bot import BotAction
 from bot.bots.rule_based_bot import RuleBasedBot, RuleBasedBotConfig
 from bot.models import GameState
@@ -68,7 +69,7 @@ def unknown_opponent_message(opponent: object) -> str:
     )
 
 
-def evaluation_stage(opponent: TrainingOpponent) -> OpponentStage:
+def evaluation_stage(opponent: str) -> str:
     """The stage a run training against `opponent` is evaluated against.
 
     The varied stage and self-play are evaluated against the fixed bot, since
@@ -87,14 +88,15 @@ def seed_or_random(seed: int | None) -> int:
 
 
 class Opponent(Protocol):
-    """Chooses the opponent's events for every room in one step."""
+    """Chooses the opponent's events for every room in one step. The states and the
+    events are the game's (`GameAdapter`)."""
 
     def __call__(
         self,
-        states: Sequence[GameState],
+        states: Sequence[State],
         player_ids: Sequence[str],
         sim_times_ms: Sequence[int],
-    ) -> list[list[BotAction]]:
+    ) -> list[list[Event]]:
         """One list of events per room.
 
         Args:

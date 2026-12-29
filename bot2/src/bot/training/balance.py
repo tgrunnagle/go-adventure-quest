@@ -41,11 +41,11 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    ValidationError,
     field_validator,
     model_validator,
 )
 
+from bot.game import ARCHERY, check_config_game
 from bot.game.termination import TerminationConfig
 from bot.gym.opponents import Opponent
 from bot.gym.stepped_env import SteppedVecEnv
@@ -64,7 +64,7 @@ from bot.training.opponent_pool import (
     fixed_model_opponent,
 )
 from bot.training.policy_rollout import Policy, PolicyEvaluation, wilson_interval
-from bot.training.registry import ModelNotFoundError, ModelRegistry
+from bot.training.registry import ModelNotFoundError, ModelRegistry, check_model_game
 from bot.training.registry.model_metadata import Difficulty, ModelMetadata
 
 DIFFICULTIES: tuple[Difficulty, ...] = ("easy", "medium", "hard")
@@ -217,8 +217,9 @@ def load_balance_config(path: str | Path) -> BalanceConfig:
     except yaml.YAMLError as e:
         raise BalanceConfigError(f"{path}: not valid YAML: {e}") from e
     try:
+        check_config_game(values, "The balance evaluation")
         return BalanceConfig.model_validate(values or {})
-    except ValidationError as e:
+    except ValueError as e:
         raise BalanceConfigError(f"{path}: {e}") from e
 
 
@@ -361,6 +362,10 @@ def _named_champion(
             f"--{difficulty}: model '{model_id}' is not in the registry "
             f"{registry.registry_path}"
         ) from None
+    try:
+        check_model_game(f"model '{model_id}'", metadata.game, ARCHERY)
+    except ValueError as e:
+        raise BalanceError(f"--{difficulty}: {e}") from None
     if metadata.difficulty != difficulty or metadata.champion is None:
         what = (
             "not a champion"
@@ -881,6 +886,7 @@ def load_balance_player(
     each can play at its own decision interval, before any room is created.
 
     Raises:
+        ModelGameMismatchError: If a model is not of the archery
         DecisionIntervalError: If a model's decision_ticks is not a multiple of
             the config's ticks_per_step
         Whatever `ModelRegistry.get_sb3_model` raises for a model that cannot load
@@ -895,7 +901,7 @@ def load_balance_player(
     policies = FrozenPolicies(registry, "cpu")
     for model in models.values():
         policy, metadata = registry.get_sb3_model(
-            model.model_id, device="cpu", seed=config.seed
+            model.model_id, device="cpu", seed=config.seed, game=ARCHERY
         )
         agents[model.model_id] = SideAgent(
             policy, metadata.decision_ticks // ticks_per_step

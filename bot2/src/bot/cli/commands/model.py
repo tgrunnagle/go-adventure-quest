@@ -20,9 +20,13 @@ from bot.cli.utils.output import (
     print_success,
 )
 from bot.client.http_client import DEFAULT_HTTP_URL
+from bot.game import ARCHERY, QUEST, GameName
 from bot.game.observation.input_groups import INPUT_GROUPS
+from bot.game.quest import Quest
+from bot.game.quest.party import PARTY_SIZE
 from bot.game.termination import TerminationConfig
 from bot.gym.opponents import OPPONENT_STAGES, Opponent, make_opponent
+from bot.gym.quest_env import QUEST_MAP, QUEST_OPPONENTS, quest_env
 from bot.gym.stepped_env import SteppedVecEnv
 from bot.models import DEFAULT_TICKS_PER_STEP, MAX_TICKS_PER_STEP, TICK_MS, RoomSettings
 from bot.training.balance import (
@@ -67,11 +71,17 @@ from bot.training.opponent_pool import (
 )
 from bot.training.orchestrator import is_sb3_checkpoint
 from bot.training.orchestrator_config import OrchestratorConfig
-from bot.training.policy_rollout import run_policy_episodes
+from bot.training.policy_rollout import (
+    EnemyEvaluation,
+    PolicyEvaluation,
+    run_enemy_episodes,
+    run_policy_episodes,
+)
 from bot.training.registry import (
     ModelNotFoundError,
     ModelRegistry,
     check_checkpoint_spaces,
+    check_model_game,
 )
 from bot.training.registry.model_metadata import (
     Difficulty,
@@ -290,15 +300,112 @@ def _evaluation_opponent(
         raise typer.Exit(1)
 
 
-def _room_settings(config_path: Path | None) -> RoomSettings:
-    """The room settings of --config's training configuration, or exit."""
+def _evaluation_config(config_path: Path | None) -> OrchestratorConfig | None:
+    """--config's training configuration, if given, or exit."""
     if config_path is None:
-        return RoomSettings()
+        return None
     try:
-        return OrchestratorConfig.from_yaml(config_path).game_config.room_settings
+        return OrchestratorConfig.from_yaml(config_path)
     except Exception as e:
         print_error(f"Cannot read the room settings of {config_path}: {e}")
         raise typer.Exit(1) from None
+
+
+def _model_game(model_id: str, registry_path: str) -> GameName:
+    """The game of the model that `model evaluate` names, a registry model or a
+    checkpoint. One that cannot be read counts as the archery's: loading it says why."""
+    try:
+        if Path(model_id).is_file():
+            return check_checkpoint_spaces(model_id, None)
+        return get_registry(registry_path).get_metadata(model_id).game
+    except Exception:
+        return ARCHERY
+
+
+def _evaluation_rooms(
+    config: OrchestratorConfig | None, game: GameName
+) -> RoomSettings:
+    """What the rooms are created with: as --config's training configuration says, or
+    on the game's default map."""
+    if config is None:
+        return RoomSettings(map_type=QUEST_MAP) if game == QUEST else RoomSettings()
+    return config.room_settings
+
+
+def _quest_evaluation_env(
+    game: Quest,
+    server_url: str,
+    seats: list[str],
+    num_opponents: int | None,
+    settings: dict[str, Any],
+) -> SteppedVecEnv:
+    """The rooms a model of the quest is evaluated in, against a party that --opponent
+    names, or exit."""
+    if num_opponents is not None:
+        print_error(f"--num-opponents: a party of the quest has {PARTY_SIZE} heroes")
+        raise typer.Exit(1)
+    if len(seats) != 1 or seats[0] not in QUEST_OPPONENTS:
+        print_error(
+            f"--opponent {','.join(seats)}: a model of game: {QUEST} is evaluated "
+            f"against {' or '.join(QUEST_OPPONENTS)}, not against a stage or a model "
+            f"of game: {ARCHERY}"
+        )
+        raise typer.Exit(1)
+    try:
+        return quest_env(game, http_url=server_url, opponent=seats[0], **settings)
+    except ValueError as e:
+        print_error(str(e))
+        raise typer.Exit(1)
+
+
+def _evaluation_table(result: PolicyEvaluation, num_opponents: int) -> Table:
+    """The results of `model evaluate`."""
+    metrics = result.summary()
+    table = Table(title="Evaluation Results")
+    table.add_column("Metric", style="bold")
+    table.add_column("Value", justify="right", style="cyan")
+
+    table.add_row("Episodes", str(metrics["episodes"]))
+    table.add_row("Wins", str(metrics["wins"]))
+    table.add_row("Losses", str(metrics["losses"]))
+    table.add_row("Draws", str(metrics["draws"]))
+    table.add_row("Win Rate", f"{metrics['win_rate']:.3f}")
+    table.add_row(
+        "Win Rate 95% CI",
+        f"{metrics['win_rate_low']:.3f} to {metrics['win_rate_high']:.3f}",
+    )
+    table.add_row("Decisive Win Rate", f"{metrics['decisive_win_rate']:.3f}")
+    table.add_row(
+        "Decisive Win Rate 95% CI",
+        f"{metrics['decisive_win_rate_low']:.3f} to "
+        f"{metrics['decisive_win_rate_high']:.3f}",
+    )
+    if isinstance(result, EnemyEvaluation):
+        table.add_row("Avg Damage", f"{result.enemy_play_counts().avg_damage:.1f}")
+    else:
+        play = result.play_counts()
+        table.add_row("Wins by Arrow", str(play.wins_by_arrow))
+        table.add_row("Wins by Stomp", str(play.wins_by_stomp))
+        if num_opponents > 1:
+            table.add_row("Wins without a Kill", str(play.wins_without_kill))
+        table.add_row("Losses by Arrow", str(play.losses_by_arrow))
+        table.add_row("Losses by Stomp", str(play.losses_by_stomp))
+        table.add_row("Losses by Other", str(play.losses_by_other))
+        table.add_row("Cause Shares", _cause_shares(result.causes))
+        table.add_row("Trades", str(play.trades))
+        table.add_row("Avg Shots", f"{play.avg_shots:.2f}")
+        table.add_row("Avg Catches", f"{play.avg_catches:.2f}")
+        table.add_row("Avg Dashes", f"{play.avg_dashes:.2f}")
+        table.add_row("Avg Arrow Pickups", f"{play.avg_arrow_pickups:.2f}")
+    table.add_row("Kills", str(metrics["total_kills"]))
+    table.add_row("Deaths", str(metrics["total_deaths"]))
+    table.add_row("Avg Kills", f"{metrics['avg_kills']:.2f}")
+    table.add_row("Avg Deaths", f"{metrics['avg_deaths']:.2f}")
+    table.add_row("K/D Ratio", f"{metrics['kd_ratio']:.2f}")
+    table.add_row("Avg Reward", f"{metrics['avg_reward']:.2f}")
+    table.add_row("Std Reward", f"{metrics['std_reward']:.2f}")
+    table.add_row("Avg Episode Length", f"{metrics['avg_length']:.1f}")
+    return table
 
 
 def _cause_shares(causes: list[str | None]) -> str:
@@ -439,7 +546,8 @@ def evaluate_model(
             "-o",
             help=f"Opponent: {' or '.join(OPPONENT_STAGES)}, or a registry model's ID. "
             "A comma-separated list names one opponent per seat of a free-for-all, "
-            "e.g. ppo_gen_001,ppo_gen_002",
+            "e.g. ppo_gen_001,ppo_gen_002. For a model of the quest: "
+            f"{' or '.join(QUEST_OPPONENTS)}",
         ),
     ] = "stationary",
     num_opponents: Annotated[
@@ -482,8 +590,13 @@ def evaluate_model(
     decided, the trades, the agent's shots, catches, dashes and arrow pickups per
     episode, and kills, deaths and rewards.
 
-    --config takes the room settings of a training configuration, so a model is
-    evaluated on the maps it trained on.
+    A model of the quest plays an enemy against a party of heroes, on the arena
+    unless --config names another map. It prints the damage dealt in place of the
+    counts of arrows, stomps and dashes. A checkpoint plays the kinds of enemies
+    that --config names, every kind without it.
+
+    --config takes the room settings of a training configuration of the model's
+    game, so a model is evaluated on the maps it trained on.
 
     A registry model plays at the decision interval its metadata records, in
     steps of --ticks-per-step, which must divide it; a checkpoint plays every
@@ -499,18 +612,27 @@ def evaluate_model(
         uv run python -m bot.cli model evaluate .training_runs/abc123/checkpoints/checkpoint_2000000.zip
         uv run python -m bot.cli model evaluate checkpoint_2000000.zip --decision-steps 3
         uv run python -m bot.cli model evaluate ppo_gen_003 --opponent rule_based --config config/training.yaml
+        uv run python -m bot.cli model evaluate ppo_gen_005 --opponent scripted_hero
     """
-    room_settings = _room_settings(config_path)
+    config = _evaluation_config(config_path)
     seats = _opponent_seats(opponent, num_opponents)
-    num_opponents = len(seats)
-    opponent_players = [
-        _evaluation_opponent(
-            name, registry_path, None if seed is None else seed + seat, ticks_per_step
-        )
-        for seat, name in enumerate(seats)
-    ]
+    game = _model_game(model_id, registry_path)
+    players = (
+        []
+        if game == QUEST
+        else [
+            _evaluation_opponent(
+                name,
+                registry_path,
+                None if seed is None else seed + seat,
+                ticks_per_step,
+            )
+            for seat, name in enumerate(seats)
+        ]
+    )
 
     checkpoint = Path(model_id)
+    enemy_kinds = None if config is None else config.enemy_kinds
     try:
         if checkpoint.is_file():
             if not is_sb3_checkpoint(checkpoint):
@@ -522,7 +644,7 @@ def evaluate_model(
             steps_per_decision = _checkpoint_decision_steps(
                 decision_steps, ticks_per_step
             )
-            check_checkpoint_spaces(checkpoint)
+            check_checkpoint_spaces(checkpoint, game)
             model = PPO.load(checkpoint, device="cpu", seed=seed)
         elif checkpoint.suffix == ".zip" or "/" in model_id or "\\" in model_id:
             # Model IDs hold neither, so this was meant as a path.
@@ -531,9 +653,12 @@ def evaluate_model(
         else:
             registry = get_registry(registry_path)
             model, metadata = registry.get_sb3_model(model_id, device="cpu", seed=seed)
+            enemy_kinds = metadata.enemy_kinds
             steps_per_decision = _model_decision_steps(
                 model_id, metadata.decision_ticks, ticks_per_step, decision_steps
             )
+        if config is not None:
+            check_model_game(f"'{model_id}'", game, config.game)
     except typer.Exit:
         raise
     except ModelNotFoundError:
@@ -543,7 +668,36 @@ def evaluate_model(
         print_error(f"Failed to load model: {e}")
         raise typer.Exit(1)
 
+    settings: dict[str, Any] = {
+        "num_envs": min(num_envs, episodes),
+        "seed": seed,
+        "ticks_per_step": ticks_per_step,
+        "decision_steps": steps_per_decision,
+        "max_episode_steps": max_steps,
+        "room_settings": _evaluation_rooms(config, game),
+        "room_name_prefix": "Evaluation",
+    }
+    if game == QUEST:
+        env = _quest_evaluation_env(
+            Quest(enemy_kinds), server_url, seats, num_opponents, settings
+        )
+        seats = seats * PARTY_SIZE
+    else:
+        env = SteppedVecEnv(
+            http_url=server_url,
+            termination_config=(
+                TerminationConfig.one_life(max_steps)
+                if len(seats) == 1
+                else TerminationConfig.last_one_standing(len(seats), max_steps)
+            ),
+            opponent=players[0],
+            extra_opponents=players[1:],
+            player_name="EvalBot",
+            **settings,
+        )
+
     console.print(f"[bold]Evaluating:[/bold] {model_id}")
+    console.print(f"[bold]Game:[/bold] {game}")
     console.print(f"[bold]Steps trained:[/bold] {model.num_timesteps:,}")
     console.print(
         f"[bold]Decision interval:[/bold] "
@@ -551,84 +705,24 @@ def evaluate_model(
         f"({steps_per_decision} x {ticks_per_step} ticks)"
     )
     console.print(f"[bold]Opponent:[/bold] {seats_label(seats)}")
-    console.print(f"[bold]Room settings:[/bold] {room_settings.describe()}")
+    console.print(f"[bold]Room settings:[/bold] {settings['room_settings'].describe()}")
     console.print(f"[bold]Episodes:[/bold] {episodes}")
     console.print()
 
-    env = SteppedVecEnv(
-        num_envs=min(num_envs, episodes),
-        http_url=server_url,
-        seed=seed,
-        ticks_per_step=ticks_per_step,
-        decision_steps=steps_per_decision,
-        max_episode_steps=max_steps,
-        termination_config=(
-            TerminationConfig.one_life(max_steps)
-            if num_opponents == 1
-            else TerminationConfig.last_one_standing(num_opponents, max_steps)
-        ),
-        opponent=opponent_players[0],
-        extra_opponents=opponent_players[1:],
-        room_settings=room_settings,
-        room_name_prefix="Evaluation",
-        player_name="EvalBot",
-    )
     try:
         with console.status("[cyan]Running evaluation..."):
-            result = run_policy_episodes(model, env, episodes)
+            result = (
+                run_enemy_episodes(model, env, episodes)
+                if game == QUEST
+                else run_policy_episodes(model, env, episodes)
+            )
     except Exception as e:
         print_error(f"Evaluation failed: {e}")
         raise typer.Exit(1)
     finally:
         env.close()
 
-    metrics = result.summary()
-    play = result.play_counts()
-
-    from rich.table import Table
-
-    table = Table(title="Evaluation Results")
-    table.add_column("Metric", style="bold")
-    table.add_column("Value", justify="right", style="cyan")
-
-    table.add_row("Episodes", str(metrics["episodes"]))
-    table.add_row("Wins", str(metrics["wins"]))
-    table.add_row("Losses", str(metrics["losses"]))
-    table.add_row("Draws", str(metrics["draws"]))
-    table.add_row("Win Rate", f"{metrics['win_rate']:.3f}")
-    table.add_row(
-        "Win Rate 95% CI",
-        f"{metrics['win_rate_low']:.3f} to {metrics['win_rate_high']:.3f}",
-    )
-    table.add_row("Decisive Win Rate", f"{metrics['decisive_win_rate']:.3f}")
-    table.add_row(
-        "Decisive Win Rate 95% CI",
-        f"{metrics['decisive_win_rate_low']:.3f} to "
-        f"{metrics['decisive_win_rate_high']:.3f}",
-    )
-    table.add_row("Wins by Arrow", str(play.wins_by_arrow))
-    table.add_row("Wins by Stomp", str(play.wins_by_stomp))
-    if num_opponents > 1:
-        table.add_row("Wins without a Kill", str(play.wins_without_kill))
-    table.add_row("Losses by Arrow", str(play.losses_by_arrow))
-    table.add_row("Losses by Stomp", str(play.losses_by_stomp))
-    table.add_row("Losses by Other", str(play.losses_by_other))
-    table.add_row("Cause Shares", _cause_shares(result.causes))
-    table.add_row("Trades", str(play.trades))
-    table.add_row("Avg Shots", f"{play.avg_shots:.2f}")
-    table.add_row("Avg Catches", f"{play.avg_catches:.2f}")
-    table.add_row("Avg Dashes", f"{play.avg_dashes:.2f}")
-    table.add_row("Avg Arrow Pickups", f"{play.avg_arrow_pickups:.2f}")
-    table.add_row("Kills", str(metrics["total_kills"]))
-    table.add_row("Deaths", str(metrics["total_deaths"]))
-    table.add_row("Avg Kills", f"{metrics['avg_kills']:.2f}")
-    table.add_row("Avg Deaths", f"{metrics['avg_deaths']:.2f}")
-    table.add_row("K/D Ratio", f"{metrics['kd_ratio']:.2f}")
-    table.add_row("Avg Reward", f"{metrics['avg_reward']:.2f}")
-    table.add_row("Std Reward", f"{metrics['std_reward']:.2f}")
-    table.add_row("Avg Episode Length", f"{metrics['avg_length']:.1f}")
-
-    console.print(table)
+    console.print(_evaluation_table(result, len(seats)))
 
 
 def _write_report(

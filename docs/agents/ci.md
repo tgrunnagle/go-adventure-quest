@@ -25,7 +25,7 @@ GitHub Actions runs these workflows from `.github/workflows/`. Except for `ci.ym
 
 ## Component workflows
 
-- `backend.yml` and `bot2.yml` run on PRs that change `backend/**` or `bot2/**`. They check that `go.mod`/`go.sum` are tidy and that `uv.lock` is current, the latter before any task that runs `uv sync`.
+- `backend.yml` and `bot2.yml` run on PRs that change `backend/**` or `bot2/**`; `bot2.yml` also on a change to `backend/pkg/quest/kinds.json`, whose copy in bot2 a unit test compares with it. They check that `go.mod`/`go.sum` are tidy and that `uv.lock` is current, the latter before any task that runs `uv sync`.
 - `frontend.yml` runs `task fe:build` and `task fe:audit` on Node 24 on PRs that change `frontend/**`, drafts too. The game client's unit tests (`task fe:test:unit`) run on ready PRs, and on pushes to `main`. Ready PRs also build the frontend image (`task fe:image`).
 - `frontend-e2e.yml` deploys with `task compose` and runs the browser tests (`task fe:test:e2e`), on ready PRs that change `frontend/`, `backend/`, `bot2/`, `test/e2e/`, or `docker-compose.yaml`. On failure it uploads the Playwright traces and prints the logs of the game server and the Bot Service. Retries are off: fix or remove a flaky test.
 - `workflows.yml` runs `task workflows:lint` and `task docs:check` on PRs that change `.github/workflows/**`, `docs/**` or any markdown file, drafts too.

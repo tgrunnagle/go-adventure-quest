@@ -535,7 +535,8 @@ func TestPlayerLeft_EnemyForgetsIt(t *testing.T) {
 	}
 	room.rules.PlayerLeft("ann", false)
 	room.run(tick)
-	if enemy.brain.target != nil || room.rules.ViewArea("ann") != nil || len(room.rules.Stats()) != 0 {
+	_, hasStats := room.rules.Stats()["ann"]
+	if enemy.brain.target != nil || room.rules.ViewArea("ann") != nil || hasStats {
 		t.Error("the rules still know a hero that left")
 	}
 	back := room.rules.NewPlayer(engine.Join{PlayerID: "ann", Name: "ann", FromSpectator: true}).(*Actor)

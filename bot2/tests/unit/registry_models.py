@@ -1,8 +1,12 @@
 """Register small SB3 models, so that tests have a registry to draw from."""
 
+from typing import Any
+
 from stable_baselines3 import PPO
 
 from bot.config import NetworkConfig
+from bot.game import ARCHERY, QUEST, GameName
+from bot.game.quest import Quest
 from bot.models import DEFAULT_TICKS_PER_STEP
 from bot.training.registry import (
     Difficulty,
@@ -29,6 +33,8 @@ def add_sb3_model(
     recipe: RecipeVersion | None = None,
     hyperparameters: dict | None = None,
     network: NetworkConfig | None = None,
+    game: GameName = ARCHERY,
+    enemy_kinds: list[str] | None = None,
 ) -> str:
     """Register an untrained model, as the next generation if None, and return its ID.
 
@@ -68,4 +74,26 @@ def add_sb3_model(
         difficulty=difficulty,
         champion=champion,
         recipe=recipe,
+        game=game,
+        enemy_kinds=enemy_kinds,
+    )
+
+
+def quest_spaces_env() -> FixedSpacesEnv:
+    """An env with the spaces of the quest, to build a PPO with."""
+    return FixedSpacesEnv(Quest.observation_size, list(Quest.action_dims))
+
+
+def add_quest_model(
+    registry: ModelRegistry,
+    enemy_kinds: tuple[str, ...] = ("skeleton", "archer", "brute"),
+    **settings: Any,
+) -> str:
+    """`add_sb3_model` for a model that plays enemies of the quest."""
+    return add_sb3_model(
+        registry,
+        env=quest_spaces_env(),
+        game=QUEST,
+        enemy_kinds=list(enemy_kinds),
+        **settings,
     )

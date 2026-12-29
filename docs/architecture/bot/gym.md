@@ -32,7 +32,7 @@ One environment, built on the server's stepped rooms. The server must run with
 
 **Spaces:** `action_space = MultiDiscrete(GAME.action_dims)` = `MultiDiscrete([3, 2, 2, 2, 3, 16])`;
 `observation_space = Box([-1, 1], shape=(EgocentricObservationConfig().total_size,))`, 293 with the
-defaults.
+defaults. For the quest see [Training enemies of the quest](quest-training.md).
 
 **Rooms.** Each env is one stepped room created through `POST /api/createGame` with `trainingMode`,
 `stepped`, `disableRespawnTimer`, a `seed` and the run's room settings, with an opponent player
@@ -46,6 +46,16 @@ an orphan room or join a second opponent. Any other transport error stops the ru
 with a player the env did not join, in its object states or its player stats, stops the run too.
 `close()` asks the server to remove the rooms, which count towards its limit of 256 stepped rooms;
 if that fails it logs a warning, and the server removes them after 10 idle minutes.
+
+**A learner that the game brings.** The learner of the [quest](quest-training.md) is not a player that
+joins but an actor of the map, an enemy. A game says so by implementing `DrawsLearner`
+([adapter.py](../../../bot2/src/bot/adapter.py)) beside `GameAdapter`. Then every player of the room is
+an opponent, its creator the first of them, and the env draws the learner after each reset
+(`draw_learner()`), from the seed. The learner's inputs go into the step request under the actor's ID,
+with the creator's token as everybody's do. The actors of a room are those that its first reset reported:
+a later result with another one, or without the state or the statistics of one, stops the run with a
+`SteppedEnvError` that names the room. A decision longer than the game's `max_decision_ticks` is refused
+when the env is made.
 
 **Room settings.** A run's **room settings** (`RoomSettings`,
 [room_settings.py](../../../bot2/src/bot/models/room_settings.py)) are the maps its rooms are

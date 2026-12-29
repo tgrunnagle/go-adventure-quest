@@ -89,10 +89,11 @@ func (r *rules) PlayerLeft(playerID string, _ bool) {
 	}
 }
 
-// Controls reports whether object is a hero. The enemies follow their script.
+// Controls reports whether object is a hero or an enemy. Only a training step can name an enemy: the
+// inputs of a player always go to its own hero.
 func (r *rules) Controls(object game_objects.GameObject) bool {
-	actor, ok := object.(*Actor)
-	return ok && actor.brain == nil
+	_, ok := object.(*Actor)
+	return ok
 }
 
 // AfterTick moves the world on: the dead whose time has come return, everyone moves, and then the
@@ -111,7 +112,7 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 		}
 		steerX, steerY := 0.0, 0.0
 		if a.brain != nil {
-			steerX, steerY = r.think(a, step)
+			steerX, steerY = r.decide(a, step)
 		} else {
 			steerX, steerY = a.steer()
 		}
@@ -321,14 +322,14 @@ func (r *rules) harm(a, other *Actor) []*game_objects.GameEvent {
 	if other.brain != nil && other.brain.target == nil {
 		// Struck from behind, it turns on who did it
 		other.brain.target, other.brain.seenX, other.brain.seenY = a, a.x, a.y
+		other.brain.seenAt = r.room.Clock().Now()
 	}
 	return []*game_objects.GameEvent{r.event(EventActorHit, map[string]interface{}{
 		"objectID": other.GetID(), "attackerID": a.GetID(), "damage": damage, "x": other.x, "y": other.y,
 	})}
 }
 
-// bury ends the life of those without health and counts it: everyone who harmed an enemy has killed
-// it.
+// bury ends the life of those without health and counts it: everyone who harmed one has killed it.
 func (r *rules) bury() []*game_objects.GameEvent {
 	var events []*game_objects.GameEvent
 	for _, a := range r.actors {
@@ -336,16 +337,16 @@ func (r *rules) bury() []*game_objects.GameEvent {
 			continue
 		}
 		a.die()
+		a.stats.deaths++
+		for _, killer := range r.actors {
+			if slices.Contains(a.harmedBy, killer.GetID()) {
+				killer.stats.kills++
+			}
+		}
 		if a.brain != nil {
 			a.brain.target = nil
 			r.enemyDeaths++
-			for _, killer := range r.actors {
-				if slices.Contains(a.harmedBy, killer.GetID()) {
-					killer.stats.kills++
-				}
-			}
 		} else {
-			a.stats.deaths++
 			r.room.ReportDeath(a.GetID(), "")
 		}
 		events = append(events, r.event(EventActorDied, map[string]interface{}{
@@ -453,6 +454,7 @@ func (r *rules) Reset() {
 	}
 	for _, a := range r.actors {
 		if a.brain != nil {
+			a.endControl()
 			a.brain.target = nil
 			a.live(a.brain.homeX, a.brain.homeY)
 		} else {
@@ -474,14 +476,12 @@ func (r *rules) RoomState() any {
 	return RoomState{TotalKills: r.enemyDeaths}
 }
 
-// Stats returns the statistics of each hero.
+// Stats returns the statistics of each hero and enemy.
 func (r *rules) Stats() map[string]engine.Stats {
 	all := make(map[string]engine.Stats)
 	for _, a := range r.actors {
-		if a.brain == nil {
-			all[a.GetID()] = engine.Stats{
-				"kills": float64(a.stats.kills), "deaths": float64(a.stats.deaths), "damage": float64(a.stats.damage),
-			}
+		all[a.GetID()] = engine.Stats{
+			"kills": float64(a.stats.kills), "deaths": float64(a.stats.deaths), "damage": float64(a.stats.damage),
 		}
 	}
 	return all

@@ -1,0 +1,108 @@
+"""The kinds of actors of the quest, and their numbers.
+
+`kinds.json` is a copy of the server's `backend/pkg/quest/kinds.json`, since the bot2
+package is installed without the backend. A test compares the two, so copy the server's
+file here when it changes.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Sequence
+from dataclasses import dataclass
+from importlib.resources import files
+from typing import Any
+
+
+@dataclass(frozen=True)
+class Attack:
+    """An attack of a kind, as the server's `Attack` has it; what its mechanic does not
+    use is 0. `start_px` and `keep_away_px` are how the server's script uses it."""
+
+    mechanic: str
+    damage: int
+    windup_ms: int
+    recovery_ms: int
+    reach_px: float = 0.0
+    half_arc_rad: float = 0.0
+    bolt_radius_px: float = 0.0
+    bolt_speed_px_per_sec: float = 0.0
+    bolt_range_px: float = 0.0
+    charge_speed_px_per_sec: float = 0.0
+    charge_ms: int = 0
+    start_px: float = 0.0
+    keep_away_px: float = 0.0
+
+
+@dataclass(frozen=True)
+class Kind:
+    """What the actors of a kind have in common, as the server's `Kind` has it."""
+
+    kind: str
+    name: str
+    max_health: int
+    radius_px: float
+    speed_px_per_sec: float
+    attack: Attack
+
+
+_ATTACK_FIELDS = {
+    "mechanic": "mechanic",
+    "damage": "damage",
+    "windupMs": "windup_ms",
+    "recoveryMs": "recovery_ms",
+    "reachPx": "reach_px",
+    "halfArcRad": "half_arc_rad",
+    "boltRadiusPx": "bolt_radius_px",
+    "boltSpeedPxPerSec": "bolt_speed_px_per_sec",
+    "boltRangePx": "bolt_range_px",
+    "chargeSpeedPxPerSec": "charge_speed_px_per_sec",
+    "chargeMs": "charge_ms",
+    "startPx": "start_px",
+    "keepAwayPx": "keep_away_px",
+}
+
+
+def _parse(entry: dict[str, Any]) -> Kind:
+    return Kind(
+        kind=entry["kind"],
+        name=entry["name"],
+        max_health=entry["maxHealth"],
+        radius_px=entry["radiusPx"],
+        speed_px_per_sec=entry["speedPxPerSec"],
+        attack=Attack(
+            **{_ATTACK_FIELDS[key]: value for key, value in entry["attack"].items()}
+        ),
+    )
+
+
+_FILE = json.loads(files("bot.game.quest").joinpath("kinds.json").read_text("utf-8"))
+
+HERO: Kind = _parse(_FILE["hero"])
+
+ENEMY_KINDS: dict[str, Kind] = {e["kind"]: _parse(e) for e in _FILE["enemies"]}
+"""The kinds of enemies by ID, in the order of the file."""
+
+
+def check_enemy_kinds(kinds: Sequence[str] | None) -> tuple[str, ...]:
+    """The kinds a config names, in the order of the file; None is every kind.
+
+    Raises:
+        ValueError: If the list is empty, or a kind is unknown or named twice
+    """
+    if kinds is None:
+        return tuple(ENEMY_KINDS)
+    known = ", ".join(ENEMY_KINDS)
+    if isinstance(kinds, str) or not kinds:
+        raise ValueError(
+            f"enemy_kinds must list at least one kind of enemy, got {kinds!r}; "
+            f"known: {known}"
+        )
+    for kind in kinds:
+        if kind not in ENEMY_KINDS:
+            raise ValueError(
+                f"enemy_kinds: {kind!r} is not a kind of enemy; known: {known}"
+            )
+    if len(set(kinds)) != len(kinds):
+        raise ValueError(f"enemy_kinds lists a kind twice: {', '.join(kinds)}")
+    return tuple(kind for kind in ENEMY_KINDS if kind in kinds)

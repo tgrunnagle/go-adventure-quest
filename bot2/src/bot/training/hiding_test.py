@@ -25,6 +25,7 @@ from typing import Any
 import numpy as np
 from stable_baselines3.common.utils import set_random_seed
 
+from bot.game import ARCHERY
 from bot.game.observation.input_groups import INPUT_GROUPS, NOTHING, feature_mask
 from bot.game.termination import KILL_TARGET_MAX_EPISODE_STEPS, TerminationConfig
 from bot.gym.opponents import Opponent
@@ -275,11 +276,12 @@ def load_hiding_test_model(
 
     Raises:
         ModelNotFoundError: If the model is not in the registry
+        ModelGameMismatchError: If the model is not of the archery
         DecisionIntervalError: If its decision_ticks is not a multiple of the
             config's ticks_per_step
         Whatever `ModelRegistry.get_sb3_model` raises for a model that cannot load
     """
-    model, metadata = registry.get_sb3_model(model_id, device="cpu")
+    model, metadata = registry.get_sb3_model(model_id, device="cpu", game=ARCHERY)
     if not fits_step(metadata.decision_ticks, config.ticks_per_step):
         raise DecisionIntervalError(
             model_id, metadata.decision_ticks, config.ticks_per_step

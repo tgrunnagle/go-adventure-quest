@@ -14,8 +14,8 @@
 
 | Reference | Description |
 |-----------|-------------|
-| [model_registry.py](../../../bot2/src/bot/training/registry/model_registry.py) | `ModelRegistry` - Versioned model storage; `check_model_spaces()`, `check_checkpoint_spaces()`; `ModelNotFoundError`, `ModelFileMissingError`, `ModelAlreadyExistsError`, `LegacyModelError`, `ModelSpaceMismatchError` |
-| [model_metadata.py](../../../bot2/src/bot/training/registry/model_metadata.py) | `ModelMetadata`, `ModelFormat`, `Difficulty`, `RecipeVersion`, `NetworkArchitecture`, `TrainingMetrics`, `OpponentEvaluation`, `PlayCounts` |
+| [model_registry.py](../../../bot2/src/bot/training/registry/model_registry.py) | `ModelRegistry` - Versioned model storage; `check_model_spaces()`, `check_checkpoint_spaces()`; `ModelNotFoundError`, `ModelFileMissingError`, `ModelAlreadyExistsError`, `LegacyModelError`, `ModelSpaceMismatchError`, `ModelGameMismatchError`, `check_model_game()` |
+| [model_metadata.py](../../../bot2/src/bot/training/registry/model_metadata.py) | `ModelMetadata`, `ModelFormat`, `Difficulty`, `RecipeVersion`, `NetworkArchitecture`, `TrainingMetrics`, `OpponentEvaluation`, `PlayCounts`, `EnemyPlayCounts` |
 | [code_version.py](../../../bot2/src/bot/training/registry/code_version.py) | `checkout_commit()` - The commit of the checkout the process runs from |
 | [storage_backend.py](../../../bot2/src/bot/training/registry/storage_backend.py) | `StorageBackend`, `RegistryIndex` - File-based persistence and the index |
 
@@ -84,16 +84,26 @@ the index replaces the file whole.
   parses as native. Native entries still parse and list (`bot model list`, `show`, `compare`);
   loading one raises `LegacyModelError`, naming the model ID and saying it predates the SB3 format.
 
+**Games.** `ModelMetadata.game` is the game a model plays, `archery` or `quest`; metadata written before it
+existed is of the archery. `ModelMetadata.enemy_kinds` lists the kinds of enemies that a model of the
+[quest](quest-training.md) learned to play, and is `None` for the archery. One registry can hold models of
+both. A caller that needs one game passes it, and a model of the other is refused:
+`get_sb3_model(game=)` takes a model of any game by default, `FrozenPolicies(game=)` one of the archery.
+The refusal is a `ModelGameMismatchError` that names both. The opponent
+pool leaves out models of the quest. `bot model show` prints the game, and `bot model list` has a `Game`
+column when the registry holds a model of the quest.
+
 **Space checks on load.** A model plays only with the observation and controls it was trained with,
-so loading one compares its observation size and action dims with the current
-`GAME.observation_size` and `GAME.action_dims`. A model that differs, such as one
+so loading one compares its observation size and action dims with the current `observation_size` and
+`action_dims` of its game's adapter (`game_named()`). A model that differs, such as one
 trained with an earlier layout, is refused with a `ModelSpaceMismatchError` that names the model and
 gives the expected and found shapes; there is no conversion, so train a new one. `get_sb3_model()`
 checks the entry's metadata before it reads any weights, and the spaces of the model itself after,
 which covers the live bot and `bot model evaluate <id>`. `check_checkpoint_spaces(path)` reads the
 spaces stored in an SB3 archive, for `bot train resume` and for `bot model evaluate` on a checkpoint
-file. All of these compare through `check_model_spaces(name, observation_size, action_dims)`, which
-raises the error. Every path checks before any game is created or joined. Such models can still be
+file. An archive does not name its game: the check finds the game with these spaces, refuses another than
+the caller needs, and returns it. All of these compare through
+`check_model_spaces(name, observation_size, action_dims, game)`, which raises the error. Every path checks before any game is created or joined. Such models can still be
 registered, listed and compared.
 
 `get_latest_metadata()` and `get_best_metadata()` read only the index and the metadata files, no
@@ -104,7 +114,7 @@ Both formats share generation numbering, model IDs and `ModelAlreadyExistsError`
 
 `ModelMetadata.evaluations` is a list of `OpponentEvaluation` (opponent, how many of it played in
 each room as `num_opponents`, episodes, wins, losses, draws, win rate, Wilson interval, and the play
-counts as `play`); metadata written before it existed loads with an empty list, and an evaluation
+counts as `play`, which are `EnemyPlayCounts` for the quest); metadata written before it existed loads with an empty list, and an evaluation
 written before `play` existed loads with `None` there. One without `num_opponents` had one opponent.
 When the seats had different opponents, `opponent` lists them comma-separated, one per seat, as
 `bot model evaluate --opponent` takes them (`ppo_gen_001,ppo_gen_002`), and `num_opponents` is the

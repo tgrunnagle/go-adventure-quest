@@ -55,6 +55,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from bot.atomic_file import move_into_place, read_text, replace_text
+from bot.game import ARCHERY, check_config_game
 from bot.models import DEFAULT_TICKS_PER_STEP, MAX_TICKS_PER_STEP
 from bot.models.room_settings import ROOM_SETTING_FIELDS
 from bot.models.scenarios import ScenarioSpec
@@ -82,11 +83,13 @@ from bot.training.lineups.trainer import (
 from bot.training.recipe import changed_settings, recipe_fingerprint, recipe_settings
 from bot.training.registry import (
     Difficulty,
+    ModelGameMismatchError,
     ModelMetadata,
     ModelNotFoundError,
     ModelRegistry,
     RecipeVersion,
     StorageBackend,
+    check_model_game,
 )
 
 logger = logging.getLogger(__name__)
@@ -482,8 +485,9 @@ def load_pipeline_config(path: str | Path) -> PipelineConfig:
     except yaml.YAMLError as e:
         raise PipelineConfigError(f"{path}: not valid YAML: {e}") from e
     try:
+        check_config_game(values, "The champion pipeline")
         return PipelineConfig.model_validate(values or {})
-    except ValidationError as e:
+    except ValueError as e:
         raise PipelineConfigError(f"{path}: {e}") from e
 
 
@@ -754,7 +758,8 @@ class ChampionPipeline:
         the lineage's first champions, each with its champion number.
 
         Raises:
-            PipelineStateError: If a start model is not a shipped model, or decides
+            PipelineStateError: If a start model is not a shipped model, is not of the
+                archery, or decides
                 at another interval than the difficulty, or the lineage did not
                 begin with these start models
         """
@@ -769,11 +774,15 @@ class ChampionPipeline:
         shipped = ModelRegistry(self._shipped_models)
         for model_id in start_models:
             try:
-                ticks = shipped.get_metadata(model_id).decision_ticks
+                metadata = shipped.get_metadata(model_id)
+                check_model_game(f"model {model_id}", metadata.game, ARCHERY)
             except ModelNotFoundError:
                 raise PipelineStateError(
                     f"start_models: {model_id} is not in {self._shipped_models}"
                 ) from None
+            except ModelGameMismatchError as e:
+                raise PipelineStateError(f"start_models: {e}") from None
+            ticks = metadata.decision_ticks
             if ticks != self.difficulty.decision_ticks:
                 raise PipelineStateError(
                     f"start_models: {model_id} decides every {ticks} ticks, "

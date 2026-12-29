@@ -1,5 +1,5 @@
 """Tests for how an evaluation's opponents are labelled, and for a champion's
-fields."""
+fields and a model's game."""
 
 import json
 from pathlib import Path
@@ -9,12 +9,13 @@ from pydantic import ValidationError
 
 from bot.training.registry import ModelRegistry
 from bot.training.registry.model_metadata import (
+    EnemyPlayCounts,
     ModelMetadata,
     OpponentEvaluation,
     PlayCounts,
     seats_label,
 )
-from tests.unit.registry_models import add_sb3_model
+from tests.unit.registry_models import add_quest_model, add_sb3_model
 
 
 class TestSeatsLabel:
@@ -126,3 +127,50 @@ class TestModelMetadata:
             ModelMetadata.model_validate({**entry, "difficulty": "expert"})
         with pytest.raises(ValidationError, match="champion"):
             ModelMetadata.model_validate({**entry, "champion": -1})
+
+    def test_game(self, tmp_path: Path) -> None:
+        """AC3.4 of #22: metadata written before games were recorded is of the
+        archery; a model of the quest keeps its game and kinds."""
+        registry = ModelRegistry(tmp_path / "registry")
+        archery = add_sb3_model(registry)
+        quest = add_quest_model(registry, ("brute",))
+
+        file = tmp_path / "registry" / "models" / archery / "metadata.json"
+        entry = json.loads(file.read_text())
+        old = {k: v for k, v in entry.items() if k not in ("game", "enemy_kinds")}
+        assert len(old) == len(entry) - 2
+        file.write_text(json.dumps(old))
+        _, before = registry.get_sb3_model(archery, device="cpu")
+        assert (before.game, before.enemy_kinds) == ("archery", None)
+
+        _, loaded = registry.get_sb3_model(quest, device="cpu")
+        assert (loaded.game, loaded.enemy_kinds) == ("quest", ["brute"])
+        with pytest.raises(ValidationError, match="game"):
+            ModelMetadata.model_validate({**entry, "game": "chess"})
+
+    def test_an_evaluations_counts_are_of_its_game(self) -> None:
+        """An enemy's evaluation reads back with its damage, the archery's with its
+        arrows."""
+        counts = EnemyPlayCounts(
+            avg_reward=0.5, avg_kills=0.25, avg_deaths=1.0, avg_damage=42.0
+        )
+        evaluation = OpponentEvaluation(
+            opponent="scripted_hero",
+            num_opponents=2,
+            episodes=4,
+            wins=1,
+            losses=3,
+            draws=0,
+            win_rate=0.25,
+            win_rate_low=0.0,
+            win_rate_high=0.5,
+            play=counts,
+        )
+        read = OpponentEvaluation.model_validate_json(evaluation.model_dump_json())
+        assert read.play == counts
+        assert "42.0 damage" in counts.describe()
+        archery = evaluation.model_copy(
+            update={"play": PlayCounts.model_validate(PLAY)}
+        )
+        read = OpponentEvaluation.model_validate_json(archery.model_dump_json())
+        assert read.play == archery.play
