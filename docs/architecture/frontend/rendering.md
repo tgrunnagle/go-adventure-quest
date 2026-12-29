@@ -137,7 +137,8 @@ can shake, and hold still as one picture (see [Kill
 effects](effects.md#kill-effects-killeffectsjs)).
 
 1. Copy the cached backdrop and block layer, which covers the whole world
-2. Render all game objects, by `layer`
+2. Render all game objects, by `layer`, then in the quest the name and key of the item that the player can
+   pick up
 3. Render the animations
 4. Draw the player's HUD, in the quest - bottom-left
 5. Draw spectator list - top-left

@@ -2,7 +2,7 @@ import { Constants } from '../Constants.js';
 import { ART_SCALE, FRAMES, sprites } from '../Sprites.js';
 import { GameObjectWithPosition } from './GameObject.js';
 
-// What an archer of the quest shoots. It flies straight on until the server takes it away
+// What an archer or a hero with a bow shoots in the quest. It flies straight on until the server takes it away
 export class BoltGameObject extends GameObjectWithPosition {
     // Over every actor, so that none hides it
     get layer() {

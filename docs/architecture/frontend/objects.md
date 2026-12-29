@@ -17,7 +17,8 @@ GameObject                        # Server/client state separation
     ├── PlayerGameObject          # Archer + name + arrow icons + shot indicator
     ├── HeroGameObject, EnemyGameObject  # Actors of the quest: figure, weapon, health bar
     ├── CheckpointGameObject      # A fire of the quest
-    ├── BoltGameObject            # What an archer of the quest shoots
+    ├── BoltGameObject            # What archers and heroes with a bow shoot
+    ├── ItemGameObject            # A weapon of the quest on the ground
     ├── ArrowGameObject           # Grounded/flying arrow
     └── BlockGameObject           # Static polygon, drawn by BlockLayer
 ```
@@ -64,8 +65,9 @@ object of a type that is not in it is logged and skipped.
 | Class | File | Purpose |
 |-------|------|---------|
 | **PlayerGameObject** | [PlayerGameObject.js](../../../frontend/public/game_objects/PlayerGameObject.js) | Renders as an archer (`drawArcher()`, see [Player sprite](rendering.md#player-sprite-playerposejs)) tinted by `getPlayerColor()`, which turns the player ID into a hue at a fixed saturation and lightness, or with most of that colour gone while it is committed (see Dash and commitment below). Around and above it: the shot and catch cues (see [Shot cues](effects.md#shot-cues-playergameobjectjs) and [Catch cues and flash](effects.md#catch-cues-and-flash-playergameobjectjs)), the name, and an icon per arrow. Only the current player gets a marker above its name and a short dotted line from the bow at the exact aim. Death animation with blinking where the player died, for 3 s or until the player lives again: `setServerState()` ignores the velocity of a dead player, which a full update reports as falling. |
-| **HeroGameObject**, **EnemyGameObject** | [ActorGameObject.js](../../../frontend/public/game_objects/ActorGameObject.js) | An actor of [the quest](../backend/quest.md), seen from above: a figure that looks to one of four sides (`facingOf()`) and walks in two frames, with its weapon and a health bar. The weapon of a hero or a skeleton goes back in the wind-up (`sw`) and crosses the arc once the blow falls (`weaponAngle()`). It flashes when it is hit, and a dead one is not drawn. While it attacks it is drawn in the server's direction, also the player's own. A hero is tinted by its player's colour and has its name above; `drawHud()` shows its player its health, its kills and "You died" at the bottom left. The kinds of enemies are below. |
+| **HeroGameObject**, **EnemyGameObject** | [ActorGameObject.js](../../../frontend/public/game_objects/ActorGameObject.js) | An actor of [the quest](../backend/quest.md), seen from above: a figure that looks to one of four sides (`facingOf()`) and walks in two frames, with its weapon and a health bar. The weapon of a hero is the one of its `wpn` (see Weapons of heroes below). A sword or a club goes back in the wind-up (`sw`) and crosses the arc once the blow falls (`weaponAngle()` in Weapons.js). It flashes when it is hit, and a dead one is not drawn. While it attacks it is drawn in the server's direction, also the player's own. A hero is tinted by its player's colour and has its name above; `drawHud()` shows its player its health, its kills, the name of its weapon and "You died" at the bottom left. The kinds of enemies are below. |
 | **BoltGameObject** | [BoltGameObject.js](../../../frontend/public/game_objects/BoltGameObject.js) | A bolt, over every actor, turned to its `dir` with its tip at the front of the circle that hits. A plain circle until the quest sheet loads. |
+| **ItemGameObject** | [ItemGameObject.js](../../../frontend/public/game_objects/ItemGameObject.js) | An [item](../backend/items.md) on the ground, over its shadow. One that a hero holds (`own`) is not drawn. `GameStateManager` calls `drawPrompt()` of the one that the player would pick up (`itemInReach()` in Inventory.js), which writes its name and the key below it: E, or Y while the player aims with a controller. |
 | **CheckpointGameObject** | [CheckpointGameObject.js](../../../frontend/public/game_objects/CheckpointGameObject.js) | A fire. It burns for the player whose hero comes back there (`cp`), and is out for others. |
 | **ArrowGameObject** | [ArrowGameObject.js](../../../frontend/public/game_objects/ArrowGameObject.js) | Renders as a sprite with its tail at the position and its tip 20 px ahead, like the server's hitbox, turned to the last `dir` the server sent. A landed arrow's state has no `dir`, so it keeps that angle, and one first seen landed points straight down (`flightDir`, set in the constructor and kept by `setServerState()`). One seen landing **quivers**: `quiverAngle()` turns it by up to `ARROW_QUIVER_MAX_RAD` (8 degrees) around its tip, settling within `ARROW_QUIVER_TIME_SEC` (0.25 s). A state with `d` (destroyed) true is not drawn. Destroy animation shows an expanding 'X' for `ARROW_DESTROY_ANIMATION_TIME`. |
 | **BlockGameObject** | [BlockGameObject.js](../../../frontend/public/game_objects/BlockGameObject.js) | Static polygon from a points array. Keeps the base class's empty `render()`: `BlockLayer` tiles it, or calls `drawFlat()` for a flat green fill. No animations. |
@@ -80,7 +82,14 @@ shows its wind-up from the first moment:
 | `archer` | Bow | Points the bow where it will shoot and draws it, fully after `ACTOR_BOW_DRAW_SEC` (0.3 s) |
 | `brute` | Maul | Lowers its head (`bruteLow`) and holds the maul back, and stays so in the charge (`sw` is `strike`) |
 
-A new kind needs an entry there, a row in `generate-quest-art.js` and its frames in `Sprites.js`.
+**Weapons of heroes.** `WEAPONS` in [Weapons.js](../../../frontend/public/Weapons.js) has what the client
+knows of each weapon by its ID: the name, damage and attack set that the page shows, its sprite on the
+ground, its frame and angle in the hands in each part of an attack, and the sound of its attack. A unit test
+compares the first three with the server's `items.json`. An unknown weapon looks like a sword and is called
+by its ID. A hero's bow is fully drawn after `HERO_BOW_DRAW_SEC` (0.12 s), since its wind-up is shorter than
+the archer's.
+
+A new kind of enemy needs an entry in `ENEMY_LOOKS`, a row in `generate-quest-art.js` and its frames in `Sprites.js`.
 
 ## Dash and commitment ([PlayerGameObject.js](../../../frontend/public/game_objects/PlayerGameObject.js))
 

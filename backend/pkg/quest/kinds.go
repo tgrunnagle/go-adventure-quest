@@ -4,8 +4,8 @@ import (
 	"bytes"
 	_ "embed" // for kinds.json
 	"encoding/json"
+	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 )
@@ -34,7 +34,8 @@ type Kind struct {
 	RadiusPx  float64
 	// SpeedPxPerSec is how fast it walks
 	SpeedPxPerSec float64
-	Attack        Attack
+	// Attack is that of an enemy. A hero has the one of its Weapon
+	Attack Attack
 	// Respawn is how long it is dead
 	Respawn time.Duration
 }
@@ -124,6 +125,9 @@ func parseKinds(file []byte) (Kind, []Kind, error) {
 		return Kind{}, nil, fmt.Errorf("read the kinds: %w", err)
 	}
 
+	if data.Hero.Attack != (attackEntry{}) {
+		return Kind{}, nil, fmt.Errorf("kind %q: its attack is that of its weapon, in items.json", data.Hero.Kind)
+	}
 	hero, err := data.Hero.parse(ObjectTypeHero, FactionHeroes)
 	if err != nil {
 		return Kind{}, nil, err
@@ -135,6 +139,10 @@ func parseKinds(file []byte) (Kind, []Kind, error) {
 		if err != nil {
 			return Kind{}, nil, err
 		}
+		if err := entry.Attack.check(true); err != nil {
+			return Kind{}, nil, fmt.Errorf("kind %q: %w", entry.Kind, err)
+		}
+		enemy.Attack = entry.Attack.attack()
 		if ids[entry.Kind] {
 			return Kind{}, nil, fmt.Errorf("kind %q: there are two of it", entry.Kind)
 		}
@@ -148,82 +156,95 @@ func parseKinds(file []byte) (Kind, []Kind, error) {
 	return hero, enemies, nil
 }
 
-// parse returns the kind of an entry, or an error if its numbers do not fit its mechanic.
+// parse returns the kind of an entry, without its attack.
 func (e kindEntry) parse(objectType string, faction Faction) (Kind, error) {
 	if e.Kind == "" || e.Name == "" {
 		return Kind{}, fmt.Errorf("kind %q with the name %q: both must be given", e.Kind, e.Name)
 	}
-	a := e.Attack
-	if a.Mechanic != MechanicSweep && a.Mechanic != MechanicShot && a.Mechanic != MechanicCharge {
-		return Kind{}, fmt.Errorf("kind %q: unknown mechanic %q", e.Kind, a.Mechanic)
+	err := checkNumbers("kind", []number{
+		{"maxHealth", float64(e.MaxHealth), true}, {"radiusPx", e.RadiusPx, true},
+		{"speedPxPerSec", e.SpeedPxPerSec, true}, {"respawnMs", float64(e.RespawnMs), true},
+	})
+	if err != nil {
+		return Kind{}, fmt.Errorf("kind %q: %w", e.Kind, err)
 	}
-	if err := e.checkNumbers(); err != nil {
-		return Kind{}, err
-	}
-	kind := Kind{
+	return Kind{
 		ID: e.Kind, Name: e.Name, ObjectType: objectType, Faction: faction,
 		MaxHealth: e.MaxHealth, RadiusPx: e.RadiusPx, SpeedPxPerSec: e.SpeedPxPerSec, Respawn: millis(e.RespawnMs),
-		Attack: Attack{
-			Mechanic: a.Mechanic, Damage: a.Damage, Windup: millis(a.WindupMs), Recovery: millis(a.RecoveryMs),
-			ReachPx: a.ReachPx, HalfArcRad: a.HalfArcRad,
-			BoltRadiusPx: a.BoltRadiusPx, BoltSpeedPxPerSec: a.BoltSpeedPxPerSec, BoltRangePx: a.BoltRangePx,
-			ChargeSpeedPxPerSec: a.ChargeSpeedPxPerSec, ChargeTime: millis(a.ChargeMs),
-			StartPx: a.StartPx, KeepAwayPx: a.KeepAwayPx,
-		},
-	}
-	// Else it would attack from where it cannot hit
-	if a.Mechanic == MechanicShot && a.StartPx > a.BoltRangePx {
-		return Kind{}, fmt.Errorf("kind %q: startPx must not be more than boltRangePx", e.Kind)
-	}
-	if chargePx := kind.Attack.ChargePx(); a.Mechanic == MechanicCharge && a.StartPx > chargePx {
-		return Kind{}, fmt.Errorf("kind %q: startPx must not be more than the %v px of the charge", e.Kind, chargePx)
-	}
-	return kind, nil
+	}, nil
 }
 
-// checkNumbers returns an error if an entry lacks a number or has one that its mechanic does not use.
-func (e kindEntry) checkNumbers() error {
-	a := e.Attack
-	type number struct {
-		name  string
-		value float64
-		// of are the mechanics that need the number, or none if all do
-		of []Mechanic
+// attack returns the attack of an entry.
+func (e attackEntry) attack() Attack {
+	return Attack{
+		Mechanic: e.Mechanic, Damage: e.Damage, Windup: millis(e.WindupMs), Recovery: millis(e.RecoveryMs),
+		ReachPx: e.ReachPx, HalfArcRad: e.HalfArcRad,
+		BoltRadiusPx: e.BoltRadiusPx, BoltSpeedPxPerSec: e.BoltSpeedPxPerSec, BoltRangePx: e.BoltRangePx,
+		ChargeSpeedPxPerSec: e.ChargeSpeedPxPerSec, ChargeTime: millis(e.ChargeMs),
+		StartPx: e.StartPx, KeepAwayPx: e.KeepAwayPx,
+	}
+}
+
+// check returns an error if the numbers of an entry do not fit its mechanic, or who attacks. That of an
+// enemy has its damage and how the script uses it. One of an attack set has neither: the weapon has the
+// damage.
+func (e attackEntry) check(ofEnemy bool) error {
+	isSweep, isShot, isCharge := e.Mechanic == MechanicSweep, e.Mechanic == MechanicShot, e.Mechanic == MechanicCharge
+	if !isSweep && !isShot && !isCharge {
+		return fmt.Errorf("unknown mechanic %q", e.Mechanic)
 	}
 	numbers := []number{
-		{"maxHealth", float64(e.MaxHealth), nil}, {"radiusPx", e.RadiusPx, nil}, {"speedPxPerSec", e.SpeedPxPerSec, nil},
-		{"respawnMs", float64(e.RespawnMs), nil}, {"damage", float64(a.Damage), nil},
-		{"windupMs", float64(a.WindupMs), nil}, {"recoveryMs", float64(a.RecoveryMs), nil},
-		{"reachPx", a.ReachPx, []Mechanic{MechanicSweep}}, {"halfArcRad", a.HalfArcRad, []Mechanic{MechanicSweep}},
-		{"boltRadiusPx", a.BoltRadiusPx, []Mechanic{MechanicShot}},
-		{"boltSpeedPxPerSec", a.BoltSpeedPxPerSec, []Mechanic{MechanicShot}},
-		{"boltRangePx", a.BoltRangePx, []Mechanic{MechanicShot}},
-		{"chargeSpeedPxPerSec", a.ChargeSpeedPxPerSec, []Mechanic{MechanicCharge}},
-		{"chargeMs", float64(a.ChargeMs), []Mechanic{MechanicCharge}},
-		{"startPx", a.StartPx, []Mechanic{MechanicShot, MechanicCharge}},
+		{"damage", float64(e.Damage), ofEnemy},
+		{"windupMs", float64(e.WindupMs), true}, {"recoveryMs", float64(e.RecoveryMs), true},
+		{"reachPx", e.ReachPx, isSweep}, {"halfArcRad", e.HalfArcRad, isSweep},
+		{"boltRadiusPx", e.BoltRadiusPx, isShot}, {"boltSpeedPxPerSec", e.BoltSpeedPxPerSec, isShot},
+		{"boltRangePx", e.BoltRangePx, isShot},
+		{"chargeSpeedPxPerSec", e.ChargeSpeedPxPerSec, isCharge}, {"chargeMs", float64(e.ChargeMs), isCharge},
+		{"startPx", e.StartPx, ofEnemy && !isSweep},
 	}
+	// Only the shot or charge of an enemy may have keepAwayPx, and it may leave it out
+	if !ofEnemy || isSweep {
+		numbers = append(numbers, number{"keepAwayPx", e.KeepAwayPx, false})
+	}
+	if err := checkNumbers(string(e.Mechanic), numbers); err != nil {
+		return err
+	}
+	if e.KeepAwayPx < 0 || e.KeepAwayPx > e.StartPx {
+		return errors.New("keepAwayPx must be from 0 to startPx")
+	}
+	// Else it would attack from where it cannot hit
+	if isShot && e.StartPx > e.BoltRangePx {
+		return errors.New("startPx must not be more than boltRangePx")
+	}
+	if chargePx := e.attack().ChargePx(); isCharge && e.StartPx > chargePx {
+		return fmt.Errorf("startPx must not be more than the %v px of the charge", chargePx)
+	}
+	return nil
+}
+
+// number is a number of an entry, and whether the entry needs it or must not have it.
+type number struct {
+	name   string
+	value  float64
+	needed bool
+}
+
+// checkNumbers returns an error if an entry of what lacks a number or has one that it does not use.
+func checkNumbers(what string, numbers []number) error {
 	var missing, unused []string
 	for _, n := range numbers {
-		isUsed := n.of == nil || slices.Contains(n.of, a.Mechanic)
-		if isUsed && n.value <= 0 {
+		if n.needed && n.value <= 0 {
 			missing = append(missing, n.name)
 		}
-		if !isUsed && n.value != 0 {
+		if !n.needed && n.value != 0 {
 			unused = append(unused, n.name)
 		}
 	}
-	// keepAwayPx is not in the table: a shot or a charge may leave it out, and a sweep must
-	if a.Mechanic == MechanicSweep && a.KeepAwayPx != 0 {
-		unused = append(unused, "keepAwayPx")
-	}
 	if len(missing) > 0 {
-		return fmt.Errorf("kind %q: %s must be given and more than 0", e.Kind, strings.Join(missing, ", "))
+		return fmt.Errorf("%s must be given and more than 0", strings.Join(missing, ", "))
 	}
 	if len(unused) > 0 {
-		return fmt.Errorf("kind %q: a %s does not use %s", e.Kind, a.Mechanic, strings.Join(unused, ", "))
-	}
-	if a.KeepAwayPx < 0 || a.KeepAwayPx > a.StartPx {
-		return fmt.Errorf("kind %q: keepAwayPx must be from 0 to startPx", e.Kind)
+		return fmt.Errorf("a %s does not use %s here", what, strings.Join(unused, ", "))
 	}
 	return nil
 }

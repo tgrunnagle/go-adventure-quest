@@ -1,0 +1,145 @@
+package quest
+
+import (
+	"bytes"
+	_ "embed" // for items.json
+	"encoding/json"
+	"errors"
+	"fmt"
+	stdmaps "maps" // maps are those of the game
+	"slices"
+)
+
+// slotPrimary is the slot of an attack set whose attack the press of an attack starts. Every set has it.
+const slotPrimary = "primary"
+
+// Weapon is what the items of a kind of weapon have in common.
+type Weapon struct {
+	// ID names the weapon in the states of heroes and items, and Name is for people
+	ID, Name string
+	// Cell is the character of a map's layout where such a weapon lies, or 0 for the default weapon
+	Cell byte
+	// AttackSet names the attacks that the weapon gives
+	AttackSet string
+	// Primary is the attack of that set in slotPrimary, with the damage of the weapon
+	Primary Attack
+}
+
+//go:embed items.json
+var itemsFile []byte
+
+// defaultWeapon is what a hero has that has equipped no item, and itemWeapons are the weapons that lie on
+// maps, in the order of the file.
+var defaultWeapon, itemWeapons = mustParseItems(itemsFile)
+
+func mustParseItems(file []byte) (*Weapon, []*Weapon) {
+	byDefault, others, err := parseItems(file, enemyKinds)
+	if err != nil {
+		panic(err) // The file is part of the build, and TestItems_DataFile reads it
+	}
+	return byDefault, others
+}
+
+// weaponEntry is a weapon in the data file.
+type weaponEntry struct {
+	Weapon    string `json:"weapon"`
+	Name      string `json:"name"`
+	Cell      string `json:"cell"`
+	Damage    int    `json:"damage"`
+	AttackSet string `json:"attackSet"`
+}
+
+// parseItems reads a data file with the attack sets and the weapons, whose cells must not be those of
+// enemies. It returns the default weapon and the others. An error names the entry it is about.
+func parseItems(file []byte, enemies []Kind) (*Weapon, []*Weapon, error) {
+	var data struct {
+		// AttackSets has the attacks of each set by their slots
+		AttackSets    map[string]map[string]attackEntry `json:"attackSets"`
+		DefaultWeapon string                            `json:"defaultWeapon"`
+		Weapons       []weaponEntry                     `json:"weapons"`
+	}
+	decoder := json.NewDecoder(bytes.NewReader(file))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&data); err != nil {
+		return nil, nil, fmt.Errorf("read the items: %w", err)
+	}
+
+	if !slices.ContainsFunc(data.Weapons, func(entry weaponEntry) bool { return entry.Weapon == data.DefaultWeapon }) {
+		return nil, nil, fmt.Errorf("defaultWeapon %q is not a weapon", data.DefaultWeapon)
+	}
+	primaries := make(map[string]Attack)
+	for _, name := range slices.Sorted(stdmaps.Keys(data.AttackSets)) {
+		primary, err := parseAttackSet(data.AttackSets[name])
+		if err != nil {
+			return nil, nil, fmt.Errorf("attack set %q: %w", name, err)
+		}
+		primaries[name] = primary
+	}
+
+	cells := map[string]bool{"B": true, ".": true, string(cellCheckpoint): true}
+	for _, enemy := range enemies {
+		cells[string(enemy.Cell)] = true
+	}
+	var byDefault *Weapon
+	var others []*Weapon
+	ids := make(map[string]bool)
+	for _, entry := range data.Weapons {
+		isDefault := entry.Weapon == data.DefaultWeapon
+		weapon, err := entry.parse(primaries, isDefault)
+		if err != nil {
+			return nil, nil, fmt.Errorf("weapon %q: %w", entry.Weapon, err)
+		}
+		if ids[entry.Weapon] {
+			return nil, nil, fmt.Errorf("weapon %q: there are two of it", entry.Weapon)
+		}
+		ids[entry.Weapon] = true
+		if isDefault {
+			byDefault = weapon
+			continue
+		}
+		if cells[entry.Cell] {
+			return nil, nil, fmt.Errorf("weapon %q: cell %q means something else", entry.Weapon, entry.Cell)
+		}
+		cells[entry.Cell] = true
+		others = append(others, weapon)
+	}
+	return byDefault, others, nil
+}
+
+// parseAttackSet checks every attack of a set, and returns the one that weapons use now.
+func parseAttackSet(slots map[string]attackEntry) (Attack, error) {
+	if _, exists := slots[slotPrimary]; !exists {
+		return Attack{}, fmt.Errorf("it has no attack %q", slotPrimary)
+	}
+	for _, slot := range slices.Sorted(stdmaps.Keys(slots)) {
+		if err := slots[slot].check(false); err != nil {
+			return Attack{}, fmt.Errorf("attack %q: %w", slot, err)
+		}
+	}
+	return slots[slotPrimary].attack(), nil
+}
+
+// parse returns the weapon of an entry, whose attack is that of its set in primaries.
+func (e weaponEntry) parse(primaries map[string]Attack, isDefault bool) (*Weapon, error) {
+	if e.Weapon == "" || e.Name == "" {
+		return nil, fmt.Errorf("weapon and name (%q) must be given", e.Name)
+	}
+	if e.Damage <= 0 {
+		return nil, errors.New("damage must be given and more than 0")
+	}
+	primary, exists := primaries[e.AttackSet]
+	if !exists {
+		return nil, fmt.Errorf("there is no attack set %q", e.AttackSet)
+	}
+	weapon := &Weapon{ID: e.Weapon, Name: e.Name, AttackSet: e.AttackSet, Primary: primary}
+	weapon.Primary.Damage = e.Damage
+	switch {
+	case isDefault && e.Cell != "":
+		return nil, errors.New("the default weapon is no item, so it has no cell")
+	case !isDefault && len(e.Cell) != 1:
+		return nil, fmt.Errorf("cell %q must be one character", e.Cell)
+	case !isDefault:
+		weapon.Cell = e.Cell[0]
+	}
+	return weapon, nil
+}

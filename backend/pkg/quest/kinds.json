@@ -1,8 +1,7 @@
 {
   "hero": {
     "kind": "hero", "name": "Hero",
-    "maxHealth": 100, "radiusPx": 14, "speedPxPerSec": 170, "respawnMs": 3000,
-    "attack": {"mechanic": "sweep", "damage": 25, "windupMs": 140, "recoveryMs": 260, "reachPx": 34, "halfArcRad": 1.05}
+    "maxHealth": 100, "radiusPx": 14, "speedPxPerSec": 170, "respawnMs": 3000
   },
   "enemies": [
     {

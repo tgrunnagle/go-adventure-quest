@@ -163,13 +163,17 @@ See [bot2/README.md](bot2/README.md) to install it and train bots, and
 - Skeletons swing at who is in front of them, archers shoot from a distance, and brutes charge in a straight line
 - An attack takes a moment to begin, and then goes where the enemy looked. Step aside while it raises its club, draws its bow or lowers its head
 - The Vale is a large map to explore. The Arena is one screen with one enemy of each kind
-- Touch a fire, and you come back there 3 seconds after you die
+- You begin with a sword. Longswords, which hit harder, and bows, which shoot, lie on the maps: pick them up, and equip one at a time. Drop a weapon to give it to another player
+- Touch a fire, and you come back there 3 seconds after you die, with all your weapons
 
 | Action | Keyboard and mouse | Xbox controller |
 |---|---|---|
 | Walk | W, A, S and D | Left stick or D-pad |
 | Aim | Mouse | Right stick |
 | Strike | Left click or Space | RT, LB or X |
+| Pick up a weapon | E | Y |
+| Next weapon | Q | RB |
+| Inventory, to equip or drop a weapon | I | |
 | Mute | M | |
 
 ### The archery (all other maps)

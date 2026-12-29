@@ -36,8 +36,8 @@ const CONTROLS = [
     { name: 'RT', held: { buttons: { 7: 1 } }, messages: [padDraw, shoot] },
     { name: 'LT', held: { buttons: { 6: 1 } }, messages: [padCatchOrCancel] },
     { name: 'B', held: { buttons: { 1: 1 } }, messages: [padCatchOrCancel] },
-    { name: 'Y, which does nothing', held: { buttons: { 3: 1 } }, messages: [] },
-    { name: 'RB, which does nothing', held: { buttons: { 5: 1 } }, messages: [] },
+    { name: 'Y, which does nothing in the archery', held: { buttons: { 3: 1 } }, messages: [] },
+    { name: 'RB, which does nothing in the archery', held: { buttons: { 5: 1 } }, messages: [] },
     { name: 'View, which does nothing', held: { buttons: { 8: 1 } }, messages: [] },
     { name: 'Menu, which does nothing', held: { buttons: { 9: 1 } }, messages: [] },
 ];

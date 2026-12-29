@@ -1,0 +1,19 @@
+{
+  "attackSets": {
+    "melee": {
+      "primary": {"mechanic": "sweep", "windupMs": 140, "recoveryMs": 260, "reachPx": 34, "halfArcRad": 1.05}
+    },
+    "ranged": {
+      "primary": {
+        "mechanic": "shot", "windupMs": 250, "recoveryMs": 350,
+        "boltRadiusPx": 5, "boltSpeedPxPerSec": 420, "boltRangePx": 360
+      }
+    }
+  },
+  "defaultWeapon": "sword",
+  "weapons": [
+    {"weapon": "sword", "name": "Sword", "damage": 25, "attackSet": "melee"},
+    {"weapon": "longsword", "name": "Longsword", "cell": "L", "damage": 35, "attackSet": "melee"},
+    {"weapon": "bow", "name": "Bow", "cell": "W", "damage": 15, "attackSet": "ranged"}
+  ]
+}

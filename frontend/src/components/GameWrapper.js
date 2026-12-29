@@ -1,4 +1,5 @@
 import React, { useRef, useEffect, useState } from 'react';
+import InventoryWindow from './InventoryWindow';
 
 const GameWrapper = ({
   roomId,
@@ -22,6 +23,10 @@ const GameWrapper = ({
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState(null);
   const [muted, setMuted] = useState(() => Boolean(window.gameInstance?.isMuted()));
+
+  // What the player's hero has, or null without one and in a game without items (see GameModule.js)
+  const [inventory, setInventory] = useState(null);
+  const [inventoryOpen, setInventoryOpen] = useState(false);
 
   // Initialize the game
   useEffect(() => {
@@ -64,6 +69,8 @@ const GameWrapper = ({
         onSettingsChange: (settings) => {
           setSettings && setSettings(settings);
         },
+        onInventoryChange: setInventory,
+        onInventoryOpenChange: setInventoryOpen,
         onMutedChange: (isMuted) => {
           setMuted(isMuted);
         },
@@ -119,6 +126,11 @@ const GameWrapper = ({
     window.gameInstance?.switchRole();
   };
 
+  const handleToggleInventory = (event) => {
+    event.currentTarget.blur();
+    window.gameInstance?.toggleInventory();
+  };
+
   return (
     <div className="game-wrapper">
       {error && (
@@ -139,10 +151,24 @@ const GameWrapper = ({
         style={{ '--canvas-aspect': canvasSizeX / canvasSizeY }}
       />
 
+      {inventory && inventoryOpen && (
+        <InventoryWindow
+          inventory={inventory}
+          onEquip={(id) => window.gameInstance?.equip(id)}
+          onDrop={(id) => window.gameInstance?.dropItem(id)}
+          onClose={() => window.gameInstance?.toggleInventory()}
+        />
+      )}
+
       <div className="game-controls">
         <button onClick={() => window.gameInstance?.toggleMuted()} className="mute-button">
           {muted ? 'Unmute (M)' : 'Mute (M)'}
         </button>
+        {inventory && (
+          <button onClick={handleToggleInventory} className="inventory-button">
+            Inventory (I)
+          </button>
+        )}
         {canSwitchRole && (
           <button onClick={handleSwitchRole} className="role-button">
             {isSpectator ? 'Play' : 'Spectate'}

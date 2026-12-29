@@ -35,6 +35,8 @@ starts loading the sprite sheets (`sprites.load()`).
 - `isSpectator` - Whether this person spectates: the newest full update holds no player of its own.
   Null before the first one
 - `settings` - The room's settings from the newest full update, null without any (a training room)
+- `inventory`, `inventoryOpen` - What the player's hero has to fight with, and whether its
+  [window](react-app.md#inventory-window) is open
 
 **Key methods:**
 
@@ -56,7 +58,7 @@ starts loading the sprite sheets (`sprites.load()`).
   field of the page, such as the room's name in the window of settings, where they are typed (a
   space too) and not sent. Before that, M mutes or unmutes (see
   [Sounds](effects.md#sounds-soundsjs)), without a modifier or a repeat and unless it goes to a
-  field
+  field. The same holds for the keys of items (see Items below)
 - `pressKey/releaseKey` - Press or release a key for one device. The server holds one state per key,
   so a key is sent as pressed by the first device that holds it, and as released once none does
 - `handleBlur` - When the window loses focus, releases every key of the keyboard and loses the pad
@@ -79,6 +81,22 @@ starts loading the sprite sheets (`sprites.load()`).
 - `updatePad`, `sendPadChanges`, `losePad` - Controller input (see Controller below)
 - `sendDirection` - Current player's aim -> `ClientState` WebSocket message, called each frame and
   before each Space press (see Aim below)
+
+**Items.** In a game with items (`hasItems` in Games.js, so the quest) a living hero acts with them through
+these, which send the message [`Action`](../backend/items.md#actions):
+
+| Method | By | Sends |
+|---|---|---|
+| `pickUp()` | E, Y of the controller | `{type: "pickup"}` |
+| `nextWeapon()` | Q, RB | `{type: "equip", target}` for the weapon after the current one |
+| `equip(id)`, `dropItem(id)` | The buttons of the window | `{type: "equip"/"drop", target: id}` |
+
+`toggleInventory()`, on I, opens and closes the window, and sends nothing. The keys do nothing for a
+spectator, in a text field, or with a modifier. `weaponsOf()` in
+[Inventory.js](../../../frontend/public/Inventory.js) has the order of the weapons: the sword, then the held
+items by their weapon and their ID, and after the last one the sword again. The server equips only after an
+attack, so `nextWeapon()` goes on from the weapon asked for last (`wantedWeapon`) for `WEAPON_WANTED_MS`
+(1 s) after that: two presses in an attack go two further. Any other action with items ends that.
 
 **Controller** ([Gamepad.js](../../../frontend/public/Gamepad.js)). The client sends the same
 messages for a controller as for the keyboard and the mouse, so the server does not know of it.
@@ -295,4 +313,6 @@ Game timing and rendering constants:
 - Training overlay settings (`TRAINING_TEXT_*`)
 - Overlay margin and name length (`OVERLAY_MARGIN_PX`, `OVERLAY_NAME_LENGTH`)
 - Kill feed settings (`KILL_FEED_*`, `DOUBLE_KILL_MS`)
+- Items: `PICKUP_PX = 40`, mirroring the server's `PickupPx`, the look of an item and its text (`ITEM_*`),
+  and `WEAPON_WANTED_MS`
 - Plain reticle settings (`RETICLE_*`): size, line and outline widths, colours

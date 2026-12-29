@@ -6,7 +6,7 @@
 > **Code**: [`backend/pkg/quest/`](../../../backend/pkg/quest/)
 >
 > **Related**: [The seam between the engine and the game](ruleset.md), [Physics](physics.md),
-> [Maps](maps.md), [WebSocket protocol](websocket.md), [Game objects of the
+> [Items](items.md), [Maps](maps.md), [WebSocket protocol](websocket.md), [Game objects of the
 > client](../frontend/objects.md), [Training step API](training-step.md)
 
 ## Overview
@@ -15,15 +15,17 @@ Heroes, seen from above, explore a map and fight its enemies together. A room pl
 created on one of its [maps](maps.md#maps): `vale`, larger than the screen, with 7 skeletons, 4 archers
 and 4 brutes, or `arena`, one screen with one enemy of each kind. `main.go` adds the game beside the
 archery with `server.WithGame()`. The Bot Service's bots cannot play it (`BotPlayers()` is false).
+What a hero fights with, and picks up on the map, is in [Items of the quest](items.md).
 
 | File | Has |
 |------|-----|
 | [quest.go](../../../backend/pkg/quest/quest.go) | The `Game`, its maps, the actions (`ParseAction()`) |
-| [kinds.json](../../../backend/pkg/quest/kinds.json) | The numbers of the hero and of each kind of enemy |
+| [kinds.json](../../../backend/pkg/quest/kinds.json) | The numbers of the hero and of each kind of enemy, with the attack of an enemy |
 | [kinds.go](../../../backend/pkg/quest/kinds.go) | `Kind`, `Attack`, the attack mechanics; reads and checks the numbers |
 | [constants.go](../../../backend/pkg/quest/constants.go) | State keys, events, how far an enemy sees |
 | [actor.go](../../../backend/pkg/quest/actor.go) | `Actor`: a hero or an enemy, its inputs and its attack; `Checkpoint` |
 | [bolt.go](../../../backend/pkg/quest/bolt.go) | `Bolt`: what a shot sends |
+| [weapons.go, item.go, items.json](items.md) | The weapons of heroes, with their attacks, and the items |
 | [brain.go](../../../backend/pkg/quest/brain.go) | The script of an enemy, and when it follows inputs instead |
 | [rules.go](../../../backend/pkg/quest/rules.go) | The `Ruleset`: the tick, blows, death, reset, the area a player sees |
 
@@ -34,11 +36,12 @@ time on the room's sim clock since the tick before:
 
 1. The dead whose time has come return to life.
 2. Every other actor chooses where it goes (a hero by its held keys, an enemy by its script or
-   its [inputs](#controlled-enemies)), takes its attack further and walks, or charges.
+   its [inputs](#controlled-enemies)), takes its attack further and walks, or charges. A hero that
+   does not attack does what it wants with an [item](items.md#actions) before its next attack begins.
 3. The bolts fly.
 4. The blows that are due fall, all at once, so two actors can kill each other.
 5. Those without health die, and the kills are counted.
-6. Each actor whose state changed and each bolt goes into the update.
+6. Each actor and item whose state changed and each bolt goes into the update.
 
 Actors are looked up in a [grid](physics.md) of 100 px cells, so the cost of a tick grows with the
 number of enemies and not with its square: about 1 µs per enemy.
@@ -55,14 +58,15 @@ the binary:
 | Health | 100 | 150 | 75 | 300 |
 | Radius | 14 px | 14 px | 14 px | 22 px |
 | Speed | 170 px/s | 95 px/s | 110 px/s | 70 px/s |
-| [Mechanic](#attack-mechanics) | sweep | sweep | shot | charge |
-| Damage | 25 | 20 | 15 | 35 |
-| Wind-up, recovery | 140 ms, 260 ms | 450 ms, 650 ms | 600 ms, 900 ms | 800 ms, 1200 ms |
+| [Mechanic](#attack-mechanics) | by its [weapon](items.md#weapons-and-attack-sets) | sweep | shot | charge |
+| Damage | by its weapon | 20 | 15 | 35 |
+| Wind-up, recovery | by its weapon | 450 ms, 650 ms | 600 ms, 900 ms | 800 ms, 1200 ms |
 | Dead for | 3 s | 45 s | 45 s | 45 s |
 
 `parseKinds()` refuses a kind that lacks a number its mechanic needs or has one of another mechanic, that
 attacks from further away than its bolt or charge goes, or that has an unknown mechanic or a cell that
-means something else. The error names the kind. **A new kind of enemy** with one of the
+means something else. It refuses an attack for the hero, whose attack is that of its weapon. The error
+names the kind. **A new kind of enemy** with one of the
 mechanics needs an entry there, its cell in a layout and a [look in the
 client](../frontend/objects.md#individual-game-objects), but no rule.
 
@@ -70,7 +74,7 @@ client](../frontend/objects.md#individual-game-objects), but no rule.
   opposite keys the one pressed last counts. There is no gravity and the map does not wrap.
   `movement.Solids.Slide()` stops an actor at a wall and lets it slide along. Heroes walk through
   everybody; enemies push each other apart.
-- **Attack.** Space strikes where the hero looks, a left click where it points. The blow falls after
+- **Attack.** Space attacks where the hero looks, a left click where it points. The blow falls after
   the wind-up, in the direction that the actor had when the wind-up began. The actor stands still and
   cannot turn from the wind-up to the end of the recovery, so a blow can be dodged; only a charge moves
   it in between. A press during an attack counts for 250 ms (`attackBuffer`).
@@ -86,16 +90,17 @@ client](../frontend/objects.md#individual-game-objects), but no rule.
 The `Mechanic` of an attack is how its blow reaches others. None harms the attacker's own faction.
 
 - **Sweep** (`sweep()`): hits everyone in its arc and reach that no wall hides, at once. The skeleton
-  reaches 28 px from its edge and the hero 34 px.
+  reaches 28 px from its edge, and a hero with a sword 34 px.
 - **Shot** (`loose()`): sends a bolt from the middle of the attacker.
 - **Charge** (`charge()`, `trample()`): the attacker moves straight on, for the brute at 450 px/s for
   500 ms, so 225 px. It goes through everybody, is not pushed aside, does not slide along walls, and
   hits everyone in its way once. The first wall ends it, and the recovery begins.
 
 **Bolt.** A `Bolt` is an object of the room. The archer's has a radius of 5 px and flies at 320 px/s for
-400 px. It hits the first actor of the other faction that it touches and ends there, at a wall or at its
-range (`fly()`). It passes through its own faction and the dead, and goes on when its shooter dies, who
-still gets the hit. Its ID is `bolt-<n>`, counted from the last reset.
+400 px, and that of a [bow](items.md#weapons-and-attack-sets) at 420 px/s for 360 px. It hits the first actor of the other faction that it touches and ends there, at a wall or at its
+range (`fly()`). It passes through its own faction and the dead. It keeps the attack that it was shot
+with, whether its shooter changes its weapon, dies or leaves, and a shooter that is still in the room gets
+the hit and the kill. Its ID is `bolt-<n>`, counted from the last reset.
 
 What a charge or a bolt touches at its start but moves away from is not in its way (`touchesAt()`).
 
@@ -106,7 +111,8 @@ enemies](#controlled-enemies)). In an attack it only notes whether the enemy sti
 Otherwise:
 
 - It picks the nearest living hero within 260 px (`SightPx`) that no wall hides, and that is within
-  520 px of its own home (`LeashPx`). One that is struck from out of sight turns on who did it.
+  520 px of its own home (`LeashPx`). One that has no target and is hit turns on who did it,
+  and goes to where the blow or the bolt came from, if whoever did it lives and is still in the room.
 - It walks to the hero and attacks when that can hit (`canHit()`): a skeleton when the hero is 12 px
   inside its reach, an archer from 220 px and a brute from 200 px (`startPx`). An archer and a brute
   also need a free way to the hero (`isWayFree()`): an archer one that is 4% wider than its bolt
@@ -164,9 +170,11 @@ type `hero` or `enemy`) has:
 | `sw` | The part of its attack: `windup`, `strike` (only in a charge), `recovery`, or empty |
 | `kills` | Heroes only: the enemies it has helped to kill since the reset |
 | `cp` | Heroes only: the ID of its checkpoint, empty for the start |
+| `wpn`, `eq` | Heroes only: its weapon, and the ID of the item that it is ([items](items.md#items)) |
 
-A `bolt` has `id`, `x`, `y`, `dx`, `dy`, `dir` and `rad`. A `checkpoint` has `id`, `x` and `y`. IDs of checkpoints and enemies name their cell on the map, such
-as `enemy-30-9`.
+A `bolt` has `id`, `x`, `y`, `dx`, `dy`, `dir`, `rad` and the `fac` of its shooter. A `checkpoint` has `id`,
+`x` and `y`, and an `item` has [its own keys](items.md#items). IDs of checkpoints, enemies and items name
+their cell on the map, such as `enemy-30-9`.
 
 | Event | Data |
 |-------|------|
