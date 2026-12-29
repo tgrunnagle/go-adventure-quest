@@ -24,7 +24,8 @@ const (
 	StateKind = "kind"
 	// StateSwing is where the actor is in its attack: "", SwingWindup, SwingStrike or SwingRecovery
 	StateSwing = "sw"
-	// StateEngaged is whether an enemy has a target, so that it follows inputs if it gets any
+	// StateEngaged is whether an enemy has a target, so that it follows inputs if it gets any and
+	// is not script-only
 	StateEngaged = "eng"
 	// StateControlled is whether inputs move an enemy now: it gets some and has a target
 	StateControlled = "ctl"
@@ -92,8 +93,8 @@ const (
 	SightPx = 260.0
 	// LeashPx is how far from its home an enemy follows a hero
 	LeashPx = 520.0
-	// controlFor is how long an input controls an enemy, and forgetAfter how long a controlled enemy
-	// keeps a target that it does not see
+	// controlFor is how long an input controls an enemy, and forgetAfter how long a controlled or a
+	// script-only enemy keeps a target that it does not see
 	controlFor  = 500 * time.Millisecond
 	forgetAfter = 3 * time.Second
 	// CheckpointTouchPx is how near to a checkpoint a hero has to be to touch it

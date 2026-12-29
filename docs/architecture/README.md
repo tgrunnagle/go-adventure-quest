@@ -21,7 +21,8 @@ environment over HTTP, in one training step request. A room has a game master wh
 settings and bots, and can be a training room that runs faster than real time or a stepped room that
 advances only when the trainer steps it. A server runs two games, and a room's map says which one it
 plays: the archery, and the quest, a top-down co-op game on a map larger than the
-screen or in a one-screen arena.
+screen or on a one-screen map. Most of its enemies follow a simple script or a model; a script-only enemy
+follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `paths.go`).
 
 - [Backend overview and directory tree](backend/overview.md): summary, tech stack, source tree,
   extension points
@@ -32,7 +33,8 @@ screen or in a one-screen arena.
 - [Settings and the game master](backend/game-master.md)
 - [Game objects: the player](backend/game-objects.md): moves, dash, wall jump, stomp,
   shooting, catching, harm, state keys
-- [The quest](backend/quest.md): the top-down co-op game: heroes, enemies, attacks, bolts, checkpoints
+- [The quest](backend/quest.md): the top-down co-op game: heroes, enemies, attacks, bolts, checkpoints,
+  and the scripts of the enemies, one of which finds its way around walls
 - [Items of the quest](backend/items.md): weapons and attack sets, items on the ground and held, picking
   up, equipping and dropping
 - [Control of enemies in live games](backend/enemy-control.md): the Bot Service's enemy controller, its token
@@ -108,6 +110,7 @@ module's `initGame()`.
 | Change player movement, shooting or catching | [backend/game-objects.md](backend/game-objects.md), [backend/arrows.md](backend/arrows.md), [backend/physics.md](backend/physics.md) | `backend/pkg/game/player_game_object.go` |
 | Change the quest: heroes, enemies, attacks, checkpoints | [backend/quest.md](backend/quest.md) | `backend/pkg/quest/rules.go`, `actor.go`, `bolt.go`, `brain.go` |
 | Change the numbers of the quest, or add a kind of enemy | [backend/quest.md](backend/quest.md#actors) | `backend/pkg/quest/kinds.json`, `kinds.go`, and its copy `bot2/src/bot/game/quest/kinds.json` |
+| Change how the marauder fights, or how a script-only enemy finds its way | [backend/quest.md](backend/quest.md#script-only-enemies) | `backend/pkg/quest/raid.go`, `paths.go` |
 | Change how the Bot Service controls enemies in live games | [backend/enemy-control.md](backend/enemy-control.md), [bot/enemy-service.md](bot/enemy-service.md) | `backend/pkg/engine/server/enemy_control.go`, `bot2/src/bot/service/enemy_controller.py` |
 | Change which model plays a kind of enemy in live games | [bot/enemy-service.md](bot/enemy-service.md) | `bot2/src/bot/service/enemy_assignment.py` |
 | Change the weapons of heroes, or what they do with items | [backend/items.md](backend/items.md), [frontend/react-app.md](frontend/react-app.md#inventory-window) | `backend/pkg/quest/items.json`, `weapons.go`, `item.go`, and its copy `bot2/src/bot/game/quest/items.json`; `frontend/public/Weapons.js` |
@@ -162,11 +165,13 @@ Each term links to the section that defines it.
 - **Controlled enemy**: an enemy that follows outside inputs in place of its script, in training or from an
   enemy controller, while it is **engaged**, which means that it has a target
   ([controlled enemies](backend/quest.md#controlled-enemies)).
+- **Script-only enemy**: an enemy of a kind that no inputs can control, with a script of its own that finds
+  its way around walls; for now the marauder ([script-only enemies](backend/quest.md#script-only-enemies)).
 - **Enemy controller**: the connection of the Bot Service that sends the inputs of the enemies of one live
   room ([control of enemies](backend/enemy-control.md)).
 - **Control token**: what the server gives the Bot Service to become the enemy controller of a room, once
   ([the request](backend/enemy-control.md#the-request)).
-- **Model assignment**: which model plays each kind of enemy in live games
+- **Model assignment**: which model plays which kind of enemy in live games
   ([the model assignment](bot/enemy-service.md#the-model-assignment)).
 - **Party**: the heroes that a learning enemy fights in training
   ([the party](bot/quest-training.md#the-party)).

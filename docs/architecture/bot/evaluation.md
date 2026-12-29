@@ -42,7 +42,7 @@ with their 95% Wilson intervals, and the play counts. It records nothing in the 
 - **Rooms.** They are on the `arena`, unless `--config <training config>` names other maps. The config must be
   of the model's game.
 - **Kinds of enemies.** A registry model plays the kinds that its metadata names, a checkpoint those of
-  `--config`, else every kind.
+  `--config`, else every kind that can learn.
 - **Decision interval.** A registry model plays at the `decision_ticks` of its metadata, in steps of
   `--ticks-per-step` (default 4), which must divide it. A checkpoint, whose interval nothing records, decides
   every `--decision-steps` server steps (default 1; refused for a registry model). The command prints the

@@ -171,7 +171,7 @@ func (a *Actor) GetEventTypes() []game_objects.EventType {
 // tick.
 func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObject) *game_objects.GameObjectHandleEventResult {
 	unchanged := game_objects.NewGameObjectHandleEventResult(false, nil)
-	if event.Data[dataPlayerID] != a.GetID() {
+	if event.Data[dataPlayerID] != a.GetID() || a.kind.ScriptOnly {
 		return unchanged
 	}
 	if event.EventType == EventItemInput {

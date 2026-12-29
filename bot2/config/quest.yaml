@@ -16,7 +16,7 @@
 
 game: quest                           # The game trained for; the only one, and the default
 enemy_kinds: [skeleton, archer, brute]  # The kinds of enemies that learn. Each reset draws one of them, then
-                                      # one enemy of that kind. Left out, every kind
+                                      # one enemy of that kind. Left out, every kind that a model can play
 
 # Environment settings
 num_envs: 16                          # Stepped rooms trained on together
@@ -29,7 +29,7 @@ decision_steps: 2                     # The enemy decides every 160 ms. At most 
 # Game instance configuration
 game_config:
   room_name: "Quest"                  # Room name prefix
-  map_type: "arena"                   # One room with one enemy of each kind (the default)
+  map_type: "arena"                   # One room with one enemy of each of these kinds (the default)
   # map_types: [arena, vale]          # In place of map_type: room i plays map_types[i % len]
   max_game_duration_sec: 60           # Episode limit in sim time; reaching it is a draw
   disable_respawn_timer: true

@@ -10,8 +10,8 @@ what was copied.
 
 - Online multiplayer: create a room and share its code and password, or join as a spectator
 - Switch between playing and spectating during a game, for example to watch your friends play
-- The quest: heroes seen from above who fight skeletons, archers and brutes together, on a large map or
-  in a one-screen arena
+- The quest: heroes seen from above who fight skeletons, archers, brutes and marauders together, on a
+  large map or on one-screen maps
 - Archery combat: charge your shots, catch arrows in flight, and stomp on other players
 - Dashes, double jumps and wall jumps
 - Keyboard and mouse, or Xbox controller
@@ -141,13 +141,13 @@ See [bot2/README.md](bot2/README.md) to install it and train models, and
 
 ## Game Rules
 
-### The quest (the maps "The Vale" and "The Arena")
+### The quest (the maps "The Vale", "The Arena" and "The Ruins")
 
 - Fight the enemies together: everyone who harmed one gets the kill. They come back after 45 seconds
-- Skeletons swing at who is in front of them, archers shoot from a distance, and brutes charge in a straight line
-- An attack takes a moment to begin, and then goes where the enemy looked. Step aside while it raises its club, draws its bow or lowers its head
-- The Vale is a large map to explore. The Arena is one screen with one enemy of each kind
-- You begin with a sword. Longswords, which hit harder, and bows, which shoot, lie on the maps: pick them up, and equip one at a time. Drop a weapon to give it to another player
+- Skeletons swing at who is in front of them, archers shoot from a distance, and brutes charge in a straight line. Marauders find their way around walls, come at you from several sides and step back after each blow
+- An attack takes a moment to begin, and then goes where the enemy looked. Step aside while it raises its club or axe, draws its bow or lowers its head
+- The Vale is a large map to explore. The Arena is one screen with a skeleton, an archer and a brute, and the Ruins are one with long walls, a skeleton and two marauders
+- You begin with a sword. Longswords, which hit harder, and bows, which shoot, lie in the Vale and the Arena: pick them up, and equip one at a time. Drop a weapon to give it to another player
 - Touch a fire, and you come back there 3 seconds after you die, with all your weapons
 
 | Action | Keyboard and mouse | Xbox controller |

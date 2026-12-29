@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 DEFAULT_MAP_TYPE: str = "arena"
 """The map of a run that names none: the quest's for training, one room with one enemy of
-each kind."""
+each kind that can learn."""
 
 ROOM_SETTING_FIELDS: tuple[str, ...] = ("map_type", "map_types")
 """The fields of `RoomSettings`, which configs that embed them carry flat."""

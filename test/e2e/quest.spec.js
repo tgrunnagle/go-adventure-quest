@@ -11,7 +11,7 @@ const GATE_X = 440;
 const FIRST_ENEMY = 'enemy-30-9';
 const ENEMIES = 15;
 
-// One screen with one enemy of each kind, all of which see the start
+// One screen with one enemy of each kind that a model can play, all of which see the start
 const ARENA_MAP = 'arena';
 
 const firstEnemy = (page) => enemyOf(page, FIRST_ENEMY);
@@ -142,7 +142,7 @@ test('a hero walks in all directions with its keys, also diagonally, and a wall 
   await alice.keyboard.up('a');
 });
 
-test('AC2.1: the lobby offers the arena, with one enemy of each kind', async ({ newPlayerPage }) => {
+test('AC2.1: the lobby offers the arena, with a skeleton, an archer and a brute', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
   await openCreateForm(alice);
   await expect(alice.getByLabel('Select Map').getByRole('option', { name: 'The Arena' })).toHaveCount(1);

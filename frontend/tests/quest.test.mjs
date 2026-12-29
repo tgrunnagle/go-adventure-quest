@@ -139,7 +139,7 @@ test('an actor shows the side that it looks to, and has a frame for each', () =>
     assert.deepEqual(shown(180), { pose: 'Side', flip: true });
     assert.deepEqual(shown(90), { pose: 'Down', flip: false });
     assert.deepEqual(shown(-90), { pose: 'Up', flip: false });
-    ['hero', 'heroTint', 'skeleton', 'archer', 'brute', 'bruteLow'].forEach(kind => ACTOR_POSES.forEach(pose => assert.ok(FRAMES[kind + pose], kind + pose)));
+    ['hero', 'heroTint', 'skeleton', 'archer', 'brute', 'bruteLow', 'marauder'].forEach(kind => ACTOR_POSES.forEach(pose => assert.ok(FRAMES[kind + pose], kind + pose)));
 });
 
 test('a weapon is raised before the blow, crosses the arc in it, and rests without one', () => {
@@ -178,9 +178,12 @@ const framesOfActor = (t, actorState, sw = '', sec = 0) => {
 };
 const SIDES = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
 
+// AC3.7 of the marauder
 test('AC3.1: each kind of enemy has sprites of its own, and a wind-up that its walk does not show', (t) => {
     const errors = t.mock.method(console, 'error');
-    const kinds = ['skeleton', 'archer', 'brute'];
+    const { enemies } = JSON.parse(readFileSync(new URL('../../backend/pkg/quest/kinds.json', import.meta.url), 'utf8'));
+    const kinds = enemies.map(({ kind }) => kind);
+    assert.ok(kinds.includes('marauder'));
     const seen = {};
     for (const [side, dir] of Object.entries(SIDES)) {
         for (const kind of kinds) {

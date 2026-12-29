@@ -226,6 +226,6 @@ class TestSteppedEnvScenarios:
         assert not created & _training_room_ids(server_url)
 
         maps = {episode["scenario"]["map"] for episode in episodes}
-        assert maps == server_maps == {"arena", "vale"}
+        assert maps == server_maps == {"arena", "ruins", "vale"}
         # Every episode after a room's first was played in a room of its own.
         assert len(created) >= SCENARIO_ENVS + len(episodes)

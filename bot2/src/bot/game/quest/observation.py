@@ -3,7 +3,7 @@
 Everything is seen from the enemy: places are offsets from it. The enemy itself is
 described by what it can do, its attack mechanic and its numbers, and never by the name
 of its kind. So one policy can play several kinds, and a new kind with a known mechanic
-can use a policy that exists.
+can use a policy that exists, unless it is script-only.
 
 The parts, in order (`QUEST_FEATURES` counts them):
 

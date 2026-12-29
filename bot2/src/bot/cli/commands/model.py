@@ -512,7 +512,7 @@ def evaluate_model(
 
     A model of the quest plays an enemy against a party of heroes, on the arena
     unless --config names another map. A checkpoint plays the kinds of enemies
-    that --config names, every kind without it.
+    that --config names, every one that can learn without it.
 
     --config takes the room settings of a training configuration of the model's
     game, so a model is evaluated on the maps it trained on.

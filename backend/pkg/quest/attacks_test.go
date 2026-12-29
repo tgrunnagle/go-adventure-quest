@@ -353,6 +353,29 @@ func TestTelegraph_HeroWalksAside_IsNotHit(t *testing.T) {
 	}
 }
 
+// AC3.5 of the marauder: who walks straight away from the start of a wind-up on is not hit, from anywhere it
+// can start, and who stands still is.
+func TestTelegraph_HeroWalksAway_IsNotHit(t *testing.T) {
+	t.Parallel()
+	for distance := 1.0; distance <= 44; distance++ {
+		for _, walks := range []bool{true, false} {
+			room, hero := field(t, empty(60, 40), "M")
+			enemy := room.enemy(0)
+			room.settle(enemy, 400, 400)
+			room.put(hero, 400+distance, 400)
+			room.run(tick)
+			if enemy.swing != SwingWindup {
+				t.Fatalf("from %v px it is in %q, want its wind-up", distance, enemy.swing)
+			}
+			room.key(hero, "D", walks)
+			events := room.run(enemy.kind.Attack.Windup + 2*tick)
+			if hits := len(hitsBy(events, enemy)); walks && hits != 0 || !walks && (hits != 1 || hero.health != Hero.MaxHealth-15) {
+				t.Errorf("from %v px, walks away %v: %d hits, health %d", distance, walks, hits, hero.health)
+			}
+		}
+	}
+}
+
 // AC1.5: a bolt outlives its archer, and who dies of it has died by that archer.
 func TestBolt_ArcherDead_StillHarms(t *testing.T) {
 	t.Parallel()

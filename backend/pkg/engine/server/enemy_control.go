@@ -322,7 +322,8 @@ func (s *Server) forgetEnemyControlLocked(roomID string) {
 	}
 }
 
-// enemyIDs returns the IDs of the actors that no player plays, in the order they are in the room.
+// enemyIDs returns the IDs of the actors that take actions and that no player plays, in the order they are in
+// the room.
 func (r *GameRoom) enemyIDs() []string {
 	return slices.DeleteFunc(r.controllable(), func(id string) bool {
 		_, isPlayer := r.GetPlayer(id)

@@ -206,7 +206,7 @@ class OrchestratorConfig:
         game: The game trained for, "quest" by default, where the learner is an enemy.
             Such a game has no self-play and no model opponents (see
             `require_player_learner`)
-        enemy_kinds: The kinds of enemies a quest run learns to play, every kind if
+        enemy_kinds: The kinds of enemies a quest run learns to play, every one that can if
             None, which its models record; refused for another game
         num_envs: Number of stepped rooms trained on together
         ticks_per_step: 20 ms ticks each server step advances (default 4,

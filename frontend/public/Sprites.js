@@ -28,8 +28,8 @@ const catchCueFrame = (column) => ({ sheet: 'cues', x: column * 24, y: 11, w: 24
 // row for each figure. Side faces right
 export const ACTOR_POSES = ['Down0', 'Down1', 'Up0', 'Up1', 'Side0', 'Side1'];
 const ACTOR_ROWS = ['hero', 'heroTint', 'skeleton', 'archer'];
-const actorFrames = ACTOR_ROWS.flatMap((kind, row) => ACTOR_POSES.map(
-    (pose, column) => [kind + pose, { sheet: 'quest', x: column * 16, y: row * 18, w: 16, h: 18 }]));
+const actorRow = (kind, y) => ACTOR_POSES.map((pose, column) => [kind + pose, { sheet: 'quest', x: column * 16, y, w: 16, h: 18 }]);
+const actorFrames = [...ACTOR_ROWS.flatMap((kind, row) => actorRow(kind, row * 18)), ...actorRow('marauder', 156)];
 // The brute is larger. Its second row has the head down, for its charge
 const BRUTE_ROWS = ['brute', 'bruteLow'];
 const bruteFrames = BRUTE_ROWS.flatMap((kind, row) => ACTOR_POSES.map(
@@ -102,11 +102,13 @@ export const FRAMES = {
     archerBow2: { sheet: 'quest', x: 94, y: 72, w: 10, h: 15 },
     maul: { sheet: 'quest', x: 104, y: 72, w: 16, h: 7 },
     bolt: { sheet: 'quest', x: 120, y: 72, w: 12, h: 5 },
-    // Of heroes only, in the last row of the sheet
+    // Of heroes only
     longsword: { sheet: 'quest', x: 0, y: 140, w: 18, h: 5 },
     heroBow0: { sheet: 'quest', x: 18, y: 140, w: 10, h: 15 },
     heroBow1: { sheet: 'quest', x: 28, y: 140, w: 10, h: 15 },
     heroBow2: { sheet: 'quest', x: 38, y: 140, w: 10, h: 15 },
+    // Of the marauder, in the last row of the sheet, beside it
+    axe: { sheet: 'quest', x: 96, y: 156, w: 15, h: 9 },
     // The fire of a checkpoint: out, and lit in two frames
     fireOut: { sheet: 'quest', x: 32, y: 72, w: 14, h: 16 },
     fireLit0: { sheet: 'quest', x: 46, y: 72, w: 14, h: 16 },

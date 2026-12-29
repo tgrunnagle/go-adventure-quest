@@ -24,8 +24,10 @@ const Name = "quest"
 const (
 	// MapVale is a world larger than the screen, to explore
 	MapVale game_maps.MapType = "vale"
-	// MapArena is one screen with one enemy of each kind, all of which see the start
+	// MapArena is one screen with one enemy of each kind that a model can play, all of which see the start
 	MapArena game_maps.MapType = "arena"
+	// MapRuins is one screen with a skeleton and two marauders between long walls. None sees the start
+	MapRuins game_maps.MapType = "ruins"
 )
 
 // The cells that a layout can have besides blocks, the homes of enemies, whose cells kinds.json

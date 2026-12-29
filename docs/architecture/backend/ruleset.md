@@ -48,7 +48,8 @@ The room calls the others while it holds `simLock` (see [Concurrency](concurrenc
 need no lock for their state, and must not wait for anything that needs `simLock`.
 
 A game's objects take part in events as before: they subscribe with `GetEventTypes()`. An actor that
-is not a player, such as an enemy, is an object for which `Controls()` returns true. A training step or, in
+is not a player and that actions can control, such as most enemies of the quest, is an object for which
+`Controls()` returns true. A training step or, in
 a live room, the [Bot Service](enemy-control.md) then controls it by its ID, and it can have an entry in
 `Stats()`.
 
