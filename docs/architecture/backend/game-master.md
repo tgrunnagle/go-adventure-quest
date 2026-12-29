@@ -41,6 +41,8 @@ The server keeps no other role. A closed browser tab sends no exit, so its playe
 in the room without a connection, and the role also passes on after a time without one:
 
 - The player who created the room is its game master from the start.
+- The room of a [world](worlds.md#waking) that wakes starts without a game master, whoever had the role
+  before. The first candidate to connect gets it.
 - The role passes to a random candidate when the game master exits (`RemovePlayer`), or has had no
   connection for 30 s (`GameMasterTimeout`). A creator that has not connected yet counts as without
   a connection from its join on. `runGameMasterChecks()` looks once a second, so the role passes 30

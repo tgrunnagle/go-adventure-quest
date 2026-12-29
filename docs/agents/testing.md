@@ -120,7 +120,7 @@ Before the first push, each suite the branch touches passes once, and each level
 5. Test game rules on a manual clock, ticking the room, not with `time.Sleep`: `newManualClockRoom`, `tickRoom` and `tickUntil` (`helpers_test.go`) in `engine/server`, and `newTestRoom` (`rules_test.go`) in `quest`. A test of the engine that needs no rules of the quest can use the toy game (`toy_game_test.go`).
 6. Test the protocol through a real listener: `httptest.NewServer`, `connectPlayer` (`disconnect_test.go`) for a WebSocket player, and `startPeers` (`peers_test.go`) for several pods.
 7. Skip a test that takes many seconds under `testing.Short()`.
-8. A test that needs a database takes a new one from `storetest.NewDatabase` (`backend/pkg/store/storetest`). `task be:test` skips it, and `task be:test:db` runs it, if its name begins as the pattern in `test/be-test-db.sh` says (`TestWorld`, `TestStore`, ...); another name fails. `storetest.NewProxy` cuts the connections to the database, or holds back what the server sends. To repeat one test, set `TEST_DATABASE_URL` to a Postgres of your own.
+8. A test that needs a database takes a new one from `storetest.NewDatabase` (`backend/pkg/store/storetest`). `task be:test` skips it, and `task be:test:db` runs it, if its name begins as the pattern in `test/be-test-db.sh` says (`TestWorld`, `TestStore`, ...); another name fails. `storetest.NewProxy` cuts the connections to the database, or holds back what the game server sends to the database. To repeat one test, set `TEST_DATABASE_URL` to a Postgres of your own.
 
 ### bot2 tests (`bot2/tests/`)
 
