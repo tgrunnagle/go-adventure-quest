@@ -42,13 +42,7 @@ func (r *rules) raid(a *Actor, step float64) (float64, float64) {
 		b.seenAt = now
 	}
 	if b.target == nil {
-		home := place{b.homeX, b.homeY}
-		x, y := r.goTo(a, home, r.hasRoomTo(a, home))
-		if x == 0 && y == 0 {
-			// Without a way it does as an enemy without path finding
-			return a.towards(home.x, home.y)
-		}
-		return x, y
+		return r.goHome(a)
 	}
 
 	target := b.target
@@ -78,6 +72,17 @@ func (r *rules) raid(a *Actor, step float64) (float64, float64) {
 	x, y := r.goTo(a, place{target.x, target.y}, sees && r.isWayFree(a, a.x, a.y, target, a.kind.RadiusPx))
 	if x == 0 && y == 0 && sees {
 		a.face(target)
+	}
+	return x, y
+}
+
+// goHome returns the direction in which an enemy without a target goes to its home, around walls. Without a
+// way it goes straight, as an enemy without path finding does.
+func (r *rules) goHome(a *Actor) (float64, float64) {
+	home := place{a.brain.homeX, a.brain.homeY}
+	x, y := r.goTo(a, home, r.hasRoomTo(a, home))
+	if x == 0 && y == 0 {
+		return a.towards(home.x, home.y)
 	}
 	return x, y
 }

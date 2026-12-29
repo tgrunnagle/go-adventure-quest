@@ -28,7 +28,7 @@ What a hero fights with, and picks up on the map, is in [Items of the quest](ite
 | [actor.go](../../../backend/pkg/quest/actor.go) | `Actor`: a hero or an enemy, its inputs and its attack; `Checkpoint` |
 | [bolt.go](../../../backend/pkg/quest/bolt.go) | `Bolt`: what a shot sends |
 | [weapons.go, item.go, items.json](items.md) | The weapons of heroes, with their attacks, and the items |
-| [brain.go](../../../backend/pkg/quest/brain.go) | The script of an enemy, and when it follows inputs instead |
+| [brain.go](../../../backend/pkg/quest/brain.go) | The script of an enemy that is not script-only, and when it follows inputs instead |
 | [raid.go](../../../backend/pkg/quest/raid.go) | The script of a [script-only enemy](#script-only-enemies) with a sweep |
 | [paths.go](../../../backend/pkg/quest/paths.go) | [Path finding](#path-finding) for script-only enemies |
 | [rules.go](../../../backend/pkg/quest/rules.go) | The `Ruleset`: the tick, blows, death, reset, the area a player sees |
@@ -49,7 +49,8 @@ time on the room's sim clock since the tick before:
 6. Each actor and item whose state changed and each bolt goes into the update.
 
 Actors are looked up in a [grid](physics.md) of 100 px cells, so the cost of a tick grows with the
-number of enemies and not with its square: about 1 µs per enemy.
+number of enemies and not with its square: about 1 µs for an enemy without path finding. With 15
+marauders that all search for a way the slowest tick takes about 1 to 1.5 ms.
 
 ## Actors
 
@@ -156,8 +157,8 @@ In an attack `raid()` only notes whether the enemy still sees its target. Otherw
   30° (`strikeWithinRad`) of its side. It attacks from any side when it has been within 100 px (`nearPx`) for
   3.5 s (`patience`) since its last attack, or when a wall is at its side or on the way there (`wayRound()`).
   One alone comes straight.
-- **Step back.** After its attack it walks away from the hero for 700 ms (`stepBackFor`) and looks at it,
-  which is out of the reach of a sword. A wall behind it ends that, and so does the end of the ground that its
+- **Step back.** After its attack it walks away from the hero for 700 ms (`stepBackFor`), facing it,
+  which takes it out of the reach of a sword. A wall behind it ends that, and so does the end of the ground that its
   searches cover.
 - **No way.** If it sees a hero that no way leads to, it stands still and looks at it.
 

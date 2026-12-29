@@ -7,7 +7,8 @@ import (
 
 // brain is what an enemy that follows a script knows: it waits at its home, chases a hero that it
 // sees, attacks when that can hit, and goes home when it has lost the hero. How near it goes depends on
-// the mechanic of its attack. With a target it follows outside inputs instead while it gets any.
+// the mechanic of its attack. With a target it follows outside inputs instead while it gets any. A
+// script-only enemy gets none, and has a script of its own in scripts.
 type brain struct {
 	homeX, homeY float64
 	target       *Actor
@@ -102,8 +103,8 @@ func (a *Actor) endControl() {
 	a.attackQueued = false
 }
 
-// think is the script of an enemy: it chooses what the enemy does in this tick of step seconds, and
-// returns the direction that it walks in.
+// think is the script of an enemy that is not script-only: it chooses what the enemy does in this tick of
+// step seconds, and returns the direction that it walks in.
 func (r *rules) think(a *Actor, step float64) (float64, float64) {
 	b, now := a.brain, r.room.Clock().Now()
 	if a.swing != "" {

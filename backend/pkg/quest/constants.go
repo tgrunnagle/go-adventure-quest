@@ -24,7 +24,8 @@ const (
 	StateKind = "kind"
 	// StateSwing is where the actor is in its attack: "", SwingWindup, SwingStrike or SwingRecovery
 	StateSwing = "sw"
-	// StateEngaged is whether an enemy has a target, so that it follows inputs if it gets any
+	// StateEngaged is whether an enemy has a target, so that it follows inputs if it gets any and
+	// is not script-only
 	StateEngaged = "eng"
 	// StateControlled is whether inputs move an enemy now: it gets some and has a target
 	StateControlled = "ctl"
