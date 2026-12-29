@@ -1,15 +1,17 @@
-import { createGame, expect, expectShown, openCreateForm, test } from './game.js';
+import { createGame, expect, expectShown, openCreateForm, shownTexts, test } from './game.js';
 import {
-  createQuest, enemyOf, headFor, heldObjects, heroOf, letGo, noteEnemies, strike, STRIKE_FROM_PX, walkTo,
+  createQuest, enemyOf, headFor, heldObjects, heroOf, letGo, noteEnemies, noteWindups, strike, STRIKE_FROM_PX, walkTo,
 } from './quest.js';
 
-// The marauder, which only ever follows its script, on the map that has it: one screen with long walls, where
+// The marauder and the hunter, which only ever follow their scripts, on the map that has them: one screen with long walls, where
 // the start is at the bottom left, the skeleton behind a wall above it, and a marauder at the bottom right,
-// behind a wall with a foot to the left, 60 px above the lower edge
+// behind a wall with a foot to the left, 60 px above the lower edge. The hunter is at the top, right of the
+// middle, over a wall that begins at x = 480
 const RUINS_MAP = 'ruins';
 const SKELETON = 'enemy-6-6';
 const MARAUDER = 'enemy-33-23';
 const OTHER_MARAUDER = 'enemy-33-6';
+const HUNTER = 'enemy-25-5';
 // The foot of the upright wall between the start and the marauder. It goes to the left, with room below it,
 // and in the corner above it a hero is out of sight from below and from the left end of the foot
 const FOOT = { left: 220, top: 480, bottom: 520 };
@@ -19,6 +21,9 @@ const CORNER = { x: 330, y: 455 };
 // Ways through open ground, where only the enemy at the end sees the hero
 const WAY_TO_SKELETON = [{ x: 50, y: 470 }, { x: 50, y: 200 }];
 const WAY_TO_MARAUDER = [{ x: 110, y: 555 }, { x: 460, y: 555 }];
+// Through the middle of the map and up, to where the wall below the hunter hides the marauder beside it
+const WAY_TO_HUNTER = [{ x: 110, y: 365 }, { x: 340, y: 352 }, { x: 350, y: 300 }, { x: 450, y: 300 }, { x: 450, y: 180 }];
+const IN_SIGHT_OF_HUNTER_Y = 202;
 const WAY_FROM_SKELETON = [{ x: 50, y: 250 }, { x: 50, y: 470 }, ...WAY_TO_MARAUDER];
 
 // Walks along a way until isDone. A hero that dies on it takes restart from the start of the map
@@ -98,7 +103,7 @@ test('AC3.1: a player finds the Ruins in the lobby and kills a marauder there', 
   await expect(alice.getByLabel('Select Map').getByRole('option', { name: 'The Ruins' })).toHaveCount(1);
   await createQuest(alice, 'Alice', RUINS_MAP);
   await expect.poll(async () => (await heldObjects(alice, 'enemy')).map(({ id, kind, name }) => [id, kind, name]).sort()).toEqual([
-    [MARAUDER, 'marauder', 'Marauder'], [OTHER_MARAUDER, 'marauder', 'Marauder'], [SKELETON, 'skeleton', 'Skeleton'],
+    [HUNTER, 'hunter', 'Hunter'], [MARAUDER, 'marauder', 'Marauder'], [OTHER_MARAUDER, 'marauder', 'Marauder'], [SKELETON, 'skeleton', 'Skeleton'],
   ]);
   await expectShown([alice], 'Kills: 0');
 
@@ -116,4 +121,58 @@ test('AC3.1: a player finds the Ruins in the lobby and kills a marauder there', 
   await letGo(alice);
   await expectShown([alice], 'Alice', 'Marauder', 'Kills: 1');
   expect((await heroOf(alice, 'Alice')).kills).toBe(1);
+});
+
+test('AC2.1 of the hunter: it hits a hero that stands still from two places', async ({ newPlayerPage }) => {
+  const alice = await newPlayerPage();
+  await createQuest(alice, 'Alice', RUINS_MAP);
+  await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
+  const [engaged, windups] = [await noteEnemies(alice, 'eng'), await noteWindups(alice, HUNTER, 'Alice')];
+  await goUntil(alice, 'Alice', WAY_TO_HUNTER, async () => (await heroOf(alice, 'Alice')).y <= IN_SIGHT_OF_HUNTER_Y);
+  await expect.poll(async () => {
+    const { dx, dy } = await heroOf(alice, 'Alice');
+    return [dx, dy];
+  }).toEqual([0, 0]);
+  const stands = await heroOf(alice, 'Alice');
+  expect(stands.h).toBe(stands.mh);
+
+  // Nobody else has seen her, so the health that she loses is by its bolts
+  const boltDamage = 15;
+  await expect.poll(async () => (await heroOf(alice, 'Alice')).h, { timeout: 15_000 }).toBeLessThanOrEqual(stands.mh - 2 * boltDamage);
+  expect(await engaged()).toEqual([HUNTER]);
+  const struck = await heroOf(alice, 'Alice');
+  expect([struck.x, struck.y]).toEqual([stands.x, stands.y]);
+  const [first, second] = await windups();
+  // The first bolt has hit before the second shot
+  expect([first.heroHealth, second.heroHealth]).toEqual([stands.mh, stands.mh - boltDamage]);
+  expect(Math.hypot(second.x - first.x, second.y - first.y)).toBeGreaterThan(60 - 1e-6);
+});
+
+test('AC3.1 of the hunter: a player kills it, and no model ever controls it', async ({ newPlayerPage }) => {
+  test.setTimeout(180_000);
+  const alice = await newPlayerPage();
+  await createGame(alice, 'Alice', RUINS_MAP);
+  await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
+  const [controlled, engaged] = [await noteEnemies(alice, 'ctl'), await noteEnemies(alice, 'eng')];
+  await goUntil(alice, 'Alice', WAY_TO_SKELETON, async () => (await controlled()).includes(SKELETON));
+
+  // Now the game has a controller. She may die on the way: the hunter keeps its wounds
+  let way = [{ x: 50, y: 250 }, { x: 50, y: 400 }, ...WAY_TO_HUNTER];
+  await expect.poll(async () => {
+    const sees = async () => (await enemyOf(alice, HUNTER)).eng || (await enemyOf(alice, HUNTER)).dead;
+    if (!(await sees())) await goUntil(alice, 'Alice', way, sees, WAY_TO_HUNTER);
+    way = WAY_TO_HUNTER;
+    const [hero, hunter] = [await heroOf(alice, 'Alice'), await enemyOf(alice, HUNTER)];
+    if (!hero.dead && !hunter.dead) {
+      await headFor(alice, hero, hunter);
+      if (Math.hypot(hunter.x - hero.x, hunter.y - hero.y) < STRIKE_FROM_PX) await strike(alice, HUNTER);
+    }
+    return hunter.dead;
+  }, { intervals: [30], timeout: 120_000 }).toBe(true);
+  await letGo(alice);
+  // In the kill feed
+  await expect.poll(async () => (await shownTexts(alice)).join(''), { intervals: [100] }).toContain('Alice \u2192 Hunter');
+  expect((await heroOf(alice, 'Alice')).kills).toBeGreaterThan(0);
+  expect(await engaged()).toContain(HUNTER);
+  expect(await controlled()).toEqual([SKELETON]);
 });
