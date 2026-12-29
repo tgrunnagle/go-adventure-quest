@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"log"
 	"net"
@@ -136,6 +137,48 @@ func TestNewHTTPServer_IdleWebSocketSurvivesHeaderTimeout(t *testing.T) {
 		t.Fatalf("connection failed after idling: %v", err)
 	case <-time.After(5 * time.Second):
 		t.Fatal("no pong within 5s after idling")
+	}
+}
+
+// AC1.1: the server that main runs has the quest as its only game.
+func TestNewServer_PlaysTheQuestOnly(t *testing.T) {
+	srv, err := newServer(func(string) string { return "" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	srv.RegisterRoutes(mux)
+	_, addr := startTestServer(t, mux)
+
+	resp, err := http.Get("http://" + addr + "/api/maps")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var listed server.GetMapsResponse
+	if err := json.NewDecoder(resp.Body).Decode(&listed); err != nil {
+		t.Fatal(err)
+	}
+	var maps []string
+	for _, m := range listed.Maps {
+		maps = append(maps, m.Game+" "+m.Type)
+	}
+	if want := []string{"quest vale", "quest arena", "quest ruins"}; !slices.Equal(maps, want) {
+		t.Errorf("the maps are %q, want %q", maps, want)
+	}
+
+	refused, err := http.Post("http://"+addr+"/api/createGame", "application/json",
+		strings.NewReader(`{"playerName": "p", "roomName": "r", "mapType": "default"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = refused.Body.Close() }()
+	var reply server.CreateGameHTTPResponse
+	if err := json.NewDecoder(refused.Body).Decode(&reply); err != nil {
+		t.Fatal(err)
+	}
+	if refused.StatusCode != http.StatusBadRequest || !strings.Contains(reply.Error, "[vale arena ruins]") {
+		t.Errorf("a create on a map of the archery: %d %q, want 400 and the maps of the quest", refused.StatusCode, reply.Error)
 	}
 }
 

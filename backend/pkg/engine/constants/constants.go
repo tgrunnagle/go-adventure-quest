@@ -7,12 +7,6 @@ const (
 	PxPerMeter = 20.0
 )
 
-// Room constants
-const (
-	RoomWrapDistanceMeters = 2.0
-	RoomWrapDistancePx     = RoomWrapDistanceMeters * PxPerMeter
-)
-
 // Object types
 const (
 	ObjectTypeBlock = "block"
@@ -21,18 +15,17 @@ const (
 // Object state keys
 // Note these are sent to the client, so short names are preferred
 const (
-	StateID                = "id"
-	StateName              = "name"
-	StateX                 = "x"
-	StateY                 = "y"
-	StateDx                = "dx"
-	StateDy                = "dy"
-	StateLastLocUpdateTime = "llut"
-	StateDir               = "dir"  // direction in radians, 0 is right
-	StateRadius            = "rad"  // radius of the object bounding circle
-	StatePoints            = "pts"  // array of points for polygon objects
-	StateHealth            = "h"    // health of the object
-	StateDead              = "dead" // dead state (boolean)
+	StateID     = "id"
+	StateName   = "name"
+	StateX      = "x"
+	StateY      = "y"
+	StateDx     = "dx"
+	StateDy     = "dy"
+	StateDir    = "dir"  // direction in radians, 0 is right
+	StateRadius = "rad"  // radius of the object bounding circle
+	StatePoints = "pts"  // array of points for polygon objects
+	StateHealth = "h"    // health of the object
+	StateDead   = "dead" // dead state (boolean)
 )
 
 // Block constants

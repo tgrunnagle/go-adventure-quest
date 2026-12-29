@@ -14,7 +14,7 @@ import (
 
 // Game is what a server runs: its maps, and the rules of its rooms.
 type Game interface {
-	// Name tells the games of a server apart, for clients too.
+	// Name is the name of the game, for clients.
 	Name() string
 	// BotPlayers reports whether the bots of the Bot Service can play the game.
 	BotPlayers() bool
@@ -79,18 +79,9 @@ type Ruleset interface {
 type Join struct {
 	PlayerID string
 	Name     string
-	// Team is the team that the player asked for, or NoTeam, which leaves it to the rules
-	Team int
 	// FromSpectator is whether the player was in the room before, as a spectator
 	FromSpectator bool
 }
-
-// The teams of a room with teams (see Options).
-const (
-	NoTeam = 0
-	Team1  = 1
-	Team2  = 2
-)
 
 // TickResult is what a ruleset did after a tick.
 type TickResult struct {
@@ -113,8 +104,6 @@ type Options struct {
 	InstantRespawn bool
 	// NoRespawn keeps the dead dead until the reset, and goes before InstantRespawn
 	NoRespawn bool
-	// Teams makes two teams play
-	Teams bool
 }
 
 // Room is what a ruleset may use of its room. Its methods may be called on any goroutine, but one

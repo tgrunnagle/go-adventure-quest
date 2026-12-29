@@ -163,3 +163,48 @@ func TestGameEventManagerHandle_EqualPriorities_KeepRaiseOrder(t *testing.T) {
 		})
 	}
 }
+
+// An event that an object raises goes to the clients if the rules say that its type is public. One
+// that creates or destroys an object always does.
+func TestGameEventManagerHandle_RaisedEvents_PublicOnesAreExternal(t *testing.T) {
+	t.Parallel()
+	var log []string
+	raiser := newRecordingObject("r", &log, testEventA)
+	public := taggedEvent(testEventB, "public", 1)
+	destroyed := taggedEvent(game_objects.EventObjectDestroyed, "destroyed", 1)
+	raiser.raises = []*game_objects.GameEvent{public, taggedEvent("test_private", "private", 1), destroyed}
+	manager := NewGameEventManager(func(eventType game_objects.EventType) bool { return eventType == testEventB })
+	manager.SubscribeToAll(raiser)
+
+	result := manager.Handle([]*game_objects.GameEvent{taggedEvent(testEventA, "start", 1)}, nil)
+	if want := []*game_objects.GameEvent{public, destroyed}; !slices.Equal(result.Events, want) {
+		t.Errorf("%d events go to the clients, want the public one and the one that destroys an object", len(result.Events))
+	}
+}
+
+func TestGameEventManagerUnsubscribe_LastSubscriber_NothingLeft(t *testing.T) {
+	t.Parallel()
+	var log []string
+	only := newRecordingObject("a", &log, testEventA, testEventB)
+	for name, unsubscribe := range map[string]func(*GameEventManager){
+		"all at once": func(m *GameEventManager) { m.UnsubscribeAll("a") },
+		"one by one": func(m *GameEventManager) {
+			m.Unsubscribe(only, testEventA)
+			m.Unsubscribe(only, testEventB)
+			m.Unsubscribe(only, testEventB) // nothing to remove any more
+		},
+	} {
+		manager := NewGameEventManager(func(game_objects.EventType) bool { return false })
+		manager.SubscribeToAll(only)
+		if got := manager.SubscriptionCount(); got != 2 {
+			t.Fatalf("%s: %d subscriptions, want 2", name, got)
+		}
+		unsubscribe(manager)
+		if got := len(manager.subscribedObjects); got != 0 {
+			t.Errorf("%s: %d event types are left, want none", name, got)
+		}
+	}
+	if manager := NewGameEventManager(nil); len(manager.Handle([]*game_objects.GameEvent{taggedEvent(testEventA, "x", 1)}, nil).Events) != 0 || len(log) != 0 {
+		t.Errorf("an object without subscriptions handled %v", log)
+	}
+}

@@ -2534,3 +2534,35 @@ func TestHandleResetGame_LiveRoom_RevivesAndClearsStats(t *testing.T) {
 		t.Errorf("the statistics after the reset are %v, want zeros", got)
 	}
 }
+
+// Only training rooms are sessions, each with who is in it.
+func TestHandleGetTrainingSessions_TrainingRoomsOnly(t *testing.T) {
+	t.Parallel()
+	server := NewServer(quest.Quest{}, WithTrainingStepAPI(true))
+	createFreeRoom(t, server, "vale")
+	rr := doJSON(t, server.HandleCreateGame, http.MethodPost, "/api/createGame",
+		CreateGameHTTPRequest{PlayerName: "player", RoomName: "room", MapType: "arena", TrainingMode: true, TickMultiplier: 1, Stepped: true}, nil)
+	var created CreateGameHTTPResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &created); err != nil || !created.Success {
+		t.Fatalf("create a training room: %d %s", rr.Code, rr.Body.String())
+	}
+	if _, err := AddPlayerToGame(mustRoom(t, server, created.RoomID), "watcher", created.RoomPassword, true); err != nil {
+		t.Fatal(err)
+	}
+
+	rr = doJSON(t, server.HandleGetTrainingSessions, http.MethodGet, "/api/training/sessions", nil, nil)
+	var response GetTrainingSessionsResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &response); err != nil || rr.Code != http.StatusOK {
+		t.Fatalf("list the sessions: %d %s", rr.Code, rr.Body.String())
+	}
+	if len(response.Sessions) != 1 {
+		t.Fatalf("sessions %+v, want the one of the training room", response.Sessions)
+	}
+	if s := response.Sessions[0]; s.RoomID != created.RoomID || s.PlayerCount != 1 || s.SpectatorCount != 1 {
+		t.Errorf("session %+v, want room %s with a player and a spectator", s, created.RoomID)
+	}
+
+	if rr := doJSON(t, server.HandleGetTrainingSessions, http.MethodPost, "/api/training/sessions", nil, nil); rr.Code != http.StatusMethodNotAllowed {
+		t.Errorf("a POST gets %d, want %d", rr.Code, http.StatusMethodNotAllowed)
+	}
+}

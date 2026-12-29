@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -196,12 +197,12 @@ func TestMergeCells_CoverageMatchesGrid(t *testing.T) {
 	for _, tc := range mergeCellsCases {
 		layouts[tc.name] = tc.layout
 	}
-	shipped, err := filepath.Glob(filepath.Join("../../game/maps", "*_layout.txt"))
+	shipped, err := filepath.Glob(filepath.Join("../../quest/maps", "*_layout.txt"))
 	if err != nil {
 		t.Fatalf("glob shipped layouts: %v", err)
 	}
 	if len(shipped) == 0 {
-		t.Fatal("found no shipped layouts under game/maps/")
+		t.Fatal("found no shipped layouts under quest/maps/")
 	}
 	for _, path := range shipped {
 		data, err := os.ReadFile(path) //nolint:gosec // G304: path is a layout file globbed from the game's maps
@@ -369,12 +370,12 @@ func TestCatalogLoad_BlockID_NamesTopLeftCell(t *testing.T) {
 	}
 }
 
-// testMaps are the shipped map and two with more blocks, which only tests use.
+// testMaps are a shipped map and two with more blocks, which only tests use.
 var testMaps = []struct {
 	dir, file  string
 	wantBlocks int
 }{
-	{dir: "../../game/maps", file: "default.json", wantBlocks: 1},
+	{dir: "../../quest/maps", file: "arena.json", wantBlocks: 12},
 	{dir: "testdata", file: "hourglass.json", wantBlocks: 18},
 	{dir: "testdata", file: "tower_1.json", wantBlocks: 19},
 }
@@ -408,55 +409,6 @@ func TestCatalogLoad_TestMaps_SolidAreaUnchanged(t *testing.T) {
 				rects = append(rects, rectFromPoints(t, points))
 			}
 			assertCoverage(t, grid, rects)
-		})
-	}
-}
-
-// A block on an edge of the canvas is drawn as its cells but is solid past each edge it touches,
-// up to the wrap line; one away from the edges is solid where it is drawn.
-func TestCatalogLoad_EdgeBlocks_SolidToWrapLine(t *testing.T) {
-	t.Parallel()
-
-	// The test map's view is 10 by 10 cells of 20 px: 200 by 200 px.
-	// The wrap lines left of and above the view, and right of and below it
-	const lowLine, highLine = -constants.RoomWrapDistancePx, 200 + constants.RoomWrapDistancePx
-	tests := []struct {
-		name        string
-		rows        []string
-		wantSolid   [4]float64 // left, top, right, bottom
-		wantReaches bool
-	}{
-		{"away from the edges", []string{"..........", ".....B"}, [4]float64{100, 20, 120, 40}, false},
-		{"on the left edge", []string{"..........", "B"}, [4]float64{lowLine, 20, 20, 40}, true},
-		{"on the right edge", []string{"..........", ".........B"}, [4]float64{180, 20, highLine, 40}, true},
-		{"on the top edge", []string{".....B"}, [4]float64{100, lowLine, 120, 20}, true},
-		{"on the bottom edge", []string{".", ".", ".", ".", ".", ".", ".", ".", ".", ".....B"}, [4]float64{100, 180, 120, highLine}, true},
-		{"in the top left corner", []string{"B"}, [4]float64{lowLine, lowLine, 20, 20}, true},
-		{"past the bottom edge, short of the wrap line", []string{".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".....B"}, [4]float64{100, 200, 120, highLine}, true},
-		{"past the bottom edge, up to the wrap line", []string{".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".....B"}, [4]float64{100, 220, 120, 240}, false},
-		{"in the bottom right corner", []string{".", ".", ".", ".", ".", ".", ".", ".", ".", ".........B"}, [4]float64{180, 180, highLine, highLine}, true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			m := loadMap(t, writeMap(t, layout(tt.rows...)))
-			blocks := m.GetOrderedObjects()
-			if len(blocks) != 1 {
-				t.Fatalf("got %d objects, want 1 block", len(blocks))
-			}
-			drawn := blockPoints(t, m)[0]
-			solid := blocks[0].GetBoundingShape().(*geo.Polygon).Points
-			want := []*geo.Point{
-				{X: tt.wantSolid[0], Y: tt.wantSolid[1]}, {X: tt.wantSolid[2], Y: tt.wantSolid[1]},
-				{X: tt.wantSolid[2], Y: tt.wantSolid[3]}, {X: tt.wantSolid[0], Y: tt.wantSolid[3]},
-			}
-			if !reflect.DeepEqual(solid, want) {
-				t.Errorf("solid shape = %s, want %s", formatPoints(solid), formatPoints(want))
-			}
-			if reaches := !reflect.DeepEqual(drawn, solid); reaches != tt.wantReaches {
-				t.Errorf("solid shape %s differs from drawn %s: %v, want %v",
-					formatPoints(solid), formatPoints(drawn), reaches, tt.wantReaches)
-			}
 		})
 	}
 }
@@ -543,10 +495,24 @@ func TestCatalogLoad_ScreenSize_MapLargerThanCanvas(t *testing.T) {
 		if x, y := md.CanvasSizePx(); x != tt.wantX || y != tt.wantY {
 			t.Errorf("%s: canvas size of the metadata = %d, %d, want %d, %d", tt.name, x, y, tt.wantX, tt.wantY)
 		}
-		// Wraps at the edge of the map, not at that of the canvas
-		if x, y := m.WrapPosition(900, 700); x != 900 || y != 700 {
-			t.Errorf("%s: a place on the map wraps to %v, %v", tt.name, x, y)
-		}
+	}
+}
+
+// The maps come by their order, and those of the same order by name.
+func TestCatalogMetadata_Order(t *testing.T) {
+	t.Parallel()
+	catalog := NewCatalog(fstest.MapFS{
+		"a.json": {Data: []byte(`{"order": 2}`)},
+		"b.json": {Data: []byte(`{"order": 1}`)},
+		"c.json": {Data: []byte(`{"order": 2}`)},
+		"d.json": {Data: []byte(`{}`)},
+	})
+	names, err := catalog.Names()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"d", "b", "a", "c"}; !slices.Equal(names, want) {
+		t.Errorf("the maps come as %v, want %v", names, want)
 	}
 }
 

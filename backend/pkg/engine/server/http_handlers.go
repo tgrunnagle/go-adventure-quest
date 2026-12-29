@@ -79,17 +79,13 @@ func (s *Server) HandleGetMaps(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	maps := make([]MapInfo, 0)
-	for _, game := range s.games {
-		infos, err := mapInfos(game)
-		if err != nil {
-			w.WriteHeader(http.StatusInternalServerError)
-			writeJSON(w, map[string]interface{}{
-				"error": fmt.Sprintf("Failed to get maps: %v", err),
-			})
-			return
-		}
-		maps = append(maps, infos...)
+	maps, err := mapInfos(s.game)
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		writeJSON(w, map[string]interface{}{
+			"error": fmt.Sprintf("Failed to get maps: %v", err),
+		})
+		return
 	}
 
 	// Send response
@@ -143,9 +139,6 @@ type CreateGameHTTPRequest struct {
 	Stepped bool `json:"stepped,omitempty"`
 	// Seed seeds the room's random source; without it the room seeds itself from real entropy.
 	Seed *int64 `json:"seed,omitempty"`
-	// Teams makes two teams play, where nobody can harm a teammate. Each join may name its team.
-	// It requires stepped.
-	Teams bool `json:"teams,omitempty"`
 	// ScriptedEnemies keeps the Bot Service from controlling the room's enemies, which then always
 	// follow their script. It changes nothing in a room without enemies.
 	ScriptedEnemies bool `json:"scriptedEnemies,omitempty"`
@@ -182,9 +175,6 @@ type JoinGameHTTPRequest struct {
 	// IsBot joins as a bot player, see ConnectedPlayer.IsBot. It cannot be combined with
 	// isSpectator
 	IsBot bool `json:"isBot,omitempty"`
-	// Team is the team the player joins, 1 or 2, in a stepped room with teams; without it the
-	// player joins the smaller team. Any other room refuses it, and so does a spectator
-	Team *int `json:"team,omitempty"`
 }
 
 // JoinGameResponse represents the response to a join game request
@@ -343,14 +333,6 @@ func validateAddBotRequest(req *AddBotRequest) error {
 	return nil
 }
 
-// validateTeams checks the teams that a request to create a game asks for.
-func validateTeams(req *CreateGameHTTPRequest) error {
-	if req.Teams && !req.Stepped {
-		return errors.New("teams requires stepped")
-	}
-	return nil
-}
-
 // HandleCreateGame handles HTTP requests to create a new game
 func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 	// Set response headers
@@ -395,7 +377,7 @@ func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	if err := cmp.Or(validatePlayerName(req.PlayerName), validateRoomName(req.RoomName), validateTeams(&req)); err != nil {
+	if err := cmp.Or(validatePlayerName(req.PlayerName), validateRoomName(req.RoomName)); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		writeJSON(w, CreateGameHTTPResponse{
 			Success: false,
@@ -482,12 +464,12 @@ func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Validate map type before creating the game
-	game := s.gameOf(req.MapType)
-	if game == nil {
+	if !s.game.Maps().Has(req.MapType) {
+		names, _ := s.game.Maps().Names()
 		w.WriteHeader(http.StatusBadRequest)
 		writeJSON(w, CreateGameHTTPResponse{
 			Success: false,
-			Error:   fmt.Sprintf("invalid mapType '%s', valid types are: %v", req.MapType, s.mapNames()),
+			Error:   fmt.Sprintf("invalid mapType '%s', valid types are: %v", req.MapType, names),
 		})
 		return
 	}
@@ -529,13 +511,10 @@ func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 	if req.Seed != nil {
 		roomOptions = append(roomOptions, WithSeed(*req.Seed))
 	}
-	if req.Teams {
-		roomOptions = append(roomOptions, WithTeams())
-	}
 	if req.ScriptedEnemies {
 		roomOptions = append(roomOptions, withScriptedEnemies())
 	}
-	room, player, err := NewGameWithPlayerAndTrainingConfig(game, req.RoomName, req.PlayerName, mapType, nil, trainingOptions, roomOptions...)
+	room, player, err := NewGameWithPlayerAndTrainingConfig(s.game, req.RoomName, req.PlayerName, mapType, nil, trainingOptions, roomOptions...)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		writeJSON(w, CreateGameHTTPResponse{
@@ -683,26 +662,6 @@ func (s *Server) HandleJoinGame(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	team := engine.NoTeam
-	if req.Team != nil {
-		team = *req.Team
-		if team != engine.Team1 && team != engine.Team2 {
-			w.WriteHeader(http.StatusBadRequest)
-			writeJSON(w, JoinGameHTTPResponse{
-				Success: false,
-				Error:   "team must be 1 or 2",
-			})
-			return
-		}
-		if req.IsSpectator {
-			w.WriteHeader(http.StatusBadRequest)
-			writeJSON(w, JoinGameHTTPResponse{
-				Success: false,
-				Error:   "team cannot be combined with isSpectator",
-			})
-			return
-		}
-	}
 
 	// Every join counts, also one with a wrong code or password, so that nobody can try them
 	// without end
@@ -732,19 +691,10 @@ func (s *Server) HandleJoinGame(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Add player to room. A room that is not a stepped room with teams refuses a team, and adds
-	// nobody; it checks that after the password, so a wrong one tells nothing of the room
+	// Add player to room
 	isSpectator := req.IsSpectator
-	player, err := joinWithPassword(room, req.RoomPassword, &ConnectedPlayer{Name: req.PlayerName, IsSpectator: isSpectator, IsBot: req.IsBot}, team)
+	player, err := joinWithPassword(room, req.RoomPassword, &ConnectedPlayer{Name: req.PlayerName, IsSpectator: isSpectator, IsBot: req.IsBot})
 	if err != nil {
-		if errors.Is(err, errTeamNeedsSteppedTeams) {
-			w.WriteHeader(http.StatusBadRequest)
-			writeJSON(w, JoinGameHTTPResponse{
-				Success: false,
-				Error:   errTeamNeedsSteppedTeams.Error(),
-			})
-			return
-		}
 		if errors.Is(err, errRoomFull) {
 			w.WriteHeader(http.StatusConflict)
 			writeJSON(w, JoinGameHTTPResponse{

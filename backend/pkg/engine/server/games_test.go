@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -40,6 +41,39 @@ func TestNewServer_AnotherGame_IsPlayed(t *testing.T) {
 		CreateGameHTTPRequest{PlayerName: "player", RoomName: "room", MapType: "vale"}, nil)
 	if body := rr.Body.String(); rr.Code != http.StatusBadRequest || !strings.Contains(body, string(toyMap)) {
 		t.Errorf("a map of another game: %d %s, want 400 with the map of the toy", rr.Code, body)
+	}
+}
+
+// AC1.1: the maps are those of the quest only, the Vale first, which the lobby offers before the others.
+func TestHandleGetMaps_Quest_ValeFirst(t *testing.T) {
+	t.Parallel()
+	s := NewServer(quest.Quest{})
+	rr := doJSON(t, s.HandleGetMaps, http.MethodGet, "/api/maps", nil, nil)
+	var response GetMapsResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	var types []string
+	for _, m := range response.Maps {
+		types = append(types, m.Type)
+		if m.Game != "quest" {
+			t.Errorf("map %q is of the game %q, want quest", m.Type, m.Game)
+		}
+	}
+	if want := []string{"vale", "arena", "ruins"}; !slices.Equal(types, want) {
+		t.Errorf("the maps are %v, want %v", types, want)
+	}
+}
+
+// AC1.1: a create on a map that the server no longer has is refused, and names those that it has.
+func TestHandleCreateGame_ArcheryMap_RefusedWithValidMaps(t *testing.T) {
+	t.Parallel()
+	s := NewServer(quest.Quest{})
+	rr := doJSON(t, s.HandleCreateGame, http.MethodPost, "/api/createGame",
+		CreateGameHTTPRequest{PlayerName: "player", RoomName: "room", MapType: "default"}, nil)
+	assertRefused(t, rr, http.StatusBadRequest, "invalid mapType 'default', valid types are: [vale arena ruins]")
+	if ids := s.roomManager.GetGameRoomIDs(); len(ids) != 0 {
+		t.Errorf("rooms %v after a refused create, want none", ids)
 	}
 }
 

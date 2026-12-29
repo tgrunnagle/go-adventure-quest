@@ -1,5 +1,6 @@
 {
   "map_name": "The Arena",
+  "order": 2,
   "theme": "vale",
   "layout_file": "arena_layout.txt",
   "origin_index": {"x": 0, "y": 0},
