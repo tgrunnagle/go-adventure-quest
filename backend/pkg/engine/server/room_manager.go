@@ -113,11 +113,25 @@ func (s *RoomManager) hasWorldCode(code string) bool {
 	return s.worldCodes[code]
 }
 
-// reserve keeps a place for the room of a new world that a client makes. Its errors are those of
-// AddGameRoomBelowLimit. Without one, finishOpening must follow, or dropOpening if there is no room.
+// isStopping reports whether the server shuts down. Under roomLock no opening can begin between the answer and
+// stopOpening.
+func (s *RoomManager) isStopping() bool {
+	select {
+	case <-s.stopping:
+		return true
+	default:
+		return false
+	}
+}
+
+// reserve keeps a place for the room of a new world that a client makes. Its errors are errServerStopping and
+// those of AddGameRoomBelowLimit. Without one, finishOpening must follow, or dropOpening if there is no room.
 func (s *RoomManager) reserve(code string, client netip.Prefix, maxRooms int) error {
 	s.roomLock.Lock()
 	defer s.roomLock.Unlock()
+	if s.isStopping() {
+		return errServerStopping
+	}
 	if err := s.checkLimitsLocked(client, false, maxRooms); err != nil {
 		return err
 	}
@@ -130,7 +144,8 @@ func (s *RoomManager) reserve(code string, client netip.Prefix, maxRooms int) er
 
 // startWaking returns the opening of a world that is asleep, and whether it is the caller's: then nobody else
 // has begun one, and the same must follow as after reserve. For a world that is awake it returns an
-// opening that has ended with its room. Its errors are errTooManyRooms and errTooManyOpenRooms.
+// opening that has ended with its room. Its errors are errServerStopping, errTooManyRooms and
+// errTooManyOpenRooms.
 func (s *RoomManager) startWaking(code string, client netip.Prefix, maxRooms int) (waking *opening, isMine bool, err error) {
 	s.roomLock.Lock()
 	defer s.roomLock.Unlock()
@@ -142,6 +157,9 @@ func (s *RoomManager) startWaking(code string, client netip.Prefix, maxRooms int
 		waking.room = room
 		close(waking.done)
 		return waking, false, nil
+	}
+	if s.isStopping() {
+		return nil, false, errServerStopping
 	}
 	if err := s.checkLimitsLocked(client, false, maxRooms); err != nil {
 		return nil, false, err
@@ -155,10 +173,8 @@ func (s *RoomManager) startWaking(code string, client netip.Prefix, maxRooms int
 func (s *RoomManager) finishOpening(room *GameRoom, onAdd func()) error {
 	s.roomLock.Lock()
 	defer s.roomLock.Unlock()
-	select {
-	case <-s.stopping:
+	if s.isStopping() {
 		return errServerStopping
-	default:
 	}
 	onAdd()
 	s.addLocked(room)
@@ -181,8 +197,8 @@ func (s *RoomManager) endOpeningLocked(code string, room *GameRoom, err error) {
 	delete(s.openings, code)
 }
 
-// stopOpening makes every opening end without a room from now on, and returns the rooms that there are and
-// the openings that are under way. It may be called once.
+// stopOpening lets no opening begin from now on and makes those under way end without a room. It
+// returns the rooms that there are and those openings. It may be called once.
 func (s *RoomManager) stopOpening() ([]*GameRoom, []*opening) {
 	s.roomLock.Lock()
 	defer s.roomLock.Unlock()

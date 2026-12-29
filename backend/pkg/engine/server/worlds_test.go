@@ -278,13 +278,28 @@ func TestWorld_WakesOnce(t *testing.T) {
 	const rounds, joins = 40, 10
 	wt := startWorldServer(t, newWorldGame("yard"), storetest.NewDatabase(t))
 	created, room := wt.create(worldRequest)
-	// wokenInRace counts the rounds in which the cleanup removed the room before anybody joined
+	// wokenInRace counts the rounds with a race in which the cleanup was first. Either may be, each time
 	wokenInRace := 0
 	for round := range rounds {
-		// Asleep, or just left by everybody, so that the cleanup removes the room while they join
-		if round%2 == 0 {
+		// Asleep, in a room that is closed and removed only while they join, or just left by everybody, so that
+		// they race with the cleanup
+		isRace := false
+		var removal sync.WaitGroup
+		switch round % 4 {
+		case 0, 2:
 			wt.sleep(room)
-		} else {
+		case 1:
+			leaveAll(room)
+			if _, saved := room.saveLast(); !saved || !room.close(nil) {
+				t.Fatalf("round %d: the room was not saved and closed", round)
+			}
+			closed := room.ID
+			removal.Go(func() {
+				time.Sleep(2 * time.Millisecond)
+				wt.server.roomManager.RemoveGameRoom(closed)
+			})
+		default:
+			isRace = true
 			leaveAll(room)
 		}
 		stop, cleaned := make(chan struct{}), make(chan struct{})
@@ -302,8 +317,10 @@ func TestWorld_WakesOnce(t *testing.T) {
 				}
 			}
 		}()
-		// How long the cleanup is ahead differs, so that each of the two is first now and then
-		time.Sleep(time.Duration(round%8) * time.Millisecond)
+		if isRace {
+			// How long the cleanup is ahead differs, so that each of the two can be first
+			time.Sleep(time.Duration(round%8) * time.Millisecond)
+		}
 		var answers [joins]*httptest.ResponseRecorder
 		runConcurrently(joins, func(i int) {
 			time.Sleep(time.Duration(i%3) * time.Millisecond)
@@ -311,6 +328,7 @@ func TestWorld_WakesOnce(t *testing.T) {
 		})
 		close(stop)
 		<-cleaned
+		removal.Wait()
 
 		before := room
 		for _, answer := range answers {
@@ -324,19 +342,19 @@ func TestWorld_WakesOnce(t *testing.T) {
 			t.Fatalf("round %d: %d players in the room, want %d", round, got, joins)
 		}
 		if room == before {
+			if !isRace {
+				t.Fatalf("round %d: they joined a room that was closed", round)
+			}
 			continue
 		}
-		if round%2 == 1 {
+		if isRace {
 			wokenInRace++
 		}
 		if err := before.AddPlayer("late", &ConnectedPlayer{ID: "late", Name: "late"}); err == nil {
 			t.Fatal("a removed room let somebody in")
 		}
 	}
-	t.Logf("the cleanup was first in %d of %d rounds", wokenInRace, rounds/2)
-	if wokenInRace == 0 {
-		t.Error("the cleanup never removed the room before the joins, which shows nothing about their race")
-	}
+	t.Logf("the cleanup was first in %d of %d races", wokenInRace, rounds/4)
 }
 
 // AC1.3: what still happens in a removed room, with a hero that could change it, does not reach the world, which
@@ -736,58 +754,128 @@ func TestWorld_Shutdown_SavesEverything(t *testing.T) {
 			t.Errorf("a room changed after the shutdown: the longsword is of %q", owner)
 		}
 	}
+	// Nothing would write a delete of its world any more
+	drawCodes(wt.server, "LATE")
 	rr := doJSON(t, wt.server.HandleCreateGame, http.MethodPost, "/api/createGame", worldRequest, nil)
 	assertStatus(t, rr, http.StatusServiceUnavailable)
+	if document := wt.document("LATE"); document != "0 " {
+		t.Errorf("a create after the shutdown left the world %s", document)
+	}
 	if ids := wt.server.roomManager.GetGameRoomIDs(); len(ids) != len(created) || slices.Contains(ids, "") {
 		t.Errorf("%d rooms, want no new one after the shutdown", len(ids))
 	}
 }
 
-// slowStore holds a Save back until the test releases it.
+// slowStore holds one call of Save or Load back until the test releases it.
 type slowStore struct {
 	engine.WorldStore
+	// saves and loads say which of the calls to come is held back: 1 for the next one
+	saves, loads     atomic.Int32
 	entered, release chan struct{}
-	once             sync.Once
+}
+
+func newSlowStore(t *testing.T) *slowStore {
+	t.Helper()
+	worlds, err := store.Open(t.Context(), storetest.NewDatabase(t), store.OpenTimeout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(worlds.Close)
+	return &slowStore{WorldStore: worlds, entered: make(chan struct{}), release: make(chan struct{})}
+}
+
+func (s *slowStore) count(calls *atomic.Int32) {
+	if calls.Add(-1) == 0 {
+		close(s.entered)
+		<-s.release
+	}
+}
+
+func (s *slowStore) Load(ctx context.Context, code string) ([]byte, int64, error) {
+	s.count(&s.loads)
+	return s.WorldStore.Load(ctx, code)
+}
+
+// shutdownDuring makes a request that the store holds back, shuts the server down meanwhile and then lets the
+// store go on. It returns the answer, and whether the shutdown has written everything.
+func (s *slowStore) shutdownDuring(t *testing.T, server *Server, request func() *httptest.ResponseRecorder) (*httptest.ResponseRecorder, bool) {
+	t.Helper()
+	await := func(what string, done <-chan struct{}) {
+		t.Helper()
+		select {
+		case <-done:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("timed out waiting until %s", what)
+		}
+	}
+	answered := make(chan *httptest.ResponseRecorder, 1)
+	go func() { answered <- request() }()
+	await("the store is asked", s.entered)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	ended := make(chan bool, 1)
+	go func() { ended <- server.Shutdown(ctx) }()
+	await("the shutdown has begun", server.roomManager.stopping)
+	select {
+	case <-ended:
+		t.Error("the shutdown did not wait for the request")
+		ended <- false
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(s.release)
+	return <-answered, <-ended
 }
 
 func (s *slowStore) Save(ctx context.Context, code string, revision int64, document []byte) (bool, error) {
-	s.once.Do(func() {
-		close(s.entered)
-		<-s.release
-	})
+	s.count(&s.saves)
 	return s.WorldStore.Save(ctx, code, revision, document)
 }
 
 // A create that is under way at a shutdown is refused, and its world, which was just saved, is deleted.
 func TestWorld_Shutdown_DuringACreate(t *testing.T) {
 	t.Parallel()
-	worlds, err := store.Open(t.Context(), storetest.NewDatabase(t), store.OpenTimeout)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(worlds.Close)
-	slow := &slowStore{WorldStore: worlds, entered: make(chan struct{}), release: make(chan struct{})}
+	slow := newSlowStore(t)
 	st := newGameSIEMTest(t, newWorldGame("yard"), WithWorldStore(slow))
 	drawCodes(st.server, "LATE")
-	answered := make(chan *httptest.ResponseRecorder, 1)
-	go func() {
-		answered <- doJSON(t, st.server.HandleCreateGame, http.MethodPost, "/api/createGame", worldRequest, nil)
-	}()
-	<-slow.entered
-	ended := make(chan bool, 1)
-	go func() { ended <- st.server.Shutdown(t.Context()) }()
-	select {
-	case <-ended:
-		t.Error("the shutdown did not wait for the create")
-	case <-time.After(100 * time.Millisecond):
-	}
-	close(slow.release)
-	assertStatus(t, <-answered, http.StatusServiceUnavailable)
-	if !t.Failed() && !<-ended {
+	slow.saves.Store(1)
+	answer, saved := slow.shutdownDuring(t, st.server, func() *httptest.ResponseRecorder {
+		return doJSON(t, st.server.HandleCreateGame, http.MethodPost, "/api/createGame", worldRequest, nil)
+	})
+	assertStatus(t, answer, http.StatusServiceUnavailable)
+	if !saved {
 		t.Error("the shutdown did not write everything")
 	}
-	document, _, err := worlds.Load(t.Context(), "LATE")
+	document, _, err := slow.WorldStore.Load(t.Context(), "LATE")
 	if err != nil || document != nil {
 		t.Errorf("the refused create left the world %s, %v", document, err)
+	}
+}
+
+// A join that is waking a world at a shutdown is refused, and the world stays asleep as it was.
+func TestWorld_Shutdown_DuringAWake(t *testing.T) {
+	t.Parallel()
+	slow := newSlowStore(t)
+	st := newGameSIEMTest(t, newWorldGame("yard"), WithWorldStore(slow))
+	created, room := st.create(worldRequest)
+	(&worldTest{siemTest: st}).sleep(room)
+	before, revision, err := slow.WorldStore.Load(t.Context(), created.RoomCode)
+	if err != nil || before == nil {
+		t.Fatalf("the world is saved as %s, %v", before, err)
+	}
+	// The first one checks the password, and the second one follows once the place for the room is kept
+	slow.loads.Store(2)
+	answer, saved := slow.shutdownDuring(t, st.server, func() *httptest.ResponseRecorder {
+		return st.joinAs(created, "ann", false)
+	})
+	assertRefused(t, answer, http.StatusServiceUnavailable, "This world cannot be opened now, try again later")
+	if !saved {
+		t.Error("the shutdown did not end with everything written")
+	}
+	if ids := st.server.roomManager.GetGameRoomIDs(); len(ids) != 0 {
+		t.Errorf("the refused join left the rooms %v", ids)
+	}
+	after, afterRevision, err := slow.WorldStore.Load(t.Context(), created.RoomCode)
+	if err != nil || !bytes.Equal(after, before) || afterRevision != revision {
+		t.Errorf("the refused join changed the world from %s to %s, %v", before, after, err)
 	}
 }

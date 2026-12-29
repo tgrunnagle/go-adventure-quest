@@ -55,7 +55,8 @@ reaches the database late, does no harm.
 
 A server that is killed loses what was not yet written: with a database that answers, a small part of a second.
 On SIGTERM or Ctrl-C the server closes the rooms of all worlds and writes what waits, for at most 5 s
-(`Server.Shutdown()`). It first waits for the creates that are under way, whose worlds are then deleted.
+(`Server.Shutdown()`). From then on no create and no wake begins. Those under way are refused,
+and the server waits for them first, as the world of such a create is then deleted.
 
 ## A new world
 
