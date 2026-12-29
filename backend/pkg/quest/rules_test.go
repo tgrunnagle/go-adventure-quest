@@ -23,7 +23,10 @@ import (
 const tick = 20 * time.Millisecond
 
 // The enemies of the data file
-var Skeleton, Archer, Brute, Marauder = enemyKind("skeleton"), enemyKind("archer"), enemyKind("brute"), enemyKind("marauder")
+var (
+	Skeleton, Archer, Brute = enemyKind("skeleton"), enemyKind("archer"), enemyKind("brute")
+	Marauder, Hunter        = enemyKind("marauder"), enemyKind("hunter")
+)
 
 // The weapons of the data file
 var Sword, Longsword, Bow = defaultWeapon, itemWeapon("longsword"), itemWeapon("bow")
@@ -923,10 +926,13 @@ func TestSameInputs_SameGame(t *testing.T) {
 }
 
 // BenchmarkTick measures a tick of the rules with four heroes among many enemies, and the slowest tick with
-// 15 marauders that need a way around walls, which there is or is not.
+// 15 marauders that need a way around walls, which there is or is not, and with 15 hunters that look for a
+// firing place, which there is or is not.
 func BenchmarkTick(b *testing.B) {
 	b.Run("15 marauders with a way around", func(b *testing.B) { benchmarkSiege(b, true) })
 	b.Run("15 marauders without a way", func(b *testing.B) { benchmarkSiege(b, false) })
+	b.Run("15 hunters with firing places", func(b *testing.B) { benchmarkSurrounded(b, true) })
+	b.Run("15 hunters without one", func(b *testing.B) { benchmarkSurrounded(b, false) })
 	for _, enemies := range []int{15, 100, 400} {
 		b.Run(fmt.Sprintf("%d enemies", enemies), func(b *testing.B) {
 			rows := with(empty(200, 200), 100, 100, '@')

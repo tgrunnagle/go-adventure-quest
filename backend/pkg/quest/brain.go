@@ -32,6 +32,15 @@ type brain struct {
 	near        time.Duration
 	hasAttacked bool
 	backUntil   time.Time
+
+	// Of a script-only enemy with a shot. post is the firing place that its last search found, if hasPost,
+	// and shotFrom where it last shot, if hasShot
+	post     place
+	hasPost  bool
+	shotFrom place
+	hasShot  bool
+	// waitsSince is since when it has had a target without a shot: since it got one, or its last recovery ended
+	waitsSince time.Time
 }
 
 const (
@@ -51,6 +60,7 @@ const (
 // scripts are those of script-only enemies, by the mechanic of their attack. Every other enemy has think.
 var scripts = map[Mechanic]func(r *rules, a *Actor, step float64) (float64, float64){
 	MechanicSweep: (*rules).raid,
+	MechanicShot:  (*rules).stalk,
 }
 
 // decide returns the direction that an enemy walks in in this tick of step seconds: that of its inputs

@@ -44,8 +44,8 @@ reset.
 the archer and the brute (`LEARNABLE_KINDS`). At each reset the seed draws one of them,
 and then one enemy of that kind (`Quest.draw_learner()`), so each kind is as likely as the others. The other
 enemies follow the server's [script](../backend/quest.md#the-scripted-enemies). No inputs control a [script-only
-enemy](../backend/quest.md#script-only-enemies), the marauder, so it never learns, but it fights beside a
-learner on a map that has it. A list that is empty or names an unknown or a script-only
+enemy](../backend/quest.md#script-only-enemies), the marauder or the hunter, so it never learns, but it
+fights beside a learner on a map that has it. A list that is empty or names an unknown or a script-only
 kind is refused before any room is created. A map without an enemy of these kinds stops the run.
 
 The environment knows such a game by the `DrawsLearner` protocol

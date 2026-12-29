@@ -306,6 +306,42 @@ func TestPath_SearchesAreRare(t *testing.T) {
 		}
 	}
 
+	// AC2.6 of the hunter
+	for _, hasPlaces := range []bool{false, true} {
+		room, hero := surrounded(t, hasPlaces)
+		last := make(map[*Actor]time.Time)
+		total, found := 0, 0
+		for i := range int(5 * time.Second / tick) {
+			room.chase(hero, i)
+			for _, event := range room.rules.AfterTick(room.objects).Events {
+				room.apply(event)
+			}
+			searches := 0
+			for j := range 15 {
+				hunter := room.enemy(j)
+				at := hunter.brain.searchedAt
+				if at.Equal(last[hunter]) {
+					continue
+				}
+				searches++
+				if since := at.Sub(last[hunter]); !last[hunter].IsZero() && since < 250*time.Millisecond {
+					t.Fatalf("places %v: %s searches again after %v", hasPlaces, hunter.GetID(), since)
+				}
+				last[hunter] = at
+				if hunter.brain.hasPost {
+					found++
+				}
+			}
+			if searches > 4 {
+				t.Fatalf("places %v: %d searches in tick %d", hasPlaces, searches, i)
+			}
+			total += searches
+		}
+		if len(last) != 15 || (hasPlaces && found < 15) || (!hasPlaces && (found != 0 || total < 15*5*3)) {
+			t.Errorf("places %v: %d searches by %d hunters find %d firing places", hasPlaces, total, len(last), found)
+		}
+	}
+
 	room := newTestRoom(t, engine.Options{}, with(with(with(empty(40, 40), 20, 20, 'E'), 5, 5, 'A'), 25, 20, '@')...)
 	room.join("ann")
 	if room.run(time.Second); room.rules.paths != nil || room.rules.raiders != nil {
@@ -324,7 +360,7 @@ func TestPath_ManyAsk_LongestWaitFirst(t *testing.T) {
 	// Everyone asks in every tick
 	for i := range 8 {
 		for _, enemy := range enemies {
-			room.rules.paths.wishes = append(room.rules.paths.wishes, wish{enemy, place{100, 100}})
+			room.rules.paths.wishes = append(room.rules.paths.wishes, wish{by: enemy, to: place{100, 100}})
 		}
 		room.clock.Advance(tick)
 		room.rules.searchWays()
@@ -353,6 +389,11 @@ func benchmarkSiege(b *testing.B, isOpen bool) {
 			took[i] = append(took[i], time.Since(began))
 		}
 	}
+	reportSlowest(b, took)
+}
+
+// reportSlowest reports the slowest tick, given how long each took in every run.
+func reportSlowest(b *testing.B, took [][]time.Duration) {
 	median, longest := time.Duration(0), time.Duration(0)
 	for _, times := range took {
 		slices.Sort(times)
