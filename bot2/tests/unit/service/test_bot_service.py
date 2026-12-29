@@ -1052,7 +1052,8 @@ class TestControlEnemies:
         self, start: Callable[..., None], tmp_path: Path, caplog
     ) -> None:
         """AC2.7: it gets 503 and no controller. That enemies without one follow their
-        script, also after a 503, is the server's part (enemy_control_test.go)."""
+        script, also after a 503, is the server's part:
+        `TestTrainedEnemies_FailedRequests_LoggedOnce` in enemy_control_test.go."""
         self._add_enemy_model(tmp_path)
         async with FakeGameServer() as server:
             start(tmp_path, server.ws_url)

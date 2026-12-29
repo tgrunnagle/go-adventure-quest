@@ -97,6 +97,7 @@ func (s *Server) runEnemyControl() {
 // each room that needs it.
 func (s *Server) checkEnemyControl() {
 	for _, roomID := range s.roomManager.GetGameRoomIDs() {
+		s.dropSilentController(roomID, time.Now())
 		if token, needed := s.nextControlRequest(roomID, time.Now()); needed {
 			go func() {
 				if err := s.requestControl(roomID, token); err != nil {
@@ -104,6 +105,17 @@ func (s *Server) checkEnemyControl() {
 				}
 			}()
 		}
+	}
+}
+
+// dropSilentController closes the connection of a room's controller that has sent nothing for longer than
+// silenceTimeout.
+func (s *Server) dropSilentController(roomID string, now time.Time) {
+	s.serverLock.Lock()
+	defer s.serverLock.Unlock()
+	control := s.enemyControls[roomID]
+	if control != nil && control.controller != nil && now.Sub(control.heardAt) > s.enemyControl.silenceTimeout {
+		s.loseControllerLocked(control.controller, "its controller went silent")
 	}
 }
 
@@ -118,13 +130,7 @@ func (s *Server) nextControlRequest(roomID string, now time.Time) (string, bool)
 		return "", false
 	}
 	control := s.enemyControls[roomID]
-	if control != nil && control.controller != nil {
-		if now.Sub(control.heardAt) <= s.enemyControl.silenceTimeout {
-			return "", false
-		}
-		s.loseControllerLocked(control.controller, "its controller went silent")
-	}
-	if !s.hasConnectedPersonLocked(roomID) {
+	if (control != nil && control.controller != nil) || !s.hasConnectedPersonLocked(roomID) {
 		return "", false
 	}
 	if control == nil {
@@ -209,14 +215,15 @@ func (s *Server) takeControl(conn *Connection, req types.ControlEnemiesRequest) 
 	if conn.RoomID != "" {
 		return nil, errors.New("Connection is already in a room") //nolint:staticcheck // ST1005: sent to the client, like the errors of RejoinGame
 	}
+	s.serverLock.Lock()
+	defer s.serverLock.Unlock()
+	// Under the lock, so that a room that is removed meanwhile is not taken for a wrong token
 	room, exists := s.roomManager.GetGameRoom(req.RoomID)
 	if !exists {
 		// No denied access: a room can end between the request to the Bot Service and its answer
 		return nil, errors.New("Room not found") //nolint:staticcheck // ST1005: as above
 	}
 
-	s.serverLock.Lock()
-	defer s.serverLock.Unlock()
 	control := s.enemyControls[room.ID]
 	if req.ControlToken == "" || control == nil || subtle.ConstantTimeCompare([]byte(control.token), []byte(req.ControlToken)) != 1 {
 		reason := deniedInvalidToken

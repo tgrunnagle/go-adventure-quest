@@ -35,9 +35,14 @@ func startTestBotService(t *testing.T, status int) *testBotService {
 	t.Helper()
 	b := &testBotService{status: status}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Other programs of the machine may look at a port that opens. Theirs do not count
+		if r.Method != http.MethodPost || r.URL.Path != "/enemies/control" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
 		var req controlRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || r.Method != http.MethodPost || r.URL.Path != "/enemies/control" {
-			t.Errorf("the Bot Service got %s %s: %v", r.Method, r.URL.Path, err)
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Errorf("the Bot Service got no request for control: %v", err)
 		}
 		b.mu.Lock()
 		defer b.mu.Unlock()
@@ -164,6 +169,23 @@ func (st *siemTest) connectController(room *GameRoom, token string) *playerClien
 func (c *playerClient) actors(actors map[string]any) {
 	c.t.Helper()
 	c.send("ActorActions", map[string]any{"actors": actors})
+}
+
+// actorsHandled sends the actions of actors and waits until the server is done with them.
+func (c *playerClient) actorsHandled(s *Server, room *GameRoom, actors map[string]any) {
+	c.t.Helper()
+	// The server hears a message before it applies it, so only the next one shows that it is done
+	for _, message := range []map[string]any{actors, {}} {
+		s.serverLock.Lock()
+		s.enemyControls[room.ID].heardAt = time.Time{}
+		s.serverLock.Unlock()
+		c.actors(message)
+		waitUntil(c.t, "the server hears the controller", func() bool {
+			s.serverLock.Lock()
+			defer s.serverLock.Unlock()
+			return !s.enemyControls[room.ID].heardAt.IsZero()
+		})
+	}
 }
 
 // waitClosed waits until the server has closed the connection.
@@ -377,18 +399,27 @@ func TestControlToken_Refused(t *testing.T) {
 
 	used := issueControlToken(s, room)
 	st.connectController(room, used)
-	valid := issueControlToken(s, room)
 	st.take()
-
 	denied := func(reason string) []siemEvent {
 		return []siemEvent{{"adventure_quest.access.denied", map[string]any{"operation": "control", "reason": reason, "room.id": room.ID}}}
 	}
+	// A token works once, also while no newer one has replaced it
+	current := controllerOf(s, room)
+	if got := dial(t, st.http.URL+"/ws").control(room.ID, used); got.Success {
+		t.Error("a used token works again")
+	}
+	st.assertEvents(t, denied("invalid_token")...)
+	if current == nil || controllerOf(s, room) != current {
+		t.Error("a used token took the control away")
+	}
+	valid := issueControlToken(s, room)
+
 	for name, test := range map[string]struct {
 		roomID, token string
 		want          []siemEvent
 	}{
 		"wrong":       {room.ID, "wrong", denied("invalid_token")},
-		"used":        {room.ID, used, denied("invalid_token")},
+		"replaced":    {room.ID, used, denied("invalid_token")},
 		"missing":     {room.ID, "", denied("missing_token")},
 		"of a player": {room.ID, player.Token, denied("invalid_token")},
 		// No event: the room may just have ended
@@ -454,6 +485,41 @@ func TestControlToken_Refused(t *testing.T) {
 	}
 }
 
+// A controller sends actions of enemies and nothing else, and is in none of the room's lists.
+func TestEnemyController_IsNoPlayerOrSpectator(t *testing.T) {
+	t.Parallel()
+	st := newControlTest(t, withoutEnemyControl())
+	s := st.server
+	room, player, _ := st.enter(arenaRequest)
+	controller := st.connectController(room, issueControlToken(s, room))
+	conn := controllerOf(s, room)
+
+	controller.send("RejoinGame", types.RejoinGameRequest{RoomID: room.ID, PlayerID: player.ID, PlayerToken: player.Token})
+	controller.send("Key", types.KeyStatusRequest{Key: "D", IsDown: true})
+	controller.send("SetSpectator", types.SetSpectatorRequest{IsSpectator: new(bool)})
+	controller.send("ExitGame", struct{}{})
+	controller.send("ControlEnemies", types.ControlEnemiesRequest{RoomID: room.ID, ControlToken: issueControlToken(s, room)})
+	controller.actorsHandled(s, room, map[string]any{})
+
+	for range 20 {
+		if msg, ok := controller.read(5 * time.Second); !ok || msg.Type != "GameState" {
+			t.Fatalf("the controller got %q (%v), want only updates", msg.Type, ok)
+		}
+	}
+	if controllerOf(s, room) != conn {
+		t.Error("the connection is no longer the controller")
+	}
+	if n := room.GetNumberOfConnectedPlayers(); n != 1 {
+		t.Errorf("%d are in the room, want the player only", n)
+	}
+	if spectators, _ := room.nextSpectatorList(); len(spectators) != 0 {
+		t.Errorf("spectators: %v, want none", spectators)
+	}
+	if _, exists := room.GetPlayer(player.ID); !exists || personConnections(s, room) != 1 {
+		t.Error("the player has left the room")
+	}
+}
+
 // AC2.4
 func TestEnemyController_DoesNotKeepRoomAlive(t *testing.T) {
 	t.Parallel()
@@ -483,13 +549,7 @@ func TestEnemyController_DoesNotKeepRoomAlive(t *testing.T) {
 			if !leaves {
 				seen := ageLastPersonConnected(s, room)
 				if controlled {
-					controller.actors(map[string]any{})
-					controller.actors(map[string]any{room.enemyIDs()[0]: lookAway})
-					waitUntil(t, "the server has the actions", func() bool {
-						s.serverLock.Lock()
-						defer s.serverLock.Unlock()
-						return time.Since(s.enemyControls[room.ID].heardAt) < time.Second
-					})
+					controller.actorsHandled(s, room, map[string]any{room.enemyIDs()[0]: lookAway})
 					if !lastPersonConnectedOf(s, room).Equal(seen) {
 						t.Error("the controller counts as a person")
 					}
@@ -579,7 +639,8 @@ func TestTrainedEnemies_ControllerLost_AsksAgain(t *testing.T) {
 	}
 
 	botService := startTestBotService(t, http.StatusAccepted)
-	st := newControlTest(t, withTestEnemyControl(botService.url, 200*time.Millisecond, 400*time.Millisecond))
+	// Each token has to last until it has been used: a newer request replaces it
+	st := newControlTest(t, withTestEnemyControl(botService.url, time.Second, 500*time.Millisecond))
 	room, _, _ := st.enter(arenaRequest)
 	enemyID := engagedEnemy(t, room)
 	refused := func(token string) {
@@ -630,7 +691,7 @@ func TestTrainedEnemies_FailedRequests_LoggedOnce(t *testing.T) {
 	botService := startTestBotService(t, http.StatusServiceUnavailable)
 	st := newControlTest(t, withTestEnemyControl(botService.url, 10*time.Millisecond, time.Hour))
 	first, _, _ := st.enter(arenaRequest)
-	second, _, _ := st.enter(arenaRequest)
+	second, player, _ := st.enter(arenaRequest)
 	count := func(text string) int { return strings.Count(logged(), text) }
 
 	askedFor := func(room *GameRoom) int {
@@ -649,6 +710,9 @@ func TestTrainedEnemies_FailedRequests_LoggedOnce(t *testing.T) {
 		}
 	}
 
+	// AC2.7: a room that the Bot Service has refused follows the script
+	assertScriptAttacks(t, second, player.ID)
+
 	// And one for each change after that. Another request can replace the token meanwhile
 	var controller *playerClient
 	waitUntil(t, "a controller connects", func() bool {
@@ -663,5 +727,11 @@ func TestTrainedEnemies_FailedRequests_LoggedOnce(t *testing.T) {
 	}
 	if got := count("enemies of room " + first.ID); got != 3 {
 		t.Errorf("%d lines about the enemies of the room, want 3", got)
+	}
+	// AC2.3
+	for _, req := range botService.all() {
+		if req.ControlToken == "" || strings.Contains(logged(), req.ControlToken) {
+			t.Fatal("the log has the control token of a request")
+		}
 	}
 }
