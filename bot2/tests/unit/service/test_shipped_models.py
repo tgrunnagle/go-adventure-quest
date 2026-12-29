@@ -5,7 +5,9 @@ from pathlib import Path
 
 import pytest
 import yaml
+from gymnasium import spaces
 
+from bot.game.quest import Quest
 from bot.service.bot_manager import BotManager
 from bot.service.difficulties import (
     BUILT_IN_DIFFICULTY_MAP,
@@ -13,11 +15,18 @@ from bot.service.difficulties import (
     NeuralNetworkEntry,
     load_difficulty_map,
 )
+from bot.service.enemy_assignment import (
+    ASSIGNMENT_FILE,
+    ENEMY_REGISTRY_DIR,
+    load_enemy_assignment,
+)
 from bot.training.registry import ModelRegistry
+from bot.training.registry.model_metadata import EnemyPlayCounts
 from tests.unit.fixed_spaces_env import GAME_OBSERVATION_SIZE, FixedSpacesEnv
 from tests.unit.registry_models import add_sb3_model
 
 SHIPPED_MODELS = Path(__file__).parents[3] / "models"
+SHIPPED_ENEMY_MODELS = SHIPPED_MODELS / ENEMY_REGISTRY_DIR
 
 
 def _unusable_models(path: Path) -> set[str]:
@@ -120,3 +129,44 @@ class TestShippedDifficultyMap:
             "medium": "rule_based",
             "hard": "rule_based",
         }
+
+
+class TestShippedEnemyModels:
+    """The registry in bot2/models/enemies/ and its model assignment."""
+
+    def test_every_kind_has_a_model_that_works(self) -> None:
+        """AC4.1: loading refuses a model of another game, or one that does not fit the
+        quest's observation and controls."""
+        assignment = load_enemy_assignment(SHIPPED_ENEMY_MODELS)
+
+        assert set(assignment) == {"skeleton", "archer", "brute"}
+        registry = ModelRegistry(SHIPPED_ENEMY_MODELS)
+        for enemy in assignment.values():
+            assert enemy.model.observation_space.shape == (Quest.observation_size,)
+            assert isinstance(enemy.model.action_space, spaces.MultiDiscrete)
+            assert tuple(enemy.model.action_space.nvec) == tuple(Quest.action_dims)
+            metadata = registry.get_metadata(enemy.model_id)
+            assert metadata.game == "quest"
+            plays = [e.play for e in metadata.evaluations or []]
+            damage = [
+                play.avg_damage for play in plays if isinstance(play, EnemyPlayCounts)
+            ]
+            assert max(damage) > 0
+
+    def test_assignment_and_registry_match(self) -> None:
+        """No model is in the image that nothing plays, and none is there in part."""
+        index = yaml.safe_load(
+            (SHIPPED_ENEMY_MODELS / "index.yaml").read_text(encoding="utf-8")
+        )
+        assignment = yaml.safe_load(
+            (SHIPPED_ENEMY_MODELS / ASSIGNMENT_FILE).read_text(encoding="utf-8")
+        )
+        files = {p.parent.name for p in SHIPPED_ENEMY_MODELS.glob("models/*/model.zip")}
+        assert set(index["models"]) == set(assignment.values()) == files
+
+    def test_models_load_without_the_training_code(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        for module in ("bot.training.lineups.trainer", "bot.training.lineups.spec"):
+            monkeypatch.setitem(sys.modules, module, None)
+        assert load_enemy_assignment(SHIPPED_ENEMY_MODELS)

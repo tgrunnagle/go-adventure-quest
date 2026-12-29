@@ -107,6 +107,7 @@ Before the first push, each suite the branch touches passes once, and each level
 - For multiplayer behaviour, check the result in the other player's page too: that shows it went through the server.
 - The game is drawn on a canvas. Read what the client holds or draws with `heldPlayers`, `heldMap`, `heldRoom`, `shownTexts` and `expectShown`; only read `window.gameInstance`, don't change the game through it.
 - Use `expect.poll` for state that arrives over the WebSocket. Let nothing random decide the result.
+- A trained model plays the enemies of a quest game, and its choices are random. Call `scriptEnemies` before the create in a test that depends on what an enemy does. Without it, a game takes one of the Bot Service's 10 places for controlled rooms, for up to 2 minutes after the test: repeating such tests many times exhausts them.
 - Stage failures with `page.route` and `page.routeWebSocket`.
 
 ### Backend tests (`backend/`)

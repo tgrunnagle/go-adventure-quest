@@ -1,4 +1,5 @@
 # The models of this registry, by ID. Each model's metadata is in
 # models/<id>/metadata.json; a model directory not listed here is not part
 # of the registry. None is shipped yet: the difficulty map plays rule-based bots.
+# The models of the quest's enemies are in enemies/, a registry of its own.
 models: []

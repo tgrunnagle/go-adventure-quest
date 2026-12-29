@@ -1,6 +1,6 @@
 import {
-  createGame, expect, expectInGame, expectShown, fillJoinForm, joinAsSpectator, openCreateForm, scriptEnemies, shownTexts,
-  startGame, submitJoinForm, test,
+  createGame, expect, expectInGame, expectShown, fillJoinForm, heldObjects, heroOf, joinAsSpectator, openCreateForm,
+  scriptEnemies, shownTexts, startGame, strike, submitJoinForm, test, walkTo,
 } from './game.js';
 
 // The quest's first map, and what of it lies on the way of the tests: the start in a walled camp with
@@ -15,12 +15,6 @@ const ENEMIES = 15;
 // One screen with one enemy of each kind, all of which see the start
 const ARENA_MAP = 'arena';
 
-// The states of the objects that the game client in this page holds, as the server last sent them
-const heldObjects = (page, objectType) => page.evaluate((objectType) =>
-  Object.values(window.gameInstance.gameStateManager.gameObjects)
-    .map(object => object.serverState).filter(state => state.objectType === objectType), objectType);
-
-const heroOf = async (page, name) => (await heldObjects(page, 'hero')).find(hero => hero.name === name);
 const enemyOf = async (page, id = FIRST_ENEMY) => (await heldObjects(page, 'enemy')).find(enemy => enemy.id === id);
 
 const camera = (page) => page.evaluate(() => {
@@ -61,38 +55,9 @@ function noteHits(page) {
   return hits;
 }
 
-// Walks along one axis until the hero has passed a place on it
-async function walkTo(page, name, axis, place) {
-  const start = (await heroOf(page, name))[axis];
-  const isForward = place > start;
-  const key = axis === 'x' ? (isForward ? 'd' : 'a') : (isForward ? 's' : 'w');
-  await page.keyboard.down(key);
-  await expect.poll(async () => {
-    const at = (await heroOf(page, name))[axis];
-    return isForward ? at >= place : at <= place;
-  }, { intervals: [20], timeout: 15_000 }).toBe(true);
-  await page.keyboard.up(key);
-}
-
-// Clicks on an enemy, where the page shows it
-async function strike(page, id = FIRST_ENEMY) {
-  const point = await page.evaluate((id) => {
-    const { canvas, canvasSizeX, canvasSizeY, gameStateManager } = window.gameInstance;
-    const state = gameStateManager.gameObjects[id]?.serverState;
-    if (!state) return null;
-    const { x, y } = gameStateManager.camera.toCanvas(state);
-    const rect = canvas.getBoundingClientRect();
-    return {
-      x: rect.left + canvas.clientLeft + x * canvas.clientWidth / canvasSizeX,
-      y: rect.top + canvas.clientTop + y * canvas.clientHeight / canvasSizeY,
-    };
-  }, id);
-  if (point) await page.mouse.click(point.x, point.y);
-}
-
 // Strikes at the enemy, which comes by itself, until its health has fallen below a value
 const strikeUntilBelow = (page, health) => expect.poll(async () => {
-  await strike(page);
+  await strike(page, FIRST_ENEMY);
   return (await enemyOf(page)).h;
 }, { intervals: [150], timeout: 15_000 }).toBeLessThan(health);
 

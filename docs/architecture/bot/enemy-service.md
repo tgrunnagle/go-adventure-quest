@@ -34,6 +34,11 @@ skeleton: ppo_gen_000
 brute: ppo_gen_000
 ```
 
+The shipped one, [`bot2/models/enemies/assignment.yaml`](../../../bot2/models/enemies/assignment.yaml), names
+one model for all three kinds. It was trained with
+[`quest.yaml`](../../../bot2/config/quest.yaml), and is there to work, not to be a strong opponent. It changes
+only through a reviewed PR ([how to ship a model](../../../bot2/README.md#shipping-a-model-of-an-enemy)).
+
 Kinds may share a model, which is loaded once. A kind without an entry follows its script. With no file, or
 an empty one, no kind has a model, and the service answers every request for control with 409.
 
@@ -72,7 +77,8 @@ one of the three fails. The server then asks again.
 One service controls at most 10 rooms (`MAX_CONTROLLED_ROOMS`) and answers 503 above that. The process has one
 torch thread, so all rooms share one CPU, with the bots. The limit is set so that at least 95% of the decisions
 are made within the decision interval with 15 engaged enemies in every room. Measure that again before raising
-the limit, or before shipping a larger model or one that decides more often.
+the limit, or before shipping a larger model or one that decides more often. A room that its people have left keeps its
+place until the server removes it, 1 to 2 minutes later ([cleanup](../backend/rooms.md#server)).
 
 A second request for a room that has a controller replaces it: the server asks only when it has none, so the
 old one has already lost the room.

@@ -26,7 +26,7 @@ uv sync --no-default-groups --group cpu
 
 That command changes `.venv` in a checkout too; `task bot2:install` changes it back.
 
-Shipped models (`models/models/*/model.zip`, see [Shipping a model](#shipping-a-model))
+Shipped models (`models/models/*/model.zip` and `models/enemies/models/*/model.zip`, see [Shipping a model](#shipping-a-model))
 are stored in Git LFS, so install [Git LFS](https://git-lfs.com) and run `git lfs install`
 once before cloning, or run `git lfs pull` in a clone made without it. Without them the model files are small text
 pointers: loading a model, the image build and `task compose` fail, and the unit and
@@ -704,7 +704,9 @@ seconds, so `--kill-target 5` plays matches with respawns to that many kills ins
 ### Shipping a model
 
 A **shipped model** is a trained model in [models/](models/), which the image of the Bot
-Service contains. Live bots can play only these in a deployment. None ships yet, so
+Service contains. The enemies of the quest have a registry of their own, see [Shipping a model
+of an enemy](#shipping-a-model-of-an-enemy). Live bots can play only the others in a deployment.
+None ships for them yet, so
 [models/difficulties.yaml](models/difficulties.yaml) has the rule-based bot play every
 difficulty. A model that ships as a difficulty is copied with its difficulty and champion 0 as
 tags, so that `bot model balance` and `bot model list` treat it as its difficulty's champion.
@@ -743,6 +745,24 @@ hard:
 
 The Bot Service plays that model for every bot added with the difficulty. It does not start when
 the file names a model that does not load, so change the entry before you remove its model.
+
+### Shipping a model of an enemy
+
+The models that play the quest's enemies in live games are in
+[models/enemies/](models/enemies/), and
+[models/enemies/assignment.yaml](models/enemies/assignment.yaml) names the model of each kind.
+Train one with [config/quest.yaml](config/quest.yaml), look at the damage and the kills of its
+evaluation, and copy it:
+
+```bash
+uv run python -m bot.cli model copy <model id> --registry <training registry> --to ./models/enemies
+```
+
+Then name it in the assignment in the same PR. A kind without an entry follows the server's
+script. The Bot Service does not start when a model does not load, does not know the attack
+mechanic of its kind, or decides less often than every 400 ms, and the unit tests fail then too.
+After shipping a larger model, or one that decides more often, measure again how many rooms one
+service can control (see `docs/architecture/bot/enemy-service.md`).
 
 ### Stopping and resuming
 

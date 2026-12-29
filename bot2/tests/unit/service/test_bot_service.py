@@ -1099,10 +1099,21 @@ class TestControlEnemies:
     def test_no_bot_plays_an_enemy_model(
         self, start: Callable[..., None], tmp_path: Path
     ) -> None:
-        """AC4.2, also for the shipped registry in test_shipped_models.py."""
+        """AC4.2"""
         model_id = self._add_enemy_model(tmp_path)
         start(tmp_path)
         assert_no_bot_plays(model_id)
+
+    def test_no_bot_plays_a_shipped_enemy_model(
+        self, start: Callable[..., None]
+    ) -> None:
+        """AC4.2 with what the image contains."""
+        shipped = Path(__file__).parents[3] / "models"
+        start(shipped)
+        models = ModelRegistry(shipped / "enemies").list_models()
+        assert models
+        for model in models:
+            assert_no_bot_plays(model.model_id)
 
     def test_requests_are_not_in_the_access_log(
         self, start: Callable[..., None], tmp_path: Path

@@ -263,3 +263,40 @@ export const dashCooldownOf = (page, name) => page.evaluate((name) =>
     .find(state => state.objectType === 'player' && state.name === name)?.dcd ?? 0, name);
 
 export { expect };
+
+// The states of the objects that the game client in this page holds, as the server last sent them
+export const heldObjects = (page, objectType) => page.evaluate((objectType) =>
+  Object.values(window.gameInstance.gameStateManager.gameObjects)
+    .map(object => object.serverState).filter(state => state.objectType === objectType), objectType);
+
+// A hero of the quest
+export const heroOf = async (page, name) => (await heldObjects(page, 'hero')).find(hero => hero.name === name);
+
+// Walks along one axis until the hero has passed a place on it
+export async function walkTo(page, name, axis, place) {
+  const start = (await heroOf(page, name))[axis];
+  const isForward = place > start;
+  const key = axis === 'x' ? (isForward ? 'd' : 'a') : (isForward ? 's' : 'w');
+  await page.keyboard.down(key);
+  await expect.poll(async () => {
+    const at = (await heroOf(page, name))[axis];
+    return isForward ? at >= place : at <= place;
+  }, { intervals: [20], timeout: 15_000 }).toBe(true);
+  await page.keyboard.up(key);
+}
+
+// Clicks on an enemy, where the page shows it
+export async function strike(page, id) {
+  const point = await page.evaluate((id) => {
+    const { canvas, canvasSizeX, canvasSizeY, gameStateManager } = window.gameInstance;
+    const state = gameStateManager.gameObjects[id]?.serverState;
+    if (!state) return null;
+    const { x, y } = gameStateManager.camera.toCanvas(state);
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: rect.left + canvas.clientLeft + x * canvas.clientWidth / canvasSizeX,
+      y: rect.top + canvas.clientTop + y * canvas.clientHeight / canvasSizeY,
+    };
+  }, id);
+  if (point) await page.mouse.click(point.x, point.y);
+}

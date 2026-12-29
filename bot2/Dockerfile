@@ -32,22 +32,24 @@ RUN uv sync --frozen --no-install-project --no-default-groups --group cpu --no-c
 COPY src/ ./src/
 RUN uv sync --frozen --no-default-groups --group cpu --no-cache
 
-# The shipped models, a registry that may list none: then, with no difficulty map or one of
-# rule-based bots only, the service offers rule-based bots only. A difficulty map that names a
-# model which does not load stops the service from starting. They are stored in Git LFS, and a
-# checkout without the LFS objects has small text pointers in their place, which the service
-# would leave out with one warning. The build fails
-# instead, and also when the registry has no index or its index lists a model without a
+# The shipped models, in two registries: models/ for the bots, which may list none, and
+# models/enemies/ for the enemies of live games. A difficulty map or a model assignment that
+# names a model which does not load stops the service from starting. The models are stored in
+# Git LFS, and a checkout without the LFS objects has small text pointers in their place. The
+# build fails then, and also when a registry has no index or its index lists a model without a
 # model.zip (a layout change or a rename), with the image's own Python and its standard
-# library only. The index lists one model ID per "- <id>" line.
+# library only. An index lists one model ID per "- <id>" line.
 COPY models/ ./models/
 RUN python -c "import pathlib, re, sys, zipfile; \
-index = pathlib.Path('models/index.yaml'); \
-index.is_file() or sys.exit('No shipped registry found: no bot2/models/index.yaml.'); \
-listed = re.findall(r'^- *(\S+)', index.read_text(encoding='utf-8'), re.MULTILINE); \
-missing = ', '.join(i for i in listed if not pathlib.Path('models/models', i, 'model.zip').is_file()); \
-missing and sys.exit(f'The index lists models without a model.zip: {missing}.'); \
-models = sorted(pathlib.Path('models/models').glob('*/model.zip')); \
+registries = [pathlib.Path('models'), pathlib.Path('models/enemies')]; \
+indexes = [path / 'index.yaml' for path in registries]; \
+absent = ', '.join(f'bot2/{path.as_posix()}' for path in indexes if not path.is_file()); \
+absent and sys.exit(f'No shipped registry found: no {absent}.'); \
+listed = [index.parent / 'models' / i / 'model.zip' for index in indexes \
+for i in re.findall(r'^- *(\S+)', index.read_text(encoding='utf-8'), re.MULTILINE)]; \
+missing = ', '.join(f'bot2/{path.as_posix()}' for path in listed if not path.is_file()); \
+missing and sys.exit(f'An index lists models without a model.zip: {missing}.'); \
+models = sorted(path for registry in registries for path in registry.glob('models/*/model.zip')); \
 bad = ', '.join(f'bot2/{path.as_posix()}' for path in models if not zipfile.is_zipfile(path)); \
 sys.exit(f'Not a zip archive, probably a Git LFS pointer: {bad}. Run git lfs pull and build again.' if bad else 0)"
 ENV MODEL_REGISTRY_PATH=/app/models
