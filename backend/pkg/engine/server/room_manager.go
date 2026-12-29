@@ -102,6 +102,7 @@ func (s *RoomManager) RemoveGameRoom(roomID string) bool {
 		// Stop the room's tick loop before removing
 		room.StopTickLoop()
 		delete(s.gameRooms, roomID)
+		room.goneOnce.Do(func() { close(room.gone) })
 		if room.IsStepped() {
 			s.steppedRooms--
 		}

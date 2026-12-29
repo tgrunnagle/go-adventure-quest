@@ -21,6 +21,7 @@
 | Server | `serverLock` | [server.go](../../../backend/pkg/engine/server/server.go) | Connection maps, activity tracking, the [enemy controllers](enemy-control.md) and their tokens |
 | Room | `simLock` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | The room's simulation: one event, reset, join, leave or state read at a time. Also its name and every other field of `GameRoom` whose comment says `simLock` guards it, such as `updateSeq`, and the state of its [rules](ruleset.md#when-the-room-calls-the-rules), such as the stats. `IsSpectator` of a person in the room is written with both this lock and `LockObject` held, and read with either |
 | Room | `LockObject` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | Player list and the connections of its players, the number of the last list of spectators, episode and training start time, and the [game master](game-master.md#game-master) |
+| Room | both `simLock` and `LockObject` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | `closed`, whether the room is [about to be removed](rooms.md#closing-a-room): written with both held, read with either |
 | Stepped room | `stepLock` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | One step at a time per stepped room |
 | Room random | `lockedRand.mu` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | Per-room random source (`*rand.Rand` is not concurrency-safe) |
 | Spectator throttling | `SpectatorThrottler.mu` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | The time of the last spectator update |
@@ -72,10 +73,10 @@ checks its token and marks it as connected in one hold. So a rejoin either comes
 refused, or finds its player gone. `registerPlayer` calls it with `serverLock` held, and records the connection
 in `connectionsByRoom` before it lets go, so `syncConnectedPlayersLocked` never misses it.
 
-`serverLock` also comes before the RoomManager's `roomLock`:
-the cleanup looks up and removes rooms while holding it (`removeInactiveRooms`), and
-`RemoveGameRoom` stops the room's tick loop and waits for it with both held. The holder of
-`roomLock` takes no other lock but the SIEM queue's (`onAdd` of `AddGameRoomBelowLimit`).
+`serverLock` also comes before the RoomManager's `roomLock`, and `RemoveGameRoom` stops the room's tick loop
+and waits for it with `roomLock` held. The holder of `roomLock` takes no other lock but the SIEM queue's
+(`onAdd` of `AddGameRoomBelowLimit`). The cleanup takes `serverLock` only to look for the reason to remove a room
+and to forget it.
 
 **Objects:** an object's `Mutex` guards each state value for readers without the simulation lock. The
 [rules](ruleset.md#when-the-room-calls-the-rules) run under `simLock` alone, and so do the fields of the

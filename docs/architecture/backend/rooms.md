@@ -37,6 +37,7 @@ Central coordinator managing WebSocket connections and game state broadcasting.
   - Activity is a message, a join, a connection, a disconnection or an action over HTTP of a person,
     a request of the game master, a reset of the room, or a training step. So a click or a movement
     key starts the time over, also for a spectator.
+  - The cleanup first closes a room (`close()`, see [Closing a room](#closing-a-room)).
   - Training and stepped rooms are inactive after 10 minutes, with a person connected or not, and are
     never removed for want of a connected person
 - `runGameMasterChecks()` - Once a second, passes on the role of each [game
@@ -83,6 +84,16 @@ seed, map and manual clock, fed the same inputs at the same ticks, play out the 
 **Where players appear:** the [ruleset](ruleset.md) places them. In the quest a hero comes to life on
 the first free place in rings around the first spawn location of the map, or around its
 [checkpoint](quest.md#actors) once it has one, and on the middle only when no place is free (`spawnPlace()`).
+
+### Closing a room
+
+`removeRoomIfIdle()` ([room_closing.go](../../../backend/pkg/engine/server/room_closing.go)) notes how many have
+joined or connected so far (`GameRoom.arrivals`), looks for the reason to remove a room, and closes the room only if
+nobody has come since. A join records its activity before it adds the player, so the cleanup notices it one way or the other.
+
+A **closed room** (`GameRoom.closed`) ignores ticks and inputs, joins, leaves, rejoins, role switches, renames
+and resets until it is removed a moment later. A join that meets one waits for that (`GameRoom.gone`), and looks for the
+code again (`joinByCode()`), which is of no room any more.
 
 ## Usernames
 

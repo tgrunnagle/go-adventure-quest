@@ -11,14 +11,14 @@ import (
 // To spectator, its player object goes by the rules of a leave. To player, it gets a new object by
 // the rules of a join, which are told that it spectated.
 //
-// It does nothing for somebody who is not in the room any more, a bot player, or in a training or
-// stepped room. The check and the switch are one hold of simLock, so nobody who has left meanwhile
+// It does nothing for somebody who is not in the room any more, a bot player, or in a training,
+// stepped or closed room. The check and the switch are one hold of simLock, so nobody who has left meanwhile
 // gets an object, which nobody could remove.
 func (r *GameRoom) setSpectator(playerID string, isSpectator bool) bool {
 	r.simLock.Lock()
 	defer r.simLock.Unlock()
 
-	if r.IsTrainingMode() || r.IsStepped() {
+	if r.closed || r.IsTrainingMode() || r.IsStepped() {
 		return false
 	}
 	player, inRoom := r.GetPlayer(playerID)

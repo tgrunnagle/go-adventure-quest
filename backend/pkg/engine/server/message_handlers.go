@@ -259,8 +259,11 @@ func applyEvent(room *GameRoom, event *game_objects.GameEvent) *HandleEventResul
 
 // applyEventLocked is applyEvent for a caller that holds the room's simulation lock, for one event
 // or several in their order.
-// Every path that advances a room's simulation goes through it.
+// Every path that advances a room's simulation goes through it. In a closed room it does nothing.
 func applyEventLocked(room *GameRoom, events ...*game_objects.GameEvent) *HandleEventResult {
+	if room.closed {
+		return &HandleEventResult{}
+	}
 	result := room.Handle(events)
 	for _, raised := range result.Events {
 		room.rules.AfterEvent(raised)

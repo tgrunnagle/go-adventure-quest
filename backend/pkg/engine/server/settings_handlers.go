@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 )
@@ -113,7 +114,10 @@ func (s *Server) HandleChangeSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		var err error
 		// The role may have passed since the check above
-		if changed, err = room.rename(player.ID, *req.RoomName); err != nil {
+		if changed, err = room.rename(player.ID, *req.RoomName); errors.Is(err, errRoomClosed) {
+			writeSettingsResponse(w, http.StatusNotFound, "Room not found")
+			return
+		} else if err != nil {
 			refuseNotGameMaster()
 			return
 		}

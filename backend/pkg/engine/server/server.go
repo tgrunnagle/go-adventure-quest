@@ -787,32 +787,10 @@ func (s *Server) cleanupInactiveRooms() {
 // of the room, so without the last check an abandoned room, and the bots playing in it, would
 // stay until it is inactive.
 func (s *Server) removeInactiveRooms() {
-	roomIDs := s.roomManager.GetGameRoomIDs()
-
-	s.serverLock.Lock()
-	defer s.serverLock.Unlock()
-
-	now := time.Now()
-	for _, roomID := range roomIDs {
-		room, exists := s.roomManager.GetGameRoom(roomID)
-		if !exists {
-			continue
+	for _, roomID := range s.roomManager.GetGameRoomIDs() {
+		if room, exists := s.roomManager.GetGameRoom(roomID); exists {
+			s.removeRoomIfIdle(room)
 		}
-		var reason string
-		switch {
-		case s.isInactiveLocked(room, now):
-			reason = removedInactive
-		case !room.hasPeople():
-			reason = removedEmpty
-		case s.isUnattendedLocked(room, now):
-			reason = removedUnattended
-		default:
-			continue
-		}
-		s.roomManager.RemoveGameRoom(roomID)
-		s.forgetRoomLocked(roomID)
-		s.siem.roomRemoved(room, reason)
-		log.Printf("Removed game room %s: %s", roomID, reason)
 	}
 }
 

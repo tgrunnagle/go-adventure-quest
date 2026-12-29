@@ -57,7 +57,7 @@ which they read first. `/api/training/step` takes a player token per room in its
 **Room codes and passwords:** a room's code and its password are each 4 characters from A-Z and 0-9
 (`GenerateRoomCode()` and `GeneratePassword()` in
 [util.go](../../../backend/pkg/util/util.go)). Both are compared without regard to case:
-`RoomManager.GetGameRoomByCode()` and `joinWithPassword()` upper-case what the client sends. A new
+`RoomManager.GetGameRoomByCode()` and `GameRoom.isPassword()` upper-case what the client sends. A new
 room's code is one that no room on any pod has when it is created: when the drawn code is taken, the
 room draws again, up to 100 times (`Server.addRoomWithFreeCode()`). Peers that cannot be
 asked are skipped rather than fail the create, and then only the pod's own codes are checked (see
@@ -165,6 +165,7 @@ it reads the body:
 | A token of nobody in the room | 403 "Player token is not authorized for this room", a denied access |
 | A token of a player or spectator that is not the game master, also when the role passed while the request was handled | 403 "Only the game master can do that", a denied access |
 | A training room | 409 "A training room has no settings" |
+| A room that the cleanup is removing | 404 |
 | A body over 1 MiB or no JSON | 400 "Invalid request format" |
 | An empty or blank `roomName`, or one over 64 characters | 400 |
 

@@ -676,25 +676,23 @@ func (s *Server) HandleJoinGame(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Find room by code
-	room, exists := s.roomManager.GetGameRoomByCode(req.RoomCode)
-	if !exists {
-		if s.passOn(w, r, readBody.Bytes(), roomKeyCode, req.RoomCode) {
+	// Find the room by its code, and add the player
+	isSpectator := req.IsSpectator
+	player := &ConnectedPlayer{Name: req.PlayerName, IsSpectator: isSpectator, IsBot: req.IsBot}
+	room, err := s.joinByCode(req.RoomCode, req.RoomPassword, player)
+	if err != nil {
+		if errors.Is(err, errRoomNotFound) {
+			if s.passOn(w, r, readBody.Bytes(), roomKeyCode, req.RoomCode) {
+				return
+			}
+			s.reportDenied(client, deniedJoin, deniedRoomNotFound, nil)
+			w.WriteHeader(http.StatusNotFound)
+			writeJSON(w, JoinGameHTTPResponse{
+				Success: false,
+				Error:   "Room not found",
+			})
 			return
 		}
-		s.reportDenied(client, deniedJoin, deniedRoomNotFound, nil)
-		w.WriteHeader(http.StatusNotFound)
-		writeJSON(w, JoinGameHTTPResponse{
-			Success: false,
-			Error:   "Room not found",
-		})
-		return
-	}
-
-	// Add player to room
-	isSpectator := req.IsSpectator
-	player, err := joinWithPassword(room, req.RoomPassword, &ConnectedPlayer{Name: req.PlayerName, IsSpectator: isSpectator, IsBot: req.IsBot})
-	if err != nil {
 		if errors.Is(err, errRoomFull) {
 			w.WriteHeader(http.StatusConflict)
 			writeJSON(w, JoinGameHTTPResponse{

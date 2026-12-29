@@ -62,6 +62,7 @@ backend/
     │   │   ├── routes.go             # HTTP route registration (RegisterRoutes)
     │   │   ├── message_handlers.go   # WebSocket message routing & event processing
     │   │   ├── room_manager.go       # Room registry and lookup
+    │   │   ├── room_closing.go       # Closes a room before the cleanup removes it
     │   │   ├── peers.go              # Finds the pod that holds a room, and passes requests on to it
     │   │   ├── room_directory.go     # What the pod knows about which peer owns which rooms, and the rounds that copy it from the peers
     │   │   ├── object_manager.go     # Game object lifecycle management
