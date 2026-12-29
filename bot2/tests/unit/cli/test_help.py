@@ -41,8 +41,10 @@ def test_model_commands() -> None:
 def test_help_names_nothing_removed(path: tuple[str, ...]) -> None:
     result = CliRunner().invoke(app, [*path, "--help"], env={"COLUMNS": "200"})
     assert result.exit_code == 0, result.output
-    assert "Usage:" in result.output
-    assert [found.group() for found in REMOVED.finditer(result.output)] == []
+    # The colours that CI forces would split the names
+    text = re.sub(r"\x1b\[[0-9;]*m", "", result.output)
+    assert "Usage:" in text
+    assert [found.group() for found in REMOVED.finditer(text)] == []
 
 
 @pytest.mark.parametrize("command", ["gate", "balance", "hiding-test"])

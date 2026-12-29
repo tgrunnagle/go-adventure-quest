@@ -30,10 +30,11 @@ of the source.
 
 bot2 trained and ran bots for the archery until they were removed. The archery itself is still in the server
 and the client. The last commit that has them in bot2 is
-[`f61037a`](https://github.com/tgrunnagle/go-adventure-quest/tree/f61037abc7b3146a108b5ffb223a585e217144e4/bot2).
+[`8eb24ee`](https://github.com/tgrunnagle/go-adventure-quest/tree/8eb24ee50722417db00ccb50862775d9baa4b1ba/bot2).
 What was removed:
 
 - the archery's adapter, controls, observation, reward, termination, state models and match formats
+- teams in bot2's stepped rooms (the server still has them)
 - the rule-based bot, its settings in the difficulty map, and its imitation
 - the lineup trainer and the slot network
 - the champion pipeline, the champion gate, the balance evaluation and the hiding test, with their commands

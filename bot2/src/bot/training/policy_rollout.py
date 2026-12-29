@@ -184,8 +184,8 @@ class PolicyEvaluation:
             "total_deaths": int(np.sum(self.deaths)),
             "avg_kills": avg_kills,
             "avg_deaths": avg_deaths,
-            # From totals: a one-life episode holds at most one death, so
-            # average deaths floored at 1 would always be 1.
+            # From totals: where an episode holds at most one death of the learner,
+            # as in the quest, average deaths floored at 1 would always be 1.
             "kd_ratio": sum(self.kills) / max(sum(self.deaths), 1),
         }
 

@@ -123,7 +123,7 @@ Before the first push, each suite the branch touches passes once, and each level
 ### bot2 tests (`bot2/tests/`)
 
 1. Place unit tests in `tests/unit/`, integration tests in `tests/integration/`.
-2. Use class-based test organization (e.g., `class TestPointModel:`).
+2. Use class-based test organization (e.g., `class TestRoomState:`).
 3. Tests use `asyncio_mode = "auto"` - async test functions work automatically.
 4. Mark an integration test with `@pytest.mark.integration` and `@requires_server` (`tests/conftest.py`), take the URL from the `server_url` fixture, and name rooms with `unique_room_name()` or the `room_name` fixture. Close stepped rooms in a `finally`.
 5. Use `pytest.mark.slow` for long-running tests. PRs don't run them, so prefer a short test that shows the AC (untrained models, a few short episodes).

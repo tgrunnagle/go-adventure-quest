@@ -151,7 +151,7 @@ in self-play that is the last snapshot. `--server`, `--seed` and `--background` 
 
 The file is checked whole before any run is created. Refused are unknown keys, an unknown opponent,
 an empty list, a base config for the quest or one that sets `opponent_model_id`, an `init_model_id` that the named
-registry does not hold or that is of the quest, a gate above the bound that `eval_episodes` wins in as many episodes would
+registry does not hold or that is of another game than the base config's, a removed one included, a gate above the bound that `eval_episodes` wins in as many episodes would
 show (0.963 for 100 episodes), and a self-play step with fewer steps than `snapshot_interval` if it
 has a gate or another step follows it, since it could end without a model.
 

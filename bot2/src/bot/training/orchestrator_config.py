@@ -250,7 +250,7 @@ class OrchestratorConfig:
             opponent plays
         log_interval: Timesteps between logging progress
         eval_interval: Timesteps between evaluation runs
-        eval_episodes: Number of one-life episodes per evaluation
+        eval_episodes: Number of episodes per evaluation
         max_eval_episode_steps: Maximum steps per evaluation episode
         seed: Random seed for reproducibility (None = random)
 

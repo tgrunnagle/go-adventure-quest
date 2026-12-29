@@ -718,10 +718,9 @@ class TrainingOrchestrator:
     ) -> dict[str, Any]:
         """Play evaluation episodes against one opponent.
 
-        Plays `eval_episodes` one-life episodes on an evaluation environment
-        of its own, sampling actions from the policy as training does, and
-        reports wins, losses, draws, the win rate and its 95% Wilson
-        interval. Episodes end as training episodes do, capped at
+        Plays `eval_episodes` episodes on an evaluation environment of its own,
+        sampling actions from the policy as training does, and reports wins,
+        losses, draws, the win rate and its 95% Wilson interval. Episodes end as training episodes do, capped at
         max_eval_episode_steps. Each evaluation builds its own environment
         (new rooms, the same seeds) and closes it: the server removes a room
         left idle for 10 minutes, so a room kept between evaluations could

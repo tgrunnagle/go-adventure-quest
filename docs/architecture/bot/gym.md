@@ -86,7 +86,8 @@ do not repeat earlier episodes'. A failed close logs one warning per room and th
 server removes the room after 10 idle minutes); a failed create stops the run as the first one does.
 A new card costs a close, a
 create and the joins, in series inside one `step_wait()`: at 20 episodes per card, one per several
-thousand steps per room. No command takes `scenarios`: the orchestrator keeps fixed room settings.
+thousand steps per room. No tool passes `scenarios` for now, nor `room_scenarios` below: the
+orchestrator keeps fixed room settings.
 
 Instead of a deck, `room_scenarios` gives each room a list of scenarios up front: room i plays
 `room_scenarios[i]`, one episode per scenario in order, and keeps its last scenario after the list

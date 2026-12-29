@@ -680,8 +680,7 @@ class SteppedVecEnv(VecEnv):
         opponent_events: list[list[list[Event]]],
         ended: list[bool],
     ) -> list[dict[str, Any]]:
-        """One step request entry per room: the agent's and the
-        opponents' events.
+        """One step request entry per room: the agent's and the opponents' events.
 
         With actions, the agent's controls go through the control mapping for
         each room whose episode has not ended, and the controls in effect
@@ -1255,8 +1254,9 @@ class SteppedVecEnv(VecEnv):
         """Build a room's state from a step result.
 
         Raises:
-            SteppedEnvError: If the agent or an opponent has no state, or the result holds a player the env did not join, or an actor
-                that the room did not have at its first reset
+            SteppedEnvError: If the agent or an opponent has no state, or the result
+                holds a player the env did not join, or an actor that the room did not
+                have at its first reset
         """
         objects = result.get("objectStates") or {}
         players = self.game.player_ids(objects)
