@@ -7,8 +7,9 @@ time. Criteria are those of issue #22.
 
 import math
 from collections import Counter
-from collections.abc import Generator
+from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -16,19 +17,29 @@ import pytest
 
 from bot.adapter import StepScore
 from bot.game.quest import Quest
-from bot.game.quest.controls import QuestControls
+from bot.game.quest.controls import (
+    NUM_LOOK_DIRECTIONS,
+    QuestControls,
+    control_events,
+    key_event,
+    look_event,
+    walk_towards,
+)
 from bot.game.quest.kinds import ENEMY_KINDS
 from bot.game.quest.scoring import QuestMatch, QuestScorer
 from bot.game.quest.state import QuestState
 from bot.gym.quest_env import quest_env
 from bot.gym.stepped_env import SteppedVecEnv
 from bot.models import TICK_MS
+from bot.training.registry import ModelRegistry
 from tests.conftest import requires_server
 
 DECISION: dict[str, int] = {"ticks_per_step": 4, "decision_steps": 2}
 """The decision interval of config/quest.yaml: 160 ms."""
 
 KINDS = tuple(ENEMY_KINDS)
+
+SHIPPED_ENEMY_MODELS = Path(__file__).parents[2] / "models" / "enemies"
 
 
 @contextmanager
@@ -252,9 +263,105 @@ class TestQuestEnv:
             past_the_edge = (np.array([2001.0, 1000.0]), np.array([750.0, 1501.0]))
             assert state.walls.solid(*past_the_edge).all()
 
+    @requires_server
+    def test_model_plays_in_a_room_with_items(self, server_url: str) -> None:
+        """AC1.6 of issue #26: the shipped model controls an enemy of an arena in which a
+        hero shoots with a bow. Items and the bolts of heroes change nothing in what it
+        observes."""
+        registry = ModelRegistry(SHIPPED_ENEMY_MODELS)
+        [metadata] = registry.list_models()
+        model, _ = registry.get_sb3_model(metadata.model_id, device="cpu")
+
+        game = _WatchedQuest()
+        seen: Counter[str] = Counter()
+        with _env(server_url, game, opponent="stationary", **DECISION) as env:
+            env.opponents[0] = _BowHero(game)
+            observations = np.asarray(env.reset())
+            for _ in range(120):
+                learner = env.agent_id(0)
+                without = {
+                    object_id: state
+                    for object_id, state in game.objects.items()
+                    if state["objectType"] != "item"
+                    and not (state["objectType"] == "bolt" and state["fac"] == "heroes")
+                }
+                state = _state(env)
+                bare = game.parse_state(without, [*state.heroes], state, (800, 600))
+                np.testing.assert_array_equal(
+                    observations[0], game.new_observer().build(bare, learner, 0.0)
+                )
+                left_out = [
+                    state["objectType"]
+                    for object_id, state in game.objects.items()
+                    if object_id not in without
+                ]
+                seen.update(set(left_out))
+
+                before = state.actor(learner)
+                actions, _ = model.predict(observations, deterministic=False)
+                # It walks and looks as the model says. In an attack it would not turn
+                actions[0][2] = 0
+                observations, _, dones, _ = env.step(actions)
+                observations = np.asarray(observations)
+                if dones[0]:
+                    break
+                after = _state(env).actor(learner)
+                # Without a target, or in an attack of its script, inputs do not turn it
+                if before.engaged and after.engaged and not before.swing:
+                    seen["controlled"] += 1
+                    look = actions[0][1] * 2 * math.pi / NUM_LOOK_DIRECTIONS
+                    assert math.cos(after.direction - look) == pytest.approx(1)
+        assert seen["item"] > 10 and seen["bolt"] > 3, seen
+        assert seen["controlled"] > 0, seen
+
     def test_the_decision_interval_is_that_of_the_step(self) -> None:
         """The distances above are for 160 ms."""
         assert math.prod(DECISION.values()) * TICK_MS == 160
+
+
+class _WatchedQuest(Quest):
+    """The quest, with the states of the last step as the server sent them."""
+
+    objects: Mapping[str, Any] = {}
+
+    def parse_state(
+        self, objects: Mapping[str, Any], *args: Any, **kwargs: Any
+    ) -> QuestState:
+        if any(state["objectType"] == "item" for state in objects.values()):
+            self.objects = objects
+        return super().parse_state(objects, *args, **kwargs)
+
+
+class _BowHero:
+    """A hero that goes to the bow of the arena, takes and equips it, and then shoots at
+    the nearest living enemy."""
+
+    def __init__(self, game: _WatchedQuest) -> None:
+        self._game = game
+
+    def __call__(
+        self,
+        states: Sequence[QuestState],
+        player_ids: Sequence[str],
+        sim_times_ms: Sequence[int],
+    ) -> list[list[dict[str, Any]]]:
+        [state], [hero_id] = states, player_ids
+        me = state.heroes[hero_id]
+        objects = self._game.objects
+        [(bow_id, bow)] = [(i, o) for i, o in objects.items() if o.get("kind") == "bow"]
+        if objects[hero_id]["eq"] == bow_id:
+            enemies = [e for e in state.enemies.values() if not e.dead]
+            target = min(enemies, key=me.distance_to)
+            aim = math.atan2(target.y - me.y, target.x - me.x)
+            stand = control_events(QuestControls())
+            return [[*stand, look_event(aim), key_event("SPACE", True)]]
+        if bow["own"] == hero_id:
+            return [[{"type": "equip", "target": bow_id}]]
+        walk = QuestControls(walk=walk_towards(bow["x"] - me.x, bow["y"] - me.y))
+        return [[*control_events(walk), {"type": "pickup"}]]
+
+    def reset(self, env_indices: Sequence[int]) -> None:
+        pass
 
 
 class _BattleScorer(QuestScorer):

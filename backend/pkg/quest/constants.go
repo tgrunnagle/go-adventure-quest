@@ -12,13 +12,15 @@ const (
 	ObjectTypeEnemy      = "enemy"
 	ObjectTypeCheckpoint = "checkpoint"
 	ObjectTypeBolt       = "bolt"
+	ObjectTypeItem       = "item"
 )
 
-// State keys of actors, besides those of the engine.
+// State keys, besides those of the engine.
 const (
 	StateMaxHealth = "mh"
-	StateFaction   = "fac"
-	// StateKind is the kind of an enemy, as kinds.json names it
+	// StateFaction is the side of an actor, and of a bolt that of its shooter
+	StateFaction = "fac"
+	// StateKind is the kind of an enemy, as kinds.json names it, or of an item, as items.json does
 	StateKind = "kind"
 	// StateSwing is where the actor is in its attack: "", SwingWindup, SwingStrike or SwingRecovery
 	StateSwing = "sw"
@@ -30,6 +32,12 @@ const (
 	StateKills = "kills"
 	// StateCheckpoint is the ID of the checkpoint where a hero comes back to life, "" for the start
 	StateCheckpoint = "cp"
+	// StateWeapon is the weapon of a hero, as items.json names it, and StateEquipped the ID of the item
+	// that it is, "" for the default weapon
+	StateWeapon   = "wpn"
+	StateEquipped = "eq"
+	// StateOwner is the ID of the hero that holds an item, "" on the ground
+	StateOwner = "own"
 )
 
 // The parts of an attack. The blow falls between the wind-up and the recovery: at once, or for a charge
@@ -54,6 +62,7 @@ const (
 	EventTurnInput     game_objects.EventType = "turn_input"
 	EventAttackInput   game_objects.EventType = "attack_input"
 	EventInputReleased game_objects.EventType = "input_released"
+	EventItemInput     game_objects.EventType = "item_input"
 
 	// EventActorHit is a blow that hit: objectID, attackerID, damage, x and y
 	EventActorHit game_objects.EventType = "actor_hit"
@@ -67,6 +76,15 @@ const (
 	dataKey       = "key"
 	dataIsDown    = "isDown"
 	dataDirection = "direction"
+	dataAction    = "action"
+	dataTarget    = "target"
+)
+
+// The types of the actions with items.
+const (
+	actionPickup = "pickup"
+	actionEquip  = "equip"
+	actionDrop   = "drop"
 )
 
 const (
@@ -80,6 +98,8 @@ const (
 	forgetAfter = 3 * time.Second
 	// CheckpointTouchPx is how near to a checkpoint a hero has to be to touch it
 	CheckpointTouchPx = 36.0
+	// PickupPx is how near to an item a hero has to be to pick it up
+	PickupPx = 40.0
 	// SpawnSpacingPx is how far apart heroes come to life at one place
 	SpawnSpacingPx = 36.0
 	// attackBuffer is how long the press of an attack waits for the one before it to end

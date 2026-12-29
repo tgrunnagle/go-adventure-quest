@@ -107,6 +107,7 @@
 }
 
 .game-wrapper {
+  position: relative; /* for the window of the inventory */
   width: 100%;
 }
 
@@ -133,12 +134,14 @@
 }
 
 .mute-button,
+.inventory-button,
 .role-button {
   border-image-source: url('./assets/button-stone.png');
   color: #17132a;
 }
 
 .mute-button:active,
+.inventory-button:active,
 .role-button:active {
   border-image-source: url('./assets/button-stone-pressed.png');
 }

@@ -131,15 +131,17 @@ type ErrorMessage struct {
 }
 
 // Action is one input of a player or of another actor that takes actions. The game says which types
-// it has and which fields they use (engine.Ruleset.ParseAction); the archery has all of these
+// it has and which fields they use (engine.Ruleset.ParseAction); the archery has the keys, clicks and
+// directions, and the quest those and the actions with items
 type Action struct {
-	Type      string  `json:"type"`                // "key", "click", or "direction"
+	Type      string  `json:"type"`                // "key", "click", "direction", or "pickup", "equip" or "drop" of an item
 	Key       string  `json:"key,omitempty"`       // For key actions: W/A/S/D/SPACE
 	IsDown    bool    `json:"isDown,omitempty"`    // For key/click actions
 	X         float64 `json:"x,omitempty"`         // For click actions
 	Y         float64 `json:"y,omitempty"`         // For click actions
 	Button    int     `json:"button,omitempty"`    // For click actions: 0=left, 2=right
 	Direction float64 `json:"direction,omitempty"` // For direction actions (radians)
+	Target    string  `json:"target,omitempty"`    // For equip and drop actions: the ID of the item
 }
 
 // ControlEnemiesRequest asks for control of the enemies of a room

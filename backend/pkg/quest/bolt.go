@@ -10,10 +10,13 @@ import (
 )
 
 // Bolt is what a shot sends: it flies straight on until it touches somebody it can harm or a wall, or
-// has flown its range. It goes on when its shooter dies.
+// has flown its range. It is as it was shot, whatever becomes of its shooter meanwhile.
 type Bolt struct {
 	*game_objects.BaseGameObject
 	shooter *Actor
+	// attack is what the shooter shot it with, and fromX and fromY are where the shooter stood
+	attack       *Attack
+	fromX, fromY float64
 
 	x, y, dx, dy float64
 	// leftPx is how far it still flies
@@ -21,12 +24,13 @@ type Bolt struct {
 }
 
 // newBolt returns a bolt that leaves its shooter in the direction that the shooter has.
-func newBolt(id string, shooter *Actor) *Bolt {
-	attack := shooter.kind.Attack
+func newBolt(id string, shooter *Actor, attack *Attack) *Bolt {
 	b := &Bolt{
 		BaseGameObject: game_objects.NewBaseGameObject(id, ObjectTypeBolt),
 		shooter:        shooter,
-		x:              shooter.x, y: shooter.y,
+		attack:         attack,
+		fromX:          shooter.x, fromY: shooter.y,
+		x: shooter.x, y: shooter.y,
 		dx:     attack.BoltSpeedPxPerSec * math.Cos(shooter.dir),
 		dy:     attack.BoltSpeedPxPerSec * math.Sin(shooter.dir),
 		leftPx: attack.BoltRangePx,
@@ -37,6 +41,7 @@ func newBolt(id string, shooter *Actor) *Bolt {
 		constants.StateDy:     b.dy,
 		constants.StateDir:    shooter.dir,
 		constants.StateRadius: attack.BoltRadiusPx,
+		StateFaction:          string(shooter.kind.Faction),
 	})
 	b.publish()
 	return b
@@ -49,13 +54,13 @@ func (b *Bolt) publish() {
 
 // GetBoundingShape returns the circle that the bolt takes up.
 func (b *Bolt) GetBoundingShape() geo.Shape {
-	return geo.NewCircle(geo.NewPoint(b.x, b.y), b.shooter.kind.Attack.BoltRadiusPx)
+	return geo.NewCircle(geo.NewPoint(b.x, b.y), b.attack.BoltRadiusPx)
 }
 
 // loose lets a bolt leave its shooter. It flies from the next tick on.
-func (r *rules) loose(shooter *Actor) *game_objects.GameEvent {
+func (r *rules) loose(shooter *Actor, attack *Attack) *game_objects.GameEvent {
 	r.boltsLoosed++
-	bolt := newBolt(fmt.Sprintf("bolt-%d", r.boltsLoosed), shooter)
+	bolt := newBolt(fmt.Sprintf("bolt-%d", r.boltsLoosed), shooter, attack)
 	r.bolts = append(r.bolts, bolt)
 	return r.event(game_objects.EventObjectCreated, map[string]interface{}{"type": ObjectTypeBolt, "object": bolt})
 }
@@ -80,7 +85,7 @@ func (r *rules) flyBolts(step float64) []*game_objects.GameEvent {
 
 // fly moves a bolt for step seconds. It returns the hit, if there was one, and whether the bolt ended.
 func (r *rules) fly(b *Bolt, step float64) (events []*game_objects.GameEvent, ended bool) {
-	attack := b.shooter.kind.Attack
+	attack := b.attack
 	fromX, fromY := b.x, b.y
 	distance := min(attack.BoltSpeedPxPerSec*step, b.leftPx)
 	wayX, wayY := unit(b.dx, b.dy)
@@ -97,7 +102,7 @@ func (r *rules) fly(b *Bolt, step float64) (events []*game_objects.GameEvent, en
 		}
 	}
 	if first != nil {
-		return r.harm(b.shooter, first), true
+		return r.harm(b.shooter, first, attack.Damage, b.fromX, b.fromY), true
 	}
 	b.x, b.y = x, y
 	b.leftPx -= distance

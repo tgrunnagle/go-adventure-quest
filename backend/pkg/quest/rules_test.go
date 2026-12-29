@@ -24,6 +24,17 @@ const tick = 20 * time.Millisecond
 // The enemies of the data file
 var Skeleton, Archer, Brute = enemyKind("skeleton"), enemyKind("archer"), enemyKind("brute")
 
+// The weapons of the data file
+var Sword, Longsword, Bow = defaultWeapon, itemWeapon("longsword"), itemWeapon("bow")
+
+func itemWeapon(id string) *Weapon {
+	i := slices.IndexFunc(itemWeapons, func(weapon *Weapon) bool { return weapon.ID == id })
+	if i < 0 {
+		panic("no such weapon: " + id)
+	}
+	return itemWeapons[i]
+}
+
 func enemyKind(id string) Kind {
 	i := slices.IndexFunc(enemyKinds, func(kind Kind) bool { return kind.ID == id })
 	if i < 0 {
@@ -156,7 +167,7 @@ func (r *testRoom) run(d time.Duration) []*game_objects.GameEvent {
 // attack lets a hero strike once towards another actor and waits until it can strike again.
 func (r *testRoom) attack(hero, at *Actor) []*game_objects.GameEvent {
 	r.act(hero, types.Action{Type: "click", X: at.x, Y: at.y, IsDown: true})
-	return r.run(Hero.Attack.Windup + Hero.Attack.Recovery + tick)
+	return r.run(Sword.Primary.Windup + Sword.Primary.Recovery + tick)
 }
 
 func (r *testRoom) enemy(i int) *Actor {
@@ -278,11 +289,11 @@ func TestMelee_ReachArcFactionAndWalls(t *testing.T) {
 		room.put(enemy, 200+tt.offX, 210+tt.offY)
 		room.act(hero, types.Action{Type: "direction", Direction: 0})
 		room.key(hero, "SPACE", true)
-		events := ofType(room.run(Hero.Attack.Windup+tick), EventActorHit)
+		events := ofType(room.run(Sword.Primary.Windup+tick), EventActorHit)
 
 		wantHealth := Skeleton.MaxHealth
 		if tt.want {
-			wantHealth -= Hero.Attack.Damage
+			wantHealth -= Sword.Primary.Damage
 		}
 		if enemy.health != wantHealth || (len(events) == 1) != tt.want {
 			t.Errorf("%s: enemy health %d after %d hits, want %d", tt.name, enemy.health, len(events), wantHealth)
@@ -310,7 +321,7 @@ func TestMelee_OneBlowAtATime_HeroStandsStill(t *testing.T) {
 		room.key(hero, "SPACE", true)
 		hits += len(ofType(room.run(tick), EventActorHit))
 	}
-	attack := Hero.Attack.Windup + Hero.Attack.Recovery
+	attack := Sword.Primary.Windup + Sword.Primary.Recovery
 	if most := int(presses*tick/attack) + 1; hits < most-2 || hits > most {
 		t.Errorf("%d blows in %v, want about %d", hits, presses*tick, most)
 	}
@@ -328,10 +339,10 @@ func TestMelee_TurnInABlow_WaitsForItsEnd(t *testing.T) {
 	room.key(hero, "SPACE", true)
 	room.run(tick)
 	room.act(hero, types.Action{Type: "direction", Direction: 2})
-	if room.run(Hero.Attack.Windup); hero.dir != 1 {
+	if room.run(Sword.Primary.Windup); hero.dir != 1 {
 		t.Errorf("the hero turned to %v in its blow", hero.dir)
 	}
-	if room.run(Hero.Attack.Recovery + tick); hero.dir != 2 {
+	if room.run(Sword.Primary.Recovery + tick); hero.dir != 2 {
 		t.Errorf("after the blow the hero looks to %v, want 2", hero.dir)
 	}
 }
@@ -422,7 +433,7 @@ func TestKill_EveryoneWhoHarmed_GetsIt(t *testing.T) {
 	if len(died) != 1 || !reflect.DeepEqual(died[0].Data["killerIDs"], []string{"ben", "ann"}) {
 		t.Fatalf("deaths %v, want one by ben and ann", died)
 	}
-	if hits, want := len(ofType(events, EventActorHit)), Skeleton.MaxHealth/Hero.Attack.Damage; hits != want {
+	if hits, want := len(ofType(events, EventActorHit)), Skeleton.MaxHealth/Sword.Primary.Damage; hits != want {
 		t.Errorf("the enemy took %d blows, want %d", hits, want)
 	}
 	stats := room.rules.Stats()
@@ -589,6 +600,7 @@ func TestViewArea_FollowsTheHero(t *testing.T) {
 
 // AC2.2: every shipped map is closed, and everybody stands on free ground. The Vale is larger than the
 // screen and full of enemies; the arena is one screen, on which one of each kind sees the start.
+// AC2.8 of the items: a hero can walk to each of them.
 func TestShippedMaps(t *testing.T) {
 	t.Parallel()
 	shipped, err := maps.Names()
@@ -627,6 +639,8 @@ func TestShippedMaps(t *testing.T) {
 				}
 			}
 
+			items := checkItems(t, room)
+
 			sizeX, sizeY := gameMap.GetSize()
 			screenX, screenY := gameMap.GetCanvasSize()
 			switch mapType {
@@ -640,12 +654,18 @@ func TestShippedMaps(t *testing.T) {
 				if len(room.rules.checkpoints) < 3 {
 					t.Errorf("%d checkpoints, want at least 3", len(room.rules.checkpoints))
 				}
+				if items["longsword"] != 2 || items["bow"] != 2 || len(items) != 2 {
+					t.Errorf("the items are %v, want two longswords and two bows", items)
+				}
 			case MapArena:
 				if sizeX != 800 || sizeY != 600 || screenX != 800 || screenY != 600 {
 					t.Errorf("the map has %dx%d px on a screen of %dx%d, want one screen of 800x600", sizeX, sizeY, screenX, screenY)
 				}
 				if enemies != 3 || kinds["skeleton"] != 1 || kinds["archer"] != 1 || kinds["brute"] != 1 {
 					t.Errorf("%d enemies, %v, want one of each kind", enemies, kinds)
+				}
+				if items["longsword"] != 1 || items["bow"] != 1 || len(items) != 2 {
+					t.Errorf("the items are %v, want a longsword and a bow", items)
 				}
 				start := gameMap.GetRespawnLocations()[0]
 				for _, a := range room.rules.actors[:enemies] {
@@ -659,6 +679,36 @@ func TestShippedMaps(t *testing.T) {
 			}
 		})
 	}
+}
+
+// checkItems fails the test if a hero cannot walk from the start to an item of the map, and returns how
+// many there are of each kind.
+func checkItems(t *testing.T, room *testRoom) map[string]int {
+	t.Helper()
+	const stepPx = 10.0
+	start := room.gameMap.GetRespawnLocations()[0]
+	type place struct{ x, y float64 }
+	reached := map[place]bool{{start.X, start.Y}: true}
+	for next := []place{{start.X, start.Y}}; len(next) > 0; next = next[1:] {
+		for _, to := range []place{
+			{next[0].x - stepPx, next[0].y}, {next[0].x + stepPx, next[0].y},
+			{next[0].x, next[0].y - stepPx}, {next[0].x, next[0].y + stepPx},
+		} {
+			if !reached[to] && !room.rules.solids.Overlaps(to.x, to.y, Hero.RadiusPx) {
+				reached[to] = true
+				next = append(next, to)
+			}
+		}
+	}
+	items := make(map[string]int)
+	for _, item := range room.rules.items {
+		items[item.weapon.ID]++
+		// All places of the search are middles of cells or edges between them, and items lie in middles
+		if !reached[place{item.x, item.y}] {
+			t.Errorf("no hero can walk from the start to %s at (%v, %v)", item.GetID(), item.x, item.y)
+		}
+	}
+	return items
 }
 
 func screenHalf(size int) float64 { return float64(size) / 2 }
@@ -747,8 +797,8 @@ func TestSameInputs_SameGame(t *testing.T) {
 			}
 		}
 	}
-	if len(types) != 4 || !types[ObjectTypeBolt] {
-		t.Errorf("the game has the types %v, want heroes, enemies, checkpoints and bolts", types)
+	if len(types) != 5 || !types[ObjectTypeBolt] || !types[ObjectTypeItem] {
+		t.Errorf("the game has the types %v, want heroes, enemies, checkpoints, bolts and items", types)
 	}
 	for _, kind := range enemyKinds {
 		if !attacks[kind.ID] {

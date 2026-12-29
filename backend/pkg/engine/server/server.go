@@ -360,6 +360,14 @@ func (s *Server) handleConnection(conn *Connection) {
 			}
 			s.handleAction(conn, types.Action{Type: "click", X: req.X, Y: req.Y, IsDown: req.IsDown, Button: req.Button})
 
+		case "Action":
+			var action types.Action
+			if err := json.Unmarshal(msg.Payload, &action); err != nil {
+				log.Printf("Error unmarshalling Action payload: %v", err)
+				continue
+			}
+			s.handleAction(conn, action)
+
 		case "SetSpectator":
 			var req types.SetSpectatorRequest
 			if err := json.Unmarshal(msg.Payload, &req); err != nil {

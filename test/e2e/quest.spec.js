@@ -1,11 +1,10 @@
 import {
-  createGame, expect, expectInGame, expectShown, fillJoinForm, heldObjects, heroOf, joinAsSpectator, openCreateForm,
-  scriptEnemies, shownTexts, startGame, strike, submitJoinForm, test, walkTo,
+  createGame, expect, expectShown, joinAsSpectator, openCreateForm, shownTexts, startGame, test,
 } from './game.js';
+import { createQuest, enemyOf, heldObjects, heroOf, joinQuest, strike, walkTo } from './quest.js';
 
-// The quest's first map, and what of it lies on the way of the tests: the start in a walled camp with
-// a fire, and an enemy outside its gate to the east, all on open ground at the same height
-const QUEST_MAP = 'vale';
+// What of the quest's first map lies on the way of the tests: the start in a walled camp with a
+// fire, and an enemy outside its gate to the east, all on open ground at the same height
 const WORLD = { x: 2000, y: 1500 };
 const FIRE = { x: 170, y: 170 };
 const GATE_X = 440;
@@ -15,26 +14,12 @@ const ENEMIES = 15;
 // One screen with one enemy of each kind, all of which see the start
 const ARENA_MAP = 'arena';
 
-const enemyOf = async (page, id = FIRST_ENEMY) => (await heldObjects(page, 'enemy')).find(enemy => enemy.id === id);
+const firstEnemy = (page) => enemyOf(page, FIRST_ENEMY);
 
 const camera = (page) => page.evaluate(() => {
   const { x, y } = window.gameInstance.gameStateManager.camera;
   return { x, y };
 });
-
-// A game whose enemies follow their script, whatever a trained model would do
-async function createQuest(page, name, map = QUEST_MAP) {
-  await scriptEnemies(page);
-  return createGame(page, name, map);
-}
-
-async function joinQuest(newPlayerPage, name, room) {
-  const page = await newPlayerPage();
-  await fillJoinForm(page, name, room);
-  await submitJoinForm(page);
-  await expectInGame(page, name);
-  return page;
-}
 
 // Notes the blows that the page hears of from now on, each with the kind of the attacker and the health
 // that the one who is hit had before and has after it. Call it before the page opens the game
@@ -58,7 +43,7 @@ function noteHits(page) {
 // Strikes at the enemy, which comes by itself, until its health has fallen below a value
 const strikeUntilBelow = (page, health) => expect.poll(async () => {
   await strike(page, FIRST_ENEMY);
-  return (await enemyOf(page)).h;
+  return (await firstEnemy(page)).h;
 }, { intervals: [150], timeout: 15_000 }).toBeLessThan(health);
 
 test('two players in one world kill an enemy together, on a map larger than the screen', async ({ newPlayerPage }) => {
@@ -77,16 +62,16 @@ test('two players in one world kill an enemy together, on a map larger than the 
   await expectShown([alice, bob], 'Kills: 0');
 
   await Promise.all([walkTo(alice, 'Alice', 'x', GATE_X), walkTo(bob, 'Bob', 'x', GATE_X)]);
-  const { mh } = await enemyOf(alice);
+  const { mh } = await firstEnemy(alice);
   // Each of them strikes it. The enemy sees neither die: it takes six blows
   await strikeUntilBelow(bob, mh);
-  await expect.poll(async () => (await enemyOf(alice)).h).toBeLessThan(mh);
+  await expect.poll(async () => (await firstEnemy(alice)).h).toBeLessThan(mh);
   await strikeUntilBelow(alice, 1);
 
   // Both see it dead, by both, and both have the kill
   await expectShown([alice, bob], 'Bob', ' + ', 'Alice', 'Skeleton', 'Kills: 1');
   for (const page of [alice, bob]) {
-    expect((await enemyOf(page)).dead).toBe(true);
+    expect((await firstEnemy(page)).dead).toBe(true);
     expect((await heldObjects(page, 'hero')).map(({ kills }) => kills)).toEqual([1, 1]);
   }
 });

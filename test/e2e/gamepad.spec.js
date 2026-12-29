@@ -1,6 +1,7 @@
 import {
   aimAt, createGame, DRAW_MS, expect, expectOnGround, expectShown, heldPlayers, startTwoPlayerGame, test,
 } from './game.js';
+import { heldObjects, heroOf, QUEST_MAP, walkTo } from './quest.js';
 
 // Gives the page a controller that a test holds with holdPad(). It stands in for the
 // browser's, which Playwright cannot press.
@@ -22,6 +23,8 @@ const holdPad = (page, { axes = {}, buttons = [] } = {}) => page.evaluate((held)
   requestAnimationFrame(() => requestAnimationFrame(resolve));
 }), { axes, buttons });
 
+const Y = 3;
+const RIGHT_BUMPER = 5;
 const RIGHT_TRIGGER = 7;
 
 // Both pages have a controller, and only Alice's is used
@@ -76,5 +79,34 @@ test('the game page tells a player how to use an Xbox controller', async ({ newP
     'Right stick to aim, hold and release RT to shoot arrows', 'LT or B catches an arrow, or cancels a shot while drawing',
   ]) {
     await expect(instructions.getByText(text)).toBeVisible();
+  }
+});
+
+test('AC3.2: Y picks up a weapon of the quest, and RB goes through the weapons', async ({ newPlayerPage }) => {
+  const alice = await newPlayerPage();
+  await addPad(alice);
+  await createGame(alice, 'Alice', QUEST_MAP);
+  await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
+  const { id } = await heroOf(alice, 'Alice');
+  await holdPad(alice);
+  const press = async (button) => {
+    await holdPad(alice, { buttons: [button] });
+    await holdPad(alice);
+  };
+  const owners = async () => Object.fromEntries((await heldObjects(alice, 'item')).map(({ kind, own }) => [kind, own]));
+  const weapon = async () => (await heroOf(alice, 'Alice')).wpn;
+
+  // The bow and the longsword in the camp
+  await walkTo(alice, 'Alice', 'y', 265);
+  await walkTo(alice, 'Alice', 'x', 235);
+  await press(Y);
+  await expect.poll(owners).toEqual({ bow: id, longsword: '' });
+  await walkTo(alice, 'Alice', 'x', 325);
+  await press(Y);
+  await expect.poll(owners).toEqual({ bow: id, longsword: id });
+  expect(await weapon()).toBe('sword');
+  for (const next of ['longsword', 'bow', 'sword', 'longsword']) {
+    await press(RIGHT_BUMPER);
+    await expect.poll(weapon).toBe(next);
   }
 });

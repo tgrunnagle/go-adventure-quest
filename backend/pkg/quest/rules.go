@@ -33,6 +33,8 @@ type rules struct {
 	boltsLoosed int
 	lastTick    time.Time
 	enemyDeaths int
+	// items are those of the map, on the ground or held
+	items []*Item
 }
 
 func newRules(room engine.Room) *rules {
@@ -63,6 +65,7 @@ func newRules(room engine.Room) *rules {
 			room.AddObject(enemy)
 		}
 	}
+	r.placeItems()
 	return r
 }
 
@@ -81,9 +84,10 @@ func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 	return hero
 }
 
-// PlayerLeft forgets the hero of a player that left or spectates now.
+// PlayerLeft forgets the hero of a player that left or spectates now. What it held stays where it was.
 func (r *rules) PlayerLeft(playerID string, _ bool) {
 	if i := slices.IndexFunc(r.actors, func(a *Actor) bool { return a.GetID() == playerID }); i >= 0 {
+		r.dropAll(r.actors[i])
 		r.places.Remove(r.actors[i])
 		r.actors = slices.Delete(r.actors, i, i+1)
 	}
@@ -104,7 +108,12 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 	step := now.Sub(r.lastTick).Seconds()
 	r.lastTick = now
 
-	var striking []*Actor
+	// The attack goes with the blow, so that nothing that a hero does with its weapon in this tick changes it
+	type blow struct {
+		by     *Actor
+		attack *Attack
+	}
+	var blows []blow
 	for _, a := range r.actors {
 		if a.dead {
 			r.returnToLife(a, now)
@@ -116,9 +125,14 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 		} else {
 			steerX, steerY = a.steer()
 		}
+		attack := a.attack()
 		if a.advanceSwing() {
-			striking = append(striking, a)
+			blows = append(blows, blow{a, attack})
 		}
+		if a.brain == nil && a.swing == "" {
+			r.applyItemAction(a)
+		}
+		a.startSwing()
 		r.move(a, steerX, steerY, step)
 		if a.brain == nil {
 			r.touchCheckpoint(a)
@@ -127,8 +141,8 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 
 	var result engine.TickResult
 	result.Events = r.flyBolts(step)
-	for _, a := range striking {
-		result.Events = append(result.Events, r.strike(a)...)
+	for _, b := range blows {
+		result.Events = append(result.Events, r.strike(b.by, b.attack)...)
 	}
 	result.Events = append(result.Events, r.bury()...)
 	for _, a := range r.actors {
@@ -138,6 +152,12 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 	}
 	for _, b := range r.bolts {
 		result.Updated = append(result.Updated, b)
+	}
+	for _, item := range r.items {
+		if item.changed {
+			item.changed = false
+			result.Updated = append(result.Updated, item)
+		}
 	}
 	return result
 }
@@ -176,7 +196,7 @@ func (r *rules) move(a *Actor, steerX, steerY, step float64) {
 // charge moves an actor in its charge for step seconds: straight on, through everybody, and no further
 // than the first wall, which ends the charge.
 func (r *rules) charge(a *Actor, step float64) {
-	attack := a.kind.Attack
+	attack := a.attack()
 	distance := min(attack.ChargeSpeedPxPerSec*step, a.chargeLeftPx)
 	wayX, wayY := math.Cos(a.dir), math.Sin(a.dir)
 	x, y, free := r.travel(a.x, a.y, a.kind.RadiusPx, wayX*distance, wayY*distance)
@@ -269,31 +289,31 @@ func (r *rules) apart(a *Actor) (float64, float64) {
 }
 
 // strike lets the blow of an actor fall, by the mechanic of its attack.
-func (r *rules) strike(a *Actor) []*game_objects.GameEvent {
-	switch a.kind.Attack.Mechanic {
+func (r *rules) strike(a *Actor, attack *Attack) []*game_objects.GameEvent {
+	switch attack.Mechanic {
 	case MechanicShot:
-		return []*game_objects.GameEvent{r.loose(a)}
+		return []*game_objects.GameEvent{r.loose(a, attack)}
 	case MechanicCharge:
-		return r.trample(a)
+		return r.trample(a, attack)
 	default:
-		return r.sweep(a)
+		return r.sweep(a, attack)
 	}
 }
 
 // sweep hits everyone in the arc and reach of an actor that no wall hides.
-func (r *rules) sweep(a *Actor) []*game_objects.GameEvent {
+func (r *rules) sweep(a *Actor, attack *Attack) []*game_objects.GameEvent {
 	var events []*game_objects.GameEvent
-	for _, other := range r.actorsNear(a.x, a.y, a.kind.RadiusPx+a.kind.Attack.ReachPx) {
-		if other.dead || !a.canHarm(other) || !a.strikesAt(other) || r.solids.Blocks(a.x, a.y, other.x, other.y) {
+	for _, other := range r.actorsNear(a.x, a.y, a.kind.RadiusPx+attack.ReachPx) {
+		if other.dead || !a.canHarm(other) || !a.strikesAt(other, attack) || r.solids.Blocks(a.x, a.y, other.x, other.y) {
 			continue
 		}
-		events = append(events, r.harm(a, other)...)
+		events = append(events, r.harm(a, other, attack.Damage, a.x, a.y)...)
 	}
 	return events
 }
 
 // trample hits everyone in the way that a charging actor has gone in this tick, each once in a charge.
-func (r *rules) trample(a *Actor) []*game_objects.GameEvent {
+func (r *rules) trample(a *Actor, attack *Attack) []*game_objects.GameEvent {
 	var events []*game_objects.GameEvent
 	for _, other := range r.actorsAlong(a.chargeFromX, a.chargeFromY, a.x, a.y, a.kind.RadiusPx) {
 		if other.dead || !a.canHarm(other) || slices.Contains(a.trampled, other) {
@@ -301,16 +321,16 @@ func (r *rules) trample(a *Actor) []*game_objects.GameEvent {
 		}
 		if _, touches := touchesAt(a.chargeFromX, a.chargeFromY, a.x, a.y, a.kind.RadiusPx, other); touches {
 			a.trampled = append(a.trampled, other)
-			events = append(events, r.harm(a, other)...)
+			events = append(events, r.harm(a, other, attack.Damage, a.x, a.y)...)
 		}
 	}
 	return events
 }
 
-// harm takes the damage of an attack from another actor and returns the hit, or nothing if a blow of
-// the same tick has killed it.
-func (r *rules) harm(a, other *Actor) []*game_objects.GameEvent {
-	damage := min(a.kind.Attack.Damage, other.health)
+// harm takes the damage of an attack that came from (fromX, fromY) from another actor and returns the
+// hit, or nothing if a blow of the same tick has killed it.
+func (r *rules) harm(a, other *Actor, damage int, fromX, fromY float64) []*game_objects.GameEvent {
+	damage = min(damage, other.health)
 	if damage == 0 {
 		return nil
 	}
@@ -319,9 +339,9 @@ func (r *rules) harm(a, other *Actor) []*game_objects.GameEvent {
 	if !slices.Contains(other.harmedBy, a.GetID()) {
 		other.harmedBy = append(other.harmedBy, a.GetID())
 	}
-	if other.brain != nil && other.brain.target == nil {
-		// Struck from behind, it turns on who did it
-		other.brain.target, other.brain.seenX, other.brain.seenY = a, a.x, a.y
+	if other.brain != nil && other.brain.target == nil && !a.dead && r.isActor(a) {
+		// Struck from behind or from afar, it turns on who did it, and goes where the attack came from
+		other.brain.target, other.brain.seenX, other.brain.seenY = a, fromX, fromY
 		other.brain.seenAt = r.room.Clock().Now()
 	}
 	return []*game_objects.GameEvent{r.event(EventActorHit, map[string]interface{}{
@@ -437,7 +457,8 @@ func (r *rules) isActor(a *Actor) bool {
 func (r *rules) AfterEvent(*game_objects.GameEvent) {}
 
 // Reset puts the enemies back to their homes and the heroes, in the order they joined, to the start of
-// the map, all alive, removes the bolts, and sets all counts to 0.
+// the map, all alive and without items, the items to where the map has them, removes the bolts, and sets
+// all counts to 0.
 func (r *rules) Reset() {
 	for _, b := range r.bolts {
 		r.room.RemoveObject(b.GetID())
@@ -445,6 +466,9 @@ func (r *rules) Reset() {
 	r.bolts, r.boltsLoosed = nil, 0
 	r.enemyDeaths = 0
 	r.lastTick = r.room.Clock().Now()
+	for _, item := range r.items {
+		item.lie(item.homeX, item.homeY)
+	}
 	// Nobody is in the way of those placed before them
 	for _, a := range r.actors {
 		a.dead = true
@@ -458,7 +482,7 @@ func (r *rules) Reset() {
 			a.brain.target = nil
 			a.live(a.brain.homeX, a.brain.homeY)
 		} else {
-			a.held = nil
+			a.held, a.equipped, a.itemAction = nil, nil, nil
 			a.live(r.spawnPlace(a))
 		}
 		r.place(a)

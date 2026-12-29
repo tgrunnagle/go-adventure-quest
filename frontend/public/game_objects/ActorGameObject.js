@@ -1,11 +1,11 @@
 import { Constants } from '../Constants.js';
 import { ART_SCALE, FRAMES, sprites } from '../Sprites.js';
+import { bowPose, weaponAngle, weaponOf, WINDUP } from '../Weapons.js';
 import { GameObjectWithPosition } from './GameObject.js';
 import { playerColor } from './PlayerGameObject.js';
 
 // The parts of an attack in the state `sw`, SwingWindup, SwingStrike and SwingRecovery on the server.
 // Only a charge has a strike
-const WINDUP = 'windup';
 const STRIKE = 'strike';
 const RECOVERY = 'recovery';
 
@@ -14,15 +14,6 @@ export function facingOf(dir) {
     const [x, y] = [Math.cos(dir), Math.sin(dir)];
     if (Math.abs(x) >= Math.abs(y)) return { pose: 'Side', flip: x < 0 };
     return { pose: y > 0 ? 'Down' : 'Up', flip: false };
-}
-
-// The angle of the weapon, from the direction of the actor: raised to one side before the blow, across
-// to the other in it, and at rest without one. sec is the time since that part began
-export function weaponAngle(swing, sec) {
-    const arc = Constants.ACTOR_SWING_ARC_RAD;
-    if (swing === WINDUP) return -arc - 0.5;
-    if (swing === RECOVERY) return -arc + 2 * arc * Math.min(1, sec / Constants.ACTOR_SWING_SEC);
-    return 0.9;
 }
 
 // Someone with health, seen from above, who walks and strikes. A subclass has its sprite, healthColor,
@@ -141,12 +132,19 @@ class ActorGameObject extends GameObjectWithPosition {
 
 export class HeroGameObject extends ActorGameObject {
     sprite = 'hero';
-    attackSound = 'swing';
     tintSprite = 'heroTint';
     healthColor = Constants.HERO_HEALTH_COLOR;
 
+    get weapon() {
+        return weaponOf(this.serverState.wpn);
+    }
+
+    get attackSound() {
+        return this.weapon.sound;
+    }
+
     weaponPose(swing, sec) {
-        return { frame: 'sword', angle: weaponAngle(swing, sec) };
+        return this.weapon.pose(swing, sec);
     }
 
     get layer() {
@@ -175,12 +173,12 @@ export class HeroGameObject extends ActorGameObject {
         canvasCtx.fillText(this.serverState.name, x, top - 21);
     }
 
-    // Its health and kills, and that it is dead
+    // Its health, kills and weapon, and that it is dead
     drawHud(canvasCtx, width, height) {
         const { h, mh, kills, dead } = this.serverState;
         const padding = Constants.OVERLAY_MARGIN_PX;
         const [barWidth, barHeight] = [Constants.HUD_BAR_WIDTH_PX, Constants.HUD_BAR_HEIGHT_PX];
-        const boxHeight = barHeight + 3 * padding + 16;
+        const boxHeight = barHeight + 3 * padding + 16 + Constants.HUD_LINE_HEIGHT_PX;
         const [left, top] = [padding, height - padding - boxHeight];
 
         canvasCtx.fillStyle = Constants.HUD_BG_COLOR;
@@ -198,6 +196,8 @@ export class HeroGameObject extends ActorGameObject {
         canvasCtx.fillText(`Health: ${h}`, left + padding, textY);
         canvasCtx.textAlign = 'right';
         canvasCtx.fillText(`Kills: ${kills}`, left + padding + barWidth, textY);
+        canvasCtx.textAlign = 'left';
+        canvasCtx.fillText(`Weapon: ${this.weapon.name}`, left + padding, textY + Constants.HUD_LINE_HEIGHT_PX);
 
         if (dead) {
             canvasCtx.font = Constants.HUD_DEAD_FONT;
@@ -226,11 +226,7 @@ const ENEMY_LOOKS = new Map([
         sprite: 'archer',
         color: Constants.ARCHER_COLOR,
         attackSound: 'shot',
-        // Points where it shoots, and is drawn from the start of the wind-up
-        weaponPose: (swing, sec) => {
-            if (swing !== WINDUP) return { frame: 'archerBow0', angle: swing ? 0 : weaponAngle('', sec) };
-            return { frame: sec < Constants.ACTOR_BOW_DRAW_SEC ? 'archerBow1' : 'archerBow2', angle: 0 };
-        },
+        weaponPose: bowPose(['archerBow0', 'archerBow1', 'archerBow2'], Constants.ACTOR_BOW_DRAW_SEC),
     }],
     ['brute', {
         sprite: 'brute',

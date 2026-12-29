@@ -3,6 +3,7 @@ import { Constants } from './Constants.js';
 import { shouldSendAim } from './Aim.js';
 import { rulesOf } from './Games.js';
 import { findPad, readPad } from './Gamepad.js';
+import { weaponsOf } from './Inventory.js';
 import { sprites } from './Sprites.js';
 import { drawMapPreview } from './MapPreview.js';
 
@@ -14,6 +15,8 @@ const defaultOptions = () => {
     onGameMasterChange: null,
     onSpectatorChange: null,
     onSettingsChange: null,
+    onInventoryChange: null,
+    onInventoryOpenChange: null,
     onMutedChange: null,
     onError: null,
   };
@@ -35,7 +38,12 @@ const gameKey = (e) => {
 // Whether a key press goes to a field that takes text, where it is typed rather than played
 const isTextField = (target) => Boolean(target?.closest?.('input, textarea'));
 
-// Whether a click is in a window over the page, such as the window of settings, whose buttons may
+// Whether a key press is a letter that acts once: not a shortcut such as Cmd+M, nor its repeats, nor a
+// key for a field, whose list a letter can search
+const isLetterPress = (e, letter) => e.key.toUpperCase() === letter && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey
+  && !e.target?.closest?.('input, select, textarea');
+
+// Whether a click is in a window over the page, such as those of settings and items, whose buttons may
 // lie over the room: it is the window's, not a shot or a catch
 const isInDialog = (target) => Boolean(target?.closest?.('dialog'));
 
@@ -67,6 +75,12 @@ class Game {
     this.isSpectator = null;
     // The room's settings from the newest full update, or null without any, as in a training room
     this.settings = null;
+    // What the player's hero has to fight with, as { weapons, canAct } (see weaponsOf in Inventory.js), or
+    // null without a hero and in a game without items. And whether its window is open
+    this.inventory = null;
+    this.inventoryOpen = false;
+    // The weapon that the player last asked for, as { id, atMs }: the server equips it after an attack
+    this.wantedWeapon = null;
     // The held keys, in the order they were pressed: key -> Set of the devices that hold it
     this.keysPressed = new Map();
     // What the controller did in the last frame (see readPad in Gamepad.js), null while it is not read
@@ -160,6 +174,14 @@ class Game {
       this.options.onSettingsChange = callbacks.onSettingsChange;
       this.options.onSettingsChange(this.settings);
     }
+    if (callbacks.onInventoryChange) {
+      this.options.onInventoryChange = callbacks.onInventoryChange;
+      this.options.onInventoryChange(this.inventory);
+    }
+    if (callbacks.onInventoryOpenChange) {
+      this.options.onInventoryOpenChange = callbacks.onInventoryOpenChange;
+      this.options.onInventoryOpenChange(this.inventoryOpen);
+    }
     if (callbacks.onMutedChange) this.options.onMutedChange = callbacks.onMutedChange;
     if (callbacks.onError) this.options.onError = callbacks.onError;
 
@@ -222,6 +244,7 @@ class Game {
     this.setGameMaster(null);
     this.setIsSpectator(null);
     this.setSettings(null);
+    this.setInventory(null);
     this.keysPressed.clear();
     this.padState = null;
     this.mousePosition = null;
@@ -421,6 +444,73 @@ class Game {
       this.setIsSpectator(!(this.playerInfo?.playerId in (payload.objectStates ?? {})));
     }
     this.setSettings(this.gameStateManager.settings);
+    this.setInventory(this.readInventory());
+  }
+
+  // The state of the hero of this player on the server, or null without one that can hold items
+  ownHero() {
+    if (!this.rules.hasItems || !this.gameStateManager.hasCurrentPlayer()) return null;
+    return this.gameStateManager.gameObjects[this.playerInfo?.playerId]?.serverState ?? null;
+  }
+
+  readInventory() {
+    const hero = this.ownHero();
+    return hero && { weapons: weaponsOf(this.gameStateManager.gameObjects, hero), canAct: !hero.dead };
+  }
+
+  // Sets what the hero has, and tells the page if that changed. Without a hero its window closes
+  setInventory(inventory) {
+    if (!inventory) {
+      this.wantedWeapon = null;
+      this.setInventoryOpen(false);
+    }
+    if (JSON.stringify(inventory) === JSON.stringify(this.inventory)) return;
+    this.inventory = inventory;
+    if (this.options.onInventoryChange) this.options.onInventoryChange(inventory);
+  }
+
+  setInventoryOpen(isOpen) {
+    if (isOpen === this.inventoryOpen) return;
+    this.inventoryOpen = isOpen;
+    if (this.options.onInventoryOpenChange) this.options.onInventoryOpenChange(isOpen);
+  }
+
+  toggleInventory() {
+    this.setInventoryOpen(!this.inventoryOpen && Boolean(this.ownHero()));
+  }
+
+  // Sends an action with items, which the server ignores from the dead. The server keeps only the newest
+  // one that waits for an attack, so whatever was wanted before is no more
+  sendItemAction(action) {
+    this.wantedWeapon = null;
+    const hero = this.ownHero();
+    if (!hero || hero.dead) return false;
+    return this.sendMessage('Action', action);
+  }
+
+  // Picks up the nearest item in reach
+  pickUp() {
+    this.sendItemAction({ type: 'pickup' });
+  }
+
+  // Equips a held item, or the sword for ''
+  equip(id) {
+    if (this.sendItemAction({ type: 'equip', target: id })) this.wantedWeapon = { id, atMs: performance.now() };
+  }
+
+  dropItem(id) {
+    this.sendItemAction({ type: 'drop', target: id });
+  }
+
+  // Equips the weapon after the one that the hero has, or that the player asked for just before, as in an
+  // attack, for whose end the server waits. After the last one comes the sword
+  nextWeapon() {
+    const weapons = this.readInventory()?.weapons ?? [];
+    if (weapons.length < 2) return;
+    const isRecent = this.wantedWeapon && performance.now() - this.wantedWeapon.atMs < Constants.WEAPON_WANTED_MS;
+    const wanted = isRecent ? weapons.findIndex(({ id }) => id === this.wantedWeapon.id) : -1;
+    const current = wanted >= 0 ? wanted : weapons.findIndex(({ isEquipped }) => isEquipped);
+    this.equip(weapons[(current + 1) % weapons.length].id);
   }
 
   // Sets the room's settings, and tells the page if they changed
@@ -495,15 +585,14 @@ class Game {
   }
 
   // Input handling
-  // Whether a key press means to mute. Not a shortcut such as Cmd+M, nor typing
-  // in the lobby, where these listeners stay after the browser's Back button.
-  isMuteKey(e) {
-    return e.key.toUpperCase() === 'M' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey
-      && !e.target?.closest?.('input, select, textarea');
-  }
-
   handleKeyDown(e) {
-    if (this.isMuteKey(e)) this.toggleMuted();
+    // Also in the lobby, where these listeners stay after the browser's Back button
+    if (isLetterPress(e, 'M')) this.toggleMuted();
+    if (this.canvas?.isConnected) {
+      if (isLetterPress(e, 'E')) this.pickUp();
+      if (isLetterPress(e, 'Q')) this.nextWeapon();
+      if (isLetterPress(e, 'I')) this.toggleInventory();
+    }
 
     const key = gameKey(e);
     // The browser's Back button leaves the game without a cleanup, and the keys
@@ -660,6 +749,8 @@ class Game {
     before.keys.filter(key => !now.keys.includes(key)).forEach(key => this.releaseKey(key, PAD));
     now.keys.filter(key => !before.keys.includes(key)).forEach(key => this.pressKey(key, PAD));
 
+    if (now.isPickUpPressed) this.pickUp();
+    if (now.isNextWeaponPressed) this.nextWeapon();
     if (now.isCatchPressed) this.catchOrCancel(this.roomCentre());
     if (now.isDrawing && !before.isDrawing) this.startDraw(this.padDrawPoint());
     if (!now.isDrawing && before.isDrawing) {

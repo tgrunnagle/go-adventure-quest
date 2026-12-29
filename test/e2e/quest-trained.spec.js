@@ -1,6 +1,5 @@
-import {
-  createGame, expect, heldObjects, heroOf, joinAsSpectator, scriptEnemies, strike, test, walkTo,
-} from './game.js';
+import { createGame, expect, joinAsSpectator, test } from './game.js';
+import { createQuest, heldObjects, heroOf, QUEST_MAP, strike, walkTo } from './quest.js';
 
 // The enemies of the quest under the control of the Bot Service, which plays them with the shipped model.
 // How it plays is up to the model, and changes with it. So nothing here depends on what an enemy does:
@@ -9,12 +8,11 @@ import {
 // One screen with one enemy of each kind, all of which see the start
 const ARENA_MAP = 'arena';
 
-const VALE_MAP = 'vale';
 const VALE_ENEMIES = 15;
-// Two enemies see a hero who has walked straight down from the start to here, out of the camp's gate and
+// Three enemies see a hero who has walked straight down from the start to here, out of the camp's gate and
 // past the rocks that hide the hero from one of them
 const VALE_SEEN_FROM_Y = 525;
-const VALE_SEERS = ['enemy-12-37', 'enemy-24-28'];
+const VALE_SEERS = ['enemy-12-37', 'enemy-24-28', 'enemy-5-28'];
 // And this one is near, but does not
 const VALE_BLIND = 'enemy-30-9';
 
@@ -90,9 +88,8 @@ test('AC1.1: a player meets an enemy that a trained model controls, and kills on
 test('AC1.2: no enemy of a game with scripted enemies is ever controlled', async ({ newPlayerPage }) => {
   test.setTimeout(120_000);
   const alice = await newPlayerPage();
-  await scriptEnemies(alice);
   const createdAt = Date.now();
-  await createGame(alice, 'Alice', ARENA_MAP);
+  await createQuest(alice, 'Alice', ARENA_MAP);
   const controlled = await noteControlled(alice);
   await fightUntilKill(alice, 'Alice');
   // As long as a controller may take to come to a room that wants one
@@ -104,7 +101,7 @@ test('AC1.2: no enemy of a game with scripted enemies is ever controlled', async
 test('AC2.1: a model controls the enemies that have seen a player, and no others', async ({ newPlayerPage }) => {
   test.setTimeout(60_000);
   const alice = await newPlayerPage();
-  const room = await createGame(alice, 'Alice', VALE_MAP);
+  const room = await createGame(alice, 'Alice', QUEST_MAP);
   // Alice's page has the enemies near her, and Bob's all of them
   const bob = await joinAsSpectator(newPlayerPage, 'Bob', room);
   await expect.poll(async () => (await heldObjects(bob, 'enemy')).length).toBe(VALE_ENEMIES);

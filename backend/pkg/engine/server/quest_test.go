@@ -6,8 +6,11 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
+	"go-ws-server/pkg/engine/constants"
 	"go-ws-server/pkg/engine/game_objects"
 	"go-ws-server/pkg/engine/simclock"
 	"go-ws-server/pkg/engine/types"
@@ -128,5 +131,189 @@ func TestQuest_TrainingStep_ControlsEnemy(t *testing.T) {
 	}
 	if len(stats.PlayerStats) != 1 || stats.PlayerStats[created.PlayerID] == nil {
 		t.Errorf("the statistics of the room are %s, want only the player's", rr.Body.String())
+	}
+}
+
+// itemTest is a player that is connected to a room of the quest with a bow, bowID, near its hero.
+type itemTest struct {
+	t      *testing.T
+	server *Server
+	url    string
+	room   *GameRoom
+	player *ConnectedPlayer
+	clock  *simclock.ManualClock
+	client *playerClient
+	bowID  string
+}
+
+func newItemTest(t *testing.T) *itemTest {
+	t.Helper()
+	s := NewServer(game.Archery{}, WithGame(quest.Quest{}))
+	httpServer := httptest.NewServer(http.HandlerFunc(s.HandleWebSocket))
+	t.Cleanup(httpServer.Close)
+	room, player, clock := questRoom(t, s)
+	it := &itemTest{t: t, server: s, url: httpServer.URL, room: room, player: player, clock: clock}
+	it.connect()
+	for _, object := range room.ObjectManager.GetAllObjects() {
+		if object.GetObjectType() == quest.ObjectTypeItem && object.GetState()[quest.StateKind] == "bow" {
+			it.bowID = object.GetID()
+		}
+	}
+	return it
+}
+
+// connect opens a connection of the player, which client is from then on.
+func (it *itemTest) connect() {
+	it.t.Helper()
+	it.client = connectPlayer(it.t, it.url, it.room, it.player)
+}
+
+func (it *itemTest) advance() {
+	it.clock.Advance(DefaultTickInterval)
+	applyEvent(it.room, game_objects.NewGameEvent(it.room.ID, game_objects.EventGameTick, nil, 1, nil))
+}
+
+// act sends an Action message and runs the tick that applies it.
+func (it *itemTest) act(action map[string]any) {
+	it.t.Helper()
+	it.client.send("Action", action)
+	// The reply comes after the server has applied what was sent before
+	it.client.rejoin(it.room, it.player)
+	it.advance()
+}
+
+func (it *itemTest) state(id string) map[string]interface{} {
+	it.t.Helper()
+	it.room.simLock.Lock()
+	defer it.room.simLock.Unlock()
+	object, exists := it.room.ObjectManager.GetObject(id)
+	if !exists {
+		it.t.Fatalf("there is no %s", id)
+	}
+	return object.GetState()
+}
+
+// pickUpBow walks the hero to the bow, to the left of the start and a little below it, and picks it up.
+func (it *itemTest) pickUpBow() {
+	it.t.Helper()
+	for i := range 80 {
+		it.client.send("Action", map[string]any{"type": "pickup"})
+		it.client.rejoin(it.room, it.player)
+		// The keys go by a request, since a rejoin releases them
+		doJSON(it.t, it.server.HandleBotAction, http.MethodPost, "/api/rooms/"+it.room.ID+"/players/"+it.player.ID+"/action",
+			types.BotActionRequest{Actions: []types.Action{{Type: "key", Key: "A", IsDown: true}, {Type: "key", Key: "S", IsDown: i < 8}}},
+			map[string]string{"X-Player-Token": it.player.Token})
+		it.advance()
+		if it.state(it.bowID)[quest.StateOwner] == it.player.ID {
+			return
+		}
+	}
+	it.t.Fatalf("the bow is of %q, want the player's", it.state(it.bowID)[quest.StateOwner])
+}
+
+// waitForWalk runs ticks until the hero walks or, for false, stands.
+func (it *itemTest) waitForWalk(walks bool) {
+	it.t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); (it.state(it.player.ID)[constants.StateDx] != 0.0) != walks; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			it.t.Fatalf("whether the hero walks is not %v after 5 s", walks)
+		}
+		it.advance()
+	}
+}
+
+// wantBow fails the test unless the hero has the bow equipped.
+func (it *itemTest) wantBow(when string) {
+	it.t.Helper()
+	hero, bow := it.state(it.player.ID), it.state(it.bowID)
+	if hero[quest.StateWeapon] != "bow" || hero[quest.StateEquipped] != it.bowID || bow[quest.StateOwner] != it.player.ID {
+		it.t.Errorf("%s the hero has the state %v and the bow %v, want it to have the bow", when, hero, bow)
+	}
+}
+
+// A player picks up, equips and drops an item with Action messages.
+func TestQuest_ActionMessage_PicksUpEquipsAndDrops(t *testing.T) {
+	t.Parallel()
+	it := newItemTest(t)
+	it.pickUpBow()
+	it.act(map[string]any{"type": "equip", "target": it.bowID})
+	it.wantBow("after the equip")
+	it.act(map[string]any{"type": "drop", "target": it.bowID})
+	if hero, bow := it.state(it.player.ID), it.state(it.bowID); hero[quest.StateWeapon] != "sword" || bow[quest.StateOwner] != "" {
+		t.Errorf("after the drop the hero has the state %v and the bow %v", hero, bow)
+	}
+}
+
+// AC2.6 of the items: an Action message of an unknown type or shape is dropped without an answer, and the
+// connection goes on.
+func TestQuest_ActionMessage_Invalid_IsNotAnswered(t *testing.T) {
+	t.Parallel()
+	it := newItemTest(t)
+	it.client.send("Action", map[string]any{"type": "teleport", "target": it.bowID})
+	it.client.send("Action", "pickup")
+	it.client.send("RejoinGame", types.RejoinGameRequest{RoomID: it.room.ID, PlayerID: it.player.ID, PlayerToken: it.player.Token})
+	for {
+		var msg types.Message
+		if err := it.client.ws.ReadJSON(&msg); err != nil {
+			t.Fatalf("after invalid actions: %v", err)
+		}
+		if msg.Type == "RejoinGameResponse" {
+			break
+		}
+		// What the room sends by itself. The answer to an action would come before that to the rejoin
+		if msg.Type != "GameState" && msg.Type != "Spectators" {
+			t.Errorf("an invalid action was answered with %s %s", msg.Type, msg.Payload)
+		}
+	}
+}
+
+// AC2.5 of the items: a player that loses its connection has its items when it connects again.
+func TestQuest_Reconnect_KeepsItems(t *testing.T) {
+	t.Parallel()
+	it := newItemTest(t)
+	it.pickUpBow()
+	it.act(map[string]any{"type": "equip", "target": it.bowID})
+	it.client.key("D", true)
+	it.waitForWalk(true)
+	_ = it.client.ws.Close()
+	// The hero stops once the server has noticed that the connection is gone
+	it.waitForWalk(false)
+	it.wantBow("without a connection")
+	it.connect()
+	it.advance()
+	it.wantBow("after a new connection")
+}
+
+// AC2.6 of the items: the error of a training step for an unknown type does not repeat what was sent.
+func TestQuest_TrainingStep_UnknownAction_IsNotRepeated(t *testing.T) {
+	t.Parallel()
+	s := NewServer(game.Archery{}, WithGame(quest.Quest{}), WithTrainingStepAPI(true))
+	rr := doJSON(t, s.HandleCreateGame, http.MethodPost, "/api/createGame", CreateGameHTTPRequest{
+		PlayerName: "player", RoomName: "room", MapType: string(quest.MapArena), TrainingMode: true, Stepped: true,
+	}, nil)
+	var created CreateGameHTTPResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &created); err != nil || !created.Success {
+		t.Fatalf("create a stepped room: %d %s", rr.Code, rr.Body.String())
+	}
+	step := func(action types.Action) (*httptest.ResponseRecorder, TrainingStepResponse) {
+		rr := doJSON(t, s.HandleTrainingStep, http.MethodPost, "/api/training/step", TrainingStepRequest{
+			TicksPerStep: 1, Rooms: []TrainingStepRoomRequest{{
+				RoomID: created.RoomID, PlayerToken: created.PlayerToken, Actions: map[string][]types.Action{created.PlayerID: {action}},
+			}},
+		}, nil)
+		var response TrainingStepResponse
+		if err := json.Unmarshal(rr.Body.Bytes(), &response); err != nil {
+			t.Fatal(err)
+		}
+		return rr, response
+	}
+	rr, response := step(types.Action{Type: "summon", Target: "a-dragon"})
+	body := rr.Body.String()
+	failed := rr.Code != http.StatusOK || (len(response.Rooms) == 1 && response.Rooms[0].Error != "")
+	if !failed || !strings.Contains(body, "Invalid action") || strings.Contains(body, "summon") || strings.Contains(body, "a-dragon") {
+		t.Errorf("an unknown type: %d %s, want an error that does not repeat it", rr.Code, body)
+	}
+	if rr, response = step(types.Action{Type: "pickup"}); len(response.Rooms) != 1 || response.Rooms[0].Error != "" {
+		t.Errorf("a pickup in a training step: %d %s", rr.Code, rr.Body.String())
 	}
 }

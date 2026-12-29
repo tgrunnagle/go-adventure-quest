@@ -11,6 +11,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 HERO_TYPE = "hero"
+HERO_FACTION = "heroes"
 ENEMY_TYPE = "enemy"
 
 SIGHT_STEP_PX = 4.0
@@ -46,7 +47,7 @@ class ActorState:
 
 @dataclass(frozen=True, slots=True)
 class BoltState:
-    """A bolt in flight. Only enemies shoot them."""
+    """A bolt of an enemy in flight."""
 
     x: float
     y: float
@@ -107,7 +108,7 @@ class Walls:
 @dataclass(frozen=True, slots=True)
 class QuestState:
     """The state of a room: its heroes in the order they joined, its enemies by ID, the
-    bolts in flight and the walls."""
+    bolts of enemies in flight and the walls."""
 
     heroes: dict[str, ActorState]
     enemies: dict[str, ActorState]
@@ -156,7 +157,8 @@ def parse_quest_state(
     previous: QuestState | None,
     canvas_size: tuple[int, int],
 ) -> QuestState:
-    """The state of a room (see `GameAdapter.parse_state`).
+    """The state of a room (see `GameAdapter.parse_state`). Items and the bolts of heroes
+    are left out: the models were trained without them.
 
     Raises:
         QuestStateError: If an object lacks what the server reports of it now
@@ -169,7 +171,7 @@ def parse_quest_state(
             match state["objectType"]:
                 case "enemy":
                     enemies[object_id] = _actor(object_id, state)
-                case "bolt":
+                case "bolt" if state["fac"] != HERO_FACTION:
                     bolts.append(
                         BoltState(
                             state["x"],

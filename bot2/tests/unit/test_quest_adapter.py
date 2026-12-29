@@ -93,16 +93,21 @@ def _env(
 
 class TestKinds:
     def test_numbers_are_the_servers(self) -> None:
-        """AC2.5: bot2's copy of the kinds is the server's."""
-        theirs = json.loads(
-            (REPO_ROOT / "backend/pkg/quest/kinds.json").read_text("utf-8")
-        )
-        source = Path(REPO_ROOT / "bot2/src/bot/game/quest/kinds.json")
-        assert json.loads(source.read_text("utf-8")) == theirs
+        """AC2.5: bot2's copies of the kinds and the items are the server's."""
+        files = {}
+        for name in ("kinds.json", "items.json"):
+            files[name] = json.loads(
+                (REPO_ROOT / "backend/pkg/quest" / name).read_text("utf-8")
+            )
+            source = Path(REPO_ROOT / "bot2/src/bot/game/quest" / name)
+            assert json.loads(source.read_text("utf-8")) == files[name]
+        theirs, items = files["kinds.json"], files["items.json"]
+        # A hero has the sword of the attack set melee until it equips an item
+        sword = items["attackSets"]["melee"]["primary"] | {"damage": 25}
         assert list(ENEMY_KINDS) == [entry["kind"] for entry in theirs["enemies"]]
         for entry in [theirs["hero"], *theirs["enemies"]]:
             kind = HERO if entry["kind"] == "hero" else ENEMY_KINDS[entry["kind"]]
-            attack = entry["attack"]
+            attack = entry.get("attack", sword)
             assert (kind.max_health, kind.radius_px, kind.speed_px_per_sec) == (
                 entry["maxHealth"],
                 entry["radiusPx"],
@@ -232,6 +237,7 @@ class TestObservation:
             "dy": 0.0,
             "dir": 0.0,
             "rad": 5.0,
+            "fac": "monsters",
         }
         state = _state({SKELETON: {"x": 700.0}}, {"bolt-1": bolt})
         observation = QuestObserver().build(state, SKELETON, 0.0)
@@ -243,6 +249,31 @@ class TestObservation:
         rays = observation[WALL_PART:]
         assert rays[0] == (80 - WALL_STEP_PX) / WALL_RANGE_PX
         assert rays[4] == rays[8] == rays[12] == 1
+
+    def test_items_and_bolts_of_heroes_change_nothing(self) -> None:
+        """AC1.6 of issue #26, with every enemy and beside a bolt of an enemy."""
+        bolt = {
+            "objectType": "bolt",
+            "x": 410.0,
+            "y": 310.0,
+            "dx": 320.0,
+            "dy": 0.0,
+            "rad": 5.0,
+        }
+        theirs = {"bolt-1": bolt | {"fac": "monsters"}}
+        item = {"objectType": "item", "kind": "bow", "x": 420.0, "y": 310.0}
+        ours = {
+            "bolt-2": bolt | {"fac": "heroes", "x": 430.0},
+            "item-3-4": item | {"own": ""},
+            "item-5-6": item | {"kind": "longsword", "own": HEROES[0]},
+        }
+        armed = {HEROES[0]: {"wpn": "bow", "eq": "item-3-4"}}
+        for enemy in ENEMIES:
+            for bolts in ({}, theirs):
+                np.testing.assert_array_equal(
+                    QuestObserver().build(_state(armed, bolts | ours), enemy, 0.0),
+                    QuestObserver().build(_state({}, bolts), enemy, 0.0),
+                )
 
     def test_equal_distances_keep_the_order_of_joining(self) -> None:
         """The random IDs of heroes decide nothing."""

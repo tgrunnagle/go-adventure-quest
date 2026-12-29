@@ -20,7 +20,7 @@ CLI are those of the archery. Only the adapter and the environment's opponents d
 | Reference | Description |
 |-----------|-------------|
 | [adapter.py](../../../bot2/src/bot/game/quest/adapter.py) | `Quest` - The quest's `GameAdapter`, which draws the learner |
-| [kinds.py](../../../bot2/src/bot/game/quest/kinds.py) | `ENEMY_KINDS`, `HERO`, `check_enemy_kinds()` - The kinds' numbers, from `kinds.json` |
+| [kinds.py](../../../bot2/src/bot/game/quest/kinds.py) | `ENEMY_KINDS`, `HERO`, `check_enemy_kinds()` - The kinds' numbers, from `kinds.json`, and the sword's, from `items.json` |
 | [state.py](../../../bot2/src/bot/game/quest/state.py) | `QuestState`, `ActorState`, `BoltState`, `Walls`, `parse_quest_state()` |
 | [controls.py](../../../bot2/src/bot/game/quest/controls.py) | `QuestControls`, `control_events()` |
 | [observation.py](../../../bot2/src/bot/game/quest/observation.py) | `QuestObserver` - The observation of an enemy |
@@ -28,9 +28,11 @@ CLI are those of the archery. Only the adapter and the environment's opponents d
 | [party.py](../../../bot2/src/bot/game/quest/party.py) | `ScriptedHero`, `HeroSettings`, `ScriptedHeroOpponent`, `PARTY_SIZE` |
 | [quest_env.py](../../../bot2/src/bot/gym/quest_env.py) | `quest_env()`, `make_party()`, `QUEST_OPPONENTS`, `QUEST_MAP` |
 
-`kinds.json` is a copy of the server's
-[kinds.json](../../../backend/pkg/quest/kinds.json), because the bot2 package is installed without the
-backend. A unit test compares the two.
+`kinds.json` and `items.json` are copies of the server's
+[kinds.json](../../../backend/pkg/quest/kinds.json) and
+[items.json](../../../backend/pkg/quest/items.json), because the bot2 package is installed without the
+backend. A unit test compares them. `HERO.attack` is that of the [sword](../backend/items.md), the default
+weapon in `items.json`: the heroes of the party pick nothing up.
 
 ## Rooms and the learner
 
@@ -70,13 +72,16 @@ arena that is most of the time.
 | The enemy | Its attack mechanic (one of 8 places, 3 of them used); its numbers (health, radius, speed, damage, wind-up, recovery, and those of its mechanic); its health, whether it is engaged, the part of its attack, where it looks, its velocity |
 | The 4 nearest living heroes | Offset, distance, health, velocity, where they look, the part of their attack, and whether no wall is between |
 | The 3 nearest living allies | Offset, distance, health, velocity, whether they are engaged, the part of their attack |
-| The 4 nearest bolts | Offset, distance, velocity, radius |
+| The 4 nearest bolts of enemies | Offset, distance, velocity, radius |
 | Walls | The free way in 16 directions, up to 200 px |
 
 - A living hero is observed behind a wall too; only the last value says that a wall is between.
 - The name of the kind is not observed. Two kinds with the same mechanic and numbers look the same, so one
   policy can play several kinds, and a new kind with a known mechanic can use a policy that exists. How near
   the server's script goes (`startPx`, `keepAwayPx`) is not observed either.
+- [Items](../backend/items.md), the weapon of a hero and the bolts of heroes are not observed
+  (`parse_quest_state()` leaves them out). So a model that was trained when only enemies shot sees the same
+  in a room where heroes have bows.
 - Of two actors at the same distance the first one comes first: heroes in the order they joined, enemies by
   ID. Heroes have random IDs, which so decide nothing.
 
