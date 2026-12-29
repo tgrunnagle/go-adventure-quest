@@ -6,7 +6,7 @@
 > **Code**: [`backend/pkg/quest/`](../../../backend/pkg/quest/)
 >
 > **Related**: [The seam between the engine and the game](ruleset.md), [Physics](physics.md),
-> [Items](items.md), [Maps](maps.md), [WebSocket protocol](websocket.md), [Game objects of the
+> [Items](items.md), [Maps](maps.md), [WebSocket protocol](websocket.md), [Control of enemies in live games](enemy-control.md), [Game objects of the
 > client](../frontend/objects.md), [Training step API](training-step.md)
 
 ## Overview
@@ -14,7 +14,8 @@
 Heroes, seen from above, explore a map and fight its enemies together. A room plays the quest when it is
 created on one of its [maps](maps.md#maps): `vale`, larger than the screen, with 7 skeletons, 4 archers
 and 4 brutes, or `arena`, one screen with one enemy of each kind. `main.go` adds the game beside the
-archery with `server.WithGame()`. The Bot Service's bots cannot play it (`BotPlayers()` is false).
+archery with `server.WithGame()`. The Bot Service adds no bot players to it (`BotPlayers()` is false), but
+can [control its enemies](enemy-control.md).
 What a hero fights with, and picks up on the map, is in [Items of the quest](items.md).
 
 | File | Has |
@@ -130,9 +131,11 @@ its way home can hold it.
 
 ## Controlled enemies
 
-A [training step](training-step.md) can name an enemy in its `actions` (`Controls()`), and gives it the
-inputs of a hero: W, A, S and D to walk, a direction to turn, space for the attack of its kind. A player
-cannot: what it sends goes to its own hero, and the bot action API knows only players.
+An enemy can get the inputs of a hero (`Controls()`): W, A, S and D to walk, a direction to turn, space for
+the attack of its kind. In training they come from the `actions` of a [training step](training-step.md). In
+a live game they come from the room's [enemy controller](enemy-control.md), which the Bot Service connects,
+unless the game was created with `scriptedEnemies`. A player cannot send any: what it sends goes to its own
+hero, and the bot action API knows only players.
 
 An input makes an enemy a **controlled enemy** (`takeControl()`). It follows its inputs while it is
 **engaged**, which means that it has a target, and its script otherwise (`decide()`). So whoever controls
@@ -167,6 +170,7 @@ type `hero` or `enemy`) has:
 | `fac` | Its faction, `heroes` or `monsters` |
 | `kind` | Enemies only: `skeleton`, `archer` or `brute` |
 | `eng` | Enemies only: whether it is [engaged](#controlled-enemies) |
+| `ctl` | Enemies only: whether outside inputs move it now, so it is controlled and engaged |
 | `sw` | The part of its attack: `windup`, `strike` (only in a charge), `recovery`, or empty |
 | `kills` | Heroes only: the enemies it has helped to kill since the reset |
 | `cp` | Heroes only: the ID of its checkpoint, empty for the start |

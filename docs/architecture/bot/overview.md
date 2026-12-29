@@ -62,7 +62,7 @@ bot2/src/bot/
 │   ├── base.py             # Point and BaseObjectState, the base of the object models
 │   ├── room_settings.py    # RoomSettings: the maps a run's rooms are created with
 │   └── scenarios.py        # MAP_TYPES, ScenarioSpec, ScenarioDeck: the scenarios rooms draw
-├── service/                # The Bot Service: live bots, over an HTTP API
+├── service/                # The Bot Service: live bots and the enemies of live rooms, over an HTTP API
 └── training/               # Orchestration, metrics, model registry
     ├── orchestrator.py     # TrainingOrchestrator: one learner against one opponent
     ├── orchestrator_config.py # OrchestratorConfig and TrainingGameConfig: a run's settings and its rooms' settings
@@ -78,7 +78,8 @@ bot2/src/bot/
     ├── metrics/            # Logging infrastructure
     └── registry/           # Model persistence and versioning
 
-bot2/models/                # The shipped models (one per difficulty) and the difficulty map
+bot2/models/                # The shipped models of bots (none yet, one per difficulty) and the difficulty map
+└── enemies/                # The shipped models of the quest's enemies and the model assignment
 bot2/scripts/
 ├── coverage_table.py       # Per-package Markdown table from a coverage.py JSON report (task bot2:test:unit:cover)
 ├── train_lineups.py        # Runs a lineup spec (bot.training.lineups); parses arguments only

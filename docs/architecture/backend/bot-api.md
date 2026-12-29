@@ -28,7 +28,7 @@ caller's own word, but it only takes rights away, so a lie gains nothing:
 **Bot Service URL:** the server reaches the Bot Service at `BOT_SERVICE_URL`, or
 `http://localhost:8080` when it is unset (`getBotServiceURL()` in
 [http_handlers.go](../../../backend/pkg/engine/server/http_handlers.go)), for adding, listing and removing
-bots and for the list of models.
+bots, for the list of models, and to ask for [enemy controllers](enemy-control.md).
 
 **Adding a bot:** `POST /api/rooms/{id}/bots` takes
 `{difficulty, botType, modelId, generation, playerName}` (`AddBotRequest`), with either `difficulty`

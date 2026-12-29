@@ -54,6 +54,7 @@ backend/
     │   │   ├── game_master.go        # Who the room's game master is, and when the role passes on
     │   │   ├── role_switch.go        # A person switches between playing and spectating
     │   │   ├── view.go               # What of an update goes to a player that gets a part of the map only
+    │   │   ├── enemy_control.go      # Asks the Bot Service to control the enemies of live rooms, and takes its messages
     │   │   ├── bot_lists.go          # Lists of a room's bots and of the bot models, from the Bot Service
     │   │   ├── http_handlers.go      # REST API endpoint implementations
     │   │   ├── http_types.go         # HTTP request/response DTOs

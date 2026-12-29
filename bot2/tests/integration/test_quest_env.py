@@ -33,12 +33,13 @@ from bot.gym.stepped_env import SteppedVecEnv
 from bot.models import TICK_MS
 from bot.training.registry import ModelRegistry
 from tests.conftest import requires_server
-from tests.integration.test_quest_training import ROLLOUT, _bot, _config
 
 DECISION: dict[str, int] = {"ticks_per_step": 4, "decision_steps": 2}
 """The decision interval of config/quest.yaml: 160 ms."""
 
 KINDS = tuple(ENEMY_KINDS)
+
+SHIPPED_ENEMY_MODELS = Path(__file__).parents[2] / "models" / "enemies"
 
 
 @contextmanager
@@ -263,21 +264,11 @@ class TestQuestEnv:
             assert state.walls.solid(*past_the_edge).all()
 
     @requires_server
-    def test_model_plays_in_a_room_with_items(
-        self, tmp_path: Path, server_url: str
-    ) -> None:
-        """AC1.6 of issue #26: a trained model controls an enemy of an arena in which a
+    def test_model_plays_in_a_room_with_items(self, server_url: str) -> None:
+        """AC1.6 of issue #26: the shipped model controls an enemy of an arena in which a
         hero shoots with a bow. Items and the bolts of heroes change nothing in what it
-        observes. No model is shipped yet, so the test trains one in a short run."""
-        config = _config(
-            tmp_path / "quest.yaml",
-            total_timesteps=ROLLOUT,
-            enemy_kinds=list(KINDS),
-            eval_episodes=1,
-        )
-        start = ("train", "start", "--config", str(config), "--server", server_url)
-        _bot(tmp_path, *start)
-        registry = ModelRegistry(tmp_path / "model_registry")
+        observes."""
+        registry = ModelRegistry(SHIPPED_ENEMY_MODELS)
         [metadata] = registry.list_models()
         model, _ = registry.get_sb3_model(metadata.model_id, device="cpu")
 

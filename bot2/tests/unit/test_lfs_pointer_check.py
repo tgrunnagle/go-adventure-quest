@@ -71,7 +71,9 @@ class TestLfsPointerCheck:
         assert str(exc_info.value).startswith(
             "Not a zip archive, probably a Git LFS pointer: "
             "bot2/models/models/ppo_gen_000/model.zip, "
-            "bot2/models/models/ppo_gen_001/model.zip. "
+            "bot2/models/models/ppo_gen_001/model.zip, "
+            "bot2/models/enemies/models/ppo_gen_000/model.zip, "
+            "bot2/models/enemies/models/ppo_gen_001/model.zip. "
         )
 
     def test_no_models_passes(self, tmp_path: Path) -> None:

@@ -48,6 +48,13 @@ func TestControlledEnemy_Engaged_FollowsInputs(t *testing.T) {
 		if state, _ := enemy.GetStateValue(StateEngaged); state != true {
 			t.Errorf("%s: the state says engaged = %v", enemy.kind.ID, state)
 		}
+		if state, _ := enemy.GetStateValue(StateControlled); state != true {
+			t.Errorf("%s: the state says controlled = %v while inputs move it", enemy.kind.ID, state)
+		}
+		room.run(controlFor)
+		if state, _ := enemy.GetStateValue(StateControlled); state != false {
+			t.Errorf("%s: the state says controlled = %v without inputs", enemy.kind.ID, state)
+		}
 		if _, exists := hero.GetStateValue(StateEngaged); exists {
 			t.Error("a hero has the state key of enemies")
 		}
@@ -116,6 +123,9 @@ func TestControlledEnemy_NotEngaged_FollowsScript(t *testing.T) {
 	}
 	if state, _ := enemy.GetStateValue(StateEngaged); state != false {
 		t.Errorf("the state says engaged = %v", state)
+	}
+	if state, _ := enemy.GetStateValue(StateControlled); state != false {
+		t.Errorf("the state says controlled = %v of an enemy that is not engaged", state)
 	}
 
 	room.put(hero, 400, 400)

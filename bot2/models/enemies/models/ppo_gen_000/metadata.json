@@ -1,0 +1,98 @@
+{
+  "model_id": "ppo_gen_000",
+  "generation": 0,
+  "created_at": "2026-12-29T04:10:40.311597Z",
+  "training_duration_seconds": 1462.3279999999795,
+  "opponent_model_id": null,
+  "training_metrics": {
+    "total_episodes": 39648,
+    "total_timesteps": 2007040,
+    "average_reward": 0.5695,
+    "average_episode_length": 109.36,
+    "win_rate": 0.26,
+    "average_kills": 0.69,
+    "average_deaths": 0.74,
+    "kills_deaths_ratio": 0.9324324324324325
+  },
+  "hyperparameters": {
+    "core": {
+      "learning_rate": 0.0003,
+      "n_steps": 512,
+      "batch_size": 256,
+      "n_epochs": 10,
+      "gamma": 0.99,
+      "gae_lambda": 0.95,
+      "clip_range": 0.2,
+      "clip_range_vf": null,
+      "ent_coef": 0.01,
+      "vf_coef": 0.5,
+      "max_grad_norm": 0.5
+    },
+    "network": {
+      "kind": "mlp",
+      "hidden_sizes": [
+        128,
+        128
+      ],
+      "activation": "tanh",
+      "ortho_init": true
+    },
+    "training": {
+      "device": "cpu",
+      "normalize_advantage": true,
+      "target_kl": null
+    },
+    "reward": {
+      "damage_reward": 1.0,
+      "kill_reward": 1.0,
+      "death_penalty": -1.0
+    }
+  },
+  "architecture": {
+    "observation_size": 159,
+    "action_size": 27,
+    "action_dims": [
+      9,
+      16,
+      2
+    ],
+    "hidden_size": 256,
+    "actor_hidden": 128,
+    "critic_hidden": 128
+  },
+  "checkpoint_path": "models/ppo_gen_000/model.zip",
+  "format": "sb3",
+  "notes": null,
+  "evaluations": [
+    {
+      "opponent": "scripted_hero",
+      "num_opponents": 2,
+      "teammate": null,
+      "kill_target": null,
+      "episodes": 100,
+      "wins": 26,
+      "losses": 74,
+      "draws": 0,
+      "win_rate": 0.26,
+      "win_rate_low": 0.18404698464748132,
+      "win_rate_high": 0.3537098944918718,
+      "play": {
+        "avg_reward": 0.5694999999999998,
+        "avg_kills": 0.69,
+        "avg_deaths": 0.74,
+        "avg_damage": 61.95
+      }
+    }
+  ],
+  "git_commit": "c273473a5c36a9dde6ba13e0ff4dded6505aa12f",
+  "decision_ticks": 8,
+  "difficulty": null,
+  "champion": null,
+  "recipe": null,
+  "game": "quest",
+  "enemy_kinds": [
+    "skeleton",
+    "archer",
+    "brute"
+  ]
+}

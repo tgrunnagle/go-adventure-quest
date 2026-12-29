@@ -143,6 +143,7 @@ func (a *Actor) publish() bool {
 		}
 	} else {
 		next[StateEngaged] = a.brain.target != nil
+		next[StateControlled] = a.followsInputs()
 	}
 	changed := false
 	for key, value := range next {

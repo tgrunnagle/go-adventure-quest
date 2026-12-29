@@ -15,6 +15,7 @@ index](README.md), which says where to look for each task.
 - [Champion gate](bot/champion-gate.md)
 - [Model registry and metrics](bot/registry.md)
 - [Game client, bots and Bot Service](bot/bots-and-service.md)
+- [Enemies of live games](bot/enemy-service.md)
 - [CLI, configuration and dashboard](bot/cli-and-config.md)
 
 ## Where each section went

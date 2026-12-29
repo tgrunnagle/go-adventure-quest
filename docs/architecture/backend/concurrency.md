@@ -19,7 +19,7 @@
 
 | Scope | Lock | Location | Protects |
 |-------|------|----------|----------|
-| Server | `serverLock` | [server.go](../../../backend/pkg/engine/server/server.go) | Connection maps, activity tracking |
+| Server | `serverLock` | [server.go](../../../backend/pkg/engine/server/server.go) | Connection maps, activity tracking, the [enemy controllers](enemy-control.md) and their tokens |
 | Room | `simLock` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | The room's simulation: one event, reset, join, leave or state read at a time. Also its name and every other field of `GameRoom` whose comment says `simLock` guards it, such as `updateSeq`, and the state of its [rules](ruleset.md#when-the-room-calls-the-rules), such as the stats. `IsSpectator` of a person in the room is written with both this lock and `LockObject` held, and read with either |
 | Room | `LockObject` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | Player list and the connections of its players, the number of the last list of spectators, episode and training start time, and the [game master](game-master.md#game-master) |
 | Stepped room | `stepLock` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | One step at a time per stepped room |
@@ -62,7 +62,7 @@ reading holds up only itself, and a write that takes longer than 10 s closes the
 limits how many wait for `WriteMutex`: the goroutines of a client that reads, but more slowly than
 its updates come, pile up until it disconnects. A connection's `WriteMutex` comes before
 `serverLock`: `writeToRoomConnection` checks, holding both, that the connection is still in the
-room. So never write to a connection, or wait for its `WriteMutex`, while holding `serverLock`.
+room, and `handleControlEnemies` takes a room's enemies and answers before any update. So never write to a connection, or wait for its `WriteMutex`, while holding `serverLock`.
 `serverLock` comes before a room's `LockObject`: the cleanup asks a room whether it has people, and
 the server tells a room who has a connection, while holding it. So a holder of `LockObject` or
 `simLock` never waits for `serverLock`. `serverLock` also comes before the RoomManager's `roomLock`:

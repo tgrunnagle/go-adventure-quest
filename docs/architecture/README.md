@@ -14,8 +14,9 @@ files went.
 ## Backend
 
 The Go game server in `backend/` is authoritative: it holds every room in memory, runs each room's
-physics in a tick loop (50 Hz by default), and sends state to clients over WebSocket. Players and
-the Bot Service's bots send inputs over WebSocket; training sends the inputs of every room of an
+physics in a tick loop (50 Hz by default), and sends state to clients over WebSocket. Players, the
+Bot Service's bots and, for the enemies of a live quest room, its enemy controller send inputs over
+WebSocket; training sends the inputs of every room of an
 environment over HTTP, in one training step request. A room has a game master who manages its
 settings and bots, and can be a training room that runs faster than real time or a stepped room that
 advances only when the trainer steps it. A server runs two games, and a room's map says which one it
@@ -34,6 +35,8 @@ screen or in a one-screen arena.
 - [The quest](backend/quest.md): the top-down co-op game: heroes, enemies, attacks, bolts, checkpoints
 - [Items of the quest](backend/items.md): weapons and attack sets, items on the ground and held, picking
   up, equipping and dropping
+- [Control of enemies in live games](backend/enemy-control.md): the Bot Service's enemy controller, its token
+  and messages, and the fallback to the script
 - [Arrows](backend/arrows.md): flight, landing, pickup, lifetime, states, state keys
 - [Blocks](backend/blocks.md)
 - [HTTP API](backend/http-api.md): every REST endpoint, room codes and passwords, creating,
@@ -59,7 +62,7 @@ the champion gate, the balance evaluation plays the difficulties' champions agai
 the hiding test shows which parts of its observation a model uses.
 It trains for one of two games: the archery, or the quest, where the learner is an enemy that fights a
 party of scripted heroes. Models live in a versioned registry, and the Bot Service plays them, or the
-rule-based bot, in live rooms.
+rule-based bot, in live rooms, as bots of the archery and as enemies of the quest.
 
 - [bot2 overview, directory tree and data flow](bot/overview.md): summary, source tree, the
   learner, data flow, key defaults, patterns, dependencies, extension points
@@ -82,6 +85,8 @@ rule-based bot, in live rooms.
 - [Model registry and metrics](bot/registry.md)
 - [Game client, bots and Bot Service](bot/bots-and-service.md): the async game client, the
   rule-based and neural network bots, the Bot Service
+- [Enemies of live games](bot/enemy-service.md): the model assignment, how the Bot Service plays the
+  enemies of a room, its limits
 - [CLI, configuration and dashboard](bot/cli-and-config.md)
 
 ## Frontend
@@ -116,6 +121,8 @@ module's `initGame()`.
 | Change player movement, shooting or catching | [backend/game-objects.md](backend/game-objects.md), [backend/arrows.md](backend/arrows.md), [backend/physics.md](backend/physics.md) | `backend/pkg/game/player_game_object.go` |
 | Change the quest: heroes, enemies, attacks, checkpoints | [backend/quest.md](backend/quest.md) | `backend/pkg/quest/rules.go`, `actor.go`, `bolt.go`, `brain.go` |
 | Change the numbers of the quest, or add a kind of enemy | [backend/quest.md](backend/quest.md#actors) | `backend/pkg/quest/kinds.json`, `kinds.go`, and its copy `bot2/src/bot/game/quest/kinds.json` |
+| Change how the Bot Service controls enemies in live games | [backend/enemy-control.md](backend/enemy-control.md), [bot/enemy-service.md](bot/enemy-service.md) | `backend/pkg/engine/server/enemy_control.go`, `bot2/src/bot/service/enemy_controller.py` |
+| Change which model plays a kind of enemy in live games | [bot/enemy-service.md](bot/enemy-service.md) | `bot2/src/bot/service/enemy_assignment.py` |
 | Change the weapons of heroes, or what they do with items | [backend/items.md](backend/items.md), [frontend/react-app.md](frontend/react-app.md#inventory-window) | `backend/pkg/quest/items.json`, `weapons.go`, `item.go`, and its copy `bot2/src/bot/game/quest/items.json`; `frontend/public/Weapons.js` |
 | Change blocks | [backend/blocks.md](backend/blocks.md) | `backend/pkg/engine/game_objects/block_game_object.go` |
 | Add or change a map | [backend/maps.md](backend/maps.md) | `backend/pkg/game/maps/`, `backend/pkg/quest/maps/`, `backend/pkg/engine/game_maps/`, `bot2/src/bot/models/scenarios.py` |
@@ -171,9 +178,15 @@ Each term links to the section that defines it.
   ([weapons and attack sets](backend/items.md#weapons-and-attack-sets)).
 - **Inventory**: all the items that a hero holds, and the window that shows them
   ([items](backend/items.md), [inventory window](frontend/react-app.md#inventory-window)).
-- **Controlled enemy**: an enemy that follows the inputs of training steps in place of its script, while it
-  is **engaged**, which means that it has a target
+- **Controlled enemy**: an enemy that follows outside inputs in place of its script, in training or from an
+  enemy controller, while it is **engaged**, which means that it has a target
   ([controlled enemies](backend/quest.md#controlled-enemies)).
+- **Enemy controller**: the connection of the Bot Service that sends the inputs of the enemies of one live
+  room ([control of enemies](backend/enemy-control.md)).
+- **Control token**: what the server gives the Bot Service to become the enemy controller of a room, once
+  ([the request](backend/enemy-control.md#the-request)).
+- **Model assignment**: which model plays each kind of enemy in live games
+  ([the model assignment](bot/enemy-service.md#the-model-assignment)).
 - **Party**: the heroes that a learning enemy fights in training
   ([the party](bot/quest-training.md#the-party)).
 - **Checkpoint**: a fire where a hero that touched it comes back to life

@@ -144,6 +144,29 @@ type Action struct {
 	Target    string  `json:"target,omitempty"`    // For equip and drop actions: the ID of the item
 }
 
+// ControlEnemiesRequest asks for control of the enemies of a room
+type ControlEnemiesRequest struct {
+	RoomID string `json:"roomId"`
+	// ControlToken is the token that the server gave the Bot Service for this room. It works once
+	ControlToken string `json:"controlToken"`
+}
+
+// ControlEnemiesResponse answers a ControlEnemiesRequest, before any update
+type ControlEnemiesResponse struct {
+	Success bool   `json:"success"`
+	Error   string `json:"error"`
+	// MapSizeX and MapSizeY are the size of the map in pixels
+	MapSizeX int `json:"mapSizeX"`
+	MapSizeY int `json:"mapSizeY"`
+}
+
+// ActorActionsRequest carries the actions of the enemies of a room from their controller
+type ActorActionsRequest struct {
+	// Actors holds a list of Action by the ID of the enemy. Each is decoded by itself, so that an
+	// invalid one leaves the others alone
+	Actors map[string]json.RawMessage `json:"actors"`
+}
+
 // BotActionRequest represents a request to submit bot actions
 type BotActionRequest struct {
 	Actions []Action `json:"actions"`

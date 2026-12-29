@@ -1,0 +1,9 @@
+# The model assignment: the model of this registry that plays each kind of enemy in live games of
+# the quest. The Bot Service reads it once, when it starts, and does not start with an invalid
+# one. Kinds may share a model, and a kind that is not listed follows the game server's script.
+#
+# A model can play a kind that it was not trained on, if it was trained on one with the same attack
+# mechanic. It has to decide at least every 400 ms. See docs/architecture/bot/enemy-service.md.
+skeleton: ppo_gen_000
+archer: ppo_gen_000
+brute: ppo_gen_000

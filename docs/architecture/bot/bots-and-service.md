@@ -212,6 +212,7 @@ public. `task bot2:service` starts it, and `task bot2:service:dev` with auto-rel
 | [bot_manager.py](../../../bot2/src/bot/service/bot_manager.py) | `BotManager` - Adds and removes bots, and keeps the limits |
 | [difficulties.py](../../../bot2/src/bot/service/difficulties.py) | `DifficultyMap`, `load_difficulty_map()` - Which bot plays each difficulty |
 | [websocket_bot.py](../../../bot2/src/bot/service/websocket_bot.py) | `WebSocketBotClient` - The connection of one bot |
+| [enemy_controller.py](../../../bot2/src/bot/service/enemy_controller.py) | `EnemyManager` - Plays [enemies of live games](enemy-service.md) |
 | [\_\_main\_\_.py](../../../bot2/src/bot/service/__main__.py) | Entry point, reads the environment variables |
 
 | Endpoint | Method | Purpose |
@@ -220,6 +221,7 @@ public. `task bot2:service` starts it, and `task bot2:service:dev` with auto-rel
 | `/bots/{bot_id}` | DELETE | Remove a bot from its room; with `room_code`, only a bot of that room |
 | `/bots`, `/bots/{bot_id}` | GET | The bots that have joined, in the order they joined, with `room_code` only those of that room; and one of them (404 while it is still starting) |
 | `/bots/models` | GET | The models that loaded |
+| `/enemies/control` | POST | Control the [enemies of a live room](enemy-service.md) |
 | `/health` | GET | Health check |
 
 | Variable | Default | Meaning |
@@ -244,7 +246,7 @@ difficulty, `easy`, `medium` and `hard`. An entry is the rule-based bot, with an
 `RuleBasedBotConfig` under `rule_based`, which lay over `LIVE_RULE_BASED_CONFIG`, or a loaded model, as `{bot_type: neural_network, model_id: <id>}`. The shipped map,
 [`bot2/models/difficulties.yaml`](../../../bot2/models/difficulties.yaml), changes only through a
 reviewed PR, like the models. Without a registry, or with one that has no such file, the service
-uses `BUILT_IN_DIFFICULTY_MAP`, whose entries are all rule-based, and logs that. No model ships yet, so
+uses `BUILT_IN_DIFFICULTY_MAP`, whose entries are all rule-based, and logs that. No model for bots ships yet, so
 the shipped map has the same entries as the built-in one, which has the rule-based bot at every
 difficulty, with these settings:
 
@@ -262,13 +264,14 @@ difficulty, an unknown key, a value of another type or out of range (`aim_error_
 model that did not load. So a bot's mark never names a difficulty that it does not play.
 
 **Shipped model:** a trained model in `bot2/models/`, a model registry in the repository that the
-service's image contains. None ships yet. `/bots/models` lists them, and adding a `neural_network` bot of
-any other model answers 400, "Model '<id>' is not available". Loading a model can run code from its file, so models come
+service's image contains. None for bots ships yet; those of [enemies](enemy-service.md) have a registry
+of their own in it, `enemies/`. `/bots/models` lists the shipped models of bots, not those of
+enemies, and adding a `neural_network` bot of any other model answers 400, "Model '<id>' is not available". Loading a model can run code from its file, so models come
 only through a reviewed PR, which copies one there from the registry it was trained in (see the
 [bot2 README](../../../bot2/README.md#shipping-a-model)). `TestShippedModels` fails if one does not
 load or fit, or does not play the difficulty it is tagged with. The model files are stored in Git LFS, and the image build fails when one is an
-LFS pointer rather than the model; it builds with no models, and fails without
-`bot2/models/index.yaml`.
+LFS pointer rather than the model; it builds with no models, and fails without the
+`index.yaml` of either registry.
 
 **Deployment:** `task compose` runs the image built from `bot2/Dockerfile` and sets
 `BOT_SERVICE_URL` on the backend. It is never published to a host port.

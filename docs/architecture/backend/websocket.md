@@ -8,7 +8,7 @@
 > [`backend/pkg/engine/server/server.go`](../../../backend/pkg/engine/server/server.go),
 > [`backend/pkg/engine/types/api_types.go`](../../../backend/pkg/engine/types/api_types.go)
 >
-> **Related**: [HTTP API](http-api.md), [Concurrency model and several pods](concurrency.md), [Settings
+> **Related**: [HTTP API](http-api.md), [Control of enemies in live games](enemy-control.md), [Concurrency model and several pods](concurrency.md), [Settings
 > and the game master](game-master.md), [API client and WebSocket
 > communication](../frontend/protocol.md), [Game client, bots and Bot
 > Service](../bot/bots-and-service.md)
@@ -18,7 +18,8 @@
 Message handlers: [message_handlers.go](../../../backend/pkg/engine/server/message_handlers.go)
 
 **Connection URL:** a client opens one connection per game and names its room in the URL, as
-`/ws?roomId=<roomId>`. The `RejoinGame` message that follows joins the connection to the room. With
+`/ws?roomId=<roomId>`. The `RejoinGame` message that follows joins the connection to the room; the Bot
+Service's [enemy controller](enemy-control.md) sends `ControlEnemies` instead. With
 [several pods](concurrency.md#several-pods), `roomId` takes the connection to the pod that holds the
 room, and the upgrade is refused with 503 if that pod cannot be found or reached. A client that
 leaves `roomId` out stays on the pod it reached, which works only if that pod holds the room.
@@ -50,14 +51,17 @@ An input that the game does not know, such as another key or type of `Action`, i
 | `Action` | `handleAction` | Any input as the training step API has it (`types.Action`): `{type, ...}` with the fields of the type. The client sends the [actions with items](items.md#actions) of the quest this way: `{"type": "pickup"}`, `{"type": "equip", "target": "item-11-13"}`, `{"type": "drop", "target": "item-11-13"}` |
 | `SetSpectator` | `handleSetSpectator` | Make the sender a spectator or a player, as `{"isSpectator": true}` or `false`, on the same connection. Without a boolean `isSpectator`, for a role the sender has already, from a bot player and in a training or stepped room it changes nothing and gets no answer (see [Role switch](rooms.md#role-switch)) |
 | `ExitGame` | `handleExitGame` | Leave room, with the payload `{}` |
+| `ControlEnemies` | `handleControlEnemies` | The Bot Service takes control of the room's enemies, as `{roomId, controlToken}` (see [Control of enemies](enemy-control.md#messages)) |
+| `ActorActions` | `handleActorActions` | Actions of the room's enemies from their controller, as `{actors: {<enemyId>: [action, ...]}}` |
 
 **Server -> Client:**
 | Type | Purpose |
 |------|---------|
 | `GameState` | Object states + events + training info, numbered by `seq` and timed by `simTimeMs` (see GameState below) |
-| `Spectators` | The names of the room's spectators, as `{"seq": 3, "spectators": ["Ann"]}`, sent to everyone in the room after a rejoin, an exit, a lost connection or a [role switch](rooms.md#role-switch); `spectators` is `[]` when the room has none, as after the last one left. `seq` grows with each list of the room, from 1, apart from the `seq` of `GameState`. It is taken in the same hold as the names (`nextSpectatorList()`), so of two lists the one with the higher `seq` is newer |
+| `Spectators` | The names of the room's spectators, as `{"seq": 3, "spectators": ["Ann"]}`, sent to everyone in the room, but not to an [enemy controller](enemy-control.md), after a rejoin, an exit, a lost connection or a [role switch](rooms.md#role-switch); `spectators` is `[]` when the room has none, as after the last one left. `seq` grows with each list of the room, from 1, apart from the `seq` of `GameState`. It is taken in the same hold as the names (`nextSpectatorList()`), so of two lists the one with the higher `seq` is newer |
 | `ExitGameResponse` | Answer to `ExitGame`, always `{success: true, error: ""}`, sent after the player and its connection have been removed from the room. A failed exit gets an `ErrorMessage` instead |
 | `RejoinGameResponse` | Answer to `RejoinGame`, always with every field: on success `success: true`, an empty `error`, and `roomName, roomCode, roomPassword, playerName, playerId, mapTheme, game, mapSizeX, mapSizeY` (the name of the room's game, and the size of its map in pixels), so every rejoining player gets the room's password, and `mapTheme` is the theme of the room's map at the time of the rejoin (see [Maps](maps.md#maps)); full updates carry it too. On failure `success: false` with `error` "Room not found", "Player not found in room" or "Invalid player token" and the other fields empty; the last two are denied accesses (`rejoin`) |
+| `ControlEnemiesResponse` | Answer to `ControlEnemies`, as `{success, error, mapSizeX, mapSizeY}` (see [Control of enemies](enemy-control.md#messages)) |
 | `ErrorMessage` | `{message}`: "Room not found" or "Player not found", sent by `findRoomAndPlayer()` when a `Key`, `ClientState`, `Click`, `Action`, `SetSpectator` or `ExitGame` arrives on a connection whose room or player is gone. The game client shows it to the player |
 
 **GameState:** a `GameState` message (`types.GameUpdate`) has `seq`, `simTimeMs`, `fullUpdate`,
@@ -95,7 +99,8 @@ clock. Live bots do (see
 of an update, and the room remembers which objects the player's client knows. An object whose center
 comes into the box is sent with its whole state, and one that leaves it as `null`, as if it were
 gone. Events with a place (`x`, `y`) outside the box are left out, and an update with nothing for the
-player is not sent. The map's own objects go to everyone. Spectators, step results and
+player is not sent. The map's own objects go to everyone. Spectators, the [enemy
+controller](enemy-control.md), step results and
 `/api/rooms/{id}/state` have the whole map, and so do the players of the archery, which has no box.
 
 **Settings:** every full update of a room that is not a training room carries the room's

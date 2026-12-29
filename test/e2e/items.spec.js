@@ -1,5 +1,5 @@
-import { createGame, expect, expectShown, test } from './game.js';
-import { enemyOf, heldObjects, heroOf, joinQuest, QUEST_MAP, strike, walkTo } from './quest.js';
+import { expect, expectShown, test } from './game.js';
+import { createQuest, enemyOf, heldObjects, heroOf, joinQuest, strike, walkTo } from './quest.js';
 
 // In the Vale: a bow and a longsword in the camp at the start, the gate of the camp to the south, and an
 // archer that stands alone in reach of it
@@ -19,7 +19,7 @@ const ownerOf = async (page, kind) => (await itemOf(page, kind))?.own;
 const weaponOf = async (page, name) => (await heroOf(page, name))?.wpn;
 
 async function enterVale(page, name) {
-  const room = await createGame(page, name, QUEST_MAP);
+  const room = await createQuest(page, name);
   await expect.poll(() => heroOf(page, name)).toBeDefined();
   return room;
 }
