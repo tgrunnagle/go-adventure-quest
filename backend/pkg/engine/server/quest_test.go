@@ -134,53 +134,127 @@ func TestQuest_TrainingStep_ControlsEnemy(t *testing.T) {
 	}
 }
 
-// AC2.6 of the items: a player sends actions with items as an Action message. One of an unknown type or
-// shape is dropped without an answer, and the connection goes on. AC2.5: a player that loses its connection
-// has its items when it connects again.
-func TestQuest_ActionMessage_PicksUpAndEquips(t *testing.T) {
-	t.Parallel()
+// itemTest is a player that is connected to a room of the quest with a bow, bowID, near its hero.
+type itemTest struct {
+	t      *testing.T
+	server *Server
+	url    string
+	room   *GameRoom
+	player *ConnectedPlayer
+	clock  *simclock.ManualClock
+	client *playerClient
+	bowID  string
+}
+
+func newItemTest(t *testing.T) *itemTest {
+	t.Helper()
 	s := NewServer(game.Archery{}, WithGame(quest.Quest{}))
 	httpServer := httptest.NewServer(http.HandlerFunc(s.HandleWebSocket))
 	t.Cleanup(httpServer.Close)
 	room, player, clock := questRoom(t, s)
-	client := connectPlayer(t, httpServer.URL, room, player)
-
-	advance := func() {
-		clock.Advance(DefaultTickInterval)
-		applyEvent(room, game_objects.NewGameEvent(room.ID, game_objects.EventGameTick, nil, 1, nil))
-	}
-	tick := func() {
-		// The reply comes after the server has applied what was sent before
-		client.rejoin(room, player)
-		advance()
-	}
-	// walk goes to the left, and also down. It is a request, since a rejoin releases the keys
-	walk := func(down bool) {
-		doJSON(t, s.HandleBotAction, http.MethodPost, "/api/rooms/"+room.ID+"/players/"+player.ID+"/action",
-			types.BotActionRequest{Actions: []types.Action{{Type: "key", Key: "A", IsDown: true}, {Type: "key", Key: "S", IsDown: down}}},
-			map[string]string{"X-Player-Token": player.Token})
-	}
-	state := func(id string) map[string]interface{} {
-		room.simLock.Lock()
-		defer room.simLock.Unlock()
-		object, exists := room.ObjectManager.GetObject(id)
-		if !exists {
-			t.Fatalf("there is no %s", id)
-		}
-		return object.GetState()
-	}
-	var bow string
+	it := &itemTest{t: t, server: s, url: httpServer.URL, room: room, player: player, clock: clock}
+	it.connect()
 	for _, object := range room.ObjectManager.GetAllObjects() {
 		if object.GetObjectType() == quest.ObjectTypeItem && object.GetState()[quest.StateKind] == "bow" {
-			bow = object.GetID()
+			it.bowID = object.GetID()
 		}
 	}
-	client.send("Action", map[string]any{"type": "teleport", "target": bow})
-	client.send("Action", "pickup")
-	client.send("RejoinGame", types.RejoinGameRequest{RoomID: room.ID, PlayerID: player.ID, PlayerToken: player.Token})
+	return it
+}
+
+// connect opens a connection of the player, which client is from then on.
+func (it *itemTest) connect() {
+	it.t.Helper()
+	it.client = connectPlayer(it.t, it.url, it.room, it.player)
+}
+
+func (it *itemTest) advance() {
+	it.clock.Advance(DefaultTickInterval)
+	applyEvent(it.room, game_objects.NewGameEvent(it.room.ID, game_objects.EventGameTick, nil, 1, nil))
+}
+
+// act sends an Action message and runs the tick that applies it.
+func (it *itemTest) act(action map[string]any) {
+	it.t.Helper()
+	it.client.send("Action", action)
+	// The reply comes after the server has applied what was sent before
+	it.client.rejoin(it.room, it.player)
+	it.advance()
+}
+
+func (it *itemTest) state(id string) map[string]interface{} {
+	it.t.Helper()
+	it.room.simLock.Lock()
+	defer it.room.simLock.Unlock()
+	object, exists := it.room.ObjectManager.GetObject(id)
+	if !exists {
+		it.t.Fatalf("there is no %s", id)
+	}
+	return object.GetState()
+}
+
+// pickUpBow walks the hero to the bow, to the left of the start and a little below it, and picks it up.
+func (it *itemTest) pickUpBow() {
+	it.t.Helper()
+	for i := range 80 {
+		it.client.send("Action", map[string]any{"type": "pickup"})
+		it.client.rejoin(it.room, it.player)
+		// The keys go by a request, since a rejoin releases them
+		doJSON(it.t, it.server.HandleBotAction, http.MethodPost, "/api/rooms/"+it.room.ID+"/players/"+it.player.ID+"/action",
+			types.BotActionRequest{Actions: []types.Action{{Type: "key", Key: "A", IsDown: true}, {Type: "key", Key: "S", IsDown: i < 8}}},
+			map[string]string{"X-Player-Token": it.player.Token})
+		it.advance()
+		if it.state(it.bowID)[quest.StateOwner] == it.player.ID {
+			return
+		}
+	}
+	it.t.Fatalf("the bow is of %q, want the player's", it.state(it.bowID)[quest.StateOwner])
+}
+
+// waitForWalk runs ticks until the hero walks or, for false, stands.
+func (it *itemTest) waitForWalk(walks bool) {
+	it.t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); (it.state(it.player.ID)[constants.StateDx] != 0.0) != walks; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			it.t.Fatalf("whether the hero walks is not %v after 5 s", walks)
+		}
+		it.advance()
+	}
+}
+
+// wantBow fails the test unless the hero has the bow equipped.
+func (it *itemTest) wantBow(when string) {
+	it.t.Helper()
+	hero, bow := it.state(it.player.ID), it.state(it.bowID)
+	if hero[quest.StateWeapon] != "bow" || hero[quest.StateEquipped] != it.bowID || bow[quest.StateOwner] != it.player.ID {
+		it.t.Errorf("%s the hero has the state %v and the bow %v, want it to have the bow", when, hero, bow)
+	}
+}
+
+// A player picks up, equips and drops an item with Action messages.
+func TestQuest_ActionMessage_PicksUpEquipsAndDrops(t *testing.T) {
+	t.Parallel()
+	it := newItemTest(t)
+	it.pickUpBow()
+	it.act(map[string]any{"type": "equip", "target": it.bowID})
+	it.wantBow("after the equip")
+	it.act(map[string]any{"type": "drop", "target": it.bowID})
+	if hero, bow := it.state(it.player.ID), it.state(it.bowID); hero[quest.StateWeapon] != "sword" || bow[quest.StateOwner] != "" {
+		t.Errorf("after the drop the hero has the state %v and the bow %v", hero, bow)
+	}
+}
+
+// AC2.6 of the items: an Action message of an unknown type or shape is dropped without an answer, and the
+// connection goes on.
+func TestQuest_ActionMessage_Invalid_IsNotAnswered(t *testing.T) {
+	t.Parallel()
+	it := newItemTest(t)
+	it.client.send("Action", map[string]any{"type": "teleport", "target": it.bowID})
+	it.client.send("Action", "pickup")
+	it.client.send("RejoinGame", types.RejoinGameRequest{RoomID: it.room.ID, PlayerID: it.player.ID, PlayerToken: it.player.Token})
 	for {
 		var msg types.Message
-		if err := client.ws.ReadJSON(&msg); err != nil {
+		if err := it.client.ws.ReadJSON(&msg); err != nil {
 			t.Fatalf("after invalid actions: %v", err)
 		}
 		if msg.Type == "RejoinGameResponse" {
@@ -191,50 +265,23 @@ func TestQuest_ActionMessage_PicksUpAndEquips(t *testing.T) {
 			t.Errorf("an invalid action was answered with %s %s", msg.Type, msg.Payload)
 		}
 	}
+}
 
-	// The bow lies to the left of the start and a little below it
-	for i := range 80 {
-		client.send("Action", map[string]any{"type": "pickup"})
-		client.rejoin(room, player)
-		walk(i < 8)
-		advance()
-		if state(bow)[quest.StateOwner] == player.ID {
-			break
-		}
-	}
-	if owner := state(bow)[quest.StateOwner]; owner != player.ID {
-		t.Fatalf("the bow is of %q, want the player's", owner)
-	}
-	client.send("Action", map[string]any{"type": "equip", "target": bow})
-	tick()
-	if hero := state(player.ID); hero[quest.StateWeapon] != "bow" || hero[quest.StateEquipped] != bow {
-		t.Errorf("the hero has the state %v, want it to have the bow", hero)
-	}
-
+// AC2.5 of the items: a player that loses its connection has its items when it connects again.
+func TestQuest_Reconnect_KeepsItems(t *testing.T) {
+	t.Parallel()
+	it := newItemTest(t)
+	it.pickUpBow()
+	it.act(map[string]any{"type": "equip", "target": it.bowID})
+	it.client.key("D", true)
+	it.waitForWalk(true)
+	_ = it.client.ws.Close()
 	// The hero stops once the server has noticed that the connection is gone
-	waitForWalk := func(walks bool) {
-		for deadline := time.Now().Add(5 * time.Second); (state(player.ID)[constants.StateDx] != 0.0) != walks; time.Sleep(time.Millisecond) {
-			if time.Now().After(deadline) {
-				t.Fatalf("whether the hero walks is not %v after 5 s", walks)
-			}
-			advance()
-		}
-	}
-	client.key("D", true)
-	waitForWalk(true)
-	_ = client.ws.Close()
-	waitForWalk(false)
-	client = connectPlayer(t, httpServer.URL, room, player)
-	tick()
-	if hero := state(player.ID); hero[quest.StateWeapon] != "bow" || hero[quest.StateEquipped] != bow || state(bow)[quest.StateOwner] != player.ID {
-		t.Errorf("after a new connection the hero has the state %v and the bow %v", hero, state(bow))
-	}
-
-	client.send("Action", map[string]any{"type": "drop", "target": bow})
-	tick()
-	if hero := state(player.ID); hero[quest.StateWeapon] != "sword" || state(bow)[quest.StateOwner] != "" {
-		t.Errorf("after the drop the hero has the state %v and the bow %v", hero, state(bow))
-	}
+	it.waitForWalk(false)
+	it.wantBow("without a connection")
+	it.connect()
+	it.advance()
+	it.wantBow("after a new connection")
 }
 
 // AC2.6 of the items: the error of a training step for an unknown type does not repeat what was sent.
