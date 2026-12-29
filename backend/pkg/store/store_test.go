@@ -104,6 +104,22 @@ func TestStore_ServersStartingAtOnce_OneOwns(t *testing.T) {
 	}
 }
 
+// AC2.5: a server that was replaced is told so by whatever it asks for, and changes nothing.
+func TestStore_Replaced_IsRefused(t *testing.T) {
+	t.Parallel()
+	url := storetest.NewDatabase(t)
+	first := open(t, url)
+	save(t, first, "AAAA", 1, `"kept"`, true)
+	second := open(t, url)
+	if saved, err := first.Save(t.Context(), "AAAA", 2, []byte(`"lost"`)); saved || !errors.Is(err, engine.ErrDatabaseTaken) {
+		t.Errorf("Save = %v, %v, want %v", saved, err, engine.ErrDatabaseTaken)
+	}
+	if document, _, err := first.Load(t.Context(), "AAAA"); document != nil || !errors.Is(err, engine.ErrDatabaseTaken) {
+		t.Errorf("Load = %s, %v, want %v", document, err, engine.ErrDatabaseTaken)
+	}
+	assertHas(t, second, "AAAA", `"kept"`, 1)
+}
+
 // AC2.5, the late write: one that was under way when its connection broke, and arrives after a newer one,
 // changes nothing. Without a newer one it does arrive.
 func TestStore_LateWrite(t *testing.T) {

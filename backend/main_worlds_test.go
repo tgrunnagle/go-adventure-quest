@@ -206,6 +206,49 @@ func TestStore_ReplacedServerAndLateWrite(t *testing.T) {
 	}
 }
 
+// At SIGTERM a server whose database is gone tries for shutdownTimeout to write what waits, and says that it
+// could not.
+func TestStore_StopWithoutDatabase(t *testing.T) {
+	t.Parallel()
+	proxy := storetest.NewProxy(t, storetest.NewDatabase(t))
+	srv, err := newServer(environment(map[string]string{store.DatabaseURLEnvVar: proxy.URL}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := listener.Addr().String()
+	_ = listener.Close()
+	httpServer := loopbackServer(srv)
+	httpServer.Addr = addr
+	defer func() { _ = httpServer.Close() }()
+	stopSignal, stop := context.WithCancel(t.Context())
+	defer stop()
+	ended := make(chan error, 1)
+	go func() { ended <- serve(stopSignal, srv, []*http.Server{httpServer}) }()
+	w := &worldClient{t: t, addr: addr}
+	w.waitUntilUp()
+	w.create("arena")
+
+	proxy.Cut()
+	w.rename("never saved")
+	stop()
+	began := time.Now()
+	select {
+	case err := <-ended:
+		if err == nil || !strings.Contains(err.Error(), "not every world could be saved") {
+			t.Errorf("the server ended with %v, want that not every world could be saved", err)
+		}
+		if took := time.Since(began); took < shutdownTimeout-100*time.Millisecond {
+			t.Errorf("the server gave up after %v, want %v", took, shutdownTimeout)
+		}
+	case <-time.After(shutdownTimeout + 2*time.Second):
+		t.Fatal("the server still runs")
+	}
+}
+
 // AC2.5: also a server that writes nothing notices that it was replaced.
 func TestStore_ReplacedServer_Idle(t *testing.T) {
 	t.Parallel()
@@ -262,7 +305,7 @@ type journal struct {
 	equipped map[string][]seen[string]
 	// sent has the last action with an item of each player, by name
 	sent map[string]seen[string]
-	// happened counts what players did
+	// happened counts what players did, and not what was seen for the first time
 	happened map[string]int
 }
 
@@ -283,7 +326,9 @@ func (j *journal) observe(states map[string]map[string]any) {
 			equipped, _ := state[quest.StateEquipped].(string)
 			if all := j.equipped[name]; len(all) == 0 || all[len(all)-1].what != equipped {
 				j.equipped[name] = append(all, seen[string]{now, equipped})
-				j.happened["equip"]++
+				if len(all) > 0 {
+					j.happened["equip"]++
+				}
 			}
 			continue
 		}
@@ -300,9 +345,11 @@ func (j *journal) observe(states map[string]map[string]any) {
 		}
 		if all := j.items[id]; len(all) == 0 || !all[len(all)-1].what.is(place) {
 			j.items[id] = append(all, seen[itemPlace]{now, place})
-			if place.holder != "" {
+			switch {
+			case len(all) == 0: // Only seen for the first time
+			case place.holder != "":
 				j.happened["pickup"]++
-			} else {
+			default:
 				j.happened["drop"]++
 			}
 		}
@@ -483,13 +530,96 @@ func (p *worldPlayer) playOn(j *journal, random *rand.Rand) bool {
 	}
 }
 
+// playUntilKilled lets everybody play for a random time while a spectator writes the journal, and then ends the
+// server, with a kill or with SIGTERM. It returns when that was, and the time from which on a change may be lost.
+func (w *worldClient) playUntilKilled(process *serverProcess, watcher *worldPlayer, j *journal, random *rand.Rand, isKill bool) (ended, knownSince time.Time) {
+	w.t.Helper()
+	var busy sync.WaitGroup
+	busy.Go(func() {
+		for watcher.read() == nil {
+			j.observe(watcher.states)
+		}
+	})
+	for _, name := range killedNames {
+		own := rand.New(rand.NewSource(random.Int63())) //nolint:gosec // G404: as above
+		busy.Go(func() { w.play(name, j, own) })
+	}
+	time.Sleep(2*time.Second + time.Duration(random.Int63n(int64(4*time.Second))))
+	ended = time.Now()
+	knownSince = ended.Add(-time.Second)
+	var err error
+	if isKill {
+		err = process.cmd.Process.Kill()
+	} else {
+		knownSince = ended.Add(time.Hour)
+		err = process.cmd.Process.Signal(syscall.SIGTERM)
+	}
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	if err := <-process.exited; !isKill && err != nil {
+		w.t.Errorf("after SIGTERM the server ended with %v", err)
+	}
+	busy.Wait()
+	watcher.close()
+	return ended, knownSince
+}
+
+// assertNothingLost lets everybody join the server that was started after the one that ended, and checks that each
+// item is there once, and that all is as it was at knownSince or later. It returns the players.
+func (w *worldClient) assertNothingLost(round int, j *journal, ended, knownSince time.Time) map[string]*worldPlayer {
+	w.t.Helper()
+	players := make(map[string]*worldPlayer)
+	owners := make(map[string]string)
+	for _, name := range killedNames {
+		players[name] = w.join(name)
+		owners[players[name].id] = name
+	}
+	last := players[killedNames[len(killedNames)-1]]
+	last.waitUntil("all are there", func() bool {
+		return !slices.ContainsFunc(killedNames, func(name string) bool { return last.states[players[name].id] == nil })
+	})
+	// An action may have been saved without the spectator having seen what it did
+	wasSent := func(name, action string) bool {
+		sent, exists := j.sent[name]
+		return exists && sent.what == action && ended.Sub(sent.at) < 500*time.Millisecond
+	}
+	items := last.items()
+	if len(items) != arenaItems {
+		w.t.Fatalf("round %d: the world has the items %v, want %d", round, slices.Collect(maps.Keys(items)), arenaItems)
+	}
+	for id, state := range items {
+		place := itemPlace{x: state[constants.StateX].(float64), y: state[constants.StateY].(float64)}
+		if owner := state[quest.StateOwner].(string); owner != "" {
+			place = itemPlace{holder: owners[owner]}
+		}
+		could := possible(j.items[id], knownSince)
+		isKnown := len(could) == 0 || slices.ContainsFunc(could, place.is)
+		if place.holder != "" {
+			isKnown = isKnown || wasSent(place.holder, "pickup")
+		} else {
+			isKnown = isKnown || slices.ContainsFunc(killedNames, func(name string) bool { return wasSent(name, "drop") })
+		}
+		if !isKnown {
+			w.t.Errorf("round %d: %s came back as %+v, want one of %+v", round, id, place, could)
+		}
+	}
+	for _, name := range killedNames {
+		equipped, _ := last.states[players[name].id][quest.StateEquipped].(string)
+		could := possible(j.equipped[name], knownSince)
+		if len(could) > 0 && !slices.Contains(could, equipped) && !wasSent(name, "equip") && !wasSent(name, "drop") {
+			w.t.Errorf("round %d: %s came back with %q in hand, want one of %q", round, name, equipped, could)
+		}
+	}
+	return players
+}
+
 // AC1.2: a server that is killed at any moment loses at most its last second, and one that is asked to stop
 // nothing. The spectator sees a change after it was made, so its times are late, and never early. no e2e
 // because the deployment cannot stage it.
 func TestWorld_KilledAtRandom(t *testing.T) {
 	t.Parallel()
 	const kills = 10
-	names := killedNames
 	seed := time.Now().UnixNano()
 	t.Logf("seed %d", seed)
 	random := rand.New(rand.NewSource(seed)) //nolint:gosec // G404: no security decision
@@ -514,77 +644,11 @@ func TestWorld_KilledAtRandom(t *testing.T) {
 			t.Fatal(err)
 		}
 		watcher.waitUntil("the items are seen", func() bool { return len(watcher.items()) > 0 || round > 0 })
-		var busy sync.WaitGroup
-		busy.Go(func() {
-			for watcher.read() == nil {
-				j.observe(watcher.states)
-			}
-		})
-		for _, name := range names {
-			own := rand.New(rand.NewSource(random.Int63())) //nolint:gosec // G404: as above
-			busy.Go(func() { w.play(name, j, own) })
-		}
-		time.Sleep(2*time.Second + time.Duration(random.Int63n(int64(4*time.Second))))
-		ended, knownSince := time.Now(), time.Now().Add(-time.Second)
-		if isKill {
-			err = process.cmd.Process.Kill()
-		} else {
-			knownSince = ended.Add(time.Hour)
-			err = process.cmd.Process.Signal(syscall.SIGTERM)
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := <-process.exited; !isKill && err != nil {
-			t.Errorf("after SIGTERM the server ended with %v", err)
-		}
-		busy.Wait()
-		watcher.close()
+		ended, knownSince := w.playUntilKilled(process, watcher, j, random, isKill)
 
 		process = startServerProcess(t, database)
 		w.addr = process.addr
-		players := make(map[string]*worldPlayer)
-		owners := make(map[string]string)
-		for _, name := range names {
-			players[name] = w.join(name)
-			owners[players[name].id] = name
-		}
-		last := players[names[len(names)-1]]
-		last.waitUntil("all are there", func() bool {
-			return !slices.ContainsFunc(names, func(name string) bool { return last.states[players[name].id] == nil })
-		})
-		// An action may have been saved without the spectator having seen what it did
-		wasSent := func(name, action string) bool {
-			sent, exists := j.sent[name]
-			return exists && sent.what == action && ended.Sub(sent.at) < 500*time.Millisecond
-		}
-		items := last.items()
-		if len(items) != arenaItems {
-			t.Fatalf("round %d: the world has the items %v, want %d", round, slices.Collect(maps.Keys(items)), arenaItems)
-		}
-		for id, state := range items {
-			place := itemPlace{x: state[constants.StateX].(float64), y: state[constants.StateY].(float64)}
-			if owner := state[quest.StateOwner].(string); owner != "" {
-				place = itemPlace{holder: owners[owner]}
-			}
-			could := possible(j.items[id], knownSince)
-			isKnown := len(could) == 0 || slices.ContainsFunc(could, place.is)
-			if place.holder != "" {
-				isKnown = isKnown || wasSent(place.holder, "pickup")
-			} else {
-				isKnown = isKnown || slices.ContainsFunc(names, func(name string) bool { return wasSent(name, "drop") })
-			}
-			if !isKnown {
-				t.Errorf("round %d: %s came back as %+v, want one of %+v", round, id, place, could)
-			}
-		}
-		for _, name := range names {
-			equipped, _ := last.states[players[name].id][quest.StateEquipped].(string)
-			could := possible(j.equipped[name], knownSince)
-			if len(could) > 0 && !slices.Contains(could, equipped) && !wasSent(name, "equip") && !wasSent(name, "drop") {
-				t.Errorf("round %d: %s came back with %q in hand, want one of %q", round, name, equipped, could)
-			}
-		}
+		players := w.assertNothingLost(round, j, ended, knownSince)
 		for _, p := range players {
 			p.exit()
 		}
