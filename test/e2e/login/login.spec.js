@@ -112,8 +112,13 @@ test('AC2.2: a page whose token ran out gets its connection back with a new one,
     expect(control.tokens).toHaveLength(1);
     expect(renewals).toBe(0);
 
-    isHeld = false;
+    // While the provider cannot be reached the login goes on, and the page tries again
     await control.cut();
+    await expect(page.getByText('The login provider cannot be reached, try again later')).toBeVisible();
+    await expect(page.getByText(ENDED)).toHaveCount(0);
+    await expect(signInButton(page)).toHaveCount(0);
+    expect(control.tokens).toHaveLength(1);
+    isHeld = false;
     await expect.poll(() => control.tokens.length).toBe(2);
     expect(endOf(control.tokens[1])).toBeGreaterThan(Date.now());
     expect(control.tokens[1]).not.toBe(control.tokens[0]);
