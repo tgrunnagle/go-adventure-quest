@@ -4,13 +4,18 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
+	"go-ws-server/pkg/engine"
 	"go-ws-server/pkg/engine/server"
 	"go-ws-server/pkg/quest"
 	"go-ws-server/pkg/siemexport"
+	"go-ws-server/pkg/store"
 )
 
 // port is the port the server listens on, and its peers too.
@@ -22,15 +27,71 @@ func main() {
 		log.Fatal("The server does not start: ", err)
 	}
 
-	failed := make(chan error)
-	for _, httpServer := range newHTTPServers(srv) {
-		log.Printf("Starting server on %s", httpServer.Addr)
+	httpServers, err := listen(newHTTPServers(srv))
+	if err != nil {
+		log.Fatal("The server does not start: ", err)
+	}
+
+	stopSignal, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := serve(stopSignal, srv, httpServers); err != nil {
+		log.Fatal("The server stops: ", err)
+	}
+}
+
+// shutdownTimeout bounds how long the server writes what waits to be saved before it ends. Docker kills a
+// container 10 s after it asked it to stop.
+const shutdownTimeout = 5 * time.Second
+
+// listeningServer is an HTTP server with the listener that it is to serve on.
+type listeningServer struct {
+	*http.Server
+	listener net.Listener
+}
+
+// listen makes HTTP servers listen on their addresses.
+func listen(httpServers []*http.Server) ([]listeningServer, error) {
+	var listening []listeningServer
+	for _, httpServer := range httpServers {
+		listener, err := net.Listen("tcp", httpServer.Addr)
+		if err != nil {
+			for _, other := range listening {
+				_ = other.listener.Close()
+			}
+			return nil, fmt.Errorf("listen on %s: %w", httpServer.Addr, err)
+		}
+		listening = append(listening, listeningServer{httpServer, listener})
+	}
+	return listening, nil
+}
+
+// serve runs the HTTP servers of srv until stopSignal ends, and then saves the worlds. It returns an error if
+// something else stops the server, or if not everything could be saved.
+func serve(stopSignal context.Context, srv *server.Server, httpServers []listeningServer) error {
+	failed := make(chan error, len(httpServers))
+	for _, httpServer := range httpServers {
+		log.Printf("Starting server on %s", httpServer.listener.Addr())
 		go func() {
-			failed <- fmt.Errorf("listen and serve on %s: %w", httpServer.Addr, httpServer.ListenAndServe())
+			failed <- fmt.Errorf("serve on %s: %w", httpServer.Addr, httpServer.Serve(httpServer.listener))
 		}()
 	}
 	srv.StartDirectoryRounds(context.Background())
-	log.Fatal("The server stops: ", <-failed)
+
+	select {
+	case err := <-failed:
+		return err
+	case <-srv.DatabaseTaken():
+		// It would only play on what nobody will see again
+		return engine.ErrDatabaseTaken
+	case <-stopSignal.Done():
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	if !srv.Shutdown(ctx) {
+		return fmt.Errorf("not every world could be saved within %v", shutdownTimeout)
+	}
+	log.Print("The server stops: it was asked to")
+	return nil
 }
 
 // newHTTPServers returns the HTTP servers that serve srv: the one that clients use, and with
@@ -58,6 +119,18 @@ func newServer(getenv func(string) string) (*server.Server, error) {
 		server.WithTrainingStepAPI(trainingStepAPIEnabled),
 		server.WithPeers(getenv(server.PeersHostEnvVar), port),
 	}, limitOptions...)
+	if databaseURL := getenv(store.DatabaseURLEnvVar); databaseURL == "" {
+		log.Printf("Nothing is saved: %s is not set, so a game ends with its room", store.DatabaseURLEnvVar)
+	} else {
+		if getenv(server.PeersHostEnvVar) != "" {
+			return nil, fmt.Errorf("%s and %s cannot both be set: one server at a time uses a database", store.DatabaseURLEnvVar, server.PeersHostEnvVar)
+		}
+		worlds, err := store.Open(context.Background(), databaseURL, store.OpenTimeout)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", store.DatabaseURLEnvVar, err)
+		}
+		options = append(options, server.WithWorldStore(worlds))
+	}
 	options = append(options, siemexport.ServerOptions(getenv(siemexport.EndpointEnvVar))...)
 	srv := server.NewServer(quest.Quest{}, options...)
 	if trainingStepAPIEnabled {

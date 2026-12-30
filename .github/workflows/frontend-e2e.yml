@@ -55,7 +55,7 @@ jobs:
         if: failure()
         run: |
           . ./.compose-deployment.env
-          docker compose -p "$DEPLOY_PROJECT" logs --no-color game-server bot-service
+          docker compose -p "$DEPLOY_PROJECT" logs --no-color game-server bot-service database
 
       - name: Cleanup
         if: always()

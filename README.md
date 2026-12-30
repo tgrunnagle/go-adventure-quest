@@ -76,7 +76,8 @@ Each checkout records each of its deployments in `.compose-deployments/` and the
 in `.compose-deployment.env` (both gitignored). Running `task compose` again with the same
 name replaces that deployment; deployments under other names keep running, so one checkout
 can run several. `task compose:down` removes the last one (run it again for the next).
-Neither touches a deployment started from another checkout: `task compose` refuses to
+The worlds of a deployment are in a Docker volume, which both keep: `compose:down` prints the command
+that deletes it. Neither touches a deployment started from another checkout: `task compose` refuses to
 replace one, and a bare `task compose:down` skips it. `FIXED=true` always uses the project
 name `adventure-quest-fixed`, so only one checkout can hold 24100/24101 at a time.
 

@@ -66,7 +66,8 @@ jobs:
           }
 
           echo "Selected:"
-          component backend backend/
+          # The backend's database tests run on the Postgres of docker-compose.yaml
+          component backend backend/ docker-compose.yaml test/be-test-db.sh
           # A bot2 unit test compares bot2's copies of kinds.json and items.json with the server's
           component bot2 bot2/ backend/pkg/quest/kinds.json backend/pkg/quest/items.json
           # A unit test compares the client's weapons with items.json

@@ -38,7 +38,7 @@ Handlers: [http_handlers.go](../../../backend/pkg/engine/server/http_handlers.go
 | `/api/createGame` | POST | `HandleCreateGame` | Create new room (see Creating and joining below) |
 | `/api/joinGame` | POST | `HandleJoinGame` | Join existing room (see Creating and joining below) |
 | `/api/rooms/{id}/state` | GET | `HandleGetRoomState` | Get current game state |
-| `/api/rooms/{id}/reset` | POST | `HandleResetGame` | Reset game: any room that is not stepped (see Reset below) |
+| `/api/rooms/{id}/reset` | POST | `HandleResetGame` | Reset game: any room that is neither stepped nor the room of a [world](worlds.md) (see Reset below) |
 | `/api/rooms/{id}/stats` | GET | `HandleGetRoomStats` | Get the statistics of each player (see [Player stats](training-step.md#training-step-api)) |
 | `/api/rooms/{id}/players/{pid}/action` | POST | `HandleBotAction` | Submit bot actions (see [Bot Action API](bot-api.md#bot-action-api)) |
 | `/api/rooms/{id}/bots` | GET | `HandleListBots` | List the room's bots of the Bot Service; 409 in a game without [bot players](bot-api.md#bot-players), as is adding one |
@@ -54,11 +54,12 @@ Handlers: [http_handlers.go](../../../backend/pkg/engine/server/http_handlers.go
 Only `/api/rooms/{id}/state` and `/api/rooms/{id}/stats` also accept the query param `playerToken`,
 which they read first. `/api/training/step` takes a player token per room in its body instead.
 
-**Room codes and passwords:** a room's code and its password are each 4 characters from A-Z and 0-9
+**Room codes and passwords:** a room's code and its password are each 4 characters from A-Z and 0-9, and
+the password of a [world](worlds.md) 8, as it can be tried for longer
 (`GenerateRoomCode()` and `GeneratePassword()` in
 [util.go](../../../backend/pkg/util/util.go)). Both are compared without regard to case:
-`RoomManager.GetGameRoomByCode()` and `joinWithPassword()` upper-case what the client sends. A new
-room's code is one that no room on any pod has when it is created: when the drawn code is taken, the
+`RoomManager.GetGameRoomByCode()` and `GameRoom.isPassword()` upper-case what the client sends. A new
+room's code is one that no room on any pod, and no world, has when it is created: when the drawn code is taken, the
 room draws again, up to 100 times (`Server.addRoomWithFreeCode()`). Peers that cannot be
 asked are skipped rather than fail the create, and then only the pod's own codes are checked (see
 [Several Pods](concurrency.md#several-pods)). When no free code is found, `POST /api/createGame`
@@ -77,6 +78,18 @@ also `trainingMode`, `tickMultiplier`, `maxGameDurationSec` and `maxKills`. The 
 screen of the map (800x600 for every shipped map, see [Maps](maps.md#maps)). A refusal of either is
 `{success: false, error}`, and a refused join also carries `isSpectator: false`.
 
+**Worlds:** on a server with a database, a create answers once the [world](worlds.md) is saved, and a join with
+the code and password of a world that is asleep wakes it. Besides the refusals below:
+
+| Case | Status |
+|------|--------|
+| A create, or a join that would wake a world, while the database cannot be used, after at most 3 s, or while the server stops | 503. No world and no room is made |
+| A join to a world that this server does not know how to open, such as one on a map that it no longer has | 409 "This world cannot be opened: " and the reason, which only the right password gets. Without a reason if the saved password cannot be read. The world stays as it is |
+| A join that would wake a world, by a client with 10 open rooms | 429 "You have too many open games" |
+| A join that would wake a world, at 50 rooms | 503 "The server is full, try again later" |
+
+A world that is awake can be joined in all these cases, except while the server stops: then the join gets 503.
+
 **Reset:** `POST /api/rooms/{id}/reset` takes the token of any player or spectator of the room, with
 no game master check and no rate limit, from `X-Player-Token` or `Authorization: Bearer` only. Its
 body is optional: `{"roomPassword": "..."}`, and a password that is given must be the room's. It
@@ -89,6 +102,7 @@ answers `{success: true}` or `{success: false, error}`:
 | An unknown room, after passing the request on to the pod that holds it | 404 |
 | A token of nobody in the room | 403 "Player token is not authorized for this room", a denied access |
 | A stepped room | 409 |
+| A room whose [world](worlds.md) is saved: any player may send a reset, and it would take the items of all | 409 "A world cannot be reset" |
 | A body that is no JSON | 400 "Invalid request format" |
 | A wrong `roomPassword` | 403 "Invalid room password", a denied access (`reset`, `wrong_password`) |
 
@@ -165,6 +179,7 @@ it reads the body:
 | A token of nobody in the room | 403 "Player token is not authorized for this room", a denied access |
 | A token of a player or spectator that is not the game master, also when the role passed while the request was handled | 403 "Only the game master can do that", a denied access |
 | A training room | 409 "A training room has no settings" |
+| A room that the cleanup is removing | 404 |
 | A body over 1 MiB or no JSON | 400 "Invalid request format" |
 | An empty or blank `roomName`, or one over 64 characters | 400 |
 

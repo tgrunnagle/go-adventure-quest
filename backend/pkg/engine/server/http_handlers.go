@@ -45,6 +45,9 @@ const errSteppedRoomInput = "room is a stepped room; send its input through POST
 // roomFullMessage is the error in the response to a join or a bot that a full room refuses.
 const roomFullMessage = "Room is full"
 
+// serverFullMessage is the error of a create, and of a join that would wake a world, at the most rooms.
+const serverFullMessage = "The server is full, try again later"
+
 // noBotPlayersMessage is the error of a request about the bots of a room whose game they cannot play.
 const noBotPlayersMessage = "This game has no bot players"
 
@@ -532,7 +535,11 @@ func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 	if s.beforeAddRoom != nil {
 		s.beforeAddRoom()
 	}
-	err = s.addRoomWithFreeCode(r.Context(), room, reportCreated)
+	if s.isWorld(room) {
+		err = s.createWorld(room, mapType, req.ScriptedEnemies, reportCreated)
+	} else {
+		err = s.addRoomWithFreeCode(r.Context(), room, reportCreated)
+	}
 	switch {
 	case err == nil:
 	case errors.Is(err, errTooManyOpenRooms):
@@ -549,7 +556,14 @@ func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		writeJSON(w, CreateGameHTTPResponse{
 			Success: false,
-			Error:   "The server is full, try again later",
+			Error:   serverFullMessage,
+		})
+		return
+	case errors.Is(err, errDatabaseUnavailable), errors.Is(err, errServerStopping):
+		w.WriteHeader(http.StatusServiceUnavailable)
+		writeJSON(w, CreateGameHTTPResponse{
+			Success: false,
+			Error:   "The game cannot be saved now, try again later",
 		})
 		return
 	default:
@@ -676,25 +690,34 @@ func (s *Server) HandleJoinGame(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Find room by code
-	room, exists := s.roomManager.GetGameRoomByCode(req.RoomCode)
-	if !exists {
-		if s.passOn(w, r, readBody.Bytes(), roomKeyCode, req.RoomCode) {
+	// Find the room by its code, or wake the world, and add the player
+	isSpectator := req.IsSpectator
+	player := &ConnectedPlayer{Name: req.PlayerName, IsSpectator: isSpectator, IsBot: req.IsBot}
+	room, err := s.joinByCode(req.RoomCode, req.RoomPassword, client, player)
+	if err != nil {
+		if errors.Is(err, errRoomNotFound) {
+			if s.passOn(w, r, readBody.Bytes(), roomKeyCode, req.RoomCode) {
+				return
+			}
+			s.reportDenied(client, deniedJoin, deniedRoomNotFound, nil)
+			w.WriteHeader(http.StatusNotFound)
+			writeJSON(w, JoinGameHTTPResponse{
+				Success: false,
+				Error:   "Room not found",
+			})
 			return
 		}
-		s.reportDenied(client, deniedJoin, deniedRoomNotFound, nil)
-		w.WriteHeader(http.StatusNotFound)
-		writeJSON(w, JoinGameHTTPResponse{
-			Success: false,
-			Error:   "Room not found",
-		})
-		return
-	}
-
-	// Add player to room
-	isSpectator := req.IsSpectator
-	player, err := joinWithPassword(room, req.RoomPassword, &ConnectedPlayer{Name: req.PlayerName, IsSpectator: isSpectator, IsBot: req.IsBot})
-	if err != nil {
+		if status, message := wakeRefusal(err); status != 0 {
+			if errors.Is(err, errTooManyOpenRooms) {
+				s.limits.reportOpenRooms(client)
+			}
+			w.WriteHeader(status)
+			writeJSON(w, JoinGameHTTPResponse{
+				Success: false,
+				Error:   message,
+			})
+			return
+		}
 		if errors.Is(err, errRoomFull) {
 			w.WriteHeader(http.StatusConflict)
 			writeJSON(w, JoinGameHTTPResponse{
@@ -768,6 +791,23 @@ func (s *Server) HandleJoinGame(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, response)
 
 	log.Printf("Player %s joined game room %s via HTTP API", player.ID, room.ID)
+}
+
+// wakeRefusal returns the answer to a join whose world could not be woken, or 0 if err is no error of that.
+func wakeRefusal(err error) (status int, message string) {
+	var cannotOpen *cannotOpenError
+	switch {
+	case errors.As(err, &cannotOpen):
+		return http.StatusConflict, cannotOpen.Error()
+	case errors.Is(err, errTooManyOpenRooms):
+		return http.StatusTooManyRequests, tooManyOpenRoomsMessage
+	case errors.Is(err, errTooManyRooms):
+		return http.StatusServiceUnavailable, serverFullMessage
+	case errors.Is(err, errDatabaseUnavailable), errors.Is(err, errServerStopping):
+		return http.StatusServiceUnavailable, "This world cannot be opened now, try again later"
+	default:
+		return 0, ""
+	}
 }
 
 // reportMissingToken reports a request without a player token as denied access. It comes
@@ -992,6 +1032,16 @@ func (s *Server) HandleResetGame(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Any player may send a reset, and what a world has is not only that player's
+	if room.world != nil {
+		w.WriteHeader(http.StatusConflict)
+		writeJSON(w, ResetGameHTTPResponse{
+			Success: false,
+			Error:   "A world cannot be reset",
+		})
+		return
+	}
+
 	// Parse optional request body for room password validation
 	var req ResetGameHTTPRequest
 	if r.Body != nil && r.ContentLength > 0 {
@@ -1005,7 +1055,7 @@ func (s *Server) HandleResetGame(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Validate room password if provided
-		if req.RoomPassword != "" && room.Password != strings.ToUpper(req.RoomPassword) {
+		if req.RoomPassword != "" && !room.isPassword(req.RoomPassword) {
 			s.reportDenied(s.limits.clientOf(r), deniedReset, deniedWrongPassword, room)
 			w.WriteHeader(http.StatusForbidden)
 			writeJSON(w, ResetGameHTTPResponse{

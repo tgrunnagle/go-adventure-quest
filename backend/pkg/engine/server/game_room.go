@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"go-ws-server/pkg/engine"
@@ -188,6 +189,18 @@ type GameRoom struct {
 	// creator is the client that created the room, and the zero value while the client
 	// limits are off. It is an address, so it goes nowhere. It is set once during construction
 	creator netip.Prefix
+
+	// world is what the room is a room of, or nil if it is not saved (see worlds.go). It is set before anyone
+	// else has the room
+	world *roomWorld
+	// closed is whether the room is about to be removed. Nothing changes a closed room, and nobody joins it. It
+	// is written with both simLock and LockObject held, and read with either
+	closed bool
+	// arrivals counts the joins and the connections to players. It is guarded by LockObject
+	arrivals int64
+	// gone is closed when the room has been removed from the server
+	gone     chan struct{}
+	goneOnce sync.Once
 }
 
 // lockedRand is a random source guarded by a mutex: *rand.Rand is not safe for
@@ -223,8 +236,10 @@ type roomConfig struct {
 	hasSeed   bool
 	// scriptedEnemies keeps the Bot Service from controlling enemies
 	scriptedEnemies bool
-	siem            siemEvents
-	creator         netip.Prefix
+	// savedState is the state of the rules that the room starts with, or nil for that of its map
+	savedState json.RawMessage
+	siem       siemEvents
+	creator    netip.Prefix
 	// now reads the wall clock, for the connections of the players
 	now func() time.Time
 }
@@ -261,6 +276,14 @@ func WithSeed(seed int64) RoomOption {
 func withScriptedEnemies() RoomOption {
 	return func(c *roomConfig) {
 		c.scriptedEnemies = true
+	}
+}
+
+// withSavedState makes the room start with a state that the rules of another one have saved. The room cannot
+// be made if the rules do not know it: the error is a cannotOpenError.
+func withSavedState(state json.RawMessage) RoomOption {
+	return func(c *roomConfig) {
+		c.savedState = state
 	}
 }
 
@@ -374,10 +397,20 @@ func NewGameRoomWithTrainingConfig(game engine.Game, id string, name string, pas
 		gameName:           game.Name(),
 		botPlayers:         game.BotPlayers(),
 		seen:               make(map[string]map[string]bool),
+		gone:               make(chan struct{}),
 	}
 
 	room.EventManager = NewGameEventManager(func(eventType game_objects.EventType) bool { return room.rules.IsPublicEvent(eventType) })
 	room.rules = game.NewRuleset(room)
+	if config.savedState != nil {
+		rules, canLoad := room.rules.(engine.SavedRuleset)
+		if !canLoad {
+			return nil, &cannotOpenError{"the game cannot save its rooms"}
+		}
+		if err := rules.Load(config.savedState); err != nil {
+			return nil, &cannotOpenError{err.Error()}
+		}
+	}
 	// There are no players yet, so whatever takes actions now belongs to the room
 	room.trainedEnemies = !config.scriptedEnemies && !room.IsTrainingMode() && len(room.controllable()) > 0
 
@@ -395,6 +428,10 @@ const MaxRoomPlayers = 16
 
 // errRoomFull is the error of AddPlayer for a room that holds MaxRoomPlayers.
 var errRoomFull = errors.New("room is full")
+
+// errRoomClosed is the error of a change to a room that is about to be removed. A world can be woken again
+// once the room is gone.
+var errRoomClosed = errors.New("room is closed")
 
 // errPlayerExists is the error of AddPlayer for a player that is already in the room.
 var errPlayerExists = errors.New("player is already in the room")
@@ -414,8 +451,8 @@ func (e *nameTakenError) Error() string {
 	return e.name + " is playing in this game"
 }
 
-// AddPlayer adds a player to the game room, unless it is there already, its username is taken or the
-// room is full. In a room that is no training room it takes the place of the player with its username, if
+// AddPlayer adds a player to the game room, unless it is there already, its username is taken, or the
+// room is full or closed. In a room that is no training room it takes the place of the player with its username, if
 // that one has no connection. That, and the change of players, are one hold of LockObject, so no rejoin
 // comes in between (see claimConnection).
 func (r *GameRoom) AddPlayer(playerID string, player *ConnectedPlayer) error {
@@ -424,6 +461,9 @@ func (r *GameRoom) AddPlayer(playerID string, player *ConnectedPlayer) error {
 	r.LockObject.Lock()
 	defer r.LockObject.Unlock()
 
+	if r.closed {
+		return errRoomClosed
+	}
 	// Check if player already exists
 	if _, exists := r.Players[playerID]; exists {
 		return errPlayerExists
@@ -437,6 +477,8 @@ func (r *GameRoom) AddPlayer(playerID string, player *ConnectedPlayer) error {
 		return errRoomFull
 	}
 
+	defer r.saveChangesLocked()
+	r.arrivals++
 	// Add player to the room. It has no connection yet
 	player.joinedAt = time.Now()
 	player.connected, player.wasConnected = false, false
@@ -458,11 +500,11 @@ func (r *GameRoom) AddPlayer(playerID string, player *ConnectedPlayer) error {
 	}
 
 	if player.IsSpectator {
-		log.Printf("Added spectator %s to room %s", player.ID, r.ID)
+		log.Printf("Added spectator %s to room %s", player.ID, r.ID) //nolint:gosec // G706: both IDs are the server's own
 		return nil
 	}
 	r.AddObject(r.rules.NewPlayer(engine.Join{PlayerID: playerID, Name: player.Name, Username: username(player.Name)}))
-	log.Printf("Added player %s to room %s", player.ID, r.ID)
+	log.Printf("Added player %s to room %s", player.ID, r.ID) //nolint:gosec // G706: as above
 	return nil
 }
 
@@ -495,13 +537,14 @@ func (r *GameRoom) claimConnection(playerID, token string) (*ConnectedPlayer, er
 	defer r.LockObject.Unlock()
 
 	player, exists := r.Players[playerID]
-	if !exists {
+	if !exists || r.closed {
 		return nil, errPlayerNotFound
 	}
 	if player.Token != token {
 		return nil, errInvalidPlayerToken
 	}
 	player.connected, player.wasConnected = true, true
+	r.arrivals++
 	return player, nil
 }
 
@@ -533,8 +576,12 @@ func (r *GameRoom) GetPlayer(playerID string) (*ConnectedPlayer, bool) {
 func (r *GameRoom) RemovePlayer(playerID string) {
 	r.simLock.Lock()
 	defer r.simLock.Unlock()
+	if r.closed {
+		return
+	}
 
 	r.removePlayerObject(playerID, false)
+	r.saveChangesLocked()
 
 	r.LockObject.Lock()
 	defer r.LockObject.Unlock()
@@ -723,7 +770,7 @@ func NewGameWithPlayerAndTickConfig(game engine.Game, roomName string, playerNam
 func NewGameWithPlayerAndTrainingConfig(game engine.Game, roomName string, playerName string, mapType game_maps.MapType, tickConfig *TickConfig, trainingOptions *TrainingOptions, opts ...RoomOption) (*GameRoom, *ConnectedPlayer, error) {
 	// Generate room ID, password, and room code
 	roomID := uuid.New().String()
-	password := util.GeneratePassword()
+	password := util.GeneratePassword(util.RoomPasswordLength)
 	roomCode := util.GenerateRoomCode()
 
 	// Create player
@@ -764,10 +811,21 @@ func AddBotToGame(room *GameRoom, playerName string, roomPassword string) (*Conn
 	return joinWithPassword(room, roomPassword, &ConnectedPlayer{Name: playerName, IsBot: true})
 }
 
+// isPassword reports whether a password is that of the room, without regard to case.
+func (r *GameRoom) isPassword(password string) bool {
+	return passwordMatches(r.Password, password)
+}
+
+// passwordMatches reports whether a password that a client gives is want, that of a room or a world, without
+// regard to case.
+func passwordMatches(want, given string) bool {
+	return want == strings.ToUpper(given)
+}
+
 // joinWithPassword gives a new player its ID and token, and adds it to a room if the password
 // is right.
 func joinWithPassword(room *GameRoom, roomPassword string, player *ConnectedPlayer) (*ConnectedPlayer, error) {
-	if room.Password != strings.ToUpper(roomPassword) {
+	if !room.isPassword(roomPassword) {
 		return nil, errWrongRoomPassword
 	}
 
@@ -903,6 +961,9 @@ func (r *GameRoom) reset(seed *int64) {
 	r.simLock.Lock()
 	defer r.simLock.Unlock()
 
+	if r.closed {
+		return
+	}
 	if seed != nil {
 		r.random.Seed(*seed)
 	}

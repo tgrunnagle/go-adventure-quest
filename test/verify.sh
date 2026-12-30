@@ -2,8 +2,9 @@
 # Runs every local suite once, for `task verify`, from the repository root:
 #   1. side by side: lint, format and type checks, the unit suites, the docs check, and a
 #      `task compose` deployment of this checkout, then the frontend build
-#   2. the bot2 integration tests (not slow) against that deployment
-#   3. the browser tests, by themselves: they play in real time, and a busy machine fails them
+#   2. the backend tests that need a database, which measure times too
+#   3. the bot2 integration tests (not slow) against that deployment
+#   4. the browser tests, by themselves: they play in real time, and a busy machine fails them
 # A failed suite doesn't stop the others. Each suite's output goes to .verify/<suite>.log; the
 # summary (also in .verify/summary.txt) has the commit, and each suite's exit code, time and
 # last result line. Exits 1 if a suite failed. Leaves the deployment up (task compose:down).
@@ -79,6 +80,8 @@ deployed=1
 wait "$deployment" || deployed=0
 wait
 
+run be-test-db task be:test:db
+
 if [ "$deployed" = 1 ]; then
   . ./.compose-deployment.env
   export ADVENTURE_QUEST_REQUIRE_SERVER=1
@@ -93,7 +96,7 @@ fi
 {
   echo ""
   echo "Commit: $commit"
-  for name in be-check be-lint bot2-static bot2-unit fe-unit fe-build docs compose bot2-integration e2e; do
+  for name in be-check be-lint bot2-static bot2-unit fe-unit fe-build docs compose be-test-db bot2-integration e2e; do
     read -r code seconds < "$out/$name.result"
     if [ "$code" = skipped ]; then
       echo "$name: SKIPPED"

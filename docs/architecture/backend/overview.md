@@ -24,12 +24,14 @@ The backend is a multiplayer game server that:
 - Runs the simulation: heroes and enemies that walk among walls, attacks, items and checkpoints
 - Supports training mode with higher tick frequencies (up to 20x) for ML bot training
 - Tracks the kills, deaths and damage of each player per room
+- Keeps worlds in a Postgres database, if it has one, and opens them again with their code
 
 ## Tech Stack
 
 - **Go 1.27+** with standard library HTTP server
 - **gorilla/websocket** - WebSocket support
 - **google/uuid** - Unique identifiers
+- **pgx** - Postgres, for [worlds](worlds.md)
 - **gonum** - Numerical/geometry computations
 - **OpenTelemetry Go** - Logs API and SDK, and the OTLP/HTTP exporter, for [SIEM
   events](siem-and-limits.md#siem-events)
@@ -39,13 +41,14 @@ The backend is a multiplayer game server that:
 ```
 backend/
 ├── main.go                           # Entry point: reads the environment variables (TRAINING_STEP_API_ENABLED, RATE_LIMIT_PROXY_HOPS,
-│                                     #   BACKEND_PEERS_HOST, OTEL_EXPORTER_OTLP_ENDPOINT), builds the server, serves the routes,
-│                                     #   with peers also the room directory on port 4002
+│                                     #   BACKEND_PEERS_HOST, DATABASE_URL, OTEL_EXPORTER_OTLP_ENDPOINT), builds the server, serves the routes,
+│                                     #   with peers also the room directory on port 4002, and saves the worlds when it is asked to stop
 ├── go.mod / go.sum                   # Go module (go-ws-server)
 ├── Dockerfile                        # Container configuration
 └── pkg/
     ├── engine/                       # Rooms, network, objects, maps: what does not depend on the rules
     │   ├── ruleset.go                # Game, Ruleset and Room: the seam between the engine and a game
+    │   ├── world.go                  # SavedRuleset and WorldStore: what the engine needs to save worlds
     │   ├── server/                   # Rooms and network
     │   │   ├── server.go             # WebSocket server, update queues, connection mgmt
     │   │   ├── game_room.go          # Room lifecycle, tick loop, training mode
@@ -62,6 +65,9 @@ backend/
     │   │   ├── routes.go             # HTTP route registration (RegisterRoutes)
     │   │   ├── message_handlers.go   # WebSocket message routing & event processing
     │   │   ├── room_manager.go       # Room registry and lookup
+    │   │   ├── room_closing.go       # Closes a room before the cleanup removes it
+    │   │   ├── worlds.go             # Makes, saves and wakes the rooms of worlds
+    │   │   ├── world_saver.go        # Writes the documents of worlds to the store
     │   │   ├── peers.go              # Finds the pod that holds a room, and passes requests on to it
     │   │   ├── room_directory.go     # What the pod knows about which peer owns which rooms, and the rounds that copy it from the peers
     │   │   ├── object_manager.go     # Game object lifecycle management
@@ -99,7 +105,12 @@ backend/
     │   ├── stamina.go, roll.go, guard.go # What moves cost heroes, their dodge roll and their guard
     │   ├── weapons.go, items.json    # The weapons of heroes and their attack sets
     │   ├── item.go                   # Items on the ground and held, the actions with them
+    │   ├── saved.go                  # What of the rules is saved with a world, and loaded again
     │   └── rules.go                  # The rules of a room: the tick, blows, death, reset, views
+    │
+    ├── store/
+    │   ├── store.go                  # Worlds in Postgres: the only SQL
+    │   └── storetest/                # Databases and a proxy for tests
     │
     ├── siemexport/
     │   └── export.go                 # Sends the SIEM events to an OTLP/HTTP endpoint
@@ -114,6 +125,8 @@ backend/
 |-----------|--------|
 | New game object type | Implement `GameObject` interface, add to `quest/`, or to `engine/game_objects/` if it does not depend on the rules. One that a map places goes in `buildMap()` in `engine/game_maps/map_maker.go`, with a character of the layout, and in `Catalog.ViewLayout()` if the map preview should show it |
 | New rule of a room, or new action, statistic or room state | See [The seam between the engine and the game](ruleset.md) |
+| New state of the quest that a world keeps | Add it to `savedState` in `quest/saved.go`, and set `rules.changed` where it changes (see [Worlds](worlds.md#what-is-saved)) |
+| New table or column of the database | Add a migration to `migrations` in `store/store.go` (see [Worlds](worlds.md#the-database)) |
 | New state key of an actor | Add it to `quest/constants.go` and `Actor.publish()` |
 | New kind of enemy | Add it to `quest/kinds.json`, its cell to a layout, and its look to `ActorGameObject.js` (see [The quest](quest.md#actors)). A new way to attack is a `Mechanic` in `quest/kinds.go`, with its part in `strike()` in `quest/rules.go` and `canHit()` in `quest/brain.go`. A script-only kind needs a script for its mechanic in `scripts` there |
 | New weapon of the quest | Add it to `quest/items.json` and its copy in bot2, its cell to a layout, and its look to `Weapons.js` (see [Items](items.md#weapons-and-attack-sets)) |

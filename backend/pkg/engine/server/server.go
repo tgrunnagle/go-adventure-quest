@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
-	"math"
 	"net"
 	"net/http"
 	"net/netip"
@@ -13,7 +12,6 @@ import (
 	"time"
 
 	"go-ws-server/pkg/engine"
-	"go-ws-server/pkg/engine/game_objects"
 	"go-ws-server/pkg/engine/types"
 	"go-ws-server/pkg/util"
 
@@ -163,6 +161,9 @@ type Server struct {
 	// newRoomCode draws a code for a new room. Tests replace it, to choose the codes
 	newRoomCode func() string
 
+	// worlds saves the worlds, and is nil without WithWorldStore
+	worlds *worldSaver
+
 	// beforeAddRoom, unless it is nil, is called before a created room is added. Tests set it
 	// to change the rooms after HandleCreateGame has first checked them
 	beforeAddRoom func()
@@ -229,6 +230,7 @@ func NewServer(game engine.Game, opts ...ServerOption) *Server {
 		server.limits.onOver = server.siem.clientLimited
 	}
 	server.siem.serverStarted()
+	server.startWorlds()
 
 	// Start the update worker
 	go server.runProcessGameUpdateQueue()
@@ -787,33 +789,14 @@ func (s *Server) cleanupInactiveRooms() {
 // of the room, so without the last check an abandoned room, and the bots playing in it, would
 // stay until it is inactive.
 func (s *Server) removeInactiveRooms() {
-	roomIDs := s.roomManager.GetGameRoomIDs()
-
-	s.serverLock.Lock()
-	defer s.serverLock.Unlock()
-
-	now := time.Now()
-	for _, roomID := range roomIDs {
-		room, exists := s.roomManager.GetGameRoom(roomID)
-		if !exists {
-			continue
+	// At the same time, as each of them may wait for the database
+	var removing sync.WaitGroup
+	for _, roomID := range s.roomManager.GetGameRoomIDs() {
+		if room, exists := s.roomManager.GetGameRoom(roomID); exists {
+			removing.Go(func() { s.removeRoomIfIdle(room) })
 		}
-		var reason string
-		switch {
-		case s.isInactiveLocked(room, now):
-			reason = removedInactive
-		case !room.hasPeople():
-			reason = removedEmpty
-		case s.isUnattendedLocked(room, now):
-			reason = removedUnattended
-		default:
-			continue
-		}
-		s.roomManager.RemoveGameRoom(roomID)
-		s.forgetRoomLocked(roomID)
-		s.siem.roomRemoved(room, reason)
-		log.Printf("Removed game room %s: %s", roomID, reason)
 	}
+	removing.Wait()
 }
 
 // removeUnconnectedBots removes the bot players that have no connection BOT_CONNECT_TIMEOUT
@@ -844,7 +827,7 @@ func (s *Server) removeUnconnectedBots() {
 	}
 }
 
-// addRoomWithFreeCode adds a new room under a code that no other room has, on this server or, as
+// addRoomWithFreeCode adds a new room that is no world under a code that no other room or world has, on this server or, as
 // far as the peers can be asked, on theirs. It starts the room's tick loop, unless it is a
 // stepped one. It returns errNoFreeRoomCode if every code it drew was taken, and otherwise the
 // errors of AddGameRoomBelowLimit, whose onAdd this is.
@@ -883,16 +866,10 @@ func (s *Server) addRoomWithFreeCode(ctx context.Context, room *GameRoom, onAdd 
 // Each tick runs on its own goroutine. Ticks that fall behind wait for the room's
 // simulation lock and run one after another, each up to the sim clock's time by then.
 func (s *Server) AddGameRoomAndStartTick(room *GameRoom, onAdd func()) error {
-	maxRooms := MaxRooms
-	if s.trainingStepAPIEnabled {
-		maxRooms = math.MaxInt
-	}
-	if err := s.roomManager.AddGameRoomBelowLimit(room, maxRooms, onAdd); err != nil {
+	if err := s.roomManager.AddGameRoomBelowLimit(room, s.maxRooms(), onAdd); err != nil {
 		return err
 	}
-	room.StartTickLoop(func(r *GameRoom, event *game_objects.GameEvent) {
-		go s.processEvent(r, event)
-	})
+	room.StartTickLoop(s.tick)
 	return nil
 }
 

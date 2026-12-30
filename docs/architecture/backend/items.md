@@ -92,4 +92,6 @@ step](training-step.md) in its `actions`.
   (`dropAll()`).
 - A player that only lost its connection stays in the room with everything.
 - A reset puts every item back to its cell, also those of players that are away, and gives every hero the
-  sword. Nothing is kept for a name after it.
+  sword. Nothing is kept for a name after it. The room of a [world](worlds.md) cannot be reset.
+- In a [world](worlds.md#what-is-saved) all of this outlasts the room and the server: the place or the holder of
+  every item, and the equipped item and the checkpoint of every username.

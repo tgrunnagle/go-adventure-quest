@@ -59,7 +59,7 @@ jobs:
           until curl -fsS --max-time 5 http://localhost:4000/health; do
             if (( SECONDS >= deadline )); then
               echo "::error::Game server did not return a 2xx from /health within 60 seconds"
-              docker compose logs game-server
+              docker compose logs game-server database
               exit 1
             fi
             echo "Waiting for game server..."
@@ -74,9 +74,9 @@ jobs:
           # Fail, rather than skip, the tests if the server is unreachable
           ADVENTURE_QUEST_REQUIRE_SERVER: "1"
 
-      - name: Game server logs
+      - name: Print the logs of the game server and its database
         if: failure()
-        run: docker compose logs game-server
+        run: docker compose logs game-server database
 
       - name: Cleanup
         if: always()

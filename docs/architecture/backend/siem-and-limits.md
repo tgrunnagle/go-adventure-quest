@@ -36,9 +36,9 @@ safe. Renaming or removing one is not.
 
 | Event | Attributes | Sent when |
 |---|---|---|
-| `adventure_quest.server.started` | none | The server starts. Rooms of the process before it are gone |
-| `adventure_quest.room.created` | `room.id`, `room.mode`, `room.map` | A room is created. `room.map` is its map; no other event carries one |
-| `adventure_quest.room.removed` | `room.id`, `room.mode`, `reason` (`inactive`, `empty`, `unattended`, `closed`) | The cleanup removes a room, with everyone in it, or a client closes its stepped room (`closed`) |
+| `adventure_quest.server.started` | none | The server starts. Rooms of the process before it are gone. Its [worlds](worlds.md) are asleep |
+| `adventure_quest.room.created` | `room.id`, `room.mode`, `room.map` | A room is created, also for a [world](worlds.md) that wakes: that is a new room with an ID of its own, and nothing tells that it is the same world. `room.map` is its map; no other event carries one |
+| `adventure_quest.room.removed` | `room.id`, `room.mode`, `reason` (`inactive`, `empty`, `unattended`, `closed`) | The cleanup removes a room, with everyone in it (its world goes to sleep), or a client closes its stepped room (`closed`) |
 | `adventure_quest.player.joined` | `room.id`, `room.mode`, `player.id`, `role` (`player`, `spectator`) | A create or a join succeeds. Bots are players. `role` is the one at the join: a rejoin sends nothing, and neither does a [role switch](rooms.md#role-switch) |
 | `adventure_quest.player.left` | `room.id`, `room.mode`, `player.id` | A player exits, somebody who joins with its [name](rooms.md#usernames) takes its place, its connection moves to another player, or a [bot player](bot-api.md#bot-players) has no connection left. A person that loses its connection sends nothing |
 | `adventure_quest.player.died` | `room.id`, `room.mode`, `player.id`, `cause` (`opponent`, `other`), `killer.id` | A death outside training rooms, whose deaths at 20x speed would drown the rest. `opponent` is one that gives another player a kill, and only it has `killer.id`. A room sends at most 120 within any minute, also across resets, and further deaths only count in the stats |
@@ -120,8 +120,9 @@ is.
 
 Besides, at most 10 rooms that one client created exist at once (`open_rooms`), training and stepped
 rooms included. A rate alone would not do: an open connection and one message every 4 hours keep a
-room alive, so a client could collect every room the server has. A room password has 36^4 values, so
-trying half of them for one room takes a client about 27 days.
+room alive, so a client could collect every room the server has. The room of a [world](worlds.md) counts for the
+client whose join woke it. A room password has 36^4 values, so
+trying half of them for one room takes a client about 27 days. That of a world has 36^8, as a world lasts.
 
 **Finding the client:** `RATE_LIMIT_PROXY_HOPS` is a whole number from 0 to 5, and any other value
 stops the server at the start. With 0 the client is the address of the connection. With `n` it is
@@ -138,8 +139,8 @@ cluster that goes past the proxies can always choose its address.
 - `create` and `join`: the request gets 429 with `Retry-After` (see [HTTP
   API](http-api.md#http-api)), and no room is made or looked up. A request counts after its
   validation, so an invalid one and `OPTIONS` count for nothing.
-- `open_rooms`: a create gets 429 without `Retry-After`, until one of the client's rooms is removed.
-  Joins still work. A client over both limits is told about the rate.
+- `open_rooms`: a create, or a join that would wake a world, gets 429 without `Retry-After`, until one of the
+  client's rooms is removed. Other joins still work. A client over both limits is told about the rate.
 - `access`: the event is not sent. The response stays as it is. Only a join gets 429, by its own
   limit.
 - A request that a client limit refuses does not count, so a client that keeps trying gets in as

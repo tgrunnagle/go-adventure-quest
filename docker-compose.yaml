@@ -14,8 +14,29 @@ services:
       # integration tests. Never set this on a publicly routed backend.
       TRAINING_STEP_API_ENABLED: "true"
       # Without a running bot-service, adding a bot gets 503. It is not under
-      # depends_on, so that `docker compose up game-server` starts this service alone.
+      # depends_on, so that `docker compose up game-server` starts only this service and its database.
       BOT_SERVICE_URL: http://bot-service:8080
+      DATABASE_URL: postgres://postgres@database:5432/postgres?sslmode=disable
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: always
+
+  # The worlds. It has no password, so it gets no host port: only this deployment's network reaches it.
+  # A deployment keeps its volume when it is made again or taken down (see docs/agents/deployment.md).
+  database:
+    # be:test:db runs this image too. Another major version cannot read the volume of this one.
+    image: postgres:18.7-alpine3.25
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      # Not over the socket, which the server of the image's setup listens on before the real one
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
     restart: always
 
   # Live bots. It has no authentication, so it gets no host port: players reach it
@@ -53,6 +74,9 @@ services:
       # to this deployment's backend host port.
       - source: frontend_config
         target: /usr/share/nginx/html/config.js
+
+volumes:
+  database:
 
 configs:
   frontend_config:
