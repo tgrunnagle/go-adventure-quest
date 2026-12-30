@@ -116,6 +116,23 @@ func TestViews_ViewerComesNear_GetsWhatStandsStill(t *testing.T) {
 	v.check("a full update", fullUpdate(v.room).Views["bob"], map[string]any{"bob": 0, "block-0-2": nil})
 }
 
+// The name of the game master comes with it, as a player has no state of one who is far away.
+func TestViews_GameMasterFarAway_IsNamed(t *testing.T) {
+	t.Parallel()
+	v := newViewTest(t, "alice", "bob")
+	v.room.setGameMaster("alice")
+	for range 6 {
+		v.walk("alice", 1)
+	}
+	view := fullUpdate(v.room).Views["bob"]
+	if state := view.ObjectStates["alice"]; state != nil {
+		t.Errorf("bob at 0 has the state %v of alice at 6, want none", state)
+	}
+	if view.GameMasterID != "alice" || view.GameMasterName != "alice" {
+		t.Errorf("bob gets the game master %q %q, want alice", view.GameMasterID, view.GameMasterName)
+	}
+}
+
 func TestViews_Events_OnlyThoseOfTheArea(t *testing.T) {
 	t.Parallel()
 	v := newViewTest(t, "alice")

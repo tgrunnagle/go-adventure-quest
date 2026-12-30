@@ -606,7 +606,7 @@ func TestPlayerLeft_EnemyForgetsIt(t *testing.T) {
 	if enemy.brain.target != hero {
 		t.Fatal("the enemy does not chase the hero")
 	}
-	room.rules.PlayerLeft("ann", false)
+	room.rules.PlayerLeft("ann")
 	room.run(tick)
 	_, hasStats := room.rules.Stats()["ann"]
 	if enemy.brain.target != nil || room.rules.ViewArea("ann") != nil || hasStats {

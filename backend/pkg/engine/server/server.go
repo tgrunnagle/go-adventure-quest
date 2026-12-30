@@ -61,11 +61,6 @@ type GameUpdateQueueItem struct {
 	Update *types.GameUpdate
 }
 
-// SpectatorUpdateQueueItem represents a request to update spectators
-type SpectatorUpdateQueueItem struct {
-	RoomID string
-}
-
 // Connection represents a WebSocket connection
 type Connection struct {
 	ID         string
@@ -109,9 +104,6 @@ type Server struct {
 
 	// Message queue for room updates
 	gameStateUpdateQueue chan GameUpdateQueueItem
-
-	// Message queue for spectator updates
-	spectatorUpdateQueue chan SpectatorUpdateQueueItem
 
 	// Map of roomID -> connectionID -> connection
 	connectionsByRoom map[string]map[string]*Connection
@@ -212,7 +204,6 @@ func NewServer(game engine.Game, opts ...ServerOption) *Server {
 	server := &Server{
 		game:                 game,
 		gameStateUpdateQueue: make(chan GameUpdateQueueItem, 100), // Buffer size of 100
-		spectatorUpdateQueue: make(chan SpectatorUpdateQueueItem, 100),
 		connectionsByRoom:    make(map[string]map[string]*Connection),
 		lastActivity:         make(map[string]time.Time),
 		lastPersonConnected:  make(map[string]time.Time),
@@ -234,9 +225,6 @@ func NewServer(game engine.Game, opts ...ServerOption) *Server {
 
 	// Start the update worker
 	go server.runProcessGameUpdateQueue()
-
-	// Start the spectator update worker
-	go server.runProcessSpectatorUpdateQueue()
 
 	// Start a periodic check to ensure all rooms get updated occasionally
 	go server.runPeriodicUpdates()
@@ -406,14 +394,6 @@ func (s *Server) handleConnection(conn *Connection) {
 			}
 			s.handleAction(conn, action)
 
-		case "SetSpectator":
-			var req types.SetSpectatorRequest
-			if err := json.Unmarshal(msg.Payload, &req); err != nil {
-				log.Printf("Error unmarshalling SetSpectator payload: %v", err)
-				continue
-			}
-			s.handleSetSpectator(conn, req)
-
 		case "ExitGame":
 			var req types.ExitGameRequest
 			if err := json.Unmarshal(msg.Payload, &req); err != nil {
@@ -482,8 +462,6 @@ func (s *Server) handleDisconnect(conn *Connection) {
 			s.releaseHeldKeys(room, conn.PlayerID)
 		}
 	}
-
-	s.spectatorUpdateQueue <- SpectatorUpdateQueueItem{RoomID: conn.RoomID}
 }
 
 // removeBotPlayer removes a bot player from a room and shows that to the others.
@@ -687,55 +665,6 @@ func (s *Server) writeToRoomConnection(roomID string, conn *Connection, message 
 		return nil
 	}
 	return conn.writeLocked(message)
-}
-
-func (s *Server) runProcessSpectatorUpdateQueue() {
-	for {
-		s.processSpectatorUpdateQueue()
-	}
-}
-
-func (s *Server) processSpectatorUpdateQueue() {
-	update := <-s.spectatorUpdateQueue
-	go func() {
-		_ = s.sendSpectatorUpdate(update)
-	}()
-}
-
-func (s *Server) sendSpectatorUpdate(update SpectatorUpdateQueueItem) error {
-	// Build the spectator update from the GameObject states
-	room, exists := s.roomManager.GetGameRoom(update.RoomID)
-	if !exists {
-		return nil
-	}
-
-	// Sent also when it is empty, or the clients would keep showing the last spectator that left
-	spectators, seq := room.nextSpectatorList()
-	payload := types.SpectatorUpdate{
-		Seq:        seq,
-		Spectators: spectators,
-	}
-
-	// Send update to all connections in this room, but not to the controller of its enemies
-	connectionsToUpdate := make([]*Connection, 0)
-	s.serverLock.Lock()
-	for _, conn := range s.connectionsByRoom[update.RoomID] {
-		if !conn.isController {
-			connectionsToUpdate = append(connectionsToUpdate, conn)
-		}
-	}
-	s.serverLock.Unlock()
-
-	message := types.Message{Type: "Spectators", Payload: util.Must(json.Marshal(payload))}
-	for _, conn := range connectionsToUpdate {
-		go func() {
-			if err := s.writeToRoomConnection(update.RoomID, conn, message); err != nil {
-				log.Printf("sendSpectatorUpdate:Error sending Spectators to connection %s: %v. %v", conn.ID, err, spectators)
-			}
-		}()
-	}
-
-	return nil
 }
 
 // runPeriodicUpdates ensures that all rooms get updated occasionally

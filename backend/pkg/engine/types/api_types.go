@@ -43,13 +43,6 @@ type ClientStateRequest struct {
 	Direction float64 `json:"dir"` // Direction in radians
 }
 
-// SetSpectatorRequest asks for the role of its sender
-type SetSpectatorRequest struct {
-	// IsSpectator is true to spectate and false to play. Without it, nil, the request asks for
-	// nothing and is dropped
-	IsSpectator *bool `json:"isSpectator"`
-}
-
 type PlayerClickRequest struct {
 	X      float64 `json:"x"`      // Click position X
 	Y      float64 `json:"y"`      // Click position Y
@@ -78,11 +71,12 @@ type GameUpdate struct {
 	// MapTheme is the theme of the map the states were read on, the art to draw it with. Every
 	// full update has it; other updates leave it out
 	MapTheme string `json:"mapTheme,omitempty"`
-	// GameMasterID is the ID of the player or spectator who may manage the room's bots. Every full
+	// GameMasterID is the ID of the player who may manage the room's bots. Every full
 	// update has it, and leaves it out while the room has none; other updates always leave it out
 	GameMasterID string `json:"gameMasterId,omitempty"`
 	// GameMasterName is the name that the game master joined with, in every update that has
-	// GameMasterID and in no other. A spectator has no state in ObjectStates that would tell it
+	// GameMasterID and in no other. A game master who is far away has no state in the ObjectStates of
+	// a player, which would tell it
 	GameMasterName string `json:"gameMasterName,omitempty"`
 	// RoomState is the state of the room's rules (engine.Ruleset.RoomState), in every update
 	RoomState any `json:"roomState,omitempty"`
@@ -106,14 +100,6 @@ type TrainingStateInfo struct {
 	Episode        int     `json:"episode"`        // Current training episode
 	ElapsedTime    float64 `json:"elapsedTime"`    // Seconds since episode start
 	TickMultiplier float64 `json:"tickMultiplier"` // Current tick speed multiplier
-}
-
-// SpectatorUpdate names the spectators of a room
-type SpectatorUpdate struct {
-	// Seq grows with each list of the room, from 1. Lists can arrive in another order than they
-	// were read in, and of two the one with the higher Seq is newer
-	Seq        int64    `json:"seq"`
-	Spectators []string `json:"spectators"`
 }
 
 // ExitGameRequest is sent when a player wants to exit a game

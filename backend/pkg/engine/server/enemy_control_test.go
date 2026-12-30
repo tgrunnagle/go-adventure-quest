@@ -489,7 +489,7 @@ func TestControlToken_Refused(t *testing.T) {
 	}
 }
 
-// A controller sends actions of enemies and nothing else, and is in none of the room's lists.
+// A controller sends actions of enemies and nothing else, and is nobody in the room.
 func TestEnemyController_IsNoPlayerOrSpectator(t *testing.T) {
 	t.Parallel()
 	st := newControlTest(t, withoutEnemyControl())
@@ -500,7 +500,6 @@ func TestEnemyController_IsNoPlayerOrSpectator(t *testing.T) {
 
 	controller.send("RejoinGame", types.RejoinGameRequest{RoomID: room.ID, PlayerID: player.ID, PlayerToken: player.Token})
 	controller.send("Key", types.KeyStatusRequest{Key: "D", IsDown: true})
-	controller.send("SetSpectator", types.SetSpectatorRequest{IsSpectator: new(bool)})
 	controller.send("ExitGame", struct{}{})
 	controller.send("ControlEnemies", types.ControlEnemiesRequest{RoomID: room.ID, ControlToken: issueControlToken(s, room)})
 	controller.actorsHandled(s, room, map[string]any{})
@@ -515,9 +514,6 @@ func TestEnemyController_IsNoPlayerOrSpectator(t *testing.T) {
 	}
 	if n := room.GetNumberOfConnectedPlayers(); n != 1 {
 		t.Errorf("%d are in the room, want the player only", n)
-	}
-	if spectators, _ := room.nextSpectatorList(); len(spectators) != 0 {
-		t.Errorf("spectators: %v, want none", spectators)
 	}
 	if _, exists := room.GetPlayer(player.ID); !exists || personConnections(s, room) != 1 {
 		t.Error("the player has left the room")

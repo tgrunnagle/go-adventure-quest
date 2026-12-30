@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// LOST_PLAYER_TIMEOUT is how long a player or spectator may be without a connection before it leaves its
+// LOST_PLAYER_TIMEOUT is how long a player may be without a connection before it leaves its
 // room. It leaves a person time to reload the page or get their connection back.
 const LOST_PLAYER_TIMEOUT = 60 * time.Second
 
@@ -13,7 +13,7 @@ const LOST_PLAYER_TIMEOUT = 60 * time.Second
 // long: for LOST_PLAYER_TIMEOUT, or as game masters for GameMasterTimeout.
 const PLAYER_CHECK_INTERVAL = time.Second
 
-// removeLostPlayers removes the players and spectators that have been without a connection for
+// removeLostPlayers removes the players that have been without a connection for
 // LOST_PLAYER_TIMEOUT, as if they had left, and returns their IDs. Bot players have rules of their own, and in a
 // training or stepped room nobody is removed, as clients may drive it over HTTP alone.
 //
@@ -37,7 +37,7 @@ func (r *GameRoom) removeLostPlayers() []string {
 		if player.IsBot || player.connected || now.Sub(player.lostConnectionAt) < LOST_PLAYER_TIMEOUT {
 			continue
 		}
-		r.removePlayerObject(id, false)
+		r.removePlayerObject(id)
 		delete(r.Players, id)
 		r.siem.playerLeft(r, id)
 		lost = append(lost, id)
@@ -72,6 +72,5 @@ func (s *Server) checkLostPlayers() {
 		}
 		log.Printf("Removed %d players without a connection from room %s", len(lost), roomID)
 		s.queueFullUpdate(roomID)
-		s.spectatorUpdateQueue <- SpectatorUpdateQueueItem{RoomID: roomID}
 	}
 }

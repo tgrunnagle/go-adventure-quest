@@ -206,6 +206,17 @@ func TestHandleChangeSettings(t *testing.T) {
 	})
 }
 
+// drain empties a queue and returns how many items it had.
+func drain[T any](queue chan T) int {
+	for n := 0; ; n++ {
+		select {
+		case <-queue:
+		default:
+			return n
+		}
+	}
+}
+
 // A rename queues one full update, and a request that changes nothing queues none.
 func TestHandleChangeSettings_Update(t *testing.T) {
 	t.Parallel()
