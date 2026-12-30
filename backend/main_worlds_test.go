@@ -295,8 +295,8 @@ type journal struct {
 	// items has the places of each item, and equipped the ID of what each player had in hand, by name
 	items    map[string][]seen[itemPlace]
 	equipped map[string][]seen[string]
-	// sent has the last action with an item of each player, by name
-	sent map[string]seen[string]
+	// sent has the actions with an item of each player, by name
+	sent map[string][]seen[string]
 	// happened counts what players did, and not what was seen for the first time
 	happened map[string]int
 }
@@ -305,6 +305,12 @@ func (j *journal) count(what string) {
 	j.lock.Lock()
 	defer j.lock.Unlock()
 	j.happened[what]++
+}
+
+func (j *journal) counted(what string) int {
+	j.lock.Lock()
+	defer j.lock.Unlock()
+	return j.happened[what]
 }
 
 // observe notes what has changed in the states that the spectator knows of. An item that is gone from them is
@@ -516,7 +522,7 @@ func (p *worldPlayer) playOn(j *journal, random *rand.Rand) bool {
 			continue
 		}
 		j.lock.Lock()
-		j.sent[p.name] = seen[string]{time.Now(), action.Type}
+		j.sent[p.name] = append(j.sent[p.name], seen[string]{time.Now(), action.Type})
 		j.lock.Unlock()
 		p.send("Action", action)
 	}
@@ -537,6 +543,10 @@ func (w *worldClient) playUntilKilled(process *serverProcess, watcher *worldPlay
 		busy.Go(func() { w.play(name, j, own) })
 	}
 	time.Sleep(2*time.Second + time.Duration(random.Int63n(int64(4*time.Second))))
+	// The first round goes on until somebody has died, so that it does not depend on chance whether any does
+	for deadline := time.Now().Add(30 * time.Second); j.counted("die") == 0 && time.Now().Before(deadline); {
+		time.Sleep(10 * time.Millisecond)
+	}
 	ended = time.Now()
 	knownSince = ended.Add(-time.Second)
 	var err error
@@ -571,10 +581,12 @@ func (w *worldClient) assertNothingLost(round int, j *journal, ended, knownSince
 	last.waitUntil("all are there", func() bool {
 		return !slices.ContainsFunc(killedNames, func(name string) bool { return last.states[players[name].id] == nil })
 	})
-	// An action may have been saved without the spectator having seen what it did
+	// An action may have been saved without the spectator having seen what it did, also if the player has sent
+	// another one since
 	wasSent := func(name, action string) bool {
-		sent, exists := j.sent[name]
-		return exists && sent.what == action && ended.Sub(sent.at) < 500*time.Millisecond
+		return slices.ContainsFunc(j.sent[name], func(sent seen[string]) bool {
+			return sent.what == action && ended.Sub(sent.at) < 500*time.Millisecond
+		})
 	}
 	items := last.items()
 	if len(items) != arenaItems {
@@ -629,7 +641,7 @@ func TestWorld_KilledAtRandom(t *testing.T) {
 		}
 		j := &journal{
 			names: make(map[string]string), items: make(map[string][]seen[itemPlace]), equipped: make(map[string][]seen[string]),
-			sent: make(map[string]seen[string]), happened: happened,
+			sent: make(map[string][]seen[string]), happened: happened,
 		}
 		watcher, err := w.tryJoin("watcher", true)
 		if err != nil {
