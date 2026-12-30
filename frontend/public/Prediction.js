@@ -281,7 +281,7 @@ export class Prediction {
         const fromMs = isKnown ? this.newest.atMs + simMs - ackMs + TICK_MS : Math.min(nowMs, this.pending[0]?.atMs ?? nowMs);
         const simOffsetMs = fromMs - TICK_MS - simMs;
         const doing = state.sw || (act === GUARD ? '' : act ?? '');
-        // Its button is not held in a state without a guard that could be up
+        // The button of the guard is not held in a state in which the guard could be up but is not
         if (!doing && st > 0) this.isGuardHeld = act === GUARD;
         const surePress = wait ? this.presses.find(({ n }) => n === wait) ?? null : null;
 
