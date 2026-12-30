@@ -10,11 +10,13 @@ vars:
   # Host ports a FIXED=true deployment uses.
   COMPOSE_FIXED_BACKEND_PORT: "24100"
   COMPOSE_FIXED_FRONTEND_PORT: "24101"
+  COMPOSE_FIXED_KEYCLOAK_PORT: "24102"
   # Records the docker compose deployment this checkout made last, which a bare
   # compose:down removes and fe:test:e2e tests. Gitignored.
   COMPOSE_STATE_FILE: '{{.ROOT_DIR | toSlash}}/.compose-deployment.env'
   # Holds one <project>.env record per compose deployment made from this checkout,
-  # so several named deployments can coexist. Gitignored.
+  # so several named deployments can coexist, and in <project>.keycloak-admin-password the
+  # password of Keycloak's admin, for as long as its volume. Gitignored.
   COMPOSE_STATE_DIR: '{{.ROOT_DIR | toSlash}}/.compose-deployments'
   # The bash that runs scripts: call it as "{{.BASH}}" script.sh. On Windows it is Git for
   # Windows' bash, as the first bash on PATH outside Git Bash is often WSL's launcher
@@ -52,14 +54,15 @@ tasks:
   #
   # Parameters: DEPLOY_NAME=... names the deployment (default: adventure-quest-<dir>-<hash>),
   # FIXED=true uses the shared adventure-quest-fixed project on COMPOSE_FIXED_*_PORT, and
-  # BACKEND_PORT=/FRONTEND_PORT= pin host ports.
+  # BACKEND_PORT=/FRONTEND_PORT=/KEYCLOAK_PORT= pin host ports. LOGIN=true requires login, with a Keycloak.
   #
   compose:
     desc: >-
-      Deploy backend, frontend and Bot Service with docker compose. Default is a parallel-safe
+      Deploy backend, frontend and Bot Service with docker compose. LOGIN=true requires login, and deploys
+      Keycloak too. Default is a parallel-safe
       deployment named after this checkout on free ports (DEPLOY_NAME=... to rename,
-      BACKEND_PORT=/FRONTEND_PORT= to pin ports). FIXED=true deploys on {{.COMPOSE_FIXED_BACKEND_PORT}}/{{.COMPOSE_FIXED_FRONTEND_PORT}}.
-      Replaces a deployment of the same name made from this checkout, and keeps its worlds
+      BACKEND_PORT=/FRONTEND_PORT=/KEYCLOAK_PORT= to pin ports). FIXED=true deploys on {{.COMPOSE_FIXED_BACKEND_PORT}}/{{.COMPOSE_FIXED_FRONTEND_PORT}}/{{.COMPOSE_FIXED_KEYCLOAK_PORT}}.
+      Replaces a deployment of the same name made from this checkout, and keeps its worlds, its accounts
       and, if it is still free, its frontend port;
       deployments under other names keep running.
     vars: &compose_vars
@@ -67,6 +70,8 @@ tasks:
       # Requested host ports; 0 lets Docker pick a free one.
       BACKEND_PORT: '{{.BACKEND_PORT | default (eq .FIXED "true" | ternary .COMPOSE_FIXED_BACKEND_PORT "0")}}'
       FRONTEND_PORT: '{{.FRONTEND_PORT | default (eq .FIXED "true" | ternary .COMPOSE_FIXED_FRONTEND_PORT "0")}}'
+      KEYCLOAK_PORT: '{{.KEYCLOAK_PORT | default (eq .FIXED "true" | ternary .COMPOSE_FIXED_KEYCLOAK_PORT "0")}}'
+      LOGIN: '{{.LOGIN | default "false"}}'
       PROJECT: '{{if eq .FIXED "true"}}{{.COMPOSE_FIXED_PROJECT}}{{else if .DEPLOY_NAME}}adventure-quest-{{regexReplaceAll .DEPLOY_NAME_INVALID (lower .DEPLOY_NAME) "-"}}{{else}}{{.DEFAULT_DEPLOY_NAME}}{{end}}'
     silent: true
     cmds:
@@ -88,6 +93,10 @@ tasks:
         fi
       - |
         set -e
+        case "{{.LOGIN}}" in
+          true | false) ;;
+          *) echo "LOGIN={{.LOGIN}}: want true or false" >&2; exit 1 ;;
+        esac
         # Record the deployment before starting it, so a failed start can still be torn down.
         mkdir -p "{{.COMPOSE_STATE_DIR}}"
         # A checkout last deployed before deployments had records has only the state file:
@@ -112,6 +121,36 @@ tasks:
         # Tag the game-server image with this deployment's name (docker-compose.yaml
         # defaults to :ci), so another checkout's build never retags it.
         export GAME_SERVER_IMAGE_TAG={{.PROJECT}}
+
+        # Compose reads these whenever it makes a container
+        export LOGIN_DISABLED=true OIDC_ISSUER_URL="" OIDC_AUDIENCE="" OIDC_KEYS_URL="" OIDC_CLIENT_ID=""
+        kc=""
+        if [ "{{.LOGIN}}" = true ]; then
+          # The admin gets the password at the first start on a volume, and keeps it
+          password_file="{{.COMPOSE_STATE_DIR}}/{{.PROJECT}}.keycloak-admin-password"
+          if ! docker volume inspect {{.PROJECT}}_keycloak > /dev/null 2>&1; then
+            "{{.BASH}}" -c 'umask 077; od -An -N16 -tx1 /dev/urandom | tr -d " \r\n" > "$1"' - "$password_file"
+          fi
+          KEYCLOAK_ADMIN_PASSWORD=$(cat "$password_file" 2> /dev/null || true)
+          export KEYCLOAK_ADMIN_PASSWORD
+
+          # Keycloak has to know its host port when it starts, and must not be stopped while it fills its
+          # volume. So a container that only sleeps finds a free port.
+          kc={{.KEYCLOAK_PORT}}
+          if [ "$kc" = "0" ]; then
+            finder=$(docker compose -p {{.PROJECT}} run -d --rm --no-deps --publish 127.0.0.1::8080 --entrypoint sleep keycloak 60)
+            kc=$(docker port "$finder" 8080/tcp)
+            kc=${kc##*:}
+            docker rm -f "$finder" > /dev/null
+          fi
+          export KEYCLOAK_HOST_PORT=$kc
+          docker compose -p {{.PROJECT}} up -d keycloak
+
+          # The browser reaches Keycloak on the host, and the game server in the deployment's network
+          export LOGIN_DISABLED=false OIDC_AUDIENCE=quest-server OIDC_CLIENT_ID=quest-page
+          export OIDC_ISSUER_URL="http://localhost:$kc/realms/quest"
+          export OIDC_KEYS_URL=http://keycloak:8080/realms/quest/protocol/openid-connect/certs
+        fi
 
         # Port 0 lets Docker pick a free host port. Docker picks again on every
         # restart, so once a port is known the container is recreated with it pinned.
@@ -147,18 +186,29 @@ tasks:
             docker compose -p {{.PROJECT}} up -d --no-deps frontend
         fi
 
-        printf 'DEPLOY_PROJECT=%s\nDEPLOY_BACKEND_PORT=%s\nDEPLOY_FRONTEND_PORT=%s\n' \
-          {{.PROJECT}} "$be" "$fe" > "$record"
+        printf 'DEPLOY_PROJECT=%s\nDEPLOY_BACKEND_PORT=%s\nDEPLOY_FRONTEND_PORT=%s\nDEPLOY_KEYCLOAK_PORT=%s\n' \
+          {{.PROJECT}} "$be" "$fe" "$kc" > "$record"
         cp "$record" "{{.COMPOSE_STATE_FILE}}"
         echo ""
         echo "Deployed {{.PROJECT}}"
         echo "  Frontend: http://localhost:$fe"
         echo "  Backend:  http://localhost:$be  (ws://localhost:$be/ws)"
+        if [ -n "$kc" ]; then
+          echo "  Keycloak: http://localhost:$kc/admin/master/console/#/quest/users  (ready in about 20 s)"
+          echo "            Add players there as \"admin\", with the password in"
+          if [ -s "$password_file" ]; then
+            echo "            $password_file"
+          else
+            echo "            $password_file, which is gone. Without it, only deleting the accounts gives a new one"
+          fi
+        else
+          echo "  Login:    off, everybody can play under any name"
+        fi
 
   compose:down:
     desc: >-
       Tear down the docker compose deployment this checkout made last (run again to remove
-      the next one it recorded), but keep the volume with its worlds. Pass DEPLOY_NAME=... or FIXED=true to tear down a specific
+      the next one it recorded), but keep the volumes with its worlds and accounts. Pass DEPLOY_NAME=... or FIXED=true to tear down a specific
       deployment instead.
     vars: *compose_vars
     cmds:
@@ -213,7 +263,12 @@ tasks:
         echo "Tearing down $target"
         docker compose -p "$target" down --remove-orphans
         forget "$target"
-        echo "Its worlds are kept. To delete them too: docker compose -p $target down -v"
+        password_file="$records/$target.keycloak-admin-password"
+        if [ -f "$password_file" ]; then
+          echo "Its worlds and accounts are kept. To delete them too: docker compose -p $target down -v && rm \"$password_file\""
+        else
+          echo "Its worlds are kept. To delete them too: docker compose -p $target down -v"
+        fi
 
   compose:ls:
     desc: List all adventure-quest docker compose deployments on this machine
@@ -229,8 +284,8 @@ tasks:
               header=1
             fi
             . "$f"
-            echo "  $DEPLOY_PROJECT  backend=${DEPLOY_BACKEND_PORT:-?} frontend=${DEPLOY_FRONTEND_PORT:-?}"
-            unset DEPLOY_BACKEND_PORT DEPLOY_FRONTEND_PORT
+            echo "  $DEPLOY_PROJECT  backend=${DEPLOY_BACKEND_PORT:-?} frontend=${DEPLOY_FRONTEND_PORT:-?} keycloak=${DEPLOY_KEYCLOAK_PORT:-none}"
+            unset DEPLOY_BACKEND_PORT DEPLOY_FRONTEND_PORT DEPLOY_KEYCLOAK_PORT
           done
           if [ -f "{{.COMPOSE_STATE_FILE}}" ]; then
             . "{{.COMPOSE_STATE_FILE}}"

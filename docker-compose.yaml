@@ -10,10 +10,15 @@ services:
       # Host port 0 lets Docker pick a free port (used by parallel deployments).
       - "${BACKEND_HOST_PORT:-4000}:4000"
     environment:
+      # Players sign in with the provider that OIDC_ISSUER_URL names, as `task compose` sets it, unless
+      # LOGIN_DISABLED is "true". With neither the server does not start.
+      LOGIN_DISABLED: ${LOGIN_DISABLED:-true}
+      OIDC_ISSUER_URL: ${OIDC_ISSUER_URL:-}
+      OIDC_AUDIENCE: ${OIDC_AUDIENCE:-}
+      OIDC_KEYS_URL: ${OIDC_KEYS_URL:-}
       # Stepped rooms and POST /api/training/step, for local training and the
-      # integration tests. Never set this on a publicly routed backend.
-      TRAINING_STEP_API_ENABLED: "true"
-      LOGIN_DISABLED: "true"
+      # integration tests, only without login. Never set this on a publicly routed backend.
+      TRAINING_STEP_API_ENABLED: ${LOGIN_DISABLED:-true}
       # Without a running bot-service, adding a bot gets 503. It is not under
       # depends_on, so that `docker compose up game-server` starts only this service and its database.
       BOT_SERVICE_URL: http://bot-service:8080
@@ -38,6 +43,26 @@ services:
       interval: 2s
       timeout: 5s
       retries: 30
+    restart: always
+
+  # Who may play, with login: `task compose` starts it and says where its admin page is. Not under depends_on
+  # of the game server, which runs without it. Its accounts are in the volume, and the realm is imported only
+  # into an empty one. In development mode, which is for one machine: so nobody else reaches the port.
+  keycloak:
+    # Raised by hand (see docs/agents/ci.md)
+    image: quay.io/keycloak/keycloak:26.8.4
+    command: ["start-dev", "--import-realm"]
+    ports:
+      - "127.0.0.1:${KEYCLOAK_HOST_PORT:-0}:8080"
+    environment:
+      # The browser's address of Keycloak, which its tokens name as their issuer
+      KC_HOSTNAME: http://localhost:${KEYCLOAK_HOST_PORT:-0}
+      # Only the first start on a volume uses them
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-}
+    volumes:
+      - keycloak:/opt/keycloak/data
+      - ./keycloak/quest-realm.json:/opt/keycloak/data/import/quest-realm.json:ro
     restart: always
 
   # Live bots. It has no authentication, so it gets no host port: players reach it
@@ -78,11 +103,14 @@ services:
 
 volumes:
   database:
+  keycloak:
 
 configs:
   frontend_config:
     content: |
       window.APP_CONFIG = {
         "BACKEND_WS_URL": "ws://localhost:${BACKEND_PUBLIC_PORT:-4000}",
-        "BACKEND_API_URL": "http://localhost:${BACKEND_PUBLIC_PORT:-4000}"
+        "BACKEND_API_URL": "http://localhost:${BACKEND_PUBLIC_PORT:-4000}",
+        "OIDC_ISSUER_URL": "${OIDC_ISSUER_URL:-}",
+        "OIDC_CLIENT_ID": "${OIDC_CLIENT_ID:-}"
       };
