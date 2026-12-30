@@ -104,6 +104,7 @@ backend/
     │   ├── stalk.go                  # The script of a script-only enemy with a shot
     │   ├── paths.go                  # The ways of script-only enemies around walls
     │   ├── stamina.go, roll.go, guard.go # Stamina, the dodge roll of heroes, the guard of heroes and shieldbearers
+    │   ├── hold.go                   # When a player pressed, and when a blow on a hero is settled
     │   ├── weapons.go, items.json    # The weapons of heroes and their attack sets
     │   ├── item.go                   # Items on the ground and held, the actions with them
     │   ├── saved.go                  # What of the rules is saved with a world, and loaded again
