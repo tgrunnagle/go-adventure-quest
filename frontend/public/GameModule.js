@@ -92,6 +92,8 @@ class Game {
     // a blow has broken it since the press
     this.guardDevices = new Set();
     this.isGuardToRepeat = false;
+    // Whether the last press of the guard found no connection, so that the server does not know of it
+    this.isGuardPressMissed = false;
     // Whether the right mouse button was last pressed on the canvas: the menu of the browser stays closed then,
     // also if it is let go somewhere else
     this.isMenuBlocked = false;
@@ -263,6 +265,7 @@ class Game {
     this.keysPressed.clear();
     this.guardDevices.clear();
     this.isGuardToRepeat = false;
+    this.isGuardPressMissed = false;
     this.isMenuBlocked = false;
     this.padState = null;
     this.mousePosition = null;
@@ -684,7 +687,7 @@ class Game {
     const nowMs = performance.now();
     this.updateAim(nowMs);
     this.sendDirection(nowMs, { immediately: true });
-    this.sendMessage('Action', { type: 'guard', isDown: true });
+    this.isGuardPressMissed = !this.sendMessage('Action', { type: 'guard', isDown: true });
     // Also if there is no connection now
     this.isGuardToRepeat = true;
     this.warnWithoutStamina();
@@ -697,11 +700,14 @@ class Game {
     this.sendMessage('Action', { type: 'guard', isDown: false });
   }
 
-  // After a rejoin: the player has not pressed it now, so it does not parry
+  // After a rejoin: the player has not pressed it now, so it does not parry. The server ignores this if a blow has
+  // broken the guard since the last press that it knows of, so one that it missed goes out as a new one: after a
+  // release
   resendGuard() {
-    if (this.guardDevices.size > 0 && this.isGuardToRepeat) {
-      this.sendMessage('Action', { type: 'guard', isDown: true, isRepeat: true });
-    }
+    if (this.guardDevices.size === 0 || !this.isGuardToRepeat) return;
+    if (this.isGuardPressMissed) this.sendMessage('Action', { type: 'guard', isDown: false });
+    this.isGuardPressMissed = false;
+    this.sendMessage('Action', { type: 'guard', isDown: true, isRepeat: true });
   }
 
   // Converts a mouse position in the window ({clientX, clientY}, such as a mouse

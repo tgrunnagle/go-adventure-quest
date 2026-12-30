@@ -38,7 +38,7 @@ An `actor_defended` event shows how a [guard](../backend/defence.md#the-guard) m
 (`GameStateManager.handleActorDefended()`), by its `how`. An unknown one shows and plays nothing.
 
 - **`block`** throws sparks from the guard, to where the hero looks.
-- **`break`** throws twice as many in red, to all sides.
+- **`break`** throws twice as many in red, over twice as wide an angle.
 - **`parry`** throws blue ones, and a ring flashes around the hero and grows for `PARRY_FLASH_TIME_SEC` (0.35 s).
 
 ## Kill feed ([KillFeed.js](../../../frontend/public/KillFeed.js))

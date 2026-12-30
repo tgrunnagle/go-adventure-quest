@@ -567,7 +567,7 @@ func (r *rules) Reset() {
 			a.live(a.brain.homeX, a.brain.homeY)
 		} else {
 			a.held, a.equipped, a.itemAction, a.guardHeld = nil, nil, nil, false
-			a.guardPressedAt = time.Time{}
+			a.guardPressedAt, a.guardBroken = time.Time{}, false
 			a.live(r.spawnPlace(a))
 		}
 		r.place(a)

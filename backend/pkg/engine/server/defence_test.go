@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"math"
 	"net/http"
 	"reflect"
 	"strings"
@@ -145,4 +146,55 @@ func TestDefence_RefusedForEnemies(t *testing.T) {
 			t.Errorf("a direction takes control of %v, so the test shows nothing", got)
 		}
 	})
+}
+
+// A guard that a client says is still held, in the JSON that it sends, does not parry. The same press without
+// isRepeat does.
+func TestGuard_IsRepeatFromClient_DoesNotParry(t *testing.T) {
+	t.Parallel()
+	for _, isRepeat := range []bool{false, true} {
+		it := newItemTest(t)
+		skeletonID := enemiesOfKind(it.room, "skeleton")[0]
+		send := func(action map[string]any) {
+			rr := doJSON(t, it.server.HandleBotAction, http.MethodPost, "/api/rooms/"+it.room.ID+"/players/"+it.player.ID+"/action",
+				map[string]any{"actions": []map[string]any{action}}, map[string]string{"X-Player-Token": it.player.Token})
+			if rr.Code != http.StatusOK {
+				t.Fatalf("%v: %d %s", action, rr.Code, rr.Body.String())
+			}
+		}
+		for i := 0; it.state(skeletonID)[quest.StateSwing] != quest.SwingWindup; i++ {
+			if i > 5000 {
+				t.Fatal("the skeleton never attacks")
+			}
+			it.advance()
+		}
+		hero, skeleton := it.state(it.player.ID), it.state(skeletonID)
+		send(map[string]any{"type": "direction", "direction": math.Atan2(
+			skeleton["y"].(float64)-hero["y"].(float64), skeleton["x"].(float64)-hero["x"].(float64))})
+		// The wind-up takes 450 ms, so the guard goes up about 90 ms before the blow
+		for range 18 {
+			it.advance()
+		}
+		health := it.state(it.player.ID)["h"]
+		press := map[string]any{"type": "guard", "isDown": true}
+		if isRepeat {
+			press["isRepeat"] = true
+		}
+		send(press)
+		for i := 0; it.state(skeletonID)[quest.StateSwing] == quest.SwingWindup; i++ {
+			if i > 10 {
+				t.Fatal("the blow does not fall")
+			}
+			it.advance()
+		}
+		hero = it.state(it.player.ID)
+		wantAct, wantStamina := quest.ActStagger, 100
+		if isRepeat {
+			wantAct, wantStamina = "", 70
+		}
+		if act := it.state(skeletonID)[quest.StateAct]; act != wantAct || hero[quest.StateStamina] != wantStamina || hero["h"] != health {
+			t.Errorf("isRepeat = %v: the skeleton is in %q, the hero has %v stamina and %v health; want %q, %d and %v",
+				isRepeat, act, hero[quest.StateStamina], hero["h"], wantAct, wantStamina, health)
+		}
+	}
 }

@@ -43,6 +43,7 @@ export const loadGame = async () => {
     game.keysPressed.clear();
     game.guardDevices.clear();
     game.isGuardToRepeat = false;
+    game.isGuardPressMissed = false;
     game.isMenuBlocked = false;
     game.padState = null;
     game.lastAimSentMs = null;

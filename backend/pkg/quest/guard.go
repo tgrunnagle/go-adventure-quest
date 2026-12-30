@@ -57,11 +57,16 @@ func (e guardEntry) parse() (Guard, error) {
 }
 
 // holdGuard notes that the button of the guard is pressed or let go. A dead actor cannot press it. isRepeat is
-// that no player presses it now: a client says again that it is held, which gives no parry.
+// that no player presses it now: a client says again that it is held, which gives no parry, and
+// does not raise a guard that has broken since the player pressed it.
 func (a *Actor) holdGuard(isDown, isRepeat bool) {
 	if isDown && a.dead {
 		return
 	}
+	if isRepeat && a.guardBroken {
+		return
+	}
+	a.guardBroken = false
 	if isDown && !a.guardHeld {
 		a.parryUntil = time.Time{}
 		if now := a.clock.Now(); !isRepeat {
@@ -118,7 +123,7 @@ func (a *Actor) block(damage int) (through int, broken bool) {
 	}
 	a.stagger(a.kind.Guard.Break)
 	// Not up again before its button is pressed anew, and the stamina comes back without a pause
-	a.guardHeld = false
+	a.guardHeld, a.guardBroken = false, true
 	a.staminaLeft, a.staminaBackFrom = 0, a.clock.Now()
 	return int(math.Ceil(missing/perDamage - rounding)), true
 }

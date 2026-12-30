@@ -24,8 +24,8 @@ type Actor struct {
 	x, y, dx, dy float64
 	// dir is where the actor looks and strikes, in radians
 	dir float64
-	// aim is where the inputs point. An actor that follows them looks there except while it attacks or rolls, so
-	// that a blow can be dodged
+	// aim is where the inputs point. An actor that follows them looks there except while it attacks, rolls or is
+	// staggered, so that a blow can be dodged
 	aim    float64
 	health int
 	// staminaLeft is the stamina that the actor has until staminaBackFrom. From then on it comes back, unless the
@@ -35,6 +35,8 @@ type Actor struct {
 	// guardHeld is whether the button of the guard is down, and guardUp whether the guard is up (see
 	// updateGuard)
 	guardHeld, guardUp bool
+	// guardBroken is that a blow has broken the guard and its player has not touched the button since
+	guardBroken bool
 	// guardPressedAt is when its button was last pressed, and until parryUntil the guard parries blows if it is up
 	guardPressedAt, parryUntil time.Time
 

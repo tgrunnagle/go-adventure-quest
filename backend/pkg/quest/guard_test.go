@@ -247,6 +247,16 @@ func TestStagger_NothingWorks(t *testing.T) {
 		}
 	}
 	actIs(t, "2 s later", hero, "")
+	// Nor does a client raise it that has lost its connection and not heard of the break
+	hero.Handle(room.rules.ReleaseInput(hero.GetID()), nil)
+	repeat := types.Action{Type: "guard", IsDown: true, IsRepeat: true}
+	room.act(hero, repeat)
+	room.run(tick)
+	actIs(t, "after a repeat", hero, "")
+	room.guard(hero, false)
+	room.act(hero, repeat)
+	room.run(tick)
+	actIs(t, "after a repeat of a new press", hero, ActGuard)
 	room.guard(hero, false)
 	room.guard(hero, true)
 	room.run(tick)

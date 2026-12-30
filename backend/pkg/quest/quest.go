@@ -138,7 +138,7 @@ func isPlace(v float64) bool {
 	return math.Abs(v) < 1e9
 }
 
-// ReleaseInput returns the event that releases every key a player holds.
+// ReleaseInput returns the event that releases every key a player holds, and its guard.
 func (r *rules) ReleaseInput(playerID string) *game_objects.GameEvent {
 	return r.event(EventInputReleased, map[string]interface{}{dataPlayerID: playerID})
 }

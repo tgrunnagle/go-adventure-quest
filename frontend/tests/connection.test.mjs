@@ -261,7 +261,9 @@ test('a guard that is still held goes up again after a drop, as a repeat, unless
         sockets.at(-1).end(1006);
         game.pressGuard('mouse');
         t.mock.timers.tick(2000);
-        assert.deepEqual(guardsOf(enter()), [repeat], `held before: ${heldBefore}`);
+        assert.deepEqual(guardsOf(enter()), [{ type: 'guard', isDown: false }, repeat], `a new press, held before: ${heldBefore}`);
+        drop();
+        assert.deepEqual(guardsOf(enter()), [repeat], 'the server knows of it by now');
         ['mouse', ...heldBefore].forEach(device => game.releaseGuard(device));
     }
 });

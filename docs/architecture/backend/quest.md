@@ -129,7 +129,7 @@ What a charge or a bolt touches at its start but moves away from is not in its w
 ## The scripted enemies
 
 `think()` runs each tick for a skeleton, an archer or a brute that does not follow inputs (see [Controlled
-enemies](#controlled-enemies)). In an attack it only notes whether the enemy still sees its target.
+enemies](#controlled-enemies)). In an attack or a [stagger](defence.md#the-stagger) it only notes whether the enemy still sees its target.
 Otherwise:
 
 - It picks the nearest living hero within 260 px (`SightPx`) that no wall hides, and that is within
@@ -158,7 +158,7 @@ cannot move it and its `ctl` is never true. The mechanic of its attack chooses i
 brain.go: `raid()` for a sweep, that of the **marauder**, and `stalk()` for a shot, that of the
 [**hunter**](#the-hunter). There is none for a charge.
 
-In an attack both only note whether the enemy still sees its target (`watch()`). They share how it chooses and
+In an attack or a [stagger](defence.md#the-stagger) both only note whether the enemy still sees its target (`watch()`). They share how it chooses and
 follows one:
 
 - **Target.** It picks a hero as [`think()`](#the-scripted-enemies) does, and turns on who hits it. For 3 s

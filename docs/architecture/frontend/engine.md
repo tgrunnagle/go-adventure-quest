@@ -99,7 +99,8 @@ from the newest aim. The server rolls in the direction from the press, also if t
 - **The browser's menu** stays closed on the canvas, and after a press that began there also elsewhere
   (`handleContextMenu()`).
 - **After a rejoin** `resendGuard()` sends the press with `isRepeat: true` if it is still held, unless a blow has
-  broken the guard since.
+  broken the guard since. The server ignores it too after a break of which the page has not heard. A press
+  that found no connection goes out as a release and that press, since the server does not know of it.
 
 **Without stamina.** After each press of an attack, a roll or the guard, `warnWithoutStamina()` lets the
 [stamina bar](objects.md#individual-game-objects) flash if the living hero has none.

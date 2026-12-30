@@ -144,8 +144,8 @@ const (
 	PickupPx = 40.0
 	// SpawnSpacingPx is how far apart heroes come to life at one place
 	SpawnSpacingPx = 36.0
-	// pressBuffer is how long the press of an attack or a roll waits until it can begin: for the attack or
-	// roll before it to end, or for stamina
+	// pressBuffer is how long the press of an attack or a roll waits until it can begin: for the attack,
+	// roll or stagger before it to end, or for stamina
 	pressBuffer = 250 * time.Millisecond
 	// viewMarginPx is how far past the edge of the screen a player gets updates, so that what comes
 	// in is there before it is seen

@@ -147,7 +147,8 @@ an enemy cannot do it.
 
 The server lets go of the button when the connection of the player is lost (`EventInputReleased`). A client whose player
 still holds it after a rejoin sends the press with `"isRepeat": true`: that raises the guard without a parry, and does
-not count as a press for the next one.
+not count as a press for the next one. After a guard break it does nothing (`Actor.guardBroken`) until the player has
+let go of the button or pressed it.
 
 ## State keys and event
 

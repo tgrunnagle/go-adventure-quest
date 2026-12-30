@@ -255,10 +255,10 @@ test('AC1.1: a guard towards a skeleton costs stamina and no health until it bre
   const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
   await walkTo(alice, 'Alice', 'x', 400);
   await aimBy(alice, 'Alice', 100, 0);
+  const [fight, bobsFight] = [await noteFight(alice, 'Alice'), await noteFight(bob, 'Alice')];
   // Long before the first blow, so that it is not parried
   await alice.mouse.down({ button: 'right' });
   await expect.poll(async () => (await heroOf(bob, 'Alice')).act).toBe('guard');
-  const [fight, bobsFight] = [await noteFight(alice, 'Alice'), await noteFight(bob, 'Alice')];
 
   await expect.poll(async () => {
     await aimAtEnemy(alice);
@@ -279,7 +279,8 @@ test('AC1.1: a guard towards a skeleton costs stamina and no health until it bre
       { how: 'break', attackerID: ENEMY, h: 86, st: broken.st },
     ]);
     const breakAt = heroes.findIndex(({ act }) => act === 'stagger');
-    for (const { act, h } of heroes.slice(0, breakAt)) expect({ act, h }).toEqual({ act: 'guard', h: 100 });
+    const raisedAt = heroes.findIndex(({ act }) => act === 'guard');
+    for (const { act, h } of heroes.slice(raisedAt, breakAt)) expect({ act, h }).toEqual({ act: 'guard', h: 100 });
     expect(heroes[breakAt]).toMatchObject({ h: 86 });
   }
 });
