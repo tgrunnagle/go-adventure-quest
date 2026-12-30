@@ -45,6 +45,9 @@ const changes = [
     { name: 'roll', sound: 'roll', from: {}, to: { act: 'roll' } },
     { name: 'roll after a roll', sound: 'roll', from: { act: 'recover' }, to: { act: 'roll' } },
     { name: 'end of a roll', sound: null, from: { act: 'roll' }, to: { act: 'recover' } },
+    { name: 'stagger', sound: 'stagger', from: { act: 'guard' }, to: { act: 'stagger' } },
+    { name: 'end of a stagger', sound: null, from: { act: 'stagger' }, to: { act: '' } },
+    { name: 'guard', sound: null, from: {}, to: { act: 'guard' } },
     { name: 'new checkpoint', sound: 'checkpoint', from: { cp: 'a' }, to: { cp: 'b' } },
     { name: 'respawn', sound: null, from: { dead: true }, to: {} },
     { name: 'movement', sound: null, from: { x: 100 }, to: { x: 120, dx: 170 } },
@@ -98,6 +101,7 @@ test('every sound is used, and every sound that is used exists', () => {
     const source = files.map(file => readFileSync(new URL(file.replaceAll('\\', '/'), folder), 'utf8')).join('\n');
     const uses = [
         /playSound(?:Of)?\([^)]*?'(\w+)'/g, /(?:attackSound|sound): '(\w+)'/g, /\? \['(\w+)'\] : \[\]/g,
+        /\['(\w+)', Constants\.DEFENCE_/g, // Of a guard, by how it meets a blow
     ].flatMap(pattern => [...source.matchAll(pattern)].map(([, name]) => name));
     assert.deepEqual([...new Set(uses)].sort(), Object.keys(SOUNDS).sort());
     OWN_ONLY_SOUNDS.forEach(name => assert.ok(name in SOUNDS, name));

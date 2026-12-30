@@ -33,8 +33,8 @@ follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `
 - [Settings and the game master](backend/game-master.md)
 - [The quest](backend/quest.md): the top-down co-op game: heroes, enemies, attacks, bolts, checkpoints,
   and the scripts of the enemies, two of which find their way around walls
-- [Stamina and the dodge roll](backend/defence.md): what attacks and rolls cost, i-frames, when an attack
-  settles whether it hurts a hero
+- [Stamina, the dodge roll and the guard](backend/defence.md): what attacks, rolls and blocks cost, i-frames,
+  guard break, parry and stagger, when an attack settles whether it hurts a hero
 - [Items of the quest](backend/items.md): weapons and attack sets, items on the ground and held, picking
   up, equipping and dropping
 - [Control of enemies in live games](backend/enemy-control.md): the Bot Service's enemy controller, its token
@@ -109,7 +109,7 @@ module's `initGame()`.
 | Change room settings or the game master | [backend/game-master.md](backend/game-master.md) | `backend/pkg/engine/server/settings.go`, `settings_handlers.go`, `game_master.go` |
 | Change how actors move among walls | [backend/physics.md](backend/physics.md#movement-seen-from-above) | `backend/pkg/engine/movement/slide.go`, `backend/pkg/engine/grid/grid.go` |
 | Change the quest: heroes, enemies, attacks, checkpoints | [backend/quest.md](backend/quest.md) | `backend/pkg/quest/rules.go`, `actor.go`, `bolt.go`, `brain.go` |
-| Change stamina, the dodge roll or when an attack hurts | [backend/defence.md](backend/defence.md) | `backend/pkg/quest/stamina.go`, `roll.go`, `bolt.go`, `rules.go`, `kinds.json` |
+| Change stamina, the dodge roll, the guard, the parry or when an attack hurts | [backend/defence.md](backend/defence.md) | `backend/pkg/quest/stamina.go`, `roll.go`, `guard.go`, `bolt.go`, `rules.go`, `kinds.json` |
 | Change the numbers of the quest, or add a kind of enemy | [backend/quest.md](backend/quest.md#actors) | `backend/pkg/quest/kinds.json`, `kinds.go`, and its copy `bot2/src/bot/game/quest/kinds.json` |
 | Change how the marauder or the hunter fights, or how a script-only enemy finds its way | [backend/quest.md](backend/quest.md#script-only-enemies) | `backend/pkg/quest/raid.go`, `stalk.go`, `paths.go` |
 | Change how the Bot Service controls enemies in live games | [backend/enemy-control.md](backend/enemy-control.md), [bot/enemy-service.md](bot/enemy-service.md) | `backend/pkg/engine/server/enemy_control.go`, `bot2/src/bot/service/enemy_controller.py` |
@@ -135,7 +135,7 @@ module's `initGame()`.
 | Change the client's camera | [frontend/engine.md](frontend/engine.md#camera-camerajs) | `frontend/public/Camera.js` |
 | Change the client's HTTP calls | [frontend/protocol.md](frontend/protocol.md) | `frontend/src/Api.js` |
 | Change drawing, sprites, room themes or render order | [frontend/rendering.md](frontend/rendering.md) | `frontend/public/Sprites.js`, `BlockLayer.js`, `RoomThemes.js` |
-| Change effects, the kill feed or sounds | [frontend/effects.md](frontend/effects.md) | `frontend/public/KillEffects.js`, `KillFeed.js`, `Sounds.js` |
+| Change effects, the kill feed or sounds | [frontend/effects.md](frontend/effects.md) | `frontend/public/KillEffects.js`, `DefenceEffects.js`, `KillFeed.js`, `Sounds.js` |
 | Change the lobby or the game page | [frontend/react-app.md](frontend/react-app.md) | `frontend/src/pages/` |
 | Change the frontend build or its config | [frontend/build.md](frontend/build.md) | `frontend/package.json`, `frontend/craco.config.js` |
 
@@ -153,12 +153,20 @@ Each term links to the section that defines it.
 - **Attack mechanic**: how the blow of an attack reaches others: a sweep, a shot or a charge
   ([attack mechanics](backend/quest.md#attack-mechanics)).
 - **Bolt**: what an archer, a hunter or a hero with a bow shoots in the quest ([attack mechanics](backend/quest.md#attack-mechanics)).
-- **Stamina**: what a hero spends on attacks and rolls, and gets back after a pause
+- **Stamina**: what a hero spends on attacks, rolls and blocked blows, and gets back after a pause
   ([stamina](backend/defence.md#stamina)).
 - **Roll**: the dodge of a hero: a quick move in one direction, and then a moment of standing
   ([the roll](backend/defence.md#the-roll)).
 - **I-frames**: the first 300 ms of a roll, in which no attack hurts the hero
   ([the roll](backend/defence.md#the-roll), [when an attack settles](backend/defence.md#when-an-attack-settles)).
+- **Guard**: what a hero holds up against blows from the front. A blocked blow costs stamina in place of health
+  ([the guard](backend/defence.md#the-guard)).
+- **Guard break**: a blow that costs more stamina than the hero has left: the rest hurts, and the hero is
+  staggered ([the guard](backend/defence.md#the-guard)).
+- **Parry**: to raise the guard just before a blow, which then costs nothing and staggers the attacker
+  ([the parry](backend/defence.md#the-parry)).
+- **Stagger**: a time in which an actor can do nothing, after a guard break or as its blow is parried
+  ([the stagger](backend/defence.md#the-stagger)).
 - **Item**: something of the quest that lies on the ground or that one hero holds; for now each is a
   weapon ([items](backend/items.md#items)).
 - **Weapon**: what a hero fights with: the sword, or an item that it has equipped. It has a damage and an

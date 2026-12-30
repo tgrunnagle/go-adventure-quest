@@ -123,10 +123,10 @@ func (r *rules) goToPost(a *Actor, step float64) (float64, float64) {
 func (r *rules) lead(a, target *Actor) (place, bool) {
 	attack, at := a.kind.Attack, place{target.x, target.y}
 	wayX, wayY := target.steer()
-	if target.swing() != "" {
+	if target.swing() != "" || target.act() == ActStagger {
 		wayX, wayY = 0, 0
 	}
-	stepPx := target.kind.SpeedPxPerSec * leadStep.Seconds()
+	stepPx := target.speed() * leadStep.Seconds()
 	// It also walks in the tick in which the wind-up begins, since enemies have their turn before heroes
 	for flies := -attack.Windup; ; flies += leadStep {
 		at.x, at.y = r.solids.Slide(at.x, at.y, target.kind.RadiusPx, wayX*stepPx, wayY*stepPx)

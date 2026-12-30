@@ -25,7 +25,7 @@ func staminaIs(t *testing.T, what string, hero *Actor, want int) {
 
 // setStamina gives a hero what it has as if it had spent the rest just now.
 func (r *testRoom) setStamina(hero *Actor, stamina float64) {
-	hero.staminaLeft, hero.staminaSpentAt = stamina, r.clock.Now()
+	hero.staminaLeft, hero.staminaBackFrom = stamina, r.clock.Now().Add(hero.kind.Stamina.Pause)
 }
 
 // strikeAhead sends one press of an attack where the hero looks.

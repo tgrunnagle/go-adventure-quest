@@ -1,6 +1,7 @@
 package quest
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"slices"
@@ -127,19 +128,22 @@ func (r *rules) Controls(object game_objects.GameObject) bool {
 	return ok && !a.kind.ScriptOnly
 }
 
+// blow is what is due in a tick from an actor: a part of its attack or, if bolt is set, the flight of a bolt
+// that it shot. The attack goes with it, so that nothing that a hero does with its weapon in this tick changes it.
+type blow struct {
+	by     *Actor
+	attack *Attack
+	bolt   *Bolt
+}
+
 // AfterTick moves the world on: the dead whose time has come return, everyone moves, and then the
-// bolts fly and the blows fall that are due. All of them fall at once, so two actors can kill each
+// bolts fly and the blows fall that are due. Nobody dies before all of them have, so two actors can kill each
 // other.
 func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 	now := r.room.Clock().Now()
 	step := now.Sub(r.lastTick).Seconds()
 	r.lastTick = now
 
-	// The attack goes with the blow, so that nothing that a hero does with its weapon in this tick changes it
-	type blow struct {
-		by     *Actor
-		attack *Attack
-	}
 	var blows []blow
 	if r.paths != nil {
 		r.shareSides()
@@ -157,13 +161,14 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 		}
 		attack := a.attack()
 		if a.advanceSwing() {
-			blows = append(blows, blow{a, attack})
+			blows = append(blows, blow{by: a, attack: attack})
 		}
-		a.advanceRoll()
+		a.advanceAct()
 		if a.brain == nil && a.doing == "" {
 			r.applyItemAction(a)
 		}
 		a.startPressed()
+		a.updateGuard()
 		r.move(a, steerX, steerY, step)
 		if a.brain == nil {
 			r.touchCheckpoint(a)
@@ -175,11 +180,7 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 	}
 
 	var result engine.TickResult
-	result.Events = r.flyBolts(step)
-	for _, b := range blows {
-		result.Events = append(result.Events, r.strike(b.by, b.attack)...)
-	}
-	result.Events = append(result.Events, r.bury()...)
+	result.Events = append(r.settle(blows, step), r.bury()...)
 	for _, a := range r.actors {
 		if a.publish() {
 			result.Updated = append(result.Updated, a)
@@ -197,8 +198,35 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 	return result
 }
 
-// move walks an actor for step seconds in a direction. It stands still while it attacks or recovers from a
-// roll, but for a charge and the roll itself.
+// settle lets the bolts fly for step seconds and the blows fall, one after the other, in the order in which
+// their attackers came to the room: so a guard meets the second with what the first has left. The bolts of one
+// attacker come in the order in which it shot them, and before its blow. Those of heroes that have left are first.
+func (r *rules) settle(blows []blow, step float64) []*game_objects.GameEvent {
+	due := make([]blow, 0, len(r.bolts)+len(blows))
+	for _, b := range r.bolts {
+		due = append(due, blow{by: b.shooter, bolt: b})
+	}
+	due = append(due, blows...)
+	if len(r.bolts) > 0 && len(due) > 1 {
+		turns := make(map[*Actor]int, len(r.actors))
+		for i, a := range r.actors {
+			turns[a] = i + 1
+		}
+		slices.SortStableFunc(due, func(a, b blow) int { return cmp.Compare(turns[a.by], turns[b.by]) })
+	}
+	var events []*game_objects.GameEvent
+	for _, b := range due {
+		if b.bolt != nil {
+			events = append(events, r.fly(b.bolt, step)...)
+		} else {
+			events = append(events, r.strike(b.by, b.attack)...)
+		}
+	}
+	return events
+}
+
+// move walks an actor for step seconds in a direction. It stands still while it attacks, recovers from a
+// roll or is staggered, but for a charge and the roll itself.
 func (r *rules) move(a *Actor, steerX, steerY, step float64) {
 	if a.doing == SwingStrike {
 		r.charge(a, step)
@@ -211,7 +239,7 @@ func (r *rules) move(a *Actor, steerX, steerY, step float64) {
 	if a.doing != "" {
 		steerX, steerY = 0, 0
 	}
-	a.dx, a.dy = steerX*a.kind.SpeedPxPerSec, steerY*a.kind.SpeedPxPerSec
+	a.dx, a.dy = steerX*a.speed(), steerY*a.speed()
 	moveX, moveY := a.dx*step, a.dy*step
 	if a.brain != nil {
 		apartX, apartY := r.apart(a)
@@ -351,7 +379,7 @@ func (r *rules) sweep(a *Actor, attack *Attack) []*game_objects.GameEvent {
 		if other.dead || other.evades() || !a.canHarm(other) || !a.strikesAt(other, attack) || r.solids.Blocks(a.x, a.y, other.x, other.y) {
 			continue
 		}
-		events = append(events, r.harm(a, other, attack.Damage, a.x, a.y)...)
+		events = append(events, r.land(a, other, attack, a.x, a.y)...)
 	}
 	return events
 }
@@ -367,7 +395,8 @@ func (r *rules) trample(a *Actor, attack *Attack) []*game_objects.GameEvent {
 		if _, touches := touchesAt(a.chargeFromX, a.chargeFromY, a.x, a.y, a.kind.RadiusPx, other); touches {
 			a.trampled = append(a.trampled, other)
 			if !other.evades() {
-				events = append(events, r.harm(a, other, attack.Damage, a.x, a.y)...)
+				// From before this tick: by now it may be past the other
+				events = append(events, r.land(a, other, attack, a.chargeFromX, a.chargeFromY)...)
 			}
 		}
 	}
@@ -537,7 +566,8 @@ func (r *rules) Reset() {
 			a.brain.searchedAt = time.Time{}
 			a.live(a.brain.homeX, a.brain.homeY)
 		} else {
-			a.held, a.equipped, a.itemAction = nil, nil, nil
+			a.held, a.equipped, a.itemAction, a.guardHeld = nil, nil, nil, false
+			a.guardPressedAt, a.guardBroken = time.Time{}, false
 			a.live(r.spawnPlace(a))
 		}
 		r.place(a)
@@ -547,7 +577,7 @@ func (r *rules) Reset() {
 
 // IsPublicEvent reports whether clients get events of a type.
 func (r *rules) IsPublicEvent(eventType game_objects.EventType) bool {
-	return eventType == EventActorHit || eventType == EventActorDied
+	return eventType == EventActorHit || eventType == EventActorDefended || eventType == EventActorDied
 }
 
 // RoomState returns the RoomState.

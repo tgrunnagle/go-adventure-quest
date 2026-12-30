@@ -33,8 +33,11 @@ func (e staminaEntry) parse() (Stamina, error) {
 
 // stamina returns what the actor has left now.
 func (a *Actor) stamina() float64 {
+	if a.guardUp {
+		return a.staminaLeft
+	}
 	has := a.kind.Stamina
-	rested := a.clock.Now().Sub(a.staminaSpentAt) - has.Pause
+	rested := a.clock.Now().Sub(a.staminaBackFrom)
 	return min(float64(has.Max), a.staminaLeft+max(0, rested.Seconds())*has.PerSec)
 }
 
@@ -47,7 +50,7 @@ func (a *Actor) shownStamina() int {
 
 // spend pays for a move and reports whether it can start: with any stamina at all. One that costs more
 // than is left takes what there is, so the last bit always buys one more move.
-func (a *Actor) spend(cost int) bool {
+func (a *Actor) spend(cost float64) bool {
 	if a.kind.Stamina == (Stamina{}) {
 		return true
 	}
@@ -55,6 +58,6 @@ func (a *Actor) spend(cost int) bool {
 	if left <= 0 {
 		return false
 	}
-	a.staminaLeft, a.staminaSpentAt = max(0, left-float64(cost)), a.clock.Now()
+	a.staminaLeft, a.staminaBackFrom = max(0, left-cost), a.clock.Now().Add(a.kind.Stamina.Pause)
 	return true
 }

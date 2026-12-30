@@ -3,6 +3,7 @@ import { AnimationsManager } from './AnimationsManager.js';
 import { BlockLayer } from './BlockLayer.js';
 import { Camera } from './Camera.js';
 import { Constants } from './Constants.js';
+import { createDefenceAnimation } from './DefenceEffects.js';
 import { createBurstAnimation, Impact, isReducedMotion } from './KillEffects.js';
 import { KillFeed } from './KillFeed.js';
 import { OWN_ONLY_SOUNDS, SoundPlayer } from './Sounds.js';
@@ -225,6 +226,9 @@ export class GameStateManager {
                     case "actor_hit":
                         this.handleActorHit(event.data);
                         break;
+                    case "actor_defended":
+                        this.handleActorDefended(event.data);
+                        break;
                     case "actor_died":
                         this.handleActorDied(event.data);
                         break;
@@ -249,6 +253,15 @@ export class GameStateManager {
         this.gameObjects[victimId]?.flash?.(performance.now());
         // Loud also for the one who is hit
         this.playSound('hit', this.isCurrentPlayer(attackerId) || this.isCurrentPlayer(victimId));
+    }
+
+    // A blow that a guard met: how is 'block', 'parry' or 'break', which are also the names of their sounds
+    handleActorDefended({ objectID: heroId, attackerID: attackerId, how, x, y }) {
+        const dir = this.gameObjects[heroId]?.serverState.dir ?? 0;
+        const animation = createDefenceAnimation(how, x, y, dir);
+        if (!animation) return;
+        this.animationManager.registerAnimation(animation);
+        this.playSound(how, this.isCurrentPlayer(attackerId) || this.isCurrentPlayer(heroId));
     }
 
     // The death of an actor, by all those who harmed it

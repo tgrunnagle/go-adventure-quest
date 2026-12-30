@@ -10,6 +10,10 @@ const STRIKE = 'strike';
 const RECOVERY = 'recovery';
 // The part of a roll in which a hero moves, in the state `act`, ActRoll on the server
 const ROLL = 'roll';
+// The other values of `act`: a hero after a roll, one whose guard is up, and an actor that can do nothing
+const RECOVER = 'recover';
+const GUARD = 'guard';
+const STAGGER = 'stagger';
 
 // The side of an actor that shows when it looks at an angle: down, up or to a side
 export function facingOf(dir) {
@@ -39,7 +43,9 @@ class ActorGameObject extends GameObjectWithPosition {
     }
 
     changeSounds(prev, next) {
-        return prev.sw === WINDUP && [STRIKE, RECOVERY].includes(next.sw) ? [this.attackSound] : [];
+        const isBlow = prev.sw === WINDUP && [STRIKE, RECOVERY].includes(next.sw);
+        const isNewStagger = next.act === STAGGER && prev.act !== STAGGER;
+        return [...(isBlow ? [this.attackSound] : []), ...(isNewStagger ? ['stagger'] : [])];
     }
 
     describe() {
@@ -55,9 +61,10 @@ class ActorGameObject extends GameObjectWithPosition {
         return this.flashStartMs !== null && timestamp - this.flashStartMs < Constants.ACTOR_HIT_FLASH_MS;
     }
 
-    // Where the actor looks. In an attack or a roll it cannot turn, whatever its player aims at
+    // Where the actor looks. In an attack, a roll or a stagger it cannot turn, whatever its player aims at
     direction() {
-        return this.serverState.sw || this.serverState.act ? this.serverState.dir : this.interpDirection();
+        const { sw, act, dir } = this.serverState;
+        return sw || (act && act !== GUARD) ? dir : this.interpDirection();
     }
 
     render(canvasCtx, timestamp) {
@@ -67,6 +74,7 @@ class ActorGameObject extends GameObjectWithPosition {
 
         if (sprites.isLoaded('quest')) {
             this.drawSprites(canvasCtx, timestamp, x, y, dir);
+            if (this.serverState.act === STAGGER) this.drawStars(canvasCtx, timestamp, x, y);
         } else {
             this.drawPlain(canvasCtx, x, y, dir);
         }
@@ -89,6 +97,14 @@ class ActorGameObject extends GameObjectWithPosition {
         if (this.tintSprite) sprites.draw(canvasCtx, this.tintSprite + pose + step, left, top, { flip, tint: this.color });
         if (pose !== 'Up') this.drawWeapon(canvasCtx, timestamp, x, y, dir);
         canvasCtx.restore();
+    }
+
+    // They circle over the head of a staggered actor
+    drawStars(canvasCtx, timestamp, x, y) {
+        const frame = `stars${Math.floor(timestamp / Constants.ACTOR_STAGGER_FRAME_MS) % 2}`;
+        const { w, h } = FRAMES[frame];
+        const headTop = y + this.serverState.rad - FRAMES[this.sprite + 'Down0'].h * ART_SCALE;
+        sprites.draw(canvasCtx, frame, x - w * ART_SCALE / 2, headTop - h * ART_SCALE / 2);
     }
 
     drawWeapon(canvasCtx, timestamp, x, y, dir) {
@@ -187,7 +203,7 @@ export class HeroGameObject extends ActorGameObject {
     // In a roll it is a ball that turns, and then crouches as it began, without a weapon in its hand
     drawSprites(canvasCtx, timestamp, x, y, dir) {
         const { act, rad } = this.serverState;
-        if (!act) {
+        if (act !== ROLL && act !== RECOVER) {
             super.drawSprites(canvasCtx, timestamp, x, y, dir);
             return;
         }
@@ -199,6 +215,32 @@ export class HeroGameObject extends ActorGameObject {
         if (this.isFlashing(timestamp)) canvasCtx.globalAlpha = 0.5;
         sprites.draw(canvasCtx, this.sprite + frame, left, top, { flip: this.isRollToLeft });
         sprites.draw(canvasCtx, this.tintSprite + frame, left, top, { flip: this.isRollToLeft, tint: this.color });
+        canvasCtx.restore();
+    }
+
+    // Under its guard it holds the weapon across, behind the arc that the guard covers
+    drawWeapon(canvasCtx, timestamp, x, y, dir) {
+        const { act, rad } = this.serverState;
+        if (act !== GUARD) {
+            super.drawWeapon(canvasCtx, timestamp, x, y, dir);
+            return;
+        }
+        const { frame } = this.weaponPose('', 0);
+        const drawCentred = (name) => {
+            const { w, h } = FRAMES[name];
+            sprites.draw(canvasCtx, name, -w * ART_SCALE / 2, -h * ART_SCALE / 2);
+        };
+        canvasCtx.save();
+        canvasCtx.translate(x, y);
+        canvasCtx.rotate(dir);
+        canvasCtx.translate(rad, 0);
+        canvasCtx.save();
+        // A bow is across already
+        if (FRAMES[frame].w > FRAMES[frame].h) canvasCtx.rotate(-Math.PI / 2);
+        drawCentred(frame);
+        canvasCtx.restore();
+        canvasCtx.translate(Constants.HERO_GUARD_GAP_PX + FRAMES.guard.w * ART_SCALE / 2, 0);
+        drawCentred('guard');
         canvasCtx.restore();
     }
 

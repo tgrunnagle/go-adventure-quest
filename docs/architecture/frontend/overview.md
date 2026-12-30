@@ -32,6 +32,7 @@ frontend/
 │   ├── Weapons.js                  # The look, name and numbers of each weapon
 │   ├── Inventory.js                # What a hero holds, and the item in its reach
 │   ├── AnimationsManager.js        # Short-lived visual effects
+│   ├── DefenceEffects.js           # Sparks of a blow that met a guard, and the flash of a parry
 │   ├── KillEffects.js              # A kill's particles, shake and hit-pause, reduced motion
 │   ├── KillFeed.js                 # Who killed whom, at the top right
 │   ├── PlayerColor.js              # The colour of a player, from its ID
@@ -46,7 +47,7 @@ frontend/
 │   ├── MapPreview.js               # Draws a whole map from its layout, for the lobby (window.drawMapPreview)
 │   ├── sprites/                    # Sprite sheets
 │   │   ├── tiles.png               # Tiles and decorations, a row per room theme (generated)
-│   │   ├── quest.png               # Hero, enemies, weapons, bolt, fires and reticle (generated)
+│   │   ├── quest.png               # Hero, enemies, weapons, bolt, fires, guard, stars and reticle (generated)
 │   │   └── backdrop-<theme>.png    # Backdrop of each room theme (generated)
 │   └── game_objects/
 │       ├── registry.js             # RENDERERS: the class of each objectType
@@ -168,6 +169,7 @@ They connect via a global singleton:
 | Message routing | [GameModule.js](../../../frontend/public/GameModule.js) | `handleMessage()` switch |
 | State updates | [GameStateManager.js](../../../frontend/public/GameStateManager.js) | `handleGameStateUpdate()` |
 | Canvas rendering | [GameStateManager.js](../../../frontend/public/GameStateManager.js) | `render()`, `renderWorld()`, `drawWorld()` |
+| Effects of a guard | [DefenceEffects.js](../../../frontend/public/DefenceEffects.js) | `createDefenceAnimation` |
 | Kill effects | [KillEffects.js](../../../frontend/public/KillEffects.js) | `createBurstAnimation`, `Impact` |
 | Kill feed | [KillFeed.js](../../../frontend/public/KillFeed.js) | `KillFeed` |
 | Sounds and mute | [Sounds.js](../../../frontend/public/Sounds.js) | `SOUNDS`, `OWN_ONLY_SOUNDS`, `SoundPlayer` |

@@ -315,6 +315,55 @@ test('while it strikes or rolls, a hero is drawn as the server says and not as i
     assert.equal(ann.direction(), 1);
     ann.setServerState({ ...ann.serverState, sw: '', act: 'recover' });
     assert.equal(ann.direction(), 1);
+    ann.setServerState({ ...ann.serverState, act: 'stagger' });
+    assert.equal(ann.direction(), 1);
+    ann.setServerState({ ...ann.serverState, act: 'guard' });
+    assert.equal(ann.direction(), 2, 'it can turn under its guard');
+});
+
+test('a hero under its guard holds its weapon across, and stars circle over whoever is staggered', (t) => {
+    const at = { dir: SIDES.right };
+    assert.deepEqual(framesOfActor(t, hero('ann', { ...at, act: 'guard' })), ['heroSide0 0', 'sword -90', 'guard 0']);
+    assert.deepEqual(framesOfActor(t, hero('ann', { ...at, act: 'guard', wpn: 'bow' })), ['heroSide0 0', 'heroBow0 0', 'guard 0']);
+    for (const [actorState, sprite] of [[hero('ann', { ...at, act: 'stagger' }), 'hero'], [enemy('bones', { ...at, kind: 'brute', act: 'stagger' }), 'brute']]) {
+        // The first frame shows from 900 to 1050 ms
+        for (const [star, sec] of [[0, 0], [1, 0.1]]) {
+            const drawn = framesOfActor(t, actorState, '', sec);
+            assert.deepEqual([drawn[0], drawn.at(-1)], [`${sprite}Side0 0`, `stars${star} 0`]);
+        }
+    }
+});
+
+test('a guard that meets a blow throws sparks and sounds, a parry in a way of its own', (t) => {
+    let now = 1000;
+    t.mock.method(performance, 'now', () => now);
+    const seen = {};
+    for (const how of ['block', 'break', 'parry']) {
+        const manager = questWith(hero('ann'), hero('bob'), enemy('bones'));
+        const played = t.mock.method(manager.sounds, 'play', () => {});
+        const defend = (objectID, attackerID, by = how) => manager.handleGameStateUpdate({
+            objectStates: {}, events: [{ type: 'actor_defended', data: { objectID, attackerID, how: by, x: 1000, y: 700 } }],
+        });
+        const effects = () => {
+            const { ctx } = new FakeCanvas(800, 600);
+            manager.animationManager.render(ctx, now);
+            return ctx.drawn;
+        };
+        defend('ann', 'bones');
+        defend('bob', 'bones');
+        assert.deepEqual(played.mock.calls.map(({ arguments: args }) => args), [[how, true], [how, false]]);
+        now += 100;
+        seen[how] = effects();
+        assert.ok(seen[how].some(({ name }) => name === 'fillRect'), `${how} throws sparks`);
+        now += 1000 * Math.max(Constants.DEFENCE_SPARK_TIME_SEC, Constants.PARRY_FLASH_TIME_SEC);
+        assert.deepEqual(effects(), [], `${how} is over`);
+        defend('ann', 'bones', 'unknown');
+        assert.deepEqual(effects(), []);
+    }
+    const flashes = Object.entries(seen).filter(([, drawn]) => drawn.some(({ name }) => name === 'arc')).map(([how]) => how);
+    assert.deepEqual(flashes, ['parry']);
+    const colours = Object.values(seen).map(drawn => drawn[0].fillStyle);
+    assert.equal(new Set(colours).size, 3, String(colours));
 });
 
 test('seen from above, a rock shows its front where open ground is below it, with a shadow', () => {
