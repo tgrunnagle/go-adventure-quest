@@ -475,11 +475,16 @@ func (a *Actor) canHarm(other *Actor) bool {
 
 // strikesAt reports whether a sweep of the actor reaches another one, walls aside.
 func (a *Actor) strikesAt(other *Actor, attack *Attack) bool {
-	offX, offY := other.x-a.x, other.y-a.y
+	return a.strikesFrom(a.x, a.y, a.dir, other, attack)
+}
+
+// strikesFrom is strikesAt for a sweep from another place in another direction.
+func (a *Actor) strikesFrom(x, y, dir float64, other *Actor, attack *Attack) bool {
+	offX, offY := other.x-x, other.y-y
 	if math.Hypot(offX, offY) > a.kind.RadiusPx+attack.ReachPx+other.kind.RadiusPx {
 		return false
 	}
-	return math.Abs(math.Remainder(math.Atan2(offY, offX)-a.dir, 2*math.Pi)) <= attack.HalfArcRad
+	return math.Abs(math.Remainder(math.Atan2(offY, offX)-dir, 2*math.Pi)) <= attack.HalfArcRad
 }
 
 func (a *Actor) distanceTo(x, y float64) float64 {

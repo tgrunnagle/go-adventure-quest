@@ -110,15 +110,16 @@ func TestSeen_ParryWindow(t *testing.T) {
 	}
 }
 
-// The i-frames of a roll run for 300 ms from its press too, but the roll itself from its arrival and in full.
+// The i-frames of a roll run for 300 ms from its press too, but the roll itself from its arrival and in full. For the
+// i-frames the hero rolls on the spot, since a roll that leaves the reach of the blow is a step out of its way.
 func TestSeen_RollWindow(t *testing.T) {
 	t.Parallel()
 	for _, delay := range []time.Duration{0, 70 * ms, 150 * ms, 200 * ms} {
 		for before := -20 * ms; before <= 340*ms; before += 10 * ms {
 			room, hero, _, enemy := staged(t, "E")
+			hero.kind.Roll.SpeedPxPerSec = 0
 			room.noteDelayOf(hero, delay)
 			blowAt := room.clock.Now().Add(600 * ms)
-			x := hero.x
 			press := lateInput{blowAt.Add(-before), delay, dodgeAway}
 			room.runLate(600*ms, hero, press)
 			room.fall(enemy, hero)
@@ -130,10 +131,13 @@ func TestSeen_RollWindow(t *testing.T) {
 			if isHurt, want := hero.health < 100, before < 0 || before >= 300*ms; isHurt != want {
 				t.Errorf("delay %v, pressed %v before the blow: hurt = %v, want %v", delay, before, isHurt, want)
 			}
-			room.run(time.Second)
-			if moved := hero.x - x; math.Abs(moved-108) > 0.01 {
-				t.Errorf("delay %v: the roll goes %v px, want 108", delay, moved)
-			}
+		}
+		room, hero := alone(t)
+		room.run(tick)
+		x := hero.x
+		room.runLate(time.Second, hero, lateInput{room.clock.Now(), delay, dodgeAway})
+		if moved := hero.x - x; math.Abs(moved-108) > 0.01 {
+			t.Errorf("delay %v: the roll goes %v px, want 108", delay, moved)
 		}
 	}
 }
@@ -314,6 +318,7 @@ func TestHold_Order(t *testing.T) {
 		enemy.doing, enemy.doingUntil = SwingRecovery, room.clock.Now().Add(time.Hour)
 	}
 	room.put(hero, 440, 400)
+	first.dir, second.dir = 0, 0
 	room.look(hero, math.Pi)
 	room.noteDelayOf(hero, 150*ms)
 	for range 10 {
@@ -358,7 +363,7 @@ func TestHold_Order(t *testing.T) {
 // lasts 650 ms more.
 func TestHold_BreakEndsWhatBegan(t *testing.T) {
 	t.Parallel()
-	for name, action := range map[string]types.Action{"attack": strikeKey, "roll": dodgeAway} {
+	for name, action := range map[string]types.Action{"attack": strikeKey, "roll": rollTo(math.Pi)} { // Not out of the reach of the blow
 		room, hero, _, enemy := staged(t, "E")
 		room.noteDelayOf(hero, 130*ms)
 		room.setStamina(hero, 10)
@@ -410,6 +415,7 @@ func TestHold_BreakEndsWhatBegan(t *testing.T) {
 
 	// A defence begun after the blow does not count against the next one, since the hero was staggered then
 	room, hero, _, enemy = staged(t, "E")
+	hero.kind.Roll.SpeedPxPerSec = 0 // It stays in the reach of the blows
 	room.noteDelayOf(hero, 180*ms)
 	room.setStamina(hero, 10)
 	room.actSeen(hero, guardDown, float64(room.clock.Now().UnixMilli()))
@@ -442,6 +448,7 @@ func TestHold_StaminaSpentAfterTheBlow(t *testing.T) {
 	// Nor does it count for two blows: they cost the same as if each had been settled as it fell
 	for _, delay := range []time.Duration{0, 150 * ms} {
 		room, hero, _, enemy := staged(t, "E")
+		hero.kind.Roll.SpeedPxPerSec = 0 // It stays in the reach of the blows
 		if delay > 0 {
 			room.noteDelayOf(hero, delay)
 		}
@@ -478,6 +485,7 @@ func TestSeen_NotBeforeFree(t *testing.T) {
 		{"roll, a blow after them", dodgeAway, -60 * ms, 300 * ms, 80, nil},
 	} {
 		room, hero, _, enemy := staged(t, "E")
+		hero.kind.Roll.SpeedPxPerSec = 0 // It stays in the reach of the blow
 		room.noteDelayOf(hero, 150*ms)
 		// The enemy is out of the reach of this attack, which ends 420 ms from now
 		room.look(hero, 0)
@@ -835,5 +843,163 @@ func TestSeen_Invalid(t *testing.T) {
 				t.Errorf("%s, %v after the blow: met by %v with %d health left, want %v and %d", name, after, hows, hero.health, want, wantHealth)
 			}
 		}
+	}
+}
+
+// AC2.2: a held blow does not hurt a hero that has left its reach or its lane by the end of the hold, and one that has
+// come into it since is not hurt either. Both go by the attacker as it was when the blow fell.
+func TestHold_StepAside(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		cell, name string
+		// offX and offY are how far the hero is from where it was touched when the blow is settled
+		offX, offY float64
+		isHurt     bool
+	}{
+		// The club reaches 28 px between two circles of 14 px, and 0.8 rad to each side. The hero is 40 px away
+		{"E", "it stands", 0, 0, true},
+		{"E", "it steps back, still in reach", 15.9, 0, true},
+		{"E", "it steps back, out of reach", 16.1, 0, false},
+		{"E", "it steps aside, still in the arc", 0, 39, true},
+		{"E", "it steps aside, out of the arc", -10, 35, false},
+		{"E", "it steps past the enemy", -60, 0, false},
+		// 5 px of the bolt and 14 of the hero
+		{"A", "it stands", 0, 0, true},
+		{"A", "it steps aside, still in the lane", 0, 18.9, true},
+		{"A", "it steps aside, out of the lane", 0, 19.1, false},
+		{"A", "it steps to the other side", 0, -19.1, false},
+		{"A", "it flees straight ahead", 90, 0, true},
+		// 22 px of the brute and 14 of the hero
+		{"R", "it stands", 0, 0, true},
+		{"R", "it steps aside, still in the lane", 0, 35.9, true},
+		{"R", "it steps aside, out of the lane", 0, 36.1, false},
+		{"R", "it steps to the other side", 0, -36.1, false},
+		{"R", "it flees straight ahead", 90, 0, true},
+	} {
+		what := tt.cell + ", " + tt.name
+		falls := time.Duration(blowTick(t, tt.cell)+1) * tick
+		room, hero, _, enemy := facing(t, tt.cell)
+		room.noteDelayOf(hero, 150*ms)
+		// One that is beside the way of the blow, and steps into it during the hold
+		late := room.join("cat")
+		room.put(late, 400, 600)
+		events := room.run(falls)
+		if len(hero.unsettled) != 1 {
+			t.Fatalf("%s: %d blows are held, want 1", what, len(hero.unsettled))
+		}
+		hold := hero.unsettled[0]
+		room.put(hero, hero.x+tt.offX, hero.y+tt.offY)
+		if tt.cell == "E" {
+			room.put(late, 430, 400)
+		}
+		// Where the attacker is and looks by now does not count
+		if tt.cell != "R" {
+			enemy.brain.homeX, enemy.dir = 700, math.Pi/2
+			room.put(enemy, 700, 600)
+		}
+		for !room.clock.Now().After(hold.due) {
+			events = append(events, room.run(tick)...)
+		}
+		if isHurt := len(hitsBy(events, enemy)) > 0 && hero.health < 100; isHurt != tt.isHurt {
+			t.Errorf("%s: hurt = %v, want %v", what, isHurt, tt.isHurt)
+		}
+		if late.health != 100 {
+			t.Errorf("%s: it hurts one that came into its way after it fell", what)
+		}
+		if tt.cell == "A" {
+			if isFlying := len(room.bolts()) == 1 && !room.bolts()[0].isHeld; isFlying == tt.isHurt {
+				t.Errorf("%s: the bolt flies on = %v", what, isFlying)
+			}
+		}
+	}
+
+	// A wall between them is out of reach too
+	rows := with(empty(60, 40), 22, 21, 'B')
+	room, hero := field(t, rows, "E")
+	enemy := room.enemy(0)
+	enemy.doing, enemy.doingUntil, enemy.dir = SwingRecovery, room.clock.Now().Add(time.Hour), 0
+	room.put(enemy, 410, 410)
+	room.put(hero, 450, 410)
+	room.noteDelayOf(hero, 150*ms)
+	room.fall(enemy, hero)
+	room.put(hero, 442, 440)
+	if room.run(200 * ms); hero.health != 100 {
+		t.Errorf("behind a wall the hero has %d health left, want 100", hero.health)
+	}
+
+	// A bolt that flies on can still hit the next one
+	room, hero, behind, archer := facing(t, "A")
+	room.noteDelayOf(hero, 150*ms)
+	room.run(time.Duration(blowTick(t, "A")+1) * tick)
+	room.put(hero, hero.x, hero.y+30)
+	archer.doing, archer.doingUntil = SwingRecovery, room.clock.Now().Add(time.Hour)
+	if room.run(time.Second); hero.health != 100 || behind.health == 100 {
+		t.Errorf("the hero that stepped aside has %d health, and the one behind it %d; want only that hurt", hero.health, behind.health)
+	}
+}
+
+// AC2.3: a roll, a parry, a step and a block are looked at in this order. A step back under the guard takes nothing from
+// a parry, and out of the way of the blow it saves the stamina of a block.
+func TestHold_OrderOfDefences(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name string
+		// guardFor is how long before the charge touches the hero its guard is pressed, and walks whether it backs away
+		// meanwhile. aside is how far it steps to the side after that
+		guardFor time.Duration
+		walks    bool
+		aside    float64
+		want     []string
+		cost     float64
+	}{
+		{"parry, it stands", 100 * ms, false, 0, []string{DefenceParry}, 0},
+		{"parry, it walks backwards", 100 * ms, true, 0, []string{DefenceParry}, 0},
+		{"parry, it steps aside", 100 * ms, true, 60, []string{DefenceParry}, 0},
+		{"block, it stands", 400 * ms, false, 0, []string{DefenceBlock}, 52.5},
+		{"block, it walks backwards", 400 * ms, true, 0, []string{DefenceBlock}, 52.5},
+		{"block, it steps aside", 400 * ms, true, 60, nil, 0},
+	} {
+		room, hero, _, brute := facing(t, "R")
+		room.noteDelayOf(hero, 150*ms)
+		// One that walks is touched some ticks later
+		room.run(time.Duration(blowTick(t, "R")+1)*tick - tt.guardFor)
+		if tt.walks {
+			room.key(hero, "D", true)
+		}
+		room.guard(hero, true)
+		var events []*game_objects.GameEvent
+		for range 50 {
+			if len(hero.unsettled) > 0 {
+				break
+			}
+			events = append(events, room.run(tick)...)
+		}
+		if len(hero.unsettled) != 1 {
+			t.Fatalf("%s: %d blows are held, want 1", tt.name, len(hero.unsettled))
+		}
+		x := hero.x
+		room.put(hero, hero.x, hero.y+tt.aside)
+		events = append(events, room.run(200*ms)...)
+		if tt.walks && hero.x <= x {
+			t.Fatalf("%s: the hero does not walk", tt.name)
+		}
+		if hows := met(events, brute, hero); !slices.Equal(hows, tt.want) || hero.health != 100 {
+			t.Errorf("%s: met by %v with %d health left, want %v and 100", tt.name, hows, hero.health, tt.want)
+		}
+		if spent := 100 - hero.stamina(); math.Abs(spent-tt.cost) > 0.01 {
+			t.Errorf("%s: it costs %v stamina, want %v", tt.name, spent, tt.cost)
+		}
+	}
+
+	// A roll comes before a parry
+	room, hero, _, enemy := staged(t, "E")
+	hero.kind.Roll.SpeedPxPerSec = 0
+	room.noteDelayOf(hero, 150*ms)
+	room.actSeen(hero, guardDown, float64(room.clock.Now().UnixMilli()))
+	room.run(tick)
+	room.actSeen(hero, dodgeAway, float64(room.clock.Now().UnixMilli()))
+	room.fall(enemy, hero)
+	if hows := met(room.run(200*ms), enemy, hero); len(hows) != 0 || hero.health != 100 {
+		t.Errorf("a blow in a roll is met by %v and leaves %d health, want no defence and 100", hows, hero.health)
 	}
 }
