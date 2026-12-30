@@ -28,6 +28,9 @@ type ConnectedPlayer struct {
 	ID    string
 	Name  string
 	Token string
+	// account is the subject of the account that joined, or "" on a server without login. It is written
+	// before others can find the player, and never changes
+	account string
 	// IsSpectator is whether the person has no player object. Once the player is in a room it is
 	// written with both the room's simLock and its LockObject held, and read with either
 	IsSpectator bool
@@ -532,20 +535,42 @@ var (
 // claimConnection records that a player has an open connection, if it is in the room and token is its. Both
 // are one hold of LockObject, so a player that has connected keeps its place, and one whose place somebody
 // took does not connect.
-func (r *GameRoom) claimConnection(playerID, token string) (*ConnectedPlayer, error) {
+func (r *GameRoom) claimConnection(playerID, token, account string) (*ConnectedPlayer, error) {
 	r.LockObject.Lock()
 	defer r.LockObject.Unlock()
 
-	player, exists := r.Players[playerID]
-	if !exists || r.closed {
-		return nil, errPlayerNotFound
-	}
-	if player.Token != token {
-		return nil, errInvalidPlayerToken
+	player, err := r.findPlayerLocked(playerID, token, account)
+	if err != nil {
+		return nil, err
 	}
 	player.connected, player.wasConnected = true, true
 	r.arrivals++
 	return player, nil
+}
+
+// findPlayer returns the player that claimConnection would mark, or its error, and changes nothing.
+func (r *GameRoom) findPlayer(playerID, token, account string) (*ConnectedPlayer, error) {
+	r.LockObject.Lock()
+	defer r.LockObject.Unlock()
+	return r.findPlayerLocked(playerID, token, account)
+}
+
+// findPlayerLocked is findPlayer for a caller that holds LockObject.
+func (r *GameRoom) findPlayerLocked(playerID, token, account string) (*ConnectedPlayer, error) {
+	player, exists := r.Players[playerID]
+	if !exists || r.closed {
+		return nil, errPlayerNotFound
+	}
+	if !player.isProvenBy(token, account) {
+		return nil, errInvalidPlayerToken
+	}
+	return player, nil
+}
+
+// isProvenBy reports whether a request with a player token, sent by an account, is the player's. The account is
+// "" on a server without login.
+func (p *ConnectedPlayer) isProvenBy(token, account string) bool {
+	return p.Token == token && p.account == account
 }
 
 // isSpectator reports whether playerID is a spectator of the room.
@@ -622,21 +647,21 @@ func (r *GameRoom) getTimedObjectStates() (map[string]map[string]interface{}, in
 
 // playerByToken returns the player or spectator of this room that a token belongs to, or nil
 // if there is none (thread-safe).
-func (r *GameRoom) playerByToken(token string) *ConnectedPlayer {
+func (r *GameRoom) playerByToken(token, account string) *ConnectedPlayer {
 	r.LockObject.Lock()
 	defer r.LockObject.Unlock()
 
 	for _, player := range r.Players {
-		if player.Token == token {
+		if player.isProvenBy(token, account) {
 			return player
 		}
 	}
 	return nil
 }
 
-// IsPlayerTokenValid checks if the given token belongs to a player in this room (thread-safe)
-func (r *GameRoom) IsPlayerTokenValid(token string) bool {
-	return r.playerByToken(token) != nil
+// IsPlayerTokenValid reports whether playerByToken finds a player.
+func (r *GameRoom) IsPlayerTokenValid(token, account string) bool {
+	return r.playerByToken(token, account) != nil
 }
 
 // Handle processes a batch of events and returns the game objects whose state has changed.

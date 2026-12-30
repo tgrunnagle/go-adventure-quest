@@ -326,7 +326,7 @@ func (r *nameRace) run(t *testing.T, round int) bool {
 func (r *nameRace) checkTokens(t *testing.T, round int) {
 	t.Helper()
 	for id, token := range r.tokens {
-		if r.room.IsPlayerTokenValid(token) != (id == r.playing) {
+		if r.room.IsPlayerTokenValid(token, "") != (id == r.playing) {
 			t.Errorf("round %d: whether the token of %s is valid is %v", round, id, id != r.playing)
 		}
 		if id != r.playing && tryRejoin(dial(t, r.st.http.URL+"/ws"), r.room, id, token).Success {
@@ -392,7 +392,7 @@ func dropConnections(t *testing.T, room *GameRoom, s *Server, playerID string) {
 // playerClient.rejoin, it may run on any goroutine.
 func tryRejoin(c *playerClient, room *GameRoom, playerID, token string) types.RejoinGameResponse {
 	var response types.RejoinGameResponse
-	payload, _ := json.Marshal(types.RejoinGameRequest{RoomID: room.ID, PlayerID: playerID, PlayerToken: token})
+	payload, _ := json.Marshal(types.RejoinGameRequest{RoomID: room.ID, PlayerID: playerID, PlayerToken: token}) //nolint:gosec // G117: the message carries the tokens
 	if c.ws.WriteJSON(types.Message{Type: "RejoinGame", Payload: payload}) != nil {
 		return response
 	}

@@ -36,10 +36,9 @@ func (r *GameRoom) gameMaster() (id, name string) {
 	return "", ""
 }
 
-// gameMasterByToken returns the player or spectator of this room that a token belongs to, or
-// nil if there is none, and whether it is the game master.
-func (r *GameRoom) gameMasterByToken(token string) (*ConnectedPlayer, bool) {
-	player := r.playerByToken(token)
+// gameMasterByToken is playerByToken, and also reports whether the player is the game master.
+func (r *GameRoom) gameMasterByToken(token, account string) (*ConnectedPlayer, bool) {
+	player := r.playerByToken(token, account)
 	if player == nil {
 		return nil, false
 	}

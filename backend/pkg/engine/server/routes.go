@@ -15,18 +15,20 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	// WebSocket endpoint
 	mux.HandleFunc("/ws", s.HandleWebSocket)
 
-	// HTTP API endpoints
-	mux.HandleFunc("/api/maps", s.HandleGetMaps)
-	mux.HandleFunc("/api/botModels", s.HandleGetBotModels)
-	mux.HandleFunc("/api/createGame", s.HandleCreateGame)
-	mux.HandleFunc("/api/joinGame", s.HandleJoinGame)
-	mux.HandleFunc("/api/training/sessions", s.HandleGetTrainingSessions)
+	// HTTP API endpoints. All of them, and the paths without one, are behind the login
+	api := http.NewServeMux()
+	mux.Handle("/api/", s.requireLogin(api))
+	api.HandleFunc("/api/maps", s.HandleGetMaps)
+	api.HandleFunc("/api/botModels", s.HandleGetBotModels)
+	api.HandleFunc("/api/createGame", s.HandleCreateGame)
+	api.HandleFunc("/api/joinGame", s.HandleJoinGame)
+	api.HandleFunc("/api/training/sessions", s.HandleGetTrainingSessions)
 	if s.trainingStepAPIEnabled {
-		mux.HandleFunc("/api/training/step", s.HandleTrainingStep)
+		api.HandleFunc("/api/training/step", s.HandleTrainingStep)
 	}
 
 	// Route /api/rooms/ requests based on path pattern
-	mux.HandleFunc("/api/rooms/", s.routeRoomRequest)
+	api.HandleFunc("/api/rooms/", s.routeRoomRequest)
 
 	// Where the peers ask for a room
 	if s.peers != nil {

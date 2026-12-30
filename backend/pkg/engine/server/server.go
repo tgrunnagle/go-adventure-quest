@@ -78,6 +78,9 @@ type Connection struct {
 	// It is written with serverLock held
 	isController bool
 	WriteMutex   sync.Mutex
+	// nobodySince is when the connection opened or its player last left. Only the goroutine that reads
+	// uses it
+	nobodySince time.Time
 	// client is the client of the request that opened the connection, and the zero value
 	// while the client limits are off
 	client netip.Prefix
@@ -143,6 +146,11 @@ type Server struct {
 
 	// limits are the client limits, and nil without WithClientLimits
 	limits *clientLimits
+
+	// login checks access tokens, and is nil without WithLogin
+	login engine.LoginChecker
+	// nobodyTimeout is NOBODY_TIMEOUT. Tests shorten it
+	nobodyTimeout time.Duration
 
 	// botModels caches the Bot Service's models for GET /api/botModels
 	botModels botModelsCache
@@ -219,6 +227,7 @@ func NewServer(game engine.Game, opts ...ServerOption) *Server {
 		roomManager:          NewRoomManager(),
 		pingInterval:         WEBSOCKET_PING_INTERVAL,
 		silenceTimeout:       WEBSOCKET_SILENCE_TIMEOUT,
+		nobodyTimeout:        NOBODY_TIMEOUT,
 		newRoomCode:          util.GenerateRoomCode,
 		enemyControl:         newEnemyControlSettings(),
 		enemyControls:        make(map[string]*enemyControl),
@@ -274,9 +283,13 @@ func (s *Server) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 	// Create new connection
 	connID := uuid.New().String()
 	conn := &Connection{
-		ID:         connID,
-		connection: ws,
-		client:     s.limits.clientOf(r),
+		ID:          connID,
+		connection:  ws,
+		nobodySince: time.Now(),
+		client:      s.limits.clientOf(r),
+	}
+	if s.login != nil {
+		ws.SetReadLimit(maxMessageBytes)
 	}
 
 	// Handle connection
@@ -309,11 +322,18 @@ func (c *Connection) sendPings(interval time.Duration, done <-chan struct{}) {
 	}
 }
 
-// closeWhenSilent makes reads of a connection fail once nothing has come from it for timeout, be it a
-// message, a ping or the answer to one. The returned function starts the time over, and the reader calls
-// it before each read. Only the goroutine that reads may call either.
-func (c *Connection) closeWhenSilent(timeout time.Duration) (heard func()) {
-	heard = func() { _ = c.connection.SetReadDeadline(time.Now().Add(timeout)) }
+// closeWhenSilent makes reads of a connection fail once nothing has come from it for silenceTimeout, be it a
+// message, a ping or the answer to one, or once it has belonged to nobody for too long (see nobodyDeadline).
+// The returned function starts the time of the silence over, and the reader calls it before each read. Only the
+// goroutine that reads may call either.
+func (s *Server) closeWhenSilent(c *Connection) (heard func()) {
+	heard = func() {
+		deadline := time.Now().Add(s.silenceTimeout)
+		if nobody, applies := s.nobodyDeadline(c); applies && nobody.Before(deadline) {
+			deadline = nobody
+		}
+		_ = c.connection.SetReadDeadline(deadline)
+	}
 	answerPing := c.connection.PingHandler()
 	c.connection.SetPingHandler(func(data string) error {
 		heard()
@@ -336,7 +356,7 @@ func (s *Server) handleConnection(conn *Connection) {
 		// Handle unexpected disconnection
 		s.handleDisconnect(conn)
 	}()
-	heard := conn.closeWhenSilent(s.silenceTimeout)
+	heard := s.closeWhenSilent(conn)
 	go conn.sendPings(s.pingInterval, done)
 
 	for {
@@ -346,7 +366,9 @@ func (s *Server) handleConnection(conn *Connection) {
 		err := conn.connection.ReadJSON(&msg)
 		if err != nil {
 			var netErr net.Error
-			if errors.As(err, &netErr) && netErr.Timeout() {
+			if deadline, applies := s.nobodyDeadline(conn); applies && !time.Now().Before(deadline) {
+				log.Printf("Closed connection %s: it belonged to nobody for %v", conn.ID, s.nobodyTimeout)
+			} else if errors.As(err, &netErr) && netErr.Timeout() {
 				log.Printf("Closed connection %s: nothing came from it for %v", conn.ID, s.silenceTimeout)
 			} else if websocket.IsCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway) {
 				// Don't log every normal closure, it clutters the logs
@@ -366,10 +388,11 @@ func (s *Server) handleConnection(conn *Connection) {
 
 		// Process message based on type
 		switch msg.Type {
+		// The errors of this one, ControlEnemies and ActorActions are not logged: they may quote a token
 		case "RejoinGame":
 			var req types.RejoinGameRequest
 			if err := json.Unmarshal(msg.Payload, &req); err != nil {
-				log.Printf("Error unmarshalling RejoinGame payload: %v", err)
+				log.Printf("Error unmarshalling RejoinGame payload")
 				continue
 			}
 			s.handleRejoinGame(conn, req)
@@ -422,7 +445,6 @@ func (s *Server) handleConnection(conn *Connection) {
 			}
 			s.handleExitGame(conn, req)
 
-		// The errors of these two are not logged: they may quote a token
 		case "ControlEnemies":
 			var req types.ControlEnemiesRequest
 			if err := json.Unmarshal(msg.Payload, &req); err != nil {

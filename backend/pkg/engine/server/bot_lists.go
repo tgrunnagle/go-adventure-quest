@@ -143,7 +143,7 @@ func (s *Server) HandleListBots(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	playerToken := playerTokenFromHeaders(r)
+	playerToken := s.playerToken(r)
 	if playerToken == "" {
 		s.reportMissingToken(r, deniedListBots, roomID)
 		w.WriteHeader(http.StatusUnauthorized)
@@ -162,7 +162,7 @@ func (s *Server) HandleListBots(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Any player or spectator of the room may see its bots
-	if room.playerByToken(playerToken) == nil {
+	if room.playerByToken(playerToken, accountOf(r).Subject) == nil {
 		s.reportDenied(s.limits.clientOf(r), deniedListBots, deniedInvalidToken, room)
 		w.WriteHeader(http.StatusForbidden)
 		writeJSON(w, botErrorResponse{Error: "Player token is not authorized for this room"})

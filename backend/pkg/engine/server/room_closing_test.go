@@ -54,7 +54,7 @@ func TestRoom_Closed_IgnoresEverything(t *testing.T) {
 	if changed, err := room.rename("ann", "other"); changed || !errors.Is(err, errRoomClosed) || room.RoomName() != "room" {
 		t.Errorf("a rename got %v, %v, and the name is %q", changed, err, room.RoomName())
 	}
-	if _, err := room.claimConnection("ann", "ann"); !errors.Is(err, errPlayerNotFound) {
+	if _, err := room.claimConnection("ann", "ann", ""); !errors.Is(err, errPlayerNotFound) {
 		t.Errorf("a rejoin got %v, want %v", err, errPlayerNotFound)
 	}
 }

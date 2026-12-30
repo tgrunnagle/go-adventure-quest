@@ -1,16 +1,63 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"go-ws-server/pkg/engine/game_objects"
 	"go-ws-server/pkg/engine/types"
 	"go-ws-server/pkg/util"
 	"log"
+	"time"
 )
 
-// handleRejoinGame handles a player rejoining a game
+// handleRejoinGame handles a player rejoining a game. It checks all of the request first, so a refused one
+// changes nothing.
 func (s *Server) handleRejoinGame(conn *Connection, req types.RejoinGameRequest) {
+	refuse := func(response types.RejoinGameResponse) {
+		conn.WriteMutex.Lock()
+		defer conn.WriteMutex.Unlock()
+		if err := conn.writeLocked(types.Message{Type: "RejoinGameResponse", Payload: util.Must(json.Marshal(response))}); err != nil {
+			log.Printf("handleRejoinGame: Error sending RejoinGameResponse to connection %s: %v", conn.ID, err)
+		}
+	}
+
+	// A provider that hangs must not keep a connection open that belongs to nobody
+	ctx := context.Background()
+	if deadline, applies := s.nobodyDeadline(conn); applies {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(ctx, deadline)
+		defer cancel()
+	}
+	account, loginReason, message := s.checkLogin(ctx, conn.client, req.AccessToken)
+	if loginReason != "" {
+		refuse(types.RejoinGameResponse{Error: message, Reason: loginReason})
+		return
+	}
+
+	room, exists := s.roomManager.GetGameRoom(req.RoomID)
+	if !exists {
+		log.Printf("handleRejoinGame: Room %q does not exist", req.RoomID)
+		refuse(types.RejoinGameResponse{Error: "Room not found"})
+		return
+	}
+	refuseClaim := func(err error) {
+		log.Printf("handleRejoinGame: Refused player %q in room %s: %v", req.PlayerID, room.ID, err)
+		reason := deniedPlayerNotFound
+		if errors.Is(err, errInvalidPlayerToken) {
+			reason = deniedInvalidToken
+			if req.PlayerToken == "" {
+				reason = deniedMissingToken
+			}
+		}
+		s.reportDenied(conn.client, deniedRejoin, reason, room)
+		refuse(types.RejoinGameResponse{Error: err.Error()})
+	}
+	if _, err := room.findPlayer(req.PlayerID, req.PlayerToken, account.Subject); err != nil {
+		refuseClaim(err)
+		return
+	}
+
 	// Check if connection is already associated with a different player
 	if conn.PlayerID != "" && conn.PlayerID != req.PlayerID {
 		// cleanup
@@ -33,41 +80,10 @@ func (s *Server) handleRejoinGame(conn *Connection, req types.RejoinGameRequest)
 		}
 	}
 
-	room, exists := s.roomManager.GetGameRoom(req.RoomID)
-	if !exists {
-		log.Printf("handleRejoinGame: Room %s does not exist", req.RoomID)
-		conn.WriteMutex.Lock()
-		err := conn.writeLocked(types.Message{
-			Type:    "RejoinGameResponse",
-			Payload: util.Must(json.Marshal(types.RejoinGameResponse{Success: false, Error: "Room not found"})),
-		})
-		conn.WriteMutex.Unlock()
-		if err != nil {
-			log.Printf("handleRejoinGame: Error sending RejoinGameResponse to connection %s: %v", conn.ID, err)
-		}
-		return
-	}
-
-	player, gameMasterChanged, err := s.registerPlayer(conn, room, req)
+	// The player may have left since it was found
+	player, gameMasterChanged, err := s.registerPlayer(conn, room, req, account.Subject)
 	if err != nil {
-		log.Printf("handleRejoinGame: Refused player %s in room %s: %v", req.PlayerID, req.RoomID, err)
-		reason := deniedPlayerNotFound
-		if errors.Is(err, errInvalidPlayerToken) {
-			reason = deniedInvalidToken
-			if req.PlayerToken == "" {
-				reason = deniedMissingToken
-			}
-		}
-		s.reportDenied(conn.client, deniedRejoin, reason, room)
-		conn.WriteMutex.Lock()
-		err := conn.writeLocked(types.Message{
-			Type:    "RejoinGameResponse",
-			Payload: util.Must(json.Marshal(types.RejoinGameResponse{Success: false, Error: err.Error()})),
-		})
-		conn.WriteMutex.Unlock()
-		if err != nil {
-			log.Printf("handleRejoinGame: Error sending RejoinGameResponse to connection %s: %v", conn.ID, err)
-		}
+		refuseClaim(err)
 		return
 	}
 	if gameMasterChanged {
@@ -290,7 +306,7 @@ func (s *Server) handleExitGame(conn *Connection, _ types.ExitGameRequest) {
 	s.gameStateUpdateQueue <- GameUpdateQueueItem{RoomID: room.ID, Update: &types.GameUpdate{FullUpdate: true}}
 
 	conn.WriteMutex.Lock()
-	conn.RoomID = ""
+	conn.RoomID, conn.nobodySince = "", time.Now()
 	if err := conn.writeLocked(types.Message{
 		Type:    "ExitGameResponse",
 		Payload: util.Must(json.Marshal(types.ExitGameResponse{Success: true})),
@@ -304,16 +320,16 @@ func (s *Server) handleExitGame(conn *Connection, _ types.ExitGameRequest) {
 	s.spectatorUpdateQueue <- SpectatorUpdateQueueItem{RoomID: room.ID}
 }
 
-// registerPlayer makes conn a connection of the player that req names, and reports whether that changed the
+// registerPlayer makes conn a connection of the player that req names, for the account that sent it, and reports whether that changed the
 // game master of the room. It refuses with an error of claimConnection, and then changes nothing. The player is
 // checked and gets its connection in one hold of the room's LockObject, so nobody can take its place in
 // between, and everybody afterwards finds it connected: serverLock is held until the server has the
 // connection too.
-func (s *Server) registerPlayer(conn *Connection, room *GameRoom, req types.RejoinGameRequest) (*ConnectedPlayer, bool, error) {
+func (s *Server) registerPlayer(conn *Connection, room *GameRoom, req types.RejoinGameRequest, account string) (*ConnectedPlayer, bool, error) {
 	s.serverLock.Lock()
 	defer s.serverLock.Unlock()
 
-	player, err := room.claimConnection(req.PlayerID, req.PlayerToken)
+	player, err := room.claimConnection(req.PlayerID, req.PlayerToken, account)
 	if err != nil {
 		return nil, false, err
 	}

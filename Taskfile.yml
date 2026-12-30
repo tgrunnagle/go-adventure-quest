@@ -537,7 +537,9 @@ tasks:
 
   be:run:
     dir: backend
-    desc: Run backend application
+    desc: Run backend application, without login
+    env:
+      LOGIN_DISABLED: "true"
     cmds:
       - go run main.go
 
