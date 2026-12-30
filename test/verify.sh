@@ -11,6 +11,18 @@
 # Runs on the bash 3.2 macOS ships.
 set -u
 
+# Before anything runs: a missing tool would fail its suites only after the others have taken minutes
+missing=""
+for tool in task go uv node npm docker; do
+  command -v "$tool" > /dev/null || missing="$missing $tool"
+done
+if [ -n "$missing" ]; then
+  echo "Not found on PATH:$missing" >&2
+  echo "If installed, it may have moved since this shell started (nvm does that to node and npm):" >&2
+  echo "start a new session, or put its folder at the front of PATH." >&2
+  exit 1
+fi
+
 out=.verify
 mkdir -p "$out"
 rm -f "$out"/*.log "$out"/*.result "$out/summary.txt"

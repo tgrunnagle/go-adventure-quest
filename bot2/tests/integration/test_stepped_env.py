@@ -157,6 +157,7 @@ class TestSteppedEnvBehaviour:
 
 
 @pytest.mark.integration
+@pytest.mark.slow  # It measures speed, so it needs the machine to itself
 class TestThroughput:
     """The environment meets its throughput floor against a local server."""
 

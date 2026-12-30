@@ -59,7 +59,7 @@ Two other `verify:` kinds appear in issues:
 
 The table in [CLAUDE.md](../../CLAUDE.md#verifying-a-change) says when to run which.
 
-`task verify` (`test/verify.sh`) runs the static checks, the unit suites and `task compose` side by side, then the backend tests with a database, then the integration tests, then the browser tests by themselves, because they play in real time and a busy machine can fail them. A failed suite doesn't stop the others. Each suite's output is in `.verify/<suite>.log`, and the summary with the commit, exit codes and test counts in `.verify/summary.txt`. It leaves the deployment up for reruns: remove it with `task compose:down`.
+`task verify` (`test/verify.sh`) runs the static checks, the unit suites and `task compose` side by side, then the backend tests with a database, then the integration tests, then the browser tests by themselves, because they play in real time and a busy machine can fail them. It first checks that the tools the suites need are on `PATH`, and stops if one is not. A failed suite doesn't stop the others. Each suite's output is in `.verify/<suite>.log`, and the summary with the commit, exit codes and test counts in `.verify/summary.txt`. It leaves the deployment up for reruns: remove it with `task compose:down`.
 
 `bot2:test:unit` runs on up to 8 processes and `bot2:test:integration:fast` on up to 4 (pytest-xdist). Pass `WORKERS=0` to run one in a single process, for example to rule out that tests disturb each other.
 
