@@ -184,7 +184,7 @@ func (a *Actor) sinceFree(pressedAt time.Time) time.Time {
 }
 
 // contact is a blow that has touched an actor. It is settled when its hold has passed, by what the actor did as
-// it fell.
+// it fell, and by where it is by then (see hasLeft).
 type contact struct {
 	by     *Actor
 	attack *Attack
@@ -192,6 +192,8 @@ type contact struct {
 	bolt *Bolt
 	// fromX and fromY are where it came from, and direction is the way there from where the actor was
 	fromX, fromY, direction float64
+	// attackerX, attackerY and attackerDir are the attacker as the blow fell. For a bolt attackerDir is where it flies
+	attackerX, attackerY, attackerDir float64
 	// at is when it fell, and due when it is settled
 	at, due time.Time
 }
@@ -201,6 +203,10 @@ type contact struct {
 func (r *rules) touch(other *Actor, c *contact) []*game_objects.GameEvent {
 	now := r.room.Clock().Now()
 	c.direction = math.Atan2(c.fromY-other.y, c.fromX-other.x)
+	c.attackerX, c.attackerY, c.attackerDir = c.by.x, c.by.y, c.by.dir
+	if c.bolt != nil {
+		c.attackerDir = math.Atan2(c.bolt.dy, c.bolt.dx)
+	}
 	c.at, c.due = now, now.Add(other.hold())
 	// Never before one that fell earlier
 	if n := len(other.unsettled); n > 0 && c.due.Before(other.unsettled[n-1].due) {
@@ -250,23 +256,48 @@ func (a *Actor) dropUnsettled() {
 	a.unsettled = nil
 }
 
-// settleContact decides what a blow does to the actor that it has touched, by what that one did as it fell: it
-// goes past one in its i-frames, or one that a blow before it has killed; a guard turns it away for nothing or
-// stops it for stamina; or it does harm. A parry staggers whoever struck it, but not one that shot from afar. It
-// returns the events of it, and whether the blow went past.
+// hasLeft reports whether an actor has stepped out of the way of a blow since it fell: a sweep would not reach it any
+// more where it is now, or it is out of the lane of a bolt or a charge. That lane goes on without an end, so nobody
+// leaves it who flees straight ahead.
+func (r *rules) hasLeft(other *Actor, c *contact) bool {
+	if !r.room.Clock().Now().After(c.at) {
+		return false
+	}
+	radius := c.by.kind.RadiusPx
+	switch c.attack.Mechanic {
+	case MechanicShot:
+		radius = c.attack.BoltRadiusPx
+	case MechanicCharge:
+	default:
+		return !c.by.strikesFrom(c.attackerX, c.attackerY, c.attackerDir, other, c.attack) ||
+			r.solids.Blocks(c.attackerX, c.attackerY, other.x, other.y)
+	}
+	aside := (other.x-c.fromX)*math.Sin(c.attackerDir) - (other.y-c.fromY)*math.Cos(c.attackerDir)
+	return math.Abs(aside) > radius+other.kind.RadiusPx
+}
+
+// settleContact decides what a blow does to the actor that it has touched, by what that one did as it fell and since.
+// It goes past one in its i-frames, or one that a blow before it has killed. A guard turns it away for nothing in the
+// time of a parry. It goes past one that has stepped out of its way (see hasLeft). A guard stops it for stamina, and
+// else it does harm. A parry staggers whoever struck it, but not one that shot from afar. It returns the events of it,
+// and whether the blow went past.
 func (r *rules) settleContact(other *Actor, c *contact) (events []*game_objects.GameEvent, hasPassed bool) {
 	if other.health == 0 || other.evadedAt(c.at) {
 		return nil, true
 	}
 	a, damage := c.by, c.attack.Damage
-	if !other.guardedAt(c.at) || !other.covers(c.direction) {
-		return r.harm(a, other, damage, c.fromX, c.fromY), false
-	}
-	if anyHas(other.defences.parries, c.at) {
+	isGuarded := other.guardedAt(c.at) && other.covers(c.direction)
+	if isGuarded && anyHas(other.defences.parries, c.at) {
 		if c.attack.Mechanic != MechanicShot && !a.dead {
 			a.stagger(other.kind.Guard.ParryStagger)
 		}
 		return []*game_objects.GameEvent{r.defended(a, other, DefenceParry)}, false
+	}
+	if r.hasLeft(other, c) {
+		return nil, true
+	}
+	if !isGuarded {
+		return r.harm(a, other, damage, c.fromX, c.fromY), false
 	}
 	through, isBroken := other.block(damage, c.at)
 	if !isBroken {

@@ -1,8 +1,11 @@
 package movement
 
 import (
+	"encoding/json"
 	"math"
 	"math/rand"
+	"os"
+	"strings"
 	"testing"
 
 	"go-ws-server/pkg/engine/geo"
@@ -91,5 +94,70 @@ func TestBlocks_WallBetween(t *testing.T) {
 	}
 	if solids.Blocks(50, 50, 170, 50) || solids.Blocks(50, 150, 90, 150) {
 		t.Error("the wall blocks a line that does not meet it")
+	}
+}
+
+// slideCases is the file of cases that the client's copy of Slide (frontend/public/Movement.js) is tested with too.
+const slideCases = "testdata/slide_cases.json"
+
+// slideCase is a circle that moves among solids, each a polygon as a list of points [x, y].
+type slideCase struct {
+	Name   string         `json:"name"`
+	Solids [][][2]float64 `json:"solids"`
+	Radius float64        `json:"radius"`
+	From   [2]float64     `json:"from"`
+	Move   [2]float64     `json:"move"`
+	Want   [2]float64     `json:"want"`
+}
+
+func (c slideCase) slide() (x, y float64) {
+	shapes := make([]*geo.Polygon, len(c.Solids))
+	for i, corners := range c.Solids {
+		points := make([]*geo.Point, len(corners))
+		for j, corner := range corners {
+			points[j] = geo.NewPoint(corner[0], corner[1])
+		}
+		shapes[i] = geo.NewPolygon(points)
+	}
+	return NewSolids(shapes).Slide(c.From[0], c.From[1], c.Radius, c.Move[0], c.Move[1])
+}
+
+// AC1.3: the cases that the client has to slide to the same places. After a change of Slide, write the new places
+// into the file with UPDATE_SLIDE_CASES=1, and see that the client's copy still gives them.
+func TestSlide_SharedCases(t *testing.T) {
+	t.Parallel()
+	file, err := os.ReadFile(slideCases)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []slideCase
+	if err := json.Unmarshal(file, &cases); err != nil {
+		t.Fatal(err)
+	}
+	if len(cases) < 20 {
+		t.Fatalf("the file has %d cases only", len(cases))
+	}
+	isUpdate := os.Getenv("UPDATE_SLIDE_CASES") != ""
+	for i, c := range cases {
+		x, y := c.slide()
+		if isUpdate {
+			cases[i].Want = [2]float64{x, y}
+		} else if math.Hypot(x-c.Want[0], y-c.Want[1]) > 0.01 {
+			t.Errorf("%s: Slide() = (%v, %v), want %v", c.Name, x, y, c.Want)
+		}
+	}
+	if !isUpdate {
+		return
+	}
+	lines := make([]string, len(cases))
+	for i, c := range cases {
+		line, err := json.Marshal(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines[i] = "  " + string(line)
+	}
+	if err := os.WriteFile(slideCases, []byte("[\n"+strings.Join(lines, ",\n")+"\n]\n"), 0o600); err != nil {
+		t.Fatal(err)
 	}
 }

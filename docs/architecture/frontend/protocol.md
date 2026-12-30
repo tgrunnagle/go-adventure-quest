@@ -62,7 +62,8 @@ takes the connection to the pod that holds the room (see
 
 `Key`, `Click`, `ClientState` and `Action` go out through `sendInput()`, which adds `seenMs`, the
 [seen time](../backend/defence.md#seen-time) of the input: the `simTimeMs` of the update with the highest `seq` plus the time since it
-came (`simTime`). After each rejoin they have none until the first update has come.
+came (`simTime`). After each rejoin they have none until the first update has come. Those that move the hero (`Key`, `Click`, `dodge` and
+`guard`) go through `sendMove()`, which also adds their number `n` ([prediction](prediction.md#the-numbers)).
 
 | Type | Payload | Location |
 |------|---------|----------|
@@ -77,7 +78,7 @@ came (`simTime`). After each rejoin they have none until the first update has co
 
 | Type | Purpose |
 |------|---------|
-| `RejoinGameResponse` | Auth confirmation, room and player info, the game, the size of the map, and the theme (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)); payload in [WebSocket protocol](../backend/websocket.md#websocket-protocol) |
+| `RejoinGameResponse` | Auth confirmation, room and player info, the game, the size of the map, `moves` for the [prediction](prediction.md#the-numbers), and the theme (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)); payload in [WebSocket protocol](../backend/websocket.md#websocket-protocol) |
 | `GameState` | Object states + events + training info, numbered by `seq` (see [Order of updates](#order-of-updates)). A full update also carries `mapTheme` (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)). Also carries `simTimeMs`, from which the client works out the `seenMs` of its inputs |
 | `ExitGameResponse` | Exit confirmation, after which the name can join again |
 | `ErrorMessage` | `{message}`, such as "Room not found", which the page shows through `onError` until a successful rejoin clears it (`handleErrorMessage()`; see [WebSocket protocol](../backend/websocket.md#websocket-protocol)) |

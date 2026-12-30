@@ -39,6 +39,8 @@ frontend/
 │   ├── PlayerName.js               # Cuts a name for the kill feed
 │   ├── Sounds.js                   # Sounds made with the Web Audio API, mute
 │   ├── Constants.js                # Game timing/rendering constants
+│   ├── Prediction.js               # Shows the own hero's moves before the server answers
+│   ├── Movement.js                 # Moves a circle among blocks, as the server does
 │   ├── Aim.js                      # Angle wrapping, when to send the aim
 │   ├── Gamepad.js                  # Turns an Xbox controller's state into held controls
 │   ├── Sprites.js                  # Sprite sheets: frame names, loading, drawing, tinting
@@ -183,7 +185,8 @@ They connect via a global singleton:
 | Sounds and mute | [Sounds.js](../../../frontend/public/Sounds.js) | `SOUNDS`, `OWN_ONLY_SOUNDS`, `SoundPlayer` |
 | Sprite frames and drawing | [Sprites.js](../../../frontend/public/Sprites.js) | `SHEETS`, `FRAMES`, `sprites` |
 | Backdrop and blocks | [BlockLayer.js](../../../frontend/public/BlockLayer.js) | `BlockLayer` |
-| Drawn position: snap to the server's, then extrapolate | [GameObject.js](../../../frontend/public/game_objects/GameObject.js) | `interpPosition()` |
+| Place and pose of the own hero | [Prediction.js](../../../frontend/public/Prediction.js) | `Prediction`, `HeroGameObject.interpPosition()` |
+| Drawn position of all others: snap to the server's, then extrapolate | [GameObject.js](../../../frontend/public/game_objects/GameObject.js) | `interpPosition()` |
 | Drawn direction: the own aim for the current player, else the server's | [GameObject.js](../../../frontend/public/game_objects/GameObject.js) | `interpDirection()` |
 | Aim send decision | [Aim.js](../../../frontend/public/Aim.js) | `shouldSendAim()` |
 | React-game bridge | [GameWrapper.js](../../../frontend/src/components/GameWrapper.js) | `GameWrapper`, the `useEffect` that calls `initGame()` |

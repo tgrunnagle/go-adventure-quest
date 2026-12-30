@@ -6,9 +6,12 @@ import { Constants } from './Constants.js';
 import { createDefenceAnimation } from './DefenceEffects.js';
 import { createBurstAnimation, Impact, isReducedMotion } from './KillEffects.js';
 import { KillFeed } from './KillFeed.js';
+import { Solids } from './Movement.js';
+import { Prediction } from './Prediction.js';
 import { OWN_ONLY_SOUNDS, SoundPlayer } from './Sounds.js';
 import { itemInReach } from './Inventory.js';
 import { ART_SCALE, FRAMES, sprites } from './Sprites.js';
+import { weaponOf } from './Weapons.js';
 
 export class GameStateManager {
     // renderers has the class of each type of object, by its objectType
@@ -50,6 +53,9 @@ export class GameStateManager {
         this.worldSizeX = 0;
         this.worldSizeY = 0;
         this.camera = new Camera();
+        // The blocks as walls for the prediction, or null until it needs them (see slide())
+        this.solids = null;
+        this.prediction = this.newPrediction();
 
         this.startUpdateOrder();
     }
@@ -81,7 +87,21 @@ export class GameStateManager {
         this.heldPauseStartMs = null;
         this.killFeed.reset();
         sprites.reset();
+        this.solids = null;
+        this.prediction = this.newPrediction();
         this.startUpdateOrder();
+    }
+
+    // That of the hero of this page's player
+    newPrediction() {
+        return new Prediction((...way) => this.slide(...way), weapon => weaponOf(weapon).attackSet);
+    }
+
+    // Where a round body ends that moves among the blocks, as [x, y]
+    slide(x, y, radius, moveX, moveY) {
+        this.solids ??= new Solids(Object.values(this.gameObjects)
+            .filter(({ isBlock, serverState }) => isBlock && serverState.pts?.length > 2).map(({ serverState }) => serverState.pts));
+        return this.solids.slide(x, y, radius, moveX, moveY);
     }
 
     // Forgets which updates were applied, so that the next one applies whatever its seq.
@@ -186,6 +206,7 @@ export class GameStateManager {
                     this.gameObjects[objectId].setClientState(true, 'isCurrentPlayer');
                 }
             }, this);
+            this.updatePrediction(payload);
         } else {
             // For full updates with no game objects, reset all objects
             if (payload.fullUpdate) {
@@ -242,6 +263,20 @@ export class GameStateManager {
             this.roomState = payload.roomState ?? null;
         }
 
+    }
+
+    // Tells the prediction of a new state of the player's hero, once the blocks of the same update are there
+    updatePrediction({ objectStates, fullUpdate, simTimeMs, seq }) {
+        if (fullUpdate || Object.keys(objectStates).some(id => !objectStates[id] || this.gameObjects[id]?.isBlock)) this.solids = null;
+        const id = this.currentPlayerObjectId;
+        const hero = this.gameObjects[id];
+        if (!hero) {
+            // The first update after a rejoin that does not name the hero says nothing about it
+            if (fullUpdate || this.prediction.state) this.prediction.leave();
+            return;
+        }
+        hero.prediction = this.prediction;
+        if (objectStates[id] && !this.isOutdated(id, seq)) this.prediction.setState(hero.serverState, simTimeMs, performance.now());
     }
 
     // A blow that hit an actor

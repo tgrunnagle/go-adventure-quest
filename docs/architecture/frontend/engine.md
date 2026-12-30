@@ -30,6 +30,7 @@ starts loading the sprite sheets (`sprites.load()`).
 - `guardDevices` - The devices that hold the guard (mouse, pad); `isGuardToRepeat` says whether to press it again after a
   rejoin, and `isMenuBlocked` whether the browser's menu stays closed (see Guard below)
 - `padState` - What the controller did in the last frame, null while it is not read
+- `simTime` - The sim time of the newest update and when it came, for the [seen time](protocol.md#message-types) of inputs
 - `socket`, `wsConnected` - The connection of the open game (null without one), and whether it is
   open
 - `playerInfo`, `roomInfo` - Player and room of the open game, with the credentials for `RejoinGame`
@@ -181,6 +182,7 @@ Manages game object instances, processes server updates, and renders to canvas.
 |--------|---------|
 | `handleGameStateUpdate()` | Processes full/partial state updates, creates/updates/destroys objects |
 | `handleActorHit()`, `handleActorDied()` | Show a blow and a death: the flash or the burst, the kill feed line, the sound, and for a death of or by the player the shake and the hit-pause |
+| `updatePrediction()` | Tells the [prediction](prediction.md) (`prediction`) of a new state of the player's hero, once the blocks of the update are there |
 | `updateCamera()` | Points the camera at the player's object, each frame |
 | `render()` | Draws the world, then the overlays and the reticle |
 | `renderWorld()` | Draws the world, or the picture held during a hit-pause |
@@ -224,7 +226,7 @@ of updates](protocol.md#order-of-updates)).
 A map can be larger than the canvas: `setWorldSize()` takes `mapSizeX` and `mapSizeY` of the rejoin.
 `Camera.lookAt()` puts a point in the middle of the canvas, but shows nothing past the edges of the
 world, so in a world as large as the canvas it never moves. `updateCamera()` points it at the player's
-object where it is drawn in the frame, and for a spectator at the first living object with
+object where it is drawn in the frame, which is [predicted](prediction.md), and for a spectator at the first living object with
 `isFollowed`, a hero. The server works out the same screen for what it sends (see [What a player
 sees](../backend/quest.md#what-a-player-sees)).
 

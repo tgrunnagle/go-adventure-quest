@@ -97,6 +97,53 @@ test('AC1.6: a guard goes down with the connection, and up again after it if the
   expect(await act()).toBe('');
 });
 
+test('AC1.7: after a lost connection the numbers of the inputs begin anew, and the hero is drawn where the server has it', async ({ newPlayerPage }) => {
+  test.setTimeout(60_000);
+  const alice = await newPlayerPage();
+  const connections = [];
+  await alice.routeWebSocket(/\/ws\?/, (client) => {
+    const connection = { client, server: client.connectToServer(), sent: [], received: [] };
+    connection.client.onMessage((message) => {
+      connection.sent.push(JSON.parse(message));
+      connection.server.send(message);
+    });
+    connection.server.onMessage((message) => {
+      connection.received.push(JSON.parse(message));
+      connection.client.send(message);
+    });
+    connections.push(connection);
+  });
+  await createGame(alice, 'Alice');
+  await expectPlayers(alice, ['Alice']);
+  await expectPlayerMoves(alice, 'Alice');
+  const { id } = await heroOf(alice, 'Alice');
+  await expect.poll(async () => (await heroOf(alice, 'Alice')).ack).toBeGreaterThan(1);
+
+  await alice.keyboard.down('s');
+  await expect.poll(async () => (await heroOf(alice, 'Alice')).dy).toBeGreaterThan(0);
+  const { client, server } = connections[0];
+  await Promise.all([client.close({ code: 4000 }), server.close()]);
+  await expect.poll(() => connections.length, { timeout: 10_000 }).toBe(2);
+  const numbers = () => connections[1].sent.map(({ payload }) => payload.n).filter(n => n !== undefined);
+  // The key is still held, so the page presses it again
+  await expect.poll(numbers).toEqual([1]);
+  await expect.poll(async () => (await heroOf(alice, 'Alice')).ack).toBe(1);
+  await alice.keyboard.up('s');
+  await expect.poll(numbers).toEqual([1, 2]);
+
+  const { received } = connections[1];
+  const answer = received.findIndex(({ type }) => type === 'RejoinGameResponse');
+  const first = received.slice(answer).find(({ type, payload }) => type === 'GameState' && payload.objectStates?.[id]).payload.objectStates[id];
+  expect([first.ack, first.wait]).toEqual([0, 0]);
+
+  await expect.poll(async () => (await heroOf(alice, 'Alice')).ack).toBe(2);
+  await expect.poll(() => alice.evaluate((id) => {
+    const hero = window.gameInstance.gameStateManager.gameObjects[id];
+    const { predictedX, predictedY } = hero.interpPosition(performance.now());
+    return Math.hypot(predictedX - hero.serverState.x, predictedY - hero.serverState.y);
+  }, id)).toBeLessThan(0.5);
+});
+
 test('AC2.2: a connection that is cut comes back to the same hero with its items, and a held key is not stuck', async ({ newPlayerPage }) => {
   test.setTimeout(60_000);
   const alice = await newPlayerPage();

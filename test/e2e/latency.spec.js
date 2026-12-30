@@ -103,6 +103,215 @@ for (const [defence, name] of [['guard', 'a parry'], ['roll', 'a roll with the b
   });
 }
 
+// Notes from now on where the page draws a hero in each frame, next to what the server last said of it. The page keeps
+// them in window.frames, as { atMs, x, y, dx, dy, act, sw, held, server: { x, y } }, where held are the walking keys
+const noteFrames = (page, name) => page.evaluate((name) => {
+  const { gameStateManager } = window.gameInstance;
+  const hero = Object.values(gameStateManager.gameObjects)
+    .find(({ serverState }) => serverState.objectType === 'hero' && serverState.name === name);
+  const { interpPosition } = hero;
+  let drawn = null;
+  hero.interpPosition = function (timestamp) {
+    drawn = interpPosition.call(this, timestamp);
+    return drawn;
+  };
+  window.frames = [];
+  const look = (atMs) => {
+    if (drawn) {
+      const { dx, dy, act, sw } = hero.shown;
+      const { x, y } = hero.serverState;
+      const held = gameStateManager.prediction.hero?.held;
+      window.frames.push({ atMs, x: drawn.predictedX, y: drawn.predictedY, dx, dy, act, sw, held, server: { x, y } });
+    }
+    requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+}, name);
+
+// Waits until the server has all inputs of the page, and the hero stands and is drawn where the server has it
+const untilStanding = (page) => page.waitForFunction(() => {
+  const { act, sw, x, y, server } = window.frames.at(-1) ?? { act: 'none yet' };
+  const { pending, state } = window.gameInstance.gameStateManager.prediction;
+  return pending.length === 0 && !act && !sw && !state.dx && !state.dy && !state.act && !state.sw
+    && Math.hypot(x - server.x, y - server.y) < 0.5;
+});
+
+// Presses a key in the page, by itself since a call to it takes too long, and returns the first frame that draws the
+// hero somewhere else than before, with how long after the press that was
+const firstMove = (page, key) => page.evaluate((key) => new Promise((resolve) => {
+  const { frames } = window;
+  const before = frames.at(-1);
+  const pressedMs = performance.now();
+  window.dispatchEvent(new KeyboardEvent('keydown', { key }));
+  const look = () => {
+    const moved = frames.find(({ atMs, x, y }) => atMs > before.atMs && Math.hypot(x - before.x, y - before.y) > 1);
+    if (!moved && performance.now() - pressedMs < 1000) {
+      requestAnimationFrame(look);
+      return;
+    }
+    window.dispatchEvent(new KeyboardEvent('keyup', { key }));
+    resolve(moved && {
+      afterMs: performance.now() - pressedMs, act: moved.act, serverMoved: Math.hypot(moved.server.x - before.server.x, moved.server.y - before.server.y),
+    });
+  };
+  requestAnimationFrame(look);
+}), key);
+
+test('AC1.1 of the prediction: with a round trip of 150 ms the hero walks and rolls within 50 ms of the press', async ({ newPlayerPage }) => {
+  const alice = await newPlayerPage();
+  const setDelay = await delayMessages(alice);
+  await createGame(alice, 'Alice');
+  await expectPlayers(alice, ['Alice']);
+  await aimBy(alice, 'Alice', 100, 0);
+  setDelay(ONE_WAY_MS);
+  await noteFrames(alice, 'Alice');
+  for (const [key, act] of [['s', ''], [' ', 'roll']]) {
+    const tries = [];
+    // A busy machine draws too few frames
+    const isAtOnce = (move) => move?.afterMs <= 50;
+    while (!tries.some(isAtOnce) && tries.length < 5) {
+      await untilStanding(alice);
+      tries.push(await firstMove(alice, key));
+    }
+    const best = tries.find(isAtOnce);
+    expect(best, JSON.stringify(tries)).toBeDefined();
+    expect(best.act).toBe(act);
+    // The answer has not come yet
+    expect(best.serverMoved).toBe(0);
+  }
+});
+
+test('AC1.2 of the prediction: on a walk of 10 s with that delay the hero never jumps, and ends where the server has it', async ({ newPlayerPage }) => {
+  test.setTimeout(60_000);
+  const alice = await newPlayerPage();
+  const setDelay = await delayMessages(alice);
+  await createGame(alice, 'Alice');
+  await expectPlayers(alice, ['Alice']);
+  await aimBy(alice, 'Alice', 100, 0);
+  setDelay(ONE_WAY_MS);
+  await noteFrames(alice, 'Alice');
+  await untilStanding(alice);
+  // In the camp, whose walls she runs into. Each is what she holds from a time on, and what she does then
+  await alice.evaluate(() => new Promise((resolve) => {
+    const { canvas } = window.gameInstance;
+    const plan = [
+      [0, 'd'], [400, 'ds'], [900, 's', 'roll'], [1700, 'sa'], [2100, 'a', 'strike'], [2350, 'w', 'strike'], [3000, 'wa'],
+      [3900, 'a', 'roll'], [4100, 'w'], [4900, 'wd', 'strike'], [5500, 'd'], [6000, 's'], [6200, 'sd', 'roll'], [6900, 'sd', 'roll'],
+      [7600, 'a'], [8000, 'w', 'strike'], [8150, 'w', 'roll'], [9000, 'wa'], [9600, 'd'], [10_000, ''],
+    ];
+    const held = new Set();
+    for (const [atMs, keys, action] of plan) {
+      setTimeout(() => {
+        for (const key of 'wasd') {
+          if (keys.includes(key) === held.has(key)) continue;
+          window.dispatchEvent(new KeyboardEvent(held.has(key) ? 'keyup' : 'keydown', { key }));
+          if (!held.delete(key)) held.add(key);
+        }
+        if (action === 'roll') window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+        if (action === 'strike') {
+          const { clientX, clientY } = window.gameInstance.mousePosition;
+          canvas.dispatchEvent(new MouseEvent('mousedown', { button: 0, clientX, clientY, bubbles: true }));
+        }
+      }, atMs);
+    }
+    setTimeout(resolve, 11_000);
+  }));
+  const frames = await alice.evaluate(() => window.frames);
+
+  const speedOf = ({ dx, dy }) => Math.hypot(dx, dy);
+  const jumps = frames.slice(1).map((frame, i) => {
+    const last = frames[i];
+    // A roll or a walk can have begun and ended between the two
+    const ownPx = Math.max(speedOf(last), speedOf(frame)) * (frame.atMs - last.atMs) / 1000;
+    return { jumpPx: Math.hypot(frame.x - last.x, frame.y - last.y) - ownPx, last, frame };
+  }).sort((a, b) => b.jumpPx - a.jumpPx);
+  expect(jumps[0].jumpPx, JSON.stringify(jumps.slice(0, 3))).toBeLessThanOrEqual(12);
+  const end = frames.at(-1);
+  expect(Math.hypot(end.x - end.server.x, end.y - end.server.y)).toBeLessThan(0.5);
+
+  // She did all that, and was ahead of the server
+  expect(frames.length).toBeGreaterThan(100);
+  expect(new Set(frames.map(({ act }) => act))).toEqual(new Set(['', 'roll', 'recover']));
+  expect(new Set(frames.map(({ sw }) => sw))).toEqual(new Set(['', 'windup', 'recovery']));
+  // Walls stopped her: for some frames she held a key and did not walk that way
+  const isBlocked = ({ act, sw, held, dx, dy }) => !act && !sw && held?.length > 0
+    && ((dx === 0 && held.includes('A') !== held.includes('D')) || (dy === 0 && held.includes('W') !== held.includes('S')));
+  expect(frames.filter((frame, i) => isBlocked(frame) && frames[i - 1]?.held.join() === frame.held.join()).length).toBeGreaterThan(5);
+  const aheadPx = Math.max(...frames.map(({ x, y, server }) => Math.hypot(x - server.x, y - server.y)));
+  expect(aheadPx).toBeGreaterThan(20);
+});
+
+// Lets the page walk away from the next blow of the skeleton just in time, by what it draws. Returns how far apart the
+// page drew the two as the blow fell there, how far apart they were on the server then, and what the blow took
+const stepAway = (page, name) => page.evaluate(([id, name]) => new Promise((resolve, reject) => {
+  const { gameStateManager } = window.gameInstance;
+  const objectOf = (find) => Object.values(gameStateManager.gameObjects).find(({ serverState }) => find(serverState));
+  const hero = () => objectOf(state => state.objectType === 'hero' && state.name === name);
+  const enemy = () => objectOf(state => state.id === id);
+  const apart = () => {
+    const { x, y } = enemy().serverState;
+    const { predictedX, predictedY } = hero().interpPosition(performance.now());
+    return [predictedX - x, predictedY - y];
+  };
+  const deadline = setTimeout(() => reject(new Error(`no blow falls: ${JSON.stringify([enemy()?.serverState, hero()?.serverState])}`)), 15_000);
+  const { handleActorHit, handleGameStateUpdate } = gameStateManager;
+  let [lost, last, walking] = [0, null, null];
+  gameStateManager.handleActorHit = (data) => {
+    if (data.objectID === hero().serverState.id && data.attackerID === id) lost += data.damage;
+    handleActorHit.call(gameStateManager, data);
+  };
+  gameStateManager.handleGameStateUpdate = (payload) => {
+    handleGameStateUpdate.call(gameStateManager, payload);
+    const swing = enemy()?.serverState.sw;
+    if (swing === 'windup' && last === '') {
+      const [offX, offY] = apart();
+      const distance = Math.hypot(offX, offY);
+      // To 60 px at 170 px/s, and a moment more. It falls 450 ms after the wind-up began
+      const neededMs = Math.max(0, 60 - distance) / 170 * 1000 + 40;
+      if (neededMs < 400) {
+        lost = 0;
+        walking = [...(Math.abs(offX) > distance / 3 ? [offX < 0 ? 'a' : 'd'] : []), ...(Math.abs(offY) > distance / 3 ? [offY < 0 ? 'w' : 's'] : [])];
+        setTimeout(() => walking.forEach(key => window.dispatchEvent(new KeyboardEvent('keydown', { key }))), 450 - neededMs);
+      }
+    }
+    if (swing === 'recovery' && last === 'windup' && walking) {
+      const { x, y } = hero().serverState;
+      const at = { drawnPx: Math.hypot(...apart()), serverPx: Math.hypot(x - enemy().serverState.x, y - enemy().serverState.y) };
+      // The server settles it after at most 200 ms
+      setTimeout(() => {
+        walking.forEach(key => window.dispatchEvent(new KeyboardEvent('keyup', { key })));
+        clearTimeout(deadline);
+        Object.assign(gameStateManager, { handleActorHit, handleGameStateUpdate });
+        resolve({ ...at, lost });
+      }, 400);
+    }
+    last = swing;
+  };
+}), [SKELETON, name]);
+
+test('AC2.1: with a round trip of 150 ms a hero that walks out of the reach of a blow on the page is not hurt', async ({ newPlayerPage }) => {
+  test.setTimeout(90_000);
+  const alice = await newPlayerPage();
+  const setDelay = await delayMessages(alice);
+  await createGame(alice, 'Alice');
+  await expectPlayers(alice, ['Alice']);
+  await goOutside(alice, 'Alice');
+  setDelay(ONE_WAY_MS);
+  // The club reaches 28 px from edge to edge, of 14 px to each side
+  const REACH_PX = 56;
+  const tries = [];
+  // On the page she was out of the reach, and on the server the blow touched her, or it would show nothing
+  const isInTime = ({ drawnPx, serverPx }) => drawnPx > REACH_PX + 2 && serverPx <= REACH_PX;
+  while (!tries.some(isInTime) && tries.length < 5) {
+    // An input that says how slow the connection is
+    await aimAtEnemy(alice, SKELETON);
+    tries.push(await stepAway(alice, 'Alice'));
+  }
+  const best = tries.find(isInTime);
+  expect(best, JSON.stringify(tries)).toBeDefined();
+  expect(best.lost, JSON.stringify(tries)).toBe(0);
+});
+
 test('AC1.11: beside the server, the health of a hero falls at most 80 ms after the blow', async ({ newPlayerPage }) => {
   test.setTimeout(90_000);
   const alice = await newPlayerPage();

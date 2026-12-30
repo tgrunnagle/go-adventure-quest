@@ -137,6 +137,8 @@ func (r *toyRules) ReleaseInput(playerID string) *game_objects.GameEvent {
 	return r.walk(playerID, 0)
 }
 
+func (r *toyRules) Moves() any { return nil }
+
 // AfterTick finds the walkers that stand on the slime. A touch is a death, which throws the walker back to
 // its start.
 func (r *toyRules) AfterTick([]game_objects.GameObject) engine.TickResult {
