@@ -20,7 +20,8 @@ async function delayMessages(page) {
 
 // Lets the page meet the next blow of the skeleton with a guard or a roll in the last moment, by the state that it
 // holds. It does that by itself, since a call to it takes too long. Returns how long before the blow fell on the
-// page it pressed, where the two stood then, and what became of the hero once the blow was settled
+// page it pressed, where the two stood then, and what the blow did to the hero once it was settled. Another skeleton
+// can come and hit the hero too, which does not count
 const defendLate = (page, name, defence) => page.evaluate(([id, name, defence, pressAfterMs]) => new Promise((resolve, reject) => {
   const { canvas, gameStateManager } = window.gameInstance;
   const states = () => Object.values(gameStateManager.gameObjects).map(({ serverState }) => serverState);
@@ -31,13 +32,17 @@ const defendLate = (page, name, defence) => page.evaluate(([id, name, defence, p
     canvas.dispatchEvent(new MouseEvent(type, { button: 2, clientX, clientY, bubbles: true }));
   };
   const deadline = setTimeout(() => reject(new Error(`no blow falls: the skeleton is in ${JSON.stringify(enemy())}`)), 10_000);
-  const { handleActorDefended } = gameStateManager;
+  const { handleActorDefended, handleActorHit } = gameStateManager;
   const hows = [];
+  let lost = 0;
+  gameStateManager.handleActorHit = (data) => {
+    if (data.objectID === hero().id && data.attackerID === id) lost += data.damage;
+    handleActorHit.call(gameStateManager, data);
+  };
   gameStateManager.handleActorDefended = (data) => {
-    if (data.objectID === hero().id) hows.push(data.how);
+    if (data.objectID === hero().id && data.attackerID === id) hows.push(data.how);
     handleActorDefended.call(gameStateManager, data);
   };
-  const { h } = hero();
   let [last, pressedMs] = [null, null];
   // Each update, as soon as the page has it
   const { handleGameStateUpdate } = gameStateManager;
@@ -45,6 +50,8 @@ const defendLate = (page, name, defence) => page.evaluate(([id, name, defence, p
     handleGameStateUpdate.call(gameStateManager, payload);
     const swing = enemy()?.sw;
     if (swing === 'windup' && last === '') {
+      lost = 0;
+      hows.length = 0;
       setTimeout(() => {
         pressedMs = performance.now();
         if (defence === 'guard') mouse('mousedown');
@@ -58,8 +65,8 @@ const defendLate = (page, name, defence) => page.evaluate(([id, name, defence, p
       setTimeout(() => {
         if (defence === 'guard') mouse('mouseup');
         clearTimeout(deadline);
-        Object.assign(gameStateManager, { handleActorDefended, handleGameStateUpdate });
-        resolve({ ...at, movedPx: Math.abs(hero().x - x), hows, lost: h - hero().h });
+        Object.assign(gameStateManager, { handleActorDefended, handleActorHit, handleGameStateUpdate });
+        resolve({ ...at, movedPx: Math.abs(hero().x - x), hows, lost });
       }, 400);
     }
     last = swing;
@@ -110,15 +117,18 @@ test('AC1.11: beside the server, the health of a hero falls at most 80 ms after 
   const delays = () => {
     const found = [];
     let [swing, health, fellAtMs] = ['', null, null];
-    for (const { objectStates, simTimeMs } of [...updates].sort((a, b) => a.seq - b.seq)) {
+    for (const { objectStates, events, simTimeMs } of [...updates].sort((a, b) => a.seq - b.seq)) {
       const [enemy, hero] = [objectStates?.[SKELETON], objectStates?.[id]];
       if (enemy) {
         if (enemy.sw === 'recovery' && swing === 'windup') fellAtMs = simTimeMs;
         swing = enemy.sw;
       }
       if (hero) {
-        if (hero.h < health && fellAtMs !== null) {
-          found.push(simTimeMs - fellAtMs);
+        // Not by the blow of another one
+        const isBySkeleton = events?.some(({ type, data }) => type === 'actor_hit' && data.objectID === id && data.attackerID === SKELETON);
+        if (hero.h < health && isBySkeleton && fellAtMs !== null) {
+          // One update with both says nothing about the time between them, and without a hold all would be so
+          if (simTimeMs > fellAtMs) found.push(simTimeMs - fellAtMs);
           fellAtMs = null;
         }
         health = hero.h;
@@ -140,6 +150,4 @@ test('AC1.11: beside the server, the health of a hero falls at most 80 ms after 
   }
   expect(delays().length).toBeGreaterThanOrEqual(4);
   expect(Math.min(...delays()), JSON.stringify(delays())).toBeLessThanOrEqual(80);
-  // There is a hold, since the page says when its player did something
-  expect(Math.min(...delays()), JSON.stringify(delays())).toBeGreaterThan(0);
 });

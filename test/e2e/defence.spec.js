@@ -74,29 +74,36 @@ test('AC1.4: a player strikes until its stamina is gone, and sees the bar fall, 
 });
 
 // Notes in the page, each frame from now on, each blow of the enemy: whether the hero was in a roll as it fell,
-// its health before it and once it is settled, and its place. window.windupStartMs is when the wind-up that
+// the health that this blow cost it, by the time it is settled, and its place. Another enemy can hit it meanwhile. window.windupStartMs is when the wind-up that
 // runs began, or null, and window.isBlowHeld whether a blow is not settled yet
 async function noteBlows(page, id, name) {
   await page.evaluate(([id, name]) => {
     window.notedBlows = [];
     window.windupStartMs = null;
     window.isBlowHeld = false;
-    let [last, before, fallen] = ['', null, null];
+    let [last, lost, fallen] = ['', 0, null];
+    const { gameStateManager } = window.gameInstance;
+    const { handleActorHit } = gameStateManager;
+    gameStateManager.handleActorHit = (data) => {
+      if (data.attackerID === id && gameStateManager.gameObjects[data.objectID]?.serverState.name === name) lost += data.damage;
+      handleActorHit.call(gameStateManager, data);
+    };
     const look = () => {
       const states = Object.values(window.gameInstance.gameStateManager.gameObjects).map(({ serverState }) => serverState);
       const swing = states.find(state => state.id === id)?.sw ?? '';
       const hero = states.find(state => state.name === name);
       if (swing === 'recovery' && last === 'windup') {
-        fallen = { act: hero.act, before, x: hero.x, y: hero.y, atMs: performance.now() };
+        fallen = { act: hero.act, x: hero.x, y: hero.y, atMs: performance.now() };
       }
       // The server holds a blow for at most 200 ms
       if (fallen && performance.now() - fallen.atMs > 300) {
-        window.notedBlows.push({ ...fallen, h: hero.h });
+        window.notedBlows.push({ ...fallen, lost });
         fallen = null;
       }
       window.isBlowHeld = fallen !== null;
+      if (swing === 'windup' && last !== 'windup') lost = 0;
       if (swing !== last) window.windupStartMs = swing === 'windup' ? performance.now() : null;
-      [last, before] = [swing, hero.h];
+      last = swing;
       requestAnimationFrame(look);
     };
     look();
@@ -115,7 +122,7 @@ test('AC2.1: with its back to a wall, a hero that rolls under the club takes no 
   await expect.poll(async () => (await blows()).length, { timeout: 15_000 }).toBeGreaterThan(0);
   const [first] = await blows();
   expect(first.act).toBe('');
-  expect(first.before - first.h).toBe(20);
+  expect(first.lost).toBe(20);
 
   // She rolls while the club is up, against the wall, so she stays within its reach. A page that is slow presses
   // too late or too early, which costs her health: she has enough for three attempts
@@ -124,18 +131,17 @@ test('AC2.1: with its back to a wall, a hero that rolls under the club takes no 
     // Not in a wind-up that runs already, which may be almost over
     await alice.waitForFunction(() => window.windupStartMs === null && !window.isBlowHeld, null, { timeout: 15_000 });
     const seen = (await blows()).length;
-    const { h } = await heroOf(alice, 'Alice');
     await alice.waitForFunction(() => window.windupStartMs !== null && performance.now() - window.windupStartMs > 200,
       null, { timeout: 15_000 });
     await alice.keyboard.press('Space');
     await expect.poll(async () => (await blows()).length).toBeGreaterThan(seen);
     const blow = (await blows())[seen];
-    if (blow.act === 'roll' && blow.h === h) evaded = blow;
+    if (blow.act === 'roll' && blow.lost === 0) evaded = blow;
   }
   expect(evaded, JSON.stringify(await blows())).toBeDefined();
   expect(Math.hypot(evaded.x - first.x, evaded.y - first.y)).toBeLessThan(12);
-  // Bob saw the same: the blow fell, she rolled, and her health stayed
-  await expect.poll(async () => (await bobsBlows()).some(({ act, h }) => act === 'roll' && h === evaded.h)).toBe(true);
+  // Bob saw the same: the blow fell, she rolled, and it cost her nothing
+  await expect.poll(async () => (await bobsBlows()).some(({ act, lost }) => act === 'roll' && lost === 0)).toBe(true);
 });
 
 test('AC2.1: in open ground a roll moves the hero, on the page of the other player too', async ({ newPlayerPage }) => {
