@@ -43,7 +43,7 @@ master is. In a world that wakes, all enemies are at home, and a hero starts at 
 
 ## Saving
 
-After each tick, input, join, leave and role switch the room asks its rules whether what is saved has changed
+After each tick, input, join and leave the room asks its rules whether what is saved has changed
 (`Changed()`), and if so takes a new document in the same hold of `simLock` (`saveChangesLocked()`). A rename does it
 too. The document gets the next **revision** of the world, a number that only grows, and goes to the
 `worldSaver`, without waiting.

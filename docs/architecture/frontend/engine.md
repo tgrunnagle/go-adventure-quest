@@ -34,7 +34,7 @@ starts loading the sprite sheets (`sprites.load()`).
   open
 - `playerInfo`, `roomInfo` - Player and room of the open game, with the credentials for `RejoinGame`
 - `gameMaster` - The room's game master as `{id, name, isYou}`, or null
-- `isSpectator` - Whether this person spectates: the newest full update holds no player of its own.
+- `isSpectator` - Whether this person watches a training room: the newest full update holds no player of its own.
   Null before the first one
 - `settings` - The room's settings from the newest full update, null without any (a training room)
 - `inventory`, `inventoryOpen` - What the player's hero has to fight with, and whether its
@@ -51,7 +51,6 @@ starts loading the sprite sheets (`sprites.load()`).
 | `animate()` | requestAnimationFrame render loop |
 | `exitGame()` | Ends the game at once with `cleanupGame()`, and sends `ExitGame` (`leaveOn()`). Its promise settles once the server has answered, after 2 s at the latest |
 | `leavePlayer()` | The same for a player that joined, but whose game was never opened |
-| `switchRole()` | Sends `SetSpectator` for the other role (the Spectate and Play button) |
 | `rejoinGame()` | Sends `RejoinGame`, each time the connection opens |
 
 **Input handling**:
@@ -151,7 +150,6 @@ Manages game object instances, processes server updates, and renders to canvas.
 
 **Key properties**:
 - `gameObjects` - Plain object of objectId -> GameObject instance
-- `spectators` - Spectator names of the newest `Spectators` list, by its `seq` (`spectatorsSeq`)
 - `trainingInfo`, `roomState` - Training mode overlay data: the room's training info, and the state of
   its rules with the kills
 - `settings` - The room's settings from the newest full update (see
@@ -193,7 +191,6 @@ Manages game object instances, processes server updates, and renders to canvas.
 | `updateAim()` | Points the current player at the pointer or along the controller's angle, each frame |
 | `pointAlongAim()` | The point at a distance from the player along its aim |
 | `getAimState()` | Current player's aim, the server's aim for it, and whether it is alive |
-| `drawSpectators()` | Renders spectator list (top-left) |
 | `drawTrainingInfo()` | Renders training mode overlay (top-right) and returns where it ends, so that the kill feed starts below it |
 | `isReticleShown()` | Whether there is a pointer position and a current player to aim |
 | `drawReticle()` | Draws the reticle at the pointer, or a plain ring until `quest.png` loads (`drawPlainReticle()`) |
@@ -306,7 +303,6 @@ Game timing and rendering constants:
 - Actors: walk frames, swing, bow draw, health bars, names, rolls, guard, stagger (`ACTOR_*`, `HERO_*`, `ENEMY_*`), and the HUD with its bars
 - Items: `PICKUP_PX = 40`, mirroring the server's `PickupPx`, the look of an item and its text (`ITEM_*`),
   and `WEAPON_WANTED_MS`
-- Spectator text settings (`SPECTATOR_TEXT_*`)
 - Training overlay settings (`TRAINING_TEXT_*`)
 - Overlay margin and name length (`OVERLAY_MARGIN_PX`, `OVERLAY_NAME_LENGTH`)
 - Kill feed settings (`KILL_FEED_*`)

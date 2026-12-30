@@ -104,6 +104,5 @@ effects](effects.md#kill-effects-killeffectsjs)).
    pick up
 3. Render the animations
 4. Draw the player's HUD - bottom-left
-5. Draw spectator list - top-left
-6. Draw training info overlay, then the kill feed below it - top-right
-7. Draw the reticle at the pointer, over everything else
+5. Draw training info overlay, then the kill feed below it - top-right
+6. Draw the reticle at the pointer, over everything else

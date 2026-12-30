@@ -33,7 +33,7 @@ They meet in four interfaces in [ruleset.go](../../../backend/pkg/engine/ruleset
 
 | Method | When |
 |---|---|
-| `NewPlayer()`, `PlayerLeft()` | A join and a leave, and both directions of a [role switch](rooms.md#role-switch). Outside of training rooms, the rules keep what a player had at its leave for its [username](rooms.md#usernames), which `Join.Username` carries: the engine knows nothing of it |
+| `NewPlayer()`, `PlayerLeft()` | A join and a leave. Outside of training rooms, the rules keep what a player had at its leave for its [username](rooms.md#usernames), which `Join.Username` carries: the engine knows nothing of it |
 | `ParseAction()` | An input arrives: a WebSocket message, a [bot action](bot-api.md#bot-action-api) or an action of a [training step](training-step.md#training-step-api). It checks the action and returns its event |
 | `ReleaseInput()` | A player's connection is gone: the event that lets go of its keys and its guard |
 | `Controls()` | A training step or an [enemy controller](enemy-control.md) names an object, and once for the objects of a new room |
@@ -45,7 +45,7 @@ They meet in four interfaces in [ruleset.go](../../../backend/pkg/engine/ruleset
 | `Stats()` | A step result or `/api/rooms/{id}/stats` is built. It goes out as `playerStats` |
 | `ViewArea()` | An update is built: which part of the map a player gets updates of (see [views](websocket.md#websocket-protocol)) |
 | `EpisodeOver()` | An update of a training room is built |
-| `Changed()` | After each tick, input, join, leave and role switch in the room of a world: whether what is saved has changed |
+| `Changed()` | After each tick, input, join and leave in the room of a world: whether what is saved has changed |
 | `Save()` | It has, or the world is made, renamed or about to sleep. It returns all of the state that is saved, which only the rules can read |
 | `Load()` | A world wakes, in a new room without players. With an error, such as for an item that the game no longer has, the world stays asleep |
 

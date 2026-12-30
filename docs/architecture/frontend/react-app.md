@@ -22,7 +22,7 @@ Simple two-route setup using `BrowserRouter` and `Routes` in `App`:
 
 Game lobby with the [list of worlds](#the-list-of-worlds) and below it the create/join forms.
 
-**State**: activeOption, roomName, roomCode, playerName, roomPassword, isSpectator, error,
+**State**: activeOption, roomName, roomCode, playerName, roomPassword, error,
 isLoading, maps, selectedMap, mapsStatus (loading, failed or ready), mapLoads
 
 **Key functions:**
@@ -50,7 +50,6 @@ is waiting. Each failed try logs one "Error loading maps:" line to the console.
 | World Name | World Code |
 | Player Name | World Password |
 | Map Selection | Player Name |
-| | Join as Spectator checkbox |
 
 The name fields, World Name included, take at most 64 characters, the server's limit. The create form
 preselects the first map of the server.
@@ -69,8 +68,8 @@ Container component that extracts URL parameters and renders GameWrapper.
 - `roomId`, `playerId`, `playerToken` - Session identifiers (required)
 - `canvasSizeX`, `canvasSizeY` - Canvas dimensions (required)
 - `roomCode`, `isSpectator` - Optional. The code is for [the way back](#the-way-back).
-  `isSpectator` is the role shown until the first full update. The page changes it in the address with each switch
-  of the role, so that it is right after a reload
+  `isSpectator` is in the address of a page that [watches a training
+  room](protocol.md#session-state-via-url), and counts until the first full update
 - Training mode: `trainingMode`, `tickMultiplier`, `maxGameDurationSec`, `maxKills`
 
 Redirects to `/` with `navigate('/')` if required parameters missing.
@@ -81,10 +80,10 @@ name of the rejoin. Below it the page shows "Player Name", "World Code" and "Pas
 set, from `onGameInfoChange`, so from the `RejoinGameResponse`.
 
 Above the game the page shows "Game master: <name>" for the room's [game
-master](../backend/game-master.md#game-master), the player or spectator who may manage its bots,
+master](../backend/game-master.md#game-master), the player who may manage its bots,
 and "Game master: you" to the game master itself. With none it shows nothing. `GameModule` takes it
-from the newest full update (`gameMasterId` and `gameMasterName`: a spectator has no player state to
-take the name from) and passes each change to the page through `onGameMasterChange`, as it passes
+from the newest full update (`gameMasterId` and `gameMasterName`: the page has no state of a player who is
+far away to take the name from) and passes each change to the page through `onGameMasterChange`, as it passes
 the room's name through `onGameInfoChange`. An update that is not full, or a full one older than the
 last applied, leaves it as it is.
 
@@ -106,16 +105,14 @@ Below that row the page renders [BotsPanel](#botspanel-componentsbotspaneljs), t
 which shows itself only in a game with [bot players](../backend/bot-api.md#bot-players). The quest has
 none for now.
 
-**Role.** The page takes whether this person plays or spectates from `onSpectatorChange`, and from
-the URL until the first full update. The rest of the page below follows it at once when the person
-[switches](../backend/rooms.md#role-switch).
+**Role.** The page takes whether this person plays or is a [spectator](../backend/rooms.md#spectators) of a
+training room from `onSpectatorChange`, and from the URL until the first full update.
 
 Below the game a player sees how to connect an Xbox controller, since the browser reports none
 before a button on it is pressed, and the controls of all devices
 ([components/GameControls.js](../../../frontend/src/components/GameControls.js)) in a `<details>` that starts
-collapsed. A spectator sees neither, but "You are spectating", that Play makes it a player (not in a
-training room), how to mute with M, and in a training
-room "Training Mode - Nx Speed", "Max Duration" and "Max Kills" from the training URL parameters.
+collapsed. A spectator sees neither, but "You are spectating", how to mute with M, and
+"Training Mode - Nx Speed", "Max Duration" and "Max Kills" from the training URL parameters.
 
 ### BotsPanel ([components/BotsPanel.js](../../../frontend/src/components/BotsPanel.js))
 
@@ -151,14 +148,11 @@ Design](overview.md#hybrid-design)).
 
 Bridge between React and game engine.
 
-**Props**: roomId, playerId, playerToken, isSpectator, canSwitchRole, canvasSizeX, canvasSizeY,
+**Props**: roomId, playerId, playerToken, canvasSizeX, canvasSizeY,
 setPlayerName, setRoomName, setRoomCode, setRoomPassword, setGameMaster, setIsSpectator,
 setSettings, onGone, wayBack, onExitGame
 
-**Buttons** below the canvas: Mute, "Inventory (I)" for a hero, "Spectate" for a player or
-"Play" for a spectator, and Exit Game. That of the role calls `switchRole()` of the game and gives up the focus, so that Space rolls and
-does not press it again. It is there only with `canSwitchRole`: once the room's settings are known,
-so never in a training room, which has none.
+**Buttons** below the canvas: Mute, "Inventory (I)" for a hero, and Exit Game.
 
 **Initialization** (the `useEffect` that calls `initGame()`):
 - Creates canvas ref
@@ -221,7 +215,7 @@ When the server refuses a rejoin with "Room not found" (it has started anew, or 
 took the place of its [name](../backend/rooms.md#usernames)),
 the page joins the world again by itself: `useWayBack()` in [useWayBack.js](../../../frontend/src/useWayBack.js).
 
-- **It joins** with the password and the player's name from the list of worlds, and the role that the page had.
+- **It joins** with the password and the player's name from the list of worlds.
 - **Only for a player of this browser:** the `playerId` of the address must be in the `players` of its world.
   Otherwise a link that somebody wrote could join a kept world. Such a page, and one whose world is not in the list or
   is a training room, shows the reason.
@@ -249,4 +243,4 @@ dead.
 
 It is a `<dialog>` that is open but not modal, so the player walks and fights on beside it. A click in it is
 no attack (see `handleCanvasMouseDown()` in [GameModule](engine.md#gamemodule-gamemodulejs)). A clicked
-button gives up the focus, or Space would press it again. The window closes when the player spectates.
+button gives up the focus, or Space would press it again. The window closes when the page has no hero any more.
