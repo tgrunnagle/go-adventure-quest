@@ -1,7 +1,7 @@
 """Integration test for two CLI training runs going side by side.
 
-The server must run with TRAINING_STEP_API_ENABLED=true (`task compose`
-sets it). Criteria are those of issue #307.
+The server must run with TRAINING_STEP_API_ENABLED=true (`task compose
+LOGIN=false` sets it). Criteria are those of issue #307.
 """
 
 import json

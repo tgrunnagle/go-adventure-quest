@@ -22,7 +22,7 @@ Prefer using `task` commands for linting, typechecking, and testing (see `Taskfi
 - `task bot2:test:unit` - Run unit tests only (excluding slow), on up to 8 processes (`WORKERS=n` to change, 0 for one process)
 - `task bot2:test:unit:cover` - Run unit tests (excluding slow) with coverage; writes a per-package table to `bot2/coverage.md`
 - `task bot2:test:unit:slow` - Run only the slow unit tests (SB3 learning tests; run daily in CI, not on PRs)
-- `task bot2:test:integration` - Run all integration tests, slow ones included (requires server)
+- `task bot2:test:integration` - Run all integration tests, slow ones included (requires a server without login: `task compose LOGIN=false`)
 - `task bot2:test:integration:fast` - Run integration tests (excluding slow; requires server), on up to 4 processes (`WORKERS=n`); what CI runs on PRs
 - `task bot2:test:integration:slow` - Run only the slow integration tests (requires server; run daily in CI)
 - `task bot2:test:all` - Run all tests including slow

@@ -12,13 +12,13 @@ services:
     environment:
       # Players sign in with the provider that OIDC_ISSUER_URL names, as `task compose` sets it, unless
       # LOGIN_DISABLED is "true". With neither the server does not start.
-      LOGIN_DISABLED: ${LOGIN_DISABLED:-true}
+      LOGIN_DISABLED: ${LOGIN_DISABLED:-false}
       OIDC_ISSUER_URL: ${OIDC_ISSUER_URL:-}
       OIDC_AUDIENCE: ${OIDC_AUDIENCE:-}
       OIDC_KEYS_URL: ${OIDC_KEYS_URL:-}
       # Stepped rooms and POST /api/training/step, for local training and the
       # integration tests, only without login. Never set this on a publicly routed backend.
-      TRAINING_STEP_API_ENABLED: ${LOGIN_DISABLED:-true}
+      TRAINING_STEP_API_ENABLED: ${LOGIN_DISABLED:-false}
       # Without a running bot-service, adding a bot gets 503. It is not under
       # depends_on, so that `docker compose up game-server` starts only this service and its database.
       BOT_SERVICE_URL: http://bot-service:8080

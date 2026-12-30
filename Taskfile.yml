@@ -54,12 +54,13 @@ tasks:
   #
   # Parameters: DEPLOY_NAME=... names the deployment (default: adventure-quest-<dir>-<hash>),
   # FIXED=true uses the shared adventure-quest-fixed project on COMPOSE_FIXED_*_PORT, and
-  # BACKEND_PORT=/FRONTEND_PORT=/KEYCLOAK_PORT= pin host ports. LOGIN=true requires login, with a Keycloak.
+  # BACKEND_PORT=/FRONTEND_PORT=/KEYCLOAK_PORT= pin host ports. LOGIN=false deploys
+  # without login and Keycloak, under a default name that ends in -nologin.
   #
   compose:
     desc: >-
-      Deploy backend, frontend and Bot Service with docker compose. LOGIN=true requires login, and deploys
-      Keycloak too. Default is a parallel-safe
+      Deploy backend, frontend, Bot Service and Keycloak, where players sign in, with docker compose.
+      LOGIN=false deploys without login and Keycloak, but with the training step API. Default is a parallel-safe
       deployment named after this checkout on free ports (DEPLOY_NAME=... to rename,
       BACKEND_PORT=/FRONTEND_PORT=/KEYCLOAK_PORT= to pin ports). FIXED=true deploys on {{.COMPOSE_FIXED_BACKEND_PORT}}/{{.COMPOSE_FIXED_FRONTEND_PORT}}/{{.COMPOSE_FIXED_KEYCLOAK_PORT}}.
       Replaces a deployment of the same name made from this checkout, and keeps its worlds, its accounts
@@ -71,8 +72,8 @@ tasks:
       BACKEND_PORT: '{{.BACKEND_PORT | default (eq .FIXED "true" | ternary .COMPOSE_FIXED_BACKEND_PORT "0")}}'
       FRONTEND_PORT: '{{.FRONTEND_PORT | default (eq .FIXED "true" | ternary .COMPOSE_FIXED_FRONTEND_PORT "0")}}'
       KEYCLOAK_PORT: '{{.KEYCLOAK_PORT | default (eq .FIXED "true" | ternary .COMPOSE_FIXED_KEYCLOAK_PORT "0")}}'
-      LOGIN: '{{.LOGIN | default "false"}}'
-      PROJECT: '{{if eq .FIXED "true"}}{{.COMPOSE_FIXED_PROJECT}}{{else if .DEPLOY_NAME}}adventure-quest-{{regexReplaceAll .DEPLOY_NAME_INVALID (lower .DEPLOY_NAME) "-"}}{{else}}{{.DEFAULT_DEPLOY_NAME}}{{end}}'
+      LOGIN: '{{.LOGIN | default "true"}}'
+      PROJECT: '{{if eq .FIXED "true"}}{{.COMPOSE_FIXED_PROJECT}}{{else if .DEPLOY_NAME}}adventure-quest-{{regexReplaceAll .DEPLOY_NAME_INVALID (lower .DEPLOY_NAME) "-"}}{{else}}{{.DEFAULT_DEPLOY_NAME}}{{if eq .LOGIN "false"}}-nologin{{end}}{{end}}'
     silent: true
     cmds:
       # Refuse to replace a deployment another checkout made.

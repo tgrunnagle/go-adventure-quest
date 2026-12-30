@@ -26,7 +26,7 @@ task be:build
 task be:run
 ```
 
-The server starts on port 4000 with:
+The server starts on port 4000, without login, with:
 - WebSocket endpoint: `ws://localhost:4000/ws`
 - HTTP API: `http://localhost:4000/api/`
 
@@ -80,7 +80,11 @@ task be:vet         # Static analysis with go vet
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `TRAINING_STEP_API_ENABLED` | unset (off) | Set to `true` to allow stepped rooms (`stepped: true` on `/api/createGame`) and register `POST /api/training/step`. It also allows training rooms with a `tickMultiplier` above 1, and turns off the limit of 50 rooms. The limits of 256 stepped rooms and of 16 players and spectators in a room always apply. `createGame` is unauthenticated, so with the flag on anyone who can reach the port can create any number of rooms and step them; never set it on a publicly routed backend. See [docs/architecture/backend/training-step.md](../docs/architecture/backend/training-step.md#training-step-api). |
+| `OIDC_ISSUER_URL` | unset | The OpenID Connect provider where players sign in, as its tokens name it. The server does not start without this and `OIDC_AUDIENCE`, unless `LOGIN_DISABLED` is `true`. See [docs/architecture/backend/login.md](../docs/architecture/backend/login.md#settings). |
+| `OIDC_AUDIENCE` | unset | What the audience of an access token must be |
+| `OIDC_KEYS_URL` | from the provider's discovery document | Where the provider's keys are, if the server reaches them at another address than the issuer's |
+| `LOGIN_DISABLED` | unset (login on) | `true` lets everybody play under any name. Not together with the settings above |
+| `TRAINING_STEP_API_ENABLED` | unset (off) | Only with `LOGIN_DISABLED=true`. Set to `true` to allow stepped rooms (`stepped: true` on `/api/createGame`) and register `POST /api/training/step`. It also allows training rooms with a `tickMultiplier` above 1, and turns off the limit of 50 rooms. The limits of 256 stepped rooms and of 16 players and spectators in a room always apply. `createGame` is unauthenticated, so with the flag on anyone who can reach the port can create any number of rooms and step them; never set it on a publicly routed backend. See [docs/architecture/backend/training-step.md](../docs/architecture/backend/training-step.md#training-step-api). |
 | `DATABASE_URL` | unset (off) | URL of a Postgres database, such as `postgres://user@host:5432/name`, in which the server keeps its worlds. Without it a game ends with its room. The server makes the tables. It does not start if the database is not there within 30 s, was used by a newer version of the server, or `BACKEND_PEERS_HOST` is set too. The server that started last has the database, and one that had it before stops. See [docs/architecture/backend/worlds.md](../docs/architecture/backend/worlds.md). |
 | `BOT_SERVICE_URL` | `http://localhost:8080` | Bot Service that the bot and model endpoints forward to, and that the server asks to control the enemies of live rooms |
 | `BACKEND_PEERS_HOST` | unset (off) | Not together with `DATABASE_URL`. DNS name that resolves to the address of every backend pod, this one included, each serving on port 4000. With it, a request for a room that another pod holds is passed on to that pod, so a game can be joined and played through any of them. The server then also listens on port 4002, where the pods copy from each other which pod owns which rooms. That port gives out every room code without authentication, so only the pods may reach it. See [docs/architecture/backend/concurrency.md](../docs/architecture/backend/concurrency.md#several-pods). |
