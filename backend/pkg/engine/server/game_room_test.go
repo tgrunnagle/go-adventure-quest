@@ -639,7 +639,7 @@ func TestPlayerStatsInitialization(t *testing.T) {
 }
 
 func TestPlayerStatsNotInitializedForSpectators(t *testing.T) {
-	room, _, err := NewGameWithPlayerAndTrainingConfig(quest.Quest{}, "test-room", "test-player", quest.MapVale, nil, nil)
+	room, _, err := NewGameWithPlayerAndTrainingConfig(quest.Quest{}, "test-room", "test-player", quest.MapVale, nil, &TrainingOptions{Enabled: true})
 	if err != nil {
 		t.Fatalf("Failed to create room: %v", err)
 	}

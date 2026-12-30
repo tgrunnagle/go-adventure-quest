@@ -1,5 +1,5 @@
-import { createGame, expect, heldObjects, heroOf, joinAsSpectator, MAP_TYPE, test } from './game.js';
-import { headFor, letGo, noteEnemies, strike, STRIKE_FROM_PX, walkTo } from './quest.js';
+import { createGame, expect, heldObjects, heroOf, MAP_TYPE, test } from './game.js';
+import { allEnemies, headFor, letGo, noteEnemies, strike, STRIKE_FROM_PX, walkTo } from './quest.js';
 
 // The enemies of the quest under the control of the Bot Service, which plays them with the shipped model.
 // How it plays is up to the model, and changes with it. So nothing here depends on what an enemy does:
@@ -72,15 +72,14 @@ test('AC1.2: no enemy of a game with scripted enemies is ever controlled', async
 test('AC2.1: a model controls the enemies that have seen a player, and no others', async ({ newPlayerPage }) => {
   test.setTimeout(60_000);
   const alice = await newPlayerPage();
-  const room = await createGame(alice, 'Alice', MAP_TYPE, { trainedEnemies: true });
-  // Alice's page has the enemies near her, and Bob's all of them
-  const bob = await joinAsSpectator(newPlayerPage, 'Bob', room);
-  await expect.poll(async () => (await heldObjects(bob, 'enemy')).length).toBe(VALE_ENEMIES);
+  await createGame(alice, 'Alice', MAP_TYPE, { trainedEnemies: true });
+  await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
+  expect(await allEnemies(alice)).toHaveLength(VALE_ENEMIES);
   await walkTo(alice, 'Alice', 'y', VALE_SEEN_FROM_Y);
 
-  // Who is controlled, among which enemies, at one moment of a page
-  const look = async (page) => {
-    const enemies = await heldObjects(page, 'enemy');
+  // Who is controlled, among which enemies, at one moment
+  const look = async (read) => {
+    const enemies = await read();
     const ids = (some) => some.map(({ id }) => id).sort();
     return {
       known: ids(enemies),
@@ -88,10 +87,12 @@ test('AC2.1: a model controls the enemies that have seen a player, and no others
       controlledUnseeing: ids(enemies.filter(({ ctl, eng }) => ctl && !eng)),
     };
   };
-  // Both at once, as she does not live long there
-  await Promise.all([[alice, 1], [bob, VALE_ENEMIES - VALE_SEERS.length]].map(async ([page, others]) => {
-    await expect.poll(async () => (await look(page)).controlled, { intervals: [50], timeout: 15_000 }).toEqual(VALE_SEERS);
-    const { known, controlledUnseeing } = await look(page);
+  // Her page has the enemies near her, and the server all of them. Both at once, as she does not live long there
+  const nearHer = () => heldObjects(alice, 'enemy');
+  const onTheMap = () => allEnemies(alice);
+  await Promise.all([[nearHer, 1], [onTheMap, VALE_ENEMIES - VALE_SEERS.length]].map(async ([read, others]) => {
+    await expect.poll(async () => (await look(read)).controlled, { intervals: [50], timeout: 15_000 }).toEqual(VALE_SEERS);
+    const { known, controlledUnseeing } = await look(read);
     expect(controlledUnseeing).toEqual([]);
     expect(known).toEqual(expect.arrayContaining([...VALE_SEERS, VALE_BLIND]));
     expect(known.length - VALE_SEERS.length).toBeGreaterThanOrEqual(others);

@@ -1,6 +1,6 @@
 import {
   clickCreateNewWorld, closeRoomSettings, createGame, expect, expectInGame, expectPlayerMoves, expectPlayers, fillJoinForm,
-  heldObjects, heroOf, joinAsSpectator, joinGame, openCreateForm, openRoomSettings, roomSettings, startGame, startTwoPlayerGame,
+  heldObjects, heroOf, joinGame, openCreateForm, openRoomSettings, roomSettings, startGame, startTwoPlayerGame,
   submitJoinForm, test,
 } from './game.js';
 import { BOW, walkToPlace } from './quest.js';
@@ -313,15 +313,14 @@ test('AC2.1: a page whose player is gone from the world is back in it by itself,
   await expect(alice).toHaveURL('/');
 });
 
-test('a page comes back with the role it had, also after a reload', async ({ newPlayerPage }) => {
+test('AC1.3 of #68: a page that is reloaded after its player is gone comes back as a player with its items', async ({ newPlayerPage }) => {
+  test.setTimeout(60_000);
   const alice = await newPlayerPage();
   const connection = await controlConnection(alice);
   const room = await createGame(alice, 'Alice');
   const bob = await joinGame(newPlayerPage, 'Bob', room);
-  await alice.getByRole('button', { name: 'Spectate', exact: true }).click();
-  await expect(alice.getByText('You are spectating')).toBeVisible();
-  await expect(alice).toHaveURL(/isSpectator=true/);
-  await expectPlayers(bob, ['Bob']);
+  await expectPlayers(alice, ['Alice', 'Bob']);
+  await pickUpBow(alice, 'Alice');
 
   const address = alice.url();
   connection.isOffline = true;
@@ -330,9 +329,12 @@ test('a page comes back with the role it had, also after a reload', async ({ new
   connection.isOffline = false;
   await expect(alice).not.toHaveURL(address);
   await expectInGame(alice, 'Alice');
-  await expect(alice.getByText('You are spectating')).toBeVisible();
-  await expect(alice.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
-  await expectPlayers(alice, ['Bob']);
+  for (const page of [bob, alice]) {
+    await expectPlayers(page, ['Alice', 'Bob']);
+    await expectBow(page, 'Alice');
+  }
+  await expect(alice.locator('details.instructions')).toBeVisible();
+  await expectPlayerMoves(alice, 'Alice', bob);
 });
 
 test('a page whose world is not in the list shows the reason and leads to the lobby', async ({ newPlayerPage }) => {
@@ -573,13 +575,4 @@ test('AC2.8: of two tabs with one address whose player is gone one is in the wor
   await expect(loser.getByRole('status')).toContainText('Alice is playing in this game');
   expect((await heroOf(bob, 'Alice')).id).toBe(id);
   await expectPlayerMoves(winner, 'Alice', bob);
-});
-
-test('a spectator of a world has it in its list, and plays when it opens it there', async ({ newPlayerPage }) => {
-  const alice = await newPlayerPage();
-  const room = await createGame(alice, 'Alice');
-  const carol = await joinAsSpectator(newPlayerPage, 'Carol', room);
-  await exitGame(carol);
-  await playFromList(carol, 'Carol');
-  await expectPlayers(alice, ['Alice', 'Carol']);
 });

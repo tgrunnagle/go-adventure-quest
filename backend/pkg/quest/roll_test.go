@@ -308,7 +308,7 @@ func TestRoll_Waits_KeepsDirection(t *testing.T) {
 	staminaIs(t, "a roll with the last bit", hero, 0)
 }
 
-// AC2.6: a dead hero and a spectator do not roll. One that names an enemy is refused, and the enemy goes on
+// AC2.6: a dead hero and a player that left do not roll. One that names an enemy is refused, and the enemy goes on
 // with its script.
 func TestDodge_Refused(t *testing.T) {
 	t.Parallel()
@@ -336,7 +336,7 @@ func TestDodge_Refused(t *testing.T) {
 		t.Error("a dead hero rolls")
 	}
 
-	// The room has no hero of a spectator, so nobody takes the event
+	// The room has no hero of a player that left, so nobody takes the event
 	room.leave("ann")
 	event, err := room.rules.ParseAction("ann", types.Action{Type: "dodge"})
 	if err != nil {
@@ -344,10 +344,10 @@ func TestDodge_Refused(t *testing.T) {
 	}
 	room.apply(event)
 	if room.run(tick); room.rules.Stats()["ann"] != nil || enemy.act() != "" {
-		t.Error("the dodge of a spectator does something")
+		t.Error("the dodge of a player that left does something")
 	}
 	back := room.rejoin("ann")
-	if room.run(tick); !back.dead || back.act() != "" {
+	if room.run(tick); back.act() != "" {
 		t.Error("one that comes back rolls")
 	}
 }

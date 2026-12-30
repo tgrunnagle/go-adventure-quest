@@ -147,11 +147,11 @@ func TestViews_PlayerLeaves_ForgetsWhatItKnew(t *testing.T) {
 	}
 }
 
-// Over their connections a player gets its area, and a spectator everything.
+// Over their connections a player gets its area, and a spectator of a training room everything.
 func TestSendGameUpdate_LimitedView_PerConnection(t *testing.T) {
 	t.Parallel()
 	s := NewServer(toyGame{sight: 4})
-	room, alice, err := NewGameWithPlayer(toyGame{sight: 4}, "room", "alice", "field")
+	room, alice, err := NewGameWithPlayerAndTrainingConfig(toyGame{sight: 4}, "room", "alice", "field", nil, &TrainingOptions{Enabled: true})
 	if err != nil {
 		t.Fatal(err)
 	}
