@@ -74,6 +74,8 @@ const (
 	DefenceBlock = "block"
 	// DefenceBreak is that it cost more stamina than was left, and broke the guard
 	DefenceBreak = "break"
+	// DefenceParry is that the guard was raised just before the blow, which took nothing
+	DefenceParry = "parry"
 )
 
 // Faction is the side of an actor. Those of one side cannot harm each other.
@@ -96,8 +98,8 @@ const (
 
 	// EventActorHit is a blow that hit: objectID, attackerID, damage, x and y
 	EventActorHit game_objects.EventType = "actor_hit"
-	// EventActorDefended is a blow that a guard met: objectID, attackerID, how (DefenceBlock or
-	// DefenceBreak), x and y. After one that broke the guard comes the EventActorHit of what got through
+	// EventActorDefended is a blow that a guard met: objectID, attackerID, how (DefenceBlock,
+	// DefenceBreak or DefenceParry), x and y. After one that broke the guard comes the EventActorHit of what got through
 	EventActorDefended game_objects.EventType = "actor_defended"
 	// EventActorDied is a death: objectID, killerIDs (everyone who harmed it in this life), x and y
 	EventActorDied game_objects.EventType = "actor_died"
@@ -108,6 +110,7 @@ const (
 	dataPlayerID  = "playerId"
 	dataKey       = "key"
 	dataIsDown    = "isDown"
+	dataIsRepeat  = "isRepeat"
 	dataDirection = "direction"
 	dataAction    = "action"
 	dataTarget    = "target"

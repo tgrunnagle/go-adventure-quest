@@ -35,6 +35,8 @@ type Actor struct {
 	// guardHeld is whether the button of the guard is down, and guardUp whether the guard is up (see
 	// updateGuard)
 	guardHeld, guardUp bool
+	// guardPressedAt is when its button was last pressed, and until parryUntil the guard parries blows if it is up
+	guardPressedAt, parryUntil time.Time
 
 	// held are the movement keys that are down, in the order they were pressed
 	held []string
@@ -237,7 +239,8 @@ func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObjec
 	if event.EventType == EventGuardInput {
 		// Nor do they guard
 		if a.brain == nil {
-			a.holdGuard(isDown)
+			isRepeat, _ := event.Data[dataIsRepeat].(bool)
+			a.holdGuard(isDown, isRepeat)
 		}
 		return unchanged
 	}

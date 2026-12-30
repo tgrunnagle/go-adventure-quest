@@ -71,8 +71,8 @@ order:
    player, never a spectator, or an [enemy](quest.md#controlled-enemies) that is not [script-only](quest.md#script-only-enemies);
    every action must be a valid `key`, `click` or `direction` action (the
    [Bot Action API](bot-api.md#bot-action-api) shapes), or a `pickup`, `equip` or
-   `drop` ([actions with items](items.md#actions), which do nothing for an enemy), or a `dodge` of a hero
-   ([dodge](defence.md#the-action-dodge)), which is invalid for an enemy. The
+   `drop` ([actions with items](items.md#actions), which do nothing for an enemy), or a `dodge` or a `guard` of a hero
+   ([dodge](defence.md#the-action-dodge), [guard](defence.md#the-action-guard)), which are invalid for an enemy. The
    error for another type does not repeat what was sent; each actor may get at most 16 actions;
    `actions` is not allowed with `reset`, `seed` only with `reset`, and neither of them nor `reset` with `close` (all `invalid`). A room that fails gets an
    entry with `errorCode` and `error` and is not changed.

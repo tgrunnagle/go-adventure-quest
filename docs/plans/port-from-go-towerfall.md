@@ -209,7 +209,7 @@ the dodge need nothing of it.
 | Milestone | Mechanics | Engine work it needs |
 | --- | --- | --- |
 | A. Login | Sign-in for invited friends only | OpenID Connect (see below) |
-| B. Combat | Stamina, dodge with i-frames, parry, poise, light and heavy attacks, two weapons, one boss. Done: stamina and the dodge roll with i-frames ([defence](../architecture/backend/defence.md)), and more than two weapons. Open: guard and parry, poise, light and heavy attacks, a boss | Client-side prediction of own movement; playtests at 100 to 150 ms round trip |
+| B. Combat | Stamina, dodge with i-frames, parry, poise, light and heavy attacks, two weapons, one boss. Done: stamina and the dodge roll with i-frames, the guard and the parry ([defence](../architecture/backend/defence.md)), and more than two weapons. Open: poise, light and heavy attacks, a boss | Client-side prediction of own movement; playtests at 100 to 150 ms round trip |
 | C. Persistence | Characters, persistent worlds, corpse runs | `store` package on Postgres, versioned save schema, world save and restore |
 | D. Loot | Item definitions and instances, inventory, weapons and armor, drop tables. Done: weapons as items of the map, each with an attack set, and picking them up, equipping and dropping them ([items](../architecture/backend/items.md)). Open: armor, instances with stats of their own, drop tables, a limit for the inventory | Item, enemy and recipe data in files, not code (done for enemies and weapons). Equipping needs no replies |
 | E. Progression | Experience, levels, skill trees | Stat modifiers computed from gear and skills in one place |

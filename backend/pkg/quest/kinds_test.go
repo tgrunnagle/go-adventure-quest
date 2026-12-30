@@ -23,7 +23,7 @@ func TestKinds_DataFile(t *testing.T) {
 			MaxHealth: 100, RadiusPx: 14, SpeedPxPerSec: 170, Respawn: 3 * time.Second,
 			Stamina: Stamina{Max: 100, PerSec: 40, Pause: 800 * ms},
 			Roll:    Roll{Stamina: 25, SpeedPxPerSec: 270, IFrames: 300 * ms, Moving: 400 * ms, Recovery: 250 * ms},
-			Guard:   Guard{SpeedPxPerSec: 85, HalfArcRad: 1.2, StaminaPerDamage: 1.5, Break: 800 * ms},
+			Guard:   Guard{SpeedPxPerSec: 85, HalfArcRad: 1.2, StaminaPerDamage: 1.5, Break: 800 * ms, Parry: 160 * ms, ParryEvery: 500 * ms, ParryStagger: 1500 * ms},
 		}},
 		{enemies[0], Kind{
 			ID: "skeleton", Name: "Skeleton", ObjectType: ObjectTypeEnemy, Faction: FactionMonsters, Cell: 'E',
@@ -98,6 +98,7 @@ func TestKinds_DataFile(t *testing.T) {
 		{"roll of an enemy", `"name": "Archer", `, `"name": "Archer", "roll": {"stamina": 1}, `, []string{`"archer"`, "roll"}},
 		{"stamina of an enemy", `"name": "Archer", `, `"name": "Archer", "stamina": {"max": 1}, `, []string{`"archer"`, "stamina"}},
 		{"no arc of the guard", `"halfArcRad": 1.2, `, ``, []string{`"hero"`, "guard", "halfArcRad"}},
+		{"no time to parry", `"parryMs": 160, `, ``, []string{`"hero"`, "guard", "parryMs"}},
 		{"a guard of more than a turn", `"halfArcRad": 1.2`, `"halfArcRad": 3.2`, []string{`"hero"`, "guard", "halfArcRad"}},
 		{"guard of an enemy", `"name": "Archer", `, `"name": "Archer", "guard": {"breakMs": 1}, `, []string{`"archer"`, "guard"}},
 		{"negative number", `"damage": 35`, `"damage": -35`, []string{`"brute"`, "damage"}},

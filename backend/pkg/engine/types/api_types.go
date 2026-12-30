@@ -136,6 +136,7 @@ type Action struct {
 	Type      string  `json:"type"`                // "key", "click", "direction", "dodge", "guard", or "pickup", "equip" or "drop" of an item
 	Key       string  `json:"key,omitempty"`       // For key actions: W/A/S/D/SPACE
 	IsDown    bool    `json:"isDown,omitempty"`    // For key/click/guard actions
+	IsRepeat  bool    `json:"isRepeat,omitempty"`  // For guard actions: it was held all the time, and is sent again after a rejoin
 	X         float64 `json:"x,omitempty"`         // For click actions
 	Y         float64 `json:"y,omitempty"`         // For click actions
 	Button    int     `json:"button,omitempty"`    // For click actions: 0=left, 2=right

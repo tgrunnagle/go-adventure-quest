@@ -120,7 +120,7 @@ func (r *rules) ParseAction(actorID string, action types.Action) (*game_objects.
 		if r.enemyIDs[actorID] {
 			return nil, errors.New("Invalid action. An enemy cannot guard") //nolint:staticcheck // ST1005: as above
 		}
-		data[dataIsDown] = action.IsDown
+		data[dataIsDown], data[dataIsRepeat] = action.IsDown, action.IsRepeat
 		return r.event(EventGuardInput, data), nil
 
 	case actionPickup, actionEquip, actionDrop:

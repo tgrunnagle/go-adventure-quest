@@ -6,7 +6,7 @@
 > **Code**: [`backend/pkg/quest/`](../../../backend/pkg/quest/)
 >
 > **Related**: [The seam between the engine and the game](ruleset.md), [Physics](physics.md),
-> [Items](items.md), [Stamina and the dodge roll](defence.md), [Maps](maps.md), [WebSocket protocol](websocket.md), [Control of enemies in live games](enemy-control.md), [Game objects of the
+> [Items](items.md), [Stamina, the dodge roll and the guard](defence.md), [Maps](maps.md), [WebSocket protocol](websocket.md), [Control of enemies in live games](enemy-control.md), [Game objects of the
 > client](../frontend/objects.md), [Training step API](training-step.md)
 
 ## Overview
@@ -18,7 +18,7 @@ marauders and a hunter between long walls. It is the
 game that `main.go` gives to `server.NewServer()`. It has no [bot players](bot-api.md#bot-players), but the Bot Service
 can [control its enemies](enemy-control.md).
 What a hero fights with, and picks up on the map, is in [Items of the quest](items.md), and what its
-attacks cost and how it rolls in [Stamina and the dodge roll](defence.md).
+attacks cost, how it rolls and how it guards in [Stamina, the dodge roll and the guard](defence.md).
 
 | File | Has |
 |------|-----|
@@ -28,7 +28,7 @@ attacks cost and how it rolls in [Stamina and the dodge roll](defence.md).
 | [constants.go](../../../backend/pkg/quest/constants.go) | State keys, events, how far an enemy sees |
 | [actor.go](../../../backend/pkg/quest/actor.go) | `Actor`: a hero or an enemy, its inputs and its attack; `Checkpoint` |
 | [bolt.go](../../../backend/pkg/quest/bolt.go) | `Bolt`: what a shot sends |
-| [stamina.go, roll.go](defence.md) | The stamina of heroes and their dodge roll |
+| [stamina.go, roll.go, guard.go](defence.md) | The stamina of heroes, their dodge roll and their guard, and the stagger |
 | [weapons.go, item.go, items.json](items.md) | The weapons of heroes, with their attacks, and the items |
 | [brain.go](../../../backend/pkg/quest/brain.go) | The script of an enemy that is not script-only, and when it follows inputs instead |
 | [raid.go](../../../backend/pkg/quest/raid.go) | The script of a [script-only enemy](#script-only-enemies) with a sweep |
@@ -44,13 +44,13 @@ time on the room's sim clock since the tick before:
 1. The dead whose time has come return to life.
 2. Every other actor chooses where it goes (a hero by its held keys, an enemy by its script or
    its [inputs](#controlled-enemies)), takes its attack or [roll](defence.md#the-roll) further and walks, or charges. A
-   hero that does neither does what it wants with an [item](items.md#actions) before its next attack or roll
+   hero that does neither, and is not staggered, does what it wants with an [item](items.md#actions) before its next attack or roll
    begins.
    Then the [searches](#path-finding) of this tick are done.
-3. The bolts fly.
-4. The blows that are due fall, all at once, so two actors can kill each other.
-5. Those without health die, and the kills are counted.
-6. Each actor and item whose state changed and each bolt goes into the update.
+3. The bolts fly and the blows that are due fall, in the [order](defence.md#when-an-attack-settles) of their
+   attackers. Nobody dies before all have, so two actors can kill each other.
+4. Those without health die, and the kills are counted.
+5. Each actor and item whose state changed and each bolt goes into the update.
 
 Actors are looked up in a [grid](physics.md) of 100 px cells, so the cost of a tick grows with the
 number of enemies and not with its square: about 1 µs for an enemy without path finding. With 15
@@ -71,7 +71,7 @@ the binary:
 | [Mechanic](#attack-mechanics) | by its [weapon](items.md#weapons-and-attack-sets) | sweep | shot | charge | sweep | shot |
 | Damage | by its weapon | 20 | 15 | 35 | 15 | 15 |
 | Wind-up, recovery | by its weapon | 450 ms, 650 ms | 600 ms, 900 ms | 800 ms, 1200 ms | 400 ms, 500 ms | 600 ms, 700 ms |
-| [Stamina and roll](defence.md) | yes | no | no | no | no | no |
+| [Stamina, roll and guard](defence.md) | yes | no | no | no | no | no |
 | Dead for | 3 s | 45 s | 45 s | 45 s | 45 s | 45 s |
 | Can be [controlled](#controlled-enemies) | | yes | yes | yes | no | no |
 
@@ -93,6 +93,8 @@ client](../frontend/objects.md#individual-game-objects), but no rule.
   cannot turn from the wind-up to the end of the recovery, so a blow can be dodged; only a charge moves
   it in between. A press that cannot begin at once counts for 250 ms (`pressBuffer`).
 - **Roll.** A hero can [roll](defence.md#the-roll) out of an attack, or through it.
+- **Guard.** A hero can [block](defence.md#the-guard) a blow for stamina, or [parry](defence.md#the-parry) it, which
+  staggers the attacker.
 - **Death.** Everyone who harmed an enemy since it came to life has killed it, and gets the kill. An
   enemy returns to its home, a hero to its checkpoint, both with full health and a hero with full stamina.
 - **Checkpoints.** A hero that comes within 36 px of a checkpoint returns there from then on. Until it
@@ -120,7 +122,7 @@ passes through its own faction and the dead. It keeps the attack that it was sho
 changes its weapon, dies or leaves, and a shooter that is still in the room gets the hit and the kill. Its ID
 is `bolt-<n>`, counted from the last reset.
 
-A hero in the [i-frames](defence.md#when-an-attack-settles) of its roll takes no harm from any of the three.
+A hero in the [i-frames](defence.md#when-an-attack-settles) of its roll takes no harm from any of the three, and its [guard](defence.md#the-guard) can stop each of them.
 
 What a charge or a bolt touches at its start but moves away from is not in its way (`touchesAt()`).
 
@@ -183,7 +185,7 @@ Death and a reset end all that it does about a hero (`pursue()`).
 ### The hunter
 
 - **Aim.** At where the middle of the hero will be when the bolt meets it, if the hero walks on with the keys
-  that it holds now, along the walls that it runs into (`lead()`). One that attacks stands still, and a roll is not foreseen. If a wall is
+  that it holds now, along the walls that it runs into (`lead()`). One that attacks or is staggered stands still, one under its guard walks slowly, and a roll is not foreseen. If a wall is
   in the way of the bolt there, the hunter aims at the hero itself. As with every attack, the wind-up settles
   the direction, so a hero that stops or turns back during it is missed.
 - **Range.** If the bolt would meet the hero beyond its 400 px, the hunter does not shoot but follows the hero.
@@ -255,7 +257,8 @@ type `hero` or `enemy`) has:
 | `eng` | Enemies only: whether it is [engaged](#controlled-enemies) |
 | `ctl` | Enemies only: whether outside inputs move it now, so it is controlled and engaged |
 | `sw` | The part of its attack: `windup`, `strike` (only in a charge), `recovery`, or empty |
-| `st`, `mst`, `act` | Heroes only: its stamina, its full stamina, and the part of its roll ([keys](defence.md#state-keys)) |
+| `act` | What it does besides attacks: a part of its roll, `guard`, `stagger`, or empty ([keys](defence.md#state-keys-and-event)) |
+| `st`, `mst` | Heroes only: its stamina and its full stamina |
 | `kills` | Heroes only: the enemies it has helped to kill since the reset |
 | `cp` | Heroes only: the ID of its checkpoint, empty for the start |
 | `wpn`, `eq` | Heroes only: its weapon, and the ID of the item that it is ([items](items.md#items)) |
@@ -267,6 +270,7 @@ their cell on the map, such as `enemy-30-9`.
 | Event | Data |
 |-------|------|
 | `actor_hit` | `objectID`, `attackerID`, `damage`, `x`, `y` |
+| `actor_defended` | `objectID`, `attackerID`, `how`, `x`, `y` ([guard](defence.md#state-keys-and-event)) |
 | `actor_died` | `objectID`, `killerIDs` (everyone who harmed it in this life, first one first), `x`, `y` |
 
 A bolt comes and goes with the engine's `object_created` and `object_destroyed`.
