@@ -1,7 +1,9 @@
 import {
   closeRoomSettings, createGame, expect, expectRolls, heroOf, openRoomSettings, roomSettings, startTwoPlayerGame, test,
 } from './game.js';
-import { aimBy, enemyOf, headFor, onPage, strike, walkTo } from './quest.js';
+import {
+  aimBy, enemyOf, headFor, letGo, onPage, runToShieldbearer, SHIELDBEARER, strike, STRIKE_FROM_PX, strikeInReach, walkTo,
+} from './quest.js';
 
 // Outside the gate of the camp, which is open from y = 160 to 240, and the enemy that stands there
 const OUTSIDE = { x: 480, y: 280 };
@@ -206,8 +208,8 @@ async function goOutside(page, name) {
 }
 
 // Points the mouse at the enemy, where the page shows it
-async function aimAtEnemy(page) {
-  const { x, y } = await enemyOf(page, ENEMY);
+async function aimAtEnemy(page, id = ENEMY) {
+  const { x, y } = await enemyOf(page, id);
   const at = await onPage(page, { x, y });
   await page.mouse.move(at.x, at.y);
 }
@@ -385,4 +387,139 @@ test('AC2.1: a guard raised just before the blow parries it, and the skeleton st
     expect(new Set(states.map(({ x, y }) => `${x} ${y}`)).size).toBe(1);
     expect(new Set(states.map(({ h }) => h)).size, JSON.stringify(states)).toBeGreaterThanOrEqual(3);
   }
+});
+
+// Notes in the page, from now on, each blow that reaches an enemy, whether its guard met it (how) or it did damage,
+// with the state of the enemy after it and the direction to each hero from where the enemy looks; and each value
+// of its act. Returns a function that reads the notes
+async function noteBlowsAt(page, id) {
+  await page.evaluate((id) => {
+    const { gameStateManager } = window.gameInstance;
+    window.blowsAt = { blows: [], acts: [] };
+    const states = () => Object.values(gameStateManager.gameObjects).map(({ serverState }) => serverState);
+    const note = (data) => {
+      const enemy = gameStateManager.gameObjects[id]?.serverState;
+      if (data.objectID !== id || !enemy) return;
+      const off = Object.fromEntries(states().filter(({ objectType }) => objectType === 'hero').map(({ name, x, y }) => {
+        const turned = Math.atan2(y - enemy.y, x - enemy.x) - enemy.dir;
+        return [name, Math.abs(Math.atan2(Math.sin(turned), Math.cos(turned)))];
+      }));
+      const by = gameStateManager.gameObjects[data.attackerID]?.serverState.name;
+      window.blowsAt.blows.push({ by, how: data.how ?? 'hit', damage: data.damage ?? 0, act: enemy.act, h: enemy.h, st: enemy.st, off });
+    };
+    for (const name of ['handleActorDefended', 'handleActorHit']) {
+      const handle = gameStateManager[name].bind(gameStateManager);
+      gameStateManager[name] = (data) => {
+        note(data);
+        handle(data);
+      };
+    }
+    const look = () => {
+      const { act } = gameStateManager.gameObjects[id]?.serverState ?? {};
+      if (act !== undefined && act !== window.blowsAt.acts.at(-1)) window.blowsAt.acts.push(act);
+      requestAnimationFrame(look);
+    };
+    look();
+  }, id);
+  return () => page.evaluate(() => window.blowsAt);
+}
+
+// Half of what the guard covers, in rad
+const GUARD_HALF_ARC = 1.2;
+
+test('AC1.1 of the shieldbearer: two players kill it, one in front of its guard and one behind it', async ({ newPlayerPage }) => {
+  test.setTimeout(90_000);
+  const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
+  await Promise.all([runToShieldbearer(alice, 'Alice'), runToShieldbearer(bob, 'Bob', { x: 1180, y: 300 })]);
+  const [blows, bobsBlows] = [await noteBlowsAt(alice, SHIELDBEARER), await noteBlowsAt(bob, SHIELDBEARER)];
+  const [players, readers] = [{ Alice: alice, Bob: bob }, { Alice: blows, Bob: bobsBlows }];
+
+  // It goes for whoever it saw first, and keeps to that one: the player in front, who stands under a guard. The
+  // players stand apart, so that it looks at only one of them
+  let front;
+  await expect.poll(async () => {
+    const enemy = await enemyOf(alice, SHIELDBEARER);
+    const near = [];
+    const lookedAt = [];
+    for (const name of Object.keys(players)) {
+      const { x, y } = await heroOf(alice, name);
+      if (Math.hypot(x - enemy.x, y - enemy.y) < 60) near.push(name);
+      if (Math.cos(Math.atan2(y - enemy.y, x - enemy.x) - enemy.dir) > 0.95) lookedAt.push(name);
+    }
+    if (enemy.eng && lookedAt.length === 1 && near.includes(lookedAt[0])) [front] = lookedAt;
+    return front;
+  }, { intervals: [30], timeout: 15_000 }).toBeDefined();
+  const behind = front === 'Alice' ? 'Bob' : 'Alice';
+  await aimAtEnemy(players[front], SHIELDBEARER);
+  await players[front].mouse.down({ button: 'right' });
+
+  // The other one goes behind it, and strikes while it guards towards the first
+  const flanked = ({ by, how, damage, act, off }) => by === behind && how === 'hit' && damage === 25 && act === 'guard'
+    && off[front] < GUARD_HALF_ARC && off[behind] > GUARD_HALF_ARC;
+  const page = players[behind];
+  await expect.poll(async () => {
+    const [enemy, first, second] = [await enemyOf(page, SHIELDBEARER), await heroOf(page, front), await heroOf(page, behind)];
+    const [offX, offY] = [enemy.x - first.x, enemy.y - first.y];
+    const apart = Math.hypot(offX, offY);
+    const [toX, toY] = [second.x - enemy.x, second.y - enemy.y];
+    // Anywhere on the far side of it that is in reach
+    const isBehind = Math.hypot(toX, toY) < STRIKE_FROM_PX && (toX * offX + toY * offY) / apart > 10;
+    if (!isBehind) {
+      await headFor(page, second, { x: enemy.x + 34 * offX / apart, y: enemy.y + 34 * offY / apart });
+    } else {
+      await letGo(page);
+      // One blow at a time, or it would be dead before the one in front has harmed it
+      if (enemy.act === 'guard' && second.sw === '') await strike(page, SHIELDBEARER);
+    }
+    return (await readers[behind]()).blows.some(flanked);
+  }, { intervals: [30], timeout: 30_000 }).toBe(true);
+  await letGo(page);
+  await players[front].mouse.up({ button: 'right' });
+  // The other page has the same blow
+  await expect.poll(async () => (await readers[front]()).blows.some(flanked)).toBe(true);
+
+  // Then both strike until it is dead. The one in front begins, so that it is the kill of both
+  await expect.poll(async () => {
+    await strikeInReach(players[front], front, SHIELDBEARER);
+    if ((await blows()).blows.some(({ by, damage }) => by === front && damage > 0)) await strikeInReach(page, behind, SHIELDBEARER);
+    return (await enemyOf(alice, SHIELDBEARER)).dead;
+  }, { intervals: [50], timeout: 30_000 }).toBe(true);
+  for (const seenBy of [alice, bob]) {
+    await expect.poll(async () => (await enemyOf(seenBy, SHIELDBEARER)).dead).toBe(true);
+    for (const name of ['Alice', 'Bob']) await expect.poll(async () => (await heroOf(seenBy, name)).kills).toBe(1);
+  }
+});
+
+test('AC1.2 of the shieldbearer: a player alone breaks its guard from the front, sees it stagger, and kills it', async ({ newPlayerPage }) => {
+  test.setTimeout(90_000);
+  const alice = await newPlayerPage();
+  await createGame(alice, 'Alice');
+  await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
+  await runToShieldbearer(alice, 'Alice');
+  const notes = await noteBlowsAt(alice, SHIELDBEARER);
+  // Not while it attacks: four blows in one of its attacks kill it with its guard whole
+  await expect.poll(async () => {
+    if ((await enemyOf(alice, SHIELDBEARER)).act === 'guard') await strikeInReach(alice, 'Alice', SHIELDBEARER);
+    return (await notes()).blows.some(({ how }) => how === 'break');
+  }, { intervals: [30], timeout: 30_000 }).toBe(true);
+  await expect.poll(async () => {
+    await strikeInReach(alice, 'Alice', SHIELDBEARER);
+    return (await enemyOf(alice, SHIELDBEARER)).dead;
+  }, { intervals: [30], timeout: 30_000 }).toBe(true);
+
+  const { blows, acts } = await notes();
+  const broken = blows.findIndex(({ how }) => how === 'break');
+  expect(broken, JSON.stringify(blows)).toBeGreaterThan(0);
+  // Until then the guard held blow after blow, for stamina and not for health
+  const blocked = blows.slice(0, broken).filter(({ how }) => how === 'block');
+  expect(blocked.length).toBeGreaterThanOrEqual(2);
+  for (const { off } of [...blocked, blows[broken]]) expect(off.Alice).toBeLessThan(GUARD_HALF_ARC);
+  let health = 100;
+  for (const { how, damage, h } of blows) {
+    if (how === 'block') expect(h).toBe(health);
+    // The state that comes with a break has what got through already
+    if (how === 'hit') expect(h).toBe(health -= damage);
+  }
+  expect(acts.slice(acts.indexOf('guard'))).toContain('stagger');
+  await expect.poll(async () => (await heroOf(alice, 'Alice')).kills).toBe(1);
 });

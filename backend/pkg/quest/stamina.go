@@ -7,18 +7,21 @@ import (
 )
 
 // Stamina is what the actors of a kind spend on their moves. The zero value is that of a kind that has
-// none and pays nothing: every enemy.
+// none and pays nothing: most enemies.
 type Stamina struct {
 	Max int
 	// PerSec is how much comes back in a second, once Pause has passed since some was last spent
 	PerSec float64
 	Pause  time.Duration
+	// UnderGuard is whether it comes back also while the guard is up
+	UnderGuard bool
 }
 
 type staminaEntry struct {
-	Max     int     `json:"max"`
-	PerSec  float64 `json:"perSec"`
-	PauseMs int     `json:"pauseMs"`
+	Max        int     `json:"max"`
+	PerSec     float64 `json:"perSec"`
+	PauseMs    int     `json:"pauseMs"`
+	UnderGuard bool    `json:"underGuard"`
 }
 
 func (e staminaEntry) parse() (Stamina, error) {
@@ -28,12 +31,12 @@ func (e staminaEntry) parse() (Stamina, error) {
 	if err != nil {
 		return Stamina{}, fmt.Errorf("stamina: %w", err)
 	}
-	return Stamina{Max: e.Max, PerSec: e.PerSec, Pause: millis(e.PauseMs)}, nil
+	return Stamina{Max: e.Max, PerSec: e.PerSec, Pause: millis(e.PauseMs), UnderGuard: e.UnderGuard}, nil
 }
 
 // stamina returns what the actor has left now.
 func (a *Actor) stamina() float64 {
-	if a.guardUp {
+	if a.guardUp && !a.kind.Stamina.UnderGuard {
 		return a.staminaLeft
 	}
 	has := a.kind.Stamina

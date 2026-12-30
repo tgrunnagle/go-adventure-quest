@@ -12,8 +12,8 @@
 ## Overview
 
 Heroes, seen from above, explore a map and fight its enemies together. A room is created on one
-of its [maps](maps.md#maps): `vale`, larger than the screen, with 7 skeletons, 4 archers
-and 4 brutes, `arena`, one screen with one of each of these, or `ruins`, one screen with a skeleton, two
+of its [maps](maps.md#maps): `vale`, larger than the screen, with 5 skeletons, 4 archers,
+4 brutes and 2 [shieldbearers](defence.md#the-guard-of-an-enemy), `arena`, one screen with a skeleton, an archer and a brute, or `ruins`, one screen with a skeleton, two
 marauders and a hunter between long walls. It is the
 game that `main.go` gives to `server.NewServer()`. It has no [bot players](bot-api.md#bot-players), but the Bot Service
 can [control its enemies](enemy-control.md).
@@ -28,7 +28,7 @@ attacks cost, how it rolls and how it guards in [Stamina, the dodge roll and the
 | [constants.go](../../../backend/pkg/quest/constants.go) | State keys, events, how far an enemy sees |
 | [actor.go](../../../backend/pkg/quest/actor.go) | `Actor`: a hero or an enemy, its inputs and its attack; `Checkpoint` |
 | [bolt.go](../../../backend/pkg/quest/bolt.go) | `Bolt`: what a shot sends |
-| [stamina.go, roll.go, guard.go](defence.md) | The stamina of heroes, their dodge roll and their guard, and the stagger |
+| [stamina.go, roll.go, guard.go](defence.md) | Stamina, the dodge roll of heroes, the guard of heroes and shieldbearers, and the stagger |
 | [weapons.go, item.go, items.json](items.md) | The weapons of heroes, with their attacks, and the items |
 | [brain.go](../../../backend/pkg/quest/brain.go) | The script of an enemy that is not script-only, and when it follows inputs instead |
 | [raid.go](../../../backend/pkg/quest/raid.go) | The script of a [script-only enemy](#script-only-enemies) with a sweep |
@@ -61,23 +61,24 @@ marauders or 15 hunters that all search for a way the slowest tick takes about 1
 A `Kind` has the numbers that all actors of a kind share. They are in `kinds.json`, which is embedded in
 the binary:
 
-| | Hero | Skeleton | Archer | Brute | Marauder | Hunter |
-|---|---|---|---|---|---|---|
-| Faction | `heroes` | `monsters` | `monsters` | `monsters` | `monsters` | `monsters` |
-| Cell in a layout | | `E` | `A` | `R` | `M` | `H` |
-| Health | 100 | 150 | 75 | 300 | 100 | 75 |
-| Radius | 14 px | 14 px | 14 px | 22 px | 14 px | 14 px |
-| Speed | 170 px/s | 95 px/s | 110 px/s | 70 px/s | 125 px/s | 120 px/s |
-| [Mechanic](#attack-mechanics) | by its [weapon](items.md#weapons-and-attack-sets) | sweep | shot | charge | sweep | shot |
-| Damage | by its weapon | 20 | 15 | 35 | 15 | 15 |
-| Wind-up, recovery | by its weapon | 450 ms, 650 ms | 600 ms, 900 ms | 800 ms, 1200 ms | 400 ms, 500 ms | 600 ms, 700 ms |
-| [Stamina, roll and guard](defence.md) | yes | no | no | no | no | no |
-| Dead for | 3 s | 45 s | 45 s | 45 s | 45 s | 45 s |
-| Can be [controlled](#controlled-enemies) | | yes | yes | yes | no | no |
+| | Hero | Skeleton | Archer | Brute | Marauder | Hunter | Shieldbearer |
+|---|---|---|---|---|---|---|---|
+| Faction | `heroes` | `monsters` | `monsters` | `monsters` | `monsters` | `monsters` | `monsters` |
+| Cell in a layout | | `E` | `A` | `R` | `M` | `H` | `S` |
+| Health | 100 | 150 | 75 | 300 | 100 | 75 | 100 |
+| Radius | 14 px | 14 px | 14 px | 22 px | 14 px | 14 px | 14 px |
+| Speed | 170 px/s | 95 px/s | 110 px/s | 70 px/s | 125 px/s | 120 px/s | 80 px/s |
+| [Mechanic](#attack-mechanics) | by its [weapon](items.md#weapons-and-attack-sets) | sweep | shot | charge | sweep | shot | sweep |
+| Damage | by its weapon | 20 | 15 | 35 | 15 | 15 | 20 |
+| Wind-up, recovery | by its weapon | 450 ms, 650 ms | 600 ms, 900 ms | 800 ms, 1200 ms | 400 ms, 500 ms | 600 ms, 700 ms | 500 ms, 800 ms |
+| Pause between attacks | | 0 | 0 | 0 | 0 | 0 | 1500 ms |
+| [Stamina, roll and guard](defence.md) | yes | no | no | no | no | no | [stamina and guard](defence.md#the-guard-of-an-enemy) |
+| Dead for | 3 s | 45 s | 45 s | 45 s | 45 s | 45 s | 45 s |
+| Can be [controlled](#controlled-enemies) | | yes | yes | yes | no | no | yes |
 
 `parseKinds()` refuses a kind that lacks a number its mechanic needs or has one of another mechanic, that
 attacks from further away than its bolt or charge goes, or that has an unknown mechanic or a cell that
-means something else. It refuses an attack for the hero, whose attack is that of its weapon, and `scriptOnly` for the hero and for a
+means something else. It refuses an attack for the hero, whose attack is that of its weapon, `pauseMs` and `scriptOnly` for the hero, and `scriptOnly` for a
 kind whose mechanic has no script in `scripts`. The error
 names the kind. `scriptOnly` makes the enemies of a kind [script-only](#script-only-enemies). **A new kind of enemy** with one of the
 mechanics needs an entry there, its cell in a layout and a [look in the
@@ -93,10 +94,10 @@ client](../frontend/objects.md#individual-game-objects), but no rule.
   cannot turn from the wind-up to the end of the recovery, so a blow can be dodged; only a charge moves
   it in between. A press that cannot begin at once counts for 250 ms (`pressBuffer`).
 - **Roll.** A hero can [roll](defence.md#the-roll) out of an attack, or through it.
-- **Guard.** A hero can [block](defence.md#the-guard) a blow for stamina, or [parry](defence.md#the-parry) it, which
+- **Guard.** A hero, and a [shieldbearer](defence.md#the-guard-of-an-enemy), can [block](defence.md#the-guard) a blow for stamina, and a hero can [parry](defence.md#the-parry) it, which
   staggers the attacker.
 - **Death.** Everyone who harmed an enemy since it came to life has killed it, and gets the kill. An
-  enemy returns to its home, a hero to its checkpoint, both with full health and a hero with full stamina.
+  enemy returns to its home, a hero to its checkpoint, both with full health and full stamina.
 - **Checkpoints.** A hero that comes within 36 px of a checkpoint returns there from then on. Until it
   has touched one it returns to the start of the map. Several heroes at one place stand around it.
 - **Spectating.** Who switches from spectating to playing starts dead, so that nobody gets out of a
@@ -108,8 +109,8 @@ client](../frontend/objects.md#individual-game-objects), but no rule.
 
 The `Mechanic` of an attack is how its blow reaches others. None harms the attacker's own faction.
 
-- **Sweep** (`sweep()`): hits everyone in its arc and reach that no wall hides, at once. The skeleton
-  and the marauder reach 28 px from their edge, and a hero with a sword 34 px.
+- **Sweep** (`sweep()`): hits everyone in its arc and reach that no wall hides, at once. The skeleton,
+  the marauder and the shieldbearer reach 28 px from their edge, and a hero with a sword 34 px.
 - **Shot** (`loose()`): sends a bolt from the middle of the attacker.
 - **Charge** (`charge()`, `trample()`): the attacker moves straight on, for the brute at 450 px/s for
   500 ms, so 225 px. It goes through everybody, is not pushed aside, does not slide along walls, and
@@ -128,14 +129,14 @@ What a charge or a bolt touches at its start but moves away from is not in its w
 
 ## The scripted enemies
 
-`think()` runs each tick for a skeleton, an archer or a brute that does not follow inputs (see [Controlled
+`think()` runs each tick for a skeleton, an archer, a brute or a shieldbearer that does not follow inputs (see [Controlled
 enemies](#controlled-enemies)). In an attack or a [stagger](defence.md#the-stagger) it only notes whether the enemy still sees its target.
 Otherwise:
 
 - It picks the nearest living hero within 260 px (`SightPx`) that no wall hides, and that is within
   520 px of its own home (`LeashPx`). One that has no target and is hit turns on who did it,
   and goes to where the blow or the bolt came from, if whoever did it lives and is still in the room.
-- It walks to the hero and attacks when that can hit (`canHit()`): a skeleton when the hero is 12 px
+- It walks to the hero and attacks when that can hit (`canHit()`): a skeleton or a shieldbearer when the hero is 12 px
   inside its reach, an archer from 220 px and a brute from 200 px (`startPx`). An archer and a brute
   also need a free way to the hero (`isWayFree()`): an archer one that is 4% wider than its bolt
   (`boltRoom`), so that the bolt does not catch on a corner, and a brute one as wide as itself. A brute
@@ -146,6 +147,8 @@ Otherwise:
   (`backAway()`).
 - If a wall hides the hero, it goes to where it last saw it and gives up there.
 - Without a hero it goes home. It does not heal.
+- A shieldbearer waits for its [pause](defence.md#the-guard-of-an-enemy) to end before it attacks. Until then it looks at the hero that it could hit, under its
+  guard.
 
 It walks in a straight line and slides along walls, without path finding, so a wall between it and
 its way home can hold it.
@@ -231,7 +234,7 @@ once it is, but for a press of the attack, which is dropped.
   is farther than 520 px (`LeashPx`) from the enemy's home, or has been unseen for 3 s (`forgetAfter`);
   one without control gives up where it last saw it.
 - **Attack.** It has the full wind-up and recovery, in which the enemy neither walks nor turns, as for a
-  hero.
+  hero, and a shieldbearer its [pause and its guard](defence.md#the-guard-of-an-enemy) too.
 - **End of control.** 500 ms (`controlFor`) of sim time after its last input the enemy lets go of its keys
   and follows its script. An attack that it has begun runs to its end first. A reset ends the control too.
 
@@ -253,12 +256,12 @@ type `hero` or `enemy`) has:
 |-----|---------|
 | `mh` | Its full health |
 | `fac` | Its faction, `heroes` or `monsters` |
-| `kind` | Enemies only: `skeleton`, `archer`, `brute`, `marauder` or `hunter` |
+| `kind` | Enemies only: `skeleton`, `archer`, `brute`, `marauder`, `hunter` or `shieldbearer` |
 | `eng` | Enemies only: whether it is [engaged](#controlled-enemies) |
 | `ctl` | Enemies only: whether outside inputs move it now, so it is controlled and engaged |
 | `sw` | The part of its attack: `windup`, `strike` (only in a charge), `recovery`, or empty |
 | `act` | What it does besides attacks: a part of its roll, `guard`, `stagger`, or empty ([keys](defence.md#state-keys-and-event)) |
-| `st`, `mst` | Heroes only: its stamina and its full stamina |
+| `st`, `mst` | Heroes and shieldbearers: its stamina and its full stamina |
 | `kills` | Heroes only: the enemies it has helped to kill since the reset |
 | `cp` | Heroes only: the ID of its checkpoint, empty for the start |
 | `wpn`, `eq` | Heroes only: its weapon, and the ID of the item that it is ([items](items.md#items)) |

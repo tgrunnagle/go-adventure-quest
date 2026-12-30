@@ -12,6 +12,8 @@ import (
 type brain struct {
 	homeX, homeY float64
 	target       *Actor
+	// wasEngaged is whether it had a target in the last tick
+	wasEngaged bool
 	// seenX and seenY are where it last saw its target
 	seenX, seenY float64
 	// seenAt is when it last saw its target
@@ -91,6 +93,15 @@ func (r *rules) decide(a *Actor, step float64) (float64, float64) {
 	return a.steer()
 }
 
+// noteEngaged begins the pause of an enemy in the first tick in which it has a target, before it can attack.
+func (a *Actor) noteEngaged() {
+	isEngaged := a.brain.target != nil
+	if isEngaged && !a.brain.wasEngaged {
+		a.pause()
+	}
+	a.brain.wasEngaged = isEngaged
+}
+
 // hasLost reports whether an enemy has no target, or one that is dead, gone or too far from its home.
 func (r *rules) hasLost(a *Actor) bool {
 	b := a.brain
@@ -139,7 +150,10 @@ func (r *rules) think(a *Actor, step float64) (float64, float64) {
 			}
 			aimX, aimY := r.aimPoint(a, b.target)
 			a.dir = math.Atan2(aimY-a.y, aimX-a.x)
-			a.pressAttack()
+			if !a.isPausing() {
+				// Else the press could wait for the end of the pause, and its target be gone by then
+				a.pressAttack()
+			}
 			return 0, 0
 		}
 	} else if a.distanceTo(b.seenX, b.seenY) <= a.kind.RadiusPx {

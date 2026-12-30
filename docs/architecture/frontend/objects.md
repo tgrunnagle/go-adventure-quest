@@ -61,14 +61,14 @@ which may return an animation. No class of the quest does.
 
 | Class | File | Purpose |
 |-------|------|---------|
-| **HeroGameObject**, **EnemyGameObject** | [ActorGameObject.js](../../../frontend/public/game_objects/ActorGameObject.js) | An actor of [the quest](../backend/quest.md), seen from above: a figure that looks to one of four sides (`facingOf()`) and walks in two frames, with its weapon and a health bar. The weapon of a hero is the one of its `wpn` (see Weapons of heroes below). A sword, a club or an axe goes back in the wind-up (`sw`) and crosses the arc once the blow falls (`weaponAngle()` in Weapons.js). It flashes when it is hit, and a dead one is not drawn. While it attacks, rolls or is staggered it is drawn in the server's direction, also the player's own. A hero is tinted by its player's colour (`playerColor()` in PlayerColor.js, a hue from the player's ID) and has its name above; `drawHud()` shows its player its health and its stamina as bars, its kills, the name of its weapon and "You died" at the bottom left. The kinds of enemies are below. |
+| **HeroGameObject**, **EnemyGameObject** | [ActorGameObject.js](../../../frontend/public/game_objects/ActorGameObject.js) | An actor of [the quest](../backend/quest.md), seen from above: a figure that looks to one of four sides (`facingOf()`) and walks in two frames, with its weapon and a health bar. The weapon of a hero is the one of its `wpn` (see Weapons of heroes below). A sword, a club, an axe or a mace goes back in the wind-up (`sw`) and crosses the arc once the blow falls (`weaponAngle()` in Weapons.js). It flashes when it is hit, and a dead one is not drawn. While it attacks, rolls or is staggered it is drawn in the server's direction, also the player's own. A hero is tinted by its player's colour (`playerColor()` in PlayerColor.js, a hue from the player's ID) and has its name above; `drawHud()` shows its player its health and its stamina as bars, its kills, the name of its weapon and "You died" at the bottom left. The kinds of enemies are below. |
 | **BoltGameObject** | [BoltGameObject.js](../../../frontend/public/game_objects/BoltGameObject.js) | A bolt, over every actor, turned to its `dir` with its tip at the front of the circle that hits. A plain circle until the quest sheet loads. |
 | **ItemGameObject** | [ItemGameObject.js](../../../frontend/public/game_objects/ItemGameObject.js) | An [item](../backend/items.md) on the ground, over its shadow. One that a hero holds (`own`) is not drawn. `GameStateManager` calls `drawPrompt()` of the one that the player would pick up (`itemInReach()` in Inventory.js), which writes its name and the key below it: E, or Y while the player aims with a controller. |
 | **CheckpointGameObject** | [CheckpointGameObject.js](../../../frontend/public/game_objects/CheckpointGameObject.js) | A fire. It burns for the player whose hero comes back there (`cp`), and is out for others. |
 | **BlockGameObject** | [BlockGameObject.js](../../../frontend/public/game_objects/BlockGameObject.js) | Static polygon from a points array. Keeps the base class's empty `render()`: `BlockLayer` tiles it, or calls `drawFlat()` for a flat green fill. No animations. |
 
 **Kinds of enemies.** `ENEMY_LOOKS` in ActorGameObject.js has the look of each `kind` that the server
-sends: its sprite, colour, weapon and the sound of its blow. An unknown kind looks like a skeleton. Each
+sends: its sprite, colour, weapon, the sound of its blow and, if it can guard, its shield. An unknown kind looks like a skeleton. Each
 shows its wind-up from the first moment:
 
 | Kind | Weapon | In the wind-up |
@@ -78,10 +78,14 @@ shows its wind-up from the first moment:
 | `brute` | Maul | Lowers its head (`bruteLow`) and holds the maul back, and stays so in the charge (`sw` is `strike`) |
 | `marauder` | Axe | Raises the axe to one side |
 | `hunter` | Bow of its own, violet as its hood | As the archer. Its bolts look like the archer's |
+| `shieldbearer` | Mace, and a shield | Lets its shield down and raises the mace to one side |
 
 **Rolls.** While `act` is `roll`, a hero is a ball without a weapon that turns once in four frames (`heroRoll0` to
 `heroRoll3`, each for `HERO_ROLL_FRAME_MS`, 100 ms), to the left if it goes there. In `recover` it crouches, as
 the first frame shows it. The rules are in [Stamina, the dodge roll and the guard](../backend/defence.md).
+
+**The shield** of a shieldbearer is in front of it (the frame `shield`), turned to where it looks, exactly while `act` is
+`guard`, and at its side (`shieldDown`) otherwise, so also in an attack and a stagger (`EnemyGameObject.drawWeapon()`).
 
 **Guard and stagger.** While `act` is `guard`, a hero holds its weapon across, behind an arc (the frame `guard`), and
 its own player still turns it at once. While `act` is `stagger`, two frames of stars (`stars0`, `stars1`, each for

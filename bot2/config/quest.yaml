@@ -16,7 +16,8 @@
 
 game: quest                           # The game trained for; the only one, and the default
 enemy_kinds: [skeleton, archer, brute]  # The kinds of enemies that learn. Each reset draws one of them, then
-                                      # one enemy of that kind. Left out, every kind that a model can play
+                                      # one enemy of that kind. Left out, every kind that a model can play, which
+                                      # includes the shieldbearer. A model does not observe a guard
 
 # Environment settings
 num_envs: 16                          # Stepped rooms trained on together

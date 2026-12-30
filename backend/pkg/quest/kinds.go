@@ -39,11 +39,14 @@ type Kind struct {
 	ScriptOnly bool
 	// Attack is that of an enemy. A hero has the one of its Weapon
 	Attack Attack
-	// Stamina is that of a hero. An enemy has none
+	// Pause is how long an enemy waits after the end of an attack, or after it became engaged, until its next
+	// wind-up can begin
+	Pause time.Duration
+	// Stamina is that of a hero, or of an enemy with a guard. Other enemies have none
 	Stamina Stamina
 	// Roll is that of a hero. An enemy does not roll
 	Roll Roll
-	// Guard is that of a hero. An enemy has none
+	// Guard is that of a hero, or of an enemy that has one, whose guard blocks but never parries
 	Guard Guard
 	// Respawn is how long it is dead
 	Respawn time.Duration
@@ -104,6 +107,7 @@ type kindEntry struct {
 	SpeedPxPerSec float64      `json:"speedPxPerSec"`
 	RespawnMs     int          `json:"respawnMs"`
 	ScriptOnly    bool         `json:"scriptOnly"`
+	PauseMs       int          `json:"pauseMs"`
 	Attack        attackEntry  `json:"attack"`
 	Stamina       staminaEntry `json:"stamina"`
 	Roll          rollEntry    `json:"roll"`
@@ -144,6 +148,9 @@ func parseKinds(file []byte) (Kind, []Kind, error) {
 	if data.Hero.ScriptOnly {
 		return Kind{}, nil, fmt.Errorf("kind %q: only an enemy can be scriptOnly", data.Hero.Kind)
 	}
+	if data.Hero.PauseMs != 0 {
+		return Kind{}, nil, fmt.Errorf("kind %q: only an enemy can have pauseMs", data.Hero.Kind)
+	}
 	hero, err := data.Hero.parse(ObjectTypeHero, FactionHeroes)
 	if err != nil {
 		return Kind{}, nil, err
@@ -154,7 +161,7 @@ func parseKinds(file []byte) (Kind, []Kind, error) {
 	if hero.Roll, err = data.Hero.Roll.parse(); err != nil {
 		return Kind{}, nil, fmt.Errorf("kind %q: %w", data.Hero.Kind, err)
 	}
-	if hero.Guard, err = data.Hero.Guard.parse(); err != nil {
+	if hero.Guard, err = data.Hero.Guard.parse(true); err != nil {
 		return Kind{}, nil, fmt.Errorf("kind %q: %w", data.Hero.Kind, err)
 	}
 	enemies := make([]Kind, 0, len(data.Enemies))
@@ -164,9 +171,22 @@ func parseKinds(file []byte) (Kind, []Kind, error) {
 		if err != nil {
 			return Kind{}, nil, err
 		}
-		if entry.Stamina != (staminaEntry{}) || entry.Roll != (rollEntry{}) || entry.Guard != (guardEntry{}) {
-			return Kind{}, nil, fmt.Errorf("kind %q: only the hero has stamina, a roll and a guard", entry.Kind)
+		if entry.Roll != (rollEntry{}) {
+			return Kind{}, nil, fmt.Errorf("kind %q: only the hero has a roll", entry.Kind)
 		}
+		// An enemy spends stamina on nothing but its guard, so it has both or neither
+		if entry.Stamina != (staminaEntry{}) || entry.Guard != (guardEntry{}) {
+			if enemy.Stamina, err = entry.Stamina.parse(); err != nil {
+				return Kind{}, nil, fmt.Errorf("kind %q: %w", entry.Kind, err)
+			}
+			if enemy.Guard, err = entry.Guard.parse(false); err != nil {
+				return Kind{}, nil, fmt.Errorf("kind %q: %w", entry.Kind, err)
+			}
+		}
+		if entry.PauseMs < 0 {
+			return Kind{}, nil, fmt.Errorf("kind %q: pauseMs must not be less than 0", entry.Kind)
+		}
+		enemy.Pause = millis(entry.PauseMs)
 		if err := entry.Attack.check(true); err != nil {
 			return Kind{}, nil, fmt.Errorf("kind %q: %w", entry.Kind, err)
 		}

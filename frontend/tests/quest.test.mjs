@@ -232,16 +232,18 @@ test('AC3.1: each kind of enemy has sprites of its own, and a wind-up that its w
     const kinds = enemies.map(({ kind }) => kind);
     assert.ok(kinds.includes('marauder') && kinds.includes('hunter'));
     const seen = {};
+    // A shieldbearer has its shield too
+    const held = (kind) => (kind === 'shieldbearer' ? 2 : 1);
     for (const [side, dir] of Object.entries(SIDES)) {
         for (const kind of kinds) {
             // Both frames of the walk, and standing still
             const walk = [{ dx: 0 }, ...[0, 1].map(step => ({ dx: 50, step }))].flatMap(({ dx, step = 0 }) =>
                 framesOf(t, { kind, dir, dx }, step * Constants.ACTOR_WALK_FRAME_MS / 1000));
-            assert.equal(new Set(walk).size, 3, `${kind} ${side}: a weapon and two frames of a step, not ${walk}`);
+            assert.equal(new Set(walk).size, held(kind) + 2, `${kind} ${side}: what it holds and two frames of a step, not ${walk}`);
             // From its first moment to its last
             for (const sec of [0, 0.1, 0.4, 0.79]) {
                 const windup = framesOf(t, { kind, dir, sw: 'windup' }, sec);
-                assert.equal(windup.length, 2);
+                assert.equal(windup.length, held(kind) + 1);
                 assert.ok(windup.some(frame => !walk.includes(frame)), `${kind} ${side} after ${sec} s: ${windup} is in its walk`);
             }
             seen[kind] = new Set([...(seen[kind] ?? []), ...walk, ...framesOf(t, { kind, dir, sw: 'windup' })].map(frame => frame.split(' ')[0]));
@@ -263,6 +265,25 @@ test('AC3.1: an enemy of an unknown kind, or without one, is drawn as a skeleton
     const { gameObjects: { bones } } = questWith(hero('ann'), enemy('bones', { kind: 'dragon' }));
     assert.equal(bones.describe().color, Constants.SKELETON_COLOR);
     assert.equal(errors.mock.callCount(), 0);
+});
+
+test('AC1.8: a shieldbearer is drawn with its shield up exactly while it guards', (t) => {
+    const states = [
+        { act: 'guard' }, { act: 'guard', dx: 80 }, { act: '' }, { act: '', dx: 80 }, { act: '', sw: 'windup' }, { act: '', sw: 'recovery' }, { act: 'stagger' },
+    ];
+    for (const [side, dir] of Object.entries(SIDES)) for (const state of states) {
+        const drawn = framesOf(t, { kind: 'shieldbearer', dir, ...state }, 0.1);
+        const shields = drawn.filter(frame => /^shield(Down)? /.test(frame));
+        const degrees = Math.round(dir * 180 / Math.PI);
+        const what = `${side} in ${JSON.stringify(state)}: ${drawn}`;
+        assert.equal(shields.length, 1, what);
+        if (state.act === 'guard') assert.equal(shields[0], `shield ${degrees}`, what);
+        else assert.equal(shields[0], 'shieldDown 0', what);
+    }
+    // No other kind has one, whatever it does
+    for (const kind of ['skeleton', 'archer', 'brute', 'marauder', 'hunter']) {
+        assert.ok(!framesOf(t, { kind, act: 'guard' }).some(frame => /^shield/.test(frame)), kind);
+    }
 });
 
 test('the archer and the hunter draw their bows where they shoot, and the brute keeps its head down in its charge', (t) => {

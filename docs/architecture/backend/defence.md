@@ -1,7 +1,7 @@
 # Stamina, the dodge roll and the guard
 
-> **Covers**: The stamina of heroes and what costs some, the roll, its i-frames, the guard, its
-> break and the parry, the stagger, when and in which order attacks settle whether they hurt a hero, one thing at a time,
+> **Covers**: The stamina of heroes and what costs some, the roll, its i-frames, the guard of heroes and of
+> shieldbearers, its break and the parry, the stagger, when and in which order attacks settle whether they hurt a hero, one thing at a time,
 > the actions `dodge` and `guard`, the state keys `st`, `mst` and `act`, the event `actor_defended`.
 >
 > **Code**: [`stamina.go`](../../../backend/pkg/quest/stamina.go), [`roll.go`](../../../backend/pkg/quest/roll.go),
@@ -11,11 +11,15 @@
 > **Related**: [The quest](quest.md), [Items](items.md), [WebSocket protocol](websocket.md),
 > [Game engine of the client](../frontend/engine.md), [Game objects of the client](../frontend/objects.md)
 
-Only heroes have stamina, roll and guard. An enemy pays nothing for its attacks, and its script does not
-look at a guard, only a hunter aims for how slowly the hero walks. `parseKinds()` refuses `stamina`, `roll` and `guard` in the entry of an enemy, and a hero without them.
+Heroes have stamina, a roll and a guard, and of the enemies the [shieldbearer](#the-guard-of-an-enemy) has stamina
+and a guard. No enemy pays for its attacks, and the script of an enemy does not
+look at the guard of a hero, only a hunter aims for how slowly the hero walks. `parseKinds()` refuses a hero without one of the three, a
+`roll` in the entry of an enemy, and only one of `stamina` and `guard` there.
 The engine knows nothing of them.
 
 ## Stamina
+
+These are the numbers of a hero:
 
 | Number | Value | In |
 |---|---|---|
@@ -29,7 +33,7 @@ The engine knows nothing of them.
   more than is left takes what there is, and is as good as any other (`spend()`).
 - It is paid as the wind-up or the roll begins, or the blow is blocked. Only that starts the pause of 800 ms again;
   walking does not.
-- **Under the guard** none comes back. The time still counts for the pause, so once the guard is down stamina comes
+- **Under the guard** none comes back, unless the kind has `underGuard` in its `stamina`, as the shieldbearer. The time still counts for the pause, so once the guard is down stamina comes
   back at once, or after what is left of the pause (`lowerGuard()`).
 - The actor keeps what it had left when it last spent some or raised its guard, and `stamina()` works out what it has now. So
   nothing adds up over the ticks, and uneven ticks give the same.
@@ -63,7 +67,7 @@ but it stays up without any. Under it the hero walks at 85 px/s (`speedPxPerSec`
 
 It covers 1.2 rad to each side of where the hero looks (`halfArcRad`, `guards()`). For a blow that counts from
 where the attacker stands, for a charge from where that was before the tick, and for a bolt from where it was shot.
-`land()` settles a blow that reaches a hero:
+`land()` settles a blow that reaches an actor:
 
 | The guard | The blow | Costs |
 |---|---|---|
@@ -83,6 +87,34 @@ guard stays down until the button is pressed anew. A roll pressed in the last 25
 away from the next blow of a skeleton.
 
 A blocked or parried bolt ends. A blocked charge goes on past the hero, which it does not touch again.
+
+## The guard of an enemy
+
+A **shieldbearer** guards with the code of a hero's guard: the same arc of 1.2 rad to each side and 1.5 stamina per damage, the
+same break and events. Its numbers are its `guard` and `stamina` in `kinds.json`:
+
+| Number | Value |
+|---|---|
+| Speed under the guard | 80 px/s, its full speed |
+| Full stamina | 100 |
+| Comes back | 25 per second, from 800 ms after it last blocked, also under the guard |
+| Stagger at a guard break | 1500 ms, in which its stamina comes back at once |
+
+- **When it is up.** From the tick in which it became [engaged](quest.md#controlled-enemies) on, or the next one if a blow did that, whenever it is not in an
+  attack or a stagger (`wantsGuard()`). So it is down from the wind-up to the end of the recovery, on its way home and when
+  it is dead. No input raises or lowers it.
+- **The pause.** The guard has its time between two attacks: `pauseMs` of the kind, 1500 ms from the end of an attack,
+  however it ended, or from when the enemy became engaged, to the next wind-up (`Actor.pause()`, `noteEngaged()`). It holds for a controlled
+  enemy too, and a press of the attack in it waits as [any other](#one-thing-at-a-time). Other kinds have a pause of 0.
+- It never parries: `parseKinds()` refuses the numbers of a parry in its entry.
+
+| Blow from the front | Costs | A full guard holds | The next one finds | and takes |
+|---|---|---|---|---|
+| Sword, 25 | 37.5 | 2 | 25 | 9 health |
+| Bow, 15 | 22.5 | 4 | 10 | 9 health |
+
+Three blows of a sword take 940 ms, so they fit in one pause, and cost the hero 45 stamina. A blow in its back, or in the
+1300 ms of its attack, does full damage. A [parry](#the-parry) of its blow staggers it.
 
 ## The parry
 
@@ -110,8 +142,8 @@ An actor does one thing at a time, an attack, a roll or a stagger: `Actor.doing`
 `doingUntil` its one end. `swing()` and `act()` are read from it, so `sw` and `act` are never both set. While
 it runs the actor does not turn. An attack and a roll do not cancel each other, but a stagger ends both.
 
-- **A press** of an attack or a roll that cannot begin, because something runs or there is no stamina, waits
-  for 250 ms (`pressBuffer`) and is then forgotten. Of an attack and a roll the one pressed last counts
+- **A press** of an attack or a roll that cannot begin, because something runs, there is no stamina or an
+  enemy is in its [pause](#the-guard-of-an-enemy), waits for 250 ms (`pressBuffer`) and is then forgotten. Of an attack and a roll the one pressed last counts
   (`Actor.pressed`, `startPressed()`).
 - **An action with an [item](items.md#actions)** waits for the end of an attack, a roll or a stagger however long that
   takes, and then goes before the press. A roll or a guard does not take its place, and under a guard it is done at
@@ -154,12 +186,12 @@ let go of the button or pressed it.
 
 | Key | Meaning |
 |-----|---------|
-| `st` | Heroes only: its stamina, a whole number, rounded up: 0 means that neither an attack nor a roll can start |
-| `mst` | Heroes only: its full stamina |
-| `act` | What an actor does besides attacks: `roll` or `recover` (the parts of a roll), `guard` while its guard is up, `stagger`, or empty. An enemy has only `stagger` or empty |
+| `st` | Heroes and shieldbearers: its stamina, a whole number, rounded up: 0 means that neither an attack nor a roll of a hero can start |
+| `mst` | Heroes and shieldbearers: its full stamina |
+| `act` | What an actor does besides attacks: `roll` or `recover` (the parts of a roll), `guard` while its guard is up, `stagger`, or empty. An enemy has only `stagger` or empty, and a shieldbearer also `guard` |
 
 [bot2](../bot/quest-training.md#observation) leaves them out of what an enemy observes.
 
-`actor_defended` says how a guard met a blow, once for each blow and hero: `objectID` and place `x`, `y` of the
-hero, `attackerID`, and `how`, one of `block`, `parry` and `break`. After a break an `actor_hit` with the health lost
+`actor_defended` says how a guard met a blow, once for each blow and whoever guards: `objectID` and place `x`, `y` of
+that one, `attackerID`, and `how`, one of `block`, `parry` and `break`. After a break an `actor_hit` with the health lost
 follows.

@@ -21,7 +21,8 @@ export const SHEETS = {
 export const ACTOR_POSES = ['Down0', 'Down1', 'Up0', 'Up1', 'Side0', 'Side1'];
 const ACTOR_ROWS = ['hero', 'heroTint', 'skeleton', 'archer'];
 const actorRow = (kind, y) => ACTOR_POSES.map((pose, column) => [kind + pose, { sheet: 'quest', x: column * 16, y, w: 16, h: 18 }]);
-const actorFrames = [...ACTOR_ROWS.flatMap((kind, row) => actorRow(kind, row * 18)), ...actorRow('marauder', 156), ...actorRow('hunter', 174)];
+const actorFrames = [...ACTOR_ROWS.flatMap((kind, row) => actorRow(kind, row * 18)), ...actorRow('marauder', 156), ...actorRow('hunter', 174),
+    ...actorRow('shieldbearer', 228)];
 // The brute is larger. Its second row has the head down, for its charge
 const BRUTE_ROWS = ['brute', 'bruteLow'];
 const bruteFrames = BRUTE_ROWS.flatMap((kind, row) => ACTOR_POSES.map(
@@ -67,6 +68,10 @@ export const FRAMES = {
     hunterBow0: { sheet: 'quest', x: 96, y: 174, w: 10, h: 15 },
     hunterBow1: { sheet: 'quest', x: 106, y: 174, w: 10, h: 15 },
     hunterBow2: { sheet: 'quest', x: 116, y: 174, w: 10, h: 15 },
+    // Of the shieldbearer, beside its row: its shield in front of it, and let down
+    mace: { sheet: 'quest', x: 96, y: 228, w: 14, h: 5 },
+    shield: { sheet: 'quest', x: 110, y: 228, w: 6, h: 16 },
+    shieldDown: { sheet: 'quest', x: 116, y: 228, w: 6, h: 8 },
     // What the guard of a hero covers, and the two frames of the stars over somebody who is staggered
     guard: { sheet: 'quest', x: 0, y: 206, w: 8, h: 22 },
     stars0: { sheet: 'quest', x: 8, y: 206, w: 16, h: 7 },

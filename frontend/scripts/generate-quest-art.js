@@ -54,6 +54,9 @@ const MARAUDER = { o: '#241c22', h: '#3b3038', H: '#a8322f', f: '#d9a27c', e: '#
 // Somebody in a violet hood
 const HUNTER = { o: '#1f1a33', h: '#6b4fa0', H: '#4a3575', f: '#e8b48c', e: '#7ff0ff', t: '#8c7a4a', T: '#665733', a: '#e8b48c', b: '#3b3324' };
 
+// Somebody in a steel helmet and a blue coat
+const SHIELDBEARER = { o: '#1d2433', h: '#9fb0c4', H: '#6f8199', f: '#3a4558', e: '#ffd052', t: '#3f5f9e', T: '#2c4475', a: '#c8d2de', b: '#3b3f4d' };
+
 const SWORD = ['..o...........', 'aao...........', 'aaosssssssssS.', 'aaoSSSSSSSSS..', '..o...........'];
 const SWORD_COLORS = { a: '#7a4a2b', o: '#e0b040', s: '#f2f6fa', S: '#a9b6c6' };
 const LONGSWORD = ['...o..............', '...o..............', 'aaaosssssssssssssS', '...oSSSSSSSSSSSSS.', '...o..............'];
@@ -64,6 +67,15 @@ const MAUL = ['..........ooooo.', '.........osssSSo', 'aa.......osssSSo', 'aaaaa
 const MAUL_COLORS = { a: '#6b4a34', o: '#2b2233', s: '#8f8a96', S: '#625d6b' };
 const AXE = ['........ooo....', '.......ossSo...', '......osssSSo..', 'aa....ossssSSo.', 'aaaaaaaasssSSSo', 'aa....ossssSSo.', '......osssSSo..', '.......ossSo...', '........ooo....'];
 const AXE_COLORS = { a: '#7a4a2b', o: '#241c22', s: '#c9ced6', S: '#8b93a1' };
+const MACE = ['.........osso.', '........osssSo', 'aaaaaaaassssSS', '........osssSo', '.........oSSo.'];
+const MACE_COLORS = { a: '#6b4a34', o: '#1d2433', s: '#c3ccd8', S: '#8492a6' };
+// The shield of the shieldbearer: held up in front of it, seen from above, and let down at its side
+const SHIELD = [
+    '.oo...', '.obo..', '.obbo.', '.obyo.', 'aobbbo', 'aobbbo', 'aobyyo', 'aobyyo',
+    'aobyyo', 'aobyyo', 'aobbbo', 'aobbbo', '.obyo.', '.obbo.', '.obo..', '.oo...',
+];
+const SHIELD_DOWN = ['oooooo', 'oBBBBo', 'oByyBo', 'oByyBo', 'oBBBBo', 'oBBBBo', '.oBBo.', '..oo..'];
+const SHIELD_COLORS = { a: '#6b4a34', o: '#1d2433', b: '#5f86d6', B: '#3f5f9e', y: '#e0b040' };
 const BOLT = ['i.........I.', 'ii.......III', '.sssssssssII', 'ii.......III', 'i.........I.'];
 const BOLT_COLORS = { i: '#e6e0cf', s: '#7a4a2b', I: '#c8324a' };
 // Where a player aims
@@ -100,7 +112,8 @@ const hunterTop = marauderTop + FRAME_HEIGHT;
 const rollTop = hunterTop + FRAME_HEIGHT;
 const guardTop = rollTop + ROLL.length;
 const GUARD_HEIGHT = 22;
-const sheet = new Picture(6 * BRUTE_WIDTH, guardTop + GUARD_HEIGHT);
+const shieldbearerTop = guardTop + GUARD_HEIGHT;
+const sheet = new Picture(6 * BRUTE_WIDTH, shieldbearerTop + FRAME_HEIGHT);
 
 function stamp(x, y, rows, colors) {
     rows.forEach((row) => { if (/[^\x20-\x7e]/.test(row)) throw new Error(`not ASCII: ${row}`); });
@@ -115,6 +128,7 @@ function stamp(x, y, rows, colors) {
         });
         stamp((i * 2 + step) * FRAME_WIDTH, marauderTop, rows, MARAUDER);
         stamp((i * 2 + step) * FRAME_WIDTH, hunterTop, rows, HUNTER);
+        stamp((i * 2 + step) * FRAME_WIDTH, shieldbearerTop, rows, SHIELDBEARER);
     });
 });
 
@@ -155,6 +169,9 @@ stamp(0, heroTop, LONGSWORD, LONGSWORD_COLORS);
 stamp(104, bottom, MAUL, MAUL_COLORS);
 stamp(120, bottom, BOLT, BOLT_COLORS);
 stamp(6 * FRAME_WIDTH, marauderTop, AXE, AXE_COLORS);
+stamp(6 * FRAME_WIDTH, shieldbearerTop, MACE, MACE_COLORS);
+stamp(110, shieldbearerTop, SHIELD, SHIELD_COLORS);
+stamp(116, shieldbearerTop, SHIELD_DOWN, SHIELD_COLORS);
 
 // What a guard to the right covers: an arc, light on its outer side
 for (let j = 0; j < GUARD_HEIGHT; j++) {

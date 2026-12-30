@@ -39,7 +39,7 @@ one model for the skeleton, the archer and the brute. It was trained with
 [`quest.yaml`](../../../bot2/config/quest.yaml), and is there to work, not to be a strong opponent. It changes
 only through a reviewed PR ([how to ship a model](../../../bot2/README.md#shipping-a-model-of-an-enemy)).
 
-Kinds may share a model, which is loaded once. A kind without an entry follows its script. With no file, or
+Kinds may share a model, which is loaded once. A kind without an entry, as the shieldbearer, follows its script. With no file, or
 an empty one, no kind has a model, and the service answers every request for control with 409.
 
 The file and its models are read once, when the service starts. The service does not start when an entry is

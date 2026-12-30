@@ -41,8 +41,8 @@ room's creator and one player that joins. The room has `disableRespawn`, so the 
 reset.
 
 `enemy_kinds` lists the kinds that learn. By default that is each kind that a model can play: the skeleton,
-the archer and the brute (`LEARNABLE_KINDS`). At each reset the seed draws one of them,
-and then one enemy of that kind (`Quest.draw_learner()`), so each kind is as likely as the others. The other
+the archer, the brute and the shieldbearer (`LEARNABLE_KINDS`). At each reset the seed draws one of those that the map has (the arena has no shieldbearer),
+and then one enemy of that kind (`Quest.draw_learner()`), so each of these kinds is as likely as the others. The other
 enemies follow the server's [script](../backend/quest.md#the-scripted-enemies). No inputs control a [script-only
 enemy](../backend/quest.md#script-only-enemies), the marauder or the hunter, so it never learns, but it
 fights beside a learner on a map that has it. A list that is empty or names an unknown or a script-only
@@ -82,7 +82,7 @@ arena that is most of the time.
 - The name of the kind is not observed. Two kinds with the same mechanic and numbers look the same, so one
   policy can play several kinds, and a new kind with a known mechanic can use a policy that exists, unless it is
   script-only. How near the server's script goes (`startPx`, `keepAwayPx`) is not observed either.
-- [Items](../backend/items.md), the weapon, stamina, rolls and guard of a hero, whether anybody is staggered, and the bolts of heroes are not observed
+- [Items](../backend/items.md), the weapon, stamina, rolls and guard of a hero, stamina and guard of a shieldbearer, whether anybody is staggered, and the bolts of heroes are not observed
   (`parse_quest_state()` leaves them out). So a model that was trained when only enemies shot sees the same
   in a room where heroes have bows.
 - Of two actors at the same distance the first one comes first: heroes in the order they joined, enemies by
@@ -122,7 +122,8 @@ The heroes decide every server step, and the learner every `decision_steps` step
 
 ## Config, models and evaluation
 
-[quest.yaml](../../../bot2/config/quest.yaml) is a full run with the three kinds that can learn. `game: quest` and
+[quest.yaml](../../../bot2/config/quest.yaml) is a full run with the three kinds of the arena. A shieldbearer
+can learn too, but nothing that a model observes tells it of a guard or of stamina. `game: quest` and
 `enemy_kinds` are fields of `OrchestratorConfig`, and of `ModelMetadata`, so a model remembers its kinds. A
 config that names no map plays the arena (`OrchestratorConfig.room_settings`). It can name the larger map
 `vale`, whose walls bot2 reads as far as its blocks go.

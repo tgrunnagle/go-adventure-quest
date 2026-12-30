@@ -158,6 +158,7 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 		steerX, steerY := 0.0, 0.0
 		if a.brain != nil {
 			steerX, steerY = r.decide(a, step)
+			a.noteEngaged()
 		} else {
 			steerX, steerY = a.steer()
 		}

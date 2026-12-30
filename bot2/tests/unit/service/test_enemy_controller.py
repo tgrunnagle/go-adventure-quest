@@ -32,6 +32,10 @@ from tests.unit.service.fake_game_server import FakeGameServer
 CONTROL_FOR_SEC = 0.5
 """How long an input keeps an enemy under control (`controlFor` of the server)."""
 
+SHIPPED_ENEMY_MODELS = Path(__file__).parents[3] / "models" / "enemies"
+
+SHIELDBEARER = "enemy-9-9"
+
 TOKEN = "the-control-token"  # noqa: S105  of a fake server
 
 
@@ -215,6 +219,29 @@ class TestEnemyController:
             directions = [d for _, ds in sent(enemy) for d in ds]
             assert np.allclose(directions, model.look * np.pi / 8)
         assert sent(BRUTE) == []
+
+    async def test_shieldbearer_follows_its_script(self) -> None:
+        """AC1.7 of issue #33: with the shipped assignment the older kinds are controlled,
+        and nothing is sent for a shieldbearer that is engaged and guards."""
+        objects = room() | {
+            SHIELDBEARER: actor_state(
+                "enemy",
+                SHIELDBEARER,
+                kind="shieldbearer",
+                eng=True,
+                act="guard",
+                st=63,
+                mst=100,
+            )
+        }
+        assignment = load_enemy_assignment(SHIPPED_ENEMY_MODELS)
+        async with FakeGameServer() as server:
+            async with controlling(server, assignment):
+                await server.send_update(1, objects, full=True)
+                await until(lambda: len(server.actor_actions) >= 5)
+        controlled = [set(actors) for _, actors in server.actor_actions]
+        assert controlled[-1] == set(ENEMIES)
+        assert not any(SHIELDBEARER in actors for actors in controlled)
 
     async def test_one_decision_for_all_enemies_of_a_model(self) -> None:
         model = StubModel(1)

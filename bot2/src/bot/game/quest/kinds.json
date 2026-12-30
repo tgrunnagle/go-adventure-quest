@@ -43,6 +43,13 @@
         "boltRadiusPx": 5, "boltSpeedPxPerSec": 320, "boltRangePx": 400,
         "keepAwayPx": 140, "startPx": 240
       }
+    },
+    {
+      "kind": "shieldbearer", "name": "Shieldbearer", "cell": "S", "pauseMs": 1500,
+      "maxHealth": 100, "radiusPx": 14, "speedPxPerSec": 80, "respawnMs": 45000,
+      "attack": {"mechanic": "sweep", "damage": 20, "windupMs": 500, "recoveryMs": 800, "reachPx": 28, "halfArcRad": 0.8},
+      "stamina": {"max": 100, "perSec": 25, "pauseMs": 800, "underGuard": true},
+      "guard": {"speedPxPerSec": 80, "halfArcRad": 1.2, "staminaPerDamage": 1.5, "breakMs": 1500}
     }
   ]
 }

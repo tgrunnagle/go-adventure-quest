@@ -90,6 +90,9 @@ export class Constants {
     static HERO_ROLL_FRAME_MS = 100; // time each of the four frames of a roll shows, which is one turn in all
     static ACTOR_STAGGER_FRAME_MS = 150; // time each of the two frames of the stars over its head shows
     static HERO_GUARD_GAP_PX = 3; // from the edge of the hero to its guard
+    static ENEMY_SHIELD_DOWN_RAD = -2; // from the direction of the enemy to the side where it lets its shield down
+    static ENEMY_SHIELD_DOWN_PX = 9; // how far from its middle that is to the left or right, and how far below
+    static ENEMY_SHIELD_DOWN_Y_PX = 4;
     static HEALTH_BAR_WIDTH_PX = 32;
     static HEALTH_BAR_HEIGHT_PX = 4;
     static HEALTH_BAR_BG_COLOR = '#2b2233';
@@ -103,6 +106,7 @@ export class Constants {
     static BRUTE_COLOR = '#d98a6c';
     static MARAUDER_COLOR = '#c65b4a';
     static HUNTER_COLOR = '#9a82d8';
+    static SHIELDBEARER_COLOR = '#7f9fdc';
     static BOLT_COLOR = '#c8324a'; // until its sprite loads
 
     // What the player of a hero sees of it, at the bottom left of the canvas

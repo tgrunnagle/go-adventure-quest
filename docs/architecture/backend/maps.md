@@ -47,7 +47,8 @@ layout with `B` and `.`.
 The [quest](quest.md) ships three maps, all drawn with the theme `vale`:
 - `vale`, of 100×75 cells (2000×1500 px) with a screen of 40×30 cells: 15 enemies, five checkpoints, a
   longsword and a bow in the camp at the start, and one more of each farther out. One archer stands alone
-  south of the camp.
+  south of the camp. A hero that leaves the camp by its south gate and runs straight east, between two
+  skeletons that cannot catch it, comes to a shieldbearer that it can fight alone.
 - `arena`, of 40×30 cells (800×600 px), so one screen: some cover, a longsword and a bow beside the start,
   and a skeleton, an archer and a brute, all of which see the start.
 - `ruins`, of 40×30 cells: a skeleton and two marauders, each in a corner of its own between walls of 200 px
@@ -58,7 +59,7 @@ The [quest](quest.md) ships three maps, all drawn with the theme `vale`:
 
 Their order in the list is `vale`, `arena`, `ruins`. A room keeps the map it was created with. Their layouts
 also have `C`, a checkpoint, and the homes of enemies: `E` for a skeleton, `A` for an archer,
-`R` for a brute, `M` for a marauder and `H` for a hunter, the `cell` of each kind in `kinds.json`.
+`R` for a brute, `M` for a marauder, `H` for a hunter and `S` for a shieldbearer, the `cell` of each kind in `kinds.json`.
 [Items](items.md) lie at `L`, a longsword, and `W`, a bow, the `cell` of each weapon in `items.json`.
 `TestShippedMaps` checks that each map is closed, that everybody in it stands on free ground, and that a hero
 can walk to every item.
