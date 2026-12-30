@@ -1,6 +1,6 @@
 """Integration tests for the stepped vector environment against a real server.
 
-The server must run with TRAINING_STEP_API_ENABLED=true (`task compose` sets it). What
+The server must run with TRAINING_STEP_API_ENABLED=true (`task compose LOGIN=false` sets it). What
 the environment does with any game is tested here in rooms of the quest; what an enemy
 of the quest does in them is in test_quest_env.py.
 """

@@ -179,6 +179,10 @@
   color: #ff9d8c;
 }
 
+.signing-in {
+  text-align: center;
+}
+
 .way-back .btn {
   margin-left: 0.75rem;
 }

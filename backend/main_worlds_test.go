@@ -31,6 +31,7 @@ import (
 	"go-ws-server/pkg/engine/constants"
 	"go-ws-server/pkg/engine/server"
 	"go-ws-server/pkg/engine/types"
+	"go-ws-server/pkg/login"
 	"go-ws-server/pkg/quest"
 	"go-ws-server/pkg/store"
 	"go-ws-server/pkg/store/storetest"
@@ -79,9 +80,14 @@ func startServing(t *testing.T, stopSignal context.Context, srv *server.Server) 
 	return httpServers[0].listener.Addr().String(), ended
 }
 
-// environment returns a getenv with these variables.
+// environment returns a getenv with these variables, and with login turned off.
 func environment(variables map[string]string) func(string) string {
-	return func(name string) string { return variables[name] }
+	return func(name string) string {
+		if name == login.DisabledEnvVar {
+			return "true"
+		}
+		return variables[name]
+	}
 }
 
 // AC2.1: no e2e because no server runs then.
@@ -375,7 +381,7 @@ type serverProcess struct {
 func startServerProcess(t *testing.T, databaseURL string) *serverProcess {
 	t.Helper()
 	cmd := exec.Command(os.Args[0]) //nolint:gosec // G204: the test binary itself
-	cmd.Env = append(os.Environ(), serverProcessEnvVar+"=1", store.DatabaseURLEnvVar+"="+databaseURL)
+	cmd.Env = append(os.Environ(), serverProcessEnvVar+"=1", login.DisabledEnvVar+"=true", store.DatabaseURLEnvVar+"="+databaseURL)
 	output, err := cmd.StderrPipe()
 	if err != nil {
 		t.Fatal(err)

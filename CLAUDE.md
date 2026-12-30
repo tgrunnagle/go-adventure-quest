@@ -39,9 +39,10 @@ This table decides which checks a change calls for. It also applies when a skill
 
 | Change | Static checks | Suites |
 | --- | --- | --- |
-| `backend/` | `task be:build`, `be:vet`, `be:lint` | `task be:test`, `be:test:db`, `bot2:test:integration:fast`, `fe:test:e2e` |
+| `backend/` | `task be:build`, `be:vet`, `be:lint` | `task be:test`, `be:test:db`, `bot2:test:integration:fast`, `fe:test:e2e`, and `fe:test:e2e:login` if login changes |
 | `bot2/` | `task bot2:check` | `task bot2:test:unit`, `bot2:test:integration:fast`, and `fe:test:e2e` if live bots change |
-| `frontend/`, `test/e2e/` | `task fe:build` | `task fe:test:unit`, `fe:test:e2e` |
+| `frontend/`, `test/e2e/` | `task fe:build` | `task fe:test:unit`, `fe:test:e2e`, `fe:test:e2e:login` |
+| `keycloak/`, `docker-compose.yaml` | | `task fe:test:e2e`, `fe:test:e2e:login` |
 | `.github/workflows/` | `task workflows:lint` | |
 | any markdown file | `task docs:check` | |
 
@@ -82,7 +83,7 @@ Don't create resources that another agent could also claim. That includes a fixe
 
 ### Deploying
 
-Deploy with `task compose`, which picks the name and ports for you. Don't use `FIXED=true`, bare `docker compose up`, or `task be:run` unless the user asks. Read [docs/agents/deployment.md](docs/agents/deployment.md) first.
+Deploy with `task compose`, which picks the name and ports for you, or `task compose LOGIN=false` for training and the tests that need no login. Don't use `FIXED=true`, bare `docker compose up`, or `task be:run` unless the user asks. Read [docs/agents/deployment.md](docs/agents/deployment.md) first.
 
 ## Cross-platform development
 

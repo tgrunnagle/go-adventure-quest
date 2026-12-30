@@ -393,7 +393,7 @@ func rejoinRoomName(url string, room *GameRoom, player *ConnectedPlayer) (string
 	}
 	_ = resp.Body.Close()
 	defer func() { _ = ws.Close() }()
-	payload, err := json.Marshal(types.RejoinGameRequest{RoomID: room.ID, PlayerID: player.ID, PlayerToken: player.Token})
+	payload, err := json.Marshal(types.RejoinGameRequest{RoomID: room.ID, PlayerID: player.ID, PlayerToken: player.Token}) //nolint:gosec // G117: the message carries the tokens
 	if err != nil {
 		return "", err
 	}

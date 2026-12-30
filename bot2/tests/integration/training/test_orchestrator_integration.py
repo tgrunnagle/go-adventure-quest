@@ -1,7 +1,7 @@
 """Integration tests for TrainingOrchestrator against a real game server.
 
 The orchestrator trains SB3's PPO on stepped rooms, so the server must run
-with TRAINING_STEP_API_ENABLED=true (`task compose` sets it).
+with TRAINING_STEP_API_ENABLED=true (`task compose LOGIN=false` sets it).
 
 Tests cover:
 - Setup and cleanup

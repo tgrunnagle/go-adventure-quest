@@ -45,6 +45,8 @@ window.APP_CONFIG = {
 };
 ```
 
+`OIDC_ISSUER_URL` and `OIDC_CLIENT_ID` turn [login](login.md#settings) on, and are left out without it.
+
 The script has no defaults for the URLs: one that `.env` and the environment leave out is missing
 from `config.js`. `Api.js` then falls back to `http://localhost:4000` for the API, and
 `GameModule.js` (`defaultOptions()`) to `ws://localhost:4000` for the WebSocket.
@@ -56,7 +58,7 @@ from `config.js`. `Api.js` then falls back to `http://localhost:4000` for the AP
 `frontend/Dockerfile` has two stages. A `node:24-alpine` stage runs `npm ci` and `npm run build`, so
 `prebuild` writes `config.js` from whatever `.env` is in the build context (`.dockerignore` leaves
 out `.env.local` and the like, but not `.env`). An `nginx:alpine` stage serves the build on port
-4001 as UID 101, with `nginx.conf`: unknown paths fall back to `index.html` (for `/game`), `.js`
+4001 as UID 101, with `nginx.conf`: unknown paths fall back to `index.html` (for `/game` and `/signed-in`), `.js`
 files are `no-store` and `.png` files `no-cache`.
 
 The baked `config.js` does not count in deployments: `docker-compose.yaml` mounts its own over it.

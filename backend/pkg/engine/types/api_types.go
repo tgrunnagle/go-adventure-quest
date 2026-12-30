@@ -16,17 +16,31 @@ type RejoinGameRequest struct {
 	RoomID      string `json:"roomId"`
 	PlayerID    string `json:"playerId"`
 	PlayerToken string `json:"playerToken"`
+	// AccessToken proves the account of the player, on a server that requires login
+	AccessToken string `json:"accessToken,omitempty"`
 }
 
+// LoginReason is why a server that requires login refuses a request because of its access token.
+type LoginReason string
+
+const (
+	// LoginRequired means that the access token is missing or proves no account
+	LoginRequired LoginReason = "login_required"
+	// LoginUnavailable means that the access token cannot be checked now
+	LoginUnavailable LoginReason = "login_unavailable"
+)
+
 type RejoinGameResponse struct {
-	Success      bool   `json:"success"`
-	Error        string `json:"error"`
-	RoomName     string `json:"roomName"`
-	RoomCode     string `json:"roomCode"`
-	RoomPassword string `json:"roomPassword"`
-	PlayerName   string `json:"playerName"`
-	PlayerID     string `json:"playerId"`
-	MapTheme     string `json:"mapTheme"` // Art to draw the room with
+	Success bool   `json:"success"`
+	Error   string `json:"error"`
+	// Reason is set for a refusal because of the login
+	Reason       LoginReason `json:"reason,omitempty"`
+	RoomName     string      `json:"roomName"`
+	RoomCode     string      `json:"roomCode"`
+	RoomPassword string      `json:"roomPassword"`
+	PlayerName   string      `json:"playerName"`
+	PlayerID     string      `json:"playerId"`
+	MapTheme     string      `json:"mapTheme"` // Art to draw the room with
 	// Game is the name of the game that the room plays (engine.Game.Name)
 	Game string `json:"game"`
 	// MapSizeX and MapSizeY are the size of the map in pixels. One larger than the canvas scrolls

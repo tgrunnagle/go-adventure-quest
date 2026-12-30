@@ -7,20 +7,23 @@
 > [`frontend/src/pages/`](../../../frontend/src/pages/),
 > [`frontend/src/components/`](../../../frontend/src/components/)
 >
-> **Related**: [API client and WebSocket communication](protocol.md), [Game engine and
+> **Related**: [Login in the page](login.md), [API client and WebSocket communication](protocol.md), [Game engine and
 > state](engine.md), [HTTP API](../backend/http-api.md), [Build configuration](build.md)
 
 ## React Application
 
 ### Routing ([App.js](../../../frontend/src/App.js))
 
-Simple two-route setup using `BrowserRouter` and `Routes` in `App`:
+Three routes with `BrowserRouter` and `Routes` in `App`:
 - `/` -> LandingPage (lobby)
 - `/game` -> GamePage (active game)
+- `/signed-in` -> SignedInPage (where the [login](login.md#signing-in) provider returns to)
 
 ### LandingPage ([pages/LandingPage.js](../../../frontend/src/pages/LandingPage.js))
 
-Game lobby with the [list of worlds](#the-list-of-worlds) and below it the create/join forms.
+Game lobby with the [list of worlds](#the-list-of-worlds) and below it the create/join forms (`Lobby`). With
+[login](login.md) it shows only "Sign in" until somebody has signed in, then also the account's name and "Sign out", and the
+forms have no Player Name.
 
 **State**: activeOption, roomName, roomCode, playerName, roomPassword, error,
 isLoading, maps, selectedMap, mapsStatus (loading, failed or ready), mapLoads
@@ -94,7 +97,8 @@ the one setting, "World Name". `GameModule` passes the room's `settings` to the 
 `onSettingsChange`, as it passes the game master. The window shows the name the room has, and
 follows it until the game master types another, which starts a draft. **OK** sends the draft with
 `changeSettings()` and closes the window once the server accepts it; with nothing changed it sends
-no request and closes. A refusal keeps the window open with the server's error and the draft.
+no request and closes. A refusal keeps the window open with the server's error and the draft, unless the [login has
+ended](login.md#renewing-the-token): then the window closes, and the page says so with "Sign in".
 **Cancel** and Escape close it and drop the draft. The name takes at most 64 characters
 (`MAX_ROOM_NAME_LENGTH`, which the create form uses too), and with it empty or only spaces OK is
 disabled and a hint says "The world needs a name". The keys typed into the field are not the game's
@@ -117,9 +121,10 @@ collapsed. A spectator sees neither, but "You are spectating", how to mute with 
 ### BotsPanel ([components/BotsPanel.js](../../../frontend/src/components/BotsPanel.js))
 
 The "Bots" section above the game, below the room's info: the room's bots of the Bot Service, by
-name. GamePage renders it with the room ID, the player token from the URL, and whether the player is
-the game master. React draws it, not the game engine, as everything around the canvas (see [Hybrid
-Design](overview.md#hybrid-design)).
+name. GamePage renders it with the room ID, the player token from the URL, whether the player is
+the game master, and `onLoginEnded`, which it calls when a list finds the [login
+ended](login.md#renewing-the-token). React draws it, not the game engine, as everything around the
+canvas (see [Hybrid Design](overview.md#hybrid-design)).
 
 - **Everybody in the game** sees the name of each bot, in the order they were added. Only the game
   master sees a "Remove" button at each, the "Difficulty" choice and "Add bot". They come and go
@@ -150,7 +155,7 @@ Bridge between React and game engine.
 
 **Props**: roomId, playerId, playerToken, canvasSizeX, canvasSizeY,
 setPlayerName, setRoomName, setRoomCode, setRoomPassword, setGameMaster, setIsSpectator,
-setSettings, onGone, wayBack, onExitGame
+setSettings, onGone, onLoginEnded, wayBack, onExitGame
 
 **Buttons** below the canvas: Mute, "Inventory (I)" for a hero, and Exit Game.
 
@@ -178,9 +183,10 @@ setSettings, onGone, wayBack, onExitGame
   ("Room not found") or "Connection error". Each successful rejoin clears it with null
 - `onGone` - Passes the server's reason on once it does not know the room or the player any more, which starts
   [the way back](#the-way-back)
+- `onLoginEnded` - Passes the reason on once only a new [sign-in](login.md#renewing-the-token) can go on with the game
 
 While there is a `wayBack`, its text is shown in place of the error and of "Connecting to server...", and once it is
-over with a "Back to the lobby" button.
+over with a "Back to the lobby" button, and with "Sign in" too if the login has ended (`needsLogin`).
 
 ### The list of worlds
 
@@ -190,14 +196,17 @@ server has no list of anybody's worlds. A storage belongs to an address with its
 same one at another address, has a list of its own. `players` are the last 10 players (`MAX_PLAYERS`) that the server
 gave this browser in the world, each `{id, name}`, for [the way back](#the-way-back).
 
+- **With [login](login.md)** an entry also has `account`, the ID of the account that played it, and only that account sees
+  it. Two accounts have an entry each for the same code. Everybody sees an entry without `account`, from before login, and
+  whoever plays it takes it over.
 - **An entry comes** with a create or a join whose answer says `saved` (`rememberWorld()`), so none for a training
   room or on a server without a database. It replaces the entry of the same world, with the name of the player
-  too. The list keeps the 20 played last (`MAX_WORLDS`).
+  too. The list keeps the 20 played last (`MAX_WORLDS`) of each account.
 - **A new name** of the world comes with the room's settings, which GamePage passes to `renameWorld()`. That adds no
   entry.
 - **The lobby** shows them as "Your Worlds" ([WorldList](../../../frontend/src/components/WorldList.js)) above the forms, last played first, with the map and the player's name.
   Without any the section is not there. `useWorlds()` follows changes, those of other tabs included.
-- **Play** joins with the password and the name of the entry, always as a player. When that is refused, the
+- **Play** joins with the password and the name of the entry, or with login that of the account, always as a player. When that is refused, the
   server's reason shows at the world, which stays in the list: it may be full or its name may be playing.
 - **Remove** takes the world off this list only, as the section says.
 - **A storage that is blocked, full or holds something else** never stops the page: what is no entry is left out, and
@@ -225,6 +234,8 @@ the page joins the world again by itself: `useWayBack()` in [useWayBack.js](../.
   (`RETRY_DELAYS_MS`), or later if `Retry-After` asks for it. Meanwhile the page says so.
   A 409 after a try without an answer is tried again too: that try may have joined, and its player then holds the
   name for 10 s.
+- **A login that has ended** ends it too, with "Sign in", which leads back to the same address. One that cannot be renewed or
+  checked yet is tried again as a 503.
 - **Any other refusal ends it**, such as "Alice is playing in this game" when the name has joined from another page. So does
   the last retry. The page then shows the reason and "Back to the lobby".
 - **A third way back within 5 minutes** is not begun (`MAX_WAYS_BACK`), so that two tabs with one address do not

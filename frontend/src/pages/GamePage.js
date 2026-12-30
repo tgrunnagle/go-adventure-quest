@@ -56,7 +56,7 @@ const GamePage = () => {
   // The room's settings from the newest full update, or null without any, as in a training room
   const [settings, setSettings] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const { wayBack, goBack } = useWayBack();
+  const { wayBack, goBack, endLogin } = useWayBack();
   const containerRef = useRef(null);
   useReservedHeight(containerRef);
 
@@ -144,6 +144,7 @@ const GamePage = () => {
                 settings={settings}
                 isGameMaster={Boolean(gameMaster?.isYou)}
                 onClose={() => setSettingsOpen(false)}
+                onLoginEnded={endLogin}
               />
             )}
           </div>
@@ -152,6 +153,7 @@ const GamePage = () => {
           roomId={queryRoomId}
           playerToken={queryPlayerToken}
           isGameMaster={Boolean(gameMaster?.isYou)}
+          onLoginEnded={endLogin}
         />
       </div>
       
@@ -169,6 +171,7 @@ const GamePage = () => {
         setIsSpectator={setSpectates}
         setSettings={handleSettings}
         onGone={handleGone}
+        onLoginEnded={endLogin}
         wayBack={wayBack}
         onExitGame={handleExitGame}
       />

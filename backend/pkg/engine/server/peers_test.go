@@ -44,13 +44,19 @@ type peerPod struct {
 // addresses in others as peers. None runs a round by itself.
 func startPeers(t *testing.T, n int, others ...string) []*peerPod {
 	t.Helper()
+	return startPeersWith(t, make([][]ServerOption, n), others...)
+}
+
+// startPeersWith is startPeers for one server with each of the given options.
+func startPeersWith(t *testing.T, options [][]ServerOption, others ...string) []*peerPod {
+	t.Helper()
 	addresses := others
-	pods := make([]*peerPod, n)
-	servers := make([]*httptest.Server, n)
+	pods := make([]*peerPod, len(options))
+	servers := make([]*httptest.Server, len(options))
 	// Where the servers serve their room directories. The others do so at their only address
 	directoryAddresses := make(map[string]string)
 	for i := range pods {
-		pod := &peerPod{Server: NewServer(botQuest{}, WithPeers("peers.invalid", "4000"))}
+		pod := &peerPod{Server: NewServer(botQuest{}, append(options[i], WithPeers("peers.invalid", "4000"))...)}
 		mux := http.NewServeMux()
 		pod.RegisterRoutes(mux)
 		servers[i] = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

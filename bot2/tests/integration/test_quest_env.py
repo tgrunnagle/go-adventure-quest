@@ -1,6 +1,6 @@
 """Integration tests for a learning enemy of the quest, against a real server.
 
-The server must run with TRAINING_STEP_API_ENABLED=true (`task compose` sets it).
+The server must run with TRAINING_STEP_API_ENABLED=true (`task compose LOGIN=false` sets it).
 Stepped rooms are deterministic for a seed, so each test plays the same episodes every
 time. Criteria are those of issue #22.
 """
