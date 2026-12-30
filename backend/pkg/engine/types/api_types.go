@@ -37,10 +37,14 @@ type RejoinGameResponse struct {
 type KeyStatusRequest struct {
 	Key    string `json:"key"`    // Key that changed (W, A, S, D, SPACE)
 	IsDown bool   `json:"isDown"` // True when pressed, false when released
+	// SeenMs is as in Action
+	SeenMs *float64 `json:"seenMs,omitempty"`
 }
 
 type ClientStateRequest struct {
 	Direction float64 `json:"dir"` // Direction in radians
+	// SeenMs is as in Action
+	SeenMs *float64 `json:"seenMs,omitempty"`
 }
 
 type PlayerClickRequest struct {
@@ -48,6 +52,8 @@ type PlayerClickRequest struct {
 	Y      float64 `json:"y"`      // Click position Y
 	IsDown bool    `json:"isDown"` // True for mouse down, false for mouse up
 	Button int     `json:"button"` // 0 for left click, 2 for right click
+	// SeenMs is as in Action
+	SeenMs *float64 `json:"seenMs,omitempty"`
 }
 
 type GameUpdateEvent struct {
@@ -128,6 +134,9 @@ type Action struct {
 	Button    int     `json:"button,omitempty"`    // For click actions: 0=left, 2=right
 	Direction float64 `json:"direction,omitempty"` // For direction and dodge actions (radians)
 	Target    string  `json:"target,omitempty"`    // For equip and drop actions: the ID of the item
+	// SeenMs is the sim time that the player's page showed when the player did this: simTimeMs of its newest
+	// update and the time since that came. nil if the client does not say it
+	SeenMs *float64 `json:"seenMs,omitempty"`
 }
 
 // ControlEnemiesRequest asks for control of the enemies of a room

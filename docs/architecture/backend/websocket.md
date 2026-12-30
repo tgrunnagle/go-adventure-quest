@@ -47,6 +47,11 @@ connection](rooms.md#without-a-connection)) or until somebody joins with its [na
 An input that the game does not know, such as another key or type of `Action`, is dropped without an answer
 (`Ruleset.ParseAction()`).
 
+**Seen time of an input:** `Key`, `Click`, `ClientState` and `Action` can carry `seenMs`, a number: the sim time that the
+page showed as the player did it, which is the `simTimeMs` of the newest update plus the milliseconds since that came. The
+game may count the input from then, as the quest does with a [roll and a guard](defence.md#seen-time). It is taken as never
+later than now nor more than 200 ms ago, so no value is an error, and it does nothing in a training or stepped room. Without it an input counts from its arrival.
+
 **Client -> Server:**
 | Type | Handler | Purpose |
 |------|---------|---------|

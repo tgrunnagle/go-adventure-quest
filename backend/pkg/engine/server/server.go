@@ -368,7 +368,7 @@ func (s *Server) handleConnection(conn *Connection) {
 				log.Printf("Error unmarshalling KeyStatus payload: %v", err)
 				continue
 			}
-			s.handleAction(conn, types.Action{Type: "key", Key: req.Key, IsDown: req.IsDown})
+			s.handleAction(conn, types.Action{Type: "key", Key: req.Key, IsDown: req.IsDown, SeenMs: req.SeenMs})
 
 		case "ClientState":
 			var req types.ClientStateRequest
@@ -376,7 +376,7 @@ func (s *Server) handleConnection(conn *Connection) {
 				log.Printf("Error unmarshalling ClientState payload: %v", err)
 				continue
 			}
-			s.handleAction(conn, types.Action{Type: "direction", Direction: req.Direction})
+			s.handleAction(conn, types.Action{Type: "direction", Direction: req.Direction, SeenMs: req.SeenMs})
 
 		case "Click":
 			var req types.PlayerClickRequest
@@ -384,7 +384,7 @@ func (s *Server) handleConnection(conn *Connection) {
 				log.Printf("Error unmarshalling ClickStatus payload: %v", err)
 				continue
 			}
-			s.handleAction(conn, types.Action{Type: "click", X: req.X, Y: req.Y, IsDown: req.IsDown, Button: req.Button})
+			s.handleAction(conn, types.Action{Type: "click", X: req.X, Y: req.Y, IsDown: req.IsDown, Button: req.Button, SeenMs: req.SeenMs})
 
 		case "Action":
 			var action types.Action

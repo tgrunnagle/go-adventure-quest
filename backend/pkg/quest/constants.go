@@ -115,6 +115,8 @@ const (
 	dataDirection = "direction"
 	dataAction    = "action"
 	dataTarget    = "target"
+	// dataSeenMs is the seen time of the input, in milliseconds of the sim clock, if the client says it
+	dataSeenMs = "seenMs"
 )
 
 // actionDodge is the type of the action that rolls.

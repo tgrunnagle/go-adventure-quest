@@ -36,6 +36,8 @@ type rules struct {
 	enemyDeaths int
 	// enemyIDs are the IDs of the map's enemies. They never change, so ParseAction can read them
 	enemyIDs map[string]bool
+	// isTraining is whether the room is a training room. It never changes either
+	isTraining bool
 	// items are those of the map, on the ground, held, or put away with a hero
 	items []*Item
 	// away are the heroes whose players left, by username, if they had an item or a
@@ -53,6 +55,7 @@ func newRules(room engine.Room) *rules {
 	r := &rules{
 		room: room, places: grid.New[*Actor](gridCellPx), lastTick: room.Clock().Now(),
 		enemyIDs: make(map[string]bool), away: make(map[string]*Actor),
+		isTraining: room.Options().Training,
 	}
 
 	var shapes []*geo.Polygon
@@ -115,6 +118,7 @@ func (r *rules) PlayerLeft(playerID string) {
 	} else {
 		r.putAway(hero)
 	}
+	hero.dropUnsettled()
 	r.places.Remove(hero)
 	r.actors = slices.Delete(r.actors, i, i+1)
 }
@@ -134,9 +138,9 @@ type blow struct {
 	bolt   *Bolt
 }
 
-// AfterTick moves the world on: the dead whose time has come return, everyone moves, and then the
-// bolts fly and the blows fall that are due. Nobody dies before all of them have, so two actors can kill each
-// other.
+// AfterTick moves the world on: the dead whose time has come return, everyone moves, and then the blows are
+// settled whose hold has passed, the bolts fly and the blows fall that are due. Nobody dies before all of them
+// have, so two actors can kill each other.
 func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 	now := r.room.Clock().Now()
 	step := now.Sub(r.lastTick).Seconds()
@@ -163,8 +167,12 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 			blows = append(blows, blow{by: a, attack: attack})
 		}
 		a.advanceAct()
-		if a.brain == nil && a.doing == "" {
-			r.applyItemAction(a)
+		if a.brain == nil {
+			a.noteFree()
+			a.forgetDefences()
+			if a.doing == "" {
+				r.applyItemAction(a)
+			}
 		}
 		a.startPressed()
 		a.updateGuard()
@@ -179,7 +187,7 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 	}
 
 	var result engine.TickResult
-	result.Events = append(r.settle(blows, step), r.bury()...)
+	result.Events = slices.Concat(r.settleHeld(), r.fall(blows, step), r.bury())
 	for _, a := range r.actors {
 		if a.publish() {
 			result.Updated = append(result.Updated, a)
@@ -197,10 +205,10 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 	return result
 }
 
-// settle lets the bolts fly for step seconds and the blows fall, one after the other, in the order in which
+// fall lets the bolts fly for step seconds and the blows fall, one after the other, in the order in which
 // their attackers came to the room: so a guard meets the second with what the first has left. The bolts of one
 // attacker come in the order in which it shot them, and before its blow. Those of heroes that have left are first.
-func (r *rules) settle(blows []blow, step float64) []*game_objects.GameEvent {
+func (r *rules) fall(blows []blow, step float64) []*game_objects.GameEvent {
 	due := make([]blow, 0, len(r.bolts)+len(blows))
 	for _, b := range r.bolts {
 		due = append(due, blow{by: b.shooter, bolt: b})
@@ -371,11 +379,11 @@ func (r *rules) strike(a *Actor, attack *Attack) []*game_objects.GameEvent {
 	}
 }
 
-// sweep hits everyone in the arc and reach of an actor that no wall hides and that does not evade it.
+// sweep reaches everyone in the arc and reach of an actor that no wall hides.
 func (r *rules) sweep(a *Actor, attack *Attack) []*game_objects.GameEvent {
 	var events []*game_objects.GameEvent
 	for _, other := range r.actorsNear(a.x, a.y, a.kind.RadiusPx+attack.ReachPx) {
-		if other.dead || other.evades() || !a.canHarm(other) || !a.strikesAt(other, attack) || r.solids.Blocks(a.x, a.y, other.x, other.y) {
+		if other.dead || !a.canHarm(other) || !a.strikesAt(other, attack) || r.solids.Blocks(a.x, a.y, other.x, other.y) {
 			continue
 		}
 		events = append(events, r.land(a, other, attack, a.x, a.y)...)
@@ -383,7 +391,7 @@ func (r *rules) sweep(a *Actor, attack *Attack) []*game_objects.GameEvent {
 	return events
 }
 
-// trample hits everyone in the way that a charging actor has gone in this tick. That is settled once
+// trample reaches everyone in the way that a charging actor has gone in this tick. That is settled once
 // for each in a charge, as it first touches them: whoever evades it then is not hurt by the rest of it.
 func (r *rules) trample(a *Actor, attack *Attack) []*game_objects.GameEvent {
 	var events []*game_objects.GameEvent
@@ -393,10 +401,8 @@ func (r *rules) trample(a *Actor, attack *Attack) []*game_objects.GameEvent {
 		}
 		if _, touches := touchesAt(a.chargeFromX, a.chargeFromY, a.x, a.y, a.kind.RadiusPx, other); touches {
 			a.trampled = append(a.trampled, other)
-			if !other.evades() {
-				// From before this tick: by now it may be past the other
-				events = append(events, r.land(a, other, attack, a.chargeFromX, a.chargeFromY)...)
-			}
+			// From before this tick: by now it may be past the other
+			events = append(events, r.land(a, other, attack, a.chargeFromX, a.chargeFromY)...)
 		}
 	}
 	return events

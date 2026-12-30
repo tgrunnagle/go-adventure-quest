@@ -627,3 +627,40 @@ test('a click in a window over the page, as on the OK of the window of settings,
     game.handleCanvasMouseDown({ clientX: 200, clientY: 100, button: 0, target: onRoom });
     assert.equal(sent().filter(message => message.type === 'Click').length, 1);
 });
+
+test('each input carries the sim time that the page shows, and none before the first update', async (t) => {
+    const { game, press, release, mouse, sent } = await loadGameWithInput(t);
+    const seen = () => {
+        const messages = sent();
+        assert.ok(messages.length > 0);
+        return messages.map(({ type, payload }) => [type, payload.seenMs]);
+    };
+    press('d');
+    assert.deepEqual(seen(), [['Key', undefined]]);
+
+    let nowMs = 1000;
+    t.mock.method(performance, 'now', () => nowMs);
+    const update = (seq, simTimeMs) => game.handleGameStateUpdate({ ...playerUpdate(), seq, simTimeMs });
+    update(5, 70_000);
+    nowMs += 12.4;
+    release('d');
+    assert.deepEqual(seen(), [['Key', 70_012]]);
+    // An older update that comes late changes nothing
+    update(4, 69_980);
+    nowMs += 10;
+    mouse('mousedown', 2);
+    press(' ');
+    mouse('mousedown', 0);
+    // The guard sends the aim first
+    assert.deepEqual(seen(), [['ClientState', 70_022], ['Action', 70_022], ['Action', 70_022], ['Click', 70_022]]);
+    update(6, 70_020);
+    game.pickUp();
+    assert.deepEqual(seen(), [['Action', 70_020]]);
+
+    // Another connection starts anew, and so does the numbering of its updates
+    game.handleRejoinGameResponse({ success: true, playerId: PLAYER_ID });
+    assert.deepEqual(seen(), [['Action', undefined]]);
+    update(1, 90_000);
+    press('d');
+    assert.deepEqual(seen(), [['Key', 90_000]]);
+});

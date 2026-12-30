@@ -60,6 +60,32 @@ export async function walkToPlace(page, name, place) {
   }).toPass({ intervals: [20], timeout: 20_000 });
 }
 
+// Outside the gate of the camp of the Vale, which is open from y = 160 to 240, and the skeleton that stands there
+export const OUTSIDE = { x: 480, y: 280 };
+export const SKELETON = 'enemy-30-9';
+// Against the outer side of the camp's wall below the gate, whose edge is at x = 420. The skeleton sees a hero there
+export const AT_WALL = { x: 434, y: 280 };
+
+// Walks out of the camp to where the skeleton comes, and from there to each of the places, and stops there
+export async function goOutside(page, name, ...places) {
+  await walkTo(page, name, 'x', OUTSIDE.x);
+  for (const place of [OUTSIDE, ...places]) {
+    // Back again if the hero goes too far while the keys are let go
+    await expect.poll(async () => {
+      const hero = await heroOf(page, name);
+      await headFor(page, hero, place);
+      return hero.dx === 0 && hero.dy === 0 && Math.abs(hero.x - place.x) <= 10 && Math.abs(hero.y - place.y) <= 10;
+    }, { intervals: [30] }).toBe(true);
+  }
+}
+
+// Points the mouse at an enemy, where the page shows it
+export async function aimAtEnemy(page, id) {
+  const { x, y } = await enemyOf(page, id);
+  const at = await onPage(page, { x, y });
+  await page.mouse.move(at.x, at.y);
+}
+
 // The shieldbearer of the Vale that a hero can fight alone
 export const SHIELDBEARER = 'enemy-66-14';
 
