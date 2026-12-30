@@ -31,6 +31,7 @@ import (
 	"go-ws-server/pkg/engine/constants"
 	"go-ws-server/pkg/engine/server"
 	"go-ws-server/pkg/engine/types"
+	"go-ws-server/pkg/login"
 	"go-ws-server/pkg/quest"
 	"go-ws-server/pkg/store"
 	"go-ws-server/pkg/store/storetest"
@@ -79,9 +80,14 @@ func startServing(t *testing.T, stopSignal context.Context, srv *server.Server) 
 	return httpServers[0].listener.Addr().String(), ended
 }
 
-// environment returns a getenv with these variables.
+// environment returns a getenv with these variables, and with login turned off.
 func environment(variables map[string]string) func(string) string {
-	return func(name string) string { return variables[name] }
+	return func(name string) string {
+		if name == login.DisabledEnvVar {
+			return "true"
+		}
+		return variables[name]
+	}
 }
 
 // AC2.1: no e2e because no server runs then.
@@ -287,7 +293,7 @@ type seen[T any] struct {
 	what T
 }
 
-// journal is what happened in a world, as a spectator saw it.
+// journal is what happened in a world, as the page of a player saw it whose screen is the whole arena.
 type journal struct {
 	lock sync.Mutex
 	// names has the names of players by their IDs
@@ -313,7 +319,7 @@ func (j *journal) counted(what string) int {
 	return j.happened[what]
 }
 
-// observe notes what has changed in the states that the spectator knows of. An item that is gone from them is
+// observe notes what has changed in the states that the watching player knows of. An item that is gone from them is
 // still that of its holder, whose player has left.
 func (j *journal) observe(states map[string]map[string]any) {
 	j.lock.Lock()
@@ -375,7 +381,7 @@ type serverProcess struct {
 func startServerProcess(t *testing.T, databaseURL string) *serverProcess {
 	t.Helper()
 	cmd := exec.Command(os.Args[0]) //nolint:gosec // G204: the test binary itself
-	cmd.Env = append(os.Environ(), serverProcessEnvVar+"=1", store.DatabaseURLEnvVar+"="+databaseURL)
+	cmd.Env = append(os.Environ(), serverProcessEnvVar+"=1", login.DisabledEnvVar+"=true", store.DatabaseURLEnvVar+"="+databaseURL)
 	output, err := cmd.StderrPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -427,7 +433,7 @@ func (p *worldPlayer) nearestEnemy(hero map[string]any, otherwise string) string
 // gone.
 func (w *worldClient) play(name string, j *journal, random *rand.Rand) {
 	for {
-		p, err := w.tryJoin(name, false)
+		p, err := w.tryJoin(name)
 		if err != nil {
 			return
 		}
@@ -528,7 +534,7 @@ func (p *worldPlayer) playOn(j *journal, random *rand.Rand) bool {
 	}
 }
 
-// playUntilKilled lets everybody play for a random time while a spectator writes the journal, and then ends the
+// playUntilKilled lets everybody play for a random time while another player writes the journal, and then ends the
 // server, with a kill or with SIGTERM. It returns when that was, and the time from which on a change may be lost.
 func (w *worldClient) playUntilKilled(process *serverProcess, watcher *worldPlayer, j *journal, random *rand.Rand, isKill bool) (ended, knownSince time.Time) {
 	w.t.Helper()
@@ -581,7 +587,7 @@ func (w *worldClient) assertNothingLost(round int, j *journal, ended, knownSince
 	last.waitUntil("all are there", func() bool {
 		return !slices.ContainsFunc(killedNames, func(name string) bool { return last.states[players[name].id] == nil })
 	})
-	// An action may have been saved without the spectator having seen what it did, also if the player has sent
+	// An action may have been saved without the watching player having seen what it did, also if the player has sent
 	// another one since. It excuses only what it does itself
 	wasSent := func(name string, action types.Action) bool {
 		return slices.ContainsFunc(j.sent[name], func(sent seen[types.Action]) bool {
@@ -628,7 +634,7 @@ func (w *worldClient) assertNothingLost(round int, j *journal, ended, knownSince
 }
 
 // AC1.2: a server that is killed at any moment loses at most its last second, and one that is asked to stop
-// nothing. The spectator sees a change after it was made, so its times are late, and never early. no e2e
+// nothing. The watching player sees a change after it was made, so its times are late, and never early. no e2e
 // because the deployment cannot stage it.
 func TestWorld_KilledAtRandom(t *testing.T) {
 	t.Parallel()
@@ -652,7 +658,7 @@ func TestWorld_KilledAtRandom(t *testing.T) {
 			names: make(map[string]string), items: make(map[string][]seen[itemPlace]), equipped: make(map[string][]seen[string]),
 			sent: make(map[string][]seen[types.Action]), happened: happened,
 		}
-		watcher, err := w.tryJoin("watcher", true)
+		watcher, err := w.tryJoin("watcher")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -736,7 +742,7 @@ type worldPlayer struct {
 // join joins the world under a name, connects and waits for the player's hero.
 func (w *worldClient) join(name string) *worldPlayer {
 	w.t.Helper()
-	p, err := w.tryJoin(name, false)
+	p, err := w.tryJoin(name)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -744,9 +750,9 @@ func (w *worldClient) join(name string) *worldPlayer {
 	return p
 }
 
-func (w *worldClient) tryJoin(name string, isSpectator bool) (*worldPlayer, error) {
+func (w *worldClient) tryJoin(name string) (*worldPlayer, error) {
 	var joined server.JoinGameHTTPResponse
-	request := server.JoinGameHTTPRequest{PlayerName: name, RoomCode: w.code, RoomPassword: w.password, IsSpectator: isSpectator}
+	request := server.JoinGameHTTPRequest{PlayerName: name, RoomCode: w.code, RoomPassword: w.password}
 	if err := w.request(http.MethodPost, "/api/joinGame", request, &joined); err != nil {
 		return nil, err
 	}

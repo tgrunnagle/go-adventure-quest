@@ -300,7 +300,7 @@ test('AC1.7: as the connection is lost, a hero that walks stands where the newes
     for (const ms of [1150, 1300, 1900]) assert.equal(drawnAt(ms).predictedX, 117);
 });
 
-test('AC1.4: a player that was a spectator meanwhile is at once where the server has it', async (t) => {
+test('AC1.4: a hero that was gone meanwhile is at once where the server has it', async (t) => {
     const { drawnAt, game, press, update } = await startedGame(t);
     const walked = { ack: 1, ackMs: 1020 };
     press('w');

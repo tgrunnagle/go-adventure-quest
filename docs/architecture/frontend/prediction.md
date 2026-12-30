@@ -25,7 +25,7 @@ Only the hero of this page's player, and of it only the place and the pose:
 The camera, the aim and the place where the hero is drawn all come from `HeroGameObject.interpPosition()`, which asks
 `Prediction.at()`. `shown` is the state that it is drawn with; `serverState` stays what the server sent.
 
-Nothing is predicted for a spectator, in a training room, whose sim clock may go faster, and when the numbers in the state
+Nothing is predicted in a training room, whose sim clock may go faster and which alone has spectators, and when the numbers in the state
 are not those of this page, as if the player has the game open twice. The hero is then drawn like [the others](objects.md#gameobject-classes-game_objects).
 
 ## The numbers
@@ -77,7 +77,7 @@ When a new state gives another place than the page would draw, the hero does not
 to nothing within 150 ms (`CORRECTION_MS`). Each difference fades by itself, so one that comes later does not delay it.
 
 The hero is at its place at once if that is more than 60 px off (`MAX_CORRECTION_PX`), at its return to life, after a reset, and
-in a new role. A reset shows as an `ack` that goes back, or as one that is 0 while the server's place has changed since the
+when it is there again after an update without it. A reset shows as an `ack` that goes back, or as one that is 0 while the server's place has changed since the
 state before, which was not in a roll.
 
 - **Order.** Only a state newer than the ones before gets here ([order of updates](protocol.md#order-of-updates)). One that is

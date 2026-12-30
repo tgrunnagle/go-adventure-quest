@@ -22,7 +22,7 @@ Levels, highest first. Start at the top and go down only when the level cannot s
 
 | Level (`verify:` name) | What is real | Where | Use it for |
 | --- | --- | --- | --- |
-| `e2e` | Browser, frontend, game server and Bot Service, deployed with `task compose` | `test/e2e/*.spec.js` | Anything a player can see or do: lobby, settings, a fight, trained enemies |
+| `e2e` | Browser, frontend, game server and Bot Service, deployed with `task compose` | `test/e2e/*.spec.js`, `test/e2e/login/` | Anything a player can see or do: lobby, settings, a fight, trained enemies |
 | `integration` (bot2) | bot2 code against a deployed game server | `bot2/tests/integration/` | Training, stepped rooms, evaluation, the CLI, the Bot Service's API |
 | `integration` (backend) | Real `Server`s on loopback, over HTTP and WebSocket | `backend/pkg/engine/server/*_test.go` | The HTTP and WebSocket contract, several pods, disconnects, limits |
 | `unit` | One package, with fakes or a manual clock | next to the code, `bot2/tests/unit/`, `frontend/tests/` | Rules, edge cases, exact timing, error branches |
@@ -55,18 +55,19 @@ Two other `verify:` kinds appear in issues:
 | bot2 integration, slow | `task bot2:test:integration:slow` | a game server |
 | bot2 integration, both | `task bot2:test:integration` | a game server |
 | Game client unit | `task fe:test:unit` | Node; no `npm ci` |
-| Browser (e2e) | `task fe:test:e2e` | a `task compose` deployment of this checkout |
+| Browser (e2e) | `task fe:test:e2e` | a `task compose LOGIN=false` deployment of this checkout |
+| Browser, with login (`test/e2e/login/`) | `task fe:test:e2e:login` | Docker; it makes a deployment with a Keycloak and removes it |
 
 The table in [CLAUDE.md](../../CLAUDE.md#verifying-a-change) says when to run which.
 
-`task verify` (`test/verify.sh`) runs the static checks, the unit suites and `task compose` side by side, then the backend tests with a database, then the integration tests, then the browser tests by themselves, because they play in real time and a busy machine can fail them. It first checks that the tools the suites need are on `PATH`, and stops if one is not. A failed suite doesn't stop the others. Each suite's output is in `.verify/<suite>.log`, and the summary with the commit, exit codes and test counts in `.verify/summary.txt`. It leaves the deployment up for reruns: remove it with `task compose:down`.
+`task verify` (`test/verify.sh`) runs the static checks, the unit suites and `task compose LOGIN=false` side by side, then the backend tests with a database, then the integration tests, then the browser tests by themselves, because they play in real time and a busy machine can fail them, and then those of the login. It first checks that the tools the suites need are on `PATH`, and stops if one is not. A failed suite doesn't stop the others. Each suite's output is in `.verify/<suite>.log`, and the summary with the commit, exit codes and test counts in `.verify/summary.txt`. It leaves the deployment up for reruns: remove it with `task compose:down`.
 
 `bot2:test:unit` runs on up to 8 processes and `bot2:test:integration:fast` on up to 4 (pytest-xdist). Pass `WORKERS=0` to run one in a single process, for example to rule out that tests disturb each other.
 
 To run one suite against the real stack, from the repository root in a POSIX shell (Git Bash on Windows):
 
 ```bash
-task compose                   # deploys this checkout on free ports
+task compose LOGIN=false       # deploys this checkout on free ports
 task fe:test:e2e               # finds the deployment itself
 . ./.compose-deployment.env    # sets DEPLOY_BACKEND_PORT and DEPLOY_FRONTEND_PORT
 ADVENTURE_QUEST_REQUIRE_SERVER=1 ADVENTURE_QUEST_SERVER_URL="http://localhost:$DEPLOY_BACKEND_PORT" \
@@ -74,7 +75,7 @@ ADVENTURE_QUEST_REQUIRE_SERVER=1 ADVENTURE_QUEST_SERVER_URL="http://localhost:$D
 task compose:down
 ```
 
-- **Run `task compose` again after every code change.** The e2e and integration tests run against the deployed images, so without it they test the old code.
+- **Run `task compose LOGIN=false` again after every code change.** The e2e and integration tests run against the deployed images, so without it they test the old code.
 - **Set `ADVENTURE_QUEST_REQUIRE_SERVER=1`.** Without it, integration tests that find no server are skipped and the run still passes. Without `ADVENTURE_QUEST_SERVER_URL` they use port 4000, which may be another agent's server.
 - Read [deployment.md](deployment.md) before deploying, and tear down only what you deployed.
 
@@ -87,7 +88,7 @@ While you work on one test:
 (. ./.compose-deployment.env && cd test/e2e && ADVENTURE_QUEST_FRONTEND_URL="http://localhost:$DEPLOY_FRONTEND_PORT" npx playwright test quest.spec.js -g 'part of the title')
 ```
 
-The last one needs `task fe:test:e2e` to have run once, which installs the package and the browser. A failed browser test leaves a trace in `test/e2e/test-results/`; open it with `npx playwright show-trace <trace.zip>`.
+The last one needs `task fe:test:e2e` to have run once, which installs the package and the browser. A failed browser test leaves a trace in `test/e2e/test-results/`, or `test-results-login/` for those of the login; open it with `npx playwright show-trace <trace.zip>`.
 
 Before the first push, each suite the branch touches passes once, and each level you added a test to. After that, rerun only what new commits touch, and let CI run every suite on the ready PR. Draft PRs run no tests in CI, and the slow bot2 tests run only in `nightly.yml`, never on a PR, so an AC shown by a slow test needs a local run.
 
@@ -109,6 +110,7 @@ Before the first push, each suite the branch touches passes once, and each level
 - The game is drawn on a canvas. Read what the client holds or draws with `heldObjects`, `heroOf`, `heldSettings`, `shownTexts` and `expectShown`; only read `window.gameInstance`, don't change the game through it.
 - Use `expect.poll` for state that arrives over the WebSocket. Let nothing random decide the result.
 - `startGame` and `createGame` create a game whose enemies follow their scripts. Pass `trainedEnemies: true` only in a test of the trained models: their choices are random, and such a game takes one of the Bot Service's 10 places for controlled rooms, for up to 2 minutes after the test, so repeating such tests many times exhausts them.
+- What needs an account goes in `test/e2e/login/`, whose `keycloak.js` makes accounts (`newAccount`), signs in (`signIn`), ends sessions and shortens the life of tokens. Everything else is tested without login.
 - Stage failures with `page.route` and `page.routeWebSocket`.
 
 ### Backend tests (`backend/`)

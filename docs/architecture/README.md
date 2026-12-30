@@ -33,6 +33,7 @@ follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `
   usernames and joining again, players without a connection, the event system, object management
 - [Worlds](backend/worlds.md): what is saved in Postgres and when, going to sleep and waking, one server for a
   database
+- [Login](backend/login.md): accounts and access tokens, the settings, what is checked where, Keycloak in compose
 - [Settings and the game master](backend/game-master.md)
 - [The quest](backend/quest.md): the top-down co-op game: heroes, enemies, attacks, bolts, checkpoints,
   and the scripts of the enemies, two of which find their way around walls
@@ -98,6 +99,7 @@ module's `initGame()`.
 - [Effects, kill feed and sounds](frontend/effects.md)
 - [React application](frontend/react-app.md): routing, landing page, game page, panels, the list of worlds, the way
   back into a world
+- [Login in the page](frontend/login.md): signing in and out, renewing the token
 - [API client and WebSocket communication](frontend/protocol.md)
 - [Build configuration](frontend/build.md)
 
@@ -110,10 +112,10 @@ module's `initGame()`.
 | Add or change a WebSocket message | [backend/websocket.md](backend/websocket.md), [frontend/protocol.md](frontend/protocol.md) | `backend/pkg/engine/server/message_handlers.go`, `frontend/public/GameModule.js` |
 | Change the rules of a room: actions, statistics, spawns, reset | [backend/ruleset.md](backend/ruleset.md) | `backend/pkg/engine/ruleset.go`, `backend/pkg/quest/rules.go` |
 | Change how a room ticks | [backend/rooms.md](backend/rooms.md) | `backend/pkg/engine/server/game_room.go` |
-| Change how people switch between playing and spectating | [backend/rooms.md](backend/rooms.md#role-switch), [frontend/react-app.md](frontend/react-app.md) | `backend/pkg/engine/server/role_switch.go`, `frontend/public/GameModule.js` |
 | Change what a name stands for, or how a player joins again | [backend/rooms.md](backend/rooms.md#usernames), [backend/items.md](backend/items.md#death-leaving-and-reset) | `backend/pkg/engine/server/username.go`, `AddPlayer()` in `game_room.go`, `backend/pkg/quest/item.go` |
 | Change when a player without a connection leaves | [backend/rooms.md](backend/rooms.md#without-a-connection) | `backend/pkg/engine/server/lost_players.go` |
 | Change what a world keeps, when it is saved, or how it wakes | [backend/worlds.md](backend/worlds.md) | `backend/pkg/engine/server/worlds.go`, `world_saver.go`, `backend/pkg/quest/saved.go` |
+| Change who may play, or how a login is checked | [backend/login.md](backend/login.md), [frontend/login.md](frontend/login.md) | `backend/pkg/login/`, `backend/pkg/engine/server/login.go`, `frontend/src/login.js` |
 | Change the tables or the SQL | [backend/worlds.md](backend/worlds.md#the-database) | `backend/pkg/store/store.go` |
 | Change room settings or the game master | [backend/game-master.md](backend/game-master.md) | `backend/pkg/engine/server/settings.go`, `settings_handlers.go`, `game_master.go` |
 | Change how actors move among walls | [backend/physics.md](backend/physics.md#movement-seen-from-above) | `backend/pkg/engine/movement/slide.go` and its copy `frontend/public/Movement.js`, `backend/pkg/engine/grid/grid.go` |
@@ -127,7 +129,7 @@ module's `initGame()`.
 | Change blocks | [backend/blocks.md](backend/blocks.md) | `backend/pkg/engine/game_objects/block_game_object.go` |
 | Add or change a map | [backend/maps.md](backend/maps.md) | `backend/pkg/quest/maps/`, `backend/pkg/engine/game_maps/`, `bot2/src/bot/models/scenarios.py` |
 | Change locking or multi-pod routing | [backend/concurrency.md](backend/concurrency.md) | `backend/pkg/engine/server/server.go`, `peers.go`, `room_directory.go` |
-| Change a deployment (compose) | [backend/concurrency.md](backend/concurrency.md#several-pods), [backend/worlds.md](backend/worlds.md#the-database), [bot/bots-and-service.md](bot/bots-and-service.md#bot-service-service) | `docker-compose.yaml`, `Taskfile.yml` |
+| Change a deployment (compose) | [backend/concurrency.md](backend/concurrency.md#several-pods), [backend/worlds.md](backend/worlds.md#the-database), [backend/login.md](backend/login.md#keycloak-in-compose), [bot/bots-and-service.md](bot/bots-and-service.md#bot-service-service) | `docker-compose.yaml`, `keycloak/`, `Taskfile.yml` |
 | Change the training step API or stepped rooms | [backend/training-step.md](backend/training-step.md), [bot/gym.md](bot/gym.md) | `backend/pkg/engine/server/http_handlers.go`, `bot2/src/bot/gym/stepped_env.py` |
 | Add or change a SIEM event or a client limit | [backend/siem-and-limits.md](backend/siem-and-limits.md) | `backend/pkg/engine/server/siem_events.go`, `client_limits.go` |
 | Change what the training framework needs from a game | [bot/overview.md](bot/overview.md#the-game-adapter) | `bot2/src/bot/adapter.py`, `bot2/src/bot/game/__init__.py` |
@@ -224,14 +226,16 @@ Each term links to the section that defines it.
   ([camera](frontend/engine.md#camera-camerajs)).
 - **Settings**: the choices of a room that its game master can change
   ([settings](backend/game-master.md#settings)).
-- **Game master**: the player or spectator of a room who may manage its bots and change its settings
+- **Game master**: the player of a room who may manage its bots and change its settings
   ([game master](backend/game-master.md#game-master)).
-- **Spectator**: a person in a room without a player object, who watches; it joined as one or
-  switched to it ([role switch](backend/rooms.md#role-switch)).
-- **Username**: the name that a player joins with. In one game it stands for one hero, which keeps its
+- **Spectator**: a connection to a training room without a hero, which gets the whole map. It joined as
+  one and stays one ([spectators](backend/rooms.md#spectators)).
+- **Account**: who somebody is at the login provider ([login](backend/login.md#login)).
+- **Access token**: what the provider signs to say which account sends a request ([login](backend/login.md#login)).
+- **Player token**: what the server gives a player of a room, and no proof of an account
+  ([login](backend/login.md#login)).
+- **Username**: the name that a player joins with, with login that of its account. In one game it stands for one hero, which keeps its
   items and checkpoint when its player leaves ([usernames](backend/rooms.md#usernames)).
-- **Role switch**: a person in a room changes between playing and spectating, on the same connection
-  ([role switch](backend/rooms.md#role-switch)).
 - **Bot player**: a player that joined with `isBot: true` ([bot players](backend/bot-api.md#bot-players)).
 - **Training room**: a room created with training options, which may run faster than real time
   ([training mode](backend/training-step.md#training-mode)).

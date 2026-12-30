@@ -21,11 +21,16 @@ const defaultOptions = () => {
     // Called with the reason when the server refuses the rejoin because it does not have the room or the player
     // any more. Without it the page gets the reason as an error
     onGone: null,
+    // Called with the reason when only a new sign-in can get the connection back
+    onLoginEnded: null,
   };
 }
 
 // How long after a connection dropped the client tries to get it back
 const RECONNECT_DELAY_MS = 2000;
+
+// The waits before it tries again while the login cannot be checked or renewed. The last one repeats
+const LOGIN_RETRY_DELAYS_MS = [2000, 4000, 8000, 16000, 30000];
 
 // How long a game that is left waits for the server's answer to its ExitGame
 const EXIT_TIMEOUT_MS = 2000;
@@ -139,7 +144,6 @@ class Game {
     this.handleMessage = this.handleMessage.bind(this);
     this.handleRejoinGameResponse = this.handleRejoinGameResponse.bind(this);
     this.handleGameStateUpdate = this.handleGameStateUpdate.bind(this);
-    this.handleSpectatorsUpdate = this.handleSpectatorsUpdate.bind(this);
     this.handleExitGameResponse = this.handleExitGameResponse.bind(this);
     this.handleErrorMessage = this.handleErrorMessage.bind(this);
     this.rejoinGame = this.rejoinGame.bind(this);
@@ -214,6 +218,7 @@ class Game {
     if (callbacks.onMutedChange) this.options.onMutedChange = callbacks.onMutedChange;
     if (callbacks.onError) this.options.onError = callbacks.onError;
     if (callbacks.onGone) this.options.onGone = callbacks.onGone;
+    if (callbacks.onLoginEnded) this.options.onLoginEnded = callbacks.onLoginEnded;
 
     // Start animation loop if not already running
     if (!this.isRunning) {
@@ -238,6 +243,7 @@ class Game {
 
     this.playerInfo = { playerId, playerToken };
     this.roomInfo = { roomId };
+    this.loginRetries = 0;
     this.connect();
 
     return this; // For chaining
@@ -319,6 +325,7 @@ class Game {
       if (this.options.onConnectionChange) {
         this.options.onConnectionChange(true);
       }
+      this.isLoginRenewed = false;
       this.rejoinGame();
     });
 
@@ -336,12 +343,7 @@ class Game {
       // Only try to reconnect if this wasn't an intentional close or browser navigation
       // 1000: Normal closure, 1001: Going away (page navigation/refresh)
       if (event.code !== 1000 && event.code !== 1001) {
-        console.log('Scheduling reconnect attempt...');
-
-        this.reconnectTimeout = setTimeout(() => {
-          this.reconnectTimeout = null;
-          this.connect();
-        }, RECONNECT_DELAY_MS);
+        this.reconnectAfter(RECONNECT_DELAY_MS);
       }
     });
 
@@ -353,6 +355,14 @@ class Game {
     });
 
     ws.onmessage = whileCurrent(this.handleMessage);
+  }
+
+  reconnectAfter(delayMs) {
+    console.log('Scheduling reconnect attempt...');
+    this.reconnectTimeout = setTimeout(() => {
+      this.reconnectTimeout = null;
+      this.connect();
+    }, delayMs);
   }
 
   openSocket(roomId) {
@@ -399,6 +409,11 @@ class Game {
       };
       const timeout = setTimeout(done, EXIT_TIMEOUT_MS);
       const send = (type, payload) => ws.send(JSON.stringify({ type, payload }));
+      const rejoinAndExit = (payload) => {
+        if (ws.readyState !== WebSocket.OPEN) return;
+        send('RejoinGame', payload);
+        send('ExitGame', {});
+      };
 
       ws.onerror = null;
       ws.onclose = done;
@@ -411,8 +426,8 @@ class Game {
         send('ExitGame', {});
       } else {
         ws.onopen = () => {
-          send('RejoinGame', player);
-          send('ExitGame', {});
+          if (!window.gameLogin) rejoinAndExit(player);
+          else window.gameLogin.freshToken().then(accessToken => rejoinAndExit({ ...player, accessToken }), done);
         };
       }
     });
@@ -483,9 +498,6 @@ class Game {
         case 'GameState':
           this.handleGameStateUpdate(message.payload);
           break;
-        case 'Spectators':
-          this.handleSpectatorsUpdate(message.payload);
-          break;
         case 'ExitGameResponse':
           this.handleExitGameResponse(message.payload);
           break;
@@ -501,6 +513,14 @@ class Game {
   }
 
   handleRejoinGameResponse(payload) {
+    if (!payload.success && payload.reason === 'login_required') {
+      this.handleLoginRefused();
+      return;
+    }
+    if (!payload.success && payload.reason === 'login_unavailable') {
+      this.retryLogin(payload.error);
+      return;
+    }
     if (!payload.success) {
       // Another attempt would be refused too. The page is not told of the close, or it would say it is connecting.
       this.closeConnection();
@@ -513,6 +533,7 @@ class Game {
     }
 
     console.log('Successfully rejoined game');
+    this.loginRetries = 0;
 
     // The updates that follow are numbered by this room, which may be another one
     this.gameStateManager.startUpdateOrder();
@@ -661,17 +682,6 @@ class Game {
     if (this.options.onSpectatorChange) this.options.onSpectatorChange(isSpectator);
   }
 
-  // Asks the server to make a spectator of this player, or a player of this spectator. The next full
-  // update shows the new role
-  switchRole() {
-    if (this.isSpectator === null) return;
-    this.sendMessage('SetSpectator', { isSpectator: !this.isSpectator });
-  }
-
-  handleSpectatorsUpdate(payload) {
-    this.gameStateManager.handleSpectatorsUpdate(payload);
-  }
-
   handleExitGameResponse(payload) {
     console.log("Exit game response:", payload);
   }
@@ -686,7 +696,47 @@ class Game {
 
   // Joins the connection to the room as the player of the game
   rejoinGame() {
-    this.sendMessage('RejoinGame', this.rejoinPayload());
+    if (window.gameLogin) this.rejoinWithLogin(window.gameLogin.freshToken());
+    else this.sendMessage('RejoinGame', this.rejoinPayload());
+  }
+
+  // Joins with an access token that is on its way. By the time it comes the connection may not be the current one
+  async rejoinWithLogin(token) {
+    const ws = this.socket;
+    try {
+      const accessToken = await token;
+      if (this.socket === ws) this.sendMessage('RejoinGame', { ...this.rejoinPayload(), accessToken });
+    } catch (error) {
+      if (this.socket !== ws) return;
+      if (error.isTemporary) this.retryLogin(error.message);
+      else this.handleLoginEnded(error.message);
+    }
+  }
+
+  // The server refused the access token. A new one is tried once on each connection
+  async handleLoginRefused() {
+    if (!this.isLoginRenewed) {
+      this.isLoginRenewed = true;
+      this.rejoinWithLogin(window.gameLogin.renew());
+      return;
+    }
+    const ws = this.socket;
+    const { message } = await window.gameLogin.endLogin();
+    if (this.socket === ws) this.handleLoginEnded(message);
+  }
+
+  handleLoginEnded(reason) {
+    this.closeConnection();
+    this.options.onLoginEnded?.(reason);
+  }
+
+  // Tries again later, on a new connection: the server closes one that has no player for long
+  retryLogin(reason) {
+    this.closeConnection();
+    this.options.onConnectionChange?.(false);
+    this.options.onError?.(reason);
+    this.reconnectAfter(LOGIN_RETRY_DELAYS_MS[Math.min(this.loginRetries, LOGIN_RETRY_DELAYS_MS.length - 1)]);
+    this.loginRetries += 1;
   }
 
   rejoinPayload() {

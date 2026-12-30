@@ -1,6 +1,20 @@
 // What the browser tests of fights and items share
 import { expect, heldObjects, heroOf } from './game.js';
 
+// The enemies of the whole map, as the server has them. A page itself holds only those near its hero
+export async function allEnemies(page) {
+  const { url, token } = await page.evaluate(() => {
+    const params = new URLSearchParams(window.location.search);
+    return {
+      url: `${window.APP_CONFIG.BACKEND_API_URL}/api/rooms/${encodeURIComponent(params.get('roomId'))}/state`,
+      token: params.get('playerToken'),
+    };
+  });
+  const response = await page.request.get(url, { headers: { 'X-Player-Token': token } });
+  expect(response.status()).toBe(200);
+  return Object.values((await response.json()).objectStates).filter(({ objectType }) => objectType === 'enemy');
+}
+
 export const enemyOf = async (page, id) => (await heldObjects(page, 'enemy')).find(enemy => enemy.id === id);
 
 // Walks along one axis until the hero has passed a place on it

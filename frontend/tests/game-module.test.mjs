@@ -58,14 +58,14 @@ test('the newest full update says who the game master is, and other updates leav
     // A full update older than the last one applied may be out of date
     assert.deepEqual(shownAfter(update(2, true, 'p1')), { id: 'p2', name: 'p2', isYou: true });
     assert.equal(shownAfter(update(4, true)), null);
-    // A spectator has no player state, so its name is only in the update itself
-    assert.deepEqual(shownAfter(update(5, true, 'watcher', 'Carol')), { id: 'watcher', name: 'Carol', isYou: false });
+    // The page of a player has no state of one who is far away, whose name is only in the update itself
+    assert.deepEqual(shownAfter(update(5, true, 'far', 'Carol')), { id: 'far', name: 'Carol', isYou: false });
     // The page heard of each change once
     assert.deepEqual(shown, [
         { id: 'p1', name: 'p1', isYou: false },
         { id: 'p2', name: 'p2', isYou: true },
         null,
-        { id: 'watcher', name: 'Carol', isYou: false },
+        { id: 'far', name: 'Carol', isYou: false },
     ]);
 
     shownAfter(update(6, true, 'p1'));
@@ -128,27 +128,4 @@ test('the page hears of new settings, once each', async (t) => {
     game.cleanupGame();
     assert.equal(heard.at(-1), null);
     assert.equal(heard.length, 3);
-});
-
-test('a switch of the role asks for the other one', async (t) => {
-    installFakeBrowser();
-    t.mock.method(console, 'log', () => {});
-    const { default: game } = await import('../public/GameModule.js');
-    const sent = [];
-    t.mock.method(game, 'sendMessage', (type, payload) => sent.push({ type, payload }));
-    const update = (seq, ...ids) => game.handleMessage({ data: JSON.stringify(gameState(seq, ...ids)) });
-
-    game.handleMessage({ data: JSON.stringify(rejoined(true)) });
-    game.switchRole();
-    assert.deepEqual(sent, [], 'nothing before the role is known');
-
-    update(1, 'p1', 'p2');
-    game.switchRole();
-    update(2, 'p1');
-    game.switchRole();
-    assert.deepEqual(sent, [
-        { type: 'SetSpectator', payload: { isSpectator: true } },
-        { type: 'SetSpectator', payload: { isSpectator: false } },
-    ]);
-    game.cleanupGame();
 });

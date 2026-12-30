@@ -122,7 +122,7 @@ func TestMarauder_LosesTarget_GoesHome(t *testing.T) {
 		{"unseen", func(room *testRoom, hero *Actor) { room.put(hero, box.x, box.y) }, forgetAfter},
 		{"too far away", func(room *testRoom, hero *Actor) { room.put(hero, home.x+LeashPx+1, home.y) }, tick},
 		{"dead", func(_ *testRoom, hero *Actor) { hero.health = 0 }, tick},
-		{"gone", func(room *testRoom, hero *Actor) { room.rules.PlayerLeft(hero.GetID(), false) }, tick},
+		{"gone", func(room *testRoom, hero *Actor) { room.rules.PlayerLeft(hero.GetID()) }, tick},
 	} {
 		room, enemy, hero := raider(t, rows, home, place{300, 410})
 		room.settle(enemy, home.x, home.y)

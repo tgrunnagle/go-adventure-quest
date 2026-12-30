@@ -484,7 +484,7 @@ func TestHunter_LeadsGuardAndStagger(t *testing.T) {
 	}
 }
 
-// A guard that names an enemy is refused, and the enemy goes on with its script. That of a spectator does nothing.
+// A guard that names an enemy is refused, and the enemy goes on with its script. That of a player that left does nothing.
 func TestGuard_Refused(t *testing.T) {
 	t.Parallel()
 	room := newTestRoom(t, engine.Options{}, with(with(empty(60, 40), 20, 20, 'E'), 28, 20, '@')...)
@@ -501,9 +501,11 @@ func TestGuard_Refused(t *testing.T) {
 	}
 
 	room.leave("ann")
-	if _, err := room.rules.ParseAction("ann", types.Action{Type: "guard", IsDown: true}); err != nil {
-		t.Error(err)
+	event, err := room.rules.ParseAction("ann", types.Action{Type: "guard", IsDown: true})
+	if err != nil {
+		t.Fatal(err)
 	}
+	room.apply(event)
 	back := room.rejoin("ann")
 	room.run(tick)
 	actIs(t, "a hero that comes back", back, "")

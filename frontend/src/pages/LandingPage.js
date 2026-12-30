@@ -2,8 +2,10 @@ import React, { useState, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getMaps } from '../Api';
 import MapPreview from '../components/MapPreview';
+import SignInCard from '../components/SignInCard';
 import WorldList from '../components/WorldList';
 import { MAX_ROOM_NAME_LENGTH } from '../components/RoomSettingsDialog';
+import { isLoginOn, signOut, useLogin } from '../login';
 import { createWorld, failureText, joinWorld } from '../play';
 import './LandingPage.css';
 
@@ -25,7 +27,8 @@ const MAPS_LOADING = 'loading';
 const MAPS_FAILED = 'failed';
 const MAPS_READY = 'ready';
 
-const LandingPage = () => {
+// What the lobby offers who may play: anybody, or with login the account that signed in, whose name the player gets
+const Lobby = ({ account }) => {
   const navigate = useNavigate();
   
   const [activeOption, setActiveOption] = useState(null);
@@ -33,7 +36,6 @@ const LandingPage = () => {
   const [roomCode, setRoomCode] = useState('');
   const [playerName, setPlayerName] = useState('');
   const [roomPassword, setRoomPassword] = useState('');
-  const [isSpectator, setIsSpectator] = useState(false);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [maps, setMaps] = useState([]);
@@ -83,7 +85,7 @@ const LandingPage = () => {
 
   const handleCreateGame = async (e) => {
     e.preventDefault();
-    if (!roomName || !playerName || !selectedMap) {
+    if (!roomName || !(account || playerName) || !selectedMap) {
       setError('Please fill in all fields');
       return;
     }
@@ -102,7 +104,7 @@ const LandingPage = () => {
 
   const handleJoinGame = useCallback(async (e) => {
     e.preventDefault();
-    if (!roomCode || !playerName || !roomPassword) {
+    if (!roomCode || !(account || playerName) || !roomPassword) {
       setError('Please fill in all fields');
       return;
     }
@@ -111,53 +113,54 @@ const LandingPage = () => {
     setError('');
     
     try {
-      navigate(await joinWorld({ playerName, code: roomCode, password: roomPassword, isSpectator }));
+      navigate(await joinWorld({ playerName, code: roomCode, password: roomPassword }));
     } catch (error) {
       console.error('Error joining game:', error);
       setError(failureText(error));
       setIsLoading(false);
     }
-  }, [navigate, playerName, roomCode, roomPassword, isSpectator]);
+  }, [navigate, account, playerName, roomCode, roomPassword]);
 
   return (
-    <div className="landing-page">
-      <div className="landing-header">
-        <h1>Adventure Quest</h1>
-        <p>Create a new world or join an existing one</p>
-      </div>
+    <div className="landing-content">
+      {account && (
+        <div className="account">
+          <span>Signed in as <strong>{account.name || 'an account without a username'}</strong></span>
+          <button type="button" className="btn" disabled={isLoading} onClick={signOut}>Sign out</button>
+        </div>
+      )}
+      <WorldList maps={maps} isLoading={isLoading} setIsLoading={setIsLoading} />
 
-      <div className="landing-content">
-        <WorldList maps={maps} isLoading={isLoading} setIsLoading={setIsLoading} />
-
-        <div className={previewedMap ? 'options-container options-aligned' : 'options-container'}>
-          <div className="option-card">
-            <h2>Create World</h2>
-            <p>Start a new world that others can join</p>
-            {activeOption !== 'create' && (
-              <button 
-                className="btn" 
-                onClick={() => setActiveOption('create')}
-              >
-                Create New World
-              </button>
-            )}
-            
-            {activeOption === 'create' && (
-              <form className="form" onSubmit={handleCreateGame}>
-                <div className="form-group">
-                  <label htmlFor="create-room-name">World Name</label>
-                  <input
-                    id="create-room-name"
-                    type="text"
-                    value={roomName}
-                    onChange={(e) => setRoomName(e.target.value)}
-                    placeholder="Enter world name"
-                    maxLength={MAX_ROOM_NAME_LENGTH}
-                    required
-                    disabled={isLoading}
-                  />
-                </div>
-                
+      <div className={previewedMap ? 'options-container options-aligned' : 'options-container'}>
+        <div className="option-card">
+          <h2>Create World</h2>
+          <p>Start a new world that others can join</p>
+          {activeOption !== 'create' && (
+            <button 
+              className="btn" 
+              onClick={() => setActiveOption('create')}
+            >
+              Create New World
+            </button>
+          )}
+          
+          {activeOption === 'create' && (
+            <form className="form" onSubmit={handleCreateGame}>
+              <div className="form-group">
+                <label htmlFor="create-room-name">World Name</label>
+                <input
+                  id="create-room-name"
+                  type="text"
+                  value={roomName}
+                  onChange={(e) => setRoomName(e.target.value)}
+                  placeholder="Enter world name"
+                  maxLength={MAX_ROOM_NAME_LENGTH}
+                  required
+                  disabled={isLoading}
+                />
+              </div>
+              
+              {!account && (
                 <div className="form-group">
                   <label htmlFor="create-player-name">Your Name</label>
                   <input
@@ -171,86 +174,86 @@ const LandingPage = () => {
                     disabled={isLoading}
                   />
                 </div>
+              )}
 
+              <div className="form-group">
+                <label htmlFor="map-select">Select Map</label>
+                <select
+                  id="map-select"
+                  value={selectedMap}
+                  onChange={(e) => setSelectedMap(e.target.value)}
+                  required
+                  disabled={isLoading || mapsStatus !== MAPS_READY}
+                >
+                  {mapsStatus === MAPS_LOADING && <option value="">Loading maps...</option>}
+                  {maps.map(map => (
+                    <option key={map.type} value={map.type}>
+                      {map.name}
+                    </option>
+                  ))}
+                </select>
+                {mapsStatus === MAPS_FAILED && (
+                  <div className="error map-load-error">
+                    <span>Failed to load maps</span>
+                    <button type="button" className="btn" onClick={retryMapLoad}>
+                      Retry
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {error && <div className="error">{error}</div>}
+              
+              <button type="submit" className="btn" disabled={isLoading}>
+                {isLoading ? 'Creating...' : 'Start Game'}
+              </button>
+            </form>
+          )}
+        </div>
+        
+        {/* The map's card goes under the one to join, and the column lines up with the card to create */}
+        <div className="options-column">
+          <div className="option-card">
+            <h2>Join World</h2>
+            <p>Join an existing world with a password</p>
+            {activeOption !== 'join' && (
+              <button 
+                className="btn" 
+                onClick={() => setActiveOption('join')}
+              >
+                Join Existing World
+              </button>
+            )}
+            
+            {activeOption === 'join' && (
+              <form className="form" onSubmit={handleJoinGame}>
                 <div className="form-group">
-                  <label htmlFor="map-select">Select Map</label>
-                  <select
-                    id="map-select"
-                    value={selectedMap}
-                    onChange={(e) => setSelectedMap(e.target.value)}
+                  <label htmlFor="join-room-code">World Code</label>
+                  <input
+                    id="join-room-code"
+                    type="text"
+                    value={roomCode}
+                    onChange={(e) => setRoomCode(e.target.value)}
+                    placeholder="Enter world code"
                     required
-                    disabled={isLoading || mapsStatus !== MAPS_READY}
-                  >
-                    {mapsStatus === MAPS_LOADING && <option value="">Loading maps...</option>}
-                    {maps.map(map => (
-                      <option key={map.type} value={map.type}>
-                        {map.name}
-                      </option>
-                    ))}
-                  </select>
-                  {mapsStatus === MAPS_FAILED && (
-                    <div className="error map-load-error">
-                      <span>Failed to load maps</span>
-                      <button type="button" className="btn" onClick={retryMapLoad}>
-                        Retry
-                      </button>
-                    </div>
-                  )}
+                    disabled={isLoading}
+                  />
+                </div>
+                
+                <div className="form-group">
+                  <label htmlFor="room-password">World Password</label>
+                  <input
+                    id="room-password"
+                    type="text"
+                    value={roomPassword}
+                    onChange={(e) => setRoomPassword(e.target.value)}
+                    placeholder="Enter world password"
+                    required
+                    disabled={isLoading}
+                  />
                 </div>
 
-                {error && <div className="error">{error}</div>}
-                
-                <button type="submit" className="btn" disabled={isLoading}>
-                  {isLoading ? 'Creating...' : 'Start Game'}
-                </button>
-              </form>
-            )}
-          </div>
-          
-          {/* The map's card goes under the one to join, and the column lines up with the card to create */}
-          <div className="options-column">
-            <div className="option-card">
-              <h2>Join World</h2>
-              <p>Join an existing world with a password</p>
-              {activeOption !== 'join' && (
-                <button 
-                  className="btn" 
-                  onClick={() => setActiveOption('join')}
-                >
-                  Join Existing World
-                </button>
-              )}
-              
-              {activeOption === 'join' && (
-                <form className="form" onSubmit={handleJoinGame}>
-                  <div className="form-group">
-                    <label htmlFor="join-room-code">World Code</label>
-                    <input
-                      id="join-room-code"
-                      type="text"
-                      value={roomCode}
-                      onChange={(e) => setRoomCode(e.target.value)}
-                      placeholder="Enter world code"
-                      required
-                      disabled={isLoading}
-                    />
-                  </div>
-                  
-                  <div className="form-group">
-                    <label htmlFor="room-password">World Password</label>
-                    <input
-                      id="room-password"
-                      type="text"
-                      value={roomPassword}
-                      onChange={(e) => setRoomPassword(e.target.value)}
-                      placeholder="Enter world password"
-                      required
-                      disabled={isLoading}
-                    />
-                  </div>
-
-                  
-                  
+                {!account && (
                   <div className="form-group">
                     <label htmlFor="join-player-name">Your Name</label>
                     <input
@@ -264,37 +267,38 @@ const LandingPage = () => {
                       disabled={isLoading}
                     />
                   </div>
-
-                  <div className="form-group">
-                    <label className="checkbox-label">
-                      <input
-                        type="checkbox"
-                        checked={isSpectator}
-                        onChange={(e) => setIsSpectator(e.target.checked)}
-                        disabled={isLoading}
-                      />
-                      Join as spectator
-                    </label>
-                  </div>
-                  
-                  {error && <div className="error">{error}</div>}
-                  
-                  <button type="submit" className="btn" disabled={isLoading}>
-                    {isLoading ? 'Joining...' : 'Join World'}
-                  </button>
-                </form>
-              )}
-            </div>
-
-            {previewedMap && (
-              <div className="option-card map-card">
-                <h2>Map Preview</h2>
-                <MapPreview map={previewedMap} />
-              </div>
+                )}
+                
+                {error && <div className="error">{error}</div>}
+                
+                <button type="submit" className="btn" disabled={isLoading}>
+                  {isLoading ? 'Joining...' : 'Join World'}
+                </button>
+              </form>
             )}
           </div>
+
+          {previewedMap && (
+            <div className="option-card map-card">
+              <h2>Map Preview</h2>
+              <MapPreview map={previewedMap} />
+            </div>
+          )}
         </div>
       </div>
+    </div>
+  );
+};
+
+const LandingPage = () => {
+  const { isLoading, account } = useLogin();
+  return (
+    <div className="landing-page">
+      <div className="landing-header">
+        <h1>Adventure Quest</h1>
+        <p>Create a new world or join an existing one</p>
+      </div>
+      {!isLoading && (isLoginOn && !account ? <SignInCard /> : <Lobby account={account} />)}
     </div>
   );
 };

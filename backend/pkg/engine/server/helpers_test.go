@@ -185,7 +185,6 @@ func questStats(kills, deaths, damage float64) engine.Stats {
 func newQuietServer() *Server {
 	return &Server{
 		gameStateUpdateQueue: make(chan GameUpdateQueueItem, 100),
-		spectatorUpdateQueue: make(chan SpectatorUpdateQueueItem, 100),
 		connectionsByRoom:    make(map[string]map[string]*Connection),
 		lastActivity:         make(map[string]time.Time),
 		lastPersonConnected:  make(map[string]time.Time),

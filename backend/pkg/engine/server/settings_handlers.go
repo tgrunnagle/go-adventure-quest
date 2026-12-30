@@ -67,10 +67,10 @@ func (s *Server) HandleChangeSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	playerToken := playerTokenFromHeaders(r)
+	playerToken := s.playerToken(r)
 	if playerToken == "" {
 		s.reportMissingToken(r, deniedChangeSettings, roomID)
-		writeSettingsResponse(w, http.StatusUnauthorized, "Player token is required (provide via X-Player-Token header or Authorization: Bearer header)")
+		writeSettingsResponse(w, http.StatusUnauthorized, s.missingPlayerTokenMessage(false))
 		return
 	}
 	room, exists := s.roomManager.GetGameRoom(roomID)
@@ -81,7 +81,7 @@ func (s *Server) HandleChangeSettings(w http.ResponseWriter, r *http.Request) {
 		writeSettingsResponse(w, http.StatusNotFound, "Room not found")
 		return
 	}
-	player, isGameMaster := room.gameMasterByToken(playerToken)
+	player, isGameMaster := room.gameMasterByToken(playerToken, accountOf(r).Subject)
 	if player == nil {
 		s.reportDenied(s.limits.clientOf(r), deniedChangeSettings, deniedInvalidToken, room)
 		writeSettingsResponse(w, http.StatusForbidden, "Player token is not authorized for this room")

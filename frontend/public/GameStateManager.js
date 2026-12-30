@@ -18,7 +18,6 @@ export class GameStateManager {
     constructor(renderers = RENDERERS) {
         this.renderers = renderers;
         this.gameObjects = {};
-        this.spectators = [];
         this.trainingInfo = null;
         this.roomState = null;
         this.currentPlayerObjectId = null;
@@ -37,7 +36,6 @@ export class GameStateManager {
         this.getAimState = this.getAimState.bind(this);
         this.getCurrentPlayerClientState = this.getCurrentPlayerClientState.bind(this);
         this.reset = this.reset.bind(this);
-        this.drawSpectators = this.drawSpectators.bind(this);
         this.drawTrainingInfo = this.drawTrainingInfo.bind(this);
         this.animationManager = new AnimationsManager();
         this.blockLayer = new BlockLayer();
@@ -117,8 +115,6 @@ export class GameStateManager {
         this.objectSeqs = new Map();
         // seq of the update that trainingInfo came from
         this.trainingInfoSeq = 0;
-        // seq of the list that spectators came from. These lists have an order of their own
-        this.spectatorsSeq = 0;
         // The room's settings from the newest full update, null without any, as in a training
         // room. The next room may have others
         this.settings = null;
@@ -332,17 +328,9 @@ export class GameStateManager {
         return objectId != null && objectId === this.currentPlayerObjectId;
     }
 
-    handleSpectatorsUpdate(payload) {
-        // One older than the list shown may be out of date
-        if (!payload.spectators || payload.seq < this.spectatorsSeq) return;
-        this.spectators = payload.spectators;
-        this.spectatorsSeq = payload.seq ?? this.spectatorsSeq;
-    }
-
     render(canvasCtx, timestamp) {
         this.updateCamera(timestamp);
         this.renderWorld(canvasCtx, timestamp);
-        this.drawSpectators(canvasCtx);
         this.gameObjects[this.currentPlayerObjectId]?.drawHud(canvasCtx, this.canvasSizeX, this.canvasSizeY, timestamp);
         const trainingInfoBottom = this.drawTrainingInfo(canvasCtx);
         this.killFeed.render(canvasCtx, timestamp, this.canvasSizeX - Constants.OVERLAY_MARGIN_PX,
@@ -411,22 +399,6 @@ export class GameStateManager {
         itemInReach(this.gameObjects, viewer)?.drawPrompt(canvasCtx, this.aimAngle == null ? 'E' : 'Y');
         this.animationManager.render(canvasCtx, timestamp);
         canvasCtx.restore();
-    }
-
-    drawSpectators(canvasCtx) {
-        if (!this.spectators || this.spectators.length === 0) return;
-        canvasCtx.fillStyle = Constants.SPECTATOR_TEXT_COLOR;
-        canvasCtx.font = Constants.SPECTATOR_TEXT_FONT;
-        canvasCtx.textBaseline = 'top';
-        canvasCtx.textAlign = 'left';
-        canvasCtx.fillText('Spectators:', Constants.SPECTATOR_TEXT_OFFSET_X, Constants.SPECTATOR_TEXT_OFFSET_Y);
-        this.spectators.forEach((spectator, index) => {
-            canvasCtx.fillText(
-                spectator,
-                Constants.SPECTATOR_TEXT_OFFSET_X,
-                Constants.SPECTATOR_TEXT_OFFSET_Y + ((index + 1) * Constants.SPECTATOR_TEXT_LINE_HEIGHT)
-            );
-        });
     }
 
     // Draws the training box, if there is one, and returns where it ends

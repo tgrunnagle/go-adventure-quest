@@ -22,7 +22,7 @@ its metrics from the events. It is off unless `OTEL_EXPORTER_OTLP_ENDPOINT` is s
 - **SIEM endpoint**: the base URL of an OTLP/HTTP receiver that feeds the SIEM, such as
   `http://collector.example.svc:4318`. The server posts to `<base>/v1/logs`.
 - **Room mode**: `training` for a training room, else `free_play`.
-- **Denied access**: a request refused for a wrong room code, room password, player, player token or control token,
+- **Denied access**: a request refused for a missing or wrong [login](login.md), room code, room password, player, player token or control token,
   or for a player that is not the [game master](game-master.md#game-master).
 
 | Item | Location |
@@ -39,13 +39,13 @@ safe. Renaming or removing one is not.
 | `adventure_quest.server.started` | none | The server starts. Rooms of the process before it are gone. Its [worlds](worlds.md) are asleep |
 | `adventure_quest.room.created` | `room.id`, `room.mode`, `room.map` | A room is created, also for a [world](worlds.md) that wakes: that is a new room with an ID of its own, and nothing tells that it is the same world. `room.map` is its map; no other event carries one |
 | `adventure_quest.room.removed` | `room.id`, `room.mode`, `reason` (`inactive`, `empty`, `unattended`, `closed`) | The cleanup removes a room, with everyone in it (its world goes to sleep), or a client closes its stepped room (`closed`) |
-| `adventure_quest.player.joined` | `room.id`, `room.mode`, `player.id`, `role` (`player`, `spectator`) | A create or a join succeeds. Bots are players. `role` is the one at the join: a rejoin sends nothing, and neither does a [role switch](rooms.md#role-switch) |
+| `adventure_quest.player.joined` | `room.id`, `room.mode`, `player.id`, `role` (`player`, `spectator`) | A create or a join succeeds. Bots are players. `spectator` is that of a [spectator](rooms.md#spectators) of a training room. A rejoin sends nothing |
 | `adventure_quest.player.left` | `room.id`, `room.mode`, `player.id` | A player exits, somebody who joins with its [name](rooms.md#usernames) takes its place, its connection moves to another player, or a [bot player](bot-api.md#bot-players) has no connection left. The loss of a person's connection sends nothing, but 60 s without one [is a leave](rooms.md#without-a-connection) |
 | `adventure_quest.player.died` | `room.id`, `room.mode`, `player.id`, `cause` (`opponent`, `other`), `killer.id` | A death outside training rooms, whose deaths at 20x speed would drown the rest. `opponent` is one that gives another player a kill, and only it has `killer.id`. A room sends at most 120 within any minute, also across resets, and further deaths only count in the stats |
 | `adventure_quest.access.denied` | `operation`, `reason`, `room.id` if the room exists | Access is denied, and the client is not over its `access` [limit](#client-limits) |
 | `adventure_quest.client.limited` | `limit` (`create`, `join`, `access`, `open_rooms`) | A client goes over a [client limit](#client-limits), and then at most once a minute for that client and limit while it stays over |
 
-`operation` is `join`, `rejoin`, `state`, `stats`, `reset`, `action`, `list_bots`, `add_bot`,
+`operation` is `login` (every request and rejoin without a good access token), `join`, `rejoin`, `state`, `stats`, `reset`, `action`, `list_bots`, `add_bot`,
 `remove_bot`, `change_settings`, or `control` ([control of a room's
 enemies](enemy-control.md#messages)). `/api/training/step` sends no denied access. `reason` is one of:
 
@@ -58,6 +58,9 @@ enemies](enemy-control.md#messages)). `/api/training/step` sends no denied acces
   the room.
 - `invalid_token`: a token that is not the player's, or no player's of the room. On `control`, one that is
   not the room's current control token.
+- `missing_login`, `invalid_login`: on `login`, no access token, or one that is not the provider's or has run out. A page
+  whose token has just run out can cause one. That tokens cannot be checked is no denied access,
+  and neither is the 403 to an account without a usable name or to a bot: their login is good.
 - `not_game_master`: on `add_bot`, `remove_bot`, or `change_settings`, a token of a player or
   spectator of the room that is not its [game master](game-master.md#game-master).
 
@@ -66,7 +69,7 @@ name field. Its time is wall-clock time, not sim time. Its severity is WARN for 
 limited clients, and INFO for the rest. Records carry `service.name` `adventure-quest-backend` and a
 `service.instance.id` that is random for each process.
 
-**No text from a request goes into an event:** no player or room name, room code, password, token or
+**No text from a request goes into an event:** no account, player or room name, room code, password, token or
 address, and no ID as the client sent it. Room and player IDs are random UUIDs made for one room and
 one join, and come from the room and player that were found. `room.map` is the name of one of the
 server's maps.
@@ -84,8 +87,8 @@ record. Failed exports are logged at most once a minute, as one escaped and shor
 the error holds the receiver's response. With an invalid endpoint the server logs one error at the
 start, without the value, which could hold a password, and runs without an exporter.
 
-**Before turning it on for a public backend:** creates, joins and denied access need no login, so
-anyone who reaches the server can cause events. Turn the [client limits](#client-limits) on first.
+**Before turning it on for a public backend:** denied access needs no [login](login.md), and without one neither do
+creates and joins, so anyone who reaches the server can cause events. Turn the [client limits](#client-limits) on first.
 Without them one client can fill the queue and push out other events, and the SIEM's volume has no
 bound. With them each client causes only so many, and what is left is an attack from many addresses,
 which is for the proxy or the network in front. Deaths are limited for each room, whether the client

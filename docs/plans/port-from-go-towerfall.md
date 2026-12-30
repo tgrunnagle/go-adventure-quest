@@ -206,7 +206,7 @@ the dodge need nothing of it.
 
 | Milestone | Mechanics | Engine work it needs |
 | --- | --- | --- |
-| A. Login | Sign-in for invited friends only | OpenID Connect (see below) |
+| A. Login | Done: sign-in for invited friends only ([login](../architecture/backend/login.md)). Open: heroes that belong to accounts | OpenID Connect (see below) |
 | B. Combat | Stamina, dodge with i-frames, parry, poise, light and heavy attacks, two weapons, one boss. Done: stamina and the dodge roll with i-frames, the guard and the parry ([defence](../architecture/backend/defence.md)), and more than two weapons. The client [predicts](../architecture/frontend/prediction.md) the movement of its own hero. Open: poise, light and heavy attacks, a boss | Playtests at 100 to 150 ms round trip |
 | C. Persistence | Done: [worlds](../architecture/backend/worlds.md) that sleep when everybody has left and are opened again with their code, with the items, weapons and checkpoints of their heroes, and the lobby lists the worlds of a browser. Characters of accounts come with the login of milestone A. There are no corpse runs: a dead hero keeps its items | `store` package on Postgres, a versioned document for each world |
 | D. Loot | Item definitions and instances, inventory, weapons and armor, drop tables. Done: weapons as items of the map, each with an attack set, and picking them up, equipping and dropping them ([items](../architecture/backend/items.md)). Open: armor, instances with stats of their own, drop tables, a limit for the inventory | Item, enemy and recipe data in files, not code (done for enemies and weapons). Equipping needs no replies |
@@ -217,22 +217,23 @@ the dodge need nothing of it.
 | I. Fair enemies | Easy, medium and hard enemies, each in a target clear rate | A trained party, self-play with two unequal sides, a champion gate and balance evaluation by clear rate |
 
 Persistence was built before login: a world is protected by its code and an 8-character password, and
-its heroes belong to usernames. Login comes next, because the playtests are with friends, and the server
-must not be open to everyone by then. Heroes then belong to accounts.
+its heroes belong to usernames. Login came next, because the playtests are with friends, and the server
+must not be open to everyone by then. Heroes will belong to accounts.
 
 ### Login
 
 - **Any OpenID Connect provider**, chosen by configuration: issuer URL, client ID and audience. No
   code is specific to Keycloak.
-- **Keycloak is the first provider**, run by compose with an imported realm: self-registration off,
-  users seeded.
-- **No credentials in the repository**, which is public. The realm file is committed without users;
-  they are seeded from a gitignored file, with an example file in the repository.
+- **Keycloak is the first provider**, run by compose with an imported realm: self-registration off. Its admin
+  adds the players.
+- **No credentials in the repository**, which is public. The realm file is committed without users and secrets, and
+  `task compose` makes the admin's password.
 - The browser uses the authorization code flow with PKCE. The backend verifies the access token
   against the provider's published keys. A WebSocket sends its token in the first message, not in
   the URL.
-- An account is identified by issuer and subject, not by email, so providers can change.
-- The Bot Service signs in with its own client credentials.
+- An account is identified by its subject, not by its email or name. The issuer is not part of it, since it has the
+  port, which compose may change: a server trusts one provider.
+- The Bot Service needs no login: it controls enemies with a token of the game server for one room.
 - Turning login off, for training and tests, takes an explicit setting. A missing issuer stops the
   server instead of leaving it open.
 - Watch out: the browser and the backend container reach Keycloak at different addresses, but the

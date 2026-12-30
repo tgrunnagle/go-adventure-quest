@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { endLogin, freshToken, isLoginOn, renew } from './login';
 
 export const api = axios.create({
   baseURL: window.APP_CONFIG?.BACKEND_API_URL || 'http://localhost:4000',
@@ -7,6 +8,21 @@ export const api = axios.create({
     'Content-Type': 'application/json'
   }
 });
+
+// With login each request has the access token of the account. One that the server refuses is sent once more with a new
+// token. Both can fail with a LoginError
+if (isLoginOn) {
+  api.interceptors.request.use(async (config) => {
+    config.headers.Authorization = `Bearer ${await freshToken()}`;
+    return config;
+  });
+  api.interceptors.response.use(undefined, async (error) => {
+    if (error.response?.data?.reason !== 'login_required') throw error;
+    if (error.config.isSentAgain) throw await endLogin();
+    await renew();
+    return api.request({ ...error.config, isSentAgain: true });
+  });
+}
 
 export const getMaps = async () => {
   const response = await api.get('/api/maps');
@@ -22,12 +38,11 @@ export const createGame = async ({ playerName, roomName, mapType }) => {
   return response.data;
 };
 
-export const joinGame = async ({ playerName, roomCode, roomPassword, isSpectator }) => {
+export const joinGame = async ({ playerName, roomCode, roomPassword }) => {
   const response = await api.post('/api/joinGame', {
     playerName,
     roomCode,
-    roomPassword,
-    isSpectator: isSpectator || false
+    roomPassword
   });
   return response.data;
 };

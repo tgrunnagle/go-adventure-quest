@@ -8,7 +8,7 @@
 > [`backend/pkg/engine/server/routes.go`](../../../backend/pkg/engine/server/routes.go),
 > [`backend/pkg/engine/types/api_types.go`](../../../backend/pkg/engine/types/api_types.go)
 >
-> **Related**: [HTTP API](http-api.md), [Game master](game-master.md#game-master), [Game client,
+> **Related**: [HTTP API](http-api.md), [Login](login.md), [Game master](game-master.md#game-master), [Game client,
 > bots and Bot Service](../bot/bots-and-service.md)
 
 ## Bot players
@@ -21,13 +21,14 @@ The enemies of the quest are no bot players: the Bot Service
 [controls them](enemy-control.md) in another way. What follows is for a game that has bot players.
 
 **Bot players:** a bot player is a player that joined with `isBot: true`. `POST /api/joinGame`
-accepts `isBot` (bool, default false), and together with `isSpectator` it gets 400. The bots of the
+accepts `isBot` (bool, default false), and together with `isSpectator` it gets 400. On a
+server with [login](login.md) it gets 403: bots have no account. The bots of the
 Bot Service set it. Training clients do not, so to the server they are ordinary players. It is the
 caller's own word, but it only takes rights away, so a lie gains nothing:
 - Only people keep a room alive. Nothing a bot player does is activity of its room: no message,
   join, connection or disconnection. Adding and removing a bot through the API is.
-- A room whose only players are bot players is empty, so the next cleanup removes it. A spectator is
-  a person.
+- A room whose only players are bot players is empty, so the next cleanup removes it. A
+  [spectator](rooms.md#spectators) of a training room is a person.
 - A bot player that loses its last connection leaves the room at once. It never rejoins.
 - A bot joins over HTTP before it connects. The cleanup removes a bot player that has no connection
   30 s after its join (`BOT_CONNECT_TIMEOUT`).
@@ -76,14 +77,15 @@ Service unavailable". An error status or an answer that is no list of bots gets 
 room's code to the Bot Service as `room_code`, which answers 404 for a bot of another room, and the
 response is 404 "Bot not found". The bot plays on.
 
-**Models:** `GET /api/botModels` needs no token. It returns `{models: [{modelId, generation}]}` from
+**Models:** `GET /api/botModels` needs no player token. It returns `{models: [{modelId, generation}]}` from
 the Bot Service's `GET /bots/models`, and nothing else of their metadata, and `{models: []}` without
-models. The pod answers from the Bot Service's last answer for 30 s (`botModelsCacheTTL`), so a
-public endpoint sends the Bot Service, which also runs the live bots, at most one request per 30 s
-and pod; the Bot Service loads its models only when it starts. Requests that come while one to the
-Bot Service runs wait for it and share its answer, and one whose client gives up stops waiting. A
-failure is not cached. A Bot Service that cannot be reached gets 503 `{error: "Bot Service
-unavailable"}`, an error status or an answer that is no list of models 502.
+models. The pod answers from the Bot Service's last answer for 30 s (`botModelsCacheTTL`), so an
+endpoint that everybody may ask, or with login every account, sends the Bot Service, which also runs
+the live bots, at most one request per 30 s and pod; the Bot Service loads its models only when it
+starts. Requests that come while one to the Bot Service runs wait for it and share its answer, and
+one whose client gives up stops waiting. A failure is not cached. A Bot Service that cannot be
+reached gets 503 `{error: "Bot Service unavailable"}`, an error status or an answer that is no list
+of models 502.
 
 **Only the game master manages bots:** `POST /api/rooms/{id}/bots` and `DELETE
 /api/rooms/{id}/bots/{botId}` answer 403 with the error "Only the game master can do that" to the
@@ -93,6 +95,8 @@ room" to a token of nobody in the room, and before any request to the Bot Servic
 pods](concurrency.md#several-pods) the owner of the room decides, as for every request about a room.
 
 ## Bot Action API
+
+With [login](login.md#what-is-checked-where) this needs the access token of the player's account too.
 
 For ML bot integration via HTTP POST to `/api/rooms/{id}/players/{pid}/action`:
 
@@ -113,7 +117,7 @@ rejected too. [Actors](quest.md#actors) says what each does, and `pickup`, `equi
 `direction`. A `guard` with `isDown` holds the [guard](defence.md#the-action-guard) or lets go of it. A `direction` is the aim in radians, as `direction`; the WebSocket's
 `ClientState` names the same value `dir` (see [WebSocket protocol](websocket.md#websocket-protocol)).
 
-The token is the player's, from `X-Player-Token` or `Authorization: Bearer`. A success answers
+The token is the player's, from `X-Player-Token` or, on a server without login, `Authorization: Bearer`. A success answers
 `{success: true, actionsProcessed, timestamp}`, with `timestamp` in Unix milliseconds; a refusal
 `{success: false, error}`:
 

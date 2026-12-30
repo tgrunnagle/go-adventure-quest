@@ -104,19 +104,6 @@ func getFromBotService(ctx context.Context, path string, query url.Values, v any
 	return nil
 }
 
-// playerTokenFromHeaders returns the player token of a request from its X-Player-Token header,
-// or else from an Authorization: Bearer header, or "" without one.
-func playerTokenFromHeaders(r *http.Request) string {
-	if token := r.Header.Get("X-Player-Token"); token != "" {
-		return token
-	}
-	auth := r.Header.Get("Authorization")
-	if strings.HasPrefix(auth, "Bearer ") {
-		return strings.TrimPrefix(auth, "Bearer ")
-	}
-	return ""
-}
-
 // HandleListBots handles GET /api/rooms/{roomId}/bots: the bots of a room, for any player or
 // spectator of it.
 func (s *Server) HandleListBots(w http.ResponseWriter, r *http.Request) {
@@ -143,11 +130,11 @@ func (s *Server) HandleListBots(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	playerToken := playerTokenFromHeaders(r)
+	playerToken := s.playerToken(r)
 	if playerToken == "" {
 		s.reportMissingToken(r, deniedListBots, roomID)
 		w.WriteHeader(http.StatusUnauthorized)
-		writeJSON(w, botErrorResponse{Error: "Player token is required (provide via X-Player-Token header or Authorization: Bearer header)"})
+		writeJSON(w, botErrorResponse{Error: s.missingPlayerTokenMessage(false)})
 		return
 	}
 
@@ -162,7 +149,7 @@ func (s *Server) HandleListBots(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Any player or spectator of the room may see its bots
-	if room.playerByToken(playerToken) == nil {
+	if room.playerByToken(playerToken, accountOf(r).Subject) == nil {
 		s.reportDenied(s.limits.clientOf(r), deniedListBots, deniedInvalidToken, room)
 		w.WriteHeader(http.StatusForbidden)
 		writeJSON(w, botErrorResponse{Error: "Player token is not authorized for this room"})
@@ -224,8 +211,8 @@ func (s *Server) HandleGetBotModels(w http.ResponseWriter, r *http.Request) {
 }
 
 // botModelsCacheTTL is how long the server answers GET /api/botModels from the Bot Service's last
-// answer. The endpoint needs no token, and the Bot Service, which also runs the live bots, loads
-// its models only when it starts.
+// answer. The endpoint needs no player token, and without login anybody may ask it, while the Bot
+// Service, which also runs the live bots, loads its models only when it starts.
 const botModelsCacheTTL = 30 * time.Second
 
 // botModelsCache holds the Bot Service's last list of models. The zero value is ready for use.

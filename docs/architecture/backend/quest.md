@@ -102,9 +102,7 @@ client](../frontend/objects.md#individual-game-objects), but no rule.
   enemy returns to its home, a hero to its checkpoint, both with full health and full stamina.
 - **Checkpoints.** A hero that comes within 36 px of a checkpoint returns there from then on. Until it
   has touched one it returns to the start of the map. Several heroes at one place stand around it.
-- **Spectating.** Who switches from spectating to playing starts dead, so that nobody gets out of a
-  fight by switching twice.
-- **Leaving.** A player that leaves or spectates keeps its checkpoint and its items for its username
+- **Leaving.** A player that leaves keeps its checkpoint and its items for its username
   ([items](items.md#death-leaving-and-reset)). Its statistics go.
 
 ## Attack mechanics
@@ -248,7 +246,7 @@ An enemy that gets no input plays the same with and without a controlled one bes
 `ViewArea()` gives a player the part of the map that its screen shows, plus 100 px on each side. The
 screen has the hero in its middle, except near an edge of the map, as the client's
 [camera](../frontend/engine.md#camera-camerajs) places it. The engine sends only the objects in that
-area ([WebSocket protocol](websocket.md)). Spectators get the whole map.
+area ([WebSocket protocol](websocket.md)). Spectators of a training room get the whole map.
 
 ## State keys and events
 

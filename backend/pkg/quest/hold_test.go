@@ -271,7 +271,7 @@ func TestHold_SettledOnceOrDropped(t *testing.T) {
 		{"nothing", func(*testRoom, *Actor, *Actor) {}, false},
 		{"its attacker died", func(_ *testRoom, _, enemy *Actor) { enemy.health = 0 }, false},
 		{"its attacker was staggered", func(_ *testRoom, _, enemy *Actor) { enemy.stagger(time.Hour) }, false},
-		{"the hero left", func(room *testRoom, hero, _ *Actor) { room.rules.PlayerLeft(hero.GetID(), false) }, true},
+		{"the hero left", func(room *testRoom, hero, _ *Actor) { room.rules.PlayerLeft(hero.GetID()) }, true},
 		{"the hero died", func(_ *testRoom, hero, _ *Actor) { hero.health = 0 }, true},
 		{"a reset", func(room *testRoom, _, _ *Actor) { room.rules.Reset() }, true},
 	} {
@@ -616,7 +616,7 @@ func TestHold_Bolt(t *testing.T) {
 		{"block", &guardDown, 300 * ms, nil, []string{DefenceBlock}, 100, false},
 		{"parry", &guardDown, 50 * ms, nil, []string{DefenceParry}, 100, false},
 		{"roll", &dodgeAway, 50 * ms, nil, nil, 100, true},
-		{"the hero leaves", nil, 0, func(room *testRoom, hero *Actor) { room.rules.PlayerLeft(hero.GetID(), false) }, nil, 100, true},
+		{"the hero leaves", nil, 0, func(room *testRoom, hero *Actor) { room.rules.PlayerLeft(hero.GetID()) }, nil, 100, true},
 	} {
 		room, hero, behind, archer := facing(t, "A")
 		// On the spot, and the one behind in the way of a bolt that flies on

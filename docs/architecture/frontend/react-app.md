@@ -7,22 +7,25 @@
 > [`frontend/src/pages/`](../../../frontend/src/pages/),
 > [`frontend/src/components/`](../../../frontend/src/components/)
 >
-> **Related**: [API client and WebSocket communication](protocol.md), [Game engine and
+> **Related**: [Login in the page](login.md), [API client and WebSocket communication](protocol.md), [Game engine and
 > state](engine.md), [HTTP API](../backend/http-api.md), [Build configuration](build.md)
 
 ## React Application
 
 ### Routing ([App.js](../../../frontend/src/App.js))
 
-Simple two-route setup using `BrowserRouter` and `Routes` in `App`:
+Three routes with `BrowserRouter` and `Routes` in `App`:
 - `/` -> LandingPage (lobby)
 - `/game` -> GamePage (active game)
+- `/signed-in` -> SignedInPage (where the [login](login.md#signing-in) provider returns to)
 
 ### LandingPage ([pages/LandingPage.js](../../../frontend/src/pages/LandingPage.js))
 
-Game lobby with the [list of worlds](#the-list-of-worlds) and below it the create/join forms.
+Game lobby with the [list of worlds](#the-list-of-worlds) and below it the create/join forms (`Lobby`). With
+[login](login.md) it shows only "Sign in" until somebody has signed in, then also the account's name and "Sign out", and the
+forms have no Player Name.
 
-**State**: activeOption, roomName, roomCode, playerName, roomPassword, isSpectator, error,
+**State**: activeOption, roomName, roomCode, playerName, roomPassword, error,
 isLoading, maps, selectedMap, mapsStatus (loading, failed or ready), mapLoads
 
 **Key functions:**
@@ -50,7 +53,6 @@ is waiting. Each failed try logs one "Error loading maps:" line to the console.
 | World Name | World Code |
 | Player Name | World Password |
 | Map Selection | Player Name |
-| | Join as Spectator checkbox |
 
 The name fields, World Name included, take at most 64 characters, the server's limit. The create form
 preselects the first map of the server.
@@ -69,8 +71,8 @@ Container component that extracts URL parameters and renders GameWrapper.
 - `roomId`, `playerId`, `playerToken` - Session identifiers (required)
 - `canvasSizeX`, `canvasSizeY` - Canvas dimensions (required)
 - `roomCode`, `isSpectator` - Optional. The code is for [the way back](#the-way-back).
-  `isSpectator` is the role shown until the first full update. The page changes it in the address with each switch
-  of the role, so that it is right after a reload
+  `isSpectator` is in the address of a page that [watches a training
+  room](protocol.md#session-state-via-url), and counts until the first full update
 - Training mode: `trainingMode`, `tickMultiplier`, `maxGameDurationSec`, `maxKills`
 
 Redirects to `/` with `navigate('/')` if required parameters missing.
@@ -81,10 +83,10 @@ name of the rejoin. Below it the page shows "Player Name", "World Code" and "Pas
 set, from `onGameInfoChange`, so from the `RejoinGameResponse`.
 
 Above the game the page shows "Game master: <name>" for the room's [game
-master](../backend/game-master.md#game-master), the player or spectator who may manage its bots,
+master](../backend/game-master.md#game-master), the player who may manage its bots,
 and "Game master: you" to the game master itself. With none it shows nothing. `GameModule` takes it
-from the newest full update (`gameMasterId` and `gameMasterName`: a spectator has no player state to
-take the name from) and passes each change to the page through `onGameMasterChange`, as it passes
+from the newest full update (`gameMasterId` and `gameMasterName`: the page has no state of a player who is
+far away to take the name from) and passes each change to the page through `onGameMasterChange`, as it passes
 the room's name through `onGameInfoChange`. An update that is not full, or a full one older than the
 last applied, leaves it as it is.
 
@@ -95,7 +97,8 @@ the one setting, "World Name". `GameModule` passes the room's `settings` to the 
 `onSettingsChange`, as it passes the game master. The window shows the name the room has, and
 follows it until the game master types another, which starts a draft. **OK** sends the draft with
 `changeSettings()` and closes the window once the server accepts it; with nothing changed it sends
-no request and closes. A refusal keeps the window open with the server's error and the draft.
+no request and closes. A refusal keeps the window open with the server's error and the draft, unless the [login has
+ended](login.md#renewing-the-token): then the window closes, and the page says so with "Sign in".
 **Cancel** and Escape close it and drop the draft. The name takes at most 64 characters
 (`MAX_ROOM_NAME_LENGTH`, which the create form uses too), and with it empty or only spaces OK is
 disabled and a hint says "The world needs a name". The keys typed into the field are not the game's
@@ -106,23 +109,22 @@ Below that row the page renders [BotsPanel](#botspanel-componentsbotspaneljs), t
 which shows itself only in a game with [bot players](../backend/bot-api.md#bot-players). The quest has
 none for now.
 
-**Role.** The page takes whether this person plays or spectates from `onSpectatorChange`, and from
-the URL until the first full update. The rest of the page below follows it at once when the person
-[switches](../backend/rooms.md#role-switch).
+**Role.** The page takes whether this person plays or is a [spectator](../backend/rooms.md#spectators) of a
+training room from `onSpectatorChange`, and from the URL until the first full update.
 
 Below the game a player sees how to connect an Xbox controller, since the browser reports none
 before a button on it is pressed, and the controls of all devices
 ([components/GameControls.js](../../../frontend/src/components/GameControls.js)) in a `<details>` that starts
-collapsed. A spectator sees neither, but "You are spectating", that Play makes it a player (not in a
-training room), how to mute with M, and in a training
-room "Training Mode - Nx Speed", "Max Duration" and "Max Kills" from the training URL parameters.
+collapsed. A spectator sees neither, but "You are spectating", how to mute with M, and
+"Training Mode - Nx Speed", "Max Duration" and "Max Kills" from the training URL parameters.
 
 ### BotsPanel ([components/BotsPanel.js](../../../frontend/src/components/BotsPanel.js))
 
 The "Bots" section above the game, below the room's info: the room's bots of the Bot Service, by
-name. GamePage renders it with the room ID, the player token from the URL, and whether the player is
-the game master. React draws it, not the game engine, as everything around the canvas (see [Hybrid
-Design](overview.md#hybrid-design)).
+name. GamePage renders it with the room ID, the player token from the URL, whether the player is
+the game master, and `onLoginEnded`, which it calls when a list finds the [login
+ended](login.md#renewing-the-token). React draws it, not the game engine, as everything around the
+canvas (see [Hybrid Design](overview.md#hybrid-design)).
 
 - **Everybody in the game** sees the name of each bot, in the order they were added. Only the game
   master sees a "Remove" button at each, the "Difficulty" choice and "Add bot". They come and go
@@ -151,14 +153,11 @@ Design](overview.md#hybrid-design)).
 
 Bridge between React and game engine.
 
-**Props**: roomId, playerId, playerToken, isSpectator, canSwitchRole, canvasSizeX, canvasSizeY,
+**Props**: roomId, playerId, playerToken, canvasSizeX, canvasSizeY,
 setPlayerName, setRoomName, setRoomCode, setRoomPassword, setGameMaster, setIsSpectator,
-setSettings, onGone, wayBack, onExitGame
+setSettings, onGone, onLoginEnded, wayBack, onExitGame
 
-**Buttons** below the canvas: Mute, "Inventory (I)" for a hero, "Spectate" for a player or
-"Play" for a spectator, and Exit Game. That of the role calls `switchRole()` of the game and gives up the focus, so that Space rolls and
-does not press it again. It is there only with `canSwitchRole`: once the room's settings are known,
-so never in a training room, which has none.
+**Buttons** below the canvas: Mute, "Inventory (I)" for a hero, and Exit Game.
 
 **Initialization** (the `useEffect` that calls `initGame()`):
 - Creates canvas ref
@@ -184,9 +183,10 @@ so never in a training room, which has none.
   ("Room not found") or "Connection error". Each successful rejoin clears it with null
 - `onGone` - Passes the server's reason on once it does not know the room or the player any more, which starts
   [the way back](#the-way-back)
+- `onLoginEnded` - Passes the reason on once only a new [sign-in](login.md#renewing-the-token) can go on with the game
 
 While there is a `wayBack`, its text is shown in place of the error and of "Connecting to server...", and once it is
-over with a "Back to the lobby" button.
+over with a "Back to the lobby" button, and with "Sign in" too if the login has ended (`needsLogin`).
 
 ### The list of worlds
 
@@ -196,14 +196,17 @@ server has no list of anybody's worlds. A storage belongs to an address with its
 same one at another address, has a list of its own. `players` are the last 10 players (`MAX_PLAYERS`) that the server
 gave this browser in the world, each `{id, name}`, for [the way back](#the-way-back).
 
+- **With [login](login.md)** an entry also has `account`, the ID of the account that played it, and only that account sees
+  it. Two accounts have an entry each for the same code. Everybody sees an entry without `account`, from before login, and
+  whoever plays it takes it over.
 - **An entry comes** with a create or a join whose answer says `saved` (`rememberWorld()`), so none for a training
   room or on a server without a database. It replaces the entry of the same world, with the name of the player
-  too. The list keeps the 20 played last (`MAX_WORLDS`).
+  too. The list keeps the 20 played last (`MAX_WORLDS`) of each account.
 - **A new name** of the world comes with the room's settings, which GamePage passes to `renameWorld()`. That adds no
   entry.
 - **The lobby** shows them as "Your Worlds" ([WorldList](../../../frontend/src/components/WorldList.js)) above the forms, last played first, with the map and the player's name.
   Without any the section is not there. `useWorlds()` follows changes, those of other tabs included.
-- **Play** joins with the password and the name of the entry, always as a player. When that is refused, the
+- **Play** joins with the password and the name of the entry, or with login that of the account, always as a player. When that is refused, the
   server's reason shows at the world, which stays in the list: it may be full or its name may be playing.
 - **Remove** takes the world off this list only, as the section says.
 - **A storage that is blocked, full or holds something else** never stops the page: what is no entry is left out, and
@@ -221,7 +224,7 @@ When the server refuses a rejoin with "Room not found" (it has started anew, or 
 took the place of its [name](../backend/rooms.md#usernames)),
 the page joins the world again by itself: `useWayBack()` in [useWayBack.js](../../../frontend/src/useWayBack.js).
 
-- **It joins** with the password and the player's name from the list of worlds, and the role that the page had.
+- **It joins** with the password and the player's name from the list of worlds.
 - **Only for a player of this browser:** the `playerId` of the address must be in the `players` of its world.
   Otherwise a link that somebody wrote could join a kept world. Such a page, and one whose world is not in the list or
   is a training room, shows the reason.
@@ -231,6 +234,8 @@ the page joins the world again by itself: `useWayBack()` in [useWayBack.js](../.
   (`RETRY_DELAYS_MS`), or later if `Retry-After` asks for it. Meanwhile the page says so.
   A 409 after a try without an answer is tried again too: that try may have joined, and its player then holds the
   name for 10 s.
+- **A login that has ended** ends it too, with "Sign in", which leads back to the same address. One that cannot be renewed or
+  checked yet is tried again as a 503.
 - **Any other refusal ends it**, such as "Alice is playing in this game" when the name has joined from another page. So does
   the last retry. The page then shows the reason and "Back to the lobby".
 - **A third way back within 5 minutes** is not begun (`MAX_WAYS_BACK`), so that two tabs with one address do not
@@ -249,4 +254,4 @@ dead.
 
 It is a `<dialog>` that is open but not modal, so the player walks and fights on beside it. A click in it is
 no attack (see `handleCanvasMouseDown()` in [GameModule](engine.md#gamemodule-gamemodulejs)). A clicked
-button gives up the focus, or Space would press it again. The window closes when the player spectates.
+button gives up the focus, or Space would press it again. The window closes when the page has no hero any more.

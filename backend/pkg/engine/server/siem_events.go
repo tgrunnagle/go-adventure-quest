@@ -47,6 +47,8 @@ const (
 	deniedChangeSettings deniedOperation = "change_settings"
 	// deniedControl is control of the enemies of a room
 	deniedControl deniedOperation = "control"
+	// deniedLogin is any request under /api/ or a RejoinGame, on a server that requires login
+	deniedLogin deniedOperation = "login"
 )
 
 // deniedReason is why a request was refused.
@@ -61,6 +63,10 @@ const (
 	// deniedNotGameMaster is a token of a player of the room that is not its game master, for
 	// something only the game master may do
 	deniedNotGameMaster deniedReason = "not_game_master"
+	// deniedMissingLogin is a request without an access token, and deniedInvalidLogin one whose token
+	// proves no account
+	deniedMissingLogin deniedReason = "missing_login"
+	deniedInvalidLogin deniedReason = "invalid_login"
 )
 
 // siemEvents sends SIEM events: records for a security monitoring system about what happens
@@ -110,8 +116,7 @@ func (e siemEvents) roomRemoved(room *GameRoom, reason string) {
 	e.emit(siemRoomRemoved, otellog.SeverityInfo, roomIDAttribute(room), roomModeAttribute(room), attribute.String("reason", reason))
 }
 
-// playerJoined reports a join. isSpectator is the role at the join, which the caller passes on as
-// the player may switch it from then on.
+// playerJoined reports a join. isSpectator is the role of the player, which it keeps.
 func (e siemEvents) playerJoined(room *GameRoom, playerID string, isSpectator bool) {
 	role := "player"
 	if isSpectator {

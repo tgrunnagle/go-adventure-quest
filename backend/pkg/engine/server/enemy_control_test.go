@@ -318,16 +318,20 @@ func TestActorActions_OnlyControllerOnlyEnemies(t *testing.T) {
 			applyEvent(r.room, game_objects.NewGameEvent(r.room.ID, game_objects.EventGameTick, nil, 1, nil))
 		}
 	}
+	// In both rooms, as the enemies see a second hero
+	other, err := AddPlayerToGame(room, "other", room.Password, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AddPlayerToGame(untouched, "other", untouched.Password, false); err != nil {
+		t.Fatal(err)
+	}
 	tick()
 	enemyID := engagedEnemy(t, room)
 	flee := map[string]any{enemyID: []map[string]any{{"type": "key", "key": "D", "isDown": true}, {"type": "direction", "direction": 1.0}}}
 
 	client := st.connect(room, player.ID, player.Token)
-	watcher, err := AddPlayerToGame(room, "watcher", room.Password, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	spectator := st.connect(room, watcher.ID, watcher.Token)
+	otherClient := st.connect(room, other.ID, other.Token)
 	outsider := dial(t, st.http.URL+"/ws")
 
 	replaced := st.connectController(room, issueControlToken(s, room))
@@ -338,8 +342,8 @@ func TestActorActions_OnlyControllerOnlyEnemies(t *testing.T) {
 	for range 10 {
 		client.actors(flee)
 		client.rejoin(room, player) // Answered after what was sent before it
-		spectator.actors(flee)
-		spectator.rejoin(room, watcher)
+		otherClient.actors(flee)
+		otherClient.rejoin(room, other)
 		outsider.actors(flee)
 		if outsider.control(room.ID, "wrong").Success {
 			t.Fatal("a wrong token gets control")
@@ -485,7 +489,7 @@ func TestControlToken_Refused(t *testing.T) {
 	}
 }
 
-// A controller sends actions of enemies and nothing else, and is in none of the room's lists.
+// A controller sends actions of enemies and nothing else, and is nobody in the room.
 func TestEnemyController_IsNoPlayerOrSpectator(t *testing.T) {
 	t.Parallel()
 	st := newControlTest(t, withoutEnemyControl())
@@ -496,7 +500,6 @@ func TestEnemyController_IsNoPlayerOrSpectator(t *testing.T) {
 
 	controller.send("RejoinGame", types.RejoinGameRequest{RoomID: room.ID, PlayerID: player.ID, PlayerToken: player.Token})
 	controller.send("Key", types.KeyStatusRequest{Key: "D", IsDown: true})
-	controller.send("SetSpectator", types.SetSpectatorRequest{IsSpectator: new(bool)})
 	controller.send("ExitGame", struct{}{})
 	controller.send("ControlEnemies", types.ControlEnemiesRequest{RoomID: room.ID, ControlToken: issueControlToken(s, room)})
 	controller.actorsHandled(s, room, map[string]any{})
@@ -511,9 +514,6 @@ func TestEnemyController_IsNoPlayerOrSpectator(t *testing.T) {
 	}
 	if n := room.GetNumberOfConnectedPlayers(); n != 1 {
 		t.Errorf("%d are in the room, want the player only", n)
-	}
-	if spectators, _ := room.nextSpectatorList(); len(spectators) != 0 {
-		t.Errorf("spectators: %v, want none", spectators)
 	}
 	if _, exists := room.GetPlayer(player.ID); !exists || personConnections(s, room) != 1 {
 		t.Error("the player has left the room")

@@ -37,7 +37,7 @@ jobs:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Deploy the frontend, the game server and the Bot Service
-        run: task compose
+        run: task compose LOGIN=false
 
       - name: Run browser tests
         run: task fe:test:e2e
@@ -60,3 +60,41 @@ jobs:
       - name: Cleanup
         if: always()
         run: task compose:down
+
+  # Its own job, as it deploys a game with a Keycloak
+  login-e2e:
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # task compose builds the bot2 image, which needs the shipped models from Git LFS
+          lfs: true
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: test/e2e/package-lock.json
+
+      - uses: arduino/setup-task@c0bc642852239c2689f73f4ea6459c29405f3c52 # v3.0.0
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run the browser tests of the login
+        run: task fe:test:e2e:login
+
+      - name: Upload the Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-traces-login
+          path: test/e2e/test-results-login/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # The task has removed the deployment by now
+      - name: Print the logs of the deployment
+        if: failure()
+        run: cat .compose-e2e-login.log

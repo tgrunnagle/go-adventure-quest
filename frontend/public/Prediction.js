@@ -170,7 +170,7 @@ export class Prediction {
         this.forgetInputs();
     }
 
-    // There is no hero of this player, as for a spectator
+    // There is no hero of this player in the room now
     leave() {
         this.stop();
         [this.hero, this.state, this.isStarting] = [null, null, false];

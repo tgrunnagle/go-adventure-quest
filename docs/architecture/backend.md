@@ -7,6 +7,7 @@ index](README.md), which says where to look for each task.
 
 - [Backend overview and directory tree](backend/overview.md)
 - [Server, rooms and events](backend/rooms.md)
+- [Login](backend/login.md)
 - [Settings and the game master](backend/game-master.md)
 - [The seam between the engine and the game](backend/ruleset.md)
 - [The quest](backend/quest.md)

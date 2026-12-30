@@ -606,15 +606,11 @@ func TestPlayerLeft_EnemyForgetsIt(t *testing.T) {
 	if enemy.brain.target != hero {
 		t.Fatal("the enemy does not chase the hero")
 	}
-	room.rules.PlayerLeft("ann", false)
+	room.rules.PlayerLeft("ann")
 	room.run(tick)
 	_, hasStats := room.rules.Stats()["ann"]
 	if enemy.brain.target != nil || room.rules.ViewArea("ann") != nil || hasStats {
 		t.Error("the rules still know a hero that left")
-	}
-	back := room.rules.NewPlayer(engine.Join{PlayerID: "ann", Name: "ann", Username: "ann", FromSpectator: true}).(*Actor)
-	if !back.dead {
-		t.Error("a spectator that plays again is alive at once")
 	}
 }
 

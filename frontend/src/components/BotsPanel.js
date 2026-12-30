@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { addBot, listBots, removeBot } from '@/Api';
 import { nextBotName } from '@/botNames';
+import { LoginError } from '@/login';
 
 // How often the list is asked for, so that the page shows what others did
 const LIST_INTERVAL_MS = 10000;
@@ -18,14 +19,14 @@ const DIFFICULTIES = [
   { value: 'hard', label: 'Hard' },
 ];
 
-// The error to show for a refused request: the server's own, if it gave one
-const errorOf = (err) => err.response?.data?.error || 'The request failed';
+// The error to show for a refused request: the server's own, if it gave one, or why there is no login
+const errorOf = (err) => (err instanceof LoginError && err.message) || err.response?.data?.error || 'The request failed';
 
 // The "Bots" section of the game page: the room's bots for everybody in the game, and for the
 // game master buttons to add and remove them. It is hidden while the list cannot be had, as
 // without the Bot Service, and for others while there is no bot. In a game without bot players it
-// stays hidden, and asks no more.
-const BotsPanel = ({ roomId, playerToken, isGameMaster }) => {
+// stays hidden, and asks no more. onLoginEnded, which must not change, gets the reason once the login has ended.
+const BotsPanel = ({ roomId, playerToken, isGameMaster, onLoginEnded }) => {
   // null while the list cannot be had
   const [bots, setBots] = useState(null);
   // False once the server has said that the game has no bot players
@@ -47,9 +48,10 @@ const BotsPanel = ({ roomId, playerToken, isGameMaster }) => {
     } catch (err) {
       // The section hides until the list can be had again
       if (err.response?.status === NO_BOT_PLAYERS_STATUS) setHasBotPlayers(false);
+      if (err instanceof LoginError && !err.isTemporary) onLoginEnded(err.message);
     }
     if (request === latestList.current) setBots(list);
-  }, [roomId, playerToken]);
+  }, [roomId, playerToken, onLoginEnded]);
 
   useEffect(() => {
     if (!hasBotPlayers) return undefined;

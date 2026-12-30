@@ -32,6 +32,7 @@ The backend is a multiplayer game server that:
 - **gorilla/websocket** - WebSocket support
 - **google/uuid** - Unique identifiers
 - **pgx** - Postgres, for [worlds](worlds.md)
+- **go-oidc** - Checks access tokens, for [login](login.md)
 - **gonum** - Numerical/geometry computations
 - **OpenTelemetry Go** - Logs API and SDK, and the OTLP/HTTP exporter, for [SIEM
   events](siem-and-limits.md#siem-events)
@@ -41,21 +42,22 @@ The backend is a multiplayer game server that:
 ```
 backend/
 ├── main.go                           # Entry point: reads the environment variables (TRAINING_STEP_API_ENABLED, RATE_LIMIT_PROXY_HOPS,
-│                                     #   BACKEND_PEERS_HOST, DATABASE_URL, OTEL_EXPORTER_OTLP_ENDPOINT), builds the server, serves the routes,
+│                                     #   BACKEND_PEERS_HOST, DATABASE_URL, OTEL_EXPORTER_OTLP_ENDPOINT, those of login), builds the server, serves the routes,
 │                                     #   with peers also the room directory on port 4002, and saves the worlds when it is asked to stop
 ├── go.mod / go.sum                   # Go module (go-ws-server)
 ├── Dockerfile                        # Container configuration
 └── pkg/
     ├── engine/                       # Rooms, network, objects, maps: what does not depend on the rules
     │   ├── ruleset.go                # Game, Ruleset and Room: the seam between the engine and a game
+    │   ├── login.go                  # Account and LoginChecker: what the engine needs of a login
     │   ├── world.go                  # SavedRuleset and WorldStore: what the engine needs to save worlds
     │   ├── server/                   # Rooms and network
     │   │   ├── server.go             # WebSocket server, update queues, connection mgmt
     │   │   ├── game_room.go          # Room lifecycle, tick loop, training mode
     │   │   ├── settings.go           # The room's name, which its game master can change
     │   │   ├── settings_handlers.go  # The game master's settings endpoint
+    │   │   ├── login.go              # Which requests need a login, and what they get without
     │   │   ├── game_master.go        # Who the room's game master is, and when the role passes on
-    │   │   ├── role_switch.go        # A person switches between playing and spectating
     │   │   ├── username.go           # Which names stand for one hero
     │   │   ├── view.go               # What of an update goes to a player that gets a part of the map only
     │   │   ├── enemy_control.go      # Asks the Bot Service to control the enemies of live rooms, and takes its messages
@@ -113,6 +115,10 @@ backend/
     ├── store/
     │   ├── store.go                  # Worlds in Postgres: the only SQL
     │   └── storetest/                # Databases and a proxy for tests
+    │
+    ├── login/
+    │   ├── login.go, keys.go         # Checks access tokens against the provider's keys; the settings of login
+    │   └── logintest/                # A stand-in for a provider, for tests
     │
     ├── siemexport/
     │   └── export.go                 # Sends the SIEM events to an OTLP/HTTP endpoint

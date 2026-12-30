@@ -301,13 +301,13 @@ test('a frame ends with the reticle, over everything else', () => {
             bolt: boltState('bolt'),
         },
     });
-    manager.handleSpectatorsUpdate({ spectators: ['Watcher'] });
     manager.handleMouseMove(200, 150);
 
     const ctx = recordingContext();
     manager.render(ctx, performance.now());
     assert.equal(framesDrawn(ctx).at(-1), 'reticle');
     const lastCall = (name) => ctx.calls.findLastIndex(([called]) => called === name);
+    assert.ok(lastCall('fillText') >= 0, 'the frame has text');
     assert.ok(lastCall('drawImage') > lastCall('fillText'), 'over the text too');
 });
 

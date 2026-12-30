@@ -29,7 +29,7 @@ Prefer using `task` commands for building, testing, and validation (see `Taskfil
 - `task be:tidy:check` - Check that `go.mod` and `go.sum` are tidy (`go mod tidy -diff`)
 - `task be:check` - Run all checks (build, vet, test)
 - `task be:vuln` - Check for known vulnerabilities in code the backend calls with govulncheck
-- `task be:run` - Run the backend application
+- `task be:run` - Run the backend application, without login
 
 ## Testing
 
