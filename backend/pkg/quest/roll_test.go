@@ -327,9 +327,6 @@ func TestDodge_Refused(t *testing.T) {
 	if room.run(200 * time.Millisecond); enemy.brain.controlled || enemy.x <= x || enemy.act() != "" {
 		t.Errorf("after it the enemy is controlled = %v, in %q and at %v, want it to go on from %v", enemy.brain.controlled, enemy.act(), enemy.x, x)
 	}
-	if act, exists := enemy.GetStateValue(StateAct); exists {
-		t.Errorf("an enemy has the state act: %v", act)
-	}
 
 	hero.health = 0
 	room.run(tick)

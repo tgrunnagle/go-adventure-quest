@@ -3,7 +3,8 @@
     "kind": "hero", "name": "Hero",
     "maxHealth": 100, "radiusPx": 14, "speedPxPerSec": 170, "respawnMs": 3000,
     "stamina": {"max": 100, "perSec": 40, "pauseMs": 800},
-    "roll": {"stamina": 25, "speedPxPerSec": 270, "iframesMs": 300, "movingMs": 400, "recoveryMs": 250}
+    "roll": {"stamina": 25, "speedPxPerSec": 270, "iframesMs": 300, "movingMs": 400, "recoveryMs": 250},
+    "guard": {"speedPxPerSec": 85, "halfArcRad": 1.2, "staminaPerDamage": 1.5, "breakMs": 800}
   },
   "enemies": [
     {

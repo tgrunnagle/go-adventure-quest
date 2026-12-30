@@ -28,10 +28,13 @@ type Actor struct {
 	// that a blow can be dodged
 	aim    float64
 	health int
-	// staminaLeft is the stamina that the actor had left when it last spent some, at staminaSpentAt (see
-	// stamina)
-	staminaLeft    float64
-	staminaSpentAt time.Time
+	// staminaLeft is the stamina that the actor has until staminaBackFrom. From then on it comes back, unless the
+	// guard is up (see stamina)
+	staminaLeft     float64
+	staminaBackFrom time.Time
+	// guardHeld is whether the button of the guard is down, and guardUp whether the guard is up (see
+	// updateGuard)
+	guardHeld, guardUp bool
 
 	// held are the movement keys that are down, in the order they were pressed
 	held []string
@@ -44,8 +47,8 @@ type Actor struct {
 	itemAction *itemAction
 
 	// doing is the one thing that keeps the actor busy, until doingUntil: a part of an attack (SwingWindup,
-	// SwingStrike or SwingRecovery) or of a roll (ActRoll or ActRecover), or "". What clients get of it is
-	// swing and act
+	// SwingStrike or SwingRecovery) or of a roll (ActRoll or ActRecover), a stagger (ActStagger), or "". What
+	// clients get of it is swing and act
 	doing      string
 	doingUntil time.Time
 	// rollX and rollY are the direction of a roll, and rollLeftPx is how far it still goes
@@ -107,7 +110,8 @@ func (a *Actor) attack() *Attack {
 	return &a.kind.Attack
 }
 
-// live puts the actor at a place, unharmed, rested and neither attacking nor rolling. Keys that are held stay held.
+// live puts the actor at a place, unharmed, rested and doing nothing. Keys that are held stay held, and so does
+// the button of the guard.
 func (a *Actor) live(x, y float64) {
 	a.x, a.y, a.dx, a.dy = x, y, 0, 0
 	a.health = a.kind.MaxHealth
@@ -127,8 +131,9 @@ func (a *Actor) die() {
 	a.itemAction = nil
 }
 
-// stop ends an attack or a roll, and forgets the press of one.
+// stop ends an attack, a roll or a stagger, lowers the guard, and forgets the press of an attack or a roll.
 func (a *Actor) stop() {
+	a.lowerGuard()
 	a.doing, a.rollLeftPx, a.pressed = "", 0, nil
 }
 
@@ -140,10 +145,14 @@ func (a *Actor) swing() string {
 	return a.doing
 }
 
-// act returns the part of a roll that the actor is in, or "".
+// act returns what the actor does besides an attack: the part of a roll that it is in, a stagger, or holding up
+// its guard, or "".
 func (a *Actor) act() string {
-	if a.doing == ActRoll || a.doing == ActRecover {
+	if a.doing == ActRoll || a.doing == ActRecover || a.doing == ActStagger {
 		return a.doing
+	}
+	if a.guardUp {
+		return ActGuard
 	}
 	return ""
 }
@@ -163,10 +172,10 @@ func (a *Actor) publish() bool {
 		constants.StateHealth: a.health,
 		constants.StateDead:   a.dead,
 		StateSwing:            a.swing(),
+		StateAct:              a.act(),
 	}
 	if a.brain == nil {
 		next[StateKills] = a.stats.kills
-		next[StateAct] = a.act()
 		next[StateStamina] = a.shownStamina()
 		next[StateCheckpoint] = checkpoint
 		next[StateWeapon] = a.weapon().ID
@@ -197,7 +206,7 @@ func (a *Actor) GetBoundingShape() geo.Shape {
 
 // GetEventTypes returns the inputs, which heroes and enemies take alike.
 func (a *Actor) GetEventTypes() []game_objects.EventType {
-	return []game_objects.EventType{EventMoveInput, EventTurnInput, EventAttackInput, EventInputReleased, EventItemInput, EventDodgeInput}
+	return []game_objects.EventType{EventMoveInput, EventTurnInput, EventAttackInput, EventInputReleased, EventItemInput, EventDodgeInput, EventGuardInput}
 }
 
 // Handle notes an input of the hero's player, or of whoever controls the enemy. It shows in the next
@@ -224,10 +233,17 @@ func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObjec
 		}
 		return unchanged
 	}
+	isDown, _ := event.Data[dataIsDown].(bool)
+	if event.EventType == EventGuardInput {
+		// Nor do they guard
+		if a.brain == nil {
+			a.holdGuard(isDown)
+		}
+		return unchanged
+	}
 	if a.brain != nil {
 		a.takeControl()
 	}
-	isDown, _ := event.Data[dataIsDown].(bool)
 	switch event.EventType {
 	case EventMoveInput:
 		key, _ := event.Data[dataKey].(string)
@@ -252,6 +268,7 @@ func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObjec
 	case EventInputReleased:
 		a.held = nil
 		a.pressed = nil
+		a.guardHeld = false
 	}
 	return unchanged
 }
@@ -262,7 +279,8 @@ func (a *Actor) followsInputs() bool {
 	return a.brain == nil || (a.brain.controlled && a.brain.target != nil)
 }
 
-// turn lets an actor that follows its inputs look where they point, unless it is dead, attacks or rolls.
+// turn lets an actor that follows its inputs look where they point, unless it is dead, attacks, rolls or
+// is staggered.
 func (a *Actor) turn() {
 	if a.followsInputs() && !a.dead && a.doing == "" {
 		a.dir = a.aim
@@ -295,7 +313,7 @@ func (a *Actor) startPressed() {
 	if pressed.isRoll {
 		cost = a.kind.Roll.Stamina
 	}
-	if !a.spend(cost) {
+	if !a.spend(float64(cost)) {
 		return
 	}
 	a.pressed = nil
@@ -304,6 +322,14 @@ func (a *Actor) startPressed() {
 	} else {
 		a.doing, a.doingUntil = SwingWindup, now.Add(a.attack().Windup)
 	}
+}
+
+// speed returns how fast the actor walks now.
+func (a *Actor) speed() float64 {
+	if a.guardUp {
+		return a.kind.Guard.SpeedPxPerSec
+	}
+	return a.kind.SpeedPxPerSec
 }
 
 // steer returns the direction that the held keys give, as a vector of length 1 or 0. Of two opposite

@@ -117,7 +117,7 @@ func (a *Actor) endControl() {
 // step seconds, and returns the direction that it walks in.
 func (r *rules) think(a *Actor, step float64) (float64, float64) {
 	b, now := a.brain, r.room.Clock().Now()
-	if a.doing != "" {
+	if a.doing != "" { // An attack or a stagger
 		if b.target != nil && r.sees(a, b.target) {
 			b.seenAt = now
 		}

@@ -39,13 +39,14 @@ def actor_state(object_type: str, actor_id: str, **fields: Any) -> dict[str, Any
         "mh": health,
         "dead": False,
         "sw": "",
+        "act": "",
         "fac": "heroes" if object_type == "hero" else "monsters",
     }
     if object_type == "enemy":
         state["eng"] = False
         state["ctl"] = False
     else:
-        state |= {"st": 100, "mst": 100, "act": ""}
+        state |= {"st": 100, "mst": 100}
     return state | fields
 
 
