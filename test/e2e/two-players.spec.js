@@ -106,7 +106,7 @@ test('a wrong password shows an error in the lobby, and the right one then joins
   await expect(bob.getByRole('button', { name: 'Join Game', exact: true })).toBeEnabled();
 
   // The same form with only the password changed, so the password was the cause
-  await bob.getByLabel('Room Password').fill(password);
+  await bob.getByLabel('World Password').fill(password);
   await submitJoinForm(bob);
   await expectInGame(bob, 'Bob');
   await expectPlayers(bob, ['Alice', 'Bob']);

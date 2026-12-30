@@ -18,8 +18,8 @@ Axios instance with 5s timeout. Base URL from `window.APP_CONFIG.BACKEND_API_URL
 | Function | Endpoint | Request | Response |
 |----------|----------|---------|----------|
 | `getMaps()` | GET `/api/maps` | - | `{maps: [{type, name, game, theme, layout, canvas_size_x, canvas_size_y}]}` ([HTTP API](../backend/http-api.md#http-api)); returns `maps` |
-| `createGame()` | POST `/api/createGame` | `{playerName, roomName, mapType}` | `{success, roomId, playerId, playerToken, roomCode, roomName, roomPassword, canvasSizeX, canvasSizeY}`, or `{success, error}` (see Creating and joining under [HTTP API](../backend/http-api.md#http-api)) |
-| `joinGame()` | POST `/api/joinGame` | `{playerName, roomCode, roomPassword, isSpectator}` | `{success, roomId, playerId, playerToken, roomCode, isSpectator, canvasSizeX, canvasSizeY, trainingMode?, tickMultiplier?, maxGameDurationSec?, maxKills?}`, or `{success, isSpectator, error}` (`isSpectator` false) (see Creating and joining under [HTTP API](../backend/http-api.md#http-api)) |
+| `createGame()` | POST `/api/createGame` | `{playerName, roomName, mapType}` | `{success, roomId, playerId, playerToken, roomCode, roomName, roomPassword, canvasSizeX, canvasSizeY, saved}`, or `{success, saved, error}` (see Creating and joining under [HTTP API](../backend/http-api.md#http-api)) |
+| `joinGame()` | POST `/api/joinGame` | `{playerName, roomCode, roomPassword, isSpectator}` | `{success, roomId, playerId, playerToken, roomCode, roomName, isSpectator, canvasSizeX, canvasSizeY, saved, mapType?, trainingMode?, tickMultiplier?, maxGameDurationSec?, maxKills?}`, or `{success, saved, isSpectator, error}` (both false) (see Creating and joining under [HTTP API](../backend/http-api.md#http-api)) |
 | `listBots(roomId, playerToken)` | GET `/api/rooms/{id}/bots` | `X-Player-Token` | `{success, bots: [{botId, playerName}]}`; returns `bots` |
 | `addBot(roomId, playerToken, bot)` | POST `/api/rooms/{id}/bots` | `X-Player-Token`, `{difficulty, playerName}`, with `easy`, `medium` or `hard` | `{success, botId}` |
 | `removeBot(roomId, playerToken, botId)` | DELETE `/api/rooms/{id}/bots/{botId}` | `X-Player-Token` | `{success}` |
@@ -30,7 +30,7 @@ Axios instance with 5s timeout. Base URL from `window.APP_CONFIG.BACKEND_API_URL
 ### Connection
 
 Each game has a connection of its own, which `initGame()` opens and `exitGame()` closes. The lobby
-uses only HTTP. The URL names the room, as `/ws?roomId=<roomId>`. With several backend pods, that
+uses only HTTP, except to leave the game that the browser's Back button left open. The URL names the room, as `/ws?roomId=<roomId>`. With several backend pods, that
 takes the connection to the pod that holds the room (see
 [backend/concurrency.md](../backend/concurrency.md#several-pods)).
 
@@ -39,12 +39,15 @@ takes the connection to the pod that holds the room (see
 - **Drop:** a socket error shows "Connection error" on the page. When the connection closes with any
   code but 1000 and 1001, the page shows "Connecting to server...", and the client tries again every 2 s (`RECONNECT_DELAY_MS`) until it connects or
   the player exits. At most one attempt is under way. The server keeps the player in the room
-  meanwhile, until somebody joins with its [username](../backend/rooms.md#usernames) and takes its place.
+  meanwhile, for [60 s](../backend/rooms.md#without-a-connection) or until somebody joins with its
+  [username](../backend/rooms.md#usernames) and takes its place.
 - **After a successful rejoin** the error on the page goes away. The server starts a rejoined player
   with no key held, so `resendMoveKeys()` sends a key-down for the walk keys that are still held.
-- **A refused rejoin**, such as "Room not found" after a server restart, or "Player not found in
-  room" when somebody took the player's place, shows the server's error.
-  The client closes the connection and does not try again.
+- **A refused rejoin** closes the connection, and the client does not rejoin again. It shows the server's error, such
+  as "Room not found" after a server restart.
+- **An exit** sends `ExitGame` and closes the connection once the server has answered, or after 2 s
+  (`EXIT_TIMEOUT_MS`). On a connection that is not open yet it first sends `RejoinGame`, as `ExitGame` counts for
+  the player of the connection (`leaveOn()`).
 - **Late events:** a message or event of a connection that is no longer the current one is ignored.
 
 ### Message Types
@@ -59,7 +62,7 @@ takes the connection to the pod that holds the room (see
 | `ClientState` | `{dir}` (aim in radians), while the server's aim for the living player differs, at most every 50 ms, or at once before an attack with X or LB or a guard (see [Aim](engine.md#aim-aimjs)) | GameModule.js `sendDirection()` |
 | `SetSpectator` | `{isSpectator}`, the other role, when the Spectate or Play button is clicked (see [GameWrapper](react-app.md#gamewrapper-componentsgamewrapperjs)) | GameModule.js `switchRole()` |
 | `Action` | `{type: "pickup"}`, or `{type: "equip"/"drop", target}` with the ID of an item (see [Items](engine.md#gamemodule-gamemodulejs)). `{type: "dodge", direction}` for a roll, in radians. `{type: "guard", isDown}` for the [guard](engine.md#gamemodule-gamemodulejs), with `isRepeat: true` if it is still held after a rejoin | GameModule.js `sendItemAction()`, `dodge()`, `pressGuard()`, `releaseGuard()`, `resendGuard()` |
-| `ExitGame` | `{}` | GameModule.js `exitGame()` |
+| `ExitGame` | `{}` | GameModule.js `leaveOn()` |
 
 **Server -> Client:**
 
@@ -68,7 +71,7 @@ takes the connection to the pod that holds the room (see
 | `RejoinGameResponse` | Auth confirmation, room and player info, the game, the size of the map, and the theme (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)); payload in [WebSocket protocol](../backend/websocket.md#websocket-protocol) |
 | `GameState` | Object states + events + training info, numbered by `seq` (see [Order of updates](#order-of-updates)). A full update also carries `mapTheme` (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)). Also carries `simTimeMs`, which the client does not use |
 | `Spectators` | `{seq, spectators}`, the names of the room's spectators and the number of this list ([WebSocket protocol](../backend/websocket.md#websocket-protocol)) |
-| `ExitGameResponse` | Exit confirmation |
+| `ExitGameResponse` | Exit confirmation, after which the name can join again |
 | `ErrorMessage` | `{message}`, such as "Room not found", which the page shows through `onError` until a successful rejoin clears it (`handleErrorMessage()`; see [WebSocket protocol](../backend/websocket.md#websocket-protocol)) |
 
 ### Order of updates
@@ -106,11 +109,11 @@ covers it, so it does not grow.
 Game session data passed as query parameters (survives page refresh):
 
 ```
-/game?roomId=...&playerId=...&playerToken=...&roomCode=...
+/game?roomId=...&playerId=...&playerToken=...&roomCode=...&playerName=...
       &canvasSizeX=...&canvasSizeY=...&isSpectator=...
       &trainingMode=...&tickMultiplier=...&maxGameDurationSec=...&maxKills=...
 ```
 
-A created game's URL has no `isSpectator`. It is the role at the join, and counts only until the
-first full update says what the role is now. The training parameters are added by a join only when
+`gameUrl()` in [play.js](../../../frontend/src/play.js) makes it. `isSpectator` is the last role that the page
+knew, and counts only until the first full update says what the role is now. The training parameters are added by a join only when
 the response has them.

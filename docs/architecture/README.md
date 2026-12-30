@@ -142,6 +142,7 @@ module's `initGame()`.
 | Change the client's HTTP calls | [frontend/protocol.md](frontend/protocol.md) | `frontend/src/Api.js` |
 | Change drawing, sprites, room themes or render order | [frontend/rendering.md](frontend/rendering.md) | `frontend/public/Sprites.js`, `BlockLayer.js`, `RoomThemes.js` |
 | Change effects, the kill feed or sounds | [frontend/effects.md](frontend/effects.md) | `frontend/public/KillEffects.js`, `DefenceEffects.js`, `KillFeed.js`, `Sounds.js` |
+| Change the list of worlds in the lobby | [frontend/react-app.md](frontend/react-app.md#the-list-of-worlds) | `frontend/src/worlds.js`, `play.js` |
 | Change the lobby or the game page | [frontend/react-app.md](frontend/react-app.md) | `frontend/src/pages/` |
 | Change the frontend build or its config | [frontend/build.md](frontend/build.md) | `frontend/package.json`, `frontend/craco.config.js` |
 

@@ -47,7 +47,7 @@ test('a player clicks Spectate: both pages lose the player and name the spectato
 test('a reload keeps the role of a player who switched to spectator', async ({ newPlayerPage }) => {
   // AC1.4 of #498
   const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
-  const roomCode = alice.locator('p', { hasText: 'Room Code:' }).locator('strong');
+  const roomCode = alice.locator('p', { hasText: 'World Code:' }).locator('strong');
   const code = await roomCode.innerText();
   await spectate(alice);
   await expectPlayers(bob, ['Bob']);
@@ -70,9 +70,9 @@ test('the game master watches another play, stays the game master, and renames t
   await expectPlayerMoves(bob, 'Bob', alice);
 
   await openRoomSettings(alice);
-  await roomSettings(alice).getByLabel('Room Name').fill('Watched');
+  await roomSettings(alice).getByLabel('World Name').fill('Watched');
   await closeRoomSettings(alice, 'OK');
-  for (const page of [alice, bob]) await expect(page.getByRole('heading', { name: 'Game Room: Watched' })).toBeVisible();
+  for (const page of [alice, bob]) await expect(page.getByRole('heading', { name: 'World: Watched' })).toBeVisible();
   await expect(alice.getByText('Game master: you')).toBeVisible();
   await expect(bob.getByText('Game master: Alice')).toBeVisible();
   await expectSpectating(alice);
@@ -162,8 +162,8 @@ test('the page of each role, and after a click on Play, Space rolls and does not
   await expectPlayers(alice, ['Alice']);
 });
 
-test('a training room offers a spectator neither button', async ({ newPlayerPage }) => {
-  // AC4.4 of #498
+test('a training room offers a spectator neither button, and is in no list of worlds', async ({ newPlayerPage }) => {
+  // AC4.4 of #498, and AC1.6 of #39
   const page = await newPlayerPage();
   await page.goto('/');
   const api = await page.evaluate(() => window.APP_CONFIG.BACKEND_API_URL);
@@ -178,4 +178,9 @@ test('a training room offers a spectator neither button', async ({ newPlayerPage
   await expect(spectateButton(carol)).toHaveCount(0);
   await expect(playButton(carol)).toHaveCount(0);
   await expect(carol.getByText('You are spectating')).toBeVisible();
+  await expect(carol.getByText('Training Mode')).toBeVisible();
+
+  await carol.getByRole('button', { name: 'Exit Game' }).click();
+  await expect(carol.getByRole('button', { name: 'Join Existing World' })).toBeVisible();
+  await expect(carol.getByRole('region', { name: 'Your Worlds' })).toHaveCount(0);
 });

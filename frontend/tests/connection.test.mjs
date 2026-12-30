@@ -76,12 +76,70 @@ test('a game opens one connection, which names its room, also when it is initial
     assert.deepEqual(sockets[0].sent, [rejoinMessage(ROOM_ID)]);
 });
 
-test('exiting a game says so and closes its connection normally', async (t) => {
+const exitMessage = { type: 'ExitGame', payload: {} };
+
+// Whether a promise has settled by now
+const isSettled = async (promise) => {
+    let settled = false;
+    promise.then(() => { settled = true; });
+    await new Promise(resolve => setImmediate(resolve));
+    return settled;
+};
+
+test('exiting a game says so, and closes its connection normally once the server has answered', async (t) => {
     const { game, sockets: [socket] } = await loadGameInRoom(t);
     socket.open();
-    game.exitGame();
-    assert.deepEqual(socket.sent.at(-1), { type: 'ExitGame', payload: {} });
+    const left = game.exitGame();
+    assert.deepEqual(socket.sent.at(-1), exitMessage);
+    socket.receive('GameState', playerUpdate());
+    assert.equal(await isSettled(left), false);
+    assert.equal(socket.closeCode, null);
+    assert.deepEqual(game.gameStateManager.gameObjects, {}, 'the game is over at once');
+
+    socket.receive('ExitGameResponse', { success: true });
     assert.equal(socket.closeCode, 1000);
+    await left;
+});
+
+test('an exit waits 2 s for the answer, and no longer than the connection or the player is there', async (t) => {
+    const { game, enter, sockets } = await loadGameInRoom(t);
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    for (const [what, end] of [
+        ['no answer', () => {
+            t.mock.timers.tick(1999);
+            assert.equal(sockets.at(-1).closeCode, null);
+            t.mock.timers.tick(1);
+        }],
+        ['a lost connection', () => sockets.at(-1).end(1006)],
+        ['a player that is not there', () => sockets.at(-1).receive('ErrorMessage', { message: 'Player not found' })],
+    ]) {
+        if (!game.socket) enter(ROOM_ID);
+        sockets.at(-1).open();
+        const left = game.exitGame();
+        end();
+        assert.equal(await isSettled(left), true, what);
+        assert.equal(sockets.at(-1).closeCode, 1000);
+    }
+    assert.equal(await isSettled(game.exitGame()), true, 'without a game');
+});
+
+test('a game that is exited while it connects, and a player whose game never opened, rejoin to exit', async (t) => {
+    const { game, sockets } = await loadGameInRoom(t);
+    const left = game.exitGame();
+    assert.equal(sockets[0].closeCode, null);
+    sockets[0].open();
+    assert.deepEqual(sockets[0].sent, [rejoinMessage(ROOM_ID), exitMessage]);
+    sockets[0].receive('RejoinGameResponse', rejoined);
+    assert.equal(await isSettled(left), false);
+    sockets[0].receive('ExitGameResponse', { success: true });
+    await left;
+
+    const leftToo = game.leavePlayer({ roomId: 'room-2', playerId: 'player-2', playerToken: 'token' });
+    sockets[1].open();
+    assert.deepEqual(sockets[1].sent, [rejoinMessage('room-2', 'player-2'), exitMessage]);
+    sockets[1].receive('RejoinGameResponse', { success: false, error: 'Room not found' });
+    assert.equal(sockets[1].closeCode, 1000);
+    await leftToo;
 });
 
 test('a game in another room exits the open one, whose late events change nothing', async (t) => {
@@ -95,8 +153,7 @@ test('a game in another room exits the open one, whose late events change nothin
 
     enter('room-2');
     assert.deepEqual(cancelled, [7], 'one render loop is left');
-    assert.deepEqual(first.sent.at(-1), { type: 'ExitGame', payload: {} });
-    assert.equal(first.closeCode, 1000);
+    assert.deepEqual(first.sent.at(-1), exitMessage);
     const [, second] = sockets;
     second.open();
     assert.deepEqual(second.sent, [rejoinMessage('room-2')]);
@@ -105,8 +162,8 @@ test('a game in another room exits the open one, whose late events change nothin
     first.receive('RejoinGameResponse', rejoined);
     first.receive('GameState', playerUpdate());
     first.receive('ErrorMessage', { message: 'late' });
-    first.onerror({});
-    first.end(1006);
+    assert.equal(first.closeCode, 1000);
+    assert.deepEqual([first.onmessage, first.onerror, first.onclose], [null, null, null], 'nobody hears what comes later');
     assert.deepEqual(shown, { connected: true, error: null, roomName: null });
     assert.deepEqual(game.gameStateManager.gameObjects, {});
     assert.equal(game.socket, second);
@@ -142,7 +199,8 @@ test('a game as another player in the same room exits the open one', async (t) =
     first.open();
 
     enter(ROOM_ID, 'player-2');
-    assert.deepEqual(first.sent.at(-1), { type: 'ExitGame', payload: {} });
+    assert.deepEqual(first.sent.at(-1), exitMessage);
+    first.receive('ExitGameResponse', { success: true });
     assert.equal(first.closeCode, 1000);
     assert.equal(sockets.length, 2);
     sockets[1].open();

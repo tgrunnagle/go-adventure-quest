@@ -50,10 +50,10 @@ const RoomSettingsDialog = ({ roomId, playerToken, settings, isGameMaster, onClo
 
   return (
     <dialog ref={dialogRef} className="settings-dialog" aria-labelledby="settings-dialog-title" onClose={onClose}>
-      <h2 id="settings-dialog-title">Room settings</h2>
+      <h2 id="settings-dialog-title">World settings</h2>
 
       <div className="form-group">
-        <label htmlFor="room-name-input">Room Name</label>
+        <label htmlFor="room-name-input">World Name</label>
         <input
           id="room-name-input"
           type="text"
@@ -66,7 +66,7 @@ const RoomSettingsDialog = ({ roomId, playerToken, settings, isGameMaster, onClo
           disabled={!isGameMaster || saving}
           aria-describedby={nameMissing ? 'room-name-hint' : undefined}
         />
-        {nameMissing && <p id="room-name-hint" className="hint">The room needs a name</p>}
+        {nameMissing && <p id="room-name-hint" className="hint">The world needs a name</p>}
       </div>
 
       {!isGameMaster && <p className="hint">Only the game master can change the settings</p>}

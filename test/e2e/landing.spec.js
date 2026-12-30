@@ -98,15 +98,15 @@ test('the error of the maps and the error of the create form are kept apart, and
   await expect(mapError(page)).toBeVisible({ timeout: RETRIES_MS + 10_000 });
 
   // Without a map the create form fails with its own error, and the error of the maps stays
-  await page.getByLabel('Room Name').fill('Browser test');
+  await page.getByLabel('World Name').fill('Browser test');
   await page.getByLabel('Your Name').fill('Alice');
   await page.getByRole('button', { name: 'Start Game' }).click();
   await expect(formError(page)).toBeVisible();
   await expect(mapError(page)).toBeVisible();
   await expect(retryButton(page)).toBeVisible();
 
-  await page.getByRole('button', { name: 'Join Existing Game' }).click();
-  await expect(page.getByLabel('Room Code')).toBeVisible();
+  await page.getByRole('button', { name: 'Join Existing World' }).click();
+  await expect(page.getByLabel('World Code')).toBeVisible();
   await expect(mapError(page)).toHaveCount(0);
   await expect(retryButton(page)).toHaveCount(0);
 });

@@ -213,7 +213,7 @@ test('AC2.1: a player starts in the Vale that the lobby has chosen, walks, strik
   const alice = await newPlayerPage();
   await openCreateForm(alice);
   await expect(alice.getByLabel('Select Map')).toHaveValue('vale');
-  await alice.getByLabel('Room Name').fill('Browser test');
+  await alice.getByLabel('World Name').fill('Browser test');
   await alice.getByLabel('Your Name').fill('Alice');
   await alice.getByRole('button', { name: 'Start Game' }).click();
   await expectPlayerMoves(alice, 'Alice');

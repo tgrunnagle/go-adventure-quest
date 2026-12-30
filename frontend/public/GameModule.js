@@ -24,6 +24,9 @@ const defaultOptions = () => {
 // How long after a connection dropped the client tries to get it back
 const RECONNECT_DELAY_MS = 2000;
 
+// How long a game that is left waits for the server's answer to its ExitGame
+const EXIT_TIMEOUT_MS = 2000;
+
 // The keys that do something for as long as they are held
 const WALK_KEYS = ['W', 'A', 'S', 'D'];
 
@@ -115,6 +118,8 @@ class Game {
     this.wsConnected = false;
     this.socket = null;
     this.reconnectTimeout = null;
+    // Settles once the server has answered every ExitGame so far, or the time for that is over
+    this.leaving = Promise.resolve();
 
     // Bind methods
     this.initGame = this.initGame.bind(this);
@@ -199,6 +204,7 @@ class Game {
     }
     if (callbacks.onMutedChange) this.options.onMutedChange = callbacks.onMutedChange;
     if (callbacks.onError) this.options.onError = callbacks.onError;
+
 
     // Start animation loop if not already running
     if (!this.isRunning) {
@@ -291,7 +297,7 @@ class Game {
       return;
     }
 
-    const ws = new WebSocket(`${this.options.serverUrl}?roomId=${encodeURIComponent(this.roomInfo.roomId)}`);
+    const ws = this.openSocket(this.roomInfo.roomId);
     this.socket = ws;
     const whileCurrent = (handler) => (event) => {
       if (this.socket === ws) handler(event);
@@ -338,6 +344,10 @@ class Game {
     ws.onmessage = whileCurrent(this.handleMessage);
   }
 
+  openSocket(roomId) {
+    return new WebSocket(`${this.options.serverUrl}?roomId=${encodeURIComponent(roomId)}`);
+  }
+
   // Closes the connection normally, if there is one, and ends the attempts to get it back
   closeConnection() {
     clearTimeout(this.reconnectTimeout);
@@ -348,12 +358,54 @@ class Game {
     ws?.close(1000);
   }
 
+  // Leaves the open game, if there is one. The returned promise settles once the server has taken the player out of
+  // its room, so that its name can join again, but after EXIT_TIMEOUT_MS at the latest
   exitGame() {
-    // Send exit game message if we're in a game
-    if (this.wsConnected && this.playerInfo && this.roomInfo) {
-      this.sendMessage('ExitGame', {});
+    if (this.socket && this.playerInfo && this.roomInfo) {
+      this.leaveOn(this.socket, this.rejoinPayload());
+      // It is not the connection of the game any more, and stays open for the answer
+      this.socket = null;
     }
     this.cleanupGame();
+    return this.leaving;
+  }
+
+  // Takes a player out of its room that has joined, but whose game was never opened. Returns what exitGame() does
+  leavePlayer({ roomId, playerId, playerToken }) {
+    this.leaveOn(this.openSocket(roomId), { roomId, playerId, playerToken });
+    return this.leaving;
+  }
+
+  // Sends ExitGame for a player on a connection, waits for the answer and closes the connection. On one that is
+  // not open yet the player has to rejoin first
+  leaveOn(ws, player) {
+    const left = new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timeout);
+        ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
+        ws.close(1000);
+        resolve();
+      };
+      const timeout = setTimeout(done, EXIT_TIMEOUT_MS);
+      const send = (type, payload) => ws.send(JSON.stringify({ type, payload }));
+
+      ws.onerror = null;
+      ws.onclose = done;
+      ws.onmessage = ({ data }) => {
+        const { type, payload } = JSON.parse(data);
+        const isRefused = type === 'RejoinGameResponse' && !payload.success;
+        if (type === 'ExitGameResponse' || type === 'ErrorMessage' || isRefused) done();
+      };
+      if (ws.readyState === WebSocket.OPEN) {
+        send('ExitGame', {});
+      } else {
+        ws.onopen = () => {
+          send('RejoinGame', player);
+          send('ExitGame', {});
+        };
+      }
+    });
+    this.leaving = Promise.all([this.leaving, left]);
   }
 
   // Send a message to the server
@@ -584,11 +636,15 @@ class Game {
 
   // Joins the connection to the room as the player of the game
   rejoinGame() {
-    this.sendMessage('RejoinGame', {
+    this.sendMessage('RejoinGame', this.rejoinPayload());
+  }
+
+  rejoinPayload() {
+    return {
       roomId: this.roomInfo.roomId,
       playerId: this.playerInfo.playerId,
       playerToken: this.playerInfo.playerToken
-    });
+    };
   }
 
   // Sound

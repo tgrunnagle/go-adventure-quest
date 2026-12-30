@@ -169,9 +169,9 @@ test('AC3.2: Q goes through the weapons, two further when pressed twice in an at
 
   actions.length = 0;
   await alice.getByRole('button', { name: 'Settings', exact: true }).click();
-  await alice.getByLabel('Room Name').fill('');
-  await alice.getByLabel('Room Name').pressSequentially('quiet');
-  await expect(alice.getByLabel('Room Name')).toHaveValue('quiet');
+  await alice.getByLabel('World Name').fill('');
+  await alice.getByLabel('World Name').pressSequentially('quiet');
+  await expect(alice.getByLabel('World Name')).toHaveValue('quiet');
   await alice.getByRole('button', { name: 'Cancel' }).click();
   expect(actions).toEqual([]);
   await expect(inventoryWindow(alice)).toHaveCount(0);

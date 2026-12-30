@@ -18,16 +18,16 @@ export const test = base.extend({
   },
 });
 
-export const clickCreateNewGame = (page) => page.getByRole('button', { name: 'Create New Game' }).click();
+export const clickCreateNewWorld = (page) => page.getByRole('button', { name: 'Create New World' }).click();
 
 export async function openCreateForm(page) {
   await page.goto('/');
-  await clickCreateNewGame(page);
+  await clickCreateNewWorld(page);
 }
 
 // Fills in the opened create form
 export async function fillCreateForm(page, playerName, mapType = MAP_TYPE) {
-  await page.getByLabel('Room Name').fill('Browser test');
+  await page.getByLabel('World Name').fill('Browser test');
   await page.getByLabel('Your Name').fill(playerName);
   await page.getByLabel('Select Map').selectOption(mapType);
 }
@@ -55,16 +55,16 @@ export async function createGame(page, playerName, mapType, options) {
   await openCreateForm(page);
   await startGame(page, playerName, mapType, options);
   return {
-    code: await page.locator('p', { hasText: 'Room Code:' }).locator('strong').innerText(),
+    code: await page.locator('p', { hasText: 'World Code:' }).locator('strong').innerText(),
     password: await page.locator('p', { hasText: 'Password:' }).locator('strong').innerText(),
   };
 }
 
 export async function fillJoinForm(page, playerName, { code, password }) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Join Existing Game' }).click();
-  await page.getByLabel('Room Code').fill(code);
-  await page.getByLabel('Room Password').fill(password);
+  await page.getByRole('button', { name: 'Join Existing World' }).click();
+  await page.getByLabel('World Code').fill(code);
+  await page.getByLabel('World Password').fill(password);
   await page.getByLabel('Your Name').fill(playerName);
 }
 
@@ -97,7 +97,7 @@ export async function startTwoPlayerGame(newPlayerPage) {
 
 // The window of the room's settings on the game page. Also a hidden one: Escape hides the window
 // before the page removes it, and getByRole finds it until then
-export const roomSettings = (page) => page.getByRole('dialog', { name: 'Room settings', includeHidden: true });
+export const roomSettings = (page) => page.getByRole('dialog', { name: 'World settings', includeHidden: true });
 
 export async function openRoomSettings(page) {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();

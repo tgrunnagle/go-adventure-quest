@@ -1,6 +1,7 @@
 # React application
 
-> **Covers**: Routing, the landing page, the game page, the bots panel, the game wrapper and the inventory window.
+> **Covers**: Routing, the landing page, the game page, the bots panel, the game wrapper, the inventory window and the
+> list of worlds.
 >
 > **Code**: [`frontend/src/`](../../../frontend/src/),
 > [`frontend/src/pages/`](../../../frontend/src/pages/),
@@ -19,16 +20,17 @@ Simple two-route setup using `BrowserRouter` and `Routes` in `App`:
 
 ### LandingPage ([pages/LandingPage.js](../../../frontend/src/pages/LandingPage.js))
 
-Game lobby with create/join forms.
+Game lobby with the [list of worlds](#the-list-of-worlds) and below it the create/join forms.
 
 **State**: activeOption, roomName, roomCode, playerName, roomPassword, isSpectator, error,
-isLoading, maps, selectedMap, mapsStatus (loading, failed or ready), mapLoads
+isLoading, openingCode, worldErrors, maps, selectedMap, mapsStatus (loading, failed or ready), mapLoads
 
 **Key functions:**
 - `loadMaps()` - Fetches available maps on mount, and again on each press of Retry
   (`retryMapLoad()`)
-- `handleCreateGame()` - Validates fields, calls API, navigates to /game with query params
-- `handleJoinGame()` - Validates fields, calls API, includes training mode params if applicable
+- `handleCreateGame()` - Validates fields, calls `createWorld()`, navigates to its address
+- `handleJoinGame()` - Validates fields, calls `joinWorld()`, navigates to its address
+- `handlePlayWorld()` - The same for a world of the list
 
 **Errors:** when a create or a join is refused, the form shows the `error` text of the server's
 response, such as "invalid room password" or "Room is full". Without a response, or when it has no
@@ -44,14 +46,14 @@ is waiting. Each failed try logs one "Error loading maps:" line to the console.
 
 **Form fields:**
 
-| Create Game | Join Game |
+| Create World | Join World |
 |-------------|-----------|
-| Room Name | Room Code |
-| Player Name | Room Password |
+| World Name | World Code |
+| Player Name | World Password |
 | Map Selection | Player Name |
 | | Join as Spectator checkbox |
 
-The name fields, Room Name included, take at most 64 characters, the server's limit. The create form
+The name fields, World Name included, take at most 64 characters, the server's limit. The create form
 preselects the first map of the server.
 
 **Map preview.** While the create form is open, a "Map Preview" card under the join card shows the
@@ -67,14 +69,14 @@ Container component that extracts URL parameters and renders GameWrapper.
 **URL query parameters** (read with `useLocation()` in `GamePage`):
 - `roomId`, `playerId`, `playerToken` - Session identifiers (required)
 - `canvasSizeX`, `canvasSizeY` - Canvas dimensions (required)
-- `roomCode`, `isSpectator` - Optional. `isSpectator` is the role shown until the first full update
+- `roomCode`, `playerName`, `isSpectator` - Optional. `isSpectator` is the role shown until the first full update
 - Training mode: `trainingMode`, `tickMultiplier`, `maxGameDurationSec`, `maxKills`
 
 Redirects to `/` with `navigate('/')` if required parameters missing.
 
-The heading names the room ("Game Room: <name>"): the `roomName` of the room's settings from the
+The heading names the room ("World: <name>"): the `roomName` of the room's settings from the
 newest full update, so that it follows a rename, and in a training room, which has no settings, the
-name of the rejoin. Below it the page shows "Player Name", "Room Code" and "Password" when they are
+name of the rejoin. Below it the page shows "Player Name", "World Code" and "Password" when they are
 set, from `onGameInfoChange`, so from the `RejoinGameResponse`.
 
 Above the game the page shows "Game master: <name>" for the room's [game
@@ -86,16 +88,16 @@ the room's name through `onGameInfoChange`. An update that is not full, or a ful
 last applied, leaves it as it is.
 
 **Settings.** In a room with [settings](../backend/game-master.md#settings) (not a training room)
-the page shows a "Settings" button, which opens the "Room settings" window, a `<dialog>`
+the page shows a "Settings" button, which opens the "World settings" window, a `<dialog>`
 ([components/RoomSettingsDialog.js](../../../frontend/src/components/RoomSettingsDialog.js)), with
-the one setting, "Room Name". `GameModule` passes the room's `settings` to the page through
+the one setting, "World Name". `GameModule` passes the room's `settings` to the page through
 `onSettingsChange`, as it passes the game master. The window shows the name the room has, and
 follows it until the game master types another, which starts a draft. **OK** sends the draft with
 `changeSettings()` and closes the window once the server accepts it; with nothing changed it sends
 no request and closes. A refusal keeps the window open with the server's error and the draft.
 **Cancel** and Escape close it and drop the draft. The name takes at most 64 characters
 (`MAX_ROOM_NAME_LENGTH`, which the create form uses too), and with it empty or only spaces OK is
-disabled and a hint says "The room needs a name". The keys typed into the field are not the game's
+disabled and a hint says "The world needs a name". The keys typed into the field are not the game's
 (see `handleKeyDown()` in GameModule.js). Everyone else sees the window read only, with "Only the
 game master can change the settings" and one **Close** button.
 
@@ -180,16 +182,27 @@ so never in a training room, which has none.
 - `onError` - Sets the error the page shows, such as a refused rejoin, the server's `ErrorMessage`
   ("Room not found") or "Connection error". Each successful rejoin clears it with null
 
-### Inventory window
+### The list of worlds
 
-[InventoryWindow](../../../frontend/src/components/InventoryWindow.js), which `GameWrapper` shows over the
-right of the game while the player has it open: with I, the "Inventory (I)" button or its own **Close**. It
-lists the weapons of the hero in the order in which Q goes through them, the sword first, each with its name,
-damage and attack set. The equipped one says "Equipped" and the others have **Equip**. All but the sword have
-**Drop**. The list is `inventory` of `GameModule`, which follows the server's updates, so it changes with
-each pickup and only once the server has done what a button asks. The buttons are disabled while the hero is
-dead.
+[worlds.js](../../../frontend/src/worlds.js) keeps the worlds that this browser has played in its `localStorage`,
+under `adventure-quest.worlds`: for each code one entry `{code, name, mapType, password, playerName, playedAt}`. The
+server has no list of anybody's worlds. A storage belongs to an address with its port, so another browser, or the
+same one at another address, has a list of its own.
 
-It is a `<dialog>` that is open but not modal, so the player walks and fights on beside it. A click in it is
-no attack (see `handleCanvasMouseDown()` in [GameModule](engine.md#gamemodule-gamemodulejs)). A clicked
-button gives up the focus, or Space would press it again. The window closes when the player spectates.
+- **An entry comes** with a create or a join whose answer says `saved` (`rememberWorld()`), so none for a training
+  room or on a server without a database. It replaces the entry of the same world, with the name of the player
+  too. The list keeps the 20 played last (`MAX_WORLDS`).
+- **A new name** of the world comes with the room's settings, which GamePage passes to `renameWorld()`. That adds no
+  entry.
+- **The lobby** shows them as "Your Worlds" above the forms, last played first, with the map and the player's name.
+  Without any the section is not there. `useWorlds()` follows changes, those of other tabs included.
+- **Play** joins with the password and the name of the entry, always as a player. When that is refused, the
+  server's reason shows at the world, which stays in the list: it may be full or its name may be playing.
+- **Remove** takes the world off this list only, as the section says.
+- **A storage that is blocked, full or holds something else** never stops the page: what is no entry is left out, and
+  what cannot be written is not kept.
+
+[play.js](../../../frontend/src/play.js) has the create and the join of the lobby. Before
+`joinWorld()` sends a join, it waits for `exitGame()` of the [game engine](engine.md#gamemodule-gamemodulejs): the
+Back button leaves the game open, and the server would refuse a name that is still playing. A join that its page gave
+up meanwhile is left again (`leavePlayer()`), and the next join waits for that, 2 s at most.
