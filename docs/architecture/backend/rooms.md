@@ -102,9 +102,11 @@ code again (`joinByCode()`): then the world wakes, or without one the code is of
 
 ## Usernames
 
-**Username**: the name that a player joins with. In one game it stands for one hero. Names are the same if
+**Username**: the name that a player joins with. Without login it stands for one hero in one game. With
+[login](login.md) the account does that instead: read "account" for "name" in the rules below
+(`playerBeforeLocked()`), and two accounts of one name can both play. Names are the same if
 they differ only in case or in spaces around them (`username()` in
-[username.go](../../../backend/pkg/engine/server/username.go)). Any name is accepted, without a proof.
+[username.go](../../../backend/pkg/engine/server/username.go)). Without login any name is accepted, without a proof.
 Training rooms, stepped ones included, have no such rule.
 
 - **After a leave**, the [ruleset](ruleset.md) keeps what the name had. In the quest

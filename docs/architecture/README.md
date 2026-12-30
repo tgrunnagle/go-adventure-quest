@@ -112,7 +112,7 @@ module's `initGame()`.
 | Add or change a WebSocket message | [backend/websocket.md](backend/websocket.md), [frontend/protocol.md](frontend/protocol.md) | `backend/pkg/engine/server/message_handlers.go`, `frontend/public/GameModule.js` |
 | Change the rules of a room: actions, statistics, spawns, reset | [backend/ruleset.md](backend/ruleset.md) | `backend/pkg/engine/ruleset.go`, `backend/pkg/quest/rules.go` |
 | Change how a room ticks | [backend/rooms.md](backend/rooms.md) | `backend/pkg/engine/server/game_room.go` |
-| Change what a name stands for, or how a player joins again | [backend/rooms.md](backend/rooms.md#usernames), [backend/items.md](backend/items.md#death-leaving-and-reset) | `backend/pkg/engine/server/username.go`, `AddPlayer()` in `game_room.go`, `backend/pkg/quest/item.go` |
+| Change what a name or an account stands for, or how a player joins again | [backend/rooms.md](backend/rooms.md#usernames), [backend/items.md](backend/items.md#death-leaving-and-reset) | `backend/pkg/engine/server/username.go`, `AddPlayer()` in `game_room.go`, `backend/pkg/quest/item.go` |
 | Change when a player without a connection leaves | [backend/rooms.md](backend/rooms.md#without-a-connection) | `backend/pkg/engine/server/lost_players.go` |
 | Change what a world keeps, when it is saved, or how it wakes | [backend/worlds.md](backend/worlds.md) | `backend/pkg/engine/server/worlds.go`, `world_saver.go`, `backend/pkg/quest/saved.go` |
 | Change who may play, or how a login is checked | [backend/login.md](backend/login.md), [frontend/login.md](frontend/login.md) | `backend/pkg/login/`, `backend/pkg/engine/server/login.go`, `frontend/src/login.js` |
@@ -230,12 +230,13 @@ Each term links to the section that defines it.
   ([game master](backend/game-master.md#game-master)).
 - **Spectator**: a connection to a training room without a hero, which gets the whole map. It joined as
   one and stays one ([spectators](backend/rooms.md#spectators)).
-- **Account**: who somebody is at the login provider ([login](backend/login.md#login)).
+- **Account**: who somebody is at the login provider ([login](backend/login.md#login)). With login the hero of a
+  player belongs to it ([whose hero it is](backend/worlds.md#whose-hero-it-is)).
 - **Access token**: what the provider signs to say which account sends a request ([login](backend/login.md#login)).
 - **Player token**: what the server gives a player of a room, and no proof of an account
   ([login](backend/login.md#login)).
-- **Username**: the name that a player joins with, with login that of its account. In one game it stands for one hero, which keeps its
-  items and checkpoint when its player leaves ([usernames](backend/rooms.md#usernames)).
+- **Username**: the name that a player joins with, with login that of its account. Without login it stands for one hero in one
+  game, which keeps its items and checkpoint when its player leaves ([usernames](backend/rooms.md#usernames)).
 - **Bot player**: a player that joined with `isBot: true` ([bot players](backend/bot-api.md#bot-players)).
 - **Training room**: a room created with training options, which may run faster than real time
   ([training mode](backend/training-step.md#training-mode)).

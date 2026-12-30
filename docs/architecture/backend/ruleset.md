@@ -33,7 +33,7 @@ They meet in four interfaces in [ruleset.go](../../../backend/pkg/engine/ruleset
 
 | Method | When |
 |---|---|
-| `NewPlayer()`, `PlayerLeft()` | A join and a leave. Outside of training rooms, the rules keep what a player had at its leave for its [username](rooms.md#usernames), which `Join.Username` carries: the engine knows nothing of it |
+| `NewPlayer()`, `PlayerLeft()` | A join and a leave. Outside of training rooms, the rules keep what a player had at its leave for its account (`Join.Account`) or, without login, its [username](rooms.md#usernames) (`Join.Username`): the engine knows nothing of it |
 | `ParseAction()` | An input arrives: a WebSocket message, a [bot action](bot-api.md#bot-action-api) or an action of a [training step](training-step.md#training-step-api). It checks the action and returns its event |
 | `ReleaseInput()` | A player's connection is gone: the event that lets go of its keys and its guard |
 | `Moves()` | A player rejoins a room that is not for training: the numbers by which players move, for a client that [predicts](../frontend/prediction.md) them. The engine passes them on as `moves` and knows nothing of what is in them |
@@ -49,6 +49,7 @@ They meet in four interfaces in [ruleset.go](../../../backend/pkg/engine/ruleset
 | `Changed()` | After each tick, input, join and leave in the room of a world: whether what is saved has changed |
 | `Save()` | It has, or the world is made, renamed or about to sleep. It returns all of the state that is saved, which only the rules can read |
 | `Load()` | A world wakes, in a new room without players. With an error, such as for an item that the game no longer has, the world stays asleep |
+| `HasAccounts()` | After `Load()`: whether an account has a part of what is saved. A server without login then [does not open](worlds.md#whose-hero-it-is) the world |
 
 `ParseAction()`, `ReleaseInput()` and `Moves()` are called without a lock, and so read nothing that changes.
 The room calls the others while it holds `simLock` (see [Concurrency](concurrency.md)), so the rules

@@ -167,9 +167,9 @@ before the bot joins, and then the bot's own join gets the 409.
 `/api/joinGame` and `POST /api/rooms/{id}/bots` return 400 for a longer one. The first two do so for
 an empty one too, while a bot without a name is called "Bot".
 
-**Usernames:** outside of training rooms a name stands for one hero of the game (see
+**Usernames:** outside of training rooms a name, or with [login](login.md) an account, stands for one hero of the game (see
 [Usernames](rooms.md#usernames)). `/api/joinGame` returns 409 with the error "\<name> is playing in this game"
-for the name of a player that has a connection, or joined less than 10 s ago and has none yet;
+for the name or account of a player that has a connection, or joined less than 10 s ago and has none yet;
 \<name> is as that player wrote it. For one that has lost its connection the join succeeds, and that player's
 token gets 403 from then on. This check comes after the password, and before the player limit.
 

@@ -45,7 +45,7 @@ So a client has to keep reading.
 laptop that sleeps loses its connection. Browsers and the `websockets` library of bot2 answer pings by
 themselves, so who does nothing stays. After that the player has no connection, as after any other loss
 of it: it stays in the room, and can rejoin with its token, for 60 s ([without a
-connection](rooms.md#without-a-connection)) or until somebody joins with its [name](rooms.md#usernames).
+connection](rooms.md#without-a-connection)) or until somebody joins with its [name or account](rooms.md#usernames).
 
 An input that the game does not know, such as another key or type of `Action`, is dropped without an answer
 (`Ruleset.ParseAction()`).

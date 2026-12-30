@@ -32,8 +32,33 @@ Each world is one JSON document (`worldDocument`), written whole each time:
 | `map`, `scriptedEnemies` | As the create gave them |
 | `state` | What `SavedRuleset.Save()` returns. The engine does not read it |
 
-The state of the quest (`savedState`) has a version of its own, every item with its ID, kind, and its place on the
-ground or the username of its holder, and for each username the equipped item and the checkpoint.
+The state of the quest (`savedState`) has a version of its own, `savedVersion`, which is 2:
+
+| Part | Content |
+|---|---|
+| `items` | Every item with its ID, its kind, and its place on the ground or whose hero holds it: an `account` or, for a hero without one, a `username` |
+| `heroes` | Each hero that has an item or a checkpoint, with its `account`, the `username` that its player had last, the equipped item and the checkpoint |
+
+In version 1 a hero was its username. The server reads that too (`firstState`), and writes the new format at the next
+change.
+
+## Whose hero it is
+
+With [login](login.md) a hero belongs to an account, which is its subject at the provider. Without login it belongs to
+a [username](rooms.md#usernames). `giveBack()` in [item.go](../../../backend/pkg/quest/item.go) finds the hero for who
+joins:
+
+1. The hero of its account, whatever the account is called now. The hero then has the new name.
+2. Otherwise a hero that has its username and no account yet, from a time without login. From then on it is the
+   account's, and no other account gets it.
+3. Otherwise a new hero, also if another account's hero has the same name.
+
+**Worlds that need login:** a server without login does not open a world in which a hero has an account
+(`SavedRuleset.HasAccounts()`): 409, and the world stays as it is. Anybody could type the name there. There is no way
+back for such a world. One without such a hero opens with and without login.
+
+**Without the accounts,** such as after the loss of Keycloak's volume, nobody can play the heroes that belong to them,
+as new accounts have other subjects. So [back up both volumes](../../agents/deployment.md#docker-compose) together.
 
 **Not saved:** health, [stamina](defence.md#stamina), places, attacks, rolls, [guards](defence.md#the-guard) and staggers of heroes, enemies, bolts, kills and other statistics, and who the game
 master is. In a world that wakes, all enemies are at home, and a hero starts at its checkpoint with full health and stamina, and its guard down.
@@ -71,7 +96,7 @@ of a world, asleep or awake, and a world keeps its code for good. The password o
 ## Leaving
 
 Who exits, or has had [no connection for 60 s](rooms.md#without-a-connection), leaves its world, and its hero
-keeps its items and its checkpoint for the next join with its name. A server that starts knows no players of the
+keeps its items and its checkpoint for the next join of [its player](#whose-hero-it-is). A server that starts knows no players of the
 one before: it refuses their `RejoinGame` with "Room not found", and takes their join. The page does that [by
 itself](../frontend/react-app.md#the-way-back).
 
@@ -95,7 +120,8 @@ A join looks for a room with the code first, and then for a world (`wakeWorld()`
    items of the document, and not those of the map file.
 
 Others that join meanwhile wait for the same room, so a world has at most one. A world that the server cannot open, such as one
-whose map is gone, gets 409 with the reason, and stays as it is: a server that knows the map again opens it.
+whose map is gone, or with heroes of accounts on a server without login, gets 409 with the reason, and stays
+as it is: a server that knows the map again, or has a login, opens it.
 
 ## The database
 
@@ -108,7 +134,8 @@ whose map is gone, gets 409 with the reason, and stays as it is: a server that k
 | `worlds` | `code` (key), `revision`, `document`. Without a document the world is deleted. The row goes at the next start of a server |
 
 `Open()` waits up to 30 s for the database. In one transaction it brings the tables up to date with `migrations`,
-which only grow at their end, and takes the database over. It refuses tables of a newer version, and the server then does not start.
+which only grow at their end, and takes the database over. The tables are of version 2. They are the same as in version 1,
+whose servers cannot read a world with accounts. It refuses tables of a newer version, and the server then does not start.
 No error and no line of the log has the URL or a part of it.
 
 `docker-compose.yaml` runs Postgres next to the game server ([local deployment](../../agents/deployment.md)).

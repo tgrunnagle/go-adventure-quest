@@ -43,7 +43,7 @@ takes the connection to the pod that holds the room (see
   code but 1000 and 1001, the page shows "Connecting to server...", and the client tries again every 2 s (`RECONNECT_DELAY_MS`) until it connects or
   the player exits. At most one attempt is under way. The server keeps the player in the room
   meanwhile, for [60 s](../backend/rooms.md#without-a-connection) or until somebody joins with its
-  [username](../backend/rooms.md#usernames) and takes its place.
+  [name or account](../backend/rooms.md#usernames) and takes its place.
 - **After a successful rejoin** the error on the page goes away. The server starts a rejoined player
   with no key held, so `resendMoveKeys()` sends a key-down for the walk keys that are still held.
 - **A refused rejoin** closes the connection, and the client does not rejoin again. "Room not found", as after a
