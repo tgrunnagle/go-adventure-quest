@@ -109,6 +109,7 @@ module's `initGame()`.
 | Change how a room ticks | [backend/rooms.md](backend/rooms.md) | `backend/pkg/engine/server/game_room.go` |
 | Change how people switch between playing and spectating | [backend/rooms.md](backend/rooms.md#role-switch), [frontend/react-app.md](frontend/react-app.md) | `backend/pkg/engine/server/role_switch.go`, `frontend/public/GameModule.js` |
 | Change what a name stands for, or how a player joins again | [backend/rooms.md](backend/rooms.md#usernames), [backend/items.md](backend/items.md#death-leaving-and-reset) | `backend/pkg/engine/server/username.go`, `AddPlayer()` in `game_room.go`, `backend/pkg/quest/item.go` |
+| Change when a player without a connection leaves | [backend/rooms.md](backend/rooms.md#without-a-connection) | `backend/pkg/engine/server/lost_players.go` |
 | Change what a world keeps, when it is saved, or how it wakes | [backend/worlds.md](backend/worlds.md) | `backend/pkg/engine/server/worlds.go`, `world_saver.go`, `backend/pkg/quest/saved.go` |
 | Change the tables or the SQL | [backend/worlds.md](backend/worlds.md#the-database) | `backend/pkg/store/store.go` |
 | Change room settings or the game master | [backend/game-master.md](backend/game-master.md) | `backend/pkg/engine/server/settings.go`, `settings_handlers.go`, `game_master.go` |

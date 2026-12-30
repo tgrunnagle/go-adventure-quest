@@ -10,10 +10,6 @@ import (
 // passes to a candidate.
 const GameMasterTimeout = 30 * time.Second
 
-// GameMasterCheckInterval is how often the server looks for game masters that have been without
-// a connection for GameMasterTimeout.
-const GameMasterCheckInterval = time.Second
-
 // withWallClock makes the room read the wall-clock time from now, for the connections of its
 // players. Tests set it to a clock of their own.
 func withWallClock(now func() time.Time) RoomOption {

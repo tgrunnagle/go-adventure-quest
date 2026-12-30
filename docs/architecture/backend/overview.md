@@ -65,6 +65,7 @@ backend/
     │   │   ├── routes.go             # HTTP route registration (RegisterRoutes)
     │   │   ├── message_handlers.go   # WebSocket message routing & event processing
     │   │   ├── room_manager.go       # Room registry and lookup
+    │   │   ├── lost_players.go       # Removes people without a connection
     │   │   ├── room_closing.go       # Closes a room before the cleanup removes it
     │   │   ├── worlds.go             # Makes, saves and wakes the rooms of worlds
     │   │   ├── world_saver.go        # Writes the documents of worlds to the store

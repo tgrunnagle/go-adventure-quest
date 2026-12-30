@@ -90,7 +90,8 @@ step](training-step.md) in its `actions`.
   the usual time.
 - In a training room nothing is kept: the items of a player that leaves lie where its hero last was
   (`dropAll()`).
-- A player that only lost its connection stays in the room with everything.
+- A player that only lost its connection stays in the room with everything for 60 s, and then
+  [leaves](rooms.md#without-a-connection).
 - A reset puts every item back to its cell, also those of players that are away, and gives every hero the
   sword. Nothing is kept for a name after it. The room of a [world](worlds.md) cannot be reset.
 - In a [world](worlds.md#what-is-saved) all of this outlasts the room and the server: the place or the holder of

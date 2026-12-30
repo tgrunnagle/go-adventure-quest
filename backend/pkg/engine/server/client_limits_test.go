@@ -102,6 +102,8 @@ func assertLimited(t *testing.T, rr *httptest.ResponseRecorder, retryAfter int) 
 		"Access-Control-Allow-Origin":  "*",
 		"Access-Control-Allow-Methods": "POST, OPTIONS",
 		"Access-Control-Allow-Headers": "Content-Type",
+		// Without it the page cannot read Retry-After
+		"Access-Control-Expose-Headers": "Retry-After",
 	}
 	for name, value := range want {
 		if got := rr.Header().Get(name); got != value {

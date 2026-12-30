@@ -241,7 +241,9 @@ func (c *limitedClient) isIdle(now time.Time) bool {
 	return true
 }
 
-// setRetryAfter sets the Retry-After header to wait, in whole seconds rounded up.
+// setRetryAfter sets the Retry-After header to wait, in whole seconds rounded up. The page, which has another
+// address than the server, may read it.
 func setRetryAfter(w http.ResponseWriter, wait time.Duration) {
+	w.Header().Set("Access-Control-Expose-Headers", "Retry-After")
 	w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
 }

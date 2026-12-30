@@ -39,6 +39,12 @@ func connectPlayer(t *testing.T, url string, room *GameRoom, player *ConnectedPl
 func (c *playerClient) rejoin(room *GameRoom, player *ConnectedPlayer) types.RejoinGameResponse {
 	c.t.Helper()
 	c.send("RejoinGame", types.RejoinGameRequest{RoomID: room.ID, PlayerID: player.ID, PlayerToken: player.Token})
+	return c.rejoinResponse()
+}
+
+// rejoinResponse reads a connection up to the answer to its RejoinGame.
+func (c *playerClient) rejoinResponse() types.RejoinGameResponse {
+	c.t.Helper()
 	for {
 		var msg types.Message
 		if err := c.ws.ReadJSON(&msg); err != nil {

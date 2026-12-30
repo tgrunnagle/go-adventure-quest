@@ -1,6 +1,6 @@
 # Server, rooms and events
 
-> **Covers**: The `Server`, a `GameRoom`'s lifecycle and tick loop, the options of a room, usernames and joining again, the event system, and object management.
+> **Covers**: The `Server`, a `GameRoom`'s lifecycle and tick loop, the options of a room, usernames and joining again, players without a connection, the event system, and object management.
 >
 > **Code**: [`backend/pkg/engine/server/server.go`](../../../backend/pkg/engine/server/server.go),
 > [`backend/pkg/engine/server/game_room.go`](../../../backend/pkg/engine/server/game_room.go),
@@ -28,8 +28,7 @@ Central coordinator managing WebSocket connections and game state broadcasting.
 - `runProcessSpectatorUpdateQueue()` - Broadcasts spectator list updates
 - `runPeriodicUpdates()` - Sends full state snapshot every 10 seconds
 - `runCleanupInactiveRooms()` - Once a minute, removes the rooms that are inactive, have no people in
-  them, or have had no person connected for a minute (a person who closed the page stays in the room
-  so they can rejoin), and then the [bot players](bot-api.md#bot-players) that never connected.
+  them, or have had no person connected for a minute, and then the [bot players](bot-api.md#bot-players) that never connected.
   - A room is inactive after 10 minutes without activity (`ROOM_INACTIVE_TIMEOUT`), and while a
     person, player or spectator, is connected only after 4 hours (`ROOM_CONNECTED_INACTIVE_TIMEOUT`,
     `isInactiveLocked()`): who only watches sends nothing, and a forgotten tab must not hold a room
@@ -43,8 +42,9 @@ Central coordinator managing WebSocket connections and game state broadcasting.
     never removed for want of a connected person
 - `worldSaver.run()` and `runChecks()` - Only with a database: write the [worlds](worlds.md#saving), and look
   every 5 s whether another server has the database
-- `runGameMasterChecks()` - Once a second, passes on the role of each [game
-  master](game-master.md#game-master) that has had no connection for 30 s
+- `runPlayerChecks()` - Once a second, passes on the role of each [game
+  master](game-master.md#game-master) that has had no connection for 30 s, and removes the people that
+  have had none for 60 s (see [Without a connection](#without-a-connection))
 - `runEnemyControl()` - Once a second, asks the Bot Service to [control the
   enemies](enemy-control.md) of the rooms that need it
 
@@ -125,6 +125,21 @@ Training rooms, stepped ones included, have no such rule.
 That a player has no connection and its replacement are one hold of `LockObject`, and so are the check of a
 rejoin and its connection (see [Concurrency](concurrency.md#concurrency-model)). Bot players follow the same
 rules.
+
+## Without a connection
+
+Who closes the page sends no exit. It stays in the room, as its hero does, and can rejoin with its token. A
+player or spectator that has had no connection for 60 s (`LOST_PLAYER_TIMEOUT`), or has never connected in the
+60 s after its join, leaves: `removeLostPlayers()` in
+[lost_players.go](../../../backend/pkg/engine/server/lost_players.go) does what an exit does, so its
+[username](#usernames) keeps what it had, and its place is free. The server looks once a second. The room gets a
+full update and the list of its spectators.
+
+- That it still has no connection and its removal are one hold of `LockObject`, as is a rejoin. So either the
+  rejoin comes first and the player stays, or it is refused with "Player not found in room".
+- [Bot players](bot-api.md#bot-players) leave with their connection. In training and stepped rooms nobody is
+  removed, since a client may drive them over HTTP alone.
+- A page that is refused joins its world again by itself (see [The way back](../frontend/react-app.md#the-way-back)).
 
 ## Role switch
 
