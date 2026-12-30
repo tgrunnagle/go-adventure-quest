@@ -184,7 +184,7 @@ func (a *Actor) sinceFree(pressedAt time.Time) time.Time {
 }
 
 // contact is a blow that has touched an actor. It is settled when its hold has passed, by what the actor did as
-// it fell.
+// it fell, and by where it is by then (see hasLeft).
 type contact struct {
 	by     *Actor
 	attack *Attack

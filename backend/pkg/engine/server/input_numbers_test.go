@@ -59,7 +59,14 @@ func TestInputNumbers(t *testing.T) {
 		}
 	}
 	it.numbered("Key", map[string]any{"key": "D", "isDown": false}, 40)
-	is("a number may be left out", 40, nowMs())
+	left := nowMs()
+	is("a number may be left out", 40, left)
+	it.numbered("Key", map[string]any{"key": "D", "isDown": true}, 7)
+	is("a lower number", 40, left)
+	if dx := it.state(id)[constants.StateDx]; dx == 0.0 {
+		t.Error("an input with a lower number does not count")
+	}
+	it.numbered("Key", map[string]any{"key": "D", "isDown": false}, nil)
 
 	// Every input that moves a hero has one
 	it.numbered("Action", map[string]any{"type": "guard", "isDown": true}, 41)

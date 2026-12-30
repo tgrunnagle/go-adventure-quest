@@ -158,7 +158,7 @@ Each attack reaches each hero at most once, as it first touches it:
 
 - A **sweep** has one tick.
 - A **charge** notes whom it has touched (`Actor.trampled`). It does not hurt later in the same charge a hero that
-  was in its i-frames as it reached it, or that blocked it.
+  was in its i-frames as it reached it, that blocked it, or that [stepped out of its lane](#a-step-out-of-the-way).
 - A **bolt** flies on through a hero in its i-frames, or one that has [stepped aside](#a-step-out-of-the-way) (`Bolt.passed`), and can hit another one behind it.
 
 `touch()` settles a blow on an enemy at once. A blow on a hero waits for the [hold](#the-hold) of that hero.
@@ -258,9 +258,9 @@ let go of the button or pressed it.
 | `mst` | Heroes and shieldbearers: its full stamina |
 | `act` | What an actor does besides attacks: `roll` or `recover` (the parts of a roll), `guard` while its guard is up, `stagger`, or empty. An enemy has only `stagger` or empty, and a shieldbearer also `guard` |
 
-What a hero is in ends at `endMs`, and `wait` is the press that waits for that ([the numbers](../frontend/prediction.md#the-numbers)).
-
 [bot2](../bot/quest-training.md#observation) leaves them out of what an enemy observes.
+
+What a hero is in ends at `endMs`, and `wait` is the press that waits for that ([the numbers](../frontend/prediction.md#the-numbers)).
 
 `actor_defended` says how a guard met a blow, once for each blow and whoever guards: `objectID` and place `x`, `y` of
 that one, `attackerID`, and `how`, one of `block`, `parry` and `break`. After a break an `actor_hit` with the health lost

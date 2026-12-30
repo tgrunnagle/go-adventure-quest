@@ -20,7 +20,7 @@ type Bolt struct {
 	fromX, fromY float64
 
 	x, y, dx, dy float64
-	// passed are those that evaded it as it touched them, which it cannot hit any more
+	// passed are those that evaded it as it touched them or stepped out of its way, which it cannot hit any more
 	passed []*Actor
 	// leftPx is how far it still flies
 	leftPx float64

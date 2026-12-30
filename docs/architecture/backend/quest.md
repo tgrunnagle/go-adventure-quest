@@ -126,6 +126,7 @@ changes its weapon, dies or leaves, and a shooter that is still in the room gets
 is `bolt-<n>`, counted from the last reset.
 
 A hero in the [i-frames](defence.md#when-an-attack-settles) of its roll takes no harm from any of the three, and its [guard](defence.md#the-guard) can stop each of them.
+Nor does one that has [stepped out of the way](defence.md#a-step-out-of-the-way) by the time the blow is settled, and a bolt then flies on.
 
 What a charge or a bolt touches at its start but moves away from is not in its way (`touchesAt()`).
 

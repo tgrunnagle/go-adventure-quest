@@ -888,9 +888,16 @@ func TestHold_StepAside(t *testing.T) {
 			t.Fatalf("%s: %d blows are held, want 1", what, len(hero.unsettled))
 		}
 		hold := hero.unsettled[0]
+		wayY := hero.y
 		room.put(hero, hero.x+tt.offX, hero.y+tt.offY)
-		if tt.cell == "E" {
+		// Into the reach of the sweep, or into the lane, where the bolt or the brute has come by already
+		switch tt.cell {
+		case "E":
 			room.put(late, 430, 400)
+		case "A":
+			room.put(late, room.bolts()[0].x-25, wayY)
+		case "R":
+			room.put(late, enemy.x-50, wayY)
 		}
 		// Where the attacker is and looks by now does not count
 		if tt.cell != "R" {
@@ -935,6 +942,56 @@ func TestHold_StepAside(t *testing.T) {
 	archer.doing, archer.doingUntil = SwingRecovery, room.clock.Now().Add(time.Hour)
 	if room.run(time.Second); hero.health != 100 || behind.health == 100 {
 		t.Errorf("the hero that stepped aside has %d health, and the one behind it %d; want only that hurt", hero.health, behind.health)
+	}
+}
+
+// AC2.2: the lane of a bolt or a charge goes the way that this flies, also across the map.
+func TestHold_StepAside_Diagonal(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		cell string
+		// asidePx is how far the hero steps from the middle of the lane
+		asidePx float64
+		isHurt  bool
+	}{
+		{"A", 0, true}, {"A", 18.9, true}, {"A", -18.9, true}, {"A", 19.1, false}, {"A", -19.1, false},
+		{"R", 0, true}, {"R", 35.9, true}, {"R", -35.9, true}, {"R", 36.1, false}, {"R", -36.1, false},
+	} {
+		for _, dir := range []float64{math.Pi / 4, -math.Pi / 3, 3 * math.Pi / 4} {
+			room, hero := field(t, empty(60, 40), tt.cell)
+			enemy := room.enemy(0)
+			enemy.doing, enemy.doingUntil, enemy.dir = SwingRecovery, room.clock.Now().Add(time.Hour), dir
+			room.put(enemy, 600, 400)
+			room.put(hero, 600+60*math.Cos(dir), 400+60*math.Sin(dir))
+			room.noteDelayOf(hero, 150*ms)
+			room.fall(enemy, hero)
+			// On along the lane too, which does not count
+			room.put(hero, 600+100*math.Cos(dir)-tt.asidePx*math.Sin(dir), 400+100*math.Sin(dir)+tt.asidePx*math.Cos(dir))
+			if room.run(200 * ms); (hero.health < 100) != tt.isHurt {
+				t.Errorf("%s at %.2f rad, %.1f px aside: hurt = %v, want %v", tt.cell, dir, tt.asidePx, !tt.isHurt, tt.isHurt)
+			}
+		}
+	}
+}
+
+// AC2.4: without a hold a blow is settled as it falls, so a step after that changes nothing.
+func TestNoHold_StepAside(t *testing.T) {
+	t.Parallel()
+	for _, cell := range []string{"E", "A", "R"} {
+		room, hero := field(t, empty(60, 40), cell)
+		enemy := room.enemy(0)
+		enemy.doing, enemy.doingUntil, enemy.dir = SwingRecovery, room.clock.Now().Add(time.Hour), 0
+		room.put(enemy, 400, 400)
+		room.put(hero, 440, 400)
+		events := room.fall(enemy, hero)
+		if want := 100 - enemy.kind.Attack.Damage; hero.health != want || len(hitsBy(events, enemy)) != 1 || len(hero.unsettled) != 0 {
+			t.Errorf("%s: as the blow falls the hero has %d health and %d held blows, want %d and none", cell, hero.health, len(hero.unsettled), want)
+		}
+		room.put(hero, 440, 600)
+		health := hero.health
+		if room.run(300 * ms); hero.health != health {
+			t.Errorf("%s: after a step aside the hero has %d health, want still %d", cell, hero.health, health)
+		}
 	}
 }
 
