@@ -1,10 +1,11 @@
 #!/bin/bash
 # Runs every local suite once, for `task verify`, from the repository root:
 #   1. side by side: lint, format and type checks, the unit suites, the docs check, and a
-#      `task compose` deployment of this checkout, then the frontend build
+#      `task compose LOGIN=false` deployment of this checkout, then the frontend build
 #   2. the backend tests that need a database, which measure times too
 #   3. the bot2 integration tests (not slow) against that deployment
 #   4. the browser tests, by themselves: they play in real time, and a busy machine fails them
+#   5. the browser tests of the login, which make a deployment with login and remove it
 # A failed suite doesn't stop the others. Each suite's output goes to .verify/<suite>.log; the
 # summary (also in .verify/summary.txt) has the commit, and each suite's exit code, time and
 # last result line. Exits 1 if a suite failed. Leaves the deployment up (task compose:down).
@@ -54,7 +55,7 @@ bot2_static() {
 # waits for the deployment. Puts the file back if it had no changes before.
 deploy_and_build() {
   local code=0 clean=0
-  run compose task compose || code=1
+  run compose task compose LOGIN=false || code=1
   if git diff --quiet -- frontend/public/config.js; then clean=1; fi
   run fe-build task fe:build
   if [ "$clean" = 1 ]; then git checkout -q -- frontend/public/config.js; fi
@@ -92,11 +93,12 @@ else
   skip bot2-integration "the deployment failed"
   skip e2e "the deployment failed"
 fi
+run e2e-login task fe:test:e2e:login
 
 {
   echo ""
   echo "Commit: $commit"
-  for name in be-check be-lint bot2-static bot2-unit fe-unit fe-build docs compose be-test-db bot2-integration e2e; do
+  for name in be-check be-lint bot2-static bot2-unit fe-unit fe-build docs compose be-test-db bot2-integration e2e e2e-login; do
     read -r code seconds < "$out/$name.result"
     if [ "$code" = skipped ]; then
       echo "$name: SKIPPED"

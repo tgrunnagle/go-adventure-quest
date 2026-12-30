@@ -1,6 +1,6 @@
 import {
   addButton, botsSection, createGame, difficultyChoice, expect, expectInGame, expectListed, expectPlayerMoves, expectRolls,
-  expectStrikes, heroOf, joinAsSpectator, removeButton, startTwoPlayerGame, test,
+  expectStrikes, heroOf, removeButton, startTwoPlayerGame, test,
 } from './game.js';
 
 // No game has bot players for now, so the answers about a room's bots are staged here. The rest, as who
@@ -110,36 +110,32 @@ test('after a click on Add bot, Space rolls and adds no second bot', async ({ ne
   await expectListed(alice, ['Bot 1 (M)']);
 });
 
-test('the bots after a reload, for the other player and a spectator, and for the next game master', async ({ newPlayerPage }) => {
-  // AC1.3 of #490 too: the others see the difficulty mark in the list, and no choice
+test('the bots after a reload, for the other player, and for the next game master', async ({ newPlayerPage }) => {
+  // AC1.3 of #490 too: the other sees the difficulty mark in the list, and no choice
   test.setTimeout(90_000);
-  const { alice, bob, room } = await startTwoPlayerGame(newPlayerPage);
-  const carol = await joinAsSpectator(newPlayerPage, 'Carol', room);
+  const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
   // The pages have heard from the server that there are no bots, and ask again after a reload only
   const staged = new StagedBots();
-  await staged.serve(alice, bob, carol);
-  for (const [page, name] of [[alice, 'Alice'], [bob, 'Bob'], [carol, 'Carol']]) {
+  await staged.serve(alice, bob);
+  for (const [page, name] of [[alice, 'Alice'], [bob, 'Bob']]) {
     await page.reload();
     await expectInGame(page, name);
   }
 
-  // Others see no section while there is no bot
+  // The other sees no section while there is no bot
   await expect(addButton(alice)).toBeVisible();
-  await expect.poll(() => staged.lists).toBeGreaterThanOrEqual(3);
+  await expect.poll(() => staged.lists).toBeGreaterThanOrEqual(2);
   await expect(botsSection(bob)).toBeHidden();
-  await expect(botsSection(carol)).toBeHidden();
 
   for (const names of [['Bot 1 (M)'], ['Bot 1 (M)', 'Bot 2 (M)']]) {
     await addButton(alice).click();
     await expectListed(alice, names);
   }
 
-  // The others ask for the list every 10 s, and have no buttons
-  for (const page of [bob, carol]) {
-    await expectListed(page, ['Bot 1 (M)', 'Bot 2 (M)'], { timeout: LIST_INTERVAL_MS + 2_000 });
-    await expect(difficultyChoice(page)).toHaveCount(0);
-    await expect(botsSection(page).getByRole('button')).toHaveCount(0);
-  }
+  // Bob's page asks for the list every 10 s, and has no buttons
+  await expectListed(bob, ['Bot 1 (M)', 'Bot 2 (M)'], { timeout: LIST_INTERVAL_MS + 2_000 });
+  await expect(difficultyChoice(bob)).toHaveCount(0);
+  await expect(botsSection(bob).getByRole('button')).toHaveCount(0);
 
   await alice.reload();
   await expectInGame(alice, 'Alice');
@@ -154,7 +150,6 @@ test('the bots after a reload, for the other player and a spectator, and for the
   await expect(difficultyChoice(bob)).toBeVisible();
   await expect(removeButton(bob, 'Bot 2 (M)')).toBeVisible();
   await expectListed(bob, ['Bot 2 (M)'], { timeout: LIST_INTERVAL_MS + 2_000 });
-  await expect(botsSection(carol).getByRole('button')).toHaveCount(0);
 });
 
 test('without the list of bots there is no Bots section, and the game goes on', async ({ newPlayerPage }) => {

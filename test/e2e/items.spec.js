@@ -1,5 +1,5 @@
 import { createGame, expect, expectShown, heldObjects, heroOf, joinGame, test } from './game.js';
-import { BOW, enemyOf, itemById, LONGSWORD, strike, walkToPlace, weaponOf } from './quest.js';
+import { BOW, enemyOf, LONGSWORD, strike, walkToPlace, weaponOf } from './quest.js';
 
 // In the Vale: the gate of the camp at the start, to its south, and an archer that stands alone in reach of it
 const GATE = { x: 240, y: 342 };
@@ -134,7 +134,7 @@ test('AC3.1: the window of the inventory follows pickups, equips and drops, and 
   await expect(inventoryWindow(alice)).toHaveCount(0);
 });
 
-test('AC3.2: Q goes through the weapons, two further when pressed twice in an attack, and does nothing in a text field or for a spectator', async ({ newPlayerPage }) => {
+test('AC3.2: Q goes through the weapons, two further when pressed twice in an attack, and does nothing in a text field', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
   const actions = noteSent(alice, 'Action');
   await enterVale(alice, 'Alice');
@@ -173,20 +173,6 @@ test('AC3.2: Q goes through the weapons, two further when pressed twice in an at
   await alice.getByLabel('World Name').pressSequentially('quiet');
   await expect(alice.getByLabel('World Name')).toHaveValue('quiet');
   await alice.getByRole('button', { name: 'Cancel' }).click();
-  expect(actions).toEqual([]);
-  await expect(inventoryWindow(alice)).toHaveCount(0);
-
-  await alice.keyboard.press('i');
-  await expect(inventoryWindow(alice)).toBeVisible();
-  const { id } = await itemOf(alice, 'longsword');
-  await alice.getByRole('button', { name: 'Spectate' }).click();
-  await expect(alice.getByText('You are spectating')).toBeVisible();
-  await expect(inventoryWindow(alice)).toHaveCount(0);
-  await expect(alice.getByRole('button', { name: 'Inventory (I)' })).toHaveCount(0);
-  // What the hero held is out of the room with it
-  await expect.poll(() => itemById(alice, id)).toBeUndefined();
-  for (const key of ['e', 'q', 'i']) await alice.keyboard.press(key);
-  await alice.waitForTimeout(200);
   expect(actions).toEqual([]);
   await expect(inventoryWindow(alice)).toHaveCount(0);
 });

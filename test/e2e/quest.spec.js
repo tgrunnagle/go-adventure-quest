@@ -1,8 +1,8 @@
 import {
-  createGame, expect, expectPlayerMoves, expectPlayers, expectShown, expectStrikes, heldObjects, heroOf, joinAsSpectator,
-  joinGame, openCreateForm, shownTexts, test,
+  createGame, expect, expectPlayerMoves, expectPlayers, expectShown, expectStrikes, heldObjects, heroOf, joinGame,
+  openCreateForm, shownTexts, test,
 } from './game.js';
-import { enemyOf, strikeInReach, walkTo, walkToPlace } from './quest.js';
+import { allEnemies, enemyOf, strikeInReach, walkTo, walkToPlace } from './quest.js';
 
 // What of the quest's first map lies on the way of the tests: the start in a walled camp with a
 // fire, and an enemy outside its gate to the east, all on open ground at the same height
@@ -79,10 +79,9 @@ test('two players in one world kill an enemy together, on a map larger than the 
 
 test('the camera follows the hero, which gets updates of what is near only', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
-  const room = await createGame(alice, 'Alice');
-  const watcher = await joinAsSpectator(newPlayerPage, 'Watcher', room);
-  await expect.poll(async () => (await heldObjects(watcher, 'enemy')).length).toBe(ENEMIES);
+  await createGame(alice, 'Alice');
   await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
+  expect(await allEnemies(alice)).toHaveLength(ENEMIES);
   expect(await camera(alice)).toEqual({ x: 0, y: 0 });
   const nearStart = (await heldObjects(alice, 'enemy')).map(({ id }) => id);
   expect(nearStart).toContain(FIRST_ENEMY);
@@ -91,19 +90,18 @@ test('the camera follows the hero, which gets updates of what is near only', asy
   // South through the other gate of the camp, away from the enemies in the east
   await walkToPlace(alice, 'Alice', { x: 245, y: 640 });
   // The hero still walks for a moment after the key is up, so each look at a camera reads her place anew
-  const cameraOffBy = async (page) => {
+  await expect.poll(async () => {
     const { y } = await heroOf(alice, 'Alice');
-    return Math.abs((await camera(page)).y - (y - 300));
-  };
-  await expect.poll(() => cameraOffBy(alice)).toBeLessThanOrEqual(2);
+    return Math.abs((await camera(alice)).y - (y - 300));
+  }).toBeLessThanOrEqual(2);
   const { x } = await heroOf(alice, 'Alice');
   expect((await camera(alice)).x).toBe(Math.max(0, Math.round(x - 400)));
   // The first enemy has left the area, and others have come into it
   await expect.poll(async () => (await heldObjects(alice, 'enemy')).map(({ id }) => id)).not.toContain(FIRST_ENEMY);
   expect((await heldObjects(alice, 'enemy')).some(({ id }) => !nearStart.includes(id))).toBe(true);
-  // The spectator follows the hero, and has them all
-  await expect.poll(() => cameraOffBy(watcher)).toBeLessThanOrEqual(2);
-  expect(await heldObjects(watcher, 'enemy')).toHaveLength(ENEMIES);
+  // The page still has only some of them
+  expect((await heldObjects(alice, 'enemy')).length).toBeLessThan(ENEMIES);
+  expect(await allEnemies(alice)).toHaveLength(ENEMIES);
 });
 
 test('a hero that touched a fire dies and comes back there with its health', async ({ newPlayerPage }) => {

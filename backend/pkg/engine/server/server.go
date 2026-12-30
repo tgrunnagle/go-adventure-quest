@@ -62,11 +62,6 @@ type GameUpdateQueueItem struct {
 	Update *types.GameUpdate
 }
 
-// SpectatorUpdateQueueItem represents a request to update spectators
-type SpectatorUpdateQueueItem struct {
-	RoomID string
-}
-
 // Connection represents a WebSocket connection
 type Connection struct {
 	ID         string
@@ -81,6 +76,9 @@ type Connection struct {
 	// It is written with serverLock held
 	isController bool
 	WriteMutex   sync.Mutex
+	// nobodySince is when the connection opened or its player last left. Only the goroutine that reads
+	// uses it
+	nobodySince time.Time
 	// client is the client of the request that opened the connection, and the zero value
 	// while the client limits are off
 	client netip.Prefix
@@ -113,9 +111,6 @@ type Server struct {
 	// Message queue for room updates
 	gameStateUpdateQueue chan GameUpdateQueueItem
 
-	// Message queue for spectator updates
-	spectatorUpdateQueue chan SpectatorUpdateQueueItem
-
 	// Map of roomID -> connectionID -> connection
 	connectionsByRoom map[string]map[string]*Connection
 
@@ -146,6 +141,11 @@ type Server struct {
 
 	// limits are the client limits, and nil without WithClientLimits
 	limits *clientLimits
+
+	// login checks access tokens, and is nil without WithLogin
+	login engine.LoginChecker
+	// nobodyTimeout is NOBODY_TIMEOUT. Tests shorten it
+	nobodyTimeout time.Duration
 
 	// botModels caches the Bot Service's models for GET /api/botModels
 	botModels botModelsCache
@@ -215,13 +215,13 @@ func NewServer(game engine.Game, opts ...ServerOption) *Server {
 	server := &Server{
 		game:                 game,
 		gameStateUpdateQueue: make(chan GameUpdateQueueItem, 100), // Buffer size of 100
-		spectatorUpdateQueue: make(chan SpectatorUpdateQueueItem, 100),
 		connectionsByRoom:    make(map[string]map[string]*Connection),
 		lastActivity:         make(map[string]time.Time),
 		lastPersonConnected:  make(map[string]time.Time),
 		roomManager:          NewRoomManager(),
 		pingInterval:         WEBSOCKET_PING_INTERVAL,
 		silenceTimeout:       WEBSOCKET_SILENCE_TIMEOUT,
+		nobodyTimeout:        NOBODY_TIMEOUT,
 		newRoomCode:          util.GenerateRoomCode,
 		enemyControl:         newEnemyControlSettings(),
 		enemyControls:        make(map[string]*enemyControl),
@@ -237,9 +237,6 @@ func NewServer(game engine.Game, opts ...ServerOption) *Server {
 
 	// Start the update worker
 	go server.runProcessGameUpdateQueue()
-
-	// Start the spectator update worker
-	go server.runProcessSpectatorUpdateQueue()
 
 	// Start a periodic check to ensure all rooms get updated occasionally
 	go server.runPeriodicUpdates()
@@ -277,9 +274,13 @@ func (s *Server) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 	// Create new connection
 	connID := uuid.New().String()
 	conn := &Connection{
-		ID:         connID,
-		connection: ws,
-		client:     s.limits.clientOf(r),
+		ID:          connID,
+		connection:  ws,
+		nobodySince: time.Now(),
+		client:      s.limits.clientOf(r),
+	}
+	if s.login != nil {
+		ws.SetReadLimit(maxMessageBytes)
 	}
 
 	// Handle connection
@@ -312,11 +313,18 @@ func (c *Connection) sendPings(interval time.Duration, done <-chan struct{}) {
 	}
 }
 
-// closeWhenSilent makes reads of a connection fail once nothing has come from it for timeout, be it a
-// message, a ping or the answer to one. The returned function starts the time over, and the reader calls
-// it before each read. Only the goroutine that reads may call either.
-func (c *Connection) closeWhenSilent(timeout time.Duration) (heard func()) {
-	heard = func() { _ = c.connection.SetReadDeadline(time.Now().Add(timeout)) }
+// closeWhenSilent makes reads of a connection fail once nothing has come from it for silenceTimeout, be it a
+// message, a ping or the answer to one, or once it has belonged to nobody for too long (see nobodyDeadline).
+// The returned function starts the time of the silence over, and the reader calls it before each read. Only the
+// goroutine that reads may call either.
+func (s *Server) closeWhenSilent(c *Connection) (heard func()) {
+	heard = func() {
+		deadline := time.Now().Add(s.silenceTimeout)
+		if nobody, applies := s.nobodyDeadline(c); applies && nobody.Before(deadline) {
+			deadline = nobody
+		}
+		_ = c.connection.SetReadDeadline(deadline)
+	}
 	answerPing := c.connection.PingHandler()
 	c.connection.SetPingHandler(func(data string) error {
 		heard()
@@ -339,7 +347,7 @@ func (s *Server) handleConnection(conn *Connection) {
 		// Handle unexpected disconnection
 		s.handleDisconnect(conn)
 	}()
-	heard := conn.closeWhenSilent(s.silenceTimeout)
+	heard := s.closeWhenSilent(conn)
 	go conn.sendPings(s.pingInterval, done)
 
 	for {
@@ -349,7 +357,9 @@ func (s *Server) handleConnection(conn *Connection) {
 		err := conn.connection.ReadJSON(&msg)
 		if err != nil {
 			var netErr net.Error
-			if errors.As(err, &netErr) && netErr.Timeout() {
+			if deadline, applies := s.nobodyDeadline(conn); applies && !time.Now().Before(deadline) {
+				log.Printf("Closed connection %s: it belonged to nobody for %v", conn.ID, s.nobodyTimeout)
+			} else if errors.As(err, &netErr) && netErr.Timeout() {
 				log.Printf("Closed connection %s: nothing came from it for %v", conn.ID, s.silenceTimeout)
 			} else if websocket.IsCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway) {
 				// Don't log every normal closure, it clutters the logs
@@ -369,10 +379,11 @@ func (s *Server) handleConnection(conn *Connection) {
 
 		// Process message based on type
 		switch msg.Type {
+		// The errors of this one, ControlEnemies and ActorActions are not logged: they may quote a token
 		case "RejoinGame":
 			var req types.RejoinGameRequest
 			if err := json.Unmarshal(msg.Payload, &req); err != nil {
-				log.Printf("Error unmarshalling RejoinGame payload: %v", err)
+				log.Printf("Error unmarshalling RejoinGame payload")
 				continue
 			}
 			s.handleRejoinGame(conn, req)
@@ -383,7 +394,7 @@ func (s *Server) handleConnection(conn *Connection) {
 				log.Printf("Error unmarshalling KeyStatus payload: %v", err)
 				continue
 			}
-			s.handleAction(conn, types.Action{Type: "key", Key: req.Key, IsDown: req.IsDown})
+			s.handleAction(conn, types.Action{Type: "key", Key: req.Key, IsDown: req.IsDown, SeenMs: req.SeenMs, N: req.N})
 
 		case "ClientState":
 			var req types.ClientStateRequest
@@ -391,7 +402,7 @@ func (s *Server) handleConnection(conn *Connection) {
 				log.Printf("Error unmarshalling ClientState payload: %v", err)
 				continue
 			}
-			s.handleAction(conn, types.Action{Type: "direction", Direction: req.Direction})
+			s.handleAction(conn, types.Action{Type: "direction", Direction: req.Direction, SeenMs: req.SeenMs})
 
 		case "Click":
 			var req types.PlayerClickRequest
@@ -399,7 +410,7 @@ func (s *Server) handleConnection(conn *Connection) {
 				log.Printf("Error unmarshalling ClickStatus payload: %v", err)
 				continue
 			}
-			s.handleAction(conn, types.Action{Type: "click", X: req.X, Y: req.Y, IsDown: req.IsDown, Button: req.Button})
+			s.handleAction(conn, types.Action{Type: "click", X: req.X, Y: req.Y, IsDown: req.IsDown, Button: req.Button, SeenMs: req.SeenMs, N: req.N})
 
 		case "Action":
 			var action types.Action
@@ -409,14 +420,6 @@ func (s *Server) handleConnection(conn *Connection) {
 			}
 			s.handleAction(conn, action)
 
-		case "SetSpectator":
-			var req types.SetSpectatorRequest
-			if err := json.Unmarshal(msg.Payload, &req); err != nil {
-				log.Printf("Error unmarshalling SetSpectator payload: %v", err)
-				continue
-			}
-			s.handleSetSpectator(conn, req)
-
 		case "ExitGame":
 			var req types.ExitGameRequest
 			if err := json.Unmarshal(msg.Payload, &req); err != nil {
@@ -425,7 +428,6 @@ func (s *Server) handleConnection(conn *Connection) {
 			}
 			s.handleExitGame(conn, req)
 
-		// The errors of these two are not logged: they may quote a token
 		case "ControlEnemies":
 			var req types.ControlEnemiesRequest
 			if err := json.Unmarshal(msg.Payload, &req); err != nil {
@@ -484,8 +486,6 @@ func (s *Server) handleDisconnect(conn *Connection) {
 			s.releaseHeldKeys(zone, playerID)
 		}
 	}
-
-	s.spectatorUpdateQueue <- SpectatorUpdateQueueItem{RoomID: roomID}
 }
 
 // isConnectedLocked reports whether a player or spectator has a connection to any room of a world. The caller must
@@ -702,7 +702,7 @@ func (s *Server) sendGameUpdate(update GameUpdateQueueItem) error {
 			var err error
 			if payload, err = json.Marshal(seen); err != nil {
 				// Marshalling fails on a state with a NaN, a known issue. Drop such an update
-				log.Printf("sendGameUpdate:Error marshalling GameState: %v. %v", err, seen)
+				log.Printf("sendGameUpdate:Error marshalling GameState of room %s: %v", room.ID, err)
 				return nil
 			}
 			payloads[seen] = payload
@@ -734,55 +734,6 @@ func (s *Server) writeToRoomConnection(roomID string, conn *Connection, message 
 		return nil
 	}
 	return conn.writeLocked(message)
-}
-
-func (s *Server) runProcessSpectatorUpdateQueue() {
-	for {
-		s.processSpectatorUpdateQueue()
-	}
-}
-
-func (s *Server) processSpectatorUpdateQueue() {
-	update := <-s.spectatorUpdateQueue
-	go func() {
-		_ = s.sendSpectatorUpdate(update)
-	}()
-}
-
-func (s *Server) sendSpectatorUpdate(update SpectatorUpdateQueueItem) error {
-	// Build the spectator update from the GameObject states
-	room, exists := s.roomManager.GetGameRoom(update.RoomID)
-	if !exists {
-		return nil
-	}
-
-	// Sent also when it is empty, or the clients would keep showing the last spectator that left
-	spectators, seq := room.nextSpectatorList()
-	payload := types.SpectatorUpdate{
-		Seq:        seq,
-		Spectators: spectators,
-	}
-
-	// Send update to all connections in this room, but not to the controller of its enemies
-	connectionsToUpdate := make([]*Connection, 0)
-	s.serverLock.Lock()
-	for _, conn := range s.connectionsByRoom[update.RoomID] {
-		if !conn.isController {
-			connectionsToUpdate = append(connectionsToUpdate, conn)
-		}
-	}
-	s.serverLock.Unlock()
-
-	message := types.Message{Type: "Spectators", Payload: util.Must(json.Marshal(payload))}
-	for _, conn := range connectionsToUpdate {
-		go func() {
-			if err := s.writeToRoomConnection(update.RoomID, conn, message); err != nil {
-				log.Printf("sendSpectatorUpdate:Error sending Spectators to connection %s: %v. %v", conn.ID, err, spectators)
-			}
-		}()
-	}
-
-	return nil
 }
 
 // runPeriodicUpdates ensures that all rooms get updated occasionally

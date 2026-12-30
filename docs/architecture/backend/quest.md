@@ -27,7 +27,8 @@ attacks cost, how it rolls and how it guards in [Stamina, the dodge roll and the
 | [constants.go](../../../backend/pkg/quest/constants.go) | State keys, events, how far an enemy sees |
 | [actor.go](../../../backend/pkg/quest/actor.go) | `Actor`: a hero or an enemy, its inputs and its attack; `Checkpoint` |
 | [bolt.go](../../../backend/pkg/quest/bolt.go) | `Bolt`: what a shot sends |
-| [stamina.go, roll.go, guard.go](defence.md) | Stamina, the dodge roll of heroes, the guard of heroes and shieldbearers, and the stagger |
+| [stamina.go, roll.go, guard.go, hold.go](defence.md) | Stamina, the dodge roll of heroes, the guard of heroes and shieldbearers, the stagger, and when a blow on a hero is settled |
+| [moves.go](../../../backend/pkg/quest/moves.go) | What a client needs to [predict](../frontend/prediction.md) its hero: `Moves`, and the numbers of its inputs |
 | [weapons.go, item.go, items.json](items.md) | The weapons of heroes, with their attacks, and the items |
 | [brain.go](../../../backend/pkg/quest/brain.go) | The script of an enemy that is not script-only, and when it follows inputs instead |
 | [raid.go](../../../backend/pkg/quest/raid.go) | The script of a [script-only enemy](#script-only-enemies) with a sweep |
@@ -48,7 +49,8 @@ time on the room's sim clock since the tick before:
    begins.
    Then the [searches](#path-finding) of this tick are done.
 3. The bolts fly and the blows that are due fall, in the [order](defence.md#when-an-attack-settles) of their
-   attackers. Nobody dies before all have, so two actors can kill each other.
+   attackers. Nobody dies before all have, so two actors can kill each other. Before them settle the blows on heroes
+   whose [hold](defence.md#the-hold) has passed.
 4. Those without health die, and the kills are counted.
 5. Each actor and item whose state changed and each bolt goes into the update.
 6. The heroes that touch a [passage](zones.md#passages), and the dead whose time has come and whose checkpoint is in another zone, leave.
@@ -79,7 +81,7 @@ the binary:
 
 `parseKinds()` refuses a kind that lacks a number its mechanic needs or has one of another mechanic, that
 attacks from further away than its bolt or charge goes, or that has an unknown mechanic or a cell that
-means something else. It refuses an attack for the hero, whose attack is that of its weapon, `pauseMs` and `scriptOnly` for the hero, and `scriptOnly` for a
+means something else, and an enemy with a recovery under [250 ms](defence.md#the-hold). It refuses an attack for the hero, whose attack is that of its weapon, `pauseMs` and `scriptOnly` for the hero, and `scriptOnly` for a
 kind whose mechanic has no script in `scripts`. The error
 names the kind. `scriptOnly` makes the enemies of a kind [script-only](#script-only-enemies). **A new kind of enemy** with one of the
 mechanics needs an entry there, its cell in a layout and a [look in the
@@ -101,9 +103,7 @@ client](../frontend/objects.md#individual-game-objects), but no rule.
   enemy returns to its home, a hero to its checkpoint, both with full health and full stamina.
 - **Checkpoints.** A hero that comes within 36 px of a checkpoint returns there from then on. Until it
   has touched one it returns to the start of the map, in a world of several [zones](zones.md) to that of the first. Several heroes at one place stand around it.
-- **Spectating.** Who switches from spectating to playing starts dead, so that nobody gets out of a
-  fight by switching twice.
-- **Leaving.** A player that leaves or spectates keeps its checkpoint and its items for its username
+- **Leaving.** A player that leaves keeps its checkpoint and its items for its username
   ([items](items.md#death-leaving-and-reset)). Its statistics go.
 
 ## Attack mechanics
@@ -119,12 +119,13 @@ The `Mechanic` of an attack is how its blow reaches others. None harms the attac
 
 **Bolt.** A `Bolt` is an object of the room. That of the archer and the hunter has a radius of 5 px and flies
 at 320 px/s for 400 px, and that of a [bow](items.md#weapons-and-attack-sets) at 420 px/s for 360 px. It hits
-the first actor of the other faction that it touches and ends there, at a wall or at its range (`fly()`). It
+the first actor of the other faction that it touches and ends there, at a wall or at its range (`fly()`). At a hero it waits for the [hold](defence.md#the-hold) first. It
 passes through its own faction and the dead. It keeps the attack that it was shot with, whether its shooter
 changes its weapon, dies or leaves, and a shooter that is still in the room gets the hit and the kill. Its ID
 is `bolt-<n>`, counted from the last reset.
 
 A hero in the [i-frames](defence.md#when-an-attack-settles) of its roll takes no harm from any of the three, and its [guard](defence.md#the-guard) can stop each of them.
+Nor does one that has [stepped out of the way](defence.md#a-step-out-of-the-way) by the time the blow is settled, and a bolt then flies on.
 
 What a charge or a bolt touches at its start but moves away from is not in its way (`touchesAt()`).
 
@@ -246,7 +247,7 @@ An enemy that gets no input plays the same with and without a controlled one bes
 `ViewArea()` gives a player the part of the map that its screen shows, plus 100 px on each side. The
 screen has the hero in its middle, except near an edge of the map, as the client's
 [camera](../frontend/engine.md#camera-camerajs) places it. The engine sends only the objects in that
-area ([WebSocket protocol](websocket.md)). Spectators get the whole map.
+area ([WebSocket protocol](websocket.md)). Spectators of a training room get the whole map.
 
 ## State keys and events
 
@@ -263,6 +264,7 @@ type `hero` or `enemy`) has:
 | `sw` | The part of its attack: `windup`, `strike` (only in a charge), `recovery`, or empty |
 | `act` | What it does besides attacks: a part of its roll, `guard`, `stagger`, or empty ([keys](defence.md#state-keys-and-event)) |
 | `st`, `mst` | Heroes and shieldbearers: its stamina and its full stamina |
+| `ack`, `ackMs`, `endMs`, `wait` | Heroes only: which inputs have arrived, and what the hero is in until when ([the numbers](../frontend/prediction.md#the-numbers)) |
 | `kills` | Heroes only: the enemies it has helped to kill since the reset |
 | `cp` | Heroes only: the ID of its checkpoint, empty for the start |
 | `wpn`, `eq` | Heroes only: its weapon, and the ID of the item that it is ([items](items.md#items)) |

@@ -55,7 +55,7 @@ master is. In a world that wakes, all enemies are at home, and a hero starts at 
 
 ## Saving
 
-After each tick, input, join, leave and role switch the room asks its rules what of the zone and of its heroes has
+After each tick, input, join and leave the room asks its rules what of the zone and of its heroes has
 changed (`SavedRuleset.Save()`), and puts it into the state of the world in the same hold of `simLock`
 (`saveChangesLocked()`). A rename changes the world too. Each change gets the next **revision** of the world, a number that only grows, and a
 document of the whole world with it goes to the `worldSaver`, without waiting. The `world` object has the newest state of every zone and hero,
@@ -102,6 +102,7 @@ A join looks for a room with the code first, and then for a world (`wakeWorld()`
 
 1. It reads the world and checks the password. A wrong one gets 403, and the world stays asleep. Why a world cannot be opened
    is only told with the right password. If the saved password cannot be read, the answer has no reason, and the log has it.
+   A join as a [spectator](rooms.md#spectators) with the right password is refused here with 400, and the world stays asleep.
 2. It keeps a place for the world, which counts as one room for the limits of 50 rooms and of 10 open rooms of the client. The client that wakes a
    world counts as the creator of its rooms.
 3. It reads the world again, as it may have been awake since, and makes a room with a new ID for each zone. A zone has exactly the

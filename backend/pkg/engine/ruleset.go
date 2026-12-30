@@ -29,18 +29,17 @@ type Game interface {
 
 // Ruleset is the rules of one room, with their state.
 //
-// The room calls every method but ParseAction and ReleaseInput while holding its simulation lock,
+// The room calls every method but ParseAction, ReleaseInput and Moves while holding its simulation lock,
 // so a ruleset needs no lock for its state. It must not wait for anything that needs that lock.
 type Ruleset interface {
 	// NewPlayer returns the object of a player that joins, which the room then adds. The ID of the
 	// object must be that of the player. In a room that is no training room, the player gets what is
 	// in join.Saved.
 	NewPlayer(join Join) game_objects.GameObject
-	// PlayerLeft is called when the object of a player has been taken out of the room: because the
-	// player left it, or because it spectates from now on. In a room that is no training room, what the
-	// player had goes with it: the room has saved that (see SavedRuleset), for whoever next gets an object
-	// under its username.
-	PlayerLeft(playerID string, spectates bool)
+	// PlayerLeft is called when the object of a player has been taken out of the room, as the player left
+	// it. In a room that is no training room, what the player had goes with it: the room has saved that (see
+	// SavedRuleset), for whoever next gets an object under its username.
+	PlayerLeft(playerID string)
 
 	// Controls reports whether actions can control an object: a player, or an actor of the game
 	// such as an enemy.
@@ -53,6 +52,10 @@ type Ruleset interface {
 	// ReleaseInput returns the event that ends every input a player holds, such as a key, for a
 	// player whose connection is gone. Like ParseAction it is called without a lock.
 	ReleaseInput(playerID string) *game_objects.GameEvent
+	// Moves returns the numbers by which players move, encoded as JSON, or nil for none. A client gets them
+	// as it rejoins, and shows by them what the inputs of its player do before the server has answered. They
+	// never change, and like ParseAction it is called without a lock.
+	Moves() any
 
 	// AfterTick is called once every object has handled a tick, for what depends on where they all
 	// are. objects are all objects of the room, those of the map first.
@@ -92,8 +95,6 @@ type Join struct {
 	Saved json.RawMessage
 	// Arrival is set for a player that comes from another zone of the world
 	Arrival *Arrival
-	// FromSpectator is whether the player was in the room before, as a spectator
-	FromSpectator bool
 }
 
 // Arrival is how a player comes from another zone.

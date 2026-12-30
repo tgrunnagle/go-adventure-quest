@@ -24,7 +24,6 @@ body {
 .btn,
 .mute-button,
 .inventory-button,
-.role-button,
 .exit-button {
   padding: 0.15rem 0.75rem;
   border: calc(5 * var(--art-px)) solid transparent;
@@ -42,7 +41,6 @@ body {
 .btn:hover,
 .mute-button:hover,
 .inventory-button:hover,
-.role-button:hover,
 .exit-button:hover {
   filter: brightness(1.12);
 }
@@ -104,24 +102,6 @@ select {
 option {
   background-color: var(--parchment);
   color: var(--ink);
-}
-
-input[type='checkbox'] {
-  appearance: none;
-  flex: none;
-  width: calc(11 * var(--art-px));
-  height: calc(11 * var(--art-px));
-  margin: 0;
-  padding: 0;
-  border: var(--art-px) solid #5f3a24;
-  border-image: none;
-  background: var(--parchment) no-repeat center;
-  background-size: calc(9 * var(--art-px)) calc(9 * var(--art-px));
-  cursor: pointer;
-}
-
-input[type='checkbox']:checked {
-  background-image: url('./assets/tick.png');
 }
 
 input:disabled,

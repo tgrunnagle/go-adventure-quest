@@ -7,10 +7,9 @@ the game whose code it started from.
 
 ## Features
 
-- Online multiplayer: create a world and share its code and password, or join as a spectator
+- Online multiplayer: create a world and share its code and password
 - The lobby lists the worlds you have played in this browser, and a page finds its way back into its world after
   the server restarted
-- Switch between playing and spectating during a game, for example to watch your friends play
 - Heroes seen from above who fight skeletons, archers, brutes, shieldbearers, marauders and hunters together, in a world
   of two large zones that heroes walk between
 - Swords, longswords and bows to find, equip and hand on, and fires to come back to after a death
@@ -58,17 +57,19 @@ Bot Service only in Docker (`task compose`).
 Requires Docker with Docker Compose 2.23.1 or later (`docker compose version`), whose
 inline `configs` the compose file uses, and [go-task](https://taskfile.dev/installation/).
 
-`task compose` starts the backend server, the frontend application and the Bot Service,
-which plays the enemies. By default each checkout (e.g. each git worktree) gets its own
+`task compose` starts the backend server, the frontend application, the Bot Service,
+which plays the enemies, and Keycloak, where players sign in. It prints where to add players, and which file has the
+admin's password (see [Login](docs/agents/deployment.md#login)). By default each checkout (e.g. each git worktree) gets its own
 deployment, named after its directory plus a short hash of its path, and published on free
 host ports, so several can run side by side. The task prints the URLs when it finishes.
 The ports stay fixed across container restarts.
 
 ```bash
 task compose                                   # parallel deployment on free ports
+task compose LOGIN=false                       # without login, for training and tests; runs beside the first
 task compose DEPLOY_NAME=demo                  # choose the deployment name
 task compose BACKEND_PORT=4100 FRONTEND_PORT=4101  # pin the host ports
-task compose FIXED=true                        # the shared "fixed" slot on 24100/24101
+task compose FIXED=true                        # the shared "fixed" slot on 24100 to 24102
 task compose:ls                                # list adventure-quest deployments on this machine
 task compose:down                              # tear down what this checkout deployed last
 task compose:down DEPLOY_NAME=demo             # or tear down a specific deployment
@@ -78,14 +79,14 @@ Each checkout records each of its deployments in `.compose-deployments/` and the
 in `.compose-deployment.env` (both gitignored). Running `task compose` again with the same
 name replaces that deployment; deployments under other names keep running, so one checkout
 can run several. `task compose:down` removes the last one (run it again for the next).
-The worlds of a deployment are in a Docker volume, which both keep: `compose:down` prints the command
-that deletes it. Neither touches a deployment started from another checkout: `task compose` refuses to
+The worlds and the accounts of a deployment are in Docker volumes, which both keep: `compose:down` prints the command
+that deletes them. Neither touches a deployment started from another checkout: `task compose` refuses to
 replace one, and a bare `task compose:down` skips it. `FIXED=true` always uses the project
 name `adventure-quest-fixed`, so only one checkout can hold 24100/24101 at a time.
 
 With `FIXED=true`, the backend server is available at `ws://localhost:24100/ws` and the
-frontend at `http://localhost:24101`. A plain `docker compose up --build -d` uses
-`ws://localhost:4000/ws` and `http://localhost:4001` instead.
+frontend at `http://localhost:24101`. A plain `LOGIN_DISABLED=true docker compose up --build -d` uses
+`ws://localhost:4000/ws` and `http://localhost:4001` instead, without login.
 
 The Bot Service has no host port: only the backend reaches it. It plays the enemies with the
 trained models in the repository. The game has no bot players for now, so the game page has no "Bots" section
@@ -97,7 +98,7 @@ trained models in the repository. The game has no bot players for now, so the ga
 
 ```bash
 cd backend
-go run main.go
+LOGIN_DISABLED=true go run main.go
 ```
 
 The server will be available at `ws://localhost:4000/ws`
@@ -120,9 +121,11 @@ they move and fight. They need Node and
 run against the deployment that `task compose` made from this checkout:
 
 ```bash
-task compose
+task compose LOGIN=false
 task fe:test:e2e
 ```
+
+Those of the login make a deployment of their own: `task fe:test:e2e:login`.
 
 The task installs the test package and the browser. A failed test leaves a trace in
 `test/e2e/test-results/`; open it with `npx playwright show-trace <trace.zip>` from

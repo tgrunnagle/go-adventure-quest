@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { LoginError } from './login';
 import { failureText, joinWorld } from './play';
 import { findWorld } from './worlds';
 
@@ -11,19 +12,21 @@ const RETRY_DELAYS_MS = [2000, 4000, 8000, 16000, 30000];
 const MAX_WAYS_BACK = 2;
 const WAYS_BACK_WITHIN_MS = 5 * 60 * 1000;
 
-// Failures that may not recur on a later try, as while the server starts: no answer, 429, 502, 503 and 504
-const isTemporary = (error) => !error.response || [429, 502, 503, 504].includes(error.response.status);
+// Failures that may not recur on a later try, as while the server starts: no answer, 429, 502, 503 and 504, and
+// a login that cannot be renewed yet
+const isTemporary = (error) => (error instanceof LoginError ? error.isTemporary : !error.response) || [429, 502, 503, 504].includes(error.response?.status);
 
 // How long the server asks to wait, or 0
 const retryAfterMs = (error) => 1000 * (Number(error.response?.headers?.['retry-after']) || 0);
 
 // Brings the page back into its world when the server does not know its room or its player any more, by a join with
 // the password that the list of worlds keeps. Returns
-// - goBack(reason, player), which starts that, with the server's reason and the player as { code, playerId,
-//   isSpectator }. The page has these from its address, which anybody can write. So the player must be one that
-//   this browser was given, and its name comes from the list
-// - wayBack, where it stands: null, or { isOver, text } with what the page shows. It is over once the page has
-//   given up
+// - goBack(reason, player), which starts that, with the server's reason and the player as { code, playerId }.
+//   The page has these from its address, which anybody can write. So the player must be one that this browser was
+//   given, and its name comes from the list
+// - endLogin(reason), for a game that needs a new sign-in to go on
+// - wayBack, where it stands: null, or { isOver, needsLogin, text } with what the page shows. It is over once the page
+//   has given up. If it needs a login, a sign-in leads back into the world
 export const useWayBack = () => {
   const navigate = useNavigate();
   const [wayBack, setWayBack] = useState(null);
@@ -48,7 +51,7 @@ export const useWayBack = () => {
     };
   }, [giveUp]);
 
-  const goBack = useCallback((reason, { code, playerId, isSpectator }) => {
+  const goBack = useCallback((reason, { code, playerId }) => {
     if (!isShown.current) return;
     giveUp();
     const end = (text) => setWayBack({ isOver: true, text });
@@ -77,8 +80,7 @@ export const useWayBack = () => {
     const join = async (tries) => {
       setWayBack({ isOver: false, text: 'Going back into the world...' });
       try {
-        const url = await joinWorld({ playerName: player.name, code, password: world.password, isSpectator },
-          isGivenUp);
+        const url = await joinWorld({ playerName: player.name, code, password: world.password }, isGivenUp);
         if (isGivenUp()) return;
         current.current = null;
         setWayBack(null);
@@ -86,11 +88,11 @@ export const useWayBack = () => {
         navigate(url, { replace: true });
       } catch (error) {
         if (isGivenUp()) return;
-        if (!error.response) run.hasLostAnswer = true;
+        if (!error.response && !(error instanceof LoginError)) run.hasLostAnswer = true;
         const isOwnName = run.hasLostAnswer && error.response?.status === 409;
         if (!(isTemporary(error) || isOwnName) || tries >= RETRY_DELAYS_MS.length) {
           current.current = null;
-          end(failureText(error));
+          setWayBack({ isOver: true, needsLogin: error instanceof LoginError && !error.isTemporary, text: failureText(error) });
           return;
         }
         const delayMs = Math.max(RETRY_DELAYS_MS[tries], retryAfterMs(error));
@@ -101,5 +103,10 @@ export const useWayBack = () => {
     join(0);
   }, [giveUp, navigate]);
 
-  return { wayBack, goBack };
+  const endLogin = useCallback((reason) => {
+    giveUp();
+    setWayBack({ isOver: true, needsLogin: true, text: reason });
+  }, [giveUp]);
+
+  return { wayBack, goBack, endLogin };
 };

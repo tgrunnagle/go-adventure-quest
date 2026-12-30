@@ -1,8 +1,11 @@
 import { useSyncExternalStore } from 'react';
+import { currentAccount, useLogin } from './login';
 
 // The worlds that this browser has played, for the lobby. The server keeps no list of anybody's worlds. An
 // entry is { code, name, password, playerName, players, playedAt }, with the time in ms, and there is
-// one for each code. players are the newest that the server gave this browser there, as { id, name }, the last one
+// one for each code. With login it also has account, the ID of the account that played it: only that one sees it, and
+// has it apart from the entries of others for the same code. Everybody sees an entry without one, and who plays it
+// takes it over. players are the newest that the server gave this browser there, as { id, name }, the last one
 // first
 const STORAGE_KEY = 'adventure-quest.worlds';
 const MAX_WORLDS = 20;
@@ -10,6 +13,7 @@ const MAX_WORLDS = 20;
 const MAX_PLAYERS = 10;
 
 const isWorld = (entry) => Boolean(entry) && Number.isFinite(entry.playedAt)
+  && ['undefined', 'string'].includes(typeof entry.account)
   && [entry.code, entry.name, entry.password, entry.playerName].every(value => typeof value === 'string')
   && Array.isArray(entry.players) && entry.players.every(player => typeof player?.id === 'string' && typeof player.name === 'string');
 
@@ -22,11 +26,15 @@ const readText = () => {
   }
 };
 
-// The entries that make the list, last played first, with one for each code
+// The entries that make the lists of all accounts, last played first, with one for each code of an account
 const tidy = (entries) => {
   const worlds = entries.filter(isWorld).sort((a, b) => b.playedAt - a.playedAt);
-  return worlds.filter(({ code }, i) => worlds.findIndex(world => world.code === code) === i).slice(0, MAX_WORLDS);
+  const unique = worlds.filter(({ code, account }, i) => worlds.findIndex(world => world.code === code && world.account === account) === i);
+  return unique.filter((world, i) => unique.slice(0, i).filter(({ account }) => account === world.account).length < MAX_WORLDS);
 };
+
+// Whether an account, or nobody with undefined, sees an entry
+const isSeenBy = (accountId) => ({ account }) => account === undefined || account === accountId;
 
 // The list in a text from the storage. Whatever is no entry is left out
 const parseWorlds = (text) => {
@@ -52,23 +60,30 @@ const changeWorlds = (change) => {
   listeners.forEach(listener => listener());
 };
 
-export const findWorld = (code) => parseWorlds(readText()).find(world => world.code === code);
+// Whether an entry is the one that the current account sees for a code
+const isOwn = (code) => {
+  const isSeen = isSeenBy(currentAccount()?.id);
+  return (world) => world.code === code && isSeen(world);
+};
+
+export const findWorld = (code) => parseWorlds(readText()).find(isOwn(code));
 
 // Notes that a world is played now with the player of that ID, in place of its entry before
 export const rememberWorld = ({ playerId, ...world }) => changeWorlds(worlds => {
-  const before = worlds.find(({ code }) => code === world.code)?.players ?? [];
+  const isBefore = isOwn(world.code);
+  const before = worlds.find(isBefore)?.players ?? [];
   const players = [{ id: playerId, name: world.playerName }, ...before].slice(0, MAX_PLAYERS);
-  return [...worlds.filter(({ code }) => code !== world.code), { ...world, players, playedAt: Date.now() }];
+  return [...worlds.filter(other => !isBefore(other)), { ...world, account: currentAccount()?.id, players, playedAt: Date.now() }];
 });
 
 // Changes the name of a world that is in the list
 export const renameWorld = (code, name) => {
   const world = findWorld(code);
   if (!world || world.name === name) return;
-  changeWorlds(worlds => worlds.map(world => (world.code === code ? { ...world, name } : world)));
+  changeWorlds(worlds => worlds.map(world => (isOwn(code)(world) ? { ...world, name } : world)));
 };
 
-export const forgetWorld = (code) => changeWorlds(worlds => worlds.filter(world => world.code !== code));
+export const forgetWorld = (code) => changeWorlds(worlds => worlds.filter(world => !isOwn(code)(world)));
 
 const subscribe = (listener) => {
   listeners.add(listener);
@@ -80,5 +95,8 @@ const subscribe = (listener) => {
   };
 };
 
-// The list of worlds, last played first, which follows its changes
-export const useWorlds = () => parseWorlds(useSyncExternalStore(subscribe, readText));
+// The list of worlds of the current account, last played first, which follows its changes
+export const useWorlds = () => {
+  const { account } = useLogin();
+  return parseWorlds(useSyncExternalStore(subscribe, readText)).filter(isSeenBy(account?.id));
+};

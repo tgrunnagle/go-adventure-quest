@@ -315,7 +315,7 @@ func TestWorld_Saved_InAnswers(t *testing.T) {
 		{"a room without a database", newSIEMTest(t), freePlayRequest, false},
 	} {
 		created, _ := tt.st.create(tt.req)
-		joined := joinRoom(t, tt.st.server, created, "second", true)
+		joined := joinRoom(t, tt.st.server, created, "second", tt.req.TrainingMode)
 		if created.Saved != tt.want || joined.Saved != tt.want {
 			t.Errorf("%s: the create says saved %v and the join %v, want %v", tt.name, created.Saved, joined.Saved, tt.want)
 		}

@@ -40,15 +40,15 @@ environment steps them, all rooms in one `POST /api/training/step` request per
 step. The game server must be started with `TRAINING_STEP_API_ENABLED=true`;
 without it, training fails at its first reset with a message naming the flag.
 
-Start the game server with `task compose` (see the root README), which sets the
-flag and gives the backend a free port:
+Start the game server with `task compose LOGIN=false` (see the root README): training has no
+login. It sets the flag and gives the backend a free port:
 
 ```bash
-task compose
+task compose LOGIN=false
 ```
 
 `task be:run` also works, on port 4000 (bot2's default), if you set the flag
-yourself: `TRAINING_STEP_API_ENABLED=true task be:run`. With `task compose`, point
+yourself: `TRAINING_STEP_API_ENABLED=true task be:run`. With `task compose LOGIN=false`, point
 bot2 at the backend URL the task prints, or at `DEPLOY_BACKEND_PORT` in
 `.compose-deployment.env`:
 

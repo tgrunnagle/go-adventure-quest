@@ -20,11 +20,16 @@ const defaultOptions = () => {
     // Called with the reason when the server refuses the rejoin because it does not have the room or the player
     // any more. Without it the page gets the reason as an error
     onGone: null,
+    // Called with the reason when only a new sign-in can get the connection back
+    onLoginEnded: null,
   };
 }
 
 // How long after a connection dropped the client tries to get it back
 const RECONNECT_DELAY_MS = 2000;
+
+// The waits before it tries again while the login cannot be checked or renewed. The last one repeats
+const LOGIN_RETRY_DELAYS_MS = [2000, 4000, 8000, 16000, 30000];
 
 // How long a game that is left waits for the server's answer to its ExitGame
 const EXIT_TIMEOUT_MS = 2000;
@@ -117,6 +122,8 @@ class Game {
     // can be resized or moved under a still mouse.
     this.mousePosition = null;
     this.gameStateManager = new GameStateManager();
+    // The sim time of the newest update of the room, as { ms, seq, cameAtMs }, or null before the first one
+    this.simTime = null;
 
     // Animation
     this.animationFrame = null;
@@ -138,7 +145,6 @@ class Game {
     this.handleMessage = this.handleMessage.bind(this);
     this.handleRejoinGameResponse = this.handleRejoinGameResponse.bind(this);
     this.handleGameStateUpdate = this.handleGameStateUpdate.bind(this);
-    this.handleSpectatorsUpdate = this.handleSpectatorsUpdate.bind(this);
     this.handleExitGameResponse = this.handleExitGameResponse.bind(this);
     this.handleErrorMessage = this.handleErrorMessage.bind(this);
     this.rejoinGame = this.rejoinGame.bind(this);
@@ -217,6 +223,7 @@ class Game {
     if (callbacks.onMutedChange) this.options.onMutedChange = callbacks.onMutedChange;
     if (callbacks.onError) this.options.onError = callbacks.onError;
     if (callbacks.onGone) this.options.onGone = callbacks.onGone;
+    if (callbacks.onLoginEnded) this.options.onLoginEnded = callbacks.onLoginEnded;
 
     // Start animation loop if not already running
     if (!this.isRunning) {
@@ -241,6 +248,7 @@ class Game {
 
     this.playerInfo = { playerId, playerToken };
     this.roomInfo = { roomId };
+    this.loginRetries = 0;
     this.connect();
 
     return this; // For chaining
@@ -288,6 +296,7 @@ class Game {
     this.padState = null;
     this.mousePosition = null;
     this.lastSentAim = null;
+    this.simTime = null;
     this.gameStateManager.reset();
 
     // Reset animation. The next game can start before the requested frame, and requests its own.
@@ -321,6 +330,7 @@ class Game {
       if (this.options.onConnectionChange) {
         this.options.onConnectionChange(true);
       }
+      this.isLoginRenewed = false;
       this.rejoinGame();
     });
 
@@ -328,6 +338,7 @@ class Game {
       console.log(`WebSocket Disconnected: Code ${event.code}, Reason: ${event.reason}`);
       this.socket = null;
       this.wsConnected = false;
+      this.gameStateManager.prediction.stop();
 
       // Notify connection change
       if (this.options.onConnectionChange) {
@@ -337,12 +348,7 @@ class Game {
       // Only try to reconnect if this wasn't an intentional close or browser navigation
       // 1000: Normal closure, 1001: Going away (page navigation/refresh)
       if (event.code !== 1000 && event.code !== 1001) {
-        console.log('Scheduling reconnect attempt...');
-
-        this.reconnectTimeout = setTimeout(() => {
-          this.reconnectTimeout = null;
-          this.connect();
-        }, RECONNECT_DELAY_MS);
+        this.reconnectAfter(RECONNECT_DELAY_MS);
       }
     });
 
@@ -354,6 +360,14 @@ class Game {
     });
 
     ws.onmessage = whileCurrent(this.handleMessage);
+  }
+
+  reconnectAfter(delayMs) {
+    console.log('Scheduling reconnect attempt...');
+    this.reconnectTimeout = setTimeout(() => {
+      this.reconnectTimeout = null;
+      this.connect();
+    }, delayMs);
   }
 
   openSocket(roomId) {
@@ -400,6 +414,11 @@ class Game {
       };
       const timeout = setTimeout(done, EXIT_TIMEOUT_MS);
       const send = (type, payload) => ws.send(JSON.stringify({ type, payload }));
+      const rejoinAndExit = (payload) => {
+        if (ws.readyState !== WebSocket.OPEN) return;
+        send('RejoinGame', payload);
+        send('ExitGame', {});
+      };
 
       ws.onerror = null;
       ws.onclose = done;
@@ -412,8 +431,8 @@ class Game {
         send('ExitGame', {});
       } else {
         ws.onopen = () => {
-          send('RejoinGame', player);
-          send('ExitGame', {});
+          if (!window.gameLogin) rejoinAndExit(player);
+          else window.gameLogin.freshToken().then(accessToken => rejoinAndExit({ ...player, accessToken }), done);
         };
       }
     });
@@ -441,6 +460,38 @@ class Game {
     }
   }
 
+  // Sends an input of the player with its seen time, seenMs: the sim time that the page shows now. The server
+  // counts a roll or a guard from then
+  sendInput(type, payload) {
+    const seenMs = this.seenMs();
+    return this.sendMessage(type, seenMs === null ? payload : { ...payload, seenMs });
+  }
+
+  // The sim time that the page shows now, or null before the first update
+  seenMs() {
+    return this.simTime && this.simTime.ms + Math.round(performance.now() - this.simTime.cameAtMs);
+  }
+
+  // Sends an input that moves the hero, with its number n if the page predicts what it does. move is what that is
+  // (see note() in Prediction.js)
+  sendMove(type, payload, move) {
+    const { prediction } = this.gameStateManager;
+    const n = prediction.nextNumber();
+    if (n === null) return this.sendInput(type, payload);
+    const isSent = this.sendInput(type, { ...payload, n });
+    if (isSent) prediction.note({ ...move, n, atMs: performance.now(), seenMs: this.seenMs() });
+    return isSent;
+  }
+
+  sendKey(key, isDown) {
+    const move = WALK_KEYS.includes(key) ? { type: 'key', key, isDown } : { type: isDown ? 'attack' : null };
+    return this.sendMove('Key', { key, isDown }, move);
+  }
+
+  sendGuard(isDown, extra = {}) {
+    return this.sendMove('Action', { type: 'guard', isDown, ...extra }, { type: 'guard', isDown });
+  }
+
   // Handle incoming WebSocket messages
   handleMessage(event) {
     try {
@@ -451,9 +502,6 @@ class Game {
           break;
         case 'GameState':
           this.handleGameStateUpdate(message.payload);
-          break;
-        case 'Spectators':
-          this.handleSpectatorsUpdate(message.payload);
           break;
         case 'ExitGameResponse':
           this.handleExitGameResponse(message.payload);
@@ -472,6 +520,14 @@ class Game {
   // The answer to a RejoinGame. The server also sends one unasked when the hero has gone into another zone of its
   // world, which is another room. An old server names neither the room nor its zone
   handleRejoinGameResponse(payload) {
+    if (!payload.success && payload.reason === 'login_required') {
+      this.handleLoginRefused();
+      return;
+    }
+    if (!payload.success && payload.reason === 'login_unavailable') {
+      this.retryLogin(payload.error);
+      return;
+    }
     if (!payload.success) {
       // Another attempt would be refused too. The page is not told of the close, or it would say it is connecting.
       this.closeConnection();
@@ -484,15 +540,21 @@ class Game {
     }
 
     console.log('Successfully rejoined game');
+    this.loginRetries = 0;
 
     const roomId = payload.roomId ?? this.roomInfo?.roomId;
+    const { prediction } = this.gameStateManager;
+    let lastNumber = 0;
     if (roomId !== this.roomInfo?.roomId) {
+      lastNumber = prediction.lastNumber;
       this.gameStateManager.leaveZone();
       this.awaitsNewZone = true;
     }
 
     // The updates that follow are numbered by this room, which may be another one
     this.gameStateManager.startUpdateOrder();
+    this.simTime = null;
+    prediction.start(payload.moves, lastNumber);
 
     // Update room info
     this.roomInfo = {
@@ -529,6 +591,9 @@ class Game {
   }
 
   handleGameStateUpdate(payload) {
+    if (payload.simTimeMs != null && !(payload.seq < this.simTime?.seq)) {
+      this.simTime = { ms: payload.simTimeMs, seq: payload.seq, cameAtMs: performance.now() };
+    }
     // Only a full update says who the game master is and holds every player, and one older than the
     // last full update applied may be out of date
     const isNewestFullUpdate = payload.fullUpdate && !(payload.seq < this.gameStateManager.fullUpdateSeq);
@@ -586,7 +651,7 @@ class Game {
     this.wantedWeapon = null;
     const hero = this.ownHero();
     if (!hero || hero.dead) return false;
-    return this.sendMessage('Action', action);
+    return this.sendInput('Action', action);
   }
 
   // Picks up the nearest item in reach
@@ -637,17 +702,6 @@ class Game {
     if (this.options.onSpectatorChange) this.options.onSpectatorChange(isSpectator);
   }
 
-  // Asks the server to make a spectator of this player, or a player of this spectator. The next full
-  // update shows the new role
-  switchRole() {
-    if (this.isSpectator === null) return;
-    this.sendMessage('SetSpectator', { isSpectator: !this.isSpectator });
-  }
-
-  handleSpectatorsUpdate(payload) {
-    this.gameStateManager.handleSpectatorsUpdate(payload);
-  }
-
   handleExitGameResponse(payload) {
     console.log("Exit game response:", payload);
   }
@@ -662,7 +716,47 @@ class Game {
 
   // Joins the connection to the room as the player of the game
   rejoinGame() {
-    this.sendMessage('RejoinGame', this.rejoinPayload());
+    if (window.gameLogin) this.rejoinWithLogin(window.gameLogin.freshToken());
+    else this.sendMessage('RejoinGame', this.rejoinPayload());
+  }
+
+  // Joins with an access token that is on its way. By the time it comes the connection may not be the current one
+  async rejoinWithLogin(token) {
+    const ws = this.socket;
+    try {
+      const accessToken = await token;
+      if (this.socket === ws) this.sendMessage('RejoinGame', { ...this.rejoinPayload(), accessToken });
+    } catch (error) {
+      if (this.socket !== ws) return;
+      if (error.isTemporary) this.retryLogin(error.message);
+      else this.handleLoginEnded(error.message);
+    }
+  }
+
+  // The server refused the access token. A new one is tried once on each connection
+  async handleLoginRefused() {
+    if (!this.isLoginRenewed) {
+      this.isLoginRenewed = true;
+      this.rejoinWithLogin(window.gameLogin.renew());
+      return;
+    }
+    const ws = this.socket;
+    const { message } = await window.gameLogin.endLogin();
+    if (this.socket === ws) this.handleLoginEnded(message);
+  }
+
+  handleLoginEnded(reason) {
+    this.closeConnection();
+    this.options.onLoginEnded?.(reason);
+  }
+
+  // Tries again later, on a new connection: the server closes one that has no player for long
+  retryLogin(reason) {
+    this.closeConnection();
+    this.options.onConnectionChange?.(false);
+    this.options.onError?.(reason);
+    this.reconnectAfter(LOGIN_RETRY_DELAYS_MS[Math.min(this.loginRetries, LOGIN_RETRY_DELAYS_MS.length - 1)]);
+    this.loginRetries += 1;
   }
 
   rejoinPayload() {
@@ -735,7 +829,7 @@ class Game {
     const isHeldByOther = [...devices].some(other => other !== device);
     this.keysPressed.set(key, devices.add(device));
     if (isHeldByOther) return;
-    this.sendMessage('Key', { key, isDown: true });
+    this.sendKey(key, true);
     if (key === 'SPACE') this.warnWithoutStamina();
   }
 
@@ -744,7 +838,7 @@ class Game {
     const devices = this.keysPressed.get(key);
     if (!devices?.delete(device) || devices.size > 0) return;
     this.keysPressed.delete(key);
-    this.sendMessage('Key', { key, isDown: false });
+    this.sendKey(key, false);
   }
 
   releaseKeys(device) {
@@ -757,7 +851,7 @@ class Game {
   resendMoveKeys() {
     [...this.keysPressed.keys()]
       .filter(key => WALK_KEYS.includes(key))
-      .forEach(key => this.sendMessage('Key', { key, isDown: true }));
+      .forEach(key => this.sendKey(key, true));
   }
 
   // Holds the guard for a device. The newest aim goes first, since the guard covers where the hero looks. Each press
@@ -769,7 +863,7 @@ class Game {
     const nowMs = performance.now();
     this.updateAim(nowMs);
     this.sendDirection(nowMs, { immediately: true });
-    this.isGuardPressMissed = !this.sendMessage('Action', { type: 'guard', isDown: true });
+    this.isGuardPressMissed = !this.sendGuard(true);
     // Also if there is no connection now
     this.isGuardToRepeat = true;
     this.warnWithoutStamina();
@@ -779,7 +873,7 @@ class Game {
   releaseGuard(device) {
     if (!this.guardDevices.delete(device) || this.guardDevices.size > 0) return;
     this.isGuardToRepeat = false;
-    this.sendMessage('Action', { type: 'guard', isDown: false });
+    this.sendGuard(false);
   }
 
   // After a rejoin: the player has not pressed it now, so it does not parry. The server ignores this if a blow has
@@ -787,9 +881,9 @@ class Game {
   // release
   resendGuard() {
     if (this.guardDevices.size === 0 || !this.isGuardToRepeat) return;
-    if (this.isGuardPressMissed) this.sendMessage('Action', { type: 'guard', isDown: false });
+    if (this.isGuardPressMissed) this.sendGuard(false);
     this.isGuardPressMissed = false;
-    this.sendMessage('Action', { type: 'guard', isDown: true, isRepeat: true });
+    this.sendGuard(true, { isRepeat: true });
   }
 
   // Converts a mouse position in the window ({clientX, clientY}, such as a mouse
@@ -837,9 +931,9 @@ class Game {
     this.isMenuBlocked = false;
   }
 
-  // Attacks towards a point. The server drops one outside the room, and does not need the release
+  // Attacks towards a point. The server does not need the release
   attack({ x, y }) {
-    this.sendMessage('Click', { x, y, isDown: true, button: 0 });
+    this.sendMove('Click', { x, y, isDown: true, button: 0 }, { type: 'attack' });
     this.warnWithoutStamina();
   }
 
@@ -851,7 +945,7 @@ class Game {
     this.updateAim(performance.now());
     const { dir } = this.gameStateManager.getCurrentPlayerClientState();
     const direction = this.walkDirection() ?? wrapAngle((dir ?? hero.dir) + Math.PI);
-    this.sendMessage('Action', { type: 'dodge', direction });
+    this.sendMove('Action', { type: 'dodge', direction }, { type: 'roll', direction });
     this.warnWithoutStamina();
   }
 
@@ -939,7 +1033,7 @@ class Game {
 
     this.lastAimSentMs = timestamp;
     this.lastSentAim = aimState.aim;
-    this.sendMessage('ClientState', { dir: aimState.aim });
+    this.sendInput('ClientState', { dir: aimState.aim });
   }
 
   // Rendering

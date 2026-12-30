@@ -13,6 +13,7 @@ import (
 
 	"go-ws-server/pkg/engine"
 	"go-ws-server/pkg/engine/server"
+	"go-ws-server/pkg/login"
 	"go-ws-server/pkg/quest"
 	"go-ws-server/pkg/siemexport"
 	"go-ws-server/pkg/store"
@@ -111,6 +112,13 @@ func newHTTPServers(srv *server.Server) []*http.Server {
 // newServer returns the game server that the environment variables read by getenv ask for.
 func newServer(getenv func(string) string) (*server.Server, error) {
 	trainingStepAPIEnabled := getenv(server.TrainingStepAPIEnvVar) == "true"
+	checker, err := login.FromEnvironment(getenv)
+	if err != nil {
+		return nil, fmt.Errorf("login: %w", err)
+	}
+	if checker != nil && trainingStepAPIEnabled {
+		return nil, fmt.Errorf("%s=true needs %s=true: nothing that trains can sign in", server.TrainingStepAPIEnvVar, login.DisabledEnvVar)
+	}
 	limitOptions, err := server.ClientLimitOptions(getenv(server.RateLimitProxyHopsEnvVar))
 	if err != nil {
 		return nil, fmt.Errorf("client limits: %w", err)
@@ -119,6 +127,12 @@ func newServer(getenv func(string) string) (*server.Server, error) {
 		server.WithTrainingStepAPI(trainingStepAPIEnabled),
 		server.WithPeers(getenv(server.PeersHostEnvVar), port),
 	}, limitOptions...)
+	if checker == nil {
+		log.Printf("Login is off (%s=true): everybody who reaches the server can play, under any name", login.DisabledEnvVar)
+	} else {
+		log.Printf("Login is required, with the provider at %s", getenv(login.IssuerEnvVar))
+		options = append(options, server.WithLogin(checker))
+	}
 	if databaseURL := getenv(store.DatabaseURLEnvVar); databaseURL == "" {
 		log.Printf("Nothing is saved: %s is not set, so a game ends with its room", store.DatabaseURLEnvVar)
 	} else {

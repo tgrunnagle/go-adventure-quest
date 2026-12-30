@@ -7,7 +7,10 @@ require('dotenv').config();
 
 const config = {
     BACKEND_WS_URL: process.env.BACKEND_WS_URL,
-    BACKEND_API_URL: process.env.BACKEND_API_URL
+    BACKEND_API_URL: process.env.BACKEND_API_URL,
+    // Both only for a server that requires login. JSON leaves out what is not set
+    OIDC_ISSUER_URL: process.env.OIDC_ISSUER_URL,
+    OIDC_CLIENT_ID: process.env.OIDC_CLIENT_ID
 };
 
 const configScript = `window.APP_CONFIG = ${JSON.stringify(config, null, 2)};`;

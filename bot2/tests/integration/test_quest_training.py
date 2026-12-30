@@ -1,6 +1,6 @@
 """Integration tests for training, resuming and evaluating a model of the quest.
 
-The server must run with TRAINING_STEP_API_ENABLED=true (`task compose` sets it).
+The server must run with TRAINING_STEP_API_ENABLED=true (`task compose LOGIN=false` sets it).
 The runs are of the shipped `config/quest.yaml` with fewer steps (AC2.1 of issue #27). Other
 criteria are those of issue #22.
 """

@@ -167,19 +167,22 @@ func TestCleanup_OnlyBots_RoomRemoved(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
-		// person is who stays in the room with the bots, or empty for nobody
+		// person is who stays in the room with the bots, or empty for nobody. Only a training room can
+		// have a spectator
 		person string
 		stays  bool
 	}{
 		{"nobody else", "", false},
 		{"a player", "player", true},
-		{"a spectator", "spectator", true},
+		{"a spectator of a training room", "spectator", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			st := newSIEMTest(t)
-			created, room := st.create(freePlayRequest)
+			req := freePlayRequest
+			req.TrainingMode = tt.person == "spectator"
+			created, room := st.create(req)
 			for range 2 {
 				bot := joinBot(t, st.server, created)
 				st.connect(room, bot.PlayerID, bot.PlayerToken)
@@ -210,14 +213,15 @@ func TestCleanup_ConnectedPerson_RoomStays(t *testing.T) {
 		name string
 		req  CreateGameHTTPRequest
 		bots int
-		// spectator is whether the one connected person is a spectator, and not the creator
-		spectator bool
+		// joins and spectates are whether the one connected person is not the creator but one who joined, and
+		// whether that one spectates
+		joins, spectates bool
 		// timeout is how long the room may go without activity
 		timeout time.Duration
 	}{
-		{name: "spectator of bots in free play", req: freePlayRequest, bots: 2, spectator: true, timeout: 4 * time.Hour},
+		{name: "idle player among bots, without the creator", req: freePlayRequest, bots: 2, joins: true, timeout: 4 * time.Hour},
 		{name: "idle player", req: freePlayRequest, timeout: 4 * time.Hour},
-		{name: "spectator of a training room", req: training, spectator: true, timeout: 10 * time.Minute},
+		{name: "spectator of a training room", req: training, joins: true, spectates: true, timeout: 10 * time.Minute},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -228,9 +232,9 @@ func TestCleanup_ConnectedPerson_RoomStays(t *testing.T) {
 				bot := joinBot(t, st.server, created)
 				st.connect(room, bot.PlayerID, bot.PlayerToken)
 			}
-			if tt.spectator {
-				watcher := joinRoom(t, st.server, created, "watcher", true)
-				st.connect(room, watcher.PlayerID, watcher.PlayerToken)
+			if tt.joins {
+				joined := joinRoom(t, st.server, created, "second", tt.spectates)
+				st.connect(room, joined.PlayerID, joined.PlayerToken)
 			} else {
 				st.connect(room, created.PlayerID, created.PlayerToken)
 			}
@@ -262,14 +266,14 @@ func TestCleanup_Unattended_RoomRemoved(t *testing.T) {
 		name string
 		req  CreateGameHTTPRequest
 		bots int
-		// stay is who of the creator and a spectator is still connected when the time is up
-		creatorStays, spectatorStays bool
-		stays                        bool
+		// who of the creator and an idle player is still connected when the time is up
+		creatorStays, idleStays bool
+		stays                   bool
 	}{
 		{name: "bots, person gone", req: freePlayRequest, bots: 2},
 		{name: "no bots, person gone", req: freePlayRequest},
 		{name: "person still connected", req: freePlayRequest, bots: 2, creatorStays: true, stays: true},
-		{name: "spectator still connected", req: freePlayRequest, bots: 2, spectatorStays: true, stays: true},
+		{name: "idle player still connected", req: freePlayRequest, bots: 2, idleStays: true, stays: true},
 		{name: "training room", req: training, bots: 2, stays: true},
 	}
 	for _, tt := range tests {
@@ -282,8 +286,8 @@ func TestCleanup_Unattended_RoomRemoved(t *testing.T) {
 				st.connect(room, bot.PlayerID, bot.PlayerToken)
 			}
 			creator := st.connect(room, created.PlayerID, created.PlayerToken)
-			joined := joinRoom(t, st.server, created, "watcher", true)
-			spectator := st.connect(room, joined.PlayerID, joined.PlayerToken)
+			joined := joinRoom(t, st.server, created, "idle", false)
+			idle := st.connect(room, joined.PlayerID, joined.PlayerToken)
 			// The people have done nothing for longer than a room without them may be inactive
 			if !tt.req.TrainingMode {
 				makeInactive(st.server, room)
@@ -296,7 +300,7 @@ func TestCleanup_Unattended_RoomRemoved(t *testing.T) {
 			for _, left := range []struct {
 				client *playerClient
 				stays  bool
-			}{{creator, tt.creatorStays}, {spectator, tt.spectatorStays}} {
+			}{{creator, tt.creatorStays}, {idle, tt.idleStays}} {
 				if !left.stays {
 					_ = left.client.ws.Close()
 					want--

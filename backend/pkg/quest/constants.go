@@ -39,6 +39,15 @@ const (
 	// stamina
 	StateStamina    = "st"
 	StateMaxStamina = "mst"
+	// Of a hero, for a client that shows what its inputs do before the server has answered. They change with
+	// inputs and moves, not with every tick. StateAck is the number of the newest input that has arrived, 0
+	// before the first, and StateAckMs the sim time of the tick that applied it. StateEndMs is when the part of an
+	// attack or a roll, or the stagger, that it is in ends, and StateWait the number of a press that waits for it to
+	// be free, or for stamina. Both are 0 without one
+	StateAck   = "ack"
+	StateAckMs = "ackMs"
+	StateEndMs = "endMs"
+	StateWait  = "wait"
 	// StateCheckpoint is the ID of the checkpoint where a hero comes back to life, "" for the start
 	StateCheckpoint = "cp"
 	// StateWeapon is the weapon of a hero, as items.json names it, and StateEquipped the ID of the item
@@ -116,6 +125,10 @@ const (
 	dataDirection = "direction"
 	dataAction    = "action"
 	dataTarget    = "target"
+	// dataSeenMs is the seen time of the input, in milliseconds of the sim clock, if the client says it
+	dataSeenMs = "seenMs"
+	// dataNumber is the number of the input (types.InputNumber), if it has one
+	dataNumber = "n"
 )
 
 // actionDodge is the type of the action that rolls.

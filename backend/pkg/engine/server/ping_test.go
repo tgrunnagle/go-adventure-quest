@@ -97,12 +97,12 @@ func TestConnection_Silent_IsClosed(t *testing.T) {
 	const timeout, limit = WEBSOCKET_SILENCE_TIMEOUT / faster, 45 * time.Second / faster
 	st := newSIEMTest(t, withPingTimes(WEBSOCKET_PING_INTERVAL/faster, timeout))
 	created, room := st.create(freePlayRequest)
-	joined := joinRoom(t, st.server, created, "watcher", true)
+	joined := joinRoom(t, st.server, created, "idle", false)
 	other := joinRoom(t, st.server, created, "other", false)
 
-	watcher := st.connect(room, joined.PlayerID, joined.PlayerToken)
-	watcher.readOn()
-	watchesSince := time.Now()
+	idle := st.connect(room, joined.PlayerID, joined.PlayerToken)
+	idle.readOn()
+	idleSince := time.Now()
 	proxy := newSilentProxy(t, st.http.URL)
 	player := &ConnectedPlayer{ID: created.PlayerID, Token: created.PlayerToken}
 	connectPlayer(t, proxy.url+"/ws", room, player).readOn()
@@ -123,8 +123,8 @@ func TestConnection_Silent_IsClosed(t *testing.T) {
 	if silence := time.Since(proxy.started) - time.Duration(proxy.lastPassed.Load()); silence < timeout || silence >= limit {
 		t.Errorf("the connection was closed %v after the last thing came from it, want from %v to %v", silence, timeout, limit)
 	}
-	if !hasConnection(room, joined.PlayerID) || time.Since(watchesSince) < 2*timeout {
-		t.Error("the connection that only watches and answers pings was closed")
+	if !hasConnection(room, joined.PlayerID) || time.Since(idleSince) < 2*timeout {
+		t.Error("the connection of a player who sends nothing and answers pings was closed")
 	}
 
 	// The player stays in the room, and can come back with its token. Its name can join too, right after the

@@ -9,6 +9,7 @@ import (
 	"go-ws-server/pkg/engine/game_maps"
 	"go-ws-server/pkg/engine/game_objects"
 	"go-ws-server/pkg/engine/geo"
+	"go-ws-server/pkg/engine/types"
 )
 
 // Actor is a hero or an enemy. The rules move all actors after a tick, in rules.AfterTick: an actor by
@@ -36,10 +37,24 @@ type Actor struct {
 	// guardHeld is whether the button of the guard is down, and guardUp whether the guard is up (see
 	// updateGuard)
 	guardHeld, guardUp bool
+	// guardHeldFrom is since when the button is held, and guardFrom since when the guard is up
+	guardHeldFrom, guardFrom time.Time
 	// guardBroken is that a blow has broken the guard and its player has not touched the button since
 	guardBroken bool
-	// guardPressedAt is when its button was last pressed, and until parryUntil the guard parries blows if it is up
-	guardPressedAt, parryUntil time.Time
+	// guardPressedAt is when its button was last pressed
+	guardPressedAt time.Time
+
+	// Of a hero (see hold.go). delays are how late its inputs came, of which inputs is the number. unsettled are the
+	// blows that have touched it and are not settled, in the order in which they fell, and defences is what it did
+	// meanwhile. freeFrom is since when it could begin a roll or raise its guard, or zero if it cannot
+	delays    []inputDelay
+	inputs    int
+	unsettled []*contact
+	defences  defences
+	freeFrom  time.Time
+
+	// ack is what the player of a hero is told of its inputs
+	ack inputAck
 
 	// held are the movement keys that are down, in the order they were pressed
 	held []string
@@ -148,10 +163,13 @@ func (a *Actor) die() {
 	a.itemAction = nil
 }
 
-// stop ends an attack, a roll or a stagger, lowers the guard, and forgets the press of an attack or a roll.
+// stop ends an attack, a roll or a stagger, lowers the guard, and forgets the press of an attack or a roll and
+// the blows that are not settled.
 func (a *Actor) stop() {
 	a.lowerGuard()
 	a.doing, a.rollLeftPx, a.pressed = "", 0, nil
+	a.dropUnsettled()
+	a.defences, a.freeFrom = defences{}, time.Time{}
 }
 
 // swing returns the part of an attack that the actor is in, or "".
@@ -199,6 +217,8 @@ func (a *Actor) publish() bool {
 		if a.equipped != nil {
 			next[StateEquipped] = a.equipped.GetID()
 		}
+		next[StateAck], next[StateAckMs] = a.ack.shown, a.ack.shownAtMs
+		next[StateEndMs], next[StateWait] = a.endMs(), a.waiting()
 	} else {
 		next[StateEngaged] = a.brain.target != nil
 		next[StateControlled] = a.followsInputs()
@@ -235,6 +255,14 @@ func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObjec
 	if event.Data[dataPlayerID] != a.GetID() || a.kind.ScriptOnly {
 		return unchanged
 	}
+	at, isSeen := a.seenTime(event)
+	if isSeen {
+		a.noteDelay(a.clock.Now().Sub(at))
+	}
+	number, _ := event.Data[dataNumber].(types.InputNumber)
+	if a.brain == nil {
+		a.ack.arrived = max(a.ack.arrived, number)
+	}
 	if event.EventType == EventItemInput {
 		// Only the living carry items, and enemies never do
 		if a.brain == nil && !a.dead {
@@ -248,7 +276,11 @@ func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObjec
 		// Nor do enemies roll
 		if a.brain == nil && !a.dead {
 			direction, _ := event.Data[dataDirection].(float64)
-			a.pressed = &press{at: a.clock.Now(), isRoll: true, direction: direction}
+			a.pressed = &press{at: at, isSeen: isSeen, number: number, isRoll: true, direction: direction}
+			if isSeen && !a.freeFrom.IsZero() && a.itemAction == nil {
+				// Not with the next tick: a press that comes before that would take its place
+				a.startPressed()
+			}
 		}
 		return unchanged
 	}
@@ -257,7 +289,11 @@ func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObjec
 		// Nor does an input raise or lower the guard of an enemy (see wantsGuard)
 		if a.brain == nil {
 			isRepeat, _ := event.Data[dataIsRepeat].(bool)
-			a.holdGuard(isDown, isRepeat)
+			a.holdGuard(isDown, isRepeat, at)
+			if isDown && isSeen && !a.freeFrom.IsZero() && a.pressed == nil {
+				// Not with the next tick: the button can be let go before that
+				a.updateGuard()
+			}
 		}
 		return unchanged
 	}
@@ -284,11 +320,14 @@ func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObjec
 			a.aim = math.Atan2(y-a.y, x-a.x)
 			a.turn()
 		}
-		a.pressAttack()
+		a.pressed = &press{at: at, isSeen: isSeen, number: number}
 	case EventInputReleased:
 		a.held = nil
 		a.pressed = nil
 		a.guardHeld = false
+		if a.brain == nil {
+			a.forgetNumbers()
+		}
 	}
 	return unchanged
 }
@@ -309,7 +348,11 @@ func (a *Actor) turn() {
 
 // press is what an actor wants to do as soon as it can: attack, or roll in a direction.
 type press struct {
-	at        time.Time
+	at time.Time
+	// isSeen is whether at is a seen time, and not that of the arrival
+	isSeen bool
+	// number is that of the input, or 0 if it has none
+	number    types.InputNumber
 	isRoll    bool
 	direction float64
 }
@@ -348,13 +391,19 @@ func (a *Actor) startPressed() {
 		if pressed.isRoll {
 			cost = a.kind.Roll.Stamina
 		}
+		before := a.stamina()
 		if !a.spend(float64(cost)) {
 			return
 		}
+		a.defences.spent = append(a.defences.spent, payment{now, before - a.staminaLeft})
 	}
 	a.pressed = nil
 	if pressed.isRoll {
-		a.startRoll(pressed.direction)
+		iframesFrom := now
+		if pressed.isSeen {
+			iframesFrom = a.sinceFree(pressed.at)
+		}
+		a.startRoll(pressed.direction, iframesFrom)
 	} else {
 		a.doing, a.doingUntil = SwingWindup, now.Add(a.attack().Windup)
 	}
@@ -433,11 +482,16 @@ func (a *Actor) canHarm(other *Actor) bool {
 
 // strikesAt reports whether a sweep of the actor reaches another one, walls aside.
 func (a *Actor) strikesAt(other *Actor, attack *Attack) bool {
-	offX, offY := other.x-a.x, other.y-a.y
+	return a.strikesFrom(a.x, a.y, a.dir, other, attack)
+}
+
+// strikesFrom is strikesAt for a sweep from another place in another direction.
+func (a *Actor) strikesFrom(x, y, dir float64, other *Actor, attack *Attack) bool {
+	offX, offY := other.x-x, other.y-y
 	if math.Hypot(offX, offY) > a.kind.RadiusPx+attack.ReachPx+other.kind.RadiusPx {
 		return false
 	}
-	return math.Abs(math.Remainder(math.Atan2(offY, offX)-a.dir, 2*math.Pi)) <= attack.HalfArcRad
+	return math.Abs(math.Remainder(math.Atan2(offY, offX)-dir, 2*math.Pi)) <= attack.HalfArcRad
 }
 
 func (a *Actor) distanceTo(x, y float64) float64 {

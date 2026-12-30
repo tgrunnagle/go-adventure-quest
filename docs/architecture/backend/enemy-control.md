@@ -27,7 +27,7 @@ The server asks for a room while all of these hold:
 
 - The room had such enemies when it was created, is no training room (stepped ones included), and was not created
   with `scriptedEnemies: true` (`GameRoom.trainedEnemies`, which never changes).
-- A person, player or spectator, is connected to it.
+- A person is connected to it.
 - It has no controller.
 
 `scriptedEnemies` is a field of [`POST /api/createGame`](http-api.md). The lobby does not offer it; the
@@ -80,11 +80,9 @@ The server ignores every other message of a controller.
 
 ## What a controller is not
 
-It is a `Connection` of the room with `isController` set, and gets each update of the whole map, as a
-spectator does. But it:
+It is a `Connection` of the room with `isController` set, and gets each update of the whole map. But it:
 
-- is no player or spectator: it takes no place in the room and is in no list;
-- does not get the `Spectators` message;
+- is no player: it takes no place in the room and is in no list;
 - is no connected person, and nothing it does is activity (`isBot` is set too). So the
   [cleanup](rooms.md#server) removes a room after the same time with and without a controller, and closes
   the controller's connection then (`forgetRoomLocked()`).

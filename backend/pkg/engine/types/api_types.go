@@ -3,6 +3,8 @@ package types
 import (
 	"encoding/json"
 	"go-ws-server/pkg/engine/game_objects"
+	"math"
+	"strconv"
 )
 
 // Message represents a WebSocket message
@@ -16,22 +18,36 @@ type RejoinGameRequest struct {
 	RoomID      string `json:"roomId"`
 	PlayerID    string `json:"playerId"`
 	PlayerToken string `json:"playerToken"`
+	// AccessToken proves the account of the player, on a server that requires login
+	AccessToken string `json:"accessToken,omitempty"`
 }
+
+// LoginReason is why a server that requires login refuses a request because of its access token.
+type LoginReason string
+
+const (
+	// LoginRequired means that the access token is missing or proves no account
+	LoginRequired LoginReason = "login_required"
+	// LoginUnavailable means that the access token cannot be checked now
+	LoginUnavailable LoginReason = "login_unavailable"
+)
 
 // RejoinGameResponse answers a RejoinGameRequest.
 //
 // The server also sends it without a request, when the player has gone into another zone of its world and the
 // connection has followed it there: what comes after it is about the new room.
 type RejoinGameResponse struct {
-	Success      bool   `json:"success"`
-	Error        string `json:"error"`
-	RoomID       string `json:"roomId"` // The room that the player is in, which may be another one of the world than was asked for
-	RoomName     string `json:"roomName"`
-	RoomCode     string `json:"roomCode"`
-	RoomPassword string `json:"roomPassword"`
-	PlayerName   string `json:"playerName"`
-	PlayerID     string `json:"playerId"`
-	MapTheme     string `json:"mapTheme"` // Art to draw the room with
+	Success bool   `json:"success"`
+	Error   string `json:"error"`
+	// Reason is set for a refusal because of the login
+	Reason       LoginReason `json:"reason,omitempty"`
+	RoomID       string      `json:"roomId"` // The room that the player is in, which may be another one of the world than was asked for
+	RoomName     string      `json:"roomName"`
+	RoomCode     string      `json:"roomCode"`
+	RoomPassword string      `json:"roomPassword"`
+	PlayerName   string      `json:"playerName"`
+	PlayerID     string      `json:"playerId"`
+	MapTheme     string      `json:"mapTheme"` // Art to draw the room with
 	// Game is the name of the game that the room plays (engine.Game.Name)
 	Game string `json:"game"`
 	// MapSizeX and MapSizeY are the size of the map in pixels. One larger than the canvas scrolls
@@ -40,22 +56,24 @@ type RejoinGameResponse struct {
 	// Zone is the map of the room, as the catalog names it, and ZoneName its name for people
 	Zone     string `json:"zone"`
 	ZoneName string `json:"zoneName"`
+	// Moves is what the client needs to predict how its player moves (engine.Ruleset.Moves). It is left out if
+	// the game has none, and in a training room, whose sim clock need not go as fast as that of the client
+	Moves any `json:"moves,omitempty"`
 }
 
 type KeyStatusRequest struct {
 	Key    string `json:"key"`    // Key that changed (W, A, S, D, SPACE)
 	IsDown bool   `json:"isDown"` // True when pressed, false when released
+	// SeenMs is as in Action
+	SeenMs *float64 `json:"seenMs,omitempty"`
+	// N is as in Action
+	N InputNumber `json:"n,omitempty"`
 }
 
 type ClientStateRequest struct {
 	Direction float64 `json:"dir"` // Direction in radians
-}
-
-// SetSpectatorRequest asks for the role of its sender
-type SetSpectatorRequest struct {
-	// IsSpectator is true to spectate and false to play. Without it, nil, the request asks for
-	// nothing and is dropped
-	IsSpectator *bool `json:"isSpectator"`
+	// SeenMs is as in Action
+	SeenMs *float64 `json:"seenMs,omitempty"`
 }
 
 type PlayerClickRequest struct {
@@ -63,6 +81,10 @@ type PlayerClickRequest struct {
 	Y      float64 `json:"y"`      // Click position Y
 	IsDown bool    `json:"isDown"` // True for mouse down, false for mouse up
 	Button int     `json:"button"` // 0 for left click, 2 for right click
+	// SeenMs is as in Action
+	SeenMs *float64 `json:"seenMs,omitempty"`
+	// N is as in Action
+	N InputNumber `json:"n,omitempty"`
 }
 
 type GameUpdateEvent struct {
@@ -86,11 +108,12 @@ type GameUpdate struct {
 	// MapTheme is the theme of the map the states were read on, the art to draw it with. Every
 	// full update has it; other updates leave it out
 	MapTheme string `json:"mapTheme,omitempty"`
-	// GameMasterID is the ID of the player or spectator who may manage the room's bots. Every full
+	// GameMasterID is the ID of the player who may manage the room's bots. Every full
 	// update has it, and leaves it out while the room has none; other updates always leave it out
 	GameMasterID string `json:"gameMasterId,omitempty"`
 	// GameMasterName is the name that the game master joined with, in every update that has
-	// GameMasterID and in no other. A spectator has no state in ObjectStates that would tell it
+	// GameMasterID and in no other. A game master who is far away has no state in the ObjectStates of
+	// a player, which would tell it
 	GameMasterName string `json:"gameMasterName,omitempty"`
 	// RoomState is the state of the room's rules (engine.Ruleset.RoomState), in every update
 	RoomState any `json:"roomState,omitempty"`
@@ -114,14 +137,6 @@ type TrainingStateInfo struct {
 	Episode        int     `json:"episode"`        // Current training episode
 	ElapsedTime    float64 `json:"elapsedTime"`    // Seconds since episode start
 	TickMultiplier float64 `json:"tickMultiplier"` // Current tick speed multiplier
-}
-
-// SpectatorUpdate names the spectators of a room
-type SpectatorUpdate struct {
-	// Seq grows with each list of the room, from 1. Lists can arrive in another order than they
-	// were read in, and of two the one with the higher Seq is newer
-	Seq        int64    `json:"seq"`
-	Spectators []string `json:"spectators"`
 }
 
 // ExitGameRequest is sent when a player wants to exit a game
@@ -150,6 +165,28 @@ type Action struct {
 	Button    int     `json:"button,omitempty"`    // For click actions: 0=left, 2=right
 	Direction float64 `json:"direction,omitempty"` // For direction and dodge actions (radians)
 	Target    string  `json:"target,omitempty"`    // For equip and drop actions: the ID of the item
+	// SeenMs is the sim time that the player's page showed when the player did this: simTimeMs of its newest
+	// update and the time since that came. nil if the client does not say it
+	SeenMs *float64 `json:"seenMs,omitempty"`
+	// N is the number that the player's page gave this input, so that it can tell from an update whether the
+	// input had arrived. Each is higher than the one before
+	N InputNumber `json:"n,omitempty"`
+}
+
+// InputNumber is the number of an input: a whole number from 1, or 0 for an input without one. In JSON, whatever
+// is no such number counts as none, so that it does not cost the input.
+type InputNumber int64
+
+// maxInputNumber is the largest whole number that JavaScript can count to.
+const maxInputNumber = 1<<53 - 1
+
+// UnmarshalJSON never returns an error.
+func (n *InputNumber) UnmarshalJSON(data []byte) error {
+	*n = 0
+	if v, err := strconv.ParseFloat(string(data), 64); err == nil && v >= 1 && v <= maxInputNumber && v == math.Trunc(v) {
+		*n = InputNumber(v)
+	}
+	return nil
 }
 
 // ControlEnemiesRequest asks for control of the enemies of a room

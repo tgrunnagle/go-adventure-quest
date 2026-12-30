@@ -178,7 +178,8 @@ type JoinGameHTTPRequest struct {
 	PlayerName   string `json:"playerName"`
 	RoomCode     string `json:"roomCode"`
 	RoomPassword string `json:"roomPassword"`
-	IsSpectator  bool   `json:"isSpectator,omitempty"`
+	// IsSpectator joins to watch, without a hero. Only a training room can be watched
+	IsSpectator bool `json:"isSpectator,omitempty"`
 	// IsBot joins as a bot player, see ConnectedPlayer.IsBot. It cannot be combined with
 	// isSpectator
 	IsBot bool `json:"isBot,omitempty"`
@@ -380,6 +381,10 @@ func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Validate request
+	if s.refuseAccountName(w, r) {
+		return
+	}
+	req.PlayerName = s.playerNameOf(r, req.PlayerName)
 	if req.PlayerName == "" || req.RoomName == "" {
 		w.WriteHeader(http.StatusBadRequest)
 		writeJSON(w, CreateGameHTTPResponse{
@@ -551,6 +556,8 @@ func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	// Nobody else has the room yet
+	player.account = accountOf(r).Subject
 	// Reported before anyone can find the room, so that no other event of it comes first
 	reportCreated := func() {
 		s.siem.worldCreated(room.world)
@@ -676,6 +683,10 @@ func (s *Server) HandleJoinGame(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Validate request
+	if s.refuseAccountName(w, r) {
+		return
+	}
+	req.PlayerName = s.playerNameOf(r, req.PlayerName)
 	if req.PlayerName == "" || req.RoomCode == "" || req.RoomPassword == "" {
 		w.WriteHeader(http.StatusBadRequest)
 		writeJSON(w, JoinGameHTTPResponse{
@@ -693,6 +704,11 @@ func (s *Server) HandleJoinGame(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if req.IsBot && s.login != nil {
+		w.WriteHeader(http.StatusForbidden)
+		writeJSON(w, loginResponse{Error: noBotPlayerMessage})
+		return
+	}
 	if req.IsBot && req.IsSpectator {
 		w.WriteHeader(http.StatusBadRequest)
 		writeJSON(w, JoinGameHTTPResponse{
@@ -717,7 +733,7 @@ func (s *Server) HandleJoinGame(w http.ResponseWriter, r *http.Request) {
 
 	// Find the room by its code, or wake the world, and add the player
 	isSpectator := req.IsSpectator
-	player := &ConnectedPlayer{Name: req.PlayerName, IsSpectator: isSpectator, IsBot: req.IsBot}
+	player := &ConnectedPlayer{Name: req.PlayerName, account: accountOf(r).Subject, IsSpectator: isSpectator, IsBot: req.IsBot}
 	room, err := s.joinByCode(req.RoomCode, req.RoomPassword, client, player)
 	if err != nil {
 		if errors.Is(err, errRoomNotFound) {
@@ -740,6 +756,14 @@ func (s *Server) HandleJoinGame(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, JoinGameHTTPResponse{
 				Success: false,
 				Error:   message,
+			})
+			return
+		}
+		if errors.Is(err, errOnlyTrainingWatched) {
+			w.WriteHeader(http.StatusBadRequest)
+			writeJSON(w, JoinGameHTTPResponse{
+				Success: false,
+				Error:   errOnlyTrainingWatched.Error(),
 			})
 			return
 		}
@@ -786,11 +810,10 @@ func (s *Server) HandleJoinGame(w http.ResponseWriter, r *http.Request) {
 	s.recordActivityLocked(room.ID, player.IsBot)
 	s.serverLock.Unlock()
 	if player.tookPlace {
-		// The others see that the player or spectator before is gone, also if this one never connects. That one may
-		// have been in another zone
+		// The others see that the player before is gone, also if this one never connects. That one may have been
+		// in another zone
 		for _, zoneID := range room.world.zoneIDs() {
 			s.queueFullUpdate(zoneID)
-			s.spectatorUpdateQueue <- SpectatorUpdateQueueItem{RoomID: zoneID}
 		}
 	}
 
@@ -904,24 +927,13 @@ func (s *Server) HandleGetRoomState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Get player token from query parameter or header
-	playerToken := r.URL.Query().Get("playerToken")
-	if playerToken == "" {
-		playerToken = r.Header.Get("X-Player-Token")
-	}
-	if playerToken == "" {
-		// Check Authorization header (Bearer token format)
-		auth := r.Header.Get("Authorization")
-		if strings.HasPrefix(auth, "Bearer ") {
-			playerToken = strings.TrimPrefix(auth, "Bearer ")
-		}
-	}
+	playerToken := s.playerTokenForReading(r)
 	if playerToken == "" {
 		s.reportMissingToken(r, deniedState, roomID)
 		w.WriteHeader(http.StatusUnauthorized)
 		writeJSON(w, GetRoomStateResponse{
 			Success: false,
-			Error:   "Player token is required (provide via playerToken query param, X-Player-Token header, or Authorization: Bearer header)",
+			Error:   s.missingPlayerTokenMessage(true),
 		})
 		return
 	}
@@ -941,7 +953,7 @@ func (s *Server) HandleGetRoomState(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Verify player token belongs to a player in the room (thread-safe)
-	if !room.IsPlayerTokenValid(playerToken) {
+	if !room.IsPlayerTokenValid(playerToken, accountOf(r).Subject) {
 		s.reportDenied(s.limits.clientOf(r), deniedState, deniedInvalidToken, room)
 		w.WriteHeader(http.StatusForbidden)
 		writeJSON(w, GetRoomStateResponse{
@@ -1011,21 +1023,13 @@ func (s *Server) HandleResetGame(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Get player token from header for authentication
-	playerToken := r.Header.Get("X-Player-Token")
-	if playerToken == "" {
-		// Check Authorization header (Bearer token format)
-		auth := r.Header.Get("Authorization")
-		if strings.HasPrefix(auth, "Bearer ") {
-			playerToken = strings.TrimPrefix(auth, "Bearer ")
-		}
-	}
+	playerToken := s.playerToken(r)
 	if playerToken == "" {
 		s.reportMissingToken(r, deniedReset, roomID)
 		w.WriteHeader(http.StatusUnauthorized)
 		writeJSON(w, ResetGameHTTPResponse{
 			Success: false,
-			Error:   "Player token is required (provide via X-Player-Token header or Authorization: Bearer header)",
+			Error:   s.missingPlayerTokenMessage(false),
 		})
 		return
 	}
@@ -1045,7 +1049,7 @@ func (s *Server) HandleResetGame(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Verify player token belongs to a player in the room (thread-safe)
-	if !room.IsPlayerTokenValid(playerToken) {
+	if !room.IsPlayerTokenValid(playerToken, accountOf(r).Subject) {
 		s.reportDenied(s.limits.clientOf(r), deniedReset, deniedInvalidToken, room)
 		w.WriteHeader(http.StatusForbidden)
 		writeJSON(w, ResetGameHTTPResponse{
@@ -1168,24 +1172,13 @@ func (s *Server) HandleGetRoomStats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Get player token from query parameter or header
-	playerToken := r.URL.Query().Get("playerToken")
-	if playerToken == "" {
-		playerToken = r.Header.Get("X-Player-Token")
-	}
-	if playerToken == "" {
-		// Check Authorization header (Bearer token format)
-		auth := r.Header.Get("Authorization")
-		if strings.HasPrefix(auth, "Bearer ") {
-			playerToken = strings.TrimPrefix(auth, "Bearer ")
-		}
-	}
+	playerToken := s.playerTokenForReading(r)
 	if playerToken == "" {
 		s.reportMissingToken(r, deniedStats, roomID)
 		w.WriteHeader(http.StatusUnauthorized)
 		writeJSON(w, GetRoomStatsHTTPResponse{
 			Success: false,
-			Error:   "Player token is required (provide via playerToken query param, X-Player-Token header, or Authorization: Bearer header)",
+			Error:   s.missingPlayerTokenMessage(true),
 		})
 		return
 	}
@@ -1205,7 +1198,7 @@ func (s *Server) HandleGetRoomStats(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Verify player token belongs to a player in the room (thread-safe)
-	if !room.IsPlayerTokenValid(playerToken) {
+	if !room.IsPlayerTokenValid(playerToken, accountOf(r).Subject) {
 		s.reportDenied(s.limits.clientOf(r), deniedStats, deniedInvalidToken, room)
 		w.WriteHeader(http.StatusForbidden)
 		writeJSON(w, GetRoomStatsHTTPResponse{
@@ -1308,21 +1301,14 @@ func (s *Server) HandleBotAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Get player token from X-Player-Token header or Authorization header (Bearer token format)
-	playerToken := r.Header.Get("X-Player-Token")
-	if playerToken == "" {
-		auth := r.Header.Get("Authorization")
-		if strings.HasPrefix(auth, "Bearer ") {
-			playerToken = strings.TrimPrefix(auth, "Bearer ")
-		}
-	}
+	playerToken := s.playerToken(r)
 	if playerToken == "" {
 		s.reportMissingToken(r, deniedAction, roomID)
 		log.Printf("HandleBotAction: Missing player token for room %q, player %q", roomID, playerID) //nolint:gosec // G706: %q escapes control characters in the path values
 		w.WriteHeader(http.StatusUnauthorized)
 		writeJSON(w, types.BotActionResponse{
 			Success: false,
-			Error:   "Player token is required (provide via X-Player-Token header or Authorization: Bearer header)",
+			Error:   s.missingPlayerTokenMessage(false),
 		})
 		return
 	}
@@ -1354,7 +1340,7 @@ func (s *Server) HandleBotAction(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Validate player token
-	if player.Token != playerToken {
+	if !player.isProvenBy(playerToken, accountOf(r).Subject) {
 		s.reportDenied(s.limits.clientOf(r), deniedAction, deniedInvalidToken, room)
 		log.Printf("HandleBotAction: Invalid player token for room %s, player %s", roomID, playerID) //nolint:gosec // G706: roomID and playerID matched an existing room and player above
 		w.WriteHeader(http.StatusUnauthorized)
@@ -1792,13 +1778,13 @@ func (s *Server) HandleAddBot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	playerToken := playerTokenFromHeaders(r)
+	playerToken := s.playerToken(r)
 	if playerToken == "" {
 		s.reportMissingToken(r, deniedAddBot, roomID)
 		w.WriteHeader(http.StatusUnauthorized)
 		writeJSON(w, AddBotResponse{
 			Success: false,
-			Error:   "Player token is required (provide via X-Player-Token header or Authorization: Bearer header)",
+			Error:   s.missingPlayerTokenMessage(false),
 		})
 		return
 	}
@@ -1818,7 +1804,7 @@ func (s *Server) HandleAddBot(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Verify player token belongs to a player in the room, and only the game master manages bots
-	player, isGameMaster := room.gameMasterByToken(playerToken)
+	player, isGameMaster := room.gameMasterByToken(playerToken, accountOf(r).Subject)
 	if player == nil {
 		s.reportDenied(s.limits.clientOf(r), deniedAddBot, deniedInvalidToken, room)
 		w.WriteHeader(http.StatusForbidden)
@@ -2042,13 +2028,13 @@ func (s *Server) HandleRemoveBot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	playerToken := playerTokenFromHeaders(r)
+	playerToken := s.playerToken(r)
 	if playerToken == "" {
 		s.reportMissingToken(r, deniedRemoveBot, roomID)
 		w.WriteHeader(http.StatusUnauthorized)
 		writeJSON(w, RemoveBotResponse{
 			Success: false,
-			Error:   "Player token is required (provide via X-Player-Token header or Authorization: Bearer header)",
+			Error:   s.missingPlayerTokenMessage(false),
 		})
 		return
 	}
@@ -2068,7 +2054,7 @@ func (s *Server) HandleRemoveBot(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Verify player token belongs to a player in the room, and only the game master manages bots
-	player, isGameMaster := room.gameMasterByToken(playerToken)
+	player, isGameMaster := room.gameMasterByToken(playerToken, accountOf(r).Subject)
 	if player == nil {
 		s.reportDenied(s.limits.clientOf(r), deniedRemoveBot, deniedInvalidToken, room)
 		w.WriteHeader(http.StatusForbidden)

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { failureText, joinWorld } from '../play';
+import { useLogin } from '../login';
 import { forgetWorld, useWorlds } from '../worlds';
 
 // The worlds of this browser in the lobby, or nothing without any. isLoading and setIsLoading are
@@ -8,6 +9,7 @@ import { forgetWorld, useWorlds } from '../worlds';
 const WorldList = ({ isLoading, setIsLoading }) => {
   const navigate = useNavigate();
   const worlds = useWorlds();
+  const { account } = useLogin();
   // The code of the world that is being opened, or null
   const [openingCode, setOpeningCode] = useState(null);
   // Why a world could not be opened, by its code
@@ -39,7 +41,7 @@ const WorldList = ({ isLoading, setIsLoading }) => {
             <div className="world">
               <div className="world-text">
                 <strong>{world.name}</strong>
-                <span>As {world.playerName}</span>
+                <span>As {account?.name ?? world.playerName}</span>
               </div>
               <button type="button" className="btn" disabled={isLoading} aria-label={`Play ${world.name}`}
                 onClick={() => handlePlay(world)}>

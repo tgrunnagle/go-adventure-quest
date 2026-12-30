@@ -29,13 +29,14 @@ starts loading the sprite sheets (`sprites.load()`).
 - `guardDevices` - The devices that hold the guard (mouse, pad); `isGuardToRepeat` says whether to press it again after a
   rejoin, and `isMenuBlocked` whether the browser's menu stays closed (see Guard below)
 - `padState` - What the controller did in the last frame, null while it is not read
+- `simTime` - The sim time of the newest update and when it came, for the [seen time](protocol.md#message-types) of inputs
 - `socket`, `wsConnected` - The connection of the open game (null without one), and whether it is
   open
 - `playerInfo`, `roomInfo` - Player and room of the open game, with the credentials for `RejoinGame`
 - `awaitsNewZone` - Whether the hero has gone into another zone whose first full update has not come yet. Until then the page
   keeps the settings and the inventory of the zone before, so its windows stay open
 - `gameMaster` - The room's game master as `{id, name, isYou}`, or null
-- `isSpectator` - Whether this person spectates: the newest full update holds no player of its own.
+- `isSpectator` - Whether this person watches a training room: the newest full update holds no player of its own.
   Null before the first one
 - `settings` - The room's settings from the newest full update, null without any (a training room)
 - `inventory`, `inventoryOpen` - What the player's hero has to fight with, and whether its
@@ -52,7 +53,6 @@ starts loading the sprite sheets (`sprites.load()`).
 | `animate()` | requestAnimationFrame render loop |
 | `exitGame()` | Ends the game at once with `cleanupGame()`, and sends `ExitGame` (`leaveOn()`). Its promise settles once the server has answered, after 2 s at the latest |
 | `leavePlayer()` | The same for a player that joined, but whose game was never opened |
-| `switchRole()` | Sends `SetSpectator` for the other role (the Spectate and Play button) |
 | `rejoinGame()` | Sends `RejoinGame`, each time the connection opens |
 | `handleRejoinGameResponse()` | Takes in which room and zone the player is in, after a rejoin and when its hero has gone into [another zone](protocol.md#into-another-zone) |
 
@@ -89,7 +89,7 @@ starts loading the sprite sheets (`sprites.load()`).
 `{type: "dodge", direction}` for a living hero. `walkDirection()` gives the direction of the held walk keys, of both
 devices, with the last pressed of two opposite ones as on the server. Without any the hero rolls backwards, away
 from the newest aim. The server rolls in the direction from the press, also if the roll has to wait
-([the roll](../backend/defence.md#the-roll)).
+([the roll](../backend/defence.md#the-roll)). As every input it carries its [seen time](protocol.md#message-types).
 
 **Guard.** The right mouse button and LT hold the [guard](../backend/defence.md#the-guard), while either is held
 (`pressGuard()`, `releaseGuard()`).
@@ -153,7 +153,6 @@ Manages game object instances, processes server updates, and renders to canvas.
 
 **Key properties**:
 - `gameObjects` - Plain object of objectId -> GameObject instance
-- `spectators` - Spectator names of the newest `Spectators` list, by its `seq` (`spectatorsSeq`)
 - `trainingInfo`, `roomState` - Training mode overlay data: the room's training info, and the state of
   its rules with the kills
 - `settings` - The room's settings from the newest full update (see
@@ -186,6 +185,7 @@ Manages game object instances, processes server updates, and renders to canvas.
 | `handleGameStateUpdate()` | Processes full/partial state updates, creates/updates/destroys objects |
 | `handleActorHit()`, `handleActorDied()` | Show a blow and a death: the flash or the burst, the kill feed line, the sound, and for a death of or by the player the shake and the hit-pause |
 | `leaveZone()` | Drops every object, effect and overlay of a zone, but neither the pointer nor the kill feed. For a hero that goes into another zone, and a part of `reset()` |
+| `updatePrediction()` | Tells the [prediction](prediction.md) (`prediction`) of a new state of the player's hero, once the blocks of the update are there |
 | `updateCamera()` | Points the camera at the player's object, each frame |
 | `render()` | Draws the world, then the overlays and the reticle |
 | `renderWorld()` | Draws the world, or the picture held during a hit-pause |
@@ -196,7 +196,6 @@ Manages game object instances, processes server updates, and renders to canvas.
 | `updateAim()` | Points the current player at the pointer or along the controller's angle, each frame |
 | `pointAlongAim()` | The point at a distance from the player along its aim |
 | `getAimState()` | Current player's aim, the server's aim for it, and whether it is alive |
-| `drawSpectators()` | Renders spectator list (top-left) |
 | `drawTrainingInfo()` | Renders training mode overlay (top-right) and returns where it ends, so that the kill feed starts below it |
 | `isReticleShown()` | Whether there is a pointer position and a current player to aim |
 | `drawReticle()` | Draws the reticle at the pointer, or a plain ring until `quest.png` loads (`drawPlainReticle()`) |
@@ -231,7 +230,7 @@ A map can be larger than the canvas: `setWorldSize()` takes `mapSizeX` and `mapS
 `setCanvasSize()` with the size that the canvas has keeps the size of the map.
 `Camera.lookAt()` puts a point in the middle of the canvas, but shows nothing past the edges of the
 world, so in a world as large as the canvas it never moves. `updateCamera()` points it at the player's
-object where it is drawn in the frame, and for a spectator at the first living object with
+object where it is drawn in the frame, which is [predicted](prediction.md), and for a spectator at the first living object with
 `isFollowed`, a hero. The server works out the same screen for what it sends (see [What a player
 sees](../backend/quest.md#what-a-player-sees)).
 
@@ -310,7 +309,6 @@ Game timing and rendering constants:
 - Actors: walk frames, swing, bow draw, health bars, names, rolls, guard, stagger (`ACTOR_*`, `HERO_*`, `ENEMY_*`), and the HUD with its bars
 - Items: `PICKUP_PX = 40`, mirroring the server's `PickupPx`, the look of an item and its text (`ITEM_*`),
   and `WEAPON_WANTED_MS`
-- Spectator text settings (`SPECTATOR_TEXT_*`)
 - Training overlay settings (`TRAINING_TEXT_*`)
 - Overlay margin and name length (`OVERLAY_MARGIN_PX`, `OVERLAY_NAME_LENGTH`)
 - Kill feed settings (`KILL_FEED_*`)

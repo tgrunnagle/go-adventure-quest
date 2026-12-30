@@ -134,9 +134,9 @@ func TestHandleChangeSettings(t *testing.T) {
 	st := newSIEMTest(t)
 	created, room := st.create(freePlayRequest)
 	second := joinRoom(t, st.server, created, "second", false)
-	spectator := joinRoom(t, st.server, created, "spectator", true)
 	trainingCreated, trainingRoom := st.create(CreateGameHTTPRequest{PlayerName: "trainer", RoomName: "training", MapType: "vale", TrainingMode: true})
 	trainingSecond := joinRoom(t, st.server, trainingCreated, "second", false)
+	spectator := joinRoom(t, st.server, trainingCreated, "spectator", true)
 	st.take()
 
 	const valid, invalid = `{"roomName": "renamed"}`, `{"roomName": " "}`
@@ -156,7 +156,7 @@ func TestHandleChangeSettings(t *testing.T) {
 	}{
 		{name: "another player", path: path(room.ID), token: second.PlayerToken, body: valid, status: 403, err: notGameMasterMessage, want: []siemEvent{deniedEvent(deniedChangeSettings, deniedNotGameMaster, room)}},
 		{name: "another player with an invalid body", path: path(room.ID), token: second.PlayerToken, body: invalid, status: 403, err: notGameMasterMessage, want: []siemEvent{deniedEvent(deniedChangeSettings, deniedNotGameMaster, room)}},
-		{name: "a spectator", path: path(room.ID), token: spectator.PlayerToken, body: valid, status: 403, err: notGameMasterMessage, want: []siemEvent{deniedEvent(deniedChangeSettings, deniedNotGameMaster, room)}},
+		{name: "a spectator of a training room", path: path(trainingRoom.ID), token: spectator.PlayerToken, body: valid, status: 403, err: notGameMasterMessage, want: []siemEvent{deniedEvent(deniedChangeSettings, deniedNotGameMaster, trainingRoom)}},
 		{name: "no token", path: path(room.ID), body: valid, status: 401, err: missing, want: []siemEvent{deniedEvent(deniedChangeSettings, deniedMissingToken, room)}},
 		{name: "a token of nobody in the room", path: path(room.ID), token: "wrong", body: valid, status: 403, err: "Player token is not authorized for this room", want: []siemEvent{deniedEvent(deniedChangeSettings, deniedInvalidToken, room)}},
 		{name: "another player of a training room", path: path(trainingRoom.ID), token: trainingSecond.PlayerToken, body: valid, status: 403, err: notGameMasterMessage, want: []siemEvent{deniedEvent(deniedChangeSettings, deniedNotGameMaster, trainingRoom)}},
@@ -204,6 +204,17 @@ func TestHandleChangeSettings(t *testing.T) {
 			t.Errorf("the room is named %q, want %q", got, "renamed")
 		}
 	})
+}
+
+// drain empties a queue and returns how many items it had.
+func drain[T any](queue chan T) int {
+	for n := 0; ; n++ {
+		select {
+		case <-queue:
+		default:
+			return n
+		}
+	}
 }
 
 // A rename queues one full update, and a request that changes nothing queues none.
@@ -325,7 +336,7 @@ func TestChangeSettings_Concurrent(t *testing.T) {
 			case 2:
 				// A join through the HTTP handler
 				body, err := json.Marshal(JoinGameHTTPRequest{
-					PlayerName: fmt.Sprintf("joined-%d", j), RoomCode: created.RoomCode, RoomPassword: created.RoomPassword, IsSpectator: j%2 == 0,
+					PlayerName: fmt.Sprintf("joined-%d", j), RoomCode: created.RoomCode, RoomPassword: created.RoomPassword,
 				})
 				if err != nil {
 					t.Errorf("join: %v", err)
@@ -382,7 +393,7 @@ func rejoinRoomName(url string, room *GameRoom, player *ConnectedPlayer) (string
 	}
 	_ = resp.Body.Close()
 	defer func() { _ = ws.Close() }()
-	payload, err := json.Marshal(types.RejoinGameRequest{RoomID: room.ID, PlayerID: player.ID, PlayerToken: player.Token})
+	payload, err := json.Marshal(types.RejoinGameRequest{RoomID: room.ID, PlayerID: player.ID, PlayerToken: player.Token}) //nolint:gosec // G117: the message carries the tokens
 	if err != nil {
 		return "", err
 	}

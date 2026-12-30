@@ -25,7 +25,7 @@ canvas rendering and WebSocket communication.
 frontend/
 ├── public/                         # Game engine (vanilla JS)
 │   ├── index.html                  # Entry HTML, loads config + game module
-│   ├── config.js                   # Generated from .env (backend URLs)
+│   ├── config.js                   # Generated from .env (backend URLs, login)
 │   ├── GameModule.js               # WebSocket, input handling, animation loop
 │   ├── GameStateManager.js         # Object lifecycle, canvas rendering
 │   ├── Camera.js                   # Which part of a large world the canvas shows
@@ -39,6 +39,8 @@ frontend/
 │   ├── PlayerName.js               # Cuts a name for the kill feed
 │   ├── Sounds.js                   # Sounds made with the Web Audio API, mute
 │   ├── Constants.js                # Game timing/rendering constants
+│   ├── Prediction.js               # Shows the own hero's moves before the server answers
+│   ├── Movement.js                 # Moves a circle among blocks, as the server does
 │   ├── Aim.js                      # Angle wrapping, when to send the aim
 │   ├── Gamepad.js                  # Turns an Xbox controller's state into held controls
 │   ├── Sprites.js                  # Sprite sheets: frame names, loading, drawing, tinting
@@ -61,9 +63,10 @@ frontend/
 ├── src/                            # React application
 │   ├── index.js                    # React mount point
 │   ├── index.css                   # The castle theme both pages share
-│   ├── App.js                      # Router (/, /game routes)
+│   ├── App.js                      # Router (/, /game, /signed-in routes)
 │   ├── App.css
 │   ├── Api.js                      # Axios HTTP client
+│   ├── login.js                    # Sign-in, access tokens and accounts
 │   ├── play.js                     # Create and join, for the lobby and the way back
 │   ├── worlds.js                   # The list of worlds in localStorage
 │   ├── useWayBack.js               # Brings the game page back into its world
@@ -71,6 +74,7 @@ frontend/
 │   ├── assets/                     # The pages' images: buttons, panels, banner, backdrops (drawn by scripts/generate-art.js)
 │   ├── components/
 │   │   ├── GameControls.js         # The text on the controls
+│   │   ├── SignInCard.js           # What the lobby shows without a login
 │   │   ├── WorldList.js            # The list of worlds in the lobby
 │   │   ├── BotsPanel.js            # The "Bots" section of the game page
 │   │   ├── RoomSettingsDialog.js   # The window of settings on the game page, with the room's name
@@ -81,6 +85,7 @@ frontend/
 │   └── pages/
 │       ├── LandingPage.js          # Create/join game lobby
 │       ├── LandingPage.css
+│       ├── SignedInPage.js         # Where the login provider returns to
 │       └── GamePage.js             # Game container, URL param extraction
 │
 ├── tests/                          # Game engine unit tests (task fe:test:unit), not shipped
@@ -116,7 +121,8 @@ frontend/
 ```
 
 The browser tests, which drive the lobby and games (fights, bots, the gamepad, items)
-against a `task compose` deployment, are in `test/e2e/` at the repository root (`task fe:test:e2e`).
+against a `task compose` deployment, are in `test/e2e/` at the repository root (`task fe:test:e2e`), and those of the [login](login.md) in
+`test/e2e/login/` (`task fe:test:e2e:login`).
 
 ## Core Architecture
 
@@ -177,7 +183,8 @@ They connect via a global singleton:
 | Sounds and mute | [Sounds.js](../../../frontend/public/Sounds.js) | `SOUNDS`, `OWN_ONLY_SOUNDS`, `SoundPlayer` |
 | Sprite frames and drawing | [Sprites.js](../../../frontend/public/Sprites.js) | `SHEETS`, `FRAMES`, `sprites` |
 | Backdrop and blocks | [BlockLayer.js](../../../frontend/public/BlockLayer.js) | `BlockLayer` |
-| Drawn position: snap to the server's, then extrapolate | [GameObject.js](../../../frontend/public/game_objects/GameObject.js) | `interpPosition()` |
+| Place and pose of the own hero | [Prediction.js](../../../frontend/public/Prediction.js) | `Prediction`, `HeroGameObject.interpPosition()` |
+| Drawn position of all others: snap to the server's, then extrapolate | [GameObject.js](../../../frontend/public/game_objects/GameObject.js) | `interpPosition()` |
 | Drawn direction: the own aim for the current player, else the server's | [GameObject.js](../../../frontend/public/game_objects/GameObject.js) | `interpDirection()` |
 | Aim send decision | [Aim.js](../../../frontend/public/Aim.js) | `shouldSendAim()` |
 | React-game bridge | [GameWrapper.js](../../../frontend/src/components/GameWrapper.js) | `GameWrapper`, the `useEffect` that calls `initGame()` |

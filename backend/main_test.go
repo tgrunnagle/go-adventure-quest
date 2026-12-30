@@ -142,7 +142,7 @@ func TestNewHTTPServer_IdleWebSocketSurvivesHeaderTimeout(t *testing.T) {
 
 // AC1.1: the server that main runs has the quest as its only game.
 func TestNewServer_PlaysTheQuestOnly(t *testing.T) {
-	srv, err := newServer(func(string) string { return "" })
+	srv, err := newServer(environment(nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,15 +186,11 @@ func TestRateLimit_Setting(t *testing.T) {
 	// Stepped rooms have no tick loop, so the rooms that this leaves behind do nothing
 	const create = `{"playerName": "p", "roomName": "r", "mapType": "vale", "trainingMode": true, "stepped": true}`
 	newTestServer := func(hops string, isSet bool) (*server.Server, error) {
-		return newServer(func(name string) string {
-			if name == server.TrainingStepAPIEnvVar {
-				return "true"
-			}
-			if name == server.RateLimitProxyHopsEnvVar && isSet {
-				return hops
-			}
-			return ""
-		})
+		variables := map[string]string{server.TrainingStepAPIEnvVar: "true"}
+		if isSet {
+			variables[server.RateLimitProxyHopsEnvVar] = hops
+		}
+		return newServer(environment(variables))
 	}
 
 	valid := []struct {
@@ -271,12 +267,7 @@ func TestNewHTTPServers_Peers(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			srv, err := newServer(func(name string) string {
-				if name == server.PeersHostEnvVar {
-					return tt.peers
-				}
-				return ""
-			})
+			srv, err := newServer(environment(map[string]string{server.PeersHostEnvVar: tt.peers}))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -313,6 +304,59 @@ func TestNewHTTPServers_Peers(t *testing.T) {
 				if time.Now().After(deadline) {
 					t.Fatal("no round resolved the peers")
 				}
+			}
+		})
+	}
+}
+
+// AC1.4: no e2e because no server runs then.
+func TestNewServer_LoginSettings(t *testing.T) {
+	const issuer, audience = "https://login.invalid/realms/quest", "quest-server"
+	tests := []struct {
+		name      string
+		variables map[string]string
+		// named are the settings in the error, or nil if the server starts
+		named []string
+	}{
+		{"nothing set", nil, []string{"OIDC_ISSUER_URL", "OIDC_AUDIENCE", "LOGIN_DISABLED"}},
+		{"not turned off", map[string]string{"LOGIN_DISABLED": "false"}, []string{"OIDC_ISSUER_URL", "OIDC_AUDIENCE", "LOGIN_DISABLED"}},
+		{"no audience", map[string]string{"OIDC_ISSUER_URL": issuer}, []string{"OIDC_AUDIENCE", "LOGIN_DISABLED"}},
+		{"no issuer", map[string]string{"OIDC_AUDIENCE": audience}, []string{"OIDC_ISSUER_URL", "LOGIN_DISABLED"}},
+		{"login and no login", map[string]string{"OIDC_ISSUER_URL": issuer, "OIDC_AUDIENCE": audience, "LOGIN_DISABLED": "true"}, []string{"OIDC_ISSUER_URL", "LOGIN_DISABLED"}},
+		{"half a login and no login", map[string]string{"OIDC_AUDIENCE": audience, "LOGIN_DISABLED": "true"}, []string{"OIDC_AUDIENCE", "LOGIN_DISABLED"}},
+		{"login and training", map[string]string{"OIDC_ISSUER_URL": issuer, "OIDC_AUDIENCE": audience, "TRAINING_STEP_API_ENABLED": "true"}, []string{"TRAINING_STEP_API_ENABLED", "LOGIN_DISABLED"}},
+		{"http issuer", map[string]string{"OIDC_ISSUER_URL": "http://login.invalid", "OIDC_AUDIENCE": audience}, []string{"OIDC_ISSUER_URL"}},
+		{"no URL", map[string]string{"OIDC_ISSUER_URL": "login.invalid", "OIDC_AUDIENCE": audience}, []string{"OIDC_ISSUER_URL"}},
+		{"no URL of the keys", map[string]string{"OIDC_ISSUER_URL": issuer, "OIDC_AUDIENCE": audience, "OIDC_KEYS_URL": "keys"}, []string{"OIDC_KEYS_URL"}},
+		{"login", map[string]string{"OIDC_ISSUER_URL": issuer, "OIDC_AUDIENCE": audience}, nil},
+		{"login with http on localhost", map[string]string{"OIDC_ISSUER_URL": "http://localhost:1/realms/quest", "OIDC_AUDIENCE": audience, "OIDC_KEYS_URL": "http://keys.invalid/keys"}, nil},
+		{"no login", map[string]string{"LOGIN_DISABLED": "true"}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv, err := newServer(func(name string) string { return tt.variables[name] })
+			if tt.named != nil {
+				if srv != nil || err == nil {
+					t.Fatalf("server %v, error %v, want no server", srv, err)
+				}
+				for _, name := range tt.named {
+					if !strings.Contains(err.Error(), name) {
+						t.Errorf("the error %q does not name %s", err, name)
+					}
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := http.StatusUnauthorized
+			if tt.variables["LOGIN_DISABLED"] == "true" {
+				want = http.StatusOK
+			}
+			answer := httptest.NewRecorder()
+			newHTTPServers(srv)[0].Handler.ServeHTTP(answer, httptest.NewRequest(http.MethodGet, "/api/maps", nil))
+			if answer.Code != want {
+				t.Errorf("GET /api/maps got %d, want %d", answer.Code, want)
 			}
 		})
 	}

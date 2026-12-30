@@ -189,7 +189,7 @@ func TestControlledEnemy_LosesTarget(t *testing.T) {
 	}
 	for name, lose := range map[string]func(room *testRoom, hero *Actor){
 		"dies":        func(_ *testRoom, hero *Actor) { hero.health = 0 },
-		"leaves":      func(room *testRoom, _ *Actor) { room.rules.PlayerLeft("ann", false) },
+		"leaves":      func(room *testRoom, _ *Actor) { room.rules.PlayerLeft("ann") },
 		"is too far":  func(room *testRoom, hero *Actor) { room.put(hero, 600-LeashPx-1, 400) },
 		"is at leash": nil,
 	} {

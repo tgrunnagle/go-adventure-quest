@@ -376,7 +376,6 @@ test('a hero in another zone: the page drops the zone before, sends the held key
     socket.receive('RejoinGameResponse', { ...rejoined, roomId: ROOM_ID, zoneName: 'The Vale', mapSizeX: 2000, mapSizeY: 1500 });
     const hero = playerUpdate().objectStates;
     socket.receive('GameState', { seq: 900, fullUpdate: true, settings: { roomName: 'Room' }, objectStates: { ...hero, 'passage-moor': { id: 'passage-moor', objectType: 'passage', x: 50, y: 370, name: 'The Moor' } } });
-    socket.receive('Spectators', { seq: 40, spectators: ['Cat'] });
     assert.deepEqual(held(), ['passage-moor', PLAYER_ID]);
     game.setInventoryOpen(true);
     const { inventory, settings } = game;
@@ -385,7 +384,6 @@ test('a hero in another zone: the page drops the zone before, sends the held key
 
     socket.receive('RejoinGameResponse', moved);
     assert.deepEqual(held(), [], 'nothing of the zone before is left');
-    assert.deepEqual(gameStateManager.spectators, []);
     assert.deepEqual([gameStateManager.worldSizeX, gameStateManager.worldSizeY], [2400, 1800]);
     assert.deepEqual(socket.sent, [keyMessage('D', true)]);
     assert.deepEqual([infos.at(-1).roomId, infos.at(-1).zoneName], ['moor', 'The Moor']);
@@ -416,4 +414,118 @@ test('the page of a hero that went into another zone finds its game by either ro
     assert.equal(new URL(sockets[1].url).search, '?roomId=moor');
     sockets[1].open();
     assert.deepEqual(sockets[1].sent, [rejoinMessage('moor')]);
+});
+
+// A login whose answers the test decides: each call takes the next one, a token or an error
+const withLogin = (t, { fresh = [], renewed = [] }) => {
+    const answer = (answers) => async () => {
+        const next = answers.shift();
+        if (next instanceof Error) throw next;
+        return next;
+    };
+    window.gameLogin = {
+        freshToken: answer(fresh),
+        renew: answer(renewed),
+        endLogin: async () => new Error('ended'),
+    };
+    t.after(() => { delete window.gameLogin; });
+};
+const settle = () => new Promise(resolve => setImmediate(resolve));
+const loginMessage = (accessToken) => {
+    const { type, payload } = rejoinMessage(ROOM_ID);
+    return { type, payload: { ...payload, accessToken } };
+};
+const unavailable = Object.assign(new Error('unreachable'), { isTemporary: true });
+
+test('with login a rejoin has an access token, which is renewed once when the server refuses it', async (t) => {
+    const { game, shown, sockets: [socket] } = await loadGameInRoom(t);
+    const ended = [];
+    game.options.onLoginEnded = (reason) => ended.push(reason);
+    withLogin(t, { fresh: ['old'], renewed: ['new'] });
+    socket.open();
+    await settle();
+    assert.deepEqual(socket.sent, [loginMessage('old')]);
+
+    const refused = { success: false, error: 'Sign in to play', reason: 'login_required' };
+    socket.receive('RejoinGameResponse', refused);
+    await settle();
+    assert.deepEqual(socket.sent.slice(1), [loginMessage('new')]);
+    assert.equal(socket.closeCode, null);
+
+    socket.receive('RejoinGameResponse', refused);
+    await settle();
+    assert.equal(socket.sent.length, 2, 'it does not ask again and again');
+    assert.equal(socket.closeCode, 1000);
+    assert.deepEqual(ended, ['ended']);
+    assert.equal(shown.error, null);
+});
+
+test('a login that cannot be checked or renewed yet is tried again on a new connection, ever later', async (t) => {
+    const { shown, sockets } = await loadGameInRoom(t);
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    withLogin(t, { fresh: ['a', unavailable, 'b', 'c'] });
+    const expectRetryAfter = (ms) => {
+        const { length } = sockets;
+        assert.equal(sockets.at(-1).closeCode, 1000);
+        assert.equal(shown.connected, false);
+        t.mock.timers.tick(ms - 1);
+        assert.equal(sockets.length, length);
+        t.mock.timers.tick(1);
+        assert.equal(sockets.length, length + 1);
+    };
+    sockets.at(-1).open();
+    await settle();
+    sockets.at(-1).receive('RejoinGameResponse', { success: false, error: 'try later', reason: 'login_unavailable' });
+    assert.equal(shown.error, 'try later');
+    expectRetryAfter(2000);
+
+    sockets.at(-1).open();
+    await settle();
+    assert.equal(shown.error, 'unreachable');
+    expectRetryAfter(4000);
+
+    sockets.at(-1).open();
+    await settle();
+    sockets.at(-1).receive('RejoinGameResponse', rejoined);
+    assert.equal(shown.error, null);
+    // The waits start over
+    sockets.at(-1).end(1006);
+    t.mock.timers.tick(2000);
+    sockets.at(-1).open();
+    await settle();
+    sockets.at(-1).receive('RejoinGameResponse', { success: false, error: 'try later', reason: 'login_unavailable' });
+    expectRetryAfter(2000);
+});
+
+test('without a login the game ends its connection and says so, and one that was left meanwhile sends nothing', async (t) => {
+    const { game, enter, sockets } = await loadGameInRoom(t);
+    const ended = [];
+    game.options.onLoginEnded = (reason) => ended.push(reason);
+    withLogin(t, { fresh: [new Error('Sign in to play'), 'late'] });
+    sockets[0].open();
+    await settle();
+    assert.deepEqual(ended, ['Sign in to play']);
+    assert.equal(sockets[0].closeCode, 1000);
+
+    enter('room-2');
+    sockets[1].open();
+    game.exitGame();
+    await settle();
+    assert.deepEqual(sockets[1].sent, [exitMessage]);
+});
+
+test('with login a player whose game never opened leaves with an access token', async (t) => {
+    const { game, sockets } = await loadGameInRoom(t);
+    withLogin(t, { fresh: ['token-2', new Error('Sign in to play')] });
+    const left = game.leavePlayer({ roomId: ROOM_ID, playerId: PLAYER_ID, playerToken: 'token' });
+    sockets[1].open();
+    await settle();
+    assert.deepEqual(sockets[1].sent, [loginMessage('token-2'), exitMessage]);
+    sockets[1].receive('ExitGameResponse', { success: true });
+    await left;
+
+    const leftToo = game.leavePlayer({ roomId: ROOM_ID, playerId: PLAYER_ID, playerToken: 'token' });
+    sockets[2].open();
+    await leftToo;
+    assert.deepEqual(sockets[2].sent, []);
 });

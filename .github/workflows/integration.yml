@@ -66,6 +66,9 @@ jobs:
 
       - name: Start game server
         run: docker compose up --build -d game-server
+        env:
+          # The tests use the training step API, which a server with login does not have
+          LOGIN_DISABLED: "true"
 
       - name: Wait for game server to be healthy
         run: |

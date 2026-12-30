@@ -25,17 +25,16 @@ Central coordinator managing WebSocket connections and game state broadcasting.
 
 **Background goroutines** (started on `NewServer()`):
 - `runProcessGameUpdateQueue()` - Broadcasts game state to room connections
-- `runProcessSpectatorUpdateQueue()` - Broadcasts spectator list updates
 - `runPeriodicUpdates()` - Sends full state snapshot every 10 seconds
 - `runCleanupInactiveRooms()` - Once a minute, removes the rooms that are inactive, have no people in
   them, or have had no person connected for a minute, and then the [bot players](bot-api.md#bot-players) that never connected.
   - A room is inactive after 10 minutes without activity (`ROOM_INACTIVE_TIMEOUT`), and while a
-    person, player or spectator, is connected only after 4 hours (`ROOM_CONNECTED_INACTIVE_TIMEOUT`,
-    `isInactiveLocked()`): who only watches sends nothing, and a forgotten tab must not hold a room
+    person is connected only after 4 hours (`ROOM_CONNECTED_INACTIVE_TIMEOUT`,
+    `isInactiveLocked()`): who does nothing sends nothing, and a forgotten tab must not hold a room
     forever.
   - Activity is a message, a join, a connection, a disconnection or an action over HTTP of a person,
     a request of the game master, a reset of the room, or a training step. So a click or a movement
-    key starts the time over, also for a spectator.
+    key starts the time over.
   - The rooms of a [world](zones.md) go together, once none of them has a reason to stay. The cleanup first closes the world (`world.close()`, see [Closing a room](#closing-a-room)). It is
     saved before, and goes to sleep (see [Worlds](worlds.md#going-to-sleep)).
   - Training and stepped rooms are inactive after 10 minutes, with a person connected or not, and are
@@ -50,7 +49,6 @@ Central coordinator managing WebSocket connections and game state broadcasting.
 
 **Key fields:**
 - `gameStateUpdateQueue` (chan, buffer 100) - Queues game state broadcasts
-- `spectatorUpdateQueue` (chan, buffer 100) - Queues spectator list broadcasts
 - `connectionsByRoom` (map[string]map[string]*Connection) - Room → Connection tracking
 - `roomManager` (*RoomManager) - All active game rooms, all zones of a world among them, and the codes of all worlds
 - `worlds` (*worldSaver) - What waits to be saved, or nil without a database
@@ -103,7 +101,7 @@ that is saved has changed since. Nobody holds the `simLock` of two rooms, so the
 the start of it nobody comes into the world or goes to another zone, and if something that is saved has changed until the last one is closed, all open again. A join records its activity before it adds the player, so the cleanup
 notices it one way or the other.
 
-A **closed room** (`GameRoom.closed`) ignores ticks and inputs, joins, leaves, rejoins, role switches, renames
+A **closed room** (`GameRoom.closed`) ignores ticks and inputs, joins, leaves, rejoins, renames
 and resets until it is removed a moment later. A join that meets one waits for that (`world.gone`), and looks for the
 code again (`joinByCode()`): then the world wakes, or without one the code is of no room any more.
 
@@ -114,17 +112,16 @@ they differ only in case or in spaces around them (`username()` in
 [username.go](../../../backend/pkg/engine/server/username.go)). Any name is accepted, without a proof.
 Training rooms, stepped ones included, have no such rule.
 
-- **After a leave** or a switch to spectator, the world keeps what the [ruleset](ruleset.md) saved of the name. In the quest
+- **After a leave**, the world keeps what the [ruleset](ruleset.md) saved of the name. In the quest
   that is its [items and checkpoint](items.md#death-leaving-and-reset). Who joins with the name gets it, in the zone of the checkpoint. With a
   database it [lasts longer](worlds.md) than the rooms.
-- **While it has a connection**, playing or spectating, a name cannot join again: 409, "\<name> is playing in
+- **While it has a connection**, a name cannot join again: 409, "\<name> is playing in
   this game".
 - **Without one**, its player is still in the room for [60 s](#without-a-connection), in training and stepped rooms until it
   exits, and can rejoin with its token. Whoever joins with the name
   first takes its place (`world.join()`), whichever zone it is in: the old player leaves, its token is worth nothing any more, and the new
   one gets what the name had, and the role of [game master](game-master.md#game-master) if the old one had it in the same zone. A
-  full world does not refuse it, as nobody is added. The rooms of both get a full update and the
-  list of their spectators.
+  full world does not refuse it, as nobody is added. The rooms of both get a full update.
 - **Joined but never connected**, a player keeps its name for 10 s (`NAME_CONNECT_TIMEOUT`). A page connects
   right after its join, and of two joins at once the second must not take the player from the first.
 
@@ -135,11 +132,11 @@ rules.
 ## Without a connection
 
 Who closes the page sends no exit. It stays in the room, as its hero does, and can rejoin with its token. A
-player or spectator that has had no connection for 60 s (`LOST_PLAYER_TIMEOUT`), or has never connected in the
+player that has had no connection for 60 s (`LOST_PLAYER_TIMEOUT`), or has never connected in the
 60 s after its join, leaves: `removeLostPlayers()` in
 [lost_players.go](../../../backend/pkg/engine/server/lost_players.go) does what an exit does, so its
 [username](#usernames) keeps what it had, and its place is free. The server looks once a second. The room gets a
-full update and the list of its spectators.
+full update.
 
 - That it still has no connection and its removal are one hold of the world's `lock`, as is a rejoin. So either the
   rejoin comes first and the player stays, or it is refused with "Player not found in room".
@@ -147,26 +144,12 @@ full update and the list of its spectators.
   removed, since a client may drive them over HTTP alone.
 - A page that is refused joins its world again by itself (see [The way back](../frontend/react-app.md#the-way-back)).
 
-## Role switch
+## Spectators
 
-A person in a room changes between playing and spectating with `SetSpectator` (see [WebSocket
-Protocol](websocket.md#websocket-protocol)), as often as it likes, without leaving: it keeps its ID,
-token, connection, place among the world's 16 and the role of [game
-master](game-master.md#game-master). `setSpectator()` in
-[role_switch.go](../../../backend/pkg/engine/server/role_switch.go) does it in one hold of `simLock`.
-
-- **Spectator**: a person in a room without a player object (`ConnectedPlayer.IsSpectator`). It
-  joined as one, or switched.
-- **To spectator**: its player object goes as with a leave (`removePlayerObject()`), in the quest with its
-  items. Its stats go too.
-- **To player**: it gets a new player object as with a join (`Ruleset.NewPlayer()`), with no
-  statistics, but with what the world kept for its [username](#usernames). In the quest its hero is
-  dead and returns to life after the usual time, without a death counted, so that switching twice gets
-  nobody out of a fight. It is no join: a full room does not refuse it.
-- **Refused**, without an answer: a bot player, everybody in a training or stepped room, a person
-  that has the role already, and one that has left meanwhile.
-- A switch sends the room a full update and the list of its spectators. It sends no [SIEM
-  event](siem-and-limits.md#siem-events).
+A **spectator** is a connection to a training room without a hero (`ConnectedPlayer.IsSpectator`), which gets
+the whole map. It joined as one, with `isSpectator`, and stays one. A join as a spectator of any other room is
+refused, and does not wake a [world](worlds.md#waking) (see [HTTP API](http-api.md#http-api)). A spectator takes one of the 16 places,
+and never is a [game master](game-master.md#game-master).
 
 ## Event System
 

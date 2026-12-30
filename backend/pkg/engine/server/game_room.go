@@ -27,8 +27,11 @@ type ConnectedPlayer struct {
 	ID    string
 	Name  string
 	Token string
-	// IsSpectator is whether the person has no player object. Once the player is in a room it is
-	// written with both the room's simLock and its LockObject held, and read with either
+	// account is the subject of the account that joined, or "" on a server without login. It is written
+	// before others can find the player, and never changes
+	account string
+	// IsSpectator is whether the person has no player object and only watches, which clients can do in a
+	// training room alone. It is written before the player is in the room, and never changes
 	IsSpectator bool
 	// IsBot marks a bot player: one that joined with isBot. It is the client's own word, so it
 	// only takes rights away. A bot player does not keep its room alive, and leaves it with
@@ -111,11 +114,9 @@ type GameRoom struct {
 	updateSeq int64
 	// LockObject guards the room's players, training state and game master
 	LockObject sync.Mutex
-	// gameMasterID is the ID of the player or spectator who may manage the room's bots, or ""
+	// gameMasterID is the ID of the player who may manage the room's bots, or ""
 	// if there is none (see game_master.go). It is guarded by LockObject
 	gameMasterID string
-	// spectatorsSeq is the number of the room's last list of spectators. It is guarded by LockObject
-	spectatorsSeq int64
 	// Event manager for this room
 	EventManager *GameEventManager
 	// Object manager for this room
@@ -535,7 +536,7 @@ func (r *GameRoom) removeReplaced(player *ConnectedPlayer) {
 
 // removeReplacedLocked is removeReplaced for a caller that holds both locks and sees to the game master.
 func (r *GameRoom) removeReplacedLocked(player *ConnectedPlayer) {
-	r.removePlayerObject(player.ID, false)
+	r.removePlayerObject(player.ID)
 	delete(r.Players, player.ID)
 	r.siem.playerLeft(r, player.ID)
 }
@@ -553,10 +554,10 @@ var (
 	errInvalidPlayerToken = errors.New("Invalid player token")     //nolint:staticcheck // ST1005: sent to the client
 )
 
-// claimConnection records that a player has an open connection, if it is in the room and token is its. Under the
-// lock of the world, world.connect refuses one whose place somebody has taken, and nobody takes the place of one that
-// has connected (see world.admit).
-func (r *GameRoom) claimConnection(playerID, token string) (*ConnectedPlayer, error) {
+// claimConnection records that a player has an open connection, if it is in the room and token and account prove
+// that it is its. Under the lock of the world, world.connect refuses one whose place somebody has taken, and nobody
+// takes the place of one that has connected (see world.admit).
+func (r *GameRoom) claimConnection(playerID, token, account string) (*ConnectedPlayer, error) {
 	r.LockObject.Lock()
 	defer r.LockObject.Unlock()
 
@@ -564,13 +565,19 @@ func (r *GameRoom) claimConnection(playerID, token string) (*ConnectedPlayer, er
 	if !exists || r.closed {
 		return nil, errPlayerNotFound
 	}
-	if player.Token != token {
+	if !player.isProvenBy(token, account) {
 		return nil, errInvalidPlayerToken
 	}
 	if !r.world.connect(player) {
 		return nil, errPlayerNotFound
 	}
 	return player, nil
+}
+
+// isProvenBy reports whether a request with a player token, sent by an account, is the player's. The account is
+// "" on a server without login.
+func (p *ConnectedPlayer) isProvenBy(token, account string) bool {
+	return p.Token == token && p.account == account
 }
 
 // isSpectator reports whether playerID is a spectator of the room.
@@ -607,7 +614,7 @@ func (r *GameRoom) RemovePlayer(playerID string) bool {
 	if _, exists := r.Players[playerID]; !exists || r.closed || !r.world.forget(playerID) {
 		return false
 	}
-	r.removePlayerObject(playerID, false)
+	r.removePlayerObject(playerID)
 	r.saveChangesLocked()
 	delete(r.Players, playerID)
 	r.siem.playerLeft(r, playerID)
@@ -615,13 +622,13 @@ func (r *GameRoom) RemovePlayer(playerID string) bool {
 	return true
 }
 
-// removePlayerObject takes the object of playerID, if it has one, out of the game: because the
-// player leaves the room, or because it spectates from now on. The caller must hold simLock.
-func (r *GameRoom) removePlayerObject(playerID string, spectates bool) {
+// removePlayerObject takes the object of playerID, if it has one, out of the game, as the
+// player leaves the room. The caller must hold simLock.
+func (r *GameRoom) removePlayerObject(playerID string) {
 	delete(r.seen, playerID)
 	if _, exists := r.ObjectManager.GetObject(playerID); exists {
 		r.RemoveObject(playerID)
-		r.rules.PlayerLeft(playerID, spectates)
+		r.rules.PlayerLeft(playerID)
 	}
 }
 
@@ -644,12 +651,12 @@ func (r *GameRoom) getTimedObjectStates() (map[string]map[string]interface{}, in
 
 // playerByToken returns the player or spectator of this room that a token belongs to, or nil
 // if there is none (thread-safe).
-func (r *GameRoom) playerByToken(token string) *ConnectedPlayer {
+func (r *GameRoom) playerByToken(token, account string) *ConnectedPlayer {
 	r.LockObject.Lock()
 	defer r.LockObject.Unlock()
 
 	for _, player := range r.Players {
-		if player.Token == token {
+		if player.isProvenBy(token, account) {
 			return player
 		}
 	}
@@ -669,9 +676,9 @@ func (r *GameRoom) hasBot(name string) bool {
 	return false
 }
 
-// IsPlayerTokenValid checks if the given token belongs to a player in this room (thread-safe)
-func (r *GameRoom) IsPlayerTokenValid(token string) bool {
-	return r.playerByToken(token) != nil
+// IsPlayerTokenValid reports whether playerByToken finds a player.
+func (r *GameRoom) IsPlayerTokenValid(token, account string) bool {
+	return r.playerByToken(token, account) != nil
 }
 
 // Handle processes a batch of events and returns the game objects whose state has changed.
@@ -883,23 +890,6 @@ func joinWorldWithPassword(w *world, password string, player *ConnectedPlayer, z
 		return nil, fmt.Errorf("failed to add player to room: %w", err)
 	}
 	return joined, nil
-}
-
-// nextSpectatorList returns the names of the room's spectators and the number of this list, which
-// grows with each one of the room, from 1. Both are taken in one hold, so of two lists the one
-// with the higher number is newer.
-func (r *GameRoom) nextSpectatorList() ([]string, int64) {
-	r.LockObject.Lock()
-	defer r.LockObject.Unlock()
-
-	r.spectatorsSeq++
-	spectators := make([]string, 0)
-	for _, player := range r.Players {
-		if player.IsSpectator {
-			spectators = append(spectators, player.Name)
-		}
-	}
-	return spectators, r.spectatorsSeq
 }
 
 // StartTickLoop starts the per-room tick goroutine.

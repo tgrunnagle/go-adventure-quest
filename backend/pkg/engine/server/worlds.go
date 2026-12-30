@@ -42,6 +42,9 @@ type worldDocument struct {
 }
 
 var (
+	// errOnlyTrainingWatched is the refusal of a join as a spectator to a room that is no training room, awake or
+	// asleep. Clients get its text
+	errOnlyTrainingWatched = errors.New("Only a training room can be watched") //nolint:staticcheck // ST1005: sent to the client
 	// errRoomNotFound is the refusal of a join with the code of no room and no world
 	errRoomNotFound = errors.New("room not found")
 	// errDatabaseUnavailable is the refusal of what needs the database while it cannot be used
@@ -214,8 +217,9 @@ func (s *Server) tick(room *GameRoom, event *game_objects.GameEvent) {
 }
 
 // joinByCode adds a player to the world with a code, for a client, wakes it if it is asleep, and returns the room
-// that the player is in. It is the first one of the world with an error, or nil if there is none. Its errors are
-// errRoomNotFound, those of joinWithPassword and those of wakeWorld.
+// that the player is in. It is the first one of the world with an error, or nil if there is none. A spectator with
+// the right password is refused unless it is a training room, before anything changes. Its errors are
+// errRoomNotFound, errOnlyTrainingWatched, those of joinWithPassword and those of wakeWorld.
 func (s *Server) joinByCode(code, password string, client netip.Prefix, player *ConnectedPlayer) (*GameRoom, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), DATABASE_TIMEOUT)
 	defer cancel()
@@ -223,11 +227,14 @@ func (s *Server) joinByCode(code, password string, client netip.Prefix, player *
 		room, exists := s.roomManager.GetGameRoomByCode(code)
 		if !exists {
 			var err error
-			if room, err = s.wakeWorld(ctx, code, password, client); err != nil {
+			if room, err = s.wakeWorld(ctx, code, password, client, player.IsSpectator); err != nil {
 				return nil, err
 			}
 		}
 		if room.isPassword(password) {
+			if player.IsSpectator && !room.IsTrainingMode() {
+				return room, errOnlyTrainingWatched
+			}
 			// Before the join, so that the cleanup either sees that somebody comes or closes the room first
 			s.serverLock.Lock()
 			s.recordActivityLocked(room.ID, player.IsBot)
@@ -253,10 +260,11 @@ func (s *Server) joinByCode(code, password string, client netip.Prefix, player *
 }
 
 // wakeWorld returns the room of the world with a code, and makes it if the world is asleep and the password
-// is right. However many join at once, one of them makes the room and the others wait for it. The room counts
-// for the client that made it. Its errors are errRoomNotFound, errWrongRoomPassword, errDatabaseUnavailable,
-// errServerStopping, a cannotOpenError, errTooManyRooms and errTooManyOpenRooms.
-func (s *Server) wakeWorld(ctx context.Context, code, password string, client netip.Prefix) (*GameRoom, error) {
+// is right, but not for a spectator. However many join at once, one of them makes the room and the others wait
+// for it. The room counts for the client that made it. Its errors are errRoomNotFound, errWrongRoomPassword,
+// errOnlyTrainingWatched, errDatabaseUnavailable, errServerStopping, a cannotOpenError, errTooManyRooms and
+// errTooManyOpenRooms.
+func (s *Server) wakeWorld(ctx context.Context, code, password string, client netip.Prefix, isSpectator bool) (*GameRoom, error) {
 	code = strings.ToUpper(code)
 	if s.worlds == nil || !s.roomManager.hasWorldCode(code) {
 		return nil, errRoomNotFound
@@ -264,6 +272,9 @@ func (s *Server) wakeWorld(ctx context.Context, code, password string, client ne
 	// Checked before a place is kept, which would refuse others theirs
 	if _, _, err := s.loadWorld(ctx, code, password); err != nil {
 		return nil, err
+	}
+	if isSpectator {
+		return nil, errOnlyTrainingWatched
 	}
 
 	waking, isMine, err := s.roomManager.startWaking(code, client, s.maxRooms())

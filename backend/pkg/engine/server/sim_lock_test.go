@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -222,39 +221,6 @@ func TestSendGameUpdate_StalledConnection_RoomGoesOn(t *testing.T) {
 					}
 				}
 			}
-		}
-	}
-}
-
-func TestSendSpectatorUpdate_StalledConnection_ReachesOthers(t *testing.T) {
-	t.Parallel()
-	s, url, room := roomWithStalledConnection(t)
-	neighbour, err := AddPlayerToGame(room, "neighbour", room.Password, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	client := connectPlayer(t, url, room, neighbour)
-	// Its name tells the lists below from those of the rejoins
-	if _, err := AddPlayerToGame(room, "spectator", room.Password, true); err != nil {
-		t.Fatal(err)
-	}
-
-	// Several lists, since a single one may go to the neighbour before the stalled
-	// connection.
-	const lists = 30
-	for range lists {
-		s.spectatorUpdateQueue <- SpectatorUpdateQueueItem{RoomID: room.ID}
-	}
-	if err := client.ws.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
-		t.Fatal(err)
-	}
-	for received := 0; received < lists; {
-		var msg types.Message
-		if err := client.ws.ReadJSON(&msg); err != nil {
-			t.Fatalf("%d of %d spectator lists received: %v", received, lists, err)
-		}
-		if msg.Type == "Spectators" && strings.Contains(string(msg.Payload), "spectator\"") {
-			received++
 		}
 	}
 }

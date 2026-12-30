@@ -128,15 +128,16 @@ func (w *world) isMember(playerID string) bool {
 	return w.members[playerID] != nil
 }
 
-// authenticate returns the error of claimConnection for a player and a token, wherever in the world the player is.
-func (w *world) authenticate(playerID, token string) error {
+// authenticate returns the error of claimConnection for a player, a token and the account that sent it, wherever in
+// the world the player is.
+func (w *world) authenticate(playerID, token, account string) error {
 	w.lock.Lock()
 	defer w.lock.Unlock()
 	m := w.members[playerID]
 	if m == nil {
 		return errPlayerNotFound
 	}
-	if m.player.Token != token {
+	if !m.player.isProvenBy(token, account) {
 		return errInvalidPlayerToken
 	}
 	return nil
@@ -227,21 +228,11 @@ func (w *world) memberOfNameLocked(name string) *member {
 	return nil
 }
 
-// chooseZone returns the room that a player which joins comes into: the zone of its checkpoint, or for a spectator
-// the first one in which somebody plays, and otherwise the first zone.
+// chooseZone returns the room that a player which joins comes into: the zone of its checkpoint, and otherwise the
+// first zone.
 func (w *world) chooseZone(player *ConnectedPlayer) *GameRoom {
 	w.lock.Lock()
 	defer w.lock.Unlock()
-	if player.IsSpectator {
-		for _, zone := range w.zones {
-			for _, m := range w.members {
-				if m.zone == zone && !m.player.IsSpectator {
-					return zone
-				}
-			}
-		}
-		return w.first()
-	}
 	if game, canSave := w.game.(engine.SavedGame); canSave {
 		if zone := w.zoneOn(game.HeroZone(w.state.Heroes[username(player.Name)])); zone != nil {
 			return zone

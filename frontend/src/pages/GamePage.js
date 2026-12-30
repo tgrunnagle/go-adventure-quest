@@ -58,7 +58,7 @@ const GamePage = () => {
   // The room's settings from the newest full update, or null without any, as in a training room
   const [settings, setSettings] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const { wayBack, goBack } = useWayBack();
+  const { wayBack, goBack, endLogin } = useWayBack();
   const containerRef = useRef(null);
   useReservedHeight(containerRef);
 
@@ -70,7 +70,7 @@ const GamePage = () => {
   const queryRoomCode = queryParams.get('roomCode');
   // The way back gives the page another player, and what is known of the one before does not count for it
   const zone = lastZone?.playerId === queryPlayerId ? lastZone : null;
-  // The last role that the page knows of, which counts only until the server says what it is now
+  // In the address of a page that watches a training room. It counts only until the server says who has a hero
   const queryIsSpectator = queryParams.get('isSpectator') === 'true';
   const isSpectator = spectates ?? queryIsSpectator;
   const queryCanvasSizeX = parseInt(queryParams.get('canvasSizeX'), 10);
@@ -88,17 +88,15 @@ const GamePage = () => {
     }
   }, [queryRoomId, queryPlayerId, queryPlayerToken, queryCanvasSizeX, queryCanvasSizeY, navigate]);
   
-  // The address keeps the role and the room, so that a reloaded page can go back into the world with them. Only the
-  // page does this, as the player may go into another zone while the browser's Back button has brought up the lobby
-  const role = String(isSpectator);
+  // The address keeps the room, so that a reloaded page can go back into the world with it. Only the page does this,
+  // as the player may go into another zone while the browser's Back button has brought up the lobby
   const roomId = zone?.roomId ?? queryRoomId;
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-    if (!roomId || (params.get('isSpectator') === role && params.get('roomId') === roomId)) return;
-    params.set('isSpectator', role);
+    if (!roomId || params.get('roomId') === roomId) return;
     params.set('roomId', roomId);
     navigate(`${location.pathname}?${params}`, { replace: true });
-  }, [role, roomId, location, navigate]);
+  }, [roomId, location, navigate]);
 
   // Also while the page is in the lobby after the browser's Back button, where the game stays open
   const handleSettings = useCallback((settings) => {
@@ -106,7 +104,7 @@ const GamePage = () => {
     if (queryRoomCode && settings?.roomName) renameWorld(queryRoomCode, settings.roomName);
   }, [queryRoomCode]);
 
-  const handleGone = (reason) => goBack(reason, { code: queryRoomCode, playerId: queryPlayerId, isSpectator });
+  const handleGone = (reason) => goBack(reason, { code: queryRoomCode, playerId: queryPlayerId });
 
   // Handle exit game
   const handleExitGame = useCallback(() => {
@@ -127,8 +125,6 @@ const GamePage = () => {
     return null; // Don't render anything if redirecting
   }
 
-  // A training room has no settings, and in it nobody switches between playing and spectating
-  const canSwitchRole = Boolean(settings);
   // The game master may rename the room, and the newest full update has the name it has now. A
   // training room has no settings, so the name of the rejoin stays
   const shownRoomName = settings?.roomName || roomName;
@@ -166,6 +162,7 @@ const GamePage = () => {
                 settings={settings}
                 isGameMaster={Boolean(gameMaster?.isYou)}
                 onClose={() => setSettingsOpen(false)}
+                onLoginEnded={endLogin}
               />
             )}
           </div>
@@ -174,6 +171,7 @@ const GamePage = () => {
           roomId={queryRoomId}
           playerToken={queryPlayerToken}
           isGameMaster={Boolean(gameMaster?.isYou)}
+          onLoginEnded={endLogin}
         />
       </div>
       
@@ -181,8 +179,6 @@ const GamePage = () => {
         roomId={queryRoomId}
         playerId={queryPlayerId}
         playerToken={queryPlayerToken}
-        isSpectator={isSpectator}
-        canSwitchRole={canSwitchRole}
         canvasSizeX={queryCanvasSizeX}
         canvasSizeY={queryCanvasSizeY}
         setPlayerName={setPlayerName}
@@ -194,6 +190,7 @@ const GamePage = () => {
         setIsSpectator={setSpectates}
         setSettings={handleSettings}
         onGone={handleGone}
+        onLoginEnded={endLogin}
         wayBack={wayBack}
         onExitGame={handleExitGame}
       />
@@ -211,7 +208,6 @@ const GamePage = () => {
         {isSpectator && (
           <div className="spectator-instructions">
             <p>You are spectating</p>
-            {canSwitchRole && <p>Click <strong>Play</strong> to join the game as a player</p>}
             <p>Press <strong>M</strong> to mute or unmute the sound</p>
             {queryTrainingMode && (
               <div className="training-mode-info">

@@ -290,10 +290,10 @@ func (r *testRoom) leave(id string) {
 		r.save()
 	}
 	r.objects = slices.DeleteFunc(r.objects, func(object game_objects.GameObject) bool { return object.GetID() == id })
-	r.rules.PlayerLeft(id, false)
+	r.rules.PlayerLeft(id)
 }
 
-// rejoin brings back a player that spectated.
+// rejoin brings back a player that left.
 func (r *testRoom) rejoin(id string) *Actor {
-	return r.enter(engine.Join{PlayerID: id, Name: id, Username: id, FromSpectator: true})
+	return r.enter(engine.Join{PlayerID: id, Name: id, Username: id})
 }

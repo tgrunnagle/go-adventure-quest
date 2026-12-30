@@ -234,11 +234,16 @@ func TestSIEMEvents_RoomAndPlayers(t *testing.T) {
 		t.Run("join, rejoin and exit as "+role, func(t *testing.T) {
 			t.Parallel()
 			st := newSIEMTest(t)
-			created, room := st.create(freePlayRequest)
+			// Only a training room can be watched
+			req, mode := freePlayRequest, "free_play"
+			if spectator {
+				req.TrainingMode, mode = true, "training"
+			}
+			created, room := st.create(req)
 
 			joined := joinRoom(t, st.server, created, "second", spectator)
 			st.assertEvents(t, siemEvent{"adventure_quest.player.joined", map[string]any{
-				"room.id": room.ID, "room.mode": "free_play", "player.id": joined.PlayerID, "role": role,
+				"room.id": room.ID, "room.mode": mode, "player.id": joined.PlayerID, "role": role,
 			}})
 
 			client := st.connect(room, joined.PlayerID, joined.PlayerToken)
@@ -247,7 +252,7 @@ func TestSIEMEvents_RoomAndPlayers(t *testing.T) {
 
 			client.exit()
 			st.assertEvents(t, siemEvent{"adventure_quest.player.left", map[string]any{
-				"room.id": room.ID, "room.mode": "free_play", "player.id": joined.PlayerID,
+				"room.id": room.ID, "room.mode": mode, "player.id": joined.PlayerID,
 			}})
 
 			// Another connection of the player can remove it again

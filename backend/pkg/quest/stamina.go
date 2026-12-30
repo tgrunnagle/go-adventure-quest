@@ -57,10 +57,14 @@ func (a *Actor) spend(cost float64) bool {
 	if a.kind.Stamina == (Stamina{}) {
 		return true
 	}
-	left := a.stamina()
-	if left <= 0 {
+	if a.stamina() <= 0 {
 		return false
 	}
-	a.staminaLeft, a.staminaBackFrom = max(0, left-cost), a.clock.Now().Add(a.kind.Stamina.Pause)
+	a.pay(cost)
 	return true
+}
+
+// pay takes stamina from the actor, or all that there is if that is less, and starts the pause.
+func (a *Actor) pay(cost float64) {
+	a.staminaLeft, a.staminaBackFrom = max(0, a.stamina()-cost), a.clock.Now().Add(a.kind.Stamina.Pause)
 }

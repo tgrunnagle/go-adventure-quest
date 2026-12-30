@@ -6,16 +6,18 @@ import { Constants } from './Constants.js';
 import { createDefenceAnimation } from './DefenceEffects.js';
 import { createBurstAnimation, Impact, isReducedMotion } from './KillEffects.js';
 import { KillFeed } from './KillFeed.js';
+import { Solids } from './Movement.js';
+import { Prediction } from './Prediction.js';
 import { OWN_ONLY_SOUNDS, SoundPlayer } from './Sounds.js';
 import { itemInReach } from './Inventory.js';
 import { ART_SCALE, FRAMES, sprites } from './Sprites.js';
+import { weaponOf } from './Weapons.js';
 
 export class GameStateManager {
     // renderers has the class of each type of object, by its objectType
     constructor(renderers = RENDERERS) {
         this.renderers = renderers;
         this.gameObjects = {};
-        this.spectators = [];
         this.trainingInfo = null;
         this.roomState = null;
         this.currentPlayerObjectId = null;
@@ -34,7 +36,6 @@ export class GameStateManager {
         this.getAimState = this.getAimState.bind(this);
         this.getCurrentPlayerClientState = this.getCurrentPlayerClientState.bind(this);
         this.reset = this.reset.bind(this);
-        this.drawSpectators = this.drawSpectators.bind(this);
         this.drawTrainingInfo = this.drawTrainingInfo.bind(this);
         this.animationManager = new AnimationsManager();
         this.blockLayer = new BlockLayer();
@@ -52,6 +53,9 @@ export class GameStateManager {
         this.worldSizeX = 0;
         this.worldSizeY = 0;
         this.camera = new Camera();
+        // The blocks as walls for the prediction, or null until it needs them (see slide())
+        this.solids = null;
+        this.prediction = this.newPrediction();
 
         this.startUpdateOrder();
     }
@@ -73,13 +77,14 @@ export class GameStateManager {
     // Drops what belongs to the zone that the player has left. The player goes on aiming
     leaveZone() {
         this.gameObjects = {};
-        this.spectators = [];
         this.trainingInfo = null;
         this.roomState = null;
         this.blockLayer.reset();
         this.animationManager.reset();
         this.impact.reset();
         this.heldPauseStartMs = null;
+        this.solids = null;
+        this.prediction.leave();
     }
 
     reset() {
@@ -92,7 +97,20 @@ export class GameStateManager {
         this.setWorldSize(this.canvasSizeX, this.canvasSizeY);
         this.killFeed.reset();
         sprites.reset();
+        this.prediction = this.newPrediction();
         this.startUpdateOrder();
+    }
+
+    // That of the hero of this page's player
+    newPrediction() {
+        return new Prediction((...way) => this.slide(...way), weapon => weaponOf(weapon).attackSet);
+    }
+
+    // Where a round body ends that moves among the blocks, as [x, y]
+    slide(x, y, radius, moveX, moveY) {
+        this.solids ??= new Solids(Object.values(this.gameObjects)
+            .filter(({ isBlock, serverState }) => isBlock && serverState.pts?.length > 2).map(({ serverState }) => serverState.pts));
+        return this.solids.slide(x, y, radius, moveX, moveY);
     }
 
     // Forgets which updates were applied, so that the next one applies whatever its seq.
@@ -106,8 +124,6 @@ export class GameStateManager {
         this.objectSeqs = new Map();
         // seq of the update that trainingInfo came from
         this.trainingInfoSeq = 0;
-        // seq of the list that spectators came from. These lists have an order of their own
-        this.spectatorsSeq = 0;
         // The room's settings from the newest full update, null without any, as in a training
         // room. The next room may have others
         this.settings = null;
@@ -199,6 +215,7 @@ export class GameStateManager {
                     this.gameObjects[objectId].setClientState(true, 'isCurrentPlayer');
                 }
             }, this);
+            this.updatePrediction(payload);
         } else {
             // For full updates with no game objects, reset all objects
             if (payload.fullUpdate) {
@@ -257,6 +274,20 @@ export class GameStateManager {
 
     }
 
+    // Tells the prediction of a new state of the player's hero, once the blocks of the same update are there
+    updatePrediction({ objectStates, fullUpdate, simTimeMs, seq }) {
+        if (fullUpdate || Object.keys(objectStates).some(id => !objectStates[id] || this.gameObjects[id]?.isBlock)) this.solids = null;
+        const id = this.currentPlayerObjectId;
+        const hero = this.gameObjects[id];
+        if (!hero) {
+            // The first update after a rejoin that does not name the hero says nothing about it
+            if (fullUpdate || this.prediction.state) this.prediction.leave();
+            return;
+        }
+        hero.prediction = this.prediction;
+        if (objectStates[id] && !this.isOutdated(id, seq)) this.prediction.setState(hero.serverState, simTimeMs, performance.now());
+    }
+
     // A blow that hit an actor
     handleActorHit({ objectID: victimId, attackerID: attackerId }) {
         this.gameObjects[victimId]?.flash?.(performance.now());
@@ -306,17 +337,9 @@ export class GameStateManager {
         return objectId != null && objectId === this.currentPlayerObjectId;
     }
 
-    handleSpectatorsUpdate(payload) {
-        // One older than the list shown may be out of date
-        if (!payload.spectators || payload.seq < this.spectatorsSeq) return;
-        this.spectators = payload.spectators;
-        this.spectatorsSeq = payload.seq ?? this.spectatorsSeq;
-    }
-
     render(canvasCtx, timestamp) {
         this.updateCamera(timestamp);
         this.renderWorld(canvasCtx, timestamp);
-        this.drawSpectators(canvasCtx);
         this.gameObjects[this.currentPlayerObjectId]?.drawHud(canvasCtx, this.canvasSizeX, this.canvasSizeY, timestamp);
         const trainingInfoBottom = this.drawTrainingInfo(canvasCtx);
         this.killFeed.render(canvasCtx, timestamp, this.canvasSizeX - Constants.OVERLAY_MARGIN_PX,
@@ -385,22 +408,6 @@ export class GameStateManager {
         itemInReach(this.gameObjects, viewer)?.drawPrompt(canvasCtx, this.aimAngle == null ? 'E' : 'Y');
         this.animationManager.render(canvasCtx, timestamp);
         canvasCtx.restore();
-    }
-
-    drawSpectators(canvasCtx) {
-        if (!this.spectators || this.spectators.length === 0) return;
-        canvasCtx.fillStyle = Constants.SPECTATOR_TEXT_COLOR;
-        canvasCtx.font = Constants.SPECTATOR_TEXT_FONT;
-        canvasCtx.textBaseline = 'top';
-        canvasCtx.textAlign = 'left';
-        canvasCtx.fillText('Spectators:', Constants.SPECTATOR_TEXT_OFFSET_X, Constants.SPECTATOR_TEXT_OFFSET_Y);
-        this.spectators.forEach((spectator, index) => {
-            canvasCtx.fillText(
-                spectator,
-                Constants.SPECTATOR_TEXT_OFFSET_X,
-                Constants.SPECTATOR_TEXT_OFFSET_Y + ((index + 1) * Constants.SPECTATOR_TEXT_LINE_HEIGHT)
-            );
-        });
     }
 
     // Draws the training box, if there is one, and returns where it ends

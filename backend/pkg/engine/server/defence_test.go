@@ -18,7 +18,7 @@ func TestDefence_RefusedForEnemies(t *testing.T) {
 	t.Parallel()
 	guard := map[string]any{"type": "guard", "isDown": true}
 
-	t.Run("dead hero and spectator", func(t *testing.T) {
+	t.Run("dead hero", func(t *testing.T) {
 		t.Parallel()
 		it := newItemTest(t)
 		hero := func() map[string]interface{} { return it.state(it.player.ID) }
@@ -57,21 +57,25 @@ func TestDefence_RefusedForEnemies(t *testing.T) {
 		if act := hero()[quest.StateAct]; act != "" {
 			t.Errorf("a hero whose button was pressed while it was dead is in %q", act)
 		}
+	})
 
-		it.client.send("SetSpectator", map[string]any{"isSpectator": true})
-		waitUntil(t, "the player spectates", func() bool { return it.room.GetAllGameObjectStates()[it.player.ID] == nil })
-		states := it.room.GetAllGameObjectStates()
-		it.client.send("Action", guard)
-		it.client.rejoin(it.room, it.player)
-		press(true)
-		if got := it.room.GetAllGameObjectStates(); !reflect.DeepEqual(got, states) {
+	t.Run("spectator of a training room", func(t *testing.T) {
+		t.Parallel()
+		st := newSIEMTest(t)
+		req := freePlayRequest
+		req.TrainingMode = true
+		created, room := st.create(req)
+		room.StopTickLoop()
+		joined := joinRoom(t, st.server, created, "watcher", true)
+		watcher := &ConnectedPlayer{ID: joined.PlayerID, Token: joined.PlayerToken}
+		client := st.connect(room, watcher.ID, watcher.Token)
+		before := room.GetAllGameObjectStates()
+		client.send("Action", guard)
+		client.rejoin(room, watcher) // Answered after what was sent before it
+		doJSON(t, st.server.HandleBotAction, http.MethodPost, "/api/rooms/"+room.ID+"/players/"+watcher.ID+"/action",
+			types.BotActionRequest{Actions: []types.Action{{Type: "guard", IsDown: true}}}, map[string]string{"X-Player-Token": watcher.Token})
+		if got := room.GetAllGameObjectStates(); !reflect.DeepEqual(got, before) {
 			t.Error("a guard of a spectator changes the game")
-		}
-		it.client.send("SetSpectator", map[string]any{"isSpectator": false})
-		waitUntil(t, "the player plays", func() bool { return it.room.GetAllGameObjectStates()[it.player.ID] != nil })
-		it.advance()
-		if act := hero()[quest.StateAct]; act != "" {
-			t.Errorf("a hero whose button was pressed while it spectated is in %q", act)
 		}
 	})
 

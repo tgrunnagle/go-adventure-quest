@@ -79,9 +79,16 @@ var errNoSuchAction = errors.New("Invalid action. Must be a key (W, A, S, D or S
 
 // ParseAction returns the input event of an action: W, A, S and D move, a direction turns the hero,
 // SPACE attacks where it looks and a left click attacks where it points. pickup, equip and drop are for
-// items. dodge rolls in a direction and guard holds the guard up, which only a hero can.
+// items. dodge rolls in a direction and guard holds the guard up, which only a hero can. The seen time of an
+// action means nothing in a training room, which every stepped room is.
 func (r *rules) ParseAction(actorID string, action types.Action) (*game_objects.GameEvent, error) {
 	data := map[string]interface{}{dataPlayerID: actorID}
+	if action.SeenMs != nil && !r.isTraining {
+		data[dataSeenMs] = *action.SeenMs
+	}
+	if action.N > 0 {
+		data[dataNumber] = action.N
+	}
 	switch action.Type {
 	case "key":
 		key := strings.ToUpper(action.Key)
@@ -144,6 +151,9 @@ func isPlace(v float64) bool {
 func (r *rules) ReleaseInput(playerID string) *game_objects.GameEvent {
 	return r.event(EventInputReleased, map[string]interface{}{dataPlayerID: playerID})
 }
+
+// Moves returns the heroMoves.
+func (r *rules) Moves() any { return heroMoves }
 
 func (r *rules) event(eventType game_objects.EventType, data map[string]interface{}) *game_objects.GameEvent {
 	return game_objects.NewGameEvent(r.room.RoomID(), eventType, data, 1, nil)

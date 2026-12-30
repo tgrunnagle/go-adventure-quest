@@ -190,6 +190,45 @@ func TestPassage_KeepsWhatAHeroHas(t *testing.T) {
 	}
 }
 
+// The blows on a hero wait as long after a passage as before it, as its player is as far from the server. One that
+// has touched it before the passage does not follow it.
+func TestPassage_KeepsTheHold(t *testing.T) {
+	t.Parallel()
+	const delay = 150 * time.Millisecond
+	room := passageRoom(t)
+	hero := room.join("ann")
+	room.put(hero, 110, 210)
+	seenMs := float64(room.clock.Now().Add(-delay).UnixMilli())
+	room.actSeen(hero, types.Action{Type: "direction", Direction: 1}, seenMs)
+	foe := room.join("foe")
+	room.rules.touch(hero, &contact{by: foe, attack: foe.attack()})
+	if len(hero.unsettled) != 1 || hero.hold() != delay+holdSpare {
+		t.Fatalf("%d blows wait, for %v", len(hero.unsettled), hero.hold())
+	}
+	got := room.departures()
+	if len(got) != 1 {
+		t.Fatalf("the departures %+v", got)
+	}
+	room.leave("ann")
+
+	next := passageRoom(t)
+	next.clock.Advance(time.Hour)
+	came := next.enter(engine.Join{PlayerID: "ann", Name: "ann", Username: "ann", Arrival: &engine.Arrival{Passage: "west", Luggage: got[0].Luggage}})
+	if came.hold() != delay+holdSpare {
+		t.Errorf("a blow waits %v after the passage, want %v", came.hold(), delay+holdSpare)
+	}
+	if next.run(time.Second); came.health != Hero.MaxHealth {
+		t.Errorf("the hero has %d health, want no blow from before the passage", came.health)
+	}
+	for range delaysKept {
+		next.run(delaysFor / delaysKept)
+		next.actSeen(came, types.Action{Type: "direction", Direction: 1}, float64(next.clock.Now().UnixMilli()))
+	}
+	if next.run(tick); came.hold() != holdSpare {
+		t.Errorf("a blow waits %v after new inputs, want %v", came.hold(), holdSpare)
+	}
+}
+
 // The dead come back at their checkpoint, in whatever zone that is, and at the start of the first zone before they
 // have one. They go there when they are due, and their death counts once.
 func TestPassage_TheDeadGoToTheirCheckpoint(t *testing.T) {

@@ -33,9 +33,12 @@ func (p *Passage) GetBoundingShape() geo.Shape {
 // luggage is what a hero has with it on its way into another zone, besides what is saved of it. Each room has a
 // clock of its own, so it has no times, only how long before or after the departure they were.
 type luggage struct {
-	// isDead is whether the hero comes to life where it arrives, and so has nothing below but its stats
-	isDead          bool
-	stats           actorStats
+	// isDead is whether the hero comes to life where it arrives, and so has nothing below but its stats and delays
+	isDead bool
+	stats  actorStats
+	// inputs and delays are what the hold goes by (see hold.go): the player is as far from the server as before
+	inputs          int
+	delays          []packedDelay
 	health          int
 	stamina         float64
 	staminaBackIn   time.Duration
@@ -45,10 +48,20 @@ type luggage struct {
 	dir, aim        float64
 }
 
+// packedDelay is an inputDelay with how long ago its input came.
+type packedDelay struct {
+	inputDelay
+	ago time.Duration
+}
+
 func (a *Actor) pack() luggage {
 	now := a.clock.Now()
+	delays := make([]packedDelay, 0, len(a.delays))
+	for _, d := range a.delays {
+		delays = append(delays, packedDelay{d, now.Sub(d.at)})
+	}
 	return luggage{
-		isDead: a.dead, stats: a.stats, health: a.health,
+		isDead: a.dead, stats: a.stats, inputs: a.inputs, delays: delays, health: a.health,
 		stamina: a.stamina(), staminaBackIn: max(0, a.staminaBackFrom.Sub(now)),
 		guardBroken: a.guardBroken, hasPressedGuard: !a.guardPressedAt.IsZero(), guardPressedAgo: now.Sub(a.guardPressedAt),
 		dir: a.dir, aim: a.aim,
@@ -57,11 +70,15 @@ func (a *Actor) pack() luggage {
 
 // unpack gives a hero that has just come to life what it had when it left the other zone.
 func (a *Actor) unpack(had luggage) {
-	a.stats = had.stats
+	now := a.clock.Now()
+	a.stats, a.inputs = had.stats, had.inputs
+	for _, d := range had.delays {
+		d.at = now.Add(-d.ago)
+		a.delays = append(a.delays, d.inputDelay)
+	}
 	if had.isDead {
 		return
 	}
-	now := a.clock.Now()
 	a.health = had.health
 	a.staminaLeft, a.staminaBackFrom = had.stamina, now.Add(had.staminaBackIn)
 	a.guardBroken = had.guardBroken

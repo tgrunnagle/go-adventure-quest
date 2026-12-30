@@ -210,7 +210,11 @@ func TestZones_ThereAndBack(t *testing.T) {
 		Success: true, RoomID: field.ID, RoomName: "zones", RoomCode: created.RoomCode, RoomPassword: created.RoomPassword,
 		PlayerName: "Ann", PlayerID: created.PlayerID, MapTheme: "field", Game: "quest", MapSizeX: 600, MapSizeY: 200, Zone: "field", ZoneName: "The field",
 	}
-	if message != want {
+	// The page goes on predicting its hero in the new zone
+	if message.Moves == nil {
+		t.Error("the message has no moves")
+	}
+	if message.Moves = nil; message != want {
 		t.Errorf("the message is %+v, want %+v", message, want)
 	}
 	update := ann.fullUpdateWhere(5*time.Second, func(update types.GameUpdate) bool { return update.ObjectStates[created.PlayerID] != nil })
@@ -710,7 +714,6 @@ func TestZones_OneRoster(t *testing.T) {
 
 	// Connected in the field, her name is taken for whoever comes to the yard
 	assertRefused(t, st.joinAs(created, " ANN ", false), http.StatusConflict, "Ann is playing in this game")
-	assertRefused(t, st.joinAs(created, "ann", true), http.StatusConflict, "Ann is playing in this game")
 
 	// Without a connection her place is taken by one of five who come at once, with what she had
 	ann.disconnect(field, created.PlayerID)
@@ -736,7 +739,7 @@ func TestZones_OneRoster(t *testing.T) {
 	if got := roomsOf(t, yard.world, created.PlayerID); len(got) != 0 {
 		t.Errorf("the hero before is still in %v", got)
 	}
-	if _, err := field.claimConnection(created.PlayerID, created.PlayerToken); !errors.Is(err, errPlayerNotFound) {
+	if _, err := field.claimConnection(created.PlayerID, created.PlayerToken, ""); !errors.Is(err, errPlayerNotFound) {
 		t.Errorf("the token before gets %v", err)
 	}
 	gone := dial(t, st.http.URL+"/ws")
@@ -749,7 +752,7 @@ func TestZones_OneRoster(t *testing.T) {
 
 	// 16 in all zones together. One of them is in the field, and one on the way to the den
 	for i := yard.world.memberCount(); i < MaxRoomPlayers; i++ {
-		joinRoom(t, st.server, created, fmt.Sprintf("p%d", i), i%3 == 0)
+		joinRoom(t, st.server, created, fmt.Sprintf("p%d", i), false)
 	}
 	ben := st.connect(yard, first.PlayerID, first.PlayerToken)
 	again := st.connect(yard, won[0].PlayerID, won[0].PlayerToken)
@@ -763,7 +766,6 @@ func TestZones_OneRoster(t *testing.T) {
 		return at == nil && settled != nil
 	})
 	assertRefused(t, st.joinAs(created, "one too many", false), http.StatusConflict, roomFullMessage)
-	assertRefused(t, st.joinAs(created, "one too many", true), http.StatusConflict, roomFullMessage)
 	assertRefused(t, st.joinAs(created, "ben", false), http.StatusConflict, "Ben is playing in this game")
 	den.simLock.Unlock()
 	ben.movesTo(den)
@@ -784,7 +786,7 @@ func TestZones_ExitWithTwoConnections(t *testing.T) {
 	})
 }
 
-// Those in the zone that a hero or spectator was in see it go when somebody takes its name and comes into another zone.
+// Those in the zone that a hero was in see it go when somebody takes its name and comes into another zone.
 func TestZones_TakenFromAnotherZone(t *testing.T) {
 	t.Parallel()
 	st := startZones(t)
@@ -792,14 +794,10 @@ func TestZones_TakenFromAnotherZone(t *testing.T) {
 	field := zone(t, yard, "field")
 	ann := st.connect(yard, created.PlayerID, created.PlayerToken)
 	ann.goThrough("D", created.PlayerID, field)
-	// Spectators come to the first zone that somebody plays in, which is the field
-	spectator := joinRoom(t, st.server, created, "Sue", true)
-	sue := st.connect(field, spectator.PlayerID, spectator.PlayerToken)
 	joined := joinRoom(t, st.server, created, "Ben", false)
 	ben := st.connect(yard, joined.PlayerID, joined.PlayerToken)
 	ben.walk(yard, joined.PlayerID, 200, 110)
 	ben.goThrough("D", joined.PlayerID, field)
-	ben.spectatorsUntil("Sue")
 
 	ann.disconnect(field, created.PlayerID)
 	again := joinRoom(t, st.server, created, "Ann", false)
@@ -809,12 +807,6 @@ func TestZones_TakenFromAnotherZone(t *testing.T) {
 	ben.fullUpdateWhere(5*time.Second, func(update types.GameUpdate) bool {
 		return update.ObjectStates[joined.PlayerID] != nil && update.ObjectStates[created.PlayerID] == nil
 	})
-
-	sue.disconnect(field, spectator.PlayerID)
-	if hero := joinRoom(t, st.server, created, "Sue", false); hero.RoomID != yard.ID {
-		t.Fatalf("sue comes back to room %s, want the yard", hero.RoomID)
-	}
-	ben.spectatorsUntil()
 }
 
 // Somebody can take the place of a player that has lost its connection and is on its way, and then the hero is there
@@ -861,22 +853,16 @@ func TestZones_TakenOverOnTheWay(t *testing.T) {
 	}
 }
 
-// Who joins comes into the zone of its checkpoint, and a spectator into one where somebody plays.
+// Who joins comes into the zone of its checkpoint, and into the first one before it has one.
 func TestZones_JoinWhere(t *testing.T) {
 	t.Parallel()
 	st := startZones(t)
 	created, yard := st.create(zonesRequest)
 	field := zone(t, yard, "field")
 	ann := st.connect(yard, created.PlayerID, created.PlayerToken)
-	if joined := joinRoom(t, st.server, created, "watcher", true); joined.RoomID != yard.ID {
-		t.Error("a spectator does not come to the yard, where ann plays")
-	}
 	ann.goThrough("D", created.PlayerID, field)
 	ann.walk(field, created.PlayerID, 410, 110)
 	roomState(t, field, created.PlayerID, quest.StateCheckpoint, fieldFire)
-	if joined := joinRoom(t, st.server, created, "second watcher", true); joined.RoomID != field.ID {
-		t.Error("a spectator does not come to the field, where alone somebody plays")
-	}
 	ann.goThrough("A", created.PlayerID, yard)
 	ann.exit()
 	back := joinRoom(t, st.server, created, "ann", false)
@@ -963,40 +949,6 @@ func TestZones_Rename(t *testing.T) {
 		client.fullUpdateWhere(5*time.Second, func(update types.GameUpdate) bool {
 			return update.Settings != nil && update.Settings.RoomName == "New name"
 		})
-	}
-}
-
-// Who spectates in another zone than that of its checkpoint, and plays again, comes to life at the checkpoint after the usual
-// time, with its items.
-func TestZones_PlaysAgainFromAnotherZone(t *testing.T) {
-	t.Parallel()
-	st := startZones(t)
-	created, yard := st.create(zonesRequest)
-	field := zone(t, yard, "field")
-	const yardFire, sword = "checkpoint-14-2", "item-4-4"
-	ann := st.connect(yard, created.PlayerID, created.PlayerToken)
-	ann.action(types.Action{Type: "pickup"})
-	roomState(t, yard, sword, quest.StateOwner, created.PlayerID)
-	ann.walk(yard, created.PlayerID, 290, 110)
-	ann.walk(yard, created.PlayerID, 290, 50)
-	roomState(t, yard, created.PlayerID, quest.StateCheckpoint, yardFire)
-	ann.walk(yard, created.PlayerID, 290, 110)
-	ann.goThrough("D", created.PlayerID, field)
-
-	ann.send("SetSpectator", roleRequest(true))
-	waitUntil(t, "ann spectates", func() bool { return field.isSpectator(created.PlayerID) })
-	ann.send("SetSpectator", roleRequest(false))
-	ann.movesTo(yard)
-	if got := roomsOf(t, yard.world, created.PlayerID); !slices.Equal(got, []game_maps.MapType{"yard"}) {
-		t.Errorf("ann plays in %v, want the yard", got)
-	}
-	roomState(t, yard, created.PlayerID, quest.StateCheckpoint, yardFire)
-	roomState(t, yard, sword, quest.StateOwner, created.PlayerID)
-	if x := storedFloat(t, yard, created.PlayerID, constants.StateX); x < 230 || x > 350 {
-		t.Errorf("ann comes to life at x = %v, want at the fire at 290", x)
-	}
-	if _, inField := roomItems(t, field)[sword]; inField {
-		t.Error("the longsword is in the field too")
 	}
 }
 
@@ -1195,7 +1147,7 @@ func BenchmarkWorlds(b *testing.B) {
 		}
 		_ = resp.Body.Close()
 		defer func() { _ = ws.Close() }()
-		payload, _ := json.Marshal(types.RejoinGameRequest{RoomID: created.RoomID, PlayerID: created.PlayerID, PlayerToken: created.PlayerToken})
+		payload, _ := json.Marshal(types.RejoinGameRequest{RoomID: created.RoomID, PlayerID: created.PlayerID, PlayerToken: created.PlayerToken}) //nolint:gosec // G117: the token is of the test
 		if err := ws.WriteJSON(types.Message{Type: "RejoinGame", Payload: payload}); err != nil {
 			b.Fatal(err)
 		}

@@ -84,10 +84,9 @@ step](training-step.md) in its `actions`.
 ## Death, leaving and reset
 
 - A dead hero keeps its items and its weapon, and comes back with them. Death discards an action that waits.
-- When a player leaves or spectates, its items, the equipped one and its checkpoint go out of the room with it. The world has them saved
+- When a player leaves, its items, the equipped one and its checkpoint go out of the room with it. The world has them saved
   for its [username](rooms.md#usernames) (`savedHero`), so nobody sees or gets them meanwhile. Who next plays under the name gets everything back
-  (`giveBack()`) and stands at the checkpoint, in the zone where that is, with full health; one that spectated comes to life there after
-  the usual time.
+  (`giveBack()`) and stands at the checkpoint, in the zone where that is, with full health.
 - In a training room nothing is kept: the items of a player that leaves lie where its hero last was
   (`dropAll()`).
 - A player that only lost its connection stays in the room with everything for 60 s, and then

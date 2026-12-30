@@ -230,7 +230,7 @@ func (r *testRoom) inRoom(item *Item) bool {
 	return slices.Contains(r.objects, game_objects.GameObject(item))
 }
 
-// Death keeps the items. So does leaving or spectating, for the username, but in a training room it puts
+// Death keeps the items. So does leaving, for the username, but in a training room it puts
 // them on the ground.
 func TestItems_DeathAndLeave(t *testing.T) {
 	t.Parallel()
@@ -320,19 +320,16 @@ func TestItems_DeathAndLeave(t *testing.T) {
 			t.Errorf("%s: whoever comes back does not hold its other item", what)
 		}
 
-		// Spectating keeps them too, and brings the hero back after the usual time only
+		// So does the next leave
 		room.leave("ann-2")
 		if room.inRoom(bow) || room.inRoom(other) {
-			t.Errorf("%s: the items of a spectator are in the room", what)
+			t.Errorf("%s: the items are in the room after the next leave", what)
 		}
 		back = room.rejoin("ann")
 		bow, other = room.item(bow.GetID()), room.item(other.GetID())
-		if room.run(tick); !back.dead {
-			t.Errorf("%s: a spectator that plays again is alive at once", what)
-		}
-		room.run(Hero.Respawn + tick)
+		room.run(tick)
 		if back.dead || back.weapon() != Bow || bow.holder != back || other.holder != back || back.distanceTo(fire.x, fire.y) > SpawnSpacingPx+1 {
-			t.Errorf("%s: a spectator that plays again does not have its items, weapon and checkpoint", what)
+			t.Errorf("%s: whoever comes back once more does not have its items, weapon and checkpoint", what)
 		}
 	}
 

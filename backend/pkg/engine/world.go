@@ -36,7 +36,7 @@ type SavedGame interface {
 type SavedRuleset interface {
 	Ruleset
 	// Save returns what has changed since Save was last called, or since the rules were made or loaded. The
-	// room asks after each tick, input, join, leave and switch of role, so whoever leaves has nothing unsaved.
+	// room asks after each tick, input, join and leave, so whoever leaves has nothing unsaved.
 	Save() (Changes, error)
 	// SaveZone returns all of the state that outlasts the room, but for that of its players.
 	SaveZone() (json.RawMessage, error)

@@ -72,7 +72,7 @@ func (r *GameRoom) letGoLocked(departure engine.Departure) bool {
 	if m == nil {
 		return false
 	}
-	r.removePlayerObject(departure.PlayerID, false)
+	r.removePlayerObject(departure.PlayerID)
 	delete(r.Players, departure.PlayerID)
 	r.updateGameMasterLocked()
 	go r.world.arrive(m, r, to, &engine.Arrival{Passage: departure.Passage, Luggage: departure.Luggage})
@@ -136,9 +136,8 @@ func (s *Server) followPlayer(conn *Connection, w *world) {
 	if zone == nil {
 		return
 	}
-	// Without the WriteMutex, as whoever takes these from the queues waits for it
+	// Without the WriteMutex, as whoever takes this from the queue waits for it
 	s.queueFullUpdate(zone.ID)
-	s.spectatorUpdateQueue <- SpectatorUpdateQueueItem{RoomID: zone.ID}
 }
 
 // tellMove is the part of followPlayer that nothing else may be written in between. It returns the room that the
@@ -216,6 +215,10 @@ func (s *Server) placeOf(conn *Connection) (roomID, playerID string) {
 // rejoined returns the message that tells a client which room it is in.
 func rejoined(room *GameRoom, player *ConnectedPlayer) types.Message {
 	mapSizeX, mapSizeY := room.Map().GetSize()
+	var moves any
+	if !room.IsTrainingMode() {
+		moves = room.rules.Moves()
+	}
 	return types.Message{
 		Type: "RejoinGameResponse",
 		Payload: util.Must(json.Marshal(types.RejoinGameResponse{
@@ -232,6 +235,7 @@ func rejoined(room *GameRoom, player *ConnectedPlayer) types.Message {
 			MapSizeY:     mapSizeY,
 			Zone:         string(room.Map().GetType()),
 			ZoneName:     room.Map().GetName(),
+			Moves:        moves,
 		})),
 	}
 }

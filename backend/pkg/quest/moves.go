@@ -1,0 +1,102 @@
+package quest
+
+import "go-ws-server/pkg/engine/types"
+
+// Moves are the numbers by which a hero moves, for a client that shows what the inputs of its player do before the
+// server has answered.
+type Moves struct {
+	SpeedPxPerSec      float64   `json:"speedPxPerSec"`
+	GuardSpeedPxPerSec float64   `json:"guardSpeedPxPerSec"`
+	Roll               RollMoves `json:"roll"`
+	// AttackSets has the times of the attack of each attack set by its name in items.json
+	AttackSets map[string]AttackMoves `json:"attackSets"`
+	// PressMs is how long the press of an attack or a roll waits until it can begin
+	PressMs int64 `json:"pressMs"`
+	// MaxDelayMs is how long before its arrival a press can count from, by its seen time
+	MaxDelayMs int64 `json:"maxDelayMs"`
+}
+
+// RollMoves are the numbers of a roll.
+type RollMoves struct {
+	SpeedPxPerSec float64 `json:"speedPxPerSec"`
+	MovingMs      int64   `json:"movingMs"`
+	RecoveryMs    int64   `json:"recoveryMs"`
+}
+
+// AttackMoves are the times of an attack, in which a hero stands still.
+type AttackMoves struct {
+	WindupMs   int64 `json:"windupMs"`
+	RecoveryMs int64 `json:"recoveryMs"`
+}
+
+// heroMoves are the moves of every hero. Nothing changes them.
+var heroMoves = movesOf(Hero, append([]*Weapon{defaultWeapon}, itemWeapons...))
+
+func movesOf(hero Kind, weapons []*Weapon) Moves {
+	moves := Moves{
+		SpeedPxPerSec: hero.SpeedPxPerSec, GuardSpeedPxPerSec: hero.Guard.SpeedPxPerSec,
+		Roll: RollMoves{
+			SpeedPxPerSec: hero.Roll.SpeedPxPerSec, MovingMs: hero.Roll.Moving.Milliseconds(), RecoveryMs: hero.Roll.Recovery.Milliseconds(),
+		},
+		AttackSets: make(map[string]AttackMoves), PressMs: pressBuffer.Milliseconds(), MaxDelayMs: maxDelay.Milliseconds(),
+	}
+	for _, weapon := range weapons {
+		moves.AttackSets[weapon.AttackSet] = AttackMoves{
+			WindupMs: weapon.Primary.Windup.Milliseconds(), RecoveryMs: weapon.Primary.Recovery.Milliseconds(),
+		}
+	}
+	return moves
+}
+
+// inputAck is what the player of a hero is told of its numbered inputs.
+type inputAck struct {
+	// arrived is the highest number so far, and shown the one that clients get since the tick at shownAtMs
+	arrived, shown types.InputNumber
+	shownAtMs      int64
+}
+
+// acknowledge tells the player of a hero, from this tick on, of the inputs that have arrived before it.
+func (a *Actor) acknowledge() {
+	if a.ack.shown != a.ack.arrived {
+		a.ack.shown, a.ack.shownAtMs = a.ack.arrived, a.clock.Now().UnixMilli()
+	}
+}
+
+// endMs returns when what the actor does ends, in milliseconds of the sim clock, or 0 if it does nothing.
+func (a *Actor) endMs() int64 {
+	if a.doing == "" {
+		return 0
+	}
+	return a.doingUntil.UnixMilli()
+}
+
+// waiting returns the number of the press that waits, or 0 if there is none or if it will be forgotten before the
+// hero is free.
+func (a *Actor) waiting() types.InputNumber {
+	if a.pressed == nil {
+		return 0
+	}
+	freeAt := a.clock.Now()
+	switch a.doing {
+	case SwingWindup:
+		freeAt = a.doingUntil.Add(a.attack().Recovery)
+	case ActRoll:
+		freeAt = a.doingUntil.Add(a.kind.Roll.Recovery)
+	case SwingRecovery, ActRecover, ActStagger:
+		freeAt = a.doingUntil
+	}
+	if freeAt.Sub(a.pressed.at) > pressBuffer {
+		return 0
+	}
+	return a.pressed.number
+}
+
+// forgetNumbers lets the numbers of the inputs of a hero begin anew, and tells its player at once: the first update
+// after a rejoin must not have those of the connection before.
+func (a *Actor) forgetNumbers() {
+	a.ack = inputAck{}
+	if a.pressed != nil {
+		a.pressed.number = 0
+	}
+	a.SetStates(map[string]interface{}{StateAck: a.ack.shown, StateAckMs: a.ack.shownAtMs, StateWait: a.waiting()})
+}

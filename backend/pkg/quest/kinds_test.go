@@ -111,6 +111,7 @@ func TestKinds_DataFile(t *testing.T) {
 		{"stamina of an enemy without a guard", `"name": "Archer", `, `"name": "Archer", "stamina": {"max": 1, "perSec": 1, "pauseMs": 1}, `, []string{`"archer"`, "guard"}},
 		{"parry of an enemy", `"breakMs": 1500`, `"breakMs": 1500, "parryMs": 160`, []string{`"shieldbearer"`, "guard", "parryMs"}},
 		{"pause of the hero", `"respawnMs": 3000`, `"respawnMs": 3000, "pauseMs": 1`, []string{`"hero"`, "pauseMs"}},
+		{"recovery shorter than a hold", `"recoveryMs": 650`, `"recoveryMs": 249`, []string{`"skeleton"`, "recoveryMs", "250"}},
 		{"negative pause", `"pauseMs": 1500`, `"pauseMs": -1`, []string{`"shieldbearer"`, "pauseMs"}},
 		{"negative number", `"damage": 35`, `"damage": -35`, []string{`"brute"`, "damage"}},
 		{"keeps away from where it attacks", `"keepAwayPx": 140`, `"keepAwayPx": 240`, []string{`"archer"`, "keepAwayPx"}},

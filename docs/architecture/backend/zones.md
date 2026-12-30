@@ -28,7 +28,7 @@ without a database, and also the only room of a training game.
 | The world has | Each zone has |
 |---|---|
 | Code, password, name, `scriptedEnemies`, the map it began with | A room with an ID, a tick loop and a sim clock |
-| Its members: players and spectators, at most 16 in all zones together | The members that are in it, and the ones that see each other |
+| Its members, at most 16 in all zones together | The members that are in it, and the ones that see each other |
 | For each [username](rooms.md#usernames) its items, its weapon, and its checkpoint with the zone of it | The items on its ground, its enemies and its bolts |
 | The newest saved state of every zone and hero, and the revision | A [game master](game-master.md#game-master) of its own |
 
@@ -37,7 +37,7 @@ without a database, and also the only room of a training game.
 - A world counts as one room for the [limits](http-api.md#http-api) of 50 rooms and of 10 open ones of a client. The
   room manager finds each zone by its ID, and by the code the first one.
 - The [rules for names](rooms.md#usernames) hold for all zones together: a name that has a connection is taken in every
-  zone, and one without can be taken over from any. Then every zone gets a full update and its spectator list, since
+  zone, and one without can be taken over from any. Then every zone gets a full update, since
   the one before may have been in another zone than the one who joins.
 - A rename by the game master of any zone renames the world, and every zone gets a full update.
 - [Bot players](bot-api.md#bot-players) belong to the zone that they are in: only its people list them, and only its game
@@ -45,9 +45,7 @@ without a database, and also the only room of a training game.
 - The Bot Service [controls the enemies](enemy-control.md) of each zone with people as those of a room of its own.
 - An enemy or a bolt never leaves its zone. A zone without people goes on ticking.
 
-**Where who joins comes in** (`chooseZone()`): a player in the zone of its checkpoint, and without one in the first
-zone. A spectator in the first zone in which somebody plays, or else in the first zone. A spectator stays in its
-zone. One that switches to a player there, and has its checkpoint in another zone, goes there when it comes to life.
+**Where who joins comes in** (`chooseZone()`): in the zone of its checkpoint, and without one in the first zone.
 
 ## Passages
 
@@ -59,8 +57,10 @@ room each is an object of type `passage`, with the place and, as `name`, the nam
   get past the passage in a long tick of a slow server.
 - It arrives on a free place at the arrival of the passage on the other side. It has to be off all passages once
   before it can use one (`Actor.onPassage`), so nobody that is pushed onto a passage goes to and fro.
-- **It keeps** its items, weapon, health, stamina, broken guard, view and statistics (`luggage`), and its ID and token.
-- **It loses** what it does at that moment, and its held keys. The page sends those again.
+- **It keeps** its items, weapon, health, stamina, broken guard, view and statistics (`luggage`), and its ID and token. The delays of its
+  inputs go along too, so its [hold](defence.md#the-hold) is as long as before.
+- **It loses** what it does at that moment, the blows on it that are not settled yet, and its held keys. The page sends
+  those again.
 - A dead hero comes to life at its checkpoint, or at the start of the first zone. If that is in another zone, it goes there
   when its time has come, with its statistics.
 
@@ -76,7 +76,8 @@ joins in one of the other. In between it is **on its way**: a member of the worl
    `followPlayer()` moves each connection of the player to the new room.
 4. `tellMove()` moves the connection and writes a [`RejoinGameResponse`](websocket.md#websocket-protocol) that the client
    did not ask for, in one hold of the connection's `WriteMutex`. So the message comes after the last update of the old
-   room and before the first of the new one. A full update and the list of spectators follow.
+   room and before the first of the new one. A full update follows. The page goes on with the [numbers of its
+   inputs](../frontend/prediction.md#the-numbers), as some may still be on their way to the old room.
 
 While a player is on its way, which takes a moment unless a room is held up:
 
@@ -85,7 +86,7 @@ While a player is on its way, which takes a moment unless a room is held up:
 | The world | Stays awake. Its name stays taken, and it counts among the 16 |
 | An input | Is dropped, without an error message |
 | `ExitGame`, a lost connection, 60 s without one | Count once it has arrived |
-| `RejoinGame` | The token is checked at once. With the right one it waits for the arrival, and with a wrong one it is refused |
+| `RejoinGame` | The [login](login.md) and the token are checked at once. With the right one it waits for the arrival, and with a wrong one it is refused |
 | A join that takes over the name | The player on its way is gone when it arrives, and the new one gets the hero |
 
 A `RejoinGame` may name any room of the world: the answer's `roomId` is that of the zone that the player is in. Over
