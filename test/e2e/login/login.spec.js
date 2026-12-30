@@ -253,13 +253,22 @@ test('The way back into a world waits for the provider, and offers "Sign in" onc
   await signIn(page, ann);
   const { code } = await createWorld(page, ann);
   await expectPlayerMoves(page, ann.name);
-  await page.route('**/api/joinGame', (route) => (route.request().method() === 'POST' ? refuseLogin(route) : route.continue()), { times: 1 });
+  // The server refuses the token of the first try for good, so only a renewed one leads back
+  let refused;
+  await page.route('**/api/joinGame', (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const { authorization } = route.request().headers();
+    refused ??= authorization;
+    return authorization === refused ? refuseLogin(route) : route.continue();
+  });
   let isHeld = true;
   await page.route(`${KEYCLOAK_URL}/**/token`, (route) => (isHeld ? route.abort() : route.continue()));
 
   await control.forget();
   await expect(page.getByRole('status')).toContainText('The login provider cannot be reached, try again later. Trying again in 2 s...');
   await expect(signInButton(page)).toHaveCount(0);
+  await expect(page.getByRole('status')).toContainText('The login provider cannot be reached, try again later. Trying again in 4 s...');
+  expect(refused).toMatch(/^Bearer /);
   isHeld = false;
   await expect(page.getByRole('status')).toHaveCount(0);
   await expectInGame(page, ann.name);
@@ -453,6 +462,9 @@ test('The page says why it cannot sign in where the browser does not allow it', 
   await page.addInitScript(() => Object.defineProperty(window, 'isSecureContext', { value: false }));
   await page.goto('/');
   await expect(page.getByText('the page is on http and not on localhost')).toBeVisible();
+  await expect(signInButton(page)).toBeDisabled();
+  await page.goto('/game?roomId=a&playerId=b&playerToken=c&canvasSizeX=800&canvasSizeY=600');
+  await expect(page.getByRole('status')).toContainText('the page is on http and not on localhost');
   await expect(signInButton(page)).toBeDisabled();
 });
 

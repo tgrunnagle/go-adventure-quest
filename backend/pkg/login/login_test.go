@@ -93,7 +93,6 @@ func TestCheckLogin_Keys(t *testing.T) {
 		{"for signatures", func(key jose.JSONWebKey) jose.JSONWebKey { return key.Public() }, nil},
 		{"without a use", func(key jose.JSONWebKey) jose.JSONWebKey { key.Use = ""; return key.Public() }, nil},
 		{"for encryption", func(key jose.JSONWebKey) jose.JSONWebKey { key.Use = "enc"; return key.Public() }, engine.ErrInvalidLogin},
-		{"private", func(key jose.JSONWebKey) jose.JSONWebKey { return key }, engine.ErrInvalidLogin},
 	}
 	for _, tt := range tests {
 		provider := logintest.NewProvider(t)
@@ -141,6 +140,7 @@ func TestCheckLogin_NoUsableKeys(t *testing.T) {
 			key.Use = "enc"
 			p.Serve(key)
 		},
+		"only a private key":             func(p *logintest.Provider) { p.Serve(p.NewKey()) },
 		"a path in place of the address": func(p *logintest.Provider) { p.NameKeysURL("/keys") },
 		"an address of another scheme":   func(p *logintest.Provider) { p.NameKeysURL("ftp://localhost/keys") },
 	} {
@@ -157,15 +157,31 @@ func TestCheckLogin_NoUsableKeys(t *testing.T) {
 func TestKeys_HTTPSIssuer_RefusesHTTPKeys(t *testing.T) {
 	t.Parallel()
 	provider := logintest.NewProvider(t)
+	const discoveryPath = "/.well-known/openid-configuration"
 	for _, tt := range []struct {
-		scheme string
-		isGood bool
-	}{{"https", true}, {"http", false}} {
+		name string
+		// keysURL is what the provider names, a path being one of its own
+		keysURL string
+		// redirects has the paths of the provider that lead elsewhere
+		redirects map[string]string
+		// wantErr is a part of the error, or empty if the keys are good
+		wantErr string
+	}{
+		{"keys at https", "/keys", nil, ""},
+		{"keys at https after a redirect", "/moved", map[string]string{"/moved": "/keys"}, ""},
+		{"keys at http", provider.KeysURL(), nil, "want an https URL"},
+		{"keys redirected to http", "/moved", map[string]string{"/moved": provider.KeysURL()}, "away from https"},
+		{"discovery redirected to http", "/keys", map[string]string{discoveryPath: provider.KeysURL()}, "away from https"},
+	} {
 		var server *httptest.Server
 		server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			keysURL := server.URL + "/keys"
-			if tt.scheme == "http" {
-				keysURL = provider.KeysURL()
+			if to, ok := tt.redirects[r.URL.Path]; ok {
+				http.Redirect(w, r, to, http.StatusFound)
+				return
+			}
+			keysURL := tt.keysURL
+			if strings.HasPrefix(keysURL, "/") {
+				keysURL = server.URL + keysURL
 			}
 			body := any(map[string]any{"issuer": server.URL, "jwks_uri": keysURL})
 			if r.URL.Path == "/keys" {
@@ -179,11 +195,11 @@ func TestKeys_HTTPSIssuer_RefusesHTTPKeys(t *testing.T) {
 		t.Cleanup(server.Close)
 		k := &keys{issuer: server.URL, client: server.Client(), now: time.Now}
 		got, err := k.load(t.Context())
-		if tt.isGood && (err != nil || len(got) != 1) {
-			t.Errorf("keys at https: %d, %v, want 1", len(got), err)
+		if tt.wantErr == "" && (err != nil || len(got) != 1) {
+			t.Errorf("%s: %d, %v, want 1", tt.name, len(got), err)
 		}
-		if !tt.isGood && (err == nil || !strings.Contains(err.Error(), "want an https URL")) {
-			t.Errorf("keys at http: %v, want a refusal", err)
+		if tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
+			t.Errorf("%s: %v, want %q", tt.name, err, tt.wantErr)
 		}
 	}
 	if fetches := provider.Fetches.Load(); fetches != 0 {

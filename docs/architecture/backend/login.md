@@ -31,7 +31,7 @@ The server starts only with a login or with an explicit choice for none (`login.
 |---|---|
 | `OIDC_ISSUER_URL` | The provider, exactly as its tokens name it in `iss`: an `https` URL, or `http` on `localhost` |
 | `OIDC_AUDIENCE` | What `aud` of a token must hold, so that a token for another application of the provider does not count. Not the ID of the page's client: the server would then take ID tokens too |
-| `OIDC_KEYS_URL` | Optional: where the provider's keys are, if the server reaches them at another address than the issuer's. Without it the server asks the provider's discovery document, which must name an `https` address if the issuer is one |
+| `OIDC_KEYS_URL` | Optional: where the provider's keys are, if the server reaches them at another address than the issuer's. Without it the server asks the provider's discovery document, which must name an `https` address if the issuer is one. It follows no redirect from `https` to `http` |
 | `LOGIN_DISABLED` | `true` turns login off: everybody may play under any name. Not together with the others |
 
 With login the server refuses to start with `TRAINING_STEP_API_ENABLED=true`: training has no login, and its rooms

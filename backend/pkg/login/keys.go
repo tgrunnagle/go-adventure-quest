@@ -169,10 +169,27 @@ func (k *keys) fetch(done chan struct{}) {
 	close(done)
 }
 
+// maxRedirects is how many redirects a request follows, as many as http.Client by default.
+const maxRedirects = 10
+
+// refuseDowngrade is the CheckRedirect of a client that does not leave https once it is there, since whoever can
+// change the keys on their way can sign a token for any account.
+func refuseDowngrade(req *http.Request, via []*http.Request) error {
+	if len(via) >= maxRedirects {
+		return fmt.Errorf("stopped after %d redirects", maxRedirects)
+	}
+	if via[len(via)-1].URL.Scheme == "https" && req.URL.Scheme != "https" {
+		return errors.New("a redirect leads away from https")
+	}
+	return nil
+}
+
 // load reads the provider's keys, and first asks it where they are if that is not known.
 func (k *keys) load(ctx context.Context) ([]jose.JSONWebKey, error) {
+	client := *k.client
+	client.CheckRedirect = refuseDowngrade
 	if k.url == "" {
-		provider, err := oidc.NewProvider(oidc.ClientContext(ctx, k.client), k.issuer)
+		provider, err := oidc.NewProvider(oidc.ClientContext(ctx, &client), k.issuer)
 		if err != nil {
 			return nil, err
 		}
@@ -186,7 +203,7 @@ func (k *keys) load(ctx context.Context) ([]jose.JSONWebKey, error) {
 		if err != nil {
 			return nil, fmt.Errorf("jwks_uri: %w", err)
 		}
-		// Whoever can change the keys on their way can sign a token for any account
+		// For the same reason as in refuseDowngrade
 		if strings.HasPrefix(k.issuer, "https:") && keysURL.Scheme != "https" {
 			return nil, errors.New("jwks_uri: want an https URL, as the issuer has one")
 		}
@@ -197,7 +214,7 @@ func (k *keys) load(ctx context.Context) ([]jose.JSONWebKey, error) {
 	if err != nil {
 		return nil, err
 	}
-	resp, err := k.client.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
