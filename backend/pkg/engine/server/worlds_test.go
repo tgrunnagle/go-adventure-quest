@@ -596,6 +596,35 @@ func TestWorld_CannotOpen_StaysSaved(t *testing.T) {
 	}
 }
 
+// A saved world with a zone that no passage leads to is refused, so that what lies there is not lost.
+func TestWorld_CannotOpen_ZoneNobodyReaches(t *testing.T) {
+	t.Parallel()
+	database := storetest.NewDatabase(t)
+	wt := startWorldServer(t, zonesGame(), database)
+	created, yard := wt.create(zonesRequest)
+	yard.RemovePlayer(created.PlayerID)
+	wt.server.removeInactiveRooms()
+	saved := wt.document(created.RoomCode)
+	rename := func(from, to string) {
+		t.Helper()
+		storetest.Exec(t, database, fmt.Sprintf(`UPDATE worlds SET document = replace(document::text, '"%s":', '"%s":')::json`, from, to))
+	}
+	rename("field", "island")
+	before := wt.document(created.RoomCode)
+	if before == saved {
+		t.Fatalf("the document %s has no field", saved)
+	}
+	assertRefused(t, wt.joinAs(created, "Ann", false), http.StatusConflict, `This world cannot be opened: no way leads to its map "island" any more`)
+	if after := wt.document(created.RoomCode); after != before {
+		t.Errorf("a refused join changed the world from %s to %s", before, after)
+	}
+	if rooms := wt.server.roomManager.GetGameRoomIDs(); len(rooms) != 0 {
+		t.Errorf("a refused join left the rooms %v", rooms)
+	}
+	rename("island", "field")
+	wt.wakes(created, "Ann")
+}
+
 // AC1.7: no e2e because the page offers no reset.
 func TestWorld_Reset_Refused(t *testing.T) {
 	t.Parallel()

@@ -89,6 +89,13 @@ func (g *gameMasterRoom) join(id, kind string) {
 	}
 }
 
+// setConnectedPlayers does for a room what the server does when connections come and go: it records which players of the
+// world have one, and passes the role of game master on if that calls for it.
+func (r *GameRoom) setConnectedPlayers(connected map[string]bool) {
+	r.world.setConnected(connected)
+	r.updateGameMaster()
+}
+
 // connect gives players a connection.
 func (g *gameMasterRoom) connect(ids ...string) {
 	for _, id := range ids {

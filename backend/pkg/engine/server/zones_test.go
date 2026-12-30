@@ -118,6 +118,48 @@ func (c *playerClient) goThrough(key, playerID string, to *GameRoom) types.Rejoi
 	return response
 }
 
+// walkPastTheGate walks from the start of the yard past the gate to where whoever comes through it sees the hero, but
+// has its place for itself.
+func (c *playerClient) walkPastTheGate(yard *GameRoom, playerID string) {
+	c.t.Helper()
+	c.walk(yard, playerID, 100, 50)
+	c.walk(yard, playerID, 530, 50)
+}
+
+// pace lets the hero of a connection walk to and fro until the test ends, so that each update of its room has it.
+// Nothing else can use the connection then.
+func (c *playerClient) pace() {
+	c.t.Helper()
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	key := func(key string, isDown bool) {
+		_ = c.ws.WriteJSON(types.Message{Type: "Key", Payload: json.RawMessage(fmt.Sprintf(`{"key": %q, "isDown": %v}`, key, isDown))})
+	}
+	go func() {
+		defer close(stopped)
+		for i := 0; ; i++ {
+			way := []string{"A", "D"}[i%2]
+			key(way, true)
+			select {
+			case <-stop:
+				return
+			case <-time.After(100 * time.Millisecond):
+			}
+			key(way, false)
+		}
+	}()
+	go func() {
+		for {
+			if _, _, err := c.ws.ReadMessage(); err != nil {
+				return
+			}
+		}
+	}()
+	c.t.Cleanup(func() {
+		close(stop)
+		<-stopped
+	})
+}
+
 // roomsOf returns the maps of the rooms of a world in which a player is, with an object if it plays.
 func roomsOf(t *testing.T, w *world, playerID string) []game_maps.MapType {
 	t.Helper()
@@ -289,36 +331,80 @@ func TestZones_ConnectionCut(t *testing.T) {
 	// Cat walks to and fro in the yard, so each update of it has her
 	catJoined := joinRoom(t, st.server, created, "Cat", false)
 	cat := st.connect(yard, catJoined.PlayerID, catJoined.PlayerToken)
-	stop, stopped := make(chan struct{}), make(chan struct{})
-	go func() {
-		defer close(stopped)
-		for i := 0; ; i++ {
-			key := []string{"A", "D"}[i%2]
-			_ = cat.ws.WriteJSON(types.Message{Type: "Key", Payload: json.RawMessage(fmt.Sprintf(`{"key": %q, "isDown": true}`, key))})
-			select {
-			case <-stop:
-				return
-			case <-time.After(100 * time.Millisecond):
-			}
-			_ = cat.ws.WriteJSON(types.Message{Type: "Key", Payload: json.RawMessage(fmt.Sprintf(`{"key": %q, "isDown": false}`, key))})
-		}
-	}()
-	go func() {
-		for {
-			if _, _, err := cat.ws.ReadMessage(); err != nil {
-				return
-			}
-		}
-	}()
+	cat.walkPastTheGate(yard, catJoined.PlayerID)
+	cat.pace()
 
 	ann := st.connect(yard, created.PlayerID, created.PlayerToken)
 	health := hurtInDen(t, st, yard, ann, created.PlayerID)
 	player := &ConnectedPlayer{ID: created.PlayerID, Token: created.PlayerToken}
 	random := rand.New(rand.NewSource(1)) //nolint:gosec // G404: the test needs repeatable draws
 	at, other := yard, field              // From the arrival on each side the way back is to the left
-	crossed, messages := 0, 0
-	const rounds = 40
-	for round := range rounds {
+	// Comes back by the ID of either room, and then is in one room as before
+	comeBack := func(what string) *GameRoom {
+		t.Helper()
+		asked := []*GameRoom{yard, field}[random.Intn(2)]
+		ann = dial(t, st.http.URL+"/ws")
+		response := ann.rejoin(asked, player)
+		if !response.Success || response.PlayerID != created.PlayerID {
+			t.Fatalf("%s: the rejoin got %+v", what, response)
+		}
+		in := yard
+		if response.RoomID == field.ID {
+			in = field
+		}
+		if response.RoomID != in.ID {
+			t.Fatalf("%s: the player is in an unknown room %s", what, response.RoomID)
+		}
+		if got := roomsOf(t, yard.world, created.PlayerID); !slices.Equal(got, []game_maps.MapType{in.Map().GetType()}) {
+			t.Fatalf("%s: the player is in %v, and was told of the %s", what, got, in.Map().GetType())
+		}
+		if got := storedState(t, in, created.PlayerID, constants.StateHealth); got != health {
+			t.Fatalf("%s: the hero has health %v, want %d", what, got, health)
+		}
+		roomState(t, in, created.PlayerID, constants.StateDx, 0.0)
+		return in
+	}
+	lost := func() {
+		_ = ann.ws.Close()
+		waitUntil(t, "the connection is lost", func() bool {
+			st.server.serverLock.Lock()
+			defer st.server.serverLock.Unlock()
+			return !st.server.isConnectedLocked(yard.world, created.PlayerID)
+		})
+	}
+	onHerWay := func() bool {
+		in, settled := yard.world.zoneNow(created.PlayerID)
+		return in == nil && settled != nil
+	}
+
+	// Each phase of the passage, there and back: before it, on the way, and after the message of the new room
+	for range 2 {
+		lost()
+		if in := comeBack("before"); in != at {
+			t.Fatalf("cut before the passage, the player is in the %s", in.Map().GetType())
+		}
+		other.simLock.Lock()
+		ann.key("A", true)
+		waitUntil(t, "ann is on her way", onHerWay)
+		lost()
+		other.simLock.Unlock()
+		if in := comeBack("on the way"); in != other {
+			t.Fatalf("cut on the way, the player is in the %s", in.Map().GetType())
+		}
+		at, other = other, at
+	}
+	for range 2 {
+		ann.key("A", true)
+		ann.movesTo(other)
+		lost()
+		if in := comeBack("after the message"); in != other {
+			t.Fatalf("cut after the message, the player is in the %s", in.Map().GetType())
+		}
+		at, other = other, at
+	}
+
+	// And at random moments
+	for round := range 40 {
 		// From somewhere on the way to shortly after the arrival
 		x := storedFloat(t, at, created.PlayerID, constants.StateX)
 		passage := 410.0
@@ -344,7 +430,6 @@ func TestZones_ConnectionCut(t *testing.T) {
 					t.Fatalf("round %d: the message is %s, want one of the other room", round, msg.Payload)
 				}
 				told = other
-				messages++
 			case "GameState":
 				var update types.GameUpdate
 				if err := json.Unmarshal(msg.Payload, &update); err != nil {
@@ -360,51 +445,16 @@ func TestZones_ConnectionCut(t *testing.T) {
 		}
 		_ = ann.ws.Close()
 
-		// By the ID of either room
-		asked := []*GameRoom{yard, field}[random.Intn(2)]
-		ann = dial(t, st.http.URL+"/ws")
-		response := ann.rejoin(asked, player)
-		if !response.Success || response.PlayerID != created.PlayerID {
-			t.Fatalf("round %d: the rejoin got %+v", round, response)
-		}
-		in := yard
-		if response.RoomID == field.ID {
-			in = field
-		}
-		if response.RoomID != in.ID {
-			t.Fatalf("round %d: the player is in an unknown room %s", round, response.RoomID)
-		}
-		if got := roomsOf(t, yard.world, created.PlayerID); !slices.Equal(got, []game_maps.MapType{in.Map().GetType()}) {
-			t.Fatalf("round %d: the player is in %v, and was told of the %s", round, got, in.Map().GetType())
-		}
-		if got := storedState(t, in, created.PlayerID, constants.StateHealth); got != health {
-			t.Fatalf("round %d: the hero has health %v, want %d", round, got, health)
-		}
-		roomState(t, in, created.PlayerID, constants.StateDx, 0.0)
-		if in == other {
+		if in := comeBack(fmt.Sprintf("round %d", round)); in == other {
 			at, other = other, at
-			crossed++
 		}
 	}
-	if crossed < 5 || crossed > rounds-5 || messages < 3 {
-		t.Errorf("%d of %d cuts came after the passage and %d after its message, which is too few of a kind to show anything", crossed, rounds, messages)
-	}
-	close(stop)
-	<-stopped
 
 	// Cut for good, and lost on the way: the minute begins with the arrival at the latest, and then the name is free
 	other.simLock.Lock()
 	ann.key("A", true)
-	waitUntil(t, "ann is on her way", func() bool {
-		in, settled := yard.world.zoneNow(created.PlayerID)
-		return in == nil && settled != nil
-	})
-	_ = ann.ws.Close()
-	waitUntil(t, "the connection is lost", func() bool {
-		st.server.serverLock.Lock()
-		defer st.server.serverLock.Unlock()
-		return !st.server.isConnectedLocked(yard.world, created.PlayerID)
-	})
+	waitUntil(t, "ann is on her way", onHerWay)
+	lost()
 	other.simLock.Unlock()
 	waitUntil(t, "ann has arrived", func() bool { return len(roomsOf(t, yard.world, created.PlayerID)) == 1 })
 	later := func(d time.Duration) {
@@ -424,6 +474,63 @@ func TestZones_ConnectionCut(t *testing.T) {
 	}
 	if rr := st.joinAs(created, "ann", false); rr.Code != http.StatusOK {
 		t.Errorf("the name is not free: %d %s", rr.Code, rr.Body)
+	}
+}
+
+// AC1.6: after the message of the new room no update of the old one comes, in either direction. In each zone somebody walks
+// to and fro, so that every update of it has something that is only there. no e2e because the page does not tell the
+// updates apart.
+func TestZones_NoUpdateOfTheOldRoom(t *testing.T) {
+	t.Parallel()
+	st := startZones(t)
+	created, yard := st.create(zonesRequest)
+	field := zone(t, yard, "field")
+	stays := make(map[*GameRoom]string)
+	for name, room := range map[string]*GameRoom{"Cat": yard, "Dan": field} {
+		joined := joinRoom(t, st.server, created, name, false)
+		client := st.connect(yard, joined.PlayerID, joined.PlayerToken)
+		if room == field {
+			client.walk(yard, joined.PlayerID, 200, 110)
+			client.goThrough("D", joined.PlayerID, field)
+			client.walk(field, joined.PlayerID, 300, 110)
+		} else {
+			client.walkPastTheGate(yard, joined.PlayerID)
+		}
+		client.pace()
+		stays[room] = joined.PlayerID
+	}
+	ann := st.connect(yard, created.PlayerID, created.PlayerToken)
+	key := "D"
+	for round := range 6 {
+		from, to := yard, field
+		if round%2 == 1 {
+			from, to = field, yard
+		}
+		ann.key(key, true)
+		ann.movesTo(to)
+		ann.key(key, false)
+		key = "A" // From the arrival on each side the way back is to the left
+		_ = ann.ws.SetReadDeadline(time.Now().Add(5 * time.Second))
+		for seen := 0; seen < 25; {
+			var msg types.Message
+			if err := ann.ws.ReadJSON(&msg); err != nil {
+				t.Fatalf("round %d: %v", round, err)
+			}
+			if msg.Type != "GameState" {
+				continue
+			}
+			var update types.GameUpdate
+			if err := json.Unmarshal(msg.Payload, &update); err != nil {
+				t.Fatal(err)
+			}
+			if _, isOld := update.ObjectStates[stays[from]]; isOld {
+				t.Fatalf("round %d: an update of the %s comes after the message of the %s", round, from.Map().GetType(), to.Map().GetType())
+			}
+			if _, isNew := update.ObjectStates[stays[to]]; isNew {
+				seen++
+			}
+		}
+		_ = ann.ws.SetReadDeadline(time.Time{})
 	}
 }
 
@@ -715,40 +822,43 @@ func TestZones_TakenFromAnotherZone(t *testing.T) {
 func TestZones_TakenOverOnTheWay(t *testing.T) {
 	t.Parallel()
 	st := startZones(t)
-	worlds := make([]CreateGameHTTPResponse, 30)
-	for i := range worlds {
-		worlds[i], _ = st.create(zonesRequest)
-	}
-	runConcurrently(len(worlds), func(i int) {
-		created := worlds[i]
-		w := mustRoom(t, st.server, created.RoomID).world
-		// The creator never connects, and its 10 s are over
-		w.lock.Lock()
-		w.members[created.PlayerID].player.lostConnectionAt = time.Now().Add(-NAME_CONNECT_TIMEOUT)
-		w.lock.Unlock()
-		pressKey(t, w.first(), created.PlayerID, "D")
-		waitUntil(t, "ann is near the gate", func() bool {
-			object, inYard := w.first().ObjectManager.GetObject(created.PlayerID)
-			if !inYard {
-				return true
-			}
-			x, _ := object.GetStateValue(constants.StateX)
-			return x.(float64) > 375
-		})
-		time.Sleep(time.Duration(i) * 3 * time.Millisecond) // To another moment of the passage in each world
-		next := joinRoom(t, st.server, created, "ann", false)
-		waitUntil(t, "nobody is on the way", func() bool {
-			w.lock.Lock()
-			defer w.lock.Unlock()
-			return !w.hasTravellersLocked()
-		})
-		if got := roomsOf(t, w, created.PlayerID); len(got) != 0 {
-			t.Errorf("world %d: the hero before is in %v", i, got)
-		}
-		if got := roomsOf(t, w, next.PlayerID); !slices.Equal(got, []game_maps.MapType{"yard"}) {
-			t.Errorf("world %d: the hero is in %v, want the yard", i, got)
-		}
+	created, yard := st.create(zonesRequest)
+	field := zone(t, yard, "field")
+	w := yard.world
+	// The creator never connects, and its 10 s are over
+	w.lock.Lock()
+	w.members[created.PlayerID].player.lostConnectionAt = time.Now().Add(-NAME_CONNECT_TIMEOUT)
+	w.lock.Unlock()
+	pickUp := actionEvent(t, yard, created.PlayerID, types.Action{Type: "pickup"})
+	applyEvent(yard, pickUp)
+	roomState(t, yard, "item-4-4", quest.StateOwner, created.PlayerID)
+
+	// Nobody can arrive while the test holds this
+	field.simLock.Lock()
+	pressKey(t, yard, created.PlayerID, "D")
+	var settled <-chan struct{}
+	waitUntil(t, "ann is on her way", func() bool {
+		var at *GameRoom
+		at, settled = w.zoneNow(created.PlayerID)
+		return at == nil && settled != nil
 	})
+	joined := make(chan *httptest.ResponseRecorder, 1)
+	go func() { joined <- st.joinAs(created, "ann", false) }()
+	waitUntil(t, "her place is taken", func() bool { return !w.isMember(created.PlayerID) })
+	field.simLock.Unlock()
+
+	next := decodeJoin(t, <-joined)
+	<-settled // The way of the hero before has ended too
+	if got := roomsOf(t, w, created.PlayerID); len(got) != 0 {
+		t.Errorf("the hero before is in %v", got)
+	}
+	if got := roomsOf(t, w, next.PlayerID); !slices.Equal(got, []game_maps.MapType{"yard"}) {
+		t.Errorf("the hero is in %v, want the yard", got)
+	}
+	roomState(t, yard, "item-4-4", quest.StateOwner, next.PlayerID)
+	if _, inField := roomItems(t, field)["item-4-4"]; inField {
+		t.Error("the longsword is in the field too")
+	}
 }
 
 // Who joins comes into the zone of its checkpoint, and a spectator into one where somebody plays.
@@ -853,6 +963,73 @@ func TestZones_Rename(t *testing.T) {
 		client.fullUpdateWhere(5*time.Second, func(update types.GameUpdate) bool {
 			return update.Settings != nil && update.Settings.RoomName == "New name"
 		})
+	}
+}
+
+// Who spectates in another zone than that of its checkpoint, and plays again, comes to life at the checkpoint after the usual
+// time, with its items.
+func TestZones_PlaysAgainFromAnotherZone(t *testing.T) {
+	t.Parallel()
+	st := startZones(t)
+	created, yard := st.create(zonesRequest)
+	field := zone(t, yard, "field")
+	const yardFire, sword = "checkpoint-14-2", "item-4-4"
+	ann := st.connect(yard, created.PlayerID, created.PlayerToken)
+	ann.action(types.Action{Type: "pickup"})
+	roomState(t, yard, sword, quest.StateOwner, created.PlayerID)
+	ann.walk(yard, created.PlayerID, 290, 110)
+	ann.walk(yard, created.PlayerID, 290, 50)
+	roomState(t, yard, created.PlayerID, quest.StateCheckpoint, yardFire)
+	ann.walk(yard, created.PlayerID, 290, 110)
+	ann.goThrough("D", created.PlayerID, field)
+
+	ann.send("SetSpectator", roleRequest(true))
+	waitUntil(t, "ann spectates", func() bool { return field.isSpectator(created.PlayerID) })
+	ann.send("SetSpectator", roleRequest(false))
+	ann.movesTo(yard)
+	if got := roomsOf(t, yard.world, created.PlayerID); !slices.Equal(got, []game_maps.MapType{"yard"}) {
+		t.Errorf("ann plays in %v, want the yard", got)
+	}
+	roomState(t, yard, created.PlayerID, quest.StateCheckpoint, yardFire)
+	roomState(t, yard, sword, quest.StateOwner, created.PlayerID)
+	if x := storedFloat(t, yard, created.PlayerID, constants.StateX); x < 230 || x > 350 {
+		t.Errorf("ann comes to life at x = %v, want at the fire at 290", x)
+	}
+	if _, inField := roomItems(t, field)[sword]; inField {
+		t.Error("the longsword is in the field too")
+	}
+}
+
+// A reset puts what a hero has that is away on the map, and forgets its weapon and its checkpoint, so its name comes back
+// with nothing. A world of several zones is not reset, so this one has no passages.
+func TestReset_ForgetsTheAway(t *testing.T) {
+	t.Parallel()
+	st := newGameSIEMTest(t, worldGame{maps: game_maps.NewCatalog(zoneFiles(false))})
+	created, yard := st.create(zonesRequest)
+	const yardFire, sword = "checkpoint-14-2", "item-4-4"
+	ann := st.connect(yard, created.PlayerID, created.PlayerToken)
+	ann.action(types.Action{Type: "pickup"})
+	roomState(t, yard, sword, quest.StateOwner, created.PlayerID)
+	ann.walk(yard, created.PlayerID, 290, 110)
+	ann.walk(yard, created.PlayerID, 290, 50)
+	roomState(t, yard, created.PlayerID, quest.StateCheckpoint, yardFire)
+	ann.action(types.Action{Type: "equip", Target: sword})
+	roomState(t, yard, created.PlayerID, quest.StateEquipped, sword)
+	ann.exit()
+
+	yard.Reset()
+	again := joinRoom(t, st.server, created, "Ann", false)
+	if got := storedState(t, yard, sword, quest.StateOwner); got != "" {
+		t.Errorf("after the reset the longsword is of %q, want nobody", got)
+	}
+	if got := storedState(t, yard, again.PlayerID, quest.StateEquipped); got != "" {
+		t.Errorf("after the reset ann holds %q, want nothing", got)
+	}
+	if got := storedState(t, yard, again.PlayerID, quest.StateCheckpoint); got != "" {
+		t.Errorf("after the reset ann has the checkpoint %q, want none", got)
+	}
+	if items := roomItems(t, yard); len(items) != 2 {
+		t.Errorf("after the reset the items are %v, want the two of the map", items)
 	}
 }
 

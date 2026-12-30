@@ -53,13 +53,6 @@ func (r *GameRoom) setGameMaster(playerID string) {
 	r.gameMasterID = playerID
 }
 
-// setConnectedPlayers records which players of the world have an open connection, and passes the
-// role of game master of this room on if that calls for it. It reports whether the game master changed.
-func (r *GameRoom) setConnectedPlayers(connected map[string]bool) bool {
-	r.world.setConnected(connected)
-	return r.updateGameMaster()
-}
-
 // updateGameMaster passes the role of game master on if that is due, as when the game master has
 // been without a connection for GameMasterTimeout. It reports whether the game master changed.
 func (r *GameRoom) updateGameMaster() bool {
