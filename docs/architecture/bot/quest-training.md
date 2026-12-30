@@ -41,8 +41,8 @@ room's creator and one player that joins. The room has `disableRespawn`, so the 
 reset.
 
 `enemy_kinds` lists the kinds that learn. By default that is each kind that a model can play: the skeleton,
-the archer, the brute and the shieldbearer (`LEARNABLE_KINDS`), of which the arena has no shieldbearer. At each reset the seed draws one of them,
-and then one enemy of that kind (`Quest.draw_learner()`), so each kind is as likely as the others. The other
+the archer, the brute and the shieldbearer (`LEARNABLE_KINDS`). At each reset the seed draws one of those that the map has (the arena has no shieldbearer),
+and then one enemy of that kind (`Quest.draw_learner()`), so each of these kinds is as likely as the others. The other
 enemies follow the server's [script](../backend/quest.md#the-scripted-enemies). No inputs control a [script-only
 enemy](../backend/quest.md#script-only-enemies), the marauder or the hunter, so it never learns, but it
 fights beside a learner on a map that has it. A list that is empty or names an unknown or a script-only

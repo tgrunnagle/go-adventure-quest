@@ -37,96 +37,102 @@ func TestShieldbearer_GuardAndBreak(t *testing.T) {
 		{Sword, 40, []float64{62.5, 25}},
 		{Bow, 150, []float64{77.5, 55, 32.5, 10}},
 	} {
-		room, hero, enemy := guarding(t, tt.distance)
-		if tt.weapon != defaultWeapon {
-			room.arm(hero, tt.weapon)
-		}
-		if maxStamina, _ := enemy.GetStateValue(StateMaxStamina); maxStamina != 100 {
-			t.Errorf("the state says a full stamina of %v, want 100", maxStamina)
-		}
-		start := room.clock.Now()
-		// blow lets the hero strike until the guard has met the blow
-		blow := func() []*game_objects.GameEvent {
-			for range 200 {
-				room.strikeAhead(hero)
-				events := room.run(tick)
-				if len(ofType(events, EventActorDefended)) > 0 {
-					return events
+		t.Run("broken by a "+tt.weapon.ID, func(t *testing.T) {
+			room, hero, enemy := guarding(t, tt.distance)
+			if tt.weapon != defaultWeapon {
+				room.arm(hero, tt.weapon)
+			}
+			if maxStamina, _ := enemy.GetStateValue(StateMaxStamina); maxStamina != 100 {
+				t.Errorf("the state says a full stamina of %v, want 100", maxStamina)
+			}
+			start := room.clock.Now()
+			// blow lets the hero strike until the guard has met the blow
+			blow := func() []*game_objects.GameEvent {
+				for range 200 {
+					room.strikeAhead(hero)
+					events := room.run(tick)
+					if len(ofType(events, EventActorDefended)) > 0 {
+						return events
+					}
 				}
+				t.Fatalf("%s: the guard meets no blow", tt.weapon.ID)
+				return nil
 			}
-			t.Fatalf("%s: the guard meets no blow", tt.weapon.ID)
-			return nil
-		}
-		for i, want := range tt.stamina {
+			for i, want := range tt.stamina {
+				events := blow()
+				if hows := met(events, hero, enemy); !slices.Equal(hows, []string{DefenceBlock}) || enemy.health != 100 || enemy.stamina() != want {
+					t.Fatalf("%s: blow %d is met by %v and leaves %d health and %v stamina, want a block, 100 and %v",
+						tt.weapon.ID, i+1, hows, enemy.health, enemy.stamina(), want)
+				}
+				if hits := ofType(events, EventActorHit); len(hits) > 0 {
+					t.Errorf("%s: the clients hear of a hit that was blocked", tt.weapon.ID)
+				}
+				staminaIs(t, tt.weapon.ID, enemy, int(math.Ceil(want)))
+			}
 			events := blow()
-			if hows := met(events, hero, enemy); !slices.Equal(hows, []string{DefenceBlock}) || enemy.health != 100 || enemy.stamina() != want {
-				t.Fatalf("%s: blow %d is met by %v and leaves %d health and %v stamina, want a block, 100 and %v",
-					tt.weapon.ID, i+1, hows, enemy.health, enemy.stamina(), want)
+			hits := ofType(events, EventActorHit)
+			if hows := met(events, hero, enemy); !slices.Equal(hows, []string{DefenceBreak}) || len(hits) != 1 || hits[0].Data["damage"] != 9 || enemy.health != 91 {
+				t.Fatalf("%s: the last blow is met by %v with the hits %v and leaves %d health, want a break and 9 damage", tt.weapon.ID, hows, hits, enemy.health)
 			}
-			if hits := ofType(events, EventActorHit); len(hits) > 0 {
-				t.Errorf("%s: the clients hear of a hit that was blocked", tt.weapon.ID)
+			if took := room.clock.Now().Sub(start); tt.weapon == Sword && took > 1000*time.Millisecond {
+				t.Errorf("three blows of a sword take %v, want them to fit in the pause", took)
 			}
-			staminaIs(t, tt.weapon.ID, enemy, int(math.Ceil(want)))
-		}
-		events := blow()
-		hits := ofType(events, EventActorHit)
-		if hows := met(events, hero, enemy); !slices.Equal(hows, []string{DefenceBreak}) || len(hits) != 1 || hits[0].Data["damage"] != 9 || enemy.health != 91 {
-			t.Fatalf("%s: the last blow is met by %v with the hits %v and leaves %d health, want a break and 9 damage", tt.weapon.ID, hows, hits, enemy.health)
-		}
-		if took := room.clock.Now().Sub(start); tt.weapon == Sword && took > 1000*time.Millisecond {
-			t.Errorf("three blows of a sword take %v, want them to fit in the pause", took)
-		}
-		staminaIs(t, "a broken guard", enemy, 0)
+			staminaIs(t, "a broken guard", enemy, 0)
 
-		// Staggered for 1.5 s, in which stamina comes back at once, as that of a hero does
-		room.run(1500*time.Millisecond - tick)
-		actIs(t, "1480 ms after the break", enemy, ActStagger)
-		staminaIs(t, "1480 ms after the break", enemy, 37)
-		room.run(tick)
-		if enemy.act() == ActStagger {
-			t.Error("it is staggered for more than 1.5 s")
-		}
+			// Staggered for 1.5 s, in which stamina comes back at once, as that of a hero does
+			room.run(1500*time.Millisecond - tick)
+			actIs(t, "1480 ms after the break", enemy, ActStagger)
+			staminaIs(t, "1480 ms after the break", enemy, 37)
+			room.run(tick)
+			if enemy.act() == ActStagger {
+				t.Error("it is staggered for more than 1.5 s")
+			}
+		})
 	}
 
-	// 25 per second come back from 800 ms after a block on, under the guard
-	room, hero, enemy := guarding(t, 40)
-	enemy.attackFrom = room.clock.Now().Add(time.Hour)
-	room.strikeAhead(hero)
-	room.run(Sword.Primary.Windup + tick)
-	if enemy.stamina() != 62.5 {
-		t.Fatalf("a blow leaves %v stamina, want 62.5", enemy.stamina())
-	}
-	for _, tt := range []struct {
-		after time.Duration
-		want  float64
-	}{{800 * time.Millisecond, 62.5}, {time.Second, 87.5}, {480 * time.Millisecond, 99.5}, {time.Second, 100}} {
-		room.run(tt.after)
-		if math.Abs(enemy.stamina()-tt.want) > 1e-6 {
-			t.Errorf("%v later it has %v stamina, want %v", tt.after, enemy.stamina(), tt.want)
+	// 25 per second come back from 800 ms after a block on
+	t.Run("stamina comes back under the guard", func(t *testing.T) {
+		room, hero, enemy := guarding(t, 40)
+		enemy.attackFrom = room.clock.Now().Add(time.Hour)
+		room.strikeAhead(hero)
+		room.run(Sword.Primary.Windup + tick)
+		if enemy.stamina() != 62.5 {
+			t.Fatalf("a blow leaves %v stamina, want 62.5", enemy.stamina())
 		}
-		actIs(t, "while stamina comes back", enemy, ActGuard)
-	}
+		for _, tt := range []struct {
+			after time.Duration
+			want  float64
+		}{{800 * time.Millisecond, 62.5}, {time.Second, 87.5}, {480 * time.Millisecond, 99.5}, {time.Second, 100}} {
+			room.run(tt.after)
+			if math.Abs(enemy.stamina()-tt.want) > 1e-6 {
+				t.Errorf("%v later it has %v stamina, want %v", tt.after, enemy.stamina(), tt.want)
+			}
+			actIs(t, "while stamina comes back", enemy, ActGuard)
+		}
+	})
 
 	// Not from the front, and just at the edge of the guard
-	for _, tt := range []struct {
-		off       float64
-		isCovered bool
-	}{{1.19, true}, {-1.19, true}, {1.21, false}, {-1.21, false}, {math.Pi, false}} {
-		room, _, enemy := guarding(t, 100)
-		other := room.join("ben")
-		room.put(other, 400+40*math.Cos(tt.off), 400+40*math.Sin(tt.off))
-		// It has chosen its target, and looks there
-		room.look(other, tt.off+math.Pi)
-		room.strikeAhead(other)
-		events := room.run(Sword.Primary.Windup + tick)
-		want := 75
-		if tt.isCovered {
-			want = 100
+	t.Run("only from the front", func(t *testing.T) {
+		for _, tt := range []struct {
+			off       float64
+			isCovered bool
+		}{{1.19, true}, {-1.19, true}, {1.21, false}, {-1.21, false}, {math.Pi, false}} {
+			room, _, enemy := guarding(t, 100)
+			other := room.join("ben")
+			room.put(other, 400+40*math.Cos(tt.off), 400+40*math.Sin(tt.off))
+			// It has chosen its target, and looks there
+			room.look(other, tt.off+math.Pi)
+			room.strikeAhead(other)
+			events := room.run(Sword.Primary.Windup + tick)
+			want := 75
+			if tt.isCovered {
+				want = 100
+			}
+			if isMet := len(met(events, other, enemy)) == 1; enemy.health != want || isMet != tt.isCovered {
+				t.Errorf("a blow from %v rad beside its front leaves %d health, met by the guard: %v; want %d", tt.off, enemy.health, isMet, want)
+			}
 		}
-		if isMet := len(met(events, other, enemy)) == 1; enemy.health != want || isMet != tt.isCovered {
-			t.Errorf("a blow from %v rad beside its front leaves %d health, met by the guard: %v; want %d", tt.off, enemy.health, isMet, want)
-		}
-	}
+	})
 }
 
 // AC1.3: the guard never parries, however late it comes up before the blow, so nobody who strikes it staggers.
@@ -238,7 +244,17 @@ func TestShieldbearer_WhenGuardIsUp(t *testing.T) {
 			room.run(tick)
 			actIs(t, "dead", enemy, "")
 			room.put(hero, 1100, 700)
-			room.run(enemy.kind.Respawn + tick)
+			// So late that nothing has come back by itself when it lives again
+			room.run(enemy.kind.Respawn - 5*tick)
+			if !enemy.dead {
+				t.Fatal("it is back too early")
+			}
+			room.setStamina(enemy, 10)
+			for range 10 {
+				if room.run(tick); !enemy.dead {
+					break
+				}
+			}
 		}
 		staminaIs(t, "back to life", enemy, 100)
 		actIs(t, "back to life", enemy, "")
@@ -254,6 +270,21 @@ func TestShieldbearer_WhenGuardIsUp(t *testing.T) {
 	}
 }
 
+// AC1.4: its script does not press an attack before its pause ends, which would strike at a hero who has left since.
+func TestShieldbearer_HeroLeavesBeforePauseEnds_NoAttack(t *testing.T) {
+	t.Parallel()
+	room, hero, enemy := guarding(t, 40)
+	room.run(1380 * time.Millisecond)
+	room.put(hero, 600, 400)
+	for range 50 {
+		room.run(tick)
+		if enemy.swing() != "" {
+			t.Fatal("it attacks a hero out of its reach")
+		}
+	}
+	actIs(t, "with a hero out of its reach", enemy, ActGuard)
+}
+
 // AC1.4: whoever controls it cannot skip the pause, nor lower its guard, and its attacks cost no stamina.
 func TestShieldbearer_Controlled_KeepsPauseAndGuard(t *testing.T) {
 	t.Parallel()
@@ -261,7 +292,9 @@ func TestShieldbearer_Controlled_KeepsPauseAndGuard(t *testing.T) {
 	var windups []time.Duration
 	last := ""
 	start := room.clock.Now().Add(tick)
-	for range 300 {
+	for i := range 300 {
+		// The room refuses such an action of an enemy, and the enemy ignores the event
+		enemy.Handle(room.rules.event(EventGuardInput, map[string]interface{}{dataPlayerID: enemy.GetID(), dataIsDown: i%2 == 0}), nil)
 		room.key(enemy, "SPACE", true)
 		room.look(enemy, math.Pi)
 		room.run(tick)

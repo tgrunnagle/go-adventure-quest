@@ -96,7 +96,7 @@ backend/
     │   ├── raid.go                   # The script of a script-only enemy with a sweep
     │   ├── stalk.go                  # The script of a script-only enemy with a shot
     │   ├── paths.go                  # The ways of script-only enemies around walls
-    │   ├── stamina.go, roll.go, guard.go # What moves cost heroes, their dodge roll and their guard
+    │   ├── stamina.go, roll.go, guard.go # Stamina, the dodge roll of heroes, the guard of heroes and shieldbearers
     │   ├── weapons.go, items.json    # The weapons of heroes and their attack sets
     │   ├── item.go                   # Items on the ground and held, the actions with them
     │   └── rules.go                  # The rules of a room: the tick, blows, death, reset, views

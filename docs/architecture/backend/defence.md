@@ -142,8 +142,8 @@ An actor does one thing at a time, an attack, a roll or a stagger: `Actor.doing`
 `doingUntil` its one end. `swing()` and `act()` are read from it, so `sw` and `act` are never both set. While
 it runs the actor does not turn. An attack and a roll do not cancel each other, but a stagger ends both.
 
-- **A press** of an attack or a roll that cannot begin, because something runs or there is no stamina, waits
-  for 250 ms (`pressBuffer`) and is then forgotten. Of an attack and a roll the one pressed last counts
+- **A press** of an attack or a roll that cannot begin, because something runs, there is no stamina or an
+  enemy is in its [pause](#the-guard-of-an-enemy), waits for 250 ms (`pressBuffer`) and is then forgotten. Of an attack and a roll the one pressed last counts
   (`Actor.pressed`, `startPressed()`).
 - **An action with an [item](items.md#actions)** waits for the end of an attack, a roll or a stagger however long that
   takes, and then goes before the press. A roll or a guard does not take its place, and under a guard it is done at
@@ -188,7 +188,7 @@ let go of the button or pressed it.
 |-----|---------|
 | `st` | Heroes and shieldbearers: its stamina, a whole number, rounded up: 0 means that neither an attack nor a roll of a hero can start |
 | `mst` | Heroes and shieldbearers: its full stamina |
-| `act` | What an actor does besides attacks: `roll` or `recover` (the parts of a roll), `guard` while its guard is up, `stagger`, or empty. An enemy has only `stagger`, a shieldbearer also `guard`, or empty |
+| `act` | What an actor does besides attacks: `roll` or `recover` (the parts of a roll), `guard` while its guard is up, `stagger`, or empty. An enemy has only `stagger` or empty, and a shieldbearer also `guard` |
 
 [bot2](../bot/quest-training.md#observation) leaves them out of what an enemy observes.
 

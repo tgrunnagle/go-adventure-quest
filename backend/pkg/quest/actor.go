@@ -247,7 +247,7 @@ func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObjec
 	}
 	isDown, _ := event.Data[dataIsDown].(bool)
 	if event.EventType == EventGuardInput {
-		// Nor does an input raise the guard of one that has a guard
+		// Nor does an input raise or lower the guard of an enemy (see wantsGuard)
 		if a.brain == nil {
 			isRepeat, _ := event.Data[dataIsRepeat].(bool)
 			a.holdGuard(isDown, isRepeat)
