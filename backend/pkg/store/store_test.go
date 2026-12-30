@@ -179,3 +179,23 @@ func TestStore_Errors_HaveNoAddress(t *testing.T) {
 	proxy.Restore()
 	save(t, s, "AAAA", 1, `{}`, true)
 }
+
+// AC1.8: a database of version 1 keeps its worlds, and says that it is of version 2, which a server that knows only
+// version 1 refuses (see TestNewServer_DatabaseRefused).
+func TestStore_Version1_IsUpgraded(t *testing.T) {
+	t.Parallel()
+	url := storetest.NewDatabase(t)
+	storetest.Exec(t, url, migrations[0])
+	storetest.Exec(t, url, `UPDATE server SET version = 1, number = 7`)
+	storetest.Exec(t, url, `INSERT INTO worlds VALUES ('AAAA', 3, '{"a": 1}')`)
+
+	s := open(t, url)
+	assertHas(t, s, "AAAA", `{"a": 1}`, 3)
+	if codes := s.Codes(); !slices.Equal(codes, []string{"AAAA"}) {
+		t.Errorf("the upgraded database has the codes %q, want AAAA", codes)
+	}
+	var version int
+	if err := s.pool.QueryRow(t.Context(), `SELECT version FROM server`).Scan(&version); err != nil || version != 2 {
+		t.Errorf("the tables are of version %d, %v, want 2", version, err)
+	}
+}

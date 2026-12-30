@@ -84,7 +84,7 @@ func (r *rules) savedHeroes() []savedHero {
 		if hero.equipped != nil {
 			saved.Equipped = hero.equipped.GetID()
 		}
-		if hero.checkpoint != nil || slices.ContainsFunc(r.items, func(item *Item) bool { return item.holder == hero }) {
+		if r.isKept(hero) {
 			heroes = append(heroes, saved)
 		}
 	}
@@ -160,14 +160,14 @@ func (first *firstState) upgrade() *savedState {
 
 // decodeState reads a saved state of any version that this server knows.
 func decodeState(document json.RawMessage) (*savedState, error) {
+	unreadable := errors.New("its items cannot be read")
 	// The version comes first: another one may not even have the same fields
 	var format struct {
 		Version int `json:"version"`
 	}
 	if err := json.Unmarshal(document, &format); err != nil {
-		return nil, errors.New("its items cannot be read")
+		return nil, unreadable
 	}
-	unreadable := errors.New("its items cannot be read")
 	switch format.Version {
 	case 1:
 		var first firstState

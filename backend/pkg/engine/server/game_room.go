@@ -468,8 +468,8 @@ func (e *nameTakenError) Error() string {
 
 // AddPlayer adds a player to the game room, unless it is there already, its account or username is playing, or the
 // room is full or closed. In a room that is no training room it takes the place of the player with its account or,
-// without login, its username, if that one has no connection. That, and the change of players, are one hold of LockObject, so no rejoin
-// comes in between (see claimConnection).
+// without login, its username, if that one has no connection. That, and the change of players, are one hold of
+// LockObject, so no rejoin comes in between (see claimConnection).
 func (r *GameRoom) AddPlayer(playerID string, player *ConnectedPlayer) error {
 	r.simLock.Lock()
 	defer r.simLock.Unlock()

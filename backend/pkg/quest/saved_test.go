@@ -179,3 +179,23 @@ func TestLoad_FirstVersion(t *testing.T) {
 		t.Error("a third account got the hero of the first")
 	}
 }
+
+// An account that has a hero keeps it when it is renamed to the name of one without an account, which waits on.
+func TestLoad_OwnHeroBeforeOneOfTheName(t *testing.T) {
+	t.Parallel()
+	const bow, sword = "item-3-3", "item-5-3"
+	room := newTestRoom(t, engine.Options{}, with(empty(16, 10), 3, 3, '@')...)
+	if err := room.rules.Load(json.RawMessage(`{"version": 2, "items": [
+		{"id": "` + bow + `", "kind": "bow", "x": 30, "y": 30, "holder": {"account": "a"}},
+		{"id": "` + sword + `", "kind": "longsword", "x": 70, "y": 30, "holder": {"username": "ben"}}],
+		"heroes": [{"account": "a", "username": "ann", "equipped": "` + bow + `"}, {"username": "ben", "equipped": "` + sword + `"}]}`)); err != nil {
+		t.Fatal(err)
+	}
+	own, next := room.joinAs("1", "a", "ben"), room.joinAs("2", "b", "ben")
+	if own.weapon().ID != "bow" || room.rules.heldItem(own, sword) != nil {
+		t.Errorf("the renamed account has the %s in hand, want only its own bow", own.weapon().ID)
+	}
+	if next.weapon().ID != "longsword" || room.rules.heldItem(next, bow) != nil {
+		t.Errorf("the next account of the name has the %s in hand, want only the longsword of the hero that waited", next.weapon().ID)
+	}
+}

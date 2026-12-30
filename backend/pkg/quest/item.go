@@ -2,6 +2,7 @@ package quest
 
 import (
 	"fmt"
+	"slices"
 
 	"go-ws-server/pkg/engine/constants"
 	"go-ws-server/pkg/engine/game_objects"
@@ -161,18 +162,22 @@ func (a *Actor) identity() identity {
 	return newIdentity(a.account, a.username)
 }
 
+// isKept reports whether a hero has something that outlasts its player's leave, and the room of a world: an item or a
+// checkpoint.
+func (r *rules) isKept(hero *Actor) bool {
+	return hero.checkpoint != nil || slices.ContainsFunc(r.items, func(item *Item) bool { return item.holder == hero })
+}
+
 // putAway keeps the items, the equipped one and the checkpoint of a hero whose player is away. Its items are
 // not in the room meanwhile, so nobody sees or gets them.
 func (r *rules) putAway(hero *Actor) {
-	hasAny := hero.checkpoint != nil
 	for _, item := range r.items {
 		if item.holder == hero {
 			r.room.RemoveObject(item.GetID())
 			item.changed = false
-			hasAny = true
 		}
 	}
-	if hasAny {
+	if r.isKept(hero) {
 		r.away[hero.identity()] = hero
 	}
 }
