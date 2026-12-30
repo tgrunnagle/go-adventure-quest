@@ -2,14 +2,11 @@ import {
   closeRoomSettings, createGame, expect, expectRolls, heroOf, openRoomSettings, roomSettings, startTwoPlayerGame, test,
 } from './game.js';
 import {
-  aimBy, enemyOf, headFor, letGo, onPage, runToShieldbearer, SHIELDBEARER, strike, STRIKE_FROM_PX, strikeInReach, walkTo,
+  aimAtEnemy, aimBy, AT_WALL, enemyOf, goOutside, headFor, letGo, onPage, runToShieldbearer, SHIELDBEARER, SKELETON, strike, STRIKE_FROM_PX,
+  strikeInReach, walkTo,
 } from './quest.js';
 
-// Outside the gate of the camp, which is open from y = 160 to 240, and the enemy that stands there
-const OUTSIDE = { x: 480, y: 280 };
-const ENEMY = 'enemy-30-9';
-// Against the outer side of the camp's wall below the gate, whose edge is at x = 420. The enemy sees a hero there
-const AT_WALL = { x: 434, y: 280 };
+const ENEMY = SKELETON;
 
 // Notes in the page, from now on, the stamina of its hero each time that it changes, or 100 ms later, with how full
 // the bar shows it, from 0 to 1, and whether the bar flashes. Returns a function that reads the notes
@@ -77,19 +74,27 @@ test('AC1.4: a player strikes until its stamina is gone, and sees the bar fall, 
 });
 
 // Notes in the page, each frame from now on, each blow of the enemy: whether the hero was in a roll as it fell,
-// its health before and after it, and its place. window.windupStartMs is when the wind-up that runs began, or null
+// its health before it and once it is settled, and its place. window.windupStartMs is when the wind-up that
+// runs began, or null, and window.isBlowHeld whether a blow is not settled yet
 async function noteBlows(page, id, name) {
   await page.evaluate(([id, name]) => {
     window.notedBlows = [];
     window.windupStartMs = null;
-    let [last, before] = ['', null];
+    window.isBlowHeld = false;
+    let [last, before, fallen] = ['', null, null];
     const look = () => {
       const states = Object.values(window.gameInstance.gameStateManager.gameObjects).map(({ serverState }) => serverState);
       const swing = states.find(state => state.id === id)?.sw ?? '';
       const hero = states.find(state => state.name === name);
       if (swing === 'recovery' && last === 'windup') {
-        window.notedBlows.push({ act: hero.act, before, h: hero.h, x: hero.x, y: hero.y });
+        fallen = { act: hero.act, before, x: hero.x, y: hero.y, atMs: performance.now() };
       }
+      // The server holds a blow for at most 200 ms
+      if (fallen && performance.now() - fallen.atMs > 300) {
+        window.notedBlows.push({ ...fallen, h: hero.h });
+        fallen = null;
+      }
+      window.isBlowHeld = fallen !== null;
       if (swing !== last) window.windupStartMs = swing === 'windup' ? performance.now() : null;
       [last, before] = [swing, hero.h];
       requestAnimationFrame(look);
@@ -102,15 +107,7 @@ async function noteBlows(page, id, name) {
 test('AC2.1: with its back to a wall, a hero that rolls under the club takes no harm, as both players see', async ({ newPlayerPage }) => {
   test.setTimeout(60_000);
   const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
-  await walkTo(alice, 'Alice', 'x', OUTSIDE.x);
-  for (const place of [OUTSIDE, AT_WALL]) {
-    // Back again if she goes too far while the keys are let go
-    await expect.poll(async () => {
-      const hero = await heroOf(alice, 'Alice');
-      await headFor(alice, hero, place);
-      return hero.dx === 0 && hero.dy === 0 && Math.abs(hero.x - place.x) <= 10 && Math.abs(hero.y - place.y) <= 10;
-    }, { intervals: [30] }).toBe(true);
-  }
+  await goOutside(alice, 'Alice', AT_WALL);
   await aimBy(alice, 'Alice', 100, 0);
   const [blows, bobsBlows] = [await noteBlows(alice, ENEMY, 'Alice'), await noteBlows(bob, ENEMY, 'Alice')];
 
@@ -125,7 +122,7 @@ test('AC2.1: with its back to a wall, a hero that rolls under the club takes no 
   let evaded;
   for (let attempt = 0; attempt < 3 && !evaded; attempt++) {
     // Not in a wind-up that runs already, which may be almost over
-    await alice.waitForFunction(() => window.windupStartMs === null, null, { timeout: 15_000 });
+    await alice.waitForFunction(() => window.windupStartMs === null && !window.isBlowHeld, null, { timeout: 15_000 });
     const seen = (await blows()).length;
     const { h } = await heroOf(alice, 'Alice');
     await alice.waitForFunction(() => window.windupStartMs !== null && performance.now() - window.windupStartMs > 200,
@@ -197,23 +194,6 @@ test('AC2.7: Space rolls and does not strike, and in a text field it does neithe
   expect(await done()).toEqual(['recover', 'roll']);
 });
 
-// Walks out of the camp to the place where the enemy comes, and stops there
-async function goOutside(page, name) {
-  await walkTo(page, name, 'x', OUTSIDE.x);
-  await expect.poll(async () => {
-    const hero = await heroOf(page, name);
-    await headFor(page, hero, OUTSIDE);
-    return hero.dx === 0 && hero.dy === 0 && Math.abs(hero.x - OUTSIDE.x) <= 10 && Math.abs(hero.y - OUTSIDE.y) <= 10;
-  }, { intervals: [30] }).toBe(true);
-}
-
-// Points the mouse at the enemy, where the page shows it
-async function aimAtEnemy(page, id = ENEMY) {
-  const { x, y } = await enemyOf(page, id);
-  const at = await onPage(page, { x, y });
-  await page.mouse.move(at.x, at.y);
-}
-
 // Notes in the page, each frame from now on, each change of what matters of the hero and of the enemy, and each
 // event of a guard. Returns a function that reads the notes. window.windupMs is for how long the wind-up of the
 // enemy has run, or null
@@ -263,7 +243,7 @@ test('AC1.1: a guard towards a skeleton costs stamina and no health until it bre
   await expect.poll(async () => (await heroOf(bob, 'Alice')).act).toBe('guard');
 
   await expect.poll(async () => {
-    await aimAtEnemy(alice);
+    await aimAtEnemy(alice, ENEMY);
     return (await fight()).defended.map(({ how }) => how);
   }, { intervals: [50], timeout: 30_000 }).toEqual(['block', 'block', 'block', 'break']);
   await alice.mouse.up({ button: 'right' });
@@ -352,13 +332,15 @@ test('AC2.1: a guard raised just before the blow parries it, and the skeleton st
     // Not in a wind-up that runs already
     await alice.waitForFunction(() => window.windupMs() === null, null, { timeout: 15_000 });
     await alice.waitForFunction(() => window.windupMs() !== null, null, { timeout: 15_000, polling: 'raf' });
-    await aimAtEnemy(alice);
+    await aimAtEnemy(alice, ENEMY);
     const before = (await fight()).defended.length;
     await alice.waitForFunction((ms) => window.windupMs() === null || window.windupMs() >= ms, pressAfterMs, { polling: 'raf' });
     const { h, st } = await heroOf(alice, 'Alice');
     await alice.mouse.down({ button: 'right' });
     await alice.waitForFunction(() => window.windupMs() === null);
     await alice.mouse.up({ button: 'right' });
+    // The server settles the blow up to 200 ms after it fell, and nothing says so if it missed
+    await alice.waitForTimeout(300);
     const met = (await fight()).defended[before];
     if (met?.how === 'parry') {
       parried = met;
