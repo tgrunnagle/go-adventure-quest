@@ -254,9 +254,10 @@ func (s *Server) joinByCode(code, password string, client netip.Prefix, player *
 }
 
 // wakeWorld returns the room of the world with a code, and makes it if the world is asleep and the password
-// is right, but not for a spectator. However many join at once, one of them makes the room and the others wait for it. The room counts
-// for the client that made it. Its errors are errRoomNotFound, errWrongRoomPassword, errOnlyTrainingWatched,
-// errDatabaseUnavailable, errServerStopping, a cannotOpenError, errTooManyRooms and errTooManyOpenRooms.
+// is right, but not for a spectator. However many join at once, one of them makes the room and the others wait
+// for it. The room counts for the client that made it. Its errors are errRoomNotFound, errWrongRoomPassword,
+// errOnlyTrainingWatched, errDatabaseUnavailable, errServerStopping, a cannotOpenError, errTooManyRooms and
+// errTooManyOpenRooms.
 func (s *Server) wakeWorld(ctx context.Context, code, password string, client netip.Prefix, isSpectator bool) (*GameRoom, error) {
 	code = strings.ToUpper(code)
 	if s.worlds == nil || !s.roomManager.hasWorldCode(code) {

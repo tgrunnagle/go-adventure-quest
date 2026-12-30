@@ -1,5 +1,5 @@
 import { createGame, expect, expectShown, heldObjects, heroOf, joinGame, test } from './game.js';
-import { BOW, enemyOf, itemById, LONGSWORD, strike, walkToPlace, weaponOf } from './quest.js';
+import { BOW, enemyOf, LONGSWORD, strike, walkToPlace, weaponOf } from './quest.js';
 
 // In the Vale: the gate of the camp at the start, to its south, and an archer that stands alone in reach of it
 const GATE = { x: 240, y: 342 };
