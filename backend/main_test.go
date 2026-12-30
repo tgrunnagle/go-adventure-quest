@@ -163,7 +163,7 @@ func TestNewServer_PlaysTheQuestOnly(t *testing.T) {
 	for _, m := range listed.Maps {
 		maps = append(maps, m.Game+" "+m.Type)
 	}
-	if want := []string{"quest vale", "quest arena", "quest ruins"}; !slices.Equal(maps, want) {
+	if want := []string{"quest vale", "quest arena", "quest ruins", "quest moor"}; !slices.Equal(maps, want) {
 		t.Errorf("the maps are %q, want %q", maps, want)
 	}
 
