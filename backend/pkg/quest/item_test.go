@@ -540,7 +540,7 @@ func TestItems_RandomRun_NoneMadeOrLost(t *testing.T) {
 				want := 1
 				if item.holder != nil && !room.rules.isActor(item.holder) {
 					want = 0
-					if room.rules.away[item.holder.username] != item.holder || heroes[item.holder.username] != nil {
+					if room.rules.away[item.holder.identity()] != item.holder || heroes[item.holder.username] != nil {
 						t.Fatalf("seed %d, tick %d: %s is of a hero that is gone for good", seed, i, item.GetID())
 					}
 					did["away"]++

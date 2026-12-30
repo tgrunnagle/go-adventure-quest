@@ -32,11 +32,12 @@ type Game interface {
 type Ruleset interface {
 	// NewPlayer returns the object of a player that joins, which the room then adds. The ID of the
 	// object must be that of the player. In a room that is no training room, the player gets what the
-	// rules have kept for its username.
+	// rules have kept for its account or, without login, for its username. An account for which they keep
+	// nothing gets what they have kept for its username, if that has no account.
 	NewPlayer(join Join) game_objects.GameObject
 	// PlayerLeft is called when the object of a player has been taken out of the room, as the
-	// player left it. In a room that is no training room, the rules keep what the player had for whoever
-	// next gets an object under its username.
+	// player left it. In a room that is no training room, the rules keep what the player had for the next
+	// object of its account or, without login, of its username.
 	PlayerLeft(playerID string)
 
 	// Controls reports whether actions can control an object: a player, or an actor of the game
@@ -86,8 +87,11 @@ type Join struct {
 	PlayerID string
 	Name     string
 	// Username is the name in the form that is the same for all names that stand for one player of the
-	// game. Outside of training rooms, no two objects of players have the same at one time
+	// game. Outside of training rooms and without login, no two objects of players have the same at one time
 	Username string
+	// Account is the subject of the account that joins, or "" without login. Outside of training rooms, an
+	// account has one object at a time. The rules must not show it to anybody, nor put it into an error
+	Account string
 }
 
 // TickResult is what a ruleset did after a tick.

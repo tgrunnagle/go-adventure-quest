@@ -40,8 +40,8 @@ type savedHero struct {
 
 var _ engine.SavedRuleset = (*rules)(nil)
 
-// Changed reports whether what Save returns has changed. A leave and a join change nothing: what a hero has
-// stays that of its username.
+// Changed reports whether what Save returns has changed. A leave changes nothing, and a join only
+// whose a hero is, or its name.
 func (r *rules) Changed() bool {
 	return r.changed
 }
@@ -125,12 +125,13 @@ func decodeState(document json.RawMessage) (*savedState, error) {
 
 // awayHero returns the hero that waits for whoever plays under a username, and makes it if there is none.
 func (r *rules) awayHero(username string) *Actor {
-	if r.away[username] == nil {
+	whose := identity{Username: username}
+	if r.away[whose] == nil {
 		hero := newActor("", "", Hero, r.room.Clock())
 		hero.username = username
-		r.away[username] = hero
+		r.away[whose] = hero
 	}
-	return r.away[username]
+	return r.away[whose]
 }
 
 // loadItems adds the saved items, on the ground or with their holders.

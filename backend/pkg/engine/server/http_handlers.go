@@ -518,7 +518,7 @@ func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 
 	// Create game with specified map type and training options
 	mapType := game_maps.MapType(req.MapType)
-	roomOptions := []RoomOption{withSIEMEvents(s.siem), withCreator(client)}
+	roomOptions := []RoomOption{withSIEMEvents(s.siem), withCreator(client), withCreatorAccount(accountOf(r).Subject)}
 	if req.Stepped {
 		roomOptions = append(roomOptions, AsStepped())
 	}
@@ -537,8 +537,6 @@ func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	// Nobody else has the room yet
-	player.account = accountOf(r).Subject
 	// Reported before anyone can find the room, so that no other event of it comes first
 	reportCreated := func() {
 		// The map type was checked above, so it is the name of one of the server's maps
