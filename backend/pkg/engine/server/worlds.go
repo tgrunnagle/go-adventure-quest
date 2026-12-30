@@ -291,7 +291,7 @@ func (s *Server) wakeWorld(ctx context.Context, code, password string, client ne
 	return room, nil
 }
 
-// buildWorld makes the room of a world that is asleep, and that nobody else can wake meanwhile.
+// buildWorld makes the rooms of a world that is asleep, and that nobody else can wake meanwhile, and returns the first.
 func (s *Server) buildWorld(ctx context.Context, code, password string, client netip.Prefix) (*GameRoom, error) {
 	// Read again: the world may have been awake since the password was checked
 	saved, revision, err := s.loadWorld(ctx, code, password)

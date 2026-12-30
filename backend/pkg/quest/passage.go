@@ -97,9 +97,10 @@ func (r *rules) passageBetween(fromX, fromY, toX, toY float64) *Passage {
 	return nil
 }
 
-// departures returns the heroes that go into another zone now: the living that touch a passage, or did on their way in
-// this tick, which is far when the server was slow, and the dead whose time has come and whose checkpoint is there. One that has come through a passage has to get off all of them
-// first. If the room does not let a hero go, it is due in the next tick again.
+// departures returns the heroes that go into another zone now. Of the living, those are the ones that touch a passage,
+// or did on their way in this tick, which is long when the server was slow. One that has come through a passage has to
+// get off all of them first. Of the dead, those are the ones whose time has come and whose checkpoint is in another
+// zone. If the room does not let a hero go, it is due in the next tick again.
 func (r *rules) departures() []engine.Departure {
 	if len(r.passages) == 0 {
 		return nil

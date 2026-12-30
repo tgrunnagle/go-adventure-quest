@@ -38,7 +38,7 @@ type MapMetadata struct {
 	// screen. Without it a client shows the whole map
 	ScreenSize *ViewSize `json:"screen_size"`
 	// Order is the place of the map in the list of its game: a smaller one comes first, and maps of the
-	// same order go by name. Clients offer the first map unless the player chooses another
+	// same order go by name. A world begins on the first map unless its create names another
 	Order int `json:"order"`
 	// IDPrefix goes into the IDs of what the game puts on the map, such as items, so that no other map of a world
 	// gives the same. A map without one gives those of its cells alone. It must never change (see

@@ -44,7 +44,7 @@ func TestNewServer_AnotherGame_IsPlayed(t *testing.T) {
 	}
 }
 
-// AC1.1: the maps are those of the quest only, the Vale first, which the lobby offers before the others.
+// AC1.1: the maps are those of the quest only, the Vale first, on which a world begins unless its create names another.
 func TestHandleGetMaps_Quest_ValeFirst(t *testing.T) {
 	t.Parallel()
 	s := NewServer(quest.Quest{})

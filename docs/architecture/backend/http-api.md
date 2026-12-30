@@ -68,7 +68,7 @@ not found" (after asking the other pods, see Rooms on other pods below). A wrong
 "invalid room password", and is reported as a denied access (`join`, `wrong_password`).
 
 **Creating and joining:** `POST /api/createGame` takes the `mapType` of one of the maps of `GET /api/maps`, and
-answers 400 for another one with an error that lists the valid ones. Without a `mapType`, as the lobby sends it, the world begins on the first of them, the Vale. A room
+answers 400 for another one with an error that lists the valid ones. Without a `mapType`, as the lobby sends it, the world begins on the first of them, the Vale. A training or stepped room needs a `mapType`, and gets 400 without one. A room
 that is not for training gets the other [zones](zones.md) of its world too, and `roomId` is that of the zone that the player is in. It answers `{success, playerId, playerToken, roomId,
 roomCode, roomName, roomPassword, canvasSizeX, canvasSizeY, saved}`, and in a training room also the
 training options it took (`trainingMode`, `tickMultiplier`, `maxGameDurationSec`,

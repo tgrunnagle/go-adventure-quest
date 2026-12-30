@@ -95,9 +95,9 @@ hero that comes from another zone stands beside the [passage](zones.md#passages)
 
 ### Closing a room
 
-`removeInactiveRooms()` treats all rooms at the same time, and holds no lock for longer than one step of
-`removeRoomIfIdle()` ([room_closing.go](../../../backend/pkg/engine/server/room_closing.go)): it finds the reason to
-remove a world, saves it if it is saved at all, notes how many have joined or connected so far
+`removeInactiveRooms()` treats all worlds at the same time, and holds no lock for longer than one step of
+`removeWorldIfIdle()` ([room_closing.go](../../../backend/pkg/engine/server/room_closing.go)), which removes all rooms of
+a world: it finds the reason to remove the world, saves it if it is saved at all, notes how many have joined or connected so far
 (`world.arrivals`), looks for the reason again, and closes the world only if nobody has come or is on the way between two zones, and nothing
 that is saved has changed since. Nobody holds the `simLock` of two rooms, so the rooms close one after the other. From
 the start of it nobody comes into the world or goes to another zone, and if something that is saved has changed until the last one is closed, all open again. A join records its activity before it adds the player, so the cleanup

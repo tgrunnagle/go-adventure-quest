@@ -444,14 +444,14 @@ func (r *GameRoom) loadZone(saved *engine.WorldState) error {
 // room grows faster than its players.
 const MaxRoomPlayers = 16
 
-// errRoomFull is the error of AddPlayer for a room that holds MaxRoomPlayers.
+// errRoomFull is the error of a join of a world whose rooms hold MaxRoomPlayers together.
 var errRoomFull = errors.New("room is full")
 
 // errRoomClosed is the error of a change to a room that is about to be removed. A world can be woken again
 // once the room is gone.
 var errRoomClosed = errors.New("room is closed")
 
-// errPlayerExists is the error of AddPlayer for a player that is already in the room.
+// errPlayerExists is the error of a join of a player that is already in the world.
 var errPlayerExists = errors.New("player is already in the room")
 
 // NAME_CONNECT_TIMEOUT is how long a player that has joined keeps its username to itself without having
@@ -459,9 +459,9 @@ var errPlayerExists = errors.New("player is already in the room")
 // player from it.
 const NAME_CONNECT_TIMEOUT = 10 * time.Second
 
-// nameTakenError is the error of AddPlayer for the username of a player that is playing in the room.
+// nameTakenError is the error of a join with the username of a player that is playing in any room of the world.
 type nameTakenError struct {
-	// name is that of the player in the room
+	// name is that of the player in the world
 	name string
 }
 
@@ -478,7 +478,7 @@ func (r *GameRoom) AddPlayer(playerID string, player *ConnectedPlayer) error {
 
 // takeIn ends the way of a member of the world in this room, in one hold of simLock. If it took the place of
 // somebody in this room, that player leaves in the same hold. arrival is nil for a player that joins the world. Its
-// error is errRoomClosed, and the member then is
+// error is errRoomClosed, or a nameTakenError if somebody has taken the member's place meanwhile. The member then is
 // none any more.
 func (r *GameRoom) takeIn(m *member, replaced *ConnectedPlayer, arrival *engine.Arrival) error {
 	r.simLock.Lock()
@@ -553,9 +553,9 @@ var (
 	errInvalidPlayerToken = errors.New("Invalid player token")     //nolint:staticcheck // ST1005: sent to the client
 )
 
-// claimConnection records that a player has an open connection, if it is in the room and token is its. Both
-// are one hold of LockObject, so a player that has connected keeps its place, and one whose place somebody
-// took does not connect.
+// claimConnection records that a player has an open connection, if it is in the room and token is its. Under the
+// lock of the world, world.connect refuses one whose place somebody has taken, and nobody takes the place of one that
+// has connected (see world.admit).
 func (r *GameRoom) claimConnection(playerID, token string) (*ConnectedPlayer, error) {
 	r.LockObject.Lock()
 	defer r.LockObject.Unlock()
