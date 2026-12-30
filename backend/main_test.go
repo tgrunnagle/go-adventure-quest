@@ -177,7 +177,7 @@ func TestNewServer_PlaysTheQuestOnly(t *testing.T) {
 	if err := json.NewDecoder(refused.Body).Decode(&reply); err != nil {
 		t.Fatal(err)
 	}
-	if refused.StatusCode != http.StatusBadRequest || !strings.Contains(reply.Error, "[vale arena ruins]") {
+	if refused.StatusCode != http.StatusBadRequest || !strings.Contains(reply.Error, "[vale arena ruins moor]") {
 		t.Errorf("a create on a map that is no more: %d %q, want 400 and the maps of the quest", refused.StatusCode, reply.Error)
 	}
 }
