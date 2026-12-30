@@ -221,6 +221,7 @@ export class HeroGameObject extends ActorGameObject {
         const { swingStartMs } = this;
         super.setServerState(state, key);
         if (this.predicted) {
+            // interpPosition() times the predicted swing. The server shows it later, which must not start it again
             this.swingStartMs = swingStartMs;
         } else if (this.serverState.act === ROLL) {
             this.noteRoll(act !== ROLL, performance.now(), this.serverState.dx, this.serverState.dir);

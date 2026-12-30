@@ -46,7 +46,8 @@ aim or an action with an item has none.
 An input without `n` counts as any other. One whose `n` is not a whole number from 1, or not higher than the last, counts too, but is
 not acknowledged. A rejoin and a reset set `ack`, `ackMs` and `wait` to 0 (`Actor.forgetNumbers()`).
 
-**Rules.** The page has no numbers of its own for how a hero moves. `RejoinGameResponse` brings them as `moves`
+**Rules.** The page has one number of its own for how a hero moves: the tick, `TICK_MS` in Prediction.js, a copy of `DefaultTickInterval`
+in [game_room.go](../../../backend/pkg/engine/server/game_room.go) that has to change with it. The others come from the server. `RejoinGameResponse` brings them as `moves`
 (`Moves` in moves.go): the speeds of the walk and under the guard, the speed and the times of the roll, the times of
 each attack set, how long a press waits, and how far back it can count. What a page does with them is a copy of the rules in
 `PredictedHero`, so a change of `rules.move()`, `rules.roll()`, `startPressed()`, `advanceSwing()`, `advanceAct()` or `updateGuard()` needs the
@@ -61,7 +62,8 @@ have yet, each at the time at which its player pressed. Between two states `at()
   A tick moves a hero for the time before it, so the state of a sim time `t` is that of the page's time
   *press + `t` - `ackMs` + a tick of 20 ms*. So the page is ahead of the state by a round trip, however long that is.
 - **What the server knows already.** `acknowledge()` keeps the keys that are held, the button of the guard and the last
-  presses up to `ack`. The state itself says whether the guard is up, what the hero is in and until when, and `wait` which press still counts.
+  presses up to `ack`. A blow that breaks the guard lets go of
+  its button, but not of a press in the stagger after it. The state itself says whether the guard is up, what the hero is in and until when, and `wait` which press still counts.
 - **A press that waits** counts from its [seen time](../backend/defence.md#seen-time), as on the server. So with a round trip of
   150 ms an attack that is pressed more than 100 ms before the end of the one before is forgotten, on both sides.
 - **What cannot begin** does not: an attack or a roll of a dead hero, of one without stamina, or of one in another move. The cost of a move is
@@ -74,8 +76,9 @@ have yet, each at the time at which its player pressed. Between two states `at()
 When a new state gives another place than the page would draw, the hero does not jump there. The page draws it off by the difference, which fades
 to nothing within 150 ms (`CORRECTION_MS`). Each difference fades by itself, so one that comes later does not delay it.
 
-The hero is at its place at once if that is more than 60 px off (`MAX_CORRECTION_PX`), at its return to life, after a reset (`ack` goes back, or is 0 and the hero is elsewhere), and
-in a new role.
+The hero is at its place at once if that is more than 60 px off (`MAX_CORRECTION_PX`), at its return to life, after a reset, and
+in a new role. A reset shows as an `ack` that goes back, or as one that is 0 while the server's place has changed since the
+state before, which was not in a roll.
 
 - **Order.** Only a state newer than the ones before gets here ([order of updates](protocol.md#order-of-updates)). One that is
   missing changes nothing, as each stands for itself.

@@ -62,7 +62,8 @@ class PredictedHero {
         while (this.doing && this.nowMs >= this.untilMs) {
             if (this.doing === WINDUP) {
                 this.doing = RECOVERY;
-                this.untilMs += this.attack.recoveryMs;
+                // With a weapon that this page does not know, until the server says that it is over
+                this.untilMs += this.attack?.recoveryMs ?? Infinity;
             } else if (this.doing === ROLL) {
                 this.doing = RECOVER;
                 this.untilMs += this.moves.roll.recoveryMs;
@@ -227,8 +228,9 @@ export class Prediction {
             this.corrections = [];
             return;
         }
-        // The server has let go of all inputs, as at a reset. It never got those that had come before that. A hero that
-        // stood and has done nothing since only gets elsewhere by one
+        // At a reset the server lets go of all inputs. That shows as `ack` going back. While `ack` is 0 no input has
+        // moved the hero, so a hero that moves was reset too, unless it still is in a roll from before a rejoin. What
+        // was sent less than a round trip ago comes after the reset, and stays pending
         const isMoved = before !== null && (state.x !== before.x || state.y !== before.y);
         const isReset = before !== null
             && (state.ack < before.ack || (isMoved && state.ack === 0 && before.act !== ROLL));
@@ -242,6 +244,8 @@ export class Prediction {
         // Such a state can have been read between two ticks, so the time of the first one is better
         if (isSame && this.hero) return;
 
+        // A blow that breaks the guard lets go of its button. A press after that, in the stagger, counts at its end
+        if (state.act === STAGGER && !(before?.act === STAGGER && before.endMs === state.endMs)) this.isGuardHeld = false;
         const [old, hero] = [this.hero, this.heroOf(state, simMs, nowMs)];
         for (const input of this.pending) {
             hero.advance(input.atMs);
@@ -277,8 +281,8 @@ export class Prediction {
         const fromMs = isKnown ? this.newest.atMs + simMs - ackMs + TICK_MS : Math.min(nowMs, this.pending[0]?.atMs ?? nowMs);
         const simOffsetMs = fromMs - TICK_MS - simMs;
         const doing = state.sw || (act === GUARD ? '' : act ?? '');
-        // A blow that breaks the guard lets go of its button, and so does a state without a guard that could be up
-        if (act === STAGGER || (!doing && st > 0)) this.isGuardHeld = act === GUARD;
+        // Its button is not held in a state without a guard that could be up
+        if (!doing && st > 0) this.isGuardHeld = act === GUARD;
         const surePress = wait ? this.presses.find(({ n }) => n === wait) ?? null : null;
 
         let rollLeftMs = 0;

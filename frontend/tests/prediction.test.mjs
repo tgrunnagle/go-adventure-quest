@@ -50,6 +50,7 @@ test('AC1.6: the page shows at once what the rules of the server then do with th
     assert.deepEqual(recordings.map(({ name }) => name), [
         'a walk with turns', 'a key changes in a roll', 'an attack in the recovery of the one before', 'a press that is forgotten',
         'a guard and then a roll', 'a roll in a roll, that waits', 'along a wall and into its gap', 'a blow breaks the guard',
+        'a guard pressed in a stagger',
     ]);
     for (const recording of recordings) {
         const { name, states } = recording;
@@ -108,6 +109,21 @@ test('a move that the hero cannot make does not begin on the page', () => {
     prediction.note({ n: 2, atMs: 1400, seenMs: 1400, type: 'roll', direction: 0 });
     assert.equal(prediction.at(1490).x, 100);
     assert.equal(prediction.at(1510).act, 'roll');
+});
+
+test('a swing of a weapon that this page does not know ends when the server says so', () => {
+    const prediction = new Prediction(open, () => null);
+    prediction.start(moves);
+    const state = { wpn: 'halberd', ack: 1, ackMs: 1020 };
+    prediction.setState(stateOf({ wpn: 'halberd' }), 1000, 1000);
+    prediction.note({ n: 1, atMs: 1000, seenMs: 1000, type: 'attack' });
+    assert.equal(prediction.at(1010).sw, '');
+    prediction.setState(stateOf({ ...state, sw: 'windup', endMs: 1200 }), 1020, 1020);
+    prediction.note({ n: 2, atMs: 1050, seenMs: 1050, type: 'key', key: 'D', isDown: true });
+    assert.equal(prediction.at(1100).sw, 'windup');
+    assert.deepEqual([prediction.at(1400).sw, prediction.at(1400).x], ['recovery', 100]);
+    prediction.setState(stateOf({ ...state, ack: 2, ackMs: 1060 }), 1500, 1500);
+    assert.ok(prediction.at(1600).x > 110);
 });
 
 test('AC1.4: a hero that is up to 60 px elsewhere than predicted gets there within 150 ms without a jump', () => {
@@ -273,6 +289,44 @@ test('AC1.7: updates in the wrong order leave the hero where the newest one says
     update({ x: 107, dx: 170, ack: 1, ackMs: 1020 }, { atSeq: 7, simTimeMs: 1040 });
     assert.equal(drawnAt(1100).predictedX, predictedX);
     assert.ok(Math.abs(drawnAt(1300).predictedX - 151) < 1);
+});
+
+test('AC1.7: as the connection is lost, a hero that walks stands where the newest state says', async (t) => {
+    const { drawnAt, game, press, update } = await startedGame(t);
+    press('d');
+    update({ x: 117, dx: 170, ack: 1, ackMs: 1020 }, { simTimeMs: 1100 });
+    assert.ok(drawnAt(1150).predictedX > 118);
+    game.socket.onclose({ code: 1000, reason: '' });
+    for (const ms of [1150, 1300, 1900]) assert.equal(drawnAt(ms).predictedX, 117);
+});
+
+test('AC1.4: a player that was a spectator meanwhile is at once where the server has it', async (t) => {
+    const { drawnAt, game, press, update } = await startedGame(t);
+    const walked = { ack: 1, ackMs: 1020 };
+    press('w');
+    update(walked);
+    drawnAt(1100);
+    update({}, { objectStates: { [PLAYER_ID]: null } });
+    assert.equal(game.gameStateManager.gameObjects[PLAYER_ID], undefined);
+    update({ ...walked, x: 130 });
+    assert.equal(drawnAt(1100).predictedX, 130);
+});
+
+test('the swing of an attack begins with its press, and not again as the server shows it', async (t) => {
+    const { drawnAt, game, press, sent, update } = await startedGame(t);
+    game.gameStateManager.handleMouseMove(100, 300);
+    drawnAt(1050);
+    game.attack({ x: 100, y: 300 });
+    assert.equal(sent().at(-1).payload.n, 1);
+    drawnAt(1060);
+    const hero = game.gameStateManager.gameObjects[PLAYER_ID];
+    assert.equal(hero.shown.sw, 'windup');
+    assert.equal(hero.swingStartMs, 1060);
+    drawnAt(1130);
+    update({ sw: 'windup', ack: 1, ackMs: 1060, endMs: 1200 }, { simTimeMs: 1060 });
+    assert.equal(hero.serverState.sw, 'windup');
+    drawnAt(1140);
+    assert.equal(hero.swingStartMs, 1060);
 });
 
 test('the inputs that move the hero have numbers, which begin anew after a rejoin', async (t) => {

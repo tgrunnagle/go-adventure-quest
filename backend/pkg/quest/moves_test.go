@@ -49,6 +49,43 @@ func rollTo(direction float64) types.Action {
 	return types.Action{Type: "dodge", Direction: direction}
 }
 
+// wallsOf returns the blocks of a room's map as polygons.
+func wallsOf(room *testRoom) [][][2]float64 {
+	var walls [][][2]float64
+	for _, object := range room.gameMap.GetOrderedObjects() {
+		points, isBlock := object.GetStateValue(constants.StatePoints)
+		if !isBlock {
+			continue
+		}
+		var wall [][2]float64
+		for _, point := range points.([]*geo.Point) {
+			wall = append(wall, [2]float64{point.X, point.Y})
+		}
+		walls = append(walls, wall)
+	}
+	return walls
+}
+
+// recordedState returns the state of a hero as far as it says how it moves, with its times in milliseconds from start.
+func recordedState(hero *Actor, start time.Time) map[string]any {
+	state := make(map[string]any)
+	for _, key := range []string{
+		constants.StateX, constants.StateY, constants.StateDx, constants.StateDy, constants.StateRadius, constants.StateDead,
+		StateSwing, StateAct, StateStamina, StateWeapon, StateAck, StateWait,
+	} {
+		state[key], _ = hero.GetStateValue(key)
+	}
+	for _, key := range []string{StateAckMs, StateEndMs} {
+		value, _ := hero.GetStateValue(key)
+		at := value.(int64)
+		if at != 0 {
+			at -= start.UnixMilli()
+		}
+		state[key] = at
+	}
+	return state
+}
+
 // record lets a hero do what its player says and returns that with its states. breakAt is when a blow falls that
 // breaks its guard, or 0.
 func record(t *testing.T, name string, breakAt, d time.Duration, script ...recorded) recording {
@@ -66,44 +103,17 @@ func record(t *testing.T, name string, breakAt, d time.Duration, script ...recor
 	start := room.clock.Now()
 	sinceStart := func(at time.Time) float64 { return float64(at.Sub(start)) / float64(ms) }
 
-	rec := recording{Name: name}
-	for _, object := range room.gameMap.GetOrderedObjects() {
-		points, isBlock := object.GetStateValue(constants.StatePoints)
-		if !isBlock {
-			continue
-		}
-		var wall [][2]float64
-		for _, point := range points.([]*geo.Point) {
-			wall = append(wall, [2]float64{point.X, point.Y})
-		}
-		rec.Walls = append(rec.Walls, wall)
-	}
+	rec := recording{Name: name, Walls: wallsOf(room)}
 	var last string
 	note := func() {
-		state := map[string]any{"atMs": sinceStart(room.clock.Now())}
-		for _, key := range []string{
-			constants.StateX, constants.StateY, constants.StateDx, constants.StateDy, constants.StateRadius, constants.StateDead,
-			StateSwing, StateAct, StateStamina, StateWeapon, StateAck, StateWait,
-		} {
-			state[key], _ = hero.GetStateValue(key)
-		}
-		for _, key := range []string{StateAckMs, StateEndMs} {
-			value, _ := hero.GetStateValue(key)
-			at := value.(int64)
-			if at != 0 {
-				at -= start.UnixMilli()
-			}
-			state[key] = at
-		}
-		at := state["atMs"]
-		delete(state, "atMs")
+		state := recordedState(hero, start)
 		encoded, err := json.Marshal(state)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if string(encoded) != last {
 			last = string(encoded)
-			state["atMs"] = at
+			state["atMs"] = sinceStart(room.clock.Now())
 			rec.States = append(rec.States, state)
 		}
 	}
@@ -169,6 +179,9 @@ func TestMoves_Recorded(t *testing.T) {
 		record(t, "a blow breaks the guard", 600*ms, 2400*ms,
 			recorded{100 * ms, pressed("A")}, recorded{200 * ms, guardDown}, recorded{803 * ms, rollTo(0)}, recorded{1500 * ms, guardUp},
 			recorded{1600 * ms, guardDown}, recorded{1900 * ms, guardUp}, recorded{2200 * ms, released("A")}),
+		record(t, "a guard pressed in a stagger", 600*ms, 2600*ms,
+			recorded{100 * ms, pressed("A")}, recorded{200 * ms, guardDown}, recorded{800 * ms, guardUp}, recorded{900 * ms, guardDown},
+			recorded{2300 * ms, guardUp}, recorded{2400 * ms, released("A")}),
 	}}
 	var lines strings.Builder
 	encode := func(value any) string {
@@ -178,6 +191,8 @@ func TestMoves_Recorded(t *testing.T) {
 		}
 		return string(encoded)
 	}
+	// A line for each recording and each state, so that a diff of the file shows which have changed. The keys of a state
+	// are sorted, and it splits them before ack: a key that sorts before that one has to take its place here
 	lines.WriteString(strings.NewReplacer(`"recordings":[{`, "\"recordings\":[\n{", `},{"name"`, "},\n{\"name\"", `"states":[`, "\"states\":[\n", `},{"ack"`, "},\n{\"ack\"").Replace(encode(file)))
 	lines.WriteString("\n")
 	if os.Getenv("UPDATE_RECORDED_MOVES") != "" {
@@ -221,5 +236,37 @@ func TestMoves_Recorded(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// A reset lets go of all inputs and tells the page so, which lets go of them too when ack falls to 0.
+func TestReset_ForgetsNumbers(t *testing.T) {
+	t.Parallel()
+	room := newTestRoom(t, engine.Options{}, with(empty(60, 40), 30, 20, '@')...)
+	hero := room.join("ann")
+	numbers := func() (ack, wait types.InputNumber, ackMs int64) {
+		values := make(map[string]any)
+		for _, key := range []string{StateAck, StateWait, StateAckMs} {
+			values[key], _ = hero.GetStateValue(key)
+		}
+		return values[StateAck].(types.InputNumber), values[StateWait].(types.InputNumber), values[StateAckMs].(int64)
+	}
+	for i, action := range []types.Action{pressed("D"), strikeKey, strikeKey} {
+		action.N = types.InputNumber(i + 1)
+		room.act(hero, action)
+		room.run(tick)
+		if i == 1 {
+			room.run(300 * ms) // The next strike waits for the end of this one
+		}
+	}
+	if ack, wait, ackMs := numbers(); ack != 3 || wait != 3 || ackMs == 0 {
+		t.Fatalf("before the reset ack is %d at %d and wait %d, want 3 for both", ack, ackMs, wait)
+	}
+	room.rules.Reset()
+	for _, when := range []string{"at the reset", "a tick later"} {
+		if ack, wait, ackMs := numbers(); ack != 0 || wait != 0 || ackMs != 0 {
+			t.Errorf("%s ack is %d at %d and wait %d, want 0 for all", when, ack, ackMs, wait)
+		}
+		room.run(tick)
 	}
 }

@@ -104,7 +104,7 @@ for (const [defence, name] of [['guard', 'a parry'], ['roll', 'a roll with the b
 }
 
 // Notes from now on where the page draws a hero in each frame, next to what the server last said of it. The page keeps
-// them in window.frames, as { atMs, x, y, dx, dy, act, sw, server: { x, y } }
+// them in window.frames, as { atMs, x, y, dx, dy, act, sw, held, server: { x, y } }, where held are the walking keys
 const noteFrames = (page, name) => page.evaluate((name) => {
   const { gameStateManager } = window.gameInstance;
   const hero = Object.values(gameStateManager.gameObjects)
@@ -120,7 +120,8 @@ const noteFrames = (page, name) => page.evaluate((name) => {
     if (drawn) {
       const { dx, dy, act, sw } = hero.shown;
       const { x, y } = hero.serverState;
-      window.frames.push({ atMs, x: drawn.predictedX, y: drawn.predictedY, dx, dy, act, sw, server: { x, y } });
+      const held = gameStateManager.prediction.hero?.held;
+      window.frames.push({ atMs, x: drawn.predictedX, y: drawn.predictedY, dx, dy, act, sw, held, server: { x, y } });
     }
     requestAnimationFrame(look);
   };
@@ -232,6 +233,10 @@ test('AC1.2 of the prediction: on a walk of 10 s with that delay the hero never 
   expect(frames.length).toBeGreaterThan(100);
   expect(new Set(frames.map(({ act }) => act))).toEqual(new Set(['', 'roll', 'recover']));
   expect(new Set(frames.map(({ sw }) => sw))).toEqual(new Set(['', 'windup', 'recovery']));
+  // Walls stopped her: for some frames she held a key and did not walk that way
+  const isBlocked = ({ act, sw, held, dx, dy }) => !act && !sw && held?.length > 0
+    && ((dx === 0 && held.includes('A') !== held.includes('D')) || (dy === 0 && held.includes('W') !== held.includes('S')));
+  expect(frames.filter((frame, i) => isBlocked(frame) && frames[i - 1]?.held.join() === frame.held.join()).length).toBeGreaterThan(5);
   const aheadPx = Math.max(...frames.map(({ x, y, server }) => Math.hypot(x - server.x, y - server.y)));
   expect(aheadPx).toBeGreaterThan(20);
 });
