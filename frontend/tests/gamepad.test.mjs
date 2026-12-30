@@ -5,7 +5,7 @@ import { wrapAngle } from '../public/Aim.js';
 import { readPad } from '../public/Gamepad.js';
 import { fakePad } from './fake-browser.mjs';
 import {
-    aimStick, assertSameAngle, dodgeMessage, keyMessage, loadGameWithInput, padAttack, PLAYER_ID, playerUpdate,
+    aimStick, assertSameAngle, dodgeMessage, guardMessage, keyMessage, loadGameWithInput, padAttack, PLAYER_ID, playerUpdate,
 } from './fake-game.mjs';
 
 // Reads a pad that was at rest, frame by frame
@@ -30,7 +30,7 @@ const CONTROLS = [
     { name: 'X', held: { buttons: { 2: 1 } }, messages: key('SPACE') },
     { name: 'LB', held: { buttons: { 4: 1 } }, messages: key('SPACE') },
     { name: 'RT', held: { buttons: { 7: 1 } }, messages: [padAttack(STRAIGHT_UP)] },
-    { name: 'LT, which does nothing', held: { buttons: { 6: 1 } }, messages: [] },
+    { name: 'LT', held: { buttons: { 6: 1 } }, messages: [guardMessage(true), guardMessage(false)] },
     // Away from the aim, which is straight up
     { name: 'B', held: { buttons: { 1: 1 } }, messages: [dodgeMessage(wrapAngle(STRAIGHT_UP + Math.PI))] },
     { name: 'Y', held: { buttons: { 3: 1 } }, messages: [{ type: 'Action', payload: { type: 'pickup' } }] },

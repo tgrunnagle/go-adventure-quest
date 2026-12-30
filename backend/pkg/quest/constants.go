@@ -31,7 +31,8 @@ const (
 	StateControlled = "ctl"
 	// StateKills is how many enemies a hero has helped to kill since the reset
 	StateKills = "kills"
-	// StateAct is what a hero does besides attacks: "", ActRoll or ActRecover
+	// StateAct is what an actor does besides attacks: "", ActRoll, ActRecover, ActGuard or ActStagger. An enemy
+	// is only ever staggered
 	StateAct = "act"
 	// StateStamina is the stamina that a hero has left, and StateMaxStamina its full stamina
 	StateStamina    = "st"
@@ -60,6 +61,23 @@ const (
 	ActRecover = "recover"
 )
 
+const (
+	// ActGuard is that a hero has its guard up. It can walk and turn in it
+	ActGuard = "guard"
+	// ActStagger is that an actor stands still and can do nothing
+	ActStagger = "stagger"
+)
+
+// How a hero met a blow with its guard up.
+const (
+	// DefenceBlock is that the blow took stamina instead of health
+	DefenceBlock = "block"
+	// DefenceBreak is that it cost more stamina than was left, and broke the guard
+	DefenceBreak = "break"
+	// DefenceParry is that the guard was raised just before the blow, which took nothing
+	DefenceParry = "parry"
+)
+
 // Faction is the side of an actor. Those of one side cannot harm each other.
 type Faction string
 
@@ -76,9 +94,13 @@ const (
 	EventInputReleased game_objects.EventType = "input_released"
 	EventItemInput     game_objects.EventType = "item_input"
 	EventDodgeInput    game_objects.EventType = "dodge_input"
+	EventGuardInput    game_objects.EventType = "guard_input"
 
 	// EventActorHit is a blow that hit: objectID, attackerID, damage, x and y
 	EventActorHit game_objects.EventType = "actor_hit"
+	// EventActorDefended is a blow that a guard met: objectID, attackerID, how (DefenceBlock,
+	// DefenceBreak or DefenceParry), x and y. After one that broke the guard comes the EventActorHit of what got through
+	EventActorDefended game_objects.EventType = "actor_defended"
 	// EventActorDied is a death: objectID, killerIDs (everyone who harmed it in this life), x and y
 	EventActorDied game_objects.EventType = "actor_died"
 )
@@ -88,6 +110,7 @@ const (
 	dataPlayerID  = "playerId"
 	dataKey       = "key"
 	dataIsDown    = "isDown"
+	dataIsRepeat  = "isRepeat"
 	dataDirection = "direction"
 	dataAction    = "action"
 	dataTarget    = "target"
@@ -95,6 +118,9 @@ const (
 
 // actionDodge is the type of the action that rolls.
 const actionDodge = "dodge"
+
+// actionGuard is the type of the action that holds the guard up, or lets go of it.
+const actionGuard = "guard"
 
 // The types of the actions with items.
 const (
@@ -118,8 +144,8 @@ const (
 	PickupPx = 40.0
 	// SpawnSpacingPx is how far apart heroes come to life at one place
 	SpawnSpacingPx = 36.0
-	// pressBuffer is how long the press of an attack or a roll waits until it can begin: for the attack or
-	// roll before it to end, or for stamina
+	// pressBuffer is how long the press of an attack or a roll waits until it can begin: for the attack,
+	// roll or stagger before it to end, or for stamina
 	pressBuffer = 250 * time.Millisecond
 	// viewMarginPx is how far past the edge of the screen a player gets updates, so that what comes
 	// in is there before it is seen

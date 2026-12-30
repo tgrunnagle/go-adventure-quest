@@ -51,14 +51,14 @@ func (a *Actor) startRoll(direction float64) {
 	a.rollLeftPx = roll.SpeedPxPerSec * roll.Moving.Seconds()
 }
 
-// advanceRoll takes a running roll further.
-func (a *Actor) advanceRoll() {
+// advanceAct takes a running roll or a stagger further.
+func (a *Actor) advanceAct() {
 	now := a.clock.Now()
 	if a.doing == ActRoll && !now.Before(a.doingUntil) {
 		a.doing = ActRecover
 		a.doingUntil = a.doingUntil.Add(a.kind.Roll.Recovery)
 	}
-	if a.doing == ActRecover && !now.Before(a.doingUntil) {
+	if (a.doing == ActRecover || a.doing == ActStagger) && !now.Before(a.doingUntil) {
 		a.doing = ""
 		a.turn()
 	}

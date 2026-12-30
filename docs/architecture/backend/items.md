@@ -75,7 +75,7 @@ step](training-step.md) in its `actions`.
 - They take effect in the next tick, in the order in which the heroes joined. Of two heroes that reach for
   one item in the same tick, the one that joined first gets it.
 - A hero has at most one action waiting (`Actor.itemAction`), and a newer one replaces it.
-- During an attack or a [roll](defence.md#one-thing-at-a-time) the action waits for its end. The attack goes on with the weapon that it began with. The
+- During an attack, a [roll or a stagger](defence.md#one-thing-at-a-time) the action waits for its end. The attack goes on with the weapon that it began with. The
   action goes before the next attack or roll, also one that is already pressed.
 - An action that cannot be done changes nothing and gets no answer: nothing in reach, an item that the hero
   does not hold, a dead hero, an enemy.

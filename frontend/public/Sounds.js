@@ -25,6 +25,27 @@ export const SOUNDS = {
         { wave: 'square', from: 180, to: 80, sec: 0.12, gain: 0.35 },
         { noise: 'lowpass', from: 2000, to: 400, sec: 0.1, gain: 0.5 },
     ],
+    // Wood and iron that hold
+    block: [
+        { wave: 'square', from: 320, to: 210, sec: 0.1, gain: 0.3 },
+        { noise: 'bandpass', from: 1800, to: 900, sec: 0.12, gain: 0.5 },
+    ],
+    // A bright ring, higher than everything else
+    parry: [
+        { wave: 'triangle', from: 1760, to: 1720, sec: 0.45, gain: 0.5 },
+        { wave: 'triangle', from: 2640, to: 2600, sec: 0.35, gain: 0.35, at: 0.03 },
+        { noise: 'highpass', from: 5000, to: 3000, sec: 0.08, gain: 0.5 },
+    ],
+    // A crack, and something heavy that falls
+    break: [
+        { noise: 'highpass', from: 2500, to: 800, sec: 0.12, gain: 0.7 },
+        { wave: 'sawtooth', from: 300, to: 55, sec: 0.4, gain: 0.45, at: 0.04 },
+    ],
+    // Somebody who reels
+    stagger: [
+        { wave: 'sine', from: 620, to: 400, sec: 0.18, gain: 0.3, at: 0.1 },
+        { wave: 'sine', from: 520, to: 300, sec: 0.25, gain: 0.3, at: 0.28 },
+    ],
     // Two warm, rising notes as a hero touches a new checkpoint
     checkpoint: [
         { wave: 'triangle', from: 440, to: 440, sec: 0.25, gain: 0.4 },

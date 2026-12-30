@@ -211,6 +211,63 @@ test('after a drop the client rejoins, clears the error and walks on with the he
     assert.deepEqual(second.sent.slice(1), [keyMessage('D', true), keyMessage('W', true)], 'not A, let go since');
 });
 
+// AC1.6 of the guard
+test('a guard that is still held goes up again after a drop, as a repeat, unless a blow has broken it', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { game, sockets } = await loadGameInRoom(t);
+    const enter = () => {
+        const socket = sockets.at(-1);
+        socket.open();
+        socket.receive('RejoinGameResponse', rejoined);
+        return socket;
+    };
+    const drop = () => {
+        sockets.at(-1).end(1006);
+        t.mock.timers.tick(2000);
+    };
+    const guardsOf = (socket) => socket.sent.filter(({ type }) => type === 'Action').map(({ payload }) => payload);
+    const repeat = { type: 'guard', isDown: true, isRepeat: true };
+
+    let socket = enter();
+    socket.receive('GameState', playerUpdate());
+    game.pressGuard('mouse');
+    assert.deepEqual(guardsOf(socket), [{ type: 'guard', isDown: true }]);
+    drop();
+    socket = enter();
+    assert.deepEqual(guardsOf(socket), [repeat]);
+    drop();
+    socket = enter();
+    assert.deepEqual(guardsOf(socket), [repeat], 'after each drop');
+
+    const broken = (objectID) => ({
+        ...playerUpdate(), events: [{ type: 'actor_defended', data: { objectID, attackerID: 'bones', how: 'break', x: 1, y: 1 } }],
+    });
+    socket.receive('GameState', broken('somebody'));
+    drop();
+    socket = enter();
+    assert.deepEqual(guardsOf(socket), [repeat], 'the guard of somebody else broke');
+    socket.receive('GameState', broken(PLAYER_ID));
+    drop();
+    socket = enter();
+    assert.deepEqual(guardsOf(socket), [], 'broken');
+    game.releaseGuard('mouse');
+    assert.deepEqual(guardsOf(socket), [{ type: 'guard', isDown: false }]);
+    drop();
+    assert.deepEqual(guardsOf(enter()), [], 'let go');
+
+    // Pressed while there is no connection, also if another device has held it since before
+    for (const heldBefore of [[], ['pad']]) {
+        heldBefore.forEach(device => game.pressGuard(device));
+        sockets.at(-1).end(1006);
+        game.pressGuard('mouse');
+        t.mock.timers.tick(2000);
+        assert.deepEqual(guardsOf(enter()), [{ type: 'guard', isDown: false }, repeat], `a new press, held before: ${heldBefore}`);
+        drop();
+        assert.deepEqual(guardsOf(enter()), [repeat], 'the server knows of it by now');
+        ['mouse', ...heldBefore].forEach(device => game.releaseGuard(device));
+    }
+});
+
 test('a refused rejoin shows its error and is not tried again', async (t) => {
     const { enter, shown, sockets } = await loadGameInRoom(t);
     t.mock.timers.enable({ apis: ['setTimeout'] });

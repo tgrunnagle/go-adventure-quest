@@ -11,6 +11,18 @@ export class Constants {
     static SHAKE_Y_HZ = 25;
     static HIT_PAUSE_MS = 60;
 
+    // How a guard meets a blow (see DefenceEffects.js)
+    static DEFENCE_SPARK_COUNT = 7;
+    static DEFENCE_SPARK_SIZE_PX = 4;
+    static DEFENCE_SPARK_TIME_SEC = 0.25;
+    static DEFENCE_SPARK_SPEED_PX_SEC = 170; // the fastest; the slowest is half as fast
+    static DEFENCE_SPARK_SPREAD_RAD = 1.1; // to each side of where the hero looks
+    static DEFENCE_BLOCK_COLOR = '#ffe9a8';
+    static DEFENCE_BREAK_COLOR = '#ff6a5c';
+    static DEFENCE_PARRY_COLOR = '#8ff4ff';
+    static PARRY_FLASH_TIME_SEC = 0.35;
+    static PARRY_FLASH_PX = 46; // the radius that it grows to
+
     // Sounds (see Sounds.js)
     static SOUND_VOLUME = 0.35;
     static SOUND_OTHERS_VOLUME_RATIO = 0.4; // of a sound another player causes
@@ -76,6 +88,8 @@ export class Constants {
     static HERO_BOW_DRAW_SEC = 0.12; // the same for a hero, whose wind-up is shorter
     static ACTOR_HIT_FLASH_MS = 120;
     static HERO_ROLL_FRAME_MS = 100; // time each of the four frames of a roll shows, which is one turn in all
+    static ACTOR_STAGGER_FRAME_MS = 150; // time each of the two frames of the stars over its head shows
+    static HERO_GUARD_GAP_PX = 3; // from the edge of the hero to its guard
     static HEALTH_BAR_WIDTH_PX = 32;
     static HEALTH_BAR_HEIGHT_PX = 4;
     static HEALTH_BAR_BG_COLOR = '#2b2233';
@@ -112,7 +126,7 @@ export class Constants {
     static ITEM_PROMPT_FONT = '18px VT323, Arial';
     static ITEM_PROMPT_OFFSET_PX = 30; // from the item down to the middle of the text
     // How long after a press for the next weapon another press goes on from it, rather than from the weapon
-    // that the server says. Longer than any attack or roll of a hero, for whose end the server waits
+    // that the server says. Longer than any attack, roll or stagger of a hero, for whose end the server waits
     static WEAPON_WANTED_MS = 1000;
 
     // Plain reticle, drawn until its sprite is loaded

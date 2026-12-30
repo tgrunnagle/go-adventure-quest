@@ -68,26 +68,21 @@ func (r *rules) loose(shooter *Actor, attack *Attack) *game_objects.GameEvent {
 	return r.event(game_objects.EventObjectCreated, map[string]interface{}{"type": ObjectTypeBolt, "object": bolt})
 }
 
-// flyBolts moves every bolt for step seconds, and returns the hits and the ends of those that ended.
-func (r *rules) flyBolts(step float64) []*game_objects.GameEvent {
-	var events []*game_objects.GameEvent
-	var flying []*Bolt
-	for _, b := range r.bolts {
-		hit, ended := r.fly(b, step)
-		events = append(events, hit...)
-		if ended {
-			events = append(events, r.event(game_objects.EventObjectDestroyed, map[string]interface{}{"objectID": b.GetID()}))
-			continue
-		}
-		b.publish()
-		flying = append(flying, b)
+// fly moves a bolt for step seconds. It returns what it did to the one that it hit, if any, and its end, if it
+// ended.
+func (r *rules) fly(b *Bolt, step float64) []*game_objects.GameEvent {
+	events, ended := r.advanceBolt(b, step)
+	if ended {
+		r.bolts = slices.DeleteFunc(r.bolts, func(other *Bolt) bool { return other == b })
+		return append(events, r.event(game_objects.EventObjectDestroyed, map[string]interface{}{"objectID": b.GetID()}))
 	}
-	r.bolts = flying
+	b.publish()
 	return events
 }
 
-// fly moves a bolt for step seconds. It returns the hit, if there was one, and whether the bolt ended.
-func (r *rules) fly(b *Bolt, step float64) (events []*game_objects.GameEvent, ended bool) {
+// advanceBolt moves a bolt for step seconds. It returns what it did to the one that it hit, if any, and whether
+// it ended.
+func (r *rules) advanceBolt(b *Bolt, step float64) (events []*game_objects.GameEvent, ended bool) {
 	attack := b.attack
 	fromX, fromY := b.x, b.y
 	distance := min(attack.BoltSpeedPxPerSec*step, b.leftPx)
@@ -109,7 +104,7 @@ func (r *rules) fly(b *Bolt, step float64) (events []*game_objects.GameEvent, en
 		}
 	}
 	if first != nil {
-		return r.harm(b.shooter, first, attack.Damage, b.fromX, b.fromY), true
+		return r.land(b.shooter, first, attack, b.fromX, b.fromY), true
 	}
 	b.x, b.y = x, y
 	b.leftPx -= distance

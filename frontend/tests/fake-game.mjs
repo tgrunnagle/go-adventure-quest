@@ -41,6 +41,10 @@ export const loadGame = async () => {
     game.canvas = { style: {}, isConnected: true };
     game.isRunning = true;
     game.keysPressed.clear();
+    game.guardDevices.clear();
+    game.isGuardToRepeat = false;
+    game.isGuardPressMissed = false;
+    game.isMenuBlocked = false;
     game.padState = null;
     game.lastAimSentMs = null;
     game.lastSentAim = null;
@@ -84,6 +88,14 @@ export const loadGameWithInput = async (t) => {
         canvas,
         press: keyEvent('keydown'),
         release: keyEvent('keyup'),
+        // What a mouse does at a place on an element, the canvas if none is given. Returns whether the browser's own
+        // reaction was prevented
+        mouse: (type, button, { target = canvas, clientX = 200, clientY = 100 } = {}) => {
+            const event = Object.assign(new Event(type, { cancelable: true }), { button, clientX, clientY });
+            Object.defineProperty(event, 'target', { value: target });
+            document.dispatchEvent(event);
+            return event.defaultPrevented;
+        },
         blur: () => {
             page.hasFocus = false;
             window.dispatchEvent(new Event('blur'));
@@ -109,6 +121,7 @@ export const aimStick = (angle, length = 1) => ({ 2: length * Math.cos(angle), 3
 export const keyMessage = (key, isDown) => ({ type: 'Key', payload: { key, isDown } });
 export const aimMessage = (dir) => ({ type: 'ClientState', payload: { dir } });
 export const dodgeMessage = (direction) => ({ type: 'Action', payload: { type: 'dodge', direction } });
+export const guardMessage = (isDown, extra = {}) => ({ type: 'Action', payload: { type: 'guard', isDown, ...extra } });
 export const attackMessage = ({ x, y }) => ({ type: 'Click', payload: { x, y, isDown: true, button: 0 } });
 // What a controller sends to attack: a point 120 px from the player, which is at (100, 100), at an angle
 export const padAttack = (angle, { x, y } = { x: 100, y: 100 }) =>

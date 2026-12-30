@@ -1,7 +1,7 @@
 import {
   closeRoomSettings, createGame, expect, expectRolls, heroOf, openRoomSettings, roomSettings, startTwoPlayerGame, test,
 } from './game.js';
-import { aimBy, headFor, walkTo } from './quest.js';
+import { aimBy, enemyOf, headFor, onPage, strike, walkTo } from './quest.js';
 
 // Outside the gate of the camp, which is open from y = 160 to 240, and the enemy that stands there
 const OUTSIDE = { x: 480, y: 280 };
@@ -193,4 +193,196 @@ test('AC2.7: Space rolls and does not strike, and in a text field it does neithe
   await expect.poll(done).toEqual(['recover', 'roll']);
   await expect.poll(async () => (await heroOf(alice, 'Alice')).act).toBe('');
   expect(await done()).toEqual(['recover', 'roll']);
+});
+
+// Walks out of the camp to the place where the enemy comes, and stops there
+async function goOutside(page, name) {
+  await walkTo(page, name, 'x', OUTSIDE.x);
+  await expect.poll(async () => {
+    const hero = await heroOf(page, name);
+    await headFor(page, hero, OUTSIDE);
+    return hero.dx === 0 && hero.dy === 0 && Math.abs(hero.x - OUTSIDE.x) <= 10 && Math.abs(hero.y - OUTSIDE.y) <= 10;
+  }, { intervals: [30] }).toBe(true);
+}
+
+// Points the mouse at the enemy, where the page shows it
+async function aimAtEnemy(page) {
+  const { x, y } = await enemyOf(page, ENEMY);
+  const at = await onPage(page, { x, y });
+  await page.mouse.move(at.x, at.y);
+}
+
+// Notes in the page, each frame from now on, each change of what matters of the hero and of the enemy, and each
+// event of a guard. Returns a function that reads the notes. window.windupMs is for how long the wind-up of the
+// enemy has run, or null
+async function noteFight(page, name) {
+  await page.evaluate(([id, name]) => {
+    const { gameStateManager } = window.gameInstance;
+    window.fight = { heroes: [], enemies: [], defended: [] };
+    let [heroSeen, enemySeen, swing, startMs] = ['', '', '', null];
+    window.windupMs = () => (startMs === null ? null : performance.now() - startMs);
+    const handle = gameStateManager.handleActorDefended.bind(gameStateManager);
+    gameStateManager.handleActorDefended = (data) => {
+      const hero = gameStateManager.gameObjects[data.objectID]?.serverState;
+      if (hero?.name === name) window.fight.defended.push({ how: data.how, attackerID: data.attackerID, h: hero.h, st: hero.st });
+      handle(data);
+    };
+    const look = () => {
+      const states = Object.values(gameStateManager.gameObjects).map(({ serverState }) => serverState);
+      const hero = states.find(state => state.objectType === 'hero' && state.name === name);
+      const enemy = states.find(state => state.id === id);
+      if (hero) {
+        const { act, h, st } = hero;
+        if (JSON.stringify([act, h, st]) !== heroSeen) window.fight.heroes.push({ act, h, st });
+        heroSeen = JSON.stringify([act, h, st]);
+      }
+      if (enemy) {
+        const { act, h, x, y, sw } = enemy;
+        if (JSON.stringify([act, h, x, y]) !== enemySeen) window.fight.enemies.push({ act, h, x, y });
+        enemySeen = JSON.stringify([act, h, x, y]);
+        if (sw !== swing) startMs = sw === 'windup' ? performance.now() : null;
+        swing = sw;
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+  }, [ENEMY, name]);
+  return () => page.evaluate(() => window.fight);
+}
+
+test('AC1.1: a guard towards a skeleton costs stamina and no health until it breaks, as both players see', async ({ newPlayerPage }) => {
+  test.setTimeout(60_000);
+  const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
+  await walkTo(alice, 'Alice', 'x', 400);
+  await aimBy(alice, 'Alice', 100, 0);
+  const [fight, bobsFight] = [await noteFight(alice, 'Alice'), await noteFight(bob, 'Alice')];
+  // Long before the first blow, so that it is not parried
+  await alice.mouse.down({ button: 'right' });
+  await expect.poll(async () => (await heroOf(bob, 'Alice')).act).toBe('guard');
+
+  await expect.poll(async () => {
+    await aimAtEnemy(alice);
+    return (await fight()).defended.map(({ how }) => how);
+  }, { intervals: [50], timeout: 30_000 }).toEqual(['block', 'block', 'block', 'break']);
+  await alice.mouse.up({ button: 'right' });
+
+  for (const read of [fight, bobsFight]) {
+    await expect.poll(async () => (await read()).heroes.some(({ act }) => act === 'stagger')).toBe(true);
+    const { defended, heroes } = await read();
+    // Stamina comes back at once after the break, so a little of it may be there by the first update
+    const broken = defended.at(-1);
+    expect(broken.st).toBeLessThan(10);
+    expect(defended).toEqual([
+      { how: 'block', attackerID: ENEMY, h: 100, st: 70 },
+      { how: 'block', attackerID: ENEMY, h: 100, st: 40 },
+      { how: 'block', attackerID: ENEMY, h: 100, st: 10 },
+      { how: 'break', attackerID: ENEMY, h: 86, st: broken.st },
+    ]);
+    const breakAt = heroes.findIndex(({ act }) => act === 'stagger');
+    const raisedAt = heroes.findIndex(({ act }) => act === 'guard');
+    for (const { act, h } of heroes.slice(raisedAt, breakAt)) expect({ act, h }).toEqual({ act: 'guard', h: 100 });
+    expect(heroes[breakAt]).toMatchObject({ h: 86 });
+  }
+});
+
+test('AC1.7: letting go of the button anywhere lowers the guard, and so does a loss of focus', async ({ newPlayerPage }) => {
+  const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
+  await expect.poll(() => heroOf(bob, 'Alice')).toBeDefined();
+  // Whether the menu of the browser was kept closed, each time that it was asked for
+  await alice.evaluate(() => {
+    window.menusBlocked = [];
+    window.addEventListener('contextmenu', (e) => window.menusBlocked.push(e.defaultPrevented));
+  });
+  const act = async () => (await heroOf(bob, 'Alice')).act;
+  const canvas = await alice.locator('canvas').boundingBox();
+  const middle = [canvas.x + canvas.width / 2, canvas.y + canvas.height / 2];
+  const raise = async () => {
+    await alice.mouse.move(...middle);
+    await alice.mouse.down({ button: 'right' });
+    await expect.poll(act).toBe('guard');
+  };
+
+  // Beside the canvas
+  await raise();
+  const title = await alice.getByText('Player Name: Alice').boundingBox();
+  await alice.mouse.move(title.x + 5, title.y + 5);
+  await alice.mouse.up({ button: 'right' });
+  await expect.poll(act).toBe('');
+  const menus = await alice.evaluate(() => window.menusBlocked);
+  expect(menus.length).toBeGreaterThan(0);
+  expect(menus.every(Boolean)).toBe(true);
+
+  // Over a window that has opened meanwhile, on which a press raises nothing
+  await raise();
+  await alice.keyboard.press('i');
+  const inventory = alice.getByRole('dialog', { name: 'Inventory' });
+  await expect(inventory).toBeVisible();
+  const box = await inventory.boundingBox();
+  await alice.mouse.move(box.x + box.width / 2, box.y + 10);
+  await alice.mouse.up({ button: 'right' });
+  await expect.poll(act).toBe('');
+  await alice.mouse.down({ button: 'right' });
+  // Long enough for a guard that should not come up
+  await alice.waitForTimeout(300);
+  expect(await act()).toBe('');
+  await alice.mouse.up({ button: 'right' });
+  await alice.keyboard.press('i');
+  await expect(inventory).toBeHidden();
+
+  // The browser tells the page only that another window has the focus, not of the release there
+  await raise();
+  await alice.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await expect.poll(act).toBe('');
+  await alice.mouse.up({ button: 'right' });
+});
+
+test('AC2.1: a guard raised just before the blow parries it, and the skeleton stands open for two strikes', async ({ newPlayerPage }) => {
+  test.setTimeout(90_000);
+  const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
+  await goOutside(alice, 'Alice');
+  const [fight, bobsFight] = [await noteFight(alice, 'Alice'), await noteFight(bob, 'Alice')];
+
+  // The club falls 450 ms after it goes up. A page that is slow presses too early or too late, so the next press
+  // comes later or earlier. Between two of them there are more than the 500 ms that a parry needs
+  let pressAfterMs = 350;
+  let parried;
+  for (let attempt = 0; attempt < 8 && !parried; attempt++) {
+    // Not in a wind-up that runs already
+    await alice.waitForFunction(() => window.windupMs() === null, null, { timeout: 15_000 });
+    await alice.waitForFunction(() => window.windupMs() !== null, null, { timeout: 15_000, polling: 'raf' });
+    await aimAtEnemy(alice);
+    const before = (await fight()).defended.length;
+    await alice.waitForFunction((ms) => window.windupMs() === null || window.windupMs() >= ms, pressAfterMs, { polling: 'raf' });
+    const { h, st } = await heroOf(alice, 'Alice');
+    await alice.mouse.down({ button: 'right' });
+    await alice.waitForFunction(() => window.windupMs() === null);
+    await alice.mouse.up({ button: 'right' });
+    const met = (await fight()).defended[before];
+    if (met?.how === 'parry') {
+      parried = met;
+      expect({ h: met.h, isSpent: met.st < st }).toEqual({ h, isSpent: false });
+    }
+    pressAfterMs += met ? 50 : -70;
+  }
+  expect(parried, JSON.stringify((await fight()).defended)).toBeDefined();
+
+  // Every state of the enemy in its stagger, on each page
+  const staggers = async (read) => {
+    const { enemies } = await read();
+    const from = enemies.findIndex(({ act }) => act === 'stagger');
+    const states = from < 0 ? [] : enemies.slice(from);
+    const end = states.findIndex(({ act }) => act !== 'stagger');
+    return { states: end < 0 ? states : states.slice(0, end), isOver: end >= 0 };
+  };
+  await expect.poll(async () => {
+    if ((await staggers(fight)).states.length < 3) await strike(alice, ENEMY);
+    return (await staggers(fight)).isOver;
+  }, { intervals: [100], timeout: 15_000 }).toBe(true);
+  await expect.poll(async () => (await staggers(bobsFight)).isOver).toBe(true);
+  for (const read of [fight, bobsFight]) {
+    const { states } = await staggers(read);
+    // It stands, and its health falls blow by blow
+    expect(new Set(states.map(({ x, y }) => `${x} ${y}`)).size).toBe(1);
+    expect(new Set(states.map(({ h }) => h)).size, JSON.stringify(states)).toBeGreaterThanOrEqual(3);
+  }
 });

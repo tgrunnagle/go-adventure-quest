@@ -61,7 +61,7 @@ which may return an animation. No class of the quest does.
 
 | Class | File | Purpose |
 |-------|------|---------|
-| **HeroGameObject**, **EnemyGameObject** | [ActorGameObject.js](../../../frontend/public/game_objects/ActorGameObject.js) | An actor of [the quest](../backend/quest.md), seen from above: a figure that looks to one of four sides (`facingOf()`) and walks in two frames, with its weapon and a health bar. The weapon of a hero is the one of its `wpn` (see Weapons of heroes below). A sword, a club or an axe goes back in the wind-up (`sw`) and crosses the arc once the blow falls (`weaponAngle()` in Weapons.js). It flashes when it is hit, and a dead one is not drawn. While it attacks or rolls it is drawn in the server's direction, also the player's own. A hero is tinted by its player's colour (`playerColor()` in PlayerColor.js, a hue from the player's ID) and has its name above; `drawHud()` shows its player its health and its stamina as bars, its kills, the name of its weapon and "You died" at the bottom left. The kinds of enemies are below. |
+| **HeroGameObject**, **EnemyGameObject** | [ActorGameObject.js](../../../frontend/public/game_objects/ActorGameObject.js) | An actor of [the quest](../backend/quest.md), seen from above: a figure that looks to one of four sides (`facingOf()`) and walks in two frames, with its weapon and a health bar. The weapon of a hero is the one of its `wpn` (see Weapons of heroes below). A sword, a club or an axe goes back in the wind-up (`sw`) and crosses the arc once the blow falls (`weaponAngle()` in Weapons.js). It flashes when it is hit, and a dead one is not drawn. While it attacks, rolls or is staggered it is drawn in the server's direction, also the player's own. A hero is tinted by its player's colour (`playerColor()` in PlayerColor.js, a hue from the player's ID) and has its name above; `drawHud()` shows its player its health and its stamina as bars, its kills, the name of its weapon and "You died" at the bottom left. The kinds of enemies are below. |
 | **BoltGameObject** | [BoltGameObject.js](../../../frontend/public/game_objects/BoltGameObject.js) | A bolt, over every actor, turned to its `dir` with its tip at the front of the circle that hits. A plain circle until the quest sheet loads. |
 | **ItemGameObject** | [ItemGameObject.js](../../../frontend/public/game_objects/ItemGameObject.js) | An [item](../backend/items.md) on the ground, over its shadow. One that a hero holds (`own`) is not drawn. `GameStateManager` calls `drawPrompt()` of the one that the player would pick up (`itemInReach()` in Inventory.js), which writes its name and the key below it: E, or Y while the player aims with a controller. |
 | **CheckpointGameObject** | [CheckpointGameObject.js](../../../frontend/public/game_objects/CheckpointGameObject.js) | A fire. It burns for the player whose hero comes back there (`cp`), and is out for others. |
@@ -81,10 +81,14 @@ shows its wind-up from the first moment:
 
 **Rolls.** While `act` is `roll`, a hero is a ball without a weapon that turns once in four frames (`heroRoll0` to
 `heroRoll3`, each for `HERO_ROLL_FRAME_MS`, 100 ms), to the left if it goes there. In `recover` it crouches, as
-the first frame shows it. The rules are in [Stamina and the dodge roll](../backend/defence.md).
+the first frame shows it. The rules are in [Stamina, the dodge roll and the guard](../backend/defence.md).
+
+**Guard and stagger.** While `act` is `guard`, a hero holds its weapon across, behind an arc (the frame `guard`), and
+its own player still turns it at once. While `act` is `stagger`, two frames of stars (`stars0`, `stars1`, each for
+`ACTOR_STAGGER_FRAME_MS`, 150 ms) circle over the head of a hero or an enemy (`drawStars()`).
 
 **The stamina bar** is below that of the health in the HUD, `st` of `mst`. Its background flashes for
-`HUD_STAMINA_FLASH_MS` (300 ms) when the player presses an attack or a roll with `st` at 0
+`HUD_STAMINA_FLASH_MS` (300 ms) when the player presses an attack, a roll or the guard with `st` at 0
 (`Game.warnWithoutStamina()`, `flashStamina()`).
 
 **Weapons of heroes.** `WEAPONS` in [Weapons.js](../../../frontend/public/Weapons.js) has what the client

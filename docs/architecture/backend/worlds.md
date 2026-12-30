@@ -35,8 +35,8 @@ Each world is one JSON document (`worldDocument`), written whole each time:
 The state of the quest (`savedState`) has a version of its own, every item with its ID, kind, and its place on the
 ground or the username of its holder, and for each username the equipped item and the checkpoint.
 
-**Not saved:** health, [stamina](defence.md#stamina), places, attacks and rolls of heroes, enemies, bolts, kills and other statistics, and who the game
-master is. In a world that wakes, all enemies are at home, and a hero starts at its checkpoint with full health and stamina.
+**Not saved:** health, [stamina](defence.md#stamina), places, attacks, rolls, [guards](defence.md#the-guard) and staggers of heroes, enemies, bolts, kills and other statistics, and who the game
+master is. In a world that wakes, all enemies are at home, and a hero starts at its checkpoint with full health and stamina, and its guard down.
 
 **Another version:** a server refuses to open a document with a version, an item, a map or a checkpoint that it does not know
 (see [Waking](#waking)). So a change of the format needs a new version, and the code has to go on reading the older ones.
