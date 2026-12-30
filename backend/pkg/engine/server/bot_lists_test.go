@@ -282,7 +282,8 @@ func TestBots_OfTheZone(t *testing.T) {
 	}
 	fake := startFakeBotService(t, func(r *http.Request) (int, string) {
 		if r.Method == http.MethodGet {
-			return http.StatusOK, botsBody(yard.RoomCode, "yard bot", "field bot")
+			// ben is a person in the field, and no bot
+			return http.StatusOK, botsBody(yard.RoomCode, "yard bot", "field bot", ben.Name)
 		}
 		return http.StatusOK, `{"success": true}`
 	})
@@ -309,9 +310,10 @@ func TestBots_OfTheZone(t *testing.T) {
 			return doJSON(t, st.server.HandleRemoveBot, http.MethodDelete, path+"/"+strings.ReplaceAll(botID, " ", "%20"), nil, token)
 		}
 		assertRefused(t, remove(tt.ofTheOthers), http.StatusNotFound, "Bot not found")
+		assertRefused(t, remove(ben.Name), http.StatusNotFound, "Bot not found")
 		for _, request := range fake.take() {
 			if request.Method == http.MethodDelete {
-				t.Errorf("%s: the bot of the other zone is removed", tt.room.Map().GetType())
+				t.Errorf("%s: a removal is sent to the Bot Service: %s", tt.room.Map().GetType(), request.URL.Path)
 			}
 		}
 		assertStatus(t, remove(tt.own), http.StatusOK)

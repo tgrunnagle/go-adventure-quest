@@ -1000,8 +1000,8 @@ func TestZones_PlaysAgainFromAnotherZone(t *testing.T) {
 	}
 }
 
-// A reset puts what a hero has that is away on the map, and forgets its weapon and its checkpoint, so its name comes back
-// with nothing. A world of several zones is not reset, so this one has no passages.
+// A reset puts back on the map what a hero who is away has, and forgets its weapon and its checkpoint, so its name comes
+// back with nothing. A world of several zones is not reset, so this one has no passages.
 func TestReset_ForgetsTheAway(t *testing.T) {
 	t.Parallel()
 	st := newGameSIEMTest(t, worldGame{maps: game_maps.NewCatalog(zoneFiles(false))})

@@ -27,6 +27,7 @@
 | Stepped room | `stepLock` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | One step at a time per stepped room |
 | Room random | `lockedRand.mu` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | Per-room random source (`*rand.Rand` is not concurrency-safe) |
 | Spectator throttling | `SpectatorThrottler.mu` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | The time of the last spectator update |
+| SIEM event limit | `roomEventLimit.mu` | [siem_events.go](../../../backend/pkg/engine/server/siem_events.go) | The times of a room's last [events of one kind](siem-and-limits.md), as deaths or moves to another zone. Its holder takes no other lock |
 | Room manager | `roomLock` | [room_manager.go](../../../backend/pkg/engine/server/room_manager.go) | The room registry (`gameRooms`) and the count of stepped rooms, so the room limits are checked in the same hold that adds a room. Also the version of the pod's [room list](#room-directory), so a higher version never has older rooms. And the codes of all worlds, and the places kept for rooms of worlds that are being made or woken (`openings`), which count for the limits |
 | Room directory | `roomDirectory.mu` | [room_directory.go](../../../backend/pkg/engine/server/room_directory.go) | The room lists of the other pods, and which addresses are the pod itself. Its holder takes no other lock and makes no network call |
 | Connection | `WriteMutex` | [server.go](../../../backend/pkg/engine/server/server.go) | Concurrent WebSocket writes |

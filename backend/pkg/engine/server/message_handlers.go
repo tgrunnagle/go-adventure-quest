@@ -321,8 +321,8 @@ func (s *Server) handleExitGame(conn *Connection, _ types.ExitGameRequest) {
 
 // registerPlayer makes conn a connection of the player that req names, and returns the IDs of the
 // rooms whose game master that changed. It refuses with an error of claimConnection, and then changes nothing.
-// world.connect refuses, under the lock of the world, a player whose place was taken, and everybody afterwards finds
-// it connected: serverLock is held until the server has the connection too.
+// world.connect refuses, under the lock of the world, a player whose place was taken. Everybody afterwards finds a
+// player that it accepts connected: serverLock is held until the server has the connection too.
 func (s *Server) registerPlayer(conn *Connection, room *GameRoom, req types.RejoinGameRequest) (*ConnectedPlayer, []string, error) {
 	s.serverLock.Lock()
 	defer s.serverLock.Unlock()

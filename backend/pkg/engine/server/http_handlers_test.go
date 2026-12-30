@@ -2478,6 +2478,39 @@ func TestHandleRemoveBot_BotServiceUnavailable(t *testing.T) {
 	}
 }
 
+// The Bot Service lists the bot and then fails to remove it. Not parallel: it sets BOT_SERVICE_URL.
+func TestHandleRemoveBot_RemovalFails(t *testing.T) {
+	st := newSIEMTest(t)
+	created, room := st.create(freePlayRequest)
+	joinBotNamed(t, st.server, created, "ours")
+
+	for _, tt := range []struct {
+		name      string
+		remove    func() (int, string)
+		status    int
+		wantError string
+	}{
+		{"error status", func() (int, string) { return http.StatusInternalServerError, "Internal Server Error" }, http.StatusInternalServerError, "Bot Service error (status 500)"},
+		{"gone since the list", func() (int, string) { return http.StatusNotFound, `{"detail": "Bot not found"}` }, http.StatusNotFound, "Bot not found"},
+		{"no JSON", func() (int, string) { return http.StatusOK, "<html>" }, http.StatusInternalServerError, "Failed to parse Bot Service response"},
+		{"no answer", func() (int, string) { panic(http.ErrAbortHandler) }, http.StatusServiceUnavailable, "Bot Service unavailable"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			fake := startFakeBotService(t, func(r *http.Request) (int, string) {
+				if r.Method == http.MethodGet {
+					return http.StatusOK, botsBody(room.RoomCode, "ours")
+				}
+				return tt.remove()
+			})
+			assertRefused(t, doJSON(t, st.server.HandleRemoveBot, http.MethodDelete, "/api/rooms/"+room.ID+"/bots/ours", nil,
+				map[string]string{"X-Player-Token": created.PlayerToken}), tt.status, tt.wantError)
+			if requests := fake.take(); len(requests) < 2 || requests[1].Method != http.MethodDelete {
+				t.Errorf("the Bot Service got %d requests, want a list and then a removal", len(requests))
+			}
+		})
+	}
+}
+
 func TestHandleGetMaps_ShippedMaps_LayoutIsWholeMap(t *testing.T) {
 	t.Parallel()
 	server := NewServer(quest.Quest{})

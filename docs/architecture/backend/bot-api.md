@@ -77,8 +77,8 @@ Service unavailable". An error status or an answer that is no list of bots gets 
 above first, and without it there, as for a bot in another zone or world, the response is 404 "Bot not found". The bot
 plays on. A list that fails is answered as above.
 
-**Bots and zones:** a bot joins its world like any player, so it comes into the first zone or that of its checkpoint, and
-not into the one of the game master who added it. A game master of another zone neither sees nor removes it then.
+**Bots and zones:** a bot joins its world like any player, so it comes into the first zone or that of its checkpoint,
+which need not be the zone of the game master who added it. A game master of another zone neither sees nor removes it.
 
 **Models:** `GET /api/botModels` needs no token. It returns `{models: [{modelId, generation}]}` from
 the Bot Service's `GET /bots/models`, and nothing else of their metadata, and `{models: []}` without
