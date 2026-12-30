@@ -1,0 +1,96 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { failureText, joinWorld } from './play';
+import { findWorld } from './worlds';
+
+// The waits before each further try while the world cannot be opened yet
+const RETRY_DELAYS_MS = [2000, 4000, 8000, 16000, 30000];
+
+// A page goes back at most this often within the time. Two tabs with one address could otherwise throw each other
+// out for ever
+const MAX_WAYS_BACK = 2;
+const WAYS_BACK_WITHIN_MS = 5 * 60 * 1000;
+
+// The answers that may be others a moment later, as while the server starts. Without an answer too
+const isPassing = (error) => !error.response || [429, 502, 503, 504].includes(error.response.status);
+
+// How long the server asks to wait, or 0
+const retryAfterMs = (error) => 1000 * (Number(error.response?.headers?.['retry-after']) || 0);
+
+// Brings the page back into its world when the server does not know its room or its player any more, by a join with
+// the password that the list of worlds keeps. Returns
+// - goBack(reason, player), which starts that, with the server's reason and the player as { code, playerName,
+//   isSpectator }
+// - wayBack, where it stands: null, or { isOver, text } with what the page shows. It is over once the page has
+//   given up
+export const useWayBack = () => {
+  const navigate = useNavigate();
+  const [wayBack, setWayBack] = useState(null);
+  // The way back that is under way, as { isGivenUp, timer }, and when the ways back of this page began
+  const current = useRef(null);
+  const begunAt = useRef([]);
+  // The browser's Back button leaves the game open, and it may lose its player while the page is gone
+  const isShown = useRef(false);
+
+  const giveUp = useCallback(() => {
+    if (!current.current) return;
+    current.current.isGivenUp = true;
+    clearTimeout(current.current.timer);
+    current.current = null;
+  }, []);
+
+  useEffect(() => {
+    isShown.current = true;
+    return () => {
+      isShown.current = false;
+      giveUp();
+    };
+  }, [giveUp]);
+
+  const goBack = useCallback((reason, { code, playerName, isSpectator }) => {
+    if (!isShown.current) return;
+    giveUp();
+    const end = (text) => setWayBack({ isOver: true, text });
+
+    const world = findWorld(code);
+    if (!world) {
+      end(reason);
+      return;
+    }
+    const now = Date.now();
+    begunAt.current = begunAt.current.filter(at => now - at < WAYS_BACK_WITHIN_MS);
+    if (begunAt.current.length >= MAX_WAYS_BACK) {
+      end(`${reason}. This page has just come back twice, and does not try again`);
+      return;
+    }
+    begunAt.current.push(now);
+
+    const run = { isGivenUp: false, timer: null };
+    current.current = run;
+    const join = async (tries) => {
+      setWayBack({ isOver: false, text: 'Going back into the world...' });
+      try {
+        const url = await joinWorld({ playerName: playerName || world.playerName, code, password: world.password, isSpectator },
+          () => run.isGivenUp);
+        if (run.isGivenUp) return;
+        current.current = null;
+        setWayBack(null);
+        // In place of the old address, so that the Back button leads to the lobby
+        navigate(url, { replace: true });
+      } catch (error) {
+        if (run.isGivenUp) return;
+        if (!isPassing(error) || tries >= RETRY_DELAYS_MS.length) {
+          current.current = null;
+          end(failureText(error));
+          return;
+        }
+        const delayMs = Math.max(RETRY_DELAYS_MS[tries], retryAfterMs(error));
+        setWayBack({ isOver: false, text: `${failureText(error)}. Trying again in ${Math.ceil(delayMs / 1000)} s...` });
+        run.timer = setTimeout(() => join(tries + 1), delayMs);
+      }
+    };
+    join(0);
+  }, [giveUp, navigate]);
+
+  return { wayBack, goBack };
+};

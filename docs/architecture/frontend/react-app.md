@@ -1,7 +1,7 @@
 # React application
 
-> **Covers**: Routing, the landing page, the game page, the bots panel, the game wrapper, the inventory window and the
-> list of worlds.
+> **Covers**: Routing, the landing page, the game page, the bots panel, the game wrapper, the inventory window, the
+> list of worlds and the way back into a world.
 >
 > **Code**: [`frontend/src/`](../../../frontend/src/),
 > [`frontend/src/pages/`](../../../frontend/src/pages/),
@@ -69,7 +69,9 @@ Container component that extracts URL parameters and renders GameWrapper.
 **URL query parameters** (read with `useLocation()` in `GamePage`):
 - `roomId`, `playerId`, `playerToken` - Session identifiers (required)
 - `canvasSizeX`, `canvasSizeY` - Canvas dimensions (required)
-- `roomCode`, `playerName`, `isSpectator` - Optional. `isSpectator` is the role shown until the first full update
+- `roomCode`, `playerName`, `isSpectator` - Optional. The first two are for [the way back](#the-way-back).
+  `isSpectator` is the role shown until the first full update. The page changes it in the address with each switch
+  of the role, so that it is right after a reload
 - Training mode: `trainingMode`, `tickMultiplier`, `maxGameDurationSec`, `maxKills`
 
 Redirects to `/` with `navigate('/')` if required parameters missing.
@@ -152,7 +154,7 @@ Bridge between React and game engine.
 
 **Props**: roomId, playerId, playerToken, isSpectator, canSwitchRole, canvasSizeX, canvasSizeY,
 setPlayerName, setRoomName, setRoomCode, setRoomPassword, setGameMaster, setIsSpectator,
-setSettings, onExitGame
+setSettings, onGone, wayBack, onExitGame
 
 **Buttons** below the canvas: Mute, "Inventory (I)" for a hero, "Spectate" for a player or
 "Play" for a spectator, and Exit Game. That of the role calls `switchRole()` of the game and gives up the focus, so that Space rolls and
@@ -162,7 +164,7 @@ so never in a training room, which has none.
 **Initialization** (the `useEffect` that calls `initGame()`):
 - Creates canvas ref
 - Calls `window.gameInstance.initGame()` with callbacks for connection status, game info, mute
-  changes, and errors
+  changes, errors, and a room or player that is gone
 - Does nothing on unmount: the browser's Back button leaves the game open, and the Exit Game button
   calls `exitGame()`
 
@@ -181,6 +183,11 @@ so never in a training room, which has none.
 - `onMutedChange` - Updates the label of the mute button
 - `onError` - Sets the error the page shows, such as a refused rejoin, the server's `ErrorMessage`
   ("Room not found") or "Connection error". Each successful rejoin clears it with null
+- `onGone` - Passes the server's reason on once it does not know the room or the player any more, which starts
+  [the way back](#the-way-back)
+
+While there is a `wayBack`, its text is shown in place of the error and of "Connecting to server...", and once it is
+over with a "Back to the lobby" button.
 
 ### The list of worlds
 
@@ -202,7 +209,38 @@ same one at another address, has a list of its own.
 - **A storage that is blocked, full or holds something else** never stops the page: what is no entry is left out, and
   what cannot be written is not kept.
 
-[play.js](../../../frontend/src/play.js) has the create and the join of the lobby. Before
+[play.js](../../../frontend/src/play.js) has the create and the join that the lobby and the way back share. Before
 `joinWorld()` sends a join, it waits for `exitGame()` of the [game engine](engine.md#gamemodule-gamemodulejs): the
 Back button leaves the game open, and the server would refuse a name that is still playing. A join that its page gave
 up meanwhile is left again (`leavePlayer()`), and the next join waits for that, 2 s at most.
+
+### The way back
+
+When the server refuses a rejoin with "Room not found" (it has started anew, or the world went to sleep) or
+"Player not found in room" (60 s [without a connection](../backend/rooms.md#without-a-connection), or an exit),
+the page joins the world again by itself: `useWayBack()` in [useWayBack.js](../../../frontend/src/useWayBack.js).
+
+- **It joins** with the password from the list of worlds, the `playerName` of the address and the role that the page
+  had. A world that is not in the list, or a training room, has no way back: the page shows the reason.
+- **The new address** replaces the old one in the history, so that Back leads to the lobby.
+- **Without an answer, and after a 429, 502, 503 or 504,** it tries again after 2, 4, 8, 16 and 30 s
+  (`RETRY_DELAYS_MS`), or later if `Retry-After` asks for it. Meanwhile the page says so.
+- **Any other refusal ends it**, such as "Alice is playing in this game" when the name has joined from another page. So does
+  the last retry. The page then shows the reason and "Back to the lobby".
+- **A third way back within 5 minutes** is not begun (`MAX_WAYS_BACK`), so that two tabs with one address do not
+  throw each other out for ever. The count is that of the open page.
+- **Leaving the page** ends it, and a player that has joined meanwhile leaves again.
+
+### Inventory window
+
+[InventoryWindow](../../../frontend/src/components/InventoryWindow.js), which `GameWrapper` shows over the
+right of the game while the player has it open: with I, the "Inventory (I)" button or its own **Close**. It
+lists the weapons of the hero in the order in which Q goes through them, the sword first, each with its name,
+damage and attack set. The equipped one says "Equipped" and the others have **Equip**. All but the sword have
+**Drop**. The list is `inventory` of `GameModule`, which follows the server's updates, so it changes with
+each pickup and only once the server has done what a button asks. The buttons are disabled while the hero is
+dead.
+
+It is a `<dialog>` that is open but not modal, so the player walks and fights on beside it. A click in it is
+no attack (see `handleCanvasMouseDown()` in [GameModule](engine.md#gamemodule-gamemodulejs)). A clicked
+button gives up the focus, or Space would press it again. The window closes when the player spectates.

@@ -43,8 +43,9 @@ takes the connection to the pod that holds the room (see
   [username](../backend/rooms.md#usernames) and takes its place.
 - **After a successful rejoin** the error on the page goes away. The server starts a rejoined player
   with no key held, so `resendMoveKeys()` sends a key-down for the walk keys that are still held.
-- **A refused rejoin** closes the connection, and the client does not rejoin again. It shows the server's error, such
-  as "Room not found" after a server restart.
+- **A refused rejoin** closes the connection, and the client does not rejoin again. "Room not found", as after a
+  server restart, and "Player not found in room" go to `onGone`, with which the page starts [the way
+  back](react-app.md#the-way-back). Any other shows the server's error.
 - **An exit** sends `ExitGame` and closes the connection once the server has answered, or after 2 s
   (`EXIT_TIMEOUT_MS`). On a connection that is not open yet it first sends `RejoinGame`, as `ExitGame` counts for
   the player of the connection (`leaveOn()`).

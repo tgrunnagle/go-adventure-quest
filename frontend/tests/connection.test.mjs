@@ -142,6 +142,20 @@ test('a game that is exited while it connects, and a player whose game never ope
     await leftToo;
 });
 
+test('a page that asks for it is told that its room or player is gone, and of other refusals as an error', async (t) => {
+    const { game, shown, sockets, enter } = await loadGameInRoom(t);
+    const gone = [];
+    for (const [error, isGone] of [['Room not found', true], ['Player not found in room', true], ['Invalid player token', false]]) {
+        game.options.onGone = (reason) => gone.push(reason);
+        shown.error = null;
+        sockets.at(-1).open();
+        sockets.at(-1).receive('RejoinGameResponse', { success: false, error });
+        assert.deepEqual([gone.splice(0), shown.error], isGone ? [[error], null] : [[], error]);
+        assert.equal(sockets.at(-1).closeCode, 1000);
+        enter(ROOM_ID);
+    }
+});
+
 test('a game in another room exits the open one, whose late events change nothing', async (t) => {
     const cancelled = [];
     const { game, enter, shown, sockets } = await loadGameInRoom(t);

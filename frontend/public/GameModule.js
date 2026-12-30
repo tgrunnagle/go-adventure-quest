@@ -18,6 +18,9 @@ const defaultOptions = () => {
     onInventoryOpenChange: null,
     onMutedChange: null,
     onError: null,
+    // Called with the reason when the server refuses the rejoin because it does not have the room or the player
+    // any more. Without it the page gets the reason as an error
+    onGone: null,
   };
 }
 
@@ -26,6 +29,10 @@ const RECONNECT_DELAY_MS = 2000;
 
 // How long a game that is left waits for the server's answer to its ExitGame
 const EXIT_TIMEOUT_MS = 2000;
+
+// The server's reasons for a refused rejoin that say that the room or the player is gone (handleRejoinGame() in
+// backend/pkg/engine/server/message_handlers.go)
+const GONE_REASONS = ['Room not found', 'Player not found in room'];
 
 // The keys that do something for as long as they are held
 const WALK_KEYS = ['W', 'A', 'S', 'D'];
@@ -204,7 +211,7 @@ class Game {
     }
     if (callbacks.onMutedChange) this.options.onMutedChange = callbacks.onMutedChange;
     if (callbacks.onError) this.options.onError = callbacks.onError;
-
+    if (callbacks.onGone) this.options.onGone = callbacks.onGone;
 
     // Start animation loop if not already running
     if (!this.isRunning) {
@@ -461,7 +468,9 @@ class Game {
     if (!payload.success) {
       // Another attempt would be refused too. The page is not told of the close, or it would say it is connecting.
       this.closeConnection();
-      if (this.options.onError) {
+      if (this.options.onGone && GONE_REASONS.includes(payload.error)) {
+        this.options.onGone(payload.error);
+      } else if (this.options.onError) {
         this.options.onError(payload.error || 'Failed to rejoin game');
       }
       return;

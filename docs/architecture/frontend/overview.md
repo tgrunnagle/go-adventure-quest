@@ -64,8 +64,9 @@ frontend/
 │   ├── App.js                      # Router (/, /game routes)
 │   ├── App.css
 │   ├── Api.js                      # Axios HTTP client
-│   ├── play.js                     # Create and join, for the lobby
+│   ├── play.js                     # Create and join, for the lobby and the way back
 │   ├── worlds.js                   # The list of worlds in localStorage
+│   ├── useWayBack.js               # Brings the game page back into its world
 │   ├── botNames.js                 # nextBotName(): the name of the next bot
 │   ├── assets/                     # The pages' images: buttons, panels, banner, backdrops (drawn by scripts/generate-art.js)
 │   ├── components/

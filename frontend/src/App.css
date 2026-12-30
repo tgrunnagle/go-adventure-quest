@@ -181,6 +181,10 @@
   color: #ff9d8c;
 }
 
+.way-back .btn {
+  margin-left: 0.75rem;
+}
+
 .instructions p,
 .spectator-instructions p {
   margin: 0.5rem 0;

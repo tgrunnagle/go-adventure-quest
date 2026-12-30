@@ -16,9 +16,18 @@ const GameWrapper = ({
   setGameMaster,
   setIsSpectator,
   setSettings,
+  // Called with the reason once the server does not know the room or the player any more
+  onGone,
+  // What to show of the way back into the world, or null (see useWayBack.js)
+  wayBack,
   onExitGame,
 }) => {
   const canvasRef = useRef(null);
+  // The newest onGone, for the game, which is not told of a new one
+  const onGoneRef = useRef(onGone);
+  useEffect(() => {
+    onGoneRef.current = onGone;
+  }, [onGone]);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState(null);
   const [muted, setMuted] = useState(() => Boolean(window.gameInstance?.isMuted()));
@@ -74,7 +83,8 @@ const GameWrapper = ({
         },
         onError: (errorMessage) => {
           setError(errorMessage);
-        }
+        },
+        onGone: (reason) => onGoneRef.current?.(reason)
       }
     );
 
@@ -130,13 +140,22 @@ const GameWrapper = ({
 
   return (
     <div className="game-wrapper">
-      {error && (
+      {wayBack && (
+        <div className={wayBack.isOver ? 'error-message way-back' : 'connection-status way-back'} role="status">
+          {wayBack.text}
+          {wayBack.isOver && (
+            <button type="button" className="btn" onClick={handleExitGame}>Back to the lobby</button>
+          )}
+        </div>
+      )}
+
+      {error && !wayBack && (
         <div className="error-message">
           Error: {error}
         </div>
       )}
 
-      {!connected && (
+      {!connected && !wayBack && (
         <div className="connection-status">
           Connecting to server...
         </div>
