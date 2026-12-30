@@ -38,7 +38,7 @@ func (r *GameRoom) setSpectator(playerID string, isSpectator bool) bool {
 		return true
 	}
 
-	r.AddObject(r.rules.NewPlayer(engine.Join{PlayerID: playerID, Name: player.Name, Username: username(player.Name), FromSpectator: true}))
+	r.AddObject(r.rules.NewPlayer(engine.Join{PlayerID: playerID, Name: player.Name, Username: username(player.Name), Saved: r.world.savedHero(player.Name), FromSpectator: true}))
 	log.Printf("Spectator %s plays in room %s", playerID, r.ID)
 	return true
 }

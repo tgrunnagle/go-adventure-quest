@@ -281,13 +281,19 @@ func aimed(a *Actor, dir float64) *Actor {
 
 // leave takes a player out of the room, as the engine does: first its object and then the rules' part.
 func (r *testRoom) leave(id string) {
+	r.t.Helper()
+	for _, a := range r.rules.actors {
+		// A test may have given it something without the rules
+		a.hasChanged = a.hasChanged || a.GetID() == id
+	}
+	if !r.options.Training {
+		r.save()
+	}
 	r.objects = slices.DeleteFunc(r.objects, func(object game_objects.GameObject) bool { return object.GetID() == id })
 	r.rules.PlayerLeft(id, false)
 }
 
 // rejoin brings back a player that spectated.
 func (r *testRoom) rejoin(id string) *Actor {
-	hero := r.rules.NewPlayer(engine.Join{PlayerID: id, Name: id, Username: id, FromSpectator: true}).(*Actor)
-	r.AddObject(hero)
-	return hero
+	return r.enter(engine.Join{PlayerID: id, Name: id, Username: id, FromSpectator: true})
 }

@@ -23,7 +23,7 @@ import (
 // store.
 
 // worldVersion is the version of the format of worldDocument.
-const worldVersion = 1
+const worldVersion = 2
 
 // worldDocument is what is saved of a world.
 type worldDocument struct {
@@ -32,8 +32,12 @@ type worldDocument struct {
 	Password        string `json:"password"`
 	Map             string `json:"map"`
 	ScriptedEnemies bool   `json:"scriptedEnemies"`
-	// State is that of the rules, which alone read it
-	State json.RawMessage `json:"state"`
+	// Zones has the state of each zone by its map, and Heroes what each player has by its username. Only the
+	// rules read them
+	Zones  map[game_maps.MapType]json.RawMessage `json:"zones"`
+	Heroes map[string]json.RawMessage            `json:"heroes"`
+	// State is that of the whole world in a document of format 1, which this server still reads
+	State json.RawMessage `json:"state,omitempty"`
 }
 
 var (
@@ -114,7 +118,7 @@ func (s *Server) Shutdown(ctx context.Context) bool {
 
 // isWorld reports whether the world of a new room is saved.
 func (s *Server) isWorld(room *GameRoom) bool {
-	_, canSave := room.rules.(engine.SavedRuleset)
+	_, canSave := room.world.game.(engine.SavedGame)
 	return s.worlds != nil && canSave && !room.IsTrainingMode() && !room.IsStepped()
 }
 
@@ -290,8 +294,12 @@ func (s *Server) buildWorld(ctx context.Context, code, password string, client n
 	if !s.game.Maps().Has(saved.Map) {
 		return nil, &cannotOpenError{fmt.Sprintf("this server does not have its map %q", saved.Map)}
 	}
+	state, err := s.worldState(saved)
+	if err != nil {
+		return nil, &cannotOpenError{err.Error()}
+	}
 	mapType := game_maps.MapType(saved.Map)
-	options := []RoomOption{withSIEMEvents(s.siem), withCreator(client), withSavedState(saved.State)}
+	options := []RoomOption{withSIEMEvents(s.siem), withCreator(client), withSavedState(state)}
 	if saved.ScriptedEnemies {
 		options = append(options, withScriptedEnemies())
 	}
@@ -303,6 +311,22 @@ func (s *Server) buildWorld(ctx context.Context, code, password string, client n
 		return nil, err
 	}
 	return room, nil
+}
+
+// worldState returns the state in a document, if the game can play it. The error says why it cannot.
+func (s *Server) worldState(saved *worldDocument) (*engine.WorldState, error) {
+	game, canSave := s.game.(engine.SavedGame)
+	if !canSave {
+		return nil, errors.New("the game cannot save its rooms")
+	}
+	state := &engine.WorldState{Zones: saved.Zones, Heroes: saved.Heroes}
+	if saved.Version == 1 {
+		var err error
+		if state, err = game.SplitWorld(game_maps.MapType(saved.Map), saved.State); err != nil {
+			return nil, err
+		}
+	}
+	return state, game.CheckWorld(game.Maps(), state)
 }
 
 // loadWorld reads a world from the store for a client that gives a password. Only with the right one does it say
@@ -329,7 +353,7 @@ func (s *Server) loadWorld(ctx context.Context, code, password string) (*worldDo
 	if !passwordMatches(format.Password, password) {
 		return nil, 0, errWrongRoomPassword
 	}
-	if format.Version != worldVersion {
+	if format.Version != 1 && format.Version != worldVersion {
 		return nil, 0, &cannotOpenError{fmt.Sprintf("it is saved in the unknown format %d", format.Version)}
 	}
 	var saved worldDocument
@@ -342,20 +366,9 @@ func (s *Server) loadWorld(ctx context.Context, code, password string) (*worldDo
 // startSaving makes a world, which nobody else has yet, one that saver saves and whose last document has a
 // revision. It returns the document of the next revision, which it does not hand on.
 func (w *world) startSaving(saver *worldSaver, revision int64) (worldWrite, error) {
-	room := w.first()
-	room.simLock.Lock()
-	defer room.simLock.Unlock()
-	rules, canSave := room.rules.(engine.SavedRuleset)
-	if !canSave {
-		return worldWrite{}, errors.New("the game cannot save its rooms")
-	}
-	state, err := rules.Save()
-	if err != nil {
-		return worldWrite{}, fmt.Errorf("the state of the rules cannot be saved: %w", err)
-	}
 	w.lock.Lock()
 	defer w.lock.Unlock()
-	w.saver, w.revision, w.state = saver, revision, state
+	w.saver, w.revision = saver, revision
 	return w.nextDocumentLocked()
 }
 
@@ -364,7 +377,7 @@ func (w *world) startSaving(saver *worldSaver, revision int64) (worldWrite, erro
 func (w *world) nextDocumentLocked() (worldWrite, error) {
 	document, err := json.Marshal(worldDocument{ //nolint:gosec // G117: the password is saved, as whoever joins again sees it
 		Version: worldVersion, Name: w.name, Password: w.first().Password, Map: string(w.mapType),
-		ScriptedEnemies: w.scriptedEnemies, State: w.state,
+		ScriptedEnemies: w.scriptedEnemies, Zones: w.state.Zones, Heroes: w.state.Heroes,
 	})
 	if err != nil {
 		return worldWrite{}, fmt.Errorf("the world cannot be saved: %w", err)
@@ -388,25 +401,38 @@ func (w *world) saveLocked() bool {
 	return true
 }
 
-// saveChangesLocked tells the room's world the state of the rules if that has changed, and saves it. The caller
+// saveChangesLocked tells the room's world what has changed of the state of the rules, and saves that. The caller
 // must hold simLock, since before the change.
 func (r *GameRoom) saveChangesLocked() {
-	if !r.world.isSaved() {
-		return
-	}
 	rules, canSave := r.rules.(engine.SavedRuleset)
-	if !canSave || !rules.Changed() {
+	if !canSave || r.IsTrainingMode() {
 		return
 	}
-	state, err := rules.Save()
+	changes, err := rules.Save()
 	if err != nil {
 		log.Printf("Room %s: the state of the rules cannot be saved: %v", r.ID, err) //nolint:gosec // G706: as above
 		return
 	}
-	r.world.lock.Lock()
-	defer r.world.lock.Unlock()
-	r.world.state = state
-	r.world.saveLocked()
+	if !changes.IsEmpty() {
+		r.world.noteChanges(r.Map().GetType(), changes)
+	}
+}
+
+// noteChanges takes over what has changed in a zone and of its players, as one revision.
+func (w *world) noteChanges(zone game_maps.MapType, changes engine.Changes) {
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	if changes.Zone != nil {
+		w.state.Zones[zone] = changes.Zone
+	}
+	for name, hero := range changes.Heroes {
+		if hero == nil {
+			delete(w.state.Heroes, name)
+		} else {
+			w.state.Heroes[name] = hero
+		}
+	}
+	w.saveLocked()
 }
 
 // saveLast saves the world, changed or not, and waits until that is written. It returns the revision that is

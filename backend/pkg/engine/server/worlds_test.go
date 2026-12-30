@@ -571,8 +571,8 @@ func TestWorld_CannotOpen_StaysSaved(t *testing.T) {
 	replace(`"kind":"bow"`, `"kind":"wand"`)
 	refused(wt, `this server does not know its item "wand"`)
 	replace(`"kind":"wand"`, `"kind":"bow"`)
-	replace(`{"version":1,"name"`, `{"version":2,"name"`)
-	refused(wt, "it is saved in the unknown format 2")
+	replace(`{"version":2,"name"`, `{"version":3,"name"`)
+	refused(wt, "it is saved in the unknown format 3")
 	// The reason is only for who knows the password
 	wrong := created
 	wrong.RoomPassword = "WRONG"
@@ -584,7 +584,7 @@ func TestWorld_CannotOpen_StaysSaved(t *testing.T) {
 		assertRefused(t, wt.joinAs(unreadable, "ann", false), http.StatusConflict, "This world cannot be opened")
 	}
 	replace(`"secret":`, `"password":`)
-	replace(`{"version":2,"name"`, `{"version":1,"name"`)
+	replace(`{"version":3,"name"`, `{"version":2,"name"`)
 
 	if got := wt.document(created.RoomCode); got != saved {
 		t.Fatalf("the test left the document %s, want %s", got, saved)
@@ -767,7 +767,7 @@ func TestStore_DatabaseGone(t *testing.T) {
 		t.Fatal("not everything was saved after the outage")
 	}
 	for _, code := range []string{created.RoomCode, leftCreated.RoomCode} {
-		if document := wt.document(code); !strings.Contains(document, `"holder":"ANN"`) {
+		if document := wt.document(code); !strings.Contains(document, `"heroes":{"ANN":{"version":2,"items":[{"id":"item-4-4"`) {
 			t.Errorf("the database has %s, want the longsword held by ann", document)
 		}
 	}
@@ -813,7 +813,7 @@ func TestWorld_Shutdown_SavesEverything(t *testing.T) {
 		t.Fatal("not everything was saved")
 	}
 	for _, c := range created {
-		if document := wt.document(c.RoomCode); !strings.Contains(document, `"holder":"ANN"`) {
+		if document := wt.document(c.RoomCode); !strings.Contains(document, `"heroes":{"ANN":{"version":2,"items":[{"id":"item-4-4"`) {
 			t.Errorf("after the shutdown the database has %s, want the longsword held by ann", document)
 		}
 		room := mustRoom(t, wt.server, c.RoomID)

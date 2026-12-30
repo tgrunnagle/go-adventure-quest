@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"go-ws-server/pkg/engine/constants"
+	"go-ws-server/pkg/engine/game_maps"
 	"go-ws-server/pkg/engine/game_objects"
 	"go-ws-server/pkg/engine/geo"
 )
@@ -71,8 +72,10 @@ type Actor struct {
 	// harmedBy are the IDs of those that harmed it since it came to life, in the order they first did
 	harmedBy []string
 
-	// checkpoint is where a hero comes back to life, or nil for the start of the map
+	// checkpoint is where a hero comes back to life, or nil for the start of the world. It may be in another zone
 	checkpoint *Checkpoint
+	// hasChanged is whether what is saved of a hero has changed since the last Save
+	hasChanged bool
 	stats      actorStats
 
 	clock game_objects.Clock
@@ -440,11 +443,13 @@ func (a *Actor) distanceTo(x, y float64) float64 {
 // Checkpoint is a place where heroes that touched it come back to life.
 type Checkpoint struct {
 	*game_objects.BaseGameObject
+	// zone is the map that it is on. Of one on another map than the room's, the rules know no more than its ID
+	zone game_maps.MapType
 	x, y float64
 }
 
-func newCheckpoint(id string, x, y float64) *Checkpoint {
-	c := &Checkpoint{BaseGameObject: game_objects.NewBaseGameObject(id, ObjectTypeCheckpoint), x: x, y: y}
+func newCheckpoint(zone game_maps.MapType, id string, x, y float64) *Checkpoint {
+	c := &Checkpoint{BaseGameObject: game_objects.NewBaseGameObject(id, ObjectTypeCheckpoint), zone: zone, x: x, y: y}
 	c.SetStates(map[string]interface{}{constants.StateID: id, constants.StateX: x, constants.StateY: y})
 	return c
 }

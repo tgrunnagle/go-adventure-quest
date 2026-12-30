@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"go-ws-server/pkg/engine"
@@ -224,8 +223,8 @@ type roomConfig struct {
 	hasSeed   bool
 	// scriptedEnemies keeps the Bot Service from controlling enemies
 	scriptedEnemies bool
-	// savedState is the state of the rules that the room starts with, or nil for that of its map
-	savedState json.RawMessage
+	// savedState is the state that the world starts with, or nil for that of its maps
+	savedState *engine.WorldState
 	siem       siemEvents
 	creator    netip.Prefix
 	// now reads the wall clock, for the connections of the players
@@ -267,9 +266,10 @@ func withScriptedEnemies() RoomOption {
 	}
 }
 
-// withSavedState makes the room start with a state that the rules of another one have saved. The room cannot
-// be made if the rules do not know it: the error is a cannotOpenError.
-func withSavedState(state json.RawMessage) RoomOption {
+// withSavedState makes the world of the room start with a state that the rules of another one have saved, and
+// that the game has checked. A zone that it lacks starts as its map has it. If the rules refuse it, the error is
+// a cannotOpenError.
+func withSavedState(state *engine.WorldState) RoomOption {
 	return func(c *roomConfig) {
 		c.savedState = state
 	}
@@ -384,19 +384,13 @@ func NewGameRoomWithTrainingConfig(game engine.Game, id string, name string, pas
 		botPlayers:         game.BotPlayers(),
 		seen:               make(map[string]map[string]bool),
 	}
-	room.world = newWorld(name, mapType, config.scriptedEnemies, config.now)
+	room.world = newWorld(game, name, mapType, config.scriptedEnemies, config.now)
 	room.world.zones = []*GameRoom{room}
 
 	room.EventManager = NewGameEventManager(func(eventType game_objects.EventType) bool { return room.rules.IsPublicEvent(eventType) })
 	room.rules = game.NewRuleset(room)
-	if config.savedState != nil {
-		rules, canLoad := room.rules.(engine.SavedRuleset)
-		if !canLoad {
-			return nil, &cannotOpenError{"the game cannot save its rooms"}
-		}
-		if err := rules.Load(config.savedState); err != nil {
-			return nil, &cannotOpenError{err.Error()}
-		}
+	if err := room.loadZone(config.savedState); err != nil {
+		return nil, err
 	}
 	// There are no players yet, so whatever takes actions now belongs to the room
 	room.trainedEnemies = !config.scriptedEnemies && !room.IsTrainingMode() && len(room.controllable()) > 0
@@ -407,6 +401,30 @@ func NewGameRoomWithTrainingConfig(game engine.Game, id string, name string, pas
 	}
 
 	return room, nil
+}
+
+// loadZone gives a new room the state of its zone, if there is one, and its world that of the zone and of all
+// heroes.
+func (r *GameRoom) loadZone(saved *engine.WorldState) error {
+	rules, canSave := r.rules.(engine.SavedRuleset)
+	if !canSave || r.IsTrainingMode() {
+		return nil
+	}
+	zone := r.Map().GetType()
+	if saved != nil {
+		maps.Copy(r.world.state.Heroes, saved.Heroes)
+		if state := saved.Zones[zone]; state != nil {
+			if err := rules.Load(state); err != nil {
+				return &cannotOpenError{err.Error()}
+			}
+		}
+	}
+	state, err := rules.SaveZone()
+	if err != nil {
+		return fmt.Errorf("the state of the rules cannot be saved: %w", err)
+	}
+	r.world.state.Zones[zone] = state
+	return nil
 }
 
 // MaxRoomPlayers is the most players and spectators that the rooms of a world hold together. The cost of a
@@ -480,7 +498,7 @@ func (r *GameRoom) takeIn(m *member, replaced *ConnectedPlayer) error {
 		log.Printf("Added spectator %s to room %s", player.ID, r.ID) //nolint:gosec // G706: both IDs are the server's own
 		return nil
 	}
-	r.AddObject(r.rules.NewPlayer(engine.Join{PlayerID: player.ID, Name: player.Name, Username: username(player.Name)}))
+	r.AddObject(r.rules.NewPlayer(engine.Join{PlayerID: player.ID, Name: player.Name, Username: username(player.Name), Saved: r.world.savedHero(player.Name)}))
 	log.Printf("Added player %s to room %s", player.ID, r.ID) //nolint:gosec // G706: as above
 	return nil
 }
@@ -945,6 +963,9 @@ func (r *GameRoom) reset(seed *int64) {
 		r.random.Seed(*seed)
 	}
 	r.rules.Reset()
+	// Also of those who are away
+	r.world.forgetHeroes()
+	r.saveChangesLocked()
 
 	r.LockObject.Lock()
 	defer r.LockObject.Unlock()

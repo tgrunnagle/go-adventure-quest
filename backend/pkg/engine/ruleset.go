@@ -6,6 +6,8 @@
 package engine
 
 import (
+	"encoding/json"
+
 	"go-ws-server/pkg/engine/game_maps"
 	"go-ws-server/pkg/engine/game_objects"
 	"go-ws-server/pkg/engine/geo"
@@ -31,12 +33,13 @@ type Game interface {
 // so a ruleset needs no lock for its state. It must not wait for anything that needs that lock.
 type Ruleset interface {
 	// NewPlayer returns the object of a player that joins, which the room then adds. The ID of the
-	// object must be that of the player. In a room that is no training room, the player gets what the
-	// rules have kept for its username.
+	// object must be that of the player. In a room that is no training room, the player gets what is
+	// in join.Saved.
 	NewPlayer(join Join) game_objects.GameObject
 	// PlayerLeft is called when the object of a player has been taken out of the room: because the
-	// player left it, or because it spectates from now on. In a room that is no training room, the
-	// rules keep what the player had for whoever next gets an object under its username.
+	// player left it, or because it spectates from now on. In a room that is no training room, what the
+	// player had goes with it: the room has saved that (see SavedRuleset), for whoever next gets an object
+	// under its username.
 	PlayerLeft(playerID string, spectates bool)
 
 	// Controls reports whether actions can control an object: a player, or an actor of the game
@@ -84,6 +87,9 @@ type Join struct {
 	// Username is the name in the form that is the same for all names that stand for one player of the
 	// game. Outside of training rooms, no two objects of players have the same at one time
 	Username string
+	// Saved is what the rules last saved for the username, in a room of this world or an earlier one, or nil
+	// for nothing. It is nil in a training room too
+	Saved json.RawMessage
 	// FromSpectator is whether the player was in the room before, as a spectator
 	FromSpectator bool
 }

@@ -2,23 +2,25 @@ package quest
 
 import (
 	"fmt"
+	"slices"
 
 	"go-ws-server/pkg/engine/constants"
+	"go-ws-server/pkg/engine/game_maps"
 	"go-ws-server/pkg/engine/game_objects"
 	"go-ws-server/pkg/engine/geo"
 )
 
-// Item is a weapon that lies on the ground or that one hero holds. The map brings it, and it stays the
-// same for as long as the room lives, so none is ever made or lost.
+// Item is a weapon that lies on the ground or that one hero holds. A map brings it, and from then on it is in
+// one zone of the world, on the ground or with a hero, or saved for the username of one, so none is ever made or
+// lost.
 type Item struct {
 	*game_objects.BaseGameObject
 	weapon *Weapon
-	// homeX and homeY are where the map has it
+	// homeX and homeY are where the map has it, for a reset
 	homeX, homeY float64
 	// x and y are where it lies or, while it is held, where it last lay
 	x, y float64
-	// holder is the hero that holds it, or nil. It stays the holder while its player is away, when the
-	// item is no object of the room (see rules.away)
+	// holder is the hero that holds it, or nil
 	holder *Actor
 	// changed is whether its state has changed since the last tick
 	changed bool
@@ -69,15 +71,25 @@ type itemAction struct {
 	name, target string
 }
 
-// placeItems puts the items of the map in the room.
+// placeItems puts the items of the map in the room, but for those that the room has already.
 func (r *rules) placeItems() {
 	for _, weapon := range itemWeapons {
 		for _, mark := range r.room.Map().GetMarks(weapon.Cell) {
-			item := newItem(fmt.Sprintf("item-%d-%d", mark.Column, mark.Row), weapon, mark.Center.X, mark.Center.Y)
+			id := markID(r.room.Map(), "item", mark)
+			if slices.ContainsFunc(r.items, func(item *Item) bool { return item.GetID() == id }) {
+				continue
+			}
+			item := newItem(id, weapon, mark.Center.X, mark.Center.Y)
 			r.items = append(r.items, item)
 			r.room.AddObject(item)
 		}
 	}
+}
+
+// markID returns the ID of the object of a kind, such as an item, that a map has at a mark. No two maps of a world
+// give the same.
+func markID(gameMap game_maps.Map, kind string, mark game_maps.Mark) string {
+	return fmt.Sprintf("%s-%s%d-%d", kind, gameMap.GetIDPrefix(), mark.Column, mark.Row)
 }
 
 // applyItemAction does what a hero wants with an item, if anything, unless it cannot.
@@ -91,13 +103,13 @@ func (r *rules) applyItemAction(hero *Actor) {
 	case actionPickup:
 		if item := r.itemInReach(hero); item != nil {
 			item.giveTo(hero)
-			r.changed = true
+			r.zoneChanged, hero.hasChanged = true, true
 		}
 	case actionEquip:
 		item := r.heldItem(hero, action.target)
 		if item != hero.equipped && (item != nil || action.target == "") {
 			hero.equipped = item
-			r.changed = true
+			hero.hasChanged = true
 		}
 	case actionDrop:
 		if item := r.heldItem(hero, action.target); item != nil {
@@ -105,7 +117,7 @@ func (r *rules) applyItemAction(hero *Actor) {
 				hero.equipped = nil
 			}
 			item.lie(hero.x, hero.y)
-			r.changed = true
+			r.zoneChanged, hero.hasChanged = true, true
 		}
 	}
 }
@@ -143,42 +155,21 @@ func (r *rules) heldItem(hero *Actor, id string) *Item {
 	return nil
 }
 
-// putAway keeps the items, the equipped one and the checkpoint of a hero whose player is away. Its items are
-// not in the room meanwhile, so nobody sees or gets them.
+// putAway takes the items of a hero whose player is away out of the room, so nobody sees or gets them. The room
+// has what is saved of the hero.
 func (r *rules) putAway(hero *Actor) {
-	hasAny := hero.checkpoint != nil
-	for _, item := range r.items {
-		if item.holder == hero {
-			r.room.RemoveObject(item.GetID())
-			item.changed = false
-			hasAny = true
+	r.items = slices.DeleteFunc(r.items, func(item *Item) bool {
+		if item.holder != hero {
+			return false
 		}
-	}
-	if hasAny {
-		r.away[hero.username] = hero
-	}
-}
-
-// giveBack gives a new hero what was kept for its username.
-func (r *rules) giveBack(hero *Actor) {
-	before, wasAway := r.away[hero.username]
-	if !wasAway {
-		return
-	}
-	delete(r.away, hero.username)
-	for _, item := range r.items {
-		if item.holder == before {
-			item.giveTo(hero)
-			r.room.AddObject(item)
-		}
-	}
-	hero.equipped, hero.checkpoint = before.equipped, before.checkpoint
+		r.room.RemoveObject(item.GetID())
+		return true
+	})
 }
 
 // dropAll puts everything that a hero holds on the ground where it is.
 func (r *rules) dropAll(hero *Actor) {
 	hero.equipped = nil
-	r.changed = true
 	for _, item := range r.items {
 		if item.holder == hero {
 			item.lie(hero.x, hero.y)

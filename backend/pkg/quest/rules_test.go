@@ -1,6 +1,7 @@
 package quest
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -61,6 +62,8 @@ type testRoom struct {
 	objects []game_objects.GameObject
 	rules   *rules
 	deaths  []string
+	// saved is what the rules have saved of each hero that has something, by username
+	saved map[string]json.RawMessage
 }
 
 // newTestRoom returns a room on a map with the rows of a layout. '@' is where heroes start.
@@ -85,7 +88,7 @@ func newTestRoom(t testing.TB, options engine.Options, rows ...string) *testRoom
 }
 
 func roomOn(t testing.TB, options engine.Options, gameMap game_maps.Map) *testRoom {
-	room := &testRoom{t: t, options: options, clock: simclock.NewManualClock(), gameMap: gameMap, random: rand.New(rand.NewSource(1))} //nolint:gosec // G404: the test needs repeatable draws
+	room := &testRoom{t: t, options: options, clock: simclock.NewManualClock(), gameMap: gameMap, random: rand.New(rand.NewSource(1)), saved: make(map[string]json.RawMessage)} //nolint:gosec // G404: the test needs repeatable draws
 	room.rules = Quest{}.NewRuleset(room).(*rules)
 	return room
 }
@@ -135,9 +138,32 @@ func (r *testRoom) bolts() []*Bolt {
 }
 
 func (r *testRoom) join(id string) *Actor {
-	hero := r.rules.NewPlayer(engine.Join{PlayerID: id, Name: id, Username: id}).(*Actor)
+	return r.enter(engine.Join{PlayerID: id, Name: id, Username: id})
+}
+
+// enter adds the hero of a join, with what is saved for its username, as the engine does.
+func (r *testRoom) enter(join engine.Join) *Actor {
+	join.Saved = r.saved[join.Username]
+	hero := r.rules.NewPlayer(join).(*Actor)
 	r.AddObject(hero)
 	return hero
+}
+
+// save takes over what the rules say has changed of the heroes.
+func (r *testRoom) save() engine.Changes {
+	r.t.Helper()
+	changes, err := r.rules.Save()
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	for name, hero := range changes.Heroes {
+		if hero == nil {
+			delete(r.saved, name)
+		} else {
+			r.saved[name] = hero
+		}
+	}
+	return changes
 }
 
 // act sends an action of a player, as the engine does.

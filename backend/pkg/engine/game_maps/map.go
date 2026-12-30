@@ -11,6 +11,11 @@ type Coords struct {
 }
 
 type Map interface {
+	// Returns the name of the map in its catalog
+	GetType() MapType
+	// Returns the start of the coordinates in the IDs of what the game puts at marks, which is empty for a map
+	// without one (see MapMetadata.IDPrefix)
+	GetIDPrefix() string
 	// Returns the name of the map
 	GetName() string
 	// Returns the name of the art the client draws the map with
@@ -42,6 +47,8 @@ type Mark struct {
 }
 
 type BaseMap struct {
+	Type              MapType
+	IDPrefix          string
 	Name              string
 	Theme             string
 	Objects           map[string]game_objects.GameObject
@@ -95,6 +102,14 @@ func (m *BaseMap) GetMarks(cell byte) []Mark {
 		}
 	}
 	return marks
+}
+
+func (m *BaseMap) GetType() MapType {
+	return m.Type
+}
+
+func (m *BaseMap) GetIDPrefix() string {
+	return m.IDPrefix
 }
 
 func (m *BaseMap) GetName() string {

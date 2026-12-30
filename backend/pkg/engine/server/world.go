@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"go-ws-server/pkg/engine"
 	"go-ws-server/pkg/engine/game_maps"
 )
 
@@ -16,6 +17,7 @@ type world struct {
 	// before anyone else has the world, and never change
 	zones           []*GameRoom
 	mapType         game_maps.MapType
+	game            engine.Game
 	scriptedEnemies bool
 	// saver writes the documents of the world, and is nil if the world is not saved
 	saver *worldSaver
@@ -36,8 +38,9 @@ type world struct {
 	arrivals int64
 	// revision is the number of the last document of the world
 	revision int64
-	// state is that of the rules, as they last saved it
-	state json.RawMessage
+	// state is what the rules last saved of every zone and of every player that has something. It is empty in a
+	// training room and for a game that saves nothing
+	state engine.WorldState
 	// closing is set from when the world begins to close, and closed if it stays open after all. Nobody comes
 	// into a world that has it
 	closing chan struct{}
@@ -54,10 +57,11 @@ type member struct {
 	settled chan struct{}
 }
 
-func newWorld(name string, mapType game_maps.MapType, scriptedEnemies bool, now func() time.Time) *world {
+func newWorld(game engine.Game, name string, mapType game_maps.MapType, scriptedEnemies bool, now func() time.Time) *world {
 	return &world{
-		name: name, mapType: mapType, scriptedEnemies: scriptedEnemies, now: now,
+		game: game, name: name, mapType: mapType, scriptedEnemies: scriptedEnemies, now: now,
 		members: make(map[string]*member), gone: make(chan struct{}),
+		state: engine.WorldState{Zones: make(map[game_maps.MapType]json.RawMessage), Heroes: make(map[string]json.RawMessage)},
 	}
 }
 
@@ -191,6 +195,20 @@ func (w *world) connect(player *ConnectedPlayer) bool {
 	player.connected, player.wasConnected = true, true
 	w.arrivals++
 	return true
+}
+
+// savedHero returns what is saved for a player, or nil if that is nothing.
+func (w *world) savedHero(name string) json.RawMessage {
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	return w.state.Heroes[username(name)]
+}
+
+// forgetHeroes drops what is saved for each player.
+func (w *world) forgetHeroes() {
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	clear(w.state.Heroes)
 }
 
 // settle ends the way of a member in a room, or with nil outside of the world. It reports whether the member may
