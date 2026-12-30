@@ -169,9 +169,6 @@ test('AC2.7: Space rolls and does not strike, and in a text field it does neithe
   const alice = await newPlayerPage();
   await createGame(alice, 'Alice');
   await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
-  await openRoomSettings(alice);
-  // The click on the button of the page was a strike too
-  await expect.poll(async () => (await heroOf(alice, 'Alice')).sw).toBe('');
   // What the hero has done, seen in each frame from here on
   await alice.evaluate(() => {
     window.done = new Set();
@@ -184,6 +181,11 @@ test('AC2.7: Space rolls and does not strike, and in a text field it does neithe
     look();
   });
   const done = () => alice.evaluate(() => [...window.done].sort());
+  await openRoomSettings(alice);
+  // The click on the button of the page was a strike too, which the page hears of a little later
+  await expect.poll(done).not.toEqual([]);
+  await expect.poll(async () => (await heroOf(alice, 'Alice')).sw).toBe('');
+  await alice.evaluate(() => window.done.clear());
 
   const field = roomSettings(alice).getByRole('textbox').first();
   await field.fill('a');
