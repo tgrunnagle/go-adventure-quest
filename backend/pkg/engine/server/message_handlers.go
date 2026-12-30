@@ -82,6 +82,10 @@ func (s *Server) handleRejoinGame(conn *Connection, req types.RejoinGameRequest)
 	// a connection's WriteMutex
 	roomName := room.RoomName()
 	mapSizeX, mapSizeY := room.Map().GetSize()
+	var moves any
+	if !room.IsTrainingMode() {
+		moves = room.rules.Moves()
+	}
 	conn.WriteMutex.Lock()
 	err = conn.writeLocked(types.Message{
 		Type: "RejoinGameResponse",
@@ -98,6 +102,7 @@ func (s *Server) handleRejoinGame(conn *Connection, req types.RejoinGameRequest)
 					Game:         room.gameName,
 					MapSizeX:     mapSizeX,
 					MapSizeY:     mapSizeY,
+					Moves:        moves,
 				},
 			),
 		),

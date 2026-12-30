@@ -3,6 +3,8 @@ package types
 import (
 	"encoding/json"
 	"go-ws-server/pkg/engine/game_objects"
+	"math"
+	"strconv"
 )
 
 // Message represents a WebSocket message
@@ -32,6 +34,9 @@ type RejoinGameResponse struct {
 	// MapSizeX and MapSizeY are the size of the map in pixels. One larger than the canvas scrolls
 	MapSizeX int `json:"mapSizeX"`
 	MapSizeY int `json:"mapSizeY"`
+	// Moves is what the client needs to predict how its player moves (engine.Ruleset.Moves). It is left out if
+	// the game has none, and in a training room, whose sim clock need not go as fast as that of the client
+	Moves any `json:"moves,omitempty"`
 }
 
 type KeyStatusRequest struct {
@@ -39,6 +44,8 @@ type KeyStatusRequest struct {
 	IsDown bool   `json:"isDown"` // True when pressed, false when released
 	// SeenMs is as in Action
 	SeenMs *float64 `json:"seenMs,omitempty"`
+	// N is as in Action
+	N InputNumber `json:"n,omitempty"`
 }
 
 type ClientStateRequest struct {
@@ -61,6 +68,8 @@ type PlayerClickRequest struct {
 	Button int     `json:"button"` // 0 for left click, 2 for right click
 	// SeenMs is as in Action
 	SeenMs *float64 `json:"seenMs,omitempty"`
+	// N is as in Action
+	N InputNumber `json:"n,omitempty"`
 }
 
 type GameUpdateEvent struct {
@@ -151,6 +160,25 @@ type Action struct {
 	// SeenMs is the sim time that the player's page showed when the player did this: simTimeMs of its newest
 	// update and the time since that came. nil if the client does not say it
 	SeenMs *float64 `json:"seenMs,omitempty"`
+	// N is the number that the player's page gave this input, so that it can tell from an update whether the
+	// input had arrived. Each is higher than the one before
+	N InputNumber `json:"n,omitempty"`
+}
+
+// InputNumber is the number of an input: a whole number from 1, or 0 for an input without one. In JSON, whatever
+// is no such number counts as none, so that it does not cost the input.
+type InputNumber int64
+
+// maxInputNumber is the largest whole number that JavaScript can count to.
+const maxInputNumber = 1<<53 - 1
+
+// UnmarshalJSON never returns an error.
+func (n *InputNumber) UnmarshalJSON(data []byte) error {
+	*n = 0
+	if v, err := strconv.ParseFloat(string(data), 64); err == nil && v >= 1 && v <= maxInputNumber && v == math.Trunc(v) {
+		*n = InputNumber(v)
+	}
+	return nil
 }
 
 // ControlEnemiesRequest asks for control of the enemies of a room

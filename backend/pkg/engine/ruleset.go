@@ -27,7 +27,7 @@ type Game interface {
 
 // Ruleset is the rules of one room, with their state.
 //
-// The room calls every method but ParseAction and ReleaseInput while holding its simulation lock,
+// The room calls every method but ParseAction, ReleaseInput and Moves while holding its simulation lock,
 // so a ruleset needs no lock for its state. It must not wait for anything that needs that lock.
 type Ruleset interface {
 	// NewPlayer returns the object of a player that joins, which the room then adds. The ID of the
@@ -50,6 +50,10 @@ type Ruleset interface {
 	// ReleaseInput returns the event that ends every input a player holds, such as a key, for a
 	// player whose connection is gone. Like ParseAction it is called without a lock.
 	ReleaseInput(playerID string) *game_objects.GameEvent
+	// Moves returns the numbers by which players move, encoded as JSON, or nil for none. A client gets them
+	// as it rejoins, and shows by them what the inputs of its player do before the server has answered. They
+	// never change, and like ParseAction it is called without a lock.
+	Moves() any
 
 	// AfterTick is called once every object has handled a tick, for what depends on where they all
 	// are. objects are all objects of the room, those of the map first.

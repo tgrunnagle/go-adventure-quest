@@ -155,6 +155,9 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 		r.shareSides()
 	}
 	for _, a := range r.actors {
+		if a.brain == nil {
+			a.acknowledge()
+		}
 		if a.dead {
 			r.returnToLife(a, now)
 			continue
@@ -583,6 +586,7 @@ func (r *rules) Reset() {
 		} else {
 			a.held, a.equipped, a.itemAction, a.guardHeld = nil, nil, nil, false
 			a.guardPressedAt, a.guardBroken = time.Time{}, false
+			a.forgetNumbers() // Its player holds nothing any more
 			a.live(r.spawnPlace(a))
 		}
 		r.place(a)
