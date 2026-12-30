@@ -15,9 +15,11 @@ clean_up() {
     echo "The logs of the deployment are in .compose-e2e-login.log" >&2
   fi
   task compose:down DEPLOY_NAME="$name" > /dev/null || code=1
-  # The images too: they are only for these tests
-  docker compose -p "$project" down -v --rmi local || code=1
-  docker image rm "go-adventure-quest/game-server:$project" > /dev/null 2>&1 || true
+  docker compose -p "$project" down -v || code=1
+  # They are only for these tests. A failed build leaves some out
+  for image in "go-adventure-quest/game-server:$project" "$project-bot-service" "$project-frontend"; do
+    docker image rm "$image" > /dev/null 2>&1 || true
+  done
   rm -f ".compose-deployments/$project.keycloak-admin-password"
   exit "$code"
 }
