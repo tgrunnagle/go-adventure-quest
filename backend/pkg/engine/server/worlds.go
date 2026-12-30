@@ -315,8 +315,13 @@ func (s *Server) buildWorld(ctx context.Context, code, password string, client n
 	if err != nil {
 		return nil, err
 	}
+	// startWorld makes it the room of a world, or refuses if the game cannot save it
 	if _, err := room.startWorld(s.worlds, mapType, saved.ScriptedEnemies, revision); err != nil {
 		return nil, err
+	}
+	if s.login == nil && room.world.rules.HasAccounts() {
+		// Anybody could join under the name of an account
+		return nil, &cannotOpenError{"its heroes belong to accounts, and this server has no login"}
 	}
 	return room, nil
 }
