@@ -16,8 +16,7 @@
 ## GameModule ([GameModule.js](../../../frontend/public/GameModule.js))
 
 Singleton `Game` class exposed as `window.gameInstance`. Manages the WebSocket connection of the
-open game, input handling, and animation loop. Loading the module connects to nothing. It also puts
-`drawMapPreview` on `window` for the React lobby, which cannot import from `public/`, and adds
+open game, input handling, and animation loop. Loading the module connects to nothing. It adds
 `mousedown` and `keydown` listeners that unlock sound (`unlockSounds()`), which stay. `initGame()`
 starts loading the sprite sheets (`sprites.load()`).
 
@@ -33,6 +32,8 @@ starts loading the sprite sheets (`sprites.load()`).
 - `socket`, `wsConnected` - The connection of the open game (null without one), and whether it is
   open
 - `playerInfo`, `roomInfo` - Player and room of the open game, with the credentials for `RejoinGame`
+- `awaitsNewZone` - Whether the hero has gone into another zone whose first full update has not come yet. Until then the page
+  keeps the settings and the inventory of the zone before, so its windows stay open
 - `gameMaster` - The room's game master as `{id, name, isYou}`, or null
 - `isSpectator` - Whether this person spectates: the newest full update holds no player of its own.
   Null before the first one
@@ -44,7 +45,7 @@ starts loading the sprite sheets (`sprites.load()`).
 
 | Method | Purpose |
 |--------|---------|
-| `initGame()` | Binds canvas, sets up input handlers, starts render loop, connects. For the room and player already open it changes only the canvas and the callbacks. For another one it first exits the open game, which the browser's Back button leaves open |
+| `initGame()` | Binds canvas, sets up input handlers, starts render loop, connects. For the player already open, in whichever [zone](../backend/zones.md) its address names, it changes only the canvas and the callbacks. For another one it first exits the open game, which the browser's Back button leaves open |
 | `connect()` | Opens the connection of the game and keeps it (see [Connection](protocol.md#connection)) |
 | `closeConnection()` | Closes the connection normally and ends the attempts to get it back |
 | `handleMessage()` | Routes incoming messages by type |
@@ -53,6 +54,7 @@ starts loading the sprite sheets (`sprites.load()`).
 | `leavePlayer()` | The same for a player that joined, but whose game was never opened |
 | `switchRole()` | Sends `SetSpectator` for the other role (the Spectate and Play button) |
 | `rejoinGame()` | Sends `RejoinGame`, each time the connection opens |
+| `handleRejoinGameResponse()` | Takes in which room and zone the player is in, after a rejoin and when its hero has gone into [another zone](protocol.md#into-another-zone) |
 
 **Input handling**:
 - `handleKeyDown/Up` - W, A, S and D -> one `Key` WebSocket message per press and per release, without
@@ -67,7 +69,7 @@ starts loading the sprite sheets (`sprites.load()`).
 - `handleBlur` - When the window loses focus, releases every key of the keyboard and the guard of the mouse, and loses the pad
   (see Controller below). The key-ups would otherwise be lost, and the server steers by the keys it
   believes are held
-- `resendMoveKeys` - After each rejoin, sends a key-down for each walk key that any device holds, the last
+- `resendMoveKeys` - After each rejoin, and in each new zone, sends a key-down for each walk key that any device holds, the last
   pressed one last (`WALK_KEYS`). `SPACE` of a controller is not sent again, since it acts when it is pressed, not
   while it is held
 - The mouse handlers listen on the whole `document`, not only the canvas, and unlike the key
@@ -183,6 +185,7 @@ Manages game object instances, processes server updates, and renders to canvas.
 |--------|---------|
 | `handleGameStateUpdate()` | Processes full/partial state updates, creates/updates/destroys objects |
 | `handleActorHit()`, `handleActorDied()` | Show a blow and a death: the flash or the burst, the kill feed line, the sound, and for a death of or by the player the shake and the hit-pause |
+| `leaveZone()` | Drops every object, effect and overlay of a zone, but neither the pointer nor the kill feed. For a hero that goes into another zone, and a part of `reset()` |
 | `updateCamera()` | Points the camera at the player's object, each frame |
 | `render()` | Draws the world, then the overlays and the reticle |
 | `renderWorld()` | Draws the world, or the picture held during a hit-pause |
@@ -225,6 +228,7 @@ of updates](protocol.md#order-of-updates)).
 ## Camera ([Camera.js](../../../frontend/public/Camera.js))
 
 A map can be larger than the canvas: `setWorldSize()` takes `mapSizeX` and `mapSizeY` of the rejoin.
+`setCanvasSize()` with the size that the canvas has keeps the size of the map.
 `Camera.lookAt()` puts a point in the middle of the canvas, but shows nothing past the edges of the
 world, so in a world as large as the canvas it never moves. `updateCamera()` points it at the player's
 object where it is drawn in the frame, and for a spectator at the first living object with

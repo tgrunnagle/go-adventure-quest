@@ -24,6 +24,7 @@ The backend is a multiplayer game server that:
 - Runs the simulation: heroes and enemies that walk among walls, attacks, items and checkpoints
 - Supports training mode with higher tick frequencies (up to 20x) for ML bot training
 - Tracks the kills, deaths and damage of each player per room
+- Joins the rooms of the maps of a world, its [zones](zones.md), into one: heroes walk from one to another
 - Keeps worlds in a Postgres database, if it has one, and opens them again with their code
 
 ## Tech Stack
@@ -48,11 +49,11 @@ backend/
 └── pkg/
     ├── engine/                       # Rooms, network, objects, maps: what does not depend on the rules
     │   ├── ruleset.go                # Game, Ruleset and Room: the seam between the engine and a game
-    │   ├── world.go                  # SavedRuleset and WorldStore: what the engine needs to save worlds
+    │   ├── world.go                  # SavedGame, SavedRuleset and WorldStore: what the engine needs to save worlds
     │   ├── server/                   # Rooms and network
     │   │   ├── server.go             # WebSocket server, update queues, connection mgmt
     │   │   ├── game_room.go          # Room lifecycle, tick loop, training mode
-    │   │   ├── settings.go           # The room's name, which its game master can change
+    │   │   ├── settings.go           # The name of the world, which a game master can change
     │   │   ├── settings_handlers.go  # The game master's settings endpoint
     │   │   ├── game_master.go        # Who the room's game master is, and when the role passes on
     │   │   ├── role_switch.go        # A person switches between playing and spectating
@@ -66,7 +67,9 @@ backend/
     │   │   ├── message_handlers.go   # WebSocket message routing & event processing
     │   │   ├── room_manager.go       # Room registry and lookup
     │   │   ├── lost_players.go       # Removes people without a connection
-    │   │   ├── room_closing.go       # Closes a room before the cleanup removes it
+    │   │   ├── room_closing.go       # Closes a world before the cleanup removes its rooms
+    │   │   ├── world.go              # What the rooms of a world share: its members, name and newest state; joining and closing it
+    │   │   ├── zones.go              # The zones of a world, and the way of a player from one to another
     │   │   ├── worlds.go             # Makes, saves and wakes the rooms of worlds
     │   │   ├── world_saver.go        # Writes the documents of worlds to the store
     │   │   ├── peers.go              # Finds the pod that holds a room, and passes requests on to it
@@ -106,6 +109,7 @@ backend/
     │   ├── stamina.go, roll.go, guard.go # Stamina, the dodge roll of heroes, the guard of heroes and shieldbearers
     │   ├── weapons.go, items.json    # The weapons of heroes and their attack sets
     │   ├── item.go                   # Items on the ground and held, the actions with them
+    │   ├── passage.go                # Passages to other zones, and what a hero takes along
     │   ├── saved.go                  # What of the rules is saved with a world, and loaded again
     │   └── rules.go                  # The rules of a room: the tick, blows, death, reset, views
     │
@@ -124,9 +128,9 @@ backend/
 
 | To add... | Modify |
 |-----------|--------|
-| New game object type | Implement `GameObject` interface, add to `quest/`, or to `engine/game_objects/` if it does not depend on the rules. One that a map places goes in `buildMap()` in `engine/game_maps/map_maker.go`, with a character of the layout, and in `Catalog.ViewLayout()` if the map preview should show it |
+| New game object type | Implement `GameObject` interface, add to `quest/`, or to `engine/game_objects/` if it does not depend on the rules. One that a map places goes in `buildMap()` in `engine/game_maps/map_maker.go`, with a character of the layout, and in `Catalog.ViewLayout()` if the layouts of `GET /api/maps` should show it |
 | New rule of a room, or new action, statistic or room state | See [The seam between the engine and the game](ruleset.md) |
-| New state of the quest that a world keeps | Add it to `savedState` in `quest/saved.go`, and set `rules.changed` where it changes (see [Worlds](worlds.md#what-is-saved)) |
+| New state of the quest that a world keeps | Add it to `savedZone` or `savedHero` in `quest/saved.go`, and set `rules.zoneChanged` or `Actor.hasChanged` where it changes (see [Worlds](worlds.md#what-is-saved)) |
 | New table or column of the database | Add a migration to `migrations` in `store/store.go` (see [Worlds](worlds.md#the-database)) |
 | New state key of an actor | Add it to `quest/constants.go` and `Actor.publish()` |
 | New kind of enemy | Add it to `quest/kinds.json`, its cell to a layout, and its look to `ActorGameObject.js` (see [The quest](quest.md#actors)). A new way to attack is a `Mechanic` in `quest/kinds.go`, with its part in `strike()` in `quest/rules.go` and `canHit()` in `quest/brain.go`. A script-only kind needs a script for its mechanic in `scripts` there |
@@ -136,4 +140,4 @@ backend/
 | New check of a token, password or player | Report a refusal with `reportDenied()`, as the handlers do, and list a new `operation` or `reason` in [SIEM Events](siem-and-limits.md#siem-events) |
 | New SIEM event | Add a method to `siemEvents` in `siem_events.go`, with no text from a request, and a row in [SIEM Events](siem-and-limits.md#siem-events). If a client can cause it without a login, a [client limit](siem-and-limits.md#client-limits) has to bound it |
 | New event type | Add to `quest/constants.go`, subscribe in relevant objects, and add it to `IsPublicEvent()` in `quest/rules.go` if clients need it. |
-| New map | Add JSON + layout file to `quest/maps/` (see [Maps](maps.md#maps)), with a `theme` from `ROOM_THEMES` and its `order` in the list, and its type to `MAP_TYPES` in bot2's [`models/scenarios.py`](../../../bot2/src/bot/models/scenarios.py): bot2's `TestMapTypes.test_match_backend` fails otherwise. `TestShippedMaps` checks the map |
+| New map | Add JSON + layout file to `quest/maps/` (see [Maps](maps.md#maps)), with a `theme` from `ROOM_THEMES` and its `order` in the list, and its type to `MAP_TYPES` in bot2's [`models/scenarios.py`](../../../bot2/src/bot/models/scenarios.py): bot2's `TestMapTypes.test_match_backend` fails otherwise. `TestShippedMaps` checks the map. A zone of the world also needs [passages](maps.md#passages) there and back, and an [`id_prefix`](maps.md#ids-that-worlds-keep) |

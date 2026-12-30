@@ -6,15 +6,14 @@
 > **Code**: [`backend/pkg/quest/`](../../../backend/pkg/quest/)
 >
 > **Related**: [The seam between the engine and the game](ruleset.md), [Physics](physics.md),
-> [Items](items.md), [Stamina, the dodge roll and the guard](defence.md), [Maps](maps.md), [WebSocket protocol](websocket.md), [Control of enemies in live games](enemy-control.md), [Game objects of the
+> [Items](items.md), [Stamina, the dodge roll and the guard](defence.md), [Maps](maps.md), [Zones and passages](zones.md), [WebSocket protocol](websocket.md), [Control of enemies in live games](enemy-control.md), [Game objects of the
 > client](../frontend/objects.md), [Training step API](training-step.md)
 
 ## Overview
 
-Heroes, seen from above, explore a map and fight its enemies together. A room is created on one
-of its [maps](maps.md#maps): `vale`, larger than the screen, with 5 skeletons, 4 archers,
-4 brutes and 2 [shieldbearers](defence.md#the-guard-of-an-enemy), `arena`, one screen with a skeleton, an archer and a brute, or `ruins`, one screen with a skeleton, two
-marauders and a hunter between long walls. It is the
+Heroes, seen from above, explore the maps of a world and fight their enemies together. They start in the `vale`, and walk
+from there to the `moor`, through [passages](zones.md#passages). Both are larger than the screen. Training and tests also use the `arena` and the `ruins`, of one screen
+each. [Maps](maps.md#the-maps-of-the-quest) says what is on them. The quest is the
 game that `main.go` gives to `server.NewServer()`. It has no [bot players](bot-api.md#bot-players), but the Bot Service
 can [control its enemies](enemy-control.md).
 What a hero fights with, and picks up on the map, is in [Items of the quest](items.md), and what its
@@ -34,6 +33,7 @@ attacks cost, how it rolls and how it guards in [Stamina, the dodge roll and the
 | [raid.go](../../../backend/pkg/quest/raid.go) | The script of a [script-only enemy](#script-only-enemies) with a sweep |
 | [stalk.go](../../../backend/pkg/quest/stalk.go) | The script of a script-only enemy with a shot, and its [firing places](#the-hunter) |
 | [paths.go](../../../backend/pkg/quest/paths.go) | [Path finding](#path-finding) for script-only enemies |
+| [passage.go](../../../backend/pkg/quest/passage.go) | The [passages](zones.md#passages) to other zones, and what a hero takes along |
 | [rules.go](../../../backend/pkg/quest/rules.go) | The `Ruleset`: the tick, blows, death, reset, the area a player sees |
 
 ## The tick
@@ -51,6 +51,7 @@ time on the room's sim clock since the tick before:
    attackers. Nobody dies before all have, so two actors can kill each other.
 4. Those without health die, and the kills are counted.
 5. Each actor and item whose state changed and each bolt goes into the update.
+6. The heroes that touch a [passage](zones.md#passages), and the dead whose time has come and whose checkpoint is in another zone, leave.
 
 Actors are looked up in a [grid](physics.md) of 100 px cells, so the cost of a tick grows with the
 number of enemies and not with its square: about 1 µs for an enemy without path finding. With 15
@@ -99,7 +100,7 @@ client](../frontend/objects.md#individual-game-objects), but no rule.
 - **Death.** Everyone who harmed an enemy since it came to life has killed it, and gets the kill. An
   enemy returns to its home, a hero to its checkpoint, both with full health and full stamina.
 - **Checkpoints.** A hero that comes within 36 px of a checkpoint returns there from then on. Until it
-  has touched one it returns to the start of the map. Several heroes at one place stand around it.
+  has touched one it returns to the start of the map, in a world of several [zones](zones.md) to that of the first. Several heroes at one place stand around it.
 - **Spectating.** Who switches from spectating to playing starts dead, so that nobody gets out of a
   fight by switching twice.
 - **Leaving.** A player that leaves or spectates keeps its checkpoint and its items for its username
@@ -267,8 +268,8 @@ type `hero` or `enemy`) has:
 | `wpn`, `eq` | Heroes only: its weapon, and the ID of the item that it is ([items](items.md#items)) |
 
 A `bolt` has `id`, `x`, `y`, `dx`, `dy`, `dir`, `rad` and the `fac` of its shooter. A `checkpoint` has `id`,
-`x` and `y`, and an `item` has [its own keys](items.md#items). IDs of checkpoints, enemies and items name
-their cell on the map, such as `enemy-30-9`.
+`x` and `y`, an `item` has [its own keys](items.md#items), and a `passage` has `id`, `x`, `y` and `name`, the name of the map that it leads to. IDs of checkpoints, enemies and items name
+their cell on the map, such as `enemy-30-9`, and on the Moor the map too, such as `enemy-moor-96-45` ([why](maps.md#ids-that-worlds-keep)).
 
 | Event | Data |
 |-------|------|

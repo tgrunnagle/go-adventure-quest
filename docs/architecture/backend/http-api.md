@@ -38,7 +38,7 @@ Handlers: [http_handlers.go](../../../backend/pkg/engine/server/http_handlers.go
 | `/api/createGame` | POST | `HandleCreateGame` | Create new room (see Creating and joining below) |
 | `/api/joinGame` | POST | `HandleJoinGame` | Join existing room (see Creating and joining below) |
 | `/api/rooms/{id}/state` | GET | `HandleGetRoomState` | Get current game state |
-| `/api/rooms/{id}/reset` | POST | `HandleResetGame` | Reset game: any room that is neither stepped nor the room of a [world](worlds.md) (see Reset below) |
+| `/api/rooms/{id}/reset` | POST | `HandleResetGame` | Reset game: any room that is not stepped, and whose world is neither [saved](worlds.md) nor has several [zones](zones.md) (see Reset below) |
 | `/api/rooms/{id}/stats` | GET | `HandleGetRoomStats` | Get the statistics of each player (see [Player stats](training-step.md#training-step-api)) |
 | `/api/rooms/{id}/players/{pid}/action` | POST | `HandleBotAction` | Submit bot actions (see [Bot Action API](bot-api.md#bot-action-api)) |
 | `/api/rooms/{id}/bots` | GET | `HandleListBots` | List the room's bots of the Bot Service; 409 in a game without [bot players](bot-api.md#bot-players), as is adding one |
@@ -68,17 +68,18 @@ not found" (after asking the other pods, see Rooms on other pods below). A wrong
 "invalid room password", and is reported as a denied access (`join`, `wrong_password`).
 
 **Creating and joining:** `POST /api/createGame` takes the `mapType` of one of the maps of `GET /api/maps`, and
-answers 400 for another one with an error that lists the valid ones. It answers `{success, playerId, playerToken, roomId,
+answers 400 for another one with an error that lists the valid ones. Without a `mapType`, as the lobby sends it, the world begins on the first of them, the Vale. A room
+that is not for training gets the other [zones](zones.md) of its world too, and `roomId` is that of the zone that the player is in. It answers `{success, playerId, playerToken, roomId,
 roomCode, roomName, roomPassword, canvasSizeX, canvasSizeY, saved}`, and in a training room also the
 training options it took (`trainingMode`, `tickMultiplier`, `maxGameDurationSec`,
 `disableRespawnTimer`, `disableRespawn`, `maxKills`, `stepped`). `POST /api/joinGame` takes
 `{playerName, roomCode, roomPassword, isSpectator, isBot}` and answers `{success, playerId,
 playerToken, roomId, roomCode, roomName, isSpectator, canvasSizeX, canvasSizeY, saved}`, for a saved room
-also its `mapType`, and for a training room also `trainingMode`, `tickMultiplier`, `maxGameDurationSec` and `maxKills`. The canvas is the
+also its `mapType`, the map that the world began with, and for a training room also `trainingMode`, `tickMultiplier`, `maxGameDurationSec` and `maxKills`. The canvas is the
 screen of the map (800x600 for every shipped map, see [Maps](maps.md#maps)). A refusal of either is
 `{success: false, saved: false, error}`, and a refused join also carries `isSpectator: false`.
 
-`saved` says whether the room is that of a [world](worlds.md), which outlasts it: not in a training room, nor on a
+`saved` says whether the [world](worlds.md) of the room is saved, and so outlasts it: not in a training room, nor on a
 server without a database. The page lists only saved ones ([the list of
 worlds](../frontend/react-app.md#the-list-of-worlds)).
 
@@ -106,7 +107,7 @@ answers `{success: true}` or `{success: false, error}`:
 | An unknown room, after passing the request on to the pod that holds it | 404 |
 | A token of nobody in the room | 403 "Player token is not authorized for this room", a denied access |
 | A stepped room | 409 |
-| A room whose [world](worlds.md) is saved: any player may send a reset, and it would take the items of all | 409 "A world cannot be reset" |
+| A room whose [world](worlds.md) is saved or has several [zones](zones.md): any player may send a reset, and it would take the items of all | 409 "A world cannot be reset" |
 | A body that is no JSON | 400 "Invalid request format" |
 | A wrong `roomPassword` | 403 "Invalid room password", a denied access (`reset`, `wrong_password`) |
 
@@ -124,6 +125,7 @@ Bot Service from [controlling the room's enemies](enemy-control.md). It changes 
 enemies. The lobby does not offer it.
 
 **Room limit:** at most 50 rooms, not counting stepped ones, may exist at once (`MaxRooms`).
+All [zones](zones.md) of a world count as one room, here and for the open rooms of a client.
 `POST /api/createGame` returns 503 with the error "The server is full, try again later" beyond that,
 until the cleanup removes a room. A server started with `TRAINING_STEP_API_ENABLED=true` is marked
 for training and has no room limit, only the one of 256 stepped rooms.
@@ -145,8 +147,8 @@ many rooms. `POST /api/createGame` returns 400 for one unless the server was sta
 `TRAINING_STEP_API_ENABLED=true`. A `tickMultiplier` that is not between 1 and 20 gets 400 either
 way, and without `trainingMode` it is ignored.
 
-**Player limit:** a room holds at most 16 players and spectators together (`MaxRoomPlayers`). Bots
-count as players. A player that lost its connection stays in the room and keeps its place [for 60
+**Player limit:** a world holds at most 16 players and spectators in all of its zones together (`MaxRoomPlayers`). Bots
+count as players. A player that lost its connection stays in the world and keeps its place [for 60
 s](rooms.md#without-a-connection), so a rejoin works in a full room too, and so does a join that takes its place (see Usernames below). Only a bot player leaves with its connection. A bot that is removed
 (`DELETE /api/rooms/{id}/bots/{botId}`) exits the room and frees its place. `/api/joinGame` and
 `POST /api/rooms/{id}/bots` return 409 with the error "Room is full" for a full room, the first only
@@ -157,7 +159,7 @@ before the bot joins, and then the bot's own join gets the 409.
 `/api/joinGame` and `POST /api/rooms/{id}/bots` return 400 for a longer one. The first two do so for
 an empty one too, while a bot without a name is called "Bot".
 
-**Usernames:** outside of training rooms a name stands for one hero of the game (see
+**Usernames:** outside of training rooms a name stands for one hero of the world, in whichever zone it is (see
 [Usernames](rooms.md#usernames)). `/api/joinGame` returns 409 with the error "\<name> is playing in this game"
 for the name of a player or spectator that has a connection, or joined less than 10 s ago and has none yet;
 \<name> is as that player wrote it. For one that has lost its connection the join succeeds, and that player's
@@ -166,7 +168,7 @@ token gets 403 from then on. This check comes after the password, and before the
 **Room names** are required, may not be only spaces, and have at most 64 characters
 (`MaxRoomNameLength`), as player names. `/api/createGame` returns 400 for an empty, blank or longer
 `roomName` and creates no room, and so does `PUT /api/rooms/{id}/settings`, which then changes
-nothing. The game master renames a running room with `roomName` in its
+nothing. The game master of any zone renames a running world with `roomName` in its
 [settings](game-master.md#settings).
 
 **Settings:** `PUT /api/rooms/{id}/settings` takes `{"roomName": "..."}`, as `settings` in a full

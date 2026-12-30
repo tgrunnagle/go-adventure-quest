@@ -5,7 +5,6 @@
 >
 > **Code**: in `frontend/public/`: [`Sprites.js`](../../../frontend/public/Sprites.js),
 > [`BlockLayer.js`](../../../frontend/public/BlockLayer.js),
-> [`MapPreview.js`](../../../frontend/public/MapPreview.js),
 > [`RoomThemes.js`](../../../frontend/public/RoomThemes.js)
 > and [`frontend/scripts/`](../../../frontend/scripts/)
 >
@@ -26,8 +25,7 @@ The shared `sprites` instance:
 
 | Method | Purpose |
 |--------|---------|
-| `load()` | Starts loading the sheets, once, from `Game.initGame()` or the first `whenLoaded()`. A sheet that fails logs one error |
-| `whenLoaded()` | Resolves once a sheet loads, never if it fails. Starts loading; used by the lobby's map preview |
+| `load()` | Starts loading the sheets, once, from `Game.initGame()`. A sheet that fails logs one error |
 | `isLoaded()` | Whether the named sheets can be drawn |
 | `draw()` | Draws a frame, optionally mirrored or tinted |
 | `tintedFrame()` | A frame multiplied by a colour, cached per frame and colour |
@@ -67,10 +65,6 @@ front of a rock, with a shadow at its foot, and the others are its top. Some fre
 get a plant. Plants and shadows are only for show, and the choice of a tile depends on nothing but the cell's position, so every player
 sees the same ones. `gridCells()` returns null for a block that is not a rectangle on the grid, and it gets a
 flat fill instead.
-
-**Map preview.** `drawMapPreview()` in [MapPreview.js](../../../frontend/public/MapPreview.js) draws
-the layout of `GET /api/maps` in the lobby: `B` as blocks, with the same tiles as
-in the arena, and any other character as open space.
 
 ## Rendering
 

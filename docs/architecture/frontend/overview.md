@@ -44,7 +44,6 @@ frontend/
 │   ├── Sprites.js                  # Sprite sheets: frame names, loading, drawing, tinting
 │   ├── RoomThemes.js               # The room themes and a plain colour for each
 │   ├── BlockLayer.js               # Cached backdrop and tiled blocks, in the room's theme
-│   ├── MapPreview.js               # Draws a whole map from its layout, for the lobby (window.drawMapPreview)
 │   ├── sprites/                    # Sprite sheets
 │   │   ├── tiles.png               # Tiles and decorations, a row per room theme (generated)
 │   │   ├── quest.png               # Hero, enemies, weapons, bolt, fires, guard, stars and reticle (generated)
@@ -54,6 +53,7 @@ frontend/
 │       ├── GameObject.js           # Base class with state management
 │       ├── ActorGameObject.js      # Heroes and enemies, health bars, HUD
 │       ├── CheckpointGameObject.js # The fires of checkpoints
+│       ├── PassageGameObject.js    # The passages to other zones
 │       ├── BoltGameObject.js       # What archers and heroes with a bow shoot
 │       ├── ItemGameObject.js       # A weapon on the ground
 │       └── BlockGameObject.js      # Static walls
@@ -70,7 +70,6 @@ frontend/
 │   ├── botNames.js                 # nextBotName(): the name of the next bot
 │   ├── assets/                     # The pages' images: buttons, panels, banner, backdrops (drawn by scripts/generate-art.js)
 │   ├── components/
-│   │   ├── MapPreview.js           # The lobby's picture of the chosen map, drawn by public/MapPreview.js
 │   │   ├── GameControls.js         # The text on the controls
 │   │   ├── WorldList.js            # The list of worlds in the lobby
 │   │   ├── BotsPanel.js            # The "Bots" section of the game page
@@ -98,7 +97,6 @@ frontend/
 │   ├── input.test.mjs
 │   ├── kill-effects.test.mjs
 │   ├── kill-feed.test.mjs
-│   ├── map-preview.test.mjs
 │   ├── quest.test.mjs
 │   ├── sounds.test.mjs
 │   └── sprites.test.mjs

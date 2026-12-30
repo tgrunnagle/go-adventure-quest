@@ -18,7 +18,7 @@ it: an enemy without inputs follows its script, so a room plays the same whether
 refuses, stops or does not exist.
 
 An enemy here is an actor that takes actions and that no player plays (`enemyIDs()`), so the engine names no
-game. A [script-only enemy](quest.md#script-only-enemies) takes none, so it is not one. Only the quest has any. An enemy's state key `ctl` says whether outside inputs move it now (see
+game. Each [zone](zones.md) of a world is a room of its own here. A [script-only enemy](quest.md#script-only-enemies) takes none, so it is not one. Only the quest has any. An enemy's state key `ctl` says whether outside inputs move it now (see
 [controlled enemies](quest.md#controlled-enemies)).
 
 ## Which rooms

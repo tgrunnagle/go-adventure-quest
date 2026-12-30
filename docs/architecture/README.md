@@ -14,15 +14,15 @@ files went.
 ## Backend
 
 The Go game server in `backend/` is authoritative: it holds every room in memory, runs each room's
-physics in a tick loop (50 Hz by default), and sends state to clients over WebSocket. With a database, a
-room that is not for training is the room of a world, which is saved and outlasts it. Players, the
+physics in a tick loop (50 Hz by default), and sends state to clients over WebSocket. A world has a room for each
+of its zones, the maps between which heroes walk, and with a database it is saved and outlasts them. Players, the
 Bot Service's bots and, for the enemies of a live quest room, its enemy controller send inputs over
 WebSocket; training sends the inputs of every room of an
 environment over HTTP, in one training step request. A room has a game master who manages its
 settings and bots, and can be a training room that runs faster than real time or a stepped room that
 advances only when the trainer steps it. The engine runs the rooms, and the rules are those of the game
-behind it: the quest, a top-down co-op game on a map larger than the
-screen or on a one-screen map. Most of its enemies follow a simple script or a model; a script-only enemy
+behind it: the quest, a top-down co-op game on maps larger than the
+screen. Most of its enemies follow a simple script or a model; a script-only enemy
 follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `stalk.go`, `paths.go`).
 
 - [Backend overview and directory tree](backend/overview.md): summary, tech stack, source tree,
@@ -33,6 +33,8 @@ follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `
   usernames and joining again, players without a connection, the event system, object management
 - [Worlds](backend/worlds.md): what is saved in Postgres and when, going to sleep and waking, one server for a
   database
+- [Zones and passages](backend/zones.md): the maps of a world, the way of a hero from one to another, what belongs
+  to a zone and what to the world
 - [Settings and the game master](backend/game-master.md)
 - [The quest](backend/quest.md): the top-down co-op game: heroes, enemies, attacks, bolts, checkpoints,
   and the scripts of the enemies, two of which find their way around walls
@@ -112,6 +114,7 @@ module's `initGame()`.
 | Change what a name stands for, or how a player joins again | [backend/rooms.md](backend/rooms.md#usernames), [backend/items.md](backend/items.md#death-leaving-and-reset) | `backend/pkg/engine/server/username.go`, `AddPlayer()` in `game_room.go`, `backend/pkg/quest/item.go` |
 | Change when a player without a connection leaves | [backend/rooms.md](backend/rooms.md#without-a-connection) | `backend/pkg/engine/server/lost_players.go` |
 | Change what a world keeps, when it is saved, or how it wakes | [backend/worlds.md](backend/worlds.md) | `backend/pkg/engine/server/worlds.go`, `world_saver.go`, `backend/pkg/quest/saved.go` |
+| Change how a hero goes from one zone to another, or what it takes along | [backend/zones.md](backend/zones.md), [frontend/protocol.md](frontend/protocol.md#into-another-zone) | `backend/pkg/engine/server/zones.go`, `world.go`, `backend/pkg/quest/passage.go`, `handleRejoinGameResponse()` in `frontend/public/GameModule.js` |
 | Change the tables or the SQL | [backend/worlds.md](backend/worlds.md#the-database) | `backend/pkg/store/store.go` |
 | Change room settings or the game master | [backend/game-master.md](backend/game-master.md) | `backend/pkg/engine/server/settings.go`, `settings_handlers.go`, `game_master.go` |
 | Change how actors move among walls | [backend/physics.md](backend/physics.md#movement-seen-from-above) | `backend/pkg/engine/movement/slide.go`, `backend/pkg/engine/grid/grid.go` |
@@ -123,7 +126,7 @@ module's `initGame()`.
 | Change which model plays a kind of enemy in live games | [bot/enemy-service.md](bot/enemy-service.md) | `bot2/src/bot/service/enemy_assignment.py` |
 | Change the weapons of heroes, or what they do with items | [backend/items.md](backend/items.md), [frontend/react-app.md](frontend/react-app.md#inventory-window) | `backend/pkg/quest/items.json`, `weapons.go`, `item.go`, and its copy `bot2/src/bot/game/quest/items.json`; `frontend/public/Weapons.js` |
 | Change blocks | [backend/blocks.md](backend/blocks.md) | `backend/pkg/engine/game_objects/block_game_object.go` |
-| Add or change a map | [backend/maps.md](backend/maps.md) | `backend/pkg/quest/maps/`, `backend/pkg/engine/game_maps/`, `bot2/src/bot/models/scenarios.py` |
+| Add or change a map, or a passage between two | [backend/maps.md](backend/maps.md) | `backend/pkg/quest/maps/`, `backend/pkg/engine/game_maps/`, `bot2/src/bot/models/scenarios.py` |
 | Change locking or multi-pod routing | [backend/concurrency.md](backend/concurrency.md) | `backend/pkg/engine/server/server.go`, `peers.go`, `room_directory.go` |
 | Change a deployment (compose) | [backend/concurrency.md](backend/concurrency.md#several-pods), [backend/worlds.md](backend/worlds.md#the-database), [bot/bots-and-service.md](bot/bots-and-service.md#bot-service-service) | `docker-compose.yaml`, `Taskfile.yml` |
 | Change the training step API or stepped rooms | [backend/training-step.md](backend/training-step.md), [bot/gym.md](bot/gym.md) | `backend/pkg/engine/server/http_handlers.go`, `bot2/src/bot/gym/stepped_env.py` |
@@ -157,7 +160,10 @@ Each term links to the section that defines it.
 - **Quest**: the game that the server plays ([the quest](backend/quest.md)).
 - **World**: a place with a code and a password that outlasts its rooms: it is saved, and whoever has the code
   and the password opens it again ([worlds](backend/worlds.md)).
-- **Awake** and **asleep**: a world is awake while it has a room, and otherwise asleep, only in the database
+- **Zone**: one map of a world, with a room of its own while the world is awake ([zones and
+  passages](backend/zones.md)).
+- **Passage**: a place of a map that leads to a passage of another zone ([passages](backend/zones.md#passages)).
+- **Awake** and **asleep**: a world is awake while it has rooms, and otherwise asleep, only in the database
   ([worlds](backend/worlds.md)).
 - **Actor**, **hero** and **enemy**: whoever has health in the quest, played by a person or by a
   script ([actors](backend/quest.md#actors)).
@@ -217,7 +223,7 @@ Each term links to the section that defines it.
   ([game master](backend/game-master.md#game-master)).
 - **Spectator**: a person in a room without a player object, who watches; it joined as one or
   switched to it ([role switch](backend/rooms.md#role-switch)).
-- **Username**: the name that a player joins with. In one game it stands for one hero, which keeps its
+- **Username**: the name that a player joins with. In one world it stands for one hero, which keeps its
   items and checkpoint when its player leaves ([usernames](backend/rooms.md#usernames)).
 - **Role switch**: a person in a room changes between playing and spectating, on the same connection
   ([role switch](backend/rooms.md#role-switch)).

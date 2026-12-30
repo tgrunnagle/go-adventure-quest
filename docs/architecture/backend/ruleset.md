@@ -7,7 +7,7 @@
 > [`backend/pkg/quest/rules.go`](../../../backend/pkg/quest/rules.go)
 >
 > **Related**: [Server, rooms and events](rooms.md), [Concurrency](concurrency.md),
-> [Training step API](training-step.md), [The quest](quest.md)
+> [Training step API](training-step.md), [Worlds](worlds.md), [Zones and passages](zones.md), [The quest](quest.md)
 
 ## Engine and game
 
@@ -19,25 +19,26 @@ events, maps and rules. The game imports the engine, and no package of the engin
 every engine package to check it. Test files are exempt: those of `engine/server` play the quest
 where a test needs a whole game.
 
-They meet in four interfaces in [ruleset.go](../../../backend/pkg/engine/ruleset.go) and
+They meet in five interfaces in [ruleset.go](../../../backend/pkg/engine/ruleset.go) and
 [world.go](../../../backend/pkg/engine/world.go), whose comments are the contract:
 
 | Interface | Implemented by | What it is |
 |---|---|---|
 | `Game` | the game (`quest.Quest`) | Its name, whether it has [bot players](bot-api.md#bot-players), the maps, and `NewRuleset()`, which makes the rules of a new room. `main.go` passes it to `server.NewServer()`. A server runs one game |
 | `Ruleset` | the game (`rules`) | The rules of one room, with their state |
-| `SavedRuleset` | the game (`rules`), if its rooms can be saved | A `Ruleset` whose state can outlast its room, as a part of a [world](worlds.md) |
-| `Room` | the engine (`GameRoom`) | What the rules may use of the room: its options, clock, map, random source and objects |
+| `SavedGame` | the game (`quest.Quest`), if its worlds can be saved | A `Game` that reads what it has saved: `CheckWorld()` says why it cannot open a [world](worlds.md), `HeroZone()` in which zone a hero joins, and `SplitWorld()` makes zones and heroes of an older format |
+| `SavedRuleset` | the game (`rules`), if its worlds can be saved | A `Ruleset` whose state can outlast its room: that of the zone, and that of each hero in it |
+| `Room` | the engine (`GameRoom`) | What the rules may use of the room: its options, clock, map, passages, random source and objects |
 
 ## When the room calls the rules
 
 | Method | When |
 |---|---|
-| `NewPlayer()`, `PlayerLeft()` | A join and a leave, and both directions of a [role switch](rooms.md#role-switch). Outside of training rooms, the rules keep what a player had at its leave for its [username](rooms.md#usernames), which `Join.Username` carries: the engine knows nothing of it |
+| `NewPlayer()`, `PlayerLeft()` | A join and a leave, and both directions of a [role switch](rooms.md#role-switch). Outside of training rooms, `Join.Saved` is what the rules last saved for the [username](rooms.md#usernames), in any zone, which the engine cannot read. A player that comes from another [zone](zones.md) also has a `Join.Arrival`, with what it had on it |
 | `ParseAction()` | An input arrives: a WebSocket message, a [bot action](bot-api.md#bot-action-api) or an action of a [training step](training-step.md#training-step-api). It checks the action and returns its event |
 | `ReleaseInput()` | A player's connection is gone: the event that lets go of its keys and its guard |
 | `Controls()` | A training step or an [enemy controller](enemy-control.md) names an object, and once for the objects of a new room |
-| `AfterTick()` | Every object has handled a tick |
+| `AfterTick()` | Every object has handled a tick. The result also names the players that leave for another [zone](zones.md#the-way-of-a-hero) (`Departures`) |
 | `AfterEvent()` | An event that goes to the clients has been handled |
 | `IsPublicEvent()` | An event was raised: whether it goes to the clients |
 | `Reset()` | A reset, after the random source was reseeded |
@@ -45,9 +46,9 @@ They meet in four interfaces in [ruleset.go](../../../backend/pkg/engine/ruleset
 | `Stats()` | A step result or `/api/rooms/{id}/stats` is built. It goes out as `playerStats` |
 | `ViewArea()` | An update is built: which part of the map a player gets updates of (see [views](websocket.md#websocket-protocol)) |
 | `EpisodeOver()` | An update of a training room is built |
-| `Changed()` | After each tick, input, join, leave and role switch in the room of a world: whether what is saved has changed |
-| `Save()` | It has, or the world is made, renamed or about to sleep. It returns all of the state that is saved, which only the rules can read |
-| `Load()` | A world wakes, in a new room without players. With an error, such as for an item that the game no longer has, the world stays asleep |
+| `Save()` | After each tick, input, join, leave and role switch, but in a training room: it returns what has changed since the last call, the zone and the heroes apart |
+| `SaveZone()` | A new room: the state of its zone, before anything has changed |
+| `Load()` | A world wakes, in the new room of each zone that is saved, without players |
 
 `ParseAction()` and `ReleaseInput()` are called without a lock, and so read nothing that changes.
 The room calls the others while it holds `simLock` (see [Concurrency](concurrency.md)), so the rules

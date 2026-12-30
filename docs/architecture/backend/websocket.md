@@ -8,7 +8,7 @@
 > [`backend/pkg/engine/server/server.go`](../../../backend/pkg/engine/server/server.go),
 > [`backend/pkg/engine/types/api_types.go`](../../../backend/pkg/engine/types/api_types.go)
 >
-> **Related**: [HTTP API](http-api.md), [Control of enemies in live games](enemy-control.md), [Concurrency model and several pods](concurrency.md), [Settings
+> **Related**: [HTTP API](http-api.md), [Control of enemies in live games](enemy-control.md), [Concurrency model and several pods](concurrency.md), [Zones and passages](zones.md), [Settings
 > and the game master](game-master.md), [API client and WebSocket
 > communication](../frontend/protocol.md), [Game client, bots and Bot
 > Service](../bot/bots-and-service.md)
@@ -18,7 +18,7 @@
 Message handlers: [message_handlers.go](../../../backend/pkg/engine/server/message_handlers.go)
 
 **Connection URL:** a client opens one connection per game and names its room in the URL, as
-`/ws?roomId=<roomId>`. The `RejoinGame` message that follows joins the connection to the room; the Bot
+`/ws?roomId=<roomId>`. The `RejoinGame` message that follows joins the connection to the room that the player is in, which may be another [zone](zones.md) of the same world; the Bot
 Service's [enemy controller](enemy-control.md) sends `ControlEnemies` instead. With
 [several pods](concurrency.md#several-pods), `roomId` takes the connection to the pod that holds the
 room, and the upgrade is refused with 503 if that pod cannot be found or reached. A client that
@@ -50,7 +50,7 @@ An input that the game does not know, such as another key or type of `Action`, i
 **Client -> Server:**
 | Type | Handler | Purpose |
 |------|---------|---------|
-| `RejoinGame` | `handleRejoinGame` | Reconnect to room, as `{roomId, playerId, playerToken}` |
+| `RejoinGame` | `handleRejoinGame` | Reconnect to the game, as `{roomId, playerId, playerToken}`. `roomId` may be that of any zone of the world |
 | `Key` | `handleAction` | Movement or attack input, as `{key, isDown}`: `W`, `A`, `S`, `D` or `SPACE` (the attack), in any case |
 | `ClientState` | `handleAction` | Aim direction in radians, as `{dir}` (the Bot Action API calls it `direction`) |
 | `Click` | `handleAction` | Attack towards a place of the map, as `{x, y, isDown, button}` with `button` 0 for left; another button is dropped |
@@ -66,9 +66,9 @@ An input that the game does not know, such as another key or type of `Action`, i
 | `GameState` | Object states + events + training info, numbered by `seq` and timed by `simTimeMs` (see GameState below) |
 | `Spectators` | The names of the room's spectators, as `{"seq": 3, "spectators": ["Ann"]}`, sent to everyone in the room, but not to an [enemy controller](enemy-control.md), after a rejoin, a join that takes the place of a [name](rooms.md#usernames), an exit, a lost connection, a removal after [60 s without one](rooms.md#without-a-connection) or a [role switch](rooms.md#role-switch); `spectators` is `[]` when the room has none, as after the last one left. `seq` grows with each list of the room, from 1, apart from the `seq` of `GameState`. It is taken in the same hold as the names (`nextSpectatorList()`), so of two lists the one with the higher `seq` is newer |
 | `ExitGameResponse` | Answer to `ExitGame`, always `{success: true, error: ""}`, sent after the player and its connection have been removed from the room. A failed exit gets an `ErrorMessage` instead |
-| `RejoinGameResponse` | Answer to `RejoinGame`, always with every field: on success `success: true`, an empty `error`, and `roomName, roomCode, roomPassword, playerName, playerId, mapTheme, game, mapSizeX, mapSizeY` (the name of the room's game, and the size of its map in pixels), so every rejoining player gets the room's password, and `mapTheme` is the theme of the room's map at the time of the rejoin (see [Maps](maps.md#maps)); full updates carry it too. On failure `success: false` with `error` "Room not found", "Player not found in room" or "Invalid player token" and the other fields empty; the last two are denied accesses (`rejoin`). "Player not found in room" is also the answer to a player that has left after [60 s without a connection](rooms.md#without-a-connection), or whose place somebody took who joined with its [name](rooms.md#usernames) |
+| `RejoinGameResponse` | Answer to `RejoinGame`, and also sent unasked when the player has gone to another [zone](zones.md#the-way-of-a-hero): after the last update of the old room and before the first of the new one. Always with every field: on success `success: true`, an empty `error`, and `roomId, roomName, roomCode, roomPassword, playerName, playerId, mapTheme, game, mapSizeX, mapSizeY, zone, zoneName` (the room that the player is in, the name of the room's game, the size of its map in pixels, and the type and the name of the map), so every rejoining player gets the room's password, and `mapTheme` is the theme of the room's map at the time of the rejoin (see [Maps](maps.md#maps)); full updates carry it too. On failure `success: false` with `error` "Room not found", "Player not found in room" or "Invalid player token" and the other fields empty; the last two are denied accesses (`rejoin`). "Player not found in room" is also the answer to a player that has left after [60 s without a connection](rooms.md#without-a-connection), or whose place somebody took who joined with its [name](rooms.md#usernames) |
 | `ControlEnemiesResponse` | Answer to `ControlEnemies`, as `{success, error, mapSizeX, mapSizeY}` (see [Control of enemies](enemy-control.md#messages)) |
-| `ErrorMessage` | `{message}`: "Room not found" or "Player not found", sent by `findRoomAndPlayer()` when a `Key`, `ClientState`, `Click`, `Action`, `SetSpectator` or `ExitGame` arrives on a connection whose room or player is gone. The game client shows it to the player |
+| `ErrorMessage` | `{message}`: "Room not found" or "Player not found", sent by `findRoomAndPlayer()` when a `Key`, `ClientState`, `Click`, `Action`, `SetSpectator` or `ExitGame` arrives on a connection whose room or player is gone. An input of a player that is on its way to another zone is dropped without one. The game client shows it to the player |
 
 **GameState:** a `GameState` message (`types.GameUpdate`) has `seq`, `simTimeMs`, `fullUpdate`,
 `objectStates`, a map from object ID to state in which `null` means the object was removed,
@@ -79,7 +79,7 @@ Mode](training-step.md#training-mode)). The other fields are below.
 
 **Order of updates:** each update is sent on goroutines of its own, so a slow client does not hold
 up the others, and two updates can arrive in the wrong order. Every `GameState` message carries
-`seq`, an integer that grows with each update of its room, from 1. It is taken in the same hold of
+`seq`, an integer that grows with each update of its room, from 1. Each [zone](zones.md) counts for itself, so a client starts over with a `RejoinGameResponse`. It is taken in the same hold of
 the simulation lock as the states the message carries (`eventUpdate` and `fullUpdate`), so of two
 updates the one whose states were read later has the higher `seq`. A client may miss numbers, such
 as those of updates throttled for spectators. The game client drops what a message says about an

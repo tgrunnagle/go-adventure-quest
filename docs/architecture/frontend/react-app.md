@@ -23,11 +23,9 @@ Simple two-route setup using `BrowserRouter` and `Routes` in `App`:
 Game lobby with the [list of worlds](#the-list-of-worlds) and below it the create/join forms.
 
 **State**: activeOption, roomName, roomCode, playerName, roomPassword, isSpectator, error,
-isLoading, maps, selectedMap, mapsStatus (loading, failed or ready), mapLoads
+isLoading
 
 **Key functions:**
-- `loadMaps()` - Fetches available maps on mount, and again on each press of Retry
-  (`retryMapLoad()`)
 - `handleCreateGame()` - Validates fields, calls `createWorld()`, navigates to its address
 - `handleJoinGame()` - Validates fields, calls `joinWorld()`, navigates to its address
 
@@ -35,38 +33,25 @@ isLoading, maps, selectedMap, mapsStatus (loading, failed or ready), mapLoads
 response, such as "invalid room password" or "Room is full". Without a response, or when it has no
 such text, the form shows "Failed to connect to server". Either way it can be sent again.
 
-**Maps:** a failed load of the maps (a timeout, a network error or a 5xx) is tried twice more, 1 s
-and then 2 s later; a 4xx is not tried again. Until the maps arrive the map select says "Loading
-maps..." and is disabled. Once the tries are spent, the create form shows "Failed to load maps"
-below the map select, with a Retry button that loads them again, tries included. This error
-(`mapsStatus` failed) is kept apart from the forms' `error`: a submit does not clear it, loaded maps
-do not clear a form's error, and the join form never shows it. Leaving the page cancels a retry that
-is waiting. Each failed try logs one "Error loading maps:" line to the console.
-
 **Form fields:**
 
 | Create World | Join World |
 |-------------|-----------|
 | World Name | World Code |
 | Player Name | World Password |
-| Map Selection | Player Name |
+| | Player Name |
 | | Join as Spectator checkbox |
 
-The name fields, World Name included, take at most 64 characters, the server's limit. The create form
-preselects the first map of the server.
-
-**Map preview.** While the create form is open, a "Map Preview" card under the join card shows the
-selected map ([MapPreview](../../../frontend/src/components/MapPreview.js)), drawn from its `theme`
-and `layout` by `window.drawMapPreview`, which `GameModule.js` puts on `window` (see [Blocks and
-backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)). The column of options lines up with it
-(`options-aligned`).
+The name fields, World Name included, take at most 64 characters, the server's limit. The lobby shows no maps: a
+new world starts in the first [zone](../backend/zones.md), the Vale.
 
 ### GamePage ([pages/GamePage.js](../../../frontend/src/pages/GamePage.js))
 
 Container component that extracts URL parameters and renders GameWrapper.
 
 **URL query parameters** (read with `useLocation()` in `GamePage`):
-- `roomId`, `playerId`, `playerToken` - Session identifiers (required)
+- `roomId`, `playerId`, `playerToken` - Session identifiers (required). The page replaces `roomId` when the player is in
+  another zone of its world, as the game says through `onGameInfoChange`, so that it is right after a reload
 - `canvasSizeX`, `canvasSizeY` - Canvas dimensions (required)
 - `roomCode`, `isSpectator` - Optional. The code is for [the way back](#the-way-back).
   `isSpectator` is the role shown until the first full update. The page changes it in the address with each switch
@@ -77,7 +62,7 @@ Redirects to `/` with `navigate('/')` if required parameters missing.
 
 The heading names the room ("World: <name>"): the `roomName` of the room's settings from the
 newest full update, so that it follows a rename, and in a training room, which has no settings, the
-name of the rejoin. Below it the page shows "Player Name", "World Code" and "Password" when they are
+name of the rejoin. Below it the page shows "Zone", the name of the map that the player is on, "Player Name", "World Code" and "Password" when they are
 set, from `onGameInfoChange`, so from the `RejoinGameResponse`.
 
 Above the game the page shows "Game master: <name>" for the room's [game
@@ -153,7 +138,7 @@ Bridge between React and game engine.
 
 **Props**: roomId, playerId, playerToken, isSpectator, canSwitchRole, canvasSizeX, canvasSizeY,
 setPlayerName, setRoomName, setRoomCode, setRoomPassword, setGameMaster, setIsSpectator,
-setSettings, onGone, wayBack, onExitGame
+setSettings, setZone, onGone, wayBack, onExitGame
 
 **Buttons** below the canvas: Mute, "Inventory (I)" for a hero, "Spectate" for a player or
 "Play" for a spectator, and Exit Game. That of the role calls `switchRole()` of the game and gives up the focus, so that Space rolls and
@@ -170,7 +155,7 @@ so never in a training room, which has none.
 **Callbacks:**
 - `onConnectionChange` - Updates connected state. While it is false the page shows "Connecting to
   server..."
-- `onGameInfoChange` - Propagates room/player info to parent
+- `onGameInfoChange` - Propagates room/player info to parent, and the zone as `{playerId, roomId, name}` through `setZone`
 - `onGameMasterChange` - Propagates the game master, as `{id, name, isYou}` or null, to parent
 - `onSpectatorChange` - Propagates whether this person spectates, or null before the first full
   update, to parent through `setIsSpectator`, once for each change
@@ -191,7 +176,7 @@ over with a "Back to the lobby" button.
 ### The list of worlds
 
 [worlds.js](../../../frontend/src/worlds.js) keeps the worlds that this browser has played in its `localStorage`,
-under `adventure-quest.worlds`: for each code one entry `{code, name, mapType, password, playerName, players, playedAt}`. The
+under `adventure-quest.worlds`: for each code one entry `{code, name, password, playerName, players, playedAt}`. Entries from before worlds had zones also have a `mapType`, which nothing reads. The
 server has no list of anybody's worlds. A storage belongs to an address with its port, so another browser, or the
 same one at another address, has a list of its own. `players` are the last 10 players (`MAX_PLAYERS`) that the server
 gave this browser in the world, each `{id, name}`, for [the way back](#the-way-back).
@@ -201,7 +186,7 @@ gave this browser in the world, each `{id, name}`, for [the way back](#the-way-b
   too. The list keeps the 20 played last (`MAX_WORLDS`).
 - **A new name** of the world comes with the room's settings, which GamePage passes to `renameWorld()`. That adds no
   entry.
-- **The lobby** shows them as "Your Worlds" ([WorldList](../../../frontend/src/components/WorldList.js)) above the forms, last played first, with the map and the player's name.
+- **The lobby** shows them as "Your Worlds" ([WorldList](../../../frontend/src/components/WorldList.js)) above the forms, last played first, with the player's name.
   Without any the section is not there. `useWorlds()` follows changes, those of other tabs included.
 - **Play** joins with the password and the name of the entry, always as a player. When that is refused, the
   server's reason shows at the world, which stays in the list: it may be full or its name may be playing.

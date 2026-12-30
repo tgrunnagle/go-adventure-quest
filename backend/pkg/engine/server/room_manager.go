@@ -60,8 +60,8 @@ func NewRoomManager() *RoomManager {
 	}
 }
 
-// AddGameRoomBelowLimit adds a room, with the others of its world, which count as one. It returns errTooManyRooms if maxRooms rooms of its
-// kind, stepped or not, already exist, and errTooManyOpenRooms if the client that created it
+// AddGameRoomBelowLimit adds a room, with the others of its world, which count as one. It
+// returns errTooManyRooms if maxRooms rooms of its kind, stepped or not, already exist, and errTooManyOpenRooms if the client that created it
 // has MaxOpenRoomsPerClient. Below the limits it returns errRoomCodeTaken if a room with the
 // same code or a world with it exists. If the room is added, onAdd runs before anyone can find it. onAdd must not
 // use the RoomManager.
@@ -172,7 +172,8 @@ func (s *RoomManager) startWaking(code string, client netip.Prefix, maxRooms int
 	return waking, true, nil
 }
 
-// finishOpening adds a room, with the others of its world, in the place that was kept for its code. onAdd is that of AddGameRoomBelowLimit.
+// finishOpening adds a room, with the others of its world, in the place that was kept for its code. onAdd is
+// that of AddGameRoomBelowLimit.
 // While the server stops it adds nothing and returns errServerStopping, and dropOpening must follow.
 func (s *RoomManager) finishOpening(room *GameRoom, onAdd func()) error {
 	s.roomLock.Lock()

@@ -1,0 +1,99 @@
+# Zones and passages
+
+> **Covers**: The zones of a world, the passages between them, the way of a hero from one zone to another, and
+> what belongs to a zone and what to the world.
+>
+> **Code**: [`backend/pkg/engine/server/zones.go`](../../../backend/pkg/engine/server/zones.go),
+> [`backend/pkg/engine/server/world.go`](../../../backend/pkg/engine/server/world.go),
+> [`backend/pkg/quest/passage.go`](../../../backend/pkg/quest/passage.go),
+> [`backend/pkg/engine/game_maps/catalog.go`](../../../backend/pkg/engine/game_maps/catalog.go)
+>
+> **Related**: [Worlds](worlds.md), [Server, rooms and events](rooms.md), [Maps](maps.md), [WebSocket
+> protocol](websocket.md), [Concurrency](concurrency.md), [The quest](quest.md)
+
+- **Zone**: one map of a [world](worlds.md), with a room of its own while the world is awake.
+- **Passage**: a place of a map that leads to a passage of another zone.
+- **First zone**: the zone that a world began with. New heroes start there.
+
+The first zone and all maps that passages lead to, from zone to zone, are the zones of a world
+(`Catalog.Zones()`). In the quest a world has the Vale and the [Moor](maps.md#the-maps-of-the-quest). No passage
+leads to the Arena or the Ruins, so a world on one of them has one zone, as has every training and stepped room:
+`Room.Passages()` is empty there, and the rules put no passage in the room.
+
+## What belongs to what
+
+The rooms of a world share one `world` object ([world.go](../../../backend/pkg/engine/server/world.go)), also
+without a database, and also the only room of a training game.
+
+| The world has | Each zone has |
+|---|---|
+| Code, password, name, `scriptedEnemies`, the map it began with | A room with an ID, a tick loop and a sim clock |
+| Its members: players and spectators, at most 16 in all zones together | The members that are in it, and the ones that see each other |
+| For each [username](rooms.md#usernames) its items, its weapon, and its checkpoint with the zone of it | The items on its ground, its enemies and its bolts |
+| The newest saved state of every zone and hero, and the revision | A [game master](game-master.md#game-master) of its own |
+
+- All zones open together when a world is made or wakes, and close together when nobody is in any of them. So a
+  world that cannot be opened is refused at the join, and never at a passage.
+- A world counts as one room for the [limits](http-api.md#http-api) of 50 rooms and of 10 open ones of a client. The
+  room manager finds each zone by its ID, and by the code the first one.
+- The [rules for names](rooms.md#usernames) hold for all zones together: a name that has a connection is taken in every
+  zone, and one without can be taken over from any.
+- A rename by the game master of any zone renames the world, and every zone gets a full update.
+- The Bot Service [controls the enemies](enemy-control.md) of each zone with people as those of a room of its own.
+- An enemy or a bolt never leaves its zone. A zone without people goes on ticking.
+
+**Where who joins comes in** (`chooseZone()`): a player in the zone of its checkpoint, and without one in the first
+zone. A spectator in the first zone in which somebody plays, or else in the first zone. A spectator stays in its
+zone. One that switches to a player there, and has its checkpoint in another zone, goes there when it comes to life.
+
+## Passages
+
+The metadata of a map lists its [passages](maps.md#passages), each with the cell of its middle and an arrival. In a
+room each is an object of type `passage`, with the place and, as `name`, the name of the map that it leads to.
+
+- A living hero whose middle is within 24 px (`PassageTouchPx`) of a passage goes through it at the end of the tick, also in a
+  roll or an attack, which ends.
+- It arrives on a free place at the arrival of the passage on the other side. It has to be off all passages once
+  before it can use one (`Actor.onPassage`), so nobody that is pushed onto a passage goes to and fro.
+- **It keeps** its items, weapon, health, stamina, broken guard, view and statistics (`luggage`), and its ID and token.
+- **It loses** what it does at that moment, and its held keys. The page sends those again.
+- A dead hero comes to life at its checkpoint, or at the start of the first zone. If that is in another zone, it goes there
+  when its time has come, with its statistics.
+
+## The way of a hero
+
+`Ruleset.AfterTick()` names who leaves (`TickResult.Departures`). The hero leaves in one hold of the `simLock` of one room, and
+joins in one of the other. In between it is **on its way**: a member of the world that is in no room.
+
+1. `letGoLocked()` first has what changed saved, and then takes the hero and its items out of the room. If
+   the world is about to close it lets nobody go, and the hero is due again in the next tick.
+2. `arrive()`, on a goroutine of its own, takes the player into the other room (`takeIn()`).
+3. `playerMoved()` sends a full update to both rooms and one [SIEM event](siem-and-limits.md#siem-events), and
+   `followPlayer()` moves each connection of the player to the new room.
+4. `tellMove()` moves the connection and writes a [`RejoinGameResponse`](websocket.md#websocket-protocol) that the client
+   did not ask for, in one hold of the connection's `WriteMutex`. So the message comes after the last update of the old
+   room and before the first of the new one. A full update and the list of spectators follow.
+
+While a player is on its way, which takes a moment unless a room is held up:
+
+| What | Happens |
+|---|---|
+| The world | Stays awake. Its name stays taken, and it counts among the 16 |
+| An input | Is dropped, without an error message |
+| `ExitGame`, a lost connection, 60 s without one | Count once it has arrived |
+| `RejoinGame` | The token is checked at once. With the right one it waits for the arrival, and with a wrong one it is refused |
+| A join that takes over the name | The player on its way is gone when it arrives, and the new one gets the hero |
+
+A `RejoinGame` may name any room of the world: the answer's `roomId` is that of the zone that the player is in. Over
+HTTP a token works only for the zone of its player, and gets 403 for the others.
+
+## Tests
+
+`TestPassage_*` ([passage_test.go](../../../backend/pkg/quest/passage_test.go)) has the rules, `TestZones_*` and
+`TestWorld_*` ([zones_test.go](../../../backend/pkg/engine/server/zones_test.go)) the ways between rooms, and
+`zones.spec.js` the page. `BenchmarkWorlds` runs 50 worlds of the Vale and the Moor, each with a connected
+player, and reports how many ticks a second their rooms do:
+
+```
+cd backend && go test ./pkg/engine/server -run '^$' -bench BenchmarkWorlds -benchtime 10x
+```
