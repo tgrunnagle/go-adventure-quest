@@ -585,7 +585,7 @@ test('AC3.2: the keys for items do nothing in a text field, with a modifier, whe
     assert.deepEqual(actions(), [{ type: 'pickup' }, equip('a')]);
     assert.equal(game.inventoryOpen, true);
 
-    // Spectating closes the window
+    // Without a hero in the update the window closes
     game.handleMessage({ data: JSON.stringify({ type: 'GameState', payload: { seq: 99, fullUpdate: true, objectStates: byId(item('a')) } }) });
     assert.deepEqual([game.inventory, game.inventoryOpen], [null, false]);
     ['e', 'q', 'i'].forEach(key => press(key));

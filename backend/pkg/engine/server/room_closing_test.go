@@ -48,8 +48,8 @@ func TestRoom_Closed_IgnoresEverything(t *testing.T) {
 		t.Errorf("a join got %v, want %v", err, errRoomClosed)
 	}
 	room.RemovePlayer("ben")
-	if room.setSpectator("ann", true) || room.GetPlayerCount() != 2 {
-		t.Error("a player left, joined or switched its role")
+	if room.GetPlayerCount() != 2 {
+		t.Error("a player left or joined")
 	}
 	if changed, err := room.rename("ann", "other"); changed || !errors.Is(err, errRoomClosed) || room.RoomName() != "room" {
 		t.Errorf("a rename got %v, %v, and the name is %q", changed, err, room.RoomName())

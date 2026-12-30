@@ -27,17 +27,16 @@ change sends a full update with the new `settings`; one that changes nothing sen
 Each room has a game master, and only it may add and remove the room's bots and change the room's
 [settings](#settings). Implemented in [game_master.go](../../../backend/pkg/engine/server/game_master.go).
 
-- **Game master**: the player or spectator of a room who may manage its bots and change its
+- **Game master**: the player of a room who may manage its bots and change its
   [settings](#settings). Not the owner of a room, which is the pod that holds it (see [Several
   Pods](concurrency.md#several-pods)), nor its creator, the client that the limit of open rooms
   counts (see [Client Limits](siem-and-limits.md#client-limits)).
 - **Candidate**: who the role can pass to (`gameMasterCandidatesLocked()`): a player with an open
-  connection that is no [bot player](bot-api.md#bot-players). Only while there is no such player, a
-  spectator with an open connection. A bot player never is one, and in a training or stepped room a
-  spectator never is: the room's client may drive it over HTTP without a connection, and whoever
-  watches would take the role over after 30 s.
+  connection that is no [bot player](bot-api.md#bot-players). A [spectator](rooms.md#spectators) of a
+  training room never is one: the room's client may drive it over HTTP without a connection, and
+  whoever watches would take the role over after 30 s.
 
-The server keeps no other role. A closed browser tab sends no exit, so its player or spectator stays
+The server keeps no other role. A closed browser tab sends no exit, so its player stays
 in the room [without a connection](rooms.md#without-a-connection) for 60 s, and the role passes on before that:
 
 - The player who created the room is its game master from the start.
@@ -51,10 +50,6 @@ in the room [without a connection](rooms.md#without-a-connection) for 60 s, and 
   connection, the next candidate to connect gets it, which may be the same player.
 - If the game master exits and there is no candidate, as when only bot players and people without a
   connection are left, the room has none. The next candidate to connect gets the role.
-- A game master that switches between playing and spectating keeps the role and its rights (see
-  [Role switch](rooms.md#role-switch)).
-- A spectator that has the role keeps it when a player joins or connects. The role passes from it
-  only as from a player.
 - Who joins with the [name](rooms.md#usernames) of a game master without a connection takes its place, and
   the role with it. A bot player does not: then the role passes on as when the game master exits.
 - A player that lost the role and comes back is an ordinary player. A player that rejoins within 30

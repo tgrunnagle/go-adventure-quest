@@ -40,7 +40,7 @@ type rules struct {
 	isTraining bool
 	// items are those of the map, on the ground, held, or put away with a hero
 	items []*Item
-	// away are the heroes whose players left or spectate, by username, if they had an item or a
+	// away are the heroes whose players left, by username, if they had an item or a
 	// checkpoint. Whoever next plays under the username gets these. A training room has none
 	away map[string]*Actor
 	// paths finds the ways of script-only enemies, and is nil in a room without one. raiders are those with a
@@ -92,26 +92,22 @@ func newRules(room engine.Room) *rules {
 }
 
 // NewPlayer returns the hero of a join, with what was kept for its username: at its checkpoint, or at the
-// start of the map before it has one. One that spectated before is dead and comes to life after the usual
-// time, so that nobody gets out of a fight by switching twice.
+// start of the map before it has one.
 func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 	hero := newActor(join.PlayerID, join.Name, Hero, r.room.Clock())
 	hero.username = join.Username
 	hero.dir, hero.aim = math.Pi/2, math.Pi/2
 	r.giveBack(hero)
 	hero.live(r.spawnPlace(hero))
-	if join.FromSpectator {
-		hero.die()
-	}
 	r.place(hero)
 	hero.publish()
 	r.actors = append(r.actors, hero)
 	return hero
 }
 
-// PlayerLeft takes out the hero of a player that left or spectates now, and keeps what it had for its
+// PlayerLeft takes out the hero of a player that left, and keeps what it had for its
 // username. In a training room, what it held stays where it was.
-func (r *rules) PlayerLeft(playerID string, _ bool) {
+func (r *rules) PlayerLeft(playerID string) {
 	i := slices.IndexFunc(r.actors, func(a *Actor) bool { return a.GetID() == playerID })
 	if i < 0 {
 		return

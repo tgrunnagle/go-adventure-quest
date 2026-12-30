@@ -78,6 +78,10 @@ also its `mapType`, and for a training room also `trainingMode`, `tickMultiplier
 screen of the map (800x600 for every shipped map, see [Maps](maps.md#maps)). A refusal of either is
 `{success: false, saved: false, error}`, and a refused join also carries `isSpectator: false`.
 
+**Watching:** a join with `isSpectator: true` makes a [spectator](rooms.md#spectators) of a training room, which has no
+hero. For any other room it gets 400 "Only a training room can be watched", once the code and the password are
+right, and changes nothing: a [world](worlds.md) that is asleep stays asleep. A wrong password gets 403 as in every join.
+
 `saved` says whether the room is that of a [world](worlds.md), which outlasts it: not in a training room, nor on a
 server without a database. The page lists only saved ones ([the list of
 worlds](../frontend/react-app.md#the-list-of-worlds)).
@@ -159,7 +163,7 @@ an empty one too, while a bot without a name is called "Bot".
 
 **Usernames:** outside of training rooms a name stands for one hero of the game (see
 [Usernames](rooms.md#usernames)). `/api/joinGame` returns 409 with the error "\<name> is playing in this game"
-for the name of a player or spectator that has a connection, or joined less than 10 s ago and has none yet;
+for the name of a player that has a connection, or joined less than 10 s ago and has none yet;
 \<name> is as that player wrote it. For one that has lost its connection the join succeeds, and that player's
 token gets 403 from then on. This check comes after the password, and before the player limit.
 

@@ -58,7 +58,10 @@ func unreachableBotService(t *testing.T) {
 // Not parallel: it sets BOT_SERVICE_URL.
 func TestHandleListBots(t *testing.T) {
 	st := newSIEMTest(t)
-	created, room := st.create(freePlayRequest)
+	// A training room, as only that can have a spectator
+	req := freePlayRequest
+	req.TrainingMode = true
+	created, room := st.create(req)
 	second := joinRoom(t, st.server, created, "second", false)
 	spectator := joinRoom(t, st.server, created, "spectator", true)
 	st.take()

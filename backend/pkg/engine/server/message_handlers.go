@@ -113,10 +113,6 @@ func (s *Server) handleRejoinGame(conn *Connection, req types.RejoinGameRequest)
 		RoomID: conn.RoomID,
 		Update: &types.GameUpdate{FullUpdate: true},
 	}
-
-	s.spectatorUpdateQueue <- SpectatorUpdateQueueItem{
-		RoomID: conn.RoomID,
-	}
 }
 
 // handleAction applies an input that a player sent as a message. One that the game does not know is
@@ -149,22 +145,6 @@ func (s *Server) releaseHeldKeys(room *GameRoom, playerID string) {
 		return
 	}
 	s.processEvent(room, room.rules.ReleaseInput(playerID))
-}
-
-// handleSetSpectator makes the sender a spectator or a player, if it may switch (see
-// setSpectator), and then sends the room a full update and the list of its spectators. A message
-// that changes nothing is dropped without an answer, as is one that does not name the role.
-func (s *Server) handleSetSpectator(conn *Connection, req types.SetSpectatorRequest) {
-	room, _, exists := s.findRoomAndPlayer(conn, conn.RoomID, conn.PlayerID)
-	if !exists {
-		log.Printf("handleSetSpectator: Failed for find room %s or player %s", conn.RoomID, conn.PlayerID)
-		return
-	}
-	s.updateConnectionActivity(conn)
-	if req.IsSpectator != nil && room.setSpectator(conn.PlayerID, *req.IsSpectator) {
-		s.queueFullUpdate(room.ID)
-		s.spectatorUpdateQueue <- SpectatorUpdateQueueItem{RoomID: room.ID}
-	}
 }
 
 // processEvent applies events to a room and queues the resulting update for the
@@ -300,8 +280,6 @@ func (s *Server) handleExitGame(conn *Connection, _ types.ExitGameRequest) {
 	conn.WriteMutex.Unlock()
 
 	log.Printf("Player %s exited game room %s", player.ID, room.ID)
-
-	s.spectatorUpdateQueue <- SpectatorUpdateQueueItem{RoomID: room.ID}
 }
 
 // registerPlayer makes conn a connection of the player that req names, and reports whether that changed the

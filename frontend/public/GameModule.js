@@ -139,7 +139,6 @@ class Game {
     this.handleMessage = this.handleMessage.bind(this);
     this.handleRejoinGameResponse = this.handleRejoinGameResponse.bind(this);
     this.handleGameStateUpdate = this.handleGameStateUpdate.bind(this);
-    this.handleSpectatorsUpdate = this.handleSpectatorsUpdate.bind(this);
     this.handleExitGameResponse = this.handleExitGameResponse.bind(this);
     this.handleErrorMessage = this.handleErrorMessage.bind(this);
     this.rejoinGame = this.rejoinGame.bind(this);
@@ -458,9 +457,6 @@ class Game {
         case 'GameState':
           this.handleGameStateUpdate(message.payload);
           break;
-        case 'Spectators':
-          this.handleSpectatorsUpdate(message.payload);
-          break;
         case 'ExitGameResponse':
           this.handleExitGameResponse(message.payload);
           break;
@@ -633,17 +629,6 @@ class Game {
     if (isSpectator === this.isSpectator) return;
     this.isSpectator = isSpectator;
     if (this.options.onSpectatorChange) this.options.onSpectatorChange(isSpectator);
-  }
-
-  // Asks the server to make a spectator of this player, or a player of this spectator. The next full
-  // update shows the new role
-  switchRole() {
-    if (this.isSpectator === null) return;
-    this.sendMessage('SetSpectator', { isSpectator: !this.isSpectator });
-  }
-
-  handleSpectatorsUpdate(payload) {
-    this.gameStateManager.handleSpectatorsUpdate(payload);
   }
 
   handleExitGameResponse(payload) {

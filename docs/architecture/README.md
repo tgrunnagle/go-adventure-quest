@@ -108,7 +108,6 @@ module's `initGame()`.
 | Add or change a WebSocket message | [backend/websocket.md](backend/websocket.md), [frontend/protocol.md](frontend/protocol.md) | `backend/pkg/engine/server/message_handlers.go`, `frontend/public/GameModule.js` |
 | Change the rules of a room: actions, statistics, spawns, reset | [backend/ruleset.md](backend/ruleset.md) | `backend/pkg/engine/ruleset.go`, `backend/pkg/quest/rules.go` |
 | Change how a room ticks | [backend/rooms.md](backend/rooms.md) | `backend/pkg/engine/server/game_room.go` |
-| Change how people switch between playing and spectating | [backend/rooms.md](backend/rooms.md#role-switch), [frontend/react-app.md](frontend/react-app.md) | `backend/pkg/engine/server/role_switch.go`, `frontend/public/GameModule.js` |
 | Change what a name stands for, or how a player joins again | [backend/rooms.md](backend/rooms.md#usernames), [backend/items.md](backend/items.md#death-leaving-and-reset) | `backend/pkg/engine/server/username.go`, `AddPlayer()` in `game_room.go`, `backend/pkg/quest/item.go` |
 | Change when a player without a connection leaves | [backend/rooms.md](backend/rooms.md#without-a-connection) | `backend/pkg/engine/server/lost_players.go` |
 | Change what a world keeps, when it is saved, or how it wakes | [backend/worlds.md](backend/worlds.md) | `backend/pkg/engine/server/worlds.go`, `world_saver.go`, `backend/pkg/quest/saved.go` |
@@ -217,14 +216,12 @@ Each term links to the section that defines it.
   ([camera](frontend/engine.md#camera-camerajs)).
 - **Settings**: the choices of a room that its game master can change
   ([settings](backend/game-master.md#settings)).
-- **Game master**: the player or spectator of a room who may manage its bots and change its settings
+- **Game master**: the player of a room who may manage its bots and change its settings
   ([game master](backend/game-master.md#game-master)).
-- **Spectator**: a person in a room without a player object, who watches; it joined as one or
-  switched to it ([role switch](backend/rooms.md#role-switch)).
+- **Spectator**: a connection to a training room without a hero, which gets the whole map. It joined as
+  one and stays one ([spectators](backend/rooms.md#spectators)).
 - **Username**: the name that a player joins with. In one game it stands for one hero, which keeps its
   items and checkpoint when its player leaves ([usernames](backend/rooms.md#usernames)).
-- **Role switch**: a person in a room changes between playing and spectating, on the same connection
-  ([role switch](backend/rooms.md#role-switch)).
 - **Bot player**: a player that joined with `isBot: true` ([bot players](backend/bot-api.md#bot-players)).
 - **Training room**: a room created with training options, which may run faster than real time
   ([training mode](backend/training-step.md#training-mode)).

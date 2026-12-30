@@ -11,8 +11,7 @@ import (
 type SavedRuleset interface {
 	Ruleset
 	// Changed reports whether what Save returns has changed since Save was last called, or since the rules
-	// were made or loaded. The room asks after each tick, input, join, leave and
-	// switch of role.
+	// were made or loaded. The room asks after each tick, input, join and leave.
 	Changed() bool
 	// Save returns all of the state that outlasts the room, as one JSON document.
 	Save() (json.RawMessage, error)

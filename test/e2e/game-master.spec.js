@@ -1,5 +1,5 @@
 import {
-  botsSection, closeRoomSettings, createGame, expect, heldSettings, joinAsSpectator, joinGame, openRoomSettings, roomSettings,
+  botsSection, closeRoomSettings, createGame, expect, heldSettings, joinGame, openRoomSettings, roomSettings,
   startTwoPlayerGame, test,
 } from './game.js';
 
@@ -149,48 +149,4 @@ test('the page shows no bots, and the game master renames the room', async ({ ne
   await expect(roomHeading(alice, 'No bots here')).toBeVisible();
   await expect(botsSection(alice)).toHaveCount(0);
   await expect(alice.getByRole('button', { name: 'Add bot' })).toHaveCount(0);
-});
-
-test('a spectator takes over a game once its creator exits, and renames the room while it watches', async ({ newPlayerPage }) => {
-  // AC2.1 of #497
-  const alice = await newPlayerPage();
-  const room = await createGame(alice, 'Alice');
-  const carol = await joinAsSpectator(newPlayerPage, 'Carol', room);
-  await expect(carol.getByText('Game master: Alice')).toBeVisible();
-
-  await alice.getByRole('button', { name: 'Exit Game' }).click();
-  await expect(carol.getByText('Game master: you')).toBeVisible();
-  await expect(carol.getByText('You are spectating')).toBeVisible();
-
-  await renameRoom(carol, 'Carol watches');
-  await expect(roomHeading(carol, 'Carol watches')).toBeVisible();
-  await expect(carol.getByText('Game master: you')).toBeVisible();
-  await expect(carol.getByText('You are spectating')).toBeVisible();
-});
-
-test('of two spectators one is the game master once the creator exits, and the other sees its name', async ({ newPlayerPage }) => {
-  // AC3.1 of #497
-  const alice = await newPlayerPage();
-  const room = await createGame(alice, 'Alice');
-  const watchers = [];
-  for (const name of ['Carol', 'Dave']) {
-    const page = await joinAsSpectator(newPlayerPage, name, room);
-    await expect(page.getByText('Game master: Alice')).toBeVisible();
-    watchers.push({ name, page });
-  }
-
-  await alice.getByRole('button', { name: 'Exit Game' }).click();
-  // The role passes at random
-  const you = ({ page }) => page.getByText('Game master: you');
-  await expect(you(watchers[0]).or(watchers[0].page.getByText('Game master: Dave'))).toBeVisible();
-  const [master, other] = await you(watchers[0]).isVisible() ? watchers : [...watchers].reverse();
-  await expect(you(master)).toBeVisible();
-  await expect(other.page.getByText(`Game master: ${master.name}`)).toBeVisible();
-
-  // Only the game master can change the settings
-  await renameRoom(master.page, 'Watched');
-  for (const { page } of watchers) await expect(roomHeading(page, 'Watched')).toBeVisible();
-  await openRoomSettings(other.page);
-  await expect(roomSettings(other.page).getByLabel('World Name')).toBeDisabled();
-  await closeRoomSettings(other.page, 'Close');
 });

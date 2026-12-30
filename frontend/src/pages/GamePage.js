@@ -66,7 +66,7 @@ const GamePage = () => {
   const queryPlayerId = queryParams.get('playerId');
   const queryPlayerToken = queryParams.get('playerToken');
   const queryRoomCode = queryParams.get('roomCode');
-  // The last role that the page knows of, which counts only until the server says what it is now
+  // In the address of a page that watches a training room. It counts only until the server says who has a hero
   const queryIsSpectator = queryParams.get('isSpectator') === 'true';
   const isSpectator = spectates ?? queryIsSpectator;
   const queryCanvasSizeX = parseInt(queryParams.get('canvasSizeX'), 10);
@@ -84,21 +84,13 @@ const GamePage = () => {
     }
   }, [queryRoomId, queryPlayerId, queryPlayerToken, queryCanvasSizeX, queryCanvasSizeY, navigate]);
   
-  // The address keeps the role, so that a reloaded page can go back into the world with it
-  useEffect(() => {
-    if (spectates === null || spectates === queryIsSpectator) return;
-    const params = new URLSearchParams(location.search);
-    params.set('isSpectator', spectates);
-    navigate(`${location.pathname}?${params}`, { replace: true });
-  }, [spectates, queryIsSpectator, location, navigate]);
-
   // Also while the page is in the lobby after the browser's Back button, where the game stays open
   const handleSettings = useCallback((settings) => {
     setSettings(settings);
     if (queryRoomCode && settings?.roomName) renameWorld(queryRoomCode, settings.roomName);
   }, [queryRoomCode]);
 
-  const handleGone = (reason) => goBack(reason, { code: queryRoomCode, playerId: queryPlayerId, isSpectator });
+  const handleGone = (reason) => goBack(reason, { code: queryRoomCode, playerId: queryPlayerId });
 
   // Handle exit game
   const handleExitGame = useCallback(() => {
@@ -118,8 +110,6 @@ const GamePage = () => {
     return null; // Don't render anything if redirecting
   }
 
-  // A training room has no settings, and in it nobody switches between playing and spectating
-  const canSwitchRole = Boolean(settings);
   // The game master may rename the room, and the newest full update has the name it has now. A
   // training room has no settings, so the name of the rejoin stays
   const shownRoomName = settings?.roomName || roomName;
@@ -169,8 +159,6 @@ const GamePage = () => {
         roomId={queryRoomId}
         playerId={queryPlayerId}
         playerToken={queryPlayerToken}
-        isSpectator={isSpectator}
-        canSwitchRole={canSwitchRole}
         canvasSizeX={queryCanvasSizeX}
         canvasSizeY={queryCanvasSizeY}
         setPlayerName={setPlayerName}
@@ -198,7 +186,6 @@ const GamePage = () => {
         {isSpectator && (
           <div className="spectator-instructions">
             <p>You are spectating</p>
-            {canSwitchRole && <p>Click <strong>Play</strong> to join the game as a player</p>}
             <p>Press <strong>M</strong> to mute or unmute the sound</p>
             {queryTrainingMode && (
               <div className="training-mode-info">

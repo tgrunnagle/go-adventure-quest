@@ -19,7 +19,7 @@ Axios instance with 5s timeout. Base URL from `window.APP_CONFIG.BACKEND_API_URL
 |----------|----------|---------|----------|
 | `getMaps()` | GET `/api/maps` | - | `{maps: [{type, name, game, theme, layout, canvas_size_x, canvas_size_y}]}` ([HTTP API](../backend/http-api.md#http-api)); returns `maps` |
 | `createGame()` | POST `/api/createGame` | `{playerName, roomName, mapType}` | `{success, roomId, playerId, playerToken, roomCode, roomName, roomPassword, canvasSizeX, canvasSizeY, saved}`, or `{success, saved, error}` (see Creating and joining under [HTTP API](../backend/http-api.md#http-api)) |
-| `joinGame()` | POST `/api/joinGame` | `{playerName, roomCode, roomPassword, isSpectator}` | `{success, roomId, playerId, playerToken, roomCode, roomName, isSpectator, canvasSizeX, canvasSizeY, saved, mapType?, trainingMode?, tickMultiplier?, maxGameDurationSec?, maxKills?}`, or `{success, saved, isSpectator, error}` (both false) (see Creating and joining under [HTTP API](../backend/http-api.md#http-api)) |
+| `joinGame()` | POST `/api/joinGame` | `{playerName, roomCode, roomPassword}` | `{success, roomId, playerId, playerToken, roomCode, roomName, isSpectator, canvasSizeX, canvasSizeY, saved, mapType?, trainingMode?, tickMultiplier?, maxGameDurationSec?, maxKills?}`, or `{success, saved, isSpectator, error}` (both false) (see Creating and joining under [HTTP API](../backend/http-api.md#http-api)) |
 | `listBots(roomId, playerToken)` | GET `/api/rooms/{id}/bots` | `X-Player-Token` | `{success, bots: [{botId, playerName}]}`; returns `bots` |
 | `addBot(roomId, playerToken, bot)` | POST `/api/rooms/{id}/bots` | `X-Player-Token`, `{difficulty, playerName}`, with `easy`, `medium` or `hard` | `{success, botId}` |
 | `removeBot(roomId, playerToken, botId)` | DELETE `/api/rooms/{id}/bots/{botId}` | `X-Player-Token` | `{success}` |
@@ -65,7 +65,6 @@ came (`simTime`). After each rejoin they have none until the first update has co
 | `Key` | `{key: "W"/"A"/"S"/"D"/"SPACE", isDown: bool}`. `SPACE` is the attack with X or LB of a controller, not the space bar | GameModule.js `pressKey()`, `releaseKey()`, `resendMoveKeys()` |
 | `Click` | `{x, y, isDown: true, button: 0}`, a place of the map to attack towards, for a left click or RT of a controller. The release sends nothing | GameModule.js `attack()` |
 | `ClientState` | `{dir}` (aim in radians), while the server's aim for the living player differs, at most every 50 ms, or at once before an attack with X or LB or a guard (see [Aim](engine.md#aim-aimjs)) | GameModule.js `sendDirection()` |
-| `SetSpectator` | `{isSpectator}`, the other role, when the Spectate or Play button is clicked (see [GameWrapper](react-app.md#gamewrapper-componentsgamewrapperjs)) | GameModule.js `switchRole()` |
 | `Action` | `{type: "pickup"}`, or `{type: "equip"/"drop", target}` with the ID of an item (see [Items](engine.md#gamemodule-gamemodulejs)). `{type: "dodge", direction}` for a roll, in radians. `{type: "guard", isDown}` for the [guard](engine.md#gamemodule-gamemodulejs), with `isRepeat: true` if it is still held after a rejoin | GameModule.js `sendItemAction()`, `dodge()`, `pressGuard()`, `releaseGuard()`, `resendGuard()` |
 | `ExitGame` | `{}` | GameModule.js `leaveOn()` |
 
@@ -75,7 +74,6 @@ came (`simTime`). After each rejoin they have none until the first update has co
 |------|---------|
 | `RejoinGameResponse` | Auth confirmation, room and player info, the game, the size of the map, and the theme (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)); payload in [WebSocket protocol](../backend/websocket.md#websocket-protocol) |
 | `GameState` | Object states + events + training info, numbered by `seq` (see [Order of updates](#order-of-updates)). A full update also carries `mapTheme` (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)). Also carries `simTimeMs`, from which the client works out the `seenMs` of its inputs |
-| `Spectators` | `{seq, spectators}`, the names of the room's spectators and the number of this list ([WebSocket protocol](../backend/websocket.md#websocket-protocol)) |
 | `ExitGameResponse` | Exit confirmation, after which the name can join again |
 | `ErrorMessage` | `{message}`, such as "Room not found", which the page shows through `onError` until a successful rejoin clears it (`handleErrorMessage()`; see [WebSocket protocol](../backend/websocket.md#websocket-protocol)) |
 
@@ -97,7 +95,6 @@ read the states. `GameStateManager` never goes back to an older state:
   unless the room has none (see [GamePage](react-app.md#gamepage-pagesgamepagejs)).
 - Whether this person spectates follows the newest full update too: it does while that has no player
   object with its ID. After a lost connection the page keeps the role until the next one.
-- `Spectators` lists have a `seq` of their own, and one older than the list shown is ignored.
 - `trainingInfo`, with the `roomState` beside it, follows the newest message that carried it.
 - `settings` follows the newest full update; an older one is ignored. A full update without it, as
   in a training room, sets it to null.
@@ -115,10 +112,14 @@ Game session data passed as query parameters (survives page refresh):
 
 ```
 /game?roomId=...&playerId=...&playerToken=...&roomCode=...
-      &canvasSizeX=...&canvasSizeY=...&isSpectator=...
+      &canvasSizeX=...&canvasSizeY=...
       &trainingMode=...&tickMultiplier=...&maxGameDurationSec=...&maxKills=...
 ```
 
-`gameUrl()` in [play.js](../../../frontend/src/play.js) makes it. `isSpectator` is the last role that the page
-knew, and counts only until the first full update says what the role is now. The training parameters are added by a join only when
+`gameUrl()` in [play.js](../../../frontend/src/play.js) makes it. The training parameters are added by a join only when
 the response has them.
+
+**To watch a training room**, make the address by hand from the answer to a `POST /api/joinGame` with
+`isSpectator: true` (see [HTTP API](../backend/http-api.md#http-api)): the same parameters, of the same names in the
+answer, and `isSpectator=true`. The page itself never joins like that and never writes `isSpectator`. It counts
+only until the first full update says whether this person has a hero, so it makes nobody a spectator.

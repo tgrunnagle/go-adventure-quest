@@ -52,12 +52,6 @@ export class Constants {
     static PAD_AIM_PRESS = 0.3; // right stick, the length of both axes; released below the same
     static PAD_RETICLE_DISTANCE_PX = 120; // from the player, while a controller aims
 
-    static SPECTATOR_TEXT_FONT = '24px VT323, Arial';
-    static SPECTATOR_TEXT_COLOR = '#000000';
-    static SPECTATOR_TEXT_OFFSET_X = 20;
-    static SPECTATOR_TEXT_OFFSET_Y = 20;
-    static SPECTATOR_TEXT_LINE_HEIGHT = 30;
-
     // Training mode overlay constants
     static TRAINING_TEXT_FONT = '20px VT323, Arial';
     static TRAINING_TEXT_COLOR = '#FFFFFF';

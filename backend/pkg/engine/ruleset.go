@@ -34,10 +34,10 @@ type Ruleset interface {
 	// object must be that of the player. In a room that is no training room, the player gets what the
 	// rules have kept for its username.
 	NewPlayer(join Join) game_objects.GameObject
-	// PlayerLeft is called when the object of a player has been taken out of the room: because the
-	// player left it, or because it spectates from now on. In a room that is no training room, the
-	// rules keep what the player had for whoever next gets an object under its username.
-	PlayerLeft(playerID string, spectates bool)
+	// PlayerLeft is called when the object of a player has been taken out of the room, as the
+	// player left it. In a room that is no training room, the rules keep what the player had for whoever
+	// next gets an object under its username.
+	PlayerLeft(playerID string)
 
 	// Controls reports whether actions can control an object: a player, or an actor of the game
 	// such as an enemy.
@@ -84,8 +84,6 @@ type Join struct {
 	// Username is the name in the form that is the same for all names that stand for one player of the
 	// game. Outside of training rooms, no two objects of players have the same at one time
 	Username string
-	// FromSpectator is whether the player was in the room before, as a spectator
-	FromSpectator bool
 }
 
 // TickResult is what a ruleset did after a tick.
