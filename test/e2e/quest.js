@@ -46,6 +46,49 @@ export async function walkToPlace(page, name, place) {
   }).toPass({ intervals: [20], timeout: 20_000 });
 }
 
+// The shieldbearer of the Vale that a hero can fight alone
+export const SHIELDBEARER = 'enemy-66-14';
+
+// Runs from the camp of the Vale to where the shieldbearer sees the hero: out of the south gate, and then straight
+// east between two skeletons, which are too slow to catch it. Players that go together call it at once,
+// and can go onward from there, to stand apart
+export const runToShieldbearer = (page, name, ...onward) => (
+  runAlong(page, name, [{ x: 250, y: 290 }, { x: 255, y: 364 }, { x: 1180, y: 364 }, ...onward])
+);
+
+// Runs a hero from place to place without a stop, within 10 px on each axis. The page itself presses the keys: on a
+// busy machine each call to it takes so long that the hero would stop, or run far past a turn
+async function runAlong(page, name, places) {
+  await page.evaluate(([name, places]) => new Promise((resolve, reject) => {
+    const deadline = Date.now() + 20_000;
+    const held = new Set();
+    const hold = (wanted) => {
+      for (const key of ['w', 'a', 's', 'd']) {
+        if (wanted.includes(key) === held.has(key)) continue;
+        window.dispatchEvent(new KeyboardEvent(held.has(key) ? 'keyup' : 'keydown', { key }));
+        if (!held.delete(key)) held.add(key);
+      }
+    };
+    let left = places;
+    const look = () => {
+      const { x, y } = Object.values(window.gameInstance.gameStateManager.gameObjects).map(({ serverState }) => serverState)
+        .find(state => state.objectType === 'hero' && state.name === name);
+      const isAt = (place) => Math.abs(place.x - x) <= 10 && Math.abs(place.y - y) <= 10;
+      while (left.length > 0 && isAt(left[0])) left = left.slice(1);
+      if (left.length === 0 || Date.now() > deadline) {
+        hold([]);
+        if (left.length === 0) resolve();
+        else reject(new Error(`${name} did not get to ${JSON.stringify(left[0])}, but to ${x}, ${y}`));
+        return;
+      }
+      const [offX, offY] = [left[0].x - x, left[0].y - y];
+      hold([...(offX < -10 ? ['a'] : offX > 10 ? ['d'] : []), ...(offY < -10 ? ['w'] : offY > 10 ? ['s'] : [])]);
+      setTimeout(look, 10);
+    };
+    look();
+  }), [name, places]);
+}
+
 // The weapons in the camp of the Vale, where players start
 export const BOW = { x: 230, y: 270 };
 export const LONGSWORD = { x: 330, y: 270 };

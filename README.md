@@ -9,7 +9,7 @@ the game whose code it started from.
 
 - Online multiplayer: create a room and share its code and password, or join as a spectator
 - Switch between playing and spectating during a game, for example to watch your friends play
-- Heroes seen from above who fight skeletons, archers, brutes, marauders and hunters together, on a large
+- Heroes seen from above who fight skeletons, archers, brutes, shieldbearers, marauders and hunters together, on a large
   map to explore or on one-screen maps
 - Swords, longswords and bows to find, equip and hand on, and fires to come back to after a death
 - Keyboard and mouse, or Xbox controller
@@ -136,11 +136,12 @@ You choose one of three maps when you create a game: The Vale, The Arena or The 
 
 - Fight the enemies together: everyone who harmed one gets the kill. They come back after 45 seconds
 - Skeletons swing at who is in front of them, archers shoot from a distance, and brutes charge in a straight line. Marauders find their way around walls, come at you from several sides and step back after each blow. Hunters shoot at where you will be if you walk on, and move to another place after each shot
+- Shieldbearers hold a shield up while they wait to strike, and blows from the front cost them stamina, not health. Break their guard with three quick blows of your sword, get behind them, parry them, or strike while they attack
 - An attack takes a moment to begin, and then goes where the enemy looked. Step aside while it raises its club or axe, draws its bow or lowers its head, or roll: nothing hurts you while you begin to roll
 - Hold your guard up and blows from the front cost you stamina, not health. One that costs more than you have left breaks your guard: the rest hurts, and you can do nothing for a moment
 - Raise your guard just before a blow lands and you parry it: it costs nothing, and whoever struck you, unless from afar, stands open for a second and a half. To press again and again does not work
 - Strikes, rolls and blocked blows cost stamina, the yellow bar, which comes back when you pause and your guard is down
-- The Vale is a large map to explore. The Arena is one screen with a skeleton, an archer and a brute, and the Ruins are one with long walls, a skeleton, two marauders and a hunter
+- The Vale is a large map to explore, and the only one with shieldbearers. The Arena is one screen with a skeleton, an archer and a brute, and the Ruins are one with long walls, a skeleton, two marauders and a hunter
 - You begin with a sword. Longswords, which hit harder, and bows, which shoot, lie in the Vale and the Arena: pick them up, and equip one at a time. Drop a weapon to give it to another player
 - Touch a fire, and you come back there 3 seconds after you die, with all your weapons
 - Your name is your hero: leave a game and join it again under the same name, and you have your weapons and your fire back. Nobody can join under the name of somebody who is playing

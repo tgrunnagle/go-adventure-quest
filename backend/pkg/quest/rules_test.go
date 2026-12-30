@@ -711,8 +711,16 @@ func TestShippedMaps(t *testing.T) {
 				if sizeX <= screenX || sizeY <= screenY {
 					t.Errorf("the map has %dx%d px on a screen of %dx%d", sizeX, sizeY, screenX, screenY)
 				}
-				if enemies != 15 || kinds["skeleton"] < 3 || kinds["archer"] < 3 || kinds["brute"] < 3 {
-					t.Errorf("%d enemies, %v, want 15 with at least 3 of each kind", enemies, kinds)
+				if enemies != 15 || kinds["skeleton"] < 3 || kinds["archer"] < 3 || kinds["brute"] < 3 || kinds["shieldbearer"] != 2 {
+					t.Errorf("%d enemies, %v, want 15 with at least 3 of each older kind and 2 shieldbearers", enemies, kinds)
+				}
+				// The browser tests meet this one, and count on what the others are
+				for id, want := range map[string]Kind{
+					"enemy-66-14": Shieldbearer, "enemy-30-9": Skeleton, "enemy-24-28": Skeleton, "enemy-12-37": Skeleton, "enemy-5-28": Archer,
+				} {
+					if i := slices.IndexFunc(room.rules.actors, func(a *Actor) bool { return a.GetID() == id }); i < 0 || room.rules.actors[i].kind != want {
+						t.Errorf("the map has no %s that is a %s", id, want.ID)
+					}
 				}
 				if len(room.rules.checkpoints) < 3 {
 					t.Errorf("%d checkpoints, want at least 3", len(room.rules.checkpoints))
@@ -1024,8 +1032,8 @@ func TestSameInputs_SameGame(t *testing.T) {
 		// objectTypes are those that the game has
 		objectTypes []string
 	}{
-		// Two skeletons, an archer and a brute
-		{seededFight{mapType: MapVale, nearEnemies: []string{"enemy-30-9", "enemy-12-37", "enemy-84-10", "enemy-74-40"}},
+		// A shieldbearer, a skeleton, an archer and a brute
+		{seededFight{mapType: MapVale, nearEnemies: []string{"enemy-66-14", "enemy-12-37", "enemy-84-10", "enemy-74-40"}},
 			[]string{ObjectTypeHero, ObjectTypeEnemy, ObjectTypeCheckpoint, ObjectTypeBolt, ObjectTypeItem}},
 		// The first hero begins where both marauders go after it, and the others apart from it, the last one in
 		// sight of the hunter. A marauder also has to find a way around a wall. All live on, so that the

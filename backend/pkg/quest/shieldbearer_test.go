@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"go-ws-server/pkg/engine"
 	"go-ws-server/pkg/engine/game_objects"
 )
 
@@ -300,4 +301,47 @@ func TestShieldbearer_StruckUnaware_TurnsAndGuards(t *testing.T) {
 	}
 	room.run(tick)
 	actIs(t, "struck", enemy, ActGuard)
+}
+
+// A hero that runs straight east from the south gate of the camp of the Vale meets a shieldbearer there, without a
+// blow from anybody else. The browser tests go this way, also with a second hero that starts a little later.
+func TestVale_ShieldbearerCanBeReachedAlone(t *testing.T) {
+	t.Parallel()
+	for _, start := range []place{{260, 355}, {235, 355}, {240, 365}, {260, 380}} {
+		for _, late := range []time.Duration{0, 400 * time.Millisecond} {
+			gameMap, err := maps.Load(MapVale)
+			if err != nil {
+				t.Fatal(err)
+			}
+			room := roomOn(t, engine.Options{}, gameMap)
+			ann, ben := room.join("ann"), room.join("ben")
+			room.put(ann, start.x, start.y)
+			room.put(ben, start.x, start.y)
+			i := slices.IndexFunc(room.rules.actors, func(a *Actor) bool { return a.GetID() == "enemy-66-14" })
+			shieldbearer := room.rules.actors[i]
+			runUntil := func(hero *Actor) {
+				for end := room.Clock().Now().Add(10 * time.Second); hero.x < 1180; room.run(tick) {
+					if room.Clock().Now().After(end) {
+						t.Fatalf("from %v: a hero is stuck at %v, %v", start, hero.x, hero.y)
+					}
+				}
+			}
+			room.key(ann, "D", true)
+			room.run(late)
+			room.key(ben, "D", true)
+			runUntil(ann)
+			room.key(ann, "D", false)
+			runUntil(ben)
+			room.key(ben, "D", false)
+			room.run(10 * time.Second)
+			for _, a := range room.rules.actors {
+				if a.brain != nil && a != shieldbearer && (a.brain.target != nil || a.stats.damage > 0) {
+					t.Errorf("from %v, %v later: %s has done %d damage and is engaged: %v", start, late, a.GetID(), a.stats.damage, a.brain.target != nil)
+				}
+			}
+			if shieldbearer.brain.target == nil || shieldbearer.stats.damage == 0 {
+				t.Errorf("from %v: the shieldbearer has not found the heroes", start)
+			}
+		}
+	}
 }
