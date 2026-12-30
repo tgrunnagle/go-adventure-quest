@@ -31,9 +31,12 @@ async function admin(method, path, body) {
 
 const newPassword = () => randomBytes(12).toString('hex');
 
-// Adds an account that nobody else has, with a random password. A temporary one has to be replaced at the first sign-in
-export async function newAccount(name, { temporary = false } = {}) {
-  const account = { name: `${name}-${randomBytes(3).toString('hex')}`, password: newPassword() };
+// Adds an account whose name nobody else has
+export const newAccount = (name, options) => addAccount(`${name}-${randomBytes(3).toString('hex')}`, options);
+
+// Adds an account with exactly this name, and a random password. A temporary one has to be replaced at the first sign-in
+export async function addAccount(name, { temporary = false } = {}) {
+  const account = { name, password: newPassword() };
   const response = await admin('POST', '/users', {
     username: account.name, enabled: true, credentials: [{ type: 'password', value: account.password, temporary }],
   });
@@ -42,6 +45,8 @@ export async function newAccount(name, { temporary = false } = {}) {
 
 // Ends every session that an account has at the provider
 export const endSessions = (account) => admin('POST', `/users/${account.id}/logout`);
+
+export const deleteAccount = (account) => admin('DELETE', `/users/${account.id}`);
 
 // Runs act while the access tokens that Keycloak makes live for a few seconds
 export async function withTokenLife(seconds, act) {
