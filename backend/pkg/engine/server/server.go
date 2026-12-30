@@ -677,7 +677,7 @@ func (s *Server) sendGameUpdate(update GameUpdateQueueItem) error {
 			var err error
 			if payload, err = json.Marshal(seen); err != nil {
 				// Marshalling fails on a state with a NaN, a known issue. Drop such an update
-				log.Printf("sendGameUpdate:Error marshalling GameState: %v. %v", err, seen)
+				log.Printf("sendGameUpdate:Error marshalling GameState of room %s: %v", room.ID, err)
 				return nil
 			}
 			payloads[seen] = payload
@@ -752,7 +752,7 @@ func (s *Server) sendSpectatorUpdate(update SpectatorUpdateQueueItem) error {
 	for _, conn := range connectionsToUpdate {
 		go func() {
 			if err := s.writeToRoomConnection(update.RoomID, conn, message); err != nil {
-				log.Printf("sendSpectatorUpdate:Error sending Spectators to connection %s: %v. %v", conn.ID, err, spectators)
+				log.Printf("sendSpectatorUpdate:Error sending Spectators to connection %s: %v", conn.ID, err)
 			}
 		}()
 	}

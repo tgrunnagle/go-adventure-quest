@@ -172,7 +172,7 @@ func (m *GameObjectManager) HandleEvent(e *game_objects.GameEvent) (*GameObjectM
 	case game_objects.EventObjectCreated:
 		gameObject, ok := e.Data["object"].(game_objects.GameObject)
 		if !ok {
-			log.Printf("Invalid event data: %v", e)
+			log.Printf("Invalid data of an event %s", e.EventType)
 			return nil, errors.New("invalid event data")
 		}
 
@@ -195,7 +195,7 @@ func (m *GameObjectManager) HandleEvent(e *game_objects.GameEvent) (*GameObjectM
 	case game_objects.EventObjectDestroyed:
 		id, exists := e.Data["objectID"].(string)
 		if !exists {
-			log.Printf("Invalid event data: %v", e)
+			log.Printf("Invalid data of an event %s", e.EventType)
 			return nil, errors.New("invalid event data")
 		}
 

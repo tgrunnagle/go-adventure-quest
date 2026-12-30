@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { changeSettings } from '../Api';
+import { LoginError } from '../login';
 import './RoomSettingsDialog.css';
 
 // The server refuses a longer room name (MaxRoomNameLength in backend/pkg/engine/server/settings.go)
@@ -11,8 +12,9 @@ const FAILED = 'The settings could not be saved';
 // it. It is open for as long as it is rendered, and shows the name the room has until the game
 // master types another. OK sends that one and closes the window once the server accepts it; a
 // refusal keeps the window open with the reason and the typed name. Cancel and Escape drop it.
-// Anyone but the game master has a Close button instead
-const RoomSettingsDialog = ({ roomId, playerToken, settings, isGameMaster, onClose }) => {
+// Anyone but the game master has a Close button instead. Once the login has ended it closes, and onLoginEnded
+// gets the reason
+const RoomSettingsDialog = ({ roomId, playerToken, settings, isGameMaster, onClose, onLoginEnded }) => {
   const dialogRef = useRef(null);
   // The name the game master has typed and not sent, null while there is none
   const [draft, setDraft] = useState(null);
@@ -42,7 +44,12 @@ const RoomSettingsDialog = ({ roomId, playerToken, settings, isGameMaster, onClo
       }
       setError(response.error || FAILED);
     } catch (failure) {
-      const reason = failure.response?.data?.error;
+      if (failure instanceof LoginError && !failure.isTemporary) {
+        onClose();
+        onLoginEnded(failure.message);
+        return;
+      }
+      const reason = failure instanceof LoginError ? failure.message : failure.response?.data?.error;
       setError(typeof reason === 'string' && reason ? reason : FAILED);
     }
     setSaving(false);

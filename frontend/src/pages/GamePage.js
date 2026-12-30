@@ -154,6 +154,7 @@ const GamePage = () => {
                 settings={settings}
                 isGameMaster={Boolean(gameMaster?.isYou)}
                 onClose={() => setSettingsOpen(false)}
+                onLoginEnded={endLogin}
               />
             )}
           </div>
@@ -162,6 +163,7 @@ const GamePage = () => {
           roomId={queryRoomId}
           playerToken={queryPlayerToken}
           isGameMaster={Boolean(gameMaster?.isYou)}
+          onLoginEnded={endLogin}
         />
       </div>
       

@@ -43,7 +43,7 @@ The tokens are in `sessionStorage`, so each tab signs in by itself, without a pa
   connection in `handleLoginRefused()`.
 - **An open connection** is not touched when a token runs out.
 - **If the provider refuses**, as after the end of its session, the login has ended (`endLogin()`). On the game page the
-  error then has "Sign in", which leads back to the same address and so into the world. After 60 s [the way
+  error of the rejoin, the settings or the bots then has "Sign in", which leads back to the same address and so into the world. After 60 s [the way
   back](react-app.md#the-way-back) joins it again.
 - **If the provider cannot be reached**, or the server answers `login_unavailable`, the login goes on. The game tries again
   on a new connection after 2, 4, 8, 16 and then every 30 s (`LOGIN_RETRY_DELAYS_MS`, `retryLogin()`).

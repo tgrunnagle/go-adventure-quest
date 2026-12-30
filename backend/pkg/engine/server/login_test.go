@@ -612,6 +612,17 @@ func TestLogin_EventsAndLogs(t *testing.T) {
 	connection.send("RejoinGame", map[string]any{"accessToken": access, "roomId": 7})
 	connection.send("RejoinGame", access)
 	connection.rejoinAs(room, ann, access)
+	// Nor does a list of spectators that cannot be sent
+	joinAs(room, ben.access, `, "isSpectator": true`).do(t, lt.http.URL)
+	closed := dial(t, lt.http.URL+"/ws").ws
+	_ = closed.Close()
+	lt.server.serverLock.Lock()
+	lt.server.connectionsByRoom[room.ID]["closed"] = &Connection{ID: "closed", connection: closed, RoomID: room.ID}
+	lt.server.serverLock.Unlock()
+	if err := lt.server.sendSpectatorUpdate(SpectatorUpdateQueueItem{RoomID: room.ID}); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "the log says that the spectators could not be sent", func() bool { return strings.Contains(logged(), "Error sending Spectators") })
 	// Nor does the failure of the provider show one
 	lt.provider.Fail()
 	lt.clock.Advance(time.Minute)

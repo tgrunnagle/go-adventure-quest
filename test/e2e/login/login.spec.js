@@ -168,6 +168,30 @@ for (const awayMs of [0, 65_000]) {
   });
 }
 
+test('A settings change after the end of the login says so and offers "Sign in", and the game goes on', async ({ newPlayerPage }) => {
+  await withTokenLife(TOKEN_LIFE_S, async () => {
+    const ann = await newAccount('ann');
+    const page = await newPlayerPage();
+    await signIn(page, ann);
+    await createWorld(page, ann);
+    await endSessions(ann);
+    await page.waitForTimeout(TOKEN_LIFE_S * 1000 + 1000);
+
+    await page.getByRole('button', { name: 'Settings' }).click();
+    const dialog = page.getByRole('dialog', { name: 'World settings' });
+    await dialog.getByLabel('World Name').fill('Renamed');
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(page.getByRole('status')).toContainText(ENDED);
+    await expect(dialog).toHaveCount(0);
+    await expectPlayerMoves(page, ann.name);
+
+    await signInButton(page).click();
+    await fillKeycloakForm(page, ann);
+    await expectInGame(page, ann.name);
+    await expect(page.getByRole('status')).toHaveCount(0);
+  });
+});
+
 test('AC2.4: the address of a game does not give its player to another account', async ({ newPlayerPage }) => {
   const [ann, ben] = [await newAccount('ann'), await newAccount('ben')];
   const [annPage, benPage] = [await newPlayerPage(), await newPlayerPage()];
