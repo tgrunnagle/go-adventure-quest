@@ -5,8 +5,6 @@ const GameWrapper = ({
   roomId,
   playerId,
   playerToken,
-  isSpectator,
-  canSwitchRole,
   canvasSizeX,
   canvasSizeY,
   setPlayerName,
@@ -128,11 +126,6 @@ const GameWrapper = ({
   };
 
   // A clicked button keeps the focus, and Space, a key of the game, would press it again
-  const handleSwitchRole = (event) => {
-    event.currentTarget.blur();
-    window.gameInstance?.switchRole();
-  };
-
   const handleToggleInventory = (event) => {
     event.currentTarget.blur();
     window.gameInstance?.toggleInventory();
@@ -183,11 +176,6 @@ const GameWrapper = ({
         {inventory && (
           <button onClick={handleToggleInventory} className="inventory-button">
             Inventory (I)
-          </button>
-        )}
-        {canSwitchRole && (
-          <button onClick={handleSwitchRole} className="role-button">
-            {isSpectator ? 'Play' : 'Spectate'}
           </button>
         )}
         <button onClick={handleExitGame} className="exit-button">

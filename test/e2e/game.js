@@ -174,16 +174,6 @@ export const shownTexts = (page) => page.evaluate(() => new Promise((resolve) =>
 export const expectShown = (pages, ...texts) => Promise.all(pages.map(page =>
   expect.poll(() => shownTexts(page), { intervals: [100] }).toEqual(expect.arrayContaining(texts))));
 
-// Opens a page for a spectator of the room
-export async function joinAsSpectator(newPlayerPage, name, room) {
-  const page = await newPlayerPage();
-  await fillJoinForm(page, name, room);
-  await page.getByLabel('Join as spectator').check();
-  await submitJoinForm(page);
-  await expect(page.getByText('You are spectating')).toBeVisible();
-  return page;
-}
-
 // The "Bots" section of the game page, which only a game with bot players shows
 export const botsSection = (page) => page.getByRole('region', { name: 'Bots' });
 export const addButton = (page) => page.getByRole('button', { name: 'Add bot' });

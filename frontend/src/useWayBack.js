@@ -19,9 +19,9 @@ const retryAfterMs = (error) => 1000 * (Number(error.response?.headers?.['retry-
 
 // Brings the page back into its world when the server does not know its room or its player any more, by a join with
 // the password that the list of worlds keeps. Returns
-// - goBack(reason, player), which starts that, with the server's reason and the player as { code, playerId,
-//   isSpectator }. The page has these from its address, which anybody can write. So the player must be one that
-//   this browser was given, and its name comes from the list
+// - goBack(reason, player), which starts that, with the server's reason and the player as { code, playerId }.
+//   The page has these from its address, which anybody can write. So the player must be one that this browser was
+//   given, and its name comes from the list
 // - wayBack, where it stands: null, or { isOver, text } with what the page shows. It is over once the page has
 //   given up
 export const useWayBack = () => {
@@ -48,7 +48,7 @@ export const useWayBack = () => {
     };
   }, [giveUp]);
 
-  const goBack = useCallback((reason, { code, playerId, isSpectator }) => {
+  const goBack = useCallback((reason, { code, playerId }) => {
     if (!isShown.current) return;
     giveUp();
     const end = (text) => setWayBack({ isOver: true, text });
@@ -77,8 +77,7 @@ export const useWayBack = () => {
     const join = async (tries) => {
       setWayBack({ isOver: false, text: 'Going back into the world...' });
       try {
-        const url = await joinWorld({ playerName: player.name, code, password: world.password, isSpectator },
-          isGivenUp);
+        const url = await joinWorld({ playerName: player.name, code, password: world.password }, isGivenUp);
         if (isGivenUp()) return;
         current.current = null;
         setWayBack(null);

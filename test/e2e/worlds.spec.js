@@ -313,7 +313,7 @@ test('AC2.1: a page whose player is gone from the world is back in it by itself,
   await expect(alice).toHaveURL('/');
 });
 
-test('AC1.3 of #68: a page that is reloaded after its player is gone comes back as a player with its items', async ({ newPlayerPage }) => {
+test('AC1.3 of #68: a reloaded page comes back as a player with its items, also when its player is gone', async ({ newPlayerPage }) => {
   test.setTimeout(60_000);
   const alice = await newPlayerPage();
   const connection = await controlConnection(alice);
@@ -323,6 +323,11 @@ test('AC1.3 of #68: a page that is reloaded after its player is gone comes back 
   await pickUpBow(alice, 'Alice');
 
   const address = alice.url();
+  await alice.reload();
+  await expectInGame(alice, 'Alice');
+  await expectBow(alice, 'Alice');
+  await expect(alice).toHaveURL(address);
+
   connection.isOffline = true;
   await connection.losePlayer(bob, ['Bob']);
   await alice.reload();

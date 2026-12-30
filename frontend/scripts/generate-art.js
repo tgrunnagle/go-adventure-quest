@@ -364,17 +364,6 @@ function drawPanel() {
 }
 
 function drawFormMarks() {
-    const tick = new Picture(9, 9);
-    tick.stamp(0, 1, [
-        '.......##',
-        '......##.',
-        '##...##..',
-        '.##.##...',
-        '..###....',
-        '...#.....',
-    ], { '#': '#8c2f45' });
-    tick.save(path.join(OUT_DIR, 'tick.png'));
-
     // Points right for a closed list of controls, down for a select
     const down = new Picture(7, 4);
     const right = new Picture(4, 7);

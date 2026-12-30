@@ -134,15 +134,13 @@
 }
 
 .mute-button,
-.inventory-button,
-.role-button {
+.inventory-button {
   border-image-source: url('./assets/button-stone.png');
   color: #17132a;
 }
 
 .mute-button:active,
-.inventory-button:active,
-.role-button:active {
+.inventory-button:active {
   border-image-source: url('./assets/button-stone-pressed.png');
 }
 
