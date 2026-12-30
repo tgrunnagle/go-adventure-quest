@@ -254,6 +254,16 @@ test('a guard that is still held goes up again after a drop, as a repeat, unless
     assert.deepEqual(guardsOf(socket), [{ type: 'guard', isDown: false }]);
     drop();
     assert.deepEqual(guardsOf(enter()), [], 'let go');
+
+    // Pressed while there is no connection, also if another device has held it since before
+    for (const heldBefore of [[], ['pad']]) {
+        heldBefore.forEach(device => game.pressGuard(device));
+        sockets.at(-1).end(1006);
+        game.pressGuard('mouse');
+        t.mock.timers.tick(2000);
+        assert.deepEqual(guardsOf(enter()), [repeat], `held before: ${heldBefore}`);
+        ['mouse', ...heldBefore].forEach(device => game.releaseGuard(device));
+    }
 });
 
 test('a refused rejoin shows its error and is not tried again', async (t) => {

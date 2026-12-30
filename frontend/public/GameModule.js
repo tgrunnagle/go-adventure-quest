@@ -684,7 +684,9 @@ class Game {
     const nowMs = performance.now();
     this.updateAim(nowMs);
     this.sendDirection(nowMs, { immediately: true });
-    this.isGuardToRepeat = this.sendMessage('Action', { type: 'guard', isDown: true });
+    this.sendMessage('Action', { type: 'guard', isDown: true });
+    // Also if there is no connection now
+    this.isGuardToRepeat = true;
     this.warnWithoutStamina();
   }
 
