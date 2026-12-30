@@ -114,7 +114,8 @@ Training rooms, stepped ones included, have no such rule.
   [world](worlds.md) it lasts longer than the room.
 - **While it has a connection**, playing or spectating, a name cannot join again: 409, "\<name> is playing in
   this game".
-- **Without one**, its player is still in the room and can rejoin with its token. Whoever joins with the name
+- **Without one**, its player is still in the room for [60 s](#without-a-connection), in training and stepped rooms until it
+  exits, and can rejoin with its token. Whoever joins with the name
   first takes its place (`AddPlayer()`): the old player leaves, its token is worth nothing any more, and the new
   one gets what the name had, and the role of [game master](game-master.md#game-master) if the old one had it. A
   full room does not refuse it, as nobody is added. The room gets a full update and the

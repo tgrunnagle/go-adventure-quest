@@ -7,7 +7,9 @@ the game whose code it started from.
 
 ## Features
 
-- Online multiplayer: create a room and share its code and password, or join as a spectator
+- Online multiplayer: create a world and share its code and password, or join as a spectator
+- The lobby lists the worlds you have played in this browser, and a page finds its way back into its world after
+  the server restarted
 - Switch between playing and spectating during a game, for example to watch your friends play
 - Heroes seen from above who fight skeletons, archers, brutes, marauders and hunters together, on a large
   map to explore or on one-screen maps

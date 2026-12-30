@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -136,41 +137,57 @@ func TestWorld_RejoinDuringRemoval(t *testing.T) {
 	s := NewServer(quest.Quest{})
 	httpServer := httptest.NewServer(http.HandlerFunc(s.HandleWebSocket))
 	t.Cleanup(httpServer.Close)
-	kept, refused := 0, 0
-	for round := 0; round < 400 && (round < 100 || kept == 0 || refused == 0); round++ {
+	// Runs both in some order for a player that is due to leave, and returns whether it was kept. The order
+	// sends the rejoin and returns the answer to it
+	check := func(name string, order func(client *playerClient, rejoin types.RejoinGameRequest) types.RejoinGameResponse) bool {
+		t.Helper()
 		clock := newWallClock()
 		room, player, err := NewGameWithPlayerAndTrainingConfig(quest.Quest{}, "room", "ann", quest.MapVale, nil, nil, withWallClock(clock.Now))
 		if err != nil {
 			t.Fatal(err)
 		}
 		s.roomManager.AddGameRoom(room)
+		defer s.roomManager.RemoveGameRoom(room.ID)
 		clock.Advance(LOST_PLAYER_TIMEOUT)
 		client := dial(t, httpServer.URL)
-		client.send("RejoinGame", types.RejoinGameRequest{RoomID: room.ID, PlayerID: player.ID, PlayerToken: player.Token})
-		// A little later in each round, as the message takes some time
-		for began := time.Now(); time.Since(began) < time.Duration(round%100)*5*time.Microsecond; {
-			continue
-		}
-		s.checkLostPlayers()
+		defer func() { _ = client.ws.Close() }()
 
-		response := client.rejoinResponse()
+		response := order(client, types.RejoinGameRequest{RoomID: room.ID, PlayerID: player.ID, PlayerToken: player.Token})
 		_, inRoom := room.GetPlayer(player.ID)
 		_, hasHero := room.ObjectManager.GetObject(player.ID)
 		if response.Success != inRoom || inRoom != hasHero {
-			t.Fatalf("round %d: the rejoin was answered with %+v, in the room: %v, with a hero: %v", round, response, inRoom, hasHero)
+			t.Fatalf("%s: the rejoin was answered with %+v, in the room: %v, with a hero: %v", name, response, inRoom, hasHero)
 		}
-		if response.Success {
-			kept++
-		} else {
-			refused++
-			if response.Error != "Player not found in room" {
-				t.Errorf("the rejoin was refused with %q", response.Error)
-			}
+		if !response.Success && response.Error != "Player not found in room" {
+			t.Errorf("%s: the rejoin was refused with %q", name, response.Error)
 		}
-		_ = client.ws.Close()
-		s.roomManager.RemoveGameRoom(room.ID)
+		return response.Success
 	}
-	if kept == 0 || refused == 0 {
-		t.Errorf("%d rejoins came first and %d after the removal, which shows too little", kept, refused)
+
+	if !check("rejoin first", func(client *playerClient, rejoin types.RejoinGameRequest) types.RejoinGameResponse {
+		client.send("RejoinGame", rejoin)
+		response := client.rejoinResponse()
+		s.checkLostPlayers()
+		return response
+	}) {
+		t.Error("a player that was back before the check has left")
+	}
+	if check("removal first", func(client *playerClient, rejoin types.RejoinGameRequest) types.RejoinGameResponse {
+		s.checkLostPlayers()
+		client.send("RejoinGame", rejoin)
+		return client.rejoinResponse()
+	}) {
+		t.Error("a player that was not back before the check is still there")
+	}
+	// Either may win these. The check comes a little later in each round, as the message takes some time
+	for round := range 100 {
+		check(fmt.Sprintf("round %d", round), func(client *playerClient, rejoin types.RejoinGameRequest) types.RejoinGameResponse {
+			client.send("RejoinGame", rejoin)
+			for began := time.Now(); time.Since(began) < time.Duration(round)*5*time.Microsecond; {
+				continue
+			}
+			s.checkLostPlayers()
+			return client.rejoinResponse()
+		})
 	}
 }
