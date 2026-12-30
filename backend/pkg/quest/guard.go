@@ -143,6 +143,8 @@ func (a *Actor) block(damage int, fellAt time.Time) (through int, broken bool) {
 	perDamage := a.kind.Guard.StaminaPerDamage
 	missing := float64(damage)*perDamage - a.stamina() - a.spentSince(fellAt)
 	if missing <= rounding {
+		// What the stamina of now does not cover comes from those moves, and is not there for the next blow
+		a.takeSpent(fellAt, float64(damage)*perDamage-a.stamina())
 		a.pay(float64(damage) * perDamage)
 		return 0, false
 	}

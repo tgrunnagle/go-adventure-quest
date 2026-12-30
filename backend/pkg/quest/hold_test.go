@@ -438,6 +438,23 @@ func TestHold_StaminaSpentAfterTheBlow(t *testing.T) {
 	if hows := met(events, enemy, hero); !slices.Equal(hows, []string{DefenceBlock}) || hero.health != 100 || hero.stamina() != 0 {
 		t.Errorf("met by %v with %d health and %v stamina left, want a block, 100 and 0", hows, hero.health, hero.stamina())
 	}
+
+	// Nor does it count for two blows: they cost the same as if each had been settled as it fell
+	for _, delay := range []time.Duration{0, 150 * ms} {
+		room, hero, _, enemy := staged(t, "E")
+		if delay > 0 {
+			room.noteDelayOf(hero, delay)
+		}
+		room.setStamina(hero, 35)
+		room.guard(hero, true)
+		room.run(300 * ms)
+		events := append(room.fall(enemy, hero), room.fall(enemy, hero)...)
+		room.dodge(hero, 0)
+		events = append(events, room.run(200*ms)...)
+		if hows := met(events, enemy, hero); !slices.Equal(hows, []string{DefenceBlock, DefenceBreak}) || hero.health != 83 {
+			t.Errorf("delay %v: two blows are met by %v and leave %d health, want a block, a break and 83", delay, hows, hero.health)
+		}
+	}
 }
 
 // Neither i-frames nor a guard begin before the hero was free for them, but the time of a parry runs from the press.

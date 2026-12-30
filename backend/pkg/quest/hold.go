@@ -142,6 +142,17 @@ func (a *Actor) spentSince(t time.Time) float64 {
 	return sum
 }
 
+// takeSpent takes an amount off what the actor has spent on attacks and rolls after a time, as far as it goes.
+func (a *Actor) takeSpent(t time.Time, amount float64) {
+	for i := range a.defences.spent {
+		if p := &a.defences.spent[i]; p.at.After(t) && amount > 0 {
+			taken := min(amount, p.amount)
+			p.amount -= taken
+			amount -= taken
+		}
+	}
+}
+
 // noteFree notes since when a hero could begin a roll or raise its guard: it does nothing and has some stamina.
 func (a *Actor) noteFree() {
 	now := a.clock.Now()
