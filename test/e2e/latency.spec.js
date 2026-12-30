@@ -31,7 +31,7 @@ const defendLate = (page, name, defence) => page.evaluate(([id, name, defence, p
     const { clientX, clientY } = window.gameInstance.mousePosition;
     canvas.dispatchEvent(new MouseEvent(type, { button: 2, clientX, clientY, bubbles: true }));
   };
-  const deadline = setTimeout(() => reject(new Error(`no blow falls: the skeleton is in ${JSON.stringify(enemy())}`)), 10_000);
+  const deadline = setTimeout(() => reject(new Error(`no blow falls: ${JSON.stringify([enemy(), hero()])}`)), 10_000);
   const { handleActorDefended, handleActorHit } = gameStateManager;
   const hows = [];
   let lost = 0;
@@ -73,33 +73,35 @@ const defendLate = (page, name, defence) => page.evaluate(([id, name, defence, p
   };
 }), [SKELETON, name, defence, 450 - PRESS_BEFORE_MS]);
 
-test('AC1.1: with a round trip of 150 ms, a parry and a roll in the last moment on the page are in time', async ({ newPlayerPage }) => {
-  test.setTimeout(60_000);
-  const alice = await newPlayerPage();
-  const setDelay = await delayMessages(alice);
-  await createGame(alice, 'Alice');
-  await expectPlayers(alice, ['Alice']);
-  await goOutside(alice, 'Alice', AT_WALL);
-  setDelay(ONE_WAY_MS);
+// Each in its own game, since a second skeleton can come and cost health too
+for (const [defence, name] of [['guard', 'a parry'], ['roll', 'a roll with the back to a wall']]) {
+  test(`AC1.1: with a round trip of 150 ms, ${name} in the last moment on the page is in time`, async ({ newPlayerPage }) => {
+    test.setTimeout(60_000);
+    const alice = await newPlayerPage();
+    const setDelay = await delayMessages(alice);
+    await createGame(alice, 'Alice');
+    await expectPlayers(alice, ['Alice']);
+    await goOutside(alice, 'Alice', AT_WALL);
+    setDelay(ONE_WAY_MS);
 
-  for (const defence of ['guard', 'roll']) {
     const tries = [];
-    const isInTime = ({ beforeMs, lost }) => beforeMs > 0 && beforeMs < 100 && lost === 0;
-    // A page that is slow presses too late. Each such try costs 20 health, so two for each defence
-    while (!tries.some(isInTime) && tries.length < 2) {
+    // A guard also has to have met the blow, which can miss her as the skeleton turns to another place
+    const isInTime = ({ beforeMs, hows, lost }) => beforeMs > 0 && beforeMs < 100 && lost === 0 && (defence === 'roll' || hows.length > 0);
+    // A page that is slow presses too late, and each such try costs health
+    while (!tries.some(isInTime) && tries.length < 3) {
       // The skeleton comes nearer. The roll goes away from the aim: straight against the wall
       if (defence === 'guard') await aimAtEnemy(alice, SKELETON);
       else await aimBy(alice, 'Alice', 100, 0);
       tries.push(await defendLate(alice, 'Alice', defence));
     }
     const best = tries.find(isInTime);
-    expect(best, `${defence}: ${JSON.stringify(tries)}`).toBeDefined();
-    expect(best.hows).toEqual(defence === 'guard' ? ['parry'] : []);
+    expect(best, JSON.stringify(tries)).toBeDefined();
+    expect(best.hows, JSON.stringify(tries)).toEqual(defence === 'guard' ? ['parry'] : []);
     // It fell where the club reaches: 28 px from edge to edge, of 14 px to each side. The wall kept her there
     expect(best.distance).toBeLessThan(56);
     expect(best.movedPx).toBeLessThan(12);
-  }
-});
+  });
+}
 
 test('AC1.11: beside the server, the health of a hero falls at most 80 ms after the blow', async ({ newPlayerPage }) => {
   test.setTimeout(90_000);
