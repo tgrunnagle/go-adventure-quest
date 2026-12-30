@@ -257,7 +257,7 @@ evaluation, and copy it:
 uv run python -m bot.cli model copy <model id> --registry <training registry> --to ./models/enemies
 ```
 
-Then name it in the assignment in the same PR. A kind without an entry follows the server's
+Then name it in the assignment in the same PR. A kind without an entry, for now the shieldbearer, follows the server's
 script, and the marauder and the hunter always do: they cannot have an entry. The Bot Service does not start when a model does not load, does not know the attack
 mechanic of its kind, or decides less often than every 400 ms, and the unit tests fail then too.
 After shipping a larger model, or one that decides more often, measure again how many rooms one

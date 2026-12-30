@@ -25,7 +25,7 @@ from bot.game.quest.controls import (
     look_event,
     walk_towards,
 )
-from bot.game.quest.kinds import ENEMY_KINDS, LEARNABLE_KINDS
+from bot.game.quest.kinds import ENEMY_KINDS
 from bot.game.quest.scoring import QuestMatch, QuestScorer
 from bot.game.quest.state import QuestState
 from bot.gym.quest_env import quest_env
@@ -37,7 +37,8 @@ from tests.conftest import requires_server
 DECISION: dict[str, int] = {"ticks_per_step": 4, "decision_steps": 2}
 """The decision interval of config/quest.yaml: 160 ms."""
 
-KINDS = LEARNABLE_KINDS
+KINDS = ("skeleton", "archer", "brute")
+"""The kinds of the enemies of the arena, all of which can learn."""
 
 SHIPPED_ENEMY_MODELS = Path(__file__).parents[2] / "models" / "enemies"
 

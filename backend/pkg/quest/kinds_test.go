@@ -59,13 +59,20 @@ func TestKinds_DataFile(t *testing.T) {
 				BoltRadiusPx: 5, BoltSpeedPxPerSec: 320, BoltRangePx: 400, StartPx: 240, KeepAwayPx: 140,
 			},
 		}},
+		{enemies[5], Kind{
+			ID: "shieldbearer", Name: "Shieldbearer", ObjectType: ObjectTypeEnemy, Faction: FactionMonsters, Cell: 'S',
+			MaxHealth: 100, RadiusPx: 14, SpeedPxPerSec: 80, Respawn: 45 * time.Second, Pause: 1500 * ms,
+			Attack:  Attack{Mechanic: MechanicSweep, Damage: 20, Windup: 500 * ms, Recovery: 800 * ms, ReachPx: 28, HalfArcRad: 0.8},
+			Stamina: Stamina{Max: 100, PerSec: 25, Pause: 800 * ms, UnderGuard: true},
+			Guard:   Guard{SpeedPxPerSec: 80, HalfArcRad: 1.2, StaminaPerDamage: 1.5, Break: 1500 * ms},
+		}},
 	} {
 		if tt.got != tt.want {
 			t.Errorf("%s = %+v, want %+v", tt.want.ID, tt.got, tt.want)
 		}
 	}
-	if len(enemies) != 5 || Brute.Attack.ChargePx() != 225 {
-		t.Errorf("%d enemies and a charge of %v px, want 5 and 225", len(enemies), Brute.Attack.ChargePx())
+	if len(enemies) != 6 || Brute.Attack.ChargePx() != 225 {
+		t.Errorf("%d enemies and a charge of %v px, want 6 and 225", len(enemies), Brute.Attack.ChargePx())
 	}
 
 	// An enemy may attack from as far away as its bolt or charge goes
@@ -100,7 +107,11 @@ func TestKinds_DataFile(t *testing.T) {
 		{"no arc of the guard", `"halfArcRad": 1.2, `, ``, []string{`"hero"`, "guard", "halfArcRad"}},
 		{"no time to parry", `"parryMs": 160, `, ``, []string{`"hero"`, "guard", "parryMs"}},
 		{"a guard of more than a turn", `"halfArcRad": 1.2`, `"halfArcRad": 3.2`, []string{`"hero"`, "guard", "halfArcRad"}},
-		{"guard of an enemy", `"name": "Archer", `, `"name": "Archer", "guard": {"breakMs": 1}, `, []string{`"archer"`, "guard"}},
+		{"guard of an enemy without stamina", `"name": "Archer", `, `"name": "Archer", "guard": {"breakMs": 1}, `, []string{`"archer"`, "stamina"}},
+		{"stamina of an enemy without a guard", `"name": "Archer", `, `"name": "Archer", "stamina": {"max": 1, "perSec": 1, "pauseMs": 1}, `, []string{`"archer"`, "guard"}},
+		{"parry of an enemy", `"breakMs": 1500`, `"breakMs": 1500, "parryMs": 160`, []string{`"shieldbearer"`, "guard", "parryMs"}},
+		{"pause of the hero", `"respawnMs": 3000`, `"respawnMs": 3000, "pauseMs": 1`, []string{`"hero"`, "pauseMs"}},
+		{"negative pause", `"pauseMs": 1500`, `"pauseMs": -1`, []string{`"shieldbearer"`, "pauseMs"}},
 		{"negative number", `"damage": 35`, `"damage": -35`, []string{`"brute"`, "damage"}},
 		{"keeps away from where it attacks", `"keepAwayPx": 140`, `"keepAwayPx": 240`, []string{`"archer"`, "keepAwayPx"}},
 		{"shoots from beyond the range", `"startPx": 220`, `"startPx": 401`, []string{`"archer"`, "startPx", "boltRangePx"}},

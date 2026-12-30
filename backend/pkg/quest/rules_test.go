@@ -29,6 +29,7 @@ const tick = 20 * time.Millisecond
 var (
 	Skeleton, Archer, Brute = enemyKind("skeleton"), enemyKind("archer"), enemyKind("brute")
 	Marauder, Hunter        = enemyKind("marauder"), enemyKind("hunter")
+	Shieldbearer            = enemyKind("shieldbearer")
 )
 
 // The weapons of the data file

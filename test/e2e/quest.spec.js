@@ -12,7 +12,7 @@ const GATE_X = 440;
 const FIRST_ENEMY = 'enemy-30-9';
 const ENEMIES = 15;
 
-// One screen with one enemy of each kind that a model can play, all of which see the start
+// One screen with a skeleton, an archer and a brute, all of which see the start
 const ARENA_MAP = 'arena';
 
 const firstEnemy = (page) => enemyOf(page, FIRST_ENEMY);

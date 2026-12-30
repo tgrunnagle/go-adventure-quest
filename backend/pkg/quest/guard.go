@@ -9,7 +9,8 @@ import (
 	"go-ws-server/pkg/engine/game_objects"
 )
 
-// Guard is how the actors of a kind block. The zero value is that of a kind that does not: every enemy.
+// Guard is how the actors of a kind block. The zero value is that of a kind that does not:
+// most enemies.
 type Guard struct {
 	// SpeedPxPerSec is how fast the actor walks with its guard up
 	SpeedPxPerSec float64
@@ -20,7 +21,7 @@ type Guard struct {
 	// Break is how long the actor is staggered when a blow breaks its guard
 	Break time.Duration
 	// Parry is how long after the press that raised it the guard parries a blow, and ParryEvery how long after
-	// the press before it a press has to come to do that
+	// the press before it a press has to come to do that. The guard of an enemy never parries: it has neither
 	Parry, ParryEvery time.Duration
 	// ParryStagger is how long whoever struck a parried blow is staggered
 	ParryStagger time.Duration
@@ -36,12 +37,13 @@ type guardEntry struct {
 	ParryStaggerMs   int     `json:"parryStaggerMs"`
 }
 
-func (e guardEntry) parse() (Guard, error) {
+// parse returns the guard of an entry. That of a hero parries, and that of an enemy must have no number for it.
+func (e guardEntry) parse(parries bool) (Guard, error) {
 	err := checkNumbers("guard", []number{
 		{"speedPxPerSec", e.SpeedPxPerSec, true}, {"halfArcRad", e.HalfArcRad, true},
 		{"staminaPerDamage", e.StaminaPerDamage, true}, {"breakMs", float64(e.BreakMs), true},
-		{"parryMs", float64(e.ParryMs), true}, {"parryEveryMs", float64(e.ParryEveryMs), true},
-		{"parryStaggerMs", float64(e.ParryStaggerMs), true},
+		{"parryMs", float64(e.ParryMs), parries}, {"parryEveryMs", float64(e.ParryEveryMs), parries},
+		{"parryStaggerMs", float64(e.ParryStaggerMs), parries},
 	})
 	if err == nil && e.HalfArcRad > math.Pi {
 		err = errors.New("halfArcRad must not be more than half a turn")
@@ -79,28 +81,39 @@ func (a *Actor) holdGuard(isDown, isRepeat bool) {
 	a.guardHeld = isDown
 }
 
-// updateGuard raises or lowers the guard: it is up while its button is held and the actor does nothing else.
+// wantsGuard reports whether the actor holds its guard up when it can: a hero while its button is held, and an
+// enemy with a guard while it is engaged.
+func (a *Actor) wantsGuard() bool {
+	if a.brain == nil {
+		return a.guardHeld
+	}
+	return a.kind.Guard != (Guard{}) && a.brain.target != nil
+}
+
+// updateGuard raises or lowers the guard: it is up while the actor wants it (see wantsGuard) and does nothing else.
 // To raise it takes some stamina, but it stays up without any.
 func (a *Actor) updateGuard() {
 	switch {
-	case !a.guardHeld || a.doing != "":
+	case !a.wantsGuard() || a.doing != "":
 		a.lowerGuard()
 	case !a.guardUp && a.stamina() > 0:
-		// Nothing comes back while it is up
-		a.staminaLeft = a.stamina()
+		if !a.kind.Stamina.UnderGuard {
+			// Nothing comes back while it is up
+			a.staminaLeft = a.stamina()
+		}
 		a.guardUp = true
 	}
 }
 
-// lowerGuard takes the guard down, if it is up. From now on stamina comes back, once the pause is over. If the
-// guard comes up again without a new press it does not parry.
+// lowerGuard takes the guard down, if it is up. If stamina did not come back under it, it does from now on, once
+// the pause is over. If the guard comes up again without a new press it does not parry.
 func (a *Actor) lowerGuard() {
 	if !a.guardUp {
 		return
 	}
 	a.guardUp = false
 	a.parryUntil = time.Time{}
-	if now := a.clock.Now(); a.staminaBackFrom.Before(now) {
+	if now := a.clock.Now(); !a.kind.Stamina.UnderGuard && a.staminaBackFrom.Before(now) {
 		a.staminaBackFrom = now
 	}
 }
@@ -116,7 +129,7 @@ func (a *Actor) guards(fromX, fromY float64) bool {
 func (a *Actor) block(damage int) (through int, broken bool) {
 	const rounding = 1e-9
 	perDamage := a.kind.Guard.StaminaPerDamage
-	missing := float64(damage)*perDamage - a.staminaLeft
+	missing := float64(damage)*perDamage - a.stamina()
 	if missing <= rounding {
 		a.spend(float64(damage) * perDamage)
 		return 0, false
@@ -130,6 +143,9 @@ func (a *Actor) block(damage int) (through int, broken bool) {
 
 // stagger ends all that the actor does. It stands still and can do nothing for a time, from now on.
 func (a *Actor) stagger(d time.Duration) {
+	if a.swing() != "" {
+		a.pause()
+	}
 	a.lowerGuard()
 	a.chargeLeftPx, a.rollLeftPx = 0, 0
 	a.dx, a.dy = 0, 0

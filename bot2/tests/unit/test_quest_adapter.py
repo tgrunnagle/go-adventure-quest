@@ -60,6 +60,8 @@ STAND = np.zeros((1, 3), dtype=np.int64)
 HEROES = ["hero-b", "hero-a"]
 """In the order they joined, which is not that of their IDs."""
 
+LEARNABLE = ("skeleton", "archer", "brute", "shieldbearer")
+
 HERO_PART = SELF_FEATURES
 ALLY_PART = HERO_PART + HERO_SLOTS * HERO_FEATURES
 BOLT_PART = ALLY_PART + ALLY_SLOTS * ALLY_FEATURES
@@ -131,7 +133,7 @@ class TestKinds:
         assert len(MECHANICS) <= MECHANIC_PLACES
 
     def test_kinds_of_a_config(self) -> None:
-        assert check_enemy_kinds(None) == ("skeleton", "archer", "brute")
+        assert check_enemy_kinds(None) == LEARNABLE
         assert check_enemy_kinds(["brute", "skeleton"]) == ("skeleton", "brute")
         with pytest.raises(ValueError, match="twice"):
             check_enemy_kinds(["brute", "brute"])
@@ -141,11 +143,28 @@ class TestKinds:
         and a config that names one is refused."""
         assert ENEMY_KINDS["marauder"].script_only
         assert ENEMY_KINDS["hunter"].script_only
-        assert Quest().enemy_kinds == ("skeleton", "archer", "brute")
+        assert Quest().enemy_kinds == LEARNABLE
         with pytest.raises(ValueError, match="'marauder' only follows a script"):
             OrchestratorConfig(game="quest", enemy_kinds=["skeleton", "marauder"])
         with pytest.raises(ValueError, match="'hunter' only follows a script"):
             OrchestratorConfig(game="quest", enemy_kinds=["hunter"])
+
+    def test_shipped_config_trains_on_the_three_older_kinds(self) -> None:
+        """AC1.7 of issue #33: a shieldbearer is never drawn as the learner, and a learner
+        sees it."""
+        config = OrchestratorConfig.from_yaml(REPO_ROOT / "bot2/config/quest.yaml")
+        assert config.enemy_kinds == ["skeleton", "archer", "brute"]
+        quest = Quest(config.enemy_kinds)
+        guard = {"kind": "shieldbearer", "act": "guard", "st": 100, "mst": 100}
+        shieldbearer = actor_state("enemy", "enemy-9-9", x=400.0, y=300.0, **guard)
+        state = _state(extra={"enemy-9-9": shieldbearer})
+        assert "enemy-9-9" in state.enemies
+        rng = np.random.default_rng(0)
+        assert {quest.draw_learner(state, rng) for _ in range(60)} == set(ENEMIES)
+        # Beside two others: without it the third place is empty
+        third = ALLY_PART + 2 * ALLY_FEATURES
+        assert QuestObserver().build(state, BRUTE, 0.0)[third] == 1
+        assert QuestObserver().build(_state(), BRUTE, 0.0)[third] == 0
 
     def test_learner_beside_a_script_only_kind(self) -> None:
         """A marauder is never drawn as the learner, and a learner sees it."""

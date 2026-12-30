@@ -32,9 +32,10 @@ const (
 	// StateKills is how many enemies a hero has helped to kill since the reset
 	StateKills = "kills"
 	// StateAct is what an actor does besides attacks: "", ActRoll, ActRecover, ActGuard or ActStagger. An enemy
-	// is only ever staggered
+	// never rolls
 	StateAct = "act"
-	// StateStamina is the stamina that a hero has left, and StateMaxStamina its full stamina
+	// StateStamina is the stamina that a hero or an enemy with a guard has left, and StateMaxStamina its full
+	// stamina
 	StateStamina    = "st"
 	StateMaxStamina = "mst"
 	// StateCheckpoint is the ID of the checkpoint where a hero comes back to life, "" for the start
@@ -62,13 +63,13 @@ const (
 )
 
 const (
-	// ActGuard is that a hero has its guard up. It can walk and turn in it
+	// ActGuard is that an actor has its guard up. It can walk and turn in it
 	ActGuard = "guard"
 	// ActStagger is that an actor stands still and can do nothing
 	ActStagger = "stagger"
 )
 
-// How a hero met a blow with its guard up.
+// How an actor met a blow with its guard up.
 const (
 	// DefenceBlock is that the blow took stamina instead of health
 	DefenceBlock = "block"

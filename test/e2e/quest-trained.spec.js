@@ -5,7 +5,7 @@ import { headFor, letGo, noteEnemies, strike, STRIKE_FROM_PX, walkTo } from './q
 // How it plays is up to the model, and changes with it. So nothing here depends on what an enemy does:
 // only on who controls it, and on that it can be fought
 
-// One screen with one enemy of each kind that a model can play, all of which see the start
+// One screen with a skeleton, an archer and a brute, all of which see the start
 const ARENA_MAP = 'arena';
 
 const VALE_ENEMIES = 15;

@@ -28,8 +28,8 @@ type Actor struct {
 	// staggered, so that a blow can be dodged
 	aim    float64
 	health int
-	// staminaLeft is the stamina that the actor has until staminaBackFrom. From then on it comes back, unless the
-	// guard is up (see stamina)
+	// staminaLeft is the stamina that the actor has until staminaBackFrom. From then on it comes back, for a hero
+	// only while its guard is down (see stamina)
 	staminaLeft     float64
 	staminaBackFrom time.Time
 	// guardHeld is whether the button of the guard is down, and guardUp whether the guard is up (see
@@ -55,6 +55,8 @@ type Actor struct {
 	// clients get of it is swing and act
 	doing      string
 	doingUntil time.Time
+	// attackFrom is when the pause of an enemy is over (see pause)
+	attackFrom time.Time
 	// rollX and rollY are the direction of a roll, and rollLeftPx is how far it still goes
 	rollX, rollY, rollLeftPx float64
 	// chargeLeftPx is how far a charge still goes, chargeFromX and chargeFromY are where it was before
@@ -92,7 +94,8 @@ func newActor(id, name string, kind Kind, clock game_objects.Clock) *Actor {
 	})
 	if kind.ObjectType == ObjectTypeEnemy {
 		a.SetState(StateKind, kind.ID)
-	} else {
+	}
+	if kind.Stamina != (Stamina{}) {
 		a.SetState(StateMaxStamina, kind.Stamina.Max)
 	}
 	return a
@@ -122,6 +125,9 @@ func (a *Actor) live(x, y float64) {
 	a.staminaLeft = float64(a.kind.Stamina.Max)
 	a.dead = false
 	a.stop()
+	if a.brain != nil {
+		a.brain.wasEngaged = false
+	}
 	a.harmedBy = nil
 }
 
@@ -180,7 +186,6 @@ func (a *Actor) publish() bool {
 	}
 	if a.brain == nil {
 		next[StateKills] = a.stats.kills
-		next[StateStamina] = a.shownStamina()
 		next[StateCheckpoint] = checkpoint
 		next[StateWeapon] = a.weapon().ID
 		next[StateEquipped] = ""
@@ -190,6 +195,9 @@ func (a *Actor) publish() bool {
 	} else {
 		next[StateEngaged] = a.brain.target != nil
 		next[StateControlled] = a.followsInputs()
+	}
+	if a.kind.Stamina != (Stamina{}) {
+		next[StateStamina] = a.shownStamina()
 	}
 	changed := false
 	for key, value := range next {
@@ -239,7 +247,7 @@ func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObjec
 	}
 	isDown, _ := event.Data[dataIsDown].(bool)
 	if event.EventType == EventGuardInput {
-		// Nor do they guard
+		// Nor does an input raise the guard of one that has a guard
 		if a.brain == nil {
 			isRepeat, _ := event.Data[dataIsRepeat].(bool)
 			a.holdGuard(isDown, isRepeat)
@@ -303,8 +311,18 @@ func (a *Actor) pressAttack() {
 	a.pressed = &press{at: a.clock.Now()}
 }
 
+// pause keeps an enemy from its next attack for the pause of its kind, from now on.
+func (a *Actor) pause() {
+	a.attackFrom = a.clock.Now().Add(a.kind.Pause)
+}
+
+// isPausing reports whether the pause of an enemy still runs.
+func (a *Actor) isPausing() bool {
+	return a.clock.Now().Before(a.attackFrom)
+}
+
 // startPressed starts the attack or the roll that was pressed last, unless the actor does something. One for
-// which there is no stamina stays due, for as long as a press counts.
+// which there is no stamina, or that comes in the pause of an enemy, stays due for as long as a press counts.
 func (a *Actor) startPressed() {
 	if a.doing != "" || a.pressed == nil {
 		return
@@ -314,12 +332,18 @@ func (a *Actor) startPressed() {
 		a.pressed = nil
 		return
 	}
-	cost := a.weapon().Stamina
-	if pressed.isRoll {
-		cost = a.kind.Roll.Stamina
-	}
-	if !a.spend(float64(cost)) {
+	if a.isPausing() {
 		return
+	}
+	// An enemy pays nothing for an attack, also if it has stamina
+	if a.brain == nil {
+		cost := a.weapon().Stamina
+		if pressed.isRoll {
+			cost = a.kind.Roll.Stamina
+		}
+		if !a.spend(float64(cost)) {
+			return
+		}
 	}
 	a.pressed = nil
 	if pressed.isRoll {
@@ -389,6 +413,7 @@ func (a *Actor) advanceSwing() bool {
 	}
 	if a.doing == SwingRecovery && !now.Before(a.doingUntil) {
 		a.doing = ""
+		a.pause()
 		a.turn()
 	}
 	return strikes
