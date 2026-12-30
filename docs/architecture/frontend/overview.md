@@ -72,6 +72,7 @@ frontend/
 │   ├── components/
 │   │   ├── MapPreview.js           # The lobby's picture of the chosen map, drawn by public/MapPreview.js
 │   │   ├── GameControls.js         # The text on the controls
+│   │   ├── WorldList.js            # The list of worlds in the lobby
 │   │   ├── BotsPanel.js            # The "Bots" section of the game page
 │   │   ├── RoomSettingsDialog.js   # The window of settings on the game page, with the room's name
 │   │   ├── RoomSettingsDialog.css

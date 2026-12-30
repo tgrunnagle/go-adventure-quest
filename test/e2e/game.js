@@ -68,7 +68,7 @@ export async function fillJoinForm(page, playerName, { code, password }) {
   await page.getByLabel('Your Name').fill(playerName);
 }
 
-export const submitJoinForm = (page) => page.getByRole('button', { name: 'Join Game', exact: true }).click();
+export const submitJoinForm = (page) => page.getByRole('button', { name: 'Join World', exact: true }).click();
 
 // The game page shows the player's name once the server has accepted its connection
 export async function expectInGame(page, playerName) {

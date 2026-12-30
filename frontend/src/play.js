@@ -8,13 +8,12 @@ export const failureText = (error) => {
 };
 
 // The address of the game page for the answer to a create or a join
-export const gameUrl = (response, playerName) => {
+export const gameUrl = (response) => {
   const params = new URLSearchParams({
     roomId: response.roomId,
     playerId: response.playerId,
     playerToken: response.playerToken,
     roomCode: response.roomCode,
-    playerName,
     isSpectator: Boolean(response.isSpectator),
     canvasSizeX: response.canvasSizeX,
     canvasSizeY: response.canvasSizeY,
@@ -32,9 +31,9 @@ export const gameUrl = (response, playerName) => {
 export const createWorld = async ({ playerName, roomName, mapType }) => {
   const response = await createGame({ playerName, roomName, mapType });
   if (response.saved) {
-    rememberWorld({ code: response.roomCode, name: response.roomName, mapType, password: response.roomPassword, playerName });
+    rememberWorld({ code: response.roomCode, name: response.roomName, mapType, password: response.roomPassword, playerName, playerId: response.playerId });
   }
-  return gameUrl(response, playerName);
+  return gameUrl(response);
 };
 
 // How long a join waits for one before it that its page gave up
@@ -59,9 +58,9 @@ export const joinWorld = ({ playerName, code, password, isSpectator = false }, i
       return null;
     }
     if (response.saved) {
-      rememberWorld({ code: response.roomCode, name: response.roomName, mapType: response.mapType, password, playerName });
+      rememberWorld({ code: response.roomCode, name: response.roomName, mapType: response.mapType, password, playerName, playerId: response.playerId });
     }
-    return gameUrl(response, playerName);
+    return gameUrl(response);
   };
   const joining = join();
   lastJoin = joining.catch(() => {});

@@ -48,7 +48,7 @@ async function openLobbyWith(page, text) {
 }
 
 const storedWorld = (i) => ({
-  code: `OLD${i}`, name: `World ${i}.`, mapType: 'vale', password: 'PASSWORD', playerName: 'Alice', playedAt: 1000 + i,
+  code: `OLD${i}`, name: `World ${i}.`, mapType: 'vale', password: 'PASSWORD', playerName: 'Alice', players: [], playedAt: 1000 + i,
 });
 
 // Lets the test cut the connections of a page, which has to open its game after this
@@ -78,6 +78,15 @@ async function controlConnection(page) {
   return control;
 }
 
+// Counts the joins that a page sends from now on
+function countJoins(page) {
+  let count = 0;
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/joinGame') && request.method() === 'POST') count += 1;
+  });
+  return () => count;
+}
+
 // Answers the next joins of the page with these, as { status, error, headers }, and then lets the server answer
 async function stageJoins(page, answers) {
   await page.route('**/api/joinGame', (route) => {
@@ -105,6 +114,7 @@ test('AC1.1: a world that a player made is in its lobby, opens with the bow it p
   await alice.keyboard.press('i');
   await expect(alice.getByRole('dialog', { name: 'Inventory' }).getByRole('listitem').locator('strong')).toHaveText(['Sword', 'Bow']);
   await exitGame(alice);
+  await expect(entry(alice, 'Browser test')).toContainText('The Vale, as Alice');
   const shown = await entries(alice).allInnerTexts();
   await alice.reload();
   await expect(entries(alice)).toHaveText(shown.map(text => text.replace(/\n+/g, '')));
@@ -164,19 +174,25 @@ test('AC1.4: a new name of a world is in the lists of all who are in it, and a j
   await openRoomSettings(alice);
   await roomSettings(alice).getByLabel('World Name').fill('Dusk');
   await closeRoomSettings(alice, 'OK');
-  for (const page of [alice, bob]) {
-    await expect(page.getByRole('heading', { name: 'World: Dusk' })).toBeVisible();
-    await exitGame(page);
-    await expect(entryNames(page)).toHaveText(['Dusk']);
-  }
+  for (const page of [alice, bob]) await expect(page.getByRole('heading', { name: 'World: Dusk' })).toBeVisible();
+
+  // The game stays open behind the lobby after the Back button, and the page still hears of a new name
+  await bob.goBack();
+  await expect(entryNames(bob)).toHaveText(['Dusk']);
+  await openRoomSettings(alice);
+  await roomSettings(alice).getByLabel('World Name').fill('Dawn');
+  await closeRoomSettings(alice, 'OK');
+  await expect(entryNames(bob)).toHaveText(['Dawn']);
+  await exitGame(alice);
+  await expect(entryNames(alice)).toHaveText(['Dawn']);
 
   await fillJoinForm(bob, 'Robert', room);
   await submitJoinForm(bob);
   await expectInGame(bob, 'Robert');
   await exitGame(bob);
   await expect(entries(bob)).toHaveCount(1);
-  await expect(entry(bob, 'Dusk')).toContainText('as Robert');
-  await playFromList(bob, 'Robert', 'Dusk');
+  await expect(entry(bob, 'Dawn')).toContainText('as Robert');
+  await playFromList(bob, 'Robert', 'Dawn');
 });
 
 test('AC1.5: a 21st world drops the one that was played longest ago', async ({ page }) => {
@@ -332,6 +348,77 @@ test('a page whose world is not in the list shows the reason and leads to the lo
   await expectPlayers(bob, ['Bob']);
 });
 
+test('a link with the code of a world in the list and another player does not lead into the world', async ({ newPlayerPage }) => {
+  const alice = await newPlayerPage();
+  const room = await createGame(alice, 'Alice');
+  await exitGame(alice);
+  const joins = countJoins(alice);
+  const link = new URLSearchParams({
+    roomId: 'none', playerId: 'other', playerToken: 'other', roomCode: room.code, playerName: 'Mallory', canvasSizeX: 800, canvasSizeY: 800,
+  });
+  await alice.goto(`/game?${link}`);
+  await expect(alice.getByRole('status')).toContainText('Room not found');
+  await lobbyButton(alice).click();
+  await expect(entry(alice, 'Browser test')).toContainText('as Alice');
+  expect(joins()).toBe(0);
+});
+
+test('the Back button does not lead back into a world that the player left with Exit Game', async ({ newPlayerPage }) => {
+  const alice = await newPlayerPage();
+  await createGame(alice, 'Alice');
+  await exitGame(alice);
+  const joins = countJoins(alice);
+  await alice.goBack();
+  await expect(playButton(alice)).toBeVisible();
+  await expect(alice).toHaveURL('/');
+  expect(joins()).toBe(0);
+});
+
+test('a page left with the Back button stays in the lobby when its player is gone', async ({ newPlayerPage }) => {
+  const alice = await newPlayerPage();
+  const connection = await controlConnection(alice);
+  const room = await createGame(alice, 'Alice');
+  const bob = await joinGame(newPlayerPage, 'Bob', room);
+  await alice.goBack();
+  await expect(playButton(alice)).toBeVisible();
+  const joins = countJoins(alice);
+  await connection.losePlayer(bob, ['Bob']);
+  // It rejoins once more, and is refused
+  await expect.poll(connection.count).toBe(2);
+  await alice.waitForTimeout(1_000);
+  expect(joins()).toBe(0);
+  await expect(alice).toHaveURL('/');
+  await expectPlayers(bob, ['Bob']);
+  await playFromList(alice, 'Alice');
+  await expectPlayers(bob, ['Alice', 'Bob']);
+});
+
+test('a player who exits while the join of the way back is under way leaves again, and can play at once', async ({ newPlayerPage }) => {
+  const alice = await newPlayerPage();
+  const connection = await controlConnection(alice);
+  const room = await createGame(alice, 'Alice');
+  const bob = await joinGame(newPlayerPage, 'Bob', room);
+  let letJoin;
+  const mayJoin = new Promise((resolve) => { letJoin = resolve; });
+  const joins = countJoins(alice);
+  await alice.route('**/api/joinGame', async (route) => {
+    if (route.request().method() === 'POST') await mayJoin;
+    await route.continue();
+  });
+  await connection.losePlayer(bob, ['Bob']);
+  await expect(alice.getByRole('status')).toContainText('Going back into the world');
+  await expect.poll(joins).toBe(1);
+  await exitGame(alice);
+  const answer = alice.waitForResponse(response => response.url().endsWith('/api/joinGame') && response.request().method() === 'POST');
+  letJoin();
+  expect((await answer).status()).toBe(200);
+  // The name would be playing for 10 s if the player had not left
+  await expect(alice).toHaveURL('/');
+  await playFromList(alice, 'Alice');
+  await expectPlayers(bob, ['Alice', 'Bob']);
+  expect(joins()).toBe(2);
+});
+
 test('AC2.6: a page that was offline while its name joined from another page says so, and the other plays on', async ({ newPlayerPage }) => {
   test.setTimeout(60_000);
   const first = await newPlayerPage();
@@ -376,6 +463,26 @@ test('AC2.7: while the server answers 503 the page says that it tries again, and
   for (const page of [alice, bob]) await expectPlayers(page, ['Alice', 'Bob']);
   await expect(alice.getByRole('status')).toHaveCount(0);
   await expectPlayerMoves(alice, 'Alice', bob);
+});
+
+test('AC2.7: a server that stays unavailable ends the way back after tries at 2, 4, 8, 16 and 30 s', async ({ newPlayerPage }) => {
+  const alice = await newPlayerPage();
+  await alice.clock.install();
+  const connection = await controlConnection(alice);
+  const room = await createGame(alice, 'Alice');
+  const bob = await joinGame(newPlayerPage, 'Bob', room);
+  const unavailable = { status: 503, error: 'This world cannot be opened now, try again later' };
+  await stageJoins(alice, Array(10).fill(unavailable));
+  const joins = countJoins(alice);
+  await connection.losePlayer(bob, ['Bob']);
+  for (const seconds of [2, 4, 8, 16, 30]) {
+    await expect(alice.getByRole('status')).toContainText(`Trying again in ${seconds} s`);
+    await alice.clock.fastForward(seconds * 1000);
+  }
+  await expect(lobbyButton(alice)).toBeVisible();
+  await expect(alice.getByRole('status')).toContainText(unavailable.error);
+  await expect(alice.getByRole('status')).not.toContainText('Trying again');
+  expect(joins()).toBe(6);
 });
 
 test('a page whose join reached the server but got no answer is back in the world once its name is free again', async ({ newPlayerPage }) => {

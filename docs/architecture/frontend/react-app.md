@@ -23,14 +23,13 @@ Simple two-route setup using `BrowserRouter` and `Routes` in `App`:
 Game lobby with the [list of worlds](#the-list-of-worlds) and below it the create/join forms.
 
 **State**: activeOption, roomName, roomCode, playerName, roomPassword, isSpectator, error,
-isLoading, openingCode, worldErrors, maps, selectedMap, mapsStatus (loading, failed or ready), mapLoads
+isLoading, maps, selectedMap, mapsStatus (loading, failed or ready), mapLoads
 
 **Key functions:**
 - `loadMaps()` - Fetches available maps on mount, and again on each press of Retry
   (`retryMapLoad()`)
 - `handleCreateGame()` - Validates fields, calls `createWorld()`, navigates to its address
 - `handleJoinGame()` - Validates fields, calls `joinWorld()`, navigates to its address
-- `handlePlayWorld()` - The same for a world of the list
 
 **Errors:** when a create or a join is refused, the form shows the `error` text of the server's
 response, such as "invalid room password" or "Room is full". Without a response, or when it has no
@@ -69,7 +68,7 @@ Container component that extracts URL parameters and renders GameWrapper.
 **URL query parameters** (read with `useLocation()` in `GamePage`):
 - `roomId`, `playerId`, `playerToken` - Session identifiers (required)
 - `canvasSizeX`, `canvasSizeY` - Canvas dimensions (required)
-- `roomCode`, `playerName`, `isSpectator` - Optional. The first two are for [the way back](#the-way-back).
+- `roomCode`, `isSpectator` - Optional. The code is for [the way back](#the-way-back).
   `isSpectator` is the role shown until the first full update. The page changes it in the address with each switch
   of the role, so that it is right after a reload
 - Training mode: `trainingMode`, `tickMultiplier`, `maxGameDurationSec`, `maxKills`
@@ -192,16 +191,17 @@ over with a "Back to the lobby" button.
 ### The list of worlds
 
 [worlds.js](../../../frontend/src/worlds.js) keeps the worlds that this browser has played in its `localStorage`,
-under `adventure-quest.worlds`: for each code one entry `{code, name, mapType, password, playerName, playedAt}`. The
+under `adventure-quest.worlds`: for each code one entry `{code, name, mapType, password, playerName, players, playedAt}`. The
 server has no list of anybody's worlds. A storage belongs to an address with its port, so another browser, or the
-same one at another address, has a list of its own.
+same one at another address, has a list of its own. `players` are the last 10 players (`MAX_PLAYERS`) that the server
+gave this browser in the world, each `{id, name}`, for [the way back](#the-way-back).
 
 - **An entry comes** with a create or a join whose answer says `saved` (`rememberWorld()`), so none for a training
   room or on a server without a database. It replaces the entry of the same world, with the name of the player
   too. The list keeps the 20 played last (`MAX_WORLDS`).
 - **A new name** of the world comes with the room's settings, which GamePage passes to `renameWorld()`. That adds no
   entry.
-- **The lobby** shows them as "Your Worlds" above the forms, last played first, with the map and the player's name.
+- **The lobby** shows them as "Your Worlds" ([WorldList](../../../frontend/src/components/WorldList.js)) above the forms, last played first, with the map and the player's name.
   Without any the section is not there. `useWorlds()` follows changes, those of other tabs included.
 - **Play** joins with the password and the name of the entry, always as a player. When that is refused, the
   server's reason shows at the world, which stays in the list: it may be full or its name may be playing.
@@ -217,11 +217,15 @@ up meanwhile is left again (`leavePlayer()`), and the next join waits for that, 
 ### The way back
 
 When the server refuses a rejoin with "Room not found" (it has started anew, or the world went to sleep) or
-"Player not found in room" (60 s [without a connection](../backend/rooms.md#without-a-connection), or an exit),
+"Player not found in room" (60 s [without a connection](../backend/rooms.md#without-a-connection), an exit, or a join that
+took the place of its [name](../backend/rooms.md#usernames)),
 the page joins the world again by itself: `useWayBack()` in [useWayBack.js](../../../frontend/src/useWayBack.js).
 
-- **It joins** with the password from the list of worlds, the `playerName` of the address and the role that the page
-  had. A world that is not in the list, or a training room, has no way back: the page shows the reason.
+- **It joins** with the password and the player's name from the list of worlds, and the role that the page had.
+- **Only for a player of this browser:** the `playerId` of the address must be in the `players` of its world.
+  Otherwise a link that somebody wrote could join a kept world. Such a page, and one whose world is not in the list or
+  is a training room, shows the reason.
+- **Exit Game** replaces the game's address with the lobby, so that Back does not start a way back.
 - **The new address** replaces the old one in the history, so that Back leads to the lobby.
 - **Without an answer, and after a 429, 502, 503 or 504,** it tries again after 2, 4, 8, 16 and 30 s
   (`RETRY_DELAYS_MS`), or later if `Retry-After` asks for it. Meanwhile the page says so.

@@ -66,7 +66,6 @@ const GamePage = () => {
   const queryPlayerId = queryParams.get('playerId');
   const queryPlayerToken = queryParams.get('playerToken');
   const queryRoomCode = queryParams.get('roomCode');
-  const queryPlayerName = queryParams.get('playerName');
   // The last role that the page knows of, which counts only until the server says what it is now
   const queryIsSpectator = queryParams.get('isSpectator') === 'true';
   const isSpectator = spectates ?? queryIsSpectator;
@@ -99,7 +98,7 @@ const GamePage = () => {
     if (queryRoomCode && settings?.roomName) renameWorld(queryRoomCode, settings.roomName);
   }, [queryRoomCode]);
 
-  const handleGone = (reason) => goBack(reason, { code: queryRoomCode, playerName: queryPlayerName, isSpectator });
+  const handleGone = (reason) => goBack(reason, { code: queryRoomCode, playerId: queryPlayerId, isSpectator });
 
   // Handle exit game
   const handleExitGame = useCallback(() => {
@@ -110,7 +109,8 @@ const GamePage = () => {
     setGameMaster(null);
     setSpectates(null);
     setSettingsOpen(false);
-    navigate('/');
+    // In place of the game's address, so that the Back button does not lead back into a game that was left
+    navigate('/', { replace: true });
   }, [navigate]);
 
   

@@ -2,9 +2,9 @@ import React, { useState, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getMaps } from '../Api';
 import MapPreview from '../components/MapPreview';
+import WorldList from '../components/WorldList';
 import { MAX_ROOM_NAME_LENGTH } from '../components/RoomSettingsDialog';
 import { createWorld, failureText, joinWorld } from '../play';
-import { forgetWorld, useWorlds } from '../worlds';
 import './LandingPage.css';
 
 // The server refuses a longer player name
@@ -36,11 +36,6 @@ const LandingPage = () => {
   const [isSpectator, setIsSpectator] = useState(false);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const worlds = useWorlds();
-  // The code of the world in the list that is being opened, or null
-  const [openingCode, setOpeningCode] = useState(null);
-  // Why a world of the list could not be opened, by its code
-  const [worldErrors, setWorldErrors] = useState({});
   const [maps, setMaps] = useState([]);
   const [selectedMap, setSelectedMap] = useState('');
   // Kept apart from error, the forms' own, which they set and clear
@@ -124,22 +119,6 @@ const LandingPage = () => {
     }
   }, [navigate, playerName, roomCode, roomPassword, isSpectator]);
 
-  const handlePlayWorld = async ({ code, password, playerName }) => {
-    setIsLoading(true);
-    setOpeningCode(code);
-    setWorldErrors(errors => ({ ...errors, [code]: undefined }));
-    try {
-      navigate(await joinWorld({ playerName, code, password }));
-    } catch (error) {
-      console.error('Error opening a world:', error);
-      setWorldErrors(errors => ({ ...errors, [code]: failureText(error) }));
-      setOpeningCode(null);
-      setIsLoading(false);
-    }
-  };
-
-  const mapName = (mapType) => maps.find(({ type }) => type === mapType)?.name ?? mapType;
-
   return (
     <div className="landing-page">
       <div className="landing-header">
@@ -148,33 +127,7 @@ const LandingPage = () => {
       </div>
 
       <div className="landing-content">
-        {worlds.length > 0 && (
-          <section className="option-card worlds-card" aria-labelledby="worlds-title">
-            <h2 id="worlds-title">Your Worlds</h2>
-            <p>The worlds you have played in this browser. Remove only takes a world off this list</p>
-            <ul className="worlds">
-              {worlds.map((world) => (
-                <li key={world.code}>
-                  <div className="world">
-                    <div className="world-text">
-                      <strong>{world.name}</strong>
-                      <span>{mapName(world.mapType)}, as {world.playerName}</span>
-                    </div>
-                    <button type="button" className="btn" disabled={isLoading} aria-label={`Play ${world.name}`}
-                      onClick={() => handlePlayWorld(world)}>
-                      {openingCode === world.code ? 'Opening...' : 'Play'}
-                    </button>
-                    <button type="button" className="btn" disabled={isLoading} aria-label={`Remove ${world.name}`}
-                      onClick={() => forgetWorld(world.code)}>
-                      Remove
-                    </button>
-                  </div>
-                  {worldErrors[world.code] && <div className="error">{worldErrors[world.code]}</div>}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <WorldList maps={maps} isLoading={isLoading} setIsLoading={setIsLoading} />
 
         <div className={previewedMap ? 'options-container options-aligned' : 'options-container'}>
           <div className="option-card">
@@ -327,7 +280,7 @@ const LandingPage = () => {
                   {error && <div className="error">{error}</div>}
                   
                   <button type="submit" className="btn" disabled={isLoading}>
-                    {isLoading ? 'Joining...' : 'Join Game'}
+                    {isLoading ? 'Joining...' : 'Join World'}
                   </button>
                 </form>
               )}

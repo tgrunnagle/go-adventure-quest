@@ -30,7 +30,7 @@ follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `
 - [The seam between the engine and the game](backend/ruleset.md): the `Game`, `Ruleset` and `Room`
   interfaces, and when a room calls the rules
 - [Server, rooms and events](backend/rooms.md): `Server`, `GameRoom` lifecycle and tick loop,
-  usernames and joining again, the event system, object management
+  usernames and joining again, players without a connection, the event system, object management
 - [Worlds](backend/worlds.md): what is saved in Postgres and when, going to sleep and waking, one server for a
   database
 - [Settings and the game master](backend/game-master.md)
@@ -94,7 +94,8 @@ module's `initGame()`.
 - [Game objects](frontend/objects.md)
 - [Rendering: sprites, blocks and render order](frontend/rendering.md)
 - [Effects, kill feed and sounds](frontend/effects.md)
-- [React application](frontend/react-app.md): routing, landing page, game page, panels
+- [React application](frontend/react-app.md): routing, landing page, game page, panels, the list of worlds, the way
+  back into a world
 - [API client and WebSocket communication](frontend/protocol.md)
 - [Build configuration](frontend/build.md)
 
@@ -142,7 +143,7 @@ module's `initGame()`.
 | Change the client's HTTP calls | [frontend/protocol.md](frontend/protocol.md) | `frontend/src/Api.js` |
 | Change drawing, sprites, room themes or render order | [frontend/rendering.md](frontend/rendering.md) | `frontend/public/Sprites.js`, `BlockLayer.js`, `RoomThemes.js` |
 | Change effects, the kill feed or sounds | [frontend/effects.md](frontend/effects.md) | `frontend/public/KillEffects.js`, `DefenceEffects.js`, `KillFeed.js`, `Sounds.js` |
-| Change the list of worlds in the lobby | [frontend/react-app.md](frontend/react-app.md#the-list-of-worlds) | `frontend/src/worlds.js`, `play.js` |
+| Change the list of worlds in the lobby | [frontend/react-app.md](frontend/react-app.md#the-list-of-worlds) | `frontend/src/worlds.js`, `play.js`, `components/WorldList.js` |
 | Change how a page comes back into its world | [frontend/react-app.md](frontend/react-app.md#the-way-back) | `frontend/src/useWayBack.js` |
 | Change the lobby or the game page | [frontend/react-app.md](frontend/react-app.md) | `frontend/src/pages/` |
 | Change the frontend build or its config | [frontend/build.md](frontend/build.md) | `frontend/package.json`, `frontend/craco.config.js` |

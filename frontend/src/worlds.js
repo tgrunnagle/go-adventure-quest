@@ -1,13 +1,17 @@
 import { useSyncExternalStore } from 'react';
 
 // The worlds that this browser has played, for the lobby. The server keeps no list of anybody's worlds. An
-// entry is { code, name, mapType, password, playerName, playedAt }, with the time in ms, and there is one
-// for each code
+// entry is { code, name, mapType, password, playerName, players, playedAt }, with the time in ms, and there is
+// one for each code. players are the newest that the server gave this browser there, as { id, name }, the last one
+// first
 const STORAGE_KEY = 'adventure-quest.worlds';
 const MAX_WORLDS = 20;
+// For several tabs, each of which may come back a few times
+const MAX_PLAYERS = 10;
 
 const isWorld = (entry) => Boolean(entry) && Number.isFinite(entry.playedAt)
-  && [entry.code, entry.name, entry.mapType, entry.password, entry.playerName].every(value => typeof value === 'string');
+  && [entry.code, entry.name, entry.mapType, entry.password, entry.playerName].every(value => typeof value === 'string')
+  && Array.isArray(entry.players) && entry.players.every(player => typeof player?.id === 'string' && typeof player.name === 'string');
 
 // What the storage holds, or null if it is empty or the browser has blocked it
 const readText = () => {
@@ -50,9 +54,12 @@ const changeWorlds = (change) => {
 
 export const findWorld = (code) => parseWorlds(readText()).find(world => world.code === code);
 
-// Notes that a world is played now, in place of its entry before
-export const rememberWorld = (world) => changeWorlds(worlds =>
-  [...worlds.filter(({ code }) => code !== world.code), { ...world, playedAt: Date.now() }]);
+// Notes that a world is played now with the player of that ID, in place of its entry before
+export const rememberWorld = ({ playerId, ...world }) => changeWorlds(worlds => {
+  const before = worlds.find(({ code }) => code === world.code)?.players ?? [];
+  const players = [{ id: playerId, name: world.playerName }, ...before].slice(0, MAX_PLAYERS);
+  return [...worlds.filter(({ code }) => code !== world.code), { ...world, players, playedAt: Date.now() }];
+});
 
 // Changes the name of a world that is in the list
 export const renameWorld = (code, name) => {
