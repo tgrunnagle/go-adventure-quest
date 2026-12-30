@@ -164,8 +164,10 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 	for _, a := range r.actors {
 		if a.dead {
 			r.returnToLife(a, now)
+			a.fromX, a.fromY = a.x, a.y
 			continue
 		}
+		a.fromX, a.fromY = a.x, a.y
 		steerX, steerY := 0.0, 0.0
 		if a.brain != nil {
 			steerX, steerY = r.decide(a, step)

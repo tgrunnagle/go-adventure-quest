@@ -786,9 +786,12 @@ func (s *Server) HandleJoinGame(w http.ResponseWriter, r *http.Request) {
 	s.recordActivityLocked(room.ID, player.IsBot)
 	s.serverLock.Unlock()
 	if player.tookPlace {
-		// The others see that the player or spectator before is gone, also if this one never connects
-		s.queueFullUpdate(room.ID)
-		s.spectatorUpdateQueue <- SpectatorUpdateQueueItem{RoomID: room.ID}
+		// The others see that the player or spectator before is gone, also if this one never connects. That one may
+		// have been in another zone
+		for _, zoneID := range room.world.zoneIDs() {
+			s.queueFullUpdate(zoneID)
+			s.spectatorUpdateQueue <- SpectatorUpdateQueueItem{RoomID: zoneID}
+		}
 	}
 
 	// Build response

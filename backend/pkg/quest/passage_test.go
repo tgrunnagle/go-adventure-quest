@@ -70,6 +70,33 @@ func TestPassage_Touched(t *testing.T) {
 	}
 }
 
+// A hero does not get past a passage in a long tick, as after a moment in which the server stood still.
+func TestPassage_TouchedInALongTick(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		x, y float64
+		key  string
+		to   string
+	}{{430, 210, "D", "b"}, {590, 210, "A", "b"}, {510, 130, "S", "b"}, {430, 210 + PassageTouchPx + 1, "D", ""}} {
+		room := passageRoom(t)
+		hero := room.join("ann")
+		room.put(hero, tt.x, tt.y)
+		room.key(hero, tt.key, true)
+		room.clock.Advance(time.Second)
+		got := room.rules.AfterTick(room.objects).Departures
+		if room.rules.passageBetween(hero.x, hero.y, hero.x, hero.y) != nil {
+			t.Fatalf("the hero stops at (%v, %v) on the passage, want past it", hero.x, hero.y)
+		}
+		if tt.to == "" {
+			if len(got) != 0 {
+				t.Errorf("from (%v, %v) with %s the hero leaves by %+v", tt.x, tt.y, tt.key, got)
+			}
+		} else if len(got) != 1 || got[0].Passage != tt.to {
+			t.Errorf("from (%v, %v) with %s there are the departures %+v, want one to passage %q", tt.x, tt.y, tt.key, got, tt.to)
+		}
+	}
+}
+
 // AC1.5: whoever arrives on a passage does not go back at once, also if it stands still, attacks or rolls there,
 // and does once it has been off all passages. no e2e because it is about single ticks.
 func TestPassage_NotBackAtOnce(t *testing.T) {

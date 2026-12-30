@@ -1,6 +1,7 @@
 package quest
 
 import (
+	"math"
 	"time"
 
 	"go-ws-server/pkg/engine"
@@ -79,18 +80,25 @@ func (r *rules) placePassages() {
 	}
 }
 
-// passageAt returns the passage that a hero touches, or nil.
-func (r *rules) passageAt(hero *Actor) *Passage {
+// passageBetween returns the passage that a hero touches on its way straight from one place to another, or nil.
+func (r *rules) passageBetween(fromX, fromY, toX, toY float64) *Passage {
+	wayX, wayY := toX-fromX, toY-fromY
 	for _, passage := range r.passages {
-		if hero.distanceTo(passage.at.Center.X, passage.at.Center.Y) <= PassageTouchPx {
+		x, y := passage.at.Center.X-fromX, passage.at.Center.Y-fromY
+		// The part of the way after which the hero is nearest to the passage
+		part := 0.0
+		if length := wayX*wayX + wayY*wayY; length > 0 {
+			part = min(max((x*wayX+y*wayY)/length, 0), 1)
+		}
+		if math.Hypot(x-part*wayX, y-part*wayY) <= PassageTouchPx {
 			return passage
 		}
 	}
 	return nil
 }
 
-// departures returns the heroes that go into another zone now: the living that touch a passage, and the dead whose
-// time has come and whose checkpoint is there. One that has come through a passage has to get off all of them
+// departures returns the heroes that go into another zone now: the living that touch a passage, or did on their way in
+// this tick, which is far when the server was slow, and the dead whose time has come and whose checkpoint is there. One that has come through a passage has to get off all of them
 // first. If the room does not let a hero go, it is due in the next tick again.
 func (r *rules) departures() []engine.Departure {
 	if len(r.passages) == 0 {
@@ -107,10 +115,9 @@ func (r *rules) departures() []engine.Departure {
 			}
 			continue
 		}
-		passage := r.passageAt(a)
-		if passage == nil {
-			a.onPassage = false
-		} else if !a.onPassage {
+		if a.onPassage {
+			a.onPassage = r.passageBetween(a.x, a.y, a.x, a.y) != nil
+		} else if passage := r.passageBetween(a.fromX, a.fromY, a.x, a.y); passage != nil {
 			departures = append(departures, engine.Departure{
 				PlayerID: a.GetID(), To: passage.at.ToMap, Passage: passage.at.ToPassage, Luggage: a.pack(),
 			})

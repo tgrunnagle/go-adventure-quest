@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -233,6 +234,10 @@ func TestZones_KeyLetGoOnTheWay(t *testing.T) {
 			ann.key("W", true)
 		}
 		ann.action(types.Action{Type: "pickup"})
+		// The answer to this shows that the server has read all of it while she is on her way
+		if response := ann.rejoin(yard, &ConnectedPlayer{ID: created.PlayerID, Token: "wrong"}); response.Success {
+			t.Error("a wrong token is good")
+		}
 		field.simLock.Unlock()
 		ann.movesTo(field)
 		if !letGo {
@@ -658,6 +663,39 @@ func TestZones_OneRoster(t *testing.T) {
 	assertRefused(t, st.joinAs(created, "one too many", false), http.StatusConflict, roomFullMessage)
 }
 
+// Those in the zone that a hero or spectator was in see it go when somebody takes its name and comes into another zone.
+func TestZones_TakenFromAnotherZone(t *testing.T) {
+	t.Parallel()
+	st := startZones(t)
+	created, yard := st.create(zonesRequest)
+	field := zone(t, yard, "field")
+	ann := st.connect(yard, created.PlayerID, created.PlayerToken)
+	ann.goThrough("D", created.PlayerID, field)
+	// Spectators come to the first zone that somebody plays in, which is the field
+	spectator := joinRoom(t, st.server, created, "Sue", true)
+	sue := st.connect(field, spectator.PlayerID, spectator.PlayerToken)
+	joined := joinRoom(t, st.server, created, "Ben", false)
+	ben := st.connect(yard, joined.PlayerID, joined.PlayerToken)
+	ben.walk(yard, joined.PlayerID, 200, 110)
+	ben.goThrough("D", joined.PlayerID, field)
+	ben.spectatorsUntil("Sue")
+
+	ann.disconnect(field, created.PlayerID)
+	again := joinRoom(t, st.server, created, "Ann", false)
+	if again.RoomID != yard.ID {
+		t.Fatalf("ann comes back to room %s, want the yard", again.RoomID)
+	}
+	ben.fullUpdateWhere(5*time.Second, func(update types.GameUpdate) bool {
+		return update.ObjectStates[joined.PlayerID] != nil && update.ObjectStates[created.PlayerID] == nil
+	})
+
+	sue.disconnect(field, spectator.PlayerID)
+	if hero := joinRoom(t, st.server, created, "Sue", false); hero.RoomID != yard.ID {
+		t.Fatalf("sue comes back to room %s, want the yard", hero.RoomID)
+	}
+	ben.spectatorsUntil()
+}
+
 // Somebody can take the place of a player that has lost its connection and is on its way, and then the hero is there
 // once.
 func TestZones_TakenOverOnTheWay(t *testing.T) {
@@ -738,14 +776,32 @@ func TestZones_WithinTheLimits(t *testing.T) {
 	request := func(client string) *httptest.ResponseRecorder {
 		return doJSON(t, st.http.Config.Handler.ServeHTTP, http.MethodPost, "/api/createGame", zonesRequest, map[string]string{"X-Forwarded-For": client})
 	}
+	var first *httptest.ResponseRecorder
 	for i := range MaxOpenRoomsPerClient {
-		if rr := request("192.0.2.1"); rr.Code != http.StatusOK {
+		rr := request("192.0.2.1")
+		if rr.Code != http.StatusOK {
 			t.Fatalf("world %d of a client got %d %s", i+1, rr.Code, rr.Body)
 		}
 		clock.Advance(time.Minute) // Past the limit of how often
+		first = cmp.Or(first, rr)
 	}
 	if rr := request("192.0.2.1"); rr.Code != http.StatusTooManyRequests {
 		t.Errorf("world %d of a client got %d %s, want it refused", MaxOpenRoomsPerClient+1, rr.Code, rr.Body)
+	}
+	// Going through a passage opens nothing that the limits stop, and frees nothing
+	var created CreateGameHTTPResponse
+	if err := json.Unmarshal(first.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	yard, _ := st.server.roomManager.GetGameRoom(created.RoomID)
+	field := zone(t, yard, "field")
+	st.connect(yard, created.PlayerID, created.PlayerToken).goThrough("D", created.PlayerID, field)
+	if got := roomsOf(t, yard.world, created.PlayerID); !slices.Equal(got, []game_maps.MapType{"field"}) {
+		t.Errorf("with %d worlds of its client the hero is in %v, want the field", MaxOpenRoomsPerClient, got)
+	}
+	clock.Advance(time.Minute)
+	if rr := request("192.0.2.1"); rr.Code != http.StatusTooManyRequests {
+		t.Errorf("after a passage world %d of a client got %d %s, want it refused", MaxOpenRoomsPerClient+1, rr.Code, rr.Body)
 	}
 	for i := MaxOpenRoomsPerClient; i < MaxRooms; i++ {
 		if rr := request(fmt.Sprintf("198.51.100.%d", i)); rr.Code != http.StatusOK {

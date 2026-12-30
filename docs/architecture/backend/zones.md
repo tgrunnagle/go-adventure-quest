@@ -37,7 +37,8 @@ without a database, and also the only room of a training game.
 - A world counts as one room for the [limits](http-api.md#http-api) of 50 rooms and of 10 open ones of a client. The
   room manager finds each zone by its ID, and by the code the first one.
 - The [rules for names](rooms.md#usernames) hold for all zones together: a name that has a connection is taken in every
-  zone, and one without can be taken over from any.
+  zone, and one without can be taken over from any. Then every zone gets a full update and its spectator list, since
+  the one before may have been in another zone than the one who joins.
 - A rename by the game master of any zone renames the world, and every zone gets a full update.
 - The Bot Service [controls the enemies](enemy-control.md) of each zone with people as those of a room of its own.
 - An enemy or a bolt never leaves its zone. A zone without people goes on ticking.
@@ -52,7 +53,8 @@ The metadata of a map lists its [passages](maps.md#passages), each with the cell
 room each is an object of type `passage`, with the place and, as `name`, the name of the map that it leads to.
 
 - A living hero whose middle is within 24 px (`PassageTouchPx`) of a passage goes through it at the end of the tick, also in a
-  roll or an attack, which ends.
+  roll or an attack, which ends. So does one that came as near on its way in the tick (`passageBetween()`), or it would
+  get past the passage in a long tick of a slow server.
 - It arrives on a free place at the arrival of the passage on the other side. It has to be off all passages once
   before it can use one (`Actor.onPassage`), so nobody that is pushed onto a passage goes to and fro.
 - **It keeps** its items, weapon, health, stamina, broken guard, view and statistics (`luggage`), and its ID and token.

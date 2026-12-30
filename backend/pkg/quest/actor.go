@@ -74,6 +74,8 @@ type Actor struct {
 
 	// checkpoint is where a hero comes back to life, or nil for the start of the world. It may be in another zone
 	checkpoint *Checkpoint
+	// fromX and fromY are where the actor was before it moved in this tick
+	fromX, fromY float64
 	// onPassage is whether a hero has come through a passage and not been off all of them since
 	onPassage bool
 	// hasChanged is whether what is saved of a hero has changed since the last Save
