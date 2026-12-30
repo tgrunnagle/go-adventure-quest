@@ -211,8 +211,8 @@ func (s *Server) HandleGetBotModels(w http.ResponseWriter, r *http.Request) {
 }
 
 // botModelsCacheTTL is how long the server answers GET /api/botModels from the Bot Service's last
-// answer. The endpoint needs no token, and the Bot Service, which also runs the live bots, loads
-// its models only when it starts.
+// answer. The endpoint needs no player token, and without login anybody may ask it, while the Bot
+// Service, which also runs the live bots, loads its models only when it starts.
 const botModelsCacheTTL = 30 * time.Second
 
 // botModelsCache holds the Bot Service's last list of models. The zero value is ready for use.

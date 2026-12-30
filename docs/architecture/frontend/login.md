@@ -37,15 +37,16 @@ The tokens are in `sessionStorage`, so each tab signs in by itself, without a pa
 
 ## Renewing the token
 
-- **Before it runs out**, after three quarters of its life if the provider gave a refresh token, and before a request or a rejoin that finds it run out
-  (`freshToken()`). All who need a new one at the same time share one renewal (`renew()`).
+- **Before it runs out**, after three quarters of its life if the provider gave a refresh token, and before a request
+  or a rejoin that finds it run out (`freshToken()`). All who need a new one at the same time share one renewal
+  (`renew()`).
 - **When the server refuses it** (`login_required`), once: for a request in [Api.js](../../../frontend/src/Api.js), and for a
   connection in `handleLoginRefused()`.
 - **Without a refresh token** the login ends once a request needs a token and the last one has run out, or is refused.
 - **An open connection** is not touched when a token runs out.
 - **If the provider refuses**, as after the end of its session, the login has ended (`endLogin()`). On the game page the
-  error of the rejoin, the settings or the bots then has "Sign in", which leads back to the same address and so into the world. After 60 s [the way
-  back](react-app.md#the-way-back) joins it again.
+  error of the rejoin, the settings or the bots then has "Sign in", which leads back to the same address and so into the
+  world. After 60 s [the way back](react-app.md#the-way-back) joins it again.
 - **If the provider cannot be reached**, or the server answers `login_unavailable`, the login goes on. The game tries again
   on a new connection after 2, 4, 8, 16 and then every 30 s (`LOGIN_RETRY_DELAYS_MS`, `retryLogin()`).
 

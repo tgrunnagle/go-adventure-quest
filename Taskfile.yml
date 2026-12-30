@@ -76,12 +76,14 @@ tasks:
       PROJECT: '{{if eq .FIXED "true"}}{{.COMPOSE_FIXED_PROJECT}}{{else if .DEPLOY_NAME}}adventure-quest-{{regexReplaceAll .DEPLOY_NAME_INVALID (lower .DEPLOY_NAME) "-"}}{{else}}{{.DEFAULT_DEPLOY_NAME}}{{if eq .LOGIN "false"}}-nologin{{end}}{{end}}'
     silent: true
     cmds:
-      # Refuse to replace a deployment another checkout made.
+      # Check the setting before anything is torn down.
       - |
         case "{{.LOGIN}}" in
           true | false) ;;
           *) echo "LOGIN={{.LOGIN}}: want true or false" >&2; exit 1 ;;
         esac
+      # Refuse to replace a deployment another checkout made.
+      - |
         here="{{.ROOT_DIR}}"; here=${here//\\//}
         owner=$({{.COMPOSE_OWNER_CMD}}{{.PROJECT}})
         owner=${owner//\\//}

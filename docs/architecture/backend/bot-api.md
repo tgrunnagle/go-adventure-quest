@@ -80,11 +80,12 @@ response is 404 "Bot not found". The bot plays on.
 **Models:** `GET /api/botModels` needs no player token. It returns `{models: [{modelId, generation}]}` from
 the Bot Service's `GET /bots/models`, and nothing else of their metadata, and `{models: []}` without
 models. The pod answers from the Bot Service's last answer for 30 s (`botModelsCacheTTL`), so an
-endpoint that everybody may ask, or with login every account, sends the Bot Service, which also runs the live bots, at most one request per 30 s
-and pod; the Bot Service loads its models only when it starts. Requests that come while one to the
-Bot Service runs wait for it and share its answer, and one whose client gives up stops waiting. A
-failure is not cached. A Bot Service that cannot be reached gets 503 `{error: "Bot Service
-unavailable"}`, an error status or an answer that is no list of models 502.
+endpoint that everybody may ask, or with login every account, sends the Bot Service, which also runs
+the live bots, at most one request per 30 s and pod; the Bot Service loads its models only when it
+starts. Requests that come while one to the Bot Service runs wait for it and share its answer, and
+one whose client gives up stops waiting. A failure is not cached. A Bot Service that cannot be
+reached gets 503 `{error: "Bot Service unavailable"}`, an error status or an answer that is no list
+of models 502.
 
 **Only the game master manages bots:** `POST /api/rooms/{id}/bots` and `DELETE
 /api/rooms/{id}/bots/{botId}` answer 403 with the error "Only the game master can do that" to the

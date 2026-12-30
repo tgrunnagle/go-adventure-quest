@@ -125,8 +125,9 @@ room "Training Mode - Nx Speed", "Max Duration" and "Max Kills" from the trainin
 
 The "Bots" section above the game, below the room's info: the room's bots of the Bot Service, by
 name. GamePage renders it with the room ID, the player token from the URL, whether the player is
-the game master, and `onLoginEnded`, which it calls when a list finds the [login ended](login.md#renewing-the-token). React draws it, not the game engine, as everything around the canvas (see [Hybrid
-Design](overview.md#hybrid-design)).
+the game master, and `onLoginEnded`, which it calls when a list finds the [login
+ended](login.md#renewing-the-token). React draws it, not the game engine, as everything around the
+canvas (see [Hybrid Design](overview.md#hybrid-design)).
 
 - **Everybody in the game** sees the name of each bot, in the order they were added. Only the game
   master sees a "Remove" button at each, the "Difficulty" choice and "Add bot". They come and go
