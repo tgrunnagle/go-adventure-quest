@@ -10,7 +10,7 @@ const STRIKE = 'strike';
 const RECOVERY = 'recovery';
 // The part of a roll in which a hero moves, in the state `act`, ActRoll on the server
 const ROLL = 'roll';
-// The other values of `act`: a hero after a roll, one whose guard is up, and an actor that can do nothing
+// The other values of `act`: a hero after a roll, an actor whose guard is up, and one that can do nothing
 const RECOVER = 'recover';
 const GUARD = 'guard';
 const STAGGER = 'stagger';
@@ -309,7 +309,8 @@ export class HeroGameObject extends ActorGameObject {
 
 // How each kind of enemy looks and sounds, by its state `kind`: its sprite and, if it has one of its own,
 // that of its wind-up and strike, its colour, the sound of its blow, and the frame and the angle of its
-// weapon, from the direction of the enemy, in a part of its attack that began sec ago
+// weapon, from the direction of the enemy, in a part of its attack that began sec ago. One that can guard has
+// the frames of its shield too
 const ENEMY_LOOKS = new Map([
     ['skeleton', {
         sprite: 'skeleton',
@@ -343,6 +344,13 @@ const ENEMY_LOOKS = new Map([
         attackSound: 'shot',
         weaponPose: bowPose(['hunterBow0', 'hunterBow1', 'hunterBow2'], Constants.ACTOR_BOW_DRAW_SEC),
     }],
+    ['shieldbearer', {
+        sprite: 'shieldbearer',
+        color: Constants.SHIELDBEARER_COLOR,
+        attackSound: 'swing',
+        weaponPose: (swing, sec) => ({ frame: 'mace', angle: weaponAngle(swing, sec) }),
+        shield: { up: 'shield', down: 'shieldDown' },
+    }],
 ]);
 
 export class EnemyGameObject extends ActorGameObject {
@@ -368,5 +376,27 @@ export class EnemyGameObject extends ActorGameObject {
 
     weaponPose(swing, sec) {
         return this.look.weaponPose(swing, sec);
+    }
+
+    // With its shield, if it has one: in front of it while its guard is up, and else at its side
+    drawWeapon(canvasCtx, timestamp, x, y, dir) {
+        super.drawWeapon(canvasCtx, timestamp, x, y, dir);
+        const { shield } = this.look;
+        if (!shield) return;
+        const isUp = this.serverState.act === GUARD;
+        const frame = isUp ? shield.up : shield.down;
+        const { w, h } = FRAMES[frame];
+        canvasCtx.save();
+        canvasCtx.translate(x, y);
+        if (isUp) {
+            canvasCtx.rotate(dir);
+            canvasCtx.translate(this.serverState.rad, 0);
+        } else {
+            // Upright, on the side away from its weapon
+            const side = Math.sign(Math.cos(dir + Constants.ENEMY_SHIELD_DOWN_RAD));
+            canvasCtx.translate(side * Constants.ENEMY_SHIELD_DOWN_PX, Constants.ENEMY_SHIELD_DOWN_Y_PX);
+        }
+        sprites.draw(canvasCtx, frame, -w * ART_SCALE / 2, -h * ART_SCALE / 2);
+        canvasCtx.restore();
     }
 }

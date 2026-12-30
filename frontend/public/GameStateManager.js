@@ -256,12 +256,12 @@ export class GameStateManager {
     }
 
     // A blow that a guard met: how is 'block', 'parry' or 'break', which are also the names of their sounds
-    handleActorDefended({ objectID: heroId, attackerID: attackerId, how, x, y }) {
-        const dir = this.gameObjects[heroId]?.serverState.dir ?? 0;
+    handleActorDefended({ objectID: guardId, attackerID: attackerId, how, x, y }) {
+        const dir = this.gameObjects[guardId]?.serverState.dir ?? 0;
         const animation = createDefenceAnimation(how, x, y, dir);
         if (!animation) return;
         this.animationManager.registerAnimation(animation);
-        this.playSound(how, this.isCurrentPlayer(attackerId) || this.isCurrentPlayer(heroId));
+        this.playSound(how, this.isCurrentPlayer(attackerId) || this.isCurrentPlayer(guardId));
     }
 
     // The death of an actor, by all those who harmed it

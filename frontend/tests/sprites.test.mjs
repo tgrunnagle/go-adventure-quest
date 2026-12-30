@@ -388,7 +388,7 @@ test('every sprite is used: each sheet holds frames or is a backdrop, and the cl
     const clockMs = performance.now();
     const looks = [
         ...['', 'longsword', 'bow'].map(wpn => ({ objectType: 'hero', wpn })),
-        ...['skeleton', 'archer', 'brute', 'marauder', 'hunter'].map(kind => ({ objectType: 'enemy', kind })),
+        ...['skeleton', 'archer', 'brute', 'marauder', 'hunter', 'shieldbearer'].map(kind => ({ objectType: 'enemy', kind })),
     ];
     for (const look of looks) for (const dir of [0, Math.PI / 2, -Math.PI / 2]) for (const sw of ['', 'windup', 'strike', 'recovery']) {
         for (const ms of [0, 100, 200, 2000]) for (const dx of [0, 100]) {
@@ -399,6 +399,7 @@ test('every sprite is used: each sheet holds frames or is a backdrop, and the cl
     for (const act of ['guard', 'stagger']) for (const ms of [0, 150]) {
         draw(ctx => new (RENDERERS.get('hero'))(heroState('p', { act })).render(ctx, 300_000 + ms));
     }
+    draw(ctx => new (RENDERERS.get('enemy'))(heroState('p', { objectType: 'enemy', kind: 'shieldbearer', act: 'guard' })).render(ctx, clockMs));
     // In the middle of each frame, as at its edge a rounding error decides which one shows
     for (const ms of [50, 150, 250, 350]) {
         const roller = new HeroGameObject(heroState('p'));

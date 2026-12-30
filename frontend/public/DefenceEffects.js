@@ -6,7 +6,7 @@ const COLORS = new Map([
     ['parry', Constants.DEFENCE_PARRY_COLOR],
 ]);
 
-// An AnimationsManager animation for a blow that met the guard of a hero at (x, y) who looks to dir: sparks fly
+// An AnimationsManager animation for a blow that met the guard of an actor at (x, y) that looks to dir: sparks fly
 // from the guard, more of them if it breaks, and a parry flashes as well. how is that of the event
 // actor_defended. Null for a value that this client does not know
 export function createDefenceAnimation(how, x, y, dir) {
@@ -15,7 +15,7 @@ export function createDefenceAnimation(how, x, y, dir) {
     const startMs = performance.now();
     const count = Constants.DEFENCE_SPARK_COUNT * (how === 'break' ? 2 : 1);
     const spread = Constants.DEFENCE_SPARK_SPREAD_RAD * (how === 'break' ? 2 : 1);
-    const reach = 20; // from the middle of the hero to its guard
+    const reach = 20; // from the middle of the actor to its guard
     const sparks = Array.from({ length: count }, (_, i) => {
         // Spread evenly, so that they do not lean to one side
         const angle = dir + spread * (2 * (i + Math.random()) / count - 1);
