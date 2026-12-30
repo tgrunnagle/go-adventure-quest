@@ -1,4 +1,4 @@
-// Draws the actors, weapons, bolts and fires of the quest, and the reticle, into public/sprites/quest.png. Placeholders until
+// Draws the actors, weapons, bolts and fires of the quest, the guard, stars and the reticle, into public/sprites/quest.png. Placeholders until
 // the game has its own look. The image is checked in; run `node scripts/generate-quest-art.js` from
 // frontend/ after changing this file. FRAMES in public/Sprites.js says where each frame is.
 const path = require('path');
@@ -78,6 +78,13 @@ const BRUTE_WIDTH = 24;
 const BRUTE_HEIGHT = 26;
 const BRUTE = { o: '#2e1f26', hide: '#a8604a', hideShade: '#7f4438', head: '#bd7455', headShade: '#93533f', horn: '#efe9d8', eye: '#ffd052', leg: '#5a3730' };
 
+// Stars that circle over somebody who is staggered: the ones in front are larger
+const STARS = [
+    ['.......s........', '......ses......s', '.......s......se', 's..............s', 'se....sss.......', 's....seeeS......', '......sSS.......'],
+    ['...s............', '..ses........s..', '...s........ses.', '.............s..', 's..........sss..', 'es........seeeS.', 's..........sSS..'],
+];
+const STAR_COLORS = { s: '#ffd052', e: '#fff3c2', S: '#c98a2a' };
+
 const LOGS = ['..............', '..kk......kk..', '..lkkk..kkkl..', '...llkkkkll...', '.gggllkkllggg.', 'ggGgGGllGGgGgg', '.gggggggggggg.'];
 const FLAMES = [
     ['......r.......', '......rr......', '.....rro......', '....rroor.....', '....roooor....', '...rrooyorr...', '...rooyyoor...', '...royyyyor...', '....oyywyo....'],
@@ -91,7 +98,9 @@ const heroTop = bruteTop + 2 * BRUTE_HEIGHT;
 const marauderTop = heroTop + 16;
 const hunterTop = marauderTop + FRAME_HEIGHT;
 const rollTop = hunterTop + FRAME_HEIGHT;
-const sheet = new Picture(6 * BRUTE_WIDTH, rollTop + ROLL.length);
+const guardTop = rollTop + ROLL.length;
+const GUARD_HEIGHT = 22;
+const sheet = new Picture(6 * BRUTE_WIDTH, guardTop + GUARD_HEIGHT);
 
 function stamp(x, y, rows, colors) {
     rows.forEach((row) => { if (/[^\x20-\x7e]/.test(row)) throw new Error(`not ASCII: ${row}`); });
@@ -146,6 +155,16 @@ stamp(0, heroTop, LONGSWORD, LONGSWORD_COLORS);
 stamp(104, bottom, MAUL, MAUL_COLORS);
 stamp(120, bottom, BOLT, BOLT_COLORS);
 stamp(6 * FRAME_WIDTH, marauderTop, AXE, AXE_COLORS);
+
+// What a guard to the right covers: an arc, light on its outer side
+for (let j = 0; j < GUARD_HEIGHT; j++) {
+    const fromMiddle = Math.abs(j - (GUARD_HEIGHT - 1) / 2) / (GUARD_HEIGHT / 2);
+    const x = Math.round(5 * Math.sqrt(1 - fromMiddle ** 2));
+    sheet.set(x, guardTop + j, '#7f9cc0');
+    sheet.set(x + 1, guardTop + j, '#dff1ff');
+    if (fromMiddle < 0.75) sheet.set(x + 2, guardTop + j, '#ffffff');
+}
+STARS.forEach((rows, i) => stamp(8 + i * 16, guardTop, rows, STAR_COLORS));
 
 // A filled oval with an outline, darker in its lower part
 function blob(cx, cy, rx, ry, color, shade) {

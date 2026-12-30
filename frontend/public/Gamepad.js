@@ -35,7 +35,7 @@ const CONTROLS = [
     button(3, { picksUp: true }), // Y
     button(4, { key: 'SPACE' }), // LB
     button(5, { switchesWeapon: true }), // RB
-    trigger(6), // LT
+    trigger(6, { guards: true }), // LT
     trigger(7, { attacks: true }), // RT
     button(8), // View
     button(9), // Menu
@@ -82,6 +82,8 @@ export function readPad(pad, previous = null) {
         // The angle of the right stick in radians, 0 to the right and positive down, or
         // null while it is let go
         aimAngle: held.some(control => control.aims) ? Math.atan2(axis(pad, 3), axis(pad, 2)) : null,
+        // Whether the guard is held
+        isGuardHeld: held.some(control => control.guards),
         // Pressed since the last frame
         isAttackPressed: pressed.some(control => control.attacks),
         isDodgePressed: pressed.some(control => control.dodges),

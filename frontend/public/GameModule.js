@@ -30,6 +30,7 @@ const WALK_KEYS = ['W', 'A', 'S', 'D'];
 // What can hold a key down. The server holds one state per key, whichever device it is from
 const KEYBOARD = 'keyboard';
 const PAD = 'pad';
+const MOUSE = 'mouse';
 
 // The server's name for the walking key of a keyboard event, or null if it is another key
 const walkKey = (e) => {
@@ -48,6 +49,9 @@ const isLetterPress = (e, letter) => e.key.toUpperCase() === letter && !e.repeat
 // Whether a click is in a window over the page, such as those of settings and items, whose buttons may
 // lie over the room: it is the window's, not an attack
 const isInDialog = (target) => Boolean(target?.closest?.('dialog'));
+
+// The button of the mouse that raises the guard
+const RIGHT_BUTTON = 2;
 
 class Game {
   constructor(options = {}) {
@@ -79,10 +83,18 @@ class Game {
     // null without a hero. And whether its window is open
     this.inventory = null;
     this.inventoryOpen = false;
-    // The weapon that the player last asked for, as { id, atMs }: the server equips it after an attack or a roll
+    // The weapon that the player last asked for, as { id, atMs }: the server equips it after an attack, a roll
+    // or a stagger
     this.wantedWeapon = null;
     // The held keys, in the order they were pressed: key -> Set of the devices that hold it
     this.keysPressed = new Map();
+    // The devices that hold the guard, MOUSE and PAD. And whether to press it again after a lost connection: not if
+    // a blow has broken it since the press
+    this.guardDevices = new Set();
+    this.isGuardToRepeat = false;
+    // Whether the right mouse button was last pressed on the canvas: the menu of the browser stays closed then,
+    // also if it is let go somewhere else
+    this.isMenuBlocked = false;
     // What the controller did in the last frame (see readPad in Gamepad.js), null while it is not read
     this.padState = null;
     this.lastAimSentMs = null;
@@ -120,6 +132,8 @@ class Game {
     this.handleBlur = this.handleBlur.bind(this);
     this.handleCanvasMouseMove = this.handleCanvasMouseMove.bind(this);
     this.handleCanvasMouseDown = this.handleCanvasMouseDown.bind(this);
+    this.handleMouseUp = this.handleMouseUp.bind(this);
+    this.handleContextMenu = this.handleContextMenu.bind(this);
     this.animate = this.animate.bind(this);
     this.unlockSounds = this.unlockSounds.bind(this);
 
@@ -202,6 +216,8 @@ class Game {
     window.addEventListener('blur', this.handleBlur);
     document.addEventListener('mousemove', this.handleCanvasMouseMove);
     document.addEventListener('mousedown', this.handleCanvasMouseDown);
+    document.addEventListener('mouseup', this.handleMouseUp);
+    document.addEventListener('contextmenu', this.handleContextMenu);
 
     this.playerInfo = { playerId, playerToken };
     this.roomInfo = { roomId };
@@ -229,6 +245,8 @@ class Game {
     window.removeEventListener('blur', this.handleBlur);
     document.removeEventListener('mousemove', this.handleCanvasMouseMove);
     document.removeEventListener('mousedown', this.handleCanvasMouseDown);
+    document.removeEventListener('mouseup', this.handleMouseUp);
+    document.removeEventListener('contextmenu', this.handleContextMenu);
 
     // Reset canvas
     if (this.canvas) this.canvas.style.cursor = '';
@@ -243,6 +261,9 @@ class Game {
     this.setSettings(null);
     this.setInventory(null);
     this.keysPressed.clear();
+    this.guardDevices.clear();
+    this.isGuardToRepeat = false;
+    this.isMenuBlocked = false;
     this.padState = null;
     this.mousePosition = null;
     this.lastSentAim = null;
@@ -413,11 +434,12 @@ class Game {
     this.gameStateManager.blockLayer.setTheme(payload.mapTheme);
     this.gameStateManager.setWorldSize(payload.mapSizeX ?? this.canvasSizeX, payload.mapSizeY ?? this.canvasSizeY);
 
-    // After a dropped connection, the error is over and the server holds no key
+    // After a dropped connection, the error is over and the server holds no key and no guard
     if (this.options.onError) {
       this.options.onError(null);
     }
     this.resendMoveKeys();
+    this.resendGuard();
 
     // Notify game info change
     if (this.options.onGameInfoChange) {
@@ -433,6 +455,9 @@ class Game {
     // last full update applied may be out of date
     const isNewestFullUpdate = payload.fullUpdate && !(payload.seq < this.gameStateManager.fullUpdateSeq);
     this.gameStateManager.handleGameStateUpdate(payload);
+    const isBroken = payload.events?.some(({ type, data }) => type === 'actor_defended' && data.how === 'break'
+      && data.objectID === this.playerInfo?.playerId);
+    if (isBroken) this.isGuardToRepeat = false;
     if (isNewestFullUpdate) {
       const id = payload.gameMasterId;
       this.setGameMaster(id ? { id, name: payload.gameMasterName ?? '', isYou: id === this.playerInfo?.playerId } : null);
@@ -475,7 +500,7 @@ class Game {
   }
 
   // Sends an action with items, which the server ignores from the dead. The server keeps only the newest
-  // one that waits for an attack or a roll, so whatever was wanted before is no more
+  // one that waits for the end of an attack, a roll or a stagger, so whatever was wanted before is no more
   sendItemAction(action) {
     this.wantedWeapon = null;
     const hero = this.ownHero();
@@ -615,6 +640,7 @@ class Game {
   // steering by the keys it believes are held
   handleBlur() {
     this.releaseKeys(KEYBOARD);
+    this.releaseGuard(MOUSE);
     this.losePad();
   }
 
@@ -649,6 +675,33 @@ class Game {
       .forEach(key => this.sendMessage('Key', { key, isDown: true }));
   }
 
+  // Holds the guard for a device. The newest aim goes first, since the guard covers where the hero looks. Each press
+  // is sent, also while another device holds it: after a break the server waits for a new one, and else ignores it
+  pressGuard(device) {
+    this.guardDevices.add(device);
+    const hero = this.ownHero();
+    if (!hero || hero.dead) return;
+    const nowMs = performance.now();
+    this.updateAim(nowMs);
+    this.sendDirection(nowMs, { immediately: true });
+    this.isGuardToRepeat = this.sendMessage('Action', { type: 'guard', isDown: true });
+    this.warnWithoutStamina();
+  }
+
+  // Lets go of the guard for a device. It stays up while another device holds it
+  releaseGuard(device) {
+    if (!this.guardDevices.delete(device) || this.guardDevices.size > 0) return;
+    this.isGuardToRepeat = false;
+    this.sendMessage('Action', { type: 'guard', isDown: false });
+  }
+
+  // After a rejoin: the player has not pressed it now, so it does not parry
+  resendGuard() {
+    if (this.guardDevices.size > 0 && this.isGuardToRepeat) {
+      this.sendMessage('Action', { type: 'guard', isDown: true, isRepeat: true });
+    }
+  }
+
   // Converts a mouse position in the window ({clientX, clientY}, such as a mouse
   // event) to game coordinates, which differ from page pixels because the canvas is scaled to fit the
   // window and because it can show a part of the world only
@@ -672,12 +725,26 @@ class Game {
   }
 
   handleCanvasMouseDown(e) {
+    const isGuard = e.button === RIGHT_BUTTON && Boolean(e.target) && e.target === this.canvas;
+    if (e.button === RIGHT_BUTTON) this.isMenuBlocked = isGuard;
     if (isInDialog(e.target)) return;
     this.aimWithMouse(e);
 
-    // Only the left button does something
+    // The left button attacks and the right one raises the guard, the other ones do nothing
     // https://developer.mozilla.org/en-US/docs/Web/API/MouseEvent/button
     if (e.button === 0) this.attack(this.toGameCoordinates(e));
+    if (isGuard) this.pressGuard(MOUSE);
+  }
+
+  // Wherever the button is let go, also over a window
+  handleMouseUp(e) {
+    if (e.button === RIGHT_BUTTON) this.releaseGuard(MOUSE);
+  }
+
+  // Comes with the press of the right button or with its release, by the system
+  handleContextMenu(e) {
+    if (this.isMenuBlocked) e.preventDefault();
+    this.isMenuBlocked = false;
   }
 
   // Attacks towards a point. The server drops one outside the room, and does not need the release
@@ -743,6 +810,8 @@ class Game {
     before.keys.filter(key => !now.keys.includes(key)).forEach(key => this.releaseKey(key, PAD));
     now.keys.filter(key => !before.keys.includes(key)).forEach(key => this.pressKey(key, PAD));
 
+    if (before.isGuardHeld && !now.isGuardHeld) this.releaseGuard(PAD);
+    if (now.isGuardHeld && !before.isGuardHeld) this.pressGuard(PAD);
     if (now.isPickUpPressed) this.pickUp();
     if (now.isNextWeaponPressed) this.nextWeapon();
     if (now.isDodgePressed) this.dodge();
@@ -752,6 +821,7 @@ class Game {
   // Lets go of everything the controller holds when it can no longer be read
   losePad() {
     this.releaseKeys(PAD);
+    this.releaseGuard(PAD);
     this.padState = null;
   }
 

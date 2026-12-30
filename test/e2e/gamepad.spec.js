@@ -64,7 +64,7 @@ test('a player aims with the right stick and strikes an enemy with the right tri
   }, { intervals: [50], timeout: 15_000 }).toBeLessThan(mh);
 });
 
-test('AC2.7: B rolls and does not strike, A and LT do nothing, and RT strikes', async ({ newPlayerPage }) => {
+test('AC2.7: B rolls and does not strike, A does nothing, and RT strikes', async ({ newPlayerPage }) => {
   const { alice, bob } = await startGameWithPads(newPlayerPage);
   const start = await heroOf(alice, 'Alice');
   // Its type, or that of an action
@@ -79,10 +79,8 @@ test('AC2.7: B rolls and does not strike, A and LT do nothing, and RT strikes', 
     };
   });
   await holdPad(alice);
-  for (const button of [A, LEFT_TRIGGER]) {
-    await holdPad(alice, { buttons: [button] });
-    await holdPad(alice);
-  }
+  await holdPad(alice, { buttons: [A] });
+  await holdPad(alice);
   // Long enough for a message that should not come, and for what it would do
   await alice.waitForTimeout(300);
   expect(sent.filter(type => type !== 'ClientState')).toEqual([]);
@@ -118,6 +116,29 @@ test('AC2.7: B rolls and does not strike, A and LT do nothing, and RT strikes', 
   expect(Math.hypot(end.x - start.x, end.y - start.y)).toBeGreaterThan(80);
 });
 
+test('AC1.7: LT and the right mouse button hold the guard, and it stays up while either is held', async ({ newPlayerPage }) => {
+  const { alice, bob } = await startGameWithPads(newPlayerPage);
+  await expect.poll(() => heroOf(bob, 'Alice')).toBeDefined();
+  const act = async () => (await heroOf(bob, 'Alice')).act;
+  await alice.locator('canvas').hover();
+  await holdPad(alice);
+  const devices = {
+    mouse: { press: () => alice.mouse.down({ button: 'right' }), letGo: () => alice.mouse.up({ button: 'right' }) },
+    pad: { press: () => holdPad(alice, { buttons: [LEFT_TRIGGER] }), letGo: () => holdPad(alice) },
+  };
+  for (const [first, second] of [[devices.mouse, devices.pad], [devices.pad, devices.mouse]]) {
+    await first.press();
+    await expect.poll(act).toBe('guard');
+    await second.press();
+    await first.letGo();
+    // Long enough for a release that should not come
+    await alice.waitForTimeout(300);
+    expect(await act()).toBe('guard');
+    await second.letGo();
+    await expect.poll(act).toBe('');
+  }
+});
+
 test('the game page tells a player how to use an Xbox controller', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
   await createGame(alice, 'Alice');
@@ -127,7 +148,7 @@ test('the game page tells a player how to use an Xbox controller', async ({ newP
   const instructions = alice.locator('.instructions');
   await instructions.getByText('Controls', { exact: true }).click();
   for (const text of [
-    'Left stick or D-pad to walk', 'Right stick to aim, RT, LB or X to strike, B to roll', 'Y to pick up a weapon, RB for your next weapon',
+    'Left stick or D-pad to walk', 'Right stick to aim, RT, LB or X to strike, B to roll, hold LT to guard', 'Y to pick up a weapon, RB for your next weapon',
   ]) {
     await expect(instructions.getByText(text)).toBeVisible();
   }

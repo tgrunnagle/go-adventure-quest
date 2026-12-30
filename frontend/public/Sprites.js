@@ -67,6 +67,10 @@ export const FRAMES = {
     hunterBow0: { sheet: 'quest', x: 96, y: 174, w: 10, h: 15 },
     hunterBow1: { sheet: 'quest', x: 106, y: 174, w: 10, h: 15 },
     hunterBow2: { sheet: 'quest', x: 116, y: 174, w: 10, h: 15 },
+    // What the guard of a hero covers, and the two frames of the stars over somebody who is staggered
+    guard: { sheet: 'quest', x: 0, y: 206, w: 8, h: 22 },
+    stars0: { sheet: 'quest', x: 8, y: 206, w: 16, h: 7 },
+    stars1: { sheet: 'quest', x: 24, y: 206, w: 16, h: 7 },
     // The fire of a checkpoint: out, and lit in two frames
     fireOut: { sheet: 'quest', x: 32, y: 72, w: 14, h: 16 },
     fireLit0: { sheet: 'quest', x: 46, y: 72, w: 14, h: 16 },

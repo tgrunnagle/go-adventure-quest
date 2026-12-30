@@ -1,9 +1,10 @@
 # Effects, kill feed and sounds
 
-> **Covers**: Kill effects, the kill feed and sounds.
+> **Covers**: Kill effects, the effects of a guard, the kill feed and sounds.
 >
 > **Code**: in `frontend/public/`:
 > [`ActorGameObject.js`](../../../frontend/public/game_objects/ActorGameObject.js),
+> [`DefenceEffects.js`](../../../frontend/public/DefenceEffects.js),
 > [`KillEffects.js`](../../../frontend/public/KillEffects.js),
 > [`KillFeed.js`](../../../frontend/public/KillFeed.js),
 > [`Sounds.js`](../../../frontend/public/Sounds.js)
@@ -31,6 +32,15 @@ An `actor_died` event makes a kill felt. The body is gone at once:
 `isReducedMotion()`), a kill causes neither a shake nor a hit-pause. The particles
 stay.
 
+## Effects of a guard ([DefenceEffects.js](../../../frontend/public/DefenceEffects.js))
+
+An `actor_defended` event shows how a [guard](../backend/defence.md#the-guard) met a blow
+(`GameStateManager.handleActorDefended()`), by its `how`. An unknown one shows and plays nothing.
+
+- **`block`** throws sparks from the guard, to where the hero looks.
+- **`break`** throws twice as many in red, to all sides.
+- **`parry`** throws blue ones, and a ring flashes around the hero and grows for `PARRY_FLASH_TIME_SEC` (0.35 s).
+
 ## Kill feed ([KillFeed.js](../../../frontend/public/KillFeed.js))
 
 The last kills, at the top right, below the training box if there is one. A line shows the killer's
@@ -53,14 +63,16 @@ makes with the Web Audio API. There are no sound files.
 |-------|------|----------|
 | `kill` | `actor_died` | `GameStateManager.handleActorDied()` |
 | `hit` | `actor_hit` | `GameStateManager.handleActorHit()` |
+| `block`, `parry`, `break` | `actor_defended`, by its `how` | `GameStateManager.handleActorDefended()` |
+| `stagger` | An actor begins to stagger (`act` becomes `stagger`) | `changeSounds()` in ActorGameObject.js |
 | `swing`, `shot` | An actor's blow falls (`sw` goes from `windup` to `recovery` or `strike`): `shot` for an archer, a hunter or a hero with a bow, `swing` for the others | `changeSounds()` in ActorGameObject.js |
 | `roll` | A hero begins to roll (`act` becomes `roll`) | `changeSounds()` of `HeroGameObject` |
 | `checkpoint` | A hero touches another checkpoint (`cp` changes) | `changeSounds()` of `HeroGameObject` |
 
 - Every player's sounds play, except those in `OWN_ONLY_SOUNDS` (Sounds.js), for now `checkpoint`:
   `GameStateManager.playSound()` drops them when another player causes them. Those that another player or an
-  enemy causes are quieter (`SOUND_OTHERS_VOLUME_RATIO`), but a hit and a kill are loud also for the one who
-  is hit or killed.
+  enemy causes are quieter (`SOUND_OTHERS_VOLUME_RATIO`), but a hit, a kill and a met blow are loud
+  also for the one who is hit or killed, or whose guard it was.
 - The first state seen of an object makes no sound, so joining a game is silent.
 - The same sound does not start twice within `SOUND_REPEAT_MS` (50 ms).
 - Browsers allow sound only after a click or a key, so `unlock()` runs on each one on the page, the

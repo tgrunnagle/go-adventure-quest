@@ -81,10 +81,14 @@ shows its wind-up from the first moment:
 
 **Rolls.** While `act` is `roll`, a hero is a ball without a weapon that turns once in four frames (`heroRoll0` to
 `heroRoll3`, each for `HERO_ROLL_FRAME_MS`, 100 ms), to the left if it goes there. In `recover` it crouches, as
-the first frame shows it. The rules are in [Stamina and the dodge roll](../backend/defence.md).
+the first frame shows it. The rules are in [Stamina, the dodge roll and the guard](../backend/defence.md).
+
+**Guard and stagger.** While `act` is `guard`, a hero holds its weapon across, behind an arc (the frame `guard`), and
+its own player still turns it at once. While `act` is `stagger`, two frames of stars (`stars0`, `stars1`, each for
+`ACTOR_STAGGER_FRAME_MS`, 150 ms) circle over the head of a hero or an enemy (`drawStars()`).
 
 **The stamina bar** is below that of the health in the HUD, `st` of `mst`. Its background flashes for
-`HUD_STAMINA_FLASH_MS` (300 ms) when the player presses an attack or a roll with `st` at 0
+`HUD_STAMINA_FLASH_MS` (300 ms) when the player presses an attack, a roll or the guard with `st` at 0
 (`Game.warnWithoutStamina()`, `flashStamina()`).
 
 **Weapons of heroes.** `WEAPONS` in [Weapons.js](../../../frontend/public/Weapons.js) has what the client

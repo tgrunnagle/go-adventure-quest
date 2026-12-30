@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { wrapAngle } from '../public/Aim.js';
 import { fakePad } from './fake-browser.mjs';
 import {
-    aimMessage, aimStick, assertSameAngle, attackMessage, dodgeMessage, keyMessage, loadGameWithInput, managerWithPlayer, padAttack,
+    aimMessage, aimStick, assertSameAngle, attackMessage, dodgeMessage, guardMessage, keyMessage, loadGameWithInput, managerWithPlayer, padAttack,
     PLAYER_ID, playerUpdate,
 } from './fake-game.mjs';
 
@@ -78,12 +78,13 @@ test('the dead and spectators do not roll', async (t) => {
 });
 
 test('the stamina bar flashes when a press finds none', async (t) => {
-    const { game, press, padFrame } = await loadGameWithInput(t);
+    const { game, press, padFrame, mouse } = await loadGameWithInput(t);
     const hero = () => game.gameStateManager.gameObjects[PLAYER_ID];
     const presses = {
         'a click': () => game.handleCanvasMouseDown({ clientX: 200, clientY: 100, button: 0 }),
         space: () => press(' '),
-        ...Object.fromEntries([['B', 1], ['X', 2], ['LB', 4], ['RT', 7]].map(([name, button]) => (
+        'a right click': () => ['mousedown', 'mouseup'].forEach(type => mouse(type, 2)),
+        ...Object.fromEntries([['B', 1], ['X', 2], ['LB', 4], ['LT', 6], ['RT', 7]].map(([name, button]) => (
             [name, () => [{}, { buttons: { [button]: 1 } }, {}].forEach(held => padFrame(held))]))),
     };
     for (const [name, pressIt] of Object.entries(presses)) {
@@ -519,7 +520,85 @@ test('a pad press unlocks the sound', async (t) => {
     assert.equal(unlock.mock.callCount(), 1);
 });
 
-test('a right click, and the release of a click, send nothing', async (t) => {
+// AC1.7 of the guard
+test('the right mouse button and LT hold the guard, while either is held', async (t) => {
+    const { mouse, padFrame, sent } = await loadGameWithInput(t);
+    const LT = { buttons: { 6: 1 } };
+    padFrame({});
+    sent();
+
+    // Straight to the right of the hero, without a frame between the move and the press
+    mouse('mousedown', 2);
+    assert.deepEqual(sent(), [aimMessage(0), guardMessage(true)], 'the newest aim goes first');
+    mouse('mouseup', 0);
+    mouse('mouseup', 1);
+    assert.deepEqual(sent(), [], 'another button');
+    mouse('mouseup', 2, { target: null });
+    assert.deepEqual(sent(), [guardMessage(false)], 'let go somewhere else');
+    mouse('mouseup', 2);
+    assert.deepEqual(sent(), []);
+
+    for (const [first, second, letGoFirst, letGoSecond] of [
+        [() => mouse('mousedown', 2), () => padFrame(LT), () => mouse('mouseup', 2), () => padFrame({})],
+        [() => padFrame(LT), () => mouse('mousedown', 2), () => padFrame({}), () => mouse('mouseup', 2)],
+    ]) {
+        const guards = () => sent().filter(({ type }) => type === 'Action');
+        first();
+        assert.deepEqual(guards(), [guardMessage(true)]);
+        second();
+        // The server ignores it, unless a blow has broken the guard
+        assert.deepEqual(guards(), [guardMessage(true)]);
+        letGoFirst();
+        assert.deepEqual(guards(), [], 'the other one still holds it');
+        letGoSecond();
+        assert.deepEqual(guards(), [guardMessage(false)]);
+    }
+
+    padFrame({ axes: aimStick(1), buttons: { 6: 1 } });
+    assert.deepEqual(sent(), [aimMessage(1), guardMessage(true)], 'where the stick has just been pushed');
+});
+
+test('the guard goes up only on the canvas, and down without focus or a controller', async (t) => {
+    const { game, mouse, padFrame, blur, focus, sent } = await loadGameWithInput(t);
+    const guards = () => sent().filter(({ type }) => type === 'Action');
+    mouse('mousedown', 2, { target: { closest: (selector) => (selector === 'dialog' ? {} : null) } });
+    mouse('mousedown', 2, { target: {} });
+    mouse('mouseup', 2);
+    assert.deepEqual(guards(), []);
+
+    mouse('mousedown', 2);
+    blur();
+    assert.deepEqual(guards(), [guardMessage(true), guardMessage(false)]);
+    mouse('mouseup', 2);
+    assert.deepEqual(guards(), []);
+    focus();
+
+    padFrame({});
+    padFrame({ buttons: { 6: 1 } });
+    padFrame(null);
+    assert.deepEqual(guards(), [guardMessage(true), guardMessage(false)]);
+
+    // Without a living hero there is nothing to raise
+    game.gameStateManager.handleGameStateUpdate(playerUpdate({ dead: true }));
+    mouse('mousedown', 2);
+    assert.deepEqual(guards(), []);
+});
+
+test('the menu of the browser stays closed after a press on the canvas, wherever the button is let go', async (t) => {
+    const { mouse } = await loadGameWithInput(t);
+    const page = { target: {} };
+    mouse('mousedown', 2);
+    // A click while the guard is up
+    mouse('mousedown', 0);
+    mouse('mouseup', 2, page);
+    assert.equal(mouse('contextmenu', 2, page), true);
+    assert.equal(mouse('contextmenu', 2, page), false, 'opened by a key later');
+    mouse('mousedown', 2);
+    mouse('mousedown', 2, page);
+    assert.equal(mouse('contextmenu', 2, page), false, 'a press on the page');
+});
+
+test('a right click beside the canvas, and the release of a click, send nothing', async (t) => {
     const { sent } = await loadGameWithInput(t);
     sent();
     const at = { clientX: 200, clientY: 100 };
