@@ -59,7 +59,8 @@ enemies](enemy-control.md#messages)). `/api/training/step` sends no denied acces
 - `invalid_token`: a token that is not the player's, or no player's of the room. On `control`, one that is
   not the room's current control token.
 - `missing_login`, `invalid_login`: on `login`, no access token, or one that is not the provider's or has run out. A page
-  whose token has just run out can cause one. That tokens cannot be checked is no denied access.
+  whose token has just run out can cause one. That tokens cannot be checked is no denied access,
+  and neither is the 403 to an account without a usable name or to a bot: their login is good.
 - `not_game_master`: on `add_bot`, `remove_bot`, or `change_settings`, a token of a player or
   spectator of the room that is not its [game master](game-master.md#game-master).
 

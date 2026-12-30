@@ -98,7 +98,8 @@ the one setting, "World Name". `GameModule` passes the room's `settings` to the 
 `onSettingsChange`, as it passes the game master. The window shows the name the room has, and
 follows it until the game master types another, which starts a draft. **OK** sends the draft with
 `changeSettings()` and closes the window once the server accepts it; with nothing changed it sends
-no request and closes. A refusal keeps the window open with the server's error and the draft.
+no request and closes. A refusal keeps the window open with the server's error and the draft, unless the [login has
+ended](login.md#renewing-the-token): then the window closes, and the page says so with "Sign in".
 **Cancel** and Escape close it and drop the draft. The name takes at most 64 characters
 (`MAX_ROOM_NAME_LENGTH`, which the create form uses too), and with it empty or only spaces OK is
 disabled and a hint says "The world needs a name". The keys typed into the field are not the game's
@@ -123,8 +124,8 @@ room "Training Mode - Nx Speed", "Max Duration" and "Max Kills" from the trainin
 ### BotsPanel ([components/BotsPanel.js](../../../frontend/src/components/BotsPanel.js))
 
 The "Bots" section above the game, below the room's info: the room's bots of the Bot Service, by
-name. GamePage renders it with the room ID, the player token from the URL, and whether the player is
-the game master. React draws it, not the game engine, as everything around the canvas (see [Hybrid
+name. GamePage renders it with the room ID, the player token from the URL, whether the player is
+the game master, and `onLoginEnded`, which it calls when a list finds the [login ended](login.md#renewing-the-token). React draws it, not the game engine, as everything around the canvas (see [Hybrid
 Design](overview.md#hybrid-design)).
 
 - **Everybody in the game** sees the name of each bot, in the order they were added. Only the game

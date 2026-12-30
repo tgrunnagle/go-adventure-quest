@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs every local suite once, for `task verify`, from the repository root:
 #   1. side by side: lint, format and type checks, the unit suites, the docs check, and a
-#      `task compose` deployment of this checkout, then the frontend build
+#      `task compose LOGIN=false` deployment of this checkout, then the frontend build
 #   2. the backend tests that need a database, which measure times too
 #   3. the bot2 integration tests (not slow) against that deployment
 #   4. the browser tests, by themselves: they play in real time, and a busy machine fails them

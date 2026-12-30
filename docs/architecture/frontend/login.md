@@ -37,10 +37,11 @@ The tokens are in `sessionStorage`, so each tab signs in by itself, without a pa
 
 ## Renewing the token
 
-- **Before it runs out**, after three quarters of its life, and before a request or a rejoin that finds it run out
+- **Before it runs out**, after three quarters of its life if the provider gave a refresh token, and before a request or a rejoin that finds it run out
   (`freshToken()`). All who need a new one at the same time share one renewal (`renew()`).
 - **When the server refuses it** (`login_required`), once: for a request in [Api.js](../../../frontend/src/Api.js), and for a
   connection in `handleLoginRefused()`.
+- **Without a refresh token** the login ends once a request needs a token and the last one has run out, or is refused.
 - **An open connection** is not touched when a token runs out.
 - **If the provider refuses**, as after the end of its session, the login has ended (`endLogin()`). On the game page the
   error of the rejoin, the settings or the bots then has "Sign in", which leads back to the same address and so into the world. After 60 s [the way

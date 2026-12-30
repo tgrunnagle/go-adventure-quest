@@ -11,7 +11,7 @@ clean_up() {
   local code=$?
   trap - EXIT
   if [ "$code" != 0 ]; then
-    docker compose -p "$project" logs --no-color game-server bot-service keycloak > .compose-e2e-login.log 2>&1 || true
+    docker compose -p "$project" logs --no-color game-server bot-service database keycloak > .compose-e2e-login.log 2>&1 || true
     echo "The logs of the deployment are in .compose-e2e-login.log" >&2
   fi
   task compose:down DEPLOY_NAME="$name" > /dev/null || code=1

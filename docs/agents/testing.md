@@ -88,7 +88,7 @@ While you work on one test:
 (. ./.compose-deployment.env && cd test/e2e && ADVENTURE_QUEST_FRONTEND_URL="http://localhost:$DEPLOY_FRONTEND_PORT" npx playwright test quest.spec.js -g 'part of the title')
 ```
 
-The last one needs `task fe:test:e2e` to have run once, which installs the package and the browser. A failed browser test leaves a trace in `test/e2e/test-results/`; open it with `npx playwright show-trace <trace.zip>`.
+The last one needs `task fe:test:e2e` to have run once, which installs the package and the browser. A failed browser test leaves a trace in `test/e2e/test-results/`, or `test-results-login/` for those of the login; open it with `npx playwright show-trace <trace.zip>`.
 
 Before the first push, each suite the branch touches passes once, and each level you added a test to. After that, rerun only what new commits touch, and let CI run every suite on the ready PR. Draft PRs run no tests in CI, and the slow bot2 tests run only in `nightly.yml`, never on a PR, so an AC shown by a slow test needs a local run.
 

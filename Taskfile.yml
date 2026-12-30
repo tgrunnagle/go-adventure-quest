@@ -43,8 +43,8 @@ tasks:
     desc: >-
       Run every local suite once, side by side where they don't disturb each other: lint and type
       checks, the unit suites, the frontend build, then the backend tests with a database, and the
-      bot2 integration tests (not slow) and the browser tests against a task compose deployment it makes. Prints one summary; the logs
-      are in .verify/
+      bot2 integration tests (not slow) and the browser tests against a task compose LOGIN=false deployment it makes, and
+      the browser tests of the login against one of their own. Prints one summary; the logs are in .verify/
     silent: true
     cmds:
       - '"{{.BASH}}" test/verify.sh'
@@ -78,6 +78,10 @@ tasks:
     cmds:
       # Refuse to replace a deployment another checkout made.
       - |
+        case "{{.LOGIN}}" in
+          true | false) ;;
+          *) echo "LOGIN={{.LOGIN}}: want true or false" >&2; exit 1 ;;
+        esac
         here="{{.ROOT_DIR}}"; here=${here//\\//}
         owner=$({{.COMPOSE_OWNER_CMD}}{{.PROJECT}})
         owner=${owner//\\//}
@@ -94,10 +98,6 @@ tasks:
         fi
       - |
         set -e
-        case "{{.LOGIN}}" in
-          true | false) ;;
-          *) echo "LOGIN={{.LOGIN}}: want true or false" >&2; exit 1 ;;
-        esac
         # Record the deployment before starting it, so a failed start can still be torn down.
         mkdir -p "{{.COMPOSE_STATE_DIR}}"
         # A checkout last deployed before deployments had records has only the state file:

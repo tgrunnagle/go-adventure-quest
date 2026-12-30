@@ -29,9 +29,9 @@ The server starts only with a login or with an explicit choice for none (`login.
 
 | Variable | Meaning |
 |---|---|
-| `OIDC_ISSUER_URL` | The provider, exactly as its tokens name it in `iss` |
-| `OIDC_AUDIENCE` | What `aud` of a token must hold, so that a token for another application of the provider does not count |
-| `OIDC_KEYS_URL` | Optional: where the provider's keys are, if the server reaches them at another address than the issuer's. Without it the server asks the provider's discovery document |
+| `OIDC_ISSUER_URL` | The provider, exactly as its tokens name it in `iss`: an `https` URL, or `http` on `localhost` |
+| `OIDC_AUDIENCE` | What `aud` of a token must hold, so that a token for another application of the provider does not count. Not the ID of the page's client: the server would then take ID tokens too |
+| `OIDC_KEYS_URL` | Optional: where the provider's keys are, if the server reaches them at another address than the issuer's. Without it the server asks the provider's discovery document, which must name an `https` address if the issuer is one |
 | `LOGIN_DISABLED` | `true` turns login off: everybody may play under any name. Not together with the others |
 
 With login the server refuses to start with `TRAINING_STEP_API_ENABLED=true`: training has no login, and its rooms
@@ -51,7 +51,8 @@ The server keeps the keys, and asks for them again when a token names one that i
 
 **The name** of a player is that of its account; a `playerName` in the request is ignored. An account without a name, or
 with one over 64 characters, gets 403. A name stands for one hero of a [world](worlds.md), whichever account has it:
-so **the usernames of the provider must be unique, and must not be given to somebody else later**. No heroes belong to
+so **the usernames of the provider must be unique, also without regard to case and to spaces around them, and must not be
+given to somebody else later**. No heroes belong to
 accounts yet.
 
 **Answers:** without a good access token a request gets 401 with `reason` `login_required`, and 503 with

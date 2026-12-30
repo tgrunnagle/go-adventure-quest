@@ -80,8 +80,8 @@ task be:vet         # Static analysis with go vet
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `OIDC_ISSUER_URL` | unset | The OpenID Connect provider where players sign in, as its tokens name it. The server does not start without this and `OIDC_AUDIENCE`, unless `LOGIN_DISABLED` is `true`. See [docs/architecture/backend/login.md](../docs/architecture/backend/login.md#settings). |
-| `OIDC_AUDIENCE` | unset | What the audience of an access token must be |
+| `OIDC_ISSUER_URL` | unset | The OpenID Connect provider where players sign in, as its tokens name it: an `https` URL, or `http` on `localhost`. The server does not start without this and `OIDC_AUDIENCE`, unless `LOGIN_DISABLED` is `true`. See [docs/architecture/backend/login.md](../docs/architecture/backend/login.md#settings). |
+| `OIDC_AUDIENCE` | unset | What the audience of an access token must be. Not the ID of the page's client, or the server would take ID tokens too |
 | `OIDC_KEYS_URL` | from the provider's discovery document | Where the provider's keys are, if the server reaches them at another address than the issuer's |
 | `LOGIN_DISABLED` | unset (login on) | `true` lets everybody play under any name. Not together with the settings above |
 | `TRAINING_STEP_API_ENABLED` | unset (off) | Only with `LOGIN_DISABLED=true`. Set to `true` to allow stepped rooms (`stepped: true` on `/api/createGame`) and register `POST /api/training/step`. It also allows training rooms with a `tickMultiplier` above 1, and turns off the limit of 50 rooms. The limits of 256 stepped rooms and of 16 players and spectators in a room always apply. `createGame` is unauthenticated, so with the flag on anyone who can reach the port can create any number of rooms and step them; never set it on a publicly routed backend. See [docs/architecture/backend/training-step.md](../docs/architecture/backend/training-step.md#training-step-api). |
