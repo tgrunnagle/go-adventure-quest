@@ -106,7 +106,7 @@ code again (`joinByCode()`): then the world wakes, or without one the code is of
 they differ only in case or in spaces around them (`username()` in
 [username.go](../../../backend/pkg/engine/server/username.go)).
 
-A player's **identity** stands for one hero in one game (`playerBeforeLocked()`):
+One hero in one game belongs to a player's identity, which is one of two things (`playerBeforeLocked()`):
 
 - **With login** it is the account, so two accounts of one name can both play.
 - **Without login** it is the username. Any name is accepted, without a proof.
