@@ -66,15 +66,19 @@ once the bot has joined or was refused, with `{success, botId}` or `{success: fa
 
 **Listing bots:** `GET /api/rooms/{id}/bots`, with the token of any player or spectator of the room,
 returns `{success: true, bots: [{botId, playerName}]}`, or 409 if the room's game has no bot players. These are the
-room's bots, in the order they were added. It asks the Bot Service's `GET /bots` with the room's code as `room_code`, and leaves out any
-bot of another room in the answer. Neither the room's code nor its password is in the response. A
+room's bots, in the order they were added. It asks the Bot Service's `GET /bots` with the room's code as `room_code`. All
+[zones](zones.md) of a world share that code, so of the answer it keeps only the bots whose player is in the room, which
+it knows by their names (`botsOf()`). Neither the room's code nor its password is in the response. A
 missing token gets 401 and a token of nobody in the room 403, each reported as denied access with
 the operation `list_bots`, an unknown room 404, and a Bot Service that cannot be reached 503 "Bot
 Service unavailable". An error status or an answer that is no list of bots gets 502.
 
-**Removing a bot** removes only a bot of the room: `DELETE /api/rooms/{id}/bots/{botId}` sends the
-room's code to the Bot Service as `room_code`, which answers 404 for a bot of another room, and the
-response is 404 "Bot not found". The bot plays on.
+**Removing a bot** removes only a bot of the room: `DELETE /api/rooms/{id}/bots/{botId}` looks for it in the list
+above first, and without it there, as for a bot in another zone or world, the response is 404 "Bot not found". The bot
+plays on. A list that fails is answered as above.
+
+**Bots and zones:** a bot joins its world like any player, so it comes into the first zone or that of its checkpoint, and
+not into the one of the game master who added it. A game master of another zone neither sees nor removes it then.
 
 **Models:** `GET /api/botModels` needs no token. It returns `{models: [{modelId, generation}]}` from
 the Bot Service's `GET /bots/models`, and nothing else of their metadata, and `{models: []}` without

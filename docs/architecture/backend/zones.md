@@ -40,6 +40,8 @@ without a database, and also the only room of a training game.
   zone, and one without can be taken over from any. Then every zone gets a full update and its spectator list, since
   the one before may have been in another zone than the one who joins.
 - A rename by the game master of any zone renames the world, and every zone gets a full update.
+- [Bot players](bot-api.md#bot-players) belong to the zone that they are in: only its people list them, and only its game
+  master removes them.
 - The Bot Service [controls the enemies](enemy-control.md) of each zone with people as those of a room of its own.
 - An enemy or a bolt never leaves its zone. A zone without people goes on ticking.
 

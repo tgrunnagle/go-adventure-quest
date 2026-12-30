@@ -663,6 +663,20 @@ func TestZones_OneRoster(t *testing.T) {
 	assertRefused(t, st.joinAs(created, "one too many", false), http.StatusConflict, roomFullMessage)
 }
 
+// A player that exits on one connection is gone from its other one too, which goes on seeing the zone.
+func TestZones_ExitWithTwoConnections(t *testing.T) {
+	t.Parallel()
+	st := startZones(t)
+	created, yard := st.create(zonesRequest)
+	joined := joinRoom(t, st.server, created, "Ben", false)
+	st.connect(yard, joined.PlayerID, joined.PlayerToken)
+	other := st.connect(yard, created.PlayerID, created.PlayerToken)
+	st.connect(yard, created.PlayerID, created.PlayerToken).exit()
+	other.fullUpdateWhere(5*time.Second, func(update types.GameUpdate) bool {
+		return update.ObjectStates[joined.PlayerID] != nil && update.ObjectStates[created.PlayerID] == nil
+	})
+}
+
 // Those in the zone that a hero or spectator was in see it go when somebody takes its name and comes into another zone.
 func TestZones_TakenFromAnotherZone(t *testing.T) {
 	t.Parallel()

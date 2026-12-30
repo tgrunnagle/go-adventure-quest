@@ -620,15 +620,16 @@ func assertNamesGameMaster(t *testing.T, update types.GameUpdate, want string) {
 // Not parallel: it sets BOT_SERVICE_URL.
 func TestBots_OnlyGameMaster(t *testing.T) {
 	var requests atomic.Int32
-	botService := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		requests.Add(1)
-		writeJSON(w, botServiceSpawnResponse{Success: true, BotID: "bot"})
-	}))
-	t.Cleanup(botService.Close)
-	t.Setenv("BOT_SERVICE_URL", botService.URL)
-
 	st := newSIEMTest(t)
 	created, room := st.create(freePlayRequest)
+	joinBotNamed(t, st.server, created, "bot")
+	startFakeBotService(t, func(r *http.Request) (int, string) {
+		requests.Add(1)
+		if r.Method == http.MethodGet {
+			return http.StatusOK, botsBody(room.RoomCode, "bot")
+		}
+		return http.StatusOK, `{"success": true, "bot_id": "bot"}`
+	})
 	second := joinRoom(t, st.server, created, "second", false)
 	spectator := joinRoom(t, st.server, created, "spectator", true)
 	addBot := func(token string) *httptest.ResponseRecorder {
@@ -659,8 +660,9 @@ func TestBots_OnlyGameMaster(t *testing.T) {
 	t.Run("game master", func(t *testing.T) {
 		assertStatus(t, addBot(created.PlayerToken), http.StatusOK)
 		assertStatus(t, removeBot(created.PlayerToken), http.StatusOK)
-		if got := requests.Load(); got != 2 {
-			t.Errorf("the Bot Service got %d requests, want 2", got)
+		// The removal asks for the bots first
+		if got := requests.Load(); got != 3 {
+			t.Errorf("the Bot Service got %d requests, want 3", got)
 		}
 	})
 

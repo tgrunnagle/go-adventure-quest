@@ -97,7 +97,7 @@ func (w *world) arrive(m *member, from, to *GameRoom, arrival *engine.Arrival) {
 	if err := to.takeIn(m, nil, arrival); err != nil {
 		// Somebody has taken its place meanwhile, or the server stops
 		to.siem.playerLeft(from, m.player.ID)
-		log.Printf("Player %s left on its way from room %s to room %s: %v", m.player.ID, from.ID, to.ID, err) //nolint:gosec // G706: the IDs are the server's own, and a name is quoted by nobody but its owner
+		log.Printf("Player %s left on its way from room %s to room %s: %q", m.player.ID, from.ID, to.ID, err) //nolint:gosec // G706: the IDs are the server's own, and %q escapes the name in the error
 		return
 	}
 	if w.playerMoved != nil {

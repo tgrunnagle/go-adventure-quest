@@ -685,8 +685,9 @@ func (s *Server) sendGameUpdate(update GameUpdateQueueItem) error {
 		if shouldThrottle && room.isSpectator(to.playerID) {
 			continue
 		}
-		// One that has gone into another zone, whose connection has not followed yet, no longer sees this one
-		if _, inRoom := room.GetPlayer(to.playerID); !inRoom && !to.isController {
+		// One that has gone into another zone, whose connection has not followed yet, no longer sees this one.
+		// One that has exited on another connection does, and so sees its hero go
+		if _, inRoom := room.GetPlayer(to.playerID); !inRoom && !to.isController && room.world.isMember(to.playerID) {
 			continue
 		}
 		seen := updateMessage

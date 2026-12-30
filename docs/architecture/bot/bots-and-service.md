@@ -31,7 +31,9 @@ connection is not opened again.
 update whose `seq` is lower than that of the last full one it applied to its cached state, so a late
 one cannot bring back an older state. It still passes the message to its handlers, which read
 the cached state. Other updates apply whatever their `seq`: they carry no blocks. A new
-connection starts the order again.
+connection starts the order again. So does a `RejoinGameResponse` with another `roomId`, which comes when the player
+has gone into another [zone](../backend/zones.md): the client takes over the room and the size of its map, and drops the
+cached state until the first full update.
 
 **Key methods:** `connect()`, `create_game()`, `join_game()`, `get_game_state()`,
 `wait_for_game_state()`, `send_keyboard_input()`, `send_mouse_input()`, `send_direction()`,

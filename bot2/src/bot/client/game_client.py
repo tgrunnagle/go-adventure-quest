@@ -372,6 +372,9 @@ class GameClient:
         try:
             data = json.loads(message)
 
+            if data.get("type") == "RejoinGameResponse":
+                self._follow_player(data.get("payload") or {})
+
             # Update cached game state if this is a GameState message
             # Note: Server sends "GameState" type for game updates
             if data.get("type") == "GameState":
@@ -402,6 +405,21 @@ class GameClient:
 
         except json.JSONDecodeError:
             self._logger.error("Failed to parse message: %s", message)
+
+    def _follow_player(self, answer: dict) -> None:
+        """Forget the old room if the server says that the player is in another one.
+
+        A hero that goes into another zone changes its room, and the server says so
+        unasked. Each room has its own objects and its own count of updates.
+        """
+        room_id = answer.get("roomId")
+        if answer.get("success") is not True or not room_id or room_id == self.room_id:
+            return
+        self.room_id = room_id
+        self._full_update_seq = 0
+        self._game_state = None
+        self.canvas_size_x = answer.get("mapSizeX") or self.canvas_size_x
+        self.canvas_size_y = answer.get("mapSizeY") or self.canvas_size_y
 
     def _is_late_full_update(self, update: GameUpdate) -> bool:
         """Whether update is a full one older than the last full one applied."""

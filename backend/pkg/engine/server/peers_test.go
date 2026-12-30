@@ -285,6 +285,9 @@ func TestPeers_RoomRequests_ReachOwner(t *testing.T) {
 	owner, other := pods[0], pods[1]
 	room, player := owner.addRoom(t)
 	roomCode.Store(room.RoomCode)
+	if err := room.AddPlayer("bot-player", &ConnectedPlayer{ID: "bot-player", Name: "Bot 1", Token: "bot-player", IsBot: true}); err != nil {
+		t.Fatal(err)
+	}
 	path := "/api/rooms/" + room.ID
 
 	endpoints := []struct {

@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -2235,8 +2236,13 @@ func TestHandleAddBot_BotServiceUnavailable(t *testing.T) {
 }
 
 func TestHandleRemoveBot(t *testing.T) {
-	// Create a mock Bot Service
+	// Create a mock Bot Service. One bot of its list is gone when it is to be removed
+	var roomCode string
 	mockBotService := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/bots" {
+			_, _ = io.WriteString(w, botsBody(roomCode, "bot123", "bot456", "nonexistent-bot"))
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, "/bots/") && r.Method == http.MethodDelete {
 			botID := strings.TrimPrefix(r.URL.Path, "/bots/")
 			if botID == "nonexistent-bot" {
@@ -2279,6 +2285,10 @@ func TestHandleRemoveBot(t *testing.T) {
 	}
 
 	roomID := createResp.RoomID
+	roomCode = createResp.RoomCode
+	for _, name := range []string{"bot123", "bot456", "nonexistent-bot"} {
+		joinBotNamed(t, server, createResp, name)
+	}
 	playerToken := createResp.PlayerToken
 
 	tests := []struct {

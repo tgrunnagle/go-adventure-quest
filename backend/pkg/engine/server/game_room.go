@@ -179,9 +179,9 @@ type GameRoom struct {
 
 	// siem sends the SIEM events of the room. It is set once during construction
 	siem siemEvents
-	// deathEvents limits the deaths that siem reports, also across resets. It is guarded by
-	// simLock
-	deathEvents deathEventLimit
+	// deathEvents limits the deaths that siem reports, also across resets, and moveEvents the players that go
+	// into another room
+	deathEvents, moveEvents roomEventLimit
 
 	// creator is the client that created the room, and the zero value while the client
 	// limits are off. It is an address, so it goes nowhere. It is set once during construction
@@ -654,6 +654,19 @@ func (r *GameRoom) playerByToken(token string) *ConnectedPlayer {
 		}
 	}
 	return nil
+}
+
+// hasBot reports whether the bot player with a name is in the room.
+func (r *GameRoom) hasBot(name string) bool {
+	r.LockObject.Lock()
+	defer r.LockObject.Unlock()
+
+	for _, player := range r.Players {
+		if player.IsBot && username(player.Name) == username(name) {
+			return true
+		}
+	}
+	return false
 }
 
 // IsPlayerTokenValid checks if the given token belongs to a player in this room (thread-safe)

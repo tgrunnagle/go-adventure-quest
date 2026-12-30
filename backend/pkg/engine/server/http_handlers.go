@@ -2088,8 +2088,21 @@ func (s *Server) HandleRemoveBot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// A bot in another zone of the world is not this game master's
+	bots, failed := botsOf(r.Context(), room)
+	if failed != nil {
+		w.WriteHeader(failed.status)
+		writeJSON(w, RemoveBotResponse{Error: failed.message})
+		return
+	}
+	if !slices.ContainsFunc(bots, func(bot botServiceBotInfo) bool { return bot.BotID == botID }) {
+		w.WriteHeader(http.StatusNotFound)
+		writeJSON(w, RemoveBotResponse{Error: "Bot not found"})
+		return
+	}
+
 	// Forward DELETE request to Bot Service (using request context for cancellation propagation).
-	// With the room's code it removes only a bot of this room, and answers 404 for another's
+	// With the world's code it removes only a bot of this world, and answers 404 for another's
 	botServiceURL := getBotServiceURL()
 	target := botServiceURL + "/bots/" + url.PathEscape(botID) + "?" + url.Values{"room_code": {room.RoomCode}}.Encode()
 	proxyReq, err := http.NewRequestWithContext(r.Context(), http.MethodDelete, target, nil) //nolint:gosec // G704: host is fixed by BOT_SERVICE_URL; botID is path-escaped and the query encoded

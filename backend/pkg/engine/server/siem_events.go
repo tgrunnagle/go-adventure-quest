@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -132,38 +133,46 @@ func (e siemEvents) playerLeft(room *GameRoom, playerID string) {
 	e.emit(siemPlayerLeft, otellog.SeverityInfo, roomIDAttribute(room), roomModeAttribute(room), playerIDAttribute(playerID))
 }
 
-// playerMoved reports that a player went from one room of its world to another.
+// playerMoved reports that a player went from one room of its world to another, unless the room that it left has
+// reported too many. While events are off, the room keeps no times of them.
 func (e siemEvents) playerMoved(from, to *GameRoom, playerID string) {
+	if e.logger == nil || !from.moveEvents.allow(from.clock.Now()) {
+		return
+	}
 	e.emit(siemPlayerMoved, otellog.SeverityInfo,
 		roomIDAttribute(from), attribute.String("to_room.id", to.ID), roomModeAttribute(from), playerIDAttribute(playerID))
 }
 
-// maxDeathEvents is the most deaths that a room reports within any deathEventWindow. Without
-// it, one client could send any number of events with full rooms that it resets.
+// maxRoomEvents is the most events of one kind that a room reports within any roomEventWindow: deaths, and players
+// that go into another room. Without it, one client could send any number of events with full rooms that it resets, or
+// by walking to and fro.
 const (
-	maxDeathEvents   = 120
-	deathEventWindow = time.Minute
+	maxRoomEvents   = 120
+	roomEventWindow = time.Minute
 )
 
-// deathEventLimit limits the deaths that a room reports. The zero value is ready for use.
-type deathEventLimit struct {
-	// sentAt holds the times of the last maxDeathEvents reports, the oldest at next once it
+// roomEventLimit limits the events of one kind that a room reports. The zero value is ready for use.
+type roomEventLimit struct {
+	mu sync.Mutex
+	// sentAt holds the times of the last maxRoomEvents reports, the oldest at next once it
 	// is full
 	sentAt []time.Time
 	next   int
 }
 
-// allow reports whether one more death may be reported now, and counts it if so.
-func (l *deathEventLimit) allow(now time.Time) bool {
-	if len(l.sentAt) < maxDeathEvents {
+// allow reports whether one more event may be reported now, and counts it if so.
+func (l *roomEventLimit) allow(now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if len(l.sentAt) < maxRoomEvents {
 		l.sentAt = append(l.sentAt, now)
 		return true
 	}
-	if now.Sub(l.sentAt[l.next]) < deathEventWindow {
+	if now.Sub(l.sentAt[l.next]) < roomEventWindow {
 		return false
 	}
 	l.sentAt[l.next] = now
-	l.next = (l.next + 1) % maxDeathEvents
+	l.next = (l.next + 1) % maxRoomEvents
 	return true
 }
 

@@ -375,6 +375,31 @@ func TestSIEMEvents_Deaths(t *testing.T) {
 	})
 }
 
+// A room that players leave for another zone reports as many of them as deaths, and each room counts for itself.
+func TestSIEMEvents_PlayerMoved_Limited(t *testing.T) {
+	t.Parallel()
+	recorder := &siemRecorder{}
+	siem := withSIEMEvents(newSIEMEvents(recorder.provider()))
+	room, clock := newToyRoom(t, nil, siem)
+	other, _ := newToyRoom(t, nil, siem)
+	moves := func(from, to *GameRoom, n int) int {
+		for range n {
+			clock.Advance(250 * time.Millisecond)
+			from.siem.playerMoved(from, to, "ben")
+		}
+		return len(recorder.takeEvents(t))
+	}
+	if got := moves(room, other, 200); got != 120 {
+		t.Errorf("200 moves sent %d events, want 120", got)
+	}
+	if got := moves(other, room, 1); got != 1 {
+		t.Errorf("the first move out of the other room sent %d events, want 1", got)
+	}
+	if got := moves(room, other, 200); got <= 0 || got > 120 {
+		t.Errorf("200 moves in the next minute sent %d events, want up to 120", got)
+	}
+}
+
 // siemRequest is a request for the room of a siemTest, by someone who may not make it.
 type siemRequest struct {
 	method, path string

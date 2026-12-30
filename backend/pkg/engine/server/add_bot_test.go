@@ -69,13 +69,15 @@ func TestHandleAddBot_Refused_PassesReason(t *testing.T) {
 // Adding and removing a bot is activity of the room, though what the bot does is not. Not
 // parallel: it sets BOT_SERVICE_URL.
 func TestHandleAddBot_AddAndRemove_AreActivity(t *testing.T) {
-	botService := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, botServiceSpawnResponse{Success: true, BotID: "bot"})
-	}))
-	defer botService.Close()
-	t.Setenv("BOT_SERVICE_URL", botService.URL)
 	st := newSIEMTest(t)
 	created, room := st.create(freePlayRequest)
+	joinBotNamed(t, st.server, created, "bot")
+	startFakeBotService(t, func(r *http.Request) (int, string) {
+		if r.Method == http.MethodGet {
+			return http.StatusOK, botsBody(room.RoomCode, "bot")
+		}
+		return http.StatusOK, `{"success": true, "bot_id": "bot"}`
+	})
 	token := map[string]string{"X-Player-Token": created.PlayerToken}
 
 	before := makeInactive(st.server, room)

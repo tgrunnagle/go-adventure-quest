@@ -967,3 +967,38 @@ class TestGameClientUpdateOrder:
         assert client._game_state is not None
         assert set(client._game_state.objects) == {"new-block"}
         await client.close()
+
+    @pytest.mark.asyncio
+    async def test_move_to_another_room_forgets_the_old_one(self) -> None:
+        """A player that goes into another zone has the state of the new room alone."""
+        client = GameClient(mode=ClientMode.WEBSOCKET)
+        client.room_id = "yard"
+
+        def answer(room_id: str, success: bool = True) -> str:
+            payload = {
+                "success": success,
+                "roomId": room_id,
+                "mapSizeX": 1200,
+                "mapSizeY": 900,
+            }
+            return json.dumps({"type": "RejoinGameResponse", "payload": payload})
+
+        await client._handle_message(
+            _update_message(50, True, {"old-block": _block_state("old-block", 0.0)})
+        )
+        # Neither the answer to its own rejoin nor a refusal changes anything
+        await client._handle_message(answer("yard"))
+        await client._handle_message(answer("", success=False))
+        assert client.room_id == "yard"
+        assert client._game_state is not None
+
+        await client._handle_message(answer("field"))
+        assert client.room_id == "field"
+        assert (client.canvas_size_x, client.canvas_size_y) == (1200, 900)
+        assert client._game_state is None
+        await client._handle_message(
+            _update_message(3, True, {"new-block": _block_state("new-block", 100.0)})
+        )
+
+        assert client._game_state is not None
+        assert set(client._game_state.objects) == {"new-block"}
