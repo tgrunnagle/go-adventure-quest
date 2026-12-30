@@ -14,6 +14,19 @@ type ViewSize struct {
 	Y int `json:"y"`
 }
 
+// PassageMetadata is a place of a map from which one comes to a passage of another map.
+type PassageMetadata struct {
+	// ID is unique on the map
+	ID   string      `json:"id"`
+	Cell LayoutIndex `json:"cell"`
+	To   struct {
+		Map     MapType `json:"map"`
+		Passage string  `json:"passage"`
+	} `json:"to"`
+	// Arrival is where who comes through this passage from the other map stands
+	Arrival LayoutIndex `json:"arrival"`
+}
+
 type MapMetadata struct {
 	MapName        string        `json:"map_name"`
 	Theme          string        `json:"theme"` // Art the client draws the map with: a key of ROOM_THEMES in frontend/public/RoomThemes.js
@@ -30,8 +43,10 @@ type MapMetadata struct {
 	// IDPrefix goes into the IDs of what the game puts on the map, such as items, so that no other map of a world
 	// gives the same. A map without one gives those of its cells alone. It must never change (see
 	// docs/architecture/backend/maps.md)
-	IDPrefix string  `json:"id_prefix"`
-	MapType  MapType `json:"-"` // The name of the file, not read from it
+	IDPrefix string `json:"id_prefix"`
+	// Passages lead to other maps, which with this one are the zones of a world (see Catalog.Zones)
+	Passages []PassageMetadata `json:"passages"`
+	MapType  MapType           `json:"-"` // The name of the file, not read from it
 }
 
 // SizePx returns the size of the map in pixels.

@@ -1,6 +1,7 @@
 package quest
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -64,6 +65,9 @@ type testRoom struct {
 	deaths  []string
 	// saved is what the rules have saved of each hero that has something, by username
 	saved map[string]json.RawMessage
+	// passages are those that lead anywhere, and first is the first map of the world if it is not this one
+	passages []game_maps.Passage
+	first    game_maps.MapType
 }
 
 // newTestRoom returns a room on a map with the rows of a layout. '@' is where heroes start.
@@ -97,6 +101,8 @@ func (r *testRoom) RoomID() string                           { return "room" }
 func (r *testRoom) Options() engine.Options                  { return r.options }
 func (r *testRoom) Clock() game_objects.Clock                { return r.clock }
 func (r *testRoom) Map() game_maps.Map                       { return r.gameMap }
+func (r *testRoom) Passages() []game_maps.Passage            { return r.passages }
+func (r *testRoom) FirstMap() game_maps.MapType              { return cmp.Or(r.first, r.gameMap.GetType()) }
 func (r *testRoom) Intn(n int) int                           { return r.random.Intn(n) }
 func (r *testRoom) Objects() []game_objects.GameObject       { return r.objects }
 func (r *testRoom) AddObject(object game_objects.GameObject) { r.objects = append(r.objects, object) }

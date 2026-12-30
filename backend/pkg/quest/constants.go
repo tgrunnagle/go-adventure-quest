@@ -13,6 +13,7 @@ const (
 	ObjectTypeCheckpoint = "checkpoint"
 	ObjectTypeBolt       = "bolt"
 	ObjectTypeItem       = "item"
+	ObjectTypePassage    = "passage"
 )
 
 // State keys, besides those of the engine.
@@ -141,6 +142,8 @@ const (
 	forgetAfter = 3 * time.Second
 	// CheckpointTouchPx is how near to a checkpoint a hero has to be to touch it
 	CheckpointTouchPx = 36.0
+	// PassageTouchPx is how near to a passage a hero has to be to go through it
+	PassageTouchPx = 24.0
 	// PickupPx is how near to an item a hero has to be to pick it up
 	PickupPx = 40.0
 	// SpawnSpacingPx is how far apart heroes come to life at one place

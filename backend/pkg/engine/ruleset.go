@@ -90,8 +90,29 @@ type Join struct {
 	// Saved is what the rules last saved for the username, in a room of this world or an earlier one, or nil
 	// for nothing. It is nil in a training room too
 	Saved json.RawMessage
+	// Arrival is set for a player that comes from another zone of the world
+	Arrival *Arrival
 	// FromSpectator is whether the player was in the room before, as a spectator
 	FromSpectator bool
+}
+
+// Arrival is how a player comes from another zone.
+type Arrival struct {
+	// Passage and Luggage are those of its Departure
+	Passage string
+	Luggage any
+}
+
+// Departure is a player that is to go into another zone of the world.
+type Departure struct {
+	PlayerID string
+	// To is the map of the other zone
+	To game_maps.MapType
+	// Passage is the passage of the other map that it comes through, or empty if it starts there as after a join
+	Passage string
+	// Luggage is what the rules of the other room get with it, besides what is saved of the player. The room
+	// does not look into it
+	Luggage any
 }
 
 // TickResult is what a ruleset did after a tick.
@@ -100,6 +121,9 @@ type TickResult struct {
 	Updated []game_objects.GameObject
 	// Events go to the clients, and those that create or destroy an object do that
 	Events []*game_objects.GameEvent
+	// Departures are the players that are to leave for another zone now. The room calls PlayerLeft for each, and
+	// NewPlayer of the other room, or ignores it if nobody may go now
+	Departures []Departure
 }
 
 // Stats are the statistics of one actor, by name.
@@ -128,6 +152,11 @@ type Room interface {
 	Clock() game_objects.Clock
 	// Map returns the map of the room.
 	Map() game_maps.Map
+	// Passages returns the passages of the map that lead into other zones of the room's world. There are none in a
+	// training room, a stepped room or any other whose world is one zone.
+	Passages() []game_maps.Passage
+	// FirstMap returns the map of the first zone of the room's world, where players start.
+	FirstMap() game_maps.MapType
 	// Intn returns a random number in [0, n) from the room's random source, which a seed makes
 	// repeatable. n must be positive.
 	Intn(n int) int

@@ -1,0 +1,145 @@
+package quest
+
+import (
+	"time"
+
+	"go-ws-server/pkg/engine"
+	"go-ws-server/pkg/engine/constants"
+	"go-ws-server/pkg/engine/game_maps"
+	"go-ws-server/pkg/engine/game_objects"
+	"go-ws-server/pkg/engine/geo"
+)
+
+// Passage is a place where a hero goes into another zone. It is an object so that clients can draw it.
+type Passage struct {
+	*game_objects.BaseGameObject
+	at game_maps.Passage
+}
+
+func newPassage(id string, at game_maps.Passage) *Passage {
+	p := &Passage{BaseGameObject: game_objects.NewBaseGameObject(id, ObjectTypePassage), at: at}
+	p.SetStates(map[string]interface{}{
+		constants.StateID: id, constants.StateX: at.Center.X, constants.StateY: at.Center.Y, constants.StateName: at.ToName,
+	})
+	return p
+}
+
+// GetBoundingShape returns the place of the passage. It is not solid.
+func (p *Passage) GetBoundingShape() geo.Shape {
+	return geo.NewCircle(geo.NewPoint(p.at.Center.X, p.at.Center.Y), 0)
+}
+
+// luggage is what a hero has with it on its way into another zone, besides what is saved of it. Each room has a
+// clock of its own, so it has no times, only how long before or after the departure they were.
+type luggage struct {
+	// isDead is whether the hero comes to life where it arrives, and so has nothing below but its stats
+	isDead          bool
+	stats           actorStats
+	health          int
+	stamina         float64
+	staminaBackIn   time.Duration
+	guardBroken     bool
+	hasPressedGuard bool
+	guardPressedAgo time.Duration
+	dir, aim        float64
+}
+
+func (a *Actor) pack() luggage {
+	now := a.clock.Now()
+	return luggage{
+		isDead: a.dead, stats: a.stats, health: a.health,
+		stamina: a.stamina(), staminaBackIn: max(0, a.staminaBackFrom.Sub(now)),
+		guardBroken: a.guardBroken, hasPressedGuard: !a.guardPressedAt.IsZero(), guardPressedAgo: now.Sub(a.guardPressedAt),
+		dir: a.dir, aim: a.aim,
+	}
+}
+
+// unpack gives a hero that has just come to life what it had when it left the other zone.
+func (a *Actor) unpack(had luggage) {
+	a.stats = had.stats
+	if had.isDead {
+		return
+	}
+	now := a.clock.Now()
+	a.health = had.health
+	a.staminaLeft, a.staminaBackFrom = had.stamina, now.Add(had.staminaBackIn)
+	a.guardBroken = had.guardBroken
+	if had.hasPressedGuard {
+		a.guardPressedAt = now.Add(-had.guardPressedAgo)
+	}
+	a.dir, a.aim = had.dir, had.aim
+}
+
+// placePassages puts the passages in the room that lead anywhere.
+func (r *rules) placePassages() {
+	for _, at := range r.room.Passages() {
+		passage := newPassage("passage-"+at.ID, at)
+		r.passages = append(r.passages, passage)
+		r.room.AddObject(passage)
+	}
+}
+
+// passageAt returns the passage that a hero touches, or nil.
+func (r *rules) passageAt(hero *Actor) *Passage {
+	for _, passage := range r.passages {
+		if hero.distanceTo(passage.at.Center.X, passage.at.Center.Y) <= PassageTouchPx {
+			return passage
+		}
+	}
+	return nil
+}
+
+// departures returns the heroes that go into another zone now: the living that touch a passage, and the dead whose
+// time has come and whose checkpoint is there. One that has come through a passage has to get off all of them
+// first. If the room does not let a hero go, it is due in the next tick again.
+func (r *rules) departures() []engine.Departure {
+	if len(r.passages) == 0 {
+		return nil
+	}
+	var departures []engine.Departure
+	for _, a := range r.actors {
+		if a.brain != nil {
+			continue
+		}
+		if a.dead {
+			if home := r.homeZone(a); home != r.room.Map().GetType() && r.isDue(a, r.lastTick) {
+				departures = append(departures, engine.Departure{PlayerID: a.GetID(), To: home, Luggage: a.pack()})
+			}
+			continue
+		}
+		passage := r.passageAt(a)
+		if passage == nil {
+			a.onPassage = false
+		} else if !a.onPassage {
+			departures = append(departures, engine.Departure{
+				PlayerID: a.GetID(), To: passage.at.ToMap, Passage: passage.at.ToPassage, Luggage: a.pack(),
+			})
+		}
+	}
+	return departures
+}
+
+// homeZone returns the zone where a hero comes back to life: that of its checkpoint or, before it has one, the
+// first of the world. Without passages that is always this one.
+func (r *rules) homeZone(hero *Actor) game_maps.MapType {
+	switch {
+	case len(r.passages) == 0:
+		return r.room.Map().GetType()
+	case hero.checkpoint != nil:
+		return hero.checkpoint.zone
+	default:
+		return r.room.FirstMap()
+	}
+}
+
+// arrivalPlace returns where a hero comes in that has come through a passage, and false if there is no such
+// passage here.
+func (r *rules) arrivalPlace(hero *Actor, passageID string) (x, y float64, exists bool) {
+	for _, passage := range r.passages {
+		if passage.at.ID == passageID {
+			x, y = r.freePlace(hero, passage.at.Arrival.X, passage.at.Arrival.Y)
+			return x, y, true
+		}
+	}
+	return 0, 0, false
+}

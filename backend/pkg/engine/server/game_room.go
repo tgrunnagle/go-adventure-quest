@@ -97,6 +97,8 @@ type GameRoom struct {
 	RoomCode string `json:"roomCode"`
 	// world is what the room shares with the other rooms of its world, and never nil
 	world *world
+	// isZone is whether the world may have other zones than this room, to which passages lead. It never changes
+	isZone bool
 
 	// simLock is the simulation lock: its holder is the only one that advances or
 	// changes the room's simulation. Handling an event with everything it raises and
@@ -698,6 +700,19 @@ func (r *GameRoom) Options() engine.Options {
 		options.NoRespawn = r.TrainingOptions.DisableRespawn
 	}
 	return options
+}
+
+// Passages returns the passages of the map if the world of the room has other zones.
+func (r *GameRoom) Passages() []game_maps.Passage {
+	if !r.isZone {
+		return nil
+	}
+	return r.Map().GetPassages()
+}
+
+// FirstMap returns the map of the first zone of the world.
+func (r *GameRoom) FirstMap() game_maps.MapType {
+	return r.world.mapType
 }
 
 // Intn returns a random number in [0, n) from the room's random source.

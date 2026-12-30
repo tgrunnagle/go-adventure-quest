@@ -28,6 +28,8 @@ type rules struct {
 	actors      []*Actor
 	places      *grid.Grid[*Actor]
 	checkpoints []*Checkpoint
+	// passages are those of the map, or none in a room whose world has no other zone
+	passages []*Passage
 	// bolts are those in flight, in the order they were shot, and boltsLoosed counts them since the reset
 	bolts       []*Bolt
 	boltsLoosed int
@@ -64,6 +66,7 @@ func newRules(room engine.Room) *rules {
 		r.checkpoints = append(r.checkpoints, checkpoint)
 		room.AddObject(checkpoint)
 	}
+	r.placePassages()
 	for _, kind := range enemyKinds {
 		for _, mark := range room.Map().GetMarks(kind.Cell) {
 			enemy := newActor(markID(room.Map(), "enemy", mark), kind.Name, kind, room.Clock())
@@ -85,7 +88,8 @@ func newRules(room engine.Room) *rules {
 }
 
 // NewPlayer returns the hero of a join, with what was saved for its username: at its checkpoint, or at the
-// start of the map before it has one here. One that spectated before is dead and comes to life after the usual
+// start of the map before it has one here. One that comes from another zone has with it what it had there, and one
+// that came through a passage is beside that. One that spectated before is dead and comes to life after the usual
 // time, so that nobody gets out of a fight by switching twice.
 func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 	hero := newActor(join.PlayerID, join.Name, Hero, r.room.Clock())
@@ -94,6 +98,15 @@ func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 	saved := r.readSaved(join.Saved)
 	hero.checkpoint = r.savedCheckpoint(saved)
 	hero.live(r.spawnPlace(hero))
+	if join.Arrival != nil {
+		if x, y, exists := r.arrivalPlace(hero, join.Arrival.Passage); exists {
+			hero.live(x, y)
+			hero.onPassage = true
+		}
+		if had, ok := join.Arrival.Luggage.(luggage); ok {
+			hero.unpack(had)
+		}
+	}
 	r.giveBack(hero, saved)
 	if join.FromSpectator {
 		hero.die()
@@ -182,6 +195,7 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 
 	var result engine.TickResult
 	result.Events = append(r.settle(blows, step), r.bury()...)
+	result.Departures = r.departures()
 	for _, a := range r.actors {
 		if a.publish() {
 			result.Updated = append(result.Updated, a)
@@ -454,11 +468,16 @@ func (r *rules) bury() []*game_objects.GameEvent {
 	return events
 }
 
-// returnToLife brings back an actor that has been dead for its time: a hero at its checkpoint, an
-// enemy at its home.
-func (r *rules) returnToLife(a *Actor, now time.Time) {
+// isDue reports whether an actor has been dead for its time.
+func (r *rules) isDue(a *Actor, now time.Time) bool {
 	options := r.room.Options()
-	if options.NoRespawn || (now.Sub(a.diedAt) < a.kind.Respawn && !options.InstantRespawn) {
+	return !options.NoRespawn && (now.Sub(a.diedAt) >= a.kind.Respawn || options.InstantRespawn)
+}
+
+// returnToLife brings back an actor that has been dead for its time: a hero at its checkpoint, an
+// enemy at its home. A hero whose checkpoint is in another zone goes there (see departures).
+func (r *rules) returnToLife(a *Actor, now time.Time) {
+	if !r.isDue(a, now) || a.brain == nil && r.homeZone(a) != r.room.Map().GetType() {
 		return
 	}
 	if a.brain != nil {
@@ -482,14 +501,19 @@ func (r *rules) touchCheckpoint(hero *Actor) {
 	}
 }
 
-// spawnPlace returns where a hero comes to life: at its checkpoint or, before it has one, at the start
-// of the map, on the first free place in rings around it.
+// spawnPlace returns where a hero comes to life: at its checkpoint or, before it has one on this map, at the
+// start of the map.
 func (r *rules) spawnPlace(hero *Actor) (float64, float64) {
 	start := r.room.Map().GetRespawnLocations()[0]
 	x, y := start.X, start.Y
 	if hero.checkpoint != nil && hero.checkpoint.zone == r.room.Map().GetType() {
 		x, y = hero.checkpoint.x, hero.checkpoint.y
 	}
+	return r.freePlace(hero, x, y)
+}
+
+// freePlace returns the first free place for a hero in rings around a place, or that place if there is none.
+func (r *rules) freePlace(hero *Actor, x, y float64) (float64, float64) {
 	const rings, places = 3, 8
 	for i := range rings * places {
 		distance := SpawnSpacingPx * float64(1+i/places)
