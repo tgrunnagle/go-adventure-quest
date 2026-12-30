@@ -34,6 +34,8 @@ type Provider struct {
 	// signer signs the tokens, and served are the keys that the provider shows
 	signer jose.JSONWebKey
 	served []jose.JSONWebKey
+	// keysURL is where the provider says that its keys are, or "" for where they are
+	keysURL string
 	// answer replaces every answer of the provider, unless it is nil
 	answer http.HandlerFunc
 	now    func() time.Time
@@ -46,7 +48,7 @@ func NewProvider(t testing.TB) *Provider {
 	p.Rotate()
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
-		p.writeJSON(w, map[string]any{"issuer": p.Issuer(), "jwks_uri": p.KeysURL()})
+		p.writeJSON(w, map[string]any{"issuer": p.Issuer(), "jwks_uri": p.namedKeysURL()})
 	})
 	mux.HandleFunc("GET /keys", func(w http.ResponseWriter, _ *http.Request) {
 		p.Fetches.Add(1)
@@ -83,6 +85,29 @@ func (p *Provider) Issuer() string {
 
 // KeysURL returns where the provider shows its keys.
 func (p *Provider) KeysURL() string { return p.server.URL + "/keys" }
+
+func (p *Provider) namedKeysURL() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.keysURL != "" {
+		return p.keysURL
+	}
+	return p.KeysURL()
+}
+
+// NameKeysURL makes the provider say that its keys are somewhere else.
+func (p *Provider) NameKeysURL(keysURL string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.keysURL = keysURL
+}
+
+// Serve replaces the keys that the provider shows.
+func (p *Provider) Serve(served ...jose.JSONWebKey) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.served = served
+}
 
 // SetClock makes the times of the tokens count from now.
 func (p *Provider) SetClock(now func() time.Time) {

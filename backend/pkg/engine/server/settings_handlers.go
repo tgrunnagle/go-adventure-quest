@@ -70,7 +70,7 @@ func (s *Server) HandleChangeSettings(w http.ResponseWriter, r *http.Request) {
 	playerToken := s.playerToken(r)
 	if playerToken == "" {
 		s.reportMissingToken(r, deniedChangeSettings, roomID)
-		writeSettingsResponse(w, http.StatusUnauthorized, "Player token is required (provide via X-Player-Token header or Authorization: Bearer header)")
+		writeSettingsResponse(w, http.StatusUnauthorized, s.missingPlayerTokenMessage(false))
 		return
 	}
 	room, exists := s.roomManager.GetGameRoom(roomID)

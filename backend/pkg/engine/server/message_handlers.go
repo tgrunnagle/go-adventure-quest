@@ -320,11 +320,11 @@ func (s *Server) handleExitGame(conn *Connection, _ types.ExitGameRequest) {
 	s.spectatorUpdateQueue <- SpectatorUpdateQueueItem{RoomID: room.ID}
 }
 
-// registerPlayer makes conn a connection of the player that req names, for the account that sent it, and reports whether that changed the
-// game master of the room. It refuses with an error of claimConnection, and then changes nothing. The player is
-// checked and gets its connection in one hold of the room's LockObject, so nobody can take its place in
-// between, and everybody afterwards finds it connected: serverLock is held until the server has the
-// connection too.
+// registerPlayer makes conn a connection of the player that req names, for the account that sent it, and
+// reports whether that changed the game master of the room. It refuses with an error of claimConnection, and
+// then changes nothing. The player is checked and gets its connection in one hold of the room's LockObject, so
+// nobody can take its place in between, and everybody afterwards finds it connected: serverLock is held until
+// the server has the connection too.
 func (s *Server) registerPlayer(conn *Connection, room *GameRoom, req types.RejoinGameRequest, account string) (*ConnectedPlayer, bool, error) {
 	s.serverLock.Lock()
 	defer s.serverLock.Unlock()

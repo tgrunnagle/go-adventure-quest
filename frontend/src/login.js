@@ -61,7 +61,8 @@ const setUser = (newUser, reason = '') => {
     reason,
   };
   clearTimeout(renewTimer);
-  if (user && !user.expired) renewTimer = setTimeout(() => renew().catch(() => {}), user.expires_in * 1000 * RENEW_AFTER);
+  // Without a refresh token the login goes on until the token has run out
+  if (user?.refresh_token && !user.expired) renewTimer = setTimeout(() => renew().catch(() => {}), user.expires_in * 1000 * RENEW_AFTER);
   listeners.forEach(listener => listener());
 };
 
@@ -107,6 +108,9 @@ export const freshToken = async () => {
 
 // The game client in public/ takes its tokens from here
 if (isLoginOn) window.gameLogin = { freshToken, renew, endLogin };
+
+// What the page shows where canSignIn() is false
+export const INSECURE_TEXT = 'The browser allows no sign-in here, because the page is on http and not on localhost. Open it on https';
 
 // Whether the browser lets a page sign in here: PKCE needs crypto.subtle, which only a secure context has
 export const canSignIn = () => window.isSecureContext;

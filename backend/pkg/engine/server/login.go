@@ -125,10 +125,10 @@ func bearerToken(r *http.Request) string {
 // X-Player-Token header only, as the Authorization header holds the access token. Without login it may come in
 // that one too, or in the query of a request that only reads.
 func (s *Server) playerToken(r *http.Request) string {
-	if s.login != nil {
-		return r.Header.Get("X-Player-Token")
+	if token := r.Header.Get("X-Player-Token"); token != "" || s.login != nil {
+		return token
 	}
-	return playerTokenFromHeaders(r)
+	return bearerToken(r)
 }
 
 // playerTokenForReading is playerToken for a request that only reads.
@@ -137,6 +137,19 @@ func (s *Server) playerTokenForReading(r *http.Request) string {
 		return token
 	}
 	return s.playerToken(r)
+}
+
+// missingPlayerTokenMessage is the error for a request without a player token, which says where to put one.
+// isReading is whether the request only reads.
+func (s *Server) missingPlayerTokenMessage(isReading bool) string {
+	where := "X-Player-Token header or Authorization: Bearer header"
+	switch {
+	case s.login != nil:
+		where = "X-Player-Token header"
+	case isReading:
+		where = "playerToken query param, X-Player-Token header, or Authorization: Bearer header"
+	}
+	return "Player token is required (provide via " + where + ")"
 }
 
 // playerNameOf returns the name that the sender of a create or join plays under: that of its account, or

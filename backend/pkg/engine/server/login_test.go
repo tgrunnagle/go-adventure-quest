@@ -360,6 +360,9 @@ func (c *playerClient) closedAfter(start time.Time, limit time.Duration) time.Du
 
 // AC1.5: the times of the server, 5 times shorter. no e2e because it takes no page.
 func TestLogin_IdleConnection_IsClosed(t *testing.T) {
+	if testing.Short() {
+		t.Skip("waits for connections to be closed")
+	}
 	t.Parallel()
 	const faster = 5
 	if NOBODY_TIMEOUT != 10*time.Second || maxMessageBytes != 64<<10 {
@@ -446,6 +449,9 @@ func TestLogin_IdleConnection_IsClosed(t *testing.T) {
 
 // AC1.6: no e2e because the browser tests share one provider.
 func TestLogin_ProviderGone(t *testing.T) {
+	if testing.Short() {
+		t.Skip("waits for a provider that hangs")
+	}
 	t.Parallel()
 	lt := newLoginTest(t)
 	const interval, answersWithin = 10 * time.Second, 6 * time.Second
@@ -608,6 +614,30 @@ func TestLogin_EventsAndLogs(t *testing.T) {
 	check(denied("state", "invalid_token", room))
 	connection.rejoinAs(room, ann, ben.access)
 	check(denied("rejoin", "invalid_token", room))
+	// The login of these is good, so their refusal is no denied access, and shows no name either
+	longName := strings.Repeat("long-name-", 7)
+	nameless := lt.provider.Token("nameless-subject", "", map[string]any{"preferred_username": nil})
+	tooLong := lt.provider.Token("long-subject", longName, nil)
+	secrets = append(secrets, longName, nameless, tooLong, "nameless-subject", "long-subject")
+	for what, request := range map[string]peerRequest{
+		"create without a name":  createAs(nameless, "a-name-that-is-asked-for"),
+		"join without a name":    joinAs(room, nameless, ""),
+		"create with a long one": createAs(tooLong, ""),
+		"join with a long one":   joinAs(room, tooLong, ""),
+		"join of a bot":          joinAs(room, ben.access, `, "isBot": true`),
+	} {
+		if answer := request.do(t, lt.http.URL); answer.status != http.StatusForbidden {
+			t.Errorf("%s: got %d %v, want 403", what, answer.status, answer.body)
+		}
+	}
+	secrets = append(secrets, "a-name-that-is-asked-for")
+	if taken := lt.take(); len(taken) != 0 {
+		t.Errorf("%d events for accounts that cannot play, want none", len(taken))
+	}
+	// A player token that is missing: the error names only the header that counts
+	missing := peerRequest{method: http.MethodGet, path: "/api/rooms/" + room.ID + "/state", header: as(ben.access, "")}
+	missing.do(t, lt.http.URL).checkError(t, http.StatusUnauthorized, "Player token is required (provide via X-Player-Token header)")
+	check(denied("state", "missing_token", room))
 	// A message that cannot be read may hold a token too
 	connection.send("RejoinGame", map[string]any{"accessToken": access, "roomId": 7})
 	connection.send("RejoinGame", access)

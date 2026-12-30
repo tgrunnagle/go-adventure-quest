@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -181,8 +182,13 @@ func (k *keys) load(ctx context.Context) ([]jose.JSONWebKey, error) {
 		if err := provider.Claims(&metadata); err != nil {
 			return nil, err
 		}
-		if _, err := parseURL(metadata.KeysURL); err != nil {
+		keysURL, err := parseURL(metadata.KeysURL)
+		if err != nil {
 			return nil, fmt.Errorf("jwks_uri: %w", err)
+		}
+		// Whoever can change the keys on their way can sign a token for any account
+		if strings.HasPrefix(k.issuer, "https:") && keysURL.Scheme != "https" {
+			return nil, errors.New("jwks_uri: want an https URL, as the issuer has one")
 		}
 		k.url = metadata.KeysURL
 	}

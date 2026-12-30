@@ -161,7 +161,6 @@
   gap: 0.5rem;
 }
 
-/* The worlds of this browser, above the two forms and as wide as both */
 /* Who signed in, with login */
 .account {
   display: flex;
@@ -178,6 +177,7 @@
   margin: 0 auto;
 }
 
+/* The worlds of this browser, above the two forms and as wide as both */
 .worlds-card {
   max-width: calc(800px + 2rem);
   margin: 0 auto 2rem;

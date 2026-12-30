@@ -904,7 +904,7 @@ func (s *Server) HandleGetRoomState(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		writeJSON(w, GetRoomStateResponse{
 			Success: false,
-			Error:   "Player token is required (provide via playerToken query param, X-Player-Token header, or Authorization: Bearer header)",
+			Error:   s.missingPlayerTokenMessage(true),
 		})
 		return
 	}
@@ -1000,7 +1000,7 @@ func (s *Server) HandleResetGame(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		writeJSON(w, ResetGameHTTPResponse{
 			Success: false,
-			Error:   "Player token is required (provide via X-Player-Token header or Authorization: Bearer header)",
+			Error:   s.missingPlayerTokenMessage(false),
 		})
 		return
 	}
@@ -1149,7 +1149,7 @@ func (s *Server) HandleGetRoomStats(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		writeJSON(w, GetRoomStatsHTTPResponse{
 			Success: false,
-			Error:   "Player token is required (provide via playerToken query param, X-Player-Token header, or Authorization: Bearer header)",
+			Error:   s.missingPlayerTokenMessage(true),
 		})
 		return
 	}
@@ -1279,7 +1279,7 @@ func (s *Server) HandleBotAction(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		writeJSON(w, types.BotActionResponse{
 			Success: false,
-			Error:   "Player token is required (provide via X-Player-Token header or Authorization: Bearer header)",
+			Error:   s.missingPlayerTokenMessage(false),
 		})
 		return
 	}
@@ -1755,7 +1755,7 @@ func (s *Server) HandleAddBot(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		writeJSON(w, AddBotResponse{
 			Success: false,
-			Error:   "Player token is required (provide via X-Player-Token header or Authorization: Bearer header)",
+			Error:   s.missingPlayerTokenMessage(false),
 		})
 		return
 	}
@@ -2005,7 +2005,7 @@ func (s *Server) HandleRemoveBot(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		writeJSON(w, RemoveBotResponse{
 			Success: false,
-			Error:   "Player token is required (provide via X-Player-Token header or Authorization: Bearer header)",
+			Error:   s.missingPlayerTokenMessage(false),
 		})
 		return
 	}

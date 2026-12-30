@@ -2,7 +2,7 @@ import {
   clickCreateNewWorld, expect, expectInGame, expectPlayerMoves, expectPlayers, heldObjects, heroOf, MAP_TYPE, submitJoinForm, test,
 } from '../game.js';
 import { BOW, noteEnemies, walkToPlace } from '../quest.js';
-import { endSessions, fillKeycloakForm, KEYCLOAK_URL, newAccount, signIn, signInButton, withTokenLife } from './keycloak.js';
+import { choosePassword, endSessions, fillKeycloakForm, KEYCLOAK_URL, newAccount, signIn, signInButton, withTokenLife } from './keycloak.js';
 
 const LOST_AT_CLOSE = 4000;
 const ENDED = 'Your login has ended. Sign in again';
@@ -36,20 +36,44 @@ async function joinWorld(page, account, { code, password }) {
 }
 
 // Lets the test cut the connection of a page, which has to open its game after this, and keeps the access token of
-// each RejoinGame
+// each RejoinGame. After forget() the next one is told that the server does not know the room
 async function controlConnection(page) {
-  const control = { tokens: [], connection: null };
+  const control = { tokens: [], connection: null, isForgotten: false };
   await page.routeWebSocket(/\/ws\?/, (client) => {
     const server = client.connectToServer();
     control.connection = { client, server };
     client.onMessage((message) => {
       const { type, payload } = JSON.parse(message);
       if (type === 'RejoinGame') control.tokens.push(payload.accessToken);
+      if (type === 'RejoinGame' && control.isForgotten) {
+        control.isForgotten = false;
+        client.send(JSON.stringify({ type: 'RejoinGameResponse', payload: { success: false, error: 'Room not found' } }));
+        return;
+      }
       server.send(message);
     });
   });
   control.cut = () => Promise.all([control.connection.client.close({ code: LOST_AT_CLOSE }), control.connection.server.close()]);
+  control.forget = () => {
+    control.isForgotten = true;
+    return control.cut();
+  };
   return control;
+}
+
+// Answers a request of the page as a server that refuses its access token
+const refuseLogin = (route) => route.fulfill({
+  status: 401,
+  headers: { 'access-control-allow-origin': '*' },
+  json: { success: false, error: 'Sign in to play', reason: 'login_required' },
+});
+
+async function rename(page, name) {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'World settings' });
+  await dialog.getByLabel('World Name').fill(name);
+  await dialog.getByRole('button', { name: 'OK' }).click();
+  await expect(dialog).toHaveCount(0);
 }
 
 // When a token runs out, in ms
@@ -195,6 +219,128 @@ test('A settings change after the end of the login says so and offers "Sign in",
     await expectInGame(page, ann.name);
     await expect(page.getByRole('status')).toHaveCount(0);
   });
+});
+
+test('A request whose token the server refuses is sent once more with a new one, and no more', async ({ newPlayerPage }) => {
+  const ann = await newAccount('ann');
+  const page = await newPlayerPage();
+  await signIn(page, ann);
+  await createWorld(page, ann);
+  const sent = [];
+  let isAlwaysRefused = false;
+  await page.route('**/api/rooms/*/settings', (route) => {
+    if (route.request().method() !== 'PUT') return route.continue();
+    sent.push(route.request().headers().authorization);
+    return isAlwaysRefused || sent.length === 1 ? refuseLogin(route) : route.continue();
+  });
+  await rename(page, 'Renamed');
+  await expect(page.getByRole('heading', { name: 'World: Renamed' })).toBeVisible();
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toMatch(/^Bearer ./);
+  expect(sent[1]).not.toBe(sent[0]);
+
+  isAlwaysRefused = true;
+  await rename(page, 'Again');
+  await expect(page.getByRole('status')).toContainText(ENDED);
+  await expect(signInButton(page)).toBeVisible();
+  expect(sent).toHaveLength(4);
+});
+
+test('The way back into a world waits for the provider, and offers "Sign in" once the login has ended', async ({ newPlayerPage }) => {
+  const ann = await newAccount('ann');
+  const page = await newPlayerPage();
+  const control = await controlConnection(page);
+  await signIn(page, ann);
+  const { code } = await createWorld(page, ann);
+  await expectPlayerMoves(page, ann.name);
+  await page.route('**/api/joinGame', (route) => (route.request().method() === 'POST' ? refuseLogin(route) : route.continue()), { times: 1 });
+  let isHeld = true;
+  await page.route(`${KEYCLOAK_URL}/**/token`, (route) => (isHeld ? route.abort() : route.continue()));
+
+  await control.forget();
+  await expect(page.getByRole('status')).toContainText('The login provider cannot be reached, try again later. Trying again in 2 s...');
+  await expect(signInButton(page)).toHaveCount(0);
+  isHeld = false;
+  await expect(page.getByRole('status')).toHaveCount(0);
+  await expectInGame(page, ann.name);
+  await expect(page.getByText(`World Code: ${code}`)).toBeVisible();
+  await expectPlayerMoves(page, ann.name);
+
+  await endSessions(ann);
+  await page.route('**/api/joinGame', refuseLogin);
+  await control.forget();
+  await expect(page.getByRole('status')).toContainText(ENDED);
+  await page.unroute('**/api/joinGame');
+  await signInButton(page).click();
+  await fillKeycloakForm(page, ann);
+  await expectInGame(page, ann.name);
+  await expect(page.getByText(`World Code: ${code}`)).toBeVisible();
+});
+
+test('Without a refresh token the login goes on until the token has run out', async ({ newPlayerPage }) => {
+  await withTokenLife(TOKEN_LIFE_S, async () => {
+    const ann = await newAccount('ann');
+    const page = await newPlayerPage();
+    // As a provider that gives a browser none
+    await page.route(`${KEYCLOAK_URL}/**/token`, async (route) => {
+      const response = await route.fetch();
+      const { refresh_token: _, ...tokens } = await response.json();
+      await route.fulfill({ response, json: tokens });
+    });
+    await signIn(page, ann);
+    await clickCreateNewWorld(page);
+    // Longer than the page waits before it renews a token
+    await page.waitForTimeout(TOKEN_LIFE_S * 1000 * 0.85);
+    await expect(page.getByText(`Signed in as ${ann.name}`)).toBeVisible();
+    await page.waitForTimeout(TOKEN_LIFE_S * 1000 * 0.3);
+    await expect(page.getByText(`Signed in as ${ann.name}`)).toBeVisible();
+    await page.getByLabel('World Name').fill('Too late');
+    await page.getByRole('button', { name: 'Start Game' }).click();
+    await expect(page.getByText(ENDED)).toBeVisible();
+    await expect(signInButton(page)).toBeVisible();
+  });
+});
+
+test('A sign-in from the game page that cannot begin says why', async ({ newPlayerPage }) => {
+  const page = await newPlayerPage();
+  await page.route(`${KEYCLOAK_URL}/**`, (route) => route.abort());
+  await page.goto('/game?roomId=a&playerId=b&playerToken=c&canvasSizeX=800&canvasSizeY=600');
+  await expect(page.getByRole('status')).toContainText('Sign in to play');
+  await signInButton(page).click();
+  await expect(page.getByRole('status')).toContainText('The login provider cannot be reached, try again later');
+});
+
+test('AC3.1: a player with a temporary password chooses its own at the first sign-in, and signs in with it', async ({ newPlayerPage }) => {
+  const added = await newAccount('ann', { temporary: true });
+  const page = await newPlayerPage();
+  await page.goto('/');
+  await signInButton(page).click();
+  await fillKeycloakForm(page, added);
+  const ann = await choosePassword(page, added);
+  await expect(page.getByText(`Signed in as ${ann.name}`)).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(signInButton(page)).toBeVisible();
+  await signIn(page, ann);
+});
+
+test('An entry from before login belongs to the account that plays it', async ({ newPlayerPage }) => {
+  const [ann, ben, cleo] = [await newAccount('ann'), await newAccount('ben'), await newAccount('cleo')];
+  const [page, cleoPage] = [await newPlayerPage(), await newPlayerPage()];
+  await signIn(cleoPage, cleo);
+  const world = await createWorld(cleoPage, cleo);
+  await page.goto('/');
+  const old = { ...world, name: 'Old world', mapType: MAP_TYPE, playerName: 'Al', players: [], playedAt: 1000 };
+  await page.evaluate((entry) => window.localStorage.setItem('adventure-quest.worlds', JSON.stringify([entry])), old);
+
+  await signIn(page, ann);
+  await page.getByRole('button', { name: 'Play Old world' }).click();
+  await expectInGame(page, ann.name);
+  await page.getByRole('button', { name: 'Exit Game' }).click();
+  await expect(entries(page)).toHaveCount(1);
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await signIn(page, ben);
+  await expect(page.getByRole('button', { name: 'Create New World' })).toBeVisible();
+  await expect(entries(page)).toHaveCount(0);
 });
 
 test('AC2.4: the address of a game does not give its player to another account', async ({ newPlayerPage }) => {

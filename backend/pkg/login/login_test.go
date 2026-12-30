@@ -2,13 +2,18 @@ package login
 
 import (
 	"crypto/x509"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-jose/go-jose/v4"
 
 	"go-ws-server/pkg/engine"
+	"go-ws-server/pkg/engine/simclock"
 	"go-ws-server/pkg/login/logintest"
 )
 
@@ -73,5 +78,115 @@ func TestCheckLogin_Invalid(t *testing.T) {
 		if got, err := checker.CheckLogin(t.Context(), token); !errors.Is(err, engine.ErrInvalidLogin) || got != (engine.Account{}) {
 			t.Errorf("%s: %+v, %v, want no account and ErrInvalidLogin", name, got, err)
 		}
+	}
+}
+
+// Which of the keys that a provider shows count.
+func TestCheckLogin_Keys(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		// served returns what the provider shows for the key of the token
+		served func(key jose.JSONWebKey) jose.JSONWebKey
+		want   error
+	}{
+		{"for signatures", func(key jose.JSONWebKey) jose.JSONWebKey { return key.Public() }, nil},
+		{"without a use", func(key jose.JSONWebKey) jose.JSONWebKey { key.Use = ""; return key.Public() }, nil},
+		{"for encryption", func(key jose.JSONWebKey) jose.JSONWebKey { key.Use = "enc"; return key.Public() }, engine.ErrInvalidLogin},
+		{"private", func(key jose.JSONWebKey) jose.JSONWebKey { return key }, engine.ErrInvalidLogin},
+	}
+	for _, tt := range tests {
+		provider := logintest.NewProvider(t)
+		key := provider.NewKey()
+		provider.Serve(provider.ServedKey(), tt.served(key))
+		token := provider.Sign(key, provider.Claims("id-1", "ann", nil))
+		if _, err := newChecker(t, provider).CheckLogin(t.Context(), token); !errors.Is(err, tt.want) {
+			t.Errorf("a key %s: %v, want %v", tt.name, err, tt.want)
+		}
+	}
+}
+
+// A token that names no key may have a new one, so the keys are fetched again.
+func TestCheckLogin_TokenWithoutKeyID(t *testing.T) {
+	t.Parallel()
+	provider, clock := logintest.NewProvider(t), simclock.NewManualClock()
+	provider.SetClock(clock.Now)
+	checker, err := New(provider.Issuer(), logintest.Audience, "", WithClock(clock.Now))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := checker.CheckLogin(t.Context(), provider.Token("id-1", "ann", nil)); err != nil {
+		t.Fatal(err)
+	}
+	key := provider.NewKey()
+	provider.Serve(provider.ServedKey(), key.Public())
+	key.KeyID = ""
+	token := provider.Sign(key, provider.Claims("id-1", "ann", nil))
+	if _, err := checker.CheckLogin(t.Context(), token); !errors.Is(err, engine.ErrInvalidLogin) {
+		t.Errorf("right after the last fetch: %v, want %v", err, engine.ErrInvalidLogin)
+	}
+	clock.Advance(fetchInterval)
+	if _, err := checker.CheckLogin(t.Context(), token); err != nil {
+		t.Errorf("after %v: %v, want an account", fetchInterval, err)
+	}
+}
+
+// Without keys that can be used nothing is known of a token.
+func TestCheckLogin_NoUsableKeys(t *testing.T) {
+	t.Parallel()
+	for name, change := range map[string]func(p *logintest.Provider){
+		"no keys": func(p *logintest.Provider) { p.Serve() },
+		"only a key for encryption": func(p *logintest.Provider) {
+			key := p.ServedKey()
+			key.Use = "enc"
+			p.Serve(key)
+		},
+		"a path in place of the address": func(p *logintest.Provider) { p.NameKeysURL("/keys") },
+		"an address of another scheme":   func(p *logintest.Provider) { p.NameKeysURL("ftp://localhost/keys") },
+	} {
+		provider := logintest.NewProvider(t)
+		token := provider.Token("id-1", "ann", nil)
+		change(provider)
+		if _, err := newChecker(t, provider).CheckLogin(t.Context(), token); !errors.Is(err, engine.ErrLoginUnavailable) {
+			t.Errorf("%s: %v, want %v", name, err, engine.ErrLoginUnavailable)
+		}
+	}
+}
+
+// Keys that came over http could be somebody else's.
+func TestKeys_HTTPSIssuer_RefusesHTTPKeys(t *testing.T) {
+	t.Parallel()
+	provider := logintest.NewProvider(t)
+	for _, tt := range []struct {
+		scheme string
+		isGood bool
+	}{{"https", true}, {"http", false}} {
+		var server *httptest.Server
+		server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			keysURL := server.URL + "/keys"
+			if tt.scheme == "http" {
+				keysURL = provider.KeysURL()
+			}
+			body := any(map[string]any{"issuer": server.URL, "jwks_uri": keysURL})
+			if r.URL.Path == "/keys" {
+				body = jose.JSONWebKeySet{Keys: []jose.JSONWebKey{provider.ServedKey()}}
+			}
+			w.Header().Set("Content-Type", "application/json")
+			if err := json.NewEncoder(w).Encode(body); err != nil {
+				t.Error(err)
+			}
+		}))
+		t.Cleanup(server.Close)
+		k := &keys{issuer: server.URL, client: server.Client(), now: time.Now}
+		got, err := k.load(t.Context())
+		if tt.isGood && (err != nil || len(got) != 1) {
+			t.Errorf("keys at https: %d, %v, want 1", len(got), err)
+		}
+		if !tt.isGood && (err == nil || !strings.Contains(err.Error(), "want an https URL")) {
+			t.Errorf("keys at http: %v, want a refusal", err)
+		}
+	}
+	if fetches := provider.Fetches.Load(); fetches != 0 {
+		t.Errorf("%d requests went to the http address, want 0", fetches)
 	}
 }

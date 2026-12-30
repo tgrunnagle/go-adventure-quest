@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useState } from 'react';
 import InventoryWindow from './InventoryWindow';
-import { signIn } from '../login';
+import { canSignIn, INSECURE_TEXT, signIn, useLogin } from '../login';
 
 const GameWrapper = ({
   roomId,
@@ -143,13 +143,18 @@ const GameWrapper = ({
     window.gameInstance?.toggleInventory();
   };
 
+  const { reason } = useLogin();
+  // Why a click on "Sign in" did nothing, or could not. The text of the way back may be the reason already
+  const signInError = canSignIn() ? reason : INSECURE_TEXT;
+
   return (
     <div className="game-wrapper">
       {wayBack && (
         <div className={wayBack.isOver ? 'error-message way-back' : 'connection-status way-back'} role="status">
           {wayBack.text}
+          {wayBack.needsLogin && signInError && signInError !== wayBack.text && ` (${signInError})`}
           {wayBack.needsLogin && (
-            <button type="button" className="btn" onClick={() => signIn(window.location.pathname + window.location.search)}>Sign in</button>
+            <button type="button" className="btn" disabled={!canSignIn()} onClick={() => signIn(window.location.pathname + window.location.search)}>Sign in</button>
           )}
           {wayBack.isOver && (
             <button type="button" className="btn" onClick={handleExitGame}>Back to the lobby</button>

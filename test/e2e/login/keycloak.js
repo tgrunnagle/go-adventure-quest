@@ -31,11 +31,11 @@ async function admin(method, path, body) {
 
 const newPassword = () => randomBytes(12).toString('hex');
 
-// Adds an account that nobody else has, with a random password
-export async function newAccount(name) {
+// Adds an account that nobody else has, with a random password. A temporary one has to be replaced at the first sign-in
+export async function newAccount(name, { temporary = false } = {}) {
   const account = { name: `${name}-${randomBytes(3).toString('hex')}`, password: newPassword() };
   const response = await admin('POST', '/users', {
-    username: account.name, enabled: true, credentials: [{ type: 'password', value: account.password, temporary: false }],
+    username: account.name, enabled: true, credentials: [{ type: 'password', value: account.password, temporary }],
   });
   return { ...account, id: response.headers.get('location').split('/').pop() };
 }
@@ -65,6 +65,16 @@ export async function fillKeycloakForm(page, account) {
   await page.locator('#username').fill(account.name);
   await page.locator('#password').fill(account.password);
   await page.locator('#kc-login').click();
+}
+
+// Chooses an own password in Keycloak's form, which the page must show, and returns the account with it
+export async function choosePassword(page, account) {
+  await expect(page.locator('#password-new')).toBeVisible();
+  const chosen = { ...account, password: newPassword() };
+  await page.locator('#password-new').fill(chosen.password);
+  await page.locator('#password-confirm').fill(chosen.password);
+  await page.getByRole('button', { name: 'Submit' }).click();
+  return chosen;
 }
 
 // Opens the lobby and signs in there
