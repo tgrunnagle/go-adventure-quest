@@ -73,6 +73,8 @@ in one hold, with `simLock` held around it as for every join. `claimConnection` 
 checks its token and marks it as connected in one hold. So a rejoin either comes first, and the joins are
 refused, or finds its player gone. `registerPlayer` calls it with `serverLock` held, and records the connection
 in `connectionsByRoom` before it lets go, so `syncConnectedPlayersLocked` never misses it.
+`removeLostPlayers` checks that a player has no connection and removes it in one hold too, with `simLock` around
+it.
 
 `serverLock` also comes before the RoomManager's `roomLock`, and `RemoveGameRoom` stops the room's tick loop
 and waits for it with `roomLock` held. The holder of `roomLock` takes no other lock but the SIEM queue's

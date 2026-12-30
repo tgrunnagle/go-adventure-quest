@@ -64,11 +64,15 @@ frontend/
 │   ├── App.js                      # Router (/, /game routes)
 │   ├── App.css
 │   ├── Api.js                      # Axios HTTP client
+│   ├── play.js                     # Create and join, for the lobby and the way back
+│   ├── worlds.js                   # The list of worlds in localStorage
+│   ├── useWayBack.js               # Brings the game page back into its world
 │   ├── botNames.js                 # nextBotName(): the name of the next bot
 │   ├── assets/                     # The pages' images: buttons, panels, banner, backdrops (drawn by scripts/generate-art.js)
 │   ├── components/
 │   │   ├── MapPreview.js           # The lobby's picture of the chosen map, drawn by public/MapPreview.js
 │   │   ├── GameControls.js         # The text on the controls
+│   │   ├── WorldList.js            # The list of worlds in the lobby
 │   │   ├── BotsPanel.js            # The "Bots" section of the game page
 │   │   ├── RoomSettingsDialog.js   # The window of settings on the game page, with the room's name
 │   │   ├── RoomSettingsDialog.css

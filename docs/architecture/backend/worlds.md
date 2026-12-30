@@ -68,6 +68,13 @@ world, by a write without a document and with the highest revision, which waits 
 **Codes:** the server reads the codes of all worlds at its start and keeps them in memory. No room gets the code
 of a world, asleep or awake, and a world keeps its code for good. The password of a world has 8 characters.
 
+## Leaving
+
+Who exits, or has had [no connection for 60 s](rooms.md#without-a-connection), leaves its world, and its hero
+keeps its items and its checkpoint for the next join with its name. A server that starts knows no players of the
+one before: it refuses their `RejoinGame` with "Room not found", and takes their join. The page does that [by
+itself](../frontend/react-app.md#the-way-back).
+
 ## Going to sleep
 
 The cleanup removes the room of a world for the same reasons as [any other](rooms.md#server). Before that it

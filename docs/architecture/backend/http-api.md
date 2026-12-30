@@ -69,14 +69,18 @@ not found" (after asking the other pods, see Rooms on other pods below). A wrong
 
 **Creating and joining:** `POST /api/createGame` takes the `mapType` of one of the maps of `GET /api/maps`, and
 answers 400 for another one with an error that lists the valid ones. It answers `{success, playerId, playerToken, roomId,
-roomCode, roomName, roomPassword, canvasSizeX, canvasSizeY}`, and in a training room also the
+roomCode, roomName, roomPassword, canvasSizeX, canvasSizeY, saved}`, and in a training room also the
 training options it took (`trainingMode`, `tickMultiplier`, `maxGameDurationSec`,
 `disableRespawnTimer`, `disableRespawn`, `maxKills`, `stepped`). `POST /api/joinGame` takes
 `{playerName, roomCode, roomPassword, isSpectator, isBot}` and answers `{success, playerId,
-playerToken, roomId, roomCode, isSpectator, canvasSizeX, canvasSizeY}`, and for a training room
-also `trainingMode`, `tickMultiplier`, `maxGameDurationSec` and `maxKills`. The canvas is the
+playerToken, roomId, roomCode, roomName, isSpectator, canvasSizeX, canvasSizeY, saved}`, for a saved room
+also its `mapType`, and for a training room also `trainingMode`, `tickMultiplier`, `maxGameDurationSec` and `maxKills`. The canvas is the
 screen of the map (800x600 for every shipped map, see [Maps](maps.md#maps)). A refusal of either is
-`{success: false, error}`, and a refused join also carries `isSpectator: false`.
+`{success: false, saved: false, error}`, and a refused join also carries `isSpectator: false`.
+
+`saved` says whether the room is that of a [world](worlds.md), which outlasts it: not in a training room, nor on a
+server without a database. The page lists only saved ones ([the list of
+worlds](../frontend/react-app.md#the-list-of-worlds)).
 
 **Worlds:** on a server with a database, a create answers once the [world](worlds.md) is saved, and a join with
 the code and password of a world that is asleep wakes it. Besides the refusals below:
@@ -127,8 +131,8 @@ for training and has no room limit, only the one of 256 stepped rooms.
 **Client limits:** with the [client limits](siem-and-limits.md#client-limits) on,
 `POST /api/createGame` and `POST /api/joinGame` return 429 with the error "Too many requests, try
 again later" to a client that is over its rate, and `Retry-After` says in how many seconds the next
-request is allowed. A script in a browser can read that header only from its own origin: in tunnel
-mode, where the API has another one, it sees just the status and the error. `POST /api/createGame`
+request is allowed. `Access-Control-Expose-Headers` lets the page read that header, although the API has another
+origin. `POST /api/createGame`
 also returns 429 to a client with 10 open rooms, with the error "You have too many open games" and
 no `Retry-After`.
 
@@ -142,8 +146,8 @@ many rooms. `POST /api/createGame` returns 400 for one unless the server was sta
 way, and without `trainingMode` it is ignored.
 
 **Player limit:** a room holds at most 16 players and spectators together (`MaxRoomPlayers`). Bots
-count as players. A player that lost its connection stays in the room and keeps its place, so a
-rejoin works in a full room too, and so does a join that takes its place (see Usernames below). Only a bot player leaves with its connection. A bot that is removed
+count as players. A player that lost its connection stays in the room and keeps its place [for 60
+s](rooms.md#without-a-connection), so a rejoin works in a full room too, and so does a join that takes its place (see Usernames below). Only a bot player leaves with its connection. A bot that is removed
 (`DELETE /api/rooms/{id}/bots/{botId}`) exits the room and frees its place. `/api/joinGame` and
 `POST /api/rooms/{id}/bots` return 409 with the error "Room is full" for a full room, the first only
 if the password is right. The second checks before it asks the Bot Service. The room can fill up

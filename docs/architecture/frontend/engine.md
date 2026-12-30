@@ -49,7 +49,8 @@ starts loading the sprite sheets (`sprites.load()`).
 | `closeConnection()` | Closes the connection normally and ends the attempts to get it back |
 | `handleMessage()` | Routes incoming messages by type |
 | `animate()` | requestAnimationFrame render loop |
-| `exitGame()` | Sends `ExitGame`, then `cleanupGame()`, which closes the connection |
+| `exitGame()` | Ends the game at once with `cleanupGame()`, and sends `ExitGame` (`leaveOn()`). Its promise settles once the server has answered, after 2 s at the latest |
+| `leavePlayer()` | The same for a player that joined, but whose game was never opened |
 | `switchRole()` | Sends `SetSpectator` for the other role (the Spectate and Play button) |
 | `rejoinGame()` | Sends `RejoinGame`, each time the connection opens |
 

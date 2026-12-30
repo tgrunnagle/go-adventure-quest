@@ -1,8 +1,10 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getMaps, createGame, joinGame } from '../Api';
+import { getMaps } from '../Api';
 import MapPreview from '../components/MapPreview';
+import WorldList from '../components/WorldList';
 import { MAX_ROOM_NAME_LENGTH } from '../components/RoomSettingsDialog';
+import { createWorld, failureText, joinWorld } from '../play';
 import './LandingPage.css';
 
 // The server refuses a longer player name
@@ -22,12 +24,6 @@ const isClientError = (error) => {
 const MAPS_LOADING = 'loading';
 const MAPS_FAILED = 'failed';
 const MAPS_READY = 'ready';
-
-// What the lobby shows when a request fails: the server's reason, if it answered with one
-const failureText = (error) => {
-  const reason = error.response?.data?.error;
-  return reason && typeof reason === 'string' ? reason : 'Failed to connect to server';
-};
 
 const LandingPage = () => {
   const navigate = useNavigate();
@@ -96,14 +92,7 @@ const LandingPage = () => {
     setError('');
     
     try {
-      const response = await createGame({
-        playerName,
-        roomName,
-        mapType: selectedMap
-      });
-      
-      // Navigate to game page with game info as query parameters
-      navigate(`/game?roomId=${response.roomId}&playerId=${response.playerId}&playerToken=${response.playerToken}&roomCode=${response.roomCode}&canvasSizeX=${response.canvasSizeX}&canvasSizeY=${response.canvasSizeY}`);
+      navigate(await createWorld({ playerName, roomName, mapType: selectedMap }));
     } catch (error) {
       console.error('Error creating game:', error);
       setError(failureText(error));
@@ -122,24 +111,7 @@ const LandingPage = () => {
     setError('');
     
     try {
-      const response = await joinGame({
-        playerName,
-        roomCode,
-        roomPassword,
-        isSpectator
-      });
-      
-      // Navigate to game page with game info as query parameters
-      let url = `/game?roomId=${response.roomId}&playerId=${response.playerId}&playerToken=${response.playerToken}&roomCode=${response.roomCode}&isSpectator=${response.isSpectator}&canvasSizeX=${response.canvasSizeX}&canvasSizeY=${response.canvasSizeY}`;
-
-      // Include training mode info if joining a training game
-      if (response.trainingMode) {
-        url += `&trainingMode=true&tickMultiplier=${response.tickMultiplier}`;
-        if (response.maxGameDurationSec) url += `&maxGameDurationSec=${response.maxGameDurationSec}`;
-        if (response.maxKills) url += `&maxKills=${response.maxKills}`;
-      }
-
-      navigate(url);
+      navigate(await joinWorld({ playerName, code: roomCode, password: roomPassword, isSpectator }));
     } catch (error) {
       console.error('Error joining game:', error);
       setError(failureText(error));
@@ -151,33 +123,35 @@ const LandingPage = () => {
     <div className="landing-page">
       <div className="landing-header">
         <h1>Adventure Quest</h1>
-        <p>Create a new game room or join an existing one</p>
+        <p>Create a new world or join an existing one</p>
       </div>
 
       <div className="landing-content">
+        <WorldList maps={maps} isLoading={isLoading} setIsLoading={setIsLoading} />
+
         <div className={previewedMap ? 'options-container options-aligned' : 'options-container'}>
           <div className="option-card">
-            <h2>Create Game</h2>
-            <p>Start a new game room that others can join</p>
+            <h2>Create World</h2>
+            <p>Start a new world that others can join</p>
             {activeOption !== 'create' && (
               <button 
                 className="btn" 
                 onClick={() => setActiveOption('create')}
               >
-                Create New Game
+                Create New World
               </button>
             )}
             
             {activeOption === 'create' && (
               <form className="form" onSubmit={handleCreateGame}>
                 <div className="form-group">
-                  <label htmlFor="create-room-name">Room Name</label>
+                  <label htmlFor="create-room-name">World Name</label>
                   <input
                     id="create-room-name"
                     type="text"
                     value={roomName}
                     onChange={(e) => setRoomName(e.target.value)}
-                    placeholder="Enter room name"
+                    placeholder="Enter world name"
                     maxLength={MAX_ROOM_NAME_LENGTH}
                     required
                     disabled={isLoading}
@@ -236,40 +210,40 @@ const LandingPage = () => {
           {/* The map's card goes under the one to join, and the column lines up with the card to create */}
           <div className="options-column">
             <div className="option-card">
-              <h2>Join Game</h2>
-              <p>Join an existing game room with a password</p>
+              <h2>Join World</h2>
+              <p>Join an existing world with a password</p>
               {activeOption !== 'join' && (
                 <button 
                   className="btn" 
                   onClick={() => setActiveOption('join')}
                 >
-                  Join Existing Game
+                  Join Existing World
                 </button>
               )}
               
               {activeOption === 'join' && (
                 <form className="form" onSubmit={handleJoinGame}>
                   <div className="form-group">
-                    <label htmlFor="join-room-code">Room Code</label>
+                    <label htmlFor="join-room-code">World Code</label>
                     <input
                       id="join-room-code"
                       type="text"
                       value={roomCode}
                       onChange={(e) => setRoomCode(e.target.value)}
-                      placeholder="Enter room code"
+                      placeholder="Enter world code"
                       required
                       disabled={isLoading}
                     />
                   </div>
                   
                   <div className="form-group">
-                    <label htmlFor="room-password">Room Password</label>
+                    <label htmlFor="room-password">World Password</label>
                     <input
                       id="room-password"
                       type="text"
                       value={roomPassword}
                       onChange={(e) => setRoomPassword(e.target.value)}
-                      placeholder="Enter room password"
+                      placeholder="Enter world password"
                       required
                       disabled={isLoading}
                     />
@@ -306,7 +280,7 @@ const LandingPage = () => {
                   {error && <div className="error">{error}</div>}
                   
                   <button type="submit" className="btn" disabled={isLoading}>
-                    {isLoading ? 'Joining...' : 'Join Game'}
+                    {isLoading ? 'Joining...' : 'Join World'}
                   </button>
                 </form>
               )}

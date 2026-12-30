@@ -253,6 +253,75 @@ func TestWorld_SleepsAndWakes(t *testing.T) {
 	waitUntil(t, "ben is the game master", func() bool { return woken.GameMasterID() == back.PlayerID })
 }
 
+// AC2.2: a new server on the same database does not know the players of the old one, but its worlds.
+// no e2e because the browser tests share one server; worlds.spec.js shows what the page does after the refusal.
+func TestWorld_RestartedServer_JoinAgain(t *testing.T) {
+	t.Parallel()
+	database := storetest.NewDatabase(t)
+	first := startWorldServer(t, newWorldGame("yard"), database)
+	created, room := first.create(worldRequest)
+	ann := first.connect(room, created.PlayerID, created.PlayerToken)
+	ann.walk(room, created.PlayerID, 90, 145)
+	ann.action(types.Action{Type: "pickup"})
+	roomState(t, room, worldBow, quest.StateOwner, created.PlayerID)
+	ann.walk(room, created.PlayerID, 90, 110)
+	ann.key("D", true)
+	waitUntil(t, "ann touches the checkpoint", func() bool {
+		return storedState(t, room, created.PlayerID, quest.StateCheckpoint) != ""
+	})
+	ann.key("D", false)
+	checkpoint := storedState(t, room, created.PlayerID, quest.StateCheckpoint)
+	if !first.server.Shutdown(t.Context()) {
+		t.Fatal("the first server could not save its worlds")
+	}
+
+	second := startWorldServer(t, newWorldGame("yard"), database)
+	page := dial(t, second.http.URL+"/ws?roomId="+created.RoomID)
+	page.send("RejoinGame", types.RejoinGameRequest{RoomID: created.RoomID, PlayerID: created.PlayerID, PlayerToken: created.PlayerToken})
+	if response := page.rejoinResponse(); response.Success || response.Error != "Room not found" {
+		t.Errorf("the rejoin was answered with %+v, want the refusal Room not found", response)
+	}
+
+	back, woken := second.wakes(created, "ann")
+	if !back.Saved || back.RoomName != worldRequest.RoomName || back.MapType != worldRequest.MapType {
+		t.Errorf("the join was answered with %+v, want the saved world with its name and map", back)
+	}
+	second.connect(woken, back.PlayerID, back.PlayerToken)
+	roomState(t, woken, worldBow, quest.StateOwner, back.PlayerID)
+	hero := roomObject(t, woken, back.PlayerID).GetState()
+	if hero[quest.StateCheckpoint] != checkpoint {
+		t.Errorf("ann has the checkpoint %v, want %v", hero[quest.StateCheckpoint], checkpoint)
+	}
+	// The checkpoint is in the middle of its cell, 14 to the right and 5 down
+	if x, y := hero[constants.StateX].(float64), hero[constants.StateY].(float64); x < 250 || x > 330 || y < 70 || y > 150 {
+		t.Errorf("ann is at %v, %v, want at the checkpoint", x, y)
+	}
+}
+
+// The answers say whether a room is that of a world.
+func TestWorld_Saved_InAnswers(t *testing.T) {
+	t.Parallel()
+	saving := startWorldServer(t, quest.Quest{}, storetest.NewDatabase(t)).siemTest
+	training := freePlayRequest
+	training.TrainingMode = true
+	for _, tt := range []struct {
+		name string
+		st   *siemTest
+		req  CreateGameHTTPRequest
+		want bool
+	}{
+		{"a world", saving, freePlayRequest, true},
+		{"a training room", saving, training, false},
+		{"a room without a database", newSIEMTest(t), freePlayRequest, false},
+	} {
+		created, _ := tt.st.create(tt.req)
+		joined := joinRoom(t, tt.st.server, created, "second", true)
+		if created.Saved != tt.want || joined.Saved != tt.want {
+			t.Errorf("%s: the create says saved %v and the join %v, want %v", tt.name, created.Saved, joined.Saved, tt.want)
+		}
+	}
+}
+
 // Whether models may play its enemies is a part of a world, but not what the enemies did.
 func TestWorld_KeepsWhoPlaysItsEnemies(t *testing.T) {
 	t.Parallel()

@@ -1,6 +1,7 @@
 # React application
 
-> **Covers**: Routing, the landing page, the game page, the bots panel, the game wrapper and the inventory window.
+> **Covers**: Routing, the landing page, the game page, the bots panel, the game wrapper, the inventory window, the
+> list of worlds and the way back into a world.
 >
 > **Code**: [`frontend/src/`](../../../frontend/src/),
 > [`frontend/src/pages/`](../../../frontend/src/pages/),
@@ -19,7 +20,7 @@ Simple two-route setup using `BrowserRouter` and `Routes` in `App`:
 
 ### LandingPage ([pages/LandingPage.js](../../../frontend/src/pages/LandingPage.js))
 
-Game lobby with create/join forms.
+Game lobby with the [list of worlds](#the-list-of-worlds) and below it the create/join forms.
 
 **State**: activeOption, roomName, roomCode, playerName, roomPassword, isSpectator, error,
 isLoading, maps, selectedMap, mapsStatus (loading, failed or ready), mapLoads
@@ -27,8 +28,8 @@ isLoading, maps, selectedMap, mapsStatus (loading, failed or ready), mapLoads
 **Key functions:**
 - `loadMaps()` - Fetches available maps on mount, and again on each press of Retry
   (`retryMapLoad()`)
-- `handleCreateGame()` - Validates fields, calls API, navigates to /game with query params
-- `handleJoinGame()` - Validates fields, calls API, includes training mode params if applicable
+- `handleCreateGame()` - Validates fields, calls `createWorld()`, navigates to its address
+- `handleJoinGame()` - Validates fields, calls `joinWorld()`, navigates to its address
 
 **Errors:** when a create or a join is refused, the form shows the `error` text of the server's
 response, such as "invalid room password" or "Room is full". Without a response, or when it has no
@@ -44,14 +45,14 @@ is waiting. Each failed try logs one "Error loading maps:" line to the console.
 
 **Form fields:**
 
-| Create Game | Join Game |
+| Create World | Join World |
 |-------------|-----------|
-| Room Name | Room Code |
-| Player Name | Room Password |
+| World Name | World Code |
+| Player Name | World Password |
 | Map Selection | Player Name |
 | | Join as Spectator checkbox |
 
-The name fields, Room Name included, take at most 64 characters, the server's limit. The create form
+The name fields, World Name included, take at most 64 characters, the server's limit. The create form
 preselects the first map of the server.
 
 **Map preview.** While the create form is open, a "Map Preview" card under the join card shows the
@@ -67,14 +68,16 @@ Container component that extracts URL parameters and renders GameWrapper.
 **URL query parameters** (read with `useLocation()` in `GamePage`):
 - `roomId`, `playerId`, `playerToken` - Session identifiers (required)
 - `canvasSizeX`, `canvasSizeY` - Canvas dimensions (required)
-- `roomCode`, `isSpectator` - Optional. `isSpectator` is the role shown until the first full update
+- `roomCode`, `isSpectator` - Optional. The code is for [the way back](#the-way-back).
+  `isSpectator` is the role shown until the first full update. The page changes it in the address with each switch
+  of the role, so that it is right after a reload
 - Training mode: `trainingMode`, `tickMultiplier`, `maxGameDurationSec`, `maxKills`
 
 Redirects to `/` with `navigate('/')` if required parameters missing.
 
-The heading names the room ("Game Room: <name>"): the `roomName` of the room's settings from the
+The heading names the room ("World: <name>"): the `roomName` of the room's settings from the
 newest full update, so that it follows a rename, and in a training room, which has no settings, the
-name of the rejoin. Below it the page shows "Player Name", "Room Code" and "Password" when they are
+name of the rejoin. Below it the page shows "Player Name", "World Code" and "Password" when they are
 set, from `onGameInfoChange`, so from the `RejoinGameResponse`.
 
 Above the game the page shows "Game master: <name>" for the room's [game
@@ -86,16 +89,16 @@ the room's name through `onGameInfoChange`. An update that is not full, or a ful
 last applied, leaves it as it is.
 
 **Settings.** In a room with [settings](../backend/game-master.md#settings) (not a training room)
-the page shows a "Settings" button, which opens the "Room settings" window, a `<dialog>`
+the page shows a "Settings" button, which opens the "World settings" window, a `<dialog>`
 ([components/RoomSettingsDialog.js](../../../frontend/src/components/RoomSettingsDialog.js)), with
-the one setting, "Room Name". `GameModule` passes the room's `settings` to the page through
+the one setting, "World Name". `GameModule` passes the room's `settings` to the page through
 `onSettingsChange`, as it passes the game master. The window shows the name the room has, and
 follows it until the game master types another, which starts a draft. **OK** sends the draft with
 `changeSettings()` and closes the window once the server accepts it; with nothing changed it sends
 no request and closes. A refusal keeps the window open with the server's error and the draft.
 **Cancel** and Escape close it and drop the draft. The name takes at most 64 characters
 (`MAX_ROOM_NAME_LENGTH`, which the create form uses too), and with it empty or only spaces OK is
-disabled and a hint says "The room needs a name". The keys typed into the field are not the game's
+disabled and a hint says "The world needs a name". The keys typed into the field are not the game's
 (see `handleKeyDown()` in GameModule.js). Everyone else sees the window read only, with "Only the
 game master can change the settings" and one **Close** button.
 
@@ -150,7 +153,7 @@ Bridge between React and game engine.
 
 **Props**: roomId, playerId, playerToken, isSpectator, canSwitchRole, canvasSizeX, canvasSizeY,
 setPlayerName, setRoomName, setRoomCode, setRoomPassword, setGameMaster, setIsSpectator,
-setSettings, onExitGame
+setSettings, onGone, wayBack, onExitGame
 
 **Buttons** below the canvas: Mute, "Inventory (I)" for a hero, "Spectate" for a player or
 "Play" for a spectator, and Exit Game. That of the role calls `switchRole()` of the game and gives up the focus, so that Space rolls and
@@ -160,7 +163,7 @@ so never in a training room, which has none.
 **Initialization** (the `useEffect` that calls `initGame()`):
 - Creates canvas ref
 - Calls `window.gameInstance.initGame()` with callbacks for connection status, game info, mute
-  changes, and errors
+  changes, errors, and a room or player that is gone
 - Does nothing on unmount: the browser's Back button leaves the game open, and the Exit Game button
   calls `exitGame()`
 
@@ -179,6 +182,60 @@ so never in a training room, which has none.
 - `onMutedChange` - Updates the label of the mute button
 - `onError` - Sets the error the page shows, such as a refused rejoin, the server's `ErrorMessage`
   ("Room not found") or "Connection error". Each successful rejoin clears it with null
+- `onGone` - Passes the server's reason on once it does not know the room or the player any more, which starts
+  [the way back](#the-way-back)
+
+While there is a `wayBack`, its text is shown in place of the error and of "Connecting to server...", and once it is
+over with a "Back to the lobby" button.
+
+### The list of worlds
+
+[worlds.js](../../../frontend/src/worlds.js) keeps the worlds that this browser has played in its `localStorage`,
+under `adventure-quest.worlds`: for each code one entry `{code, name, mapType, password, playerName, players, playedAt}`. The
+server has no list of anybody's worlds. A storage belongs to an address with its port, so another browser, or the
+same one at another address, has a list of its own. `players` are the last 10 players (`MAX_PLAYERS`) that the server
+gave this browser in the world, each `{id, name}`, for [the way back](#the-way-back).
+
+- **An entry comes** with a create or a join whose answer says `saved` (`rememberWorld()`), so none for a training
+  room or on a server without a database. It replaces the entry of the same world, with the name of the player
+  too. The list keeps the 20 played last (`MAX_WORLDS`).
+- **A new name** of the world comes with the room's settings, which GamePage passes to `renameWorld()`. That adds no
+  entry.
+- **The lobby** shows them as "Your Worlds" ([WorldList](../../../frontend/src/components/WorldList.js)) above the forms, last played first, with the map and the player's name.
+  Without any the section is not there. `useWorlds()` follows changes, those of other tabs included.
+- **Play** joins with the password and the name of the entry, always as a player. When that is refused, the
+  server's reason shows at the world, which stays in the list: it may be full or its name may be playing.
+- **Remove** takes the world off this list only, as the section says.
+- **A storage that is blocked, full or holds something else** never stops the page: what is no entry is left out, and
+  what cannot be written is not kept.
+
+[play.js](../../../frontend/src/play.js) has the create and the join that the lobby and the way back share. Before
+`joinWorld()` sends a join, it waits for `exitGame()` of the [game engine](engine.md#gamemodule-gamemodulejs): the
+Back button leaves the game open, and the server would refuse a name that is still playing. A join that its page gave
+up meanwhile is left again (`leavePlayer()`), and the next join waits for that, 2 s at most.
+
+### The way back
+
+When the server refuses a rejoin with "Room not found" (it has started anew, or the world went to sleep) or
+"Player not found in room" (60 s [without a connection](../backend/rooms.md#without-a-connection), an exit, or a join that
+took the place of its [name](../backend/rooms.md#usernames)),
+the page joins the world again by itself: `useWayBack()` in [useWayBack.js](../../../frontend/src/useWayBack.js).
+
+- **It joins** with the password and the player's name from the list of worlds, and the role that the page had.
+- **Only for a player of this browser:** the `playerId` of the address must be in the `players` of its world.
+  Otherwise a link that somebody wrote could join a kept world. Such a page, and one whose world is not in the list or
+  is a training room, shows the reason.
+- **Exit Game** replaces the game's address with the lobby, so that Back does not start a way back.
+- **The new address** replaces the old one in the history, so that Back leads to the lobby.
+- **Without an answer, and after a 429, 502, 503 or 504,** it tries again after 2, 4, 8, 16 and 30 s
+  (`RETRY_DELAYS_MS`), or later if `Retry-After` asks for it. Meanwhile the page says so.
+  A 409 after a try without an answer is tried again too: that try may have joined, and its player then holds the
+  name for 10 s.
+- **Any other refusal ends it**, such as "Alice is playing in this game" when the name has joined from another page. So does
+  the last retry. The page then shows the reason and "Back to the lobby".
+- **A third way back within 5 minutes** is not begun (`MAX_WAYS_BACK`), so that two tabs with one address do not
+  throw each other out for ever. The count is that of the open page.
+- **Leaving the page** ends it, and a player that has joined meanwhile leaves again.
 
 ### Inventory window
 

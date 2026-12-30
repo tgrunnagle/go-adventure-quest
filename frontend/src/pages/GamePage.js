@@ -4,6 +4,8 @@ import GameWrapper from '@/components/GameWrapper';
 import BotsPanel from '@/components/BotsPanel';
 import RoomSettingsDialog from '@/components/RoomSettingsDialog';
 import GameControls from '@/components/GameControls';
+import { useWayBack } from '@/useWayBack';
+import { renameWorld } from '@/worlds';
 
 // Keeps --reserved-height on the container at the height that the page takes besides the
 // canvas, with the controls list closed, so that App.css can size the canvas to fit the window
@@ -54,6 +56,7 @@ const GamePage = () => {
   // The room's settings from the newest full update, or null without any, as in a training room
   const [settings, setSettings] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const { wayBack, goBack } = useWayBack();
   const containerRef = useRef(null);
   useReservedHeight(containerRef);
 
@@ -62,7 +65,8 @@ const GamePage = () => {
   const queryRoomId = queryParams.get('roomId');
   const queryPlayerId = queryParams.get('playerId');
   const queryPlayerToken = queryParams.get('playerToken');
-  // The role at the join, which counts only until the server says what it is now
+  const queryRoomCode = queryParams.get('roomCode');
+  // The last role that the page knows of, which counts only until the server says what it is now
   const queryIsSpectator = queryParams.get('isSpectator') === 'true';
   const isSpectator = spectates ?? queryIsSpectator;
   const queryCanvasSizeX = parseInt(queryParams.get('canvasSizeX'), 10);
@@ -80,6 +84,22 @@ const GamePage = () => {
     }
   }, [queryRoomId, queryPlayerId, queryPlayerToken, queryCanvasSizeX, queryCanvasSizeY, navigate]);
   
+  // The address keeps the role, so that a reloaded page can go back into the world with it
+  useEffect(() => {
+    if (spectates === null || spectates === queryIsSpectator) return;
+    const params = new URLSearchParams(location.search);
+    params.set('isSpectator', spectates);
+    navigate(`${location.pathname}?${params}`, { replace: true });
+  }, [spectates, queryIsSpectator, location, navigate]);
+
+  // Also while the page is in the lobby after the browser's Back button, where the game stays open
+  const handleSettings = useCallback((settings) => {
+    setSettings(settings);
+    if (queryRoomCode && settings?.roomName) renameWorld(queryRoomCode, settings.roomName);
+  }, [queryRoomCode]);
+
+  const handleGone = (reason) => goBack(reason, { code: queryRoomCode, playerId: queryPlayerId, isSpectator });
+
   // Handle exit game
   const handleExitGame = useCallback(() => {
     setRoomName && setRoomName(null);
@@ -89,7 +109,8 @@ const GamePage = () => {
     setGameMaster(null);
     setSpectates(null);
     setSettingsOpen(false);
-    navigate('/');
+    // In place of the game's address, so that the Back button does not lead back into a game that was left
+    navigate('/', { replace: true });
   }, [navigate]);
 
   
@@ -107,12 +128,12 @@ const GamePage = () => {
     <div className="game-container" ref={containerRef}>
       <div className="game-info">
         <div>
-          <h2>Game Room: {shownRoomName || 'Loading...'}</h2>
+          <h2>World: {shownRoomName || 'Loading...'}</h2>
           {playerName && (
             <p>Player Name: <strong>{playerName}</strong></p>
           )}
           {roomCode && (
-            <p>Room Code: <strong>{roomCode}</strong></p>
+            <p>World Code: <strong>{roomCode}</strong></p>
           )}
           {roomPassword && (
             <p>Password: <strong>{roomPassword}</strong></p>
@@ -158,7 +179,9 @@ const GamePage = () => {
         setRoomPassword={setRoomPassword}
         setGameMaster={setGameMaster}
         setIsSpectator={setSpectates}
-        setSettings={setSettings}
+        setSettings={handleSettings}
+        onGone={handleGone}
+        wayBack={wayBack}
         onExitGame={handleExitGame}
       />
       

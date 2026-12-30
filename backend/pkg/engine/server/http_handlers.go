@@ -158,7 +158,9 @@ type CreateGameHTTPResponse struct {
 	RoomPassword string `json:"roomPassword,omitempty"`
 	CanvasSizeX  int    `json:"canvasSizeX,omitempty"`
 	CanvasSizeY  int    `json:"canvasSizeY,omitempty"`
-	Error        string `json:"error,omitempty"`
+	// Saved is whether the room is that of a world, which outlasts it
+	Saved bool   `json:"saved"`
+	Error string `json:"error,omitempty"`
 	// Training mode settings (returned when training mode is enabled)
 	TrainingMode        bool    `json:"trainingMode,omitempty"`
 	TickMultiplier      float64 `json:"tickMultiplier,omitempty"`
@@ -187,10 +189,14 @@ type JoinGameHTTPResponse struct {
 	PlayerToken string `json:"playerToken,omitempty"`
 	RoomID      string `json:"roomId,omitempty"`
 	RoomCode    string `json:"roomCode,omitempty"`
+	RoomName    string `json:"roomName,omitempty"`
+	MapType     string `json:"mapType,omitempty"`
 	IsSpectator bool   `json:"isSpectator"`
 	CanvasSizeX int    `json:"canvasSizeX,omitempty"`
 	CanvasSizeY int    `json:"canvasSizeY,omitempty"`
-	Error       string `json:"error,omitempty"`
+	// Saved is whether the room is that of a world, which outlasts it
+	Saved bool   `json:"saved"`
+	Error string `json:"error,omitempty"`
 	// Training mode settings (returned when joining a training game as spectator)
 	TrainingMode       bool    `json:"trainingMode,omitempty"`
 	TickMultiplier     float64 `json:"tickMultiplier,omitempty"`
@@ -591,6 +597,7 @@ func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 		PlayerToken:  player.Token,
 		CanvasSizeX:  canvasSizeX,
 		CanvasSizeY:  canvasSizeY,
+		Saved:        room.world != nil,
 	}
 
 	// Include training settings in response if training mode is enabled
@@ -773,9 +780,14 @@ func (s *Server) HandleJoinGame(w http.ResponseWriter, r *http.Request) {
 		PlayerToken: player.Token,
 		RoomID:      room.ID,
 		RoomCode:    room.RoomCode,
+		RoomName:    room.RoomName(),
 		IsSpectator: isSpectator,
 		CanvasSizeX: canvasSizeX,
 		CanvasSizeY: canvasSizeY,
+	}
+	if room.world != nil {
+		response.Saved = true
+		response.MapType = string(room.world.mapType)
 	}
 
 	// Include training settings in response if joining a training game

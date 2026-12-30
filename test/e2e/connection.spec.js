@@ -1,5 +1,5 @@
 import {
-  clickCreateNewGame, createGame, expect, expectPlayerMoves, expectPlayers, heldObjects, heroOf, joinGame, openCreateForm,
+  clickCreateNewWorld, createGame, expect, expectPlayerMoves, expectPlayers, heldObjects, heroOf, joinGame, openCreateForm,
   startGame, startTwoPlayerGame, test,
 } from './game.js';
 import { BOW, walkToPlace } from './quest.js';
@@ -41,7 +41,7 @@ test('exiting a game closes its connection, and a second game can be played', as
   await expect.poll(() => connections[0].closed).toBe(true);
   expect(connections[0].sent.at(-1)).toBe('ExitGame');
 
-  await clickCreateNewGame(page);
+  await clickCreateNewWorld(page);
   await startGame(page, 'Alice again');
   await expectPlayers(page, ['Alice again']);
   await expectPlayerMoves(page, 'Alice again');
@@ -54,7 +54,7 @@ test("a new game after the browser's Back button can be played, and takes the pl
   await alice.goBack();
   await expect(alice).toHaveURL('/');
 
-  await clickCreateNewGame(alice);
+  await clickCreateNewWorld(alice);
   await startGame(alice, 'Alice again');
   await expectPlayers(alice, ['Alice again']);
   await expectPlayerMoves(alice, 'Alice again');

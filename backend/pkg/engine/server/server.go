@@ -244,8 +244,8 @@ func NewServer(game engine.Game, opts ...ServerOption) *Server {
 	// Start the inactive room cleanup worker
 	go server.runCleanupInactiveRooms()
 
-	// Start the worker that passes on the role of game masters without a connection
-	go server.runGameMasterChecks()
+	// Start the worker that looks for players without a connection
+	go server.runPlayerChecks()
 
 	// Start the worker that asks the Bot Service to control enemies
 	go server.runEnemyControl()
@@ -515,15 +515,6 @@ func (s *Server) syncConnectedPlayersLocked(roomID string) bool {
 // queueFullUpdate asks for a full update of a room, read when it is sent.
 func (s *Server) queueFullUpdate(roomID string) {
 	s.gameStateUpdateQueue <- GameUpdateQueueItem{RoomID: roomID, Update: &types.GameUpdate{FullUpdate: true}}
-}
-
-// runGameMasterChecks passes on, once a second, the role of each game master that has been
-// without a connection for GameMasterTimeout.
-func (s *Server) runGameMasterChecks() {
-	for {
-		time.Sleep(GameMasterCheckInterval)
-		s.checkGameMasters()
-	}
 }
 
 // checkGameMasters passes on the role of each game master that has been without a connection for
