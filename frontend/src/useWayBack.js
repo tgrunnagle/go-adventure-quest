@@ -26,7 +26,7 @@ const retryAfterMs = (error) => 1000 * (Number(error.response?.headers?.['retry-
 export const useWayBack = () => {
   const navigate = useNavigate();
   const [wayBack, setWayBack] = useState(null);
-  // The way back that is under way, as { isGivenUp, timer }, and when the ways back of this page began
+  // The way back that is under way, as { isGivenUp, timer, hasLostAnswer }, and when the ways back of this page began
   const current = useRef(null);
   const begunAt = useRef([]);
   // The browser's Back button leaves the game open, and it may lose its player while the page is gone
@@ -65,7 +65,9 @@ export const useWayBack = () => {
     }
     begunAt.current.push(now);
 
-    const run = { isGivenUp: false, timer: null };
+    // hasLostAnswer: a try got no answer, but may have reached the server. Its player then holds the name for 10 s
+    // (NAME_CONNECT_TIMEOUT in backend/pkg/engine/server/game_room.go), and the next try can meet it
+    const run = { isGivenUp: false, timer: null, hasLostAnswer: false };
     current.current = run;
     const join = async (tries) => {
       setWayBack({ isOver: false, text: 'Going back into the world...' });
@@ -79,7 +81,9 @@ export const useWayBack = () => {
         navigate(url, { replace: true });
       } catch (error) {
         if (run.isGivenUp) return;
-        if (!isPassing(error) || tries >= RETRY_DELAYS_MS.length) {
+        if (!error.response) run.hasLostAnswer = true;
+        const isOwnName = run.hasLostAnswer && error.response?.status === 409;
+        if (!(isPassing(error) || isOwnName) || tries >= RETRY_DELAYS_MS.length) {
           current.current = null;
           end(failureText(error));
           return;

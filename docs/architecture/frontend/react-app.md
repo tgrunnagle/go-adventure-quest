@@ -225,6 +225,8 @@ the page joins the world again by itself: `useWayBack()` in [useWayBack.js](../.
 - **The new address** replaces the old one in the history, so that Back leads to the lobby.
 - **Without an answer, and after a 429, 502, 503 or 504,** it tries again after 2, 4, 8, 16 and 30 s
   (`RETRY_DELAYS_MS`), or later if `Retry-After` asks for it. Meanwhile the page says so.
+  A 409 after a try without an answer is tried again too: that try may have joined, and its player then holds the
+  name for 10 s.
 - **Any other refusal ends it**, such as "Alice is playing in this game" when the name has joined from another page. So does
   the last retry. The page then shows the reason and "Back to the lobby".
 - **A third way back within 5 minutes** is not begun (`MAX_WAYS_BACK`), so that two tabs with one address do not

@@ -378,6 +378,27 @@ test('AC2.7: while the server answers 503 the page says that it tries again, and
   await expectPlayerMoves(alice, 'Alice', bob);
 });
 
+test('a page whose join reached the server but got no answer is back in the world once its name is free again', async ({ newPlayerPage }) => {
+  test.setTimeout(60_000);
+  const alice = await newPlayerPage();
+  const connection = await controlConnection(alice);
+  const room = await createGame(alice, 'Alice');
+  const bob = await joinGame(newPlayerPage, 'Bob', room);
+  let isLost = false;
+  await alice.route('**/api/joinGame', async (route) => {
+    if (isLost || route.request().method() !== 'POST') return route.continue();
+    isLost = true;
+    expect((await route.fetch()).status()).toBe(200);
+    return route.abort();
+  });
+  await connection.losePlayer(bob, ['Bob']);
+  await expect(alice.getByRole('status')).toContainText('Failed to connect to server. Trying again in 2 s');
+  await expect(alice.getByRole('status')).toContainText('Alice is playing in this game. Trying again in 4 s');
+  await expect(alice.getByRole('status')).toHaveCount(0, { timeout: 20_000 });
+  await expectPlayers(alice, ['Alice', 'Bob']);
+  await expectPlayerMoves(alice, 'Alice', bob);
+});
+
 test('a page waits as long as a 429 asks for, and a player who leaves meanwhile does not come back', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
   const connection = await controlConnection(alice);
