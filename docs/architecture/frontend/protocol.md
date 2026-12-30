@@ -51,6 +51,10 @@ takes the connection to the pod that holds the room (see
 
 **Client -> Server:**
 
+`Key`, `Click`, `ClientState` and `Action` go out through `sendInput()`, which adds `seenMs`, the
+[seen time](../backend/defence.md#seen-time) of the input: the `simTimeMs` of the update with the highest `seq` plus the time since it
+came (`simTime`). After each rejoin they have none until the first update has come.
+
 | Type | Payload | Location |
 |------|---------|----------|
 | `RejoinGame` | `{roomId, playerId, playerToken}` | GameModule.js `rejoinGame()` |
@@ -66,7 +70,7 @@ takes the connection to the pod that holds the room (see
 | Type | Purpose |
 |------|---------|
 | `RejoinGameResponse` | Auth confirmation, room and player info, the game, the size of the map, and the theme (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)); payload in [WebSocket protocol](../backend/websocket.md#websocket-protocol) |
-| `GameState` | Object states + events + training info, numbered by `seq` (see [Order of updates](#order-of-updates)). A full update also carries `mapTheme` (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)). Also carries `simTimeMs`, which the client does not use |
+| `GameState` | Object states + events + training info, numbered by `seq` (see [Order of updates](#order-of-updates)). A full update also carries `mapTheme` (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)). Also carries `simTimeMs`, from which the client works out the `seenMs` of its inputs |
 | `Spectators` | `{seq, spectators}`, the names of the room's spectators and the number of this list ([WebSocket protocol](../backend/websocket.md#websocket-protocol)) |
 | `ExitGameResponse` | Exit confirmation |
 | `ErrorMessage` | `{message}`, such as "Room not found", which the page shows through `onError` until a successful rejoin clears it (`handleErrorMessage()`; see [WebSocket protocol](../backend/websocket.md#websocket-protocol)) |

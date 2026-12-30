@@ -86,7 +86,7 @@ starts loading the sprite sheets (`sprites.load()`).
 `{type: "dodge", direction}` for a living hero. `walkDirection()` gives the direction of the held walk keys, of both
 devices, with the last pressed of two opposite ones as on the server. Without any the hero rolls backwards, away
 from the newest aim. The server rolls in the direction from the press, also if the roll has to wait
-([the roll](../backend/defence.md#the-roll)).
+([the roll](../backend/defence.md#the-roll)). As every input it carries its [seen time](protocol.md#message-types).
 
 **Guard.** The right mouse button and LT hold the [guard](../backend/defence.md#the-guard), while either is held
 (`pressGuard()`, `releaseGuard()`).
