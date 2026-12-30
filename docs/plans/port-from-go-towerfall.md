@@ -256,7 +256,7 @@ Design choices to hold to from the start:
 | Risk | Mitigation |
 | --- | --- |
 | Splitting `GameRoom` breaks locking or determinism | Stage 2 changes structure only; keep the seeded-room and race tests, and run them with the race detector |
-| Dodges and parries feel unfair under latency | Do combat first after the port, with simulated latency, before any content |
+| Dodges and parries feel unfair under latency | Done for up to 200 ms from what the page shows to the arrival of the press: a roll and a guard count from the [seen time](../architecture/backend/defence.md#seen-time), and a blow on a hero waits for the [hold](../architecture/backend/defence.md#the-hold) of that hero. A browser test plays with a round trip of 150 ms. Left: prediction of the own movement, the blows of heroes on enemies that have moved on, and longer delays |
 | Training slows down with larger states | Measure steps per second in stages 2, 3 and 4; the grid and filtered views come before many enemies |
 | Trained enemies are unfair or dull | Target clear rates instead of maximum wins; fixed telegraphs; scripted enemies stay available |
 | Item duplication | Unique item instances, transactional moves, tests that crash between steps |

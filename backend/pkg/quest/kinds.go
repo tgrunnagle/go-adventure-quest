@@ -190,6 +190,9 @@ func parseKinds(file []byte) (Kind, []Kind, error) {
 		if err := entry.Attack.check(true); err != nil {
 			return Kind{}, nil, fmt.Errorf("kind %q: %w", entry.Kind, err)
 		}
+		if recovery := millis(entry.Attack.RecoveryMs); recovery < minRecovery {
+			return Kind{}, nil, fmt.Errorf("kind %q: recoveryMs must not be less than %d, or a parry could come after it", entry.Kind, minRecovery.Milliseconds())
+		}
 		if _, exists := scripts[entry.Attack.Mechanic]; entry.ScriptOnly && !exists {
 			return Kind{}, nil, fmt.Errorf("kind %q: there is no script for a scriptOnly kind with a %s", entry.Kind, entry.Attack.Mechanic)
 		}

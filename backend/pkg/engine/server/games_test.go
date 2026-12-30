@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"go-ws-server/pkg/engine/types"
 	"go-ws-server/pkg/quest"
 )
 
@@ -41,6 +42,40 @@ func TestNewServer_AnotherGame_IsPlayed(t *testing.T) {
 		CreateGameHTTPRequest{PlayerName: "player", RoomName: "room", MapType: "vale"}, nil)
 	if body := rr.Body.String(); rr.Code != http.StatusBadRequest || !strings.Contains(body, string(toyMap)) {
 		t.Errorf("a map of another game: %d %s, want 400 with the map of the toy", rr.Code, body)
+	}
+}
+
+// Every message with an input takes the seen time of it to the rules, and one without it none.
+func TestHandleConnection_Inputs_CarrySeenTime(t *testing.T) {
+	t.Parallel()
+	game := toyGame{actions: make(chan types.Action, 1)}
+	s := NewServer(game)
+	httpServer := httptest.NewServer(http.HandlerFunc(s.HandleWebSocket))
+	t.Cleanup(httpServer.Close)
+	created := createFreeRoom(t, s, string(toyMap))
+	room := mustRoom(t, s, created.RoomID)
+	player, _ := room.GetPlayer(created.PlayerID)
+	client := connectPlayer(t, httpServer.URL, room, player)
+	for i, tt := range []struct {
+		message    string
+		payload    map[string]any
+		wantAction string
+	}{
+		{"Key", map[string]any{"key": "W", "isDown": true}, "key"},
+		{"Click", map[string]any{"x": 1, "y": 2, "isDown": true}, "click"},
+		{"ClientState", map[string]any{"dir": 1}, "direction"},
+		{"Action", map[string]any{"type": "guard", "isDown": true}, "guard"},
+	} {
+		client.send(tt.message, tt.payload)
+		if got := <-game.actions; got.Type != tt.wantAction || got.SeenMs != nil {
+			t.Errorf("%s without a seen time gives %+v, want a %s without one", tt.message, got, tt.wantAction)
+		}
+		want := 1234.5 + float64(i)
+		tt.payload["seenMs"] = want
+		client.send(tt.message, tt.payload)
+		if got := <-game.actions; got.Type != tt.wantAction || got.SeenMs == nil || *got.SeenMs != want {
+			t.Errorf("%s gives %+v, want a %s with the seen time %v", tt.message, got, tt.wantAction, want)
+		}
 	}
 }
 

@@ -60,8 +60,8 @@ func (e guardEntry) parse(parries bool) (Guard, error) {
 
 // holdGuard notes that the button of the guard is pressed or let go. A dead actor cannot press it. isRepeat is
 // that no player presses it now: a client says again that it is held, which gives no parry, and
-// does not raise a guard that has broken since the player pressed it.
-func (a *Actor) holdGuard(isDown, isRepeat bool) {
+// does not raise a guard that has broken since the player pressed it. at is when the player did it.
+func (a *Actor) holdGuard(isDown, isRepeat bool, at time.Time) {
 	if isDown && a.dead {
 		return
 	}
@@ -70,12 +70,17 @@ func (a *Actor) holdGuard(isDown, isRepeat bool) {
 	}
 	a.guardBroken = false
 	if isDown && !a.guardHeld {
-		a.parryUntil = time.Time{}
-		if now := a.clock.Now(); !isRepeat {
-			if a.guardPressedAt.IsZero() || now.Sub(a.guardPressedAt) >= a.kind.Guard.ParryEvery {
-				a.parryUntil = now.Add(a.kind.Guard.Parry)
+		if isRepeat {
+			at = a.clock.Now()
+		}
+		a.guardHeldFrom = at
+		a.defences.parries = cut(a.defences.parries, at)
+		if !isRepeat {
+			if a.guardPressedAt.IsZero() || at.Sub(a.guardPressedAt) >= a.kind.Guard.ParryEvery {
+				// The last instant of it counts too
+				a.defences.parries = append(a.defences.parries, span{at, at.Add(a.kind.Guard.Parry + 1)})
 			}
-			a.guardPressedAt = now
+			a.guardPressedAt = at
 		}
 	}
 	a.guardHeld = isDown
@@ -101,7 +106,10 @@ func (a *Actor) updateGuard() {
 			// Nothing comes back while it is up
 			a.staminaLeft = a.stamina()
 		}
-		a.guardUp = true
+		a.guardUp, a.guardFrom = true, a.clock.Now()
+		if a.brain == nil {
+			a.guardFrom = a.sinceFree(a.guardHeldFrom)
+		}
 	}
 }
 
@@ -111,30 +119,36 @@ func (a *Actor) lowerGuard() {
 	if !a.guardUp {
 		return
 	}
+	now := a.clock.Now()
 	a.guardUp = false
-	a.parryUntil = time.Time{}
-	if now := a.clock.Now(); !a.kind.Stamina.UnderGuard && a.staminaBackFrom.Before(now) {
+	if a.brain == nil {
+		a.defences.guarded = append(a.defences.guarded, span{a.guardFrom, now})
+		a.defences.parries = cut(a.defences.parries, now)
+	}
+	if !a.kind.Stamina.UnderGuard && a.staminaBackFrom.Before(now) {
 		a.staminaBackFrom = now
 	}
 }
 
-// guards reports whether the guard of the actor is up and covers it against what comes from a place.
-func (a *Actor) guards(fromX, fromY float64) bool {
-	off := math.Remainder(math.Atan2(fromY-a.y, fromX-a.x)-a.dir, 2*math.Pi)
-	return a.guardUp && math.Abs(off) <= a.kind.Guard.HalfArcRad
+// covers reports whether a guard of the actor covers it against what comes from a direction, as it looks now.
+func (a *Actor) covers(direction float64) bool {
+	return math.Abs(math.Remainder(direction-a.dir, 2*math.Pi)) <= a.kind.Guard.HalfArcRad
 }
 
-// block pays for a blow that the guard of the actor stops. If there is not enough stamina the blow breaks the
-// guard, and block returns how much of the damage gets through.
-func (a *Actor) block(damage int) (through int, broken bool) {
+// block pays for a blow that the guard of the actor stops, and that fell at a time. If there is not enough
+// stamina the blow breaks the guard, and block returns how much of the damage gets through. What the actor has
+// spent on a move since the blow fell counts as if it were there: the blow came first.
+func (a *Actor) block(damage int, fellAt time.Time) (through int, broken bool) {
 	const rounding = 1e-9
 	perDamage := a.kind.Guard.StaminaPerDamage
-	missing := float64(damage)*perDamage - a.stamina()
+	missing := float64(damage)*perDamage - a.stamina() - a.spentSince(fellAt)
 	if missing <= rounding {
-		a.spend(float64(damage) * perDamage)
+		a.pay(float64(damage) * perDamage)
 		return 0, false
 	}
-	a.stagger(a.kind.Guard.Break)
+	// The stagger began as the blow fell, and ends what the actor has begun since
+	a.stagger(a.kind.Guard.Break - a.clock.Now().Sub(fellAt))
+	a.defences.cut(fellAt)
 	// Not up again before its button is pressed anew, and the stamina comes back without a pause
 	a.guardHeld, a.guardBroken = false, true
 	a.staminaLeft, a.staminaBackFrom = 0, a.clock.Now()
@@ -152,28 +166,9 @@ func (a *Actor) stagger(d time.Duration) {
 	a.doing, a.doingUntil = ActStagger, a.clock.Now().Add(d)
 }
 
-// land settles a blow that has reached another actor and came from (fromX, fromY): the guard of that one
-// turns it away for nothing or stops it for stamina, or it does harm. A parry staggers whoever struck it, but not
-// one that shot from afar. It returns the events of it.
+// land lets a blow that came from (fromX, fromY) reach another actor (see touch), and returns the events of it.
 func (r *rules) land(a, other *Actor, attack *Attack, fromX, fromY float64) []*game_objects.GameEvent {
-	if other.health == 0 {
-		return nil // A blow of the same tick has killed it
-	}
-	if !other.guards(fromX, fromY) {
-		return r.harm(a, other, attack.Damage, fromX, fromY)
-	}
-	if !a.clock.Now().After(other.parryUntil) {
-		if attack.Mechanic != MechanicShot {
-			a.stagger(other.kind.Guard.ParryStagger)
-		}
-		return []*game_objects.GameEvent{r.defended(a, other, DefenceParry)}
-	}
-	through, broken := other.block(attack.Damage)
-	if !broken {
-		return []*game_objects.GameEvent{r.defended(a, other, DefenceBlock)}
-	}
-	events := []*game_objects.GameEvent{r.defended(a, other, DefenceBreak)}
-	return append(events, r.harm(a, other, through, fromX, fromY)...)
+	return r.touch(other, &contact{by: a, attack: attack, fromX: fromX, fromY: fromY})
 }
 
 func (r *rules) defended(a, other *Actor, how string) *game_objects.GameEvent {

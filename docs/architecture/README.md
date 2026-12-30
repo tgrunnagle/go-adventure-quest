@@ -37,7 +37,7 @@ follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `
 - [The quest](backend/quest.md): the top-down co-op game: heroes, enemies, attacks, bolts, checkpoints,
   and the scripts of the enemies, two of which find their way around walls
 - [Stamina, the dodge roll and the guard](backend/defence.md): what attacks, rolls and blocks cost, i-frames,
-  guard break, parry and stagger, when an attack settles whether it hurts a hero
+  guard break, parry and stagger, when an attack settles whether it hurts a hero, and what counts on a slow connection
 - [Items of the quest](backend/items.md): weapons and attack sets, items on the ground and held, picking
   up, equipping and dropping
 - [Control of enemies in live games](backend/enemy-control.md): the Bot Service's enemy controller, its token
@@ -114,7 +114,7 @@ module's `initGame()`.
 | Change room settings or the game master | [backend/game-master.md](backend/game-master.md) | `backend/pkg/engine/server/settings.go`, `settings_handlers.go`, `game_master.go` |
 | Change how actors move among walls | [backend/physics.md](backend/physics.md#movement-seen-from-above) | `backend/pkg/engine/movement/slide.go`, `backend/pkg/engine/grid/grid.go` |
 | Change the quest: heroes, enemies, attacks, checkpoints | [backend/quest.md](backend/quest.md) | `backend/pkg/quest/rules.go`, `actor.go`, `bolt.go`, `brain.go` |
-| Change stamina, the dodge roll, the guard of heroes or shieldbearers, the parry or when an attack hurts | [backend/defence.md](backend/defence.md) | `backend/pkg/quest/stamina.go`, `roll.go`, `guard.go`, `bolt.go`, `rules.go`, `kinds.json` |
+| Change stamina, the dodge roll, the guard of heroes or shieldbearers, the parry or when an attack hurts | [backend/defence.md](backend/defence.md) | `backend/pkg/quest/stamina.go`, `roll.go`, `guard.go`, `hold.go`, `bolt.go`, `rules.go`, `kinds.json` |
 | Change the numbers of the quest, or add a kind of enemy | [backend/quest.md](backend/quest.md#actors) | `backend/pkg/quest/kinds.json`, `kinds.go`, and its copy `bot2/src/bot/game/quest/kinds.json` |
 | Change how the marauder or the hunter fights, or how a script-only enemy finds its way | [backend/quest.md](backend/quest.md#script-only-enemies) | `backend/pkg/quest/raid.go`, `stalk.go`, `paths.go` |
 | Change how the Bot Service controls enemies in live games | [backend/enemy-control.md](backend/enemy-control.md), [bot/enemy-service.md](bot/enemy-service.md) | `backend/pkg/engine/server/enemy_control.go`, `bot2/src/bot/service/enemy_controller.py` |
@@ -178,6 +178,10 @@ Each term links to the section that defines it.
   ([the parry](backend/defence.md#the-parry)).
 - **Stagger**: a time in which an actor can do nothing, after a guard break or as its blow is parried
   ([the stagger](backend/defence.md#the-stagger)).
+- **Seen time**: the sim time that a page showed as its player pressed something, from which a roll and a guard count
+  ([seen time](backend/defence.md#seen-time)).
+- **Hold**: how long a blow that touches a hero waits before it is settled, by how late the inputs of its player come
+  ([the hold](backend/defence.md#the-hold)).
 - **Item**: something of the quest that lies on the ground or that one hero holds; for now each is a
   weapon ([items](backend/items.md#items)).
 - **Weapon**: what a hero fights with: the sword, or an item that it has equipped. It has a damage and an

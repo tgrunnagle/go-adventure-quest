@@ -43,12 +43,13 @@ func (e rollEntry) parse() (Roll, error) {
 	}, nil
 }
 
-// startRoll starts a roll in a direction.
-func (a *Actor) startRoll(direction float64) {
+// startRoll starts a roll in a direction. Its i-frames began at a time that can be before now.
+func (a *Actor) startRoll(direction float64, iframesFrom time.Time) {
 	roll := a.kind.Roll
 	a.doing, a.doingUntil = ActRoll, a.clock.Now().Add(roll.Moving)
 	a.rollX, a.rollY = math.Cos(direction), math.Sin(direction)
 	a.rollLeftPx = roll.SpeedPxPerSec * roll.Moving.Seconds()
+	a.defences.iframes = append(a.defences.iframes, span{iframesFrom, iframesFrom.Add(roll.IFrames)})
 }
 
 // advanceAct takes a running roll or a stagger further.
@@ -62,12 +63,6 @@ func (a *Actor) advanceAct() {
 		a.doing = ""
 		a.turn()
 	}
-}
-
-// evades reports whether the actor is in the i-frames of a roll, in which nothing hurts it.
-func (a *Actor) evades() bool {
-	roll := a.kind.Roll
-	return a.doing == ActRoll && a.clock.Now().Before(a.doingUntil.Add(roll.IFrames-roll.Moving))
 }
 
 // roll moves an actor in its roll for step seconds, along the walls and through everybody.
