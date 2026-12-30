@@ -108,6 +108,7 @@ export const aimStick = (angle, length = 1) => ({ 2: length * Math.cos(angle), 3
 
 export const keyMessage = (key, isDown) => ({ type: 'Key', payload: { key, isDown } });
 export const aimMessage = (dir) => ({ type: 'ClientState', payload: { dir } });
+export const dodgeMessage = (direction) => ({ type: 'Action', payload: { type: 'dodge', direction } });
 export const attackMessage = ({ x, y }) => ({ type: 'Click', payload: { x, y, isDown: true, button: 0 } });
 // What a controller sends to attack: a point 120 px from the player, which is at (100, 100), at an angle
 export const padAttack = (angle, { x, y } = { x: 100, y: 100 }) =>

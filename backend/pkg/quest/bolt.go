@@ -3,13 +3,14 @@ package quest
 import (
 	"fmt"
 	"math"
+	"slices"
 
 	"go-ws-server/pkg/engine/constants"
 	"go-ws-server/pkg/engine/game_objects"
 	"go-ws-server/pkg/engine/geo"
 )
 
-// Bolt is what a shot sends: it flies straight on until it touches somebody it can harm or a wall, or
+// Bolt is what a shot sends: it flies straight on until it hits somebody it can harm or a wall, or
 // has flown its range. It is as it was shot, whatever becomes of its shooter meanwhile.
 type Bolt struct {
 	*game_objects.BaseGameObject
@@ -19,6 +20,8 @@ type Bolt struct {
 	fromX, fromY float64
 
 	x, y, dx, dy float64
+	// passed are those that evaded it as it touched them, which it cannot hit any more
+	passed []*Actor
 	// leftPx is how far it still flies
 	leftPx float64
 }
@@ -94,10 +97,14 @@ func (r *rules) fly(b *Bolt, step float64) (events []*game_objects.GameEvent, en
 	var first *Actor
 	firstAt := math.Inf(1)
 	for _, other := range r.actorsAlong(fromX, fromY, x, y, attack.BoltRadiusPx) {
-		if other.health == 0 || !b.shooter.canHarm(other) {
+		if other.health == 0 || !b.shooter.canHarm(other) || slices.Contains(b.passed, other) {
 			continue
 		}
-		if at, touches := touchesAt(fromX, fromY, x, y, attack.BoltRadiusPx, other); touches && at < firstAt {
+		at, touches := touchesAt(fromX, fromY, x, y, attack.BoltRadiusPx, other)
+		switch {
+		case touches && other.evades():
+			b.passed = append(b.passed, other)
+		case touches && at < firstAt:
 			first, firstAt = other, at
 		}
 	}

@@ -54,8 +54,8 @@ func TestHunter_WalkingHero_IsHit(t *testing.T) {
 		} {
 			room, hunter, hero := hunted(t, empty(60, 50), place{600, 500}, place{600 + distance*tt.offX, 500 + distance*tt.offY}, tt.key)
 			room.run(tick)
-			if hunter.swing != SwingWindup || hunter.x != 600 || hunter.y != 500 {
-				t.Fatalf("%v px, %+v: it is in %q at (%v, %v), want its wind-up at once", distance, tt, hunter.swing, hunter.x, hunter.y)
+			if hunter.swing() != SwingWindup || hunter.x != 600 || hunter.y != 500 {
+				t.Fatalf("%v px, %+v: it is in %q at (%v, %v), want its wind-up at once", distance, tt, hunter.swing(), hunter.x, hunter.y)
 			}
 			if hits := hitsBy(room.run(Hunter.Attack.Windup+hunterBoltFlies), hunter); len(hits) != 1 || hits[0].Data["objectID"] != hero.GetID() || hits[0].Data["damage"] != 15 {
 				t.Errorf("%v px, %+v: %d hits, want one of 15", distance, tt, len(hits))
@@ -84,8 +84,8 @@ func TestTelegraph_HeroChangesItsWay_IsNotHit(t *testing.T) {
 			if distance < Hunter.Attack.KeepAwayPx {
 				room.hurry(hunter, hero)
 			}
-			if room.run(tick); hunter.swing != SwingWindup {
-				t.Fatalf("%s at %v px: it is in %q, want its wind-up", tt.name, distance, hunter.swing)
+			if room.run(tick); hunter.swing() != SwingWindup {
+				t.Fatalf("%s at %v px: it is in %q, want its wind-up", tt.name, distance, hunter.swing())
 			}
 			room.press(hero, tt.before, false)
 			room.press(hero, tt.after, true)
@@ -132,8 +132,8 @@ func TestHunter_HeroAtAWall_IsHit(t *testing.T) {
 		{"around the end of the wall", short, place{745, 530}, "SA", 0, 0},
 	} {
 		room, hunter, hero := hunted(t, tt.rows, place{600, 500}, tt.hero, tt.keys)
-		if room.run(tick); hunter.swing != SwingWindup {
-			t.Fatalf("%s: it is in %q, want its wind-up", tt.name, hunter.swing)
+		if room.run(tick); hunter.swing() != SwingWindup {
+			t.Fatalf("%s: it is in %q, want its wind-up", tt.name, hunter.swing())
 		}
 		var hits int
 		for range (Hunter.Attack.Windup + hunterBoltFlies) / tick {
@@ -158,12 +158,12 @@ func TestHunter_NoWayToWhereTheHeroWillBe_AimsAtTheHero(t *testing.T) {
 		rows = with(rows, 34, y, 'B') // From x = 680 to 700 and y = 540 down
 	}
 	room, hunter, _ := hunted(t, rows, place{600, 500}, place{780, 500}, "S")
-	if room.run(tick); hunter.swing != SwingWindup || hunter.dir != 0 {
-		t.Errorf("it is in %q and looks to %v, want its wind-up at the hero, to 0", hunter.swing, hunter.dir)
+	if room.run(tick); hunter.swing() != SwingWindup || hunter.dir != 0 {
+		t.Errorf("it is in %q and looks to %v, want its wind-up at the hero, to 0", hunter.swing(), hunter.dir)
 	}
 	room, hunter, _ = hunted(t, empty(60, 50), place{600, 500}, place{780, 500}, "S")
-	if room.run(tick); hunter.swing != SwingWindup || hunter.dir < 0.5 {
-		t.Errorf("without the wall it is in %q and looks to %v, want ahead of the hero", hunter.swing, hunter.dir)
+	if room.run(tick); hunter.swing() != SwingWindup || hunter.dir < 0.5 {
+		t.Errorf("without the wall it is in %q and looks to %v, want ahead of the hero", hunter.swing(), hunter.dir)
 	}
 }
 
@@ -173,10 +173,10 @@ func TestHunter_HeroAttacks_AimsAtTheHero(t *testing.T) {
 	for _, attacks := range []bool{true, false} {
 		room, hunter, hero := hunted(t, empty(60, 50), place{600, 500}, place{780, 500}, "S")
 		if attacks {
-			hero.swing, hero.swingUntil = SwingWindup, room.clock.Now().Add(Sword.Primary.Windup)
+			hero.doing, hero.doingUntil = SwingWindup, room.clock.Now().Add(Sword.Primary.Windup)
 		}
-		if room.run(tick); hunter.swing != SwingWindup || (hunter.dir == 0) != attacks {
-			t.Errorf("hero attacks %v: it is in %q and looks to %v, want its wind-up, at the hero: %v", attacks, hunter.swing, hunter.dir, attacks)
+		if room.run(tick); hunter.swing() != SwingWindup || (hunter.dir == 0) != attacks {
+			t.Errorf("hero attacks %v: it is in %q and looks to %v, want its wind-up, at the hero: %v", attacks, hunter.swing(), hunter.dir, attacks)
 		}
 	}
 }
@@ -191,7 +191,7 @@ func TestHunter_HeroWalksAway_NoWastedShot(t *testing.T) {
 		}
 		for i := range 1500 * time.Millisecond / tick {
 			before := hunter.x
-			if room.run(tick); hunter.swing != "" {
+			if room.run(tick); hunter.swing() != "" {
 				t.Fatalf("from %v px it begins a shot after %d ticks", distance, i)
 			}
 			// To the hero, or to a firing place nearer to it
@@ -204,7 +204,7 @@ func TestHunter_HeroWalksAway_NoWastedShot(t *testing.T) {
 		}
 		room.key(hero, "D", false)
 		took := time.Duration(0)
-		for ; hunter.swing == "" && took < 3*time.Second; took += tick {
+		for ; hunter.swing() == "" && took < 3*time.Second; took += tick {
 			room.run(tick)
 		}
 		if took > time.Second {
@@ -259,11 +259,11 @@ func TestHunter_Cornered_GetsOut(t *testing.T) {
 	for _, degrees := range []float64{0, 20, 45, 70, 90} {
 		x, y := math.Cos(degrees*math.Pi/180), math.Sin(degrees*math.Pi/180)
 		room, hunter, hero := hunted(t, rows, place{corner, corner}, place{corner + 80*x, corner + 80*y}, "")
-		for took := time.Duration(0); hunter.swing == "" && took < 5*time.Second; took += tick {
+		for took := time.Duration(0); hunter.swing() == "" && took < 5*time.Second; took += tick {
 			room.run(tick)
 			room.checkFree(hunter)
 		}
-		if hunter.swing == "" {
+		if hunter.swing() == "" {
 			t.Fatalf("hero at %v degrees: it does not shoot", degrees)
 		}
 		if distance := hunter.distanceTo(hero.x, hero.y); distance < 140-1e-6 {
@@ -309,11 +309,11 @@ func TestHunter_WallInItsWay_FindsAPlace(t *testing.T) {
 		hunter.brain.seenAt = room.clock.Now()
 		for shot := range 3 {
 			took := time.Duration(0)
-			for ; hunter.swing == "" && took < 5*time.Second; took += tick {
+			for ; hunter.swing() == "" && took < 5*time.Second; took += tick {
 				room.run(tick)
 				room.checkFree(hunter)
 			}
-			if hunter.swing == "" {
+			if hunter.swing() == "" {
 				t.Fatalf("%s: it does not shoot", tt.name)
 			}
 			if shot == 0 && hunter.distanceTo(tt.home.x, tt.home.y) < 1 {
@@ -342,8 +342,8 @@ func TestHunter_WallInItsWay_HurriesNoShot(t *testing.T) {
 		t.Fatal("it does not see the hero")
 	}
 	room.hurry(hunter, hero)
-	if room.run(tick); hunter.swing != "" || !hunter.brain.hasPost {
-		t.Errorf("it is in %q, with a firing place: %v, want on its way to one", hunter.swing, hunter.brain.hasPost)
+	if room.run(tick); hunter.swing() != "" || !hunter.brain.hasPost {
+		t.Errorf("it is in %q, with a firing place: %v, want on its way to one", hunter.swing(), hunter.brain.hasPost)
 	}
 }
 
@@ -359,7 +359,7 @@ func TestHunter_Chased_StillShoots(t *testing.T) {
 		// It is not about the leash
 		hunter.brain.homeX, hunter.brain.homeY = hunter.x, hunter.y
 		took := time.Duration(0)
-		for ; hunter.swing == ""; took += tick {
+		for ; hunter.swing() == ""; took += tick {
 			if took > 3500*time.Millisecond {
 				t.Fatalf("shot %d is not within 3.5 s of the recovery", shot)
 			}
@@ -392,11 +392,11 @@ func TestHunter_NoFiringPlace_ComesToTheHero(t *testing.T) {
 		t.Errorf("after 0.5 s it is %v px from the hero, with a firing place: %v, want on its way there without", near, hunter.brain.hasPost)
 	}
 	room.run(1900 * time.Millisecond)
-	if hunter.swing != "" || hunter.distanceTo(hero.x, hero.y) > 28 {
-		t.Errorf("after 2.4 s it is in %q, %v px from the hero, want waiting next to it", hunter.swing, hunter.distanceTo(hero.x, hero.y))
+	if hunter.swing() != "" || hunter.distanceTo(hero.x, hero.y) > 28 {
+		t.Errorf("after 2.4 s it is in %q, %v px from the hero, want waiting next to it", hunter.swing(), hunter.distanceTo(hero.x, hero.y))
 	}
-	if room.run(200 * time.Millisecond); hunter.swing != SwingWindup {
-		t.Errorf("after 2.6 s it is in %q, want its wind-up", hunter.swing)
+	if room.run(200 * time.Millisecond); hunter.swing() != SwingWindup {
+		t.Errorf("after 2.6 s it is in %q, want its wind-up", hunter.swing())
 	}
 }
 
@@ -444,7 +444,7 @@ func TestHunter_FiringPlace_IsKept(t *testing.T) {
 	// It would find another one from here
 	room.put(hero, 690, 530)
 	room.run(20 * tick)
-	if hunter.brain.post != post || hunter.brain.searchedAt != searchedAt || hunter.swing != "" {
+	if hunter.brain.post != post || hunter.brain.searchedAt != searchedAt || hunter.swing() != "" {
 		t.Errorf("it searches again at %v and has the place %v, want still %v", hunter.brain.searchedAt, hunter.brain.post, post)
 	}
 	room.put(hero, post.x+100, post.y)
@@ -482,15 +482,15 @@ func TestHunter_Reset_ForgetsAll(t *testing.T) {
 		until func(a *Actor) bool
 	}{
 		{"on its way", func(a *Actor) bool { return len(a.brain.way) > 0 && a.brain.hasPost }},
-		{"in its wind-up", func(a *Actor) bool { return a.swing == SwingWindup }},
-		{"on its way after a shot", func(a *Actor) bool { return a.swing == "" && a.brain.hasShot && a.brain.hasPost }},
+		{"in its wind-up", func(a *Actor) bool { return a.swing() == SwingWindup }},
+		{"on its way after a shot", func(a *Actor) bool { return a.swing() == "" && a.brain.hasShot && a.brain.hasPost }},
 	} {
 		for _, end := range []string{"death", "reset"} {
 			name := tt.name + ", " + end
 			room := fresh()
 			hunter := room.enemy(0)
 			play(room, 1, inFront)
-			hunter.swing, hunter.brain.hasShot = "", false
+			hunter.doing, hunter.brain.hasShot = "", false
 			for i := 0; !tt.until(hunter); i++ {
 				if i > 500 {
 					t.Fatalf("%s: it never is", name)

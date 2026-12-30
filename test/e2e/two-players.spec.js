@@ -2,7 +2,7 @@ import {
   createGame, expect, expectInGame, expectPlayerMoves, expectPlayers, expectShown, expectStrikes, fillCreateForm, fillJoinForm,
   heroOf, openCreateForm, shownTexts, startTwoPlayerGame, submitJoinForm, test,
 } from './game.js';
-import { enemyOf, strike, walkTo } from './quest.js';
+import { enemyOf, strikeInReach, walkTo } from './quest.js';
 
 // Outside the gate of the camp, near the enemy that stands there
 const OUTSIDE_X = 480;
@@ -65,13 +65,13 @@ test('AC2.3: two players fight side by side, see one of them die and come back, 
   test.setTimeout(60_000);
   const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
   const pages = [alice, bob];
-  await expectStrikes(alice, 'Alice', () => alice.keyboard.press('Space'), bob);
+  await expectStrikes(alice, 'Alice', () => alice.locator('canvas').click(), bob);
 
   // The enemy comes to Alice, whose blows both see
   await walkTo(alice, 'Alice', 'x', OUTSIDE_X);
   const { mh } = await enemyOf(alice, ENEMY);
   await expect.poll(async () => {
-    await strike(alice, ENEMY);
+    await strikeInReach(alice, 'Alice', ENEMY);
     return (await enemyOf(alice, ENEMY)).h;
   }, { intervals: [150], timeout: 15_000 }).toBeLessThan(mh);
   await expect.poll(async () => (await enemyOf(bob, ENEMY)).h).toBeLessThan(mh);
@@ -151,7 +151,7 @@ test('the controls are collapsed until opened', async ({ newPlayerPage }) => {
 
   await toggle.click();
   await expect(instructions).toBeVisible();
-  // Space strikes, and must not press the toggle that the click focused
+  // Space rolls, and must not press the toggle that the click focused
   await alice.keyboard.press('Space');
   await expect(instructions).toBeVisible();
 

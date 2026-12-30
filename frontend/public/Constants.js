@@ -75,11 +75,13 @@ export class Constants {
     static ACTOR_BOW_DRAW_SEC = 0.3; // from the start of the wind-up until the bow is fully drawn
     static HERO_BOW_DRAW_SEC = 0.12; // the same for a hero, whose wind-up is shorter
     static ACTOR_HIT_FLASH_MS = 120;
+    static HERO_ROLL_FRAME_MS = 100; // time each of the four frames of a roll shows, which is one turn in all
     static HEALTH_BAR_WIDTH_PX = 32;
     static HEALTH_BAR_HEIGHT_PX = 4;
     static HEALTH_BAR_BG_COLOR = '#2b2233';
     static HERO_NAME_COLOR = '#2b2233'; // over its head
     static HERO_HEALTH_COLOR = '#4fae4a';
+    static HERO_STAMINA_COLOR = '#e8c33c';
     static ENEMY_HEALTH_COLOR = '#c8324a';
     // Of an enemy without sprites, its burst, and its name
     static SKELETON_COLOR = '#e6e0cf';
@@ -95,6 +97,9 @@ export class Constants {
     static HUD_BG_COLOR = 'rgba(0, 0, 0, 0.7)';
     static HUD_BAR_WIDTH_PX = 190;
     static HUD_BAR_HEIGHT_PX = 12;
+    static HUD_BAR_GAP_PX = 4; // between the bars of health and stamina
+    static HUD_STAMINA_FLASH_MS = 300; // of the stamina bar when a press finds none
+    static HUD_STAMINA_FLASH_COLOR = '#ff6a5c';
     static HUD_LINE_HEIGHT_PX = 20;
     static HUD_DEAD_FONT = '48px VT323, Arial';
     static HUD_DEAD_TEXT = 'You died';
@@ -107,7 +112,7 @@ export class Constants {
     static ITEM_PROMPT_FONT = '18px VT323, Arial';
     static ITEM_PROMPT_OFFSET_PX = 30; // from the item down to the middle of the text
     // How long after a press for the next weapon another press goes on from it, rather than from the weapon
-    // that the server says. Longer than any attack of a hero, for whose end the server waits
+    // that the server says. Longer than any attack or roll of a hero, for whose end the server waits
     static WEAPON_WANTED_MS = 1000;
 
     // Plain reticle, drawn until its sprite is loaded

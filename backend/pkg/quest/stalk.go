@@ -24,8 +24,8 @@ const (
 func (r *rules) stalk(a *Actor, step float64) (float64, float64) {
 	b, now := a.brain, r.room.Clock().Now()
 	sees := r.watch(a)
-	if a.swing != "" {
-		if a.swing == SwingWindup {
+	if a.doing != "" {
+		if a.doing == SwingWindup {
 			b.shotFrom, b.hasShot = place{a.x, a.y}, true
 		}
 		b.waitsSince = now
@@ -123,7 +123,7 @@ func (r *rules) goToPost(a *Actor, step float64) (float64, float64) {
 func (r *rules) lead(a, target *Actor) (place, bool) {
 	attack, at := a.kind.Attack, place{target.x, target.y}
 	wayX, wayY := target.steer()
-	if target.swing != "" {
+	if target.swing() != "" {
 		wayX, wayY = 0, 0
 	}
 	stepPx := target.kind.SpeedPxPerSec * leadStep.Seconds()

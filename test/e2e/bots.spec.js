@@ -1,6 +1,6 @@
 import {
-  addButton, botsSection, createGame, difficultyChoice, expect, expectInGame, expectListed, expectPlayerMoves, expectStrikes,
-  heroOf, joinAsSpectator, removeButton, startTwoPlayerGame, test,
+  addButton, botsSection, createGame, difficultyChoice, expect, expectInGame, expectListed, expectPlayerMoves, expectRolls,
+  expectStrikes, heroOf, joinAsSpectator, removeButton, startTwoPlayerGame, test,
 } from './game.js';
 
 // No game has bot players for now, so the answers about a room's bots are staged here. The rest, as who
@@ -90,20 +90,22 @@ test('the game master adds a bot of a picked difficulty, sees it in the list, an
   ]);
 });
 
-test('after a click on Add bot, Space strikes and adds no second bot', async ({ newPlayerPage }) => {
+test('after a click on Add bot, Space rolls and adds no second bot', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
   const staged = new StagedBots();
   await staged.serve(alice);
   await createGame(alice, 'Alice');
-  await addButton(alice).click();
+  await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
+  // The click is a strike too, and a press of Space early in it would be forgotten
+  await expectStrikes(alice, 'Alice', () => addButton(alice).click());
   await expectListed(alice, ['Bot 1 (M)']);
   await expect(addButton(alice)).not.toBeFocused();
   expect(staged.requests).toHaveLength(1);
+  await expect.poll(async () => (await heroOf(alice, 'Alice')).sw).toBe('');
 
-  await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
-  await expectStrikes(alice, 'Alice', () => alice.keyboard.press('Space'));
+  await expectRolls(alice, 'Alice', () => alice.keyboard.press('Space'));
 
-  // The strike came from the server after the key was released, so a second add would have been sent by now
+  // The roll came from the server after the key was released, so a second add would have been sent by now
   expect(staged.requests).toHaveLength(1);
   await expectListed(alice, ['Bot 1 (M)']);
 });

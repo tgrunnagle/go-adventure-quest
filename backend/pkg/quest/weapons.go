@@ -21,6 +21,8 @@ type Weapon struct {
 	Cell byte
 	// AttackSet names the attacks that the weapon gives
 	AttackSet string
+	// Stamina is what each attack with the weapon costs
+	Stamina int
 	// Primary is the attack of that set in slotPrimary, with the damage of the weapon
 	Primary Attack
 }
@@ -46,6 +48,7 @@ type weaponEntry struct {
 	Name      string `json:"name"`
 	Cell      string `json:"cell"`
 	Damage    int    `json:"damage"`
+	Stamina   int    `json:"stamina"`
 	AttackSet string `json:"attackSet"`
 }
 
@@ -127,11 +130,14 @@ func (e weaponEntry) parse(primaries map[string]Attack, isDefault bool) (*Weapon
 	if e.Damage <= 0 {
 		return nil, errors.New("damage must be given and more than 0")
 	}
+	if e.Stamina <= 0 {
+		return nil, errors.New("stamina must be given and more than 0")
+	}
 	primary, exists := primaries[e.AttackSet]
 	if !exists {
 		return nil, fmt.Errorf("there is no attack set %q", e.AttackSet)
 	}
-	weapon := &Weapon{ID: e.Weapon, Name: e.Name, AttackSet: e.AttackSet, Primary: primary}
+	weapon := &Weapon{ID: e.Weapon, Name: e.Name, AttackSet: e.AttackSet, Stamina: e.Stamina, Primary: primary}
 	weapon.Primary.Damage = e.Damage
 	switch {
 	case isDefault && e.Cell != "":

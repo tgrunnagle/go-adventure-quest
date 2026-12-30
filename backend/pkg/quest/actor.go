@@ -24,27 +24,34 @@ type Actor struct {
 	x, y, dx, dy float64
 	// dir is where the actor looks and strikes, in radians
 	dir float64
-	// aim is where the inputs point. An actor that follows them looks there except while it attacks, so
+	// aim is where the inputs point. An actor that follows them looks there except while it attacks or rolls, so
 	// that a blow can be dodged
 	aim    float64
 	health int
+	// staminaLeft is the stamina that the actor had left when it last spent some, at staminaSpentAt (see
+	// stamina)
+	staminaLeft    float64
+	staminaSpentAt time.Time
 
 	// held are the movement keys that are down, in the order they were pressed
 	held []string
-	// attackPressed is when the last press of an attack was that has not become one, if attackQueued
-	attackPressed time.Time
-	attackQueued  bool
+	// pressed is the last press of an attack or a roll, if that has not begun
+	pressed *press
 
 	// equipped is the item that a hero fights with, or nil for the default weapon, and itemAction what it
-	// wants to do with an item as soon as it does not attack
+	// wants to do with an item as soon as it neither attacks nor rolls
 	equipped   *Item
 	itemAction *itemAction
 
-	// swing is the part of the attack that the actor is in, until swingUntil
-	swing      string
-	swingUntil time.Time
+	// doing is the one thing that keeps the actor busy, until doingUntil: a part of an attack (SwingWindup,
+	// SwingStrike or SwingRecovery) or of a roll (ActRoll or ActRecover), or "". What clients get of it is
+	// swing and act
+	doing      string
+	doingUntil time.Time
+	// rollX and rollY are the direction of a roll, and rollLeftPx is how far it still goes
+	rollX, rollY, rollLeftPx float64
 	// chargeLeftPx is how far a charge still goes, chargeFromX and chargeFromY are where it was before
-	// this tick, and trampled is whom it has hit
+	// this tick, and trampled is whom it has touched
 	chargeLeftPx             float64
 	chargeFromX, chargeFromY float64
 	trampled                 []*Actor
@@ -78,6 +85,8 @@ func newActor(id, name string, kind Kind, clock game_objects.Clock) *Actor {
 	})
 	if kind.ObjectType == ObjectTypeEnemy {
 		a.SetState(StateKind, kind.ID)
+	} else {
+		a.SetState(StateMaxStamina, kind.Stamina.Max)
 	}
 	return a
 }
@@ -98,13 +107,13 @@ func (a *Actor) attack() *Attack {
 	return &a.kind.Attack
 }
 
-// live puts the actor at a place, unharmed and without an attack. Keys that are held stay held.
+// live puts the actor at a place, unharmed, rested and neither attacking nor rolling. Keys that are held stay held.
 func (a *Actor) live(x, y float64) {
 	a.x, a.y, a.dx, a.dy = x, y, 0, 0
 	a.health = a.kind.MaxHealth
+	a.staminaLeft = float64(a.kind.Stamina.Max)
 	a.dead = false
-	a.swing = ""
-	a.attackQueued = false
+	a.stop()
 	a.harmedBy = nil
 }
 
@@ -114,9 +123,29 @@ func (a *Actor) die() {
 	a.diedAt = a.clock.Now()
 	a.health = 0
 	a.dx, a.dy = 0, 0
-	a.swing = ""
-	a.attackQueued = false
+	a.stop()
 	a.itemAction = nil
+}
+
+// stop ends an attack or a roll, and forgets the press of one.
+func (a *Actor) stop() {
+	a.doing, a.rollLeftPx, a.pressed = "", 0, nil
+}
+
+// swing returns the part of an attack that the actor is in, or "".
+func (a *Actor) swing() string {
+	if a.act() != "" {
+		return ""
+	}
+	return a.doing
+}
+
+// act returns the part of a roll that the actor is in, or "".
+func (a *Actor) act() string {
+	if a.doing == ActRoll || a.doing == ActRecover {
+		return a.doing
+	}
+	return ""
 }
 
 // publish writes what clients get of the actor, and reports whether that changed.
@@ -133,10 +162,12 @@ func (a *Actor) publish() bool {
 		constants.StateDir:    a.dir,
 		constants.StateHealth: a.health,
 		constants.StateDead:   a.dead,
-		StateSwing:            a.swing,
+		StateSwing:            a.swing(),
 	}
 	if a.brain == nil {
 		next[StateKills] = a.stats.kills
+		next[StateAct] = a.act()
+		next[StateStamina] = a.shownStamina()
 		next[StateCheckpoint] = checkpoint
 		next[StateWeapon] = a.weapon().ID
 		next[StateEquipped] = ""
@@ -166,7 +197,7 @@ func (a *Actor) GetBoundingShape() geo.Shape {
 
 // GetEventTypes returns the inputs, which heroes and enemies take alike.
 func (a *Actor) GetEventTypes() []game_objects.EventType {
-	return []game_objects.EventType{EventMoveInput, EventTurnInput, EventAttackInput, EventInputReleased, EventItemInput}
+	return []game_objects.EventType{EventMoveInput, EventTurnInput, EventAttackInput, EventInputReleased, EventItemInput, EventDodgeInput}
 }
 
 // Handle notes an input of the hero's player, or of whoever controls the enemy. It shows in the next
@@ -182,6 +213,14 @@ func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObjec
 			name, _ := event.Data[dataAction].(string)
 			target, _ := event.Data[dataTarget].(string)
 			a.itemAction = &itemAction{name: name, target: target}
+		}
+		return unchanged
+	}
+	if event.EventType == EventDodgeInput {
+		// Nor do enemies roll
+		if a.brain == nil && !a.dead {
+			direction, _ := event.Data[dataDirection].(float64)
+			a.pressed = &press{at: a.clock.Now(), isRoll: true, direction: direction}
 		}
 		return unchanged
 	}
@@ -212,7 +251,7 @@ func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObjec
 		a.pressAttack()
 	case EventInputReleased:
 		a.held = nil
-		a.attackQueued = false
+		a.pressed = nil
 	}
 	return unchanged
 }
@@ -223,16 +262,48 @@ func (a *Actor) followsInputs() bool {
 	return a.brain == nil || (a.brain.controlled && a.brain.target != nil)
 }
 
-// turn lets an actor that follows its inputs look where they point, unless it is dead or attacks.
+// turn lets an actor that follows its inputs look where they point, unless it is dead, attacks or rolls.
 func (a *Actor) turn() {
-	if a.followsInputs() && !a.dead && a.swing == "" {
+	if a.followsInputs() && !a.dead && a.doing == "" {
 		a.dir = a.aim
 	}
 }
 
+// press is what an actor wants to do as soon as it can: attack, or roll in a direction.
+type press struct {
+	at        time.Time
+	isRoll    bool
+	direction float64
+}
+
 func (a *Actor) pressAttack() {
-	a.attackQueued = true
-	a.attackPressed = a.clock.Now()
+	a.pressed = &press{at: a.clock.Now()}
+}
+
+// startPressed starts the attack or the roll that was pressed last, unless the actor does something. One for
+// which there is no stamina stays due, for as long as a press counts.
+func (a *Actor) startPressed() {
+	if a.doing != "" || a.pressed == nil {
+		return
+	}
+	now, pressed := a.clock.Now(), a.pressed
+	if now.Sub(pressed.at) > pressBuffer {
+		a.pressed = nil
+		return
+	}
+	cost := a.weapon().Stamina
+	if pressed.isRoll {
+		cost = a.kind.Roll.Stamina
+	}
+	if !a.spend(cost) {
+		return
+	}
+	a.pressed = nil
+	if pressed.isRoll {
+		a.startRoll(pressed.direction)
+	} else {
+		a.doing, a.doingUntil = SwingWindup, now.Add(a.attack().Windup)
+	}
 }
 
 // steer returns the direction that the held keys give, as a vector of length 1 or 0. Of two opposite
@@ -269,39 +340,27 @@ func (a *Actor) advanceSwing() bool {
 	now, attack := a.clock.Now(), a.attack()
 	strikes := false
 	switch {
-	case a.swing == SwingWindup && !now.Before(a.swingUntil):
+	case a.doing == SwingWindup && !now.Before(a.doingUntil):
 		strikes = true
 		if attack.Mechanic == MechanicCharge {
-			a.swing = SwingStrike
+			a.doing = SwingStrike
 			a.chargeLeftPx = attack.ChargePx()
 			a.trampled = nil
 		} else {
-			a.swing = SwingRecovery
-			a.swingUntil = a.swingUntil.Add(attack.Recovery)
+			a.doing = SwingRecovery
+			a.doingUntil = a.doingUntil.Add(attack.Recovery)
 		}
-	case a.swing == SwingStrike && a.chargeLeftPx > 0:
+	case a.doing == SwingStrike && a.chargeLeftPx > 0:
 		strikes = true
-	case a.swing == SwingStrike:
-		a.swing = SwingRecovery
-		a.swingUntil = now.Add(attack.Recovery)
+	case a.doing == SwingStrike:
+		a.doing = SwingRecovery
+		a.doingUntil = now.Add(attack.Recovery)
 	}
-	if a.swing == SwingRecovery && !now.Before(a.swingUntil) {
-		a.swing = ""
+	if a.doing == SwingRecovery && !now.Before(a.doingUntil) {
+		a.doing = ""
 		a.turn()
 	}
 	return strikes
-}
-
-// startSwing starts an attack that is due, unless one runs.
-func (a *Actor) startSwing() {
-	if a.swing != "" || !a.attackQueued {
-		return
-	}
-	a.attackQueued = false
-	if now := a.clock.Now(); now.Sub(a.attackPressed) <= attackBuffer {
-		a.swing = SwingWindup
-		a.swingUntil = now.Add(a.attack().Windup)
-	}
 }
 
 // canHarm reports whether an actor can harm another: not itself, nor one of its faction.

@@ -31,6 +31,11 @@ const (
 	StateControlled = "ctl"
 	// StateKills is how many enemies a hero has helped to kill since the reset
 	StateKills = "kills"
+	// StateAct is what a hero does besides attacks: "", ActRoll or ActRecover
+	StateAct = "act"
+	// StateStamina is the stamina that a hero has left, and StateMaxStamina its full stamina
+	StateStamina    = "st"
+	StateMaxStamina = "mst"
 	// StateCheckpoint is the ID of the checkpoint where a hero comes back to life, "" for the start
 	StateCheckpoint = "cp"
 	// StateWeapon is the weapon of a hero, as items.json names it, and StateEquipped the ID of the item
@@ -49,6 +54,12 @@ const (
 	SwingRecovery = "recovery"
 )
 
+// The parts of a roll: first it moves, and then it stands.
+const (
+	ActRoll    = "roll"
+	ActRecover = "recover"
+)
+
 // Faction is the side of an actor. Those of one side cannot harm each other.
 type Faction string
 
@@ -64,6 +75,7 @@ const (
 	EventAttackInput   game_objects.EventType = "attack_input"
 	EventInputReleased game_objects.EventType = "input_released"
 	EventItemInput     game_objects.EventType = "item_input"
+	EventDodgeInput    game_objects.EventType = "dodge_input"
 
 	// EventActorHit is a blow that hit: objectID, attackerID, damage, x and y
 	EventActorHit game_objects.EventType = "actor_hit"
@@ -80,6 +92,9 @@ const (
 	dataAction    = "action"
 	dataTarget    = "target"
 )
+
+// actionDodge is the type of the action that rolls.
+const actionDodge = "dodge"
 
 // The types of the actions with items.
 const (
@@ -103,8 +118,9 @@ const (
 	PickupPx = 40.0
 	// SpawnSpacingPx is how far apart heroes come to life at one place
 	SpawnSpacingPx = 36.0
-	// attackBuffer is how long the press of an attack waits for the one before it to end
-	attackBuffer = 250 * time.Millisecond
+	// pressBuffer is how long the press of an attack or a roll waits until it can begin: for the attack or
+	// roll before it to end, or for stamina
+	pressBuffer = 250 * time.Millisecond
 	// viewMarginPx is how far past the edge of the screen a player gets updates, so that what comes
 	// in is there before it is seen
 	viewMarginPx = 100.0

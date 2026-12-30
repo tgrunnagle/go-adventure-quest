@@ -1,6 +1,6 @@
 import { Constants } from '../Constants.js';
 import { playerColor } from '../PlayerColor.js';
-import { ART_SCALE, FRAMES, sprites } from '../Sprites.js';
+import { ART_SCALE, FRAMES, ROLL_FRAMES, sprites } from '../Sprites.js';
 import { bowPose, weaponAngle, weaponOf, WINDUP } from '../Weapons.js';
 import { GameObjectWithPosition } from './GameObject.js';
 
@@ -8,6 +8,8 @@ import { GameObjectWithPosition } from './GameObject.js';
 // Only a charge has a strike
 const STRIKE = 'strike';
 const RECOVERY = 'recovery';
+// The part of a roll in which a hero moves, in the state `act`, ActRoll on the server
+const ROLL = 'roll';
 
 // The side of an actor that shows when it looks at an angle: down, up or to a side
 export function facingOf(dir) {
@@ -53,9 +55,9 @@ class ActorGameObject extends GameObjectWithPosition {
         return this.flashStartMs !== null && timestamp - this.flashStartMs < Constants.ACTOR_HIT_FLASH_MS;
     }
 
-    // Where the actor looks. In an attack it cannot turn, whatever its player aims at
+    // Where the actor looks. In an attack or a roll it cannot turn, whatever its player aims at
     direction() {
-        return this.serverState.sw ? this.serverState.dir : this.interpDirection();
+        return this.serverState.sw || this.serverState.act ? this.serverState.dir : this.interpDirection();
     }
 
     render(canvasCtx, timestamp) {
@@ -134,6 +136,10 @@ export class HeroGameObject extends ActorGameObject {
     sprite = 'hero';
     tintSprite = 'heroTint';
     healthColor = Constants.HERO_HEALTH_COLOR;
+    // When its last roll began, and whether that goes to the left
+    rollStartMs = null;
+    isRollToLeft = false;
+    staminaFlashStartMs = null;
 
     get weapon() {
         return weaponOf(this.serverState.wpn);
@@ -161,7 +167,48 @@ export class HeroGameObject extends ActorGameObject {
 
     changeSounds(prev, next) {
         const isNewCheckpoint = Boolean(next.cp) && next.cp !== prev.cp;
-        return [...super.changeSounds(prev, next), ...(isNewCheckpoint ? ['checkpoint'] : [])];
+        const isNewRoll = next.act === ROLL && prev.act !== ROLL;
+        return [...super.changeSounds(prev, next), ...(isNewCheckpoint ? ['checkpoint'] : []), ...(isNewRoll ? ['roll'] : [])];
+    }
+
+    setServerState(state, key = null) {
+        const { act } = this.serverState;
+        super.setServerState(state, key);
+        if (this.serverState.act !== ROLL) return;
+        const { dx, dir } = this.serverState;
+        if (act !== ROLL) {
+            this.rollStartMs = performance.now();
+            this.isRollToLeft = Math.cos(dir) < 0;
+        }
+        // Straight up or down, or against a wall, it keeps its side
+        if (Math.abs(dx) > 1) this.isRollToLeft = dx < 0;
+    }
+
+    // In a roll it is a ball that turns, and then crouches as it began, without a weapon in its hand
+    drawSprites(canvasCtx, timestamp, x, y, dir) {
+        const { act, rad } = this.serverState;
+        if (!act) {
+            super.drawSprites(canvasCtx, timestamp, x, y, dir);
+            return;
+        }
+        const turned = Math.floor(Math.max(0, timestamp - this.rollStartMs) / Constants.HERO_ROLL_FRAME_MS);
+        const frame = `Roll${act === ROLL ? turned % ROLL_FRAMES : 0}`;
+        const { w, h } = FRAMES[this.sprite + frame];
+        const [left, top] = [x - w * ART_SCALE / 2, y + rad - h * ART_SCALE];
+        canvasCtx.save();
+        if (this.isFlashing(timestamp)) canvasCtx.globalAlpha = 0.5;
+        sprites.draw(canvasCtx, this.sprite + frame, left, top, { flip: this.isRollToLeft });
+        sprites.draw(canvasCtx, this.tintSprite + frame, left, top, { flip: this.isRollToLeft, tint: this.color });
+        canvasCtx.restore();
+    }
+
+    // Shows for a moment that there is no stamina for what the player wants to do
+    flashStamina(nowMs) {
+        this.staminaFlashStartMs = nowMs;
+    }
+
+    isStaminaFlashing(timestamp) {
+        return this.staminaFlashStartMs !== null && timestamp - this.staminaFlashStartMs < Constants.HUD_STAMINA_FLASH_MS;
     }
 
     drawOverhead(canvasCtx, x, top) {
@@ -173,26 +220,32 @@ export class HeroGameObject extends ActorGameObject {
         canvasCtx.fillText(this.serverState.name, x, top - 21);
     }
 
-    // Its health, kills and weapon, and that it is dead
-    drawHud(canvasCtx, width, height) {
-        const { h, mh, kills, dead } = this.serverState;
+    // Its health, stamina, kills and weapon, and that it is dead
+    drawHud(canvasCtx, width, height, timestamp) {
+        const { h, mh, st, mst, kills, dead } = this.serverState;
         const padding = Constants.OVERLAY_MARGIN_PX;
         const [barWidth, barHeight] = [Constants.HUD_BAR_WIDTH_PX, Constants.HUD_BAR_HEIGHT_PX];
-        const boxHeight = barHeight + 3 * padding + 16 + Constants.HUD_LINE_HEIGHT_PX;
+        const barsHeight = 2 * barHeight + Constants.HUD_BAR_GAP_PX;
+        const boxHeight = barsHeight + 3 * padding + 16 + Constants.HUD_LINE_HEIGHT_PX;
         const [left, top] = [padding, height - padding - boxHeight];
 
         canvasCtx.fillStyle = Constants.HUD_BG_COLOR;
         canvasCtx.fillRect(left, top, barWidth + 2 * padding, boxHeight);
-        canvasCtx.fillStyle = Constants.HEALTH_BAR_BG_COLOR;
-        canvasCtx.fillRect(left + padding, top + padding, barWidth, barHeight);
-        canvasCtx.fillStyle = Constants.HERO_HEALTH_COLOR;
-        canvasCtx.fillRect(left + padding, top + padding, barWidth * h / mh, barHeight);
+        const drawBar = (y, share, color, background) => {
+            canvasCtx.fillStyle = background;
+            canvasCtx.fillRect(left + padding, y, barWidth, barHeight);
+            canvasCtx.fillStyle = color;
+            canvasCtx.fillRect(left + padding, y, barWidth * share, barHeight);
+        };
+        drawBar(top + padding, h / mh, Constants.HERO_HEALTH_COLOR, Constants.HEALTH_BAR_BG_COLOR);
+        drawBar(top + padding + barHeight + Constants.HUD_BAR_GAP_PX, st / mst, Constants.HERO_STAMINA_COLOR,
+            this.isStaminaFlashing(timestamp) ? Constants.HUD_STAMINA_FLASH_COLOR : Constants.HEALTH_BAR_BG_COLOR);
 
         canvasCtx.fillStyle = Constants.HUD_TEXT_COLOR;
         canvasCtx.font = Constants.HUD_FONT;
         canvasCtx.textBaseline = 'top';
         canvasCtx.textAlign = 'left';
-        const textY = top + barHeight + 2 * padding;
+        const textY = top + barsHeight + 2 * padding;
         canvasCtx.fillText(`Health: ${h}`, left + padding, textY);
         canvasCtx.textAlign = 'right';
         canvasCtx.fillText(`Kills: ${kills}`, left + padding + barWidth, textY);

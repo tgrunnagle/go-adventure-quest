@@ -141,7 +141,7 @@ Design](overview.md#hybrid-design)).
 - **While a request runs** its button is disabled, until the list after it is there, so the next
   name counts the bot just added. A refusal shows the server's error, such as "This game has the
   most bots it can have", and clears with the next click.
-- **Focus:** a clicked button gives up the focus, so that Space attacks and does not press it again.
+- **Focus:** a clicked button gives up the focus, so that Space rolls and does not press it again.
   So does the choice of the difficulty once it changes.
 
 ### GameWrapper ([components/GameWrapper.js](../../../frontend/src/components/GameWrapper.js))
@@ -153,7 +153,7 @@ setPlayerName, setRoomName, setRoomCode, setRoomPassword, setGameMaster, setIsSp
 setSettings, onExitGame
 
 **Buttons** below the canvas: Mute, "Inventory (I)" for a hero, "Spectate" for a player or
-"Play" for a spectator, and Exit Game. That of the role calls `switchRole()` of the game and gives up the focus, so that Space attacks and
+"Play" for a spectator, and Exit Game. That of the role calls `switchRole()` of the game and gives up the focus, so that Space rolls and
 does not press it again. It is there only with `canSwitchRole`: once the room's settings are known,
 so never in a training room, which has none.
 

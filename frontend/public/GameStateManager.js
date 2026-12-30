@@ -295,7 +295,7 @@ export class GameStateManager {
         this.updateCamera(timestamp);
         this.renderWorld(canvasCtx, timestamp);
         this.drawSpectators(canvasCtx);
-        this.gameObjects[this.currentPlayerObjectId]?.drawHud(canvasCtx, this.canvasSizeX, this.canvasSizeY);
+        this.gameObjects[this.currentPlayerObjectId]?.drawHud(canvasCtx, this.canvasSizeX, this.canvasSizeY, timestamp);
         const trainingInfoBottom = this.drawTrainingInfo(canvasCtx);
         this.killFeed.render(canvasCtx, timestamp, this.canvasSizeX - Constants.OVERLAY_MARGIN_PX,
             trainingInfoBottom + Constants.OVERLAY_MARGIN_PX);
