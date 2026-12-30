@@ -45,6 +45,50 @@ const drawnPlayers = (page) => page.evaluate(() => new Promise((resolve) => {
   });
 }));
 
+// The page of a player, whose hero lives: with the controls, and without a button for another role
+async function expectPlayerPage(page, name) {
+  await expect.poll(async () => (await heroOf(page, name))?.dead).toBe(false);
+  await expect(page.locator('details.instructions')).toBeVisible();
+  await expect(page.getByText('You are spectating')).toHaveCount(0);
+  for (const role of ['Spectate', 'Play']) {
+    await expect(page.getByRole('button', { name: role, exact: true })).toHaveCount(0);
+  }
+}
+
+test('AC1.1 of #68: the join form offers no role, and who joins has a living hero on both pages', async ({ newPlayerPage }) => {
+  const alice = await newPlayerPage();
+  const room = await createGame(alice, 'Alice');
+  const bob = await newPlayerPage();
+  await fillJoinForm(bob, 'Bob', room);
+  await expect(bob.getByRole('checkbox')).toHaveCount(0);
+  await expect(bob.getByText(/spectat/i)).toHaveCount(0);
+  await expect(bob.locator('form').locator('input, select')).toHaveCount(3);
+  const join = bob.waitForRequest(request => request.url().endsWith('/api/joinGame') && request.method() === 'POST');
+  await submitJoinForm(bob);
+  expect((await join).postDataJSON()).not.toHaveProperty('isSpectator');
+  await expectInGame(bob, 'Bob');
+
+  for (const [page, name] of [[alice, 'Alice'], [bob, 'Bob']]) {
+    await expectPlayers(page, ['Alice', 'Bob']);
+    await expect.poll(async () => (await heroOf(page, 'Bob')).dead).toBe(false);
+    await expectPlayerPage(page, name);
+    expect(page.url()).not.toContain('isSpectator');
+  }
+  await expectPlayerMoves(bob, 'Bob', alice);
+});
+
+test('AC1.2 of #68: the address of a player with isSpectator=true, as an old tab has it, shows the page of a player', async ({ newPlayerPage }) => {
+  const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
+  const { id } = await heroOf(alice, 'Alice');
+  await alice.goto(`${alice.url()}&isSpectator=true`);
+  await alice.reload();
+  await expectInGame(alice, 'Alice');
+  await expectPlayers(alice, ['Alice', 'Bob']);
+  await expectPlayerPage(alice, 'Alice');
+  expect((await heroOf(alice, 'Alice')).id).toBe(id);
+  await expectPlayerMoves(alice, 'Alice', bob);
+});
+
 test('a second player joins with the displayed code and password, and both see both players', async ({ newPlayerPage }) => {
   const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
 

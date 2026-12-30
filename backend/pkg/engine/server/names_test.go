@@ -40,57 +40,29 @@ func (c *playerClient) disconnect(room *GameRoom, playerID string) {
 	waitUntil(c.t, "the player has no connection", func() bool { return !hasConnection(room, playerID) })
 }
 
-// AC1.2: a name with a connection cannot join again, also when its player spectates.
+// AC1.2: a name with a connection cannot join again.
 func TestJoin_NameTaken(t *testing.T) {
 	t.Parallel()
 	const taken = "first is playing in this game"
-	for _, tt := range []struct {
-		name string
-		// switches makes the player a spectator, and spectator lets it join as one
-		switches, spectator bool
-	}{
-		{name: "hero"},
-		{name: "spectator by a switch", switches: true},
-		{name: "spectator by its join", spectator: true},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			st := newSIEMTest(t)
-			req := freePlayRequest
-			if tt.spectator {
-				req.PlayerName = "host"
-			}
-			created, room := st.create(req)
-			player := &ConnectedPlayer{ID: created.PlayerID, Token: created.PlayerToken}
-			if tt.spectator {
-				joined := joinRoom(t, st.server, created, "first", true)
-				player = &ConnectedPlayer{ID: joined.PlayerID, Token: joined.PlayerToken}
-			}
-			// It has joined, and its page is about to connect
-			assertRefused(t, st.joinAs(created, "first", false), http.StatusConflict, taken)
-			client := st.connect(room, player.ID, player.Token)
-			if tt.switches && !room.setSpectator(player.ID, true) {
-				t.Fatal("the switch to spectator changed nothing")
-			}
-			people := room.GetNumberOfConnectedPlayers()
-			for _, name := range []string{"first", "FIRST", "  First "} {
-				for _, isSpectator := range []bool{false, true} {
-					assertRefused(t, st.joinAs(created, name, isSpectator), http.StatusConflict, taken)
-				}
-			}
-			if got := room.GetNumberOfConnectedPlayers(); got != people || !hasConnection(room, player.ID) {
-				t.Errorf("%d people in the room after the refused joins, want %d with the player", got, people)
-			}
-			assertStatus(t, st.joinAs(created, "first of all", false), http.StatusOK)
-
-			client.disconnect(room, player.ID)
-			joined := decodeJoin(t, st.joinAs(created, "First", false))
-			if response := st.connect(room, joined.PlayerID, joined.PlayerToken).rejoin(room, &ConnectedPlayer{ID: joined.PlayerID, Token: joined.PlayerToken}); response.PlayerName != "First" {
-				t.Errorf("the new player is called %q, want the name that it joined with", response.PlayerName)
-			}
-			assertRole(t, room, joined.PlayerID, false)
-		})
+	st := newSIEMTest(t)
+	created, room := st.create(freePlayRequest)
+	// It has joined, and its page is about to connect
+	assertRefused(t, st.joinAs(created, "first", false), http.StatusConflict, taken)
+	client := st.connect(room, created.PlayerID, created.PlayerToken)
+	for _, name := range []string{"first", "FIRST", "  First "} {
+		assertRefused(t, st.joinAs(created, name, false), http.StatusConflict, taken)
 	}
+	if got := room.GetNumberOfConnectedPlayers(); got != 1 || !hasConnection(room, created.PlayerID) {
+		t.Errorf("%d people in the room after the refused joins, want the player only", got)
+	}
+	assertStatus(t, st.joinAs(created, "first of all", false), http.StatusOK)
+
+	client.disconnect(room, created.PlayerID)
+	joined := decodeJoin(t, st.joinAs(created, "First", false))
+	if response := st.connect(room, joined.PlayerID, joined.PlayerToken).rejoin(room, &ConnectedPlayer{ID: joined.PlayerID, Token: joined.PlayerToken}); response.PlayerName != "First" {
+		t.Errorf("the new player is called %q, want the name that it joined with", response.PlayerName)
+	}
+	assertRole(t, room, joined.PlayerID, false)
 }
 
 // In a training room names mean nothing.
@@ -170,55 +142,6 @@ func TestJoin_TakesPlace_OfGameMaster(t *testing.T) {
 	if got := room.GameMasterID(); got != other.PlayerID {
 		t.Errorf("the game master is %q after a bot player took the place, want the other player", got)
 	}
-}
-
-// A spectator takes a place too: the hero before it is gone, and its items wait for the username to play.
-func TestJoin_TakesPlace_AsSpectator(t *testing.T) {
-	t.Parallel()
-	st := newSIEMTest(t)
-	created, room := st.create(freePlayRequest)
-	room.StopTickLoop() // The test runs the ticks
-	client := st.connect(room, created.PlayerID, created.PlayerToken)
-	items := holdItems(t, room, created.PlayerID)
-	client.disconnect(room, created.PlayerID)
-
-	joined := decodeJoin(t, st.joinAs(created, "First", true))
-	assertRole(t, room, joined.PlayerID, true)
-	if _, inRoom := room.GetPlayer(created.PlayerID); inRoom {
-		t.Error("the player whose place was taken is still in the room")
-	}
-	for _, object := range room.ObjectManager.GetAllObjects() {
-		if id := object.GetID(); id == created.PlayerID || slices.Contains(items, id) {
-			t.Errorf("%s is still in the room", id)
-		}
-	}
-
-	if !room.setSpectator(joined.PlayerID, false) {
-		t.Fatal("the switch to player changed nothing")
-	}
-	applyEvent(room, roomTick(room))
-	for _, item := range items {
-		if owner := storedState(t, room, item, quest.StateOwner); owner != joined.PlayerID {
-			t.Errorf("%s is of %v, want the new player", item, owner)
-		}
-	}
-	if equipped := storedState(t, room, joined.PlayerID, quest.StateEquipped); equipped != items[0] {
-		t.Errorf("the new hero has %v equipped, want %s", equipped, items[0])
-	}
-}
-
-// The others get the list without the spectator whose place a player took, before that one connects.
-func TestJoin_TakesPlace_OfSpectator_SendsList(t *testing.T) {
-	t.Parallel()
-	st := newSIEMTest(t)
-	created, room := st.create(freePlayRequest)
-	watched := joinRoom(t, st.server, created, "Ann", true)
-	host := st.connect(room, created.PlayerID, created.PlayerToken)
-	st.connect(room, watched.PlayerID, watched.PlayerToken).disconnect(room, watched.PlayerID)
-	host.spectatorsUntil("Ann")
-
-	assertStatus(t, st.joinAs(created, "ann", false), http.StatusOK)
-	host.spectatorsUntil()
 }
 
 // holdItems gives a player of a room without a tick loop every item of the camp, by its inputs, with the

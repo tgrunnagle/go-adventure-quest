@@ -176,7 +176,8 @@ type JoinGameHTTPRequest struct {
 	PlayerName   string `json:"playerName"`
 	RoomCode     string `json:"roomCode"`
 	RoomPassword string `json:"roomPassword"`
-	IsSpectator  bool   `json:"isSpectator,omitempty"`
+	// IsSpectator joins to watch, without a hero. Only a training room can be watched
+	IsSpectator bool `json:"isSpectator,omitempty"`
 	// IsBot joins as a bot player, see ConnectedPlayer.IsBot. It cannot be combined with
 	// isSpectator
 	IsBot bool `json:"isBot,omitempty"`
@@ -740,6 +741,14 @@ func (s *Server) HandleJoinGame(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
+		if errors.Is(err, errOnlyTrainingWatched) {
+			w.WriteHeader(http.StatusBadRequest)
+			writeJSON(w, JoinGameHTTPResponse{
+				Success: false,
+				Error:   errOnlyTrainingWatched.Error(),
+			})
+			return
+		}
 		if errors.Is(err, errRoomFull) {
 			w.WriteHeader(http.StatusConflict)
 			writeJSON(w, JoinGameHTTPResponse{
@@ -783,9 +792,8 @@ func (s *Server) HandleJoinGame(w http.ResponseWriter, r *http.Request) {
 	s.recordActivityLocked(room.ID, player.IsBot)
 	s.serverLock.Unlock()
 	if player.tookPlace {
-		// The others see that the player or spectator before is gone, also if this one never connects
+		// The others see that the player before is gone, also if this one never connects
 		s.queueFullUpdate(room.ID)
-		s.spectatorUpdateQueue <- SpectatorUpdateQueueItem{RoomID: room.ID}
 	}
 
 	// Build response

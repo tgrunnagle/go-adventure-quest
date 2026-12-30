@@ -104,23 +104,14 @@ func (r *GameRoom) updateGameMasterLocked(now time.Time) bool {
 }
 
 // gameMasterCandidatesLocked returns the IDs of those the role of game master can pass to: the
-// players with an open connection that are no bot players, and only if there are none, the
-// spectators with one. In a training or stepped room a spectator is never a candidate: its client
-// may drive it over HTTP without a connection, and must not lose the role to somebody who watches.
-// The caller must hold LockObject.
+// players with an open connection that are no bot players. A spectator never is one. The caller must
+// hold LockObject.
 func (r *GameRoom) gameMasterCandidatesLocked() []string {
-	var players, spectators []string
+	var candidates []string
 	for id, player := range r.Players {
-		switch {
-		case !player.connected || player.IsBot:
-		case player.IsSpectator:
-			spectators = append(spectators, id)
-		default:
-			players = append(players, id)
+		if player.connected && !player.IsBot && !player.IsSpectator {
+			candidates = append(candidates, id)
 		}
 	}
-	if len(players) > 0 || r.IsTrainingMode() || r.IsStepped() {
-		return players
-	}
-	return spectators
+	return candidates
 }

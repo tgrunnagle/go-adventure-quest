@@ -48,6 +48,7 @@ export const loadGame = async () => {
     game.padState = null;
     game.lastAimSentMs = null;
     game.lastSentAim = null;
+    game.simTime = null;
     game.mousePosition = null;
     game.socket = new WebSocket();
     return game;

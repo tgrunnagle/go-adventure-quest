@@ -35,10 +35,21 @@ type Actor struct {
 	// guardHeld is whether the button of the guard is down, and guardUp whether the guard is up (see
 	// updateGuard)
 	guardHeld, guardUp bool
+	// guardHeldFrom is since when the button is held, and guardFrom since when the guard is up
+	guardHeldFrom, guardFrom time.Time
 	// guardBroken is that a blow has broken the guard and its player has not touched the button since
 	guardBroken bool
-	// guardPressedAt is when its button was last pressed, and until parryUntil the guard parries blows if it is up
-	guardPressedAt, parryUntil time.Time
+	// guardPressedAt is when its button was last pressed
+	guardPressedAt time.Time
+
+	// Of a hero (see hold.go). delays are how late its inputs came, of which inputs is the number. unsettled are the
+	// blows that have touched it and are not settled, in the order in which they fell, and defences is what it did
+	// meanwhile. freeFrom is since when it could begin a roll or raise its guard, or zero if it cannot
+	delays    []inputDelay
+	inputs    int
+	unsettled []*contact
+	defences  defences
+	freeFrom  time.Time
 
 	// held are the movement keys that are down, in the order they were pressed
 	held []string
@@ -141,10 +152,13 @@ func (a *Actor) die() {
 	a.itemAction = nil
 }
 
-// stop ends an attack, a roll or a stagger, lowers the guard, and forgets the press of an attack or a roll.
+// stop ends an attack, a roll or a stagger, lowers the guard, and forgets the press of an attack or a roll and
+// the blows that are not settled.
 func (a *Actor) stop() {
 	a.lowerGuard()
 	a.doing, a.rollLeftPx, a.pressed = "", 0, nil
+	a.dropUnsettled()
+	a.defences, a.freeFrom = defences{}, time.Time{}
 }
 
 // swing returns the part of an attack that the actor is in, or "".
@@ -228,6 +242,10 @@ func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObjec
 	if event.Data[dataPlayerID] != a.GetID() || a.kind.ScriptOnly {
 		return unchanged
 	}
+	at, isSeen := a.seenTime(event)
+	if isSeen {
+		a.noteDelay(a.clock.Now().Sub(at))
+	}
 	if event.EventType == EventItemInput {
 		// Only the living carry items, and enemies never do
 		if a.brain == nil && !a.dead {
@@ -241,7 +259,11 @@ func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObjec
 		// Nor do enemies roll
 		if a.brain == nil && !a.dead {
 			direction, _ := event.Data[dataDirection].(float64)
-			a.pressed = &press{at: a.clock.Now(), isRoll: true, direction: direction}
+			a.pressed = &press{at: at, isSeen: isSeen, isRoll: true, direction: direction}
+			if isSeen && !a.freeFrom.IsZero() && a.itemAction == nil {
+				// Not with the next tick: a press that comes before that would take its place
+				a.startPressed()
+			}
 		}
 		return unchanged
 	}
@@ -250,7 +272,11 @@ func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObjec
 		// Nor does an input raise or lower the guard of an enemy (see wantsGuard)
 		if a.brain == nil {
 			isRepeat, _ := event.Data[dataIsRepeat].(bool)
-			a.holdGuard(isDown, isRepeat)
+			a.holdGuard(isDown, isRepeat, at)
+			if isDown && isSeen && !a.freeFrom.IsZero() && a.pressed == nil {
+				// Not with the next tick: the button can be let go before that
+				a.updateGuard()
+			}
 		}
 		return unchanged
 	}
@@ -277,7 +303,7 @@ func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObjec
 			a.aim = math.Atan2(y-a.y, x-a.x)
 			a.turn()
 		}
-		a.pressAttack()
+		a.pressed = &press{at: at, isSeen: isSeen}
 	case EventInputReleased:
 		a.held = nil
 		a.pressed = nil
@@ -302,7 +328,9 @@ func (a *Actor) turn() {
 
 // press is what an actor wants to do as soon as it can: attack, or roll in a direction.
 type press struct {
-	at        time.Time
+	at time.Time
+	// isSeen is whether at is a seen time, and not that of the arrival
+	isSeen    bool
 	isRoll    bool
 	direction float64
 }
@@ -341,13 +369,19 @@ func (a *Actor) startPressed() {
 		if pressed.isRoll {
 			cost = a.kind.Roll.Stamina
 		}
+		before := a.stamina()
 		if !a.spend(float64(cost)) {
 			return
 		}
+		a.defences.spent = append(a.defences.spent, payment{now, before - a.staminaLeft})
 	}
 	a.pressed = nil
 	if pressed.isRoll {
-		a.startRoll(pressed.direction)
+		iframesFrom := now
+		if pressed.isSeen {
+			iframesFrom = a.sinceFree(pressed.at)
+		}
+		a.startRoll(pressed.direction, iframesFrom)
 	} else {
 		a.doing, a.doingUntil = SwingWindup, now.Add(a.attack().Windup)
 	}

@@ -38,12 +38,11 @@ export const createGame = async ({ playerName, roomName, mapType }) => {
   return response.data;
 };
 
-export const joinGame = async ({ playerName, roomCode, roomPassword, isSpectator }) => {
+export const joinGame = async ({ playerName, roomCode, roomPassword }) => {
   const response = await api.post('/api/joinGame', {
     playerName,
     roomCode,
-    roomPassword,
-    isSpectator: isSpectator || false
+    roomPassword
   });
   return response.data;
 };

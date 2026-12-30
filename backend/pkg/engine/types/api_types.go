@@ -51,17 +51,14 @@ type RejoinGameResponse struct {
 type KeyStatusRequest struct {
 	Key    string `json:"key"`    // Key that changed (W, A, S, D, SPACE)
 	IsDown bool   `json:"isDown"` // True when pressed, false when released
+	// SeenMs is as in Action
+	SeenMs *float64 `json:"seenMs,omitempty"`
 }
 
 type ClientStateRequest struct {
 	Direction float64 `json:"dir"` // Direction in radians
-}
-
-// SetSpectatorRequest asks for the role of its sender
-type SetSpectatorRequest struct {
-	// IsSpectator is true to spectate and false to play. Without it, nil, the request asks for
-	// nothing and is dropped
-	IsSpectator *bool `json:"isSpectator"`
+	// SeenMs is as in Action
+	SeenMs *float64 `json:"seenMs,omitempty"`
 }
 
 type PlayerClickRequest struct {
@@ -69,6 +66,8 @@ type PlayerClickRequest struct {
 	Y      float64 `json:"y"`      // Click position Y
 	IsDown bool    `json:"isDown"` // True for mouse down, false for mouse up
 	Button int     `json:"button"` // 0 for left click, 2 for right click
+	// SeenMs is as in Action
+	SeenMs *float64 `json:"seenMs,omitempty"`
 }
 
 type GameUpdateEvent struct {
@@ -92,11 +91,12 @@ type GameUpdate struct {
 	// MapTheme is the theme of the map the states were read on, the art to draw it with. Every
 	// full update has it; other updates leave it out
 	MapTheme string `json:"mapTheme,omitempty"`
-	// GameMasterID is the ID of the player or spectator who may manage the room's bots. Every full
+	// GameMasterID is the ID of the player who may manage the room's bots. Every full
 	// update has it, and leaves it out while the room has none; other updates always leave it out
 	GameMasterID string `json:"gameMasterId,omitempty"`
 	// GameMasterName is the name that the game master joined with, in every update that has
-	// GameMasterID and in no other. A spectator has no state in ObjectStates that would tell it
+	// GameMasterID and in no other. A game master who is far away has no state in the ObjectStates of
+	// a player, which would tell it
 	GameMasterName string `json:"gameMasterName,omitempty"`
 	// RoomState is the state of the room's rules (engine.Ruleset.RoomState), in every update
 	RoomState any `json:"roomState,omitempty"`
@@ -120,14 +120,6 @@ type TrainingStateInfo struct {
 	Episode        int     `json:"episode"`        // Current training episode
 	ElapsedTime    float64 `json:"elapsedTime"`    // Seconds since episode start
 	TickMultiplier float64 `json:"tickMultiplier"` // Current tick speed multiplier
-}
-
-// SpectatorUpdate names the spectators of a room
-type SpectatorUpdate struct {
-	// Seq grows with each list of the room, from 1. Lists can arrive in another order than they
-	// were read in, and of two the one with the higher Seq is newer
-	Seq        int64    `json:"seq"`
-	Spectators []string `json:"spectators"`
 }
 
 // ExitGameRequest is sent when a player wants to exit a game
@@ -156,6 +148,9 @@ type Action struct {
 	Button    int     `json:"button,omitempty"`    // For click actions: 0=left, 2=right
 	Direction float64 `json:"direction,omitempty"` // For direction and dodge actions (radians)
 	Target    string  `json:"target,omitempty"`    // For equip and drop actions: the ID of the item
+	// SeenMs is the sim time that the player's page showed when the player did this: simTimeMs of its newest
+	// update and the time since that came. nil if the client does not say it
+	SeenMs *float64 `json:"seenMs,omitempty"`
 }
 
 // ControlEnemiesRequest asks for control of the enemies of a room

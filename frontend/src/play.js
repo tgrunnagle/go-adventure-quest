@@ -19,7 +19,6 @@ export const gameUrl = (response) => {
     playerId: response.playerId,
     playerToken: response.playerToken,
     roomCode: response.roomCode,
-    isSpectator: Boolean(response.isSpectator),
     canvasSizeX: response.canvasSizeX,
     canvasSizeY: response.canvasSizeY,
   });
@@ -48,17 +47,16 @@ const GIVEN_UP_JOIN_TIMEOUT_MS = 2000;
 // Settles when the newest join is over, and with it the leave of one that was given up
 let lastJoin = Promise.resolve();
 
-// Joins a world, or a training room as a spectator, and puts a world in the list of this browser. Returns the
-// address of its game page. The page first leaves the game that it has open, or the server could refuse the
-// player for its own name. Once isGivenUp() is true nobody wants the join any more: the player leaves again,
-// and there is no address
-export const joinWorld = ({ playerName, code, password, isSpectator = false }, isGivenUp = () => false) => {
+// Joins a world as a player and puts it in the list of this browser. Returns the address of its game page. The
+// page first leaves the game that it has open, or the server could refuse the player for its own name. Once
+// isGivenUp() is true nobody wants the join any more: the player leaves again, and there is no address
+export const joinWorld = ({ playerName, code, password }, isGivenUp = () => false) => {
   const before = lastJoin;
   const join = async () => {
     await Promise.race([before, new Promise(resolve => setTimeout(resolve, GIVEN_UP_JOIN_TIMEOUT_MS))]);
     await window.gameInstance?.exitGame();
     if (isGivenUp()) return null;
-    const response = await joinGame({ playerName, roomCode: code, roomPassword: password, isSpectator });
+    const response = await joinGame({ playerName, roomCode: code, roomPassword: password });
     if (isGivenUp()) {
       await window.gameInstance?.leavePlayer(response);
       return null;

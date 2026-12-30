@@ -58,7 +58,6 @@ backend/
     │   │   ├── settings_handlers.go  # The game master's settings endpoint
     │   │   ├── login.go              # Which requests need a login, and what they get without
     │   │   ├── game_master.go        # Who the room's game master is, and when the role passes on
-    │   │   ├── role_switch.go        # A person switches between playing and spectating
     │   │   ├── username.go           # Which names stand for one hero
     │   │   ├── view.go               # What of an update goes to a player that gets a part of the map only
     │   │   ├── enemy_control.go      # Asks the Bot Service to control the enemies of live rooms, and takes its messages
@@ -107,6 +106,7 @@ backend/
     │   ├── stalk.go                  # The script of a script-only enemy with a shot
     │   ├── paths.go                  # The ways of script-only enemies around walls
     │   ├── stamina.go, roll.go, guard.go # Stamina, the dodge roll of heroes, the guard of heroes and shieldbearers
+    │   ├── hold.go                   # When a player pressed, and when a blow on a hero is settled
     │   ├── weapons.go, items.json    # The weapons of heroes and their attack sets
     │   ├── item.go                   # Items on the ground and held, the actions with them
     │   ├── saved.go                  # What of the rules is saved with a world, and loaded again

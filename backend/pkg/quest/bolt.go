@@ -24,6 +24,8 @@ type Bolt struct {
 	passed []*Actor
 	// leftPx is how far it still flies
 	leftPx float64
+	// isHeld is whether it waits where it has touched a hero, until that is settled (see contact)
+	isHeld bool
 }
 
 // newBolt returns a bolt that leaves its shooter in the direction that the shooter has.
@@ -40,8 +42,6 @@ func newBolt(id string, shooter *Actor, attack *Attack) *Bolt {
 	}
 	b.SetStates(map[string]interface{}{
 		constants.StateID:     id,
-		constants.StateDx:     b.dx,
-		constants.StateDy:     b.dy,
 		constants.StateDir:    shooter.dir,
 		constants.StateRadius: attack.BoltRadiusPx,
 		StateFaction:          string(shooter.kind.Faction),
@@ -50,9 +50,22 @@ func newBolt(id string, shooter *Actor, attack *Attack) *Bolt {
 	return b
 }
 
-// publish writes where clients get that the bolt is.
+// publish writes where clients get that the bolt is, and how fast it flies.
 func (b *Bolt) publish() {
-	b.SetStates(map[string]interface{}{constants.StateX: b.x, constants.StateY: b.y})
+	dx, dy := b.dx, b.dy
+	if b.isHeld {
+		// Clients go on moving it by its velocity
+		dx, dy = 0, 0
+	}
+	b.SetStates(map[string]interface{}{
+		constants.StateX: b.x, constants.StateY: b.y, constants.StateDx: dx, constants.StateDy: dy,
+	})
+}
+
+// flyPast lets the bolt go on past an actor that it has touched, and that it cannot hit any more.
+func (b *Bolt) flyPast(a *Actor) {
+	b.isHeld = false
+	b.passed = append(b.passed, a)
 }
 
 // GetBoundingShape returns the circle that the bolt takes up.
@@ -71,17 +84,25 @@ func (r *rules) loose(shooter *Actor, attack *Attack) *game_objects.GameEvent {
 // fly moves a bolt for step seconds. It returns what it did to the one that it hit, if any, and its end, if it
 // ended.
 func (r *rules) fly(b *Bolt, step float64) []*game_objects.GameEvent {
+	if b.isHeld {
+		return nil
+	}
 	events, ended := r.advanceBolt(b, step)
 	if ended {
-		r.bolts = slices.DeleteFunc(r.bolts, func(other *Bolt) bool { return other == b })
-		return append(events, r.event(game_objects.EventObjectDestroyed, map[string]interface{}{"objectID": b.GetID()}))
+		return append(events, r.endBolt(b))
 	}
 	b.publish()
 	return events
 }
 
+// endBolt takes a bolt out of the room, and returns the event that says so.
+func (r *rules) endBolt(b *Bolt) *game_objects.GameEvent {
+	r.bolts = slices.DeleteFunc(r.bolts, func(other *Bolt) bool { return other == b })
+	return r.event(game_objects.EventObjectDestroyed, map[string]interface{}{"objectID": b.GetID()})
+}
+
 // advanceBolt moves a bolt for step seconds. It returns what it did to the one that it hit, if any, and whether
-// it ended.
+// it ended. If it touches a hero with a hold it stays there until that is settled.
 func (r *rules) advanceBolt(b *Bolt, step float64) (events []*game_objects.GameEvent, ended bool) {
 	attack := b.attack
 	fromX, fromY := b.x, b.y
@@ -97,14 +118,20 @@ func (r *rules) advanceBolt(b *Bolt, step float64) (events []*game_objects.GameE
 		}
 		at, touches := touchesAt(fromX, fromY, x, y, attack.BoltRadiusPx, other)
 		switch {
-		case touches && other.evades():
+		case touches && other.hold() == 0 && other.evadedAt(r.room.Clock().Now()):
 			b.passed = append(b.passed, other)
 		case touches && at < firstAt:
 			first, firstAt = other, at
 		}
 	}
 	if first != nil {
-		return r.land(b.shooter, first, attack, b.fromX, b.fromY), true
+		events = r.touch(first, &contact{by: b.shooter, attack: attack, bolt: b, fromX: b.fromX, fromY: b.fromY})
+		if !b.isHeld {
+			return events, true
+		}
+		b.x, b.y = fromX+(x-fromX)*firstAt, fromY+(y-fromY)*firstAt
+		b.leftPx -= math.Hypot(b.x-fromX, b.y-fromY)
+		return nil, false
 	}
 	b.x, b.y = x, y
 	b.leftPx -= distance

@@ -31,8 +31,8 @@ type ConnectedPlayer struct {
 	// account is the subject of the account that joined, or "" on a server without login. It is written
 	// before others can find the player, and never changes
 	account string
-	// IsSpectator is whether the person has no player object. Once the player is in a room it is
-	// written with both the room's simLock and its LockObject held, and read with either
+	// IsSpectator is whether the person has no player object and only watches, which clients can do in a
+	// training room alone. It is written before the player is in the room, and never changes
 	IsSpectator bool
 	// IsBot marks a bot player: one that joined with isBot. It is the client's own word, so it
 	// only takes rights away. A bot player does not keep its room alive, and leaves it with
@@ -114,11 +114,9 @@ type GameRoom struct {
 	updateSeq int64
 	// LockObject guards the room's players, training state and game master
 	LockObject sync.Mutex
-	// gameMasterID is the ID of the player or spectator who may manage the room's bots, or ""
+	// gameMasterID is the ID of the player who may manage the room's bots, or ""
 	// if there is none (see game_master.go). It is guarded by LockObject
 	gameMasterID string
-	// spectatorsSeq is the number of the room's last list of spectators. It is guarded by LockObject
-	spectatorsSeq int64
 	// now reads the wall clock, for the connections of the players. It is set once during
 	// construction
 	now func() time.Time
@@ -488,7 +486,7 @@ func (r *GameRoom) AddPlayer(playerID string, player *ConnectedPlayer) error {
 	player.lostConnectionAt = now
 	player.tookPlace = before != nil
 	if before != nil {
-		r.removePlayerObject(before.ID, false)
+		r.removePlayerObject(before.ID)
 		delete(r.Players, before.ID)
 		r.siem.playerLeft(r, before.ID)
 	}
@@ -511,7 +509,7 @@ func (r *GameRoom) AddPlayer(playerID string, player *ConnectedPlayer) error {
 	return nil
 }
 
-// playerOfNameLocked returns the player or spectator of the room whose username is that of name, or nil if
+// playerOfNameLocked returns the player of the room whose username is that of name, or nil if
 // there is none, as always in a training room, where names mean nothing. The caller must hold LockObject.
 func (r *GameRoom) playerOfNameLocked(name string) *ConnectedPlayer {
 	if r.IsTrainingMode() {
@@ -605,7 +603,7 @@ func (r *GameRoom) RemovePlayer(playerID string) {
 		return
 	}
 
-	r.removePlayerObject(playerID, false)
+	r.removePlayerObject(playerID)
 	r.saveChangesLocked()
 
 	r.LockObject.Lock()
@@ -618,13 +616,13 @@ func (r *GameRoom) RemovePlayer(playerID string) {
 	}
 }
 
-// removePlayerObject takes the object of playerID, if it has one, out of the game: because the
-// player leaves the room, or because it spectates from now on. The caller must hold simLock.
-func (r *GameRoom) removePlayerObject(playerID string, spectates bool) {
+// removePlayerObject takes the object of playerID, if it has one, out of the game, as the
+// player leaves the room. The caller must hold simLock.
+func (r *GameRoom) removePlayerObject(playerID string) {
 	delete(r.seen, playerID)
 	if _, exists := r.ObjectManager.GetObject(playerID); exists {
 		r.RemoveObject(playerID)
-		r.rules.PlayerLeft(playerID, spectates)
+		r.rules.PlayerLeft(playerID)
 	}
 }
 
@@ -863,23 +861,6 @@ func joinWithPassword(room *GameRoom, roomPassword string, player *ConnectedPlay
 	}
 
 	return player, nil
-}
-
-// nextSpectatorList returns the names of the room's spectators and the number of this list, which
-// grows with each one of the room, from 1. Both are taken in one hold, so of two lists the one
-// with the higher number is newer.
-func (r *GameRoom) nextSpectatorList() ([]string, int64) {
-	r.LockObject.Lock()
-	defer r.LockObject.Unlock()
-
-	r.spectatorsSeq++
-	spectators := make([]string, 0)
-	for _, player := range r.Players {
-		if player.IsSpectator {
-			spectators = append(spectators, player.Name)
-		}
-	}
-	return spectators, r.spectatorsSeq
 }
 
 // StartTickLoop starts the per-room tick goroutine.

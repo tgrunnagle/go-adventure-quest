@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -153,7 +154,7 @@ func TestGameMaster_Exit_PassesToCandidate(t *testing.T) {
 
 func TestGameMaster_OnlyCandidates(t *testing.T) {
 	t.Parallel()
-	others := map[string]string{"spectator": kindSpectator, "bot": kindBot, "offline": kindPlayer}
+	others := map[string]string{"bot": kindBot, "offline": kindPlayer}
 
 	t.Run("with a candidate", func(t *testing.T) {
 		t.Parallel()
@@ -163,7 +164,7 @@ func TestGameMaster_OnlyCandidates(t *testing.T) {
 				players[id] = kind
 			}
 			g := newGameMasterRoom(t, players)
-			g.connect("creator", "candidate", "spectator", "bot")
+			g.connect("creator", "candidate", "bot")
 			g.exit("creator")
 			g.assertGameMaster("candidate")
 		}
@@ -188,30 +189,11 @@ func TestGameMaster_OnlyCandidates(t *testing.T) {
 				players[id] = kind
 			}
 			g := newGameMasterRoom(t, players)
-			g.connect("creator", "candidate", "spectator", "bot")
+			g.connect("creator", "candidate", "bot")
 			g.disconnect("creator")
 			g.clock.Advance(GameMasterTimeout)
 			g.room.updateGameMaster()
 			g.assertGameMaster("candidate")
-		}
-	})
-
-	t.Run("only spectators and bots", func(t *testing.T) {
-		t.Parallel()
-		spectators := []string{"ann", "ben"}
-		chosen := make(map[string]int)
-		for range 100 {
-			g := newGameMasterRoom(t, map[string]string{"ann": kindSpectator, "ben": kindSpectator, "away": kindSpectator, "bot": kindBot, "offline": kindPlayer})
-			g.connect("creator", "ann", "ben", "bot")
-			g.exit("creator")
-			master := g.room.GameMasterID()
-			if !slices.Contains(spectators, master) {
-				t.Fatalf("game master = %q, want one of the connected spectators %v", master, spectators)
-			}
-			chosen[master]++
-		}
-		if len(chosen) != len(spectators) {
-			t.Errorf("chosen in 100 games: %v, want each of %v at least once", chosen, spectators)
 		}
 	})
 }
@@ -271,38 +253,30 @@ func TestGameMaster_Disconnected(t *testing.T) {
 		g.assertGameMaster("bob")
 	})
 
-	t.Run("only spectators and bots", func(t *testing.T) {
+	t.Run("only bots, and spectators of a training room", func(t *testing.T) {
 		t.Parallel()
 		tests := []struct {
 			name     string
 			training *TrainingOptions
 			opts     []RoomOption
-			want     string
+			others   map[string]string
 		}{
-			{name: "free play", want: "spectator"},
-			{name: "training room", training: &TrainingOptions{Enabled: true}, want: "creator"},
-			{name: "stepped room", opts: []RoomOption{AsStepped()}, want: "creator"},
+			{name: "world room", others: map[string]string{"bot": kindBot}},
+			{name: "training room", training: &TrainingOptions{Enabled: true}, others: map[string]string{"spectator": kindSpectator, "bot": kindBot}},
+			{name: "stepped room", training: &TrainingOptions{Enabled: true}, opts: []RoomOption{AsStepped()}, others: map[string]string{"spectator": kindSpectator, "bot": kindBot}},
 		}
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
 				t.Parallel()
-				g := newGameMasterRoomWith(t, tt.training, map[string]string{"spectator": kindSpectator, "bot": kindBot}, tt.opts...)
-				g.connect("creator", "spectator", "bot")
+				g := newGameMasterRoomWith(t, tt.training, tt.others, tt.opts...)
+				g.connect("creator")
+				g.connect(slices.Collect(maps.Keys(tt.others))...)
 				g.disconnect("creator")
-				g.clock.Advance(29 * time.Second)
+				g.clock.Advance(GameMasterTimeout + time.Second)
 				g.room.updateGameMaster()
 				g.assertGameMaster("creator")
-				g.clock.Advance(2 * time.Second)
-				g.room.updateGameMaster()
-				g.assertGameMaster(tt.want)
-
-				// The same holds once the creator exits
 				g.exit("creator")
-				if tt.want == "creator" {
-					g.assertGameMaster("")
-				} else {
-					g.assertGameMaster(tt.want)
-				}
+				g.assertGameMaster("")
 			})
 		}
 	})
@@ -333,52 +307,21 @@ func TestGameMaster_Disconnected(t *testing.T) {
 	})
 }
 
-// The next person to connect to a room without a game master gets the role.
+// AC2.4 of #68: with only bots and players without a connection there is no game master until the next player
+// connects. no e2e because a page always connects at once.
 func TestGameMaster_NoCandidate(t *testing.T) {
 	t.Parallel()
-	for _, kind := range []string{kindPlayer, kindSpectator} {
-		t.Run(kind, func(t *testing.T) {
-			t.Parallel()
-			g := newGameMasterRoom(t, map[string]string{"spectator": kindSpectator, "bot": kindBot})
-			g.connect("creator", "spectator", "bot")
-			g.disconnect("spectator")
-			g.exit("creator")
-			g.assertGameMaster("")
-
-			// Who joins is no candidate before it connects
-			g.join("dave", kind)
-			g.room.updateGameMaster()
-			g.assertGameMaster("")
-
-			g.connect("dave")
-			g.assertGameMaster("dave")
-		})
-	}
-}
-
-// A spectator that has the role is no stand-in for a player: it keeps the role when one comes.
-func TestGameMaster_SpectatorKeepsRole(t *testing.T) {
-	t.Parallel()
-	g := newGameMasterRoom(t, map[string]string{"spectator": kindSpectator, "bot": kindBot})
-	g.connect("creator", "spectator", "bot")
+	g := newGameMasterRoom(t, map[string]string{"offline": kindPlayer, "bot": kindBot})
+	g.connect("creator", "bot")
 	g.exit("creator")
-	g.assertGameMaster("spectator")
+	g.assertGameMaster("")
 
+	// Who joins is no candidate before it connects
 	g.join("dave", kindPlayer)
-	g.assertGameMaster("spectator")
-	g.connect("dave")
-	g.assertGameMaster("spectator")
-	g.clock.Advance(time.Hour)
 	g.room.updateGameMaster()
-	g.assertGameMaster("spectator")
+	g.assertGameMaster("")
 
-	// Its role passes as any other's: not before 30 s without a connection
-	g.disconnect("spectator")
-	g.clock.Advance(29 * time.Second)
-	g.room.updateGameMaster()
-	g.assertGameMaster("spectator")
-	g.clock.Advance(2 * time.Second)
-	g.room.updateGameMaster()
+	g.connect("dave")
 	g.assertGameMaster("dave")
 }
 
@@ -572,32 +515,28 @@ func TestGameMaster_FullUpdate(t *testing.T) {
 		return update.GameMasterID == bob.PlayerID
 	}), "bob")
 
-	// A spectator is named too, though it has no state in the update
-	spectator := joinRoom(t, st.server, created, "spectator", true)
-	spectatorClient := st.connect(room, spectator.PlayerID, spectator.PlayerToken)
+	carol := joinRoom(t, st.server, created, "carol", false)
+	carolClient := st.connect(room, carol.PlayerID, carol.PlayerToken)
 	bot := joinBot(t, st.server, created)
 	botClient := st.connect(room, bot.PlayerID, bot.PlayerToken)
 	bobClient.exit()
-	// The number of the bot's update that names the spectator
+	// The number of the bot's update that names carol
 	var namedSeq int64
-	for _, client := range []*playerClient{spectatorClient, botClient} {
+	for _, client := range []*playerClient{carolClient, botClient} {
 		update := client.fullUpdateWhere(2*time.Second, func(update types.GameUpdate) bool {
-			return update.GameMasterID == spectator.PlayerID
+			return update.GameMasterID == carol.PlayerID
 		})
-		assertNamesGameMaster(t, update, "spectator")
-		if state := update.ObjectStates[spectator.PlayerID]; state != nil {
-			t.Errorf("the update has the state %v for a spectator, want none", state)
-		}
+		assertNamesGameMaster(t, update, "carol")
 		namedSeq = update.Seq
 	}
 
 	// Without a game master the fields are left out. The bot, which cannot be one, still watches.
-	// Updates can arrive in the wrong order, and one from before the spectator had the role names bob
-	spectatorClient.exit()
+	// Updates can arrive in the wrong order, and one from before carol had the role names bob
+	carolClient.exit()
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		update, raw := botClient.nextGameState(time.Until(deadline))
-		if !update.FullUpdate || update.Seq <= namedSeq || update.GameMasterID == spectator.PlayerID {
+		if !update.FullUpdate || update.Seq <= namedSeq || update.GameMasterID == carol.PlayerID {
 			continue
 		}
 		clear(fields)
@@ -634,7 +573,6 @@ func TestBots_OnlyGameMaster(t *testing.T) {
 	st := newSIEMTest(t)
 	created, room := st.create(freePlayRequest)
 	second := joinRoom(t, st.server, created, "second", false)
-	spectator := joinRoom(t, st.server, created, "spectator", true)
 	addBot := func(token string) *httptest.ResponseRecorder {
 		return doJSON(t, st.server.HandleAddBot, http.MethodPost, "/api/rooms/"+room.ID+"/bots",
 			AddBotRequest{BotType: "neural_network"}, map[string]string{"X-Player-Token": token})
@@ -649,7 +587,6 @@ func TestBots_OnlyGameMaster(t *testing.T) {
 		token string
 	}{
 		{"second player", second.PlayerToken},
-		{"spectator", spectator.PlayerToken},
 	} {
 		t.Run(refused.name, func(t *testing.T) {
 			assertRefused(t, addBot(refused.token), http.StatusForbidden, notGameMasterMessage)

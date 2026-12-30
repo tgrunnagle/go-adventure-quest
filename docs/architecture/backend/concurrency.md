@@ -19,8 +19,8 @@
 | Scope | Lock | Location | Protects |
 |-------|------|----------|----------|
 | Server | `serverLock` | [server.go](../../../backend/pkg/engine/server/server.go) | Connection maps, activity tracking, the [enemy controllers](enemy-control.md) and their tokens |
-| Room | `simLock` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | The room's simulation: one event, reset, join, leave or state read at a time. Also its name and every other field of `GameRoom` whose comment says `simLock` guards it, such as `updateSeq`, and the state of its [rules](ruleset.md#when-the-room-calls-the-rules), such as the stats. `IsSpectator` of a person in the room is written with both this lock and `LockObject` held, and read with either |
-| Room | `LockObject` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | Player list and the connections of its players, the number of the last list of spectators, episode and training start time, and the [game master](game-master.md#game-master) |
+| Room | `simLock` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | The room's simulation: one event, reset, join, leave or state read at a time. Also its name and every other field of `GameRoom` whose comment says `simLock` guards it, such as `updateSeq`, and the state of its [rules](ruleset.md#when-the-room-calls-the-rules), such as the stats |
+| Room | `LockObject` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | Player list and the connections of its players, episode and training start time, and the [game master](game-master.md#game-master) |
 | Room | both `simLock` and `LockObject` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | `closed`, whether the room is [about to be removed](rooms.md#closing-a-room): written with both held, read with either |
 | World saver | `worldSaver.lock` | [world_saver.go](../../../backend/pkg/engine/server/world_saver.go) | The documents of [worlds](worlds.md#saving) that wait to be written. Its holder takes no other lock and does not wait for the database, so a document is handed on under `simLock` |
 | Stepped room | `stepLock` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | One step at a time per stepped room |
@@ -39,10 +39,9 @@ goroutines, and these hold the lock from start to end:
 - Handling an event with everything it raises and counts (`applyEvent` in
   [message_handlers.go](../../../backend/pkg/engine/server/message_handlers.go)), so two ticks never work
   on the same object.
-- A reset (`reset`), a join (`AddPlayer`) and a leave (`RemovePlayer`). A [role
-  switch](rooms.md#role-switch) (`setSpectator`) too, and a rename by the game master with its check
-  (`rename`). An event is applied before a reset or after it, never across it, so no bolt from
-  before a reset survives it.
+- A reset (`reset`), a join (`AddPlayer`) and a leave (`RemovePlayer`). A rename by the
+  game master with its check (`rename`) too. An event is applied before a reset or after it,
+  never across it, so no bolt from before a reset survives it.
 - Reading the states that go into an update and taking its `seq`: `eventUpdate` applies an event and
   reads the states it changed in one hold, `fullUpdate` reads all of them. `/state` and
   `/api/training/step` read theirs under it too (`getTimedObjectStates`, `steppedResult`), and

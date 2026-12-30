@@ -36,7 +36,6 @@ const Lobby = ({ account }) => {
   const [roomCode, setRoomCode] = useState('');
   const [playerName, setPlayerName] = useState('');
   const [roomPassword, setRoomPassword] = useState('');
-  const [isSpectator, setIsSpectator] = useState(false);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [maps, setMaps] = useState([]);
@@ -114,13 +113,13 @@ const Lobby = ({ account }) => {
     setError('');
     
     try {
-      navigate(await joinWorld({ playerName, code: roomCode, password: roomPassword, isSpectator }));
+      navigate(await joinWorld({ playerName, code: roomCode, password: roomPassword }));
     } catch (error) {
       console.error('Error joining game:', error);
       setError(failureText(error));
       setIsLoading(false);
     }
-  }, [navigate, account, playerName, roomCode, roomPassword, isSpectator]);
+  }, [navigate, account, playerName, roomCode, roomPassword]);
 
   return (
     <div className="landing-content">
@@ -269,18 +268,6 @@ const Lobby = ({ account }) => {
                     />
                   </div>
                 )}
-
-                <div className="form-group">
-                  <label className="checkbox-label">
-                    <input
-                      type="checkbox"
-                      checked={isSpectator}
-                      onChange={(e) => setIsSpectator(e.target.checked)}
-                      disabled={isLoading}
-                    />
-                    Join as spectator
-                  </label>
-                </div>
                 
                 {error && <div className="error">{error}</div>}
                 

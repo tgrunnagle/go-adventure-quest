@@ -13,14 +13,14 @@ import (
 	"time"
 )
 
-// fillRoom joins players and spectators through the API until the room is full, and returns
-// them.
+// fillRoom joins players, and in a training room spectators too, through the API until the room is full, and
+// returns them.
 func fillRoom(t *testing.T, s *Server, created CreateGameHTTPResponse) []JoinGameHTTPResponse {
 	t.Helper()
 	room := mustRoom(t, s, created.RoomID)
 	var joined []JoinGameHTTPResponse
 	for i := room.GetNumberOfConnectedPlayers(); i < MaxRoomPlayers; i++ {
-		joined = append(joined, joinRoom(t, s, created, fmt.Sprintf("player-%d", i), i%4 == 0))
+		joined = append(joined, joinRoom(t, s, created, fmt.Sprintf("player-%d", i), room.IsTrainingMode() && i%4 == 0))
 	}
 	return joined
 }
@@ -42,59 +42,67 @@ func assertRefused(t *testing.T, rr *httptest.ResponseRecorder, status int, mess
 
 func TestHandleJoinGame_RoomFull(t *testing.T) {
 	t.Parallel()
-	st := newSIEMTest(t)
-	created, room := st.create(freePlayRequest)
-	joined := fillRoom(t, st.server, created)
-	st.take()
+	for _, isTraining := range []bool{false, true} {
+		t.Run(fmt.Sprintf("training room: %v", isTraining), func(t *testing.T) {
+			t.Parallel()
+			st := newSIEMTest(t)
+			req := freePlayRequest
+			req.TrainingMode = isTraining
+			created, room := st.create(req)
+			joined := fillRoom(t, st.server, created)
+			st.take()
 
-	join := func(password string, spectator bool) *httptest.ResponseRecorder {
-		return doJSON(t, st.server.HandleJoinGame, http.MethodPost, "/api/joinGame", JoinGameHTTPRequest{
-			PlayerName: "late", RoomCode: created.RoomCode, RoomPassword: password, IsSpectator: spectator,
-		}, nil)
-	}
-	// Who and what is in the room, by ID
-	contents := func() map[string][]string {
-		ids := map[string][]string{}
-		for _, object := range room.ObjectManager.GetAllObjects() {
-			ids["objects"] = append(ids["objects"], object.GetID())
-		}
-		for id := range room.Stats() {
-			ids["stats"] = append(ids["stats"], id)
-		}
-		room.LockObject.Lock()
-		defer room.LockObject.Unlock()
-		for id := range room.Players {
-			ids["players"] = append(ids["players"], id)
-		}
-		for _, list := range ids {
-			slices.Sort(list)
-		}
-		return ids
-	}
-	before := contents()
+			join := func(password string, spectator bool) *httptest.ResponseRecorder {
+				return doJSON(t, st.server.HandleJoinGame, http.MethodPost, "/api/joinGame", JoinGameHTTPRequest{
+					PlayerName: "late", RoomCode: created.RoomCode, RoomPassword: password, IsSpectator: spectator,
+				}, nil)
+			}
+			// Who and what is in the room, by ID
+			contents := func() map[string][]string {
+				ids := map[string][]string{}
+				for _, object := range room.ObjectManager.GetAllObjects() {
+					ids["objects"] = append(ids["objects"], object.GetID())
+				}
+				for id := range room.Stats() {
+					ids["stats"] = append(ids["stats"], id)
+				}
+				room.LockObject.Lock()
+				defer room.LockObject.Unlock()
+				for id := range room.Players {
+					ids["players"] = append(ids["players"], id)
+				}
+				for _, list := range ids {
+					slices.Sort(list)
+				}
+				return ids
+			}
+			before := contents()
 
-	for _, spectator := range []bool{false, true} {
-		assertRefused(t, join(created.RoomPassword, spectator), http.StatusConflict, "Room is full")
-	}
-	st.assertEvents(t)
-	if after := contents(); !reflect.DeepEqual(after, before) {
-		t.Errorf("the refused joins changed the room from %v to %v", before, after)
-	}
+			assertRefused(t, join(created.RoomPassword, false), http.StatusConflict, "Room is full")
+			if isTraining {
+				assertRefused(t, join(created.RoomPassword, true), http.StatusConflict, "Room is full")
+			}
+			st.assertEvents(t)
+			if after := contents(); !reflect.DeepEqual(after, before) {
+				t.Errorf("the refused joins changed the room from %v to %v", before, after)
+			}
 
-	assertRefused(t, join("wrong", false), http.StatusForbidden, "invalid room password")
-	st.assertEvents(t, siemEvent{"adventure_quest.access.denied", map[string]any{
-		"operation": "join", "reason": "wrong_password", "room.id": room.ID,
-	}})
+			assertRefused(t, join("wrong", false), http.StatusForbidden, "invalid room password")
+			st.assertEvents(t, siemEvent{"adventure_quest.access.denied", map[string]any{
+				"operation": "join", "reason": "wrong_password", "room.id": room.ID,
+			}})
 
-	member := &ConnectedPlayer{ID: joined[0].PlayerID, Token: joined[0].PlayerToken}
-	client := st.connect(room, member.ID, member.Token)
-	if response := client.rejoin(room, member); !response.Success {
-		t.Errorf("rejoin to the full room: %+v, want success", response)
+			member := &ConnectedPlayer{ID: joined[0].PlayerID, Token: joined[0].PlayerToken}
+			client := st.connect(room, member.ID, member.Token)
+			if response := client.rejoin(room, member); !response.Success {
+				t.Errorf("rejoin to the full room: %+v, want success", response)
+			}
+
+			client.exit()
+			joinRoom(t, st.server, created, "next", false)
+			assertRefused(t, join(created.RoomPassword, false), http.StatusConflict, "Room is full")
+		})
 	}
-
-	client.exit()
-	joinRoom(t, st.server, created, "next", false)
-	assertRefused(t, join(created.RoomPassword, false), http.StatusConflict, "Room is full")
 }
 
 func TestHandleJoinGame_RoomFull_Concurrent(t *testing.T) {
@@ -105,7 +113,7 @@ func TestHandleJoinGame_RoomFull_Concurrent(t *testing.T) {
 	var succeeded, refused atomic.Int32
 	runConcurrently(40, func(i int) {
 		rr := doJSON(t, st.server.HandleJoinGame, http.MethodPost, "/api/joinGame", JoinGameHTTPRequest{
-			PlayerName: fmt.Sprintf("player-%d", i), RoomCode: created.RoomCode, RoomPassword: created.RoomPassword, IsSpectator: i%4 == 0,
+			PlayerName: fmt.Sprintf("player-%d", i), RoomCode: created.RoomCode, RoomPassword: created.RoomPassword,
 		}, nil)
 		switch rr.Code {
 		case http.StatusOK:

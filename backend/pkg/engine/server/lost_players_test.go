@@ -14,7 +14,7 @@ import (
 	"go-ws-server/pkg/store/storetest"
 )
 
-// placesTaken returns how many players and spectators a room holds.
+// placesTaken returns how many players a room holds, with or without a connection.
 func placesTaken(room *GameRoom) int { return room.GetNumberOfConnectedPlayers() }
 
 // AC2.4: who has no connection leaves the world after 60 s, and not when it comes back before.
@@ -33,8 +33,8 @@ func TestWorld_LostConnection_LeavesAfter60s(t *testing.T) {
 	ann := wt.connect(room, created.PlayerID, created.PlayerToken)
 	joined := joinRoom(t, wt.server, created, "ben", false)
 	ben := wt.connect(room, joined.PlayerID, joined.PlayerToken)
-	watcher := joinRoom(t, wt.server, created, "carol", true)
-	carol := wt.connect(room, watcher.PlayerID, watcher.PlayerToken)
+	idle := joinRoom(t, wt.server, created, "carol", false)
+	carol := wt.connect(room, idle.PlayerID, idle.PlayerToken)
 	ben.walk(room, joined.PlayerID, 90, 145)
 	ben.action(types.Action{Type: "pickup"})
 	roomState(t, room, worldBow, quest.StateOwner, joined.PlayerID)
@@ -45,21 +45,21 @@ func TestWorld_LostConnection_LeavesAfter60s(t *testing.T) {
 
 	// Back after 50 s
 	ben.disconnect(room, joined.PlayerID)
-	carol.disconnect(room, watcher.PlayerID)
+	carol.disconnect(room, idle.PlayerID)
 	clock.Advance(50 * time.Second)
 	wt.server.checkLostPlayers()
 	if got := placesTaken(room); got != 3 {
 		t.Fatalf("%d are in the world after 50 s, want 3", got)
 	}
 	ben = wt.connect(room, joined.PlayerID, joined.PlayerToken)
-	carol = wt.connect(room, watcher.PlayerID, watcher.PlayerToken)
+	carol = wt.connect(room, idle.PlayerID, idle.PlayerToken)
 	if got := place(); got != stood {
 		t.Errorf("the hero is at %v after its player came back, want %v", got, stood)
 	}
 
 	// The time starts over with each connection that is lost
 	ben.disconnect(room, joined.PlayerID)
-	carol.disconnect(room, watcher.PlayerID)
+	carol.disconnect(room, idle.PlayerID)
 	clock.Advance(LOST_PLAYER_TIMEOUT - time.Millisecond)
 	wt.server.checkLostPlayers()
 	if got := placesTaken(room); got != 3 {
@@ -91,18 +91,23 @@ func TestRemoveLostPlayers_WhoStays(t *testing.T) {
 		training *TrainingOptions
 		want     []string
 	}{
-		{name: "a game", want: []string{"creator", "never connected", "player", "spectator"}},
+		{name: "a game", want: []string{"creator", "never connected", "player"}},
 		{name: "a training room", training: &TrainingOptions{Enabled: true}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			g := newGameMasterRoomWith(t, tt.training, map[string]string{
-				"player": kindPlayer, "spectator": kindSpectator, "bot": kindBot, "connected": kindPlayer, "never connected": kindPlayer,
+				"player": kindPlayer, "bot": kindBot, "connected": kindPlayer, "never connected": kindPlayer,
 			})
-			g.connect("creator", "player", "spectator", "bot", "connected")
+			leavers := []string{"creator", "player", "bot"}
+			if tt.training != nil {
+				g.join("spectator", kindSpectator)
+				leavers = append(leavers, "spectator")
+			}
+			g.connect(append(leavers, "connected")...)
 			g.clock.Advance(time.Hour)
 			g.connect("never connected")
-			g.disconnect("creator", "player", "spectator", "bot", "never connected")
+			g.disconnect(append(leavers, "never connected")...)
 			g.clock.Advance(LOST_PLAYER_TIMEOUT)
 			lost := g.room.removeLostPlayers()
 			slices.Sort(lost)

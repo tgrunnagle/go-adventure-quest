@@ -22,6 +22,8 @@ import (
 type toyGame struct {
 	// sight is how far a walker gets updates of, or 0 for the whole line
 	sight float64
+	// actions gets every action that the rules parse, if it is set
+	actions chan types.Action
 }
 
 const (
@@ -47,7 +49,7 @@ func (toyGame) Maps() *game_maps.Catalog {
 
 func (g toyGame) NewRuleset(room engine.Room) engine.Ruleset {
 	room.AddObject(newToyActor(toySlimeID, "slime", toySlimeStart))
-	return &toyRules{room: room, sight: g.sight}
+	return &toyRules{room: room, sight: g.sight, actions: g.actions}
 }
 
 type toyActor struct {
@@ -95,6 +97,7 @@ type toyRules struct {
 	room    engine.Room
 	touches int
 	sight   float64
+	actions chan types.Action
 }
 
 type toyRoomState struct {
@@ -105,7 +108,7 @@ func (r *toyRules) NewPlayer(join engine.Join) game_objects.GameObject {
 	return newToyActor(join.PlayerID, "walker", toyWalkerStart)
 }
 
-func (r *toyRules) PlayerLeft(string, bool) {}
+func (r *toyRules) PlayerLeft(string) {}
 
 func (r *toyRules) Controls(object game_objects.GameObject) bool {
 	_, isActor := object.(*toyActor)
@@ -117,6 +120,9 @@ func (r *toyRules) walk(actorID string, direction int) *game_objects.GameEvent {
 }
 
 func (r *toyRules) ParseAction(actorID string, action types.Action) (*game_objects.GameEvent, error) {
+	if r.actions != nil {
+		r.actions <- action
+	}
 	switch action.Type {
 	case "left":
 		return r.walk(actorID, -1), nil

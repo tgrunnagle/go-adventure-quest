@@ -607,22 +607,8 @@ func TestGameRoomResetWithSpectator(t *testing.T) {
 	room.Reset()
 
 	// Verify spectator is still in the room
-	_, spectatorExists := room.GetPlayer(spectator.ID)
-	if !spectatorExists {
-		t.Error("Spectator should still exist after reset")
-	}
-
-	// Verify spectators list still has the spectator
-	spectators, _ := room.nextSpectatorList()
-	found := false
-	for _, name := range spectators {
-		if name == "spectator" {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Error("Spectator should still be in spectators list after reset")
+	if !room.isSpectator(spectator.ID) || room.GetSpectatorCount() != 1 {
+		t.Error("Spectator should still spectate after reset")
 	}
 }
 
@@ -639,7 +625,7 @@ func TestPlayerStatsInitialization(t *testing.T) {
 }
 
 func TestPlayerStatsNotInitializedForSpectators(t *testing.T) {
-	room, _, err := NewGameWithPlayerAndTrainingConfig(quest.Quest{}, "test-room", "test-player", quest.MapVale, nil, nil)
+	room, _, err := NewGameWithPlayerAndTrainingConfig(quest.Quest{}, "test-room", "test-player", quest.MapVale, nil, &TrainingOptions{Enabled: true})
 	if err != nil {
 		t.Fatalf("Failed to create room: %v", err)
 	}

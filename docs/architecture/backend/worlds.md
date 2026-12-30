@@ -43,7 +43,7 @@ master is. In a world that wakes, all enemies are at home, and a hero starts at 
 
 ## Saving
 
-After each tick, input, join, leave and role switch the room asks its rules whether what is saved has changed
+After each tick, input, join and leave the room asks its rules whether what is saved has changed
 (`Changed()`), and if so takes a new document in the same hold of `simLock` (`saveChangesLocked()`). A rename does it
 too. The document gets the next **revision** of the world, a number that only grows, and goes to the
 `worldSaver`, without waiting.
@@ -88,6 +88,7 @@ A join looks for a room with the code first, and then for a world (`wakeWorld()`
 
 1. It reads the world and checks the password. A wrong one gets 403, and the world stays asleep. Why a world cannot be opened
    is only told with the right password. If the saved password cannot be read, the answer has no reason, and the log has it.
+   A join as a [spectator](rooms.md#spectators) with the right password is refused here with 400, and the world stays asleep.
 2. It keeps a place for the room, which counts for the limits of 50 rooms and of 10 open rooms of the client. The client that wakes a
    world counts as the creator of its room.
 3. It reads the world again, as it may have been awake since, and makes a room with a new ID from it. The room has exactly the

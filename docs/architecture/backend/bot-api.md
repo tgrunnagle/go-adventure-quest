@@ -27,8 +27,8 @@ Bot Service set it. Training clients do not, so to the server they are ordinary 
 caller's own word, but it only takes rights away, so a lie gains nothing:
 - Only people keep a room alive. Nothing a bot player does is activity of its room: no message,
   join, connection or disconnection. Adding and removing a bot through the API is.
-- A room whose only players are bot players is empty, so the next cleanup removes it. A spectator is
-  a person.
+- A room whose only players are bot players is empty, so the next cleanup removes it. A
+  [spectator](rooms.md#spectators) of a training room is a person.
 - A bot player that loses its last connection leaves the room at once. It never rejoins.
 - A bot joins over HTTP before it connects. The cleanup removes a bot player that has no connection
   30 s after its join (`BOT_CONNECT_TIMEOUT`).
