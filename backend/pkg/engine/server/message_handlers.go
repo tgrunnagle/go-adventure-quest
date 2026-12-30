@@ -48,7 +48,7 @@ func (s *Server) handleRejoinGame(conn *Connection, req types.RejoinGameRequest)
 		return
 	}
 
-	player, gameMasterChanged, err := s.registerPlayer(conn, room, req)
+	player, newlyMastered, err := s.registerPlayer(conn, room, req)
 	if err != nil {
 		log.Printf("handleRejoinGame: Refused player %s in room %s: %v", req.PlayerID, req.RoomID, err)
 		reason := deniedPlayerNotFound
@@ -70,9 +70,7 @@ func (s *Server) handleRejoinGame(conn *Connection, req types.RejoinGameRequest)
 		}
 		return
 	}
-	if gameMasterChanged {
-		s.queueFullUpdate(room.ID)
-	}
+	s.queueFullUpdates(newlyMastered)
 
 	// The key-ups of keys pressed on an earlier connection may never arrive, so start
 	// with no key held
@@ -230,7 +228,7 @@ func fullUpdateLocked(room *GameRoom) *types.GameUpdate {
 	// A training room, stepped or not, has no settings
 	var settings *types.RoomSettings
 	if !room.IsTrainingMode() {
-		settings = &types.RoomSettings{RoomName: room.name}
+		settings = &types.RoomSettings{RoomName: room.RoomName()}
 	}
 	gameMasterID, gameMasterName := room.gameMaster()
 	update := &types.GameUpdate{
@@ -304,18 +302,18 @@ func (s *Server) handleExitGame(conn *Connection, _ types.ExitGameRequest) {
 	s.spectatorUpdateQueue <- SpectatorUpdateQueueItem{RoomID: room.ID}
 }
 
-// registerPlayer makes conn a connection of the player that req names, and reports whether that changed the
-// game master of the room. It refuses with an error of claimConnection, and then changes nothing. The player is
+// registerPlayer makes conn a connection of the player that req names, and returns the IDs of the
+// rooms whose game master that changed. It refuses with an error of claimConnection, and then changes nothing. The player is
 // checked and gets its connection in one hold of the room's LockObject, so nobody can take its place in
 // between, and everybody afterwards finds it connected: serverLock is held until the server has the
 // connection too.
-func (s *Server) registerPlayer(conn *Connection, room *GameRoom, req types.RejoinGameRequest) (*ConnectedPlayer, bool, error) {
+func (s *Server) registerPlayer(conn *Connection, room *GameRoom, req types.RejoinGameRequest) (*ConnectedPlayer, []string, error) {
 	s.serverLock.Lock()
 	defer s.serverLock.Unlock()
 
 	player, err := room.claimConnection(req.PlayerID, req.PlayerToken)
 	if err != nil {
-		return nil, false, err
+		return nil, nil, err
 	}
 	conn.RoomID = room.ID
 	conn.PlayerID = player.ID
@@ -337,11 +335,9 @@ func (s *Server) removeConnectionForRoom(conn *Connection, room *GameRoom) {
 		}
 	}
 	s.recordActivityLocked(room.ID, conn.isBot)
-	gameMasterChanged := s.syncConnectedPlayersLocked(room.ID)
+	newlyMastered := s.syncConnectedPlayersLocked(room.ID)
 	s.serverLock.Unlock()
-	if gameMasterChanged {
-		s.queueFullUpdate(room.ID)
-	}
+	s.queueFullUpdates(newlyMastered)
 }
 
 func (s *Server) updateConnectionActivity(conn *Connection) {

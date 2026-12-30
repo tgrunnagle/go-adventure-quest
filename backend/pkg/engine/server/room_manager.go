@@ -20,8 +20,11 @@ var (
 )
 
 type RoomManager struct {
+	// gameRooms has the rooms by their IDs, all zones of a world among them
 	gameRooms map[string]*GameRoom
-	// steppedRooms counts the stepped rooms in gameRooms
+	// worlds has the first room of each world, and steppedRooms counts the stepped ones among them. The limits
+	// count these
+	worlds       map[string]*GameRoom
 	steppedRooms int
 	// listVersion is the version of the last list that listRooms returned
 	listVersion int64
@@ -48,6 +51,7 @@ type opening struct {
 func NewRoomManager() *RoomManager {
 	return &RoomManager{
 		gameRooms: make(map[string]*GameRoom),
+		worlds:    make(map[string]*GameRoom),
 		// So that the versions also rise when the server restarts
 		listVersion: time.Now().UnixNano(),
 		openings:    make(map[string]*opening),
@@ -56,7 +60,7 @@ func NewRoomManager() *RoomManager {
 	}
 }
 
-// AddGameRoomBelowLimit adds a room. It returns errTooManyRooms if maxRooms rooms of its
+// AddGameRoomBelowLimit adds a room, with the others of its world, which count as one. It returns errTooManyRooms if maxRooms rooms of its
 // kind, stepped or not, already exist, and errTooManyOpenRooms if the client that created it
 // has MaxOpenRoomsPerClient. Below the limits it returns errRoomCodeTaken if a room with the
 // same code or a world with it exists. If the room is added, onAdd runs before anyone can find it. onAdd must not
@@ -83,7 +87,7 @@ func (s *RoomManager) checkLimitsLocked(client netip.Prefix, isStepped bool, max
 	}
 	existing := s.steppedRooms
 	if !isStepped {
-		existing = len(s.gameRooms) - s.steppedRooms + len(s.openings)
+		existing = len(s.worlds) - s.steppedRooms + len(s.openings)
 	}
 	if existing >= maxRooms {
 		return errTooManyRooms
@@ -168,7 +172,7 @@ func (s *RoomManager) startWaking(code string, client netip.Prefix, maxRooms int
 	return waking, true, nil
 }
 
-// finishOpening adds a room in the place that was kept for its code. onAdd is that of AddGameRoomBelowLimit.
+// finishOpening adds a room, with the others of its world, in the place that was kept for its code. onAdd is that of AddGameRoomBelowLimit.
 // While the server stops it adds nothing and returns errServerStopping, and dropOpening must follow.
 func (s *RoomManager) finishOpening(room *GameRoom, onAdd func()) error {
 	s.roomLock.Lock()
@@ -198,12 +202,12 @@ func (s *RoomManager) endOpeningLocked(code string, room *GameRoom, err error) {
 }
 
 // stopOpening lets no opening begin from now on and makes those under way end without a room. It
-// returns the rooms that there are and those openings. It may be called once.
+// returns the first room of each world that there is and those openings. It may be called once.
 func (s *RoomManager) stopOpening() ([]*GameRoom, []*opening) {
 	s.roomLock.Lock()
 	defer s.roomLock.Unlock()
 	close(s.stopping)
-	return slices.Collect(maps.Values(s.gameRooms)), slices.Collect(maps.Values(s.openings))
+	return slices.Collect(maps.Values(s.worlds)), slices.Collect(maps.Values(s.openings))
 }
 
 // HasMaxOpenRooms reports whether MaxOpenRoomsPerClient rooms that client created exist. It never
@@ -220,7 +224,7 @@ func (s *RoomManager) hasMaxOpenRoomsLocked(client netip.Prefix) bool {
 		return false
 	}
 	open := 0
-	for _, room := range s.gameRooms {
+	for _, room := range s.worlds {
 		if room.creator == client {
 			open++
 		}
@@ -233,30 +237,37 @@ func (s *RoomManager) hasMaxOpenRoomsLocked(client netip.Prefix) bool {
 	return open >= MaxOpenRoomsPerClient
 }
 
-// addLocked adds a room; the caller must hold roomLock.
+// addLocked adds a room with the others of its world; the caller must hold roomLock.
 func (s *RoomManager) addLocked(room *GameRoom) {
-	if old, exists := s.gameRooms[room.ID]; exists && old.IsStepped() {
+	first := room.world.first()
+	if old, exists := s.worlds[first.ID]; exists && old.IsStepped() {
 		s.steppedRooms--
 	}
-	s.gameRooms[room.ID] = room
-	if room.IsStepped() {
+	s.worlds[first.ID] = first
+	if first.IsStepped() {
 		s.steppedRooms++
+	}
+	for _, zone := range room.world.zones {
+		s.gameRooms[zone.ID] = zone
 	}
 }
 
-// RemoveGameRoom stops and removes a room, and reports whether it was there.
+// RemoveGameRoom stops and removes a room, with the others of its world, and reports whether it was there.
 func (s *RoomManager) RemoveGameRoom(roomID string) bool {
 	s.roomLock.Lock()
 	defer s.roomLock.Unlock()
 	room, exists := s.gameRooms[roomID]
 	if exists {
-		// Stop the room's tick loop before removing
-		room.StopTickLoop()
-		delete(s.gameRooms, roomID)
-		room.goneOnce.Do(func() { close(room.gone) })
+		for _, zone := range room.world.zones {
+			// Stop the room's tick loop before removing
+			zone.StopTickLoop()
+			delete(s.gameRooms, zone.ID)
+		}
+		delete(s.worlds, room.world.first().ID)
 		if room.IsStepped() {
 			s.steppedRooms--
 		}
+		room.world.noteGone()
 	}
 	return exists
 }
@@ -268,6 +279,7 @@ func (s *RoomManager) GetGameRoom(roomID string) (*GameRoom, bool) {
 	return room, exists
 }
 
+// GetGameRoomByCode returns the first room of the world with a code.
 func (s *RoomManager) GetGameRoomByCode(roomCode string) (*GameRoom, bool) {
 	s.roomLock.Lock()
 	defer s.roomLock.Unlock()
@@ -277,7 +289,7 @@ func (s *RoomManager) GetGameRoomByCode(roomCode string) (*GameRoom, bool) {
 // roomByCodeLocked is GetGameRoomByCode for a caller that holds roomLock.
 func (s *RoomManager) roomByCodeLocked(roomCode string) (*GameRoom, bool) {
 	roomCode = strings.ToUpper(roomCode)
-	for _, room := range s.gameRooms {
+	for _, room := range s.worlds {
 		if room.RoomCode == roomCode {
 			return room, true
 		}
@@ -294,6 +306,17 @@ func (s *RoomManager) GetGameRoomIDs() []string {
 		ids = append(ids, id)
 	}
 	return ids
+}
+
+// listWorlds returns every world.
+func (s *RoomManager) listWorlds() []*world {
+	s.roomLock.Lock()
+	defer s.roomLock.Unlock()
+	worlds := make([]*world, 0, len(s.worlds))
+	for _, room := range s.worlds {
+		worlds = append(worlds, room.world)
+	}
+	return worlds
 }
 
 // listRooms returns the ID and code of every room, and a version that is higher with each

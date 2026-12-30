@@ -359,7 +359,7 @@ func TestWorld_WakesOnce(t *testing.T) {
 			wt.sleep(room)
 		case 1:
 			leaveAll(room)
-			if _, saved := room.saveLast(); !saved || !room.close(nil) {
+			if _, saved := room.world.saveLast(); !saved || !room.world.close(nil) {
 				t.Fatalf("round %d: the room was not saved and closed", round)
 			}
 			closed := room.ID
@@ -433,8 +433,8 @@ func TestWorld_RemovedRoom_SavesNothing(t *testing.T) {
 	wt := startWorldServer(t, newWorldGame("yard"), storetest.NewDatabase(t))
 	created, removed := wt.create(worldRequest)
 	revision := func() int64 {
-		removed.simLock.Lock()
-		defer removed.simLock.Unlock()
+		removed.world.lock.Lock()
+		defer removed.world.lock.Unlock()
 		return removed.world.revision
 	}
 	act := func(action types.Action) {
@@ -446,8 +446,8 @@ func TestWorld_RemovedRoom_SavesNothing(t *testing.T) {
 	if owner := storedState(t, removed, worldSword, quest.StateOwner); owner != created.PlayerID || revision() == first {
 		t.Fatalf("the longsword is of %q in revision %d, want ann's in a new revision", owner, revision())
 	}
-	last, saved := removed.saveLast()
-	if !saved || !removed.close(nil) {
+	last, saved := removed.world.saveLast()
+	if !saved || !removed.world.close(nil) {
 		t.Fatal("the room was not saved and closed")
 	}
 	wt.server.roomManager.RemoveGameRoom(removed.ID)

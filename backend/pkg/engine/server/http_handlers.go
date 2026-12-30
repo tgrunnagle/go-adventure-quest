@@ -542,7 +542,7 @@ func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 		s.beforeAddRoom()
 	}
 	if s.isWorld(room) {
-		err = s.createWorld(room, mapType, req.ScriptedEnemies, reportCreated)
+		err = s.createWorld(room, reportCreated)
 	} else {
 		err = s.addRoomWithFreeCode(r.Context(), room, reportCreated)
 	}
@@ -597,7 +597,7 @@ func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 		PlayerToken:  player.Token,
 		CanvasSizeX:  canvasSizeX,
 		CanvasSizeY:  canvasSizeY,
-		Saved:        room.world != nil,
+		Saved:        room.world.isSaved(),
 	}
 
 	// Include training settings in response if training mode is enabled
@@ -785,7 +785,7 @@ func (s *Server) HandleJoinGame(w http.ResponseWriter, r *http.Request) {
 		CanvasSizeX: canvasSizeX,
 		CanvasSizeY: canvasSizeY,
 	}
-	if room.world != nil {
+	if room.world.isSaved() {
 		response.Saved = true
 		response.MapType = string(room.world.mapType)
 	}
@@ -1045,7 +1045,7 @@ func (s *Server) HandleResetGame(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Any player may send a reset, and what a world has is not only that player's
-	if room.world != nil {
+	if room.world.isSaved() {
 		w.WriteHeader(http.StatusConflict)
 		writeJSON(w, ResetGameHTTPResponse{
 			Success: false,

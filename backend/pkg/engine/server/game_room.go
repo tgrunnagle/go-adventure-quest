@@ -38,13 +38,13 @@ type ConnectedPlayer struct {
 	// joinedAt is the wall-clock time at which the player was added to its room
 	joinedAt time.Time
 	// connected is whether the player has an open connection to its room, and wasConnected whether it
-	// ever had one. They are guarded by the room's LockObject
+	// ever had one. They are guarded by the lock of the world
 	connected, wasConnected bool
 	// tookPlace is whether the player took the place of one with the same username when it joined. It is
 	// written before the player is in the room, and never changes
 	tookPlace bool
-	// lostConnectionAt is the wall-clock time, by the room's clock, at which the player last
-	// lost its connection, or joined if it never had one. It is guarded by the room's LockObject
+	// lostConnectionAt is the wall-clock time, by the clock of the world, at which the player last
+	// lost its connection, or joined if it never had one. It is guarded by the lock of the world
 	lostConnectionAt time.Time
 }
 
@@ -96,9 +96,8 @@ type GameRoom struct {
 	ID       string `json:"id"`
 	Password string `json:"password"`
 	RoomCode string `json:"roomCode"`
-	// name is the room's name, which the game master may change while the room runs. It is
-	// guarded by simLock; RoomName() reads it
-	name string
+	// world is what the room shares with the other rooms of its world, and never nil
+	world *world
 
 	// simLock is the simulation lock: its holder is the only one that advances or
 	// changes the room's simulation. Handling an event with everything it raises and
@@ -116,9 +115,6 @@ type GameRoom struct {
 	gameMasterID string
 	// spectatorsSeq is the number of the room's last list of spectators. It is guarded by LockObject
 	spectatorsSeq int64
-	// now reads the wall clock, for the connections of the players. It is set once during
-	// construction
-	now func() time.Time
 	// Event manager for this room
 	EventManager *GameEventManager
 	// Object manager for this room
@@ -190,17 +186,9 @@ type GameRoom struct {
 	// limits are off. It is an address, so it goes nowhere. It is set once during construction
 	creator netip.Prefix
 
-	// world is what the room is a room of, or nil if it is not saved (see worlds.go). It is set before anyone
-	// else has the room
-	world *roomWorld
 	// closed is whether the room is about to be removed. Nothing changes a closed room, and nobody joins it. It
 	// is written with both simLock and LockObject held, and read with either
 	closed bool
-	// arrivals counts the joins and the connections to players. It is guarded by LockObject
-	arrivals int64
-	// gone is closed when the room has been removed from the server
-	gone     chan struct{}
-	goneOnce sync.Once
 }
 
 // lockedRand is a random source guarded by a mutex: *rand.Rand is not safe for
@@ -375,7 +363,6 @@ func NewGameRoomWithTrainingConfig(game engine.Game, id string, name string, pas
 	now := time.Now()
 	room := &GameRoom{
 		ID:                 id,
-		name:               name,
 		Password:           password,
 		RoomCode:           roomCode,
 		ObjectManager:      NewGameObjectManager(baseMap),
@@ -393,12 +380,12 @@ func NewGameRoomWithTrainingConfig(game engine.Game, id string, name string, pas
 		stepClock:          config.stepClock,
 		siem:               config.siem,
 		creator:            config.creator,
-		now:                config.now,
 		gameName:           game.Name(),
 		botPlayers:         game.BotPlayers(),
 		seen:               make(map[string]map[string]bool),
-		gone:               make(chan struct{}),
 	}
+	room.world = newWorld(name, mapType, config.scriptedEnemies, config.now)
+	room.world.zones = []*GameRoom{room}
 
 	room.EventManager = NewGameEventManager(func(eventType game_objects.EventType) bool { return room.rules.IsPublicEvent(eventType) })
 	room.rules = game.NewRuleset(room)
@@ -422,7 +409,7 @@ func NewGameRoomWithTrainingConfig(game engine.Game, id string, name string, pas
 	return room, nil
 }
 
-// MaxRoomPlayers is the most players and spectators that a room holds together. The cost of a
+// MaxRoomPlayers is the most players and spectators that the rooms of a world hold together. The cost of a
 // room grows faster than its players.
 const MaxRoomPlayers = 16
 
@@ -451,76 +438,72 @@ func (e *nameTakenError) Error() string {
 	return e.name + " is playing in this game"
 }
 
-// AddPlayer adds a player to the game room, unless it is there already, its username is taken, or the
-// room is full or closed. In a room that is no training room it takes the place of the player with its username, if
-// that one has no connection. That, and the change of players, are one hold of LockObject, so no rejoin
-// comes in between (see claimConnection).
+// AddPlayer adds a player to the game room, unless world.join refuses it, whose errors these are. No lock may be
+// held.
 func (r *GameRoom) AddPlayer(playerID string, player *ConnectedPlayer) error {
+	_, err := r.world.join(playerID, player, r)
+	return err
+}
+
+// takeIn ends the way of a member of the world in this room, in one hold of simLock. If it took the place of
+// somebody in this room, that player leaves in the same hold. Its error is errRoomClosed, and the member then is
+// none any more.
+func (r *GameRoom) takeIn(m *member, replaced *ConnectedPlayer) error {
 	r.simLock.Lock()
 	defer r.simLock.Unlock()
 	r.LockObject.Lock()
 	defer r.LockObject.Unlock()
-
 	if r.closed {
+		r.world.settle(m, nil)
 		return errRoomClosed
 	}
-	// Check if player already exists
-	if _, exists := r.Players[playerID]; exists {
-		return errPlayerExists
+	player := m.player
+	wasGameMaster := false
+	if replaced != nil {
+		wasGameMaster = replaced.ID == r.gameMasterID
+		r.removeReplacedLocked(replaced)
 	}
-	now := r.now()
-	before := r.playerOfNameLocked(player.Name)
-	if before != nil && (before.connected || !before.wasConnected && now.Sub(before.lostConnectionAt) < NAME_CONNECT_TIMEOUT) {
-		return &nameTakenError{name: before.Name}
+	if !r.world.settle(m, r) {
+		// Somebody has taken its place too
+		r.updateGameMasterLocked()
+		return &nameTakenError{name: player.Name}
 	}
-	if before == nil && len(r.Players) >= MaxRoomPlayers {
-		return errRoomFull
-	}
-
 	defer r.saveChangesLocked()
-	r.arrivals++
-	// Add player to the room. It has no connection yet
-	player.joinedAt = time.Now()
-	player.connected, player.wasConnected = false, false
-	player.lostConnectionAt = now
-	player.tookPlace = before != nil
-	if before != nil {
-		r.removePlayerObject(before.ID, false)
-		delete(r.Players, before.ID)
-		r.siem.playerLeft(r, before.ID)
-	}
-	r.Players[playerID] = player
-	if before != nil && before.ID == r.gameMasterID {
+	r.Players[player.ID] = player
+	if wasGameMaster && !player.IsBot {
 		// The role belongs to the place, but a bot player never has it
-		if player.IsBot {
-			r.updateGameMasterLocked(now)
-		} else {
-			r.gameMasterID = playerID
-		}
+		r.gameMasterID = player.ID
 	}
+	r.updateGameMasterLocked()
 
 	if player.IsSpectator {
 		log.Printf("Added spectator %s to room %s", player.ID, r.ID) //nolint:gosec // G706: both IDs are the server's own
 		return nil
 	}
-	r.AddObject(r.rules.NewPlayer(engine.Join{PlayerID: playerID, Name: player.Name, Username: username(player.Name)}))
+	r.AddObject(r.rules.NewPlayer(engine.Join{PlayerID: player.ID, Name: player.Name, Username: username(player.Name)}))
 	log.Printf("Added player %s to room %s", player.ID, r.ID) //nolint:gosec // G706: as above
 	return nil
 }
 
-// playerOfNameLocked returns the player or spectator of the room whose username is that of name, or nil if
-// there is none, as always in a training room, where names mean nothing. The caller must hold LockObject.
-func (r *GameRoom) playerOfNameLocked(name string) *ConnectedPlayer {
-	if r.IsTrainingMode() {
-		return nil
+// removeReplaced takes a player out of the room whose place in the world somebody has taken who comes into
+// another room.
+func (r *GameRoom) removeReplaced(player *ConnectedPlayer) {
+	r.simLock.Lock()
+	defer r.simLock.Unlock()
+	r.LockObject.Lock()
+	defer r.LockObject.Unlock()
+	if r.closed {
+		return
 	}
-	wanted := username(name)
-	for _, player := range r.Players {
-		if username(player.Name) == wanted {
-			return player
-		}
-	}
-	return nil
+	r.removeReplacedLocked(player)
+	r.updateGameMasterLocked()
+}
+
+// removeReplacedLocked is removeReplaced for a caller that holds both locks and sees to the game master.
+func (r *GameRoom) removeReplacedLocked(player *ConnectedPlayer) {
+	r.removePlayerObject(player.ID, false)
+	delete(r.Players, player.ID)
+	r.siem.playerLeft(r, player.ID)
 }
 
 // errPlayerNotFound and errInvalidPlayerToken are the errors of claimConnection. Clients get their texts.
@@ -543,8 +526,9 @@ func (r *GameRoom) claimConnection(playerID, token string) (*ConnectedPlayer, er
 	if player.Token != token {
 		return nil, errInvalidPlayerToken
 	}
-	player.connected, player.wasConnected = true, true
-	r.arrivals++
+	if !r.world.connect(player) {
+		return nil, errPlayerNotFound
+	}
 	return player, nil
 }
 
@@ -560,7 +544,7 @@ func (r *GameRoom) isSpectator(playerID string) bool {
 // isFull reports whether AddPlayer would refuse a new player now. Only AddPlayer decides, as
 // others may join or leave in between.
 func (r *GameRoom) isFull() bool {
-	return r.GetNumberOfConnectedPlayers() >= MaxRoomPlayers
+	return r.world.memberCount() >= MaxRoomPlayers
 }
 
 func (r *GameRoom) GetPlayer(playerID string) (*ConnectedPlayer, bool) {
@@ -572,25 +556,22 @@ func (r *GameRoom) GetPlayer(playerID string) (*ConnectedPlayer, bool) {
 }
 
 // RemovePlayer removes a player from the game room. When it is the game master, the role
-// passes on in the same step.
-func (r *GameRoom) RemovePlayer(playerID string) {
+// passes on in the same step. It reports whether the player was in the room.
+func (r *GameRoom) RemovePlayer(playerID string) bool {
 	r.simLock.Lock()
 	defer r.simLock.Unlock()
-	if r.closed {
-		return
-	}
-
-	r.removePlayerObject(playerID, false)
-	r.saveChangesLocked()
-
 	r.LockObject.Lock()
 	defer r.LockObject.Unlock()
-	// Two connections of a player can both remove it
-	if _, exists := r.Players[playerID]; exists {
-		delete(r.Players, playerID)
-		r.siem.playerLeft(r, playerID)
-		r.updateGameMasterLocked(r.now())
+	// Two connections of a player can both remove it, and somebody may have taken its place
+	if _, exists := r.Players[playerID]; !exists || r.closed || !r.world.forget(playerID) {
+		return false
 	}
+	r.removePlayerObject(playerID, false)
+	r.saveChangesLocked()
+	delete(r.Players, playerID)
+	r.siem.playerLeft(r, playerID)
+	r.updateGameMasterLocked()
+	return true
 }
 
 // removePlayerObject takes the object of playerID, if it has one, out of the game: because the
@@ -734,18 +715,6 @@ func (r *GameRoom) GetNumberOfConnectedPlayers() int {
 	return len(r.Players)
 }
 
-// hasPeople reports whether a player or spectator that is no bot player is in the room.
-func (r *GameRoom) hasPeople() bool {
-	r.LockObject.Lock()
-	defer r.LockObject.Unlock()
-	for _, player := range r.Players {
-		if !player.IsBot {
-			return true
-		}
-	}
-	return false
-}
-
 // botsJoinedBefore returns the IDs of the bot players that joined the room before a time.
 func (r *GameRoom) botsJoinedBefore(before time.Time) []string {
 	r.LockObject.Lock()
@@ -825,19 +794,27 @@ func passwordMatches(want, given string) bool {
 // joinWithPassword gives a new player its ID and token, and adds it to a room if the password
 // is right.
 func joinWithPassword(room *GameRoom, roomPassword string, player *ConnectedPlayer) (*ConnectedPlayer, error) {
-	if !room.isPassword(roomPassword) {
+	if _, err := joinWorldWithPassword(room.world, roomPassword, player, room); err != nil {
+		return nil, err
+	}
+	return player, nil
+}
+
+// joinWorldWithPassword gives a new player its ID and token, and adds it to a world if the password is right. zone
+// and the room returned are those of world.join.
+func joinWorldWithPassword(w *world, password string, player *ConnectedPlayer, zone *GameRoom) (*GameRoom, error) {
+	if !w.first().isPassword(password) {
 		return nil, errWrongRoomPassword
 	}
 
 	player.ID = uuid.New().String()
 	player.Token = uuid.New().String()
 
-	// Add player to room
-	if err := room.AddPlayer(player.ID, player); err != nil {
+	joined, err := w.join(player.ID, player, zone)
+	if err != nil {
 		return nil, fmt.Errorf("failed to add player to room: %w", err)
 	}
-
-	return player, nil
+	return joined, nil
 }
 
 // nextSpectatorList returns the names of the room's spectators and the number of this list, which
