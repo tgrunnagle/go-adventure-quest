@@ -229,6 +229,9 @@ type roomConfig struct {
 	savedState *engine.WorldState
 	siem       siemEvents
 	creator    netip.Prefix
+	// hasZones makes the room the first of a world of several, and world is the one of a further room
+	hasZones bool
+	world    *world
 	// now reads the wall clock, for the connections of the players
 	now func() time.Time
 }
@@ -386,8 +389,11 @@ func NewGameRoomWithTrainingConfig(game engine.Game, id string, name string, pas
 		botPlayers:         game.BotPlayers(),
 		seen:               make(map[string]map[string]bool),
 	}
-	room.world = newWorld(game, name, mapType, config.scriptedEnemies, config.now)
-	room.world.zones = []*GameRoom{room}
+	room.isZone = config.hasZones || config.world != nil
+	if room.world = config.world; room.world == nil {
+		room.world = newWorld(game, name, mapType, config.scriptedEnemies, config.now)
+		room.world.zones = []*GameRoom{room}
+	}
 
 	room.EventManager = NewGameEventManager(func(eventType game_objects.EventType) bool { return room.rules.IsPublicEvent(eventType) })
 	room.rules = game.NewRuleset(room)
@@ -402,6 +408,11 @@ func NewGameRoomWithTrainingConfig(game engine.Game, id string, name string, pas
 		room.EventManager.SubscribeToAll(object)
 	}
 
+	if config.hasZones && config.world == nil {
+		if err := room.addZones(game, tickConfig, opts); err != nil {
+			return nil, err
+		}
+	}
 	return room, nil
 }
 
@@ -466,9 +477,10 @@ func (r *GameRoom) AddPlayer(playerID string, player *ConnectedPlayer) error {
 }
 
 // takeIn ends the way of a member of the world in this room, in one hold of simLock. If it took the place of
-// somebody in this room, that player leaves in the same hold. Its error is errRoomClosed, and the member then is
+// somebody in this room, that player leaves in the same hold. arrival is nil for a player that joins the world. Its
+// error is errRoomClosed, and the member then is
 // none any more.
-func (r *GameRoom) takeIn(m *member, replaced *ConnectedPlayer) error {
+func (r *GameRoom) takeIn(m *member, replaced *ConnectedPlayer, arrival *engine.Arrival) error {
 	r.simLock.Lock()
 	defer r.simLock.Unlock()
 	r.LockObject.Lock()
@@ -500,7 +512,9 @@ func (r *GameRoom) takeIn(m *member, replaced *ConnectedPlayer) error {
 		log.Printf("Added spectator %s to room %s", player.ID, r.ID) //nolint:gosec // G706: both IDs are the server's own
 		return nil
 	}
-	r.AddObject(r.rules.NewPlayer(engine.Join{PlayerID: player.ID, Name: player.Name, Username: username(player.Name), Saved: r.world.savedHero(player.Name)}))
+	r.AddObject(r.rules.NewPlayer(engine.Join{
+		PlayerID: player.ID, Name: player.Name, Username: username(player.Name), Saved: r.world.savedHero(player.Name), Arrival: arrival,
+	}))
 	log.Printf("Added player %s to room %s", player.ID, r.ID) //nolint:gosec // G706: as above
 	return nil
 }
@@ -524,6 +538,13 @@ func (r *GameRoom) removeReplacedLocked(player *ConnectedPlayer) {
 	r.removePlayerObject(player.ID, false)
 	delete(r.Players, player.ID)
 	r.siem.playerLeft(r, player.ID)
+}
+
+// isClosed reports whether the room is closed.
+func (r *GameRoom) isClosed() bool {
+	r.LockObject.Lock()
+	defer r.LockObject.Unlock()
+	return r.closed
 }
 
 // errPlayerNotFound and errInvalidPlayerToken are the errors of claimConnection. Clients get their texts.
@@ -663,6 +684,7 @@ func (r *GameRoom) Handle(events []*game_objects.GameEvent) *HandleEventResult {
 			result.UpdatedObjects[object.GetID()] = object
 		}
 		result.Events = append(result.Events, after.Events...)
+		result.Departures = after.Departures
 	}
 
 	// Handle object related (e.g. created/destroyed) events

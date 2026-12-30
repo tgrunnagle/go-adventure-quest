@@ -1,0 +1,985 @@
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"math/rand"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"go-ws-server/pkg/engine/constants"
+	"go-ws-server/pkg/engine/game_maps"
+	"go-ws-server/pkg/engine/simclock"
+	"go-ws-server/pkg/engine/types"
+	"go-ws-server/pkg/quest"
+	"go-ws-server/pkg/store/storetest"
+)
+
+// zoneFiles are three maps of 30x10 cells. In the yard, where worlds begin, a longsword and a bow lie within reach of
+// the start at (90, 110). To the right of it, at (410, 110), is the gate to the field, and below that, at (410, 170), the
+// way to the den, in which three archers see who comes. Whoever comes through a passage stands 60 px to the right of it. Apart
+// from them is the island, with nothing.
+func zoneFiles(hasPassages bool) fstest.MapFS {
+	rows := func(marks map[[2]int]byte) []byte {
+		var layout []byte
+		for y := range 10 {
+			for x := range 30 {
+				cell := byte('.')
+				if mark, isMark := marks[[2]int{x, y}]; isMark {
+					cell = mark
+				} else if x == 0 || y == 0 || x == 29 || y == 9 {
+					cell = 'B'
+				}
+				layout = append(layout, cell)
+			}
+			layout = append(layout, '\n')
+		}
+		return layout
+	}
+	metadata := func(order int, name, prefix, passages string) *fstest.MapFile {
+		if !hasPassages {
+			passages = ""
+		}
+		return &fstest.MapFile{Data: fmt.Appendf(nil, `{"map_name": "The %[1]s", "order": %[2]d, "layout_file": "%[1]s.txt", "theme": "%[1]s",
+			"view_size": {"x": 30, "y": 10}, "screen_size": {"x": 20, "y": 10}, "spawn_indices": [{"x": 4, "y": 5}], "id_prefix": "%[3]s", "passages": [%[4]s]}`,
+			name, order, prefix, passages)}
+	}
+	passage := func(id string, x, y int, to, toID string) string {
+		return fmt.Sprintf(`{"id": %q, "cell": {"x": %d, "y": %d}, "to": {"map": %q, "passage": %q}, "arrival": {"x": %d, "y": %d}}`, id, x, y, to, toID, x+3, y)
+	}
+	return fstest.MapFS{
+		"yard.json":   metadata(1, "yard", "", passage("gate", 20, 5, "field", "back")+","+passage("cave", 20, 8, "den", "out")),
+		"yard.txt":    {Data: rows(map[[2]int]byte{{4, 4}: 'L', {4, 6}: 'W', {14, 2}: 'C'})},
+		"field.json":  metadata(2, "field", "field", passage("back", 6, 5, "yard", "gate")),
+		"field.txt":   {Data: rows(map[[2]int]byte{{20, 5}: 'C', {20, 7}: 'W'})},
+		"den.json":    metadata(3, "den", "den", passage("out", 6, 5, "yard", "cave")),
+		"den.txt":     {Data: rows(map[[2]int]byte{{18, 3}: 'A', {18, 5}: 'A', {18, 7}: 'A'})},
+		"island.json": metadata(4, "island", "", ""),
+		"island.txt":  {Data: rows(nil)},
+	}
+}
+
+func zonesGame() worldGame { return worldGame{maps: game_maps.NewCatalog(zoneFiles(true))} }
+
+const fieldFire = "checkpoint-field-20-5"
+
+var zonesRequest = CreateGameHTTPRequest{PlayerName: "Ann", RoomName: "zones"}
+
+func startZones(t *testing.T, opts ...ServerOption) *siemTest {
+	t.Helper()
+	st := newGameSIEMTest(t, zonesGame(), opts...)
+	removeRooms(t, st.server)
+	return st
+}
+
+// zone returns the room of a world on a map.
+func zone(t *testing.T, room *GameRoom, mapType game_maps.MapType) *GameRoom {
+	t.Helper()
+	found := room.world.zoneOn(mapType)
+	if found == nil {
+		t.Fatalf("the world has no zone on %s", mapType)
+	}
+	return found
+}
+
+// movesTo reads a connection up to the message that its player is in another room, and returns it.
+func (c *playerClient) movesTo(room *GameRoom) types.RejoinGameResponse {
+	c.t.Helper()
+	response := c.rejoinResponse()
+	if !response.Success || response.RoomID != room.ID {
+		c.t.Fatalf("the client is told of room %s, %v, want %s", response.RoomID, response.Error, room.ID)
+	}
+	return response
+}
+
+// goThrough walks through the passage that a key leads to, into another room, and stands still there.
+func (c *playerClient) goThrough(key, playerID string, to *GameRoom) types.RejoinGameResponse {
+	c.t.Helper()
+	c.key(key, true)
+	response := c.movesTo(to)
+	c.key(key, false)
+	roomState(c.t, to, playerID, constants.StateDx, 0.0)
+	return response
+}
+
+// roomsOf returns the maps of the rooms of a world in which a player is, with an object if it plays.
+func roomsOf(t *testing.T, w *world, playerID string) []game_maps.MapType {
+	t.Helper()
+	var found []game_maps.MapType
+	for _, zone := range w.zones {
+		zone.simLock.Lock()
+		_, hasObject := zone.ObjectManager.GetObject(playerID)
+		player, inRoom := zone.GetPlayer(playerID)
+		if inRoom {
+			found = append(found, zone.Map().GetType())
+		}
+		if hasObject != (inRoom && !player.IsSpectator) {
+			t.Errorf("in the %s, %s is a player: %v, and has a hero: %v", zone.Map().GetType(), playerID, inRoom, hasObject)
+		}
+		zone.simLock.Unlock()
+	}
+	return found
+}
+
+// AC1.1, on the server: a hero goes through a passage and back with all that it has. Its page hears of it, and the others
+// in each zone see it come and go. zones.spec.js shows the same with pages.
+func TestZones_ThereAndBack(t *testing.T) {
+	t.Parallel()
+	st := startZones(t)
+	created, yard := st.create(zonesRequest)
+	field := zone(t, yard, "field")
+	if yard.Map().GetType() != "yard" || len(yard.world.zones) != 3 {
+		t.Fatalf("the world begins on %s with %d zones", yard.Map().GetType(), len(yard.world.zones))
+	}
+	ann := st.connect(yard, created.PlayerID, created.PlayerToken)
+	joined := joinRoom(t, st.server, created, "Ben", false)
+	ben := st.connect(yard, joined.PlayerID, joined.PlayerToken)
+	st.takeEvents(t)
+	ann.action(types.Action{Type: "pickup"})
+	roomState(t, yard, "item-4-4", quest.StateOwner, created.PlayerID)
+
+	message := ann.goThrough("D", created.PlayerID, field)
+	want := types.RejoinGameResponse{
+		Success: true, RoomID: field.ID, RoomName: "zones", RoomCode: created.RoomCode, RoomPassword: created.RoomPassword,
+		PlayerName: "Ann", PlayerID: created.PlayerID, MapTheme: "field", Game: "quest", MapSizeX: 600, MapSizeY: 200, Zone: "field", ZoneName: "The field",
+	}
+	if message != want {
+		t.Errorf("the message is %+v, want %+v", message, want)
+	}
+	update := ann.fullUpdateWhere(5*time.Second, func(update types.GameUpdate) bool { return update.ObjectStates[created.PlayerID] != nil })
+	if update.ObjectStates[fieldFire] == nil && update.ObjectStates["passage-back"] == nil {
+		t.Errorf("the full update after it has the objects %v, want those of the field", update.ObjectStates)
+	}
+	if state := update.ObjectStates["passage-back"]; state["name"] != "The yard" {
+		t.Errorf("the passage back is %v, want one named after the yard", state)
+	}
+	if got := storedState(t, field, "item-4-4", quest.StateOwner); got != created.PlayerID {
+		t.Errorf("in the field the longsword is of %v, want ann", got)
+	}
+	ben.fullUpdateWhere(5*time.Second, func(update types.GameUpdate) bool {
+		_, hero := update.ObjectStates[created.PlayerID]
+		_, item := update.ObjectStates["item-4-4"]
+		return !hero && !item && update.ObjectStates[joined.PlayerID] != nil
+	})
+	st.assertEvents(t, siemEvent{"adventure_quest.player.moved", map[string]any{
+		"room.id": yard.ID, "to_room.id": field.ID, "room.mode": "free_play", "player.id": created.PlayerID,
+	}})
+	if master := yard.GameMasterID(); master != joined.PlayerID {
+		t.Errorf("the game master of the yard is %q, want ben", master)
+	}
+	if master := field.GameMasterID(); master != created.PlayerID {
+		t.Errorf("the game master of the field is %q, want ann, who is the first there", master)
+	}
+
+	ben.walk(yard, joined.PlayerID, 200, 110)
+	ben.goThrough("D", joined.PlayerID, field)
+	ann.fullUpdateWhere(5*time.Second, func(update types.GameUpdate) bool { return update.ObjectStates[joined.PlayerID] != nil })
+	ann.goThrough("A", created.PlayerID, yard)
+	if got := roomsOf(t, yard.world, created.PlayerID); !slices.Equal(got, []game_maps.MapType{"yard"}) {
+		t.Errorf("ann is in %v, want the yard alone", got)
+	}
+	if got := storedState(t, yard, "item-4-4", quest.StateOwner); got != created.PlayerID {
+		t.Errorf("back in the yard the longsword is of %v, want ann", got)
+	}
+}
+
+// AC1.3: a key that is let go while the hero is on its way does not go on moving it, and one that is held moves it
+// again once the page has sent it again. The other half, with a page, is in zones.spec.js.
+func TestZones_KeyLetGoOnTheWay(t *testing.T) {
+	t.Parallel()
+	for _, letGo := range []bool{true, false} {
+		st := startZones(t)
+		created, yard := st.create(zonesRequest)
+		field := zone(t, yard, "field")
+		ann := st.connect(yard, created.PlayerID, created.PlayerToken)
+		// Nobody can arrive while the test holds this
+		field.simLock.Lock()
+		ann.key("D", true)
+		waitUntil(t, "ann is on her way", func() bool {
+			at, settled := yard.world.zoneNow(created.PlayerID)
+			return at == nil && settled != nil
+		})
+		if got := yard.world.memberCount(); got != 1 {
+			t.Errorf("%d are in the world while ann is on her way, want 1", got)
+		}
+		// None of this counts, and none of it gets an error
+		if letGo {
+			ann.key("D", false)
+		} else {
+			ann.key("W", true)
+		}
+		ann.action(types.Action{Type: "pickup"})
+		field.simLock.Unlock()
+		ann.movesTo(field)
+		if !letGo {
+			ann.key("D", true)
+		}
+		at := storedFloat(t, field, created.PlayerID, constants.StateX)
+		y := storedFloat(t, field, created.PlayerID, constants.StateY)
+		if letGo {
+			seq := fullUpdate(field).Seq
+			waitUntil(t, "time has passed", func() bool { return fullUpdate(field).Seq > seq+20 })
+			if x := storedFloat(t, field, created.PlayerID, constants.StateX); x != at {
+				t.Errorf("the hero walks on from %v to %v with a key that was let go", at, x)
+			}
+			continue
+		}
+		roomState(t, field, created.PlayerID, constants.StateDx, quest.Hero.SpeedPxPerSec)
+		waitUntil(t, "the hero walks on", func() bool { return storedFloat(t, field, created.PlayerID, constants.StateX) > at+20 })
+		if got := storedFloat(t, field, created.PlayerID, constants.StateY); got != y {
+			t.Errorf("the hero is at y = %v, want %v: a key that was pressed on the way counts", got, y)
+		}
+	}
+}
+
+// hurtInDen lets a player go into the den, where the archer hits it, and back. It returns the health that is left.
+func hurtInDen(t *testing.T, st *siemTest, yard *GameRoom, client *playerClient, playerID string) int {
+	t.Helper()
+	den := zone(t, yard, "den")
+	health := func(room *GameRoom) int { return storedState(t, room, playerID, constants.StateHealth).(int) }
+	client.walk(yard, playerID, 350, 160)
+	client.goThrough("D", playerID, den)
+	waitUntil(t, "an archer has hit", func() bool { return health(den) < quest.Hero.MaxHealth })
+	client.goThrough("A", playerID, yard)
+	client.walk(yard, playerID, 470, 110)
+	left := health(yard)
+	if left <= 0 || left >= quest.Hero.MaxHealth {
+		t.Fatalf("the hero comes back with health %d, want some lost", left)
+	}
+	return left
+}
+
+// AC1.6: a connection that is cut at any moment of a passage comes back to the same hero with its health, by the ID of
+// either room. After the message of the new room nothing comes from the old one. Who does not come back leaves after 60 s.
+// no e2e because the moments are too short for a page.
+func TestZones_ConnectionCut(t *testing.T) {
+	t.Parallel()
+	st := startZones(t)
+	created, yard := st.create(zonesRequest)
+	field := zone(t, yard, "field")
+	// Cat walks to and fro in the yard, so each update of it has her
+	catJoined := joinRoom(t, st.server, created, "Cat", false)
+	cat := st.connect(yard, catJoined.PlayerID, catJoined.PlayerToken)
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		for i := 0; ; i++ {
+			key := []string{"A", "D"}[i%2]
+			_ = cat.ws.WriteJSON(types.Message{Type: "Key", Payload: json.RawMessage(fmt.Sprintf(`{"key": %q, "isDown": true}`, key))})
+			select {
+			case <-stop:
+				return
+			case <-time.After(100 * time.Millisecond):
+			}
+			_ = cat.ws.WriteJSON(types.Message{Type: "Key", Payload: json.RawMessage(fmt.Sprintf(`{"key": %q, "isDown": false}`, key))})
+		}
+	}()
+	go func() {
+		for {
+			if _, _, err := cat.ws.ReadMessage(); err != nil {
+				return
+			}
+		}
+	}()
+
+	ann := st.connect(yard, created.PlayerID, created.PlayerToken)
+	health := hurtInDen(t, st, yard, ann, created.PlayerID)
+	player := &ConnectedPlayer{ID: created.PlayerID, Token: created.PlayerToken}
+	random := rand.New(rand.NewSource(1)) //nolint:gosec // G404: the test needs repeatable draws
+	at, other := yard, field              // From the arrival on each side the way back is to the left
+	crossed, messages := 0, 0
+	const rounds = 40
+	for round := range rounds {
+		// From somewhere on the way to shortly after the arrival
+		x := storedFloat(t, at, created.PlayerID, constants.StateX)
+		passage := 410.0
+		if at == field {
+			passage = 130
+		}
+		way := max(0, max(x-passage, passage-x)-quest.PassageTouchPx)
+		reaches := time.Duration(way / quest.Hero.SpeedPxPerSec * float64(time.Second))
+		cut := time.Now().Add(max(0, reaches+time.Duration(random.Intn(120)-60)*time.Millisecond))
+		ann.key("A", true)
+		// All that comes until the cut, and the order of it
+		_ = ann.ws.SetReadDeadline(cut)
+		told := at
+		for {
+			var msg types.Message
+			if err := ann.ws.ReadJSON(&msg); err != nil {
+				break
+			}
+			switch msg.Type {
+			case "RejoinGameResponse":
+				var response types.RejoinGameResponse
+				if err := json.Unmarshal(msg.Payload, &response); err != nil || response.RoomID != other.ID {
+					t.Fatalf("round %d: the message is %s, want one of the other room", round, msg.Payload)
+				}
+				told = other
+				messages++
+			case "GameState":
+				var update types.GameUpdate
+				if err := json.Unmarshal(msg.Payload, &update); err != nil {
+					t.Fatal(err)
+				}
+				if _, hasCat := update.ObjectStates[catJoined.PlayerID]; hasCat && told == field {
+					t.Fatalf("round %d: an update of the yard comes after the message of the field", round)
+				}
+				if _, hasFire := update.ObjectStates[fieldFire]; hasFire && told == yard {
+					t.Fatalf("round %d: an update of the field comes before its message or after that of the yard", round)
+				}
+			}
+		}
+		_ = ann.ws.Close()
+
+		// By the ID of either room
+		asked := []*GameRoom{yard, field}[random.Intn(2)]
+		ann = dial(t, st.http.URL+"/ws")
+		response := ann.rejoin(asked, player)
+		if !response.Success || response.PlayerID != created.PlayerID {
+			t.Fatalf("round %d: the rejoin got %+v", round, response)
+		}
+		in := yard
+		if response.RoomID == field.ID {
+			in = field
+		}
+		if response.RoomID != in.ID {
+			t.Fatalf("round %d: the player is in an unknown room %s", round, response.RoomID)
+		}
+		if got := roomsOf(t, yard.world, created.PlayerID); !slices.Equal(got, []game_maps.MapType{in.Map().GetType()}) {
+			t.Fatalf("round %d: the player is in %v, and was told of the %s", round, got, in.Map().GetType())
+		}
+		if got := storedState(t, in, created.PlayerID, constants.StateHealth); got != health {
+			t.Fatalf("round %d: the hero has health %v, want %d", round, got, health)
+		}
+		roomState(t, in, created.PlayerID, constants.StateDx, 0.0)
+		if in == other {
+			at, other = other, at
+			crossed++
+		}
+	}
+	if crossed < 5 || crossed > rounds-5 || messages < 3 {
+		t.Errorf("%d of %d cuts came after the passage and %d after its message, which is too few of a kind to show anything", crossed, rounds, messages)
+	}
+	close(stop)
+	<-stopped
+
+	// Cut for good, and lost on the way: the minute begins with the arrival at the latest, and then the name is free
+	other.simLock.Lock()
+	ann.key("A", true)
+	waitUntil(t, "ann is on her way", func() bool {
+		in, settled := yard.world.zoneNow(created.PlayerID)
+		return in == nil && settled != nil
+	})
+	_ = ann.ws.Close()
+	waitUntil(t, "the connection is lost", func() bool {
+		st.server.serverLock.Lock()
+		defer st.server.serverLock.Unlock()
+		return !st.server.isConnectedLocked(yard.world, created.PlayerID)
+	})
+	other.simLock.Unlock()
+	waitUntil(t, "ann has arrived", func() bool { return len(roomsOf(t, yard.world, created.PlayerID)) == 1 })
+	later := func(d time.Duration) {
+		began := time.Now()
+		yard.world.lock.Lock()
+		yard.world.now = func() time.Time { return began.Add(d) }
+		yard.world.lock.Unlock()
+		st.server.checkLostPlayers()
+	}
+	later(LOST_PLAYER_TIMEOUT - 5*time.Second)
+	if got := roomsOf(t, yard.world, created.PlayerID); len(got) != 1 {
+		t.Fatalf("before 60 s ann is in %v, want one room", got)
+	}
+	later(LOST_PLAYER_TIMEOUT + time.Second)
+	if got := roomsOf(t, yard.world, created.PlayerID); len(got) != 0 || yard.world.isMember(created.PlayerID) {
+		t.Errorf("after 60 s ann is still in %v", got)
+	}
+	if rr := st.joinAs(created, "ann", false); rr.Code != http.StatusOK {
+		t.Errorf("the name is not free: %d %s", rr.Code, rr.Body)
+	}
+}
+
+// AC1.7: a rejoin with a wrong token, or to a world that the player is not in, is refused as in a world of one room, also
+// while the player is on its way, for whom it does not wait then. no e2e because a page has the right token.
+func TestZones_RejoinRefused(t *testing.T) {
+	t.Parallel()
+	st := startZones(t)
+	created, yard := st.create(zonesRequest)
+	field := zone(t, yard, "field")
+	otherCreated, elsewhere := st.create(CreateGameHTTPRequest{PlayerName: "Ben", RoomName: "other"})
+	ann := st.connect(yard, created.PlayerID, created.PlayerToken)
+
+	refused := func(what string) {
+		t.Helper()
+		for name, tt := range map[string]struct {
+			room          *GameRoom
+			player, token string
+			want          error
+		}{
+			"wrong token":         {yard, created.PlayerID, "wrong", errInvalidPlayerToken},
+			"no token":            {field, created.PlayerID, "", errInvalidPlayerToken},
+			"token of another":    {field, created.PlayerID, otherCreated.PlayerToken, errInvalidPlayerToken},
+			"another world":       {elsewhere, created.PlayerID, created.PlayerToken, errPlayerNotFound},
+			"zone of another":     {zone(t, elsewhere, "field"), created.PlayerID, created.PlayerToken, errPlayerNotFound},
+			"nobody":              {field, "nobody", created.PlayerToken, errPlayerNotFound},
+			"a player from there": {field, otherCreated.PlayerID, otherCreated.PlayerToken, errPlayerNotFound},
+		} {
+			client := dial(t, st.http.URL+"/ws")
+			_ = client.ws.SetReadDeadline(time.Now().Add(5 * time.Second))
+			got := client.rejoin(tt.room, &ConnectedPlayer{ID: tt.player, Token: tt.token})
+			if want := (types.RejoinGameResponse{Error: tt.want.Error()}); got != want {
+				t.Errorf("%s, %s: the answer is %+v, want %+v", what, name, got, want)
+			}
+		}
+	}
+	refused("in the yard")
+	field.simLock.Lock()
+	ann.key("D", true)
+	waitUntil(t, "ann is on her way", func() bool {
+		at, settled := yard.world.zoneNow(created.PlayerID)
+		return at == nil && settled != nil
+	})
+	refused("on the way")
+	// The right one waits, and gets the room of the arrival
+	waiting := dial(t, st.http.URL+"/ws")
+	waiting.send("RejoinGame", types.RejoinGameRequest{RoomID: yard.ID, PlayerID: created.PlayerID, PlayerToken: created.PlayerToken})
+	field.simLock.Unlock()
+	waiting.movesTo(field)
+	refused("in the field")
+
+	// Over HTTP the token is good for the zone that the player is in
+	for room, want := range map[*GameRoom]int{field: http.StatusOK, yard: http.StatusForbidden} {
+		status, _ := st.do(siemRequest{http.MethodGet, "/api/rooms/" + room.ID + "/state", map[string]string{"X-Player-Token": created.PlayerToken}, nil})
+		if status != want {
+			t.Errorf("the state of the %s has status %d, want %d", room.Map().GetType(), status, want)
+		}
+	}
+}
+
+// An exit on the way counts after the arrival.
+func TestZones_ExitOnTheWay(t *testing.T) {
+	t.Parallel()
+	st := startZones(t)
+	created, yard := st.create(zonesRequest)
+	field := zone(t, yard, "field")
+	ann := st.connect(yard, created.PlayerID, created.PlayerToken)
+	field.simLock.Lock()
+	ann.key("D", true)
+	waitUntil(t, "ann is on her way", func() bool {
+		at, settled := yard.world.zoneNow(created.PlayerID)
+		return at == nil && settled != nil
+	})
+	ann.send("ExitGame", types.ExitGameRequest{})
+	field.simLock.Unlock()
+	waitUntil(t, "ann has left the world", func() bool { return !yard.world.isMember(created.PlayerID) })
+	if got := roomsOf(t, yard.world, created.PlayerID); len(got) != 0 {
+		t.Errorf("ann is still in %v", got)
+	}
+}
+
+// A hero that dies in one zone comes back at its checkpoint in another, and one without a checkpoint at the start of
+// the first zone. zones.spec.js shows the former with a page.
+func TestZones_TheDeadReturn(t *testing.T) {
+	t.Parallel()
+	st := startZones(t)
+	created, yard := st.create(zonesRequest)
+	den, field := zone(t, yard, "den"), zone(t, yard, "field")
+	ann := st.connect(yard, created.PlayerID, created.PlayerToken)
+	for _, touches := range []bool{false, true} {
+		want, near, x, key := yard, 90.0, 350.0, "D"
+		if touches {
+			want, near, x, key = field, 410, 480, "A"
+			ann.goThrough("D", created.PlayerID, field)
+			ann.walk(field, created.PlayerID, 410, 110)
+			roomState(t, field, created.PlayerID, quest.StateCheckpoint, fieldFire)
+			ann.goThrough("A", created.PlayerID, yard)
+		}
+		ann.walk(yard, created.PlayerID, x, 160)
+		ann.goThrough(key, created.PlayerID, den)
+		_ = ann.ws.SetReadDeadline(time.Now().Add(time.Minute))
+		ann.movesTo(want)
+		_ = ann.ws.SetReadDeadline(time.Time{})
+		if isDead(t, want, created.PlayerID) || storedState(t, want, created.PlayerID, constants.StateHealth) != quest.Hero.MaxHealth {
+			t.Errorf("with a checkpoint: %v: the hero does not come back alive and unhurt", touches)
+		}
+		if x := storedFloat(t, want, created.PlayerID, constants.StateX); x < near-50 || x > near+50 {
+			t.Errorf("with a checkpoint: %v: the hero comes back at x = %v, want near %v", touches, x, near)
+		}
+		deaths := map[bool]float64{false: 1, true: 2}[touches]
+		if got := want.Stats()[created.PlayerID]["deaths"]; got != deaths {
+			t.Errorf("with a checkpoint: %v: %v deaths are counted, want %v", touches, got, deaths)
+		}
+	}
+}
+
+// AC1.8: a training room and a stepped room are one zone, and play on a map with passages as on one without, also with a
+// hero on a passage. no e2e because no page shows such a room.
+func TestPassage_TrainingRoom(t *testing.T) {
+	t.Parallel()
+	play := func(hasPassages bool) []map[string]map[string]any {
+		server := NewServer(worldGame{maps: game_maps.NewCatalog(zoneFiles(hasPassages))}, WithTrainingStepAPI(true))
+		created := createSteppedRoomOn(t, server, "yard", new(int64))
+		room := mustRoom(t, server, created.RoomID)
+		if len(room.world.zones) != 1 || len(room.Passages()) != 0 {
+			t.Fatalf("a stepped room has %d zones and %d passages", len(room.world.zones), len(room.Passages()))
+		}
+		// The ID is another one in each room
+		var states []map[string]map[string]any
+		touched := 0
+		pressKey(t, room, created.PlayerID, "D")
+		for range 150 {
+			room.stepClock.Advance(DefaultTickInterval)
+			result := applyEvent(room, roomTick(room))
+			if len(result.Departures) != 0 {
+				t.Fatalf("a hero is to leave a stepped room: %+v", result.Departures)
+			}
+			state := room.GetAllGameObjectStates()
+			hero := state[created.PlayerID]
+			delete(state, created.PlayerID)
+			delete(hero, constants.StateID)
+			state["ann"] = hero
+			states = append(states, state)
+			if x := hero[constants.StateX].(float64); x > 390 && x < 430 {
+				touched++
+			}
+		}
+		if touched < 5 {
+			t.Fatalf("the hero was at the passage for %d ticks", touched)
+		}
+		return states
+	}
+	with, without := play(true), play(false)
+	for i := range with {
+		if !reflect.DeepEqual(with[i], without[i]) {
+			t.Fatalf("tick %d: with passages the states are\n%v\nand without\n%v", i, with[i], without[i])
+		}
+	}
+	st := startZones(t)
+	if _, room := st.create(CreateGameHTTPRequest{PlayerName: "ann", RoomName: "r", MapType: "yard", TrainingMode: true}); len(room.world.zones) != 1 || len(room.Passages()) != 0 {
+		t.Errorf("a training room has %d zones and %d passages", len(room.world.zones), len(room.Passages()))
+	}
+}
+
+// AC2.4: a world has one list of who is in it. no e2e because it is about races and 17 players.
+func TestZones_OneRoster(t *testing.T) {
+	t.Parallel()
+	st := startZones(t)
+	created, yard := st.create(zonesRequest)
+	den := zone(t, yard, "den")
+	field := zone(t, yard, "field")
+	first := joinRoom(t, st.server, created, "Ben", false)
+	ann := st.connect(yard, created.PlayerID, created.PlayerToken)
+	ann.action(types.Action{Type: "pickup"})
+	roomState(t, yard, "item-4-4", quest.StateOwner, created.PlayerID)
+	ann.goThrough("D", created.PlayerID, field)
+
+	// Connected in the field, her name is taken for whoever comes to the yard
+	assertRefused(t, st.joinAs(created, " ANN ", false), http.StatusConflict, "Ann is playing in this game")
+	assertRefused(t, st.joinAs(created, "ann", true), http.StatusConflict, "Ann is playing in this game")
+
+	// Without a connection her place is taken by one of five who come at once, with what she had
+	ann.disconnect(field, created.PlayerID)
+	answers := make([]*httptest.ResponseRecorder, 5)
+	runConcurrently(len(answers), func(i int) { answers[i] = st.joinAs(created, "ann", false) })
+	var won []JoinGameHTTPResponse
+	for _, answer := range answers {
+		if answer.Code == http.StatusOK {
+			won = append(won, decodeJoin(t, answer))
+		} else if answer.Code != http.StatusConflict {
+			t.Errorf("a join got %d %s", answer.Code, answer.Body)
+		}
+	}
+	if len(won) != 1 {
+		t.Fatalf("%d of 5 joins at once got the name, want 1", len(won))
+	}
+	if won[0].RoomID != yard.ID {
+		t.Errorf("without a checkpoint she comes back to room %s, want the yard", won[0].RoomID)
+	}
+	if got := storedState(t, yard, "item-4-4", quest.StateOwner); got != won[0].PlayerID {
+		t.Errorf("the longsword is of %v, want hers", got)
+	}
+	if got := roomsOf(t, yard.world, created.PlayerID); len(got) != 0 {
+		t.Errorf("the hero before is still in %v", got)
+	}
+	if _, err := field.claimConnection(created.PlayerID, created.PlayerToken); !errors.Is(err, errPlayerNotFound) {
+		t.Errorf("the token before gets %v", err)
+	}
+	gone := dial(t, st.http.URL+"/ws")
+	if response := gone.rejoin(field, &ConnectedPlayer{ID: created.PlayerID, Token: created.PlayerToken}); response.Success {
+		t.Error("the token before is still good")
+	}
+	if objects := objectsOfType(field, quest.ObjectTypeHero); len(objects) != 0 {
+		t.Errorf("%d heroes are in the field", len(objects))
+	}
+
+	// 16 in all zones together. One of them is in the field, and one on the way to the den
+	for i := yard.world.memberCount(); i < MaxRoomPlayers; i++ {
+		joinRoom(t, st.server, created, fmt.Sprintf("p%d", i), i%3 == 0)
+	}
+	ben := st.connect(yard, first.PlayerID, first.PlayerToken)
+	again := st.connect(yard, won[0].PlayerID, won[0].PlayerToken)
+	again.walk(yard, won[0].PlayerID, 200, 110)
+	again.goThrough("D", won[0].PlayerID, field)
+	ben.walk(yard, first.PlayerID, 350, 160)
+	den.simLock.Lock()
+	ben.key("D", true)
+	waitUntil(t, "ben is on his way", func() bool {
+		at, settled := yard.world.zoneNow(first.PlayerID)
+		return at == nil && settled != nil
+	})
+	assertRefused(t, st.joinAs(created, "one too many", false), http.StatusConflict, roomFullMessage)
+	assertRefused(t, st.joinAs(created, "one too many", true), http.StatusConflict, roomFullMessage)
+	assertRefused(t, st.joinAs(created, "ben", false), http.StatusConflict, "Ben is playing in this game")
+	den.simLock.Unlock()
+	ben.movesTo(den)
+	assertRefused(t, st.joinAs(created, "one too many", false), http.StatusConflict, roomFullMessage)
+}
+
+// Somebody can take the place of a player that has lost its connection and is on its way, and then the hero is there
+// once.
+func TestZones_TakenOverOnTheWay(t *testing.T) {
+	t.Parallel()
+	st := startZones(t)
+	worlds := make([]CreateGameHTTPResponse, 30)
+	for i := range worlds {
+		worlds[i], _ = st.create(zonesRequest)
+	}
+	runConcurrently(len(worlds), func(i int) {
+		created := worlds[i]
+		w := mustRoom(t, st.server, created.RoomID).world
+		// The creator never connects, and its 10 s are over
+		w.lock.Lock()
+		w.members[created.PlayerID].player.lostConnectionAt = time.Now().Add(-NAME_CONNECT_TIMEOUT)
+		w.lock.Unlock()
+		pressKey(t, w.first(), created.PlayerID, "D")
+		waitUntil(t, "ann is near the gate", func() bool {
+			object, inYard := w.first().ObjectManager.GetObject(created.PlayerID)
+			if !inYard {
+				return true
+			}
+			x, _ := object.GetStateValue(constants.StateX)
+			return x.(float64) > 375
+		})
+		time.Sleep(time.Duration(i) * 3 * time.Millisecond) // To another moment of the passage in each world
+		next := joinRoom(t, st.server, created, "ann", false)
+		waitUntil(t, "nobody is on the way", func() bool {
+			w.lock.Lock()
+			defer w.lock.Unlock()
+			return !w.hasTravellersLocked()
+		})
+		if got := roomsOf(t, w, created.PlayerID); len(got) != 0 {
+			t.Errorf("world %d: the hero before is in %v", i, got)
+		}
+		if got := roomsOf(t, w, next.PlayerID); !slices.Equal(got, []game_maps.MapType{"yard"}) {
+			t.Errorf("world %d: the hero is in %v, want the yard", i, got)
+		}
+	})
+}
+
+// Who joins comes into the zone of its checkpoint, and a spectator into one where somebody plays.
+func TestZones_JoinWhere(t *testing.T) {
+	t.Parallel()
+	st := startZones(t)
+	created, yard := st.create(zonesRequest)
+	field := zone(t, yard, "field")
+	ann := st.connect(yard, created.PlayerID, created.PlayerToken)
+	if joined := joinRoom(t, st.server, created, "watcher", true); joined.RoomID != yard.ID {
+		t.Error("a spectator does not come to the yard, where ann plays")
+	}
+	ann.goThrough("D", created.PlayerID, field)
+	ann.walk(field, created.PlayerID, 410, 110)
+	roomState(t, field, created.PlayerID, quest.StateCheckpoint, fieldFire)
+	if joined := joinRoom(t, st.server, created, "second watcher", true); joined.RoomID != field.ID {
+		t.Error("a spectator does not come to the field, where alone somebody plays")
+	}
+	ann.goThrough("A", created.PlayerID, yard)
+	ann.exit()
+	back := joinRoom(t, st.server, created, "ann", false)
+	if back.RoomID != field.ID {
+		t.Error("ann does not come back to the zone of her checkpoint")
+	}
+	if x := storedFloat(t, field, back.PlayerID, constants.StateX); x < 360 || x > 460 {
+		t.Errorf("ann comes back at x = %v, want at the fire", x)
+	}
+	if joined := joinRoom(t, st.server, created, "new", false); joined.RoomID != yard.ID {
+		t.Error("a new hero does not begin in the yard")
+	}
+}
+
+// AC2.6: a world counts as one room for the limits, whatever zones it has. no e2e because it takes 50 worlds.
+func TestZones_WithinTheLimits(t *testing.T) {
+	t.Parallel()
+	st := startZones(t, WithClientLimits(1), WithTrainingStepAPI(false))
+	clock := simclock.NewManualClock()
+	st.server.limits.now = clock.Now
+	request := func(client string) *httptest.ResponseRecorder {
+		return doJSON(t, st.http.Config.Handler.ServeHTTP, http.MethodPost, "/api/createGame", zonesRequest, map[string]string{"X-Forwarded-For": client})
+	}
+	for i := range MaxOpenRoomsPerClient {
+		if rr := request("192.0.2.1"); rr.Code != http.StatusOK {
+			t.Fatalf("world %d of a client got %d %s", i+1, rr.Code, rr.Body)
+		}
+		clock.Advance(time.Minute) // Past the limit of how often
+	}
+	if rr := request("192.0.2.1"); rr.Code != http.StatusTooManyRequests {
+		t.Errorf("world %d of a client got %d %s, want it refused", MaxOpenRoomsPerClient+1, rr.Code, rr.Body)
+	}
+	for i := MaxOpenRoomsPerClient; i < MaxRooms; i++ {
+		if rr := request(fmt.Sprintf("198.51.100.%d", i)); rr.Code != http.StatusOK {
+			t.Fatalf("world %d of the server got %d %s", i+1, rr.Code, rr.Body)
+		}
+	}
+	if got := len(st.server.roomManager.GetGameRoomIDs()); got != 3*MaxRooms {
+		t.Errorf("the server has %d rooms, want %d worlds of 3", got, MaxRooms)
+	}
+	if rr := request("203.0.113.1"); rr.Code != http.StatusServiceUnavailable {
+		t.Errorf("world %d of the server got %d, want it refused", MaxRooms+1, rr.Code)
+	}
+}
+
+// A name that the game master of one zone gives the world is that of every zone, and each zone has a game master of its
+// own. zones.spec.js has it with two pages.
+func TestZones_Rename(t *testing.T) {
+	t.Parallel()
+	st := startZones(t)
+	created, yard := st.create(zonesRequest)
+	field := zone(t, yard, "field")
+	joined := joinRoom(t, st.server, created, "Ben", false)
+	ann := st.connect(yard, created.PlayerID, created.PlayerToken)
+	ben := st.connect(yard, joined.PlayerID, joined.PlayerToken)
+	ben.walk(yard, joined.PlayerID, 200, 110)
+	ben.goThrough("D", joined.PlayerID, field)
+	if changed, err := yard.rename(joined.PlayerID, "stolen"); changed || err == nil {
+		t.Error("the game master of the field renames the world from the yard")
+	}
+	status, body := st.do(siemRequest{http.MethodPut, "/api/rooms/" + field.ID + "/settings", map[string]string{"X-Player-Token": joined.PlayerToken}, map[string]string{"roomName": "New name"}})
+	if status != http.StatusOK {
+		t.Fatalf("the rename got %d %s", status, body)
+	}
+	for _, client := range []*playerClient{ann, ben} {
+		client.fullUpdateWhere(5*time.Second, func(update types.GameUpdate) bool {
+			return update.Settings != nil && update.Settings.RoomName == "New name"
+		})
+	}
+}
+
+// A world of several zones is not reset over HTTP, with or without a database.
+func TestZones_ResetRefused(t *testing.T) {
+	t.Parallel()
+	st := startZones(t)
+	created, yard := st.create(zonesRequest)
+	status, message := st.do(siemRequest{http.MethodPost, "/api/rooms/" + yard.ID + "/reset", map[string]string{"X-Player-Token": created.PlayerToken}, nil})
+	if status != http.StatusConflict || message != "A world cannot be reset" {
+		t.Errorf("the reset got %d %q", status, message)
+	}
+}
+
+// AC2.1: a world sleeps and wakes with all of its zones, on another server: what lies on the ground of each, and what
+// each hero has with the zone of its checkpoint. no e2e because the browser tests share one server.
+func TestWorld_ZonesSleepAndWake(t *testing.T) {
+	t.Parallel()
+	database := storetest.NewDatabase(t)
+	first := startWorldServer(t, zonesGame(), database)
+	created, yard := first.create(zonesRequest)
+	field := zone(t, yard, "field")
+	ann := first.connect(yard, created.PlayerID, created.PlayerToken)
+	// The longsword goes to the field and stays there on the ground, the field's bow goes to the yard, and the yard's
+	// stays with ann, who has touched the fire of the field
+	ann.action(types.Action{Type: "pickup"})
+	roomState(t, yard, "item-4-4", quest.StateOwner, created.PlayerID)
+	ann.action(types.Action{Type: "pickup"})
+	roomState(t, yard, "item-4-6", quest.StateOwner, created.PlayerID)
+	ann.goThrough("D", created.PlayerID, field)
+	ann.walk(field, created.PlayerID, 410, 130)
+	roomState(t, field, created.PlayerID, quest.StateCheckpoint, fieldFire)
+	ann.action(types.Action{Type: "pickup"})
+	roomState(t, field, "item-field-20-7", quest.StateOwner, created.PlayerID)
+	ann.action(types.Action{Type: "drop", Target: "item-4-4"})
+	roomState(t, field, "item-4-4", quest.StateOwner, "")
+	ann.walk(field, created.PlayerID, 200, 110)
+	ann.goThrough("A", created.PlayerID, yard)
+	ann.action(types.Action{Type: "drop", Target: "item-field-20-7"})
+	roomState(t, yard, "item-field-20-7", quest.StateOwner, "")
+	ann.action(types.Action{Type: "equip", Target: "item-4-6"})
+	roomState(t, yard, created.PlayerID, quest.StateEquipped, "item-4-6")
+	lies := func(room *GameRoom, id string) [2]float64 {
+		return [2]float64{storedFloat(t, room, id, constants.StateX), storedFloat(t, room, id, constants.StateY)}
+	}
+	sword, bow := lies(field, "item-4-4"), lies(yard, "item-field-20-7")
+	// Nobody is in the yard at the end, and the world wakes with the zone of the checkpoint
+	joined := joinRoom(t, first.server, created, "Ben", false)
+	ann.exit()
+	first.server.removeInactiveRooms()
+	if _, exists := first.server.GetRoom(field.ID); !exists {
+		t.Fatal("the field is gone while ben is in the yard")
+	}
+	yard.RemovePlayer(joined.PlayerID)
+	first.server.removeInactiveRooms()
+	if rooms := first.server.roomManager.GetGameRoomIDs(); len(rooms) != 0 {
+		t.Fatalf("the rooms %v are there with nobody in any", rooms)
+	}
+
+	second := startWorldServer(t, zonesGame(), database)
+	back, woken := second.wakes(created, "ann")
+	if len(second.server.roomManager.GetGameRoomIDs()) != 3 {
+		t.Errorf("%d rooms wake, want 3", len(second.server.roomManager.GetGameRoomIDs()))
+	}
+	if woken.Map().GetType() != "field" || back.MapType != "yard" {
+		t.Errorf("ann wakes the world in the %s, and the answer has the map %q, want the field and the yard", woken.Map().GetType(), back.MapType)
+	}
+	wokenYard := zone(t, woken, "yard")
+	if got := lies(woken, "item-4-4"); got != sword {
+		t.Errorf("the longsword lies at %v in the field, want %v", got, sword)
+	}
+	if got := lies(wokenYard, "item-field-20-7"); got != bow {
+		t.Errorf("the field's bow lies at %v in the yard, want %v", got, bow)
+	}
+	fieldItems, yardItems := roomItems(t, woken), roomItems(t, wokenYard)
+	if len(fieldItems) != 2 || fieldItems["item-4-6"][quest.StateOwner] != back.PlayerID || len(yardItems) != 1 {
+		t.Errorf("the field has the items %v and the yard %v", fieldItems, yardItems)
+	}
+	roomState(t, woken, back.PlayerID, quest.StateEquipped, "item-4-6")
+	roomState(t, woken, back.PlayerID, quest.StateCheckpoint, fieldFire)
+}
+
+// AC2.5: eight heroes go to and fro at once, while the cleanup runs and the database is gone for a while. In the end each
+// is in one zone and everything is saved. no e2e because it is a race.
+func TestZones_AtOnce(t *testing.T) {
+	t.Parallel()
+	proxy := storetest.NewProxy(t, storetest.NewDatabase(t))
+	wt := startWorldServer(t, zonesGame(), proxy.URL)
+	created, yard := wt.create(CreateGameHTTPRequest{PlayerName: "p0", RoomName: "zones"})
+	players := []JoinGameHTTPResponse{{PlayerID: created.PlayerID, PlayerToken: created.PlayerToken}}
+	for i := 1; i < 8; i++ {
+		players = append(players, joinRoom(t, wt.server, created, fmt.Sprintf("p%d", i), false))
+	}
+	const runs = 10 * time.Second
+	began := time.Now()
+	passages := make([]int, len(players))
+	var playing, cleaning sync.WaitGroup
+	ended := make(chan struct{})
+	cleaning.Go(func() {
+		for {
+			select {
+			case <-ended:
+				return
+			case <-time.After(5 * time.Millisecond):
+				wt.server.removeInactiveRooms()
+				wt.server.checkLostPlayers()
+			}
+		}
+	})
+	cleaning.Go(func() {
+		time.Sleep(runs / 4)
+		proxy.Cut()
+		time.Sleep(runs / 4)
+		proxy.Restore()
+	})
+	for i, player := range players {
+		client := wt.connect(yard, player.PlayerID, player.PlayerToken)
+		playing.Go(func() {
+			_ = client.ws.SetReadDeadline(began.Add(runs))
+			for {
+				var msg types.Message
+				if err := client.ws.ReadJSON(&msg); err != nil {
+					return // The time is over
+				}
+				if msg.Type == "RejoinGameResponse" {
+					passages[i]++
+				}
+			}
+		})
+		playing.Go(func() {
+			random := rand.New(rand.NewSource(int64(i))) //nolint:gosec // G404: the test needs repeatable draws
+			send := func(messageType, payload string, args ...any) {
+				_ = client.ws.WriteJSON(types.Message{Type: messageType, Payload: json.RawMessage(fmt.Sprintf(payload, args...))})
+			}
+			// Every 50 ms it steps toward the passage between the yard and the field, or now and then anywhere, as the
+			// heroes stand in each other's way. Items change hands all the time too
+			for time.Since(began) < runs-500*time.Millisecond {
+				time.Sleep(50 * time.Millisecond)
+				at, _ := yard.world.zoneNow(player.PlayerID)
+				if at == nil {
+					continue
+				}
+				hero, inZone := at.ObjectManager.GetObject(player.PlayerID)
+				if !inZone {
+					continue
+				}
+				toX := 130.0
+				if at == yard {
+					toX = 410
+				}
+				x, _ := hero.GetStateValue(constants.StateX)
+				y, _ := hero.GetStateValue(constants.StateY)
+				dx, dy := toX-x.(float64), 110-y.(float64)
+				if math.Hypot(dx, dy) < quest.PassageTouchPx {
+					dx, dy = 50, 0 // It came in on the passage, as others stood where one arrives
+				} else if random.Intn(8) == 0 {
+					dx, dy = random.Float64()*100-50, random.Float64()*100-50
+				}
+				for key, isDown := range map[string]bool{"A": dx < -5, "D": dx > 5, "W": dy < -5, "S": dy > 5} {
+					send("Key", `{"key": %q, "isDown": %v}`, key, isDown)
+				}
+				send("Action", `{"type": %q, "target": "item-4-4"}`, []string{"pickup", "drop"}[random.Intn(2)])
+			}
+		})
+	}
+	playing.Wait()
+	close(ended)
+	cleaning.Wait()
+	went := 0
+	for _, count := range passages {
+		went += count
+	}
+	if went < 2*len(players) {
+		t.Errorf("the players went through %v passages, which is too few to show anything", passages)
+	}
+	t.Logf("the players went through %v passages", passages)
+	for i, player := range players {
+		waitUntil(t, "nobody is on the way", func() bool {
+			at, _ := yard.world.zoneNow(player.PlayerID)
+			return at != nil
+		})
+		if got := roomsOf(t, yard.world, player.PlayerID); len(got) != 1 {
+			t.Errorf("player %d is in %v, want one zone", i, got)
+		}
+	}
+	// What one holds and what lies in the zones, against what is saved
+	if !wt.server.Shutdown(t.Context()) {
+		t.Fatal("not everything was saved")
+	}
+	var saved worldDocument
+	document, _, err := wt.store.Load(t.Context(), created.RoomCode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(document, &saved); err != nil {
+		t.Fatal(err)
+	}
+	total := 0
+	for _, room := range yard.world.zones {
+		for id, item := range roomItems(t, room) {
+			total++
+			in := string(saved.Zones[room.Map().GetType()])
+			if owner := item[quest.StateOwner]; owner != "" {
+				player, _ := room.GetPlayer(owner.(string))
+				in = string(saved.Heroes[username(player.Name)])
+			}
+			if strings.Count(in, `"`+id+`"`) == 0 || strings.Count(string(document), `"id":"`+id+`"`) != 1 {
+				t.Errorf("%s of the %s is not saved once where it is: %s", id, room.Map().GetType(), document)
+			}
+		}
+	}
+	if total != 3 {
+		t.Errorf("the zones have %d items, want 3", total)
+	}
+}

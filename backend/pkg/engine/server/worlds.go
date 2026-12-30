@@ -8,6 +8,7 @@ import (
 	"log"
 	"math"
 	"net/netip"
+	"slices"
 	"strings"
 
 	"go-ws-server/pkg/engine"
@@ -188,9 +189,7 @@ func (s *Server) openRoom(room *GameRoom, onAdd func()) error {
 	s.serverLock.Lock()
 	s.recordActivityLocked(room.ID, false)
 	s.serverLock.Unlock()
-	for _, zone := range room.world.zones {
-		zone.StartTickLoop(s.tick)
-	}
+	s.startTicks(room.world)
 	if err := s.roomManager.finishOpening(room, onAdd); err != nil {
 		for _, zone := range room.world.zones {
 			zone.StopTickLoop()
@@ -199,6 +198,14 @@ func (s *Server) openRoom(room *GameRoom, onAdd func()) error {
 		return err
 	}
 	return nil
+}
+
+// startTicks starts the tick loops of the rooms of a world, whose players from now on move between them.
+func (s *Server) startTicks(w *world) {
+	w.playerMoved = s.playerMoved
+	for _, zone := range w.zones {
+		zone.StartTickLoop(s.tick)
+	}
 }
 
 // tick runs a tick of a room on a goroutine of its own.
@@ -276,7 +283,7 @@ func (s *Server) wakeWorld(ctx context.Context, code, password string, client ne
 		s.roomManager.dropOpening(code, err)
 		return nil, err
 	}
-	if err := s.openRoom(room, func() { s.siem.roomCreated(room, string(room.world.mapType)) }); err != nil {
+	if err := s.openRoom(room, func() { s.siem.worldCreated(room.world) }); err != nil {
 		s.roomManager.dropOpening(code, err)
 		return nil, err
 	}
@@ -299,7 +306,17 @@ func (s *Server) buildWorld(ctx context.Context, code, password string, client n
 		return nil, &cannotOpenError{err.Error()}
 	}
 	mapType := game_maps.MapType(saved.Map)
-	options := []RoomOption{withSIEMEvents(s.siem), withCreator(client), withSavedState(state)}
+	zones, err := s.game.Maps().Zones(mapType)
+	if err != nil {
+		return nil, err
+	}
+	for zone := range state.Zones {
+		// Nobody could come to what it has
+		if !slices.Contains(zones, zone) {
+			return nil, &cannotOpenError{fmt.Sprintf("no way leads to its map %q any more", zone)}
+		}
+	}
+	options := []RoomOption{withSIEMEvents(s.siem), withCreator(client), withSavedState(state), withZones()}
 	if saved.ScriptedEnemies {
 		options = append(options, withScriptedEnemies())
 	}

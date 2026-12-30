@@ -129,7 +129,9 @@ func mapInfos(game engine.Game) ([]MapInfo, error) {
 type CreateGameHTTPRequest struct {
 	PlayerName string `json:"playerName"`
 	RoomName   string `json:"roomName"`
-	MapType    string `json:"mapType"`
+	// MapType is the map that the room or, for a world, its first zone has. Without it a world begins on the first
+	// map; a training or a stepped room needs one
+	MapType string `json:"mapType"`
 	// Training mode options (all optional)
 	TrainingMode        bool    `json:"trainingMode,omitempty"`
 	TickMultiplier      float64 `json:"tickMultiplier,omitempty"`      // e.g., 10.0 for 10x speed; above 1 only with TRAINING_STEP_API_ENABLED=true
@@ -472,6 +474,20 @@ func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	hasZones := !req.TrainingMode && !req.Stepped
+	if req.MapType == "" && hasZones {
+		first, err := s.game.Maps().First()
+		if err != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			writeJSON(w, CreateGameHTTPResponse{
+				Success: false,
+				Error:   err.Error(),
+			})
+			return
+		}
+		req.MapType = string(first)
+	}
+
 	// Validate map type before creating the game
 	if !s.game.Maps().Has(req.MapType) {
 		names, _ := s.game.Maps().Names()
@@ -523,6 +539,9 @@ func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 	if req.ScriptedEnemies {
 		roomOptions = append(roomOptions, withScriptedEnemies())
 	}
+	if hasZones {
+		roomOptions = append(roomOptions, withZones())
+	}
 	room, player, err := NewGameWithPlayerAndTrainingConfig(s.game, req.RoomName, req.PlayerName, mapType, nil, trainingOptions, roomOptions...)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
@@ -534,8 +553,7 @@ func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 	}
 	// Reported before anyone can find the room, so that no other event of it comes first
 	reportCreated := func() {
-		// The map type was checked above, so it is the name of one of the server's maps
-		s.siem.roomCreated(room, req.MapType)
+		s.siem.worldCreated(room.world)
 		s.siem.playerJoined(room, player.ID, false)
 	}
 	if s.beforeAddRoom != nil {
@@ -1045,7 +1063,7 @@ func (s *Server) HandleResetGame(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Any player may send a reset, and what a world has is not only that player's
-	if room.world.isSaved() {
+	if room.world.isSaved() || len(room.world.zones) > 1 {
 		w.WriteHeader(http.StatusConflict)
 		writeJSON(w, ResetGameHTTPResponse{
 			Success: false,

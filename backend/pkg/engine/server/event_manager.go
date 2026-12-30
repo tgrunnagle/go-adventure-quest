@@ -1,6 +1,7 @@
 package server
 
 import (
+	"go-ws-server/pkg/engine"
 	"go-ws-server/pkg/engine/game_objects"
 	"slices"
 	"sort"
@@ -11,6 +12,8 @@ import (
 type HandleEventResult struct {
 	UpdatedObjects map[string]game_objects.GameObject
 	Events         []*game_objects.GameEvent
+	// Departures are those of engine.TickResult
+	Departures []engine.Departure
 }
 
 // subscriberList holds the objects subscribed to one event type in subscription order.

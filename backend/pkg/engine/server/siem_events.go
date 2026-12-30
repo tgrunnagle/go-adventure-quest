@@ -16,6 +16,7 @@ const (
 	siemRoomRemoved   = "adventure_quest.room.removed"
 	siemPlayerJoined  = "adventure_quest.player.joined"
 	siemPlayerLeft    = "adventure_quest.player.left"
+	siemPlayerMoved   = "adventure_quest.player.moved"
 	siemPlayerDied    = "adventure_quest.player.died"
 	siemAccessDenied  = "adventure_quest.access.denied"
 	siemClientLimited = "adventure_quest.client.limited"
@@ -106,6 +107,13 @@ func (e siemEvents) roomCreated(room *GameRoom, mapName string) {
 	e.emit(siemRoomCreated, otellog.SeverityInfo, roomIDAttribute(room), roomModeAttribute(room), attribute.String("room.map", mapName))
 }
 
+// worldCreated reports the rooms of a new world, each on its map.
+func (e siemEvents) worldCreated(w *world) {
+	for _, zone := range w.zones {
+		e.roomCreated(zone, string(zone.Map().GetType()))
+	}
+}
+
 func (e siemEvents) roomRemoved(room *GameRoom, reason string) {
 	e.emit(siemRoomRemoved, otellog.SeverityInfo, roomIDAttribute(room), roomModeAttribute(room), attribute.String("reason", reason))
 }
@@ -122,6 +130,12 @@ func (e siemEvents) playerJoined(room *GameRoom, playerID string, isSpectator bo
 
 func (e siemEvents) playerLeft(room *GameRoom, playerID string) {
 	e.emit(siemPlayerLeft, otellog.SeverityInfo, roomIDAttribute(room), roomModeAttribute(room), playerIDAttribute(playerID))
+}
+
+// playerMoved reports that a player went from one room of its world to another.
+func (e siemEvents) playerMoved(from, to *GameRoom, playerID string) {
+	e.emit(siemPlayerMoved, otellog.SeverityInfo,
+		roomIDAttribute(from), attribute.String("to_room.id", to.ID), roomModeAttribute(from), playerIDAttribute(playerID))
 }
 
 // maxDeathEvents is the most deaths that a room reports within any deathEventWindow. Without

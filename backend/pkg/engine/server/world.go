@@ -24,6 +24,8 @@ type world struct {
 	// gone is closed when the rooms of the world have been removed from the server
 	gone     chan struct{}
 	goneOnce sync.Once
+	// playerMoved is called after each arrival of a player from another zone, without a lock, and may be nil
+	playerMoved func(player *ConnectedPlayer, from, to *GameRoom)
 
 	// lock guards the fields below, and when players connected (see ConnectedPlayer). It comes after the simLock
 	// and the LockObject of a room, and before the lock of the saver
@@ -44,8 +46,9 @@ type world struct {
 	// closing is set from when the world begins to close, and closed if it stays open after all. Nobody comes
 	// into a world that has it
 	closing chan struct{}
-	// isOver is whether a world that closes must not open again
+	// isOver is whether a world that closes must not open again, and over is closed then
 	isOver bool
+	over   chan struct{}
 }
 
 // member is a player or spectator of a world.
@@ -60,7 +63,7 @@ type member struct {
 func newWorld(game engine.Game, name string, mapType game_maps.MapType, scriptedEnemies bool, now func() time.Time) *world {
 	return &world{
 		game: game, name: name, mapType: mapType, scriptedEnemies: scriptedEnemies, now: now,
-		members: make(map[string]*member), gone: make(chan struct{}),
+		members: make(map[string]*member), gone: make(chan struct{}), over: make(chan struct{}),
 		state: engine.WorldState{Zones: make(map[game_maps.MapType]json.RawMessage), Heroes: make(map[string]json.RawMessage)},
 	}
 }
@@ -94,6 +97,51 @@ func (w *world) hasPeople() bool {
 	return false
 }
 
+// zoneOf returns the room that a player or spectator is in, or nil if it is not in the world. While it is on its
+// way it waits for the arrival, so no lock may be held.
+func (w *world) zoneOf(playerID string) *GameRoom {
+	for {
+		zone, settled := w.zoneNow(playerID)
+		if zone != nil || settled == nil {
+			return zone
+		}
+		<-settled
+	}
+}
+
+// zoneNow returns the room that a player or spectator is in. While it is on its way that is nil, and settled
+// is closed when it has arrived. Both are nil if it is not in the world.
+func (w *world) zoneNow(playerID string) (zone *GameRoom, settled <-chan struct{}) {
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	m := w.members[playerID]
+	if m == nil {
+		return nil, nil
+	}
+	return m.zone, m.settled
+}
+
+// isMember reports whether a player or spectator is in the world or on its way into a zone.
+func (w *world) isMember(playerID string) bool {
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	return w.members[playerID] != nil
+}
+
+// authenticate returns the error of claimConnection for a player and a token, wherever in the world the player is.
+func (w *world) authenticate(playerID, token string) error {
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	m := w.members[playerID]
+	if m == nil {
+		return errPlayerNotFound
+	}
+	if m.player.Token != token {
+		return errInvalidPlayerToken
+	}
+	return nil
+}
+
 // join adds a player to the world, unless it is there already, its username is taken, or the world is full or
 // about to be removed. It takes the place of the player with its username, if that one has no connection. It
 // comes into zone or, if that is nil, where chooseZone puts it. join returns the room that it is in. No lock may
@@ -123,7 +171,7 @@ func (w *world) join(playerID string, player *ConnectedPlayer, zone *GameRoom) (
 		if left != nil {
 			replaced = before.player
 		}
-		if err := target.takeIn(m, replaced); err != nil {
+		if err := target.takeIn(m, replaced, nil); err != nil {
 			return nil, err
 		}
 		return target, nil
@@ -179,8 +227,26 @@ func (w *world) memberOfNameLocked(name string) *member {
 	return nil
 }
 
-// chooseZone returns the room that a player which joins comes into.
-func (w *world) chooseZone(*ConnectedPlayer) *GameRoom {
+// chooseZone returns the room that a player which joins comes into: the zone of its checkpoint, or for a spectator
+// the first one in which somebody plays, and otherwise the first zone.
+func (w *world) chooseZone(player *ConnectedPlayer) *GameRoom {
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	if player.IsSpectator {
+		for _, zone := range w.zones {
+			for _, m := range w.members {
+				if m.zone == zone && !m.player.IsSpectator {
+					return zone
+				}
+			}
+		}
+		return w.first()
+	}
+	if game, canSave := w.game.(engine.SavedGame); canSave {
+		if zone := w.zoneOn(game.HeroZone(w.state.Heroes[username(player.Name)])); zone != nil {
+			return zone
+		}
+	}
 	return w.first()
 }
 
@@ -239,6 +305,18 @@ func (w *world) forget(playerID string) bool {
 	return wasMember
 }
 
+// remove takes a player out of the world, after its arrival if it is on its way, and returns the room that it
+// was in, or nil if there is none. No lock may be held.
+func (w *world) remove(playerID string) *GameRoom {
+	for {
+		zone := w.zoneOf(playerID)
+		if zone == nil || zone.RemovePlayer(playerID) || zone.isClosed() {
+			return zone
+		}
+		// It has gone on into another room
+	}
+}
+
 // setConnected records which players have an open connection.
 func (w *world) setConnected(connected map[string]bool) {
 	w.lock.Lock()
@@ -273,8 +351,9 @@ func (w *world) arrivalCount() int64 {
 // then is saved, and with a mark the world then opens again.
 func (w *world) close(since *worldMark) bool {
 	w.lock.Lock()
-	if since == nil {
+	if since == nil && !w.isOver {
 		w.isOver = true
+		close(w.over)
 	}
 	if w.closing != nil {
 		w.lock.Unlock()
@@ -341,6 +420,17 @@ func (w *world) reopened() <-chan struct{} {
 	isOpen := make(chan struct{})
 	close(isOpen)
 	return isOpen
+}
+
+// staysOpen waits while the world closes, and reports whether it is open after all. No lock may be held.
+func (w *world) staysOpen() bool {
+	select {
+	case <-w.reopened():
+		return true
+	case <-w.gone:
+	case <-w.over:
+	}
+	return false
 }
 
 // noteGone says that the rooms of the world have been removed.

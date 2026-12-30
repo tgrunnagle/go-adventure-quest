@@ -18,9 +18,14 @@ type RejoinGameRequest struct {
 	PlayerToken string `json:"playerToken"`
 }
 
+// RejoinGameResponse answers a RejoinGameRequest.
+//
+// The server also sends it without a request, when the player has gone into another zone of its world and the
+// connection has followed it there: what comes after it is about the new room.
 type RejoinGameResponse struct {
 	Success      bool   `json:"success"`
 	Error        string `json:"error"`
+	RoomID       string `json:"roomId"` // The room that the player is in, which may be another one of the world than was asked for
 	RoomName     string `json:"roomName"`
 	RoomCode     string `json:"roomCode"`
 	RoomPassword string `json:"roomPassword"`
@@ -32,6 +37,9 @@ type RejoinGameResponse struct {
 	// MapSizeX and MapSizeY are the size of the map in pixels. One larger than the canvas scrolls
 	MapSizeX int `json:"mapSizeX"`
 	MapSizeY int `json:"mapSizeY"`
+	// Zone is the map of the room, as the catalog names it, and ZoneName its name for people
+	Zone     string `json:"zone"`
+	ZoneName string `json:"zoneName"`
 }
 
 type KeyStatusRequest struct {
