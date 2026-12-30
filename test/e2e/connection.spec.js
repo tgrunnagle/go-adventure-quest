@@ -22,8 +22,8 @@ const roomIdOf = (page) => new URL(page.url()).searchParams.get('roomId');
 test('the lobby opens no connection, and a game opens one that names its room', async ({ page }) => {
   const connections = recordConnections(page);
   await openCreateForm(page);
-  // The map list comes from the server, so the lobby has loaded and reached it
-  await expect(page.getByLabel('Select Map').locator('option').first()).toBeAttached();
+  // The page has loaded all of its code, and shows the lobby
+  await page.waitForLoadState('networkidle');
   expect(connections).toHaveLength(0);
 
   await startGame(page, 'Alice');

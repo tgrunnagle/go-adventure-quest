@@ -47,17 +47,21 @@ const loadGameInRoom = async (t) => {
     FakeSocket.opened = [];
 
     const shown = { connected: null, error: null, roomName: null };
+    const infos = [];
     const errors = [];
     const enter = (roomId, playerId = PLAYER_ID) => game.initGame(canvas, roomId, playerId, 'token', 800, 600, {
         onConnectionChange: (isConnected) => { shown.connected = isConnected; },
-        onGameInfoChange: ({ roomName }) => { shown.roomName = roomName; },
+        onGameInfoChange: (info) => {
+            shown.roomName = info.roomName;
+            infos.push(info);
+        },
         onError: (message) => {
             shown.error = message;
             errors.push(message);
         },
     });
     enter(ROOM_ID);
-    return { game, enter, press, release, shown, errors, sockets: FakeSocket.opened };
+    return { game, enter, press, release, shown, errors, infos, sockets: FakeSocket.opened };
 };
 
 test('a game opens one connection, which names its room, also when it is initialized twice', async (t) => {
@@ -156,7 +160,7 @@ test('a page that asks for it is told that its room or player is gone, and of ot
     }
 });
 
-test('a game in another room exits the open one, whose late events change nothing', async (t) => {
+test('a game as another player in another room exits the open one, whose late events change nothing', async (t) => {
     const cancelled = [];
     const { game, enter, shown, sockets } = await loadGameInRoom(t);
     globalThis.cancelAnimationFrame = (id) => cancelled.push(id);
@@ -165,12 +169,12 @@ test('a game in another room exits the open one, whose late events change nothin
     first.open();
     first.receive('RejoinGameResponse', rejoined);
 
-    enter('room-2');
+    enter('room-2', 'player-2');
     assert.deepEqual(cancelled, [7], 'one render loop is left');
     assert.deepEqual(first.sent.at(-1), exitMessage);
     const [, second] = sockets;
     second.open();
-    assert.deepEqual(second.sent, [rejoinMessage('room-2')]);
+    assert.deepEqual(second.sent, [rejoinMessage('room-2', 'player-2')]);
 
     Object.assign(shown, { connected: true, error: null, roomName: null });
     first.receive('RejoinGameResponse', rejoined);
@@ -359,4 +363,57 @@ test('a refused rejoin shows its error and is not tried again', async (t) => {
 
     enter(ROOM_ID);
     assert.equal(sockets.length, 3, 'coming back to the page tries once more');
+});
+
+// What the server sends unasked when the hero has gone into another zone
+const moved = { ...rejoined, roomId: 'moor', zone: 'moor', zoneName: 'The Moor', mapTheme: 'vale', mapSizeX: 2400, mapSizeY: 1800 };
+
+test('a hero in another zone: the page drops the zone before, sends the held keys again, and knows the new room', async (t) => {
+    const { game, press, infos, sockets: [socket] } = await loadGameInRoom(t);
+    const { gameStateManager } = game;
+    const held = () => Object.keys(gameStateManager.gameObjects).sort();
+    socket.open();
+    socket.receive('RejoinGameResponse', { ...rejoined, roomId: ROOM_ID, zoneName: 'The Vale', mapSizeX: 2000, mapSizeY: 1500 });
+    const hero = playerUpdate().objectStates;
+    socket.receive('GameState', { seq: 900, fullUpdate: true, settings: { roomName: 'Room' }, objectStates: { ...hero, 'passage-moor': { id: 'passage-moor', objectType: 'passage', x: 50, y: 370, name: 'The Moor' } } });
+    socket.receive('Spectators', { seq: 40, spectators: ['Cat'] });
+    assert.deepEqual(held(), ['passage-moor', PLAYER_ID]);
+    game.setInventoryOpen(true);
+    const { inventory, settings } = game;
+    press('D');
+    socket.sent.length = 0;
+
+    socket.receive('RejoinGameResponse', moved);
+    assert.deepEqual(held(), [], 'nothing of the zone before is left');
+    assert.deepEqual(gameStateManager.spectators, []);
+    assert.deepEqual([gameStateManager.worldSizeX, gameStateManager.worldSizeY], [2400, 1800]);
+    assert.deepEqual(socket.sent, [keyMessage('D', true)]);
+    assert.deepEqual([infos.at(-1).roomId, infos.at(-1).zoneName], ['moor', 'The Moor']);
+
+    // The updates of the new room count from its first. Until the full one the windows of the page stay as they are
+    socket.receive('GameState', { seq: 2, fullUpdate: false, objectStates: {} });
+    assert.deepEqual([game.inventory, game.inventoryOpen, game.settings], [inventory, true, settings]);
+    socket.receive('GameState', { seq: 3, fullUpdate: true, settings: { roomName: 'New' }, objectStates: hero });
+    assert.deepEqual(held(), [PLAYER_ID]);
+    assert.deepEqual([game.inventoryOpen, game.settings], [true, { roomName: 'New' }]);
+});
+
+test('the page of a hero that went into another zone finds its game by either room, and reconnects to the new one', async (t) => {
+    const { enter, game, infos, sockets } = await loadGameInRoom(t);
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    sockets[0].open();
+    sockets[0].receive('RejoinGameResponse', moved);
+    for (const roomId of ['moor', ROOM_ID]) {
+        infos.length = 0;
+        enter(roomId);
+        assert.equal(sockets.length, 1, 'the game stays open');
+        assert.deepEqual([game.gameStateManager.worldSizeX, game.gameStateManager.worldSizeY], [2400, 1800], 'the map keeps its size');
+        assert.deepEqual(infos.map(info => info.roomId), ['moor'], 'the page learns which room it is');
+    }
+
+    sockets[0].end(1006);
+    t.mock.timers.tick(2000);
+    assert.equal(new URL(sockets[1].url).search, '?roomId=moor');
+    sockets[1].open();
+    assert.deepEqual(sockets[1].sent, [rejoinMessage('moor')]);
 });

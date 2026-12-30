@@ -61,6 +61,16 @@ test('a hero is drawn in the middle of the canvas, and others next to it', () =>
     assert.deepEqual(circles.map(({ x, y }) => [x, y]), [[500, 250], [400, 300]], 'heroes over enemies');
 });
 
+test('a passage is drawn where it is, with the name of the zone behind it, under the heroes', () => {
+    const passage = { id: 'passage-moor', objectType: 'passage', x: 1010, y: 690, name: 'The Moor' };
+    const drawn = drawnBy(questWith(hero('ann'), passage));
+    const light = drawn.findIndex(({ name, x, y }) => name === 'ellipse' && x === 410 && y === 290);
+    const label = drawn.findIndex(({ name, args }) => name === 'fillText' && args[0] === 'The Moor');
+    const circle = drawn.findIndex(({ name }) => name === 'arc');
+    assert.ok(light >= 0 && light < label && label < circle, `light ${light}, label ${label}, hero ${circle}`);
+    assert.equal(Constants.PASSAGE_RADIUS_PX, 24, 'PassageTouchPx in backend/pkg/quest/constants.go');
+});
+
 test('a spectator sees what is around the first living hero', () => {
     const manager = questWith(hero('bob', { dead: true, x: 1500 }), enemy('bones', { x: 300 }), hero('cat', { x: 1200 }));
     drawnBy(manager);

@@ -13,6 +13,9 @@ const GameWrapper = ({
   setRoomName,
   setRoomCode,
   setRoomPassword,
+  // Called with { playerId, roomId, name }: the room that the player is in and the name of its zone, which change when
+  // it goes into another one
+  setZone,
   setGameMaster,
   setIsSpectator,
   setSettings,
@@ -66,6 +69,7 @@ const GameWrapper = ({
           setRoomCode && setRoomCode(info.roomCode);
           setRoomPassword && setRoomPassword(info.roomPassword);
           setPlayerName && setPlayerName(info.playerName);
+          setZone && setZone({ playerId: info.playerId, roomId: info.roomId, name: info.zoneName });
         },
         onGameMasterChange: (gameMaster) => {
           setGameMaster && setGameMaster(gameMaster);
@@ -102,6 +106,7 @@ const GameWrapper = ({
     setRoomName,
     setRoomCode,
     setRoomPassword,
+    setZone,
     setGameMaster,
     setIsSpectator,
     setSettings,

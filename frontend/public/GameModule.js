@@ -4,7 +4,6 @@ import { shouldSendAim, wrapAngle } from './Aim.js';
 import { findPad, readPad } from './Gamepad.js';
 import { weaponsOf } from './Inventory.js';
 import { sprites } from './Sprites.js';
-import { drawMapPreview } from './MapPreview.js';
 
 const defaultOptions = () => {
   return {
@@ -102,6 +101,8 @@ class Game {
     // a blow has broken it since the press
     this.guardDevices = new Set();
     this.isGuardToRepeat = false;
+    // Whether the hero has gone into another zone, whose first full update has not come yet
+    this.awaitsNewZone = false;
     // Whether the last press of the guard found no connection, so that the server does not know of it
     this.isGuardPressMissed = false;
     // Whether the right mouse button was last pressed on the canvas: the menu of the browser stays closed then,
@@ -169,7 +170,7 @@ class Game {
     callbacks = {}
   ) {
     // The browser's Back button leaves a game without exiting it
-    if (this.gameInitialized && !this.isOpenGame(roomId, playerId)) this.exitGame();
+    if (this.gameInitialized && !this.isOpenGame(playerId)) this.exitGame();
 
     // Update canvas reference
     this.canvas = canvasElement;
@@ -188,7 +189,11 @@ class Game {
       this.options.onConnectionChange = callbacks.onConnectionChange;
       this.options.onConnectionChange(this.wsConnected);
     }
-    if (callbacks.onGameInfoChange) this.options.onGameInfoChange = callbacks.onGameInfoChange;
+    if (callbacks.onGameInfoChange) {
+      this.options.onGameInfoChange = callbacks.onGameInfoChange;
+      // The address of the page may have a room that the player has left since
+      if (this.gameInitialized && 'roomName' in this.roomInfo) this.notifyGameInfo();
+    }
     if (callbacks.onGameMasterChange) {
       this.options.onGameMasterChange = callbacks.onGameMasterChange;
       this.options.onGameMasterChange(this.gameMaster);
@@ -241,11 +246,10 @@ class Game {
     return this; // For chaining
   }
 
-  // Not a game that has given up on its connection, as after a refused rejoin
-  isOpenGame(roomId, playerId) {
-    return Boolean(this.socket || this.reconnectTimeout)
-      && this.roomInfo?.roomId === roomId
-      && this.playerInfo?.playerId === playerId;
+  // Not a game that has given up on its connection, as after a refused rejoin. Its room does not matter, as the
+  // player goes from one to another
+  isOpenGame(playerId) {
+    return Boolean(this.socket || this.reconnectTimeout) && this.playerInfo?.playerId === playerId;
   }
 
   // Clean up resources
@@ -279,6 +283,7 @@ class Game {
     this.guardDevices.clear();
     this.isGuardToRepeat = false;
     this.isGuardPressMissed = false;
+    this.awaitsNewZone = false;
     this.isMenuBlocked = false;
     this.padState = null;
     this.mousePosition = null;
@@ -464,6 +469,8 @@ class Game {
     }
   }
 
+  // The answer to a RejoinGame. The server also sends one unasked when the hero has gone into another zone of its
+  // world, which is another room. An old server names neither the room nor its zone
   handleRejoinGameResponse(payload) {
     if (!payload.success) {
       // Another attempt would be refused too. The page is not told of the close, or it would say it is connecting.
@@ -478,12 +485,20 @@ class Game {
 
     console.log('Successfully rejoined game');
 
+    const roomId = payload.roomId ?? this.roomInfo?.roomId;
+    if (roomId !== this.roomInfo?.roomId) {
+      this.gameStateManager.leaveZone();
+      this.awaitsNewZone = true;
+    }
+
     // The updates that follow are numbered by this room, which may be another one
     this.gameStateManager.startUpdateOrder();
 
     // Update room info
     this.roomInfo = {
       ...(this.roomInfo || {}),
+      roomId,
+      zoneName: payload.zoneName ?? null,
       roomName: payload.roomName,
       roomCode: payload.roomCode,
       roomPassword: payload.roomPassword
@@ -498,20 +513,19 @@ class Game {
     this.gameStateManager.blockLayer.setTheme(payload.mapTheme);
     this.gameStateManager.setWorldSize(payload.mapSizeX ?? this.canvasSizeX, payload.mapSizeY ?? this.canvasSizeY);
 
-    // After a dropped connection, the error is over and the server holds no key and no guard
+    // After a dropped connection, the error is over. After that and in a new zone the server holds no key and no guard
     if (this.options.onError) {
       this.options.onError(null);
     }
     this.resendMoveKeys();
     this.resendGuard();
 
-    // Notify game info change
-    if (this.options.onGameInfoChange) {
-      this.options.onGameInfoChange({
-        ...this.roomInfo,
-        ...this.playerInfo,
-      });
-    }
+    this.notifyGameInfo();
+  }
+
+  // Tells the page of the room and of the player
+  notifyGameInfo() {
+    this.options.onGameInfoChange?.({ ...this.roomInfo, ...this.playerInfo });
   }
 
   handleGameStateUpdate(payload) {
@@ -526,7 +540,10 @@ class Game {
       const id = payload.gameMasterId;
       this.setGameMaster(id ? { id, name: payload.gameMasterName ?? '', isYou: id === this.playerInfo?.playerId } : null);
       this.setIsSpectator(!(this.playerInfo?.playerId in (payload.objectStates ?? {})));
+      this.awaitsNewZone = false;
     }
+    // Until then the page keeps the settings and the items of the zone before, and its windows stay open
+    if (this.awaitsNewZone) return;
     this.setSettings(this.gameStateManager.settings);
     this.setInventory(this.readInventory());
   }
@@ -964,7 +981,5 @@ class Game {
 const gameInstance = new Game();
 console.log("Game instance created");
 window.gameInstance = gameInstance;
-// For the lobby, which is React's and cannot import from here
-window.drawMapPreview = drawMapPreview;
 
 export default gameInstance;

@@ -48,7 +48,7 @@ async function openLobbyWith(page, text) {
 }
 
 const storedWorld = (i) => ({
-  code: `OLD${i}`, name: `World ${i}.`, mapType: 'vale', password: 'PASSWORD', playerName: 'Alice', players: [], playedAt: 1000 + i,
+  code: `OLD${i}`, name: `World ${i}.`, password: 'PASSWORD', playerName: 'Alice', players: [], playedAt: 1000 + i,
 });
 
 // Lets the test cut the connections of a page, which has to open its game after this
@@ -106,7 +106,7 @@ test('AC1.1: a world that a player made is in its lobby, opens with the bow it p
   await expectPlayers(alice, ['Alice']);
   await pickUpBow(alice, 'Alice');
   await exitGame(alice);
-  await expect(entry(alice, 'Browser test')).toContainText('as Alice');
+  await expect(entry(alice, 'Browser test')).toContainText('As Alice');
   await expect(worldsList(alice)).toContainText('Remove only takes a world off this list');
 
   await playFromList(alice, 'Alice');
@@ -114,7 +114,7 @@ test('AC1.1: a world that a player made is in its lobby, opens with the bow it p
   await alice.keyboard.press('i');
   await expect(alice.getByRole('dialog', { name: 'Inventory' }).getByRole('listitem').locator('strong')).toHaveText(['Sword', 'Bow']);
   await exitGame(alice);
-  await expect(entry(alice, 'Browser test')).toContainText('The Vale, as Alice');
+  await expect(entry(alice, 'Browser test')).toContainText('As Alice');
   const shown = await entries(alice).allInnerTexts();
   await alice.reload();
   await expect(entries(alice)).toHaveText(shown.map(text => text.replace(/\n+/g, '')));
@@ -122,16 +122,30 @@ test('AC1.1: a world that a player made is in its lobby, opens with the bow it p
 
   const other = await newPlayerPage();
   await openCreateForm(other);
-  // The lobby has loaded and reached the server
-  await expect(other.getByLabel('Select Map').locator('option').first()).toBeAttached();
+  await expect(other.getByLabel('World Name')).toBeVisible();
   await expect(worldsList(other)).toHaveCount(0);
+});
+
+test('AC1.9 of #64: a world on the Arena that the page before kept is listed without its map, and opens', async ({ newPlayerPage }) => {
+  const alice = await newPlayerPage();
+  await createGame(alice, 'Alice', 'arena');
+  await exitGame(alice);
+  // The page before kept the map of a world too
+  const [world] = await storedWorlds(alice);
+  await openLobbyWith(alice, JSON.stringify([{ ...world, mapType: 'arena' }]));
+  await expect(entry(alice, 'Browser test')).toContainText('As Alice');
+  await expect(entry(alice, 'Browser test')).not.toContainText(/arena/i);
+
+  await playFromList(alice, 'Alice');
+  await expect.poll(async () => (await heldObjects(alice, 'enemy')).map(({ kind }) => kind).sort()).toEqual(['archer', 'brute', 'skeleton']);
+  await expectPlayers(alice, ['Alice']);
 });
 
 test('AC1.2: a friend opens the world from its own list while the player who made it is away', async ({ newPlayerPage }) => {
   const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
   await exitGame(bob);
   await exitGame(alice);
-  await expect(entry(bob, 'Browser test')).toContainText('as Bob');
+  await expect(entry(bob, 'Browser test')).toContainText('As Bob');
   await playFromList(bob, 'Bob');
   await expectPlayers(bob, ['Bob']);
   await expectPlayerMoves(bob, 'Bob');
@@ -191,7 +205,7 @@ test('AC1.4: a new name of a world is in the lists of all who are in it, and a j
   await expectInGame(bob, 'Robert');
   await exitGame(bob);
   await expect(entries(bob)).toHaveCount(1);
-  await expect(entry(bob, 'Dawn')).toContainText('as Robert');
+  await expect(entry(bob, 'Dawn')).toContainText('As Robert');
   await playFromList(bob, 'Robert', 'Dawn');
 });
 
@@ -359,7 +373,7 @@ test('a link with the code of a world in the list and another player does not le
   await alice.goto(`/game?${link}`);
   await expect(alice.getByRole('status')).toContainText('Room not found');
   await lobbyButton(alice).click();
-  await expect(entry(alice, 'Browser test')).toContainText('as Alice');
+  await expect(entry(alice, 'Browser test')).toContainText('As Alice');
   expect(joins()).toBe(0);
 });
 

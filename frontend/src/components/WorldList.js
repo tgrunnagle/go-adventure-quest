@@ -3,9 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { failureText, joinWorld } from '../play';
 import { forgetWorld, useWorlds } from '../worlds';
 
-// The worlds of this browser in the lobby, or nothing without any. maps gives the names of their maps. isLoading and
-// setIsLoading are shared with the lobby's forms, as only one game can be opened at a time
-const WorldList = ({ maps, isLoading, setIsLoading }) => {
+// The worlds of this browser in the lobby, or nothing without any. isLoading and setIsLoading are
+// shared with the lobby's forms, as only one game can be opened at a time
+const WorldList = ({ isLoading, setIsLoading }) => {
   const navigate = useNavigate();
   const worlds = useWorlds();
   // The code of the world that is being opened, or null
@@ -27,8 +27,6 @@ const WorldList = ({ maps, isLoading, setIsLoading }) => {
     }
   };
 
-  const mapName = (mapType) => maps.find(({ type }) => type === mapType)?.name ?? mapType;
-
   if (worlds.length === 0) return null;
 
   return (
@@ -41,7 +39,7 @@ const WorldList = ({ maps, isLoading, setIsLoading }) => {
             <div className="world">
               <div className="world-text">
                 <strong>{world.name}</strong>
-                <span>{mapName(world.mapType)}, as {world.playerName}</span>
+                <span>As {world.playerName}</span>
               </div>
               <button type="button" className="btn" disabled={isLoading} aria-label={`Play ${world.name}`}
                 onClick={() => handlePlay(world)}>

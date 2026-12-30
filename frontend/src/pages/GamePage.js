@@ -49,6 +49,8 @@ const GamePage = () => {
   const [roomName, setRoomName] = useState('');
   const [roomCode, setRoomCode] = useState('');
   const [roomPassword, setRoomPassword] = useState('');
+  // Where the server last said that a player is, as { playerId, roomId, name } with the name of the zone, or null
+  const [lastZone, setLastZone] = useState(null);
   // Who may manage the room's bots, as { id, name, isYou }, or null when the room has none
   const [gameMaster, setGameMaster] = useState(null);
   // Whether this person spectates, from the newest full update, or null before the first one
@@ -66,6 +68,8 @@ const GamePage = () => {
   const queryPlayerId = queryParams.get('playerId');
   const queryPlayerToken = queryParams.get('playerToken');
   const queryRoomCode = queryParams.get('roomCode');
+  // The way back gives the page another player, and what is known of the one before does not count for it
+  const zone = lastZone?.playerId === queryPlayerId ? lastZone : null;
   // The last role that the page knows of, which counts only until the server says what it is now
   const queryIsSpectator = queryParams.get('isSpectator') === 'true';
   const isSpectator = spectates ?? queryIsSpectator;
@@ -84,13 +88,17 @@ const GamePage = () => {
     }
   }, [queryRoomId, queryPlayerId, queryPlayerToken, queryCanvasSizeX, queryCanvasSizeY, navigate]);
   
-  // The address keeps the role, so that a reloaded page can go back into the world with it
+  // The address keeps the role and the room, so that a reloaded page can go back into the world with them. Only the
+  // page does this, as the player may go into another zone while the browser's Back button has brought up the lobby
+  const role = String(isSpectator);
+  const roomId = zone?.roomId ?? queryRoomId;
   useEffect(() => {
-    if (spectates === null || spectates === queryIsSpectator) return;
     const params = new URLSearchParams(location.search);
-    params.set('isSpectator', spectates);
+    if (!roomId || (params.get('isSpectator') === role && params.get('roomId') === roomId)) return;
+    params.set('isSpectator', role);
+    params.set('roomId', roomId);
     navigate(`${location.pathname}?${params}`, { replace: true });
-  }, [spectates, queryIsSpectator, location, navigate]);
+  }, [role, roomId, location, navigate]);
 
   // Also while the page is in the lobby after the browser's Back button, where the game stays open
   const handleSettings = useCallback((settings) => {
@@ -108,6 +116,7 @@ const GamePage = () => {
     setPlayerName && setPlayerName(null);
     setGameMaster(null);
     setSpectates(null);
+    setLastZone(null);
     setSettingsOpen(false);
     // In place of the game's address, so that the Back button does not lead back into a game that was left
     navigate('/', { replace: true });
@@ -129,6 +138,9 @@ const GamePage = () => {
       <div className="game-info">
         <div>
           <h2>World: {shownRoomName || 'Loading...'}</h2>
+          {zone?.name && (
+            <p>Zone: <strong>{zone.name}</strong></p>
+          )}
           {playerName && (
             <p>Player Name: <strong>{playerName}</strong></p>
           )}
@@ -177,6 +189,7 @@ const GamePage = () => {
         setRoomName={setRoomName}
         setRoomCode={setRoomCode}
         setRoomPassword={setRoomPassword}
+        setZone={setLastZone}
         setGameMaster={setGameMaster}
         setIsSpectator={setSpectates}
         setSettings={handleSettings}
