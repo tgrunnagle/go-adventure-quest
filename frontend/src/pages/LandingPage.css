@@ -162,6 +162,22 @@
 }
 
 /* The worlds of this browser, above the two forms and as wide as both */
+/* Who signed in, with login */
+.account {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.sign-in-card {
+  max-width: 480px;
+  margin: 0 auto;
+}
+
 .worlds-card {
   max-width: calc(800px + 2rem);
   margin: 0 auto 2rem;

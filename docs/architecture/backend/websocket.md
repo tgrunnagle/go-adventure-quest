@@ -8,7 +8,7 @@
 > [`backend/pkg/engine/server/server.go`](../../../backend/pkg/engine/server/server.go),
 > [`backend/pkg/engine/types/api_types.go`](../../../backend/pkg/engine/types/api_types.go)
 >
-> **Related**: [HTTP API](http-api.md), [Control of enemies in live games](enemy-control.md), [Concurrency model and several pods](concurrency.md), [Settings
+> **Related**: [HTTP API](http-api.md), [Login](login.md), [Control of enemies in live games](enemy-control.md), [Concurrency model and several pods](concurrency.md), [Settings
 > and the game master](game-master.md), [API client and WebSocket
 > communication](../frontend/protocol.md), [Game client, bots and Bot
 > Service](../bot/bots-and-service.md)
@@ -32,6 +32,9 @@ limits](siem-and-limits.md#client-limits) for what bounds a client).
 only logs a message whose `type` it does not know or whose payload does not parse
 (`handleConnection()` in [server.go](../../../backend/pkg/engine/server/server.go)), and answers nothing.
 
+**With login** a connection that joins no room within 10 s is closed, and so is one that sends a message over 64 KiB (see
+[Login](login.md#what-is-checked-where)).
+
 **Deadline of a write:** a write to a connection that takes longer than 10 s
 (`WEBSOCKET_WRITE_TIMEOUT`) closes the connection, without a close frame, and it then counts as lost.
 So a client has to keep reading.
@@ -50,7 +53,7 @@ An input that the game does not know, such as another key or type of `Action`, i
 **Client -> Server:**
 | Type | Handler | Purpose |
 |------|---------|---------|
-| `RejoinGame` | `handleRejoinGame` | Reconnect to room, as `{roomId, playerId, playerToken}` |
+| `RejoinGame` | `handleRejoinGame` | Reconnect to room, as `{roomId, playerId, playerToken}`, and with [login](login.md) also `accessToken` |
 | `Key` | `handleAction` | Movement or attack input, as `{key, isDown}`: `W`, `A`, `S`, `D` or `SPACE` (the attack), in any case |
 | `ClientState` | `handleAction` | Aim direction in radians, as `{dir}` (the Bot Action API calls it `direction`) |
 | `Click` | `handleAction` | Attack towards a place of the map, as `{x, y, isDown, button}` with `button` 0 for left; another button is dropped |
@@ -66,7 +69,7 @@ An input that the game does not know, such as another key or type of `Action`, i
 | `GameState` | Object states + events + training info, numbered by `seq` and timed by `simTimeMs` (see GameState below) |
 | `Spectators` | The names of the room's spectators, as `{"seq": 3, "spectators": ["Ann"]}`, sent to everyone in the room, but not to an [enemy controller](enemy-control.md), after a rejoin, a join that takes the place of a [name](rooms.md#usernames), an exit, a lost connection, a removal after [60 s without one](rooms.md#without-a-connection) or a [role switch](rooms.md#role-switch); `spectators` is `[]` when the room has none, as after the last one left. `seq` grows with each list of the room, from 1, apart from the `seq` of `GameState`. It is taken in the same hold as the names (`nextSpectatorList()`), so of two lists the one with the higher `seq` is newer |
 | `ExitGameResponse` | Answer to `ExitGame`, always `{success: true, error: ""}`, sent after the player and its connection have been removed from the room. A failed exit gets an `ErrorMessage` instead |
-| `RejoinGameResponse` | Answer to `RejoinGame`, always with every field: on success `success: true`, an empty `error`, and `roomName, roomCode, roomPassword, playerName, playerId, mapTheme, game, mapSizeX, mapSizeY` (the name of the room's game, and the size of its map in pixels), so every rejoining player gets the room's password, and `mapTheme` is the theme of the room's map at the time of the rejoin (see [Maps](maps.md#maps)); full updates carry it too. On failure `success: false` with `error` "Room not found", "Player not found in room" or "Invalid player token" and the other fields empty; the last two are denied accesses (`rejoin`). "Player not found in room" is also the answer to a player that has left after [60 s without a connection](rooms.md#without-a-connection), or whose place somebody took who joined with its [name](rooms.md#usernames) |
+| `RejoinGameResponse` | Answer to `RejoinGame`, always with every field: on success `success: true`, an empty `error`, and `roomName, roomCode, roomPassword, playerName, playerId, mapTheme, game, mapSizeX, mapSizeY` (the name of the room's game, and the size of its map in pixels), so every rejoining player gets the room's password, and `mapTheme` is the theme of the room's map at the time of the rejoin (see [Maps](maps.md#maps)); full updates carry it too. On failure `success: false` with `error` "Room not found", "Player not found in room" or "Invalid player token" and the other fields empty; the last two are denied accesses (`rejoin`). With [login](login.md) also "Sign in to play" with `reason` `login_required`, or `reason` `login_unavailable` while the login cannot be checked; the connection then stays open for another try. Nothing changes on a failure: a connection that was joined to a room still is. "Player not found in room" is also the answer to a player that has left after [60 s without a connection](rooms.md#without-a-connection), or whose place somebody took who joined with its [name](rooms.md#usernames) |
 | `ControlEnemiesResponse` | Answer to `ControlEnemies`, as `{success, error, mapSizeX, mapSizeY}` (see [Control of enemies](enemy-control.md#messages)) |
 | `ErrorMessage` | `{message}`: "Room not found" or "Player not found", sent by `findRoomAndPlayer()` when a `Key`, `ClientState`, `Click`, `Action`, `SetSpectator` or `ExitGame` arrives on a connection whose room or player is gone. The game client shows it to the player |
 

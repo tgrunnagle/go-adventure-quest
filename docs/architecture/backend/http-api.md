@@ -12,7 +12,7 @@
 > [`backend/pkg/engine/types/api_types.go`](../../../backend/pkg/engine/types/api_types.go),
 > [`backend/pkg/util/util.go`](../../../backend/pkg/util/util.go)
 >
-> **Related**: [Bot players and the Bot Action API](bot-api.md), [WebSocket protocol](websocket.md),
+> **Related**: [Login](login.md), [Bot players and the Bot Action API](bot-api.md), [WebSocket protocol](websocket.md),
 > [Training step API and training mode](training-step.md), [SIEM events and client
 > limits](siem-and-limits.md), [Settings and the game
 > master](game-master.md), [API client and WebSocket communication](../frontend/protocol.md),
@@ -49,6 +49,12 @@ Handlers: [http_handlers.go](../../../backend/pkg/engine/server/http_handlers.go
 | `/api/training/step` | POST | `HandleTrainingStep` | Step many stepped rooms in one request (only with `TRAINING_STEP_API_ENABLED=true`; see [Training Step API](training-step.md#training-step-api)) |
 | `/internal/rooms` | GET | `handlePeerRooms` | Tell a peer whether this pod holds a room: 204 or 404 (only with `BACKEND_PEERS_HOST`; see [Several Pods](concurrency.md#several-pods)) |
 | `/internal/roomDirectory` | GET | `handleRoomDirectory` | Give a peer the pod's rooms and what it learned of the rooms of others (on port 4002 only, and only with `BACKEND_PEERS_HOST`; see [Room directory](concurrency.md#room-directory)) |
+
+**Login:** with [login](login.md#what-is-checked-where) on, every `/api/` request needs the access token of an account in
+`Authorization: Bearer`, and its player token in `X-Player-Token` only. Without a good one it gets 401 with `reason`
+`login_required`, or 503 with `login_unavailable` while tokens cannot be checked. A create and a join then use the
+account's name, ignore `playerName`, and answer 403 for an account without a usable name or for `isBot`. Where the
+rest of this file says otherwise, it describes a server without login.
 
 **Authentication:** Player token via `X-Player-Token` header or `Authorization: Bearer <token>`.
 Only `/api/rooms/{id}/state` and `/api/rooms/{id}/stats` also accept the query param `playerToken`,

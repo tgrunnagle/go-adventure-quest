@@ -72,7 +72,7 @@ jobs:
           component bot2 bot2/ backend/pkg/quest/kinds.json backend/pkg/quest/items.json
           # A unit test compares the client's weapons with items.json
           component frontend frontend/ backend/pkg/quest/items.json
-          component frontend-e2e frontend/ backend/ bot2/ test/e2e/ docker-compose.yaml
+          component frontend-e2e frontend/ backend/ bot2/ keycloak/ test/e2e/ test/e2e.sh test/e2e-login.sh docker-compose.yaml
           component integration backend/ bot2/ docker-compose.yaml
           component workflows .github/workflows/ docs/ '*.md'
 

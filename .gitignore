@@ -37,6 +37,8 @@ backend/coverage.md
 .compose-deployment.env
 .compose-deployments/
 .k8s-deployment.env
+# Logs of a failed task fe:test:e2e:login
+.compose-e2e-login.log
 
 # Logs of task verify
 .verify/

@@ -2,8 +2,10 @@ import React, { useState, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getMaps } from '../Api';
 import MapPreview from '../components/MapPreview';
+import SignInCard from '../components/SignInCard';
 import WorldList from '../components/WorldList';
 import { MAX_ROOM_NAME_LENGTH } from '../components/RoomSettingsDialog';
+import { isLoginOn, signOut, useLogin } from '../login';
 import { createWorld, failureText, joinWorld } from '../play';
 import './LandingPage.css';
 
@@ -25,7 +27,8 @@ const MAPS_LOADING = 'loading';
 const MAPS_FAILED = 'failed';
 const MAPS_READY = 'ready';
 
-const LandingPage = () => {
+// What the lobby offers who may play: anybody, or with login the account that signed in, whose name the player gets
+const Lobby = ({ account }) => {
   const navigate = useNavigate();
   
   const [activeOption, setActiveOption] = useState(null);
@@ -83,7 +86,7 @@ const LandingPage = () => {
 
   const handleCreateGame = async (e) => {
     e.preventDefault();
-    if (!roomName || !playerName || !selectedMap) {
+    if (!roomName || !(account || playerName) || !selectedMap) {
       setError('Please fill in all fields');
       return;
     }
@@ -102,7 +105,7 @@ const LandingPage = () => {
 
   const handleJoinGame = useCallback(async (e) => {
     e.preventDefault();
-    if (!roomCode || !playerName || !roomPassword) {
+    if (!roomCode || !(account || playerName) || !roomPassword) {
       setError('Please fill in all fields');
       return;
     }
@@ -117,16 +120,16 @@ const LandingPage = () => {
       setError(failureText(error));
       setIsLoading(false);
     }
-  }, [navigate, playerName, roomCode, roomPassword, isSpectator]);
+  }, [navigate, account, playerName, roomCode, roomPassword, isSpectator]);
 
   return (
-    <div className="landing-page">
-      <div className="landing-header">
-        <h1>Adventure Quest</h1>
-        <p>Create a new world or join an existing one</p>
-      </div>
-
       <div className="landing-content">
+        {account && (
+          <div className="account">
+            <span>Signed in as <strong>{account.name || 'an account without a username'}</strong></span>
+            <button type="button" className="btn" disabled={isLoading} onClick={signOut}>Sign out</button>
+          </div>
+        )}
         <WorldList maps={maps} isLoading={isLoading} setIsLoading={setIsLoading} />
 
         <div className={previewedMap ? 'options-container options-aligned' : 'options-container'}>
@@ -158,19 +161,21 @@ const LandingPage = () => {
                   />
                 </div>
                 
-                <div className="form-group">
-                  <label htmlFor="create-player-name">Your Name</label>
-                  <input
-                    id="create-player-name"
-                    type="text"
-                    value={playerName}
-                    onChange={(e) => setPlayerName(e.target.value)}
-                    placeholder="Enter your name"
-                    maxLength={MAX_PLAYER_NAME_LENGTH}
-                    required
-                    disabled={isLoading}
-                  />
-                </div>
+                {!account && (
+                  <div className="form-group">
+                    <label htmlFor="create-player-name">Your Name</label>
+                    <input
+                      id="create-player-name"
+                      type="text"
+                      value={playerName}
+                      onChange={(e) => setPlayerName(e.target.value)}
+                      placeholder="Enter your name"
+                      maxLength={MAX_PLAYER_NAME_LENGTH}
+                      required
+                      disabled={isLoading}
+                    />
+                  </div>
+                )}
 
                 <div className="form-group">
                   <label htmlFor="map-select">Select Map</label>
@@ -249,21 +254,21 @@ const LandingPage = () => {
                     />
                   </div>
 
-                  
-                  
-                  <div className="form-group">
-                    <label htmlFor="join-player-name">Your Name</label>
-                    <input
-                      id="join-player-name"
-                      type="text"
-                      value={playerName}
-                      onChange={(e) => setPlayerName(e.target.value)}
-                      placeholder="Enter your name"
-                      maxLength={MAX_PLAYER_NAME_LENGTH}
-                      required
-                      disabled={isLoading}
-                    />
-                  </div>
+                  {!account && (
+                    <div className="form-group">
+                      <label htmlFor="join-player-name">Your Name</label>
+                      <input
+                        id="join-player-name"
+                        type="text"
+                        value={playerName}
+                        onChange={(e) => setPlayerName(e.target.value)}
+                        placeholder="Enter your name"
+                        maxLength={MAX_PLAYER_NAME_LENGTH}
+                        required
+                        disabled={isLoading}
+                      />
+                    </div>
+                  )}
 
                   <div className="form-group">
                     <label className="checkbox-label">
@@ -295,6 +300,18 @@ const LandingPage = () => {
           </div>
         </div>
       </div>
+  );
+};
+
+const LandingPage = () => {
+  const { isLoading, account } = useLogin();
+  return (
+    <div className="landing-page">
+      <div className="landing-header">
+        <h1>Adventure Quest</h1>
+        <p>Create a new world or join an existing one</p>
+      </div>
+      {!isLoading && (isLoginOn && !account ? <SignInCard /> : <Lobby account={account} />)}
     </div>
   );
 };

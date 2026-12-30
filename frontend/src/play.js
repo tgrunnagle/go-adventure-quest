@@ -1,11 +1,16 @@
 import { createGame, joinGame } from './Api';
+import { LoginError, currentAccount } from './login';
 import { rememberWorld } from './worlds';
 
-// What the page shows when a request fails: the server's reason, if it answered with one
+// What the page shows when a request fails: the server's reason, if it answered with one, or why there is no login
 export const failureText = (error) => {
+  if (error instanceof LoginError) return error.message;
   const reason = error.response?.data?.error;
   return reason && typeof reason === 'string' ? reason : 'Failed to connect to server';
 };
+
+// The name that a player gets: that of the account, which the server takes too, or else the one it chose
+const nameFor = (playerName) => currentAccount()?.name ?? playerName;
 
 // The address of the game page for the answer to a create or a join
 export const gameUrl = (response) => {
@@ -30,8 +35,9 @@ export const gameUrl = (response) => {
 // Creates a world and puts it in the list of this browser. Returns the address of its game page
 export const createWorld = async ({ playerName, roomName, mapType }) => {
   const response = await createGame({ playerName, roomName, mapType });
+  const name = nameFor(playerName);
   if (response.saved) {
-    rememberWorld({ code: response.roomCode, name: response.roomName, mapType, password: response.roomPassword, playerName, playerId: response.playerId });
+    rememberWorld({ code: response.roomCode, name: response.roomName, mapType, password: response.roomPassword, playerName: name, playerId: response.playerId });
   }
   return gameUrl(response);
 };
@@ -58,7 +64,7 @@ export const joinWorld = ({ playerName, code, password, isSpectator = false }, i
       return null;
     }
     if (response.saved) {
-      rememberWorld({ code: response.roomCode, name: response.roomName, mapType: response.mapType, password, playerName, playerId: response.playerId });
+      rememberWorld({ code: response.roomCode, name: response.roomName, mapType: response.mapType, password, playerName: nameFor(playerName), playerId: response.playerId });
     }
     return gameUrl(response);
   };

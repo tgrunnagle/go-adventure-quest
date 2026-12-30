@@ -8,6 +8,8 @@ if (!baseURL) {
 
 export default defineConfig({
   testDir: '.',
+  // They need a deployment with login (see login/playwright.config.js)
+  testIgnore: 'login/**',
   timeout: 30_000,
   expect: { timeout: 10_000 },
   forbidOnly: Boolean(process.env.CI),

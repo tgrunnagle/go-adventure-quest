@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useState } from 'react';
 import InventoryWindow from './InventoryWindow';
+import { signIn } from '../login';
 
 const GameWrapper = ({
   roomId,
@@ -18,6 +19,8 @@ const GameWrapper = ({
   setSettings,
   // Called with the reason once the server does not know the room or the player any more
   onGone,
+  // Called with the reason once only a new sign-in can go on with the game. Must not change
+  onLoginEnded,
   // What to show of the way back into the world, or null (see useWayBack.js)
   wayBack,
   onExitGame,
@@ -84,7 +87,8 @@ const GameWrapper = ({
         onError: (errorMessage) => {
           setError(errorMessage);
         },
-        onGone: (reason) => onGoneRef.current?.(reason)
+        onGone: (reason) => onGoneRef.current?.(reason),
+        onLoginEnded
       }
     );
 
@@ -106,7 +110,8 @@ const GameWrapper = ({
     setIsSpectator,
     setSettings,
     setMuted,
-    setError
+    setError,
+    onLoginEnded
   ]);
 
   // Handle exit game
@@ -143,6 +148,9 @@ const GameWrapper = ({
       {wayBack && (
         <div className={wayBack.isOver ? 'error-message way-back' : 'connection-status way-back'} role="status">
           {wayBack.text}
+          {wayBack.needsLogin && (
+            <button type="button" className="btn" onClick={() => signIn(window.location.pathname + window.location.search)}>Sign in</button>
+          )}
           {wayBack.isOver && (
             <button type="button" className="btn" onClick={handleExitGame}>Back to the lobby</button>
           )}
