@@ -127,6 +127,14 @@ const noteFrames = (page, name) => page.evaluate((name) => {
   requestAnimationFrame(look);
 }, name);
 
+// Waits until the server has all inputs of the page, and the hero stands and is drawn where the server has it
+const untilStanding = (page) => page.waitForFunction(() => {
+  const { act, sw, x, y, server } = window.frames.at(-1) ?? { act: 'none yet' };
+  const { pending, state } = window.gameInstance.gameStateManager.prediction;
+  return pending.length === 0 && !act && !sw && !state.dx && !state.dy && !state.act && !state.sw
+    && Math.hypot(x - server.x, y - server.y) < 0.5;
+});
+
 // Presses a key in the page, by itself since a call to it takes too long, and returns the first frame that draws the
 // hero somewhere else than before, with how long after the press that was
 const firstMove = (page, key) => page.evaluate((key) => new Promise((resolve) => {
@@ -161,8 +169,7 @@ test('AC1.1 of the prediction: with a round trip of 150 ms the hero walks and ro
     // A busy machine draws too few frames
     const isAtOnce = (move) => move?.afterMs <= 50;
     while (!tries.some(isAtOnce) && tries.length < 5) {
-      // Until she stands, here and on the server
-      await alice.waitForTimeout(1200);
+      await untilStanding(alice);
       tries.push(await firstMove(alice, key));
     }
     const best = tries.find(isAtOnce);
@@ -181,8 +188,8 @@ test('AC1.2 of the prediction: on a walk of 10 s with that delay the hero never 
   await expectPlayers(alice, ['Alice']);
   await aimBy(alice, 'Alice', 100, 0);
   setDelay(ONE_WAY_MS);
-  await alice.waitForTimeout(300);
   await noteFrames(alice, 'Alice');
+  await untilStanding(alice);
   // In the camp, whose walls she runs into. Each is what she holds from a time on, and what she does then
   await alice.evaluate(() => new Promise((resolve) => {
     const { canvas } = window.gameInstance;

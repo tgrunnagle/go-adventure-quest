@@ -227,8 +227,11 @@ export class Prediction {
             this.corrections = [];
             return;
         }
-        // The server has let go of all inputs, as at a reset. It never got those that had come before that
-        const isReset = before !== null && state.ack < before.ack;
+        // The server has let go of all inputs, as at a reset. It never got those that had come before that. A hero that
+        // stood and has done nothing since only gets elsewhere by one
+        const isMoved = before !== null && (state.x !== before.x || state.y !== before.y);
+        const isReset = before !== null
+            && (state.ack < before.ack || (isMoved && state.ack === 0 && before.act !== ROLL));
         if (isReset) {
             const onTheWay = this.pending.filter(({ atMs }) => atMs > nowMs - (this.roundTripMs ?? 0));
             this.forgetInputs();

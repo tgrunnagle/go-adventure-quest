@@ -74,7 +74,7 @@ have yet, each at the time at which its player pressed. Between two states `at()
 When a new state gives another place than the page would draw, the hero does not jump there. The page draws it off by the difference, which fades
 to nothing within 150 ms (`CORRECTION_MS`). Each difference fades by itself, so one that comes later does not delay it.
 
-The hero is at its place at once if that is more than 60 px off (`MAX_CORRECTION_PX`), at its return to life, after a reset, and
+The hero is at its place at once if that is more than 60 px off (`MAX_CORRECTION_PX`), at its return to life, after a reset (`ack` goes back, or is 0 and the hero is elsewhere), and
 in a new role.
 
 - **Order.** Only a state newer than the ones before gets here ([order of updates](protocol.md#order-of-updates)). One that is

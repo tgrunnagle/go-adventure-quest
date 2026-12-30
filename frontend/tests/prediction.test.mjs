@@ -113,9 +113,10 @@ test('a move that the hero cannot make does not begin on the page', () => {
 test('AC1.4: a hero that is up to 60 px elsewhere than predicted gets there within 150 ms without a jump', () => {
     for (const [offX, offY] of [[60, 0], [-36, 48], [5, 5]]) {
         const prediction = newPrediction();
-        prediction.setState(stateOf(), 1000, 1000);
+        prediction.note({ n: 1, atMs: 980, seenMs: 980, type: 'key', key: 'D', isDown: false });
+        prediction.setState(stateOf({ ack: 1, ackMs: 1000 }), 1000, 1000);
         prediction.at(1500);
-        prediction.setState(stateOf({ x: 100 + offX, y: 100 + offY }), 1500, 1500);
+        prediction.setState(stateOf({ x: 100 + offX, y: 100 + offY, ack: 1, ackMs: 1000 }), 1500, 1500);
         let last = { x: 100, y: 100 };
         for (let ms = 1500; ms <= 1650; ms += 10) {
             const { x, y } = prediction.at(ms);
@@ -145,6 +146,7 @@ test('AC1.4: further away, back to life, after a reset or in a new role the hero
         'more than 60 px away': [before, { ...before, x: 161 }],
         'back to life': [{ ...before, dead: true }, { ...before, x: 130 }],
         'a reset': [before, { ...before, x: 130, ack: 0, ackMs: 0 }],
+        'a reset before the first input has arrived': [stateOf(), stateOf({ x: 130 })],
     };
     for (const [what, [first, next]] of Object.entries(cases)) {
         const prediction = newPrediction();
