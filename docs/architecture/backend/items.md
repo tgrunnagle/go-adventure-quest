@@ -84,9 +84,10 @@ step](training-step.md) in its `actions`.
 
 - A dead hero keeps its items and its weapon, and comes back with them. Death discards an action that waits.
 - When a player leaves, the rules keep its items, the equipped one and its checkpoint for its
-  account or, without login, its [username](rooms.md#usernames) (`identity`, `putAway()`, `rules.away`). The items count as held, but are no objects of
-  the room meanwhile, so nobody sees or gets them. That [player](worlds.md#whose-hero-it-is) gets everything back at its next join
-  (`giveBack()`) and stands at the checkpoint with full health.
+  account or, without login, its [username](rooms.md#usernames) (`identity`, `putAway()`, `rules.away`). The
+  items count as held, but are no objects of the room meanwhile, so nobody sees or gets them. That
+  [player](worlds.md#whose-hero-it-is) gets everything back at its next join (`giveBack()`) and stands at the
+  checkpoint with full health.
 - In a training room nothing is kept: the items of a player that leaves lie where its hero last was
   (`dropAll()`).
 - A player that only lost its connection stays in the room with everything for 60 s, and then

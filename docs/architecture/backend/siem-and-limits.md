@@ -75,8 +75,8 @@ one join, and come from the room and player that were found. `room.map` is the n
 server's maps.
 
 **Order:** `room.created` and the `player.joined` of its creator come before any other event of the
-room. A create that fails sends nothing. Neither does a join to a full room, or under a
-[username](rooms.md#usernames) that is playing: it is refused, but not denied access.
+room. A create that fails sends nothing. Neither does a join to a full room, or with a
+[name or account](rooms.md#usernames) that is playing: it is refused, but not denied access.
 
 **Export:** events are sent as OTLP protobuf once a second, or as soon as 512 wait. At most 2048
 wait, besides the batch being sent, and beyond that the oldest are dropped, so neither a slow nor a

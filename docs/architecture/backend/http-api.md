@@ -98,7 +98,7 @@ the code and password of a world that is asleep wakes it. Besides the refusals b
 | Case | Status |
 |------|--------|
 | A create, or a join that would wake a world, while the database cannot be used, after at most 3 s, or while the server stops | 503. No world and no room is made |
-| A join to a world that this server does not know how to open, such as one on a map that it no longer has | 409 "This world cannot be opened: " and the reason, which only the right password gets. Without a reason if the saved password cannot be read. The world stays as it is |
+| A join to a world that this server does not know how to open, such as one on a map that it no longer has, or one with [heroes of accounts](worlds.md#whose-hero-it-is) on a server without login | 409 "This world cannot be opened: " and the reason, which only the right password gets. Without a reason if the saved password cannot be read. The world stays as it is |
 | A join that would wake a world, by a client with 10 open rooms | 429 "You have too many open games" |
 | A join that would wake a world, at 50 rooms | 503 "The server is full, try again later" |
 

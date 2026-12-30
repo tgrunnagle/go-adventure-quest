@@ -1,7 +1,7 @@
 # Worlds
 
-> **Covers**: What of a game is saved, when it is written, how a world goes to sleep and wakes, the
-> database, and what happens without it.
+> **Covers**: What of a game is saved, whose hero it is, which worlds need login, when a world is written, how it
+> goes to sleep and wakes, the database, and what happens without it.
 >
 > **Code**: [`backend/pkg/engine/server/worlds.go`](../../../backend/pkg/engine/server/worlds.go),
 > [`backend/pkg/engine/server/world_saver.go`](../../../backend/pkg/engine/server/world_saver.go),
@@ -42,6 +42,12 @@ The state of the quest (`savedState`) has a version of its own, `savedVersion`, 
 In version 1 a hero was its username. The server reads that too (`firstState`), and writes the new format at the next
 change.
 
+**Not saved:** health, [stamina](defence.md#stamina), places, attacks, rolls, [guards](defence.md#the-guard) and staggers of heroes, enemies, bolts, kills and other statistics, and who the game
+master is. In a world that wakes, all enemies are at home, and a hero starts at its checkpoint with full health and stamina, and its guard down.
+
+**Another version:** a server refuses to open a document with a version, an item, a map or a checkpoint that it does not know
+(see [Waking](#waking)). So a change of the format needs a new version, and the code has to go on reading the older ones.
+
 ## Whose hero it is
 
 With [login](login.md) a hero belongs to an account, which is its subject at the provider. Without login it belongs to
@@ -59,12 +65,6 @@ back for such a world. One without such a hero opens with and without login.
 
 **Without the accounts,** such as after the loss of Keycloak's volume, nobody can play the heroes that belong to them,
 as new accounts have other subjects. So [back up both volumes](../../agents/deployment.md#docker-compose) together.
-
-**Not saved:** health, [stamina](defence.md#stamina), places, attacks, rolls, [guards](defence.md#the-guard) and staggers of heroes, enemies, bolts, kills and other statistics, and who the game
-master is. In a world that wakes, all enemies are at home, and a hero starts at its checkpoint with full health and stamina, and its guard down.
-
-**Another version:** a server refuses to open a document with a version, an item, a map or a checkpoint that it does not know
-(see [Waking](#waking)). So a change of the format needs a new version, and the code has to go on reading the older ones.
 
 ## Saving
 
