@@ -1,0 +1,225 @@
+package quest
+
+import (
+	"encoding/json"
+	"math"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"go-ws-server/pkg/engine"
+	"go-ws-server/pkg/engine/constants"
+	"go-ws-server/pkg/engine/geo"
+	"go-ws-server/pkg/engine/types"
+)
+
+// recordedMoves is the file of heroes that move by the rules, with which the client's copy of them
+// (frontend/public/Prediction.js) is tested.
+const recordedMoves = "testdata/recorded_moves.json"
+
+// recordedOneWay is how long the inputs in the file took to the server. The page that sent them had the states as late.
+const recordedOneWay = 75 * ms
+
+type recording struct {
+	Name string `json:"name"`
+	// Walls are polygons, each a list of points [x, y]
+	Walls [][][2]float64 `json:"walls"`
+	// Inputs are what arrived, with AtMs, when that was. Every time is in milliseconds from the start
+	Inputs []recordedInput `json:"inputs"`
+	// States are those of the hero that differ from the one before, each with the time of its tick
+	States []map[string]any `json:"states"`
+}
+
+type recordedInput struct {
+	AtMs   float64 `json:"atMs"`
+	SeenMs float64 `json:"seenMs"`
+	types.Action
+}
+
+// recorded is what a player does in a recording: an action that arrives at a time from the start.
+type recorded struct {
+	at     time.Duration
+	action types.Action
+}
+
+func pressed(key string) types.Action  { return types.Action{Type: "key", Key: key, IsDown: true} }
+func released(key string) types.Action { return types.Action{Type: "key", Key: key} }
+func rollTo(direction float64) types.Action {
+	return types.Action{Type: "dodge", Direction: direction}
+}
+
+// record lets a hero do what its player says and returns that with its states. breakAt is when a blow falls that
+// breaks its guard, or 0.
+func record(t *testing.T, name string, breakAt, d time.Duration, script ...recorded) recording {
+	t.Helper()
+	// A wall to the right of the hero, with a gap, and an enemy that does nothing by itself
+	rows := with(with(empty(60, 40), 30, 20, '@'), 58, 38, 'E')
+	for y := range 32 {
+		if y != 16 && y != 17 {
+			rows = with(rows, 40, y, 'B')
+		}
+	}
+	room := newTestRoom(t, engine.Options{}, rows...)
+	hero, enemy := room.join("ann"), room.enemy(0)
+	enemy.kind.SpeedPxPerSec = 0
+	start := room.clock.Now()
+	sinceStart := func(at time.Time) float64 { return float64(at.Sub(start)) / float64(ms) }
+
+	rec := recording{Name: name}
+	for _, object := range room.gameMap.GetOrderedObjects() {
+		points, isBlock := object.GetStateValue(constants.StatePoints)
+		if !isBlock {
+			continue
+		}
+		var wall [][2]float64
+		for _, point := range points.([]*geo.Point) {
+			wall = append(wall, [2]float64{point.X, point.Y})
+		}
+		rec.Walls = append(rec.Walls, wall)
+	}
+	var last string
+	note := func() {
+		state := map[string]any{"atMs": sinceStart(room.clock.Now())}
+		for _, key := range []string{
+			constants.StateX, constants.StateY, constants.StateDx, constants.StateDy, constants.StateRadius, constants.StateDead,
+			StateSwing, StateAct, StateStamina, StateWeapon, StateAck, StateWait,
+		} {
+			state[key], _ = hero.GetStateValue(key)
+		}
+		for _, key := range []string{StateAckMs, StateEndMs} {
+			value, _ := hero.GetStateValue(key)
+			at := value.(int64)
+			if at != 0 {
+				at -= start.UnixMilli()
+			}
+			state[key] = at
+		}
+		at := state["atMs"]
+		delete(state, "atMs")
+		encoded, err := json.Marshal(state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(encoded) != last {
+			last = string(encoded)
+			state["atMs"] = at
+			rec.States = append(rec.States, state)
+		}
+	}
+	room.run(tick)
+	note()
+	hasBroken := breakAt == 0
+	for i := range script {
+		script[i].action.N = types.InputNumber(i + 1)
+	}
+	for left := script; room.clock.Now().Sub(start) < d; note() {
+		next := room.clock.Now().Add(tick)
+		for len(left) > 0 && start.Add(left[0].at).Before(next) {
+			room.clock.Advance(start.Add(left[0].at).Sub(room.clock.Now()))
+			seen := room.clock.Now().Add(-2 * recordedOneWay)
+			room.actSeen(hero, left[0].action, float64(seen.UnixNano())/1e6)
+			rec.Inputs = append(rec.Inputs, recordedInput{sinceStart(room.clock.Now()), sinceStart(seen), left[0].action})
+			left = left[1:]
+		}
+		if !hasBroken && room.clock.Now().Sub(start) >= breakAt {
+			hasBroken = true
+			room.setStamina(hero, 1)
+			room.look(hero, 0)
+			enemy.doing, enemy.doingUntil, enemy.dir = SwingRecovery, room.clock.Now().Add(time.Hour), math.Pi
+			room.put(enemy, hero.x+36, hero.y)
+			room.fall(enemy, hero)
+		}
+		room.clock.Advance(next.Sub(room.clock.Now()))
+		room.rules.AfterTick(room.objects)
+	}
+	return rec
+}
+
+// AC1.6: the file has what the rules do now. After a change of them, write it anew with UPDATE_RECORDED_MOVES=1, and see
+// that the client still predicts it (frontend/tests/prediction.test.mjs).
+func TestMoves_Recorded(t *testing.T) {
+	t.Parallel()
+	file := struct {
+		OneWayMs   int64       `json:"oneWayMs"`
+		Moves      Moves       `json:"moves"`
+		Recordings []recording `json:"recordings"`
+	}{recordedOneWay.Milliseconds(), heroMoves, []recording{
+		record(t, "a walk with turns", 0, 1200*ms,
+			recorded{100 * ms, pressed("D")}, recorded{313 * ms, pressed("S")}, recorded{507 * ms, released("D")},
+			recorded{700 * ms, pressed("W")}, recorded{905 * ms, released("W")}, recorded{1000 * ms, released("S")}),
+		record(t, "a key changes in a roll", 0, 1600*ms,
+			recorded{100 * ms, pressed("A")}, recorded{305 * ms, rollTo(math.Pi)}, recorded{500 * ms, pressed("S")},
+			recorded{520 * ms, released("A")}, recorded{1400 * ms, released("S")}),
+		record(t, "an attack in the recovery of the one before", 0, 1500*ms,
+			recorded{100 * ms, pressed("A")}, recorded{300 * ms, strikeKey}, recorded{645 * ms, strikeKey},
+			recorded{1300 * ms, released("A")}),
+		record(t, "a press that is forgotten", 0, 1500*ms,
+			recorded{100 * ms, pressed("A")}, recorded{300 * ms, strikeKey}, recorded{420 * ms, strikeKey},
+			recorded{1300 * ms, released("A")}),
+		record(t, "a guard and then a roll", 0, 1900*ms,
+			recorded{100 * ms, pressed("A")}, recorded{200 * ms, guardDown}, recorded{503 * ms, rollTo(-math.Pi / 2)},
+			recorded{1500 * ms, guardUp}, recorded{1700 * ms, released("A")}),
+		record(t, "a roll in a roll, that waits", 0, 2000*ms,
+			recorded{103 * ms, rollTo(math.Pi)}, recorded{710 * ms, rollTo(math.Pi / 2)}, recorded{800 * ms, pressed("D")},
+			recorded{1800 * ms, released("D")}),
+		record(t, "along a wall and into its gap", 0, 2800*ms,
+			recorded{100 * ms, pressed("D")}, recorded{700 * ms, pressed("W")}, recorded{1505 * ms, rollTo(-math.Pi / 4)},
+			recorded{2600 * ms, released("W")}, recorded{2660 * ms, released("D")}),
+		record(t, "a blow breaks the guard", 600*ms, 2400*ms,
+			recorded{100 * ms, pressed("A")}, recorded{200 * ms, guardDown}, recorded{803 * ms, rollTo(0)}, recorded{1500 * ms, guardUp},
+			recorded{1600 * ms, guardDown}, recorded{1900 * ms, guardUp}, recorded{2200 * ms, released("A")}),
+	}}
+	var lines strings.Builder
+	encode := func(value any) string {
+		encoded, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(encoded)
+	}
+	lines.WriteString(strings.NewReplacer(`"recordings":[{`, "\"recordings\":[\n{", `},{"name"`, "},\n{\"name\"", `"states":[`, "\"states\":[\n", `},{"ack"`, "},\n{\"ack\"").Replace(encode(file)))
+	lines.WriteString("\n")
+	if os.Getenv("UPDATE_RECORDED_MOVES") != "" {
+		if err := os.WriteFile(recordedMoves, []byte(lines.String()), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(recordedMoves)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var had, has struct {
+		Moves      Moves
+		Recordings []recording
+	}
+	if err := json.Unmarshal(want, &had); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(lines.String()), &has); err != nil {
+		t.Fatal(err)
+	}
+	if encode(had.Moves) != encode(has.Moves) {
+		t.Errorf("the file has the moves %+v, want %+v", had.Moves, has.Moves)
+	}
+	if len(had.Recordings) != len(has.Recordings) {
+		t.Fatalf("the file has %d recordings, want %d", len(had.Recordings), len(has.Recordings))
+	}
+	for i, rec := range has.Recordings {
+		if len(had.Recordings[i].States) != len(rec.States) {
+			t.Errorf("%s: the file has %d states, want %d", rec.Name, len(had.Recordings[i].States), len(rec.States))
+			continue
+		}
+		for j, state := range rec.States {
+			for key, value := range state {
+				old := had.Recordings[i].States[j][key]
+				number, isNumber := value.(float64)
+				oldNumber, _ := old.(float64)
+				// Another processor may round another way
+				if (isNumber && math.Abs(number-oldNumber) > 1e-6) || (!isNumber && old != value) {
+					t.Errorf("%s: state %d has %s %v in the file, want %v", rec.Name, j, key, old, value)
+				}
+			}
+		}
+	}
+}

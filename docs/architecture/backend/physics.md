@@ -47,6 +47,9 @@ between two points. The solids are found through a uniform grid, `Grid`
 its box covers, and `Near()` looks at the cells around a place only, so a large map costs no more than
 a small one. It returns items in the order they were added, which keeps seeded rooms repeatable.
 
+`slide()` in [Movement.js](../../../frontend/public/Movement.js) is the client's copy of `Slide()`, for its [prediction](../frontend/prediction.md). Change both
+together: they share a file of test cases.
+
 A tick of any length moves an actor through no wall, since `Slide()` goes in short steps.
 
 ### Sim clock

@@ -159,7 +159,7 @@ Each attack reaches each hero at most once, as it first touches it:
 - A **sweep** has one tick.
 - A **charge** notes whom it has touched (`Actor.trampled`). It does not hurt later in the same charge a hero that
   was in its i-frames as it reached it, or that blocked it.
-- A **bolt** flies on through a hero in its i-frames (`Bolt.passed`) and can hit another one behind it.
+- A **bolt** flies on through a hero in its i-frames, or one that has [stepped aside](#a-step-out-of-the-way) (`Bolt.passed`), and can hit another one behind it.
 
 `touch()` settles a blow on an enemy at once. A blow on a hero waits for the [hold](#the-hold) of that hero.
 
@@ -178,7 +178,7 @@ than now nor as more than 200 ms ago (`maxDelay`). So nobody gains by a wrong on
 |---|---|
 | The i-frames of a roll | The roll itself, which is played in full: its way, its 650 ms and its stamina |
 | The guard, and the 160 ms of a parry | Letting go of the guard |
-| The 500 ms between two presses that can parry | Attacks, walking, turning and items |
+| The 500 ms between two presses that can parry | Attacks, walking (but for [a step out of the way](#a-step-out-of-the-way)), turning and items |
 | The 250 ms for which a press waits | A press with `isRepeat` |
 
 Neither i-frames nor a guard begin before the hero was free for them (`sinceFree()`): not in an attack, a roll or a
@@ -199,7 +199,7 @@ hurt them at different times.
 
 - **By what counts.** `contact` keeps when the blow fell and where it came from, and `defences` what the hero has done
   since: i-frames, times with the guard up, times of a parry, stamina spent. The blow is settled by what the hero did as it fell. Only
-  the direction of the guard is that of the settlement, since a turn arrives late too.
+  the direction of the guard and a [step out of the way](#a-step-out-of-the-way) are those of the settlement, since they arrive late too.
 - **Order.** The time to settle is fixed as the blow falls, but never before that of an earlier one on the same hero. So blows settle
   in the order in which they fell, also when the hold gets shorter.
 - **Once.** The blow is settled also if its attacker has died or is staggered meanwhile. It is dropped if the hero dies or
@@ -207,12 +207,30 @@ hurt them at different times.
 - **The attacker** goes on until then. A parry staggers it from the settlement on. So `parseKinds()` refuses an enemy
   whose recovery is shorter than 250 ms (`minRecovery`), which could begin the next attack before.
 - **A bolt** waits where it touched the hero, with a `dx` and `dy` of 0, and touches nobody else. Then it ends, or flies on past
-  a hero in its i-frames or one that is gone.
+  a hero in its i-frames, one that has stepped aside or one that is gone.
 - **A guard break or a death** ends what the hero has begun since the blow fell. The stagger of a break runs from the
   fall, so 150 ms later it lasts 650 ms more. The stamina for what it ends is lost and comes back from the settlement on, and a blow that the
   hero has struck meanwhile stays. Stamina that the hero has spent on a move since the fall does not break the guard (`spentSince()`).
 
 A delay of more than 200 ms is not made up for: with 300 ms a defence has to be 100 ms earlier on the page.
+
+## A step out of the way
+
+A blow hurts a hero only if it reached the hero as it fell, and would also reach it where it is when the blow is settled
+(`hasLeft()`). So a player who walks out of the way in time on the page is not hurt, though the step arrives after the
+blow. A step into a blow never adds one. Both go by the attacker as it was when the blow fell.
+
+| Attack | The hero has left it |
+|---|---|
+| Sweep | Out of its reach or its arc, or with a wall between |
+| Bolt | More than 19 px to the side of its way: 5 of the bolt and 14 of the hero |
+| Charge | More than 36 px to the side of its way: 22 of the brute and 14 of the hero |
+
+Who flees straight ahead of a bolt or a charge stays in its way, however far that is. A bolt flies on past a hero that has left.
+
+`settleContact()` looks at the defences in this order: a roll, a parry, a step, a block. So a step back under the guard takes
+nothing from a parry, and one out of the way saves the stamina of a block. Without a hold, as in every training room, there is
+no time for a step.
 
 ## The action `dodge`
 
@@ -239,6 +257,8 @@ let go of the button or pressed it.
 | `st` | Heroes and shieldbearers: its stamina, a whole number, rounded up: 0 means that neither an attack nor a roll of a hero can start |
 | `mst` | Heroes and shieldbearers: its full stamina |
 | `act` | What an actor does besides attacks: `roll` or `recover` (the parts of a roll), `guard` while its guard is up, `stagger`, or empty. An enemy has only `stagger` or empty, and a shieldbearer also `guard` |
+
+What a hero is in ends at `endMs`, and `wait` is the press that waits for that ([the numbers](../frontend/prediction.md#the-numbers)).
 
 [bot2](../bot/quest-training.md#observation) leaves them out of what an enemy observes.
 

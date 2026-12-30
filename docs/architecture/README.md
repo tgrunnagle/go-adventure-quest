@@ -91,6 +91,8 @@ module's `initGame()`.
   source tree, the hybrid design, key code locations, extension points
 - [Game engine and state](frontend/engine.md): `GameModule`, `GameStateManager`, aiming,
   animations, constants
+- [Prediction of the own hero](frontend/prediction.md): what the page shows before the server has answered, the numbers of
+  the inputs, the correction
 - [Game objects](frontend/objects.md)
 - [Rendering: sprites, blocks and render order](frontend/rendering.md)
 - [Effects, kill feed and sounds](frontend/effects.md)
@@ -114,7 +116,7 @@ module's `initGame()`.
 | Change what a world keeps, when it is saved, or how it wakes | [backend/worlds.md](backend/worlds.md) | `backend/pkg/engine/server/worlds.go`, `world_saver.go`, `backend/pkg/quest/saved.go` |
 | Change the tables or the SQL | [backend/worlds.md](backend/worlds.md#the-database) | `backend/pkg/store/store.go` |
 | Change room settings or the game master | [backend/game-master.md](backend/game-master.md) | `backend/pkg/engine/server/settings.go`, `settings_handlers.go`, `game_master.go` |
-| Change how actors move among walls | [backend/physics.md](backend/physics.md#movement-seen-from-above) | `backend/pkg/engine/movement/slide.go`, `backend/pkg/engine/grid/grid.go` |
+| Change how actors move among walls | [backend/physics.md](backend/physics.md#movement-seen-from-above) | `backend/pkg/engine/movement/slide.go` and its copy `frontend/public/Movement.js`, `backend/pkg/engine/grid/grid.go` |
 | Change the quest: heroes, enemies, attacks, checkpoints | [backend/quest.md](backend/quest.md) | `backend/pkg/quest/rules.go`, `actor.go`, `bolt.go`, `brain.go` |
 | Change stamina, the dodge roll, the guard of heroes or shieldbearers, the parry or when an attack hurts | [backend/defence.md](backend/defence.md) | `backend/pkg/quest/stamina.go`, `roll.go`, `guard.go`, `hold.go`, `bolt.go`, `rules.go`, `kinds.json` |
 | Change the numbers of the quest, or add a kind of enemy | [backend/quest.md](backend/quest.md#actors) | `backend/pkg/quest/kinds.json`, `kinds.go`, and its copy `bot2/src/bot/game/quest/kinds.json` |
@@ -139,6 +141,7 @@ module's `initGame()`.
 | Draw a new type of object | [frontend/objects.md](frontend/objects.md#renderers-registryjs) | `frontend/public/game_objects/registry.js` |
 | Change how the client applies updates | [frontend/engine.md](frontend/engine.md) | `frontend/public/GameStateManager.js` |
 | Change the client's input, gamepad or aiming | [frontend/engine.md](frontend/engine.md) | `frontend/public/GameModule.js`, `Gamepad.js`, `Aim.js` |
+| Change how the own hero is shown before the server answers | [frontend/prediction.md](frontend/prediction.md) | `frontend/public/Prediction.js`, `Movement.js`, `backend/pkg/quest/moves.go` |
 | Change the client's camera | [frontend/engine.md](frontend/engine.md#camera-camerajs) | `frontend/public/Camera.js` |
 | Change the client's HTTP calls | [frontend/protocol.md](frontend/protocol.md) | `frontend/src/Api.js` |
 | Change drawing, sprites, room themes or render order | [frontend/rendering.md](frontend/rendering.md) | `frontend/public/Sprites.js`, `BlockLayer.js`, `RoomThemes.js` |
@@ -186,6 +189,10 @@ Each term links to the section that defines it.
   ([seen time](backend/defence.md#seen-time)).
 - **Hold**: how long a blow that touches a hero waits before it is settled, by how late the inputs of its player come
   ([the hold](backend/defence.md#the-hold)).
+- **Prediction**: what the page shows of its own hero before the server has answered, by replaying the inputs that the server did not have yet
+  ([prediction](frontend/prediction.md)).
+- **Correction**: how a hero that the page has predicted wrongly gets to its place without a jump
+  ([the correction](frontend/prediction.md#the-correction)).
 - **Item**: something of the quest that lies on the ground or that one hero holds; for now each is a
   weapon ([items](backend/items.md#items)).
 - **Weapon**: what a hero fights with: the sword, or an item that it has equipped. It has a damage and an

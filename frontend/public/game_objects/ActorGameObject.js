@@ -52,6 +52,11 @@ class ActorGameObject extends GameObjectWithPosition {
         return { name: this.serverState.name, color: this.color };
     }
 
+    // The state that the actor is drawn with
+    get shown() {
+        return this.serverState;
+    }
+
     // Shows for a moment that a blow has hit the actor
     flash(nowMs) {
         this.flashStartMs = nowMs;
@@ -63,7 +68,7 @@ class ActorGameObject extends GameObjectWithPosition {
 
     // Where the actor looks. In an attack, a roll or a stagger it cannot turn, whatever its player aims at
     direction() {
-        const { sw, act, dir } = this.serverState;
+        const { sw, act, dir } = this.shown;
         return sw || (act && act !== GUARD) ? dir : this.interpDirection();
     }
 
@@ -74,7 +79,7 @@ class ActorGameObject extends GameObjectWithPosition {
 
         if (sprites.isLoaded('quest')) {
             this.drawSprites(canvasCtx, timestamp, x, y, dir);
-            if (this.serverState.act === STAGGER) this.drawStars(canvasCtx, timestamp, x, y);
+            if (this.shown.act === STAGGER) this.drawStars(canvasCtx, timestamp, x, y);
         } else {
             this.drawPlain(canvasCtx, x, y, dir);
         }
@@ -83,7 +88,7 @@ class ActorGameObject extends GameObjectWithPosition {
 
     drawSprites(canvasCtx, timestamp, x, y, dir) {
         const { pose, flip } = facingOf(dir);
-        const isWalking = Boolean(this.serverState.dx || this.serverState.dy);
+        const isWalking = Boolean(this.shown.dx || this.shown.dy);
         const step = isWalking ? Math.floor(timestamp / Constants.ACTOR_WALK_FRAME_MS) % 2 : 0;
         const { w, h } = FRAMES[this.sprite + pose + step];
         // The feet are at the lower edge of the circle that the actor takes up
@@ -108,7 +113,7 @@ class ActorGameObject extends GameObjectWithPosition {
     }
 
     drawWeapon(canvasCtx, timestamp, x, y, dir) {
-        const { sw } = this.serverState;
+        const { sw } = this.shown;
         const sec = Math.max(0, timestamp - this.swingStartMs) / 1000;
         const { frame, angle } = this.weaponPose(sw, sec);
         canvasCtx.save();
@@ -156,6 +161,30 @@ export class HeroGameObject extends ActorGameObject {
     rollStartMs = null;
     isRollToLeft = false;
     staminaFlashStartMs = null;
+    // For the hero of this page's player, its Prediction, and what that said last (see at() there), or null
+    prediction = null;
+    predicted = null;
+
+    // The hero of this page's player is where its inputs lead, and does what they say
+    interpPosition(timestamp) {
+        const predicted = this.clientState.isCurrentPlayer ? this.prediction?.at(timestamp) ?? null : null;
+        const last = this.shown;
+        this.predicted = predicted;
+        if (!predicted) return super.interpPosition(timestamp);
+
+        const { x, y, dx, sw, act, startedBy } = predicted;
+        // It looks where the player aimed as the attack or the roll began
+        if (startedBy) startedBy.dir ??= this.clientState.dir;
+        if (sw !== last.sw) this.swingStartMs = timestamp;
+        if (act === ROLL) this.noteRoll(last.act !== ROLL, timestamp, dx, this.shown.dir);
+        return { predictedX: x, predictedY: y };
+    }
+
+    get shown() {
+        if (!this.predicted) return this.serverState;
+        const { dx, dy, sw, act, startedBy } = this.predicted;
+        return { ...this.serverState, dx, dy, sw, act, dir: startedBy?.dir ?? this.serverState.dir };
+    }
 
     get weapon() {
         return weaponOf(this.serverState.wpn);
@@ -189,11 +218,18 @@ export class HeroGameObject extends ActorGameObject {
 
     setServerState(state, key = null) {
         const { act } = this.serverState;
+        const { swingStartMs } = this;
         super.setServerState(state, key);
-        if (this.serverState.act !== ROLL) return;
-        const { dx, dir } = this.serverState;
-        if (act !== ROLL) {
-            this.rollStartMs = performance.now();
+        if (this.predicted) {
+            this.swingStartMs = swingStartMs;
+        } else if (this.serverState.act === ROLL) {
+            this.noteRoll(act !== ROLL, performance.now(), this.serverState.dx, this.serverState.dir);
+        }
+    }
+
+    noteRoll(isNew, nowMs, dx, dir) {
+        if (isNew) {
+            this.rollStartMs = nowMs;
             this.isRollToLeft = Math.cos(dir) < 0;
         }
         // Straight up or down, or against a wall, it keeps its side
@@ -202,7 +238,7 @@ export class HeroGameObject extends ActorGameObject {
 
     // In a roll it is a ball that turns, and then crouches as it began, without a weapon in its hand
     drawSprites(canvasCtx, timestamp, x, y, dir) {
-        const { act, rad } = this.serverState;
+        const { act, rad } = this.shown;
         if (act !== ROLL && act !== RECOVER) {
             super.drawSprites(canvasCtx, timestamp, x, y, dir);
             return;
@@ -220,7 +256,7 @@ export class HeroGameObject extends ActorGameObject {
 
     // Under its guard it holds the weapon across, behind the arc that the guard covers
     drawWeapon(canvasCtx, timestamp, x, y, dir) {
-        const { act, rad } = this.serverState;
+        const { act, rad } = this.shown;
         if (act !== GUARD) {
             super.drawWeapon(canvasCtx, timestamp, x, y, dir);
             return;

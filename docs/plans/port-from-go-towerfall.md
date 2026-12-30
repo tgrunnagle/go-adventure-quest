@@ -67,12 +67,10 @@ These shape the plan, because the source assumes short matches in one-screen are
 8. **Commands get no answer.** `Key` and `Click` are fire-and-forget. Crafting and trading need a request
    ID and a success or error reply. Picking up, equipping and dropping do not: the next update shows
    whether they worked.
-9. **The client does not predict its own movement.** Input takes a round trip to show. Dodges and
-   parries will feel this more than archery does.
-10. **Training is adversarial.** Self-play, the champion gate and the balance evaluation all measure
+9. **Training is adversarial.** Self-play, the champion gate and the balance evaluation all measure
     win rates between players. That suits trained enemies, but the two sides are no longer equal:
     enemies and players have different bodies, moves and goals.
-11. **Only players can be controlled.** The training step API and the Bot Service send actions for
+10. **Only players can be controlled.** The training step API and the Bot Service send actions for
     players, and each live bot is a player with its own WebSocket connection. Trained enemies need
     control of non-player actors, many per room.
 
@@ -209,7 +207,7 @@ the dodge need nothing of it.
 | Milestone | Mechanics | Engine work it needs |
 | --- | --- | --- |
 | A. Login | Sign-in for invited friends only | OpenID Connect (see below) |
-| B. Combat | Stamina, dodge with i-frames, parry, poise, light and heavy attacks, two weapons, one boss. Done: stamina and the dodge roll with i-frames, the guard and the parry ([defence](../architecture/backend/defence.md)), and more than two weapons. Open: poise, light and heavy attacks, a boss | Client-side prediction of own movement; playtests at 100 to 150 ms round trip |
+| B. Combat | Stamina, dodge with i-frames, parry, poise, light and heavy attacks, two weapons, one boss. Done: stamina and the dodge roll with i-frames, the guard and the parry ([defence](../architecture/backend/defence.md)), and more than two weapons. The client [predicts](../architecture/frontend/prediction.md) the movement of its own hero. Open: poise, light and heavy attacks, a boss | Playtests at 100 to 150 ms round trip |
 | C. Persistence | Done: [worlds](../architecture/backend/worlds.md) that sleep when everybody has left and are opened again with their code, with the items, weapons and checkpoints of their heroes, and the lobby lists the worlds of a browser. Characters of accounts come with the login of milestone A. There are no corpse runs: a dead hero keeps its items | `store` package on Postgres, a versioned document for each world |
 | D. Loot | Item definitions and instances, inventory, weapons and armor, drop tables. Done: weapons as items of the map, each with an attack set, and picking them up, equipping and dropping them ([items](../architecture/backend/items.md)). Open: armor, instances with stats of their own, drop tables, a limit for the inventory | Item, enemy and recipe data in files, not code (done for enemies and weapons). Equipping needs no replies |
 | E. Progression | Experience, levels, skill trees | Stat modifiers computed from gear and skills in one place |
@@ -256,7 +254,7 @@ Design choices to hold to from the start:
 | Risk | Mitigation |
 | --- | --- |
 | Splitting `GameRoom` breaks locking or determinism | Stage 2 changes structure only; keep the seeded-room and race tests, and run them with the race detector |
-| Dodges and parries feel unfair under latency | Done for up to 200 ms from what the page shows to the arrival of the press: a roll and a guard count from the [seen time](../architecture/backend/defence.md#seen-time), and a blow on a hero waits for the [hold](../architecture/backend/defence.md#the-hold) of that hero. A browser test plays with a round trip of 150 ms. Left: prediction of the own movement, the blows of heroes on enemies that have moved on, and longer delays |
+| Dodges and parries feel unfair under latency | Done for up to 200 ms from what the page shows to the arrival of the press: a roll and a guard count from the [seen time](../architecture/backend/defence.md#seen-time), and a blow on a hero waits for the [hold](../architecture/backend/defence.md#the-hold) of that hero. The page shows the own movement at once ([prediction](../architecture/frontend/prediction.md)), and a [step out of the way](../architecture/backend/defence.md#a-step-out-of-the-way) counts until the blow is settled. Browser tests play with a round trip of 150 ms. Left: the blows of heroes on enemies that have moved on, and longer delays |
 | Training slows down with larger states | Measure steps per second in stages 2, 3 and 4; the grid and filtered views come before many enemies |
 | Trained enemies are unfair or dull | Target clear rates instead of maximum wins; fixed telegraphs; scripted enemies stay available |
 | Item duplication | Unique item instances, transactional moves, tests that crash between steps |

@@ -326,6 +326,7 @@ class Game {
       console.log(`WebSocket Disconnected: Code ${event.code}, Reason: ${event.reason}`);
       this.socket = null;
       this.wsConnected = false;
+      this.gameStateManager.prediction.stop();
 
       // Notify connection change
       if (this.options.onConnectionChange) {
@@ -442,9 +443,33 @@ class Game {
   // Sends an input of the player with its seen time, seenMs: the sim time that the page shows now. The server
   // counts a roll or a guard from then
   sendInput(type, payload) {
-    if (!this.simTime) return this.sendMessage(type, payload);
-    const seenMs = this.simTime.ms + Math.round(performance.now() - this.simTime.cameAtMs);
-    return this.sendMessage(type, { ...payload, seenMs });
+    const seenMs = this.seenMs();
+    return this.sendMessage(type, seenMs === null ? payload : { ...payload, seenMs });
+  }
+
+  // The sim time that the page shows now, or null before the first update
+  seenMs() {
+    return this.simTime && this.simTime.ms + Math.round(performance.now() - this.simTime.cameAtMs);
+  }
+
+  // Sends an input that moves the hero, with its number n if the page predicts what it does. move is what that is
+  // (see note() in Prediction.js)
+  sendMove(type, payload, move) {
+    const { prediction } = this.gameStateManager;
+    const n = prediction.nextNumber();
+    if (n === null) return this.sendInput(type, payload);
+    const isSent = this.sendInput(type, { ...payload, n });
+    if (isSent) prediction.note({ ...move, n, atMs: performance.now(), seenMs: this.seenMs() });
+    return isSent;
+  }
+
+  sendKey(key, isDown) {
+    const move = WALK_KEYS.includes(key) ? { type: 'key', key, isDown } : { type: isDown ? 'attack' : null };
+    return this.sendMove('Key', { key, isDown }, move);
+  }
+
+  sendGuard(isDown, extra = {}) {
+    return this.sendMove('Action', { type: 'guard', isDown, ...extra }, { type: 'guard', isDown });
   }
 
   // Handle incoming WebSocket messages
@@ -492,6 +517,7 @@ class Game {
     // The updates that follow are numbered by this room, which may be another one
     this.gameStateManager.startUpdateOrder();
     this.simTime = null;
+    this.gameStateManager.prediction.start(payload.moves);
 
     // Update room info
     this.roomInfo = {
@@ -733,7 +759,7 @@ class Game {
     const isHeldByOther = [...devices].some(other => other !== device);
     this.keysPressed.set(key, devices.add(device));
     if (isHeldByOther) return;
-    this.sendInput('Key', { key, isDown: true });
+    this.sendKey(key, true);
     if (key === 'SPACE') this.warnWithoutStamina();
   }
 
@@ -742,7 +768,7 @@ class Game {
     const devices = this.keysPressed.get(key);
     if (!devices?.delete(device) || devices.size > 0) return;
     this.keysPressed.delete(key);
-    this.sendInput('Key', { key, isDown: false });
+    this.sendKey(key, false);
   }
 
   releaseKeys(device) {
@@ -755,7 +781,7 @@ class Game {
   resendMoveKeys() {
     [...this.keysPressed.keys()]
       .filter(key => WALK_KEYS.includes(key))
-      .forEach(key => this.sendInput('Key', { key, isDown: true }));
+      .forEach(key => this.sendKey(key, true));
   }
 
   // Holds the guard for a device. The newest aim goes first, since the guard covers where the hero looks. Each press
@@ -767,7 +793,7 @@ class Game {
     const nowMs = performance.now();
     this.updateAim(nowMs);
     this.sendDirection(nowMs, { immediately: true });
-    this.isGuardPressMissed = !this.sendInput('Action', { type: 'guard', isDown: true });
+    this.isGuardPressMissed = !this.sendGuard(true);
     // Also if there is no connection now
     this.isGuardToRepeat = true;
     this.warnWithoutStamina();
@@ -777,7 +803,7 @@ class Game {
   releaseGuard(device) {
     if (!this.guardDevices.delete(device) || this.guardDevices.size > 0) return;
     this.isGuardToRepeat = false;
-    this.sendInput('Action', { type: 'guard', isDown: false });
+    this.sendGuard(false);
   }
 
   // After a rejoin: the player has not pressed it now, so it does not parry. The server ignores this if a blow has
@@ -785,9 +811,9 @@ class Game {
   // release
   resendGuard() {
     if (this.guardDevices.size === 0 || !this.isGuardToRepeat) return;
-    if (this.isGuardPressMissed) this.sendInput('Action', { type: 'guard', isDown: false });
+    if (this.isGuardPressMissed) this.sendGuard(false);
     this.isGuardPressMissed = false;
-    this.sendInput('Action', { type: 'guard', isDown: true, isRepeat: true });
+    this.sendGuard(true, { isRepeat: true });
   }
 
   // Converts a mouse position in the window ({clientX, clientY}, such as a mouse
@@ -835,9 +861,9 @@ class Game {
     this.isMenuBlocked = false;
   }
 
-  // Attacks towards a point. The server drops one outside the room, and does not need the release
+  // Attacks towards a point. The server does not need the release
   attack({ x, y }) {
-    this.sendInput('Click', { x, y, isDown: true, button: 0 });
+    this.sendMove('Click', { x, y, isDown: true, button: 0 }, { type: 'attack' });
     this.warnWithoutStamina();
   }
 
@@ -849,7 +875,7 @@ class Game {
     this.updateAim(performance.now());
     const { dir } = this.gameStateManager.getCurrentPlayerClientState();
     const direction = this.walkDirection() ?? wrapAngle((dir ?? hero.dir) + Math.PI);
-    this.sendInput('Action', { type: 'dodge', direction });
+    this.sendMove('Action', { type: 'dodge', direction }, { type: 'roll', direction });
     this.warnWithoutStamina();
   }
 
