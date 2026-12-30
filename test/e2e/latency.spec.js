@@ -87,8 +87,9 @@ test('AC1.1: with a round trip of 150 ms, a parry and a roll in the last moment 
     const isInTime = ({ beforeMs, lost }) => beforeMs > 0 && beforeMs < 100 && lost === 0;
     // A page that is slow presses too late. Each such try costs 20 health, so two for each defence
     while (!tries.some(isInTime) && tries.length < 2) {
-      // The skeleton comes nearer, and the roll goes away from the aim: against the wall
-      await aimAtEnemy(alice, SKELETON);
+      // The skeleton comes nearer. The roll goes away from the aim: straight against the wall
+      if (defence === 'guard') await aimAtEnemy(alice, SKELETON);
+      else await aimBy(alice, 'Alice', 100, 0);
       tries.push(await defendLate(alice, 'Alice', defence));
     }
     const best = tries.find(isInTime);
