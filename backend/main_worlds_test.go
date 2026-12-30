@@ -296,7 +296,7 @@ type journal struct {
 	items    map[string][]seen[itemPlace]
 	equipped map[string][]seen[string]
 	// sent has the actions with an item of each player, by name
-	sent map[string][]seen[string]
+	sent map[string][]seen[types.Action]
 	// happened counts what players did, and not what was seen for the first time
 	happened map[string]int
 }
@@ -522,7 +522,7 @@ func (p *worldPlayer) playOn(j *journal, random *rand.Rand) bool {
 			continue
 		}
 		j.lock.Lock()
-		j.sent[p.name] = append(j.sent[p.name], seen[string]{time.Now(), action.Type})
+		j.sent[p.name] = append(j.sent[p.name], seen[types.Action]{time.Now(), action})
 		j.lock.Unlock()
 		p.send("Action", action)
 	}
@@ -582,10 +582,10 @@ func (w *worldClient) assertNothingLost(round int, j *journal, ended, knownSince
 		return !slices.ContainsFunc(killedNames, func(name string) bool { return last.states[players[name].id] == nil })
 	})
 	// An action may have been saved without the spectator having seen what it did, also if the player has sent
-	// another one since
-	wasSent := func(name, action string) bool {
-		return slices.ContainsFunc(j.sent[name], func(sent seen[string]) bool {
-			return sent.what == action && ended.Sub(sent.at) < 500*time.Millisecond
+	// another one since. It excuses only what it does itself
+	wasSent := func(name string, action types.Action) bool {
+		return slices.ContainsFunc(j.sent[name], func(sent seen[types.Action]) bool {
+			return sent.what.Type == action.Type && sent.what.Target == action.Target && ended.Sub(sent.at) < 500*time.Millisecond
 		})
 	}
 	items := last.items()
@@ -600,9 +600,10 @@ func (w *worldClient) assertNothingLost(round int, j *journal, ended, knownSince
 		could := possible(j.items[id], knownSince)
 		isKnown := len(could) == 0 || slices.ContainsFunc(could, place.is)
 		if place.holder != "" {
-			isKnown = isKnown || wasSent(place.holder, "pickup")
+			// It has no target, as the server takes the nearest item
+			isKnown = isKnown || wasSent(place.holder, types.Action{Type: "pickup"})
 		} else {
-			isKnown = isKnown || slices.ContainsFunc(killedNames, func(name string) bool { return wasSent(name, "drop") })
+			isKnown = isKnown || slices.ContainsFunc(killedNames, func(name string) bool { return wasSent(name, types.Action{Type: "drop", Target: id}) })
 		}
 		if !isKnown {
 			w.t.Errorf("round %d: %s came back as %+v, want one of %+v", round, id, place, could)
@@ -611,7 +612,15 @@ func (w *worldClient) assertNothingLost(round int, j *journal, ended, knownSince
 	for _, name := range killedNames {
 		equipped, _ := last.states[players[name].id][quest.StateEquipped].(string)
 		could := possible(j.equipped[name], knownSince)
-		if len(could) > 0 && !slices.Contains(could, equipped) && !wasSent(name, "equip") && !wasSent(name, "drop") {
+		isKnown := len(could) == 0 || slices.Contains(could, equipped) || wasSent(name, types.Action{Type: "equip", Target: equipped})
+		if equipped == "" {
+			// The drop of what was in hand empties it
+			for id := range items {
+				wasInHand := slices.Contains(could, id) || wasSent(name, types.Action{Type: "equip", Target: id})
+				isKnown = isKnown || wasInHand && wasSent(name, types.Action{Type: "drop", Target: id})
+			}
+		}
+		if !isKnown {
 			w.t.Errorf("round %d: %s came back with %q in hand, want one of %q", round, name, equipped, could)
 		}
 	}
@@ -641,7 +650,7 @@ func TestWorld_KilledAtRandom(t *testing.T) {
 		}
 		j := &journal{
 			names: make(map[string]string), items: make(map[string][]seen[itemPlace]), equipped: make(map[string][]seen[string]),
-			sent: make(map[string][]seen[string]), happened: happened,
+			sent: make(map[string][]seen[types.Action]), happened: happened,
 		}
 		watcher, err := w.tryJoin("watcher", true)
 		if err != nil {
