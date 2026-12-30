@@ -74,8 +74,9 @@ test('AC1.4: a player strikes until its stamina is gone, and sees the bar fall, 
 });
 
 // Notes in the page, each frame from now on, each blow of the enemy: whether the hero was in a roll as it fell,
-// the health that this blow cost it, by the time it is settled, and its place. Another enemy can hit it meanwhile. window.windupStartMs is when the wind-up that
-// runs began, or null, and window.isBlowHeld whether a blow is not settled yet
+// the health that this blow cost it, by the time it is settled, and its place. Another enemy can hit it
+// meanwhile. window.windupStartMs is when the wind-up that runs began, or null, and window.isBlowHeld whether a
+// blow is not settled yet
 async function noteBlows(page, id, name) {
   await page.evaluate(([id, name]) => {
     window.notedBlows = [];

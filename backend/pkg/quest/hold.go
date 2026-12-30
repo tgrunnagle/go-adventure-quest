@@ -43,7 +43,9 @@ func (a *Actor) seenTime(event *game_objects.GameEvent) (time.Time, bool) {
 	if !(agoMs > 0) { // Not a number is not more than 0 either
 		return now, true
 	}
-	return now.Add(-min(time.Duration(min(agoMs, 1000)*float64(time.Millisecond)), maxDelay)), true
+	// In milliseconds, since a huge number does not fit into a time.Duration
+	agoMs = min(agoMs, float64(maxDelay/time.Millisecond))
+	return now.Add(-time.Duration(agoMs * float64(time.Millisecond))), true
 }
 
 // noteDelay remembers how late an input came that comes now. Of the delays it keeps only those that can still be
@@ -162,7 +164,11 @@ func (a *Actor) noteFree() {
 	case a.freeFrom.IsZero():
 		a.freeFrom = now
 	}
-	oldest := now
+}
+
+// forgetDefences drops what the hero has done that no blow can be settled by any more.
+func (a *Actor) forgetDefences() {
+	oldest := a.clock.Now()
 	if len(a.unsettled) > 0 {
 		oldest = a.unsettled[0].at
 	}

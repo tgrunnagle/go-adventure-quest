@@ -142,9 +142,9 @@ type blow struct {
 	bolt   *Bolt
 }
 
-// AfterTick moves the world on: the dead whose time has come return, everyone moves, and then the
-// blows are settled whose hold has passed, the bolts fly and the blows fall that are due. Nobody dies before all of them have, so two actors can kill each
-// other.
+// AfterTick moves the world on: the dead whose time has come return, everyone moves, and then the blows are
+// settled whose hold has passed, the bolts fly and the blows fall that are due. Nobody dies before all of them
+// have, so two actors can kill each other.
 func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 	now := r.room.Clock().Now()
 	step := now.Sub(r.lastTick).Seconds()
@@ -173,6 +173,7 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 		a.advanceAct()
 		if a.brain == nil {
 			a.noteFree()
+			a.forgetDefences()
 			if a.doing == "" {
 				r.applyItemAction(a)
 			}
@@ -190,7 +191,7 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 	}
 
 	var result engine.TickResult
-	result.Events = slices.Concat(r.settleHeld(), r.settle(blows, step), r.bury())
+	result.Events = slices.Concat(r.settleHeld(), r.fall(blows, step), r.bury())
 	for _, a := range r.actors {
 		if a.publish() {
 			result.Updated = append(result.Updated, a)
@@ -208,10 +209,10 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 	return result
 }
 
-// settle lets the bolts fly for step seconds and the blows fall, one after the other, in the order in which
+// fall lets the bolts fly for step seconds and the blows fall, one after the other, in the order in which
 // their attackers came to the room: so a guard meets the second with what the first has left. The bolts of one
 // attacker come in the order in which it shot them, and before its blow. Those of heroes that have left are first.
-func (r *rules) settle(blows []blow, step float64) []*game_objects.GameEvent {
+func (r *rules) fall(blows []blow, step float64) []*game_objects.GameEvent {
 	due := make([]blow, 0, len(r.bolts)+len(blows))
 	for _, b := range r.bolts {
 		due = append(due, blow{by: b.shooter, bolt: b})

@@ -171,7 +171,7 @@ func TestSeen_Jitter(t *testing.T) {
 		}
 		took := send(1200*ms-before, delay(), action)
 		if i%4 == 0 {
-			// Only a tap: the button can come up in the same moment in which the press arrives
+			// Only a tap: the button comes up soon after, often before the blow is settled
 			send(1200*ms-before+time.Duration(random.Intn(40))*ms, 200*ms, guardUp)
 		}
 		inWait := func(from, to time.Duration) []lateInput {
@@ -499,6 +499,54 @@ func TestSeen_NotBeforeFree(t *testing.T) {
 	}
 }
 
+// Inputs that arrive together, with no tick between them, each count: the later one does not take away the
+// defence before it.
+func TestSeen_ArriveTogether(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		inputs []types.Action
+		want   []string
+	}{
+		"a tap of the guard":       {[]types.Action{guardDown, guardUp}, []string{DefenceParry}},
+		"a roll and then a strike": {[]types.Action{dodgeAway, strikeKey}, nil},
+	} {
+		room, hero, _, enemy := staged(t, "E")
+		room.noteDelayOf(hero, 150*ms)
+		fellAt := room.clock.Now()
+		room.fall(enemy, hero)
+		room.run(100 * ms)
+		for _, action := range tt.inputs {
+			room.actSeen(hero, action, float64(fellAt.Add(-20*ms).UnixMilli()))
+		}
+		events := room.run(tick)
+		if tt.want == nil {
+			actIs(t, name, hero, ActRoll)
+		}
+		events = append(events, room.run(180*ms)...)
+		if hows := met(events, enemy, hero); !slices.Equal(hows, tt.want) || hero.health != 100 {
+			t.Errorf("%s: met by %v with %d health left, want %v and 100", name, hows, hero.health, tt.want)
+		}
+	}
+}
+
+// A guard that a client sends again counts from its arrival, whatever its seen time.
+func TestSeen_RepeatedGuard(t *testing.T) {
+	t.Parallel()
+	room, hero, _, enemy := staged(t, "E")
+	room.noteDelayOf(hero, 150*ms)
+	fellAt := room.clock.Now()
+	room.fall(enemy, hero)
+	room.run(100 * ms)
+	repeated := guardDown
+	repeated.IsRepeat = true
+	room.actSeen(hero, repeated, float64(fellAt.Add(-20*ms).UnixMilli()))
+	events := room.run(200 * ms)
+	if hows := met(events, enemy, hero); len(hows) != 0 || hero.health != 80 {
+		t.Errorf("met by %v with %d health left, want no defence and 80", hows, hero.health)
+	}
+	actIs(t, "after it", hero, ActGuard)
+}
+
 // The 500 ms between two presses that can parry are measured in seen times.
 func TestSeen_NoMashing(t *testing.T) {
 	t.Parallel()
@@ -612,6 +660,41 @@ func TestHold_Bolt(t *testing.T) {
 		if isHurt := behind.health < 100; isHurt != tt.fliesOn {
 			t.Errorf("%s: the hero behind has %d health", tt.name, behind.health)
 		}
+	}
+}
+
+// A bolt that was held flies no further than one that touched nobody.
+func TestHold_BoltRange(t *testing.T) {
+	t.Parallel()
+	falls := time.Duration(blowTick(t, "A")+1) * tick
+	endsAt := func(isInWay bool) float64 {
+		room, hero, behind, archer := facing(t, "A")
+		hero.kind.Roll.SpeedPxPerSec = 0
+		room.put(behind, 400, 700)
+		room.noteDelayOf(hero, 150*ms)
+		press := lateInput{room.clock.Now().Add(falls - 50*ms), 150 * ms, dodgeAway}
+		var bolt *Bolt
+		for elapsed := time.Duration(0); elapsed < 3*time.Second; elapsed += tick {
+			var inputs []lateInput
+			if arrives := press.seen.Add(press.delay); arrives.After(room.clock.Now()) && !arrives.After(room.clock.Now().Add(tick)) {
+				inputs = append(inputs, press)
+			}
+			room.runLate(tick, hero, inputs...)
+			if bolts := room.bolts(); bolt == nil && len(bolts) > 0 {
+				bolt = bolts[0]
+				archer.doing, archer.doingUntil = SwingRecovery, room.clock.Now().Add(time.Hour)
+				if !isInWay {
+					room.put(hero, 400, 600)
+				}
+			}
+		}
+		if bolt == nil || len(room.bolts()) != 0 || hero.health != 100 {
+			t.Fatalf("in the way = %v: the bolt has not flown past the hero to its end", isInWay)
+		}
+		return bolt.x
+	}
+	if past, free := endsAt(true), endsAt(false); math.Abs(past-free) > 0.01 {
+		t.Errorf("a bolt that was held ends at x = %v, and one that touched nobody at %v", past, free)
 	}
 }
 

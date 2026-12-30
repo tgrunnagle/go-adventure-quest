@@ -164,7 +164,7 @@ Each attack reaches each hero at most once, as it first touches it:
 `touch()` settles a blow on an enemy at once. A blow on a hero waits for the [hold](#the-hold) of that hero.
 
 **Several blows in one tick** fall in the order in which their attackers came to the room, bolts among them
-(`settle()`). So a guard meets the second one with what the first has left. Nobody dies before all of the tick have
+(`fall()`). So a guard meets the second one with what the first has left. Nobody dies before all of the tick have
 settled.
 
 ## Seen time
@@ -186,8 +186,8 @@ stagger, nor without stamina. The time of a parry does not wait for that. A roll
 so that a press counts whose release comes right behind it.
 
 An input without `seenMs` counts from its arrival, and says nothing about the hold. So do all inputs in a training
-room, which every stepped room is, and all those for an enemy: `ParseAction()` drops the field there, and training
-runs as if it did not exist.
+room, which every stepped room is: `ParseAction()` drops the field there, and training runs as if it did not exist.
+For an enemy `Actor.seenTime()` ignores it.
 
 ## The hold
 
