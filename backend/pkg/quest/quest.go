@@ -22,8 +22,10 @@ const Name = "quest"
 
 // The maps of the game.
 const (
-	// MapVale is a world larger than the screen, to explore
+	// MapVale is where a world begins. It is larger than the screen, and has the passage to the Moor
 	MapVale game_maps.MapType = "vale"
+	// MapMoor is the zone west of the Vale
+	MapMoor game_maps.MapType = "moor"
 	// MapArena is one screen with a skeleton, an archer and a brute, all of which see the start
 	MapArena game_maps.MapType = "arena"
 	// MapRuins is one screen with a skeleton, two marauders and a hunter between long walls. None sees the start

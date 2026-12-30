@@ -1,0 +1,14 @@
+{
+  "map_name": "The Moor",
+  "order": 4,
+  "theme": "vale",
+  "layout_file": "moor_layout.txt",
+  "origin_index": {"x": 0, "y": 0},
+  "spawn_indices": [{"x": 113, "y": 45}],
+  "view_size": {"x": 120, "y": 90},
+  "screen_size": {"x": 40, "y": 30},
+  "id_prefix": "moor",
+  "passages": [
+    {"id": "vale", "cell": {"x": 116, "y": 45}, "to": {"map": "vale", "passage": "moor"}, "arrival": {"x": 113, "y": 45}}
+  ]
+}

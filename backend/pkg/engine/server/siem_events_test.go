@@ -175,7 +175,8 @@ func (c *playerClient) exit() {
 	}
 }
 
-var freePlayRequest = CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "vale"}
+// freePlayRequest makes a world of one room, on a map where no enemy sees the start.
+var freePlayRequest = CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "ruins"}
 
 func TestSIEMEvents_RoomAndPlayers(t *testing.T) {
 	t.Parallel()
@@ -184,7 +185,7 @@ func TestSIEMEvents_RoomAndPlayers(t *testing.T) {
 		name, mode string
 		req        CreateGameHTTPRequest
 	}{
-		{"free play", "free_play", CreateGameHTTPRequest{MapType: "vale"}},
+		{"free play", "free_play", CreateGameHTTPRequest{MapType: "ruins"}},
 		{"training", "training", CreateGameHTTPRequest{MapType: "vale", TrainingMode: true, TickMultiplier: 20}},
 		{"stepped training", "training", CreateGameHTTPRequest{MapType: "vale", TrainingMode: true, Stepped: true}},
 	}
@@ -272,7 +273,7 @@ func TestSIEMEvents_RoomAndPlayers(t *testing.T) {
 		t.Parallel()
 		st := newSIEMTest(t)
 		_, inactive := st.create(freePlayRequest)
-		_, empty := st.create(CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "vale"})
+		_, empty := st.create(CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "ruins"})
 		st.create(freePlayRequest) // Stays
 		for _, hero := range objectsOfType(empty, quest.ObjectTypeHero) {
 			empty.RemovePlayer(hero.GetID())
@@ -502,7 +503,7 @@ func TestSIEMEvents_NoSecretsOrNames(t *testing.T) {
 	t.Parallel()
 	st := newSIEMTest(t)
 
-	req := CreateGameHTTPRequest{PlayerName: "SECRET-creator", RoomName: "SECRET-room", MapType: "vale"}
+	req := CreateGameHTTPRequest{PlayerName: "SECRET-creator", RoomName: "SECRET-room", MapType: "ruins"}
 	created, room := st.createKeepingEvents(req)
 	joined := joinRoom(t, st.server, created, "SECRET-joiner", false)
 	client := st.connect(room, joined.PlayerID, joined.PlayerToken)

@@ -268,8 +268,11 @@ func TestStore_ReplacedServer_Idle(t *testing.T) {
 	}
 }
 
-// arenaItems is how many items the arena has.
-const arenaItems = 2
+// arenaItems is how many items the arena has, and worldItems how many the Vale and the Moor have together.
+const (
+	arenaItems = 2
+	worldItems = 6
+)
 
 // itemPlace is who holds an item, by name, or where it lies.
 type itemPlace struct {
@@ -287,7 +290,7 @@ type seen[T any] struct {
 	what T
 }
 
-// journal is what happened in a world, as a spectator saw it.
+// journal is what happened in a world, as a spectator in each zone saw it.
 type journal struct {
 	lock sync.Mutex
 	// names has the names of players by their IDs
@@ -442,7 +445,21 @@ func (w *worldClient) play(name string, j *journal, random *rand.Rand) {
 	}
 }
 
-// playOn plays until the player leaves, or the server is gone, and returns whether it left.
+// theWay is the target of a player that goes to the passage of its zone.
+const theWay = "the way"
+
+// passage returns the state of the passage that a player sees, or nil.
+func (p *worldPlayer) passage() map[string]any {
+	for _, state := range p.states {
+		if state["objectType"] == quest.ObjectTypePassage {
+			return state
+		}
+	}
+	return nil
+}
+
+// playOn plays until the player leaves, or the server is gone, and returns whether it left. It carries items to and
+// fro between the two zones.
 func (p *worldPlayer) playOn(j *journal, random *rand.Rand) bool {
 	defer p.close()
 	messages := make(chan types.Message, 1000)
@@ -471,15 +488,19 @@ func (p *worldPlayer) playOn(j *journal, random *rand.Rand) bool {
 			if !isOpen {
 				return false
 			}
+			before := p.zone
 			if err := p.takeIn(message); err != nil {
 				p.t.Error(err)
 				return false
 			}
+			if before != "" && p.zone != before {
+				j.count("passage")
+			}
 			continue
 		case <-act.C:
 		}
-		hero, items := p.states[p.id], p.items()
-		if hero == nil || len(items) == 0 {
+		hero, items, passage := p.states[p.id], p.items(), p.passage()
+		if hero == nil || passage == nil {
 			continue
 		}
 		isDead := hero[constants.StateDead] == true
@@ -500,13 +521,19 @@ func (p *worldPlayer) playOn(j *journal, random *rand.Rand) bool {
 			return false
 		}
 		if p.states[target] == nil || random.Intn(30) == 0 {
-			target = slices.Sorted(maps.Keys(items))[random.Intn(len(items))]
+			targets := append(slices.Sorted(maps.Keys(items)), theWay)
+			target = targets[random.Intn(len(targets))]
 		}
 		if seeksDeath {
 			target = p.nearestEnemy(hero, target)
 		}
-		dx := p.states[target][constants.StateX].(float64) - hero[constants.StateX].(float64)
-		dy := p.states[target][constants.StateY].(float64) - hero[constants.StateY].(float64)
+		// It goes to what it can pick up, and through the passage with what it has
+		to := p.states[target]
+		if to == nil || to[quest.StateOwner] == p.id {
+			to = passage
+		}
+		dx := to[constants.StateX].(float64) - hero[constants.StateX].(float64)
+		dy := to[constants.StateY].(float64) - hero[constants.StateY].(float64)
 		for key, isDown := range map[string]bool{"A": dx < -5, "D": dx > 5, "W": dy < -5, "S": dy > 5} {
 			p.send("Key", types.KeyStatusRequest{Key: key, IsDown: isDown})
 		}
@@ -528,16 +555,18 @@ func (p *worldPlayer) playOn(j *journal, random *rand.Rand) bool {
 	}
 }
 
-// playUntilKilled lets everybody play for a random time while a spectator writes the journal, and then ends the
+// playUntilKilled lets everybody play for a random time while the spectators write the journal, and then ends the
 // server, with a kill or with SIGTERM. It returns when that was, and the time from which on a change may be lost.
-func (w *worldClient) playUntilKilled(process *serverProcess, watcher *worldPlayer, j *journal, random *rand.Rand, isKill bool) (ended, knownSince time.Time) {
+func (w *worldClient) playUntilKilled(process *serverProcess, watchers []*worldPlayer, j *journal, random *rand.Rand, isKill bool) (ended, knownSince time.Time) {
 	w.t.Helper()
 	var busy sync.WaitGroup
-	busy.Go(func() {
-		for watcher.read() == nil {
-			j.observe(watcher.states)
-		}
-	})
+	for _, watcher := range watchers {
+		busy.Go(func() {
+			for watcher.read() == nil {
+				j.observe(watcher.states)
+			}
+		})
+	}
 	for _, name := range killedNames {
 		own := rand.New(rand.NewSource(random.Int63())) //nolint:gosec // G404: as above
 		busy.Go(func() { w.play(name, j, own) })
@@ -563,24 +592,68 @@ func (w *worldClient) playUntilKilled(process *serverProcess, watcher *worldPlay
 		w.t.Errorf("after SIGTERM the server ended with %v", err)
 	}
 	busy.Wait()
-	watcher.close()
+	for _, watcher := range watchers {
+		watcher.close()
+	}
 	return ended, knownSince
 }
 
-// assertNothingLost lets everybody join the server that was started after the one that ended, and checks that each
-// item is there once, and that all is as it was at knownSince or later. It returns the players.
-func (w *worldClient) assertNothingLost(round int, j *journal, ended, knownSince time.Time) map[string]*worldPlayer {
+// watch lets a spectator join for each of the two zones. One comes to the first zone while nobody plays, and the other one
+// walks to the Moor as a hero.
+func (w *worldClient) watch() []*worldPlayer {
 	w.t.Helper()
+	vale, err := w.tryJoin("watcher", true)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	vale.waitUntil("the Vale is seen", func() bool { return vale.zone == string(quest.MapVale) && vale.passage() != nil })
+	moor := w.join("scout")
+	press := func(key string, isDown bool) { moor.send("Key", types.KeyStatusRequest{Key: key, IsDown: isDown}) }
+	press("S", true)
+	moor.waitUntil("the scout is beside the passage", func() bool {
+		return moor.states[moor.id][constants.StateY].(float64) >= moor.passage()[constants.StateY].(float64)
+	})
+	press("S", false)
+	press("A", true)
+	moor.waitUntil("the scout is in the Moor", func() bool { return moor.zone == string(quest.MapMoor) && moor.states[moor.id] != nil })
+	isSpectator := true
+	moor.send("SetSpectator", types.SetSpectatorRequest{IsSpectator: &isSpectator})
+	moor.waitUntil("the scout spectates", func() bool { return moor.states[moor.id] == nil && moor.passage() != nil })
+	return []*worldPlayer{vale, moor}
+}
+
+// assertNothingLost lets everybody join the server that was started after the one that ended, and checks that each
+// item is there once, and that all is as it was at knownSince or later. It returns the players and the spectators.
+func (w *worldClient) assertNothingLost(round int, j *journal, ended, knownSince time.Time) []*worldPlayer {
+	w.t.Helper()
+	watchers := w.watch()
 	players := make(map[string]*worldPlayer)
 	owners := make(map[string]string)
 	for _, name := range killedNames {
 		players[name] = w.join(name)
 		owners[players[name].id] = name
 	}
-	last := players[killedNames[len(killedNames)-1]]
-	last.waitUntil("all are there", func() bool {
-		return !slices.ContainsFunc(killedNames, func(name string) bool { return last.states[players[name].id] == nil })
-	})
+	// A player sees only what is near, and a spectator all of its zone
+	items := make(map[string]map[string]any)
+	heroes := make(map[string]map[string]any)
+	for _, watcher := range watchers {
+		watcher.waitUntil("all of the zone are there", func() bool {
+			return !slices.ContainsFunc(killedNames, func(name string) bool {
+				return players[name].zone == watcher.zone && watcher.states[players[name].id] == nil
+			})
+		})
+		for id, state := range watcher.items() {
+			if items[id] != nil {
+				w.t.Errorf("round %d: %s is in both zones", round, id)
+			}
+			items[id] = state
+		}
+		for _, name := range killedNames {
+			if state := watcher.states[players[name].id]; state != nil {
+				heroes[name] = state
+			}
+		}
+	}
 	// An action may have been saved without the spectator having seen what it did, also if the player has sent
 	// another one since. It excuses only what it does itself
 	wasSent := func(name string, action types.Action) bool {
@@ -588,9 +661,8 @@ func (w *worldClient) assertNothingLost(round int, j *journal, ended, knownSince
 			return sent.what.Type == action.Type && sent.what.Target == action.Target && ended.Sub(sent.at) < 500*time.Millisecond
 		})
 	}
-	items := last.items()
-	if len(items) != arenaItems {
-		w.t.Fatalf("round %d: the world has the items %v, want %d", round, slices.Collect(maps.Keys(items)), arenaItems)
+	if len(items) != worldItems || len(heroes) != len(killedNames) {
+		w.t.Fatalf("round %d: the world has the items %v and the heroes %v, want %d and all", round, slices.Collect(maps.Keys(items)), heroes, worldItems)
 	}
 	for id, state := range items {
 		place := itemPlace{x: state[constants.StateX].(float64), y: state[constants.StateY].(float64)}
@@ -610,7 +682,7 @@ func (w *worldClient) assertNothingLost(round int, j *journal, ended, knownSince
 		}
 	}
 	for _, name := range killedNames {
-		equipped, _ := last.states[players[name].id][quest.StateEquipped].(string)
+		equipped, _ := heroes[name][quest.StateEquipped].(string)
 		could := possible(j.equipped[name], knownSince)
 		isKnown := len(could) == 0 || slices.Contains(could, equipped) || wasSent(name, types.Action{Type: "equip", Target: equipped})
 		if equipped == "" {
@@ -624,12 +696,12 @@ func (w *worldClient) assertNothingLost(round int, j *journal, ended, knownSince
 			w.t.Errorf("round %d: %s came back with %q in hand, want one of %q", round, name, equipped, could)
 		}
 	}
-	return players
+	return append(slices.Collect(maps.Values(players)), watchers...)
 }
 
-// AC1.2: a server that is killed at any moment loses at most its last second, and one that is asked to stop
-// nothing. The spectator sees a change after it was made, so its times are late, and never early. no e2e
-// because the deployment cannot stage it.
+// AC2.2: a server that is killed at any moment loses at most its last second, and one that is asked to stop
+// nothing, while players carry items to and fro between the zones. A spectator sees a change after it was made, so its
+// times are late, and never early. no e2e because the deployment cannot stage it.
 func TestWorld_KilledAtRandom(t *testing.T) {
 	t.Parallel()
 	const kills = 10
@@ -639,7 +711,7 @@ func TestWorld_KilledAtRandom(t *testing.T) {
 	database := storetest.NewDatabase(t)
 	process := startServerProcess(t, database)
 	w := &worldClient{t: t, addr: process.addr}
-	w.create("arena")
+	w.create("")
 	happened := make(map[string]int)
 
 	// The last end is the one by SIGTERM, which Windows does not have
@@ -652,22 +724,16 @@ func TestWorld_KilledAtRandom(t *testing.T) {
 			names: make(map[string]string), items: make(map[string][]seen[itemPlace]), equipped: make(map[string][]seen[string]),
 			sent: make(map[string][]seen[types.Action]), happened: happened,
 		}
-		watcher, err := w.tryJoin("watcher", true)
-		if err != nil {
-			t.Fatal(err)
-		}
-		watcher.waitUntil("the items are seen", func() bool { return len(watcher.items()) > 0 || round > 0 })
-		ended, knownSince := w.playUntilKilled(process, watcher, j, random, isKill)
+		ended, knownSince := w.playUntilKilled(process, w.watch(), j, random, isKill)
 
 		process = startServerProcess(t, database)
 		w.addr = process.addr
-		players := w.assertNothingLost(round, j, ended, knownSince)
-		for _, p := range players {
+		for _, p := range w.assertNothingLost(round, j, ended, knownSince) {
 			p.exit()
 		}
 	}
 	t.Logf("the players did %v", happened)
-	for _, what := range []string{"pickup", "drop", "equip", "leave", "die"} {
+	for _, what := range []string{"pickup", "drop", "equip", "leave", "die", "passage"} {
 		if happened[what] == 0 {
 			t.Errorf("no %s in the whole run, which shows too little", what)
 		}
@@ -729,6 +795,8 @@ type worldPlayer struct {
 	t        *testing.T
 	name, id string
 	ws       *websocket.Conn
+	// zone is the map that the player is on, once the server has said
+	zone string
 	// states are those of the objects that the player knows of, by their IDs
 	states map[string]map[string]any
 }
@@ -782,6 +850,17 @@ func (p *worldPlayer) read() error {
 }
 
 func (p *worldPlayer) takeIn(message types.Message) error {
+	if message.Type == "RejoinGameResponse" {
+		var response types.RejoinGameResponse
+		if err := json.Unmarshal(message.Payload, &response); err != nil {
+			return err
+		}
+		if !response.Success {
+			return fmt.Errorf("%s cannot connect: %s", p.name, response.Error)
+		}
+		p.zone = response.Zone
+		clear(p.states)
+	}
 	if message.Type != "GameState" {
 		return nil
 	}

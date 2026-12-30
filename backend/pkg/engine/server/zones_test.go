@@ -4,14 +4,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"log"
 	"math"
 	"math/rand"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -22,6 +26,8 @@ import (
 	"go-ws-server/pkg/engine/types"
 	"go-ws-server/pkg/quest"
 	"go-ws-server/pkg/store/storetest"
+
+	"github.com/gorilla/websocket"
 )
 
 // zoneFiles are three maps of 30x10 cells. In the yard, where worlds begin, a longsword and a bow lie within reach of
@@ -135,8 +141,17 @@ func roomsOf(t *testing.T, w *world, playerID string) []game_maps.MapType {
 func TestZones_ThereAndBack(t *testing.T) {
 	t.Parallel()
 	st := startZones(t)
-	created, yard := st.create(zonesRequest)
+	created, yard := st.createKeepingEvents(zonesRequest)
 	field := zone(t, yard, "field")
+	made := make(map[any]any)
+	for _, event := range st.takeEvents(t) {
+		if event.name == "adventure_quest.room.created" {
+			made[event.attributes["room.id"]] = event.attributes["room.map"]
+		}
+	}
+	if want := map[any]any{yard.ID: "yard", field.ID: "field", zone(t, yard, "den").ID: "den"}; !reflect.DeepEqual(made, want) {
+		t.Errorf("the rooms %v were reported, want %v", made, want)
+	}
 	if yard.Map().GetType() != "yard" || len(yard.world.zones) != 3 {
 		t.Fatalf("the world begins on %s with %d zones", yard.Map().GetType(), len(yard.world.zones))
 	}
@@ -790,31 +805,36 @@ func TestWorld_ZonesSleepAndWake(t *testing.T) {
 	first := startWorldServer(t, zonesGame(), database)
 	created, yard := first.create(zonesRequest)
 	field := zone(t, yard, "field")
+	const yardFire, sword, bow, fieldBow = "checkpoint-14-2", "item-4-4", "item-4-6", "item-field-20-7"
 	ann := first.connect(yard, created.PlayerID, created.PlayerToken)
-	// The longsword goes to the field and stays there on the ground, the field's bow goes to the yard, and the yard's
-	// stays with ann, who has touched the fire of the field
-	ann.action(types.Action{Type: "pickup"})
-	roomState(t, yard, "item-4-4", quest.StateOwner, created.PlayerID)
-	ann.action(types.Action{Type: "pickup"})
-	roomState(t, yard, "item-4-6", quest.StateOwner, created.PlayerID)
+	// Ann drops the bow of the yard in the field, brings that of the field to the yard, and touches the fire of the yard
+	// with the longsword in hand
+	for _, id := range []string{sword, bow} {
+		ann.action(types.Action{Type: "pickup"})
+		roomState(t, yard, id, quest.StateOwner, created.PlayerID)
+	}
 	ann.goThrough("D", created.PlayerID, field)
-	ann.walk(field, created.PlayerID, 410, 130)
-	roomState(t, field, created.PlayerID, quest.StateCheckpoint, fieldFire)
+	ann.walk(field, created.PlayerID, 300, 110)
+	ann.action(types.Action{Type: "drop", Target: bow})
+	roomState(t, field, bow, quest.StateOwner, "")
+	ann.walk(field, created.PlayerID, 410, 145)
 	ann.action(types.Action{Type: "pickup"})
-	roomState(t, field, "item-field-20-7", quest.StateOwner, created.PlayerID)
-	ann.action(types.Action{Type: "drop", Target: "item-4-4"})
-	roomState(t, field, "item-4-4", quest.StateOwner, "")
+	roomState(t, field, fieldBow, quest.StateOwner, created.PlayerID)
 	ann.walk(field, created.PlayerID, 200, 110)
 	ann.goThrough("A", created.PlayerID, yard)
-	ann.action(types.Action{Type: "drop", Target: "item-field-20-7"})
-	roomState(t, yard, "item-field-20-7", quest.StateOwner, "")
-	ann.action(types.Action{Type: "equip", Target: "item-4-6"})
-	roomState(t, yard, created.PlayerID, quest.StateEquipped, "item-4-6")
+	ann.action(types.Action{Type: "drop", Target: fieldBow})
+	roomState(t, yard, fieldBow, quest.StateOwner, "")
+	ann.walk(yard, created.PlayerID, 470, 50)
+	ann.walk(yard, created.PlayerID, 300, 50)
+	ann.action(types.Action{Type: "equip", Target: sword})
+	roomState(t, yard, created.PlayerID, quest.StateEquipped, sword)
+	roomState(t, yard, created.PlayerID, quest.StateCheckpoint, yardFire)
 	lies := func(room *GameRoom, id string) [2]float64 {
 		return [2]float64{storedFloat(t, room, id, constants.StateX), storedFloat(t, room, id, constants.StateY)}
 	}
-	sword, bow := lies(field, "item-4-4"), lies(yard, "item-field-20-7")
-	// Nobody is in the yard at the end, and the world wakes with the zone of the checkpoint
+	bowAt, fieldBowAt := lies(field, bow), lies(yard, fieldBow)
+
+	// The zones close together, when nobody is in any
 	joined := joinRoom(t, first.server, created, "Ben", false)
 	ann.exit()
 	first.server.removeInactiveRooms()
@@ -829,25 +849,141 @@ func TestWorld_ZonesSleepAndWake(t *testing.T) {
 
 	second := startWorldServer(t, zonesGame(), database)
 	back, woken := second.wakes(created, "ann")
-	if len(second.server.roomManager.GetGameRoomIDs()) != 3 {
-		t.Errorf("%d rooms wake, want 3", len(second.server.roomManager.GetGameRoomIDs()))
+	if rooms := second.server.roomManager.GetGameRoomIDs(); len(rooms) != 3 || woken.Map().GetType() != "yard" || back.MapType != "yard" {
+		t.Errorf("ann wakes %d rooms and is in the %s, and the answer has the map %q, want 3 and the yard", len(rooms), woken.Map().GetType(), back.MapType)
 	}
-	if woken.Map().GetType() != "field" || back.MapType != "yard" {
-		t.Errorf("ann wakes the world in the %s, and the answer has the map %q, want the field and the yard", woken.Map().GetType(), back.MapType)
+	roomState(t, woken, back.PlayerID, quest.StateCheckpoint, yardFire)
+	roomState(t, woken, back.PlayerID, quest.StateEquipped, sword)
+	if x := storedFloat(t, woken, back.PlayerID, constants.StateX); x < 240 || x > 340 {
+		t.Errorf("ann comes back at x = %v, want at the fire at 290", x)
 	}
-	wokenYard := zone(t, woken, "yard")
-	if got := lies(woken, "item-4-4"); got != sword {
-		t.Errorf("the longsword lies at %v in the field, want %v", got, sword)
+	wokenField := zone(t, woken, "field")
+	if yardItems, fieldItems := roomItems(t, woken), roomItems(t, wokenField); len(yardItems) != 2 || len(fieldItems) != 1 || yardItems[sword][quest.StateOwner] != back.PlayerID {
+		t.Errorf("the yard has the items %v and the field %v", yardItems, fieldItems)
 	}
-	if got := lies(wokenYard, "item-field-20-7"); got != bow {
-		t.Errorf("the field's bow lies at %v in the yard, want %v", got, bow)
+	if got := lies(wokenField, bow); got != bowAt {
+		t.Errorf("the bow lies at %v in the field, want %v", got, bowAt)
 	}
-	fieldItems, yardItems := roomItems(t, woken), roomItems(t, wokenYard)
-	if len(fieldItems) != 2 || fieldItems["item-4-6"][quest.StateOwner] != back.PlayerID || len(yardItems) != 1 {
-		t.Errorf("the field has the items %v and the yard %v", fieldItems, yardItems)
+	if got := lies(woken, fieldBow); got != fieldBowAt {
+		t.Errorf("the bow of the field lies at %v in the yard, want %v", got, fieldBowAt)
 	}
-	roomState(t, woken, back.PlayerID, quest.StateEquipped, "item-4-6")
-	roomState(t, woken, back.PlayerID, quest.StateCheckpoint, fieldFire)
+}
+
+// AC2.3: a world that the version before zones wrote opens with its items, weapons and checkpoints, and its heroes can go
+// to the Moor. testdata/world_format_1.json is such a document. no e2e because it needs an older world.
+func TestWorld_OpensFormat1(t *testing.T) {
+	t.Parallel()
+	document, err := os.ReadFile("testdata/world_format_1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	database := storetest.NewDatabase(t)
+	// The first server makes the tables, and the second one finds the world at its start
+	startWorldServer(t, quest.Quest{}, database)
+	storetest.Exec(t, database, fmt.Sprintf(`INSERT INTO worlds (code, revision, document) VALUES ('OLDER', 7, '%s')`, document))
+	wt := startWorldServer(t, quest.Quest{}, database)
+	saved := CreateGameHTTPResponse{RoomCode: "OLDER", RoomPassword: "FP3UU30N"}
+
+	joined, vale := wt.wakes(saved, "ann")
+	moor := zone(t, vale, quest.MapMoor)
+	if name := vale.RoomName(); name != "An older world" || !vale.world.scriptedEnemies || vale.Map().GetType() != quest.MapVale {
+		t.Errorf("the world is %q on %s, with scripted enemies: %v", name, vale.Map().GetType(), vale.world.scriptedEnemies)
+	}
+	roomState(t, vale, joined.PlayerID, quest.StateCheckpoint, "checkpoint-8-8")
+	roomState(t, vale, joined.PlayerID, quest.StateEquipped, "item-16-13")
+	items := roomItems(t, vale)
+	if len(items) != 4 || items["item-16-13"][quest.StateOwner] != joined.PlayerID {
+		t.Errorf("the Vale has the items %v, want its four with a longsword of ann", items)
+	}
+	if bow := items["item-11-13"]; bow[quest.StateOwner] != "" || math.Abs(bow[constants.StateX].(float64)-127.75) > 0.01 || math.Abs(bow[constants.StateY].(float64)-219.37) > 0.01 {
+		t.Errorf("the bow is %v, want it on the ground where it was dropped", bow)
+	}
+	if items := roomItems(t, moor); len(items) != 2 {
+		t.Errorf("the Moor has the items %v, want those of its map", items)
+	}
+
+	ann := wt.connect(vale, joined.PlayerID, joined.PlayerToken)
+	ann.key("S", true)
+	waitUntil(t, "ann is beside the passage", func() bool { return storedFloat(t, vale, joined.PlayerID, constants.StateY) > 262 })
+	ann.key("S", false)
+	ann.goThrough("A", joined.PlayerID, moor)
+	roomState(t, moor, joined.PlayerID, quest.StateEquipped, "item-16-13")
+	ann.exit()
+	wt.server.removeInactiveRooms()
+	var after worldDocument
+	if err := json.Unmarshal([]byte(strings.SplitN(wt.document("OLDER"), " ", 2)[1]), &after); err != nil {
+		t.Fatal(err)
+	}
+	if after.Version != 2 || len(after.Zones) != 2 || len(after.Heroes) != 1 {
+		t.Errorf("the world is saved as %+v, want format 2 with both zones and ann", after)
+	}
+}
+
+// AC2.7: 50 worlds of the Vale and the Moor, each with one player that is connected, keep their pace: a tick every
+// DefaultTickInterval in each of the 100 rooms.
+func BenchmarkWorlds(b *testing.B) {
+	log.SetOutput(io.Discard)
+	defer log.SetOutput(os.Stderr)
+	game := worldGame{maps: quest.Quest{}.Maps(), ticks: new(sync.Map)}
+	s := NewServer(game)
+	httpServer := httptest.NewServer(http.HandlerFunc(s.HandleWebSocket))
+	defer httpServer.Close()
+	var rooms []*GameRoom
+	for range MaxRooms {
+		recorder := httptest.NewRecorder()
+		s.HandleCreateGame(recorder, httptest.NewRequest(http.MethodPost, "/api/createGame", strings.NewReader(`{"playerName": "ann", "roomName": "world", "scriptedEnemies": true}`)))
+		var created CreateGameHTTPResponse
+		if err := json.Unmarshal(recorder.Body.Bytes(), &created); err != nil {
+			b.Fatal(err)
+		}
+		room, exists := s.GetRoom(created.RoomID)
+		if !exists {
+			b.Fatal("the room is gone")
+		}
+		defer room.world.close(nil)
+		rooms = append(rooms, room.world.zones...)
+		ws, resp, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(httpServer.URL, "http"), nil)
+		if err != nil {
+			b.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		defer func() { _ = ws.Close() }()
+		payload, _ := json.Marshal(types.RejoinGameRequest{RoomID: created.RoomID, PlayerID: created.PlayerID, PlayerToken: created.PlayerToken})
+		if err := ws.WriteJSON(types.Message{Type: "RejoinGame", Payload: payload}); err != nil {
+			b.Fatal(err)
+		}
+		go func() {
+			for {
+				if _, _, err := ws.ReadMessage(); err != nil {
+					return
+				}
+			}
+		}()
+	}
+	ticks := func() map[string]int64 {
+		all := make(map[string]int64)
+		for _, room := range rooms {
+			count, _ := game.ticks.Load(room.ID)
+			all[room.ID] = count.(*atomic.Int64).Load()
+		}
+		return all
+	}
+	time.Sleep(time.Second)
+	before, began := ticks(), time.Now()
+	for b.Loop() {
+		time.Sleep(time.Second)
+	}
+	seconds := time.Since(began).Seconds()
+	after := ticks()
+	slowest, all := math.Inf(1), 0.0
+	for id, count := range after {
+		rate := float64(count-before[id]) / seconds
+		slowest, all = min(slowest, rate), all+rate
+	}
+	b.ReportMetric(float64(len(rooms)), "rooms")
+	b.ReportMetric(1/DefaultTickInterval.Seconds(), "ticks/s-wanted")
+	b.ReportMetric(all/float64(len(rooms)), "ticks/s-mean")
+	b.ReportMetric(slowest, "ticks/s-slowest")
 }
 
 // AC2.5: eight heroes go to and fro at once, while the cleanup runs and the database is gone for a while. In the end each

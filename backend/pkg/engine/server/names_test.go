@@ -172,11 +172,14 @@ func TestJoin_TakesPlace_OfGameMaster(t *testing.T) {
 	}
 }
 
+// campRequest makes a world whose start has the two items that holdItems picks up.
+var campRequest = CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "vale"}
+
 // A spectator takes a place too: the hero before it is gone, and its items wait for the username to play.
 func TestJoin_TakesPlace_AsSpectator(t *testing.T) {
 	t.Parallel()
 	st := newSIEMTest(t)
-	created, room := st.create(freePlayRequest)
+	created, room := st.create(campRequest)
 	room.StopTickLoop() // The test runs the ticks
 	client := st.connect(room, created.PlayerID, created.PlayerToken)
 	items := holdItems(t, room, created.PlayerID)
@@ -345,7 +348,7 @@ func TestJoin_SameNameAtOnce(t *testing.T) {
 			t.Run("", func(t *testing.T) {
 				t.Parallel()
 				st := newSIEMTest(t)
-				created, room := st.create(freePlayRequest)
+				created, room := st.create(campRequest)
 				room.StopTickLoop() // The test runs the ticks
 				st.connect(room, created.PlayerID, created.PlayerToken)
 				items := holdItems(t, room, created.PlayerID)
