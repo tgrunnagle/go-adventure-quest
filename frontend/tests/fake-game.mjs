@@ -23,7 +23,7 @@ export const managerWithPlayer = () => {
 export const loadGame = async () => {
     const sent = [];
     globalThis.window = new EventTarget();
-    globalThis.document = Object.assign(new EventTarget(), { hasFocus: () => true });
+    globalThis.document = Object.assign(new EventTarget(), { hasFocus: () => true, querySelector: () => null });
     globalThis.requestAnimationFrame = () => 0;
     globalThis.cancelAnimationFrame = () => {};
     globalThis.WebSocket = class {

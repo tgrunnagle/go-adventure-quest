@@ -377,7 +377,7 @@ test('a hero in another zone: the page drops the zone before, sends the held key
     const hero = playerUpdate().objectStates;
     socket.receive('GameState', { seq: 900, fullUpdate: true, settings: { roomName: 'Room' }, objectStates: { ...hero, 'passage-moor': { id: 'passage-moor', objectType: 'passage', x: 50, y: 370, name: 'The Moor' } } });
     assert.deepEqual(held(), ['passage-moor', PLAYER_ID]);
-    game.setInventoryOpen(true);
+    game.toggleInventory();
     const { inventory, settings } = game;
     press('D');
     socket.sent.length = 0;
@@ -390,10 +390,10 @@ test('a hero in another zone: the page drops the zone before, sends the held key
 
     // The updates of the new room count from its first. Until the full one the windows of the page stay as they are
     socket.receive('GameState', { seq: 2, fullUpdate: false, objectStates: {} });
-    assert.deepEqual([game.inventory, game.inventoryOpen, game.settings], [inventory, true, settings]);
+    assert.deepEqual([game.inventory, game.openWindow, game.settings], [inventory, 'inventory', settings]);
     socket.receive('GameState', { seq: 3, fullUpdate: true, settings: { roomName: 'New' }, objectStates: hero });
     assert.deepEqual(held(), [PLAYER_ID]);
-    assert.deepEqual([game.inventoryOpen, game.settings], [true, { roomName: 'New' }]);
+    assert.deepEqual([game.openWindow, game.settings], ['inventory', { roomName: 'New' }]);
 });
 
 test('the page of a hero that went into another zone finds its game by either room, and reconnects to the new one', async (t) => {

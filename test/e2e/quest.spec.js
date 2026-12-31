@@ -1,6 +1,6 @@
 import {
   createGame, expect, expectPlayerMoves, expectPlayers, expectShown, expectStrikes, heldObjects, heroOf, joinGame,
-  openCreateForm, shownTexts, test,
+  openCreateForm, openMenu, shownTexts, test,
 } from './game.js';
 import { allEnemies, enemyOf, strikeInReach, walkTo, walkToPlace } from './quest.js';
 
@@ -12,8 +12,11 @@ const GATE_X = 440;
 const FIRST_ENEMY = 'enemy-30-9';
 const ENEMIES = 15;
 
-// One screen with a skeleton, an archer and a brute, all of which see the start
+// A map of 800x600 with a skeleton, an archer and a brute, all of which see the start
 const ARENA_MAP = 'arena';
+
+// What a window of the shape 16:9 shows of a map
+const VIEW = { x: 800, y: 450 };
 
 const firstEnemy = (page) => enemyOf(page, FIRST_ENEMY);
 
@@ -57,7 +60,7 @@ test('two players in one world kill an enemy together, on a map larger than the 
       const { canvasSizeX, canvasSizeY, gameStateManager } = window.gameInstance;
       return { canvas: { x: canvasSizeX, y: canvasSizeY }, world: { x: gameStateManager.worldSizeX, y: gameStateManager.worldSizeY } };
     });
-    expect(canvas).toEqual({ x: 800, y: 600 });
+    expect(canvas).toEqual(VIEW);
     expect(world).toEqual(WORLD);
   }
   await expectShown([alice, bob], 'Kills: 0');
@@ -92,10 +95,11 @@ test('the camera follows the hero, which gets updates of what is near only', asy
   // The hero still walks for a moment after the key is up, so each look at a camera reads her place anew
   await expect.poll(async () => {
     const { y } = await heroOf(alice, 'Alice');
-    return Math.abs((await camera(alice)).y - (y - 300));
+    return Math.abs((await camera(alice)).y - (y - VIEW.y / 2));
   }).toBeLessThanOrEqual(2);
   const { x } = await heroOf(alice, 'Alice');
-  expect((await camera(alice)).x).toBe(Math.max(0, Math.round(x - 400)));
+  // To a device pixel
+  expect(Math.abs((await camera(alice)).x - Math.max(0, x - VIEW.x / 2))).toBeLessThanOrEqual(1);
   // The first enemy has left the area, and others have come into it
   await expect.poll(async () => (await heldObjects(alice, 'enemy')).map(({ id }) => id)).not.toContain(FIRST_ENEMY);
   expect((await heldObjects(alice, 'enemy')).some(({ id }) => !nearStart.includes(id))).toBe(true);
@@ -146,11 +150,10 @@ test('AC2.1: the arena has a skeleton, an archer and a brute', async ({ newPlaye
   await expect.poll(async () => (await heldObjects(alice, 'enemy')).map(({ kind, name }) => [kind, name]).sort())
     .toEqual([['archer', 'Archer'], ['brute', 'Brute'], ['skeleton', 'Skeleton']]);
   await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
-  // All of the map is on the canvas
   expect(await alice.evaluate(() => {
     const { canvasSizeX, canvasSizeY, gameStateManager: { worldSizeX, worldSizeY } } = window.gameInstance;
     return [canvasSizeX, canvasSizeY, worldSizeX, worldSizeY];
-  })).toEqual([800, 600, 800, 600]);
+  })).toEqual([VIEW.x, VIEW.y, 800, 600]);
 });
 
 test('AC3.2: a bolt and a charge hurt a hero who stands still, and another player sees the bolt fly', async ({ newPlayerPage }) => {
@@ -226,7 +229,7 @@ test('AC2.1: a player starts in the Vale, walks, strikes, and sees the reticle a
   const hero = await heroOf(alice, 'Alice');
   expect(hero.dir).toBeCloseTo(Math.atan2(target.y - hero.y, target.x - hero.x), 1);
 
-  await alice.getByText('Controls', { exact: true }).click();
+  await (await openMenu(alice)).getByText('Controls', { exact: true }).click();
   for (const text of ['W, A, S and D to walk', 'to strike where you point', 'Space to roll where you walk', 'to pick up a weapon, Q for your next weapon']) {
     await expect(alice.getByText(text)).toBeVisible();
   }
@@ -235,6 +238,7 @@ test('AC2.1: a player starts in the Vale, walks, strikes, and sees the reticle a
 test('the page shows the game master and no bots', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
   await createGame(alice, 'Alice');
+  await openMenu(alice);
   await expect(alice.getByText('Game master:')).toBeVisible();
   await expect(alice.getByRole('region', { name: 'Bots' })).toHaveCount(0);
 });

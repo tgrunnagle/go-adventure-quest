@@ -638,7 +638,7 @@ test('AC3.2: the keys for items do nothing in a text field, with a modifier, whe
         press(key, { repeat: true });
     }
     assert.deepEqual(actions(), []);
-    assert.equal(game.inventoryOpen, false);
+    assert.equal(game.openWindow, null);
     update(hero(PLAYER_ID, { dead: true }));
     ['e', 'q'].forEach(key => press(key));
     assert.deepEqual(actions(), []);
@@ -646,14 +646,14 @@ test('AC3.2: the keys for items do nothing in a text field, with a modifier, whe
     update(hero(PLAYER_ID));
     ['E', 'Q', 'I'].forEach(key => press(key));
     assert.deepEqual(actions(), [{ type: 'pickup' }, equip('a')]);
-    assert.equal(game.inventoryOpen, true);
+    assert.equal(game.openWindow, 'inventory');
 
     // Without a hero in the update the window closes
     game.handleMessage({ data: JSON.stringify({ type: 'GameState', payload: { seq: 99, fullUpdate: true, objectStates: byId(item('a')) } }) });
-    assert.deepEqual([game.inventory, game.inventoryOpen], [null, false]);
+    assert.deepEqual([game.inventory, game.openWindow], [null, null]);
     ['e', 'q', 'i'].forEach(key => press(key));
     assert.deepEqual(actions(), []);
-    assert.equal(game.inventoryOpen, false);
+    assert.equal(game.openWindow, null);
 });
 
 test('AC3.2: Y of a controller picks up and RB takes the next weapon, once for each press', async (t) => {

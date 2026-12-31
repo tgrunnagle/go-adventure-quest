@@ -1,4 +1,6 @@
 import React, { useRef, useEffect, useState } from 'react';
+import { click } from '../click';
+import GameMenu from './GameMenu';
 import InventoryWindow from './InventoryWindow';
 import { canSignIn, INSECURE_TEXT, signIn, useLogin } from '../login';
 
@@ -25,6 +27,11 @@ const GameWrapper = ({
   // What to show of the way back into the world, or null (see useWayBack.js)
   wayBack,
   onExitGame,
+  // What the top left corner always shows over the game, and what the menu has beside its buttons
+  title,
+  menu,
+  // What else lies over the game
+  children,
 }) => {
   const canvasRef = useRef(null);
   // The newest onGone, for the game, which is not told of a new one
@@ -38,7 +45,11 @@ const GameWrapper = ({
 
   // What the player's hero has, or null without one (see GameModule.js)
   const [inventory, setInventory] = useState(null);
-  const [inventoryOpen, setInventoryOpen] = useState(false);
+  // The window that is open: 'menu', 'inventory' or null
+  const [openWindow, setOpenWindow] = useState(null);
+
+  // The next page begins without a window, also after the browser's Back button, which leaves the game open
+  useEffect(() => () => window.gameInstance?.setOpenWindow(null), []);
 
   // Initialize the game
   useEffect(() => {
@@ -82,7 +93,7 @@ const GameWrapper = ({
           setSettings && setSettings(settings);
         },
         onInventoryChange: setInventory,
-        onInventoryOpenChange: setInventoryOpen,
+        onOpenWindowChange: setOpenWindow,
         onMutedChange: (isMuted) => {
           setMuted(isMuted);
         },
@@ -135,72 +146,73 @@ const GameWrapper = ({
     }
   };
 
-  // A clicked button keeps the focus, and Space, a key of the game, would press it again
-  const handleToggleInventory = (event) => {
-    event.currentTarget.blur();
-    window.gameInstance?.toggleInventory();
-  };
+  const toggleMenu = () => window.gameInstance?.toggleMenu();
+  const toggleInventory = () => window.gameInstance?.toggleInventory();
 
   const { reason } = useLogin();
   // Why a click on "Sign in" did nothing, or could not. The text of the way back may be the reason already
   const signInError = canSignIn() ? reason : INSECURE_TEXT;
 
   return (
-    <div className="game-wrapper">
-      {wayBack && (
-        <div className={wayBack.isOver ? 'error-message way-back' : 'connection-status way-back'} role="status">
-          {wayBack.text}
-          {wayBack.needsLogin && signInError && signInError !== wayBack.text && ` (${signInError})`}
-          {wayBack.needsLogin && (
-            <button type="button" className="btn" disabled={!canSignIn()} onClick={() => signIn(window.location.pathname + window.location.search)}>Sign in</button>
-          )}
-          {wayBack.isOver && (
-            <button type="button" className="btn" onClick={handleExitGame}>Back to the lobby</button>
-          )}
-        </div>
-      )}
+    <>
+      <canvas ref={canvasRef} className="game-canvas" />
 
-      {error && !wayBack && (
-        <div className="error-message">
-          Error: {error}
-        </div>
-      )}
+      <div className="game-corner">
+        <div className="game-title">{title}</div>
+        <button type="button" className="btn" onClick={click(toggleMenu)}>Menu (Esc)</button>
+        {inventory && (
+          <button type="button" className="inventory-button" onClick={click(toggleInventory)}>Inventory (I)</button>
+        )}
+      </div>
 
-      {!connected && !wayBack && (
-        <div className="connection-status">
-          Connecting to server...
-        </div>
-      )}
+      {children}
 
-      <canvas
-        ref={canvasRef}
-        className="game-canvas"
-        style={{ '--canvas-aspect': canvasSizeX / canvasSizeY }}
-      />
+      <GameMenu
+        isOpen={openWindow === 'menu'}
+        muted={muted}
+        onToggleMuted={() => window.gameInstance?.toggleMuted()}
+        onExit={handleExitGame}
+        onClose={toggleMenu}
+      >
+        {menu}
+      </GameMenu>
 
-      {inventory && inventoryOpen && (
+      {inventory && openWindow === 'inventory' && (
         <InventoryWindow
           inventory={inventory}
           onEquip={(id) => window.gameInstance?.equip(id)}
           onDrop={(id) => window.gameInstance?.dropItem(id)}
-          onClose={() => window.gameInstance?.toggleInventory()}
+          onClose={toggleInventory}
         />
       )}
 
-      <div className="game-controls">
-        <button onClick={() => window.gameInstance?.toggleMuted()} className="mute-button">
-          {muted ? 'Unmute (M)' : 'Mute (M)'}
-        </button>
-        {inventory && (
-          <button onClick={handleToggleInventory} className="inventory-button">
-            Inventory (I)
-          </button>
+      <div className="game-messages">
+        {wayBack && (
+          <div className={wayBack.isOver ? 'error-message way-back' : 'connection-status way-back'} role="status">
+            {wayBack.text}
+            {wayBack.needsLogin && signInError && signInError !== wayBack.text && ` (${signInError})`}
+            {wayBack.needsLogin && (
+              <button type="button" className="btn" disabled={!canSignIn()} onClick={() => signIn(window.location.pathname + window.location.search)}>Sign in</button>
+            )}
+            {wayBack.isOver && (
+              <button type="button" className="btn" onClick={handleExitGame}>Back to the lobby</button>
+            )}
+          </div>
         )}
-        <button onClick={handleExitGame} className="exit-button">
-          Exit Game
-        </button>
+
+        {error && !wayBack && (
+          <div className="error-message">
+            Error: {error}
+          </div>
+        )}
+
+        {!connected && !wayBack && (
+          <div className="connection-status">
+            Connecting to server...
+          </div>
+        )}
       </div>
-    </div>
+    </>
   );
 };
 

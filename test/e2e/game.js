@@ -49,6 +49,39 @@ export async function startGame(page, playerName, mapType, { trainedEnemies = fa
   await expectInGame(page, playerName);
 }
 
+// The menu of the game page. Also a closed one, which stays on the page
+export const menuOf = (page) => page.getByRole('dialog', { name: 'Menu', exact: true, includeHidden: true });
+
+// Opens the menu, if it is not open. By a key on its button, as a click would move the mouse, and with it the aim
+export async function openMenu(page) {
+  if (!await menuOf(page).isVisible()) await page.getByRole('button', { name: 'Menu (Esc)' }).press('Enter');
+  await expect(menuOf(page)).toBeVisible();
+  return menuOf(page);
+}
+
+export async function closeMenu(page) {
+  if (await menuOf(page).isVisible()) await menuOf(page).getByRole('button', { name: 'Close', exact: true }).press('Enter');
+  await expect(menuOf(page)).toBeHidden();
+}
+
+// Opens the menu for as long as look(menu) runs, and returns what that does
+export async function inMenu(page, look) {
+  const result = await look(await openMenu(page));
+  await closeMenu(page);
+  return result;
+}
+
+export async function exitGame(page) {
+  await (await openMenu(page)).getByRole('button', { name: 'Exit Game' }).click();
+  await expect(page).toHaveURL('/');
+}
+
+// The code and the password that the menu shows
+export const roomOf = (page) => inMenu(page, async (menu) => ({
+  code: await menu.locator('p', { hasText: 'World Code:' }).locator('strong').innerText(),
+  password: await menu.locator('p', { hasText: 'Password:' }).locator('strong').innerText(),
+}));
+
 // The game page shows the name of the zone that the player is in
 export const expectZone = (page, name) => expect(page.getByText(`Zone: ${name}`)).toBeVisible();
 
@@ -56,10 +89,7 @@ export const expectZone = (page, name) => expect(page.getByText(`Zone: ${name}`)
 export async function createGame(page, playerName, mapType, options) {
   await openCreateForm(page);
   await startGame(page, playerName, mapType, options);
-  return {
-    code: await page.locator('p', { hasText: 'World Code:' }).locator('strong').innerText(),
-    password: await page.locator('p', { hasText: 'Password:' }).locator('strong').innerText(),
-  };
+  return roomOf(page);
 }
 
 export async function fillJoinForm(page, playerName, { code, password }) {
@@ -72,10 +102,10 @@ export async function fillJoinForm(page, playerName, { code, password }) {
 
 export const submitJoinForm = (page) => page.getByRole('button', { name: 'Join World', exact: true }).click();
 
-// The game page shows the player's name once the server has accepted its connection
+// The menu shows the player's name once the server has accepted its connection
 export async function expectInGame(page, playerName) {
   await expect(page).toHaveURL(/\/game\?/);
-  await expect(page.getByText(`Player Name: ${playerName}`)).toBeVisible();
+  await inMenu(page, menu => expect(menu.getByText(`Player Name: ${playerName}`)).toBeVisible());
 }
 
 // Opens a page for another player of the room
@@ -102,15 +132,16 @@ export async function startTwoPlayerGame(newPlayerPage) {
 export const roomSettings = (page) => page.getByRole('dialog', { name: 'World settings', includeHidden: true });
 
 export async function openRoomSettings(page) {
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await (await openMenu(page)).getByRole('button', { name: 'Settings', exact: true }).click();
   await expect(roomSettings(page)).toBeVisible();
 }
 
 // Presses a button of the window that closes it: OK, which saves the name, Cancel, which drops it, or
-// Close, the one button for a player that is not the game master
+// Close, the one button for a player that is not the game master. Closes the menu too
 export async function closeRoomSettings(page, button) {
   await roomSettings(page).getByRole('button', { name: button, exact: true }).click();
   await expect(roomSettings(page)).toHaveCount(0);
+  await closeMenu(page);
 }
 
 // The room's settings as the game client in this page holds them
@@ -176,7 +207,7 @@ export const shownTexts = (page) => page.evaluate(() => new Promise((resolve) =>
 export const expectShown = (pages, ...texts) => Promise.all(pages.map(page =>
   expect.poll(() => shownTexts(page), { intervals: [100] }).toEqual(expect.arrayContaining(texts))));
 
-// The "Bots" section of the game page, which only a game with bot players shows
+// The "Bots" section of the menu, which only a game with bot players shows
 export const botsSection = (page) => page.getByRole('region', { name: 'Bots' });
 export const addButton = (page) => page.getByRole('button', { name: 'Add bot' });
 export const difficultyChoice = (page) => page.getByRole('combobox', { name: 'Difficulty' });

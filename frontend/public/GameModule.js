@@ -15,7 +15,8 @@ const defaultOptions = () => {
     onSpectatorChange: null,
     onSettingsChange: null,
     onInventoryChange: null,
-    onInventoryOpenChange: null,
+    // Called with the window that is open, MENU or INVENTORY, or null without any
+    onOpenWindowChange: null,
     onMutedChange: null,
     onError: null,
     // Called with the reason when the server refuses the rejoin because it does not have the room or the player
@@ -47,6 +48,10 @@ const KEYBOARD = 'keyboard';
 const PAD = 'pad';
 const MOUSE = 'mouse';
 
+// The windows of the page that the game opens and closes, of which one is open at most
+const MENU = 'menu';
+const INVENTORY = 'inventory';
+
 // The server's name for the walking key of a keyboard event, or null if it is another key
 const walkKey = (e) => {
   const key = e.key.toUpperCase();
@@ -60,10 +65,6 @@ const isTextField = (target) => Boolean(target?.closest?.('input, textarea'));
 // key for a field, whose list a letter can search
 const isLetterPress = (e, letter) => e.key.toUpperCase() === letter && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey
   && !e.target?.closest?.('input, select, textarea');
-
-// Whether a click is in a window over the page, such as those of settings and items, whose buttons may
-// lie over the room: it is the window's, not an attack
-const isInDialog = (target) => Boolean(target?.closest?.('dialog'));
 
 // The button of the mouse that raises the guard
 const RIGHT_BUTTON = 2;
@@ -98,9 +99,10 @@ class Game {
     // The room's settings from the newest full update, or null without any, as in a training room
     this.settings = null;
     // What the player's hero has to fight with, as { weapons, canAct } (see weaponsOf in Inventory.js), or
-    // null without a hero. And whether its window is open
+    // null without a hero
     this.inventory = null;
-    this.inventoryOpen = false;
+    // MENU, INVENTORY or null
+    this.openWindow = null;
     // The weapon that the player last asked for, as { id, atMs }: the server equips it after an attack, a roll
     // or a stagger
     this.wantedWeapon = null;
@@ -161,6 +163,7 @@ class Game {
     this.handleContextMenu = this.handleContextMenu.bind(this);
     this.animate = this.animate.bind(this);
     this.unlockSounds = this.unlockSounds.bind(this);
+    this.handleEscape = this.handleEscape.bind(this);
 
     // Browsers allow sound from the first click or key on the page, in the lobby
     // too. Never removed: a browser can suspend the sound again.
@@ -184,6 +187,10 @@ class Game {
 
     // Update canvas reference
     this.canvas = canvasElement;
+    this.pageCanvas = canvasElement;
+    // The menu has Exit Game, so it opens as long as the page is there, also while that has no game and looks for its
+    // way back into the world. Never removed
+    window.addEventListener('keydown', this.handleEscape);
     this.ctx = this.canvas.getContext('2d');
 
     // Set up canvas
@@ -219,9 +226,9 @@ class Game {
       this.options.onInventoryChange = callbacks.onInventoryChange;
       this.options.onInventoryChange(this.inventory);
     }
-    if (callbacks.onInventoryOpenChange) {
-      this.options.onInventoryOpenChange = callbacks.onInventoryOpenChange;
-      this.options.onInventoryOpenChange(this.inventoryOpen);
+    if (callbacks.onOpenWindowChange) {
+      this.options.onOpenWindowChange = callbacks.onOpenWindowChange;
+      this.options.onOpenWindowChange(this.openWindow);
     }
     if (callbacks.onMutedChange) this.options.onMutedChange = callbacks.onMutedChange;
     if (callbacks.onError) this.options.onError = callbacks.onError;
@@ -309,8 +316,9 @@ class Game {
     cancelAnimationFrame(this.animationFrame);
     this.animationFrame = null;
 
-    // Options
-    this.options = defaultOptions();
+    // Options. The menu goes on without a game, and the page closes it once it is gone
+    const { onOpenWindowChange, onMutedChange } = this.options;
+    this.options = { ...defaultOptions(), onOpenWindowChange, onMutedChange };
 
     return this; // For chaining
   }
@@ -633,21 +641,28 @@ class Game {
   setInventory(inventory) {
     if (!inventory) {
       this.wantedWeapon = null;
-      this.setInventoryOpen(false);
+      if (this.openWindow === INVENTORY) this.setOpenWindow(null);
     }
     if (JSON.stringify(inventory) === JSON.stringify(this.inventory)) return;
     this.inventory = inventory;
     if (this.options.onInventoryChange) this.options.onInventoryChange(inventory);
   }
 
-  setInventoryOpen(isOpen) {
-    if (isOpen === this.inventoryOpen) return;
-    this.inventoryOpen = isOpen;
-    if (this.options.onInventoryOpenChange) this.options.onInventoryOpenChange(isOpen);
+  // Opens MENU or INVENTORY in place of the window that is open, or with null closes that
+  setOpenWindow(name) {
+    if (name === this.openWindow) return;
+    this.openWindow = name;
+    if (this.options.onOpenWindowChange) this.options.onOpenWindowChange(name);
   }
 
+  // Only the player of a hero has an inventory to open
   toggleInventory() {
-    this.setInventoryOpen(!this.inventoryOpen && Boolean(this.ownHero()));
+    if (this.openWindow === INVENTORY) this.setOpenWindow(null);
+    else if (this.ownHero()) this.setOpenWindow(INVENTORY);
+  }
+
+  toggleMenu() {
+    this.setOpenWindow(this.openWindow === MENU ? null : MENU);
   }
 
   // Sends an action with items, which the server ignores from the dead. The server keeps only the newest
@@ -812,6 +827,15 @@ class Game {
     if (key && !e.repeat) this.pressKey(key, KEYBOARD);
   }
 
+  // Opens and closes the menu, unless the browser closes something else with the key: a modal window, such as that of
+  // the settings, or the list of a select, which then gives up the focus so that the next press is the menu's
+  handleEscape(e) {
+    if (e.key !== 'Escape' || e.repeat || !this.pageCanvas?.isConnected) return;
+    if (document.querySelector('dialog:modal')) return;
+    if (e.target?.closest?.('select')) e.target.blur();
+    else this.toggleMenu();
+  }
+
   handleKeyUp(e) {
     // Space would press a focused button
     if (e.key === ' ' && this.canvas?.isConnected && !isTextField(e.target)) e.preventDefault();
@@ -914,15 +938,16 @@ class Game {
   }
 
   handleCanvasMouseDown(e) {
-    const isGuard = e.button === RIGHT_BUTTON && Boolean(e.target) && e.target === this.canvas;
-    if (e.button === RIGHT_BUTTON) this.isMenuBlocked = isGuard;
-    if (isInDialog(e.target)) return;
+    // Not on a button or a window over the canvas. The texts there let the mouse through
+    const isOnCanvas = Boolean(e.target) && e.target === this.canvas;
+    if (e.button === RIGHT_BUTTON) this.isMenuBlocked = isOnCanvas;
+    if (!isOnCanvas) return;
     this.aimWithMouse(e);
 
     // The left button attacks and the right one raises the guard, the other ones do nothing
     // https://developer.mozilla.org/en-US/docs/Web/API/MouseEvent/button
     if (e.button === 0) this.attack(this.toGameCoordinates(e));
-    if (isGuard) this.pressGuard(MOUSE);
+    if (e.button === RIGHT_BUTTON) this.pressGuard(MOUSE);
   }
 
   // Wherever the button is let go, also over a window

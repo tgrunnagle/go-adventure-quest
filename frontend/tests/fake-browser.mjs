@@ -86,7 +86,7 @@ export function installFakeBrowser() {
     globalThis.Image = class {};
     globalThis.requestAnimationFrame = () => 1;
     globalThis.cancelAnimationFrame = () => {};
-    globalThis.document = { createElement: () => new FakeCanvas(), addEventListener, removeEventListener, hasFocus: () => true };
+    globalThis.document = { createElement: () => new FakeCanvas(), addEventListener, removeEventListener, hasFocus: () => true, querySelector: () => null };
     globalThis.window = { addEventListener, removeEventListener };
 
     return {

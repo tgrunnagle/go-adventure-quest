@@ -99,7 +99,7 @@ module's `initGame()`.
 - [Game objects](frontend/objects.md)
 - [Rendering: sprites, blocks and render order](frontend/rendering.md)
 - [Effects, kill feed and sounds](frontend/effects.md)
-- [React application](frontend/react-app.md): routing, landing page, game page, panels, the list of worlds, the way
+- [React application](frontend/react-app.md): routing, landing page, game page, overlay and menu, the list of worlds, the way
   back into a world
 - [Login in the page](frontend/login.md): signing in and out, renewing the token
 - [API client and WebSocket communication](frontend/protocol.md)
@@ -147,7 +147,8 @@ module's `initGame()`.
 | Change how the client applies updates | [frontend/engine.md](frontend/engine.md) | `frontend/public/GameStateManager.js` |
 | Change the client's input, gamepad or aiming | [frontend/engine.md](frontend/engine.md) | `frontend/public/GameModule.js`, `Gamepad.js`, `Aim.js` |
 | Change how the own hero is shown before the server answers | [frontend/prediction.md](frontend/prediction.md) | `frontend/public/Prediction.js`, `Movement.js`, `backend/pkg/quest/moves.go` |
-| Change the client's camera | [frontend/engine.md](frontend/engine.md#camera-camerajs) | `frontend/public/Camera.js` |
+| Change the client's camera, view or overlay scale | [frontend/engine.md](frontend/engine.md#camera-camerajs) | `frontend/public/Camera.js`, `View.js` |
+| Change the menu or what else lies over the game | [frontend/react-app.md](frontend/react-app.md#overlay-and-menu) | `frontend/src/components/GameWrapper.js`, `GameMenu.js` |
 | Change the client's HTTP calls | [frontend/protocol.md](frontend/protocol.md) | `frontend/src/Api.js` |
 | Change drawing, sprites, room themes or render order | [frontend/rendering.md](frontend/rendering.md) | `frontend/public/Sprites.js`, `BlockLayer.js`, `RoomThemes.js` |
 | Change effects, the kill feed or sounds | [frontend/effects.md](frontend/effects.md) | `frontend/public/KillEffects.js`, `DefenceEffects.js`, `KillFeed.js`, `Sounds.js` |
@@ -228,8 +229,13 @@ Each term links to the section that defines it.
   ([the party](bot/quest-training.md#the-party)).
 - **Checkpoint**: a fire where a hero that touched it comes back to life
   ([actors](backend/quest.md#actors)).
-- **Camera**: which part of a map larger than the screen the client shows
-  ([camera](frontend/engine.md#camera-camerajs)).
+- **View**: the part of a map that the client shows, in the shape of the window and at most 800×450 px. The **camera** says
+  where on the map it is ([camera](frontend/engine.md#camera-camerajs)).
+- **Overlay**: what lies over the game in the window: the HUD, the names and the kill feed on the canvas, at the overlay scale
+  ([camera](frontend/engine.md#camera-camerajs)), and the page's texts, buttons and windows
+  ([overlay and menu](frontend/react-app.md#overlay-and-menu)).
+- **Menu**: the window over the game with the world's code, the settings, the bots, the sound, the controls and Exit Game,
+  which Escape opens ([overlay and menu](frontend/react-app.md#overlay-and-menu)).
 - **Settings**: the choices of a room that its game master can change
   ([settings](backend/game-master.md#settings)).
 - **Game master**: the player of a room who may manage its bots and change its settings

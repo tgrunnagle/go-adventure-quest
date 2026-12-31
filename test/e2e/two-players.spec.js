@@ -1,6 +1,6 @@
 import {
-  createGame, expect, expectInGame, expectPlayerMoves, expectPlayers, expectShown, expectStrikes, fillCreateForm, fillJoinForm,
-  heroOf, openCreateForm, shownTexts, startTwoPlayerGame, submitJoinForm, test,
+  createGame, exitGame, expect, expectInGame, expectPlayerMoves, expectPlayers, expectShown, expectStrikes, fillCreateForm, fillJoinForm,
+  heroOf, inMenu, openCreateForm, openMenu, shownTexts, startTwoPlayerGame, submitJoinForm, test,
 } from './game.js';
 import { enemyOf, strikeInReach, walkTo } from './quest.js';
 
@@ -48,7 +48,7 @@ const drawnPlayers = (page) => page.evaluate(() => new Promise((resolve) => {
 // The page of a player, whose hero lives: with the controls, and without a button for another role
 async function expectPlayerPage(page, name) {
   await expect.poll(async () => (await heroOf(page, name))?.dead).toBe(false);
-  await expect(page.locator('details.instructions')).toBeVisible();
+  await inMenu(page, menu => expect(menu.locator('details.instructions')).toBeVisible());
   await expect(page.getByText('You are spectating')).toHaveCount(0);
   for (const role of ['Spectate', 'Play']) {
     await expect(page.getByRole('button', { name: role, exact: true })).toHaveCount(0);
@@ -134,7 +134,7 @@ test('AC2.3: two players fight side by side, see one of them die and come back, 
   for (const page of pages) await expect.poll(async () => (await heroOf(page, 'Alice')).dead).toBe(false);
   await expectPlayerMoves(alice, 'Alice', bob);
 
-  await alice.getByRole('button', { name: 'Exit Game' }).click();
+  await exitGame(alice);
   await expectPlayers(bob, ['Bob']);
 });
 
@@ -188,6 +188,7 @@ test('a create shows why the server refused it, or that there was no answer, and
 test('the controls are collapsed until opened', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
   await createGame(alice, 'Alice');
+  await openMenu(alice);
   const toggle = alice.getByText('Controls', { exact: true });
   const instructions = alice.getByText('to strike where you point');
   await expect(toggle).toBeVisible();
@@ -212,7 +213,9 @@ test('mute, reload and unmute', async ({ newPlayerPage }) => {
   const reload = async () => {
     await alice.reload();
     await expectInGame(alice, 'Alice');
+    await openMenu(alice);
   };
+  await openMenu(alice);
   await expect(mute).toBeVisible();
 
   await alice.keyboard.press('m');

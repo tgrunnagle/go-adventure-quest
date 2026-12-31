@@ -1,4 +1,4 @@
-import { createGame, expect, expectRolls, expectStrikes, heldObjects, heroOf, startTwoPlayerGame, test } from './game.js';
+import { createGame, expect, expectRolls, expectStrikes, heldObjects, heroOf, openMenu, startTwoPlayerGame, test } from './game.js';
 import { enemyOf, walkTo } from './quest.js';
 
 // Gives the page a controller that a test holds with holdPad(). It stands in for the
@@ -142,6 +142,7 @@ test('AC1.7: LT and the right mouse button hold the guard, and it stays up while
 test('the game page tells a player how to use an Xbox controller', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
   await createGame(alice, 'Alice');
+  await openMenu(alice);
   // Shown without opening the controls: a controller does nothing until it is connected
   await expect(alice.getByText('press any button on it to connect it')).toBeVisible();
 

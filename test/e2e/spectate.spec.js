@@ -1,4 +1,6 @@
-import { expect, expectInGame, expectPlayerMoves, expectPlayers, joinGame, MAP_TYPE, test } from './game.js';
+import {
+  exitGame, expect, expectInGame, expectPlayerMoves, expectPlayers, inMenu, joinGame, MAP_TYPE, menuOf, test,
+} from './game.js';
 
 // Asks the server for something, as somebody without a page does
 async function post(page, path, data) {
@@ -19,7 +21,7 @@ const watchAddress = (joined) => `/game?${new URLSearchParams({
   tickMultiplier: joined.tickMultiplier,
 })}`;
 
-test('AC3.1 of #68: who joins a training room by a request watches it at the address, and it is in no list of worlds', async ({ newPlayerPage }) => {
+test('AC3.1 of #68, AC3.5 of #87: who joins a training room by a request watches it at the address, and it is in no list of worlds', async ({ newPlayerPage }) => {
   const carol = await newPlayerPage();
   await carol.goto('/');
   const created = await (await post(carol, '/api/createGame', {
@@ -36,14 +38,23 @@ test('AC3.1 of #68: who joins a training room by a request watches it at the add
   await expectInGame(carol, 'Carol');
   await expectPlayers(carol, ['Trainee', 'Trainer']);
   await expectPlayerMoves(trainer, 'Trainer', carol);
+  // AC3.5 of #87: that it spectates and the speed are there without the menu, which has no controls
+  await expect(menuOf(carol)).toBeHidden();
   await expect(carol.getByText('You are spectating')).toBeVisible();
-  await expect(carol.getByText('Training Mode')).toBeVisible();
-  await expect(carol.locator('details.instructions')).toHaveCount(0);
+  await expect(carol.getByText('Training Mode - 1x Speed')).toBeVisible();
+  await expect(carol.getByRole('button', { name: 'Inventory (I)' })).toHaveCount(0);
+  await inMenu(carol, async (menu) => {
+    for (const name of ['Mute (M)', 'Exit Game']) await expect(menu.getByRole('button', { name, exact: true })).toBeVisible();
+    await expect(menu.getByText('Controls')).toHaveCount(0);
+    await expect(menu.getByText('controller')).toHaveCount(0);
+  });
+  await carol.keyboard.press('i');
+  await expect(carol.getByRole('dialog')).toHaveCount(0);
   for (const role of ['Spectate', 'Play']) {
     await expect(carol.getByRole('button', { name: role, exact: true })).toHaveCount(0);
   }
 
-  await carol.getByRole('button', { name: 'Exit Game' }).click();
+  await exitGame(carol);
   await expect(carol.getByRole('button', { name: 'Join Existing World' })).toBeVisible();
   await expect(carol.getByRole('region', { name: 'Your Worlds' })).toHaveCount(0);
 });
