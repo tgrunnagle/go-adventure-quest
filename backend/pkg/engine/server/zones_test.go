@@ -99,9 +99,12 @@ func zone(t *testing.T, room *GameRoom, mapType game_maps.MapType) *GameRoom {
 	return found
 }
 
-// movesTo reads a connection up to the message that its player is in another room, and returns it.
+// movesTo reads a connection up to the message that its player is in another room, and returns it. It fails after a
+// minute, as a hero that misses its passage would else hold up all tests until their time is out.
 func (c *playerClient) movesTo(room *GameRoom) types.RejoinGameResponse {
 	c.t.Helper()
+	_ = c.ws.SetReadDeadline(time.Now().Add(time.Minute))
+	defer func() { _ = c.ws.SetReadDeadline(time.Time{}) }()
 	response := c.rejoinResponse()
 	if !response.Success || response.RoomID != room.ID {
 		c.t.Fatalf("the client is told of room %s, %v, want %s", response.RoomID, response.Error, room.ID)
@@ -520,7 +523,8 @@ func TestZones_NoUpdateOfTheOldRoom(t *testing.T) {
 		if room == field {
 			client.walk(yard, joined.PlayerID, 200, 110)
 			client.goThrough("D", joined.PlayerID, field)
-			client.walk(field, joined.PlayerID, 300, 110)
+			// Off the row of ann, who would be pushed past the passage if she bumped into him
+			client.walk(field, joined.PlayerID, 300, 50)
 		} else {
 			client.walkPastTheGate(yard, joined.PlayerID)
 		}
@@ -659,9 +663,7 @@ func TestZones_TheDeadReturn(t *testing.T) {
 		}
 		ann.walk(yard, created.PlayerID, x, 160)
 		ann.goThrough(key, created.PlayerID, den)
-		_ = ann.ws.SetReadDeadline(time.Now().Add(time.Minute))
 		ann.movesTo(want)
-		_ = ann.ws.SetReadDeadline(time.Time{})
 		if isDead(t, want, created.PlayerID) || storedState(t, want, created.PlayerID, constants.StateHealth) != quest.Hero.MaxHealth {
 			t.Errorf("with a checkpoint: %v: the hero does not come back alive and unhurt", touches)
 		}
