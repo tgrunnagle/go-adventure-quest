@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { wrapAngle } from '../public/Aim.js';
 import { fakePad } from './fake-browser.mjs';
 import {
-    aimMessage, aimStick, assertSameAngle, attackMessage, dodgeMessage, guardMessage, keyMessage, loadGameWithInput, managerWithPlayer, padAttack,
+    aimMessage, aimStick, assertSameAngle, attackMessage, dodgeMessage, guardMessage, keyMessage, loadGameWithInput, managerWithPlayer, overPlace, padAttack,
     PLAYER_ID, playerUpdate,
 } from './fake-game.mjs';
 
@@ -48,10 +48,10 @@ test('a roll goes where the held keys walk, and without any away from the aim', 
     }
 
     // The player is at (100, 100). No frame between the move of the mouse and the press
-    for (const [clientX, clientY, away] of [[200, 100, left], [100, 200, up], [0, 0, Math.PI / 4]]) {
-        game.handleCanvasMouseMove({ clientX, clientY });
+    for (const [x, y, away] of [[200, 100, left], [100, 200, up], [0, 0, Math.PI / 4]]) {
+        game.handleCanvasMouseMove(overPlace(x, y));
         press(' ');
-        assertSameAngle(rolled('the mouse'), away, `away from (${clientX}, ${clientY})`);
+        assertSameAngle(rolled('the mouse'), away, `away from (${x}, ${y})`);
     }
 
     padFrame({});
@@ -81,7 +81,7 @@ test('the stamina bar flashes when a press finds none', async (t) => {
     const { game, press, padFrame, mouse } = await loadGameWithInput(t);
     const hero = () => game.gameStateManager.gameObjects[PLAYER_ID];
     const presses = {
-        'a click': () => game.handleCanvasMouseDown({ clientX: 200, clientY: 100, button: 0, target: game.canvas }),
+        'a click': () => game.handleCanvasMouseDown({ ...overPlace(200, 100), button: 0, target: game.canvas }),
         space: () => press(' '),
         'a right click': () => ['mousedown', 'mouseup'].forEach(type => mouse(type, 2)),
         ...Object.fromEntries([['B', 1], ['X', 2], ['LB', 4], ['LT', 6], ['RT', 7]].map(([name, button]) => (
@@ -332,7 +332,7 @@ test('a pad attack goes along the aim, wherever the player is', async (t) => {
 
 test('the last device used aims', async (t) => {
     const { game, padFrame } = await loadGameWithInput(t);
-    const moveMouse = (clientX, clientY) => game.handleCanvasMouseMove({ clientX, clientY });
+    const moveMouse = (x, y) => game.handleCanvasMouseMove(overPlace(x, y));
     const assertAim = (expected, message) =>
         assertSameAngle(game.gameStateManager.gameObjects[PLAYER_ID].interpDirection(), expected, message);
     const tap = (held) => {
@@ -370,7 +370,7 @@ test('the last device used aims', async (t) => {
         game.gameStateManager.handleGameStateUpdate(playerUpdate());
     }
 
-    game.handleCanvasMouseDown({ clientX: 100, clientY: 0, button: 0, target: game.canvas });
+    game.handleCanvasMouseDown({ ...overPlace(100, 0), button: 0, target: game.canvas });
     padFrame({});
     assertAim(-Math.PI / 2, 'mouse button');
     tap({ axes: { 0: 1 } });
@@ -486,11 +486,11 @@ test('no usable pad changes nothing', async (t) => {
         animate();
         sent();
 
-        game.handleCanvasMouseMove({ clientX: 100, clientY: 200 + frame });
+        game.handleCanvasMouseMove(overPlace(100, 200 + frame));
         animate();
         press('d');
-        game.handleCanvasMouseDown({ clientX: 200, clientY: 100, button: 0, target: game.canvas });
-        game.handleCanvasMouseDown({ clientX: 200, clientY: 100, button: 2, target: {} });
+        game.handleCanvasMouseDown({ ...overPlace(200, 100), button: 0, target: game.canvas });
+        game.handleCanvasMouseDown({ ...overPlace(200, 100), button: 2, target: {} });
         release('d');
         assert.deepEqual(sent(), [
             aimMessage(Math.PI / 2), keyMessage('D', true),

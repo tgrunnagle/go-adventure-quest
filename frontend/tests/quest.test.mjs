@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { beforeEach, test } from 'node:test';
 
-import { drawBackdrop, tileCells } from '../public/BlockLayer.js';
-import { Camera } from '../public/Camera.js';
+import { drawBackdrop } from '../public/BlockLayer.js';
+import { Camera, project, unprojectAngle } from '../public/Camera.js';
 import { Constants } from '../public/Constants.js';
 import { GameStateManager } from '../public/GameStateManager.js';
 import { RENDERERS } from '../public/game_objects/registry.js';
@@ -11,8 +11,8 @@ import { facingOf } from '../public/game_objects/ActorGameObject.js';
 import { LAST_LEVEL, levelShare, levelStart, XP_FACTOR } from '../public/Progression.js';
 import { DEFAULT_WEAPON, weaponAngle, WEAPONS } from '../public/Weapons.js';
 import { ACTOR_POSES, ART_SCALE, backdropSheet, FRAMES, sprites } from '../public/Sprites.js';
-import { assertNear, FakeCanvas, installFakeBrowser, playInWindow } from './fake-browser.mjs';
-import { loadGameWithInput, PLAYER_ID } from './fake-game.mjs';
+import { assertNear, FakeCanvas, installFakeBrowser, playInWindow, shownAt } from './fake-browser.mjs';
+import { loadGameWithInput, overPlace, PLAYER_ID } from './fake-game.mjs';
 
 installFakeBrowser();
 beforeEach(() => { sprites.images = {}; });
@@ -42,40 +42,38 @@ const drawnBy = (manager, now = performance.now()) => {
 };
 const textsOf = (manager) => drawnBy(manager).filter(({ name }) => name === 'fillText').map(({ args }) => args[0]);
 
-test('the camera shows a point in the middle, but nothing past the edges of the world', () => {
+test('the camera shows a point in the middle, also at the edges of the world', () => {
     const camera = new Camera();
-    const at = (x, y, world = [2000, 1500]) => {
-        camera.lookAt(x, y, [800, 600], world);
-        return [camera.x, camera.y];
-    };
-    assert.deepEqual(at(1000, 700), [600, 400]);
-    assert.deepEqual(at(10, 20), [0, 0]);
-    assert.deepEqual(at(1990, 1490), [1200, 900]);
-    assert.deepEqual(at(700, 500, [800, 600]), [0, 0], 'a world as large as the canvas never moves');
-    at(1000, 700);
-    assert.deepEqual(camera.toCanvas({ x: 1000, y: 700 }), { x: 400, y: 300 });
-    assert.deepEqual(camera.toWorld({ x: 400, y: 300 }), { x: 1000, y: 700 });
+    for (const [x, y] of [[1000, 700], [10, 20], [1990, 1490], [0, 1500]]) {
+        camera.lookAt(x, y, [800, 600]);
+        const shown = camera.toCanvas({ x, y });
+        assert.ok(Math.abs(shown.x - 400) <= 0.5 && Math.abs(shown.y - 300) <= 0.5, `${x}, ${y} at ${shown.x}, ${shown.y}`);
+    }
 });
 
 test('a hero is drawn in the middle of the canvas, and others next to it', () => {
     const circles = drawnBy(questWith(hero('ann'), enemy('bones', { x: 1100, y: 650 }))).filter(({ name }) => name === 'arc');
-    assert.deepEqual(circles.map(({ x, y }) => [x, y]), [[500, 250], [400, 300]], 'heroes over enemies');
+    // The body is over the place, and the one that is further south-east is over the other
+    const over = Constants.BODY_HEIGHT_PX;
+    assert.deepEqual(circles.map(({ x, y }) => [x, y].map(Math.round)), [[400, 300 - over], [505, Math.round(317.5 - over)]]);
 });
 
-test('a passage is drawn where it is, with the name of the zone behind it, under the heroes', () => {
+test('a passage is drawn where it is, with its light under the heroes and the name of the zone behind it over them', () => {
     const passage = { id: 'passage-moor', objectType: 'passage', x: 1010, y: 690, name: 'The Moor' };
     const drawn = drawnBy(questWith(hero('ann'), passage));
-    const light = drawn.findIndex(({ name, x, y }) => name === 'ellipse' && x === 410 && y === 290);
+    const light = drawn.findIndex(({ name, x, y }) => name === 'ellipse' && Math.round(x) === 414 && Math.round(y) === 300);
     const label = drawn.findIndex(({ name, args }) => name === 'fillText' && args[0] === 'The Moor');
     const circle = drawn.findIndex(({ name }) => name === 'arc');
-    assert.ok(light >= 0 && light < label && label < circle, `light ${light}, label ${label}, hero ${circle}`);
+    assert.ok(light >= 0 && light < circle && circle < label, `light ${light}, hero ${circle}, label ${label}`);
+    const [, , halfWidth, halfHeight] = drawn[light].args;
+    assert.ok(Math.abs(halfWidth - 2 * halfHeight) < 1e-9, 'it lies flat on the ground');
     assert.equal(Constants.PASSAGE_RADIUS_PX, 24, 'PassageTouchPx in backend/pkg/quest/constants.go');
 });
 
 test('a spectator sees what is around the first living hero', () => {
     const manager = questWith(hero('bob', { dead: true, x: 1500 }), enemy('bones', { x: 300 }), hero('cat', { x: 1200 }));
     drawnBy(manager);
-    assert.deepEqual([manager.camera.x, manager.camera.y], [800, 400]);
+    assert.deepEqual(shownAt(manager, 1200, 700), { x: 400, y: 300 });
 });
 
 test('an object that left the area of the player goes, and one that is destroyed waits for its event', (t) => {
@@ -182,9 +180,11 @@ test('the texts at an item and at a passage have the size of the overlay, at the
         const world = size[0] / 800;
         const passage = { id: 'passage-moor', objectType: 'passage', x: 1010, y: 690, name: 'The Moor' };
         const drawn = await drawnInWindow(size, [hero('ann'), item('bow', { x: 1020, y: 710 }), passage]);
-        for (const [text, offX, offY] of [['E: Bow', 20, 10 + Constants.ITEM_PROMPT_OFFSET_PX], ['The Moor', 10, -10 - 34]]) {
+        for (const [text, [east, south], below] of [['E: Bow', [20, 10], Constants.ITEM_PROMPT_OFFSET_PX], ['The Moor', [10, -10], -34]]) {
             const { x, y, scale: shown } = drawn.find(({ name, args }) => name === 'fillText' && args[0] === text);
             assertNear(shown, scale, text);
+            const { x: offX, y: offGround } = project({ x: east, y: south });
+            const offY = offGround + below;
             // Within the pixel that the camera is rounded to
             assert.ok(Math.abs(x - (size[0] / 2 + offX * world)) <= 1 && Math.abs(y - (size[1] / 2 + offY * world)) <= 1, `${text} at ${x}, ${y}`);
         }
@@ -257,9 +257,12 @@ test('a hero that rolls turns once as a ball, to the side where it goes, and the
         draw.mock.restore();
         return calls;
     };
-    for (const [dx, dir, flip] of [[270, Math.PI, 0], [-270, 0, 1], [0, 0, 0], [0, Math.PI, 1]]) {
+    // To the east and to the north are to the right on the screen. South-east is straight down
+    for (const [dx, dir, flip, dy = 0] of [
+        [270, Math.PI, 0], [-270, 0, 1], [0, 0, 0], [0, Math.PI, 1], [0, 0, 1, 270], [0, Math.PI, 0, -270], [190, Math.PI, 1, 190],
+    ]) {
         ann.setServerState(hero('ann', { act: '' }));
-        ann.setServerState(hero('ann', { act: 'roll', dx, dir }));
+        ann.setServerState(hero('ann', { act: 'roll', dx, dy, dir }));
         for (const turn of [0, 1, 2, 3]) {
             assert.deepEqual(drawn(), [`heroRoll${turn} ${flip}`, `heroTintRoll${turn} ${flip}`]);
             now += Constants.HERO_ROLL_FRAME_MS;
@@ -300,7 +303,8 @@ test('a weapon is raised before the blow, crosses the arc in it, and rests witho
 
 // What an enemy draws from the quest sheet, sec after its attack came to the part sw: each frame's name,
 // and the angle its canvas is turned by, in degrees
-const framesOf = (t, state, sec = 0) => framesOfActor(t, enemy('bones', { ...state, sw: '' }), state.sw, sec);
+// It looks to the right on the screen unless the state says where
+const framesOf = (t, state, sec = 0) => framesOfActor(t, enemy('bones', { dir: SIDES.right, ...state, sw: '' }), state.sw, sec);
 const framesOfActor = (t, actorState, sw = '', sec = 0) => {
     sprites.images = { quest: { sheet: 'quest' } };
     let now = 1000;
@@ -323,7 +327,9 @@ const framesOfActor = (t, actorState, sw = '', sec = 0) => {
     tint.mock.restore();
     return drawn;
 };
-const SIDES = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
+// On the ground, where an actor looks to this side of the screen, and the angle on the screen in degrees
+const DEGREES = { right: 0, down: 90, left: 180, up: -90 };
+const SIDES = Object.fromEntries(Object.entries(DEGREES).map(([side, degrees]) => [side, unprojectAngle(degrees * Math.PI / 180)]));
 
 // AC3.7 of the marauder, AC3.2 of the hunter
 test('AC3.1: each kind of enemy has sprites of its own, and a wind-up that its walk does not show', (t) => {
@@ -374,10 +380,9 @@ test('AC1.8: a shieldbearer is drawn with its shield up exactly while it guards'
     for (const [side, dir] of Object.entries(SIDES)) for (const state of states) {
         const drawn = framesOf(t, { kind: 'shieldbearer', dir, ...state }, 0.1);
         const shields = drawn.filter(frame => /^shield(Down)? /.test(frame));
-        const degrees = Math.round(dir * 180 / Math.PI);
         const what = `${side} in ${JSON.stringify(state)}: ${drawn}`;
         assert.equal(shields.length, 1, what);
-        if (state.act === 'guard') assert.equal(shields[0], `shield ${degrees}`, what);
+        if (state.act === 'guard') assert.equal(shields[0].replace('-180', '180'), `shield ${DEGREES[side]}`, what);
         else assert.equal(shields[0], 'shieldDown 0', what);
     }
     // No other kind has one, whatever it does
@@ -414,15 +419,21 @@ test('a bolt is drawn over the actors, pointing where it flies, and moves on bet
     const manager = questWith(hero('ann'), bolt);
     now += 100;
     const plain = drawnBy(manager, now).filter(({ name }) => name === 'arc');
-    assert.deepEqual(plain.map(({ x, y }) => [x, y]), [[400, 300], [400, 332]]);
+    const middles = [[1000, 700], [1000, 732]].map(place => shownAt(manager, ...place, { inBody: true }));
+    plain.forEach(({ x, y }, i) => assert.ok(Math.hypot(x - middles[i].x, y - middles[i].y) < 1e-9, `${i}: ${x}, ${y}`));
+    assert.equal(plain.length, 2);
 
     ['quest', 'tiles'].forEach(sheet => { sprites.images[sheet] = { sheet }; });
     const { ctx } = new FakeCanvas();
-    manager.gameObjects['bolt-1'].render(ctx, now);
+    manager.gameObjects['bolt-1'].renderOver(ctx, now);
     const [{ args, x, y }] = ctx.drawn;
     assert.deepEqual(args.slice(1, 3), [FRAMES.bolt.x, FRAMES.bolt.y]);
-    // Its tail is behind it, and half of its height to the side
-    assert.deepEqual([x, y].map(Math.round), [1000 + FRAMES.bolt.h, 732 + 5 - FRAMES.bolt.w * ART_SCALE]);
+    // South is down to the left on the screen. Its tail is behind it, and half of its height to the side
+    const [right, down] = [-0.7, 0.35].map(way => way / Math.hypot(0.7, 0.35));
+    const middle = project({ x: 1000, y: 732 });
+    const [along, aside] = [5 - FRAMES.bolt.w * ART_SCALE, -FRAMES.bolt.h];
+    const corner = [middle.x + along * right - aside * down, middle.y - Constants.BODY_HEIGHT_PX + along * down + aside * right];
+    assert.deepEqual([x, y].map(Math.round), corner.map(Math.round));
 
     manager.handleGameStateUpdate({ seq: 2, objectStates: { 'bolt-1': null }, events: [{ type: 'object_destroyed', data: { objectID: 'bolt-1' } }] });
     assert.ok(!('bolt-1' in manager.gameObjects));
@@ -487,22 +498,19 @@ test('a guard that meets a blow throws sparks and sounds, a parry in a way of it
     assert.equal(new Set(colours).size, 3, String(colours));
 });
 
-test('seen from above, a rock shows its front where open ground is below it, with a shadow', () => {
-    const framesAt = (tiles, row) => tiles.filter(tile => tile.row === row).map(({ frame }) => frame);
-    const cells = [3, 4, 5].flatMap(column => [[column, 7], [column, 8]]);
-    const tiles = tileCells(cells, 'vale');
-    assert.ok(framesAt(tiles, 7).every(frame => /^valeFill/.test(frame)) && framesAt(tiles, 7).length === 3);
-    assert.ok(framesAt(tiles, 8).every(frame => /^valeTop/.test(frame)) && framesAt(tiles, 8).length === 3);
-    assert.deepEqual(framesAt(tiles, 9), ['valeHang', 'valeHang', 'valeHang']);
-});
-
 test('the ground repeats at its own size over a large world', () => {
     sprites.images = { [backdropSheet('vale')]: {} };
     const { ctx } = new FakeCanvas();
     drawBackdrop(ctx, 'vale', 2000, 1500);
     const ground = ctx.drawn.map(({ args }) => args.slice(1));
-    assert.equal(ground.length, 9);
-    assert.ok(ground.every(([x, y, w, h]) => x % 800 === 0 && y % 600 === 0 && w === 400 * ART_SCALE && h === 300 * ART_SCALE));
+    // Diamonds of 400 px of the ground along each side
+    assert.equal(ground.length, 5 * 4);
+    assert.ok(ground.every(([, , w, h]) => w === 280 * ART_SCALE && h === 140 * ART_SCALE));
+    const corners = new Set(ground.map(([x, y, w]) => [x + w / 2, y].map(Math.round).join()));
+    for (const x of [0, 400, 800, 1200, 1600]) for (const y of [0, 400, 800, 1200]) {
+        const corner = project({ x, y });
+        assert.ok(corners.has([corner.x, corner.y].map(Math.round).join()), `one begins at ${x}, ${y}`);
+    }
 });
 
 test('the client knows every weapon of the server, with its numbers', () => {
@@ -553,7 +561,7 @@ test('AC3.3: a weapon that the client does not know is drawn as a sword', (t) =>
 });
 
 test('a hero draws a bow where it shoots, and the shot sounds as one', (t) => {
-    const weapon = (sw, sec) => framesOfActor(t, hero('ann', { wpn: 'bow' }), sw, sec).at(-1);
+    const weapon = (sw, sec) => framesOfActor(t, hero('ann', { wpn: 'bow', dir: SIDES.right }), sw, sec).at(-1);
     assert.equal(weapon('windup'), 'heroBow1 0');
     assert.equal(weapon('windup', Constants.HERO_BOW_DRAW_SEC), 'heroBow2 0');
     assert.equal(weapon('recovery'), 'heroBow0 0');
@@ -599,8 +607,10 @@ const questGame = async (t) => {
 
 test('a click goes to the place in the world that the canvas shows there', async (t) => {
     const { game } = await questGame(t);
-    assert.deepEqual(game.toGameCoordinates({ clientX: 0, clientY: 0 }), { x: 600, y: 400 });
-    assert.deepEqual(game.toGameCoordinates({ clientX: 500, clientY: 300 }), { x: 1100, y: 700 });
+    for (const [x, y] of [[1000, 700], [1100, 700], [900, 650]]) {
+        const place = game.toGameCoordinates(overPlace(x, y, game.gameStateManager.camera));
+        assert.ok(Math.hypot(place.x - x, place.y - y) < 1e-9, `${x}, ${y}: ${JSON.stringify(place)}`);
+    }
 });
 
 test('after a dropped connection all four walk keys that are held go out again', async (t) => {

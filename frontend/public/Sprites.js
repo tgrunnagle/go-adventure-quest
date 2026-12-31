@@ -1,6 +1,6 @@
 import { ROOM_THEMES } from './RoomThemes.js';
 
-// Canvas pixels (in game coordinates) per art pixel, each way
+// Canvas pixels (in game coordinates) per art pixel, each way, of every frame without a scale of its own
 export const ART_SCALE = 2;
 
 // Name of the sheet with a room theme's backdrop
@@ -16,7 +16,7 @@ export const SHEETS = {
     ...Object.fromEntries(Object.keys(ROOM_THEMES).map(theme => [backdropSheet(theme), `${backdropSheet(theme)}.png`])),
 };
 
-// The poses of an actor seen from above, in the order of their columns in the quest sheet, which has a
+// The poses of an actor, in the order of their columns in the quest sheet, which has a
 // row for each figure. Side faces right
 export const ACTOR_POSES = ['Down0', 'Down1', 'Up0', 'Up1', 'Side0', 'Side1'];
 const ACTOR_ROWS = ['hero', 'heroTint', 'skeleton', 'archer'];
@@ -33,14 +33,17 @@ export const ROLL_FRAMES = 4;
 const rollFrames = ['heroRoll', 'heroTintRoll'].flatMap((name, i) => Array.from({ length: ROLL_FRAMES }, (_, turn) => (
     [name + turn, { sheet: 'quest', x: (i * ROLL_FRAMES + turn) * 14, y: 192, w: 14, h: 14 }])));
 
-// The tiles of a room theme, in the order of their columns in the tile sheet,
-// which has a row per theme: the top of a block, its front, a plant behind it, and
-// its shadow
-export const TILES = [
-    'Fill0', 'Fill1', 'Fill2', 'Top0', 'Top1', 'Plant0', 'Plant1', 'Hang',
+// The tiles of a room theme, in the order of their columns in the tile sheet, which has a row per theme: the top of a
+// cell of a wall, and the two sides that face the viewer. Each has a clear pixel around it, and is drawn at one game
+// pixel per art pixel, or the slanted edges of two neighbours would not meet
+const TILES = [
+    ...['Top0', 'Top1', 'Top2'].map((name, i) => ({ name, x: i * 30, w: 30, h: 15 })),
+    ...['Left0', 'Left1', 'Right0', 'Right1'].map((name, i) => ({ name, x: 90 + i * 16, w: 16, h: 64 })),
 ];
+export const TILE_SHEET_WIDTH = 154;
+export const TILE_ROW_HEIGHT = 64;
 const tileFrames = Object.keys(ROOM_THEMES).flatMap((theme, row) => TILES.map(
-    (tile, column) => [theme + tile, { sheet: 'tiles', x: column * 10, y: row * 10, w: 10, h: 10 }]));
+    ({ name, ...frame }) => [theme + name, { sheet: 'tiles', y: row * TILE_ROW_HEIGHT, scale: 1, ...frame }]));
 
 // Each named sprite's rectangle in its sheet, in art pixels. Everything with a
 // direction is drawn facing right.
@@ -114,8 +117,9 @@ export class Sprites {
     // mirrored left to right if flip is set and multiplied by tint if given
     draw(canvasCtx, name, x, y, { flip = false, tint = null } = {}) {
         const frame = FRAMES[name];
-        const width = frame.w * ART_SCALE;
-        const height = frame.h * ART_SCALE;
+        const { scale = ART_SCALE } = frame;
+        const width = frame.w * scale;
+        const height = frame.h * scale;
 
         canvasCtx.save();
         // Resizing a canvas turns smoothing back on, so this is set on every draw

@@ -3,19 +3,27 @@
 
 import assert from 'node:assert/strict';
 
-// A 2D context that records what is drawn, each entry as {name, args, x, y, fillStyle, font, scale}:
+import { Constants } from '../public/Constants.js';
+
+// A 2D context that records what is drawn, each entry as {name, args, x, y, fillStyle, font, scale, alpha}:
 // the method, its arguments, and where its first point is on the canvas once
-// the context's transform is applied. scale is how many pixels of the canvas a unit was wide then.
+// the context's transform is applied. scale is how many pixels of the canvas a unit was wide then, and alpha how
+// opaque all is drawn. polygons has the filled paths that have corners, each as {corners, fillStyle, alpha, order}, where
+// order is the number of entries of drawn before it.
 export class FakeContext {
     constructor(canvas) {
         this.canvas = canvas;
         this.drawn = [];
         this.matrix = [1, 0, 0, 1, 0, 0];
         this.stack = [];
+        this.path = [];
+        this.polygons = [];
+        this.globalAlpha = 1;
     }
 
-    save() { this.stack.push(this.matrix); }
-    restore() { this.matrix = this.stack.pop() ?? this.matrix; }
+    save() { this.stack.push([this.matrix, this.globalAlpha]); }
+    restore() { [this.matrix, this.globalAlpha] = this.stack.pop() ?? [this.matrix, this.globalAlpha]; }
+    clip() {}
     getTransform() { return this.matrix; }
     setTransform(...args) { this.matrix = Array.isArray(args[0]) ? args[0] : args; }
 
@@ -31,9 +39,14 @@ export class FakeContext {
         this.multiply([cos, sin, -sin, cos, 0, 0]);
     }
 
-    record(name, args, x, y) {
+    at(x, y) {
         const [a, b, c, d, e, f] = this.matrix;
-        this.drawn.push({ name, args, x: a * x + c * y + e, y: b * x + d * y + f, fillStyle: this.fillStyle, font: this.font, scale: a });
+        return [a * x + c * y + e, b * x + d * y + f];
+    }
+
+    record(name, args, left, top) {
+        const [x, y] = this.at(left, top);
+        this.drawn.push({ name, args, x, y, fillStyle: this.fillStyle, font: this.font, scale: this.matrix[0], alpha: this.globalAlpha });
     }
 
     fillRect(...args) { this.record('fillRect', args, args[0], args[1]); }
@@ -49,13 +62,16 @@ export class FakeContext {
     }
 
     measureText(text) { return { width: text.length * 8 }; }
-    beginPath() {}
+    beginPath() { this.path = []; }
     closePath() {}
-    moveTo() {}
-    lineTo() {}
+    moveTo(x, y) { this.path.push([this.at(x, y)]); }
+    lineTo(x, y) { this.path.at(-1)?.push(this.at(x, y)); }
     stroke() {}
     strokeText() {}
-    fill() {}
+    fill() {
+        this.path.forEach(corners => this.polygons.push(
+            { corners, fillStyle: this.fillStyle, alpha: this.globalAlpha, order: this.drawn.length }));
+    }
 }
 
 export class FakeCanvas {
@@ -180,6 +196,13 @@ export function playInWindow(game, [width, height], states, { pixelRatio = 1, se
     };
     return { canvas, frame, receive };
 }
+
+// Where the canvas shows a place of the world, as {x, y} in game pixels, or with inBody the middle of the body
+// of an actor that stands there
+export const shownAt = ({ camera }, x, y, { inBody = false } = {}) => {
+    const shown = camera.toCanvas({ x, y });
+    return { x: shown.x, y: shown.y - (inBody ? Constants.BODY_HEIGHT_PX : 0) };
+};
 
 // Replaces performance.now() for the rest of a test. Set clock.now to move it.
 export function fakeClock(t, now = 10_000) {

@@ -405,10 +405,12 @@ test('the pose, the aim and the camera of the own hero follow the prediction, an
     gameStateManager.updateAim(clock.ms);
     assert.equal(hero.direction(), dir);
 
-    // In the middle of the canvas, once it is far enough from the edge of the world
-    gameStateManager.canvasSizeX = 100;
-    gameStateManager.updateCamera(clock.ms);
-    assert.ok(Math.abs(gameStateManager.camera.x + 50 - drawnAt(1150).predictedX) < 1);
+    // In the middle of the canvas
+    gameStateManager.setCanvasSize(100, 60);
+    gameStateManager.updateCamera(clock.ms, 1);
+    const { predictedX, predictedY } = drawnAt(1150);
+    const { x, y } = gameStateManager.camera.toCanvas({ x: predictedX, y: predictedY });
+    assert.ok(Math.abs(x - 50) < 1 && Math.abs(y - 30) < 1, `${x}, ${y}`);
 });
 
 test('the prediction walks along the blocks that the page holds, also along new ones', async (t) => {

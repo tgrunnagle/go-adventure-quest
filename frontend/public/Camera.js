@@ -25,34 +25,29 @@ const wayAlong = (angle) => ({ x: Math.cos(angle), y: Math.sin(angle) });
 export const projectAngle = (dir) => angleOf(project(wayAlong(dir)));
 export const unprojectAngle = (angle) => angleOf(unproject(wayAlong(angle)));
 
-// Where along one axis the canvas starts to show a point in its middle, in whole device pixels, without showing
-// anything past the edges of the world
-const startOf = (point, canvasSize, worldSize, pixelsPerUnit) => {
-    const last = Math.max(0, worldSize - canvasSize);
-    const start = Math.max(0, Math.min(point - canvasSize / 2, last));
-    return Math.min(Math.round(start * pixelsPerUnit) / pixelsPerUnit, last);
-};
-
-// Which part of the world the canvas shows: the one whose top left corner is at (x, y). It lies within the part that
-// the server computes to decide what a player gets updates of (ViewArea in backend/pkg/quest/rules.go).
+// Which part of the world the canvas shows. (x, y) is where its top left corner is on the screen that project() gives
 export class Camera {
     constructor() {
         this.x = 0;
         this.y = 0;
     }
 
-    // Shows a point of the world in the middle of the canvas, or as near to it as the edges of the
-    // world allow. Whole device pixels, or the tiles would shimmer. pixelsPerUnit is how many a game pixel is wide
-    lookAt(x, y, [canvasSizeX, canvasSizeY], [worldSizeX, worldSizeY], pixelsPerUnit = 1) {
-        this.x = startOf(x, canvasSizeX, worldSizeX, pixelsPerUnit);
-        this.y = startOf(y, canvasSizeY, worldSizeY, pixelsPerUnit);
+    // Shows a place of the world in the middle of the canvas, also at an edge of the world. Whole device pixels,
+    // or the tiles would shimmer. pixelsPerUnit is how many a game pixel is wide
+    lookAt(x, y, [canvasSizeX, canvasSizeY], pixelsPerUnit = 1) {
+        const middle = project({ x, y });
+        const whole = (value) => Math.round(value * pixelsPerUnit) / pixelsPerUnit;
+        this.x = whole(middle.x - canvasSizeX / 2);
+        this.y = whole(middle.y - canvasSizeY / 2);
     }
 
+    // The place on the ground that a point of the canvas shows, and the reverse
     toWorld({ x, y }) {
-        return { x: x + this.x, y: y + this.y };
+        return unproject({ x: x + this.x, y: y + this.y });
     }
 
-    toCanvas({ x, y }) {
+    toCanvas(place) {
+        const { x, y } = project(place);
         return { x: x - this.x, y: y - this.y };
     }
 }

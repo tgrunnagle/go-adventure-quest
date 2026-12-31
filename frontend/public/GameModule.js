@@ -5,7 +5,7 @@ import { findPad, readPad } from './Gamepad.js';
 import { weaponsOf } from './Inventory.js';
 import { sprites } from './Sprites.js';
 import { overlayScaleOf, viewOf } from './View.js';
-import { drawZoneMap, marksOf, unmarkedOf, zoneMapScale } from './ZoneMap.js';
+import { drawZoneMap, marksOf, unmarkedOf, zoneMapScale, zoneMapSize } from './ZoneMap.js';
 
 const defaultOptions = () => {
   return {
@@ -971,14 +971,13 @@ class Game {
     this.sendGuard(true, { isRepeat: true });
   }
 
-  // Converts a mouse position in the window ({clientX, clientY}, such as a mouse
-  // event) to game coordinates, which differ from page pixels because the canvas is scaled to fit the
-  // window and because it can show a part of the world only
+  // The place on the ground that a mouse position in the window ({clientX, clientY}, such as a mouse event) means. The
+  // mouse counts as half a body over the ground, so that pointing at the middle of an actor means its place
   toGameCoordinates(e) {
     const rect = this.canvas.getBoundingClientRect();
     return this.gameStateManager.camera.toWorld({
       x: (e.clientX - rect.left - this.canvas.clientLeft) * this.canvasSizeX / this.canvas.clientWidth,
-      y: (e.clientY - rect.top - this.canvas.clientTop) * this.canvasSizeY / this.canvas.clientHeight,
+      y: (e.clientY - rect.top - this.canvas.clientTop) * this.canvasSizeY / this.canvas.clientHeight + Constants.BODY_HEIGHT_PX,
     });
   }
 
@@ -1157,9 +1156,10 @@ class Game {
     if (!(scale > 0)) return;
 
     const pixelRatio = window.devicePixelRatio || 1;
-    for (const [side, worldSize] of [['width', worldSizeX], ['height', worldSizeY]]) {
-      const shown = `${Math.round(worldSize * scale)}px`;
-      const size = Math.round(worldSize * scale * pixelRatio);
+    const [width, height] = zoneMapSize(worldSizeX, worldSizeY);
+    for (const [side, mapSize] of [['width', width], ['height', height]]) {
+      const shown = `${Math.round(mapSize * scale)}px`;
+      const size = Math.round(mapSize * scale * pixelRatio);
       if (canvas.style[side] !== shown) canvas.style[side] = shown;
       if (canvas[side] !== size) canvas[side] = size;
     }
@@ -1168,8 +1168,7 @@ class Game {
     const marks = marksOf(this.party.players, this.roomInfo?.zoneName, ownId);
     const own = gameObjects[ownId];
     if (own) {
-      const { predictedX: x, predictedY: y } = own.interpPosition(timestamp);
-      marks.push({ id: ownId, x, y, dead: own.serverState.dead, isOwn: true });
+      marks.push({ id: ownId, ...own.place(timestamp), dead: own.serverState.dead, isOwn: true });
     }
     const walls = Object.values(gameObjects).filter(({ isBlock }) => isBlock).map(({ serverState }) => serverState.pts ?? []);
     drawZoneMap(canvas.getContext('2d'), { worldSizeX, worldSizeY, walls, marks, scale });

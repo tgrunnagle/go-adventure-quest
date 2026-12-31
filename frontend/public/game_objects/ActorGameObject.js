@@ -1,3 +1,4 @@
+import { project, projectAngle } from '../Camera.js';
 import { Constants } from '../Constants.js';
 import { playerColor } from '../PlayerColor.js';
 import { levelShare } from '../Progression.js';
@@ -16,14 +17,14 @@ const RECOVER = 'recover';
 const GUARD = 'guard';
 const STAGGER = 'stagger';
 
-// The side of an actor that shows when it looks at an angle: down, up or to a side
+// The side of an actor that shows when it looks at an angle on the screen: down, up or to a side
 export function facingOf(dir) {
     const [x, y] = [Math.cos(dir), Math.sin(dir)];
     if (Math.abs(x) >= Math.abs(y)) return { pose: 'Side', flip: x < 0 };
     return { pose: y > 0 ? 'Down' : 'Up', flip: false };
 }
 
-// Someone with health, seen from above, who walks and strikes. A subclass has its sprite, healthColor,
+// Someone with health, who stands upright at its place, walks and strikes. A subclass has its sprite, healthColor,
 // color, attackSound and weaponPose()
 class ActorGameObject extends GameObjectWithPosition {
     constructor(serverState, clientState) {
@@ -31,10 +32,6 @@ class ActorGameObject extends GameObjectWithPosition {
         // When the part of the attack that the actor is in began
         this.swingStartMs = performance.now();
         this.flashStartMs = null;
-    }
-
-    get layer() {
-        return 1;
     }
 
     setServerState(state, key = null) {
@@ -73,60 +70,74 @@ class ActorGameObject extends GameObjectWithPosition {
         return sw || (act && act !== GUARD) ? dir : this.interpDirection();
     }
 
-    render(canvasCtx, timestamp, viewer, gamePxPerOverlayPx) {
-        const { predictedX: x, predictedY: y } = this.interpPosition(timestamp);
+    // Its figure, without its weapon. A dead one is not drawn
+    bodyBox(timestamp) {
+        if (this.serverState.dead) return null;
+        const { x, y } = project(this.place(timestamp));
+        const { w, h } = FRAMES[this.sprite + 'Down0'];
+        return { left: x - w * ART_SCALE / 2, top: y - h * ART_SCALE, right: x + w * ART_SCALE / 2, bottom: y };
+    }
+
+    render(canvasCtx, timestamp) {
+        // Its feet are at (x, y)
+        const { x, y } = project(this.place(timestamp));
         const dir = this.direction() ?? 0;
         if (this.serverState.dead) return;
 
         if (sprites.isLoaded('quest')) {
             this.drawSprites(canvasCtx, timestamp, x, y, dir);
-            if (this.shown.act === STAGGER) this.drawStars(canvasCtx, timestamp, x, y);
+            if (this.shown.act === STAGGER) this.drawStars(canvasCtx, timestamp, x, this.bodyBox(timestamp).top);
         } else {
-            this.drawPlain(canvasCtx, x, y, dir);
+            this.drawPlain(canvasCtx, x, y - Constants.BODY_HEIGHT_PX, dir);
         }
-        this.drawOverhead(canvasCtx, x, y - this.serverState.rad, gamePxPerOverlayPx);
+    }
+
+    renderOver(canvasCtx, timestamp, viewer, gamePxPerOverlayPx) {
+        const box = this.bodyBox(timestamp);
+        if (box) this.drawOverhead(canvasCtx, (box.left + box.right) / 2, box.top, gamePxPerOverlayPx);
     }
 
     drawSprites(canvasCtx, timestamp, x, y, dir) {
-        const { pose, flip } = facingOf(dir);
+        const { pose, flip } = facingOf(projectAngle(dir));
         const isWalking = Boolean(this.shown.dx || this.shown.dy);
         const step = isWalking ? Math.floor(timestamp / Constants.ACTOR_WALK_FRAME_MS) % 2 : 0;
         const { w, h } = FRAMES[this.sprite + pose + step];
-        // The feet are at the lower edge of the circle that the actor takes up
-        const [left, top] = [x - w * ART_SCALE / 2, y + this.serverState.rad - h * ART_SCALE];
+        const [left, top] = [x - w * ART_SCALE / 2, y - h * ART_SCALE];
+        const middle = y - Constants.BODY_HEIGHT_PX;
 
         canvasCtx.save();
         if (this.isFlashing(timestamp)) canvasCtx.globalAlpha = 0.5;
         // Away from the viewer the actor hides its weapon
-        if (pose === 'Up') this.drawWeapon(canvasCtx, timestamp, x, y, dir);
+        if (pose === 'Up') this.drawWeapon(canvasCtx, timestamp, x, middle, dir);
         sprites.draw(canvasCtx, this.sprite + pose + step, left, top, { flip });
         if (this.tintSprite) sprites.draw(canvasCtx, this.tintSprite + pose + step, left, top, { flip, tint: this.color });
-        if (pose !== 'Up') this.drawWeapon(canvasCtx, timestamp, x, y, dir);
+        if (pose !== 'Up') this.drawWeapon(canvasCtx, timestamp, x, middle, dir);
         canvasCtx.restore();
     }
 
     // They circle over the head of a staggered actor
-    drawStars(canvasCtx, timestamp, x, y) {
+    drawStars(canvasCtx, timestamp, x, headTop) {
         const frame = `stars${Math.floor(timestamp / Constants.ACTOR_STAGGER_FRAME_MS) % 2}`;
         const { w, h } = FRAMES[frame];
-        const headTop = y + this.serverState.rad - FRAMES[this.sprite + 'Down0'].h * ART_SCALE;
         sprites.draw(canvasCtx, frame, x - w * ART_SCALE / 2, headTop - h * ART_SCALE / 2);
     }
 
+    // Around the middle of the body at (x, y), pointing along a direction on the ground as it looks on the screen
     drawWeapon(canvasCtx, timestamp, x, y, dir) {
         const { sw } = this.shown;
         const sec = Math.max(0, timestamp - this.swingStartMs) / 1000;
         const { frame, angle } = this.weaponPose(sw, sec);
         canvasCtx.save();
         canvasCtx.translate(x, y);
-        canvasCtx.rotate(dir + angle);
+        canvasCtx.rotate(projectAngle(dir + angle));
         sprites.draw(canvasCtx, frame, this.serverState.rad - Constants.ACTOR_WEAPON_INSET_PX, -FRAMES[frame].h * ART_SCALE / 2);
         canvasCtx.restore();
     }
 
-    // Until the sheet loads: a circle with a line to where the actor looks
+    // Until the sheet loads: a circle around the middle of the body with a line to where the actor looks
     drawPlain(canvasCtx, x, y, dir) {
         const { rad } = this.serverState;
+        const angle = projectAngle(dir);
         canvasCtx.fillStyle = this.color;
         canvasCtx.beginPath();
         canvasCtx.arc(x, y, rad, 0, Math.PI * 2);
@@ -135,13 +146,13 @@ class ActorGameObject extends GameObjectWithPosition {
         canvasCtx.lineWidth = 3;
         canvasCtx.beginPath();
         canvasCtx.moveTo(x, y);
-        canvasCtx.lineTo(x + rad * Math.cos(dir), y + rad * Math.sin(dir));
+        canvasCtx.lineTo(x + rad * Math.cos(angle), y + rad * Math.sin(angle));
         canvasCtx.stroke();
     }
 
     // What is over the head of the actor, from top up. Its health bar grows with it, but not a text
     drawOverhead(canvasCtx, x, top, gamePxPerOverlayPx) {
-        this.drawHealthBar(canvasCtx, x, top - 16);
+        this.drawHealthBar(canvasCtx, x, top - 8);
     }
 
     drawHealthBar(canvasCtx, x, y) {
@@ -173,11 +184,11 @@ export class HeroGameObject extends ActorGameObject {
         this.predicted = predicted;
         if (!predicted) return super.interpPosition(timestamp);
 
-        const { x, y, dx, sw, act, startedBy } = predicted;
+        const { x, y, dx, dy, sw, act, startedBy } = predicted;
         // It looks where the player aimed as the attack or the roll began
         if (startedBy) startedBy.dir ??= this.clientState.dir;
         if (sw !== last.sw) this.swingStartMs = timestamp;
-        if (act === ROLL) this.noteRoll(last.act !== ROLL, timestamp, dx, this.shown.dir);
+        if (act === ROLL) this.noteRoll(last.act !== ROLL, timestamp, dx, dy, this.shown.dir);
         return { predictedX: x, predictedY: y };
     }
 
@@ -197,10 +208,6 @@ export class HeroGameObject extends ActorGameObject {
 
     weaponPose(swing, sec) {
         return this.weapon.pose(swing, sec);
-    }
-
-    get layer() {
-        return 2;
     }
 
     get isFollowed() {
@@ -229,22 +236,23 @@ export class HeroGameObject extends ActorGameObject {
             // interpPosition() times the predicted swing. The server shows it later, which must not start it again
             this.swingStartMs = swingStartMs;
         } else if (this.serverState.act === ROLL) {
-            this.noteRoll(act !== ROLL, performance.now(), this.serverState.dx, this.serverState.dir);
+            this.noteRoll(act !== ROLL, performance.now(), this.serverState.dx, this.serverState.dy, this.serverState.dir);
         }
     }
 
-    noteRoll(isNew, nowMs, dx, dir) {
+    noteRoll(isNew, nowMs, dx, dy, dir) {
         if (isNew) {
             this.rollStartMs = nowMs;
-            this.isRollToLeft = Math.cos(dir) < 0;
+            this.isRollToLeft = Math.cos(projectAngle(dir)) < 0;
         }
-        // Straight up or down, or against a wall, it keeps its side
-        if (Math.abs(dx) > 1) this.isRollToLeft = dx < 0;
+        // Straight up or down on the screen, or against a wall, it keeps its side
+        const { x: toRight } = project({ x: dx || 0, y: dy || 0 });
+        if (Math.abs(toRight) > 1) this.isRollToLeft = toRight < 0;
     }
 
     // In a roll it is a ball that turns, and then crouches as it began, without a weapon in its hand
     drawSprites(canvasCtx, timestamp, x, y, dir) {
-        const { act, rad } = this.shown;
+        const { act } = this.shown;
         if (act !== ROLL && act !== RECOVER) {
             super.drawSprites(canvasCtx, timestamp, x, y, dir);
             return;
@@ -252,7 +260,7 @@ export class HeroGameObject extends ActorGameObject {
         const turned = Math.floor(Math.max(0, timestamp - this.rollStartMs) / Constants.HERO_ROLL_FRAME_MS);
         const frame = `Roll${act === ROLL ? turned % ROLL_FRAMES : 0}`;
         const { w, h } = FRAMES[this.sprite + frame];
-        const [left, top] = [x - w * ART_SCALE / 2, y + rad - h * ART_SCALE];
+        const [left, top] = [x - w * ART_SCALE / 2, y - h * ART_SCALE];
         canvasCtx.save();
         if (this.isFlashing(timestamp)) canvasCtx.globalAlpha = 0.5;
         sprites.draw(canvasCtx, this.sprite + frame, left, top, { flip: this.isRollToLeft });
@@ -274,7 +282,7 @@ export class HeroGameObject extends ActorGameObject {
         };
         canvasCtx.save();
         canvasCtx.translate(x, y);
-        canvasCtx.rotate(dir);
+        canvasCtx.rotate(projectAngle(dir));
         canvasCtx.translate(rad, 0);
         canvasCtx.save();
         // A bow is across already
@@ -301,7 +309,12 @@ export class HeroGameObject extends ActorGameObject {
         canvasCtx.font = '16px VT323, Arial';
         canvasCtx.textAlign = 'center';
         canvasCtx.textBaseline = 'alphabetic';
-        drawAtScale(canvasCtx, x, top - 21, gamePxPerOverlayPx, () => canvasCtx.fillText(this.serverState.name, 0, 0));
+        canvasCtx.strokeStyle = Constants.HERO_NAME_OUTLINE_COLOR;
+        canvasCtx.lineWidth = 3;
+        drawAtScale(canvasCtx, x, top - 13, gamePxPerOverlayPx, () => {
+            canvasCtx.strokeText(this.serverState.name, 0, 0);
+            canvasCtx.fillText(this.serverState.name, 0, 0);
+        });
     }
 
     // Its level and the way to the next, its health, stamina, kills and weapon, and that it is dead
@@ -437,11 +450,11 @@ export class EnemyGameObject extends ActorGameObject {
         canvasCtx.save();
         canvasCtx.translate(x, y);
         if (isUp) {
-            canvasCtx.rotate(dir);
+            canvasCtx.rotate(projectAngle(dir));
             canvasCtx.translate(this.serverState.rad, 0);
         } else {
             // Upright, on the side away from its weapon
-            const side = Math.sign(Math.cos(dir + Constants.ENEMY_SHIELD_DOWN_RAD));
+            const side = Math.sign(Math.cos(projectAngle(dir + Constants.ENEMY_SHIELD_DOWN_RAD)));
             canvasCtx.translate(side * Constants.ENEMY_SHIELD_DOWN_PX, Constants.ENEMY_SHIELD_DOWN_Y_PX);
         }
         sprites.draw(canvasCtx, frame, -w * ART_SCALE / 2, -h * ART_SCALE / 2);
