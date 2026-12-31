@@ -521,8 +521,10 @@ tasks:
   be:test:race:
     dir: backend
     desc: Run all backend unit tests with the race detector (requires cgo and a C compiler)
+    # One package at a time: beside those of pkg/quest, the tests of pkg/engine/server get so little of a slow CI
+    # runner that they run into their time limits, such as the minute after which a player without a connection leaves
     cmds:
-      - go test -race ./...
+      - go test -race -p 1 ./...
 
   be:test:db:
     dir: backend
