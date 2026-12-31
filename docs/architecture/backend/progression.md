@@ -30,7 +30,8 @@ A hero at the last level gets no more, so 53200 is the most that a hero can have
 follows from it. So other numbers in the file change the levels of the heroes that there are.
 
 `parseProgression()` refuses a last level below 2, a factor that is missing or not more than 0, and an entry it does not know. The
-error names the entry.
+error names the entry. The client has a copy of both numbers in
+[Progression.js](../../../frontend/public/Progression.js), which a unit test compares.
 
 ## Who gets it
 

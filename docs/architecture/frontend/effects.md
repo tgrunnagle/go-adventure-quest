@@ -68,8 +68,9 @@ makes with the Web Audio API. There are no sound files.
 | `swing`, `shot` | An actor's blow falls (`sw` goes from `windup` to `recovery` or `strike`): `shot` for an archer, a hunter or a hero with a bow, `swing` for the others | `changeSounds()` in ActorGameObject.js |
 | `roll` | A hero begins to roll (`act` becomes `roll`) | `changeSounds()` of `HeroGameObject` |
 | `checkpoint` | A hero touches another checkpoint (`cp` changes) | `changeSounds()` of `HeroGameObject` |
+| `level` | A hero gets a new level (`lvl` grows) | `changeSounds()` of `HeroGameObject` |
 
-- Every player's sounds play, except those in `OWN_ONLY_SOUNDS` (Sounds.js), for now `checkpoint`:
+- Every player's sounds play, except those in `OWN_ONLY_SOUNDS` (Sounds.js), for now `checkpoint` and `level`:
   `GameStateManager.playSound()` drops them when another player causes them. Those that another player or an
   enemy causes are quieter (`SOUND_OTHERS_VOLUME_RATIO`), but a hit, a kill and a met blow are loud
   also for the one who is hit or killed, or whose guard it was.

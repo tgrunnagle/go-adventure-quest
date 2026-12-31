@@ -93,6 +93,7 @@ export class Constants {
     static HERO_NAME_COLOR = '#2b2233'; // over its head
     static HERO_HEALTH_COLOR = '#4fae4a';
     static HERO_STAMINA_COLOR = '#e8c33c';
+    static HERO_XP_COLOR = '#8f7be0';
     static ENEMY_HEALTH_COLOR = '#c8324a';
     // Of an enemy without sprites, its burst, and its name
     static SKELETON_COLOR = '#e6e0cf';
@@ -112,6 +113,7 @@ export class Constants {
     static HUD_BAR_GAP_PX = 4; // between the bars of health and stamina
     static HUD_STAMINA_FLASH_MS = 300; // of the stamina bar when a press finds none
     static HUD_STAMINA_FLASH_COLOR = '#ff6a5c';
+    static HUD_XP_BAR_HEIGHT_PX = 6; // of the way to the next level, below the line with the level
     static HUD_LINE_HEIGHT_PX = 20;
     static HUD_DEAD_FONT = '48px VT323, Arial';
     static HUD_DEAD_TEXT = 'You died';

@@ -95,6 +95,12 @@ the first frame shows it. The rules are in [Stamina, the dodge roll and the guar
 its own player still turns it at once. While `act` is `stagger`, two frames of stars (`stars0`, `stars1`, each for
 `ACTOR_STAGGER_FRAME_MS`, 150 ms) circle over the head of a hero or an enemy (`drawStars()`).
 
+**The level** of the player's hero is at the top of the HUD: "Level" with `lvl`, and below it a thin bar
+(`HUD_XP_BAR_HEIGHT_PX`) that shows the way to the next level (`levelShare()` in
+[Progression.js](../../../frontend/public/Progression.js), from `xp`). It is empty where a level begins, and full at the last
+level. Progression.js has a copy of the numbers of the server's `progression.json`, which a unit test compares. The
+[rules](../backend/progression.md) are the server's.
+
 **The stamina bar** is below that of the health in the HUD, `st` of `mst`. Its background flashes for
 `HUD_STAMINA_FLASH_MS` (300 ms) when the player presses an attack, a roll or the guard with `st` at 0
 (`Game.warnWithoutStamina()`, `flashStamina()`).

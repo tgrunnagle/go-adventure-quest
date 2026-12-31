@@ -51,6 +51,12 @@ export const SOUNDS = {
         { wave: 'triangle', from: 440, to: 440, sec: 0.25, gain: 0.4 },
         { wave: 'triangle', from: 660, to: 660, sec: 0.45, gain: 0.4, at: 0.14 },
     ],
+    // Three bright notes that climb as a hero gets a new level
+    level: [
+        { wave: 'triangle', from: 523, to: 523, sec: 0.2, gain: 0.4 },
+        { wave: 'triangle', from: 659, to: 659, sec: 0.2, gain: 0.4, at: 0.12 },
+        { wave: 'triangle', from: 1047, to: 1047, sec: 0.6, gain: 0.45, at: 0.24 },
+    ],
     // A long, deep crash
     kill: [
         { wave: 'square', from: 240, to: 40, sec: 0.8, gain: 0.5 },
@@ -59,7 +65,7 @@ export const SOUNDS = {
 };
 
 // Heard only by the player who causes them
-export const OWN_ONLY_SOUNDS = new Set(['checkpoint']);
+export const OWN_ONLY_SOUNDS = new Set(['checkpoint', 'level']);
 
 // Plays the game's sounds with the Web Audio API. Silent, without errors, until
 // unlock() is called from a click or a key, and in a browser without Web Audio.
