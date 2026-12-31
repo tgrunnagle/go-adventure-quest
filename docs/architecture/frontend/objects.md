@@ -17,6 +17,7 @@ GameObject                        # Server/client state separation
     ├── HeroGameObject, EnemyGameObject  # Actors: figure, weapon, health bar
     ├── CheckpointGameObject      # A fire
     ├── PassageGameObject         # A passage to another zone
+    ├── GateGameObject            # A gate and its lever
     ├── BoltGameObject            # What archers and heroes with a bow shoot
     ├── ItemGameObject            # A weapon on the ground
     └── BlockGameObject           # Static polygon, drawn by BlockLayer
@@ -35,6 +36,8 @@ GameObject                        # Server/client state separation
 - `isFollowed`, `drawHud()` - Whether a spectator's camera follows the object, and what its own player
   sees of it over the world
 - `isBlock` - Whether `BlockLayer` draws the object, with the room
+- `wall` - The corners of the wall that the object is now, or null: a block, and a gate while it is closed. The
+  [prediction](prediction.md) stops the hero at these, and the [zone map](react-app.md#zone-map) shows them (`GameStateManager.walls()`)
 
 **Drawn position** (`interpPosition()` in [GameObject.js](../../../frontend/public/game_objects/GameObject.js)):
 - The hero of this page's player is where its inputs lead: `HeroGameObject` overrides this with the [prediction](prediction.md). All
@@ -69,6 +72,7 @@ which may return an animation. No class of the quest does.
 | **ItemGameObject** | [ItemGameObject.js](../../../frontend/public/game_objects/ItemGameObject.js) | An [item](../backend/items.md) on the ground, over its shadow. One that a hero holds (`own`) is not drawn. `GameStateManager` calls `drawPrompt()` of the one that the player would pick up (`itemInReach()` in Inventory.js), which writes its name and the key below it: E, or Y while the player aims with a controller. |
 | **CheckpointGameObject** | [CheckpointGameObject.js](../../../frontend/public/game_objects/CheckpointGameObject.js) | A fire. It burns for the player whose hero comes back there (`cp`), and is out for others. |
 | **PassageGameObject** | [PassageGameObject.js](../../../frontend/public/game_objects/PassageGameObject.js) | A [passage](../backend/zones.md#passages) to another zone: a light on the ground that pulses, as wide as the place where a hero goes through (`PASSAGE_RADIUS_PX`), between two posts, with the name of the zone over it. It is drawn with plain shapes, without a sprite, below the actors. |
+| **GateGameObject** | [GateGameObject.js](../../../frontend/public/game_objects/GateGameObject.js) | A [gate](../backend/zones.md#gates) and its lever, in plain shapes, below the actors. Closed it has bars and the lever leans to the left with a red knob. Open only the ends of its frame are left, and the lever leans to the right with a green one. |
 | **BlockGameObject** | [BlockGameObject.js](../../../frontend/public/game_objects/BlockGameObject.js) | Static polygon from a points array. Keeps the base class's empty `render()`: `BlockLayer` tiles it, or calls `drawFlat()` for a flat green fill. No animations. |
 
 **Kinds of enemies.** `ENEMY_LOOKS` in ActorGameObject.js has the look of each `kind` that the server

@@ -1,0 +1,272 @@
+package quest
+
+import (
+	"encoding/json"
+	"fmt"
+	"math"
+	"slices"
+	"testing"
+	"time"
+
+	"go-ws-server/pkg/engine"
+	"go-ws-server/pkg/engine/game_maps"
+)
+
+func cryptRoom(t testing.TB) *testRoom {
+	t.Helper()
+	gameMap, err := maps.Load(MapCrypt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return roomOn(t, engine.Options{}, gameMap)
+}
+
+// checkCrypt fails the test if the room is not as the Crypt has to be. Its first actors are its enemies.
+func checkCrypt(t *testing.T, room *testRoom, enemies int) {
+	t.Helper()
+	sizeX, sizeY := room.gameMap.GetSize()
+	screenX, screenY := room.gameMap.GetCanvasSize()
+	if sizeX < 120*20 || sizeY < 90*20 || screenX != 800 || screenY != 600 {
+		t.Errorf("the map has %dx%d px on a screen of %dx%d, want at least 2400x1800 on one of 800x600", sizeX, sizeY, screenX, screenY)
+	}
+	scriptOnly := 0
+	for _, a := range room.rules.actors[:enemies] {
+		if a.kind.ScriptOnly {
+			scriptOnly++
+		}
+	}
+	if enemies < 15 || enemies > 20 || scriptOnly < 5 {
+		t.Errorf("%d enemies, %d of them marauders or hunters, want 15 to 20 with at least 5", enemies, scriptOnly)
+	}
+	if len(room.rules.checkpoints) != 2 || len(room.rules.gates) != 1 {
+		t.Fatalf("%d fires and %d gates, want 2 and 1", len(room.rules.checkpoints), len(room.rules.gates))
+	}
+	anywhere := func(place) bool { return true }
+	start := room.gameMap.GetRespawnLocations()[0]
+	ways := waysFrom(room, place{start.X, start.Y}, anywhere)
+	fires := []place{}
+	for _, fire := range room.rules.checkpoints {
+		fires = append(fires, place{fire.x, fire.y})
+	}
+	slices.SortFunc(fires, func(a, b place) int { return ways[a] - ways[b] })
+	entrance, deep, gate := fires[0], fires[1], room.rules.gates[0]
+	if ways[entrance]*10 > 200 {
+		t.Errorf("the first fire is %d px from the start, want it at the entrance", ways[entrance]*10)
+	}
+	sees := func(a *Actor, at place) bool {
+		return a.distanceTo(at.x, at.y) <= SightPx && !room.rules.solids.Blocks(a.x, a.y, at.x, at.y)
+	}
+	for _, at := range append([]place{{start.X, start.Y}}, fires...) {
+		if ways[at] == 0 && at != (place{start.X, start.Y}) {
+			t.Errorf("no hero can walk to (%v, %v) with the gate closed", at.x, at.y)
+		}
+		for _, a := range room.rules.actors[:enemies] {
+			if sees(a, at) {
+				t.Errorf("%s sees (%v, %v)", a.GetID(), at.x, at.y)
+			}
+		}
+	}
+	lever := place{gate.leverX, gate.leverY}
+	if ways[lever] == 0 {
+		t.Error("no hero can walk to the lever with the gate closed")
+	}
+
+	// An enemy is on the way if whoever wants to pass it unseen does not get to the deep fire
+	passed := 0
+	for _, a := range room.rules.actors[:enemies] {
+		if !walkableFrom(room, entrance, func(at place) bool { return !sees(a, at) })[deep] {
+			passed++
+		}
+	}
+	if passed < 6 {
+		t.Errorf("the way to the deep fire passes %d enemies, want at least 6", passed)
+	}
+	closed := waysFrom(room, entrance, anywhere)
+	room.rules.setGates(func(*Gate) bool { return true })
+	opened := waysFrom(room, entrance, anywhere)
+	room.rules.setGates(func(*Gate) bool { return false })
+	if opened[deep] == 0 || opened[deep]*3 > closed[deep] {
+		t.Errorf("the way to the deep fire is %d px through the gate and %d px without it, want at most a third", opened[deep]*10, closed[deep]*10)
+	}
+
+	// The first hall is what the way comes to first: whoever does not get past its enemies gets to no item
+	hall := map[string]bool{"enemy-crypt-69-23": true, "enemy-crypt-81-24": true}
+	first := walkableFrom(room, entrance, func(at place) bool {
+		return !slices.ContainsFunc(room.rules.actors[:enemies], func(a *Actor) bool { return hall[a.GetID()] && sees(a, at) })
+	})
+	for _, item := range room.rules.items {
+		if first[place{item.x, item.y}] {
+			t.Errorf("%s is not beyond the first hall", item.GetID())
+		}
+	}
+
+	// The hall for the boss: free ground of 50x40 cells to which the way leads past the deep fire
+	isOpen := func(x, y float64) bool {
+		return !room.rules.solids.Overlaps(x, y, 1) && !slices.ContainsFunc(room.rules.actors[:enemies], func(a *Actor) bool { return sees(a, place{x, y}) })
+	}
+	hallAt := func(left, top float64) bool {
+		for y := top + 10; y < top+40*20; y += 20 {
+			for x := left + 10; x < left+50*20; x += 20 {
+				if !isOpen(x, y) {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	found := false
+	for top := 0.0; top <= float64(sizeY)-40*20 && !found; top += 20 {
+		for left := 0.0; left <= float64(sizeX)-50*20 && !found; left += 20 {
+			if hallAt(left, top) {
+				found = true
+				middle := place{left + 25*20, top + 20*20}
+				if closed[middle] <= closed[deep] {
+					t.Errorf("the hall at (%v, %v) is %d px from the first fire, and the second one %d", left, top, closed[middle]*10, closed[deep]*10)
+				}
+			}
+		}
+	}
+	if !found {
+		t.Error("there is no hall of 50x40 cells out of sight of all enemies")
+	}
+}
+
+// cryptWay is a way from the start of the Crypt to its lever, which test/e2e/quest.js has too (CRYPT_WAY).
+var cryptWay = []place{
+	{930, 470}, {1130, 500}, {1230, 660}, {1700, 660}, {1810, 480}, {1880, 560}, {1880, 860}, {1860, 990},
+	{1740, 990}, {1600, 800}, {1230, 800}, {1120, 800}, {890, 740},
+}
+
+// AC1.1: the browser test runs along the way to the lever. Here it is shown that a hero that does not stop gets there alive.
+func TestCrypt_WayToTheLever(t *testing.T) {
+	t.Parallel()
+	room := cryptRoom(t)
+	hero, gate, began := room.join("ann"), room.rules.gates[0], room.clock.Now()
+	for _, to := range cryptWay {
+		for !gate.isOpen && (math.Abs(hero.x-to.x) > 10 || math.Abs(hero.y-to.y) > 10) {
+			room.key(hero, "A", to.x < hero.x-10)
+			room.key(hero, "D", to.x > hero.x+10)
+			room.key(hero, "W", to.y < hero.y-10)
+			room.key(hero, "S", to.y > hero.y+10)
+			room.run(tick)
+			if hero.dead || room.clock.Now().Sub(began) > time.Minute {
+				t.Fatalf("on the way to %v the hero is at (%v, %v), dead: %v", to, hero.x, hero.y, hero.dead)
+			}
+		}
+		t.Logf("%v: health %d after %v", to, hero.health, room.clock.Now().Sub(began))
+	}
+	if !gate.isOpen {
+		t.Error("the gate is closed")
+	}
+}
+
+// AC2.4: benchmarkCrypt measures the slowest tick of the Crypt with all its enemies after four heroes. The heroes run
+// around in the south-east hall, and the enemies begin around them, with the pillars of the hall between some. It
+// reports how many enemies had a target in the tick in which the fewest had one.
+func benchmarkCrypt(b *testing.B) {
+	const ticks = int(4 * time.Second / tick)
+	took := make([][]time.Duration, ticks)
+	room := cryptRoom(b)
+	enemies := slices.Clone(room.rules.actors)
+	heroes := []*Actor{room.join("ann"), room.join("ben"), room.join("cat"), room.join("dan")}
+	fewest := len(enemies)
+	for b.Loop() {
+		room.rules.Reset()
+		for i := range ticks {
+			for j, hero := range heroes {
+				hero.health = 1 << 30
+				angle := float64(i)/8 + float64(j)*math.Pi/2
+				room.put(hero, 2170+30*math.Cos(angle), 1240+30*math.Sin(angle))
+			}
+			if i == 0 {
+				for j, a := range enemies {
+					angle := 2 * math.Pi * float64(j) / float64(len(enemies))
+					x, y := room.rules.solids.Slide(2170+220*math.Cos(angle), 1240+220*math.Sin(angle), a.kind.RadiusPx, 0, 0)
+					a.brain.homeX, a.brain.homeY = x, y
+					room.put(a, x, y)
+					a.brain.pursue(heroes[j%len(heroes)])
+					a.brain.seenX, a.brain.seenY, a.brain.seenAt = 2170, 1240, room.clock.Now()
+				}
+			}
+			room.clock.Advance(tick)
+			began := time.Now()
+			raised := room.rules.AfterTick(room.objects).Events
+			took[i] = append(took[i], time.Since(began))
+			for _, event := range raised {
+				room.apply(event)
+			}
+			engaged := 0
+			for _, a := range enemies {
+				if a.brain.target != nil {
+					engaged++
+				}
+			}
+			fewest = min(fewest, engaged)
+		}
+	}
+	reportSlowest(b, took)
+	b.ReportMetric(float64(fewest), "enemies-after-heroes")
+}
+
+// AC1.5: a zone that was saved before there were gates opens with its items as they were and all gates closed. no e2e
+// because it needs an older world.
+func TestLoad_WithoutGates(t *testing.T) {
+	t.Parallel()
+	const items = `"items": [{"id": "item-crypt-5-39", "kind": "bow", "x": 1000, "y": 500}, {"id": "item-13-13", "kind": "longsword", "x": 1040, "y": 500}]`
+	split := func(version int) json.RawMessage {
+		world, err := Quest{}.SplitWorld(MapCrypt, fmt.Appendf(nil, `{"version": %d, %s}`, version, items))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return world.Zones[MapCrypt]
+	}
+	for name, document := range map[string]json.RawMessage{
+		"format 1": split(1), "format 2": split(2),
+		"format 3": json.RawMessage(`{"version": 3, ` + items + `}`), "format 4": json.RawMessage(`{"version": 4, ` + items + `}`),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			state := &engine.WorldState{Zones: map[game_maps.MapType]json.RawMessage{MapCrypt: document}}
+			if err := (Quest{}).CheckWorld(maps, state); err != nil {
+				t.Fatal(err)
+			}
+			room := cryptRoom(t)
+			if err := room.rules.Load(document); err != nil {
+				t.Fatal(err)
+			}
+			for _, gate := range room.rules.gates {
+				if gate.isOpen || !room.rules.solids.Overlaps(930, 670, 5) {
+					t.Errorf("%s is open", gate.GetID())
+				}
+			}
+			zone, err := room.rules.SaveZone()
+			if err != nil {
+				t.Fatal(err)
+			}
+			const want = `{"version":5,"items":[{"id":"item-crypt-5-39","kind":"bow","x":1000,"y":500},{"id":"item-13-13","kind":"longsword","x":1040,"y":500}]}`
+			if string(zone) != want {
+				t.Errorf("the zone is\n%s\nwant\n%s", zone, want)
+			}
+		})
+	}
+}
+
+// An open gate is open in a room that loads what was saved. An ID that the map does not have is left out.
+func TestLoad_OpenGates(t *testing.T) {
+	t.Parallel()
+	const document = `{"version":5,"items":[],"openGates":["gate-crypt-gone","gate-crypt-way-back"]}`
+	if err := (Quest{}).CheckWorld(maps, &engine.WorldState{Zones: map[game_maps.MapType]json.RawMessage{MapCrypt: json.RawMessage(document)}}); err != nil {
+		t.Fatal(err)
+	}
+	room := cryptRoom(t)
+	if err := room.rules.Load(json.RawMessage(document)); err != nil {
+		t.Fatal(err)
+	}
+	if state, _ := room.rules.gates[0].GetStateValue(StateOpen); state != true || room.rules.solids.Overlaps(930, 670, 5) {
+		t.Errorf("the state of the gate says %v, want it open", state)
+	}
+	zone, err := room.rules.SaveZone()
+	if want := `{"version":5,"items":[],"openGates":["gate-crypt-way-back"]}`; err != nil || string(zone) != want {
+		t.Errorf("the zone is\n%s, %v\nwant\n%s", zone, err, want)
+	}
+}

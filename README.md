@@ -139,8 +139,9 @@ See [bot2/README.md](bot2/README.md) to install it and train models, and
 
 ## Game Rules
 
-A world has two zones, the Vale and the Moor. Everybody starts in the camp of the Vale. A gate in its west has the passage to
+A world has three zones, the Vale, the Moor and the Crypt. Everybody starts in the camp of the Vale. A gate in its west has the passage to
 the Moor right behind it: walk onto the light to go there, and take the one in the east of the Moor to come back.
+The passage to the Crypt, a dungeon, is in the north-east of the Moor.
 
 - Fight the enemies together: everyone who harmed one gets the kill. They come back after 45 seconds
 - An enemy that dies gives experience to every living hero of the zone, wherever it stands, and to a dead one that harmed it. With enough of it you get a new level, up to 20. The blue-violet bar at the bottom left shows the way to the next one. A level does not make you stronger yet
@@ -150,9 +151,10 @@ the Moor right behind it: walk onto the light to go there, and take the one in t
 - Hold your guard up and blows from the front cost you stamina, not health. One that costs more than you have left breaks your guard: the rest hurts, and you can do nothing for a moment
 - Raise your guard just before a blow lands and you parry it: it costs nothing, and whoever struck you, unless from afar, stands open for a second and a half. To press again and again does not work
 - Strikes, rolls and blocked blows cost stamina, the yellow bar, which comes back when you pause and your guard is down
-- You keep your weapons, health, kills and level on the way, and enemies do not follow you. The Moor is the larger zone, and the only one with marauders and hunters
-- You begin with a sword. Longswords, which hit harder, and bows, which shoot, lie in both zones: pick them up, and equip one at a time. Drop a weapon to give it to another player
-- Touch a fire, and you come back there 3 seconds after you die, also from the other zone, with all your weapons
+- You keep your weapons, health, kills and level on the way, and enemies do not follow you. The Moor and the Crypt are larger than the Vale, and only they have marauders and hunters
+- A gate in the Crypt closes the short way between its entrance and the fire deep inside. Walk to the lever on the inner side, and it is open for everybody, for good
+- You begin with a sword. Longswords, which hit harder, and bows, which shoot, lie in all zones: pick them up, and equip one at a time. Drop a weapon to give it to another player
+- Touch a fire, and you come back there 3 seconds after you die, also from another zone, with all your weapons
 - Your hero stays yours: leave a game and join it again with the same account, and you have your weapons, your level and your fire back. Without login your name is your hero, and nobody can join under the name of somebody who is playing
 
 | Action | Keyboard and mouse | Xbox controller |

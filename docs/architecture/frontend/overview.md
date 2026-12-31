@@ -58,6 +58,7 @@ frontend/
 │       ├── ActorGameObject.js      # Heroes and enemies, health bars, HUD
 │       ├── CheckpointGameObject.js # The fires of checkpoints
 │       ├── PassageGameObject.js    # The passages to other zones
+│       ├── GateGameObject.js       # The gates and their levers
 │       ├── BoltGameObject.js       # What archers and heroes with a bow shoot
 │       ├── ItemGameObject.js       # A weapon on the ground
 │       └── BlockGameObject.js      # Static walls

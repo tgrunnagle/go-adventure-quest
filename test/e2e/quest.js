@@ -108,6 +108,20 @@ export async function goToVale(page, name) {
   await goThrough(page, name, 'd', 'The Vale');
 }
 
+// The hero of a player that has just arrived in the Moor walks around the wall beside the arrival, along a way where no
+// enemy sees it, to the passage in the north-east, and through it to the Crypt
+export async function goToCrypt(page, name) {
+  await runAlong(page, name, [{ x: 2270, y: 826 }, { x: 2174, y: 826 }, { x: 2174, y: 130 }, { x: 2290, y: 130 }]);
+  await goThrough(page, name, 'd', 'The Crypt');
+}
+
+// From the start of the Crypt to the lever of its gate, past enemies that do not catch who does not stop. The same as
+// cryptWay in backend/pkg/quest/crypt_test.go
+export const CRYPT_WAY = [
+  [930, 470], [1130, 500], [1230, 660], [1700, 660], [1810, 480], [1880, 560], [1880, 860], [1860, 990],
+  [1740, 990], [1600, 800], [1230, 800], [1120, 800], [890, 740],
+].map(([x, y]) => ({ x, y }));
+
 // Walks through the passage beside a hero until it is in the zone with a name. The page lets the key go by itself, as
 // the hero walks on in the new zone
 async function goThrough(page, name, key, zone) {

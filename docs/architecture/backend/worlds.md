@@ -35,8 +35,8 @@ Each world is one JSON document (`worldDocument`), written whole each time:
 | `zones` | For each zone, by its map, what the rules saved of it. The engine does not read it |
 | `heroes` | For each [account or username](#whose-hero-it-is) that has anything, what the rules saved of it. The engine does not read it either |
 
-In the quest both have a version of their own, `savedVersion`, which is 4 ([saved.go](../../../backend/pkg/quest/saved.go)):
-- a zone (`savedZone`) has every item on its ground, with its ID, its kind and its place;
+In the quest both have a version of their own, `savedVersion`, which is 5 ([saved.go](../../../backend/pkg/quest/saved.go)):
+- a zone (`savedZone`) has every item on its ground, with its ID, its kind and its place, and the IDs of its open [gates](zones.md#gates) (`openGates`);
 - a hero (`savedHero`) has its items, the equipped one, its checkpoint with the zone of it, and its [experience](progression.md). That of an account also has the
   `username` that its player had last.
 
@@ -52,9 +52,10 @@ master is. In a world that wakes, all enemies are at home, and a hero starts at 
   of it, as only the rules can read it. The state of the quest has a version of its own there: in 1 a hero is its username, and in 2 it can
   be an account's. The server reads both. The world is saved in format 2 with its next change. A server from before refuses it then, with 409.
 - **Version 3 of the quest**, from before there was experience, has zones and heroes as now but no `xp`, and is read too: its heroes begin
-  at level 1. Each zone is saved in version 4 when it opens, and each hero with its next change, so a document can have both. A server
+  at level 1. **Version 4**, from before there were gates, is read too: all gates of its zones are closed. Each zone is saved in version 5 when it opens, and each hero with its next change, so a document can have both. A server
   from before refuses it then, with 409.
-- **A zone that a document does not have**, such as the Moor in one of format 1, opens as its map has it.
+- **A zone that a document does not have**, such as the Crypt in one from before there was a Crypt, opens as its map has it.
+- **A gate that the map no longer has** is left out.
 - **A zone that the world no longer has**, because no passage leads there any more, is a reason to refuse the document, as its
   items would be lost.
 

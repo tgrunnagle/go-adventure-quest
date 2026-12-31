@@ -46,7 +46,7 @@ change, or the tile sheet or the theme's backdrop loads, so the periodic full up
 it.
 
 **Theme.** `ROOM_THEMES` in [RoomThemes.js](../../../frontend/public/RoomThemes.js) lists the themes
-a room can be drawn with, for now `vale`. Each map of the server names one, which
+a room can be drawn with, for now `vale` and `crypt`. Each map of the server names one, which
 arrives as `mapTheme` in `RejoinGameResponse` and in every full update, and goes to `setTheme()`.
 `handleGameStateUpdate()` ignores the `mapTheme` of a full update older than the last full one it
 applied, like its blocks (see [Order of updates](protocol.md#order-of-updates)). A name this client
@@ -61,7 +61,7 @@ are dark: `generate-room-art.js` fails on one that is too dark.
 **Tiles.** Each 20 px cell of a block is a 10×10 art pixel tile from the theme's row of `tiles.png`,
 whose columns are `TILES` in Sprites.js. The server merges cells into rectangles, so one wall
 can be several blocks: `tileCells()` looks at the cells of all of them. A cell with no block below it is the
-front of a rock, with a shadow at its foot, and the others are its top. Some free cells above blocks
+front of a rock or a wall, with a shadow at its foot, and the others are its top. Some free cells above blocks
 get a plant. Plants and shadows are only for show, and the choice of a tile depends on nothing but the cell's position, so every player
 sees the same ones. `gridCells()` returns null for a block that is not a rectangle on the grid, and it gets a
 flat fill instead.

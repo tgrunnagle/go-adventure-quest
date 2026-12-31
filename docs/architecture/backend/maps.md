@@ -40,7 +40,8 @@ type is the name of its JSON file without the extension. The metadata (`MapMetad
   starts at it, but places the blocks from row 0 and column 0, so any other origin would put the
   spawns and the layout of `GET /api/maps` out of line with the blocks.
 - `passages`: the ways to other maps (see below).
-- `id_prefix`: what goes into the IDs of the items, checkpoints and enemies of the map (see below).
+- `gates`: walls that a hero can open (see below).
+- `id_prefix`: what goes into the IDs of the items, checkpoints, enemies and gates of the map (see below).
 
 Layout format: 'B' = block, '.' or any other character = empty. A game can give other characters a
 meaning and read their cells with `Map.GetMarks()`. `GET /api/maps` sends each map's
@@ -57,16 +58,28 @@ An entry of `passages` has the `id` of the [passage](zones.md#passages) on this 
 
 `Catalog.Load()` refuses a map with a passage to a map or passage that does not exist.
 
+### Gates
+
+An entry of `gates` has the `id` of the [gate](zones.md#gates) on this map, its `cells`, and the cell of its `lever`. The Crypt has:
+
+```json
+{"id": "way-back", "cells": [{"x": 45, "y": 33}, {"x": 46, "y": 33}, {"x": 47, "y": 33}], "lever": {"x": 43, "y": 36}}
+```
+
+`Catalog.Load()` refuses a map with a gate without an ID of its own, whose cells are not open or fill no rectangle, or whose
+lever is in a block or in the gate (`buildGates()`).
+
 ### IDs that worlds keep
 
 Items, checkpoints and enemies have the ID of their cell, such as `item-16-13`, and on a map with an `id_prefix` that too, such as
 `item-moor-61-39`, so that no two zones of a world share one. Saved worlds have these IDs. So on a map that has been
 released, **never move or remove a cell of an item or a checkpoint, and never change the `id_prefix`**: worlds that have the item or a hero with that checkpoint could
 not be opened any more. New ones may be added, but a world that has the zone already does not get a new item.
+The ID of a gate, such as `gate-crypt-way-back`, is saved while it is open. A gate may go: worlds that had it open leave it out.
 
 ### The maps of the quest
 
-The [quest](quest.md) ships four maps, all drawn with the theme `vale`. Players come to two of them, which are the zones of a world; the other two are for training and tests.
+The [quest](quest.md) ships five maps, drawn with the theme `vale`, but for the Crypt, which has its own. Players come to three of them, which are the zones of a world; the other two are for training and tests.
 - `vale`, of 100×75 cells (2000×1500 px) with a screen of 40×30 cells: 15 enemies, five checkpoints, a
   longsword and a bow in the camp at the start, and one more of each farther out. One archer stands alone
   south of the camp. A hero that leaves the camp by its south gate and runs straight east, between two
@@ -74,7 +87,12 @@ The [quest](quest.md) ships four maps, all drawn with the theme `vale`. Players 
   the passage to the Moor right behind it, where no enemy sees a hero that comes from the start.
 - `moor`, of 120×90 cells (2400×1800 px) with a screen of 40×30 cells, in the west of the Vale: 18 enemies (5 skeletons, 4 archers,
   3 brutes and 2 each of shieldbearers, marauders and hunters), three checkpoints, a longsword and a bow. The passage to the Vale is at its east edge, between two walls, where no enemy sees
-  who arrives. A way around the whole edge of the map is out of sight of every enemy.
+  who arrives. The passage to the Crypt is at the same edge in the north. A way around the whole edge of the map, past both, is out of sight of every enemy.
+- `crypt`, of 128×90 cells (2560×1800 px) with a screen of 40×30 cells and the theme `crypt`: rooms and halls with ways between them, and
+  18 enemies (5 skeletons, 3 archers, 2 each of brutes and shieldbearers, and 3 each of marauders and hunters). The first room has the passage to the Moor and a fire. The way
+  to the second fire, deep inside, leads through four halls. A [gate](zones.md#gates) with its lever
+  on the side of the second fire joins the two rooms, and makes that way less than a third as long. The longsword and the bow lie in two halls off the way, beyond the first hall.
+  Behind the second fire is a hall of more than 50×40 cells with nothing in it.
 - `arena`, of 40×30 cells (800×600 px), so one screen: some cover, a longsword and a bow beside the start,
   and a skeleton, an archer and a brute, all of which see the start.
 - `ruins`, of 40×30 cells: a skeleton and two marauders, each in a corner of its own between walls of 200 px
@@ -83,12 +101,12 @@ The [quest](quest.md) ships four maps, all drawn with the theme `vale`. Players 
   can meet each of them alone. The wall beside the start has a foot, in whose corner a hero is out of sight.
   The map has no items and no checkpoints.
 
-Their order in the list is `vale`, `arena`, `ruins`, `moor`. A room keeps the map it was created with. Their layouts
+Their order in the list is `vale`, `arena`, `ruins`, `moor`, `crypt`. A room keeps the map it was created with. Their layouts
 also have `C`, a checkpoint, and the homes of enemies: `E` for a skeleton, `A` for an archer,
 `R` for a brute, `M` for a marauder, `H` for a hunter and `S` for a shieldbearer, the `cell` of each kind in `kinds.json`.
 [Items](items.md) lie at `L`, a longsword, and `W`, a bow, the `cell` of each weapon in `items.json`.
 `TestShippedMaps` checks that each map is closed, that everybody in it stands on free ground, and that a hero
-can walk to every item. `TestShippedMaps_Zones` checks each world of several zones: every map is larger than the screen in both
+can walk to every item, and that the Crypt is as above (`checkCrypt()`). `TestShippedMaps_Zones` checks each world of several zones: every map is larger than the screen in both
 directions, each passage leads back, both ends can be walked to, no enemy sees an arrival, and no ID is there twice.
 
 The `theme` of the metadata names the art the game client draws the map with, a key of `ROOM_THEMES`

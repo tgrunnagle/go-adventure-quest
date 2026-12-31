@@ -274,7 +274,8 @@ func TestStore_ReplacedServer_Idle(t *testing.T) {
 	}
 }
 
-// arenaItems is how many items the arena has, and worldItems how many the Vale and the Moor have together.
+// arenaItems is how many items the arena has, and worldItems how many the Vale and the Moor have
+// together, which are the zones that the players of the tests go to.
 const (
 	arenaItems = 2
 	worldItems = 6

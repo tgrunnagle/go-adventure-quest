@@ -9,6 +9,7 @@
   "screen_size": {"x": 40, "y": 30},
   "id_prefix": "moor",
   "passages": [
-    {"id": "vale", "cell": {"x": 116, "y": 45}, "to": {"map": "vale", "passage": "moor"}, "arrival": {"x": 113, "y": 45}}
+    {"id": "vale", "cell": {"x": 116, "y": 45}, "to": {"map": "vale", "passage": "moor"}, "arrival": {"x": 113, "y": 45}},
+    {"id": "crypt", "cell": {"x": 117, "y": 6}, "to": {"map": "crypt", "passage": "moor"}, "arrival": {"x": 114, "y": 6}}
   ]
 }

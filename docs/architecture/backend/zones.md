@@ -1,12 +1,13 @@
 # Zones and passages
 
-> **Covers**: The zones of a world, the passages between them, the way of a hero from one zone to another, and
+> **Covers**: The zones of a world, the passages between them, the gates in them, the way of a hero from one zone to another, and
 > what belongs to a zone and what to the world.
 >
 > **Code**: [`backend/pkg/engine/server/zones.go`](../../../backend/pkg/engine/server/zones.go),
 > [`backend/pkg/engine/server/world.go`](../../../backend/pkg/engine/server/world.go),
 > [`backend/pkg/engine/server/party.go`](../../../backend/pkg/engine/server/party.go),
 > [`backend/pkg/quest/passage.go`](../../../backend/pkg/quest/passage.go),
+> [`backend/pkg/quest/gate.go`](../../../backend/pkg/quest/gate.go),
 > [`backend/pkg/engine/game_maps/catalog.go`](../../../backend/pkg/engine/game_maps/catalog.go)
 >
 > **Related**: [Worlds](worlds.md), [Server, rooms and events](rooms.md), [Maps](maps.md), [WebSocket
@@ -14,10 +15,11 @@
 
 - **Zone**: one map of a [world](worlds.md), with a room of its own while the world is awake.
 - **Passage**: a place of a map that leads to a passage of another zone.
+- **Gate**: a wall across a way in a zone, until a hero opens it for good at its **lever**.
 - **First zone**: the zone that a world began with. New heroes start there.
 
 The first zone and all maps that passages lead to, from zone to zone, are the zones of a world
-(`Catalog.Zones()`). In the quest a world has the Vale and the [Moor](maps.md#the-maps-of-the-quest). No passage
+(`Catalog.Zones()`). In the quest a world has the Vale, the Moor and the [Crypt](maps.md#the-maps-of-the-quest), in a row. No passage
 leads to the Arena or the Ruins, so a world on one of them has one zone, as has every training and stepped room:
 `Room.Passages()` is empty there, and the rules put no passage in the room.
 
@@ -30,7 +32,7 @@ without a database, and also the only room of a training game.
 |---|---|
 | Code, password, name, `scriptedEnemies`, the map it began with | A room with an ID, a tick loop and a sim clock |
 | Its members, at most 16 in all zones together | The members that are in it, and the ones that see each other |
-| For each [hero](worlds.md#whose-hero-it-is) its items, its weapon, its experience, and its checkpoint with the zone of it | The items on its ground, its enemies and its bolts |
+| For each [hero](worlds.md#whose-hero-it-is) its items, its weapon, its experience, and its checkpoint with the zone of it | The items on its ground, its enemies, its bolts and its gates |
 | The newest saved state of every zone and hero, and the revision | A [game master](game-master.md#game-master) of its own |
 
 - All zones open together when a world is made or wakes, and close together when nobody is in any of them. So a
@@ -67,6 +69,20 @@ room each is an object of type `passage`, with the place and, as `name`, the nam
 - A dead hero comes to life at its checkpoint, or at the start of the first zone. If that is in another zone, it goes there
   when its time has come, with its statistics.
 
+## Gates
+
+The metadata of a map lists its [gates](maps.md#gates). In a room each is an object of type `gate` with the `pts` of its corners, as a
+block has them, the place of its `lever` and whether it is `open`. It has no bounding shape, so every player gets it, wherever its hero is, as every block.
+
+- **Closed** it is a wall for everybody: actors, charges, bolts and the sight of enemies stop at it, as at a block, and so does
+  [path finding](quest.md#path-finding).
+- **It opens** as soon as a living hero is within 36 px (`LeverTouchPx`) of the lever with no wall and no closed gate in between, for
+  everybody in the same tick (`pullLevers()`). So a gate whose lever is on one side of it cannot be opened from the other.
+- **It stays open**: the world [saves](worlds.md#what-is-saved) it. Only a reset, which there is in training and stepped rooms alone, closes it again.
+
+`TestGate_*` ([gate_test.go](../../../backend/pkg/quest/gate_test.go)) has the rules, `TestWorld_GateStaysOpen` a restart of the server,
+and `crypt.spec.js` the page.
+
 ## The way of a hero
 
 `Ruleset.AfterTick()` names who leaves (`TickResult.Departures`). The hero leaves in one hold of the `simLock` of one room, and
@@ -99,7 +115,7 @@ HTTP a token works only for the zone of its player, and gets 403 for the others.
 
 `TestPassage_*` ([passage_test.go](../../../backend/pkg/quest/passage_test.go)) has the rules, `TestZones_*` and
 `TestWorld_*` ([zones_test.go](../../../backend/pkg/engine/server/zones_test.go)) the ways between rooms, and
-`zones.spec.js` the page. `BenchmarkWorlds` runs 50 worlds of the Vale and the Moor, each with a connected
+`zones.spec.js` the page. `BenchmarkWorlds` runs 50 worlds of three zones, each with a connected
 player, and reports how many ticks a second their rooms do:
 
 ```

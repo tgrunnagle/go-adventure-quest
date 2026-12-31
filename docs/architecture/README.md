@@ -133,7 +133,7 @@ module's `initGame()`.
 | Change the weapons of heroes, or what they do with items | [backend/items.md](backend/items.md), [frontend/react-app.md](frontend/react-app.md#inventory-window) | `backend/pkg/quest/items.json`, `weapons.go`, `item.go`, and its copy `bot2/src/bot/game/quest/items.json`; `frontend/public/Weapons.js` |
 | Change the zone map | [frontend/react-app.md](frontend/react-app.md#zone-map) | `frontend/public/ZoneMap.js`, `backend/pkg/engine/server/party.go` |
 | Change blocks | [backend/blocks.md](backend/blocks.md) | `backend/pkg/engine/game_objects/block_game_object.go` |
-| Add or change a map, or a passage between two | [backend/maps.md](backend/maps.md) | `backend/pkg/quest/maps/`, `backend/pkg/engine/game_maps/`, `bot2/src/bot/models/scenarios.py` |
+| Add or change a map, a passage between two, or a gate | [backend/maps.md](backend/maps.md), [backend/zones.md](backend/zones.md#gates) | `backend/pkg/quest/maps/`, `backend/pkg/engine/game_maps/`, `backend/pkg/quest/gate.go`, `bot2/src/bot/models/scenarios.py` |
 | Change locking or multi-pod routing | [backend/concurrency.md](backend/concurrency.md) | `backend/pkg/engine/server/server.go`, `peers.go`, `room_directory.go` |
 | Change a deployment (compose) | [backend/concurrency.md](backend/concurrency.md#several-pods), [backend/worlds.md](backend/worlds.md#the-database), [backend/login.md](backend/login.md#keycloak-in-compose), [bot/bots-and-service.md](bot/bots-and-service.md#bot-service-service) | `docker-compose.yaml`, `keycloak/`, `Taskfile.yml` |
 | Change the training step API or stepped rooms | [backend/training-step.md](backend/training-step.md), [bot/gym.md](bot/gym.md) | `backend/pkg/engine/server/http_handlers.go`, `bot2/src/bot/gym/stepped_env.py` |
@@ -173,6 +173,8 @@ Each term links to the section that defines it.
 - **Zone map**: the window that shows the outline of the zone and where its players are
   ([zone map](frontend/react-app.md#zone-map)). It is not a map, which is a level.
 - **Passage**: a place of a map that leads to a passage of another zone ([passages](backend/zones.md#passages)).
+- **Gate**: a wall across a way in a zone, which a hero opens for good ([gates](backend/zones.md#gates)).
+- **Lever**: the place where a hero opens a gate ([gates](backend/zones.md#gates)).
 - **Awake** and **asleep**: a world is awake while it has rooms, and otherwise asleep, only in the database
   ([worlds](backend/worlds.md)).
 - **Actor**, **hero** and **enemy**: whoever has health in the quest, played by a person or by a

@@ -405,8 +405,8 @@ func TestWorld_OpensFormat1WithAccounts(t *testing.T) {
 	}
 	_, hasAnn := after.Heroes[engine.Owner{Account: "ann-id"}]
 	_, hasBen := after.Heroes[engine.Owner{Account: "ben-id"}]
-	if after.Version != 2 || len(after.Zones) != 2 || len(after.Heroes) != 2 || !hasAnn || !hasBen {
-		t.Errorf("the world is saved as %+v, want format 2 with both zones, ann and ben", after)
+	if after.Version != 2 || len(after.Zones) != 3 || len(after.Heroes) != 2 || !hasAnn || !hasBen {
+		t.Errorf("the world is saved as %+v, want format 2 with all three zones, ann and ben", after)
 	}
 }
 

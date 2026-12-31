@@ -1155,8 +1155,8 @@ func TestWorld_OpensFormat1(t *testing.T) {
 	if err := json.Unmarshal([]byte(strings.SplitN(wt.document("OLDER"), " ", 2)[1]), &after); err != nil {
 		t.Fatal(err)
 	}
-	if after.Version != 2 || len(after.Zones) != 2 || len(after.Heroes) != 1 {
-		t.Errorf("the world is saved as %+v, want format 2 with both zones and ann", after)
+	if after.Version != 2 || len(after.Zones) != 3 || len(after.Heroes) != 1 {
+		t.Errorf("the world is saved as %+v, want format 2 with all three zones and ann", after)
 	}
 }
 

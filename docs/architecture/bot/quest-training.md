@@ -126,7 +126,7 @@ The heroes decide every server step, and the learner every `decision_steps` step
 can learn too, but nothing that a model observes tells it of a guard or of stamina. `game: quest` and
 `enemy_kinds` are fields of `OrchestratorConfig`, and of `ModelMetadata`, so a model remembers its kinds. A
 config that names no map plays the arena (`OrchestratorConfig.room_settings`). It can name the larger map
-`vale`, whose walls bot2 reads as far as its blocks go.
+`vale`, whose walls bot2 reads as far as its blocks go. A closed [gate](../backend/zones.md#gates) is a wall too, until it opens.
 
 `bot model evaluate <id> --opponent
 scripted_hero` plays a model against the party. An evaluation records wins, losses and draws, and as `play`
