@@ -1,78 +1,23 @@
+import { project, tracePlaces } from './Camera.js';
 import { Constants } from './Constants.js';
 import { DEFAULT_THEME, ROOM_THEMES } from './RoomThemes.js';
 import { backdropSheet, sprites } from './Sprites.js';
 
-// The grid cells, as [column, row], of a block's polygon, or null if it is not a
-// rectangle whose sides lie on the grid
-export function gridCells(points) {
-    if (points?.length !== 4) return null;
-
-    const size = Constants.BLOCK_CELL_PX;
-    const xs = points.map(point => point.X);
-    const ys = points.map(point => point.Y);
-    const [left, right] = [Math.min(...xs), Math.max(...xs)];
-    const [top, bottom] = [Math.min(...ys), Math.max(...ys)];
-    if (left === right || top === bottom) return null;
-    if (![left, right, top, bottom].every(side => Number.isInteger(side / size))) return null;
-
-    const hasCorner = (x, y) => points.some(point => point.X === x && point.Y === y);
-    if (![left, right].every(x => hasCorner(x, top) && hasCorner(x, bottom))) return null;
-
-    const cells = [];
-    for (let row = top / size; row < bottom / size; row++) {
-        for (let column = left / size; column < right / size; column++) {
-            cells.push([column, row]);
-        }
-    }
-    return cells;
-}
-
-// A number from 0 to 99 that looks random but is the same for a cell every time,
-// so that a room looks the same to every player and after every redraw
-function cellNumber(column, row) {
-    const mixed = Math.imul(column * 73856093 ^ row * 19349663, 0x5bd1e995);
-    return ((mixed ^ mixed >>> 15) >>> 0) % 100;
-}
-
-// The tiles of a theme that show blocks, as {column, row, frame}, given the cells
-// of every block: one per cell, plants in some of the free cells above them, and
-// a shadow in the free cells below them
-export function tileCells(cells, theme) {
-    const key = (column, row) => `${column},${row}`;
-    const filled = new Set(cells.map(([column, row]) => key(column, row)));
-    const tiles = [];
-    const decorations = [];
-    cells.forEach(([column, row]) => {
-        const number = cellNumber(column, row);
-        const isCovered = filled.has(key(column, row - 1));
-        const isFront = !filled.has(key(column, row + 1));
-        if (!isFront) {
-            const fill = number < 82 ? 'Fill0' : number < 93 ? 'Fill1' : 'Fill2';
-            tiles.push({ column, row, frame: theme + fill });
-        } else {
-            tiles.push({ column, row, frame: theme + (number % 2 ? 'Top1' : 'Top0') });
-        }
-        if (!isCovered && number < 16) {
-            decorations.push({ column, row: row - 1, frame: theme + (number < 8 ? 'Plant0' : 'Plant1') });
-        }
-        if (isFront) {
-            decorations.push({ column, row: row + 1, frame: `${theme}Hang` });
-        }
-    });
-    return [...decorations, ...tiles];
-}
-
-// Draws the loaded backdrop of a theme over a room, repeated at its own size
+// Draws the loaded backdrop of a theme over a room. It is a diamond, a square of the ground, and is repeated
 export function drawBackdrop(ctx, theme, width, height) {
     const image = sprites.images[backdropSheet(theme)];
-    const [stepX, stepY] = [Constants.GROUND_WIDTH_PX, Constants.GROUND_HEIGHT_PX];
-    for (let y = 0; y < height; y += stepY) {
-        for (let x = 0; x < width; x += stepX) ctx.drawImage(image, x, y, stepX, stepY);
+    const size = Constants.GROUND_CELLS * Constants.BLOCK_CELL_PX;
+    const { x: halfWidth, y: halfHeight } = project({ x: size, y: 0 });
+    for (let top = 0; top < height; top += size) {
+        for (let left = 0; left < width; left += size) {
+            const { x, y } = project({ x: left, y: top });
+            ctx.drawImage(image, x - halfWidth, y, 2 * halfWidth, 2 * halfHeight);
+        }
     }
 }
 
-// The backdrop and the blocks, which rarely change, drawn once to an offscreen
-// canvas in game coordinates and copied from there every frame
+// The ground of a room with the shadows of its walls, which rarely changes. It is drawn once to an offscreen
+// canvas and copied from there every frame
 export class BlockLayer {
     constructor() {
         this.canvas = null;
@@ -99,12 +44,12 @@ export class BlockLayer {
         return this.theme !== null && sprites.isLoaded(backdropSheet(this.theme));
     }
 
+    // Draws the ground of a room of width by height, where project() puts it
     render(canvasCtx, blocks, width, height) {
         // What the canvas shows. Not the block objects or IDs: a full update
         // replaces every block's state, usually with the same points.
         const key = JSON.stringify([
-            width, height, this.theme, sprites.isLoaded('tiles'), this.isBackdropLoaded(),
-            blocks.map(block => block.serverState.pts),
+            width, height, this.theme, this.isBackdropLoaded(), blocks.map(block => block.serverState.pts),
         ]);
         if (key !== this.drawnKey) {
             this.redraw(blocks, width, height);
@@ -112,33 +57,39 @@ export class BlockLayer {
         }
 
         canvasCtx.imageSmoothingEnabled = false;
-        canvasCtx.drawImage(this.canvas, 0, 0, width, height);
+        canvasCtx.drawImage(this.canvas, project({ x: 0, y: height }).x, 0);
     }
 
     redraw(blocks, width, height) {
+        // The room is a diamond in the picture. What is outside of it stays clear
+        const left = project({ x: 0, y: height }).x;
         this.canvas ??= document.createElement('canvas');
-        this.canvas.width = width;
-        this.canvas.height = height;
+        this.canvas.width = Math.ceil(project({ x: width, y: 0 }).x - left);
+        this.canvas.height = Math.ceil(project({ x: width, y: height }).y);
         const ctx = this.canvas.getContext('2d');
 
+        ctx.save();
+        ctx.translate(-left, 0);
+        ctx.beginPath();
+        tracePlaces(ctx, [{ x: 0, y: 0 }, { x: width, y: 0 }, { x: width, y: height }, { x: 0, y: height }]);
         ctx.fillStyle = this.backdropColor;
-        ctx.fillRect(0, 0, width, height);
+        ctx.fill();
+        ctx.clip();
         if (this.isBackdropLoaded()) {
             ctx.imageSmoothingEnabled = false;
             drawBackdrop(ctx, this.theme, width, height);
         }
 
-        const cells = [];
-        blocks.forEach(block => {
-            const blockCells = sprites.isLoaded('tiles') ? gridCells(block.serverState.pts) : null;
-            if (blockCells) {
-                cells.push(...blockCells);
-            } else {
-                block.drawFlat(ctx);
+        // Under each block and beside it, all as one path, or two shadows would add up
+        ctx.fillStyle = Constants.WALL_SHADOW_COLOR;
+        ctx.beginPath();
+        blocks.forEach(({ serverState: { pts } }) => {
+            if (!(pts?.length > 2)) return;
+            for (let shift = 0; shift <= Constants.WALL_SHADOW_PX; shift += Constants.WALL_SHADOW_PX / 2) {
+                tracePlaces(ctx, pts.map(({ X, Y }) => ({ x: X + shift, y: Y })));
             }
         });
-        tileCells(cells, this.theme ?? DEFAULT_THEME).forEach(({ column, row, frame }) => {
-            sprites.draw(ctx, frame, column * Constants.BLOCK_CELL_PX, row * Constants.BLOCK_CELL_PX);
-        });
+        ctx.fill();
+        ctx.restore();
     }
 }

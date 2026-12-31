@@ -2,17 +2,15 @@ import {
   createGame, expect, expectPlayers, expectZone, heldObjects, heroOf, joinGame, test,
 } from './game.js';
 import {
-  enemyOf, goToCrypt, goToMoor, runToLever, strikeInReach, walkToPlace,
+  enemyOf, expectInMiddle, goToCrypt, goToMoor, holdKeys, keysTo, runToLever, strikeInReach, walkTo, walkToPlace,
 } from './quest.js';
 
 // Tests of #66: the Crypt behind the Moor, and its gate, which stays open once a hero has come to its lever
 
 const CRYPT = { x: 2560, y: 1800 };
-// The view: what a window of the shape 16:9 shows of a map
-const SCREEN = { x: 800, y: 450 };
 const GATE = 'gate-crypt-way-back';
-// The gate is in the way south out of the first room, from y = 660 to 680
-const NORTH_OF_GATE = { x: 930, y: 630 };
+// The gate is in the way south out of the first room, from y = 660 to 680. The south wall of the room is at y = 640
+const SOUTH_WALL = 640;
 const GATE_TOP = 660;
 const GATE_BOTTOM = 680;
 // The skeleton of the first hall, and a place in the door to it that only this enemy sees
@@ -29,15 +27,19 @@ test('AC1.1: a closed gate stops a player until another one opens it from the in
   for (const page of [alice, bob]) await expectPlayers(page, ['Alice', 'Bob']);
   for (const page of [alice, bob]) await expect.poll(async () => (await gateOf(page))?.open).toBe(false);
 
-  // Alice walks against the gate, and still does as Bob opens it
-  await walkToPlace(alice, 'Alice', NORTH_OF_GATE);
-  await alice.keyboard.down('s');
+  // Alice walks to the wall west of the way, and along it to the south-east into the way, against the gate. So it does not
+  // matter how late her page lets a key go. She still walks as Bob opens the gate
+  await holdKeys(alice, keysTo(0, 1));
+  await expect.poll(async () => (await heroOf(alice, 'Alice')).y).toBeGreaterThan(SOUTH_WALL - 16);
+  await holdKeys(alice, keysTo(1, 1));
   await expect.poll(async () => (await heroOf(alice, 'Alice')).y).toBeGreaterThan(GATE_TOP - 16);
   await alice.waitForTimeout(500);
   const { y, rad } = await heroOf(alice, 'Alice');
   expect(y + rad).toBeLessThanOrEqual(GATE_TOP + 0.1);
 
-  await runToLever(bob, 'Bob');
+  // She stops by herself behind the gate, or she would walk on, out of what Bob is sent
+  const isThrough = walkTo(alice, 'Alice', 'y', GATE_BOTTOM + 20, { timeoutMs: 90_000 });
+  await Promise.all([isThrough, runToLever(bob, 'Bob')]);
   for (const page of [alice, bob]) await expect.poll(async () => (await gateOf(page)).open).toBe(true);
   // Bob came from the other side, and not through the gate
   expect((await heroOf(bob, 'Bob')).y).toBeGreaterThan(GATE_BOTTOM);
@@ -45,7 +47,6 @@ test('AC1.1: a closed gate stops a player until another one opens it from the in
   for (const page of [alice, bob]) {
     await expect.poll(async () => (await heroOf(page, 'Alice')).y).toBeGreaterThan(GATE_BOTTOM + 14);
   }
-  await alice.keyboard.up('s');
 });
 
 test('AC2.1: a player walks from the Moor into the Crypt, where the view follows and an enemy falls', async ({ newPlayerPage }) => {
@@ -56,22 +57,12 @@ test('AC2.1: a player walks from the Moor into the Crypt, where the view follows
   await goToCrypt(alice, 'Alice');
   await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
 
-  // The hero is in the middle of the view, which is away from every edge of the map here
-  const expectFollowed = () => expect.poll(async () => {
-    const hero = await heroOf(alice, 'Alice');
-    const view = await alice.evaluate(() => {
-      const { camera: { x, y }, worldSizeX, worldSizeY } = window.gameInstance.gameStateManager;
-      return { x, y, world: { x: worldSizeX, y: worldSizeY } };
-    });
-    const offBy = (axis) => Math.abs(view[axis] - Math.max(0, Math.min(hero[axis] - SCREEN[axis] / 2, CRYPT[axis] - SCREEN[axis])));
-    return { follows: offBy('x') <= 2 && offBy('y') <= 2, world: view.world, isMoved: view.x > 0 && view.y > 0 };
-  }).toEqual({ follows: true, world: CRYPT, isMoved: true });
-  await expectFollowed();
+  await expectInMiddle(alice, 'Alice', CRYPT);
   await expectZone(alice, 'The Crypt');
 
   await walkToPlace(alice, 'Alice', { x: 930, y: 480 });
   await walkToPlace(alice, 'Alice', HALL_DOOR);
-  await expectFollowed();
+  await expectInMiddle(alice, 'Alice', CRYPT);
   await expect.poll(async () => {
     await strikeInReach(alice, 'Alice', SKELETON);
     return (await enemyOf(alice, SKELETON)).dead;

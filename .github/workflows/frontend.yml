@@ -43,6 +43,11 @@ jobs:
         if: github.event.pull_request.draft != true
         run: task fe:test:unit
 
+      # Needs the npm ci of task fe:build
+      - name: Run the React app's unit tests
+        if: github.event.pull_request.draft != true
+        run: task fe:test:react
+
   frontend-image:
     if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
     runs-on: ubuntu-latest

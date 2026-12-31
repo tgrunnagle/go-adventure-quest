@@ -1,5 +1,5 @@
 import { createGame, expect, heldObjects, heroOf, test } from './game.js';
-import { allEnemies, headFor, letGo, noteEnemies, strike, STRIKE_FROM_PX, walkTo } from './quest.js';
+import { allEnemies, headFor, holdKeys, keysTo, letGo, noteEnemies, strike, STRIKE_FROM_PX, walkTo } from './quest.js';
 
 // The enemies of the quest under the control of the Bot Service, which plays them with the shipped model.
 // How it plays is up to the model, and changes with it. So nothing here depends on what an enemy does:
@@ -44,29 +44,16 @@ test('AC1.1: a player meets an enemy that a trained model controls, and kills on
   const controlled = await noteEnemies(alice, 'ctl');
 
   // Towards the skeleton, which sees her all the way
-  await alice.keyboard.down('d');
+  await holdKeys(alice, keysTo(1, 0));
   await expect.poll(controlled, { intervals: [50], timeout: 15_000 }).not.toEqual([]);
   expect(Date.now() - createdAt).toBeLessThan(15_000);
-  await alice.keyboard.up('d');
+  await letGo(alice);
 
   await fightUntilKill(alice, 'Alice');
   // The one that she killed was one of them
   const killed = (await heldObjects(alice, 'enemy')).filter(({ dead }) => dead).map(({ id }) => id);
   expect(killed).not.toEqual([]);
   expect(await controlled()).toEqual(expect.arrayContaining(killed));
-});
-
-test('AC1.2: no enemy of a game with scripted enemies is ever controlled', async ({ newPlayerPage }) => {
-  test.setTimeout(120_000);
-  const alice = await newPlayerPage();
-  const createdAt = Date.now();
-  await createGame(alice, 'Alice', ARENA_MAP);
-  const controlled = await noteEnemies(alice, 'ctl');
-  await fightUntilKill(alice, 'Alice');
-  // As long as a controller may take to come to a room that wants one
-  await expect.poll(() => Date.now() - createdAt, { timeout: 20_000 }).toBeGreaterThan(15_000);
-  expect((await heldObjects(alice, 'enemy')).map(({ ctl }) => ctl)).toEqual([false, false, false]);
-  expect(await controlled()).toEqual([]);
 });
 
 test('AC2.1: a model controls the enemies that have seen a player, and no others', async ({ newPlayerPage }) => {

@@ -21,7 +21,7 @@ WebSocket; training sends the inputs of every room of an
 environment over HTTP, in one training step request. A room has a game master who manages its
 settings and bots, and can be a training room that runs faster than real time or a stepped room that
 advances only when the trainer steps it. The engine runs the rooms, and the rules are those of the game
-behind it: the quest, a top-down co-op game on maps larger than the
+behind it: the quest, a co-op game on maps larger than the
 screen. Most of its enemies follow a simple script or a model; a script-only enemy
 follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `stalk.go`, `paths.go`).
 
@@ -37,13 +37,13 @@ follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `
   their levers, what belongs to a zone and what to the world
 - [Login](backend/login.md): accounts and access tokens, the settings, what is checked where, Keycloak in compose
 - [Settings and the game master](backend/game-master.md)
-- [The quest](backend/quest.md): the top-down co-op game: heroes, enemies, attacks, bolts, checkpoints,
+- [The quest](backend/quest.md): the co-op game: heroes, enemies, attacks, bolts, checkpoints,
   and the scripts of the enemies, two of which find their way around walls
 - [Stamina, the dodge roll and the guard](backend/defence.md): what attacks, rolls and blocks cost, i-frames,
   guard break, parry and stagger, when an attack settles whether it hurts a hero, and what counts on a slow connection
 - [Items of the quest](backend/items.md): weapons and attack sets, items on the ground and held, picking
   up, equipping and dropping
-- [Experience and levels](backend/progression.md): what a kill gives, who gets it, and the levels
+- [Experience, levels and attributes](backend/progression.md): what a kill gives, who gets it, the levels, and the points that they give
 - [Control of enemies in live games](backend/enemy-control.md): the Bot Service's enemy controller, its token
   and messages, and the fallback to the script
 - [Blocks](backend/blocks.md)
@@ -93,8 +93,9 @@ module's `initGame()`.
 
 - [Frontend overview, directory tree and quick reference](frontend/overview.md): tech stack,
   source tree, the hybrid design, key code locations, extension points
-- [Game engine and state](frontend/engine.md): `GameModule`, `GameStateManager`, aiming,
+- [Game engine and state](frontend/engine.md): `GameModule`, `GameStateManager`, the camera and its projection,
   animations, constants
+- [Input and aim](frontend/input.md): keyboard, mouse and controller, the walk keys turned for the server, aiming
 - [Prediction of the own hero](frontend/prediction.md): what the page shows before the server has answered, the numbers of
   the inputs, the correction
 - [Game objects](frontend/objects.md)
@@ -129,7 +130,7 @@ module's `initGame()`.
 | Change how the marauder or the hunter fights, or how a script-only enemy finds its way | [backend/quest.md](backend/quest.md#script-only-enemies) | `backend/pkg/quest/raid.go`, `stalk.go`, `paths.go` |
 | Change how the Bot Service controls enemies in live games | [backend/enemy-control.md](backend/enemy-control.md), [bot/enemy-service.md](bot/enemy-service.md) | `backend/pkg/engine/server/enemy_control.go`, `bot2/src/bot/service/enemy_controller.py` |
 | Change which model plays a kind of enemy in live games | [bot/enemy-service.md](bot/enemy-service.md) | `bot2/src/bot/service/enemy_assignment.py` |
-| Change the levels of heroes, or what a kill gives | [backend/progression.md](backend/progression.md) | `backend/pkg/quest/progression.json`, `progression.go`, `kinds.json`; `frontend/public/Progression.js` |
+| Change the levels or attributes of heroes, or what a kill gives | [backend/progression.md](backend/progression.md), [frontend/react-app.md](frontend/react-app.md#hero-window) | `backend/pkg/quest/progression.json`, `progression.go`, `attributes.go`, `actor.go` (`Actor.numbers()`), `kinds.json`; `frontend/public/Progression.js`, `frontend/src/components/HeroWindow.js` |
 | Change the weapons of heroes, or what they do with items | [backend/items.md](backend/items.md), [frontend/react-app.md](frontend/react-app.md#inventory-window) | `backend/pkg/quest/items.json`, `weapons.go`, `item.go`, and its copy `bot2/src/bot/game/quest/items.json`; `frontend/public/Weapons.js` |
 | Change the zone map | [frontend/react-app.md](frontend/react-app.md#zone-map) | `frontend/public/ZoneMap.js`, `backend/pkg/engine/server/party.go` |
 | Change blocks | [backend/blocks.md](backend/blocks.md) | `backend/pkg/engine/game_objects/block_game_object.go` |
@@ -148,12 +149,12 @@ module's `initGame()`.
 | Add or change a CLI command | [bot/cli-and-config.md](bot/cli-and-config.md) | `bot2/src/bot/cli/` |
 | Draw a new type of object | [frontend/objects.md](frontend/objects.md#renderers-registryjs) | `frontend/public/game_objects/registry.js` |
 | Change how the client applies updates | [frontend/engine.md](frontend/engine.md) | `frontend/public/GameStateManager.js` |
-| Change the client's input, gamepad or aiming | [frontend/engine.md](frontend/engine.md) | `frontend/public/GameModule.js`, `Gamepad.js`, `Aim.js` |
+| Change the client's input, gamepad or aiming | [frontend/input.md](frontend/input.md) | `frontend/public/GameModule.js`, `WalkKeys.js`, `Gamepad.js`, `Aim.js` |
 | Change how the own hero is shown before the server answers | [frontend/prediction.md](frontend/prediction.md) | `frontend/public/Prediction.js`, `Movement.js`, `backend/pkg/quest/moves.go` |
-| Change the client's camera, view or overlay scale | [frontend/engine.md](frontend/engine.md#camera-camerajs) | `frontend/public/Camera.js`, `View.js` |
+| Change the client's camera, projection, view or overlay scale | [frontend/engine.md](frontend/engine.md#camera-camerajs) | `frontend/public/Camera.js`, `View.js` |
 | Change the menu or what else lies over the game | [frontend/react-app.md](frontend/react-app.md#overlay-and-menu) | `frontend/src/components/GameWrapper.js`, `GameMenu.js` |
 | Change the client's HTTP calls | [frontend/protocol.md](frontend/protocol.md) | `frontend/src/Api.js` |
-| Change drawing, sprites, room themes or render order | [frontend/rendering.md](frontend/rendering.md) | `frontend/public/Sprites.js`, `BlockLayer.js`, `RoomThemes.js` |
+| Change drawing, sprites, room themes or render order | [frontend/rendering.md](frontend/rendering.md) | `frontend/public/Sprites.js`, `BlockLayer.js`, `Walls.js`, `RoomThemes.js` |
 | Change effects, the kill feed or sounds | [frontend/effects.md](frontend/effects.md) | `frontend/public/KillEffects.js`, `DefenceEffects.js`, `KillFeed.js`, `Sounds.js` |
 | Change the list of worlds in the lobby | [frontend/react-app.md](frontend/react-app.md#the-list-of-worlds) | `frontend/src/worlds.js`, `play.js`, `components/WorldList.js` |
 | Change how a page comes back into its world | [frontend/react-app.md](frontend/react-app.md#the-way-back) | `frontend/src/useWayBack.js` |
@@ -219,6 +220,10 @@ Each term links to the section that defines it.
   ([items](backend/items.md), [inventory window](frontend/react-app.md#inventory-window)).
 - **Experience** and **level**: what the living heroes of a zone and those who harmed an enemy get when it dies, and the
   number from 1 to 20 that follows from it ([progression](backend/progression.md)).
+- **Attribute**: Strength, Dexterity or Constitution of a hero, a number that makes its blows harder or its health and
+  stamina more ([attributes](backend/progression.md#attributes)). Not an attribute of a [SIEM event](backend/siem-and-limits.md).
+- **Attribute point**: what each level after the first gives three of. A player spends one to raise an attribute of its hero by 1, and can
+  take it back ([actions with attributes](backend/progression.md#actions-with-attributes)).
 - **Controlled enemy**: an enemy that follows outside inputs in place of its script, in training or from an
   enemy controller, while it is **engaged**, which means that it has a target
   ([controlled enemies](backend/quest.md#controlled-enemies)).
@@ -238,8 +243,10 @@ Each term links to the section that defines it.
   ([the party](bot/quest-training.md#the-party)).
 - **Checkpoint**: a fire where a hero that touched it comes back to life
   ([actors](backend/quest.md#actors)).
-- **View**: the part of a map that the client shows, in the shape of the window and at most 800×450 px. The **camera** says
-  where on the map it is ([camera](frontend/engine.md#camera-camerajs)).
+- **View**: the part of a map that the client shows, in the shape of the window and at most 800×450 px. The **camera** keeps
+  the player's hero in its middle ([camera](frontend/engine.md#camera-camerajs)).
+- **Projection**: where a place on the ground is on the screen, which shows the world from an angle. A square cell is a diamond there, and
+  walls stand up from the ground ([camera](frontend/engine.md#camera-camerajs)).
 - **Overlay**: what lies over the game in the window: the HUD, the names and the kill feed on the canvas, at the overlay scale
   ([camera](frontend/engine.md#camera-camerajs)), and the page's texts, buttons and windows
   ([overlay and menu](frontend/react-app.md#overlay-and-menu)).
@@ -257,7 +264,7 @@ Each term links to the section that defines it.
 - **Player token**: what the server gives a player of a room, and no proof of an account
   ([login](backend/login.md#login)).
 - **Username**: the name that a player joins with, with login that of its account. Without login it stands for one hero in one
-  world, which keeps its items, checkpoint and experience when its player leaves ([usernames](backend/rooms.md#usernames)).
+  world, which keeps its items, checkpoint, experience and attributes when its player leaves ([usernames](backend/rooms.md#usernames)).
 - **Bot player**: a player that joined with `isBot: true` ([bot players](backend/bot-api.md#bot-players)).
 - **Training room**: a room created with training options, which may run faster than real time
   ([training mode](backend/training-step.md#training-mode)).

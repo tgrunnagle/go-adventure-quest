@@ -1,6 +1,6 @@
 # go-adventure-quest
 
-A top-down 2D light-RPG souls-like with small-group co-op, in progress. So far it is a quest: heroes fight
+A 2D light-RPG souls-like with small-group co-op, seen from an angle, in progress. So far it is a quest: heroes fight
 the enemies of a map together. See
 [docs/plans/](docs/plans/) for where it is going and [docs/provenance.md](docs/provenance.md) for
 the game whose code it started from.
@@ -10,7 +10,7 @@ the game whose code it started from.
 - Online multiplayer: create a world and share its code and password
 - The lobby lists the worlds you have played in this browser, and a page finds its way back into its world after
   the server restarted
-- Heroes seen from above who fight skeletons, archers, brutes, shieldbearers, marauders and hunters together, in a world
+- Heroes seen from an angle who fight skeletons, archers, brutes, shieldbearers, marauders and hunters together, in a world
   of two large zones that heroes walk between
 - Swords, longswords and bows to find, equip and hand on, and fires to come back to after a death
 - Keyboard and mouse, or Xbox controller
@@ -144,7 +144,7 @@ the Moor right behind it: walk onto the light to go there, and take the one in t
 The passage to the Crypt, a dungeon, is in the north-east of the Moor.
 
 - Fight the enemies together: everyone who harmed one gets the kill. They come back after 45 seconds
-- An enemy that dies gives experience to every living hero of the zone, wherever it stands, and to a dead one that harmed it. With enough of it you get a new level, up to 20. The blue-violet bar at the bottom left shows the way to the next one. A level does not make you stronger yet
+- An enemy that dies gives experience to every living hero of the zone, wherever it stands, and to a dead one that harmed it. With enough of it you get a new level, up to 20. The blue-violet bar at the bottom left shows the way to the next one. Each new level also gives you three points for your attributes. A point of Strength makes your swords 1% stronger and one of Dexterity your bows, and one of Constitution gives you 2 health and 1 stamina. You can take points back at any time and spend them anew
 - Skeletons swing at who is in front of them, archers shoot from a distance, and brutes charge in a straight line. Marauders find their way around walls, come at you from several sides and step back after each blow. Hunters shoot at where you will be if you walk on, and move to another place after each shot
 - Shieldbearers hold a shield up while they wait to strike, and blows from the front cost them stamina, not health. Break their guard with three quick blows of your sword, get behind them, parry them, or strike while they attack
 - An attack takes a moment to begin, and then goes where the enemy looked. Step aside while it raises its club, axe or mace, draws its bow or lowers its head, or roll: nothing hurts you while you begin to roll
@@ -167,6 +167,7 @@ The passage to the Crypt, a dungeon, is in the north-east of the Moor.
 | Pick up a weapon | E | Y |
 | Next weapon | Q | RB |
 | Inventory, to equip or drop a weapon | I | |
+| Your hero, to spend the points of its levels | K | |
 | Menu, with the code of the world, the settings and Exit Game | Escape | |
 | Map of the zone, with the other players | M | |
 | Sound on or off | In "Settings" | |

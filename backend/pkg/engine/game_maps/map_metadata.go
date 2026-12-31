@@ -44,8 +44,8 @@ type MapMetadata struct {
 	Origin         LayoutIndex   `json:"origin_index"`
 	SpawnLocations []LayoutIndex `json:"spawn_indices"`
 	ViewSize       ViewSize      `json:"view_size"` // The size of the map
-	// ScreenSize is the part of the map that a client shows at once, for a map larger than the
-	// screen. Without it a client shows the whole map
+	// ScreenSize is how much of the map a client may show at once, for a map larger than the
+	// screen. Without it a client may show the whole map
 	ScreenSize *ViewSize `json:"screen_size"`
 	// Order is the place of the map in the list of its game: a smaller one comes first, and maps of the
 	// same order go by name. A world begins on the first map unless its create names another
@@ -66,7 +66,7 @@ func (m *MapMetadata) SizePx() (int, int) {
 	return m.ViewSize.px()
 }
 
-// CanvasSizePx returns the size in pixels of the part of the map that a client shows at once.
+// CanvasSizePx returns in pixels how much of the map a client may show at once.
 func (m *MapMetadata) CanvasSizePx() (int, int) {
 	if m.ScreenSize != nil {
 		return m.ScreenSize.px()

@@ -129,13 +129,13 @@
 }
 
 .map-button,
-.inventory-button {
+.window-button {
   border-image-source: url('./assets/button-stone.png');
   color: #17132a;
 }
 
 .map-button:active,
-.inventory-button:active {
+.window-button:active {
   border-image-source: url('./assets/button-stone-pressed.png');
 }
 

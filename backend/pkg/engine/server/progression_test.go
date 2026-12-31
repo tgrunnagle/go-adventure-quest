@@ -45,10 +45,28 @@ func hasLevel(t *testing.T, room *GameRoom, playerID string, level, xp int) {
 	roomState(t, room, playerID, quest.StateLevel, level)
 }
 
-// AC2.2: a world that slept, or whose server restarted, gives each player its experience back, by username without
-// login. no e2e because the browser tests share one server.
+// AC2.1 and AC2.2: a player that leaves and joins again has its experience still, by username without login, also in a
+// world that slept or whose server restarted.
 func TestWorld_KeepsExperience(t *testing.T) {
 	t.Parallel()
+	t.Run("joins again at once", func(t *testing.T) {
+		t.Parallel()
+		wt := startWorldServer(t, levelGame(), storetest.NewDatabase(t))
+		created, room := wt.create(worldRequest)
+		ann := wt.connect(room, created.PlayerID, created.PlayerToken)
+		ann.killSkeleton(room, created.PlayerID)
+		hasLevel(t, room, created.PlayerID, 2, 50)
+		roomState(t, room, created.PlayerID, quest.StateKills, 1)
+		ann.exit()
+
+		back, same := wt.wakes(created, "ANN")
+		if same.ID != room.ID || back.PlayerID == created.PlayerID {
+			t.Fatalf("ann is player %s in room %s, want a new player in room %s", back.PlayerID, same.ID, room.ID)
+		}
+		hasLevel(t, room, back.PlayerID, 2, 50)
+		// The kills are those of one visit
+		roomState(t, room, back.PlayerID, quest.StateKills, 0)
+	})
 	for _, restarts := range []bool{false, true} {
 		t.Run(fmt.Sprintf("restarts %v", restarts), func(t *testing.T) {
 			t.Parallel()
@@ -151,10 +169,10 @@ func TestWorld_BeforeExperience(t *testing.T) {
 			if err := json.Unmarshal([]byte(strings.SplitN(wt.document(created.RoomCode), " ", 2)[1]), &saved); err != nil {
 				t.Fatal(err)
 			}
-			hero := part{Version: 5, XP: 50}
-			if saved.Version != worldVersion || len(saved.Zones) != 1 || saved.Zones["yard"].Version != 5 ||
+			hero := part{Version: 6, XP: 50}
+			if saved.Version != worldVersion || len(saved.Zones) != 1 || saved.Zones["yard"].Version != 6 ||
 				len(saved.Heroes) != 2 || saved.Heroes["username:ANN"] != hero || saved.Heroes["username:BEN"] != hero {
-				t.Errorf("after the kill the world is saved as %+v, want the zone and both heroes in version 5, with 50 experience", saved)
+				t.Errorf("after the kill the world is saved as %+v, want the zone and both heroes in version 6, with 50 experience", saved)
 			}
 		})
 	}

@@ -20,7 +20,7 @@ GameObject                        # Server/client state separation
     ├── GateGameObject            # A gate and its lever
     ├── BoltGameObject            # What archers and heroes with a bow shoot
     ├── ItemGameObject            # A weapon on the ground
-    └── BlockGameObject           # Static polygon, drawn by BlockLayer
+    └── BlockGameObject           # Static polygon, drawn by BlockLayer and Walls
 ```
 
 **State management pattern** ([GameObject.js](../../../frontend/public/game_objects/GameObject.js)):
@@ -32,14 +32,19 @@ GameObject                        # Server/client state separation
   causes them (see [Sounds](effects.md#sounds-soundsjs))
 - `describe()` - The name and colour the kill feed shows for the object, null unless it is an
   actor
-- `layer` - What is drawn over what: objects of a lower layer first
+- `place(timestamp)` - Where on the ground it is drawn, by which `drawWorld()` sorts what stands
+- `bodyBox(timestamp)` - What it takes up on the screen, so that [walls](rendering.md#walls-wallsjs) in front of it get see-through, or null
 - `isFollowed`, `drawHud()` - Whether a spectator's camera follows the object, and what its own player
   sees of it over the world
-- `render(ctx, timestamp, viewer, gamePxPerOverlayPx)` - Draws it in world coordinates, and its name, if it has one, with
+- `renderGround(ctx, timestamp, viewer)`, `render(ctx, timestamp, viewer)`,
+  `renderOver(ctx, timestamp, viewer, gamePxPerOverlayPx)` - Draw what of it lies flat on the ground, what stands there, and what is over
+  everything, each where `project()` ([Camera](engine.md#camera-camerajs)) puts its place. A name is in the last part, with
   `drawAtScale()` and `drawLabel()` at the [overlay scale](engine.md#camera-camerajs), so that it stays readable
-- `isBlock` - Whether `BlockLayer` draws the object, with the room
+- `parts(timestamp)` - What of it stands on the ground, as `{ depth, box, render }` for each part that `drawWorld()` sorts by itself: one for
+  most objects, with the `bodyBox()` and `render()` of the object, and more for a gate
+- `isBlock` - Whether `BlockLayer` and `Walls` draw the object, with the room
 - `wall` - The corners of the wall that the object is now, or null: a block, and a gate while it is closed. The
-  [prediction](prediction.md) stops the hero at these, and the [zone map](react-app.md#zone-map) shows them (`GameStateManager.walls()`)
+  [prediction](prediction.md) stops the hero at these, and the [zone map](react-app.md#zone-map) shows them (`GameStateManager.wallPolygons()`)
 
 **Drawn position** (`interpPosition()` in [GameObject.js](../../../frontend/public/game_objects/GameObject.js)):
 - The hero of this page's player is where its inputs lead: `HeroGameObject` overrides this with the [prediction](prediction.md). All
@@ -69,13 +74,13 @@ which may return an animation. No class of the quest does.
 
 | Class | File | Purpose |
 |-------|------|---------|
-| **HeroGameObject**, **EnemyGameObject** | [ActorGameObject.js](../../../frontend/public/game_objects/ActorGameObject.js) | An actor of [the quest](../backend/quest.md), seen from above: a figure that looks to one of four sides (`facingOf()`) and walks in two frames, with its weapon and a health bar. The weapon of a hero is the one of its `wpn` (see Weapons of heroes below). A sword, a club, an axe or a mace goes back in the wind-up (`sw`) and crosses the arc once the blow falls (`weaponAngle()` in Weapons.js). It flashes when it is hit, and a dead one is not drawn. While it attacks, rolls or is staggered it does not turn. The player's own is drawn in the pose that the page [predicts](prediction.md) (`shown`), others in that of `serverState`. A hero is tinted by its player's colour (`playerColor()` in PlayerColor.js, a hue from the player's ID) and has its name above; `drawHud()` shows its player its level with a bar for the way to the next, its health and its stamina as bars, its kills, the name of its weapon and "You died" at the bottom left. The kinds of enemies are below. |
-| **BoltGameObject** | [BoltGameObject.js](../../../frontend/public/game_objects/BoltGameObject.js) | A bolt, over every actor, turned to its `dir` with its tip at the front of the circle that hits. A plain circle until the quest sheet loads. |
-| **ItemGameObject** | [ItemGameObject.js](../../../frontend/public/game_objects/ItemGameObject.js) | An [item](../backend/items.md) on the ground, over its shadow. One that a hero holds (`own`) is not drawn. `GameStateManager` calls `drawPrompt()` of the one that the player would pick up (`itemInReach()` in Inventory.js), which writes its name and the key below it: E, or Y while the player aims with a controller. |
+| **HeroGameObject**, **EnemyGameObject** | [ActorGameObject.js](../../../frontend/public/game_objects/ActorGameObject.js) | An actor of [the quest](../backend/quest.md), a figure that stands on its place and looks to one of four sides of the screen (`facingOf()` of the projected `dir`) and walks in two frames, with its weapon and a health bar. The weapon of a hero is the one of its `wpn` (see Weapons of heroes below). A sword, a club, an axe or a mace goes back in the wind-up (`sw`) and crosses the arc once the blow falls (`weaponAngle()` in Weapons.js). It flashes when it is hit, and a dead one is not drawn. While it attacks, rolls or is staggered it does not turn. The player's own is drawn in the pose that the page [predicts](prediction.md) (`shown`), others in that of `serverState`. A hero is tinted by its player's colour (`playerColor()` in PlayerColor.js, a hue from the player's ID) and has its name above; `drawHud()` shows its player its level with a bar for the way to the next, its health and its stamina as bars, its kills, the name of its weapon and "You died" at the bottom left. The kinds of enemies are below. |
+| **BoltGameObject** | [BoltGameObject.js](../../../frontend/public/game_objects/BoltGameObject.js) | A bolt, over every actor and wall, `BODY_HEIGHT_PX` (18) over the ground as the middle of a body, turned to its `dir` on the screen with its tip at the front of the circle that hits. A plain circle until the quest sheet loads. |
+| **ItemGameObject** | [ItemGameObject.js](../../../frontend/public/game_objects/ItemGameObject.js) | An [item](../backend/items.md) that floats a little over the ground, over its shadow. One that a hero holds (`own`) is not drawn. `GameStateManager` calls `drawPrompt()` of the one that the player would pick up (`itemInReach()` in Inventory.js), which writes its name and the key below it: E, or Y while the player aims with a controller. |
 | **CheckpointGameObject** | [CheckpointGameObject.js](../../../frontend/public/game_objects/CheckpointGameObject.js) | A fire. It burns for the player whose hero comes back there (`cp`), and is out for others. |
-| **PassageGameObject** | [PassageGameObject.js](../../../frontend/public/game_objects/PassageGameObject.js) | A [passage](../backend/zones.md#passages) to another zone: a light on the ground that pulses, as wide as the place where a hero goes through (`PASSAGE_RADIUS_PX`), between two posts, with the name of the zone over it. It is drawn with plain shapes, without a sprite, below the actors. |
-| **GateGameObject** | [GateGameObject.js](../../../frontend/public/game_objects/GateGameObject.js) | A [gate](../backend/zones.md#gates) and its lever, in plain shapes, below the actors. Closed it has bars and the lever leans to the left with a red knob. Open only the ends of its frame are left, and the lever leans to the right with a green one. |
-| **BlockGameObject** | [BlockGameObject.js](../../../frontend/public/game_objects/BlockGameObject.js) | Static polygon from a points array. Keeps the base class's empty `render()`: `BlockLayer` tiles it, or calls `drawFlat()` for a flat green fill. No animations. |
+| **PassageGameObject** | [PassageGameObject.js](../../../frontend/public/game_objects/PassageGameObject.js) | A [passage](../backend/zones.md#passages) to another zone: a light on the ground that pulses, as wide as the place where a hero goes through (`PASSAGE_RADIUS_PX`), between two posts, with the name of the zone over it. It is drawn with plain shapes, without a sprite. The light lies on the ground below the actors, and the posts stand there, in order with the actors and walls. |
+| **GateGameObject** | [GateGameObject.js](../../../frontend/public/game_objects/GateGameObject.js) | A [gate](../backend/zones.md#gates) and its lever, in plain shapes. Closed it has bars, `GATE_HEIGHT_PX` (44) high, over a shade on the ground, and the lever leans to the left with a red knob. Open only its two posts are left, and the lever leans to the right with a green one. A hero can be in front of one end of a gate and behind the other, so each 20 px of the bars, each post and the lever are a part of their own (`parts()`). Walls in front of the lever get see-through. |
+| **BlockGameObject** | [BlockGameObject.js](../../../frontend/public/game_objects/BlockGameObject.js) | Static polygon from a points array. Draws nothing by itself: `BlockLayer` draws its shadow, and `Walls` the wall. No animations. |
 
 **Kinds of enemies.** `ENEMY_LOOKS` in ActorGameObject.js has the look of each `kind` that the server
 sends: its sprite, colour, weapon, the sound of its blow and, if it can guard, its shield. An unknown kind looks like a skeleton. Each
@@ -104,7 +109,7 @@ its own player still turns it at once. While `act` is `stagger`, two frames of s
 **The level** of the player's hero is at the top of the HUD: "Level" with `lvl`, and below it a thin bar
 (`HUD_XP_BAR_HEIGHT_PX`) that shows the way to the next level (`levelShare()` in
 [Progression.js](../../../frontend/public/Progression.js), from `xp`). It is empty where a level begins, and full at the last
-level. Progression.js has a copy of the numbers of the server's `progression.json`, which a unit test compares. The
+level. Progression.js has a copy of the server's `progression.json`, which a unit test compares. The
 [rules](../backend/progression.md) are the server's.
 
 **The stamina bar** is below that of the health in the HUD, `st` of `mst`. Its background flashes for

@@ -80,18 +80,18 @@ came (`simTime`). After each rejoin they have none until the first update has co
 | Type | Payload | Location |
 |------|---------|----------|
 | `RejoinGame` | `{roomId, playerId, playerToken}`, with [login](login.md) also `accessToken` | GameModule.js `rejoinGame()`, `rejoinWithLogin()` |
-| `Key` | `{key: "W"/"A"/"S"/"D"/"SPACE", isDown: bool}`. `SPACE` is the attack with X or LB of a controller, not the space bar | GameModule.js `pressKey()`, `releaseKey()`, `resendMoveKeys()` |
+| `Key` | `{key: "W"/"A"/"S"/"D"/"SPACE", isDown: bool}`. The first four are ways on the map, which `turnWalkKeys()` makes from the held keys, ways on the screen (see [Input](input.md#input-handling-gamemodulejs)). `SPACE` is the attack with X or LB of a controller, not the space bar | GameModule.js `changeKeys()`, `sendWalkKeys()`, `resendMoveKeys()` |
 | `Click` | `{x, y, isDown: true, button: 0}`, a place of the map to attack towards, for a left click or RT of a controller. The release sends nothing | GameModule.js `attack()` |
-| `ClientState` | `{dir}` (aim in radians), while the server's aim for the living player differs, at most every 50 ms, or at once before an attack with X or LB or a guard (see [Aim](engine.md#aim-aimjs)) | GameModule.js `sendDirection()` |
-| `Action` | `{type: "pickup"}`, or `{type: "equip"/"drop", target}` with the ID of an item (see [Items](engine.md#gamemodule-gamemodulejs)). `{type: "dodge", direction}` for a roll, in radians. `{type: "guard", isDown}` for the [guard](engine.md#gamemodule-gamemodulejs), with `isRepeat: true` if it is still held after a rejoin | GameModule.js `sendItemAction()`, `dodge()`, `pressGuard()`, `releaseGuard()`, `resendGuard()` |
+| `ClientState` | `{dir}` (aim in radians), while the server's aim for the living player differs, at most every 50 ms, or at once before an attack with X or LB or a guard (see [Aim](input.md#aim-aimjs)) | GameModule.js `sendDirection()` |
+| `Action` | `{type: "pickup"}`, or `{type: "equip"/"drop", target}` with the ID of an item (see [Items](input.md#input-handling-gamemodulejs)). `{type: "dodge", direction}` for a roll, in radians. `{type: "guard", isDown}` for the [guard](input.md#input-handling-gamemodulejs), with `isRepeat: true` if it is still held after a rejoin. `{type: "raise"/"lower", target}` with the ID of an [attribute](../backend/progression.md#actions-with-attributes), and `{type: "resetAttributes"}` | GameModule.js `sendItemAction()`, `dodge()`, `pressGuard()`, `releaseGuard()`, `resendGuard()`, `raiseAttribute()`, `lowerAttribute()`, `resetAttributes()` |
 | `ExitGame` | `{}` | GameModule.js `leaveOn()` |
 
 **Server -> Client:**
 
 | Type | Purpose |
 |------|---------|
-| `RejoinGameResponse` | Auth confirmation, or that the hero is in [another zone](#into-another-zone). Room and player info, the game, the zone, the size of the map, `moves` for the [prediction](prediction.md#the-numbers), and the theme (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)); payload in [WebSocket protocol](../backend/websocket.md#websocket-protocol) |
-| `GameState` | Object states + events + training info, numbered by `seq` (see [Order of updates](#order-of-updates)). A full update also carries `mapTheme` (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)). Also carries `simTimeMs`, from which the client works out the `seenMs` of its inputs |
+| `RejoinGameResponse` | Auth confirmation, or that the hero is in [another zone](#into-another-zone). Room and player info, the game, the zone, the size of the map, `moves` for the [prediction](prediction.md#the-numbers), and the theme (see [Ground](rendering.md#ground-blocklayerjs)); payload in [WebSocket protocol](../backend/websocket.md#websocket-protocol) |
+| `GameState` | Object states + events + training info, numbered by `seq` (see [Order of updates](#order-of-updates)). A full update also carries `mapTheme` (see [Ground](rendering.md#ground-blocklayerjs)). Also carries `simTimeMs`, from which the client works out the `seenMs` of its inputs |
 | `Party` | Who is in the world, and where the heroes of the zone are, for the [zone map](react-app.md#zone-map): `{seq, players: [{name, zone, isSpectator, id, x, y, dead}]}`, where the last four are left out for who is in another zone or spectates (see [Order of Party messages](#order-of-party-messages)). None in a training room |
 | `ExitGameResponse` | Exit confirmation, after which the name or, with login, the account can join again |
 | `ErrorMessage` | `{message}`, such as "Room not found", which the page shows through `onError` until a successful rejoin clears it (`handleErrorMessage()`; see [WebSocket protocol](../backend/websocket.md#websocket-protocol)) |

@@ -2,7 +2,7 @@ import {
   closeMenu, createGame, expect, expectPlayers, expectRolls, expectShown, expectStrikes, expectZone, fillJoinForm, heroOf,
   menuOf, openMenu, openRoomSettings, roomSettings, submitJoinForm, test,
 } from './game.js';
-import { AT_WALL, onPage, walkTo } from './quest.js';
+import { AT_WALL, expectLooksTowards, onPage, walkTo } from './quest.js';
 
 // The size of the window, and the view it shows of a map
 const WINDOWS = [
@@ -35,10 +35,7 @@ const expectFilled = (page, size, view) =>
 async function expectStrikesTowards(page, name, { x, y }, act = () => page.mouse.click(x, y)) {
   await expect.poll(async () => (await heroOf(page, name)).sw).toBe('');
   await expectStrikes(page, name, act);
-  const hero = await heroOf(page, name);
-  const at = await onPage(page, hero);
-  const off = hero.dir - Math.atan2(y - at.y, x - at.x);
-  expect(Math.cos(off)).toBeGreaterThan(0.99);
+  await expectLooksTowards(page, name, { x, y });
 }
 
 const middleOf = async (locator) => {
@@ -62,9 +59,6 @@ test('AC1.2: the game fills a window that gets smaller and larger again, with th
   await setWindow(page, [1200, 900]);
   await createGame(page, 'Alice');
   await expectPlayers(page, ['Alice']);
-  // Half a view of 600x450 and more from the edges of the map, and out of sight of the enemies
-  await walkTo(page, 'Alice', 'x', 320);
-  await walkTo(page, 'Alice', 'y', 250);
   for (const [width, height] of [[1200, 900], [800, 600], [1200, 900]]) {
     await setWindow(page, [width, height]);
     await expectFilled(page, [width, height], [600, 450]);

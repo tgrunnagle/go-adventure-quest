@@ -95,4 +95,6 @@ state before, which was not in a roll.
 - [recorded_moves.json](../../../backend/pkg/quest/testdata/recorded_moves.json) has heroes that moved by the rules, with their inputs, which
   [prediction.test.mjs](../../../frontend/tests/prediction.test.mjs) replays. `TestMoves_Recorded` fails when the rules do something else
   than the file says, and `UPDATE_RECORDED_MOVES=1` writes it anew.
-- [latency.spec.js](../../../test/e2e/latency.spec.js) plays with a round trip of 150 ms.
+- [latency.spec.js](../../../test/e2e/latency.spec.js) plays with a round trip of 150 ms: the hero walks and rolls within 50 ms of the press,
+  it never jumps on a walk of 10 s, and a roll in the last moment on the page is in time, so the clocks of the page and the server agree. The rules
+  for other late defences are in [hold_test.go](../../../backend/pkg/quest/hold_test.go).

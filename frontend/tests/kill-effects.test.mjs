@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 
+import { project } from '../public/Camera.js';
 import { Constants } from '../public/Constants.js';
-import { ROOM_THEMES } from '../public/RoomThemes.js';
 import { sprites } from '../public/Sprites.js';
 import {
-    actorDied, blockState, FakeCanvas, fakeClock, heroState, installFakeBrowser, statesById,
+    actorDied, blockState, FakeCanvas, fakeClock, heroState, installFakeBrowser, shownAt, statesById,
 } from './fake-browser.mjs';
 
 const browser = installFakeBrowser();
@@ -47,6 +47,12 @@ const heldPicture = (drawn) => drawn.find(({ name, args }) =>
     name === 'drawImage' && args[0] === game.gameStateManager.heldCanvas)?.args[0];
 const blockLayer = (drawn) => drawn.find(({ name, args }) =>
     name === 'drawImage' && args[0] === game.gameStateManager.blockLayer.canvas);
+// How far the shake moves what is drawn, by the ground, which begins at the west corner of the world
+const shakeOf = (drawn) => {
+    const { camera, worldSizeY } = game.gameStateManager;
+    const { x, y } = blockLayer(drawn);
+    return { x: x - (project({ x: 0, y: worldSizeY }).x - camera.x), y: y - -camera.y };
+};
 const bodies = (drawn) => drawn.filter(({ name, args }) => name === 'arc' && args[2] === HERO_RADIUS)
     .map(({ x, y }) => ({ x, y }));
 const reticle = (drawn) => drawn.find(({ name, args }) => name === 'arc' && args[2] === Constants.RETICLE_RADIUS_PX);
@@ -68,12 +74,13 @@ test('a kill throws particles', (t) => {
     kill(actorDied('p2', ['p1'], { x: 320, y: 210 }));
 
     const atStart = particles(frame(canvas, clock, killedAt));
-    const { x: shakeX, y: shakeY } = blockLayer(canvas.ctx.drawn);
+    const { x: shakeX, y: shakeY } = shakeOf(canvas.ctx.drawn);
+    const thrown = shownAt(game.gameStateManager, 320, 210, { inBody: true });
     const half = Constants.KILL_PARTICLE_SIZE_PX / 2;
     const color = game.gameStateManager.gameObjects.p2.color;
     assert.equal(atStart.length, 12);
     atStart.forEach(({ x, y, fillStyle }) => {
-        assert.ok(Math.abs(x - shakeX - (320 - half)) < EPSILON && Math.abs(y - shakeY - (210 - half)) < EPSILON);
+        assert.ok(Math.abs(x - shakeX - (thrown.x - half)) < EPSILON && Math.abs(y - shakeY - (thrown.y - half)) < EPSILON);
         assert.equal(fillStyle, color);
     });
 
@@ -81,7 +88,7 @@ test('a kill throws particles', (t) => {
     const early = particles(frame(canvas, clock, killedAt + 300));
     const late = particles(frame(canvas, clock, killedAt + 599));
     assert.equal(late.length, 12);
-    assert.ok(meanY(late) > meanY(early) && meanY(early) > 210, 'they fall');
+    assert.ok(meanY(late) > meanY(early) && meanY(early) > thrown.y, 'they fall');
     assert.equal(particles(frame(canvas, clock, killedAt + 600)).length, 0);
 });
 
@@ -108,7 +115,7 @@ test('a shake moves the world and not the aim', (t) => {
     const shaken = play(true);
     let moved = 0;
     shaken.frames.forEach(({ ms, drawn }, i) => {
-        const { x, y } = blockLayer(drawn);
+        const { x, y } = shakeOf(drawn);
         const distance = Math.hypot(x, y);
         const allowed = Math.max(0, 6 * (1 - ms / 250));
         assert.ok(distance <= allowed + EPSILON, `${distance} px after ${ms} ms`);
@@ -131,19 +138,19 @@ test('a shake moves the world and not the aim', (t) => {
     assert.deepEqual(shaken.aims, still.aims);
 });
 
-test('the edges a shake uncovers have the colour of the theme', (t) => {
+test('the edges a shake uncovers are as dark as what is past the map', (t) => {
     const clock = fakeClock(t);
     const canvas = startGame('p1');
     game.gameStateManager.blockLayer.setTheme('vale');
     kill(actorDied('p2', ['p1']));
 
     const drawn = frame(canvas, clock, clock.now + Constants.HIT_PAUSE_MS);
-    const { x, y } = blockLayer(drawn);
+    const { x, y } = shakeOf(drawn);
     assert.ok(x !== 0 || y !== 0, 'the world shakes');
     const [first] = drawn;
     assert.equal(first.name, 'fillRect');
     assert.deepEqual(first.args, [0, 0, 800, 450]);
-    assert.equal(first.fillStyle, ROOM_THEMES.vale.backdropColor);
+    assert.equal(first.fillStyle, Constants.OUTSIDE_COLOR);
 });
 
 test('a second kill restarts the shake and does not add to it', (t) => {
@@ -151,7 +158,7 @@ test('a second kill restarts the shake and does not add to it', (t) => {
     const canvas = startGame('p1');
     const killedAt = clock.now;
     const distance = (now) => {
-        const { x, y } = blockLayer(frame(canvas, clock, now));
+        const { x, y } = shakeOf(frame(canvas, clock, now));
         return Math.hypot(x, y);
     };
     // As far as one kill moves the world, ms after it
@@ -182,7 +189,7 @@ for (const currentPlayerId of ['p1', 'p2']) {
         // Messages, keys and the pointer go on
         browser.sent.length = 0;
         browser.dispatch('keydown', { key: 'd' });
-        assert.deepEqual(browser.sent, [{ type: 'Key', payload: { key: 'D', isDown: true } }]);
+        assert.deepEqual(browser.sent, ['D', 'W'].map(key => ({ type: 'Key', payload: { key, isDown: true } })));
         update({ objectStates: statesById(heroState('p3', { x: 560 })) });
         browser.dispatch('mousemove', { clientX: 420, clientY: 300 });
 
@@ -192,19 +199,21 @@ for (const currentPlayerId of ['p1', 'p2']) {
             const drawn = frame(canvas, clock, killedAt + ms);
             assert.equal(heldPicture(drawn), held, `${ms} ms`);
             assert.deepEqual(bodies(drawn), [], 'nothing of the world is drawn over the picture');
-            assert.equal(reticle(drawn).x, 420);
+            assert.ok(Math.abs(reticle(drawn).x - 420) < EPSILON);
             assert.ok(drawn.some(({ name, args }) => name === 'fillText' && args[0] === ' \u2192 '), 'the kill feed');
         }
         const playerX = currentPlayerId === 'p1' ? 100 : 300;
+        const aimedAt = game.toGameCoordinates({ clientX: 420, clientY: 300 });
         assert.deepEqual(browser.sent, [
-            { type: 'ClientState', payload: { dir: Math.atan2(300 - 100, 420 - playerX) } },
+            { type: 'ClientState', payload: { dir: Math.atan2(aimedAt.y - 100, aimedAt.x - playerX) } },
         ], 'the aim at the moved pointer is sent');
         assert.equal(held.ctx.drawn.length, drawnOnPicture, 'the picture is drawn once');
 
         const after = frame(canvas, clock, killedAt + 60);
         assert.equal(heldPicture(after), undefined);
-        const shakeX = blockLayer(after).x;
-        assert.ok(bodies(after).some(({ x }) => Math.abs(x - shakeX - 560) < EPSILON), 'the newest state');
+        const shakeX = shakeOf(after).x;
+        const newest = shownAt(game.gameStateManager, 560, 100);
+        assert.ok(bodies(after).some(({ x }) => Math.abs(x - shakeX - newest.x) < EPSILON), 'the newest state');
     });
 }
 
@@ -219,9 +228,12 @@ test('a hit-pause holds the picture at the resolution of the canvas', (t) => {
     const drawn = frame(canvas, clock, killedAt + 5);
     const held = heldPicture(drawn);
     assert.deepEqual([held.width, held.height], [1600, 900]);
-    const { x: shakeX, y: shakeY } = blockLayer(held.ctx.drawn);
+    const { x: left, y: top } = blockLayer(held.ctx.drawn);
     const [body] = bodies(held.ctx.drawn);
-    assert.ok(Math.abs(body.x - shakeX - 2 * 100) < EPSILON && Math.abs(body.y - shakeY - 2 * 100) < EPSILON);
+    // From the corner of the ground, which shakes with it
+    const [corner, shown] = [project({ x: 0, y: game.gameStateManager.worldSizeY }), project({ x: 100, y: 100 })];
+    assert.ok(Math.abs(body.x - left - 2 * (shown.x - corner.x)) < EPSILON);
+    assert.ok(Math.abs(body.y - top - 2 * (shown.y - Constants.BODY_HEIGHT_PX)) < EPSILON);
     const copy = drawn.find(({ args }) => args[0] === held);
     assert.deepEqual(copy.args.slice(1), [0, 0, 800, 450]);
 });
@@ -249,7 +261,7 @@ for (const currentPlayerId of ['p3', 'spectator']) {
             const drawn = frame(canvas, clock, killedAt + ms);
             assert.equal(heldPicture(drawn), undefined);
             assert.ok(bodies(drawn).length > 0);
-            assert.deepEqual([blockLayer(drawn).x, blockLayer(drawn).y], [0, 0]);
+            assert.deepEqual(shakeOf(drawn), { x: 0, y: 0 });
         }
     });
 }
@@ -284,7 +296,7 @@ test('reduced motion turns off shake and pause', (t) => {
     for (const ms of [0, 20, 59, 100]) {
         const drawn = frame(canvas, clock, killedAt + ms);
         assert.equal(heldPicture(drawn), undefined);
-        assert.deepEqual([blockLayer(drawn).x, blockLayer(drawn).y], [0, 0]);
+        assert.deepEqual(shakeOf(drawn), { x: 0, y: 0 });
         assert.equal(particles(drawn).length, 12, 'the particles stay');
     }
 });

@@ -10,7 +10,7 @@
 > protocol](websocket.md), [Bot players and the Bot Action API](bot-api.md), [The quest](quest.md),
 > [Architecture index](../README.md)
 
-Go-based authoritative game server for a top-down co-op game, [the quest](quest.md). Handles real-time
+Go-based authoritative game server for a co-op game, [the quest](quest.md). Handles real-time
 simulation, WebSocket communication, and HTTP APIs for game management and ML bot
 integration.
 
@@ -99,7 +99,7 @@ backend/
     │   ├── simclock/simclock.go      # The sim clocks: WallClock and ManualClock
     │   └── types/api_types.go        # WebSocket message types, game state DTOs
     │
-    ├── quest/                        # The top-down co-op game
+    ├── quest/                        # The co-op game
     │   ├── quest.go, maps/           # The game, its actions and its maps
     │   ├── kinds.go, kinds.json      # The numbers of each kind of actor, the attack mechanics
     │   ├── constants.go              # State keys, events
@@ -114,6 +114,7 @@ backend/
     │   ├── weapons.go, items.json    # The weapons of heroes and their attack sets
     │   ├── item.go                   # Items on the ground and held, the actions with them
     │   ├── progression.go, progression.json # The levels of heroes, and how experience gives them
+    │   ├── attributes.go             # The attributes of heroes, and the points that they spend on them
     │   ├── passage.go                # Passages to other zones, and what a hero takes along
     │   ├── gate.go                   # Gates and their levers
     │   ├── saved.go                  # What of the rules is saved with a world, and loaded again

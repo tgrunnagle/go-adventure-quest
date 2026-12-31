@@ -7,34 +7,33 @@ Read before implementing an issue, fixing a bug, or adding or changing a test in
 When you implement an issue, each of its acceptance criteria (AC) ends with a passing automated test that is not vacuous: its assertions check the outcome the AC states, so it could not pass if that outcome were missing. An AC without one is not done.
 
 1. **List the AC before you write code.** Issues here number them (`AC1.1`) and give each a `verify:` line that names a level and a test. If the issue has no AC, write down the observable outcomes it asks for and treat them as the AC.
-2. **Pick the level for each AC**: the highest one that can show it (next section). A `verify:` line is the minimum. If a higher level can show the AC, use that and say so in the PR; don't go below the named level without asking the user.
+2. **Pick the level for each AC**: the lowest one where everything that it is about is real (next section). A `verify:` line names the level that the issue expects; don't go below it without asking the user. The one exception is `e2e`: an issue written before this rule may name it for more than the main path. You may then use the lower level without asking, as long as the main path has its browser test, and say so in the PR.
 3. **Test the outcome the AC states**, with its numbers and conditions, not the code that produces it. An AC with several clauses needs an assertion for each.
 4. **Make the test traceable.** Name the AC where it helps the reader (a docstring such as `"""AC2.3: ..."""`), and map every AC to its tests in the PR.
 5. **Run it at its level** and report the result. A skipped test, or one that was never run, doesn't show an AC.
 
 If an AC cannot be tested automatically, or its test does not pass, say so in the PR and leave its box unchecked. Don't weaken the AC or the assertion to make it pass.
 
-For a bug fix, the AC is the reported symptom: test it at the level where the user saw it.
+For a bug fix, the AC is the reported symptom: write a test that fails without the fix, at the lowest level where the fault is real. That is the browser only if the fault takes the page and the server together, or a real browser.
 
-## Use as much of the real stack as possible
+## Use the lowest level where everything is real
 
-Levels, highest first. Start at the top and go down only when the level cannot show the AC.
+Levels, in the order in which to try them. Go to the next one only if something that the AC is about is not real at this one.
 
 | Level (`verify:` name) | What is real | Where | Use it for |
 | --- | --- | --- | --- |
-| `e2e` | Browser, frontend, game server and Bot Service, deployed with `task compose` | `test/e2e/*.spec.js`, `test/e2e/login/` | Anything a player can see or do: lobby, settings, a fight, trained enemies |
+| `unit` | One package, with fakes or a manual clock | next to the code, `bot2/tests/unit/`, `frontend/tests/`, `frontend/src/` | Rules of the quest, edge cases, exact timing, error branches, what the game client draws and sends, what a page of the React app shows and when |
+| `integration` (backend) | Real `Server`s on loopback, over HTTP and WebSocket | `backend/pkg/engine/server/*_test.go` | The HTTP and WebSocket contract, timeouts, several pods, disconnects, limits |
 | `integration` (bot2) | bot2 code against a deployed game server | `bot2/tests/integration/` | Training, stepped rooms, evaluation, the CLI, the Bot Service's API |
-| `integration` (backend) | Real `Server`s on loopback, over HTTP and WebSocket | `backend/pkg/engine/server/*_test.go` | The HTTP and WebSocket contract, several pods, disconnects, limits |
-| `unit` | One package, with fakes or a manual clock | next to the code, `bot2/tests/unit/`, `frontend/tests/` | Rules, edge cases, exact timing, error branches |
+| `e2e` | Browser, frontend, game server and Bot Service, deployed with `task compose` | `test/e2e/*.spec.js`, `test/e2e/login/` | The main path of a feature that a player notices, and what only a real browser has (layout, the focus, the login) |
 
-- **A backend or bot2 change that a player notices needs an e2e test**, even if no frontend file changes.
-- **Cover the path high and the variations low.** One e2e test shows that the feature works through the stack; table-driven unit tests cover its edge cases. The unit tests add to the e2e test, they don't replace it.
-- **An AC tested below `e2e` says why**, in the issue's form: `no e2e because <reason>`. Good reasons:
-  - No browser path reaches it (training, the CLI, metrics). Then use a real game server, not a fake one.
+- **Cover the path high and the variations low.** One e2e test shows that the feature works through the stack; table-driven unit tests cover its rules and edge cases.
+- **A feature that a player notices has one browser test of its main path**, also if no frontend file changes. It gets a second one only if the page and the server can disagree in another way, such as about the time. Variations of what a page of the React app shows are [React tests](#react-tests-frontendsrc).
+- **A browser test takes at most 15 s on CI.** A longer one says why in a comment. It never waits for a timeout of the server or an interval of the page: test that where the clock can be moved.
+- **An AC tested below `e2e` names the browser test of its feature in the PR**, and needs no other reason. If the feature has no browser test, say why, in the issue's form: `no e2e because <reason>`. Good reasons:
+  - No browser path reaches it (training, the CLI, metrics). Then use a real game server for the main path, not a fake one.
   - The deployment cannot produce it: several pods (`task compose` runs one), a race, a dead peer.
-  - It is a variation of behaviour that another AC already shows end to end. Name that AC.
-  - It needs exact ticks or minutes of play, and the outcome is not visible sooner.
-- "A unit test is faster" and "e2e is hard to set up" are not reasons. If only a helper is missing, add it to `test/e2e/game.js`.
+  - A player does not notice it.
 - **Don't fake what the test is meant to prove.** In e2e and integration tests, replace a response only to stage a failure or a state the real stack cannot give on demand, and let the rest of the test use the real server.
 
 Two other `verify:` kinds appear in issues:
@@ -55,12 +54,13 @@ Two other `verify:` kinds appear in issues:
 | bot2 integration, slow | `task bot2:test:integration:slow` | a game server |
 | bot2 integration, both | `task bot2:test:integration` | a game server |
 | Game client unit | `task fe:test:unit` | Node; no `npm ci` |
+| React app unit | `task fe:test:react` | `npm ci` in `frontend/`, which `task fe:build` does |
 | Browser (e2e) | `task fe:test:e2e` | a `task compose LOGIN=false` deployment of this checkout |
 | Browser, with login (`test/e2e/login/`) | `task fe:test:e2e:login` | Docker; it makes a deployment with a Keycloak and removes it |
 
 The table in [CLAUDE.md](../../CLAUDE.md#verifying-a-change) says when to run which.
 
-`task verify` (`test/verify.sh`) runs the static checks, the unit suites and `task compose LOGIN=false` side by side, then the backend tests with a database, then the integration tests, then the browser tests by themselves, because they play in real time and a busy machine can fail them, and then those of the login. It first checks that the tools the suites need are on `PATH`, and stops if one is not. A failed suite doesn't stop the others. Each suite's output is in `.verify/<suite>.log`, and the summary with the commit, exit codes and test counts in `.verify/summary.txt`. It leaves the deployment up for reruns: remove it with `task compose:down`.
+`task verify` (`test/verify.sh`) runs the static checks, the unit suites and `task compose LOGIN=false` side by side (the React tests after the frontend build, which follows the deployment), then the backend tests with a database, then the integration tests, then the browser tests by themselves, because they play in real time and a busy machine can fail them, and then those of the login. It first checks that the tools the suites need are on `PATH`, and stops if one is not. A failed suite doesn't stop the others. Each suite's output is in `.verify/<suite>.log`, and the summary with the commit, exit codes and test counts in `.verify/summary.txt`. It leaves the deployment up for reruns: remove it with `task compose:down`.
 
 `bot2:test:unit` runs on up to 8 processes and `bot2:test:integration:fast` on up to 4 (pytest-xdist). Pass `WORKERS=0` to run one in a single process, for example to rule out that tests disturb each other.
 
@@ -85,6 +85,7 @@ While you work on one test:
 (cd backend && go test ./pkg/engine/server -run 'TestName' -v)
 (cd bot2 && uv run pytest tests/unit/test_file.py -k name)
 (cd frontend && node --test tests/kill-feed.test.mjs)
+(cd frontend && CI=true npm test -- useWayBack -t 'part of the title')
 (. ./.compose-deployment.env && cd test/e2e && ADVENTURE_QUEST_FRONTEND_URL="http://localhost:$DEPLOY_FRONTEND_PORT" npx playwright test quest.spec.js -g 'part of the title')
 ```
 
@@ -109,7 +110,7 @@ Before the first push, each suite the branch touches passes once, and each level
 - For multiplayer behaviour, check the result in the other player's page too: that shows it went through the server.
 - The game is drawn on a canvas. Read what the client holds or draws with `heldObjects`, `heroOf`, `heldSettings`, `shownTexts` and `expectShown`; only read `window.gameInstance`, don't change the game through it.
 - Use `expect.poll` for state that arrives over the WebSocket. Let nothing random decide the result.
-- `startGame` and `createGame` create a game whose enemies follow their scripts. Pass `trainedEnemies: true` only in a test of the trained models: their choices are random, and such a game takes one of the Bot Service's 10 places for controlled rooms, for up to 2 minutes after the test, so repeating such tests many times exhausts them.
+- `startGame` and `createGame`, and `createWorld` of the login tests, create a game whose enemies follow their scripts. Pass `trainedEnemies: true` only in a test of the trained models: their choices are random, and such a game takes one of the Bot Service's 10 places for controlled rooms, for up to 2 minutes after the test, so repeating such tests many times exhausts them.
 - What needs an account goes in `test/e2e/login/`, whose `keycloak.js` makes accounts (`newAccount`), signs in (`signIn`), ends sessions and shortens the life of tokens. Everything else is tested without login.
 - Stage failures with `page.route` and `page.routeWebSocket`.
 
@@ -137,17 +138,26 @@ Before the first push, each suite the branch touches passes once, and each level
 
 1. Name files `<feature>.test.mjs` and use `node:test` with `node:assert/strict`, with no other test library.
 2. Use the stand-ins in `fake-browser.mjs` (canvas, clock, gamepad) and `fake-game.mjs` (`loadGame`, a socket that records what is sent).
-3. They cover drawing, input and state handling in `frontend/public/`. The React app in `frontend/src/` has no unit tests: test it in the browser.
+3. They cover drawing, input and state handling in `frontend/public/`. Those of the React app are below.
+
+### React tests (`frontend/src/`)
+
+1. A React test is for what a page or a component shows, asks the server for and does over time: retries, intervals, refusals, who sees what. That the page and the server fit together is for the browser test of the feature's main path.
+2. Name files `<module>.test.js`, next to the module, and use Jest with Testing Library. Find elements by role, label or text, as in a browser test.
+3. Replace the server at `Api.js` (`jest.mock('./Api', () => ({ ... }))`) and the game engine at `window.gameInstance`, and leave the rest of the app real. `useWayBack.test.js` renders the whole app that way. Jest resets the stand-ins before each test, so give them their answers in the test or in `beforeEach`.
+4. Never wait: move the time with `jest.useFakeTimers()` and `jest.advanceTimersByTime()` inside an awaited `act()`, and check just before and at the time that counts.
+5. A package that Jest does not find has its name mapped in `frontend/craco.config.js`, and what jsdom lacks is in `frontend/src/setupTests.js` (see [build.md](../architecture/frontend/build.md#react-tests)).
 
 ## Reporting in the PR
 
-- List every AC with its level and tests, and the reason for each one below `e2e`:
+- List every AC with its level and tests. For one below `e2e`, name the browser test of the same feature, or give the reason why there is none:
 
   ```markdown
   - AC1.1 (e2e): `test/e2e/quest.spec.js`, 'the title of the test'
-  - AC1.2 (integration): `bot2/tests/integration/test_x.py::TestX::test_y`, real server, no e2e because training has no browser path
-  - AC1.3 (unit): `TestX_Scenario_Expected`, no e2e because AC1.1 shows the path and this is a table of refusals
+  - AC1.2 (unit): `TestX_Scenario_Expected`, the browser test is that of AC1.1
+  - AC1.3 (integration): `bot2/tests/integration/test_x.py::TestX::test_y`, real server, no e2e because training has no browser path
   ```
 
+- Say which AC you tested below a `verify: e2e` line of an older issue.
 - Give the commands you ran with their results (passed, failed, skipped), and name what you did not run and why.
 - Leave out hostnames, IPs, ports and absolute local paths.

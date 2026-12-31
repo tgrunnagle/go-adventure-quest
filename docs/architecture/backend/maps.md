@@ -32,9 +32,9 @@ type is the name of its JSON file without the extension. The metadata (`MapMetad
 - `theme`: the art the client draws the map with (see below).
 - `layout_file`: the layout file, next to the JSON file.
 - `view_size`: the size of the map in cells of 20 px, `x` by `y` (`Map.GetSize()`).
-- `screen_size`: for a map larger than one screen, the part around its hero that a player is sent
-  ([what a player sees](quest.md#what-a-player-sees)), in cells (`Map.GetCanvasSize()`, sent as the canvas size). Without it
-  that is the whole map. A client shows at most this much, and mostly less ([the view](../frontend/engine.md#camera-camerajs)).
+- `screen_size`: for a map larger than one screen, how much a client may show at once, in cells (`Map.GetCanvasSize()`, sent
+  as the canvas size). Without it that is the size of the map. A client mostly shows less ([the
+  view](../frontend/engine.md#camera-camerajs)), and it does not decide what a player is sent ([what a player sees](quest.md#what-a-player-sees)).
 - `spawn_indices`: the spawn locations, as cells of the layout.
 - `origin_index`: the cell of the layout at the canvas's top left corner. It must be (0, 0), as in
   every shipped map: `buildMap` subtracts it from the spawn locations and `ViewLayout()`
@@ -112,7 +112,7 @@ directions, each passage leads back, both ends can be walked to, no enemy sees a
 
 The `theme` of the metadata names the art the game client draws the map with, a key of `ROOM_THEMES`
 in [RoomThemes.js](../../../frontend/public/RoomThemes.js) (see
-[frontend/rendering.md](../frontend/rendering.md#blocks-and-backdrop-blocklayerjs)). It changes
+[frontend/rendering.md](../frontend/rendering.md#ground-blocklayerjs)). It changes
 nothing in the game. The client draws a theme it does not know as its default one, so a test on each
 side checks that every map names a known theme.
 

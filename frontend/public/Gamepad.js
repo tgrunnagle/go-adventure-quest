@@ -8,7 +8,7 @@ const DOWN = 'down';
 
 const axis = (pad, index) => pad.axes[index] ?? 0;
 
-// Both sticks are positive to the right and downwards, as the game's axes are
+// Both sticks are positive to the right and downwards on the screen
 const stick = (level, pressAt, releaseBelow, does) => ({ level, pressAt, releaseBelow, ...does });
 const button = (index, does) => ({
     isButton: true, level: (pad) => Number(pad.buttons[index]?.pressed ?? false), pressAt: 1, releaseBelow: 1, ...does,
@@ -77,9 +77,9 @@ export function readPad(pad, previous = null) {
     return {
         index: pad.index,
         phases,
-        // The keys held, by the names sent to the server
+        // The keys held: the ways on the screen to walk, and SPACE to attack
         keys: KEY_ORDER.filter(key => held.some(control => control.key === key)),
-        // The angle of the right stick in radians, 0 to the right and positive down, or
+        // The angle of the right stick on the screen in radians, 0 to the right and positive down, or
         // null while it is let go
         aimAngle: held.some(control => control.aims) ? Math.atan2(axis(pad, 3), axis(pad, 2)) : null,
         // Whether the guard is held

@@ -21,6 +21,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"go-ws-server/pkg/engine"
 	"go-ws-server/pkg/engine/constants"
 	"go-ws-server/pkg/engine/game_maps"
 	"go-ws-server/pkg/engine/simclock"
@@ -98,9 +99,12 @@ func zone(t *testing.T, room *GameRoom, mapType game_maps.MapType) *GameRoom {
 	return found
 }
 
-// movesTo reads a connection up to the message that its player is in another room, and returns it.
+// movesTo reads a connection up to the message that its player is in another room, and returns it. It fails after a
+// minute, as a hero that misses its passage would else hold up all tests until their time is out.
 func (c *playerClient) movesTo(room *GameRoom) types.RejoinGameResponse {
 	c.t.Helper()
+	_ = c.ws.SetReadDeadline(time.Now().Add(time.Minute))
+	defer func() { _ = c.ws.SetReadDeadline(time.Time{}) }()
 	response := c.rejoinResponse()
 	if !response.Success || response.RoomID != room.ID {
 		c.t.Fatalf("the client is told of room %s, %v, want %s", response.RoomID, response.Error, room.ID)
@@ -180,7 +184,8 @@ func roomsOf(t *testing.T, w *world, playerID string) []game_maps.MapType {
 }
 
 // AC1.1, on the server: a hero goes through a passage and back with all that it has. Its page hears of it, and the others
-// in each zone see it come and go. zones.spec.js shows the same with pages.
+// in each zone see it come and go. zones.spec.js shows with pages that
+// they come and go.
 func TestZones_ThereAndBack(t *testing.T) {
 	t.Parallel()
 	st := startZones(t)
@@ -254,8 +259,30 @@ func TestZones_ThereAndBack(t *testing.T) {
 	}
 }
 
+// The attribute points of a hero go with it through a passage and back.
+func TestZones_KeepAttributes(t *testing.T) {
+	t.Parallel()
+	st := startZones(t)
+	created, yard := st.create(zonesRequest)
+	field := zone(t, yard, "field")
+	yard.world.lock.Lock()
+	yard.world.state.Heroes[engine.Owner{Username: "BEN"}] = json.RawMessage(`{"version": 5, "xp": 40}`)
+	yard.world.lock.Unlock()
+	joined := joinRoom(t, st.server, created, "Ben", false)
+	ben := st.connect(yard, joined.PlayerID, joined.PlayerToken)
+
+	ben.walk(yard, joined.PlayerID, 200, 110)
+	ben.action(types.Action{Type: "raise", Target: "str"})
+	ben.goThrough("D", joined.PlayerID, field)
+	roomState(t, field, joined.PlayerID, quest.StateAttributes, "str:1")
+	ben.action(types.Action{Type: "raise", Target: "con"})
+	ben.goThrough("A", joined.PlayerID, yard)
+	roomState(t, yard, joined.PlayerID, quest.StateAttributes, "str:1,con:1")
+	roomState(t, yard, joined.PlayerID, quest.StateMaxHealth, 102)
+}
+
 // AC1.3: a key that is let go while the hero is on its way does not go on moving it, and one that is held moves it
-// again once the page has sent it again. The other half, with a page, is in zones.spec.js.
+// again once the page has sent it again. connection.test.mjs shows that the page sends it.
 func TestZones_KeyLetGoOnTheWay(t *testing.T) {
 	t.Parallel()
 	for _, letGo := range []bool{true, false} {
@@ -312,11 +339,11 @@ func hurtInDen(t *testing.T, st *siemTest, yard *GameRoom, client *playerClient,
 	t.Helper()
 	den := zone(t, yard, "den")
 	health := func(room *GameRoom) int { return storedState(t, room, playerID, constants.StateHealth).(int) }
-	client.walk(yard, playerID, 350, 160)
+	client.walk(yard, playerID, 200, 160)
 	client.goThrough("D", playerID, den)
 	waitUntil(t, "an archer has hit", func() bool { return health(den) < quest.Hero.MaxHealth })
 	client.goThrough("A", playerID, yard)
-	client.walk(yard, playerID, 470, 110)
+	client.walk(yard, playerID, 510, 110)
 	left := health(yard)
 	if left <= 0 || left >= quest.Hero.MaxHealth {
 		t.Fatalf("the hero comes back with health %d, want some lost", left)
@@ -496,7 +523,8 @@ func TestZones_NoUpdateOfTheOldRoom(t *testing.T) {
 		if room == field {
 			client.walk(yard, joined.PlayerID, 200, 110)
 			client.goThrough("D", joined.PlayerID, field)
-			client.walk(field, joined.PlayerID, 300, 110)
+			// Off the row of ann, who would be pushed past the passage if she bumped into him
+			client.walk(field, joined.PlayerID, 300, 50)
 		} else {
 			client.walkPastTheGate(yard, joined.PlayerID)
 		}
@@ -617,7 +645,7 @@ func TestZones_ExitOnTheWay(t *testing.T) {
 }
 
 // A hero that dies in one zone comes back at its checkpoint in another, and one without a checkpoint at the start of
-// the first zone. zones.spec.js shows the former with a page.
+// the first zone.
 func TestZones_TheDeadReturn(t *testing.T) {
 	t.Parallel()
 	st := startZones(t)
@@ -625,9 +653,9 @@ func TestZones_TheDeadReturn(t *testing.T) {
 	den, field := zone(t, yard, "den"), zone(t, yard, "field")
 	ann := st.connect(yard, created.PlayerID, created.PlayerToken)
 	for _, touches := range []bool{false, true} {
-		want, near, x, key := yard, 90.0, 350.0, "D"
+		want, near, x, key := yard, 90.0, 200.0, "D"
 		if touches {
-			want, near, x, key = field, 410, 480, "A"
+			want, near, x, key = field, 410, 510, "A"
 			ann.goThrough("D", created.PlayerID, field)
 			ann.walk(field, created.PlayerID, 410, 110)
 			roomState(t, field, created.PlayerID, quest.StateCheckpoint, fieldFire)
@@ -635,9 +663,7 @@ func TestZones_TheDeadReturn(t *testing.T) {
 		}
 		ann.walk(yard, created.PlayerID, x, 160)
 		ann.goThrough(key, created.PlayerID, den)
-		_ = ann.ws.SetReadDeadline(time.Now().Add(time.Minute))
 		ann.movesTo(want)
-		_ = ann.ws.SetReadDeadline(time.Time{})
 		if isDead(t, want, created.PlayerID) || storedState(t, want, created.PlayerID, constants.StateHealth) != quest.Hero.MaxHealth {
 			t.Errorf("with a checkpoint: %v: the hero does not come back alive and unhurt", touches)
 		}
@@ -758,7 +784,7 @@ func TestZones_OneRoster(t *testing.T) {
 	again := st.connect(yard, won[0].PlayerID, won[0].PlayerToken)
 	again.walk(yard, won[0].PlayerID, 200, 110)
 	again.goThrough("D", won[0].PlayerID, field)
-	ben.walk(yard, first.PlayerID, 350, 160)
+	ben.walk(yard, first.PlayerID, 200, 160)
 	den.simLock.Lock()
 	ben.key("D", true)
 	waitUntil(t, "ben is on his way", func() bool {

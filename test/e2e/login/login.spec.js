@@ -2,7 +2,7 @@ import {
   addToCreate, clickCreateNewWorld, closeRoomSettings, exitGame, expect, expectInGame, expectPlayerMoves, expectPlayers,
   heldObjects, heroOf, openRoomSettings, roomOf, roomSettings, submitJoinForm, test,
 } from '../game.js';
-import { BOW, noteEnemies, walkToPlace, weaponOf } from '../quest.js';
+import { BOW, holdKeys, keysTo, letGo, noteEnemies, walkToPlace, weaponOf } from '../quest.js';
 import {
   addAccount, choosePassword, deleteAccount, endSessions, fillKeycloakForm, KEYCLOAK_URL, newAccount, signIn, signInButton,
   withTokenLife,
@@ -17,9 +17,10 @@ const TOKEN_LIFE_S = 8;
 const entries = (page) => page.getByRole('region', { name: 'Your Worlds' }).getByRole('listitem');
 
 // Creates a world in the opened lobby, under the name of the account, and returns its code and password. With a
-// mapType, which the lobby does not have, the world is on that map alone
-async function createWorld(page, account, mapType) {
-  if (mapType) await addToCreate(page, { mapType });
+// mapType, which the lobby does not have, the world is on that map alone. Its enemies follow their script unless they
+// are trained: the Bot Service has places for 10 worlds, each until 2 minutes after its test
+async function createWorld(page, account, mapType, { trainedEnemies = false } = {}) {
+  await addToCreate(page, { ...(mapType && { mapType }), ...(!trainedEnemies && { scriptedEnemies: true }) });
   await clickCreateNewWorld(page);
   await expect(page.getByLabel('Your Name')).toHaveCount(0);
   await page.getByLabel('World Name').fill('Browser test');
@@ -58,6 +59,12 @@ async function controlConnection(page) {
   control.cut = () => Promise.all([control.connection.client.close({ code: LOST_AT_CLOSE }), control.connection.server.close()]);
   control.forget = () => {
     control.isForgotten = true;
+    return control.cut();
+  };
+  // The server takes the player out of the world, as it does with one that is away for 60 s, and then the page loses its
+  // connection
+  control.losePlayer = () => {
+    control.connection.server.send(JSON.stringify({ type: 'ExitGame', payload: {} }));
     return control.cut();
   };
   return control;
@@ -225,37 +232,38 @@ test('The page renews its token before it runs out', async ({ newPlayerPage }) =
   });
 });
 
-// How long the player stays away before it signs in again. After 60 s its player is gone, and the page joins again
-for (const awayMs of [0, 65_000]) {
-  test(`AC2.3: after the end of its session a player signs in again and is back in the world, ${awayMs / 1000} s later`, async ({ newPlayerPage }) => {
-    test.setTimeout(90_000 + awayMs);
-    await withTokenLife(TOKEN_LIFE_S, async () => {
-      const ann = await newAccount('ann');
-      const page = await newPlayerPage();
-      const control = await controlConnection(page);
-      await signIn(page, ann);
-      const { code } = await createWorld(page, ann);
-      await pickUpBow(page, ann.name);
+// Its player is gone from the world meanwhile, so the page joins it anew
+test('AC2.3: after the end of its session a player signs in again and is back in the world', async ({ newPlayerPage }) => {
+  test.setTimeout(90_000);
+  await withTokenLife(TOKEN_LIFE_S, async () => {
+    const ann = await newAccount('ann');
+    const page = await newPlayerPage();
+    const control = await controlConnection(page);
+    await signIn(page, ann);
+    const { code } = await createWorld(page, ann);
+    await pickUpBow(page, ann.name);
+    const { id } = await heroOf(page, ann.name);
 
-      await endSessions(ann);
-      await waitForEnd(control.tokens[0]);
-      // The page may have renewed it before the session ended
-      await page.waitForTimeout(TOKEN_LIFE_S * 1000);
-      await expectPlayerMoves(page, ann.name);
-      await control.cut();
-      await expect(page.getByRole('status')).toContainText(ENDED);
-      await expect(page).toHaveURL(/\/game\?/);
+    await endSessions(ann);
+    await waitForEnd(control.tokens[0]);
+    // The page may have renewed it before the session ended
+    await page.waitForTimeout(TOKEN_LIFE_S * 1000);
+    await expectPlayerMoves(page, ann.name);
+    await control.losePlayer();
+    await expect(page.getByRole('status')).toContainText(ENDED);
+    await expect(page).toHaveURL(/\/game\?/);
 
-      await page.waitForTimeout(awayMs);
-      await signInButton(page).click();
-      await fillKeycloakForm(page, ann);
-      await expectInGame(page, ann.name);
-      expect((await roomOf(page)).code).toBe(code);
-      await expectBow(page, ann.name);
-      await expectPlayerMoves(page, ann.name);
-    });
+    await signInButton(page).click();
+    await fillKeycloakForm(page, ann);
+    await expectInGame(page, ann.name);
+    expect((await roomOf(page)).code).toBe(code);
+    await expectBow(page, ann.name);
+    // The same account, as a new player
+    await expectPlayers(page, [ann.name]);
+    expect((await heroOf(page, ann.name)).id).not.toBe(id);
+    await expectPlayerMoves(page, ann.name);
   });
-}
+});
 
 test('A settings change after the end of the login says so and offers "Sign in", and the game goes on', async ({ newPlayerPage }) => {
   await withTokenLife(TOKEN_LIFE_S, async () => {
@@ -530,9 +538,10 @@ test('AC3.2: a trained model controls an enemy that has seen a player, with logi
   const ann = await newAccount('ann');
   const page = await newPlayerPage();
   await signIn(page, ann);
-  await createWorld(page, ann, 'arena');
+  await createWorld(page, ann, 'arena', { trainedEnemies: true });
   const controlled = await noteEnemies(page, 'ctl');
-  await page.keyboard.down('d');
+  // To the east, where the skeleton is
+  await holdKeys(page, keysTo(1, 0));
   await expect.poll(controlled, { intervals: [50], timeout: 20_000 }).not.toEqual([]);
-  await page.keyboard.up('d');
+  await letGo(page);
 });

@@ -33,9 +33,20 @@ export class Constants {
     static PLAYER_COLOR_LIGHTNESS_PCT = 50;
 
     static BACKDROP_COLOR = '#e9eff5'; // until the room's theme is known
-    static GROUND_WIDTH_PX = 800; // of the backdrop of a theme, the ground, which repeats
-    static GROUND_HEIGHT_PX = 600;
+    static OUTSIDE_COLOR = '#120f20'; // past the edges of the map
+    static GROUND_CELLS = 20; // along each side of the backdrop of a theme, the ground, which repeats
     static BLOCK_CELL_PX = 20; // side of a block grid cell, BlockSizeUnitPixels on the server
+
+    // The walls (see Walls.js)
+    static WALL_HEIGHT_PX = 56;
+    static WALL_FADED_ALPHA = 0.35; // of one that covers something
+    static WALL_FADE_SEC = 0.15; // from solid to that, and back
+    static WALL_FADE_CELLS = 2; // how far beside a covering cell the walls get see-through with it
+    static WALL_SHADOW_COLOR = 'rgba(18, 15, 32, 0.28)';
+    static WALL_SHADOW_PX = 10; // how far to the east of a wall it reaches
+    static WALL_TOP_COLOR = '#958f82'; // the plain shape, until the tiles load and off the grid
+    static WALL_LEFT_COLOR = '#6f6a62';
+    static WALL_RIGHT_COLOR = '#524e4b';
 
     // Sending the current player's aim to the server
     static AIM_SEND_INTERVAL_MS = 50; // minimum time between sends
@@ -80,7 +91,8 @@ export class Constants {
     static KILL_FEED_LINE_HEIGHT_PX = 24;
     static KILL_FEED_LINE_GAP_PX = 4;
 
-    // Actors seen from above (see ActorGameObject.js)
+    // Actors (see ActorGameObject.js)
+    static BODY_HEIGHT_PX = 18; // from the ground up to the middle of a body, where weapons, bolts and the mouse are
     static ACTOR_WALK_FRAME_MS = 160; // time each of the two walk frames shows
     static ACTOR_SWING_SEC = 0.12; // from the blow until the weapon has crossed the arc
     static ACTOR_SWING_ARC_RAD = 1.05; // to each side of the direction, as halfArcRad of the melee attack set in backend/pkg/quest/items.json
@@ -98,6 +110,7 @@ export class Constants {
     static HEALTH_BAR_HEIGHT_PX = 4;
     static HEALTH_BAR_BG_COLOR = '#2b2233';
     static HERO_NAME_COLOR = '#2b2233'; // over its head
+    static HERO_NAME_OUTLINE_COLOR = 'rgba(255, 255, 255, 0.7)'; // so that it can be read over a wall too
     static HERO_HEALTH_COLOR = '#4fae4a';
     static HERO_STAMINA_COLOR = '#e8c33c';
     static HERO_XP_COLOR = '#8f7be0';
@@ -130,6 +143,7 @@ export class Constants {
     static ITEM_COLOR = '#e0b040'; // until its sprite loads
     static ITEM_SHADOW_COLOR = 'rgba(18, 15, 32, 0.3)';
     static ITEM_SHADOW_PX = 16;
+    static ITEM_HEIGHT_PX = 8; // from the ground up to the middle of its picture
     static ITEM_PROMPT_FONT = '18px VT323, Arial';
     static ITEM_PROMPT_OFFSET_PX = 30; // from the item down to the middle of the text
 
@@ -137,9 +151,10 @@ export class Constants {
     static PASSAGE_POST_COLOR = '#6f6a80';
     static PASSAGE_POST_TOP_COLOR = '#a7a2b8';
     // A gate and its lever
+    static GATE_HEIGHT_PX = 44; // of its bars, lower than the walls
     static GATE_BAR_COLOR = '#4a4652';
     static GATE_FRAME_COLOR = '#2f2b38';
-    static GATE_SHADE_COLOR = 'rgba(47, 43, 56, 0.45)'; // between the bars
+    static GATE_SHADE_COLOR = 'rgba(47, 43, 56, 0.45)'; // on the ground under it
     static LEVER_CLOSED_COLOR = '#c8324a';
     static LEVER_OPEN_COLOR = '#4fae4a';
     // How long after a press for the next weapon another press goes on from it, rather than from the weapon

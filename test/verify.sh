@@ -1,7 +1,8 @@
 #!/bin/bash
 # Runs every local suite once, for `task verify`, from the repository root:
 #   1. side by side: lint, format and type checks, the unit suites, the docs check, and a
-#      `task compose LOGIN=false` deployment of this checkout, then the frontend build
+#      `task compose LOGIN=false` deployment of this checkout, then the frontend build, and
+#      after it the React tests
 #   2. the backend tests that need a database, which measure times too
 #   3. the bot2 integration tests (not slow) against that deployment
 #   4. the browser tests, by themselves: they play in real time, and a busy machine fails them
@@ -52,13 +53,15 @@ bot2_static() {
 }
 
 # The build rewrites frontend/public/config.js, which the frontend image is built from, so it
-# waits for the deployment. Puts the file back if it had no changes before.
+# waits for the deployment. Puts the file back if it had no changes before. Its npm ci empties
+# frontend/node_modules, so the React tests wait for it.
 deploy_and_build() {
   local code=0 clean=0
   run compose task compose LOGIN=false || code=1
   if git diff --quiet -- frontend/public/config.js; then clean=1; fi
   run fe-build task fe:build
   if [ "$clean" = 1 ]; then git checkout -q -- frontend/public/config.js; fi
+  run fe-react task fe:test:react
   return "$code"
 }
 
@@ -98,14 +101,14 @@ run e2e-login task fe:test:e2e:login
 {
   echo ""
   echo "Commit: $commit"
-  for name in be-check be-lint bot2-static bot2-unit fe-unit fe-build docs compose be-test-db bot2-integration e2e e2e-login; do
+  for name in be-check be-lint bot2-static bot2-unit fe-unit fe-build fe-react docs compose be-test-db bot2-integration e2e e2e-login; do
     read -r code seconds < "$out/$name.result"
     if [ "$code" = skipped ]; then
       echo "$name: SKIPPED"
       continue
     fi
     # The runner's own count of tests, where the suite has one
-    last=$(grep -aE '^(=+ )?[0-9]+ (passed|failed).* in |^ +[0-9]+ (passed|failed|flaky)|^. (pass|fail) [0-9]+' "$out/$name.log" |
+    last=$(grep -aE '^(=+ )?[0-9]+ (passed|failed).* in |^ +[0-9]+ (passed|failed|flaky)|^. (pass|fail) [0-9]+|^Tests: ' "$out/$name.log" |
       tr -d '\r=' | tr -s ' ' | tr '\n' ' ')
     echo "$name: exit $code, $seconds s${last:+, $last}"
   done

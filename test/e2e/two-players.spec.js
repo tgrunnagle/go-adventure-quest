@@ -3,48 +3,11 @@ import {
   fillCreateForm, fillJoinForm, heldSettings, heroOf, inMenu, openCreateForm, openMenu, openRoomSettings, roomSettings, shownTexts,
   startTwoPlayerGame, submitJoinForm, test,
 } from './game.js';
-import { enemyOf, strikeInReach, walkTo } from './quest.js';
+import { drawnPlayers, enemyOf, strikeInReach, walkTo } from './quest.js';
 
 // Outside the gate of the camp, near the enemy that stands there
 const OUTSIDE_X = 480;
 const ENEMY = 'enemy-30-9';
-
-// Reports, for each player, whether the canvas is opaque at its centre and
-// whether the area around it differs from the backdrop and blocks alone. The
-// backdrop is opaque everywhere, so the first check alone would pass with no
-// player drawn.
-const drawnPlayers = (page) => page.evaluate(() => new Promise((resolve) => {
-  // The game requested its callback for this frame first, so it has already
-  // drawn when this one runs
-  requestAnimationFrame((timestamp) => {
-    const { canvas, ctx, gameStateManager } = window.gameInstance;
-    const objects = Object.values(gameStateManager.gameObjects);
-
-    const background = document.createElement('canvas');
-    background.width = canvas.width;
-    background.height = canvas.height;
-    const backgroundCtx = background.getContext('2d');
-    backgroundCtx.setTransform(ctx.getTransform());
-    backgroundCtx.translate(-gameStateManager.camera.x, -gameStateManager.camera.y);
-    const blocks = objects.filter(object => object.serverState.objectType === 'block');
-    gameStateManager.blockLayer.render(backgroundCtx, blocks, gameStateManager.worldSizeX, gameStateManager.worldSizeY);
-
-    const players = objects.filter(object => object.serverState.objectType === 'hero');
-    resolve(players.map((player) => {
-      const { predictedX, predictedY } = player.interpPosition(timestamp);
-      const centre = ctx.getTransform().transformPoint(gameStateManager.camera.toCanvas({ x: predictedX, y: predictedY }));
-      const [x, y] = [Math.floor(centre.x), Math.floor(centre.y)];
-      const area = [x - 5, y - 5, 11, 11];
-      const shown = ctx.getImageData(...area).data;
-      const behind = backgroundCtx.getImageData(...area).data;
-      return {
-        name: player.serverState.name,
-        centreIsOpaque: ctx.getImageData(x, y, 1, 1).data[3] > 0,
-        differsFromBackground: shown.some((value, i) => value !== behind[i]),
-      };
-    }).sort((a, b) => a.name.localeCompare(b.name)));
-  });
-}));
 
 // The page of a player, whose hero lives: with the controls, and without a button for another role
 async function expectPlayerPage(page, name) {
@@ -94,10 +57,7 @@ test('a second player joins with the displayed code and password, and both see b
   const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
 
   for (const page of [alice, bob]) {
-    await expect.poll(() => drawnPlayers(page)).toEqual([
-      { name: 'Alice', centreIsOpaque: true, differsFromBackground: true },
-      { name: 'Bob', centreIsOpaque: true, differsFromBackground: true },
-    ]);
+    await expect.poll(() => drawnPlayers(page)).toEqual(['Alice', 'Bob']);
   }
 });
 

@@ -148,7 +148,7 @@ func TestExperience_OfTheVale(t *testing.T) {
 // such a file does not start.
 func TestProgression_DataFile(t *testing.T) {
 	t.Parallel()
-	if levels != (progression{LastLevel: 20, XPFactor: 20}) {
+	if levels.LastLevel != 20 || levels.XPFactor != 20 {
 		t.Errorf("the levels are %+v", levels)
 	}
 	for file, want := range map[string]string{
@@ -159,11 +159,12 @@ func TestProgression_DataFile(t *testing.T) {
 		`{"lastLevel": 20, "xpFactor": 20, "firstLevel": 1}`: "firstLevel",
 		`{`: "read the progression",
 	} {
-		if _, err := parseProgression([]byte(file)); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := parseProgression([]byte(file), nil); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: the error is %v, want one that names %s", file, err, want)
 		}
 	}
-	if p, err := parseProgression([]byte(`{"lastLevel": 2, "xpFactor": 1}`)); err != nil || p.most() != 2 {
+	if p, err := parseProgression([]byte(`{"lastLevel": 2, "xpFactor": 1, "pointsPerLevel": 1,
+		"attributes": [{"attribute": "con", "name": "Constitution", "start": 1, "perPoint": {"health": 1}}]}`), nil); err != nil || p.most() != 2 {
 		t.Errorf("two levels: %+v, %v", p, err)
 	}
 
@@ -193,6 +194,8 @@ func TestLoad_Experience(t *testing.T) {
 		{`{"version": 4, "xp": 53200}`, 20, 53200},
 		{`{"version": 4, "xp": 53201}`, 20, 53200},
 		{`{"version": 4, "xp": 9000000}`, 20, 53200},
+		{`{"version": 5, "xp": 40}`, 2, 40},
+		{`{"version": 6, "xp": 40}`, 2, 40},
 		{`{"version": 4}`, 1, 0},
 		{`{"version": 3}`, 1, 0},
 	} {

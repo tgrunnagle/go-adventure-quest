@@ -28,10 +28,10 @@ frontend/
 │   ├── config.js                   # Generated from .env (backend URLs, login)
 │   ├── GameModule.js               # WebSocket, input handling, animation loop
 │   ├── GameStateManager.js         # Object lifecycle, canvas rendering
-│   ├── Camera.js                   # Where in the world the view is
+│   ├── Camera.js                   # The projection of the ground to the screen, and where the view is
 │   ├── View.js                     # The size of the view and the scale of the overlay, by the window
 │   ├── Weapons.js                  # The look, name and numbers of each weapon
-│   ├── Progression.js              # How experience gives levels
+│   ├── Progression.js              # How experience gives levels, and what attributes give
 │   ├── Inventory.js                # What a hero holds, and the item in its reach
 │   ├── AnimationsManager.js        # Short-lived visual effects
 │   ├── DefenceEffects.js           # Sparks of a blow that met a guard, and the flash of a parry
@@ -45,12 +45,14 @@ frontend/
 │   ├── Prediction.js               # Shows the own hero's moves before the server answers
 │   ├── Movement.js                 # Moves a circle among walls, as the server does
 │   ├── Aim.js                      # Angle wrapping, when to send the aim
+│   ├── WalkKeys.js                 # The walk keys for the server, from the held ones
 │   ├── Gamepad.js                  # Turns an Xbox controller's state into held controls
 │   ├── Sprites.js                  # Sprite sheets: frame names, loading, drawing, tinting
 │   ├── RoomThemes.js               # The room themes and a plain colour for each
-│   ├── BlockLayer.js               # Cached backdrop and tiled blocks, in the room's theme
+│   ├── BlockLayer.js               # Cached ground of the room, in its theme, and the walls' shadows
+│   ├── Walls.js                    # Blocks as walls that stand up, see-through in front of something
 │   ├── sprites/                    # Sprite sheets
-│   │   ├── tiles.png               # Tiles and decorations, a row per room theme (generated)
+│   │   ├── tiles.png               # Tiles of the walls, a row per room theme (generated)
 │   │   ├── quest.png               # Hero, enemies, weapons, bolt, fires, guard, stars and reticle (generated)
 │   │   └── backdrop-<theme>.png    # Backdrop of each room theme (generated)
 │   └── game_objects/
@@ -76,18 +78,22 @@ frontend/
 │   ├── useWayBack.js               # Brings the game page back into its world
 │   ├── botNames.js                 # nextBotName(): the name of the next bot
 │   ├── click.js                    # The click of a button that gives up the focus
+│   ├── setupTests.js               # Runs before each file of React tests
+│   ├── useWayBack.test.js          # Tests of the way back (task fe:test:react, not shipped)
 │   ├── assets/                     # The pages' images: buttons, panels, backdrops (drawn by scripts/generate-art.js)
 │   ├── components/
 │   │   ├── GameControls.js         # The text on the controls
 │   │   ├── SignInCard.js           # What the lobby shows without a login
 │   │   ├── WorldList.js            # The list of worlds in the lobby
 │   │   ├── BotsPanel.js            # The "Bots" section of the game page
+│   │   ├── BotsPanel.test.js       # Tests of the "Bots" section, as above
 │   │   ├── RoomSettingsDialog.js   # The window of settings on the game page: the sound switch and the room's name
 │   │   ├── RoomSettingsDialog.css
 │   │   ├── GameMenu.js             # The menu over the game
 │   │   ├── GameMenu.css
 │   │   ├── InventoryWindow.js      # The window with the weapons of the player's hero
-│   │   ├── InventoryWindow.css
+│   │   ├── HeroWindow.js           # The window with the level and the attributes of the player's hero
+│   │   ├── HeroWindows.css         # The style of both windows
 │   │   ├── ZoneMapWindow.js        # The window with the map of the zone
 │   │   ├── ZoneMapWindow.css
 │   │   └── GameWrapper.js          # Canvas, overlay and game engine bridge
@@ -109,8 +115,11 @@ frontend/
 │   ├── gamepad.test.mjs
 │   ├── index-html.test.mjs
 │   ├── input.test.mjs
+│   ├── isometric.test.mjs
 │   ├── kill-effects.test.mjs
 │   ├── kill-feed.test.mjs
+│   ├── movement.test.mjs
+│   ├── prediction.test.mjs
 │   ├── quest.test.mjs
 │   ├── sounds.test.mjs
 │   ├── sprites.test.mjs
@@ -126,7 +135,7 @@ frontend/
 │   └── pixel-art.js                # What the art scripts share
 ├── Dockerfile                      # Builds with Node, serves the build with nginx
 ├── nginx.conf                      # Serves the build: .js uncached, .png revalidated
-├── craco.config.js                 # Path alias configuration (@/ -> src/)
+├── craco.config.js                 # Path alias (@/ -> src/), and what Jest does not find by itself
 ├── jsconfig.json                   # The same alias for editors (@/* -> src/*)
 └── package.json                    # Dependencies and scripts
 ```
@@ -195,7 +204,10 @@ menu](react-app.md#overlay-and-menu)). They connect via a global singleton:
 | Sounds and mute | [Sounds.js](../../../frontend/public/Sounds.js) | `SOUNDS`, `OWN_ONLY_SOUNDS`, `SoundPlayer` |
 | Sprite frames and drawing | [Sprites.js](../../../frontend/public/Sprites.js) | `SHEETS`, `FRAMES`, `sprites` |
 | Size of the view, scale of the overlay | [View.js](../../../frontend/public/View.js) | `viewOf()`, `overlayScaleOf()` |
-| Backdrop and blocks | [BlockLayer.js](../../../frontend/public/BlockLayer.js) | `BlockLayer` |
+| Projection of the ground to the screen, camera | [Camera.js](../../../frontend/public/Camera.js) | `project()`, `unproject()`, `Camera` |
+| Ground | [BlockLayer.js](../../../frontend/public/BlockLayer.js) | `BlockLayer` |
+| Walls | [Walls.js](../../../frontend/public/Walls.js) | `Walls`, `WallCell` |
+| Walk keys for the server | [WalkKeys.js](../../../frontend/public/WalkKeys.js) | `turnWalkKeys()` |
 | Place and pose of the own hero | [Prediction.js](../../../frontend/public/Prediction.js) | `Prediction`, `HeroGameObject.interpPosition()` |
 | Drawn position of all others: snap to the server's, then extrapolate | [GameObject.js](../../../frontend/public/game_objects/GameObject.js) | `interpPosition()` |
 | Drawn direction: the own aim for the current player, else the server's | [GameObject.js](../../../frontend/public/game_objects/GameObject.js) | `interpDirection()` |

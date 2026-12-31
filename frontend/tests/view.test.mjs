@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 
 import { sprites } from '../public/Sprites.js';
+import { project } from '../public/Camera.js';
 import { overlayScaleOf, viewOf } from '../public/View.js';
-import { assertNear, fakeClock, heroState, installFakeBrowser, playInWindow } from './fake-browser.mjs';
+import { assertNear, fakeClock, heroState, installFakeBrowser, playInWindow, shownAt } from './fake-browser.mjs';
 
 installFakeBrowser();
 const { default: game } = await import('../public/GameModule.js');
@@ -33,7 +34,7 @@ const WINDOWS = [320, 375, 801, 1024, 1366, 1920, 2561, 3440, 5120]
     .flatMap(width => [320, 451, 577, 768, 1080, 1440].map(height => [width, height]));
 
 for (const pixelRatio of PIXEL_RATIOS) {
-    test(`AC1.3: in every window the view is not stretched, within its limits and within the map, at ${pixelRatio} device pixels per CSS pixel`, () => {
+    test(`AC1.3: in every window the view is not stretched, within its limits and with the hero in its middle, at ${pixelRatio} device pixels per CSS pixel`, () => {
         // Each with a hero in two opposite corners of the map and in its middle
         const [left, top, right, bottom] = [14, 14, 1986, 1486];
         for (const sentSize of [[800, 600], [640, 480], [500, 300]]) {
@@ -45,14 +46,14 @@ for (const pixelRatio of PIXEL_RATIOS) {
                     const [scaleX, , , scaleY, offX, offY] = canvas.ctx.getTransform();
                     assertNear(scaleX, scaleY, where);
                     assert.deepEqual([offX, offY], [0, 0]);
-                    const { canvasSizeX, canvasSizeY, gameStateManager: { camera, worldSizeX, worldSizeY } } = game;
+                    const { canvasSizeX, canvasSizeY, gameStateManager: { camera } } = game;
                     assertNear(canvasSizeX * scaleX, canvas.width, `${where}: the view fills the canvas`);
                     assertNear(canvasSizeY * scaleY, canvas.height, `${where}: the view fills the canvas`);
                     assert.ok(canvasSizeX <= Math.min(800, sentSize[0]) && canvasSizeY <= Math.min(450, sentSize[1]), where);
-                    assert.ok(camera.x >= 0 && camera.y >= 0, where);
-                    assert.ok(camera.x + canvasSizeX <= worldSizeX + EPSILON && camera.y + canvasSizeY <= worldSizeY + EPSILON, where);
-                    // At the edge the view shows the edge, to the device pixel
-                    if (x === right) assert.ok(camera.x + canvasSizeX > worldSizeX - 1 / scaleX, where);
+                    // Also at the edge of the map, to the device pixel
+                    const shown = camera.toCanvas({ x, y });
+                    assert.ok(Math.abs(shown.x - canvasSizeX / 2) <= 0.5 / scaleX + EPSILON, where);
+                    assert.ok(Math.abs(shown.y - canvasSizeY / 2) <= 0.5 / scaleY + EPSILON, where);
                 }
             }
         }
@@ -77,7 +78,8 @@ for (const pixelRatio of PIXEL_RATIOS) {
                 last = next;
             }
             const { camera } = game.gameStateManager;
-            assert.ok(camera.x - startX > 300 && camera.y - startY > 200, 'the camera followed');
+            const way = project({ x: 141.4 * 3, y: 97.3 * 3 });
+            assert.ok(Math.abs(camera.x - startX - way.x) < 3 && Math.abs(camera.y - startY - way.y) < 3, 'the camera followed');
         }
     });
 }
@@ -102,11 +104,14 @@ test('a new size of the window leaves the world as it is, and the mouse stays on
         const { worldSizeX, worldSizeY, canvasSizeX, canvasSizeY, camera } = game.gameStateManager;
         assert.deepEqual([worldSizeX, worldSizeY], [2000, 1500]);
         const scale = canvas.width / canvasSizeX;
-        assert.ok(Math.abs(camera.x + canvasSizeX / 2 - 1000) <= 0.5 / scale + EPSILON);
-        assert.ok(Math.abs(camera.y + canvasSizeY / 2 - 700) <= 0.5 / scale + EPSILON);
-        const middle = game.toGameCoordinates({ clientX: width / 2, clientY: height / 2 });
-        assertNear(middle.x, camera.x + canvasSizeX / 2, `${width}x${height}`);
-        assertNear(middle.y, camera.y + canvasSizeY / 2, `${width}x${height}`);
+        // The hero stands in the middle, and the mouse on the middle of its body means its place
+        const shown = camera.toCanvas({ x: 1000, y: 700 });
+        assert.ok(Math.abs(shown.x - canvasSizeX / 2) <= 0.5 / scale + EPSILON);
+        assert.ok(Math.abs(shown.y - canvasSizeY / 2) <= 0.5 / scale + EPSILON);
+        const onBody = shownAt(game.gameStateManager, 1000, 700, { inBody: true });
+        const place = game.toGameCoordinates({ clientX: onBody.x * width / canvasSizeX, clientY: onBody.y * height / canvasSizeY });
+        assertNear(place.x, 1000, `${width}x${height}`);
+        assertNear(place.y, 700, `${width}x${height}`);
     }
 });
 

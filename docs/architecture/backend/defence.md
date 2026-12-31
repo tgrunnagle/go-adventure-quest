@@ -23,7 +23,7 @@ These are the numbers of a hero:
 
 | Number | Value | In |
 |---|---|---|
-| Full stamina | 100 | `stamina` of the hero in `kinds.json` |
+| Full stamina | 100, and 1 more for each point of [Constitution](progression.md#attributes) | `stamina` of the hero in `kinds.json` |
 | Comes back | 40 per second, from 800 ms after some was last spent | the same |
 | An attack | 15 with a sword, 20 with a longsword, 12 with a bow | `stamina` of the weapon in `items.json` |
 | A roll | 25 | `roll` of the hero in `kinds.json` |
@@ -39,7 +39,7 @@ These are the numbers of a hero:
   nothing adds up over the ticks, and uneven ticks give the same.
 - Coming to life and a reset give all of it back (`live()`).
 
-So a hero that strikes on and on with a sword is out of stamina after 7 blows, with a longsword after 5 and
+So a hero with every [attribute](progression.md#attributes) at 10 that strikes on and on with a sword is out of stamina after 7 blows, with a longsword after 5 and
 with a bow after 9. A skeleton takes 6 blows of a sword. A hero without stamina can still roll about every
 820 ms, but does nothing else then.
 
@@ -54,7 +54,7 @@ with a bow after 9. A skeleton takes 6 blows of a sword. A hero without stamina 
 That is 108 px. Walking takes a hero 110 px in the same 650 ms, so rolling is no faster way to travel.
 
 - **Direction.** The one of the action, in radians, from when it was pressed. The client works it out
-  ([Game engine](../frontend/engine.md)): that of the held keys, or without any backwards, away from
+  ([Input of the client](../frontend/input.md)): that of the held keys, or without any backwards, away from
   the aim. The rules do not look at the held keys.
 - **Way.** The roll slides along walls and goes through everybody, as walking does (`roll()`).
 - **Death** ends it, and nothing of it is left when the hero comes back.
@@ -76,6 +76,8 @@ where the attacker stands, for a charge from where that was before the tick, and
 | was raised in time to [parry](#the-parry) | is parried | nothing |
 | holds | is **blocked**: no harm | 1.5 stamina per damage |
 | costs more than is left | **breaks the guard** | all stamina, and health for what is missing: that divided by 1.5, rounded up |
+
+For a hero with 100 stamina, which has its [Constitution](progression.md#attributes) at 10:
 
 | Blow | Costs | A full guard holds | The next one finds | and takes |
 |---|---|---|---|---|
@@ -108,6 +110,8 @@ same break and events. Its numbers are its `guard` and `stamina` in `kinds.json`
   however it ended, or from when the enemy became engaged, to the next wind-up (`Actor.pause()`, `noteEngaged()`). It holds for a controlled
   enemy too, and a press of the attack in it waits as [any other](#one-thing-at-a-time). Other kinds have a pause of 0.
 - It never parries: `parseKinds()` refuses the numbers of a parry in its entry.
+
+For blows of a hero with every [attribute](progression.md#attributes) at 10:
 
 | Blow from the front | Costs | A full guard holds | The next one finds | and takes |
 |---|---|---|---|---|

@@ -1,7 +1,7 @@
 # React application
 
 > **Covers**: Routing, the landing page, the game page, the bots panel, the game wrapper, the overlay and the menu, the
-> inventory window, the zone map, the list of worlds and the way back into a world.
+> windows of the inventory and the hero, the zone map, the list of worlds and the way back into a world.
 >
 > **Code**: [`frontend/src/`](../../../frontend/src/),
 > [`frontend/src/pages/`](../../../frontend/src/pages/),
@@ -55,7 +55,7 @@ menu](#overlay-and-menu) say. It fills the window (`.game-container`) and does n
 **URL query parameters** (read with `useLocation()` in `GamePage`):
 - `roomId`, `playerId`, `playerToken` - Session identifiers (required). The page replaces `roomId` when the player is in
   another zone of its world, as the game says through `onGameInfoChange`, so that it is right after a reload
-- `canvasSizeX`, `canvasSizeY` - How much of a map the server sends, the limit of the [view](engine.md#camera-camerajs) (required)
+- `canvasSizeX`, `canvasSizeY` - The screen of the map, the limit of the [view](engine.md#camera-camerajs) (required)
 - `roomCode`, `isSpectator` - Optional. The code is for [the way back](#the-way-back).
   `isSpectator` is in the address of a page that [watches a training
   room](protocol.md#session-state-via-url), and counts until the first full update
@@ -167,7 +167,8 @@ children (what else lies over the game)
   change
 - `onInventoryChange` - Sets the weapons of the player's hero, or null for a spectator,
   once for each change
-- `onOpenWindowChange` - Which window is open: `menu`, `inventory` or null
+- `onHeroSheetChange` - Sets the level and the attributes of the hero, in the same way
+- `onOpenWindowChange` - Which window is open: `menu`, `inventory`, `hero` or null
 - `onUnmarkedChange` - Sets who is listed below the [zone map](#zone-map), or null in a room without one, once for each
   change
 - `onZoneMapOpenChange` - Shows and hides the zone map
@@ -185,10 +186,11 @@ over with a "Back to the lobby" button, and with "Sign in" too if the login has 
 `GameWrapper` lays these over the canvas, in this order from below:
 
 - **The [zone map](#zone-map)**, while it is open, whatever else is.
-- **The corner** at the top left, always: the world's name and the zone, "Menu (Esc)", "Map (M)" in a world, and "Inventory (I)" for a hero.
+- **The corner** at the top left, always: the world's name and the zone, "Menu (Esc)", "Map (M)" in a world, and for a hero "Inventory (I)" and "Hero (K)". With free
+  attribute points the last one says how many: "Hero (K): 3".
 - **The text of a spectator** at the bottom.
-- **The menu** ([GameMenu](../../../frontend/src/components/GameMenu.js)) or the [inventory window](#inventory-window), at the
-  right. `openWindow` of `GameModule` says which one is open, so opening one closes the other.
+- **The menu** ([GameMenu](../../../frontend/src/components/GameMenu.js)) or the window of the [inventory](#inventory-window) or the [hero](#hero-window), at the
+  right. `openWindow` of `GameModule` says which one is open, so opening one closes the others.
 - **Messages** in the middle at the top: "Connecting to server...", an error, or the [way back](#the-way-back), so they show
   whichever window is open. Only a modal window, that of the settings, is over them.
 
@@ -198,7 +200,7 @@ player walks and fights on beside it. It stays on the page while it is closed, s
 A window that is higher than the page scrolls inside itself.
 
 **The mouse.** The texts let it through to the game (`pointer-events: none`), so a click on the world's name strikes. A click on a
-button or in a window is no attack (see `handleCanvasMouseDown()` in [GameModule](engine.md#gamemodule-gamemodulejs)). A clicked
+button or in a window is no attack (see `handleCanvasMouseDown()` in [Input handling](input.md#input-handling-gamemodulejs)). A clicked
 button gives up the focus (`click()` in [click.js](../../../frontend/src/click.js)), or Space would press it again.
 
 ### The list of worlds
@@ -260,12 +262,23 @@ the page joins the world again by itself: `useWayBack()` in [useWayBack.js](../.
 [InventoryWindow](../../../frontend/src/components/InventoryWindow.js), which `GameWrapper` shows over the
 right of the game while the player has it open: with I, the "Inventory (I)" button or its own **Close**. It
 lists the weapons of the hero in the order in which Q goes through them, the sword first, each with its name,
-damage and attack set. The equipped one says "Equipped" and the others have **Equip**. All but the sword have
+damage, with the [attributes](../backend/progression.md#attributes) of the hero, and attack set. The equipped one says "Equipped" and the others have **Equip**. All but the sword have
 **Drop**. The list is `inventory` of `GameModule`, which follows the server's updates, so it changes with
 each pickup and only once the server has done what a button asks. The buttons are disabled while the hero is
 dead.
 
 As the [menu](#overlay-and-menu), it is not modal, and a click in it is no attack. The window closes when the page has no hero any more.
+
+### Hero window
+
+[HeroWindow](../../../frontend/src/components/HeroWindow.js) shows `heroSheet` of `GameModule`: the level, the free points, and each
+[attribute](../backend/progression.md#attributes) with its value and what it gives now. It opens and closes with K, "Hero (K)" or its **Close**, and
+otherwise works as the inventory window does, in whose place it opens.
+
+- **+1** and **+5** spend points on an attribute, +5 as many as there are up to five. They are disabled without a free point.
+- **−1** takes one back, and is disabled at the start of the attribute.
+- **Take back all points** does not ask, since it costs nothing to spend them again.
+- They work for a dead hero too. An attribute that the page does not know is there with its ID as its name, without what it gives.
 
 ### Zone map
 
@@ -275,7 +288,7 @@ zone and where its players are, and stays open when the hero goes into another z
 which gets no [`Party`](protocol.md#order-of-party-messages), so the button is not there and M does nothing.
 
 As the [menu](#overlay-and-menu), it is not modal, and a click in it is no attack. The game shows through it. It is open
-beside the menu or the inventory too, which lie over it. It begins below the corner's row of buttons. In a narrow window
+beside the menu, the inventory or the hero window too, which lie over it. It begins below the corner's row of buttons. In a narrow window
 the corner has more rows, which lie over the map, so its buttons stay in reach.
 
 - **On the map** ([ZoneMap.js](../../../frontend/public/ZoneMap.js), drawn by `GameModule` in every frame): the walls,
@@ -283,4 +296,6 @@ the corner has more rows, which lie over the map, so its buttons stay in reach.
   yellow diamond with "You" for the own hero. A dead one is dimmed. The own hero is where the page has it, without waiting
   for a `Party`. Enemies, items, bolts, fires and passages are not on it.
 - **Below it**: the players in other zones and the spectators, by name and zone.
-- **Size**: the whole zone with its proportions in at most `ZONE_MAP_PART` (75 %) of the width and the height of the game's canvas.
+- **Turned like the game**: the zone is a diamond, twice as wide as high, by the [projection](engine.md#camera-camerajs), so that up on
+  the map is up on the screen.
+- **Size**: the whole zone (`zoneMapSize()`) in at most `ZONE_MAP_PART` (75 %) of the width and the height of the game's canvas.

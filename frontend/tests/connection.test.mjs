@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { heroState } from './fake-browser.mjs';
-import { PLAYER_ID, keyMessage, loadGameWithInput, playerUpdate } from './fake-game.mjs';
+import { PLAYER_ID, loadGameWithInput, playerUpdate, walkMessages } from './fake-game.mjs';
 
 // A connection whose events the test decides. A connection of the browser does not
 // deliver its close event before close() returns, and neither does this one.
@@ -285,7 +285,7 @@ test('after a drop the client rejoins, clears the error and walks on with the he
 
     second.receive('RejoinGameResponse', rejoined);
     assert.equal(shown.error, null);
-    assert.deepEqual(second.sent.slice(1), [keyMessage('D', true), keyMessage('W', true)], 'not A, let go since');
+    assert.deepEqual(second.sent.slice(1), walkMessages('DW', true), 'not A, let go since');
 });
 
 // AC1.6 of #70. The hero stays in the room meanwhile, and on the page too
@@ -359,6 +359,12 @@ test('a guard that is still held goes up again after a drop, as a repeat, unless
     drop();
     assert.deepEqual(guardsOf(enter()), [], 'let go');
 
+    game.pressGuard('mouse');
+    sockets.at(-1).end(1006);
+    game.releaseGuard('mouse');
+    t.mock.timers.tick(2000);
+    assert.deepEqual(guardsOf(enter()), [], 'let go while there is no connection');
+
     // Pressed while there is no connection, also if another device has held it since before
     for (const heldBefore of [[], ['pad']]) {
         heldBefore.forEach(device => game.pressGuard(device));
@@ -405,23 +411,23 @@ test('a hero in another zone: the page drops the zone before, sends the held key
     const hero = playerUpdate().objectStates;
     socket.receive('GameState', { seq: 900, fullUpdate: true, settings: { roomName: 'Room' }, objectStates: { ...hero, 'passage-moor': { id: 'passage-moor', objectType: 'passage', x: 50, y: 370, name: 'The Moor' } } });
     assert.deepEqual(held(), ['passage-moor', PLAYER_ID]);
-    game.toggleInventory();
-    const { inventory, settings } = game;
+    game.toggleHero();
+    const { inventory, heroSheet, settings } = game;
     press('D');
     socket.sent.length = 0;
 
     socket.receive('RejoinGameResponse', moved);
     assert.deepEqual(held(), [], 'nothing of the zone before is left');
     assert.deepEqual([gameStateManager.worldSizeX, gameStateManager.worldSizeY], [2400, 1800]);
-    assert.deepEqual(socket.sent, [keyMessage('D', true)]);
+    assert.deepEqual(socket.sent, walkMessages('D', true));
     assert.deepEqual([infos.at(-1).roomId, infos.at(-1).zoneName], ['moor', 'The Moor']);
 
     // The updates of the new room count from its first. Until the full one the windows of the page stay as they are
     socket.receive('GameState', { seq: 2, fullUpdate: false, objectStates: {} });
-    assert.deepEqual([game.inventory, game.openWindow, game.settings], [inventory, 'inventory', settings]);
+    assert.deepEqual([game.inventory, game.heroSheet, game.openWindow, game.settings], [inventory, heroSheet, 'hero', settings]);
     socket.receive('GameState', { seq: 3, fullUpdate: true, settings: { roomName: 'New' }, objectStates: hero });
     assert.deepEqual(held(), [PLAYER_ID]);
-    assert.deepEqual([game.openWindow, game.settings], ['inventory', { roomName: 'New' }]);
+    assert.deepEqual([game.openWindow, game.settings], ['hero', { roomName: 'New' }]);
 });
 
 test('the page of a hero that went into another zone finds its game by either room, and reconnects to the new one', async (t) => {

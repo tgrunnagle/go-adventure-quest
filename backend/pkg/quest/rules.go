@@ -2,6 +2,7 @@ package quest
 
 import (
 	"cmp"
+	"encoding/json"
 	"math"
 	"slices"
 	"time"
@@ -47,6 +48,8 @@ type rules struct {
 	// sweep that are after each hero
 	paths   *paths
 	raiders map[*Actor][]*Actor
+	// left are what the heroes have that left with a change that no Save has returned yet
+	left map[engine.Owner]json.RawMessage
 	// zoneChanged is whether what SaveZone returns has changed since the last Save
 	zoneChanged bool
 }
@@ -101,6 +104,7 @@ func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 	hero.dir, hero.aim = math.Pi/2, math.Pi/2
 	saved := r.readSaved(join.Saved)
 	hero.checkpoint = r.savedCheckpoint(saved)
+	hero.xp, hero.spent = saved.XP, saved.Attributes.spent()
 	hero.live(r.spawnPlace(hero))
 	if join.Arrival != nil {
 		if x, y, exists := r.arrivalPlace(hero, join.Arrival.Passage); exists {
@@ -131,6 +135,7 @@ func (r *rules) PlayerLeft(playerID string) {
 	if r.room.Options().Training {
 		r.dropAll(hero)
 	} else {
+		r.keepUnsaved(hero)
 		r.putAway(hero)
 	}
 	hero.dropUnsettled()
@@ -161,6 +166,7 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 	step := now.Sub(r.lastTick).Seconds()
 	r.lastTick = now
 
+	r.NoteChanges()
 	var blows []blow
 	if r.paths != nil {
 		r.shareSides()
@@ -588,8 +594,8 @@ func (r *rules) isActor(a *Actor) bool {
 func (r *rules) AfterEvent(*game_objects.GameEvent) {}
 
 // Reset puts the enemies back to their homes and the heroes, in the order they joined, to the start of
-// the map, all alive and without items or experience, and all items to where the map has them, also those of players that
-// are away. It removes the bolts, closes the gates, and sets all counts to 0.
+// the map, all alive and without items, experience or attribute points, and all items to where the map has them, also
+// those of players that are away. It removes the bolts, closes the gates, and sets all counts to 0.
 func (r *rules) Reset() {
 	for _, b := range r.bolts {
 		r.room.RemoveObject(b.GetID())
@@ -602,7 +608,7 @@ func (r *rules) Reset() {
 	}
 	r.placeItems()
 	r.zoneChanged = true
-	r.raiders = nil
+	r.raiders, r.left = nil, nil
 	r.setGates(func(*Gate) bool { return false })
 	// Nobody is in the way of those placed before them
 	for _, a := range r.actors {
@@ -621,7 +627,8 @@ func (r *rules) Reset() {
 			a.live(a.brain.homeX, a.brain.homeY)
 		} else {
 			a.held, a.equipped, a.itemAction, a.guardHeld = nil, nil, nil, false
-			a.xp = 0
+			a.xp, a.hasMovedPoints = 0, false
+			clear(a.spent)
 			a.guardPressedAt, a.guardBroken = time.Time{}, false
 			a.forgetNumbers() // Its player holds nothing any more
 			a.live(r.spawnPlace(a))
@@ -652,25 +659,16 @@ func (r *rules) Stats() map[string]engine.Stats {
 	return all
 }
 
-// ViewArea returns what the screen of a player shows, with a margin: the client keeps its hero in the
-// middle of the screen, except near an edge of the map (see frontend/public/Camera.js).
+// ViewArea returns the square around the hero of a player with what its screen shows, with a margin: the client
+// keeps the hero in the middle of the screen, also at an edge of the map (see frontend/public/Camera.js).
 func (r *rules) ViewArea(playerID string) *geo.Box {
 	i := slices.IndexFunc(r.actors, func(a *Actor) bool { return a.GetID() == playerID })
 	if i < 0 {
 		return nil
 	}
-	mapX, mapY := r.room.Map().GetSize()
-	screenX, screenY := r.room.Map().GetCanvasSize()
-	left := screenStart(r.actors[i].x, screenX, mapX)
-	top := screenStart(r.actors[i].y, screenY, mapY)
-	area := geo.Box{Left: left, Top: top, Right: left + float64(screenX), Bottom: top + float64(screenY)}.Grow(viewMarginPx)
+	x, y := r.actors[i].x, r.actors[i].y
+	area := geo.Box{Left: x, Top: y, Right: x, Bottom: y}.Grow(viewReachPx)
 	return &area
-}
-
-// screenStart returns the first coordinate of a screen of a size with center in its middle, moved to
-// stay on the map.
-func screenStart(center float64, screenSize, mapSize int) float64 {
-	return max(0, min(center-float64(screenSize)/2, float64(mapSize-screenSize)))
 }
 
 // EpisodeOver reports whether as many enemies have died as the room's MaxKills.

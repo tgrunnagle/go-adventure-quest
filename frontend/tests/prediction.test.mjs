@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import { Solids } from '../public/Movement.js';
 import { Prediction } from '../public/Prediction.js';
-import { dodgeMessage, keyMessage, loadGameWithInput, PLAYER_ID } from './fake-game.mjs';
+import { dodgeMessage, keyMessage, loadGameWithInput, PLAYER_ID, walkMessages } from './fake-game.mjs';
 import { heroState } from './fake-browser.mjs';
 
 // What heroes did by the rules of the server (TestMoves_Recorded), and the numbers of these rules
@@ -277,24 +277,29 @@ async function startedGame(t, { moves: ownMoves = moves } = {}) {
     return { ...input, clock, update, rejoin, drawnAt };
 }
 
+// Holds the keys that walk to the east, and to there alone. The server gets three messages for them: D and S, and S again
+// as it is let go
+const walkEast = (press) => ['s', 'd'].forEach(key => press(key));
+const EAST = 3;
+
 test('AC1.7: updates in the wrong order leave the hero where the newest one says', async (t) => {
     const { drawnAt, press, update } = await startedGame(t);
-    press('d');
+    walkEast(press);
     drawnAt(1100);
-    update({ x: 117, dx: 170, ack: 1, ackMs: 1020 }, { atSeq: 9 });
+    update({ x: 117, dx: 170, ack: EAST, ackMs: 1020 }, { atSeq: 9 });
     const { predictedX } = drawnAt(1100);
     assert.ok(Math.abs(predictedX - 117) < 1, `it is at ${predictedX}`);
     // Older ones, from before the press and from the middle of the walk
     update({ x: 100 }, { atSeq: 5, simTimeMs: 1000 });
-    update({ x: 107, dx: 170, ack: 1, ackMs: 1020 }, { atSeq: 7, simTimeMs: 1040 });
+    update({ x: 107, dx: 170, ack: EAST, ackMs: 1020 }, { atSeq: 7, simTimeMs: 1040 });
     assert.equal(drawnAt(1100).predictedX, predictedX);
     assert.ok(Math.abs(drawnAt(1300).predictedX - 151) < 1);
 });
 
 test('AC1.7: as the connection is lost, a hero that walks stands where the newest state says', async (t) => {
     const { drawnAt, game, press, update } = await startedGame(t);
-    press('d');
-    update({ x: 117, dx: 170, ack: 1, ackMs: 1020 }, { simTimeMs: 1100 });
+    walkEast(press);
+    update({ x: 117, dx: 170, ack: EAST, ackMs: 1020 }, { simTimeMs: 1100 });
     assert.ok(drawnAt(1150).predictedX > 118);
     game.socket.onclose({ code: 1000, reason: '' });
     for (const ms of [1150, 1300, 1900]) assert.equal(drawnAt(ms).predictedX, 117);
@@ -302,7 +307,7 @@ test('AC1.7: as the connection is lost, a hero that walks stands where the newes
 
 test('AC1.4: a hero that was gone meanwhile is at once where the server has it', async (t) => {
     const { drawnAt, game, press, update } = await startedGame(t);
-    const walked = { ack: 1, ackMs: 1020 };
+    const walked = { ack: 2, ackMs: 1020 };
     press('w');
     update(walked);
     drawnAt(1100);
@@ -331,7 +336,6 @@ test('the swing of an attack begins with its press, and not again as the server 
 
 test('the inputs that move the hero have numbers, which begin anew after a rejoin', async (t) => {
     const { game, press, release, rejoin, sent, clock } = await startedGame(t);
-    const [w, d] = [keyMessage('W', true), keyMessage('D', true)];
     const withNumber = ({ type, payload }, n, seenMs = clock.ms) => ({ type, payload: { ...payload, n, ...(seenMs && { seenMs }) } });
     press('w');
     press('d');
@@ -341,31 +345,33 @@ test('the inputs that move the hero have numbers, which begin anew after a rejoi
     game.pickUp();
     release('w');
     const messages = sent().filter(({ type }) => type !== 'ClientState');
-    assert.deepEqual(messages[0], withNumber(w, 1));
-    assert.deepEqual(messages[2], withNumber(dodgeMessage(-Math.PI / 4), 3));
-    assert.deepEqual(messages.map(({ payload }) => payload.n), [1, 2, 3, 4, 5, undefined, 6]);
+    // Up on the screen is A and W for the server, and up to the right W alone. To the right again, it gets D for it
+    const [a, w] = ['A', 'W'].map(key => keyMessage(key, true));
+    assert.deepEqual(messages.slice(0, 3), [withNumber(a, 1), withNumber(w, 2), withNumber(keyMessage('A', false), 3)]);
+    assert.deepEqual(messages[3], withNumber(dodgeMessage(-Math.PI / 2), 4));
+    assert.deepEqual(messages.map(({ payload }) => payload.n), [1, 2, 3, 4, 5, 6, undefined, 7]);
 
     game.releaseGuard('mouse');
     sent();
     rejoin();
-    assert.deepEqual(sent(), [withNumber(d, 1, null)]);
+    assert.deepEqual(sent(), walkMessages('D', true).map((message, i) => withNumber(message, i + 1, null)));
 });
 
 test('in another zone the numbers go on, so that inputs that were on their way there do not end the prediction', async (t) => {
     const { game, press, sent, clock, drawnAt, update } = await startedGame(t);
     const enter = (roomId) => game.handleRejoinGameResponse({ success: true, playerId: PLAYER_ID, roomId, moves });
-    press('d');
+    walkEast(press);
     press(' ');
-    assert.deepEqual(sent().map(({ payload }) => payload.n), [1, 2]);
+    assert.deepEqual(sent().map(({ payload }) => payload.n), [1, 2, 3, 4]);
     const { prediction } = game.gameStateManager;
     enter('moor');
-    assert.deepEqual(sent(), [{ type: 'Key', payload: { key: 'D', isDown: true, n: 3 } }]);
+    assert.deepEqual(sent(), [{ type: 'Key', payload: { key: 'D', isDown: true, n: 5 } }]);
     assert.equal(prediction.at(clock.ms), null, 'nothing is known of the hero in the new zone');
 
     // The roll has come there first
     update({ x: 300 }, { atSeq: 1, fullUpdate: true });
     clock.ms = 1040;
-    update({ x: 300, ack: 2, ackMs: 1040 }, { atSeq: 2, simTimeMs: 1040 });
+    update({ x: 300, ack: 4, ackMs: 1040 }, { atSeq: 2, simTimeMs: 1040 });
     assert.ok(drawnAt(1100).predictedX > 300, 'the hero walks before the server has said so');
 
     enter('moor');
@@ -385,7 +391,7 @@ test('the pose, the aim and the camera of the own hero follow the prediction, an
     const hero = gameStateManager.gameObjects[PLAYER_ID];
     gameStateManager.setWorldSize(4000, 4000);
     gameStateManager.handleMouseMove(100, 300);
-    press('d');
+    walkEast(press);
     drawnAt(1100);
     gameStateManager.updateAim(clock.ms);
     assert.ok(Math.abs(gameStateManager.aimOrigin.x - 117) < 0.01);
@@ -405,10 +411,12 @@ test('the pose, the aim and the camera of the own hero follow the prediction, an
     gameStateManager.updateAim(clock.ms);
     assert.equal(hero.direction(), dir);
 
-    // In the middle of the canvas, once it is far enough from the edge of the world
-    gameStateManager.canvasSizeX = 100;
-    gameStateManager.updateCamera(clock.ms);
-    assert.ok(Math.abs(gameStateManager.camera.x + 50 - drawnAt(1150).predictedX) < 1);
+    // In the middle of the canvas
+    gameStateManager.setCanvasSize(100, 60);
+    gameStateManager.updateCamera(clock.ms, 1);
+    const { predictedX, predictedY } = drawnAt(1150);
+    const { x, y } = gameStateManager.camera.toCanvas({ x: predictedX, y: predictedY });
+    assert.ok(Math.abs(x - 50) < 1 && Math.abs(y - 30) < 1, `${x}, ${y}`);
 });
 
 test('the prediction walks along the blocks that the page holds, also along new ones', async (t) => {
@@ -416,11 +424,11 @@ test('the prediction walks along the blocks that the page holds, also along new 
     const block = (left) => ({ objectType: 'block', id: 'b', pts: [[left, 0], [left + 20, 0], [left + 20, 200], [left, 200]].map(([X, Y]) => ({ X, Y })) });
     const hero = heroState(PLAYER_ID, stateOf());
     game.handleGameStateUpdate({ seq: 50, simTimeMs: 1000, fullUpdate: true, objectStates: { [PLAYER_ID]: hero, b: block(130) } });
-    press('d');
+    walkEast(press);
     assert.ok(Math.abs(drawnAt(1500).predictedX - 116) < 0.01);
     game.handleGameStateUpdate({ seq: 51, simTimeMs: 1500, objectStates: { b: block(200) } });
     assert.ok(Math.abs(drawnAt(1700).predictedX - 150) < 0.01);
-    update({ x: 186, ack: 1, ackMs: 1020 }, { atSeq: 52, simTimeMs: 1700 });
+    update({ x: 186, ack: EAST, ackMs: 1020 }, { atSeq: 52, simTimeMs: 1700 });
     assert.ok(Math.abs(drawnAt(1900).predictedX - 186) < 0.01);
 });
 

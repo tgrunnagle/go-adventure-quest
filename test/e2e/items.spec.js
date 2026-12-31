@@ -1,7 +1,7 @@
 import {
   closeRoomSettings, createGame, expect, expectShown, heldObjects, heroOf, joinGame, openRoomSettings, test,
 } from './game.js';
-import { BOW, enemyOf, LONGSWORD, strike, walkToPlace, weaponOf } from './quest.js';
+import { BOW, enemyOf, LONGSWORD, noteSent, strike, walkToPlace, weaponOf } from './quest.js';
 
 // In the Vale: the gate of the camp at the start, to its south, and an archer that stands alone in reach of it
 const GATE = { x: 240, y: 342 };
@@ -20,17 +20,6 @@ async function enterVale(page, name) {
   const room = await createGame(page, name);
   await expect.poll(() => heroOf(page, name)).toBeDefined();
   return room;
-}
-
-// The payloads of the messages of a type that the page sends from now on. Call it before the page opens
-// the game
-function noteSent(page, type) {
-  const sent = [];
-  page.on('websocket', socket => socket.on('framesent', ({ payload }) => {
-    const message = JSON.parse(payload);
-    if (message.type === type) sent.push(message.payload);
-  }));
-  return sent;
 }
 
 test('AC2.1, AC2.2: a player kills an archer from afar with a bow, and drops it for another player', async ({ newPlayerPage }) => {

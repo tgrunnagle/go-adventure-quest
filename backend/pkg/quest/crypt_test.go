@@ -147,12 +147,12 @@ func checkBossHall(t *testing.T, room *testRoom, enemies []*Actor, entrance, dee
 }
 
 // cryptWay is a way from the start of the Crypt to its lever, which test/e2e/quest.js has too (CRYPT_WAY, and CRYPT_LEVER
-// for its end). A runner is at a place of it once it is within cryptWayPx on both axes, and in the browser it stops
-// within 15 px of the end. The way goes along the axes, clear of the pillars: one that turns late must not end up behind
+// for its end). A runner is at a place of it once it is within cryptWayPx on both axes, and in the browser it passes
+// within 20 px of the end. The way goes along the axes, clear of the pillars: one that turns late must not end up behind
 // a pillar.
 var cryptWay = []place{
 	{930, 500}, {1230, 500}, {1230, 640}, {1700, 640}, {1700, 500}, {1890, 500}, {1890, 990},
-	{1700, 990}, {1700, 780}, {1100, 780}, {870, 740},
+	{1700, 990}, {1700, 780}, {1100, 780}, {870, 730},
 }
 
 const cryptWayPx = 30.0
@@ -162,8 +162,8 @@ const cryptWayPx = 30.0
 func TestCrypt_WayToTheLever(t *testing.T) {
 	t.Parallel()
 	end, lever := cryptWay[len(cryptWay)-1], cryptRoom(t).rules.gates[0]
-	if furthest := math.Hypot(math.Abs(end.x-lever.leverX)+15, math.Abs(end.y-lever.leverY)+15); furthest > LeverTouchPx {
-		t.Errorf("who stops within 15 px of the end can be %v px from the lever", furthest)
+	if furthest := math.Hypot(math.Abs(end.x-lever.leverX)+20, math.Abs(end.y-lever.leverY)+20); furthest > LeverTouchPx {
+		t.Errorf("who passes within 20 px of the end can be %v px from the lever", furthest)
 	}
 	for late := time.Duration(0); late <= 400*time.Millisecond; late += tick {
 		room := cryptRoom(t)
@@ -252,6 +252,7 @@ func TestLoad_WithoutGates(t *testing.T) {
 	for name, document := range map[string]json.RawMessage{
 		"format 1": split(1), "format 2": split(2),
 		"format 3": json.RawMessage(`{"version": 3, ` + items + `}`), "format 4": json.RawMessage(`{"version": 4, ` + items + `}`),
+		"format 5": json.RawMessage(`{"version": 5, ` + items + `}`),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -272,7 +273,7 @@ func TestLoad_WithoutGates(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			const want = `{"version":5,"items":[{"id":"item-crypt-5-39","kind":"bow","x":1000,"y":500},{"id":"item-13-13","kind":"longsword","x":1040,"y":500}]}`
+			const want = `{"version":6,"items":[{"id":"item-crypt-5-39","kind":"bow","x":1000,"y":500},{"id":"item-13-13","kind":"longsword","x":1040,"y":500}]}`
 			if string(zone) != want {
 				t.Errorf("the zone is\n%s\nwant\n%s", zone, want)
 			}
@@ -283,7 +284,7 @@ func TestLoad_WithoutGates(t *testing.T) {
 // An open gate is open in a room that loads what was saved. An ID that the map does not have is left out.
 func TestLoad_OpenGates(t *testing.T) {
 	t.Parallel()
-	const document = `{"version":5,"items":[],"openGates":["gate-crypt-gone","gate-crypt-way-back"]}`
+	const document = `{"version":6,"items":[],"openGates":["gate-crypt-gone","gate-crypt-way-back"]}`
 	if err := (Quest{}).CheckWorld(maps, &engine.WorldState{Zones: map[game_maps.MapType]json.RawMessage{MapCrypt: json.RawMessage(document)}}); err != nil {
 		t.Fatal(err)
 	}
@@ -295,7 +296,7 @@ func TestLoad_OpenGates(t *testing.T) {
 		t.Errorf("the state of the gate says %v, want it open", state)
 	}
 	zone, err := room.rules.SaveZone()
-	if want := `{"version":5,"items":[],"openGates":["gate-crypt-way-back"]}`; err != nil || string(zone) != want {
+	if want := `{"version":6,"items":[],"openGates":["gate-crypt-way-back"]}`; err != nil || string(zone) != want {
 		t.Errorf("the zone is\n%s, %v\nwant\n%s", zone, err, want)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"go-ws-server/pkg/engine"
+	"go-ws-server/pkg/engine/game_objects"
 	"go-ws-server/pkg/engine/geo"
 )
 
@@ -451,6 +452,27 @@ func TestHunter_FiringPlace_IsKept(t *testing.T) {
 	room.run(2 * tick)
 	if distance := math.Hypot(hunter.brain.post.x-hero.x, hunter.brain.post.y-hero.y); hunter.brain.post == post || distance < 140 {
 		t.Errorf("the hero is at its firing place, and it still goes %v px near to it", distance)
+	}
+}
+
+// AC3.1: the blows of a hero kill one, which counts as a kill of the hero.
+func TestHunter_Struck_Dies(t *testing.T) {
+	t.Parallel()
+	room, hunter, hero := hunted(t, empty(60, 50), place{600, 500}, place{560, 500}, "")
+	hunter.kind.SpeedPxPerSec = 0
+	var events []*game_objects.GameEvent
+	for want := Hunter.MaxHealth - Sword.Primary.Damage; want >= 0; want -= Sword.Primary.Damage {
+		events = append(events, room.attack(hero, hunter)...)
+		if hunter.health != want {
+			t.Fatalf("a blow leaves %d health, want %d", hunter.health, want)
+		}
+	}
+	died := ofType(events, EventActorDied)
+	if !hunter.dead || len(died) != 1 || !reflect.DeepEqual(died[0].Data["killerIDs"], []string{"ann"}) {
+		t.Errorf("dead: %v, with the deaths %v, want one by ann", hunter.dead, died)
+	}
+	if kills := room.rules.Stats()["ann"]["kills"]; kills != 1 {
+		t.Errorf("ann has %v kills, want 1", kills)
 	}
 }
 

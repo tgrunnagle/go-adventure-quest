@@ -20,13 +20,13 @@ GitHub Actions runs these workflows from `.github/workflows/`. Except for `ci.ym
 ## Draft and ready PRs
 
 - Draft PRs run static checks only (lint, format check, type check, `go vet`, build, dependency audits, lockfile checks, frontend build, actionlint, the docs check).
-- Ready PRs add unit tests (backend with the race detector across `./...`, and with a database, bot2, and the game client), integration tests, browser tests, and the frontend image build. Marking a draft ready for review starts that run with no new push.
+- Ready PRs add unit tests (backend with the race detector across `./...`, and with a database, bot2, the game client, and the React app), integration tests, browser tests, and the frontend image build. Marking a draft ready for review starts that run with no new push.
 - The unit test steps of ready PRs and pushes to `main` write a per-package coverage table to the job summary (`task be:test:cover`, `task bot2:test:unit:cover`). There is no threshold: coverage never changes a job's result.
 
 ## Component workflows
 
 - `backend.yml` and `bot2.yml` run on PRs that change `backend/**` or `bot2/**`; `backend.yml` also on a change to `docker-compose.yaml` or `test/be-test-db.sh`, as `task be:test:db` runs on the Postgres that the first names; `bot2.yml` also on a change to `kinds.json` or `items.json` in `backend/pkg/quest/`, whose copies in bot2 a unit test compares with them. They check that `go.mod`/`go.sum` are tidy and that `uv.lock` is current, the latter before any task that runs `uv sync`.
-- `frontend.yml` runs `task fe:build` and `task fe:audit` on Node 24 on PRs that change `frontend/**` or `items.json` or `progression.json` in `backend/pkg/quest/`, whose numbers a unit test compares with the client's, drafts too. The game client's unit tests (`task fe:test:unit`) run on ready PRs, and on pushes to `main`. Ready PRs also build the frontend image (`task fe:image`).
+- `frontend.yml` runs `task fe:build` and `task fe:audit` on Node 24 on PRs that change `frontend/**` or `items.json` or `progression.json` in `backend/pkg/quest/`, whose numbers a unit test compares with the client's, drafts too. The game client's unit tests (`task fe:test:unit`) and, after the build, those of the React app (`task fe:test:react`) run on ready PRs, and on pushes to `main`. Ready PRs also build the frontend image (`task fe:image`).
 - `frontend-e2e.yml` deploys with `task compose LOGIN=false` and runs the browser tests (`task fe:test:e2e`), and in a job beside it those of the login (`task fe:test:e2e:login`), on ready PRs that change `frontend/`, `backend/`, `bot2/`, `keycloak/`, `test/e2e/` or its scripts, or `docker-compose.yaml`. On failure it uploads the Playwright traces and prints the logs of the game server, the Bot Service, the database and, with login, Keycloak. Retries are off: fix or remove a flaky test.
 - `workflows.yml` runs `task workflows:lint` and `task docs:check` on PRs that change `.github/workflows/**`, `docs/**` or any markdown file, drafts too.
 - `integration.yml` runs the non-slow integration tests against the game server, started with `LOGIN_DISABLED=true`, on PRs that change `backend/`, `bot2/`, or `docker-compose.yaml`.
@@ -36,7 +36,7 @@ GitHub Actions runs these workflows from `.github/workflows/`. Except for `ci.ym
 ## Scheduled workflows
 
 - `nightly.yml` runs the slow integration tests (`task bot2:test:integration:slow`) daily and on manual dispatch, against a game server started as in `integration.yml`. A second, independent job runs the slow unit tests (`task bot2:test:unit:slow`), which fail if the installed Stable-Baselines3 does not learn. Scheduled workflows stop after 60 days without repository activity; re-enable it from the Actions tab.
-- `dev-platforms.yml` runs weekly and on manual dispatch, never on PRs, on `macos-latest` and `windows-latest`: the backend build, `go vet` and short tests, the `uv.lock` check, `task bot2:install` and the bot2 unit tests, the game client's unit tests, and `task docs:check` (which runs `docs/check.sh`). It has nothing that needs Docker, which GitHub's macOS runners lack. It is not in the `ci.yml` gate.
+- `dev-platforms.yml` runs weekly and on manual dispatch, never on PRs, on `macos-latest` and `windows-latest`: the backend build, `go vet` and short tests, the `uv.lock` check, `task bot2:install` and the bot2 unit tests, the game client's unit tests, `npm ci` in `frontend/` and the React app's unit tests (`task fe:test:react`), and `task docs:check` (which runs `docs/check.sh`). It has nothing that needs Docker, which GitHub's macOS runners lack. It is not in the `ci.yml` gate.
 
 ## Shipped models and Git LFS
 

@@ -671,19 +671,33 @@ func TestParseAction_Refused(t *testing.T) {
 	}
 }
 
-// The view is the screen around the hero, moved to stay on the map, with its margin.
+// AC1.2 of the slanted view: wherever the hero is, its player is sent every place that a screen of up to 800x450
+// can show, with 100 px to spare along x and y, but not one 720 px to the east.
 func TestViewArea_FollowsTheHero(t *testing.T) {
 	t.Parallel()
 	room := newTestRoom(t, engine.Options{}, with(empty(50, 40), 25, 20, '@')...)
 	hero := room.join("ann")
-	for _, tt := range []struct{ x, y, left, top float64 }{
-		{500, 400, 400, 320}, {10, 10, 0, 0}, {990, 790, 800, 640},
-	} {
-		room.put(hero, tt.x, tt.y)
+	const spare = 100 - 1e-6
+	for _, at := range []geo.Point{{X: 500, Y: 400}, {X: 10, Y: 10}, {X: 990, Y: 10}, {X: 10, Y: 790}, {X: 990, Y: 790}} {
+		room.put(hero, at.X, at.Y)
 		area := room.rules.ViewArea("ann")
-		if area.Left != tt.left-viewMarginPx || area.Top != tt.top-viewMarginPx ||
-			area.Right != tt.left+200+viewMarginPx || area.Bottom != tt.top+160+viewMarginPx {
-			t.Errorf("hero at (%v, %v): view %+v", tt.x, tt.y, *area)
+		for _, view := range [][2]float64{{800, 450}, {600, 450}, {800, 335}, {450, 450}} {
+			// Over the whole screen with the hero in its middle, both edges included
+			for i := range 21 {
+				for j := range 21 {
+					right, down := view[0]*(float64(i)/20-0.5), view[1]*(float64(j)/20-0.5)
+					// The reverse of right = 0.7 (x - y), down = 0.35 (x + y)
+					x, y := at.X+(right/0.7+down/0.35)/2, at.Y+(down/0.35-right/0.7)/2
+					for _, by := range [][2]float64{{spare, 0}, {-spare, 0}, {0, spare}, {0, -spare}} {
+						if !area.Contains(x+by[0], y+by[1]) {
+							t.Fatalf("hero at %v: (%v, %v) shows in a view of %v, but the area is %+v", at, x, y, view, *area)
+						}
+					}
+				}
+			}
+		}
+		if area.Contains(at.X+720, at.Y) {
+			t.Errorf("hero at %v: a place 720 px to the east is sent in %+v", at, *area)
 		}
 	}
 }
@@ -761,7 +775,7 @@ func TestShippedMaps(t *testing.T) {
 				if enemies != 15 || kinds["skeleton"] < 3 || kinds["archer"] < 3 || kinds["brute"] < 3 || kinds["shieldbearer"] != 2 {
 					t.Errorf("%d enemies, %v, want 15 with at least 3 of each older kind and 2 shieldbearers", enemies, kinds)
 				}
-				// The browser tests meet this one, and count on what the others are
+				// The browser tests count on what the others than the shieldbearer are
 				for id, want := range map[string]Kind{
 					"enemy-66-14": Shieldbearer, "enemy-30-9": Skeleton, "enemy-24-28": Skeleton, "enemy-12-37": Skeleton, "enemy-5-28": Archer,
 				} {
@@ -1135,6 +1149,10 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 	room := roomOn(t, engine.Options{}, gameMap)
 	script := rand.New(rand.NewSource(seed)) //nolint:gosec // G404: the test needs repeatable draws
 	heroes := []*Actor{room.join("ann"), room.join("ben"), room.join("cat"), room.join("dan")}
+	attributes := rand.New(rand.NewSource(seed)) //nolint:gosec // G404: the test needs repeatable draws
+	for _, hero := range heroes {
+		hero.xp = levels.start(4)
+	}
 	for i, at := range f.starts {
 		room.put(heroes[i], at.x, at.y)
 	}
@@ -1172,6 +1190,16 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 			room.look(hero, math.Atan2(near.y-hero.y, near.x-hero.x))
 			room.guard(hero, script.Intn(3) > 0)
 		}
+		if attributes.Intn(10) == 0 {
+			hero := heroes[attributes.Intn(len(heroes))]
+			room.act(hero, types.Action{
+				Type:   []string{"raise", "raise", "raise", "lower", "resetAttributes"}[attributes.Intn(5)],
+				Target: levels.Attributes[attributes.Intn(len(levels.Attributes))].ID,
+			})
+			if f.isDeathless {
+				hero.health = 1 << 30 // More than is full, which a point moved has cut
+			}
+		}
 		events := room.run(tick)
 		states := make([]map[string]interface{}, len(room.objects))
 		for j, object := range room.objects {
@@ -1185,6 +1213,7 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 // AC2.7 of the marauder: also in one with marauders, which find their way and share out the sides of a hero.
 // AC2.5 of the hunter: and with a hunter, which finds firing places.
 // AC3.2 of the stamina: rolls are among the inputs. AC2.7 of the guard: so are guards, some of which parry.
+// AC2.5 of the attributes: and points that heroes move.
 func TestSameInputs_SameGame(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -1213,12 +1242,15 @@ func TestSameInputs_SameGame(t *testing.T) {
 			}
 			first, other := played(1), played(2)
 			foundWay, hasSide, hasRaiders, foundPosts := false, false, false, make(map[place]bool)
-			hows := make(map[any]bool)
+			hows, attrs := make(map[any]bool), make(map[any]bool)
 			tt.play(t, 1, ticks, func(room *testRoom, tick int, states []map[string]interface{}, events []*game_objects.GameEvent) {
 				for _, event := range ofType(events, EventActorDefended) {
 					hows[event.Data["how"]] = true
 				}
 				for _, a := range room.rules.actors {
+					if a.brain == nil {
+						attrs[a.attributesText()] = true
+					}
 					if a.kind.ID == Hunter.ID && a.brain.hasPost {
 						foundPosts[a.brain.post] = true
 					}
@@ -1261,6 +1293,9 @@ func TestSameInputs_SameGame(t *testing.T) {
 			// Where heroes die they are away from the enemies for most of the game
 			if tt.isDeathless && (!hows[DefenceBlock] || !hows[DefenceBreak] || !hows[DefenceParry] || !acts[ActStagger]) {
 				t.Errorf("the guards give %v, and the actors are in %v; want every way to meet a blow, and staggers", hows, acts)
+			}
+			if len(attrs) < 20 {
+				t.Errorf("the heroes have only %d ways to spend their points", len(attrs))
 			}
 			for _, objectType := range tt.objectTypes {
 				if !types[objectType] {

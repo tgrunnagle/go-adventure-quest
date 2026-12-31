@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { wrapAngle } from '../public/Aim.js';
+import { project } from '../public/Camera.js';
 import { readPad } from '../public/Gamepad.js';
 import { fakePad } from './fake-browser.mjs';
 import {
-    aimStick, assertSameAngle, dodgeMessage, guardMessage, keyMessage, loadGameWithInput, padAttack, PLAYER_ID, playerUpdate,
+    aimStick, assertSameAngle, dodgeMessage, guardMessage, keyMessage, loadGameWithInput, padAttack, PLAYER_ID, playerUpdate, walkMessages,
 } from './fake-game.mjs';
 
 // Reads a pad that was at rest, frame by frame
@@ -15,25 +16,27 @@ const readFrames = (...frames) => {
 };
 
 const STRAIGHT_UP = 3 * Math.PI / 2;
-const key = (name) => [keyMessage(name, true), keyMessage(name, false)];
+const key = (name) => [[keyMessage(name, true)], [keyMessage(name, false)]];
+// To walk, two keys of the server each
+const walk = (name) => [walkMessages(name, true), walkMessages(name, false)];
 
 const CONTROLS = [
-    { name: 'left stick left', held: { axes: { 0: -1 } }, messages: key('A') },
-    { name: 'left stick right', held: { axes: { 0: 1 } }, messages: key('D') },
-    { name: 'left stick up', held: { axes: { 1: -1 } }, messages: key('W') },
-    { name: 'left stick down', held: { axes: { 1: 1 } }, messages: key('S') },
-    { name: 'D-pad left', held: { buttons: { 14: 1 } }, messages: key('A') },
-    { name: 'D-pad right', held: { buttons: { 15: 1 } }, messages: key('D') },
-    { name: 'D-pad up', held: { buttons: { 12: 1 } }, messages: key('W') },
-    { name: 'D-pad down', held: { buttons: { 13: 1 } }, messages: key('S') },
+    { name: 'left stick left', held: { axes: { 0: -1 } }, messages: walk('A') },
+    { name: 'left stick right', held: { axes: { 0: 1 } }, messages: walk('D') },
+    { name: 'left stick up', held: { axes: { 1: -1 } }, messages: walk('W') },
+    { name: 'left stick down', held: { axes: { 1: 1 } }, messages: walk('S') },
+    { name: 'D-pad left', held: { buttons: { 14: 1 } }, messages: walk('A') },
+    { name: 'D-pad right', held: { buttons: { 15: 1 } }, messages: walk('D') },
+    { name: 'D-pad up', held: { buttons: { 12: 1 } }, messages: walk('W') },
+    { name: 'D-pad down', held: { buttons: { 13: 1 } }, messages: walk('S') },
     { name: 'A, which does nothing', held: { buttons: { 0: 1 } }, messages: [] },
     { name: 'X', held: { buttons: { 2: 1 } }, messages: key('SPACE') },
     { name: 'LB', held: { buttons: { 4: 1 } }, messages: key('SPACE') },
-    { name: 'RT', held: { buttons: { 7: 1 } }, messages: [padAttack(STRAIGHT_UP)] },
-    { name: 'LT', held: { buttons: { 6: 1 } }, messages: [guardMessage(true), guardMessage(false)] },
+    { name: 'RT', held: { buttons: { 7: 1 } }, messages: [[padAttack(STRAIGHT_UP)]] },
+    { name: 'LT', held: { buttons: { 6: 1 } }, messages: [[guardMessage(true)], [guardMessage(false)]] },
     // Away from the aim, which is straight up
-    { name: 'B', held: { buttons: { 1: 1 } }, messages: [dodgeMessage(wrapAngle(STRAIGHT_UP + Math.PI))] },
-    { name: 'Y', held: { buttons: { 3: 1 } }, messages: [{ type: 'Action', payload: { type: 'pickup' } }] },
+    { name: 'B', held: { buttons: { 1: 1 } }, messages: [[dodgeMessage(wrapAngle(STRAIGHT_UP + Math.PI))]] },
+    { name: 'Y', held: { buttons: { 3: 1 } }, messages: [[{ type: 'Action', payload: { type: 'pickup' } }]] },
     { name: 'RB, which does nothing with the sword alone', held: { buttons: { 5: 1 } }, messages: [] },
     { name: 'View, which does nothing', held: { buttons: { 8: 1 } }, messages: [] },
     { name: 'Menu, which does nothing', held: { buttons: { 9: 1 } }, messages: [] },
@@ -42,9 +45,9 @@ const CONTROLS = [
 test('each control sends one press and one release', async (t) => {
     const { padFrame, sent } = await loadGameWithInput(t);
     padFrame({});
-    for (const { name, held, messages: [press, ...release] } of CONTROLS) {
+    for (const { name, held, messages: [press = [], release = []] } of CONTROLS) {
         padFrame(held);
-        assert.deepEqual(sent(), press ? [press] : [], `${name} pressed`);
+        assert.deepEqual(sent(), press, `${name} pressed`);
         for (let frame = 0; frame < 5; frame++) padFrame(held);
         assert.deepEqual(sent(), [], `${name} held`);
         padFrame({});
@@ -57,19 +60,19 @@ test('each control sends one press and one release', async (t) => {
 test('a wavering stick sends one press', async (t) => {
     const { padFrame, sent } = await loadGameWithInput(t);
     const wavering = [
-        { name: 'walk', held: (level) => ({ axes: { 0: level } }), levels: [0.35, 0.26, 0.34, 0.25, 0.36], below: 0.24, press: keyMessage('D', true) },
-        { name: 'walk up', held: (level) => ({ axes: { 1: -level } }), levels: [0.6, 0.46, 0.59, 0.45, 0.61], below: 0.44, press: keyMessage('W', true) },
-        { name: 'walk down', held: (level) => ({ axes: { 1: level } }), levels: [0.6, 0.46, 0.59, 0.45, 0.61], below: 0.44, press: keyMessage('S', true) },
-        { name: 'trigger', held: (level) => ({ buttons: { 7: level } }), levels: [0.35, 0.21, 0.34, 0.2, 0.36], below: 0.19, press: padAttack(STRAIGHT_UP), sendsRelease: false },
+        { name: 'walk', held: (level) => ({ axes: { 0: level } }), levels: [0.35, 0.26, 0.34, 0.25, 0.36], below: 0.24, press: walkMessages('D', true) },
+        { name: 'walk up', held: (level) => ({ axes: { 1: -level } }), levels: [0.6, 0.46, 0.59, 0.45, 0.61], below: 0.44, press: walkMessages('W', true) },
+        { name: 'walk down', held: (level) => ({ axes: { 1: level } }), levels: [0.6, 0.46, 0.59, 0.45, 0.61], below: 0.44, press: walkMessages('S', true) },
+        { name: 'trigger', held: (level) => ({ buttons: { 7: level } }), levels: [0.35, 0.21, 0.34, 0.2, 0.36], below: 0.19, press: [padAttack(STRAIGHT_UP)], sendsRelease: false },
     ];
     padFrame({});
     for (const { name, held, levels, below, press, sendsRelease = true } of wavering) {
         padFrame(held(levels[0] - 0.01));
         assert.deepEqual(sent(), [], `${name} under the first threshold`);
         levels.forEach(level => padFrame(held(level)));
-        assert.deepEqual(sent(), [press], name);
+        assert.deepEqual(sent(), press, name);
         padFrame(held(below));
-        assert.equal(sent().length, sendsRelease ? 1 : 0, `${name} released`);
+        assert.equal(sent().length, sendsRelease ? press.length : 0, `${name} released`);
     }
 });
 
@@ -98,6 +101,18 @@ test('the right stick sets the aim, and letting go keeps it', async (t) => {
     // The player is drawn at (320, 240)
     const { x, y } = manager.pointer;
     assert.ok(Math.hypot(x - (320 + 120 * Math.cos(1)), y - (240 + 120 * Math.sin(1))) < 1e-6, `reticle at ${x}, ${y}`);
+});
+
+test('the right stick aims at an angle on the screen', async (t) => {
+    const { game, padFrame } = await loadGameWithInput(t);
+    padFrame({});
+    for (const [x, y] of [[1, 0], [0, 1], [-1, 0], [0, -1], [0.6, -0.8]]) {
+        padFrame({ axes: { 2: x, 3: y } });
+        const { aimOrigin, pointer } = game.gameStateManager;
+        assert.ok(Math.abs(Math.hypot(pointer.x - aimOrigin.x, pointer.y - aimOrigin.y) - 120) < 1e-9, 'as far on the ground each way');
+        const way = project({ x: pointer.x - aimOrigin.x, y: pointer.y - aimOrigin.y });
+        assertSameAngle(Math.atan2(way.y, way.x), Math.atan2(y, x), `the stick at ${x}, ${y}`);
+    }
 });
 
 test('stick directions', () => {

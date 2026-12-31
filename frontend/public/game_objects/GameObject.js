@@ -19,6 +19,10 @@ export function drawAtScale(canvasCtx, x, y, scale, draw) {
     canvasCtx.restore();
 }
 
+// A box on the screen around a point, for bodyBox()
+export const boxAround = ({ x, y }, halfWidth, halfHeight) => (
+    { left: x - halfWidth, top: y - halfHeight, right: x + halfWidth, bottom: y + halfHeight });
+
 // Draws a text in a dark box around (0, 0)
 export function drawLabel(canvasCtx, text) {
     canvasCtx.font = Constants.ITEM_PROMPT_FONT;
@@ -66,10 +70,38 @@ export class GameObject {
             : {};
     }
 
-    // viewer is the object of this page's player, or undefined for a spectator. Texts are drawn
-    // gamePxPerOverlayPx times as large, in game pixels (see drawAtScale())
-    render(canvasCtx, timestamp, viewer, gamePxPerOverlayPx) {
+    // Where on the ground the object is drawn, as {x, y}
+    place(timestamp) {
+        return { x: this.serverState.x, y: this.serverState.y };
+    }
+
+    // The three parts of drawing it, each where project() puts its place: what lies flat on the ground, what stands there
+    // and is behind whatever is nearer to the viewer, and what is over everything. viewer is the object of
+    // this page's player, or undefined for a spectator. Texts are drawn gamePxPerOverlayPx times as large, in game
+    // pixels (see drawAtScale())
+    renderGround(canvasCtx, timestamp, viewer) {
         return;
+    }
+
+    render(canvasCtx, timestamp, viewer) {
+        return;
+    }
+
+    renderOver(canvasCtx, timestamp, viewer, gamePxPerOverlayPx) {
+        return;
+    }
+
+    // What the object takes up on the screen, as { left, top, right, bottom } where project() puts it. Walls in front of
+    // that get see-through. Null for one that they may hide
+    bodyBox(timestamp) {
+        return null;
+    }
+
+    // What stands on the ground, as parts that are each behind whatever is nearer to the viewer: { depth, box, render }
+    // with x + y of its place, its bodyBox() and what draws it. An object that is long has more than one
+    parts(timestamp) {
+        const { x, y } = this.place(timestamp);
+        return [{ depth: x + y, box: this.bodyBox(timestamp), render: (...args) => this.render(...args) }];
     }
 
     // The names in SOUNDS (see Sounds.js) of what changed from one server state
@@ -84,7 +116,7 @@ export class GameObject {
         return null;
     }
 
-    // Whether BlockLayer draws the object, with the room and behind every other object
+    // Whether the object is a part of the walls, which BlockLayer and Walls draw
     get isBlock() {
         return false;
     }
@@ -92,11 +124,6 @@ export class GameObject {
     // The polygon of a wall that the object is now, as a list of points {X, Y}, or null for one that is none
     get wall() {
         return null;
-    }
-
-    // Objects of a higher layer are drawn over those of a lower one
-    get layer() {
-        return 0;
     }
 
     // Whether the camera of a spectator can follow the object
@@ -140,6 +167,11 @@ export class GameObjectWithPosition extends GameObject {
 
         this.predictPosition = this.interpPosition.bind(this);
         this.predictDirection = this.interpDirection.bind(this);
+    }
+
+    place(timestamp) {
+        const { predictedX: x, predictedY: y } = this.interpPosition(timestamp);
+        return { x, y };
     }
         
     interpPosition(timestamp) {

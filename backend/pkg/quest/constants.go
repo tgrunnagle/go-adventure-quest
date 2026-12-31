@@ -36,6 +36,8 @@ const (
 	// StateLevel is the level of a hero, and StateXP its experience in all (see progression.go)
 	StateLevel = "lvl"
 	StateXP    = "xp"
+	// StateAttributes are the attribute points that a hero has spent (see attributesText)
+	StateAttributes = "attrs"
 	// StateAct is what an actor does besides attacks: "", ActRoll, ActRecover, ActGuard or ActStagger. An enemy
 	// never rolls
 	StateAct = "act"
@@ -106,13 +108,14 @@ const (
 
 // The events of the game. The inputs stay on the server; the others go to the clients.
 const (
-	EventMoveInput     game_objects.EventType = "move_input"
-	EventTurnInput     game_objects.EventType = "turn_input"
-	EventAttackInput   game_objects.EventType = "attack_input"
-	EventInputReleased game_objects.EventType = "input_released"
-	EventItemInput     game_objects.EventType = "item_input"
-	EventDodgeInput    game_objects.EventType = "dodge_input"
-	EventGuardInput    game_objects.EventType = "guard_input"
+	EventMoveInput      game_objects.EventType = "move_input"
+	EventTurnInput      game_objects.EventType = "turn_input"
+	EventAttackInput    game_objects.EventType = "attack_input"
+	EventInputReleased  game_objects.EventType = "input_released"
+	EventItemInput      game_objects.EventType = "item_input"
+	EventDodgeInput     game_objects.EventType = "dodge_input"
+	EventGuardInput     game_objects.EventType = "guard_input"
+	EventAttributeInput game_objects.EventType = "attribute_input"
 
 	// EventActorHit is a blow that hit: objectID, attackerID, damage, x and y
 	EventActorHit game_objects.EventType = "actor_hit"
@@ -151,6 +154,13 @@ const (
 	actionDrop   = "drop"
 )
 
+// The types of the actions that spend an attribute point, take one back, and take all back.
+const (
+	actionRaise           = "raise"
+	actionLower           = "lower"
+	actionResetAttributes = "resetAttributes"
+)
+
 const (
 	// SightPx is how far away an enemy sees a hero that no wall hides
 	SightPx = 260.0
@@ -173,9 +183,20 @@ const (
 	// pressBuffer is how long the press of an attack or a roll waits until it can begin: for the attack,
 	// roll or stagger before it to end, or for stamina
 	pressBuffer = 250 * time.Millisecond
+	// viewRightPerPx and viewDownPerPx are how far a client moves a place on the screen to the right and down for
+	// each pixel along x and y on the map: right = viewRightPerPx * (x - y), down = viewDownPerPx * (x + y). They, and
+	// the largest part of the map in viewSizeXPx and viewSizeYPx that a client shows, are those of
+	// frontend/public/Camera.js and frontend/public/Constants.js
+	viewRightPerPx = 0.7
+	viewDownPerPx  = 0.35
+	viewSizeXPx    = 800.0
+	viewSizeYPx    = 450.0
 	// viewMarginPx is how far past the edge of the screen a player gets updates, so that what comes
 	// in is there before it is seen
 	viewMarginPx = 100.0
+	// viewReachPx is how far from its hero along x and y a player gets updates: as far as a corner of the screen
+	// shows, about 607 px, and the margin
+	viewReachPx = (viewSizeXPx/2/viewRightPerPx+viewSizeYPx/2/viewDownPerPx)/2 + viewMarginPx
 	// gridCellPx is the size of the cells in which actors are looked up
 	gridCellPx = 100.0
 )

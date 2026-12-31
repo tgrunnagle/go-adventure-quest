@@ -133,8 +133,8 @@ func TestQuest_TrainingStep_ControlsEnemy(t *testing.T) {
 	}
 }
 
-// AC1.2 of the marauder: a training step cannot name one, and what an enemy controller sends for one does
-// nothing, while the skeleton of the same message does what it is told.
+// A training step cannot name a marauder or a hunter, and what an enemy controller sends for one does nothing, while
+// the skeleton of the same message does what it is told.
 func TestScriptOnlyEnemy_NotControlled(t *testing.T) {
 	t.Parallel()
 	t.Run("training step", func(t *testing.T) {
@@ -159,13 +159,15 @@ func TestScriptOnlyEnemy_NotControlled(t *testing.T) {
 			}
 			return response.Rooms[0].Error
 		}
-		marauders, skeletons := enemiesOfKind(stepped, "marauder"), enemiesOfKind(stepped, "skeleton")
-		if len(marauders) != 2 || len(skeletons) != 1 {
-			t.Fatalf("the room has the marauders %v and the skeletons %v", marauders, skeletons)
+		marauders, hunters, skeletons := enemiesOfKind(stepped, "marauder"), enemiesOfKind(stepped, "hunter"), enemiesOfKind(stepped, "skeleton")
+		if len(marauders) != 2 || len(hunters) != 1 || len(skeletons) != 1 {
+			t.Fatalf("the room has the marauders %v, the hunters %v and the skeletons %v", marauders, hunters, skeletons)
 		}
 		unknown := stepError("nobody")
-		if got := stepError(marauders[0]); unknown == "" || got != strings.ReplaceAll(unknown, "nobody", marauders[0]) {
-			t.Errorf("a step that names a marauder: %q, want %q as for an unknown actor", got, unknown)
+		for _, id := range []string{marauders[0], hunters[0]} {
+			if got := stepError(id); unknown == "" || got != strings.ReplaceAll(unknown, "nobody", id) {
+				t.Errorf("a step that names %s: %q, want %q as for an unknown actor", id, got, unknown)
+			}
 		}
 		if got := stepError(skeletons[0]); got != "" {
 			t.Errorf("a step that names the skeleton: %q", got)
@@ -175,12 +177,12 @@ func TestScriptOnlyEnemy_NotControlled(t *testing.T) {
 		t.Parallel()
 		st := newControlTest(t, withoutEnemyControl())
 		s := st.server
-		// Two rooms with the same game, of which one has a controller. One hero walks to the skeleton and another
-		// one to a marauder
+		// Two rooms with the same game, of which one has a controller. One hero walks to the skeleton, another
+		// one to a marauder, and a third one to the hunter
 		type ruins struct {
 			room   *GameRoom
 			clock  *simclock.ManualClock
-			heroes [2]string
+			heroes [3]string
 		}
 		newRuins := func() ruins {
 			clock := simclock.NewManualClock()
@@ -189,11 +191,15 @@ func TestScriptOnlyEnemy_NotControlled(t *testing.T) {
 				t.Fatal(err)
 			}
 			s.roomManager.AddGameRoom(room)
-			second, err := AddPlayerToGame(room, "ben", room.Password, false)
-			if err != nil {
-				t.Fatal(err)
+			heroes := [3]string{first.ID}
+			for i, name := range []string{"ben", "cat"} {
+				player, err := AddPlayerToGame(room, name, room.Password, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				heroes[i+1] = player.ID
 			}
-			return ruins{room, clock, [2]string{first.ID, second.ID}}
+			return ruins{room, clock, heroes}
 		}
 		tick := func(r ruins) {
 			r.clock.Advance(DefaultTickInterval)
@@ -220,26 +226,34 @@ func TestScriptOnlyEnemy_NotControlled(t *testing.T) {
 		}
 		controlled, untouched := newRuins(), newRuins()
 		for _, r := range []ruins{controlled, untouched} {
+			// Through the middle of the map to below the hunter
+			walk(r, 2, "W", "y", 365)
+			walk(r, 2, "D", "x", 340)
+			walk(r, 2, "W", "y", 300)
+			walk(r, 2, "D", "x", 450)
 			walk(r, 0, "A", "x", 50)
 			walk(r, 1, "S", "y", 550)
 			walk(r, 0, "W", "y", 260)
 			walk(r, 1, "D", "x", 460)
+			walk(r, 2, "W", "y", 200)
 		}
 		room := controlled.room
-		marauders, skeleton := enemiesOfKind(room, "marauder"), enemiesOfKind(room, "skeleton")[0]
+		marauders, hunter, skeleton := enemiesOfKind(room, "marauder"), enemiesOfKind(room, "hunter")[0], enemiesOfKind(room, "skeleton")[0]
 		controller := st.connectController(room, issueControlToken(s, room))
 		marauder := marauders[slices.IndexFunc(marauders, func(id string) bool { return room.GetAllGameObjectStates()[id][quest.StateEngaged] == true })]
 		x := room.GetAllGameObjectStates()[skeleton]["x"].(float64)
 		inputs := []map[string]any{{"type": "key", "key": "D", "isDown": true}, {"type": "direction", "direction": 1.0}, {"type": "key", "key": "SPACE", "isDown": true}}
 		for i := range 100 {
-			controller.actorsHandled(s, room, map[string]any{marauder: inputs, skeleton: inputs[:2]})
+			controller.actorsHandled(s, room, map[string]any{marauder: inputs, hunter: inputs, skeleton: inputs[:2]})
 			tick(controlled)
 			tick(untouched)
 			states, want := room.GetAllGameObjectStates(), untouched.room.GetAllGameObjectStates()
-			if states[marauder][quest.StateEngaged] != true || states[marauder][quest.StateControlled] != false {
-				t.Fatalf("after tick %d the marauder is %v, want it engaged and not controlled", i, states[marauder])
+			for _, id := range []string{marauder, hunter} {
+				if states[id][quest.StateEngaged] != true || states[id][quest.StateControlled] != false {
+					t.Fatalf("after tick %d %s is %v, want it engaged and not controlled", i, id, states[id])
+				}
 			}
-			for _, id := range marauders {
+			for _, id := range append([]string{hunter}, marauders...) {
 				if !reflect.DeepEqual(states[id], want[id]) {
 					t.Fatalf("after tick %d %s is %v, want %v as without inputs", i, id, states[id], want[id])
 				}
