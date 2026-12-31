@@ -34,7 +34,7 @@ starts loading the sprite sheets (`sprites.load()`).
   open
 - `playerInfo`, `roomInfo` - Player and room of the open game, with the credentials for `RejoinGame`
 - `awaitsNewZone` - Whether the hero has gone into another zone whose first full update has not come yet. Until then the page
-  keeps the settings, the inventory, the attributes and the skills of the zone before, so its windows stay open
+  keeps settings, inventory, attributes and skills of the zone before, so its windows stay open
 - `gameMaster` - The room's game master as `{id, name, isYou}`, or null
 - `isSpectator` - Whether this person watches a training room: the newest full update holds no player of its own.
   Null before the first one
@@ -133,7 +133,7 @@ attack, a roll or a stagger, so `nextWeapon()` goes on from the weapon asked for
 
 **Attributes and skills.** The buttons of the [hero window](react-app.md#hero-window) send the
 [actions with attributes](../backend/progression.md#actions-with-attributes), also for a dead hero: `raiseAttribute(id, points)` one `raise` for each point,
-but no more than are free, `lowerAttribute(id)` and `resetAttributes()`. `learnSkill(id)`, `unlearnSkill(id)` and `resetSkills()` do so for skills. `heroSheet()` in
+no more than are free, `lowerAttribute(id)` and `resetAttributes()`. `learnSkill(id)`, `unlearnSkill(id)` and `resetSkills()` do so for skills. `heroSheet()` in
 [Progression.js](../../../frontend/public/Progression.js) reads what the window shows from `lvl`, `attrs` and `skills` of the hero.
 
 **Controller** ([Gamepad.js](../../../frontend/public/Gamepad.js)). The client sends the same
