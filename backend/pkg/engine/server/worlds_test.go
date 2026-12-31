@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -116,22 +117,37 @@ func (c *playerClient) action(action types.Action) {
 	c.send("Action", action)
 }
 
-// walk lets the hero of a player walk near to a place, first along x, and stop there.
+// walk lets the hero of a player walk near to a place, first along x, and stop there. On a busy machine the hero goes on
+// for a while before the key-up arrives, so it goes back if that was too far, and lets go earlier by as much. No passage
+// may be shortly behind the place, on either way: the hero would be gone.
 func (c *playerClient) walk(room *GameRoom, playerID string, x, y float64) {
 	c.t.Helper()
+	// Half of what the hero may be beside a passage that it goes to next
+	const nearPx = quest.PassageTouchPx / 2
 	for _, way := range []struct {
 		axis, speed, back, forth string
 		to                       float64
 	}{{constants.StateX, constants.StateDx, "A", "D", x}, {constants.StateY, constants.StateDy, "W", "S", y}} {
 		at := func() float64 { return storedFloat(c.t, room, playerID, way.axis) }
-		key, isForth := way.back, at() < way.to
-		if isForth {
-			key = way.forth
+		// How far the hero went on the last time after it was to stop
+		drift := 0.0
+		for tries := 0; math.Abs(at()-way.to) > nearPx; tries++ {
+			if tries == 10 {
+				c.t.Fatalf("the hero is at %s = %v, want it near %v", way.axis, at(), way.to)
+			}
+			key, direction, from := way.back, -1.0, at()
+			if from < way.to {
+				key, direction = way.forth, 1
+			}
+			// Both are how far it is from where it starts
+			gone := func() float64 { return (at() - from) * direction }
+			enough := max(0, math.Abs(way.to-from)-drift)
+			c.key(key, true)
+			waitUntil(c.t, "the hero has walked", func() bool { return gone() >= enough })
+			c.key(key, false)
+			roomState(c.t, room, playerID, way.speed, 0.0)
+			drift = max(0, gone()-enough)
 		}
-		c.key(key, true)
-		waitUntil(c.t, "the hero has walked", func() bool { return (at() < way.to) != isForth })
-		c.key(key, false)
-		roomState(c.t, room, playerID, way.speed, 0.0)
 	}
 }
 
