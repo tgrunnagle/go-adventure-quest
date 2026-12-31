@@ -8,7 +8,7 @@ import { Constants } from '../public/Constants.js';
 import { GameStateManager } from '../public/GameStateManager.js';
 import { playerColor } from '../public/PlayerColor.js';
 import { DEFAULT_THEME, ROOM_THEMES } from '../public/RoomThemes.js';
-import { ACTOR_POSES, backdropSheet, FRAMES, SHEETS, sprites, TILE_ROW_HEIGHT, TILE_SHEET_WIDTH } from '../public/Sprites.js';
+import { ACTOR_POSES, backdropSheet, FRAMES, ROLL_FRAMES, SHEETS, sprites, TILE_ROW_HEIGHT, TILE_SHEET_WIDTH } from '../public/Sprites.js';
 import { gridCells, Walls } from '../public/Walls.js';
 import { BlockGameObject } from '../public/game_objects/BlockGameObject.js';
 import { RENDERERS } from '../public/game_objects/registry.js';
@@ -116,6 +116,10 @@ const STEPS = ACTOR_POSES.flatMap(pose => [pose + 0, pose + 1]);
 const quest = readSprites(SHEETS.quest);
 // The pixels of a frame, left to right and top to bottom
 const pixelsOf = ({ x, y, w, h }) => Array.from({ length: w * h }, (_, i) => quest.at(x + i % w, y + Math.floor(i / w)));
+const mirroredPixelsOf = (frame) => {
+    const pixels = pixelsOf(frame);
+    return pixels.map((_, i) => pixels[i - i % frame.w + frame.w - 1 - i % frame.w]);
+};
 
 test('a quarter of each figure, weapon and effect or more is brighter than 130, for a hero in every colour', () => {
     // The part of what is not clear that is bright
@@ -155,16 +159,24 @@ test('each figure has a picture for each direction and step, and no two directio
         const pictures = STEPS.map(step => ({ step, pixels: String(pixelsOf(FRAMES[actor + step])) }));
         assert.equal(new Set(pictures.map(({ pixels }) => pixels)).size, 10, `${actor} has the same picture twice`);
         // Nor does a direction to the left, which is a mirrored one, look like one to the right or in the middle
-        const mirrored = STEPS.filter(step => step.includes('Side')).map((step) => {
-            const { w } = FRAMES[actor + step];
-            const pixels = pixelsOf(FRAMES[actor + step]);
-            return String(pixels.map((_, i) => pixels[i - i % w + w - 1 - i % w]));
-        });
+        const mirrored = STEPS.filter(step => step.includes('Side')).map(step => String(mirroredPixelsOf(FRAMES[actor + step])));
         assert.equal(new Set([...pictures.map(({ pixels }) => pixels), ...mirrored]).size, 16, actor);
     });
 });
 
-test('figures, weapons and the fire are as large on the screen as when their pixels were twice as large', () => {
+test('in each quarter of its turn a roll looks different in each of the eight directions', () => {
+    for (let turn = 0; turn < ROLL_FRAMES; turn++) {
+        // The body and what is tinted, which lies over it
+        const picture = (pose, read) => String(['heroRoll', 'heroTintRoll'].map(name => read(FRAMES[name + pose + turn])));
+        const pictures = [
+            ...ACTOR_POSES.map(pose => picture(pose, pixelsOf)),
+            ...ACTOR_POSES.filter(pose => pose.includes('Side')).map(pose => picture(pose, mirroredPixelsOf)),
+        ];
+        assert.equal(new Set(pictures).size, 8, `quarter ${turn}`);
+    }
+});
+
+test('figures, weapons and the fire keep their size on the screen and fill their frames', () => {
     const sizes = {
         ...Object.fromEntries(ACTORS.map(actor => [`${actor}Down0`, actor.startsWith('brute') ? [48, 52] : [32, 36]])),
         heroRollDown0: [28, 28],

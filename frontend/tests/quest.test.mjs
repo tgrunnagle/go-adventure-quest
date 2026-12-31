@@ -384,6 +384,28 @@ test('between two directions an actor shows one of them, and keeps it while its 
     assert.deepEqual(frames, Array(4).fill(String([FRAMES.skeletonDownSide0.x, FRAMES.skeletonDownSide0.y])));
 });
 
+test('an actor that looks away from the viewer hides what it holds, and in the other directions that is in front', (t) => {
+    const draw = t.mock.method(sprites, 'draw', () => {});
+    sprites.images = { quest: { sheet: 'quest' } };
+    const isAway = [false, false, false, false, true, true, true, false]; // clockwise from the east, which is down to the right
+    for (const [type, state, body, held] of [
+        ['hero', hero('ann'), ['hero', 'heroTint'], ['sword']],
+        ['enemy', enemy('guard', { kind: 'shieldbearer', act: 'guard' }), ['shieldbearer'], ['mace', 'shield']],
+        ['enemy', enemy('guard', { kind: 'shieldbearer' }), ['shieldbearer'], ['mace', 'shieldDown']],
+    ]) {
+        isAway.forEach((away, i) => {
+            draw.mock.resetCalls();
+            new (RENDERERS.get(type))({ ...state, dir: i * Math.PI / 4 }).render(new FakeCanvas().ctx, 0);
+            const { pose } = FACINGS[i];
+            const names = draw.mock.calls.map(({ arguments: [, name] }) => name);
+            const figure = body.map(name => `${name}${pose}0`);
+            const [first, last] = away ? [held, figure] : [figure, held];
+            assert.deepEqual(names.slice(0, first.length).sort(), [...first].sort(), `${body[0]} to ${i * 45} degrees: ${names}`);
+            assert.deepEqual(names.slice(first.length).sort(), [...last].sort(), `${body[0]} to ${i * 45} degrees: ${names}`);
+        });
+    }
+});
+
 test('names, the texts at items and passages, and the reticle are light with a dark outline', () => {
     const [isLight, isDark] = [color => brightness(color) >= 180, color => brightness(color) <= 60];
     const passage = { id: 'passage-moor', objectType: 'passage', x: 1010, y: 690, name: 'The Moor' };

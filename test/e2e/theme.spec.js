@@ -3,97 +3,10 @@ import {
   openRoomSettings, roomSettings, startTwoPlayerGame, test,
 } from './game.js';
 import { goToMoor } from './quest.js';
+import { addTools, expectReadable, screenshot } from './theme.js';
 
 // A window this high shows all of each panel, without scrolling
 const HIGH = { width: 1280, height: 1800 };
-
-// What the page has to compare pixels
-const addTools = (page) => page.evaluate(() => {
-  const luminance = ([r, g, b]) => {
-    const [red, green, blue] = [r, g, b].map(part => part / 255).map(part => (part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4));
-    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-  };
-  window.theme = {
-    luminance,
-    // As WCAG 2 has it, from 1 to 21
-    contrast: (a, b) => {
-      const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
-      return (high + 0.05) / (low + 0.05);
-    },
-    pixelsOf: async (url) => {
-      const image = new Image();
-      image.src = url;
-      await image.decode();
-      const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(image, 0, 0);
-      return (x, y, width, height) => {
-        const { data } = ctx.getImageData(x, y, width, height);
-        return Array.from({ length: data.length / 4 }, (_, i) => [...data.subarray(4 * i, 4 * i + 4)]);
-      };
-    },
-  };
-});
-const screenshot = async (page) => `data:image/png;base64,${(await page.screenshot({ animations: 'disabled' })).toString('base64')}`;
-
-// Each text that shows in a part of the page, with its lowest contrast to a pixel behind it, as {text, contrast}: also what
-// is in a field, and the placeholder of an empty one. The pixels are those of the page without its texts
-async function textsIn(page, part) {
-  await addTools(page);
-  await part.evaluate((root) => {
-    const texts = [];
-    const add = (element, text, rects, color) => {
-      let opacity = 1;
-      for (let at = element; at; at = at.parentElement) opacity *= getComputedStyle(at).opacity;
-      const [r, g, b, alpha = 1] = color.match(/[\d.]+/g).map(Number);
-      for (const { left, top, width, height } of rects) {
-        if (width >= 1 && height >= 1) texts.push({ text, color: [r, g, b], alpha: alpha * opacity, rect: [left, top, width, height].map(Math.round) });
-      }
-    };
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    while (walker.nextNode()) {
-      const { currentNode: node } = walker;
-      const element = node.parentElement;
-      if (!node.data.trim() || !element.checkVisibility({ visibilityProperty: true }) || element.closest('option')) continue;
-      const range = document.createRange();
-      range.selectNodeContents(node);
-      add(element, node.data.trim(), range.getClientRects(), getComputedStyle(element).color);
-    }
-    for (const field of root.querySelectorAll('input:not([type=checkbox]), select')) {
-      if (!field.checkVisibility()) continue;
-      const { left, top, width, height } = field.getBoundingClientRect();
-      const border = parseFloat(getComputedStyle(field).borderLeftWidth);
-      const inside = { left: left + border, top: top + border, width: width - 2 * border, height: height - 2 * border };
-      const { color } = getComputedStyle(field, field.value ? null : '::placeholder');
-      add(field, field.value || field.placeholder, [inside], color);
-    }
-    window.theme.texts = texts;
-    const hidden = document.createElement('style');
-    hidden.id = 'without-texts';
-    hidden.textContent = '*, ::placeholder { color: transparent !important; text-shadow: none !important; caret-color: transparent !important; }';
-    document.head.append(hidden);
-  });
-  const picture = await screenshot(page);
-  return page.evaluate(async (picture) => {
-    document.getElementById('without-texts').remove();
-    const { contrast, pixelsOf, texts } = window.theme;
-    const pixels = await pixelsOf(picture);
-    return texts.map(({ text, color, alpha, rect }) => ({
-      text,
-      contrast: Math.min(...pixels(...rect).map(behind => contrast(behind, color.map((part, i) => part * alpha + behind[i] * (1 - alpha))))),
-    }));
-  }, picture);
-}
-
-// All texts of a part of the page can be read, and some that have to be there are. It looks again when they cannot: on a busy
-// machine the browser first paints a panel without its picture
-async function expectReadable(page, part, ...some) {
-  await expect(async () => {
-    const texts = await textsIn(page, part);
-    for (const text of some) expect(texts.map(({ text }) => text)).toContain(text);
-    expect(texts.filter(({ contrast }) => !(contrast >= 4.5))).toEqual([]);
-  }).toPass({ timeout: 5000 });
-}
 
 test('every text of the lobby can be read, also a hint, an error and what cannot be used', async ({ newPlayerPage }) => {
   const page = await newPlayerPage();
@@ -185,6 +98,47 @@ test('every text can be read in the settings of a player who cannot change them,
   const map = alice.getByRole('dialog', { name: 'Map' });
   await expect(map.getByText('Bob')).toBeVisible();
   await expectReadable(alice, map, 'Bob', 'Close');
+});
+
+test('every text of the bots can be read, and of a refusal to add one', async ({ newPlayerPage }) => {
+  const alice = await newPlayerPage();
+  await alice.setViewportSize(HIGH);
+  // The worlds of the game have no bot players, so the page gets its answers from here
+  await alice.route('**/api/rooms/*/bots', route => route.fulfill({
+    headers: { 'Access-Control-Allow-Origin': '*' },
+    ...(route.request().method() === 'GET'
+      ? { json: { bots: [{ botId: 'one', playerName: 'Bot 1 (H)' }] } }
+      : { status: 503, json: { success: false, error: 'No place for a bot' } }),
+  }));
+  await createGame(alice, 'Alice');
+  const bots = (await openMenu(alice)).getByRole('region', { name: 'Bots' });
+  await expectReadable(alice, bots, 'Bots:', 'Bot 1 (H)', 'Remove', 'medium', 'Add bot');
+  await bots.getByRole('button', { name: 'Add bot' }).click();
+  await expect(bots.getByRole('alert')).toBeVisible();
+  await expectReadable(alice, bots, 'No place for a bot');
+});
+
+test('the text of each kind of button can be read while the mouse is over it and while it is pressed', async ({ newPlayerPage }) => {
+  const page = await newPlayerPage();
+  await page.setViewportSize(HIGH);
+  const expectReadableUnderMouse = async (button, text) => {
+    const pictureOf = () => button.evaluate(element => getComputedStyle(element).borderImageSource);
+    const rest = await pictureOf();
+    await button.hover();
+    await expect.poll(() => button.evaluate(element => getComputedStyle(element).filter)).toMatch(/^brightness/);
+    await expectReadable(page, button, text);
+    await page.mouse.down();
+    await expect.poll(pictureOf).not.toBe(rest);
+    await expectReadable(page, button, text);
+    // Let go beside it, which is no click
+    await page.mouse.move(1, 1);
+    await page.mouse.up();
+  };
+  await page.goto('/');
+  await expectReadableUnderMouse(page.getByRole('button', { name: 'Create New World' }), 'Create New World');
+  await createGame(page, 'Alice');
+  await expectReadableUnderMouse(page.getByRole('button', { name: 'Inventory (I)' }), 'Inventory (I)');
+  await expectReadableUnderMouse((await openMenu(page)).getByRole('button', { name: 'Exit Game' }), 'Exit Game');
 });
 
 test('the names of the world and of the zone can be read over the brightest and over the darkest of the ground and the walls', async ({ newPlayerPage }) => {
