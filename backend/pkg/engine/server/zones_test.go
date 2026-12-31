@@ -336,11 +336,11 @@ func hurtInDen(t *testing.T, st *siemTest, yard *GameRoom, client *playerClient,
 	t.Helper()
 	den := zone(t, yard, "den")
 	health := func(room *GameRoom) int { return storedState(t, room, playerID, constants.StateHealth).(int) }
-	client.walk(yard, playerID, 350, 160)
+	client.walk(yard, playerID, 200, 160)
 	client.goThrough("D", playerID, den)
 	waitUntil(t, "an archer has hit", func() bool { return health(den) < quest.Hero.MaxHealth })
 	client.goThrough("A", playerID, yard)
-	client.walk(yard, playerID, 470, 110)
+	client.walk(yard, playerID, 510, 110)
 	left := health(yard)
 	if left <= 0 || left >= quest.Hero.MaxHealth {
 		t.Fatalf("the hero comes back with health %d, want some lost", left)
@@ -649,9 +649,9 @@ func TestZones_TheDeadReturn(t *testing.T) {
 	den, field := zone(t, yard, "den"), zone(t, yard, "field")
 	ann := st.connect(yard, created.PlayerID, created.PlayerToken)
 	for _, touches := range []bool{false, true} {
-		want, near, x, key := yard, 90.0, 350.0, "D"
+		want, near, x, key := yard, 90.0, 200.0, "D"
 		if touches {
-			want, near, x, key = field, 410, 480, "A"
+			want, near, x, key = field, 410, 510, "A"
 			ann.goThrough("D", created.PlayerID, field)
 			ann.walk(field, created.PlayerID, 410, 110)
 			roomState(t, field, created.PlayerID, quest.StateCheckpoint, fieldFire)
@@ -782,7 +782,7 @@ func TestZones_OneRoster(t *testing.T) {
 	again := st.connect(yard, won[0].PlayerID, won[0].PlayerToken)
 	again.walk(yard, won[0].PlayerID, 200, 110)
 	again.goThrough("D", won[0].PlayerID, field)
-	ben.walk(yard, first.PlayerID, 350, 160)
+	ben.walk(yard, first.PlayerID, 200, 160)
 	den.simLock.Lock()
 	ben.key("D", true)
 	waitUntil(t, "ben is on his way", func() bool {
