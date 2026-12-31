@@ -189,7 +189,7 @@ func roomState(t *testing.T, room *GameRoom, id, key string, want any) {
 }
 
 // AC1.1: a world outlasts its room and its server, with its name, its items and what its heroes have.
-// no e2e because the browser tests share one server; names.spec.js shows that a name gets its items back.
+// no e2e because the browser tests share one server; login.spec.js shows that a player gets its items back.
 func TestWorld_SleepsAndWakes(t *testing.T) {
 	t.Parallel()
 	database := storetest.NewDatabase(t)

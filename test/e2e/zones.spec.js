@@ -58,6 +58,8 @@ test('AC1.1: two players go to the Moor one after the other, see each other move
   const vale = roomIdOf(alice);
   await expectZone(alice, 'The Vale');
   await goToMoor(alice, 'Alice');
+  // The view stops at the right edge, where she arrives
+  await expectView(alice, 'Alice', MOOR, { x: MOOR.x - SCREEN.x });
   await expectPlayers(alice, ['Alice']);
   await expectPlayers(bob, ['Bob']);
   expect(roomIdOf(alice)).not.toBe(vale);
@@ -76,6 +78,7 @@ test('AC1.1: two players go to the Moor one after the other, see each other move
 
   await goToVale(alice, 'Alice');
   expect(roomIdOf(alice)).toBe(vale);
+  await expectView(alice, 'Alice', VALE, { x: 0 });
   await expectPlayers(alice, ['Alice']);
   await expectPlayers(bob, ['Bob']);
   await expectPlayerMoves(bob, 'Bob');

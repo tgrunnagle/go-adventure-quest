@@ -435,10 +435,8 @@ func TestGameMaster_Connections_Server(t *testing.T) {
 	_ = creatorClient.ws.Close()
 	waitUntil(t, "the creator has lost its connection", func() bool { return !hasConnection(room, creator.ID) })
 	clock.Advance(GameMasterTimeout)
-	s.checkGameMasters()
-	if got := room.GameMasterID(); got != bob.ID {
-		t.Errorf("game master 30 s after the creator lost its connection = %q, want bob %q", got, bob.ID)
-	}
+	// The server looks by itself, every second
+	waitUntil(t, "bob is the game master 30 s after the creator lost its connection", func() bool { return room.GameMasterID() == bob.ID })
 }
 
 // nextGameState reads a connection up to its next GameState message, for at most within, and
