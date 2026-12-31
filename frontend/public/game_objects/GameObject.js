@@ -23,16 +23,22 @@ export function drawAtScale(canvasCtx, x, y, scale, draw) {
 export const boxAround = ({ x, y }, halfWidth, halfHeight) => (
     { left: x - halfWidth, top: y - halfHeight, right: x + halfWidth, bottom: y + halfHeight });
 
-// Draws a text in a dark box around (0, 0)
+// Draws a text at (0, 0) that can be read over anything in the world: light, with a dark outline
+export function drawOutlinedText(canvasCtx, text) {
+    canvasCtx.lineJoin = 'round';
+    canvasCtx.lineWidth = Constants.WORLD_TEXT_OUTLINE_PX * 2;
+    canvasCtx.strokeStyle = Constants.WORLD_TEXT_OUTLINE_COLOR;
+    canvasCtx.strokeText(text, 0, 0);
+    canvasCtx.fillStyle = Constants.WORLD_TEXT_COLOR;
+    canvasCtx.fillText(text, 0, 0);
+}
+
+// The same with its middle at (0, 0), for an item or a passage
 export function drawLabel(canvasCtx, text) {
     canvasCtx.font = Constants.ITEM_PROMPT_FONT;
     canvasCtx.textAlign = 'center';
     canvasCtx.textBaseline = 'middle';
-    const width = canvasCtx.measureText(text).width + 12;
-    canvasCtx.fillStyle = Constants.HUD_BG_COLOR;
-    canvasCtx.fillRect(-width / 2, -10, width, 20);
-    canvasCtx.fillStyle = Constants.HUD_TEXT_COLOR;
-    canvasCtx.fillText(text, 0, 0);
+    drawOutlinedText(canvasCtx, text);
 }
 
 export class GameObject {

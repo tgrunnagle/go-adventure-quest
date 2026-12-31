@@ -4,7 +4,7 @@ import { playerColor } from '../PlayerColor.js';
 import { levelShare } from '../Progression.js';
 import { ART_SCALE, FRAMES, ROLL_FRAMES, sprites } from '../Sprites.js';
 import { bowPose, weaponAngle, weaponOf, WINDUP } from '../Weapons.js';
-import { drawAtScale, GameObjectWithPosition } from './GameObject.js';
+import { drawAtScale, drawOutlinedText, GameObjectWithPosition } from './GameObject.js';
 
 // The parts of an attack in the state `sw`, SwingWindup, SwingStrike and SwingRecovery on the server.
 // Only a charge has a strike
@@ -305,16 +305,10 @@ export class HeroGameObject extends ActorGameObject {
 
     drawOverhead(canvasCtx, x, top, gamePxPerOverlayPx) {
         super.drawOverhead(canvasCtx, x, top, gamePxPerOverlayPx);
-        canvasCtx.fillStyle = Constants.HERO_NAME_COLOR;
         canvasCtx.font = '16px VT323, Arial';
         canvasCtx.textAlign = 'center';
         canvasCtx.textBaseline = 'alphabetic';
-        canvasCtx.strokeStyle = Constants.HERO_NAME_OUTLINE_COLOR;
-        canvasCtx.lineWidth = 3;
-        drawAtScale(canvasCtx, x, top - 13, gamePxPerOverlayPx, () => {
-            canvasCtx.strokeText(this.serverState.name, 0, 0);
-            canvasCtx.fillText(this.serverState.name, 0, 0);
-        });
+        drawAtScale(canvasCtx, x, top - 13, gamePxPerOverlayPx, () => drawOutlinedText(canvasCtx, this.serverState.name));
     }
 
     // Its level and the way to the next, its health, stamina, kills and weapon, and that it is dead

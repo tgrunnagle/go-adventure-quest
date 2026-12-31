@@ -14,6 +14,7 @@ import { BlockGameObject } from '../public/game_objects/BlockGameObject.js';
 import { RENDERERS } from '../public/game_objects/registry.js';
 import roomTiles from '../scripts/room-tiles.js';
 import { boltState, heroState, shownAt } from './fake-browser.mjs';
+import { brightness, readSprites, rgbOf } from './png.mjs';
 
 // A 2D context that records each method call as [name, ...arguments], and each
 // compositing mode or opacity set as [property, value]. fillStyles has each fill
@@ -89,9 +90,22 @@ test('every room theme has a backdrop of 20 by 20 cells and a row of tiles', () 
     const sizes = sheetSizes();
     const themes = Object.keys(ROOM_THEMES);
     themes.forEach((theme) => {
-        assert.deepEqual(sizes[backdropSheet(theme)], { width: 280, height: 140 }, theme);
+        assert.deepEqual(sizes[backdropSheet(theme)], { width: 560, height: 280 }, theme);
     });
     assert.deepEqual(sizes.tiles, { width: TILE_SHEET_WIDTH, height: themes.length * TILE_ROW_HEIGHT });
+});
+
+// Everything in play is drawn on it, and has much that is brighter than 130
+test('no colour of the ground is brighter than 90, nor the plain one that shows until its picture has loaded', () => {
+    const tooBright = [];
+    const check = (color, what) => { if (brightness(color) > 90) tooBright.push(`${what}: ${color}`); };
+    for (const [theme, { backdropColor }] of Object.entries(ROOM_THEMES)) {
+        check(rgbOf(backdropColor), theme);
+        const { width, height, at } = readSprites(SHEETS[backdropSheet(theme)]);
+        for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (at(x, y)[3]) check(at(x, y), `${theme} at ${x}, ${y}`);
+    }
+    check(rgbOf(Constants.BACKDROP_COLOR), 'without a theme');
+    assert.deepEqual(tooBright, []);
 });
 
 test('AC2.3: the Crypt has a backdrop and tiles of its own', () => {

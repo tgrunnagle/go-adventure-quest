@@ -17,9 +17,9 @@ export class Constants {
     static DEFENCE_SPARK_TIME_SEC = 0.25;
     static DEFENCE_SPARK_SPEED_PX_SEC = 170; // the fastest; the slowest is half as fast
     static DEFENCE_SPARK_SPREAD_RAD = 1.1; // to each side of where the hero looks
-    static DEFENCE_BLOCK_COLOR = '#ffe9a8';
-    static DEFENCE_BREAK_COLOR = '#ff6a5c';
-    static DEFENCE_PARRY_COLOR = '#8ff4ff';
+    static DEFENCE_BLOCK_COLOR = '#ffe2a6';
+    static DEFENCE_BREAK_COLOR = '#f0725e';
+    static DEFENCE_PARRY_COLOR = '#b9dcff';
     static PARRY_FLASH_TIME_SEC = 0.35;
     static PARRY_FLASH_PX = 46; // the radius that it grows to
 
@@ -32,8 +32,8 @@ export class Constants {
     static PLAYER_COLOR_SATURATION_PCT = 65;
     static PLAYER_COLOR_LIGHTNESS_PCT = 50;
 
-    static BACKDROP_COLOR = '#e9eff5'; // until the room's theme is known
-    static OUTSIDE_COLOR = '#120f20'; // past the edges of the map
+    static BACKDROP_COLOR = '#3a403f'; // until the room's theme is known
+    static OUTSIDE_COLOR = '#0a0b0f'; // past the edges of the map
     static GROUND_CELLS = 20; // along each side of the backdrop of a theme, the ground, which repeats
     static BLOCK_CELL_PX = 20; // side of a block grid cell, BlockSizeUnitPixels on the server
 
@@ -42,11 +42,11 @@ export class Constants {
     static WALL_FADED_ALPHA = 0.35; // of one that covers something
     static WALL_FADE_SEC = 0.15; // from solid to that, and back
     static WALL_FADE_CELLS = 2; // how far beside a covering cell the walls get see-through with it
-    static WALL_SHADOW_COLOR = 'rgba(18, 15, 32, 0.28)';
+    static WALL_SHADOW_COLOR = 'rgba(6, 7, 11, 0.42)';
     static WALL_SHADOW_PX = 10; // how far to the east of a wall it reaches
-    static WALL_TOP_COLOR = '#958f82'; // the plain shape, until the tiles load and off the grid
-    static WALL_LEFT_COLOR = '#6f6a62';
-    static WALL_RIGHT_COLOR = '#524e4b';
+    static WALL_TOP_COLOR = '#5c6675'; // the plain shape, until the tiles load and off the grid
+    static WALL_LEFT_COLOR = '#4b5564';
+    static WALL_RIGHT_COLOR = '#313945';
 
     // Sending the current player's aim to the server
     static AIM_SEND_INTERVAL_MS = 50; // minimum time between sends
@@ -108,21 +108,19 @@ export class Constants {
     static ENEMY_SHIELD_DOWN_Y_PX = 4;
     static HEALTH_BAR_WIDTH_PX = 32;
     static HEALTH_BAR_HEIGHT_PX = 4;
-    static HEALTH_BAR_BG_COLOR = '#2b2233';
-    static HERO_NAME_COLOR = '#2b2233'; // over its head
-    static HERO_NAME_OUTLINE_COLOR = 'rgba(255, 255, 255, 0.7)'; // so that it can be read over a wall too
-    static HERO_HEALTH_COLOR = '#4fae4a';
-    static HERO_STAMINA_COLOR = '#e8c33c';
-    static HERO_XP_COLOR = '#8f7be0';
-    static ENEMY_HEALTH_COLOR = '#c8324a';
+    static HEALTH_BAR_BG_COLOR = '#0c0e13';
+    static HERO_HEALTH_COLOR = '#7fae62';
+    static HERO_STAMINA_COLOR = '#e0b04a';
+    static HERO_XP_COLOR = '#a9bcd8';
+    static ENEMY_HEALTH_COLOR = '#c4413f';
     // Of an enemy without sprites, its burst, and its name
-    static SKELETON_COLOR = '#e6e0cf';
-    static ARCHER_COLOR = '#7fc4a8';
-    static BRUTE_COLOR = '#d98a6c';
-    static MARAUDER_COLOR = '#c65b4a';
-    static HUNTER_COLOR = '#9a82d8';
-    static SHIELDBEARER_COLOR = '#7f9fdc';
-    static BOLT_COLOR = '#c8324a'; // until its sprite loads
+    static SKELETON_COLOR = '#e8e0cb';
+    static ARCHER_COLOR = '#a3ab98';
+    static BRUTE_COLOR = '#c98f7a';
+    static MARAUDER_COLOR = '#dd6a55';
+    static HUNTER_COLOR = '#a99bca';
+    static SHIELDBEARER_COLOR = '#95a8c8';
+    static BOLT_COLOR = '#efe7d4'; // until its sprite loads
 
     // What the player of a hero sees of it, at the bottom left of the canvas
     static HUD_FONT = '20px VT323, Arial';
@@ -132,42 +130,47 @@ export class Constants {
     static HUD_BAR_HEIGHT_PX = 12;
     static HUD_BAR_GAP_PX = 4; // between the bars of health and stamina
     static HUD_STAMINA_FLASH_MS = 300; // of the stamina bar when a press finds none
-    static HUD_STAMINA_FLASH_COLOR = '#ff6a5c';
+    static HUD_STAMINA_FLASH_COLOR = '#e8705c';
     static HUD_XP_BAR_HEIGHT_PX = 6; // of the way to the next level, below the line with the level
     static HUD_LINE_HEIGHT_PX = 20;
     static HUD_DEAD_FONT = '48px VT323, Arial';
     static HUD_DEAD_TEXT = 'You died';
 
+    // The texts in the world: names over heroes, and those at items and passages (see drawOutlinedText() in GameObject.js)
+    static WORLD_TEXT_COLOR = '#f0e8d6';
+    static WORLD_TEXT_OUTLINE_COLOR = '#0c0e13';
+    static WORLD_TEXT_OUTLINE_PX = 2; // on each side of the letters
+
     // Items of the quest (see ItemGameObject.js and Inventory.js)
     static PICKUP_PX = 40; // PickupPx in backend/pkg/quest/constants.go
-    static ITEM_COLOR = '#e0b040'; // until its sprite loads
-    static ITEM_SHADOW_COLOR = 'rgba(18, 15, 32, 0.3)';
+    static ITEM_COLOR = '#d9b878'; // until its sprite loads
+    static ITEM_SHADOW_COLOR = 'rgba(6, 7, 11, 0.45)';
     static ITEM_SHADOW_PX = 16;
     static ITEM_HEIGHT_PX = 8; // from the ground up to the middle of its picture
     static ITEM_PROMPT_FONT = '18px VT323, Arial';
     static ITEM_PROMPT_OFFSET_PX = 30; // from the item down to the middle of the text
 
     static PASSAGE_RADIUS_PX = 24; // how near a hero gets to go through, PassageTouchPx on the server
-    static PASSAGE_POST_COLOR = '#6f6a80';
-    static PASSAGE_POST_TOP_COLOR = '#a7a2b8';
+    static PASSAGE_POST_COLOR = '#6d7685';
+    static PASSAGE_POST_TOP_COLOR = '#b4c0d0';
     // A gate and its lever
     static GATE_HEIGHT_PX = 44; // of its bars, lower than the walls
-    static GATE_BAR_COLOR = '#4a4652';
-    static GATE_FRAME_COLOR = '#2f2b38';
-    static GATE_SHADE_COLOR = 'rgba(47, 43, 56, 0.45)'; // on the ground under it
-    static LEVER_CLOSED_COLOR = '#c8324a';
-    static LEVER_OPEN_COLOR = '#4fae4a';
+    static GATE_BAR_COLOR = '#858b97';
+    static GATE_FRAME_COLOR = '#5a616e';
+    static GATE_SHADE_COLOR = 'rgba(6, 7, 11, 0.45)'; // on the ground under it
+    static LEVER_CLOSED_COLOR = '#dd5a4c';
+    static LEVER_OPEN_COLOR = '#8fc470';
     // How long after a press for the next weapon another press goes on from it, rather than from the weapon
     // that the server says. Longer than any attack, roll or stagger of a hero, for whose end the server waits
     static WEAPON_WANTED_MS = 1000;
 
     // The zone map (see ZoneMap.js), in pixels of the page. The game shows through its colours
     static ZONE_MAP_PART = 0.75; // of the width and the height of the game's canvas, at most
-    static ZONE_MAP_GROUND_COLOR = 'rgba(18, 15, 32, 0.5)';
-    static ZONE_MAP_WALL_COLOR = 'rgba(200, 190, 215, 0.75)';
+    static ZONE_MAP_GROUND_COLOR = 'rgba(10, 11, 15, 0.6)';
+    static ZONE_MAP_WALL_COLOR = 'rgba(176, 188, 205, 0.75)';
     static ZONE_MAP_MARK_RADIUS_PX = 5;
-    static ZONE_MAP_OWN_COLOR = '#ffd23e';
-    static ZONE_MAP_OUTLINE_COLOR = '#120f20';
+    static ZONE_MAP_OWN_COLOR = '#ffd36b';
+    static ZONE_MAP_OUTLINE_COLOR = '#0a0b0f';
     static ZONE_MAP_OUTLINE_PX = 1.5; // around a mark and a name
     static ZONE_MAP_DEAD_ALPHA = 0.4;
     static ZONE_MAP_FONT = '18px VT323, Arial';
@@ -178,6 +181,6 @@ export class Constants {
     static RETICLE_TICK_PX = 4; // how far each tick reaches in and out of the ring
     static RETICLE_LINE_WIDTH = 2;
     static RETICLE_OUTLINE_PX = 1.5; // outline on each side of the line
-    static RETICLE_COLOR = '#d6203a';
-    static RETICLE_OUTLINE_COLOR = '#ffffff';
+    static RETICLE_COLOR = '#ffe2b0';
+    static RETICLE_OUTLINE_COLOR = '#0c0e13';
 }
