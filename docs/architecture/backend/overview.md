@@ -115,6 +115,7 @@ backend/
     │   ├── item.go                   # Items on the ground and held, the actions with them
     │   ├── progression.go, progression.json # The levels of heroes, and how experience gives them
     │   ├── attributes.go             # The attributes of heroes, and the points that they spend on them
+    │   ├── skills.go                 # The skill trees, and the ranks that heroes learn
     │   ├── passage.go                # Passages to other zones, and what a hero takes along
     │   ├── saved.go                  # What of the rules is saved with a world, and loaded again
     │   └── rules.go                  # The rules of a room: the tick, blows, death, reset, views

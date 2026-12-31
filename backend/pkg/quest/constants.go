@@ -37,6 +37,8 @@ const (
 	StateXP    = "xp"
 	// StateAttributes are the attribute points that a hero has spent (see attributesText)
 	StateAttributes = "attrs"
+	// StateSkills are the ranks of the skills that a hero has learned (see skillsText)
+	StateSkills = "skills"
 	// StateAct is what an actor does besides attacks: "", ActRoll, ActRecover, ActGuard or ActStagger. An enemy
 	// never rolls
 	StateAct = "act"
@@ -112,6 +114,7 @@ const (
 	EventDodgeInput     game_objects.EventType = "dodge_input"
 	EventGuardInput     game_objects.EventType = "guard_input"
 	EventAttributeInput game_objects.EventType = "attribute_input"
+	EventSkillInput     game_objects.EventType = "skill_input"
 
 	// EventActorHit is a blow that hit: objectID, attackerID, damage, x and y
 	EventActorHit game_objects.EventType = "actor_hit"
@@ -155,6 +158,13 @@ const (
 	actionRaise           = "raise"
 	actionLower           = "lower"
 	actionResetAttributes = "resetAttributes"
+)
+
+// The types of the actions that spend a skill point, take one back, and take all back.
+const (
+	actionLearn       = "learn"
+	actionUnlearn     = "unlearn"
+	actionResetSkills = "resetSkills"
 )
 
 const (

@@ -9,7 +9,7 @@ const ORDER = [...WEAPONS.keys()];
 const orderOf = ({ kind }) => ORDER.includes(kind) ? ORDER.indexOf(kind) : ORDER.length;
 
 // The weapons that a hero can fight with: the sword, whose id is '', and what it holds, always in the same
-// order, as { id, name, damage, attackSet, isEquipped }. damage is that of this hero, with its attributes, or null for a
+// order, as { id, name, damage, attackSet, isEquipped }. damage is that of this hero, with its attributes and its skills, or null for a
 // weapon that the client does not know. hero is its state on the server
 export function weaponsOf(gameObjects, hero) {
     const held = itemsOf(gameObjects).map(({ serverState }) => serverState).filter(({ own }) => own === hero.id)

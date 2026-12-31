@@ -95,8 +95,9 @@ type Actor struct {
 	// xp is the experience of a hero in all, from which its level follows (see progression.go)
 	xp int
 	// spent are the attribute points of a hero that it has spent, by the places of the attributes in the file, and
-	// hasMovedPoints is whether it has moved any since the last tick (see attributes.go)
-	spent          []int
+	// ranks its skill points by those of the skills. hasMovedPoints is whether it has moved any since the last tick (see
+	// attributes.go and skills.go)
+	spent, ranks   []int
 	hasMovedPoints bool
 	// fromX and fromY are where the actor was before it moved in this tick
 	fromX, fromY float64
@@ -141,15 +142,20 @@ type numbers struct {
 	maxHealth, maxStamina int
 	// damage is that of its blows
 	damage int
+	// staminaPerDamage is what a blow that it blocks costs for each point of its damage
+	staminaPerDamage float64
 }
 
 // numbers returns the numbers of the actor as they are now. Whatever makes a hero better than its kind and its weapon
 // belongs here, and the rules read these numbers nowhere else.
 func (a *Actor) numbers() numbers {
-	n := numbers{maxHealth: a.kind.MaxHealth, maxStamina: a.kind.Stamina.Max, damage: a.kind.Attack.Damage}
+	n := numbers{
+		maxHealth: a.kind.MaxHealth, maxStamina: a.kind.Stamina.Max, damage: a.kind.Attack.Damage,
+		staminaPerDamage: a.kind.Guard.StaminaPerDamage,
+	}
 	if a.brain == nil {
 		n.damage = a.weapon().Primary.Damage
-		levels.improve(&n, a.spent, a.weapon().AttackSet)
+		levels.improve(&n, a.spent, a.ranks, a.weapon().AttackSet)
 	}
 	return n
 }
@@ -253,7 +259,7 @@ func (a *Actor) publish() bool {
 	if a.brain == nil {
 		next[StateKills] = a.stats.kills
 		next[StateLevel], next[StateXP] = levels.level(a.xp), a.xp
-		next[StateAttributes] = a.attributesText()
+		next[StateAttributes], next[StateSkills] = a.attributesText(), a.skillsText()
 		next[StateCheckpoint] = checkpoint
 		next[StateWeapon] = a.weapon().ID
 		next[StateEquipped] = ""
@@ -288,7 +294,7 @@ func (a *Actor) GetBoundingShape() geo.Shape {
 
 // GetEventTypes returns the inputs, which heroes and enemies take alike.
 func (a *Actor) GetEventTypes() []game_objects.EventType {
-	return []game_objects.EventType{EventMoveInput, EventTurnInput, EventAttackInput, EventInputReleased, EventItemInput, EventDodgeInput, EventGuardInput, EventAttributeInput}
+	return []game_objects.EventType{EventMoveInput, EventTurnInput, EventAttackInput, EventInputReleased, EventItemInput, EventDodgeInput, EventGuardInput, EventAttributeInput, EventSkillInput}
 }
 
 // Handle notes an input of the hero's player, or of whoever controls the enemy, or does it at once. It shows in the
@@ -319,6 +325,12 @@ func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObjec
 		// The dead can move points too
 		if a.brain == nil {
 			a.moveAttributes(event)
+		}
+		return unchanged
+	}
+	if event.EventType == EventSkillInput {
+		if a.brain == nil {
+			a.moveSkills(event)
 		}
 		return unchanged
 	}
