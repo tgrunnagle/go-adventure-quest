@@ -95,8 +95,10 @@ func newTestRoom(t testing.TB, options engine.Options, rows ...string) *testRoom
 }
 
 func roomOn(t testing.TB, options engine.Options, gameMap game_maps.Map) *testRoom {
-	room := &testRoom{t: t, options: options, clock: simclock.NewManualClock(), gameMap: gameMap, random: rand.New(rand.NewSource(1)), saved: make(map[engine.Owner]json.RawMessage),
-		left: make(map[engine.Owner]*engine.Left), leftAt: make(map[engine.Owner]time.Time)} //nolint:gosec // G404: the test needs repeatable draws
+	room := &testRoom{t: t, options: options, clock: simclock.NewManualClock(), gameMap: gameMap,
+		random: rand.New(rand.NewSource(1)), //nolint:gosec // G404: the test needs repeatable draws
+		saved: make(map[engine.Owner]json.RawMessage),
+		left: make(map[engine.Owner]*engine.Left), leftAt: make(map[engine.Owner]time.Time)}
 	room.rules = Quest{}.NewRuleset(room).(*rules)
 	return room
 }
