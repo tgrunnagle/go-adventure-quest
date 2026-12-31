@@ -64,7 +64,7 @@ func newWorld(game engine.Game, name string, mapType game_maps.MapType, scripted
 	return &world{
 		game: game, name: name, mapType: mapType, scriptedEnemies: scriptedEnemies, now: now,
 		members: make(map[string]*member), gone: make(chan struct{}), over: make(chan struct{}),
-		state: engine.WorldState{Zones: make(map[game_maps.MapType]json.RawMessage), Heroes: make(map[string]json.RawMessage)},
+		state: engine.WorldState{Zones: make(map[game_maps.MapType]json.RawMessage), Heroes: make(map[engine.Owner]json.RawMessage)},
 	}
 }
 
@@ -192,7 +192,7 @@ func (w *world) admit(playerID string, player *ConnectedPlayer) (m, before *memb
 		return nil, nil, errPlayerExists
 	}
 	now := w.now()
-	before = w.memberOfNameLocked(player.Name)
+	before = w.memberBeforeLocked(player)
 	if before != nil && (before.player.connected || !before.player.wasConnected && now.Sub(before.player.lostConnectionAt) < NAME_CONNECT_TIMEOUT) {
 		return nil, nil, &nameTakenError{name: before.player.Name}
 	}
@@ -210,18 +210,39 @@ func (w *world) admit(playerID string, player *ConnectedPlayer) (m, before *memb
 	m = &member{player: player, settled: make(chan struct{})}
 	w.members[playerID] = m
 	w.arrivals++
+	w.claimHeroLocked(player)
 	return m, before, nil
 }
 
-// memberOfNameLocked returns the member whose username is that of name, or nil if there is none, as always in a
-// training room, where names mean nothing. The caller must hold lock.
-func (w *world) memberOfNameLocked(name string) *member {
+// claimHeroLocked gives the account of a player the hero of its username, if the account has none and that one is from
+// a time without login, and so of no account. From then on it is the account's. It happens in the hold of the lock that
+// lets the player in, so of several accounts with one name one gets the hero. The caller must hold lock.
+func (w *world) claimHeroLocked(player *ConnectedPlayer) {
+	owner, before := player.owner(), engine.Owner{Username: username(player.Name)}
+	hero, exists := w.state.Heroes[before]
+	if player.account == "" || w.state.Heroes[owner] != nil || !exists {
+		return
+	}
+	for _, m := range w.members {
+		if m.player.owner() == before {
+			return // Somebody plays it
+		}
+	}
+	delete(w.state.Heroes, before)
+	w.state.Heroes[owner] = hero
+	w.saveLocked()
+}
+
+// memberBeforeLocked returns the member that has the hero of a player that joins: the one of its account or, without
+// login, of its username. It is nil if there is none, as always in a training room, where neither means anything. The
+// caller must hold lock.
+func (w *world) memberBeforeLocked(joining *ConnectedPlayer) *member {
 	if w.first().IsTrainingMode() {
 		return nil
 	}
-	wanted := username(name)
+	wanted := joining.owner()
 	for _, m := range w.members {
-		if username(m.player.Name) == wanted {
+		if m.player.owner() == wanted {
 			return m
 		}
 	}
@@ -234,7 +255,7 @@ func (w *world) chooseZone(player *ConnectedPlayer) *GameRoom {
 	w.lock.Lock()
 	defer w.lock.Unlock()
 	if game, canSave := w.game.(engine.SavedGame); canSave {
-		if zone := w.zoneOn(game.HeroZone(w.state.Heroes[username(player.Name)])); zone != nil {
+		if zone := w.zoneOn(game.HeroZone(w.state.Heroes[player.owner()])); zone != nil {
 			return zone
 		}
 	}
@@ -255,10 +276,10 @@ func (w *world) connect(player *ConnectedPlayer) bool {
 }
 
 // savedHero returns what is saved for a player, or nil if that is nothing.
-func (w *world) savedHero(name string) json.RawMessage {
+func (w *world) savedHero(player *ConnectedPlayer) json.RawMessage {
 	w.lock.Lock()
 	defer w.lock.Unlock()
-	return w.state.Heroes[username(name)]
+	return w.state.Heroes[player.owner()]
 }
 
 // forgetHeroes drops what is saved for each player.

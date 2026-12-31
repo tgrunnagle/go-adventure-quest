@@ -475,8 +475,8 @@ func TestItems_RandomRun_NoneMadeOrLost(t *testing.T) {
 		away := func() []string {
 			var found []string
 			for _, id := range ids {
-				if heroes[id] == nil && room.saved[id] != nil {
-					for _, item := range room.rules.readSaved(room.saved[id]).Items {
+				if heroes[id] == nil && room.saved[engine.Owner{Username: id}] != nil {
+					for _, item := range room.rules.readSaved(room.saved[engine.Owner{Username: id}]).Items {
 						found = append(found, item.ID)
 					}
 				}

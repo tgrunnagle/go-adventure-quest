@@ -1,7 +1,7 @@
 # Worlds
 
-> **Covers**: What of a game is saved, when it is written, how a world goes to sleep and wakes, the
-> database, and what happens without it.
+> **Covers**: What of a game is saved, whose hero it is, which worlds need login, when a world is written, how it
+> goes to sleep and wakes, the database, and what happens without it.
 >
 > **Code**: [`backend/pkg/engine/server/worlds.go`](../../../backend/pkg/engine/server/worlds.go),
 > [`backend/pkg/engine/server/world.go`](../../../backend/pkg/engine/server/world.go),
@@ -33,11 +33,12 @@ Each world is one JSON document (`worldDocument`), written whole each time:
 | `name`, `password` | Those of the world. The code is the key of the row |
 | `map`, `scriptedEnemies` | The map of the first zone, and what the create said of the enemies |
 | `zones` | For each zone, by its map, what the rules saved of it. The engine does not read it |
-| `heroes` | For each username that has anything, what the rules saved of it. The engine does not read it either |
+| `heroes` | For each [account or username](#whose-hero-it-is) that has anything, what the rules saved of it. The engine does not read it either |
 
-In the quest both have a version of their own, `savedVersion`, also 2 ([saved.go](../../../backend/pkg/quest/saved.go)):
+In the quest both have a version of their own, `savedVersion`, which is 3 ([saved.go](../../../backend/pkg/quest/saved.go)):
 - a zone (`savedZone`) has every item on its ground, with its ID, its kind and its place;
-- a hero (`savedHero`) has its items, the equipped one, and its checkpoint with the zone of it.
+- a hero (`savedHero`) has its items, the equipped one, and its checkpoint with the zone of it. That of an account also has the
+  `username` that its player had last.
 
 So an item is in one place of the document. Who picks one up changes the zone and the hero, and both are saved in one document.
 
@@ -48,10 +49,30 @@ master is. In a world that wakes, all enemies are at home, and a hero starts at 
 (see [Waking](#waking)). So a change of the format needs a new version, and the code has to go on reading the older ones.
 
 - **Format 1**, from before there were zones, has one `state` for the whole world. `SavedGame.SplitWorld()` makes a zone and heroes
-  of it, as only the rules can read it. The world is saved in format 2 with its next change. A server from before refuses it then, with 409.
+  of it, as only the rules can read it. The state of the quest has a version of its own there: in 1 a hero is its username, and in 2 it can
+  be an account's. The server reads both. The world is saved in format 2 with its next change. A server from before refuses it then, with 409.
 - **A zone that a document does not have**, such as the Moor in one of format 1, opens as its map has it.
 - **A zone that the world no longer has**, because no passage leads there any more, is a reason to refuse the document, as its
   items would be lost.
+
+## Whose hero it is
+
+With [login](login.md) a hero belongs to an account, which is its subject at the provider. Without login it belongs to
+a [username](rooms.md#usernames). The document says which with a key
+(`engine.Owner`): `account:<subject>` or `username:<username>`. Who joins gets:
+
+1. The hero of its account, whatever the account is called now. The hero then has the new name.
+2. Otherwise a hero that has its username and no account yet, from a time without login. From then on it is the
+   account's, and no other account gets it: `claimHeroLocked()` in [world.go](../../../backend/pkg/engine/server/world.go)
+   gives it to the account in the hold of the lock that lets the player in.
+3. Otherwise a new hero, also if another account's hero has the same name.
+
+**Worlds that need login:** a server without login does not open a world in which a hero has an account
+(`WorldState.HasAccounts()`): 409, and the world stays as it is. Anybody could type the name there. There is no way
+back for such a world. One without such a hero opens with and without login.
+
+**Without the accounts,** such as after the loss of Keycloak's volume, nobody can play the heroes that belong to them,
+as new accounts have other subjects. So [back up both volumes](../../agents/deployment.md#docker-compose) together.
 
 ## Saving
 
@@ -84,7 +105,7 @@ of a world, asleep or awake, and a world keeps its code for good. The password o
 ## Leaving
 
 Who exits, or has had [no connection for 60 s](rooms.md#without-a-connection), leaves its world, and its hero
-keeps its items and its checkpoint for the next join with its name. A server that starts knows no players of the
+keeps its items and its checkpoint for the next join of [its player](#whose-hero-it-is). A server that starts knows no players of the
 one before: it refuses their `RejoinGame` with "Room not found", and takes their join. The page does that [by
 itself](../frontend/react-app.md#the-way-back).
 
@@ -109,7 +130,8 @@ A join looks for a room with the code first, and then for a world (`wakeWorld()`
    items of the document, and not those of the map file, unless the document does not have the zone.
 
 Others that join meanwhile wait for the same rooms, so a world is never awake twice. A world that the server cannot open, such as one
-whose map is gone, gets 409 with the reason, and stays as it is: a server that knows the map again opens it.
+whose map is gone, or with heroes of accounts on a server without login, gets 409 with the reason, and stays
+as it is: a server that knows the map again, or has a login, opens it.
 
 ## The database
 
@@ -122,7 +144,8 @@ whose map is gone, gets 409 with the reason, and stays as it is: a server that k
 | `worlds` | `code` (key), `revision`, `document`. Without a document the world is deleted. The row goes at the next start of a server |
 
 `Open()` waits up to 30 s for the database. In one transaction it brings the tables up to date with `migrations`,
-which only grow at their end, and takes the database over. It refuses tables of a newer version, and the server then does not start.
+which only grow at their end, and takes the database over. The tables are of version 2. They are the same as in version 1,
+whose servers cannot read a world with accounts. It refuses tables of a newer version, and the server then does not start.
 No error and no line of the log has the URL or a part of it.
 
 `docker-compose.yaml` runs Postgres next to the game server ([local deployment](../../agents/deployment.md)).

@@ -63,8 +63,8 @@ type testRoom struct {
 	objects []game_objects.GameObject
 	rules   *rules
 	deaths  []string
-	// saved is what the rules have saved of each hero that has something, by username
-	saved map[string]json.RawMessage
+	// saved is what the rules have saved of each hero that has something, by whose it is
+	saved map[engine.Owner]json.RawMessage
 	// passages are those that lead anywhere, and first is the first map of the world if it is not this one
 	passages []game_maps.Passage
 	first    game_maps.MapType
@@ -92,7 +92,7 @@ func newTestRoom(t testing.TB, options engine.Options, rows ...string) *testRoom
 }
 
 func roomOn(t testing.TB, options engine.Options, gameMap game_maps.Map) *testRoom {
-	room := &testRoom{t: t, options: options, clock: simclock.NewManualClock(), gameMap: gameMap, random: rand.New(rand.NewSource(1)), saved: make(map[string]json.RawMessage)} //nolint:gosec // G404: the test needs repeatable draws
+	room := &testRoom{t: t, options: options, clock: simclock.NewManualClock(), gameMap: gameMap, random: rand.New(rand.NewSource(1)), saved: make(map[engine.Owner]json.RawMessage)} //nolint:gosec // G404: the test needs repeatable draws
 	room.rules = Quest{}.NewRuleset(room).(*rules)
 	return room
 }
@@ -147,9 +147,9 @@ func (r *testRoom) join(id string) *Actor {
 	return r.enter(engine.Join{PlayerID: id, Name: id, Username: id})
 }
 
-// enter adds the hero of a join, with what is saved for its username, as the engine does.
+// enter adds the hero of a join, with what is saved for its player, as the engine does.
 func (r *testRoom) enter(join engine.Join) *Actor {
-	join.Saved = r.saved[join.Username]
+	join.Saved = r.saved[engine.NewOwner(join.Account, join.Username)]
 	hero := r.rules.NewPlayer(join).(*Actor)
 	r.AddObject(hero)
 	return hero
@@ -162,11 +162,11 @@ func (r *testRoom) save() engine.Changes {
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	for name, hero := range changes.Heroes {
+	for owner, hero := range changes.Heroes {
 		if hero == nil {
-			delete(r.saved, name)
+			delete(r.saved, owner)
 		} else {
-			r.saved[name] = hero
+			r.saved[owner] = hero
 		}
 	}
 	return changes

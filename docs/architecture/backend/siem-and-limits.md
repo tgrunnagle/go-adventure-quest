@@ -41,7 +41,7 @@ safe. Renaming or removing one is not.
 | `adventure_quest.room.removed` | `room.id`, `room.mode`, `reason` (`inactive`, `empty`, `unattended`, `closed`) | The cleanup removes a room, with everyone in it (its world goes to sleep, with one event for each zone), or a client closes its stepped room (`closed`) |
 | `adventure_quest.player.joined` | `room.id`, `room.mode`, `player.id`, `role` (`player`, `spectator`) | A create or a join succeeds. Bots are players. `spectator` is that of a [spectator](rooms.md#spectators) of a training room. A rejoin sends nothing |
 | `adventure_quest.player.moved` | `room.id`, `to_room.id`, `room.mode`, `player.id` | A player has gone from one [zone](zones.md) to another: from the room `room.id` to `to_room.id`. No `player.left` and no `player.joined` go with it. A room sends at most 120 within any minute (`maxRoomEvents`), as of deaths, and further ones are not reported |
-| `adventure_quest.player.left` | `room.id`, `room.mode`, `player.id` | A player exits, somebody who joins with its [name](rooms.md#usernames) takes its place, its connection moves to another player, or a [bot player](bot-api.md#bot-players) has no connection left. The loss of a person's connection sends nothing, but 60 s without one [is a leave](rooms.md#without-a-connection) |
+| `adventure_quest.player.left` | `room.id`, `room.mode`, `player.id` | A player exits, somebody who joins with its [name or account](rooms.md#usernames) takes its place, its connection moves to another player, or a [bot player](bot-api.md#bot-players) has no connection left. The loss of a person's connection sends nothing, but 60 s without one [is a leave](rooms.md#without-a-connection) |
 | `adventure_quest.player.died` | `room.id`, `room.mode`, `player.id`, `cause` (`opponent`, `other`), `killer.id` | A death outside training rooms, whose deaths at 20x speed would drown the rest. `opponent` is one that gives another player a kill, and only it has `killer.id`. A room sends at most 120 within any minute, also across resets, and further deaths only count in the stats |
 | `adventure_quest.access.denied` | `operation`, `reason`, `room.id` if the room exists | Access is denied, and the client is not over its `access` [limit](#client-limits) |
 | `adventure_quest.client.limited` | `limit` (`create`, `join`, `access`, `open_rooms`) | A client goes over a [client limit](#client-limits), and then at most once a minute for that client and limit while it stays over |
@@ -76,8 +76,8 @@ one join, and come from the room and player that were found. `room.map` is the n
 server's maps.
 
 **Order:** The `room.created` of all zones and then the `player.joined` of the creator come before any other event of the
-world. A create that fails sends nothing. Neither does a join to a full room, or under a
-[username](rooms.md#usernames) that is playing: it is refused, but not denied access.
+world. A create that fails sends nothing. Neither does a join to a full room, or with a
+[name or account](rooms.md#usernames) that is playing: it is refused, but not denied access.
 
 **Export:** events are sent as OTLP protobuf once a second, or as soon as 512 wait. At most 2048
 wait, besides the batch being sent, and beyond that the oldest are dropped, so neither a slow nor a

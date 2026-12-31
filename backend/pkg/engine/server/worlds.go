@@ -33,10 +33,10 @@ type worldDocument struct {
 	Password        string `json:"password"`
 	Map             string `json:"map"`
 	ScriptedEnemies bool   `json:"scriptedEnemies"`
-	// Zones has the state of each zone by its map, and Heroes what each player has by its username. Only the
+	// Zones has the state of each zone by its map, and Heroes what each player has, by whose it is. Only the
 	// rules read them
 	Zones  map[game_maps.MapType]json.RawMessage `json:"zones"`
-	Heroes map[string]json.RawMessage            `json:"heroes"`
+	Heroes map[engine.Owner]json.RawMessage      `json:"heroes"`
 	// State is that of the whole world in a document of format 1, which this server still reads
 	State json.RawMessage `json:"state,omitempty"`
 }
@@ -316,6 +316,10 @@ func (s *Server) buildWorld(ctx context.Context, code, password string, client n
 	if err != nil {
 		return nil, &cannotOpenError{err.Error()}
 	}
+	if s.login == nil && state.HasAccounts() {
+		// Anybody could join under the name of an account
+		return nil, &cannotOpenError{"its heroes belong to accounts, and this server has no login"}
+	}
 	mapType := game_maps.MapType(saved.Map)
 	zones, err := s.game.Maps().Zones(mapType)
 	if err != nil {
@@ -453,11 +457,11 @@ func (w *world) noteChanges(zone game_maps.MapType, changes engine.Changes) {
 	if changes.Zone != nil {
 		w.state.Zones[zone] = changes.Zone
 	}
-	for name, hero := range changes.Heroes {
+	for owner, hero := range changes.Heroes {
 		if hero == nil {
-			delete(w.state.Heroes, name)
+			delete(w.state.Heroes, owner)
 		} else {
-			w.state.Heroes[name] = hero
+			w.state.Heroes[owner] = hero
 		}
 	}
 	w.saveLocked()

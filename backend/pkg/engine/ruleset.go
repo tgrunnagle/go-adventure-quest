@@ -38,7 +38,8 @@ type Ruleset interface {
 	NewPlayer(join Join) game_objects.GameObject
 	// PlayerLeft is called when the object of a player has been taken out of the room, as the player left
 	// it. In a room that is no training room, what the player had goes with it: the room has saved that (see
-	// SavedRuleset), for whoever next gets an object under its username.
+	// SavedRuleset), for the next object of its account or, without
+	// login, of its username.
 	PlayerLeft(playerID string)
 
 	// Controls reports whether actions can control an object: a player, or an actor of the game
@@ -88,9 +89,12 @@ type Join struct {
 	PlayerID string
 	Name     string
 	// Username is the name in the form that is the same for all names that stand for one player of the
-	// game. Outside of training rooms, no two objects of players have the same at one time
+	// game. Outside of training rooms and without login, no two objects of players have the same at one time
 	Username string
-	// Saved is what the rules last saved for the username, in a room of this world or an earlier one, or nil
+	// Account is the subject of the account that joins, or "" without login. Outside of training rooms, an
+	// account has one object at a time. The rules must not show it to anybody, nor put it into an error
+	Account string
+	// Saved is what the rules last saved for the account or username, in a room of this world or an earlier one, or nil
 	// for nothing. It is nil in a training room too
 	Saved json.RawMessage
 	// Arrival is set for a player that comes from another zone of the world

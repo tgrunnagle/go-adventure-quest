@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 
+	"go-ws-server/pkg/engine"
 	"go-ws-server/pkg/engine/constants"
 	"go-ws-server/pkg/engine/game_maps"
 	"go-ws-server/pkg/engine/game_objects"
@@ -153,6 +154,11 @@ func (r *rules) heldItem(hero *Actor, id string) *Item {
 		}
 	}
 	return nil
+}
+
+// owner says whose hero one is.
+func (a *Actor) owner() engine.Owner {
+	return engine.NewOwner(a.account, a.username)
 }
 
 // putAway takes the items of a hero whose player is away out of the room, so nobody sees or gets them. The room

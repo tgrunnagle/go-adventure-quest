@@ -151,7 +151,7 @@ the Moor right behind it: walk onto the light to go there, and take the one in t
 - You keep your weapons, health and kills on the way, and enemies do not follow you. The Moor is the larger zone, and the only one with marauders and hunters
 - You begin with a sword. Longswords, which hit harder, and bows, which shoot, lie in both zones: pick them up, and equip one at a time. Drop a weapon to give it to another player
 - Touch a fire, and you come back there 3 seconds after you die, also from the other zone, with all your weapons
-- Your name is your hero: leave a game and join it again under the same name, and you have your weapons and your fire back. Nobody can join under the name of somebody who is playing
+- Your hero stays yours: leave a game and join it again with the same account, and you have your weapons and your fire back. Without login your name is your hero, and nobody can join under the name of somebody who is playing
 
 | Action | Keyboard and mouse | Xbox controller |
 |---|---|---|

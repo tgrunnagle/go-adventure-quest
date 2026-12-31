@@ -70,8 +70,8 @@ follows its player to another zone. Nobody who holds a `WriteMutex` puts anythin
 the server tells a world who has a connection, while holding it. So a holder of `LockObject`, `simLock` or `world.lock`
 never waits for `serverLock`.
 
-**Joins and rejoins of one name** can race, and one hold of `world.lock` decides each, for all zones. `admit` finds the
-player of the [name](rooms.md#usernames), checks that it has no connection and puts the new player in its place among the members
+**Joins and rejoins of one name or account** can race, and one hold of `world.lock` decides each, for all zones. `admit` finds the
+player of the [name or account](rooms.md#usernames), checks that it has no connection and puts the new player in its place among the members
 in one hold. The object of the old one goes after that, in the room where it is. `claimConnection` finds the player of a rejoin,
 checks its token and marks it as connected in one hold. So a rejoin either comes first, and the joins are
 refused, or finds its player gone. `registerPlayer` calls it with `serverLock` held, and records the connection

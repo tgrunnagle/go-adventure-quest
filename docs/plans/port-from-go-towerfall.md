@@ -206,9 +206,9 @@ the dodge need nothing of it.
 
 | Milestone | Mechanics | Engine work it needs |
 | --- | --- | --- |
-| A. Login | Done: sign-in for invited friends only ([login](../architecture/backend/login.md)). Open: heroes that belong to accounts | OpenID Connect (see below) |
+| A. Login | Done: sign-in for invited friends only ([login](../architecture/backend/login.md)), and heroes that [belong to accounts](../architecture/backend/worlds.md#whose-hero-it-is) | OpenID Connect (see below) |
 | B. Combat | Stamina, dodge with i-frames, parry, poise, light and heavy attacks, two weapons, one boss. Done: stamina and the dodge roll with i-frames, the guard and the parry ([defence](../architecture/backend/defence.md)), and more than two weapons. The client [predicts](../architecture/frontend/prediction.md) the movement of its own hero. Open: poise, light and heavy attacks, a boss | Playtests at 100 to 150 ms round trip |
-| C. Persistence | Done: [worlds](../architecture/backend/worlds.md) that sleep when everybody has left and are opened again with their code, with the items, weapons and checkpoints of their heroes, and the lobby lists the worlds of a browser. Characters of accounts come with the login of milestone A. There are no corpse runs: a dead hero keeps its items | `store` package on Postgres, a versioned document for each world |
+| C. Persistence | Done: [worlds](../architecture/backend/worlds.md) that sleep when everybody has left and are opened again with their code, with the items, weapons and checkpoints of their heroes, and the lobby lists the worlds of a browser. Heroes belong to accounts since the login of milestone A. There are no corpse runs: a dead hero keeps its items | `store` package on Postgres, a versioned document for each world |
 | D. Loot | Item definitions and instances, inventory, weapons and armor, drop tables. Done: weapons as items of the map, each with an attack set, and picking them up, equipping and dropping them ([items](../architecture/backend/items.md)). Open: armor, instances with stats of their own, drop tables, a limit for the inventory | Item, enemy and recipe data in files, not code (done for enemies and weapons). Equipping needs no replies |
 | E. Progression | Experience, levels, skill trees | Stat modifiers computed from gear and skills in one place |
 | F. Crafting and NPCs | Recipes from loot, stations, NPC vendors, gold | Interaction prompts, React windows over the canvas |
@@ -217,8 +217,8 @@ the dodge need nothing of it.
 | I. Fair enemies | Easy, medium and hard enemies, each in a target clear rate | A trained party, self-play with two unequal sides, a champion gate and balance evaluation by clear rate |
 
 Persistence was built before login: a world is protected by its code and an 8-character password, and
-its heroes belong to usernames. Login came next, because the playtests are with friends, and the server
-must not be open to everyone by then. Heroes will belong to accounts.
+its heroes belonged to usernames. Login came next, because the playtests are with friends, and the server
+must not be open to everyone by then. With it heroes belong to accounts.
 
 ### Login
 
@@ -233,6 +233,8 @@ must not be open to everyone by then. Heroes will belong to accounts.
   the URL.
 - An account is identified by its subject, not by its email or name. The issuer is not part of it, since it has the
   port, which compose may change: a server trusts one provider.
+- A hero of a world belongs to an account, by that subject. A hero from before login goes to the first account with its
+  name, and a world with heroes of accounts does not open without login.
 - The Bot Service needs no login: it controls enemies with a token of the game server for one room.
 - Turning login off, for training and tests, takes an explicit setting. A missing issuer stops the
   server instead of leaving it open.

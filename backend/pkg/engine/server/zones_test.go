@@ -1307,7 +1307,7 @@ func TestZones_AtOnce(t *testing.T) {
 			in := string(saved.Zones[room.Map().GetType()])
 			if owner := item[quest.StateOwner]; owner != "" {
 				player, _ := room.GetPlayer(owner.(string))
-				in = string(saved.Heroes[username(player.Name)])
+				in = string(saved.Heroes[player.owner()])
 			}
 			if strings.Count(in, `"`+id+`"`) == 0 || strings.Count(string(document), `"id":"`+id+`"`) != 1 {
 				t.Errorf("%s of the %s is not saved once where it is: %s", id, room.Map().GetType(), document)

@@ -11,9 +11,10 @@ import (
 	"go-ws-server/pkg/engine/game_maps"
 )
 
-// savedVersion is the version of the format of savedZone and savedHero. A change that older code would read
-// wrongly needs a new one, and SplitWorld or the readers have to go on reading the older ones.
-const savedVersion = 2
+// savedVersion is the version of the format of savedZone and savedHero. Versions 1 and 2 are of a world that was one
+// room, whose state savedState2 is. A change that older code would read
+// wrongly needs a new one, and SplitWorld and the readers have to go on reading the older ones.
+const savedVersion = 3
 
 // savedZone is what outlasts the room of a zone: the items on its ground.
 type savedZone struct {
@@ -32,6 +33,8 @@ type savedItem struct {
 // savedHero is what outlasts a hero: its checkpoint and what it holds.
 type savedHero struct {
 	Version int `json:"version"`
+	// Username is the one that the player of an account had last. A hero without an account has its username as its key
+	Username string `json:"username,omitempty"`
 	// Zone is the map of the checkpoint. Both are empty before it has one
 	Zone       string     `json:"zone,omitempty"`
 	Checkpoint string     `json:"checkpoint,omitempty"`
@@ -45,8 +48,33 @@ type heldItem struct {
 	Kind string `json:"kind"`
 }
 
-// savedState1 is what format 1 has of a world, which was one room: its items, and the checkpoints and weapons
-// of its heroes.
+// savedState2 is what format 2 has of a world, which was one room: its items, and the checkpoints and weapons of its
+// heroes, also of those that only hold an item.
+type savedState2 struct {
+	Items  []savedItem2 `json:"items"`
+	Heroes []savedHero2 `json:"heroes"`
+}
+
+type savedItem2 struct {
+	savedItem
+	// Holder is whose hero holds it, or nil on the ground. A username can be empty
+	Holder *savedOwner2 `json:"holder"`
+}
+
+type savedOwner2 struct {
+	Account  string `json:"account"`
+	Username string `json:"username"`
+}
+
+type savedHero2 struct {
+	// Account is empty for a hero that no account has got yet. Username is the one that the player had last
+	savedOwner2
+	Checkpoint string `json:"checkpoint"`
+	Equipped   string `json:"equipped"`
+}
+
+// savedState1 is what format 1 has, from before heroes belonged to accounts. Heroes has only those with a checkpoint
+// or an equipped item.
 type savedState1 struct {
 	Items []struct {
 		savedItem
@@ -64,8 +92,29 @@ var (
 	_ engine.SavedGame    = Quest{}
 )
 
+// upgrade returns the state in format 2. No account has got its heroes yet.
+func (first *savedState1) upgrade() *savedState2 {
+	state := &savedState2{}
+	for username, hero := range first.Heroes {
+		state.Heroes = append(state.Heroes, savedHero2{savedOwner2{Username: username}, hero.Checkpoint, hero.Equipped})
+	}
+	hasHero := make(map[string]bool)
+	for _, old := range first.Items {
+		item := savedItem2{savedItem: old.savedItem}
+		if old.Holder != nil {
+			item.Holder = &savedOwner2{Username: *old.Holder}
+			if _, exists := first.Heroes[*old.Holder]; !exists && !hasHero[*old.Holder] {
+				hasHero[*old.Holder] = true
+				state.Heroes = append(state.Heroes, savedHero2{savedOwner2: *item.Holder})
+			}
+		}
+		state.Items = append(state.Items, item)
+	}
+	return state
+}
+
 // Save returns the items of the zone and what each hero has, each if it has changed since the last Save. A leave
-// and a join change nothing: what a hero has stays that of its username.
+// changes nothing, and a join only the name of a hero that is an account's.
 func (r *rules) Save() (engine.Changes, error) {
 	var changes engine.Changes
 	if r.zoneChanged {
@@ -84,9 +133,9 @@ func (r *rules) Save() (engine.Changes, error) {
 			return engine.Changes{}, err
 		}
 		if changes.Heroes == nil {
-			changes.Heroes = make(map[string]json.RawMessage)
+			changes.Heroes = make(map[engine.Owner]json.RawMessage)
 		}
-		changes.Heroes[hero.username] = state
+		changes.Heroes[hero.owner()] = state
 	}
 	r.zoneChanged = false
 	for _, a := range r.actors {
@@ -106,9 +155,17 @@ func (r *rules) SaveZone() (json.RawMessage, error) {
 	return json.Marshal(zone)
 }
 
+// savedName returns the username that is saved with what a hero has, which is empty for one without an account.
+func savedName(hero *Actor) string {
+	if hero.account == "" {
+		return ""
+	}
+	return hero.username
+}
+
 // saveHero returns what a hero has, or nil if that is nothing.
 func (r *rules) saveHero(hero *Actor) (json.RawMessage, error) {
-	saved := savedHero{Version: savedVersion}
+	saved := savedHero{Version: savedVersion, Username: savedName(hero)}
 	if hero.checkpoint != nil {
 		saved.Zone, saved.Checkpoint = string(hero.checkpoint.zone), hero.checkpoint.GetID()
 	}
@@ -156,7 +213,7 @@ func (r *rules) addSavedItem(saved savedItem) *Item {
 	return item
 }
 
-// readSaved reads what the room has saved for the username of a new hero, which is nil if that is nothing.
+// readSaved reads what the room has saved for the player of a new hero, which is nil if that is nothing.
 func (r *rules) readSaved(document json.RawMessage) *savedHero {
 	if document == nil {
 		return &savedHero{}
@@ -181,7 +238,7 @@ func (r *rules) savedCheckpoint(saved *savedHero) *Checkpoint {
 	return newCheckpoint(game_maps.MapType(saved.Zone), saved.Checkpoint, 0, 0)
 }
 
-// giveBack gives a new hero the items that were saved for its username.
+// giveBack gives a new hero the items that were saved for its player.
 func (r *rules) giveBack(hero *Actor, saved *savedHero) {
 	for _, held := range saved.Items {
 		item := r.addSavedItem(savedItem{ID: held.ID, Kind: held.Kind, X: hero.x, Y: hero.y})
@@ -211,17 +268,25 @@ func checkKind(kind string) error {
 
 var errUnreadable = errors.New("its items cannot be read")
 
-// decodeSaved reads a saved state into state, if it is of the version that this server writes.
-func decodeSaved(document json.RawMessage, version int, state any) error {
-	// The version comes first: another one may not even have the same fields
+// versionOf reads the version of a saved state. It comes first: another one may not even have the same fields.
+func versionOf(document json.RawMessage) (int, error) {
 	var format struct {
 		Version int `json:"version"`
 	}
 	if err := json.Unmarshal(document, &format); err != nil {
-		return errUnreadable
+		return 0, errUnreadable
 	}
-	if format.Version != version {
-		return fmt.Errorf("its items are saved in the unknown format %d", format.Version)
+	return format.Version, nil
+}
+
+// decodeSaved reads a saved state into state, if it is of a version.
+func decodeSaved(document json.RawMessage, version int, state any) error {
+	found, err := versionOf(document)
+	if err != nil {
+		return err
+	}
+	if found != version {
+		return fmt.Errorf("its items are saved in the unknown format %d", found)
 	}
 	if err := json.Unmarshal(document, state); err != nil {
 		return errUnreadable
@@ -260,39 +325,67 @@ func readHero(document json.RawMessage) (*savedHero, error) {
 	return &hero, nil
 }
 
-// SplitWorld returns a state of format 1, in which the world was one room on mapType, as format 2 has it.
+// readState2 reads the state of a world of format 1 or 2, in which the world was one room.
+func readState2(document json.RawMessage) (*savedState2, error) {
+	version, err := versionOf(document)
+	if err != nil {
+		return nil, err
+	}
+	if version == 1 {
+		var first savedState1
+		if err := decodeSaved(document, 1, &first); err != nil {
+			return nil, err
+		}
+		return first.upgrade(), nil
+	}
+	var state savedState2
+	if err := decodeSaved(document, 2, &state); err != nil {
+		return nil, err
+	}
+	return &state, nil
+}
+
+// SplitWorld returns a state of format 1 or 2, in which the world was one room on mapType, as format 3 has it. No error
+// says whose a hero is, as clients get its text.
 func (Quest) SplitWorld(mapType game_maps.MapType, document json.RawMessage) (*engine.WorldState, error) {
-	var state savedState1
-	if err := decodeSaved(document, 1, &state); err != nil {
+	state, err := readState2(document)
+	if err != nil {
 		return nil, err
 	}
 	zone := savedZone{Version: savedVersion, Items: []savedItem{}}
-	heroes := make(map[string]savedHero)
-	for username, saved := range state.Heroes {
-		hero := savedHero{Version: savedVersion, Equipped: saved.Equipped}
+	heroes := make(map[engine.Owner]*savedHero)
+	for _, saved := range state.Heroes {
+		owner := engine.NewOwner(saved.Account, saved.Username)
+		if heroes[owner] != nil {
+			return nil, errors.New("it has a hero twice")
+		}
+		hero := &savedHero{Version: savedVersion, Equipped: saved.Equipped}
+		if saved.Account != "" {
+			hero.Username = saved.Username
+		}
 		if saved.Checkpoint != "" {
 			hero.Zone, hero.Checkpoint = string(mapType), saved.Checkpoint
 		}
-		heroes[username] = hero
+		heroes[owner] = hero
 	}
 	for _, item := range state.Items {
 		if item.Holder == nil {
 			zone.Items = append(zone.Items, item.savedItem)
 			continue
 		}
-		hero := heroes[*item.Holder]
-		hero.Version = savedVersion
+		hero := heroes[engine.NewOwner(item.Holder.Account, item.Holder.Username)]
+		if hero == nil {
+			return nil, fmt.Errorf("the hero that holds its item %s is missing", item.ID)
+		}
 		hero.Items = append(hero.Items, heldItem{ID: item.ID, Kind: item.Kind})
-		heroes[*item.Holder] = hero
 	}
 
-	split := &engine.WorldState{Zones: make(map[game_maps.MapType]json.RawMessage), Heroes: make(map[string]json.RawMessage)}
-	var err error
+	split := &engine.WorldState{Zones: make(map[game_maps.MapType]json.RawMessage), Heroes: make(map[engine.Owner]json.RawMessage)}
 	if split.Zones[mapType], err = json.Marshal(zone); err != nil {
 		return nil, err
 	}
-	for username, hero := range heroes {
-		if split.Heroes[username], err = json.Marshal(hero); err != nil {
+	for owner, hero := range heroes {
+		if split.Heroes[owner], err = json.Marshal(hero); err != nil {
 			return nil, err
 		}
 	}

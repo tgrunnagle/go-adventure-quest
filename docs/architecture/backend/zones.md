@@ -29,14 +29,14 @@ without a database, and also the only room of a training game.
 |---|---|
 | Code, password, name, `scriptedEnemies`, the map it began with | A room with an ID, a tick loop and a sim clock |
 | Its members, at most 16 in all zones together | The members that are in it, and the ones that see each other |
-| For each [username](rooms.md#usernames) its items, its weapon, and its checkpoint with the zone of it | The items on its ground, its enemies and its bolts |
+| For each [hero](worlds.md#whose-hero-it-is) its items, its weapon, and its checkpoint with the zone of it | The items on its ground, its enemies and its bolts |
 | The newest saved state of every zone and hero, and the revision | A [game master](game-master.md#game-master) of its own |
 
 - All zones open together when a world is made or wakes, and close together when nobody is in any of them. So a
   world that cannot be opened is refused at the join, and never at a passage.
 - A world counts as one room for the [limits](http-api.md#http-api) of 50 rooms and of 10 open ones of a client. The
   room manager finds each zone by its ID, and by the code the first one.
-- The [rules for names](rooms.md#usernames) hold for all zones together: a name that has a connection is taken in every
+- The [rules for names and accounts](rooms.md#usernames) hold for all zones together: one that has a connection is taken in every
   zone, and one without can be taken over from any. Then every zone gets a full update, since
   the one before may have been in another zone than the one who joins.
 - A rename by the game master of any zone renames the world, and every zone gets a full update.

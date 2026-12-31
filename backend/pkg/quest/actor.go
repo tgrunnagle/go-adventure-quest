@@ -18,8 +18,9 @@ import (
 type Actor struct {
 	*game_objects.BaseGameObject
 	kind Kind
-	// username is that of the player of a hero (see engine.Join), and empty for an enemy
-	username string
+	// username and account are those of the player of a hero (see engine.Join), and empty for an enemy. No client
+	// gets the account
+	username, account string
 	// brain is the script of an enemy and what it knows, and is nil for a hero
 	brain *brain
 

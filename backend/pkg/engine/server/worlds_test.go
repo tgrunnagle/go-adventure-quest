@@ -796,7 +796,7 @@ func TestStore_DatabaseGone(t *testing.T) {
 		t.Fatal("not everything was saved after the outage")
 	}
 	for _, code := range []string{created.RoomCode, leftCreated.RoomCode} {
-		if document := wt.document(code); !strings.Contains(document, `"heroes":{"ANN":{"version":2,"items":[{"id":"item-4-4"`) {
+		if document := wt.document(code); !strings.Contains(document, `"heroes":{"username:ANN":{"version":3,"items":[{"id":"item-4-4"`) {
 			t.Errorf("the database has %s, want the longsword held by ann", document)
 		}
 	}
@@ -842,7 +842,7 @@ func TestWorld_Shutdown_SavesEverything(t *testing.T) {
 		t.Fatal("not everything was saved")
 	}
 	for _, c := range created {
-		if document := wt.document(c.RoomCode); !strings.Contains(document, `"heroes":{"ANN":{"version":2,"items":[{"id":"item-4-4"`) {
+		if document := wt.document(c.RoomCode); !strings.Contains(document, `"heroes":{"username:ANN":{"version":3,"items":[{"id":"item-4-4"`) {
 			t.Errorf("after the shutdown the database has %s, want the longsword held by ann", document)
 		}
 		room := mustRoom(t, wt.server, c.RoomID)

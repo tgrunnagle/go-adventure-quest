@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"go-ws-server/pkg/engine/game_maps"
 )
@@ -12,8 +13,60 @@ import (
 type WorldState struct {
 	// Zones has the state of each zone, by its map
 	Zones map[game_maps.MapType]json.RawMessage
-	// Heroes has what each player has that has anything, by its username (see Join)
-	Heroes map[string]json.RawMessage
+	// Heroes has what each player has that has anything, by whose it is
+	Heroes map[Owner]json.RawMessage
+}
+
+// HasAccounts reports whether something belongs to an account. A server without login does not open such a world,
+// as it cannot tell whose player somebody is.
+func (s *WorldState) HasAccounts() bool {
+	for owner := range s.Heroes {
+		if owner.Account != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// Owner says whose something is that outlasts a player: an account's or, if it has none, a username's (see Join).
+// Only one of the two is set, and both are empty for the username that is empty.
+type Owner struct {
+	Account, Username string
+}
+
+// NewOwner returns the owner of what a player with an account, or "" without login, and a username has.
+func NewOwner(account, username string) Owner {
+	if account != "" {
+		return Owner{Account: account}
+	}
+	return Owner{Username: username}
+}
+
+// What the text of an Owner begins with
+const (
+	accountPrefix  = "account:"
+	usernamePrefix = "username:"
+)
+
+// MarshalText makes an Owner the key of a JSON object.
+func (o Owner) MarshalText() ([]byte, error) {
+	if o.Account != "" {
+		return []byte(accountPrefix + o.Account), nil
+	}
+	return []byte(usernamePrefix + o.Username), nil
+}
+
+// UnmarshalText reads what MarshalText returned.
+func (o *Owner) UnmarshalText(text []byte) error {
+	if account, isAccount := strings.CutPrefix(string(text), accountPrefix); isAccount && account != "" {
+		*o = Owner{Account: account}
+		return nil
+	}
+	if username, isUsername := strings.CutPrefix(string(text), usernamePrefix); isUsername {
+		*o = Owner{Username: username}
+		return nil
+	}
+	return errors.New("neither an account nor a username") // Without the text, as nobody may see an account
 }
 
 // SavedGame is a Game whose worlds can outlast their rooms. Its rulesets are SavedRulesets.
@@ -49,9 +102,9 @@ type SavedRuleset interface {
 type Changes struct {
 	// Zone is the state of the zone, or nil if that has not changed
 	Zone json.RawMessage
-	// Heroes has the states of the players that have changed, by username. One that has nothing any more
+	// Heroes has the states of the players that have changed, by whose they are. One that has nothing any more
 	// has a nil state
-	Heroes map[string]json.RawMessage
+	Heroes map[Owner]json.RawMessage
 }
 
 // IsEmpty reports whether nothing has changed.

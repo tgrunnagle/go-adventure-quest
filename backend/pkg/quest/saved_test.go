@@ -3,6 +3,7 @@ package quest
 import (
 	"encoding/json"
 	"math/rand"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -17,9 +18,9 @@ func savedBy(t *testing.T, room *testRoom) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	heroes := make(map[string]json.RawMessage)
-	for name, hero := range room.saved {
-		heroes[name] = hero
+	heroes := make(map[engine.Owner]json.RawMessage)
+	for owner, hero := range room.saved {
+		heroes[owner] = hero
 	}
 	for _, a := range room.rules.actors {
 		if a.brain == nil {
@@ -27,8 +28,8 @@ func savedBy(t *testing.T, room *testRoom) string {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if delete(heroes, a.username); hero != nil {
-				heroes[a.username] = hero
+			if delete(heroes, a.owner()); hero != nil {
+				heroes[a.owner()] = hero
 			}
 		}
 	}
@@ -50,8 +51,8 @@ func loadedRoom(t *testing.T, gameMap game_maps.Map, document string) *testRoom 
 	if err := room.rules.Load(state.Zones[gameMap.GetType()]); err != nil {
 		t.Fatal(err)
 	}
-	for name, hero := range state.Heroes {
-		room.saved[name] = hero
+	for owner, hero := range state.Heroes {
+		room.saved[owner] = hero
 	}
 	return room
 }
@@ -65,7 +66,7 @@ func TestSave_RandomRun_ChangedIsRightAndLoadGivesTheSame(t *testing.T) {
 	rows = with(rows, 12, 7, 'C')
 	room := newTestRoom(t, engine.Options{}, rows...)
 	script := rand.New(rand.NewSource(1)) //nolint:gosec // G404: the test needs repeatable draws
-	names := []string{"ann", "ben", "", "nul\x00"}
+	names := []string{"ann", "ben", "", "nul\x00", "account 1", "account 2"}
 	itemIDs := []string{room.rules.items[0].GetID(), room.rules.items[1].GetID()}
 	anyItem := func() *Item {
 		if len(room.rules.items) == 0 {
@@ -74,6 +75,14 @@ func TestSave_RandomRun_ChangedIsRightAndLoadGivesTheSame(t *testing.T) {
 		return room.rules.items[script.Intn(len(room.rules.items))]
 	}
 	heroes := make(map[string]*Actor)
+	// Who has an account joins under a name that may be another one each time, and that others have too
+	join := func(name string) *Actor {
+		if !strings.HasPrefix(name, "account") {
+			return room.join(name)
+		}
+		username := []string{"cleo", "dan"}[script.Intn(2)]
+		return room.enter(engine.Join{PlayerID: name, Name: username, Username: username, Account: name})
+	}
 	last := savedBy(t, room)
 	changed, same, loads := 0, 0, 0
 	for i := range ticks {
@@ -82,7 +91,7 @@ func TestSave_RandomRun_ChangedIsRightAndLoadGivesTheSame(t *testing.T) {
 		switch script.Intn(9) {
 		case 0:
 			if hero == nil {
-				heroes[name] = room.join(name)
+				heroes[name] = join(name)
 			} else if script.Intn(4) == 0 {
 				room.leave(name)
 				delete(heroes, name)
@@ -155,26 +164,26 @@ func TestCheckWorld_Refused(t *testing.T) {
 	const bow = `{"id": "item-1-1", "kind": "bow", "x": 30, "y": 30}`
 	for name, tt := range map[string]struct{ zone, hero, want string }{
 		"no JSON":            {`{`, "", "cannot be read"},
-		"other version":      {`{"version": 3, "items": "new"}`, "", "unknown format 3"},
-		"wrong type":         {`{"version": 2, "items": 3}`, "", "cannot be read"},
-		"unknown kind":       {`{"version": 2, "items": [{"id": "item-1-1", "kind": "wand", "x": 1, "y": 1}]}`, "", `"wand"`},
-		"no place":           {`{"version": 2, "items": [{"id": "item-1-1", "kind": "bow", "x": 1e300, "y": 1}]}`, "", "no place"},
-		"one item twice":     {`{"version": 2, "items": [` + bow + `, ` + bow + `]}`, "", "twice"},
-		"hero of version 3":  {"", `{"version": 3}`, "unknown format 3"},
-		"hero, unknown kind": {"", `{"version": 2, "items": [{"id": "item-1-1", "kind": "wand"}]}`, `"wand"`},
-		"held and lying":     {`{"version": 2, "items": [` + bow + `]}`, `{"version": 2, "items": [{"id": "item-1-1", "kind": "bow"}]}`, "twice"},
-		"unknown checkpoint": {"", `{"version": 2, "zone": "vale", "checkpoint": "checkpoint-1-1"}`, "checkpoint-1-1"},
-		"unknown zone":       {"", `{"version": 2, "zone": "sea", "checkpoint": "checkpoint-1-1"}`, `"sea"`},
-		"item not held":      {`{"version": 2, "items": [` + bow + `]}`, `{"version": 2, "equipped": "item-1-1"}`, "item-1-1"},
+		"other version":      {`{"version": 2, "items": "new"}`, "", "unknown format 2"},
+		"wrong type":         {`{"version": 3, "items": 3}`, "", "cannot be read"},
+		"unknown kind":       {`{"version": 3, "items": [{"id": "item-1-1", "kind": "wand", "x": 1, "y": 1}]}`, "", `"wand"`},
+		"no place":           {`{"version": 3, "items": [{"id": "item-1-1", "kind": "bow", "x": 1e300, "y": 1}]}`, "", "no place"},
+		"one item twice":     {`{"version": 3, "items": [` + bow + `, ` + bow + `]}`, "", "twice"},
+		"hero of version 2":  {"", `{"version": 2}`, "unknown format 2"},
+		"hero, unknown kind": {"", `{"version": 3, "items": [{"id": "item-1-1", "kind": "wand"}]}`, `"wand"`},
+		"held and lying":     {`{"version": 3, "items": [` + bow + `]}`, `{"version": 3, "items": [{"id": "item-1-1", "kind": "bow"}]}`, "twice"},
+		"unknown checkpoint": {"", `{"version": 3, "zone": "vale", "checkpoint": "checkpoint-1-1"}`, "checkpoint-1-1"},
+		"unknown zone":       {"", `{"version": 3, "zone": "sea", "checkpoint": "checkpoint-1-1"}`, `"sea"`},
+		"item not held":      {`{"version": 3, "items": [` + bow + `]}`, `{"version": 3, "equipped": "item-1-1"}`, "item-1-1"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			state := &engine.WorldState{Zones: make(map[game_maps.MapType]json.RawMessage), Heroes: make(map[string]json.RawMessage)}
+			state := &engine.WorldState{Zones: make(map[game_maps.MapType]json.RawMessage), Heroes: make(map[engine.Owner]json.RawMessage)}
 			if tt.zone != "" {
 				state.Zones[MapVale] = json.RawMessage(tt.zone)
 			}
 			if tt.hero != "" {
-				state.Heroes["ANN"] = json.RawMessage(tt.hero)
+				state.Heroes[engine.Owner{Username: "ANN"}] = json.RawMessage(tt.hero)
 			}
 			if err := (Quest{}).CheckWorld(Quest{}.Maps(), state); err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("CheckWorld = %v, want an error with %q", err, tt.want)
@@ -193,15 +202,15 @@ func TestSplitWorld(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := string(split.Zones[MapVale]), `{"version":2,"items":[{"id":"item-2-2","kind":"bow","x":50,"y":60}]}`; got != want || len(split.Zones) != 1 {
+	if got, want := string(split.Zones[MapVale]), `{"version":3,"items":[{"id":"item-2-2","kind":"bow","x":50,"y":60}]}`; got != want || len(split.Zones) != 1 {
 		t.Errorf("the zone is %s, want %s", got, want)
 	}
 	for name, want := range map[string]string{
-		"ANN": `{"version":2,"zone":"vale","checkpoint":"checkpoint-8-8","items":[{"id":"item-1-1","kind":"bow"}],"equipped":"item-1-1"}`,
-		"BEN": `{"version":2,"zone":"vale","checkpoint":"checkpoint-8-8"}`,
-		"":    `{"version":2,"items":[{"id":"item-3-3","kind":"longsword"}]}`,
+		"ANN": `{"version":3,"zone":"vale","checkpoint":"checkpoint-8-8","items":[{"id":"item-1-1","kind":"bow"}],"equipped":"item-1-1"}`,
+		"BEN": `{"version":3,"zone":"vale","checkpoint":"checkpoint-8-8"}`,
+		"":    `{"version":3,"items":[{"id":"item-3-3","kind":"longsword"}]}`,
 	} {
-		if got := string(split.Heroes[name]); got != want {
+		if got := string(split.Heroes[engine.Owner{Username: name}]); got != want {
 			t.Errorf("%q has %s, want %s", name, got, want)
 		}
 	}
@@ -210,5 +219,60 @@ func TestSplitWorld(t *testing.T) {
 	}
 	if _, err := (Quest{}).SplitWorld(MapVale, json.RawMessage(`{"version": 4}`)); err == nil || !strings.Contains(err.Error(), "unknown format 4") {
 		t.Errorf("a state of format 4 gives the error %v", err)
+	}
+}
+
+// A state of format 2, whose heroes may have accounts, is split with all that it had. Read as the state
+// of a zone, it is refused.
+func TestSplitWorld_Accounts(t *testing.T) {
+	t.Parallel()
+	const document = `{"version": 2,
+		"items": [{"id": "item-1-1", "kind": "bow", "x": 30, "y": 40, "holder": {"account": "a"}}, {"id": "item-2-2", "kind": "bow", "x": 50, "y": 60},
+			{"id": "item-3-3", "kind": "longsword", "x": 70, "y": 80, "holder": {"username": "ANN"}}, {"id": "item-4-4", "kind": "bow", "x": 70, "y": 80, "holder": {}}],
+		"heroes": [{"account": "a", "username": "ANN", "checkpoint": "checkpoint-8-8", "equipped": "item-1-1"}, {"username": "ANN"}, {}]}`
+	split, err := Quest{}.SplitWorld(MapVale, json.RawMessage(document))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := json.Marshal(split)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = `{"Zones":{"vale":{"version":3,"items":[{"id":"item-2-2","kind":"bow","x":50,"y":60}]}},"Heroes":{` +
+		`"account:a":{"version":3,"username":"ANN","zone":"vale","checkpoint":"checkpoint-8-8","items":[{"id":"item-1-1","kind":"bow"}],"equipped":"item-1-1"},` +
+		`"username:":{"version":3,"items":[{"id":"item-4-4","kind":"bow"}]},` +
+		`"username:ANN":{"version":3,"items":[{"id":"item-3-3","kind":"longsword"}]}}}`
+	if string(got) != want {
+		t.Errorf("the split world is\n%s\nwant\n%s", got, want)
+	}
+	if err := (Quest{}).CheckWorld(Quest{}.Maps(), split); err != nil {
+		t.Errorf("the split world is refused: %v", err)
+	}
+	var again engine.WorldState
+	if err := json.Unmarshal(got, &again); err != nil || !reflect.DeepEqual(&again, split) {
+		t.Errorf("read again it is %v, %v", again, err)
+	}
+	if err := (Quest{}).CheckWorld(Quest{}.Maps(), &engine.WorldState{Zones: map[game_maps.MapType]json.RawMessage{MapVale: json.RawMessage(document)}}); err == nil {
+		t.Error("the state of a whole world is taken for that of a zone")
+	}
+}
+
+// A state of a world of one room that makes no sense is refused, and the error does not say whose hero it is.
+func TestSplitWorld_Refused(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct{ document, want string }{
+		"no JSON":           {`{`, "cannot be read"},
+		"wrong type":        {`{"version": 1, "items": 3}`, "cannot be read"},
+		"wrong type in 2":   {`{"version": 2, "heroes": {}}`, "cannot be read"},
+		"one account twice": {`{"version": 2, "heroes": [{"account": "subject", "username": "ann"}, {"account": "subject", "username": "ben"}]}`, "a hero twice"},
+		"no holder":         {`{"version": 2, "items": [{"id": "item-1-1", "kind": "bow", "x": 30, "y": 30, "holder": {"account": "subject"}}]}`, "item-1-1"},
+		"that of a zone":    {`{"version": 3, "items": []}`, "unknown format 3"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if _, err := (Quest{}).SplitWorld(MapVale, json.RawMessage(tt.document)); err == nil || !strings.Contains(err.Error(), tt.want) || strings.Contains(err.Error(), "subject") {
+				t.Errorf("SplitWorld = %v, want an error with %q and without the account", err, tt.want)
+			}
+		})
 	}
 }

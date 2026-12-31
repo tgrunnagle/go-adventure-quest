@@ -89,12 +89,12 @@ func newRules(room engine.Room) *rules {
 	return r
 }
 
-// NewPlayer returns the hero of a join, with what was saved for its username: at its checkpoint, or at the
+// NewPlayer returns the hero of a join, with what was saved for its player: at its checkpoint, or at the
 // start of the map before it has one here. One that comes from another zone has with it what it had there, and one
 // that came through a passage is beside that.
 func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 	hero := newActor(join.PlayerID, join.Name, Hero, r.room.Clock())
-	hero.username = join.Username
+	hero.username, hero.account = join.Username, join.Account
 	hero.dir, hero.aim = math.Pi/2, math.Pi/2
 	saved := r.readSaved(join.Saved)
 	hero.checkpoint = r.savedCheckpoint(saved)
@@ -109,6 +109,8 @@ func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 		}
 	}
 	r.giveBack(hero, saved)
+	// Such as one that the account has just got, or whose player has another name now
+	hero.hasChanged = join.Saved != nil && saved.Username != savedName(hero)
 	r.place(hero)
 	hero.publish()
 	r.actors = append(r.actors, hero)

@@ -103,7 +103,7 @@ client](../frontend/objects.md#individual-game-objects), but no rule.
   enemy returns to its home, a hero to its checkpoint, both with full health and full stamina.
 - **Checkpoints.** A hero that comes within 36 px of a checkpoint returns there from then on. Until it
   has touched one it returns to the start of the map, in a world of several [zones](zones.md) to that of the first. Several heroes at one place stand around it.
-- **Leaving.** A player that leaves keeps its checkpoint and its items for its username
+- **Leaving.** A player that leaves keeps its checkpoint and its items for its account or username
   ([items](items.md#death-leaving-and-reset)). Its statistics go.
 
 ## Attack mechanics

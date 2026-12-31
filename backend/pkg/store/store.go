@@ -58,6 +58,9 @@ var migrations = []string{
 		revision bigint NOT NULL,
 		document json
 	);`,
+	// Version 2 has the same tables. Its worlds may say whose account a hero is of, which a server of version 1
+	// cannot read, so it must not start.
+	`SELECT 1`,
 }
 
 // errNewerVersion is the refusal of a database that a newer server has used.

@@ -1,8 +1,11 @@
 import {
   addToCreate, clickCreateNewWorld, expect, expectInGame, expectPlayerMoves, expectPlayers, heldObjects, heroOf, submitJoinForm, test,
 } from '../game.js';
-import { BOW, noteEnemies, walkToPlace } from '../quest.js';
-import { choosePassword, endSessions, fillKeycloakForm, KEYCLOAK_URL, newAccount, signIn, signInButton, withTokenLife } from './keycloak.js';
+import { BOW, noteEnemies, walkToPlace, weaponOf } from '../quest.js';
+import {
+  addAccount, choosePassword, deleteAccount, endSessions, fillKeycloakForm, KEYCLOAK_URL, newAccount, signIn, signInButton,
+  withTokenLife,
+} from './keycloak.js';
 
 const LOST_AT_CLOSE = 4000;
 const ENDED = 'Your login has ended. Sign in again';
@@ -93,6 +96,71 @@ const expectBow = (page, name) => expect.poll(async () => {
   const [hero, bow] = [await heroOf(page, name), (await heldObjects(page, 'item')).find(({ kind }) => kind === 'bow')];
   return Boolean(hero) && bow?.own === hero.id;
 }).toBe(true);
+
+async function takeBowInHand(page, name) {
+  await pickUpBow(page, name);
+  await page.keyboard.press('q');
+  await expect.poll(() => weaponOf(page, name)).toBe('bow');
+}
+
+async function exitGame(page) {
+  await page.getByRole('button', { name: 'Exit Game' }).click();
+  await expect(page).toHaveURL('/');
+}
+
+// The hero of a player is a new one: with the sword, and without an item
+async function expectNewHero(page, name) {
+  const { id, wpn } = await heroOf(page, name);
+  expect(wpn).toBe('sword');
+  expect((await heldObjects(page, 'item')).filter(({ own }) => own === id)).toEqual([]);
+}
+
+test('A player that leaves and joins again has its bow, and the hero of a second account does not', async ({ newPlayerPage }) => {
+  const [ann, ben] = [await newAccount('ann'), await newAccount('ben')];
+  const [annPage, benPage] = [await newPlayerPage(), await newPlayerPage()];
+  await signIn(annPage, ann);
+  const world = await createWorld(annPage, ann);
+  await takeBowInHand(annPage, ann.name);
+  const { id } = await heroOf(annPage, ann.name);
+  await exitGame(annPage);
+
+  await signIn(benPage, ben);
+  await joinWorld(benPage, ben, world);
+  await expectPlayers(benPage, [ben.name]);
+  await expectNewHero(benPage, ben.name);
+  await joinWorld(annPage, ann, world);
+  for (const page of [annPage, benPage]) {
+    await expectPlayers(page, [ann.name, ben.name].sort());
+    await expectBow(page, ann.name);
+    expect(await heroOf(page, ann.name)).toMatchObject({ wpn: 'bow' });
+    expect((await heroOf(page, ann.name)).id).not.toBe(id);
+    await expectNewHero(page, ben.name);
+  }
+});
+
+test('A new account with the name of a deleted one gets a new hero, and not the items of the old one', async ({ newPlayerPage }) => {
+  const [ann, ben] = [await newAccount('ann'), await newAccount('ben')];
+  const [annPage, benPage, newPage] = [await newPlayerPage(), await newPlayerPage(), await newPlayerPage()];
+  await signIn(annPage, ann);
+  const world = await createWorld(annPage, ann);
+  await signIn(benPage, ben);
+  await joinWorld(benPage, ben, world);
+  await takeBowInHand(annPage, ann.name);
+  await expectBow(benPage, ann.name);
+  await exitGame(annPage);
+  await expectPlayers(benPage, [ben.name]);
+
+  await deleteAccount(ann);
+  const newAnn = await addAccount(ann.name);
+  expect(newAnn.id).not.toBe(ann.id);
+  await signIn(newPage, newAnn);
+  await joinWorld(newPage, newAnn, world);
+  for (const page of [newPage, benPage]) {
+    await expectPlayers(page, [ann.name, ben.name].sort());
+    await expectNewHero(page, ann.name);
+  }
+  await expectPlayerMoves(newPage, ann.name, benPage);
+});
 
 test('AC2.1: two players sign in at Keycloak and play in one world, each under the name of its account', async ({ newPlayerPage }) => {
   const [ann, ben] = [await newAccount('ann'), await newAccount('ben')];

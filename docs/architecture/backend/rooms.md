@@ -107,22 +107,29 @@ code again (`joinByCode()`): then the world wakes, or without one the code is of
 
 ## Usernames
 
-**Username**: the name that a player joins with. In one [world](zones.md), in all of its zones together, it stands for one hero. Names are the same if
+**Username**: the name that a player joins with, with [login](login.md) that of its account. Names are the same if
 they differ only in case or in spaces around them (`username()` in
-[username.go](../../../backend/pkg/engine/server/username.go)). Any name is accepted, without a proof.
-Training rooms, stepped ones included, have no such rule.
+[username.go](../../../backend/pkg/engine/server/username.go)).
 
-- **After a leave**, the world keeps what the [ruleset](ruleset.md) saved of the name. In the quest
-  that is its [items and checkpoint](items.md#death-leaving-and-reset). Who joins with the name gets it, in the zone of the checkpoint. With a
-  database it [lasts longer](worlds.md) than the rooms.
-- **While it has a connection**, a name cannot join again: 409, "\<name> is playing in
-  this game".
+One hero in one [world](zones.md), in all of its zones together, belongs to a player's identity, which is one of two
+things (`engine.Owner`, `ConnectedPlayer.owner()`):
+
+- **With login** it is the account, so two accounts of one name can both play.
+- **Without login** it is the username. Any name is accepted, without a proof.
+
+Training rooms, stepped ones included, have no such rule. In all others:
+
+- **After a leave**, the world keeps what the [ruleset](ruleset.md) saved of the identity. In the quest
+  that is its [items and checkpoint](items.md#death-leaving-and-reset). Who joins with the same identity gets it, in the zone of the
+  checkpoint. With a database it [lasts longer](worlds.md) than the rooms.
+- **While it has a connection**, an identity cannot join again: 409, "\<name> is playing in
+  this game", with the name of the player that is there.
 - **Without one**, its player is still in the room for [60 s](#without-a-connection), in training and stepped rooms until it
-  exits, and can rejoin with its token. Whoever joins with the name
+  exits, and can rejoin with its token. Whoever joins with the same identity
   first takes its place (`world.join()`), whichever zone it is in: the old player leaves, its token is worth nothing any more, and the new
-  one gets what the name had, and the role of [game master](game-master.md#game-master) if the old one had it in the same zone. A
-  full world does not refuse it, as nobody is added. The rooms of both get a full update.
-- **Joined but never connected**, a player keeps its name for 10 s (`NAME_CONNECT_TIMEOUT`). A page connects
+  one gets what the identity had, and the role of [game master](game-master.md#game-master) if the old one had it in the same
+  zone. A full world does not refuse it, as nobody is added. The rooms of both get a full update.
+- **Joined but never connected**, a player keeps its identity to itself for 10 s (`NAME_CONNECT_TIMEOUT`). A page connects
   right after its join, and of two joins at once the second must not take the player from the first.
 
 That a player has no connection and its replacement are one hold of the world's `lock`, and so are the check of a
@@ -135,7 +142,7 @@ Who closes the page sends no exit. It stays in the room, as its hero does, and c
 player that has had no connection for 60 s (`LOST_PLAYER_TIMEOUT`), or has never connected in the
 60 s after its join, leaves: `removeLostPlayers()` in
 [lost_players.go](../../../backend/pkg/engine/server/lost_players.go) does what an exit does, so its
-[username](#usernames) keeps what it had, and its place is free. The server looks once a second. The room gets a
+[identity](#usernames) keeps what it had, and its place is free. The server looks once a second. The room gets a
 full update.
 
 - That it still has no connection and its removal are one hold of the world's `lock`, as is a rejoin. So either the

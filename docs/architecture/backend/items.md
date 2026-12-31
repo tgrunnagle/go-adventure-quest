@@ -84,14 +84,15 @@ step](training-step.md) in its `actions`.
 ## Death, leaving and reset
 
 - A dead hero keeps its items and its weapon, and comes back with them. Death discards an action that waits.
-- When a player leaves, its items, the equipped one and its checkpoint go out of the room with it. The world has them saved
-  for its [username](rooms.md#usernames) (`savedHero`), so nobody sees or gets them meanwhile. Who next plays under the name gets everything back
-  (`giveBack()`) and stands at the checkpoint, in the zone where that is, with full health.
+- When a player leaves, its items, the equipped one and its checkpoint go out of the room with it (`putAway()`). The world
+  has them saved for its account or, without login, its [username](rooms.md#usernames) (`savedHero`), so nobody sees or
+  gets them meanwhile. That [player](worlds.md#whose-hero-it-is) gets everything back at its next join (`giveBack()`) and
+  stands at the checkpoint, in the zone where that is, with full health.
 - In a training room nothing is kept: the items of a player that leaves lie where its hero last was
   (`dropAll()`).
 - A player that only lost its connection stays in the room with everything for 60 s, and then
   [leaves](rooms.md#without-a-connection).
 - A reset puts every item of the map back to its cell, also those of players that are away, and gives every hero the
-  sword. Nothing is kept for a name after it. A [world](worlds.md) that is saved or has several zones cannot be reset.
+  sword. Nothing is kept for anybody after it. A [world](worlds.md) that is saved or has several zones cannot be reset.
 - With a database [all of this](worlds.md#what-is-saved) outlasts the rooms and the server: the place of
-  every item on the ground, and the items, the equipped one and the checkpoint of every username.
+  every item on the ground, and the items, the equipped one and the checkpoint of every hero.

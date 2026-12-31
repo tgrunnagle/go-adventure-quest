@@ -42,8 +42,8 @@ type ConnectedPlayer struct {
 	// connected is whether the player has an open connection to its room, and wasConnected whether it
 	// ever had one. They are guarded by the lock of the world
 	connected, wasConnected bool
-	// tookPlace is whether the player took the place of one with the same username when it joined. It is
-	// written before the player is in the room, and never changes
+	// tookPlace is whether the player took the place of an earlier one of its account or, without login, of its
+	// username when it joined. It is written before the player is in the room, and never changes
 	tookPlace bool
 	// lostConnectionAt is the wall-clock time, by the clock of the world, at which the player last
 	// lost its connection, or joined if it never had one. It is guarded by the lock of the world
@@ -187,6 +187,9 @@ type GameRoom struct {
 	// creator is the client that created the room, and the zero value while the client
 	// limits are off. It is an address, so it goes nowhere. It is set once during construction
 	creator netip.Prefix
+	// creatorAccount is the subject of the account that created the room, or "" without login. It is set once
+	// during construction
+	creatorAccount string
 
 	// closed is whether the room is about to be removed. Nothing changes a closed room, and nobody joins it. It
 	// is written with both simLock and LockObject held, and read with either
@@ -233,6 +236,8 @@ type roomConfig struct {
 	// hasZones makes the room the first of a world of several, and world is the one of a further room
 	hasZones bool
 	world    *world
+	// creatorAccount is the subject of the account that creates the room, or "" without login
+	creatorAccount string
 	// now reads the wall clock, for the connections of the players
 	now func() time.Time
 }
@@ -293,6 +298,13 @@ func withSIEMEvents(siem siemEvents) RoomOption {
 func withCreator(client netip.Prefix) RoomOption {
 	return func(c *roomConfig) {
 		c.creator = client
+	}
+}
+
+// withCreatorAccount makes the player that the room is created with one of an account.
+func withCreatorAccount(account string) RoomOption {
+	return func(c *roomConfig) {
+		c.creatorAccount = account
 	}
 }
 
@@ -386,6 +398,7 @@ func NewGameRoomWithTrainingConfig(game engine.Game, id string, name string, pas
 		stepClock:          config.stepClock,
 		siem:               config.siem,
 		creator:            config.creator,
+		creatorAccount:     config.creatorAccount,
 		gameName:           game.Name(),
 		botPlayers:         game.BotPlayers(),
 		seen:               make(map[string]map[string]bool),
@@ -460,7 +473,8 @@ var errPlayerExists = errors.New("player is already in the room")
 // player from it.
 const NAME_CONNECT_TIMEOUT = 10 * time.Second
 
-// nameTakenError is the error of a join with the username of a player that is playing in any room of the world.
+// nameTakenError is the error of a join with the account or, without login, the username of a player that is playing
+// in any room of the world.
 type nameTakenError struct {
 	// name is that of the player in the world
 	name string
@@ -514,7 +528,8 @@ func (r *GameRoom) takeIn(m *member, replaced *ConnectedPlayer, arrival *engine.
 		return nil
 	}
 	r.AddObject(r.rules.NewPlayer(engine.Join{
-		PlayerID: player.ID, Name: player.Name, Username: username(player.Name), Saved: r.world.savedHero(player.Name), Arrival: arrival,
+		PlayerID: player.ID, Name: player.Name, Username: username(player.Name), Account: player.account,
+		Saved: r.world.savedHero(player), Arrival: arrival,
 	}))
 	log.Printf("Added player %s to room %s", player.ID, r.ID) //nolint:gosec // G706: as above
 	return nil
@@ -572,6 +587,11 @@ func (r *GameRoom) claimConnection(playerID, token, account string) (*ConnectedP
 		return nil, errPlayerNotFound
 	}
 	return player, nil
+}
+
+// owner says whose the hero of the player is.
+func (p *ConnectedPlayer) owner() engine.Owner {
+	return engine.NewOwner(p.account, username(p.Name))
 }
 
 // isProvenBy reports whether a request with a player token, sent by an account, is the player's. The account is
@@ -829,9 +849,10 @@ func NewGameWithPlayerAndTrainingConfig(game engine.Game, roomName string, playe
 
 	// Create player
 	player := &ConnectedPlayer{
-		ID:    playerID,
-		Name:  playerName,
-		Token: playerToken,
+		ID:      playerID,
+		Name:    playerName,
+		Token:   playerToken,
+		account: room.creatorAccount,
 	}
 
 	// Add player to room. The creator is its game master
