@@ -246,10 +246,12 @@ An enemy that gets no input plays the same with and without a controlled one bes
 
 ## What a player sees
 
-`ViewArea()` gives a player the part of the map that one screen of it (800×600 px) covers, plus 100 px on each side.
-The screen has the hero in its middle, except near an edge of the map. The page shows a part of that, at most 800×450 px in
-the shape of its window ([the view](../frontend/engine.md#camera-camerajs)), also with the hero in the middle. The engine sends only the objects in that
-area ([WebSocket protocol](websocket.md)). Spectators of a training room get the whole map.
+`ViewArea()` gives a player the square around its hero that reaches `viewReachPx`, about 707 px, to each side, also past an
+edge of the map. The page shows the map from an angle, with the hero always in the middle of at most 800×450 px of the
+screen ([the camera](../frontend/engine.md#camera-camerajs)). A corner of that is up to 607 px away from the hero along x or
+y, and the other 100 px (`viewMarginPx`) are a margin, so that what comes in is there before it is seen. The constants in
+[constants.go](../../../backend/pkg/quest/constants.go) repeat the projection of the page. The engine sends only the objects in
+that area ([WebSocket protocol](websocket.md)). Spectators of a training room get the whole map.
 
 ## State keys and events
 

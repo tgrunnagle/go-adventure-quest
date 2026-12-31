@@ -55,7 +55,7 @@ menu](#overlay-and-menu) say. It fills the window (`.game-container`) and does n
 **URL query parameters** (read with `useLocation()` in `GamePage`):
 - `roomId`, `playerId`, `playerToken` - Session identifiers (required). The page replaces `roomId` when the player is in
   another zone of its world, as the game says through `onGameInfoChange`, so that it is right after a reload
-- `canvasSizeX`, `canvasSizeY` - How much of a map the server sends, the limit of the [view](engine.md#camera-camerajs) (required)
+- `canvasSizeX`, `canvasSizeY` - The screen of the map, the limit of the [view](engine.md#camera-camerajs) (required)
 - `roomCode`, `isSpectator` - Optional. The code is for [the way back](#the-way-back).
   `isSpectator` is in the address of a page that [watches a training
   room](protocol.md#session-state-via-url), and counts until the first full update

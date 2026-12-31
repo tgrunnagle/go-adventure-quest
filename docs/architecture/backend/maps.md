@@ -32,9 +32,9 @@ type is the name of its JSON file without the extension. The metadata (`MapMetad
 - `theme`: the art the client draws the map with (see below).
 - `layout_file`: the layout file, next to the JSON file.
 - `view_size`: the size of the map in cells of 20 px, `x` by `y` (`Map.GetSize()`).
-- `screen_size`: for a map larger than one screen, the part around its hero that a player is sent
-  ([what a player sees](quest.md#what-a-player-sees)), in cells (`Map.GetCanvasSize()`, sent as the canvas size). Without it
-  that is the whole map. A client shows at most this much, and mostly less ([the view](../frontend/engine.md#camera-camerajs)).
+- `screen_size`: for a map larger than one screen, how much a client may show at once, in cells (`Map.GetCanvasSize()`, sent
+  as the canvas size). Without it that is the size of the map. A client mostly shows less ([the
+  view](../frontend/engine.md#camera-camerajs)), and it does not decide what a player is sent ([what a player sees](quest.md#what-a-player-sees)).
 - `spawn_indices`: the spawn locations, as cells of the layout.
 - `origin_index`: the cell of the layout at the canvas's top left corner. It must be (0, 0), as in
   every shipped map: `buildMap` subtracts it from the spawn locations and `ViewLayout()`
