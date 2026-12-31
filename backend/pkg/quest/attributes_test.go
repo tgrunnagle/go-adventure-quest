@@ -1,12 +1,14 @@
 package quest
 
 import (
+	"fmt"
 	"math"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"go-ws-server/pkg/engine"
 	"go-ws-server/pkg/engine/constants"
 	"go-ws-server/pkg/engine/types"
 )
@@ -433,6 +435,81 @@ func TestReset_Attributes(t *testing.T) {
 		attributesAre(t, "after the reset", a, "")
 		if state := a.GetState(); a.freePoints() != 0 || state[constants.StateHealth] != 100 || state[StateMaxHealth] != 100 || state[StateMaxStamina] != 100 {
 			t.Errorf("after the reset %s has %d free points and %v", a.GetID(), a.freePoints(), state)
+		}
+	}
+}
+
+// What a hero leaves with it has back, though its points have moved since the last tick.
+func TestLeave_KeepsMovedPoints(t *testing.T) {
+	t.Parallel()
+	room, hero := alone(t)
+	hero.gain(40)
+	room.run(tick)
+	room.save()
+	room.raise(hero, "str", 2)
+	if !room.save().IsEmpty() {
+		t.Fatal("the points are saved before the hero leaves, which shows nothing")
+	}
+	room.objects = nil
+	room.rules.PlayerLeft("ann")
+	if room.save().IsEmpty() {
+		t.Fatal("nothing to save as the hero leaves")
+	}
+	if !room.save().IsEmpty() {
+		t.Error("something to save after that")
+	}
+	back := room.rejoin("ann")
+	room.run(tick)
+	attributesAre(t, "back again", back, "str:2")
+
+	// So is a room that has no next tick
+	room.raise(back, "str", 1)
+	room.rules.NoteChanges()
+	if room.save().IsEmpty() {
+		t.Error("nothing to save after NoteChanges")
+	}
+}
+
+// AC4.3: a hero whose saved points do not fit has all of them free, and nothing else changes. no e2e because no page
+// can make such a world.
+func TestLoad_AttributesThatDoNotFit(t *testing.T) {
+	t.Parallel()
+	for attributes, want := range map[string]string{
+		`{"str": 2, "con": 1}`:          "str:2,con:1",
+		`{"con": 3}`:                    "con:3",
+		`{}`:                            "",
+		`{"luck": 1}`:                   "",
+		`{"str": 1, "luck": 1}`:         "",
+		`{"str": 0}`:                    "",
+		`{"str": -1, "dex": 2}`:         "",
+		`{"str": 1.5}`:                  "",
+		`{"str": 4}`:                    "",
+		`{"str": 1e300}`:                "",
+		`{"str": 2, "dex": 2}`:          "",
+		`{"str": 1, "dex": 1, "con":2}`: "",
+	} {
+		document := fmt.Sprintf(`{"Zones": {"test": {"version": 5, "items": []}}, "Heroes": {
+			"username:ANN": {"version": 5, "xp": 45, "attributes": %s},
+			"username:BEN": {"version": 5, "xp": 40, "attributes": {"dex": 3}}}}`, attributes)
+		room := newTestRoom(t, engine.Options{}, with(empty(20, 20), 5, 5, '@')...)
+		room = loadedRoom(t, room.gameMap, document)
+		if len(room.saved) != 2 {
+			t.Fatalf("%d heroes are saved", len(room.saved))
+		}
+		if err := (Quest{}).CheckWorld(Quest{}.Maps(), &engine.WorldState{Heroes: room.saved}); err != nil {
+			t.Errorf("%s: the world is refused: %v", attributes, err)
+		}
+		hero := room.enter(engine.Join{PlayerID: "1", Name: "ann", Username: "ANN"})
+		other := room.enter(engine.Join{PlayerID: "2", Name: "ben", Username: "BEN"})
+		room.run(tick)
+		attributesAre(t, attributes, hero, want)
+		attributesAre(t, attributes+", the other", other, "dex:3")
+		free := 3
+		if want != "" {
+			free = 0
+		}
+		if hero.xp != 45 || hero.freePoints() != free {
+			t.Errorf("%s: %d experience and %d free points, want 45 and %d", attributes, hero.xp, hero.freePoints(), free)
 		}
 	}
 }

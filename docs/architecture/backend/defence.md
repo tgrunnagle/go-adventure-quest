@@ -23,7 +23,7 @@ These are the numbers of a hero:
 
 | Number | Value | In |
 |---|---|---|
-| Full stamina | 100 | `stamina` of the hero in `kinds.json` |
+| Full stamina | 100, and 1 more for each point of [Constitution](progression.md#attributes) | `stamina` of the hero in `kinds.json` |
 | Comes back | 40 per second, from 800 ms after some was last spent | the same |
 | An attack | 15 with a sword, 20 with a longsword, 12 with a bow | `stamina` of the weapon in `items.json` |
 | A roll | 25 | `roll` of the hero in `kinds.json` |

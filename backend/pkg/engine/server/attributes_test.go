@@ -9,6 +9,7 @@ import (
 
 	"go-ws-server/pkg/engine/types"
 	"go-ws-server/pkg/quest"
+	"go-ws-server/pkg/store/storetest"
 )
 
 // AC1.4: an attribute that there is not, and any move of points for an enemy, changes nothing on each way in, and no
@@ -135,4 +136,101 @@ func findState(states []map[string]interface{}, id string) map[string]interface{
 		}
 	}
 	return nil
+}
+
+// hasAttributes waits until a hero has spent these points.
+func hasAttributes(t *testing.T, room *GameRoom, playerID, attributes string) {
+	t.Helper()
+	roomState(t, room, playerID, quest.StateAttributes, attributes)
+}
+
+// AC4.2: a restarted server gives each player its attributes back, also when a move of a point was the last thing that
+// happened, and worlds from before there were attributes open with all points free. no e2e because the browser tests
+// share one server.
+func TestWorld_KeepsAttributes(t *testing.T) {
+	t.Parallel()
+	raise := func(attribute string) types.Action { return types.Action{Type: "raise", Target: attribute} }
+
+	t.Run("restart", func(t *testing.T) {
+		t.Parallel()
+		database := storetest.NewDatabase(t)
+		wt := startWorldServer(t, levelGame(), database)
+		created, room := wt.create(worldRequest)
+		ben := joinRoom(t, wt.server, created, "Ben", false)
+		ann, benClient := wt.connect(room, created.PlayerID, created.PlayerToken), wt.connect(room, ben.PlayerID, ben.PlayerToken)
+		ann.killSkeleton(room, created.PlayerID)
+		hasLevel(t, room, ben.PlayerID, 2, 50)
+		for range 3 {
+			ann.action(raise("str"))
+		}
+		benClient.action(raise("con"))
+		hasAttributes(t, room, created.PlayerID, "str:3")
+		hasAttributes(t, room, ben.PlayerID, "con:1")
+		if !wt.server.worlds.flush(t.Context(), created.RoomCode) {
+			t.Fatal("the world was not saved")
+		}
+
+		// The last thing before the server stops, without a tick after it
+		room.StopTickLoop()
+		applyEvent(room, actionEvent(t, room, ben.PlayerID, raise("dex")))
+		if !wt.server.Shutdown(t.Context()) {
+			t.Fatal("not everything was saved")
+		}
+		wt = startWorldServer(t, levelGame(), database)
+		back, woken := wt.wakes(created, "ANN")
+		hasAttributes(t, woken, back.PlayerID, "str:3")
+		hasAttributes(t, woken, joinRoom(t, wt.server, created, "ben", false).PlayerID, "dex:1,con:1")
+		hasAttributes(t, woken, joinRoom(t, wt.server, created, "cat", false).PlayerID, "")
+	})
+
+	t.Run("leaves without a tick", func(t *testing.T) {
+		t.Parallel()
+		wt := startWorldServer(t, levelGame(), storetest.NewDatabase(t))
+		created, room := wt.create(worldRequest)
+		ben := joinRoom(t, wt.server, created, "Ben", false)
+		wt.connect(room, created.PlayerID, created.PlayerToken).killSkeleton(room, created.PlayerID)
+		hasLevel(t, room, ben.PlayerID, 2, 50)
+		room.StopTickLoop()
+		applyEvent(room, actionEvent(t, room, ben.PlayerID, raise("dex")))
+		room.RemovePlayer(ben.PlayerID)
+		again := joinRoom(t, wt.server, created, "Ben", false)
+		hasAttributes(t, room, again.PlayerID, "dex:1")
+
+		// Who takes the place of a player that has lost its connection has what that one had, too
+		wt.connect(room, again.PlayerID, again.PlayerToken).disconnect(room, again.PlayerID)
+		applyEvent(room, actionEvent(t, room, again.PlayerID, raise("dex")))
+		hasAttributes(t, room, joinRoom(t, wt.server, created, "Ben", false).PlayerID, "dex:2")
+	})
+
+	for version, state := range map[int]string{
+		1: `"version":1,"state":` + firstVersion,
+		2: `"version":1,"state":{"version":2,"items":[],"heroes":[{"username":"ANN","checkpoint":"checkpoint-14-5"}]}`,
+		3: `"version":2,"zones":{"yard":{"version":3,"items":[]}},"heroes":{"username:ANN":{"version":3,"zone":"yard","checkpoint":"checkpoint-14-5"}}`,
+		4: `"version":2,"zones":{"yard":{"version":4,"items":[]}},"heroes":{"username:ANN":{"version":4,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160}}`,
+	} {
+		t.Run(fmt.Sprintf("version %d", version), func(t *testing.T) {
+			t.Parallel()
+			database := storetest.NewDatabase(t)
+			wt := startWorldServer(t, levelGame(), database)
+			created, room := wt.create(worldRequest)
+			wt.sleep(room)
+			storetest.Exec(t, database, fmt.Sprintf(`UPDATE worlds SET document = '{"name":"old name","password":"%s","map":"yard","scriptedEnemies":true,%s}'`, created.RoomPassword, state))
+
+			back, woken := wt.wakes(created, "Ann")
+			roomState(t, woken, back.PlayerID, quest.StateCheckpoint, "checkpoint-14-5")
+			hasAttributes(t, woken, back.PlayerID, "")
+			// Level 3 with version 4 gives 6 points. The others have no experience, and level 2 after the skeleton
+			client, want := wt.connect(woken, back.PlayerID, back.PlayerToken), "con:6"
+			if version < 4 {
+				hasLevel(t, woken, back.PlayerID, 1, 0)
+				client.killSkeleton(woken, back.PlayerID)
+				hasLevel(t, woken, back.PlayerID, 2, 50)
+				want = "con:3"
+			}
+			for range 7 {
+				client.action(raise("con"))
+			}
+			hasAttributes(t, woken, back.PlayerID, want)
+		})
+	}
 }

@@ -6,7 +6,7 @@
 > **Code**: [`backend/pkg/quest/`](../../../backend/pkg/quest/)
 >
 > **Related**: [The seam between the engine and the game](ruleset.md), [Physics](physics.md),
-> [Items](items.md), [Experience and levels](progression.md), [Stamina, the dodge roll and the guard](defence.md), [Maps](maps.md), [Zones and passages](zones.md), [WebSocket protocol](websocket.md), [Control of enemies in live games](enemy-control.md), [Game objects of the
+> [Items](items.md), [Experience, levels and attributes](progression.md), [Stamina, the dodge roll and the guard](defence.md), [Maps](maps.md), [Zones and passages](zones.md), [WebSocket protocol](websocket.md), [Control of enemies in live games](enemy-control.md), [Game objects of the
 > client](../frontend/objects.md), [Training step API](training-step.md)
 
 ## Overview
@@ -30,7 +30,7 @@ attacks cost, how it rolls and how it guards in [Stamina, the dodge roll and the
 | [stamina.go, roll.go, guard.go, hold.go](defence.md) | Stamina, the dodge roll of heroes, the guard of heroes and shieldbearers, the stagger, and when a blow on a hero is settled |
 | [moves.go](../../../backend/pkg/quest/moves.go) | What a client needs to [predict](../frontend/prediction.md) its hero: `Moves`, and the numbers of its inputs |
 | [weapons.go, item.go, items.json](items.md) | The weapons of heroes, with their attacks, and the items |
-| [progression.go, progression.json](progression.md) | The levels of heroes, and how experience gives them |
+| [progression.go, attributes.go, progression.json](progression.md) | The levels and attributes of heroes, and what they give |
 | [brain.go](../../../backend/pkg/quest/brain.go) | The script of an enemy that is not script-only, and when it follows inputs instead |
 | [raid.go](../../../backend/pkg/quest/raid.go) | The script of a [script-only enemy](#script-only-enemies) with a sweep |
 | [stalk.go](../../../backend/pkg/quest/stalk.go) | The script of a script-only enemy with a shot, and its [firing places](#the-hunter) |
@@ -102,10 +102,10 @@ client](../frontend/objects.md#individual-game-objects), but no rule.
 - **Guard.** A hero, and a [shieldbearer](defence.md#the-guard-of-an-enemy), can [block](defence.md#the-guard) a blow for stamina, and a hero can [parry](defence.md#the-parry) it, which
   staggers the attacker.
 - **Death.** Everyone who harmed an enemy since it came to life has killed it, and gets the kill. An
-  enemy returns to its home, a hero to its checkpoint, both with full health and full stamina.
+  enemy returns to its home, a hero to its checkpoint, both with full health and full stamina, which for a hero follow from its [attributes](progression.md#attributes).
 - **Checkpoints.** A hero that comes within 36 px of a checkpoint returns there from then on. Until it
   has touched one it returns to the start of the map, in a world of several [zones](zones.md) to that of the first. Several heroes at one place stand around it.
-- **Leaving.** A player that leaves keeps its checkpoint, its items and its [experience](progression.md) for its account or username
+- **Leaving.** A player that leaves keeps its checkpoint, its items, its [experience and its attributes](progression.md) for its account or username
   ([items](items.md#death-leaving-and-reset)). Its statistics go.
 
 ## Attack mechanics
@@ -268,7 +268,7 @@ type `hero` or `enemy`) has:
 | `st`, `mst` | Heroes and shieldbearers: its stamina and its full stamina |
 | `ack`, `ackMs`, `endMs`, `wait` | Heroes only: which inputs have arrived, and what the hero is in until when ([the numbers](../frontend/prediction.md#the-numbers)) |
 | `kills` | Heroes only: the enemies it has helped to kill since the reset |
-| `lvl`, `xp` | Heroes only: its level and its experience ([levels](progression.md#state-keys)) |
+| `lvl`, `xp`, `attrs` | Heroes only: its level, its experience and the attribute points that it has spent ([keys](progression.md#state-keys)) |
 | `cp` | Heroes only: the ID of its checkpoint, empty for the start |
 | `wpn`, `eq` | Heroes only: its weapon, and the ID of the item that it is ([items](items.md#items)) |
 
