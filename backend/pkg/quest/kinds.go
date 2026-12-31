@@ -50,6 +50,8 @@ type Kind struct {
 	Guard Guard
 	// Respawn is how long it is dead
 	Respawn time.Duration
+	// XP is the experience that the death of an enemy gives. A hero gives none
+	XP int
 }
 
 // Attack is a blow at the actors of the other faction. Its direction is that of the actor when the
@@ -106,6 +108,7 @@ type kindEntry struct {
 	RadiusPx      float64      `json:"radiusPx"`
 	SpeedPxPerSec float64      `json:"speedPxPerSec"`
 	RespawnMs     int          `json:"respawnMs"`
+	XP            int          `json:"xp"`
 	ScriptOnly    bool         `json:"scriptOnly"`
 	PauseMs       int          `json:"pauseMs"`
 	Attack        attackEntry  `json:"attack"`
@@ -151,6 +154,9 @@ func parseKinds(file []byte) (Kind, []Kind, error) {
 	if data.Hero.PauseMs != 0 {
 		return Kind{}, nil, fmt.Errorf("kind %q: only an enemy can have pauseMs", data.Hero.Kind)
 	}
+	if data.Hero.XP != 0 {
+		return Kind{}, nil, fmt.Errorf("kind %q: only an enemy can have xp", data.Hero.Kind)
+	}
 	hero, err := data.Hero.parse(ObjectTypeHero, FactionHeroes)
 	if err != nil {
 		return Kind{}, nil, err
@@ -171,6 +177,10 @@ func parseKinds(file []byte) (Kind, []Kind, error) {
 		if err != nil {
 			return Kind{}, nil, err
 		}
+		if entry.XP <= 0 {
+			return Kind{}, nil, fmt.Errorf("kind %q: xp must be given and more than 0", entry.Kind)
+		}
+		enemy.XP = entry.XP
 		if entry.Roll != (rollEntry{}) {
 			return Kind{}, nil, fmt.Errorf("kind %q: only the hero has a roll", entry.Kind)
 		}

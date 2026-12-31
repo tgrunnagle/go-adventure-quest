@@ -6,7 +6,7 @@
 > **Code**: [`backend/pkg/quest/`](../../../backend/pkg/quest/)
 >
 > **Related**: [The seam between the engine and the game](ruleset.md), [Physics](physics.md),
-> [Items](items.md), [Stamina, the dodge roll and the guard](defence.md), [Maps](maps.md), [Zones and passages](zones.md), [WebSocket protocol](websocket.md), [Control of enemies in live games](enemy-control.md), [Game objects of the
+> [Items](items.md), [Experience and levels](progression.md), [Stamina, the dodge roll and the guard](defence.md), [Maps](maps.md), [Zones and passages](zones.md), [WebSocket protocol](websocket.md), [Control of enemies in live games](enemy-control.md), [Game objects of the
 > client](../frontend/objects.md), [Training step API](training-step.md)
 
 ## Overview
@@ -30,6 +30,7 @@ attacks cost, how it rolls and how it guards in [Stamina, the dodge roll and the
 | [stamina.go, roll.go, guard.go, hold.go](defence.md) | Stamina, the dodge roll of heroes, the guard of heroes and shieldbearers, the stagger, and when a blow on a hero is settled |
 | [moves.go](../../../backend/pkg/quest/moves.go) | What a client needs to [predict](../frontend/prediction.md) its hero: `Moves`, and the numbers of its inputs |
 | [weapons.go, item.go, items.json](items.md) | The weapons of heroes, with their attacks, and the items |
+| [progression.go, progression.json](progression.md) | The levels of heroes, and how experience gives them |
 | [brain.go](../../../backend/pkg/quest/brain.go) | The script of an enemy that is not script-only, and when it follows inputs instead |
 | [raid.go](../../../backend/pkg/quest/raid.go) | The script of a [script-only enemy](#script-only-enemies) with a sweep |
 | [stalk.go](../../../backend/pkg/quest/stalk.go) | The script of a script-only enemy with a shot, and its [firing places](#the-hunter) |
@@ -51,7 +52,7 @@ time on the room's sim clock since the tick before:
 3. The bolts fly and the blows that are due fall, in the [order](defence.md#when-an-attack-settles) of their
    attackers. Nobody dies before all have, so two actors can kill each other. Before them settle the blows on heroes
    whose [hold](defence.md#the-hold) has passed.
-4. Those without health die, and the kills are counted.
+4. Those without health die, the kills are counted, and the heroes get their [experience](progression.md#who-gets-it).
 5. Each actor and item whose state changed and each bolt goes into the update.
 6. The heroes that touch a [passage](zones.md#passages), and the dead whose time has come and whose checkpoint is in another zone, leave.
 
@@ -76,13 +77,14 @@ the binary:
 | Wind-up, recovery | by its weapon | 450 ms, 650 ms | 600 ms, 900 ms | 800 ms, 1200 ms | 400 ms, 500 ms | 600 ms, 700 ms | 500 ms, 800 ms |
 | Pause between attacks | | 0 | 0 | 0 | 0 | 0 | 1500 ms |
 | [Stamina, roll and guard](defence.md) | yes | no | no | no | no | no | [stamina and guard](defence.md#the-guard-of-an-enemy) |
+| [Experience](progression.md#who-gets-it) | | 50 | 40 | 100 | 40 | 50 | 60 |
 | Dead for | 3 s | 45 s | 45 s | 45 s | 45 s | 45 s | 45 s |
 | Can be [controlled](#controlled-enemies) | | yes | yes | yes | no | no | yes |
 
 `parseKinds()` refuses a kind that lacks a number its mechanic needs or has one of another mechanic, that
 attacks from further away than its bolt or charge goes, or that has an unknown mechanic or a cell that
 means something else, and an enemy with a recovery under [250 ms](defence.md#the-hold). It refuses an attack for the hero, whose attack is that of its weapon, `pauseMs` and `scriptOnly` for the hero, and `scriptOnly` for a
-kind whose mechanic has no script in `scripts`. The error
+kind whose mechanic has no script in `scripts`. An enemy needs its `xp`, and the hero has none. The error
 names the kind. `scriptOnly` makes the enemies of a kind [script-only](#script-only-enemies). **A new kind of enemy** with one of the
 mechanics needs an entry there, its cell in a layout and a [look in the
 client](../frontend/objects.md#individual-game-objects), but no rule.
@@ -103,7 +105,7 @@ client](../frontend/objects.md#individual-game-objects), but no rule.
   enemy returns to its home, a hero to its checkpoint, both with full health and full stamina.
 - **Checkpoints.** A hero that comes within 36 px of a checkpoint returns there from then on. Until it
   has touched one it returns to the start of the map, in a world of several [zones](zones.md) to that of the first. Several heroes at one place stand around it.
-- **Leaving.** A player that leaves keeps its checkpoint and its items for its account or username
+- **Leaving.** A player that leaves keeps its checkpoint, its items and its [experience](progression.md) for its account or username
   ([items](items.md#death-leaving-and-reset)). Its statistics go.
 
 ## Attack mechanics
@@ -266,6 +268,7 @@ type `hero` or `enemy`) has:
 | `st`, `mst` | Heroes and shieldbearers: its stamina and its full stamina |
 | `ack`, `ackMs`, `endMs`, `wait` | Heroes only: which inputs have arrived, and what the hero is in until when ([the numbers](../frontend/prediction.md#the-numbers)) |
 | `kills` | Heroes only: the enemies it has helped to kill since the reset |
+| `lvl`, `xp` | Heroes only: its level and its experience ([levels](progression.md#state-keys)) |
 | `cp` | Heroes only: the ID of its checkpoint, empty for the start |
 | `wpn`, `eq` | Heroes only: its weapon, and the ID of the item that it is ([items](items.md#items)) |
 

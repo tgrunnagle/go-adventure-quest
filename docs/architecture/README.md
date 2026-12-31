@@ -43,6 +43,7 @@ follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `
   guard break, parry and stagger, when an attack settles whether it hurts a hero, and what counts on a slow connection
 - [Items of the quest](backend/items.md): weapons and attack sets, items on the ground and held, picking
   up, equipping and dropping
+- [Experience and levels](backend/progression.md): what a kill gives, who gets it, and the levels
 - [Control of enemies in live games](backend/enemy-control.md): the Bot Service's enemy controller, its token
   and messages, and the fallback to the script
 - [Blocks](backend/blocks.md)
@@ -128,6 +129,7 @@ module's `initGame()`.
 | Change how the marauder or the hunter fights, or how a script-only enemy finds its way | [backend/quest.md](backend/quest.md#script-only-enemies) | `backend/pkg/quest/raid.go`, `stalk.go`, `paths.go` |
 | Change how the Bot Service controls enemies in live games | [backend/enemy-control.md](backend/enemy-control.md), [bot/enemy-service.md](bot/enemy-service.md) | `backend/pkg/engine/server/enemy_control.go`, `bot2/src/bot/service/enemy_controller.py` |
 | Change which model plays a kind of enemy in live games | [bot/enemy-service.md](bot/enemy-service.md) | `bot2/src/bot/service/enemy_assignment.py` |
+| Change the levels of heroes, or what a kill gives | [backend/progression.md](backend/progression.md) | `backend/pkg/quest/progression.json`, `progression.go`, `kinds.json`; `frontend/public/Progression.js` |
 | Change the weapons of heroes, or what they do with items | [backend/items.md](backend/items.md), [frontend/react-app.md](frontend/react-app.md#inventory-window) | `backend/pkg/quest/items.json`, `weapons.go`, `item.go`, and its copy `bot2/src/bot/game/quest/items.json`; `frontend/public/Weapons.js` |
 | Change blocks | [backend/blocks.md](backend/blocks.md) | `backend/pkg/engine/game_objects/block_game_object.go` |
 | Add or change a map, or a passage between two | [backend/maps.md](backend/maps.md) | `backend/pkg/quest/maps/`, `backend/pkg/engine/game_maps/`, `bot2/src/bot/models/scenarios.py` |
@@ -209,6 +211,8 @@ Each term links to the section that defines it.
   ([weapons and attack sets](backend/items.md#weapons-and-attack-sets)).
 - **Inventory**: all the items that a hero holds, and the window that shows them
   ([items](backend/items.md), [inventory window](frontend/react-app.md#inventory-window)).
+- **Experience** and **level**: what every hero of a zone gets for the death of an enemy, and the number from 1 to 20 that
+  follows from it ([progression](backend/progression.md)).
 - **Controlled enemy**: an enemy that follows outside inputs in place of its script, in training or from an
   enemy controller, while it is **engaged**, which means that it has a target
   ([controlled enemies](backend/quest.md#controlled-enemies)).
@@ -254,7 +258,7 @@ Each term links to the section that defines it.
 - **Owner** and **peer**: the backend pod that holds a room, and any pod of the same deployment
   ([several pods](backend/concurrency.md#several-pods)).
 - **Room directory**: what a backend pod knows about which peer owns which rooms
-  ([room directory](backend/concurrency.md#room-directory)). Not a map, which is a level.
+  ([room directory](backend/concurrency.md#room-directory)). Not a map.
 - **SIEM event** and **client limit**: an OTLP log record about the game, and how often one
   client may do one thing ([SIEM events and client limits](backend/siem-and-limits.md)).
 - **Learner**, **snapshot**, **generation** and **opponent pool**: the network being trained, a
@@ -268,7 +272,7 @@ Each term links to the section that defines it.
   environment](bot/gym.md#stepped-vector-environment-gymstepped_envpy)).
 - **Outcome** and **win rate**: how an episode ended for the learner, and wins over completed
   episodes ([evaluation](bot/evaluation.md#evaluation-trainingpolicy_rolloutpy)).
-- **Difficulty**: `easy`, `medium` or `hard`, the level of a bot player that a game master picks
+- **Difficulty**: `easy`, `medium` or `hard`, how strong a bot player is, which a game master picks
   ([Bot Service](bot/bots-and-service.md#bot-service-service)).
 - **Difficulty map** and **difficulty mark**: which model the Bot Service plays for each difficulty,
   and the end of such a bot's name, such as " (H)"

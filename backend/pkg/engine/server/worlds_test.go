@@ -42,7 +42,10 @@ const (
 	worldBow   = "item-4-6"
 )
 
-func newWorldGame(mapName string) worldGame {
+func newWorldGame(mapName string) worldGame { return worldGameWith(mapName, "B..................B") }
+
+// worldGameWith is newWorldGame with another row above that of the longsword.
+func worldGameWith(mapName, row string) worldGame {
 	rows := make([]string, 10)
 	for y := range rows {
 		rows[y] = "B..................B"
@@ -50,6 +53,7 @@ func newWorldGame(mapName string) worldGame {
 			rows[y] = strings.Repeat("B", 20)
 		}
 	}
+	rows[2] = row
 	rows[4] = "B...L..............B"
 	rows[5] = "B.............C....B"
 	rows[6] = "B...W..............B"

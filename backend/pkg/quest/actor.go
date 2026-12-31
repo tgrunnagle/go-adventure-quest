@@ -90,6 +90,8 @@ type Actor struct {
 
 	// checkpoint is where a hero comes back to life, or nil for the start of the world. It may be in another zone
 	checkpoint *Checkpoint
+	// xp is the experience of a hero in all, from which its level follows (see progression.go)
+	xp int
 	// fromX and fromY are where the actor was before it moved in this tick
 	fromX, fromY float64
 	// onPassage is whether a hero has come through a passage and not been off all of them since
@@ -212,6 +214,7 @@ func (a *Actor) publish() bool {
 	}
 	if a.brain == nil {
 		next[StateKills] = a.stats.kills
+		next[StateLevel], next[StateXP] = levels.level(a.xp), a.xp
 		next[StateCheckpoint] = checkpoint
 		next[StateWeapon] = a.weapon().ID
 		next[StateEquipped] = ""
