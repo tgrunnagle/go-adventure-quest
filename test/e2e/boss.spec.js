@@ -12,6 +12,7 @@ const FIRE = { x: 870, y: 800 };
 // The way into the hall, which begins at y = 940, is from x = 900 to 980
 const DOOR = { x: 940, y: 860 };
 const HALL_TOP = 940;
+const SWORD_DAMAGE = 25;
 
 // Notes in the page from now on: who hits whom in the fight with the Warden, and with which attack of it, what the page
 // shows of its health, and how it draws the wind-ups of its attacks
@@ -30,7 +31,7 @@ async function noteBoss(page) {
     };
     const handle = gameStateManager.handleActorHit.bind(gameStateManager);
     gameStateManager.handleActorHit = (data) => {
-      if (data.objectID === WARDEN) noted.blows.push({ by: nameOf(data.attackerID), before: noted.shown.length });
+      if (data.objectID === WARDEN) noted.blows.push({ by: nameOf(data.attackerID), damage: data.damage });
       if (data.attackerID === WARDEN) noted.harm.push(`${nameOf(data.objectID)} ${gameStateManager.gameObjects[WARDEN].serverState.atk}`);
       handle(data);
     };
@@ -47,8 +48,8 @@ async function noteBoss(page) {
 }
 
 // Lets the hero of a player fight the Warden until that is dead, by the page itself: a call to it for each step takes too
-// long to dodge. The hero stands still until each attack of the Warden has hurt it once. From then on it steps out of
-// their way, and strikes from close by. If it dies, it comes back from the fire
+// long to dodge. The hero stands where each attack of the Warden can hurt it until that has done so once. From then on it
+// steps out of their way, and strikes from close by. If it dies, it comes back from the fire
 const fight = (page, name) => page.evaluate(([name, WARDEN, HALL_TOP, DOOR, KEYS_TO]) => new Promise((resolve, reject) => {
   const { canvas, canvasSizeX, canvasSizeY, gameStateManager } = window.gameInstance;
   const deadline = Date.now() + 150_000;
@@ -97,9 +98,12 @@ const fight = (page, name) => page.evaluate(([name, WARDEN, HALL_TOP, DOOR, KEYS
     const [offX, offY] = [warden.x - hero.x, warden.y - hero.y];
     const distance = Math.hypot(offX, offY);
     const lacks = (attack) => !window.boss.harm.includes(`${name} ${attack}`);
-    if (lacks('charge') && distance > 110) {
-      // Where the charge comes to
-      hold('');
+    if (lacks('charge') && (distance > 110 || !lacks('sweep'))) {
+      // Where it charges, from 120 to 270 px away, and there still. To get farther away, to the end of the hall that is
+      // farther from it, so that no wall is in the way
+      if (distance > 250) walk(offX, offY);
+      else if (distance < 150) walk((warden.x < 560 ? 960 : 160) - hero.x, 1360 - hero.y);
+      else hold('');
       return;
     }
     const isComing = warden.sw === 'windup' || warden.sw === 'strike';
@@ -151,10 +155,13 @@ test('AC1.1, AC2.1: two players beat the Warden, and one takes and swings its gr
   for (const page of pages) {
     await expect.poll(async () => (await enemyOf(page, WARDEN)).dead).toBe(true);
     const { shown, blows, harm, windUps } = await page.evaluate(() => window.boss);
+    // The bar has fallen by the blows of both together, but for the last one of each, with which the bar can go away. So it
+    // fell with those of either: without them it would have fallen by less
+    const fell = shown.reduce((sum, health, i) => sum + Math.max(0, (shown[i - 1] ?? 1000) - health), 0);
+    const dealt = blows.reduce((sum, { damage }) => sum + damage, 0);
+    expect(fell, `of ${dealt} dealt`).toBeGreaterThanOrEqual(dealt - 2 * SWORD_DAMAGE);
     for (const name of ['Alice', 'Bob']) {
-      // The bar fell with the next of its frames after a blow of this player
-      const fell = blows.filter(({ by, before }) => by === name && shown[before] < shown[before - 1]);
-      expect(fell.length, `blows of ${name} that the bar shows`).toBeGreaterThan(3);
+      expect(blows.filter(({ by }) => by === name).length, `blows of ${name}`).toBeGreaterThan(3);
       expect(harm).toEqual(expect.arrayContaining([`${name} sweep`, `${name} charge`]));
     }
     expect(Object.keys(windUps).sort()).toEqual(['charge', 'sweep']);

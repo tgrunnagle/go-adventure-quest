@@ -56,6 +56,7 @@ starts at 10 (`start`), and each point raises one by 1:
 |---|---|---|---|---|---|---|
 | Sword | 25 | 26 | 28 | 30 | 33 | 39 |
 | Longsword | 35 | 37 | 39 | 42 | 46 | 55 |
+| Greatsword | 50 | 53 | 55 | 60 | 65 | 79 |
 | Bow | 15 | 16 | 17 | 18 | 20 | 24 |
 
 | Constitution | 10 | 20 | 40 | 67 |
@@ -93,6 +94,7 @@ Each level after the first also gives a **skill point** (`skillPointsPerLevel`),
 |---|---|---|---|---|---|---|
 | Sword | 25 | 27 | 29 | 31 | 33 | 35 |
 | Longsword | 35 | 38 | 41 | 43 | 46 | 49 |
+| Greatsword | 50 | 54 | 58 | 62 | 66 | 70 |
 | Bow | 15 | 16 | 17 | 19 | 20 | 21 |
 | Stamina for a blow of 20, with Bulwark | 30 | 28.2 | 26.4 | 24.6 | 22.8 | 21 |
 

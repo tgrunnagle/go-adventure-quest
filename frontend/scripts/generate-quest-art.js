@@ -274,7 +274,7 @@ function drawBrute(left, top, pose, step, isLow) {
 function drawWarden(left, top, pose, step, isLow) {
     const rect = (x, y, w, h, color) => sheet.rect(left + x, top + y, w, h, color);
     const oval = (x, y, rx, ry, color, shade) => blob(left + x, top + y, rx, ry, color, shade, WARDEN.o);
-    const legs = pose === 'Side' ? [[7, step], [15, 1 - step]] : [[7, step], [15, 1 - step]];
+    const legs = [[7, step], [15, 1 - step]];
     legs.forEach(([x, lift]) => {
         rect(x, 23, 6, 9 - lift, WARDEN.o);
         rect(x + 1, 23, 4, 8 - lift, WARDEN.leg);

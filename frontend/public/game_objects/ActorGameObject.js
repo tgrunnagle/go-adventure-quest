@@ -419,8 +419,11 @@ const ENEMY_LOOKS = new Map([
         attackSprite: 'wardenLow',
         color: Constants.WARDEN_COLOR,
         attackSound: 'swing',
-        // Raised to one side for a sweep, and pointed ahead for a charge
-        weaponPose: (swing, sec, attack) => ({ frame: 'glaive', angle: attack === CHARGE && swing !== RECOVERY ? 0 : weaponAngle(attack === CHARGE ? '' : swing, sec) }),
+        // Raised to one side for a sweep, and pointed ahead for a charge, after which it is at rest
+        weaponPose: (swing, sec, attack) => {
+            if (attack !== CHARGE) return { frame: 'glaive', angle: weaponAngle(swing, sec) };
+            return { frame: 'glaive', angle: swing === RECOVERY ? weaponAngle('', sec) : 0 };
+        },
     }],
 ]);
 
