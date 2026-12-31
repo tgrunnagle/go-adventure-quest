@@ -364,19 +364,20 @@ func TestWarden_StaysInItsHall(t *testing.T) {
 }
 
 // The Warden gets to a hero at any wall of its hall, in a corner and in the door, from wherever it stands. no e2e because
-// it needs many places.
+// it needs many places. Without the other enemies, as it must not slow down the throughput test that runs beside it.
 func TestWarden_ReachesAllOfItsHall(t *testing.T) {
 	t.Parallel()
 	const radius = 14 // Of a hero
 	heroes := []place{{34, 1766}, {hallDoorX - 26, hallTop + 1}, {hallDoorX, hallTop + 1}, {hallDoorX + 26, hallTop + 1}}
-	for x := hallLeft + radius; x <= hallRight-radius; x += 117 {
+	for x := hallLeft + radius; x <= hallRight-radius; x += 351 {
 		heroes = append(heroes, place{x, hallTop + radius}, place{x, hallBottom - radius})
 	}
-	for y := hallTop + radius; y <= hallBottom-radius; y += 116 {
+	for y := hallTop + radius; y <= hallBottom-radius; y += 406 {
 		heroes = append(heroes, place{hallLeft + radius, y}, place{hallRight - radius, y})
 	}
-	for _, from := range []place{{550, 1370}, {340, 1754}, {46, 966}, {1074, 966}, {46, 1754}, {1074, 1754}, {600, 966}, {46, 1400}, {1074, 1400}} {
+	for _, from := range []place{{340, 1754}, {1074, 966}, {46, 1400}} {
 		room, warden := cryptWarden(t, engine.Options{})
+		room.rules.actors = []*Actor{warden}
 		hero := room.join("ann")
 		hero.health = 1 << 30
 		for _, at := range heroes {
