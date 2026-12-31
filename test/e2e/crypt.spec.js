@@ -2,7 +2,7 @@ import {
   createGame, expect, expectPlayers, expectZone, heldObjects, heroOf, joinGame, test,
 } from './game.js';
 import {
-  CRYPT_WAY, enemyOf, goToCrypt, goToMoor, runAlong, strikeInReach, walkToPlace,
+  enemyOf, goToCrypt, goToMoor, runToLever, strikeInReach, walkToPlace,
 } from './quest.js';
 
 // Tests of #66: the Crypt behind the Moor, and its gate, which stays open once a hero has come to its lever
@@ -21,7 +21,7 @@ const HALL_DOOR = { x: 1150, y: 480 };
 const gateOf = async (page) => (await heldObjects(page, 'gate')).find(({ id }) => id === GATE);
 
 test('AC1.1: a closed gate stops a player until another one opens it from the inside, for both', async ({ newPlayerPage }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(120_000);
   const alice = await newPlayerPage();
   const room = await createGame(alice, 'Alice', 'crypt');
   const bob = await joinGame(newPlayerPage, 'Bob', room);
@@ -36,12 +36,7 @@ test('AC1.1: a closed gate stops a player until another one opens it from the in
   const { y, rad } = await heroOf(alice, 'Alice');
   expect(y + rad).toBeLessThanOrEqual(GATE_TOP + 0.1);
 
-  // The way takes 17 s without a stop. On a busy machine Bob is slower and may die on it. Then he is back at the fire
-  // near its beginning, and tries again
-  await expect(async () => {
-    await expect.poll(async () => (await heroOf(bob, 'Bob')).dead).toBe(false);
-    await runAlong(bob, 'Bob', CRYPT_WAY, { timeoutMs: 60_000 });
-  }).toPass({ timeout: 150_000 });
+  await runToLever(bob, 'Bob');
   for (const page of [alice, bob]) await expect.poll(async () => (await gateOf(page)).open).toBe(true);
   // Bob came from the other side, and not through the gate
   expect((await heroOf(bob, 'Bob')).y).toBeGreaterThan(GATE_BOTTOM);

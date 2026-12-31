@@ -115,12 +115,21 @@ export async function goToCrypt(page, name) {
   await goThrough(page, name, 'd', 'The Crypt');
 }
 
-// From the start of the Crypt to the lever of its gate, past enemies that do not catch who does not stop. The same as
-// cryptWay in backend/pkg/quest/crypt_test.go
-export const CRYPT_WAY = [
-  [930, 470], [1130, 500], [1230, 660], [1700, 660], [1810, 480], [1880, 560], [1880, 860], [1860, 990],
-  [1740, 990], [1600, 800], [1230, 800], [1120, 800], [890, 740],
+// From the start of the Crypt to near the lever of its gate, past enemies that do not catch who does not stop. With
+// CRYPT_LEVER the same as cryptWay in backend/pkg/quest/crypt_test.go, whose test shows that a runner who turns up to
+// 400 ms late gets there too
+const CRYPT_WAY = [
+  [930, 500], [1230, 500], [1230, 640], [1700, 640], [1700, 500], [1890, 500], [1890, 990],
+  [1700, 990], [1700, 780], [1100, 780],
 ].map(([x, y]) => ({ x, y }));
+const CRYPT_LEVER = { x: 870, y: 740 };
+
+// Runs a hero from the start of the Crypt to the lever, which takes 17 s
+export async function runToLever(page, name) {
+  await runAlong(page, name, CRYPT_WAY, { withinPx: 30, timeoutMs: 60_000 });
+  // Within 15 px, as the lever has to be in reach
+  await walkToPlace(page, name, CRYPT_LEVER);
+}
 
 // Walks through the passage beside a hero until it is in the zone with a name. The page lets the key go by itself, as
 // the hero walks on in the new zone
@@ -147,11 +156,11 @@ async function goThrough(page, name, key, zone) {
   await expectZone(page, zone);
 }
 
-// Runs a hero from place to place without a stop, within 10 px on each axis. The page itself presses the keys: on a
+// Runs a hero from place to place without a stop, within withinPx on each axis. The page itself presses the keys: on a
 // busy machine each call to it takes so long that the hero would stop, or run far past a turn. A long way needs a
 // timeout of its own. Stops with an error if the hero dies
-export async function runAlong(page, name, places, { timeoutMs = 20_000 } = {}) {
-  await page.evaluate(([name, places, timeoutMs]) => new Promise((resolve, reject) => {
+export async function runAlong(page, name, places, { withinPx = 10, timeoutMs = 20_000 } = {}) {
+  await page.evaluate(([name, places, withinPx, timeoutMs]) => new Promise((resolve, reject) => {
     const deadline = Date.now() + timeoutMs;
     const held = new Set();
     const hold = (wanted) => {
@@ -165,7 +174,7 @@ export async function runAlong(page, name, places, { timeoutMs = 20_000 } = {}) 
     const look = () => {
       const { x, y, dead } = Object.values(window.gameInstance.gameStateManager.gameObjects).map(({ serverState }) => serverState)
         .find(state => state.objectType === 'hero' && state.name === name);
-      const isAt = (place) => Math.abs(place.x - x) <= 10 && Math.abs(place.y - y) <= 10;
+      const isAt = (place) => Math.abs(place.x - x) <= withinPx && Math.abs(place.y - y) <= withinPx;
       while (left.length > 0 && isAt(left[0])) left = left.slice(1);
       if (left.length === 0 || dead || Date.now() > deadline) {
         hold([]);
@@ -179,7 +188,7 @@ export async function runAlong(page, name, places, { timeoutMs = 20_000 } = {}) 
       setTimeout(look, 10);
     };
     look();
-  }), [name, places, timeoutMs]);
+  }), [name, places, withinPx, timeoutMs]);
 }
 
 // The weapons in the camp of the Vale, where players start

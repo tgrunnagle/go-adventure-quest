@@ -193,8 +193,19 @@ func TestGate_OpensAtTheLever(t *testing.T) {
 func TestGate_WrongSide(t *testing.T) {
 	t.Parallel()
 	// Straight through a gate a hero gets no nearer than 44 px to the lever: half a cell, the gate and its own radius.
-	// At a corner a hero can stand within 36 px of a lever that is on the other side: of a wall, of a gate, and of the
-	// gate that the lever opens
+	// Past a corner of the gate it gets within 36 px, with nothing but this gate in between
+	own := gateRoom(t, engine.Options{}, empty(40, 21), `{"id": "own", "cells": [{"x": 11, "y": 10}], "lever": {"x": 10, "y": 10}}`)
+	ann, ownGate := own.join("ann"), own.rules.gates[0]
+	own.put(ann, 236, 234.5)
+	if own.rules.solids.Overlaps(ann.x, ann.y, ann.kind.RadiusPx) || ann.distanceTo(ownGate.leverX, ownGate.leverY) > LeverTouchPx {
+		t.Fatalf("a hero at (%v, %v) does not stand free and within reach of the lever", ann.x, ann.y)
+	}
+	if own.run(tick); ownGate.isOpen {
+		t.Error("a hero opens a gate that is between it and the lever")
+	}
+
+	// At a corner a hero can stand within 36 px of a lever that is on the other side of two walls or other gates that
+	// touch there
 	corner := func(isFirstWall, isSecondWall bool) (*testRoom, *Gate) {
 		rows, gates := empty(40, 21), []string{`{"id": "far", "cells": [{"x": 35, "y": 3}], "lever": {"x": 10, "y": 10}}`}
 		for i, isWall := range []bool{isFirstWall, isSecondWall} {

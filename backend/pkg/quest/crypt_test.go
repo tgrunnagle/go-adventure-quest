@@ -108,7 +108,6 @@ func checkCryptWays(t *testing.T, room *testRoom, enemies []*Actor, entrance, de
 			t.Errorf("%s is not beyond the first hall", item.GetID())
 		}
 	}
-
 }
 
 // checkBossHall fails the test without free ground of 50x40 cells for a boss, which is further from the first fire than
@@ -147,31 +146,46 @@ func checkBossHall(t *testing.T, room *testRoom, enemies []*Actor, entrance, dee
 	}
 }
 
-// cryptWay is a way from the start of the Crypt to its lever, which test/e2e/quest.js has too (CRYPT_WAY).
+// cryptWay is a way from the start of the Crypt to its lever, which test/e2e/quest.js has too (CRYPT_WAY, and CRYPT_LEVER
+// for its end). A runner is at a place of it once it is within cryptWayPx on both axes, and in the browser it stops
+// within 15 px of the end. The way goes along the axes, clear of the pillars: one that turns late must not end up behind
+// a pillar.
 var cryptWay = []place{
-	{930, 470}, {1130, 500}, {1230, 660}, {1700, 660}, {1810, 480}, {1880, 560}, {1880, 860}, {1860, 990},
-	{1740, 990}, {1600, 800}, {1230, 800}, {1120, 800}, {890, 740},
+	{930, 500}, {1230, 500}, {1230, 640}, {1700, 640}, {1700, 500}, {1890, 500}, {1890, 990},
+	{1700, 990}, {1700, 780}, {1100, 780}, {870, 740},
 }
 
-// AC1.1: the browser test runs along the way to the lever. Here it is shown that a hero that does not stop gets there alive.
+const cryptWayPx = 30.0
+
+// AC1.1: the browser test runs along the way to the lever, once. Here it is shown that a hero gets there alive, also one
+// whose player sees where it is, and so turns, up to 400 ms late, as on a busy machine.
 func TestCrypt_WayToTheLever(t *testing.T) {
 	t.Parallel()
-	room := cryptRoom(t)
-	hero, gate, began := room.join("ann"), room.rules.gates[0], room.clock.Now()
-	for _, to := range cryptWay {
-		for !gate.isOpen && (math.Abs(hero.x-to.x) > 10 || math.Abs(hero.y-to.y) > 10) {
-			room.key(hero, "A", to.x < hero.x-10)
-			room.key(hero, "D", to.x > hero.x+10)
-			room.key(hero, "W", to.y < hero.y-10)
-			room.key(hero, "S", to.y > hero.y+10)
+	end, lever := cryptWay[len(cryptWay)-1], cryptRoom(t).rules.gates[0]
+	if furthest := math.Hypot(math.Abs(end.x-lever.leverX)+15, math.Abs(end.y-lever.leverY)+15); furthest > LeverTouchPx {
+		t.Errorf("who stops within 15 px of the end can be %v px from the lever", furthest)
+	}
+	for late := time.Duration(0); late <= 400*time.Millisecond; late += tick {
+		room := cryptRoom(t)
+		hero, gate, began := room.join("ann"), room.rules.gates[0], room.clock.Now()
+		var was []place
+		left := cryptWay
+		for !gate.isOpen {
+			was = append(was, place{hero.x, hero.y})
+			seen := was[max(0, len(was)-1-int(late/tick))]
+			for len(left) > 1 && math.Abs(left[0].x-seen.x) <= cryptWayPx && math.Abs(left[0].y-seen.y) <= cryptWayPx {
+				left = left[1:]
+			}
+			room.key(hero, "A", left[0].x < seen.x-10)
+			room.key(hero, "D", left[0].x > seen.x+10)
+			room.key(hero, "W", left[0].y < seen.y-10)
+			room.key(hero, "S", left[0].y > seen.y+10)
 			room.run(tick)
 			if hero.dead || room.clock.Now().Sub(began) > time.Minute {
-				t.Fatalf("on the way to %v the hero is at (%v, %v), dead: %v", to, hero.x, hero.y, hero.dead)
+				t.Errorf("%v late, on the way to %v the hero is at (%v, %v), dead: %v", late, left[0], hero.x, hero.y, hero.dead)
+				break
 			}
 		}
-	}
-	if !gate.isOpen {
-		t.Error("the gate is closed")
 	}
 }
 
