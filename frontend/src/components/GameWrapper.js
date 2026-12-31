@@ -44,7 +44,7 @@ const GameWrapper = ({
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState(null);
 
-  // What the player's hero has, and its level and attributes, or null without one (see GameModule.js)
+  // What the player's hero has, and its level, attributes and skills, or null without one (see GameModule.js)
   const [inventory, setInventory] = useState(null);
   const [heroSheet, setHeroSheet] = useState(null);
   // The window that is open: 'menu', 'inventory', 'hero' or null
@@ -158,6 +158,9 @@ const GameWrapper = ({
   const toggleHero = () => window.gameInstance?.toggleHero();
   const toggleZoneMap = () => window.gameInstance?.toggleZoneMap();
 
+  // Of both kinds, for attributes and for skills
+  const freePoints = heroSheet ? heroSheet.free + heroSheet.freeSkills : 0;
+
   const { reason } = useLogin();
   // Why a click on "Sign in" did nothing, or could not. The text of the way back may be the reason already
   const signInError = canSignIn() ? reason : INSECURE_TEXT;
@@ -182,7 +185,7 @@ const GameWrapper = ({
         )}
         {heroSheet && (
           <button type="button" className="window-button" onClick={click(toggleHero)}>
-            Hero (K){heroSheet.free > 0 && `: ${heroSheet.free}`}
+            Hero (K){freePoints > 0 && `: ${freePoints}`}
           </button>
         )}
       </div>
@@ -212,6 +215,9 @@ const GameWrapper = ({
           onRaise={(id, points) => window.gameInstance?.raiseAttribute(id, points)}
           onLower={(id) => window.gameInstance?.lowerAttribute(id)}
           onReset={() => window.gameInstance?.resetAttributes()}
+          onLearn={(id) => window.gameInstance?.learnSkill(id)}
+          onUnlearn={(id) => window.gameInstance?.unlearnSkill(id)}
+          onResetSkills={() => window.gameInstance?.resetSkills()}
           onClose={toggleHero}
         />
       )}

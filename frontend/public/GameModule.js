@@ -107,7 +107,7 @@ class Game {
     // What the player's hero has to fight with, as { weapons, canAct } (see weaponsOf in Inventory.js), or
     // null without a hero
     this.inventory = null;
-    // Its level and its attributes (see heroSheet in Progression.js), or null without a hero
+    // Its level, its attributes and its skills (see heroSheet in Progression.js), or null without a hero
     this.heroSheet = null;
     // MENU, INVENTORY, HERO or null. The zone map is apart from them
     this.openWindow = null;
@@ -685,7 +685,7 @@ class Game {
     if (this.options.onInventoryChange) this.options.onInventoryChange(inventory);
   }
 
-  // Sets the level and the attributes of the hero, and tells the page if they changed
+  // Sets the level, the attributes and the skills of the hero, and tells the page if they changed
   setHeroSheet(sheet) {
     if (JSON.stringify(sheet) === JSON.stringify(this.heroSheet)) return;
     this.heroSheet = sheet;
@@ -714,7 +714,7 @@ class Game {
   }
 
   // Spends points on an attribute, as many as asked for or as there are. Unlike actions with items, those with
-  // attributes also work for the dead, and each counts
+  // attributes and skills also work for the dead, and each counts
   raiseAttribute(id, points) {
     const count = Math.min(points, this.heroSheet?.free ?? 0);
     for (let i = 0; i < count; i++) this.sendInput('Action', { type: 'raise', target: id });
@@ -727,6 +727,20 @@ class Game {
 
   resetAttributes() {
     this.sendInput('Action', { type: 'resetAttributes' });
+  }
+
+  // Learns a rank of a skill
+  learnSkill(id) {
+    this.sendInput('Action', { type: 'learn', target: id });
+  }
+
+  // Takes a rank of a skill back
+  unlearnSkill(id) {
+    this.sendInput('Action', { type: 'unlearn', target: id });
+  }
+
+  resetSkills() {
+    this.sendInput('Action', { type: 'resetSkills' });
   }
 
   toggleMenu() {

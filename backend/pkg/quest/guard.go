@@ -16,7 +16,8 @@ type Guard struct {
 	SpeedPxPerSec float64
 	// HalfArcRad is how far to either side of its direction the guard covers the actor
 	HalfArcRad float64
-	// StaminaPerDamage is what a blocked blow costs for each point of its damage
+	// StaminaPerDamage is what a blocked blow costs for each point of its damage. A skill makes it less (see
+	// Actor.numbers)
 	StaminaPerDamage float64
 	// Break is how long the actor is staggered when a blow breaks its guard
 	Break time.Duration
@@ -140,7 +141,7 @@ func (a *Actor) covers(direction float64) bool {
 // spent on a move since the blow fell counts as if it were there: the blow came first.
 func (a *Actor) block(damage int, fellAt time.Time) (through int, broken bool) {
 	const rounding = 1e-9
-	perDamage := a.kind.Guard.StaminaPerDamage
+	perDamage := a.numbers().staminaPerDamage
 	missing := float64(damage)*perDamage - a.stamina() - a.spentSince(fellAt)
 	if missing <= rounding {
 		// What the stamina of now does not cover comes from those moves, and is not there for the next blow

@@ -1,7 +1,7 @@
 # Input and aim
 
 > **Covers**: The keyboard, the mouse and the controller, how held keys become those that the server gets, the roll, the
-> guard, items and attributes as inputs, and aiming.
+> guard, items, attributes and skills as inputs, and aiming.
 >
 > **Code**: [`frontend/public/GameModule.js`](../../../frontend/public/GameModule.js),
 > [`frontend/public/WalkKeys.js`](../../../frontend/public/WalkKeys.js),
@@ -92,10 +92,10 @@ items by their weapon and their ID, and after the last one the sword again. The 
 attack, a roll or a stagger, so `nextWeapon()` goes on from the weapon asked for last (`wantedWeapon`) for `WEAPON_WANTED_MS`
 (1 s) after that: two presses in an attack go two further. Any other action with items ends that.
 
-**Attributes.** The buttons of the [hero window](react-app.md#hero-window) send the
+**Attributes and skills.** The buttons of the [hero window](react-app.md#hero-window) send the
 [actions with attributes](../backend/progression.md#actions-with-attributes), also for a dead hero: `raiseAttribute(id, points)` one `raise` for each point,
-but no more than are free, `lowerAttribute(id)` and `resetAttributes()`. `heroSheet()` in
-[Progression.js](../../../frontend/public/Progression.js) reads what the window shows from `lvl` and `attrs` of the hero.
+no more than are free, `lowerAttribute(id)` and `resetAttributes()`. `learnSkill(id)`, `unlearnSkill(id)` and `resetSkills()` do so for skills. `heroSheet()` in
+[Progression.js](../../../frontend/public/Progression.js) reads what the window shows from `lvl`, `attrs` and `skills` of the hero.
 
 **Controller** ([Gamepad.js](../../../frontend/public/Gamepad.js)). The client sends the same
 messages for a controller as for the keyboard and the mouse, so the server does not know of it.

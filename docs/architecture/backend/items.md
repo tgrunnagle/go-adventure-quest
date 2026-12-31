@@ -25,7 +25,7 @@ An **attack set** is a named set of attacks by their slots. There is one slot, `
 an attack starts. An attack there has the numbers of its [mechanic](quest.md#attack-mechanics), as in
 `kinds.json`, but neither a damage nor the distances of the script (`startPx`, `keepAwayPx`). A weapon names
 its attack set and has the damage, and the [stamina](defence.md#stamina) that each attack costs. The [attributes](progression.md#attributes)
-of a hero add to the damage.
+and the [skills](progression.md#skills) of a hero add to the damage.
 
 | Weapon | ID | Cell | Attack set | Damage | Stamina | Wind-up, recovery | Reaches |
 |---|---|---|---|---|---|---|---|
@@ -85,7 +85,7 @@ step](training-step.md) in its `actions`.
 ## Death, leaving and reset
 
 - A dead hero keeps its items and its weapon, and comes back with them. Death discards an action that waits.
-- When a player leaves, its items, the equipped one, its checkpoint, its [experience and its attributes](progression.md) go out of the room with it (`putAway()`). The world
+- When a player leaves, its items, the equipped one, its checkpoint, its [experience, its attributes and its skills](progression.md) go out of the room with it (`putAway()`). The world
   has them saved for its account or, without login, its [username](rooms.md#usernames) (`savedHero`), so nobody sees or
   gets them meanwhile. That [player](worlds.md#whose-hero-it-is) gets everything back at its next join (`giveBack()`) and
   stands at the checkpoint, in the zone where that is, with full health.
@@ -94,6 +94,6 @@ step](training-step.md) in its `actions`.
 - A player that only lost its connection stays in the room with everything for 60 s, and then
   [leaves](rooms.md#without-a-connection).
 - A reset puts every item of the map back to its cell, also those of players that are away, and gives every hero the
-  sword and no experience or attribute points. Nothing is kept for anybody after it. A [world](worlds.md) that is saved or has several zones cannot be reset.
+  sword and no experience, attribute points or skill points. Nothing is kept for anybody after it. A [world](worlds.md) that is saved or has several zones cannot be reset.
 - With a database [all of this](worlds.md#what-is-saved) outlasts the rooms and the server: the place of
-  every item on the ground, and the items, the equipped one, the checkpoint, the experience and the attributes of every hero.
+  every item on the ground, and the items, the equipped one, the checkpoint, the experience, the attributes and the skills of every hero.

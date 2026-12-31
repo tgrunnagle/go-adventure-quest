@@ -77,12 +77,12 @@ var moveKeys = []string{"W", "A", "S", "D"}
 const attackKey = "SPACE"
 
 // errNoSuchAction is the error of an action that the game does not have. Its text goes to clients.
-var errNoSuchAction = errors.New("Invalid action. Must be a key (W, A, S, D or SPACE), a left click, a direction, a dodge, a guard, a pickup, an equip, a drop, a raise, a lower or a resetAttributes") //nolint:staticcheck // ST1005: the error messages of the API start with a capital
+var errNoSuchAction = errors.New("Invalid action. Must be a key (W, A, S, D or SPACE), a left click, a direction, a dodge, a guard, a pickup, an equip, a drop, a raise, a lower, a resetAttributes, a learn, an unlearn or a resetSkills") //nolint:staticcheck // ST1005: the error messages of the API start with a capital
 
 // ParseAction returns the input event of an action: W, A, S and D move, a direction turns the hero,
 // SPACE attacks where it looks and a left click attacks where it points. pickup, equip and drop are for
-// items. dodge rolls in a direction, guard holds the guard up, and raise, lower and resetAttributes move attribute
-// points, which only a hero can. The seen time of an
+// items. dodge rolls in a direction, guard holds the guard up, raise, lower and resetAttributes move attribute
+// points, and learn, unlearn and resetSkills skill points, which only a hero can. The seen time of an
 // action means nothing in a training room, which every stepped room is.
 func (r *rules) ParseAction(actorID string, action types.Action) (*game_objects.GameEvent, error) {
 	data := map[string]interface{}{dataPlayerID: actorID}
@@ -148,6 +148,16 @@ func (r *rules) ParseAction(actorID string, action types.Action) (*game_objects.
 		}
 		data[dataAction], data[dataTarget] = action.Type, action.Target
 		return r.event(EventAttributeInput, data), nil
+
+	case actionLearn, actionUnlearn, actionResetSkills:
+		if r.enemyIDs[actorID] {
+			return nil, errors.New("Invalid action. An enemy has no skills") //nolint:staticcheck // ST1005: as above
+		}
+		if action.Type != actionResetSkills && levels.skill(action.Target) < 0 {
+			return nil, errors.New("Invalid action. There is no such skill") //nolint:staticcheck // ST1005: as above
+		}
+		data[dataAction], data[dataTarget] = action.Type, action.Target
+		return r.event(EventSkillInput, data), nil
 
 	default:
 		return nil, errNoSuchAction

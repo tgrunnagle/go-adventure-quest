@@ -104,7 +104,7 @@ func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 	hero.dir, hero.aim = math.Pi/2, math.Pi/2
 	saved := r.readSaved(join.Saved)
 	hero.checkpoint = r.savedCheckpoint(saved)
-	hero.xp, hero.spent = saved.XP, saved.Attributes.spent()
+	hero.xp, hero.spent, hero.ranks = saved.XP, saved.Attributes.spent(), saved.Skills.ranks()
 	hero.live(r.spawnPlace(hero))
 	if join.Arrival != nil {
 		if x, y, exists := r.arrivalPlace(hero, join.Arrival.Passage); exists {
@@ -594,7 +594,7 @@ func (r *rules) isActor(a *Actor) bool {
 func (r *rules) AfterEvent(*game_objects.GameEvent) {}
 
 // Reset puts the enemies back to their homes and the heroes, in the order they joined, to the start of
-// the map, all alive and without items, experience or attribute points, and all items to where the map has them, also
+// the map, all alive and without items, experience or points of either kind, and all items to where the map has them, also
 // those of players that are away. It removes the bolts, closes the gates, and sets all counts to 0.
 func (r *rules) Reset() {
 	for _, b := range r.bolts {
@@ -629,6 +629,7 @@ func (r *rules) Reset() {
 			a.held, a.equipped, a.itemAction, a.guardHeld = nil, nil, nil, false
 			a.xp, a.hasMovedPoints = 0, false
 			clear(a.spent)
+			clear(a.ranks)
 			a.guardPressedAt, a.guardBroken = time.Time{}, false
 			a.forgetNumbers() // Its player holds nothing any more
 			a.live(r.spawnPlace(a))

@@ -16,9 +16,10 @@ const (
 	// savedVersion is the version of the format of savedZone and savedHero. Versions 1 and 2 are of a world that was
 	// one room, whose state savedState2 is. A change that older code would read wrongly needs a new one, and SplitWorld
 	// and the readers have to go on reading the older ones.
-	savedVersion = 6
-	// attributesVersion has no gates, experienceVersion no attributes either, and zonesVersion, the first with zones, no
-	// experience either. All else is as in savedVersion
+	savedVersion = 7
+	// skillsVersion has no gates, attributesVersion no skills either, experienceVersion no attributes either, and
+	// zonesVersion, the first with zones, no experience either. All else is as in savedVersion
+	skillsVersion     = 6
 	attributesVersion = 5
 	experienceVersion = 4
 	zonesVersion      = 3
@@ -40,7 +41,7 @@ type savedItem struct {
 	Y    float64 `json:"y"`
 }
 
-// savedHero is what outlasts a hero: its checkpoint, its experience, its attributes and what it holds.
+// savedHero is what outlasts a hero: its checkpoint, its experience, its attributes, its skills and what it holds.
 type savedHero struct {
 	Version int `json:"version"`
 	// Username is the one that the player of an account had last. A hero without an account has its username as its key
@@ -52,7 +53,9 @@ type savedHero struct {
 	XP int `json:"xp,omitempty"`
 	// Attributes are the points that it has spent
 	Attributes savedPoints `json:"attributes,omitempty"`
-	Items      []heldItem  `json:"items,omitempty"`
+	// Skills are the ranks that it has learned
+	Skills savedPoints `json:"skills,omitempty"`
+	Items  []heldItem  `json:"items,omitempty"`
 	// Equipped is the ID of one of the items, or empty
 	Equipped string `json:"equipped,omitempty"`
 }
@@ -158,7 +161,7 @@ func (r *rules) Save() (engine.Changes, error) {
 	return changes, nil
 }
 
-// NoteChanges lets the next Save return the attribute points that have been moved since the last tick.
+// NoteChanges lets the next Save return the points of heroes that have been moved since the last tick.
 func (r *rules) NoteChanges() {
 	for _, a := range r.actors {
 		a.noteMovedPoints()
@@ -209,7 +212,8 @@ func savedName(hero *Actor) string {
 
 // saveHero returns what a hero has, or nil if that is nothing.
 func (r *rules) saveHero(hero *Actor) (json.RawMessage, error) {
-	saved := savedHero{Version: savedVersion, Username: savedName(hero), XP: hero.xp, Attributes: hero.savePoints()}
+	saved := savedHero{Version: savedVersion, Username: savedName(hero), XP: hero.xp,
+		Attributes: savePoints(hero.spent, attributeAt), Skills: savePoints(hero.ranks, skillAt)}
 	if hero.checkpoint != nil {
 		saved.Zone, saved.Checkpoint = string(hero.checkpoint.zone), hero.checkpoint.GetID()
 	}
@@ -342,7 +346,7 @@ func decodeSaved(document json.RawMessage, state any, versions ...int) error {
 // readZone reads a savedZone that this server can play.
 func readZone(document json.RawMessage) (*savedZone, error) {
 	var zone savedZone
-	if err := decodeSaved(document, &zone, zonesVersion, experienceVersion, attributesVersion, savedVersion); err != nil {
+	if err := decodeSaved(document, &zone, zonesVersion, experienceVersion, attributesVersion, skillsVersion, savedVersion); err != nil {
 		return nil, err
 	}
 	for _, item := range zone.Items {
@@ -357,11 +361,12 @@ func readZone(document json.RawMessage) (*savedZone, error) {
 }
 
 // readHero reads a savedHero whose items this server knows. One with more experience than the last level needs, such as
-// from a release with other numbers, has as much as that. If the points that it has spent do not fit (see
-// savedPoints.fit), it has all of them free.
+// from a release with other numbers, has as much as that. If the points that it has spent on
+// attributes do not fit (see fitAttributes), it has all of them free, and then the same goes for its skills (see
+// fitSkills), which may have needed those points.
 func readHero(document json.RawMessage) (*savedHero, error) {
 	var hero savedHero
-	if err := decodeSaved(document, &hero, zonesVersion, experienceVersion, attributesVersion, savedVersion); err != nil {
+	if err := decodeSaved(document, &hero, zonesVersion, experienceVersion, attributesVersion, skillsVersion, savedVersion); err != nil {
 		return nil, err
 	}
 	for _, item := range hero.Items {
@@ -373,8 +378,12 @@ func readHero(document json.RawMessage) (*savedHero, error) {
 		return nil, errors.New("a hero has less than no experience")
 	}
 	hero.XP = min(hero.XP, levels.most())
-	if !hero.Attributes.fit(levels.level(hero.XP)) {
+	level := levels.level(hero.XP)
+	if !hero.Attributes.fitAttributes(level) {
 		hero.Attributes = nil
+	}
+	if !hero.Skills.fitSkills(level, hero.Attributes.spent()) {
+		hero.Skills = nil
 	}
 	return &hero, nil
 }
@@ -514,42 +523,83 @@ func (Quest) HeroZone(document json.RawMessage) game_maps.MapType {
 	return game_maps.MapType(hero.Zone)
 }
 
-// savedPoints are the points that a saved hero has spent, by the IDs of the attributes. They are no whole numbers by
-// their type, so that whatever number is saved can be read.
+// savedPoints are the points that a saved hero has spent, by the IDs of the attributes or the skills. They are no whole
+// numbers by their type, so that whatever number is saved can be read.
 type savedPoints map[string]float64
 
-// savePoints returns the points that a hero has spent, or nil if it has none.
-func (a *Actor) savePoints() savedPoints {
+// savePoints returns points by their places in the file as they are saved, or nil if there are none. idAt returns the ID
+// at a place.
+func savePoints(points []int, idAt func(int) string) savedPoints {
 	var saved savedPoints
-	for i, points := range a.spent {
-		if points > 0 {
+	for i, n := range points {
+		if n > 0 {
 			if saved == nil {
 				saved = make(savedPoints)
 			}
-			saved[levels.Attributes[i].ID] = float64(points)
+			saved[idAt(i)] = float64(n)
 		}
 	}
 	return saved
 }
 
-// fit reports whether a hero of a level can have spent these points: on attributes that there are, on each a whole number
-// from 1, and no more than it has.
-func (s savedPoints) fit(level int) bool {
-	left := float64(levels.points(level))
-	for id, points := range s {
-		if levels.attribute(id) < 0 || points < 1 || points != math.Trunc(points) || points > left {
+// fit reports whether these are points that somebody with so many can have spent: on each a whole number from 1 to what
+// mostOf says, which is 0 for an ID that there is not, and no more than there are.
+func (s savedPoints) fit(points int, mostOf func(id string) int) bool {
+	left := float64(points)
+	for id, n := range s {
+		if n < 1 || n > float64(mostOf(id)) || n != math.Trunc(n) || n > left {
 			return false
 		}
-		left -= points
+		left -= n
+	}
+	return true
+}
+
+// fitAttributes reports whether a hero of a level can have spent these points on its attributes.
+func (s savedPoints) fitAttributes(level int) bool {
+	points := levels.points(level)
+	return s.fit(points, func(id string) int {
+		if levels.attribute(id) < 0 {
+			return 0
+		}
+		return points
+	})
+}
+
+// fitSkills reports whether a hero of a level can have these ranks, with what it has spent on its attributes.
+func (s savedPoints) fitSkills(level int, spent []int) bool {
+	fits := s.fit(levels.skillPoints(level), func(id string) int {
+		if i := levels.skill(id); i >= 0 {
+			return levels.skills[i].LastRank
+		}
+		return 0
+	})
+	if !fits {
+		return false
+	}
+	ranks := s.ranks()
+	for i, rank := range ranks {
+		if rank > 0 && !levels.meets(i, spent, ranks) {
+			return false
+		}
 	}
 	return true
 }
 
 // spent returns the points by the places of the attributes in the file. They have to fit.
 func (s savedPoints) spent() []int {
-	spent := make([]int, len(levels.Attributes))
-	for id, points := range s {
-		spent[levels.attribute(id)] = int(points)
+	return s.byPlace(len(levels.Attributes), levels.attribute)
+}
+
+// ranks returns the points by the places of the skills in the file. They have to fit.
+func (s savedPoints) ranks() []int {
+	return s.byPlace(len(levels.skills), levels.skill)
+}
+
+func (s savedPoints) byPlace(places int, placeOf func(id string) int) []int {
+	points := make([]int, places)
+	for id, n := range s {
+		points[placeOf(id)] = int(n)
 	}
-	return spent
+	return points
 }
