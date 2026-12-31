@@ -196,6 +196,7 @@ func TestLoad_Experience(t *testing.T) {
 		{`{"version": 4, "xp": 53201}`, 20, 53200},
 		{`{"version": 4, "xp": 9000000}`, 20, 53200},
 		{`{"version": 5, "xp": 40}`, 2, 40},
+		{`{"version": 6, "xp": 40}`, 2, 40},
 		{`{"version": 4}`, 1, 0},
 		{`{"version": 3}`, 1, 0},
 	} {

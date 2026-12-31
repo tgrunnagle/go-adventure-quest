@@ -101,7 +101,7 @@ func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 	hero.dir, hero.aim = math.Pi/2, math.Pi/2
 	saved := r.readSaved(join.Saved)
 	hero.checkpoint = r.savedCheckpoint(saved)
-	hero.xp, hero.spent, hero.ranks = saved.XP, saved.Attributes.spent(), make([]int, len(levels.skills))
+	hero.xp, hero.spent, hero.ranks = saved.XP, saved.Attributes.spent(), saved.Skills.ranks()
 	hero.live(r.spawnPlace(hero))
 	if join.Arrival != nil {
 		if x, y, exists := r.arrivalPlace(hero, join.Arrival.Passage); exists {

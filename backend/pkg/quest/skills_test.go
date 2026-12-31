@@ -1,6 +1,8 @@
 package quest
 
 import (
+	"encoding/json"
+	"fmt"
 	"math"
 	"reflect"
 	"slices"
@@ -8,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"go-ws-server/pkg/engine"
 	"go-ws-server/pkg/engine/constants"
 	"go-ws-server/pkg/engine/types"
 )
@@ -430,6 +433,68 @@ func TestReset_Skills(t *testing.T) {
 		if state := a.GetState(); a.freeSkillPoints() != 0 || state[constants.StateHealth] != 100 || state[StateMaxHealth] != 100 || state[StateMaxStamina] != 100 {
 			t.Errorf("after the reset %s has %d free skill points and %v", a.GetID(), a.freeSkillPoints(), state)
 		}
+	}
+}
+
+// AC4.3: a hero whose saved ranks do not fit has all its skill points free, and nothing else changes, unless its attributes
+// do not fit either. no e2e because no page can make such a world.
+func TestLoad_SkillsThatDoNotFit(t *testing.T) {
+	t.Parallel()
+	const level5 = 800 // With 4 skill points and 12 attribute points
+	for _, tt := range []struct{ attributes, skills, wantAttributes, want string }{
+		{`{"str": 2, "con": 10}`, `{"vigor": 1, "bulwark": 3}`, "str:2,con:10", "vigor:1,bulwark:3"},
+		{`{"str": 2}`, `{"edge": 4}`, "str:2", "edge:4"},
+		{`{"str": 2}`, `{}`, "str:2", ""},
+		// A skill that is gone
+		{`{"str": 2}`, `{"luck": 1}`, "str:2", ""},
+		{`{"str": 2}`, `{"edge": 1, "luck": 1}`, "str:2", ""},
+		// No rank from 1 to the last
+		{`{"str": 2}`, `{"edge": 0, "vigor": 1}`, "str:2", ""},
+		{`{"str": 2}`, `{"edge": -1, "vigor": 1}`, "str:2", ""},
+		{`{"str": 2}`, `{"edge": 1.5}`, "str:2", ""},
+		{`{"str": 2}`, `{"edge": 1e300}`, "str:2", ""},
+		// A need that is not met
+		{`{"str": 2, "con": 9}`, `{"vigor": 1, "bulwark": 1}`, "str:2,con:9", ""},
+		{`{"str": 2, "con": 10}`, `{"edge": 1, "bulwark": 1}`, "str:2,con:10", ""},
+		// More ranks than points
+		{`{"str": 2}`, `{"edge": 5}`, "str:2", ""},
+		{`{"str": 2}`, `{"edge": 2, "vigor": 3}`, "str:2", ""},
+		// Attributes that do not fit take along ranks that need them, but no others
+		{`{"con": 13}`, `{"vigor": 1, "bulwark": 1}`, "", ""},
+		{`{"con": 10, "luck": 1}`, `{"vigor": 1, "bulwark": 1}`, "", ""},
+		{`{"con": 13}`, `{"vigor": 4}`, "", "vigor:4"},
+	} {
+		what := tt.attributes + " and " + tt.skills
+		document := fmt.Sprintf(`{"Zones": {"test": {"version": 6, "items": []}}, "Heroes": {
+			"username:ANN": {"version": 6, "xp": %d, "attributes": %s, "skills": %s},
+			"username:BEN": {"version": 6, "xp": 160, "attributes": {"dex": 3}, "skills": {"flight": 2}}}}`, level5+5, tt.attributes, tt.skills)
+		room := newTestRoom(t, engine.Options{}, with(empty(20, 20), 5, 5, '@')...)
+		room = loadedRoom(t, room.gameMap, document)
+		if len(room.saved) != 2 {
+			t.Fatalf("%d heroes are saved", len(room.saved))
+		}
+		if err := (Quest{}).CheckWorld(Quest{}.Maps(), &engine.WorldState{Heroes: room.saved}); err != nil {
+			t.Errorf("%s: the world is refused: %v", what, err)
+		}
+		hero := room.enter(engine.Join{PlayerID: "1", Name: "ann", Username: "ANN"})
+		other := room.enter(engine.Join{PlayerID: "2", Name: "ben", Username: "BEN"})
+		room.run(tick)
+		attributesAre(t, what, hero, tt.wantAttributes)
+		skillsAre(t, what, hero, tt.want)
+		attributesAre(t, what+", the other", other, "dex:3")
+		skillsAre(t, what+", the other", other, "flight:2")
+		if hero.xp != level5+5 || levels.level(hero.xp) != 5 || tt.want == "" && hero.freeSkillPoints() != 4 {
+			t.Errorf("%s: %d experience, level %d and %d free skill points", what, hero.xp, levels.level(hero.xp), hero.freeSkillPoints())
+		}
+	}
+
+	// The last rank counts also where there are points for more
+	saved, err := readHero(json.RawMessage(`{"version": 6, "xp": 53200, "skills": {"edge": 6}}`))
+	if err != nil || saved.Skills != nil {
+		t.Errorf("rank 6 of 5: %+v, %v", saved, err)
+	}
+	if saved, err = readHero(json.RawMessage(`{"version": 6, "xp": 53200, "skills": {"edge": 5, "vigor": 5}}`)); err != nil || len(saved.Skills) != 2 {
+		t.Errorf("two last ranks: %+v, %v", saved, err)
 	}
 }
 
