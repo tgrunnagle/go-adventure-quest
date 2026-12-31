@@ -57,7 +57,7 @@ Before you finish, also check that `docs/architecture/` still describes the code
 
 ## Tests for acceptance criteria
 
-Every acceptance criterion of an issue gets a passing automated test that is not vacuous (it checks the outcome the criterion states). Show it on as much of the real stack as possible: a browser test (`test/e2e/`) against a `task compose` deployment first, then an integration test against a real server, and a unit test alone only with a stated reason (`no e2e because ...`). The PR maps each criterion to its tests. Read [docs/agents/testing.md](docs/agents/testing.md).
+Every acceptance criterion of an issue gets a passing automated test that is not vacuous (it checks the outcome the criterion states). Test it at the lowest level where everything it is about is real: a rule of the quest in a unit test, a message or a timeout in an integration test against a real server. A feature that a player notices also has one browser test (`test/e2e/`) of its main path, against a `task compose` deployment. The PR maps each criterion to its tests. Read [docs/agents/testing.md](docs/agents/testing.md).
 
 ## Pull requests
 
