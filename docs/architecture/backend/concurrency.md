@@ -18,11 +18,11 @@
 
 | Scope | Lock | Location | Protects |
 |-------|------|----------|----------|
-| Server | `serverLock` | [server.go](../../../backend/pkg/engine/server/server.go) | Connection maps, activity tracking, the [enemy controllers](enemy-control.md) and their tokens |
+| Server | `serverLock` | [server.go](../../../backend/pkg/engine/server/server.go) | Connection maps, what each connection was last sent of the [party](websocket.md#websocket-protocol), activity tracking, the [enemy controllers](enemy-control.md) and their tokens |
 | Room | `simLock` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | The room's simulation: one event, reset, join, leave or state read at a time. Also every other field of `GameRoom` whose comment says `simLock` guards it, such as `updateSeq`, and the state of its [rules](ruleset.md#when-the-room-calls-the-rules), such as the stats |
 | Room | `LockObject` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | Player list and the connections of its players, episode and training start time, and the [game master](game-master.md#game-master) |
 | Room | both `simLock` and `LockObject` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | `closed`, whether the room is [about to be removed](rooms.md#closing-a-room): written with both held, read with either |
-| World | `world.lock` | [world.go](../../../backend/pkg/engine/server/world.go) | What the rooms of a [world](zones.md) share: its name, its members with the room of each, when each was connected, the newest saved state, the revision, and whether it is closing. Its holder takes no other lock but that of the saver |
+| World | `world.lock` | [world.go](../../../backend/pkg/engine/server/world.go) | What the rooms of a [world](zones.md) share: its name, its members with the room of each, when each was connected, the newest saved state, the revision, the number of the last `Party`, and whether it is closing. Its holder takes no other lock but that of the saver |
 | World saver | `worldSaver.lock` | [world_saver.go](../../../backend/pkg/engine/server/world_saver.go) | The documents of [worlds](worlds.md#saving) that wait to be written. Its holder takes no other lock and does not wait for the database, so a document is handed on under `world.lock` |
 | Stepped room | `stepLock` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | One step at a time per stepped room |
 | Room random | `lockedRand.mu` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | Per-room random source (`*rand.Rand` is not concurrency-safe) |
@@ -101,7 +101,7 @@ takes `simLock` or `LockObject`.
 
 **Pattern:** Per-room tick goroutine (none for stepped rooms, which advance on the request goroutine
 of `/api/training/step`) + per-connection read goroutine, and one that sends its
-[pings](websocket.md#websocket-protocol) + worker goroutines for update queues.
+[pings](websocket.md#websocket-protocol) + one goroutine per world, but not for training, that sends its `Party` messages (`runParty()`) + worker goroutines for update queues.
 
 **Client limits:** `clientLimits.mu` guards what is remembered of the clients
 ([client_limits.go](../../../backend/pkg/engine/server/client_limits.go)). Its holder takes no other lock

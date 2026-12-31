@@ -197,17 +197,22 @@ func (s *Server) openRoom(room *GameRoom, onAdd func()) error {
 		for _, zone := range room.world.zones {
 			zone.StopTickLoop()
 		}
+		room.world.noteGone()
 		s.forgetWorld(room.world)
 		return err
 	}
 	return nil
 }
 
-// startTicks starts the tick loops of the rooms of a world, whose players from now on move between them.
+// startTicks starts the tick loops of the rooms of a world, whose players from now on move between them and get Party
+// messages.
 func (s *Server) startTicks(w *world) {
 	w.playerMoved = s.playerMoved
 	for _, zone := range w.zones {
 		zone.StartTickLoop(s.tick)
+	}
+	if w.first().hasParty() {
+		go s.runParty(w)
 	}
 }
 

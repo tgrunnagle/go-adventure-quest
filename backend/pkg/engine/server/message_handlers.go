@@ -92,6 +92,7 @@ func (s *Server) handleRejoinGame(conn *Connection, req types.RejoinGameRequest)
 	log.Printf("Player %s rejoined game room %s", player.ID, zone.ID)
 
 	s.queueFullUpdate(zone.ID)
+	s.sendParty(zone, conn)
 }
 
 // rejoin makes conn a connection of the player that req names, for the account that sent it, in the room of the world

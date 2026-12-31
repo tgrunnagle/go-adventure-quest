@@ -75,6 +75,7 @@ input counts whatever its `n`. A rejoin begins the numbers anew. In another [zon
 | Type | Purpose |
 |------|---------|
 | `GameState` | Object states + events + training info, numbered by `seq` and timed by `simTimeMs` (see GameState below) |
+| `Party` | Who is in the world, and where the heroes in the zone of the recipient are, as `{seq, players}` (see Party below) |
 | `ExitGameResponse` | Answer to `ExitGame`, always `{success: true, error: ""}`, sent after the player and its connection have been removed from the room. A failed exit gets an `ErrorMessage` instead |
 | `RejoinGameResponse` | Answer to `RejoinGame`, and also sent unasked when the player has gone to another [zone](zones.md#the-way-of-a-hero): after the last update of the old room and before the first of the new one. Always with every field but `moves`: on success `success: true`, an empty `error`, and `roomId, roomName, roomCode, roomPassword, playerName, playerId, mapTheme, game, mapSizeX, mapSizeY, zone, zoneName` (the room that the player is in, the name of the room's game, the size of its map in pixels, and the type and the name of the map). So every rejoining player gets the room's password, and `mapTheme` is the theme of the room's map at the time of the rejoin (see [Maps](maps.md#maps)); full updates carry it too. `moves` has the numbers by which a player moves, which the rules of the game supply (`Ruleset.Moves()`; [those of the quest](../frontend/prediction.md#the-numbers)); a training room leaves it out. On failure `success: false` with `error` "Room not found", "Player not found in room" or "Invalid player token" and the other fields empty; the last two are denied accesses (`rejoin`). With [login](login.md) also "Sign in to play" with `reason` `login_required`, or `reason` `login_unavailable` while the login cannot be checked; the connection then stays open for another try. Nothing changes on a failure: a connection that was joined to a room still is. "Player not found in room" is also the answer to a player that has left after [60 s without a connection](rooms.md#without-a-connection), or whose place somebody took who joined with its [name or, with login, account](rooms.md#usernames) |
 | `ControlEnemiesResponse` | Answer to `ControlEnemies`, as `{success, error, mapSizeX, mapSizeY}` (see [Control of enemies](enemy-control.md#messages)) |
@@ -116,7 +117,21 @@ comes into the box is sent with its whole state, and one that leaves it as `null
 gone. Events with a place (`x`, `y`) outside the box are left out, and an update with nothing for the
 player is not sent. The map's own objects go to everyone. Spectators of training rooms, the [enemy
 controller](enemy-control.md), step results and
-`/api/rooms/{id}/state` have the whole map.
+`/api/rooms/{id}/state` have the whole map. The places of the other heroes in the zone are the one exception: a
+player gets them wherever they are, in `Party`.
+
+**Party:** `types.Party`, `{seq, players: [{name, zone, isSpectator, id, x, y, dead}]}`, tells the players and spectators of a
+[world](zones.md) who is in it ([party.go](../../../backend/pkg/engine/server/party.go)). `zone` is the name that players
+see. `id`, `x`, `y`, in whole pixels, and `dead` are there only for a hero in the zone of the recipient, and are left out
+for everybody else. It names no enemy, and nobody who is on the way between two zones. The players are sorted by name.
+
+- **When:** at once after a `RejoinGameResponse`, asked for or not. Otherwise in rounds, every 250 ms (`PARTY_INTERVAL`), and only if
+  `players` is not what the connection was last sent (`Connection.takeParty()`). A page that got its first between two rounds sits out the
+  next one.
+- **Not to** anybody in a training or stepped room, nor to an [enemy controller](enemy-control.md). Bot players get it, and
+  bot2 ignores it.
+- **Order:** `seq` grows with each message of the world, also across zones, and has nothing to do with that of `GameState`. Of two
+  messages that arrive in the wrong order the one with the higher `seq` is newer.
 
 **Settings:** every full update of a room that is not a training room carries the room's
 [settings](game-master.md#settings), as `"settings": {"roomName": "Friday"}`. `roomName` is the

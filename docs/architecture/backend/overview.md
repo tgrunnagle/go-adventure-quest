@@ -71,6 +71,7 @@ backend/
     │   │   ├── lost_players.go       # Removes people without a connection
     │   │   ├── room_closing.go       # Closes a world before the cleanup removes its rooms
     │   │   ├── world.go              # What the rooms of a world share: its members, name and newest state; joining and closing it
+    │   │   ├── party.go              # Party messages: who is in a world, and where the heroes of the zone are
     │   │   ├── zones.go              # The zones of a world, and the way of a player from one to another
     │   │   ├── worlds.go             # Makes, saves and wakes the rooms of worlds
     │   │   ├── world_saver.go        # Writes the documents of worlds to the store

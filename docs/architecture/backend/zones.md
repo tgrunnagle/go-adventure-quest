@@ -5,6 +5,7 @@
 >
 > **Code**: [`backend/pkg/engine/server/zones.go`](../../../backend/pkg/engine/server/zones.go),
 > [`backend/pkg/engine/server/world.go`](../../../backend/pkg/engine/server/world.go),
+> [`backend/pkg/engine/server/party.go`](../../../backend/pkg/engine/server/party.go),
 > [`backend/pkg/quest/passage.go`](../../../backend/pkg/quest/passage.go),
 > [`backend/pkg/engine/game_maps/catalog.go`](../../../backend/pkg/engine/game_maps/catalog.go)
 >
@@ -39,6 +40,8 @@ without a database, and also the only room of a training game.
 - The [rules for names and accounts](rooms.md#usernames) hold for all zones together: one that has a connection is taken in every
   zone, and one without can be taken over from any. Then every zone gets a full update, since
   the one before may have been in another zone than the one who joins.
+- Everybody hears of all others in the world by name and zone, and of the places of the heroes in the own zone, in
+  [`Party`](websocket.md#websocket-protocol) messages, which count through all zones.
 - A rename by the game master of any zone renames the world, and every zone gets a full update.
 - [Bot players](bot-api.md#bot-players) belong to the zone that they are in: only its people list them, and only its game
   master removes them.
@@ -76,7 +79,7 @@ joins in one of the other. In between it is **on its way**: a member of the worl
    `followPlayer()` moves each connection of the player to the new room.
 4. `tellMove()` moves the connection and writes a [`RejoinGameResponse`](websocket.md#websocket-protocol) that the client
    did not ask for, in one hold of the connection's `WriteMutex`. So the message comes after the last update of the old
-   room and before the first of the new one. A full update follows. The page goes on with the [numbers of its
+   room and before the first of the new one. A full update and a `Party` follow. The page goes on with the [numbers of its
    inputs](../frontend/prediction.md#the-numbers), as some may still be on their way to the old room.
 
 While a player is on its way, which takes a moment unless a room is held up:

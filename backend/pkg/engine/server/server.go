@@ -75,7 +75,9 @@ type Connection struct {
 	// isController is whether the connection controls, or has controlled, the enemies of its room.
 	// It is written with serverLock held
 	isController bool
-	WriteMutex   sync.Mutex
+	// party is what the connection was last sent of the party in its room (see party.go). It is guarded by serverLock
+	party      partyState
+	WriteMutex sync.Mutex
 	// nobodySince is when the connection opened or its player last left. Only the goroutine that reads
 	// uses it
 	nobodySince time.Time
