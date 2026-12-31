@@ -8,7 +8,7 @@ import { Constants } from '../public/Constants.js';
 import { GameStateManager } from '../public/GameStateManager.js';
 import { RENDERERS } from '../public/game_objects/registry.js';
 import { facingOf } from '../public/game_objects/ActorGameObject.js';
-import { LAST_LEVEL, levelShare, levelStart, XP_FACTOR } from '../public/Progression.js';
+import { ATTRIBUTES, damageOf, heroSheet, LAST_LEVEL, levelShare, levelStart, POINTS_PER_LEVEL, XP_FACTOR } from '../public/Progression.js';
 import { DEFAULT_WEAPON, weaponAngle, WEAPONS } from '../public/Weapons.js';
 import { ACTOR_POSES, ART_SCALE, backdropSheet, FRAMES, sprites } from '../public/Sprites.js';
 import { assertNear, FakeCanvas, installFakeBrowser, playInWindow } from './fake-browser.mjs';
@@ -235,9 +235,10 @@ test('AC1.6: a new level plays its sound once, and a rejoin, a hero that comes i
     assert.deepEqual(names(), [['level', true]]);
 });
 
-test('the client has the numbers of the levels that the server has', () => {
+test('the client has the numbers of the levels and the attributes that the server has', () => {
     const file = new URL('../../backend/pkg/quest/progression.json', import.meta.url);
-    assert.deepEqual({ lastLevel: LAST_LEVEL, xpFactor: XP_FACTOR }, JSON.parse(readFileSync(file, 'utf8')));
+    const attributes = [...ATTRIBUTES].map(([attribute, numbers]) => ({ attribute, ...numbers }));
+    assert.deepEqual({ lastLevel: LAST_LEVEL, xpFactor: XP_FACTOR, pointsPerLevel: POINTS_PER_LEVEL, attributes }, JSON.parse(readFileSync(file, 'utf8')));
     assert.deepEqual([1, 2, 3, 4, 6, 10, 20].map(levelStart), [0, 40, 160, 400, 1400, 6600, 53200]);
     assert.equal(levelShare(2, 100), 0.5);
 });
@@ -669,7 +670,7 @@ test('AC3.2: pressed twice in one attack it goes two further, and later on from 
 test('AC3.2: the keys for items do nothing in a text field, with a modifier, when dead or without a hero', async (t) => {
     const { game, press, actions, update } = await gameWithItems(t, mine('a'));
     const field = { closest: (selector) => selector.includes('input') };
-    for (const key of ['e', 'q', 'i']) {
+    for (const key of ['e', 'q', 'i', 'k']) {
         press(key, { target: field });
         press(key, { ctrlKey: true });
         press(key, { repeat: true });
@@ -687,10 +688,60 @@ test('AC3.2: the keys for items do nothing in a text field, with a modifier, whe
 
     // Without a hero in the update the window closes
     game.handleMessage({ data: JSON.stringify({ type: 'GameState', payload: { seq: 99, fullUpdate: true, objectStates: byId(item('a')) } }) });
-    assert.deepEqual([game.inventory, game.openWindow], [null, null]);
-    ['e', 'q', 'i'].forEach(key => press(key));
+    assert.deepEqual([game.inventory, game.heroSheet, game.openWindow], [null, null, null]);
+    ['e', 'q', 'i', 'k'].forEach(key => press(key));
     assert.deepEqual(actions(), []);
     assert.equal(game.openWindow, null);
+});
+
+test('the window of a hero shows its points and what they give, also of an attribute that the page does not know', () => {
+    const sheet = (state) => {
+        const { level, free, attributes } = heroSheet(hero('ann', state));
+        return [level, free, ...attributes.map(({ name, value, points, gives }) => [name, value, points, gives])];
+    };
+    const none = [['Strength', 10, 0, '+0% melee damage'], ['Dexterity', 10, 0, '+0% ranged damage'], ['Constitution', 10, 0, '+0 health, +0 stamina']];
+    assert.deepEqual(sheet({ attrs: '' }), [1, 0, ...none]);
+    assert.deepEqual(sheet({ lvl: 2 }), [2, 3, ...none], 'a server without attributes');
+    assert.deepEqual(sheet({ lvl: 20, attrs: 'str:3,con:12,luck:2' }), [20, 40,
+        ['Strength', 13, 3, '+3% melee damage'], none[1], ['Constitution', 22, 12, '+24 health, +12 stamina'], ['luck', 12, 2, null]]);
+});
+
+test('the damage of a weapon is that of the server for every table value, and the other attribute changes nothing', () => {
+    for (const [damage, id, attackSet, other, want] of [
+        [25, 'str', 'melee', 'ranged', [25, 26, 28, 30, 33, 39]],
+        [35, 'str', 'melee', 'ranged', [35, 37, 39, 42, 46, 55]],
+        [15, 'dex', 'ranged', 'melee', [15, 16, 17, 18, 20, 24]],
+    ]) {
+        const damages = (set) => [0, 5, 10, 20, 30, 57].map(points => damageOf({ attrs: points ? `${id}:${points}` : '' }, damage, set));
+        assert.deepEqual(damages(attackSet), want);
+        assert.deepEqual(damages(other), want.map(() => damage));
+    }
+});
+
+test('raising sends as many actions as there are points and no more than asked for, also of a dead hero', async (t) => {
+    const { game, actions, update } = await gameWithItems(t);
+    const raise = { type: 'raise', target: 'str' };
+    game.raiseAttribute('str', 5);
+    assert.deepEqual(actions(), [], 'without a point');
+    update(hero(PLAYER_ID, { lvl: 2, dead: true }));
+    game.raiseAttribute('str', 5);
+    assert.deepEqual(actions(), [raise, raise, raise]);
+    update(hero(PLAYER_ID, { lvl: 4, attrs: 'con:1' }));
+    game.raiseAttribute('str', 5);
+    assert.deepEqual(actions(), Array(5).fill(raise));
+    game.raiseAttribute('str', 1);
+    game.lowerAttribute('con');
+    game.resetAttributes();
+    assert.deepEqual(actions(), [raise, { type: 'lower', target: 'con' }, { type: 'resetAttributes' }]);
+});
+
+test('one window of the hero is open at a time, and its key closes it again', async (t) => {
+    const { game, press, actions } = await gameWithItems(t);
+    const heard = [];
+    game.options.onOpenWindowChange = (name) => heard.push(name);
+    ['k', 'i', 'k', 'K'].forEach(key => press(key));
+    assert.deepEqual(heard, ['hero', 'inventory', 'hero', null]);
+    assert.deepEqual(actions(), []);
 });
 
 test('AC3.2: Y of a controller picks up and RB takes the next weapon, once for each press', async (t) => {

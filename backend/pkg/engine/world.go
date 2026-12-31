@@ -89,8 +89,11 @@ type SavedGame interface {
 type SavedRuleset interface {
 	Ruleset
 	// Save returns what has changed since Save was last called, or since the rules were made or loaded. The
-	// room asks after each tick, input, join and leave, so whoever leaves has nothing unsaved.
+	// room asks after each tick, input, join and leave. What a player had that has left is among it too.
 	Save() (Changes, error)
+	// NoteChanges lets the next Save also return the changes that the rules would only let it return after the next
+	// tick, so that many inputs between two ticks need not make as many saves. The room calls it as it closes.
+	NoteChanges()
 	// SaveZone returns all of the state that outlasts the room, but for that of its players.
 	SaveZone() (json.RawMessage, error)
 	// Load replaces that state by a saved one, which CheckWorld has accepted. The room is new and has no

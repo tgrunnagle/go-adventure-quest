@@ -47,7 +47,8 @@ They meet in five interfaces in [ruleset.go](../../../backend/pkg/engine/ruleset
 | `Stats()` | A step result or `/api/rooms/{id}/stats` is built. It goes out as `playerStats` |
 | `ViewArea()` | An update is built: which part of the map a player gets updates of (see [views](websocket.md#websocket-protocol)) |
 | `EpisodeOver()` | An update of a training room is built |
-| `Save()` | After each tick, input, join and leave, but in a training room: it returns what has changed since the last call, the zone and the heroes apart |
+| `Save()` | After each tick, input, join and leave, but in a training room: it returns what has changed since the last call, the zone and the heroes apart. What a player had that has left is among it |
+| `NoteChanges()` | The room closes, before a last `Save()`: that one also returns the changes that the rules keep back until the next tick |
 | `SaveZone()` | A new room: the state of its zone, before anything has changed |
 | `Load()` | A world wakes, in the new room of each zone that is saved, without players. With an error, such as for an item that the game no longer has, the world stays asleep |
 

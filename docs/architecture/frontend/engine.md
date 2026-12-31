@@ -34,14 +34,14 @@ starts loading the sprite sheets (`sprites.load()`).
   open
 - `playerInfo`, `roomInfo` - Player and room of the open game, with the credentials for `RejoinGame`
 - `awaitsNewZone` - Whether the hero has gone into another zone whose first full update has not come yet. Until then the page
-  keeps the settings and the inventory of the zone before, so its windows stay open
+  keeps the settings, the inventory and the attributes of the zone before, so its windows stay open
 - `gameMaster` - The room's game master as `{id, name, isYou}`, or null
 - `isSpectator` - Whether this person watches a training room: the newest full update holds no player of its own.
   Null before the first one
 - `settings` - The room's settings from the newest full update, null without any (a training room)
-- `inventory` - What the player's hero has to fight with
+- `inventory`, `heroSheet` - What the player's hero has to fight with, and its level and attributes, null without a hero
 - `openWindow` - The window that is open over the game: `menu` ([menu](react-app.md#overlay-and-menu)), `inventory`
-  ([inventory window](react-app.md#inventory-window)) or null, so one at most. `setOpenWindow()` tells React of a change
+  ([inventory window](react-app.md#inventory-window)), `hero` ([hero window](react-app.md#hero-window)) or null, so one at most. `setOpenWindow()` tells React of a change
 - `party`, `unmarked`, `zoneMapOpen`, `zoneMapCanvas` - The newest `Party` message (null in a training room), who of it has no
   mark on the [zone map](react-app.md#zone-map), whether its window is open, also beside `openWindow`, and its canvas while the page shows it
 - `sentSize` - The size that the page got in its address: how much of a map the server sends (see [Camera](#camera-camerajs))
@@ -124,12 +124,17 @@ from the newest aim. The server rolls in the direction from the press, also if t
 | `nextWeapon()` | Q, RB | `{type: "equip", target}` for the weapon after the current one |
 | `equip(id)`, `dropItem(id)` | The buttons of the window | `{type: "equip"/"drop", target: id}` |
 
-`toggleInventory()`, on I, opens and closes the window, in place of the menu, and sends nothing. The keys do nothing for a
+`toggleInventory()`, on I, and `toggleHero()`, on K, open and close their window, in place of the one that is open, and send nothing. The keys do nothing for a
 spectator, in a text field, or with a modifier. `weaponsOf()` in
 [Inventory.js](../../../frontend/public/Inventory.js) has the order of the weapons: the sword, then the held
 items by their weapon and their ID, and after the last one the sword again. The server equips only after an
 attack, a roll or a stagger, so `nextWeapon()` goes on from the weapon asked for last (`wantedWeapon`) for `WEAPON_WANTED_MS`
 (1 s) after that: two presses in an attack go two further. Any other action with items ends that.
+
+**Attributes.** The buttons of the [hero window](react-app.md#hero-window) send the
+[actions with attributes](../backend/progression.md#actions-with-attributes), also for a dead hero: `raiseAttribute(id, points)` one `raise` for each point,
+but no more than are free, `lowerAttribute(id)` and `resetAttributes()`. `heroSheet()` in
+[Progression.js](../../../frontend/public/Progression.js) reads what the window shows from `lvl` and `attrs` of the hero.
 
 **Controller** ([Gamepad.js](../../../frontend/public/Gamepad.js)). The client sends the same
 messages for a controller as for the keyboard and the mouse, so the server does not know of it.

@@ -118,7 +118,8 @@ A `key` is `W` (up), `A` (left), `S` (down), `D` (right) or `SPACE` (attack), in
 other is rejected with 400. A `click` has `button` 0 (left) and attacks towards its place; another button is
 rejected too. [Actors](quest.md#actors) says what each does, and `pickup`, `equip` and `drop` are the
 [actions with items](items.md#actions), and `dodge` is the [roll](defence.md#the-action-dodge), towards its
-`direction`. A `guard` with `isDown` holds the [guard](defence.md#the-action-guard) or lets go of it. A `direction` is the aim in radians, as `direction`; the WebSocket's
+`direction`. A `guard` with `isDown` holds the [guard](defence.md#the-action-guard) or lets go of it, and `raise`, `lower` and
+`resetAttributes` are the [actions with attributes](progression.md#actions-with-attributes). A `direction` is the aim in radians, as `direction`; the WebSocket's
 `ClientState` names the same value `dir` (see [WebSocket protocol](websocket.md#websocket-protocol)).
 
 The token is the player's, from `X-Player-Token` or, on a server without login, `Authorization: Bearer`. A success answers
