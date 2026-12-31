@@ -18,6 +18,9 @@ type SavedRuleset interface {
 	// Load replaces that state by a saved one. The room is new and has no players. It returns an error if
 	// the game cannot play it, such as with an item that it does not know. The room is then not used.
 	Load(saved json.RawMessage) error
+	// HasAccounts reports whether something of that state belongs to an account (see Join.Account). A server
+	// without login does not open such a world, as it cannot tell whose player somebody is.
+	HasAccounts() bool
 }
 
 // ErrDatabaseTaken is the error of a WorldStore whose database belongs to a server that started later.

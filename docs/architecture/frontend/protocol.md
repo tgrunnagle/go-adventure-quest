@@ -43,7 +43,7 @@ takes the connection to the pod that holds the room (see
   code but 1000 and 1001, the page shows "Connecting to server...", and the client tries again every 2 s (`RECONNECT_DELAY_MS`) until it connects or
   the player exits. At most one attempt is under way. The server keeps the player in the room
   meanwhile, for [60 s](../backend/rooms.md#without-a-connection) or until somebody joins with its
-  [username](../backend/rooms.md#usernames) and takes its place.
+  [name or account](../backend/rooms.md#usernames) and takes its place.
 - **After a successful rejoin** the error on the page goes away. The server starts a rejoined player
   with no key held, so `resendMoveKeys()` sends a key-down for the walk keys that are still held.
 - **A refused rejoin** closes the connection, and the client does not rejoin again. "Room not found", as after a
@@ -80,7 +80,7 @@ came (`simTime`). After each rejoin they have none until the first update has co
 |------|---------|
 | `RejoinGameResponse` | Auth confirmation, room and player info, the game, the size of the map, `moves` for the [prediction](prediction.md#the-numbers), and the theme (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)); payload in [WebSocket protocol](../backend/websocket.md#websocket-protocol) |
 | `GameState` | Object states + events + training info, numbered by `seq` (see [Order of updates](#order-of-updates)). A full update also carries `mapTheme` (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)). Also carries `simTimeMs`, from which the client works out the `seenMs` of its inputs |
-| `ExitGameResponse` | Exit confirmation, after which the name can join again |
+| `ExitGameResponse` | Exit confirmation, after which the name or, with login, the account can join again |
 | `ErrorMessage` | `{message}`, such as "Room not found", which the page shows through `onError` until a successful rejoin clears it (`handleErrorMessage()`; see [WebSocket protocol](../backend/websocket.md#websocket-protocol)) |
 
 ### Order of updates

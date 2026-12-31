@@ -2,6 +2,7 @@ package quest
 
 import (
 	"fmt"
+	"slices"
 
 	"go-ws-server/pkg/engine/constants"
 	"go-ws-server/pkg/engine/game_objects"
@@ -143,29 +144,58 @@ func (r *rules) heldItem(hero *Actor, id string) *Item {
 	return nil
 }
 
+// identity says whose hero one is: that of an account or, if it has none, that of a username. Only one of the two is
+// set.
+type identity struct {
+	Account  string `json:"account,omitempty"`
+	Username string `json:"username,omitempty"`
+}
+
+func newIdentity(account, username string) identity {
+	if account != "" {
+		return identity{Account: account}
+	}
+	return identity{Username: username}
+}
+
+func (a *Actor) identity() identity {
+	return newIdentity(a.account, a.username)
+}
+
+// isKept reports whether a hero has something that outlasts its player's leave, and the room of a world: an item or a
+// checkpoint.
+func (r *rules) isKept(hero *Actor) bool {
+	return hero.checkpoint != nil || slices.ContainsFunc(r.items, func(item *Item) bool { return item.holder == hero })
+}
+
 // putAway keeps the items, the equipped one and the checkpoint of a hero whose player is away. Its items are
 // not in the room meanwhile, so nobody sees or gets them.
 func (r *rules) putAway(hero *Actor) {
-	hasAny := hero.checkpoint != nil
 	for _, item := range r.items {
 		if item.holder == hero {
 			r.room.RemoveObject(item.GetID())
 			item.changed = false
-			hasAny = true
 		}
 	}
-	if hasAny {
-		r.away[hero.username] = hero
+	if r.isKept(hero) {
+		r.away[hero.identity()] = hero
 	}
 }
 
-// giveBack gives a new hero what was kept for its username.
+// giveBack gives a new hero what was kept for its player. An account without a hero gets the one of its username,
+// if that is from a time without login and so has no account. From then on it is the account's.
 func (r *rules) giveBack(hero *Actor) {
-	before, wasAway := r.away[hero.username]
+	before, wasAway := r.away[hero.identity()]
+	if !wasAway {
+		before, wasAway = r.away[identity{Username: hero.username}]
+	}
 	if !wasAway {
 		return
 	}
-	delete(r.away, hero.username)
+	delete(r.away, before.identity())
+	if before.account != hero.account || before.username != hero.username {
+		r.changed = true
+	}
 	for _, item := range r.items {
 		if item.holder == before {
 			item.giveTo(hero)

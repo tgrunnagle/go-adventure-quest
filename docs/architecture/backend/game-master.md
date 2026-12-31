@@ -50,7 +50,7 @@ in the room [without a connection](rooms.md#without-a-connection) for 60 s, and 
   connection, the next candidate to connect gets it, which may be the same player.
 - If the game master exits and there is no candidate, as when only bot players and people without a
   connection are left, the room has none. The next candidate to connect gets the role.
-- Who joins with the [name](rooms.md#usernames) of a game master without a connection takes its place, and
+- Who joins with the [name or account](rooms.md#usernames) of a game master without a connection takes its place, and
   the role with it. A bot player does not: then the role passes on as when the game master exits.
 - A player that lost the role and comes back is an ordinary player. A player that rejoins within 30
   s keeps it.

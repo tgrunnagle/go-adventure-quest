@@ -50,10 +50,14 @@ A token counts if its signature is by one of the provider's keys, `iss` and `aud
 The server keeps the keys, and asks for them again when a token names one that it does not know, at most every 10 s.
 
 **The name** of a player is that of its account; a `playerName` in the request is ignored. An account without a name, or
-with one over 64 characters, gets 403. A name stands for one hero of a [world](worlds.md), whichever account has it:
-so **the usernames of the provider must be unique, also without regard to case and to spaces around them, and must not be
-given to somebody else later**. No heroes belong to
-accounts yet.
+with one over 64 characters, gets 403.
+
+**The hero** of a player in a [world](worlds.md#whose-hero-it-is) belongs to its account, not to its name. Who is renamed
+keeps it, and somebody new with an old name does not get it. Two accounts with one name can both play. An account
+that has a connection in the world cannot join it again: 409. Only a hero from before login, which has no account yet, goes to
+the first account with its name.
+
+**The subject stays on the server:** it is in the database, and in no answer, update, event or line of the log.
 
 **Answers:** without a good access token a request gets 401 with `reason` `login_required`, and 503 with
 `login_unavailable` while the provider's keys cannot be had. `RejoinGameResponse` has the same `reason`. The

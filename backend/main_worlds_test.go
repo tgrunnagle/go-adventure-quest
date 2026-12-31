@@ -95,7 +95,7 @@ func TestNewServer_DatabaseRefused(t *testing.T) {
 	t.Parallel()
 	database := storetest.NewDatabase(t)
 	storetest.Exec(t, database, "CREATE TABLE server (only_row boolean, version integer, number bigint)")
-	storetest.Exec(t, database, "INSERT INTO server VALUES (true, 2, 7)")
+	storetest.Exec(t, database, "INSERT INTO server VALUES (true, 3, 7)")
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

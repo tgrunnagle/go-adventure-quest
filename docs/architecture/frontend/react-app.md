@@ -207,21 +207,21 @@ gave this browser in the world, each `{id, name}`, for [the way back](#the-way-b
 - **The lobby** shows them as "Your Worlds" ([WorldList](../../../frontend/src/components/WorldList.js)) above the forms, last played first, with the map and the player's name.
   Without any the section is not there. `useWorlds()` follows changes, those of other tabs included.
 - **Play** joins with the password and the name of the entry, or with login that of the account, always as a player. When that is refused, the
-  server's reason shows at the world, which stays in the list: it may be full or its name may be playing.
+  server's reason shows at the world, which stays in the list: it may be full, or the name or, with login, the account may be playing.
 - **Remove** takes the world off this list only, as the section says.
 - **A storage that is blocked, full or holds something else** never stops the page: what is no entry is left out, and
   what cannot be written is not kept.
 
 [play.js](../../../frontend/src/play.js) has the create and the join that the lobby and the way back share. Before
 `joinWorld()` sends a join, it waits for `exitGame()` of the [game engine](engine.md#gamemodule-gamemodulejs): the
-Back button leaves the game open, and the server would refuse a name that is still playing. A join that its page gave
+Back button leaves the game open, and the server would refuse a name or account that is still playing. A join that its page gave
 up meanwhile is left again (`leavePlayer()`), and the next join waits for that, 2 s at most.
 
 ### The way back
 
 When the server refuses a rejoin with "Room not found" (it has started anew, or the world went to sleep) or
 "Player not found in room" (60 s [without a connection](../backend/rooms.md#without-a-connection), an exit, or a join that
-took the place of its [name](../backend/rooms.md#usernames)),
+took the place of its [name or, with login, account](../backend/rooms.md#usernames)),
 the page joins the world again by itself: `useWayBack()` in [useWayBack.js](../../../frontend/src/useWayBack.js).
 
 - **It joins** with the password and the player's name from the list of worlds.
@@ -233,10 +233,10 @@ the page joins the world again by itself: `useWayBack()` in [useWayBack.js](../.
 - **Without an answer, and after a 429, 502, 503 or 504,** it tries again after 2, 4, 8, 16 and 30 s
   (`RETRY_DELAYS_MS`), or later if `Retry-After` asks for it. Meanwhile the page says so.
   A 409 after a try without an answer is tried again too: that try may have joined, and its player then holds the
-  name for 10 s.
+  name or account for 10 s.
 - **A login that has ended** ends it too, with "Sign in", which leads back to the same address. One that cannot be renewed or
   checked yet is tried again as a 503.
-- **Any other refusal ends it**, such as "Alice is playing in this game" when the name has joined from another page. So does
+- **Any other refusal ends it**, such as "Alice is playing in this game" when the name or account has joined from another page. So does
   the last retry. The page then shows the reason and "Back to the lobby".
 - **A third way back within 5 minutes** is not begun (`MAX_WAYS_BACK`), so that two tabs with one address do not
   throw each other out for ever. The count is that of the open page.
