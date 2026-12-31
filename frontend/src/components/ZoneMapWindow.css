@@ -13,7 +13,7 @@
   margin: 0;
   padding: 0.25rem;
   border: 2px solid var(--worn-line);
-  background: rgba(18, 15, 32, 0.35);
+  background: var(--over-map);
   color: var(--bone);
   text-align: center;
 }

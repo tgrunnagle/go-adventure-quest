@@ -7,7 +7,7 @@
   box-sizing: border-box;
   min-height: 100vh;
   padding: 1rem 2rem 2rem;
-  background: #1a1735 url('../assets/castle.png') no-repeat fixed center bottom;
+  background: var(--castle-sky) url('../assets/castle.png') no-repeat fixed center bottom;
   background-size: calc(640 * var(--castle-px)) calc(360 * var(--castle-px));
   image-rendering: pixelated;
   text-align: center;

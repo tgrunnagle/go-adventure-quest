@@ -181,7 +181,9 @@ test('figures, weapons and the fire are as large on the screen as when their pix
         const { w } = FRAMES[name];
         const shown = pixelsOf(FRAMES[name]).flatMap(([, , , alpha], i) => (alpha ? [[i % w, Math.floor(i / w)]] : []));
         const reach = axis => Math.max(...shown.map(at => at[axis])) - Math.min(...shown.map(at => at[axis])) + 1;
-        if (name !== 'fireOut') assert.ok(reach(1) >= height * 0.75, `${name} is ${reach(1)} high`);
+        // A figure stands upright, but for the brute with its head down
+        const least = ACTORS.includes(name.slice(0, -'Down0'.length)) && name !== 'bruteLowDown0' ? 0.9 : 0.75;
+        if (name !== 'fireOut') assert.ok(reach(1) >= height * least, `${name} is ${reach(1)} high`);
         assert.ok(reach(0) >= width * 0.5, `${name} is ${reach(0)} wide`);
     }
 });

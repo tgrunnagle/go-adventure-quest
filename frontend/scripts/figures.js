@@ -298,29 +298,29 @@ function bruteModel(step, isLow) {
         ball('mouth', onHead(7.6, 0, -4.6), [2.6, 2.6, 1]),
         ...[1, -1].flatMap(side => [
             ball('bone', onHead(9, side * 1.7, -3.8), [0.8, 0.8, 1.4]),
-            limb('bone', onHead(0, side * 5, 2), onHead(1, side * 9.4, 4.4), 2, 1.6),
-            limb('bone', onHead(1, side * 9.4, 4.4), onHead(isLow ? 7 : 3.4, side * 10.4, isLow ? 6 : 10), 1.6, 0.6),
+            limb('bone', onHead(0, side * 5, 2), onHead(1, side * 9.4, isLow ? 4.4 : 2.6), 2, 1.6),
+            limb('bone', onHead(1, side * 9.4, isLow ? 4.4 : 2.6), onHead(isLow ? 7 : 4.4, side * 10.4, isLow ? 6 : 5.8), 1.6, 0.6),
         ]),
         ...eyes(head[0] + 4.9, 2.7, head[2] + 1.4, 1.2),
     ];
 }
 
-// By the names of their frames. The brute has one more, with its head down
+// By the names of their frames, with where the ground is and how large a unit is (see render()), so that each fills its frame. The brute has one more, with its head down
 const FIGURES = {
     hero: { materials: HERO, model: heroModel },
-    skeleton: { materials: SKELETON, model: skeletonModel },
+    skeleton: { materials: SKELETON, model: skeletonModel, up: 4, scale: 1.02 },
     archer: { materials: ARCHER, model: archerModel },
     marauder: { materials: MARAUDER, model: marauderModel },
     hunter: { materials: HUNTER, model: hunterModel },
     shieldbearer: { materials: SHIELDBEARER, model: shieldbearerModel },
-    brute: { materials: BRUTE, model: (step) => bruteModel(step, false), up: 6.5 },
-    bruteLow: { materials: BRUTE, model: (step) => bruteModel(step, true), up: 6.5 },
+    brute: { materials: BRUTE, model: (step) => bruteModel(step, false), up: 6.4, scale: 1.05 },
+    bruteLow: { materials: BRUTE, model: (step) => bruteModel(step, true), up: 6.4, scale: 1.05 },
 };
 
 // The pictures of a figure in a pose and a step, as { base, tint }, of the size of a frame
 function drawFigure(name, pose, step, { w: width, h: height }) {
-    const { materials, model, up = 4.5 } = FIGURES[name];
-    return render(model(step), materials, { width, height, up, pose, scale: 0.94 });
+    const { materials, model, up = 4.5, scale = 0.94 } = FIGURES[name];
+    return render(model(step), materials, { width, height, up, pose, scale });
 }
 
 // Those of the hero in a roll, after some quarters of a turn forward
