@@ -211,13 +211,14 @@ tasks:
   compose:down:
     desc: >-
       Tear down the docker compose deployment this checkout made last (run again to remove
-      the next one it recorded), but keep the volumes with its worlds and accounts. Pass DEPLOY_NAME=... or FIXED=true to tear down a specific
-      deployment instead.
+      the next one it recorded), and delete the volumes with its worlds and accounts. KEEP_VOLUMES=true keeps them,
+      for a later task compose of the same name; those of the FIXED=true deployment are always kept. Pass DEPLOY_NAME=... or FIXED=true to tear down a specific deployment instead.
     vars: *compose_vars
     cmds:
       - task: compose:teardown
         vars:
           TARGET: '{{if or (eq .FIXED "true") .DEPLOY_NAME}}{{.PROJECT}}{{end}}'
+          KEEP_VOLUMES: '{{.KEEP_VOLUMES | default "false"}}'
 
   compose:teardown:
     internal: true
@@ -225,6 +226,11 @@ tasks:
     cmds:
       - |
         set -e
+        # A mistyped value must not delete anything
+        case "{{.KEEP_VOLUMES}}" in
+          true | false) ;;
+          *) echo "KEEP_VOLUMES={{.KEEP_VOLUMES}}: want true or false" >&2; exit 1 ;;
+        esac
         state="{{.COMPOSE_STATE_FILE}}"
         records="{{.COMPOSE_STATE_DIR}}"
         last=""
@@ -264,14 +270,17 @@ tasks:
           target=$last
         fi
         echo "Tearing down $target"
-        docker compose -p "$target" down --remove-orphans
-        forget "$target"
         password_file="$records/$target.keycloak-admin-password"
-        if [ -f "$password_file" ]; then
+        # The fixed deployment always keeps its worlds and accounts
+        if [ "{{.KEEP_VOLUMES}}" = true ] || [ "$target" = "{{.COMPOSE_FIXED_PROJECT}}" ]; then
+          docker compose -p "$target" down --remove-orphans
           echo "Its worlds and accounts are kept. To delete them too: docker compose -p $target down -v && rm \"$password_file\""
         else
-          echo "Its worlds are kept. To delete them too: docker compose -p $target down -v"
+          docker compose -p "$target" down -v --remove-orphans
+          rm -f "$password_file"
+          echo "Deleted its worlds and accounts"
         fi
+        forget "$target"
 
   compose:ls:
     desc: List all adventure-quest docker compose deployments on this machine
