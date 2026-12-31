@@ -174,6 +174,29 @@ func TestHandleDisconnect_PlayerOnAnotherConnection_KeepsKeys(t *testing.T) {
 	}
 }
 
+// The server releases the keys of a lost connection a moment after it has taken note of the loss. A player that has
+// rejoined and pressed a key in between keeps it.
+func TestHandleDisconnect_LateRelease_KeepsKeysOfNewConnection(t *testing.T) {
+	t.Parallel()
+	s := NewServer(quest.Quest{})
+	room, player, err := NewGameWithPlayer(quest.Quest{}, "room", "player", quest.MapVale)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.roomManager.AddGameRoom(room) // no tick loop: waitForState runs the ticks
+	httpServer := httptest.NewServer(http.HandlerFunc(s.HandleWebSocket))
+	t.Cleanup(httpServer.Close)
+	client := connectPlayer(t, httpServer.URL, room, player)
+	client.key("D", true)
+	waitForState(t, room, player.ID, constants.StateDx, quest.Hero.SpeedPxPerSec)
+
+	s.releaseLostKeys(room, player.ID) // That of the connection before
+	applyEvent(room, roomTick(room))
+	if dx := storedFloat(t, room, player.ID, constants.StateDx); dx != quest.Hero.SpeedPxPerSec {
+		t.Errorf("dx = %v after a late release, want the player still walking", dx)
+	}
+}
+
 // A stepped room takes input only through the training step endpoint, so a connection
 // that comes or goes must not change the episode.
 func TestHandleDisconnect_SteppedRoom_KeepsKeys(t *testing.T) {

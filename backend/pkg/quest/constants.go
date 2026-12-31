@@ -32,6 +32,9 @@ const (
 	StateControlled = "ctl"
 	// StateKills is how many enemies a hero has helped to kill since the reset
 	StateKills = "kills"
+	// StateLevel is the level of a hero, and StateXP its experience in all (see progression.go)
+	StateLevel = "lvl"
+	StateXP    = "xp"
 	// StateAct is what an actor does besides attacks: "", ActRoll, ActRecover, ActGuard or ActStagger. An enemy
 	// never rolls
 	StateAct = "act"

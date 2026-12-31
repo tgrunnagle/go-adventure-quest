@@ -70,8 +70,8 @@ jobs:
           component backend backend/ docker-compose.yaml test/be-test-db.sh
           # A bot2 unit test compares bot2's copies of kinds.json and items.json with the server's
           component bot2 bot2/ backend/pkg/quest/kinds.json backend/pkg/quest/items.json
-          # A unit test compares the client's weapons with items.json
-          component frontend frontend/ backend/pkg/quest/items.json
+          # A unit test compares the client's weapons with items.json and its levels with progression.json
+          component frontend frontend/ backend/pkg/quest/items.json backend/pkg/quest/progression.json
           component frontend-e2e frontend/ backend/ bot2/ keycloak/ test/e2e/ test/e2e.sh test/e2e-login.sh docker-compose.yaml
           component integration backend/ bot2/ docker-compose.yaml
           component workflows .github/workflows/ docs/ '*.md'

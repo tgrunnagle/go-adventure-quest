@@ -9,12 +9,12 @@
   "enemies": [
     {
       "kind": "skeleton", "name": "Skeleton", "cell": "E",
-      "maxHealth": 150, "radiusPx": 14, "speedPxPerSec": 95, "respawnMs": 45000,
+      "maxHealth": 150, "radiusPx": 14, "speedPxPerSec": 95, "respawnMs": 45000, "xp": 50,
       "attack": {"mechanic": "sweep", "damage": 20, "windupMs": 450, "recoveryMs": 650, "reachPx": 28, "halfArcRad": 0.8}
     },
     {
       "kind": "archer", "name": "Archer", "cell": "A",
-      "maxHealth": 75, "radiusPx": 14, "speedPxPerSec": 110, "respawnMs": 45000,
+      "maxHealth": 75, "radiusPx": 14, "speedPxPerSec": 110, "respawnMs": 45000, "xp": 40,
       "attack": {
         "mechanic": "shot", "damage": 15, "windupMs": 600, "recoveryMs": 900,
         "boltRadiusPx": 5, "boltSpeedPxPerSec": 320, "boltRangePx": 400,
@@ -23,7 +23,7 @@
     },
     {
       "kind": "brute", "name": "Brute", "cell": "R",
-      "maxHealth": 300, "radiusPx": 22, "speedPxPerSec": 70, "respawnMs": 45000,
+      "maxHealth": 300, "radiusPx": 22, "speedPxPerSec": 70, "respawnMs": 45000, "xp": 100,
       "attack": {
         "mechanic": "charge", "damage": 35, "windupMs": 800, "recoveryMs": 1200,
         "chargeSpeedPxPerSec": 450, "chargeMs": 500,
@@ -32,12 +32,12 @@
     },
     {
       "kind": "marauder", "name": "Marauder", "cell": "M", "scriptOnly": true,
-      "maxHealth": 100, "radiusPx": 14, "speedPxPerSec": 125, "respawnMs": 45000,
+      "maxHealth": 100, "radiusPx": 14, "speedPxPerSec": 125, "respawnMs": 45000, "xp": 40,
       "attack": {"mechanic": "sweep", "damage": 15, "windupMs": 400, "recoveryMs": 500, "reachPx": 28, "halfArcRad": 0.8}
     },
     {
       "kind": "hunter", "name": "Hunter", "cell": "H", "scriptOnly": true,
-      "maxHealth": 75, "radiusPx": 14, "speedPxPerSec": 120, "respawnMs": 45000,
+      "maxHealth": 75, "radiusPx": 14, "speedPxPerSec": 120, "respawnMs": 45000, "xp": 50,
       "attack": {
         "mechanic": "shot", "damage": 15, "windupMs": 600, "recoveryMs": 700,
         "boltRadiusPx": 5, "boltSpeedPxPerSec": 320, "boltRangePx": 400,
@@ -46,7 +46,7 @@
     },
     {
       "kind": "shieldbearer", "name": "Shieldbearer", "cell": "S", "pauseMs": 1500,
-      "maxHealth": 100, "radiusPx": 14, "speedPxPerSec": 80, "respawnMs": 45000,
+      "maxHealth": 100, "radiusPx": 14, "speedPxPerSec": 80, "respawnMs": 45000, "xp": 60,
       "attack": {"mechanic": "sweep", "damage": 20, "windupMs": 500, "recoveryMs": 800, "reachPx": 28, "halfArcRad": 0.8},
       "stamina": {"max": 100, "perSec": 25, "pauseMs": 800, "underGuard": true},
       "guard": {"speedPxPerSec": 80, "halfArcRad": 1.2, "staminaPerDamage": 1.5, "breakMs": 1500}

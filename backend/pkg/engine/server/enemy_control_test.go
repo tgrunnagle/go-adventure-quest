@@ -357,7 +357,7 @@ func TestActorActions_OnlyControllerOnlyEnemies(t *testing.T) {
 	}
 
 	hero := func() map[string]interface{} { return room.GetAllGameObjectStates()[player.ID] }
-	heroX, enemyX := hero()["x"], room.GetAllGameObjectStates()[enemyID]["x"].(float64)
+	heroX := hero()["x"]
 	controller.actors(map[string]any{
 		player.ID:          flee[enemyID],
 		"nobody":           flee[enemyID],
@@ -371,6 +371,8 @@ func TestActorActions_OnlyControllerOnlyEnemies(t *testing.T) {
 		tick()
 		return len(controlledEnemies(room)) > 0
 	})
+	// Not from before the input was sent: until it arrives, the script walks the enemy to the left
+	enemyX := room.GetAllGameObjectStates()[enemyID]["x"].(float64)
 	tick()
 	state := room.GetAllGameObjectStates()[enemyID]
 	if got := controlledEnemies(room); !reflect.DeepEqual(got, []string{enemyID}) || state["dir"] != 1.0 || state["x"].(float64) <= enemyX {

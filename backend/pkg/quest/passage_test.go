@@ -152,6 +152,7 @@ func TestPassage_KeepsWhatAHeroHas(t *testing.T) {
 		room.put(hero, 200, 210)
 		room.arm(hero, Bow)
 		hero.stats = actorStats{kills: 3, deaths: 2, damage: 70}
+		hero.gain(170)
 		hero.health = 41
 		hero.dir, hero.aim = 1, 1
 		hero.staminaLeft, hero.staminaBackFrom = 60, room.clock.Now().Add(10*time.Second)
@@ -176,6 +177,9 @@ func TestPassage_KeepsWhatAHeroHas(t *testing.T) {
 		came := next.enter(engine.Join{PlayerID: "ann", Name: "ann", Username: "ann", Arrival: &engine.Arrival{Passage: "west", Luggage: got[0].Luggage}})
 		if came.health != 41 || came.stats != hero.stats || came.weapon() != Bow || !came.guardBroken || came.dir != dir {
 			t.Errorf("%s: arrives with health %d, %+v, the %s and direction %v", act.Type, came.health, came.stats, came.weapon().ID, came.dir)
+		}
+		if state := came.GetState(); state[StateLevel] != 3 || state[StateXP] != 170 {
+			t.Errorf("%s: arrives at level %v with %v experience, want 3 with 170", act.Type, state[StateLevel], state[StateXP])
 		}
 		if math.Abs(came.stamina()-stamina) > 1e-6 || came.staminaBackFrom.Sub(next.clock.Now()) != wait {
 			t.Errorf("%s: arrives with stamina %v, back in %v, want %v and %v", act.Type, came.stamina(), came.staminaBackFrom.Sub(next.clock.Now()), stamina, wait)

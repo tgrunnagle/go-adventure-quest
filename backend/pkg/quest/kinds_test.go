@@ -27,12 +27,12 @@ func TestKinds_DataFile(t *testing.T) {
 		}},
 		{enemies[0], Kind{
 			ID: "skeleton", Name: "Skeleton", ObjectType: ObjectTypeEnemy, Faction: FactionMonsters, Cell: 'E',
-			MaxHealth: 150, RadiusPx: 14, SpeedPxPerSec: 95, Respawn: 45 * time.Second,
+			MaxHealth: 150, RadiusPx: 14, SpeedPxPerSec: 95, Respawn: 45 * time.Second, XP: 50,
 			Attack: Attack{Mechanic: MechanicSweep, Damage: 20, Windup: 450 * ms, Recovery: 650 * ms, ReachPx: 28, HalfArcRad: 0.8},
 		}},
 		{enemies[1], Kind{
 			ID: "archer", Name: "Archer", ObjectType: ObjectTypeEnemy, Faction: FactionMonsters, Cell: 'A',
-			MaxHealth: 75, RadiusPx: 14, SpeedPxPerSec: 110, Respawn: 45 * time.Second,
+			MaxHealth: 75, RadiusPx: 14, SpeedPxPerSec: 110, Respawn: 45 * time.Second, XP: 40,
 			Attack: Attack{
 				Mechanic: MechanicShot, Damage: 15, Windup: 600 * ms, Recovery: 900 * ms,
 				BoltRadiusPx: 5, BoltSpeedPxPerSec: 320, BoltRangePx: 400, StartPx: 220, KeepAwayPx: 140,
@@ -40,7 +40,7 @@ func TestKinds_DataFile(t *testing.T) {
 		}},
 		{enemies[2], Kind{
 			ID: "brute", Name: "Brute", ObjectType: ObjectTypeEnemy, Faction: FactionMonsters, Cell: 'R',
-			MaxHealth: 300, RadiusPx: 22, SpeedPxPerSec: 70, Respawn: 45 * time.Second,
+			MaxHealth: 300, RadiusPx: 22, SpeedPxPerSec: 70, Respawn: 45 * time.Second, XP: 100,
 			Attack: Attack{
 				Mechanic: MechanicCharge, Damage: 35, Windup: 800 * ms, Recovery: 1200 * ms,
 				ChargeSpeedPxPerSec: 450, ChargeTime: 500 * ms, StartPx: 200,
@@ -48,12 +48,12 @@ func TestKinds_DataFile(t *testing.T) {
 		}},
 		{enemies[3], Kind{
 			ID: "marauder", Name: "Marauder", ObjectType: ObjectTypeEnemy, Faction: FactionMonsters, Cell: 'M',
-			MaxHealth: 100, RadiusPx: 14, SpeedPxPerSec: 125, Respawn: 45 * time.Second, ScriptOnly: true,
+			MaxHealth: 100, RadiusPx: 14, SpeedPxPerSec: 125, Respawn: 45 * time.Second, XP: 40, ScriptOnly: true,
 			Attack: Attack{Mechanic: MechanicSweep, Damage: 15, Windup: 400 * ms, Recovery: 500 * ms, ReachPx: 28, HalfArcRad: 0.8},
 		}},
 		{enemies[4], Kind{
 			ID: "hunter", Name: "Hunter", ObjectType: ObjectTypeEnemy, Faction: FactionMonsters, Cell: 'H',
-			MaxHealth: 75, RadiusPx: 14, SpeedPxPerSec: 120, Respawn: 45 * time.Second, ScriptOnly: true,
+			MaxHealth: 75, RadiusPx: 14, SpeedPxPerSec: 120, Respawn: 45 * time.Second, XP: 50, ScriptOnly: true,
 			Attack: Attack{
 				Mechanic: MechanicShot, Damage: 15, Windup: 600 * ms, Recovery: 700 * ms,
 				BoltRadiusPx: 5, BoltSpeedPxPerSec: 320, BoltRangePx: 400, StartPx: 240, KeepAwayPx: 140,
@@ -61,7 +61,7 @@ func TestKinds_DataFile(t *testing.T) {
 		}},
 		{enemies[5], Kind{
 			ID: "shieldbearer", Name: "Shieldbearer", ObjectType: ObjectTypeEnemy, Faction: FactionMonsters, Cell: 'S',
-			MaxHealth: 100, RadiusPx: 14, SpeedPxPerSec: 80, Respawn: 45 * time.Second, Pause: 1500 * ms,
+			MaxHealth: 100, RadiusPx: 14, SpeedPxPerSec: 80, Respawn: 45 * time.Second, XP: 60, Pause: 1500 * ms,
 			Attack:  Attack{Mechanic: MechanicSweep, Damage: 20, Windup: 500 * ms, Recovery: 800 * ms, ReachPx: 28, HalfArcRad: 0.8},
 			Stamina: Stamina{Max: 100, PerSec: 25, Pause: 800 * ms, UnderGuard: true},
 			Guard:   Guard{SpeedPxPerSec: 80, HalfArcRad: 1.2, StaminaPerDamage: 1.5, Break: 1500 * ms},

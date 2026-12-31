@@ -30,6 +30,7 @@ frontend/
 │   ├── GameStateManager.js         # Object lifecycle, canvas rendering
 │   ├── Camera.js                   # Which part of a large world the canvas shows
 │   ├── Weapons.js                  # The look, name and numbers of each weapon
+│   ├── Progression.js              # How experience gives levels
 │   ├── Inventory.js                # What a hero holds, and the item in its reach
 │   ├── AnimationsManager.js        # Short-lived visual effects
 │   ├── DefenceEffects.js           # Sparks of a blow that met a guard, and the flash of a parry

@@ -1,5 +1,6 @@
 import { Constants } from '../Constants.js';
 import { playerColor } from '../PlayerColor.js';
+import { levelShare } from '../Progression.js';
 import { ART_SCALE, FRAMES, ROLL_FRAMES, sprites } from '../Sprites.js';
 import { bowPose, weaponAngle, weaponOf, WINDUP } from '../Weapons.js';
 import { GameObjectWithPosition } from './GameObject.js';
@@ -213,7 +214,11 @@ export class HeroGameObject extends ActorGameObject {
     changeSounds(prev, next) {
         const isNewCheckpoint = Boolean(next.cp) && next.cp !== prev.cp;
         const isNewRoll = next.act === ROLL && prev.act !== ROLL;
-        return [...super.changeSounds(prev, next), ...(isNewCheckpoint ? ['checkpoint'] : []), ...(isNewRoll ? ['roll'] : [])];
+        const isNewLevel = next.lvl > prev.lvl;
+        return [
+            ...super.changeSounds(prev, next), ...(isNewCheckpoint ? ['checkpoint'] : []), ...(isNewRoll ? ['roll'] : []),
+            ...(isNewLevel ? ['level'] : []),
+        ];
     }
 
     setServerState(state, key = null) {
@@ -299,32 +304,38 @@ export class HeroGameObject extends ActorGameObject {
         canvasCtx.fillText(this.serverState.name, x, top - 21);
     }
 
-    // Its health, stamina, kills and weapon, and that it is dead
+    // Its level and the way to the next, its health, stamina, kills and weapon, and that it is dead
     drawHud(canvasCtx, width, height, timestamp) {
-        const { h, mh, st, mst, kills, dead } = this.serverState;
+        const { h, mh, st, mst, kills, dead, lvl, xp } = this.serverState;
         const padding = Constants.OVERLAY_MARGIN_PX;
         const [barWidth, barHeight] = [Constants.HUD_BAR_WIDTH_PX, Constants.HUD_BAR_HEIGHT_PX];
         const barsHeight = 2 * barHeight + Constants.HUD_BAR_GAP_PX;
-        const boxHeight = barsHeight + 3 * padding + 16 + Constants.HUD_LINE_HEIGHT_PX;
+        const xpBarHeight = Constants.HUD_XP_BAR_HEIGHT_PX;
+        const levelHeight = Constants.HUD_LINE_HEIGHT_PX + xpBarHeight + Constants.HUD_BAR_GAP_PX;
+        const boxHeight = levelHeight + barsHeight + 3 * padding + 16 + Constants.HUD_LINE_HEIGHT_PX;
         const [left, top] = [padding, height - padding - boxHeight];
 
         canvasCtx.fillStyle = Constants.HUD_BG_COLOR;
         canvasCtx.fillRect(left, top, barWidth + 2 * padding, boxHeight);
-        const drawBar = (y, share, color, background) => {
+        const drawBar = (y, share, color, background, thickness = barHeight) => {
             canvasCtx.fillStyle = background;
-            canvasCtx.fillRect(left + padding, y, barWidth, barHeight);
+            canvasCtx.fillRect(left + padding, y, barWidth, thickness);
             canvasCtx.fillStyle = color;
-            canvasCtx.fillRect(left + padding, y, barWidth * share, barHeight);
+            canvasCtx.fillRect(left + padding, y, barWidth * share, thickness);
         };
-        drawBar(top + padding, h / mh, Constants.HERO_HEALTH_COLOR, Constants.HEALTH_BAR_BG_COLOR);
-        drawBar(top + padding + barHeight + Constants.HUD_BAR_GAP_PX, st / mst, Constants.HERO_STAMINA_COLOR,
+        drawBar(top + padding + Constants.HUD_LINE_HEIGHT_PX, levelShare(lvl, xp), Constants.HERO_XP_COLOR,
+            Constants.HEALTH_BAR_BG_COLOR, xpBarHeight);
+        const barsTop = top + padding + levelHeight;
+        drawBar(barsTop, h / mh, Constants.HERO_HEALTH_COLOR, Constants.HEALTH_BAR_BG_COLOR);
+        drawBar(barsTop + barHeight + Constants.HUD_BAR_GAP_PX, st / mst, Constants.HERO_STAMINA_COLOR,
             this.isStaminaFlashing(timestamp) ? Constants.HUD_STAMINA_FLASH_COLOR : Constants.HEALTH_BAR_BG_COLOR);
 
         canvasCtx.fillStyle = Constants.HUD_TEXT_COLOR;
         canvasCtx.font = Constants.HUD_FONT;
         canvasCtx.textBaseline = 'top';
         canvasCtx.textAlign = 'left';
-        const textY = top + barsHeight + 2 * padding;
+        canvasCtx.fillText(`Level ${lvl}`, left + padding, top + padding);
+        const textY = barsTop + barsHeight + padding;
         canvasCtx.fillText(`Health: ${h}`, left + padding, textY);
         canvasCtx.textAlign = 'right';
         canvasCtx.fillText(`Kills: ${kills}`, left + padding + barWidth, textY);

@@ -49,6 +49,8 @@ const changes = [
     { name: 'end of a stagger', sound: null, from: { act: 'stagger' }, to: { act: '' } },
     { name: 'guard', sound: null, from: {}, to: { act: 'guard' } },
     { name: 'new checkpoint', sound: 'checkpoint', from: { cp: 'a' }, to: { cp: 'b' } },
+    { name: 'new level', sound: 'level', from: { lvl: 1 }, to: { lvl: 2 } },
+    { name: 'reset of the level', sound: null, from: { lvl: 2 }, to: { lvl: 1 } },
     { name: 'respawn', sound: null, from: { dead: true }, to: {} },
     { name: 'movement', sound: null, from: { x: 100 }, to: { x: 120, dx: 170 } },
 ];

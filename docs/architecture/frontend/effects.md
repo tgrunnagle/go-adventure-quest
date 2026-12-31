@@ -68,12 +68,14 @@ makes with the Web Audio API. There are no sound files.
 | `swing`, `shot` | An actor's blow falls (`sw` goes from `windup` to `recovery` or `strike`): `shot` for an archer, a hunter or a hero with a bow, `swing` for the others | `changeSounds()` in ActorGameObject.js |
 | `roll` | A hero begins to roll (`act` becomes `roll`) | `changeSounds()` of `HeroGameObject` |
 | `checkpoint` | A hero touches another checkpoint (`cp` changes) | `changeSounds()` of `HeroGameObject` |
+| `level` | A hero gets a new level (`lvl` grows) | `changeSounds()` of `HeroGameObject` |
 
-- Every player's sounds play, except those in `OWN_ONLY_SOUNDS` (Sounds.js), for now `checkpoint`:
+- Every player's sounds play, except those in `OWN_ONLY_SOUNDS` (Sounds.js), for now `checkpoint` and `level`:
   `GameStateManager.playSound()` drops them when another player causes them. Those that another player or an
   enemy causes are quieter (`SOUND_OTHERS_VOLUME_RATIO`), but a hit, a kill and a met blow are loud
   also for the one who is hit or killed, or whose guard it was.
-- The first state seen of an object makes no sound, so joining a game is silent.
+- The first state seen of an object makes no sound, so joining a game is silent. A level that a hero got while the page had no connection
+  is silent too: `level` does not play before the first full update after a rejoin (`awaitsFullUpdate`).
 - The same sound does not start twice within `SOUND_REPEAT_MS` (50 ms).
 - Browsers allow sound only after a click or a key, so `unlock()` runs on each one on the page, the
   lobby included, and on each button press of a controller that is read. A browser may still refuse

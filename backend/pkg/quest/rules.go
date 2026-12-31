@@ -449,7 +449,8 @@ func (r *rules) harm(a, other *Actor, damage int, fromX, fromY float64) []*game_
 	})}
 }
 
-// bury ends the life of those without health and counts it: everyone who harmed one has killed it.
+// bury ends the life of those without health and counts it: everyone who harmed one has killed it. The experience
+// of an enemy goes to each of them and to all heroes here that live on, but to nobody in a training room.
 func (r *rules) bury() []*game_objects.GameEvent {
 	var events []*game_objects.GameEvent
 	for _, a := range r.actors {
@@ -459,8 +460,13 @@ func (r *rules) bury() []*game_objects.GameEvent {
 		a.die()
 		a.stats.deaths++
 		for _, killer := range r.actors {
-			if slices.Contains(a.harmedBy, killer.GetID()) {
+			hasKilled := slices.Contains(a.harmedBy, killer.GetID())
+			if hasKilled {
 				killer.stats.kills++
+			}
+			// Who dies in this tick has no health any more, buried or not
+			if a.brain != nil && killer.brain == nil && !r.isTraining && (hasKilled || killer.health > 0) {
+				killer.gain(a.kind.XP)
 			}
 		}
 		if a.brain != nil {
@@ -572,7 +578,7 @@ func (r *rules) isActor(a *Actor) bool {
 func (r *rules) AfterEvent(*game_objects.GameEvent) {}
 
 // Reset puts the enemies back to their homes and the heroes, in the order they joined, to the start of
-// the map, all alive and without items, and all items to where the map has them, also those of players that
+// the map, all alive and without items or experience, and all items to where the map has them, also those of players that
 // are away. It removes the bolts, and sets all counts to 0.
 func (r *rules) Reset() {
 	for _, b := range r.bolts {
@@ -604,6 +610,7 @@ func (r *rules) Reset() {
 			a.live(a.brain.homeX, a.brain.homeY)
 		} else {
 			a.held, a.equipped, a.itemAction, a.guardHeld = nil, nil, nil, false
+			a.xp = 0
 			a.guardPressedAt, a.guardBroken = time.Time{}, false
 			a.forgetNumbers() // Its player holds nothing any more
 			a.live(r.spawnPlace(a))

@@ -27,9 +27,14 @@ type accountWorldTest struct {
 
 func startAccountWorldServer(t *testing.T, provider *logintest.Provider, databaseURL string) *accountWorldTest {
 	t.Helper()
+	return startAccountWorldServerOf(t, newWorldGame("yard"), provider, databaseURL)
+}
+
+func startAccountWorldServerOf(t *testing.T, game engine.Game, provider *logintest.Provider, databaseURL string) *accountWorldTest {
+	t.Helper()
 	clock := simclock.NewManualClock()
 	provider.SetClock(clock.Now)
-	wt := startWorldServer(t, newWorldGame("yard"), databaseURL, WithTrainingStepAPI(false), withProvider(t, provider, clock))
+	wt := startWorldServer(t, game, databaseURL, WithTrainingStepAPI(false), withProvider(t, provider, clock))
 	return &accountWorldTest{worldTest: wt, login: &loginTest{siemTest: wt.siemTest, provider: provider, clock: clock}}
 }
 

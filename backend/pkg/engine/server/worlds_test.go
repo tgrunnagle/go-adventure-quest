@@ -42,7 +42,10 @@ const (
 	worldBow   = "item-4-6"
 )
 
-func newWorldGame(mapName string) worldGame {
+func newWorldGame(mapName string) worldGame { return worldGameWith(mapName, "B..................B") }
+
+// worldGameWith is newWorldGame with another row above that of the longsword.
+func worldGameWith(mapName, row string) worldGame {
 	rows := make([]string, 10)
 	for y := range rows {
 		rows[y] = "B..................B"
@@ -50,6 +53,7 @@ func newWorldGame(mapName string) worldGame {
 			rows[y] = strings.Repeat("B", 20)
 		}
 	}
+	rows[2] = row
 	rows[4] = "B...L..............B"
 	rows[5] = "B.............C....B"
 	rows[6] = "B...W..............B"
@@ -796,7 +800,7 @@ func TestStore_DatabaseGone(t *testing.T) {
 		t.Fatal("not everything was saved after the outage")
 	}
 	for _, code := range []string{created.RoomCode, leftCreated.RoomCode} {
-		if document := wt.document(code); !strings.Contains(document, `"heroes":{"username:ANN":{"version":3,"items":[{"id":"item-4-4"`) {
+		if document := wt.document(code); !strings.Contains(document, `"heroes":{"username:ANN":{"version":4,"items":[{"id":"item-4-4"`) {
 			t.Errorf("the database has %s, want the longsword held by ann", document)
 		}
 	}
@@ -842,7 +846,7 @@ func TestWorld_Shutdown_SavesEverything(t *testing.T) {
 		t.Fatal("not everything was saved")
 	}
 	for _, c := range created {
-		if document := wt.document(c.RoomCode); !strings.Contains(document, `"heroes":{"username:ANN":{"version":3,"items":[{"id":"item-4-4"`) {
+		if document := wt.document(c.RoomCode); !strings.Contains(document, `"heroes":{"username:ANN":{"version":4,"items":[{"id":"item-4-4"`) {
 			t.Errorf("after the shutdown the database has %s, want the longsword held by ann", document)
 		}
 		room := mustRoom(t, wt.server, c.RoomID)
