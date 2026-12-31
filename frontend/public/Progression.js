@@ -82,7 +82,8 @@ export const ACTIVE_SKILLS = SKILLS.filter(({ active }) => active);
 // The attack set of the weapons that an active skill works with, or null for one that the client does not know
 export const attackSetOfSkill = (id) => ACTIVE_SKILLS.find(({ skill }) => skill === id)?.active.attackSet ?? null;
 
-// Numbers by the IDs of what they are of, from a text of the server such as 'str:2,con:1'
+// Numbers by the IDs of what they are of, from a text of the server: points or ranks such as 'str:2,con:1', or the ends
+// of cooldowns such as 'bash:1234'
 export function parsePoints(text) {
     return new Map((text || '').split(',').filter(Boolean).map(part => part.split(':')).map(([id, points]) => [id, Number(points)]));
 }

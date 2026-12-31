@@ -107,8 +107,8 @@ type Join struct {
 	KeptFor  time.Duration
 }
 
-// Keepsake is what a player leaves behind that is not saved, such as how long it has to wait for something. The rooms of a
-// world have clocks of their own, so it should have no times.
+// Keepsake is what a player leaves behind that is not saved, such as how long it has to wait for something.
+// The rooms of a world have clocks of their own, so it should have no times.
 type Keepsake struct {
 	// What is for the rules only. The world does not look into it
 	What any

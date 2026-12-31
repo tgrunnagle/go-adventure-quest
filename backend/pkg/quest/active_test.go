@@ -800,8 +800,8 @@ func TestActiveSkills_Cooldown(t *testing.T) {
 		t.Parallel()
 		room, _, _ := begun(t)
 		room.leave("ann")
-		if left := room.keepsakes[engine.Owner{Username: "ann"}]; left == nil || left.For != cooldown {
-			t.Errorf("ann leaves %+v behind, want %v", left, cooldown)
+		if keepsake := room.keepsakes[engine.Owner{Username: "ann"}]; keepsake == nil || keepsake.For != cooldown {
+			t.Errorf("ann leaves %+v behind, want %v", keepsake, cooldown)
 		}
 		room.join("ben")
 		if room.leave("ben"); room.keepsakes[engine.Owner{Username: "ben"}] != nil {
