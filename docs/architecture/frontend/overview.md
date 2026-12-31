@@ -77,12 +77,15 @@ frontend/
 │   ├── useWayBack.js               # Brings the game page back into its world
 │   ├── botNames.js                 # nextBotName(): the name of the next bot
 │   ├── click.js                    # The click of a button that gives up the focus
+│   ├── setupTests.js               # Runs before each file of React tests
+│   ├── useWayBack.test.js          # Tests of the way back (task fe:test:react, not shipped)
 │   ├── assets/                     # The pages' images: buttons, panels, backdrops (drawn by scripts/generate-art.js)
 │   ├── components/
 │   │   ├── GameControls.js         # The text on the controls
 │   │   ├── SignInCard.js           # What the lobby shows without a login
 │   │   ├── WorldList.js            # The list of worlds in the lobby
 │   │   ├── BotsPanel.js            # The "Bots" section of the game page
+│   │   ├── BotsPanel.test.js       # Tests of the "Bots" section, as above
 │   │   ├── RoomSettingsDialog.js   # The window of settings on the game page: the sound switch and the room's name
 │   │   ├── RoomSettingsDialog.css
 │   │   ├── GameMenu.js             # The menu over the game
@@ -131,7 +134,7 @@ frontend/
 │   └── pixel-art.js                # What the art scripts share
 ├── Dockerfile                      # Builds with Node, serves the build with nginx
 ├── nginx.conf                      # Serves the build: .js uncached, .png revalidated
-├── craco.config.js                 # Path alias configuration (@/ -> src/)
+├── craco.config.js                 # Path alias (@/ -> src/), and what Jest does not find by itself
 ├── jsconfig.json                   # The same alias for editors (@/* -> src/*)
 └── package.json                    # Dependencies and scripts
 ```

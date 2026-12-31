@@ -1,13 +1,10 @@
 import {
-  addButton, botsSection, createGame, difficultyChoice, exitGame, expect, expectInGame, expectListed, expectPlayerMoves, expectRolls,
-  heroOf, openMenu, removeButton, startTwoPlayerGame, test,
+  addButton, botsSection, createGame, difficultyChoice, expect, expectInGame, expectListed, expectPlayerMoves, expectRolls,
+  fillJoinForm, heroOf, openMenu, removeButton, submitJoinForm, test,
 } from './game.js';
 
 // No game has bot players for now, so the answers about a room's bots are staged here. The rest, as who
 // is the game master, comes from the real server.
-
-// The page asks for the list of bots every 10 s
-const LIST_INTERVAL_MS = 10_000;
 
 const MARKS = { easy: '(E)', medium: '(M)', hard: '(H)' };
 
@@ -16,9 +13,7 @@ const MARKS = { easy: '(E)', medium: '(M)', hard: '(H)' };
 class StagedBots {
   bots = [];
   requests = [];
-  lists = 0;
-  // Answers instead of the list, or of an add, as { status, error }
-  refuseList = null;
+  // Answers instead of an add, as { status, error }
   refuseAdd = null;
 
   async serve(...pages) {
@@ -28,16 +23,15 @@ class StagedBots {
   answer(route) {
     const request = route.request();
     const method = request.method();
-    const refuse = ({ status, error }) => this.fulfill(route, { success: false, error }, status);
-    if (method === 'GET') {
-      this.lists++;
-      return this.refuseList ? refuse(this.refuseList) : this.fulfill(route, { success: true, bots: this.bots });
-    }
+    if (method === 'GET') return this.fulfill(route, { success: true, bots: this.bots });
     const token = request.headers()['x-player-token'];
     if (method === 'POST') {
       const { difficulty, playerName } = request.postDataJSON();
       this.requests.push({ method, token, difficulty, playerName });
-      if (this.refuseAdd) return refuse(this.refuseAdd);
+      if (this.refuseAdd) {
+        const { status, error } = this.refuseAdd;
+        return this.fulfill(route, { success: false, error }, status);
+      }
       const botId = `bot_${this.requests.length}`;
       this.bots = [...this.bots, { botId, playerName: `${playerName} ${MARKS[difficulty]}` }];
       return this.fulfill(route, { success: true, botId });
@@ -60,7 +54,7 @@ test('the game master adds a bot of a picked difficulty, sees it in the list, an
   const alice = await newPlayerPage();
   const staged = new StagedBots();
   await staged.serve(alice);
-  await createGame(alice, 'Alice');
+  const room = await createGame(alice, 'Alice');
   await openMenu(alice);
   await expect(botsSection(alice)).toBeVisible();
   await expectListed(alice, []);
@@ -74,6 +68,17 @@ test('the game master adds a bot of a picked difficulty, sees it in the list, an
   await expect(difficultyChoice(alice)).not.toBeFocused();
   await addButton(alice).click();
   await expectListed(alice, ['Bot 1 (H)']);
+
+  // Bob, who is not the game master, sees the bot, and has no button and no choice (AC3.2 of #94)
+  const bob = await newPlayerPage();
+  await staged.serve(bob);
+  await fillJoinForm(bob, 'Bob', room);
+  await submitJoinForm(bob);
+  await expectInGame(bob, 'Bob');
+  await openMenu(bob);
+  await expectListed(bob, ['Bot 1 (H)']);
+  await expect(difficultyChoice(bob)).toHaveCount(0);
+  await expect(botsSection(bob).getByRole('button')).toHaveCount(0);
 
   // The choice keeps its value after an add, and the next number counts the marked name
   await expect(difficultyChoice(alice)).toHaveValue('hard');
@@ -108,82 +113,6 @@ test('after a click on Add bot, Space rolls and adds no second bot', async ({ ne
   // The roll came from the server after the key was released, so a second add would have been sent by now
   expect(staged.requests).toHaveLength(1);
   await expectListed(alice, ['Bot 1 (M)']);
-});
-
-test('the bots after a reload, for the other player, and for the next game master', async ({ newPlayerPage }) => {
-  // AC1.3 of #490 too: the other sees the difficulty mark in the list, and no choice
-  test.setTimeout(90_000);
-  const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
-  // The pages have heard from the server that there are no bots, and ask again after a reload only
-  const staged = new StagedBots();
-  await staged.serve(alice, bob);
-  for (const [page, name] of [[alice, 'Alice'], [bob, 'Bob']]) {
-    await page.reload();
-    await expectInGame(page, name);
-    await openMenu(page);
-  }
-
-  // The other sees no section while there is no bot
-  await expect(addButton(alice)).toBeVisible();
-  await expect.poll(() => staged.lists).toBeGreaterThanOrEqual(2);
-  await expect(botsSection(bob)).toBeHidden();
-
-  for (const names of [['Bot 1 (M)'], ['Bot 1 (M)', 'Bot 2 (M)']]) {
-    await addButton(alice).click();
-    await expectListed(alice, names);
-  }
-
-  // Bob's page asks for the list every 10 s, and has no buttons
-  await expectListed(bob, ['Bot 1 (M)', 'Bot 2 (M)'], { timeout: LIST_INTERVAL_MS + 2_000 });
-  await expect(difficultyChoice(bob)).toHaveCount(0);
-  await expect(botsSection(bob).getByRole('button')).toHaveCount(0);
-
-  await alice.reload();
-  await expectInGame(alice, 'Alice');
-  await openMenu(alice);
-  await expectListed(alice, ['Bot 1 (M)', 'Bot 2 (M)']);
-  await removeButton(alice, 'Bot 1 (M)').click();
-  await expectListed(alice, ['Bot 2 (M)']);
-
-  // Bob is the only candidate for the role
-  await exitGame(alice);
-  await expect(bob.getByText('Game master: you')).toBeVisible();
-  await expect(addButton(bob)).toBeVisible();
-  await expect(difficultyChoice(bob)).toBeVisible();
-  await expect(removeButton(bob, 'Bot 2 (M)')).toBeVisible();
-  await expectListed(bob, ['Bot 2 (M)'], { timeout: LIST_INTERVAL_MS + 2_000 });
-});
-
-test('without the list of bots there is no Bots section, and the game goes on', async ({ newPlayerPage }) => {
-  const alice = await newPlayerPage();
-  const staged = new StagedBots();
-  staged.refuseList = { status: 503, error: 'Bot Service unavailable' };
-  await staged.serve(alice);
-  await createGame(alice, 'Alice');
-  await openMenu(alice);
-
-  await expect.poll(() => staged.lists).toBeGreaterThan(0);
-  await expect(botsSection(alice)).toBeHidden();
-  await expectPlayerMoves(alice, 'Alice');
-
-  // It comes back with the list
-  staged.refuseList = null;
-  await expect(botsSection(alice)).toBeVisible({ timeout: LIST_INTERVAL_MS + 2_000 });
-});
-
-test('the page of a game without bot players asks for its bots once', async ({ newPlayerPage }) => {
-  const alice = await newPlayerPage();
-  const staged = new StagedBots();
-  staged.refuseList = { status: 409, error: 'This game has no bot players' };
-  await staged.serve(alice);
-  await createGame(alice, 'Alice');
-  await openMenu(alice);
-  await expect.poll(() => staged.lists).toBeGreaterThan(0);
-
-  // Long enough for a request that should not come
-  await alice.waitForTimeout(LIST_INTERVAL_MS + 1_000);
-  expect(staged.lists).toBe(1);
-  await expect(botsSection(alice)).toHaveCount(0);
 });
 
 test('a refused add shows the server\'s error, and the game goes on', async ({ newPlayerPage }) => {

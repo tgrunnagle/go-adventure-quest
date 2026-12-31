@@ -86,6 +86,13 @@ jobs:
       - name: Run the game client's unit tests
         run: task fe:test:unit
 
+      - name: Install the frontend's packages
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run the React app's unit tests
+        run: task fe:test:react
+
       # Runs docs/check.sh in the OS's bash and with its awk
       - name: Check the docs
         run: task docs:check
