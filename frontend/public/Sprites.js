@@ -25,12 +25,20 @@ const actorFrames = ['hero', 'heroTint', 'skeleton', 'archer', 'marauder', 'hunt
 // The brute is larger. Its second row has the head down, for its charge
 const bruteFrames = ['brute', 'bruteLow'].flatMap((kind, row) => actorRow(kind, 252 + row * 52, 48, 52));
 
-// A hero in a roll, in the same directions: four quarters of a turn forward, and the same of what is to be tinted
+// A hero in a roll, in the same directions: four quarters of a turn forward, and the same of what is to be tinted.
+// Below the brutes in the sheet, one after the other in rows that are as wide as those of the figures: two for each name
 export const ROLL_FRAMES = 4;
+const ROLL_TOP = 356;
+const ROLL_SIZE = 28;
+const ROLL_COLUMNS = 10;
 const rollFrames = ['heroRoll', 'heroTintRoll'].flatMap((name, row) => ACTOR_POSES.flatMap((pose, i) => (
-    Array.from({ length: ROLL_FRAMES }, (_, turn) => [name + pose + turn, {
-        sheet: 'quest', x: (i * ROLL_FRAMES + turn) % 10 * 28, y: 356 + (2 * row + Math.floor((i * ROLL_FRAMES + turn) / 10)) * 28, w: 28, h: 28,
-    }]))));
+    Array.from({ length: ROLL_FRAMES }, (_, turn) => {
+        const at = i * ROLL_FRAMES + turn;
+        const [column, line] = [at % ROLL_COLUMNS, 2 * row + Math.floor(at / ROLL_COLUMNS)];
+        return [name + pose + turn, {
+            sheet: 'quest', x: column * ROLL_SIZE, y: ROLL_TOP + line * ROLL_SIZE, w: ROLL_SIZE, h: ROLL_SIZE,
+        }];
+    }))));
 
 // The three frames of a bow, side by side: at rest, half drawn and fully drawn
 const bowFrames = (name, x, y) => [0, 1, 2].map(i => [name + i, { sheet: 'quest', x: x + i * 20, y, w: 20, h: 30 }]);

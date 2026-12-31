@@ -86,7 +86,7 @@ which may return an animation. No class of the quest does.
 `dir`: a [pose](rendering.md#sprites-spritesjs), mirrored or not. East is down to the right on the screen. The actor
 keeps the one it shows until its direction is 5° past the middle to the next (`FACING_HOLD_RAD`), so that its picture does not flicker
 while the aim trembles there. Its weapon points along the exact direction, and is behind the body while the actor looks away from
-the viewer, in the three poses that begin with `Up`.
+the viewer, in the three directions whose pose begins with `Up`.
 
 **Texts in the world**, the name over a hero and those at items and passages, are light with a dark outline
 (`drawOutlinedText()` in GameObject.js, `WORLD_TEXT_*`), so that they can be read over the ground, walls and fires.

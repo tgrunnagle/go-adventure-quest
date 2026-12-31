@@ -122,17 +122,22 @@ function eachPatchRow(x, y, r, draw) {
     }
 }
 
-// Ash-grey grass with wet earth, and here and there what is left of a road. All of that lies flat on the ground, and what
-// grows or lies there is upright
-function drawVale(p) {
-    const { ground, rect } = flatGround('#3a403f');
-    const place = () => randomInt(0, SIDE - 1);
-    for (let i = 0; i < 46; i++) { // other grass
+// A random place on the square of the ground, and one in the picture
+const groundPlace = () => randomInt(0, SIDE - 1);
+const anywhere = () => [randomInt(0, WIDTH - 1), randomInt(0, HEIGHT - 1)];
+
+// Other grass
+function drawGrass(rect) {
+    for (let i = 0; i < 46; i++) {
         const color = pick(['#363c3c', '#3f4543', '#434842']);
-        eachPatchRow(place(), place(), randomInt(14, 46), (x, y, w) => rect(x, y, w, 1, color));
+        eachPatchRow(groundPlace(), groundPlace(), randomInt(14, 46), (x, y, w) => rect(x, y, w, 1, color));
     }
-    for (let i = 0; i < 9; i++) { // earth, with pools in which the moon shows
-        const [x, y, r] = [place(), place(), randomInt(12, 30)];
+}
+
+// Earth, with pools in which the moon shows
+function drawEarth(rect) {
+    for (let i = 0; i < 9; i++) {
+        const [x, y, r] = [groundPlace(), groundPlace(), randomInt(12, 30)];
         eachPatchRow(x, y, r, (...row) => rect(...row, 1, '#37322f'));
         eachPatchRow(x, y, Math.round(r * 0.7), (...row) => rect(...row, 1, '#2f2b2a'));
         if (i % 3 === 0) {
@@ -141,8 +146,12 @@ function drawVale(p) {
             rect(x - 1, y + 2, 6, 1, '#3d4856');
         }
     }
-    for (let i = 0; i < 7; i++) { // worn cobbles, some of them gone
-        const [x, y, columns, rows] = [place(), place(), randomInt(3, 7), randomInt(3, 6)];
+}
+
+// Worn cobbles, some of them gone
+function drawCobbles(rect) {
+    for (let i = 0; i < 7; i++) {
+        const [x, y, columns, rows] = [groundPlace(), groundPlace(), randomInt(3, 7), randomInt(3, 6)];
         for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) {
             const isAtEdge = [0, rows - 1].includes(row) || [0, columns - 1].includes(column);
             if (randomInt(0, isAtEdge ? 1 : 6) === 0) continue;
@@ -153,6 +162,52 @@ function drawVale(p) {
             rect(left, top + 1, 1, h - 2, '#4f5864');
         }
     }
+}
+
+// Dead grass, in tufts
+function drawTufts(spot) {
+    for (let i = 0; i < 520; i++) {
+        const [x, y] = anywhere();
+        const color = pick(['#4d5450', '#565b52', '#2e3434']);
+        spot(x, y, 1, 3, color);
+        spot(x + 2, y + 1, 1, 2, color);
+        if (i % 3 === 0) spot(x - 2, y + 1, 1, 2, color);
+    }
+}
+
+// Bare roots, which come out of the ground and go back into it
+function drawRoots(spot) {
+    for (let i = 0; i < 12; i++) {
+        let [x, y] = anywhere();
+        const [length, way] = [randomInt(12, 30), pick([-1, 1])];
+        for (let j = 0; j < length; j++) {
+            x += way;
+            if (j % 2) y += randomInt(-1, 1);
+            spot(x, y, 2, 1, '#544a43');
+            spot(x, y + 1, 2, 1, '#26211f');
+            if (j % 9 === 5) for (let k = 1; k < 5; k++) spot(x - way * k, y - k, 1, 1, '#4b423c');
+        }
+    }
+}
+
+// Broken stone
+function drawStones(spot) {
+    for (let i = 0; i < 22; i++) {
+        const [x, y] = anywhere();
+        const w = randomInt(3, 6);
+        spot(x, y, w, 3, '#434a55');
+        spot(x, y, w - 1, 1, '#4f5864');
+        spot(x, y + 3, w, 1, '#24282d');
+    }
+}
+
+// Ash-grey grass with wet earth, and here and there what is left of a road. All of that lies flat on the ground, and what
+// grows or lies there is upright. The parts share one series of random numbers, so their order changes the picture
+function drawVale(p) {
+    const { ground, rect } = flatGround('#3a403f');
+    drawGrass(rect);
+    drawEarth(rect);
+    drawCobbles(rect);
     const places = drawGround(p, ground);
 
     // A pixel outside of the diamond is inside of a neighbour, which has the same picture
@@ -163,32 +218,9 @@ function drawVale(p) {
             }
         }
     };
-    const spotPlace = () => [randomInt(0, WIDTH - 1), randomInt(0, HEIGHT - 1)];
-    for (let i = 0; i < 520; i++) { // dead grass, in tufts
-        const [x, y] = spotPlace();
-        const color = pick(['#4d5450', '#565b52', '#2e3434']);
-        spot(x, y, 1, 3, color);
-        spot(x + 2, y + 1, 1, 2, color);
-        if (i % 3 === 0) spot(x - 2, y + 1, 1, 2, color);
-    }
-    for (let i = 0; i < 12; i++) { // bare roots, which come out of the ground and go back into it
-        let [x, y] = spotPlace();
-        const [length, way] = [randomInt(12, 30), pick([-1, 1])];
-        for (let j = 0; j < length; j++) {
-            x += way;
-            if (j % 2) y += randomInt(-1, 1);
-            spot(x, y, 2, 1, '#544a43');
-            spot(x, y + 1, 2, 1, '#26211f');
-            if (j % 9 === 5) for (let k = 1; k < 5; k++) spot(x - way * k, y - k, 1, 1, '#4b423c');
-        }
-    }
-    for (let i = 0; i < 22; i++) { // broken stone
-        const [x, y] = spotPlace();
-        const w = randomInt(3, 6);
-        spot(x, y, w, 3, '#434a55');
-        spot(x, y, w - 1, 1, '#4f5864');
-        spot(x, y + 3, w, 1, '#24282d');
-    }
+    drawTufts(spot);
+    drawRoots(spot);
+    drawStones(spot);
 }
 
 // ---------------------------------------------------------------------- crypt
