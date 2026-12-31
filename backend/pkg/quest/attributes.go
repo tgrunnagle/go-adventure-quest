@@ -33,13 +33,13 @@ type PerPoint struct {
 	Stamina int `json:"stamina"`
 }
 
-// attributeID is what an ID of an attribute or a skill can be, so that the state of a hero can be read (see pointsText).
-var attributeID = regexp.MustCompile(`^[a-z]+$`)
+// pointsID is what the ID of an attribute or a skill can be, so that the state of a hero can be read (see pointsText).
+var pointsID = regexp.MustCompile(`^[a-z]+$`)
 
 func (a Attribute) check(attackSets []string) error {
 	give := a.PerPoint
 	switch {
-	case !attributeID.MatchString(a.ID):
+	case !pointsID.MatchString(a.ID):
 		return errors.New("its ID must be of small letters")
 	case a.Name == "":
 		return errors.New("name must be given")

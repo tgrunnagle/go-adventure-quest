@@ -584,7 +584,7 @@ func (r *rules) isActor(a *Actor) bool {
 func (r *rules) AfterEvent(*game_objects.GameEvent) {}
 
 // Reset puts the enemies back to their homes and the heroes, in the order they joined, to the start of
-// the map, all alive and without items, experience or attribute points, and all items to where the map has them, also
+// the map, all alive and without items, experience or points of either kind, and all items to where the map has them, also
 // those of players that are away. It removes the bolts, and sets all counts to 0.
 func (r *rules) Reset() {
 	for _, b := range r.bolts {

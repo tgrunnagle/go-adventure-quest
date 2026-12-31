@@ -80,7 +80,7 @@ func (p *progression) checkSkills(attackSets []string) error {
 func (s Skill) check(attackSets []string) error {
 	give := s.PerRank
 	switch {
-	case !attributeID.MatchString(s.ID):
+	case !pointsID.MatchString(s.ID):
 		return errors.New("its ID must be of small letters")
 	case s.Name == "":
 		return errors.New("name must be given")

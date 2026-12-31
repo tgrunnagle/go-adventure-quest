@@ -243,3 +243,29 @@ test('AC4.1 of the attributes and the skills: a player with 13 Constitution and 
   await expect(attribute(alice, 'Constitution')).toContainText('Constitution 13');
   await expect(skill(alice, 'Vigor')).toContainText('Vigor 1 / 5');
 });
+
+test('a point that a learned skill needs cannot be taken back in the window, which says so', async ({ newPlayerPage }) => {
+  const alice = await newPlayerPage();
+  // The page gets a hero of level 20 with Bulwark, which takes many minutes of play. All else is that of the server
+  await alice.routeWebSocket(/\/ws\?/, (client) => {
+    const server = client.connectToServer();
+    client.onMessage(message => server.send(message));
+    server.onMessage((text) => {
+      const message = JSON.parse(text);
+      for (const state of Object.values(message.payload?.objectStates ?? {})) {
+        if (state.objectType === 'hero') Object.assign(state, { lvl: 20, attrs: 'str:1,con:10', skills: 'edge:1,vigor:1,bulwark:1' });
+      }
+      client.send(JSON.stringify(message));
+    });
+  });
+  await createGame(alice, 'Alice');
+  await expect.poll(async () => (await heroOf(alice, 'Alice'))?.skills).toBe('edge:1,vigor:1,bulwark:1');
+  await alice.keyboard.press('k');
+  await expect(attribute(alice, 'Constitution')).toContainText('Bulwark needs 20');
+  await expect(button(alice, 'Constitution \u22121')).toBeDisabled();
+  await expect(skill(alice, 'Vigor')).toContainText('Bulwark needs rank 1');
+  await expect(skillButton(alice, 'Vigor \u22121')).toBeDisabled();
+  // Nothing needs these
+  await expect(button(alice, 'Strength \u22121')).toBeEnabled();
+  for (const name of ['Sharp Edge', 'Bulwark']) await expect(skillButton(alice, `${name} \u22121`)).toBeEnabled();
+});

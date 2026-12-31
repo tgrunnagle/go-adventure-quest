@@ -27,7 +27,7 @@ These are the numbers of a hero:
 | Comes back | 40 per second, from 800 ms after some was last spent | the same |
 | An attack | 15 with a sword, 20 with a longsword, 12 with a bow | `stamina` of the weapon in `items.json` |
 | A roll | 25 | `roll` of the hero in `kinds.json` |
-| A blocked blow | 1.5 for each point of its damage | `guard` of the hero in `kinds.json` |
+| A blocked blow | 1.5 for each point of its damage, and 6% less for each rank of [Bulwark](progression.md#skills) | `guard` of the hero in `kinds.json` |
 
 - **The last bit buys one more move.** An attack or a roll can start with any stamina above 0. One that costs
   more than is left takes what there is, and is as good as any other (`spend()`).
