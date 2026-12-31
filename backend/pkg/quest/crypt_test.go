@@ -148,22 +148,26 @@ func checkBossHall(t *testing.T, room *testRoom, enemies []*Actor, entrance, dee
 
 // cryptWay is a way from the start of the Crypt to its lever, which test/e2e/quest.js has too (CRYPT_WAY, and CRYPT_LEVER
 // for its end). A runner is at a place of it once it is within cryptWayPx on both axes, and in the browser it passes
-// within 20 px of the end. The way goes along the axes, clear of the pillars: one that turns late must not end up behind
-// a pillar.
+// within cryptLeverPx of the end. The way goes along the axes, clear of the pillars: one that turns late must not end up
+// behind a pillar.
 var cryptWay = []place{
 	{930, 500}, {1230, 500}, {1230, 640}, {1700, 640}, {1700, 500}, {1890, 500}, {1890, 990},
 	{1700, 990}, {1700, 780}, {1100, 780}, {870, 730},
 }
 
-const cryptWayPx = 30.0
+// Both are the withinPx of runToLever() in test/e2e/quest.js, on the way and at its end.
+const (
+	cryptWayPx   = 30.0
+	cryptLeverPx = 20.0
+)
 
 // AC1.1: the browser test runs along the way to the lever, once. Here it is shown that a hero gets there alive, also one
 // whose player sees where it is, and so turns, up to 400 ms late, as on a busy machine.
 func TestCrypt_WayToTheLever(t *testing.T) {
 	t.Parallel()
-	end, lever := cryptWay[len(cryptWay)-1], cryptRoom(t).rules.gates[0]
-	if furthest := math.Hypot(math.Abs(end.x-lever.leverX)+20, math.Abs(end.y-lever.leverY)+20); furthest > LeverTouchPx {
-		t.Errorf("who passes within 20 px of the end can be %v px from the lever", furthest)
+	end, wayBack := cryptWay[len(cryptWay)-1], cryptRoom(t).rules.gates[0]
+	if furthest := math.Hypot(math.Abs(end.x-wayBack.leverX)+cryptLeverPx, math.Abs(end.y-wayBack.leverY)+cryptLeverPx); furthest > LeverTouchPx {
+		t.Errorf("who passes within %v px of the end can be %v px from the lever", cryptLeverPx, furthest)
 	}
 	for late := time.Duration(0); late <= 400*time.Millisecond; late += tick {
 		room := cryptRoom(t)

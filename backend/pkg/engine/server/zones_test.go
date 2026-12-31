@@ -1131,7 +1131,8 @@ func TestWorld_GateStaysOpen(t *testing.T) {
 	roomState(t, woken, gate, quest.StateOpen, true)
 	client := second.connect(woken, back.PlayerID, back.PlayerToken)
 	client.walk(woken, back.PlayerID, 300, 90)
-	if x := storedFloat(t, woken, back.PlayerID, constants.StateX); x < 300 {
+	// The gate ends at x = 220. walk() may stop a little before its place
+	if x := storedFloat(t, woken, back.PlayerID, constants.StateX); x <= 220 {
 		t.Errorf("ann is at x = %v, want beyond the gate", x)
 	}
 }
