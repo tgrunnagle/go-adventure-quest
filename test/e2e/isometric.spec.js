@@ -21,7 +21,7 @@ const middleOf = (page) => {
 };
 
 test('AC1.1, AC2.1, AC2.2 and AC3.1: a hero walks, hides behind a wall and strikes on a slanted ground', async ({ newPlayerPage }) => {
-  // It takes about 8 s, and longer only beside many other tests on a busy machine
+  // It takes about 10 s, and longer only beside many other tests on a busy machine
   test.setTimeout(60_000);
   const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
   const alicesPlace = async (page) => {
@@ -40,15 +40,19 @@ test('AC1.1, AC2.1, AC2.2 and AC3.1: a hero walks, hides behind a wall and strik
 
   // Bob stands, so his page shows where she goes on the screen, and she ends at the same place of the ground on both
   for (const [keys, x, y] of [['s', 0, 1], ['w', 0, -1], ['d', 1, 0], ['wa', -2, -1]]) {
+    // From the middle of the camp, far from its walls
+    await runAlong(alice, 'Alice', [{ x: 250, y: 190 }]);
+    await expect.poll(async () => (await heroOf(bob, 'Alice')).dx).toBe(0);
     const start = await alicesPlace(bob);
-    const way = async () => {
-      const at = await alicesPlace(bob);
-      return { px: Math.hypot(at.x - start.x, at.y - start.y), angle: Math.atan2(at.y - start.y, at.x - start.x) };
-    };
+    let way;
     for (const key of keys) await alice.keyboard.down(key);
-    await expect.poll(async () => (await way()).px, { intervals: [30] }).toBeGreaterThan(50);
+    await expect.poll(async () => {
+      const at = await alicesPlace(bob);
+      way = { x: at.x - start.x, y: at.y - start.y };
+      return Math.hypot(way.x, way.y);
+    }, { intervals: [30] }).toBeGreaterThan(50);
     for (const key of keys) await alice.keyboard.up(key);
-    expect(Math.cos((await way()).angle - Math.atan2(y, x)), keys).toBeGreaterThan(0.97);
+    expect(Math.cos(Math.atan2(way.y, way.x) - Math.atan2(y, x)), keys).toBeGreaterThan(0.97);
     await expect.poll(async () => {
       const [here, there] = [await heroOf(alice, 'Alice'), await heroOf(bob, 'Alice')];
       return here.dx === 0 && here.dy === 0 && Math.hypot(here.x - there.x, here.y - there.y) < 1;
@@ -57,7 +61,7 @@ test('AC1.1, AC2.1, AC2.2 and AC3.1: a hero walks, hides behind a wall and strik
   }
 
   // North of the south wall of the camp, which covers her, and then south of the north wall
-  for (const [place, walls] of [[{ x: 200, y: 300 }, { inFront: [0.35], behind: [] }], [{ x: 250, y: 105 }, { inFront: [], behind: [1] }]]) {
+  for (const [place, walls] of [[{ x: 150, y: 300 }, { inFront: [0.35], behind: [] }], [{ x: 250, y: 105 }, { inFront: [], behind: [1] }]]) {
     await runAlong(alice, 'Alice', [place]);
     for (const page of [alice, bob]) {
       await expect.poll(() => wallsAt(page, 'Alice')).toEqual(walls);
