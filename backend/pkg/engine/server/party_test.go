@@ -139,6 +139,10 @@ func TestParty_OnlyOnChange(t *testing.T) {
 	if testing.Short() {
 		t.Skip("takes many seconds")
 	}
+	if raceEnabled {
+		// 16 clients also slow down the tests beside it then, some of which wait for a hero to be somewhere in time
+		t.Skip("measures how often messages come, which the race detector changes")
+	}
 	st := startZones(t)
 	created, yard := st.create(zonesRequest)
 	field := zone(t, yard, "field")
