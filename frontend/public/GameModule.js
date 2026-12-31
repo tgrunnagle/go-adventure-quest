@@ -4,6 +4,7 @@ import { shouldSendAim, wrapAngle } from './Aim.js';
 import { unprojectAngle } from './Camera.js';
 import { findPad, readPad } from './Gamepad.js';
 import { weaponsOf } from './Inventory.js';
+import { heroSheet } from './Progression.js';
 import { sprites } from './Sprites.js';
 import { overlayScaleOf, viewOf } from './View.js';
 import { isWalkKey, turnWalkKeys } from './WalkKeys.js';
@@ -18,7 +19,8 @@ const defaultOptions = () => {
     onSpectatorChange: null,
     onSettingsChange: null,
     onInventoryChange: null,
-    // Called with the window that is open, MENU or INVENTORY, or null without any
+    onHeroSheetChange: null,
+    // Called with the window that is open, MENU, INVENTORY or HERO, or null without any
     onOpenWindowChange: null,
     onUnmarkedChange: null,
     onZoneMapOpenChange: null,
@@ -52,6 +54,7 @@ const MOUSE = 'mouse';
 // The windows of the page that the game opens and closes, of which one is open at most
 const MENU = 'menu';
 const INVENTORY = 'inventory';
+const HERO = 'hero';
 
 // The name of the walking key of a keyboard event, or null if it is another key
 const walkKey = (e) => {
@@ -104,7 +107,9 @@ class Game {
     // What the player's hero has to fight with, as { weapons, canAct } (see weaponsOf in Inventory.js), or
     // null without a hero
     this.inventory = null;
-    // MENU, INVENTORY or null. The zone map is apart from them
+    // Its level and its attributes (see heroSheet in Progression.js), or null without a hero
+    this.heroSheet = null;
+    // MENU, INVENTORY, HERO or null. The zone map is apart from them
     this.openWindow = null;
     // The weapon that the player last asked for, as { id, atMs }: the server equips it after an attack, a roll
     // or a stagger
@@ -238,6 +243,10 @@ class Game {
       this.options.onInventoryChange = callbacks.onInventoryChange;
       this.options.onInventoryChange(this.inventory);
     }
+    if (callbacks.onHeroSheetChange) {
+      this.options.onHeroSheetChange = callbacks.onHeroSheetChange;
+      this.options.onHeroSheetChange(this.heroSheet);
+    }
     if (callbacks.onOpenWindowChange) {
       this.options.onOpenWindowChange = callbacks.onOpenWindowChange;
       this.options.onOpenWindowChange(this.openWindow);
@@ -318,6 +327,7 @@ class Game {
     this.setIsSpectator(null);
     this.setSettings(null);
     this.setInventory(null);
+    this.setHeroSheet(null);
     this.setParty(null);
     this.keysPressed.clear();
     this.walkKeys = [];
@@ -649,6 +659,8 @@ class Game {
     if (this.awaitsNewZone) return;
     this.setSettings(this.gameStateManager.settings);
     this.setInventory(this.readInventory());
+    const hero = this.ownHero();
+    this.setHeroSheet(hero && heroSheet(hero));
   }
 
   // The state of the hero of this player on the server, or null without one
@@ -662,28 +674,59 @@ class Game {
     return hero && { weapons: weaponsOf(this.gameStateManager.gameObjects, hero), canAct: !hero.dead };
   }
 
-  // Sets what the hero has, and tells the page if that changed. Without a hero its window closes
+  // Sets what the hero has, and tells the page if that changed. Without a hero its windows close
   setInventory(inventory) {
     if (!inventory) {
       this.wantedWeapon = null;
-      if (this.openWindow === INVENTORY) this.setOpenWindow(null);
+      if ([INVENTORY, HERO].includes(this.openWindow)) this.setOpenWindow(null);
     }
     if (JSON.stringify(inventory) === JSON.stringify(this.inventory)) return;
     this.inventory = inventory;
     if (this.options.onInventoryChange) this.options.onInventoryChange(inventory);
   }
 
-  // Opens MENU or INVENTORY in place of the window that is open, or with null closes that
+  // Sets the level and the attributes of the hero, and tells the page if they changed
+  setHeroSheet(sheet) {
+    if (JSON.stringify(sheet) === JSON.stringify(this.heroSheet)) return;
+    this.heroSheet = sheet;
+    if (this.options.onHeroSheetChange) this.options.onHeroSheetChange(sheet);
+  }
+
+  // Opens MENU, INVENTORY or HERO in place of the window that is open, or with null closes that
   setOpenWindow(name) {
     if (name === this.openWindow) return;
     this.openWindow = name;
     if (this.options.onOpenWindowChange) this.options.onOpenWindowChange(name);
   }
 
-  // Only the player of a hero has an inventory to open
+  // Only the player of a hero has its windows to open
+  toggleHeroWindow(name) {
+    if (this.openWindow === name) this.setOpenWindow(null);
+    else if (this.ownHero()) this.setOpenWindow(name);
+  }
+
   toggleInventory() {
-    if (this.openWindow === INVENTORY) this.setOpenWindow(null);
-    else if (this.ownHero()) this.setOpenWindow(INVENTORY);
+    this.toggleHeroWindow(INVENTORY);
+  }
+
+  toggleHero() {
+    this.toggleHeroWindow(HERO);
+  }
+
+  // Spends points on an attribute, as many as asked for or as there are. Unlike actions with items, those with
+  // attributes also work for the dead, and each counts
+  raiseAttribute(id, points) {
+    const count = Math.min(points, this.heroSheet?.free ?? 0);
+    for (let i = 0; i < count; i++) this.sendInput('Action', { type: 'raise', target: id });
+  }
+
+  // Takes a point back from an attribute
+  lowerAttribute(id) {
+    this.sendInput('Action', { type: 'lower', target: id });
+  }
+
+  resetAttributes() {
+    this.sendInput('Action', { type: 'resetAttributes' });
   }
 
   toggleMenu() {
@@ -868,6 +911,7 @@ class Game {
       if (isLetterPress(e, 'E')) this.pickUp();
       if (isLetterPress(e, 'Q')) this.nextWeapon();
       if (isLetterPress(e, 'I')) this.toggleInventory();
+      if (isLetterPress(e, 'K')) this.toggleHero();
       if (isLetterPress(e, 'M')) this.toggleZoneMap();
     }
 

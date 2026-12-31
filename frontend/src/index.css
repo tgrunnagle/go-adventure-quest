@@ -23,7 +23,7 @@ body {
 
 .btn,
 .map-button,
-.inventory-button,
+.window-button,
 .exit-button {
   padding: 0.15rem 0.75rem;
   border: calc(5 * var(--art-px)) solid transparent;
@@ -40,7 +40,7 @@ body {
 
 .btn:hover,
 .map-button:hover,
-.inventory-button:hover,
+.window-button:hover,
 .exit-button:hover {
   filter: brightness(1.12);
 }

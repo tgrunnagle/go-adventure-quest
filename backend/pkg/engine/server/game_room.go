@@ -635,20 +635,20 @@ func (r *GameRoom) RemovePlayer(playerID string) bool {
 		return false
 	}
 	r.removePlayerObject(playerID)
-	r.saveChangesLocked()
 	delete(r.Players, playerID)
 	r.siem.playerLeft(r, playerID)
 	r.updateGameMasterLocked()
 	return true
 }
 
-// removePlayerObject takes the object of playerID, if it has one, out of the game, as the
-// player leaves the room. The caller must hold simLock.
+// removePlayerObject takes the object of playerID, if it has one, out of the game, as the player leaves the room, and
+// saves what it had: whoever takes its place gets that. The caller must hold simLock.
 func (r *GameRoom) removePlayerObject(playerID string) {
 	delete(r.seen, playerID)
 	if _, exists := r.ObjectManager.GetObject(playerID); exists {
 		r.RemoveObject(playerID)
 		r.rules.PlayerLeft(playerID)
+		r.saveChangesLocked()
 	}
 }
 

@@ -31,7 +31,7 @@ frontend/
 │   ├── Camera.js                   # The projection of the ground to the screen, and where the view is
 │   ├── View.js                     # The size of the view and the scale of the overlay, by the window
 │   ├── Weapons.js                  # The look, name and numbers of each weapon
-│   ├── Progression.js              # How experience gives levels
+│   ├── Progression.js              # How experience gives levels, and what attributes give
 │   ├── Inventory.js                # What a hero holds, and the item in its reach
 │   ├── AnimationsManager.js        # Short-lived visual effects
 │   ├── DefenceEffects.js           # Sparks of a blow that met a guard, and the flash of a parry
@@ -88,7 +88,8 @@ frontend/
 │   │   ├── GameMenu.js             # The menu over the game
 │   │   ├── GameMenu.css
 │   │   ├── InventoryWindow.js      # The window with the weapons of the player's hero
-│   │   ├── InventoryWindow.css
+│   │   ├── HeroWindow.js           # The window with the level and the attributes of the player's hero
+│   │   ├── HeroWindows.css         # The style of both windows
 │   │   ├── ZoneMapWindow.js        # The window with the map of the zone
 │   │   ├── ZoneMapWindow.css
 │   │   └── GameWrapper.js          # Canvas, overlay and game engine bridge

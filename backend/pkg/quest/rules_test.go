@@ -1126,6 +1126,10 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 	room := roomOn(t, engine.Options{}, gameMap)
 	script := rand.New(rand.NewSource(seed)) //nolint:gosec // G404: the test needs repeatable draws
 	heroes := []*Actor{room.join("ann"), room.join("ben"), room.join("cat"), room.join("dan")}
+	attributes := rand.New(rand.NewSource(seed)) //nolint:gosec // G404: the test needs repeatable draws
+	for _, hero := range heroes {
+		hero.xp = levels.start(4)
+	}
 	for i, at := range f.starts {
 		room.put(heroes[i], at.x, at.y)
 	}
@@ -1163,6 +1167,16 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 			room.look(hero, math.Atan2(near.y-hero.y, near.x-hero.x))
 			room.guard(hero, script.Intn(3) > 0)
 		}
+		if attributes.Intn(10) == 0 {
+			hero := heroes[attributes.Intn(len(heroes))]
+			room.act(hero, types.Action{
+				Type:   []string{"raise", "raise", "raise", "lower", "resetAttributes"}[attributes.Intn(5)],
+				Target: levels.Attributes[attributes.Intn(len(levels.Attributes))].ID,
+			})
+			if f.isDeathless {
+				hero.health = 1 << 30 // More than is full, which a point moved has cut
+			}
+		}
 		events := room.run(tick)
 		states := make([]map[string]interface{}, len(room.objects))
 		for j, object := range room.objects {
@@ -1176,6 +1190,7 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 // AC2.7 of the marauder: also in one with marauders, which find their way and share out the sides of a hero.
 // AC2.5 of the hunter: and with a hunter, which finds firing places.
 // AC3.2 of the stamina: rolls are among the inputs. AC2.7 of the guard: so are guards, some of which parry.
+// AC2.5 of the attributes: and points that heroes move.
 func TestSameInputs_SameGame(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -1204,12 +1219,15 @@ func TestSameInputs_SameGame(t *testing.T) {
 			}
 			first, other := played(1), played(2)
 			foundWay, hasSide, hasRaiders, foundPosts := false, false, false, make(map[place]bool)
-			hows := make(map[any]bool)
+			hows, attrs := make(map[any]bool), make(map[any]bool)
 			tt.play(t, 1, ticks, func(room *testRoom, tick int, states []map[string]interface{}, events []*game_objects.GameEvent) {
 				for _, event := range ofType(events, EventActorDefended) {
 					hows[event.Data["how"]] = true
 				}
 				for _, a := range room.rules.actors {
+					if a.brain == nil {
+						attrs[a.attributesText()] = true
+					}
 					if a.kind.ID == Hunter.ID && a.brain.hasPost {
 						foundPosts[a.brain.post] = true
 					}
@@ -1252,6 +1270,9 @@ func TestSameInputs_SameGame(t *testing.T) {
 			// Where heroes die they are away from the enemies for most of the game
 			if tt.isDeathless && (!hows[DefenceBlock] || !hows[DefenceBreak] || !hows[DefenceParry] || !acts[ActStagger]) {
 				t.Errorf("the guards give %v, and the actors are in %v; want every way to meet a blow, and staggers", hows, acts)
+			}
+			if len(attrs) < 20 {
+				t.Errorf("the heroes have only %d ways to spend their points", len(attrs))
 			}
 			for _, objectType := range tt.objectTypes {
 				if !types[objectType] {

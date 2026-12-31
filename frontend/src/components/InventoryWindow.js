@@ -1,12 +1,12 @@
 import React from 'react';
 import { click } from '../click';
-import './InventoryWindow.css';
+import './HeroWindows.css';
 
 // A window over the game with the weapons of the player's hero. It is not modal, so that the player
 // can walk and attack while it is open. inventory is { weapons, canAct } (see Inventory.js): the first
 // weapon is the sword, which every hero has and which cannot be dropped
 const InventoryWindow = ({ inventory, onEquip, onDrop, onClose }) => (
-  <dialog open className="inventory-window" aria-labelledby="inventory-title">
+  <dialog open className="game-window" aria-labelledby="inventory-title">
     <h2 id="inventory-title">Inventory</h2>
     <ul>
       {inventory.weapons.map(({ id, name, damage, attackSet, isEquipped }) => (

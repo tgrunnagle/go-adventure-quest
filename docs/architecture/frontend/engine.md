@@ -34,14 +34,14 @@ starts loading the sprite sheets (`sprites.load()`).
   open
 - `playerInfo`, `roomInfo` - Player and room of the open game, with the credentials for `RejoinGame`
 - `awaitsNewZone` - Whether the hero has gone into another zone whose first full update has not come yet. Until then the page
-  keeps the settings and the inventory of the zone before, so its windows stay open
+  keeps the settings, the inventory and the attributes of the zone before, so its windows stay open
 - `gameMaster` - The room's game master as `{id, name, isYou}`, or null
 - `isSpectator` - Whether this person watches a training room: the newest full update holds no player of its own.
   Null before the first one
 - `settings` - The room's settings from the newest full update, null without any (a training room)
-- `inventory` - What the player's hero has to fight with
+- `inventory`, `heroSheet` - What the player's hero has to fight with, and its level and attributes, null without a hero
 - `openWindow` - The window that is open over the game: `menu` ([menu](react-app.md#overlay-and-menu)), `inventory`
-  ([inventory window](react-app.md#inventory-window)) or null, so one at most. `setOpenWindow()` tells React of a change
+  ([inventory window](react-app.md#inventory-window)), `hero` ([hero window](react-app.md#hero-window)) or null, so one at most. `setOpenWindow()` tells React of a change
 - `party`, `unmarked`, `zoneMapOpen`, `zoneMapCanvas` - The newest `Party` message (null in a training room), who of it has no
   mark on the [zone map](react-app.md#zone-map), whether its window is open, also beside `openWindow`, and its canvas while the page shows it
 - `sentSize` - The size that the page got in its address: the limit of the view (see [Camera](#camera-camerajs))

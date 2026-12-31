@@ -151,10 +151,10 @@ func TestWorld_BeforeExperience(t *testing.T) {
 			if err := json.Unmarshal([]byte(strings.SplitN(wt.document(created.RoomCode), " ", 2)[1]), &saved); err != nil {
 				t.Fatal(err)
 			}
-			hero := part{Version: 4, XP: 50}
-			if saved.Version != worldVersion || len(saved.Zones) != 1 || saved.Zones["yard"].Version != 4 ||
+			hero := part{Version: 5, XP: 50}
+			if saved.Version != worldVersion || len(saved.Zones) != 1 || saved.Zones["yard"].Version != 5 ||
 				len(saved.Heroes) != 2 || saved.Heroes["username:ANN"] != hero || saved.Heroes["username:BEN"] != hero {
-				t.Errorf("after the kill the world is saved as %+v, want the zone and both heroes in version 4, with 50 experience", saved)
+				t.Errorf("after the kill the world is saved as %+v, want the zone and both heroes in version 5, with 50 experience", saved)
 			}
 		})
 	}
