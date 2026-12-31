@@ -29,7 +29,8 @@ services:
     restart: always
 
   # The worlds. It has no password, so it gets no host port: only this deployment's network reaches it.
-  # A deployment keeps its volume when it is made again or taken down (see docs/agents/deployment.md).
+  # A deployment keeps its volume when it is made again. compose:down deletes it, unless it is the FIXED=true one
+  # or KEEP_VOLUMES=true is passed (see docs/agents/deployment.md).
   database:
     # be:test:db runs this image too. Another major version cannot read the volume of this one.
     image: postgres:18.7-alpine3.25

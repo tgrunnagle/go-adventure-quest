@@ -73,14 +73,15 @@ task compose FIXED=true                        # the shared "fixed" slot on 2410
 task compose:ls                                # list adventure-quest deployments on this machine
 task compose:down                              # tear down what this checkout deployed last
 task compose:down DEPLOY_NAME=demo             # or tear down a specific deployment
+task compose:down KEEP_VOLUMES=true            # tear down, but keep the worlds and accounts
 ```
 
 Each checkout records each of its deployments in `.compose-deployments/` and the last one
 in `.compose-deployment.env` (both gitignored). Running `task compose` again with the same
 name replaces that deployment; deployments under other names keep running, so one checkout
 can run several. `task compose:down` removes the last one (run it again for the next).
-The worlds and the accounts of a deployment are in Docker volumes, which both keep: `compose:down` prints the command
-that deletes them. Neither touches a deployment started from another checkout: `task compose` refuses to
+The worlds and the accounts of a deployment are in Docker volumes. Running `task compose` again keeps them, and
+`compose:down` deletes them, except with `KEEP_VOLUMES=true` and for the `FIXED=true` deployment. Neither touches a deployment started from another checkout: `task compose` refuses to
 replace one, and a bare `task compose:down` skips it. `FIXED=true` always uses the project
 name `adventure-quest-fixed`, so only one checkout can hold 24100/24101 at a time.
 
