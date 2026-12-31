@@ -102,10 +102,10 @@ func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 	saved := r.readSaved(join.Saved)
 	hero.checkpoint = r.savedCheckpoint(saved)
 	hero.xp, hero.spent, hero.ranks = saved.XP, saved.Attributes.spent(), saved.Skills.ranks()
-	// One that comes from another zone has them with it instead
-	if join.Left != nil {
-		if left, ok := join.Left.What.(cooldownsLeft); ok {
-			hero.goOnCoolingDown(left, join.LeftAgo)
+	// The cooldowns that ran as it left. A hero that comes from another zone has its cooldowns in its luggage (see unpack)
+	if join.Keepsake != nil {
+		if left, ok := join.Keepsake.What.(cooldownsLeft); ok {
+			hero.goOnCoolingDown(left, join.KeptFor)
 		}
 	}
 	hero.live(r.spawnPlace(hero))
@@ -129,7 +129,7 @@ func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 
 // PlayerLeft takes out the hero of a player that left, with what it holds. In a training room, that stays where it
 // was. It returns the cooldowns that still run.
-func (r *rules) PlayerLeft(playerID string) *engine.Left {
+func (r *rules) PlayerLeft(playerID string) *engine.Keepsake {
 	i := slices.IndexFunc(r.actors, func(a *Actor) bool { return a.GetID() == playerID })
 	if i < 0 {
 		return nil
@@ -144,7 +144,7 @@ func (r *rules) PlayerLeft(playerID string) *engine.Left {
 	hero.dropUnsettled()
 	r.places.Remove(hero)
 	r.actors = slices.Delete(r.actors, i, i+1)
-	return hero.cooldownsLeft().leave()
+	return hero.cooldownsLeft().keepsake()
 }
 
 // Controls reports whether object is a hero or an enemy that is not script-only. Only a training step and

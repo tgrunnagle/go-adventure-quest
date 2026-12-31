@@ -27,11 +27,11 @@ func TestAttributes_Refused(t *testing.T) {
 // that there is, and the one that takes all back. Without the last two it is the use of an active skill.
 type pointMoves struct {
 	spend, takeBack, reset, known string
-	// event is their input event, and state the key of the points
 	// unknown are further targets that there are not, besides one that nothing has
 	unknown []string
-	event   game_objects.EventType
-	state   string
+	// event is their input event, and state the key of the points
+	event game_objects.EventType
+	state string
 }
 
 // refusesMoves sends moves with an unknown target and for an enemy on each way in, and checks that they change nothing.

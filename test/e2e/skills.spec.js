@@ -20,15 +20,18 @@ const learn = (page, name, skill, id) => inHeroWindow(page, async () => {
   await expect.poll(() => skillsOf(page, name)).toContain(`${id}:1`);
 });
 
-// Notes in the page, each frame from now on, each health of an enemy and the radius of each bolt of a hero, by its ID.
+// Notes in the page, each frame from now on, each health of an enemy, the radius of each bolt of a hero, by its ID, and
+// each text with the cooldowns of the hero, which changes with each use of a skill.
 // Returns a function that reads the notes
 async function noteHits(page, enemyId) {
   await page.evaluate((enemyId) => {
-    window.hits = { healths: [], bolts: {} };
+    window.hits = { healths: [], bolts: {}, uses: [] };
     const look = () => {
-      const { gameObjects } = window.gameInstance.gameStateManager;
+      const { gameObjects, currentPlayerObjectId } = window.gameInstance.gameStateManager;
       const h = gameObjects[enemyId]?.serverState.h;
       if (h !== undefined && h !== window.hits.healths.at(-1)) window.hits.healths.push(h);
+      const cd = gameObjects[currentPlayerObjectId]?.serverState.cd;
+      if (cd && !window.hits.uses.includes(cd)) window.hits.uses.push(cd);
       for (const { serverState: { objectType, fac, id, rad } } of Object.values(gameObjects)) {
         if (objectType === 'bolt' && fac === 'heroes') window.hits.bolts[id] = rad;
       }
@@ -49,6 +52,7 @@ async function killSkeleton(page, name) {
   }, { intervals: [50], timeout: 40_000 }).toBe(2);
 }
 
+// Longer than 15 s, as level 2 takes a kill, and then both players walk to the next enemy
 test('AC1.1: a player learns Bash and staggers a skeleton with it, as both players see', async ({ newPlayerPage }) => {
   test.setTimeout(90_000);
   const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
@@ -77,6 +81,7 @@ test('AC1.1: a player learns Bash and staggers a skeleton with it, as both playe
   }
 });
 
+// Longer than 15 s, as level 2 takes a kill, and then the hero walks back for the bow and can miss the archer
 test('AC1.2: a player moves the point to Heavy Shot and hits an archer with one bolt', async ({ newPlayerPage }) => {
   test.setTimeout(120_000);
   const alice = await newPlayerPage();
@@ -108,12 +113,13 @@ test('AC1.2: a player moves the point to Heavy Shot and hits an archer with one 
     await alice.keyboard.press('3');
     return false;
   }, { intervals: [200], timeout: 40_000 }).toBe(true);
-  const { healths, bolts } = await hits();
-  expect(healths.slice(0, 2)).toEqual([75, 45]);
-  // Each of its uses is one large bolt
-  const uses = Object.values(bolts);
-  expect(uses.every(rad => rad === 8)).toBe(true);
-  expect(uses.length).toBeLessThanOrEqual(1 + 40 / 4);
+  expect((await hits()).healths.slice(0, 2)).toEqual([75, 45]);
+  // Each use is one large bolt, also one that has just begun
+  await expect.poll(async () => {
+    const { bolts, uses } = await hits();
+    return [uses.length > 0, Object.keys(bolts).length - uses.length];
+  }).toEqual([true, 0]);
+  expect(Object.values((await hits()).bolts).every(rad => rad === 8)).toBe(true);
 });
 
 // The hero fights whichever enemy of the Arena is nearest until isDone. One that dies comes back by itself
@@ -136,7 +142,7 @@ async function fightAll(page, name, isDone) {
 }
 
 test('AC2.1: each key uses its skill with its weapon, once for a press, and again when the seconds in the bar are over', async ({ newPlayerPage }) => {
-  // Level 3 takes the experience of all three enemies
+  // Longer than 15 s: level 3 takes the experience of all three enemies, and Bash then has to cool down
   test.setTimeout(180_000);
   const alice = await newPlayerPage();
   const actions = noteSent(alice, 'Action');
@@ -166,7 +172,8 @@ test('AC2.1: each key uses its skill with its weapon, once for a press, and agai
     await alice.keyboard.down('1');
   }, bob);
   await alice.keyboard.up('1');
-  await expectShown([alice], '4 s');
+  // The exact seconds are for quest.test.mjs, as a slow page can come to look later
+  await expect.poll(async () => (await shownTexts(alice)).some(text => /^[1-4] s$/.test(text))).toBe(true);
   expect(used()).toEqual(['bash']);
   expect((await heroOf(bob, 'Alice')).cd).toMatch(/^bash:\d+$/);
 

@@ -74,7 +74,7 @@ from the newest aim. The server rolls in the direction from the press, also if t
 **Active skills.** The keys 1 to 4, and A, LB and a press of the left or the right stick of a controller, call `useSkill(place)` for a place in
 `ACTIVE_SKILLS` ([Progression.js](../../../frontend/public/Progression.js)): Bash, Whirl, Heavy Shot and Volley. It sends the newest aim, and right after
 it the message `Action` with `{type: "skill", target}`. It sends nothing for a dead hero, a [skill](../backend/progression.md#active-skills) that the hero has not learned,
-or one that does not work with the weapon in hand, or with the one that the player asked for last. In a cooldown it does send, as the press can wait for the end. The keys act once
+or one that does not work with the weapon that the player asked for in the last second, or without such a request with the weapon in hand (`currentWeapon()`). In a cooldown it does send, as the press can wait for the end. The keys act once
 while they are held, and under the same conditions as those of items.
 
 **Without stamina.** After each press of an attack, a skill, a roll or the guard, `warnWithoutStamina()` lets the
@@ -101,7 +101,7 @@ attack, a roll or a stagger, so `nextWeapon()` goes on from the weapon asked for
 **Attributes and skills.** The buttons of the [hero window](react-app.md#hero-window) send the
 [actions with attributes](../backend/progression.md#actions-with-attributes), also for a dead hero: `raiseAttribute(id, points)` one `raise` for each point,
 no more than are free, `lowerAttribute(id)` and `resetAttributes()`. `learnSkill(id)`, `unlearnSkill(id)` and `resetSkills()` do so for skills. `heroSheet()` in
-[Progression.js](../../../frontend/public/Progression.js) reads what the window shows from `lvl`, `attrs` and `skills` of the hero.
+[Progression.js](../../../frontend/public/Progression.js) reads what the window shows from `lvl`, `attrs`, `skills` and `wpn` of the hero.
 
 **Controller** ([Gamepad.js](../../../frontend/public/Gamepad.js)). The client sends the same
 messages for a controller as for the keyboard and the mouse, so the server does not know of it.

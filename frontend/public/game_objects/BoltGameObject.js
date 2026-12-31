@@ -3,10 +3,10 @@ import { Constants } from '../Constants.js';
 import { ART_SCALE, FRAMES, sprites } from '../Sprites.js';
 import { boxAround, GameObjectWithPosition } from './GameObject.js';
 
-// What an archer or a hero with a bow shoots in the quest. It flies straight on until the server takes it away
 // The radius of a bolt whose sprite has the size of the other art
 const PLAIN_RADIUS_PX = 5;
 
+// What an archer or a hero with a bow shoots in the quest. It flies straight on until the server takes it away
 export class BoltGameObject extends GameObjectWithPosition {
     // Its middle on the screen, as high over the ground as the middle of an actor
     middle(timestamp) {

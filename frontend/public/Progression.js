@@ -83,7 +83,7 @@ export const ACTIVE_SKILLS = SKILLS.filter(({ active }) => active);
 export const attackSetOfSkill = (id) => ACTIVE_SKILLS.find(({ skill }) => skill === id)?.active.attackSet ?? null;
 
 // Numbers by the IDs of what they are of, from a text of the server such as 'str:2,con:1'
-function parsePoints(text) {
+export function parsePoints(text) {
     return new Map((text || '').split(',').filter(Boolean).map(part => part.split(':')).map(([id, points]) => [id, Number(points)]));
 }
 

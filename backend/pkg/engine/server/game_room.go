@@ -527,10 +527,10 @@ func (r *GameRoom) takeIn(m *member, replaced *ConnectedPlayer, arrival *engine.
 		log.Printf("Added spectator %s to room %s", player.ID, r.ID) //nolint:gosec // G706: both IDs are the server's own
 		return nil
 	}
-	left, leftAgo := r.world.takeLeft(player.owner())
+	keepsake, keptFor := r.world.takeKeepsake(player.owner())
 	r.AddObject(r.rules.NewPlayer(engine.Join{
 		PlayerID: player.ID, Name: player.Name, Username: username(player.Name), Account: player.account,
-		Saved: r.world.savedHero(player), Arrival: arrival, Left: left, LeftAgo: leftAgo,
+		Saved: r.world.savedHero(player), Arrival: arrival, Keepsake: keepsake, KeptFor: keptFor,
 	}))
 	log.Printf("Added player %s to room %s", player.ID, r.ID) //nolint:gosec // G706: as above
 	return nil
@@ -648,9 +648,9 @@ func (r *GameRoom) removePlayerObject(playerID string) {
 	delete(r.seen, playerID)
 	if _, exists := r.ObjectManager.GetObject(playerID); exists {
 		r.RemoveObject(playerID)
-		left := r.rules.PlayerLeft(playerID)
+		keepsake := r.rules.PlayerLeft(playerID)
 		if player := r.Players[playerID]; player != nil && !r.IsTrainingMode() {
-			r.world.keepLeft(player.owner(), left)
+			r.world.keep(player.owner(), keepsake)
 		}
 		r.saveChangesLocked()
 	}

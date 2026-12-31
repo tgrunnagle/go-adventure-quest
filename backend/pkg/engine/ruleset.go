@@ -42,7 +42,7 @@ type Ruleset interface {
 	// SavedRuleset), for the next object of its account or, without
 	// login, of its username. It returns what else its next object in the world is to get, or nil for nothing. That is
 	// not saved, and what it is worth ends by itself.
-	PlayerLeft(playerID string) *Left
+	PlayerLeft(playerID string) *Keepsake
 
 	// Controls reports whether actions can control an object: a player, or an actor of the game
 	// such as an enemy.
@@ -101,15 +101,15 @@ type Join struct {
 	Saved json.RawMessage
 	// Arrival is set for a player that comes from another zone of the world
 	Arrival *Arrival
-	// Left is what the rules of the room that the account or username was in before, any zone of the world, returned from
-	// PlayerLeft, and LeftAgo how long ago that was. Left is nil for nothing, or if it does not count any more
-	Left    *Left
-	LeftAgo time.Duration
+	// Keepsake is what the rules of the room that the account or username was in before, any zone of the world, returned
+	// from PlayerLeft, and KeptFor how long ago that was. Keepsake is nil for nothing, or if it does not count any more
+	Keepsake *Keepsake
+	KeptFor  time.Duration
 }
 
-// Left is what a player leaves behind that is not saved, such as how long it has to wait for something. The rooms of a
+// Keepsake is what a player leaves behind that is not saved, such as how long it has to wait for something. The rooms of a
 // world have clocks of their own, so it should have no times.
-type Left struct {
+type Keepsake struct {
 	// What is for the rules only. The world does not look into it
 	What any
 	// For is how long it counts, after which the world forgets it

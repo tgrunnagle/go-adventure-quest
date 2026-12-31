@@ -65,9 +65,9 @@ type testRoom struct {
 	deaths  []string
 	// saved is what the rules have saved of each hero that has something, by whose it is
 	saved map[engine.Owner]json.RawMessage
-	// left is what they return of each hero that left, and leftAt when that was
-	left   map[engine.Owner]*engine.Left
-	leftAt map[engine.Owner]time.Time
+	// keepsakes are what they return of each hero that left, and leftAt when that was
+	keepsakes map[engine.Owner]*engine.Keepsake
+	leftAt    map[engine.Owner]time.Time
 	// passages are those that lead anywhere, and first is the first map of the world if it is not this one
 	passages []game_maps.Passage
 	first    game_maps.MapType
@@ -96,9 +96,9 @@ func newTestRoom(t testing.TB, options engine.Options, rows ...string) *testRoom
 
 func roomOn(t testing.TB, options engine.Options, gameMap game_maps.Map) *testRoom {
 	room := &testRoom{t: t, options: options, clock: simclock.NewManualClock(), gameMap: gameMap,
-		random: rand.New(rand.NewSource(1)), //nolint:gosec // G404: the test needs repeatable draws
-		saved:  make(map[engine.Owner]json.RawMessage),
-		left:   make(map[engine.Owner]*engine.Left), leftAt: make(map[engine.Owner]time.Time)}
+		random:    rand.New(rand.NewSource(1)), //nolint:gosec // G404: the test needs repeatable draws
+		saved:     make(map[engine.Owner]json.RawMessage),
+		keepsakes: make(map[engine.Owner]*engine.Keepsake), leftAt: make(map[engine.Owner]time.Time)}
 	room.rules = Quest{}.NewRuleset(room).(*rules)
 	return room
 }
@@ -157,10 +157,10 @@ func (r *testRoom) join(id string) *Actor {
 func (r *testRoom) enter(join engine.Join) *Actor {
 	owner := engine.NewOwner(join.Account, join.Username)
 	join.Saved = r.saved[owner]
-	if left := r.left[owner]; left != nil && r.clock.Now().Sub(r.leftAt[owner]) < left.For {
-		join.Left, join.LeftAgo = left, r.clock.Now().Sub(r.leftAt[owner])
+	if keepsake := r.keepsakes[owner]; keepsake != nil && r.clock.Now().Sub(r.leftAt[owner]) < keepsake.For {
+		join.Keepsake, join.KeptFor = keepsake, r.clock.Now().Sub(r.leftAt[owner])
 	}
-	delete(r.left, owner)
+	delete(r.keepsakes, owner)
 	hero := r.rules.NewPlayer(join).(*Actor)
 	r.AddObject(hero)
 	return hero

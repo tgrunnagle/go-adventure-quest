@@ -8,7 +8,7 @@ const GameControls = () => (
     <p>Roll or step out of the way when an enemy raises its club</p>
     <p>Hold the <strong>right mouse button</strong> to guard: blows from the front cost you stamina, not health, until you have none left and your guard breaks</p>
     <p>Raise your guard just before a blow lands to parry it, which costs nothing and leaves your attacker open</p>
-    <p>Strikes, rolls and blocked blows cost stamina, the yellow bar. It comes back when you pause and your guard is down</p>
+    <p>Strikes, skills, rolls and blocked blows cost stamina, the yellow bar. It comes back when you pause and your guard is down</p>
     <p><strong>E</strong> to pick up a weapon, <strong>Q</strong> for your next weapon, <strong>I</strong> to open or close your inventory, where you can also drop one</p>
     <p>Each new level gives you three points for attributes and one for skills. <strong>K</strong> opens or closes the window of your hero, where you spend them or take them back</p>
     <p><strong>1</strong> to <strong>4</strong> to use Bash, Whirl, Heavy Shot and Volley, once you have learned them. The first two need a melee weapon and the others a bow, and each needs time before you can use it again</p>

@@ -291,7 +291,7 @@ func (r *testRoom) leave(id string) {
 	}
 	r.objects = slices.DeleteFunc(r.objects, func(object game_objects.GameObject) bool { return object.GetID() == id })
 	hero := r.rules.actors[slices.IndexFunc(r.rules.actors, func(a *Actor) bool { return a.GetID() == id })]
-	r.left[hero.owner()], r.leftAt[hero.owner()] = r.rules.PlayerLeft(id), r.clock.Now()
+	r.keepsakes[hero.owner()], r.leftAt[hero.owner()] = r.rules.PlayerLeft(id), r.clock.Now()
 }
 
 // rejoin brings back a player that left.

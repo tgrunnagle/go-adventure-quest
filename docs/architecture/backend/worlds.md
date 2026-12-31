@@ -52,8 +52,8 @@ master is. In a world that wakes, all enemies are at home, and a hero starts at 
 - **Format 1**, from before there were zones, has one `state` for the whole world. `SavedGame.SplitWorld()` makes a zone and heroes
   of it, as only the rules can read it. The state of the quest has a version of its own there: in 1 a hero is its username, and in 2 it can
   be an account's. The server reads both. The world is saved in format 2 with its next change. A server from before refuses it then, with 409.
-- **Versions 3 to 6 of the quest** have zones and heroes as now, and are read too. 6 is from before there were active skills: an older server would free all
-  ranks of a hero that has learned one. 5 is from before there were skills, so all skill points of
+- **Versions 3 to 6 of the quest** have zones and heroes as now, and are read too. 6 is from before there were active skills. The version went up with them so that
+  an older server refuses the world, instead of freeing all ranks of a hero that has learned one. 5 is from before there were skills, so all skill points of
   its heroes are free, 4 from before there were attributes, whose points are free too, and 3 from before there was experience, so its heroes begin at level 1. Each zone is saved in version 7 when it opens, and each hero with its next change, so a document can have both. A server
   from before refuses it then, with 409.
 - **A zone that a document does not have**, such as the Moor in one of format 1, opens as its map has it.

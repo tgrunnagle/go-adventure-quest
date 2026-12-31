@@ -46,8 +46,8 @@ type world struct {
 	// state is what the rules last saved of every zone and of every player that has something. It is empty in a
 	// training room and for a game that saves nothing
 	state engine.WorldState
-	// left is what the rules keep of the players that left, by whose it is (see engine.Left). It is not saved
-	left map[engine.Owner]leftBehind
+	// keepsakes are what the rules keep of the players that left, by whose they are. They are not saved
+	keepsakes map[engine.Owner]keptThing
 	// closing is set from when the world begins to close, and closed if it stays open after all. Nobody comes
 	// into a world that has it
 	closing chan struct{}
@@ -56,10 +56,10 @@ type world struct {
 	over   chan struct{}
 }
 
-// leftBehind is what a player left behind at a time of the clock of the first zone.
-type leftBehind struct {
-	left *engine.Left
-	at   time.Time
+// keptThing is what a player left behind at a time of the clock of the first zone.
+type keptThing struct {
+	keepsake *engine.Keepsake
+	at       time.Time
 }
 
 // member is a player or spectator of a world.
@@ -293,33 +293,33 @@ func (w *world) savedHero(player *ConnectedPlayer) json.RawMessage {
 	return w.state.Heroes[player.owner()]
 }
 
-// keepLeft keeps what a player leaves behind, if that is anything, until it joins again or until it does not count any
+// keep keeps what a player leaves behind, if that is anything, until it joins again or until it does not count any
 // more. The rules get it whichever zone the player comes into.
-func (w *world) keepLeft(owner engine.Owner, left *engine.Left) {
+func (w *world) keep(owner engine.Owner, keepsake *engine.Keepsake) {
 	now := w.first().clock.Now()
 	w.lock.Lock()
 	defer w.lock.Unlock()
-	maps.DeleteFunc(w.left, func(_ engine.Owner, l leftBehind) bool { return now.Sub(l.at) >= l.left.For })
-	delete(w.left, owner)
-	if left == nil {
+	maps.DeleteFunc(w.keepsakes, func(_ engine.Owner, kept keptThing) bool { return now.Sub(kept.at) >= kept.keepsake.For })
+	delete(w.keepsakes, owner)
+	if keepsake == nil {
 		return
 	}
-	if w.left == nil {
-		w.left = make(map[engine.Owner]leftBehind)
+	if w.keepsakes == nil {
+		w.keepsakes = make(map[engine.Owner]keptThing)
 	}
-	w.left[owner] = leftBehind{left: left, at: now}
+	w.keepsakes[owner] = keptThing{keepsake: keepsake, at: now}
 }
 
-// takeLeft returns what a player that joins has left behind and how long ago, or nil if there is nothing that still
+// takeKeepsake returns what a player that joins has left behind and how long ago, or nil if there is nothing that still
 // counts. Nobody gets it again.
-func (w *world) takeLeft(owner engine.Owner) (*engine.Left, time.Duration) {
+func (w *world) takeKeepsake(owner engine.Owner) (*engine.Keepsake, time.Duration) {
 	now := w.first().clock.Now()
 	w.lock.Lock()
 	defer w.lock.Unlock()
-	l, exists := w.left[owner]
-	delete(w.left, owner)
-	if ago := now.Sub(l.at); exists && ago < l.left.For {
-		return l.left, ago
+	kept, exists := w.keepsakes[owner]
+	delete(w.keepsakes, owner)
+	if ago := now.Sub(kept.at); exists && ago < kept.keepsake.For {
+		return kept.keepsake, ago
 	}
 	return nil, 0
 }
@@ -329,7 +329,7 @@ func (w *world) forgetHeroes() {
 	w.lock.Lock()
 	defer w.lock.Unlock()
 	clear(w.state.Heroes)
-	clear(w.left)
+	clear(w.keepsakes)
 }
 
 // settle ends the way of a member in a room, or with nil outside of the world. It reports whether the member may

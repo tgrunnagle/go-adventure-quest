@@ -511,19 +511,19 @@ func TestSkills_DataFile(t *testing.T) {
 			{ID: "whirl", Name: "Whirl", LastRank: 5, Active: &Active{
 				AttackSet: "melee", Attack: attackEntry{Mechanic: MechanicSweep, WindupMs: 220, RecoveryMs: 380, ReachPx: 40, HalfArcRad: 3.1416},
 				Stamina: 35, CooldownMs: 6000, DamagePercent: 110, DamagePercentPerRank: 15,
-				Synergy: &Synergy{"bash", 5}, PerPoint: PerActivePoint{ReachPx: 0.5},
+				Synergy: &Synergy{"bash", 5}, PerPoint: ActiveExtras{ReachPx: 0.5},
 			}, Needs: []Need{{Attribute: "str", Value: 20}, {Skill: "bash", Rank: 1}}},
 		}},
 		{"Bow", "dex", []Skill{
 			{ID: "flight", Name: "True Flight", LastRank: 5, PerRank: PerRank{AttackSet: "ranged", DamagePercent: 8}},
 			{ID: "heavy", Name: "Heavy Shot", LastRank: 5, Active: &Active{
 				AttackSet: "ranged", Attack: attackEntry{Mechanic: MechanicShot, WindupMs: 500, RecoveryMs: 400, BoltRadiusPx: 8, BoltSpeedPxPerSec: 520, BoltRangePx: 420},
-				Stamina: 25, CooldownMs: 4000, DamagePercent: 200, DamagePercentPerRank: 30, PerPoint: PerActivePoint{BoltRangePx: 2},
+				Stamina: 25, CooldownMs: 4000, DamagePercent: 200, DamagePercentPerRank: 30, PerPoint: ActiveExtras{BoltRangePx: 2},
 			}},
 			{ID: "volley", Name: "Volley", LastRank: 5, Active: &Active{
 				AttackSet: "ranged", Attack: attackEntry{Mechanic: MechanicShot, WindupMs: 300, RecoveryMs: 400, BoltRadiusPx: 5, BoltSpeedPxPerSec: 420, BoltRangePx: 360},
 				Bolts: 3, BoltsApartRad: 0.2, Stamina: 28, CooldownMs: 6000, DamagePercent: 70, DamagePercentPerRank: 10,
-				Synergy: &Synergy{"heavy", 3}, PerPoint: PerActivePoint{BoltRangePx: 2},
+				Synergy: &Synergy{"heavy", 3}, PerPoint: ActiveExtras{BoltRangePx: 2},
 			}, Needs: []Need{{Attribute: "dex", Value: 20}, {Skill: "heavy", Rank: 1}}},
 		}},
 		{"Endurance", "con", []Skill{
@@ -535,7 +535,7 @@ func TestSkills_DataFile(t *testing.T) {
 	if levels.SkillPointsPerLevel != 1 || !reflect.DeepEqual(levels.SkillTrees, want) {
 		t.Errorf("%d skill points per level for %+v", levels.SkillPointsPerLevel, levels.SkillTrees)
 	}
-	if want := (ActivePerPoint{CooldownPercent: 0.5, StaminaPercent: 0.25}); levels.ActivePerPoint != want {
+	if want := (ActiveSavings{CooldownPercent: 0.5, StaminaPercent: 0.25}); levels.ActivePerPoint != want {
 		t.Errorf("a point gives active skills %+v, want %+v", levels.ActivePerPoint, want)
 	}
 	if want := slices.Concat(want[0].Skills, want[1].Skills, want[2].Skills); !reflect.DeepEqual(levels.skills, want) {

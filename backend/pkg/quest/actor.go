@@ -216,8 +216,8 @@ func (a *Actor) die() {
 	a.itemAction = nil
 }
 
-// stop ends an attack, a roll or a stagger, lowers the guard, and forgets the press of an attack or a roll and
-// the blows that are not settled.
+// stop ends an attack, a roll or a stagger, lowers the guard, and forgets the press of an attack, a skill or
+// a roll and the blows that are not settled.
 func (a *Actor) stop() {
 	a.lowerGuard()
 	a.doing, a.rollLeftPx, a.pressed = "", 0, nil
@@ -468,8 +468,8 @@ func (a *Actor) startPressed() {
 	if a.isPausing() {
 		return
 	}
-	// An enemy pays nothing for an attack, also if it has stamina
 	attack := a.kind.Attack
+	// An enemy pays nothing for an attack, also if it has stamina
 	if a.brain == nil {
 		var use skillUse
 		cost := float64(a.weapon().Stamina)

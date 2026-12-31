@@ -199,7 +199,7 @@ Each term links to the section that defines it.
 - **Shieldbearer**: the kind of enemy that guards ([the guard of an enemy](backend/defence.md#the-guard-of-an-enemy)).
 - **Parry**: to raise the guard just before a blow, which then costs nothing and staggers the attacker
   ([the parry](backend/defence.md#the-parry)).
-- **Stagger**: a time in which an actor can do nothing, after a guard break or as its blow is parried
+- **Stagger**: a time in which an actor can do nothing, after a guard break, as its blow is parried, or when a Bash harms it
   ([the stagger](backend/defence.md#the-stagger)).
 - **Seen time**: the sim time that a page showed as its player pressed something, from which a roll and a guard count
   ([seen time](backend/defence.md#seen-time)).

@@ -349,33 +349,33 @@ func TestWorld_CooldownWhileAway(t *testing.T) {
 }
 
 // What a player leaves behind goes to its next join, once, and is forgotten when it does not count any more.
-func TestWorld_Left(t *testing.T) {
+func TestWorld_Keepsake(t *testing.T) {
 	t.Parallel()
 	room, clock := newClockRoom(t, zonesGame(), "island", nil)
 	w := room.world
 	ann, ben := engine.Owner{Username: "ANN"}, engine.Owner{Username: "BEN"}
-	left := &engine.Left{What: "x", For: 4 * time.Second}
-	w.keepLeft(ann, left)
+	keepsake := &engine.Keepsake{What: "x", For: 4 * time.Second}
+	w.keep(ann, keepsake)
 	clock.Advance(3 * time.Second)
-	if got, ago := w.takeLeft(ann); got != left || ago != 3*time.Second {
+	if got, ago := w.takeKeepsake(ann); got != keepsake || ago != 3*time.Second {
 		t.Errorf("ann gets %v of %v ago", got, ago)
 	}
-	if got, _ := w.takeLeft(ann); got != nil {
+	if got, _ := w.takeKeepsake(ann); got != nil {
 		t.Errorf("ann gets %v again", got)
 	}
-	w.keepLeft(ann, left)
+	w.keep(ann, keepsake)
 	clock.Advance(4 * time.Second)
-	if got, _ := w.takeLeft(ann); got != nil {
+	if got, _ := w.takeKeepsake(ann); got != nil {
 		t.Errorf("ann gets %v when it does not count any more", got)
 	}
-	w.keepLeft(ann, left)
+	w.keep(ann, keepsake)
 	clock.Advance(4 * time.Second)
-	if w.keepLeft(ben, nil); len(w.left) != 0 {
-		t.Errorf("the world keeps %v", w.left)
+	if w.keep(ben, nil); len(w.keepsakes) != 0 {
+		t.Errorf("the world keeps %v", w.keepsakes)
 	}
-	w.keepLeft(ann, left)
-	if w.forgetHeroes(); len(w.left) != 0 {
-		t.Errorf("after a reset the world keeps %v", w.left)
+	w.keep(ann, keepsake)
+	if w.forgetHeroes(); len(w.keepsakes) != 0 {
+		t.Errorf("after a reset the world keeps %v", w.keepsakes)
 	}
 }
 

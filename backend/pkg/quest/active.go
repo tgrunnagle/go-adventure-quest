@@ -13,7 +13,7 @@ import (
 )
 
 // Active is what makes a skill an active one: an attack that a player starts, with the weapon that its hero has in
-// hand. The attribute of its tree makes it better (see ActivePerPoint and PerActivePoint).
+// hand. The attribute of its tree makes it better (see ActiveSavings and ActiveExtras).
 type Active struct {
 	// AttackSet is the attack set of the weapons that it works with
 	AttackSet string `json:"attackSet"`
@@ -32,8 +32,8 @@ type Active struct {
 	DamagePercent        int `json:"damagePercent"`
 	DamagePercentPerRank int `json:"damagePercentPerRank"`
 	// Synergy is what the ranks of another skill add, or nil
-	Synergy  *Synergy       `json:"synergy"`
-	PerPoint PerActivePoint `json:"perPoint"`
+	Synergy  *Synergy     `json:"synergy"`
+	PerPoint ActiveExtras `json:"perPoint"`
 }
 
 // Synergy is what each rank of a skill adds to the DamagePercent of another one.
@@ -42,16 +42,16 @@ type Synergy struct {
 	DamagePercentPerRank int    `json:"damagePercentPerRank"`
 }
 
-// PerActivePoint is what each point on the attribute of its tree adds to the attack of an active skill.
-type PerActivePoint struct {
+// ActiveExtras is what each point on the attribute of its tree adds to the attack of an active skill.
+type ActiveExtras struct {
 	// ReachPx is for a sweep, and BoltRangePx for a shot
 	ReachPx     float64 `json:"reachPx"`
 	BoltRangePx float64 `json:"boltRangePx"`
 }
 
-// ActivePerPoint is how much shorter the cooldowns of all active skills of a tree are, and how much less they cost, for
+// ActiveSavings is how much shorter the cooldowns of all active skills of a tree are, and how much less they cost, for
 // each point on its attribute, in percent.
-type ActivePerPoint struct {
+type ActiveSavings struct {
 	CooldownPercent float64 `json:"cooldownPercent"`
 	StaminaPercent  float64 `json:"staminaPercent"`
 }
@@ -138,11 +138,11 @@ func (a *Actor) use(skill int) skillUse {
 	attack.Damage = (a.weapon().Primary.Damage*a.numbers().damagePercent*percent + 5000) / 10000
 	attack.ReachPx += float64(points) * active.PerPoint.ReachPx
 	attack.BoltRangePx += float64(points) * active.PerPoint.BoltRangePx
-	left := func(percent float64) float64 { return (100 - float64(points)*percent) / 100 }
+	lessBy := func(percent float64) float64 { return (100 - float64(points)*percent) / 100 }
 	return skillUse{
 		attack:   attack,
-		stamina:  float64(active.Stamina) * left(levels.ActivePerPoint.StaminaPercent),
-		cooldown: time.Duration(math.Round(float64(millis(active.CooldownMs)) * left(levels.ActivePerPoint.CooldownPercent))),
+		stamina:  float64(active.Stamina) * lessBy(levels.ActivePerPoint.StaminaPercent),
+		cooldown: time.Duration(math.Round(float64(millis(active.CooldownMs)) * lessBy(levels.ActivePerPoint.CooldownPercent))),
 	}
 }
 
@@ -213,8 +213,8 @@ func (a *Actor) goOnCoolingDown(left cooldownsLeft, ago time.Duration) {
 	}
 }
 
-// leave returns what the world keeps of them for the next join of the player, or nil if none runs.
-func (left cooldownsLeft) leave() *engine.Left {
+// keepsake returns what the world keeps of them for the next join of the player, or nil if none runs.
+func (left cooldownsLeft) keepsake() *engine.Keepsake {
 	if len(left) == 0 {
 		return nil
 	}
@@ -222,5 +222,5 @@ func (left cooldownsLeft) leave() *engine.Left {
 	for _, d := range left {
 		longest = max(longest, d)
 	}
-	return &engine.Left{What: left, For: longest}
+	return &engine.Keepsake{What: left, For: longest}
 }

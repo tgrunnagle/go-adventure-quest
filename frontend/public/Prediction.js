@@ -3,6 +3,8 @@
 // applied, the page replays the others. The rules are those of backend/pkg/quest (rules.move(), Actor.startPressed(),
 // Actor.updateGuard(), rules.roll()), and their numbers come from the server as `moves`
 
+import { parsePoints } from './Progression.js';
+
 // The server moves a hero once in a tick, by the whole time since the tick before (DefaultTickInterval)
 const TICK_MS = 20;
 // How long it takes until a wrong prediction does not show any more, and how far off is too far for that
@@ -25,9 +27,6 @@ const STAGGER = 'stagger';
 const BASE_KEYS = ['x', 'y', 'dx', 'dy', 'sw', 'atk', 'act', 'st', 'dead', 'wpn', 'skills', 'cd', 'ack', 'ackMs', 'endMs', 'wait'];
 // The types of the inputs that wait as presses until they can begin
 const PRESSES = ['attack', 'skill', 'roll'];
-
-// Numbers by the IDs of skills, from a text of the server such as 'bash:2,heavy:1'
-const parseNumbers = (text) => new Map((text || '').split(',').filter(Boolean).map(part => part.split(':')).map(([id, n]) => [id, Number(n)]));
 
 // The held keys, in the order they were pressed, after a key is pressed or let go
 const withKey = (held, { key, isDown }) => {
@@ -332,8 +331,8 @@ export class Prediction {
             nowMs: fromMs, simOffsetMs, x: state.x, y: state.y, dx: state.dx, dy: state.dy, radius: state.rad,
             held: this.held, isGuardHeld: this.isGuardHeld, isGuardUp: act === GUARD, isDead: Boolean(dead), hasStamina: st > 0,
             strike, attack: state.atk ? this.moves.skills?.[state.atk] : strike, skill: state.atk ?? '',
-            canWield: (skill) => this.skillSetOf(skill) === attackSet, ranks: parseNumbers(state.skills),
-            cooldowns: new Map([...parseNumbers(state.cd)].map(([skill, ms]) => [skill, ms + simOffsetMs])), doing, untilMs: endMs + simOffsetMs,
+            canWield: (skill) => this.skillSetOf(skill) === attackSet, ranks: parsePoints(state.skills),
+            cooldowns: new Map([...parsePoints(state.cd)].map(([skill, ms]) => [skill, ms + simOffsetMs])), doing, untilMs: endMs + simOffsetMs,
             rollLeftMs, rollDirection: this.roll?.direction, pressed: surePress, surePress,
         }, this.moves, this.slide);
     }

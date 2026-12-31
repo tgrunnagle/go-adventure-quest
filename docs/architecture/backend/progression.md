@@ -141,7 +141,7 @@ An **active skill** is an attack that the player starts, in place of the one of 
 **Cooldowns.** A **cooldown** runs from the start of the wind-up, for each skill by itself, and the skill can start again exactly at its end. It
 goes on whatever happens: death, a stagger that ends the attack, points that are taken back and spent anew. It
 goes along through a [passage](zones.md#passages). The world keeps those of a hero that leaves (`cooldownsLeft`, as an
-[`engine.Left`](ruleset.md)) for its next join, whichever zone that is in, so to leave and to join again does not end one. They are not saved: a world that wakes has none. A reset ends all.
+[`engine.Keepsake`](ruleset.md)) for its next join, whichever zone that is in, so to leave and to join again does not end one. They are not saved: a world that wakes has none. A reset ends all.
 
 ### The action `skill`
 

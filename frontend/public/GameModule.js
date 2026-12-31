@@ -67,7 +67,7 @@ const isTextField = (target) => Boolean(target?.closest?.('input, textarea'));
 
 // Whether a key press is a letter or a digit that acts once: not a shortcut such as Cmd+M, nor its repeats, nor a
 // key for a field, whose list it can search
-const isLetterPress = (e, letter) => e.key.toUpperCase() === letter && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey
+const isKeyPress = (e, key) => e.key.toUpperCase() === key && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey
   && !e.target?.closest?.('input, select, textarea');
 
 // The button of the mouse that raises the guard
@@ -926,13 +926,13 @@ class Game {
   // Input handling
   handleKeyDown(e) {
     if (this.canvas?.isConnected) {
-      if (isLetterPress(e, 'E')) this.pickUp();
-      if (isLetterPress(e, 'Q')) this.nextWeapon();
-      if (isLetterPress(e, 'I')) this.toggleInventory();
-      if (isLetterPress(e, 'K')) this.toggleHero();
-      if (isLetterPress(e, 'M')) this.toggleZoneMap();
+      if (isKeyPress(e, 'E')) this.pickUp();
+      if (isKeyPress(e, 'Q')) this.nextWeapon();
+      if (isKeyPress(e, 'I')) this.toggleInventory();
+      if (isKeyPress(e, 'K')) this.toggleHero();
+      if (isKeyPress(e, 'M')) this.toggleZoneMap();
       ACTIVE_SKILLS.forEach((_, i) => {
-        if (isLetterPress(e, String(i + 1))) this.useSkill(i);
+        if (isKeyPress(e, String(i + 1))) this.useSkill(i);
       });
     }
 
