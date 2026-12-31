@@ -793,6 +793,45 @@ test('AC2.1: each row of the table moves a hero that way on the screen', () => {
     }
 });
 
+test('AC2.4: the left stick walks, the right one aims and B rolls where they point on the screen', async (t) => {
+    const { padFrame, sent } = await loadGameWithInput(t);
+    const server = serverKeys();
+    // Where the hero goes on the screen for a way on the ground, as the angle of a stick, 0 to the right and positive down
+    const shown = ({ x, y }) => {
+        const way = project({ x, y });
+        return Math.atan2(way.y, way.x);
+    };
+    // The sticks as a player holds them, right, down, left and up, and two ways between
+    const ways = [[1, 0], [0, 1], [-1, 0], [0, -1], [0.8, 0.6], [-0.6, -0.8]];
+    let nowMs = 1000;
+    const frame = (held) => padFrame(held, nowMs += 100);
+    frame({});
+    for (const [right, down] of ways) {
+        const angle = Math.atan2(down, right);
+        frame({ axes: { 2: right, 3: down } });
+        const aims = sent().filter(({ type }) => type === 'ClientState');
+        assert.equal(aims.length, 1);
+        assertSameAngle(shown({ x: Math.cos(aims[0].payload.dir), y: Math.sin(aims[0].payload.dir) }), angle, `the aim at ${right}, ${down}`);
+        frame({});
+        sent();
+    }
+    for (const [right, down] of ways.slice(0, 4)) {
+        const angle = Math.atan2(down, right);
+        // The aim is a quarter turn away, so that it cannot stand in for the walk
+        const aimAway = { 2: -down, 3: right };
+        frame({ axes: { 0: right, 1: down, ...aimAway }, buttons: { 1: 1 } });
+        const messages = sent();
+        server.take(messages);
+        const [walkX, walkY] = ['AD', 'WS'].map(([back, on]) => server.held.has(on) - server.held.has(back));
+        assertSameAngle(shown({ x: walkX, y: walkY }), angle, `the walk at ${right}, ${down}`);
+        const rolls = messages.filter(({ type, payload }) => type === 'Action' && payload.type === 'dodge');
+        assert.equal(rolls.length, 1);
+        assertSameAngle(shown({ x: Math.cos(rolls[0].payload.direction), y: Math.sin(rolls[0].payload.direction) }), angle, `the roll at ${right}, ${down}`);
+        frame({});
+        server.take(sent());
+    }
+});
+
 test('AC2.2: a click on the middle of the body of an enemy means its place, from each of four sides', async (t) => {
     const { game, canvas, sent } = await loadGameWithInput(t);
     const { gameStateManager: manager } = game;
