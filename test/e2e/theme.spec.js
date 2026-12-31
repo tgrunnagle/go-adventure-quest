@@ -85,11 +85,14 @@ async function textsIn(page, part) {
   }, picture);
 }
 
-// All texts of a part of the page can be read, and some that have to be there are
+// All texts of a part of the page can be read, and some that have to be there are. It looks again when they cannot: on a busy
+// machine the browser first paints a panel without its picture
 async function expectReadable(page, part, ...some) {
-  const texts = await textsIn(page, part);
-  for (const text of some) expect(texts.map(({ text }) => text)).toContain(text);
-  expect(texts.filter(({ contrast }) => !(contrast >= 4.5))).toEqual([]);
+  await expect(async () => {
+    const texts = await textsIn(page, part);
+    for (const text of some) expect(texts.map(({ text }) => text)).toContain(text);
+    expect(texts.filter(({ contrast }) => !(contrast >= 4.5))).toEqual([]);
+  }).toPass({ timeout: 5000 });
 }
 
 test('every text of the lobby can be read, also a hint, an error and what cannot be used', async ({ newPlayerPage }) => {
@@ -236,11 +239,11 @@ test('a button and a field that have the focus show it by a ring that stands out
   };
   const expectRing = async (element, before) => {
     await before.focus();
-    for (const contrast of await ringOf(element)) expect(contrast).toBeLessThan(1.5);
+    await expect.poll(async () => Math.max(...await ringOf(element))).toBeLessThan(1.5);
     // By the keyboard, as a click shows no ring on a button
     await before.press('Tab');
     await expect(element).toBeFocused();
-    for (const contrast of await ringOf(element)) expect(contrast).toBeGreaterThanOrEqual(3);
+    await expect.poll(async () => Math.min(...await ringOf(element))).toBeGreaterThanOrEqual(3);
   };
 
   await page.goto('/');
