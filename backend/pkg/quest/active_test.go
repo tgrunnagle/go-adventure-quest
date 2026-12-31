@@ -637,6 +637,31 @@ func TestActiveSkills_FixedAtTheWindup(t *testing.T) {
 	}
 }
 
+// A skill that starts from under the guard has its own times too, though the guard goes down only after that.
+func TestActiveSkills_FromTheGuard(t *testing.T) {
+	t.Parallel()
+	for _, skill := range activeSkills {
+		room, hero, _ := against(t, "R", skill.weapon, 60)
+		room.guard(hero, true)
+		if room.run(tick); !hero.guardUp {
+			t.Fatalf("%s: the guard is not up", skill.id)
+		}
+		room.use(hero, skill.id)
+		room.run(tick)
+		if hero.guardUp || hero.doingUntil.Sub(room.clock.Now()) != skill.windup {
+			t.Errorf("%s: the wind-up lasts %v with the guard up: %v, want %v without it", skill.id, hero.doingUntil.Sub(room.clock.Now()), hero.guardUp, skill.windup)
+		}
+		room.run(skill.windup - tick)
+		atkIs(t, "at the end of the wind-up", hero, skill.id)
+		if hero.swing() != SwingWindup {
+			t.Errorf("%s: the hero is in %q before the blow", skill.id, hero.swing())
+		}
+		if room.run(tick); hero.swing() != SwingRecovery {
+			t.Errorf("%s: the hero is in %q after the blow", skill.id, hero.swing())
+		}
+	}
+}
+
 // AC1.9: when a skill can start again. no e2e because it needs exact ticks; the browser test of AC2.1 shows it on the
 // page.
 func TestActiveSkills_Cooldown(t *testing.T) {

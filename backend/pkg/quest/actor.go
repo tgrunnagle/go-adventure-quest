@@ -189,7 +189,7 @@ func (a *Actor) begin(attack Attack) {
 		a.begun = &attack
 	}
 	a.doing = SwingWindup
-	a.doingUntil = a.clock.Now().Add(a.attack().Windup)
+	a.doingUntil = a.clock.Now().Add(attack.Windup)
 }
 
 // live puts the actor at a place, unharmed, rested and doing nothing. Keys that are held stay held, and so does

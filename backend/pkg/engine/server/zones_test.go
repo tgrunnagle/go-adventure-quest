@@ -323,6 +323,31 @@ func TestZones_KeepCooldowns(t *testing.T) {
 	}
 }
 
+// AC1.9 of the active skills: the time that a player was away counts for its cooldown. no e2e because it needs a clock
+// that the test moves.
+func TestWorld_CooldownWhileAway(t *testing.T) {
+	t.Parallel()
+	room, clock := newClockRoom(t, zonesGame(), "island", nil)
+	room.world.lock.Lock()
+	room.world.state.Heroes[engine.Owner{Username: "CAT"}] = json.RawMessage(`{"version": 7, "xp": 160, "skills": {"bash": 1}}`)
+	room.world.lock.Unlock()
+	addPlayer(t, room, "cat")
+	applyEvent(room, actionEvent(t, room, "cat", types.Action{Type: "skill", Target: "bash"}))
+	tickRoom(room, clock)
+	before := storedState(t, room, "cat", quest.StateCooldowns)
+	if want := fmt.Sprintf("bash:%d", clock.Now().Add(4*time.Second).UnixMilli()); before != want {
+		t.Fatalf("the hero has the cooldowns %q, want %q", before, want)
+	}
+	if !room.RemovePlayer("cat") {
+		t.Fatal("cat did not leave")
+	}
+	clock.Advance(2 * time.Second)
+	addPlayer(t, room, "cat")
+	if after := storedState(t, room, "cat", quest.StateCooldowns); after != before {
+		t.Errorf("after 2 s away the hero has the cooldowns %q, want %q", after, before)
+	}
+}
+
 // What a player leaves behind goes to its next join, once, and is forgotten when it does not count any more.
 func TestWorld_Left(t *testing.T) {
 	t.Parallel()
