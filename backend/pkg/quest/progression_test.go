@@ -83,7 +83,8 @@ func TestExperience_WhoGetsIt(t *testing.T) {
 				room.run(tick)
 				for range 2 {
 					// More than one blow is still one share
-					if room.rules.harm(other, enemy, 1, 0, 0); tt.harms {
+					room.rules.harm(other, enemy, 1, 0, 0)
+					if tt.harms {
 						room.rules.harm(hero, enemy, 1, 0, 0)
 					}
 				}

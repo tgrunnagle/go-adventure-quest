@@ -211,8 +211,8 @@ Each term links to the section that defines it.
   ([weapons and attack sets](backend/items.md#weapons-and-attack-sets)).
 - **Inventory**: all the items that a hero holds, and the window that shows them
   ([items](backend/items.md), [inventory window](frontend/react-app.md#inventory-window)).
-- **Experience** and **level**: what every hero of a zone gets for the death of an enemy, and the number from 1 to 20 that
-  follows from it ([progression](backend/progression.md)).
+- **Experience** and **level**: what the living heroes of a zone and those who harmed an enemy get when it dies, and the
+  number from 1 to 20 that follows from it ([progression](backend/progression.md)).
 - **Controlled enemy**: an enemy that follows outside inputs in place of its script, in training or from an
   enemy controller, while it is **engaged**, which means that it has a target
   ([controlled enemies](backend/quest.md#controlled-enemies)).
@@ -246,7 +246,7 @@ Each term links to the section that defines it.
 - **Player token**: what the server gives a player of a room, and no proof of an account
   ([login](backend/login.md#login)).
 - **Username**: the name that a player joins with, with login that of its account. Without login it stands for one hero in one
-  world, which keeps its items and checkpoint when its player leaves ([usernames](backend/rooms.md#usernames)).
+  world, which keeps its items, checkpoint and experience when its player leaves ([usernames](backend/rooms.md#usernames)).
 - **Bot player**: a player that joined with `isBot: true` ([bot players](backend/bot-api.md#bot-players)).
 - **Training room**: a room created with training options, which may run faster than real time
   ([training mode](backend/training-step.md#training-mode)).

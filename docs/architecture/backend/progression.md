@@ -9,7 +9,7 @@
 > **Related**: [The quest](quest.md), [Items](items.md), [Worlds](worlds.md), [Zones](zones.md), [Game
 > objects of the client](../frontend/objects.md), [Effects and sounds](../frontend/effects.md)
 
-A hero gets **experience** for the enemies that die near it, and with enough of it a new **level**. A hero begins at level 1
+A hero gets **experience** for the enemies that die in its zone, and with enough of it a new **level**. A hero begins at level 1
 without experience. A level is only a number: it makes no hero stronger, and does not heal.
 
 | File | Has |

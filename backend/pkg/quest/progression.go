@@ -57,11 +57,8 @@ func (p progression) start(level int) int {
 
 // level returns the level that a hero with some experience has.
 func (p progression) level(xp int) int {
-	level, next := 1, 0
-	for level < p.LastLevel {
-		if next += p.XPFactor * level * (level + 1); xp < next {
-			break
-		}
+	level := 1
+	for level < p.LastLevel && xp >= p.start(level+1) {
 		level++
 	}
 	return level
