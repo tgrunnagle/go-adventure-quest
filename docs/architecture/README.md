@@ -21,7 +21,7 @@ WebSocket; training sends the inputs of every room of an
 environment over HTTP, in one training step request. A room has a game master who manages its
 settings and bots, and can be a training room that runs faster than real time or a stepped room that
 advances only when the trainer steps it. The engine runs the rooms, and the rules are those of the game
-behind it: the quest, a top-down co-op game on maps larger than the
+behind it: the quest, a co-op game on maps larger than the
 screen. Most of its enemies follow a simple script or a model; a script-only enemy
 follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `stalk.go`, `paths.go`).
 
@@ -37,7 +37,7 @@ follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `
   to a zone and what to the world
 - [Login](backend/login.md): accounts and access tokens, the settings, what is checked where, Keycloak in compose
 - [Settings and the game master](backend/game-master.md)
-- [The quest](backend/quest.md): the top-down co-op game: heroes, enemies, attacks, bolts, checkpoints,
+- [The quest](backend/quest.md): the co-op game: heroes, enemies, attacks, bolts, checkpoints,
   and the scripts of the enemies, two of which find their way around walls
 - [Stamina, the dodge roll and the guard](backend/defence.md): what attacks, rolls and blocks cost, i-frames,
   guard break, parry and stagger, when an attack settles whether it hurts a hero, and what counts on a slow connection
@@ -154,7 +154,7 @@ module's `initGame()`.
 | Change the client's camera, projection, view or overlay scale | [frontend/engine.md](frontend/engine.md#camera-camerajs) | `frontend/public/Camera.js`, `View.js` |
 | Change the menu or what else lies over the game | [frontend/react-app.md](frontend/react-app.md#overlay-and-menu) | `frontend/src/components/GameWrapper.js`, `GameMenu.js` |
 | Change the client's HTTP calls | [frontend/protocol.md](frontend/protocol.md) | `frontend/src/Api.js` |
-| Change drawing, sprites, room themes or render order | [frontend/rendering.md](frontend/rendering.md) | `frontend/public/Sprites.js`, `BlockLayer.js`, `RoomThemes.js` |
+| Change drawing, sprites, room themes or render order | [frontend/rendering.md](frontend/rendering.md) | `frontend/public/Sprites.js`, `BlockLayer.js`, `Walls.js`, `RoomThemes.js` |
 | Change effects, the kill feed or sounds | [frontend/effects.md](frontend/effects.md) | `frontend/public/KillEffects.js`, `DefenceEffects.js`, `KillFeed.js`, `Sounds.js` |
 | Change the list of worlds in the lobby | [frontend/react-app.md](frontend/react-app.md#the-list-of-worlds) | `frontend/src/worlds.js`, `play.js`, `components/WorldList.js` |
 | Change how a page comes back into its world | [frontend/react-app.md](frontend/react-app.md#the-way-back) | `frontend/src/useWayBack.js` |

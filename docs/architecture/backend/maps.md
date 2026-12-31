@@ -94,7 +94,7 @@ directions, each passage leads back, both ends can be walked to, no enemy sees a
 
 The `theme` of the metadata names the art the game client draws the map with, a key of `ROOM_THEMES`
 in [RoomThemes.js](../../../frontend/public/RoomThemes.js) (see
-[frontend/rendering.md](../frontend/rendering.md#blocks-and-backdrop-blocklayerjs)). It changes
+[frontend/rendering.md](../frontend/rendering.md#ground-blocklayerjs)). It changes
 nothing in the game. The client draws a theme it does not know as its default one, so a test on each
 side checks that every map names a known theme.
 

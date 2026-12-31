@@ -110,8 +110,11 @@ frontend/
 │   ├── gamepad.test.mjs
 │   ├── index-html.test.mjs
 │   ├── input.test.mjs
+│   ├── isometric.test.mjs
 │   ├── kill-effects.test.mjs
 │   ├── kill-feed.test.mjs
+│   ├── movement.test.mjs
+│   ├── prediction.test.mjs
 │   ├── quest.test.mjs
 │   ├── sounds.test.mjs
 │   ├── sprites.test.mjs

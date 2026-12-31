@@ -1,4 +1,4 @@
-# The quest: the top-down co-op game
+# The quest: the co-op game
 
 > **Covers**: The rules of the quest: heroes and enemies, walking, attacks, death and checkpoints,
 > bolts, the scripted, the controlled and the script-only enemies, path finding, what a player gets updates of, state keys and events.
