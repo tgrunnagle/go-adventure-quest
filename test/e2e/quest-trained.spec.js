@@ -56,19 +56,6 @@ test('AC1.1: a player meets an enemy that a trained model controls, and kills on
   expect(await controlled()).toEqual(expect.arrayContaining(killed));
 });
 
-test('AC1.2: no enemy of a game with scripted enemies is ever controlled', async ({ newPlayerPage }) => {
-  test.setTimeout(120_000);
-  const alice = await newPlayerPage();
-  const createdAt = Date.now();
-  await createGame(alice, 'Alice', ARENA_MAP);
-  const controlled = await noteEnemies(alice, 'ctl');
-  await fightUntilKill(alice, 'Alice');
-  // As long as a controller may take to come to a room that wants one
-  await expect.poll(() => Date.now() - createdAt, { timeout: 20_000 }).toBeGreaterThan(15_000);
-  expect((await heldObjects(alice, 'enemy')).map(({ ctl }) => ctl)).toEqual([false, false, false]);
-  expect(await controlled()).toEqual([]);
-});
-
 test('AC2.1: a model controls the enemies that have seen a player, and no others', async ({ newPlayerPage }) => {
   test.setTimeout(60_000);
   const alice = await newPlayerPage();

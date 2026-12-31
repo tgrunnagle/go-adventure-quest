@@ -141,7 +141,8 @@ func TestParry_NoMashing(t *testing.T) {
 	}
 }
 
-// AC2.4: what a parry does to each mechanic, to the others in the way, and to two attackers at once.
+// AC2.4: what a parry does to each mechanic, to the others in the way, and to two attackers at once. Whoever is staggered
+// by it stands open for two strikes.
 func TestParry_Mechanics(t *testing.T) {
 	t.Parallel()
 	for _, cell := range []string{"E", "A", "R"} {
@@ -180,8 +181,17 @@ func TestParry_Mechanics(t *testing.T) {
 				t.Errorf("the charge ends at %v, want where it reached the hero at 550", x)
 			}
 			// The state after the tick of the parry, and all of the 1.5 s
-			for range 75 {
+			health := enemy.health
+			for i := range 75 {
 				actIs(t, "parried", enemy, ActStagger)
+				if lost, strikes := health-enemy.health, i/25; i%25 == 0 && lost != strikes*Sword.Primary.Damage {
+					t.Errorf("%s: %d strikes in the stagger take %d health", cell, strikes, lost)
+				}
+				if i == 0 || i == 25 {
+					room.guard(hero, false)
+					room.look(hero, math.Pi)
+					room.strikeAhead(hero)
+				}
 				if dx, _ := enemy.GetStateValue("dx"); enemy.x != x || dx != 0.0 || enemy.swing() != "" {
 					t.Fatalf("%s: a staggered enemy moves by %v or is in %q", cell, dx, enemy.swing())
 				}

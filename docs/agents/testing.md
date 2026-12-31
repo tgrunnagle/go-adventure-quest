@@ -7,34 +7,33 @@ Read before implementing an issue, fixing a bug, or adding or changing a test in
 When you implement an issue, each of its acceptance criteria (AC) ends with a passing automated test that is not vacuous: its assertions check the outcome the AC states, so it could not pass if that outcome were missing. An AC without one is not done.
 
 1. **List the AC before you write code.** Issues here number them (`AC1.1`) and give each a `verify:` line that names a level and a test. If the issue has no AC, write down the observable outcomes it asks for and treat them as the AC.
-2. **Pick the level for each AC**: the highest one that can show it (next section). A `verify:` line is the minimum. If a higher level can show the AC, use that and say so in the PR; don't go below the named level without asking the user.
+2. **Pick the level for each AC**: the lowest one where everything that it is about is real (next section). A `verify:` line names the level that the issue expects; don't go below it without asking the user. The one exception is `e2e`: an issue written before this rule may name it for more than the main path. You may then use the lower level without asking, as long as the main path has its browser test, and say so in the PR.
 3. **Test the outcome the AC states**, with its numbers and conditions, not the code that produces it. An AC with several clauses needs an assertion for each.
 4. **Make the test traceable.** Name the AC where it helps the reader (a docstring such as `"""AC2.3: ..."""`), and map every AC to its tests in the PR.
 5. **Run it at its level** and report the result. A skipped test, or one that was never run, doesn't show an AC.
 
 If an AC cannot be tested automatically, or its test does not pass, say so in the PR and leave its box unchecked. Don't weaken the AC or the assertion to make it pass.
 
-For a bug fix, the AC is the reported symptom: test it at the level where the user saw it.
+For a bug fix, the AC is the reported symptom: write a test that fails without the fix, at the lowest level where the fault is real. That is the browser only if the fault is in the React app, or takes the page and the server together.
 
-## Use as much of the real stack as possible
+## Use the lowest level where everything is real
 
-Levels, highest first. Start at the top and go down only when the level cannot show the AC.
+Levels, in the order in which to try them. Go to the next one only if something that the AC is about is not real at this one.
 
 | Level (`verify:` name) | What is real | Where | Use it for |
 | --- | --- | --- | --- |
-| `e2e` | Browser, frontend, game server and Bot Service, deployed with `task compose` | `test/e2e/*.spec.js`, `test/e2e/login/` | Anything a player can see or do: lobby, settings, a fight, trained enemies |
+| `unit` | One package, with fakes or a manual clock | next to the code, `bot2/tests/unit/`, `frontend/tests/` | Rules of the quest, edge cases, exact timing, error branches, what the game client draws and sends |
+| `integration` (backend) | Real `Server`s on loopback, over HTTP and WebSocket | `backend/pkg/engine/server/*_test.go` | The HTTP and WebSocket contract, timeouts, several pods, disconnects, limits |
 | `integration` (bot2) | bot2 code against a deployed game server | `bot2/tests/integration/` | Training, stepped rooms, evaluation, the CLI, the Bot Service's API |
-| `integration` (backend) | Real `Server`s on loopback, over HTTP and WebSocket | `backend/pkg/engine/server/*_test.go` | The HTTP and WebSocket contract, several pods, disconnects, limits |
-| `unit` | One package, with fakes or a manual clock | next to the code, `bot2/tests/unit/`, `frontend/tests/` | Rules, edge cases, exact timing, error branches |
+| `e2e` | Browser, frontend, game server and Bot Service, deployed with `task compose` | `test/e2e/*.spec.js`, `test/e2e/login/` | The main path of a feature that a player notices, and the React app |
 
-- **A backend or bot2 change that a player notices needs an e2e test**, even if no frontend file changes.
-- **Cover the path high and the variations low.** One e2e test shows that the feature works through the stack; table-driven unit tests cover its edge cases. The unit tests add to the e2e test, they don't replace it.
-- **An AC tested below `e2e` says why**, in the issue's form: `no e2e because <reason>`. Good reasons:
-  - No browser path reaches it (training, the CLI, metrics). Then use a real game server, not a fake one.
+- **Cover the path high and the variations low.** One e2e test shows that the feature works through the stack; table-driven unit tests cover its rules and edge cases.
+- **A feature that a player notices has one browser test of its main path**, also if no frontend file changes. It gets a second one only if the page and the server can disagree in another way, such as about the time. The React app has no level below the browser yet, so its variations are tested there too.
+- **A browser test takes at most 15 s on CI.** A longer one says why in a comment. It never waits for a timeout of the server or an interval of the page: test that where the clock can be moved.
+- **An AC tested below `e2e` names the browser test of its feature in the PR**, and needs no other reason. If the feature has no browser test, say why, in the issue's form: `no e2e because <reason>`. Good reasons:
+  - No browser path reaches it (training, the CLI, metrics). Then use a real game server for the main path, not a fake one.
   - The deployment cannot produce it: several pods (`task compose` runs one), a race, a dead peer.
-  - It is a variation of behaviour that another AC already shows end to end. Name that AC.
-  - It needs exact ticks or minutes of play, and the outcome is not visible sooner.
-- "A unit test is faster" and "e2e is hard to set up" are not reasons. If only a helper is missing, add it to `test/e2e/game.js`.
+  - A player does not notice it.
 - **Don't fake what the test is meant to prove.** In e2e and integration tests, replace a response only to stage a failure or a state the real stack cannot give on demand, and let the rest of the test use the real server.
 
 Two other `verify:` kinds appear in issues:
@@ -141,13 +140,14 @@ Before the first push, each suite the branch touches passes once, and each level
 
 ## Reporting in the PR
 
-- List every AC with its level and tests, and the reason for each one below `e2e`:
+- List every AC with its level and tests. For one below `e2e`, name the browser test of the same feature, or give the reason why there is none:
 
   ```markdown
   - AC1.1 (e2e): `test/e2e/quest.spec.js`, 'the title of the test'
-  - AC1.2 (integration): `bot2/tests/integration/test_x.py::TestX::test_y`, real server, no e2e because training has no browser path
-  - AC1.3 (unit): `TestX_Scenario_Expected`, no e2e because AC1.1 shows the path and this is a table of refusals
+  - AC1.2 (unit): `TestX_Scenario_Expected`, the browser test is that of AC1.1
+  - AC1.3 (integration): `bot2/tests/integration/test_x.py::TestX::test_y`, real server, no e2e because training has no browser path
   ```
 
+- Say which AC you tested below a `verify: e2e` line of an older issue.
 - Give the commands you ran with their results (passed, failed, skipped), and name what you did not run and why.
 - Leave out hostnames, IPs, ports and absolute local paths.

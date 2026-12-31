@@ -181,7 +181,8 @@ func roomsOf(t *testing.T, w *world, playerID string) []game_maps.MapType {
 }
 
 // AC1.1, on the server: a hero goes through a passage and back with all that it has. Its page hears of it, and the others
-// in each zone see it come and go. zones.spec.js shows the same with pages.
+// in each zone see it come and go. zones.spec.js shows with pages that
+// they come and go.
 func TestZones_ThereAndBack(t *testing.T) {
 	t.Parallel()
 	st := startZones(t)
@@ -278,7 +279,7 @@ func TestZones_KeepAttributes(t *testing.T) {
 }
 
 // AC1.3: a key that is let go while the hero is on its way does not go on moving it, and one that is held moves it
-// again once the page has sent it again. The other half, with a page, is in zones.spec.js.
+// again once the page has sent it again. connection.test.mjs shows that the page sends it.
 func TestZones_KeyLetGoOnTheWay(t *testing.T) {
 	t.Parallel()
 	for _, letGo := range []bool{true, false} {
@@ -640,7 +641,7 @@ func TestZones_ExitOnTheWay(t *testing.T) {
 }
 
 // A hero that dies in one zone comes back at its checkpoint in another, and one without a checkpoint at the start of
-// the first zone. zones.spec.js shows the former with a page.
+// the first zone.
 func TestZones_TheDeadReturn(t *testing.T) {
 	t.Parallel()
 	st := startZones(t)

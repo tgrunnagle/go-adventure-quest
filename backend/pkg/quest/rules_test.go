@@ -766,7 +766,7 @@ func TestShippedMaps(t *testing.T) {
 				if enemies != 15 || kinds["skeleton"] < 3 || kinds["archer"] < 3 || kinds["brute"] < 3 || kinds["shieldbearer"] != 2 {
 					t.Errorf("%d enemies, %v, want 15 with at least 3 of each older kind and 2 shieldbearers", enemies, kinds)
 				}
-				// The browser tests meet this one, and count on what the others are
+				// The browser tests count on what the others than the shieldbearer are
 				for id, want := range map[string]Kind{
 					"enemy-66-14": Shieldbearer, "enemy-30-9": Skeleton, "enemy-24-28": Skeleton, "enemy-12-37": Skeleton, "enemy-5-28": Archer,
 				} {
