@@ -35,6 +35,8 @@ GameObject                        # Server/client state separation
 - `layer` - What is drawn over what: objects of a lower layer first
 - `isFollowed`, `drawHud()` - Whether a spectator's camera follows the object, and what its own player
   sees of it over the world
+- `render(ctx, timestamp, viewer, gamePxPerOverlayPx)` - Draws it in world coordinates, and its name, if it has one, with
+  `drawAtScale()` and `drawLabel()` at the [overlay scale](engine.md#camera-camerajs), so that it stays readable
 - `isBlock` - Whether `BlockLayer` draws the object, with the room
 - `wall` - The corners of the wall that the object is now, or null: a block, and a gate while it is closed. The
   [prediction](prediction.md) stops the hero at these, and the [zone map](react-app.md#zone-map) shows them (`GameStateManager.walls()`)

@@ -1,5 +1,5 @@
 import {
-  clickCreateNewWorld, createGame, expect, expectPlayerMoves, expectPlayers, heldObjects, heroOf, joinGame, openCreateForm,
+  clickCreateNewWorld, createGame, exitGame, expect, expectPlayerMoves, expectPlayers, heldObjects, heroOf, joinGame, menuOf, openCreateForm,
   startGame, startTwoPlayerGame, test,
 } from './game.js';
 import { BOW, walkToPlace } from './quest.js';
@@ -36,8 +36,7 @@ test('the lobby opens no connection, and a game opens one that names its room', 
 test('exiting a game closes its connection, and a second game can be played', async ({ page }) => {
   const connections = recordConnections(page);
   await createGame(page, 'Alice');
-  await page.getByRole('button', { name: 'Exit Game' }).click();
-  await expect(page).toHaveURL('/');
+  await exitGame(page);
   await expect.poll(() => connections[0].closed).toBe(true);
   expect(connections[0].sent.at(-1)).toBe('ExitGame');
 
@@ -173,6 +172,8 @@ test('AC2.2: a connection that is cut comes back to the same hero with its items
   await expect.poll(speedSeenByBob, { intervals: [20] }).toBeLessThan(0);
   const [{ client, server }] = connections;
   await Promise.all([client.close({ code: 4000 }), server.close()]);
+  // AC3.4 of #87: also with the menu closed
+  await expect(menuOf(alice)).toBeHidden();
   await expect(connecting).toBeVisible();
   await expect.poll(speedSeenByBob, { intervals: [20] }).toBe(0);
   const stopped = await heroOf(bob, 'Alice');

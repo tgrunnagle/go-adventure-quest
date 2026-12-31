@@ -167,5 +167,6 @@ The passage to the Crypt, a dungeon, is in the north-east of the Moor.
 | Pick up a weapon | E | Y |
 | Next weapon | Q | RB |
 | Inventory, to equip or drop a weapon | I | |
+| Menu, with the code of the world, the settings and Exit Game | Escape | |
 | Map of the zone, with the other players | M | |
 | Sound on or off | In "Settings" | |

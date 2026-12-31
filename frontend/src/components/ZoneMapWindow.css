@@ -1,13 +1,15 @@
-/* Over the middle of the room, which shows through. The window of the inventory comes later in the page and so
-   lies over it */
+/* Over the middle of the game, which shows through, and below the row of buttons in the corner, which would hide a part
+   of the map. In a narrow window the corner has more rows: it comes later in the page and so lies over the map, as its
+   buttons have to be in reach. The menu and the inventory lie over all */
 .zone-map-window {
   position: absolute;
-  inset: 0.5rem auto auto 50%;
+  inset: 4.5rem auto auto 50%;
   transform: translateX(-50%);
-  z-index: 1;
   box-sizing: border-box;
   width: fit-content;
   max-width: 100%;
+  max-height: calc(100% - 5rem);
+  overflow: auto;
   margin: 0;
   padding: 0.25rem;
   border: 2px solid #120f20;

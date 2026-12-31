@@ -1,4 +1,4 @@
-/* Framed like a panel, over the right edge of the room */
+/* Framed like a panel, over the right edge of the game */
 .inventory-window {
   position: absolute;
   inset: 0.5rem 0.5rem auto auto;
@@ -6,6 +6,8 @@
   box-sizing: border-box;
   width: 20rem;
   max-width: calc(100% - 1rem);
+  max-height: calc(100% - 1rem);
+  overflow: auto;
   margin: 0;
   padding: 0.25rem 0.5rem;
   border: calc(8 * var(--art-px)) solid transparent;
@@ -14,7 +16,6 @@
   background: none;
   color: var(--ink);
   text-align: center;
-  text-shadow: none;
 }
 
 .inventory-window h2 {

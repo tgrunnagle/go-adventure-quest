@@ -28,7 +28,8 @@ frontend/
 │   ├── config.js                   # Generated from .env (backend URLs, login)
 │   ├── GameModule.js               # WebSocket, input handling, animation loop
 │   ├── GameStateManager.js         # Object lifecycle, canvas rendering
-│   ├── Camera.js                   # Which part of a large world the canvas shows
+│   ├── Camera.js                   # Where in the world the view is
+│   ├── View.js                     # The size of the view and the scale of the overlay, by the window
 │   ├── Weapons.js                  # The look, name and numbers of each weapon
 │   ├── Progression.js              # How experience gives levels
 │   ├── Inventory.js                # What a hero holds, and the item in its reach
@@ -74,7 +75,8 @@ frontend/
 │   ├── worlds.js                   # The list of worlds in localStorage
 │   ├── useWayBack.js               # Brings the game page back into its world
 │   ├── botNames.js                 # nextBotName(): the name of the next bot
-│   ├── assets/                     # The pages' images: buttons, panels, banner, backdrops (drawn by scripts/generate-art.js)
+│   ├── click.js                    # The click of a button that gives up the focus
+│   ├── assets/                     # The pages' images: buttons, panels, backdrops (drawn by scripts/generate-art.js)
 │   ├── components/
 │   │   ├── GameControls.js         # The text on the controls
 │   │   ├── SignInCard.js           # What the lobby shows without a login
@@ -82,11 +84,13 @@ frontend/
 │   │   ├── BotsPanel.js            # The "Bots" section of the game page
 │   │   ├── RoomSettingsDialog.js   # The window of settings on the game page: the sound switch and the room's name
 │   │   ├── RoomSettingsDialog.css
+│   │   ├── GameMenu.js             # The menu over the game
+│   │   ├── GameMenu.css
 │   │   ├── InventoryWindow.js      # The window with the weapons of the player's hero
 │   │   ├── InventoryWindow.css
 │   │   ├── ZoneMapWindow.js        # The window with the map of the zone
 │   │   ├── ZoneMapWindow.css
-│   │   └── GameWrapper.js          # Canvas element + game engine bridge
+│   │   └── GameWrapper.js          # Canvas, overlay and game engine bridge
 │   └── pages/
 │       ├── LandingPage.js          # Create/join game lobby
 │       ├── LandingPage.css
@@ -110,6 +114,7 @@ frontend/
 │   ├── quest.test.mjs
 │   ├── sounds.test.mjs
 │   ├── sprites.test.mjs
+│   ├── view.test.mjs
 │   └── zone-map.test.mjs
 │
 ├── scripts/
@@ -135,7 +140,8 @@ against a `task compose` deployment, are in `test/e2e/` at the repository root (
 ### Hybrid Design
 
 React handles static UI (lobby, forms, routing) while vanilla JS handles real-time game rendering.
-They connect via a global singleton:
+On the game page the canvas fills the window, and React's texts, buttons and windows lie over it ([overlay and
+menu](react-app.md#overlay-and-menu)). They connect via a global singleton:
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
@@ -155,7 +161,7 @@ They connect via a global singleton:
 │  ┌─────────────────────────────────────────────v───────────────┐│
 │  │                     GameModule.js                           ││
 │  │  - WebSocket connection to backend /ws                      ││
-│  │  - Keyboard (WASD, Space, M, E, Q, I), mouse, Xbox pad      ││
+│  │  - Keyboard (WASD, Space, MEQI, Escape), mouse, Xbox pad    ││
 │  │  - requestAnimationFrame render loop                        ││
 │  └─────────────────────────────────────────────┬───────────────┘│
 │  ┌─────────────────────────────────────────────v───────────────┐│
@@ -188,6 +194,7 @@ They connect via a global singleton:
 | Kill feed | [KillFeed.js](../../../frontend/public/KillFeed.js) | `KillFeed` |
 | Sounds and mute | [Sounds.js](../../../frontend/public/Sounds.js) | `SOUNDS`, `OWN_ONLY_SOUNDS`, `SoundPlayer` |
 | Sprite frames and drawing | [Sprites.js](../../../frontend/public/Sprites.js) | `SHEETS`, `FRAMES`, `sprites` |
+| Size of the view, scale of the overlay | [View.js](../../../frontend/public/View.js) | `viewOf()`, `overlayScaleOf()` |
 | Backdrop and blocks | [BlockLayer.js](../../../frontend/public/BlockLayer.js) | `BlockLayer` |
 | Place and pose of the own hero | [Prediction.js](../../../frontend/public/Prediction.js) | `Prediction`, `HeroGameObject.interpPosition()` |
 | Drawn position of all others: snap to the server's, then extrapolate | [GameObject.js](../../../frontend/public/game_objects/GameObject.js) | `interpPosition()` |

@@ -1,6 +1,7 @@
 import {
-  closeRoomSettings, createGame, expect, expectInGame, expectPlayerMoves, expectPlayers, expectShown, expectStrikes, fillCreateForm,
-  fillJoinForm, heldSettings, heroOf, openCreateForm, openRoomSettings, roomSettings, shownTexts, startTwoPlayerGame, submitJoinForm, test,
+  closeRoomSettings, createGame, exitGame, expect, expectInGame, expectPlayerMoves, expectPlayers, expectShown, expectStrikes,
+  fillCreateForm, fillJoinForm, heldSettings, heroOf, inMenu, openCreateForm, openMenu, openRoomSettings, roomSettings, shownTexts,
+  startTwoPlayerGame, submitJoinForm, test,
 } from './game.js';
 import { enemyOf, strikeInReach, walkTo } from './quest.js';
 
@@ -48,7 +49,7 @@ const drawnPlayers = (page) => page.evaluate(() => new Promise((resolve) => {
 // The page of a player, whose hero lives: with the controls, and without a button for another role
 async function expectPlayerPage(page, name) {
   await expect.poll(async () => (await heroOf(page, name))?.dead).toBe(false);
-  await expect(page.locator('details.instructions')).toBeVisible();
+  await inMenu(page, menu => expect(menu.locator('details.instructions')).toBeVisible());
   await expect(page.getByText('You are spectating')).toHaveCount(0);
   for (const role of ['Spectate', 'Play']) {
     await expect(page.getByRole('button', { name: role, exact: true })).toHaveCount(0);
@@ -134,7 +135,7 @@ test('AC2.3: two players fight side by side, see one of them die and come back, 
   for (const page of pages) await expect.poll(async () => (await heroOf(page, 'Alice')).dead).toBe(false);
   await expectPlayerMoves(alice, 'Alice', bob);
 
-  await alice.getByRole('button', { name: 'Exit Game' }).click();
+  await exitGame(alice);
   await expectPlayers(bob, ['Bob']);
 });
 
@@ -188,6 +189,7 @@ test('a create shows why the server refused it, or that there was no answer, and
 test('the controls are collapsed until opened', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
   await createGame(alice, 'Alice');
+  await openMenu(alice);
   const toggle = alice.getByText('Controls', { exact: true });
   const instructions = alice.getByText('to strike where you point');
   await expect(toggle).toBeVisible();
@@ -205,14 +207,14 @@ test('the controls are collapsed until opened', async ({ newPlayerPage }) => {
 
 test('AC2.1 of #65: mute, reload and unmute', async ({ newPlayerPage }) => {
   const { bob } = await startTwoPlayerGame(newPlayerPage);
-  await expect(bob.getByText('Game master: Alice')).toBeVisible();
+  await inMenu(bob, menu => expect(menu.getByText('Game master: Alice')).toBeVisible());
   const sound = roomSettings(bob).getByRole('switch', { name: 'Sound' });
   const isMuted = () => bob.evaluate(() => window.gameInstance.isMuted());
   const reload = async () => {
     await bob.reload();
     await expectInGame(bob, 'Bob');
   };
-  await expect(bob.getByRole('button', { name: /mute/i })).toHaveCount(0);
+  await inMenu(bob, menu => expect(menu.getByRole('button', { name: /mute/i })).toHaveCount(0));
 
   await openRoomSettings(bob);
   await expect(sound).toBeChecked();
@@ -241,7 +243,7 @@ test('AC2.1 of #65: mute, reload and unmute', async ({ newPlayerPage }) => {
 test('Cancel of the settings does not take the sound back', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
   await createGame(alice, 'Alice');
-  await expect(alice.getByText('Game master: you')).toBeVisible();
+  await inMenu(alice, menu => expect(menu.getByText('Game master: you')).toBeVisible());
   await openRoomSettings(alice);
   await roomSettings(alice).getByLabel('World Name').fill('Dusk');
   await roomSettings(alice).getByRole('switch', { name: 'Sound' }).click();

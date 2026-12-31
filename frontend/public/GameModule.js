@@ -4,6 +4,7 @@ import { shouldSendAim, wrapAngle } from './Aim.js';
 import { findPad, readPad } from './Gamepad.js';
 import { weaponsOf } from './Inventory.js';
 import { sprites } from './Sprites.js';
+import { overlayScaleOf, viewOf } from './View.js';
 import { drawZoneMap, marksOf, unmarkedOf, zoneMapScale } from './ZoneMap.js';
 
 const defaultOptions = () => {
@@ -15,7 +16,8 @@ const defaultOptions = () => {
     onSpectatorChange: null,
     onSettingsChange: null,
     onInventoryChange: null,
-    onInventoryOpenChange: null,
+    // Called with the window that is open, MENU or INVENTORY, or null without any
+    onOpenWindowChange: null,
     onUnmarkedChange: null,
     onZoneMapOpenChange: null,
     onError: null,
@@ -48,6 +50,10 @@ const KEYBOARD = 'keyboard';
 const PAD = 'pad';
 const MOUSE = 'mouse';
 
+// The windows of the page that the game opens and closes, of which one is open at most
+const MENU = 'menu';
+const INVENTORY = 'inventory';
+
 // The server's name for the walking key of a keyboard event, or null if it is another key
 const walkKey = (e) => {
   const key = e.key.toUpperCase();
@@ -61,10 +67,6 @@ const isTextField = (target) => Boolean(target?.closest?.('input, textarea'));
 // key for a field, whose list a letter can search
 const isLetterPress = (e, letter) => e.key.toUpperCase() === letter && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey
   && !e.target?.closest?.('input, select, textarea');
-
-// Whether a click is in a window over the page, such as those of settings and items, whose buttons may
-// lie over the room: it is the window's, not an attack
-const isInDialog = (target) => Boolean(target?.closest?.('dialog'));
 
 // The button of the mouse that raises the guard
 const RIGHT_BUTTON = 2;
@@ -82,9 +84,14 @@ class Game {
     // Canvas and rendering
     this.canvas = null;
     this.ctx = null;
-    // Size of the canvas in game pixels, which shows all or a part of the world. CSS decides how large it is shown.
+    // The canvas too, but kept by cleanupGame(), so that Escape opens the menu while the page is there without a game
+    this.pageCanvas = null;
+    // The view: the size of the canvas in game pixels, which shows a part of the world. CSS decides how large the
+    // canvas is shown, and updateCanvasScale() fits the view to that
     this.canvasSizeX = 0;
     this.canvasSizeY = 0;
+    // How much of the world the server sends, as [x, y] in game pixels. The view is no larger
+    this.sentSize = [0, 0];
 
     // Game state
     this.playerInfo = null;
@@ -96,9 +103,10 @@ class Game {
     // The room's settings from the newest full update, or null without any, as in a training room
     this.settings = null;
     // What the player's hero has to fight with, as { weapons, canAct } (see weaponsOf in Inventory.js), or
-    // null without a hero. And whether its window is open
+    // null without a hero
     this.inventory = null;
-    this.inventoryOpen = false;
+    // MENU, INVENTORY or null. The zone map is apart from them
+    this.openWindow = null;
     // The weapon that the player last asked for, as { id, atMs }: the server equips it after an attack, a roll
     // or a stagger
     this.wantedWeapon = null;
@@ -121,7 +129,7 @@ class Game {
     this.isGuardPressMissed = false;
     // Whether the right mouse button was last pressed on the canvas: the menu of the browser stays closed then,
     // also if it is let go somewhere else
-    this.isMenuBlocked = false;
+    this.isContextMenuBlocked = false;
     // What the controller did in the last frame (see readPad in Gamepad.js), null while it is not read
     this.padState = null;
     this.lastAimSentMs = null;
@@ -166,6 +174,7 @@ class Game {
     this.handleContextMenu = this.handleContextMenu.bind(this);
     this.animate = this.animate.bind(this);
     this.unlockSounds = this.unlockSounds.bind(this);
+    this.handleEscape = this.handleEscape.bind(this);
 
     // Browsers allow sound from the first click or key on the page, in the lobby
     // too. Never removed: a browser can suspend the sound again.
@@ -189,12 +198,15 @@ class Game {
 
     // Update canvas reference
     this.canvas = canvasElement;
+    this.pageCanvas = canvasElement;
+    // The menu has Exit Game, so it opens as long as the page is there, also while that has no game and looks for its
+    // way back into the world. Never removed
+    window.addEventListener('keydown', this.handleEscape);
     this.ctx = this.canvas.getContext('2d');
 
     // Set up canvas
-    this.canvasSizeX = canvasSizeX;
-    this.canvasSizeY = canvasSizeY;
-    this.gameStateManager.setCanvasSize(canvasSizeX, canvasSizeY);
+    this.sentSize = [canvasSizeX, canvasSizeY];
+    this.setView(canvasSizeX, canvasSizeY);
 
     // Prevent context menu on right click
     this.canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -225,9 +237,9 @@ class Game {
       this.options.onInventoryChange = callbacks.onInventoryChange;
       this.options.onInventoryChange(this.inventory);
     }
-    if (callbacks.onInventoryOpenChange) {
-      this.options.onInventoryOpenChange = callbacks.onInventoryOpenChange;
-      this.options.onInventoryOpenChange(this.inventoryOpen);
+    if (callbacks.onOpenWindowChange) {
+      this.options.onOpenWindowChange = callbacks.onOpenWindowChange;
+      this.options.onOpenWindowChange(this.openWindow);
     }
     if (callbacks.onUnmarkedChange) {
       this.options.onUnmarkedChange = callbacks.onUnmarkedChange;
@@ -251,6 +263,8 @@ class Game {
 
     this.gameInitialized = true;
     console.log("Initializing Game...");
+    // Until the server says more
+    this.gameStateManager.setWorldSize(canvasSizeX, canvasSizeY);
     sprites.load();
 
     // Set up keyboard controls
@@ -309,7 +323,7 @@ class Game {
     this.isGuardToRepeat = false;
     this.isGuardPressMissed = false;
     this.awaitsNewZone = false;
-    this.isMenuBlocked = false;
+    this.isContextMenuBlocked = false;
     this.padState = null;
     this.mousePosition = null;
     this.lastSentAim = null;
@@ -321,8 +335,9 @@ class Game {
     cancelAnimationFrame(this.animationFrame);
     this.animationFrame = null;
 
-    // Options
-    this.options = defaultOptions();
+    // Options. The menu goes on without a game, and the page closes it once it is gone
+    const { onOpenWindowChange } = this.options;
+    this.options = { ...defaultOptions(), onOpenWindowChange };
 
     return this; // For chaining
   }
@@ -593,7 +608,7 @@ class Game {
 
     this.gameStateManager.setCurrentPlayerObjectId(payload.playerId);
     this.gameStateManager.blockLayer.setTheme(payload.mapTheme);
-    this.gameStateManager.setWorldSize(payload.mapSizeX ?? this.canvasSizeX, payload.mapSizeY ?? this.canvasSizeY);
+    this.gameStateManager.setWorldSize(payload.mapSizeX ?? this.sentSize[0], payload.mapSizeY ?? this.sentSize[1]);
 
     // After a dropped connection, the error is over. After that and in a new zone the server holds no key and no guard
     if (this.options.onError) {
@@ -649,21 +664,28 @@ class Game {
   setInventory(inventory) {
     if (!inventory) {
       this.wantedWeapon = null;
-      this.setInventoryOpen(false);
+      if (this.openWindow === INVENTORY) this.setOpenWindow(null);
     }
     if (JSON.stringify(inventory) === JSON.stringify(this.inventory)) return;
     this.inventory = inventory;
     if (this.options.onInventoryChange) this.options.onInventoryChange(inventory);
   }
 
-  setInventoryOpen(isOpen) {
-    if (isOpen === this.inventoryOpen) return;
-    this.inventoryOpen = isOpen;
-    if (this.options.onInventoryOpenChange) this.options.onInventoryOpenChange(isOpen);
+  // Opens MENU or INVENTORY in place of the window that is open, or with null closes that
+  setOpenWindow(name) {
+    if (name === this.openWindow) return;
+    this.openWindow = name;
+    if (this.options.onOpenWindowChange) this.options.onOpenWindowChange(name);
   }
 
+  // Only the player of a hero has an inventory to open
   toggleInventory() {
-    this.setInventoryOpen(!this.inventoryOpen && Boolean(this.ownHero()));
+    if (this.openWindow === INVENTORY) this.setOpenWindow(null);
+    else if (this.ownHero()) this.setOpenWindow(INVENTORY);
+  }
+
+  toggleMenu() {
+    this.setOpenWindow(this.openWindow === MENU ? null : MENU);
   }
 
   // Two can come in the wrong order. Their numbers go on from zone to zone
@@ -861,6 +883,15 @@ class Game {
     if (key && !e.repeat) this.pressKey(key, KEYBOARD);
   }
 
+  // Opens and closes the menu, unless the browser closes something else with the key: a modal window, such as that of
+  // the settings, or the list of a select, which then gives up the focus so that the next press is the menu's
+  handleEscape(e) {
+    if (e.key !== 'Escape' || e.repeat || !this.pageCanvas?.isConnected) return;
+    if (document.querySelector('dialog:modal')) return;
+    if (e.target?.closest?.('select')) e.target.blur();
+    else this.toggleMenu();
+  }
+
   handleKeyUp(e) {
     // Space would press a focused button
     if (e.key === ' ' && this.canvas?.isConnected && !isTextField(e.target)) e.preventDefault();
@@ -963,15 +994,16 @@ class Game {
   }
 
   handleCanvasMouseDown(e) {
-    const isGuard = e.button === RIGHT_BUTTON && Boolean(e.target) && e.target === this.canvas;
-    if (e.button === RIGHT_BUTTON) this.isMenuBlocked = isGuard;
-    if (isInDialog(e.target)) return;
+    // Not on a button or a window over the canvas. The texts there let the mouse through
+    const isOnCanvas = Boolean(e.target) && e.target === this.canvas;
+    if (e.button === RIGHT_BUTTON) this.isContextMenuBlocked = isOnCanvas;
+    if (!isOnCanvas) return;
     this.aimWithMouse(e);
 
     // The left button attacks and the right one raises the guard, the other ones do nothing
     // https://developer.mozilla.org/en-US/docs/Web/API/MouseEvent/button
     if (e.button === 0) this.attack(this.toGameCoordinates(e));
-    if (isGuard) this.pressGuard(MOUSE);
+    if (e.button === RIGHT_BUTTON) this.pressGuard(MOUSE);
   }
 
   // Wherever the button is let go, also over a window
@@ -981,8 +1013,8 @@ class Game {
 
   // Comes with the press of the right button or with its release, by the system
   handleContextMenu(e) {
-    if (this.isMenuBlocked) e.preventDefault();
-    this.isMenuBlocked = false;
+    if (this.isContextMenuBlocked) e.preventDefault();
+    this.isContextMenuBlocked = false;
   }
 
   // Attacks towards a point. The server does not need the release
@@ -1091,8 +1123,14 @@ class Game {
   }
 
   // Rendering
+  setView(sizeX, sizeY) {
+    this.canvasSizeX = sizeX;
+    this.canvasSizeY = sizeY;
+    this.gameStateManager.setCanvasSize(sizeX, sizeY);
+  }
+
   // Matches the canvas resolution to its displayed size, so that scaling it up
-  // stays sharp, and scales drawing from game coordinates to that resolution
+  // stays sharp, and the view to its shape, and scales drawing from game coordinates to that resolution
   updateCanvasScale() {
     const pixelRatio = window.devicePixelRatio || 1;
     const width = Math.round(this.canvas.clientWidth * pixelRatio);
@@ -1100,6 +1138,12 @@ class Game {
     // Setting the size clears the canvas, so only do it on a change
     if (this.canvas.width !== width) this.canvas.width = width;
     if (this.canvas.height !== height) this.canvas.height = height;
+    // A canvas that is off the page, as after the browser's Back button, has no size
+    if (width && height) {
+      this.setView(...viewOf([width, height], this.sentSize));
+      const overlayPx = overlayScaleOf(this.canvas.clientWidth, this.canvas.clientHeight) * pixelRatio;
+      this.gameStateManager.gamePxPerOverlayPx = overlayPx * this.canvasSizeX / width;
+    }
     this.ctx.setTransform(width / this.canvasSizeX, 0, 0, height / this.canvasSizeY, 0, 0);
   }
 
@@ -1139,13 +1183,14 @@ class Game {
   animate(timestamp) {
     if (!this.isRunning) return;
 
+    // First, as the place of the mouse in the world depends on the view
+    this.updateCanvasScale();
     const padChanges = this.updatePad();
     this.updateAim(timestamp);
     // An attack with a key follows the aim, so the server needs the newest before it
     const isPadAttack = padChanges?.now.keys.includes('SPACE') && !padChanges.before.keys.includes('SPACE');
     this.sendDirection(timestamp, { immediately: isPadAttack });
     if (padChanges) this.sendPadChanges(padChanges);
-    this.updateCanvasScale();
     this.updateCursor();
     this.gameStateManager.render(this.ctx, timestamp);
     this.drawZoneMap(timestamp);

@@ -59,7 +59,14 @@ export class Constants {
     static TRAINING_TEXT_PADDING = 10;
     static TRAINING_TEXT_LINE_HEIGHT = 22;
 
-    // Space between the overlays at the top and the edges of the canvas
+    // The view: at most this much of the world shows at once (see View.js)
+    static VIEW_MAX_X_PX = 800;
+    static VIEW_MAX_Y_PX = 450;
+
+    // The window in which a pixel of the overlay is a CSS pixel. It grows in a larger one
+    static OVERLAY_WINDOW_X_PX = 1280;
+    static OVERLAY_WINDOW_Y_PX = 720;
+    // Space between the overlay and the edges of the canvas
     static OVERLAY_MARGIN_PX = 10;
     static OVERLAY_NAME_LENGTH = 16; // characters of a player's name shown in the kill feed
 
