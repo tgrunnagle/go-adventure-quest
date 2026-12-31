@@ -216,8 +216,8 @@ export const removeButton = (page, name) => page.getByRole('button', { name: `Re
 // The names the "Bots" section lists
 export const listedBots = (page) => botsSection(page).getByRole('listitem').locator('strong');
 
-export async function expectListed(page, names, options) {
-  await expect(listedBots(page)).toHaveText(names, options);
+export async function expectListed(page, names) {
+  await expect(listedBots(page)).toHaveText(names);
 }
 
 export { expect };
