@@ -16,9 +16,11 @@ const (
 	// savedVersion is the version of the format of savedZone and savedHero. Versions 1 and 2 are of a world that was
 	// one room, whose state savedState2 is. A change that older code would read wrongly needs a new one, and SplitWorld
 	// and the readers have to go on reading the older ones.
-	savedVersion = 6
-	// attributesVersion has no skills, experienceVersion no attributes either, and zonesVersion, the first with zones, no
+	savedVersion = 7
+	// skillsVersion is as savedVersion, from before there were active skills: an older server would take back the ranks
+	// that it does not know for good. attributesVersion has no skills, experienceVersion no attributes either, and zonesVersion, the first with zones, no
 	// experience either. All else is as in savedVersion
+	skillsVersion     = 6
 	attributesVersion = 5
 	experienceVersion = 4
 	zonesVersion      = 3
@@ -337,7 +339,7 @@ func decodeSaved(document json.RawMessage, state any, versions ...int) error {
 // readZone reads a savedZone that this server can play.
 func readZone(document json.RawMessage) (*savedZone, error) {
 	var zone savedZone
-	if err := decodeSaved(document, &zone, zonesVersion, experienceVersion, attributesVersion, savedVersion); err != nil {
+	if err := decodeSaved(document, &zone, zonesVersion, experienceVersion, attributesVersion, skillsVersion, savedVersion); err != nil {
 		return nil, err
 	}
 	for _, item := range zone.Items {
@@ -357,7 +359,7 @@ func readZone(document json.RawMessage) (*savedZone, error) {
 // fitSkills), which may have needed those points.
 func readHero(document json.RawMessage) (*savedHero, error) {
 	var hero savedHero
-	if err := decodeSaved(document, &hero, zonesVersion, experienceVersion, attributesVersion, savedVersion); err != nil {
+	if err := decodeSaved(document, &hero, zonesVersion, experienceVersion, attributesVersion, skillsVersion, savedVersion); err != nil {
 		return nil, err
 	}
 	for _, item := range hero.Items {

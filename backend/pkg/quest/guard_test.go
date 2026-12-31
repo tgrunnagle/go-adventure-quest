@@ -293,7 +293,7 @@ func TestGuard_TwoBlowsInOneTick(t *testing.T) {
 		if second.kind.ID == Archer.ID {
 			second.doing, second.doingUntil = SwingRecovery, room.clock.Now().Add(time.Hour)
 			second.dir = 0
-			room.apply(room.rules.loose(second, &second.kind.Attack))
+			room.apply(room.rules.loose(second, &second.kind.Attack)[0])
 			room.bolts()[0].x = hero.x - 20
 		}
 		events := room.run(tick)

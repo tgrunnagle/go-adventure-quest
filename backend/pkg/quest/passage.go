@@ -33,12 +33,14 @@ func (p *Passage) GetBoundingShape() geo.Shape {
 // luggage is what a hero has with it on its way into another zone, besides what is saved of it. Each room has a
 // clock of its own, so it has no times, only how long before or after the departure they were.
 type luggage struct {
-	// isDead is whether the hero comes to life where it arrives, and so has nothing below but its stats and delays
+	// isDead is whether the hero comes to life where it arrives, and so has nothing below but its stats, delays and cooldowns
 	isDead bool
 	stats  actorStats
 	// inputs and delays are what the hold goes by (see hold.go): the player is as far from the server as before
-	inputs          int
-	delays          []packedDelay
+	inputs int
+	delays []packedDelay
+	// cooldowns are how long those of its skills still last, by their places in the file
+	cooldowns       map[int]time.Duration
 	health          int
 	stamina         float64
 	staminaBackIn   time.Duration
@@ -60,8 +62,14 @@ func (a *Actor) pack() luggage {
 	for _, d := range a.delays {
 		delays = append(delays, packedDelay{d, now.Sub(d.at)})
 	}
+	cooldowns := make(map[int]time.Duration)
+	for skill, end := range a.cooldowns {
+		if now.Before(end) {
+			cooldowns[skill] = end.Sub(now)
+		}
+	}
 	return luggage{
-		isDead: a.dead, stats: a.stats, inputs: a.inputs, delays: delays, health: a.health,
+		isDead: a.dead, stats: a.stats, inputs: a.inputs, delays: delays, cooldowns: cooldowns, health: a.health,
 		stamina: a.stamina(), staminaBackIn: max(0, a.staminaBackFrom.Sub(now)),
 		guardBroken: a.guardBroken, hasPressedGuard: !a.guardPressedAt.IsZero(), guardPressedAgo: now.Sub(a.guardPressedAt),
 		dir: a.dir, aim: a.aim,
@@ -75,6 +83,10 @@ func (a *Actor) unpack(had luggage) {
 	for _, d := range had.delays {
 		d.at = now.Add(-d.ago)
 		a.delays = append(a.delays, d.inputDelay)
+	}
+	a.cooldowns = make(map[int]time.Time)
+	for skill, left := range had.cooldowns {
+		a.cooldowns[skill] = now.Add(left)
 	}
 	if had.isDead {
 		return

@@ -29,8 +29,10 @@ const (
 func (r *rules) raid(a *Actor, step float64) (float64, float64) {
 	b, now := a.brain, r.room.Clock().Now()
 	sees := r.watch(a)
-	if a.doing != "" {
-		b.hasAttacked, b.near = true, 0
+	if a.doing != "" { // An attack, or a stagger, which is not one
+		if a.swing() != "" {
+			b.hasAttacked, b.near = true, 0
+		}
 		return 0, 0
 	}
 	sees = r.keepTarget(a, sees)

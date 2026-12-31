@@ -169,6 +169,11 @@ func (a *Actor) stagger(d time.Duration) {
 	a.doing, a.doingUntil = ActStagger, a.clock.Now().Add(d)
 }
 
+// reelsFor reports whether the actor is in a stagger that lasts for so long from now on.
+func (a *Actor) reelsFor(d time.Duration) bool {
+	return a.doing == ActStagger && a.doingUntil.Sub(a.clock.Now()) >= d
+}
+
 // land lets a blow that came from (fromX, fromY) reach another actor (see touch), and returns the events of it.
 func (r *rules) land(a, other *Actor, attack *Attack, fromX, fromY float64) []*game_objects.GameEvent {
 	return r.touch(other, &contact{by: a, attack: attack, fromX: fromX, fromY: fromY})

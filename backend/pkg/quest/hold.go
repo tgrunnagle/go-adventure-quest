@@ -94,7 +94,7 @@ func cut(spans []span, at time.Time) []span {
 	return spans
 }
 
-// payment is stamina that a hero has spent on an attack or a roll.
+// payment is stamina that a hero has spent on an attack, a skill or a roll.
 type payment struct {
 	at     time.Time
 	amount float64
@@ -279,7 +279,7 @@ func (r *rules) hasLeft(other *Actor, c *contact) bool {
 // settleContact decides what a blow does to the actor that it has touched, by what that one did as it fell and since.
 // It goes past one in its i-frames, or one that a blow before it has killed. A guard turns it away for nothing in the
 // time of a parry. It goes past one that has stepped out of its way (see hasLeft). A guard stops it for stamina, and
-// else it does harm. A parry staggers whoever struck it, but not one that shot from afar. It returns the events of it,
+// else it does harm, and staggers the actor if the attack does that and it lives. A parry staggers whoever struck it, but not one that shot from afar. It returns the events of it,
 // and whether the blow went past.
 func (r *rules) settleContact(other *Actor, c *contact) (events []*game_objects.GameEvent, hasPassed bool) {
 	if other.health == 0 || other.evadedAt(c.at) {
@@ -296,13 +296,16 @@ func (r *rules) settleContact(other *Actor, c *contact) (events []*game_objects.
 	if r.hasLeft(other, c) {
 		return nil, true
 	}
-	if !isGuarded {
-		return r.harm(a, other, damage, c.fromX, c.fromY), false
+	if isGuarded {
+		var isBroken bool
+		if damage, isBroken = other.block(damage, c.at); !isBroken {
+			return []*game_objects.GameEvent{r.defended(a, other, DefenceBlock)}, false
+		}
+		events = append(events, r.defended(a, other, DefenceBreak))
 	}
-	through, isBroken := other.block(damage, c.at)
-	if !isBroken {
-		return []*game_objects.GameEvent{r.defended(a, other, DefenceBlock)}, false
+	events = append(events, r.harm(a, other, damage, c.fromX, c.fromY)...)
+	if d := c.attack.Stagger; d > 0 && other.health > 0 && !other.reelsFor(d) {
+		other.stagger(d)
 	}
-	events = []*game_objects.GameEvent{r.defended(a, other, DefenceBreak)}
-	return append(events, r.harm(a, other, through, c.fromX, c.fromY)...), false
+	return events, false
 }

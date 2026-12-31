@@ -48,6 +48,8 @@ type rules struct {
 	raiders map[*Actor][]*Actor
 	// left are what the heroes have that left with a change that no Save has returned yet
 	left map[engine.Owner]json.RawMessage
+	// cooldowns are those of the heroes that left (see keepCooldowns)
+	cooldowns map[engine.Owner]map[int]time.Time
 	// zoneChanged is whether what SaveZone returns has changed since the last Save
 	zoneChanged bool
 }
@@ -102,6 +104,9 @@ func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 	saved := r.readSaved(join.Saved)
 	hero.checkpoint = r.savedCheckpoint(saved)
 	hero.xp, hero.spent, hero.ranks = saved.XP, saved.Attributes.spent(), saved.Skills.ranks()
+	// One that comes from another zone has them with it instead
+	hero.cooldowns = r.cooldowns[hero.owner()]
+	delete(r.cooldowns, hero.owner())
 	hero.live(r.spawnPlace(hero))
 	if join.Arrival != nil {
 		if x, y, exists := r.arrivalPlace(hero, join.Arrival.Passage); exists {
@@ -129,6 +134,7 @@ func (r *rules) PlayerLeft(playerID string) {
 		return
 	}
 	hero := r.actors[i]
+	r.keepCooldowns(hero)
 	if r.room.Options().Training {
 		r.dropAll(hero)
 	} else {
@@ -395,7 +401,7 @@ func (r *rules) apart(a *Actor) (float64, float64) {
 func (r *rules) strike(a *Actor, attack *Attack) []*game_objects.GameEvent {
 	switch attack.Mechanic {
 	case MechanicShot:
-		return []*game_objects.GameEvent{r.loose(a, attack)}
+		return r.loose(a, attack)
 	case MechanicCharge:
 		return r.trample(a, attack)
 	default:
@@ -598,7 +604,7 @@ func (r *rules) Reset() {
 	}
 	r.placeItems()
 	r.zoneChanged = true
-	r.raiders, r.left = nil, nil
+	r.raiders, r.left, r.cooldowns = nil, nil, nil
 	// Nobody is in the way of those placed before them
 	for _, a := range r.actors {
 		a.dead = true
@@ -619,6 +625,7 @@ func (r *rules) Reset() {
 			a.xp, a.hasMovedPoints = 0, false
 			clear(a.spent)
 			clear(a.ranks)
+			a.cooldowns = nil
 			a.guardPressedAt, a.guardBroken = time.Time{}, false
 			a.forgetNumbers() // Its player holds nothing any more
 			a.live(r.spawnPlace(a))

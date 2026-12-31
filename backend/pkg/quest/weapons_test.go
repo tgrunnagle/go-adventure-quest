@@ -267,7 +267,7 @@ func TestEnemy_ShotFromAfar_ChasesShooter(t *testing.T) {
 	enemy = room.enemy(0)
 	room.settle(enemy, 300, 400)
 	room.put(hero, 640, 400)
-	room.apply(room.rules.loose(aimed(hero, math.Pi), &Bow.Primary))
+	room.apply(room.rules.loose(aimed(hero, math.Pi), &Bow.Primary)[0])
 	room.leave("ann")
 	if room.run(2 * time.Second); enemy.health != Skeleton.MaxHealth-15 || enemy.x != 300 {
 		t.Errorf("the enemy has health %d and is at x = %v, want hit and at home", enemy.health, enemy.x)
