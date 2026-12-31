@@ -1,0 +1,330 @@
+// The actors of the quest as small solid models, and the renderer that turns a model into a picture. So one model gives
+// the pictures of all directions, with the light always from the same side. generate-quest-art.js puts them on the sheet.
+//
+// A model is a list of balls and limbs. Its places are [forward, right, up] in game pixels, from the point between its
+// feet, where right is the right hand of the actor.
+const { Picture } = require('./pixel-art');
+
+const OUTLINE = '#0c0e13';
+// The moon is behind the viewer's left shoulder: [right, towards the viewer, up] on the screen
+const MOON = [-0.55, 0.3, 0.78];
+const RIM = '#c4d2e4'; // of an edge that the moon hits
+// From when on a surface turned to the moon by this much (the cosine) is lit, and has its plain colour
+const LIT = 0.45;
+const PLAIN = 0.05;
+
+// The directions that are drawn, as the turn from looking at the viewer to looking to the right, and on to the back
+const DEGREES = { Down: 0, DownSide: 45, Side: 90, UpSide: 135, Up: 180 };
+
+// A ball with a radius for each axis. Of both shapes, cut(place) leaves out a part, and paint(place) may name another
+// material for a place
+const ball = (material, middle, radii, extra) => ({ material, middle, radii, ...extra });
+// A round limb from one place to another, with the radius at each end
+const limb = (material, from, to, fromRadius, toRadius = fromRadius, extra) => ({ material, from, to, fromRadius, toRadius, ...extra });
+
+// Where the surface next to a place inside of a shape looks, or null for a place outside of it
+function surfaceAt({ middle, radii, from, to, fromRadius, toRadius }, [f, r, u]) {
+    if (radii) {
+        const [x, y, z] = [(f - middle[0]) / radii[0], (r - middle[1]) / radii[1], (u - middle[2]) / radii[2]];
+        return x * x + y * y + z * z > 1 ? null : [x / radii[0], y / radii[1], z / radii[2]];
+    }
+    const [wayF, wayR, wayU] = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+    const [x, y, z] = [f - from[0], r - from[1], u - from[2]];
+    const share = Math.max(0, Math.min(1, (x * wayF + y * wayR + z * wayU) / (wayF * wayF + wayR * wayR + wayU * wayU)));
+    const out = [x - share * wayF, y - share * wayR, z - share * wayU];
+    const radius = fromRadius + (toRadius - fromRadius) * share;
+    return out[0] * out[0] + out[1] * out[1] + out[2] * out[2] > radius * radius ? null : out;
+}
+
+// Renders a model into a picture of width by height, whose place [0, 0, 0] is in the middle and up px over the lower edge.
+// scale is how many pixels a unit of the model gets. pitch turns it head over heels, around that place. materials has
+// { lit, plain, dark } for each name, or { glow } for one that has the same colour in any light. Returns { base, tint }: the
+// pixels of materials with isTint, which the client gives the colour of a player, are in a picture of their own
+function render(model, materials, { width, height, up, pose, scale = 1, pitch = 0 }) {
+    const turn = DEGREES[pose] * Math.PI / 180;
+    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+    const [cosPitch, sinPitch] = [Math.cos(pitch), Math.sin(pitch)];
+    // From [right, towards the viewer, up] on the screen to [forward, right, up] in the model
+    const toModel = (place) => {
+        const [x, near, z] = place.map(value => value / scale);
+        const [f, r] = [cos * near + sin * x, sin * near - cos * x];
+        return [cosPitch * f - sinPitch * z, r, sinPitch * f + cosPitch * z];
+    };
+    const moon = toModel(MOON.map(value => value * scale));
+    const reach = Math.max(width, height) * 0.75;
+
+    // The nearest surface at each pixel. A way over the ground to the viewer is half as long on the screen
+    const lookAt = (column, row) => {
+        for (let near = reach; near > -reach; near -= 0.25) {
+            const place = toModel([column + 0.5 - width / 2, near, near / 2 + height - up - row - 0.5]);
+            let hit = null;
+            for (const shape of model) {
+                const out = surfaceAt(shape, place);
+                if (out && !shape.cut?.(place)) hit = { out, material: shape.paint?.(place) ?? shape.material };
+            }
+            if (!hit) continue;
+            const light = hit.out.reduce((sum, value, i) => sum + value * moon[i], 0) / (Math.hypot(...hit.out) || 1);
+            return { near, light, material: hit.material };
+        }
+        return null;
+    };
+    const seen = Array.from({ length: height }, (_, row) => Array.from({ length: width }, (_, column) => lookAt(column, row)));
+
+    const [base, tint, outlined] = Array.from({ length: 3 }, () => new Picture(width, height));
+    seen.forEach((line, row) => line.forEach((hit, column) => {
+        if (!hit) return;
+        outlined.set(column, row, OUTLINE);
+        const { lit, plain, dark, glow, isTint } = materials[hit.material];
+        const [above, left, ...others] = [[0, -1], [-1, 0], [0, 1], [1, 0]].map(([x, y]) => seen[row + y]?.[column + x]);
+        // Beside something that is much nearer it is in shade
+        const isShaded = [above, left, ...others].some(other => other && other.near - hit.near > 2.6);
+        const isRim = !glow && !isShaded && (!above || !left) && hit.light > 0.3;
+        const color = isRim ? RIM : isShaded || hit.light <= PLAIN ? dark : hit.light > LIT ? lit : plain;
+        (isTint && !isRim ? tint : base).set(column, row, glow ?? color);
+    }));
+    outlined.outline(OUTLINE);
+    for (let row = 0; row < height; row++) for (let column = 0; column < width; column++) {
+        if (outlined.isSet(column, row) && !seen[row][column]) base.set(column, row, OUTLINE);
+    }
+    return { base, tint };
+}
+
+// ------------------------------------------------------------------- figures
+
+const cloth = (lit, plain, dark) => ({ lit, plain, dark });
+const BONE = cloth('#e8e0cb', '#b9ae95', '#6f6656');
+const RAGS = cloth('#8f8778', '#5d564c', '#322e2a');
+const IRON = cloth('#b4bac2', '#7d7f86', '#3f4148');
+const RUST = cloth('#b98562', '#7f523b', '#452c22');
+
+// Leaves out what hangs below a height, with a ragged hem
+const ragged = (height, depth) => ([f, r, u]) => u < height + depth * Math.abs(Math.sin(4.3 * Math.atan2(r, f) + 0.7));
+
+// Both legs in a step: one is forward and the other back, and up a little
+function legs(material, foot, { step, hip = 11, apart = 3, reach = 3, radius = 1.9 }) {
+    return [1, -1].flatMap((side) => {
+        const forward = side * (step ? -1 : 1) * reach;
+        const lift = forward < 0 ? 1 : 0;
+        return [
+            limb(material, [0, side * apart, hip], [forward * 0.6, side * apart, 4 + lift], radius, radius * 0.9),
+            limb(foot, [forward * 0.6, side * apart, 4 + lift], [forward, side * apart, 1.6 + lift], radius),
+            ball(foot, [forward + 1.2, side * apart, 1.5 + lift], [2.8, 1.9, 1.5]),
+        ];
+    });
+}
+
+// Both arms, which swing against the legs around where the hands are at rest
+function arms(sleeve, hand, { step, shoulder, at, radius = 1.8, swing = 1.5 }) {
+    return [1, -1].flatMap((side) => {
+        const end = [at[0] + side * (step ? 1 : -1) * swing, side * at[1], at[2]];
+        const elbow = [(shoulder[0] + end[0]) / 2 - 1, side * (Math.max(shoulder[1], at[1]) + 0.6), (shoulder[2] + end[2]) / 2];
+        return [
+            limb(sleeve, [shoulder[0], side * shoulder[1], shoulder[2]], elbow, radius * 1.15, radius),
+            limb(sleeve, elbow, end, radius, radius * 0.9),
+            ball(hand, end, [radius, radius, radius]),
+        ];
+    });
+}
+
+const eyes = (forward, apart, up, size = 0.9) => [1, -1].map(side => ball('eye', [forward, side * apart, up], [size, size, size]));
+
+// A hunter in a long coat with a short cape, and a hat with a wide brim. What has the colour of its player is grey
+const HERO = {
+    coat: { ...cloth('#ffffff', '#c6c6c6', '#777777'), isTint: true },
+    hat: cloth('#958a80', '#4d4542', '#292527'),
+    band: cloth('#d8cdb4', '#a3977e', '#5f5748'),
+    skin: cloth('#ecc9a8', '#bd9276', '#6d5148'),
+    mask: cloth('#6b6570', '#3f3b45', '#25232b'),
+    leather: cloth('#a88664', '#5d4634', '#33271f'),
+    eye: { glow: '#12141a' },
+};
+const heroModel = (step) => [
+    ...legs('leather', 'leather', { step }),
+    // The coat is open in front, below the belt
+    limb('coat', [0, 0, 19], [-0.6, 0, 7], 4.9, 6.6, { cut: ([f, r, u]) => u < 5.5 || (f > 1 && Math.abs(r) < 1.5 && u < 10) }),
+    ball('leather', [0, 0, 12.5], [5.9, 5.9, 1.1]),
+    ball('coat', [-0.4, 0, 18.5], [6.1, 7.4, 3.6]),
+    ...arms('coat', 'leather', { step, shoulder: [0, 6, 18], at: [3, 7, 11] }),
+    ball('mask', [0.4, 0, 21.8], [4.4, 4.8, 2]),
+    ball('skin', [0.8, 0, 24.6], [4.3, 4.3, 4.3], { paint: ([f, , u]) => (f > 1 && u < 22.8 ? 'mask' : null) }),
+    ...eyes(4.4, 1.7, 24.4),
+    ball('hat', [-1, 0, 27.8], [7.2, 7.4, 1.2]),
+    limb('hat', [-0.6, 0, 28], [-1, 0, 29.6], 4.1, 3, { paint: ([, , u]) => (u < 29.8 ? 'band' : null) }),
+];
+// Curled up, around its own middle
+const HERO_ROLLED = [
+    ball('coat', [-1, 0, 0], [9.6, 8, 9.6]),
+    ball('leather', [-1, 0, 0], [9.9, 1.1, 9.9]),
+    ball('hat', [4.5, 0, 6.6], [5.4, 6.4, 4]),
+    ball('skin', [7.2, 0, 3.4], [3.2, 3.8, 3]),
+    ...[1, -1].flatMap(side => [
+        ball('leather', [7.4, side * 3.6, -3], [3, 2.6, 3.4]),
+        ball('leather', [2.4, side * 4, -8.2], [4, 2.4, 2.4]),
+    ]),
+];
+
+// Bare bones, bent forward, with a rag around the hips
+const SKELETON = { bone: BONE, gap: { glow: '#1b1716' }, rag: cloth('#94605a', '#6a3634', '#3a2021'), eye: { glow: '#e2503c' } };
+const skeletonModel = (step) => [
+    ...legs('bone', 'bone', { step, radius: 1.3, reach: 3.4 }),
+    ball('bone', [-0.6, 0, 11.5], [3.4, 4.2, 2]),
+    limb('rag', [-0.6, 0, 11], [-0.4, 0, 7.5], 4, 4.6, { cut: ragged(5.5, 4) }),
+    limb('bone', [-1.6, 0, 12], [0, 0, 17], 1.4),
+    // Ribs, with the dark between them
+    ball('bone', [0.6, 0, 16.6], [4, 5.4, 4.3], { paint: ([, , u]) => (Math.floor(u * 0.8) % 2 ? 'gap' : null) }),
+    ...arms('bone', 'bone', { step, shoulder: [0.6, 6, 19.4], at: [4, 7.4, 11], radius: 1.3, swing: 2 }),
+    ball('bone', [2.4, 0, 25], [4.9, 4.6, 4.7]),
+    ball('bone', [5, 0, 21.8], [2.6, 2.9, 2.2], { paint: ([f, r]) => (f > 5.6 && Math.floor(Math.abs(r) * 1.2) % 2 ? 'gap' : null) }),
+    ...[1, -1].map(side => ball('gap', [6, side * 2, 24.8], [1.9, 1.4, 1.5])),
+    ...eyes(7, 2, 24.6),
+];
+
+// A long thin body in moss-coloured rags, with a pointed hood and a quiver on its back
+const ARCHER = {
+    rag: cloth('#a3ab98', '#5f6a5c', '#333b33'),
+    dark: { glow: '#141a1a' },
+    bone: BONE,
+    leather: cloth('#a3825f', '#694c35', '#38291f'),
+    eye: { glow: '#ffb13d' },
+};
+const archerModel = (step) => [
+    ...legs('leather', 'leather', { step, radius: 1.4 }),
+    limb('rag', [0, 0, 18.5], [-0.4, 0, 8], 3.9, 5.2, { cut: ragged(4.5, 5) }),
+    ball('leather', [0, 0, 12.4], [4.8, 4.8, 0.9]),
+    ball('rag', [-0.2, 0, 19], [4.6, 5.8, 2.6]),
+    limb('leather', [-5, -1.5, 12], [-5, 2.5, 21], 1.8),
+    ...[2, 3.2, 4.4].map((r, i) => limb('bone', [-5.4 + i * 0.5, r - 0.6, 21], [-5.6 + i * 0.5, r, 25], 0.7)),
+    ...arms('rag', 'bone', { step, shoulder: [0, 5, 18.6], at: [4, 6, 11.6], radius: 1.4 }),
+    ball('rag', [0, 0, 24.6], [4.9, 4.7, 4.9]),
+    limb('rag', [-1.4, 0, 27.4], [-5, 0, 29], 3, 0.8),
+    ball('dark', [2.8, 0, 24], [2.8, 3.2, 3.4]),
+    ball('bone', [4, 0, 22], [1.9, 1.7, 1.7]),
+    ...eyes(4.7, 1.5, 24.6),
+];
+
+// A beast that walks upright: shaggy, with a snout, ears and a red scarf
+const MARAUDER = {
+    fur: cloth('#a58c7c', '#6a5349', '#372a27'),
+    scarf: cloth('#dd6a55', '#9d3330', '#521d21'),
+    leather: RUST,
+    claw: BONE,
+    eye: { glow: '#ffe9a0' },
+};
+const shaggy = ([f, r, u]) => Math.sin(5.1 * Math.atan2(r, f) + 0.9 * u) > 0.86;
+const marauderModel = (step) => [
+    ...legs('fur', 'claw', { step, hip: 10, apart: 3.4, radius: 2.3, reach: 3.4 }),
+    limb('leather', [-0.8, 0, 13], [-0.4, 0, 8.4], 5.2, 5.6, { cut: ragged(6, 4) }),
+    ball('fur', [0, 0, 16.4], [5.6, 7.4, 5], { cut: shaggy }),
+    ball('scarf', [1, 0, 19.8], [5.4, 5.8, 2.2]),
+    limb('scarf', [-4, 2, 20], [-6.4, 3, 12], 1.6, 2),
+    ...arms('fur', 'claw', { step, shoulder: [0.6, 7, 18.2], at: [4, 8.4, 9.6], radius: 2, swing: 2 }),
+    ball('fur', [2, 0, 24.2], [4.7, 4.8, 4.2]),
+    limb('fur', [4.6, 0, 22.8], [8, 0, 21.8], 2.4, 1.7),
+    ball('claw', [9.2, 0, 21], [1, 1.5, 0.9]),
+    ...[1, -1].map(side => limb('fur', [0.4, side * 3, 27], [-1.2, side * 4.6, 29.8], 1.7, 0.6)),
+    ...eyes(5.5, 2.2, 25.2),
+];
+
+// A stalker under a violet hood, with a mask of bone and two short antlers
+const HUNTER = {
+    cloak: cloth('#a99bca', '#675a88', '#363049'),
+    bone: BONE,
+    dark: { glow: '#15111f' },
+    leather: cloth('#a08a63', '#66553a', '#372e22'),
+    eye: { glow: '#8df0ff' },
+};
+const hunterModel = (step) => [
+    ...legs('leather', 'leather', { step, radius: 1.5 }),
+    limb('cloak', [0, 0, 19], [-1.4, 0, 6], 4.4, 6.8, { cut: (place) => ragged(3, 4)(place) || (place[0] > 1.5 && Math.abs(place[1]) < 2 && place[2] < 13) }),
+    ball('leather', [0.2, 0, 14], [4.7, 4.7, 4]),
+    ball('cloak', [-0.4, 0, 19.2], [5.4, 6.6, 2.8]),
+    ...arms('cloak', 'leather', { step, shoulder: [0, 5.6, 18.6], at: [4, 6.4, 11.6], radius: 1.6 }),
+    ball('cloak', [-0.4, 0, 24.6], [5.2, 5, 5]),
+    ball('dark', [2.4, 0, 24], [2.9, 3.6, 3.6]),
+    ball('bone', [3.4, 0, 23.6], [2.5, 2.6, 3.8]),
+    ...[1, -1].flatMap(side => [
+        limb('bone', [1.6, side * 2.6, 27.6], [0.4, side * 5.4, 29.4], 1),
+        limb('bone', [0.8, side * 4.6, 29], [2.4, side * 6, 30], 0.8),
+    ]),
+    ...eyes(5.1, 1.3, 24.4),
+];
+
+// A knight long dead, in a rusted helmet with a slit and a torn blue coat
+const SHIELDBEARER = {
+    iron: IRON,
+    rust: RUST,
+    coat: cloth('#95a8c8', '#54698f', '#2b3750'),
+    dark: { glow: '#0f1218' },
+    eye: { glow: '#ffd052' },
+};
+const shieldbearerModel = (step) => [
+    ...legs('iron', 'rust', { step, apart: 3.2, radius: 2.1 }),
+    limb('coat', [0, 0, 18], [-0.2, 0, 7.4], 5, 6.4, { cut: ragged(4.6, 4) }),
+    ball('rust', [0, 0, 12.6], [6, 6, 1]),
+    ball('iron', [0, 0, 17.8], [5.2, 6.4, 3.6]),
+    ...[1, -1].map(side => ball('rust', [0, side * 6.8, 19.4], [3, 2.8, 2.6])),
+    ...arms('iron', 'rust', { step, shoulder: [0, 7, 18.4], at: [3.6, 7.6, 11] }),
+    limb('iron', [0.4, 0, 23], [0.2, 0, 26.6], 4.6, 4.2, {
+        paint: ([f, r, u]) => (f > 2 && Math.abs(u - 24.6) < 0.9 ? 'dark' : Math.abs(r) < 0.8 || u > 29.6 ? 'rust' : null),
+    }),
+    limb('rust', [-1, 0, 29.6], [-3, 0, 30.6], 1.2, 0.8),
+    ...eyes(4.5, 1.7, 24.6, 0.9),
+];
+
+// Larger than all others: a horned beast with a hump, half of its hide gone from its ribs. For its charge it lowers its head
+const BRUTE = {
+    hide: cloth('#b48c7d', '#74504a', '#3e2729'),
+    bone: BONE,
+    gap: { glow: '#2a1514' },
+    rag: RAGS,
+    mouth: { glow: '#5d1a1a' },
+    eye: { glow: '#ffd052' },
+};
+function bruteModel(step, isLow) {
+    const head = isLow ? [10, 0, 19] : [5, 0, 31];
+    const chest = isLow ? [2, 0, 21] : [0, 0, 24];
+    const onHead = (f, r, u) => [head[0] + f, r, head[2] + u];
+    return [
+        ...legs('hide', 'bone', { step, hip: 15, apart: 5.6, radius: 3.6, reach: 4 }),
+        limb('rag', [-1, 0, 16], [-0.6, 0, 11], 7.6, 8.2, { cut: ragged(7, 6) }),
+        ball('hide', chest, [8.8, 11.4, 9], {
+            paint: ([f, r, u]) => (f > chest[0] + 1 && r > 1 && Math.abs(u - chest[2] + 1) < 5 ? (Math.floor(u * 0.62) % 2 ? 'gap' : 'bone') : null),
+        }),
+        ball('hide', [chest[0] - 4, 0, chest[2] + 5], [6.6, 8.6, 5.6]),
+        ...[-3, 0, 3].map(i => limb('bone', [chest[0] - 8 + Math.abs(i) * 0.3, i * 1.6, chest[2] + 7], [chest[0] - 11, i * 1.9, chest[2] + 11], 1.2, 0.5)),
+        ...arms('hide', 'bone', { step, shoulder: [chest[0] + 1, 11, chest[2] + 3], at: [6, 13, 13], radius: 3.4, swing: 2.5 }),
+        ball('hide', head, [5.8, 5.6, 5.6]),
+        limb('hide', onHead(3.6, 0, -2), onHead(7, 0, -3), 3.8, 3),
+        ball('mouth', onHead(7.6, 0, -4.6), [2.6, 2.6, 1]),
+        ...[1, -1].flatMap(side => [
+            ball('bone', onHead(9, side * 1.7, -3.8), [0.8, 0.8, 1.4]),
+            limb('bone', onHead(0, side * 5, 2), onHead(1, side * 9.4, 4.4), 2, 1.6),
+            limb('bone', onHead(1, side * 9.4, 4.4), onHead(isLow ? 7 : 3.4, side * 10.4, isLow ? 6 : 10), 1.6, 0.6),
+        ]),
+        ...eyes(head[0] + 4.9, 2.7, head[2] + 1.4, 1.2),
+    ];
+}
+
+// By the names of their frames. The brute has one more, with its head down
+const FIGURES = {
+    hero: { materials: HERO, model: heroModel },
+    skeleton: { materials: SKELETON, model: skeletonModel },
+    archer: { materials: ARCHER, model: archerModel },
+    marauder: { materials: MARAUDER, model: marauderModel },
+    hunter: { materials: HUNTER, model: hunterModel },
+    shieldbearer: { materials: SHIELDBEARER, model: shieldbearerModel },
+    brute: { materials: BRUTE, model: (step) => bruteModel(step, false), up: 6.5 },
+    bruteLow: { materials: BRUTE, model: (step) => bruteModel(step, true), up: 6.5 },
+};
+
+// The pictures of a figure in a pose and a step, as { base, tint }, of the size of a frame
+function drawFigure(name, pose, step, { w: width, h: height }) {
+    const { materials, model, up = 4.5 } = FIGURES[name];
+    return render(model(step), materials, { width, height, up, pose, scale: 0.94 });
+}
+
+// Those of the hero in a roll, after some quarters of a turn forward
+const drawRoll = (pose, quarters, { w: width, h: height }) => (
+    render(HERO_ROLLED, HERO, { width, height, up: height / 2, pose, pitch: quarters * Math.PI / 2 }));
+
+module.exports = { FIGURES, OUTLINE, drawFigure, drawRoll };

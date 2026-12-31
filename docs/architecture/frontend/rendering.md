@@ -15,13 +15,23 @@
 ## Sprites ([Sprites.js](../../../frontend/public/Sprites.js))
 
 The art is PNG sheets in `frontend/public/sprites/`: `tiles.png`, `quest.png`, and a backdrop per room theme.
-They are at one image pixel per **art pixel**, with every
-pixel fully opaque or fully transparent. An art pixel is drawn as 2×2 canvas pixels in game
-coordinates (`ART_SCALE`), without smoothing. A frame can have another `scale`: that of the walls' tiles is 1, or the
-slanted edges of neighbours would not meet. `FRAMES` names each sprite's rectangle in its sheet. A
+An **art pixel** is one image pixel and one canvas pixel in game coordinates, everywhere. It is fully opaque or fully
+transparent, and drawn without smoothing. `FRAMES` names each sprite's rectangle in its sheet. A
 backdrop has no frames: it is drawn whole. `scripts/generate-room-art.js` writes `tiles.png` and the
-backdrops, and `scripts/generate-quest-art.js` writes `quest.png`, so a change made to those files by hand is
+backdrops, and `scripts/generate-quest-art.js` writes `quest.png`, with the actors from `scripts/figures.js`, so a change made to those files by hand is
 lost on its next run. A unit test checks that every sheet has its file, and that every frame is used.
+
+**Directions.** An actor is drawn in five directions of the screen (`ACTOR_POSES`: `Down`, `DownSide`, `Side`, `UpSide`,
+`Up`), each in two frames of a step, such as `skeletonDownSide1`. The three to the left are the ones to the right, mirrored, so it shows
+eight (see [how an actor turns](objects.md#individual-game-objects)). A roll has four frames in each of the five
+(`heroRollDown0`). `figures.js` has each figure as a small solid model of balls and limbs, which the script looks at from
+each direction, in moonlight from the upper left: so a change to the model changes all of its pictures alike.
+
+**Brightness.** The brightness of a colour is `0.299 r + 0.587 g + 0.114 b`, from 0 to 255. Everything in play has to stand out from the
+dark ground (see [Backdrop](#ground-blocklayerjs)): of each frame of an actor, weapon, shield, bolt, guard, item and burning
+fire at least a quarter of the opaque pixels are 130 or more, for a hero with its tint in every colour of a player. A dark outline separates it
+from what is lighter. The colours of players are 110 or more (`PLAYER_COLOR_LIGHTNESS_PCT`), and the texts in the world and the reticle
+180 or more, inside of an outline of 60 or less. Unit tests check all of these.
 
 The shared `sprites` instance:
 
@@ -55,9 +65,11 @@ does not know, or none, gives `DEFAULT_THEME`. `GameStateManager.reset()` forget
 it is known the backdrop is `BACKDROP_COLOR`, and until its sheet loads the theme's own
 `backdropColor`.
 
-**Backdrop.** The picture of the ground, a diamond of 280×140 art pixels, is a square of 20×20 cells of the world (`GROUND_CELLS`).
-`drawBackdrop()` repeats it over the world. Its colours are pale, since names and the reticle
-are dark: `generate-room-art.js` fails on one that is too dark.
+**Backdrop.** The picture of the ground, a diamond of 560×280 pixels, is a square of 20×20 cells of the world (`GROUND_CELLS`).
+`drawBackdrop()` repeats it over the world. The ground is dark, so that actors, which
+are light, and what glows stand out from it: no colour of it is brighter than 90, where a quarter of each actor is 130 or
+more (see [Brightness](#sprites-spritesjs)). `generate-room-art.js` fails on a brighter one, and a unit test
+checks the pictures, `backdropColor` and `BACKDROP_COLOR`.
 
 **Shadows** lie to the east of the blocks, `WALL_SHADOW_PX` (10) wide.
 

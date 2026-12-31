@@ -10,7 +10,7 @@ import { Solids } from './Movement.js';
 import { Prediction } from './Prediction.js';
 import { OWN_ONLY_SOUNDS, SoundPlayer } from './Sounds.js';
 import { itemInReach } from './Inventory.js';
-import { ART_SCALE, FRAMES, sprites } from './Sprites.js';
+import { FRAMES, sprites } from './Sprites.js';
 import { Walls } from './Walls.js';
 import { weaponOf } from './Weapons.js';
 import { DEFAULT_THEME } from './RoomThemes.js';
@@ -577,7 +577,7 @@ export class GameStateManager {
         const y = groundY - Constants.BODY_HEIGHT_PX;
         if (sprites.isLoaded('quest')) {
             const { w, h } = FRAMES.reticle;
-            sprites.draw(canvasCtx, 'reticle', x - w * ART_SCALE / 2, y - h * ART_SCALE / 2);
+            sprites.draw(canvasCtx, 'reticle', x - w / 2, y - h / 2);
         } else {
             this.drawPlainReticle(canvasCtx, x, y);
         }
@@ -595,7 +595,7 @@ export class GameStateManager {
             canvasCtx.moveTo(x + dx * (radius - tick), y + dy * (radius - tick));
             canvasCtx.lineTo(x + dx * (radius + tick), y + dy * (radius + tick));
         }
-        // The same path twice, so a light outline shows it over dark blocks
+        // The same path twice, so a dark outline shows it over whatever is light
         canvasCtx.lineWidth = Constants.RETICLE_LINE_WIDTH + 2 * Constants.RETICLE_OUTLINE_PX;
         canvasCtx.strokeStyle = Constants.RETICLE_OUTLINE_COLOR;
         canvasCtx.stroke();

@@ -28,9 +28,9 @@ export class Constants {
     static SOUND_OTHERS_VOLUME_RATIO = 0.4; // of a sound another player causes
     static SOUND_REPEAT_MS = 50; // the same sound does not start again within this time
 
-    // Players differ only in hue (see PlayerColor.js)
+    // Players differ only in hue (see PlayerColor.js). So light, that also a blue one stands out from the dark ground
     static PLAYER_COLOR_SATURATION_PCT = 65;
-    static PLAYER_COLOR_LIGHTNESS_PCT = 50;
+    static PLAYER_COLOR_LIGHTNESS_PCT = 70;
 
     static BACKDROP_COLOR = '#3a403f'; // until the room's theme is known
     static OUTSIDE_COLOR = '#0a0b0f'; // past the edges of the map

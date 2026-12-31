@@ -7,12 +7,13 @@ import { Camera, project, unprojectAngle } from '../public/Camera.js';
 import { Constants } from '../public/Constants.js';
 import { GameStateManager } from '../public/GameStateManager.js';
 import { RENDERERS } from '../public/game_objects/registry.js';
-import { facingOf } from '../public/game_objects/ActorGameObject.js';
+import { FACINGS, facingOf } from '../public/game_objects/ActorGameObject.js';
 import { ATTRIBUTES, damageOf, heroSheet, LAST_LEVEL, levelShare, levelStart, POINTS_PER_LEVEL, SKILL_POINTS_PER_LEVEL, SKILL_TREES, XP_FACTOR } from '../public/Progression.js';
 import { DEFAULT_WEAPON, weaponAngle, WEAPONS } from '../public/Weapons.js';
-import { ACTOR_POSES, ART_SCALE, backdropSheet, FRAMES, sprites } from '../public/Sprites.js';
+import { ACTOR_POSES, backdropSheet, FRAMES, SHEETS, sprites } from '../public/Sprites.js';
 import { assertNear, FakeCanvas, fakeClock, installFakeBrowser, playInWindow, shownAt } from './fake-browser.mjs';
 import { aimStick, loadGameWithInput, overPlace, PLAYER_ID } from './fake-game.mjs';
+import { brightness, readSprites, rgbOf } from './png.mjs';
 
 installFakeBrowser();
 beforeEach(() => { sprites.images = {}; });
@@ -318,18 +319,20 @@ test('a hero that rolls turns once as a ball, to the side where it goes, and the
         draw.mock.restore();
         return calls;
     };
-    // To the east and to the north are to the right on the screen. South-east is straight down
-    for (const [dx, dir, flip, dy = 0] of [
-        [270, Math.PI, 0], [-270, 0, 1], [0, 0, 0], [0, Math.PI, 1], [0, 0, 1, 270], [0, Math.PI, 0, -270], [190, Math.PI, 1, 190],
+    // Where it goes, and where it looked as it began, which counts while it does not move. East is down to the right
+    for (const [dx, dy, dir, pose, flip] of [
+        [270, 0, Math.PI, 'DownSide', 0], [190, 190, Math.PI, 'Down', 0], [0, 270, 0, 'DownSide', 1], [-190, 190, 0, 'Side', 1],
+        [-270, 0, 0, 'UpSide', 1], [-190, -190, 0, 'Up', 0], [0, -270, Math.PI, 'UpSide', 0], [190, -190, Math.PI, 'Side', 0],
+        [0, 0, 0, 'DownSide', 0], [0, 0, Math.PI, 'UpSide', 1],
     ]) {
         ann.setServerState(hero('ann', { act: '' }));
         ann.setServerState(hero('ann', { act: 'roll', dx, dy, dir }));
         for (const turn of [0, 1, 2, 3]) {
-            assert.deepEqual(drawn(), [`heroRoll${turn} ${flip}`, `heroTintRoll${turn} ${flip}`]);
+            assert.deepEqual(drawn(), [`heroRoll${pose}${turn} ${flip}`, `heroTintRoll${pose}${turn} ${flip}`]);
             now += Constants.HERO_ROLL_FRAME_MS;
         }
         ann.setServerState(hero('ann', { act: 'recover', dir }));
-        assert.deepEqual(drawn(), [`heroRoll0 ${flip}`, `heroTintRoll0 ${flip}`]);
+        assert.deepEqual(drawn(), [`heroRoll${pose}0 ${flip}`, `heroTintRoll${pose}0 ${flip}`]);
     }
     ann.setServerState(hero('ann'));
     assert.ok(drawn().some(call => call.startsWith('sword')), 'it has its weapon in its hand again');
@@ -344,13 +347,76 @@ test('the fire where the hero comes back burns, and the others are out', () => {
     assert.equal(drawn.filter(at => String(at) === String(frame(FRAMES.fireOut))).length, 1);
 });
 
-test('an actor shows the side that it looks to, and has a frame for each', () => {
-    const shown = (degrees) => facingOf(degrees * Math.PI / 180);
-    assert.deepEqual(shown(0), { pose: 'Side', flip: false });
-    assert.deepEqual(shown(180), { pose: 'Side', flip: true });
-    assert.deepEqual(shown(90), { pose: 'Down', flip: false });
-    assert.deepEqual(shown(-90), { pose: 'Up', flip: false });
-    ['hero', 'heroTint', 'skeleton', 'archer', 'brute', 'bruteLow', 'marauder', 'hunter'].forEach(kind => ACTOR_POSES.forEach(pose => assert.ok(FRAMES[kind + pose], kind + pose)));
+test('an actor shows one of eight directions that it looks to, and has a frame for each', () => {
+    const shown = (degrees, before) => facingOf(degrees * Math.PI / 180, before);
+    // On the ground, from the east on: down to the right, down, and on around
+    const looks = ['DownSide', 'Down', 'DownSide flip', 'Side flip', 'UpSide flip', 'Up', 'UpSide', 'Side'];
+    looks.forEach((look, i) => {
+        for (const off of [-22, 0, 22]) for (const turn of [-360, 0, 360]) {
+            const { pose, flip } = FACINGS[shown(i * 45 + off + turn)];
+            assert.equal(flip ? `${pose} flip` : pose, look, `${i * 45 + off + turn} degrees`);
+        }
+    });
+    ['hero', 'heroTint', 'skeleton', 'archer', 'brute', 'bruteLow', 'marauder', 'hunter', 'shieldbearer'].forEach(kind => (
+        ACTOR_POSES.forEach(pose => [0, 1].forEach(step => assert.ok(FRAMES[kind + pose + step], kind + pose + step)))));
+});
+
+test('between two directions an actor shows one of them, and keeps it while its direction trembles', () => {
+    const degrees = count => count * Math.PI / 180;
+    for (let i = 0; i < 8; i++) {
+        const middle = i * 45 + 22.5;
+        assert.ok([i, (i + 1) % 8].includes(facingOf(degrees(middle))), `${middle}`);
+        for (const before of [i, (i + 1) % 8]) {
+            for (const off of [-2, 1, -1, 2]) assert.equal(facingOf(degrees(middle + off), before), before, `${middle + off} after ${before}`);
+        }
+        assert.equal(facingOf(degrees(middle + 10), i), (i + 1) % 8, 'a real turn shows');
+        assert.equal(facingOf(degrees(middle - 10 - 360), (i + 1) % 8), i, 'also the other way');
+    }
+    // As it is drawn
+    sprites.images = { quest: { sheet: 'quest' } };
+    const skeleton = new (RENDERERS.get('enemy'))(enemy('bones', { kind: 'skeleton', dir: degrees(21) }));
+    const frames = [21, 24, 21, 24].map((dir) => {
+        skeleton.setServerState(enemy('bones', { kind: 'skeleton', dir: degrees(dir) }));
+        const { ctx } = new FakeCanvas();
+        skeleton.render(ctx, 0);
+        return String(ctx.drawn.find(({ name }) => name === 'drawImage').args.slice(1, 3));
+    });
+    assert.deepEqual(frames, Array(4).fill(String([FRAMES.skeletonDownSide0.x, FRAMES.skeletonDownSide0.y])));
+});
+
+test('names, the texts at items and passages, and the reticle are light with a dark outline', () => {
+    const [isLight, isDark] = [color => brightness(color) >= 180, color => brightness(color) <= 60];
+    const passage = { id: 'passage-moor', objectType: 'passage', x: 1010, y: 690, name: 'The Moor' };
+    const manager = questWith(hero('ann'), item('bow'), passage);
+    manager.handleMouseMove(1200, 700);
+    const { ctx } = new FakeCanvas(800, 600);
+    manager.render(ctx, 0);
+    for (const text of ['ann', 'E: Bow', 'The Moor']) {
+        const at = ctx.drawn.findIndex(({ name, args }) => name === 'fillText' && args[0] === text);
+        assert.ok(isLight(rgbOf(ctx.drawn[at].fillStyle)), `${text}: ${ctx.drawn[at].fillStyle}`);
+        const outline = ctx.strokes.find(({ order, text: outlined }) => outlined === text && order === at);
+        assert.ok(isDark(rgbOf(outline.strokeStyle)) && outline.lineWidth >= 3, `${text}: ${JSON.stringify(outline)}`);
+    }
+    // The plain reticle: its outline and then, thinner, the ring itself
+    const [outline, ring] = ctx.strokes.filter(({ text }) => text === undefined).slice(-2);
+    assert.ok(isDark(rgbOf(outline.strokeStyle)) && isLight(rgbOf(ring.strokeStyle)) && outline.lineWidth > ring.lineWidth + 1);
+
+    // The one from the sheet has nothing between light and dark, and dark around all that is light
+    const { x, y, w, h } = FRAMES.reticle;
+    const sheet = readSprites(SHEETS.quest);
+    const pixel = (column, row) => (column >= 0 && row >= 0 && column < w && row < h ? sheet.at(x + column, y + row) : [0, 0, 0, 0]);
+    let light = 0;
+    for (let row = 0; row < h; row++) for (let column = 0; column < w; column++) {
+        const color = pixel(column, row);
+        if (!color[3]) continue;
+        assert.ok(isLight(color) || isDark(color), `${color} at ${column}, ${row}`);
+        if (!isLight(color)) continue;
+        light++;
+        for (const [across, down] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            assert.equal(pixel(column + across, row + down)[3], 255, `an open edge at ${column}, ${row}`);
+        }
+    }
+    assert.ok(light > 60, `${light} light pixels`);
 });
 
 test('a weapon is raised before the blow, crosses the arc in it, and rests without one', () => {
@@ -492,7 +558,7 @@ test('a bolt is drawn over the actors, pointing where it flies, and moves on bet
     // South is down to the left on the screen. Its tail is behind it, and half of its height to the side
     const [right, down] = [-0.7, 0.35].map(way => way / Math.hypot(0.7, 0.35));
     const middle = project({ x: 1000, y: 732 });
-    const [along, aside] = [5 - FRAMES.bolt.w * ART_SCALE, -FRAMES.bolt.h];
+    const [along, aside] = [5 - FRAMES.bolt.w, -FRAMES.bolt.h / 2];
     const corner = [middle.x + along * right - aside * down, middle.y - Constants.BODY_HEIGHT_PX + along * down + aside * right];
     assert.deepEqual([x, y].map(Math.round), corner.map(Math.round));
 
@@ -603,7 +669,7 @@ test('the ground repeats at its own size over a large world', () => {
     const ground = ctx.drawn.map(({ args }) => args.slice(1));
     // Diamonds of 400 px of the ground along each side
     assert.equal(ground.length, 5 * 4);
-    assert.ok(ground.every(([, , w, h]) => w === 280 * ART_SCALE && h === 140 * ART_SCALE));
+    assert.ok(ground.every(([, , w, h]) => w === 560 && h === 280));
     const corners = new Set(ground.map(([x, y, w]) => [x + w / 2, y].map(Math.round).join()));
     for (const x of [0, 400, 800, 1200, 1600]) for (const y of [0, 400, 800, 1200]) {
         const corner = project({ x, y });
@@ -632,7 +698,7 @@ test('AC3.3: each weapon has a sprite of its own, in the hand and on the ground'
     const inHand = {};
     for (const kind of WEAPONS.keys()) {
         const frames = ['', 'windup', 'recovery'].flatMap(sw => [0, 0.2].flatMap(sec => framesOfActor(t, hero('ann', { wpn: kind }), sw, sec)));
-        inHand[kind] = new Set(frames.map(frame => frame.split(' ')[0]).filter(frame => !frame.startsWith('heroSide')));
+        inHand[kind] = new Set(frames.map(frame => frame.split(' ')[0]).filter(frame => !frame.startsWith('heroDownSide')));
         assert.ok(inHand[kind].size > 0, kind);
     }
     const all = Object.values(inHand).flatMap(frames => [...frames]);

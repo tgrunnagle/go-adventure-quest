@@ -38,6 +38,29 @@ class Picture {
         }));
     }
 
+    isSet(x, y) {
+        return x >= 0 && y >= 0 && x < this.width && y < this.height && this.data[(y * this.width + x) * 4 + 3] > 0;
+    }
+
+    // Puts a line of one pixel around everything drawn so far, inside of the picture
+    outline(color) {
+        const edge = [];
+        for (let y = 0; y < this.height; y++) for (let x = 0; x < this.width; x++) {
+            if (!this.isSet(x, y) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => this.isSet(x + dx, y + dy))) edge.push([x, y]);
+        }
+        edge.forEach(([x, y]) => this.set(x, y, color));
+        return this;
+    }
+
+    // Copies another picture to (x, y), without its clear pixels
+    paste(picture, x, y) {
+        for (let j = 0; j < picture.height; j++) for (let i = 0; i < picture.width; i++) {
+            if (!picture.isSet(i, j)) continue;
+            const from = (j * picture.width + i) * 4;
+            this.data.set(picture.data.subarray(from, from + 4), ((y + j) * this.width + x + i) * 4);
+        }
+    }
+
     save(file) {
         const chunk = (type, body) => {
             const typed = Buffer.concat([Buffer.from(type), body]);
