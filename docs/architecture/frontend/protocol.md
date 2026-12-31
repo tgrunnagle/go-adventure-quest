@@ -80,7 +80,7 @@ came (`simTime`). After each rejoin they have none until the first update has co
 | Type | Payload | Location |
 |------|---------|----------|
 | `RejoinGame` | `{roomId, playerId, playerToken}`, with [login](login.md) also `accessToken` | GameModule.js `rejoinGame()`, `rejoinWithLogin()` |
-| `Key` | `{key: "W"/"A"/"S"/"D"/"SPACE", isDown: bool}`. `SPACE` is the attack with X or LB of a controller, not the space bar | GameModule.js `pressKey()`, `releaseKey()`, `resendMoveKeys()` |
+| `Key` | `{key: "W"/"A"/"S"/"D"/"SPACE", isDown: bool}`. The first four are ways on the map, which `turnWalkKeys()` makes from the held keys, ways on the screen (see [Input](input.md#input-handling-gamemodulejs)). `SPACE` is the attack with X or LB of a controller, not the space bar | GameModule.js `changeKeys()`, `sendWalkKeys()`, `resendMoveKeys()` |
 | `Click` | `{x, y, isDown: true, button: 0}`, a place of the map to attack towards, for a left click or RT of a controller. The release sends nothing | GameModule.js `attack()` |
 | `ClientState` | `{dir}` (aim in radians), while the server's aim for the living player differs, at most every 50 ms, or at once before an attack with X or LB or a guard (see [Aim](input.md#aim-aimjs)) | GameModule.js `sendDirection()` |
 | `Action` | `{type: "pickup"}`, or `{type: "equip"/"drop", target}` with the ID of an item (see [Items](input.md#input-handling-gamemodulejs)). `{type: "dodge", direction}` for a roll, in radians. `{type: "guard", isDown}` for the [guard](engine.md#gamemodule-gamemodulejs), with `isRepeat: true` if it is still held after a rejoin | GameModule.js `sendItemAction()`, `dodge()`, `pressGuard()`, `releaseGuard()`, `resendGuard()` |

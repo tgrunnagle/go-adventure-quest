@@ -11,7 +11,7 @@
 
 ## Overview
 
-Heroes, seen from above, explore the maps of a world and fight their enemies together. They start in the `vale`, and walk
+Heroes explore the maps of a world and fight their enemies together. They start in the `vale`, and walk
 from there to the `moor`, through [passages](zones.md#passages). Both are larger than the screen. Training and tests also use the `arena` and the `ruins`, of one screen
 each. [Maps](maps.md#the-maps-of-the-quest) says what is on them. The quest is the
 game that `main.go` gives to `server.NewServer()`. It has no [bot players](bot-api.md#bot-players), but the Bot Service

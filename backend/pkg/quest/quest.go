@@ -1,4 +1,4 @@
-// Package quest is the co-op RPG: heroes, seen from above, explore a world, or stand in an arena, and
+// Package quest is the co-op RPG: heroes explore a world, or stand in an arena, and
 // fight its enemies together.
 package quest
 
