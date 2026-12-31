@@ -8,6 +8,7 @@ import { Constants } from '../public/Constants.js';
 import { GameStateManager } from '../public/GameStateManager.js';
 import { RENDERERS } from '../public/game_objects/registry.js';
 import { facingOf } from '../public/game_objects/ActorGameObject.js';
+import { LAST_LEVEL, levelShare, levelStart, XP_FACTOR } from '../public/Progression.js';
 import { DEFAULT_WEAPON, weaponAngle, WEAPONS } from '../public/Weapons.js';
 import { ACTOR_POSES, ART_SCALE, backdropSheet, FRAMES, sprites } from '../public/Sprites.js';
 import { assertNear, FakeCanvas, installFakeBrowser, playInWindow } from './fake-browser.mjs';
@@ -19,7 +20,7 @@ beforeEach(() => { sprites.images = {}; });
 const actor = (objectType, id, state) => ({
     id, objectType, name: id, x: 1000, y: 700, dx: 0, dy: 0, dir: 0, rad: 14, h: 100, mh: 100, dead: false, sw: '', ...state,
 });
-const hero = (id, state) => actor('hero', id, { act: '', st: 100, mst: 100, kills: 0, cp: '', ...state });
+const hero = (id, state) => actor('hero', id, { act: '', st: 100, mst: 100, kills: 0, cp: '', lvl: 1, xp: 0, ...state });
 const enemy = (id, state) => actor('enemy', id, state);
 const fire = (id, x, y) => ({ id, objectType: 'checkpoint', x, y });
 const item = (id, state) => ({ id, objectType: 'item', kind: 'bow', x: 1000, y: 700, own: '', ...state });
@@ -201,6 +202,44 @@ test('a player sees the stamina of its hero in a bar, which flashes for a moment
     manager.gameObjects.ann.flashStamina(1000);
     assert.deepEqual(barsOf(manager, 1000), [...health, ...stamina(0, Constants.HUD_STAMINA_FLASH_COLOR)]);
     assert.deepEqual(barsOf(manager, 1000 + Constants.HUD_STAMINA_FLASH_MS), [...health, ...stamina(0)]);
+});
+
+test('AC1.6: a player sees its level, and in a bar the way to the next, which is empty at its start and full at level 20', () => {
+    const full = Constants.HUD_BAR_WIDTH_PX;
+    for (const [lvl, xp, share] of [
+        [1, 0, 0], [1, 10, 0.25], [1, 39, 39 / 40], [2, 40, 0], [2, 100, 0.5], [3, 160, 0], [19, 45600, 0], [20, 53200, 1],
+    ]) {
+        const manager = questWith(hero('ann', { lvl, xp }));
+        const bars = drawnBy(manager).filter(({ name, fillStyle }) => name === 'fillRect' && fillStyle === Constants.HERO_XP_COLOR);
+        assert.deepEqual(bars.map(({ args }) => args[3]), [Constants.HUD_XP_BAR_HEIGHT_PX]);
+        assert.ok(Math.abs(bars[0].args[2] - full * share) < 1e-9, `level ${lvl} with ${xp}: ${bars[0].args[2]} px of ${full}`);
+        assert.ok(textsOf(manager).includes(`Level ${lvl}`));
+    }
+});
+
+test('AC1.6: a new level plays its sound once, and a rejoin, a hero that comes into view and a reset none', (t) => {
+    const manager = questWith(hero('ann', { lvl: 2, xp: 50 }));
+    const played = t.mock.method(manager.sounds, 'play', () => {});
+    const names = () => played.mock.calls.map(({ arguments: [name, isOwn] }) => [name, isOwn]);
+    const update = (seq, fullUpdate, ...states) => manager.handleGameStateUpdate({ seq, fullUpdate, objectStates: byId(...states) });
+    update(2, false, hero('ann', { lvl: 2, xp: 90 }));
+    update(3, true, hero('ann', { lvl: 2, xp: 90 }), hero('bob', { lvl: 7, xp: 2300 }));
+    assert.deepEqual(names(), [], 'more experience, a full update and a hero that comes into view');
+    // Two levels at once are one sound, and that of another hero is heard only by its own player
+    for (const seq of [4, 5]) update(seq, false, hero('ann', { lvl: 4, xp: 400 }), hero('bob', { lvl: 8, xp: 3400 }));
+    assert.deepEqual(names(), [['level', true]]);
+    update(6, false, hero('ann'));
+    // A page that joins again, or comes into another zone, has a new hero
+    manager.handleGameStateUpdate({ seq: 7, fullUpdate: true, objectStates: byId(hero('bob')) });
+    update(8, true, hero('ann', { lvl: 4, xp: 400 }));
+    assert.deepEqual(names(), [['level', true]]);
+});
+
+test('the client has the numbers of the levels that the server has', () => {
+    const file = new URL('../../backend/pkg/quest/progression.json', import.meta.url);
+    assert.deepEqual({ lastLevel: LAST_LEVEL, xpFactor: XP_FACTOR }, JSON.parse(readFileSync(file, 'utf8')));
+    assert.deepEqual([1, 2, 3, 4, 6, 10, 20].map(levelStart), [0, 40, 160, 400, 1400, 6600, 53200]);
+    assert.equal(levelShare(2, 100), 0.5);
 });
 
 test('a hero that rolls turns once as a ball, to the side where it goes, and then crouches', (t) => {

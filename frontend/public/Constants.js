@@ -100,6 +100,7 @@ export class Constants {
     static HERO_NAME_COLOR = '#2b2233'; // over its head
     static HERO_HEALTH_COLOR = '#4fae4a';
     static HERO_STAMINA_COLOR = '#e8c33c';
+    static HERO_XP_COLOR = '#8f7be0';
     static ENEMY_HEALTH_COLOR = '#c8324a';
     // Of an enemy without sprites, its burst, and its name
     static SKELETON_COLOR = '#e6e0cf';
@@ -119,6 +120,7 @@ export class Constants {
     static HUD_BAR_GAP_PX = 4; // between the bars of health and stamina
     static HUD_STAMINA_FLASH_MS = 300; // of the stamina bar when a press finds none
     static HUD_STAMINA_FLASH_COLOR = '#ff6a5c';
+    static HUD_XP_BAR_HEIGHT_PX = 6; // of the way to the next level, below the line with the level
     static HUD_LINE_HEIGHT_PX = 20;
     static HUD_DEAD_FONT = '48px VT323, Arial';
     static HUD_DEAD_TEXT = 'You died';
@@ -137,6 +139,18 @@ export class Constants {
     // How long after a press for the next weapon another press goes on from it, rather than from the weapon
     // that the server says. Longer than any attack, roll or stagger of a hero, for whose end the server waits
     static WEAPON_WANTED_MS = 1000;
+
+    // The zone map (see ZoneMap.js), in pixels of the page. The game shows through its colours
+    static ZONE_MAP_PART = 0.75; // of the width and the height of the game's canvas, at most
+    static ZONE_MAP_GROUND_COLOR = 'rgba(18, 15, 32, 0.5)';
+    static ZONE_MAP_WALL_COLOR = 'rgba(200, 190, 215, 0.75)';
+    static ZONE_MAP_MARK_RADIUS_PX = 5;
+    static ZONE_MAP_OWN_COLOR = '#ffd23e';
+    static ZONE_MAP_OUTLINE_COLOR = '#120f20';
+    static ZONE_MAP_OUTLINE_PX = 1.5; // around a mark and a name
+    static ZONE_MAP_DEAD_ALPHA = 0.4;
+    static ZONE_MAP_FONT = '18px VT323, Arial';
+    static ZONE_MAP_NAME_OFFSET_PX = 16; // from the place to the middle of the name
 
     // Plain reticle, drawn until its sprite is loaded
     static RETICLE_RADIUS_PX = 9;

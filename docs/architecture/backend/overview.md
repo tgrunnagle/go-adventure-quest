@@ -71,6 +71,7 @@ backend/
     │   │   ├── lost_players.go       # Removes people without a connection
     │   │   ├── room_closing.go       # Closes a world before the cleanup removes its rooms
     │   │   ├── world.go              # What the rooms of a world share: its members, name and newest state; joining and closing it
+    │   │   ├── party.go              # Party messages: who is in a world, and where the heroes of the zone are
     │   │   ├── zones.go              # The zones of a world, and the way of a player from one to another
     │   │   ├── worlds.go             # Makes, saves and wakes the rooms of worlds
     │   │   ├── world_saver.go        # Writes the documents of worlds to the store
@@ -112,6 +113,7 @@ backend/
     │   ├── hold.go                   # When a player pressed, and when a blow on a hero is settled
     │   ├── weapons.go, items.json    # The weapons of heroes and their attack sets
     │   ├── item.go                   # Items on the ground and held, the actions with them
+    │   ├── progression.go, progression.json # The levels of heroes, and how experience gives them
     │   ├── passage.go                # Passages to other zones, and what a hero takes along
     │   ├── saved.go                  # What of the rules is saved with a world, and loaded again
     │   └── rules.go                  # The rules of a room: the tick, blows, death, reset, views
@@ -140,7 +142,7 @@ backend/
 | New state of the quest that a world keeps | Add it to `savedZone` or `savedHero` in `quest/saved.go`, and set `rules.zoneChanged` or `Actor.hasChanged` where it changes (see [Worlds](worlds.md#what-is-saved)) |
 | New table or column of the database | Add a migration to `migrations` in `store/store.go` (see [Worlds](worlds.md#the-database)) |
 | New state key of an actor | Add it to `quest/constants.go` and `Actor.publish()` |
-| New kind of enemy | Add it to `quest/kinds.json`, its cell to a layout, and its look to `ActorGameObject.js` (see [The quest](quest.md#actors)). A new way to attack is a `Mechanic` in `quest/kinds.go`, with its part in `strike()` in `quest/rules.go` and `canHit()` in `quest/brain.go`. A script-only kind needs a script for its mechanic in `scripts` there |
+| New kind of enemy | Add it to `quest/kinds.json` and its copy in bot2, its cell to a layout, and its look to `ActorGameObject.js` (see [The quest](quest.md#actors)). A new way to attack is a `Mechanic` in `quest/kinds.go`, with its part in `strike()` in `quest/rules.go` and `canHit()` in `quest/brain.go`. A script-only kind needs a script for its mechanic in `scripts` there |
 | New weapon of the quest | Add it to `quest/items.json` and its copy in bot2, its cell to a layout, and its look to `Weapons.js` (see [Items](items.md#weapons-and-attack-sets)) |
 | New HTTP endpoint | Add handler in `http_handlers.go`, register it in `RegisterRoutes()` in `routes.go`, or for a path under `/api/rooms/{id}/` in `routeRoomRequest()` there. If it makes something without a login, count it towards a [client limit](siem-and-limits.md#client-limits) after its validation, as `HandleCreateGame` does |
 | New WebSocket message | Add type to `types/api_types.go`, handler in `message_handlers.go`, and a `case` for it in the `switch msg.Type` of `handleConnection()` in `server.go` |

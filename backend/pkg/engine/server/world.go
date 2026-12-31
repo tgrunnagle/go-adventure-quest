@@ -38,6 +38,8 @@ type world struct {
 	members map[string]*member
 	// arrivals counts the joins and the connections to players
 	arrivals int64
+	// partySeq is the number of the last Party message of the world (see party.go)
+	partySeq int64
 	// revision is the number of the last document of the world
 	revision int64
 	// state is what the rules last saved of every zone and of every player that has something. It is empty in a
@@ -327,6 +329,14 @@ func (w *world) remove(playerID string) *GameRoom {
 		}
 		// It has gone on into another room
 	}
+}
+
+// isConnected reports whether a player of the world has an open connection.
+func (w *world) isConnected(playerID string) bool {
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	m := w.members[playerID]
+	return m != nil && m.player.connected
 }
 
 // setConnected records which players have an open connection.

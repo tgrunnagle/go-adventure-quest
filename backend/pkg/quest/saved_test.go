@@ -84,11 +84,11 @@ func TestSave_RandomRun_ChangedIsRightAndLoadGivesTheSame(t *testing.T) {
 		return room.enter(engine.Join{PlayerID: name, Name: username, Username: username, Account: name})
 	}
 	last := savedBy(t, room)
-	changed, same, loads := 0, 0, 0
+	changed, same, loads, mostXP := 0, 0, 0, 0
 	for i := range ticks {
 		name := names[script.Intn(len(names))]
 		hero := heroes[name]
-		switch script.Intn(9) {
+		switch script.Intn(10) {
 		case 0:
 			if hero == nil {
 				heroes[name] = join(name)
@@ -121,6 +121,10 @@ func TestSave_RandomRun_ChangedIsRightAndLoadGivesTheSame(t *testing.T) {
 				hero.health = 0
 			}
 		case 8:
+			if hero != nil {
+				hero.gain(script.Intn(4000)) // Often nothing in the end, when it has all that there is
+			}
+		case 9:
 			if script.Intn(20) == 0 {
 				room = loadedRoom(t, room.gameMap, last)
 				clear(heroes)
@@ -143,6 +147,9 @@ func TestSave_RandomRun_ChangedIsRightAndLoadGivesTheSame(t *testing.T) {
 				t.Fatalf("tick %d: Save returns the zone\n%s\nand SaveZone\n%s", i, changes.Zone, zone)
 			}
 		}
+		if hero != nil {
+			mostXP = max(mostXP, hero.xp)
+		}
 		if said {
 			changed++
 		} else {
@@ -152,6 +159,9 @@ func TestSave_RandomRun_ChangedIsRightAndLoadGivesTheSame(t *testing.T) {
 			t.Fatalf("tick %d: a room loaded from\n%s\nsaves\n%s", i, now, loaded)
 		}
 		last = now
+	}
+	if mostXP != levels.most() {
+		t.Errorf("no hero had more than %d experience, want one with all of it", mostXP)
 	}
 	if changed < 100 || same < 100 || loads < 10 {
 		t.Errorf("%d changes, %d ticks without and %d loads, which is too few to show anything", changed, same, loads)
@@ -165,16 +175,19 @@ func TestCheckWorld_Refused(t *testing.T) {
 	for name, tt := range map[string]struct{ zone, hero, want string }{
 		"no JSON":            {`{`, "", "cannot be read"},
 		"other version":      {`{"version": 2, "items": "new"}`, "", "unknown format 2"},
-		"wrong type":         {`{"version": 3, "items": 3}`, "", "cannot be read"},
-		"unknown kind":       {`{"version": 3, "items": [{"id": "item-1-1", "kind": "wand", "x": 1, "y": 1}]}`, "", `"wand"`},
-		"no place":           {`{"version": 3, "items": [{"id": "item-1-1", "kind": "bow", "x": 1e300, "y": 1}]}`, "", "no place"},
-		"one item twice":     {`{"version": 3, "items": [` + bow + `, ` + bow + `]}`, "", "twice"},
+		"wrong type":         {`{"version": 4, "items": 3}`, "", "cannot be read"},
+		"unknown kind":       {`{"version": 4, "items": [{"id": "item-1-1", "kind": "wand", "x": 1, "y": 1}]}`, "", `"wand"`},
+		"no place":           {`{"version": 4, "items": [{"id": "item-1-1", "kind": "bow", "x": 1e300, "y": 1}]}`, "", "no place"},
+		"one item twice":     {`{"version": 4, "items": [` + bow + `, ` + bow + `]}`, "", "twice"},
+		"later version":      {`{"version": 5, "items": "new"}`, "", "unknown format 5"},
+		"later hero":         {"", `{"version": 5}`, "unknown format 5"},
+		"less than no xp":    {"", `{"version": 4, "xp": -1}`, "experience"},
 		"hero of version 2":  {"", `{"version": 2}`, "unknown format 2"},
-		"hero, unknown kind": {"", `{"version": 3, "items": [{"id": "item-1-1", "kind": "wand"}]}`, `"wand"`},
-		"held and lying":     {`{"version": 3, "items": [` + bow + `]}`, `{"version": 3, "items": [{"id": "item-1-1", "kind": "bow"}]}`, "twice"},
-		"unknown checkpoint": {"", `{"version": 3, "zone": "vale", "checkpoint": "checkpoint-1-1"}`, "checkpoint-1-1"},
-		"unknown zone":       {"", `{"version": 3, "zone": "sea", "checkpoint": "checkpoint-1-1"}`, `"sea"`},
-		"item not held":      {`{"version": 3, "items": [` + bow + `]}`, `{"version": 3, "equipped": "item-1-1"}`, "item-1-1"},
+		"hero, unknown kind": {"", `{"version": 4, "items": [{"id": "item-1-1", "kind": "wand"}]}`, `"wand"`},
+		"held and lying":     {`{"version": 4, "items": [` + bow + `]}`, `{"version": 4, "items": [{"id": "item-1-1", "kind": "bow"}]}`, "twice"},
+		"unknown checkpoint": {"", `{"version": 4, "zone": "vale", "checkpoint": "checkpoint-1-1"}`, "checkpoint-1-1"},
+		"unknown zone":       {"", `{"version": 4, "zone": "sea", "checkpoint": "checkpoint-1-1"}`, `"sea"`},
+		"item not held":      {`{"version": 4, "items": [` + bow + `]}`, `{"version": 4, "equipped": "item-1-1"}`, "item-1-1"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -202,13 +215,13 @@ func TestSplitWorld(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := string(split.Zones[MapVale]), `{"version":3,"items":[{"id":"item-2-2","kind":"bow","x":50,"y":60}]}`; got != want || len(split.Zones) != 1 {
+	if got, want := string(split.Zones[MapVale]), `{"version":4,"items":[{"id":"item-2-2","kind":"bow","x":50,"y":60}]}`; got != want || len(split.Zones) != 1 {
 		t.Errorf("the zone is %s, want %s", got, want)
 	}
 	for name, want := range map[string]string{
-		"ANN": `{"version":3,"zone":"vale","checkpoint":"checkpoint-8-8","items":[{"id":"item-1-1","kind":"bow"}],"equipped":"item-1-1"}`,
-		"BEN": `{"version":3,"zone":"vale","checkpoint":"checkpoint-8-8"}`,
-		"":    `{"version":3,"items":[{"id":"item-3-3","kind":"longsword"}]}`,
+		"ANN": `{"version":4,"zone":"vale","checkpoint":"checkpoint-8-8","items":[{"id":"item-1-1","kind":"bow"}],"equipped":"item-1-1"}`,
+		"BEN": `{"version":4,"zone":"vale","checkpoint":"checkpoint-8-8"}`,
+		"":    `{"version":4,"items":[{"id":"item-3-3","kind":"longsword"}]}`,
 	} {
 		if got := string(split.Heroes[engine.Owner{Username: name}]); got != want {
 			t.Errorf("%q has %s, want %s", name, got, want)
@@ -217,8 +230,8 @@ func TestSplitWorld(t *testing.T) {
 	if err := (Quest{}).CheckWorld(Quest{}.Maps(), split); err != nil {
 		t.Errorf("the split world is refused: %v", err)
 	}
-	if _, err := (Quest{}).SplitWorld(MapVale, json.RawMessage(`{"version": 4}`)); err == nil || !strings.Contains(err.Error(), "unknown format 4") {
-		t.Errorf("a state of format 4 gives the error %v", err)
+	if _, err := (Quest{}).SplitWorld(MapVale, json.RawMessage(`{"version": 5}`)); err == nil || !strings.Contains(err.Error(), "unknown format 5") {
+		t.Errorf("a state of format 5 gives the error %v", err)
 	}
 }
 
@@ -238,10 +251,10 @@ func TestSplitWorld_Accounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const want = `{"Zones":{"vale":{"version":3,"items":[{"id":"item-2-2","kind":"bow","x":50,"y":60}]}},"Heroes":{` +
-		`"account:a":{"version":3,"username":"ANN","zone":"vale","checkpoint":"checkpoint-8-8","items":[{"id":"item-1-1","kind":"bow"}],"equipped":"item-1-1"},` +
-		`"username:":{"version":3,"items":[{"id":"item-4-4","kind":"bow"}]},` +
-		`"username:ANN":{"version":3,"items":[{"id":"item-3-3","kind":"longsword"}]}}}`
+	const want = `{"Zones":{"vale":{"version":4,"items":[{"id":"item-2-2","kind":"bow","x":50,"y":60}]}},"Heroes":{` +
+		`"account:a":{"version":4,"username":"ANN","zone":"vale","checkpoint":"checkpoint-8-8","items":[{"id":"item-1-1","kind":"bow"}],"equipped":"item-1-1"},` +
+		`"username:":{"version":4,"items":[{"id":"item-4-4","kind":"bow"}]},` +
+		`"username:ANN":{"version":4,"items":[{"id":"item-3-3","kind":"longsword"}]}}}`
 	if string(got) != want {
 		t.Errorf("the split world is\n%s\nwant\n%s", got, want)
 	}
@@ -266,7 +279,7 @@ func TestSplitWorld_Refused(t *testing.T) {
 		"wrong type in 2":   {`{"version": 2, "heroes": {}}`, "cannot be read"},
 		"one account twice": {`{"version": 2, "heroes": [{"account": "subject", "username": "ann"}, {"account": "subject", "username": "ben"}]}`, "a hero twice"},
 		"no holder":         {`{"version": 2, "items": [{"id": "item-1-1", "kind": "bow", "x": 30, "y": 30, "holder": {"account": "subject"}}]}`, "item-1-1"},
-		"that of a zone":    {`{"version": 3, "items": []}`, "unknown format 3"},
+		"that of a zone":    {`{"version": 4, "items": []}`, "unknown format 4"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

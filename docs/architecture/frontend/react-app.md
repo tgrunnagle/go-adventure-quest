@@ -1,7 +1,7 @@
 # React application
 
 > **Covers**: Routing, the landing page, the game page, the bots panel, the game wrapper, the overlay and the menu, the
-> inventory window, the list of worlds and the way back into a world.
+> inventory window, the zone map, the list of worlds and the way back into a world.
 >
 > **Code**: [`frontend/src/`](../../../frontend/src/),
 > [`frontend/src/pages/`](../../../frontend/src/pages/),
@@ -76,10 +76,12 @@ far away to take the name from) and passes each change to the page through `onGa
 the room's name through `onGameInfoChange`. An update that is not full, or a full one older than the
 last applied, leaves it as it is.
 
-**Settings.** In a room with [settings](../backend/game-master.md#settings) (not a training room)
-the menu has a "Settings" button, which opens the "World settings" window, a `<dialog>`
-([components/RoomSettingsDialog.js](../../../frontend/src/components/RoomSettingsDialog.js)), with
-the one setting, "World Name". `GameModule` passes the room's `settings` to the page through
+**Settings.** In every room the menu has a "Settings" button, which opens the "World settings" window, a `<dialog>`
+([components/RoomSettingsDialog.js](../../../frontend/src/components/RoomSettingsDialog.js)). Its switch "Sound" is each
+player's own: everybody can use it, and it counts at once, so that Cancel does not take it back (see
+[Mute](effects.md#sounds-soundsjs)). In a training room, which has no
+[settings](../backend/game-master.md#settings), there is nothing else in it but **Close**. Elsewhere it also has the one
+setting of the room, "World Name". `GameModule` passes the room's `settings` to the page through
 `onSettingsChange`, as it passes the game master. The window shows the name the room has, and
 follows it until the game master types another, which starts a draft. **OK** sends the draft with
 `changeSettings()` and closes the window once the server accepts it; with nothing changed it sends
@@ -88,8 +90,8 @@ ended](login.md#renewing-the-token): then the window closes, and the page says s
 **Cancel** and Escape close it and drop the draft. The name takes at most 64 characters
 (`MAX_ROOM_NAME_LENGTH`, which the create form uses too), and with it empty or only spaces OK is
 disabled and a hint says "The world needs a name". The keys typed into the field are not the game's
-(see `handleKeyDown()` in GameModule.js). Everyone else sees the window read only, with "Only the
-game master can change the settings" and one **Close** button.
+(see `handleKeyDown()` in GameModule.js). Everyone else sees the name read only, with "Only the
+game master can change the name" and one **Close** button.
 
 GamePage renders the window beside the menu and not in it: a modal window in a menu that closes would be hidden, and
 still block the page.
@@ -104,7 +106,7 @@ training room from `onSpectatorChange`, and from the URL until the first full up
 In the menu a player sees how to connect an Xbox controller, since the browser reports none
 before a button on it is pressed, and the controls of all devices
 ([components/GameControls.js](../../../frontend/src/components/GameControls.js)) in a `<details>` that starts
-collapsed. A spectator sees neither, but at the bottom of the game "You are spectating", and
+collapsed. A spectator sees neither, but at the bottom of the game "You are spectating", in a world a line about the key of the [zone map](#zone-map), and
 "Training Mode - Nx Speed", "Max Duration" and "Max Kills" from the training URL parameters.
 
 ### BotsPanel ([components/BotsPanel.js](../../../frontend/src/components/BotsPanel.js))
@@ -149,8 +151,8 @@ children (what else lies over the game)
 
 **Initialization** (the `useEffect` that calls `initGame()`):
 - Creates canvas ref
-- Calls `window.gameInstance.initGame()` with callbacks for connection status, game info, mute
-  changes, errors, and a room or player that is gone
+- Calls `window.gameInstance.initGame()` with callbacks for connection status, game info,
+  errors, and a room or player that is gone
 - Does nothing on unmount: the browser's Back button leaves the game open, and the Exit Game button
   calls `exitGame()`
 
@@ -166,7 +168,9 @@ children (what else lies over the game)
 - `onInventoryChange` - Sets the weapons of the player's hero, or null for a spectator,
   once for each change
 - `onOpenWindowChange` - Which window is open: `menu`, `inventory` or null
-- `onMutedChange` - Updates the label of the mute button
+- `onUnmarkedChange` - Sets who is listed below the [zone map](#zone-map), or null in a room without one, once for each
+  change
+- `onZoneMapOpenChange` - Shows and hides the zone map
 - `onError` - Sets the error the page shows, such as a refused rejoin, the server's `ErrorMessage`
   ("Room not found") or "Connection error". Each successful rejoin clears it with null
 - `onGone` - Passes the server's reason on once it does not know the room or the player any more, which starts
@@ -180,7 +184,8 @@ over with a "Back to the lobby" button, and with "Sign in" too if the login has 
 
 `GameWrapper` lays these over the canvas, in this order from below:
 
-- **The corner** at the top left, always: the world's name and the zone, "Menu (Esc)", and "Inventory (I)" for a hero.
+- **The [zone map](#zone-map)**, while it is open, whatever else is.
+- **The corner** at the top left, always: the world's name and the zone, "Menu (Esc)", "Map (M)" in a world, and "Inventory (I)" for a hero.
 - **The text of a spectator** at the bottom.
 - **The menu** ([GameMenu](../../../frontend/src/components/GameMenu.js)) or the [inventory window](#inventory-window), at the
   right. `openWindow` of `GameModule` says which one is open, so opening one closes the other.
@@ -188,7 +193,7 @@ over with a "Back to the lobby" button, and with "Sign in" too if the login has 
   whichever window is open. Only a modal window, that of the settings, is over them.
 
 Escape, the button and **Close** close the menu. It holds the player's name, the code and the password, the game master,
-Settings, the bots, the controls, the sound and Exit Game. It is a `<dialog>` that is open but not modal, so the
+Settings with the sound, the bots, the controls and Exit Game. It is a `<dialog>` that is open but not modal, so the
 player walks and fights on beside it. It stays on the page while it is closed, so that the list of bots goes on.
 A window that is higher than the page scrolls inside itself.
 
@@ -261,3 +266,21 @@ each pickup and only once the server has done what a button asks. The buttons ar
 dead.
 
 As the [menu](#overlay-and-menu), it is not modal, and a click in it is no attack. The window closes when the page has no hero any more.
+
+### Zone map
+
+[ZoneMapWindow](../../../frontend/src/components/ZoneMapWindow.js), which `GameWrapper` shows over the middle of the
+game while the player has it open: with M, the "Map (M)" button of the corner or its own **Close**. It shows the outline of the whole
+zone and where its players are, and stays open when the hero goes into another zone. There is none in a training room,
+which gets no [`Party`](protocol.md#order-of-party-messages), so the button is not there and M does nothing.
+
+As the [menu](#overlay-and-menu), it is not modal, and a click in it is no attack. The game shows through it. It is open
+beside the menu or the inventory too, which lie over it. It begins below the corner's row of buttons. In a narrow window
+the corner has more rows, which lie over the map, so its buttons stay in reach.
+
+- **On the map** ([ZoneMap.js](../../../frontend/public/ZoneMap.js), drawn by `GameModule` in every frame): the walls,
+  a circle in the [colour](../../../frontend/public/PlayerColor.js) of each other player in the zone with its name, and a
+  yellow diamond with "You" for the own hero. A dead one is dimmed. The own hero is where the page has it, without waiting
+  for a `Party`. Enemies, items, bolts, fires and passages are not on it.
+- **Below it**: the players in other zones and the spectators, by name and zone.
+- **Size**: the whole zone with its proportions in at most `ZONE_MAP_PART` (75 %) of the width and the height of the game's canvas.

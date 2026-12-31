@@ -79,7 +79,7 @@ test('Cancel sends nothing, and OK sends one change that the other player sees, 
   expect(requests).toEqual([{ roomName: 'Dusk wars' }]);
 
   await openRoomSettings(bob);
-  await expect(roomSettings(bob).getByText('Only the game master can change the settings')).toBeVisible();
+  await expect(roomSettings(bob).getByText('Only the game master can change the name')).toBeVisible();
   await expect(roomSettings(bob).getByLabel('World Name')).toHaveValue('Dusk wars');
   await expect(roomSettings(bob).getByLabel('World Name')).toBeDisabled();
   await expect(roomSettings(bob).getByRole('button')).toHaveText(['Close']);

@@ -2,6 +2,7 @@ import React, { useRef, useEffect, useState } from 'react';
 import { click } from '../click';
 import GameMenu from './GameMenu';
 import InventoryWindow from './InventoryWindow';
+import ZoneMapWindow from './ZoneMapWindow';
 import { canSignIn, INSECURE_TEXT, signIn, useLogin } from '../login';
 
 const GameWrapper = ({
@@ -41,7 +42,6 @@ const GameWrapper = ({
   }, [onGone]);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState(null);
-  const [muted, setMuted] = useState(() => Boolean(window.gameInstance?.isMuted()));
 
   // What the player's hero has, or null without one (see GameModule.js)
   const [inventory, setInventory] = useState(null);
@@ -50,6 +50,11 @@ const GameWrapper = ({
 
   // The next page begins without a window, also after the browser's Back button, which leaves the game open
   useEffect(() => () => window.gameInstance?.setOpenWindow(null), []);
+
+  // Who has no mark on the zone map, or null in a room without one (see GameModule.js)
+  const [unmarked, setUnmarked] = useState(null);
+  const [zoneMapOpen, setZoneMapOpen] = useState(false);
+  const [zoneName, setZoneName] = useState(null);
 
   // Initialize the game
   useEffect(() => {
@@ -81,6 +86,7 @@ const GameWrapper = ({
           setRoomCode && setRoomCode(info.roomCode);
           setRoomPassword && setRoomPassword(info.roomPassword);
           setPlayerName && setPlayerName(info.playerName);
+          setZoneName(info.zoneName);
           setZone && setZone({ playerId: info.playerId, roomId: info.roomId, name: info.zoneName });
         },
         onGameMasterChange: (gameMaster) => {
@@ -94,9 +100,8 @@ const GameWrapper = ({
         },
         onInventoryChange: setInventory,
         onOpenWindowChange: setOpenWindow,
-        onMutedChange: (isMuted) => {
-          setMuted(isMuted);
-        },
+        onUnmarkedChange: setUnmarked,
+        onZoneMapOpenChange: setZoneMapOpen,
         onError: (errorMessage) => {
           setError(errorMessage);
         },
@@ -123,7 +128,6 @@ const GameWrapper = ({
     setGameMaster,
     setIsSpectator,
     setSettings,
-    setMuted,
     setError,
     onLoginEnded
   ]);
@@ -148,6 +152,7 @@ const GameWrapper = ({
 
   const toggleMenu = () => window.gameInstance?.toggleMenu();
   const toggleInventory = () => window.gameInstance?.toggleInventory();
+  const toggleZoneMap = () => window.gameInstance?.toggleZoneMap();
 
   const { reason } = useLogin();
   // Why a click on "Sign in" did nothing, or could not. The text of the way back may be the reason already
@@ -157,9 +162,17 @@ const GameWrapper = ({
     <>
       <canvas ref={canvasRef} className="game-canvas" />
 
+      {/* First, as the corner, the menu and the inventory lie over it */}
+      {unmarked && zoneMapOpen && (
+        <ZoneMapWindow zoneName={zoneName} unmarked={unmarked} onClose={toggleZoneMap} />
+      )}
+
       <div className="game-corner">
         <div className="game-title">{title}</div>
         <button type="button" className="btn" onClick={click(toggleMenu)}>Menu (Esc)</button>
+        {unmarked && (
+          <button type="button" className="map-button" onClick={click(toggleZoneMap)}>Map (M)</button>
+        )}
         {inventory && (
           <button type="button" className="inventory-button" onClick={click(toggleInventory)}>Inventory (I)</button>
         )}
@@ -169,8 +182,6 @@ const GameWrapper = ({
 
       <GameMenu
         isOpen={openWindow === 'menu'}
-        muted={muted}
-        onToggleMuted={() => window.gameInstance?.toggleMuted()}
         onExit={handleExitGame}
         onClose={toggleMenu}
       >

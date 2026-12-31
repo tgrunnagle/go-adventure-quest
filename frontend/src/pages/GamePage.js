@@ -116,11 +116,9 @@ const GamePage = () => {
       {gameMaster && (gameMaster.isYou || gameMaster.name) && (
         <p>Game master: <strong>{gameMaster.isYou ? 'you' : gameMaster.name}</strong></p>
       )}
-      {settings && (
-        <button type="button" className="btn" onClick={click(() => setSettingsOpen(true))}>
-          Settings
-        </button>
-      )}
+      <button type="button" className="btn" onClick={click(() => setSettingsOpen(true))}>
+        Settings
+      </button>
       <BotsPanel
         roomId={queryRoomId}
         playerToken={queryPlayerToken}
@@ -165,6 +163,7 @@ const GamePage = () => {
         {isSpectator && (
           <div className="spectator-info">
             <p>You are spectating</p>
+            {!queryTrainingMode && <p>Press <strong>M</strong> to open or close the map of the zone</p>}
             {queryTrainingMode && (
               <>
                 <p><strong>Training Mode</strong> - {queryTickMultiplier}x Speed</p>
@@ -177,7 +176,7 @@ const GamePage = () => {
       </GameWrapper>
 
       {/* Not in the menu: closing that would hide this window, which is modal, and nothing else could be clicked */}
-      {settings && settingsOpen && (
+      {settingsOpen && (
         <RoomSettingsDialog
           roomId={queryRoomId}
           playerToken={queryPlayerToken}

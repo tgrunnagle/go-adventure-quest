@@ -15,6 +15,8 @@ const WINDOWS = [
 const setWindow = (page, [width, height]) => page.setViewportSize({ width, height });
 
 const menuButton = (page) => page.getByRole('button', { name: 'Menu (Esc)' });
+const mapButton = (page) => page.getByRole('button', { name: 'Map (M)' });
+const zoneMap = (page) => page.getByRole('dialog', { name: 'Map', exact: true });
 const inventoryButton = (page) => page.getByRole('button', { name: 'Inventory (I)' });
 const inventory = (page) => page.getByRole('dialog', { name: 'Inventory', exact: true });
 
@@ -103,7 +105,7 @@ test('AC3.1: the world and the zone lie over the game, and Escape opens the menu
   for (const text of ['Player Name: Alice', `World Code: ${code}`, `Password: ${password}`, 'Game master: you']) {
     await expect(menu.getByText(text)).toBeVisible();
   }
-  for (const name of ['Settings', 'Mute (M)', 'Exit Game', 'Close']) {
+  for (const name of ['Settings', 'Exit Game', 'Close']) {
     await expect(menu.getByRole('button', { name, exact: true })).toBeVisible();
   }
   await menu.getByText('Controls', { exact: true }).click();
@@ -149,6 +151,33 @@ test('AC3.2: the game goes on beside the open menu, and Escape, the button, Clos
   }
 });
 
+test('the map is below the buttons of the corner, and stays open beside the menu and the inventory, which lie over it', async ({ page }) => {
+  await createGame(page, 'Alice');
+  await mapButton(page).click();
+  for (const size of [[1280, 720], [800, 600]]) {
+    await setWindow(page, size);
+    await expectFilled(page, size, size[0] === 800 ? [600, 450] : [800, 450]);
+    // The map gets its size in the next frame
+    await expect.poll(async () => {
+      const [map, button] = [await zoneMap(page).boundingBox(), await inventoryButton(page).boundingBox()];
+      return map.y >= button.y + button.height && map.y + map.height <= size[1];
+    }).toBe(true);
+    await expect(zoneMap(page).getByRole('button', { name: 'Close' })).toBeInViewport({ ratio: 1 });
+  }
+  // One so narrow that the corner has more rows, which reach the map
+  await setWindow(page, [400, 600]);
+
+  await menuButton(page).click();
+  await expect(menuOf(page)).toBeVisible();
+  await menuOf(page).getByRole('button', { name: 'Close', exact: true }).click();
+  await inventoryButton(page).click();
+  await inventory(page).getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(inventory(page)).toHaveCount(0);
+  await expect(zoneMap(page)).toBeVisible();
+  await mapButton(page).click();
+  await expect(zoneMap(page)).toHaveCount(0);
+});
+
 test('AC3.3: Escape in "World settings" closes that window alone and drops its draft', async ({ page }) => {
   await createGame(page, 'Alice');
   await openRoomSettings(page);
@@ -186,8 +215,8 @@ test('AC3.6: in a window of 1024x576 every button of a full menu can be reached 
   expect(box.y).toBeGreaterThanOrEqual(0);
   expect(box.y + box.height).toBeLessThanOrEqual(size[1]);
   const buttons = await menu.getByRole('button').all();
-  // Settings, those of the 10 bots, "Add bot", the sound, "Exit Game" and "Close"
-  expect(buttons).toHaveLength(15);
+  // Settings, those of the 10 bots, "Add bot", "Exit Game" and "Close"
+  expect(buttons).toHaveLength(14);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   for (const button of buttons) {
     // By the wheel, as a player does it
@@ -259,7 +288,6 @@ test('AC4.1: a click on the buttons of the overlay and in the menu is no attack,
   await menu.getByRole('heading', { name: 'Menu' }).click();
   await menu.getByText('Player Name: Alice').click();
   await menu.getByText('Controls', { exact: true }).click();
-  await menu.getByRole('button', { name: 'Mute (M)' }).click();
   await menu.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(menu).toBeHidden();
   // That no attack follows has no sign to wait for
@@ -283,6 +311,14 @@ test('AC4.3: after a click on a button of the overlay Space rolls and does not p
     await expectRolls(page, 'Alice', () => page.keyboard.press('Space'));
   };
 
+  await mapButton(page).click();
+  await expect(zoneMap(page)).toBeVisible();
+  await roll();
+  await expect(zoneMap(page)).toBeVisible();
+  await zoneMap(page).getByRole('button', { name: 'Close' }).click();
+  await roll();
+  await expect(zoneMap(page)).toHaveCount(0);
+
   await inventoryButton(page).click();
   await expect(inventory(page)).toBeVisible();
   await roll();
@@ -293,11 +329,6 @@ test('AC4.3: after a click on a button of the overlay Space rolls and does not p
   await expect(menu).toBeVisible();
   await roll();
   await expect(menu).toBeVisible();
-
-  await menu.getByRole('button', { name: 'Mute (M)' }).click();
-  await expect(menu.getByRole('button', { name: 'Unmute (M)' })).toBeVisible();
-  await roll();
-  await expect(menu.getByRole('button', { name: 'Unmute (M)' })).toBeVisible();
 
   await menu.getByText('Controls', { exact: true }).click();
   const controls = menu.locator('details.instructions');

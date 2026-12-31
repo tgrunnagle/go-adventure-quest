@@ -1,6 +1,7 @@
 import {
-  createGame, exitGame, expect, expectInGame, expectPlayerMoves, expectPlayers, expectShown, expectStrikes, fillCreateForm, fillJoinForm,
-  heroOf, inMenu, openCreateForm, openMenu, shownTexts, startTwoPlayerGame, submitJoinForm, test,
+  closeRoomSettings, createGame, exitGame, expect, expectInGame, expectPlayerMoves, expectPlayers, expectShown, expectStrikes,
+  fillCreateForm, fillJoinForm, heldSettings, heroOf, inMenu, openCreateForm, openMenu, openRoomSettings, roomSettings, shownTexts,
+  startTwoPlayerGame, submitJoinForm, test,
 } from './game.js';
 import { enemyOf, strikeInReach, walkTo } from './quest.js';
 
@@ -204,29 +205,49 @@ test('the controls are collapsed until opened', async ({ newPlayerPage }) => {
   await expect(instructions).toBeHidden();
 });
 
-test('mute, reload and unmute', async ({ newPlayerPage }) => {
-  const alice = await newPlayerPage();
-  await createGame(alice, 'Alice');
-  const mute = alice.getByRole('button', { name: 'Mute (M)', exact: true });
-  const unmute = alice.getByRole('button', { name: 'Unmute (M)', exact: true });
-  const isMuted = () => alice.evaluate(() => window.gameInstance.isMuted());
+test('AC2.1 of #65: mute, reload and unmute', async ({ newPlayerPage }) => {
+  const { bob } = await startTwoPlayerGame(newPlayerPage);
+  await inMenu(bob, menu => expect(menu.getByText('Game master: Alice')).toBeVisible());
+  const sound = roomSettings(bob).getByRole('switch', { name: 'Sound' });
+  const isMuted = () => bob.evaluate(() => window.gameInstance.isMuted());
   const reload = async () => {
-    await alice.reload();
-    await expectInGame(alice, 'Alice');
-    await openMenu(alice);
+    await bob.reload();
+    await expectInGame(bob, 'Bob');
   };
-  await openMenu(alice);
-  await expect(mute).toBeVisible();
+  await inMenu(bob, menu => expect(menu.getByRole('button', { name: /mute/i })).toHaveCount(0));
 
-  await alice.keyboard.press('m');
-  await expect(unmute).toBeVisible();
+  await openRoomSettings(bob);
+  await expect(sound).toBeChecked();
+  await sound.click();
+  await expect(sound).not.toBeChecked();
+  // At once, with the window still open
+  expect(await isMuted()).toBe(true);
+  await closeRoomSettings(bob, 'Close');
   await reload();
-  await expect(unmute).toBeVisible();
+  expect(await isMuted()).toBe(true);
+  await bob.keyboard.press('m');
   expect(await isMuted()).toBe(true);
 
-  await unmute.click();
-  await expect(mute).toBeVisible();
-  await reload();
-  await expect(mute).toBeVisible();
+  await openRoomSettings(bob);
+  await expect(sound).not.toBeChecked();
+  await sound.click();
+  await expect(sound).toBeChecked();
+  await closeRoomSettings(bob, 'Close');
   expect(await isMuted()).toBe(false);
+  await reload();
+  expect(await isMuted()).toBe(false);
+  await bob.keyboard.press('m');
+  expect(await isMuted()).toBe(false);
+});
+
+test('Cancel of the settings does not take the sound back', async ({ newPlayerPage }) => {
+  const alice = await newPlayerPage();
+  await createGame(alice, 'Alice');
+  await inMenu(alice, menu => expect(menu.getByText('Game master: you')).toBeVisible());
+  await openRoomSettings(alice);
+  await roomSettings(alice).getByLabel('World Name').fill('Dusk');
+  await roomSettings(alice).getByRole('switch', { name: 'Sound' }).click();
+  await closeRoomSettings(alice, 'Cancel');
+  expect(await alice.evaluate(() => window.gameInstance.isMuted())).toBe(true);
+  expect(await heldSettings(alice)).toEqual({ roomName: 'Browser test' });
 });

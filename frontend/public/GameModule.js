@@ -5,6 +5,7 @@ import { findPad, readPad } from './Gamepad.js';
 import { weaponsOf } from './Inventory.js';
 import { sprites } from './Sprites.js';
 import { overlayScaleOf, viewOf } from './View.js';
+import { drawZoneMap, marksOf, unmarkedOf, zoneMapScale } from './ZoneMap.js';
 
 const defaultOptions = () => {
   return {
@@ -17,7 +18,8 @@ const defaultOptions = () => {
     onInventoryChange: null,
     // Called with the window that is open, MENU or INVENTORY, or null without any
     onOpenWindowChange: null,
-    onMutedChange: null,
+    onUnmarkedChange: null,
+    onZoneMapOpenChange: null,
     onError: null,
     // Called with the reason when the server refuses the rejoin because it does not have the room or the player
     // any more. Without it the page gets the reason as an error
@@ -103,11 +105,18 @@ class Game {
     // What the player's hero has to fight with, as { weapons, canAct } (see weaponsOf in Inventory.js), or
     // null without a hero
     this.inventory = null;
-    // MENU, INVENTORY or null
+    // MENU, INVENTORY or null. The zone map is apart from them
     this.openWindow = null;
     // The weapon that the player last asked for, as { id, atMs }: the server equips it after an attack, a roll
     // or a stagger
     this.wantedWeapon = null;
+    // The newest Party message, or null before the first one, as always in a training room, which has no zone map
+    this.party = null;
+    // Who is in the party without a mark on the zone map (see unmarkedOf in ZoneMap.js), or null without a party. And
+    // whether the window of the map is open, and its canvas while the page shows it
+    this.unmarked = null;
+    this.zoneMapOpen = false;
+    this.zoneMapCanvas = null;
     // The held keys, in the order they were pressed: key -> Set of the devices that hold it
     this.keysPressed = new Map();
     // The devices that hold the guard, MOUSE and PAD. And whether to press it again after a lost connection: not if
@@ -232,7 +241,14 @@ class Game {
       this.options.onOpenWindowChange = callbacks.onOpenWindowChange;
       this.options.onOpenWindowChange(this.openWindow);
     }
-    if (callbacks.onMutedChange) this.options.onMutedChange = callbacks.onMutedChange;
+    if (callbacks.onUnmarkedChange) {
+      this.options.onUnmarkedChange = callbacks.onUnmarkedChange;
+      this.options.onUnmarkedChange(this.unmarked);
+    }
+    if (callbacks.onZoneMapOpenChange) {
+      this.options.onZoneMapOpenChange = callbacks.onZoneMapOpenChange;
+      this.options.onZoneMapOpenChange(this.zoneMapOpen);
+    }
     if (callbacks.onError) this.options.onError = callbacks.onError;
     if (callbacks.onGone) this.options.onGone = callbacks.onGone;
     if (callbacks.onLoginEnded) this.options.onLoginEnded = callbacks.onLoginEnded;
@@ -301,6 +317,7 @@ class Game {
     this.setIsSpectator(null);
     this.setSettings(null);
     this.setInventory(null);
+    this.setParty(null);
     this.keysPressed.clear();
     this.guardDevices.clear();
     this.isGuardToRepeat = false;
@@ -319,8 +336,8 @@ class Game {
     this.animationFrame = null;
 
     // Options. The menu goes on without a game, and the page closes it once it is gone
-    const { onOpenWindowChange, onMutedChange } = this.options;
-    this.options = { ...defaultOptions(), onOpenWindowChange, onMutedChange };
+    const { onOpenWindowChange } = this.options;
+    this.options = { ...defaultOptions(), onOpenWindowChange };
 
     return this; // For chaining
   }
@@ -518,6 +535,9 @@ class Game {
         case 'GameState':
           this.handleGameStateUpdate(message.payload);
           break;
+        case 'Party':
+          this.handleParty(message.payload);
+          break;
         case 'ExitGameResponse':
           this.handleExitGameResponse(message.payload);
           break;
@@ -597,6 +617,7 @@ class Game {
     this.resendMoveKeys();
     this.resendGuard();
 
+    this.updateUnmarked();
     this.notifyGameInfo();
   }
 
@@ -665,6 +686,42 @@ class Game {
 
   toggleMenu() {
     this.setOpenWindow(this.openWindow === MENU ? null : MENU);
+  }
+
+  // Two can come in the wrong order. Their numbers go on from zone to zone
+  handleParty(payload) {
+    if (payload.seq < this.party?.seq) return;
+    this.setParty(payload);
+  }
+
+  // Without a party the window of the zone map closes
+  setParty(party) {
+    this.party = party;
+    if (!party) this.setZoneMapOpen(false);
+    this.updateUnmarked();
+  }
+
+  // Works out who has no mark on the zone map, and tells the page if that changed
+  updateUnmarked() {
+    const unmarked = this.party && unmarkedOf(this.party.players, this.roomInfo?.zoneName, this.playerInfo?.playerId);
+    if (JSON.stringify(unmarked) === JSON.stringify(this.unmarked)) return;
+    this.unmarked = unmarked;
+    this.options.onUnmarkedChange?.(unmarked);
+  }
+
+  setZoneMapOpen(isOpen) {
+    if (isOpen === this.zoneMapOpen) return;
+    this.zoneMapOpen = isOpen;
+    this.options.onZoneMapOpenChange?.(isOpen);
+  }
+
+  toggleZoneMap() {
+    this.setZoneMapOpen(!this.zoneMapOpen && Boolean(this.party));
+  }
+
+  // The canvas of the window of the zone map, or null once that is closed
+  setZoneMapCanvas(canvas) {
+    this.zoneMapCanvas = canvas;
   }
 
   // Sends an action with items, which the server ignores from the dead. The server keeps only the newest
@@ -798,21 +855,18 @@ class Game {
     return this.gameStateManager.sounds.muted;
   }
 
-  toggleMuted() {
-    this.gameStateManager.sounds.setMuted(!this.isMuted());
-    if (this.options.onMutedChange) {
-      this.options.onMutedChange(this.isMuted());
-    }
+  // At once, and for the next page too
+  setMuted(isMuted) {
+    this.gameStateManager.sounds.setMuted(isMuted);
   }
 
   // Input handling
   handleKeyDown(e) {
-    // Also in the lobby, where these listeners stay after the browser's Back button
-    if (isLetterPress(e, 'M')) this.toggleMuted();
     if (this.canvas?.isConnected) {
       if (isLetterPress(e, 'E')) this.pickUp();
       if (isLetterPress(e, 'Q')) this.nextWeapon();
       if (isLetterPress(e, 'I')) this.toggleInventory();
+      if (isLetterPress(e, 'M')) this.toggleZoneMap();
     }
 
     // The browser's Back button leaves the game without a cleanup, and the keys
@@ -1093,6 +1147,34 @@ class Game {
     this.ctx.setTransform(width / this.canvasSizeX, 0, 0, height / this.canvasSizeY, 0, 0);
   }
 
+  // Draws the zone map, if it is open, as large as it fits over the canvas of the game now
+  drawZoneMap(timestamp) {
+    const canvas = this.zoneMapCanvas;
+    if (!canvas || !this.party) return;
+    const { worldSizeX, worldSizeY, gameObjects } = this.gameStateManager;
+    const scale = zoneMapScale(worldSizeX, worldSizeY, this.canvas.clientWidth, this.canvas.clientHeight);
+    // The page has no size after the browser's Back button
+    if (!(scale > 0)) return;
+
+    const pixelRatio = window.devicePixelRatio || 1;
+    for (const [side, worldSize] of [['width', worldSizeX], ['height', worldSizeY]]) {
+      const shown = `${Math.round(worldSize * scale)}px`;
+      const size = Math.round(worldSize * scale * pixelRatio);
+      if (canvas.style[side] !== shown) canvas.style[side] = shown;
+      if (canvas[side] !== size) canvas[side] = size;
+    }
+
+    const ownId = this.playerInfo?.playerId;
+    const marks = marksOf(this.party.players, this.roomInfo?.zoneName, ownId);
+    const own = gameObjects[ownId];
+    if (own) {
+      const { predictedX: x, predictedY: y } = own.interpPosition(timestamp);
+      marks.push({ id: ownId, x, y, dead: own.serverState.dead, isOwn: true });
+    }
+    const walls = Object.values(gameObjects).filter(({ isBlock }) => isBlock).map(({ serverState }) => serverState.pts ?? []);
+    drawZoneMap(canvas.getContext('2d'), { worldSizeX, worldSizeY, walls, marks, scale });
+  }
+
   // Hides the system cursor over the canvas while the reticle stands in for it
   updateCursor() {
     const cursor = this.gameStateManager.isReticleShown() ? 'none' : '';
@@ -1112,6 +1194,7 @@ class Game {
     if (padChanges) this.sendPadChanges(padChanges);
     this.updateCursor();
     this.gameStateManager.render(this.ctx, timestamp);
+    this.drawZoneMap(timestamp);
     this.animationFrame = requestAnimationFrame(this.animate);
   }
 }

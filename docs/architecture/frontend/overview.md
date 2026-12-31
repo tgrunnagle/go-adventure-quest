@@ -31,13 +31,15 @@ frontend/
 │   ├── Camera.js                   # Where in the world the view is
 │   ├── View.js                     # The size of the view and the scale of the overlay, by the window
 │   ├── Weapons.js                  # The look, name and numbers of each weapon
+│   ├── Progression.js              # How experience gives levels
 │   ├── Inventory.js                # What a hero holds, and the item in its reach
 │   ├── AnimationsManager.js        # Short-lived visual effects
 │   ├── DefenceEffects.js           # Sparks of a blow that met a guard, and the flash of a parry
 │   ├── KillEffects.js              # A kill's particles, shake and hit-pause, reduced motion
 │   ├── KillFeed.js                 # Who killed whom, at the top right
 │   ├── PlayerColor.js              # The colour of a player, from its ID
-│   ├── PlayerName.js               # Cuts a name for the kill feed
+│   ├── PlayerName.js               # Cuts a name for the kill feed and the zone map
+│   ├── ZoneMap.js                  # Draws the zone map: walls, players and their names
 │   ├── Sounds.js                   # Sounds made with the Web Audio API, mute
 │   ├── Constants.js                # Game timing/rendering constants
 │   ├── Prediction.js               # Shows the own hero's moves before the server answers
@@ -79,12 +81,14 @@ frontend/
 │   │   ├── SignInCard.js           # What the lobby shows without a login
 │   │   ├── WorldList.js            # The list of worlds in the lobby
 │   │   ├── BotsPanel.js            # The "Bots" section of the game page
-│   │   ├── RoomSettingsDialog.js   # The window of settings on the game page, with the room's name
+│   │   ├── RoomSettingsDialog.js   # The window of settings on the game page: the sound switch and the room's name
 │   │   ├── RoomSettingsDialog.css
 │   │   ├── GameMenu.js             # The menu over the game
 │   │   ├── GameMenu.css
 │   │   ├── InventoryWindow.js      # The window with the weapons of the player's hero
 │   │   ├── InventoryWindow.css
+│   │   ├── ZoneMapWindow.js        # The window with the map of the zone
+│   │   ├── ZoneMapWindow.css
 │   │   └── GameWrapper.js          # Canvas, overlay and game engine bridge
 │   └── pages/
 │       ├── LandingPage.js          # Create/join game lobby
@@ -109,7 +113,8 @@ frontend/
 │   ├── quest.test.mjs
 │   ├── sounds.test.mjs
 │   ├── sprites.test.mjs
-│   └── view.test.mjs
+│   ├── view.test.mjs
+│   └── zone-map.test.mjs
 │
 ├── scripts/
 │   ├── generate-config.js          # .env -> public/config.js generator

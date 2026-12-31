@@ -5,6 +5,7 @@
 >
 > **Code**: [`backend/pkg/engine/server/zones.go`](../../../backend/pkg/engine/server/zones.go),
 > [`backend/pkg/engine/server/world.go`](../../../backend/pkg/engine/server/world.go),
+> [`backend/pkg/engine/server/party.go`](../../../backend/pkg/engine/server/party.go),
 > [`backend/pkg/quest/passage.go`](../../../backend/pkg/quest/passage.go),
 > [`backend/pkg/engine/game_maps/catalog.go`](../../../backend/pkg/engine/game_maps/catalog.go)
 >
@@ -29,7 +30,7 @@ without a database, and also the only room of a training game.
 |---|---|
 | Code, password, name, `scriptedEnemies`, the map it began with | A room with an ID, a tick loop and a sim clock |
 | Its members, at most 16 in all zones together | The members that are in it, and the ones that see each other |
-| For each [hero](worlds.md#whose-hero-it-is) its items, its weapon, and its checkpoint with the zone of it | The items on its ground, its enemies and its bolts |
+| For each [hero](worlds.md#whose-hero-it-is) its items, its weapon, its experience, and its checkpoint with the zone of it | The items on its ground, its enemies and its bolts |
 | The newest saved state of every zone and hero, and the revision | A [game master](game-master.md#game-master) of its own |
 
 - All zones open together when a world is made or wakes, and close together when nobody is in any of them. So a
@@ -39,6 +40,8 @@ without a database, and also the only room of a training game.
 - The [rules for names and accounts](rooms.md#usernames) hold for all zones together: one that has a connection is taken in every
   zone, and one without can be taken over from any. Then every zone gets a full update, since
   the one before may have been in another zone than the one who joins.
+- Everybody hears of all others in the world by name and zone, and of the places of the heroes in the own zone, in
+  [`Party`](websocket.md#websocket-protocol) messages, which count through all zones.
 - A rename by the game master of any zone renames the world, and every zone gets a full update.
 - [Bot players](bot-api.md#bot-players) belong to the zone that they are in: only its people list them, and only its game
   master removes them.
@@ -57,7 +60,7 @@ room each is an object of type `passage`, with the place and, as `name`, the nam
   get past the passage in a long tick of a slow server.
 - It arrives on a free place at the arrival of the passage on the other side. It has to be off all passages once
   before it can use one (`Actor.onPassage`), so nobody that is pushed onto a passage goes to and fro.
-- **It keeps** its items, weapon, health, stamina, broken guard, view and statistics (`luggage`), and its ID and token. The delays of its
+- **It keeps** its items, [experience](progression.md), weapon, health, stamina, broken guard, view and statistics (`luggage`), and its ID and token. The delays of its
   inputs go along too, so its [hold](defence.md#the-hold) is as long as before.
 - **It loses** what it does at that moment, the blows on it that are not settled yet, and its held keys. The page sends
   those again.
@@ -76,7 +79,7 @@ joins in one of the other. In between it is **on its way**: a member of the worl
    `followPlayer()` moves each connection of the player to the new room.
 4. `tellMove()` moves the connection and writes a [`RejoinGameResponse`](websocket.md#websocket-protocol) that the client
    did not ask for, in one hold of the connection's `WriteMutex`. So the message comes after the last update of the old
-   room and before the first of the new one. A full update follows. The page goes on with the [numbers of its
+   room and before the first of the new one. A full update and a `Party` follow. The page goes on with the [numbers of its
    inputs](../frontend/prediction.md#the-numbers), as some may still be on their way to the old room.
 
 While a player is on its way, which takes a moment unless a room is held up:

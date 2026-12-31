@@ -9,6 +9,7 @@ on:
     paths:
       - "frontend/**"
       - "backend/pkg/quest/items.json" # a unit test compares the client's weapons with it
+      - "backend/pkg/quest/progression.json" # and its levels with this one
       - "Taskfile.yml"
       - ".github/workflows/frontend.yml"
 

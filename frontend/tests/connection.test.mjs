@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { heroState } from './fake-browser.mjs';
 import { PLAYER_ID, keyMessage, loadGameWithInput, playerUpdate } from './fake-game.mjs';
 
 // A connection whose events the test decides. A connection of the browser does not
@@ -285,6 +286,33 @@ test('after a drop the client rejoins, clears the error and walks on with the he
     second.receive('RejoinGameResponse', rejoined);
     assert.equal(shown.error, null);
     assert.deepEqual(second.sent.slice(1), [keyMessage('D', true), keyMessage('W', true)], 'not A, let go since');
+});
+
+// AC1.6 of #70. The hero stays in the room meanwhile, and on the page too
+test('a level that the hero got while the connection was down makes no sound, and the next one does', async (t) => {
+    const { game, sockets } = await loadGameInRoom(t);
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const played = t.mock.method(game.gameStateManager.sounds, 'play', () => {});
+    const update = (socket, seq, fullUpdate, lvl) => socket.receive('GameState', {
+        seq, fullUpdate, objectStates: { [PLAYER_ID]: { ...heroState(PLAYER_ID), lvl } },
+    });
+    const [first] = sockets;
+    first.open();
+    first.receive('RejoinGameResponse', rejoined);
+    update(first, 5, true, 1);
+    const hero = game.gameStateManager.gameObjects[PLAYER_ID];
+
+    first.end(1006);
+    t.mock.timers.tick(2000);
+    const [, second] = sockets;
+    second.open();
+    second.receive('RejoinGameResponse', rejoined);
+    update(second, 1, true, 2);
+    assert.equal(game.gameStateManager.gameObjects[PLAYER_ID], hero);
+    assert.equal(hero.serverState.lvl, 2);
+    assert.equal(played.mock.callCount(), 0);
+    update(second, 2, false, 3);
+    assert.deepEqual(played.mock.calls.map(({ arguments: args }) => args), [['level', true]]);
 });
 
 // AC1.6 of the guard

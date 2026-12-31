@@ -28,6 +28,44 @@
   text-align: left;
 }
 
+/* On or off, with a knob that moves. It counts at once, unlike the fields */
+.settings-switch {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: fit-content;
+  margin-bottom: 0.75rem;
+  cursor: pointer;
+}
+
+.settings-switch input {
+  appearance: none;
+  width: calc(16 * var(--art-px));
+  height: calc(9 * var(--art-px));
+  margin: 0;
+  padding: 0;
+  border: var(--art-px) solid var(--ink);
+  border-image: none;
+  background: #85809a;
+  cursor: pointer;
+}
+
+.settings-switch input::before {
+  content: '';
+  display: block;
+  width: calc(7 * var(--art-px));
+  height: 100%;
+  background: var(--parchment);
+}
+
+.settings-switch input:checked {
+  background: var(--gold);
+}
+
+.settings-switch input:checked::before {
+  margin-left: auto;
+}
+
 .settings-dialog .hint {
   margin: 0.25rem 0 0.5rem;
   color: #5f3a24;

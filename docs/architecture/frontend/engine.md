@@ -42,6 +42,8 @@ starts loading the sprite sheets (`sprites.load()`).
 - `inventory` - What the player's hero has to fight with
 - `openWindow` - The window that is open over the game: `menu` ([menu](react-app.md#overlay-and-menu)), `inventory`
   ([inventory window](react-app.md#inventory-window)) or null, so one at most. `setOpenWindow()` tells React of a change
+- `party`, `unmarked`, `zoneMapOpen`, `zoneMapCanvas` - The newest `Party` message (null in a training room), who of it has no
+  mark on the [zone map](react-app.md#zone-map), whether its window is open, also beside `openWindow`, and its canvas while the page shows it
 - `sentSize` - The size that the page got in its address: how much of a map the server sends (see [Camera](#camera-camerajs))
 
 **Key methods:**
@@ -63,9 +65,8 @@ starts loading the sprite sheets (`sprites.load()`).
   auto-repeat. Space -> one roll per press (see Roll below). Space neither scrolls the page nor presses a focused
   button. These presses are ignored once the canvas has left the page, and when they go to a text
   field of the page, such as the room's name in the window of settings, where they are typed (a
-  space too) and not sent. Before that, M mutes or unmutes (see
-  [Sounds](effects.md#sounds-soundsjs)), without a modifier or a repeat and unless it goes to a
-  field. The same holds for the keys of items (see Items below)
+  space too) and not sent. The keys of items (see Items below) act without a modifier or a repeat, and unless they go to a
+  field
 - `handleEscape` - Escape opens and closes the menu (`toggleMenu()`), also on a page whose game has ended, as in the
   [way back](react-app.md#the-way-back). It leaves the key to the browser
   while a modal window is open, which it closes, and for the list of a select, which gives up the focus
@@ -111,6 +112,9 @@ from the newest aim. The server rolls in the direction from the press, also if t
 
 **Without stamina.** After each press of an attack, a roll or the guard, `warnWithoutStamina()` lets the
 [stamina bar](objects.md#individual-game-objects) flash if the living hero has none.
+
+**Zone map.** `toggleZoneMap()`, on M under the same conditions as the keys of items, opens and closes the
+[zone map](react-app.md#zone-map), also for a spectator and a dead hero. `animate()` draws it with `drawZoneMap()`.
 
 **Items.** A living hero acts with its items through these, which send the message [`Action`](../backend/items.md#actions):
 

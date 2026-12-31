@@ -128,13 +128,13 @@
   color: #8c2f45;
 }
 
-.mute-button,
+.map-button,
 .inventory-button {
   border-image-source: url('./assets/button-stone.png');
   color: #17132a;
 }
 
-.mute-button:active,
+.map-button:active,
 .inventory-button:active {
   border-image-source: url('./assets/button-stone-pressed.png');
 }

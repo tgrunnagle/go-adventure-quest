@@ -165,7 +165,8 @@ func TestRoomChanges_NoSpectatorsMessage(t *testing.T) {
 					}
 					break
 				}
-				if message.Type != "GameState" {
+				// The Party of a world names its spectators, and nobody can be one there
+				if message.Type != "GameState" && (tt.isTraining || message.Type != "Party") {
 					t.Errorf("got the message %s %s, want updates only", message.Type, message.Payload)
 				}
 			}
