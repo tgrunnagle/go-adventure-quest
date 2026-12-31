@@ -8,8 +8,9 @@ export const MAX_ROOM_NAME_LENGTH = 64;
 
 const FAILED = 'The settings could not be saved';
 
-// A window over the game page with the room's name: everyone sees it, and the game master changes
-// it. It is open for as long as it is rendered, and shows the name the room has until the game
+// A window over the game page with the sound of this page, which everyone turns on and off for themselves
+// at once, and the room's name: everyone sees it, and the game master changes it. In a training room, whose
+// settings are null, there is the sound alone. The window is open for as long as it is rendered, and shows the name the room has until the game
 // master types another. OK sends that one and closes the window once the server accepts it; a
 // refusal keeps the window open with the reason and the typed name. Cancel and Escape drop it.
 // Anyone but the game master has a Close button instead. Once the login has ended it closes, and onLoginEnded
@@ -20,7 +21,9 @@ const RoomSettingsDialog = ({ roomId, playerToken, settings, isGameMaster, onClo
   const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const roomName = draft ?? settings.roomName;
+  const [hasSound, setHasSound] = useState(() => !window.gameInstance?.isMuted());
+  const roomName = draft ?? settings?.roomName ?? '';
+  const canRename = Boolean(settings) && isGameMaster;
   // A name of spaces only is no name, as the server says
   const nameMissing = !roomName.trim();
 
@@ -28,6 +31,11 @@ const RoomSettingsDialog = ({ roomId, playerToken, settings, isGameMaster, onClo
     const dialog = dialogRef.current;
     if (!dialog.open) dialog.showModal();
   }, []);
+
+  const switchSound = (event) => {
+    setHasSound(event.target.checked);
+    window.gameInstance?.setMuted(!event.target.checked);
+  };
 
   const ok = async () => {
     if (roomName === settings.roomName) {
@@ -59,28 +67,35 @@ const RoomSettingsDialog = ({ roomId, playerToken, settings, isGameMaster, onClo
     <dialog ref={dialogRef} className="settings-dialog" aria-labelledby="settings-dialog-title" onClose={onClose}>
       <h2 id="settings-dialog-title">World settings</h2>
 
-      <div className="form-group">
-        <label htmlFor="room-name-input">World Name</label>
-        <input
-          id="room-name-input"
-          type="text"
-          value={roomName}
-          onChange={(e) => {
-            setDraft(e.target.value);
-            setError('');
-          }}
-          maxLength={MAX_ROOM_NAME_LENGTH}
-          disabled={!isGameMaster || saving}
-          aria-describedby={nameMissing ? 'room-name-hint' : undefined}
-        />
-        {nameMissing && <p id="room-name-hint" className="hint">The world needs a name</p>}
-      </div>
+      <label className="settings-switch">
+        <input type="checkbox" role="switch" checked={hasSound} onChange={switchSound} />
+        Sound
+      </label>
 
-      {!isGameMaster && <p className="hint">Only the game master can change the settings</p>}
+      {settings && (
+        <div className="form-group">
+          <label htmlFor="room-name-input">World Name</label>
+          <input
+            id="room-name-input"
+            type="text"
+            value={roomName}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              setError('');
+            }}
+            maxLength={MAX_ROOM_NAME_LENGTH}
+            disabled={!isGameMaster || saving}
+            aria-describedby={nameMissing ? 'room-name-hint' : undefined}
+          />
+          {nameMissing && <p id="room-name-hint" className="hint">The world needs a name</p>}
+        </div>
+      )}
+
+      {settings && !isGameMaster && <p className="hint">Only the game master can change the name</p>}
       {error && <p className="error">{error}</p>}
 
       <div className="settings-dialog-actions">
-        {isGameMaster ? (
+        {canRename ? (
           <>
             <button type="button" className="btn" onClick={ok} disabled={saving || nameMissing}>
               {saving ? 'Saving...' : 'OK'}

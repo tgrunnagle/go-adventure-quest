@@ -150,23 +150,21 @@ const GamePage = () => {
             <p>Game master: <strong>{gameMaster.isYou ? 'you' : gameMaster.name}</strong></p>
           )}
         </div>
-        {settings && (
-          <div className="room-settings">
-            <button type="button" className="btn" onClick={() => setSettingsOpen(true)}>
-              Settings
-            </button>
-            {settingsOpen && (
-              <RoomSettingsDialog
-                roomId={queryRoomId}
-                playerToken={queryPlayerToken}
-                settings={settings}
-                isGameMaster={Boolean(gameMaster?.isYou)}
-                onClose={() => setSettingsOpen(false)}
-                onLoginEnded={endLogin}
-              />
-            )}
-          </div>
-        )}
+        <div className="room-settings">
+          <button type="button" className="btn" onClick={() => setSettingsOpen(true)}>
+            Settings
+          </button>
+          {settingsOpen && (
+            <RoomSettingsDialog
+              roomId={queryRoomId}
+              playerToken={queryPlayerToken}
+              settings={settings}
+              isGameMaster={Boolean(gameMaster?.isYou)}
+              onClose={() => setSettingsOpen(false)}
+              onLoginEnded={endLogin}
+            />
+          )}
+        </div>
         <BotsPanel
           roomId={queryRoomId}
           playerToken={queryPlayerToken}
@@ -208,7 +206,6 @@ const GamePage = () => {
         {isSpectator && (
           <div className="spectator-instructions">
             <p>You are spectating</p>
-            <p>Press <strong>M</strong> to mute or unmute the sound</p>
             {queryTrainingMode && (
               <div className="training-mode-info">
                 <p><strong>Training Mode</strong> - {queryTickMultiplier}x Speed</p>

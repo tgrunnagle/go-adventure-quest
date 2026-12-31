@@ -15,7 +15,6 @@ const defaultOptions = () => {
     onSettingsChange: null,
     onInventoryChange: null,
     onInventoryOpenChange: null,
-    onMutedChange: null,
     onError: null,
     // Called with the reason when the server refuses the rejoin because it does not have the room or the player
     // any more. Without it the page gets the reason as an error
@@ -220,7 +219,6 @@ class Game {
       this.options.onInventoryOpenChange = callbacks.onInventoryOpenChange;
       this.options.onInventoryOpenChange(this.inventoryOpen);
     }
-    if (callbacks.onMutedChange) this.options.onMutedChange = callbacks.onMutedChange;
     if (callbacks.onError) this.options.onError = callbacks.onError;
     if (callbacks.onGone) this.options.onGone = callbacks.onGone;
     if (callbacks.onLoginEnded) this.options.onLoginEnded = callbacks.onLoginEnded;
@@ -776,17 +774,13 @@ class Game {
     return this.gameStateManager.sounds.muted;
   }
 
-  toggleMuted() {
-    this.gameStateManager.sounds.setMuted(!this.isMuted());
-    if (this.options.onMutedChange) {
-      this.options.onMutedChange(this.isMuted());
-    }
+  // At once, and for the next page too
+  setMuted(isMuted) {
+    this.gameStateManager.sounds.setMuted(isMuted);
   }
 
   // Input handling
   handleKeyDown(e) {
-    // Also in the lobby, where these listeners stay after the browser's Back button
-    if (isLetterPress(e, 'M')) this.toggleMuted();
     if (this.canvas?.isConnected) {
       if (isLetterPress(e, 'E')) this.pickUp();
       if (isLetterPress(e, 'Q')) this.nextWeapon();

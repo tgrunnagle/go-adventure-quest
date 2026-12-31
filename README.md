@@ -163,4 +163,4 @@ the Moor right behind it: walk onto the light to go there, and take the one in t
 | Pick up a weapon | E | Y |
 | Next weapon | Q | RB |
 | Inventory, to equip or drop a weapon | I | |
-| Mute | M | |
+| Sound on or off | In "Settings" | |

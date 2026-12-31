@@ -61,9 +61,8 @@ starts loading the sprite sheets (`sprites.load()`).
   auto-repeat. Space -> one roll per press (see Roll below). Space neither scrolls the page nor presses a focused
   button. These presses are ignored once the canvas has left the page, and when they go to a text
   field of the page, such as the room's name in the window of settings, where they are typed (a
-  space too) and not sent. Before that, M mutes or unmutes (see
-  [Sounds](effects.md#sounds-soundsjs)), without a modifier or a repeat and unless it goes to a
-  field. The same holds for the keys of items (see Items below)
+  space too) and not sent. The keys of items (see Items below) act without a modifier or a repeat, and unless they go to a
+  field
 - `pressKey/releaseKey` - Press or release a key for one device. The server holds one state per key,
   so a key is sent as pressed by the first device that holds it, and as released once none does
 - `handleBlur` - When the window loses focus, releases every key of the keyboard and the guard of the mouse, and loses the pad

@@ -75,10 +75,12 @@ far away to take the name from) and passes each change to the page through `onGa
 the room's name through `onGameInfoChange`. An update that is not full, or a full one older than the
 last applied, leaves it as it is.
 
-**Settings.** In a room with [settings](../backend/game-master.md#settings) (not a training room)
-the page shows a "Settings" button, which opens the "World settings" window, a `<dialog>`
-([components/RoomSettingsDialog.js](../../../frontend/src/components/RoomSettingsDialog.js)), with
-the one setting, "World Name". `GameModule` passes the room's `settings` to the page through
+**Settings.** In every room the page shows a "Settings" button, which opens the "World settings" window, a `<dialog>`
+([components/RoomSettingsDialog.js](../../../frontend/src/components/RoomSettingsDialog.js)). Its switch "Sound" is each
+player's own: everybody can use it, and it counts at once, so that Cancel does not take it back (see
+[Mute](effects.md#sounds-soundsjs)). In a training room, which has no
+[settings](../backend/game-master.md#settings), there is nothing else in it but **Close**. Elsewhere it also has the one
+setting of the room, "World Name". `GameModule` passes the room's `settings` to the page through
 `onSettingsChange`, as it passes the game master. The window shows the name the room has, and
 follows it until the game master types another, which starts a draft. **OK** sends the draft with
 `changeSettings()` and closes the window once the server accepts it; with nothing changed it sends
@@ -87,8 +89,8 @@ ended](login.md#renewing-the-token): then the window closes, and the page says s
 **Cancel** and Escape close it and drop the draft. The name takes at most 64 characters
 (`MAX_ROOM_NAME_LENGTH`, which the create form uses too), and with it empty or only spaces OK is
 disabled and a hint says "The world needs a name". The keys typed into the field are not the game's
-(see `handleKeyDown()` in GameModule.js). Everyone else sees the window read only, with "Only the
-game master can change the settings" and one **Close** button.
+(see `handleKeyDown()` in GameModule.js). Everyone else sees the name read only, with "Only the
+game master can change the name" and one **Close** button.
 
 Below that row the page renders [BotsPanel](#botspanel-componentsbotspaneljs), the "Bots" section,
 which shows itself only in a game with [bot players](../backend/bot-api.md#bot-players). The quest has
@@ -100,7 +102,7 @@ training room from `onSpectatorChange`, and from the URL until the first full up
 Below the game a player sees how to connect an Xbox controller, since the browser reports none
 before a button on it is pressed, and the controls of all devices
 ([components/GameControls.js](../../../frontend/src/components/GameControls.js)) in a `<details>` that starts
-collapsed. A spectator sees neither, but "You are spectating", how to mute with M, and
+collapsed. A spectator sees neither, but "You are spectating", and
 "Training Mode - Nx Speed", "Max Duration" and "Max Kills" from the training URL parameters.
 
 ### BotsPanel ([components/BotsPanel.js](../../../frontend/src/components/BotsPanel.js))
@@ -142,12 +144,12 @@ Bridge between React and game engine.
 setPlayerName, setRoomName, setRoomCode, setRoomPassword, setGameMaster, setIsSpectator,
 setSettings, setZone, onGone, onLoginEnded, wayBack, onExitGame
 
-**Buttons** below the canvas: Mute, "Inventory (I)" for a hero, and Exit Game.
+**Buttons** below the canvas: "Inventory (I)" for a hero, and Exit Game.
 
 **Initialization** (the `useEffect` that calls `initGame()`):
 - Creates canvas ref
-- Calls `window.gameInstance.initGame()` with callbacks for connection status, game info, mute
-  changes, errors, and a room or player that is gone
+- Calls `window.gameInstance.initGame()` with callbacks for connection status, game info,
+  errors, and a room or player that is gone
 - Does nothing on unmount: the browser's Back button leaves the game open, and the Exit Game button
   calls `exitGame()`
 
@@ -163,7 +165,6 @@ setSettings, setZone, onGone, onLoginEnded, wayBack, onExitGame
 - `onInventoryChange` - Sets the weapons of the player's hero, or null for a spectator,
   once for each change
 - `onInventoryOpenChange` - Shows and hides the inventory window
-- `onMutedChange` - Updates the label of the mute button
 - `onError` - Sets the error the page shows, such as a refused rejoin, the server's `ErrorMessage`
   ("Room not found") or "Connection error". Each successful rejoin clears it with null
 - `onGone` - Passes the server's reason on once it does not know the room or the player any more, which starts

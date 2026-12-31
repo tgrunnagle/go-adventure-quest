@@ -34,7 +34,6 @@ const GameWrapper = ({
   }, [onGone]);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState(null);
-  const [muted, setMuted] = useState(() => Boolean(window.gameInstance?.isMuted()));
 
   // What the player's hero has, or null without one (see GameModule.js)
   const [inventory, setInventory] = useState(null);
@@ -83,9 +82,6 @@ const GameWrapper = ({
         },
         onInventoryChange: setInventory,
         onInventoryOpenChange: setInventoryOpen,
-        onMutedChange: (isMuted) => {
-          setMuted(isMuted);
-        },
         onError: (errorMessage) => {
           setError(errorMessage);
         },
@@ -112,7 +108,6 @@ const GameWrapper = ({
     setGameMaster,
     setIsSpectator,
     setSettings,
-    setMuted,
     setError,
     onLoginEnded
   ]);
@@ -188,9 +183,6 @@ const GameWrapper = ({
       )}
 
       <div className="game-controls">
-        <button onClick={() => window.gameInstance?.toggleMuted()} className="mute-button">
-          {muted ? 'Unmute (M)' : 'Mute (M)'}
-        </button>
         {inventory && (
           <button onClick={handleToggleInventory} className="inventory-button">
             Inventory (I)

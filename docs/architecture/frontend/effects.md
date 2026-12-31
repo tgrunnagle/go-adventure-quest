@@ -79,6 +79,6 @@ makes with the Web Audio API. There are no sound files.
   lobby included, and on each button press of a controller that is read. A browser may still refuse
   a controller's. Until then, and in a browser without Web Audio, `play()` does nothing.
 
-**Mute.** M and the button below the canvas call `Game.toggleMuted()` (GameModule.js), which tells
-React through the `onMutedChange` callback. The choice is kept in `localStorage` under
+**Mute.** The switch "Sound" in the [settings](react-app.md#gamepage-pagesgamepagejs) calls `Game.setMuted()`
+(GameModule.js), which counts at once. No key does. The choice is kept in `localStorage` under
 `adventure-quest.muted`. If it cannot be stored, it holds until the page closes.
