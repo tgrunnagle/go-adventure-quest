@@ -1,11 +1,6 @@
 import {
-  expect, expectInGame, expectPlayers, expectZone, fillCreateForm, joinGame, openCreateForm, test,
+  expect, expectInGame, expectPlayers, expectZone, fillCreateForm, joinGame, openCreateForm, roomOf, test,
 } from './game.js';
-
-const roomOf = async (page) => ({
-  code: await page.locator('p', { hasText: 'World Code:' }).locator('strong').innerText(),
-  password: await page.locator('p', { hasText: 'Password:' }).locator('strong').innerText(),
-});
 
 test('AC1.9 of #64: the lobby shows no map, and a new world starts in the Vale for who creates it and who joins', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();

@@ -10,7 +10,8 @@ import {
 
 const VALE = { x: 2000, y: 1500 };
 const MOOR = { x: 2400, y: 1800 };
-const SCREEN = { x: 800, y: 600 };
+// The view: what a window of the shape 16:9 shows of a map
+const SCREEN = { x: 800, y: 450 };
 
 // The fire in the camp of the Vale
 const FIRE = { id: 'checkpoint-8-8', x: 170, y: 170 };
@@ -111,7 +112,7 @@ test('AC1.2: the view follows a hero to each edge of the Moor and stops there, a
 
   await runAlong(alice, 'Alice', [{ x: right, y: 1100 }, { x: 2174, y: 1100 }, { x: 2174, y: 990 }, { x: 2270, y: 990 }]);
   await goToVale(alice, 'Alice');
-  await expectView(alice, 'Alice', VALE, { x: 0, y: 0 });
+  await expectView(alice, 'Alice', VALE, { x: 0 });
   await alice.reload();
   await expectZone(alice, 'The Vale');
   await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();

@@ -1,4 +1,6 @@
-import { createGame, expect, expectInGame, expectShown, heldObjects, heroOf, startTwoPlayerGame, test } from './game.js';
+import {
+  closeRoomSettings, createGame, exitGame, expect, expectInGame, expectShown, heldObjects, heroOf, menuOf, openRoomSettings, startTwoPlayerGame, test,
+} from './game.js';
 import { BOW, enemyOf, noteSent, strike, walkToPlace, weaponOf } from './quest.js';
 
 // In the Vale: the gate of the camp at the start, to its south, and an archer that stands alone in reach of a bow from it.
@@ -70,8 +72,7 @@ test('AC2.1: a player that has nothing but its level leaves, plays the world aga
   };
   await expect.poll(nothing).toEqual({ checkpoint: '', items: 0 });
 
-  await alice.getByRole('button', { name: 'Exit Game' }).click();
-  await expect(alice).toHaveURL('/');
+  await exitGame(alice);
   await alice.getByRole('button', { name: 'Play Browser test', exact: true }).click();
   await expectInGame(alice, 'Alice');
   // The kills are those of this visit
@@ -130,25 +131,31 @@ test('AC3.1 of the attributes: K and the button open and close the window, one w
   await expect(heroWindow(alice)).toBeVisible();
   await expect(inventoryWindow(alice)).toHaveCount(0);
 
-  // A click on a button of the page beside the windows is an attack, which has to be over first
-  await expect.poll(async () => (await heroOf(alice, 'Alice')).sw).toBe('');
-  clicks.length = 0;
   await heroWindow(alice).getByRole('heading').click();
   await attribute(alice, 'Strength').locator('strong').click();
   await alice.waitForTimeout(200);
   expect(clicks).toEqual([]);
   expect((await heroOf(alice, 'Alice')).sw).toBe('');
   // The canvas beside it still takes them
-  await alice.locator('canvas').click({ position: { x: 60, y: 60 } });
+  await alice.locator('canvas').click({ position: { x: 60, y: 400 } });
   await expect.poll(() => clicks.length).toBeGreaterThan(0);
   await button(alice, 'Close').click();
   await expect(heroWindow(alice)).toHaveCount(0);
 
-  await alice.getByRole('button', { name: 'Settings', exact: true }).click();
+  // The menu opens in its place too, and it in place of the menu
+  await alice.keyboard.press('k');
+  await alice.keyboard.press('Escape');
+  await expect(menuOf(alice)).toBeVisible();
+  await expect(heroWindow(alice)).toHaveCount(0);
+  await alice.keyboard.press('k');
+  await expect(heroWindow(alice)).toBeVisible();
+  await expect(menuOf(alice)).toBeHidden();
+
+  await openRoomSettings(alice);
   await alice.getByLabel('World Name').fill('');
   await alice.getByLabel('World Name').pressSequentially('kraken');
   await expect(alice.getByLabel('World Name')).toHaveValue('kraken');
-  await alice.getByRole('button', { name: 'Cancel' }).click();
+  await closeRoomSettings(alice, 'Cancel');
   await expect(heroWindow(alice)).toHaveCount(0);
   expect(actions).toEqual([]);
 });
@@ -189,8 +196,7 @@ test('AC4.1 of the attributes: a player with 13 Constitution leaves, plays the w
   const want = { mh: 106, mst: 103, attrs: 'con:3' };
   await expect.poll(() => fullOf(alice, 'Alice')).toEqual(want);
 
-  await alice.getByRole('button', { name: 'Exit Game' }).click();
-  await expect(alice).toHaveURL('/');
+  await exitGame(alice);
   await alice.getByRole('button', { name: 'Play Browser test', exact: true }).click();
   await expectInGame(alice, 'Alice');
   await expect.poll(() => fullOf(alice, 'Alice')).toEqual(want);

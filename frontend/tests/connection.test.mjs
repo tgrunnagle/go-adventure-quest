@@ -405,7 +405,7 @@ test('a hero in another zone: the page drops the zone before, sends the held key
     const hero = playerUpdate().objectStates;
     socket.receive('GameState', { seq: 900, fullUpdate: true, settings: { roomName: 'Room' }, objectStates: { ...hero, 'passage-moor': { id: 'passage-moor', objectType: 'passage', x: 50, y: 370, name: 'The Moor' } } });
     assert.deepEqual(held(), ['passage-moor', PLAYER_ID]);
-    game.toggleWindow('hero');
+    game.toggleHero();
     const { inventory, heroSheet, settings } = game;
     press('D');
     socket.sent.length = 0;

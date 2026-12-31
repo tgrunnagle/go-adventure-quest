@@ -1,5 +1,6 @@
 import {
-  addToCreate, clickCreateNewWorld, expect, expectInGame, expectPlayerMoves, expectPlayers, heldObjects, heroOf, submitJoinForm, test,
+  addToCreate, clickCreateNewWorld, closeRoomSettings, exitGame, expect, expectInGame, expectPlayerMoves, expectPlayers,
+  heldObjects, heroOf, openRoomSettings, roomOf, roomSettings, submitJoinForm, test,
 } from '../game.js';
 import { BOW, noteEnemies, walkToPlace, weaponOf } from '../quest.js';
 import {
@@ -24,10 +25,7 @@ async function createWorld(page, account, mapType) {
   await page.getByLabel('World Name').fill('Browser test');
   await page.getByRole('button', { name: 'Start Game' }).click();
   await expectInGame(page, account.name);
-  return {
-    code: await page.locator('p', { hasText: 'World Code:' }).locator('strong').innerText(),
-    password: await page.locator('p', { hasText: 'Password:' }).locator('strong').innerText(),
-  };
+  return roomOf(page);
 }
 
 async function joinWorld(page, account, { code, password }) {
@@ -73,11 +71,9 @@ const refuseLogin = (route) => route.fulfill({
 });
 
 async function rename(page, name) {
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'World settings' });
-  await dialog.getByLabel('World Name').fill(name);
-  await dialog.getByRole('button', { name: 'OK' }).click();
-  await expect(dialog).toHaveCount(0);
+  await openRoomSettings(page);
+  await roomSettings(page).getByLabel('World Name').fill(name);
+  await closeRoomSettings(page, 'OK');
 }
 
 // When a token runs out, in ms
@@ -101,11 +97,6 @@ async function takeBowInHand(page, name) {
   await pickUpBow(page, name);
   await page.keyboard.press('q');
   await expect.poll(() => weaponOf(page, name)).toBe('bow');
-}
-
-async function exitGame(page) {
-  await page.getByRole('button', { name: 'Exit Game' }).click();
-  await expect(page).toHaveURL('/');
 }
 
 // The hero of a player is a new one: with the sword, and without an item
@@ -259,7 +250,7 @@ for (const awayMs of [0, 65_000]) {
       await signInButton(page).click();
       await fillKeycloakForm(page, ann);
       await expectInGame(page, ann.name);
-      await expect(page.getByText(`World Code: ${code}`)).toBeVisible();
+      expect((await roomOf(page)).code).toBe(code);
       await expectBow(page, ann.name);
       await expectPlayerMoves(page, ann.name);
     });
@@ -275,12 +266,10 @@ test('A settings change after the end of the login says so and offers "Sign in",
     await endSessions(ann);
     await page.waitForTimeout(TOKEN_LIFE_S * 1000 + 1000);
 
-    await page.getByRole('button', { name: 'Settings' }).click();
-    const dialog = page.getByRole('dialog', { name: 'World settings' });
-    await dialog.getByLabel('World Name').fill('Renamed');
-    await dialog.getByRole('button', { name: 'OK' }).click();
+    await openRoomSettings(page);
+    await roomSettings(page).getByLabel('World Name').fill('Renamed');
+    await closeRoomSettings(page, 'OK');
     await expect(page.getByRole('status')).toContainText(ENDED);
-    await expect(dialog).toHaveCount(0);
     await expectPlayerMoves(page, ann.name);
 
     await signInButton(page).click();
@@ -341,7 +330,7 @@ test('The way back into a world waits for the provider, and offers "Sign in" onc
   isHeld = false;
   await expect(page.getByRole('status')).toHaveCount(0);
   await expectInGame(page, ann.name);
-  await expect(page.getByText(`World Code: ${code}`)).toBeVisible();
+  expect((await roomOf(page)).code).toBe(code);
   await expectPlayerMoves(page, ann.name);
 
   await endSessions(ann);
@@ -352,7 +341,7 @@ test('The way back into a world waits for the provider, and offers "Sign in" onc
   await signInButton(page).click();
   await fillKeycloakForm(page, ann);
   await expectInGame(page, ann.name);
-  await expect(page.getByText(`World Code: ${code}`)).toBeVisible();
+  expect((await roomOf(page)).code).toBe(code);
 });
 
 test('Without a refresh token the login goes on until the token has run out', async ({ newPlayerPage }) => {
@@ -413,7 +402,7 @@ test('An entry from before login belongs to the account that plays it', async ({
   await signIn(page, ann);
   await page.getByRole('button', { name: 'Play Old world' }).click();
   await expectInGame(page, ann.name);
-  await page.getByRole('button', { name: 'Exit Game' }).click();
+  await exitGame(page);
   await expect(entries(page)).toHaveCount(1);
   await page.getByRole('button', { name: 'Sign out' }).click();
   await signIn(page, ben);
@@ -517,7 +506,7 @@ test('AC2.6: the lobby shows once why a sign-in failed, and Keycloak never gets 
   await signInButton(page).click();
   await expect(page).toHaveURL(address);
   await expectInGame(page, ann.name);
-  await page.getByRole('button', { name: 'Exit Game' }).click();
+  await exitGame(page);
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(signInButton(page)).toBeVisible();
 

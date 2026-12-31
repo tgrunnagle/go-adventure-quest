@@ -1,10 +1,10 @@
 import React from 'react';
-import { click } from './click';
+import { click } from '../click';
 import './HeroWindows.css';
 
 const RAISES = [1, 5];
 
-// A window beside the room with the level and the attributes of the player's hero. It is not modal, as the inventory.
+// A window over the game with the level and the attributes of the player's hero. It is not modal, as the inventory.
 // sheet is { level, free, attributes } (see heroSheet in Progression.js). onRaise gets the ID of an attribute and how many
 // points to spend on it, at most
 const HeroWindow = ({ sheet, onRaise, onLower, onReset, onClose }) => (

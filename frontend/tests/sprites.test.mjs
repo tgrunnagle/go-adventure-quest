@@ -248,6 +248,7 @@ test('the game draws its blocks through the cached layer, behind the rest', () =
     loadSheets('tiles', 'quest');
     const manager = new GameStateManager();
     manager.setCanvasSize(800, 600);
+    manager.setWorldSize(800, 600);
     const objectStates = {
         bolt: boltState('bolt'),
         ground: { objectType: 'block', ...block(0, 29, 2, 1).serverState },
@@ -294,6 +295,7 @@ test('a frame ends with the reticle, over everything else', () => {
     loadSheets('quest', 'tiles');
     const manager = new GameStateManager();
     manager.setCanvasSize(800, 600);
+    manager.setWorldSize(800, 600);
     manager.setCurrentPlayerObjectId('player-1');
     manager.handleGameStateUpdate({
         objectStates: {

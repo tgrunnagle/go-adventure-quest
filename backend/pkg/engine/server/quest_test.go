@@ -389,7 +389,7 @@ func TestQuest_ActionMessage_Invalid_IsNotAnswered(t *testing.T) {
 			break
 		}
 		// What the room sends by itself. The answer to an action would come before that to the rejoin
-		if msg.Type != "GameState" {
+		if msg.Type != "GameState" && msg.Type != "Party" {
 			t.Errorf("an invalid action was answered with %s %s", msg.Type, msg.Payload)
 		}
 	}

@@ -22,7 +22,7 @@ body {
 }
 
 .btn,
-.mute-button,
+.map-button,
 .window-button,
 .exit-button {
   padding: 0.15rem 0.75rem;
@@ -39,7 +39,7 @@ body {
 }
 
 .btn:hover,
-.mute-button:hover,
+.map-button:hover,
 .window-button:hover,
 .exit-button:hover {
   filter: brightness(1.12);

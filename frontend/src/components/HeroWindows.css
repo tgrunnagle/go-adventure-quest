@@ -1,4 +1,4 @@
-/* The windows of the hero, its inventory and its attributes: framed like a panel, over the right edge of the room */
+/* The windows of the hero, its inventory and its attributes: framed like a panel, over the right edge of the game */
 .game-window {
   position: absolute;
   inset: 0.5rem 0.5rem auto auto;
@@ -6,6 +6,8 @@
   box-sizing: border-box;
   width: 20rem;
   max-width: calc(100% - 1rem);
+  max-height: calc(100% - 1rem);
+  overflow: auto;
   margin: 0;
   padding: 0.25rem 0.5rem;
   border: calc(8 * var(--art-px)) solid transparent;
@@ -14,7 +16,6 @@
   background: none;
   color: var(--ink);
   text-align: center;
-  text-shadow: none;
 }
 
 .game-window h2 {
@@ -57,8 +58,8 @@
   font-size: 1.1rem;
 }
 
-/* That of the attributes: in each row the name, three small buttons, and below them what it gives. It has to be so low
-   that it does not cover the buttons below the room */
+/* That of the attributes: in each row the name, three small buttons, and below them what it gives. It is low, so that it
+   covers little of the game */
 .hero-window p {
   margin: 0;
 }

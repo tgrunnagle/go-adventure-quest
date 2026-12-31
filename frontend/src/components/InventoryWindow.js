@@ -1,8 +1,8 @@
 import React from 'react';
-import { click } from './click';
+import { click } from '../click';
 import './HeroWindows.css';
 
-// A window beside the room with the weapons of the player's hero. It is not modal, so that the player
+// A window over the game with the weapons of the player's hero. It is not modal, so that the player
 // can walk and attack while it is open. inventory is { weapons, canAct } (see Inventory.js): the first
 // weapon is the sword, which every hero has and which cannot be dropped
 const InventoryWindow = ({ inventory, onEquip, onDrop, onClose }) => (

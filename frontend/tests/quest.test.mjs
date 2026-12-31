@@ -11,7 +11,7 @@ import { facingOf } from '../public/game_objects/ActorGameObject.js';
 import { ATTRIBUTES, damageOf, heroSheet, LAST_LEVEL, levelShare, levelStart, POINTS_PER_LEVEL, XP_FACTOR } from '../public/Progression.js';
 import { DEFAULT_WEAPON, weaponAngle, WEAPONS } from '../public/Weapons.js';
 import { ACTOR_POSES, ART_SCALE, backdropSheet, FRAMES, sprites } from '../public/Sprites.js';
-import { FakeCanvas, installFakeBrowser } from './fake-browser.mjs';
+import { assertNear, FakeCanvas, installFakeBrowser, playInWindow } from './fake-browser.mjs';
 import { loadGameWithInput, PLAYER_ID } from './fake-game.mjs';
 
 installFakeBrowser();
@@ -139,6 +139,57 @@ test('a player sees the health and kills of its hero, and that it is dead', () =
 const barsOf = (manager, timestamp = 0) => drawnBy(manager, timestamp)
     .filter(({ name, args }) => name === 'fillRect' && args[3] === Constants.HUD_BAR_HEIGHT_PX)
     .map(({ fillStyle, args }) => [fillStyle, args[2]]);
+
+// What the game draws in a window, with where it is and how large in CSS pixels
+const drawnInWindow = async (size, states, pixelRatio = 1) => {
+    const { default: game } = await import('../public/GameModule.js');
+    const { frame } = playInWindow(game, size, states, { pixelRatio });
+    const css = (drawn) => ({ ...drawn, x: drawn.x / pixelRatio, y: drawn.y / pixelRatio, scale: drawn.scale / pixelRatio });
+    return frame().map(css);
+};
+
+test('AC2.1: the HUD keeps its size in small windows, and grows in large ones with its distance from the edges', async () => {
+    for (const [size, pixelRatio, width, margin] of [
+        [[1280, 720], 1, 210, 10], [[1024, 576], 1, 210, 10], [[1920, 1080], 1, 315, 15], [[1920, 1080], 2, 315, 15],
+    ]) {
+        const drawn = await drawnInWindow(size, [hero('ann')], pixelRatio);
+        const health = drawn.findIndex(({ name, args }) => name === 'fillText' && String(args[0]).startsWith('Health'));
+        // The box is the first and widest of what is drawn for the HUD
+        const box = drawn.slice(0, health).findLast(({ name, fillStyle }) => name === 'fillRect' && fillStyle === Constants.HUD_BG_COLOR);
+        const [, , boxWidth, boxHeight] = box.args;
+        assertNear(boxWidth * box.scale, width, `width at ${size}`);
+        assertNear(box.x, margin, `left at ${size}`);
+        assertNear(size[1] - (box.y + boxHeight * box.scale), margin, `bottom at ${size}`);
+    }
+});
+
+test('AC2.2: the name over a hero has the size of the overlay, in the middle over its health bar', async () => {
+    for (const [size, pixelRatio, height] of [[[1280, 720], 1, 16], [[1920, 1080], 1, 24], [[1920, 1080], 1.5, 24]]) {
+        const drawn = await drawnInWindow(size, [hero('ann')], pixelRatio);
+        const at = drawn.findIndex(({ name, args }) => name === 'fillText' && args[0] === 'ann');
+        const name = drawn[at];
+        assertNear(parseInt(name.font, 10) * name.scale, height, `height at ${size}`);
+        const bar = drawn.slice(0, at).findLast(({ name, fillStyle }) => name === 'fillRect' && fillStyle === Constants.HEALTH_BAR_BG_COLOR);
+        assertNear(name.x, bar.x + bar.args[2] * bar.scale / 2, `middle at ${size}`);
+        assert.ok(name.y < bar.y && bar.y - name.y < 16, `${name.y} is just over ${bar.y}`);
+        // The bar grows with the hero
+        assertNear(bar.scale, size[0] / 800, `bar at ${size}`);
+    }
+});
+
+test('the texts at an item and at a passage have the size of the overlay, at their places in the world', async () => {
+    for (const [size, scale] of [[[1280, 720], 1], [[1920, 1080], 1.5]]) {
+        const world = size[0] / 800;
+        const passage = { id: 'passage-moor', objectType: 'passage', x: 1010, y: 690, name: 'The Moor' };
+        const drawn = await drawnInWindow(size, [hero('ann'), item('bow', { x: 1020, y: 710 }), passage]);
+        for (const [text, offX, offY] of [['E: Bow', 20, 10 + Constants.ITEM_PROMPT_OFFSET_PX], ['The Moor', 10, -10 - 34]]) {
+            const { x, y, scale: shown } = drawn.find(({ name, args }) => name === 'fillText' && args[0] === text);
+            assertNear(shown, scale, text);
+            // Within the pixel that the camera is rounded to
+            assert.ok(Math.abs(x - (size[0] / 2 + offX * world)) <= 1 && Math.abs(y - (size[1] / 2 + offY * world)) <= 1, `${text} at ${x}, ${y}`);
+        }
+    }
+});
 
 test('a player sees the stamina of its hero in a bar, which flashes for a moment when there is none', () => {
     const full = Constants.HUD_BAR_WIDTH_PX;
@@ -687,7 +738,7 @@ test('raising sends as many actions as there are points and no more than asked f
 test('one window of the hero is open at a time, and its key closes it again', async (t) => {
     const { game, press, actions } = await gameWithItems(t);
     const heard = [];
-    game.options.onWindowChange = (name) => heard.push(name);
+    game.options.onOpenWindowChange = (name) => heard.push(name);
     ['k', 'i', 'k', 'K'].forEach(key => press(key));
     assert.deepEqual(heard, ['hero', 'inventory', 'hero', null]);
     assert.deepEqual(actions(), []);

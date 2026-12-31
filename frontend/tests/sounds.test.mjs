@@ -30,6 +30,7 @@ beforeEach(() => {
 const managerWith = (...states) => {
     const manager = new GameStateManager();
     manager.setCanvasSize(800, 800);
+    manager.setWorldSize(800, 800);
     const played = [];
     manager.sounds.play = (name, isOwn) => played.push([name, isOwn]);
     manager.setCurrentPlayerObjectId('p1');
@@ -193,12 +194,11 @@ test('the same sound does not start twice within 50 ms', (t) => {
     assert.equal(startsAfter('hit', 1), true);
 });
 
-test('M and the button mute, and the choice is kept', (t) => {
+test('the switch of the settings mutes, no key does, and the choice is kept', (t) => {
     const clock = fakeClock(t);
-    const muted = [];
     game.cleanupGame();
     game.gameStateManager.sounds = new SoundPlayer();
-    game.initGame(new FakeCanvas(), 'room', 'p1', 'token', 800, 800, { onMutedChange: (isMuted) => muted.push(isMuted) });
+    game.initGame(new FakeCanvas(), 'room', 'p1', 'token', 800, 800);
     const playedAfter = (act) => {
         act();
         clock.now += 1000;
@@ -208,17 +208,13 @@ test('M and the button mute, and the choice is kept', (t) => {
         return audioCtx.started.length > before;
     };
 
-    assert.equal(playedAfter(() => browser.dispatch('keydown', { key: 'm' })), false);
+    assert.equal(playedAfter(() => browser.dispatch('keydown', { key: 'm' })), true, 'on at first');
+    assert.equal(playedAfter(() => game.setMuted(true)), false);
     assert.equal(new SoundPlayer().muted, true, 'after a reload');
-    assert.equal(playedAfter(() => game.toggleMuted()), true);
+    assert.equal(playedAfter(() => browser.dispatch('keydown', { key: 'm' })), false, 'M does not turn it on');
+    assert.equal(playedAfter(() => game.setMuted(false)), true);
     assert.equal(new SoundPlayer().muted, false, 'after a reload');
-    assert.deepEqual(muted, [true, false]);
-
-    // Not a shortcut, a held key, or typing in the lobby
-    for (const event of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }, { repeat: true }, { target: { closest: () => ({}) } }]) {
-        browser.dispatch('keydown', { key: 'm', ...event });
-    }
-    assert.equal(game.isMuted(), false);
+    assert.equal(playedAfter(() => browser.dispatch('keydown', { key: 'm' })), true, 'nor off');
 });
 
 test('a mute that cannot be stored holds until the page closes', () => {

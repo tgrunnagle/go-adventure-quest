@@ -43,7 +43,8 @@ An `actor_defended` event shows how a [guard](../backend/defence.md#the-guard) m
 
 ## Kill feed ([KillFeed.js](../../../frontend/public/KillFeed.js))
 
-The last kills, at the top right, below the training box if there is one. A line shows the killer's
+The last kills, at the top right, below the training box if there is one, both at the [overlay
+scale](engine.md#camera-camerajs). A line shows the killer's
 name, the sign → and the victim's name, each in the player's colour and cut to `OVERLAY_NAME_LENGTH`
 (16) characters. It stays for `KILL_FEED_TIME_MS` (4 s), the newest is first, and there are at most
 `KILL_FEED_MAX_LINES` (4).
@@ -81,6 +82,7 @@ makes with the Web Audio API. There are no sound files.
   lobby included, and on each button press of a controller that is read. A browser may still refuse
   a controller's. Until then, and in a browser without Web Audio, `play()` does nothing.
 
-**Mute.** M and the button below the canvas call `Game.toggleMuted()` (GameModule.js), which tells
-React through the `onMutedChange` callback. The choice is kept in `localStorage` under
+**Mute.** The switch "Sound" in the [settings](react-app.md#gamepage-pagesgamepagejs), which the
+[menu](react-app.md#overlay-and-menu) opens, calls `Game.setMuted()`
+(GameModule.js), which counts at once. No key does. The choice is kept in `localStorage` under
 `adventure-quest.muted`. If it cannot be stored, it holds until the page closes.

@@ -18,8 +18,9 @@ const HERO_RADIUS = 14;
 const startGame = (currentPlayerId) => {
     game.cleanupGame();
     game.gameStateManager.heldCanvas = null; // with what earlier tests drew on it
-    const canvas = new FakeCanvas();
-    game.initGame(canvas, 'room', currentPlayerId, 'token', 800, 800);
+    // Of a size at which a game pixel is a pixel of the canvas
+    const canvas = new FakeCanvas(800, 450);
+    game.initGame(canvas, 'room', currentPlayerId, 'token', 800, 450);
     game.gameStateManager.setCurrentPlayerObjectId(currentPlayerId);
     update({
         fullUpdate: true,
@@ -120,7 +121,7 @@ test('a shake moves the world and not the aim', (t) => {
 
         // The first thing drawn covers the canvas, whatever moves after it
         const [first] = drawn;
-        assert.deepEqual([first.x, first.y, ...first.args.slice(-2)], [0, 0, 800, 800]);
+        assert.deepEqual([first.x, first.y, ...first.args.slice(-2)], [0, 0, 800, 450]);
 
         const stillReticle = reticle(still.frames[i].drawn);
         assert.deepEqual([reticle(drawn).x, reticle(drawn).y], [stillReticle.x, stillReticle.y]);
@@ -141,7 +142,7 @@ test('the edges a shake uncovers have the colour of the theme', (t) => {
     assert.ok(x !== 0 || y !== 0, 'the world shakes');
     const [first] = drawn;
     assert.equal(first.name, 'fillRect');
-    assert.deepEqual(first.args, [0, 0, 800, 800]);
+    assert.deepEqual(first.args, [0, 0, 800, 450]);
     assert.equal(first.fillStyle, ROOM_THEMES.vale.backdropColor);
 });
 
@@ -217,12 +218,12 @@ test('a hit-pause holds the picture at the resolution of the canvas', (t) => {
 
     const drawn = frame(canvas, clock, killedAt + 5);
     const held = heldPicture(drawn);
-    assert.deepEqual([held.width, held.height], [1600, 1600]);
+    assert.deepEqual([held.width, held.height], [1600, 900]);
     const { x: shakeX, y: shakeY } = blockLayer(held.ctx.drawn);
     const [body] = bodies(held.ctx.drawn);
     assert.ok(Math.abs(body.x - shakeX - 2 * 100) < EPSILON && Math.abs(body.y - shakeY - 2 * 100) < EPSILON);
     const copy = drawn.find(({ args }) => args[0] === held);
-    assert.deepEqual(copy.args.slice(1), [0, 0, 800, 800]);
+    assert.deepEqual(copy.args.slice(1), [0, 0, 800, 450]);
 });
 
 test('a kill while the canvas is off the page does not stop the game', (t) => {
@@ -234,7 +235,7 @@ test('a kill while the canvas is off the page does not stop the game', (t) => {
     frame(canvas, clock, killedAt + 10);
 
     // Back on the page during the same hit-pause
-    Object.assign(canvas, { clientWidth: 800, clientHeight: 800 });
+    Object.assign(canvas, { clientWidth: 800, clientHeight: 450 });
     assert.ok(heldPicture(frame(canvas, clock, killedAt + 30)));
 });
 

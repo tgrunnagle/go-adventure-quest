@@ -59,7 +59,14 @@ export class Constants {
     static TRAINING_TEXT_PADDING = 10;
     static TRAINING_TEXT_LINE_HEIGHT = 22;
 
-    // Space between the overlays at the top and the edges of the canvas
+    // The view: at most this much of the world shows at once (see View.js)
+    static VIEW_MAX_X_PX = 800;
+    static VIEW_MAX_Y_PX = 450;
+
+    // The window in which a pixel of the overlay is a CSS pixel. It grows in a larger one
+    static OVERLAY_WINDOW_X_PX = 1280;
+    static OVERLAY_WINDOW_Y_PX = 720;
+    // Space between the overlay and the edges of the canvas
     static OVERLAY_MARGIN_PX = 10;
     static OVERLAY_NAME_LENGTH = 16; // characters of a player's name shown in the kill feed
 
@@ -132,6 +139,18 @@ export class Constants {
     // How long after a press for the next weapon another press goes on from it, rather than from the weapon
     // that the server says. Longer than any attack, roll or stagger of a hero, for whose end the server waits
     static WEAPON_WANTED_MS = 1000;
+
+    // The zone map (see ZoneMap.js), in pixels of the page. The game shows through its colours
+    static ZONE_MAP_PART = 0.75; // of the width and the height of the game's canvas, at most
+    static ZONE_MAP_GROUND_COLOR = 'rgba(18, 15, 32, 0.5)';
+    static ZONE_MAP_WALL_COLOR = 'rgba(200, 190, 215, 0.75)';
+    static ZONE_MAP_MARK_RADIUS_PX = 5;
+    static ZONE_MAP_OWN_COLOR = '#ffd23e';
+    static ZONE_MAP_OUTLINE_COLOR = '#120f20';
+    static ZONE_MAP_OUTLINE_PX = 1.5; // around a mark and a name
+    static ZONE_MAP_DEAD_ALPHA = 0.4;
+    static ZONE_MAP_FONT = '18px VT323, Arial';
+    static ZONE_MAP_NAME_OFFSET_PX = 16; // from the place to the middle of the name
 
     // Plain reticle, drawn until its sprite is loaded
     static RETICLE_RADIUS_PX = 9;

@@ -38,6 +38,8 @@ type world struct {
 	members map[string]*member
 	// arrivals counts the joins and the connections to players
 	arrivals int64
+	// partySeq is the number of the last Party message of the world (see party.go)
+	partySeq int64
 	// revision is the number of the last document of the world
 	revision int64
 	// state is what the rules last saved of every zone and of every player that has something. It is empty in a

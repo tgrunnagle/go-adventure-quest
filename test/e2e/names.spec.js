@@ -1,5 +1,5 @@
 import {
-  createGame, expect, expectInGame, expectPlayerMoves, expectPlayers, fillJoinForm, heroOf, joinGame, startTwoPlayerGame,
+  createGame, exitGame, expect, expectInGame, expectPlayerMoves, expectPlayers, fillJoinForm, heroOf, joinGame, startTwoPlayerGame,
   submitJoinForm, test,
 } from './game.js';
 import { itemById, takeWeapons, walkTo, walkToPlace, weaponOf } from './quest.js';
@@ -22,7 +22,7 @@ test('AC1.1: a player that left joins again with its name in another case, and h
   const { id, h, x, y } = await heroOf(alice, 'Alice');
   for (const item of items) await expect.poll(async () => (await itemById(bob, item))?.own).toBe(id);
 
-  await alice.getByRole('button', { name: 'Exit Game' }).click();
+  await exitGame(alice);
   await expectPlayers(bob, ['Bob']);
   for (const item of items) await expect.poll(() => itemById(bob, item)).toBeUndefined();
   // He plays on, and finds nothing where she left

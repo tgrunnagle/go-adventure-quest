@@ -100,7 +100,7 @@ module's `initGame()`.
 - [Game objects](frontend/objects.md)
 - [Rendering: sprites, blocks and render order](frontend/rendering.md)
 - [Effects, kill feed and sounds](frontend/effects.md)
-- [React application](frontend/react-app.md): routing, landing page, game page, panels, the list of worlds, the way
+- [React application](frontend/react-app.md): routing, landing page, game page, overlay and menu, the list of worlds, the way
   back into a world
 - [Login in the page](frontend/login.md): signing in and out, renewing the token
 - [API client and WebSocket communication](frontend/protocol.md)
@@ -131,6 +131,7 @@ module's `initGame()`.
 | Change which model plays a kind of enemy in live games | [bot/enemy-service.md](bot/enemy-service.md) | `bot2/src/bot/service/enemy_assignment.py` |
 | Change the levels or attributes of heroes, or what a kill gives | [backend/progression.md](backend/progression.md), [frontend/react-app.md](frontend/react-app.md#hero-window) | `backend/pkg/quest/progression.json`, `progression.go`, `attributes.go`, `actor.go` (`Actor.numbers()`), `kinds.json`; `frontend/public/Progression.js`, `frontend/src/components/HeroWindow.js` |
 | Change the weapons of heroes, or what they do with items | [backend/items.md](backend/items.md), [frontend/react-app.md](frontend/react-app.md#inventory-window) | `backend/pkg/quest/items.json`, `weapons.go`, `item.go`, and its copy `bot2/src/bot/game/quest/items.json`; `frontend/public/Weapons.js` |
+| Change the zone map | [frontend/react-app.md](frontend/react-app.md#zone-map) | `frontend/public/ZoneMap.js`, `backend/pkg/engine/server/party.go` |
 | Change blocks | [backend/blocks.md](backend/blocks.md) | `backend/pkg/engine/game_objects/block_game_object.go` |
 | Add or change a map, or a passage between two | [backend/maps.md](backend/maps.md) | `backend/pkg/quest/maps/`, `backend/pkg/engine/game_maps/`, `bot2/src/bot/models/scenarios.py` |
 | Change locking or multi-pod routing | [backend/concurrency.md](backend/concurrency.md) | `backend/pkg/engine/server/server.go`, `peers.go`, `room_directory.go` |
@@ -149,7 +150,8 @@ module's `initGame()`.
 | Change how the client applies updates | [frontend/engine.md](frontend/engine.md) | `frontend/public/GameStateManager.js` |
 | Change the client's input, gamepad or aiming | [frontend/engine.md](frontend/engine.md) | `frontend/public/GameModule.js`, `Gamepad.js`, `Aim.js` |
 | Change how the own hero is shown before the server answers | [frontend/prediction.md](frontend/prediction.md) | `frontend/public/Prediction.js`, `Movement.js`, `backend/pkg/quest/moves.go` |
-| Change the client's camera | [frontend/engine.md](frontend/engine.md#camera-camerajs) | `frontend/public/Camera.js` |
+| Change the client's camera, view or overlay scale | [frontend/engine.md](frontend/engine.md#camera-camerajs) | `frontend/public/Camera.js`, `View.js` |
+| Change the menu or what else lies over the game | [frontend/react-app.md](frontend/react-app.md#overlay-and-menu) | `frontend/src/components/GameWrapper.js`, `GameMenu.js` |
 | Change the client's HTTP calls | [frontend/protocol.md](frontend/protocol.md) | `frontend/src/Api.js` |
 | Change drawing, sprites, room themes or render order | [frontend/rendering.md](frontend/rendering.md) | `frontend/public/Sprites.js`, `BlockLayer.js`, `RoomThemes.js` |
 | Change effects, the kill feed or sounds | [frontend/effects.md](frontend/effects.md) | `frontend/public/KillEffects.js`, `DefenceEffects.js`, `KillFeed.js`, `Sounds.js` |
@@ -169,6 +171,8 @@ Each term links to the section that defines it.
   and the password opens it again ([worlds](backend/worlds.md)).
 - **Zone**: one map of a world, with a room of its own while the world is awake ([zones and
   passages](backend/zones.md)).
+- **Zone map**: the window that shows the outline of the zone and where its players are
+  ([zone map](frontend/react-app.md#zone-map)). It is not a map, which is a level.
 - **Passage**: a place of a map that leads to a passage of another zone ([passages](backend/zones.md#passages)).
 - **Awake** and **asleep**: a world is awake while it has rooms, and otherwise asleep, only in the database
   ([worlds](backend/worlds.md)).
@@ -236,8 +240,13 @@ Each term links to the section that defines it.
   ([the party](bot/quest-training.md#the-party)).
 - **Checkpoint**: a fire where a hero that touched it comes back to life
   ([actors](backend/quest.md#actors)).
-- **Camera**: which part of a map larger than the screen the client shows
-  ([camera](frontend/engine.md#camera-camerajs)).
+- **View**: the part of a map that the client shows, in the shape of the window and at most 800×450 px. The **camera** says
+  where on the map it is ([camera](frontend/engine.md#camera-camerajs)).
+- **Overlay**: what lies over the game in the window: the HUD, the names and the kill feed on the canvas, at the overlay scale
+  ([camera](frontend/engine.md#camera-camerajs)), and the page's texts, buttons and windows
+  ([overlay and menu](frontend/react-app.md#overlay-and-menu)).
+- **Menu**: the window over the game with the world's code, the settings with the sound, the bots, the controls and Exit Game,
+  which Escape opens ([overlay and menu](frontend/react-app.md#overlay-and-menu)).
 - **Settings**: the choices of a room that its game master can change
   ([settings](backend/game-master.md#settings)).
 - **Game master**: the player of a room who may manage its bots and change its settings

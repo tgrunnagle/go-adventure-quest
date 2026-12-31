@@ -1,7 +1,9 @@
 import React, { useRef, useEffect, useState } from 'react';
-import { click } from './click';
+import { click } from '../click';
+import GameMenu from './GameMenu';
 import HeroWindow from './HeroWindow';
 import InventoryWindow from './InventoryWindow';
+import ZoneMapWindow from './ZoneMapWindow';
 import { canSignIn, INSECURE_TEXT, signIn, useLogin } from '../login';
 
 const GameWrapper = ({
@@ -27,6 +29,11 @@ const GameWrapper = ({
   // What to show of the way back into the world, or null (see useWayBack.js)
   wayBack,
   onExitGame,
+  // What the top left corner always shows over the game, and what the menu has beside its buttons
+  title,
+  menu,
+  // What else lies over the game
+  children,
 }) => {
   const canvasRef = useRef(null);
   // The newest onGone, for the game, which is not told of a new one
@@ -36,13 +43,20 @@ const GameWrapper = ({
   }, [onGone]);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState(null);
-  const [muted, setMuted] = useState(() => Boolean(window.gameInstance?.isMuted()));
 
   // What the player's hero has, and its level and attributes, or null without one (see GameModule.js)
   const [inventory, setInventory] = useState(null);
   const [heroSheet, setHeroSheet] = useState(null);
-  // Which window of the hero is open: 'inventory', 'hero' or null
+  // The window that is open: 'menu', 'inventory', 'hero' or null
   const [openWindow, setOpenWindow] = useState(null);
+
+  // The next page begins without a window, also after the browser's Back button, which leaves the game open
+  useEffect(() => () => window.gameInstance?.setOpenWindow(null), []);
+
+  // Who has no mark on the zone map, or null in a room without one (see GameModule.js)
+  const [unmarked, setUnmarked] = useState(null);
+  const [zoneMapOpen, setZoneMapOpen] = useState(false);
+  const [zoneName, setZoneName] = useState(null);
 
   // Initialize the game
   useEffect(() => {
@@ -74,6 +88,7 @@ const GameWrapper = ({
           setRoomCode && setRoomCode(info.roomCode);
           setRoomPassword && setRoomPassword(info.roomPassword);
           setPlayerName && setPlayerName(info.playerName);
+          setZoneName(info.zoneName);
           setZone && setZone({ playerId: info.playerId, roomId: info.roomId, name: info.zoneName });
         },
         onGameMasterChange: (gameMaster) => {
@@ -87,10 +102,9 @@ const GameWrapper = ({
         },
         onInventoryChange: setInventory,
         onHeroSheetChange: setHeroSheet,
-        onWindowChange: setOpenWindow,
-        onMutedChange: (isMuted) => {
-          setMuted(isMuted);
-        },
+        onOpenWindowChange: setOpenWindow,
+        onUnmarkedChange: setUnmarked,
+        onZoneMapOpenChange: setZoneMapOpen,
         onError: (errorMessage) => {
           setError(errorMessage);
         },
@@ -117,7 +131,6 @@ const GameWrapper = ({
     setGameMaster,
     setIsSpectator,
     setSettings,
-    setMuted,
     setError,
     onLoginEnded
   ]);
@@ -140,51 +153,56 @@ const GameWrapper = ({
     }
   };
 
-  const toggleWindow = (name) => window.gameInstance?.toggleWindow(name);
+  const toggleMenu = () => window.gameInstance?.toggleMenu();
+  const toggleInventory = () => window.gameInstance?.toggleInventory();
+  const toggleHero = () => window.gameInstance?.toggleHero();
+  const toggleZoneMap = () => window.gameInstance?.toggleZoneMap();
 
   const { reason } = useLogin();
   // Why a click on "Sign in" did nothing, or could not. The text of the way back may be the reason already
   const signInError = canSignIn() ? reason : INSECURE_TEXT;
 
   return (
-    <div className="game-wrapper">
-      {wayBack && (
-        <div className={wayBack.isOver ? 'error-message way-back' : 'connection-status way-back'} role="status">
-          {wayBack.text}
-          {wayBack.needsLogin && signInError && signInError !== wayBack.text && ` (${signInError})`}
-          {wayBack.needsLogin && (
-            <button type="button" className="btn" disabled={!canSignIn()} onClick={() => signIn(window.location.pathname + window.location.search)}>Sign in</button>
-          )}
-          {wayBack.isOver && (
-            <button type="button" className="btn" onClick={handleExitGame}>Back to the lobby</button>
-          )}
-        </div>
+    <>
+      <canvas ref={canvasRef} className="game-canvas" />
+
+      {/* First, as the corner, the menu and the windows of the hero lie over it */}
+      {unmarked && zoneMapOpen && (
+        <ZoneMapWindow zoneName={zoneName} unmarked={unmarked} onClose={toggleZoneMap} />
       )}
 
-      {error && !wayBack && (
-        <div className="error-message">
-          Error: {error}
-        </div>
-      )}
+      <div className="game-corner">
+        <div className="game-title">{title}</div>
+        <button type="button" className="btn" onClick={click(toggleMenu)}>Menu (Esc)</button>
+        {unmarked && (
+          <button type="button" className="map-button" onClick={click(toggleZoneMap)}>Map (M)</button>
+        )}
+        {inventory && (
+          <button type="button" className="window-button" onClick={click(toggleInventory)}>Inventory (I)</button>
+        )}
+        {heroSheet && (
+          <button type="button" className="window-button" onClick={click(toggleHero)}>
+            Hero (K){heroSheet.free > 0 && `: ${heroSheet.free}`}
+          </button>
+        )}
+      </div>
 
-      {!connected && !wayBack && (
-        <div className="connection-status">
-          Connecting to server...
-        </div>
-      )}
+      {children}
 
-      <canvas
-        ref={canvasRef}
-        className="game-canvas"
-        style={{ '--canvas-aspect': canvasSizeX / canvasSizeY }}
-      />
+      <GameMenu
+        isOpen={openWindow === 'menu'}
+        onExit={handleExitGame}
+        onClose={toggleMenu}
+      >
+        {menu}
+      </GameMenu>
 
       {inventory && openWindow === 'inventory' && (
         <InventoryWindow
           inventory={inventory}
           onEquip={(id) => window.gameInstance?.equip(id)}
           onDrop={(id) => window.gameInstance?.dropItem(id)}
-          onClose={() => toggleWindow('inventory')}
+          onClose={toggleInventory}
         />
       )}
 
@@ -194,29 +212,37 @@ const GameWrapper = ({
           onRaise={(id, points) => window.gameInstance?.raiseAttribute(id, points)}
           onLower={(id) => window.gameInstance?.lowerAttribute(id)}
           onReset={() => window.gameInstance?.resetAttributes()}
-          onClose={() => toggleWindow('hero')}
+          onClose={toggleHero}
         />
       )}
 
-      <div className="game-controls">
-        <button onClick={() => window.gameInstance?.toggleMuted()} className="mute-button">
-          {muted ? 'Unmute (M)' : 'Mute (M)'}
-        </button>
-        {inventory && (
-          <button onClick={click(() => toggleWindow('inventory'))} className="window-button">
-            Inventory (I)
-          </button>
+      <div className="game-messages">
+        {wayBack && (
+          <div className={wayBack.isOver ? 'error-message way-back' : 'connection-status way-back'} role="status">
+            {wayBack.text}
+            {wayBack.needsLogin && signInError && signInError !== wayBack.text && ` (${signInError})`}
+            {wayBack.needsLogin && (
+              <button type="button" className="btn" disabled={!canSignIn()} onClick={() => signIn(window.location.pathname + window.location.search)}>Sign in</button>
+            )}
+            {wayBack.isOver && (
+              <button type="button" className="btn" onClick={handleExitGame}>Back to the lobby</button>
+            )}
+          </div>
         )}
-        {heroSheet && (
-          <button onClick={click(() => toggleWindow('hero'))} className="window-button">
-            Hero (K){heroSheet.free > 0 && `: ${heroSheet.free}`}
-          </button>
+
+        {error && !wayBack && (
+          <div className="error-message">
+            Error: {error}
+          </div>
         )}
-        <button onClick={handleExitGame} className="exit-button">
-          Exit Game
-        </button>
+
+        {!connected && !wayBack && (
+          <div className="connection-status">
+            Connecting to server...
+          </div>
+        )}
       </div>
-    </div>
+    </>
   );
 };
 

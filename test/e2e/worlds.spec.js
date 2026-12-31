@@ -1,7 +1,7 @@
 import {
-  clickCreateNewWorld, closeRoomSettings, createGame, expect, expectInGame, expectPlayerMoves, expectPlayers, fillJoinForm,
-  heldObjects, heroOf, joinGame, openCreateForm, openRoomSettings, roomSettings, startGame, startTwoPlayerGame,
-  submitJoinForm, test,
+  clickCreateNewWorld, closeRoomSettings, createGame, exitGame, expect, expectInGame, expectPlayerMoves, expectPlayers, fillJoinForm,
+  heldObjects, heroOf, inMenu, joinGame, openCreateForm, openRoomSettings, roomSettings, startGame, startTwoPlayerGame,
+  menuOf, submitJoinForm, test,
 } from './game.js';
 import { BOW, walkToPlace } from './quest.js';
 
@@ -15,11 +15,6 @@ const entry = (page, text) => entries(page).filter({ hasText: text });
 const playButton = (page, world = 'Browser test') => worldsList(page).getByRole('button', { name: `Play ${world}`, exact: true });
 const removeButton = (page, world) => worldsList(page).getByRole('button', { name: `Remove ${world}`, exact: true });
 const lobbyButton = (page) => page.getByRole('button', { name: 'Back to the lobby' });
-
-async function exitGame(page) {
-  await page.getByRole('button', { name: 'Exit Game' }).click();
-  await expect(page).toHaveURL('/');
-}
 
 async function playFromList(page, name, world) {
   await playButton(page, world).click();
@@ -352,7 +347,7 @@ test('AC1.3 of #68: a reloaded page comes back as a player with its items, also 
     await expectPlayers(page, ['Alice', 'Bob']);
     await expectBow(page, 'Alice');
   }
-  await expect(alice.locator('details.instructions')).toBeVisible();
+  await inMenu(alice, menu => expect(menu.locator('details.instructions')).toBeVisible());
   await expectPlayerMoves(alice, 'Alice', bob);
 });
 
@@ -363,6 +358,8 @@ test('a page whose world is not in the list shows the reason and leads to the lo
   const bob = await joinGame(newPlayerPage, 'Bob', room);
   await alice.evaluate((key) => window.localStorage.removeItem(key), STORAGE_KEY);
   await connection.losePlayer(bob, ['Bob']);
+  // AC3.4 of #87: also with the menu closed
+  await expect(menuOf(alice)).toBeHidden();
   await expect(alice.getByRole('status')).toContainText('Player not found in room');
   await lobbyButton(alice).click();
   await expect(alice).toHaveURL('/');
@@ -429,6 +426,9 @@ test('a player who exits while the join of the way back is under way leaves agai
   await connection.losePlayer(bob, ['Bob']);
   await expect(alice.getByRole('status')).toContainText('Going back into the world');
   await expect.poll(joins).toBe(1);
+  // The page has no game meanwhile, but its menu, also by the key
+  await alice.keyboard.press('Escape');
+  await expect(menuOf(alice)).toBeVisible();
   await exitGame(alice);
   const answer = alice.waitForResponse(response => response.url().endsWith('/api/joinGame') && response.request().method() === 'POST');
   letJoin();

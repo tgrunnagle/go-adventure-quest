@@ -27,7 +27,7 @@ starts loading the sprite sheets (`sprites.load()`).
 - `keysPressed` - Map of the held keys, by the names sent to the server (`W`, `A`, `S`, `D`,
   `SPACE`), to the devices that hold each one (keyboard, pad), in the order they were pressed
 - `guardDevices` - The devices that hold the guard (mouse, pad); `isGuardToRepeat` says whether to press it again after a
-  rejoin, and `isMenuBlocked` whether the browser's menu stays closed (see Guard below)
+  rejoin, and `isContextMenuBlocked` whether the browser's menu stays closed (see Guard below)
 - `padState` - What the controller did in the last frame, null while it is not read
 - `simTime` - The sim time of the newest update and when it came, for the [seen time](protocol.md#message-types) of inputs
 - `socket`, `wsConnected` - The connection of the open game (null without one), and whether it is
@@ -40,8 +40,11 @@ starts loading the sprite sheets (`sprites.load()`).
   Null before the first one
 - `settings` - The room's settings from the newest full update, null without any (a training room)
 - `inventory`, `heroSheet` - What the player's hero has to fight with, and its level and attributes, null without a hero
-- `openWindow` - Which window of the hero is open: `'inventory'` ([window](react-app.md#inventory-window)), `'hero'`
-  ([window](react-app.md#hero-window)) or null
+- `openWindow` - The window that is open over the game: `menu` ([menu](react-app.md#overlay-and-menu)), `inventory`
+  ([inventory window](react-app.md#inventory-window)), `hero` ([hero window](react-app.md#hero-window)) or null, so one at most. `setOpenWindow()` tells React of a change
+- `party`, `unmarked`, `zoneMapOpen`, `zoneMapCanvas` - The newest `Party` message (null in a training room), who of it has no
+  mark on the [zone map](react-app.md#zone-map), whether its window is open, also beside `openWindow`, and its canvas while the page shows it
+- `sentSize` - The size that the page got in its address: how much of a map the server sends (see [Camera](#camera-camerajs))
 
 **Key methods:**
 
@@ -62,9 +65,11 @@ starts loading the sprite sheets (`sprites.load()`).
   auto-repeat. Space -> one roll per press (see Roll below). Space neither scrolls the page nor presses a focused
   button. These presses are ignored once the canvas has left the page, and when they go to a text
   field of the page, such as the room's name in the window of settings, where they are typed (a
-  space too) and not sent. Before that, M mutes or unmutes (see
-  [Sounds](effects.md#sounds-soundsjs)), without a modifier or a repeat and unless it goes to a
-  field. The same holds for the keys of items (see Items below)
+  space too) and not sent. The keys of items (see Items below) act without a modifier or a repeat, and unless they go to a
+  field
+- `handleEscape` - Escape opens and closes the menu (`toggleMenu()`), also on a page whose game has ended, as in the
+  [way back](react-app.md#the-way-back). It leaves the key to the browser
+  while a modal window is open, which it closes, and for the list of a select, which gives up the focus
 - `pressKey/releaseKey` - Press or release a key for one device. The server holds one state per key,
   so a key is sent as pressed by the first device that holds it, and as released once none does
 - `handleBlur` - When the window loses focus, releases every key of the keyboard and the guard of the mouse, and loses the pad
@@ -78,10 +83,9 @@ starts loading the sprite sheets (`sprites.load()`).
 - `handleCanvasMouseMove` - Stores the mouse position in the window (`mousePosition`) and makes the
   mouse the aim device (`aimWithMouse()`)
 - `handleCanvasMouseDown` - A left press sends a `Click` WebSocket message with its position, through
-  `attack()`, which the pad calls too. A right press raises the guard (see Guard below). The other buttons
-  do nothing, and the release of the left one sends nothing. Any left press on
-  the page sends one, also on its buttons and panels, except a click in a window over the page (a `dialog`,
-  such as the window of settings, whose OK may lie over the room), so pressing OK attacks nobody
+  `attack()`, which the pad calls too. A right press raises the guard (see Guard below). Both only on the canvas
+  itself, so a click on a button or in a window of the overlay attacks nobody. The texts of the overlay let the mouse through
+  to the canvas. The other buttons do nothing, and the release of the left one sends nothing
 - `updatePad`, `sendPadChanges`, `losePad` - Controller input (see Controller below)
 - `sendDirection` - Current player's aim -> `ClientState` WebSocket message, called each frame and
   before each attack with X or LB (see Aim below)
@@ -95,7 +99,7 @@ from the newest aim. The server rolls in the direction from the press, also if t
 **Guard.** The right mouse button and LT hold the [guard](../backend/defence.md#the-guard), while either is held
 (`pressGuard()`, `releaseGuard()`).
 
-- **Raising.** Only a press on the canvas itself does it, for a living hero. The newest aim goes out right before the
+- **Raising.** Only a press on the canvas does it, for a living hero. The newest aim goes out right before the
   message `Action` with `{type: "guard", isDown: true}`. Each press is sent, also while the other device holds the
   guard: after a guard break the server waits for a new one, and else ignores it.
 - **Lowering.** The release of the last device sends `isDown: false`, wherever it happens, also over a window
@@ -109,6 +113,9 @@ from the newest aim. The server rolls in the direction from the press, also if t
 **Without stamina.** After each press of an attack, a roll or the guard, `warnWithoutStamina()` lets the
 [stamina bar](objects.md#individual-game-objects) flash if the living hero has none.
 
+**Zone map.** `toggleZoneMap()`, on M under the same conditions as the keys of items, opens and closes the
+[zone map](react-app.md#zone-map), also for a spectator and a dead hero. `animate()` draws it with `drawZoneMap()`.
+
 **Items.** A living hero acts with its items through these, which send the message [`Action`](../backend/items.md#actions):
 
 | Method | By | Sends |
@@ -117,7 +124,7 @@ from the newest aim. The server rolls in the direction from the press, also if t
 | `nextWeapon()` | Q, RB | `{type: "equip", target}` for the weapon after the current one |
 | `equip(id)`, `dropItem(id)` | The buttons of the window | `{type: "equip"/"drop", target: id}` |
 
-`toggleWindow()`, with `'inventory'` on I and with `'hero'` on K, opens a window in place of the other one or closes it, and sends nothing. The keys do nothing for a
+`toggleInventory()`, on I, and `toggleHero()`, on K, open and close their window, in place of the one that is open, and send nothing. The keys do nothing for a
 spectator, in a text field, or with a modifier. `weaponsOf()` in
 [Inventory.js](../../../frontend/public/Inventory.js) has the order of the weapons: the sword, then the held
 items by their weapon and their ID, and after the last one the sword again. The server equips only after an
@@ -175,6 +182,7 @@ Manages game object instances, processes server updates, and renders to canvas.
   backdrop](rendering.md#blocks-and-backdrop-blocklayerjs))
 - `camera`, `worldSizeX`, `worldSizeY` - The part of the world that the canvas shows, and the size of
   the world (see [Camera](#camera-camerajs))
+- `gamePxPerOverlayPx` - The [overlay scale](#camera-camerajs) in game pixels, in which everything is drawn
 - `impact` - Impact instance, the shake and hit-pause of the last kill (see [Kill
   effects](effects.md#kill-effects-killeffectsjs))
 - `killFeed` - KillFeed instance (see [Kill feed](effects.md#kill-feed-killfeedjs))
@@ -202,6 +210,7 @@ Manages game object instances, processes server updates, and renders to canvas.
 | `updateAim()` | Points the current player at the pointer or along the controller's angle, each frame |
 | `pointAlongAim()` | The point at a distance from the player along its aim |
 | `getAimState()` | Current player's aim, the server's aim for it, and whether it is alive |
+| `drawOverlay()` | Draws the HUD, the training info and the kill feed at the overlay scale |
 | `drawTrainingInfo()` | Renders training mode overlay (top-right) and returns where it ends, so that the kill feed starts below it |
 | `isReticleShown()` | Whether there is a pointer position and a current player to aim |
 | `drawReticle()` | Draws the reticle at the pointer, or a plain ring until `quest.png` loads (`drawPlainReticle()`) |
@@ -232,16 +241,25 @@ of updates](protocol.md#order-of-updates)).
 
 ## Camera ([Camera.js](../../../frontend/public/Camera.js))
 
-A map can be larger than the canvas: `setWorldSize()` takes `mapSizeX` and `mapSizeY` of the rejoin.
-`setCanvasSize()` with the size that the canvas has keeps the size of the map.
-`Camera.lookAt()` puts a point in the middle of the canvas, but shows nothing past the edges of the
-world, so in a world as large as the canvas it never moves. `updateCamera()` points it at the player's
-object where it is drawn in the frame, which is [predicted](prediction.md), and for a spectator at the first living object with
-`isFollowed`, a hero. The server works out the same screen for what it sends (see [What a player
-sees](../backend/quest.md#what-a-player-sees)).
+**The view** is the part of the world that the canvas shows, `canvasSizeX` by `canvasSizeY` game pixels. The canvas fills
+the window, and `viewOf()` ([View.js](../../../frontend/public/View.js)) gives the largest view in its shape within
+800×450 (`VIEW_MAX_*_PX`) and within `sentSize`: 800×450 in a window of 16:9, 600×450 in one of 4:3. So nothing is
+stretched, a larger window shows larger characters and not more of the map, and the server has sent all
+that is in it (see [What a player sees](../backend/quest.md#what-a-player-sees)). `updateCanvasScale()` fits the view and the
+resolution to the canvas first in each frame, so a resize needs nothing else, and leaves the size of the world alone.
+
+**The place of the view.** `setWorldSize()` takes `mapSizeX` and `mapSizeY` of the rejoin. `Camera.lookAt()` puts a point in
+the middle of the view, to a whole device pixel so that nothing trembles, but shows nothing past the edges of the world.
+`updateCamera()` points it at the player's object where it is drawn in the frame, which is [predicted](prediction.md), and
+for a spectator at the first living object with `isFollowed`, a hero.
+
+**The overlay scale** is how many CSS pixels a pixel of the overlay is wide: 1 up to a window of 1280×720 and then
+growing with it, so 1.5 at 1920×1080 (`overlayScaleOf()`). The HUD, "You died", the training info, the kill feed, and the
+names and prompts in the world are drawn at it, so they stay readable in a small window. The reticle and the health bars grow
+with the world.
 
 Everything in the world is drawn in world coordinates. `toWorld()` converts a click and the pointer
-(`toGameCoordinates()`), `toCanvas()` the reticle. The overlays are in canvas coordinates.
+(`toGameCoordinates()`), `toCanvas()` the reticle.
 
 ## Aim ([Aim.js](../../../frontend/public/Aim.js))
 
@@ -249,7 +267,7 @@ The current player's aim is an angle in radians, 0 along +x and positive down th
 mouse it is the angle from where the player is drawn to the pointer. With a controller it is the
 angle of the right stick (see Aim device below). `animate()` runs these in order each frame:
 
-1. `updateAim()` (GameModule.js) stores the pointer, converted from the last mouse position in the
+1. `updateCanvasScale()` fits the view to the canvas. `updateAim()` (GameModule.js) then stores the pointer, converted from the last mouse position in the
    window to game coordinates (`toGameCoordinates()`), so a resized or moved canvas does not leave
    it off the cursor. While the controller aims it leaves the mouse out.
 2. `GameStateManager.updateAim()`, which it then calls, computes the aim from the stored pointer, so
@@ -260,7 +278,7 @@ angle of the right stick (see Aim device below). `animate()` runs these in order
    position is known, the player exists and is alive, the socket is open, the aim differs from the
    server's by more than `AIM_SEND_TOLERANCE_RAD` the short way round, and `AIM_SEND_INTERVAL_MS`
    has passed since the last send.
-4. `updateCanvasScale()` and `render()` draw the frame. `drawReticle()` marks the stored pointer, so
+4. `render()` draws the frame. `drawReticle()` marks the stored pointer, so
    the reticle shows exactly where the aim points. While it shows, `updateCursor()` hides the system
    cursor over the canvas. Spectators get no reticle and keep the cursor.
 
@@ -303,6 +321,7 @@ and a class of an object can return one from `onCreateAnimation()` and `onDestro
 ## Constants ([Constants.js](../../../frontend/public/Constants.js))
 
 Game timing and rendering constants:
+- The largest view and the window from which the overlay grows (`VIEW_MAX_*_PX`, `OVERLAY_WINDOW_*_PX`)
 - Kill effect settings (`KILL_PARTICLE_*`, `SHAKE_*`, `HIT_PAUSE_MS`): particles, shake, hit-pause
 - Effects of a guard (`DEFENCE_*`, `PARRY_FLASH_*`): sparks, their colours, the flash of a parry
 - Sound settings (`SOUND_*`): volume, volume of other players' sounds, repeat time

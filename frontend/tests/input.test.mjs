@@ -81,7 +81,7 @@ test('the stamina bar flashes when a press finds none', async (t) => {
     const { game, press, padFrame, mouse } = await loadGameWithInput(t);
     const hero = () => game.gameStateManager.gameObjects[PLAYER_ID];
     const presses = {
-        'a click': () => game.handleCanvasMouseDown({ clientX: 200, clientY: 100, button: 0 }),
+        'a click': () => game.handleCanvasMouseDown({ clientX: 200, clientY: 100, button: 0, target: game.canvas }),
         space: () => press(' '),
         'a right click': () => ['mousedown', 'mouseup'].forEach(type => mouse(type, 2)),
         ...Object.fromEntries([['B', 1], ['X', 2], ['LB', 4], ['LT', 6], ['RT', 7]].map(([name, button]) => (
@@ -370,7 +370,7 @@ test('the last device used aims', async (t) => {
         game.gameStateManager.handleGameStateUpdate(playerUpdate());
     }
 
-    game.handleCanvasMouseDown({ clientX: 100, clientY: 0, button: 0 });
+    game.handleCanvasMouseDown({ clientX: 100, clientY: 0, button: 0, target: game.canvas });
     padFrame({});
     assertAim(-Math.PI / 2, 'mouse button');
     tap({ axes: { 0: 1 } });
@@ -489,8 +489,8 @@ test('no usable pad changes nothing', async (t) => {
         game.handleCanvasMouseMove({ clientX: 100, clientY: 200 + frame });
         animate();
         press('d');
-        game.handleCanvasMouseDown({ clientX: 200, clientY: 100, button: 0 });
-        game.handleCanvasMouseDown({ clientX: 200, clientY: 100, button: 2 });
+        game.handleCanvasMouseDown({ clientX: 200, clientY: 100, button: 0, target: game.canvas });
+        game.handleCanvasMouseDown({ clientX: 200, clientY: 100, button: 2, target: {} });
         release('d');
         assert.deepEqual(sent(), [
             aimMessage(Math.PI / 2), keyMessage('D', true),
@@ -598,34 +598,57 @@ test('the menu of the browser stays closed after a press on the canvas, wherever
     assert.equal(mouse('contextmenu', 2, page), false, 'a press on the page');
 });
 
-test('a right click beside the canvas, and the release of a click, send nothing', async (t) => {
-    const { sent } = await loadGameWithInput(t);
+test('AC4.1: only a press on the canvas attacks or raises the guard, and the release of a click sends nothing', async (t) => {
+    const { mouse, sent } = await loadGameWithInput(t);
     sent();
-    const at = { clientX: 200, clientY: 100 };
-    const dispatch = (type, button) => document.dispatchEvent(Object.assign(new Event(type), at, { button }));
-    for (const button of [2, 1]) {
-        dispatch('mousedown', button);
-        dispatch('mouseup', button);
+    // Such as a button or a window over the game
+    for (const button of [0, 1, 2]) {
+        mouse('mousedown', button, { target: {} });
+        mouse('mouseup', button, { target: {} });
     }
     assert.deepEqual(sent(), []);
 
-    dispatch('mousedown', 0);
-    dispatch('mouseup', 0);
+    mouse('mousedown', 0);
+    mouse('mouseup', 0);
     assert.deepEqual(sent(), [attackMessage({ x: 200, y: 100 })]);
 });
 
-test('a click in a window over the page, as on the OK of the window of settings, is no attack', async (t) => {
-    const { game, sent } = await loadGameWithInput(t);
-    sent();
-    const inDialog = { closest: (selector) => (selector === 'dialog' ? {} : null) };
-    for (const button of [0, 2]) {
-        game.handleCanvasMouseDown({ clientX: 200, clientY: 100, button, target: inDialog });
-    }
-    assert.deepEqual(sent().filter(message => message.type === 'Click'), []);
+test('AC3.2: Escape opens and closes the menu, and of the menu and the inventory one is open at most', async (t) => {
+    const { game, press, sent } = await loadGameWithInput(t);
+    const heard = [];
+    game.options.onOpenWindowChange = (name) => heard.push(name);
+    const after = (act) => {
+        act();
+        return heard.splice(0);
+    };
+    assert.deepEqual(after(() => press('Escape')), ['menu']);
+    assert.deepEqual(after(() => press('Escape', { repeat: true })), [], 'a repeat of the key');
+    assert.deepEqual(after(() => press('i')), ['inventory']);
+    assert.deepEqual(after(() => press('Escape')), ['menu']);
+    assert.deepEqual(after(() => press('Escape')), [null]);
+    assert.deepEqual(after(() => { press('i'); press('i'); }), ['inventory', null]);
 
-    const onRoom = { closest: () => null };
-    game.handleCanvasMouseDown({ clientX: 200, clientY: 100, button: 0, target: onRoom });
-    assert.equal(sent().filter(message => message.type === 'Click').length, 1);
+    // The list of a select is closed first, by the browser
+    let blurred = 0;
+    const select = { closest: (selector) => (selector === 'select' ? {} : null), blur: () => { blurred++; } };
+    press('Escape');
+    assert.deepEqual(after(() => press('Escape', { target: select })), ['menu']);
+    assert.equal(blurred, 1);
+
+    // In a modal window the key is that window's
+    document.querySelector = (selector) => (selector === 'dialog:modal' ? {} : null);
+    assert.deepEqual(after(() => press('Escape')), []);
+    document.querySelector = () => null;
+
+    // On the way back into the world the page has no game, but still its menu, with Exit Game
+    const { canvas } = game;
+    press('i');
+    assert.deepEqual(after(() => game.exitGame()), ['inventory', null], 'the inventory goes with the hero');
+    assert.deepEqual(after(() => press('Escape')), ['menu']);
+    assert.deepEqual(after(() => game.cleanupGame()), [], 'stays open at the next try');
+    canvas.isConnected = false;
+    assert.deepEqual(after(() => press('Escape')), [], 'in the lobby');
+    assert.deepEqual(sent().filter(({ type }) => type !== 'ExitGame'), []);
 });
 
 test('each input carries the sim time that the page shows, and none before the first update', async (t) => {

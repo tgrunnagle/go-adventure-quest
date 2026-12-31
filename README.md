@@ -166,4 +166,6 @@ the Moor right behind it: walk onto the light to go there, and take the one in t
 | Next weapon | Q | RB |
 | Inventory, to equip or drop a weapon | I | |
 | Your hero, to spend the points of its levels | K | |
-| Mute | M | |
+| Menu, with the code of the world, the settings and Exit Game | Escape | |
+| Map of the zone, with the other players | M | |
+| Sound on or off | In "Settings" | |

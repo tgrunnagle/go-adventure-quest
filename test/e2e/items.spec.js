@@ -1,4 +1,6 @@
-import { createGame, expect, expectShown, heldObjects, heroOf, joinGame, test } from './game.js';
+import {
+  closeRoomSettings, createGame, expect, expectShown, heldObjects, heroOf, joinGame, openRoomSettings, test,
+} from './game.js';
 import { BOW, enemyOf, LONGSWORD, noteSent, strike, walkToPlace, weaponOf } from './quest.js';
 
 // In the Vale: the gate of the camp at the start, to its south, and an archer that stands alone in reach of it
@@ -157,11 +159,11 @@ test('AC3.2: Q goes through the weapons, two further when pressed twice in an at
   expect(await alice.evaluate(() => [...window.weaponsSeen])).toEqual(['sword', 'bow']);
 
   actions.length = 0;
-  await alice.getByRole('button', { name: 'Settings', exact: true }).click();
+  await openRoomSettings(alice);
   await alice.getByLabel('World Name').fill('');
   await alice.getByLabel('World Name').pressSequentially('quiet');
   await expect(alice.getByLabel('World Name')).toHaveValue('quiet');
-  await alice.getByRole('button', { name: 'Cancel' }).click();
+  await closeRoomSettings(alice, 'Cancel');
   expect(actions).toEqual([]);
   await expect(inventoryWindow(alice)).toHaveCount(0);
 });

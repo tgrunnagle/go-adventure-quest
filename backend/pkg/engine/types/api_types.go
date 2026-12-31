@@ -196,6 +196,31 @@ type ControlEnemiesRequest struct {
 	ControlToken string `json:"controlToken"`
 }
 
+// Party tells a page who plays and who watches in its world
+type Party struct {
+	// Seq grows with each message of the world, whichever zone it is for. Two can arrive in the wrong order
+	Seq     int64         `json:"seq"`
+	Players []PartyMember `json:"players"`
+}
+
+// PartyMember is a player or spectator of a world
+type PartyMember struct {
+	Name string `json:"name"`
+	// Zone is the name of the zone that it is in, as players see it
+	Zone        string `json:"zone"`
+	IsSpectator bool   `json:"isSpectator"`
+	// PartyPlace is there only for a hero in the zone of who gets the message, and its fields are left out for others
+	*PartyPlace
+}
+
+// PartyPlace is where a hero is, in whole pixels
+type PartyPlace struct {
+	ID   string `json:"id"`
+	X    int    `json:"x"`
+	Y    int    `json:"y"`
+	Dead bool   `json:"dead"`
+}
+
 // ControlEnemiesResponse answers a ControlEnemiesRequest, before any update
 type ControlEnemiesResponse struct {
 	Success bool   `json:"success"`

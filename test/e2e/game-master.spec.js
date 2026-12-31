@@ -1,5 +1,5 @@
 import {
-  botsSection, closeRoomSettings, createGame, expect, heldSettings, joinGame, openRoomSettings, roomSettings,
+  botsSection, closeRoomSettings, createGame, exitGame, expect, heldSettings, joinGame, openMenu, openRoomSettings, roomSettings,
   startTwoPlayerGame, test,
 } from './game.js';
 
@@ -28,16 +28,18 @@ const LOST_CONNECTION_MS = 40_000;
 
 test('both players see that the creator is the game master, and the other player is once it exits', async ({ newPlayerPage }) => {
   const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
+  for (const page of [alice, bob]) await openMenu(page);
   await expect(alice.getByText('Game master: you')).toBeVisible();
   await expect(bob.getByText('Game master: Alice')).toBeVisible();
 
-  await alice.getByRole('button', { name: 'Exit Game' }).click();
+  await exitGame(alice);
   await expect(bob.getByText('Game master: you')).toBeVisible({ timeout: 2_000 });
 });
 
 test('the other player is the game master once the creator has closed its page for 30 s', async ({ newPlayerPage }) => {
   test.setTimeout(LOST_CONNECTION_MS + 30_000);
   const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
+  await openMenu(bob);
   await expect(bob.getByText('Game master: Alice')).toBeVisible();
 
   // A closed page sends no exit, so Alice stays in the room without a connection
@@ -47,6 +49,7 @@ test('the other player is the game master once the creator has closed its page f
 
 test('Cancel sends nothing, and OK sends one change that the other player sees, read only with Close', async ({ newPlayerPage }) => {
   const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
+  await openMenu(alice);
   await expect(alice.getByText('Game master: you')).toBeVisible();
   const requests = recordSettingsRequests(alice);
   const name = roomSettings(alice).getByLabel('World Name');
@@ -76,8 +79,7 @@ test('Cancel sends nothing, and OK sends one change that the other player sees, 
   expect(requests).toEqual([{ roomName: 'Dusk wars' }]);
 
   await openRoomSettings(bob);
-  // The window sits in the room's info, whose shadow for the wall would smear its text
-  await expect(roomSettings(bob).getByText('Only the game master can change the settings')).toHaveCSS('text-shadow', 'none');
+  await expect(roomSettings(bob).getByText('Only the game master can change the name')).toBeVisible();
   await expect(roomSettings(bob).getByLabel('World Name')).toHaveValue('Dusk wars');
   await expect(roomSettings(bob).getByLabel('World Name')).toBeDisabled();
   await expect(roomSettings(bob).getByRole('button')).toHaveText(['Close']);
@@ -143,10 +145,12 @@ test('the page shows no bots, and the game master renames the room', async ({ ne
   expect(answer.status()).toBe(409);
   expect(await answer.json()).toMatchObject({ error: 'This game has no bot players' });
 
+  await openMenu(alice);
   await expect(alice.getByText('Game master: you')).toBeVisible();
   await expect(roomHeading(alice, 'Browser test')).toBeVisible();
   await renameRoom(alice, 'No bots here');
   await expect(roomHeading(alice, 'No bots here')).toBeVisible();
+  await openMenu(alice);
   await expect(botsSection(alice)).toHaveCount(0);
   await expect(alice.getByRole('button', { name: 'Add bot' })).toHaveCount(0);
 });
