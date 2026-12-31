@@ -31,13 +31,6 @@ class Picture {
         for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) this.set(i, j, color);
     }
 
-    // Rows of text, one character per pixel. Characters missing from colors stay clear
-    stamp(x, y, rows, colors) {
-        rows.forEach((row, j) => [...row].forEach((c, i) => {
-            if (colors[c]) this.set(x + i, y + j, colors[c]);
-        }));
-    }
-
     isSet(x, y) {
         return x >= 0 && y >= 0 && x < this.width && y < this.height && this.data[(y * this.width + x) * 4 + 3] > 0;
     }

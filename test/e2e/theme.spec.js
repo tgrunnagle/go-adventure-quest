@@ -1,6 +1,6 @@
 import {
-  clickCreateNewWorld, closeMenu, createGame, expect, exitGame, fillCreateForm, joinGame, menuOf, openCreateForm, openMenu,
-  openRoomSettings, roomSettings, test,
+  clickCreateNewWorld, closeMenu, createGame, expect, exitGame, fillCreateForm, menuOf, openCreateForm, openMenu,
+  openRoomSettings, roomSettings, startTwoPlayerGame, test,
 } from './game.js';
 import { goToMoor } from './quest.js';
 
@@ -134,8 +134,7 @@ test('every text of the lobby can be read, also a hint, an error and what cannot
   await expectReadable(page, message, 'Back to the lobby');
 });
 
-test('every text of the menu and of the windows of the game can be read', async ({ newPlayerPage }) => {
-  test.setTimeout(60_000);
+test('every text of the menu, the inventory and the window of the hero can be read', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
   await alice.setViewportSize(HIGH);
   const room = await createGame(alice, 'Alice');
@@ -151,9 +150,12 @@ test('every text of the menu and of the windows of the game can be read', async 
   const hero = alice.getByRole('dialog', { name: 'Hero' });
   await expect(hero.getByRole('button', { name: 'Strength +1' })).toBeDisabled();
   await expectReadable(alice, hero, 'Hero', '+0% melee damage', '+1', 'Take back all points');
-  await alice.keyboard.press('k');
+});
 
-  // The settings of the game master, without a name and after a refusal
+test('every text of the settings can be read, without a name and after a refusal', async ({ newPlayerPage }) => {
+  const alice = await newPlayerPage();
+  await alice.setViewportSize(HIGH);
+  await createGame(alice, 'Alice');
   await openRoomSettings(alice);
   const settings = roomSettings(alice);
   await settings.getByLabel('World Name').fill('');
@@ -164,16 +166,17 @@ test('every text of the menu and of the windows of the game can be read', async 
   await settings.getByRole('button', { name: 'OK' }).click();
   await expect(settings.getByText('The settings could not be saved')).toBeVisible();
   await expectReadable(alice, settings, 'The settings could not be saved', 'Dusk');
-  await settings.getByRole('button', { name: 'Cancel' }).click();
-  await closeMenu(alice);
+});
 
-  // Those of another player, who then goes on to another zone, which the map says
-  const bob = await joinGame(newPlayerPage, 'Bob', room);
+test('every text can be read in the settings of a player who cannot change them, and beside the map', async ({ newPlayerPage }) => {
+  const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
+  for (const page of [alice, bob]) await page.setViewportSize(HIGH);
   await openRoomSettings(bob);
   await expect(roomSettings(bob).getByLabel('World Name')).toBeDisabled();
   await expectReadable(bob, roomSettings(bob), 'Browser test', 'Only the game master can change the name');
   await roomSettings(bob).getByRole('button', { name: 'Close' }).click();
   await closeMenu(bob);
+  // The map names who is in another zone
   await goToMoor(bob, 'Bob');
   await alice.keyboard.press('m');
   const map = alice.getByRole('dialog', { name: 'Map' });
