@@ -150,6 +150,18 @@ test.each([
   expect(address()).toBe(addressOf('first'));
 });
 
+test('AC2.3: a page whose name has joined from another tab since tries to join, and ends with the reason', async () => {
+  await openGame();
+  // The other tab's join has put its player first in the list of this browser
+  rememberWorld({ code: 'CODE', name: 'Dusk', password: 'PASSWORD', playerName: 'Alice', playerId: 'other-tab' });
+  await losePlayer(refusal(409, NAME_TAKEN));
+  expect(joins).toEqual([0]);
+  expect(status()).toHaveTextContent(NAME_TAKEN);
+  expect(lobbyButton()).toBeVisible();
+  await pass(5 * MINUTE);
+  expect(joins).toEqual([0]);
+});
+
 const TOO_MANY = refusal(429, 'Too many requests, try again later', { 'retry-after': '5' });
 
 test('AC2.4: a 429 that asks for 5 s is tried again after 5 s and not after 2', async () => {

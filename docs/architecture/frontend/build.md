@@ -4,6 +4,7 @@
 >
 > **Code**: [`frontend/package.json`](../../../frontend/package.json),
 > [`frontend/craco.config.js`](../../../frontend/craco.config.js),
+> [`frontend/src/setupTests.js`](../../../frontend/src/setupTests.js),
 > [`frontend/scripts/`](../../../frontend/scripts/), [`frontend/Dockerfile`](../../../frontend/Dockerfile),
 > [`frontend/nginx.conf`](../../../frontend/nginx.conf)
 >
