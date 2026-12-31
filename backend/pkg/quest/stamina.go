@@ -41,7 +41,7 @@ func (a *Actor) stamina() float64 {
 	}
 	has := a.kind.Stamina
 	rested := a.clock.Now().Sub(a.staminaBackFrom)
-	return min(float64(has.Max), a.staminaLeft+max(0, rested.Seconds())*has.PerSec)
+	return min(float64(a.numbers().maxStamina), a.staminaLeft+max(0, rested.Seconds())*has.PerSec)
 }
 
 // shownStamina returns the stamina of the actor for clients, a whole number. It is 0 only if there is none
