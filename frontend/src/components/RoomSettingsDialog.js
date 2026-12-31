@@ -10,11 +10,11 @@ const FAILED = 'The settings could not be saved';
 
 // A window over the game page with the sound of this page, which everyone turns on and off for themselves
 // at once, and the room's name: everyone sees it, and the game master changes it. In a training room, whose
-// settings are null, there is the sound alone. The window is open for as long as it is rendered, and shows the name the room has until the game
-// master types another. OK sends that one and closes the window once the server accepts it; a
-// refusal keeps the window open with the reason and the typed name. Cancel and Escape drop it.
-// Anyone but the game master has a Close button instead. Once the login has ended it closes, and onLoginEnded
-// gets the reason
+// settings are null, there is the sound alone. The window is open for as long as it is rendered, and shows
+// the name the room has until the game master types another. OK sends that one and closes the window once
+// the server accepts it; a refusal keeps the window open with the reason and the typed name. Cancel and
+// Escape drop it. Anyone but the game master has a Close button instead. Once the login has ended it closes,
+// and onLoginEnded gets the reason
 const RoomSettingsDialog = ({ roomId, playerToken, settings, isGameMaster, onClose, onLoginEnded }) => {
   const dialogRef = useRef(null);
   // The name the game master has typed and not sent, null while there is none

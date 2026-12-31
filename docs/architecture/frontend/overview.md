@@ -78,7 +78,7 @@ frontend/
 │   │   ├── SignInCard.js           # What the lobby shows without a login
 │   │   ├── WorldList.js            # The list of worlds in the lobby
 │   │   ├── BotsPanel.js            # The "Bots" section of the game page
-│   │   ├── RoomSettingsDialog.js   # The window of settings on the game page, with the room's name
+│   │   ├── RoomSettingsDialog.js   # The window of settings on the game page: the sound switch and the room's name
 │   │   ├── RoomSettingsDialog.css
 │   │   ├── InventoryWindow.js      # The window with the weapons of the player's hero
 │   │   ├── InventoryWindow.css

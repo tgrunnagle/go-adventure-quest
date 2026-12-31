@@ -163,6 +163,8 @@ type Server struct {
 	// shorten them
 	pingInterval, silenceTimeout time.Duration
 
+	// partyInterval is the time between two rounds of Party messages in a world, PARTY_INTERVAL. Tests change it
+	partyInterval time.Duration
 	// newRoomCode draws a code for a new room. Tests replace it, to choose the codes
 	newRoomCode func() string
 
@@ -224,6 +226,7 @@ func NewServer(game engine.Game, opts ...ServerOption) *Server {
 		pingInterval:         WEBSOCKET_PING_INTERVAL,
 		silenceTimeout:       WEBSOCKET_SILENCE_TIMEOUT,
 		nobodyTimeout:        NOBODY_TIMEOUT,
+		partyInterval:        PARTY_INTERVAL,
 		newRoomCode:          util.GenerateRoomCode,
 		enemyControl:         newEnemyControlSettings(),
 		enemyControls:        make(map[string]*enemyControl),

@@ -10,6 +10,7 @@ import (
 
 	"go-ws-server/pkg/engine/constants"
 	"go-ws-server/pkg/engine/types"
+	"go-ws-server/pkg/quest"
 )
 
 // partyPage is a connection whose messages are noted as they come. Only the test may write to it.
@@ -99,9 +100,9 @@ func byName(party types.Party) map[string]types.PartyMember {
 	return members
 }
 
-// checkPartyFields checks that a message has the given names and nobody else, and of each only what the page may know:
-// the place of the heroes in its zone, and of all others no more than the name and the zone.
-func checkPartyFields(t *testing.T, raw json.RawMessage, zoneName string, names []string) {
+// checkPartyFields checks that a message has nobody but the players of the given names, and of each only what the page may
+// know: the place of the heroes in its zone, and of all others no more than the name and the zone. It returns the names.
+func checkPartyFields(t *testing.T, raw json.RawMessage, zoneName string, names []string) []string {
 	t.Helper()
 	var party map[string]json.RawMessage
 	var players []map[string]any
@@ -113,7 +114,11 @@ func checkPartyFields(t *testing.T, raw json.RawMessage, zoneName string, names 
 	}
 	var got []string
 	for _, player := range players {
-		got = append(got, player["name"].(string))
+		name := player["name"].(string)
+		got = append(got, name)
+		if !slices.Contains(names, name) {
+			t.Errorf("in %s, the message has %v, who is no player", zoneName, player)
+		}
 		want := []string{"isSpectator", "name", "zone"}
 		if player["zone"] == zoneName && player["isSpectator"] == false {
 			want = []string{"dead", "id", "isSpectator", "name", "x", "y", "zone"}
@@ -122,13 +127,12 @@ func checkPartyFields(t *testing.T, raw json.RawMessage, zoneName string, names 
 			t.Errorf("in %s, %v has the fields %v, want %v", zoneName, player["name"], fields, want)
 		}
 	}
-	if !slices.Equal(got, names) {
-		t.Errorf("the message names %v, want %v", got, names)
-	}
+	return got
 }
 
 // AC1.5: 16 players, two of them in another zone, get at most 4 messages a second each while they walk, and none while
-// they stand. None has a place of a hero in another zone, nor an enemy, of which the den of this world has three.
+// they stand. No message has a place of a hero in another zone. TestParty_BesideEnemies_NamesOnlyPlayers has the enemies,
+// beside which nobody stands for long.
 // no e2e because the page does not show what is sent.
 func TestParty_OnlyOnChange(t *testing.T) {
 	t.Parallel()
@@ -138,6 +142,12 @@ func TestParty_OnlyOnChange(t *testing.T) {
 	st := startZones(t)
 	created, yard := st.create(zonesRequest)
 	field := zone(t, yard, "field")
+	zoneOf := func(i int) *GameRoom {
+		if i < 2 {
+			return field
+		}
+		return yard
+	}
 	names := []string{"Ann"}
 	pages := []*partyPage{}
 	for i := range MaxRoomPlayers {
@@ -149,17 +159,11 @@ func TestParty_OnlyOnChange(t *testing.T) {
 			names = append(names, name)
 		}
 		client := st.connect(yard, id, token)
-		if i < 2 {
+		if zoneOf(i) == field {
 			client.walk(yard, id, 200, 110)
 			client.goThrough("D", id, field)
 		}
 		pages = append(pages, client.note(id))
-	}
-	zoneOf := func(i int) *GameRoom {
-		if i < 2 {
-			return field
-		}
-		return yard
 	}
 
 	const walk = 3 * time.Second
@@ -197,8 +201,13 @@ func TestParty_OnlyOnChange(t *testing.T) {
 		if messages["GameState"] == 0 {
 			t.Errorf("page %d got no GameState", i)
 		}
-		for _, party := range parties[max(0, len(parties)-walked):] {
-			checkPartyFields(t, party.raw, zoneOf(i).Map().GetName(), names)
+		// All of them came after the page was in its zone
+		var named []string
+		for _, party := range parties {
+			named = checkPartyFields(t, party.raw, zoneOf(i).Map().GetName(), names)
+		}
+		if !slices.Equal(named, names) {
+			t.Errorf("the last message of page %d names %v, want %v", i, named, names)
 		}
 		// Where everybody stands now
 		last := decodeParty(t, parties[len(parties)-1].raw)
@@ -216,6 +225,35 @@ func TestParty_OnlyOnChange(t *testing.T) {
 	for i, page := range pages {
 		if parties, _ := page.received(); len(parties) != stood[i] {
 			t.Errorf("page %d got %d messages while everybody stood", i, len(parties)-stood[i])
+		}
+	}
+}
+
+// AC1.5: no message has anything of an enemy, also in the den, whose archers shoot at the hero.
+// no e2e because the page does not show what is sent.
+func TestParty_BesideEnemies_NamesOnlyPlayers(t *testing.T) {
+	t.Parallel()
+	st := startZones(t)
+	created, yard := st.create(zonesRequest)
+	joinRoom(t, st.server, created, "Ben", false)
+	den := zone(t, yard, "den")
+	client := st.connect(yard, created.PlayerID, created.PlayerToken)
+	client.walk(yard, created.PlayerID, 350, 160)
+	client.goThrough("D", created.PlayerID, den)
+	ann := client.note(created.PlayerID)
+
+	ann.key("S", true)
+	waitUntil(t, "an archer has hit", func() bool {
+		return storedState(t, den, ann.id, constants.StateHealth).(int) < quest.Hero.MaxHealth
+	})
+	time.Sleep(2 * PARTY_INTERVAL)
+	parties, _ := ann.received()
+	if len(parties) < 2 {
+		t.Fatalf("ann got %d messages in the den, want some", len(parties))
+	}
+	for _, party := range parties {
+		if named := checkPartyFields(t, party.raw, den.Map().GetName(), []string{"Ann", "Ben"}); len(named) != 2 {
+			t.Errorf("a message names %v, want ann and ben", named)
 		}
 	}
 }
@@ -238,17 +276,15 @@ func TestParty_NotInTraining(t *testing.T) {
 
 	created, yard := st.create(zonesRequest)
 	den := zone(t, yard, "den")
+	// Beside the controller, so that a Party goes out in its room
 	player := st.connect(yard, created.PlayerID, created.PlayerToken)
+	player.walk(yard, created.PlayerID, 350, 160)
+	player.goThrough("D", created.PlayerID, den)
 	pages["an enemy controller"] = st.connectController(den, issueControlToken(st.server, den)).note("")
 	live := player.note(created.PlayerID)
 
 	pages["a player in training"].key("D", true)
-	live.key("D", true)
-	// So that the room of the controller has somebody to tell of
-	if _, err := AddPlayerToGame(den, "Ben", den.Password, false); err != nil {
-		t.Fatal(err)
-	}
-	st.server.queueFullUpdate(den.ID)
+	live.key("S", true)
 	time.Sleep(watched)
 	for who, page := range pages {
 		if _, messages := page.received(); messages["Party"] != 0 || messages["GameState"] == 0 {
@@ -256,7 +292,63 @@ func TestParty_NotInTraining(t *testing.T) {
 		}
 	}
 	if parties, _ := live.received(); len(parties) < 2 {
-		t.Errorf("the player of the world who walks got %d Party messages, want some", len(parties))
+		t.Errorf("the player beside the controller got %d Party messages, want some", len(parties))
+	}
+}
+
+// withoutPartyRounds leaves only the Party messages that are sent out of turn.
+func withoutPartyRounds() ServerOption {
+	return func(s *Server) { s.partyInterval = time.Hour }
+}
+
+// A page gets a Party when it connects and when it comes into another zone, without waiting for a round.
+func TestParty_ConnectAndZoneChange_AtOnce(t *testing.T) {
+	t.Parallel()
+	st := startZones(t, withoutPartyRounds())
+	created, yard := st.create(zonesRequest)
+	ann := st.connect(yard, created.PlayerID, created.PlayerToken)
+	if got := byName(ann.nextParty())["Ann"]; got.Zone != "The yard" || got.PartyPlace == nil {
+		t.Errorf("after the connect ann gets %+v, want her place in the yard", got)
+	}
+	ann.walk(yard, created.PlayerID, 200, 110)
+	ann.goThrough("D", created.PlayerID, zone(t, yard, "field"))
+	if got := byName(ann.nextParty())["Ann"]; got.Zone != "The field" || got.PartyPlace == nil {
+		t.Errorf("after the passage ann gets %+v, want her place in the field", got)
+	}
+}
+
+// Between the move of a hero into another zone and that of its connection, that gets no Party of the zone before.
+func TestParty_PlayerHasLeftTheZone_GetsNone(t *testing.T) {
+	t.Parallel()
+	st := startZones(t, withoutPartyRounds())
+	created, yard := st.create(zonesRequest)
+	st.connect(yard, created.PlayerID, created.PlayerToken).nextParty()
+	// sends does a round, and reports whether ann's connection was sent something in it
+	sends := func() bool {
+		lastSeq := func() int64 {
+			st.server.serverLock.Lock()
+			defer st.server.serverLock.Unlock()
+			for _, conn := range st.server.connectionsByRoom[yard.ID] {
+				return conn.party.seq
+			}
+			t.Fatal("ann has no connection in the yard")
+			return 0
+		}
+		before := lastSeq()
+		st.server.sendParty(yard, nil)
+		return lastSeq() != before
+	}
+	sends() // It sits this one out
+	joinRoom(t, st.server, created, "Ben", false)
+	if !sends() {
+		t.Fatal("ann in the yard is not told of ben")
+	}
+
+	yard.world.lock.Lock()
+	yard.world.members[created.PlayerID].zone = zone(t, yard, "field")
+	yard.world.lock.Unlock()
+	if sends() {
+		t.Error("ann, who is in the field, got a Party of the yard")
 	}
 }
 

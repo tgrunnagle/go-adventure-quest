@@ -6,6 +6,7 @@
 > **Code**:
 > [`backend/pkg/engine/server/message_handlers.go`](../../../backend/pkg/engine/server/message_handlers.go),
 > [`backend/pkg/engine/server/server.go`](../../../backend/pkg/engine/server/server.go),
+> [`backend/pkg/engine/server/party.go`](../../../backend/pkg/engine/server/party.go),
 > [`backend/pkg/engine/types/api_types.go`](../../../backend/pkg/engine/types/api_types.go)
 >
 > **Related**: [HTTP API](http-api.md), [Login](login.md), [Control of enemies in live games](enemy-control.md), [Concurrency model and several pods](concurrency.md), [Zones and passages](zones.md), [Settings

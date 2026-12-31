@@ -25,7 +25,7 @@ func (r *GameRoom) hasParty() bool {
 
 // runParty sends the Party messages of a world until its rooms are gone.
 func (s *Server) runParty(w *world) {
-	ticker := time.NewTicker(PARTY_INTERVAL)
+	ticker := time.NewTicker(s.partyInterval)
 	defer ticker.Stop()
 	for {
 		select {

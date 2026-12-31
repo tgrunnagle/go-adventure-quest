@@ -139,8 +139,9 @@ test('AC1.2: the player walks and strikes with the map open, and M, the button a
   await openRoomSettings(ann);
   const name = roomSettings(ann).getByLabel('World Name');
   await name.fill('');
-  await name.pressSequentially('mM');
-  await expect(name).toHaveValue('mM');
+  // Once, or a second M would close what the first one opened
+  await name.press('m');
+  await expect(name).toHaveValue('m');
   await expect(mapWindow(ann)).toHaveCount(0);
 });
 
