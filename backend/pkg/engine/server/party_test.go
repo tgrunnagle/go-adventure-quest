@@ -262,7 +262,8 @@ func TestParty_BesideEnemies_NamesOnlyPlayers(t *testing.T) {
 // no e2e because training has no browser path.
 func TestParty_NotInTraining(t *testing.T) {
 	t.Parallel()
-	st := startZones(t)
+	// The server would draw another control token for the den once a player is there
+	st := startZones(t, withoutEnemyControl())
 	const watched = 5 * PARTY_INTERVAL
 
 	training := zonesRequest
