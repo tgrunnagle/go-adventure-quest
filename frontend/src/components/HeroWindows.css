@@ -1,0 +1,93 @@
+/* The windows of the hero, its inventory and its attributes: framed like a panel, over the right edge of the room */
+.game-window {
+  position: absolute;
+  inset: 0.5rem 0.5rem auto auto;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 20rem;
+  max-width: calc(100% - 1rem);
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  border: calc(8 * var(--art-px)) solid transparent;
+  border-image: url('../assets/panel.png') 8 fill;
+  image-rendering: pixelated;
+  background: none;
+  color: var(--ink);
+  text-align: center;
+  text-shadow: none;
+}
+
+.game-window h2 {
+  margin: 0 0 0.5rem;
+  color: #8c2f45;
+  font-family: var(--title-font);
+  font-size: 1.5rem;
+}
+
+.game-window ul {
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.game-window li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+  text-align: left;
+}
+
+.game-window li > span {
+  flex: 1;
+}
+
+.game-window small {
+  display: block;
+  color: #5f3a24;
+  font-size: 1rem;
+}
+
+.game-window em {
+  color: #8c2f45;
+}
+
+.game-window .btn {
+  padding: 0.1rem 0.6rem;
+  font-size: 1.1rem;
+}
+
+/* That of the attributes: in each row the name, three small buttons, and below them what it gives. It has to be so low
+   that it does not cover the buttons below the room */
+.hero-window p {
+  margin: 0;
+}
+
+.hero-window li {
+  flex-wrap: wrap;
+  gap: 0 0.25rem;
+  padding: 0 0 0.25rem;
+}
+
+.hero-window li > span {
+  display: contents;
+}
+
+.hero-window strong {
+  flex: 1;
+}
+
+.hero-window small {
+  order: 1;
+  flex-basis: 100%;
+}
+
+.hero-window .btn {
+  padding: 0 0.2rem;
+  border-width: calc(3 * var(--art-px));
+  font-family: var(--text-font); /* The 5 of the other one looks like S */
+}
+
+.hero-window > .btn + .btn {
+  margin-left: 0.5rem;
+}

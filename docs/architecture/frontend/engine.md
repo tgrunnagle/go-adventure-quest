@@ -34,13 +34,14 @@ starts loading the sprite sheets (`sprites.load()`).
   open
 - `playerInfo`, `roomInfo` - Player and room of the open game, with the credentials for `RejoinGame`
 - `awaitsNewZone` - Whether the hero has gone into another zone whose first full update has not come yet. Until then the page
-  keeps the settings and the inventory of the zone before, so its windows stay open
+  keeps the settings, the inventory and the attributes of the zone before, so its windows stay open
 - `gameMaster` - The room's game master as `{id, name, isYou}`, or null
 - `isSpectator` - Whether this person watches a training room: the newest full update holds no player of its own.
   Null before the first one
 - `settings` - The room's settings from the newest full update, null without any (a training room)
-- `inventory`, `inventoryOpen` - What the player's hero has to fight with, and whether its
-  [window](react-app.md#inventory-window) is open
+- `inventory`, `heroSheet` - What the player's hero has to fight with, and its level and attributes, null without a hero
+- `openWindow` - Which window of the hero is open: `'inventory'` ([window](react-app.md#inventory-window)), `'hero'`
+  ([window](react-app.md#hero-window)) or null
 
 **Key methods:**
 
@@ -116,12 +117,17 @@ from the newest aim. The server rolls in the direction from the press, also if t
 | `nextWeapon()` | Q, RB | `{type: "equip", target}` for the weapon after the current one |
 | `equip(id)`, `dropItem(id)` | The buttons of the window | `{type: "equip"/"drop", target: id}` |
 
-`toggleInventory()`, on I, opens and closes the window, and sends nothing. The keys do nothing for a
+`toggleWindow()`, with `'inventory'` on I and with `'hero'` on K, opens a window in place of the other one or closes it, and sends nothing. The keys do nothing for a
 spectator, in a text field, or with a modifier. `weaponsOf()` in
 [Inventory.js](../../../frontend/public/Inventory.js) has the order of the weapons: the sword, then the held
 items by their weapon and their ID, and after the last one the sword again. The server equips only after an
 attack, a roll or a stagger, so `nextWeapon()` goes on from the weapon asked for last (`wantedWeapon`) for `WEAPON_WANTED_MS`
 (1 s) after that: two presses in an attack go two further. Any other action with items ends that.
+
+**Attributes.** The buttons of the [hero window](react-app.md#hero-window) send the
+[actions with attributes](../backend/progression.md#actions-with-attributes), also for a dead hero: `raiseAttribute(id, points)` one `raise` for each point,
+but no more than are free, `lowerAttribute(id)` and `resetAttributes()`. `heroSheet()` in
+[Progression.js](../../../frontend/public/Progression.js) reads what the window shows from `lvl` and `attrs` of the hero.
 
 **Controller** ([Gamepad.js](../../../frontend/public/Gamepad.js)). The client sends the same
 messages for a controller as for the keyboard and the mouse, so the server does not know of it.

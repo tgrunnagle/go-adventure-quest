@@ -3,6 +3,7 @@ import { Constants } from './Constants.js';
 import { shouldSendAim, wrapAngle } from './Aim.js';
 import { findPad, readPad } from './Gamepad.js';
 import { weaponsOf } from './Inventory.js';
+import { heroSheet } from './Progression.js';
 import { sprites } from './Sprites.js';
 
 const defaultOptions = () => {
@@ -14,7 +15,8 @@ const defaultOptions = () => {
     onSpectatorChange: null,
     onSettingsChange: null,
     onInventoryChange: null,
-    onInventoryOpenChange: null,
+    onHeroSheetChange: null,
+    onWindowChange: null,
     onMutedChange: null,
     onError: null,
     // Called with the reason when the server refuses the rejoin because it does not have the room or the player
@@ -94,9 +96,12 @@ class Game {
     // The room's settings from the newest full update, or null without any, as in a training room
     this.settings = null;
     // What the player's hero has to fight with, as { weapons, canAct } (see weaponsOf in Inventory.js), or
-    // null without a hero. And whether its window is open
+    // null without a hero
     this.inventory = null;
-    this.inventoryOpen = false;
+    // Its level and its attributes (see heroSheet in Progression.js), or null without a hero
+    this.heroSheet = null;
+    // Which window of the hero is open: 'inventory', 'hero' or null
+    this.openWindow = null;
     // The weapon that the player last asked for, as { id, atMs }: the server equips it after an attack, a roll
     // or a stagger
     this.wantedWeapon = null;
@@ -216,9 +221,13 @@ class Game {
       this.options.onInventoryChange = callbacks.onInventoryChange;
       this.options.onInventoryChange(this.inventory);
     }
-    if (callbacks.onInventoryOpenChange) {
-      this.options.onInventoryOpenChange = callbacks.onInventoryOpenChange;
-      this.options.onInventoryOpenChange(this.inventoryOpen);
+    if (callbacks.onHeroSheetChange) {
+      this.options.onHeroSheetChange = callbacks.onHeroSheetChange;
+      this.options.onHeroSheetChange(this.heroSheet);
+    }
+    if (callbacks.onWindowChange) {
+      this.options.onWindowChange = callbacks.onWindowChange;
+      this.options.onWindowChange(this.openWindow);
     }
     if (callbacks.onMutedChange) this.options.onMutedChange = callbacks.onMutedChange;
     if (callbacks.onError) this.options.onError = callbacks.onError;
@@ -287,6 +296,7 @@ class Game {
     this.setIsSpectator(null);
     this.setSettings(null);
     this.setInventory(null);
+    this.setHeroSheet(null);
     this.keysPressed.clear();
     this.guardDevices.clear();
     this.isGuardToRepeat = false;
@@ -611,6 +621,8 @@ class Game {
     if (this.awaitsNewZone) return;
     this.setSettings(this.gameStateManager.settings);
     this.setInventory(this.readInventory());
+    const hero = this.ownHero();
+    this.setHeroSheet(hero && heroSheet(hero));
   }
 
   // The state of the hero of this player on the server, or null without one
@@ -624,25 +636,49 @@ class Game {
     return hero && { weapons: weaponsOf(this.gameStateManager.gameObjects, hero), canAct: !hero.dead };
   }
 
-  // Sets what the hero has, and tells the page if that changed. Without a hero its window closes
+  // Sets what the hero has, and tells the page if that changed. Without a hero its windows close
   setInventory(inventory) {
     if (!inventory) {
       this.wantedWeapon = null;
-      this.setInventoryOpen(false);
+      this.setOpenWindow(null);
     }
     if (JSON.stringify(inventory) === JSON.stringify(this.inventory)) return;
     this.inventory = inventory;
     if (this.options.onInventoryChange) this.options.onInventoryChange(inventory);
   }
 
-  setInventoryOpen(isOpen) {
-    if (isOpen === this.inventoryOpen) return;
-    this.inventoryOpen = isOpen;
-    if (this.options.onInventoryOpenChange) this.options.onInventoryOpenChange(isOpen);
+  // Sets the level and the attributes of the hero, and tells the page if they changed
+  setHeroSheet(sheet) {
+    if (JSON.stringify(sheet) === JSON.stringify(this.heroSheet)) return;
+    this.heroSheet = sheet;
+    if (this.options.onHeroSheetChange) this.options.onHeroSheetChange(sheet);
   }
 
-  toggleInventory() {
-    this.setInventoryOpen(!this.inventoryOpen && Boolean(this.ownHero()));
+  setOpenWindow(name) {
+    if (name === this.openWindow) return;
+    this.openWindow = name;
+    if (this.options.onWindowChange) this.options.onWindowChange(name);
+  }
+
+  // Opens a window of the hero in place of the other one, or closes it
+  toggleWindow(name) {
+    this.setOpenWindow(name !== this.openWindow && this.ownHero() ? name : null);
+  }
+
+  // Spends points on an attribute, as many as asked for or as there are. Unlike actions with items, those with
+  // attributes also work for the dead, and each counts
+  raiseAttribute(id, points) {
+    const count = Math.min(points, this.heroSheet?.free ?? 0);
+    for (let i = 0; i < count; i++) this.sendInput('Action', { type: 'raise', target: id });
+  }
+
+  // Takes a point back from an attribute
+  lowerAttribute(id) {
+    this.sendInput('Action', { type: 'lower', target: id });
+  }
+
+  resetAttributes() {
+    this.sendInput('Action', { type: 'resetAttributes' });
   }
 
   // Sends an action with items, which the server ignores from the dead. The server keeps only the newest
@@ -790,7 +826,8 @@ class Game {
     if (this.canvas?.isConnected) {
       if (isLetterPress(e, 'E')) this.pickUp();
       if (isLetterPress(e, 'Q')) this.nextWeapon();
-      if (isLetterPress(e, 'I')) this.toggleInventory();
+      if (isLetterPress(e, 'I')) this.toggleWindow('inventory');
+      if (isLetterPress(e, 'K')) this.toggleWindow('hero');
     }
 
     // The browser's Back button leaves the game without a cleanup, and the keys

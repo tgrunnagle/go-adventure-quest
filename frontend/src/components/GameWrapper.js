@@ -1,4 +1,6 @@
 import React, { useRef, useEffect, useState } from 'react';
+import { click } from './click';
+import HeroWindow from './HeroWindow';
 import InventoryWindow from './InventoryWindow';
 import { canSignIn, INSECURE_TEXT, signIn, useLogin } from '../login';
 
@@ -36,9 +38,11 @@ const GameWrapper = ({
   const [error, setError] = useState(null);
   const [muted, setMuted] = useState(() => Boolean(window.gameInstance?.isMuted()));
 
-  // What the player's hero has, or null without one (see GameModule.js)
+  // What the player's hero has, and its level and attributes, or null without one (see GameModule.js)
   const [inventory, setInventory] = useState(null);
-  const [inventoryOpen, setInventoryOpen] = useState(false);
+  const [heroSheet, setHeroSheet] = useState(null);
+  // Which window of the hero is open: 'inventory', 'hero' or null
+  const [openWindow, setOpenWindow] = useState(null);
 
   // Initialize the game
   useEffect(() => {
@@ -82,7 +86,8 @@ const GameWrapper = ({
           setSettings && setSettings(settings);
         },
         onInventoryChange: setInventory,
-        onInventoryOpenChange: setInventoryOpen,
+        onHeroSheetChange: setHeroSheet,
+        onWindowChange: setOpenWindow,
         onMutedChange: (isMuted) => {
           setMuted(isMuted);
         },
@@ -135,11 +140,7 @@ const GameWrapper = ({
     }
   };
 
-  // A clicked button keeps the focus, and Space, a key of the game, would press it again
-  const handleToggleInventory = (event) => {
-    event.currentTarget.blur();
-    window.gameInstance?.toggleInventory();
-  };
+  const toggleWindow = (name) => window.gameInstance?.toggleWindow(name);
 
   const { reason } = useLogin();
   // Why a click on "Sign in" did nothing, or could not. The text of the way back may be the reason already
@@ -178,12 +179,22 @@ const GameWrapper = ({
         style={{ '--canvas-aspect': canvasSizeX / canvasSizeY }}
       />
 
-      {inventory && inventoryOpen && (
+      {inventory && openWindow === 'inventory' && (
         <InventoryWindow
           inventory={inventory}
           onEquip={(id) => window.gameInstance?.equip(id)}
           onDrop={(id) => window.gameInstance?.dropItem(id)}
-          onClose={() => window.gameInstance?.toggleInventory()}
+          onClose={() => toggleWindow('inventory')}
+        />
+      )}
+
+      {heroSheet && openWindow === 'hero' && (
+        <HeroWindow
+          sheet={heroSheet}
+          onRaise={(id, points) => window.gameInstance?.raiseAttribute(id, points)}
+          onLower={(id) => window.gameInstance?.lowerAttribute(id)}
+          onReset={() => window.gameInstance?.resetAttributes()}
+          onClose={() => toggleWindow('hero')}
         />
       )}
 
@@ -192,8 +203,13 @@ const GameWrapper = ({
           {muted ? 'Unmute (M)' : 'Mute (M)'}
         </button>
         {inventory && (
-          <button onClick={handleToggleInventory} className="inventory-button">
+          <button onClick={click(() => toggleWindow('inventory'))} className="window-button">
             Inventory (I)
+          </button>
+        )}
+        {heroSheet && (
+          <button onClick={click(() => toggleWindow('hero'))} className="window-button">
+            Hero (K){heroSheet.free > 0 && `: ${heroSheet.free}`}
           </button>
         )}
         <button onClick={handleExitGame} className="exit-button">

@@ -1,4 +1,5 @@
 import { Constants } from './Constants.js';
+import { damageOf } from './Progression.js';
 import { DEFAULT_WEAPON, WEAPONS, weaponOf } from './Weapons.js';
 
 const itemsOf = (gameObjects) => Object.values(gameObjects).filter(({ serverState }) => serverState.objectType === 'item');
@@ -8,13 +9,14 @@ const ORDER = [...WEAPONS.keys()];
 const orderOf = ({ kind }) => ORDER.includes(kind) ? ORDER.indexOf(kind) : ORDER.length;
 
 // The weapons that a hero can fight with: the sword, whose id is '', and what it holds, always in the same
-// order, as { id, name, damage, attackSet, isEquipped }. hero is its state on the server
+// order, as { id, name, damage, attackSet, isEquipped }. damage is that of this hero, with its attributes, or null for a
+// weapon that the client does not know. hero is its state on the server
 export function weaponsOf(gameObjects, hero) {
     const held = itemsOf(gameObjects).map(({ serverState }) => serverState).filter(({ own }) => own === hero.id)
         .sort((a, b) => orderOf(a) - orderOf(b) || (a.id < b.id ? -1 : 1));
     return [{ id: '', kind: DEFAULT_WEAPON }, ...held].map(({ id, kind }) => {
         const { name, damage, attackSet } = weaponOf(kind);
-        return { id, name, damage, attackSet, isEquipped: id === (hero.eq ?? '') };
+        return { id, name, damage: damage === null ? null : damageOf(hero, damage, attackSet), attackSet, isEquipped: id === (hero.eq ?? '') };
     });
 }
 

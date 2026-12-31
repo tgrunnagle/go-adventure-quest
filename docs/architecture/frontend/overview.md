@@ -30,7 +30,7 @@ frontend/
 │   ├── GameStateManager.js         # Object lifecycle, canvas rendering
 │   ├── Camera.js                   # Which part of a large world the canvas shows
 │   ├── Weapons.js                  # The look, name and numbers of each weapon
-│   ├── Progression.js              # How experience gives levels
+│   ├── Progression.js              # How experience gives levels, and what attributes give
 │   ├── Inventory.js                # What a hero holds, and the item in its reach
 │   ├── AnimationsManager.js        # Short-lived visual effects
 │   ├── DefenceEffects.js           # Sparks of a blow that met a guard, and the flash of a parry
@@ -81,7 +81,9 @@ frontend/
 │   │   ├── RoomSettingsDialog.js   # The window of settings on the game page, with the room's name
 │   │   ├── RoomSettingsDialog.css
 │   │   ├── InventoryWindow.js      # The window with the weapons of the player's hero
-│   │   ├── InventoryWindow.css
+│   │   ├── HeroWindow.js           # The window with the level and the attributes of the player's hero
+│   │   ├── HeroWindows.css         # The style of both windows
+│   │   ├── click.js                # The handler of a click on a button of the game
 │   │   └── GameWrapper.js          # Canvas element + game engine bridge
 │   └── pages/
 │       ├── LandingPage.js          # Create/join game lobby

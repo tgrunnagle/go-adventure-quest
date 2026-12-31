@@ -1,6 +1,6 @@
 # React application
 
-> **Covers**: Routing, the landing page, the game page, the bots panel, the game wrapper, the inventory window, the
+> **Covers**: Routing, the landing page, the game page, the bots panel, the game wrapper, the windows of the inventory and the hero, the
 > list of worlds and the way back into a world.
 >
 > **Code**: [`frontend/src/`](../../../frontend/src/),
@@ -142,7 +142,7 @@ Bridge between React and game engine.
 setPlayerName, setRoomName, setRoomCode, setRoomPassword, setGameMaster, setIsSpectator,
 setSettings, setZone, onGone, onLoginEnded, wayBack, onExitGame
 
-**Buttons** below the canvas: Mute, "Inventory (I)" for a hero, and Exit Game.
+**Buttons** below the canvas: Mute, for a hero "Inventory (I)" and "Hero (K)", and Exit Game. With free attribute points the second one says how many: "Hero (K): 3".
 
 **Initialization** (the `useEffect` that calls `initGame()`):
 - Creates canvas ref
@@ -162,7 +162,8 @@ setSettings, setZone, onGone, onLoginEnded, wayBack, onExitGame
   change
 - `onInventoryChange` - Sets the weapons of the player's hero, or null for a spectator,
   once for each change
-- `onInventoryOpenChange` - Shows and hides the inventory window
+- `onHeroSheetChange` - Sets the level and the attributes of the hero, in the same way
+- `onWindowChange` - Sets which window of the hero is shown: `'inventory'`, `'hero'` or null
 - `onMutedChange` - Updates the label of the mute button
 - `onError` - Sets the error the page shows, such as a refused rejoin, the server's `ErrorMessage`
   ("Room not found") or "Connection error". Each successful rejoin clears it with null
@@ -232,11 +233,23 @@ the page joins the world again by itself: `useWayBack()` in [useWayBack.js](../.
 [InventoryWindow](../../../frontend/src/components/InventoryWindow.js), which `GameWrapper` shows over the
 right of the game while the player has it open: with I, the "Inventory (I)" button or its own **Close**. It
 lists the weapons of the hero in the order in which Q goes through them, the sword first, each with its name,
-damage and attack set. The equipped one says "Equipped" and the others have **Equip**. All but the sword have
+damage, with the [attributes](../backend/progression.md#attributes) of the hero, and attack set. The equipped one says "Equipped" and the others have **Equip**. All but the sword have
 **Drop**. The list is `inventory` of `GameModule`, which follows the server's updates, so it changes with
 each pickup and only once the server has done what a button asks. The buttons are disabled while the hero is
 dead.
 
 It is a `<dialog>` that is open but not modal, so the player walks and fights on beside it. A click in it is
 no attack (see `handleCanvasMouseDown()` in [GameModule](engine.md#gamemodule-gamemodulejs)). A clicked
-button gives up the focus, or Space would press it again. The window closes when the page has no hero any more.
+button gives up the focus, or Space would press it again. The window closes when the page has no hero any more,
+and when the [hero window](#hero-window) opens.
+
+### Hero window
+
+[HeroWindow](../../../frontend/src/components/HeroWindow.js) shows `heroSheet` of `GameModule`: the level, the free points, and each
+[attribute](../backend/progression.md#attributes) with its value and what it gives now. It opens and closes with K, "Hero (K)" or its **Close**, and
+otherwise works as the inventory window does, in whose place it opens.
+
+- **+1** and **+5** spend points on an attribute, +5 as many as there are up to five. They are disabled without a free point.
+- **−1** takes one back, and is disabled at the start of the attribute.
+- **Take back all points** does not ask, since it costs nothing to spend them again.
+- They work for a dead hero too. An attribute that the page does not know is there with its ID as its name, without what it gives.
