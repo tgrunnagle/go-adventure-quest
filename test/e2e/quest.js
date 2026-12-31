@@ -149,7 +149,7 @@ async function goThrough(page, name, key, zone) {
 
 // Runs a hero from place to place without a stop, within 10 px on each axis. The page itself presses the keys: on a
 // busy machine each call to it takes so long that the hero would stop, or run far past a turn. A long way needs a
-// timeout of its own
+// timeout of its own. Stops with an error if the hero dies
 export async function runAlong(page, name, places, { timeoutMs = 20_000 } = {}) {
   await page.evaluate(([name, places, timeoutMs]) => new Promise((resolve, reject) => {
     const deadline = Date.now() + timeoutMs;
@@ -163,13 +163,14 @@ export async function runAlong(page, name, places, { timeoutMs = 20_000 } = {}) 
     };
     let left = places;
     const look = () => {
-      const { x, y } = Object.values(window.gameInstance.gameStateManager.gameObjects).map(({ serverState }) => serverState)
+      const { x, y, dead } = Object.values(window.gameInstance.gameStateManager.gameObjects).map(({ serverState }) => serverState)
         .find(state => state.objectType === 'hero' && state.name === name);
       const isAt = (place) => Math.abs(place.x - x) <= 10 && Math.abs(place.y - y) <= 10;
       while (left.length > 0 && isAt(left[0])) left = left.slice(1);
-      if (left.length === 0 || Date.now() > deadline) {
+      if (left.length === 0 || dead || Date.now() > deadline) {
         hold([]);
         if (left.length === 0) resolve();
+        else if (dead) reject(new Error(`${name} died at ${x}, ${y}`));
         else reject(new Error(`${name} did not get to ${JSON.stringify(left[0])}, but to ${x}, ${y}`));
         return;
       }
