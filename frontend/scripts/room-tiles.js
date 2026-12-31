@@ -14,6 +14,16 @@ const ROCK_FRONT = [
     ['LLLLLLLLLL', 'dddddddddd', 'dsdddddsdd', 'dsddddddds', 'ddddsddddd', 'ddddsddsdd', 'dsdddddsdd', 'dssddddddd', 'ssssssssss', 'ssssssssss'],
     ['LLLLLLLLLL', 'dddddddddd', 'dddsdddddd', 'dddsddddsd', 'dddddddssd', 'dsdddddddd', 'dsddsddddd', 'ddddssddds', 'ssssssssss', 'ssssssssss'],
 ];
+// Dressed stone: the tops of large blocks, and their front with joints and a niche
+const MASONRY = [
+    ['LLLLLLLLLd', 'Lbbbbbbbbd', 'Lbbbbbbbbd', 'Lbbbbbbbbd', 'Lbbbbbbbbd', 'Lbbbbbbbbd', 'Lbbbbbbbbd', 'Lbbbbbbbbd', 'Lbbbbbbbbd', 'dddddddddd'],
+    ['LLLLLLLLLd', 'Lbbbbbbbbd', 'Lbbdbbbbbd', 'Lbbddbbbbd', 'Lbbbdbbbbd', 'Lbbbddbbbd', 'Lbbbbdbbbd', 'Lbbbbbbbbd', 'Lbbbbbbbbd', 'dddddddddd'],
+    ['LLLLLLLLLd', 'Lbbbbbbbbd', 'LbbbLLbbbd', 'LbbLddLbbd', 'LbbLddLbbd', 'LbbbLLbbbd', 'LbbbLLbbbd', 'LbbbLLbbbd', 'Lbbbbbbbbd', 'dddddddddd'],
+];
+const MASONRY_FRONT = [
+    ['LLLLLLLLLL', 'dddddddddd', 'ddddsddddd', 'ddddsddddd', 'ddddsddddd', 'ssssssssss', 'dsdddddddd', 'dsdddddddd', 'ssssssssss', 'ssssssssss'],
+    ['LLLLLLLLLL', 'dddddddddd', 'dddssssddd', 'ddsnnnnsdd', 'ddsnnnnsdd', 'ddsnnnnsdd', 'ddsnnnnsdd', 'dddddddddd', 'ssssssssss', 'ssssssssss'],
+];
 // fills: the top of a block. tops: the front of a block, over the first fill, where the ground below it
 // is free. plants: grow behind a block, from the bottom of the cell above. hang: the shadow of a block on
 // the ground, from the top of the cell below.
@@ -27,6 +37,16 @@ const TILE_ART = {
             ['..w.......', '.wyw..w...', '..w..wyw..', '..G...w...', 'GgGgGgGgGG'],
         ],
         hang: ['oooooooooo', 'oooooooooo', 'o.o.o.o.o.'],
+    },
+    crypt: {
+        colors: { L: '#8d86a0', b: '#6f6884', d: '#565069', s: '#403b52', n: '#2c283a', 1: '#8d86a0', g: '#7d93a0', w: '#f0ead8', f: '#ffd98a', c: '#d8d0bc', o: '#8f899b' },
+        fills: MASONRY,
+        tops: MASONRY_FRONT,
+        plants: [ // candles, and a cobweb
+            ['..f....f..', '..f....f..', '..w....w..', '..w..f.w..', '.ccc.w.cc.'],
+            ['g........g', '.g.gggg.g.', 'g.g....g.g', '.g......g.'],
+        ],
+        hang: ['oooooooooo', 'oooooooooo', '.o.o.o.o.o'],
     },
 };
 

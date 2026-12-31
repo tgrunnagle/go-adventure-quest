@@ -10,6 +10,7 @@ import { DEFAULT_THEME, ROOM_THEMES } from '../public/RoomThemes.js';
 import { ART_SCALE, backdropSheet, FRAMES, SHEETS, sprites, TILES } from '../public/Sprites.js';
 import { BlockGameObject } from '../public/game_objects/BlockGameObject.js';
 import { RENDERERS } from '../public/game_objects/registry.js';
+import roomTiles from '../scripts/room-tiles.js';
 import { boltState, heroState } from './fake-browser.mjs';
 
 // A 2D context that records each method call as [name, ...arguments], and each
@@ -90,6 +91,13 @@ test('every room theme has a backdrop the size of a room and a row of tiles', ()
         TILES.forEach(tile => assert.equal(FRAMES[theme + tile]?.sheet, 'tiles', theme + tile));
     });
     assert.deepEqual(sizes.tiles, { width: TILES.length * 10, height: themes.length * 10 });
+});
+
+test('AC2.3: the Crypt has a backdrop and tiles of its own', () => {
+    const data = theme => readFileSync(new URL(`../public/sprites/${backdropSheet(theme)}.png`, import.meta.url));
+    assert.notDeepEqual(data('crypt'), data('vale'));
+    const [crypt, vale] = [roomTiles.TILE_ART.crypt, roomTiles.TILE_ART.vale];
+    ['colors', 'fills', 'tops', 'plants', 'hang'].forEach(part => assert.notDeepEqual(crypt[part], vale[part], part));
 });
 
 // CI runs only this component's tests when only the client's themes change
@@ -418,8 +426,8 @@ test('every sprite is used: each sheet holds frames or is a backdrop, and the cl
     }
     draw(ctx => sprites.draw(ctx, 'reticle', 0, 0));
     const cells = Array.from({ length: 900 }, (_, i) => [i % 30, 2 * Math.floor(i / 30)]);
-    draw(ctx => tileCells([...cells, ...cells.map(([column, row]) => [column, row + 100]), ...cells.map(([column, row]) => [column, row + 101])], 'vale')
-        .forEach(({ frame }) => sprites.draw(ctx, frame, 0, 0)));
+    const ground = [...cells, ...cells.map(([column, row]) => [column, row + 100]), ...cells.map(([column, row]) => [column, row + 101])];
+    Object.keys(ROOM_THEMES).forEach(theme => draw(ctx => tileCells(ground, theme).forEach(({ frame }) => sprites.draw(ctx, frame, 0, 0))));
 
     assert.deepEqual(Object.keys(FRAMES).filter(name => !drawn.has(name)), []);
 });

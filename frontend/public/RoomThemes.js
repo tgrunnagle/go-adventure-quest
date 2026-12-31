@@ -3,6 +3,7 @@
 // ground and repeats over the map, and its row of tiles, in this order.
 export const ROOM_THEMES = {
     vale: { backdropColor: '#b5d58c' },
+    crypt: { backdropColor: '#b3adbd' },
 };
 
 export const DEFAULT_THEME = 'vale';

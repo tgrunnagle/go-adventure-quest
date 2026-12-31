@@ -86,8 +86,41 @@ function drawVale(p) {
     }
 }
 
+// ---------------------------------------------------------------------- crypt
+
+// A floor of large worn slabs. It repeats over the map, so the rows of slabs fit into it an even number of times
+function drawCrypt(p) {
+    const [slabWidth, slabHeight] = [40, 25];
+    p.rect(0, 0, WIDTH, HEIGHT, '#b3adbd');
+    for (let row = 0; row < HEIGHT / slabHeight; row++) {
+        for (let column = 0; column < WIDTH / slabWidth; column++) {
+            const y = row * slabHeight;
+            const x = column * slabWidth + (row % 2) * slabWidth / 2;
+            const spot = (dx, dy, w, h, color) => {
+                for (let i = 0; i < w; i++) p.rect((x + dx + i) % WIDTH, y + dy, 1, h, color);
+            };
+            spot(0, 0, slabWidth, slabHeight, pick(['#b3adbd', '#b3adbd', '#aea8b8', '#b9b3c2']));
+            spot(0, 0, slabWidth, 1, '#c3bdcc');
+            spot(0, 1, 1, slabHeight - 1, '#c3bdcc');
+            spot(0, slabHeight - 1, slabWidth, 1, '#a49eae');
+            spot(slabWidth - 1, 1, 1, slabHeight - 1, '#a49eae');
+            for (let i = 0; i < 9; i++) { // worn places
+                spot(randomInt(2, slabWidth - 5), randomInt(2, slabHeight - 3), randomInt(1, 3), 1, pick(['#a9a3b3', '#bfb9c8']));
+            }
+            if (randomInt(0, 4) === 0) { // a crack that runs down from the upper edge
+                let at = randomInt(8, slabWidth - 9);
+                for (let dy = 1; dy < randomInt(9, slabHeight - 4); dy++) {
+                    at += randomInt(-1, 1);
+                    spot(at, dy, 1, 1, '#a49eae');
+                }
+            }
+        }
+    }
+}
+
 const BACKDROPS = {
     vale: drawVale,
+    crypt: drawCrypt,
 };
 
 Object.keys(ROOM_THEMES).forEach((theme) => {
