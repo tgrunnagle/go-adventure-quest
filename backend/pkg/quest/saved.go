@@ -17,8 +17,8 @@ const (
 	// one room, whose state savedState2 is. A change that older code would read wrongly needs a new one, and SplitWorld
 	// and the readers have to go on reading the older ones.
 	savedVersion = 8
-	// gatesVersion has no bosses, skillsVersion no gates either, attributesVersion no skills either, experienceVersion no attributes either, and
-	// zonesVersion, the first with zones, no experience either. All else is as in savedVersion
+	// gatesVersion has no bosses, skillsVersion no gates either, attributesVersion no skills either, experienceVersion no
+	// attributes either, and zonesVersion, the first with zones, no experience either. All else is as in savedVersion
 	gatesVersion      = 7
 	skillsVersion     = 6
 	attributesVersion = 5

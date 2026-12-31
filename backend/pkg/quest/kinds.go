@@ -284,9 +284,9 @@ func (e kindEntry) parseBoss() (*Boss, error) {
 	}
 	boss := &Boss{LowHealthPause: millis(e.LowHealthPauseMs), Leaves: e.Leaves}
 	mechanics := make(map[Mechanic]bool)
-	for _, attack := range e.Attacks {
+	for i, attack := range e.Attacks {
 		if err := attack.checkOfEnemy(true); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("attack %d (%s): %w", i+1, attack.Mechanic, err)
 		}
 		// Its player tells the attacks apart by the mechanic, and its script has no use for a shot
 		if attack.Mechanic == MechanicShot || mechanics[attack.Mechanic] {

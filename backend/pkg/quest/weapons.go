@@ -54,7 +54,8 @@ type weaponEntry struct {
 }
 
 // parseItems reads a data file with the attack sets and the weapons, whose cells must not be those of
-// enemies. A weapon that a boss among them leaves has none. It returns the default weapon and the others. An error names the entry it is about.
+// enemies. A weapon that a boss among them leaves has none. It returns the default weapon and the others. An error names
+// the entry it is about.
 func parseItems(file []byte, enemies []Kind) (*Weapon, []*Weapon, error) {
 	var data struct {
 		// AttackSets has the attacks of each set by their slots

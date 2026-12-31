@@ -51,7 +51,8 @@ The map says where a boss stays (`hall`, [maps](maps.md#the-hall-of-a-boss)). On
 2. It turns to the nearest hero.
 3. `chooseAttack()` looks for an attack that can hit, at the nearest hero first. After the same attack three times in a row
    (`mostInRow`) it takes another one if that is possible, also at a hero farther away.
-4. With one, it stands still and begins it as its pause ends. Without one, it walks to the nearest hero, [around walls](quest.md#path-finding).
+4. With one, it stands still and begins it as its pause ends. Without one, it walks to the nearest hero, [around walls](quest.md#path-finding). Its searches for a way
+   cover all of the hall (`brain.within`), so no hero in there is out of its reach.
 
 The state key `atk` has the mechanic of the attack that it does, from the wind-up to the end of the recovery, and is empty otherwise. Only a boss has it. The page
 [draws](../frontend/objects.md#individual-game-objects) each wind-up in its own way.
@@ -71,7 +72,8 @@ before there was a Warden has none there, so it finds one in its Crypt.
 
 ## Another boss
 
-It needs a kind in `kinds.json`, with a copy in bot2, a weapon without a cell in `items.json`, a map with a `hall` and its
+It needs a kind in `kinds.json`, with a copy in bot2, a weapon without a cell in `items.json`, with a copy in bot2 and a look and a
+sprite in [Weapons.js](../../../frontend/public/Weapons.js), a map with a `hall` and its
 cell, a sprite, and a look in `ENEMY_LOOKS`. A page tells its attacks apart by their mechanics. A map has one hall, and all bosses on it share it.
 
 ## Tests

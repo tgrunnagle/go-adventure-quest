@@ -3,6 +3,8 @@ package quest
 import (
 	"math"
 	"time"
+
+	"go-ws-server/pkg/engine/geo"
 )
 
 // brain is what an enemy that follows a script knows: it waits at its home, chases a hero that it
@@ -11,7 +13,9 @@ import (
 // script-only enemy gets none, and has a script of its own in scripts.
 type brain struct {
 	homeX, homeY float64
-	target       *Actor
+	// within is the hall of a boss, all of which its searches for a way cover, or nil for any other enemy
+	within *geo.Box
+	target *Actor
 	// wasEngaged is whether it had a target in the last tick
 	wasEngaged bool
 	// seenX and seenY are where it last saw its target

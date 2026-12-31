@@ -160,8 +160,9 @@ func (a *Actor) numbers() numbers {
 	return n
 }
 
-// attack returns the attack of the actor: that of its kind for an enemy, for a boss the one that it chose last, and for a hero the one that it is in, or else
-// that of its weapon. The latter has the times of the next attack, but not its damage (see begin).
+// attack returns the attack of the actor: that of its kind for an enemy, for a boss the one that it chose last, and for a
+// hero the one that it is in, or else that of its weapon. The latter has the times of the next attack, but not its damage
+// (see begin).
 func (a *Actor) attack() *Attack {
 	switch {
 	case a.kind.Boss != nil && a.brain.boss.chosen != nil:

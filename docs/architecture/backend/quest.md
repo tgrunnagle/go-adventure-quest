@@ -212,7 +212,7 @@ Death and a reset end all that it does about a hero (`pursue()`).
 
 An enemy goes straight to a place when it has room to, and otherwise follows the way of its last search
 (`goTo()`). A search (`findWay()`) goes over a lattice of places 10 px apart (`latticePx`), of those within
-600 px (`searchPx`) of the enemy's home on which it has room to stand. It finds the shortest way, of steps to
+600 px (`searchPx`) of the enemy's home, or for a [boss](boss.md#the-script) of all its hall, on which it has room to stand. It finds the shortest way, of steps to
 all eight neighbours, and keeps its corners. Other enemies are not in the way: they push each other apart.
 
 An enemy searches at most every 250 ms (`searchEvery`), and a room does at most 4 searches in a tick

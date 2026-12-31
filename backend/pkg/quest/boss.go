@@ -117,6 +117,7 @@ func (a *Actor) choose(attack *Attack) {
 
 // restore puts a boss at its home, unharmed and as if it had never fought.
 func (r *rules) restore(a *Actor) {
+	// Its hall is still empty: whatever harms it from outside from now on is undone in the next tick
 	emptySince := a.brain.boss.emptySince
 	a.live(a.brain.homeX, a.brain.homeY)
 	a.dir = math.Pi / 2

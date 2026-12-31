@@ -152,11 +152,11 @@ func TestKinds_DataFile(t *testing.T) {
 		{"longer pause at low health", `"lowHealthPauseMs": 500`, `"lowHealthPauseMs": 1201`, []string{`"warden"`, "lowHealthPauseMs"}},
 		{"pause at low health of another", `"name": "Archer", `, `"name": "Archer", "lowHealthPauseMs": 1, `, []string{`"archer"`, "lowHealthPauseMs"}},
 		{"boss that leaves nothing", `, "leaves": "greatsword"`, ``, []string{`"warden"`, "leaves"}},
-		{"wrong number in attacks", `"minStartPx": 120, "startPx": 270`, `"minStartPx": 120`, []string{`"warden"`, "startPx"}},
+		{"wrong number in attacks", `"minStartPx": 120, "startPx": 270`, `"minStartPx": 120`, []string{`"warden"`, "attack 2 (charge)", "startPx"}},
 		{"charges from nowhere", `"minStartPx": 120`, `"minStartPx": 271`, []string{`"warden"`, "minStartPx"}},
 		{"least distance of another", `"startPx": 200`, `"minStartPx": 100, "startPx": 200`, []string{`"brute"`, "minStartPx"}},
 		{"boss that keeps away", `"minStartPx": 120`, `"keepAwayPx": 120`, []string{`"warden"`, "keepAwayPx"}},
-		{"recovery of a boss shorter than a hold", `"recoveryMs": 1300`, `"recoveryMs": 249`, []string{`"warden"`, "recoveryMs"}},
+		{"recovery of a boss shorter than a hold", `"recoveryMs": 1300`, `"recoveryMs": 249`, []string{`"warden"`, "attack 2 (charge)", "recoveryMs"}},
 		{"misspelt number", `"radiusPx": 22`, `"radius": 22`, []string{"radius"}},
 	} {
 		changed := strings.Replace(string(kindsFile), tt.old, tt.new, 1)

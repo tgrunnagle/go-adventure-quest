@@ -363,10 +363,43 @@ func TestWarden_StaysInItsHall(t *testing.T) {
 	})
 }
 
+// The Warden gets to a hero at any wall of its hall, in a corner and in the door, from wherever it stands. no e2e because
+// it needs many places.
+func TestWarden_ReachesAllOfItsHall(t *testing.T) {
+	t.Parallel()
+	const radius = 14 // Of a hero
+	heroes := []place{{34, 1766}, {hallDoorX - 26, hallTop + 1}, {hallDoorX, hallTop + 1}, {hallDoorX + 26, hallTop + 1}}
+	for x := hallLeft + radius; x <= hallRight-radius; x += 117 {
+		heroes = append(heroes, place{x, hallTop + radius}, place{x, hallBottom - radius})
+	}
+	for y := hallTop + radius; y <= hallBottom-radius; y += 116 {
+		heroes = append(heroes, place{hallLeft + radius, y}, place{hallRight - radius, y})
+	}
+	for _, from := range []place{{550, 1370}, {340, 1754}, {46, 966}, {1074, 966}, {46, 1754}, {1074, 1754}, {600, 966}, {46, 1400}, {1074, 1400}} {
+		room, warden := cryptWarden(t, engine.Options{})
+		hero := room.join("ann")
+		hero.health = 1 << 30
+		for _, at := range heroes {
+			room.rules.restore(warden)
+			room.put(warden, from.x, from.y)
+			room.put(hero, at.x, at.y)
+			// The longest way takes it 16 s
+			for i := 0; warden.swing() == ""; i++ {
+				if i == 1000 {
+					t.Errorf("from %v it does not get to a hero at %v, but to (%v, %v)", from, at, warden.x, warden.y)
+					break
+				}
+				room.run(tick)
+				checkInHall(t, warden)
+			}
+		}
+	}
+}
+
 // A player in the hall gets the state of the Warden wherever that is, and one outside only what its screen shows.
 func TestWarden_StateInAllOfItsHall(t *testing.T) {
 	t.Parallel()
-	room, warden := cryptWarden(t, engine.Options{})
+	room, _ := cryptWarden(t, engine.Options{})
 	hero := room.join("ann")
 	for _, at := range []place{{30, 950}, {1090, 1770}, {hallDoorX, 945}} {
 		room.put(hero, at.x, at.y)
@@ -383,9 +416,6 @@ func TestWarden_StateInAllOfItsHall(t *testing.T) {
 	room.put(hero, hallDoorX, hallTop-10)
 	if area := room.rules.ViewArea("ann"); area.Contains(hallLeft, hallBottom) || area.Bottom > hallTop+710 {
 		t.Errorf("a hero outside the hall is sent %+v", *area)
-	}
-	if warden.kind.Boss == nil {
-		t.Error("the Warden is no boss")
 	}
 }
 

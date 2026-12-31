@@ -81,6 +81,10 @@ func newRules(room engine.Room) *rules {
 		for _, mark := range room.Map().GetMarks(kind.Cell) {
 			enemy := newActor(markID(room.Map(), "enemy", mark), kind.Name, kind, room.Clock())
 			enemy.brain = &brain{homeX: mark.Center.X, homeY: mark.Center.Y}
+			if kind.Boss != nil {
+				hall := r.hall()
+				enemy.brain.within = &hall
+			}
 			enemy.dir = math.Pi / 2
 			enemy.live(mark.Center.X, mark.Center.Y)
 			r.place(enemy)
@@ -619,7 +623,8 @@ func (r *rules) AfterEvent(*game_objects.GameEvent) {}
 
 // Reset puts the enemies back to their homes and the heroes, in the order they joined, to the start of
 // the map, all alive and without items, experience or points of either kind, and all items to where the map has them, also
-// those of players that are away. It takes away what bosses have left, removes the bolts, closes the gates, and sets all counts to 0.
+// those of players that are away. It takes away what bosses have left, removes the bolts, closes the gates, and sets all
+// counts to 0.
 func (r *rules) Reset() {
 	for _, b := range r.bolts {
 		r.room.RemoveObject(b.GetID())
