@@ -24,7 +24,8 @@ type Attribute struct {
 
 // PerPoint is what a point of an attribute gives a hero.
 type PerPoint struct {
-	// DamagePercent is how much more damage it does with the weapons of an attack set, in percent of theirs
+	// AttackSet and DamagePercent are how much more damage it does with the weapons of that attack set, in percent of
+	// theirs
 	AttackSet     string `json:"attackSet"`
 	DamagePercent int    `json:"damagePercent"`
 	// Health and Stamina are added to its full health and its full stamina
@@ -92,7 +93,7 @@ func (a *Actor) freePoints() int {
 }
 
 // moveAttributes does an action with attributes now, whatever the hero does, or nothing if it cannot be done. Clients
-// see it with the next tick, and it is saved then too (see noteMoved).
+// see it with the next tick, and it is saved then too (see noteMovedPoints).
 func (a *Actor) moveAttributes(event *game_objects.GameEvent) {
 	next := slices.Clone(a.spent)
 	target, _ := event.Data[dataTarget].(string)
@@ -117,14 +118,14 @@ func (a *Actor) moveAttributes(event *game_objects.GameEvent) {
 	if a.staminaBackFrom.Before(now) {
 		a.staminaBackFrom = now
 	}
-	a.hasMoved = true
+	a.hasMovedPoints = true
 }
 
-// noteMoved counts the points that a hero has moved as a change to save. Not each move does that, since a room saves
+// noteMovedPoints counts the points that a hero has moved as a change to save. Not each move does that, since a room saves
 // after every input, and a client can send many between two ticks.
-func (a *Actor) noteMoved() {
-	a.hasChanged = a.hasChanged || a.hasMoved
-	a.hasMoved = false
+func (a *Actor) noteMovedPoints() {
+	a.hasChanged = a.hasChanged || a.hasMovedPoints
+	a.hasMovedPoints = false
 }
 
 // attributesText returns the points that a hero has spent as clients get them, such as "str:2,con:1": in the order of

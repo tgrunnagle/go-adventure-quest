@@ -39,7 +39,7 @@ These are the numbers of a hero:
   nothing adds up over the ticks, and uneven ticks give the same.
 - Coming to life and a reset give all of it back (`live()`).
 
-So a hero that strikes on and on with a sword is out of stamina after 7 blows, with a longsword after 5 and
+So a hero with every [attribute](progression.md#attributes) at 10 that strikes on and on with a sword is out of stamina after 7 blows, with a longsword after 5 and
 with a bow after 9. A skeleton takes 6 blows of a sword. A hero without stamina can still roll about every
 820 ms, but does nothing else then.
 
@@ -77,6 +77,8 @@ where the attacker stands, for a charge from where that was before the tick, and
 | holds | is **blocked**: no harm | 1.5 stamina per damage |
 | costs more than is left | **breaks the guard** | all stamina, and health for what is missing: that divided by 1.5, rounded up |
 
+For a hero with 100 stamina, which has its [Constitution](progression.md#attributes) at 10:
+
 | Blow | Costs | A full guard holds | The next one finds | and takes |
 |---|---|---|---|---|
 | Skeleton, 20 | 30 | 3 | 10 | 14 health |
@@ -108,6 +110,8 @@ same break and events. Its numbers are its `guard` and `stamina` in `kinds.json`
   however it ended, or from when the enemy became engaged, to the next wind-up (`Actor.pause()`, `noteEngaged()`). It holds for a controlled
   enemy too, and a press of the attack in it waits as [any other](#one-thing-at-a-time). Other kinds have a pause of 0.
 - It never parries: `parseKinds()` refuses the numbers of a parry in its entry.
+
+For blows of a hero with every [attribute](progression.md#attributes) at 10:
 
 | Blow from the front | Costs | A full guard holds | The next one finds | and takes |
 |---|---|---|---|---|

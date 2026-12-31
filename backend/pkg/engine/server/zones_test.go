@@ -21,6 +21,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"go-ws-server/pkg/engine"
 	"go-ws-server/pkg/engine/constants"
 	"go-ws-server/pkg/engine/game_maps"
 	"go-ws-server/pkg/engine/simclock"
@@ -252,6 +253,28 @@ func TestZones_ThereAndBack(t *testing.T) {
 	if got := storedState(t, yard, "item-4-4", quest.StateOwner); got != created.PlayerID {
 		t.Errorf("back in the yard the longsword is of %v, want ann", got)
 	}
+}
+
+// The attribute points of a hero go with it through a passage and back.
+func TestZones_KeepAttributes(t *testing.T) {
+	t.Parallel()
+	st := startZones(t)
+	created, yard := st.create(zonesRequest)
+	field := zone(t, yard, "field")
+	yard.world.lock.Lock()
+	yard.world.state.Heroes[engine.Owner{Username: "BEN"}] = json.RawMessage(`{"version": 5, "xp": 40}`)
+	yard.world.lock.Unlock()
+	joined := joinRoom(t, st.server, created, "Ben", false)
+	ben := st.connect(yard, joined.PlayerID, joined.PlayerToken)
+
+	ben.walk(yard, joined.PlayerID, 200, 110)
+	ben.action(types.Action{Type: "raise", Target: "str"})
+	ben.goThrough("D", joined.PlayerID, field)
+	roomState(t, field, joined.PlayerID, quest.StateAttributes, "str:1")
+	ben.action(types.Action{Type: "raise", Target: "con"})
+	ben.goThrough("A", joined.PlayerID, yard)
+	roomState(t, yard, joined.PlayerID, quest.StateAttributes, "str:1,con:1")
+	roomState(t, yard, joined.PlayerID, quest.StateMaxHealth, 102)
 }
 
 // AC1.3: a key that is let go while the hero is on its way does not go on moving it, and one that is held moves it

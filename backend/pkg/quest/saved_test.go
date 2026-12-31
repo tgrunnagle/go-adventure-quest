@@ -244,7 +244,7 @@ func TestSplitWorld(t *testing.T) {
 		t.Errorf("the split world is refused: %v", err)
 	}
 	if _, err := (Quest{}).SplitWorld(MapVale, json.RawMessage(`{"version": 6}`)); err == nil || !strings.Contains(err.Error(), "unknown format 6") {
-		t.Errorf("a state of format 5 gives the error %v", err)
+		t.Errorf("a state of format 6 gives the error %v", err)
 	}
 }
 

@@ -202,7 +202,7 @@ func TestAttributes_ParseRefused(t *testing.T) {
 		}
 		enemy.Handle(room.rules.event(EventAttributeInput, map[string]interface{}{dataPlayerID: enemy.GetID(), dataAction: name, dataTarget: "str"}), nil)
 	}
-	if room.run(tick); len(enemy.spent) != 0 || enemy.hasMoved {
+	if room.run(tick); len(enemy.spent) != 0 || enemy.hasMovedPoints {
 		t.Error("an enemy has spent points")
 	}
 	if _, has := enemy.GetStateValue(StateAttributes); has {
@@ -411,8 +411,8 @@ func TestAttributes_BlowUnderWay(t *testing.T) {
 	}
 }
 
-// AC4.4: a reset takes the points with the levels, also from a hero that is away. no e2e because it is the rules' part
-// of a reset, which pages show elsewhere.
+// AC4.4: a reset takes the points with the levels, also from a hero that is away. no e2e because the page offers no
+// reset.
 func TestReset_Attributes(t *testing.T) {
 	t.Parallel()
 	room, hero := alone(t)

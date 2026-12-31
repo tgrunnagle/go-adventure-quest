@@ -85,7 +85,7 @@
 .hero-window .btn {
   padding: 0 0.2rem;
   border-width: calc(3 * var(--art-px));
-  font-family: var(--text-font); /* The 5 of the other one looks like S */
+  font-family: var(--text-font); /* The 5 of --title-font looks like an S */
 }
 
 .hero-window > .btn + .btn {

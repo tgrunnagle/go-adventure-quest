@@ -84,7 +84,7 @@ They cost nothing, and work anywhere, in a fight, in any move and for a dead her
 
 - **They count as they arrive** (`Actor.Handle()`), and none waits or replaces another one: five of them between two ticks move five
   points. Clients see it with the next tick.
-- **They are saved with the next tick.** A move only marks the hero (`Actor.hasMoved`), and `AfterTick()` makes one change to save of any
+- **They are saved with the next tick.** A move only marks the hero (`Actor.hasMovedPoints`), and `AfterTick()` makes one change to save of any
   number of them (`NoteChanges()`). A hero that leaves before that is saved as it leaves (`keepUnsaved()`), and the room calls
   `NoteChanges()` as it closes.
 - `ParseAction()` refuses an unknown attribute, and all three for an enemy. The error does not repeat what was sent.

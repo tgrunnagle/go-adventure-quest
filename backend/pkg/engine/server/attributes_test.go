@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"go-ws-server/pkg/engine/constants"
+	"go-ws-server/pkg/engine/game_objects"
 	"go-ws-server/pkg/engine/types"
 	"go-ws-server/pkg/quest"
 	"go-ws-server/pkg/store/storetest"
@@ -93,13 +95,18 @@ func TestAttributes_Refused(t *testing.T) {
 		st := newControlTest(t)
 		room, player, _ := questRoom(t, st.server)
 		client := st.connect(room, player.ID, player.Token)
-		before := room.GetAllGameObjectStates()
-		for _, action := range ofUnknown {
+		witness := &attributeWitness{BaseGameObject: game_objects.NewBaseGameObject("witness", constants.ObjectTypeBlock)}
+		room.simLock.Lock()
+		room.AddObject(witness)
+		room.simLock.Unlock()
+		for _, action := range append(ofUnknown, types.Action{Type: "raise", Target: "str"}) {
 			client.action(action)
 		}
 		client.rejoin(room, player) // Answered after what was sent before it
-		if got := room.GetAllGameObjectStates(); !reflect.DeepEqual(got, before) {
-			t.Errorf("the game is %v, want %v", got, before)
+		room.simLock.Lock()
+		defer room.simLock.Unlock()
+		if want := []any{"str"}; !reflect.DeepEqual(witness.targets, want) {
+			t.Errorf("the objects of the room get moves of points of %v, want only the known one, %v", witness.targets, want)
 		}
 	})
 
@@ -127,6 +134,21 @@ func TestAttributes_Refused(t *testing.T) {
 			t.Errorf("with a direction besides them %v are controlled, want %s", got, enemyID)
 		}
 	})
+}
+
+// attributeWitness notes the attributes of the moves of points that reach the objects of a room.
+type attributeWitness struct {
+	*game_objects.BaseGameObject
+	targets []any
+}
+
+func (w *attributeWitness) GetEventTypes() []game_objects.EventType {
+	return []game_objects.EventType{quest.EventAttributeInput}
+}
+
+func (w *attributeWitness) Handle(event *game_objects.GameEvent, _ []game_objects.GameObject) *game_objects.GameObjectHandleEventResult {
+	w.targets = append(w.targets, event.Data["target"])
+	return game_objects.NewGameObjectHandleEventResult(false, nil)
 }
 
 func findState(states []map[string]interface{}, id string) map[string]interface{} {

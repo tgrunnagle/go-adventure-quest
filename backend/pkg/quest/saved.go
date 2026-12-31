@@ -158,13 +158,13 @@ func (r *rules) Save() (engine.Changes, error) {
 // NoteChanges lets the next Save return the attribute points that have been moved since the last tick.
 func (r *rules) NoteChanges() {
 	for _, a := range r.actors {
-		a.noteMoved()
+		a.noteMovedPoints()
 	}
 }
 
 // keepUnsaved lets the next Save return what a hero has that leaves with an unsaved change.
 func (r *rules) keepUnsaved(hero *Actor) {
-	hero.noteMoved()
+	hero.noteMovedPoints()
 	if !hero.hasChanged {
 		return
 	}

@@ -69,11 +69,11 @@ the binary:
 |---|---|---|---|---|---|---|---|
 | Faction | `heroes` | `monsters` | `monsters` | `monsters` | `monsters` | `monsters` | `monsters` |
 | Cell in a layout | | `E` | `A` | `R` | `M` | `H` | `S` |
-| Health | 100 | 150 | 75 | 300 | 100 | 75 | 100 |
+| Health | 100, and more with [Constitution](progression.md#attributes) | 150 | 75 | 300 | 100 | 75 | 100 |
 | Radius | 14 px | 14 px | 14 px | 22 px | 14 px | 14 px | 14 px |
 | Speed | 170 px/s | 95 px/s | 110 px/s | 70 px/s | 125 px/s | 120 px/s | 80 px/s |
 | [Mechanic](#attack-mechanics) | by its [weapon](items.md#weapons-and-attack-sets) | sweep | shot | charge | sweep | shot | sweep |
-| Damage | by its weapon | 20 | 15 | 35 | 15 | 15 | 20 |
+| Damage | by its weapon and its [attributes](progression.md#attributes) | 20 | 15 | 35 | 15 | 15 | 20 |
 | Wind-up, recovery | by its weapon | 450 ms, 650 ms | 600 ms, 900 ms | 800 ms, 1200 ms | 400 ms, 500 ms | 600 ms, 700 ms | 500 ms, 800 ms |
 | Pause between attacks | | 0 | 0 | 0 | 0 | 0 | 1500 ms |
 | [Stamina, roll and guard](defence.md) | yes | no | no | no | no | no | [stamina and guard](defence.md#the-guard-of-an-enemy) |

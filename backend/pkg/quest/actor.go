@@ -95,9 +95,9 @@ type Actor struct {
 	// xp is the experience of a hero in all, from which its level follows (see progression.go)
 	xp int
 	// spent are the attribute points of a hero that it has spent, by the places of the attributes in the file, and
-	// hasMoved is whether it has moved any since the last tick (see attributes.go)
-	spent    []int
-	hasMoved bool
+	// hasMovedPoints is whether it has moved any since the last tick (see attributes.go)
+	spent          []int
+	hasMovedPoints bool
 	// fromX and fromY are where the actor was before it moved in this tick
 	fromX, fromY float64
 	// onPassage is whether a hero has come through a passage and not been off all of them since

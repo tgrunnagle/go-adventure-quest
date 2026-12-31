@@ -616,7 +616,7 @@ func (r *rules) Reset() {
 			a.live(a.brain.homeX, a.brain.homeY)
 		} else {
 			a.held, a.equipped, a.itemAction, a.guardHeld = nil, nil, nil, false
-			a.xp, a.hasMoved = 0, false
+			a.xp, a.hasMovedPoints = 0, false
 			clear(a.spent)
 			a.guardPressedAt, a.guardBroken = time.Time{}, false
 			a.forgetNumbers() // Its player holds nothing any more
