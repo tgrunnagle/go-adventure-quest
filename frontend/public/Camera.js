@@ -18,6 +18,12 @@ export const unproject = ({ x, y }) => {
     return { x: (sum + difference) / 2, y: (sum - difference) / 2 };
 };
 
+// Adds the outline of places on the ground to the path of a canvas
+export function tracePlaces(canvasCtx, places) {
+    places.map(project).forEach(({ x, y }, i) => (i === 0 ? canvasCtx.moveTo(x, y) : canvasCtx.lineTo(x, y)));
+    canvasCtx.closePath();
+}
+
 const angleOf = ({ x, y }) => Math.atan2(y, x);
 const wayAlong = (angle) => ({ x: Math.cos(angle), y: Math.sin(angle) });
 

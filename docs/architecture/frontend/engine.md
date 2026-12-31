@@ -160,7 +160,8 @@ resolution to the canvas first in each frame, so a resize needs nothing else, an
 the middle of the view, to a whole device pixel so that nothing trembles. Also at an edge of the world, past which it is
 dark (`OUTSIDE_COLOR`).
 `updateCamera()` points it at the player's object where it is drawn in the frame, which is [predicted](prediction.md), and
-for a spectator at the first living object with `isFollowed`, a hero.
+for a spectator at the first living object with `isFollowed`, a hero. Without any it stays where it was, and before
+the first one it shows the middle of the world.
 
 **The overlay scale** is how many CSS pixels a pixel of the overlay is wide: 1 up to a window of 1280×720 and then
 growing with it, so 1.5 at 1920×1080 (`overlayScaleOf()`). The HUD, "You died", the training info, the kill feed, and the

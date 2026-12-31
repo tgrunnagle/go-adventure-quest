@@ -149,17 +149,23 @@ for (const [what, thingAt] of Object.entries(THINGS)) {
         update(wall, ...own, thing);
         const halfway = alphas(frame(1000 + FADE_MS / 2));
         const faded = alphas(frame(1000 + FADE_MS));
-        // Those that the thing is really behind: their picture meets its own
+        // Those that the thing is really behind: their picture, which has slanted edges, meets its own
         const box = manager.gameObjects[thing.id].bodyBox(1000);
         const covers = (column) => {
             const { x, y } = project({ x: column * 20, y: 500 });
-            return x + 14 > box.left && x - 14 < box.right && y + 14 > box.top && y - 56 < box.bottom;
+            const isInFront = column * 20 + 10 + 510 > 500 + 480;
+            // Of the 28 px of its width, the highest and lowest are in the middle
+            const slope = Math.max(0, box.left - x, x - box.right) / 2;
+            return isInFront && x + 14 > box.left && x - 14 < box.right && y + 14 - slope > box.top && y - 56 + slope < box.bottom;
         };
         const covering = Array.from({ length: 40 }, (_, i) => i).filter(i => covers(5 + i));
         const front = 25 - 5; // the cell with the same distance to both sides on the screen
         assert.ok(covering.includes(front), String(covering));
         assert.equal(faded[front], Constants.WALL_FADED_ALPHA);
         assert.ok(Math.abs(halfway[front] - (1 + Constants.WALL_FADED_ALPHA) / 2) < 1e-9, 'it does not jump');
+        for (const column of [covering[0] - 2, covering.at(-1) + 2]) {
+            assert.equal(faded[column], Constants.WALL_FADED_ALPHA, `two cells further: ${faded}`);
+        }
         assert.equal(faded[covering.at(-1) + 3], 1, `${faded}`);
         assert.equal(faded[covering[0] - 3], 1, `${faded}`);
 

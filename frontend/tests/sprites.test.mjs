@@ -185,6 +185,20 @@ test('the ground is drawn with the backdrop of its theme', () => {
     assert.deepEqual(unknownYet.backdrops, [], 'no backdrop that the theme would replace a moment later');
 });
 
+test('a wall has a shadow on the ground, which reaches to the east of it', () => {
+    new BlockLayer().render(recordingContext(), [block(2, 3, 2, 1)], 800, 600);
+    const { ctx } = canvases[0];
+    assert.equal(ctx.fillStyles.at(-1), Constants.WALL_SHADOW_COLOR);
+    const lastPath = ctx.calls.slice(ctx.calls.findLastIndex(([name]) => name === 'beginPath'));
+    assert.equal(lastPath.filter(([name]) => name === 'fill').length, 1, 'one fill, or the shadows would add up');
+    const corners = lastPath.filter(([name]) => ['moveTo', 'lineTo'].includes(name)).map(([, x, y]) => `${x},${y}`);
+    // The east side of the wall is at x = 80, from y = 60 to 80
+    for (const y of [60, 80]) for (const x of [80, 80 + Constants.WALL_SHADOW_PX]) {
+        const at = project({ x, y });
+        assert.ok(corners.includes(`${at.x},${at.y}`), `${x}, ${y}`);
+    }
+});
+
 const EVERYTHING = { left: -1e4, top: -1e4, right: 1e4, bottom: 1e4 };
 const wallsDrawn = (...blocks) => {
     const walls = new Walls();

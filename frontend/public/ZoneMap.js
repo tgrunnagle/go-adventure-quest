@@ -1,4 +1,4 @@
-import { project } from './Camera.js';
+import { project, tracePlaces } from './Camera.js';
 import { Constants } from './Constants.js';
 import { playerColor } from './PlayerColor.js';
 import { shortenName } from './PlayerName.js';
@@ -37,19 +37,15 @@ export function drawZoneMap(ctx, { worldSizeX, worldSizeY, walls, marks, scale }
     ctx.clearRect(0, 0, sizeX, sizeY);
     // The west corner is at the left edge
     ctx.translate(-project({ x: 0, y: worldSizeY }).x, 0);
-    const trace = (places) => {
-        places.map(project).forEach(({ x, y }, i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
-        ctx.closePath();
-    };
     ctx.fillStyle = Constants.ZONE_MAP_GROUND_COLOR;
     ctx.beginPath();
-    trace([{ x: 0, y: 0 }, { x: worldSizeX, y: 0 }, { x: worldSizeX, y: worldSizeY }, { x: 0, y: worldSizeY }]);
+    tracePlaces(ctx, [{ x: 0, y: 0 }, { x: worldSizeX, y: 0 }, { x: worldSizeX, y: worldSizeY }, { x: 0, y: worldSizeY }]);
     ctx.fill();
 
     // One path, or the edge between two blocks would show
     ctx.fillStyle = Constants.ZONE_MAP_WALL_COLOR;
     ctx.beginPath();
-    walls.forEach(points => trace(points.map(({ X, Y }) => ({ x: X, y: Y }))));
+    walls.forEach(points => tracePlaces(ctx, points.map(({ X, Y }) => ({ x: X, y: Y }))));
     ctx.fill();
 
     // The own one last, over the others

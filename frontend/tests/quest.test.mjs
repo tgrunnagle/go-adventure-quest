@@ -76,6 +76,20 @@ test('a spectator sees what is around the first living hero', () => {
     assert.deepEqual(shownAt(manager, 1200, 700), { x: 400, y: 300 });
 });
 
+test('a spectator sees the middle of the world until there is a hero, and stays where the last one was', () => {
+    const manager = questWith(enemy('bones'));
+    const middle = { x: manager.worldSizeX / 2, y: manager.worldSizeY / 2 };
+    drawnBy(manager);
+    // The camera is at a whole pixel
+    const { x, y } = shownAt(manager, middle.x, middle.y);
+    assert.ok(Math.abs(x - 400) <= 0.5 && Math.abs(y - 300) <= 0.5, `${x}, ${y}`);
+    manager.handleGameStateUpdate({ seq: 2, objectStates: { bob: hero('bob', { x: 1200 }) } });
+    drawnBy(manager);
+    manager.handleGameStateUpdate({ seq: 3, objectStates: { bob: null } });
+    drawnBy(manager);
+    assert.deepEqual(shownAt(manager, 1200, 700), { x: 400, y: 300 });
+});
+
 test('an object that left the area of the player goes, and one that is destroyed waits for its event', (t) => {
     const manager = questWith(hero('ann'), enemy('bones'), enemy('dust'));
     manager.handleGameStateUpdate({ seq: 2, objectStates: { bones: null }, events: [] });
@@ -496,6 +510,43 @@ test('a guard that meets a blow throws sparks and sounds, a parry in a way of it
     assert.deepEqual(flashes, ['parry']);
     const colours = Object.values(seen).map(drawn => drawn[0].fillStyle);
     assert.equal(new Set(colours).size, 3, String(colours));
+});
+
+test('the sparks of a guard fly from the body to where its holder looks on the screen', (t) => {
+    t.mock.method(performance, 'now', () => 1000);
+    // In the middle of its range
+    t.mock.method(Math, 'random', () => 0.5);
+    for (const dir of [0, Math.PI / 2, -3 * Math.PI / 4]) {
+        const manager = questWith(hero('ann', { dir }), enemy('bones'));
+        manager.handleGameStateUpdate({
+            objectStates: {}, events: [{ type: 'actor_defended', data: { objectID: 'ann', attackerID: 'bones', how: 'block', x: 1000, y: 700 } }],
+        });
+        const { ctx } = new FakeCanvas(800, 600);
+        manager.animationManager.render(ctx, 1000);
+        const sparks = ctx.drawn.filter(({ name }) => name === 'fillRect');
+        const feet = project({ x: 1000, y: 700 });
+        const half = Constants.DEFENCE_SPARK_SIZE_PX / 2;
+        const ways = sparks.map(({ x, y }) => [x + half - feet.x, y + half - (feet.y - Constants.BODY_HEIGHT_PX)]);
+        // All start at the guard, 20 px from the middle of the body
+        ways.forEach(([x, y]) => assert.ok(Math.abs(Math.hypot(x, y) - 20) < 1e-6, `${x}, ${y}`));
+        const angleOf = (way) => project({ x: Math.cos(way), y: Math.sin(way) });
+        const spread = Constants.DEFENCE_SPARK_SPREAD_RAD;
+        const expected = ways.map((_, i) => angleOf(dir + spread * (2 * (i + 0.5) / ways.length - 1)));
+        ways.forEach(([x, y], i) => {
+            const cos = (x * expected[i].x + y * expected[i].y) / Math.hypot(x, y) / Math.hypot(expected[i].x, expected[i].y);
+            assert.ok(cos > 1 - 1e-9, `spark ${i} of ${dir}`);
+        });
+    }
+});
+
+test('an item has an oval shadow, twice as wide as high, where it lies', () => {
+    sprites.images = { quest: {} };
+    const item = { id: 'item', objectType: 'item', kind: 'bow', own: '', x: 1000, y: 700 };
+    const shadow = drawnBy(questWith(hero('ann', { x: 900 }), item)).find(({ name }) => name === 'ellipse');
+    assert.equal(shadow.fillStyle, Constants.ITEM_SHADOW_COLOR);
+    const [x, y, halfWidth, halfHeight] = shadow.args;
+    assert.deepEqual({ x, y }, project(item));
+    assert.ok(Math.abs(halfWidth - 2 * halfHeight) < 1e-9 && halfHeight > 0, `${halfWidth} x ${halfHeight}`);
 });
 
 test('the ground repeats at its own size over a large world', () => {

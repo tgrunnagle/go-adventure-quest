@@ -1,17 +1,7 @@
-import { project } from './Camera.js';
+import { project, tracePlaces } from './Camera.js';
 import { Constants } from './Constants.js';
 import { DEFAULT_THEME, ROOM_THEMES } from './RoomThemes.js';
 import { backdropSheet, sprites } from './Sprites.js';
-
-// Draws a path around places of the ground
-function tracePlaces(ctx, places) {
-    places.forEach((place, i) => {
-        const { x, y } = project(place);
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-    });
-    ctx.closePath();
-}
 
 // Draws the loaded backdrop of a theme over a room. It is a diamond, a square of the ground, and is repeated
 export function drawBackdrop(ctx, theme, width, height) {

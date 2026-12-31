@@ -59,6 +59,8 @@ export class GameStateManager {
         this.worldSizeX = 0;
         this.worldSizeY = 0;
         this.camera = new Camera();
+        // The place that the camera last followed, or null before the first one
+        this.cameraPlace = null;
         // The blocks as walls for the prediction, or null until it needs them (see slide())
         this.solids = null;
         this.prediction = this.newPrediction();
@@ -97,6 +99,7 @@ export class GameStateManager {
         this.aimAngle = null;
         this.aimOrigin = null;
         this.camera = new Camera();
+        this.cameraPlace = null;
         this.killFeed.reset();
         sprites.reset();
         this.prediction = this.newPrediction();
@@ -370,12 +373,13 @@ export class GameStateManager {
     }
 
     // Points the camera at the current player, or for a spectator at the first living actor that a
-    // camera can follow, where it is drawn in this frame
+    // camera can follow, where it is drawn in this frame. Without one it stays, and before the first one it shows the
+    // middle of the world
     updateCamera(timestamp, pixelsPerUnit) {
         const followed = this.gameObjects[this.currentPlayerObjectId]
             ?? Object.values(this.gameObjects).find(({ isFollowed, serverState }) => isFollowed && !serverState.dead);
-        if (!followed) return;
-        const { x, y } = followed.place(timestamp);
+        if (followed) this.cameraPlace = followed.place(timestamp);
+        const { x, y } = this.cameraPlace ?? { x: this.worldSizeX / 2, y: this.worldSizeY / 2 };
         this.camera.lookAt(x, y, [this.canvasSizeX, this.canvasSizeY], pixelsPerUnit);
     }
 
