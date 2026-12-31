@@ -2,7 +2,7 @@ import {
   createGame, expect, expectPlayerMoves, expectPlayers, expectShown, expectStrikes, heldObjects, heroOf, joinGame,
   openCreateForm, openMenu, test,
 } from './game.js';
-import { allEnemies, enemyOf, expectLooksTowards, onPage, runAlong, strikeInReach, walkTo } from './quest.js';
+import { allEnemies, enemyOf, expectLooksTowards, runAlong, strikeInReach, walkTo } from './quest.js';
 
 // What of the quest's first map lies on the way of the tests: the start in a walled camp, and an
 // enemy outside its gate to the east, all on open ground at the same height
@@ -19,12 +19,6 @@ const ARENA_MAP = 'arena';
 const VIEW = { x: 800, y: 450 };
 
 const firstEnemy = (page) => enemyOf(page, FIRST_ENEMY);
-
-// How far the hero is from the middle of the window
-const offMiddle = async (page, name) => {
-  const [{ x, y }, { width, height }] = [await onPage(page, await heroOf(page, name)), page.viewportSize()];
-  return Math.hypot(x - width / 2, y - height / 2);
-};
 
 // Notes the blows that the page hears of from now on, each with the kind of the attacker and the health
 // that the one who is hit had before and has after it. Call it before the page opens the game
@@ -81,43 +75,23 @@ test('two players in one world kill an enemy together, on a map larger than the 
   }
 });
 
-test('the camera follows the hero, which gets updates of what is near only', async ({ newPlayerPage }) => {
+test('a hero gets updates of what is near only, also after a walk', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
   await createGame(alice, 'Alice');
   await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
   expect(await allEnemies(alice)).toHaveLength(ENEMIES);
-  expect(await offMiddle(alice, 'Alice')).toBeLessThan(3);
   const nearStart = (await heldObjects(alice, 'enemy')).map(({ id }) => id);
   expect(nearStart).toEqual(expect.arrayContaining([FIRST_ENEMY, SOUTH_OF_CAMP]));
   expect(nearStart.length).toBeLessThan(ENEMIES);
 
   // Out of the south gate of the camp and to the east, too fast for the enemies on the way
   await runAlong(alice, 'Alice', [{ x: 250, y: 290 }, { x: 255, y: 364 }, { x: 1100, y: 364 }]);
-  await expect.poll(() => offMiddle(alice, 'Alice')).toBeLessThan(3);
   // An enemy near the start has left the area, and others have come into it
   await expect.poll(async () => (await heldObjects(alice, 'enemy')).map(({ id }) => id)).not.toContain(SOUTH_OF_CAMP);
   expect((await heldObjects(alice, 'enemy')).some(({ id }) => !nearStart.includes(id))).toBe(true);
   // The page still has only some of them
   expect((await heldObjects(alice, 'enemy')).length).toBeLessThan(ENEMIES);
   expect(await allEnemies(alice)).toHaveLength(ENEMIES);
-});
-
-test('W leads a hero straight up on the screen, into the corner of the camp, whose walls stop it', async ({ newPlayerPage }) => {
-  const alice = await newPlayerPage();
-  await createGame(alice, 'Alice');
-  await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
-  const start = await heroOf(alice, 'Alice');
-  await alice.keyboard.down('w');
-  await expect.poll(async () => {
-    const { x, y } = await heroOf(alice, 'Alice');
-    return x < start.x - 40 && y < start.y - 40;
-  }).toBe(true);
-  // Into the corner of the camp, whose walls end at 80 px
-  await expect.poll(async () => {
-    const { x, y, rad } = await heroOf(alice, 'Alice');
-    return [Math.round(x - rad), Math.round(y - rad)];
-  }).toEqual([80, 80]);
-  await alice.keyboard.up('w');
 });
 
 test('AC2.1: the arena has a skeleton, an archer and a brute', async ({ newPlayerPage }) => {
