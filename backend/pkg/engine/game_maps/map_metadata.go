@@ -29,7 +29,7 @@ type PassageMetadata struct {
 
 // GateMetadata is a wall across a way of a map that can be opened.
 type GateMetadata struct {
-	// ID is unique on the map. It must never change, as saved worlds have it (see docs/architecture/backend/maps.md)
+	// ID is unique on the map. Saved worlds name their open gates by it, so a gate with a new ID is closed in them again
 	ID string `json:"id"`
 	// Cells are open ones of the layout, which fill a rectangle
 	Cells []LayoutIndex `json:"cells"`

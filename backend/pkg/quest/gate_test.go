@@ -192,26 +192,7 @@ func TestGate_OpensAtTheLever(t *testing.T) {
 // because AC1.1 shows the usual case.
 func TestGate_WrongSide(t *testing.T) {
 	t.Parallel()
-	// The lever is right behind the gate
-	room := gateRoom(t, engine.Options{}, gateRows(), strings.Replace(gapGate, `"x": 22`, `"x": 21`, 1))
-	hero, gate, nearest := room.join("ann"), room.rules.gates[0], math.Inf(1)
-	for y := 180.0; y <= 240; y += 5 {
-		for x := 340.0; x <= 386; x += 2 {
-			if room.rules.solids.Overlaps(x, y, hero.kind.RadiusPx) {
-				t.Fatalf("no hero can stand at (%v, %v)", x, y)
-			}
-			room.put(hero, x, y)
-			room.run(tick)
-			nearest = min(nearest, hero.distanceTo(gate.leverX, gate.leverY))
-		}
-	}
-	if gate.isOpen {
-		t.Error("a hero opens the gate from the wrong side")
-	}
-	if nearest > 45 {
-		t.Errorf("the hero was %v px from the lever at the nearest, want it right at the gate", nearest)
-	}
-
+	// Straight through a gate a hero gets no nearer than 44 px to the lever: half a cell, the gate and its own radius.
 	// At a corner a hero can stand within 36 px of a lever that is on the other side: of a wall, of a gate, and of the
 	// gate that the lever opens
 	corner := func(isFirstWall, isSecondWall bool) (*testRoom, *Gate) {

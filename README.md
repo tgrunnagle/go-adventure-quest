@@ -139,7 +139,7 @@ See [bot2/README.md](bot2/README.md) to install it and train models, and
 
 ## Game Rules
 
-A world has three zones, the Vale, the Moor and the Crypt. Everybody starts in the camp of the Vale. A gate in its west has the passage to
+A world has three zones, the Vale, the Moor and the Crypt. Everybody starts in the camp of the Vale. An opening in its west has the passage to
 the Moor right behind it: walk onto the light to go there, and take the one in the east of the Moor to come back.
 The passage to the Crypt, a dungeon, is in the north-east of the Moor.
 

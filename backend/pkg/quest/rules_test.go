@@ -749,6 +749,10 @@ func TestShippedMaps(t *testing.T) {
 					t.Errorf("the items are %v, want a longsword and a bow", items)
 				}
 			case MapCrypt:
+				// AC2.3: with any other known theme it would be drawn as another zone
+				if theme := room.gameMap.GetTheme(); theme != "crypt" {
+					t.Errorf("the theme is %q, want crypt", theme)
+				}
 				checkCrypt(t, room, enemies)
 				if items["longsword"] != 1 || items["bow"] != 1 || len(items) != 2 {
 					t.Errorf("the items are %v, want a longsword and a bow", items)

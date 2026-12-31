@@ -39,7 +39,7 @@ const TILE_ART = {
         hang: ['oooooooooo', 'oooooooooo', 'o.o.o.o.o.'],
     },
     crypt: {
-        colors: { L: '#8d86a0', b: '#6f6884', d: '#565069', s: '#403b52', n: '#2c283a', 1: '#8d86a0', g: '#7d93a0', w: '#f0ead8', f: '#ffd98a', c: '#d8d0bc', o: '#8f899b' },
+        colors: { L: '#8d86a0', b: '#6f6884', d: '#565069', s: '#403b52', n: '#2c283a', g: '#7d93a0', w: '#f0ead8', f: '#ffd98a', c: '#d8d0bc', o: '#8f899b' },
         fills: MASONRY,
         tops: MASONRY_FRONT,
         plants: [ // candles, and a cobweb

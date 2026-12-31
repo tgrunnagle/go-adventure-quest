@@ -42,7 +42,7 @@ frontend/
 │   ├── Sounds.js                   # Sounds made with the Web Audio API, mute
 │   ├── Constants.js                # Game timing/rendering constants
 │   ├── Prediction.js               # Shows the own hero's moves before the server answers
-│   ├── Movement.js                 # Moves a circle among blocks, as the server does
+│   ├── Movement.js                 # Moves a circle among walls, as the server does
 │   ├── Aim.js                      # Angle wrapping, when to send the aim
 │   ├── Gamepad.js                  # Turns an Xbox controller's state into held controls
 │   ├── Sprites.js                  # Sprite sheets: frame names, loading, drawing, tinting

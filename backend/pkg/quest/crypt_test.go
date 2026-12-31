@@ -21,6 +21,13 @@ func cryptRoom(t testing.TB) *testRoom {
 	return roomOn(t, engine.Options{}, gameMap)
 }
 
+// sees tells whether an enemy sees a hero at a place, whichever way it looks.
+func (r *testRoom) sees(a *Actor, at place) bool {
+	return a.distanceTo(at.x, at.y) <= SightPx && !r.rules.solids.Blocks(a.x, a.y, at.x, at.y)
+}
+
+func anywhere(place) bool { return true }
+
 // checkCrypt fails the test if the room is not as the Crypt has to be. Its first actors are its enemies.
 func checkCrypt(t *testing.T, room *testRoom, enemies int) {
 	t.Helper()
@@ -41,7 +48,6 @@ func checkCrypt(t *testing.T, room *testRoom, enemies int) {
 	if len(room.rules.checkpoints) != 2 || len(room.rules.gates) != 1 {
 		t.Fatalf("%d fires and %d gates, want 2 and 1", len(room.rules.checkpoints), len(room.rules.gates))
 	}
-	anywhere := func(place) bool { return true }
 	start := room.gameMap.GetRespawnLocations()[0]
 	ways := waysFrom(room, place{start.X, start.Y}, anywhere)
 	fires := []place{}
@@ -53,15 +59,12 @@ func checkCrypt(t *testing.T, room *testRoom, enemies int) {
 	if ways[entrance]*10 > 200 {
 		t.Errorf("the first fire is %d px from the start, want it at the entrance", ways[entrance]*10)
 	}
-	sees := func(a *Actor, at place) bool {
-		return a.distanceTo(at.x, at.y) <= SightPx && !room.rules.solids.Blocks(a.x, a.y, at.x, at.y)
-	}
 	for _, at := range append([]place{{start.X, start.Y}}, fires...) {
 		if ways[at] == 0 && at != (place{start.X, start.Y}) {
 			t.Errorf("no hero can walk to (%v, %v) with the gate closed", at.x, at.y)
 		}
 		for _, a := range room.rules.actors[:enemies] {
-			if sees(a, at) {
+			if room.sees(a, at) {
 				t.Errorf("%s sees (%v, %v)", a.GetID(), at.x, at.y)
 			}
 		}
@@ -70,11 +73,17 @@ func checkCrypt(t *testing.T, room *testRoom, enemies int) {
 	if ways[lever] == 0 {
 		t.Error("no hero can walk to the lever with the gate closed")
 	}
+	checkCryptWays(t, room, room.rules.actors[:enemies], entrance, deep)
+	checkBossHall(t, room, room.rules.actors[:enemies], entrance, deep)
+}
 
+// checkCryptWays fails the test if the way between the fires, or that to an item, is not as it has to be.
+func checkCryptWays(t *testing.T, room *testRoom, enemies []*Actor, entrance, deep place) {
+	t.Helper()
 	// An enemy is on the way if whoever wants to pass it unseen does not get to the deep fire
 	passed := 0
-	for _, a := range room.rules.actors[:enemies] {
-		if !walkableFrom(room, entrance, func(at place) bool { return !sees(a, at) })[deep] {
+	for _, a := range enemies {
+		if !walkableFrom(room, entrance, func(at place) bool { return !room.sees(a, at) })[deep] {
 			passed++
 		}
 	}
@@ -92,7 +101,7 @@ func checkCrypt(t *testing.T, room *testRoom, enemies int) {
 	// The first hall is what the way comes to first: whoever does not get past its enemies gets to no item
 	hall := map[string]bool{"enemy-crypt-69-23": true, "enemy-crypt-81-24": true}
 	first := walkableFrom(room, entrance, func(at place) bool {
-		return !slices.ContainsFunc(room.rules.actors[:enemies], func(a *Actor) bool { return hall[a.GetID()] && sees(a, at) })
+		return !slices.ContainsFunc(enemies, func(a *Actor) bool { return hall[a.GetID()] && room.sees(a, at) })
 	})
 	for _, item := range room.rules.items {
 		if first[place{item.x, item.y}] {
@@ -100,9 +109,16 @@ func checkCrypt(t *testing.T, room *testRoom, enemies int) {
 		}
 	}
 
-	// The hall for the boss: free ground of 50x40 cells to which the way leads past the deep fire
+}
+
+// checkBossHall fails the test without free ground of 50x40 cells for a boss, which is further from the first fire than
+// the deep one, and which no enemy sees.
+func checkBossHall(t *testing.T, room *testRoom, enemies []*Actor, entrance, deep place) {
+	t.Helper()
+	sizeX, sizeY := room.gameMap.GetSize()
+	closed := waysFrom(room, entrance, anywhere)
 	isOpen := func(x, y float64) bool {
-		return !room.rules.solids.Overlaps(x, y, 1) && !slices.ContainsFunc(room.rules.actors[:enemies], func(a *Actor) bool { return sees(a, place{x, y}) })
+		return !room.rules.solids.Overlaps(x, y, 1) && !slices.ContainsFunc(enemies, func(a *Actor) bool { return room.sees(a, place{x, y}) })
 	}
 	hallAt := func(left, top float64) bool {
 		for y := top + 10; y < top+40*20; y += 20 {
@@ -153,7 +169,6 @@ func TestCrypt_WayToTheLever(t *testing.T) {
 				t.Fatalf("on the way to %v the hero is at (%v, %v), dead: %v", to, hero.x, hero.y, hero.dead)
 			}
 		}
-		t.Logf("%v: health %d after %v", to, hero.health, room.clock.Now().Sub(began))
 	}
 	if !gate.isOpen {
 		t.Error("the gate is closed")

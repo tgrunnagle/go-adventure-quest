@@ -33,8 +33,8 @@ follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `
   usernames and joining again, players without a connection, the event system, object management
 - [Worlds](backend/worlds.md): what is saved in Postgres and when, going to sleep and waking, one server for a
   database
-- [Zones and passages](backend/zones.md): the maps of a world, the way of a hero from one to another, what belongs
-  to a zone and what to the world
+- [Zones and passages](backend/zones.md): the maps of a world, the way of a hero from one to another, gates and
+  their levers, what belongs to a zone and what to the world
 - [Login](backend/login.md): accounts and access tokens, the settings, what is checked where, Keycloak in compose
 - [Settings and the game master](backend/game-master.md)
 - [The quest](backend/quest.md): the top-down co-op game: heroes, enemies, attacks, bolts, checkpoints,

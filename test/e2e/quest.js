@@ -148,10 +148,11 @@ async function goThrough(page, name, key, zone) {
 }
 
 // Runs a hero from place to place without a stop, within 10 px on each axis. The page itself presses the keys: on a
-// busy machine each call to it takes so long that the hero would stop, or run far past a turn
-export async function runAlong(page, name, places) {
-  await page.evaluate(([name, places]) => new Promise((resolve, reject) => {
-    const deadline = Date.now() + 20_000;
+// busy machine each call to it takes so long that the hero would stop, or run far past a turn. A long way needs a
+// timeout of its own
+export async function runAlong(page, name, places, { timeoutMs = 20_000 } = {}) {
+  await page.evaluate(([name, places, timeoutMs]) => new Promise((resolve, reject) => {
+    const deadline = Date.now() + timeoutMs;
     const held = new Set();
     const hold = (wanted) => {
       for (const key of ['w', 'a', 's', 'd']) {
@@ -177,7 +178,7 @@ export async function runAlong(page, name, places) {
       setTimeout(look, 10);
     };
     look();
-  }), [name, places]);
+  }), [name, places, timeoutMs]);
 }
 
 // The weapons in the camp of the Vale, where players start

@@ -82,8 +82,8 @@ The ID of a gate, such as `gate-crypt-way-back`, is saved while it is open. A ga
 The [quest](quest.md) ships five maps, drawn with the theme `vale`, but for the Crypt, which has its own. Players come to three of them, which are the zones of a world; the other two are for training and tests.
 - `vale`, of 100×75 cells (2000×1500 px) with a screen of 40×30 cells: 15 enemies, five checkpoints, a
   longsword and a bow in the camp at the start, and one more of each farther out. One archer stands alone
-  south of the camp. A hero that leaves the camp by its south gate and runs straight east, between two
-  skeletons that cannot catch it, comes to a shieldbearer that it can fight alone. The camp also has a gate in the west, with
+  south of the camp. A hero that leaves the camp by its south opening and runs straight east, between two
+  skeletons that cannot catch it, comes to a shieldbearer that it can fight alone. The camp also has an opening in the west, with
   the passage to the Moor right behind it, where no enemy sees a hero that comes from the start.
 - `moor`, of 120×90 cells (2400×1800 px) with a screen of 40×30 cells, in the west of the Vale: 18 enemies (5 skeletons, 4 archers,
   3 brutes and 2 each of shieldbearers, marauders and hunters), three checkpoints, a longsword and a bow. The passage to the Vale is at its east edge, between two walls, where no enemy sees
