@@ -66,15 +66,15 @@ export const SKELETON = 'enemy-30-9';
 // Against the outer side of the camp's wall below the gate, whose edge is at x = 420. The skeleton sees a hero there
 export const AT_WALL = { x: 434, y: 280 };
 
-// Walks out of the camp to where the skeleton comes, and from there to each of the places, and stops there
-export async function goOutside(page, name, ...places) {
+// Walks out of the camp to where the skeleton comes, and from there to a place, and stops there
+export async function goOutside(page, name, place) {
   await walkTo(page, name, 'x', OUTSIDE.x);
-  for (const place of [OUTSIDE, ...places]) {
+  for (const stop of [OUTSIDE, place]) {
     // Back again if the hero goes too far while the keys are let go
     await expect.poll(async () => {
       const hero = await heroOf(page, name);
-      await headFor(page, hero, place);
-      return hero.dx === 0 && hero.dy === 0 && Math.abs(hero.x - place.x) <= 10 && Math.abs(hero.y - place.y) <= 10;
+      await headFor(page, hero, stop);
+      return hero.dx === 0 && hero.dy === 0 && Math.abs(hero.x - stop.x) <= 10 && Math.abs(hero.y - stop.y) <= 10;
     }, { intervals: [30] }).toBe(true);
   }
 }
@@ -85,16 +85,6 @@ export async function aimAtEnemy(page, id) {
   const at = await onPage(page, { x, y });
   await page.mouse.move(at.x, at.y);
 }
-
-// The shieldbearer of the Vale that a hero can fight alone
-export const SHIELDBEARER = 'enemy-66-14';
-
-// Runs from the camp of the Vale to where the shieldbearer sees the hero: out of the south gate, and then straight
-// east between two skeletons, which are too slow to catch it. Players that go together call it at once,
-// and can go onward from there, to stand apart
-export const runToShieldbearer = (page, name, ...onward) => (
-  runAlong(page, name, [{ x: 250, y: 290 }, { x: 255, y: 364 }, { x: 1180, y: 364 }, ...onward])
-);
 
 // The hero of a player in the camp of the Vale walks through the west gate to the Moor, and stands where it arrives
 export async function goToMoor(page, name) {
@@ -172,27 +162,6 @@ export const LONGSWORD = { x: 330, y: 270 };
 
 export const weaponOf = async (page, name) => (await heroOf(page, name))?.wpn;
 
-// The item with an ID as the page holds it, or undefined
-export const itemById = async (page, id) => (await heldObjects(page, 'item')).find(item => item.id === id);
-
-// The player of a new hero in the camp picks up the bow and the longsword there, and equips the bow. Returns
-// the IDs of the two items
-export async function takeWeapons(page, name) {
-  const heroId = (await heroOf(page, name)).id;
-  const held = async () => (await heldObjects(page, 'item')).filter(item => item.own === heroId);
-  await walkToPlace(page, name, BOW);
-  await page.keyboard.press('e');
-  await expect.poll(async () => (await held()).map(({ kind }) => kind)).toEqual(['bow']);
-  await walkToPlace(page, name, LONGSWORD);
-  await page.keyboard.press('e');
-  await expect.poll(async () => (await held()).map(({ kind }) => kind).sort()).toEqual(['bow', 'longsword']);
-  for (const next of ['longsword', 'bow']) {
-    await page.keyboard.press('q');
-    await expect.poll(() => weaponOf(page, name)).toBe(next);
-  }
-  return (await held()).map(({ id }) => id);
-}
-
 // Where the page shows a place of the map
 export const onPage = (page, place) => page.evaluate((place) => {
   const { canvas, canvasSizeX, canvasSizeY, gameStateManager } = window.gameInstance;
@@ -246,27 +215,6 @@ export async function noteEnemies(page, key) {
     look();
   }, key);
   return () => page.evaluate((key) => [...window.notedEnemies[key]], key);
-}
-
-// Notes in the page, each frame from now on, each wind-up of an enemy as it begins: where the enemy is, and
-// the health of a hero. Returns a function that reads them
-export async function noteWindups(page, id, name) {
-  await page.evaluate(([id, name]) => {
-    window.notedWindups = [];
-    let last = '';
-    const look = () => {
-      const states = Object.values(window.gameInstance?.gameStateManager.gameObjects ?? {}).map(({ serverState }) => serverState);
-      const enemy = states.find(state => state.id === id);
-      const swing = enemy?.sw ?? '';
-      if (swing === 'windup' && last !== 'windup') {
-        window.notedWindups.push({ x: enemy.x, y: enemy.y, heroHealth: states.find(state => state.name === name)?.h });
-      }
-      last = swing;
-      requestAnimationFrame(look);
-    };
-    look();
-  }, [id, name]);
-  return () => page.evaluate(() => window.notedWindups);
 }
 
 // Holds the keys that lead the hero to a place, and no other direction

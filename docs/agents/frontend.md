@@ -13,4 +13,4 @@ Read before changing `frontend/` or `test/e2e/`. How it works: [architecture doc
 
 ## Testing
 
-Read [testing.md](testing.md): what a player sees or does is tested in the browser (`test/e2e/`); drawing, input and state handling of the game client also have unit tests.
+Read [testing.md](testing.md): the main path of a feature that a player notices has one browser test (`test/e2e/`); drawing, input and state handling of the game client are covered by unit tests. The React app has none yet, so test it in the browser.

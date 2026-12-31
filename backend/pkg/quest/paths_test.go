@@ -96,6 +96,9 @@ func TestMarauder_Pocket_GoesAround(t *testing.T) {
 		if took > shortest*13/10 || took < shortest*9/10 {
 			t.Errorf("%+v: it attacks after %v, and the shortest way takes %v", tt, took, shortest)
 		}
+		if hits := hitsBy(room.untilSwing(enemy, SwingRecovery), enemy); len(hits) != 1 {
+			t.Errorf("%+v: its first blow hits %d times, want once", tt, len(hits))
+		}
 	}
 }
 

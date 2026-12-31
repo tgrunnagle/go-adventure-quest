@@ -406,7 +406,7 @@ func TestGameMaster_ResetAndNewMatch_KeepRole(t *testing.T) {
 }
 
 // The server tells a room which of its players have a connection, and passes the role of a game
-// master that lost its connection on.
+// master that lost its connection on, which the others hear of.
 func TestGameMaster_Connections_Server(t *testing.T) {
 	t.Parallel()
 	s := NewServer(quest.Quest{})
@@ -425,7 +425,7 @@ func TestGameMaster_Connections_Server(t *testing.T) {
 	t.Cleanup(httpServer.Close)
 
 	creatorClient := connectPlayer(t, httpServer.URL, room, creator)
-	connectPlayer(t, httpServer.URL, room, bob)
+	bobClient := connectPlayer(t, httpServer.URL, room, bob)
 	clock.Advance(time.Hour)
 	s.checkGameMasters()
 	if got := room.GameMasterID(); got != creator.ID {
@@ -435,10 +435,8 @@ func TestGameMaster_Connections_Server(t *testing.T) {
 	_ = creatorClient.ws.Close()
 	waitUntil(t, "the creator has lost its connection", func() bool { return !hasConnection(room, creator.ID) })
 	clock.Advance(GameMasterTimeout)
-	s.checkGameMasters()
-	if got := room.GameMasterID(); got != bob.ID {
-		t.Errorf("game master 30 s after the creator lost its connection = %q, want bob %q", got, bob.ID)
-	}
+	// The server looks by itself, every second, and tells bob's page
+	bobClient.fullUpdateWhere(5*time.Second, func(update types.GameUpdate) bool { return update.GameMasterID == bob.ID })
 }
 
 // nextGameState reads a connection up to its next GameState message, for at most within, and

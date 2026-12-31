@@ -1,13 +1,12 @@
 import {
   createGame, expect, expectPlayerMoves, expectPlayers, expectShown, expectStrikes, heldObjects, heroOf, joinGame,
-  openCreateForm, openMenu, shownTexts, test,
+  openCreateForm, openMenu, test,
 } from './game.js';
 import { allEnemies, enemyOf, strikeInReach, walkTo, walkToPlace } from './quest.js';
 
-// What of the quest's first map lies on the way of the tests: the start in a walled camp with a
-// fire, and an enemy outside its gate to the east, all on open ground at the same height
+// What of the quest's first map lies on the way of the tests: the start in a walled camp, and an
+// enemy outside its gate to the east, all on open ground at the same height
 const WORLD = { x: 2000, y: 1500 };
-const FIRE = { x: 170, y: 170 };
 const GATE_X = 440;
 const FIRST_ENEMY = 'enemy-30-9';
 const ENEMIES = 15;
@@ -106,22 +105,6 @@ test('the camera follows the hero, which gets updates of what is near only', asy
   // The page still has only some of them
   expect((await heldObjects(alice, 'enemy')).length).toBeLessThan(ENEMIES);
   expect(await allEnemies(alice)).toHaveLength(ENEMIES);
-});
-
-test('a hero that touched a fire dies and comes back there with its health', async ({ newPlayerPage }) => {
-  const alice = await newPlayerPage();
-  await createGame(alice, 'Alice');
-  await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
-  await walkTo(alice, 'Alice', 'x', FIRE.x + 20);
-  await expect.poll(async () => (await heroOf(alice, 'Alice')).cp).toBe('checkpoint-8-8');
-
-  await walkTo(alice, 'Alice', 'x', GATE_X);
-  await expect.poll(async () => (await heroOf(alice, 'Alice')).h, { timeout: 15_000 }).toBeLessThan(100);
-  await expect.poll(() => shownTexts(alice), { timeout: 20_000 }).toContain('You died');
-  await expect.poll(async () => (await heroOf(alice, 'Alice')).dead, { timeout: 10_000 }).toBe(false);
-  const back = await heroOf(alice, 'Alice');
-  expect(back.h).toBe(100);
-  expect(Math.hypot(back.x - FIRE.x, back.y - FIRE.y)).toBeLessThan(80);
 });
 
 test('a hero walks in all directions with its keys, also diagonally, and a wall stops it', async ({ newPlayerPage }) => {

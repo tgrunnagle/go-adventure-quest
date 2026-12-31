@@ -359,6 +359,12 @@ test('a guard that is still held goes up again after a drop, as a repeat, unless
     drop();
     assert.deepEqual(guardsOf(enter()), [], 'let go');
 
+    game.pressGuard('mouse');
+    sockets.at(-1).end(1006);
+    game.releaseGuard('mouse');
+    t.mock.timers.tick(2000);
+    assert.deepEqual(guardsOf(enter()), [], 'let go while there is no connection');
+
     // Pressed while there is no connection, also if another device has held it since before
     for (const heldBefore of [[], ['pad']]) {
         heldBefore.forEach(device => game.pressGuard(device));
