@@ -53,7 +53,10 @@ The kill itself still counts only for those who [harmed the enemy](quest.md#acto
 ## Death, leaving and reset
 
 - Death takes no experience.
-- A hero that leaves, or walks into another [zone](zones.md), has it again when it comes back.
+- A hero that leaves, or walks into another [zone](zones.md), has it again when it comes back, by its
+  [account or username](worlds.md#whose-hero-it-is). With a database it is [saved](worlds.md#what-is-saved) with the world.
+- A saved hero with more than the last level needs, such as after a change of the numbers, gets exactly what the last level needs. One with
+  less than 0 is refused, and its world [stays asleep](worlds.md#waking).
 - A reset takes all experience, also of the heroes that are away.
 
 ## State keys

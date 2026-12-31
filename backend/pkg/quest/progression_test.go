@@ -1,11 +1,13 @@
 package quest
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
 
 	"go-ws-server/pkg/engine"
+	"go-ws-server/pkg/engine/game_maps"
 )
 
 // AC1.2: a level begins at exactly the experience of the table. no e2e because level 20 takes hours of play.
@@ -174,6 +176,35 @@ func TestProgression_DataFile(t *testing.T) {
 		}
 		if _, _, err := parseKinds([]byte(changed)); err == nil || !strings.Contains(err.Error(), tt.kind) || !strings.Contains(err.Error(), "xp") {
 			t.Errorf("%s in place of %s: the error is %v, want one that names xp and %s", tt.new, tt.old, err, tt.kind)
+		}
+	}
+}
+
+// AC2.4: a saved hero with more experience than the last level needs is at the last level with exactly that. no e2e
+// because no page can make such a world.
+func TestLoad_Experience(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		hero      string
+		level, xp int
+	}{
+		{`{"version": 4, "xp": 40}`, 2, 40},
+		{`{"version": 4, "xp": 53200}`, 20, 53200},
+		{`{"version": 4, "xp": 53201}`, 20, 53200},
+		{`{"version": 4, "xp": 9000000}`, 20, 53200},
+		{`{"version": 4}`, 1, 0},
+		{`{"version": 3}`, 1, 0},
+	} {
+		owner := engine.Owner{Username: "ANN"}
+		state := &engine.WorldState{Zones: map[game_maps.MapType]json.RawMessage{}, Heroes: map[engine.Owner]json.RawMessage{owner: json.RawMessage(tt.hero)}}
+		if err := (Quest{}).CheckWorld(Quest{}.Maps(), state); err != nil {
+			t.Errorf("%s is refused: %v", tt.hero, err)
+		}
+		room := newTestRoom(t, engine.Options{}, with(empty(20, 20), 5, 5, '@')...)
+		room.saved = state.Heroes
+		hero := room.enter(engine.Join{PlayerID: "1", Name: "ann", Username: "ANN"}).GetState()
+		if hero[StateLevel] != tt.level || hero[StateXP] != tt.xp {
+			t.Errorf("%s gives level %v with %v experience, want %d with %d", tt.hero, hero[StateLevel], hero[StateXP], tt.level, tt.xp)
 		}
 	}
 }

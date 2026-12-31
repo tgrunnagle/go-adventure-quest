@@ -11,10 +11,14 @@ import (
 	"go-ws-server/pkg/engine/game_maps"
 )
 
-// savedVersion is the version of the format of savedZone and savedHero. Versions 1 and 2 are of a world that was one
-// room, whose state savedState2 is. A change that older code would read
-// wrongly needs a new one, and SplitWorld and the readers have to go on reading the older ones.
-const savedVersion = 3
+const (
+	// savedVersion is the version of the format of savedZone and savedHero. Versions 1 and 2 are of a world that was
+	// one room, whose state savedState2 is. A change that older code would read wrongly needs a new one, and SplitWorld
+	// and the readers have to go on reading the older ones.
+	savedVersion = 4
+	// zonesVersion is the first version with zones. It has no experience, and all else is as in savedVersion
+	zonesVersion = 3
+)
 
 // savedZone is what outlasts the room of a zone: the items on its ground.
 type savedZone struct {
@@ -30,15 +34,17 @@ type savedItem struct {
 	Y    float64 `json:"y"`
 }
 
-// savedHero is what outlasts a hero: its checkpoint and what it holds.
+// savedHero is what outlasts a hero: its checkpoint, its experience and what it holds.
 type savedHero struct {
 	Version int `json:"version"`
 	// Username is the one that the player of an account had last. A hero without an account has its username as its key
 	Username string `json:"username,omitempty"`
 	// Zone is the map of the checkpoint. Both are empty before it has one
-	Zone       string     `json:"zone,omitempty"`
-	Checkpoint string     `json:"checkpoint,omitempty"`
-	Items      []heldItem `json:"items,omitempty"`
+	Zone       string `json:"zone,omitempty"`
+	Checkpoint string `json:"checkpoint,omitempty"`
+	// XP is all of its experience. Its level is not saved, as it follows from that
+	XP    int        `json:"xp,omitempty"`
+	Items []heldItem `json:"items,omitempty"`
 	// Equipped is the ID of one of the items, or empty
 	Equipped string `json:"equipped,omitempty"`
 }
@@ -165,7 +171,7 @@ func savedName(hero *Actor) string {
 
 // saveHero returns what a hero has, or nil if that is nothing.
 func (r *rules) saveHero(hero *Actor) (json.RawMessage, error) {
-	saved := savedHero{Version: savedVersion, Username: savedName(hero)}
+	saved := savedHero{Version: savedVersion, Username: savedName(hero), XP: hero.xp}
 	if hero.checkpoint != nil {
 		saved.Zone, saved.Checkpoint = string(hero.checkpoint.zone), hero.checkpoint.GetID()
 	}
@@ -174,7 +180,7 @@ func (r *rules) saveHero(hero *Actor) (json.RawMessage, error) {
 			saved.Items = append(saved.Items, heldItem{ID: item.GetID(), Kind: item.weapon.ID})
 		}
 	}
-	if saved.Checkpoint == "" && len(saved.Items) == 0 {
+	if saved.Checkpoint == "" && saved.XP == 0 && len(saved.Items) == 0 {
 		return nil, nil
 	}
 	if hero.equipped != nil {
@@ -238,8 +244,9 @@ func (r *rules) savedCheckpoint(saved *savedHero) *Checkpoint {
 	return newCheckpoint(game_maps.MapType(saved.Zone), saved.Checkpoint, 0, 0)
 }
 
-// giveBack gives a new hero the items that were saved for its player.
+// giveBack gives a new hero the experience and the items that were saved for its player.
 func (r *rules) giveBack(hero *Actor, saved *savedHero) {
+	hero.xp = saved.XP
 	for _, held := range saved.Items {
 		item := r.addSavedItem(savedItem{ID: held.ID, Kind: held.Kind, X: hero.x, Y: hero.y})
 		item.giveTo(hero)
@@ -279,13 +286,13 @@ func versionOf(document json.RawMessage) (int, error) {
 	return format.Version, nil
 }
 
-// decodeSaved reads a saved state into state, if it is of a version.
-func decodeSaved(document json.RawMessage, version int, state any) error {
+// decodeSaved reads a saved state into state, if it is of one of the versions.
+func decodeSaved(document json.RawMessage, state any, versions ...int) error {
 	found, err := versionOf(document)
 	if err != nil {
 		return err
 	}
-	if found != version {
+	if !slices.Contains(versions, found) {
 		return fmt.Errorf("its items are saved in the unknown format %d", found)
 	}
 	if err := json.Unmarshal(document, state); err != nil {
@@ -297,7 +304,7 @@ func decodeSaved(document json.RawMessage, version int, state any) error {
 // readZone reads a savedZone that this server can play.
 func readZone(document json.RawMessage) (*savedZone, error) {
 	var zone savedZone
-	if err := decodeSaved(document, savedVersion, &zone); err != nil {
+	if err := decodeSaved(document, &zone, zonesVersion, savedVersion); err != nil {
 		return nil, err
 	}
 	for _, item := range zone.Items {
@@ -311,10 +318,11 @@ func readZone(document json.RawMessage) (*savedZone, error) {
 	return &zone, nil
 }
 
-// readHero reads a savedHero whose items this server knows.
+// readHero reads a savedHero whose items this server knows. One with more experience than the last level needs, such as
+// from a release with other numbers, has as much as that.
 func readHero(document json.RawMessage) (*savedHero, error) {
 	var hero savedHero
-	if err := decodeSaved(document, savedVersion, &hero); err != nil {
+	if err := decodeSaved(document, &hero, zonesVersion, savedVersion); err != nil {
 		return nil, err
 	}
 	for _, item := range hero.Items {
@@ -322,6 +330,10 @@ func readHero(document json.RawMessage) (*savedHero, error) {
 			return nil, err
 		}
 	}
+	if hero.XP < 0 {
+		return nil, errors.New("a hero has less than no experience")
+	}
+	hero.XP = min(hero.XP, levels.most())
 	return &hero, nil
 }
 
@@ -333,20 +345,20 @@ func readState2(document json.RawMessage) (*savedState2, error) {
 	}
 	if version == 1 {
 		var first savedState1
-		if err := decodeSaved(document, 1, &first); err != nil {
+		if err := decodeSaved(document, &first, 1); err != nil {
 			return nil, err
 		}
 		return first.upgrade(), nil
 	}
 	var state savedState2
-	if err := decodeSaved(document, 2, &state); err != nil {
+	if err := decodeSaved(document, &state, 2); err != nil {
 		return nil, err
 	}
 	return &state, nil
 }
 
-// SplitWorld returns a state of format 1 or 2, in which the world was one room on mapType, as format 3 has it. No error
-// says whose a hero is, as clients get its text.
+// SplitWorld returns a state of format 1 or 2, in which the world was one room on mapType, as savedZone and savedHero
+// have it. No error says whose a hero is, as clients get its text.
 func (Quest) SplitWorld(mapType game_maps.MapType, document json.RawMessage) (*engine.WorldState, error) {
 	state, err := readState2(document)
 	if err != nil {
