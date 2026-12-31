@@ -1,9 +1,9 @@
 import { project, projectAngle } from '../Camera.js';
 import { Constants } from '../Constants.js';
 import { playerColor } from '../PlayerColor.js';
-import { levelShare } from '../Progression.js';
+import { levelShare, skillSlots } from '../Progression.js';
 import { ART_SCALE, FRAMES, ROLL_FRAMES, sprites } from '../Sprites.js';
-import { bowPose, weaponAngle, weaponOf, WINDUP } from '../Weapons.js';
+import { bowPose, SKILL_LOOKS, weaponAngle, weaponOf, WINDUP } from '../Weapons.js';
 import { drawAtScale, GameObjectWithPosition } from './GameObject.js';
 
 // The parts of an attack in the state `sw`, SwingWindup, SwingStrike and SwingRecovery on the server.
@@ -185,7 +185,7 @@ export class HeroGameObject extends ActorGameObject {
         if (!predicted) return super.interpPosition(timestamp);
 
         const { x, y, dx, dy, sw, act, startedBy } = predicted;
-        // It looks where the player aimed as the attack or the roll began
+        // It looks where the player aimed as the attack, the skill or the roll began
         if (startedBy) startedBy.dir ??= this.clientState.dir;
         if (sw !== last.sw) this.swingStartMs = timestamp;
         if (act === ROLL) this.noteRoll(last.act !== ROLL, timestamp, dx, dy, this.shown.dir);
@@ -194,8 +194,8 @@ export class HeroGameObject extends ActorGameObject {
 
     get shown() {
         if (!this.predicted) return this.serverState;
-        const { dx, dy, sw, act, startedBy } = this.predicted;
-        return { ...this.serverState, dx, dy, sw, act, dir: startedBy?.dir ?? this.serverState.dir };
+        const { dx, dy, sw, atk, act, startedBy } = this.predicted;
+        return { ...this.serverState, dx, dy, sw, atk, act, dir: startedBy?.dir ?? this.serverState.dir };
     }
 
     get weapon() {
@@ -203,11 +203,11 @@ export class HeroGameObject extends ActorGameObject {
     }
 
     get attackSound() {
-        return this.weapon.sound;
+        return SKILL_LOOKS.get(this.serverState.atk)?.sound ?? this.weapon.sound;
     }
 
     weaponPose(swing, sec) {
-        return this.weapon.pose(swing, sec);
+        return this.weapon.pose(swing, sec, SKILL_LOOKS.get(this.shown.atk));
     }
 
     get isFollowed() {
@@ -317,8 +317,36 @@ export class HeroGameObject extends ActorGameObject {
         });
     }
 
-    // Its level and the way to the next, its health, stamina, kills and weapon, and that it is dead
-    drawHud(canvasCtx, width, height, timestamp) {
+    // The bar with its active skills to the right of its numbers, from left on and down to bottom
+    drawSkills(canvasCtx, left, bottom, simMs) {
+        const [width, height] = [Constants.HUD_SKILL_WIDTH_PX, Constants.HUD_SKILL_HEIGHT_PX];
+        const [top, padding] = [bottom - height, Constants.HUD_SKILL_PADDING_PX];
+        canvasCtx.textBaseline = 'top';
+        skillSlots(this.serverState, simMs).forEach(({ key, name, isDimmed, secondsLeft }, i) => {
+            const x = left + i * (width + Constants.HUD_BAR_GAP_PX);
+            canvasCtx.fillStyle = Constants.HUD_BG_COLOR;
+            canvasCtx.fillRect(x, top, width, height);
+            canvasCtx.save();
+            if (!name || isDimmed || secondsLeft > 0) canvasCtx.globalAlpha = Constants.HUD_SKILL_DIMMED_ALPHA;
+            canvasCtx.fillStyle = Constants.HUD_TEXT_COLOR;
+            canvasCtx.font = Constants.HUD_FONT;
+            canvasCtx.textAlign = 'left';
+            canvasCtx.fillText(key, x + padding, top + padding);
+            if (name) {
+                canvasCtx.font = Constants.HUD_SKILL_FONT;
+                canvasCtx.fillText(name, x + padding, top + padding + Constants.HUD_LINE_HEIGHT_PX);
+            }
+            canvasCtx.restore();
+            if (!name || secondsLeft === 0) return;
+            canvasCtx.fillStyle = Constants.HUD_SKILL_COOLDOWN_COLOR;
+            canvasCtx.font = Constants.HUD_FONT;
+            canvasCtx.textAlign = 'right';
+            canvasCtx.fillText(`${secondsLeft} s`, x + width - padding, top + padding);
+        });
+    }
+
+    // Its level and the way to the next, its health, stamina, kills and weapon, its active skills, and that it is dead
+    drawHud(canvasCtx, width, height, timestamp, simMs = null) {
         const { h, mh, st, mst, kills, dead, lvl, xp } = this.serverState;
         const padding = Constants.OVERLAY_MARGIN_PX;
         const [barWidth, barHeight] = [Constants.HUD_BAR_WIDTH_PX, Constants.HUD_BAR_HEIGHT_PX];
@@ -354,6 +382,8 @@ export class HeroGameObject extends ActorGameObject {
         canvasCtx.fillText(`Kills: ${kills}`, left + padding + barWidth, textY);
         canvasCtx.textAlign = 'left';
         canvasCtx.fillText(`Weapon: ${this.weapon.name}`, left + padding, textY + Constants.HUD_LINE_HEIGHT_PX);
+
+        this.drawSkills(canvasCtx, left + barWidth + 2 * padding + Constants.HUD_BAR_GAP_PX, top + boxHeight, simMs);
 
         if (dead) {
             canvasCtx.font = Constants.HUD_DEAD_FONT;

@@ -290,3 +290,29 @@ export function noteSent(page, type) {
   }));
   return sent;
 }
+
+// In the Vale: the gate of the camp at the start, to its south, and an archer that stands alone in reach of a bow from it.
+// It gives 40 experience, with which level 2 begins
+export const GATE = { x: 240, y: 342 };
+export const ARCHER = 'enemy-5-28';
+
+export const heroWindow = (page) => page.getByRole('dialog', { name: 'Hero' });
+// The two parts of the window of a hero, and what is in one of them
+export const part = (page, name) => heroWindow(page).getByRole('region', { name, exact: true });
+export const button = (page, name, region = 'Attributes') => part(page, region).getByRole('button', { name, exact: true });
+export const skillButton = (page, name) => button(page, name, 'Skills');
+export const row = (page, region, name) => part(page, region).getByRole('listitem').filter({ has: page.locator('strong', { hasText: name }) });
+
+// The player of a new hero fetches the bow of the camp and shoots the archer with it
+export async function shootArcher(page, name) {
+  await walkToPlace(page, name, BOW);
+  await page.keyboard.press('e');
+  await expect.poll(async () => (await heldObjects(page, 'item')).find(({ kind }) => kind === 'bow')?.own).toBe((await heroOf(page, name)).id);
+  await page.keyboard.press('q');
+  await expect.poll(() => weaponOf(page, name)).toBe('bow');
+  await walkToPlace(page, name, GATE);
+  await expect.poll(async () => {
+    await strike(page, ARCHER);
+    return (await enemyOf(page, ARCHER)).dead;
+  }, { intervals: [100], timeout: 25_000 }).toBe(true);
+}

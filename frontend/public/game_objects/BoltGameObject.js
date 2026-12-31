@@ -4,6 +4,9 @@ import { ART_SCALE, FRAMES, sprites } from '../Sprites.js';
 import { boxAround, GameObjectWithPosition } from './GameObject.js';
 
 // What an archer or a hero with a bow shoots in the quest. It flies straight on until the server takes it away
+// The radius of a bolt whose sprite has the size of the other art
+const PLAIN_RADIUS_PX = 5;
+
 export class BoltGameObject extends GameObjectWithPosition {
     // Its middle on the screen, as high over the ground as the middle of an actor
     middle(timestamp) {
@@ -12,7 +15,7 @@ export class BoltGameObject extends GameObjectWithPosition {
     }
 
     bodyBox(timestamp) {
-        const reach = FRAMES.bolt.w * ART_SCALE / 2;
+        const reach = FRAMES.bolt.w * ART_SCALE / 2 * this.serverState.rad / PLAIN_RADIUS_PX;
         return boxAround(this.middle(timestamp), reach, reach);
     }
 
@@ -26,7 +29,8 @@ export class BoltGameObject extends GameObjectWithPosition {
             // Its tip is at the front of the circle that hits
             const { w, h } = FRAMES.bolt;
             canvasCtx.rotate(projectAngle(dir));
-            sprites.draw(canvasCtx, 'bolt', rad - w * ART_SCALE, -h * ART_SCALE / 2);
+            canvasCtx.scale(rad / PLAIN_RADIUS_PX, rad / PLAIN_RADIUS_PX);
+            sprites.draw(canvasCtx, 'bolt', PLAIN_RADIUS_PX - w * ART_SCALE, -h * ART_SCALE / 2);
         } else {
             canvasCtx.fillStyle = Constants.BOLT_COLOR;
             canvasCtx.beginPath();

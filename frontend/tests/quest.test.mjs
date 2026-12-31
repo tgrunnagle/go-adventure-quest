@@ -8,7 +8,8 @@ import { Constants } from '../public/Constants.js';
 import { GameStateManager } from '../public/GameStateManager.js';
 import { RENDERERS } from '../public/game_objects/registry.js';
 import { facingOf } from '../public/game_objects/ActorGameObject.js';
-import { ATTRIBUTES, damageOf, heroSheet, LAST_LEVEL, levelShare, levelStart, POINTS_PER_LEVEL, SKILL_POINTS_PER_LEVEL, SKILL_TREES, XP_FACTOR } from '../public/Progression.js';
+import { ACTIVE_PER_POINT, ATTRIBUTES, damageOf, heroSheet, LAST_LEVEL, levelShare, levelStart, POINTS_PER_LEVEL, SKILL_POINTS_PER_LEVEL, SKILL_TREES, XP_FACTOR } from '../public/Progression.js';
+import { SOUNDS } from '../public/Sounds.js';
 import { DEFAULT_WEAPON, weaponAngle, WEAPONS } from '../public/Weapons.js';
 import { ACTOR_POSES, ART_SCALE, backdropSheet, FRAMES, sprites } from '../public/Sprites.js';
 import { assertNear, FakeCanvas, installFakeBrowser, playInWindow, shownAt } from './fake-browser.mjs';
@@ -231,6 +232,26 @@ test('AC1.6: a player sees its level, and in a bar the way to the next, which is
     }
 });
 
+// AC2.1 of the active skills
+test('beside its health a player sees its skills with their keys, dimmed without the weapon or stamina, and the seconds of a cooldown', () => {
+    const slots = (state, simMs = 10_000) => {
+        const manager = questWith(hero('ann', { wpn: 'sword', ...state }));
+        const { ctx } = new FakeCanvas(800, 600);
+        manager.render(ctx, performance.now(), simMs);
+        const shown = ctx.drawn.filter(({ name }) => name === 'fillText').map(({ args, alpha }) => [args[0], alpha]);
+        return shown.slice(shown.findIndex(([text]) => text === '1')).map(([text, alpha]) => (alpha < 1 ? `(${text})` : text)).join(' ');
+    };
+    assert.equal(slots({}), '(1) (2) (3) (4)');
+    const skills = 'bash:1,heavy:2';
+    assert.equal(slots({ skills }), '1 Bash (2) (3) (Heavy Shot) (4)');
+    assert.equal(slots({ skills, wpn: 'bow' }), '(1) (Bash) (2) 3 Heavy Shot (4)');
+    assert.equal(slots({ skills, st: 0 }), '(1) (Bash) (2) (3) (Heavy Shot) (4)');
+    assert.equal(slots({ skills, cd: 'bash:13900' }), '(1) (Bash) 4 s (2) (3) (Heavy Shot) (4)');
+    // The time goes on without a new state
+    assert.equal(slots({ skills, cd: 'bash:13900' }, 13_899), '(1) (Bash) 1 s (2) (3) (Heavy Shot) (4)');
+    assert.equal(slots({ skills, cd: 'bash:13900' }, 13_900), '1 Bash (2) (3) (Heavy Shot) (4)');
+});
+
 test('AC1.6: a new level plays its sound once, and a rejoin, a hero that comes into view and a reset none', (t) => {
     const manager = questWith(hero('ann', { lvl: 2, xp: 50 }));
     const played = t.mock.method(manager.sounds, 'play', () => {});
@@ -252,7 +273,7 @@ test('AC1.6: a new level plays its sound once, and a rejoin, a hero that comes i
 test('the client has the numbers of the levels, the attributes and the skills that the server has', () => {
     const file = new URL('../../backend/pkg/quest/progression.json', import.meta.url);
     const attributes = [...ATTRIBUTES].map(([attribute, numbers]) => ({ attribute, ...numbers }));
-    assert.deepEqual({ lastLevel: LAST_LEVEL, xpFactor: XP_FACTOR, pointsPerLevel: POINTS_PER_LEVEL, skillPointsPerLevel: SKILL_POINTS_PER_LEVEL, attributes, skillTrees: SKILL_TREES }, JSON.parse(readFileSync(file, 'utf8')));
+    assert.deepEqual({ lastLevel: LAST_LEVEL, xpFactor: XP_FACTOR, pointsPerLevel: POINTS_PER_LEVEL, skillPointsPerLevel: SKILL_POINTS_PER_LEVEL, attributes, activePerPoint: ACTIVE_PER_POINT, skillTrees: SKILL_TREES }, JSON.parse(readFileSync(file, 'utf8')));
     assert.deepEqual([1, 2, 3, 4, 6, 10, 20].map(levelStart), [0, 40, 160, 400, 1400, 6600, 53200]);
     assert.equal(levelShare(2, 100), 0.5);
 });
@@ -775,16 +796,20 @@ test('the window of a hero shows its skills, what they give and what is missing,
 
     const first = sheet({ skills: '' });
     assert.equal(first.freeSkills, 0);
-    assert.deepEqual(first.trees.map(({ name, skills }) => [name, ...skills.map(({ id }) => id)]), [['Blade', 'edge'], ['Bow', 'flight'], ['Endurance', 'vigor', 'breath', 'bulwark']]);
+    assert.deepEqual(first.trees.map(({ name, skills }) => [name, ...skills.map(({ id }) => id)]), [['Blade', 'edge', 'bash', 'whirl'], ['Bow', 'flight', 'heavy', 'volley'], ['Endurance', 'vigor', 'breath', 'bulwark']]);
     assert.deepEqual(first.trees.flatMap(({ skills }) => skills).map(({ name, rank, lastRank, now, next }) => [name, rank, lastRank, now, next]), [
-        ['Sharp Edge', 0, 5, '+0% melee damage', '+8%'], ['True Flight', 0, 5, '+0% ranged damage', '+8%'], ['Vigor', 0, 5, '+0% health', '+8%'],
+        ['Sharp Edge', 0, 5, '+0% melee damage', '+8%'], ['Bash', 0, 5, '0 damage', '38'], ['Whirl', 0, 5, '0 damage', '28'],
+        ['True Flight', 0, 5, '+0% ranged damage', '+8%'], ['Heavy Shot', 0, 5, null, null], ['Volley', 0, 5, null, null], ['Vigor', 0, 5, '+0% health', '+8%'],
         ['Deep Breath', 0, 5, '+0% stamina', '+6%'], ['Bulwark', 0, 5, '\u22120% stamina for a blocked blow', '\u22126%'],
     ]);
-    assert.deepEqual(buttons({}), Array(5).fill([false, false]), 'level 1');
+    assert.deepEqual(buttons({}), Array(9).fill([false, false]), 'level 1');
+    assert.deepEqual(row(first, 'whirl').missing, ['Needs 20 Strength', 'Needs Bash']);
+    assert.deepEqual(row(first, 'volley').missing, ['Needs 20 Dexterity', 'Needs Heavy Shot']);
     assert.deepEqual(row(first, 'bulwark').missing, ['Needs 20 Constitution', 'Needs Vigor']);
 
-    assert.deepEqual(buttons({ lvl: 2 }), [...Array(4).fill([true, false]), [false, false]], 'a point, and a server without skills');
-    assert.deepEqual(buttons({ lvl: 2, skills: 'vigor:1' }), [[false, false], [false, false], [false, true], [false, false], [false, false]], 'the point is spent');
+    const [can, cannot] = [[true, false], [false, false]];
+    assert.deepEqual(buttons({ lvl: 2 }), [can, can, cannot, can, can, cannot, can, can, cannot], 'a point, and a server without skills');
+    assert.deepEqual(buttons({ lvl: 2, skills: 'vigor:1' }), [...Array(6).fill(cannot), [false, true], cannot, cannot], 'the point is spent');
     assert.deepEqual(row(sheet({ lvl: 20, attrs: 'con:9', skills: 'vigor:1' }), 'bulwark').missing, ['Needs 20 Constitution']);
     assert.deepEqual(row(sheet({ lvl: 20, attrs: 'con:10' }), 'bulwark').missing, ['Needs Vigor']);
     assert.equal(row(sheet({ lvl: 20, attrs: 'con:10', skills: 'vigor:1' }), 'bulwark').canLearn, true);
@@ -793,8 +818,105 @@ test('the window of a hero shows its skills, what they give and what is missing,
     const { rank, now, next, canLearn, canUnlearn } = row(last, 'edge');
     assert.deepEqual([last.freeSkills, rank, now, next, canLearn, canUnlearn], [9, 5, '+40% melee damage', null, false, true]);
     assert.deepEqual(last.trees.at(-1), { name: 'Other', skills: [
-        { id: 'luck', name: 'luck', rank: 3, lastRank: null, now: null, next: null, canLearn: true, missing: [], canUnlearn: true, heldBy: null },
+        { id: 'luck', name: 'luck', rank: 3, lastRank: null, now: null, next: null, details: null, needsWeapon: null, canLearn: true, missing: [], canUnlearn: true, heldBy: null },
     ] });
+});
+
+// The table of damages of the active skills, and what they cost: TestActiveSkills_Numbers has the same numbers for the server
+test('the window shows the damage, the cost and the cooldown of an active skill, and the weapon that it needs', () => {
+    const row = (state, id) => heroSheet(hero('ann', { lvl: 20, ...state })).trees.flatMap(({ skills }) => skills).find(skill => skill.id === id);
+    const shown = (state, id) => {
+        const { now, next, details, needsWeapon } = row(state, id);
+        return [now, next, details, needsWeapon];
+    };
+    assert.deepEqual(shown({ attrs: 'str:3', skills: 'bash:1' }, 'bash'), ['39 damage', '45', '25 stamina, 3.94 s cooldown, key 1', null]);
+    assert.deepEqual(shown({ attrs: 'str:3', skills: 'bash:1', wpn: 'bow' }, 'bash'), [null, null, '25 stamina, 3.94 s cooldown, key 1', 'Needs a melee weapon']);
+    assert.deepEqual(shown({ attrs: 'str:3', skills: 'bash:1' }, 'heavy'), [null, null, '25 stamina, 4 s cooldown, key 3', 'Needs a ranged weapon']);
+    assert.deepEqual(shown({ wpn: 'halberd' }, 'bash').at(-1), 'Needs a melee weapon');
+    for (const [id, attribute, first, passive, wpn, want, [cost, cooldown, key], bonus] of [
+        ['bash', 'str', null, 'edge', 'sword', ['38', '41', '63', '123'], [22, '2.86', 1]],
+        ['whirl', 'str', 'bash', 'edge', 'sword', ['29', '32', '44', '96'], [31, '4.29', 2], '+25% from Bash, 5% for each rank. '],
+        ['heavy', 'dex', null, 'flight', 'bow', ['30', '33', '48', '95'], [22, '2.86', 3]],
+        ['volley', 'dex', 'heavy', 'flight', 'bow', ['3 \u00d7 11', '3 \u00d7 12', '3 \u00d7 17', '3 \u00d7 37'], [25, '4.29', 4], '+15% from Heavy Shot, 3% for each rank. '],
+    ]) {
+        [[0, 1, 1, 0], [10, 1, 1, 0], [0, 5, 1, 0], [57, 5, 5, 5]].forEach(([points, rank, firstRank, passiveRank], i) => {
+            const ranks = { [id]: rank, [passive]: passiveRank, ...(first ? { [first]: firstRank } : {}) };
+            const skills = Object.entries(ranks).map(([skill, n]) => `${skill}:${n}`).join(',');
+            const { now, next, details } = row({ wpn, attrs: `${attribute}:${points}`, skills }, id);
+            assert.equal(now, `${want[i]} damage`, `${id}, column ${i + 1}`);
+            assert.equal(next === null, rank === 5);
+            if (i === 3) assert.equal(details, `${bonus ?? ''}${cost} stamina, ${cooldown} s cooldown, key ${key}`);
+        });
+    }
+});
+
+// AC2.5 of the active skills
+test('each active skill has a pose or bolts and a sound of its own, for the own hero and for others', (t) => {
+    const skills = { bash: 'sword', whirl: 'sword', heavy: 'bow', volley: 'bow' };
+    const secs = [0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4];
+    // What the own hero shows is what its prediction says, and what others do is what the server says
+    for (const isOwn of [true, false]) {
+        const posesOf = (wpn, atk) => {
+            sprites.images = { quest: { sheet: 'quest' }, tiles: { sheet: 'tiles' } };
+            const manager = questWith(hero('ann'), hero('bob', { x: 1050 }));
+            const shown = manager.gameObjects[isOwn ? 'ann' : 'bob'];
+            Object.assign(shown.serverState, { wpn, atk: isOwn ? '' : atk });
+            if (isOwn) shown.predicted = { dx: 0, dy: 0, sw: 'windup', atk, act: '', startedBy: null };
+            return ['windup', 'recovery'].map(sw => secs.map(sec => {
+                (isOwn ? shown.predicted : shown.serverState).sw = sw;
+                const { frame, angle } = shown.weaponPose(sw, sec);
+                return `${frame} ${angle.toFixed(2)}`;
+            }).join()).join();
+        };
+        const poses = [posesOf('sword', ''), posesOf('bow', ''), ...Object.entries(skills).map(([atk, wpn]) => posesOf(wpn, atk))];
+        assert.equal(new Set(poses).size, 6, `the own hero: ${isOwn}`);
+    }
+    // Whirl goes all the way round, and Bash wider than a strike
+    const swept = (atk) => {
+        const { ann } = questWith(hero('ann', { wpn: 'sword', atk })).gameObjects;
+        return ann.weaponPose('recovery', 1).angle - ann.weaponPose('recovery', 0).angle;
+    };
+    assertNear(swept('whirl'), 2 * Math.PI, 'Whirl');
+    assert.ok(swept('bash') > swept('') && swept('bash') < swept('whirl'));
+    // A newer skill looks as a strike
+    assert.equal(swept('leap'), swept(''));
+
+    for (const id of ['ann', 'bob']) {
+        const manager = questWith(hero('ann'), hero('bob'));
+        const played = t.mock.method(manager.sounds, 'play', () => {});
+        let seq = 1;
+        const names = Object.entries({ ...skills, '': 'sword' }).map(([atk, wpn]) => {
+            for (const sw of ['windup', 'recovery', '']) {
+                manager.handleGameStateUpdate({ seq: ++seq, objectStates: byId(hero(id, { wpn, sw, atk: sw && atk })) });
+            }
+            return played.mock.calls.at(-1).arguments;
+        });
+        assert.equal(played.mock.callCount(), 5);
+        assert.deepEqual(names.map(([name]) => name), ['bash', 'whirl', 'heavy', 'volley', 'swing']);
+        assert.ok(names.every(([name, isOwn]) => SOUNDS[name] && isOwn === (id === 'ann')));
+    }
+    assert.equal(new Set(['swing', 'shot', 'bash', 'whirl', 'heavy', 'volley'].map(name => JSON.stringify(SOUNDS[name]))).size, 6);
+});
+
+// AC2.5 of the active skills: the bolt of Heavy Shot is wider
+test('a bolt is drawn at its radius, with its tip at the front of the circle that hits', () => {
+    const boxOf = (rad) => {
+        sprites.images = { quest: { sheet: 'quest' } };
+        const bolt = new (RENDERERS.get('bolt'))({ id: 'bolt-1', objectType: 'bolt', x: 1000, y: 700, dx: 0, dy: 0, dir: unprojectAngle(0), rad });
+        const { ctx } = new FakeCanvas();
+        bolt.renderOver(ctx, performance.now());
+        const { args, scale, x: left, y: top } = ctx.drawn.find(({ name }) => name === 'drawImage');
+        const [width, height] = args.slice(7).map(size => size * scale);
+        const { left: from, right: to } = bolt.bodyBox(performance.now());
+        const middle = project({ x: 1000, y: 700 });
+        return { tip: left + width - middle.x, height, aside: top + height / 2 - (middle.y - Constants.BODY_HEIGHT_PX), box: to - from };
+    };
+    const { w, h } = FRAMES.bolt;
+    for (const rad of [5, 8]) {
+        const want = { tip: rad, height: rad / 5 * h * ART_SCALE, aside: 0, box: rad / 5 * w * ART_SCALE };
+        const drawn = boxOf(rad);
+        Object.keys(want).forEach(key => assertNear(drawn[key], want[key], `${key} at ${rad} px`));
+    }
 });
 
 test('a point that a learned skill needs cannot be taken back, and the window says which skill', () => {
