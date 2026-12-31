@@ -48,6 +48,9 @@ func (c *Catalog) Load(mapType MapType) (*BaseMap, error) {
 			ToMap: to.MapType, ToPassage: passage.To.Passage, ToName: to.MapName,
 		})
 	}
+	if built.hall, err = buildHall(metadata, built.layout); err != nil {
+		return nil, err
+	}
 	if built.gates, err = buildGates(metadata, built.layout); err != nil {
 		return nil, err
 	}

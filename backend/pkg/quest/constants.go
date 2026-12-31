@@ -26,6 +26,8 @@ const (
 	StateKind = "kind"
 	// StateSwing is where the actor is in its attack: "", SwingWindup, SwingStrike or SwingRecovery
 	StateSwing = "sw"
+	// StateAttack is the mechanic of the attack that a boss is in, or "". Other enemies have one attack, and not this key
+	StateAttack = "atk"
 	// StateEngaged is whether an enemy has a target, so that it follows inputs if it gets any and
 	// is not script-only
 	StateEngaged = "eng"

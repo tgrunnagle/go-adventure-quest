@@ -56,13 +56,13 @@ func (r *rules) raid(a *Actor, step float64) (float64, float64) {
 			b.way = nil
 			return a.towards(to.x, to.y)
 		}
-		if r.canHit(a, target) {
+		if r.canHit(a, target, &a.kind.Attack) {
 			a.face(target)
 			a.pressAttack()
 			return 0, 0
 		}
 	}
-	return r.follow(a, sees)
+	return r.follow(a, &a.kind.Attack, sees)
 }
 
 // watch notes and returns whether a script-only enemy sees its target.
@@ -89,9 +89,9 @@ func (r *rules) keepTarget(a *Actor, sees bool) bool {
 
 // follow returns the direction in which a script-only enemy goes to its target, around walls. One that sees
 // it, but has no way to it, looks at it.
-func (r *rules) follow(a *Actor, sees bool) (float64, float64) {
+func (r *rules) follow(a *Actor, attack *Attack, sees bool) (float64, float64) {
 	target := a.brain.target
-	x, y := r.goTo(a, place{target.x, target.y}, sees && r.isWayFree(a, a.x, a.y, target, a.kind.RadiusPx))
+	x, y := r.goTo(a, place{target.x, target.y}, sees && r.isWayFree(a, a.x, a.y, target, attack, a.kind.RadiusPx))
 	if x == 0 && y == 0 && sees {
 		a.face(target)
 	}

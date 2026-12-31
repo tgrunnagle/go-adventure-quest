@@ -11,7 +11,8 @@ import (
 	"go-ws-server/pkg/engine/geo"
 )
 
-// Item is a weapon that lies on the ground or that one hero holds. A map brings it, and from then on it is in
+// Item is a weapon that lies on the ground or that one hero holds. A map brings it, or a boss leaves it (see
+// leaveItem), and from then on it is in
 // one zone of the world, on the ground or with a hero, or saved for the username of one, so none is ever made or
 // lost.
 type Item struct {

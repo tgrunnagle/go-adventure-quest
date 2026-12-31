@@ -50,6 +50,8 @@ type rules struct {
 	raiders map[*Actor][]*Actor
 	// left are what the heroes have that left with a change that no Save has returned yet
 	left map[engine.Owner]json.RawMessage
+	// bossesLeft are the IDs of the kinds of bosses that have left their item, in the order they did
+	bossesLeft []string
 	// zoneChanged is whether what SaveZone returns has changed since the last Save
 	zoneChanged bool
 }
@@ -302,17 +304,29 @@ func (r *rules) slide(a *Actor, moveX, moveY, step float64) {
 	if step > 0 && a.dy != 0 && math.Abs(y-a.y) < 1e-6 {
 		a.dy = 0
 	}
+	if keptX, keptY := r.keepInHall(a, x, y); keptX != x || keptY != y {
+		if keptX != x {
+			a.dx = 0
+		}
+		if keptY != y {
+			a.dy = 0
+		}
+		x, y = keptX, keptY
+	}
 	a.x, a.y = x, y
 	r.place(a)
 }
 
 // charge moves an actor in its charge for step seconds: straight on, through everybody, and no further
-// than the first wall, which ends the charge.
+// than the first wall, which ends the charge, as the edge of its hall does for a boss.
 func (r *rules) charge(a *Actor, step float64) {
 	attack := a.attack()
 	distance := min(attack.ChargeSpeedPxPerSec*step, a.chargeLeftPx)
 	wayX, wayY := math.Cos(a.dir), math.Sin(a.dir)
 	x, y, free := r.travel(a.x, a.y, a.kind.RadiusPx, wayX*distance, wayY*distance)
+	if keptX, keptY := r.keepInHall(a, x, y); keptX != x || keptY != y {
+		x, y, free = keptX, keptY, false
+	}
 	a.chargeLeftPx -= distance
 	if !free || a.chargeLeftPx < 1e-6 {
 		a.chargeLeftPx = 0
@@ -454,8 +468,9 @@ func (r *rules) harm(a, other *Actor, damage int, fromX, fromY float64) []*game_
 	if !slices.Contains(other.harmedBy, a.GetID()) {
 		other.harmedBy = append(other.harmedBy, a.GetID())
 	}
-	if other.brain != nil && other.brain.target == nil && !a.dead && r.isActor(a) {
-		// Struck from behind or from afar, it turns on who did it, and goes where the attack came from
+	if other.brain != nil && other.kind.Boss == nil && other.brain.target == nil && !a.dead && r.isActor(a) {
+		// Struck from behind or from afar, it turns on who did it, and goes where the attack came from. A boss knows of
+		// everybody in its hall, and lets the others be
 		other.brain.pursue(a)
 		other.brain.seenX, other.brain.seenY = fromX, fromY
 		other.brain.seenAt = r.room.Clock().Now()
@@ -466,7 +481,8 @@ func (r *rules) harm(a, other *Actor, damage int, fromX, fromY float64) []*game_
 }
 
 // bury ends the life of those without health and counts it: everyone who harmed one has killed it. The experience
-// of an enemy goes to each of them and to all heroes here that live on, but to nobody in a training room.
+// of an enemy goes to each of them and to all heroes here that live on, but to nobody in a training room. A boss gives it,
+// and its item, only the first time in the life of the world.
 func (r *rules) bury() []*game_objects.GameEvent {
 	var events []*game_objects.GameEvent
 	for _, a := range r.actors {
@@ -475,13 +491,17 @@ func (r *rules) bury() []*game_objects.GameEvent {
 		}
 		a.die()
 		a.stats.deaths++
+		gives := a.brain != nil && !r.isTraining
+		if a.kind.Boss != nil && !r.leaveItem(a) {
+			gives = false
+		}
 		for _, killer := range r.actors {
 			hasKilled := slices.Contains(a.harmedBy, killer.GetID())
 			if hasKilled {
 				killer.stats.kills++
 			}
 			// Who dies in this tick has no health any more, buried or not
-			if a.brain != nil && killer.brain == nil && !r.isTraining && (hasKilled || killer.health > 0) {
+			if gives && killer.brain == nil && (hasKilled || killer.health > 0) {
 				killer.gain(a.kind.XP)
 			}
 		}
@@ -505,9 +525,13 @@ func (r *rules) isDue(a *Actor, now time.Time) bool {
 }
 
 // returnToLife brings back an actor that has been dead for its time: a hero at its checkpoint, an
-// enemy at its home. A hero whose checkpoint is in another zone goes there (see departures).
+// enemy at its home. A hero whose checkpoint is in another zone goes there (see departures). A boss comes back in a
+// training room only: elsewhere it is dead until the world has slept, and then a new room has it.
 func (r *rules) returnToLife(a *Actor, now time.Time) {
 	if !r.isDue(a, now) || a.brain == nil && r.homeZone(a) != r.room.Map().GetType() {
+		return
+	}
+	if a.kind.Boss != nil && !r.isTraining {
 		return
 	}
 	if a.brain != nil {
@@ -595,7 +619,7 @@ func (r *rules) AfterEvent(*game_objects.GameEvent) {}
 
 // Reset puts the enemies back to their homes and the heroes, in the order they joined, to the start of
 // the map, all alive and without items, experience or points of either kind, and all items to where the map has them, also
-// those of players that are away. It removes the bolts, closes the gates, and sets all counts to 0.
+// those of players that are away. It takes away what bosses have left, removes the bolts, closes the gates, and sets all counts to 0.
 func (r *rules) Reset() {
 	for _, b := range r.bolts {
 		r.room.RemoveObject(b.GetID())
@@ -603,6 +627,7 @@ func (r *rules) Reset() {
 	r.bolts, r.boltsLoosed = nil, 0
 	r.enemyDeaths = 0
 	r.lastTick = r.room.Clock().Now()
+	r.takeLeft()
 	for _, item := range r.items {
 		item.lie(item.homeX, item.homeY)
 	}
@@ -661,14 +686,15 @@ func (r *rules) Stats() map[string]engine.Stats {
 }
 
 // ViewArea returns the square around the hero of a player with what its screen shows, with a margin: the client
-// keeps the hero in the middle of the screen, also at an edge of the map (see frontend/public/Camera.js).
+// keeps the hero in the middle of the screen, also at an edge of the map (see frontend/public/Camera.js). In the hall of a
+// boss it has all of that too.
 func (r *rules) ViewArea(playerID string) *geo.Box {
 	i := slices.IndexFunc(r.actors, func(a *Actor) bool { return a.GetID() == playerID })
 	if i < 0 {
 		return nil
 	}
 	x, y := r.actors[i].x, r.actors[i].y
-	area := geo.Box{Left: x, Top: y, Right: x, Bottom: y}.Grow(viewReachPx)
+	area := r.hallAround(geo.BoxAround(x, y, viewReachPx), x, y)
 	return &area
 }
 

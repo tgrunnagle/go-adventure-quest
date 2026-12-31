@@ -37,8 +37,10 @@ type Kind struct {
 	// ScriptOnly is whether no inputs can control an enemy of the kind. It has a script of its own (see
 	// scripts)
 	ScriptOnly bool
-	// Attack is that of an enemy. A hero has the one of its Weapon
+	// Attack is that of an enemy. A hero has the one of its Weapon, and a boss those of its Boss
 	Attack Attack
+	// Boss is what only a boss has, and is nil for all others
+	Boss *Boss
 	// Pause is how long an enemy waits after the end of an attack, or after it became engaged, until its next
 	// wind-up can begin
 	Pause time.Duration
@@ -52,6 +54,16 @@ type Kind struct {
 	Respawn time.Duration
 	// XP is the experience that the death of an enemy gives. A hero gives none
 	XP int
+}
+
+// Boss is what the kind of a boss has besides: several attacks, of which its script chooses (see boss.go). It never
+// changes.
+type Boss struct {
+	Attacks []Attack
+	// LowHealthPause is its Pause at half its health or less
+	LowHealthPause time.Duration
+	// Leaves is the ID of the weapon that it leaves where it dies the first time in a world
+	Leaves string
 }
 
 // Attack is a blow at the actors of the other faction. Its direction is that of the actor when the
@@ -76,8 +88,9 @@ type Attack struct {
 
 	// How the script uses a shot or a charge. StartPx is from how far away it attacks, and KeepAwayPx
 	// how near it lets its target come, 0 for as near as it likes. A sweep has neither: the script
-	// attacks from inside its ReachPx
-	StartPx, KeepAwayPx float64
+	// attacks from inside its ReachPx. MinStartPx is how far away its target has to be at least, which only an
+	// attack of a boss can have
+	StartPx, KeepAwayPx, MinStartPx float64
 }
 
 // ChargePx is how far a charge goes when no wall ends it.
@@ -101,20 +114,24 @@ func mustParseKinds(file []byte) (Kind, []Kind) {
 
 // kindEntry is a kind in the data file.
 type kindEntry struct {
-	Kind          string       `json:"kind"`
-	Name          string       `json:"name"`
-	Cell          string       `json:"cell"`
-	MaxHealth     int          `json:"maxHealth"`
-	RadiusPx      float64      `json:"radiusPx"`
-	SpeedPxPerSec float64      `json:"speedPxPerSec"`
-	RespawnMs     int          `json:"respawnMs"`
-	XP            int          `json:"xp"`
-	ScriptOnly    bool         `json:"scriptOnly"`
-	PauseMs       int          `json:"pauseMs"`
-	Attack        attackEntry  `json:"attack"`
-	Stamina       staminaEntry `json:"stamina"`
-	Roll          rollEntry    `json:"roll"`
-	Guard         guardEntry   `json:"guard"`
+	Kind          string      `json:"kind"`
+	Name          string      `json:"name"`
+	Cell          string      `json:"cell"`
+	MaxHealth     int         `json:"maxHealth"`
+	RadiusPx      float64     `json:"radiusPx"`
+	SpeedPxPerSec float64     `json:"speedPxPerSec"`
+	RespawnMs     int         `json:"respawnMs"`
+	XP            int         `json:"xp"`
+	ScriptOnly    bool        `json:"scriptOnly"`
+	PauseMs       int         `json:"pauseMs"`
+	Attack        attackEntry `json:"attack"`
+	// Attacks, LowHealthPauseMs and Leaves are of a boss, which has Attacks in place of Attack
+	Attacks          []attackEntry `json:"attacks"`
+	LowHealthPauseMs int           `json:"lowHealthPauseMs"`
+	Leaves           string        `json:"leaves"`
+	Stamina          staminaEntry  `json:"stamina"`
+	Roll             rollEntry     `json:"roll"`
+	Guard            guardEntry    `json:"guard"`
 }
 
 type attackEntry struct {
@@ -131,6 +148,7 @@ type attackEntry struct {
 	ChargeMs            int      `json:"chargeMs"`
 	StartPx             float64  `json:"startPx"`
 	KeepAwayPx          float64  `json:"keepAwayPx"`
+	MinStartPx          float64  `json:"minStartPx"`
 }
 
 // parseKinds reads a data file with the hero and the enemies. An error names the kind it is about.
@@ -150,6 +168,9 @@ func parseKinds(file []byte) (Kind, []Kind, error) {
 	}
 	if data.Hero.ScriptOnly {
 		return Kind{}, nil, fmt.Errorf("kind %q: only an enemy can be scriptOnly", data.Hero.Kind)
+	}
+	if data.Hero.isBoss() {
+		return Kind{}, nil, fmt.Errorf("kind %q: only an enemy can have attacks, lowHealthPauseMs or leaves", data.Hero.Kind)
 	}
 	if data.Hero.PauseMs != 0 {
 		return Kind{}, nil, fmt.Errorf("kind %q: only an enemy can have pauseMs", data.Hero.Kind)
@@ -197,17 +218,20 @@ func parseKinds(file []byte) (Kind, []Kind, error) {
 			return Kind{}, nil, fmt.Errorf("kind %q: pauseMs must not be less than 0", entry.Kind)
 		}
 		enemy.Pause = millis(entry.PauseMs)
-		if err := entry.Attack.check(true); err != nil {
-			return Kind{}, nil, fmt.Errorf("kind %q: %w", entry.Kind, err)
-		}
-		if recovery := millis(entry.Attack.RecoveryMs); recovery < minRecovery {
-			return Kind{}, nil, fmt.Errorf("kind %q: recoveryMs must not be less than %d, or a parry could come after it", entry.Kind, minRecovery.Milliseconds())
-		}
-		if _, exists := scripts[entry.Attack.Mechanic]; entry.ScriptOnly && !exists {
-			return Kind{}, nil, fmt.Errorf("kind %q: there is no script for a scriptOnly kind with a %s", entry.Kind, entry.Attack.Mechanic)
-		}
 		enemy.ScriptOnly = entry.ScriptOnly
-		enemy.Attack = entry.Attack.attack()
+		if entry.isBoss() {
+			if enemy.Boss, err = entry.parseBoss(); err != nil {
+				return Kind{}, nil, fmt.Errorf("kind %q: %w", entry.Kind, err)
+			}
+		} else {
+			if err := entry.Attack.checkOfEnemy(false); err != nil {
+				return Kind{}, nil, fmt.Errorf("kind %q: %w", entry.Kind, err)
+			}
+			if _, exists := scripts[entry.Attack.Mechanic]; entry.ScriptOnly && !exists {
+				return Kind{}, nil, fmt.Errorf("kind %q: there is no script for a scriptOnly kind with a %s", entry.Kind, entry.Attack.Mechanic)
+			}
+			enemy.Attack = entry.Attack.attack()
+		}
 		if ids[entry.Kind] {
 			return Kind{}, nil, fmt.Errorf("kind %q: there are two of it", entry.Kind)
 		}
@@ -239,6 +263,41 @@ func (e kindEntry) parse(objectType string, faction Faction) (Kind, error) {
 	}, nil
 }
 
+// isBoss reports whether an entry has anything that only a boss can have.
+func (e kindEntry) isBoss() bool {
+	return e.Attacks != nil || e.LowHealthPauseMs != 0 || e.Leaves != ""
+}
+
+// parseBoss returns what only the kind of a boss has. That there is a weapon that it leaves is for parseItems to check.
+func (e kindEntry) parseBoss() (*Boss, error) {
+	switch {
+	case !e.ScriptOnly:
+		return nil, errors.New("only a scriptOnly kind can have attacks, lowHealthPauseMs and leaves")
+	case e.Attack != (attackEntry{}):
+		return nil, errors.New("it must have either attack or attacks")
+	case len(e.Attacks) < 2:
+		return nil, errors.New("attacks must have at least two, or it could not change between them")
+	case e.LowHealthPauseMs <= 0 || e.LowHealthPauseMs > e.PauseMs:
+		return nil, errors.New("lowHealthPauseMs must be more than 0 and not more than pauseMs")
+	case e.Leaves == "":
+		return nil, errors.New("leaves must name the weapon that it leaves")
+	}
+	boss := &Boss{LowHealthPause: millis(e.LowHealthPauseMs), Leaves: e.Leaves}
+	mechanics := make(map[Mechanic]bool)
+	for _, attack := range e.Attacks {
+		if err := attack.checkOfEnemy(true); err != nil {
+			return nil, err
+		}
+		// Its player tells the attacks apart by the mechanic, and its script has no use for a shot
+		if attack.Mechanic == MechanicShot || mechanics[attack.Mechanic] {
+			return nil, fmt.Errorf("attacks can have one sweep and one charge, and it has a %s", attack.Mechanic)
+		}
+		mechanics[attack.Mechanic] = true
+		boss.Attacks = append(boss.Attacks, attack.attack())
+	}
+	return boss, nil
+}
+
 // attack returns the attack of an entry.
 func (e attackEntry) attack() Attack {
 	return Attack{
@@ -246,8 +305,25 @@ func (e attackEntry) attack() Attack {
 		ReachPx: e.ReachPx, HalfArcRad: e.HalfArcRad,
 		BoltRadiusPx: e.BoltRadiusPx, BoltSpeedPxPerSec: e.BoltSpeedPxPerSec, BoltRangePx: e.BoltRangePx,
 		ChargeSpeedPxPerSec: e.ChargeSpeedPxPerSec, ChargeTime: millis(e.ChargeMs),
-		StartPx: e.StartPx, KeepAwayPx: e.KeepAwayPx,
+		StartPx: e.StartPx, KeepAwayPx: e.KeepAwayPx, MinStartPx: e.MinStartPx,
 	}
+}
+
+// checkOfEnemy returns an error if the numbers of an entry do not fit an enemy, or a boss.
+func (e attackEntry) checkOfEnemy(isBoss bool) error {
+	if err := e.check(true); err != nil {
+		return err
+	}
+	if millis(e.RecoveryMs) < minRecovery {
+		return fmt.Errorf("recoveryMs must not be less than %d, or a parry could come after it", minRecovery.Milliseconds())
+	}
+	if isBoss && e.KeepAwayPx != 0 {
+		return errors.New("an attack of a boss does not use keepAwayPx")
+	}
+	if e.MinStartPx != 0 && (!isBoss || e.MinStartPx < 0 || e.MinStartPx > e.StartPx) {
+		return errors.New("only an attack of a boss can have minStartPx, from 0 to startPx")
+	}
+	return nil
 }
 
 // check returns an error if the numbers of an entry do not fit its mechanic, or who attacks. That of an
@@ -269,7 +345,7 @@ func (e attackEntry) check(ofEnemy bool) error {
 	}
 	// Only the shot or charge of an enemy may have keepAwayPx, and it may leave it out
 	if !ofEnemy || isSweep {
-		numbers = append(numbers, number{"keepAwayPx", e.KeepAwayPx, false})
+		numbers = append(numbers, number{"keepAwayPx", e.KeepAwayPx, false}, number{"minStartPx", e.MinStartPx, false})
 	}
 	if err := checkNumbers(string(e.Mechanic), numbers); err != nil {
 		return err

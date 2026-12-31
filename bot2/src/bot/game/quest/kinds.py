@@ -17,7 +17,8 @@ from typing import Any
 @dataclass(frozen=True)
 class Attack:
     """An attack of a kind, as the server's `Attack` has it; what its mechanic does not
-    use is 0. `start_px` and `keep_away_px` are how the server's script uses it."""
+    use is 0. `start_px`, `keep_away_px` and `min_start_px` are how the server's script uses
+    it."""
 
     mechanic: str
     damage: int
@@ -32,13 +33,16 @@ class Attack:
     charge_ms: int = 0
     start_px: float = 0.0
     keep_away_px: float = 0.0
+    min_start_px: float = 0.0
 
 
 @dataclass(frozen=True)
 class Kind:
     """What the actors of a kind have in common, as the server's `Kind` has it. The
     attack of the hero is that of the sword, which it has without an item. No inputs
-    control an enemy of a `script_only` kind, so it can neither learn nor have a model."""
+    control an enemy of a `script_only` kind, so it can neither learn nor have a model.
+    Such a kind can have several `attacks`, of which `attack` is the first; any other kind
+    has one."""
 
     kind: str
     name: str
@@ -47,6 +51,15 @@ class Kind:
     speed_px_per_sec: float
     attack: Attack
     script_only: bool = False
+    attacks: tuple[Attack, ...] = ()
+
+    def attack_with(self, mechanic: str) -> Attack:
+        """The attack that an enemy of the kind is in, given the mechanic that its state
+        names, which is empty for a kind with one attack."""
+        for attack in self.attacks:
+            if attack.mechanic == mechanic:
+                return attack
+        return self.attack
 
 
 _ATTACK_FIELDS = {
@@ -63,18 +76,24 @@ _ATTACK_FIELDS = {
     "chargeMs": "charge_ms",
     "startPx": "start_px",
     "keepAwayPx": "keep_away_px",
+    "minStartPx": "min_start_px",
 }
 
 
-def _parse(entry: dict[str, Any], attack: dict[str, Any]) -> Kind:
+def _parse(entry: dict[str, Any], *entries: dict[str, Any]) -> Kind:
+    attacks = tuple(
+        Attack(**{_ATTACK_FIELDS[key]: value for key, value in attack.items()})
+        for attack in entries
+    )
     return Kind(
         kind=entry["kind"],
         name=entry["name"],
         max_health=entry["maxHealth"],
         radius_px=entry["radiusPx"],
         speed_px_per_sec=entry["speedPxPerSec"],
-        attack=Attack(**{_ATTACK_FIELDS[key]: value for key, value in attack.items()}),
+        attack=attacks[0],
         script_only=entry.get("scriptOnly", False),
+        attacks=attacks,
     )
 
 
@@ -97,7 +116,8 @@ _KINDS = _read("kinds.json")
 HERO: Kind = _parse(_KINDS["hero"], _default_attack(_read("items.json")))
 
 ENEMY_KINDS: dict[str, Kind] = {
-    e["kind"]: _parse(e, e["attack"]) for e in _KINDS["enemies"]
+    e["kind"]: _parse(e, *(e.get("attacks") or [e["attack"]]))
+    for e in _KINDS["enemies"]
 }
 """The kinds of enemies by ID, in the order of the file."""
 

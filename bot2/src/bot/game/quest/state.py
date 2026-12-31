@@ -28,7 +28,8 @@ class QuestStateError(ValueError):
 @dataclass(frozen=True, slots=True)
 class ActorState:
     """A hero or an enemy. `kind` is empty and `engaged` False for a hero; `swing` is
-    the part of its attack: `windup`, `strike`, `recovery` or empty."""
+    the part of its attack: `windup`, `strike`, `recovery` or empty. `attack` is the
+    mechanic of that attack for an enemy of a kind with several, and else empty."""
 
     actor_id: str
     kind: str
@@ -43,6 +44,7 @@ class ActorState:
     dead: bool
     swing: str
     engaged: bool
+    attack: str = ""
 
     def distance_to(self, other: ActorState) -> float:
         return math.hypot(other.x - self.x, other.y - self.y)
@@ -142,6 +144,7 @@ def _actor(actor_id: str, state: Mapping[str, Any]) -> ActorState:
         dead=state["dead"],
         swing=state["sw"],
         engaged=state["eng"] if is_enemy else False,
+        attack=state.get("atk", ""),
     )
 
 

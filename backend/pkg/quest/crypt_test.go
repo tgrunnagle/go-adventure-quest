@@ -110,39 +110,42 @@ func checkCryptWays(t *testing.T, room *testRoom, enemies []*Actor, entrance, de
 	}
 }
 
-// checkBossHall fails the test without free ground of 50x40 cells for a boss, which is further from the first fire than
-// the deep one, and which no enemy sees.
+// checkBossHall fails the test unless the hall of the map is free ground of at least 50x40 cells, further from the first
+// fire than the deep one, with the Warden in it, which no other enemy sees.
 func checkBossHall(t *testing.T, room *testRoom, enemies []*Actor, entrance, deep place) {
 	t.Helper()
-	sizeX, sizeY := room.gameMap.GetSize()
+	hall := room.gameMap.GetHall()
+	if hall == nil || hall.Right-hall.Left < 50*20 || hall.Bottom-hall.Top < 40*20 {
+		t.Fatalf("the hall is %v, want one of at least 50x40 cells", hall)
+	}
+	bosses := 0
+	for _, a := range enemies {
+		if a.kind.Boss == nil {
+			continue
+		}
+		bosses++
+		if x, y := room.rules.keepInHall(a, a.x, a.y); x != a.x || y != a.y {
+			t.Errorf("%s at (%v, %v) is not in the hall", a.GetID(), a.x, a.y)
+		}
+	}
+	if bosses != 1 {
+		t.Errorf("%d bosses, want 1", bosses)
+	}
+	enemies = slices.DeleteFunc(slices.Clone(enemies), func(a *Actor) bool { return a.kind.Boss != nil })
 	closed := waysFrom(room, entrance, anywhere)
 	isOpen := func(x, y float64) bool {
 		return !room.rules.solids.Overlaps(x, y, 1) && !slices.ContainsFunc(enemies, func(a *Actor) bool { return room.sees(a, place{x, y}) })
 	}
-	hallAt := func(left, top float64) bool {
-		for y := top + 10; y < top+40*20; y += 20 {
-			for x := left + 10; x < left+50*20; x += 20 {
-				if !isOpen(x, y) {
-					return false
-				}
-			}
-		}
-		return true
-	}
-	found := false
-	for top := 0.0; top <= float64(sizeY)-40*20 && !found; top += 20 {
-		for left := 0.0; left <= float64(sizeX)-50*20 && !found; left += 20 {
-			if hallAt(left, top) {
-				found = true
-				middle := place{left + 25*20, top + 20*20}
-				if closed[middle] <= closed[deep] {
-					t.Errorf("the hall at (%v, %v) is %d px from the first fire, and the second one %d", left, top, closed[middle]*10, closed[deep]*10)
-				}
+	for y := hall.Top + 10; y < hall.Bottom; y += 20 {
+		for x := hall.Left + 10; x < hall.Right; x += 20 {
+			if !isOpen(x, y) {
+				t.Fatalf("(%v, %v) in the hall is not free, or another enemy sees it", x, y)
 			}
 		}
 	}
-	if !found {
-		t.Error("there is no hall of 50x40 cells out of sight of all enemies")
+	middle := place{(hall.Left + hall.Right) / 2, (hall.Top + hall.Bottom) / 2}
+	if closed[middle] <= closed[deep] {
+		t.Errorf("the hall is %d px from the first fire, and the second one %d", closed[middle]*10, closed[deep]*10)
 	}
 }
 
@@ -193,14 +196,15 @@ func TestCrypt_WayToTheLever(t *testing.T) {
 	}
 }
 
-// AC2.4: benchmarkCrypt measures the slowest tick of the Crypt with all its enemies after four heroes. The heroes run
+// AC2.4: benchmarkCrypt measures the slowest tick of the Crypt with all its enemies but the Warden, which keeps to its
+// hall, after four heroes. The heroes run
 // around in the south-east hall, and the enemies begin around them, with the pillars of the hall between some. It
 // reports how many enemies had a target in the tick in which the fewest had one.
 func benchmarkCrypt(b *testing.B) {
 	const ticks = int(4 * time.Second / tick)
 	took := make([][]time.Duration, ticks)
 	room := cryptRoom(b)
-	enemies := slices.Clone(room.rules.actors)
+	enemies := slices.DeleteFunc(slices.Clone(room.rules.actors), func(a *Actor) bool { return a.kind.Boss != nil })
 	heroes := []*Actor{room.join("ann"), room.join("ben"), room.join("cat"), room.join("dan")}
 	fewest := len(enemies)
 	for b.Loop() {
@@ -257,6 +261,7 @@ func TestLoad_WithoutGates(t *testing.T) {
 		"format 1": split(1), "format 2": split(2),
 		"format 3": json.RawMessage(`{"version": 3, ` + items + `}`), "format 4": json.RawMessage(`{"version": 4, ` + items + `}`),
 		"format 5": json.RawMessage(`{"version": 5, ` + items + `}`), "format 6": json.RawMessage(`{"version": 6, ` + items + `}`),
+		"format 7": json.RawMessage(`{"version": 7, ` + items + `}`),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -277,7 +282,7 @@ func TestLoad_WithoutGates(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			const want = `{"version":7,"items":[{"id":"item-crypt-5-39","kind":"bow","x":1000,"y":500},{"id":"item-13-13","kind":"longsword","x":1040,"y":500}]}`
+			const want = `{"version":8,"items":[{"id":"item-crypt-5-39","kind":"bow","x":1000,"y":500},{"id":"item-13-13","kind":"longsword","x":1040,"y":500}]}`
 			if string(zone) != want {
 				t.Errorf("the zone is\n%s\nwant\n%s", zone, want)
 			}
@@ -288,7 +293,7 @@ func TestLoad_WithoutGates(t *testing.T) {
 // An open gate is open in a room that loads what was saved. An ID that the map does not have is left out.
 func TestLoad_OpenGates(t *testing.T) {
 	t.Parallel()
-	const document = `{"version":7,"items":[],"openGates":["gate-crypt-gone","gate-crypt-way-back"]}`
+	const document = `{"version":8,"items":[],"openGates":["gate-crypt-gone","gate-crypt-way-back"]}`
 	if err := (Quest{}).CheckWorld(maps, &engine.WorldState{Zones: map[game_maps.MapType]json.RawMessage{MapCrypt: json.RawMessage(document)}}); err != nil {
 		t.Fatal(err)
 	}
@@ -300,7 +305,7 @@ func TestLoad_OpenGates(t *testing.T) {
 		t.Errorf("the state of the gate says %v, want it open", state)
 	}
 	zone, err := room.rules.SaveZone()
-	if want := `{"version":7,"items":[],"openGates":["gate-crypt-way-back"]}`; err != nil || string(zone) != want {
+	if want := `{"version":8,"items":[],"openGates":["gate-crypt-way-back"]}`; err != nil || string(zone) != want {
 		t.Errorf("the zone is\n%s, %v\nwant\n%s", zone, err, want)
 	}
 }

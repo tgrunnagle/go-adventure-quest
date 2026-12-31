@@ -109,24 +109,24 @@ class TestKinds:
         assert list(ENEMY_KINDS) == [entry["kind"] for entry in theirs["enemies"]]
         for entry in [theirs["hero"], *theirs["enemies"]]:
             kind = HERO if entry["kind"] == "hero" else ENEMY_KINDS[entry["kind"]]
-            attack = entry.get("attack", sword)
+            attacks = entry.get("attacks") or [entry.get("attack", sword)]
             assert (kind.max_health, kind.radius_px, kind.speed_px_per_sec) == (
                 entry["maxHealth"],
                 entry["radiusPx"],
                 entry["speedPxPerSec"],
             )
-            assert (kind.attack.mechanic, kind.attack.damage) == (
-                attack["mechanic"],
-                attack["damage"],
-            )
             assert kind.script_only == entry.get("scriptOnly", False)
-            assert kind.attack.windup_ms == attack["windupMs"]
-            assert kind.attack.recovery_ms == attack["recoveryMs"]
-            assert kind.attack.reach_px == attack.get("reachPx", 0)
-            assert kind.attack.bolt_speed_px_per_sec == attack.get(
-                "boltSpeedPxPerSec", 0
-            )
-            assert kind.attack.charge_ms == attack.get("chargeMs", 0)
+            assert kind.attack == kind.attacks[0]
+            for ours, attack in zip(kind.attacks, attacks, strict=True):
+                assert (ours.mechanic, ours.damage) == (
+                    attack["mechanic"],
+                    attack["damage"],
+                )
+                assert ours.windup_ms == attack["windupMs"]
+                assert ours.recovery_ms == attack["recoveryMs"]
+                assert ours.reach_px == attack.get("reachPx", 0)
+                assert ours.bolt_speed_px_per_sec == attack.get("boltSpeedPxPerSec", 0)
+                assert ours.charge_ms == attack.get("chargeMs", 0)
 
     def test_every_mechanic_has_a_place(self) -> None:
         assert {k.attack.mechanic for k in ENEMY_KINDS.values()} <= set(MECHANICS)
@@ -139,15 +139,27 @@ class TestKinds:
             check_enemy_kinds(["brute", "brute"])
 
     def test_script_only_kind_cannot_learn(self) -> None:
-        """AC1.3 of issue #49: by default everything but the marauder and the hunter learns,
-        and a config that names one is refused."""
+        """AC1.3 of issue #49 and AC1.5 of issue #67: by default everything but the
+        marauder, the hunter and the Warden learns, and a config that names one is
+        refused."""
         assert ENEMY_KINDS["marauder"].script_only
         assert ENEMY_KINDS["hunter"].script_only
+        assert ENEMY_KINDS["warden"].script_only
         assert Quest().enemy_kinds == LEARNABLE
         with pytest.raises(ValueError, match="'marauder' only follows a script"):
             OrchestratorConfig(game="quest", enemy_kinds=["skeleton", "marauder"])
         with pytest.raises(ValueError, match="'hunter' only follows a script"):
             OrchestratorConfig(game="quest", enemy_kinds=["hunter"])
+        with pytest.raises(ValueError, match="'warden' only follows a script"):
+            OrchestratorConfig(game="quest", enemy_kinds=["skeleton", "warden"])
+
+    def test_attack_that_a_state_names(self) -> None:
+        """The Warden has two attacks, and any other kind has one, which no state names."""
+        warden, brute = ENEMY_KINDS["warden"], ENEMY_KINDS["brute"]
+        assert [attack.mechanic for attack in warden.attacks] == ["sweep", "charge"]
+        assert warden.attack_with("charge").damage == 40
+        assert warden.attack_with("sweep").damage == 30
+        assert brute.attack_with("") == brute.attack == brute.attacks[0]
 
     def test_shipped_config_trains_on_the_three_older_kinds(self) -> None:
         """AC1.7 of issue #33: a shieldbearer is never drawn as the learner, and a learner
@@ -489,6 +501,18 @@ class TestScriptedHero:
         hero = self._hero()
         hero.decide(state, 0)
         assert self._down(hero.decide(state, 100)) == {"S"}
+
+    def test_steps_aside_from_either_attack_of_the_warden(self) -> None:
+        """Out of the reach of its sweep, and to the side of the way of its charge."""
+        for mechanic, x, keys in (("sweep", 470.0, {"A"}), ("charge", 320.0, {"S"})):
+            warden = {"kind": "warden", "rad": 26, "sw": "windup", "dir": math.pi}
+            hero_at = {"x": x, "y": 310.0 if mechanic == "sweep" else 320.0}
+            state = _state(
+                {HEROES[0]: hero_at, SKELETON: warden | {"atk": mechanic}},
+            )
+            hero = self._hero()
+            hero.decide(state, 0)
+            assert self._down(hero.decide(state, 100)) == keys, mechanic
 
     def test_steps_aside_from_a_shot(self) -> None:
         """Out of the way of the bolt, which goes farther than a brute charges. Off that

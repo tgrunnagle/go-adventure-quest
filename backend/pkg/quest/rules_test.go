@@ -31,11 +31,14 @@ const tick = 20 * time.Millisecond
 var (
 	Skeleton, Archer, Brute = enemyKind("skeleton"), enemyKind("archer"), enemyKind("brute")
 	Marauder, Hunter        = enemyKind("marauder"), enemyKind("hunter")
-	Shieldbearer            = enemyKind("shieldbearer")
+	Shieldbearer, Warden    = enemyKind("shieldbearer"), enemyKind("warden")
 )
 
 // The weapons of the data file
-var Sword, Longsword, Bow = defaultWeapon, itemWeapon("longsword"), itemWeapon("bow")
+var (
+	Sword, Longsword = defaultWeapon, itemWeapon("longsword")
+	Bow, Greatsword  = itemWeapon("bow"), itemWeapon("greatsword")
+)
 
 func itemWeapon(id string) *Weapon {
 	i := slices.IndexFunc(itemWeapons, func(weapon *Weapon) bool { return weapon.ID == id })
@@ -753,8 +756,8 @@ func TestShippedMaps(t *testing.T) {
 				if sizeX < 120*20 || sizeY < 90*20 || screenX != 800 || screenY != 600 {
 					t.Errorf("the map has %dx%d px on a screen of %dx%d, want at least 2400x1800 on one of 800x600", sizeX, sizeY, screenX, screenY)
 				}
-				if enemies < 15 || enemies > 20 || len(kinds) != len(enemyKinds) {
-					t.Errorf("%d enemies, %v, want 15 to 20 with some of each kind", enemies, kinds)
+				if enemies < 15 || enemies > 20 || len(kinds) != len(enemyKinds)-1 || kinds["warden"] != 0 {
+					t.Errorf("%d enemies, %v, want 15 to 20 with some of each kind but the boss", enemies, kinds)
 				}
 				if len(room.rules.checkpoints) != 3 {
 					t.Errorf("%d checkpoints, want 3", len(room.rules.checkpoints))
