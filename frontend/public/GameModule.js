@@ -1257,8 +1257,7 @@ class Game {
     if (own) {
       marks.push({ id: ownId, ...own.place(timestamp), dead: own.serverState.dead, isOwn: true });
     }
-    const walls = Object.values(gameObjects).filter(({ isBlock }) => isBlock).map(({ serverState }) => serverState.pts ?? []);
-    drawZoneMap(canvas.getContext('2d'), { worldSizeX, worldSizeY, walls, marks, scale });
+    drawZoneMap(canvas.getContext('2d'), { worldSizeX, worldSizeY, walls: this.gameStateManager.wallPolygons(), marks, scale });
   }
 
   // Hides the system cursor over the canvas while the reticle stands in for it

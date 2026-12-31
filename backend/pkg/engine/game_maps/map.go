@@ -3,6 +3,7 @@ package game_maps
 import (
 	"go-ws-server/pkg/engine/constants"
 	"go-ws-server/pkg/engine/game_objects"
+	"go-ws-server/pkg/engine/geo"
 )
 
 type Coords struct {
@@ -38,6 +39,8 @@ type Map interface {
 	GetOriginCoordinates() *Coords
 	// Returns the passages to other maps
 	GetPassages() []Passage
+	// Returns the gates, which are not among the objects
+	GetGates() []Gate
 }
 
 // Passage is a place from which one comes to a passage of another map.
@@ -49,6 +52,15 @@ type Passage struct {
 	ToMap     MapType
 	ToPassage string
 	ToName    string
+}
+
+// Gate is a wall that can be opened.
+type Gate struct {
+	ID string
+	// Corners are those of the rectangle that it closes, as those of a block, and Lever is the middle of the cell at
+	// which it is opened, in pixels
+	Corners []*geo.Point
+	Lever   Coords
 }
 
 // Mark is a cell of the layout that is not a block.
@@ -75,6 +87,7 @@ type BaseMap struct {
 	// layout has the rows of the layout, for the marks
 	layout   []string
 	passages []Passage
+	gates    []Gate
 }
 
 // NewBaseMap returns a map that fits on its canvas.
@@ -122,6 +135,10 @@ func cellCenter(column, row int) Coords {
 
 func (m *BaseMap) GetPassages() []Passage {
 	return m.passages
+}
+
+func (m *BaseMap) GetGates() []Gate {
+	return m.gates
 }
 
 func (m *BaseMap) GetType() MapType {

@@ -476,3 +476,14 @@ test('the prediction walks along the blocks that the page holds, also along new 
     update({ x: 186, ack: EAST, ackMs: 1020 }, { atSeq: 52, simTimeMs: 1700 });
     assert.ok(Math.abs(drawnAt(1900).predictedX - 186) < 0.01);
 });
+
+test('AC1.1: the prediction stops at a closed gate, and goes on through it once it is open', async (t) => {
+    const { drawnAt, game, press } = await startedGame(t);
+    const gate = (open) => ({ objectType: 'gate', id: 'g', open, pts: [[130, 0], [150, 0], [150, 200], [130, 200]].map(([X, Y]) => ({ X, Y })) });
+    const hero = heroState(PLAYER_ID, stateOf());
+    game.handleGameStateUpdate({ seq: 50, simTimeMs: 1000, fullUpdate: true, objectStates: { [PLAYER_ID]: hero, g: gate(false) } });
+    press('d');
+    assert.ok(Math.abs(drawnAt(1500).predictedX - 116) < 0.01);
+    game.handleGameStateUpdate({ seq: 51, simTimeMs: 1500, objectStates: { g: gate(true) } });
+    assert.ok(drawnAt(1700).predictedX > 140);
+});

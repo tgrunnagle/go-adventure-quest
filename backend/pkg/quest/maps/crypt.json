@@ -1,0 +1,17 @@
+{
+  "map_name": "The Crypt",
+  "order": 5,
+  "theme": "crypt",
+  "layout_file": "crypt_layout.txt",
+  "origin_index": {"x": 0, "y": 0},
+  "spawn_indices": [{"x": 44, "y": 19}],
+  "view_size": {"x": 128, "y": 90},
+  "screen_size": {"x": 40, "y": 30},
+  "id_prefix": "crypt",
+  "passages": [
+    {"id": "moor", "cell": {"x": 41, "y": 19}, "to": {"map": "moor", "passage": "crypt"}, "arrival": {"x": 44, "y": 19}}
+  ],
+  "gates": [
+    {"id": "way-back", "cells": [{"x": 45, "y": 33}, {"x": 46, "y": 33}, {"x": 47, "y": 33}], "lever": {"x": 43, "y": 36}}
+  ]
+}

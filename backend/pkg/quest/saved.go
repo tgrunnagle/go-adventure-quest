@@ -15,21 +15,25 @@ import (
 const (
 	// savedVersion is the version of the format of savedZone and savedHero. Versions 1 and 2 are of a world that was
 	// one room, whose state savedState2 is. A change that older code would read wrongly needs a new one, and SplitWorld
-	// and the readers have to go on reading the older ones. It went up to 7 with the active skills: a server from before
+	// and the readers have to go on reading the older ones. It went up to 8 with the active skills: a server from before
 	// them would free all ranks of a hero that has learned one, so it has to refuse the world.
-	savedVersion = 7
-	// skillsVersion is from before there were active skills. attributesVersion has no skills, experienceVersion no
-	// attributes either, and zonesVersion, the first with zones, no experience either. All else is as in savedVersion
+	savedVersion = 8
+	// gatesVersion is from before there were active skills. skillsVersion has no gates either, attributesVersion no
+	// skills either, experienceVersion no attributes either, and zonesVersion, the first with zones, no experience
+	// either. All else is as in savedVersion
+	gatesVersion      = 7
 	skillsVersion     = 6
 	attributesVersion = 5
 	experienceVersion = 4
 	zonesVersion      = 3
 )
 
-// savedZone is what outlasts the room of a zone: the items on its ground.
+// savedZone is what outlasts the room of a zone: the items on its ground, and which of its gates are open.
 type savedZone struct {
 	Version int         `json:"version"`
 	Items   []savedItem `json:"items"`
+	// OpenGates are the IDs of the gates that are open. One that the map no longer has is left out
+	OpenGates []string `json:"openGates,omitempty"`
 }
 
 // savedItem is an item on the ground.
@@ -129,7 +133,7 @@ func (first *savedState1) upgrade() *savedState2 {
 	return state
 }
 
-// Save returns the items of the zone and what each hero has, each if it has changed since the last Save. A leave
+// Save returns the zone and what each hero has, each if it has changed since the last Save. A leave
 // changes nothing by itself, and a join only the name of a hero that is an account's.
 func (r *rules) Save() (engine.Changes, error) {
 	changes := engine.Changes{Heroes: r.left}
@@ -185,12 +189,17 @@ func (r *rules) keepUnsaved(hero *Actor) {
 	r.left[hero.owner()] = state
 }
 
-// SaveZone returns the items on the ground.
+// SaveZone returns the items on the ground and the open gates.
 func (r *rules) SaveZone() (json.RawMessage, error) {
 	zone := savedZone{Version: savedVersion, Items: make([]savedItem, 0, len(r.items))}
 	for _, item := range r.items {
 		if item.holder == nil {
 			zone.Items = append(zone.Items, savedItem{ID: item.GetID(), Kind: item.weapon.ID, X: item.x, Y: item.y})
+		}
+	}
+	for _, gate := range r.gates {
+		if gate.isOpen {
+			zone.OpenGates = append(zone.OpenGates, gate.GetID())
 		}
 	}
 	return json.Marshal(zone)
@@ -225,7 +234,7 @@ func (r *rules) saveHero(hero *Actor) (json.RawMessage, error) {
 	return json.Marshal(saved)
 }
 
-// Load replaces the items of the map by the saved ones.
+// Load replaces the items of the map by the saved ones, and opens the gates that were open.
 func (r *rules) Load(document json.RawMessage) error {
 	zone, err := readZone(document)
 	if err != nil {
@@ -238,6 +247,7 @@ func (r *rules) Load(document json.RawMessage) error {
 	for _, saved := range zone.Items {
 		r.addSavedItem(saved)
 	}
+	r.setGates(func(gate *Gate) bool { return slices.Contains(zone.OpenGates, gate.GetID()) })
 	r.zoneChanged = false
 	return nil
 }
@@ -339,7 +349,7 @@ func decodeSaved(document json.RawMessage, state any, versions ...int) error {
 // readZone reads a savedZone that this server can play.
 func readZone(document json.RawMessage) (*savedZone, error) {
 	var zone savedZone
-	if err := decodeSaved(document, &zone, zonesVersion, experienceVersion, attributesVersion, skillsVersion, savedVersion); err != nil {
+	if err := decodeSaved(document, &zone, zonesVersion, experienceVersion, attributesVersion, skillsVersion, gatesVersion, savedVersion); err != nil {
 		return nil, err
 	}
 	for _, item := range zone.Items {
@@ -359,7 +369,7 @@ func readZone(document json.RawMessage) (*savedZone, error) {
 // fitSkills), which may have needed those points.
 func readHero(document json.RawMessage) (*savedHero, error) {
 	var hero savedHero
-	if err := decodeSaved(document, &hero, zonesVersion, experienceVersion, attributesVersion, skillsVersion, savedVersion); err != nil {
+	if err := decodeSaved(document, &hero, zonesVersion, experienceVersion, attributesVersion, skillsVersion, gatesVersion, savedVersion); err != nil {
 		return nil, err
 	}
 	for _, item := range hero.Items {

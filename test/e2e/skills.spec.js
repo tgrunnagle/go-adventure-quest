@@ -61,8 +61,10 @@ test('AC1.1: a player learns Bash and staggers a skeleton with it, as both playe
   await alice.keyboard.press('q');
   await expect.poll(() => weaponOf(alice, 'Alice')).toBe('sword');
 
-  // Bob stands in the gate, from where his page has the skeleton
-  await walkToPlace(bob, 'Bob', { x: 380, y: 200 });
+  // Bob stands behind the wall, from where his page has the skeleton, but where it does not see him: it would fight him in
+  // the gate and not come to Alice. So he goes down first, too
+  await walkToPlace(bob, 'Bob', { x: 276, y: 280 });
+  await walkToPlace(bob, 'Bob', { x: 380, y: 280 });
   await goOutside(alice, 'Alice', AT_WALL);
   const pages = [alice, bob];
   const hits = await Promise.all(pages.map(page => noteHits(page, SKELETON)));
@@ -163,6 +165,8 @@ test('AC2.1: each key uses its skill with its weapon, once for a press, and agai
   await learn(alice, 'Alice', 'Heavy Shot', 'heavy');
   expect(await weaponOf(alice, 'Alice')).toBe('sword');
   await expectShown([alice], '1', 'Bash', '2', '3', 'Heavy Shot', '4');
+  // The fight can take all of her stamina, and a press waits only for a moment
+  await expect.poll(async () => (await heroOf(alice, 'Alice')).st).toBeGreaterThan(50);
   actions.length = 0;
 
   await alice.keyboard.press('3');

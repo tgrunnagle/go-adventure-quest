@@ -15,7 +15,7 @@ const (
 	slopPx = 1e-6
 )
 
-// Solids are the solid shapes of a map, found by place. They are not safe for concurrent use, not even
+// Solids are the solid shapes of a room, found by place. They are not safe for concurrent use, not even
 // to look something up.
 type Solids struct {
 	grid *grid.Grid[*geo.Polygon]
@@ -26,9 +26,19 @@ func NewSolids(shapes []*geo.Polygon) *Solids {
 	const cellPx = 100
 	s := &Solids{grid: grid.New[*geo.Polygon](cellPx)}
 	for _, shape := range shapes {
-		s.grid.Set(shape, shape.Bounds())
+		s.Add(shape)
 	}
 	return s
+}
+
+// Add puts another solid with a shape among them.
+func (s *Solids) Add(shape *geo.Polygon) {
+	s.grid.Set(shape, shape.Bounds())
+}
+
+// Remove takes the solid with a shape out, if it is there.
+func (s *Solids) Remove(shape *geo.Polygon) {
+	s.grid.Remove(shape)
 }
 
 // Slide moves a circle of a radius from (x, y) by (moveX, moveY) and returns where it ends. It goes in

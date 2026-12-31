@@ -885,8 +885,8 @@ func TestActiveSkills_ParseRefused(t *testing.T) {
 func TestLoad_BeforeActiveSkills(t *testing.T) {
 	t.Parallel()
 	room := newTestRoom(t, engine.Options{}, with(empty(20, 20), 5, 5, '@')...)
-	room = loadedRoom(t, room.gameMap, `{"Zones": {"test": {"version": 6, "items": [{"id": "item-1-1", "kind": "bow", "x": 30, "y": 30}]}}, "Heroes": {
-		"username:ANN": {"version": 6, "xp": 805, "attributes": {"str": 2, "con": 10}, "skills": {"edge": 1, "vigor": 1, "bulwark": 2}}}}`)
+	room = loadedRoom(t, room.gameMap, `{"Zones": {"test": {"version": 7, "items": [{"id": "item-1-1", "kind": "bow", "x": 30, "y": 30}]}}, "Heroes": {
+		"username:ANN": {"version": 7, "xp": 805, "attributes": {"str": 2, "con": 10}, "skills": {"edge": 1, "vigor": 1, "bulwark": 2}}}}`)
 	if err := (Quest{}).CheckWorld(Quest{}.Maps(), &engine.WorldState{Heroes: room.saved}); err != nil {
 		t.Errorf("the world is refused: %v", err)
 	}
@@ -906,8 +906,8 @@ func TestLoad_BeforeActiveSkills(t *testing.T) {
 		t.Fatal(err)
 	}
 	for what, document := range map[string]json.RawMessage{"zone": zone, "hero": room.saved[engine.Owner{Username: "ANN"}]} {
-		if version, err := versionOf(document); err != nil || version != 7 {
-			t.Errorf("the %s is saved as %s, want version 7", what, document)
+		if version, err := versionOf(document); err != nil || version != 8 {
+			t.Errorf("the %s is saved as %s, want version 8", what, document)
 		}
 	}
 	saved, err := readHero(room.saved[engine.Owner{Username: "ANN"}])

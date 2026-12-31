@@ -118,6 +118,7 @@ backend/
     │   ├── skills.go                 # The skill trees, and the ranks that heroes learn
     │   ├── active.go                 # The active skills: their attacks, numbers and cooldowns
     │   ├── passage.go                # Passages to other zones, and what a hero takes along
+    │   ├── gate.go                   # Gates and their levers
     │   ├── saved.go                  # What of the rules is saved with a world, and loaded again
     │   └── rules.go                  # The rules of a room: the tick, blows, death, reset, views
     │

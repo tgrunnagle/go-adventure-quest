@@ -723,7 +723,7 @@ func TestShippedMaps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(slices.Sorted(slices.Values(shipped)), []string{string(MapArena), string(MapMoor), string(MapRuins), string(MapVale)}) {
+	if !slices.Equal(slices.Sorted(slices.Values(shipped)), []string{string(MapArena), string(MapCrypt), string(MapMoor), string(MapRuins), string(MapVale)}) {
 		t.Fatalf("the maps are %v", shipped)
 	}
 	for _, name := range shipped {
@@ -770,6 +770,15 @@ func TestShippedMaps(t *testing.T) {
 				if len(room.rules.checkpoints) != 3 {
 					t.Errorf("%d checkpoints, want 3", len(room.rules.checkpoints))
 				}
+				if items["longsword"] != 1 || items["bow"] != 1 || len(items) != 2 {
+					t.Errorf("the items are %v, want a longsword and a bow", items)
+				}
+			case MapCrypt:
+				// AC2.3: with any other known theme it would be drawn as another zone
+				if theme := room.gameMap.GetTheme(); theme != "crypt" {
+					t.Errorf("the theme is %q, want crypt", theme)
+				}
+				checkCrypt(t, room, enemies)
 				if items["longsword"] != 1 || items["bow"] != 1 || len(items) != 2 {
 					t.Errorf("the items are %v, want a longsword and a bow", items)
 				}
@@ -938,9 +947,9 @@ func TestShippedMaps_Zones(t *testing.T) {
 			}
 		})
 	}
-	// The world of the game can begin on either of its maps
-	if worlds != 2 {
-		t.Errorf("%d maps have passages, want the Vale and the Moor", worlds)
+	// The world of the game can begin on any of its maps
+	if worlds != 3 {
+		t.Errorf("%d maps have passages, want the Vale, the Moor and the Crypt", worlds)
 	}
 }
 
@@ -989,21 +998,35 @@ func checkItems(t *testing.T, room *testRoom) map[string]int {
 // walkable returns the places, 10 px apart, to which a hero can walk from the start over ground that is
 // allowed.
 func walkable(room *testRoom, isAllowed func(at place) bool) map[place]bool {
-	const stepPx = 10.0
 	start := room.gameMap.GetRespawnLocations()[0]
-	reached := map[place]bool{{start.X, start.Y}: true}
-	for next := []place{{start.X, start.Y}}; len(next) > 0; next = next[1:] {
+	return walkableFrom(room, place{start.X, start.Y}, isAllowed)
+}
+
+// walkableFrom is walkable from another place. The value of each place is true.
+func walkableFrom(room *testRoom, from place, isAllowed func(at place) bool) map[place]bool {
+	reached := make(map[place]bool)
+	for at := range waysFrom(room, from, isAllowed) {
+		reached[at] = true
+	}
+	return reached
+}
+
+// waysFrom returns how many steps of 10 px along the axes a hero has to go from a place to each one that it can walk to.
+func waysFrom(room *testRoom, from place, isAllowed func(at place) bool) map[place]int {
+	const stepPx = 10.0
+	steps := map[place]int{from: 0}
+	for next := []place{from}; len(next) > 0; next = next[1:] {
 		for _, to := range []place{
 			{next[0].x - stepPx, next[0].y}, {next[0].x + stepPx, next[0].y},
 			{next[0].x, next[0].y - stepPx}, {next[0].x, next[0].y + stepPx},
 		} {
-			if !reached[to] && isAllowed(to) && !room.rules.solids.Overlaps(to.x, to.y, Hero.RadiusPx) {
-				reached[to] = true
+			if _, isKnown := steps[to]; !isKnown && isAllowed(to) && !room.rules.solids.Overlaps(to.x, to.y, Hero.RadiusPx) {
+				steps[to] = steps[next[0]] + 1
 				next = append(next, to)
 			}
 		}
 	}
-	return reached
+	return steps
 }
 
 func screenHalf(size int) float64 { return float64(size) / 2 }
@@ -1362,8 +1385,9 @@ func TestSameInputs_SameGame(t *testing.T) {
 
 // BenchmarkTick measures a tick of the rules with four heroes among many enemies, and the slowest tick with
 // 15 marauders that need a way around walls, which there is or is not, and with 15 hunters that look for a
-// firing place, which there is or is not.
+// firing place, which there is or is not. Of the Crypt it measures the slowest tick with all its enemies after the heroes.
 func BenchmarkTick(b *testing.B) {
+	b.Run("the Crypt", benchmarkCrypt)
 	b.Run("15 marauders with a way around", func(b *testing.B) { benchmarkSiege(b, true) })
 	b.Run("15 marauders without a way", func(b *testing.B) { benchmarkSiege(b, false) })
 	b.Run("15 hunters with firing places", func(b *testing.B) { benchmarkSurrounded(b, true) })

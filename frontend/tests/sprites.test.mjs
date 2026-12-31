@@ -12,6 +12,7 @@ import { ART_SCALE, backdropSheet, FRAMES, SHEETS, sprites, TILE_ROW_HEIGHT, TIL
 import { gridCells, Walls } from '../public/Walls.js';
 import { BlockGameObject } from '../public/game_objects/BlockGameObject.js';
 import { RENDERERS } from '../public/game_objects/registry.js';
+import roomTiles from '../scripts/room-tiles.js';
 import { boltState, heroState, shownAt } from './fake-browser.mjs';
 
 // A 2D context that records each method call as [name, ...arguments], and each
@@ -91,6 +92,13 @@ test('every room theme has a backdrop of 20 by 20 cells and a row of tiles', () 
         assert.deepEqual(sizes[backdropSheet(theme)], { width: 280, height: 140 }, theme);
     });
     assert.deepEqual(sizes.tiles, { width: TILE_SHEET_WIDTH, height: themes.length * TILE_ROW_HEIGHT });
+});
+
+test('AC2.3: the Crypt has a backdrop and tiles of its own', () => {
+    const data = theme => readFileSync(new URL(`../public/sprites/${backdropSheet(theme)}.png`, import.meta.url));
+    assert.notDeepEqual(data('crypt'), data('vale'));
+    const [crypt, vale] = [roomTiles.TILE_ART.crypt, roomTiles.TILE_ART.vale];
+    ['colors', 'shades', 'tops', 'sides'].forEach(part => assert.notDeepEqual(crypt[part], vale[part], part));
 });
 
 // CI runs only this component's tests when only the client's themes change
@@ -424,7 +432,7 @@ test('every sprite is used: each sheet holds frames or is a backdrop, and the cl
     draw(ctx => sprites.draw(ctx, 'reticle', 0, 0));
     const rock = new Walls();
     rock.setBlocks(Array.from({ length: 200 }, (_, i) => block(2 * (i % 20), 2 * Math.floor(i / 20), 1, 1)));
-    draw(ctx => rock.update(0, [], EVERYTHING).forEach(piece => piece.draw(ctx, 'vale')));
+    Object.keys(ROOM_THEMES).forEach(theme => draw(ctx => rock.update(0, [], EVERYTHING).forEach(piece => piece.draw(ctx, theme))));
 
     assert.deepEqual(Object.keys(FRAMES).filter(name => !drawn.has(name)), []);
 });

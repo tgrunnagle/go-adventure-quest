@@ -72,7 +72,7 @@ have yet, each at the time at which its player pressed. Between two states `at()
   answer the page does not begin that skill again. The cost of a move is
   not predicted. If the server refuses one after all, the correction takes it back.
 - **Walls.** `Solids.slide()` in Movement.js is the counterpart of `Solids.Slide()` on the
-  [server](../backend/physics.md#movement-seen-from-above), over the blocks that the page holds.
+  [server](../backend/physics.md#movement-seen-from-above), over the blocks and the closed [gates](../backend/zones.md#gates) that the page holds.
 
 ## The correction
 

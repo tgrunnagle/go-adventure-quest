@@ -292,6 +292,7 @@ func wakesOlder(t *testing.T, version int) (*worldTest, JoinGameHTTPResponse, *G
 		4: `"version":2,"zones":{"yard":{"version":4,"items":[]}},"heroes":{"username:ANN":{"version":4,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160}}`,
 		5: `"version":2,"zones":{"yard":{"version":5,"items":[]}},"heroes":{"username:ANN":{"version":5,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160,"attributes":{"str":2}}}`,
 		6: `"version":2,"zones":{"yard":{"version":6,"items":[]}},"heroes":{"username:ANN":{"version":6,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160,"attributes":{"str":2},"skills":{"edge":1}}}`,
+		7: `"version":2,"zones":{"yard":{"version":7,"items":[]}},"heroes":{"username:ANN":{"version":7,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160,"attributes":{"str":2},"skills":{"edge":1}}}`,
 	}[version]
 	database := storetest.NewDatabase(t)
 	wt := startWorldServer(t, levelGame(), database)

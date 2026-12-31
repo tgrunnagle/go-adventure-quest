@@ -264,7 +264,7 @@ class EnemyController:
     def _current_state(self) -> QuestState:
         version = self._objects.version
         if self._state is None or self._state[0] != version:
-            # Walls never change, so they are read once, when there are any
+            # Blocks never change, so they are read once, when there are any
             previous = self._state[1] if self._state else None
             objects = {
                 object_id: state
