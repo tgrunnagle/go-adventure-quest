@@ -1,5 +1,5 @@
 import { Constants } from '../Constants.js';
-import { GameObjectWithPosition } from './GameObject.js';
+import { drawAtScale, drawLabel, GameObjectWithPosition } from './GameObject.js';
 
 const PULSE_MS = 2400;
 const POST_WIDTH_PX = 8;
@@ -9,7 +9,7 @@ const LABEL_OFFSET_PX = 34; // from the passage up to the middle of its label
 // A place where a hero goes into another zone: a light on the ground between two posts, with the name of that zone
 // over it
 export class PassageGameObject extends GameObjectWithPosition {
-    render(canvasCtx, timestamp) {
+    render(canvasCtx, timestamp, viewer, overlayScale) {
         const { x, y, name } = this.serverState;
         const radius = Constants.PASSAGE_RADIUS_PX;
         const glow = 0.5 + 0.5 * Math.sin(timestamp / PULSE_MS * 2 * Math.PI);
@@ -29,15 +29,6 @@ export class PassageGameObject extends GameObjectWithPosition {
             canvasCtx.fillRect(left - 2, top - 4, POST_WIDTH_PX + 4, 6);
         }
 
-        if (!name) return;
-        canvasCtx.font = Constants.ITEM_PROMPT_FONT;
-        canvasCtx.textAlign = 'center';
-        canvasCtx.textBaseline = 'middle';
-        const width = canvasCtx.measureText(name).width + 12;
-        const middle = y - LABEL_OFFSET_PX;
-        canvasCtx.fillStyle = Constants.HUD_BG_COLOR;
-        canvasCtx.fillRect(x - width / 2, middle - 10, width, 20);
-        canvasCtx.fillStyle = Constants.HUD_TEXT_COLOR;
-        canvasCtx.fillText(name, x, middle);
+        if (name) drawAtScale(canvasCtx, x, y - LABEL_OFFSET_PX, overlayScale, () => drawLabel(canvasCtx, name));
     }
 }

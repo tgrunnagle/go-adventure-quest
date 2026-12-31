@@ -30,6 +30,7 @@ beforeEach(() => {
 const managerWith = (...states) => {
     const manager = new GameStateManager();
     manager.setCanvasSize(800, 800);
+    manager.setWorldSize(800, 800);
     const played = [];
     manager.sounds.play = (name, isOwn) => played.push([name, isOwn]);
     manager.setCurrentPlayerObjectId('p1');

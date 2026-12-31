@@ -1,9 +1,9 @@
 // Stand-ins for the parts of the browser the game client uses, shared by tests
 // that draw whole frames or run the Game itself.
 
-// A 2D context that records what is drawn, each entry as {name, args, x, y}:
+// A 2D context that records what is drawn, each entry as {name, args, x, y, scale}:
 // the method, its arguments, and where its first point is on the canvas once
-// the context's transform is applied.
+// the context's transform is applied. scale is how many pixels of the canvas a unit was wide then.
 export class FakeContext {
     constructor(canvas) {
         this.canvas = canvas;
@@ -31,7 +31,7 @@ export class FakeContext {
 
     record(name, args, x, y) {
         const [a, b, c, d, e, f] = this.matrix;
-        this.drawn.push({ name, args, x: a * x + c * y + e, y: b * x + d * y + f, fillStyle: this.fillStyle });
+        this.drawn.push({ name, args, x: a * x + c * y + e, y: b * x + d * y + f, fillStyle: this.fillStyle, scale: a });
     }
 
     fillRect(...args) { this.record('fillRect', args, args[0], args[1]); }
@@ -159,6 +159,24 @@ export class FakeAudioContext {
     createOscillator() { return this.source({ frequency: this.param() }); }
     createBufferSource() { return this.source({}); }
     createBuffer(channels, length) { return { getChannelData: () => new Float32Array(length) }; }
+}
+
+// Plays a game in a window of a size, which its canvas fills. game is that of GameModule.js. The world is 2000x1500, and
+// everybody in it is one of the states. Returns the canvas and a function that draws a frame and returns what it drew
+export function playInWindow(game, [width, height], states, { pixelRatio = 1, sentSize = [800, 600], worldSize = [2000, 1500] } = {}) {
+    game.cleanupGame();
+    window.devicePixelRatio = pixelRatio;
+    const canvas = new FakeCanvas(width, height);
+    game.initGame(canvas, 'room', states[0].id, 'token', ...sentSize);
+    const receive = (type, payload) => game.handleMessage({ data: JSON.stringify({ type, payload }) });
+    receive('RejoinGameResponse', { success: true, playerId: states[0].id, mapTheme: 'vale', mapSizeX: worldSize[0], mapSizeY: worldSize[1] });
+    receive('GameState', { seq: 1, fullUpdate: true, objectStates: statesById(...states) });
+    const frame = (timestamp = performance.now()) => {
+        canvas.ctx.drawn = [];
+        game.animate(timestamp);
+        return canvas.ctx.drawn;
+    };
+    return { canvas, frame, receive };
 }
 
 // Replaces performance.now() for the rest of a test. Set clock.now to move it.

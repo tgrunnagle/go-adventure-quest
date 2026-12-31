@@ -4,6 +4,7 @@ import { shouldSendAim, wrapAngle } from './Aim.js';
 import { findPad, readPad } from './Gamepad.js';
 import { weaponsOf } from './Inventory.js';
 import { sprites } from './Sprites.js';
+import { overlayScaleOf, viewOf } from './View.js';
 
 const defaultOptions = () => {
   return {
@@ -80,9 +81,12 @@ class Game {
     // Canvas and rendering
     this.canvas = null;
     this.ctx = null;
-    // Size of the canvas in game pixels, which shows all or a part of the world. CSS decides how large it is shown.
+    // The view: the size of the canvas in game pixels, which shows a part of the world. CSS decides how large the
+    // canvas is shown, and updateCanvasScale() fits the view to that
     this.canvasSizeX = 0;
     this.canvasSizeY = 0;
+    // How much of the world the server sends, as [x, y] in game pixels. The view is no larger
+    this.sentSize = [0, 0];
 
     // Game state
     this.playerInfo = null;
@@ -183,9 +187,8 @@ class Game {
     this.ctx = this.canvas.getContext('2d');
 
     // Set up canvas
-    this.canvasSizeX = canvasSizeX;
-    this.canvasSizeY = canvasSizeY;
-    this.gameStateManager.setCanvasSize(canvasSizeX, canvasSizeY);
+    this.sentSize = [canvasSizeX, canvasSizeY];
+    this.setView(canvasSizeX, canvasSizeY);
 
     // Prevent context menu on right click
     this.canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -235,6 +238,8 @@ class Game {
 
     this.gameInitialized = true;
     console.log("Initializing Game...");
+    // Until the server says more
+    this.gameStateManager.setWorldSize(canvasSizeX, canvasSizeY);
     sprites.load();
 
     // Set up keyboard controls
@@ -573,7 +578,7 @@ class Game {
 
     this.gameStateManager.setCurrentPlayerObjectId(payload.playerId);
     this.gameStateManager.blockLayer.setTheme(payload.mapTheme);
-    this.gameStateManager.setWorldSize(payload.mapSizeX ?? this.canvasSizeX, payload.mapSizeY ?? this.canvasSizeY);
+    this.gameStateManager.setWorldSize(payload.mapSizeX ?? this.sentSize[0], payload.mapSizeY ?? this.sentSize[1]);
 
     // After a dropped connection, the error is over. After that and in a new zone the server holds no key and no guard
     if (this.options.onError) {
@@ -1037,8 +1042,14 @@ class Game {
   }
 
   // Rendering
+  setView(sizeX, sizeY) {
+    this.canvasSizeX = sizeX;
+    this.canvasSizeY = sizeY;
+    this.gameStateManager.setCanvasSize(sizeX, sizeY);
+  }
+
   // Matches the canvas resolution to its displayed size, so that scaling it up
-  // stays sharp, and scales drawing from game coordinates to that resolution
+  // stays sharp, and the view to its shape, and scales drawing from game coordinates to that resolution
   updateCanvasScale() {
     const pixelRatio = window.devicePixelRatio || 1;
     const width = Math.round(this.canvas.clientWidth * pixelRatio);
@@ -1046,6 +1057,12 @@ class Game {
     // Setting the size clears the canvas, so only do it on a change
     if (this.canvas.width !== width) this.canvas.width = width;
     if (this.canvas.height !== height) this.canvas.height = height;
+    // A canvas that is off the page, as after the browser's Back button, has no size
+    if (width && height) {
+      this.setView(...viewOf([width, height], this.sentSize));
+      const overlayPx = overlayScaleOf(this.canvas.clientWidth, this.canvas.clientHeight) * pixelRatio;
+      this.gameStateManager.overlayScale = overlayPx * this.canvasSizeX / width;
+    }
     this.ctx.setTransform(width / this.canvasSizeX, 0, 0, height / this.canvasSizeY, 0, 0);
   }
 
@@ -1058,13 +1075,14 @@ class Game {
   animate(timestamp) {
     if (!this.isRunning) return;
 
+    // First, as the place of the mouse in the world depends on the view
+    this.updateCanvasScale();
     const padChanges = this.updatePad();
     this.updateAim(timestamp);
     // An attack with a key follows the aim, so the server needs the newest before it
     const isPadAttack = padChanges?.now.keys.includes('SPACE') && !padChanges.before.keys.includes('SPACE');
     this.sendDirection(timestamp, { immediately: isPadAttack });
     if (padChanges) this.sendPadChanges(padChanges);
-    this.updateCanvasScale();
     this.updateCursor();
     this.gameStateManager.render(this.ctx, timestamp);
     this.animationFrame = requestAnimationFrame(this.animate);

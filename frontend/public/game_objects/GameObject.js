@@ -1,5 +1,6 @@
 
 import { wrapAngle } from '../Aim.js';
+import { Constants } from '../Constants.js';
 
 export const defaultClientState = () => {
     return {
@@ -7,6 +8,27 @@ export const defaultClientState = () => {
         dir: Math.PI * 3 / 2,
         lastUpdateFromServer: performance.now(),
     };
+}
+
+// Draws at a place of the world with a scale of its own: draw() draws around (0, 0)
+export function drawAtScale(canvasCtx, x, y, scale, draw) {
+    canvasCtx.save();
+    canvasCtx.translate(x, y);
+    canvasCtx.scale(scale, scale);
+    draw();
+    canvasCtx.restore();
+}
+
+// Draws a text in a dark box around (0, 0)
+export function drawLabel(canvasCtx, text) {
+    canvasCtx.font = Constants.ITEM_PROMPT_FONT;
+    canvasCtx.textAlign = 'center';
+    canvasCtx.textBaseline = 'middle';
+    const width = canvasCtx.measureText(text).width + 12;
+    canvasCtx.fillStyle = Constants.HUD_BG_COLOR;
+    canvasCtx.fillRect(-width / 2, -10, width, 20);
+    canvasCtx.fillStyle = Constants.HUD_TEXT_COLOR;
+    canvasCtx.fillText(text, 0, 0);
 }
 
 export class GameObject {
@@ -44,8 +66,9 @@ export class GameObject {
             : {};
     }
 
-    // viewer is the object of this page's player, or undefined for a spectator
-    render(canvasCtx, timestamp, viewer) {
+    // viewer is the object of this page's player, or undefined for a spectator. Texts are drawn overlayScale times as
+    // large, in game pixels (see drawAtScale())
+    render(canvasCtx, timestamp, viewer, overlayScale) {
         return;
     }
 
@@ -81,7 +104,7 @@ export class GameObject {
         return this.serverState.id;
     }
 
-    // Draws over the world what the player of this object sees of it, such as its health
+    // Draws over the world what the player of this object sees of it, such as its health, on an overlay of a size
     drawHud(canvasCtx, width, height) {
         return;
     }

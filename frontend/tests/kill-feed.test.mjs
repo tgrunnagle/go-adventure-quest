@@ -4,7 +4,7 @@ import { beforeEach, test } from 'node:test';
 import { GameStateManager } from '../public/GameStateManager.js';
 import { sprites } from '../public/Sprites.js';
 import {
-    actorDied, boltState, FakeCanvas, fakeClock, heroState, installFakeBrowser, statesById,
+    actorDied, boltState, FakeCanvas, fakeClock, heroState, installFakeBrowser, playInWindow, statesById,
 } from './fake-browser.mjs';
 
 installFakeBrowser();
@@ -15,6 +15,7 @@ beforeEach(() => { sprites.images = {}; });
 const managerWith = (...names) => {
     const manager = new GameStateManager();
     manager.setCanvasSize(800, 800);
+    manager.setWorldSize(800, 800);
     manager.handleGameStateUpdate({ fullUpdate: true, objectStates: statesById(...names.map(name => heroState(name))) });
     return manager;
 };
@@ -105,11 +106,27 @@ test('the kill feed starts below the training box, and is empty after a reset', 
 
     manager.handleGameStateUpdate({ trainingInfo: { tickMultiplier: 1, episode: 1, elapsedTime: 2 }, roomState: { totalKills: 7 } });
     const { ctx } = new FakeCanvas();
-    manager.drawTrainingInfo(ctx);
+    manager.drawTrainingInfo(ctx, 800);
     const [box] = ctx.drawn;
     assert.ok(ctx.drawn.some((drawn) => drawn.args[0] === 'Kills: 7'));
     assert.equal(feedLines(manager, clock.now)[0].top, box.y + box.args[3] + 10);
 
     manager.reset();
     assert.deepEqual(texts(manager, clock.now), []);
+});
+
+test('AC2.1: the kill feed ends as far from the right edge as the HUD from the left one', async (t) => {
+    t.mock.method(console, 'log', () => {});
+    const { default: game } = await import('../public/GameModule.js');
+    const clock = fakeClock(t);
+    for (const [size, margin] of [[[1280, 720], 10], [[1024, 576], 10], [[1920, 1080], 15]]) {
+        const { frame } = playInWindow(game, size, [heroState('Ann'), heroState('Bob')]);
+        kill(game.gameStateManager, actorDied('Bob', ['Ann']));
+        clock.now += 1000; // the shake is over
+        const drawn = frame(clock.now);
+        const arrow = drawn.findIndex(({ name, args }) => name === 'fillText' && args[0] === ' \u2192 ');
+        const box = drawn[arrow - 2];
+        assert.ok(Math.abs(size[0] - (box.x + box.args[2] * box.scale) - margin) < 1e-6, `right at ${size}`);
+        assert.ok(Math.abs(box.y - margin) < 1e-6, `top at ${size}`);
+    }
 });
