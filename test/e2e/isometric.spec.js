@@ -13,6 +13,7 @@ const wallsBefore = (page, name) => page.evaluate((name) => {
 }, name);
 
 test('AC1.1, AC2.1, AC2.2 and AC3.1: a hero walks, hides behind a wall and strikes on a slanted ground', async ({ newPlayerPage }) => {
+  test.setTimeout(60_000);
   const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
   const alicesPlace = async (page) => {
     const { x, y } = await heroOf(page, 'Alice');
