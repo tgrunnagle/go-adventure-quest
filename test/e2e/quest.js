@@ -86,16 +86,6 @@ export async function aimAtEnemy(page, id) {
   await page.mouse.move(at.x, at.y);
 }
 
-// The shieldbearer of the Vale that a hero can fight alone
-export const SHIELDBEARER = 'enemy-66-14';
-
-// Runs from the camp of the Vale to where the shieldbearer sees the hero: out of the south gate, and then straight
-// east between two skeletons, which are too slow to catch it. Players that go together call it at once,
-// and can go onward from there, to stand apart
-export const runToShieldbearer = (page, name, ...onward) => (
-  runAlong(page, name, [{ x: 250, y: 290 }, { x: 255, y: 364 }, { x: 1180, y: 364 }, ...onward])
-);
-
 // The hero of a player in the camp of the Vale walks through the west gate to the Moor, and stands where it arrives
 export async function goToMoor(page, name) {
   await walkToPlace(page, name, { x: 110, y: 270 });
