@@ -47,9 +47,12 @@ export class GameStateManager {
         this.heldCanvas = null;
         this.heldPauseStartMs = null;
 
-        // The canvas in game pixels, and the world, of which a larger one is seen through the camera
+        // The view, which is the size of the canvas in game pixels, and the world, of which a larger one is seen
+        // through the camera
         this.canvasSizeX = 0;
         this.canvasSizeY = 0;
+        // How many game pixels a pixel of the overlay is wide, where overlayScaleOf() in View.js says how many CSS pixels
+        this.gamePxPerOverlayPx = 1;
         this.worldSizeX = 0;
         this.worldSizeY = 0;
         this.camera = new Camera();
@@ -61,12 +64,8 @@ export class GameStateManager {
     }
 
     setCanvasSize(canvasSizeX, canvasSizeY) {
-        // A page that shows the open game again sets the size that it has, and the map stays as large as it is
-        if (canvasSizeX === this.canvasSizeX && canvasSizeY === this.canvasSizeY) return;
         this.canvasSizeX = canvasSizeX;
         this.canvasSizeY = canvasSizeY;
-        // Until setWorldSize says more
-        this.setWorldSize(canvasSizeX, canvasSizeY);
     }
 
     setWorldSize(worldSizeX, worldSizeY) {
@@ -94,7 +93,6 @@ export class GameStateManager {
         this.aimAngle = null;
         this.aimOrigin = null;
         this.camera = new Camera();
-        this.setWorldSize(this.canvasSizeX, this.canvasSizeY);
         this.killFeed.reset();
         sprites.reset();
         this.prediction = this.newPrediction();
@@ -342,24 +340,34 @@ export class GameStateManager {
     }
 
     render(canvasCtx, timestamp) {
-        this.updateCamera(timestamp);
+        // A canvas that is off the page has no size
+        this.updateCamera(timestamp, canvasCtx.canvas.width / this.canvasSizeX || 1);
         this.renderWorld(canvasCtx, timestamp);
-        this.gameObjects[this.currentPlayerObjectId]?.drawHud(canvasCtx, this.canvasSizeX, this.canvasSizeY, timestamp);
-        const trainingInfoBottom = this.drawTrainingInfo(canvasCtx);
-        this.killFeed.render(canvasCtx, timestamp, this.canvasSizeX - Constants.OVERLAY_MARGIN_PX,
-            trainingInfoBottom + Constants.OVERLAY_MARGIN_PX);
+        this.drawOverlay(canvasCtx, timestamp);
         this.drawReticle(canvasCtx);
+    }
+
+    // Draws what does not move with the world, in pixels of the overlay
+    drawOverlay(canvasCtx, timestamp) {
+        const [width, height] = [this.canvasSizeX / this.gamePxPerOverlayPx, this.canvasSizeY / this.gamePxPerOverlayPx];
+        canvasCtx.save();
+        canvasCtx.scale(this.gamePxPerOverlayPx, this.gamePxPerOverlayPx);
+        this.gameObjects[this.currentPlayerObjectId]?.drawHud(canvasCtx, width, height, timestamp);
+        const trainingInfoBottom = this.drawTrainingInfo(canvasCtx, width);
+        this.killFeed.render(canvasCtx, timestamp, width - Constants.OVERLAY_MARGIN_PX,
+            trainingInfoBottom + Constants.OVERLAY_MARGIN_PX);
+        canvasCtx.restore();
     }
 
     // Points the camera at the current player, or for a spectator at the first living actor that a
     // camera can follow, where it is drawn in this frame
-    updateCamera(timestamp) {
+    updateCamera(timestamp, pixelsPerUnit) {
         const followed = this.gameObjects[this.currentPlayerObjectId]
             ?? Object.values(this.gameObjects).find(({ isFollowed, serverState }) => isFollowed && !serverState.dead);
         if (!followed) return;
         const { predictedX, predictedY } = followed.interpPosition(timestamp);
         this.camera.lookAt(predictedX, predictedY,
-            [this.canvasSizeX, this.canvasSizeY], [this.worldSizeX, this.worldSizeY]);
+            [this.canvasSizeX, this.canvasSizeY], [this.worldSizeX, this.worldSizeY], pixelsPerUnit);
     }
 
     // Draws the world, or during a hit-pause the picture of it from the first
@@ -406,16 +414,16 @@ export class GameStateManager {
         // By layer, and in the order they came within one
         const viewer = this.gameObjects[this.currentPlayerObjectId];
         objects.sort((a, b) => a.layer - b.layer).forEach(gameObject => {
-            gameObject.render(canvasCtx, timestamp, viewer);
+            gameObject.render(canvasCtx, timestamp, viewer, this.gamePxPerOverlayPx);
         });
         // By the key of the device that the player aims with
-        itemInReach(this.gameObjects, viewer)?.drawPrompt(canvasCtx, this.aimAngle == null ? 'E' : 'Y');
+        itemInReach(this.gameObjects, viewer)?.drawPrompt(canvasCtx, this.aimAngle == null ? 'E' : 'Y', this.gamePxPerOverlayPx);
         this.animationManager.render(canvasCtx, timestamp);
         canvasCtx.restore();
     }
 
-    // Draws the training box, if there is one, and returns where it ends
-    drawTrainingInfo(canvasCtx) {
+    // Draws the training box, if there is one, at the right of an overlay of a width, and returns where it ends
+    drawTrainingInfo(canvasCtx, width) {
         if (!this.trainingInfo) return 0;
 
         const padding = Constants.TRAINING_TEXT_PADDING;
@@ -436,7 +444,7 @@ export class GameStateManager {
         const boxHeight = lines.length * lineHeight + padding * 2;
 
         // Position in top-right corner
-        const boxX = this.canvasSizeX - boxWidth - Constants.OVERLAY_MARGIN_PX;
+        const boxX = width - boxWidth - Constants.OVERLAY_MARGIN_PX;
         const boxY = Constants.OVERLAY_MARGIN_PX;
 
         // Draw background

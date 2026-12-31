@@ -1,5 +1,5 @@
 import {
-  closeRoomSettings, createGame, expect, expectRolls, heroOf, openRoomSettings, roomSettings, startTwoPlayerGame, test,
+  closeMenu, closeRoomSettings, createGame, expect, expectRolls, heroOf, menuOf, openRoomSettings, roomSettings, startTwoPlayerGame, test,
 } from './game.js';
 import {
   aimAtEnemy, aimBy, AT_WALL, enemyOf, goOutside, headFor, letGo, onPage, runToShieldbearer, SHIELDBEARER, SKELETON, strike, STRIKE_FROM_PX,
@@ -15,8 +15,10 @@ async function noteStamina(page) {
     window.staminaNotes = [];
     const BAR = [232, 195, 60]; // HERO_STAMINA_COLOR in Constants.js
     const FLASH = [255, 106, 92]; // HUD_STAMINA_FLASH_COLOR
-    // The row through the middle of the bar, below that of the health, in game pixels
-    const [left, width, y] = [20, 190, 528];
+    // The row through the middle of the bar, below that of the health, in CSS pixels: the overlay scale is 1
+    // in the window of the tests, so the pixels of the HUD are CSS pixels
+    const { canvas } = window.gameInstance;
+    const [left, width, y] = [20, 190, canvas.clientHeight - 72];
     let [lastSt, lastMs] = [null, 0];
     const look = () => {
       const { ctx, gameStateManager: { gameObjects, currentPlayerObjectId } } = window.gameInstance;
@@ -24,9 +26,8 @@ async function noteStamina(page) {
       // To read the canvas in each frame would slow the page down
       if (hero && (hero.st !== lastSt || performance.now() - lastMs > 100)) {
         [lastSt, lastMs] = [hero.st, performance.now()];
-        const from = ctx.getTransform().transformPoint({ x: left, y });
-        const to = ctx.getTransform().transformPoint({ x: left + width, y });
-        const { data } = ctx.getImageData(from.x, from.y, to.x - from.x, 1);
+        const perCss = canvas.width / canvas.clientWidth;
+        const { data } = ctx.getImageData(left * perCss, y * perCss, width * perCss, 1);
         const share = (color) => {
           let count = 0;
           for (let i = 0; i < data.length; i += 4) count += Number(color.every((value, j) => data[i + j] === value));
@@ -182,11 +183,6 @@ test('AC2.7: Space rolls and does not strike, and in a text field it does neithe
   });
   const done = () => alice.evaluate(() => [...window.done].sort());
   await openRoomSettings(alice);
-  // The click on the button of the page was a strike too, which the page hears of a little later
-  await expect.poll(done).not.toEqual([]);
-  await expect.poll(async () => (await heroOf(alice, 'Alice')).sw).toBe('');
-  await alice.evaluate(() => window.done.clear());
-
   const field = roomSettings(alice).getByRole('textbox').first();
   await field.fill('a');
   await field.press('Space');
@@ -293,9 +289,10 @@ test('AC1.7: letting go of the button anywhere lowers the guard, and so does a l
     await expect.poll(act).toBe('guard');
   };
 
-  // Beside the canvas
+  // Over the menu that has opened meanwhile (AC4.2 of #87)
   await raise();
-  const title = await alice.getByText('Player Name: Alice').boundingBox();
+  await alice.keyboard.press('Escape');
+  const title = await menuOf(alice).getByRole('heading', { name: 'Menu' }).boundingBox();
   await alice.mouse.move(title.x + 5, title.y + 5);
   await alice.mouse.up({ button: 'right' });
   await expect.poll(act).toBe('');
@@ -303,7 +300,14 @@ test('AC1.7: letting go of the button anywhere lowers the guard, and so does a l
   expect(menus.length).toBeGreaterThan(0);
   expect(menus.every(Boolean)).toBe(true);
 
-  // Over a window that has opened meanwhile, on which a press raises nothing
+  // A right press on the menu raises no guard
+  await alice.mouse.down({ button: 'right' });
+  await alice.waitForTimeout(300);
+  expect(await act()).toBe('');
+  await alice.mouse.up({ button: 'right' });
+  await closeMenu(alice);
+
+  // The same with the inventory
   await raise();
   await alice.keyboard.press('i');
   const inventory = alice.getByRole('dialog', { name: 'Inventory' });

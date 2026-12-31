@@ -34,6 +34,8 @@ GameObject                        # Server/client state separation
 - `layer` - What is drawn over what: objects of a lower layer first
 - `isFollowed`, `drawHud()` - Whether a spectator's camera follows the object, and what its own player
   sees of it over the world
+- `render(ctx, timestamp, viewer, gamePxPerOverlayPx)` - Draws it in world coordinates, and its name, if it has one, with
+  `drawAtScale()` and `drawLabel()` at the [overlay scale](engine.md#camera-camerajs), so that it stays readable
 - `isBlock` - Whether `BlockLayer` draws the object, with the room
 
 **Drawn position** (`interpPosition()` in [GameObject.js](../../../frontend/public/game_objects/GameObject.js)):

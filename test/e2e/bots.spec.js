@@ -1,6 +1,6 @@
 import {
-  addButton, botsSection, createGame, difficultyChoice, expect, expectInGame, expectListed, expectPlayerMoves, expectRolls,
-  expectStrikes, heroOf, removeButton, startTwoPlayerGame, test,
+  addButton, botsSection, createGame, difficultyChoice, exitGame, expect, expectInGame, expectListed, expectPlayerMoves, expectRolls,
+  heroOf, openMenu, removeButton, startTwoPlayerGame, test,
 } from './game.js';
 
 // No game has bot players for now, so the answers about a room's bots are staged here. The rest, as who
@@ -61,6 +61,7 @@ test('the game master adds a bot of a picked difficulty, sees it in the list, an
   const staged = new StagedBots();
   await staged.serve(alice);
   await createGame(alice, 'Alice');
+  await openMenu(alice);
   await expect(botsSection(alice)).toBeVisible();
   await expectListed(alice, []);
   await expect(difficultyChoice(alice)).toHaveValue('medium');
@@ -95,13 +96,12 @@ test('after a click on Add bot, Space rolls and adds no second bot', async ({ ne
   const staged = new StagedBots();
   await staged.serve(alice);
   await createGame(alice, 'Alice');
+  await openMenu(alice);
   await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
-  // The click is a strike too, and a press of Space early in it would be forgotten
-  await expectStrikes(alice, 'Alice', () => addButton(alice).click());
+  await addButton(alice).click();
   await expectListed(alice, ['Bot 1 (M)']);
   await expect(addButton(alice)).not.toBeFocused();
   expect(staged.requests).toHaveLength(1);
-  await expect.poll(async () => (await heroOf(alice, 'Alice')).sw).toBe('');
 
   await expectRolls(alice, 'Alice', () => alice.keyboard.press('Space'));
 
@@ -120,6 +120,7 @@ test('the bots after a reload, for the other player, and for the next game maste
   for (const [page, name] of [[alice, 'Alice'], [bob, 'Bob']]) {
     await page.reload();
     await expectInGame(page, name);
+    await openMenu(page);
   }
 
   // The other sees no section while there is no bot
@@ -139,12 +140,13 @@ test('the bots after a reload, for the other player, and for the next game maste
 
   await alice.reload();
   await expectInGame(alice, 'Alice');
+  await openMenu(alice);
   await expectListed(alice, ['Bot 1 (M)', 'Bot 2 (M)']);
   await removeButton(alice, 'Bot 1 (M)').click();
   await expectListed(alice, ['Bot 2 (M)']);
 
   // Bob is the only candidate for the role
-  await alice.getByRole('button', { name: 'Exit Game' }).click();
+  await exitGame(alice);
   await expect(bob.getByText('Game master: you')).toBeVisible();
   await expect(addButton(bob)).toBeVisible();
   await expect(difficultyChoice(bob)).toBeVisible();
@@ -158,6 +160,7 @@ test('without the list of bots there is no Bots section, and the game goes on', 
   staged.refuseList = { status: 503, error: 'Bot Service unavailable' };
   await staged.serve(alice);
   await createGame(alice, 'Alice');
+  await openMenu(alice);
 
   await expect.poll(() => staged.lists).toBeGreaterThan(0);
   await expect(botsSection(alice)).toBeHidden();
@@ -174,6 +177,7 @@ test('the page of a game without bot players asks for its bots once', async ({ n
   staged.refuseList = { status: 409, error: 'This game has no bot players' };
   await staged.serve(alice);
   await createGame(alice, 'Alice');
+  await openMenu(alice);
   await expect.poll(() => staged.lists).toBeGreaterThan(0);
 
   // Long enough for a request that should not come
@@ -187,6 +191,7 @@ test('a refused add shows the server\'s error, and the game goes on', async ({ n
   const staged = new StagedBots();
   await staged.serve(alice);
   await createGame(alice, 'Alice');
+  await openMenu(alice);
   await addButton(alice).click();
   await expectListed(alice, ['Bot 1 (M)']);
 

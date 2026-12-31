@@ -1,46 +1,12 @@
-import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import GameWrapper from '@/components/GameWrapper';
 import BotsPanel from '@/components/BotsPanel';
 import RoomSettingsDialog from '@/components/RoomSettingsDialog';
 import GameControls from '@/components/GameControls';
+import { click } from '@/click';
 import { useWayBack } from '@/useWayBack';
 import { renameWorld } from '@/worlds';
-
-// Keeps --reserved-height on the container at the height that the page takes besides the
-// canvas, with the controls list closed, so that App.css can size the canvas to fit the window
-// without a scroll bar. Opening the list scrolls the page rather than shrinking the canvas.
-const useReservedHeight = (containerRef) => {
-  useLayoutEffect(() => {
-    const container = containerRef.current;
-    if (!container) return undefined;
-
-    const measure = () => {
-      const canvas = container.querySelector('.game-canvas');
-      const last = container.lastElementChild;
-      if (!canvas || !last) return;
-      const style = getComputedStyle(container);
-      let height = last.getBoundingClientRect().bottom - container.getBoundingClientRect().top
-        + parseFloat(style.paddingBottom) - canvas.getBoundingClientRect().height;
-      const details = container.querySelector('details.instructions');
-      if (details?.open) {
-        const summary = details.querySelector('summary');
-        const closed = summary.offsetHeight + details.offsetHeight - details.clientHeight;
-        height -= details.offsetHeight - closed;
-      }
-      container.style.setProperty('--reserved-height', `${Math.ceil(height)}px`);
-    };
-
-    measure();
-    const observer = new ResizeObserver(measure);
-    for (const child of container.children) observer.observe(child);
-    window.addEventListener('resize', measure);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', measure);
-    };
-  }, [containerRef]);
-};
 
 const GamePage = () => {
   const navigate = useNavigate();
@@ -59,8 +25,6 @@ const GamePage = () => {
   const [settings, setSettings] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const { wayBack, goBack, endLogin } = useWayBack();
-  const containerRef = useRef(null);
-  useReservedHeight(containerRef);
 
   // Extract game parameters from URL query parameters
   const queryParams = new URLSearchParams(location.search);
@@ -129,50 +93,52 @@ const GamePage = () => {
   // training room has no settings, so the name of the rejoin stays
   const shownRoomName = settings?.roomName || roomName;
   
+  const title = (
+    <>
+      <h2>World: {shownRoomName || 'Loading...'}</h2>
+      {zone?.name && (
+        <p>Zone: <strong>{zone.name}</strong></p>
+      )}
+    </>
+  );
+
+  const menu = (
+    <>
+      {playerName && (
+        <p>Player Name: <strong>{playerName}</strong></p>
+      )}
+      {roomCode && (
+        <p>World Code: <strong>{roomCode}</strong></p>
+      )}
+      {roomPassword && (
+        <p>Password: <strong>{roomPassword}</strong></p>
+      )}
+      {gameMaster && (gameMaster.isYou || gameMaster.name) && (
+        <p>Game master: <strong>{gameMaster.isYou ? 'you' : gameMaster.name}</strong></p>
+      )}
+      <button type="button" className="btn" onClick={click(() => setSettingsOpen(true))}>
+        Settings
+      </button>
+      <BotsPanel
+        roomId={queryRoomId}
+        playerToken={queryPlayerToken}
+        isGameMaster={Boolean(gameMaster?.isYou)}
+        onLoginEnded={endLogin}
+      />
+      {!isSpectator && (
+        <>
+          <p className="controller-hint">To play with an Xbox controller, press any button on it to connect it</p>
+          <details className="instructions">
+            <summary>Controls</summary>
+            <GameControls />
+          </details>
+        </>
+      )}
+    </>
+  );
+
   return (
-    <div className="game-container" ref={containerRef}>
-      <div className="game-info">
-        <div>
-          <h2>World: {shownRoomName || 'Loading...'}</h2>
-          {zone?.name && (
-            <p>Zone: <strong>{zone.name}</strong></p>
-          )}
-          {playerName && (
-            <p>Player Name: <strong>{playerName}</strong></p>
-          )}
-          {roomCode && (
-            <p>World Code: <strong>{roomCode}</strong></p>
-          )}
-          {roomPassword && (
-            <p>Password: <strong>{roomPassword}</strong></p>
-          )}
-          {gameMaster && (gameMaster.isYou || gameMaster.name) && (
-            <p>Game master: <strong>{gameMaster.isYou ? 'you' : gameMaster.name}</strong></p>
-          )}
-        </div>
-        <div className="room-settings">
-          <button type="button" className="btn" onClick={() => setSettingsOpen(true)}>
-            Settings
-          </button>
-          {settingsOpen && (
-            <RoomSettingsDialog
-              roomId={queryRoomId}
-              playerToken={queryPlayerToken}
-              settings={settings}
-              isGameMaster={Boolean(gameMaster?.isYou)}
-              onClose={() => setSettingsOpen(false)}
-              onLoginEnded={endLogin}
-            />
-          )}
-        </div>
-        <BotsPanel
-          roomId={queryRoomId}
-          playerToken={queryPlayerToken}
-          isGameMaster={Boolean(gameMaster?.isYou)}
-          onLoginEnded={endLogin}
-        />
-      </div>
-      
+    <div className="game-container">
       <GameWrapper
         roomId={queryRoomId}
         playerId={queryPlayerId}
@@ -191,32 +157,35 @@ const GamePage = () => {
         onLoginEnded={endLogin}
         wayBack={wayBack}
         onExitGame={handleExitGame}
-      />
-      
-      <div className="controls">
-        {!isSpectator && (
-          <p className="controller-hint">To play with an Xbox controller, press any button on it to connect it</p>
-        )}
-        {!isSpectator && (
-          <details className="instructions">
-            <summary>Controls</summary>
-            <GameControls />
-          </details>
-        )}
+        title={title}
+        menu={menu}
+      >
         {isSpectator && (
-          <div className="spectator-instructions">
+          <div className="spectator-info">
             <p>You are spectating</p>
             {!queryTrainingMode && <p>Press <strong>M</strong> to open or close the map of the zone</p>}
             {queryTrainingMode && (
-              <div className="training-mode-info">
+              <>
                 <p><strong>Training Mode</strong> - {queryTickMultiplier}x Speed</p>
                 {queryMaxGameDurationSec > 0 && <p>Max Duration: {queryMaxGameDurationSec}s</p>}
                 {queryMaxKills > 0 && <p>Max Kills: {queryMaxKills}</p>}
-              </div>
+              </>
             )}
           </div>
         )}
-      </div>
+      </GameWrapper>
+
+      {/* Not in the menu: closing that would hide this window, which is modal, and nothing else could be clicked */}
+      {settingsOpen && (
+        <RoomSettingsDialog
+          roomId={queryRoomId}
+          playerToken={queryPlayerToken}
+          settings={settings}
+          isGameMaster={Boolean(gameMaster?.isYou)}
+          onClose={() => setSettingsOpen(false)}
+          onLoginEnded={endLogin}
+        />
+      )}
     </div>
   );
 };

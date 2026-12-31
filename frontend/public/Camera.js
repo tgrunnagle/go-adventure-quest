@@ -1,10 +1,13 @@
-// Where along one axis the canvas starts to show a point in its middle, without showing anything past
-// the edges of the world
-const startOf = (point, canvasSize, worldSize) => Math.max(0, Math.min(point - canvasSize / 2, worldSize - canvasSize));
+// Where along one axis the canvas starts to show a point in its middle, in whole device pixels, without showing
+// anything past the edges of the world
+const startOf = (point, canvasSize, worldSize, pixelsPerUnit) => {
+    const last = Math.max(0, worldSize - canvasSize);
+    const start = Math.max(0, Math.min(point - canvasSize / 2, last));
+    return Math.min(Math.round(start * pixelsPerUnit) / pixelsPerUnit, last);
+};
 
-// Which part of the world the canvas shows: the one whose top left corner is at (x, y). The server
-// computes the same part to decide what a player gets updates of (ViewArea in
-// backend/pkg/quest/rules.go).
+// Which part of the world the canvas shows: the one whose top left corner is at (x, y). It lies within the part that
+// the server computes to decide what a player gets updates of (ViewArea in backend/pkg/quest/rules.go).
 export class Camera {
     constructor() {
         this.x = 0;
@@ -12,10 +15,10 @@ export class Camera {
     }
 
     // Shows a point of the world in the middle of the canvas, or as near to it as the edges of the
-    // world allow. Whole pixels, or the tiles would shimmer
-    lookAt(x, y, [canvasSizeX, canvasSizeY], [worldSizeX, worldSizeY]) {
-        this.x = Math.round(startOf(x, canvasSizeX, worldSizeX));
-        this.y = Math.round(startOf(y, canvasSizeY, worldSizeY));
+    // world allow. Whole device pixels, or the tiles would shimmer. pixelsPerUnit is how many a game pixel is wide
+    lookAt(x, y, [canvasSizeX, canvasSizeY], [worldSizeX, worldSizeY], pixelsPerUnit = 1) {
+        this.x = startOf(x, canvasSizeX, worldSizeX, pixelsPerUnit);
+        this.y = startOf(y, canvasSizeY, worldSizeY, pixelsPerUnit);
     }
 
     toWorld({ x, y }) {

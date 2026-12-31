@@ -1,13 +1,8 @@
 import React from 'react';
+import { click } from '../click';
 import './InventoryWindow.css';
 
-// A clicked button keeps the focus, and Space, a key of the game, would press it again
-const click = (action) => (event) => {
-  event.currentTarget.blur();
-  action();
-};
-
-// A window beside the room with the weapons of the player's hero. It is not modal, so that the player
+// A window over the game with the weapons of the player's hero. It is not modal, so that the player
 // can walk and attack while it is open. inventory is { weapons, canAct } (see Inventory.js): the first
 // weapon is the sword, which every hero has and which cannot be dropped
 const InventoryWindow = ({ inventory, onEquip, onDrop, onClose }) => (

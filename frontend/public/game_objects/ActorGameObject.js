@@ -3,7 +3,7 @@ import { playerColor } from '../PlayerColor.js';
 import { levelShare } from '../Progression.js';
 import { ART_SCALE, FRAMES, ROLL_FRAMES, sprites } from '../Sprites.js';
 import { bowPose, weaponAngle, weaponOf, WINDUP } from '../Weapons.js';
-import { GameObjectWithPosition } from './GameObject.js';
+import { drawAtScale, GameObjectWithPosition } from './GameObject.js';
 
 // The parts of an attack in the state `sw`, SwingWindup, SwingStrike and SwingRecovery on the server.
 // Only a charge has a strike
@@ -73,7 +73,7 @@ class ActorGameObject extends GameObjectWithPosition {
         return sw || (act && act !== GUARD) ? dir : this.interpDirection();
     }
 
-    render(canvasCtx, timestamp) {
+    render(canvasCtx, timestamp, viewer, gamePxPerOverlayPx) {
         const { predictedX: x, predictedY: y } = this.interpPosition(timestamp);
         const dir = this.direction() ?? 0;
         if (this.serverState.dead) return;
@@ -84,7 +84,7 @@ class ActorGameObject extends GameObjectWithPosition {
         } else {
             this.drawPlain(canvasCtx, x, y, dir);
         }
-        this.drawOverhead(canvasCtx, x, y - this.serverState.rad);
+        this.drawOverhead(canvasCtx, x, y - this.serverState.rad, gamePxPerOverlayPx);
     }
 
     drawSprites(canvasCtx, timestamp, x, y, dir) {
@@ -139,8 +139,8 @@ class ActorGameObject extends GameObjectWithPosition {
         canvasCtx.stroke();
     }
 
-    // What is over the head of the actor, from top up
-    drawOverhead(canvasCtx, x, top) {
+    // What is over the head of the actor, from top up. Its health bar grows with it, but not a text
+    drawOverhead(canvasCtx, x, top, gamePxPerOverlayPx) {
         this.drawHealthBar(canvasCtx, x, top - 16);
     }
 
@@ -295,13 +295,13 @@ export class HeroGameObject extends ActorGameObject {
         return this.staminaFlashStartMs !== null && timestamp - this.staminaFlashStartMs < Constants.HUD_STAMINA_FLASH_MS;
     }
 
-    drawOverhead(canvasCtx, x, top) {
-        super.drawOverhead(canvasCtx, x, top);
+    drawOverhead(canvasCtx, x, top, gamePxPerOverlayPx) {
+        super.drawOverhead(canvasCtx, x, top, gamePxPerOverlayPx);
         canvasCtx.fillStyle = Constants.HERO_NAME_COLOR;
         canvasCtx.font = '16px VT323, Arial';
         canvasCtx.textAlign = 'center';
         canvasCtx.textBaseline = 'alphabetic';
-        canvasCtx.fillText(this.serverState.name, x, top - 21);
+        drawAtScale(canvasCtx, x, top - 21, gamePxPerOverlayPx, () => canvasCtx.fillText(this.serverState.name, 0, 0));
     }
 
     // Its level and the way to the next, its health, stamina, kills and weapon, and that it is dead

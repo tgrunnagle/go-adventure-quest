@@ -1,4 +1,4 @@
-import { createGame, expect, expectInGame, expectShown, heldObjects, heroOf, startTwoPlayerGame, test } from './game.js';
+import { createGame, exitGame, expect, expectInGame, expectShown, heldObjects, heroOf, startTwoPlayerGame, test } from './game.js';
 import { BOW, enemyOf, strike, walkToPlace, weaponOf } from './quest.js';
 
 // In the Vale: the gate of the camp at the start, to its south, and an archer that stands alone in reach of a bow from it.
@@ -58,8 +58,7 @@ test('AC2.1: a player that has nothing but its level leaves, plays the world aga
   };
   await expect.poll(nothing).toEqual({ checkpoint: '', items: 0 });
 
-  await alice.getByRole('button', { name: 'Exit Game' }).click();
-  await expect(alice).toHaveURL('/');
+  await exitGame(alice);
   await alice.getByRole('button', { name: 'Play Browser test', exact: true }).click();
   await expectInGame(alice, 'Alice');
   // The kills are those of this visit

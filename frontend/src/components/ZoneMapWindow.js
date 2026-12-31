@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { click } from '../click';
 import './ZoneMapWindow.css';
 
 // The window of the zone map over the middle of the game. Like the inventory it is not modal, so that the player
@@ -13,12 +14,6 @@ const ZoneMapWindow = ({ zoneName, unmarked, onClose }) => {
     return () => window.gameInstance?.setZoneMapCanvas(null);
   }, []);
 
-  // A clicked button keeps the focus, and Space, a key of the game, would press it again
-  const handleClose = (event) => {
-    event.currentTarget.blur();
-    onClose();
-  };
-
   return (
     <dialog open className="zone-map-window" aria-label="Map">
       <canvas ref={canvasRef} role="img" aria-label={zoneName ? `Map of ${zoneName}` : 'Map of the zone'} />
@@ -32,7 +27,7 @@ const ZoneMapWindow = ({ zoneName, unmarked, onClose }) => {
           ))}
         </ul>
       )}
-      <button type="button" className="btn" onClick={handleClose}>Close</button>
+      <button type="button" className="btn" onClick={click(onClose)}>Close</button>
     </dialog>
   );
 };

@@ -221,109 +221,6 @@ function drawLandingScene() {
     p.save(path.join(OUT_DIR, 'castle.png'));
 }
 
-// ------------------------------------------------------------------- game page
-
-// A wall that repeats in both directions
-function drawWall() {
-    const p = new Picture(128, 96);
-    const [bw, bh] = [16, 8];
-    p.rect(0, 0, p.width, p.height, '#1a1729');
-    for (let row = 0; row < p.height / bh; row++) {
-        for (let column = 0; column < p.width / bw; column++) {
-            const x0 = column * bw + (row % 2 ? bw / 2 : 0);
-            const y0 = row * bh;
-            const [light, base, dark] = pick([
-                ['#3f3a55', '#322e46', '#29253b'],
-                ['#3f3a55', '#322e46', '#29253b'],
-                ['#46405c', '#38334d', '#2c2840'],
-                ['#39344d', '#2d293f', '#252135'],
-            ]);
-            const put = (i, j, color) => p.set((x0 + i) % p.width, y0 + j, color);
-            for (let j = 0; j < bh - 1; j++) {
-                for (let i = 0; i < bw - 1; i++) {
-                    put(i, j, j === 0 || i === 0 ? light : j === bh - 2 || i === bw - 2 ? dark : base);
-                }
-            }
-            for (let n = 0; n < 4; n++) put(randomInt(2, bw - 4), randomInt(2, bh - 4), random() < 0.5 ? dark : light);
-            if (random() < 0.12) { // moss
-                for (let i = randomInt(0, 4); i < randomInt(8, 14); i++) {
-                    for (let j = 0; j <= randomInt(0, 2); j++) put(i, j, pick(['#3f5a45', '#35503f']));
-                }
-            }
-        }
-    }
-    p.save(path.join(OUT_DIR, 'wall.png'));
-}
-
-function drawBanner() {
-    const p = new Picture(32, 72);
-    p.rect(0, 2, 32, 2, '#8a5a33');
-    p.rect(0, 2, 32, 1, '#b98045');
-    [0, 30].forEach(x => p.rect(x, 1, 2, 4, '#ffd23e'));
-    for (let x = 3; x < 29; x++) {
-        const length = 64 - Math.round((13 - Math.abs(x - 15.5)) * 0.8);
-        for (let y = 4; y < length; y++) {
-            const edge = x < 5 || x > 26 || y > length - 3;
-            const fold = x % 8 < 2;
-            p.set(x, y, edge ? (fold ? '#c98a2f' : '#f0b83e') : fold ? '#7d2440' : y < 6 ? '#651d38' : '#a02f48');
-        }
-    }
-    p.stamp(9, 18, [ // a tower
-        '##..##..##..##',
-        '##..##..##..##',
-        '##############',
-        '-#############',
-        '.-----------#.',
-        '..##########..',
-        '..###....###..',
-        '..##......##..',
-        '..##......##..',
-        '..##########..',
-        '..##########..',
-        '..####..####..',
-        '..###....###..',
-        '..###....###..',
-        '..###....###..',
-        '.############.',
-        '##############',
-        '--------------',
-    ], { '#': '#ffd23e', '-': '#c98a2f' });
-    p.save(path.join(OUT_DIR, 'banner.png'));
-}
-
-function drawTorch() {
-    const p = new Picture(32, 48);
-    for (let y = 0; y < 34; y++) { // dithered glow
-        for (let x = 0; x < 32; x++) {
-            const glow = 1 - Math.hypot(x - 15.5, y - 16) / 16;
-            if (glow > (BAYER[y % 4][x % 4] + 2) / 13) p.set(x, y, '#5f3b43');
-        }
-    }
-    p.stamp(10, 6, [
-        '.....r......',
-        '.....rr.....',
-        '....rrr..r..',
-        '..r.roor.r..',
-        '..rrroorrr..',
-        '.rroooooorr.',
-        '.rrooyyoorr.',
-        '.roooyyyoor.',
-        '.rooyywyyor.',
-        '.rooywwyyor.',
-        '..ooywwyoo..',
-        '...oyyyyo...',
-    ], { r: '#d9452f', o: '#f58a2c', y: '#ffd23e', w: '#fff6c8' });
-    p.rect(11, 18, 10, 3, '#6f6a80');
-    p.rect(11, 18, 10, 1, '#a39eb5');
-    p.rect(13, 21, 6, 18, '#6e4527');
-    p.rect(13, 21, 2, 18, '#96633a');
-    p.rect(17, 21, 2, 18, '#4d2e1c');
-    p.rect(11, 29, 10, 3, '#6f6a80');
-    p.rect(11, 29, 10, 1, '#a39eb5');
-    p.rect(14, 39, 4, 2, '#4d2e1c');
-    p.save(path.join(OUT_DIR, 'torch.png'));
-}
-
 // -------------------------------------------------------------------- controls
 
 // Frames for CSS border-image: 16x16, of which the outer 5 pixels are the border
@@ -395,9 +292,6 @@ function stampOutlined(p, left, top, shape, colors, outline) {
 
 fs.mkdirSync(OUT_DIR, { recursive: true });
 drawLandingScene();
-drawWall();
-drawBanner();
-drawTorch();
 drawPanel();
 const GOLD = { outline: '#2a1a1c', light: '#ffe07a', base: '#e5a536', dark: '#a8641f' };
 const GREY = { outline: '#17132a', light: '#b5b0c6', base: '#9a95b0', dark: '#5d5875' };
