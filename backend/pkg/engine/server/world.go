@@ -407,10 +407,14 @@ func (w *world) close(since *worldMark) bool {
 	return false
 }
 
-// setClosed closes each room of the world, or opens them again unless the world is over.
+// setClosed closes each room of the world, or opens them again unless the world is over. What a room that closes has not
+// saved yet it saves first.
 func (w *world) setClosed(closed bool) {
 	for _, zone := range w.zones {
 		zone.simLock.Lock()
+		if closed {
+			zone.saveLastChangesLocked()
+		}
 		zone.LockObject.Lock()
 		w.lock.Lock()
 		zone.closed = closed || w.isOver

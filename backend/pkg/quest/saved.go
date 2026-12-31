@@ -120,9 +120,9 @@ func (first *savedState1) upgrade() *savedState2 {
 }
 
 // Save returns the items of the zone and what each hero has, each if it has changed since the last Save. A leave
-// changes nothing, and a join only the name of a hero that is an account's.
+// changes nothing by itself, and a join only the name of a hero that is an account's.
 func (r *rules) Save() (engine.Changes, error) {
-	var changes engine.Changes
+	changes := engine.Changes{Heroes: r.left}
 	if r.zoneChanged {
 		zone, err := r.SaveZone()
 		if err != nil {
@@ -143,11 +143,36 @@ func (r *rules) Save() (engine.Changes, error) {
 		}
 		changes.Heroes[hero.owner()] = state
 	}
-	r.zoneChanged = false
+	r.zoneChanged, r.left = false, nil
 	for _, a := range r.actors {
 		a.hasChanged = false
 	}
 	return changes, nil
+}
+
+// NoteChanges lets the next Save return the attribute points that have been moved since the last tick.
+func (r *rules) NoteChanges() {
+	for _, a := range r.actors {
+		a.noteMoved()
+	}
+}
+
+// keepUnsaved lets the next Save return what a hero has that leaves with an unsaved change.
+func (r *rules) keepUnsaved(hero *Actor) {
+	hero.noteMoved()
+	if !hero.hasChanged {
+		return
+	}
+	state, err := r.saveHero(hero)
+	if err != nil {
+		// Never: it is made of texts and numbers that JSON has
+		log.Printf("Room %s: a hero leaves without its last changes: %v", r.room.RoomID(), err) //nolint:gosec // G706: the ID is the server's own, and the error is of the encoder
+		return
+	}
+	if r.left == nil {
+		r.left = make(map[engine.Owner]json.RawMessage)
+	}
+	r.left[hero.owner()] = state
 }
 
 // SaveZone returns the items on the ground.
@@ -244,9 +269,8 @@ func (r *rules) savedCheckpoint(saved *savedHero) *Checkpoint {
 	return newCheckpoint(game_maps.MapType(saved.Zone), saved.Checkpoint, 0, 0)
 }
 
-// giveBack gives a new hero the experience and the items that were saved for its player.
+// giveBack gives a new hero the items that were saved for its player.
 func (r *rules) giveBack(hero *Actor, saved *savedHero) {
-	hero.xp = saved.XP
 	for _, held := range saved.Items {
 		item := r.addSavedItem(savedItem{ID: held.ID, Kind: held.Kind, X: hero.x, Y: hero.y})
 		item.giveTo(hero)

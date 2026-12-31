@@ -94,6 +94,10 @@ type Actor struct {
 	checkpoint *Checkpoint
 	// xp is the experience of a hero in all, from which its level follows (see progression.go)
 	xp int
+	// spent are the attribute points of a hero that it has spent, by the places of the attributes in the file, and
+	// hasMoved is whether it has moved any since the last tick (see attributes.go)
+	spent    []int
+	hasMoved bool
 	// fromX and fromY are where the actor was before it moved in this tick
 	fromX, fromY float64
 	// onPassage is whether a hero has come through a passage and not been off all of them since
@@ -145,6 +149,7 @@ func (a *Actor) numbers() numbers {
 	n := numbers{maxHealth: a.kind.MaxHealth, maxStamina: a.kind.Stamina.Max, damage: a.kind.Attack.Damage}
 	if a.brain == nil {
 		n.damage = a.weapon().Primary.Damage
+		levels.improve(&n, a.spent, a.weapon().AttackSet)
 	}
 	return n
 }
@@ -248,6 +253,7 @@ func (a *Actor) publish() bool {
 	if a.brain == nil {
 		next[StateKills] = a.stats.kills
 		next[StateLevel], next[StateXP] = levels.level(a.xp), a.xp
+		next[StateAttributes] = a.attributesText()
 		next[StateCheckpoint] = checkpoint
 		next[StateWeapon] = a.weapon().ID
 		next[StateEquipped] = ""
@@ -282,11 +288,11 @@ func (a *Actor) GetBoundingShape() geo.Shape {
 
 // GetEventTypes returns the inputs, which heroes and enemies take alike.
 func (a *Actor) GetEventTypes() []game_objects.EventType {
-	return []game_objects.EventType{EventMoveInput, EventTurnInput, EventAttackInput, EventInputReleased, EventItemInput, EventDodgeInput, EventGuardInput}
+	return []game_objects.EventType{EventMoveInput, EventTurnInput, EventAttackInput, EventInputReleased, EventItemInput, EventDodgeInput, EventGuardInput, EventAttributeInput}
 }
 
-// Handle notes an input of the hero's player, or of whoever controls the enemy. It shows in the next
-// tick.
+// Handle notes an input of the hero's player, or of whoever controls the enemy, or does it at once. It shows in the
+// next tick.
 func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObject) *game_objects.GameObjectHandleEventResult {
 	unchanged := game_objects.NewGameObjectHandleEventResult(false, nil)
 	if event.Data[dataPlayerID] != a.GetID() || a.kind.ScriptOnly {
@@ -306,6 +312,13 @@ func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObjec
 			name, _ := event.Data[dataAction].(string)
 			target, _ := event.Data[dataTarget].(string)
 			a.itemAction = &itemAction{name: name, target: target}
+		}
+		return unchanged
+	}
+	if event.EventType == EventAttributeInput {
+		// The dead can move points too
+		if a.brain == nil {
+			a.moveAttributes(event)
 		}
 		return unchanged
 	}

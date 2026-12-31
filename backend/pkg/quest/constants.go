@@ -35,6 +35,8 @@ const (
 	// StateLevel is the level of a hero, and StateXP its experience in all (see progression.go)
 	StateLevel = "lvl"
 	StateXP    = "xp"
+	// StateAttributes are the attribute points that a hero has spent (see attributesText)
+	StateAttributes = "attrs"
 	// StateAct is what an actor does besides attacks: "", ActRoll, ActRecover, ActGuard or ActStagger. An enemy
 	// never rolls
 	StateAct = "act"
@@ -102,13 +104,14 @@ const (
 
 // The events of the game. The inputs stay on the server; the others go to the clients.
 const (
-	EventMoveInput     game_objects.EventType = "move_input"
-	EventTurnInput     game_objects.EventType = "turn_input"
-	EventAttackInput   game_objects.EventType = "attack_input"
-	EventInputReleased game_objects.EventType = "input_released"
-	EventItemInput     game_objects.EventType = "item_input"
-	EventDodgeInput    game_objects.EventType = "dodge_input"
-	EventGuardInput    game_objects.EventType = "guard_input"
+	EventMoveInput      game_objects.EventType = "move_input"
+	EventTurnInput      game_objects.EventType = "turn_input"
+	EventAttackInput    game_objects.EventType = "attack_input"
+	EventInputReleased  game_objects.EventType = "input_released"
+	EventItemInput      game_objects.EventType = "item_input"
+	EventDodgeInput     game_objects.EventType = "dodge_input"
+	EventGuardInput     game_objects.EventType = "guard_input"
+	EventAttributeInput game_objects.EventType = "attribute_input"
 
 	// EventActorHit is a blow that hit: objectID, attackerID, damage, x and y
 	EventActorHit game_objects.EventType = "actor_hit"
@@ -145,6 +148,13 @@ const (
 	actionPickup = "pickup"
 	actionEquip  = "equip"
 	actionDrop   = "drop"
+)
+
+// The types of the actions that spend an attribute point, take one back, and take all back.
+const (
+	actionRaise           = "raise"
+	actionLower           = "lower"
+	actionResetAttributes = "resetAttributes"
 )
 
 const (

@@ -2,6 +2,7 @@ package quest
 
 import (
 	"cmp"
+	"encoding/json"
 	"math"
 	"slices"
 	"time"
@@ -45,6 +46,8 @@ type rules struct {
 	// sweep that are after each hero
 	paths   *paths
 	raiders map[*Actor][]*Actor
+	// left are what the heroes have that left with a change that no Save has returned yet
+	left map[engine.Owner]json.RawMessage
 	// zoneChanged is whether what SaveZone returns has changed since the last Save
 	zoneChanged bool
 }
@@ -98,6 +101,7 @@ func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 	hero.dir, hero.aim = math.Pi/2, math.Pi/2
 	saved := r.readSaved(join.Saved)
 	hero.checkpoint = r.savedCheckpoint(saved)
+	hero.xp, hero.spent = saved.XP, make([]int, len(levels.Attributes))
 	hero.live(r.spawnPlace(hero))
 	if join.Arrival != nil {
 		if x, y, exists := r.arrivalPlace(hero, join.Arrival.Passage); exists {
@@ -128,6 +132,7 @@ func (r *rules) PlayerLeft(playerID string) {
 	if r.room.Options().Training {
 		r.dropAll(hero)
 	} else {
+		r.keepUnsaved(hero)
 		r.putAway(hero)
 	}
 	hero.dropUnsettled()
@@ -158,6 +163,7 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 	step := now.Sub(r.lastTick).Seconds()
 	r.lastTick = now
 
+	r.NoteChanges()
 	var blows []blow
 	if r.paths != nil {
 		r.shareSides()
@@ -578,8 +584,8 @@ func (r *rules) isActor(a *Actor) bool {
 func (r *rules) AfterEvent(*game_objects.GameEvent) {}
 
 // Reset puts the enemies back to their homes and the heroes, in the order they joined, to the start of
-// the map, all alive and without items or experience, and all items to where the map has them, also those of players that
-// are away. It removes the bolts, and sets all counts to 0.
+// the map, all alive and without items, experience or attribute points, and all items to where the map has them, also
+// those of players that are away. It removes the bolts, and sets all counts to 0.
 func (r *rules) Reset() {
 	for _, b := range r.bolts {
 		r.room.RemoveObject(b.GetID())
@@ -592,7 +598,7 @@ func (r *rules) Reset() {
 	}
 	r.placeItems()
 	r.zoneChanged = true
-	r.raiders = nil
+	r.raiders, r.left = nil, nil
 	// Nobody is in the way of those placed before them
 	for _, a := range r.actors {
 		a.dead = true
@@ -610,7 +616,8 @@ func (r *rules) Reset() {
 			a.live(a.brain.homeX, a.brain.homeY)
 		} else {
 			a.held, a.equipped, a.itemAction, a.guardHeld = nil, nil, nil, false
-			a.xp = 0
+			a.xp, a.hasMoved = 0, false
+			clear(a.spent)
 			a.guardPressedAt, a.guardBroken = time.Time{}, false
 			a.forgetNumbers() // Its player holds nothing any more
 			a.live(r.spawnPlace(a))
