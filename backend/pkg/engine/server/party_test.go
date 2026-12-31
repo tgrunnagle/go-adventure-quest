@@ -166,6 +166,8 @@ func TestParty_OnlyOnChange(t *testing.T) {
 		if zoneOf(i) == field {
 			client.walk(yard, id, 200, 110)
 			client.goThrough("D", id, field)
+			// Away from the passage, or a key that is let go late takes the hero back through it
+			client.walk(field, id, 300, 110)
 		}
 		pages = append(pages, client.note(id))
 	}
@@ -242,7 +244,7 @@ func TestParty_BesideEnemies_NamesOnlyPlayers(t *testing.T) {
 	joinRoom(t, st.server, created, "Ben", false)
 	den := zone(t, yard, "den")
 	client := st.connect(yard, created.PlayerID, created.PlayerToken)
-	client.walk(yard, created.PlayerID, 350, 160)
+	client.walk(yard, created.PlayerID, 200, 160)
 	client.goThrough("D", created.PlayerID, den)
 	ann := client.note(created.PlayerID)
 
@@ -283,7 +285,7 @@ func TestParty_NotInTraining(t *testing.T) {
 	den := zone(t, yard, "den")
 	// Beside the controller, so that a Party goes out in its room
 	player := st.connect(yard, created.PlayerID, created.PlayerToken)
-	player.walk(yard, created.PlayerID, 350, 160)
+	player.walk(yard, created.PlayerID, 200, 160)
 	player.goThrough("D", created.PlayerID, den)
 	pages["an enemy controller"] = st.connectController(den, issueControlToken(st.server, den)).note("")
 	live := player.note(created.PlayerID)

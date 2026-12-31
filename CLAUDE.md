@@ -41,7 +41,7 @@ This table decides which checks a change calls for. It also applies when a skill
 | --- | --- | --- |
 | `backend/` | `task be:build`, `be:vet`, `be:lint` | `task be:test`, `be:test:db`, `bot2:test:integration:fast`, `fe:test:e2e`, and `fe:test:e2e:login` if login changes |
 | `bot2/` | `task bot2:check` | `task bot2:test:unit`, `bot2:test:integration:fast`, and `fe:test:e2e` if live bots change |
-| `frontend/`, `test/e2e/` | `task fe:build` | `task fe:test:unit`, `fe:test:e2e`, `fe:test:e2e:login` |
+| `frontend/`, `test/e2e/` | `task fe:build` | `task fe:test:unit`, `fe:test:react`, `fe:test:e2e`, `fe:test:e2e:login` |
 | `keycloak/`, `docker-compose.yaml` | | `task fe:test:e2e`, `fe:test:e2e:login` |
 | `.github/workflows/` | `task workflows:lint` | |
 | any markdown file | `task docs:check` | |

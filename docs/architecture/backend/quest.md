@@ -1,4 +1,4 @@
-# The quest: the top-down co-op game
+# The quest: the co-op game
 
 > **Covers**: The rules of the quest: heroes and enemies, walking, attacks, death and checkpoints,
 > bolts, the scripted, the controlled and the script-only enemies, path finding, what a player gets updates of, state keys and events.
@@ -11,7 +11,7 @@
 
 ## Overview
 
-Heroes, seen from above, explore the maps of a world and fight their enemies together. They start in the `vale`, and walk
+Heroes explore the maps of a world and fight their enemies together. They start in the `vale`, and walk
 from there to the `moor`, through [passages](zones.md#passages). Both are larger than the screen. Training and tests also use the `arena` and the `ruins`, of one screen
 each. [Maps](maps.md#the-maps-of-the-quest) says what is on them. The quest is the
 game that `main.go` gives to `server.NewServer()`. It has no [bot players](bot-api.md#bot-players), but the Bot Service
@@ -246,10 +246,12 @@ An enemy that gets no input plays the same with and without a controlled one bes
 
 ## What a player sees
 
-`ViewArea()` gives a player the part of the map that one screen of it (800×600 px) covers, plus 100 px on each side.
-The screen has the hero in its middle, except near an edge of the map. The page shows a part of that, at most 800×450 px in
-the shape of its window ([the view](../frontend/engine.md#camera-camerajs)), also with the hero in the middle. The engine sends only the objects in that
-area ([WebSocket protocol](websocket.md)). Spectators of a training room get the whole map.
+`ViewArea()` gives a player the square around its hero that reaches `viewReachPx`, about 707 px, to each side, also past an
+edge of the map. The page shows the map from an angle, with the hero always in the middle of at most 800×450 px of the
+screen ([the camera](../frontend/engine.md#camera-camerajs)). A corner of that is up to 607 px away from the hero along x or
+y, and the other 100 px (`viewMarginPx`) are a margin, so that what comes in is there before it is seen. The constants in
+[constants.go](../../../backend/pkg/quest/constants.go) repeat the projection of the page. The engine sends only the objects in
+that area ([WebSocket protocol](websocket.md)). Spectators of a training room get the whole map.
 
 ## State keys and events
 

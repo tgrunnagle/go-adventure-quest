@@ -1,32 +1,29 @@
-// The tiles of each room theme, drawn by generate-room-art.js. A tile is 10x10 art
-// pixels: L, b and d are the light, base and dark colour of the block's material, and
-// 1, 2 and 3 those of what lies on it. Other letters are a theme's own, dots are clear.
-//
-// What grows beside blocks must not pass for something in play: nothing sharp,
-// which looks deadly, and nothing small and red, like the fletching of a bolt.
+// The surfaces of the walls of each room theme, seen straight on. generate-room-art.js slants them. A character is 2x2
+// game pixels: L, b, d and s are the colours of the rock from light to dark, and 1 and 2 those of what lies on it.
 
 const ROCK = [
     ['bbbbbbbbbb', 'bbLbbbbbbb', 'bLLbbbbbbb', 'bbbbbbbbbb', 'bbbbbbdbbb', 'bbbbbddbbb', 'bbbbbbbbbb', 'bbbbbbbbLb', 'bdbbbbbbbb', 'bbbbbbbbbb'],
     ['bbbbbbbbbb', 'bbbbbLLbbb', 'bbbbLLbbbb', 'bbbbbbbbbb', 'bdbbbbbbbb', 'bddbbbbbbb', 'bbbbbbbbbb', 'bbbbbbbLbb', 'bbbbbbbbbb', 'bbbdbbbbbb'],
     ['bbbbbbbbbb', 'b2bbbbbbbb', '2112bbbbbb', 'b222bbbbbb', 'bb2bbb2bbb', 'bbbbb212bb', 'bbbbbb2bbb', 'bLbbbbbbbb', 'bbbbbbbbbb', 'bbbbbdbbbb'],
 ];
-const ROCK_FRONT = [
-    ['LLLLLLLLLL', 'dddddddddd', 'dsdddddsdd', 'dsddddddds', 'ddddsddddd', 'ddddsddsdd', 'dsdddddsdd', 'dssddddddd', 'ssssssssss', 'ssssssssss'],
-    ['LLLLLLLLLL', 'dddddddddd', 'dddsdddddd', 'dddsddddsd', 'dddddddssd', 'dsdddddddd', 'dsddsddddd', 'ddddssddds', 'ssssssssss', 'ssssssssss'],
+// The layers of stones in a side of a wall, with a light edge at the top and grass at the foot
+const STONES = [
+    ['bbbbbbb', 'dddsddd', 'dddsddd', 'ddddddd', 'sssssss', 'sdddddd', 'sdddbdd', 'sdddddd', 'sssssss', 'dddddsd', 'dbdddsd', 'dddddsd', 'sssssss', 'ddsdddd',
+        'ddsdddd', 'ddsddbd', 'sssssss', 'ddddddd', 'ddddsdd', 'ddddsdd', 'sssssss', 'dsddddd', 'dsddddd', 'dsddddd', 'sssssss', 'dddddsd', 's1ddds2', '1122121'],
+    ['bbbbbbb', 'ddddddd', 'dddddds', 'dddddds', 'sssssss', 'ddsdddd', 'ddsdddd', 'ddsdddd', 'sssssss', 'ddddddd', 'sddddbd', 'sdddddd', 'sssssss', 'dddddds',
+        'dbdddds', 'dddddds', 'sssssss', 'dddsddd', 'dddsddd', 'dddsdbd', 'sssssss', 'ddddddd', 'ddddsdd', 'ddddsdd', 'sssssss', 'sdddddd', 'sdd1dd1', '2112112'],
 ];
-// fills: the top of a block. tops: the front of a block, over the first fill, where the ground below it
-// is free. plants: grow behind a block, from the bottom of the cell above. hang: the shadow of a block on
-// the ground, from the top of the cell below.
+// tops: the top of a cell of a wall, 10x10. sides: those that face the viewer, 7x28. shades: the colours of the
+// sides, of which the right one is turned away from the light
 const TILE_ART = {
     vale: {
-        colors: { L: '#b9b3a4', b: '#958f82', d: '#6f6a62', s: '#524e4b', 1: '#8fbf5a', 2: '#6f9f48', g: '#7fae55', G: '#5f8f42', w: '#fff6d8', y: '#f0c84f', o: '#8fb06a' },
-        fills: ROCK,
-        tops: ROCK_FRONT,
-        plants: [
-            ['...G......', '.G.g..G...', '.g.gG.g.G.', 'GgGggGgGgG'],
-            ['..w.......', '.wyw..w...', '..w..wyw..', '..G...w...', 'GgGgGgGgGG'],
-        ],
-        hang: ['oooooooooo', 'oooooooooo', 'o.o.o.o.o.'],
+        colors: { L: '#b9b3a4', b: '#958f82', d: '#6f6a62', s: '#524e4b', 1: '#8fbf5a', 2: '#6f9f48' },
+        shades: {
+            Left: { b: '#b9b3a4', d: '#7d776d', s: '#5f5a55', 1: '#8fbf5a', 2: '#6f9f48' },
+            Right: { b: '#958f82', d: '#5f5a55', s: '#474340', 1: '#6f9f48', 2: '#5f8f42' },
+        },
+        tops: ROCK,
+        sides: STONES,
     },
 };
 

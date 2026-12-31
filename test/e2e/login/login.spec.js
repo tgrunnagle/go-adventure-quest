@@ -2,7 +2,7 @@ import {
   addToCreate, clickCreateNewWorld, closeRoomSettings, exitGame, expect, expectInGame, expectPlayerMoves, expectPlayers,
   heldObjects, heroOf, openRoomSettings, roomOf, roomSettings, submitJoinForm, test,
 } from '../game.js';
-import { BOW, noteEnemies, walkToPlace, weaponOf } from '../quest.js';
+import { BOW, holdKeys, keysTo, letGo, noteEnemies, walkToPlace, weaponOf } from '../quest.js';
 import {
   addAccount, choosePassword, deleteAccount, endSessions, fillKeycloakForm, KEYCLOAK_URL, newAccount, signIn, signInButton,
   withTokenLife,
@@ -17,9 +17,10 @@ const TOKEN_LIFE_S = 8;
 const entries = (page) => page.getByRole('region', { name: 'Your Worlds' }).getByRole('listitem');
 
 // Creates a world in the opened lobby, under the name of the account, and returns its code and password. With a
-// mapType, which the lobby does not have, the world is on that map alone
-async function createWorld(page, account, mapType) {
-  if (mapType) await addToCreate(page, { mapType });
+// mapType, which the lobby does not have, the world is on that map alone. Its enemies follow their script unless they
+// are trained: the Bot Service has places for 10 worlds, each until 2 minutes after its test
+async function createWorld(page, account, mapType, { trainedEnemies = false } = {}) {
+  await addToCreate(page, { ...(mapType && { mapType }), ...(!trainedEnemies && { scriptedEnemies: true }) });
   await clickCreateNewWorld(page);
   await expect(page.getByLabel('Your Name')).toHaveCount(0);
   await page.getByLabel('World Name').fill('Browser test');
@@ -537,9 +538,10 @@ test('AC3.2: a trained model controls an enemy that has seen a player, with logi
   const ann = await newAccount('ann');
   const page = await newPlayerPage();
   await signIn(page, ann);
-  await createWorld(page, ann, 'arena');
+  await createWorld(page, ann, 'arena', { trainedEnemies: true });
   const controlled = await noteEnemies(page, 'ctl');
-  await page.keyboard.down('d');
+  // To the east, where the skeleton is
+  await holdKeys(page, keysTo(1, 0));
   await expect.poll(controlled, { intervals: [50], timeout: 20_000 }).not.toEqual([]);
-  await page.keyboard.up('d');
+  await letGo(page);
 });

@@ -1,6 +1,6 @@
 # backend - Go Game Server
 
-An authoritative game server for a top-down co-op game, the quest. Handles real-time simulation, WebSocket communication, and HTTP APIs for game management and ML bot integration.
+An authoritative game server for a co-op game, the quest. Handles real-time simulation, WebSocket communication, and HTTP APIs for game management and ML bot integration.
 
 For detailed architecture information, see the backend topic files in [docs/architecture/](../docs/architecture/README.md#backend).
 

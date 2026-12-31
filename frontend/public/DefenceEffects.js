@@ -1,3 +1,4 @@
+import { projectAngle } from './Camera.js';
 import { Constants } from './Constants.js';
 
 const COLORS = new Map([
@@ -6,8 +7,8 @@ const COLORS = new Map([
     ['parry', Constants.DEFENCE_PARRY_COLOR],
 ]);
 
-// An AnimationsManager animation for a blow that met the guard of an actor at (x, y) that looks to dir: sparks fly
-// from the guard, more of them if it breaks, and a parry flashes as well. how is that of the event
+// An AnimationsManager animation for a blow that met the guard of an actor that looks to dir on the ground, with the
+// middle of its body at (x, y) on the screen (see project()): sparks fly from the guard, more of them if it breaks, and a parry flashes as well. how is that of the event
 // actor_defended. Null for a value that this client does not know
 export function createDefenceAnimation(how, x, y, dir) {
     const color = COLORS.get(how);
@@ -18,7 +19,7 @@ export function createDefenceAnimation(how, x, y, dir) {
     const reach = 20; // from the middle of the actor to its guard
     const sparks = Array.from({ length: count }, (_, i) => {
         // Spread evenly, so that they do not lean to one side
-        const angle = dir + spread * (2 * (i + Math.random()) / count - 1);
+        const angle = projectAngle(dir + spread * (2 * (i + Math.random()) / count - 1));
         const speed = Constants.DEFENCE_SPARK_SPEED_PX_SEC * (0.5 + 0.5 * Math.random());
         return { x: x + reach * Math.cos(angle), y: y + reach * Math.sin(angle), dx: Math.cos(angle) * speed, dy: Math.sin(angle) * speed };
     });

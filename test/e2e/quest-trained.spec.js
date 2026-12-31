@@ -1,5 +1,5 @@
 import { createGame, expect, heldObjects, heroOf, test } from './game.js';
-import { allEnemies, headFor, letGo, noteEnemies, strike, STRIKE_FROM_PX, walkTo } from './quest.js';
+import { allEnemies, headFor, holdKeys, keysTo, letGo, noteEnemies, strike, STRIKE_FROM_PX, walkTo } from './quest.js';
 
 // The enemies of the quest under the control of the Bot Service, which plays them with the shipped model.
 // How it plays is up to the model, and changes with it. So nothing here depends on what an enemy does:
@@ -44,10 +44,10 @@ test('AC1.1: a player meets an enemy that a trained model controls, and kills on
   const controlled = await noteEnemies(alice, 'ctl');
 
   // Towards the skeleton, which sees her all the way
-  await alice.keyboard.down('d');
+  await holdKeys(alice, keysTo(1, 0));
   await expect.poll(controlled, { intervals: [50], timeout: 15_000 }).not.toEqual([]);
   expect(Date.now() - createdAt).toBeLessThan(15_000);
-  await alice.keyboard.up('d');
+  await letGo(alice);
 
   await fightUntilKill(alice, 'Alice');
   // The one that she killed was one of them

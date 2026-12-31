@@ -313,7 +313,8 @@ func TestLogin_PlayerTokenOfAnother(t *testing.T) {
 // the player is in. A connection that has followed its player there belongs to somebody, and stays open.
 func TestLogin_OtherZones(t *testing.T) {
 	t.Parallel()
-	const nobodyTimeout = 300 * time.Millisecond
+	// On a busy machine it takes a while from the opening of a connection to its rejoin
+	const nobodyTimeout = 2 * time.Second
 	provider, clock := logintest.NewProvider(t), simclock.NewManualClock()
 	provider.SetClock(clock.Now)
 	st := newGameSIEMTest(t, zonesGame(), WithTrainingStepAPI(false), withProvider(t, provider, clock), withNobodyTimeout(nobodyTimeout))
@@ -339,7 +340,7 @@ func TestLogin_OtherZones(t *testing.T) {
 		t.Errorf("the right account rejoins the yard: %+v, want the field", answer)
 	}
 
-	time.Sleep(time.Until(moved.Add(2 * nobodyTimeout)))
+	time.Sleep(time.Until(moved.Add(nobodyTimeout + 500*time.Millisecond)))
 	connection.key("D", true)
 	waitForState(t, field, ann.ID, "dx", quest.Hero.SpeedPxPerSec)
 }

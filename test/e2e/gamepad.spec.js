@@ -1,5 +1,5 @@
 import { createGame, expect, expectRolls, expectStrikes, heldObjects, heroOf, openMenu, startTwoPlayerGame, test } from './game.js';
-import { enemyOf, walkTo } from './quest.js';
+import { enemyOf, onScreen, walkTo } from './quest.js';
 
 // Gives the page a controller that a test holds with holdPad(). It stands in for the
 // browser's, which Playwright cannot press.
@@ -56,8 +56,8 @@ test('a player aims with the right stick and strikes an enemy with the right tri
   // It comes to her. Each blow goes where the enemy is by then
   await expect.poll(async () => {
     const [hero, enemy] = [await heroOf(alice, 'Alice'), await enemyOf(alice, ENEMY)];
-    const angle = Math.atan2(enemy.y - hero.y, enemy.x - hero.x);
-    const axes = { 2: Math.cos(angle), 3: Math.sin(angle) };
+    const { x, y } = onScreen({ x: enemy.x - hero.x, y: enemy.y - hero.y });
+    const axes = { 2: x / Math.hypot(x, y), 3: y / Math.hypot(x, y) };
     await holdPad(alice, { axes, buttons: [RIGHT_TRIGGER] });
     await holdPad(alice, { axes });
     return (await enemyOf(bob, ENEMY)).h;

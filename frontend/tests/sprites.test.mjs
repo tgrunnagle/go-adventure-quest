@@ -2,15 +2,17 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { beforeEach, test } from 'node:test';
 
-import { BlockLayer, gridCells, tileCells } from '../public/BlockLayer.js';
+import { BlockLayer } from '../public/BlockLayer.js';
+import { project, unprojectAngle } from '../public/Camera.js';
 import { Constants } from '../public/Constants.js';
 import { GameStateManager } from '../public/GameStateManager.js';
 import { playerColor } from '../public/PlayerColor.js';
 import { DEFAULT_THEME, ROOM_THEMES } from '../public/RoomThemes.js';
-import { ART_SCALE, backdropSheet, FRAMES, SHEETS, sprites, TILES } from '../public/Sprites.js';
+import { ART_SCALE, backdropSheet, FRAMES, SHEETS, sprites, TILE_ROW_HEIGHT, TILE_SHEET_WIDTH } from '../public/Sprites.js';
+import { gridCells, Walls } from '../public/Walls.js';
 import { BlockGameObject } from '../public/game_objects/BlockGameObject.js';
 import { RENDERERS } from '../public/game_objects/registry.js';
-import { boltState, heroState } from './fake-browser.mjs';
+import { boltState, heroState, shownAt } from './fake-browser.mjs';
 
 // A 2D context that records each method call as [name, ...arguments], and each
 // compositing mode or opacity set as [property, value]. fillStyles has each fill
@@ -82,14 +84,13 @@ test('every frame fits its sheet', () => {
     });
 });
 
-test('every room theme has a backdrop the size of a room and a row of tiles', () => {
+test('every room theme has a backdrop of 20 by 20 cells and a row of tiles', () => {
     const sizes = sheetSizes();
     const themes = Object.keys(ROOM_THEMES);
     themes.forEach((theme) => {
-        assert.deepEqual(sizes[backdropSheet(theme)], { width: 400, height: 300 }, theme);
-        TILES.forEach(tile => assert.equal(FRAMES[theme + tile]?.sheet, 'tiles', theme + tile));
+        assert.deepEqual(sizes[backdropSheet(theme)], { width: 280, height: 140 }, theme);
     });
-    assert.deepEqual(sizes.tiles, { width: TILES.length * 10, height: themes.length * 10 });
+    assert.deepEqual(sizes.tiles, { width: TILE_SHEET_WIDTH, height: themes.length * TILE_ROW_HEIGHT });
 });
 
 // CI runs only this component's tests when only the client's themes change
@@ -127,33 +128,6 @@ const block = (column, row, width, height) => {
     });
 };
 
-test('fronts and shadows only where the ground below a block is free', () => {
-    // Four cells wide, with a narrower block under its middle two
-    const blocks = [block(2, 4, 4, 2), block(3, 6, 2, 1)];
-    const tiles = tileCells(blocks.flatMap(({ serverState }) => gridCells(serverState.pts)), 'vale');
-
-    const cellsOf = (pattern) => tiles.filter(({ frame }) => pattern.test(frame)).map(({ column, row }) => [column, row]);
-    assert.deepEqual(cellsOf(/^valeTop[01]$/), [[2, 5], [5, 5], [3, 6], [4, 6]]);
-    assert.deepEqual(cellsOf(/^valeHang$/), [[2, 6], [5, 6], [3, 7], [4, 7]]);
-    assert.equal(cellsOf(/^valeFill[012]$/).length, 6);
-});
-
-test('plants grow behind blocks, in free cells only, the same every time', () => {
-    // The edges of a room, and a pillar between them
-    const cells = [block(0, 29, 40, 1), block(0, 0, 40, 1), block(10, 1, 2, 28)].flatMap(({ serverState }) => gridCells(serverState.pts));
-    const tiles = tileCells(cells, 'vale');
-    const filled = new Set(cells.map(String));
-    const isFilled = (column, row) => filled.has(String([column, row]));
-
-    const plants = tiles.filter(({ frame }) => /Plant[01]$/.test(frame));
-    const shadows = tiles.filter(({ frame }) => /Hang$/.test(frame));
-    assert.ok(plants.length > 0 && shadows.length > 0);
-    plants.forEach(({ column, row }) => assert.ok(!isFilled(column, row) && isFilled(column, row + 1)));
-    shadows.forEach(({ column, row }) => assert.ok(!isFilled(column, row) && isFilled(column, row - 1)));
-    assert.equal(tiles.length, cells.length + plants.length + shadows.length);
-    assert.deepEqual(tileCells(cells, 'vale'), tiles);
-});
-
 test('the block layer redraws only when blocks change', () => {
     const layer = new BlockLayer();
     const redraw = t => {
@@ -172,19 +146,16 @@ test('the block layer redraws only when blocks change', () => {
     assert.equal(redraw({ blocks: [ground, ledge] }), true, 'a block added');
     assert.equal(redraw({ blocks: [ground] }), true, 'a block removed');
     assert.equal(redraw({ blocks: [ground], width: 1000 }), true, 'a new canvas size');
-    loadSheets('tiles');
-    assert.equal(redraw({ blocks: [ground], width: 1000 }), true, 'the tile sheet loaded');
-    assert.equal(redraw({ blocks: [ground], width: 1000 }), false);
     layer.setTheme('vale');
     assert.equal(redraw({ blocks: [ground], width: 1000 }), true, 'a new theme');
-    loadSheets('quest');
-    assert.equal(redraw({ blocks: [ground], width: 1000 }), false, 'a sheet that the layer does not draw loaded');
+    loadSheets('quest', 'tiles');
+    assert.equal(redraw({ blocks: [ground], width: 1000 }), false, 'sheets that the layer does not draw loaded');
     loadSheets(backdropSheet('vale'));
     assert.equal(redraw({ blocks: [ground], width: 1000 }), true, 'the backdrop loaded');
     assert.equal(canvases.length, 1);
 });
 
-test('a room is drawn with the backdrop and tiles of its theme', () => {
+test('the ground is drawn with the backdrop of its theme', () => {
     const themes = Object.keys(ROOM_THEMES);
     loadSheets('tiles', ...themes.map(backdropSheet));
     const draw = (name) => {
@@ -195,16 +166,15 @@ test('a room is drawn with the backdrop and tiles of its theme', () => {
         const { ctx } = canvases[0];
         return {
             fill: ctx.fillStyles[0],
-            backdrops: callsTo(ctx, 'drawImage').filter(([, image]) => image.sheet !== 'tiles'),
-            tiles: framesDrawn(ctx).filter(Boolean),
+            backdrops: callsTo(ctx, 'drawImage'),
         };
     };
 
     themes.forEach((theme) => {
-        const { fill, backdrops, tiles } = draw(theme);
+        const { fill, backdrops } = draw(theme);
         assert.equal(fill, ROOM_THEMES[theme].backdropColor);
-        assert.deepEqual(backdrops, [['drawImage', { sheet: backdropSheet(theme) }, 0, 0, 800, 600]]);
-        assert.ok(tiles.length >= 40 && tiles.every(frame => frame.startsWith(theme)), theme);
+        assert.equal(backdrops.length, 4);
+        assert.deepEqual(backdrops[0], ['drawImage', { sheet: backdropSheet(theme) }, -280, 0, 560, 280]);
     });
     // From a server with other themes, or with none
     ['volcano', 'toString', undefined].forEach((name) => {
@@ -215,14 +185,45 @@ test('a room is drawn with the backdrop and tiles of its theme', () => {
     assert.deepEqual(unknownYet.backdrops, [], 'no backdrop that the theme would replace a moment later');
 });
 
-test('a block on the grid has a flat fill until the tile sheet loads', () => {
-    new BlockLayer().render(recordingContext(), [block(1, 1, 2, 1)], 800, 600);
+test('a wall has a shadow on the ground, which reaches to the east of it', () => {
+    new BlockLayer().render(recordingContext(), [block(2, 3, 2, 1)], 800, 600);
     const { ctx } = canvases[0];
-    assert.equal(callsTo(ctx, 'fill').length, 1);
-    assert.equal(callsTo(ctx, 'drawImage').length, 0);
+    assert.equal(ctx.fillStyles.at(-1), Constants.WALL_SHADOW_COLOR);
+    const lastPath = ctx.calls.slice(ctx.calls.findLastIndex(([name]) => name === 'beginPath'));
+    assert.equal(lastPath.filter(([name]) => name === 'fill').length, 1, 'one fill, or the shadows would add up');
+    const corners = lastPath.filter(([name]) => ['moveTo', 'lineTo'].includes(name)).map(([, x, y]) => `${x},${y}`);
+    // The east side of the wall is at x = 80, from y = 60 to 80
+    for (const y of [60, 80]) for (const x of [80, 80 + Constants.WALL_SHADOW_PX]) {
+        const at = project({ x, y });
+        assert.ok(corners.includes(`${at.x},${at.y}`), `${x}, ${y}`);
+    }
 });
 
-test('an off-grid block falls back to a flat fill', () => {
+const EVERYTHING = { left: -1e4, top: -1e4, right: 1e4, bottom: 1e4 };
+const wallsDrawn = (...blocks) => {
+    const walls = new Walls();
+    walls.setBlocks(blocks);
+    const ctx = recordingContext();
+    walls.update(0, [], EVERYTHING).forEach(piece => piece.draw(ctx, 'vale'));
+    return ctx;
+};
+
+test('a wall has plain sides until the tile sheet loads, and then tiles in the same places', () => {
+    const wall = block(1, 1, 2, 1);
+    const plain = wallsDrawn(wall);
+    assert.equal(callsTo(plain, 'drawImage').length, 0);
+    // Two tops, two sides to the south and one to the east
+    assert.equal(callsTo(plain, 'fill').length, 5);
+    loadSheets('tiles');
+    const tiled = wallsDrawn(wall);
+    assert.equal(callsTo(tiled, 'fill').length, 0);
+    assert.deepEqual(framesDrawn(tiled).map(name => name.replace(/\d$/, '')), ['valeTop', 'valeLeft', 'valeTop', 'valeLeft', 'valeRight']);
+    // Without the clear pixel around it, the top of the first cell is 56 px over its diamond on the ground
+    const { x, y } = project({ x: 20, y: 20 });
+    assert.deepEqual(destinations(tiled)[0], [x - 14 - 1, y - 56 - 1, 30, 15]);
+});
+
+test('a block off the grid is a plain shape of the same height', () => {
     loadSheets('tiles');
     const offGrid = {
         'half a cell down': block(1, 1.5, 2, 1),
@@ -233,25 +234,26 @@ test('an off-grid block falls back to a flat fill', () => {
     };
     Object.entries(offGrid).forEach(([name, shape]) => {
         assert.equal(gridCells(shape.serverState.pts), null, name);
-
-        canvases = [];
-        new BlockLayer().render(recordingContext(), [shape, block(10, 10, 1, 1)], 800, 600);
-        const { ctx } = canvases[0];
-        assert.equal(callsTo(ctx, 'fill').length, 1, `${name} is filled`);
-        const [{ X, Y }] = shape.serverState.pts;
-        assert.deepEqual(callsTo(ctx, 'moveTo'), [['moveTo', X, Y]], name);
-        assert.match(framesDrawn(ctx).at(-1), /^valeTop/, 'the block on the grid is tiled');
+        const ctx = wallsDrawn(shape, block(10, 10, 1, 1));
+        assert.match(framesDrawn(ctx).join(), /valeTop/, 'the block on the grid is tiled');
+        // The top comes last, as high as that of the others
+        const lines = ctx.calls.filter(([called]) => ['beginPath', 'moveTo', 'lineTo'].includes(called));
+        const top = lines.slice(lines.findLastIndex(([called]) => called === 'beginPath') + 1).map(([, x, y]) => [x, y]);
+        assert.deepEqual(top, shape.serverState.pts.map(({ X, Y }) => project({ x: X, y: Y })).map(({ x, y }) => [x, y - 56]), name);
+        // With the sides that face the viewer: one along the diagonal of the triangle, or the two of the others
+        assert.equal(callsTo(ctx, 'fill').length, name === 'a triangle' ? 2 : 3, name);
     });
 });
 
-test('the game draws its blocks through the cached layer, behind the rest', () => {
+test('the game draws the ground from a picture, and then the walls and what flies over them', () => {
     loadSheets('tiles', 'quest');
     const manager = new GameStateManager();
     manager.setCanvasSize(800, 600);
     manager.setWorldSize(800, 600);
     const objectStates = {
         bolt: boltState('bolt'),
-        ground: { objectType: 'block', ...block(0, 29, 2, 1).serverState },
+        // In the view, which begins at the north corner of the world
+        ground: { objectType: 'block', ...block(6, 5, 2, 1).serverState },
     };
     const render = () => {
         const ctx = recordingContext();
@@ -260,9 +262,9 @@ test('the game draws its blocks through the cached layer, behind the rest', () =
     };
 
     manager.handleGameStateUpdate({ fullUpdate: true, objectStates });
-    assert.deepEqual(render(), [canvases[0], { sheet: 'quest' }]);
-    framesDrawn(canvases[0].ctx).slice(-2).forEach(frame => assert.match(frame, /^valeTop/));
-    assert.deepEqual(destinations(canvases[0].ctx).slice(-2), [[0, 580, 20, 20], [20, 580, 20, 20]]);
+    const images = render();
+    assert.equal(images[0], canvases[0]);
+    assert.deepEqual(images.slice(1), [...Array(5).fill({ sheet: 'tiles' }), { sheet: 'quest' }]);
 
     const drawn = canvases[0].ctx.calls.length;
     manager.handleGameStateUpdate({ fullUpdate: true, objectStates: structuredClone(objectStates) });
@@ -271,7 +273,7 @@ test('the game draws its blocks through the cached layer, behind the rest', () =
 });
 
 // Runs a list of {dx, dy} updates, stepMs apart, and returns the legs shown after each
-test('the reticle sprite is centred on the pointer', () => {
+test('the reticle sprite is centred on the mouse', () => {
     const manager = new GameStateManager();
     manager.setCurrentPlayerObjectId('player-1');
     manager.handleGameStateUpdate({ objectStates: { 'player-1': heroState('player-1') } });
@@ -287,7 +289,8 @@ test('the reticle sprite is centred on the pointer', () => {
     const ctx = recordingContext();
     manager.drawReticle(ctx);
     assert.deepEqual(framesDrawn(ctx), ['reticle']);
-    assert.deepEqual(destinations(ctx), [[185, 135, 30, 30]]);
+    const { x, y } = shownAt(manager, 200, 150, { inBody: true });
+    assert.deepEqual(destinations(ctx), [[x - 15, y - 15, 30, 30]]);
     assert.equal(callsTo(ctx, 'arc').length, 0);
 });
 
@@ -395,7 +398,7 @@ test('every sprite is used: each sheet holds frames or is a backdrop, and the cl
     for (const look of looks) for (const dir of [0, Math.PI / 2, -Math.PI / 2]) for (const sw of ['', 'windup', 'strike', 'recovery']) {
         for (const ms of [0, 100, 200, 2000]) for (const dx of [0, 100]) {
             const Renderer = RENDERERS.get(look.objectType);
-            draw(ctx => new Renderer(heroState('p', { ...look, dir, sw, dx })).render(ctx, clockMs + ms));
+            draw(ctx => new Renderer(heroState('p', { ...look, dir: unprojectAngle(dir), sw, dx })).render(ctx, clockMs + ms));
         }
     }
     for (const act of ['guard', 'stagger']) for (const ms of [0, 150]) {
@@ -410,7 +413,7 @@ test('every sprite is used: each sheet holds frames or is a backdrop, and the cl
         draw(ctx => roller.render(ctx, clockMs + ms));
     }
     // The rest of what lies on the ground, flies and burns
-    draw(ctx => new (RENDERERS.get('bolt'))(boltState('b')).render(ctx, clockMs));
+    draw(ctx => new (RENDERERS.get('bolt'))(boltState('b')).renderOver(ctx, clockMs));
     for (const kind of ['longsword', 'bow']) {
         draw(ctx => new (RENDERERS.get('item'))({ id: 'i', objectType: 'item', kind, x: 1, y: 1, own: '' }).render(ctx, clockMs));
     }
@@ -419,9 +422,9 @@ test('every sprite is used: each sheet holds frames or is a backdrop, and the cl
         draw(ctx => new (RENDERERS.get('checkpoint'))({ id: 'c', objectType: 'checkpoint', x: 1, y: 1, rad: 14 }).render(ctx, clockMs + ms, seenBy));
     }
     draw(ctx => sprites.draw(ctx, 'reticle', 0, 0));
-    const cells = Array.from({ length: 900 }, (_, i) => [i % 30, 2 * Math.floor(i / 30)]);
-    draw(ctx => tileCells([...cells, ...cells.map(([column, row]) => [column, row + 100]), ...cells.map(([column, row]) => [column, row + 101])], 'vale')
-        .forEach(({ frame }) => sprites.draw(ctx, frame, 0, 0)));
+    const rock = new Walls();
+    rock.setBlocks(Array.from({ length: 200 }, (_, i) => block(2 * (i % 20), 2 * Math.floor(i / 20), 1, 1)));
+    draw(ctx => rock.update(0, [], EVERYTHING).forEach(piece => piece.draw(ctx, 'vale')));
 
     assert.deepEqual(Object.keys(FRAMES).filter(name => !drawn.has(name)), []);
 });

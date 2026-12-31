@@ -32,7 +32,9 @@ const drawnMarks = (page) => page.evaluate(() => new Promise((resolve) => {
   requestAnimationFrame(() => {
     ctx.fillText = function (text, ...args) {
       const { e, f } = this.getTransform();
-      marks[text] = { x: e * worldSizeX / canvas.width, y: f * worldSizeY / canvas.height };
+      // The map is turned as the game is: the zone is a diamond, which touches all four edges
+      const [toEast, toSouth] = [e / canvas.width * (worldSizeX + worldSizeY) - worldSizeY, f / canvas.height * (worldSizeX + worldSizeY)];
+      marks[text] = { x: (toSouth + toEast) / 2, y: (toSouth - toEast) / 2 };
       CanvasRenderingContext2D.prototype.fillText.call(this, text, ...args);
     };
     requestAnimationFrame(() => {
@@ -49,7 +51,7 @@ const drawnOutline = (page) => page.evaluate(() => new Promise((resolve) => {
     const { zoneMapCanvas: canvas, canvas: game, gameStateManager: { worldSizeX: x, worldSizeY: y, gameObjects } } = window.gameInstance;
     const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
     const isWall = (atX, atY) => {
-      const [column, row] = [Math.floor(atX * canvas.width / x), Math.floor(atY * canvas.height / y)];
+      const [column, row] = [Math.floor((atX - atY + y) / (x + y) * canvas.width), Math.floor((atX + atY) / (x + y) * canvas.height)];
       return data[(row * canvas.width + column) * 4 + 3] > 180;
     };
     const boxes = Object.values(gameObjects).filter(({ isBlock }) => isBlock).map(({ serverState: { pts } }) => {
@@ -66,7 +68,8 @@ const drawnOutline = (page) => page.evaluate(() => new Promise((resolve) => {
     const [shown, room] = [canvas.getBoundingClientRect(), game.getBoundingClientRect()];
     resolve({
       zone: { x, y },
-      hasProportions: Math.abs(shown.width / shown.height - x / y) < 0.01,
+      // Twice as wide as high, as the ground of the game looks
+      hasProportions: Math.abs(shown.width / shown.height - 2) < 0.02,
       isOverGame: shown.left >= room.left && shown.right <= room.right && shown.top >= room.top && shown.bottom <= room.bottom,
       // The page knows the walls of the whole zone, which has some along each edge and many within
       isWhole: boxes.length > 20 && Math.min(...boxes.map(([left]) => left)) === 0 && Math.min(...boxes.map(([, top]) => top)) === 0

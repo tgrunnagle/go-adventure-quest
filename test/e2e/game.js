@@ -165,12 +165,13 @@ const CAMP_EAST_X = 330;
 export async function expectPlayerMoves(page, name, watcher = page, distance = 40) {
   await expect.poll(() => heroOf(watcher, name)).toBeDefined();
   const { x: startX } = await heroOf(watcher, name);
-  const [key, direction] = startX + 2 * distance < CAMP_EAST_X ? ['d', 1] : ['a', -1];
+  // Two keys lead along an axis of the map (see KEYS_TO in quest.js)
+  const [keys, direction] = startX + 2 * distance < CAMP_EAST_X ? ['sd', 1] : ['wa', -1];
 
-  await page.keyboard.down(key);
+  for (const key of keys) await page.keyboard.down(key);
   await expect.poll(async () => ((await heroOf(watcher, name)).x - startX) * direction, { intervals: [30] })
     .toBeGreaterThan(distance);
-  await page.keyboard.up(key);
+  for (const key of keys) await page.keyboard.up(key);
 }
 
 // The state key of the hero of the player in page gets a value when it does act, such as a key press, seen in
@@ -216,8 +217,8 @@ export const removeButton = (page, name) => page.getByRole('button', { name: `Re
 // The names the "Bots" section lists
 export const listedBots = (page) => botsSection(page).getByRole('listitem').locator('strong');
 
-export async function expectListed(page, names, options) {
-  await expect(listedBots(page)).toHaveText(names, options);
+export async function expectListed(page, names) {
+  await expect(listedBots(page)).toHaveText(names);
 }
 
 export { expect };

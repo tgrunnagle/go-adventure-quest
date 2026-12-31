@@ -7,7 +7,7 @@ export function isReducedMotion() {
 }
 
 // An AnimationsManager animation of square particles thrown from (x, y) in all
-// directions, which then fall
+// directions, which then fall. (x, y) is on the screen (see project())
 export function createBurstAnimation(x, y, color) {
     const startMs = performance.now();
     const size = Constants.KILL_PARTICLE_SIZE_PX;

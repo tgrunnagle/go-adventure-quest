@@ -54,7 +54,7 @@ with a bow after 9. A skeleton takes 6 blows of a sword. A hero without stamina 
 That is 108 px. Walking takes a hero 110 px in the same 650 ms, so rolling is no faster way to travel.
 
 - **Direction.** The one of the action, in radians, from when it was pressed. The client works it out
-  ([Game engine](../frontend/engine.md)): that of the held keys, or without any backwards, away from
+  ([Input of the client](../frontend/input.md)): that of the held keys, or without any backwards, away from
   the aim. The rules do not look at the held keys.
 - **Way.** The roll slides along walls and goes through everybody, as walking does (`roll()`).
 - **Death** ends it, and nothing of it is left when the hero comes back.
