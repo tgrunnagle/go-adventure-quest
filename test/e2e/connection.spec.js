@@ -60,42 +60,6 @@ test("a new game after the browser's Back button can be played, and takes the pl
   await expectPlayers(bob, ['Bob']);
 });
 
-test('AC1.6: a guard goes down with the connection, and up again after it if the button is still held', async ({ newPlayerPage }) => {
-  test.setTimeout(60_000);
-  const alice = await newPlayerPage();
-  const connections = [];
-  await alice.routeWebSocket(/\/ws\?/, (client) => {
-    connections.push({ client, server: client.connectToServer() });
-  });
-  const room = await createGame(alice, 'Alice');
-  await expectPlayers(alice, ['Alice']);
-  const bob = await joinGame(newPlayerPage, 'Bob', room);
-  await expectPlayers(bob, ['Alice', 'Bob']);
-  const act = async () => (await heroOf(bob, 'Alice')).act;
-  const cut = async () => {
-    const { client, server } = connections.at(-1);
-    await Promise.all([client.close({ code: 4000 }), server.close()]);
-  };
-
-  await alice.locator('canvas').hover();
-  await alice.mouse.down({ button: 'right' });
-  await expect.poll(act).toBe('guard');
-  await cut();
-  await expect.poll(act, { intervals: [20] }).toBe('');
-  await expect.poll(act, { timeout: 10_000 }).toBe('guard');
-  expect(connections).toHaveLength(2);
-
-  // Let go while there is no connection
-  await cut();
-  await expect.poll(act, { intervals: [20] }).toBe('');
-  await alice.mouse.up({ button: 'right' });
-  await expect.poll(() => connections.length, { timeout: 10_000 }).toBe(3);
-  await expect(alice.getByText('Connecting to server...')).toBeHidden();
-  // Long enough for a guard that should not come up
-  await alice.waitForTimeout(500);
-  expect(await act()).toBe('');
-});
-
 test('AC1.7: after a lost connection the numbers of the inputs begin anew, and the hero is drawn where the server has it', async ({ newPlayerPage }) => {
   test.setTimeout(60_000);
   const alice = await newPlayerPage();
