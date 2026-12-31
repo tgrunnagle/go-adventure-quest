@@ -1,4 +1,6 @@
-import { expect, expectInGame, expectPlayerMoves, expectPlayers, joinGame, MAP_TYPE, test } from './game.js';
+import {
+  closeRoomSettings, expect, expectInGame, expectPlayerMoves, expectPlayers, joinGame, MAP_TYPE, openRoomSettings, roomSettings, test,
+} from './game.js';
 
 // Asks the server for something, as somebody without a page does
 async function post(page, path, data) {
@@ -42,6 +44,19 @@ test('AC3.1 of #68: who joins a training room by a request watches it at the add
   for (const role of ['Spectate', 'Play']) {
     await expect(carol.getByRole('button', { name: role, exact: true })).toHaveCount(0);
   }
+
+  // AC2.2 of #65: the settings are the switch of the sound alone. And there is no map
+  await openRoomSettings(carol);
+  const sound = roomSettings(carol).getByRole('switch', { name: 'Sound' });
+  await expect(roomSettings(carol).locator('input')).toHaveCount(1);
+  await expect(roomSettings(carol).getByText(/name/i)).toHaveCount(0);
+  await sound.click();
+  await expect(sound).not.toBeChecked();
+  expect(await carol.evaluate(() => window.gameInstance.isMuted())).toBe(true);
+  await closeRoomSettings(carol, 'Close');
+  await carol.keyboard.press('m');
+  await expect(carol.getByRole('dialog')).toHaveCount(0);
+  await expect(carol.getByRole('button', { name: 'Map (M)' })).toHaveCount(0);
 
   await carol.getByRole('button', { name: 'Exit Game' }).click();
   await expect(carol.getByRole('button', { name: 'Join Existing World' })).toBeVisible();

@@ -41,6 +41,8 @@ starts loading the sprite sheets (`sprites.load()`).
 - `settings` - The room's settings from the newest full update, null without any (a training room)
 - `inventory`, `inventoryOpen` - What the player's hero has to fight with, and whether its
   [window](react-app.md#inventory-window) is open
+- `party`, `unmarked`, `zoneMapOpen`, `zoneMapCanvas` - The newest `Party` message (null in a training room), who of it has no
+  mark on the [zone map](react-app.md#zone-map), whether its window is open, and its canvas while the page shows it
 
 **Key methods:**
 
@@ -61,9 +63,8 @@ starts loading the sprite sheets (`sprites.load()`).
   auto-repeat. Space -> one roll per press (see Roll below). Space neither scrolls the page nor presses a focused
   button. These presses are ignored once the canvas has left the page, and when they go to a text
   field of the page, such as the room's name in the window of settings, where they are typed (a
-  space too) and not sent. Before that, M mutes or unmutes (see
-  [Sounds](effects.md#sounds-soundsjs)), without a modifier or a repeat and unless it goes to a
-  field. The same holds for the keys of items (see Items below)
+  space too) and not sent. The keys of items (see Items below) act without a modifier or a repeat, and unless they go to a
+  field
 - `pressKey/releaseKey` - Press or release a key for one device. The server holds one state per key,
   so a key is sent as pressed by the first device that holds it, and as released once none does
 - `handleBlur` - When the window loses focus, releases every key of the keyboard and the guard of the mouse, and loses the pad
@@ -107,6 +108,9 @@ from the newest aim. The server rolls in the direction from the press, also if t
 
 **Without stamina.** After each press of an attack, a roll or the guard, `warnWithoutStamina()` lets the
 [stamina bar](objects.md#individual-game-objects) flash if the living hero has none.
+
+**Zone map.** `toggleZoneMap()`, on M under the same conditions as the keys of items, opens and closes the
+[zone map](react-app.md#zone-map), also for a spectator and a dead hero. `animate()` draws it with `drawZoneMap()`.
 
 **Items.** A living hero acts with its items through these, which send the message [`Action`](../backend/items.md#actions):
 

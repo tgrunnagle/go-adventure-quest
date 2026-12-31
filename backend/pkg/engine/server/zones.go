@@ -138,6 +138,7 @@ func (s *Server) followPlayer(conn *Connection, w *world) {
 	}
 	// Without the WriteMutex, as whoever takes this from the queue waits for it
 	s.queueFullUpdate(zone.ID)
+	s.sendParty(zone, conn)
 }
 
 // tellMove is the part of followPlayer that nothing else may be written in between. It returns the room that the
@@ -187,9 +188,9 @@ func (w *world) zoneByID(roomID string) *GameRoom {
 	return nil
 }
 
-// addConnectionLocked makes a connection one of a room. The caller must hold serverLock.
+// addConnectionLocked makes a connection one of a room, whose party it does not know yet. The caller must hold serverLock.
 func (s *Server) addConnectionLocked(conn *Connection, roomID string) {
-	conn.RoomID = roomID
+	conn.RoomID, conn.party = roomID, partyState{}
 	if s.connectionsByRoom[roomID] == nil {
 		s.connectionsByRoom[roomID] = make(map[string]*Connection)
 	}

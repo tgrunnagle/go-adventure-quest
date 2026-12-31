@@ -92,6 +92,7 @@ came (`simTime`). After each rejoin they have none until the first update has co
 |------|---------|
 | `RejoinGameResponse` | Auth confirmation, or that the hero is in [another zone](#into-another-zone). Room and player info, the game, the zone, the size of the map, `moves` for the [prediction](prediction.md#the-numbers), and the theme (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)); payload in [WebSocket protocol](../backend/websocket.md#websocket-protocol) |
 | `GameState` | Object states + events + training info, numbered by `seq` (see [Order of updates](#order-of-updates)). A full update also carries `mapTheme` (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)). Also carries `simTimeMs`, from which the client works out the `seenMs` of its inputs |
+| `Party` | Who is in the world, and where the heroes of the zone are, for the [zone map](react-app.md#zone-map): `{seq, players: [{name, zone, isSpectator, id, x, y, dead}]}`, where the last four are left out for who is in another zone or spectates (see [Order of Party messages](#order-of-party-messages)). None in a training room |
 | `ExitGameResponse` | Exit confirmation, after which the name or, with login, the account can join again |
 | `ErrorMessage` | `{message}`, such as "Room not found", which the page shows through `onError` until a successful rejoin clears it (`handleErrorMessage()`; see [WebSocket protocol](../backend/websocket.md#websocket-protocol)) |
 
@@ -123,6 +124,12 @@ read the states. `GameStateManager` never goes back to an older state:
 
 `objectSeqs` holds the `seq` of the newest message about an object only until a newer full update
 covers it, so it does not grow.
+
+### Order of Party messages
+
+`Party` has a `seq` of its own, which goes on from zone to zone. `handleParty()` drops a message with a lower one than the
+newest, also after the hero has gone into another zone. Until the first `Party` of a new zone has come, the page has that of the
+zone before, so only a hero whose `zone` is the page's own has a mark on the map.
 
 ### Session State via URL
 

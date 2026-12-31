@@ -107,7 +107,7 @@
 }
 
 .game-wrapper {
-  position: relative; /* for the window of the inventory */
+  position: relative; /* for the windows of the map and the inventory */
   width: 100%;
 }
 
@@ -133,13 +133,13 @@
   margin-top: 0.9rem;
 }
 
-.mute-button,
+.map-button,
 .inventory-button {
   border-image-source: url('./assets/button-stone.png');
   color: #17132a;
 }
 
-.mute-button:active,
+.map-button:active,
 .inventory-button:active {
   border-image-source: url('./assets/button-stone-pressed.png');
 }

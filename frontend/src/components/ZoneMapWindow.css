@@ -1,0 +1,49 @@
+/* Over the middle of the room, which shows through. The window of the inventory comes later in the page and so
+   lies over it */
+.zone-map-window {
+  position: absolute;
+  inset: 0.5rem auto auto 50%;
+  transform: translateX(-50%);
+  z-index: 1;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0;
+  padding: 0.25rem;
+  border: 2px solid #120f20;
+  background: rgba(18, 15, 32, 0.35);
+  color: var(--parchment);
+  text-align: center;
+  text-shadow: 1px 1px 0 #120f20;
+}
+
+.zone-map-window canvas {
+  display: block;
+  margin: 0 auto 0.25rem;
+}
+
+/* As wide as the map, whatever is in it */
+.zone-map-window ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 1rem;
+  width: 0;
+  min-width: 100%;
+  margin: 0 0 0.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.zone-map-window li {
+  overflow-wrap: anywhere;
+}
+
+.zone-map-window strong {
+  color: var(--gold);
+}
+
+.zone-map-window .btn {
+  padding: 0.1rem 0.6rem;
+  font-size: 1.1rem;
+}

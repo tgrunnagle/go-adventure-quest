@@ -77,7 +77,7 @@ test('Cancel sends nothing, and OK sends one change that the other player sees, 
 
   await openRoomSettings(bob);
   // The window sits in the room's info, whose shadow for the wall would smear its text
-  await expect(roomSettings(bob).getByText('Only the game master can change the settings')).toHaveCSS('text-shadow', 'none');
+  await expect(roomSettings(bob).getByText('Only the game master can change the name')).toHaveCSS('text-shadow', 'none');
   await expect(roomSettings(bob).getByLabel('World Name')).toHaveValue('Dusk wars');
   await expect(roomSettings(bob).getByLabel('World Name')).toBeDisabled();
   await expect(roomSettings(bob).getByRole('button')).toHaveText(['Close']);

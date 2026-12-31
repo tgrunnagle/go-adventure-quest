@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useState } from 'react';
 import InventoryWindow from './InventoryWindow';
+import ZoneMapWindow from './ZoneMapWindow';
 import { canSignIn, INSECURE_TEXT, signIn, useLogin } from '../login';
 
 const GameWrapper = ({
@@ -34,11 +35,15 @@ const GameWrapper = ({
   }, [onGone]);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState(null);
-  const [muted, setMuted] = useState(() => Boolean(window.gameInstance?.isMuted()));
 
   // What the player's hero has, or null without one (see GameModule.js)
   const [inventory, setInventory] = useState(null);
   const [inventoryOpen, setInventoryOpen] = useState(false);
+
+  // Who has no mark on the zone map, or null in a room without one (see GameModule.js)
+  const [unmarked, setUnmarked] = useState(null);
+  const [zoneMapOpen, setZoneMapOpen] = useState(false);
+  const [zoneName, setZoneName] = useState(null);
 
   // Initialize the game
   useEffect(() => {
@@ -70,6 +75,7 @@ const GameWrapper = ({
           setRoomCode && setRoomCode(info.roomCode);
           setRoomPassword && setRoomPassword(info.roomPassword);
           setPlayerName && setPlayerName(info.playerName);
+          setZoneName(info.zoneName);
           setZone && setZone({ playerId: info.playerId, roomId: info.roomId, name: info.zoneName });
         },
         onGameMasterChange: (gameMaster) => {
@@ -83,9 +89,8 @@ const GameWrapper = ({
         },
         onInventoryChange: setInventory,
         onInventoryOpenChange: setInventoryOpen,
-        onMutedChange: (isMuted) => {
-          setMuted(isMuted);
-        },
+        onUnmarkedChange: setUnmarked,
+        onZoneMapOpenChange: setZoneMapOpen,
         onError: (errorMessage) => {
           setError(errorMessage);
         },
@@ -112,7 +117,6 @@ const GameWrapper = ({
     setGameMaster,
     setIsSpectator,
     setSettings,
-    setMuted,
     setError,
     onLoginEnded
   ]);
@@ -139,6 +143,10 @@ const GameWrapper = ({
   const handleToggleInventory = (event) => {
     event.currentTarget.blur();
     window.gameInstance?.toggleInventory();
+  };
+  const handleToggleZoneMap = (event) => {
+    event.currentTarget.blur();
+    window.gameInstance?.toggleZoneMap();
   };
 
   const { reason } = useLogin();
@@ -178,6 +186,14 @@ const GameWrapper = ({
         style={{ '--canvas-aspect': canvasSizeX / canvasSizeY }}
       />
 
+      {unmarked && zoneMapOpen && (
+        <ZoneMapWindow
+          zoneName={zoneName}
+          unmarked={unmarked}
+          onClose={() => window.gameInstance?.toggleZoneMap()}
+        />
+      )}
+
       {inventory && inventoryOpen && (
         <InventoryWindow
           inventory={inventory}
@@ -188,9 +204,11 @@ const GameWrapper = ({
       )}
 
       <div className="game-controls">
-        <button onClick={() => window.gameInstance?.toggleMuted()} className="mute-button">
-          {muted ? 'Unmute (M)' : 'Mute (M)'}
-        </button>
+        {unmarked && (
+          <button onClick={handleToggleZoneMap} className="map-button">
+            Map (M)
+          </button>
+        )}
         {inventory && (
           <button onClick={handleToggleInventory} className="inventory-button">
             Inventory (I)
