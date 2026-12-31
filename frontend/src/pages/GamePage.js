@@ -206,6 +206,7 @@ const GamePage = () => {
         {isSpectator && (
           <div className="spectator-instructions">
             <p>You are spectating</p>
+            {!queryTrainingMode && <p>Press <strong>M</strong> to open or close the map of the zone</p>}
             {queryTrainingMode && (
               <div className="training-mode-info">
                 <p><strong>Training Mode</strong> - {queryTickMultiplier}x Speed</p>

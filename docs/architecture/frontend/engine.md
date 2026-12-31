@@ -41,6 +41,8 @@ starts loading the sprite sheets (`sprites.load()`).
 - `settings` - The room's settings from the newest full update, null without any (a training room)
 - `inventory`, `inventoryOpen` - What the player's hero has to fight with, and whether its
   [window](react-app.md#inventory-window) is open
+- `party`, `unmarked`, `zoneMapOpen`, `zoneMapCanvas` - The newest `Party` message (null in a training room), who of it has no
+  mark on the [zone map](react-app.md#zone-map), whether its window is open, and its canvas while the page shows it
 
 **Key methods:**
 
@@ -106,6 +108,9 @@ from the newest aim. The server rolls in the direction from the press, also if t
 
 **Without stamina.** After each press of an attack, a roll or the guard, `warnWithoutStamina()` lets the
 [stamina bar](objects.md#individual-game-objects) flash if the living hero has none.
+
+**Zone map.** `toggleZoneMap()`, on M under the same conditions as the keys of items, opens and closes the
+[zone map](react-app.md#zone-map), also for a spectator and a dead hero. `animate()` draws it with `drawZoneMap()`.
 
 **Items.** A living hero acts with its items through these, which send the message [`Action`](../backend/items.md#actions):
 

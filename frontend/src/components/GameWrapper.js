@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useState } from 'react';
 import InventoryWindow from './InventoryWindow';
+import ZoneMapWindow from './ZoneMapWindow';
 import { canSignIn, INSECURE_TEXT, signIn, useLogin } from '../login';
 
 const GameWrapper = ({
@@ -39,6 +40,11 @@ const GameWrapper = ({
   const [inventory, setInventory] = useState(null);
   const [inventoryOpen, setInventoryOpen] = useState(false);
 
+  // Who has no mark on the zone map, or null in a room without one (see GameModule.js)
+  const [unmarked, setUnmarked] = useState(null);
+  const [zoneMapOpen, setZoneMapOpen] = useState(false);
+  const [zoneName, setZoneName] = useState(null);
+
   // Initialize the game
   useEffect(() => {
     if (!canvasRef.current) return;
@@ -69,6 +75,7 @@ const GameWrapper = ({
           setRoomCode && setRoomCode(info.roomCode);
           setRoomPassword && setRoomPassword(info.roomPassword);
           setPlayerName && setPlayerName(info.playerName);
+          setZoneName(info.zoneName);
           setZone && setZone({ playerId: info.playerId, roomId: info.roomId, name: info.zoneName });
         },
         onGameMasterChange: (gameMaster) => {
@@ -82,6 +89,8 @@ const GameWrapper = ({
         },
         onInventoryChange: setInventory,
         onInventoryOpenChange: setInventoryOpen,
+        onUnmarkedChange: setUnmarked,
+        onZoneMapOpenChange: setZoneMapOpen,
         onError: (errorMessage) => {
           setError(errorMessage);
         },
@@ -135,6 +144,10 @@ const GameWrapper = ({
     event.currentTarget.blur();
     window.gameInstance?.toggleInventory();
   };
+  const handleToggleZoneMap = (event) => {
+    event.currentTarget.blur();
+    window.gameInstance?.toggleZoneMap();
+  };
 
   const { reason } = useLogin();
   // Why a click on "Sign in" did nothing, or could not. The text of the way back may be the reason already
@@ -173,6 +186,14 @@ const GameWrapper = ({
         style={{ '--canvas-aspect': canvasSizeX / canvasSizeY }}
       />
 
+      {unmarked && zoneMapOpen && (
+        <ZoneMapWindow
+          zoneName={zoneName}
+          unmarked={unmarked}
+          onClose={() => window.gameInstance?.toggleZoneMap()}
+        />
+      )}
+
       {inventory && inventoryOpen && (
         <InventoryWindow
           inventory={inventory}
@@ -183,6 +204,11 @@ const GameWrapper = ({
       )}
 
       <div className="game-controls">
+        {unmarked && (
+          <button onClick={handleToggleZoneMap} className="map-button">
+            Map (M)
+          </button>
+        )}
         {inventory && (
           <button onClick={handleToggleInventory} className="inventory-button">
             Inventory (I)

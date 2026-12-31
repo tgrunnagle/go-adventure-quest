@@ -1,6 +1,6 @@
 # React application
 
-> **Covers**: Routing, the landing page, the game page, the bots panel, the game wrapper, the inventory window, the
+> **Covers**: Routing, the landing page, the game page, the bots panel, the game wrapper, the inventory window, the zone map, the
 > list of worlds and the way back into a world.
 >
 > **Code**: [`frontend/src/`](../../../frontend/src/),
@@ -102,7 +102,7 @@ training room from `onSpectatorChange`, and from the URL until the first full up
 Below the game a player sees how to connect an Xbox controller, since the browser reports none
 before a button on it is pressed, and the controls of all devices
 ([components/GameControls.js](../../../frontend/src/components/GameControls.js)) in a `<details>` that starts
-collapsed. A spectator sees neither, but "You are spectating", and
+collapsed. A spectator sees neither, but "You are spectating", in a world a line about the key of the [zone map](#zone-map), and
 "Training Mode - Nx Speed", "Max Duration" and "Max Kills" from the training URL parameters.
 
 ### BotsPanel ([components/BotsPanel.js](../../../frontend/src/components/BotsPanel.js))
@@ -144,7 +144,7 @@ Bridge between React and game engine.
 setPlayerName, setRoomName, setRoomCode, setRoomPassword, setGameMaster, setIsSpectator,
 setSettings, setZone, onGone, onLoginEnded, wayBack, onExitGame
 
-**Buttons** below the canvas: "Inventory (I)" for a hero, and Exit Game.
+**Buttons** below the canvas: "Map (M)" in a world, "Inventory (I)" for a hero, and Exit Game.
 
 **Initialization** (the `useEffect` that calls `initGame()`):
 - Creates canvas ref
@@ -165,6 +165,9 @@ setSettings, setZone, onGone, onLoginEnded, wayBack, onExitGame
 - `onInventoryChange` - Sets the weapons of the player's hero, or null for a spectator,
   once for each change
 - `onInventoryOpenChange` - Shows and hides the inventory window
+- `onUnmarkedChange` - Sets who is listed below the [zone map](#zone-map), or null in a room without one, once for each
+  change
+- `onZoneMapOpenChange` - Shows and hides the zone map
 - `onError` - Sets the error the page shows, such as a refused rejoin, the server's `ErrorMessage`
   ("Room not found") or "Connection error". Each successful rejoin clears it with null
 - `onGone` - Passes the server's reason on once it does not know the room or the player any more, which starts
@@ -241,3 +244,20 @@ dead.
 It is a `<dialog>` that is open but not modal, so the player walks and fights on beside it. A click in it is
 no attack (see `handleCanvasMouseDown()` in [GameModule](engine.md#gamemodule-gamemodulejs)). A clicked
 button gives up the focus, or Space would press it again. The window closes when the page has no hero any more.
+
+### Zone map
+
+[ZoneMapWindow](../../../frontend/src/components/ZoneMapWindow.js), which `GameWrapper` shows over the middle of the
+game while the player has it open: with M, the "Map (M)" button or its own **Close**. It shows the outline of the whole
+zone and where its players are, and stays open when the hero goes into another zone. There is none in a training room,
+which gets no [`Party`](protocol.md#order-of-party-messages), so the button is not there and M does nothing.
+
+Like the inventory it is a `<dialog>` that is not modal: the player walks and fights on, a click in it is no attack, and a
+clicked button gives up the focus. The game shows through it. The inventory lies over it when both are open.
+
+- **On the map** ([ZoneMap.js](../../../frontend/public/ZoneMap.js), drawn by `GameModule` in every frame): the walls,
+  a circle in the [colour](../../../frontend/public/PlayerColor.js) of each other player in the zone with its name, and a
+  yellow diamond with "You" for the own hero. A dead one is dimmed. The own hero is where the page has it, without waiting
+  for a `Party`. Enemies, items, bolts, fires and passages are not on it.
+- **Below it**: the players in other zones and the spectators, by name and zone.
+- **Size**: the whole zone with its proportions in at most `ZONE_MAP_PART` (75 %) of the width and the height of the game's canvas.

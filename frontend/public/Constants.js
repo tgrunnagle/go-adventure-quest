@@ -131,6 +131,18 @@ export class Constants {
     // that the server says. Longer than any attack, roll or stagger of a hero, for whose end the server waits
     static WEAPON_WANTED_MS = 1000;
 
+    // The zone map (see ZoneMap.js), in pixels of the page. The game shows through its colours
+    static ZONE_MAP_PART = 0.75; // of the width and the height of the game's canvas, at most
+    static ZONE_MAP_GROUND_COLOR = 'rgba(18, 15, 32, 0.5)';
+    static ZONE_MAP_WALL_COLOR = 'rgba(200, 190, 215, 0.75)';
+    static ZONE_MAP_MARK_RADIUS_PX = 5;
+    static ZONE_MAP_OWN_COLOR = '#ffd23e';
+    static ZONE_MAP_OUTLINE_COLOR = '#120f20';
+    static ZONE_MAP_OUTLINE_PX = 1.5; // around a mark and a name
+    static ZONE_MAP_DEAD_ALPHA = 0.4;
+    static ZONE_MAP_FONT = '18px VT323, Arial';
+    static ZONE_MAP_NAME_OFFSET_PX = 16; // from the place to the middle of the name
+
     // Plain reticle, drawn until its sprite is loaded
     static RETICLE_RADIUS_PX = 9;
     static RETICLE_TICK_PX = 4; // how far each tick reaches in and out of the ring

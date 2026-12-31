@@ -36,7 +36,8 @@ frontend/
 │   ├── KillEffects.js              # A kill's particles, shake and hit-pause, reduced motion
 │   ├── KillFeed.js                 # Who killed whom, at the top right
 │   ├── PlayerColor.js              # The colour of a player, from its ID
-│   ├── PlayerName.js               # Cuts a name for the kill feed
+│   ├── PlayerName.js               # Cuts a name for the kill feed and the zone map
+│   ├── ZoneMap.js                  # Draws the zone map: walls, players and their names
 │   ├── Sounds.js                   # Sounds made with the Web Audio API, mute
 │   ├── Constants.js                # Game timing/rendering constants
 │   ├── Prediction.js               # Shows the own hero's moves before the server answers
@@ -81,6 +82,8 @@ frontend/
 │   │   ├── RoomSettingsDialog.css
 │   │   ├── InventoryWindow.js      # The window with the weapons of the player's hero
 │   │   ├── InventoryWindow.css
+│   │   ├── ZoneMapWindow.js        # The window with the map of the zone
+│   │   ├── ZoneMapWindow.css
 │   │   └── GameWrapper.js          # Canvas element + game engine bridge
 │   └── pages/
 │       ├── LandingPage.js          # Create/join game lobby
@@ -104,7 +107,8 @@ frontend/
 │   ├── kill-feed.test.mjs
 │   ├── quest.test.mjs
 │   ├── sounds.test.mjs
-│   └── sprites.test.mjs
+│   ├── sprites.test.mjs
+│   └── zone-map.test.mjs
 │
 ├── scripts/
 │   ├── generate-config.js          # .env -> public/config.js generator

@@ -129,6 +129,7 @@ module's `initGame()`.
 | Change how the Bot Service controls enemies in live games | [backend/enemy-control.md](backend/enemy-control.md), [bot/enemy-service.md](bot/enemy-service.md) | `backend/pkg/engine/server/enemy_control.go`, `bot2/src/bot/service/enemy_controller.py` |
 | Change which model plays a kind of enemy in live games | [bot/enemy-service.md](bot/enemy-service.md) | `bot2/src/bot/service/enemy_assignment.py` |
 | Change the weapons of heroes, or what they do with items | [backend/items.md](backend/items.md), [frontend/react-app.md](frontend/react-app.md#inventory-window) | `backend/pkg/quest/items.json`, `weapons.go`, `item.go`, and its copy `bot2/src/bot/game/quest/items.json`; `frontend/public/Weapons.js` |
+| Change the zone map | [frontend/react-app.md](frontend/react-app.md#zone-map) | `frontend/public/ZoneMap.js`, `backend/pkg/engine/server/party.go` |
 | Change blocks | [backend/blocks.md](backend/blocks.md) | `backend/pkg/engine/game_objects/block_game_object.go` |
 | Add or change a map, or a passage between two | [backend/maps.md](backend/maps.md) | `backend/pkg/quest/maps/`, `backend/pkg/engine/game_maps/`, `bot2/src/bot/models/scenarios.py` |
 | Change locking or multi-pod routing | [backend/concurrency.md](backend/concurrency.md) | `backend/pkg/engine/server/server.go`, `peers.go`, `room_directory.go` |
@@ -167,6 +168,8 @@ Each term links to the section that defines it.
   and the password opens it again ([worlds](backend/worlds.md)).
 - **Zone**: one map of a world, with a room of its own while the world is awake ([zones and
   passages](backend/zones.md)).
+- **Zone map**: the window that shows the outline of the zone and where its players are
+  ([zone map](frontend/react-app.md#zone-map)). It is not a map, which is a level.
 - **Passage**: a place of a map that leads to a passage of another zone ([passages](backend/zones.md#passages)).
 - **Awake** and **asleep**: a world is awake while it has rooms, and otherwise asleep, only in the database
   ([worlds](backend/worlds.md)).

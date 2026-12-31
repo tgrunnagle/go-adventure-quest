@@ -10,6 +10,7 @@ const GameControls = () => (
     <p>Raise your guard just before a blow lands to parry it, which costs nothing and leaves your attacker open</p>
     <p>Strikes, rolls and blocked blows cost stamina, the yellow bar. It comes back when you pause and your guard is down</p>
     <p><strong>E</strong> to pick up a weapon, <strong>Q</strong> for your next weapon, <strong>I</strong> to open or close your inventory, where you can also drop one</p>
+    <p><strong>M</strong> to open or close the map of the zone, which shows where the other players are</p>
     <p>Touch a fire to come back there after you die</p>
     <p>With an Xbox controller:</p>
     <p><strong>Left stick</strong> or <strong>D-pad</strong> to walk</p>
