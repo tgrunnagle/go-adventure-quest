@@ -34,12 +34,12 @@ starts loading the sprite sheets (`sprites.load()`).
   open
 - `playerInfo`, `roomInfo` - Player and room of the open game, with the credentials for `RejoinGame`
 - `awaitsNewZone` - Whether the hero has gone into another zone whose first full update has not come yet. Until then the page
-  keeps the settings, the inventory and the attributes of the zone before, so its windows stay open
+  keeps the settings, the inventory, the attributes and the skills of the zone before, so its windows stay open
 - `gameMaster` - The room's game master as `{id, name, isYou}`, or null
 - `isSpectator` - Whether this person watches a training room: the newest full update holds no player of its own.
   Null before the first one
 - `settings` - The room's settings from the newest full update, null without any (a training room)
-- `inventory`, `heroSheet` - What the player's hero has to fight with, and its level and attributes, null without a hero
+- `inventory`, `heroSheet` - What the player's hero has to fight with, and its level, attributes and skills, null without a hero
 - `openWindow` - The window that is open over the game: `menu` ([menu](react-app.md#overlay-and-menu)), `inventory`
   ([inventory window](react-app.md#inventory-window)), `hero` ([hero window](react-app.md#hero-window)) or null, so one at most. `setOpenWindow()` tells React of a change
 - `party`, `unmarked`, `zoneMapOpen`, `zoneMapCanvas` - The newest `Party` message (null in a training room), who of it has no
@@ -131,10 +131,10 @@ items by their weapon and their ID, and after the last one the sword again. The 
 attack, a roll or a stagger, so `nextWeapon()` goes on from the weapon asked for last (`wantedWeapon`) for `WEAPON_WANTED_MS`
 (1 s) after that: two presses in an attack go two further. Any other action with items ends that.
 
-**Attributes.** The buttons of the [hero window](react-app.md#hero-window) send the
+**Attributes and skills.** The buttons of the [hero window](react-app.md#hero-window) send the
 [actions with attributes](../backend/progression.md#actions-with-attributes), also for a dead hero: `raiseAttribute(id, points)` one `raise` for each point,
-but no more than are free, `lowerAttribute(id)` and `resetAttributes()`. `heroSheet()` in
-[Progression.js](../../../frontend/public/Progression.js) reads what the window shows from `lvl` and `attrs` of the hero.
+but no more than are free, `lowerAttribute(id)` and `resetAttributes()`. `learnSkill(id)`, `unlearnSkill(id)` and `resetSkills()` do so for skills. `heroSheet()` in
+[Progression.js](../../../frontend/public/Progression.js) reads what the window shows from `lvl`, `attrs` and `skills` of the hero.
 
 **Controller** ([Gamepad.js](../../../frontend/public/Gamepad.js)). The client sends the same
 messages for a controller as for the keyboard and the mouse, so the server does not know of it.

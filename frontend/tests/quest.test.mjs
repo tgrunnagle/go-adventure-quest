@@ -706,6 +706,47 @@ test('the window of a hero shows its points and what they give, also of an attri
         ['Strength', 13, 3, '+3% melee damage'], none[1], ['Constitution', 22, 12, '+24 health, +12 stamina'], ['luck', 12, 2, null]]);
 });
 
+test('the window of a hero shows its skills, what they give and what is missing, also of a skill that the page does not know', () => {
+    const sheet = (state) => heroSheet(hero('ann', state));
+    const row = ({ trees }, id) => trees.flatMap(({ skills }) => skills).find(skill => skill.id === id);
+    const buttons = (state) => sheet(state).trees.flatMap(({ skills }) => skills).map(({ canLearn, canUnlearn }) => [canLearn, canUnlearn]);
+
+    const first = sheet({ skills: '' });
+    assert.equal(first.freeSkills, 0);
+    assert.deepEqual(first.trees.map(({ name, skills }) => [name, ...skills.map(({ id }) => id)]), [['Blade', 'edge'], ['Bow', 'flight'], ['Endurance', 'vigor', 'breath', 'bulwark']]);
+    assert.deepEqual(first.trees.flatMap(({ skills }) => skills).map(({ name, rank, lastRank, now, next }) => [name, rank, lastRank, now, next]), [
+        ['Sharp Edge', 0, 5, '+0% melee damage', '+8%'], ['True Flight', 0, 5, '+0% ranged damage', '+8%'], ['Vigor', 0, 5, '+0% health', '+8%'],
+        ['Deep Breath', 0, 5, '+0% stamina', '+6%'], ['Bulwark', 0, 5, '\u22120% stamina for a blocked blow', '\u22126%'],
+    ]);
+    assert.deepEqual(buttons({}), Array(5).fill([false, false]), 'level 1');
+    assert.deepEqual(row(first, 'bulwark').missing, ['Needs 20 Constitution', 'Needs Vigor']);
+
+    assert.deepEqual(buttons({ lvl: 2 }), [...Array(4).fill([true, false]), [false, false]], 'a point, and a server without skills');
+    assert.deepEqual(buttons({ lvl: 2, skills: 'vigor:1' }), [[false, false], [false, false], [false, true], [false, false], [false, false]], 'the point is spent');
+    assert.deepEqual(row(sheet({ lvl: 20, attrs: 'con:9', skills: 'vigor:1' }), 'bulwark').missing, ['Needs 20 Constitution']);
+    assert.deepEqual(row(sheet({ lvl: 20, attrs: 'con:10' }), 'bulwark').missing, ['Needs Vigor']);
+    assert.equal(row(sheet({ lvl: 20, attrs: 'con:10', skills: 'vigor:1' }), 'bulwark').canLearn, true);
+
+    const last = sheet({ lvl: 20, skills: 'edge:5,vigor:2,luck:3' });
+    const { rank, now, next, canLearn, canUnlearn } = row(last, 'edge');
+    assert.deepEqual([last.freeSkills, rank, now, next, canLearn, canUnlearn], [9, 5, '+40% melee damage', null, false, true]);
+    assert.deepEqual(last.trees.at(-1), { name: 'Other', skills: [
+        { id: 'luck', name: 'luck', rank: 3, lastRank: null, now: null, next: null, canLearn: true, missing: [], canUnlearn: true, heldBy: null },
+    ] });
+});
+
+test('a point that a learned skill needs cannot be taken back, and the window says which skill', () => {
+    const held = (con, skills) => {
+        const { attributes, trees } = heroSheet(hero('ann', { lvl: 20, attrs: `str:1,con:${con}`, skills }));
+        const vigor = trees.at(-1).skills[0];
+        return [...attributes.map(({ canLower, heldBy }) => [canLower, heldBy]), [vigor.canUnlearn, vigor.heldBy]];
+    };
+    const free = [true, null];
+    assert.deepEqual(held(10, 'vigor:1'), [free, [false, null], free, free]);
+    assert.deepEqual(held(10, 'vigor:1,bulwark:2'), [free, [false, null], [false, 'Bulwark needs 20'], [false, 'Bulwark needs rank 1']]);
+    assert.deepEqual(held(11, 'vigor:2,bulwark:2'), [free, [false, null], free, free]);
+});
+
 test('the damage of a weapon is that of the server for every table value, and the other attribute changes nothing', () => {
     for (const [damage, id, attackSet, other, want] of [
         [25, 'str', 'melee', 'ranged', [25, 26, 28, 30, 33, 39]],
@@ -716,9 +757,20 @@ test('the damage of a weapon is that of the server for every table value, and th
         assert.deepEqual(damages(attackSet), want);
         assert.deepEqual(damages(other), want.map(() => damage));
     }
+    // At each rank of a skill, and at rank 5 with 20 and 67 of the attribute
+    for (const [damage, skill, id, attackSet, other, want, more] of [
+        [25, 'edge', 'str', 'melee', 'ranged', [25, 27, 29, 31, 33, 35], [38, 49]],
+        [35, 'edge', 'str', 'melee', 'ranged', [35, 38, 41, 43, 46, 49], [53, 69]],
+        [15, 'flight', 'dex', 'ranged', 'melee', [15, 16, 17, 19, 20, 21], [23, 30]],
+    ]) {
+        const damages = (set) => want.map((_, rank) => damageOf({ attrs: '', skills: rank ? `${skill}:${rank}` : '' }, damage, set));
+        assert.deepEqual(damages(attackSet), want);
+        assert.deepEqual(damages(other), want.map(() => damage));
+        assert.deepEqual([10, 57].map(points => damageOf({ attrs: `${id}:${points}`, skills: `${skill}:5` }, damage, attackSet)), more);
+    }
 });
 
-test('raising sends as many actions as there are points and no more than asked for, also of a dead hero', async (t) => {
+test('raising sends as many actions as there are points and no more than asked for, also of a dead hero, and a skill one', async (t) => {
     const { game, actions, update } = await gameWithItems(t);
     const raise = { type: 'raise', target: 'str' };
     game.raiseAttribute('str', 5);
@@ -733,6 +785,10 @@ test('raising sends as many actions as there are points and no more than asked f
     game.lowerAttribute('con');
     game.resetAttributes();
     assert.deepEqual(actions(), [raise, { type: 'lower', target: 'con' }, { type: 'resetAttributes' }]);
+    game.learnSkill('vigor');
+    game.unlearnSkill('vigor');
+    game.resetSkills();
+    assert.deepEqual(actions(), [{ type: 'learn', target: 'vigor' }, { type: 'unlearn', target: 'vigor' }, { type: 'resetSkills' }]);
 });
 
 test('one window of the hero is open at a time, and its key closes it again', async (t) => {

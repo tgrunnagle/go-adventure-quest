@@ -23,7 +23,7 @@ These are the numbers of a hero:
 
 | Number | Value | In |
 |---|---|---|
-| Full stamina | 100, and 1 more for each point of [Constitution](progression.md#attributes) | `stamina` of the hero in `kinds.json` |
+| Full stamina | 100, and 1 more for each point of [Constitution](progression.md#attributes), and then 6% more for each rank of [Deep Breath](progression.md#skills) | `stamina` of the hero in `kinds.json` |
 | Comes back | 40 per second, from 800 ms after some was last spent | the same |
 | An attack | 15 with a sword, 20 with a longsword, 12 with a bow | `stamina` of the weapon in `items.json` |
 | A roll | 25 | `roll` of the hero in `kinds.json` |
@@ -39,7 +39,7 @@ These are the numbers of a hero:
   nothing adds up over the ticks, and uneven ticks give the same.
 - Coming to life and a reset give all of it back (`live()`).
 
-So a hero with every [attribute](progression.md#attributes) at 10 that strikes on and on with a sword is out of stamina after 7 blows, with a longsword after 5 and
+So a hero without [Deep Breath](progression.md#skills) and with every [attribute](progression.md#attributes) at 10 that strikes on and on with a sword is out of stamina after 7 blows, with a longsword after 5 and
 with a bow after 9. A skeleton takes 6 blows of a sword. A hero without stamina can still roll about every
 820 ms, but does nothing else then.
 
@@ -74,10 +74,12 @@ where the attacker stands, for a charge from where that was before the tick, and
 |---|---|---|
 | is down, or does not cover it | does its harm | health |
 | was raised in time to [parry](#the-parry) | is parried | nothing |
-| holds | is **blocked**: no harm | 1.5 stamina per damage |
-| costs more than is left | **breaks the guard** | all stamina, and health for what is missing: that divided by 1.5, rounded up |
+| holds | is **blocked**: no harm | 1.5 stamina per damage, and 6% less for each rank of [Bulwark](progression.md#skills) |
+| costs more than is left | **breaks the guard** | all stamina, and health for what is missing: that divided by what a point of damage costs, 1.5 without Bulwark, rounded up |
 
-For a hero with 100 stamina, which has its [Constitution](progression.md#attributes) at 10:
+`block()` takes the cost from `Actor.numbers()`, so a blow that has waited in its [hold](#the-hold) is paid by the rank that the hero has as it is settled.
+
+For a hero with 100 stamina, which has its [Constitution](progression.md#attributes) at 10 and no skills:
 
 | Blow | Costs | A full guard holds | The next one finds | and takes |
 |---|---|---|---|---|
@@ -111,7 +113,7 @@ same break and events. Its numbers are its `guard` and `stamina` in `kinds.json`
   enemy too, and a press of the attack in it waits as [any other](#one-thing-at-a-time). Other kinds have a pause of 0.
 - It never parries: `parseKinds()` refuses the numbers of a parry in its entry.
 
-For blows of a hero with every [attribute](progression.md#attributes) at 10:
+For blows of a hero with every [attribute](progression.md#attributes) at 10 and no skills:
 
 | Blow from the front | Costs | A full guard holds | The next one finds | and takes |
 |---|---|---|---|---|

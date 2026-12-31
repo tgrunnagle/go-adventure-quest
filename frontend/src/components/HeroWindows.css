@@ -1,4 +1,4 @@
-/* The windows of the hero, its inventory and its attributes: framed like a panel, over the right edge of the game */
+/* The windows of the hero, its inventory and its points: framed like a panel, over the right edge of the game */
 .game-window {
   position: absolute;
   inset: 0.5rem 0.5rem auto auto;
@@ -58,10 +58,33 @@
   font-size: 1.1rem;
 }
 
-/* That of the attributes: in each row the name, three small buttons, and below them what it gives. It is low, so that it
-   covers little of the game */
+/* That of the points: in each row the name, small buttons, and below them what it gives and what is missing. The rows are
+   low, so that few of them have to be scrolled to */
 .hero-window p {
   margin: 0;
+}
+
+.hero-window section {
+  margin-bottom: 0.5rem;
+}
+
+.hero-window h3,
+.hero-window h4 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.hero-window h3 {
+  color: #8c2f45;
+}
+
+.hero-window h4 {
+  text-align: left;
+  font-size: 1rem;
+}
+
+.hero-window section ul {
+  margin-bottom: 0.25rem;
 }
 
 .hero-window li {
@@ -83,12 +106,12 @@
   flex-basis: 100%;
 }
 
+.hero-window .needs {
+  color: #8c2f45;
+}
+
 .hero-window .btn {
   padding: 0 0.2rem;
   border-width: calc(3 * var(--art-px));
   font-family: var(--text-font); /* The 5 of --title-font looks like an S */
-}
-
-.hero-window > .btn + .btn {
-  margin-left: 0.5rem;
 }
