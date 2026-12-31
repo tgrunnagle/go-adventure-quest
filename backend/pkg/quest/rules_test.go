@@ -65,6 +65,9 @@ type testRoom struct {
 	deaths  []string
 	// saved is what the rules have saved of each hero that has something, by whose it is
 	saved map[engine.Owner]json.RawMessage
+	// left is what they return of each hero that left, and leftAt when that was
+	left   map[engine.Owner]*engine.Left
+	leftAt map[engine.Owner]time.Time
 	// passages are those that lead anywhere, and first is the first map of the world if it is not this one
 	passages []game_maps.Passage
 	first    game_maps.MapType
@@ -92,7 +95,8 @@ func newTestRoom(t testing.TB, options engine.Options, rows ...string) *testRoom
 }
 
 func roomOn(t testing.TB, options engine.Options, gameMap game_maps.Map) *testRoom {
-	room := &testRoom{t: t, options: options, clock: simclock.NewManualClock(), gameMap: gameMap, random: rand.New(rand.NewSource(1)), saved: make(map[engine.Owner]json.RawMessage)} //nolint:gosec // G404: the test needs repeatable draws
+	room := &testRoom{t: t, options: options, clock: simclock.NewManualClock(), gameMap: gameMap, random: rand.New(rand.NewSource(1)), saved: make(map[engine.Owner]json.RawMessage),
+		left: make(map[engine.Owner]*engine.Left), leftAt: make(map[engine.Owner]time.Time)} //nolint:gosec // G404: the test needs repeatable draws
 	room.rules = Quest{}.NewRuleset(room).(*rules)
 	return room
 }
@@ -149,7 +153,12 @@ func (r *testRoom) join(id string) *Actor {
 
 // enter adds the hero of a join, with what is saved for its player, as the engine does.
 func (r *testRoom) enter(join engine.Join) *Actor {
-	join.Saved = r.saved[engine.NewOwner(join.Account, join.Username)]
+	owner := engine.NewOwner(join.Account, join.Username)
+	join.Saved = r.saved[owner]
+	if left := r.left[owner]; left != nil && r.clock.Now().Sub(r.leftAt[owner]) < left.For {
+		join.Left, join.LeftAgo = left, r.clock.Now().Sub(r.leftAt[owner])
+	}
+	delete(r.left, owner)
 	hero := r.rules.NewPlayer(join).(*Actor)
 	r.AddObject(hero)
 	return hero

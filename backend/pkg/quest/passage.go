@@ -40,7 +40,7 @@ type luggage struct {
 	inputs int
 	delays []packedDelay
 	// cooldowns are how long those of its skills still last, by their places in the file
-	cooldowns       map[int]time.Duration
+	cooldowns       cooldownsLeft
 	health          int
 	stamina         float64
 	staminaBackIn   time.Duration
@@ -62,14 +62,8 @@ func (a *Actor) pack() luggage {
 	for _, d := range a.delays {
 		delays = append(delays, packedDelay{d, now.Sub(d.at)})
 	}
-	cooldowns := make(map[int]time.Duration)
-	for skill, end := range a.cooldowns {
-		if now.Before(end) {
-			cooldowns[skill] = end.Sub(now)
-		}
-	}
 	return luggage{
-		isDead: a.dead, stats: a.stats, inputs: a.inputs, delays: delays, cooldowns: cooldowns, health: a.health,
+		isDead: a.dead, stats: a.stats, inputs: a.inputs, delays: delays, cooldowns: a.cooldownsLeft(), health: a.health,
 		stamina: a.stamina(), staminaBackIn: max(0, a.staminaBackFrom.Sub(now)),
 		guardBroken: a.guardBroken, hasPressedGuard: !a.guardPressedAt.IsZero(), guardPressedAgo: now.Sub(a.guardPressedAt),
 		dir: a.dir, aim: a.aim,
@@ -84,10 +78,7 @@ func (a *Actor) unpack(had luggage) {
 		d.at = now.Add(-d.ago)
 		a.delays = append(a.delays, d.inputDelay)
 	}
-	a.cooldowns = make(map[int]time.Time)
-	for skill, left := range had.cooldowns {
-		a.cooldowns[skill] = now.Add(left)
-	}
+	a.goOnCoolingDown(had.cooldowns, 0)
 	if had.isDead {
 		return
 	}

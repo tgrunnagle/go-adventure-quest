@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"maps"
 	"sync"
 	"time"
 
@@ -45,12 +46,20 @@ type world struct {
 	// state is what the rules last saved of every zone and of every player that has something. It is empty in a
 	// training room and for a game that saves nothing
 	state engine.WorldState
+	// left is what the rules keep of the players that left, by whose it is (see engine.Left). It is not saved
+	left map[engine.Owner]leftBehind
 	// closing is set from when the world begins to close, and closed if it stays open after all. Nobody comes
 	// into a world that has it
 	closing chan struct{}
 	// isOver is whether a world that closes must not open again, and over is closed then
 	isOver bool
 	over   chan struct{}
+}
+
+// leftBehind is what a player left behind at a time of the clock of the first zone.
+type leftBehind struct {
+	left *engine.Left
+	at   time.Time
 }
 
 // member is a player or spectator of a world.
@@ -284,11 +293,43 @@ func (w *world) savedHero(player *ConnectedPlayer) json.RawMessage {
 	return w.state.Heroes[player.owner()]
 }
 
-// forgetHeroes drops what is saved for each player.
+// keepLeft keeps what a player leaves behind, if that is anything, until it joins again or until it does not count any
+// more. The rules get it whichever zone the player comes into.
+func (w *world) keepLeft(owner engine.Owner, left *engine.Left) {
+	now := w.first().clock.Now()
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	maps.DeleteFunc(w.left, func(_ engine.Owner, l leftBehind) bool { return now.Sub(l.at) >= l.left.For })
+	delete(w.left, owner)
+	if left == nil {
+		return
+	}
+	if w.left == nil {
+		w.left = make(map[engine.Owner]leftBehind)
+	}
+	w.left[owner] = leftBehind{left: left, at: now}
+}
+
+// takeLeft returns what a player that joins has left behind and how long ago, or nil if there is nothing that still
+// counts. Nobody gets it again.
+func (w *world) takeLeft(owner engine.Owner) (*engine.Left, time.Duration) {
+	now := w.first().clock.Now()
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	l, exists := w.left[owner]
+	delete(w.left, owner)
+	if ago := now.Sub(l.at); exists && ago < l.left.For {
+		return l.left, ago
+	}
+	return nil, 0
+}
+
+// forgetHeroes drops what is saved for each player, and what those that left have left behind.
 func (w *world) forgetHeroes() {
 	w.lock.Lock()
 	defer w.lock.Unlock()
 	clear(w.state.Heroes)
+	clear(w.left)
 }
 
 // settle ends the way of a member in a room, or with nil outside of the world. It reports whether the member may

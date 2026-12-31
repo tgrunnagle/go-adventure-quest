@@ -759,6 +759,7 @@ func TestActiveSkills_Cooldown(t *testing.T) {
 		room.leave("ben")
 		room.rules.Reset()
 		clear(room.saved)
+		clear(room.left)
 		for _, a := range []*Actor{hero, room.rejoin("ben")} {
 			room.master(a, Sword)
 			if cd, _ := a.GetStateValue(StateCooldowns); cd != "" {
@@ -770,17 +771,16 @@ func TestActiveSkills_Cooldown(t *testing.T) {
 		}
 	})
 
-	t.Run("those of who stays away are forgotten", func(t *testing.T) {
+	t.Run("the world keeps it for as long as the longest runs", func(t *testing.T) {
 		t.Parallel()
 		room, _, _ := begun(t)
 		room.leave("ann")
-		if len(room.rules.cooldowns) != 1 {
-			t.Fatalf("the room remembers %d heroes, want 1", len(room.rules.cooldowns))
+		if left := room.left[engine.Owner{Username: "ann"}]; left == nil || left.For != cooldown {
+			t.Errorf("ann leaves %+v behind, want %v", left, cooldown)
 		}
-		room.run(cooldown)
 		room.join("ben")
-		if room.leave("ben"); len(room.rules.cooldowns) != 0 {
-			t.Errorf("the room remembers %d heroes, want none", len(room.rules.cooldowns))
+		if room.leave("ben"); room.left[engine.Owner{Username: "ben"}] != nil {
+			t.Error("ben, who used no skill, leaves something behind")
 		}
 	})
 

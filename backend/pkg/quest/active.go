@@ -188,29 +188,39 @@ func (a *Actor) usedSkill() string {
 	return a.attack().Skill
 }
 
-// keepCooldowns remembers the cooldowns of a hero that leaves the room, for when it comes back. It forgets those of others
-// that are over.
-func (r *rules) keepCooldowns(hero *Actor) {
-	now := r.room.Clock().Now()
-	for owner, cooldowns := range r.cooldowns {
-		if !anyRuns(cooldowns, now) {
-			delete(r.cooldowns, owner)
+// cooldownsLeft is how long cooldowns of a hero still last, by the places of their skills in the file.
+type cooldownsLeft map[int]time.Duration
+
+// cooldownsLeft returns how long those of a hero that run still last, for another room or a later join.
+func (a *Actor) cooldownsLeft() cooldownsLeft {
+	now := a.clock.Now()
+	left := make(cooldownsLeft)
+	for skill, end := range a.cooldowns {
+		if now.Before(end) {
+			left[skill] = end.Sub(now)
 		}
 	}
-	if !anyRuns(hero.cooldowns, now) {
-		return
-	}
-	if r.cooldowns == nil {
-		r.cooldowns = make(map[engine.Owner]map[int]time.Time)
-	}
-	r.cooldowns[hero.owner()] = hero.cooldowns
+	return left
 }
 
-func anyRuns(cooldowns map[int]time.Time, now time.Time) bool {
-	for _, end := range cooldowns {
-		if now.Before(end) {
-			return true
+// goOnCoolingDown gives a new hero the cooldowns that it had some time ago, but those that have ended since.
+func (a *Actor) goOnCoolingDown(left cooldownsLeft, ago time.Duration) {
+	a.cooldowns = make(map[int]time.Time)
+	for skill, d := range left {
+		if d > ago {
+			a.cooldowns[skill] = a.clock.Now().Add(d - ago)
 		}
 	}
-	return false
+}
+
+// leave returns what the world keeps of them for the next join of the player, or nil if none runs.
+func (left cooldownsLeft) leave() *engine.Left {
+	if len(left) == 0 {
+		return nil
+	}
+	var longest time.Duration
+	for _, d := range left {
+		longest = max(longest, d)
+	}
+	return &engine.Left{What: left, For: longest}
 }

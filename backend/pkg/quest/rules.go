@@ -48,8 +48,6 @@ type rules struct {
 	raiders map[*Actor][]*Actor
 	// left are what the heroes have that left with a change that no Save has returned yet
 	left map[engine.Owner]json.RawMessage
-	// cooldowns are those of the heroes that left (see keepCooldowns)
-	cooldowns map[engine.Owner]map[int]time.Time
 	// zoneChanged is whether what SaveZone returns has changed since the last Save
 	zoneChanged bool
 }
@@ -105,8 +103,11 @@ func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 	hero.checkpoint = r.savedCheckpoint(saved)
 	hero.xp, hero.spent, hero.ranks = saved.XP, saved.Attributes.spent(), saved.Skills.ranks()
 	// One that comes from another zone has them with it instead
-	hero.cooldowns = r.cooldowns[hero.owner()]
-	delete(r.cooldowns, hero.owner())
+	if join.Left != nil {
+		if left, ok := join.Left.What.(cooldownsLeft); ok {
+			hero.goOnCoolingDown(left, join.LeftAgo)
+		}
+	}
 	hero.live(r.spawnPlace(hero))
 	if join.Arrival != nil {
 		if x, y, exists := r.arrivalPlace(hero, join.Arrival.Passage); exists {
@@ -127,14 +128,13 @@ func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 }
 
 // PlayerLeft takes out the hero of a player that left, with what it holds. In a training room, that stays where it
-// was.
-func (r *rules) PlayerLeft(playerID string) {
+// was. It returns the cooldowns that still run.
+func (r *rules) PlayerLeft(playerID string) *engine.Left {
 	i := slices.IndexFunc(r.actors, func(a *Actor) bool { return a.GetID() == playerID })
 	if i < 0 {
-		return
+		return nil
 	}
 	hero := r.actors[i]
-	r.keepCooldowns(hero)
 	if r.room.Options().Training {
 		r.dropAll(hero)
 	} else {
@@ -144,6 +144,7 @@ func (r *rules) PlayerLeft(playerID string) {
 	hero.dropUnsettled()
 	r.places.Remove(hero)
 	r.actors = slices.Delete(r.actors, i, i+1)
+	return hero.cooldownsLeft().leave()
 }
 
 // Controls reports whether object is a hero or an enemy that is not script-only. Only a training step and
@@ -604,7 +605,7 @@ func (r *rules) Reset() {
 	}
 	r.placeItems()
 	r.zoneChanged = true
-	r.raiders, r.left, r.cooldowns = nil, nil, nil
+	r.raiders, r.left = nil, nil
 	// Nobody is in the way of those placed before them
 	for _, a := range r.actors {
 		a.dead = true
