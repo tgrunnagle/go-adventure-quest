@@ -82,6 +82,10 @@ it.
 **On its way:** a member without a room is on its way between two zones. Its `settled` channel is closed when it has arrived, or is no
 member any more. `zoneOf` waits for that, so whoever calls it holds no lock. An exit, a lost connection and a rejoin do.
 
+**The keys of a lost connection** are released after `serverLock` is free, so its player may be back by then.
+`releaseLostKeys` asks the world for a connection and releases in one hold of `simLock`: the keys that a player presses
+on a new connection come after that, and it keeps them.
+
 `serverLock` also comes before the RoomManager's `roomLock`, and `RemoveGameRoom` stops the room's tick loop
 and waits for it with `roomLock` held. The holder of `roomLock` takes no other lock but the SIEM queue's
 (`onAdd` of `AddGameRoomBelowLimit` and `finishOpening`). The cleanup takes `serverLock` only to look for the

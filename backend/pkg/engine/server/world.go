@@ -329,6 +329,14 @@ func (w *world) remove(playerID string) *GameRoom {
 	}
 }
 
+// isConnected reports whether a player of the world has an open connection.
+func (w *world) isConnected(playerID string) bool {
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	m := w.members[playerID]
+	return m != nil && m.player.connected
+}
+
 // setConnected records which players have an open connection.
 func (w *world) setConnected(connected map[string]bool) {
 	w.lock.Lock()

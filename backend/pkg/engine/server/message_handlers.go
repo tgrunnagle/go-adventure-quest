@@ -163,6 +163,24 @@ func (s *Server) releaseHeldKeys(room *GameRoom, playerID string) {
 	s.processEvent(room, room.rules.ReleaseInput(playerID))
 }
 
+// releaseLostKeys is releaseHeldKeys for a player that has lost its connection. One that has a connection again
+// started over there, and keeps the keys it pressed since. One hold of the simulation lock asks and releases: a
+// connection that comes later presses its keys after that.
+func (s *Server) releaseLostKeys(room *GameRoom, playerID string) {
+	if room.IsStepped() {
+		return
+	}
+	room.simLock.Lock()
+	var update *types.GameUpdate
+	if !room.world.isConnected(playerID) {
+		update = eventUpdateLocked(room, room.rules.ReleaseInput(playerID))
+	}
+	room.simLock.Unlock()
+	if update != nil {
+		s.gameStateUpdateQueue <- GameUpdateQueueItem{RoomID: room.ID, Update: update}
+	}
+}
+
 // processEvent applies events to a room and queues the resulting update for the
 // room's WebSocket connections.
 func (s *Server) processEvent(room *GameRoom, events ...*game_objects.GameEvent) {
@@ -177,7 +195,11 @@ func (s *Server) processEvent(room *GameRoom, events ...*game_objects.GameEvent)
 func eventUpdate(room *GameRoom, events ...*game_objects.GameEvent) *types.GameUpdate {
 	room.simLock.Lock()
 	defer room.simLock.Unlock()
+	return eventUpdateLocked(room, events...)
+}
 
+// eventUpdateLocked is eventUpdate for a caller that holds the room's simulation lock.
+func eventUpdateLocked(room *GameRoom, events ...*game_objects.GameEvent) *types.GameUpdate {
 	roomHandleResult := applyEventLocked(room, events...)
 	if len(roomHandleResult.UpdatedObjects) == 0 && len(roomHandleResult.Events) == 0 {
 		return nil

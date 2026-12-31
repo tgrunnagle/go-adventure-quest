@@ -481,9 +481,8 @@ func (s *Server) handleDisconnect(conn *Connection) {
 			// A bot player never rejoins, so it would only hold a place
 			s.removeBotPlayer(room.world, playerID)
 		} else if zone := room.world.zoneOf(playerID); zone != nil {
-			// The key releases can no longer arrive. A player that has already rejoined on
-			// another connection started over there, and keeps the keys it pressed since.
-			s.releaseHeldKeys(zone, playerID)
+			// The key releases can no longer arrive
+			s.releaseLostKeys(zone, playerID)
 		}
 	}
 }
