@@ -1,5 +1,5 @@
 import { expect, heroOf, startTwoPlayerGame, test } from './game.js';
-import { drawnPlayers, enemyOf, onPage, runAlong, SKELETON, strikeInReach, walkTo } from './quest.js';
+import { drawnPlayers, enemyOf, holdKeys, letGo, onPage, runAlong, SKELETON, strikeInReach, walkTo } from './quest.js';
 
 // Test of #90: the game is seen from an angle, with walls that stand up. The details are in the unit tests of the page:
 // isometric.test.mjs has the projection, the order and the walls, and input.test.mjs the keys and the pointer
@@ -42,16 +42,19 @@ test('AC1.1, AC2.1, AC2.2 and AC3.1: a hero walks, hides behind a wall and strik
   for (const [keys, x, y] of [['s', 0, 1], ['w', 0, -1], ['d', 1, 0], ['wa', -2, -1]]) {
     // From the middle of the camp, far from its walls
     await runAlong(alice, 'Alice', [{ x: 250, y: 190 }]);
-    await expect.poll(async () => (await heroOf(bob, 'Alice')).dx).toBe(0);
+    await expect.poll(async () => {
+      const { dx, dy } = await heroOf(bob, 'Alice');
+      return [dx, dy];
+    }).toEqual([0, 0]);
     const start = await alicesPlace(bob);
     let way;
-    for (const key of keys) await alice.keyboard.down(key);
+    await holdKeys(alice, keys);
     await expect.poll(async () => {
       const at = await alicesPlace(bob);
       way = { x: at.x - start.x, y: at.y - start.y };
       return Math.hypot(way.x, way.y);
     }, { intervals: [30] }).toBeGreaterThan(50);
-    for (const key of keys) await alice.keyboard.up(key);
+    await letGo(alice);
     expect(Math.cos(Math.atan2(way.y, way.x) - Math.atan2(y, x)), keys).toBeGreaterThan(0.97);
     await expect.poll(async () => {
       const [here, there] = [await heroOf(alice, 'Alice'), await heroOf(bob, 'Alice')];

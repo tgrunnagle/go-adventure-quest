@@ -238,7 +238,7 @@ export async function expectLooksTowards(page, name, { x, y }) {
 
 // Which heroes a player can see in the page, by whether the middle of the body looks different in a frame without it.
 // Also a hero behind a wall counts, if the wall is see-through
-export const drawnPlayers = (page) => page.evaluate(async () => {
+export const drawnPlayers = (page) => page.evaluate(async (BODY_HEIGHT_PX) => {
   const { ctx, gameStateManager } = window.gameInstance;
   // The game requested its callback for this frame first, so it has already drawn when this one runs
   const frame = () => new Promise(resolve => { requestAnimationFrame(resolve); });
@@ -248,7 +248,7 @@ export const drawnPlayers = (page) => page.evaluate(async () => {
       const timestamp = await frame();
       const { predictedX, predictedY } = hero.interpPosition(timestamp);
       const { x, y } = gameStateManager.camera.toCanvas({ x: predictedX, y: predictedY });
-      const middle = ctx.getTransform().transformPoint({ x, y: y - 18 });
+      const middle = ctx.getTransform().transformPoint({ x, y: y - BODY_HEIGHT_PX });
       return ctx.getImageData(Math.floor(middle.x) - 5, Math.floor(middle.y) - 5, 11, 11).data;
     };
     await frame();
@@ -262,7 +262,7 @@ export const drawnPlayers = (page) => page.evaluate(async () => {
     if (changed.length > 60) drawn.push(hero.serverState.name);
   }
   return drawn.sort();
-});
+}, BODY_HEIGHT_PX);
 
 // Clicks on an enemy, where the page shows it
 export async function strike(page, id) {
