@@ -1,6 +1,6 @@
 import {
   createGame, expect, expectPlayerMoves, expectPlayers, expectShown, expectStrikes, heldObjects, heroOf, joinGame,
-  openCreateForm, shownTexts, startGame, test,
+  openCreateForm, shownTexts, test,
 } from './game.js';
 import { allEnemies, enemyOf, strikeInReach, walkTo, walkToPlace } from './quest.js';
 
@@ -140,11 +140,9 @@ test('a hero walks in all directions with its keys, also diagonally, and a wall 
   await alice.keyboard.up('a');
 });
 
-test('AC2.1: the lobby offers the arena, with a skeleton, an archer and a brute', async ({ newPlayerPage }) => {
+test('AC2.1: the arena has a skeleton, an archer and a brute', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
-  await openCreateForm(alice);
-  await expect(alice.getByLabel('Select Map').getByRole('option', { name: 'The Arena' })).toHaveCount(1);
-  await startGame(alice, 'Alice', ARENA_MAP);
+  await createGame(alice, 'Alice', ARENA_MAP);
   await expect.poll(async () => (await heldObjects(alice, 'enemy')).map(({ kind, name }) => [kind, name]).sort())
     .toEqual([['archer', 'Archer'], ['brute', 'Brute'], ['skeleton', 'Skeleton']]);
   await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
@@ -207,10 +205,9 @@ const reticlePixels = (page, point) => page.evaluate(({ x, y }) => new Promise((
   });
 }), point);
 
-test('AC2.1: a player starts in the Vale that the lobby has chosen, walks, strikes, and sees the reticle and the controls', async ({ newPlayerPage }) => {
+test('AC2.1: a player starts in the Vale, walks, strikes, and sees the reticle and the controls', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
   await openCreateForm(alice);
-  await expect(alice.getByLabel('Select Map')).toHaveValue('vale');
   await alice.getByLabel('World Name').fill('Browser test');
   await alice.getByLabel('Your Name').fill('Alice');
   await alice.getByRole('button', { name: 'Start Game' }).click();

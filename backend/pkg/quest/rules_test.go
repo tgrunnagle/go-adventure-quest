@@ -1,6 +1,8 @@
 package quest
 
 import (
+	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -61,6 +63,11 @@ type testRoom struct {
 	objects []game_objects.GameObject
 	rules   *rules
 	deaths  []string
+	// saved is what the rules have saved of each hero that has something, by whose it is
+	saved map[engine.Owner]json.RawMessage
+	// passages are those that lead anywhere, and first is the first map of the world if it is not this one
+	passages []game_maps.Passage
+	first    game_maps.MapType
 }
 
 // newTestRoom returns a room on a map with the rows of a layout. '@' is where heroes start.
@@ -85,7 +92,7 @@ func newTestRoom(t testing.TB, options engine.Options, rows ...string) *testRoom
 }
 
 func roomOn(t testing.TB, options engine.Options, gameMap game_maps.Map) *testRoom {
-	room := &testRoom{t: t, options: options, clock: simclock.NewManualClock(), gameMap: gameMap, random: rand.New(rand.NewSource(1))} //nolint:gosec // G404: the test needs repeatable draws
+	room := &testRoom{t: t, options: options, clock: simclock.NewManualClock(), gameMap: gameMap, random: rand.New(rand.NewSource(1)), saved: make(map[engine.Owner]json.RawMessage)} //nolint:gosec // G404: the test needs repeatable draws
 	room.rules = Quest{}.NewRuleset(room).(*rules)
 	return room
 }
@@ -94,6 +101,8 @@ func (r *testRoom) RoomID() string                           { return "room" }
 func (r *testRoom) Options() engine.Options                  { return r.options }
 func (r *testRoom) Clock() game_objects.Clock                { return r.clock }
 func (r *testRoom) Map() game_maps.Map                       { return r.gameMap }
+func (r *testRoom) Passages() []game_maps.Passage            { return r.passages }
+func (r *testRoom) FirstMap() game_maps.MapType              { return cmp.Or(r.first, r.gameMap.GetType()) }
 func (r *testRoom) Intn(n int) int                           { return r.random.Intn(n) }
 func (r *testRoom) Objects() []game_objects.GameObject       { return r.objects }
 func (r *testRoom) AddObject(object game_objects.GameObject) { r.objects = append(r.objects, object) }
@@ -135,9 +144,32 @@ func (r *testRoom) bolts() []*Bolt {
 }
 
 func (r *testRoom) join(id string) *Actor {
-	hero := r.rules.NewPlayer(engine.Join{PlayerID: id, Name: id, Username: id}).(*Actor)
+	return r.enter(engine.Join{PlayerID: id, Name: id, Username: id})
+}
+
+// enter adds the hero of a join, with what is saved for its player, as the engine does.
+func (r *testRoom) enter(join engine.Join) *Actor {
+	join.Saved = r.saved[engine.NewOwner(join.Account, join.Username)]
+	hero := r.rules.NewPlayer(join).(*Actor)
 	r.AddObject(hero)
 	return hero
+}
+
+// save takes over what the rules say has changed of the heroes.
+func (r *testRoom) save() engine.Changes {
+	r.t.Helper()
+	changes, err := r.rules.Save()
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	for owner, hero := range changes.Heroes {
+		if hero == nil {
+			delete(r.saved, owner)
+		} else {
+			r.saved[owner] = hero
+		}
+	}
+	return changes
 }
 
 // act sends an action of a player, as the engine does.
@@ -666,7 +698,7 @@ func TestShippedMaps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(slices.Sorted(slices.Values(shipped)), []string{string(MapArena), string(MapRuins), string(MapVale)}) {
+	if !slices.Equal(slices.Sorted(slices.Values(shipped)), []string{string(MapArena), string(MapMoor), string(MapRuins), string(MapVale)}) {
 		t.Fatalf("the maps are %v", shipped)
 	}
 	for _, name := range shipped {
@@ -703,10 +735,20 @@ func TestShippedMaps(t *testing.T) {
 			sizeX, sizeY := gameMap.GetSize()
 			screenX, screenY := gameMap.GetCanvasSize()
 			switch mapType {
-			case MapVale:
-				if sizeX <= screenX || sizeY <= screenY {
-					t.Errorf("the map has %dx%d px on a screen of %dx%d", sizeX, sizeY, screenX, screenY)
+			case MapMoor:
+				if sizeX < 120*20 || sizeY < 90*20 || screenX != 800 || screenY != 600 {
+					t.Errorf("the map has %dx%d px on a screen of %dx%d, want at least 2400x1800 on one of 800x600", sizeX, sizeY, screenX, screenY)
 				}
+				if enemies < 15 || enemies > 20 || len(kinds) != len(enemyKinds) {
+					t.Errorf("%d enemies, %v, want 15 to 20 with some of each kind", enemies, kinds)
+				}
+				if len(room.rules.checkpoints) != 3 {
+					t.Errorf("%d checkpoints, want 3", len(room.rules.checkpoints))
+				}
+				if items["longsword"] != 1 || items["bow"] != 1 || len(items) != 2 {
+					t.Errorf("the items are %v, want a longsword and a bow", items)
+				}
+			case MapVale:
 				if enemies != 15 || kinds["skeleton"] < 3 || kinds["archer"] < 3 || kinds["brute"] < 3 || kinds["shieldbearer"] != 2 {
 					t.Errorf("%d enemies, %v, want 15 with at least 3 of each older kind and 2 shieldbearers", enemies, kinds)
 				}
@@ -801,6 +843,105 @@ func TestShippedMaps(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The maps of a world of several zones: each is larger than the screen, each passage leads back and can be walked to
+// from the start of the first map, no enemy sees where one comes in, and no ID is there twice.
+func TestShippedMaps_Zones(t *testing.T) {
+	t.Parallel()
+	shipped, err := maps.Names()
+	if err != nil {
+		t.Fatal(err)
+	}
+	worlds := 0
+	for _, name := range shipped {
+		zones, err := maps.Zones(game_maps.MapType(name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(zones) == 1 {
+			continue
+		}
+		worlds++
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			passages := make(map[game_maps.MapType]map[string]game_maps.Passage)
+			homes := make(map[string]game_maps.MapType)
+			for _, zone := range zones {
+				gameMap, err := maps.Load(zone)
+				if err != nil {
+					t.Fatal(err)
+				}
+				sizeX, sizeY := gameMap.GetSize()
+				if screenX, screenY := gameMap.GetCanvasSize(); sizeX <= screenX || sizeY <= screenY {
+					t.Errorf("%s has %dx%d px on a screen of %dx%d", zone, sizeX, sizeY, screenX, screenY)
+				}
+				passages[zone] = make(map[string]game_maps.Passage)
+				room := roomOn(t, engine.Options{}, gameMap)
+				for _, object := range room.objects {
+					if other, exists := homes[object.GetID()]; exists {
+						t.Errorf("%s and %s both have %s", other, zone, object.GetID())
+					}
+					homes[object.GetID()] = zone
+				}
+				// The start of a map that is not the first is where one comes in, so all ways begin at a passage
+				reached := walkable(room, func(place) bool { return true })
+				for _, passage := range gameMap.GetPassages() {
+					passages[zone][passage.ID] = passage
+					for _, at := range []game_maps.Coords{passage.Center, passage.Arrival} {
+						if !reached[place{at.X, at.Y}] {
+							t.Errorf("no hero can walk to (%v, %v) of the passage %s of %s", at.X, at.Y, passage.ID, zone)
+						}
+					}
+					if math.Hypot(passage.Arrival.X-passage.Center.X, passage.Arrival.Y-passage.Center.Y) <= PassageTouchPx {
+						t.Errorf("one comes in on the passage %s of %s", passage.ID, zone)
+					}
+					for _, a := range room.rules.actors {
+						if a.distanceTo(passage.Arrival.X, passage.Arrival.Y) <= SightPx && !room.rules.solids.Blocks(a.x, a.y, passage.Arrival.X, passage.Arrival.Y) {
+							t.Errorf("%s sees who comes in through %s of %s", a.GetID(), passage.ID, zone)
+						}
+					}
+				}
+			}
+			for zone, ofZone := range passages {
+				for id, passage := range ofZone {
+					if back := passages[passage.ToMap][passage.ToPassage]; back.ToMap != zone || back.ToPassage != id {
+						t.Errorf("the passage %s of %s leads to %s of %s, which leads to %s of %s", id, zone, passage.ToPassage, passage.ToMap, back.ToPassage, back.ToMap)
+					}
+				}
+			}
+		})
+	}
+	// The world of the game can begin on either of its maps
+	if worlds != 2 {
+		t.Errorf("%d maps have passages, want the Vale and the Moor", worlds)
+	}
+}
+
+// AC1.1: a hero runs from the start of the Vale to the passage without a wound.
+func TestVale_WayToTheMoor(t *testing.T) {
+	t.Parallel()
+	gameMap, err := maps.Load(MapVale)
+	if err != nil {
+		t.Fatal(err)
+	}
+	room := roomOn(t, engine.Options{}, gameMap)
+	room.passages, room.first = gameMap.GetPassages(), MapVale
+	hero, to, began := room.join("ann"), gameMap.GetPassages()[0].Center, room.clock.Now()
+	room.key(hero, "S", true)
+	for hero.y < to.Y {
+		room.run(tick)
+	}
+	room.key(hero, "S", false)
+	room.key(hero, "A", true)
+	for hero.distanceTo(to.X, to.Y) > PassageTouchPx {
+		if room.run(tick); room.clock.Now().Sub(began) > 5*time.Second {
+			t.Fatalf("the hero is at (%v, %v) after 5 s", hero.x, hero.y)
+		}
+	}
+	if hero.health != Hero.MaxHealth {
+		t.Errorf("the hero has health %d, want all", hero.health)
 	}
 }
 

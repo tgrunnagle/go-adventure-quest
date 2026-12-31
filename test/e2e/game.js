@@ -1,6 +1,6 @@
 import { test as base, expect } from '@playwright/test';
 
-// The map that the lobby offers first: the players start in a walled camp, out of sight of every enemy
+// The map where every world of the lobby starts: the players start in a walled camp, out of sight of every enemy
 export const MAP_TYPE = 'vale';
 
 export const test = base.extend({
@@ -26,29 +26,31 @@ export async function openCreateForm(page) {
 }
 
 // Fills in the opened create form
-export async function fillCreateForm(page, playerName, mapType = MAP_TYPE) {
+export async function fillCreateForm(page, playerName) {
   await page.getByLabel('World Name').fill('Browser test');
   await page.getByLabel('Your Name').fill(playerName);
-  await page.getByLabel('Select Map').selectOption(mapType);
 }
 
-// Keeps the Bot Service from controlling the enemies of the games that the page creates, so that they follow
-// their script. The lobby has no such choice, so it changes the page's request
-const scriptEnemies = (page) => page.route('**/api/createGame', (route) => {
+// Adds choices to the games that the page creates from now on, which the lobby does not have
+export const addToCreate = (page, choices) => page.route('**/api/createGame', (route) => {
   const request = route.request();
   if (request.method() !== 'POST') return route.continue();
-  return route.continue({ postData: { ...request.postDataJSON(), scriptedEnemies: true } });
+  return route.continue({ postData: { ...request.postDataJSON(), ...choices } });
 });
 
-// Submits the opened create form. The enemies of the game follow their script unless they are trained: then
+// Submits the opened create form. With a mapType the world is on that map alone, such as one that players never
+// see, and else it starts in the Vale. The enemies of the game follow their script unless they are trained: then
 // a model plays them, as for every player, and nothing may depend on what they do. The Bot Service has
 // places for 10 such games
 export async function startGame(page, playerName, mapType, { trainedEnemies = false } = {}) {
-  if (!trainedEnemies) await scriptEnemies(page);
-  await fillCreateForm(page, playerName, mapType);
+  await addToCreate(page, { ...(mapType && { mapType }), ...(!trainedEnemies && { scriptedEnemies: true }) });
+  await fillCreateForm(page, playerName);
   await page.getByRole('button', { name: 'Start Game' }).click();
   await expectInGame(page, playerName);
 }
+
+// The game page shows the name of the zone that the player is in
+export const expectZone = (page, name) => expect(page.getByText(`Zone: ${name}`)).toBeVisible();
 
 // Creates a game in the lobby and returns the room code and password it displays
 export async function createGame(page, playerName, mapType, options) {

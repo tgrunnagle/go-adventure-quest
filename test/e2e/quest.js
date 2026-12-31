@@ -1,5 +1,5 @@
 // What the browser tests of fights and items share
-import { expect, heldObjects, heroOf } from './game.js';
+import { expect, expectZone, heldObjects, heroOf } from './game.js';
 
 // The enemies of the whole map, as the server has them. A page itself holds only those near its hero
 export async function allEnemies(page) {
@@ -96,9 +96,46 @@ export const runToShieldbearer = (page, name, ...onward) => (
   runAlong(page, name, [{ x: 250, y: 290 }, { x: 255, y: 364 }, { x: 1180, y: 364 }, ...onward])
 );
 
+// The hero of a player in the camp of the Vale walks through the west gate to the Moor, and stands where it arrives
+export async function goToMoor(page, name) {
+  await walkToPlace(page, name, { x: 110, y: 270 });
+  await goThrough(page, name, 'a', 'The Moor');
+}
+
+// The hero of a player in the Moor walks back to the Vale, from near the place where it arrived
+export async function goToVale(page, name) {
+  await walkToPlace(page, name, { x: 2270, y: 910 });
+  await goThrough(page, name, 'd', 'The Vale');
+}
+
+// Walks through the passage beside a hero until it is in the zone with a name. The page lets the key go by itself, as
+// the hero walks on in the new zone
+async function goThrough(page, name, key, zone) {
+  const { roomId } = await page.evaluate(() => window.gameInstance.roomInfo);
+  await page.keyboard.down(key);
+  await page.evaluate(([name, key, roomId]) => new Promise((resolve, reject) => {
+    const deadline = Date.now() + 10_000;
+    const look = () => {
+      const { roomInfo, gameStateManager } = window.gameInstance;
+      const isThere = roomInfo.roomId !== roomId && Object.values(gameStateManager.gameObjects)
+        .some(({ serverState }) => serverState.objectType === 'hero' && serverState.name === name);
+      if (!isThere && Date.now() < deadline) {
+        setTimeout(look, 10);
+        return;
+      }
+      window.dispatchEvent(new KeyboardEvent('keyup', { key }));
+      if (isThere) resolve();
+      else reject(new Error(`${name} did not get through the passage`));
+    };
+    look();
+  }), [name, key, roomId]);
+  await page.keyboard.up(key);
+  await expectZone(page, zone);
+}
+
 // Runs a hero from place to place without a stop, within 10 px on each axis. The page itself presses the keys: on a
 // busy machine each call to it takes so long that the hero would stop, or run far past a turn
-async function runAlong(page, name, places) {
+export async function runAlong(page, name, places) {
   await page.evaluate(([name, places]) => new Promise((resolve, reject) => {
     const deadline = Date.now() + 20_000;
     const held = new Set();

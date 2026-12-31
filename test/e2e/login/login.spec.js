@@ -1,5 +1,5 @@
 import {
-  clickCreateNewWorld, expect, expectInGame, expectPlayerMoves, expectPlayers, heldObjects, heroOf, MAP_TYPE, submitJoinForm, test,
+  addToCreate, clickCreateNewWorld, expect, expectInGame, expectPlayerMoves, expectPlayers, heldObjects, heroOf, submitJoinForm, test,
 } from '../game.js';
 import { BOW, noteEnemies, walkToPlace, weaponOf } from '../quest.js';
 import {
@@ -15,12 +15,13 @@ const TOKEN_LIFE_S = 8;
 
 const entries = (page) => page.getByRole('region', { name: 'Your Worlds' }).getByRole('listitem');
 
-// Creates a world in the opened lobby, under the name of the account, and returns its code and password
-async function createWorld(page, account, mapType = MAP_TYPE) {
+// Creates a world in the opened lobby, under the name of the account, and returns its code and password. With a
+// mapType, which the lobby does not have, the world is on that map alone
+async function createWorld(page, account, mapType) {
+  if (mapType) await addToCreate(page, { mapType });
   await clickCreateNewWorld(page);
   await expect(page.getByLabel('Your Name')).toHaveCount(0);
   await page.getByLabel('World Name').fill('Browser test');
-  await page.getByLabel('Select Map').selectOption(mapType);
   await page.getByRole('button', { name: 'Start Game' }).click();
   await expectInGame(page, account.name);
   return {
@@ -406,7 +407,7 @@ test('An entry from before login belongs to the account that plays it', async ({
   await signIn(cleoPage, cleo);
   const world = await createWorld(cleoPage, cleo);
   await page.goto('/');
-  const old = { ...world, name: 'Old world', mapType: MAP_TYPE, playerName: 'Al', players: [], playedAt: 1000 };
+  const old = { ...world, name: 'Old world', playerName: 'Al', players: [], playedAt: 1000 };
   await page.evaluate((entry) => window.localStorage.setItem('adventure-quest.worlds', JSON.stringify([entry])), old);
 
   await signIn(page, ann);
@@ -449,7 +450,7 @@ test('AC2.5: after a sign-out Keycloak asks for the password again, and the next
   const [page, benPage] = [await newPlayerPage(), await newPlayerPage()];
   await page.goto('/');
   // From before login
-  const old = { code: 'OLD1', name: 'Old world', mapType: 'vale', password: 'PASSWORD', playerName: 'Al', players: [], playedAt: 1000 };
+  const old = { code: 'OLD1', name: 'Old world', password: 'PASSWORD', playerName: 'Al', players: [], playedAt: 1000 };
   await page.evaluate((world) => window.localStorage.setItem('adventure-quest.worlds', JSON.stringify([world])), old);
 
   await signIn(page, ann);
@@ -474,7 +475,7 @@ test('AC2.5: after a sign-out Keycloak asks for the password again, and the next
   await page.getByRole('button', { name: 'Sign out' }).click();
   await signIn(page, ann);
   await expect(entries(page).locator('strong')).toHaveText(['Browser test', 'Old world']);
-  await expect(entries(page).first()).toContainText(`as ${ann.name}`);
+  await expect(entries(page).first()).toContainText(`As ${ann.name}`);
   await page.getByRole('button', { name: 'Play Browser test' }).click();
   await expectInGame(page, ann.name);
 });

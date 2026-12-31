@@ -34,7 +34,7 @@ func TestRoom_Closed_IgnoresEverything(t *testing.T) {
 	if storedFloat(t, room, "ann", constants.StateX) == x {
 		t.Fatal("ann does not walk before the room is closed")
 	}
-	if !room.close(nil) || room.close(nil) {
+	if !room.world.close(nil) || room.world.close(nil) {
 		t.Fatal("the room was not closed once")
 	}
 
@@ -63,12 +63,12 @@ func TestRoom_Closed_IgnoresEverything(t *testing.T) {
 func TestRoom_Close_NotAfterAnArrival(t *testing.T) {
 	t.Parallel()
 	room, _ := newManualClockRoom(t, nil)
-	mark := &roomMark{arrivals: room.arrivalCount()}
+	mark := &worldMark{arrivals: room.world.arrivalCount()}
 	addPlayer(t, room, "cat")
-	if room.close(mark) {
+	if room.world.close(mark) {
 		t.Fatal("the room was closed on somebody who had just joined")
 	}
-	if !room.close(&roomMark{arrivals: room.arrivalCount()}) {
+	if !room.world.close(&worldMark{arrivals: room.world.arrivalCount()}) {
 		t.Fatal("the room was not closed though nobody had come")
 	}
 }

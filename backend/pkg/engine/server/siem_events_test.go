@@ -175,7 +175,8 @@ func (c *playerClient) exit() {
 	}
 }
 
-var freePlayRequest = CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "vale"}
+// freePlayRequest makes a world of one room, on a map where no enemy sees the start.
+var freePlayRequest = CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "ruins"}
 
 func TestSIEMEvents_RoomAndPlayers(t *testing.T) {
 	t.Parallel()
@@ -184,7 +185,7 @@ func TestSIEMEvents_RoomAndPlayers(t *testing.T) {
 		name, mode string
 		req        CreateGameHTTPRequest
 	}{
-		{"free play", "free_play", CreateGameHTTPRequest{MapType: "vale"}},
+		{"free play", "free_play", CreateGameHTTPRequest{MapType: "ruins"}},
 		{"training", "training", CreateGameHTTPRequest{MapType: "vale", TrainingMode: true, TickMultiplier: 20}},
 		{"stepped training", "training", CreateGameHTTPRequest{MapType: "vale", TrainingMode: true, Stepped: true}},
 	}
@@ -277,7 +278,7 @@ func TestSIEMEvents_RoomAndPlayers(t *testing.T) {
 		t.Parallel()
 		st := newSIEMTest(t)
 		_, inactive := st.create(freePlayRequest)
-		_, empty := st.create(CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "vale"})
+		_, empty := st.create(CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "ruins"})
 		st.create(freePlayRequest) // Stays
 		for _, hero := range objectsOfType(empty, quest.ObjectTypeHero) {
 			empty.RemovePlayer(hero.GetID())
@@ -377,6 +378,31 @@ func TestSIEMEvents_Deaths(t *testing.T) {
 			t.Errorf("200 deaths after the first minute sent %d events, want 120", got)
 		}
 	})
+}
+
+// A room that players leave for another zone reports as many of them as deaths, and each room counts for itself.
+func TestSIEMEvents_PlayerMoved_Limited(t *testing.T) {
+	t.Parallel()
+	recorder := &siemRecorder{}
+	siem := withSIEMEvents(newSIEMEvents(recorder.provider()))
+	room, clock := newToyRoom(t, nil, siem)
+	other, _ := newToyRoom(t, nil, siem)
+	moves := func(from, to *GameRoom, n int) int {
+		for range n {
+			clock.Advance(250 * time.Millisecond)
+			from.siem.playerMoved(from, to, "ben")
+		}
+		return len(recorder.takeEvents(t))
+	}
+	if got := moves(room, other, 200); got != 120 {
+		t.Errorf("200 moves sent %d events, want 120", got)
+	}
+	if got := moves(other, room, 1); got != 1 {
+		t.Errorf("the first move out of the other room sent %d events, want 1", got)
+	}
+	if got := moves(room, other, 200); got <= 0 || got > 120 {
+		t.Errorf("200 moves in the next minute sent %d events, want up to 120", got)
+	}
 }
 
 // siemRequest is a request for the room of a siemTest, by someone who may not make it.
@@ -507,7 +533,7 @@ func TestSIEMEvents_NoSecretsOrNames(t *testing.T) {
 	t.Parallel()
 	st := newSIEMTest(t)
 
-	req := CreateGameHTTPRequest{PlayerName: "SECRET-creator", RoomName: "SECRET-room", MapType: "vale"}
+	req := CreateGameHTTPRequest{PlayerName: "SECRET-creator", RoomName: "SECRET-room", MapType: "ruins"}
 	created, room := st.createKeepingEvents(req)
 	joined := joinRoom(t, st.server, created, "SECRET-joiner", false)
 	client := st.connect(room, joined.PlayerID, joined.PlayerToken)

@@ -11,8 +11,8 @@ import (
 	"time"
 )
 
-// handleRejoinGame handles a player rejoining a game. It checks all of the request first, so a refused one
-// changes nothing.
+// handleRejoinGame handles a player rejoining a game. The room may be any of the player's world: the connection
+// goes to the one that the player is in. It checks all of the request first, so a refused one changes nothing.
 func (s *Server) handleRejoinGame(conn *Connection, req types.RejoinGameRequest) {
 	refuse := func(response types.RejoinGameResponse) {
 		conn.WriteMutex.Lock()
@@ -53,95 +53,90 @@ func (s *Server) handleRejoinGame(conn *Connection, req types.RejoinGameRequest)
 		s.reportDenied(conn.client, deniedRejoin, reason, room)
 		refuse(types.RejoinGameResponse{Error: err.Error()})
 	}
-	if _, err := room.findPlayer(req.PlayerID, req.PlayerToken, account.Subject); err != nil {
+	if err := room.world.authenticate(req.PlayerID, req.PlayerToken, account.Subject); err != nil {
 		refuseClaim(err)
 		return
 	}
+	roomID, playerID := s.placeOf(conn)
 
 	// Check if connection is already associated with a different player
-	if conn.PlayerID != "" && conn.PlayerID != req.PlayerID {
+	if playerID != "" && playerID != req.PlayerID {
 		// cleanup
-		oldRoom, exists := s.roomManager.GetGameRoom(conn.RoomID)
-		if exists {
-			log.Printf("handleRejoinGame: Removing player %s from room %s", conn.PlayerID, oldRoom.ID)
-			oldRoom.RemovePlayer(conn.PlayerID)
-			// The others see that it left, and who is the game master then
-			s.queueFullUpdate(oldRoom.ID)
+		if oldRoom, exists := s.roomManager.GetGameRoom(roomID); exists {
+			log.Printf("handleRejoinGame: Removing player %s from room %s", playerID, oldRoom.ID)
+			if zone := oldRoom.world.remove(playerID); zone != nil {
+				// The others see that it left, and who is the game master then
+				s.queueFullUpdate(zone.ID)
+			}
 		}
 	}
 
 	// Check if connection is already associated with a different room
-	if conn.RoomID != "" && conn.RoomID != req.RoomID {
+	if roomID != "" && roomID != req.RoomID {
 		// cleanup
-		oldRoom, exists := s.roomManager.GetGameRoom(conn.RoomID)
-		if exists {
-			log.Printf("handleRejoinGame: Removing connection %s from room %s", conn.ID, oldRoom.ID)
-			s.removeConnectionForRoom(conn, oldRoom)
-		}
+		log.Printf("handleRejoinGame: Removing connection %s from room %s", conn.ID, roomID)
+		s.removeConnection(conn)
 	}
 
 	// The player may have left since it was found
-	player, gameMasterChanged, err := s.registerPlayer(conn, room, req, account.Subject)
+	zone, player, err := s.rejoin(conn, room.world, req, account.Subject)
 	if err != nil {
 		refuseClaim(err)
 		return
 	}
-	if gameMasterChanged {
-		s.queueFullUpdate(room.ID)
-	}
 
 	// The key-ups of keys pressed on an earlier connection may never arrive, so start
 	// with no key held
-	s.releaseHeldKeys(room, player.ID)
+	s.releaseHeldKeys(zone, player.ID)
 
-	// Send success response. The name is read first, as nothing waits for simLock while it holds
-	// a connection's WriteMutex
-	roomName := room.RoomName()
-	mapSizeX, mapSizeY := room.Map().GetSize()
-	var moves any
-	if !room.IsTrainingMode() {
-		moves = room.rules.Moves()
+	log.Printf("Player %s rejoined game room %s", player.ID, zone.ID)
+
+	s.queueFullUpdate(zone.ID)
+}
+
+// rejoin makes conn a connection of the player that req names, for the account that sent it, in the room of the world
+// that the player is in, tells the client, and returns both. It refuses with an error of claimConnection. The token is
+// checked first, so nobody else learns that a player is on its way, or can wait for it.
+func (s *Server) rejoin(conn *Connection, w *world, req types.RejoinGameRequest, account string) (*GameRoom, *ConnectedPlayer, error) {
+	for {
+		if err := w.authenticate(req.PlayerID, req.PlayerToken, account); err != nil {
+			return nil, nil, err
+		}
+		zone := w.zoneOf(req.PlayerID)
+		if zone == nil {
+			return nil, nil, errPlayerNotFound
+		}
+		player, err := s.connectTo(conn, zone, req, account)
+		if !errors.Is(err, errPlayerNotFound) {
+			return zone, player, err
+		}
+		// The player has left, gone on into another zone, or the world closes
+		if !w.staysOpen() {
+			return nil, nil, errPlayerNotFound
+		}
 	}
+}
+
+// connectTo makes conn a connection of a player in a room, and tells the client. Both are one hold of the
+// connection's WriteMutex: the player may go on at once, and what followPlayer writes then has to come after this.
+func (s *Server) connectTo(conn *Connection, room *GameRoom, req types.RejoinGameRequest, account string) (*ConnectedPlayer, error) {
 	conn.WriteMutex.Lock()
-	err = conn.writeLocked(types.Message{
-		Type: "RejoinGameResponse",
-		Payload: util.Must(
-			json.Marshal(
-				types.RejoinGameResponse{
-					Success:      true,
-					RoomName:     roomName,
-					RoomCode:     room.RoomCode,
-					RoomPassword: room.Password,
-					PlayerName:   player.Name,
-					PlayerID:     player.ID,
-					MapTheme:     room.Map().GetTheme(),
-					Game:         room.gameName,
-					MapSizeX:     mapSizeX,
-					MapSizeY:     mapSizeY,
-					Moves:        moves,
-				},
-			),
-		),
-	})
+	player, newlyMastered, err := s.registerPlayer(conn, room, req, account)
+	if err == nil {
+		if err := conn.writeLocked(rejoined(room, player)); err != nil {
+			log.Printf("handleRejoinGame: Error sending RejoinGameResponse to connection %s: %v", conn.ID, err)
+		}
+	}
 	conn.WriteMutex.Unlock()
-	if err != nil {
-		log.Printf("handleRejoinGame: Error sending RejoinGameResponse to connection %s: %v", conn.ID, err)
-	}
-
-	log.Printf("Player %s rejoined game room %s", conn.PlayerID, conn.RoomID)
-
-	s.gameStateUpdateQueue <- GameUpdateQueueItem{
-		RoomID: conn.RoomID,
-		Update: &types.GameUpdate{FullUpdate: true},
-	}
+	s.queueFullUpdates(newlyMastered)
+	return player, err
 }
 
 // handleAction applies an input that a player sent as a message. One that the game does not know is
 // dropped without an answer.
 func (s *Server) handleAction(conn *Connection, action types.Action) {
-	room, _, exists := s.findRoomAndPlayer(conn, conn.RoomID, conn.PlayerID)
-	if !exists {
-		log.Printf("handleAction: Failed for find room %s or player %s", conn.RoomID, conn.PlayerID)
+	room, player := s.findRoomAndPlayer(conn)
+	if player == nil {
 		return
 	}
 	// A stepped room takes input only through the training step endpoint
@@ -151,9 +146,9 @@ func (s *Server) handleAction(conn *Connection, action types.Action) {
 
 	s.updateConnectionActivity(conn)
 
-	event, err := room.rules.ParseAction(conn.PlayerID, action)
+	event, err := room.rules.ParseAction(player.ID, action)
 	if err != nil {
-		log.Printf("handleAction: dropped an input of player %s: %q", conn.PlayerID, err)
+		log.Printf("handleAction: dropped an input of player %s: %q", player.ID, err)
 		return
 	}
 	s.processEvent(room, event)
@@ -231,7 +226,7 @@ func fullUpdateLocked(room *GameRoom) *types.GameUpdate {
 	// A training room, stepped or not, has no settings
 	var settings *types.RoomSettings
 	if !room.IsTrainingMode() {
-		settings = &types.RoomSettings{RoomName: room.name}
+		settings = &types.RoomSettings{RoomName: room.RoomName()}
 	}
 	gameMasterID, gameMasterName := room.gameMaster()
 	update := &types.GameUpdate{
@@ -270,28 +265,50 @@ func applyEventLocked(room *GameRoom, events ...*game_objects.GameEvent) *Handle
 		room.rules.AfterEvent(raised)
 	}
 	room.saveChangesLocked()
+	if len(result.Departures) > 0 {
+		room.letGoAllLocked(result)
+	}
 	return result
 }
 
-// handleExitGame handles a player exiting a game
-func (s *Server) handleExitGame(conn *Connection, _ types.ExitGameRequest) {
-	room, player, exists := s.findRoomAndPlayer(conn, conn.RoomID, conn.PlayerID)
+// letGoAllLocked lets the players leave that go into other zones, and notes in result that they and what they hold
+// are gone.
+func (r *GameRoom) letGoAllLocked(result *HandleEventResult) {
+	before := r.ObjectManager.GetDynamicObjects()
+	for _, departure := range result.Departures {
+		r.letGoLocked(departure)
+	}
+	for _, object := range before {
+		if _, exists := r.ObjectManager.GetObject(object.GetID()); !exists {
+			result.UpdatedObjects[object.GetID()] = nil
+		}
+	}
+}
 
+// handleExitGame handles a player exiting a game. One that is on its way into another zone leaves after its arrival.
+func (s *Server) handleExitGame(conn *Connection, _ types.ExitGameRequest) {
+	roomID, playerID := s.placeOf(conn)
+	room, exists := s.roomManager.GetGameRoom(roomID)
 	if !exists {
-		log.Printf("handleExitGame: Failed for find room %s or player %s", conn.RoomID, conn.PlayerID)
+		log.Printf("handleExitGame: Failed to find room %s", roomID)
+		s.sendErrorMessage(conn, "Room not found")
 		return
 	}
 
-	// Remove player from room
-	room.RemovePlayer(player.ID)
+	// Remove player from its room
+	zone := room.world.remove(playerID)
+	if zone == nil {
+		log.Printf("handleExitGame: Failed to find player %s", playerID)
+		s.sendErrorMessage(conn, "Player not found")
+		return
+	}
 
 	// Remove connection from room
-	s.removeConnectionForRoom(conn, room)
+	s.removeConnection(conn)
 
-	s.gameStateUpdateQueue <- GameUpdateQueueItem{RoomID: room.ID, Update: &types.GameUpdate{FullUpdate: true}}
+	s.queueFullUpdate(zone.ID)
 
 	conn.WriteMutex.Lock()
-	conn.RoomID, conn.nobodySince = "", time.Now()
 	if err := conn.writeLocked(types.Message{
 		Type:    "ExitGameResponse",
 		Payload: util.Must(json.Marshal(types.ExitGameResponse{Success: true})),
@@ -300,47 +317,40 @@ func (s *Server) handleExitGame(conn *Connection, _ types.ExitGameRequest) {
 	}
 	conn.WriteMutex.Unlock()
 
-	log.Printf("Player %s exited game room %s", player.ID, room.ID)
+	log.Printf("Player %s exited game room %s", playerID, zone.ID)
 }
 
-// registerPlayer makes conn a connection of the player that req names, for the account that sent it, and
-// reports whether that changed the game master of the room. It refuses with an error of claimConnection, and
-// then changes nothing. The player is checked and gets its connection in one hold of the room's LockObject, so
-// nobody can take its place in between, and everybody afterwards finds it connected: serverLock is held until
-// the server has the connection too.
-func (s *Server) registerPlayer(conn *Connection, room *GameRoom, req types.RejoinGameRequest, account string) (*ConnectedPlayer, bool, error) {
+// registerPlayer makes conn a connection of the player that req names, for the account that sent it, and returns
+// the IDs of the rooms whose game master that changed. It refuses with an error of claimConnection, and then changes
+// nothing. world.connect refuses, under the lock of the world, a player whose place was taken. Everybody afterwards
+// finds a player that it accepts connected: serverLock is held until the server has the connection too.
+func (s *Server) registerPlayer(conn *Connection, room *GameRoom, req types.RejoinGameRequest, account string) (*ConnectedPlayer, []string, error) {
 	s.serverLock.Lock()
 	defer s.serverLock.Unlock()
 
 	player, err := room.claimConnection(req.PlayerID, req.PlayerToken, account)
 	if err != nil {
-		return nil, false, err
+		return nil, nil, err
 	}
-	conn.RoomID = room.ID
+	s.dropConnectionLocked(conn)
+	s.addConnectionLocked(conn, room.ID)
 	conn.PlayerID = player.ID
 	conn.isBot = player.IsBot
-	if _, exists := s.connectionsByRoom[room.ID]; !exists {
-		s.connectionsByRoom[room.ID] = make(map[string]*Connection)
-	}
-	s.connectionsByRoom[room.ID][conn.ID] = conn
 	s.recordActivityLocked(room.ID, conn.isBot)
 	return player, s.syncConnectedPlayersLocked(room.ID), nil
 }
 
-func (s *Server) removeConnectionForRoom(conn *Connection, room *GameRoom) {
+// removeConnection takes a connection out of its room, so that it is in none. Only the goroutine that reads from it
+// may call it.
+func (s *Server) removeConnection(conn *Connection) {
 	s.serverLock.Lock()
-	if _, exists := s.connectionsByRoom[room.ID]; exists {
-		delete(s.connectionsByRoom[room.ID], conn.ID)
-		if len(s.connectionsByRoom[room.ID]) == 0 {
-			delete(s.connectionsByRoom, room.ID)
-		}
-	}
-	s.recordActivityLocked(room.ID, conn.isBot)
-	gameMasterChanged := s.syncConnectedPlayersLocked(room.ID)
+	roomID := conn.RoomID
+	s.dropConnectionLocked(conn)
+	conn.RoomID, conn.nobodySince = "", time.Now()
+	s.recordActivityLocked(roomID, conn.isBot)
+	newlyMastered := s.syncConnectedPlayersLocked(roomID)
 	s.serverLock.Unlock()
-	if gameMasterChanged {
-		s.queueFullUpdate(room.ID)
-	}
+	s.queueFullUpdates(newlyMastered)
 }
 
 func (s *Server) updateConnectionActivity(conn *Connection) {
@@ -360,16 +370,24 @@ func (s *Server) sendErrorMessage(conn *Connection, message string) {
 	conn.WriteMutex.Unlock()
 }
 
-func (s *Server) findRoomAndPlayer(conn *Connection, roomID string, playerID string) (*GameRoom, *ConnectedPlayer, bool) {
+// findRoomAndPlayer returns the room of a connection and its player. The player is nil if it is not in that room, and
+// the client then gets an error message. It gets none while the player goes into another zone and its connection has
+// not followed yet: what the client sends until then is dropped.
+func (s *Server) findRoomAndPlayer(conn *Connection) (*GameRoom, *ConnectedPlayer) {
+	roomID, playerID := s.placeOf(conn)
 	room, exists := s.roomManager.GetGameRoom(roomID)
 	if !exists {
+		log.Printf("Dropped a message for room %s, which does not exist", roomID)
 		s.sendErrorMessage(conn, "Room not found")
-		return nil, nil, false
+		return nil, nil
 	}
-	player, exists := room.GetPlayer(playerID)
-	if !exists {
+	player, inRoom := room.GetPlayer(playerID)
+	if inRoom {
+		return room, player
+	}
+	if !room.world.isMember(playerID) {
+		log.Printf("Dropped a message of player %s, who is not in room %s", playerID, roomID)
 		s.sendErrorMessage(conn, "Player not found")
-		return nil, nil, false
 	}
-	return room, player, true
+	return room, nil
 }

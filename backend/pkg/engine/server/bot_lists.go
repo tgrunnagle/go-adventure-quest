@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -104,6 +105,20 @@ func getFromBotService(ctx context.Context, path string, query url.Values, v any
 	return nil
 }
 
+// botsOf asks the Bot Service for the bots of a room, in the order they were added. The service knows them by the code
+// of their world, which all of its zones share, so of its answer only those count whose player is in the room. Names
+// tell which that is: a world has each only once.
+func botsOf(ctx context.Context, room *GameRoom) ([]botServiceBotInfo, *botServiceError) {
+	var bots []botServiceBotInfo
+	if failed := getFromBotService(ctx, "/bots", url.Values{"room_code": {room.RoomCode}}, &bots); failed != nil {
+		return nil, failed
+	}
+	return slices.DeleteFunc(bots, func(bot botServiceBotInfo) bool {
+		// The service lists only the bots of the code, as asked. This holds also if it did not
+		return !strings.EqualFold(bot.RoomCode, room.RoomCode) || !room.hasBot(bot.PlayerName)
+	}), nil
+}
+
 // HandleListBots handles GET /api/rooms/{roomId}/bots: the bots of a room, for any player or
 // spectator of it.
 func (s *Server) HandleListBots(w http.ResponseWriter, r *http.Request) {
@@ -163,20 +178,15 @@ func (s *Server) HandleListBots(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var bots []botServiceBotInfo
-	if failed := getFromBotService(r.Context(), "/bots", url.Values{"room_code": {room.RoomCode}}, &bots); failed != nil {
+	bots, failed := botsOf(r.Context(), room)
+	if failed != nil {
 		w.WriteHeader(failed.status)
 		writeJSON(w, botErrorResponse{Error: failed.message})
 		return
 	}
-
-	// The Bot Service lists only the room's bots, as asked. Checking again keeps the bots of
-	// other rooms out also if it did not
 	summaries := make([]BotSummary, 0, len(bots))
 	for _, bot := range bots {
-		if strings.EqualFold(bot.RoomCode, room.RoomCode) {
-			summaries = append(summaries, BotSummary{BotID: bot.BotID, PlayerName: bot.PlayerName})
-		}
+		summaries = append(summaries, BotSummary{BotID: bot.BotID, PlayerName: bot.PlayerName})
 	}
 	w.WriteHeader(http.StatusOK)
 	writeJSON(w, ListBotsResponse{Success: true, Bots: summaries})

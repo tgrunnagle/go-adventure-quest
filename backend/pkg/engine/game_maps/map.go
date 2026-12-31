@@ -11,6 +11,11 @@ type Coords struct {
 }
 
 type Map interface {
+	// Returns the name of the map in its catalog
+	GetType() MapType
+	// Returns the start of the coordinates in the IDs of what the game puts at marks, which is empty for a map
+	// without one (see MapMetadata.IDPrefix)
+	GetIDPrefix() string
 	// Returns the name of the map
 	GetName() string
 	// Returns the name of the art the client draws the map with
@@ -31,6 +36,19 @@ type Map interface {
 	GetMarks(cell byte) []Mark
 	// Returns the origin coordinates of the map in pixels
 	GetOriginCoordinates() *Coords
+	// Returns the passages to other maps
+	GetPassages() []Passage
+}
+
+// Passage is a place from which one comes to a passage of another map.
+type Passage struct {
+	ID string
+	// Center is where it is, and Arrival where who comes from the other map through it stands, in pixels
+	Center, Arrival Coords
+	// ToMap and ToPassage are the other map and its passage, and ToName is the name of that map
+	ToMap     MapType
+	ToPassage string
+	ToName    string
 }
 
 // Mark is a cell of the layout that is not a block.
@@ -42,6 +60,8 @@ type Mark struct {
 }
 
 type BaseMap struct {
+	Type              MapType
+	IDPrefix          string
 	Name              string
 	Theme             string
 	Objects           map[string]game_objects.GameObject
@@ -53,7 +73,8 @@ type BaseMap struct {
 	// SizeX and SizeY are the size of the map, which a canvas that is smaller shows a part of
 	SizeX, SizeY int32
 	// layout has the rows of the layout, for the marks
-	layout []string
+	layout   []string
+	passages []Passage
 }
 
 // NewBaseMap returns a map that fits on its canvas.
@@ -87,14 +108,28 @@ func (m *BaseMap) GetMarks(cell byte) []Mark {
 	for row, line := range m.layout {
 		for column := range len(line) {
 			if line[column] == cell {
-				marks = append(marks, Mark{Column: column, Row: row, Center: Coords{
-					X: (float64(column) + 0.5) * constants.BlockSizeUnitPixels,
-					Y: (float64(row) + 0.5) * constants.BlockSizeUnitPixels,
-				}})
+				marks = append(marks, Mark{Column: column, Row: row, Center: cellCenter(column, row)})
 			}
 		}
 	}
 	return marks
+}
+
+// cellCenter returns the middle of a cell in pixels.
+func cellCenter(column, row int) Coords {
+	return Coords{X: (float64(column) + 0.5) * constants.BlockSizeUnitPixels, Y: (float64(row) + 0.5) * constants.BlockSizeUnitPixels}
+}
+
+func (m *BaseMap) GetPassages() []Passage {
+	return m.passages
+}
+
+func (m *BaseMap) GetType() MapType {
+	return m.Type
+}
+
+func (m *BaseMap) GetIDPrefix() string {
+	return m.IDPrefix
 }
 
 func (m *BaseMap) GetName() string {

@@ -1,4 +1,4 @@
-import { createGame, expect, expectShown, heldObjects, heroOf, openCreateForm, shownTexts, test } from './game.js';
+import { createGame, expect, expectShown, heldObjects, heroOf, shownTexts, test } from './game.js';
 import { enemyOf, headFor, letGo, noteEnemies, noteWindups, strike, STRIKE_FROM_PX, walkTo } from './quest.js';
 
 // The marauder and the hunter, which only ever follow their scripts, on the map that has them: one screen
@@ -94,11 +94,9 @@ test('AC2.1: a marauder comes around a wall to a hero that hides behind it, and 
   expect(await engaged()).toEqual([MARAUDER]);
 });
 
-test('AC3.1: a player finds the Ruins in the lobby and kills a marauder there', async ({ newPlayerPage }) => {
+test('AC3.1: a player kills a marauder in the Ruins', async ({ newPlayerPage }) => {
   test.setTimeout(150_000);
   const alice = await newPlayerPage();
-  await openCreateForm(alice);
-  await expect(alice.getByLabel('Select Map').getByRole('option', { name: 'The Ruins' })).toHaveCount(1);
   await createGame(alice, 'Alice', RUINS_MAP);
   await expect.poll(async () => (await heldObjects(alice, 'enemy')).map(({ id, kind, name }) => [id, kind, name]).sort()).toEqual([
     [HUNTER, 'hunter', 'Hunter'], [MARAUDER, 'marauder', 'Marauder'], [OTHER_MARAUDER, 'marauder', 'Marauder'], [SKELETON, 'skeleton', 'Skeleton'],

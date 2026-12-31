@@ -1,182 +1,35 @@
 import {
-  createGame, expect, expectInGame, fillCreateForm, fillJoinForm, MAP_TYPE, openCreateForm, startGame, submitJoinForm, test,
+  expect, expectInGame, expectPlayers, expectZone, fillCreateForm, joinGame, openCreateForm, test,
 } from './game.js';
 
-// The lobby tries a failed load of the maps three times, 1 s and then 2 s apart
-const RETRIES_MS = 1000 + 2000;
-
-const mapSelect = (page) => page.getByLabel('Select Map');
-const mapError = (page) => page.getByText('Failed to load maps');
-const retryButton = (page) => page.getByRole('button', { name: 'Retry' });
-const formError = (page) => page.getByText('Please fill in all fields');
-
-// Answers each request of the page for the maps with answer(route, n), n counting the requests
-// from 1, and returns the count of them, which grows as they come
-async function routeMaps(page, answer) {
-  const requests = { count: 0 };
-  await page.route('**/api/maps', (route) => {
-    if (route.request().method() !== 'GET') return route.fallback();
-    requests.count++;
-    return answer(route, requests.count);
-  });
-  return requests;
-}
-
-const passThrough = (route) => route.fallback();
-const abort = (route) => route.abort();
-
-// The texts of the console messages of the page from now on
-const recordConsole = (page) => {
-  const messages = [];
-  page.on('console', (message) => messages.push({ type: message.type(), text: message.text() }));
-  return messages;
-};
-
-const mapLoadErrors = (messages) => messages.filter(({ text }) => text.startsWith('Error loading maps:'));
-
-test('two failed loads of the maps are tried again, and a game is created', async ({ page }) => {
-  const messages = recordConsole(page);
-  const requests = await routeMaps(page, (route, n) => (n <= 2 ? abort(route) : passThrough(route)));
-  await openCreateForm(page);
-  // While it tries again the select says so, and no error shows
-  await expect(mapSelect(page)).toHaveText('Loading maps...');
-  await expect(mapSelect(page)).toBeDisabled();
-  await expect.poll(() => requests.count).toBe(2);
-  await expect(mapError(page)).toHaveCount(0);
-
-  await expect(mapSelect(page).locator(`option[value="${MAP_TYPE}"]`)).toBeAttached();
-  await expect(mapSelect(page)).not.toContainText('Loading maps...');
-  await expect(mapError(page)).toHaveCount(0);
-  expect(requests.count).toBe(3);
-  expect(mapLoadErrors(messages)).toHaveLength(2);
-  await startGame(page, 'Alice');
+const roomOf = async (page) => ({
+  code: await page.locator('p', { hasText: 'World Code:' }).locator('strong').innerText(),
+  password: await page.locator('p', { hasText: 'Password:' }).locator('strong').innerText(),
 });
 
-test('after three failed loads the maps show an error, and Retry loads them again, tries included', async ({ page }) => {
-  const messages = recordConsole(page);
-  let answer = abort;
-  const requests = await routeMaps(page, (route) => answer(route));
-  await openCreateForm(page);
-  await expect(mapError(page)).toBeVisible({ timeout: RETRIES_MS + 10_000 });
-  await expect(retryButton(page)).toBeVisible();
-  expect(requests.count).toBe(3);
-  expect(mapLoadErrors(messages)).toHaveLength(3);
-
-  // Retry tries three times too, and shows no error while it does
-  await retryButton(page).click();
-  await expect(mapError(page)).toHaveCount(0);
-  await expect(mapSelect(page)).toHaveText('Loading maps...');
-  await expect(mapError(page)).toBeVisible({ timeout: RETRIES_MS + 10_000 });
-  expect(requests.count).toBe(6);
-  expect(mapLoadErrors(messages)).toHaveLength(6);
-
-  answer = passThrough;
-  await retryButton(page).click();
-  await expect(mapSelect(page).locator(`option[value="${MAP_TYPE}"]`)).toBeAttached();
-  await expect(mapSelect(page)).toBeEnabled();
-  await expect(mapError(page)).toHaveCount(0);
-  await expect(retryButton(page)).toHaveCount(0);
-  expect(requests.count).toBe(7);
-});
-
-for (const [status, tries] of [[404, 1], [503, 3]]) {
-  test(`a ${status} from the maps is tried ${tries === 1 ? 'once' : `${tries} times`}, then shows the error and Retry`, async ({ page }) => {
-    const requests = await routeMaps(page, (route) =>
-      route.fulfill({ status, json: { error: 'No maps here' }, headers: { 'Access-Control-Allow-Origin': '*' } }));
-    await openCreateForm(page);
-    await expect(mapError(page)).toBeVisible({ timeout: RETRIES_MS + 10_000 });
-    await expect(retryButton(page)).toBeVisible();
-    // Long enough for a retry that should not come
-    await page.waitForTimeout(1500);
-    expect(requests.count).toBe(tries);
-  });
-}
-
-test('the error of the maps and the error of the create form are kept apart, and Join shows neither', async ({ page }) => {
-  await routeMaps(page, abort);
-  await openCreateForm(page);
-  await expect(mapError(page)).toBeVisible({ timeout: RETRIES_MS + 10_000 });
-
-  // Without a map the create form fails with its own error, and the error of the maps stays
-  await page.getByLabel('World Name').fill('Browser test');
-  await page.getByLabel('Your Name').fill('Alice');
-  await page.getByRole('button', { name: 'Start Game' }).click();
-  await expect(formError(page)).toBeVisible();
-  await expect(mapError(page)).toBeVisible();
-  await expect(retryButton(page)).toBeVisible();
-
-  await page.getByRole('button', { name: 'Join Existing World' }).click();
-  await expect(page.getByLabel('World Code')).toBeVisible();
-  await expect(mapError(page)).toHaveCount(0);
-  await expect(retryButton(page)).toHaveCount(0);
-});
-
-test('leaving the lobby while a retry waits sends no more requests for the maps', async ({ newPlayerPage }) => {
+test('AC1.9 of #64: the lobby shows no map, and a new world starts in the Vale for who creates it and who joins', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
-  const room = await createGame(alice, 'Alice');
-
-  const bob = await newPlayerPage();
-  const messages = recordConsole(bob);
-  const requests = await routeMaps(bob, abort);
-  // Bob's time stands still, so the retry after the first failed load waits until he has left
-  const start = Date.now();
-  await bob.clock.install({ time: start });
-  await bob.clock.pauseAt(start);
-  await fillJoinForm(bob, 'Bob', room);
-  await expect.poll(() => mapLoadErrors(messages).length).toBe(1);
-  await submitJoinForm(bob);
-  await expect(bob).toHaveURL(/\/game\?/);
-  await bob.clock.resume();
-  await expectInGame(bob, 'Bob');
-
-  // Longer than every retry would take
-  await bob.waitForTimeout(RETRIES_MS + 500);
-  expect(requests.count).toBe(1);
-  expect(mapLoadErrors(messages)).toHaveLength(1);
-});
-
-test('a load of the maps that fails after leaving the lobby is dropped, and starts no retry', async ({ newPlayerPage }) => {
-  const alice = await newPlayerPage();
-  const room = await createGame(alice, 'Alice');
-
-  const bob = await newPlayerPage();
-  const messages = recordConsole(bob);
-  // The first request waits until it is let go
-  let held;
-  const heldRequest = new Promise((resolve) => { held = resolve; });
-  const requests = await routeMaps(bob, (route) => held(route));
-  await fillJoinForm(bob, 'Bob', room);
-  const route = await heldRequest;
-  await submitJoinForm(bob);
-  await expectInGame(bob, 'Bob');
-
-  // It fails once the lobby is gone: nothing is logged, and no retry is sent
-  await route.abort();
-  await bob.waitForTimeout(RETRIES_MS + 500);
-  expect(requests.count).toBe(1);
-  expect(mapLoadErrors(messages)).toEqual([]);
-});
-
-test('AC2.1: the lobby offers the maps of the quest only, with the Vale chosen', async ({ page }) => {
-  await openCreateForm(page);
-  await expect(mapSelect(page).locator('option')).toHaveText([/^The Vale/, /^The Arena/, /^The Ruins/]);
-  await expect(mapSelect(page)).toHaveValue(MAP_TYPE);
-});
-
-test('the create form asks for the names and the map, shows the map, and sends just these', async ({ page }) => {
-  await openCreateForm(page);
-  await expect(mapSelect(page)).toHaveValue(MAP_TYPE);
-  const form = page.locator('form');
+  const asked = [];
+  alice.on('request', request => asked.push(new URL(request.url()).pathname));
+  await openCreateForm(alice);
+  const form = alice.locator('form');
   await expect(form.getByRole('textbox')).toHaveCount(2);
-  await expect(form.getByRole('combobox')).toHaveCount(1);
+  await expect(form.getByRole('combobox')).toHaveCount(0);
   await expect(form.getByRole('checkbox')).toHaveCount(0);
   await expect(form.getByRole('button')).toHaveText(['Start Game']);
-  const mapName = await mapSelect(page).locator('option:checked').innerText();
-  await expect(page.getByRole('img', { name: `Map ${mapName.trim()}` })).toBeVisible();
+  await expect(alice.getByRole('img')).toHaveCount(0);
+  await expect(alice.locator('body')).not.toContainText(/\b(map|vale|moor|arena|ruins)\b/i);
 
-  await fillCreateForm(page, 'Alice');
-  const request = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/api/createGame'));
-  await page.getByRole('button', { name: 'Start Game' }).click();
-  expect((await request).postDataJSON()).toEqual({ playerName: 'Alice', roomName: 'Browser test', mapType: MAP_TYPE });
-  await expectInGame(page, 'Alice');
+  await fillCreateForm(alice, 'Alice');
+  const request = alice.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/api/createGame'));
+  await alice.getByRole('button', { name: 'Start Game' }).click();
+  expect((await request).postDataJSON()).toEqual({ playerName: 'Alice', roomName: 'Browser test' });
+  await expectInGame(alice, 'Alice');
+  expect(asked.filter(path => path.startsWith('/api/'))).toEqual(expect.not.arrayContaining(['/api/maps']));
+
+  const bob = await joinGame(newPlayerPage, 'Bob', await roomOf(alice));
+  for (const page of [alice, bob]) {
+    await expectZone(page, 'The Vale');
+    await expectPlayers(page, ['Alice', 'Bob']);
+  }
 });

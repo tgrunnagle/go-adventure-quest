@@ -17,8 +17,8 @@ const PLAYER_CHECK_INTERVAL = time.Second
 // LOST_PLAYER_TIMEOUT, as if they had left, and returns their IDs. Bot players have rules of their own, and in a
 // training or stepped room nobody is removed, as clients may drive it over HTTP alone.
 //
-// That a player has no connection and its removal are one hold of LockObject. So a rejoin (see
-// claimConnection) either comes first, and the player stays, or finds it gone.
+// That a player has no connection and that it is no member any more are one hold of the lock of the world. So a
+// rejoin (see claimConnection) either comes first, and the player stays, or finds it gone.
 func (r *GameRoom) removeLostPlayers() []string {
 	if r.IsTrainingMode() || r.IsStepped() {
 		return nil
@@ -31,20 +31,33 @@ func (r *GameRoom) removeLostPlayers() []string {
 		return nil
 	}
 
-	now := r.now()
-	var lost []string
-	for id, player := range r.Players {
-		if player.IsBot || player.connected || now.Sub(player.lostConnectionAt) < LOST_PLAYER_TIMEOUT {
-			continue
-		}
+	lost := r.world.forgetLost(r)
+	for _, id := range lost {
 		r.removePlayerObject(id)
 		delete(r.Players, id)
 		r.siem.playerLeft(r, id)
-		lost = append(lost, id)
 	}
 	if len(lost) > 0 {
-		r.updateGameMasterLocked(now)
+		r.updateGameMasterLocked()
 		r.saveChangesLocked()
+	}
+	return lost
+}
+
+// forgetLost takes the members out of the world that are in a room and have been without a connection for
+// LOST_PLAYER_TIMEOUT, but no bot players, and returns their IDs. The caller holds both locks of the room, which it
+// takes them out of too.
+func (w *world) forgetLost(room *GameRoom) []string {
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	now := w.now()
+	var lost []string
+	for id, m := range w.members {
+		if m.zone != room || m.player.IsBot || m.player.connected || now.Sub(m.player.lostConnectionAt) < LOST_PLAYER_TIMEOUT {
+			continue
+		}
+		delete(w.members, id)
+		lost = append(lost, id)
 	}
 	return lost
 }

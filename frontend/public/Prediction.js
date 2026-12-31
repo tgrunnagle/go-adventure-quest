@@ -147,13 +147,14 @@ export class Prediction {
         this.start(null);
     }
 
-    // Begins anew after a rejoin, with the `moves` of the server: the next input has the number 1. Until the next
-    // state the hero stays where it is. Without moves, as in a training room, nothing is predicted
-    start(moves) {
+    // Begins anew after a rejoin, with the `moves` of the server: the next input has the number 1. In another zone the
+    // numbers go on after lastNumber, as inputs that were on their way arrive there too. Until the next state the hero
+    // stays where it is. Without moves, as in a training room, nothing is predicted
+    start(moves, lastNumber = 0) {
         this.stop();
         this.moves = moves ?? null;
         if (!this.moves) this.hero = null;
-        this.lastNumber = 0;
+        this.lastNumber = lastNumber;
         this.state = null;
         // Whether the first state of the hero is still to come
         this.isStarting = true;

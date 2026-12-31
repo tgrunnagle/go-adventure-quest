@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
@@ -65,8 +66,10 @@ type GameUpdateQueueItem struct {
 type Connection struct {
 	ID         string
 	connection *websocket.Conn
-	RoomID     string
-	PlayerID   string
+	// RoomID and PlayerID are the room that the connection is one of, or empty, and its player. They are guarded
+	// by serverLock (see placeOf): a connection follows its player into another zone
+	RoomID   string
+	PlayerID string
 	// isBot is whether the player is a bot player, or nobody: an enemy controller
 	isBot bool
 	// isController is whether the connection controls, or has controlled, the enemies of its room.
@@ -360,8 +363,8 @@ func (s *Server) handleConnection(conn *Connection) {
 				log.Printf("Closed connection %s: nothing came from it for %v", conn.ID, s.silenceTimeout)
 			} else if websocket.IsCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway) {
 				// Don't log every normal closure, it clutters the logs
-				if conn.RoomID != "" {
-					log.Printf("Connection %s closed normally from room %s", conn.ID, conn.RoomID)
+				if roomID, _ := s.placeOf(conn); roomID != "" {
+					log.Printf("Connection %s closed normally from room %s", conn.ID, roomID)
 				}
 			} else {
 				log.Printf("Error reading message: %v", err)
@@ -447,10 +450,12 @@ func (s *Server) handleConnection(conn *Connection) {
 	}
 }
 
-// handleDisconnect handles unexpected disconnections
+// handleDisconnect handles unexpected disconnections. If its player is on its way into another zone, the loss counts
+// after the arrival.
 func (s *Server) handleDisconnect(conn *Connection) {
+	roomID, playerID := s.placeOf(conn)
 	// If connection is not associated with a room, nothing to do
-	if conn.RoomID == "" {
+	if roomID == "" {
 		return
 	}
 
@@ -459,57 +464,86 @@ func (s *Server) handleDisconnect(conn *Connection) {
 		return
 	}
 
-	log.Printf("Handling disconnect for connection %s from room %s", conn.ID, conn.RoomID)
-
 	s.serverLock.Lock()
-	s.recordActivityLocked(conn.RoomID, conn.isBot)
-	delete(s.connectionsByRoom[conn.RoomID], conn.ID)
-	playerConnected := false
-	for _, other := range s.connectionsByRoom[conn.RoomID] {
-		playerConnected = playerConnected || other.PlayerID == conn.PlayerID
-	}
-	gameMasterChanged := s.syncConnectedPlayersLocked(conn.RoomID)
+	// It may have followed its player since
+	roomID = conn.RoomID
+	s.recordActivityLocked(roomID, conn.isBot)
+	s.dropConnectionLocked(conn)
+	room, exists := s.roomManager.GetGameRoom(roomID)
+	playerConnected := exists && s.isConnectedLocked(room.world, playerID)
+	newlyMastered := s.syncConnectedPlayersLocked(roomID)
 	s.serverLock.Unlock()
-	if gameMasterChanged {
-		s.queueFullUpdate(conn.RoomID)
-	}
+	log.Printf("Handling disconnect for connection %s from room %s", conn.ID, roomID)
+	s.queueFullUpdates(newlyMastered)
 
-	if room, exists := s.roomManager.GetGameRoom(conn.RoomID); exists && !playerConnected {
+	if exists && !playerConnected {
 		if conn.isBot {
 			// A bot player never rejoins, so it would only hold a place
-			s.removeBotPlayer(room, conn.PlayerID)
-		} else {
+			s.removeBotPlayer(room.world, playerID)
+		} else if zone := room.world.zoneOf(playerID); zone != nil {
 			// The key releases can no longer arrive. A player that has already rejoined on
 			// another connection started over there, and keeps the keys it pressed since.
-			s.releaseHeldKeys(room, conn.PlayerID)
+			s.releaseHeldKeys(zone, playerID)
 		}
 	}
 }
 
-// removeBotPlayer removes a bot player from a room and shows that to the others.
-func (s *Server) removeBotPlayer(room *GameRoom, playerID string) {
-	room.RemovePlayer(playerID)
-	s.gameStateUpdateQueue <- GameUpdateQueueItem{RoomID: room.ID, Update: &types.GameUpdate{FullUpdate: true}}
-	log.Printf("Removed bot player %s, which has no connection, from room %s", playerID, room.ID)
+// isConnectedLocked reports whether a player or spectator has a connection to any room of a world. The caller must
+// hold serverLock.
+func (s *Server) isConnectedLocked(w *world, playerID string) bool {
+	for _, zone := range w.zones {
+		for _, conn := range s.connectionsByRoom[zone.ID] {
+			if conn.PlayerID == playerID {
+				return true
+			}
+		}
+	}
+	return false
 }
 
-// syncConnectedPlayersLocked tells a room which of its players have a connection, from the
-// connections the server holds for it, and reports whether its game master changed. Telling the
-// room the whole set under serverLock keeps it in step with connectionsByRoom, also when a
+// removeBotPlayer removes a bot player from a world and shows that to the others.
+func (s *Server) removeBotPlayer(w *world, playerID string) {
+	zone := w.remove(playerID)
+	if zone == nil {
+		return
+	}
+	s.queueFullUpdate(zone.ID)
+	log.Printf("Removed bot player %s, which has no connection, from room %s", playerID, zone.ID)
+}
+
+// syncConnectedPlayersLocked tells the world of a room which of its players have a connection, from the
+// connections the server holds for its rooms, and returns the IDs of the rooms whose game master changed.
+// Telling the world the whole set under serverLock keeps it in step with connectionsByRoom, also when a
 // connection moves to another player. The caller must hold serverLock, which comes before the
-// room's LockObject.
-func (s *Server) syncConnectedPlayersLocked(roomID string) bool {
+// LockObject of a room.
+func (s *Server) syncConnectedPlayersLocked(roomID string) []string {
 	room, exists := s.roomManager.GetGameRoom(roomID)
 	if !exists {
-		return false
+		return nil
 	}
 	connected := make(map[string]bool)
-	for _, conn := range s.connectionsByRoom[roomID] {
-		if !conn.isController {
-			connected[conn.PlayerID] = true
+	for _, zone := range room.world.zones {
+		for _, conn := range s.connectionsByRoom[zone.ID] {
+			if !conn.isController {
+				connected[conn.PlayerID] = true
+			}
 		}
 	}
-	return room.setConnectedPlayers(connected)
+	room.world.setConnected(connected)
+	var changed []string
+	for _, zone := range room.world.zones {
+		if zone.updateGameMaster() {
+			changed = append(changed, zone.ID)
+		}
+	}
+	return changed
+}
+
+// queueFullUpdates is queueFullUpdate for several rooms.
+func (s *Server) queueFullUpdates(roomIDs []string) {
+	for _, roomID := range roomIDs {
+		s.queueFullUpdate(roomID)
+	}
 }
 
 // queueFullUpdate asks for a full update of a room, read when it is sent.
@@ -559,32 +593,39 @@ func (s *Server) hasConnectedPersonLocked(roomID string) bool {
 	return false
 }
 
-// isInactiveLocked reports whether a room has been without activity for too long: for
-// ROOM_CONNECTED_INACTIVE_TIMEOUT while a person is connected, and otherwise, as always in a
-// training or stepped room, for ROOM_INACTIVE_TIMEOUT. The caller must hold serverLock.
-func (s *Server) isInactiveLocked(room *GameRoom, now time.Time) bool {
-	timeout := ROOM_INACTIVE_TIMEOUT
-	if !room.IsTrainingMode() && !room.IsStepped() && s.hasConnectedPersonLocked(room.ID) {
-		timeout = ROOM_CONNECTED_INACTIVE_TIMEOUT
-	}
-	return now.Sub(s.lastActivity[room.ID]) > timeout
+// hasPersonInWorldLocked is hasConnectedPersonLocked for all rooms of a world.
+func (s *Server) hasPersonInWorldLocked(w *world) bool {
+	return slices.ContainsFunc(w.zones, func(zone *GameRoom) bool { return s.hasConnectedPersonLocked(zone.ID) })
 }
 
-// isUnattendedLocked reports whether a room has had no connection of a person for
+// isInactiveLocked reports whether a world has been without activity in any room for too long: for
+// ROOM_CONNECTED_INACTIVE_TIMEOUT while a person is connected, and otherwise, as always in a
+// training or stepped room, for ROOM_INACTIVE_TIMEOUT. The caller must hold serverLock.
+func (s *Server) isInactiveLocked(w *world, now time.Time) bool {
+	timeout := ROOM_INACTIVE_TIMEOUT
+	if first := w.first(); !first.IsTrainingMode() && !first.IsStepped() && s.hasPersonInWorldLocked(w) {
+		timeout = ROOM_CONNECTED_INACTIVE_TIMEOUT
+	}
+	return !slices.ContainsFunc(w.zones, func(zone *GameRoom) bool { return now.Sub(s.lastActivity[zone.ID]) <= timeout })
+}
+
+// isUnattendedLocked reports whether a world has had no connection of a person in any room for
 // ROOM_UNATTENDED_TIMEOUT, and records the time if it has one now. A training room or a stepped
 // room is never unattended: its client may drive it over HTTP alone. The caller must hold
 // serverLock.
-func (s *Server) isUnattendedLocked(room *GameRoom, now time.Time) bool {
-	if room.IsTrainingMode() || room.IsStepped() {
+func (s *Server) isUnattendedLocked(w *world, now time.Time) bool {
+	first := w.first()
+	if first.IsTrainingMode() || first.IsStepped() {
 		return false
 	}
-	if s.hasConnectedPersonLocked(room.ID) {
-		s.lastPersonConnected[room.ID] = now
-		return false
+	var last time.Time
+	for _, zone := range w.zones {
+		if seen := s.lastPersonConnected[zone.ID]; seen.After(last) {
+			last = seen
+		}
 	}
-	last, seen := s.lastPersonConnected[room.ID]
-	if !seen {
-		s.lastPersonConnected[room.ID] = now
+	if last.IsZero() || s.hasPersonInWorldLocked(w) {
+		s.lastPersonConnected[first.ID] = now
 		return false
 	}
 	return now.Sub(last) > ROOM_UNATTENDED_TIMEOUT
@@ -613,13 +654,14 @@ func (s *Server) sendGameUpdate(update GameUpdateQueueItem) error {
 
 	// Collect connections, each with its player: a rejoin can change that meanwhile
 	type recipient struct {
-		conn     *Connection
-		playerID string
+		conn         *Connection
+		playerID     string
+		isController bool
 	}
 	s.serverLock.Lock()
 	recipients := make([]recipient, 0)
 	for _, conn := range s.connectionsByRoom[update.RoomID] {
-		recipients = append(recipients, recipient{conn: conn, playerID: conn.PlayerID})
+		recipients = append(recipients, recipient{conn: conn, playerID: conn.PlayerID, isController: conn.isController})
 	}
 	s.serverLock.Unlock()
 	if len(recipients) == 0 {
@@ -641,6 +683,11 @@ func (s *Server) sendGameUpdate(update GameUpdateQueueItem) error {
 		// For training games, skip this update for spectators due to throttling, to
 		// maintain a viewable frame rate
 		if shouldThrottle && room.isSpectator(to.playerID) {
+			continue
+		}
+		// One that has gone into another zone, whose connection has not followed yet, no longer sees this one.
+		// One that has exited on another connection does, and so sees its hero go
+		if _, inRoom := room.GetPlayer(to.playerID); !inRoom && !to.isController && room.world.isMember(to.playerID) {
 			continue
 		}
 		seen := updateMessage
@@ -733,10 +780,8 @@ func (s *Server) cleanupInactiveRooms() {
 func (s *Server) removeInactiveRooms() {
 	// At the same time, as each of them may wait for the database
 	var removing sync.WaitGroup
-	for _, roomID := range s.roomManager.GetGameRoomIDs() {
-		if room, exists := s.roomManager.GetGameRoom(roomID); exists {
-			removing.Go(func() { s.removeRoomIfIdle(room) })
-		}
+	for _, w := range s.roomManager.listWorlds() {
+		removing.Go(func() { s.removeWorldIfIdle(w) })
 	}
 	removing.Wait()
 }
@@ -754,17 +799,12 @@ func (s *Server) removeUnconnectedBots() {
 		if len(botIDs) == 0 {
 			continue
 		}
-		connected := make(map[string]bool)
 		s.serverLock.Lock()
-		for _, conn := range s.connectionsByRoom[roomID] {
-			connected[conn.PlayerID] = true
-		}
+		unconnected := slices.DeleteFunc(botIDs, func(botID string) bool { return s.isConnectedLocked(room.world, botID) })
 		s.serverLock.Unlock()
 		// Removing a player waits for the simulation lock, so never while holding serverLock
-		for _, botID := range botIDs {
-			if !connected[botID] {
-				s.removeBotPlayer(room, botID)
-			}
+		for _, botID := range unconnected {
+			s.removeBotPlayer(room.world, botID)
 		}
 	}
 }
@@ -777,7 +817,7 @@ func (s *Server) addRoomWithFreeCode(ctx context.Context, room *GameRoom, onAdd 
 	askPeers := s.peers != nil
 	for range maxRoomCodeDraws {
 		// Nobody else has the room yet, so its code can still change
-		room.RoomCode = s.newRoomCode()
+		room.world.setCode(s.newRoomCode())
 		if askPeers {
 			owner, err := s.peers.findOwner(ctx, roomKeyCode, room.RoomCode)
 			if err != nil {
@@ -811,7 +851,7 @@ func (s *Server) AddGameRoomAndStartTick(room *GameRoom, onAdd func()) error {
 	if err := s.roomManager.AddGameRoomBelowLimit(room, s.maxRooms(), onAdd); err != nil {
 		return err
 	}
-	room.StartTickLoop(s.tick)
+	s.startTicks(room.world)
 	return nil
 }
 

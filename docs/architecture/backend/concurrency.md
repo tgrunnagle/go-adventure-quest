@@ -12,20 +12,22 @@
 > [`backend/pkg/engine/server/object_manager.go`](../../../backend/pkg/engine/server/object_manager.go)
 >
 > **Related**: [Server, rooms and events](rooms.md), [WebSocket protocol](websocket.md), [HTTP
-> API](http-api.md), [SIEM events and client limits](siem-and-limits.md), [Worlds](worlds.md)
+> API](http-api.md), [SIEM events and client limits](siem-and-limits.md), [Worlds](worlds.md), [Zones and passages](zones.md)
 
 ## Concurrency Model
 
 | Scope | Lock | Location | Protects |
 |-------|------|----------|----------|
 | Server | `serverLock` | [server.go](../../../backend/pkg/engine/server/server.go) | Connection maps, activity tracking, the [enemy controllers](enemy-control.md) and their tokens |
-| Room | `simLock` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | The room's simulation: one event, reset, join, leave or state read at a time. Also its name and every other field of `GameRoom` whose comment says `simLock` guards it, such as `updateSeq`, and the state of its [rules](ruleset.md#when-the-room-calls-the-rules), such as the stats |
+| Room | `simLock` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | The room's simulation: one event, reset, join, leave or state read at a time. Also every other field of `GameRoom` whose comment says `simLock` guards it, such as `updateSeq`, and the state of its [rules](ruleset.md#when-the-room-calls-the-rules), such as the stats |
 | Room | `LockObject` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | Player list and the connections of its players, episode and training start time, and the [game master](game-master.md#game-master) |
 | Room | both `simLock` and `LockObject` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | `closed`, whether the room is [about to be removed](rooms.md#closing-a-room): written with both held, read with either |
-| World saver | `worldSaver.lock` | [world_saver.go](../../../backend/pkg/engine/server/world_saver.go) | The documents of [worlds](worlds.md#saving) that wait to be written. Its holder takes no other lock and does not wait for the database, so a document is handed on under `simLock` |
+| World | `world.lock` | [world.go](../../../backend/pkg/engine/server/world.go) | What the rooms of a [world](zones.md) share: its name, its members with the room of each, when each was connected, the newest saved state, the revision, and whether it is closing. Its holder takes no other lock but that of the saver |
+| World saver | `worldSaver.lock` | [world_saver.go](../../../backend/pkg/engine/server/world_saver.go) | The documents of [worlds](worlds.md#saving) that wait to be written. Its holder takes no other lock and does not wait for the database, so a document is handed on under `world.lock` |
 | Stepped room | `stepLock` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | One step at a time per stepped room |
 | Room random | `lockedRand.mu` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | Per-room random source (`*rand.Rand` is not concurrency-safe) |
 | Spectator throttling | `SpectatorThrottler.mu` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) | The time of the last spectator update |
+| SIEM event limit | `roomEventLimit.mu` | [siem_events.go](../../../backend/pkg/engine/server/siem_events.go) | The times of a room's last [events of one kind](siem-and-limits.md), as deaths or moves to another zone. Its holder takes no other lock |
 | Room manager | `roomLock` | [room_manager.go](../../../backend/pkg/engine/server/room_manager.go) | The room registry (`gameRooms`) and the count of stepped rooms, so the room limits are checked in the same hold that adds a room. Also the version of the pod's [room list](#room-directory), so a higher version never has older rooms. And the codes of all worlds, and the places kept for rooms of worlds that are being made or woken (`openings`), which count for the limits |
 | Room directory | `roomDirectory.mu` | [room_directory.go](../../../backend/pkg/engine/server/room_directory.go) | The room lists of the other pods, and which addresses are the pod itself. Its holder takes no other lock and makes no network call |
 | Connection | `WriteMutex` | [server.go](../../../backend/pkg/engine/server/server.go) | Concurrent WebSocket writes |
@@ -39,13 +41,12 @@ goroutines, and these hold the lock from start to end:
 - Handling an event with everything it raises and counts (`applyEvent` in
   [message_handlers.go](../../../backend/pkg/engine/server/message_handlers.go)), so two ticks never work
   on the same object.
-- A reset (`reset`), a join (`AddPlayer`) and a leave (`RemovePlayer`). A rename by the
-  game master with its check (`rename`) too. An event is applied before a reset or after it,
+- A reset (`reset`), a join (`takeIn`) and a leave (`RemovePlayer`), also those of a player that goes to another zone. A
+  rename by the game master with its check (`rename`) too. An event is applied before a reset or after it,
   never across it, so no bolt from before a reset survives it.
 - Reading the states that go into an update and taking its `seq`: `eventUpdate` applies an event and
   reads the states it changed in one hold, `fullUpdate` reads all of them. `/state` and
-  `/api/training/step` read theirs under it too (`getTimedObjectStates`, `steppedResult`), and
-  `RoomName` reads the name under it.
+  `/api/training/step` read theirs under it too (`getTimedObjectStates`, `steppedResult`).
 - Advancing a stepped room's manual clock by a tick (`stepTick` in
   [http_handlers.go](../../../backend/pkg/engine/server/http_handlers.go)).
 
@@ -53,7 +54,8 @@ When ticks fall behind, the waiting ones run one after another. Each moves the r
 clock's time by then, so a late one does little.
 
 **Lock order:** `stepLock`, then `simLock`, then `LockObject`, then
-the ObjectManager's `Mutex`. Nothing that holds one of the later ones waits for `simLock`. No
+the ObjectManager's `Mutex` or `world.lock`, and after that one the saver's. Nothing that holds one of the later ones waits for `simLock`. **Nobody holds the
+`simLock` of two rooms:** a player leaves one [zone](zones.md#the-way-of-a-hero) and joins the next in two holds, and is on its way in between. No
 connection is written to while it is held: an update is queued after its release, and each
 connection is written to on a goroutine of its own (`writeToRoomConnection`), so one that stopped
 reading holds up only itself, and a write that takes longer than 10 s closes the connection
@@ -62,28 +64,34 @@ limits how many wait for `WriteMutex`: the goroutines of a client that reads, bu
 its updates come, pile up until it disconnects. A connection's `WriteMutex` comes before
 `serverLock`: `writeToRoomConnection` checks, holding both, that the connection is still in the
 room, and `handleControlEnemies` takes a room's enemies and answers before any update. So never write to a connection, or wait for its `WriteMutex`, while holding `serverLock`.
+Two more hold it around a change of `connectionsByRoom` and the message that tells the client: `connectTo` for a rejoin, and `tellMove` for a connection that
+follows its player to another zone. Nobody who holds a `WriteMutex` puts anything into the update queues, whose workers may wait for it.
 `serverLock` comes before a room's `LockObject`: the cleanup asks a room whether it has people, and
-the server tells a room who has a connection, while holding it. So a holder of `LockObject` or
-`simLock` never waits for `serverLock`.
+the server tells a world who has a connection, while holding it. So a holder of `LockObject`, `simLock` or `world.lock`
+never waits for `serverLock`.
 
-**Joins and rejoins of one name or account** can race, and one hold of `LockObject` decides each. `AddPlayer` finds the
-player of the [name or account](rooms.md#usernames), checks that it has no connection and puts the new player in its place
-in one hold, with `simLock` held around it as for every join. `claimConnection` finds the player of a rejoin,
+**Joins and rejoins of one name or account** can race, and one hold of `world.lock` decides each, for all zones. `admit` finds the
+player of the [name or account](rooms.md#usernames), checks that it has no connection and puts the new player in its place among the members
+in one hold. The object of the old one goes after that, in the room where it is. `claimConnection` finds the player of a rejoin,
 checks its token and marks it as connected in one hold. So a rejoin either comes first, and the joins are
 refused, or finds its player gone. `registerPlayer` calls it with `serverLock` held, and records the connection
 in `connectionsByRoom` before it lets go, so `syncConnectedPlayersLocked` never misses it.
-`removeLostPlayers` checks that a player has no connection and removes it in one hold too, with `simLock` around
+`forgetLost` checks that a player has no connection and takes it out of the members in one hold too, with `simLock` and `LockObject` of its room around
 it.
+
+**On its way:** a member without a room is on its way between two zones. Its `settled` channel is closed when it has arrived, or is no
+member any more. `zoneOf` waits for that, so whoever calls it holds no lock. An exit, a lost connection and a rejoin do.
 
 `serverLock` also comes before the RoomManager's `roomLock`, and `RemoveGameRoom` stops the room's tick loop
 and waits for it with `roomLock` held. The holder of `roomLock` takes no other lock but the SIEM queue's
 (`onAdd` of `AddGameRoomBelowLimit` and `finishOpening`). The cleanup takes `serverLock` only to look for the
 reason to remove a room and to forget it, and not while it waits for the database or closes the room.
 
-**Worlds:** a change of what is saved, taking the document and handing it on are one hold of `simLock`, so the
-revisions of a world are in the order of its changes. No lock is held while the server waits for the database.
-A world wakes once however many join: the first keeps the place of its room under `roomLock` (`startWaking`),
-and the others wait for the room (`opening.done`).
+**Worlds:** taking what has changed from the rules is in the same hold of `simLock` as the change. Putting it into the state of the
+world, taking the document and handing it on are one hold of `world.lock`, so the
+revisions of a world are in the order of its changes, whichever zone they are in. No lock is held while the server waits for the database.
+A world wakes once however many join: the first keeps the place of its rooms under `roomLock` (`startWaking`),
+and the others wait for them (`opening.done`).
 
 **Objects:** an object's `Mutex` guards each state value for readers without the simulation lock. The
 [rules](ruleset.md#when-the-room-calls-the-rules) run under `simLock` alone, and so do the fields of the

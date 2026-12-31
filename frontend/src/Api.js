@@ -24,16 +24,10 @@ if (isLoginOn) {
   });
 }
 
-export const getMaps = async () => {
-  const response = await api.get('/api/maps');
-  return response.data.maps;
-};
-
-export const createGame = async ({ playerName, roomName, mapType }) => {
+export const createGame = async ({ playerName, roomName }) => {
   const response = await api.post('/api/createGame', {
     playerName,
-    roomName,
-    mapType
+    roomName
   });
   return response.data;
 };

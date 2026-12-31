@@ -25,10 +25,9 @@ func TestWorld_LostConnection_LeavesAfter60s(t *testing.T) {
 	created, room := wt.create(worldRequest)
 	clock := newWallClock()
 	clock.now = time.Now()
-	// Everybody reads it with LockObject held
-	room.LockObject.Lock()
-	room.now = clock.Now
-	room.LockObject.Unlock()
+	room.world.lock.Lock()
+	room.world.now = clock.Now
+	room.world.lock.Unlock()
 
 	ann := wt.connect(room, created.PlayerID, created.PlayerToken)
 	joined := joinRoom(t, wt.server, created, "ben", false)

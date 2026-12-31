@@ -31,7 +31,9 @@ connection is not opened again.
 update whose `seq` is lower than that of the last full one it applied to its cached state, so a late
 one cannot bring back an older state. It still passes the message to its handlers, which read
 the cached state. Other updates apply whatever their `seq`: they carry no blocks. A new
-connection starts the order again.
+connection starts the order again. So does a `RejoinGameResponse` with another `roomId`, which comes when the player
+has gone into another [zone](../backend/zones.md): the client takes over the room and the size of its map, and drops the
+cached state until the first full update.
 
 **Key methods:** `connect()`, `create_game()`, `join_game()`, `get_game_state()`,
 `wait_for_game_state()`, `send_keyboard_input()`, `send_mouse_input()`, `send_direction()`,
@@ -110,8 +112,8 @@ public. `task bot2:service` starts it, and `task bot2:service:dev` with auto-rel
 | Endpoint | Method | Purpose |
 |----------|--------|---------|
 | `/bots/spawn` | POST | Add a bot to a room |
-| `/bots/{bot_id}` | DELETE | Remove a bot from its room; with `room_code`, only a bot of that room |
-| `/bots`, `/bots/{bot_id}` | GET | The bots that have joined, in the order they joined, with `room_code` only those of that room; and one of them (404 while it is still starting) |
+| `/bots/{bot_id}` | DELETE | Remove a bot from its room; with `room_code`, only a bot of that world |
+| `/bots`, `/bots/{bot_id}` | GET | The bots that have joined, in the order they joined, with `room_code` only those of that world; and one of them (404 while it is still starting) |
 | `/bots/models` | GET | The models that loaded |
 | `/enemies/control` | POST | Control the [enemies of a live room](enemy-service.md) |
 | `/health` | GET | Health check |
@@ -177,7 +179,7 @@ sent once and never retried, as a lost answer may hide a join that succeeded. A 
 | The bot joined | 200 |
 | The bot's join was refused | That of the join, with its error and `Retry-After` |
 | A difficulty that no model plays | 409, "No bot plays the difficulty \<difficulty>" |
-| A limit of the service | 409 for the room, 503 for the service |
+| A limit of the service | 409 for the world, 503 for the service |
 | A model that did not load or does not exist, or no loaded model of the `generation` | 400 |
 | A `bot_type` without a model, or an unknown one; both or neither of `difficulty` and `bot_type`; a `difficulty` with a model, or an unknown one | 422, FastAPI's own answer, without `error` |
 | Any other failure | 500, "The bot could not be added" |
@@ -185,16 +187,18 @@ sent once and never retried, as a lost answer may hide a join that succeeded. A 
 
 Any other exception is only logged, as its text can hold internal addresses.
 
-**Limits:** at most 4 bots in a room (`MAX_BOTS_PER_ROOM`) and 50 in all (`MAX_BOTS`). A bot holds
+**Limits:** at most 4 bots in a world (`MAX_BOTS_PER_ROOM`, counted by the code that its rooms
+share) and 50 in all (`MAX_BOTS`). A bot holds
 its place from the start of the spawn until the spawn fails or the bot leaves. A spawn that timed
 out frees its place with its answer, so for a moment the game server can hold a player more than the
 limits allow. That one never plays: the cleanup of the spawn or of the server removes it.
 
-**The room of a request:** `GET /bots` and `DELETE /bots/{bot_id}` take an optional query parameter
-`room_code`, which the backend always sends with the code of the room the request is for. With it,
-`GET /bots` lists only the bots of that room, and `DELETE` answers 404 for a bot of another room,
-which plays on. The code matches in any case, as the game server finds a room by its code in any
-case.
+**The world of a request:** `GET /bots` and `DELETE /bots/{bot_id}` take an optional query parameter
+`room_code`, which the backend always sends. It is the code of a world, which all its
+[zones](../backend/zones.md) share. With it, `GET /bots` lists only the bots of that world, and
+`DELETE` answers 404 for a bot of another world, which plays on. The service does not know the zone of
+a bot: the backend [narrows the list to the zone](../backend/bot-api.md#bot-players) itself. The code
+matches in any case, as the game server finds a world by its code in any case.
 
 **When a bot leaves:** a bot joins with `isBot: true`, as a [bot
 player](../backend/bot-api.md#bot-players), so it does not keep its room alive. It leaves the service

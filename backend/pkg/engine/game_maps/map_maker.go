@@ -151,5 +151,9 @@ func buildMap(metadata *MapMetadata, layout string) *BaseMap {
 	sizeX, sizeY := metadata.SizePx()
 	built.SizeX, built.SizeY = int32(sizeX), int32(sizeY) //nolint:gosec // G115: the sizes come from the game's own files
 	built.layout = layoutRows(layout)
+	built.Type = metadata.MapType
+	if metadata.IDPrefix != "" {
+		built.IDPrefix = metadata.IDPrefix + "-"
+	}
 	return built
 }

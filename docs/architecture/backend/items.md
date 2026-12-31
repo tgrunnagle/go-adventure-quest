@@ -44,12 +44,13 @@ file](../bot/quest-training.md), which has to change with it.
 ## Items
 
 The map brings the items (`placeItems()`), one for each cell of a weapon, and each stays the same for as
-long as the room lives. So none is ever made or lost, and each has at most one owner. It is an object of the
+long as the world does. So none is ever made or lost, and each has at most one owner. A hero takes what it holds along
+to another [zone](zones.md), and what it drops there stays there. It is an object of the
 room, except while its owner is away (see [Death, leaving and reset](#death-leaving-and-reset)).
 
 | Key | Meaning |
 |-----|---------|
-| `id` | `item-<column>-<row>`, the cell where the map has it |
+| `id` | `item-<column>-<row>`, the cell where the map has it, on a map with an [`id_prefix`](maps.md#ids-that-worlds-keep) `item-<prefix>-<column>-<row>` |
 | `kind` | The ID of its weapon |
 | `x`, `y` | Where it lies or, while a hero holds it, where it last lay |
 | `own` | The ID of the hero that holds it, `""` on the ground |
@@ -83,16 +84,15 @@ step](training-step.md) in its `actions`.
 ## Death, leaving and reset
 
 - A dead hero keeps its items and its weapon, and comes back with them. Death discards an action that waits.
-- When a player leaves, the rules keep its items, the equipped one and its checkpoint for its
-  account or, without login, its [username](rooms.md#usernames) (`identity`, `putAway()`, `rules.away`). The
-  items count as held, but are no objects of the room meanwhile, so nobody sees or gets them. That
-  [player](worlds.md#whose-hero-it-is) gets everything back at its next join (`giveBack()`) and stands at the
-  checkpoint with full health.
+- When a player leaves, its items, the equipped one and its checkpoint go out of the room with it (`putAway()`). The world
+  has them saved for its account or, without login, its [username](rooms.md#usernames) (`savedHero`), so nobody sees or
+  gets them meanwhile. That [player](worlds.md#whose-hero-it-is) gets everything back at its next join (`giveBack()`) and
+  stands at the checkpoint, in the zone where that is, with full health.
 - In a training room nothing is kept: the items of a player that leaves lie where its hero last was
   (`dropAll()`).
 - A player that only lost its connection stays in the room with everything for 60 s, and then
   [leaves](rooms.md#without-a-connection).
-- A reset puts every item back to its cell, also those of players that are away, and gives every hero the
-  sword. Nothing is kept for anybody after it. The room of a [world](worlds.md) cannot be reset.
-- In a [world](worlds.md#what-is-saved) all of this outlasts the room and the server: the place or the holder of
-  every item, and the equipped item and the checkpoint of every hero.
+- A reset puts every item of the map back to its cell, also those of players that are away, and gives every hero the
+  sword. Nothing is kept for anybody after it. A [world](worlds.md) that is saved or has several zones cannot be reset.
+- With a database [all of this](worlds.md#what-is-saved) outlasts the rooms and the server: the place of
+  every item on the ground, and the items, the equipped one and the checkpoint of every hero.

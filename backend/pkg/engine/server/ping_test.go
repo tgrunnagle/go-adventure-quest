@@ -82,6 +82,8 @@ func hasConnection(room *GameRoom, playerID string) bool {
 	room.LockObject.Lock()
 	defer room.LockObject.Unlock()
 	player, inRoom := room.Players[playerID]
+	room.world.lock.Lock()
+	defer room.world.lock.Unlock()
 	return inRoom && player.connected
 }
 

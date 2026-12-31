@@ -359,7 +359,7 @@ func TestWorld_WakesOnce(t *testing.T) {
 			wt.sleep(room)
 		case 1:
 			leaveAll(room)
-			if _, saved := room.saveLast(); !saved || !room.close(nil) {
+			if _, saved := room.world.saveLast(); !saved || !room.world.close(nil) {
 				t.Fatalf("round %d: the room was not saved and closed", round)
 			}
 			closed := room.ID
@@ -433,8 +433,8 @@ func TestWorld_RemovedRoom_SavesNothing(t *testing.T) {
 	wt := startWorldServer(t, newWorldGame("yard"), storetest.NewDatabase(t))
 	created, removed := wt.create(worldRequest)
 	revision := func() int64 {
-		removed.simLock.Lock()
-		defer removed.simLock.Unlock()
+		removed.world.lock.Lock()
+		defer removed.world.lock.Unlock()
 		return removed.world.revision
 	}
 	act := func(action types.Action) {
@@ -446,8 +446,8 @@ func TestWorld_RemovedRoom_SavesNothing(t *testing.T) {
 	if owner := storedState(t, removed, worldSword, quest.StateOwner); owner != created.PlayerID || revision() == first {
 		t.Fatalf("the longsword is of %q in revision %d, want ann's in a new revision", owner, revision())
 	}
-	last, saved := removed.saveLast()
-	if !saved || !removed.close(nil) {
+	last, saved := removed.world.saveLast()
+	if !saved || !removed.world.close(nil) {
 		t.Fatal("the room was not saved and closed")
 	}
 	wt.server.roomManager.RemoveGameRoom(removed.ID)
@@ -571,8 +571,8 @@ func TestWorld_CannotOpen_StaysSaved(t *testing.T) {
 	replace(`"kind":"bow"`, `"kind":"wand"`)
 	refused(wt, `this server does not know its item "wand"`)
 	replace(`"kind":"wand"`, `"kind":"bow"`)
-	replace(`{"version":1,"name"`, `{"version":2,"name"`)
-	refused(wt, "it is saved in the unknown format 2")
+	replace(`{"version":2,"name"`, `{"version":3,"name"`)
+	refused(wt, "it is saved in the unknown format 3")
 	// The reason is only for who knows the password
 	wrong := created
 	wrong.RoomPassword = "WRONG"
@@ -584,7 +584,7 @@ func TestWorld_CannotOpen_StaysSaved(t *testing.T) {
 		assertRefused(t, wt.joinAs(unreadable, "ann", false), http.StatusConflict, "This world cannot be opened")
 	}
 	replace(`"secret":`, `"password":`)
-	replace(`{"version":2,"name"`, `{"version":1,"name"`)
+	replace(`{"version":3,"name"`, `{"version":2,"name"`)
 
 	if got := wt.document(created.RoomCode); got != saved {
 		t.Fatalf("the test left the document %s, want %s", got, saved)
@@ -594,6 +594,35 @@ func TestWorld_CannotOpen_StaysSaved(t *testing.T) {
 	if len(items) != 2 || items[worldSword][quest.StateOwner] != back.PlayerID || items[worldBow][quest.StateOwner] != "" {
 		t.Errorf("the world woke with the items %v, want ann's longsword and the bow", items)
 	}
+}
+
+// A saved world with a zone that no passage leads to is refused, so that what lies there is not lost.
+func TestWorld_CannotOpen_ZoneNobodyReaches(t *testing.T) {
+	t.Parallel()
+	database := storetest.NewDatabase(t)
+	wt := startWorldServer(t, zonesGame(), database)
+	created, yard := wt.create(zonesRequest)
+	yard.RemovePlayer(created.PlayerID)
+	wt.server.removeInactiveRooms()
+	saved := wt.document(created.RoomCode)
+	rename := func(from, to string) {
+		t.Helper()
+		storetest.Exec(t, database, fmt.Sprintf(`UPDATE worlds SET document = replace(document::text, '"%s":', '"%s":')::json`, from, to))
+	}
+	rename("field", "island")
+	before := wt.document(created.RoomCode)
+	if before == saved {
+		t.Fatalf("the document %s has no field", saved)
+	}
+	assertRefused(t, wt.joinAs(created, "Ann", false), http.StatusConflict, `This world cannot be opened: no way leads to its map "island" any more`)
+	if after := wt.document(created.RoomCode); after != before {
+		t.Errorf("a refused join changed the world from %s to %s", before, after)
+	}
+	if rooms := wt.server.roomManager.GetGameRoomIDs(); len(rooms) != 0 {
+		t.Errorf("a refused join left the rooms %v", rooms)
+	}
+	rename("island", "field")
+	wt.wakes(created, "Ann")
 }
 
 // AC1.7: no e2e because the page offers no reset.
@@ -767,7 +796,7 @@ func TestStore_DatabaseGone(t *testing.T) {
 		t.Fatal("not everything was saved after the outage")
 	}
 	for _, code := range []string{created.RoomCode, leftCreated.RoomCode} {
-		if document := wt.document(code); !strings.Contains(document, `"holder":{"username":"ANN"}`) {
+		if document := wt.document(code); !strings.Contains(document, `"heroes":{"username:ANN":{"version":3,"items":[{"id":"item-4-4"`) {
 			t.Errorf("the database has %s, want the longsword held by ann", document)
 		}
 	}
@@ -813,7 +842,7 @@ func TestWorld_Shutdown_SavesEverything(t *testing.T) {
 		t.Fatal("not everything was saved")
 	}
 	for _, c := range created {
-		if document := wt.document(c.RoomCode); !strings.Contains(document, `"holder":{"username":"ANN"}`) {
+		if document := wt.document(c.RoomCode); !strings.Contains(document, `"heroes":{"username:ANN":{"version":3,"items":[{"id":"item-4-4"`) {
 			t.Errorf("after the shutdown the database has %s, want the longsword held by ann", document)
 		}
 		room := mustRoom(t, wt.server, c.RoomID)

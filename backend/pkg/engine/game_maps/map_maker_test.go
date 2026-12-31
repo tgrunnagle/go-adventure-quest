@@ -1,6 +1,7 @@
 package game_maps
 
 import (
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -529,5 +530,52 @@ func TestGetMarks_CellsOfTheCharacter(t *testing.T) {
 	}
 	if got := m.GetMarks('Z'); len(got) != 0 {
 		t.Errorf("GetMarks('Z') = %v, want none", got)
+	}
+}
+
+// passageCatalog has three maps in a row, of which the last leads nowhere but back, and one apart.
+func passageCatalog(cPassages string) *Catalog {
+	metadata := func(order int, passages string) *fstest.MapFile {
+		return &fstest.MapFile{Data: fmt.Appendf(nil, `{"map_name": "Map %d", "order": %d, "layout_file": "a.txt", "view_size": {"x": 4, "y": 3},
+			"id_prefix": "", "passages": [%s]}`, order, order, passages)}
+	}
+	return NewCatalog(fstest.MapFS{
+		"a.txt":  {Data: []byte("BBBB\nB..B\nBBBB\n")},
+		"a.json": metadata(2, `{"id": "ab", "cell": {"x": 1, "y": 1}, "to": {"map": "b", "passage": "ba"}, "arrival": {"x": 2, "y": 1}}`),
+		"b.json": metadata(1, `{"id": "ba", "to": {"map": "a", "passage": "ab"}}, {"id": "bc", "to": {"map": "c", "passage": "cb"}}`),
+		"c.json": metadata(3, cPassages),
+		"d.json": metadata(4, ""),
+	})
+}
+
+func TestCatalog_Zones(t *testing.T) {
+	t.Parallel()
+	catalog := passageCatalog(`{"id": "cb", "to": {"map": "b", "passage": "bc"}}`)
+	for first, want := range map[MapType][]MapType{"a": {"a", "b", "c"}, "b": {"b", "a", "c"}, "c": {"c", "b", "a"}, "d": {"d"}} {
+		got, err := catalog.Zones(first)
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("the zones from %s are %v, %v, want %v", first, got, err, want)
+		}
+	}
+	if first, err := catalog.First(); err != nil || first != "b" {
+		t.Errorf("the first map is %q, %v, want b", first, err)
+	}
+	loaded, err := catalog.Load("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Passage{ID: "ab", Center: Coords{30, 30}, Arrival: Coords{50, 30}, ToMap: "b", ToPassage: "ba", ToName: "Map 1"}
+	if got := loaded.GetPassages(); len(got) != 1 || got[0] != want {
+		t.Errorf("the passages are %+v, want %+v", got, want)
+	}
+}
+
+func TestCatalog_Load_PassageToNowhere(t *testing.T) {
+	t.Parallel()
+	if _, err := passageCatalog("").Load("b"); err == nil || !strings.Contains(err.Error(), `"cb"`) {
+		t.Errorf("a passage to one that the other map does not have gives the error %v", err)
+	}
+	if _, err := passageCatalog(`{"id": "cb", "to": {"map": "x", "passage": "y"}}`).Load("c"); err == nil || !strings.Contains(err.Error(), "map c") {
+		t.Errorf("a passage to a map that does not exist gives the error %v", err)
 	}
 }

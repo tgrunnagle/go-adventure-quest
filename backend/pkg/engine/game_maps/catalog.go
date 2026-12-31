@@ -3,6 +3,7 @@ package game_maps
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"path"
@@ -36,7 +37,60 @@ func (c *Catalog) Load(mapType MapType) (*BaseMap, error) {
 	if err != nil {
 		return nil, err
 	}
-	return buildMap(metadata, layout), nil
+	built := buildMap(metadata, layout)
+	for _, passage := range metadata.Passages {
+		to, err := c.destination(metadata, passage)
+		if err != nil {
+			return nil, err
+		}
+		built.passages = append(built.passages, Passage{
+			ID: passage.ID, Center: cellCenter(passage.Cell.X, passage.Cell.Y), Arrival: cellCenter(passage.Arrival.X, passage.Arrival.Y),
+			ToMap: to.MapType, ToPassage: passage.To.Passage, ToName: to.MapName,
+		})
+	}
+	return built, nil
+}
+
+// destination returns the metadata of the map that a passage of a map leads to, if that has the passage named.
+func (c *Catalog) destination(from *MapMetadata, passage PassageMetadata) (*MapMetadata, error) {
+	to, err := c.readMetadata(string(passage.To.Map) + metadataExtension)
+	if err != nil {
+		return nil, fmt.Errorf("passage %q of map %s: %w", passage.ID, from.MapType, err)
+	}
+	if !slices.ContainsFunc(to.Passages, func(other PassageMetadata) bool { return other.ID == passage.To.Passage }) {
+		return nil, fmt.Errorf("passage %q of map %s: map %s has no passage %q", passage.ID, from.MapType, to.MapType, passage.To.Passage)
+	}
+	return to, nil
+}
+
+// Zones returns the maps of a world that begins on a map: that one first, and then all that passages lead to, the
+// nearer ones first.
+func (c *Catalog) Zones(first MapType) ([]MapType, error) {
+	zones := []MapType{first}
+	for i := 0; i < len(zones); i++ {
+		metadata, err := c.readMetadata(string(zones[i]) + metadataExtension)
+		if err != nil {
+			return nil, err
+		}
+		for _, passage := range metadata.Passages {
+			if !slices.Contains(zones, passage.To.Map) {
+				zones = append(zones, passage.To.Map)
+			}
+		}
+	}
+	return zones, nil
+}
+
+// First returns the map on which a world begins unless who creates it names another: the first one by the order.
+func (c *Catalog) First() (MapType, error) {
+	metadata, err := c.Metadata()
+	if err != nil {
+		return "", err
+	}
+	if len(metadata) == 0 {
+		return "", errors.New("there is no map")
+	}
+	return metadata[0].MapType, nil
 }
 
 // Metadata returns the metadata of every map, by their order (see MapMetadata.Order).

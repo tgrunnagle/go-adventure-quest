@@ -43,7 +43,7 @@ have no limit.
 |---|---|
 | Every request under `/api/` (`requireLogin()`) | The access token in `Authorization: Bearer`. The player token comes in `X-Player-Token` only, never in the address |
 | `RejoinGame` (`handleRejoinGame()`) | `accessToken` in the message, not in the address of the connection. Nothing changes before all of it is checked |
-| Player tokens (`isProvenBy()`) | A player belongs to the account that joined as it. With the access token of another account, its player token is as wrong as any other |
+| Player tokens (`isProvenBy()`) | A player belongs to the account that joined as it. With the access token of another account, its player token is as wrong as any other, in every [zone](zones.md) of its world |
 | `/health`, `/ws` itself, `/internal/` | Nothing. A connection that belongs to no player and to no [enemy controller](enemy-control.md) is closed after 10 s (`NOBODY_TIMEOUT`), and a message may have 64 KiB (`maxMessageBytes`) |
 
 A token counts if its signature is by one of the provider's keys, `iss` and `aud` are right, and it has not run out.

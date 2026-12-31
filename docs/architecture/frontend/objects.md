@@ -16,6 +16,7 @@ GameObject                        # Server/client state separation
 └── GameObjectWithPosition        # Drawn position and direction
     ├── HeroGameObject, EnemyGameObject  # Actors: figure, weapon, health bar
     ├── CheckpointGameObject      # A fire
+    ├── PassageGameObject         # A passage to another zone
     ├── BoltGameObject            # What archers and heroes with a bow shoot
     ├── ItemGameObject            # A weapon on the ground
     └── BlockGameObject           # Static polygon, drawn by BlockLayer
@@ -67,6 +68,7 @@ which may return an animation. No class of the quest does.
 | **BoltGameObject** | [BoltGameObject.js](../../../frontend/public/game_objects/BoltGameObject.js) | A bolt, over every actor, turned to its `dir` with its tip at the front of the circle that hits. A plain circle until the quest sheet loads. |
 | **ItemGameObject** | [ItemGameObject.js](../../../frontend/public/game_objects/ItemGameObject.js) | An [item](../backend/items.md) on the ground, over its shadow. One that a hero holds (`own`) is not drawn. `GameStateManager` calls `drawPrompt()` of the one that the player would pick up (`itemInReach()` in Inventory.js), which writes its name and the key below it: E, or Y while the player aims with a controller. |
 | **CheckpointGameObject** | [CheckpointGameObject.js](../../../frontend/public/game_objects/CheckpointGameObject.js) | A fire. It burns for the player whose hero comes back there (`cp`), and is out for others. |
+| **PassageGameObject** | [PassageGameObject.js](../../../frontend/public/game_objects/PassageGameObject.js) | A [passage](../backend/zones.md#passages) to another zone: a light on the ground that pulses, as wide as the place where a hero goes through (`PASSAGE_RADIUS_PX`), between two posts, with the name of the zone over it. It is drawn with plain shapes, without a sprite, below the actors. |
 | **BlockGameObject** | [BlockGameObject.js](../../../frontend/public/game_objects/BlockGameObject.js) | Static polygon from a points array. Keeps the base class's empty `render()`: `BlockLayer` tiles it, or calls `drawFlat()` for a flat green fill. No animations. |
 
 **Kinds of enemies.** `ENEMY_LOOKS` in ActorGameObject.js has the look of each `kind` that the server

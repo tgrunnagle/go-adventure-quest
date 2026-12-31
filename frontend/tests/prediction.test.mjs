@@ -351,6 +351,27 @@ test('the inputs that move the hero have numbers, which begin anew after a rejoi
     assert.deepEqual(sent(), [withNumber(d, 1, null)]);
 });
 
+test('in another zone the numbers go on, so that inputs that were on their way there do not end the prediction', async (t) => {
+    const { game, press, sent, clock, drawnAt, update } = await startedGame(t);
+    const enter = (roomId) => game.handleRejoinGameResponse({ success: true, playerId: PLAYER_ID, roomId, moves });
+    press('d');
+    press(' ');
+    assert.deepEqual(sent().map(({ payload }) => payload.n), [1, 2]);
+    const { prediction } = game.gameStateManager;
+    enter('moor');
+    assert.deepEqual(sent(), [{ type: 'Key', payload: { key: 'D', isDown: true, n: 3 } }]);
+    assert.equal(prediction.at(clock.ms), null, 'nothing is known of the hero in the new zone');
+
+    // The roll has come there first
+    update({ x: 300 }, { atSeq: 1, fullUpdate: true });
+    clock.ms = 1040;
+    update({ x: 300, ack: 2, ackMs: 1040 }, { atSeq: 2, simTimeMs: 1040 });
+    assert.ok(drawnAt(1100).predictedX > 300, 'the hero walks before the server has said so');
+
+    enter('moor');
+    assert.equal(sent()[0].payload.n, 1, 'and after a rejoin in the same zone they begin anew');
+});
+
 test('without moves, as in a training room, the page sends no numbers and draws the hero as the server says', async (t) => {
     const { drawnAt, press, sent } = await startedGame(t, { moves: null });
     press('d');

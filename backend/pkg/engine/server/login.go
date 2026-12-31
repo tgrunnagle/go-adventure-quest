@@ -184,5 +184,9 @@ func (s *Server) refuseAccountName(w http.ResponseWriter, r *http.Request) bool 
 // nobodyDeadline returns when a connection that belongs to nobody is to be closed, and whether it is to be.
 // Only the goroutine that reads may call it.
 func (s *Server) nobodyDeadline(conn *Connection) (time.Time, bool) {
-	return conn.nobodySince.Add(s.nobodyTimeout), s.login != nil && conn.RoomID == ""
+	if s.login == nil {
+		return time.Time{}, false
+	}
+	roomID, _ := s.placeOf(conn)
+	return conn.nobodySince.Add(s.nobodyTimeout), roomID == ""
 }

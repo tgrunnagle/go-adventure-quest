@@ -9,7 +9,7 @@
 > [`backend/pkg/engine/server/object_manager.go`](../../../backend/pkg/engine/server/object_manager.go)
 >
 > **Related**: [Settings and the game master](game-master.md), [Concurrency model and several pods](concurrency.md),
-> [Training step API and training mode](training-step.md), [Worlds](worlds.md)
+> [Training step API and training mode](training-step.md), [Worlds](worlds.md), [Zones and passages](zones.md)
 
 ## Server
 
@@ -35,8 +35,8 @@ Central coordinator managing WebSocket connections and game state broadcasting.
   - Activity is a message, a join, a connection, a disconnection or an action over HTTP of a person,
     a request of the game master, a reset of the room, or a training step. So a click or a movement
     key starts the time over.
-  - The cleanup first closes a room (`close()`, see [Closing a room](#closing-a-room)). The world of a
-    room is saved before, and goes to sleep (see [Worlds](worlds.md#going-to-sleep)).
+  - The rooms of a [world](zones.md) go together, once none of them has a reason to stay. The cleanup first closes the world (`world.close()`, see [Closing a room](#closing-a-room)). It is
+    saved before, and goes to sleep (see [Worlds](worlds.md#going-to-sleep)).
   - Training and stepped rooms are inactive after 10 minutes, with a person connected or not, and are
     never removed for want of a connected person
 - `worldSaver.run()` and `runChecks()` - Only with a database: write the [worlds](worlds.md#saving), and look
@@ -50,17 +50,20 @@ Central coordinator managing WebSocket connections and game state broadcasting.
 **Key fields:**
 - `gameStateUpdateQueue` (chan, buffer 100) - Queues game state broadcasts
 - `connectionsByRoom` (map[string]map[string]*Connection) - Room → Connection tracking
-- `roomManager` (*RoomManager) - All active game rooms, and the codes of all worlds
+- `roomManager` (*RoomManager) - All active game rooms, all zones of a world among them, and the codes of all worlds
 - `worlds` (*worldSaver) - What waits to be saved, or nil without a database
 - `enemyControls` (map[string]*enemyControl) - Room → its enemy controller and control token
 
 ## GameRoom
 
 Each room runs an independent tick loop with its own game state, except a stepped room, which has no
-tick loop and advances only when stepped (see [Stepped Rooms](training-step.md#stepped-rooms)).
+tick loop and advances only when stepped (see [Stepped Rooms](training-step.md#stepped-rooms)). Each
+room is a [zone](zones.md) of a `world`, most often one of several. The world has the name, the members, when
+they were connected, and what is saved. A room of a training game is the only one of its world.
 
 | Item | Location |
 |------|----------|
+| `world`: what the rooms of one game share | [world.go](../../../backend/pkg/engine/server/world.go) |
 | `GameRoom` struct | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
 | `NewGameRoomWithTrainingConfig()` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
 | `WithClock()` / `AsStepped()` / `WithSeed()` room options | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
@@ -85,19 +88,21 @@ seed, map and manual clock, fed the same inputs at the same ticks, play out the 
 
 **Where players appear:** the [ruleset](ruleset.md) places them. In the quest a hero comes to life on
 the first free place in rings around the first spawn location of the map, or around its
-[checkpoint](quest.md#actors) once it has one, and on the middle only when no place is free (`spawnPlace()`).
+[checkpoint](quest.md#actors) once it has one, and on the middle only when no place is free (`spawnPlace()`). A
+hero that comes from another zone stands beside the [passage](zones.md#passages) in the same way.
 
 ### Closing a room
 
-`removeInactiveRooms()` treats all rooms at the same time, and holds no lock for longer than one step of
-`removeRoomIfIdle()` ([room_closing.go](../../../backend/pkg/engine/server/room_closing.go)): it finds the reason to
-remove a room, saves its world if it has one, notes how many have joined or connected so far
-(`GameRoom.arrivals`), looks for the reason again, and closes the room only if nobody has come and nothing
-that is saved has changed since. A join records its activity before it adds the player, so the cleanup
+`removeInactiveRooms()` treats all worlds at the same time, and holds no lock for longer than one step of
+`removeWorldIfIdle()` ([room_closing.go](../../../backend/pkg/engine/server/room_closing.go)), which removes all rooms of
+a world: it finds the reason to remove the world, saves it if it is saved at all, notes how many have joined or connected so far
+(`world.arrivals`), looks for the reason again, and closes the world only if nobody has come or is on the way between two zones, and nothing
+that is saved has changed since. Nobody holds the `simLock` of two rooms, so the rooms close one after the other. From
+the start of it nobody comes into the world or goes to another zone, and if something that is saved has changed until the last one is closed, all open again. A join records its activity before it adds the player, so the cleanup
 notices it one way or the other.
 
 A **closed room** (`GameRoom.closed`) ignores ticks and inputs, joins, leaves, rejoins, renames
-and resets until it is removed a moment later. A join that meets one waits for that (`GameRoom.gone`), and looks for the
+and resets until it is removed a moment later. A join that meets one waits for that (`world.gone`), and looks for the
 code again (`joinByCode()`): then the world wakes, or without one the code is of no room any more.
 
 ## Usernames
@@ -106,27 +111,28 @@ code again (`joinByCode()`): then the world wakes, or without one the code is of
 they differ only in case or in spaces around them (`username()` in
 [username.go](../../../backend/pkg/engine/server/username.go)).
 
-One hero in one game belongs to a player's identity, which is one of two things (`playerBeforeLocked()`):
+One hero in one [world](zones.md), in all of its zones together, belongs to a player's identity, which is one of two
+things (`engine.Owner`, `ConnectedPlayer.owner()`):
 
 - **With login** it is the account, so two accounts of one name can both play.
 - **Without login** it is the username. Any name is accepted, without a proof.
 
 Training rooms, stepped ones included, have no such rule. In all others:
 
-- **After a leave**, the [ruleset](ruleset.md) keeps what the identity had. In the quest
-  that is its [items and checkpoint](items.md#death-leaving-and-reset). Who joins with the same identity gets it. In a
-  [world](worlds.md) it lasts longer than the room.
+- **After a leave**, the world keeps what the [ruleset](ruleset.md) saved of the identity. In the quest
+  that is its [items and checkpoint](items.md#death-leaving-and-reset). Who joins with the same identity gets it, in the zone of the
+  checkpoint. With a database it [lasts longer](worlds.md) than the rooms.
 - **While it has a connection**, an identity cannot join again: 409, "\<name> is playing in
-  this game", with the name of the player in the room.
+  this game", with the name of the player that is there.
 - **Without one**, its player is still in the room for [60 s](#without-a-connection), in training and stepped rooms until it
   exits, and can rejoin with its token. Whoever joins with the same identity
-  first takes its place (`AddPlayer()`): the old player leaves, its token is worth nothing any more, and the new
-  one gets what the identity had, and the role of [game master](game-master.md#game-master) if the old one had it. A
-  full room does not refuse it, as nobody is added. The room gets a full update.
+  first takes its place (`world.join()`), whichever zone it is in: the old player leaves, its token is worth nothing any more, and the new
+  one gets what the identity had, and the role of [game master](game-master.md#game-master) if the old one had it in the same
+  zone. A full world does not refuse it, as nobody is added. The rooms of both get a full update.
 - **Joined but never connected**, a player keeps its identity to itself for 10 s (`NAME_CONNECT_TIMEOUT`). A page connects
   right after its join, and of two joins at once the second must not take the player from the first.
 
-That a player has no connection and its replacement are one hold of `LockObject`, and so are the check of a
+That a player has no connection and its replacement are one hold of the world's `lock`, and so are the check of a
 rejoin and its connection (see [Concurrency](concurrency.md#concurrency-model)). Bot players follow the same
 rules.
 
@@ -139,7 +145,7 @@ player that has had no connection for 60 s (`LOST_PLAYER_TIMEOUT`), or has never
 [identity](#usernames) keeps what it had, and its place is free. The server looks once a second. The room gets a
 full update.
 
-- That it still has no connection and its removal are one hold of `LockObject`, as is a rejoin. So either the
+- That it still has no connection and its removal are one hold of the world's `lock`, as is a rejoin. So either the
   rejoin comes first and the player stays, or it is refused with "Player not found in room".
 - [Bot players](bot-api.md#bot-players) leave with their connection. In training and stepped rooms nobody is
   removed, since a client may drive them over HTTP alone.

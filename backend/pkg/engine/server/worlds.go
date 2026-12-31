@@ -8,6 +8,7 @@ import (
 	"log"
 	"math"
 	"net/netip"
+	"slices"
 	"strings"
 
 	"go-ws-server/pkg/engine"
@@ -18,12 +19,12 @@ import (
 	"github.com/google/uuid"
 )
 
-// A world is a place with a code and a password, which outlasts its rooms (see
-// docs/architecture/backend/worlds.md). It is awake while it has a room, and otherwise asleep: only in the
+// A saved world is a place with a code and a password, which outlasts its rooms (see
+// docs/architecture/backend/worlds.md). It is awake while it has rooms, and otherwise asleep: only in the
 // store.
 
 // worldVersion is the version of the format of worldDocument.
-const worldVersion = 1
+const worldVersion = 2
 
 // worldDocument is what is saved of a world.
 type worldDocument struct {
@@ -32,8 +33,12 @@ type worldDocument struct {
 	Password        string `json:"password"`
 	Map             string `json:"map"`
 	ScriptedEnemies bool   `json:"scriptedEnemies"`
-	// State is that of the rules, which alone read it
-	State json.RawMessage `json:"state"`
+	// Zones has the state of each zone by its map, and Heroes what each player has, by whose it is. Only the
+	// rules read them
+	Zones  map[game_maps.MapType]json.RawMessage `json:"zones"`
+	Heroes map[engine.Owner]json.RawMessage      `json:"heroes"`
+	// State is that of the whole world in a document of format 1, which this server still reads
+	State json.RawMessage `json:"state,omitempty"`
 }
 
 var (
@@ -60,16 +65,6 @@ func (e *cannotOpenError) Error() string {
 		return "This world cannot be opened"
 	}
 	return "This world cannot be opened: " + e.reason
-}
-
-// roomWorld is the world of a room. Its fields but revision never change.
-type roomWorld struct {
-	saver           *worldSaver
-	rules           engine.SavedRuleset
-	mapType         game_maps.MapType
-	scriptedEnemies bool
-	// revision is the number of the last document of the world. It is guarded by the room's simLock
-	revision int64
 }
 
 // WithWorldStore makes the server save the rooms that are no training rooms as worlds in store. It cannot be
@@ -107,8 +102,8 @@ func (s *Server) Shutdown(ctx context.Context) bool {
 	}
 	rooms, openings := s.roomManager.stopOpening()
 	for _, room := range rooms {
-		if room.world != nil {
-			room.close(nil)
+		if room.world.isSaved() {
+			room.world.close(nil)
 		}
 	}
 	// A create that is under way still has to delete the world that it has saved
@@ -125,9 +120,9 @@ func (s *Server) Shutdown(ctx context.Context) bool {
 	return saved
 }
 
-// isWorld reports whether the rooms of a create are worlds.
+// isWorld reports whether the world of a new room is saved.
 func (s *Server) isWorld(room *GameRoom) bool {
-	_, canSave := room.rules.(engine.SavedRuleset)
+	_, canSave := room.world.game.(engine.SavedGame)
 	return s.worlds != nil && canSave && !room.IsTrainingMode() && !room.IsStepped()
 }
 
@@ -142,14 +137,14 @@ func (s *Server) maxRooms() int {
 // createWorld makes a new room, which nobody else has yet, the room of a new world. It draws a code, saves
 // the world and adds the room. Its errors are errDatabaseUnavailable, errServerStopping, errNoFreeRoomCode
 // and those of AddGameRoomBelowLimit but for a taken code. With an error neither room nor world exists.
-func (s *Server) createWorld(room *GameRoom, mapType game_maps.MapType, scriptedEnemies bool, onAdd func()) error {
+func (s *Server) createWorld(room *GameRoom, onAdd func()) error {
 	code, err := s.reserveFreeCode(room.creator)
 	if err != nil {
 		return err
 	}
-	room.RoomCode = code
-	room.Password = util.GeneratePassword(util.WorldPasswordLength)
-	first, err := room.startWorld(s.worlds, mapType, scriptedEnemies, 0)
+	room.world.setCode(code)
+	room.world.setPassword(util.GeneratePassword(util.WorldPasswordLength))
+	first, err := room.world.startSaving(s.worlds, 0)
 	if err != nil {
 		s.roomManager.dropOpening(code, err)
 		return err
@@ -190,22 +185,30 @@ func (s *Server) reserveFreeCode(creator netip.Prefix) (string, error) {
 	return "", errNoFreeRoomCode
 }
 
-// openRoom adds the room of a world in the place that was kept for it, and starts its tick loop. After an error
-// dropOpening must follow.
+// openRoom adds the rooms of the world of a room in the place that was kept for them, and starts their tick loops.
+// After an error dropOpening must follow.
 func (s *Server) openRoom(room *GameRoom, onAdd func()) error {
 	// Before anyone can find the room, as the cleanup removes one without activity
 	s.serverLock.Lock()
 	s.recordActivityLocked(room.ID, false)
 	s.serverLock.Unlock()
-	room.StartTickLoop(s.tick)
+	s.startTicks(room.world)
 	if err := s.roomManager.finishOpening(room, onAdd); err != nil {
-		room.StopTickLoop()
-		s.serverLock.Lock()
-		s.forgetRoomLocked(room.ID)
-		s.serverLock.Unlock()
+		for _, zone := range room.world.zones {
+			zone.StopTickLoop()
+		}
+		s.forgetWorld(room.world)
 		return err
 	}
 	return nil
+}
+
+// startTicks starts the tick loops of the rooms of a world, whose players from now on move between them.
+func (s *Server) startTicks(w *world) {
+	w.playerMoved = s.playerMoved
+	for _, zone := range w.zones {
+		zone.StartTickLoop(s.tick)
+	}
 }
 
 // tick runs a tick of a room on a goroutine of its own.
@@ -213,9 +216,10 @@ func (s *Server) tick(room *GameRoom, event *game_objects.GameEvent) {
 	go s.processEvent(room, event)
 }
 
-// joinByCode adds a player to the room with a code, for a client, and wakes the world with that code if it is
-// asleep. A spectator with the right password is refused unless it is a training room, before anything changes.
-// Its errors are errRoomNotFound, errOnlyTrainingWatched, those of joinWithPassword and those of wakeWorld.
+// joinByCode adds a player to the world with a code, for a client, wakes it if it is asleep, and returns the room
+// that the player is in. It is the first one of the world with an error, or nil if there is none. A spectator with
+// the right password is refused unless it is a training room, before anything changes. Its errors are
+// errRoomNotFound, errOnlyTrainingWatched, those of joinWithPassword and those of wakeWorld.
 func (s *Server) joinByCode(code, password string, client netip.Prefix, player *ConnectedPlayer) (*GameRoom, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), DATABASE_TIMEOUT)
 	defer cancel()
@@ -236,17 +240,19 @@ func (s *Server) joinByCode(code, password string, client netip.Prefix, player *
 			s.recordActivityLocked(room.ID, player.IsBot)
 			s.serverLock.Unlock()
 		}
-		_, err := joinWithPassword(room, password, player)
+		zone, err := joinWorldWithPassword(room.world, password, player, nil)
+		if err == nil {
+			return zone, nil
+		}
 		if !errors.Is(err, errRoomClosed) {
 			return room, err
 		}
-		// Whoever closed the room is about to remove it
+		// Whoever closed the world is about to remove it, unless something has changed until then
 		select {
-		case <-room.gone:
-			// The activity that was recorded above, maybe after the room had been forgotten
-			s.serverLock.Lock()
-			s.forgetRoomLocked(room.ID)
-			s.serverLock.Unlock()
+		case <-room.world.reopened():
+		case <-room.world.gone:
+			// The activity that was recorded above, maybe after the world had been forgotten
+			s.forgetWorld(room.world)
 		case <-s.roomManager.stopping:
 			return nil, errServerStopping
 		}
@@ -288,7 +294,7 @@ func (s *Server) wakeWorld(ctx context.Context, code, password string, client ne
 		s.roomManager.dropOpening(code, err)
 		return nil, err
 	}
-	if err := s.openRoom(room, func() { s.siem.roomCreated(room, string(room.world.mapType)) }); err != nil {
+	if err := s.openRoom(room, func() { s.siem.worldCreated(room.world) }); err != nil {
 		s.roomManager.dropOpening(code, err)
 		return nil, err
 	}
@@ -296,7 +302,7 @@ func (s *Server) wakeWorld(ctx context.Context, code, password string, client ne
 	return room, nil
 }
 
-// buildWorld makes the room of a world that is asleep, and that nobody else can wake meanwhile.
+// buildWorld makes the rooms of a world that is asleep, and that nobody else can wake meanwhile, and returns the first.
 func (s *Server) buildWorld(ctx context.Context, code, password string, client netip.Prefix) (*GameRoom, error) {
 	// Read again: the world may have been awake since the password was checked
 	saved, revision, err := s.loadWorld(ctx, code, password)
@@ -306,8 +312,26 @@ func (s *Server) buildWorld(ctx context.Context, code, password string, client n
 	if !s.game.Maps().Has(saved.Map) {
 		return nil, &cannotOpenError{fmt.Sprintf("this server does not have its map %q", saved.Map)}
 	}
+	state, err := s.worldState(saved)
+	if err != nil {
+		return nil, &cannotOpenError{err.Error()}
+	}
+	if s.login == nil && state.HasAccounts() {
+		// Anybody could join under the name of an account
+		return nil, &cannotOpenError{"its heroes belong to accounts, and this server has no login"}
+	}
 	mapType := game_maps.MapType(saved.Map)
-	options := []RoomOption{withSIEMEvents(s.siem), withCreator(client), withSavedState(saved.State)}
+	zones, err := s.game.Maps().Zones(mapType)
+	if err != nil {
+		return nil, err
+	}
+	for zone := range state.Zones {
+		// Nobody could come to what it has
+		if !slices.Contains(zones, zone) {
+			return nil, &cannotOpenError{fmt.Sprintf("no way leads to its map %q any more", zone)}
+		}
+	}
+	options := []RoomOption{withSIEMEvents(s.siem), withCreator(client), withSavedState(state), withZones()}
 	if saved.ScriptedEnemies {
 		options = append(options, withScriptedEnemies())
 	}
@@ -315,15 +339,26 @@ func (s *Server) buildWorld(ctx context.Context, code, password string, client n
 	if err != nil {
 		return nil, err
 	}
-	// startWorld makes it the room of a world, or refuses if the game cannot save it
-	if _, err := room.startWorld(s.worlds, mapType, saved.ScriptedEnemies, revision); err != nil {
+	if _, err := room.world.startSaving(s.worlds, revision); err != nil {
 		return nil, err
 	}
-	if s.login == nil && room.world.rules.HasAccounts() {
-		// Anybody could join under the name of an account
-		return nil, &cannotOpenError{"its heroes belong to accounts, and this server has no login"}
-	}
 	return room, nil
+}
+
+// worldState returns the state in a document, if the game can play it. The error says why it cannot.
+func (s *Server) worldState(saved *worldDocument) (*engine.WorldState, error) {
+	game, canSave := s.game.(engine.SavedGame)
+	if !canSave {
+		return nil, errors.New("the game cannot save its rooms")
+	}
+	state := &engine.WorldState{Zones: saved.Zones, Heroes: saved.Heroes}
+	if saved.Version == 1 {
+		var err error
+		if state, err = game.SplitWorld(game_maps.MapType(saved.Map), saved.State); err != nil {
+			return nil, err
+		}
+	}
+	return state, game.CheckWorld(game.Maps(), state)
 }
 
 // loadWorld reads a world from the store for a client that gives a password. Only with the right one does it say
@@ -350,7 +385,7 @@ func (s *Server) loadWorld(ctx context.Context, code, password string) (*worldDo
 	if !passwordMatches(format.Password, password) {
 		return nil, 0, errWrongRoomPassword
 	}
-	if format.Version != worldVersion {
+	if format.Version != 1 && format.Version != worldVersion {
 		return nil, 0, &cannotOpenError{fmt.Sprintf("it is saved in the unknown format %d", format.Version)}
 	}
 	var saved worldDocument
@@ -360,72 +395,94 @@ func (s *Server) loadWorld(ctx context.Context, code, password string) (*worldDo
 	return &saved, revision, nil
 }
 
-// startWorld makes a room, which nobody else has yet, that of a world whose last document has a revision. It
-// returns the document of the next revision, which it does not hand on.
-func (r *GameRoom) startWorld(saver *worldSaver, mapType game_maps.MapType, scriptedEnemies bool, revision int64) (worldWrite, error) {
-	r.simLock.Lock()
-	defer r.simLock.Unlock()
-	rules, canSave := r.rules.(engine.SavedRuleset)
-	if !canSave {
-		return worldWrite{}, errors.New("the game cannot save its rooms")
-	}
-	r.world = &roomWorld{saver: saver, rules: rules, mapType: mapType, scriptedEnemies: scriptedEnemies, revision: revision}
-	return r.nextDocumentLocked()
+// startSaving makes a world, which nobody else has yet, one that saver saves and whose last document has a
+// revision. It returns the document of the next revision, which it does not hand on.
+func (w *world) startSaving(saver *worldSaver, revision int64) (worldWrite, error) {
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	w.saver, w.revision = saver, revision
+	return w.nextDocumentLocked()
 }
 
 // nextDocumentLocked returns a document of the world as it is, with the next revision. The caller must hold
-// simLock.
-func (r *GameRoom) nextDocumentLocked() (worldWrite, error) {
-	state, err := r.world.rules.Save()
-	if err != nil {
-		return worldWrite{}, fmt.Errorf("the state of the rules cannot be saved: %w", err)
-	}
+// lock.
+func (w *world) nextDocumentLocked() (worldWrite, error) {
 	document, err := json.Marshal(worldDocument{ //nolint:gosec // G117: the password is saved, as whoever joins again sees it
-		Version: worldVersion, Name: r.name, Password: r.Password, Map: string(r.world.mapType),
-		ScriptedEnemies: r.world.scriptedEnemies, State: state,
+		Version: worldVersion, Name: w.name, Password: w.first().Password, Map: string(w.mapType),
+		ScriptedEnemies: w.scriptedEnemies, Zones: w.state.Zones, Heroes: w.state.Heroes,
 	})
 	if err != nil {
 		return worldWrite{}, fmt.Errorf("the world cannot be saved: %w", err)
 	}
-	r.world.revision++
-	return worldWrite{revision: r.world.revision, document: document}, nil
+	w.revision++
+	return worldWrite{revision: w.revision, document: document}, nil
 }
 
-// saveLocked hands on a document of the room's world to be written, without waiting, and reports whether
-// there is one. The caller must hold simLock.
-func (r *GameRoom) saveLocked() bool {
-	write, err := r.nextDocumentLocked()
-	if err != nil {
-		log.Printf("Room %s: %v", r.ID, err) //nolint:gosec // G706: the ID is the server's own, and the error has no text of a client
+// saveLocked hands on a document of the world to be written, without waiting, and reports whether there is one.
+// The caller must hold lock.
+func (w *world) saveLocked() bool {
+	if !w.isSaved() {
 		return false
 	}
-	r.world.saver.put(r.RoomCode, write)
+	write, err := w.nextDocumentLocked()
+	if err != nil {
+		log.Printf("Room %s: %v", w.first().ID, err) //nolint:gosec // G706: the ID is the server's own, and the error has no text of a client
+		return false
+	}
+	w.saver.put(w.first().RoomCode, write)
 	return true
 }
 
-// saveChangesLocked saves the room's world if the state of its rules has changed. A room without a world is
-// not saved. The caller must hold simLock, since before the change.
+// saveChangesLocked tells the room's world what has changed of the state of the rules, and saves that. The caller
+// must hold simLock, since before the change.
 func (r *GameRoom) saveChangesLocked() {
-	if r.world != nil && r.world.rules.Changed() {
-		r.saveLocked()
+	rules, canSave := r.rules.(engine.SavedRuleset)
+	if !canSave || r.IsTrainingMode() {
+		return
+	}
+	changes, err := rules.Save()
+	if err != nil {
+		log.Printf("Room %s: the state of the rules cannot be saved: %v", r.ID, err) //nolint:gosec // G706: as above
+		return
+	}
+	if !changes.IsEmpty() {
+		r.world.noteChanges(r.Map().GetType(), changes)
 	}
 }
 
-// saveLast saves the room's world, changed or not, and waits until that is written. It returns the revision
-// that is saved then, and false if it could not be written. No lock may be held. A room without a world has
-// nothing to write.
-func (r *GameRoom) saveLast() (int64, bool) {
-	if r.world == nil {
-		return 0, true
+// noteChanges takes over what has changed in a zone and of its players, as one revision.
+func (w *world) noteChanges(zone game_maps.MapType, changes engine.Changes) {
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	if changes.Zone != nil {
+		w.state.Zones[zone] = changes.Zone
 	}
-	r.simLock.Lock()
-	handedOn := !r.closed && r.saveLocked()
-	revision := r.world.revision
-	r.simLock.Unlock()
+	for owner, hero := range changes.Heroes {
+		if hero == nil {
+			delete(w.state.Heroes, owner)
+		} else {
+			w.state.Heroes[owner] = hero
+		}
+	}
+	w.saveLocked()
+}
+
+// saveLast saves the world, changed or not, and waits until that is written. It returns the revision that is
+// saved then, and false if it could not be written. No lock may be held. A world without a database has nothing
+// to write.
+func (w *world) saveLast() (int64, bool) {
+	w.lock.Lock()
+	if !w.isSaved() {
+		defer w.lock.Unlock()
+		return w.revision, true
+	}
+	handedOn := w.closing == nil && w.saveLocked()
+	revision := w.revision
+	w.lock.Unlock()
 	if !handedOn {
 		return 0, false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), DATABASE_TIMEOUT)
 	defer cancel()
-	return revision, r.world.saver.flush(ctx, r.RoomCode)
+	return revision, w.saver.flush(ctx, w.first().RoomCode)
 }

@@ -212,11 +212,11 @@ func (s *Server) handleControlEnemies(conn *Connection, req types.ControlEnemies
 // takeControl makes conn the controller of the room it asks for and uses up the control token, or
 // returns why it may not.
 func (s *Server) takeControl(conn *Connection, req types.ControlEnemiesRequest) (*GameRoom, error) {
+	s.serverLock.Lock()
+	defer s.serverLock.Unlock()
 	if conn.RoomID != "" {
 		return nil, errors.New("Connection is already in a room") //nolint:staticcheck // ST1005: sent to the client, like the errors of RejoinGame
 	}
-	s.serverLock.Lock()
-	defer s.serverLock.Unlock()
 	// Under the lock, so that a room that is removed meanwhile is not taken for a wrong token
 	room, exists := s.roomManager.GetGameRoom(req.RoomID)
 	if !exists {
@@ -238,14 +238,11 @@ func (s *Server) takeControl(conn *Connection, req types.ControlEnemiesRequest) 
 		s.loseControllerLocked(control.controller, "another controller takes over")
 	}
 	control.controller, control.heardAt = conn, time.Now()
-	conn.RoomID, conn.PlayerID = room.ID, ""
+	conn.PlayerID = ""
 	conn.isController = true
 	// Nothing that it does keeps the room alive, as with a bot player
 	conn.isBot = true
-	if s.connectionsByRoom[room.ID] == nil {
-		s.connectionsByRoom[room.ID] = make(map[string]*Connection)
-	}
-	s.connectionsByRoom[room.ID][conn.ID] = conn
+	s.addConnectionLocked(conn, room.ID)
 	control.logControlled(room.ID)
 	return room, nil
 }
@@ -301,10 +298,7 @@ func (s *Server) loseController(conn *Connection, reason string) {
 // loseControllerLocked takes a controller out of its room and closes its connection. Its enemies get no
 // more inputs, so their script takes over. The caller must hold serverLock.
 func (s *Server) loseControllerLocked(conn *Connection, reason string) {
-	delete(s.connectionsByRoom[conn.RoomID], conn.ID)
-	if len(s.connectionsByRoom[conn.RoomID]) == 0 {
-		delete(s.connectionsByRoom, conn.RoomID)
-	}
+	s.dropConnectionLocked(conn)
 	_ = conn.connection.Close()
 	if control := s.enemyControls[conn.RoomID]; control != nil && control.controller == conn {
 		control.controller = nil

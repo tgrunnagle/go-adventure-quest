@@ -129,7 +129,9 @@ func mapInfos(game engine.Game) ([]MapInfo, error) {
 type CreateGameHTTPRequest struct {
 	PlayerName string `json:"playerName"`
 	RoomName   string `json:"roomName"`
-	MapType    string `json:"mapType"`
+	// MapType is the map that the room or, for a world, its first zone has. Without it a world begins on the first
+	// map; a training or a stepped room needs one
+	MapType string `json:"mapType"`
 	// Training mode options (all optional)
 	TrainingMode        bool    `json:"trainingMode,omitempty"`
 	TickMultiplier      float64 `json:"tickMultiplier,omitempty"`      // e.g., 10.0 for 10x speed; above 1 only with TRAINING_STEP_API_ENABLED=true
@@ -477,6 +479,20 @@ func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	hasZones := !req.TrainingMode && !req.Stepped
+	if req.MapType == "" && hasZones {
+		first, err := s.game.Maps().First()
+		if err != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			writeJSON(w, CreateGameHTTPResponse{
+				Success: false,
+				Error:   err.Error(),
+			})
+			return
+		}
+		req.MapType = string(first)
+	}
+
 	// Validate map type before creating the game
 	if !s.game.Maps().Has(req.MapType) {
 		names, _ := s.game.Maps().Names()
@@ -528,6 +544,9 @@ func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 	if req.ScriptedEnemies {
 		roomOptions = append(roomOptions, withScriptedEnemies())
 	}
+	if hasZones {
+		roomOptions = append(roomOptions, withZones())
+	}
 	room, player, err := NewGameWithPlayerAndTrainingConfig(s.game, req.RoomName, req.PlayerName, mapType, nil, trainingOptions, roomOptions...)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
@@ -539,15 +558,14 @@ func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 	}
 	// Reported before anyone can find the room, so that no other event of it comes first
 	reportCreated := func() {
-		// The map type was checked above, so it is the name of one of the server's maps
-		s.siem.roomCreated(room, req.MapType)
+		s.siem.worldCreated(room.world)
 		s.siem.playerJoined(room, player.ID, false)
 	}
 	if s.beforeAddRoom != nil {
 		s.beforeAddRoom()
 	}
 	if s.isWorld(room) {
-		err = s.createWorld(room, mapType, req.ScriptedEnemies, reportCreated)
+		err = s.createWorld(room, reportCreated)
 	} else {
 		err = s.addRoomWithFreeCode(r.Context(), room, reportCreated)
 	}
@@ -602,7 +620,7 @@ func (s *Server) HandleCreateGame(w http.ResponseWriter, r *http.Request) {
 		PlayerToken:  player.Token,
 		CanvasSizeX:  canvasSizeX,
 		CanvasSizeY:  canvasSizeY,
-		Saved:        room.world != nil,
+		Saved:        room.world.isSaved(),
 	}
 
 	// Include training settings in response if training mode is enabled
@@ -790,8 +808,11 @@ func (s *Server) HandleJoinGame(w http.ResponseWriter, r *http.Request) {
 	s.recordActivityLocked(room.ID, player.IsBot)
 	s.serverLock.Unlock()
 	if player.tookPlace {
-		// The others see that the player before is gone, also if this one never connects
-		s.queueFullUpdate(room.ID)
+		// The others see that the player before is gone, also if this one never connects. That one may have been
+		// in another zone
+		for _, zoneID := range room.world.zoneIDs() {
+			s.queueFullUpdate(zoneID)
+		}
 	}
 
 	// Build response
@@ -806,7 +827,7 @@ func (s *Server) HandleJoinGame(w http.ResponseWriter, r *http.Request) {
 		CanvasSizeX: canvasSizeX,
 		CanvasSizeY: canvasSizeY,
 	}
-	if room.world != nil {
+	if room.world.isSaved() {
 		response.Saved = true
 		response.MapType = string(room.world.mapType)
 	}
@@ -1047,7 +1068,7 @@ func (s *Server) HandleResetGame(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Any player may send a reset, and what a world has is not only that player's
-	if room.world != nil {
+	if room.world.isSaved() || len(room.world.zones) > 1 {
 		w.WriteHeader(http.StatusConflict)
 		writeJSON(w, ResetGameHTTPResponse{
 			Success: false,
@@ -2051,8 +2072,21 @@ func (s *Server) HandleRemoveBot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// A bot in another zone of the world is not this game master's
+	bots, failed := botsOf(r.Context(), room)
+	if failed != nil {
+		w.WriteHeader(failed.status)
+		writeJSON(w, RemoveBotResponse{Error: failed.message})
+		return
+	}
+	if !slices.ContainsFunc(bots, func(bot botServiceBotInfo) bool { return bot.BotID == botID }) {
+		w.WriteHeader(http.StatusNotFound)
+		writeJSON(w, RemoveBotResponse{Error: "Bot not found"})
+		return
+	}
+
 	// Forward DELETE request to Bot Service (using request context for cancellation propagation).
-	// With the room's code it removes only a bot of this room, and answers 404 for another's
+	// With the world's code it removes only a bot of this world, and answers 404 for another's
 	botServiceURL := getBotServiceURL()
 	target := botServiceURL + "/bots/" + url.PathEscape(botID) + "?" + url.Values{"room_code": {room.RoomCode}}.Encode()
 	proxyReq, err := http.NewRequestWithContext(r.Context(), http.MethodDelete, target, nil) //nolint:gosec // G704: host is fixed by BOT_SERVICE_URL; botID is path-escaped and the query encoded

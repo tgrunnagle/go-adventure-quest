@@ -3,6 +3,7 @@ package quest
 import (
 	"encoding/json"
 	"math/rand"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -10,21 +11,48 @@ import (
 	"go-ws-server/pkg/engine/game_maps"
 )
 
+// savedBy returns all that the rules would save now: the zone, and what each hero has, also those that are away.
 func savedBy(t *testing.T, room *testRoom) string {
 	t.Helper()
-	document, err := room.rules.Save()
+	zone, err := room.rules.SaveZone()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(document)
+	heroes := make(map[engine.Owner]json.RawMessage)
+	for owner, hero := range room.saved {
+		heroes[owner] = hero
+	}
+	for _, a := range room.rules.actors {
+		if a.brain == nil {
+			hero, err := room.rules.saveHero(a)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if delete(heroes, a.owner()); hero != nil {
+				heroes[a.owner()] = hero
+			}
+		}
+	}
+	all, err := json.Marshal(engine.WorldState{Zones: map[game_maps.MapType]json.RawMessage{room.gameMap.GetType(): zone}, Heroes: heroes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(all)
 }
 
 // loadedRoom returns a new room on a map with a saved state.
 func loadedRoom(t *testing.T, gameMap game_maps.Map, document string) *testRoom {
 	t.Helper()
-	room := roomOn(t, engine.Options{}, gameMap)
-	if err := room.rules.Load(json.RawMessage(document)); err != nil {
+	var state engine.WorldState
+	if err := json.Unmarshal([]byte(document), &state); err != nil {
 		t.Fatal(err)
+	}
+	room := roomOn(t, engine.Options{}, gameMap)
+	if err := room.rules.Load(state.Zones[gameMap.GetType()]); err != nil {
+		t.Fatal(err)
+	}
+	for owner, hero := range state.Heroes {
+		room.saved[owner] = hero
 	}
 	return room
 }
@@ -39,16 +67,24 @@ func TestSave_RandomRun_ChangedIsRightAndLoadGivesTheSame(t *testing.T) {
 	room := newTestRoom(t, engine.Options{}, rows...)
 	script := rand.New(rand.NewSource(1)) //nolint:gosec // G404: the test needs repeatable draws
 	names := []string{"ann", "ben", "", "nul\x00", "account 1", "account 2"}
+	itemIDs := []string{room.rules.items[0].GetID(), room.rules.items[1].GetID()}
+	anyItem := func() *Item {
+		if len(room.rules.items) == 0 {
+			return nil // All are with heroes who are away
+		}
+		return room.rules.items[script.Intn(len(room.rules.items))]
+	}
 	heroes := make(map[string]*Actor)
 	// Who has an account joins under a name that may be another one each time, and that others have too
 	join := func(name string) *Actor {
 		if !strings.HasPrefix(name, "account") {
 			return room.join(name)
 		}
-		return room.joinAs(name, name, []string{"cleo", "dan"}[script.Intn(2)])
+		username := []string{"cleo", "dan"}[script.Intn(2)]
+		return room.enter(engine.Join{PlayerID: name, Name: username, Username: username, Account: name})
 	}
 	last := savedBy(t, room)
-	changes, same, loads := 0, 0, 0
+	changed, same, loads := 0, 0, 0
 	for i := range ticks {
 		name := names[script.Intn(len(names))]
 		hero := heroes[name]
@@ -62,17 +98,18 @@ func TestSave_RandomRun_ChangedIsRightAndLoadGivesTheSame(t *testing.T) {
 			}
 		case 1, 2:
 			if hero != nil && !hero.dead {
-				item := room.rules.items[script.Intn(2)]
-				room.put(hero, item.x, item.y)
+				if item := anyItem(); item != nil {
+					room.put(hero, item.x, item.y)
+				}
 				room.pickup(hero)
 			}
 		case 3, 4:
 			if hero != nil {
-				room.equip(hero, []string{"", room.rules.items[script.Intn(2)].GetID()}[script.Intn(2)])
+				room.equip(hero, []string{"", itemIDs[script.Intn(2)]}[script.Intn(2)])
 			}
 		case 5:
 			if hero != nil {
-				room.drop(hero, room.rules.items[script.Intn(2)].GetID())
+				room.drop(hero, itemIDs[script.Intn(2)])
 			}
 		case 6:
 			if hero != nil && !hero.dead {
@@ -92,16 +129,22 @@ func TestSave_RandomRun_ChangedIsRightAndLoadGivesTheSame(t *testing.T) {
 		}
 		room.run(tick)
 
-		said := room.rules.Changed()
 		now := savedBy(t, room)
+		changes := room.save()
+		said := !changes.IsEmpty()
 		if said != (now != last) {
-			t.Fatalf("tick %d: Changed is %v, with\n%s\nafter\n%s", i, said, now, last)
+			t.Fatalf("tick %d: Save says that something has changed: %v, with\n%s\nafter\n%s", i, said, now, last)
 		}
-		if room.rules.Changed() {
-			t.Fatalf("tick %d: Changed is true right after Save", i)
+		if !room.save().IsEmpty() {
+			t.Fatalf("tick %d: something has changed right after Save", i)
+		}
+		if zone := json.RawMessage(nil); changes.Zone != nil {
+			if zone, _ = room.rules.SaveZone(); string(zone) != string(changes.Zone) {
+				t.Fatalf("tick %d: Save returns the zone\n%s\nand SaveZone\n%s", i, changes.Zone, zone)
+			}
 		}
 		if said {
-			changes++
+			changed++
 		} else {
 			same++
 		}
@@ -110,92 +153,126 @@ func TestSave_RandomRun_ChangedIsRightAndLoadGivesTheSame(t *testing.T) {
 		}
 		last = now
 	}
-	if changes < 100 || same < 100 || loads < 10 {
-		t.Errorf("%d changes, %d ticks without and %d loads, which is too few to show anything", changes, same, loads)
+	if changed < 100 || same < 100 || loads < 10 {
+		t.Errorf("%d changes, %d ticks without and %d loads, which is too few to show anything", changed, same, loads)
 	}
 }
 
-func TestLoad_Refused(t *testing.T) {
+// A world that the server cannot play is refused, and the error says why.
+func TestCheckWorld_Refused(t *testing.T) {
 	t.Parallel()
 	const bow = `{"id": "item-1-1", "kind": "bow", "x": 30, "y": 30}`
-	for name, tt := range map[string]struct{ document, want string }{
-		"no JSON":            {`{`, "cannot be read"},
-		"other version":      {`{"version": 3, "items": "new"}`, "unknown format 3"},
-		"wrong type":         {`{"version": 1, "items": 3}`, "cannot be read"},
-		"unknown kind":       {`{"version": 1, "items": [{"id": "item-1-1", "kind": "wand", "x": 1, "y": 1}]}`, `"wand"`},
-		"no place":           {`{"version": 1, "items": [{"id": "item-1-1", "kind": "bow", "x": 1e300, "y": 1}]}`, "no place"},
-		"one item twice":     {`{"version": 1, "items": [` + bow + `, ` + bow + `]}`, "twice"},
-		"unknown checkpoint": {`{"version": 1, "heroes": {"ann": {"checkpoint": "checkpoint-9-9"}}}`, "checkpoint-9-9"},
-		"item not held":      {`{"version": 1, "items": [` + bow + `], "heroes": {"ann": {"equipped": "item-1-1"}}}`, "item-1-1"},
-		"wrong type in 2":    {`{"version": 2, "heroes": {}}`, "cannot be read"},
-		"one account twice":  {`{"version": 2, "heroes": [{"account": "a", "username": "ann"}, {"account": "a", "username": "ben"}]}`, "a hero twice"},
-		"no holder":          {`{"version": 2, "items": [{"id": "item-1-1", "kind": "bow", "x": 30, "y": 30, "holder": {"account": "a"}}]}`, "item-1-1"},
+	for name, tt := range map[string]struct{ zone, hero, want string }{
+		"no JSON":            {`{`, "", "cannot be read"},
+		"other version":      {`{"version": 2, "items": "new"}`, "", "unknown format 2"},
+		"wrong type":         {`{"version": 3, "items": 3}`, "", "cannot be read"},
+		"unknown kind":       {`{"version": 3, "items": [{"id": "item-1-1", "kind": "wand", "x": 1, "y": 1}]}`, "", `"wand"`},
+		"no place":           {`{"version": 3, "items": [{"id": "item-1-1", "kind": "bow", "x": 1e300, "y": 1}]}`, "", "no place"},
+		"one item twice":     {`{"version": 3, "items": [` + bow + `, ` + bow + `]}`, "", "twice"},
+		"hero of version 2":  {"", `{"version": 2}`, "unknown format 2"},
+		"hero, unknown kind": {"", `{"version": 3, "items": [{"id": "item-1-1", "kind": "wand"}]}`, `"wand"`},
+		"held and lying":     {`{"version": 3, "items": [` + bow + `]}`, `{"version": 3, "items": [{"id": "item-1-1", "kind": "bow"}]}`, "twice"},
+		"unknown checkpoint": {"", `{"version": 3, "zone": "vale", "checkpoint": "checkpoint-1-1"}`, "checkpoint-1-1"},
+		"unknown zone":       {"", `{"version": 3, "zone": "sea", "checkpoint": "checkpoint-1-1"}`, `"sea"`},
+		"item not held":      {`{"version": 3, "items": [` + bow + `]}`, `{"version": 3, "equipped": "item-1-1"}`, "item-1-1"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			room := newTestRoom(t, engine.Options{}, with(empty(10, 8), 3, 3, '@')...)
-			if err := room.rules.Load(json.RawMessage(tt.document)); err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Errorf("Load = %v, want an error with %q", err, tt.want)
+			state := &engine.WorldState{Zones: make(map[game_maps.MapType]json.RawMessage), Heroes: make(map[engine.Owner]json.RawMessage)}
+			if tt.zone != "" {
+				state.Zones[MapVale] = json.RawMessage(tt.zone)
+			}
+			if tt.hero != "" {
+				state.Heroes[engine.Owner{Username: "ANN"}] = json.RawMessage(tt.hero)
+			}
+			if err := (Quest{}).CheckWorld(Quest{}.Maps(), state); err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("CheckWorld = %v, want an error with %q", err, tt.want)
 			}
 		})
 	}
 }
 
-// joinAs adds the hero of an account under a username.
-func (r *testRoom) joinAs(id, account, username string) *Actor {
-	hero := r.rules.NewPlayer(engine.Join{PlayerID: id, Name: username, Username: username, Account: account}).(*Actor)
-	r.AddObject(hero)
-	return hero
-}
-
-// A state from before accounts is read whole, also of a hero that only holds an item, and saved in the new format. Only
-// the first account with the name of a hero gets it.
-func TestLoad_FirstVersion(t *testing.T) {
+// A state of format 1 is split into its zone and its heroes, with all that it had.
+func TestSplitWorld(t *testing.T) {
 	t.Parallel()
-	const bow, sword = "item-3-3", "item-5-3"
-	gameMap := newTestRoom(t, engine.Options{}, with(with(empty(16, 10), 3, 3, '@'), 12, 3, 'C')...).gameMap
-	room := loadedRoom(t, gameMap, `{"version": 1, "items": [
-		{"id": "`+bow+`", "kind": "bow", "x": 30, "y": 30, "holder": "ann"}, {"id": "`+sword+`", "kind": "longsword", "x": 70, "y": 30, "holder": ""}],
-		"heroes": {"ann": {"equipped": "`+bow+`"}, "ben": {"checkpoint": "checkpoint-12-3"}}}`)
-	if room.rules.HasAccounts() {
-		t.Error("a state from before accounts has some")
-	}
-	const want = `{"version":2,"items":[{"id":"` + bow + `","kind":"bow","x":30,"y":30,"holder":{"username":"ann"}},` +
-		`{"id":"` + sword + `","kind":"longsword","x":70,"y":30,"holder":{}}],` +
-		`"heroes":[{},{"username":"ann","equipped":"` + bow + `"},{"username":"ben","checkpoint":"checkpoint-12-3"}]}`
-	if got := savedBy(t, room); got != want {
-		t.Errorf("saved as\n%s\nwant\n%s", got, want)
-	}
-
-	first, second := room.joinAs("1", "account 1", "ann"), room.joinAs("2", "account 2", "ann")
-	if first.weapon() != Bow || second.weapon() != Sword {
-		t.Errorf("the accounts have a %s and a %s, want the bow of the hero and a sword", first.weapon().ID, second.weapon().ID)
-	}
-	if !room.rules.Changed() || !room.rules.HasAccounts() {
-		t.Error("an account got a hero, and that is not to be saved")
-	}
-	room.leave("1")
-	if back := room.joinAs("3", "account 3", "ann"); back.weapon() != Sword {
-		t.Error("a third account got the hero of the first")
-	}
-}
-
-// An account that has a hero keeps it when it is renamed to the name of one without an account, which waits on.
-func TestLoad_OwnHeroBeforeOneOfTheName(t *testing.T) {
-	t.Parallel()
-	const bow, sword = "item-3-3", "item-5-3"
-	room := newTestRoom(t, engine.Options{}, with(empty(16, 10), 3, 3, '@')...)
-	if err := room.rules.Load(json.RawMessage(`{"version": 2, "items": [
-		{"id": "` + bow + `", "kind": "bow", "x": 30, "y": 30, "holder": {"account": "a"}},
-		{"id": "` + sword + `", "kind": "longsword", "x": 70, "y": 30, "holder": {"username": "ben"}}],
-		"heroes": [{"account": "a", "username": "ann", "equipped": "` + bow + `"}, {"username": "ben", "equipped": "` + sword + `"}]}`)); err != nil {
+	split, err := Quest{}.SplitWorld(MapVale, json.RawMessage(`{"version": 1,
+		"items": [{"id": "item-1-1", "kind": "bow", "x": 30, "y": 40, "holder": "ANN"}, {"id": "item-2-2", "kind": "bow", "x": 50, "y": 60},
+			{"id": "item-3-3", "kind": "longsword", "x": 70, "y": 80, "holder": ""}],
+		"heroes": {"ANN": {"checkpoint": "checkpoint-8-8", "equipped": "item-1-1"}, "BEN": {"checkpoint": "checkpoint-8-8"}}}`))
+	if err != nil {
 		t.Fatal(err)
 	}
-	own, next := room.joinAs("1", "a", "ben"), room.joinAs("2", "b", "ben")
-	if own.weapon().ID != "bow" || room.rules.heldItem(own, sword) != nil {
-		t.Errorf("the renamed account has the %s in hand, want only its own bow", own.weapon().ID)
+	if got, want := string(split.Zones[MapVale]), `{"version":3,"items":[{"id":"item-2-2","kind":"bow","x":50,"y":60}]}`; got != want || len(split.Zones) != 1 {
+		t.Errorf("the zone is %s, want %s", got, want)
 	}
-	if next.weapon().ID != "longsword" || room.rules.heldItem(next, bow) != nil {
-		t.Errorf("the next account of the name has the %s in hand, want only the longsword of the hero that waited", next.weapon().ID)
+	for name, want := range map[string]string{
+		"ANN": `{"version":3,"zone":"vale","checkpoint":"checkpoint-8-8","items":[{"id":"item-1-1","kind":"bow"}],"equipped":"item-1-1"}`,
+		"BEN": `{"version":3,"zone":"vale","checkpoint":"checkpoint-8-8"}`,
+		"":    `{"version":3,"items":[{"id":"item-3-3","kind":"longsword"}]}`,
+	} {
+		if got := string(split.Heroes[engine.Owner{Username: name}]); got != want {
+			t.Errorf("%q has %s, want %s", name, got, want)
+		}
+	}
+	if err := (Quest{}).CheckWorld(Quest{}.Maps(), split); err != nil {
+		t.Errorf("the split world is refused: %v", err)
+	}
+	if _, err := (Quest{}).SplitWorld(MapVale, json.RawMessage(`{"version": 4}`)); err == nil || !strings.Contains(err.Error(), "unknown format 4") {
+		t.Errorf("a state of format 4 gives the error %v", err)
+	}
+}
+
+// A state of format 2, whose heroes may have accounts, is split with all that it had. Read as the state
+// of a zone, it is refused.
+func TestSplitWorld_Accounts(t *testing.T) {
+	t.Parallel()
+	const document = `{"version": 2,
+		"items": [{"id": "item-1-1", "kind": "bow", "x": 30, "y": 40, "holder": {"account": "a"}}, {"id": "item-2-2", "kind": "bow", "x": 50, "y": 60},
+			{"id": "item-3-3", "kind": "longsword", "x": 70, "y": 80, "holder": {"username": "ANN"}}, {"id": "item-4-4", "kind": "bow", "x": 70, "y": 80, "holder": {}}],
+		"heroes": [{"account": "a", "username": "ANN", "checkpoint": "checkpoint-8-8", "equipped": "item-1-1"}, {"username": "ANN"}, {}]}`
+	split, err := Quest{}.SplitWorld(MapVale, json.RawMessage(document))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := json.Marshal(split)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = `{"Zones":{"vale":{"version":3,"items":[{"id":"item-2-2","kind":"bow","x":50,"y":60}]}},"Heroes":{` +
+		`"account:a":{"version":3,"username":"ANN","zone":"vale","checkpoint":"checkpoint-8-8","items":[{"id":"item-1-1","kind":"bow"}],"equipped":"item-1-1"},` +
+		`"username:":{"version":3,"items":[{"id":"item-4-4","kind":"bow"}]},` +
+		`"username:ANN":{"version":3,"items":[{"id":"item-3-3","kind":"longsword"}]}}}`
+	if string(got) != want {
+		t.Errorf("the split world is\n%s\nwant\n%s", got, want)
+	}
+	if err := (Quest{}).CheckWorld(Quest{}.Maps(), split); err != nil {
+		t.Errorf("the split world is refused: %v", err)
+	}
+	var again engine.WorldState
+	if err := json.Unmarshal(got, &again); err != nil || !reflect.DeepEqual(&again, split) {
+		t.Errorf("read again it is %v, %v", again, err)
+	}
+	if err := (Quest{}).CheckWorld(Quest{}.Maps(), &engine.WorldState{Zones: map[game_maps.MapType]json.RawMessage{MapVale: json.RawMessage(document)}}); err == nil {
+		t.Error("the state of a whole world is taken for that of a zone")
+	}
+}
+
+// A state of a world of one room that makes no sense is refused, and the error does not say whose hero it is.
+func TestSplitWorld_Refused(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct{ document, want string }{
+		"no JSON":           {`{`, "cannot be read"},
+		"wrong type":        {`{"version": 1, "items": 3}`, "cannot be read"},
+		"wrong type in 2":   {`{"version": 2, "heroes": {}}`, "cannot be read"},
+		"one account twice": {`{"version": 2, "heroes": [{"account": "subject", "username": "ann"}, {"account": "subject", "username": "ben"}]}`, "a hero twice"},
+		"no holder":         {`{"version": 2, "items": [{"id": "item-1-1", "kind": "bow", "x": 30, "y": 30, "holder": {"account": "subject"}}]}`, "item-1-1"},
+		"that of a zone":    {`{"version": 3, "items": []}`, "unknown format 3"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if _, err := (Quest{}).SplitWorld(MapVale, json.RawMessage(tt.document)); err == nil || !strings.Contains(err.Error(), tt.want) || strings.Contains(err.Error(), "subject") {
+				t.Errorf("SplitWorld = %v, want an error with %q and without the account", err, tt.want)
+			}
+		})
 	}
 }

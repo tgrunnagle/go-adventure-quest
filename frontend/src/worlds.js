@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { currentAccount, useLogin } from './login';
 
 // The worlds that this browser has played, for the lobby. The server keeps no list of anybody's worlds. An
-// entry is { code, name, mapType, password, playerName, players, playedAt }, with the time in ms, and there is
+// entry is { code, name, password, playerName, players, playedAt }, with the time in ms, and there is
 // one for each code. With login it also has account, the ID of the account that played it: only that one sees it, and
 // has it apart from the entries of others for the same code. Everybody sees an entry without one, and who plays it
 // takes it over. players are the newest that the server gave this browser there, as { id, name }, the last one
@@ -14,7 +14,7 @@ const MAX_PLAYERS = 10;
 
 const isWorld = (entry) => Boolean(entry) && Number.isFinite(entry.playedAt)
   && ['undefined', 'string'].includes(typeof entry.account)
-  && [entry.code, entry.name, entry.mapType, entry.password, entry.playerName].every(value => typeof value === 'string')
+  && [entry.code, entry.name, entry.password, entry.playerName].every(value => typeof value === 'string')
   && Array.isArray(entry.players) && entry.players.every(player => typeof player?.id === 'string' && typeof player.name === 'string');
 
 // What the storage holds, or null if it is empty or the browser has blocked it

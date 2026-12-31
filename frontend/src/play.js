@@ -32,11 +32,11 @@ export const gameUrl = (response) => {
 };
 
 // Creates a world and puts it in the list of this browser. Returns the address of its game page
-export const createWorld = async ({ playerName, roomName, mapType }) => {
-  const response = await createGame({ playerName, roomName, mapType });
+export const createWorld = async ({ playerName, roomName }) => {
+  const response = await createGame({ playerName, roomName });
   const name = nameFor(playerName);
   if (response.saved) {
-    rememberWorld({ code: response.roomCode, name: response.roomName, mapType, password: response.roomPassword, playerName: name, playerId: response.playerId });
+    rememberWorld({ code: response.roomCode, name: response.roomName, password: response.roomPassword, playerName: name, playerId: response.playerId });
   }
   return gameUrl(response);
 };
@@ -62,7 +62,7 @@ export const joinWorld = ({ playerName, code, password }, isGivenUp = () => fals
       return null;
     }
     if (response.saved) {
-      rememberWorld({ code: response.roomCode, name: response.roomName, mapType: response.mapType, password, playerName: nameFor(playerName), playerId: response.playerId });
+      rememberWorld({ code: response.roomCode, name: response.roomName, password, playerName: nameFor(playerName), playerId: response.playerId });
     }
     return gameUrl(response);
   };

@@ -79,7 +79,7 @@ func TestHandleConnection_Inputs_CarrySeenTime(t *testing.T) {
 	}
 }
 
-// AC1.1: the maps are those of the quest only, the Vale first, which the lobby offers before the others.
+// AC1.1: the maps are those of the quest only, the Vale first, on which a world begins unless its create names another.
 func TestHandleGetMaps_Quest_ValeFirst(t *testing.T) {
 	t.Parallel()
 	s := NewServer(quest.Quest{})
@@ -95,7 +95,7 @@ func TestHandleGetMaps_Quest_ValeFirst(t *testing.T) {
 			t.Errorf("map %q is of the game %q, want quest", m.Type, m.Game)
 		}
 	}
-	if want := []string{"vale", "arena", "ruins"}; !slices.Equal(types, want) {
+	if want := []string{"vale", "arena", "ruins", "moor"}; !slices.Equal(types, want) {
 		t.Errorf("the maps are %v, want %v", types, want)
 	}
 }
@@ -106,7 +106,7 @@ func TestHandleCreateGame_UnknownMap_RefusedWithValidMaps(t *testing.T) {
 	s := NewServer(quest.Quest{})
 	rr := doJSON(t, s.HandleCreateGame, http.MethodPost, "/api/createGame",
 		CreateGameHTTPRequest{PlayerName: "player", RoomName: "room", MapType: "default"}, nil)
-	assertRefused(t, rr, http.StatusBadRequest, "invalid mapType 'default', valid types are: [vale arena ruins]")
+	assertRefused(t, rr, http.StatusBadRequest, "invalid mapType 'default', valid types are: [vale arena ruins moor]")
 	if ids := s.roomManager.GetGameRoomIDs(); len(ids) != 0 {
 		t.Errorf("rooms %v after a refused create, want none", ids)
 	}

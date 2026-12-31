@@ -26,15 +26,15 @@ func validateRoomName(name string) error {
 	return nil
 }
 
-// RoomName returns the room's name, which the game master may change while the room runs.
+// RoomName returns the name of the room's world, which a game master may change while it runs.
 func (r *GameRoom) RoomName() string {
-	r.simLock.Lock()
-	defer r.simLock.Unlock()
-	return r.name
+	r.world.lock.Lock()
+	defer r.world.lock.Unlock()
+	return r.world.name
 }
 
-// rename gives the room a name, which must be valid, for the player with the ID given, and reports
-// whether that changed it. Only the game master may do so. The check of the game master and the
+// rename gives the room's world a name, which must be valid, for the player with the ID given, and reports
+// whether that changed it. Only the game master of the room may do so. The check of the game master and the
 // change are one hold of simLock. A room that is about to be removed keeps its name: the error is
 // errRoomClosed.
 func (r *GameRoom) rename(playerID string, name string) (bool, error) {
@@ -47,10 +47,17 @@ func (r *GameRoom) rename(playerID string, name string) (bool, error) {
 	if r.GameMasterID() != playerID {
 		return false, errNotGameMaster
 	}
-	changed := name != r.name
-	r.name = name
-	if changed && r.world != nil {
-		r.saveLocked()
+	return r.world.rename(name), nil
+}
+
+// rename gives the world a name, saves that, and reports whether it changed the name.
+func (w *world) rename(name string) bool {
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	if name == w.name {
+		return false
 	}
-	return changed, nil
+	w.name = name
+	w.saveLocked()
+	return true
 }

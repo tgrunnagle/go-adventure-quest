@@ -31,7 +31,8 @@ are not those of this page, as if the player has the game open twice. The hero i
 ## The numbers
 
 **Inputs.** The messages for what moves a hero (`Key`, `Click`, `dodge` and `guard`) go out through `sendMove()` in
-GameModule.js with a number `n`, from 1 after each rejoin, and `Prediction.note()` remembers each with its time. An
+GameModule.js with a number `n`, from 1 after each rejoin, and `Prediction.note()` remembers each with its time. When the hero goes
+into [another zone](protocol.md#into-another-zone) the numbers go on instead: an input that was on its way arrives there with its old one. An
 aim or an action with an item has none.
 
 **Answers.** The state of a hero says how far the server is. These keys change with inputs and moves, not with every tick:
@@ -85,6 +86,7 @@ state before, which was not in a roll.
 - **Without news.** A hero that walks goes on for a second at most after the last state or the first unanswered input
   (`MAX_AHEAD_MS`).
 - **A lost connection.** `stop()` puts the hero where the newest state says. After the rejoin `start()` begins the numbers anew.
+- **Another zone.** `leave()` drops the hero and all inputs, and the prediction begins with its first state there.
 
 ## Tests
 

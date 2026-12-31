@@ -52,28 +52,12 @@ func (r *GameRoom) setGameMaster(playerID string) {
 	r.gameMasterID = playerID
 }
 
-// setConnectedPlayers records which players of the room have an open connection, and passes the
-// role of game master on if that calls for it. It reports whether the game master changed.
-func (r *GameRoom) setConnectedPlayers(connected map[string]bool) bool {
-	r.LockObject.Lock()
-	defer r.LockObject.Unlock()
-	now := r.now()
-	for id, player := range r.Players {
-		if player.connected && !connected[id] {
-			player.lostConnectionAt = now
-		}
-		player.connected = connected[id]
-		player.wasConnected = player.wasConnected || player.connected
-	}
-	return r.updateGameMasterLocked(now)
-}
-
 // updateGameMaster passes the role of game master on if that is due, as when the game master has
 // been without a connection for GameMasterTimeout. It reports whether the game master changed.
 func (r *GameRoom) updateGameMaster() bool {
 	r.LockObject.Lock()
 	defer r.LockObject.Unlock()
-	return r.updateGameMasterLocked(r.now())
+	return r.updateGameMasterLocked()
 }
 
 // updateGameMasterLocked is updateGameMaster for a caller that holds LockObject. Choosing the
@@ -82,9 +66,11 @@ func (r *GameRoom) updateGameMaster() bool {
 // when the game master has left the room or been without a connection for GameMasterTimeout.
 // Without a candidate, a game master that is still in the room keeps the role, and otherwise the
 // room has none.
-func (r *GameRoom) updateGameMasterLocked(now time.Time) bool {
+func (r *GameRoom) updateGameMasterLocked() bool {
+	r.world.lock.Lock()
+	defer r.world.lock.Unlock()
 	master, inRoom := r.Players[r.gameMasterID]
-	if inRoom && (master.connected || now.Sub(master.lostConnectionAt) < GameMasterTimeout) {
+	if inRoom && (master.connected || r.world.now().Sub(master.lostConnectionAt) < GameMasterTimeout) {
 		return false
 	}
 	candidates := r.gameMasterCandidatesLocked()
@@ -105,7 +91,7 @@ func (r *GameRoom) updateGameMasterLocked(now time.Time) bool {
 
 // gameMasterCandidatesLocked returns the IDs of those the role of game master can pass to: the
 // players with an open connection that are no bot players. A spectator never is one. The caller must
-// hold LockObject.
+// hold LockObject and the lock of the world.
 func (r *GameRoom) gameMasterCandidatesLocked() []string {
 	var candidates []string
 	for id, player := range r.Players {

@@ -20,8 +20,7 @@ refuses with `login_required` is sent once more with a new token. Either can fai
 
 | Function | Endpoint | Request | Response |
 |----------|----------|---------|----------|
-| `getMaps()` | GET `/api/maps` | - | `{maps: [{type, name, game, theme, layout, canvas_size_x, canvas_size_y}]}` ([HTTP API](../backend/http-api.md#http-api)); returns `maps` |
-| `createGame()` | POST `/api/createGame` | `{playerName, roomName, mapType}` | `{success, roomId, playerId, playerToken, roomCode, roomName, roomPassword, canvasSizeX, canvasSizeY, saved}`, or `{success, saved, error}` (see Creating and joining under [HTTP API](../backend/http-api.md#http-api)) |
+| `createGame()` | POST `/api/createGame` | `{playerName, roomName}` | `{success, roomId, playerId, playerToken, roomCode, roomName, roomPassword, canvasSizeX, canvasSizeY, saved}`, or `{success, saved, error}` (see Creating and joining under [HTTP API](../backend/http-api.md#http-api)) |
 | `joinGame()` | POST `/api/joinGame` | `{playerName, roomCode, roomPassword}` | `{success, roomId, playerId, playerToken, roomCode, roomName, isSpectator, canvasSizeX, canvasSizeY, saved, mapType?, trainingMode?, tickMultiplier?, maxGameDurationSec?, maxKills?}`, or `{success, saved, isSpectator, error}` (both false) (see Creating and joining under [HTTP API](../backend/http-api.md#http-api)) |
 | `listBots(roomId, playerToken)` | GET `/api/rooms/{id}/bots` | `X-Player-Token` | `{success, bots: [{botId, playerName}]}`; returns `bots` |
 | `addBot(roomId, playerToken, bot)` | POST `/api/rooms/{id}/bots` | `X-Player-Token`, `{difficulty, playerName}`, with `easy`, `medium` or `hard` | `{success, botId}` |
@@ -44,7 +43,7 @@ takes the connection to the pod that holds the room (see
   the player exits. At most one attempt is under way. The server keeps the player in the room
   meanwhile, for [60 s](../backend/rooms.md#without-a-connection) or until somebody joins with its
   [name or account](../backend/rooms.md#usernames) and takes its place.
-- **After a successful rejoin** the error on the page goes away. The server starts a rejoined player
+- **After a successful rejoin** the page has the room that the server names, which may be another one than it asked for. The error on the page goes away. The server starts a rejoined player
   with no key held, so `resendMoveKeys()` sends a key-down for the walk keys that are still held.
 - **A refused rejoin** closes the connection, and the client does not rejoin again. "Room not found", as after a
   server restart, and "Player not found in room" go to `onGone`, with which the page starts [the way
@@ -55,6 +54,19 @@ takes the connection to the pod that holds the room (see
   (`EXIT_TIMEOUT_MS`). On a connection that is not open yet it first sends `RejoinGame`, as `ExitGame` counts for
   the player of the connection (`leaveOn()`).
 - **Late events:** a message or event of a connection that is no longer the current one is ignored.
+
+### Into another zone
+
+When the hero goes through a [passage](../backend/zones.md#passages), or comes back to life in another zone, the connection stays, and the server sends a
+`RejoinGameResponse` that nobody asked for, with another `roomId`. `handleRejoinGameResponse()` treats it as the answer to a rejoin:
+
+1. `GameStateManager.leaveZone()` drops the objects of the old zone and the hero of the [prediction](prediction.md), and the order of updates starts
+   over. The numbers of the inputs go on.
+2. The size of the map, the theme and the name of the zone are those of the new one.
+3. The walk keys and the guard that are still held are sent again, as the server has let go of them.
+4. `onGameInfoChange` tells the page, which shows the name and [replaces `roomId` in its address](react-app.md#gamepage-pagesgamepagejs).
+
+The game stays open: `isOpenGame()` goes by the player alone.
 
 ### Message Types
 
@@ -78,7 +90,7 @@ came (`simTime`). After each rejoin they have none until the first update has co
 
 | Type | Purpose |
 |------|---------|
-| `RejoinGameResponse` | Auth confirmation, room and player info, the game, the size of the map, `moves` for the [prediction](prediction.md#the-numbers), and the theme (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)); payload in [WebSocket protocol](../backend/websocket.md#websocket-protocol) |
+| `RejoinGameResponse` | Auth confirmation, or that the hero is in [another zone](#into-another-zone). Room and player info, the game, the zone, the size of the map, `moves` for the [prediction](prediction.md#the-numbers), and the theme (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)); payload in [WebSocket protocol](../backend/websocket.md#websocket-protocol) |
 | `GameState` | Object states + events + training info, numbered by `seq` (see [Order of updates](#order-of-updates)). A full update also carries `mapTheme` (see [Blocks and backdrop](rendering.md#blocks-and-backdrop-blocklayerjs)). Also carries `simTimeMs`, from which the client works out the `seenMs` of its inputs |
 | `ExitGameResponse` | Exit confirmation, after which the name or, with login, the account can join again |
 | `ErrorMessage` | `{message}`, such as "Room not found", which the page shows through `onError` until a successful rejoin clears it (`handleErrorMessage()`; see [WebSocket protocol](../backend/websocket.md#websocket-protocol)) |
@@ -122,7 +134,7 @@ Game session data passed as query parameters (survives page refresh):
       &trainingMode=...&tickMultiplier=...&maxGameDurationSec=...&maxKills=...
 ```
 
-`gameUrl()` in [play.js](../../../frontend/src/play.js) makes it. The training parameters are added by a join only when
+`gameUrl()` in [play.js](../../../frontend/src/play.js) makes it. `roomId` is the zone that the player was in last; the server takes that of any zone of the world. The training parameters are added by a join only when
 the response has them.
 
 **To watch a training room**, make the address by hand from the answer to a `POST /api/joinGame` with

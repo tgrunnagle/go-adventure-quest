@@ -1,4 +1,4 @@
-import { createGame, expect, heldObjects, heroOf, MAP_TYPE, test } from './game.js';
+import { createGame, expect, heldObjects, heroOf, test } from './game.js';
 import { allEnemies, headFor, letGo, noteEnemies, strike, STRIKE_FROM_PX, walkTo } from './quest.js';
 
 // The enemies of the quest under the control of the Bot Service, which plays them with the shipped model.
@@ -72,7 +72,7 @@ test('AC1.2: no enemy of a game with scripted enemies is ever controlled', async
 test('AC2.1: a model controls the enemies that have seen a player, and no others', async ({ newPlayerPage }) => {
   test.setTimeout(60_000);
   const alice = await newPlayerPage();
-  await createGame(alice, 'Alice', MAP_TYPE, { trainedEnemies: true });
+  await createGame(alice, 'Alice', undefined, { trainedEnemies: true });
   await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
   expect(await allEnemies(alice)).toHaveLength(VALE_ENEMIES);
   await walkTo(alice, 'Alice', 'y', VALE_SEEN_FROM_Y);

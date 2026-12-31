@@ -126,9 +126,11 @@ func (s *Server) HandleChangeSettings(w http.ResponseWriter, r *http.Request) {
 	s.serverLock.Lock()
 	s.recordActivityLocked(room.ID, player.IsBot)
 	s.serverLock.Unlock()
-	// What the change did is shown to the room at once
+	// What the change did is shown to the whole world at once
 	if changed {
-		s.queueFullUpdate(room.ID)
+		for _, zoneID := range room.world.zoneIDs() {
+			s.queueFullUpdate(zoneID)
+		}
 	}
 	writeSettingsResponse(w, http.StatusOK, "")
 }

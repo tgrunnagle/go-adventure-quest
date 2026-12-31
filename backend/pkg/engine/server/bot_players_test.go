@@ -13,8 +13,14 @@ import (
 // joinBot joins a room as a bot player through the API.
 func joinBot(t *testing.T, s *Server, created CreateGameHTTPResponse) JoinGameHTTPResponse {
 	t.Helper()
+	return joinBotNamed(t, s, created, newName("bot"))
+}
+
+// joinBotNamed is joinBot for a bot player with a name.
+func joinBotNamed(t *testing.T, s *Server, created CreateGameHTTPResponse, name string) JoinGameHTTPResponse {
+	t.Helper()
 	rr := doJSON(t, s.HandleJoinGame, http.MethodPost, "/api/joinGame", JoinGameHTTPRequest{
-		PlayerName: newName("bot"), RoomCode: created.RoomCode, RoomPassword: created.RoomPassword, IsBot: true,
+		PlayerName: name, RoomCode: created.RoomCode, RoomPassword: created.RoomPassword, IsBot: true,
 	}, nil)
 	assertStatus(t, rr, http.StatusOK)
 	var joined JoinGameHTTPResponse

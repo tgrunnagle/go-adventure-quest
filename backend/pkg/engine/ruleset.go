@@ -6,6 +6,8 @@
 package engine
 
 import (
+	"encoding/json"
+
 	"go-ws-server/pkg/engine/game_maps"
 	"go-ws-server/pkg/engine/game_objects"
 	"go-ws-server/pkg/engine/geo"
@@ -31,13 +33,13 @@ type Game interface {
 // so a ruleset needs no lock for its state. It must not wait for anything that needs that lock.
 type Ruleset interface {
 	// NewPlayer returns the object of a player that joins, which the room then adds. The ID of the
-	// object must be that of the player. In a room that is no training room, the player gets what the
-	// rules have kept for its account or, without login, for its username. An account for which they keep
-	// nothing gets what they have kept for its username, if that has no account.
+	// object must be that of the player. In a room that is no training room, the player gets what is
+	// in join.Saved.
 	NewPlayer(join Join) game_objects.GameObject
-	// PlayerLeft is called when the object of a player has been taken out of the room, as the
-	// player left it. In a room that is no training room, the rules keep what the player had for the next
-	// object of its account or, without login, of its username.
+	// PlayerLeft is called when the object of a player has been taken out of the room, as the player left
+	// it. In a room that is no training room, what the player had goes with it: the room has saved that (see
+	// SavedRuleset), for the next object of its account or, without
+	// login, of its username.
 	PlayerLeft(playerID string)
 
 	// Controls reports whether actions can control an object: a player, or an actor of the game
@@ -92,6 +94,30 @@ type Join struct {
 	// Account is the subject of the account that joins, or "" without login. Outside of training rooms, an
 	// account has one object at a time. The rules must not show it to anybody, nor put it into an error
 	Account string
+	// Saved is what the rules last saved for the account or username, in a room of this world or an earlier one, or nil
+	// for nothing. It is nil in a training room too
+	Saved json.RawMessage
+	// Arrival is set for a player that comes from another zone of the world
+	Arrival *Arrival
+}
+
+// Arrival is how a player comes from another zone.
+type Arrival struct {
+	// Passage and Luggage are those of its Departure
+	Passage string
+	Luggage any
+}
+
+// Departure is a player that is to go into another zone of the world.
+type Departure struct {
+	PlayerID string
+	// To is the map of the other zone
+	To game_maps.MapType
+	// Passage is the passage of the other map that it comes through, or empty if it starts there as after a join
+	Passage string
+	// Luggage is what the rules of the other room get with it, besides what is saved of the player. The room
+	// does not look into it
+	Luggage any
 }
 
 // TickResult is what a ruleset did after a tick.
@@ -100,6 +126,9 @@ type TickResult struct {
 	Updated []game_objects.GameObject
 	// Events go to the clients, and those that create or destroy an object do that
 	Events []*game_objects.GameEvent
+	// Departures are the players that are to leave for another zone now. The room calls PlayerLeft for each, and
+	// NewPlayer of the other room, or ignores it if nobody may go now
+	Departures []Departure
 }
 
 // Stats are the statistics of one actor, by name.
@@ -128,6 +157,11 @@ type Room interface {
 	Clock() game_objects.Clock
 	// Map returns the map of the room.
 	Map() game_maps.Map
+	// Passages returns the passages of the map that lead into other zones of the room's world. There are none in a
+	// training room, a stepped room or any other whose world is one zone.
+	Passages() []game_maps.Passage
+	// FirstMap returns the map of the first zone of the room's world, where players start.
+	FirstMap() game_maps.MapType
 	// Intn returns a random number in [0, n) from the room's random source, which a seed makes
 	// repeatable. n must be positive.
 	Intn(n int) int

@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 
+	"go-ws-server/pkg/engine"
 	"go-ws-server/pkg/engine/constants"
 	"go-ws-server/pkg/engine/simclock"
 	"go-ws-server/pkg/engine/types"
@@ -95,7 +97,8 @@ func TestWorld_HeroFindsItsAccount(t *testing.T) {
 	open := startWorldServer(t, newWorldGame("yard"), database)
 	created, world := open.create(worldRequest)
 	open.sleep(world)
-	storetest.Exec(t, database, fmt.Sprintf(`UPDATE worlds SET document = jsonb_set(document::jsonb, '{state}', '%s')::json`, firstVersion))
+	saved := `{"version":1,"name":"old name","password":"` + created.RoomPassword + `","map":"yard","scriptedEnemies":false,"state":` + firstVersion + `}`
+	storetest.Exec(t, database, fmt.Sprintf(`UPDATE worlds SET document = '%s'`, saved))
 	// It still opens without login, as nobody has an account
 	back, room := open.wakes(created, "Ann")
 	checkHero(t, room, back.PlayerID, "Ann", "checkpoint-14-5")
@@ -103,7 +106,6 @@ func TestWorld_HeroFindsItsAccount(t *testing.T) {
 
 	const rounds = 8
 	at := startAccountWorldServer(t, logintest.NewProvider(t), database)
-	saved := `{"version":1,"name":"old name","password":"` + created.RoomPassword + `","map":"yard","scriptedEnemies":false,"state":` + firstVersion + `}`
 	for round := range rounds {
 		// Each round has the old world again
 		storetest.Exec(t, database, fmt.Sprintf(`UPDATE worlds SET document = '%s'`, saved))
@@ -344,5 +346,93 @@ func TestWorld_AccountNotShown(t *testing.T) {
 				t.Errorf("the account %s is in %s", subject, text)
 			}
 		}
+	}
+}
+
+// A world that the version before zones wrote with login opens with the heroes of accounts and those of none, each with
+// what it had, and a hero of an account can go to the Moor. A server without login refuses it.
+// testdata/world_format_1_accounts.json is such a document. no e2e because it needs an older world.
+func TestWorld_OpensFormat1WithAccounts(t *testing.T) {
+	t.Parallel()
+	document, err := os.ReadFile("testdata/world_format_1_accounts.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	database := storetest.NewDatabase(t)
+	// The first server makes the tables, and the others find the world at their start
+	startWorldServer(t, quest.Quest{}, database)
+	storetest.Exec(t, database, fmt.Sprintf(`INSERT INTO worlds (code, revision, document) VALUES ('OLDER', 7, '%s')`, document))
+	created := CreateGameHTTPResponse{RoomCode: "OLDER", RoomPassword: "FP3UU30N"}
+	open := startWorldServer(t, quest.Quest{}, database)
+	assertRefused(t, open.joinAs(created, "ann", false), http.StatusConflict,
+		"This world cannot be opened: its heroes belong to accounts, and this server has no login")
+
+	provider, clock := logintest.NewProvider(t), simclock.NewManualClock()
+	provider.SetClock(clock.Now)
+	wt := startWorldServer(t, quest.Quest{}, database, WithTrainingStepAPI(false), withProvider(t, provider, clock))
+	at := &accountWorldTest{worldTest: wt, login: &loginTest{siemTest: wt.siemTest, provider: provider, clock: clock}}
+	world := &GameRoom{RoomCode: "OLDER", Password: "FP3UU30N"}
+	vale, other := at.joinWorldAs(world, "other-id", "ann")
+	if equipped := storedState(t, vale, other.ID, quest.StateEquipped); equipped != "" {
+		t.Errorf("another account of the name has %v in hand, want nothing", equipped)
+	}
+	_, ann := at.joinWorldAs(world, "ann-id", "Anna")
+	_, ben := at.joinWorldAs(world, "ben-id", "ben")
+	roomState(t, vale, ann.ID, quest.StateCheckpoint, "checkpoint-8-8")
+	roomState(t, vale, ann.ID, quest.StateEquipped, "item-16-13")
+	items := roomItems(t, vale)
+	if len(items) != 4 || items["item-16-13"][quest.StateOwner] != ann.ID || items["item-11-13"][quest.StateOwner] != ben.ID {
+		t.Errorf("the Vale has the items %v, want its four with the longsword of ann and the bow of ben", items)
+	}
+
+	moor := zone(t, vale, quest.MapMoor)
+	client := at.login.connectAs(vale, ann)
+	client.key("S", true)
+	waitUntil(t, "ann is beside the passage", func() bool { return storedFloat(t, vale, ann.ID, constants.StateY) > 262 })
+	client.key("S", false)
+	client.goThrough("A", ann.ID, moor)
+	roomState(t, moor, ann.ID, quest.StateEquipped, "item-16-13")
+	client.exit()
+	at.sleep(vale)
+	var after worldDocument
+	if err := json.Unmarshal([]byte(strings.SplitN(at.document("OLDER"), " ", 2)[1]), &after); err != nil {
+		t.Fatal(err)
+	}
+	_, hasAnn := after.Heroes[engine.Owner{Account: "ann-id"}]
+	_, hasBen := after.Heroes[engine.Owner{Account: "ben-id"}]
+	if after.Version != 2 || len(after.Zones) != 2 || len(after.Heroes) != 2 || !hasAnn || !hasBen {
+		t.Errorf("the world is saved as %+v, want format 2 with both zones, ann and ben", after)
+	}
+}
+
+// An account plays once in all zones of a world, and its hero comes back to the zone of its checkpoint, also under
+// another name.
+func TestWorld_AccountInAnotherZone(t *testing.T) {
+	t.Parallel()
+	provider, clock := logintest.NewProvider(t), simclock.NewManualClock()
+	provider.SetClock(clock.Now)
+	st := newGameSIEMTest(t, zonesGame(), WithTrainingStepAPI(false), withProvider(t, provider, clock))
+	lt := &loginTest{siemTest: st, provider: provider, clock: clock}
+	removeRooms(t, lt.server)
+	access := provider.Token("ann-id", "ann", nil)
+	created := peerRequest{http.MethodPost, "/api/createGame", `{"roomName": "room"}`, as(access, "")}.do(t, lt.http.URL)
+	ann := playerFrom(t, created, access)
+	yard := mustRoom(t, lt.server, created.body["roomId"].(string))
+	field := zone(t, yard, "field")
+	client := lt.connectAs(yard, ann)
+	client.goThrough("D", ann.ID, field)
+	client.walk(field, ann.ID, 410, 110)
+	roomState(t, field, ann.ID, quest.StateCheckpoint, fieldFire)
+
+	join := func(subject, name string) peerResponse {
+		return joinAs(yard, provider.Token(subject, name, nil), "").do(t, lt.http.URL)
+	}
+	join("ann-id", "anna").checkError(t, http.StatusConflict, "ann is playing in this game")
+	if other := join("other-id", "ann"); other.body["roomId"] != yard.ID {
+		t.Errorf("another account of the name comes to %v, want the yard", other.body)
+	}
+	client.exit()
+	if back := join("ann-id", "anna"); back.body["roomId"] != field.ID {
+		t.Errorf("the renamed account comes back to %v, want the field", back.body)
 	}
 }

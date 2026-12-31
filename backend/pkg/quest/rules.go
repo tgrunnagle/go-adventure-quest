@@ -2,7 +2,6 @@ package quest
 
 import (
 	"cmp"
-	"fmt"
 	"math"
 	"slices"
 	"time"
@@ -29,6 +28,8 @@ type rules struct {
 	actors      []*Actor
 	places      *grid.Grid[*Actor]
 	checkpoints []*Checkpoint
+	// passages are those of the map, or none in a room whose world has no other zone
+	passages []*Passage
 	// bolts are those in flight, in the order they were shot, and boltsLoosed counts them since the reset
 	bolts       []*Bolt
 	boltsLoosed int
@@ -38,24 +39,20 @@ type rules struct {
 	enemyIDs map[string]bool
 	// isTraining is whether the room is a training room. It never changes either
 	isTraining bool
-	// items are those of the map, on the ground, held, or put away with a hero
+	// items are those on the ground and those that a hero in the room holds
 	items []*Item
-	// away are the heroes whose players left, by whose they are, if they had an item or a checkpoint. A
-	// training room has none
-	away map[identity]*Actor
 	// paths finds the ways of script-only enemies, and is nil in a room without one. raiders are those with a
 	// sweep that are after each hero
 	paths   *paths
 	raiders map[*Actor][]*Actor
-	// changed is whether what Save returns has changed since it was last called
-	changed bool
+	// zoneChanged is whether what SaveZone returns has changed since the last Save
+	zoneChanged bool
 }
 
 func newRules(room engine.Room) *rules {
 	r := &rules{
 		room: room, places: grid.New[*Actor](gridCellPx), lastTick: room.Clock().Now(),
-		enemyIDs: make(map[string]bool), away: make(map[identity]*Actor),
-		isTraining: room.Options().Training,
+		enemyIDs: make(map[string]bool), isTraining: room.Options().Training,
 	}
 
 	var shapes []*geo.Polygon
@@ -67,13 +64,14 @@ func newRules(room engine.Room) *rules {
 	r.solids = movement.NewSolids(shapes)
 
 	for _, mark := range room.Map().GetMarks(cellCheckpoint) {
-		checkpoint := newCheckpoint(fmt.Sprintf("checkpoint-%d-%d", mark.Column, mark.Row), mark.Center.X, mark.Center.Y)
+		checkpoint := newCheckpoint(room.Map().GetType(), markID(room.Map(), "checkpoint", mark), mark.Center.X, mark.Center.Y)
 		r.checkpoints = append(r.checkpoints, checkpoint)
 		room.AddObject(checkpoint)
 	}
+	r.placePassages()
 	for _, kind := range enemyKinds {
 		for _, mark := range room.Map().GetMarks(kind.Cell) {
-			enemy := newActor(fmt.Sprintf("enemy-%d-%d", mark.Column, mark.Row), kind.Name, kind, room.Clock())
+			enemy := newActor(markID(room.Map(), "enemy", mark), kind.Name, kind, room.Clock())
 			enemy.brain = &brain{homeX: mark.Center.X, homeY: mark.Center.Y}
 			enemy.dir = math.Pi / 2
 			enemy.live(mark.Center.X, mark.Center.Y)
@@ -91,22 +89,36 @@ func newRules(room engine.Room) *rules {
 	return r
 }
 
-// NewPlayer returns the hero of a join, with what was kept for its player: at its checkpoint, or at the
-// start of the map before it has one.
+// NewPlayer returns the hero of a join, with what was saved for its player: at its checkpoint, or at the
+// start of the map before it has one here. One that comes from another zone has with it what it had there, and one
+// that came through a passage is beside that.
 func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 	hero := newActor(join.PlayerID, join.Name, Hero, r.room.Clock())
 	hero.username, hero.account = join.Username, join.Account
 	hero.dir, hero.aim = math.Pi/2, math.Pi/2
-	r.giveBack(hero)
+	saved := r.readSaved(join.Saved)
+	hero.checkpoint = r.savedCheckpoint(saved)
 	hero.live(r.spawnPlace(hero))
+	if join.Arrival != nil {
+		if x, y, exists := r.arrivalPlace(hero, join.Arrival.Passage); exists {
+			hero.live(x, y)
+			hero.onPassage = true
+		}
+		if had, ok := join.Arrival.Luggage.(luggage); ok {
+			hero.unpack(had)
+		}
+	}
+	r.giveBack(hero, saved)
+	// Such as one that the account has just got, or whose player has another name now
+	hero.hasChanged = join.Saved != nil && saved.Username != savedName(hero)
 	r.place(hero)
 	hero.publish()
 	r.actors = append(r.actors, hero)
 	return hero
 }
 
-// PlayerLeft takes out the hero of a player that left, and keeps what it had for its
-// player. In a training room, what it held stays where it was.
+// PlayerLeft takes out the hero of a player that left, with what it holds. In a training room, that stays where it
+// was.
 func (r *rules) PlayerLeft(playerID string) {
 	i := slices.IndexFunc(r.actors, func(a *Actor) bool { return a.GetID() == playerID })
 	if i < 0 {
@@ -156,8 +168,10 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 		}
 		if a.dead {
 			r.returnToLife(a, now)
+			a.fromX, a.fromY = a.x, a.y
 			continue
 		}
+		a.fromX, a.fromY = a.x, a.y
 		steerX, steerY := 0.0, 0.0
 		if a.brain != nil {
 			steerX, steerY = r.decide(a, step)
@@ -191,6 +205,7 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 
 	var result engine.TickResult
 	result.Events = slices.Concat(r.settleHeld(), r.fall(blows, step), r.bury())
+	result.Departures = r.departures()
 	for _, a := range r.actors {
 		if a.publish() {
 			result.Updated = append(result.Updated, a)
@@ -461,11 +476,16 @@ func (r *rules) bury() []*game_objects.GameEvent {
 	return events
 }
 
-// returnToLife brings back an actor that has been dead for its time: a hero at its checkpoint, an
-// enemy at its home.
-func (r *rules) returnToLife(a *Actor, now time.Time) {
+// isDue reports whether an actor has been dead for its time.
+func (r *rules) isDue(a *Actor, now time.Time) bool {
 	options := r.room.Options()
-	if options.NoRespawn || (now.Sub(a.diedAt) < a.kind.Respawn && !options.InstantRespawn) {
+	return !options.NoRespawn && (now.Sub(a.diedAt) >= a.kind.Respawn || options.InstantRespawn)
+}
+
+// returnToLife brings back an actor that has been dead for its time: a hero at its checkpoint, an
+// enemy at its home. A hero whose checkpoint is in another zone goes there (see departures).
+func (r *rules) returnToLife(a *Actor, now time.Time) {
+	if !r.isDue(a, now) || a.brain == nil && r.homeZone(a) != r.room.Map().GetType() {
 		return
 	}
 	if a.brain != nil {
@@ -485,18 +505,23 @@ func (r *rules) touchCheckpoint(hero *Actor) {
 	}
 	if touched != hero.checkpoint {
 		hero.checkpoint = touched
-		r.changed = true
+		hero.hasChanged = true
 	}
 }
 
-// spawnPlace returns where a hero comes to life: at its checkpoint or, before it has one, at the start
-// of the map, on the first free place in rings around it.
+// spawnPlace returns where a hero comes to life: at its checkpoint or, before it has one on this map, at the
+// start of the map.
 func (r *rules) spawnPlace(hero *Actor) (float64, float64) {
 	start := r.room.Map().GetRespawnLocations()[0]
 	x, y := start.X, start.Y
-	if hero.checkpoint != nil {
+	if hero.checkpoint != nil && hero.checkpoint.zone == r.room.Map().GetType() {
 		x, y = hero.checkpoint.x, hero.checkpoint.y
 	}
+	return r.freePlace(hero, x, y)
+}
+
+// freePlace returns the first free place for a hero in rings around a place, or that place if there is none.
+func (r *rules) freePlace(hero *Actor, x, y float64) (float64, float64) {
 	const rings, places = 3, 8
 	for i := range rings * places {
 		distance := SpawnSpacingPx * float64(1+i/places)
@@ -547,8 +572,8 @@ func (r *rules) isActor(a *Actor) bool {
 func (r *rules) AfterEvent(*game_objects.GameEvent) {}
 
 // Reset puts the enemies back to their homes and the heroes, in the order they joined, to the start of
-// the map, all alive and without items, all items to where the map has them, also those of players that
-// are away, for whom nothing is kept any more. It removes the bolts, and sets all counts to 0.
+// the map, all alive and without items, and all items to where the map has them, also those of players that
+// are away. It removes the bolts, and sets all counts to 0.
 func (r *rules) Reset() {
 	for _, b := range r.bolts {
 		r.room.RemoveObject(b.GetID())
@@ -557,13 +582,10 @@ func (r *rules) Reset() {
 	r.enemyDeaths = 0
 	r.lastTick = r.room.Clock().Now()
 	for _, item := range r.items {
-		if item.holder != nil && !r.isActor(item.holder) {
-			r.room.AddObject(item)
-		}
 		item.lie(item.homeX, item.homeY)
 	}
-	clear(r.away)
-	r.changed = true
+	r.placeItems()
+	r.zoneChanged = true
 	r.raiders = nil
 	// Nobody is in the way of those placed before them
 	for _, a := range r.actors {
@@ -571,6 +593,7 @@ func (r *rules) Reset() {
 		a.dir, a.aim = math.Pi/2, math.Pi/2
 		a.stats = actorStats{}
 		a.checkpoint = nil
+		a.hasChanged = true
 	}
 	for _, a := range r.actors {
 		if a.brain != nil {

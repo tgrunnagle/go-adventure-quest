@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"go-ws-server/pkg/quest"
 	"io"
 	"net/http"
@@ -47,6 +48,16 @@ func (f *fakeBotService) take() []*http.Request {
 	return requests
 }
 
+// botsBody is the answer of the Bot Service with its bots of a room code. Each is called as its ID.
+func botsBody(code string, botIDs ...string) string {
+	bots := make([]botServiceBotInfo, 0, len(botIDs))
+	for _, id := range botIDs {
+		bots = append(bots, botServiceBotInfo{BotID: id, PlayerName: id, RoomCode: code})
+	}
+	body, _ := json.Marshal(bots)
+	return string(body)
+}
+
 // unreachableBotService points BOT_SERVICE_URL at an address where nothing answers.
 func unreachableBotService(t *testing.T) {
 	t.Helper()
@@ -64,6 +75,8 @@ func TestHandleListBots(t *testing.T) {
 	created, room := st.create(req)
 	second := joinRoom(t, st.server, created, "second", false)
 	spectator := joinRoom(t, st.server, created, "spectator", true)
+	joinBotNamed(t, st.server, created, "Bot 1")
+	joinBotNamed(t, st.server, created, "Bot 2")
 	st.take()
 
 	// The Bot Service answers with every field of BotInfo. A bot of another room is in the
@@ -204,6 +217,7 @@ func TestHandleListBots_CORSPreflight(t *testing.T) {
 func TestHandleRemoveBot_OnlyABotOfTheRoom(t *testing.T) {
 	st := newSIEMTest(t)
 	created, room := st.create(freePlayRequest)
+	joinBotNamed(t, st.server, created, "ours")
 
 	// A Bot Service that holds one bot in this room and one in another, and removes only a bot
 	// of the room the request names
@@ -213,6 +227,9 @@ func TestHandleRemoveBot_OnlyABotOfTheRoom(t *testing.T) {
 	startFakeBotService(t, func(r *http.Request) (int, string) {
 		mu.Lock()
 		defer mu.Unlock()
+		if r.Method == http.MethodGet {
+			return http.StatusOK, botsBody(room.RoomCode, "ours")
+		}
 		botID := strings.TrimPrefix(r.URL.Path, "/bots/")
 		code, exists := roomOf[botID]
 		if r.Method != http.MethodDelete || !exists || removed[botID] || !strings.EqualFold(code, r.URL.Query().Get("room_code")) {
@@ -239,6 +256,70 @@ func TestHandleRemoveBot_OnlyABotOfTheRoom(t *testing.T) {
 	}
 	if rr := remove("ours"); rr.Code != http.StatusOK || !wasRemoved("ours") {
 		t.Errorf("removing the room's own bot: got %d %s", rr.Code, rr.Body.String())
+	}
+}
+
+// zonesBotGame is the game of zonesGame with bot players.
+type zonesBotGame struct{ worldGame }
+
+func (zonesBotGame) BotPlayers() bool { return true }
+
+// The bots belong to the zone that they are in: only its people see them, and only its game master removes them. Not
+// parallel: it sets BOT_SERVICE_URL.
+func TestBots_OfTheZone(t *testing.T) {
+	st := newGameSIEMTest(t, zonesBotGame{zonesGame()})
+	created, yard := st.create(zonesRequest)
+	field := zone(t, yard, "field")
+	joinBotNamed(t, st.server, created, "yard bot")
+	// Whoever joins comes into the yard, so this one is put into the field
+	if err := field.AddPlayer("field-bot", &ConnectedPlayer{ID: "field-bot", Name: "Field Bot", Token: "field-bot", IsBot: true}); err != nil {
+		t.Fatal(err)
+	}
+	ben := &ConnectedPlayer{ID: "ben", Name: "ben", Token: "ben"}
+	if err := field.AddPlayer(ben.ID, ben); err != nil {
+		t.Fatal(err)
+	}
+	st.connect(field, ben.ID, ben.Token)
+	if master := field.GameMasterID(); master != ben.ID {
+		t.Fatalf("the game master of the field is %q, want ben", master)
+	}
+	fake := startFakeBotService(t, func(r *http.Request) (int, string) {
+		if r.Method == http.MethodGet {
+			// ben is a person in the field, and no bot
+			return http.StatusOK, botsBody(yard.RoomCode, "yard bot", "field bot", ben.Name)
+		}
+		return http.StatusOK, `{"success": true}`
+	})
+
+	for _, tt := range []struct {
+		room             *GameRoom
+		token            string
+		own, ofTheOthers string
+	}{{yard, created.PlayerToken, "yard bot", "field bot"}, {field, ben.Token, "field bot", "yard bot"}} {
+		token := map[string]string{"X-Player-Token": tt.token}
+		path := "/api/rooms/" + tt.room.ID + "/bots"
+		rr := doJSON(t, st.server.HandleListBots, http.MethodGet, path, nil, token)
+		assertStatus(t, rr, http.StatusOK)
+		var list ListBotsResponse
+		if err := json.Unmarshal(rr.Body.Bytes(), &list); err != nil {
+			t.Fatal(err)
+		}
+		if len(list.Bots) != 1 || list.Bots[0].BotID != tt.own {
+			t.Errorf("%s: the bots are %v, want only %s", tt.room.Map().GetType(), list.Bots, tt.own)
+		}
+
+		fake.take()
+		remove := func(botID string) *httptest.ResponseRecorder {
+			return doJSON(t, st.server.HandleRemoveBot, http.MethodDelete, path+"/"+strings.ReplaceAll(botID, " ", "%20"), nil, token)
+		}
+		assertRefused(t, remove(tt.ofTheOthers), http.StatusNotFound, "Bot not found")
+		assertRefused(t, remove(ben.Name), http.StatusNotFound, "Bot not found")
+		for _, request := range fake.take() {
+			if request.Method == http.MethodDelete {
+				t.Errorf("%s: a removal is sent to the Bot Service: %s", tt.room.Map().GetType(), request.URL.Path)
+			}
+		}
+		assertStatus(t, remove(tt.own), http.StatusOK)
 	}
 }
 

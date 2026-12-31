@@ -144,6 +144,9 @@ func TestJoin_TakesPlace_OfGameMaster(t *testing.T) {
 	}
 }
 
+// campRequest makes a world whose start has the two items that holdItems picks up.
+var campRequest = CreateGameHTTPRequest{PlayerName: "first", RoomName: "room", MapType: "vale"}
+
 // holdItems gives a player of a room without a tick loop every item of the camp, by its inputs, with the
 // first one equipped, and returns their IDs.
 func holdItems(t *testing.T, room *GameRoom, playerID string) []string {
@@ -176,11 +179,12 @@ func walkHero(t *testing.T, room *GameRoom, playerID, axis, back, forth string, 
 	if at() > to {
 		key = back
 	}
-	pressKey(t, room, playerID, key)
 	for deadline := time.Now().Add(20 * time.Second); (at() < to) == (key == forth); time.Sleep(time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("the hero is at %s = %v, want %v", axis, at(), to)
 		}
+		// Again each time: the server tells a client that it is connected, and only then releases its keys
+		pressKey(t, room, playerID, key)
 		applyEvent(room, roomTick(room))
 	}
 	applyEvent(room, actionEvent(t, room, playerID, keyAction(key, false)))
@@ -268,7 +272,7 @@ func TestJoin_SameNameAtOnce(t *testing.T) {
 			t.Run("", func(t *testing.T) {
 				t.Parallel()
 				st := newSIEMTest(t)
-				created, room := st.create(freePlayRequest)
+				created, room := st.create(campRequest)
 				room.StopTickLoop() // The test runs the ticks
 				st.connect(room, created.PlayerID, created.PlayerToken)
 				items := holdItems(t, room, created.PlayerID)

@@ -61,6 +61,8 @@ export class GameStateManager {
     }
 
     setCanvasSize(canvasSizeX, canvasSizeY) {
+        // A page that shows the open game again sets the size that it has, and the map stays as large as it is
+        if (canvasSizeX === this.canvasSizeX && canvasSizeY === this.canvasSizeY) return;
         this.canvasSizeX = canvasSizeX;
         this.canvasSizeY = canvasSizeY;
         // Until setWorldSize says more
@@ -72,22 +74,29 @@ export class GameStateManager {
         this.worldSizeY = worldSizeY;
     }
 
-    reset() {
+    // Drops what belongs to the zone that the player has left. The player goes on aiming
+    leaveZone() {
         this.gameObjects = {};
+        this.trainingInfo = null;
+        this.roomState = null;
+        this.blockLayer.reset();
+        this.animationManager.reset();
+        this.impact.reset();
+        this.heldPauseStartMs = null;
+        this.solids = null;
+        this.prediction.leave();
+    }
+
+    reset() {
+        this.leaveZone();
         this.currentPlayerObjectId = null;
         this.pointer = null;
         this.aimAngle = null;
         this.aimOrigin = null;
-        this.trainingInfo = null;
-        this.roomState = null;
-        this.blockLayer.reset();
         this.camera = new Camera();
-        this.animationManager.reset();
-        this.impact.reset();
-        this.heldPauseStartMs = null;
+        this.setWorldSize(this.canvasSizeX, this.canvasSizeY);
         this.killFeed.reset();
         sprites.reset();
-        this.solids = null;
         this.prediction = this.newPrediction();
         this.startUpdateOrder();
     }

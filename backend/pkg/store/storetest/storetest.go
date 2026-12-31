@@ -21,7 +21,7 @@ const serverEnvVar = "TEST_DATABASE_URL"
 
 // databaseTests are the names of the tests that `task be:test:db` runs. Keep it the same as in
 // test/be-test-db.sh.
-var databaseTests = regexp.MustCompile(`^Test(World|Store|NewServer_Database|RoomCode_NotOfSleepingWorld)`)
+var databaseTests = regexp.MustCompile(`^Test(World|Zones|Store|NewServer_Database|RoomCode_NotOfSleepingWorld)`)
 
 // NewDatabase returns the URL of a new, empty database, which goes with the test. Without a server the test is
 // skipped, as in `task be:test`.

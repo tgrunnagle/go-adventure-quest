@@ -123,6 +123,10 @@ export class Constants {
     static ITEM_SHADOW_PX = 16;
     static ITEM_PROMPT_FONT = '18px VT323, Arial';
     static ITEM_PROMPT_OFFSET_PX = 30; // from the item down to the middle of the text
+
+    static PASSAGE_RADIUS_PX = 24; // how near a hero gets to go through, PassageTouchPx on the server
+    static PASSAGE_POST_COLOR = '#6f6a80';
+    static PASSAGE_POST_TOP_COLOR = '#a7a2b8';
     // How long after a press for the next weapon another press goes on from it, rather than from the weapon
     // that the server says. Longer than any attack, roll or stagger of a hero, for whose end the server waits
     static WEAPON_WANTED_MS = 1000;

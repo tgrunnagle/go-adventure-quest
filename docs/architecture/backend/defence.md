@@ -203,7 +203,7 @@ hurt them at different times.
 - **Order.** The time to settle is fixed as the blow falls, but never before that of an earlier one on the same hero. So blows settle
   in the order in which they fell, also when the hold gets shorter.
 - **Once.** The blow is settled also if its attacker has died or is staggered meanwhile. It is dropped if the hero dies or
-  leaves, and by a reset (`dropUnsettled()`).
+  leaves, also into another [zone](zones.md#passages), and by a reset (`dropUnsettled()`).
 - **The attacker** goes on until then. A parry staggers it from the settlement on. So `parseKinds()` refuses an enemy
   whose recovery is shorter than 250 ms (`minRecovery`), which could begin the next attack before.
 - **A bolt** waits where it touched the hero, with a `dx` and `dy` of 0, and touches nobody else. Then it ends, or flies on past

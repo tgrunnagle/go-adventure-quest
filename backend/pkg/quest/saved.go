@@ -1,110 +1,191 @@
 package quest
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"slices"
 
 	"go-ws-server/pkg/engine"
+	"go-ws-server/pkg/engine/game_maps"
 )
 
-// savedVersion is the version of the format of savedState. A change that older code would read wrongly needs
-// a new one, and Load has to go on reading the older ones (see decodeState).
-const savedVersion = 2
+// savedVersion is the version of the format of savedZone and savedHero. Versions 1 and 2 are of a world that was one
+// room, whose state savedState2 is. A change that older code would read
+// wrongly needs a new one, and SplitWorld and the readers have to go on reading the older ones.
+const savedVersion = 3
 
-// savedState is what outlasts a room: its items, and the checkpoints and weapons of its heroes, also of those
-// whose players are away.
-type savedState struct {
+// savedZone is what outlasts the room of a zone: the items on its ground.
+type savedZone struct {
 	Version int         `json:"version"`
 	Items   []savedItem `json:"items"`
-	// Heroes are those that have a checkpoint or an item, sorted
-	Heroes []savedHero `json:"heroes"`
 }
 
+// savedItem is an item on the ground.
 type savedItem struct {
+	ID   string  `json:"id"`
+	Kind string  `json:"kind"`
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+}
+
+// savedHero is what outlasts a hero: its checkpoint and what it holds.
+type savedHero struct {
+	Version int `json:"version"`
+	// Username is the one that the player of an account had last. A hero without an account has its username as its key
+	Username string `json:"username,omitempty"`
+	// Zone is the map of the checkpoint. Both are empty before it has one
+	Zone       string     `json:"zone,omitempty"`
+	Checkpoint string     `json:"checkpoint,omitempty"`
+	Items      []heldItem `json:"items,omitempty"`
+	// Equipped is the ID of one of the items, or empty
+	Equipped string `json:"equipped,omitempty"`
+}
+
+type heldItem struct {
 	ID   string `json:"id"`
 	Kind string `json:"kind"`
-	// X and Y are where it lies or, while it is held, where it last lay
-	X float64 `json:"x"`
-	Y float64 `json:"y"`
+}
+
+// savedState2 is what format 2 has of a world, which was one room: its items, and the checkpoints and weapons of its
+// heroes, also of those that only hold an item.
+type savedState2 struct {
+	Items  []savedItem2 `json:"items"`
+	Heroes []savedHero2 `json:"heroes"`
+}
+
+type savedItem2 struct {
+	savedItem
 	// Holder is whose hero holds it, or nil on the ground. A username can be empty
-	Holder *identity `json:"holder,omitempty"`
+	Holder *savedOwner2 `json:"holder"`
 }
 
-type savedHero struct {
+type savedOwner2 struct {
+	Account  string `json:"account"`
+	Username string `json:"username"`
+}
+
+type savedHero2 struct {
 	// Account is empty for a hero that no account has got yet. Username is the one that the player had last
-	Account  string `json:"account,omitempty"`
-	Username string `json:"username,omitempty"`
-	// Checkpoint and Equipped are the IDs of a checkpoint and of an item, or empty
-	Checkpoint string `json:"checkpoint,omitempty"`
-	Equipped   string `json:"equipped,omitempty"`
+	savedOwner2
+	Checkpoint string `json:"checkpoint"`
+	Equipped   string `json:"equipped"`
 }
 
-var _ engine.SavedRuleset = (*rules)(nil)
-
-// Changed reports whether what Save returns has changed. A leave changes nothing, and a join only
-// whose a hero is, or its name.
-func (r *rules) Changed() bool {
-	return r.changed
+// savedState1 is what format 1 has, from before heroes belonged to accounts. Heroes has only those with a checkpoint
+// or an equipped item.
+type savedState1 struct {
+	Items []struct {
+		savedItem
+		// Holder is the username of the hero that holds it, or nil on the ground. A username can be empty
+		Holder *string `json:"holder"`
+	} `json:"items"`
+	Heroes map[string]struct {
+		Checkpoint string `json:"checkpoint"`
+		Equipped   string `json:"equipped"`
+	} `json:"heroes"`
 }
 
-// HasAccounts reports whether an account has one of the heroes that Save returns.
-func (r *rules) HasAccounts() bool {
-	return slices.ContainsFunc(r.savedHeroes(), func(hero savedHero) bool { return hero.Account != "" })
-}
+var (
+	_ engine.SavedRuleset = (*rules)(nil)
+	_ engine.SavedGame    = Quest{}
+)
 
-// Save returns the items of the room and what its heroes have.
-func (r *rules) Save() (json.RawMessage, error) {
-	state := savedState{Version: savedVersion, Items: make([]savedItem, 0, len(r.items)), Heroes: r.savedHeroes()}
-	for _, item := range r.items {
-		saved := savedItem{ID: item.GetID(), Kind: item.weapon.ID, X: item.x, Y: item.y}
-		if item.holder != nil {
-			holder := item.holder.identity()
-			saved.Holder = &holder
-		}
-		state.Items = append(state.Items, saved)
+// upgrade returns the state in format 2. No account has got its heroes yet.
+func (first *savedState1) upgrade() *savedState2 {
+	state := &savedState2{}
+	for username, hero := range first.Heroes {
+		state.Heroes = append(state.Heroes, savedHero2{savedOwner2{Username: username}, hero.Checkpoint, hero.Equipped})
 	}
-	document, err := json.Marshal(state)
-	if err == nil {
-		r.changed = false
+	hasHero := make(map[string]bool)
+	for _, old := range first.Items {
+		item := savedItem2{savedItem: old.savedItem}
+		if old.Holder != nil {
+			item.Holder = &savedOwner2{Username: *old.Holder}
+			if _, exists := first.Heroes[*old.Holder]; !exists && !hasHero[*old.Holder] {
+				hasHero[*old.Holder] = true
+				state.Heroes = append(state.Heroes, savedHero2{savedOwner2: *item.Holder})
+			}
+		}
+		state.Items = append(state.Items, item)
 	}
-	return document, err
+	return state
 }
 
-// savedHeroes returns the heroes that have something, also those whose players are away.
-func (r *rules) savedHeroes() []savedHero {
-	heroes := make([]savedHero, 0, len(r.away))
-	add := func(hero *Actor) {
-		saved := savedHero{Account: hero.account, Username: hero.username}
-		if hero.checkpoint != nil {
-			saved.Checkpoint = hero.checkpoint.GetID()
+// Save returns the items of the zone and what each hero has, each if it has changed since the last Save. A leave
+// changes nothing, and a join only the name of a hero that is an account's.
+func (r *rules) Save() (engine.Changes, error) {
+	var changes engine.Changes
+	if r.zoneChanged {
+		zone, err := r.SaveZone()
+		if err != nil {
+			return engine.Changes{}, err
 		}
-		if hero.equipped != nil {
-			saved.Equipped = hero.equipped.GetID()
-		}
-		if r.isKept(hero) {
-			heroes = append(heroes, saved)
-		}
+		changes.Zone = zone
 	}
+	for _, hero := range r.actors {
+		if hero.brain != nil || !hero.hasChanged {
+			continue
+		}
+		state, err := r.saveHero(hero)
+		if err != nil {
+			return engine.Changes{}, err
+		}
+		if changes.Heroes == nil {
+			changes.Heroes = make(map[engine.Owner]json.RawMessage)
+		}
+		changes.Heroes[hero.owner()] = state
+	}
+	r.zoneChanged = false
 	for _, a := range r.actors {
-		if a.brain == nil {
-			add(a)
-		}
+		a.hasChanged = false
 	}
-	for _, hero := range r.away {
-		add(hero)
-	}
-	slices.SortFunc(heroes, func(a, b savedHero) int {
-		return cmp.Or(cmp.Compare(a.Account, b.Account), cmp.Compare(a.Username, b.Username))
-	})
-	return heroes
+	return changes, nil
 }
 
-// Load replaces the items of the map by the saved ones, and keeps what heroes had for their players.
+// SaveZone returns the items on the ground.
+func (r *rules) SaveZone() (json.RawMessage, error) {
+	zone := savedZone{Version: savedVersion, Items: make([]savedItem, 0, len(r.items))}
+	for _, item := range r.items {
+		if item.holder == nil {
+			zone.Items = append(zone.Items, savedItem{ID: item.GetID(), Kind: item.weapon.ID, X: item.x, Y: item.y})
+		}
+	}
+	return json.Marshal(zone)
+}
+
+// savedName returns the username that is saved with what a hero has, which is empty for one without an account.
+func savedName(hero *Actor) string {
+	if hero.account == "" {
+		return ""
+	}
+	return hero.username
+}
+
+// saveHero returns what a hero has, or nil if that is nothing.
+func (r *rules) saveHero(hero *Actor) (json.RawMessage, error) {
+	saved := savedHero{Version: savedVersion, Username: savedName(hero)}
+	if hero.checkpoint != nil {
+		saved.Zone, saved.Checkpoint = string(hero.checkpoint.zone), hero.checkpoint.GetID()
+	}
+	for _, item := range r.items {
+		if item.holder == hero {
+			saved.Items = append(saved.Items, heldItem{ID: item.GetID(), Kind: item.weapon.ID})
+		}
+	}
+	if saved.Checkpoint == "" && len(saved.Items) == 0 {
+		return nil, nil
+	}
+	if hero.equipped != nil {
+		saved.Equipped = hero.equipped.GetID()
+	}
+	return json.Marshal(saved)
+}
+
+// Load replaces the items of the map by the saved ones.
 func (r *rules) Load(document json.RawMessage) error {
-	state, err := decodeState(document)
+	zone, err := readZone(document)
 	if err != nil {
 		return err
 	}
@@ -112,141 +193,269 @@ func (r *rules) Load(document json.RawMessage) error {
 		r.room.RemoveObject(item.GetID())
 	}
 	r.items = nil
-	if err := r.loadHeroes(state.Heroes); err != nil {
-		return err
+	for _, saved := range zone.Items {
+		r.addSavedItem(saved)
 	}
-	if err := r.loadItems(state.Items); err != nil {
-		return err
-	}
-	if err := r.equipHeroes(state.Heroes); err != nil {
-		return err
-	}
-	r.changed = false
+	r.zoneChanged = false
 	return nil
 }
 
-// firstState is the format of version 1, from before heroes belonged to accounts. A hero is its username, and Heroes
-// has only those with a checkpoint or an equipped item.
-type firstState struct {
-	Items []struct {
-		savedItem
-		Holder *string `json:"holder"`
-	} `json:"items"`
-	Heroes map[string]savedHero `json:"heroes"`
-}
-
-// upgrade returns the state in the format of today. No account has got its heroes yet.
-func (first *firstState) upgrade() *savedState {
-	state := &savedState{Version: savedVersion}
-	heroes := make(map[string]savedHero)
-	for username, hero := range first.Heroes {
-		heroes[username] = savedHero{Username: username, Checkpoint: hero.Checkpoint, Equipped: hero.Equipped}
-	}
-	for _, old := range first.Items {
-		item := old.savedItem
-		if old.Holder != nil {
-			item.Holder = &identity{Username: *old.Holder}
-			if _, exists := heroes[*old.Holder]; !exists {
-				heroes[*old.Holder] = savedHero{Username: *old.Holder}
-			}
+// addSavedItem puts an item in the room that a zone or a hero had.
+func (r *rules) addSavedItem(saved savedItem) *Item {
+	item := newItem(saved.ID, savedKind(saved.Kind), saved.X, saved.Y)
+	for _, mark := range r.room.Map().GetMarks(item.weapon.Cell) {
+		if markID(r.room.Map(), "item", mark) == saved.ID {
+			item.homeX, item.homeY = mark.Center.X, mark.Center.Y
 		}
-		state.Items = append(state.Items, item)
 	}
-	for _, hero := range heroes {
-		state.Heroes = append(state.Heroes, hero)
-	}
-	return state
+	r.items = append(r.items, item)
+	r.room.AddObject(item)
+	return item
 }
 
-// decodeState reads a saved state of any version that this server knows.
-func decodeState(document json.RawMessage) (*savedState, error) {
-	unreadable := errors.New("its items cannot be read")
-	// The version comes first: another one may not even have the same fields
+// readSaved reads what the room has saved for the player of a new hero, which is nil if that is nothing.
+func (r *rules) readSaved(document json.RawMessage) *savedHero {
+	if document == nil {
+		return &savedHero{}
+	}
+	saved, err := readHero(document)
+	if err != nil {
+		// Never: saveHero made it, or CheckWorld has read it
+		log.Printf("Room %s: a hero comes without what was saved for it: %v", r.room.RoomID(), err) //nolint:gosec // G706: the ID is the server's own, and the error quotes what the server saved
+		return &savedHero{}
+	}
+	return saved
+}
+
+// savedCheckpoint returns the checkpoint of a saved hero, or nil if it has none.
+func (r *rules) savedCheckpoint(saved *savedHero) *Checkpoint {
+	if saved.Checkpoint == "" {
+		return nil
+	}
+	if i := slices.IndexFunc(r.checkpoints, func(c *Checkpoint) bool { return c.GetID() == saved.Checkpoint }); i >= 0 {
+		return r.checkpoints[i]
+	}
+	return newCheckpoint(game_maps.MapType(saved.Zone), saved.Checkpoint, 0, 0)
+}
+
+// giveBack gives a new hero the items that were saved for its player.
+func (r *rules) giveBack(hero *Actor, saved *savedHero) {
+	for _, held := range saved.Items {
+		item := r.addSavedItem(savedItem{ID: held.ID, Kind: held.Kind, X: hero.x, Y: hero.y})
+		item.giveTo(hero)
+		if held.ID == saved.Equipped {
+			hero.equipped = item
+		}
+	}
+}
+
+// savedKind returns the weapon that a saved item is, or nil if this server does not know it.
+func savedKind(id string) *Weapon {
+	i := slices.IndexFunc(itemWeapons, func(weapon *Weapon) bool { return weapon.ID == id })
+	if i < 0 {
+		return nil
+	}
+	return itemWeapons[i]
+}
+
+// checkKind returns an error if this server does not know a saved item.
+func checkKind(kind string) error {
+	if savedKind(kind) == nil {
+		return fmt.Errorf("this server does not know its item %q", kind)
+	}
+	return nil
+}
+
+var errUnreadable = errors.New("its items cannot be read")
+
+// versionOf reads the version of a saved state. It comes first: another one may not even have the same fields.
+func versionOf(document json.RawMessage) (int, error) {
 	var format struct {
 		Version int `json:"version"`
 	}
 	if err := json.Unmarshal(document, &format); err != nil {
-		return nil, unreadable
+		return 0, errUnreadable
 	}
-	switch format.Version {
-	case 1:
-		var first firstState
-		if err := json.Unmarshal(document, &first); err != nil {
-			return nil, unreadable
+	return format.Version, nil
+}
+
+// decodeSaved reads a saved state into state, if it is of a version.
+func decodeSaved(document json.RawMessage, version int, state any) error {
+	found, err := versionOf(document)
+	if err != nil {
+		return err
+	}
+	if found != version {
+		return fmt.Errorf("its items are saved in the unknown format %d", found)
+	}
+	if err := json.Unmarshal(document, state); err != nil {
+		return errUnreadable
+	}
+	return nil
+}
+
+// readZone reads a savedZone that this server can play.
+func readZone(document json.RawMessage) (*savedZone, error) {
+	var zone savedZone
+	if err := decodeSaved(document, savedVersion, &zone); err != nil {
+		return nil, err
+	}
+	for _, item := range zone.Items {
+		if err := checkKind(item.Kind); err != nil {
+			return nil, err
+		}
+		if !isPlace(item.X) || !isPlace(item.Y) {
+			return nil, fmt.Errorf("its item %s has no place", item.ID)
+		}
+	}
+	return &zone, nil
+}
+
+// readHero reads a savedHero whose items this server knows.
+func readHero(document json.RawMessage) (*savedHero, error) {
+	var hero savedHero
+	if err := decodeSaved(document, savedVersion, &hero); err != nil {
+		return nil, err
+	}
+	for _, item := range hero.Items {
+		if err := checkKind(item.Kind); err != nil {
+			return nil, err
+		}
+	}
+	return &hero, nil
+}
+
+// readState2 reads the state of a world of format 1 or 2, in which the world was one room.
+func readState2(document json.RawMessage) (*savedState2, error) {
+	version, err := versionOf(document)
+	if err != nil {
+		return nil, err
+	}
+	if version == 1 {
+		var first savedState1
+		if err := decodeSaved(document, 1, &first); err != nil {
+			return nil, err
 		}
 		return first.upgrade(), nil
-	case savedVersion:
-		var state savedState
-		if err := json.Unmarshal(document, &state); err != nil {
-			return nil, unreadable
-		}
-		return &state, nil
-	default:
-		return nil, fmt.Errorf("its items are saved in the unknown format %d", format.Version)
 	}
+	var state savedState2
+	if err := decodeSaved(document, 2, &state); err != nil {
+		return nil, err
+	}
+	return &state, nil
 }
 
-// loadHeroes adds the saved heroes, which wait for their players, with their checkpoints. No error names one, as
-// clients get its text.
-func (r *rules) loadHeroes(heroes []savedHero) error {
-	for _, saved := range heroes {
-		hero := newActor("", "", Hero, r.room.Clock())
-		hero.username, hero.account = saved.Username, saved.Account
-		if r.away[hero.identity()] != nil {
-			return errors.New("it has a hero twice")
+// SplitWorld returns a state of format 1 or 2, in which the world was one room on mapType, as format 3 has it. No error
+// says whose a hero is, as clients get its text.
+func (Quest) SplitWorld(mapType game_maps.MapType, document json.RawMessage) (*engine.WorldState, error) {
+	state, err := readState2(document)
+	if err != nil {
+		return nil, err
+	}
+	zone := savedZone{Version: savedVersion, Items: []savedItem{}}
+	heroes := make(map[engine.Owner]*savedHero)
+	for _, saved := range state.Heroes {
+		owner := engine.NewOwner(saved.Account, saved.Username)
+		if heroes[owner] != nil {
+			return nil, errors.New("it has a hero twice")
 		}
-		r.away[hero.identity()] = hero
+		hero := &savedHero{Version: savedVersion, Equipped: saved.Equipped}
+		if saved.Account != "" {
+			hero.Username = saved.Username
+		}
 		if saved.Checkpoint != "" {
-			i := slices.IndexFunc(r.checkpoints, func(c *Checkpoint) bool { return c.GetID() == saved.Checkpoint })
-			if i < 0 {
-				return fmt.Errorf("its map no longer has %s", saved.Checkpoint)
+			hero.Zone, hero.Checkpoint = string(mapType), saved.Checkpoint
+		}
+		heroes[owner] = hero
+	}
+	for _, item := range state.Items {
+		if item.Holder == nil {
+			zone.Items = append(zone.Items, item.savedItem)
+			continue
+		}
+		hero := heroes[engine.NewOwner(item.Holder.Account, item.Holder.Username)]
+		if hero == nil {
+			return nil, fmt.Errorf("the hero that holds its item %s is missing", item.ID)
+		}
+		hero.Items = append(hero.Items, heldItem{ID: item.ID, Kind: item.Kind})
+	}
+
+	split := &engine.WorldState{Zones: make(map[game_maps.MapType]json.RawMessage), Heroes: make(map[engine.Owner]json.RawMessage)}
+	if split.Zones[mapType], err = json.Marshal(zone); err != nil {
+		return nil, err
+	}
+	for owner, hero := range heroes {
+		if split.Heroes[owner], err = json.Marshal(hero); err != nil {
+			return nil, err
+		}
+	}
+	return split, nil
+}
+
+// CheckWorld returns an error if this server cannot play a saved world on maps.
+func (Quest) CheckWorld(maps *game_maps.Catalog, state *engine.WorldState) error {
+	seen := make(map[string]bool)
+	note := func(itemID string) error {
+		if seen[itemID] {
+			return fmt.Errorf("it has its item %s twice", itemID)
+		}
+		seen[itemID] = true
+		return nil
+	}
+	for _, document := range state.Zones {
+		zone, err := readZone(document)
+		if err != nil {
+			return err
+		}
+		for _, item := range zone.Items {
+			if err := note(item.ID); err != nil {
+				return err
 			}
-			hero.checkpoint = r.checkpoints[i]
+		}
+	}
+	checkpoints := make(map[game_maps.MapType][]string)
+	for _, document := range state.Heroes {
+		hero, err := readHero(document)
+		if err != nil {
+			return err
+		}
+		for _, item := range hero.Items {
+			if err := note(item.ID); err != nil {
+				return err
+			}
+		}
+		if hero.Equipped != "" && !slices.ContainsFunc(hero.Items, func(item heldItem) bool { return item.ID == hero.Equipped }) {
+			return fmt.Errorf("the hero that has %s in hand does not hold it", hero.Equipped)
+		}
+		if hero.Checkpoint == "" {
+			continue
+		}
+		zone := game_maps.MapType(hero.Zone)
+		if checkpoints[zone] == nil {
+			gameMap, err := maps.Load(zone)
+			if err != nil {
+				return fmt.Errorf("this server does not have its map %q", hero.Zone)
+			}
+			checkpoints[zone] = []string{}
+			for _, mark := range gameMap.GetMarks(cellCheckpoint) {
+				checkpoints[zone] = append(checkpoints[zone], markID(gameMap, "checkpoint", mark))
+			}
+		}
+		if !slices.Contains(checkpoints[zone], hero.Checkpoint) {
+			return fmt.Errorf("its map no longer has %s", hero.Checkpoint)
 		}
 	}
 	return nil
 }
 
-// loadItems adds the saved items, on the ground or with their holders. The heroes must be loaded.
-func (r *rules) loadItems(items []savedItem) error {
-	for _, saved := range items {
-		i := slices.IndexFunc(itemWeapons, func(weapon *Weapon) bool { return weapon.ID == saved.Kind })
-		if i < 0 {
-			return fmt.Errorf("this server does not know its item %q", saved.Kind)
-		}
-		if !isPlace(saved.X) || !isPlace(saved.Y) {
-			return fmt.Errorf("its item %s has no place", saved.ID)
-		}
-		if slices.ContainsFunc(r.items, func(item *Item) bool { return item.GetID() == saved.ID }) {
-			return fmt.Errorf("it has its item %s twice", saved.ID)
-		}
-		item := newItem(saved.ID, itemWeapons[i], saved.X, saved.Y)
-		r.items = append(r.items, item)
-		if saved.Holder == nil {
-			r.room.AddObject(item)
-			continue
-		}
-		// Nobody sees it until its hero is there (see putAway)
-		holder := r.away[*saved.Holder]
-		if holder == nil {
-			return fmt.Errorf("the hero that holds its item %s is missing", saved.ID)
-		}
-		item.giveTo(holder)
-		item.changed = false
+// HeroZone returns the map with the checkpoint of a hero, or an empty one if it has none.
+func (Quest) HeroZone(document json.RawMessage) game_maps.MapType {
+	if document == nil {
+		return ""
 	}
-	return nil
-}
-
-// equipHeroes gives the heroes what they had in hand. The items must be loaded.
-func (r *rules) equipHeroes(heroes []savedHero) error {
-	for _, saved := range heroes {
-		if saved.Equipped == "" {
-			continue
-		}
-		hero := r.away[newIdentity(saved.Account, saved.Username)]
-		if hero.equipped = r.heldItem(hero, saved.Equipped); hero.equipped == nil {
-			return fmt.Errorf("the hero that has %s in hand does not hold it", saved.Equipped)
-		}
+	hero, err := readHero(document)
+	if err != nil {
+		return ""
 	}
-	return nil
+	return game_maps.MapType(hero.Zone)
 }

@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from bot.models.room_settings import check_names
 
-MAP_TYPES: tuple[str, ...] = ("arena", "ruins", "vale")
+MAP_TYPES: tuple[str, ...] = ("arena", "moor", "ruins", "vale")
 """Every shipped map of the quest, as `mapType` names it: the files of the backend's
 `backend/pkg/quest/maps/`. A test compares the two, so a map added there fails until it is
 added here."""

@@ -215,6 +215,16 @@ func TestEquip_DuringAttack_Waits(t *testing.T) {
 	}
 }
 
+// item returns the item of the room with an ID. A hero that comes back has other objects than before.
+func (r *testRoom) item(id string) *Item {
+	r.t.Helper()
+	i := slices.IndexFunc(r.rules.items, func(item *Item) bool { return item.GetID() == id })
+	if i < 0 {
+		r.t.Fatalf("%s is not in the room", id)
+	}
+	return r.rules.items[i]
+}
+
 // inRoom reports whether an item is an object of the room.
 func (r *testRoom) inRoom(item *Item) bool {
 	return slices.Contains(r.objects, game_objects.GameObject(item))
@@ -225,7 +235,7 @@ func (r *testRoom) inRoom(item *Item) bool {
 func TestItems_DeathAndLeave(t *testing.T) {
 	t.Parallel()
 	begin := func() (*testRoom, *Actor, *Item, *Item) {
-		room, hero := field(t, empty(60, 40), "")
+		room, hero := field(t, with(empty(60, 40), 35, 25, 'C'), "")
 		room.put(hero, 400, 400)
 		other := room.lay("other", Longsword, 300, 300)
 		other.giveTo(hero)
@@ -276,7 +286,8 @@ func TestItems_DeathAndLeave(t *testing.T) {
 
 	for _, dead := range []bool{false, true} {
 		room, hero, bow, other = begin()
-		hero.checkpoint = newCheckpoint("fire", 700, 500)
+		fire := room.rules.checkpoints[0]
+		hero.checkpoint = fire
 		if dead {
 			hero.health = 0
 			room.run(tick)
@@ -291,23 +302,22 @@ func TestItems_DeathAndLeave(t *testing.T) {
 			room.pickup(ben)
 			room.run(tick)
 		}
-		if room.inRoom(bow) || room.inRoom(other) || bow.holder != hero || other.holder != hero {
-			t.Errorf("%s: the items are in the room, or another hero has them", what)
+		if room.inRoom(bow) || room.inRoom(other) || len(room.rules.items) != 0 {
+			t.Errorf("%s: the items are in the room", what)
 		}
 		// A new player under the same username, who has an ID of its own
-		back := room.rules.NewPlayer(engine.Join{PlayerID: "ann-2", Name: "Ann", Username: "ann"}).(*Actor)
-		room.AddObject(back)
-		if back.dead || back.health != Hero.MaxHealth || back.distanceTo(700, 500) > SpawnSpacingPx+1 {
+		back := room.enter(engine.Join{PlayerID: "ann-2", Name: "Ann", Username: "ann"})
+		bow, other = room.item(bow.GetID()), room.item(other.GetID())
+		if back.dead || back.health != Hero.MaxHealth || back.distanceTo(fire.x, fire.y) > SpawnSpacingPx+1 {
 			t.Errorf("%s: comes back at (%v, %v) with health %d, want its checkpoint and full health", what, back.x, back.y, back.health)
 		}
 		room.run(tick)
-		if back.weapon() != Bow || back.GetState()[StateCheckpoint] != "fire" || !room.inRoom(bow) || !room.inRoom(other) {
+		if back.weapon() != Bow || back.GetState()[StateCheckpoint] != fire.GetID() || !room.inRoom(bow) || !room.inRoom(other) {
 			t.Errorf("%s: whoever comes back does not have the bow in hand, its items and its checkpoint", what)
 		}
 		itemIs(t, what, bow, bow.x, bow.y, "ann-2")
-		itemIs(t, what, other, 300, 300, "ann-2")
-		if len(room.rules.away) != 0 {
-			t.Errorf("%s: something is still kept for a name that is back", what)
+		if other.holder != back {
+			t.Errorf("%s: whoever comes back does not hold its other item", what)
 		}
 
 		// So does the next leave
@@ -316,8 +326,9 @@ func TestItems_DeathAndLeave(t *testing.T) {
 			t.Errorf("%s: the items are in the room after the next leave", what)
 		}
 		back = room.rejoin("ann")
+		bow, other = room.item(bow.GetID()), room.item(other.GetID())
 		room.run(tick)
-		if back.dead || back.weapon() != Bow || bow.holder != back || other.holder != back || back.distanceTo(700, 500) > SpawnSpacingPx+1 {
+		if back.dead || back.weapon() != Bow || bow.holder != back || other.holder != back || back.distanceTo(fire.x, fire.y) > SpawnSpacingPx+1 {
 			t.Errorf("%s: whoever comes back once more does not have its items, weapon and checkpoint", what)
 		}
 	}
@@ -405,35 +416,34 @@ func TestItemActions_Refused(t *testing.T) {
 // A hero with a checkpoint and nothing else has something to keep too.
 func TestLeave_KeepsCheckpoint_WithoutItems(t *testing.T) {
 	t.Parallel()
-	room, hero := field(t, empty(60, 40), "")
-	hero.checkpoint = newCheckpoint("fire", 700, 500)
+	room, hero := field(t, with(empty(60, 40), 35, 25, 'C'), "")
+	fire := room.rules.checkpoints[0]
+	hero.checkpoint = fire
 	room.leave("ann")
 
-	back := room.rules.NewPlayer(engine.Join{PlayerID: "ann-2", Name: "Ann", Username: "ann"}).(*Actor)
-	room.AddObject(back)
+	back := room.enter(engine.Join{PlayerID: "ann-2", Name: "Ann", Username: "ann"})
 	room.run(tick)
-	if back.GetState()[StateCheckpoint] != "fire" || back.distanceTo(700, 500) > SpawnSpacingPx+1 {
+	if back.GetState()[StateCheckpoint] != fire.GetID() || back.distanceTo(fire.x, fire.y) > SpawnSpacingPx+1 {
 		t.Errorf("comes back at (%v, %v) with checkpoint %v, want at the fire", back.x, back.y, back.GetState()[StateCheckpoint])
 	}
 }
 
-// A reset puts the items of a name that is away on the map too, and keeps nothing for the name.
+// A reset puts the items of a name that is away on the map too.
 func TestReset_ItemsOfTheAway(t *testing.T) {
 	t.Parallel()
-	room, hero := field(t, empty(60, 40), "")
-	bow := room.lay("bow", Bow, 300, 300)
+	room, hero := field(t, with(empty(60, 40), 15, 15, 'W'), "")
+	bow := room.rules.items[0]
 	bow.giveTo(hero)
-	hero.equipped, hero.checkpoint = bow, newCheckpoint("fire", 700, 500)
 	bow.x, bow.y = 350, 350
 	room.leave("ann")
+	if len(room.rules.items) != 0 {
+		t.Fatal("the item of a hero that left is in the room")
+	}
 	room.rules.Reset()
-	itemIs(t, "after the reset", bow, 300, 300, "")
+	bow = room.item(bow.GetID())
+	itemIs(t, "after the reset", bow, 310, 310, "")
 	if !room.inRoom(bow) {
 		t.Error("the item is not in the room after the reset")
-	}
-	back := room.join("ann")
-	if room.run(tick); back.weapon() != Sword || bow.holder != nil || back.checkpoint != nil {
-		t.Error("the name has something of the time before the reset")
 	}
 }
 
@@ -455,13 +465,26 @@ func TestItems_RandomRun_NoneMadeOrLost(t *testing.T) {
 		for _, id := range ids {
 			heroes[id] = room.join(id)
 		}
-		began := slices.Clone(room.rules.items)
-		start := make([]map[string]interface{}, len(began))
-		for i, item := range began {
-			start[i] = item.GetState()
+		var itemIDs []string
+		start := make(map[string]map[string]interface{})
+		for _, item := range room.rules.items {
+			itemIDs = append(itemIDs, item.GetID())
+			start[item.GetID()] = item.GetState()
+		}
+		// away returns the IDs of the items that are saved for names that are not there
+		away := func() []string {
+			var found []string
+			for _, id := range ids {
+				if heroes[id] == nil && room.saved[engine.Owner{Username: id}] != nil {
+					for _, item := range room.rules.readSaved(room.saved[engine.Owner{Username: id}]).Items {
+						found = append(found, item.ID)
+					}
+				}
+			}
+			return found
 		}
 		did := make(map[string]int)
-		var all [][]map[string]interface{}
+		var history [][]map[string]interface{}
 		for i := range ticks {
 			id := ids[script.Intn(len(ids))]
 			hero := heroes[id]
@@ -471,21 +494,21 @@ func TestItems_RandomRun_NoneMadeOrLost(t *testing.T) {
 					did["back"]++
 				}
 			} else {
-				item := began[script.Intn(len(began))]
+				itemID := itemIDs[script.Intn(len(itemIDs))]
 				waits := hero.itemAction != nil
 				switch script.Intn(12) {
 				case 0, 1:
 					// Beside an item, so that there is something to pick up
-					if item.holder == nil && !hero.dead {
-						room.put(hero, item.x, item.y)
+					if !hero.dead && !slices.Contains(away(), itemID) && room.item(itemID).holder == nil {
+						room.put(hero, room.item(itemID).x, room.item(itemID).y)
 					}
 					room.pickup(hero)
 				case 2, 3:
-					room.equip(hero, item.GetID())
+					room.equip(hero, itemID)
 				case 4:
 					room.equip(hero, "")
 				case 5:
-					room.drop(hero, item.GetID())
+					room.drop(hero, itemID)
 				case 6, 7, 8:
 					room.look(hero, script.Float64()*6)
 					room.key(hero, "SPACE", true)
@@ -511,7 +534,7 @@ func TestItems_RandomRun_NoneMadeOrLost(t *testing.T) {
 				}
 			}
 			owned, equipped := make(map[*Item]*Actor), make(map[*Actor]*Item)
-			for _, item := range began {
+			for _, item := range room.rules.items {
 				owned[item] = item.holder
 			}
 			for _, a := range room.rules.actors {
@@ -527,26 +550,30 @@ func TestItems_RandomRun_NoneMadeOrLost(t *testing.T) {
 					items = append(items, item)
 				}
 			}
-			all = append(all, states)
-			if !slices.Equal(room.rules.items, began) {
-				t.Fatalf("seed %d, tick %d: the rules have %d items, want the %d they began with", seed, i, len(room.rules.items), len(began))
+			history = append(history, states)
+			// Each is in the room once, or kept once for a name that is not there
+			all, kept := away(), away()
+			did["away"] += len(kept)
+			for _, item := range room.rules.items {
+				all = append(all, item.GetID())
 			}
-			for _, item := range began {
+			slices.Sort(all)
+			if want := slices.Sorted(slices.Values(itemIDs)); !slices.Equal(all, want) {
+				t.Fatalf("seed %d, tick %d: there are the items %v, want %v", seed, i, all, want)
+			}
+			if len(items) != len(room.rules.items) {
+				t.Fatalf("seed %d, tick %d: %d items are in the room, of which the rules have %d", seed, i, len(items), len(room.rules.items))
+			}
+			for _, item := range room.rules.items {
 				owner := item.GetState()[StateOwner]
 				if (item.holder == nil) != (owner == "") || (item.holder != nil && owner != item.holder.GetID()) {
 					t.Fatalf("seed %d, tick %d: %s is of %v, who does not hold it", seed, i, item.GetID(), owner)
 				}
-				// In the room once, or put away for a name that is not there
-				want := 1
 				if item.holder != nil && !room.rules.isActor(item.holder) {
-					want = 0
-					if room.rules.away[item.holder.identity()] != item.holder || heroes[item.holder.username] != nil {
-						t.Fatalf("seed %d, tick %d: %s is of a hero that is gone for good", seed, i, item.GetID())
-					}
-					did["away"]++
+					t.Fatalf("seed %d, tick %d: %s is of a hero that is gone", seed, i, item.GetID())
 				}
-				if got := countOf(items, item); got != want {
-					t.Fatalf("seed %d, tick %d: %s is %d times in the room, want %d", seed, i, item.GetID(), got, want)
+				if got := countOf(items, item); got != 1 {
+					t.Fatalf("seed %d, tick %d: %s is %d times in the room, want once", seed, i, item.GetID(), got)
 				}
 				if owned[item] == nil && item.holder != nil {
 					did["pickup"]++
@@ -570,15 +597,16 @@ func TestItems_RandomRun_NoneMadeOrLost(t *testing.T) {
 				heroes[id] = room.rejoin(id)
 			}
 		}
-		began[0].giveTo(heroes[ids[0]])
+		room.item(itemIDs[0]).giveTo(heroes[ids[0]])
 		room.leave(ids[0])
 		room.rules.Reset()
-		for i, item := range began {
+		for _, id := range itemIDs {
+			item := room.item(id)
 			if !room.inRoom(item) {
-				t.Errorf("seed %d: after the reset %s is not in the room", seed, item.GetID())
+				t.Errorf("seed %d: after the reset %s is not in the room", seed, id)
 			}
-			if !reflect.DeepEqual(item.GetState(), start[i]) {
-				t.Errorf("seed %d: after the reset an item has the state %v, want %v", seed, item.GetState(), start[i])
+			if !reflect.DeepEqual(item.GetState(), start[id]) {
+				t.Errorf("seed %d: after the reset an item has the state %v, want %v", seed, item.GetState(), start[id])
 			}
 		}
 		for _, a := range room.rules.actors {
@@ -586,7 +614,7 @@ func TestItems_RandomRun_NoneMadeOrLost(t *testing.T) {
 				t.Errorf("seed %d: after the reset %s has the weapon %s", seed, a.GetID(), a.weapon().ID)
 			}
 		}
-		return all, did
+		return history, did
 	}
 
 	first, did := play(1)

@@ -33,7 +33,7 @@ func TestControlledEnemy_Engaged_FollowsInputs(t *testing.T) {
 	t.Parallel()
 	for _, cell := range []string{"E", "A", "R"} {
 		room, enemy, hero := engaged(t, cell)
-		if !room.rules.Controls(enemy) || !room.rules.Controls(hero) || room.rules.Controls(newCheckpoint("c", 0, 0)) {
+		if !room.rules.Controls(enemy) || !room.rules.Controls(hero) || room.rules.Controls(newCheckpoint("test", "c", 0, 0)) {
 			t.Error("a step can control something else than heroes and enemies")
 		}
 		room.key(enemy, "D", true)

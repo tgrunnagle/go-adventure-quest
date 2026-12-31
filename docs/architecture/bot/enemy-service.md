@@ -79,7 +79,9 @@ One service controls at most 10 rooms (`MAX_CONTROLLED_ROOMS`) and answers 503 a
 torch thread, so all rooms share one CPU, with the bots. The limit is set so that at least 95% of the decisions
 are made within the decision interval with 15 engaged enemies in every room. Measure that again before raising
 the limit, or before shipping a larger model or one that decides more often. A room that its people have left keeps its
-place until the server removes it, 1 to 2 minutes later ([cleanup](../backend/rooms.md#server)).
+place until the server removes it. That is 1 to 2 minutes after nobody is in any room of its world
+([cleanup](../backend/rooms.md#server)), so a world can take a place for each of its [zones](../backend/zones.md) for as
+long as somebody is in one of them.
 
 A second request for a room that has a controller replaces it: the server asks only when it has none, so the
 old one has already lost the room.

@@ -309,6 +309,41 @@ func TestLogin_PlayerTokenOfAnother(t *testing.T) {
 	}
 }
 
+// In a world of several zones the player token is good for its account alone too, whatever zone the request names and
+// the player is in. A connection that has followed its player there belongs to somebody, and stays open.
+func TestLogin_OtherZones(t *testing.T) {
+	t.Parallel()
+	const nobodyTimeout = 300 * time.Millisecond
+	provider, clock := logintest.NewProvider(t), simclock.NewManualClock()
+	provider.SetClock(clock.Now)
+	st := newGameSIEMTest(t, zonesGame(), WithTrainingStepAPI(false), withProvider(t, provider, clock), withNobodyTimeout(nobodyTimeout))
+	lt := &loginTest{siemTest: st, provider: provider, clock: clock}
+	removeRooms(t, lt.server)
+
+	access := provider.Token("ann-id", "ann", nil)
+	created := peerRequest{http.MethodPost, "/api/createGame", `{"roomName": "room"}`, as(access, "")}.do(t, lt.http.URL)
+	ann := playerFrom(t, created, access)
+	yard := mustRoom(t, lt.server, created.body["roomId"].(string))
+	field := zone(t, yard, "field")
+	connection := lt.connectAs(yard, ann)
+	connection.goThrough("D", ann.ID, field)
+	moved := time.Now()
+
+	other := dial(t, lt.http.URL+"/ws")
+	for _, room := range []*GameRoom{yard, field} {
+		if answer := other.rejoinAs(room, ann, provider.Token("ben-id", "ben", nil)); answer.Success || answer.Error != "Invalid player token" {
+			t.Errorf("another account rejoins the %s: %+v, want the refusal of a wrong player token", room.Map().GetType(), answer)
+		}
+	}
+	if answer := dial(t, lt.http.URL+"/ws").rejoinAs(yard, ann, access); !answer.Success || answer.RoomID != field.ID {
+		t.Errorf("the right account rejoins the yard: %+v, want the field", answer)
+	}
+
+	time.Sleep(time.Until(moved.Add(2 * nobodyTimeout)))
+	connection.key("D", true)
+	waitForState(t, field, ann.ID, "dx", quest.Hero.SpeedPxPerSec)
+}
+
 // AC1.3: no e2e because the page sends no name.
 func TestLogin_NameOfTheAccount(t *testing.T) {
 	t.Parallel()

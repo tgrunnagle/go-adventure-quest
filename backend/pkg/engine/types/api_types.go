@@ -32,11 +32,16 @@ const (
 	LoginUnavailable LoginReason = "login_unavailable"
 )
 
+// RejoinGameResponse answers a RejoinGameRequest.
+//
+// The server also sends it without a request, when the player has gone into another zone of its world and the
+// connection has followed it there: what comes after it is about the new room.
 type RejoinGameResponse struct {
 	Success bool   `json:"success"`
 	Error   string `json:"error"`
 	// Reason is set for a refusal because of the login
 	Reason       LoginReason `json:"reason,omitempty"`
+	RoomID       string      `json:"roomId"` // The room that the player is in, which may be another one of the world than was asked for
 	RoomName     string      `json:"roomName"`
 	RoomCode     string      `json:"roomCode"`
 	RoomPassword string      `json:"roomPassword"`
@@ -48,6 +53,9 @@ type RejoinGameResponse struct {
 	// MapSizeX and MapSizeY are the size of the map in pixels. One larger than the canvas scrolls
 	MapSizeX int `json:"mapSizeX"`
 	MapSizeY int `json:"mapSizeY"`
+	// Zone is the map of the room, as the catalog names it, and ZoneName its name for people
+	Zone     string `json:"zone"`
+	ZoneName string `json:"zoneName"`
 	// Moves is what the client needs to predict how its player moves (engine.Ruleset.Moves). It is left out if
 	// the game has none, and in a training room, whose sim clock need not go as fast as that of the client
 	Moves any `json:"moves,omitempty"`

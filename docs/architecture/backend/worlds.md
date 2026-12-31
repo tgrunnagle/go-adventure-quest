@@ -4,22 +4,24 @@
 > goes to sleep and wakes, the database, and what happens without it.
 >
 > **Code**: [`backend/pkg/engine/server/worlds.go`](../../../backend/pkg/engine/server/worlds.go),
+> [`backend/pkg/engine/server/world.go`](../../../backend/pkg/engine/server/world.go),
 > [`backend/pkg/engine/server/world_saver.go`](../../../backend/pkg/engine/server/world_saver.go),
 > [`backend/pkg/engine/world.go`](../../../backend/pkg/engine/world.go),
 > [`backend/pkg/store/store.go`](../../../backend/pkg/store/store.go),
 > [`backend/pkg/quest/saved.go`](../../../backend/pkg/quest/saved.go)
 >
-> **Related**: [Server, rooms and events](rooms.md), [HTTP API](http-api.md),
+> **Related**: [Zones and passages](zones.md), [Server, rooms and events](rooms.md), [HTTP API](http-api.md),
 > [Concurrency](concurrency.md), [Items of the quest](items.md), [The seam between the engine and the
 > game](ruleset.md)
 
-- **World**: a place with a code, a password and a name, which outlasts its rooms.
-- **Awake**: a world is awake while it has a room, and **asleep** otherwise. Then it is only in the database.
+- **World**: a place with a code, a password and a name, which outlasts its rooms. It has a room for each of
+  its [zones](zones.md).
+- **Awake**: a world is awake while it has rooms, and **asleep** otherwise. Then it is only in the database.
 
-With `DATABASE_URL`, every room that is not a training room is the room of a world. A create makes a new world,
+With `DATABASE_URL`, the world of every room that is not a training room is saved. A create makes a new world,
 and a join with the code and password of one that is asleep wakes it. Without the variable the server says so
-once in its log, a game ends with its room, and nothing else is different. Rooms of a game whose rules are
-no `SavedRuleset` are never worlds.
+once in its log, a world ends with its rooms, and nothing else is different. The worlds of a game that is
+no `SavedGame` are never saved.
 
 ## What is saved
 
@@ -27,40 +29,46 @@ Each world is one JSON document (`worldDocument`), written whole each time:
 
 | Part | Content |
 |---|---|
-| `version` | The version of the format, `worldVersion` |
-| `name`, `password` | Those of the room. The code is the key of the row |
-| `map`, `scriptedEnemies` | As the create gave them |
-| `state` | What `SavedRuleset.Save()` returns. The engine does not read it |
+| `version` | The version of the format, `worldVersion`: 2 |
+| `name`, `password` | Those of the world. The code is the key of the row |
+| `map`, `scriptedEnemies` | The map of the first zone, and what the create said of the enemies |
+| `zones` | For each zone, by its map, what the rules saved of it. The engine does not read it |
+| `heroes` | For each [account or username](#whose-hero-it-is) that has anything, what the rules saved of it. The engine does not read it either |
 
-The state of the quest (`savedState`) has a version of its own, `savedVersion`, which is 2:
+In the quest both have a version of their own, `savedVersion`, which is 3 ([saved.go](../../../backend/pkg/quest/saved.go)):
+- a zone (`savedZone`) has every item on its ground, with its ID, its kind and its place;
+- a hero (`savedHero`) has its items, the equipped one, and its checkpoint with the zone of it. That of an account also has the
+  `username` that its player had last.
 
-| Part | Content |
-|---|---|
-| `items` | Every item with its ID, its kind, and its place on the ground or whose hero holds it: an `account` or, for a hero without one, a `username` |
-| `heroes` | Each hero that has an item or a checkpoint, with its `account`, the `username` that its player had last, the equipped item and the checkpoint |
+So an item is in one place of the document. Who picks one up changes the zone and the hero, and both are saved in one document.
 
-In version 1 a hero was its username. The server reads that too (`firstState`), and writes the new format at the next
-change.
-
-**Not saved:** health, [stamina](defence.md#stamina), places, attacks, rolls, [guards](defence.md#the-guard) and staggers of heroes, enemies, bolts, kills and other statistics, and who the game
+**Not saved:** health, [stamina](defence.md#stamina), places and zones, attacks, rolls, [guards](defence.md#the-guard) and staggers of heroes, enemies, bolts, kills and other statistics, and who the game
 master is. In a world that wakes, all enemies are at home, and a hero starts at its checkpoint with full health and stamina, and its guard down.
 
 **Another version:** a server refuses to open a document with a version, an item, a map or a checkpoint that it does not know
 (see [Waking](#waking)). So a change of the format needs a new version, and the code has to go on reading the older ones.
 
+- **Format 1**, from before there were zones, has one `state` for the whole world. `SavedGame.SplitWorld()` makes a zone and heroes
+  of it, as only the rules can read it. The state of the quest has a version of its own there: in 1 a hero is its username, and in 2 it can
+  be an account's. The server reads both. The world is saved in format 2 with its next change. A server from before refuses it then, with 409.
+- **A zone that a document does not have**, such as the Moor in one of format 1, opens as its map has it.
+- **A zone that the world no longer has**, because no passage leads there any more, is a reason to refuse the document, as its
+  items would be lost.
+
 ## Whose hero it is
 
 With [login](login.md) a hero belongs to an account, which is its subject at the provider. Without login it belongs to
-a [username](rooms.md#usernames). `giveBack()` in [item.go](../../../backend/pkg/quest/item.go) finds the hero for who
-joins:
+a [username](rooms.md#usernames). The document says which with a key
+(`engine.Owner`): `account:<subject>` or `username:<username>`. Who joins gets:
 
 1. The hero of its account, whatever the account is called now. The hero then has the new name.
 2. Otherwise a hero that has its username and no account yet, from a time without login. From then on it is the
-   account's, and no other account gets it.
+   account's, and no other account gets it: `claimHeroLocked()` in [world.go](../../../backend/pkg/engine/server/world.go)
+   gives it to the account in the hold of the lock that lets the player in.
 3. Otherwise a new hero, also if another account's hero has the same name.
 
 **Worlds that need login:** a server without login does not open a world in which a hero has an account
-(`SavedRuleset.HasAccounts()`): 409, and the world stays as it is. Anybody could type the name there. There is no way
+(`WorldState.HasAccounts()`): 409, and the world stays as it is. Anybody could type the name there. There is no way
 back for such a world. One without such a hero opens with and without login.
 
 **Without the accounts,** such as after the loss of Keycloak's volume, nobody can play the heroes that belong to them,
@@ -68,10 +76,11 @@ as new accounts have other subjects. So [back up both volumes](../../agents/depl
 
 ## Saving
 
-After each tick, input, join and leave the room asks its rules whether what is saved has changed
-(`Changed()`), and if so takes a new document in the same hold of `simLock` (`saveChangesLocked()`). A rename does it
-too. The document gets the next **revision** of the world, a number that only grows, and goes to the
-`worldSaver`, without waiting.
+After each tick, input, join and leave the room asks its rules what of the zone and of its heroes has
+changed (`SavedRuleset.Save()`), and puts it into the state of the world in the same hold of `simLock`
+(`saveChangesLocked()`). A rename changes the world too. Each change gets the next **revision** of the world, a number that only grows, and a
+document of the whole world with it goes to the `worldSaver`, without waiting. The `world` object has the newest state of every zone and hero,
+also when the world is not saved: a hero that joins again gets what it had from there.
 
 The saver writes one document after another. Of each world only the newest waits, so a world that changes often
 costs one write at a time. A write takes at most 3 s (`DATABASE_TIMEOUT`), and one that failed is repeated after a second.
@@ -79,15 +88,15 @@ A write with a revision that is not newer than the saved one changes nothing. So
 reaches the database late, does no harm.
 
 A server that is killed loses what was not yet written: with a database that answers, a small part of a second.
-On SIGTERM or Ctrl-C the server closes the rooms of all worlds and writes what waits, for at most 5 s
+On SIGTERM or Ctrl-C the server closes all worlds and writes what waits, for at most 5 s
 (`Server.Shutdown()`). From then on no create and no wake begins. Those under way are refused,
 and the server waits for them first, as the world of such a create is then deleted.
 
 ## A new world
 
-A create answers when the world is saved. It draws a code, keeps a place for the room under it
+A create answers when the world is saved. It draws a code, keeps a place for the world under it
 (`RoomManager.reserve()`), and writes the first document with that code. If that takes over 3 s or fails, the
-create gets 503, and there is no room. The write may still have been done, or arrive later, so the server also deletes the
+create gets 503, and there is no world. The write may still have been done, or arrive later, so the server also deletes the
 world, by a write without a document and with the highest revision, which waits as long as the database is gone.
 
 **Codes:** the server reads the codes of all worlds at its start and keeps them in memory. No room gets the code
@@ -102,10 +111,11 @@ itself](../frontend/react-app.md#the-way-back).
 
 ## Going to sleep
 
-The cleanup removes the room of a world for the same reasons as [any other](rooms.md#server). Before that it
+The cleanup removes the rooms of a world together, for the same reasons as [any other](rooms.md#server): what it asks of a room, such as
+whether somebody is connected, it asks of all zones. Before that it
 saves the world once more and waits for the database without holding a lock. Then it [closes the
-room](rooms.md#closing-a-room), but only if nothing changed and nobody came meanwhile. If the world cannot be written,
-the room stays, and the cleanup tries again a minute later. So while the database is gone, no world that is awake is lost.
+world](rooms.md#closing-a-room), but only if nothing changed, nobody came meanwhile and nobody is on the way to another zone. If the world cannot be written,
+the rooms stay, and the cleanup tries again a minute later. So while the database is gone, no world that is awake is lost.
 
 ## Waking
 
@@ -114,12 +124,12 @@ A join looks for a room with the code first, and then for a world (`wakeWorld()`
 1. It reads the world and checks the password. A wrong one gets 403, and the world stays asleep. Why a world cannot be opened
    is only told with the right password. If the saved password cannot be read, the answer has no reason, and the log has it.
    A join as a [spectator](rooms.md#spectators) with the right password is refused here with 400, and the world stays asleep.
-2. It keeps a place for the room, which counts for the limits of 50 rooms and of 10 open rooms of the client. The client that wakes a
-   world counts as the creator of its room.
-3. It reads the world again, as it may have been awake since, and makes a room with a new ID from it. The room has exactly the
-   items of the document, and not those of the map file.
+2. It keeps a place for the world, which counts as one room for the limits of 50 rooms and of 10 open rooms of the client. The client that wakes a
+   world counts as the creator of its rooms.
+3. It reads the world again, as it may have been awake since, and makes a room with a new ID for each zone. A zone has exactly the
+   items of the document, and not those of the map file, unless the document does not have the zone.
 
-Others that join meanwhile wait for the same room, so a world has at most one. A world that the server cannot open, such as one
+Others that join meanwhile wait for the same rooms, so a world is never awake twice. A world that the server cannot open, such as one
 whose map is gone, or with heroes of accounts on a server without login, gets 409 with the reason, and stays
 as it is: a server that knows the map again, or has a login, opens it.
 
