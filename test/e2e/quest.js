@@ -162,27 +162,6 @@ export const LONGSWORD = { x: 330, y: 270 };
 
 export const weaponOf = async (page, name) => (await heroOf(page, name))?.wpn;
 
-// The item with an ID as the page holds it, or undefined
-export const itemById = async (page, id) => (await heldObjects(page, 'item')).find(item => item.id === id);
-
-// The player of a new hero in the camp picks up the bow and the longsword there, and equips the bow. Returns
-// the IDs of the two items
-export async function takeWeapons(page, name) {
-  const heroId = (await heroOf(page, name)).id;
-  const held = async () => (await heldObjects(page, 'item')).filter(item => item.own === heroId);
-  await walkToPlace(page, name, BOW);
-  await page.keyboard.press('e');
-  await expect.poll(async () => (await held()).map(({ kind }) => kind)).toEqual(['bow']);
-  await walkToPlace(page, name, LONGSWORD);
-  await page.keyboard.press('e');
-  await expect.poll(async () => (await held()).map(({ kind }) => kind).sort()).toEqual(['bow', 'longsword']);
-  for (const next of ['longsword', 'bow']) {
-    await page.keyboard.press('q');
-    await expect.poll(() => weaponOf(page, name)).toBe(next);
-  }
-  return (await held()).map(({ id }) => id);
-}
-
 // Where the page shows a place of the map
 export const onPage = (page, place) => page.evaluate((place) => {
   const { canvas, canvasSizeX, canvasSizeY, gameStateManager } = window.gameInstance;
