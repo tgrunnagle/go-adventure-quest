@@ -31,6 +31,8 @@ type rules struct {
 	checkpoints []*Checkpoint
 	// passages are those of the map, or none in a room whose world has no other zone
 	passages []*Passage
+	// gates are those of the map. A closed one is among the solids
+	gates []*Gate
 	// bolts are those in flight, in the order they were shot, and boltsLoosed counts them since the reset
 	bolts       []*Bolt
 	boltsLoosed int
@@ -65,6 +67,7 @@ func newRules(room engine.Room) *rules {
 		}
 	}
 	r.solids = movement.NewSolids(shapes)
+	r.placeGates()
 
 	for _, mark := range room.Map().GetMarks(cellCheckpoint) {
 		checkpoint := newCheckpoint(room.Map().GetType(), markID(room.Map(), "checkpoint", mark), mark.Center.X, mark.Center.Y)
@@ -155,8 +158,8 @@ type blow struct {
 	bolt   *Bolt
 }
 
-// AfterTick moves the world on: the dead whose time has come return, everyone moves, and then the blows are
-// settled whose hold has passed, the bolts fly and the blows fall that are due. Nobody dies before all of them
+// AfterTick moves the world on: the dead whose time has come return, everyone moves, gates open, and then the blows
+// are settled whose hold has passed, the bolts fly and the blows fall that are due. Nobody dies before all of them
 // have, so two actors can kill each other.
 func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 	now := r.room.Clock().Now()
@@ -205,6 +208,7 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 		}
 	}
 
+	r.pullLevers()
 	if r.paths != nil {
 		r.searchWays()
 	}
@@ -224,6 +228,12 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 		if item.changed {
 			item.changed = false
 			result.Updated = append(result.Updated, item)
+		}
+	}
+	for _, gate := range r.gates {
+		if gate.changed {
+			gate.changed = false
+			result.Updated = append(result.Updated, gate)
 		}
 	}
 	return result
@@ -585,7 +595,7 @@ func (r *rules) AfterEvent(*game_objects.GameEvent) {}
 
 // Reset puts the enemies back to their homes and the heroes, in the order they joined, to the start of
 // the map, all alive and without items, experience or points of either kind, and all items to where the map has them, also
-// those of players that are away. It removes the bolts, and sets all counts to 0.
+// those of players that are away. It removes the bolts, closes the gates, and sets all counts to 0.
 func (r *rules) Reset() {
 	for _, b := range r.bolts {
 		r.room.RemoveObject(b.GetID())
@@ -599,6 +609,7 @@ func (r *rules) Reset() {
 	r.placeItems()
 	r.zoneChanged = true
 	r.raiders, r.left = nil, nil
+	r.setGates(func(*Gate) bool { return false })
 	// Nobody is in the way of those placed before them
 	for _, a := range r.actors {
 		a.dead = true

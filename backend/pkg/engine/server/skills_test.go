@@ -60,15 +60,19 @@ func TestWorld_KeepsSkills(t *testing.T) {
 		hasSkills(t, woken, joinRoom(t, wt.server, created, "cat", false).PlayerID, "")
 	})
 
-	for version := 1; version <= 5; version++ {
+	for version := 1; version <= 6; version++ {
 		t.Run(fmt.Sprintf("version %d", version), func(t *testing.T) {
 			t.Parallel()
 			wt, back, woken := wakesOlder(t, version)
-			hasSkills(t, woken, back.PlayerID, "")
-			attributes := ""
-			if version == 5 {
+			// What version 6 has stays: it is from before there were gates, but not from before there were skills
+			attributes, skills := "", ""
+			if version >= 5 {
 				attributes = "str:2"
 			}
+			if version == 6 {
+				skills = "edge:1"
+			}
+			hasSkills(t, woken, back.PlayerID, skills)
 			hasAttributes(t, woken, back.PlayerID, attributes)
 			// Level 3 from version 4 on gives 2 points. The others have no experience, and level 2 after the skeleton
 			client, want := wt.connect(woken, back.PlayerID, back.PlayerToken), "vigor:2"
@@ -76,6 +80,8 @@ func TestWorld_KeepsSkills(t *testing.T) {
 				client.killSkeleton(woken, back.PlayerID)
 				hasLevel(t, woken, back.PlayerID, 2, 50)
 				want = "vigor:1"
+			} else if version == 6 {
+				want = "edge:1,vigor:1"
 			}
 			for range 3 {
 				client.action(learn("vigor"))

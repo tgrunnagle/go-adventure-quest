@@ -43,7 +43,7 @@ frontend/
 │   ├── Sounds.js                   # Sounds made with the Web Audio API, mute
 │   ├── Constants.js                # Game timing/rendering constants
 │   ├── Prediction.js               # Shows the own hero's moves before the server answers
-│   ├── Movement.js                 # Moves a circle among blocks, as the server does
+│   ├── Movement.js                 # Moves a circle among walls, as the server does
 │   ├── Aim.js                      # Angle wrapping, when to send the aim
 │   ├── WalkKeys.js                 # The walk keys for the server, from the held ones
 │   ├── Gamepad.js                  # Turns an Xbox controller's state into held controls
@@ -61,6 +61,7 @@ frontend/
 │       ├── ActorGameObject.js      # Heroes and enemies, health bars, HUD
 │       ├── CheckpointGameObject.js # The fires of checkpoints
 │       ├── PassageGameObject.js    # The passages to other zones
+│       ├── GateGameObject.js       # The gates and their levers
 │       ├── BoltGameObject.js       # What archers and heroes with a bow shoot
 │       ├── ItemGameObject.js       # A weapon on the ground
 │       └── BlockGameObject.js      # Static walls

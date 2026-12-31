@@ -38,8 +38,8 @@ type paths struct {
 	columns, rows int
 	// free says for each place of the lattice, row by row, whether an enemy of a radius has room there
 	free map[float64][]bool
-	// walls are the solids of the map, and near those that the running search looks at
-	walls, near []geo.Box
+	// blocks are those of the map, walls these and the closed gates, and near the walls that the running search looks at
+	blocks, walls, near []geo.Box
 	// wishes are the searches that enemies ask for in this tick
 	wishes []wish
 
@@ -60,7 +60,7 @@ type wish struct {
 	forPost bool
 }
 
-// newPaths prepares the search for the ways of enemies.
+// newPaths prepares the search for the ways of enemies, among the walls as they are now (see updatePaths).
 func (r *rules) newPaths(enemies []*Actor) *paths {
 	sizeX, sizeY := r.room.Map().GetSize()
 	p := &paths{columns: sizeX/latticePx + 1, rows: sizeY/latticePx + 1, free: make(map[float64][]bool)}
@@ -81,10 +81,40 @@ func (r *rules) newPaths(enemies []*Actor) *paths {
 	for _, block := range r.room.Map().GetOrderedObjects() {
 		// Each is a rectangle of cells
 		if shape, ok := block.GetBoundingShape().(*geo.Polygon); ok {
-			p.walls = append(p.walls, shape.Bounds())
+			p.blocks = append(p.blocks, shape.Bounds())
 		}
 	}
+	p.walls = r.withClosedGates(p.blocks)
 	return p
+}
+
+// withClosedGates returns the boxes of blocks and those of the gates that are closed now.
+func (r *rules) withClosedGates(blocks []geo.Box) []geo.Box {
+	walls := slices.Clone(blocks)
+	for _, gate := range r.gates {
+		if !gate.isOpen {
+			walls = append(walls, gate.shape.Bounds())
+		}
+	}
+	return walls
+}
+
+// updatePaths looks again at the walls and at which places are free at the gates, after some have opened or closed.
+func (r *rules) updatePaths() {
+	p := r.paths
+	p.walls = r.withClosedGates(p.blocks)
+	for radius, free := range p.free {
+		for _, gate := range r.gates {
+			near := gate.shape.Bounds().Grow(radius)
+			for row := max(0, int(near.Top/latticePx)); row <= min(p.rows-1, int(near.Bottom/latticePx)); row++ {
+				for column := max(0, int(near.Left/latticePx)); column <= min(p.columns-1, int(near.Right/latticePx)); column++ {
+					i := row*p.columns + column
+					at := p.at(i)
+					free[i] = !r.solids.Overlaps(at.x, at.y, radius)
+				}
+			}
+		}
+	}
 }
 
 // at returns the place of the lattice with an index.

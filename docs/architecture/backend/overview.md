@@ -117,6 +117,7 @@ backend/
     │   ├── attributes.go             # The attributes of heroes, and the points that they spend on them
     │   ├── skills.go                 # The skill trees, and the ranks that heroes learn
     │   ├── passage.go                # Passages to other zones, and what a hero takes along
+    │   ├── gate.go                   # Gates and their levers
     │   ├── saved.go                  # What of the rules is saved with a world, and loaded again
     │   └── rules.go                  # The rules of a room: the tick, blows, death, reset, views
     │

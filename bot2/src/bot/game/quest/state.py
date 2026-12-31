@@ -17,6 +17,9 @@ ENEMY_TYPE = "enemy"
 SIGHT_STEP_PX = 4.0
 """How far apart the points are at which a line of sight or walk is looked at."""
 
+Box = tuple[float, float, float, float]
+"""A rectangle as (left, top, right, bottom)."""
+
 
 class QuestStateError(ValueError):
     """A step result does not describe a room of the quest."""
@@ -61,11 +64,11 @@ class Walls:
 
     def __init__(
         self,
-        blocks: Sequence[tuple[float, float, float, float]],
+        blocks: Sequence[Box],
         width: int,
         height: int,
     ) -> None:
-        """Args: the blocks as (left, top, right, bottom), and the map's size in px."""
+        """Args: what is a wall, and the map's size in px."""
         self._solid: NDArray[np.bool_] = np.zeros(
             (height + 2, width + 2), dtype=np.bool_
         )
@@ -108,12 +111,15 @@ class Walls:
 @dataclass(frozen=True, slots=True)
 class QuestState:
     """The state of a room: its heroes in the order they joined, its enemies by ID, the
-    bolts of enemies in flight and the walls."""
+    bolts of enemies in flight and the walls, which are the blocks of the map and the
+    gates that are closed."""
 
     heroes: dict[str, ActorState]
     enemies: dict[str, ActorState]
     bolts: tuple[BoltState, ...]
     walls: Walls
+    blocks: tuple[Box, ...]
+    closed_gates: tuple[Box, ...]
 
     def actor(self, actor_id: str) -> ActorState:
         hero = self.heroes.get(actor_id)
@@ -139,9 +145,14 @@ def _actor(actor_id: str, state: Mapping[str, Any]) -> ActorState:
     )
 
 
-def _map_size(
-    blocks: Sequence[tuple[float, float, float, float]], canvas_size: tuple[int, int]
-) -> tuple[int, int]:
+def _box(state: Mapping[str, Any]) -> Box:
+    """What the points of a block or a gate are the corners of."""
+    xs = [point["X"] for point in state["pts"]]
+    ys = [point["Y"] for point in state["pts"]]
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
+def _map_size(blocks: Sequence[Box], canvas_size: tuple[int, int]) -> tuple[int, int]:
     """The size of a map in px: as far as its blocks go, which are all around it. The
     server reports only the screen's size, and a map can be larger than the screen."""
     width, height = canvas_size
@@ -158,14 +169,16 @@ def parse_quest_state(
     canvas_size: tuple[int, int],
 ) -> QuestState:
     """The state of a room (see `GameAdapter.parse_state`). Items and the bolts of heroes
-    are left out: the models were trained without them.
+    are left out: the models were trained without them. The blocks never change, so those
+    of `previous` count, and `objects` need not have them then.
 
     Raises:
         QuestStateError: If an object lacks what the server reports of it now
     """
     enemies: dict[str, ActorState] = {}
     bolts: list[BoltState] = []
-    blocks: list[tuple[float, float, float, float]] = []
+    blocks: list[Box] = []
+    gates: list[Box] = []
     try:
         for object_id, state in objects.items():
             match state["objectType"]:
@@ -181,17 +194,22 @@ def parse_quest_state(
                             state["rad"],
                         )
                     )
-                case "block":
-                    xs = [point["X"] for point in state["pts"]]
-                    ys = [point["Y"] for point in state["pts"]]
-                    blocks.append((min(xs), min(ys), max(xs), max(ys)))
+                case "block" if previous is None:
+                    blocks.append(_box(state))
+                case "gate" if not state["open"]:
+                    gates.append(_box(state))
         heroes = {p: _actor(p, objects[p]) for p in player_ids}
     except KeyError as e:
         raise QuestStateError(
             f"a step result of the quest has an object without {e}: the game server "
             "predates it; rebuild it from this checkout"
         ) from e
+    all_blocks = previous.blocks if previous else tuple(blocks)
+    closed = tuple(gates)
+    # They are made anew only when a gate has opened or closed, as that takes a while
     walls = (
-        previous.walls if previous else Walls(blocks, *_map_size(blocks, canvas_size))
+        previous.walls
+        if previous and previous.closed_gates == closed
+        else Walls([*all_blocks, *closed], *_map_size(all_blocks, canvas_size))
     )
-    return QuestState(heroes, enemies, tuple(bolts), walls)
+    return QuestState(heroes, enemies, tuple(bolts), walls, all_blocks, closed)

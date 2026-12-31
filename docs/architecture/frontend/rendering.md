@@ -47,7 +47,7 @@ shadows of the walls once to an offscreen canvas, which `render()` copies to the
 blocks' points, the world's size or the theme change, or the theme's backdrop loads, so the periodic full update does not redraw it.
 
 **Theme.** `ROOM_THEMES` in [RoomThemes.js](../../../frontend/public/RoomThemes.js) lists the themes
-a room can be drawn with, for now `vale`. Each map of the server names one, which
+a room can be drawn with, for now `vale` and `crypt`. Each map of the server names one, which
 arrives as `mapTheme` in `RejoinGameResponse` and in every full update, and goes to `setTheme()`.
 `handleGameStateUpdate()` ignores the `mapTheme` of a full update older than the last full one it
 applied, like its blocks (see [Order of updates](protocol.md#order-of-updates)). A name this client
@@ -74,7 +74,7 @@ several blocks: a cell looks for its neighbours in all of them.
   same height (`PlainWall`), as all cells are until the tiles load.
 - **See-through.** `update()` gets the `bodyBox()` of each object. A cell in front of one, which covers a part of it, gets see-through down to
   `WALL_FADED_ALPHA` (0.35) in `WALL_FADE_SEC` (0.15 s), with the cells up to `WALL_FADE_CELLS` (2) beside it. It gets solid again as fast
-  once it covers nothing. This goes for every hero, enemy, item, fire, passage and bolt that the page holds, so
+  once it covers nothing. This goes for every hero, enemy, item, fire, passage, lever and bolt that the page holds, so
   walls hide none of them.
 - **In view.** `update()` returns only the cells that the view shows, and only those are drawn.
 

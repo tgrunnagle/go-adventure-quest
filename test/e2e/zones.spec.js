@@ -1,7 +1,7 @@
 import {
   closeRoomSettings, expect, expectPlayerMoves, expectPlayers, expectZone, heroOf, openRoomSettings, roomSettings, startTwoPlayerGame, test,
 } from './game.js';
-import { goToMoor, goToVale, onPage } from './quest.js';
+import { expectInMiddle, goToMoor, goToVale } from './quest.js';
 
 // Tests of #64: heroes walk between the Vale, where a world starts, and the Moor, in its west
 
@@ -9,20 +9,6 @@ const VALE = { x: 2000, y: 1500 };
 const MOOR = { x: 2400, y: 1800 };
 
 const roomIdOf = (page) => new URL(page.url()).searchParams.get('roomId');
-
-// The hero is in the middle of the window, also at the edge of a map, and the page knows how large the map is
-const expectInMiddle = (page, name, world) => expect.poll(async () => {
-  const hero = await heroOf(page, name);
-  if (!hero) return null;
-  const [{ x, y }, { width, height }] = [await onPage(page, hero), page.viewportSize()];
-  return {
-    isInMiddle: Math.hypot(x - width / 2, y - height / 2) < 3,
-    world: await page.evaluate(() => {
-      const { worldSizeX, worldSizeY } = window.gameInstance.gameStateManager;
-      return { x: worldSizeX, y: worldSizeY };
-    }),
-  };
-}).toEqual({ isInMiddle: true, world });
 
 test('AC1.1: two players go to the Moor one after the other, see each other move there, and one that goes back is gone', async ({ newPlayerPage }) => {
   test.setTimeout(90_000);

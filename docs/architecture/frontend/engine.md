@@ -101,7 +101,7 @@ Manages game object instances, processes server updates, and renders to canvas.
 | `handleGameStateUpdate()` | Processes full/partial state updates, creates/updates/destroys objects |
 | `handleActorHit()`, `handleActorDied()` | Show a blow and a death: the flash or the burst, the kill feed line, the sound, and for a death of or by the player the shake and the hit-pause |
 | `leaveZone()` | Drops every object, effect and overlay of a zone, but neither the pointer nor the kill feed. For a hero that goes into another zone, and a part of `reset()` |
-| `updatePrediction()` | Tells the [prediction](prediction.md) (`prediction`) of a new state of the player's hero, once the blocks of the update are there |
+| `updatePrediction()` | Tells the [prediction](prediction.md) (`prediction`) of a new state of the player's hero, once the walls of the update are there |
 | `updateCamera()` | Points the camera at the player's object, each frame |
 | `render()` | Draws the world, then the overlays and the reticle |
 | `renderWorld()` | Draws the world, or the picture held during a hit-pause |

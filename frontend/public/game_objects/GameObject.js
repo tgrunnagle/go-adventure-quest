@@ -97,6 +97,13 @@ export class GameObject {
         return null;
     }
 
+    // What stands on the ground, as parts that are each behind whatever is nearer to the viewer: { depth, box, render }
+    // with x + y of its place, its bodyBox() and what draws it. An object that is long has more than one
+    parts(timestamp) {
+        const { x, y } = this.place(timestamp);
+        return [{ depth: x + y, box: this.bodyBox(timestamp), render: (...args) => this.render(...args) }];
+    }
+
     // The names in SOUNDS (see Sounds.js) of what changed from one server state
     // to the next. Not called for the first state, so joining a game is silent.
     changeSounds(prev, next) {
@@ -112,6 +119,11 @@ export class GameObject {
     // Whether the object is a part of the walls, which BlockLayer and Walls draw
     get isBlock() {
         return false;
+    }
+
+    // The polygon of a wall that the object is now, as a list of points {X, Y}, or null for one that is none
+    get wall() {
+        return null;
     }
 
     // Whether the camera of a spectator can follow the object

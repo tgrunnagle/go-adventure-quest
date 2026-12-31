@@ -14,6 +14,7 @@ const (
 	ObjectTypeBolt       = "bolt"
 	ObjectTypeItem       = "item"
 	ObjectTypePassage    = "passage"
+	ObjectTypeGate       = "gate"
 )
 
 // State keys, besides those of the engine.
@@ -63,6 +64,9 @@ const (
 	StateEquipped = "eq"
 	// StateOwner is the ID of the hero that holds an item, "" on the ground
 	StateOwner = "own"
+	// StateOpen is whether a gate is open, and StateLever the place of its lever
+	StateOpen  = "open"
+	StateLever = "lever"
 )
 
 // The parts of an attack. The blow falls between the wind-up and the recovery: at once, or for a charge
@@ -178,6 +182,8 @@ const (
 	forgetAfter = 3 * time.Second
 	// CheckpointTouchPx is how near to a checkpoint a hero has to be to touch it
 	CheckpointTouchPx = 36.0
+	// LeverTouchPx is how near to a lever a hero has to be to open its gate
+	LeverTouchPx = 36.0
 	// PassageTouchPx is how near to a passage a hero has to be to go through it
 	PassageTouchPx = 24.0
 	// PickupPx is how near to an item a hero has to be to pick it up

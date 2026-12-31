@@ -88,12 +88,25 @@ function drawTiles() {
     p.save(path.join(OUT_DIR, 'tiles.png'));
 }
 
+// --------------------------------------------------------------------- ground
+
+// The ground repeats over the map, so whatever crosses an edge goes on at the opposite one
+const wrap = (value) => (value % SIDE + SIDE) % SIDE;
+
+// Draws a square of the ground, as rows of colours, and returns the pixels of its diamond, as `column,row`
+function drawGround(p, ground) {
+    const places = new Set();
+    eachPixel(WIDTH, (column, row, x, y) => {
+        places.add(`${column},${row}`);
+        p.set(column, row, ground[Math.floor(y * SIDE)][Math.floor(x * SIDE)]);
+    });
+    return places;
+}
+
 // ----------------------------------------------------------------------- vale
 
-// The ground. It repeats over the map, so whatever crosses an edge goes on at the opposite one. Patches lie flat on it,
-// and what grows or lies there is upright
+// Patches of grass lie flat on the ground, and what grows or lies there is upright
 function drawVale(p) {
-    const wrap = (value) => (value % SIDE + SIDE) % SIDE;
     const ground = Array.from({ length: SIDE }, () => new Array(SIDE).fill('#b5d58c'));
     for (let i = 0; i < 30; i++) { // patches of other grass, with ragged edges
         const [x, y, r, color] = [randomInt(0, SIDE), randomInt(0, SIDE), randomInt(9, 26), pick(['#add083', '#bddb96'])];
@@ -102,11 +115,7 @@ function drawVale(p) {
             for (let k = -half; k < half; k++) ground[wrap(y + j)][wrap(x + k)] = color;
         }
     }
-    const places = new Set();
-    eachPixel(WIDTH, (column, row, x, y) => {
-        places.add(`${column},${row}`);
-        p.set(column, row, ground[Math.floor(y * SIDE)][Math.floor(x * SIDE)]);
-    });
+    const places = drawGround(p, ground);
 
     // A pixel outside of the diamond is inside of a neighbour, which has the same picture
     const spot = (x, y, w, h, color) => {
@@ -132,8 +141,43 @@ function drawVale(p) {
     }
 }
 
+// ---------------------------------------------------------------------- crypt
+
+// A floor of large worn slabs, all flat on the ground. The rows fit into it an even number of times, as every second one is
+// shifted by half a slab. Lines are 2 wide, or parts of them would fall between the pixels of the diamond
+function drawCrypt(p) {
+    const [slabWidth, slabHeight] = [40, 25];
+    const ground = Array.from({ length: SIDE }, () => new Array(SIDE));
+    for (let row = 0; row < SIDE / slabHeight; row++) {
+        for (let column = 0; column < SIDE / slabWidth; column++) {
+            const [left, top] = [column * slabWidth + (row % 2) * slabWidth / 2, row * slabHeight];
+            const spot = (x, y, w, h, color) => {
+                for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) ground[wrap(top + j)][wrap(left + i)] = color;
+            };
+            spot(0, 0, slabWidth, slabHeight, pick(['#b3adbd', '#b3adbd', '#aea8b8', '#b9b3c2']));
+            for (let i = 0; i < 9; i++) { // worn places
+                spot(randomInt(3, slabWidth - 7), randomInt(3, slabHeight - 5), randomInt(2, 4), 2, pick(['#a9a3b3', '#bfb9c8']));
+            }
+            if (randomInt(0, 4) === 0) { // a crack that runs from the upper edge
+                let at = randomInt(8, slabWidth - 9);
+                const end = randomInt(9, slabHeight - 4);
+                for (let y = 2; y < end; y++) {
+                    at += randomInt(-1, 1);
+                    spot(at, y, 2, 1, '#a49eae');
+                }
+            }
+            spot(0, 0, slabWidth, 2, '#c3bdcc');
+            spot(0, 0, 2, slabHeight, '#c3bdcc');
+            spot(0, slabHeight - 2, slabWidth, 2, '#a49eae');
+            spot(slabWidth - 2, 0, 2, slabHeight, '#a49eae');
+        }
+    }
+    drawGround(p, ground);
+}
+
 const BACKDROPS = {
     vale: drawVale,
+    crypt: drawCrypt,
 };
 
 Object.keys(ROOM_THEMES).forEach((theme) => {

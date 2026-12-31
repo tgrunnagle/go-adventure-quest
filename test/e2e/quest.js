@@ -38,14 +38,14 @@ export const holdKeys = (page, keys) => page.evaluate((keys) => {
 }, keys);
 
 // Walks along one axis until the hero has passed a place on it
-export async function walkTo(page, name, axis, place) {
+export async function walkTo(page, name, axis, place, { timeoutMs = 15_000 } = {}) {
   const start = (await heroOf(page, name))[axis];
   const isForward = place > start;
   const way = isForward ? 1 : -1;
   await holdKeys(page, axis === 'x' ? keysTo(way, 0) : keysTo(0, way));
   // The page itself lets the keys go: on a busy machine a call to it takes long enough to walk far past the place
-  await page.evaluate(([name, axis, place, isForward]) => new Promise((resolve, reject) => {
-    const deadline = Date.now() + 15_000;
+  await page.evaluate(([name, axis, place, isForward, timeoutMs]) => new Promise((resolve, reject) => {
+    const deadline = Date.now() + timeoutMs;
     const look = () => {
       const at = Object.values(window.gameInstance.gameStateManager.gameObjects).map(({ serverState }) => serverState)
         .find(state => state.objectType === 'hero' && state.name === name)?.[axis];
@@ -60,7 +60,7 @@ export async function walkTo(page, name, axis, place) {
       else reject(new Error(`${name} did not get to ${axis} ${place}, but to ${at}`));
     };
     look();
-  }), [name, axis, place, isForward]);
+  }), [name, axis, place, isForward, timeoutMs]);
 }
 
 // Walks until the hero stands within 15 px of a place on each axis. When a
@@ -118,6 +118,29 @@ export async function goToVale(page, name) {
   await goThrough(page, name, keysTo(1, 0), 'The Vale');
 }
 
+// The hero of a player that has just arrived in the Moor walks around the wall beside the arrival, along a way where no
+// enemy sees it, to the passage in the north-east, and through it to the Crypt
+export async function goToCrypt(page, name) {
+  await runAlong(page, name, [{ x: 2270, y: 826 }, { x: 2174, y: 826 }, { x: 2174, y: 130 }, { x: 2290, y: 130 }]);
+  await goThrough(page, name, keysTo(1, 0), 'The Crypt');
+}
+
+// From the start of the Crypt to near the lever of its gate, past enemies that do not catch who does not stop. With
+// CRYPT_LEVER the same as cryptWay in backend/pkg/quest/crypt_test.go, whose test shows that a runner who turns up to
+// 400 ms late gets there too
+const CRYPT_WAY = [
+  [930, 500], [1230, 500], [1230, 640], [1700, 640], [1700, 500], [1890, 500], [1890, 990],
+  [1700, 990], [1700, 780], [1100, 780],
+].map(([x, y]) => ({ x, y }));
+const CRYPT_LEVER = { x: 870, y: 730 };
+
+// Runs a hero from the start of the Crypt to the lever, which takes 17 s
+export async function runToLever(page, name) {
+  await runAlong(page, name, CRYPT_WAY, { withinPx: 30, timeoutMs: 60_000 });
+  // Through the reach of the lever, in which the hero does not have to stop
+  await runAlong(page, name, [CRYPT_LEVER], { withinPx: 20 });
+}
+
 // Walks through the passage beside a hero until it is in the zone with a name. The page lets the keys go by itself, as
 // the hero walks on in the new zone
 async function goThrough(page, name, keys, zone) {
@@ -143,11 +166,12 @@ async function goThrough(page, name, keys, zone) {
   await expectZone(page, zone);
 }
 
-// Runs a hero from place to place without a stop, within 10 px on each axis. The page itself presses the keys: on a
-// busy machine each call to it takes so long that the hero would stop, or run far past a turn
-export async function runAlong(page, name, places) {
-  await page.evaluate(([name, places, KEYS_TO]) => new Promise((resolve, reject) => {
-    const deadline = Date.now() + 20_000;
+// Runs a hero from place to place without a stop, within withinPx on each axis. The page itself presses the keys: on a
+// busy machine each call to it takes so long that the hero would stop, or run far past a turn. A long way needs a
+// timeout of its own. Stops with an error if the hero dies
+export async function runAlong(page, name, places, { withinPx = 10, timeoutMs = 20_000 } = {}) {
+  await page.evaluate(([name, places, KEYS_TO, withinPx, timeoutMs]) => new Promise((resolve, reject) => {
+    const deadline = Date.now() + timeoutMs;
     const held = new Set();
     const hold = (wanted) => {
       for (const key of ['w', 'a', 's', 'd']) {
@@ -158,13 +182,14 @@ export async function runAlong(page, name, places) {
     };
     let left = places;
     const look = () => {
-      const { x, y } = Object.values(window.gameInstance.gameStateManager.gameObjects).map(({ serverState }) => serverState)
+      const { x, y, dead } = Object.values(window.gameInstance.gameStateManager.gameObjects).map(({ serverState }) => serverState)
         .find(state => state.objectType === 'hero' && state.name === name);
-      const isAt = (place) => Math.abs(place.x - x) <= 10 && Math.abs(place.y - y) <= 10;
+      const isAt = (place) => Math.abs(place.x - x) <= withinPx && Math.abs(place.y - y) <= withinPx;
       while (left.length > 0 && isAt(left[0])) left = left.slice(1);
-      if (left.length === 0 || Date.now() > deadline) {
+      if (left.length === 0 || dead || Date.now() > deadline) {
         hold('');
         if (left.length === 0) resolve();
+        else if (dead) reject(new Error(`${name} died at ${x}, ${y}`));
         else reject(new Error(`${name} did not get to ${JSON.stringify(left[0])}, but to ${x}, ${y}`));
         return;
       }
@@ -173,7 +198,7 @@ export async function runAlong(page, name, places) {
       setTimeout(look, 10);
     };
     look();
-  }), [name, places, KEYS_TO]);
+  }), [name, places, KEYS_TO, withinPx, timeoutMs]);
 }
 
 // The weapons in the camp of the Vale, where players start
@@ -192,6 +217,20 @@ export const onPage = (page, place, heightPx = 0) => page.evaluate(([place, heig
     y: rect.top + canvas.clientTop + (y - heightPx) * canvas.clientHeight / canvasSizeY,
   };
 }, [place, heightPx]);
+
+// The hero is in the middle of the window, also at the edge of a map, and the page knows how large the map is
+export const expectInMiddle = (page, name, world) => expect.poll(async () => {
+  const hero = await heroOf(page, name);
+  if (!hero) return null;
+  const [{ x, y }, { width, height }] = [await onPage(page, hero), page.viewportSize()];
+  return {
+    isInMiddle: Math.hypot(x - width / 2, y - height / 2) < 3,
+    world: await page.evaluate(() => {
+      const { worldSizeX, worldSizeY } = window.gameInstance.gameStateManager;
+      return { x: worldSizeX, y: worldSizeY };
+    }),
+  };
+}).toEqual({ isInMiddle: true, world });
 
 // Where it shows the middle of the body of who stands there. The mouse means the place on the ground below it
 const BODY_HEIGHT_PX = 18;

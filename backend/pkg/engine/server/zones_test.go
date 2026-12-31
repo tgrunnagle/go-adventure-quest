@@ -1097,6 +1097,49 @@ func TestWorld_ZonesSleepAndWake(t *testing.T) {
 	}
 }
 
+// AC1.2 of #66: a gate that a hero has opened is open after everybody has left, the server has been restarted and a player
+// has come back, who walks through it. no e2e because the browser tests share one server.
+func TestWorld_GateStaysOpen(t *testing.T) {
+	t.Parallel()
+	const gate = "gate-hall"
+	// The start is at (90, 90), and to the right of it a wall in the column from x = 200 to 220 with the gate in it
+	game := worldGame{maps: game_maps.NewCatalog(fstest.MapFS{
+		"yard.json": {Data: []byte(`{"map_name": "The yard", "layout_file": "yard.txt", "theme": "vale", "view_size": {"x": 20, "y": 9},
+			"spawn_indices": [{"x": 4, "y": 4}],
+			"gates": [{"id": "hall", "cells": [{"x": 10, "y": 3}, {"x": 10, "y": 4}, {"x": 10, "y": 5}], "lever": {"x": 8, "y": 4}}]}`)},
+		"yard.txt": {Data: []byte(strings.Join([]string{
+			"BBBBBBBBBBBBBBBBBBBB",
+			"B.........B........B",
+			"B.........B........B",
+			"B..................B",
+			"B..................B",
+			"B..................B",
+			"B.........B........B",
+			"B.........B........B",
+			"BBBBBBBBBBBBBBBBBBBB",
+		}, "\n"))},
+	})}
+	database := storetest.NewDatabase(t)
+	first := startWorldServer(t, game, database)
+	created, yard := first.create(worldRequest)
+	roomState(t, yard, gate, quest.StateOpen, false)
+	ann := first.connect(yard, created.PlayerID, created.PlayerToken)
+	ann.walk(yard, created.PlayerID, 150, 90)
+	roomState(t, yard, gate, quest.StateOpen, true)
+	ann.exit()
+	first.sleep(yard)
+
+	second := startWorldServer(t, game, database)
+	back, woken := second.wakes(created, "ann")
+	roomState(t, woken, gate, quest.StateOpen, true)
+	client := second.connect(woken, back.PlayerID, back.PlayerToken)
+	client.walk(woken, back.PlayerID, 300, 90)
+	// The gate ends at x = 220. walk() may stop a little before its place
+	if x := storedFloat(t, woken, back.PlayerID, constants.StateX); x <= 220 {
+		t.Errorf("ann is at x = %v, want beyond the gate", x)
+	}
+}
+
 // AC2.3: a world that the version before zones wrote opens with its items, weapons and checkpoints, and its heroes can go
 // to the Moor. testdata/world_format_1.json is such a document. no e2e because it needs an older world.
 func TestWorld_OpensFormat1(t *testing.T) {
@@ -1142,13 +1185,13 @@ func TestWorld_OpensFormat1(t *testing.T) {
 	if err := json.Unmarshal([]byte(strings.SplitN(wt.document("OLDER"), " ", 2)[1]), &after); err != nil {
 		t.Fatal(err)
 	}
-	if after.Version != 2 || len(after.Zones) != 2 || len(after.Heroes) != 1 {
-		t.Errorf("the world is saved as %+v, want format 2 with both zones and ann", after)
+	if after.Version != 2 || len(after.Zones) != 3 || len(after.Heroes) != 1 {
+		t.Errorf("the world is saved as %+v, want format 2 with all three zones and ann", after)
 	}
 }
 
-// AC2.7: 50 worlds of the Vale and the Moor, each with one player that is connected, keep their pace: a tick every
-// DefaultTickInterval in each of the 100 rooms.
+// AC2.7: 50 worlds of the Vale, the Moor and the Crypt, each with one player that is connected, keep their pace: a tick
+// every DefaultTickInterval in each of the 150 rooms.
 func BenchmarkWorlds(b *testing.B) {
 	log.SetOutput(io.Discard)
 	defer log.SetOutput(os.Stderr)

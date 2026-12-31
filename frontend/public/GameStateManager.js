@@ -61,7 +61,7 @@ export class GameStateManager {
         this.camera = new Camera();
         // The place that the camera last followed, or null before the first one
         this.cameraPlace = null;
-        // The blocks as walls for the prediction, or null until it needs them (see slide())
+        // The walls for the prediction, or null until it needs them (see slide())
         this.solids = null;
         this.prediction = this.newPrediction();
 
@@ -111,10 +111,14 @@ export class GameStateManager {
         return new Prediction((...way) => this.slide(...way), weapon => weaponOf(weapon).attackSet);
     }
 
-    // Where a round body ends that moves among the blocks, as [x, y]
+    // The polygons of all that is a wall now: the blocks and the closed gates
+    wallPolygons() {
+        return Object.values(this.gameObjects).map(({ wall }) => wall).filter(Boolean);
+    }
+
+    // Where a round body ends that moves among the walls, as [x, y]
     slide(x, y, radius, moveX, moveY) {
-        this.solids ??= new Solids(Object.values(this.gameObjects)
-            .filter(({ isBlock, serverState }) => isBlock && serverState.pts?.length > 2).map(({ serverState }) => serverState.pts));
+        this.solids ??= new Solids(this.wallPolygons());
         return this.solids.slide(x, y, radius, moveX, moveY);
     }
 
@@ -283,9 +287,10 @@ export class GameStateManager {
 
     }
 
-    // Tells the prediction of a new state of the player's hero, once the blocks of the same update are there
+    // Tells the prediction of a new state of the player's hero, once the walls of the same update are there
     updatePrediction({ objectStates, fullUpdate, simTimeMs, seq }) {
-        if (fullUpdate || Object.keys(objectStates).some(id => !objectStates[id] || this.gameObjects[id]?.isBlock)) this.solids = null;
+        // What has points is a wall, or was one, as a gate that has just been opened
+        if (fullUpdate || Object.keys(objectStates).some(id => !objectStates[id] || objectStates[id].pts)) this.solids = null;
         const id = this.currentPlayerObjectId;
         const hero = this.gameObjects[id];
         if (!hero) {
@@ -423,20 +428,21 @@ export class GameStateManager {
 
         // Of two things that stand on the ground, the one that is further south-east covers the other
         const viewer = this.gameObjects[this.currentPlayerObjectId];
-        const things = objects.map((object) => {
-            const { x, y } = object.place(timestamp);
-            return { object, depth: x + y, box: object.bodyBox(timestamp) };
-        }).sort((a, b) => a.depth - b.depth);
+        const parts = objects.flatMap(object => object.parts(timestamp));
         this.walls.setBlocks(blocks);
-        const walls = this.walls.update(timestamp, things.filter(({ box }) => box),
+        const walls = this.walls.update(timestamp, parts.filter(({ box }) => box),
             { left, top, right: left + this.canvasSizeX, bottom: top + this.canvasSizeY });
 
-        things.forEach(({ object }) => object.renderGround(canvasCtx, timestamp, viewer));
-        [...things, ...walls].sort((a, b) => a.depth - b.depth).forEach((thing) => {
-            if (thing.object) thing.object.render(canvasCtx, timestamp, viewer);
-            else thing.draw(canvasCtx, this.blockLayer.theme ?? DEFAULT_THEME);
+        const byDepth = objects.map((object) => {
+            const { x, y } = object.place(timestamp);
+            return { object, depth: x + y };
+        }).sort((a, b) => a.depth - b.depth);
+        byDepth.forEach(({ object }) => object.renderGround(canvasCtx, timestamp, viewer));
+        [...parts, ...walls].sort((a, b) => a.depth - b.depth).forEach((part) => {
+            if (part.render) part.render(canvasCtx, timestamp, viewer);
+            else part.draw(canvasCtx, this.blockLayer.theme ?? DEFAULT_THEME);
         });
-        things.forEach(({ object }) => object.renderOver(canvasCtx, timestamp, viewer, this.gamePxPerOverlayPx));
+        byDepth.forEach(({ object }) => object.renderOver(canvasCtx, timestamp, viewer, this.gamePxPerOverlayPx));
         // By the key of the device that the player aims with
         itemInReach(this.gameObjects, viewer)?.drawPrompt(canvasCtx, this.aimAngle == null ? 'E' : 'Y', this.gamePxPerOverlayPx);
         this.animationManager.render(canvasCtx, timestamp);

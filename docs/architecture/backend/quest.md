@@ -12,7 +12,7 @@
 ## Overview
 
 Heroes explore the maps of a world and fight their enemies together. They start in the `vale`, and walk
-from there to the `moor`, through [passages](zones.md#passages). Both are larger than the screen. Training and tests also use the `arena` and the `ruins`, of one screen
+from there to the `moor` and on to the `crypt`, through [passages](zones.md#passages). All three are larger than the screen. Training and tests also use the `arena` and the `ruins`, of one screen
 each. [Maps](maps.md#the-maps-of-the-quest) says what is on them. The quest is the
 game that `main.go` gives to `server.NewServer()`. It has no [bot players](bot-api.md#bot-players), but the Bot Service
 can [control its enemies](enemy-control.md).
@@ -36,6 +36,7 @@ attacks cost, how it rolls and how it guards in [Stamina, the dodge roll and the
 | [stalk.go](../../../backend/pkg/quest/stalk.go) | The script of a script-only enemy with a shot, and its [firing places](#the-hunter) |
 | [paths.go](../../../backend/pkg/quest/paths.go) | [Path finding](#path-finding) for script-only enemies |
 | [passage.go](../../../backend/pkg/quest/passage.go) | The [passages](zones.md#passages) to other zones, and what a hero takes along |
+| [gate.go](../../../backend/pkg/quest/gate.go) | The [gates](zones.md#gates) and their levers |
 | [rules.go](../../../backend/pkg/quest/rules.go) | The `Ruleset`: the tick, blows, death, reset, the area a player sees |
 
 ## The tick
@@ -48,12 +49,12 @@ time on the room's sim clock since the tick before:
    its [inputs](#controlled-enemies)), takes its attack or [roll](defence.md#the-roll) further and walks, or charges. A
    hero that does neither, and is not staggered, does what it wants with an [item](items.md#actions) before its next attack or roll
    begins.
-   Then the [searches](#path-finding) of this tick are done.
+   Then the [gates](zones.md#gates) open to whose levers a hero has come, and the [searches](#path-finding) of this tick are done.
 3. The bolts fly and the blows that are due fall, in the [order](defence.md#when-an-attack-settles) of their
    attackers. Nobody dies before all have, so two actors can kill each other. Before them settle the blows on heroes
    whose [hold](defence.md#the-hold) has passed.
 4. Those without health die, the kills are counted, and the heroes get their [experience](progression.md#who-gets-it).
-5. Each actor and item whose state changed and each bolt goes into the update.
+5. Each actor, item and gate whose state changed and each bolt goes into the update.
 6. The heroes that touch a [passage](zones.md#passages), and the dead whose time has come and whose checkpoint is in another zone, leave.
 
 Actors are looked up in a [grid](physics.md) of 100 px cells, so the cost of a tick grows with the
@@ -219,7 +220,8 @@ search finds counts from the next tick on. A search for a firing place counts as
 in the order of the way there until it comes to a firing place, and if there is none it has the way to the hero.
 
 `newPaths()` tests once, as the room is made, which places are free for each radius, and only in a room with a
-script-only enemy. `BenchmarkTick` measures the slowest tick with 15 marauders, and with 15 hunters.
+script-only enemy. When a [gate](zones.md#gates) opens or closes, `updatePaths()` tests again those around the gates, and the walls that a search looks at
+change with it. `BenchmarkTick` measures the slowest tick with 15 marauders, with 15 hunters, and in the Crypt.
 
 ## Controlled enemies
 
@@ -275,8 +277,8 @@ type `hero` or `enemy`) has:
 | `wpn`, `eq` | Heroes only: its weapon, and the ID of the item that it is ([items](items.md#items)) |
 
 A `bolt` has `id`, `x`, `y`, `dx`, `dy`, `dir`, `rad` and the `fac` of its shooter. A `checkpoint` has `id`,
-`x` and `y`, an `item` has [its own keys](items.md#items), and a `passage` has `id`, `x`, `y` and `name`, the name of the map that it leads to. IDs of checkpoints, enemies and items name
-their cell on the map, such as `enemy-30-9`, and on the Moor the map too, such as `enemy-moor-96-45` ([why](maps.md#ids-that-worlds-keep)).
+`x` and `y`, an `item` has [its own keys](items.md#items), a `passage` has `id`, `x`, `y` and `name`, the name of the map that it leads to, and a `gate` has `id`, `x`, `y`, `pts`, `lever` (`X` and `Y`) and `open`. IDs of checkpoints, enemies and items name
+their cell on the map, such as `enemy-30-9`, and on the Moor and in the Crypt the map too, such as `enemy-moor-96-45` ([why](maps.md#ids-that-worlds-keep)).
 
 | Event | Data |
 |-------|------|

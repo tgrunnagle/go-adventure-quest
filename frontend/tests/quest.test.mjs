@@ -11,7 +11,7 @@ import { facingOf } from '../public/game_objects/ActorGameObject.js';
 import { ATTRIBUTES, damageOf, heroSheet, LAST_LEVEL, levelShare, levelStart, POINTS_PER_LEVEL, SKILL_POINTS_PER_LEVEL, SKILL_TREES, XP_FACTOR } from '../public/Progression.js';
 import { DEFAULT_WEAPON, weaponAngle, WEAPONS } from '../public/Weapons.js';
 import { ACTOR_POSES, ART_SCALE, backdropSheet, FRAMES, sprites } from '../public/Sprites.js';
-import { assertNear, FakeCanvas, installFakeBrowser, playInWindow, shownAt } from './fake-browser.mjs';
+import { assertNear, FakeCanvas, fakeClock, installFakeBrowser, playInWindow, shownAt } from './fake-browser.mjs';
 import { aimStick, loadGameWithInput, overPlace, PLAYER_ID } from './fake-game.mjs';
 
 installFakeBrowser();
@@ -68,6 +68,52 @@ test('a passage is drawn where it is, with its light under the heroes and the na
     const [, , halfWidth, halfHeight] = drawn[light].args;
     assert.ok(Math.abs(halfWidth - 2 * halfHeight) < 1e-9, 'it lies flat on the ground');
     assert.equal(Constants.PASSAGE_RADIUS_PX, 24, 'PassageTouchPx in backend/pkg/quest/constants.go');
+});
+
+const gateState = (left, right, open = false) => ({
+    id: 'gate-1', objectType: 'gate', x: (left + right) / 2, y: 670, lever: { X: 1050, Y: 720 }, open,
+    pts: [[left, 660], [right, 660], [right, 680], [left, 680]].map(([X, Y]) => ({ X, Y })),
+});
+const isBar = ({ name, fillStyle, args }) => name === 'fillRect' && fillStyle === Constants.GATE_BAR_COLOR && args[3] === Constants.GATE_HEIGHT_PX;
+
+test('a closed gate stands with bars and an open one without, each with its posts and its lever', () => {
+    const look = (open) => {
+        const manager = questWith(hero('ann'), gateState(970, 1030, open));
+        const drawn = drawnBy(manager);
+        const knobs = drawn.filter(({ name, args }) => name === 'fillRect' && args[2] === 8 && args[3] === 8).map(({ fillStyle }) => fillStyle);
+        // The foot of each bar is on the line in the middle of the gate
+        const feet = drawn.filter(isBar).map(({ x, y, args: [, , width, height] }) => (
+            manager.camera.toWorld({ x: x + width / 2, y: y + height })));
+        const posts = drawn.filter(({ name, fillStyle, args }) => name === 'fillRect' && fillStyle === Constants.GATE_FRAME_COLOR && args[3] > args[2]);
+        return { feet: feet.map(({ x, y }) => [x, y].map(Math.round)), posts: posts.length, knobs };
+    };
+    assert.deepEqual(look(false), { feet: [975, 985, 995, 1005, 1015, 1025].map(x => [x, 670]), posts: 2, knobs: [Constants.LEVER_CLOSED_COLOR] });
+    assert.deepEqual(look(true), { feet: [], posts: 2, knobs: [Constants.LEVER_OPEN_COLOR] });
+});
+
+test('a hero is in front of a long gate on its south side and behind it on its north side, at both ends', () => {
+    for (const x of [910, 1090]) {
+        for (const [y, isInFront] of [[694, true], [646, false]]) {
+            const drawn = drawnBy(questWith(hero('ann', { x, y }), gateState(900, 1100)));
+            const body = drawn.findIndex(({ name }) => name === 'arc');
+            // The bars that share a part of the screen with the hero in its middle
+            const bars = drawn.map((entry, i) => ({ ...entry, i })).filter(entry => isBar(entry) && Math.abs(entry.x + entry.args[2] / 2 - 400) < 14);
+            assert.ok(bars.length > 0, `${bars.length} bars`);
+            bars.forEach(({ i }) => assert.equal(i < body, isInFront, `the hero at ${x}, ${y}`));
+        }
+    }
+});
+
+test('a wall in front of a lever gets see-through', (t) => {
+    const clock = fakeClock(t);
+    const wall = { id: 'wall', objectType: 'block', pts: [[1000, 740], [1100, 740], [1100, 760], [1000, 760]].map(([X, Y]) => ({ X, Y })) };
+    const alphaWith = (...states) => {
+        const manager = questWith(hero('ann', { x: 1300, y: 900 }), wall, ...states);
+        for (let i = 0; i < 2; i++, clock.now += 1000) drawnBy(manager, clock.now);
+        return Math.min(...manager.walls.pieces.map(({ alpha }) => alpha));
+    };
+    assert.equal(alphaWith(), 1);
+    assert.equal(alphaWith(gateState(970, 1030)), Constants.WALL_FADED_ALPHA);
 });
 
 test('a spectator sees what is around the first living hero', () => {

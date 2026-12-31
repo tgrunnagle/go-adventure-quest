@@ -6,4 +6,8 @@ export class BlockGameObject extends GameObject {
     get isBlock() {
         return true;
     }
+
+    get wall() {
+        return this.serverState.pts?.length > 2 ? this.serverState.pts : null;
+    }
 }

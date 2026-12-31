@@ -1,5 +1,5 @@
 // The surfaces of the walls of each room theme, seen straight on. generate-room-art.js slants them. A character is 2x2
-// game pixels: L, b, d and s are the colours of the rock from light to dark, and 1 and 2 those of what lies on it.
+// game pixels: L, b, d and s are the colours of the rock from light to dark, and 1 and 2 those of what lies on it. n is the dark of a niche.
 
 const ROCK = [
     ['bbbbbbbbbb', 'bbLbbbbbbb', 'bLLbbbbbbb', 'bbbbbbbbbb', 'bbbbbbdbbb', 'bbbbbddbbb', 'bbbbbbbbbb', 'bbbbbbbbLb', 'bdbbbbbbbb', 'bbbbbbbbbb'],
@@ -13,6 +13,18 @@ const STONES = [
     ['bbbbbbb', 'ddddddd', 'dddddds', 'dddddds', 'sssssss', 'ddsdddd', 'ddsdddd', 'ddsdddd', 'sssssss', 'ddddddd', 'sddddbd', 'sdddddd', 'sssssss', 'dddddds',
         'dbdddds', 'dddddds', 'sssssss', 'dddsddd', 'dddsddd', 'dddsdbd', 'sssssss', 'ddddddd', 'ddddsdd', 'ddddsdd', 'sssssss', 'sdddddd', 'sdd1dd1', '2112112'],
 ];
+// Dressed stone: the tops of large blocks, and courses of them with joints, some with a dark niche
+const MASONRY = [
+    ['LLLLLLLLLd', 'Lbbbbbbbbd', 'Lbbbbbbbbd', 'Lbbbbbbbbd', 'Lbbbbbbbbd', 'Lbbbbbbbbd', 'Lbbbbbbbbd', 'Lbbbbbbbbd', 'Lbbbbbbbbd', 'dddddddddd'],
+    ['LLLLLLLLLd', 'Lbbbbbbbbd', 'Lbbdbbbbbd', 'Lbbddbbbbd', 'Lbbbdbbbbd', 'Lbbbddbbbd', 'Lbbbbdbbbd', 'Lbbbbbbbbd', 'Lbbbbbbbbd', 'dddddddddd'],
+    ['LLLLLLLLLd', 'Lbbbbbbbbd', 'LbbbLLbbbd', 'LbbLddLbbd', 'LbbLddLbbd', 'LbbbLLbbbd', 'LbbbLLbbbd', 'LbbbLLbbbd', 'Lbbbbbbbbd', 'dddddddddd'],
+];
+const COURSES = [
+    ['bbbbbbb', 'bbbbbsb', 'dddddsd', 'dddddsd', 'dddddsd', 'dddddsd', 'dddddsd', 'sssssss', 'bsbbbbb', 'dsddddd', 'dsddddd', 'dsddddd', 'dsddddd', 'dsddddd',
+        'sssssss', 'bbbbbsb', 'dddddsd', 'dddddsd', 'dddddsd', 'dddddsd', 'dddddsd', 'sssssss', 'bsbbbbb', 'dsddddd', 'dsddddd', 'dsddddd', 'dsddddd', 'dsddddd'],
+    ['bbbbbbb', 'bbbbbsb', 'dddddsd', 'dddddsd', 'dddddsd', 'dddddsd', 'dddddsd', 'sssssss', 'ddsssdd', 'dsnnnsd', 'dsnnnsd', 'dsnnnsd', 'dsnnnsd', 'dsnnnsd',
+        'dsnnnsd', 'dsnnnsd', 'dsnnnsd', 'dbbbbbd', 'dddddsd', 'dddddsd', 'dddddsd', 'sssssss', 'bsbbbbb', 'dsddddd', 'dsddddd', 'dsddddd', 'dsddddd', 'dsddddd'],
+];
 // tops: the top of a cell of a wall, 10x10. sides: those that face the viewer, 7x28. shades: the colours of the
 // sides, of which the right one is turned away from the light
 const TILE_ART = {
@@ -24,6 +36,15 @@ const TILE_ART = {
         },
         tops: ROCK,
         sides: STONES,
+    },
+    crypt: {
+        colors: { L: '#8d86a0', b: '#6f6884', d: '#565069' },
+        shades: {
+            Left: { b: '#8d86a0', d: '#6f6884', s: '#4b465d', n: '#2c283a' },
+            Right: { b: '#6f6884', d: '#4b465d', s: '#363146', n: '#221f2d' },
+        },
+        tops: MASONRY,
+        sides: COURSES,
     },
 };
 
