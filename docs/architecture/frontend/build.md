@@ -1,6 +1,6 @@
 # Build configuration
 
-> **Covers**: The npm scripts, the path alias, the environment config and the image.
+> **Covers**: The npm scripts, the path alias, the setup of the React tests, the environment config and the image.
 >
 > **Code**: [`frontend/package.json`](../../../frontend/package.json),
 > [`frontend/craco.config.js`](../../../frontend/craco.config.js),
@@ -23,8 +23,8 @@
 ```
 
 `prestart` and `prebuild` write `public/config.js` before each start and build (see Environment
-Config below). `test` is Create React App's Jest runner; the game engine's unit tests in `tests/`
-run with Node's own test runner instead (`task fe:test:unit`, `node --test tests/*.test.mjs`).
+Config below). `test` is Create React App's Jest runner, which runs the [React tests](#react-tests); the game engine's unit tests in
+`tests/` run with Node's own test runner instead (`task fe:test:unit`, `node --test tests/*.test.mjs`).
 
 ### Path Alias (craco.config.js)
 
@@ -32,6 +32,20 @@ run with Node's own test runner instead (`task fe:test:unit`, `node --test tests
 ```javascript
 import Api from '@/Api';  // resolves to src/Api.js
 ```
+
+The build takes it from `webpack.alias`, and Jest from its `moduleNameMapper`.
+
+### React tests
+
+`task fe:test:react` runs `npm test` once (`CI=true`), without watching: the files `src/**/*.test.js`, next to the modules they
+test, with Jest 27, jsdom and Testing Library.
+
+- **`moduleNameMapper`** in `craco.config.js` leads Jest to what it does not find. Jest 27 does not read the `exports` of a
+  package, so `react-router/dom`, which `react-router-dom` imports, is mapped to its file in `node_modules`. An update of a package can
+  move such a file: then the tests fail, and the build does not. `axios` is not mapped, as the tests replace
+  `Api.js`, which imports it.
+- **`src/setupTests.js`** runs before each test file. It adds the matchers of jest-dom, and `TextEncoder` and
+  `TextDecoder`, which jsdom lacks and react-router needs.
 
 ### Environment Config
 

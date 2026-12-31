@@ -641,6 +641,13 @@ tasks:
     cmds:
       - node --test tests/*.test.mjs
 
+  fe:test:react:
+    dir: frontend
+    desc: Run the React app's unit tests (frontend/src/**/*.test.js) once with Jest; needs npm ci, as task fe:build does it
+    cmds:
+      # CI=true: once, without watching for changes
+      - CI=true npm test
+
   fe:test:e2e:
     desc: >-
       Run the browser tests (test/e2e/, without login/) with Playwright, in headless Chromium, against the

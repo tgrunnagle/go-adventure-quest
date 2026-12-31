@@ -14,7 +14,7 @@ When you implement an issue, each of its acceptance criteria (AC) ends with a pa
 
 If an AC cannot be tested automatically, or its test does not pass, say so in the PR and leave its box unchecked. Don't weaken the AC or the assertion to make it pass.
 
-For a bug fix, the AC is the reported symptom: write a test that fails without the fix, at the lowest level where the fault is real. That is the browser only if the fault is in the React app, or takes the page and the server together.
+For a bug fix, the AC is the reported symptom: write a test that fails without the fix, at the lowest level where the fault is real. That is the browser only if the fault takes the page and the server together, or a real browser.
 
 ## Use the lowest level where everything is real
 
@@ -22,13 +22,13 @@ Levels, in the order in which to try them. Go to the next one only if something 
 
 | Level (`verify:` name) | What is real | Where | Use it for |
 | --- | --- | --- | --- |
-| `unit` | One package, with fakes or a manual clock | next to the code, `bot2/tests/unit/`, `frontend/tests/` | Rules of the quest, edge cases, exact timing, error branches, what the game client draws and sends |
+| `unit` | One package, with fakes or a manual clock | next to the code, `bot2/tests/unit/`, `frontend/tests/`, `frontend/src/` | Rules of the quest, edge cases, exact timing, error branches, what the game client draws and sends, what a page of the React app shows and when |
 | `integration` (backend) | Real `Server`s on loopback, over HTTP and WebSocket | `backend/pkg/engine/server/*_test.go` | The HTTP and WebSocket contract, timeouts, several pods, disconnects, limits |
 | `integration` (bot2) | bot2 code against a deployed game server | `bot2/tests/integration/` | Training, stepped rooms, evaluation, the CLI, the Bot Service's API |
-| `e2e` | Browser, frontend, game server and Bot Service, deployed with `task compose` | `test/e2e/*.spec.js`, `test/e2e/login/` | The main path of a feature that a player notices, and the React app |
+| `e2e` | Browser, frontend, game server and Bot Service, deployed with `task compose` | `test/e2e/*.spec.js`, `test/e2e/login/` | The main path of a feature that a player notices, and what only a real browser has (layout, the focus, the login) |
 
 - **Cover the path high and the variations low.** One e2e test shows that the feature works through the stack; table-driven unit tests cover its rules and edge cases.
-- **A feature that a player notices has one browser test of its main path**, also if no frontend file changes. It gets a second one only if the page and the server can disagree in another way, such as about the time. The React app has no level below the browser yet, so its variations are tested there too.
+- **A feature that a player notices has one browser test of its main path**, also if no frontend file changes. It gets a second one only if the page and the server can disagree in another way, such as about the time. Variations of what a page of the React app shows are [React tests](#react-tests-frontendsrc).
 - **A browser test takes at most 15 s on CI.** A longer one says why in a comment. It never waits for a timeout of the server or an interval of the page: test that where the clock can be moved.
 - **An AC tested below `e2e` names the browser test of its feature in the PR**, and needs no other reason. If the feature has no browser test, say why, in the issue's form: `no e2e because <reason>`. Good reasons:
   - No browser path reaches it (training, the CLI, metrics). Then use a real game server for the main path, not a fake one.
@@ -54,6 +54,7 @@ Two other `verify:` kinds appear in issues:
 | bot2 integration, slow | `task bot2:test:integration:slow` | a game server |
 | bot2 integration, both | `task bot2:test:integration` | a game server |
 | Game client unit | `task fe:test:unit` | Node; no `npm ci` |
+| React app unit | `task fe:test:react` | `npm ci` in `frontend/`, which `task fe:build` does |
 | Browser (e2e) | `task fe:test:e2e` | a `task compose LOGIN=false` deployment of this checkout |
 | Browser, with login (`test/e2e/login/`) | `task fe:test:e2e:login` | Docker; it makes a deployment with a Keycloak and removes it |
 
@@ -84,6 +85,7 @@ While you work on one test:
 (cd backend && go test ./pkg/engine/server -run 'TestName' -v)
 (cd bot2 && uv run pytest tests/unit/test_file.py -k name)
 (cd frontend && node --test tests/kill-feed.test.mjs)
+(cd frontend && CI=true npm test -- useWayBack -t 'part of the title')
 (. ./.compose-deployment.env && cd test/e2e && ADVENTURE_QUEST_FRONTEND_URL="http://localhost:$DEPLOY_FRONTEND_PORT" npx playwright test quest.spec.js -g 'part of the title')
 ```
 
@@ -136,7 +138,15 @@ Before the first push, each suite the branch touches passes once, and each level
 
 1. Name files `<feature>.test.mjs` and use `node:test` with `node:assert/strict`, with no other test library.
 2. Use the stand-ins in `fake-browser.mjs` (canvas, clock, gamepad) and `fake-game.mjs` (`loadGame`, a socket that records what is sent).
-3. They cover drawing, input and state handling in `frontend/public/`. The React app in `frontend/src/` has no unit tests: test it in the browser.
+3. They cover drawing, input and state handling in `frontend/public/`. Those of the React app are below.
+
+### React tests (`frontend/src/`)
+
+1. A React test is for what a page or a component shows, asks the server for and does over time: retries, intervals, refusals, who sees what. That the page and the server fit together is for the browser test of the feature's main path.
+2. Name files `<module>.test.js`, next to the module, and use Jest with Testing Library. Find elements by role, label or text, as in a browser test.
+3. Replace the server at `Api.js` (`jest.mock('./Api', () => ({ ... }))`) and the game engine at `window.gameInstance`, and leave the rest of the app real. `useWayBack.test.js` renders the whole app that way. Jest resets the stand-ins before each test, so give them their answers in the test or in `beforeEach`.
+4. Never wait: move the time with `jest.useFakeTimers()` and `jest.advanceTimersByTime()` inside an awaited `act()`, and check just before and at the time that counts.
+5. A package that Jest does not find has its name mapped in `frontend/craco.config.js`, and what jsdom lacks is in `frontend/src/setupTests.js` (see [build.md](../architecture/frontend/build.md#react-tests)).
 
 ## Reporting in the PR
 
