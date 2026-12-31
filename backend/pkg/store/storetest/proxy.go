@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"sync"
 	"testing"
+	"time"
 )
 
 // Proxy passes connections on to a database, until a test cuts them or holds back what clients send.
@@ -28,6 +29,8 @@ type proxied struct {
 	// held is what the client has sent since isHeld is true
 	isHeld bool
 	held   []byte
+	// left is closed when the client has closed its side
+	left chan struct{}
 	// done is closed when the database has ended its side
 	done chan struct{}
 }
@@ -70,7 +73,7 @@ func (p *Proxy) pass(client net.Conn) {
 		_ = client.Close()
 		return
 	}
-	c := &proxied{client: client, database: database, done: make(chan struct{})}
+	c := &proxied{client: client, database: database, left: make(chan struct{}), done: make(chan struct{})}
 	p.lock.Lock()
 	if p.isCut {
 		c.close()
@@ -102,6 +105,9 @@ func (c *proxied) toDatabase() {
 	buffer := make([]byte, 64<<10)
 	for {
 		n, err := c.client.Read(buffer)
+		if err != nil {
+			close(c.left)
+		}
 		c.lock.Lock()
 		isHeld := c.isHeld
 		if isHeld {
@@ -126,6 +132,30 @@ func (c *proxied) release() {
 	_ = c.database.(*net.TCPConn).CloseWrite()
 	c.lock.Unlock()
 	<-c.done
+}
+
+// AwaitGivenUp waits until the clients of all connections that are held back have closed them. One that gives up first
+// asks the database, on another connection, to cancel what it waits for. After a release that could hit the late write.
+func (p *Proxy) AwaitGivenUp(t *testing.T) {
+	t.Helper()
+	p.lock.Lock()
+	var held []*proxied
+	for c := range p.conns {
+		c.lock.Lock()
+		if c.isHeld {
+			held = append(held, c)
+		}
+		c.lock.Unlock()
+	}
+	p.lock.Unlock()
+	timeout := time.After(20 * time.Second)
+	for _, c := range held {
+		select {
+		case <-c.left:
+		case <-timeout:
+			t.Fatal("a client whose connection is held back does not give up")
+		}
+	}
 }
 
 // Cut closes all connections, and new ones at once, until Restore.

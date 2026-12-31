@@ -166,6 +166,8 @@ func TestParty_OnlyOnChange(t *testing.T) {
 		if zoneOf(i) == field {
 			client.walk(yard, id, 200, 110)
 			client.goThrough("D", id, field)
+			// Away from the passage, or a key that is let go late takes the hero back through it
+			client.walk(field, id, 300, 110)
 		}
 		pages = append(pages, client.note(id))
 	}

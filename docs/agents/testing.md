@@ -108,7 +108,7 @@ Before the first push, each suite the branch touches passes once, and each level
 - For multiplayer behaviour, check the result in the other player's page too: that shows it went through the server.
 - The game is drawn on a canvas. Read what the client holds or draws with `heldObjects`, `heroOf`, `heldSettings`, `shownTexts` and `expectShown`; only read `window.gameInstance`, don't change the game through it.
 - Use `expect.poll` for state that arrives over the WebSocket. Let nothing random decide the result.
-- `startGame` and `createGame` create a game whose enemies follow their scripts. Pass `trainedEnemies: true` only in a test of the trained models: their choices are random, and such a game takes one of the Bot Service's 10 places for controlled rooms, for up to 2 minutes after the test, so repeating such tests many times exhausts them.
+- `startGame` and `createGame`, and `createWorld` of the login tests, create a game whose enemies follow their scripts. Pass `trainedEnemies: true` only in a test of the trained models: their choices are random, and such a game takes one of the Bot Service's 10 places for controlled rooms, for up to 2 minutes after the test, so repeating such tests many times exhausts them.
 - What needs an account goes in `test/e2e/login/`, whose `keycloak.js` makes accounts (`newAccount`), signs in (`signIn`), ends sessions and shortens the life of tokens. Everything else is tested without login.
 - Stage failures with `page.route` and `page.routeWebSocket`.
 

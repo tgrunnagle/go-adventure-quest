@@ -154,6 +154,7 @@ func TestStore_LateWrite(t *testing.T) {
 			if held() == 0 {
 				t.Fatal("the proxy holds nothing back")
 			}
+			proxy.AwaitGivenUp(t)
 			tt.before(t, url, s)
 			release()
 
