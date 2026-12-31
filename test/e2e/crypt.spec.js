@@ -8,7 +8,8 @@ import {
 // Tests of #66: the Crypt behind the Moor, and its gate, which stays open once a hero has come to its lever
 
 const CRYPT = { x: 2560, y: 1800 };
-const SCREEN = { x: 800, y: 600 };
+// The view: what a window of the shape 16:9 shows of a map
+const SCREEN = { x: 800, y: 450 };
 const GATE = 'gate-crypt-way-back';
 // The gate is in the way south out of the first room, from y = 660 to 680
 const NORTH_OF_GATE = { x: 930, y: 630 };
