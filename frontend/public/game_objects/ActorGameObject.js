@@ -16,6 +16,8 @@ const ROLL = 'roll';
 const RECOVER = 'recover';
 const GUARD = 'guard';
 const STAGGER = 'stagger';
+// The state `atk` of an enemy with several attacks in its charge, MechanicCharge on the server
+const CHARGE = 'charge';
 
 // The side of an actor that shows when it looks at an angle on the screen: down, up or to a side
 export function facingOf(dir) {
@@ -369,9 +371,9 @@ export class HeroGameObject extends ActorGameObject {
 }
 
 // How each kind of enemy looks and sounds, by its state `kind`: its sprite and, if it has one of its own,
-// that of its wind-up and strike, its colour, the sound of its blow, and the frame and the angle of its
-// weapon, from the direction of the enemy, in a part of its attack that began sec ago. One that can guard has
-// the frames of its shield too
+// that of the wind-up and the strike of its charge, its colour, the sound of its blow, and the frame and the angle of
+// its weapon, from the direction of the enemy, in a part of its attack that began sec ago. One with several attacks
+// is told which it is. One that can guard has the frames of its shield too
 const ENEMY_LOOKS = new Map([
     ['skeleton', {
         sprite: 'skeleton',
@@ -412,6 +414,14 @@ const ENEMY_LOOKS = new Map([
         weaponPose: (swing, sec) => ({ frame: 'mace', angle: weaponAngle(swing, sec) }),
         shield: { up: 'shield', down: 'shieldDown' },
     }],
+    ['warden', {
+        sprite: 'warden',
+        attackSprite: 'wardenLow',
+        color: Constants.WARDEN_COLOR,
+        attackSound: 'swing',
+        // Raised to one side for a sweep, and pointed ahead for a charge
+        weaponPose: (swing, sec, attack) => ({ frame: 'glaive', angle: attack === CHARGE && swing !== RECOVERY ? 0 : weaponAngle(attack === CHARGE ? '' : swing, sec) }),
+    }],
 ]);
 
 export class EnemyGameObject extends ActorGameObject {
@@ -422,9 +432,15 @@ export class EnemyGameObject extends ActorGameObject {
         return ENEMY_LOOKS.get(this.serverState.kind) ?? ENEMY_LOOKS.get('skeleton');
     }
 
+    // Only a boss has several attacks, and says which it is in
+    get isBoss() {
+        return this.serverState.atk !== undefined;
+    }
+
     get sprite() {
         const { sprite, attackSprite } = this.look;
-        return attackSprite && [WINDUP, STRIKE].includes(this.serverState.sw) ? attackSprite : sprite;
+        const { sw, atk } = this.serverState;
+        return attackSprite && [WINDUP, STRIKE].includes(sw) && (!this.isBoss || atk === CHARGE) ? attackSprite : sprite;
     }
 
     get attackSound() {
@@ -436,7 +452,36 @@ export class EnemyGameObject extends ActorGameObject {
     }
 
     weaponPose(swing, sec) {
-        return this.look.weaponPose(swing, sec);
+        return this.look.weaponPose(swing, sec, this.serverState.atk);
+    }
+
+    // The name and the health of a boss that fights, in the middle of the lower edge, wherever it is
+    drawBossBar(canvasCtx, width, height) {
+        const { name, h, mh, eng, dead } = this.serverState;
+        if (!this.isBoss || !eng || dead) return;
+        const padding = Constants.OVERLAY_MARGIN_PX;
+        // Beside what is shown of the own hero at the left, and as far from the right edge
+        const beside = Constants.HUD_BAR_WIDTH_PX + 4 * padding;
+        const boxWidth = Math.max(Constants.HUD_BOSS_MIN_WIDTH_PX, Math.min(Constants.HUD_BOSS_WIDTH_PX, width - 2 * beside));
+        const boxHeight = Constants.HUD_LINE_HEIGHT_PX + Constants.HUD_BAR_HEIGHT_PX + 2 * padding;
+        const [left, top] = [Math.max((width - boxWidth) / 2, Math.min(beside, width - boxWidth - padding)), height - padding - boxHeight];
+        const barWidth = boxWidth - 2 * padding;
+
+        canvasCtx.fillStyle = Constants.HUD_BG_COLOR;
+        canvasCtx.fillRect(left, top, boxWidth, boxHeight);
+        const barTop = top + padding + Constants.HUD_LINE_HEIGHT_PX;
+        canvasCtx.fillStyle = Constants.HEALTH_BAR_BG_COLOR;
+        canvasCtx.fillRect(left + padding, barTop, barWidth, Constants.HUD_BAR_HEIGHT_PX);
+        canvasCtx.fillStyle = this.healthColor;
+        canvasCtx.fillRect(left + padding, barTop, barWidth * h / mh, Constants.HUD_BAR_HEIGHT_PX);
+        canvasCtx.font = Constants.HUD_FONT;
+        canvasCtx.textBaseline = 'top';
+        canvasCtx.textAlign = 'left';
+        canvasCtx.fillStyle = this.color;
+        canvasCtx.fillText(name, left + padding, top + padding);
+        canvasCtx.textAlign = 'right';
+        canvasCtx.fillStyle = Constants.HUD_TEXT_COLOR;
+        canvasCtx.fillText(`${h} / ${mh}`, left + padding + barWidth, top + padding);
     }
 
     // With its shield, if it has one: in front of it while its guard is up, and else at its side

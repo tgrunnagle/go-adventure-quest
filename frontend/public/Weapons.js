@@ -33,6 +33,7 @@ export const WEAPONS = new Map([
         name: 'Bow', damage: 15, attackSet: 'ranged', sprite: 'heroBow0',
         pose: bowPose(['heroBow0', 'heroBow1', 'heroBow2'], Constants.HERO_BOW_DRAW_SEC), sound: 'shot',
     }],
+    ['greatsword', { name: 'Greatsword', damage: 50, attackSet: 'melee', sprite: 'greatsword', pose: swordPose('greatsword'), sound: 'swing' }],
 ]);
 
 // What a hero has without an item (defaultWeapon in items.json)

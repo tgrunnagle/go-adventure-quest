@@ -371,6 +371,7 @@ export class GameStateManager {
         canvasCtx.save();
         canvasCtx.scale(this.gamePxPerOverlayPx, this.gamePxPerOverlayPx);
         this.gameObjects[this.currentPlayerObjectId]?.drawHud(canvasCtx, width, height, timestamp);
+        Object.values(this.gameObjects).forEach(object => object.drawBossBar?.(canvasCtx, width, height));
         const trainingInfoBottom = this.drawTrainingInfo(canvasCtx, width);
         this.killFeed.render(canvasCtx, timestamp, width - Constants.OVERLAY_MARGIN_PX,
             trainingInfoBottom + Constants.OVERLAY_MARGIN_PX);

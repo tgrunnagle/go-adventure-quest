@@ -350,7 +350,7 @@ test('an actor shows the side that it looks to, and has a frame for each', () =>
     assert.deepEqual(shown(180), { pose: 'Side', flip: true });
     assert.deepEqual(shown(90), { pose: 'Down', flip: false });
     assert.deepEqual(shown(-90), { pose: 'Up', flip: false });
-    ['hero', 'heroTint', 'skeleton', 'archer', 'brute', 'bruteLow', 'marauder', 'hunter'].forEach(kind => ACTOR_POSES.forEach(pose => assert.ok(FRAMES[kind + pose], kind + pose)));
+    ['hero', 'heroTint', 'skeleton', 'archer', 'brute', 'bruteLow', 'marauder', 'hunter', 'warden', 'wardenLow'].forEach(kind => ACTOR_POSES.forEach(pose => assert.ok(FRAMES[kind + pose], kind + pose)));
 });
 
 test('a weapon is raised before the blow, crosses the arc in it, and rests without one', () => {
@@ -462,6 +462,38 @@ test('the archer and the hunter draw their bows where they shoot, and the brute 
     assert.equal(framesOf(t, { kind: 'brute', sw: 'windup' })[0], 'bruteLowSide0 0');
     assert.equal(framesOf(t, { kind: 'brute', sw: 'strike', dx: 450 })[0], 'bruteLowSide0 0');
     assert.equal(framesOf(t, { kind: 'brute', sw: 'recovery' })[0], 'bruteSide0 0');
+});
+
+// AC1.1 of the Warden: a player can tell from the wind-up which attack comes
+test('the two attacks of the Warden look different from the first moment of the wind-up on, to every side', (t) => {
+    for (const [side, dir] of Object.entries(SIDES)) for (const sec of [0, 0.3, 0.59]) {
+        const [sweep, charge] = ['sweep', 'charge'].map(atk => framesOf(t, { kind: 'warden', atk, dir, sw: 'windup' }, sec));
+        const what = `${side} after ${sec} s: ${sweep} and ${charge}`;
+        assert.ok(sweep.some(frame => /^warden(Down|Up|Side)0 /.test(frame)) && charge.some(frame => /^wardenLow/.test(frame)), what);
+        const glaive = (frames) => frames.find(frame => /^glaive/.test(frame));
+        assert.ok(glaive(sweep) && glaive(charge) && glaive(sweep) !== glaive(charge), what);
+    }
+    assert.deepEqual(framesOf(t, { kind: 'warden', atk: 'charge', sw: 'strike', dx: 450 }), ['wardenLowSide0 0', 'glaive 0']);
+    assert.deepEqual(framesOf(t, { kind: 'warden', atk: 'charge', sw: 'recovery' }), framesOf(t, { kind: 'warden', atk: '' }), 'at rest after it');
+});
+
+const warden = (state) => enemy('boss', { kind: 'warden', name: 'The Warden', atk: '', eng: true, h: 640, mh: 1000, rad: 26, ...state });
+
+test('the name and the health of a boss that fights are at the lower edge, also when it is off the screen', () => {
+    for (const at of [{ x: 1000, y: 700 }, { x: 30, y: 1400 }]) {
+        const manager = questWith(hero('ann', { x: 1000, y: 750 }), warden(at));
+        const drawn = drawnBy(manager);
+        assert.ok(textsOf(manager).includes('The Warden') && textsOf(manager).includes('640 / 1000'), JSON.stringify(at));
+        // The bar, on the ground of a full one, in the lower middle beside what is shown of the hero
+        const wide = (color) => drawn.filter(({ name, args: [, , width], fillStyle }) => name === 'fillRect' && fillStyle === color && width > 100).at(-1).args;
+        const [full, left] = [wide(Constants.HEALTH_BAR_BG_COLOR), wide(Constants.ENEMY_HEALTH_COLOR)];
+        assert.ok(Math.abs(left[2] / full[2] - 0.64) < 1e-9 && left[0] === full[0] && left[1] === full[1], `${left} on ${full}`);
+        assert.ok(full[0] >= Constants.HUD_BAR_WIDTH_PX + 3 * Constants.OVERLAY_MARGIN_PX && full[1] > 540 && full[0] + full[2] < 800, `${full}`);
+    }
+    for (const state of [{ eng: false }, { dead: true, h: 0 }]) {
+        assert.ok(!textsOf(questWith(hero('ann'), warden(state))).includes('The Warden'), JSON.stringify(state));
+    }
+    assert.ok(!textsOf(questWith(hero('ann'), enemy('bull', { kind: 'brute', name: 'Brute', eng: true }))).includes('Brute'), 'no other enemy has one');
 });
 
 test('an attack sounds as its wind-up ends', () => {

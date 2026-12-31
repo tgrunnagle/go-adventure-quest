@@ -122,6 +122,7 @@ export class Constants {
     static MARAUDER_COLOR = '#c65b4a';
     static HUNTER_COLOR = '#9a82d8';
     static SHIELDBEARER_COLOR = '#7f9fdc';
+    static WARDEN_COLOR = '#d8a53a';
     static BOLT_COLOR = '#c8324a'; // until its sprite loads
 
     // What the player of a hero sees of it, at the bottom left of the canvas
@@ -135,6 +136,8 @@ export class Constants {
     static HUD_STAMINA_FLASH_COLOR = '#ff6a5c';
     static HUD_XP_BAR_HEIGHT_PX = 6; // of the way to the next level, below the line with the level
     static HUD_LINE_HEIGHT_PX = 20;
+    static HUD_BOSS_WIDTH_PX = 420; // of the health bar of a boss, in the middle of the lower edge, if there is so much room
+    static HUD_BOSS_MIN_WIDTH_PX = 180;
     static HUD_DEAD_FONT = '48px VT323, Arial';
     static HUD_DEAD_TEXT = 'You died';
 
