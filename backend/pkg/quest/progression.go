@@ -8,15 +8,20 @@ import (
 	"fmt"
 )
 
-// progression is how experience gives levels, and levels attribute points. A hero begins at level 1.
+// progression is how experience gives levels, and levels attribute points and skill points. A hero begins at level 1.
 type progression struct {
 	// LastLevel is the highest level
 	LastLevel int `json:"lastLevel"`
 	// XPFactor times L times (L + 1) is the experience from level L to the next
 	XPFactor int `json:"xpFactor"`
 	// PointsPerLevel is how many attribute points each level after the first gives (see attributes.go)
-	PointsPerLevel int         `json:"pointsPerLevel"`
-	Attributes     []Attribute `json:"attributes"`
+	PointsPerLevel int `json:"pointsPerLevel"`
+	// SkillPointsPerLevel is how many skill points it gives (see skills.go)
+	SkillPointsPerLevel int         `json:"skillPointsPerLevel"`
+	Attributes          []Attribute `json:"attributes"`
+	SkillTrees          []SkillTree `json:"skillTrees"`
+	// skills are those of all trees, in the order of the file
+	skills []Skill
 }
 
 //go:embed progression.json
@@ -36,7 +41,7 @@ func mustParseProgression(file []byte) progression {
 	return p
 }
 
-// parseProgression reads the data file of the levels and the attributes, which can make the weapons of some attack sets
+// parseProgression reads the data file of the levels, the attributes and the skills, which can make the weapons of some attack sets
 // better. An error names the entry it is about.
 func parseProgression(file []byte, attackSets []string) (progression, error) {
 	var p progression
@@ -65,11 +70,14 @@ func parseProgression(file []byte, attackSets []string) (progression, error) {
 			return progression{}, fmt.Errorf("progression: attribute %q: there are two of it", attribute.ID)
 		}
 	}
+	if err := p.checkSkills(attackSets); err != nil {
+		return progression{}, fmt.Errorf("progression: %w", err)
+	}
 	return p, nil
 }
 
 // start returns the experience in all with which a level begins.
-func (p progression) start(level int) int {
+func (p *progression) start(level int) int {
 	xp := 0
 	for l := 1; l < level; l++ {
 		xp += p.XPFactor * l * (l + 1)
@@ -78,7 +86,7 @@ func (p progression) start(level int) int {
 }
 
 // level returns the level that a hero with some experience has.
-func (p progression) level(xp int) int {
+func (p *progression) level(xp int) int {
 	level := 1
 	for level < p.LastLevel && xp >= p.start(level+1) {
 		level++
@@ -87,7 +95,7 @@ func (p progression) level(xp int) int {
 }
 
 // most returns the experience at which it stops: that of the last level.
-func (p progression) most() int {
+func (p *progression) most() int {
 	return p.start(p.LastLevel)
 }
 

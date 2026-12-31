@@ -33,7 +33,7 @@ type PerPoint struct {
 	Stamina int `json:"stamina"`
 }
 
-// attributeID is what an ID can be, so that the state of a hero can be read (see attributesText).
+// attributeID is what an ID of an attribute or a skill can be, so that the state of a hero can be read (see pointsText).
 var attributeID = regexp.MustCompile(`^[a-z]+$`)
 
 func (a Attribute) check(attackSets []string) error {
@@ -58,19 +58,19 @@ func (a Attribute) check(attackSets []string) error {
 }
 
 // attribute returns the place of an attribute in the file, or -1 if there is no such one.
-func (p progression) attribute(id string) int {
+func (p *progression) attribute(id string) int {
 	return slices.IndexFunc(p.Attributes, func(a Attribute) bool { return a.ID == id })
 }
 
 // points returns how many attribute points a hero has at a level, spent or not.
-func (p progression) points(level int) int {
+func (p *progression) points(level int) int {
 	return p.PointsPerLevel * (level - 1)
 }
 
-// improve adds to the numbers of a hero what the points that it has spent on each attribute give, when it fights with
-// a weapon of an attack set.
-func (p progression) improve(n *numbers, spent []int, attackSet string) {
-	percent := 100
+// improve adds to the numbers of a hero what the points that it has spent on each attribute and the ranks of its skills
+// give, when it fights with a weapon of an attack set.
+func (p *progression) improve(n *numbers, spent, ranks []int, attackSet string) {
+	percent, health, stamina, guardStamina := 100, 100, 100, 100
 	for i, points := range spent {
 		give := p.Attributes[i].PerPoint
 		n.maxHealth += points * give.Health
@@ -79,8 +79,23 @@ func (p progression) improve(n *numbers, spent []int, attackSet string) {
 			percent += points * give.DamagePercent
 		}
 	}
-	// To the nearest whole number, halves up
-	n.damage = (n.damage*percent + 50) / 100
+	for i, rank := range ranks {
+		give := p.skills[i].PerRank
+		health += rank * give.HealthPercent
+		stamina += rank * give.StaminaPercent
+		guardStamina -= rank * give.GuardStaminaPercent
+		if give.AttackSet == attackSet {
+			percent += rank * give.DamagePercent
+		}
+	}
+	n.damage = percentOf(n.damage, percent)
+	n.maxHealth, n.maxStamina = percentOf(n.maxHealth, health), percentOf(n.maxStamina, stamina)
+	n.staminaPerDamage = n.staminaPerDamage * float64(max(0, guardStamina)) / 100
+}
+
+// percentOf returns so many percent of a number, to the nearest whole number, halves up.
+func percentOf(number, percent int) int {
+	return (number*percent + 50) / 100
 }
 
 // freePoints returns how many attribute points a hero has not spent.
@@ -93,25 +108,33 @@ func (a *Actor) freePoints() int {
 }
 
 // moveAttributes does an action with attributes now, whatever the hero does, or nothing if it cannot be done. Clients
-// see it with the next tick, and it is saved then too (see noteMovedPoints).
+// see it with the next tick, and it is saved then too (see noteMovedPoints). What a learned skill needs stays.
 func (a *Actor) moveAttributes(event *game_objects.GameEvent) {
 	next := slices.Clone(a.spent)
 	target, _ := event.Data[dataTarget].(string)
 	i := levels.attribute(target)
 	switch name := event.Data[dataAction]; {
 	case name == actionResetAttributes:
-		clear(next)
+		for i := range next {
+			next[i] = levels.neededPoints(i, a.ranks)
+		}
 	case name == actionRaise && i >= 0 && a.freePoints() > 0:
 		next[i]++
-	case name == actionLower && i >= 0 && next[i] > 0:
+	case name == actionLower && i >= 0 && next[i] > levels.neededPoints(i, a.ranks):
 		next[i]--
 	}
-	if slices.Equal(next, a.spent) {
+	a.setPoints(next, a.ranks)
+}
+
+// setPoints gives a hero other points on its attributes and other ranks. That gives it no health and no stamina, and
+// takes what is over once less of them is full.
+func (a *Actor) setPoints(spent, ranks []int) {
+	if slices.Equal(spent, a.spent) && slices.Equal(ranks, a.ranks) {
 		return
 	}
 	// What has come back until now came back to what was full then. The rest of the pause stays
 	stamina, now := a.stamina(), a.clock.Now()
-	a.spent = next
+	a.spent, a.ranks = spent, ranks
 	full := a.numbers()
 	a.health = min(a.health, full.maxHealth)
 	a.staminaLeft = min(stamina, float64(full.maxStamina))
@@ -121,20 +144,27 @@ func (a *Actor) moveAttributes(event *game_objects.GameEvent) {
 	a.hasMovedPoints = true
 }
 
-// noteMovedPoints counts the points that a hero has moved as a change to save. Not each move does that, since a room saves
+// noteMovedPoints counts the points of both kinds that a hero has moved as a change to save. Not each move does that, since a room saves
 // after every input, and a client can send many between two ticks.
 func (a *Actor) noteMovedPoints() {
 	a.hasChanged = a.hasChanged || a.hasMovedPoints
 	a.hasMovedPoints = false
 }
 
-// attributesText returns the points that a hero has spent as clients get them, such as "str:2,con:1": in the order of
-// the file, and without attributes that have none. It is a text since states are compared, and encoded outside the lock.
+// attributesText returns the points that a hero has spent as clients get them, such as "str:2,con:1" (see pointsText).
 func (a *Actor) attributesText() string {
+	return pointsText(a.spent, attributeAt)
+}
+
+func attributeAt(i int) string { return levels.Attributes[i].ID }
+
+// pointsText returns points by their places in the file as one text: in that order, and without those that are 0. idAt
+// returns the ID at a place. It is a text since states are compared, and encoded outside the lock.
+func pointsText(points []int, idAt func(int) string) string {
 	var parts []string
-	for i, points := range a.spent {
-		if points > 0 {
-			parts = append(parts, levels.Attributes[i].ID+":"+strconv.Itoa(points))
+	for i, n := range points {
+		if n > 0 {
+			parts = append(parts, idAt(i)+":"+strconv.Itoa(n))
 		}
 	}
 	return strings.Join(parts, ",")

@@ -1113,8 +1113,13 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 	script := rand.New(rand.NewSource(seed)) //nolint:gosec // G404: the test needs repeatable draws
 	heroes := []*Actor{room.join("ann"), room.join("ben"), room.join("cat"), room.join("dan")}
 	attributes := rand.New(rand.NewSource(seed)) //nolint:gosec // G404: the test needs repeatable draws
+	skills := rand.New(rand.NewSource(seed + 1)) //nolint:gosec // G404: the test needs repeatable draws
 	for _, hero := range heroes {
-		hero.xp = levels.start(4)
+		hero.xp = levels.start(6)
+		// So that guards cost less until a hero takes its points back
+		room.raise(hero, "con", 10)
+		room.learn(hero, "vigor", 1)
+		room.learn(hero, "bulwark", 2)
 	}
 	for i, at := range f.starts {
 		room.put(heroes[i], at.x, at.y)
@@ -1163,6 +1168,16 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 				hero.health = 1 << 30 // More than is full, which a point moved has cut
 			}
 		}
+		if skills.Intn(10) == 0 {
+			hero := heroes[skills.Intn(len(heroes))]
+			room.act(hero, types.Action{
+				Type:   []string{"learn", "learn", "learn", "learn", "unlearn", "resetSkills"}[skills.Intn(6)],
+				Target: levels.skills[skills.Intn(len(levels.skills))].ID,
+			})
+			if f.isDeathless {
+				hero.health = 1 << 30
+			}
+		}
 		events := room.run(tick)
 		states := make([]map[string]interface{}, len(room.objects))
 		for j, object := range room.objects {
@@ -1176,7 +1191,8 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 // AC2.7 of the marauder: also in one with marauders, which find their way and share out the sides of a hero.
 // AC2.5 of the hunter: and with a hunter, which finds firing places.
 // AC3.2 of the stamina: rolls are among the inputs. AC2.7 of the guard: so are guards, some of which parry.
-// AC2.5 of the attributes: and points that heroes move.
+// AC2.5 of the attributes: and points that heroes move. AC2.6 of the skills: and ranks. no e2e because determinism shows
+// only in a seeded room.
 func TestSameInputs_SameGame(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -1205,14 +1221,16 @@ func TestSameInputs_SameGame(t *testing.T) {
 			}
 			first, other := played(1), played(2)
 			foundWay, hasSide, hasRaiders, foundPosts := false, false, false, make(map[place]bool)
-			hows, attrs := make(map[any]bool), make(map[any]bool)
+			hows, attrs, skills := make(map[any]bool), make(map[any]bool), make(map[string]bool)
+			hasBulwark := false
 			tt.play(t, 1, ticks, func(room *testRoom, tick int, states []map[string]interface{}, events []*game_objects.GameEvent) {
 				for _, event := range ofType(events, EventActorDefended) {
 					hows[event.Data["how"]] = true
 				}
 				for _, a := range room.rules.actors {
 					if a.brain == nil {
-						attrs[a.attributesText()] = true
+						attrs[a.attributesText()], skills[a.skillsText()] = true, true
+						hasBulwark = hasBulwark || a.ranks[levels.skill("bulwark")] > 0
 					}
 					if a.kind.ID == Hunter.ID && a.brain.hasPost {
 						foundPosts[a.brain.post] = true
@@ -1259,6 +1277,9 @@ func TestSameInputs_SameGame(t *testing.T) {
 			}
 			if len(attrs) < 20 {
 				t.Errorf("the heroes have only %d ways to spend their points", len(attrs))
+			}
+			if len(skills) < 20 || !hasBulwark {
+				t.Errorf("the heroes have only %d ways to spend their skill points, and Bulwark: %v", len(skills), hasBulwark)
 			}
 			for _, objectType := range tt.objectTypes {
 				if !types[objectType] {

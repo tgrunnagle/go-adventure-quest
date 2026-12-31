@@ -8,7 +8,7 @@ import { Constants } from '../public/Constants.js';
 import { GameStateManager } from '../public/GameStateManager.js';
 import { RENDERERS } from '../public/game_objects/registry.js';
 import { facingOf } from '../public/game_objects/ActorGameObject.js';
-import { ATTRIBUTES, damageOf, heroSheet, LAST_LEVEL, levelShare, levelStart, POINTS_PER_LEVEL, XP_FACTOR } from '../public/Progression.js';
+import { ATTRIBUTES, damageOf, heroSheet, LAST_LEVEL, levelShare, levelStart, POINTS_PER_LEVEL, SKILL_POINTS_PER_LEVEL, SKILL_TREES, XP_FACTOR } from '../public/Progression.js';
 import { DEFAULT_WEAPON, weaponAngle, WEAPONS } from '../public/Weapons.js';
 import { ACTOR_POSES, ART_SCALE, backdropSheet, FRAMES, sprites } from '../public/Sprites.js';
 import { assertNear, FakeCanvas, installFakeBrowser, playInWindow } from './fake-browser.mjs';
@@ -235,10 +235,10 @@ test('AC1.6: a new level plays its sound once, and a rejoin, a hero that comes i
     assert.deepEqual(names(), [['level', true]]);
 });
 
-test('the client has the numbers of the levels and the attributes that the server has', () => {
+test('the client has the numbers of the levels, the attributes and the skills that the server has', () => {
     const file = new URL('../../backend/pkg/quest/progression.json', import.meta.url);
     const attributes = [...ATTRIBUTES].map(([attribute, numbers]) => ({ attribute, ...numbers }));
-    assert.deepEqual({ lastLevel: LAST_LEVEL, xpFactor: XP_FACTOR, pointsPerLevel: POINTS_PER_LEVEL, attributes }, JSON.parse(readFileSync(file, 'utf8')));
+    assert.deepEqual({ lastLevel: LAST_LEVEL, xpFactor: XP_FACTOR, pointsPerLevel: POINTS_PER_LEVEL, skillPointsPerLevel: SKILL_POINTS_PER_LEVEL, attributes, skillTrees: SKILL_TREES }, JSON.parse(readFileSync(file, 'utf8')));
     assert.deepEqual([1, 2, 3, 4, 6, 10, 20].map(levelStart), [0, 40, 160, 400, 1400, 6600, 53200]);
     assert.equal(levelShare(2, 100), 0.5);
 });

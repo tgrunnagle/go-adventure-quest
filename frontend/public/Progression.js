@@ -1,4 +1,4 @@
-// How experience gives levels, and levels attributes: the numbers of backend/pkg/quest/progression.json, which a test compares
+// How experience gives levels, and levels attributes and skills: the numbers of backend/pkg/quest/progression.json, which a test compares
 export const LAST_LEVEL = 20;
 export const XP_FACTOR = 20;
 
@@ -27,6 +27,26 @@ export const ATTRIBUTES = new Map([
     ['con', { name: 'Constitution', start: 10, perPoint: { health: 2, stamina: 1 } }],
 ]);
 const UNKNOWN_START = 10;
+
+// How many skill points each level after the first gives
+export const SKILL_POINTS_PER_LEVEL = 1;
+
+// The skill trees, in the order in which the window shows them. A skill has an ID on the server, and each rank gives what
+// perRank says: damagePercent is for the weapons of attackSet, and guardStaminaPercent is how much less a blocked blow
+// costs. needs are what a hero has to have for any rank: a value of an attribute, or a rank of a skill before it
+export const SKILL_TREES = [
+    { name: 'Blade', skills: [
+        { skill: 'edge', name: 'Sharp Edge', lastRank: 5, perRank: { attackSet: 'melee', damagePercent: 8 } },
+    ] },
+    { name: 'Bow', skills: [
+        { skill: 'flight', name: 'True Flight', lastRank: 5, perRank: { attackSet: 'ranged', damagePercent: 8 } },
+    ] },
+    { name: 'Endurance', skills: [
+        { skill: 'vigor', name: 'Vigor', lastRank: 5, perRank: { healthPercent: 8 } },
+        { skill: 'breath', name: 'Deep Breath', lastRank: 5, perRank: { staminaPercent: 6 } },
+        { skill: 'bulwark', name: 'Bulwark', lastRank: 5, perRank: { guardStaminaPercent: 6 }, needs: [{ attribute: 'con', value: 20 }, { skill: 'vigor', rank: 1 }] },
+    ] },
+];
 
 // The points that a hero has spent, by the IDs of the attributes, from a text such as 'str:2,con:1'. hero is its state
 // on the server

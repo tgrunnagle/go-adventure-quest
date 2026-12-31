@@ -2,9 +2,23 @@
   "lastLevel": 20,
   "xpFactor": 20,
   "pointsPerLevel": 3,
+  "skillPointsPerLevel": 1,
   "attributes": [
     {"attribute": "str", "name": "Strength", "start": 10, "perPoint": {"attackSet": "melee", "damagePercent": 1}},
     {"attribute": "dex", "name": "Dexterity", "start": 10, "perPoint": {"attackSet": "ranged", "damagePercent": 1}},
     {"attribute": "con", "name": "Constitution", "start": 10, "perPoint": {"health": 2, "stamina": 1}}
+  ],
+  "skillTrees": [
+    {"name": "Blade", "skills": [
+      {"skill": "edge", "name": "Sharp Edge", "lastRank": 5, "perRank": {"attackSet": "melee", "damagePercent": 8}}
+    ]},
+    {"name": "Bow", "skills": [
+      {"skill": "flight", "name": "True Flight", "lastRank": 5, "perRank": {"attackSet": "ranged", "damagePercent": 8}}
+    ]},
+    {"name": "Endurance", "skills": [
+      {"skill": "vigor", "name": "Vigor", "lastRank": 5, "perRank": {"healthPercent": 8}},
+      {"skill": "breath", "name": "Deep Breath", "lastRank": 5, "perRank": {"staminaPercent": 6}},
+      {"skill": "bulwark", "name": "Bulwark", "lastRank": 5, "perRank": {"guardStaminaPercent": 6}, "needs": [{"attribute": "con", "value": 20}, {"skill": "vigor", "rank": 1}]}
+    ]}
   ]
 }

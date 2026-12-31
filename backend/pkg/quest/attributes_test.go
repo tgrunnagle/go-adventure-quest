@@ -112,6 +112,34 @@ func TestAttributes_AnyTime(t *testing.T) {
 		t.Errorf("200 moves between two ticks give %d changes to save, want 1", saves)
 	}
 
+	whateverItDoes(t, func(act string, room *testRoom, hero *Actor) {
+		hero.xp = levels.start(2)
+		before, until := hero.doing, hero.doingUntil
+		room.raise(hero, "con", 2)
+		if got := hero.attributesText(); got != "con:2" {
+			t.Errorf("%s: raised to %q", act, got)
+		}
+		room.lower(hero, "con", 1)
+		if got := hero.attributesText(); got != "con:1" {
+			t.Errorf("%s: lowered to %q", act, got)
+		}
+		room.raise(hero, "str", 1)
+		room.act(hero, types.Action{Type: "resetAttributes"})
+		if got := hero.attributesText(); got != "" {
+			t.Errorf("%s: %q after all is taken back", act, got)
+		}
+		if hero.doing != before || hero.doingUntil != until {
+			t.Errorf("%s: the hero is in %q after it", act, hero.doing)
+		}
+		if act == "dead" && hero.health != 0 {
+			t.Errorf("a dead hero has %d health", hero.health)
+		}
+	})
+}
+
+// whateverItDoes calls check with a hero that is dead, and with one in each move that it can be in.
+func whateverItDoes(t *testing.T, check func(act string, room *testRoom, hero *Actor)) {
+	t.Helper()
 	for act, prepare := range map[string]func(*testing.T) (*testRoom, *Actor){
 		"dead": func(t *testing.T) (*testRoom, *Actor) {
 			room, hero := alone(t)
@@ -152,7 +180,6 @@ func TestAttributes_AnyTime(t *testing.T) {
 		if act == "dead" && !hero.dead {
 			t.Fatal("the hero is not dead")
 		}
-		hero.xp = levels.start(2)
 		doing := hero.act()
 		if swing := hero.swing(); swing != "" {
 			doing = swing
@@ -160,26 +187,7 @@ func TestAttributes_AnyTime(t *testing.T) {
 		if act != "dead" && doing != act {
 			t.Fatalf("the hero is in %q, want %q", doing, act)
 		}
-		before, until := hero.doing, hero.doingUntil
-		room.raise(hero, "con", 2)
-		if got := hero.attributesText(); got != "con:2" {
-			t.Errorf("%s: raised to %q", act, got)
-		}
-		room.lower(hero, "con", 1)
-		if got := hero.attributesText(); got != "con:1" {
-			t.Errorf("%s: lowered to %q", act, got)
-		}
-		room.raise(hero, "str", 1)
-		room.act(hero, types.Action{Type: "resetAttributes"})
-		if got := hero.attributesText(); got != "" {
-			t.Errorf("%s: %q after all is taken back", act, got)
-		}
-		if hero.doing != before || hero.doingUntil != until {
-			t.Errorf("%s: the hero is in %q after it", act, hero.doing)
-		}
-		if act == "dead" && hero.health != 0 {
-			t.Errorf("a dead hero has %d health", hero.health)
-		}
+		check(act, room, hero)
 	}
 }
 
@@ -346,42 +354,10 @@ func TestAttributes_Respawn(t *testing.T) {
 // no e2e because it needs exact times.
 func TestAttributes_BlowUnderWay(t *testing.T) {
 	t.Parallel()
-	for _, tt := range []struct {
-		weapon          *Weapon
-		attribute       string
-		damage, better  int
-		afterItIsLoosed bool
-	}{{Sword, "str", 25, 28, false}, {Bow, "dex", 15, 17, false}, {Bow, "dex", 15, 17, true}} {
-		room, hero := field(t, empty(60, 40), "E")
-		enemy := room.enemy(0)
-		enemy.kind.SpeedPxPerSec, enemy.kind.Attack.Damage = 0, 0
-		room.settle(enemy, 400, 400)
-		distance := 40.0
-		if tt.weapon == Bow {
-			room.arm(hero, Bow)
-			distance = 200
-		}
-		room.put(hero, 400+distance, 400)
-		room.look(hero, math.Pi)
-		hero.xp = levels.most()
-		full := enemy.health
-		room.strikeAhead(hero)
-		room.untilSwing(hero, SwingWindup)
-		if tt.afterItIsLoosed {
-			if room.untilSwing(hero, SwingRecovery); len(room.bolts()) == 0 {
-				t.Fatal("no bolt flies")
-			}
-		}
-		room.raise(hero, tt.attribute, 10)
-		if room.run(time.Second); full-enemy.health != tt.damage {
-			t.Errorf("%s, loosed %v: the blow under way does %d damage, want %d", tt.weapon.ID, tt.afterItIsLoosed, full-enemy.health, tt.damage)
-		}
-		full = enemy.health
-		room.strikeAhead(hero)
-		if room.run(time.Second); full-enemy.health != tt.better {
-			t.Errorf("%s: the next blow does %d damage, want %d", tt.weapon.ID, full-enemy.health, tt.better)
-		}
-	}
+	blowUnderWay(t, func(room *testRoom, hero *Actor) {
+		room.raise(hero, "str", 10)
+		room.raise(hero, "dex", 10)
+	}, map[*Weapon]int{Sword: 28, Bow: 17})
 
 	for _, tt := range []struct {
 		move         string
@@ -407,6 +383,47 @@ func TestAttributes_BlowUnderWay(t *testing.T) {
 		}
 		if room.run(time.Second); hero.health != tt.want || hero.dead {
 			t.Errorf("%s with %d health: %d after the blow, want %d", tt.move, tt.health, hero.health, tt.want)
+		}
+	}
+}
+
+// blowUnderWay lets a hero of the last level become better in a wind-up and while a bolt flies. That blow does the damage
+// of the weapon, and the next one what better says.
+func blowUnderWay(t *testing.T, improve func(room *testRoom, hero *Actor), better map[*Weapon]int) {
+	t.Helper()
+	for _, tt := range []struct {
+		weapon          *Weapon
+		afterItIsLoosed bool
+	}{{Sword, false}, {Bow, false}, {Bow, true}} {
+		damage := tt.weapon.Primary.Damage
+		room, hero := field(t, empty(60, 40), "E")
+		enemy := room.enemy(0)
+		enemy.kind.SpeedPxPerSec, enemy.kind.Attack.Damage = 0, 0
+		room.settle(enemy, 400, 400)
+		distance := 40.0
+		if tt.weapon == Bow {
+			room.arm(hero, Bow)
+			distance = 200
+		}
+		room.put(hero, 400+distance, 400)
+		room.look(hero, math.Pi)
+		hero.xp = levels.most()
+		full := enemy.health
+		room.strikeAhead(hero)
+		room.untilSwing(hero, SwingWindup)
+		if tt.afterItIsLoosed {
+			if room.untilSwing(hero, SwingRecovery); len(room.bolts()) == 0 {
+				t.Fatal("no bolt flies")
+			}
+		}
+		improve(room, hero)
+		if room.run(time.Second); full-enemy.health != damage {
+			t.Errorf("%s, loosed %v: the blow under way does %d damage, want %d", tt.weapon.ID, tt.afterItIsLoosed, full-enemy.health, damage)
+		}
+		full = enemy.health
+		room.strikeAhead(hero)
+		if room.run(time.Second); full-enemy.health != better[tt.weapon] {
+			t.Errorf("%s: the next blow does %d damage, want %d", tt.weapon.ID, full-enemy.health, better[tt.weapon])
 		}
 	}
 }

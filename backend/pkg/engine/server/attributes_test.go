@@ -18,9 +18,26 @@ import (
 // answer repeats what was sent. no e2e because the page sends none of these.
 func TestAttributes_Refused(t *testing.T) {
 	t.Parallel()
+	refusesMoves(t, pointMoves{spend: "raise", takeBack: "lower", reset: "resetAttributes", known: "str",
+		event: quest.EventAttributeInput, state: quest.StateAttributes})
+}
+
+// pointMoves are the actions that move the points of one kind: those that spend one and take one back, with one target
+// that there is, and the one that takes all back.
+type pointMoves struct {
+	spend, takeBack, reset, known string
+	// event is their input event, and state the key of the points
+	event game_objects.EventType
+	state string
+}
+
+// refusesMoves sends moves with an unknown target and for an enemy on each way in, and checks that they change nothing.
+func refusesMoves(t *testing.T, moves pointMoves) {
+	t.Helper()
 	const unknown = "luck<b>"
-	forEnemies := []types.Action{{Type: "raise", Target: "str"}, {Type: "lower", Target: "str"}, {Type: "resetAttributes"}}
-	ofUnknown := []types.Action{{Type: "raise", Target: unknown}, {Type: "lower", Target: unknown}}
+	spend := types.Action{Type: moves.spend, Target: moves.known}
+	forEnemies := []types.Action{spend, {Type: moves.takeBack, Target: moves.known}, {Type: moves.reset}}
+	ofUnknown := []types.Action{{Type: moves.spend, Target: unknown}, {Type: moves.takeBack, Target: unknown}}
 	isRefusal := func(t *testing.T, what, message string) {
 		t.Helper()
 		if !strings.Contains(strings.ToLower(message), "invalid action") || strings.Contains(message, "luck") {
@@ -55,8 +72,8 @@ func TestAttributes_Refused(t *testing.T) {
 		if got, want := enemyStates(pair.room), enemyStates(untouched.room); !reflect.DeepEqual(got, want) {
 			t.Errorf("the enemies are %v, want %v as without the actions", got, want)
 		}
-		if attrs := storedState(t, pair.room, pair.firstID, quest.StateAttributes); attrs != "" {
-			t.Errorf("the hero has %q", attrs)
+		if points := storedState(t, pair.room, pair.firstID, moves.state); points != "" {
+			t.Errorf("the hero has %q", points)
 		}
 	})
 
@@ -68,13 +85,13 @@ func TestAttributes_Refused(t *testing.T) {
 				types.BotActionRequest{Actions: []types.Action{action}}, map[string]string{"X-Player-Token": it.player.Token})
 			return rr.Code, rr.Body.String()
 		}
-		if code, body := send(it.player.ID, types.Action{Type: "raise", Target: "str"}); code != http.StatusOK {
-			t.Errorf("a known attribute: %d %s", code, body)
+		if code, body := send(it.player.ID, spend); code != http.StatusOK {
+			t.Errorf("a known target: %d %s", code, body)
 		}
 		for _, action := range ofUnknown {
 			code, body := send(it.player.ID, action)
 			if code != http.StatusBadRequest {
-				t.Errorf("%s of an unknown attribute: %d, want 400", action.Type, code)
+				t.Errorf("%s of an unknown target: %d, want 400", action.Type, code)
 			}
 			isRefusal(t, action.Type, body)
 		}
@@ -85,8 +102,8 @@ func TestAttributes_Refused(t *testing.T) {
 			}
 		}
 		it.advance()
-		if attrs := it.state(it.player.ID)[quest.StateAttributes]; attrs != "" {
-			t.Errorf("the hero has %q", attrs)
+		if points := it.state(it.player.ID)[moves.state]; points != "" {
+			t.Errorf("the hero has %q", points)
 		}
 	})
 
@@ -95,17 +112,17 @@ func TestAttributes_Refused(t *testing.T) {
 		st := newControlTest(t)
 		room, player, _ := questRoom(t, st.server)
 		client := st.connect(room, player.ID, player.Token)
-		witness := &attributeWitness{BaseGameObject: game_objects.NewBaseGameObject("witness", constants.ObjectTypeBlock)}
+		witness := &moveWitness{BaseGameObject: game_objects.NewBaseGameObject("witness", constants.ObjectTypeBlock), event: moves.event}
 		room.simLock.Lock()
 		room.AddObject(witness)
 		room.simLock.Unlock()
-		for _, action := range append(ofUnknown, types.Action{Type: "raise", Target: "str"}) {
+		for _, action := range append(ofUnknown, spend) {
 			client.action(action)
 		}
 		client.rejoin(room, player) // Answered after what was sent before it
 		room.simLock.Lock()
 		defer room.simLock.Unlock()
-		if want := []any{"str"}; !reflect.DeepEqual(witness.targets, want) {
+		if want := []any{moves.known}; !reflect.DeepEqual(witness.targets, want) {
 			t.Errorf("the objects of the room get moves of points of %v, want only the known one, %v", witness.targets, want)
 		}
 	})
@@ -118,17 +135,17 @@ func TestAttributes_Refused(t *testing.T) {
 		tick()
 		enemyID := engagedEnemy(t, room)
 		controller := st.connectController(room, issueControlToken(st.server, room))
-		moves := []map[string]any{{"type": "raise", "target": "str"}, {"type": "lower", "target": "str"}, {"type": "resetAttributes"}}
-		controller.actorsHandled(st.server, room, map[string]any{enemyID: moves})
+		sent := []map[string]any{{"type": moves.spend, "target": moves.known}, {"type": moves.takeBack, "target": moves.known}, {"type": moves.reset}}
+		controller.actorsHandled(st.server, room, map[string]any{enemyID: sent})
 		tick()
 		if got := controlledEnemies(room); len(got) != 0 {
 			t.Fatalf("moves of points take control of %v", got)
 		}
-		if attrs, has := findState(enemyStates(room), enemyID)[quest.StateAttributes]; has {
-			t.Errorf("the enemy has %v", attrs)
+		if points, has := findState(enemyStates(room), enemyID)[moves.state]; has {
+			t.Errorf("the enemy has %v", points)
 		}
 		// The others of the same message count
-		controller.actorsHandled(st.server, room, map[string]any{enemyID: append(moves, map[string]any{"type": "direction", "direction": 1.0})})
+		controller.actorsHandled(st.server, room, map[string]any{enemyID: append(sent, map[string]any{"type": "direction", "direction": 1.0})})
 		tick()
 		if got := controlledEnemies(room); !reflect.DeepEqual(got, []string{enemyID}) {
 			t.Errorf("with a direction besides them %v are controlled, want %s", got, enemyID)
@@ -136,17 +153,18 @@ func TestAttributes_Refused(t *testing.T) {
 	})
 }
 
-// attributeWitness notes the attributes of the moves of points that reach the objects of a room.
-type attributeWitness struct {
+// moveWitness notes the targets of the moves of points that reach the objects of a room by an event.
+type moveWitness struct {
 	*game_objects.BaseGameObject
+	event   game_objects.EventType
 	targets []any
 }
 
-func (w *attributeWitness) GetEventTypes() []game_objects.EventType {
-	return []game_objects.EventType{quest.EventAttributeInput}
+func (w *moveWitness) GetEventTypes() []game_objects.EventType {
+	return []game_objects.EventType{w.event}
 }
 
-func (w *attributeWitness) Handle(event *game_objects.GameEvent, _ []game_objects.GameObject) *game_objects.GameObjectHandleEventResult {
+func (w *moveWitness) Handle(event *game_objects.GameEvent, _ []game_objects.GameObject) *game_objects.GameObjectHandleEventResult {
 	w.targets = append(w.targets, event.Data["target"])
 	return game_objects.NewGameObjectHandleEventResult(false, nil)
 }
@@ -224,21 +242,10 @@ func TestWorld_KeepsAttributes(t *testing.T) {
 		hasAttributes(t, room, joinRoom(t, wt.server, created, "Ben", false).PlayerID, "dex:2")
 	})
 
-	for version, state := range map[int]string{
-		1: `"version":1,"state":` + firstVersion,
-		2: `"version":1,"state":{"version":2,"items":[],"heroes":[{"username":"ANN","checkpoint":"checkpoint-14-5"}]}`,
-		3: `"version":2,"zones":{"yard":{"version":3,"items":[]}},"heroes":{"username:ANN":{"version":3,"zone":"yard","checkpoint":"checkpoint-14-5"}}`,
-		4: `"version":2,"zones":{"yard":{"version":4,"items":[]}},"heroes":{"username:ANN":{"version":4,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160}}`,
-	} {
+	for version := 1; version <= 4; version++ {
 		t.Run(fmt.Sprintf("version %d", version), func(t *testing.T) {
 			t.Parallel()
-			database := storetest.NewDatabase(t)
-			wt := startWorldServer(t, levelGame(), database)
-			created, room := wt.create(worldRequest)
-			wt.sleep(room)
-			storetest.Exec(t, database, fmt.Sprintf(`UPDATE worlds SET document = '{"name":"old name","password":"%s","map":"yard","scriptedEnemies":true,%s}'`, created.RoomPassword, state))
-
-			back, woken := wt.wakes(created, "Ann")
+			wt, back, woken := wakesOlder(t, version)
 			roomState(t, woken, back.PlayerID, quest.StateCheckpoint, "checkpoint-14-5")
 			hasAttributes(t, woken, back.PlayerID, "")
 			// Level 3 with version 4 gives 6 points. The others have no experience, and level 2 after the skeleton
@@ -255,4 +262,23 @@ func TestWorld_KeepsAttributes(t *testing.T) {
 			hasAttributes(t, woken, back.PlayerID, want)
 		})
 	}
+}
+
+// wakesOlder returns the world of ann, as an older version of the quest saved it, with the hero that she has in it.
+func wakesOlder(t *testing.T, version int) (*worldTest, JoinGameHTTPResponse, *GameRoom) {
+	t.Helper()
+	state := map[int]string{
+		1: `"version":1,"state":` + firstVersion,
+		2: `"version":1,"state":{"version":2,"items":[],"heroes":[{"username":"ANN","checkpoint":"checkpoint-14-5"}]}`,
+		3: `"version":2,"zones":{"yard":{"version":3,"items":[]}},"heroes":{"username:ANN":{"version":3,"zone":"yard","checkpoint":"checkpoint-14-5"}}`,
+		4: `"version":2,"zones":{"yard":{"version":4,"items":[]}},"heroes":{"username:ANN":{"version":4,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160}}`,
+		5: `"version":2,"zones":{"yard":{"version":5,"items":[]}},"heroes":{"username:ANN":{"version":5,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160,"attributes":{"str":2}}}`,
+	}[version]
+	database := storetest.NewDatabase(t)
+	wt := startWorldServer(t, levelGame(), database)
+	created, room := wt.create(worldRequest)
+	wt.sleep(room)
+	storetest.Exec(t, database, fmt.Sprintf(`UPDATE worlds SET document = '{"name":"old name","password":"%s","map":"yard","scriptedEnemies":true,%s}'`, created.RoomPassword, state))
+	back, woken := wt.wakes(created, "Ann")
+	return wt, back, woken
 }
