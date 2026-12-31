@@ -66,15 +66,15 @@ export const SKELETON = 'enemy-30-9';
 // Against the outer side of the camp's wall below the gate, whose edge is at x = 420. The skeleton sees a hero there
 export const AT_WALL = { x: 434, y: 280 };
 
-// Walks out of the camp to where the skeleton comes, and from there to each of the places, and stops there
-export async function goOutside(page, name, ...places) {
+// Walks out of the camp to where the skeleton comes, and from there to a place, and stops there
+export async function goOutside(page, name, place) {
   await walkTo(page, name, 'x', OUTSIDE.x);
-  for (const place of [OUTSIDE, ...places]) {
+  for (const stop of [OUTSIDE, place]) {
     // Back again if the hero goes too far while the keys are let go
     await expect.poll(async () => {
       const hero = await heroOf(page, name);
-      await headFor(page, hero, place);
-      return hero.dx === 0 && hero.dy === 0 && Math.abs(hero.x - place.x) <= 10 && Math.abs(hero.y - place.y) <= 10;
+      await headFor(page, hero, stop);
+      return hero.dx === 0 && hero.dy === 0 && Math.abs(hero.x - stop.x) <= 10 && Math.abs(hero.y - stop.y) <= 10;
     }, { intervals: [30] }).toBe(true);
   }
 }

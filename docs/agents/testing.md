@@ -28,7 +28,7 @@ Levels, in the order in which to try them. Go to the next one only if something 
 | `e2e` | Browser, frontend, game server and Bot Service, deployed with `task compose` | `test/e2e/*.spec.js`, `test/e2e/login/` | The main path of a feature that a player notices, and the React app |
 
 - **Cover the path high and the variations low.** One e2e test shows that the feature works through the stack; table-driven unit tests cover its rules and edge cases.
-- **A feature that a player notices has one browser test of its main path**, also if no frontend file changes. It gets a second one only if the page and the server can disagree in another way, such as about the time.
+- **A feature that a player notices has one browser test of its main path**, also if no frontend file changes. It gets a second one only if the page and the server can disagree in another way, such as about the time. The React app has no level below the browser yet, so its variations are tested there too.
 - **A browser test takes at most 15 s on CI.** A longer one says why in a comment. It never waits for a timeout of the server or an interval of the page: test that where the clock can be moved.
 - **An AC tested below `e2e` names the browser test of its feature in the PR**, and needs no other reason. If the feature has no browser test, say why, in the issue's form: `no e2e because <reason>`. Good reasons:
   - No browser path reaches it (training, the CLI, metrics). Then use a real game server for the main path, not a fake one.

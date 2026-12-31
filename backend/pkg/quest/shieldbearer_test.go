@@ -337,7 +337,7 @@ func TestShieldbearer_StruckUnaware_TurnsAndGuards(t *testing.T) {
 }
 
 // A hero that runs straight east from the south gate of the camp of the Vale meets a shieldbearer there, without a
-// blow from anybody else. A second hero that starts a little later does so too.
+// blow from anybody else. map.spec.js sends a hero this way.
 func TestVale_ShieldbearerCanBeReachedAlone(t *testing.T) {
 	t.Parallel()
 	for _, start := range []place{{260, 355}, {235, 355}, {240, 365}, {260, 380}} {
