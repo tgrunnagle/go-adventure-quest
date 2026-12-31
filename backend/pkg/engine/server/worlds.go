@@ -455,6 +455,14 @@ func (r *GameRoom) saveChangesLocked() {
 	}
 }
 
+// saveLastChangesLocked is saveChangesLocked for a room that closes, and so has no next tick.
+func (r *GameRoom) saveLastChangesLocked() {
+	if rules, canSave := r.rules.(engine.SavedRuleset); canSave {
+		rules.NoteChanges()
+	}
+	r.saveChangesLocked()
+}
+
 // noteChanges takes over what has changed in a zone and of its players, as one revision.
 func (w *world) noteChanges(zone game_maps.MapType, changes engine.Changes) {
 	w.lock.Lock()

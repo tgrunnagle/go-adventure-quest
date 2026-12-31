@@ -66,6 +66,8 @@ type Actor struct {
 	// wants to do with an item as soon as it neither attacks nor rolls
 	equipped   *Item
 	itemAction *itemAction
+	// begun is the attack that a hero began last, with the damage that it had then
+	begun *Attack
 
 	// doing is the one thing that keeps the actor busy, until doingUntil: a part of an attack (SwingWindup,
 	// SwingStrike or SwingRecovery) or of a roll (ActRoll or ActRecover), a stagger (ActStagger), or "". What
@@ -92,6 +94,10 @@ type Actor struct {
 	checkpoint *Checkpoint
 	// xp is the experience of a hero in all, from which its level follows (see progression.go)
 	xp int
+	// spent are the attribute points of a hero that it has spent, by the places of the attributes in the file, and
+	// hasMovedPoints is whether it has moved any since the last tick (see attributes.go)
+	spent          []int
+	hasMovedPoints bool
 	// fromX and fromY are where the actor was before it moved in this tick
 	fromX, fromY float64
 	// onPassage is whether a hero has come through a passage and not been off all of them since
@@ -114,14 +120,10 @@ func newActor(id, name string, kind Kind, clock game_objects.Clock) *Actor {
 		constants.StateID:     id,
 		constants.StateName:   name,
 		constants.StateRadius: kind.RadiusPx,
-		StateMaxHealth:        kind.MaxHealth,
 		StateFaction:          string(kind.Faction),
 	})
 	if kind.ObjectType == ObjectTypeEnemy {
 		a.SetState(StateKind, kind.ID)
-	}
-	if kind.Stamina != (Stamina{}) {
-		a.SetState(StateMaxStamina, kind.Stamina.Max)
 	}
 	return a
 }
@@ -134,20 +136,54 @@ func (a *Actor) weapon() *Weapon {
 	return defaultWeapon
 }
 
-// attack returns the attack of the actor: that of its kind for an enemy, and that of its weapon for a hero.
+// numbers are those of an actor that can change while it plays.
+type numbers struct {
+	maxHealth, maxStamina int
+	// damage is that of its blows
+	damage int
+}
+
+// numbers returns the numbers of the actor as they are now. Whatever makes a hero better than its kind and its weapon
+// belongs here, and the rules read these numbers nowhere else.
+func (a *Actor) numbers() numbers {
+	n := numbers{maxHealth: a.kind.MaxHealth, maxStamina: a.kind.Stamina.Max, damage: a.kind.Attack.Damage}
+	if a.brain == nil {
+		n.damage = a.weapon().Primary.Damage
+		levels.improve(&n, a.spent, a.weapon().AttackSet)
+	}
+	return n
+}
+
+// attack returns the attack of the actor: that of its kind for an enemy, and for a hero the one that it is in, or else
+// that of its weapon. The latter has the times of the next attack, but not its damage (see begin).
 func (a *Actor) attack() *Attack {
-	if a.kind.ObjectType == ObjectTypeHero {
+	switch {
+	case a.brain != nil:
+		return &a.kind.Attack
+	case a.swing() != "" && a.begun != nil:
+		return a.begun
+	default:
 		return &a.weapon().Primary
 	}
-	return &a.kind.Attack
+}
+
+// begin starts the wind-up of an attack. From here on nothing changes what its blow does.
+func (a *Actor) begin() {
+	if a.brain == nil {
+		attack := a.weapon().Primary
+		attack.Damage = a.numbers().damage
+		a.begun = &attack
+	}
+	a.doing = SwingWindup
+	a.doingUntil = a.clock.Now().Add(a.attack().Windup)
 }
 
 // live puts the actor at a place, unharmed, rested and doing nothing. Keys that are held stay held, and so does
 // the button of the guard.
 func (a *Actor) live(x, y float64) {
 	a.x, a.y, a.dx, a.dy = x, y, 0, 0
-	a.health = a.kind.MaxHealth
-	a.staminaLeft = float64(a.kind.Stamina.Max)
+	full := a.numbers()
+	a.health, a.staminaLeft = full.maxHealth, float64(full.maxStamina)
 	a.dead = false
 	a.stop()
 	if a.brain != nil {
@@ -201,6 +237,7 @@ func (a *Actor) publish() bool {
 	if a.checkpoint != nil {
 		checkpoint = a.checkpoint.GetID()
 	}
+	full := a.numbers()
 	next := map[string]interface{}{
 		constants.StateX:      a.x,
 		constants.StateY:      a.y,
@@ -208,6 +245,7 @@ func (a *Actor) publish() bool {
 		constants.StateDy:     a.dy,
 		constants.StateDir:    a.dir,
 		constants.StateHealth: a.health,
+		StateMaxHealth:        full.maxHealth,
 		constants.StateDead:   a.dead,
 		StateSwing:            a.swing(),
 		StateAct:              a.act(),
@@ -215,6 +253,7 @@ func (a *Actor) publish() bool {
 	if a.brain == nil {
 		next[StateKills] = a.stats.kills
 		next[StateLevel], next[StateXP] = levels.level(a.xp), a.xp
+		next[StateAttributes] = a.attributesText()
 		next[StateCheckpoint] = checkpoint
 		next[StateWeapon] = a.weapon().ID
 		next[StateEquipped] = ""
@@ -228,7 +267,7 @@ func (a *Actor) publish() bool {
 		next[StateControlled] = a.followsInputs()
 	}
 	if a.kind.Stamina != (Stamina{}) {
-		next[StateStamina] = a.shownStamina()
+		next[StateStamina], next[StateMaxStamina] = a.shownStamina(), full.maxStamina
 	}
 	changed := false
 	for key, value := range next {
@@ -249,11 +288,11 @@ func (a *Actor) GetBoundingShape() geo.Shape {
 
 // GetEventTypes returns the inputs, which heroes and enemies take alike.
 func (a *Actor) GetEventTypes() []game_objects.EventType {
-	return []game_objects.EventType{EventMoveInput, EventTurnInput, EventAttackInput, EventInputReleased, EventItemInput, EventDodgeInput, EventGuardInput}
+	return []game_objects.EventType{EventMoveInput, EventTurnInput, EventAttackInput, EventInputReleased, EventItemInput, EventDodgeInput, EventGuardInput, EventAttributeInput}
 }
 
-// Handle notes an input of the hero's player, or of whoever controls the enemy. It shows in the next
-// tick.
+// Handle notes an input of the hero's player, or of whoever controls the enemy, or does it at once. It shows in the
+// next tick.
 func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObject) *game_objects.GameObjectHandleEventResult {
 	unchanged := game_objects.NewGameObjectHandleEventResult(false, nil)
 	if event.Data[dataPlayerID] != a.GetID() || a.kind.ScriptOnly {
@@ -273,6 +312,13 @@ func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObjec
 			name, _ := event.Data[dataAction].(string)
 			target, _ := event.Data[dataTarget].(string)
 			a.itemAction = &itemAction{name: name, target: target}
+		}
+		return unchanged
+	}
+	if event.EventType == EventAttributeInput {
+		// The dead can move points too
+		if a.brain == nil {
+			a.moveAttributes(event)
 		}
 		return unchanged
 	}
@@ -409,7 +455,7 @@ func (a *Actor) startPressed() {
 		}
 		a.startRoll(pressed.direction, iframesFrom)
 	} else {
-		a.doing, a.doingUntil = SwingWindup, now.Add(a.attack().Windup)
+		a.begin()
 	}
 }
 

@@ -1,1 +1,10 @@
-{"lastLevel": 20, "xpFactor": 20}
+{
+  "lastLevel": 20,
+  "xpFactor": 20,
+  "pointsPerLevel": 3,
+  "attributes": [
+    {"attribute": "str", "name": "Strength", "start": 10, "perPoint": {"attackSet": "melee", "damagePercent": 1}},
+    {"attribute": "dex", "name": "Dexterity", "start": 10, "perPoint": {"attackSet": "ranged", "damagePercent": 1}},
+    {"attribute": "con", "name": "Constitution", "start": 10, "perPoint": {"health": 2, "stamina": 1}}
+  ]
+}

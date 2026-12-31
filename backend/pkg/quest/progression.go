@@ -8,12 +8,15 @@ import (
 	"fmt"
 )
 
-// progression is how experience gives levels. A hero begins at level 1.
+// progression is how experience gives levels, and levels attribute points. A hero begins at level 1.
 type progression struct {
 	// LastLevel is the highest level
 	LastLevel int `json:"lastLevel"`
 	// XPFactor times L times (L + 1) is the experience from level L to the next
 	XPFactor int `json:"xpFactor"`
+	// PointsPerLevel is how many attribute points each level after the first gives (see attributes.go)
+	PointsPerLevel int         `json:"pointsPerLevel"`
+	Attributes     []Attribute `json:"attributes"`
 }
 
 //go:embed progression.json
@@ -22,15 +25,20 @@ var progressionFile []byte
 var levels = mustParseProgression(progressionFile)
 
 func mustParseProgression(file []byte) progression {
-	p, err := parseProgression(file)
+	attackSets := []string{defaultWeapon.AttackSet}
+	for _, weapon := range itemWeapons {
+		attackSets = append(attackSets, weapon.AttackSet)
+	}
+	p, err := parseProgression(file, attackSets)
 	if err != nil {
 		panic(err) // The file is part of the build, and TestProgression_DataFile reads it
 	}
 	return p
 }
 
-// parseProgression reads the data file of the levels. An error names the entry it is about.
-func parseProgression(file []byte) (progression, error) {
+// parseProgression reads the data file of the levels and the attributes, which can make the weapons of some attack sets
+// better. An error names the entry it is about.
+func parseProgression(file []byte, attackSets []string) (progression, error) {
 	var p progression
 	decoder := json.NewDecoder(bytes.NewReader(file))
 	decoder.DisallowUnknownFields()
@@ -42,6 +50,20 @@ func parseProgression(file []byte) (progression, error) {
 	}
 	if p.XPFactor <= 0 {
 		return progression{}, errors.New("progression: xpFactor must be given and more than 0")
+	}
+	if p.PointsPerLevel <= 0 {
+		return progression{}, errors.New("progression: pointsPerLevel must be given and more than 0")
+	}
+	if len(p.Attributes) == 0 {
+		return progression{}, errors.New("progression: attributes must be given")
+	}
+	for i, attribute := range p.Attributes {
+		if err := attribute.check(attackSets); err != nil {
+			return progression{}, fmt.Errorf("progression: attribute %q: %w", attribute.ID, err)
+		}
+		if p.attribute(attribute.ID) != i {
+			return progression{}, fmt.Errorf("progression: attribute %q: there are two of it", attribute.ID)
+		}
 	}
 	return p, nil
 }

@@ -67,7 +67,7 @@ they were connected, and what is saved. A room of a training game is the only on
 | `GameRoom` struct | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
 | `NewGameRoomWithTrainingConfig()` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
 | `WithClock()` / `AsStepped()` / `WithSeed()` room options | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
-| `removePlayerObject()` (what a leave takes out of the game) | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
+| `removePlayerObject()` (what a leave takes out of the game, and saves) | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
 | `StartTickLoop()` | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
 | `Handle()` (event processing) | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
 | `Reset()` (training episode reset) | [game_room.go](../../../backend/pkg/engine/server/game_room.go) |
@@ -120,7 +120,7 @@ things (`engine.Owner`, `ConnectedPlayer.owner()`):
 Training rooms, stepped ones included, have no such rule. In all others:
 
 - **After a leave**, the world keeps what the [ruleset](ruleset.md) saved of the identity. In the quest
-  that is its [items, checkpoint](items.md#death-leaving-and-reset) and [experience](progression.md). Who joins with the same identity gets it, in the zone of the
+  that is its [items, checkpoint](items.md#death-leaving-and-reset), [experience and attributes](progression.md). Who joins with the same identity gets it, in the zone of the
   checkpoint. With a database it [lasts longer](worlds.md) than the rooms.
 - **While it has a connection**, an identity cannot join again: 409, "\<name> is playing in
   this game", with the name of the player that is there.

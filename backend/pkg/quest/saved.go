@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"slices"
 
 	"go-ws-server/pkg/engine"
@@ -15,9 +16,11 @@ const (
 	// savedVersion is the version of the format of savedZone and savedHero. Versions 1 and 2 are of a world that was
 	// one room, whose state savedState2 is. A change that older code would read wrongly needs a new one, and SplitWorld
 	// and the readers have to go on reading the older ones.
-	savedVersion = 4
-	// zonesVersion is the first version with zones. It has no experience, and all else is as in savedVersion
-	zonesVersion = 3
+	savedVersion = 5
+	// experienceVersion has no attributes, and zonesVersion, the first with zones, no experience either. All else is as in
+	// savedVersion
+	experienceVersion = 4
+	zonesVersion      = 3
 )
 
 // savedZone is what outlasts the room of a zone: the items on its ground.
@@ -34,7 +37,7 @@ type savedItem struct {
 	Y    float64 `json:"y"`
 }
 
-// savedHero is what outlasts a hero: its checkpoint, its experience and what it holds.
+// savedHero is what outlasts a hero: its checkpoint, its experience, its attributes and what it holds.
 type savedHero struct {
 	Version int `json:"version"`
 	// Username is the one that the player of an account had last. A hero without an account has its username as its key
@@ -43,8 +46,10 @@ type savedHero struct {
 	Zone       string `json:"zone,omitempty"`
 	Checkpoint string `json:"checkpoint,omitempty"`
 	// XP is all of its experience. Its level is not saved, as it follows from that
-	XP    int        `json:"xp,omitempty"`
-	Items []heldItem `json:"items,omitempty"`
+	XP int `json:"xp,omitempty"`
+	// Attributes are the points that it has spent
+	Attributes savedPoints `json:"attributes,omitempty"`
+	Items      []heldItem  `json:"items,omitempty"`
 	// Equipped is the ID of one of the items, or empty
 	Equipped string `json:"equipped,omitempty"`
 }
@@ -120,9 +125,9 @@ func (first *savedState1) upgrade() *savedState2 {
 }
 
 // Save returns the items of the zone and what each hero has, each if it has changed since the last Save. A leave
-// changes nothing, and a join only the name of a hero that is an account's.
+// changes nothing by itself, and a join only the name of a hero that is an account's.
 func (r *rules) Save() (engine.Changes, error) {
-	var changes engine.Changes
+	changes := engine.Changes{Heroes: r.left}
 	if r.zoneChanged {
 		zone, err := r.SaveZone()
 		if err != nil {
@@ -143,11 +148,36 @@ func (r *rules) Save() (engine.Changes, error) {
 		}
 		changes.Heroes[hero.owner()] = state
 	}
-	r.zoneChanged = false
+	r.zoneChanged, r.left = false, nil
 	for _, a := range r.actors {
 		a.hasChanged = false
 	}
 	return changes, nil
+}
+
+// NoteChanges lets the next Save return the attribute points that have been moved since the last tick.
+func (r *rules) NoteChanges() {
+	for _, a := range r.actors {
+		a.noteMovedPoints()
+	}
+}
+
+// keepUnsaved lets the next Save return what a hero has that leaves with an unsaved change.
+func (r *rules) keepUnsaved(hero *Actor) {
+	hero.noteMovedPoints()
+	if !hero.hasChanged {
+		return
+	}
+	state, err := r.saveHero(hero)
+	if err != nil {
+		// Never: it is made of texts and numbers that JSON has
+		log.Printf("Room %s: a hero leaves without its last changes: %v", r.room.RoomID(), err) //nolint:gosec // G706: the ID is the server's own, and the error is of the encoder
+		return
+	}
+	if r.left == nil {
+		r.left = make(map[engine.Owner]json.RawMessage)
+	}
+	r.left[hero.owner()] = state
 }
 
 // SaveZone returns the items on the ground.
@@ -171,7 +201,7 @@ func savedName(hero *Actor) string {
 
 // saveHero returns what a hero has, or nil if that is nothing.
 func (r *rules) saveHero(hero *Actor) (json.RawMessage, error) {
-	saved := savedHero{Version: savedVersion, Username: savedName(hero), XP: hero.xp}
+	saved := savedHero{Version: savedVersion, Username: savedName(hero), XP: hero.xp, Attributes: hero.savePoints()}
 	if hero.checkpoint != nil {
 		saved.Zone, saved.Checkpoint = string(hero.checkpoint.zone), hero.checkpoint.GetID()
 	}
@@ -244,9 +274,8 @@ func (r *rules) savedCheckpoint(saved *savedHero) *Checkpoint {
 	return newCheckpoint(game_maps.MapType(saved.Zone), saved.Checkpoint, 0, 0)
 }
 
-// giveBack gives a new hero the experience and the items that were saved for its player.
+// giveBack gives a new hero the items that were saved for its player.
 func (r *rules) giveBack(hero *Actor, saved *savedHero) {
-	hero.xp = saved.XP
 	for _, held := range saved.Items {
 		item := r.addSavedItem(savedItem{ID: held.ID, Kind: held.Kind, X: hero.x, Y: hero.y})
 		item.giveTo(hero)
@@ -304,7 +333,7 @@ func decodeSaved(document json.RawMessage, state any, versions ...int) error {
 // readZone reads a savedZone that this server can play.
 func readZone(document json.RawMessage) (*savedZone, error) {
 	var zone savedZone
-	if err := decodeSaved(document, &zone, zonesVersion, savedVersion); err != nil {
+	if err := decodeSaved(document, &zone, zonesVersion, experienceVersion, savedVersion); err != nil {
 		return nil, err
 	}
 	for _, item := range zone.Items {
@@ -319,10 +348,11 @@ func readZone(document json.RawMessage) (*savedZone, error) {
 }
 
 // readHero reads a savedHero whose items this server knows. One with more experience than the last level needs, such as
-// from a release with other numbers, has as much as that.
+// from a release with other numbers, has as much as that. If the points that it has spent do not fit (see
+// savedPoints.fit), it has all of them free.
 func readHero(document json.RawMessage) (*savedHero, error) {
 	var hero savedHero
-	if err := decodeSaved(document, &hero, zonesVersion, savedVersion); err != nil {
+	if err := decodeSaved(document, &hero, zonesVersion, experienceVersion, savedVersion); err != nil {
 		return nil, err
 	}
 	for _, item := range hero.Items {
@@ -334,6 +364,9 @@ func readHero(document json.RawMessage) (*savedHero, error) {
 		return nil, errors.New("a hero has less than no experience")
 	}
 	hero.XP = min(hero.XP, levels.most())
+	if !hero.Attributes.fit(levels.level(hero.XP)) {
+		hero.Attributes = nil
+	}
 	return &hero, nil
 }
 
@@ -470,4 +503,44 @@ func (Quest) HeroZone(document json.RawMessage) game_maps.MapType {
 		return ""
 	}
 	return game_maps.MapType(hero.Zone)
+}
+
+// savedPoints are the points that a saved hero has spent, by the IDs of the attributes. They are no whole numbers by
+// their type, so that whatever number is saved can be read.
+type savedPoints map[string]float64
+
+// savePoints returns the points that a hero has spent, or nil if it has none.
+func (a *Actor) savePoints() savedPoints {
+	var saved savedPoints
+	for i, points := range a.spent {
+		if points > 0 {
+			if saved == nil {
+				saved = make(savedPoints)
+			}
+			saved[levels.Attributes[i].ID] = float64(points)
+		}
+	}
+	return saved
+}
+
+// fit reports whether a hero of a level can have spent these points: on attributes that there are, on each a whole number
+// from 1, and no more than it has.
+func (s savedPoints) fit(level int) bool {
+	left := float64(levels.points(level))
+	for id, points := range s {
+		if levels.attribute(id) < 0 || points < 1 || points != math.Trunc(points) || points > left {
+			return false
+		}
+		left -= points
+	}
+	return true
+}
+
+// spent returns the points by the places of the attributes in the file. They have to fit.
+func (s savedPoints) spent() []int {
+	spent := make([]int, len(levels.Attributes))
+	for id, points := range s {
+		spent[levels.attribute(id)] = int(points)
+	}
+	return spent
 }

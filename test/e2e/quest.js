@@ -279,3 +279,14 @@ export async function headFor(page, hero, place) {
 export async function letGo(page) {
   for (const key of DIRECTION_KEYS) await page.keyboard.up(key);
 }
+
+// The payloads of the messages of a type that the page sends from now on. Call it before the page opens
+// the game
+export function noteSent(page, type) {
+  const sent = [];
+  page.on('websocket', socket => socket.on('framesent', ({ payload }) => {
+    const message = JSON.parse(payload);
+    if (message.type === type) sent.push(message.payload);
+  }));
+  return sent;
+}

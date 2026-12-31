@@ -1,6 +1,7 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { click } from '../click';
 import GameMenu from './GameMenu';
+import HeroWindow from './HeroWindow';
 import InventoryWindow from './InventoryWindow';
 import ZoneMapWindow from './ZoneMapWindow';
 import { canSignIn, INSECURE_TEXT, signIn, useLogin } from '../login';
@@ -43,9 +44,10 @@ const GameWrapper = ({
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState(null);
 
-  // What the player's hero has, or null without one (see GameModule.js)
+  // What the player's hero has, and its level and attributes, or null without one (see GameModule.js)
   const [inventory, setInventory] = useState(null);
-  // The window that is open: 'menu', 'inventory' or null
+  const [heroSheet, setHeroSheet] = useState(null);
+  // The window that is open: 'menu', 'inventory', 'hero' or null
   const [openWindow, setOpenWindow] = useState(null);
 
   // The next page begins without a window, also after the browser's Back button, which leaves the game open
@@ -99,6 +101,7 @@ const GameWrapper = ({
           setSettings && setSettings(settings);
         },
         onInventoryChange: setInventory,
+        onHeroSheetChange: setHeroSheet,
         onOpenWindowChange: setOpenWindow,
         onUnmarkedChange: setUnmarked,
         onZoneMapOpenChange: setZoneMapOpen,
@@ -152,6 +155,7 @@ const GameWrapper = ({
 
   const toggleMenu = () => window.gameInstance?.toggleMenu();
   const toggleInventory = () => window.gameInstance?.toggleInventory();
+  const toggleHero = () => window.gameInstance?.toggleHero();
   const toggleZoneMap = () => window.gameInstance?.toggleZoneMap();
 
   const { reason } = useLogin();
@@ -162,7 +166,7 @@ const GameWrapper = ({
     <>
       <canvas ref={canvasRef} className="game-canvas" />
 
-      {/* First, as the corner, the menu and the inventory lie over it */}
+      {/* First, as the corner, the menu and the windows of the hero lie over it */}
       {unmarked && zoneMapOpen && (
         <ZoneMapWindow zoneName={zoneName} unmarked={unmarked} onClose={toggleZoneMap} />
       )}
@@ -174,7 +178,12 @@ const GameWrapper = ({
           <button type="button" className="map-button" onClick={click(toggleZoneMap)}>Map (M)</button>
         )}
         {inventory && (
-          <button type="button" className="inventory-button" onClick={click(toggleInventory)}>Inventory (I)</button>
+          <button type="button" className="window-button" onClick={click(toggleInventory)}>Inventory (I)</button>
+        )}
+        {heroSheet && (
+          <button type="button" className="window-button" onClick={click(toggleHero)}>
+            Hero (K){heroSheet.free > 0 && `: ${heroSheet.free}`}
+          </button>
         )}
       </div>
 
@@ -194,6 +203,16 @@ const GameWrapper = ({
           onEquip={(id) => window.gameInstance?.equip(id)}
           onDrop={(id) => window.gameInstance?.dropItem(id)}
           onClose={toggleInventory}
+        />
+      )}
+
+      {heroSheet && openWindow === 'hero' && (
+        <HeroWindow
+          sheet={heroSheet}
+          onRaise={(id, points) => window.gameInstance?.raiseAttribute(id, points)}
+          onLower={(id) => window.gameInstance?.lowerAttribute(id)}
+          onReset={() => window.gameInstance?.resetAttributes()}
+          onClose={toggleHero}
         />
       )}
 

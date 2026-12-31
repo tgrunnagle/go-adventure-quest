@@ -39,7 +39,6 @@ func (r *GameRoom) removeLostPlayers() []string {
 	}
 	if len(lost) > 0 {
 		r.updateGameMasterLocked()
-		r.saveChangesLocked()
 	}
 	return lost
 }
