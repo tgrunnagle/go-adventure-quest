@@ -23,7 +23,7 @@ settings and bots, and can be a training room that runs faster than real time or
 advances only when the trainer steps it. The engine runs the rooms, and the rules are those of the game
 behind it: the quest, a co-op game on maps larger than the
 screen. Most of its enemies follow a simple script or a model; a script-only enemy
-follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `stalk.go`, `paths.go`).
+follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `stalk.go`, `boss.go`, `paths.go`).
 
 - [Backend overview and directory tree](backend/overview.md): summary, tech stack, source tree,
   extension points
@@ -38,7 +38,8 @@ follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `
 - [Login](backend/login.md): accounts and access tokens, the settings, what is checked where, Keycloak in compose
 - [Settings and the game master](backend/game-master.md)
 - [The quest](backend/quest.md): the co-op game: heroes, enemies, attacks, bolts, checkpoints,
-  and the scripts of the enemies, two of which find their way around walls
+  and the scripts of the enemies, some of which find their way around walls
+- [The boss of the quest](backend/boss.md): the Warden, its hall, its two attacks, and what it leaves
 - [Stamina, the dodge roll and the guard](backend/defence.md): what attacks, rolls and blocks cost, i-frames,
   guard break, parry and stagger, when an attack settles whether it hurts a hero, and what counts on a slow connection
 - [Items of the quest](backend/items.md): weapons and attack sets, items on the ground and held, picking
@@ -128,6 +129,7 @@ module's `initGame()`.
 | Change stamina, the dodge roll, the guard of heroes or shieldbearers, the parry or when an attack hurts | [backend/defence.md](backend/defence.md) | `backend/pkg/quest/stamina.go`, `roll.go`, `guard.go`, `hold.go`, `bolt.go`, `rules.go`, `kinds.json` |
 | Change the numbers of the quest, or add a kind of enemy | [backend/quest.md](backend/quest.md#actors) | `backend/pkg/quest/kinds.json`, `kinds.go`, and its copy `bot2/src/bot/game/quest/kinds.json` |
 | Change how the marauder or the hunter fights, or how a script-only enemy finds its way | [backend/quest.md](backend/quest.md#script-only-enemies) | `backend/pkg/quest/raid.go`, `stalk.go`, `paths.go` |
+| Change the Warden, or add a boss | [backend/boss.md](backend/boss.md) | `backend/pkg/quest/boss.go`, `kinds.json`, `items.json`; `frontend/public/game_objects/ActorGameObject.js` |
 | Change how the Bot Service controls enemies in live games | [backend/enemy-control.md](backend/enemy-control.md), [bot/enemy-service.md](bot/enemy-service.md) | `backend/pkg/engine/server/enemy_control.go`, `bot2/src/bot/service/enemy_controller.py` |
 | Change which model plays a kind of enemy in live games | [bot/enemy-service.md](bot/enemy-service.md) | `bot2/src/bot/service/enemy_assignment.py` |
 | Change the levels, attributes or skills of heroes, or what a kill gives | [backend/progression.md](backend/progression.md), [frontend/react-app.md](frontend/react-app.md#hero-window) | `backend/pkg/quest/progression.json`, `progression.go`, `attributes.go`, `skills.go`, `actor.go` (`Actor.numbers()`), `kinds.json`; `frontend/public/Progression.js`, `frontend/src/components/HeroWindow.js` |
@@ -233,7 +235,9 @@ Each term links to the section that defines it.
   enemy controller, while it is **engaged**, which means that it has a target
   ([controlled enemies](backend/quest.md#controlled-enemies)).
 - **Script-only enemy**: an enemy of a kind that no inputs can control, with a script of its own that finds
-  its way around walls: the marauder or the hunter ([script-only enemies](backend/quest.md#script-only-enemies)).
+  its way around walls: the marauder, the hunter or a boss ([script-only enemies](backend/quest.md#script-only-enemies)).
+- **Boss**: an enemy with several attacks that stays in its **hall** and leaves a weapon the first time that it dies. The only one is the
+  **Warden** ([the boss](backend/boss.md)).
 - **Hunter**: the script-only kind with a shot, which aims where a hero will be and moves between its shots
   ([the hunter](backend/quest.md#the-hunter)).
 - **Firing place**: ground from which a hunter can hit its hero, neither too near nor too far away and not where

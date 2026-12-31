@@ -139,9 +139,9 @@ They cost nothing, and work anywhere, in a fight, in any move and for a dead her
 
 ## Who gets it
 
-| Skeleton | Archer | Brute | Marauder | Hunter | Shieldbearer |
-|---|---|---|---|---|---|
-| 50 | 40 | 100 | 40 | 50 | 60 |
+| Skeleton | Archer | Brute | Marauder | Hunter | Shieldbearer | Warden |
+|---|---|---|---|---|---|---|
+| 50 | 40 | 100 | 40 | 50 | 60 | 500 |
 
 When an enemy dies, `bury()` gives each hero of its [zone](zones.md) all of this, once, and does not share it out:
 
@@ -149,6 +149,7 @@ When an enemy dies, `bury()` gives each hero of its [zone](zones.md) all of this
   in its [hold](defence.md#the-hold).
 - **A dead hero** gets it only if it harmed the enemy in this life of the enemy. One that dies in the same tick counts as dead.
 - **A hero that left**, or that is in another zone, gets none.
+- **A [boss](boss.md#what-it-leaves)** gives it only the first time that it dies in a world.
 
 The kill itself still counts only for those who [harmed the enemy](quest.md#actors). All enemies of the Vale give 930 together.
 `parseKinds()` refuses an enemy without `xp`, or with none to give, and a hero with it.

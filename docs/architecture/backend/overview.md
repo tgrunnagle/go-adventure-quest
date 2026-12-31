@@ -108,6 +108,7 @@ backend/
     │   ├── brain.go                  # The script of an enemy that inputs can control
     │   ├── raid.go                   # The script of a script-only enemy with a sweep
     │   ├── stalk.go                  # The script of a script-only enemy with a shot
+    │   ├── boss.go                   # The script of a boss, its hall, and what it leaves
     │   ├── paths.go                  # The ways of script-only enemies around walls
     │   ├── stamina.go, roll.go, guard.go # Stamina, the dodge roll of heroes, the guard of heroes and shieldbearers
     │   ├── hold.go                   # When a player pressed, and when a blow on a hero is settled

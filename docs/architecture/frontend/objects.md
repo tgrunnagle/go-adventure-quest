@@ -94,6 +94,12 @@ shows its wind-up from the first moment:
 | `marauder` | Axe | Raises the axe to one side |
 | `hunter` | Bow of its own, violet as its hood | As the archer. Its bolts look like the archer's |
 | `shieldbearer` | Mace, and a shield | Lets its shield down and raises the mace to one side |
+| `warden` | Glaive | For a sweep raises the glaive to one side, upright. For a charge bends forward (`wardenLow`) and points the glaive ahead, and stays so in the charge |
+
+**The boss.** An enemy whose state has `atk` is a [boss](../backend/boss.md) (`isBoss`), and `atk` says which of its attacks it does. While
+it fights (`eng`), `drawBossBar()` shows its name, its health in numbers and a bar at the middle of the lower edge of the window
+(at most `HUD_BOSS_WIDTH_PX`, 420), also when it is off the screen. `drawOverlay()` calls it for every object that has one. The server
+sends the boss to each hero in its hall, wherever it is there.
 
 **Rolls.** While `act` is `roll`, a hero is a ball without a weapon that turns once in four frames (`heroRoll0` to
 `heroRoll3`, each for `HERO_ROLL_FRAME_MS`, 100 ms), to the left if it goes there. In `recover` it crouches, as

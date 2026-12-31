@@ -34,6 +34,7 @@ attacks cost, how it rolls and how it guards in [Stamina, the dodge roll and the
 | [brain.go](../../../backend/pkg/quest/brain.go) | The script of an enemy that is not script-only, and when it follows inputs instead |
 | [raid.go](../../../backend/pkg/quest/raid.go) | The script of a [script-only enemy](#script-only-enemies) with a sweep |
 | [stalk.go](../../../backend/pkg/quest/stalk.go) | The script of a script-only enemy with a shot, and its [firing places](#the-hunter) |
+| [boss.go](boss.md) | The script of [the Warden](boss.md), a boss, its hall, and what it leaves |
 | [paths.go](../../../backend/pkg/quest/paths.go) | [Path finding](#path-finding) for script-only enemies |
 | [passage.go](../../../backend/pkg/quest/passage.go) | The [passages](zones.md#passages) to other zones, and what a hero takes along |
 | [gate.go](../../../backend/pkg/quest/gate.go) | The [gates](zones.md#gates) and their levers |
@@ -86,7 +87,7 @@ the binary:
 attacks from further away than its bolt or charge goes, or that has an unknown mechanic or a cell that
 means something else, and an enemy with a recovery under [250 ms](defence.md#the-hold). It refuses an attack for the hero, whose attack is that of its weapon, `pauseMs` and `scriptOnly` for the hero, and `scriptOnly` for a
 kind whose mechanic has no script in `scripts`. An enemy needs its `xp`, and the hero has none. The error
-names the kind. `scriptOnly` makes the enemies of a kind [script-only](#script-only-enemies). **A new kind of enemy** with one of the
+names the kind. The seventh kind, `warden`, is a [boss](boss.md) with two attacks, and has its numbers there. `scriptOnly` makes the enemies of a kind [script-only](#script-only-enemies). **A new kind of enemy** with one of the
 mechanics needs an entry there, its cell in a layout and a [look in the
 client](../frontend/objects.md#individual-game-objects), but no rule.
 
@@ -103,7 +104,7 @@ client](../frontend/objects.md#individual-game-objects), but no rule.
 - **Guard.** A hero, and a [shieldbearer](defence.md#the-guard-of-an-enemy), can [block](defence.md#the-guard) a blow for stamina, and a hero can [parry](defence.md#the-parry) it, which
   staggers the attacker.
 - **Death.** Everyone who harmed an enemy since it came to life has killed it, and gets the kill. An
-  enemy returns to its home, a hero to its checkpoint, both with full health and full stamina, which for a hero follow from its [attributes](progression.md#attributes) and [skills](progression.md#skills).
+  enemy but a [boss](boss.md#what-it-leaves) returns to its home, a hero to its checkpoint, both with full health and full stamina, which for a hero follow from its [attributes](progression.md#attributes) and [skills](progression.md#skills).
 - **Checkpoints.** A hero that comes within 36 px of a checkpoint returns there from then on. Until it
   has touched one it returns to the start of the map, in a world of several [zones](zones.md) to that of the first. Several heroes at one place stand around it.
 - **Leaving.** A player that leaves keeps its checkpoint, its items, its [experience, its attributes and its skills](progression.md) for its account or username
@@ -164,7 +165,7 @@ No inputs control an enemy of a kind with `scriptOnly` in `kinds.json`: `Control
 [training step](training-step.md) refuses it as an unknown actor, the [enemy controller](enemy-control.md)
 cannot move it and its `ctl` is never true. The mechanic of its attack chooses its script, from `scripts` in
 brain.go: `raid()` for a sweep, that of the **marauder**, and `stalk()` for a shot, that of the
-[**hunter**](#the-hunter). There is none for a charge.
+[**hunter**](#the-hunter). There is none for a charge. A [boss](boss.md) has a script of its own, `confront()`, and only its ways around walls are as here.
 
 In an attack or a [stagger](defence.md#the-stagger) both only note whether the enemy still sees its target (`watch()`). They share how it chooses and
 follows one:
@@ -253,7 +254,7 @@ edge of the map. The page shows the map from an angle, with the hero always in t
 screen ([the camera](../frontend/engine.md#camera-camerajs)). A corner of that is up to 607 px away from the hero along x or
 y, and the other 100 px (`viewMarginPx`) are a margin, so that what comes in is there before it is seen. The constants in
 [constants.go](../../../backend/pkg/quest/constants.go) repeat the projection of the page. The engine sends only the objects in
-that area ([WebSocket protocol](websocket.md)). Spectators of a training room get the whole map.
+that area ([WebSocket protocol](websocket.md)). A hero in the [hall of a boss](boss.md#the-hall) gets all of the hall too. Spectators of a training room get the whole map.
 
 ## State keys and events
 
@@ -264,7 +265,8 @@ type `hero` or `enemy`) has:
 |-----|---------|
 | `mh` | Its full health |
 | `fac` | Its faction, `heroes` or `monsters` |
-| `kind` | Enemies only: `skeleton`, `archer`, `brute`, `marauder`, `hunter` or `shieldbearer` |
+| `kind` | Enemies only: `skeleton`, `archer`, `brute`, `marauder`, `hunter`, `shieldbearer` or `warden` |
+| `atk` | A [boss](boss.md#the-script) only: the mechanic of the attack that it does, `sweep` or `charge`, or empty |
 | `eng` | Enemies only: whether it is [engaged](#controlled-enemies) |
 | `ctl` | Enemies only: whether outside inputs move it now, so it is controlled and engaged |
 | `sw` | The part of its attack: `windup`, `strike` (only in a charge), `recovery`, or empty |

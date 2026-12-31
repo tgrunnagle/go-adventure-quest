@@ -110,7 +110,7 @@ same break and events. Its numbers are its `guard` and `stamina` in `kinds.json`
   it is dead. No input raises or lowers it.
 - **The pause.** The guard has its time between two attacks: `pauseMs` of the kind, 1500 ms from the end of an attack,
   however it ended, or from when the enemy became engaged, to the next wind-up (`Actor.pause()`, `noteEngaged()`). It holds for a controlled
-  enemy too, and a press of the attack in it waits as [any other](#one-thing-at-a-time). Other kinds have a pause of 0.
+  enemy too, and a press of the attack in it waits as [any other](#one-thing-at-a-time). Of the other kinds only a [boss](boss.md#numbers) has a pause.
 - It never parries: `parseKinds()` refuses the numbers of a parry in its entry.
 
 For blows of a hero with every [attribute](progression.md#attributes) at 10 and no skills:

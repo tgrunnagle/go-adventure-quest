@@ -112,7 +112,7 @@ Manages game object instances, processes server updates, and renders to canvas.
 | `updateAim()` | Points the current player at the pointer or along the controller's angle, each frame |
 | `pointAlongAim()` | The point at a distance from the player along its aim |
 | `getAimState()` | Current player's aim, the server's aim for it, and whether it is alive |
-| `drawOverlay()` | Draws the HUD, the training info and the kill feed at the overlay scale |
+| `drawOverlay()` | Draws the HUD, the health of a [boss](objects.md#individual-game-objects) that fights, the training info and the kill feed at the overlay scale |
 | `drawTrainingInfo()` | Renders training mode overlay (top-right) and returns where it ends, so that the kill feed starts below it |
 | `isReticleShown()` | Whether there is a pointer position and a current player to aim |
 | `drawReticle()` | Draws the reticle at the pointer, or a plain ring until `quest.png` loads (`drawPlainReticle()`) |
