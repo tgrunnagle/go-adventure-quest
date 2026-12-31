@@ -119,6 +119,8 @@ export class GameStateManager {
     startUpdateOrder() {
         // seq of the newest full update applied. It says something about every object
         this.fullUpdateSeq = 0;
+        // Until the first full update, which can hold what happened while there was no connection
+        this.awaitsFullUpdate = true;
         // objectId -> seq of the newest update applied that named the object, where that
         // is newer than the full one. Removed objects stay in it until the next full one
         this.objectSeqs = new Map();
@@ -206,6 +208,7 @@ export class GameStateManager {
                         ...payload.objectStates[objectId],
                     });
                     gameObject.changeSounds(prevState, gameObject.serverState).forEach(sound => {
+                        if (sound === 'level' && this.awaitsFullUpdate) return;
                         this.playSoundOf(gameObject.soundPlayerId(), sound);
                     });
                 }
@@ -235,6 +238,7 @@ export class GameStateManager {
         if (payload.fullUpdate && !(payload.seq < this.fullUpdateSeq)) {
             this.settings = payload.settings ?? null;
         }
+        if (payload.fullUpdate) this.awaitsFullUpdate = false;
         this.recordUpdateOrder(payload);
 
         if (payload.events) {

@@ -74,7 +74,8 @@ makes with the Web Audio API. There are no sound files.
   `GameStateManager.playSound()` drops them when another player causes them. Those that another player or an
   enemy causes are quieter (`SOUND_OTHERS_VOLUME_RATIO`), but a hit, a kill and a met blow are loud
   also for the one who is hit or killed, or whose guard it was.
-- The first state seen of an object makes no sound, so joining a game is silent.
+- The first state seen of an object makes no sound, so joining a game is silent. A level that a hero got while the page had no connection
+  is silent too: `level` does not play before the first full update after a rejoin (`awaitsFullUpdate`).
 - The same sound does not start twice within `SOUND_REPEAT_MS` (50 ms).
 - Browsers allow sound only after a click or a key, so `unlock()` runs on each one on the page, the
   lobby included, and on each button press of a controller that is read. A browser may still refuse
