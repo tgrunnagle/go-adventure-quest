@@ -30,11 +30,6 @@
   margin: 0.25rem 0;
 }
 
-/* The text font has no bold, and browsers would smear one */
-.game-menu strong {
-  font-weight: normal;
-}
-
 .game-menu > p strong {
   color: #8c2f45;
   font-family: var(--code-font);

@@ -1,7 +1,9 @@
 // Stand-ins for the parts of the browser the game client uses, shared by tests
 // that draw whole frames or run the Game itself.
 
-// A 2D context that records what is drawn, each entry as {name, args, x, y, scale}:
+import assert from 'node:assert/strict';
+
+// A 2D context that records what is drawn, each entry as {name, args, x, y, fillStyle, font, scale}:
 // the method, its arguments, and where its first point is on the canvas once
 // the context's transform is applied. scale is how many pixels of the canvas a unit was wide then.
 export class FakeContext {
@@ -31,7 +33,7 @@ export class FakeContext {
 
     record(name, args, x, y) {
         const [a, b, c, d, e, f] = this.matrix;
-        this.drawn.push({ name, args, x: a * x + c * y + e, y: b * x + d * y + f, fillStyle: this.fillStyle, scale: a });
+        this.drawn.push({ name, args, x: a * x + c * y + e, y: b * x + d * y + f, fillStyle: this.fillStyle, font: this.font, scale: a });
     }
 
     fillRect(...args) { this.record('fillRect', args, args[0], args[1]); }
@@ -185,6 +187,10 @@ export function fakeClock(t, now = 10_000) {
     t.mock.method(performance, 'now', () => clock.now);
     return clock;
 }
+
+export const assertNear = (actual, expected, message) => (
+    assert.ok(Math.abs(actual - expected) < 1e-6, `${message}: ${actual} is not ${expected}`)
+);
 
 export const heroState = (id, state) => ({
     id, objectType: 'hero', name: id, x: 100, y: 100, dx: 0, dy: 0, dir: 0, rad: 14, h: 100, mh: 100, dead: false,

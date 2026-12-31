@@ -82,6 +82,8 @@ class Game {
     // Canvas and rendering
     this.canvas = null;
     this.ctx = null;
+    // The canvas too, but kept by cleanupGame(), so that Escape opens the menu while the page is there without a game
+    this.pageCanvas = null;
     // The view: the size of the canvas in game pixels, which shows a part of the world. CSS decides how large the
     // canvas is shown, and updateCanvasScale() fits the view to that
     this.canvasSizeX = 0;
@@ -118,7 +120,7 @@ class Game {
     this.isGuardPressMissed = false;
     // Whether the right mouse button was last pressed on the canvas: the menu of the browser stays closed then,
     // also if it is let go somewhere else
-    this.isMenuBlocked = false;
+    this.isContextMenuBlocked = false;
     // What the controller did in the last frame (see readPad in Gamepad.js), null while it is not read
     this.padState = null;
     this.lastAimSentMs = null;
@@ -304,7 +306,7 @@ class Game {
     this.isGuardToRepeat = false;
     this.isGuardPressMissed = false;
     this.awaitsNewZone = false;
-    this.isMenuBlocked = false;
+    this.isContextMenuBlocked = false;
     this.padState = null;
     this.mousePosition = null;
     this.lastSentAim = null;
@@ -940,7 +942,7 @@ class Game {
   handleCanvasMouseDown(e) {
     // Not on a button or a window over the canvas. The texts there let the mouse through
     const isOnCanvas = Boolean(e.target) && e.target === this.canvas;
-    if (e.button === RIGHT_BUTTON) this.isMenuBlocked = isOnCanvas;
+    if (e.button === RIGHT_BUTTON) this.isContextMenuBlocked = isOnCanvas;
     if (!isOnCanvas) return;
     this.aimWithMouse(e);
 
@@ -957,8 +959,8 @@ class Game {
 
   // Comes with the press of the right button or with its release, by the system
   handleContextMenu(e) {
-    if (this.isMenuBlocked) e.preventDefault();
-    this.isMenuBlocked = false;
+    if (this.isContextMenuBlocked) e.preventDefault();
+    this.isContextMenuBlocked = false;
   }
 
   // Attacks towards a point. The server does not need the release
@@ -1086,7 +1088,7 @@ class Game {
     if (width && height) {
       this.setView(...viewOf([width, height], this.sentSize));
       const overlayPx = overlayScaleOf(this.canvas.clientWidth, this.canvas.clientHeight) * pixelRatio;
-      this.gameStateManager.overlayScale = overlayPx * this.canvasSizeX / width;
+      this.gameStateManager.gamePxPerOverlayPx = overlayPx * this.canvasSizeX / width;
     }
     this.ctx.setTransform(width / this.canvasSizeX, 0, 0, height / this.canvasSizeY, 0, 0);
   }

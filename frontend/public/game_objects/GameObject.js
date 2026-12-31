@@ -66,9 +66,9 @@ export class GameObject {
             : {};
     }
 
-    // viewer is the object of this page's player, or undefined for a spectator. Texts are drawn overlayScale times as
-    // large, in game pixels (see drawAtScale())
-    render(canvasCtx, timestamp, viewer, overlayScale) {
+    // viewer is the object of this page's player, or undefined for a spectator. Texts are drawn
+    // gamePxPerOverlayPx times as large, in game pixels (see drawAtScale())
+    render(canvasCtx, timestamp, viewer, gamePxPerOverlayPx) {
         return;
     }
 

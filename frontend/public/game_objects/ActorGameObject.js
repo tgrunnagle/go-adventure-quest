@@ -72,7 +72,7 @@ class ActorGameObject extends GameObjectWithPosition {
         return sw || (act && act !== GUARD) ? dir : this.interpDirection();
     }
 
-    render(canvasCtx, timestamp, viewer, overlayScale) {
+    render(canvasCtx, timestamp, viewer, gamePxPerOverlayPx) {
         const { predictedX: x, predictedY: y } = this.interpPosition(timestamp);
         const dir = this.direction() ?? 0;
         if (this.serverState.dead) return;
@@ -83,7 +83,7 @@ class ActorGameObject extends GameObjectWithPosition {
         } else {
             this.drawPlain(canvasCtx, x, y, dir);
         }
-        this.drawOverhead(canvasCtx, x, y - this.serverState.rad, overlayScale);
+        this.drawOverhead(canvasCtx, x, y - this.serverState.rad, gamePxPerOverlayPx);
     }
 
     drawSprites(canvasCtx, timestamp, x, y, dir) {
@@ -139,7 +139,7 @@ class ActorGameObject extends GameObjectWithPosition {
     }
 
     // What is over the head of the actor, from top up. Its health bar grows with it, but not a text
-    drawOverhead(canvasCtx, x, top, overlayScale) {
+    drawOverhead(canvasCtx, x, top, gamePxPerOverlayPx) {
         this.drawHealthBar(canvasCtx, x, top - 16);
     }
 
@@ -290,13 +290,13 @@ export class HeroGameObject extends ActorGameObject {
         return this.staminaFlashStartMs !== null && timestamp - this.staminaFlashStartMs < Constants.HUD_STAMINA_FLASH_MS;
     }
 
-    drawOverhead(canvasCtx, x, top, overlayScale) {
-        super.drawOverhead(canvasCtx, x, top, overlayScale);
+    drawOverhead(canvasCtx, x, top, gamePxPerOverlayPx) {
+        super.drawOverhead(canvasCtx, x, top, gamePxPerOverlayPx);
         canvasCtx.fillStyle = Constants.HERO_NAME_COLOR;
         canvasCtx.font = '16px VT323, Arial';
         canvasCtx.textAlign = 'center';
         canvasCtx.textBaseline = 'alphabetic';
-        drawAtScale(canvasCtx, x, top - 21, overlayScale, () => canvasCtx.fillText(this.serverState.name, 0, 0));
+        drawAtScale(canvasCtx, x, top - 21, gamePxPerOverlayPx, () => canvasCtx.fillText(this.serverState.name, 0, 0));
     }
 
     // Its health, stamina, kills and weapon, and that it is dead

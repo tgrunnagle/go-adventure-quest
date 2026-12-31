@@ -27,9 +27,9 @@ export class ItemGameObject extends GameObject {
     }
 
     // Says what it is and what picks it up, for a player whose hero is near
-    drawPrompt(canvasCtx, key, overlayScale) {
+    drawPrompt(canvasCtx, key, gamePxPerOverlayPx) {
         const { x, y, kind } = this.serverState;
         const text = `${key}: ${weaponOf(kind).name}`;
-        drawAtScale(canvasCtx, x, y + Constants.ITEM_PROMPT_OFFSET_PX, overlayScale, () => drawLabel(canvasCtx, text));
+        drawAtScale(canvasCtx, x, y + Constants.ITEM_PROMPT_OFFSET_PX, gamePxPerOverlayPx, () => drawLabel(canvasCtx, text));
     }
 }

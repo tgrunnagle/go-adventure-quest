@@ -27,7 +27,7 @@ starts loading the sprite sheets (`sprites.load()`).
 - `keysPressed` - Map of the held keys, by the names sent to the server (`W`, `A`, `S`, `D`,
   `SPACE`), to the devices that hold each one (keyboard, pad), in the order they were pressed
 - `guardDevices` - The devices that hold the guard (mouse, pad); `isGuardToRepeat` says whether to press it again after a
-  rejoin, and `isMenuBlocked` whether the browser's menu stays closed (see Guard below)
+  rejoin, and `isContextMenuBlocked` whether the browser's menu stays closed (see Guard below)
 - `padState` - What the controller did in the last frame, null while it is not read
 - `simTime` - The sim time of the newest update and when it came, for the [seen time](protocol.md#message-types) of inputs
 - `socket`, `wsConnected` - The connection of the open game (null without one), and whether it is
@@ -173,7 +173,7 @@ Manages game object instances, processes server updates, and renders to canvas.
   backdrop](rendering.md#blocks-and-backdrop-blocklayerjs))
 - `camera`, `worldSizeX`, `worldSizeY` - The part of the world that the canvas shows, and the size of
   the world (see [Camera](#camera-camerajs))
-- `overlayScale` - How many game pixels a pixel of the overlay is wide
+- `gamePxPerOverlayPx` - The [overlay scale](#camera-camerajs) in game pixels, in which everything is drawn
 - `impact` - Impact instance, the shake and hit-pause of the last kill (see [Kill
   effects](effects.md#kill-effects-killeffectsjs))
 - `killFeed` - KillFeed instance (see [Kill feed](effects.md#kill-feed-killfeedjs))

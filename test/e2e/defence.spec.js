@@ -15,8 +15,8 @@ async function noteStamina(page) {
     window.staminaNotes = [];
     const BAR = [232, 195, 60]; // HERO_STAMINA_COLOR in Constants.js
     const FLASH = [255, 106, 92]; // HUD_STAMINA_FLASH_COLOR
-    // The row through the middle of the bar, below that of the health, in CSS pixels, of which the overlay's are none
-    // larger in the window of the tests
+    // The row through the middle of the bar, below that of the health, in CSS pixels: the overlay scale is 1
+    // in the window of the tests, so the pixels of the HUD are CSS pixels
     const { canvas } = window.gameInstance;
     const [left, width, y] = [20, 190, canvas.clientHeight - 72];
     let [lastSt, lastMs] = [null, 0];
@@ -300,7 +300,7 @@ test('AC1.7: letting go of the button anywhere lowers the guard, and so does a l
   expect(menus.length).toBeGreaterThan(0);
   expect(menus.every(Boolean)).toBe(true);
 
-  // On which a press raises nothing
+  // A right press on the menu raises no guard
   await alice.mouse.down({ button: 'right' });
   await alice.waitForTimeout(300);
   expect(await act()).toBe('');

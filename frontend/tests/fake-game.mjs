@@ -44,7 +44,7 @@ export const loadGame = async () => {
     game.guardDevices.clear();
     game.isGuardToRepeat = false;
     game.isGuardPressMissed = false;
-    game.isMenuBlocked = false;
+    game.isContextMenuBlocked = false;
     game.padState = null;
     game.lastAimSentMs = null;
     game.lastSentAim = null;

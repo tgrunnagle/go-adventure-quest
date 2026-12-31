@@ -9,7 +9,7 @@ const LABEL_OFFSET_PX = 34; // from the passage up to the middle of its label
 // A place where a hero goes into another zone: a light on the ground between two posts, with the name of that zone
 // over it
 export class PassageGameObject extends GameObjectWithPosition {
-    render(canvasCtx, timestamp, viewer, overlayScale) {
+    render(canvasCtx, timestamp, viewer, gamePxPerOverlayPx) {
         const { x, y, name } = this.serverState;
         const radius = Constants.PASSAGE_RADIUS_PX;
         const glow = 0.5 + 0.5 * Math.sin(timestamp / PULSE_MS * 2 * Math.PI);
@@ -29,6 +29,6 @@ export class PassageGameObject extends GameObjectWithPosition {
             canvasCtx.fillRect(left - 2, top - 4, POST_WIDTH_PX + 4, 6);
         }
 
-        if (name) drawAtScale(canvasCtx, x, y - LABEL_OFFSET_PX, overlayScale, () => drawLabel(canvasCtx, name));
+        if (name) drawAtScale(canvasCtx, x, y - LABEL_OFFSET_PX, gamePxPerOverlayPx, () => drawLabel(canvasCtx, name));
     }
 }

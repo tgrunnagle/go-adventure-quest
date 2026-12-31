@@ -10,7 +10,7 @@ import { RENDERERS } from '../public/game_objects/registry.js';
 import { facingOf } from '../public/game_objects/ActorGameObject.js';
 import { DEFAULT_WEAPON, weaponAngle, WEAPONS } from '../public/Weapons.js';
 import { ACTOR_POSES, ART_SCALE, backdropSheet, FRAMES, sprites } from '../public/Sprites.js';
-import { FakeCanvas, installFakeBrowser, playInWindow } from './fake-browser.mjs';
+import { assertNear, FakeCanvas, installFakeBrowser, playInWindow } from './fake-browser.mjs';
 import { loadGameWithInput, PLAYER_ID } from './fake-game.mjs';
 
 installFakeBrowser();
@@ -146,7 +146,6 @@ const drawnInWindow = async (size, states, pixelRatio = 1) => {
     const css = (drawn) => ({ ...drawn, x: drawn.x / pixelRatio, y: drawn.y / pixelRatio, scale: drawn.scale / pixelRatio });
     return frame().map(css);
 };
-const assertNear = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < 1e-6, `${message}: ${actual} is not ${expected}`);
 
 test('AC2.1: the HUD keeps its size in small windows, and grows in large ones with its distance from the edges', async () => {
     for (const [size, pixelRatio, width, margin] of [
@@ -167,9 +166,8 @@ test('AC2.2: the name over a hero has the size of the overlay, in the middle ove
     for (const [size, pixelRatio, height] of [[[1280, 720], 1, 16], [[1920, 1080], 1, 24], [[1920, 1080], 1.5, 24]]) {
         const drawn = await drawnInWindow(size, [hero('ann')], pixelRatio);
         const at = drawn.findIndex(({ name, args }) => name === 'fillText' && args[0] === 'ann');
-        // The font has 16 px
         const name = drawn[at];
-        assertNear(16 * name.scale, height, `height at ${size}`);
+        assertNear(parseInt(name.font, 10) * name.scale, height, `height at ${size}`);
         const bar = drawn.slice(0, at).findLast(({ name, fillStyle }) => name === 'fillRect' && fillStyle === Constants.HEALTH_BAR_BG_COLOR);
         assertNear(name.x, bar.x + bar.args[2] * bar.scale / 2, `middle at ${size}`);
         assert.ok(name.y < bar.y && bar.y - name.y < 16, `${name.y} is just over ${bar.y}`);

@@ -3,7 +3,7 @@ import { beforeEach, test } from 'node:test';
 
 import { sprites } from '../public/Sprites.js';
 import { overlayScaleOf, viewOf } from '../public/View.js';
-import { fakeClock, heroState, installFakeBrowser, playInWindow } from './fake-browser.mjs';
+import { assertNear, fakeClock, heroState, installFakeBrowser, playInWindow } from './fake-browser.mjs';
 
 installFakeBrowser();
 const { default: game } = await import('../public/GameModule.js');
@@ -16,10 +16,6 @@ beforeEach((t) => {
     sprites.images = {};
     t.mock.method(console, 'log', () => {});
 });
-
-const assertNear = (actual, expected, message) => (
-    assert.ok(Math.abs(actual - expected) < EPSILON, `${message}: ${actual} is not ${expected}`)
-);
 
 test('AC1.1: the view is the largest one in the shape of the window', () => {
     for (const [size, view] of [

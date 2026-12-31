@@ -67,10 +67,14 @@
 
 /* The text font has no bold, and browsers would smear one */
 .game-title h2,
+.game-container strong {
+  font-weight: normal;
+}
+
+.game-title h2,
 .game-title strong,
 .spectator-info strong {
   color: var(--gold);
-  font-weight: normal;
 }
 
 .spectator-info {

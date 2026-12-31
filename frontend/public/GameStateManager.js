@@ -51,8 +51,8 @@ export class GameStateManager {
         // through the camera
         this.canvasSizeX = 0;
         this.canvasSizeY = 0;
-        // How many game pixels a pixel of the overlay is wide
-        this.overlayScale = 1;
+        // How many game pixels a pixel of the overlay is wide, where overlayScaleOf() in View.js says how many CSS pixels
+        this.gamePxPerOverlayPx = 1;
         this.worldSizeX = 0;
         this.worldSizeY = 0;
         this.camera = new Camera();
@@ -345,9 +345,9 @@ export class GameStateManager {
 
     // Draws what does not move with the world, in pixels of the overlay
     drawOverlay(canvasCtx, timestamp) {
-        const [width, height] = [this.canvasSizeX / this.overlayScale, this.canvasSizeY / this.overlayScale];
+        const [width, height] = [this.canvasSizeX / this.gamePxPerOverlayPx, this.canvasSizeY / this.gamePxPerOverlayPx];
         canvasCtx.save();
-        canvasCtx.scale(this.overlayScale, this.overlayScale);
+        canvasCtx.scale(this.gamePxPerOverlayPx, this.gamePxPerOverlayPx);
         this.gameObjects[this.currentPlayerObjectId]?.drawHud(canvasCtx, width, height, timestamp);
         const trainingInfoBottom = this.drawTrainingInfo(canvasCtx, width);
         this.killFeed.render(canvasCtx, timestamp, width - Constants.OVERLAY_MARGIN_PX,
@@ -410,10 +410,10 @@ export class GameStateManager {
         // By layer, and in the order they came within one
         const viewer = this.gameObjects[this.currentPlayerObjectId];
         objects.sort((a, b) => a.layer - b.layer).forEach(gameObject => {
-            gameObject.render(canvasCtx, timestamp, viewer, this.overlayScale);
+            gameObject.render(canvasCtx, timestamp, viewer, this.gamePxPerOverlayPx);
         });
         // By the key of the device that the player aims with
-        itemInReach(this.gameObjects, viewer)?.drawPrompt(canvasCtx, this.aimAngle == null ? 'E' : 'Y', this.overlayScale);
+        itemInReach(this.gameObjects, viewer)?.drawPrompt(canvasCtx, this.aimAngle == null ? 'E' : 'Y', this.gamePxPerOverlayPx);
         this.animationManager.render(canvasCtx, timestamp);
         canvasCtx.restore();
     }

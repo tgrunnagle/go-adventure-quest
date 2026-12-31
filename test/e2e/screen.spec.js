@@ -204,6 +204,35 @@ test('AC3.6: in a window of 1024x576 every button of a full menu can be reached 
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
 
+test('the next page of a game that was left with the Back button begins without a window', async ({ page }) => {
+  await createGame(page, 'Alice');
+  await openMenu(page);
+  await page.goBack();
+  await expect(page).toHaveURL('/');
+  await page.goForward();
+  await expect(menuButton(page)).toBeVisible();
+  await expectPlayers(page, ['Alice']);
+  await expect(menuOf(page)).toBeHidden();
+});
+
+test('an inventory that is higher than the window scrolls inside itself, and its texts are not bold', async ({ page }) => {
+  await createGame(page, 'Alice');
+  await inventoryButton(page).click();
+  await expect(inventory(page).getByText('Sword')).toHaveCSS('font-weight', '400');
+  const size = [1024, 150];
+  await setWindow(page, size);
+  const box = await inventory(page).boundingBox();
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(size[1]);
+  const close = inventory(page).getByRole('button', { name: 'Close', exact: true });
+  await expect(close).not.toBeInViewport({ ratio: 1 });
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 1000);
+  await expect(close).toBeInViewport({ ratio: 1 });
+  await close.click();
+  await expect(inventory(page)).toHaveCount(0);
+});
+
 test('AC4.1: a click on the buttons of the overlay and in the menu is no attack, and one on the name of the world is', async ({ page }) => {
   const clicks = [];
   page.on('websocket', socket => socket.on('framesent', ({ payload }) => {
