@@ -153,6 +153,21 @@ test('M and the button open and close the map, but not in a field, as a shortcut
     assert.equal(game.zoneMapOpen, false, 'after the game');
 });
 
+test('a closed gate is a wall on the map, and an open one is not', async (t) => {
+    const { game, press, receive, padFrame } = await loadGameWithMap(t);
+    const canvas = mapCanvas(0, 0);
+    game.setZoneMapCanvas(canvas);
+    const gate = (open) => ({ ...blockState('g', 800, 400), objectType: 'gate', open });
+    receive('Party', { seq: 1, players: [ann] });
+    receive('GameState', { seq: 1, fullUpdate: true, objectStates: statesById(heroState(PLAYER_ID), blockState('b', 400, 400), gate(false)) });
+    press('m');
+    padFrame();
+    assert.deepEqual(wallsOf(canvas).map(([corner]) => corner.map(Math.round)), [[120, 120], [240, 120]]);
+    receive('GameState', { seq: 2, objectStates: statesById(gate(true)) });
+    padFrame();
+    assert.deepEqual(wallsOf(canvas).map(([corner]) => corner.map(Math.round)), [[120, 120]]);
+});
+
 test('the newest Party counts, also across zones, and the own hero is where the page has it', async (t) => {
     const { game, receive, enter, padFrame } = await loadGameWithMap(t);
     const listed = [];

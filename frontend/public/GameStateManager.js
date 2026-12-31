@@ -53,7 +53,7 @@ export class GameStateManager {
         this.worldSizeX = 0;
         this.worldSizeY = 0;
         this.camera = new Camera();
-        // The blocks as walls for the prediction, or null until it needs them (see slide())
+        // The walls for the prediction, or null until it needs them (see slide())
         this.solids = null;
         this.prediction = this.newPrediction();
 
@@ -106,10 +106,14 @@ export class GameStateManager {
         return new Prediction((...way) => this.slide(...way), weapon => weaponOf(weapon).attackSet);
     }
 
-    // Where a round body ends that moves among the blocks, as [x, y]
+    // The polygons of all that is a wall now: the blocks and the closed gates
+    walls() {
+        return Object.values(this.gameObjects).map(({ wall }) => wall).filter(Boolean);
+    }
+
+    // Where a round body ends that moves among the walls, as [x, y]
     slide(x, y, radius, moveX, moveY) {
-        this.solids ??= new Solids(Object.values(this.gameObjects)
-            .filter(({ isBlock, serverState }) => isBlock && serverState.pts?.length > 2).map(({ serverState }) => serverState.pts));
+        this.solids ??= new Solids(this.walls());
         return this.solids.slide(x, y, radius, moveX, moveY);
     }
 
@@ -278,9 +282,10 @@ export class GameStateManager {
 
     }
 
-    // Tells the prediction of a new state of the player's hero, once the blocks of the same update are there
+    // Tells the prediction of a new state of the player's hero, once the walls of the same update are there
     updatePrediction({ objectStates, fullUpdate, simTimeMs, seq }) {
-        if (fullUpdate || Object.keys(objectStates).some(id => !objectStates[id] || this.gameObjects[id]?.isBlock)) this.solids = null;
+        // What has points is a wall, or was one, as a gate that has just been opened
+        if (fullUpdate || Object.keys(objectStates).some(id => !objectStates[id] || objectStates[id].pts)) this.solids = null;
         const id = this.currentPlayerObjectId;
         const hero = this.gameObjects[id];
         if (!hero) {

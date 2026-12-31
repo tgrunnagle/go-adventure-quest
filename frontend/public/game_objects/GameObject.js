@@ -66,6 +66,11 @@ export class GameObject {
         return false;
     }
 
+    // The polygon of a wall that the object is now, as a list of points {X, Y}, or null for one that is none
+    get wall() {
+        return null;
+    }
+
     // Objects of a higher layer are drawn over those of a lower one
     get layer() {
         return 0;

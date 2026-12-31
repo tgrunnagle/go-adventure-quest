@@ -2,6 +2,7 @@ import { BoltGameObject } from './BoltGameObject.js';
 import { CheckpointGameObject } from './CheckpointGameObject.js';
 import { EnemyGameObject, HeroGameObject } from './ActorGameObject.js';
 import { BlockGameObject } from './BlockGameObject.js';
+import { GateGameObject } from './GateGameObject.js';
 import { ItemGameObject } from './ItemGameObject.js';
 import { PassageGameObject } from './PassageGameObject.js';
 
@@ -15,4 +16,5 @@ export const RENDERERS = new Map([
     ['bolt', BoltGameObject],
     ['item', ItemGameObject],
     ['passage', PassageGameObject],
+    ['gate', GateGameObject],
 ]);

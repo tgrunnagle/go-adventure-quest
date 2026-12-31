@@ -27,6 +27,16 @@ type PassageMetadata struct {
 	Arrival LayoutIndex `json:"arrival"`
 }
 
+// GateMetadata is a wall across a way of a map that can be opened.
+type GateMetadata struct {
+	// ID is unique on the map. It must never change, as saved worlds have it (see docs/architecture/backend/maps.md)
+	ID string `json:"id"`
+	// Cells are open ones of the layout, which fill a rectangle
+	Cells []LayoutIndex `json:"cells"`
+	// Lever is the cell at which it is opened
+	Lever LayoutIndex `json:"lever"`
+}
+
 type MapMetadata struct {
 	MapName        string        `json:"map_name"`
 	Theme          string        `json:"theme"` // Art the client draws the map with: a key of ROOM_THEMES in frontend/public/RoomThemes.js
@@ -46,7 +56,9 @@ type MapMetadata struct {
 	IDPrefix string `json:"id_prefix"`
 	// Passages lead to other maps, which with this one are the zones of a world (see Catalog.Zones)
 	Passages []PassageMetadata `json:"passages"`
-	MapType  MapType           `json:"-"` // The name of the file, not read from it
+	// Gates are closed when the map is new
+	Gates   []GateMetadata `json:"gates"`
+	MapType MapType        `json:"-"` // The name of the file, not read from it
 }
 
 // SizePx returns the size of the map in pixels.

@@ -72,6 +72,24 @@ test('a passage is drawn where it is, with the name of the zone behind it, under
     assert.equal(Constants.PASSAGE_RADIUS_PX, 24, 'PassageTouchPx in backend/pkg/quest/constants.go');
 });
 
+test('a closed gate is drawn with bars and an open one without, each with its lever, under the heroes', () => {
+    const pts = [[970, 660], [1030, 660], [1030, 680], [970, 680]].map(([X, Y]) => ({ X, Y }));
+    const gate = (open) => ({ id: 'gate-1', objectType: 'gate', x: 1000, y: 670, pts, lever: { X: 1050, Y: 720 }, open });
+    const look = (open) => {
+        const drawn = drawnBy(questWith(hero('ann'), gate(open)));
+        // The rectangles in the place of the gate, and the lever's knob
+        const inGate = drawn.filter(({ name, x, y }) => name === 'fillRect' && x >= 360 && x < 440 && y >= 250 && y < 290);
+        const knobs = drawn.filter(({ name, args }) => name === 'fillRect' && args[2] === 8 && args[3] === 8).map(({ fillStyle }) => fillStyle);
+        const [first, circle] = [drawn.findIndex(({ fillStyle }) => fillStyle === Constants.GATE_FRAME_COLOR), drawn.findIndex(({ name }) => name === 'arc')];
+        assert.ok(first >= 0 && first < circle, `the gate ${first}, the hero ${circle}`);
+        return { bars: inGate.filter(({ fillStyle }) => fillStyle === Constants.GATE_BAR_COLOR).length, knobs };
+    };
+    const [closed, open] = [look(false), look(true)];
+    assert.equal(closed.bars, 7, 'six bars and one across them');
+    assert.equal(open.bars, 0);
+    assert.deepEqual([closed.knobs, open.knobs], [[Constants.LEVER_CLOSED_COLOR], [Constants.LEVER_OPEN_COLOR]]);
+});
+
 test('a spectator sees what is around the first living hero', () => {
     const manager = questWith(hero('bob', { dead: true, x: 1500 }), enemy('bones', { x: 300 }), hero('cat', { x: 1200 }));
     drawnBy(manager);

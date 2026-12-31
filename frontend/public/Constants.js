@@ -129,6 +129,12 @@ export class Constants {
     static PASSAGE_RADIUS_PX = 24; // how near a hero gets to go through, PassageTouchPx on the server
     static PASSAGE_POST_COLOR = '#6f6a80';
     static PASSAGE_POST_TOP_COLOR = '#a7a2b8';
+    // A gate and its lever
+    static GATE_BAR_COLOR = '#4a4652';
+    static GATE_FRAME_COLOR = '#2f2b38';
+    static GATE_SHADE_COLOR = 'rgba(47, 43, 56, 0.45)'; // between the bars
+    static LEVER_CLOSED_COLOR = '#c8324a';
+    static LEVER_OPEN_COLOR = '#4fae4a';
     // How long after a press for the next weapon another press goes on from it, rather than from the weapon
     // that the server says. Longer than any attack, roll or stagger of a hero, for whose end the server waits
     static WEAPON_WANTED_MS = 1000;

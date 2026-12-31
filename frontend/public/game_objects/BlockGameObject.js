@@ -5,6 +5,10 @@ export class BlockGameObject extends GameObjectWithPosition {
         return true;
     }
 
+    get wall() {
+        return this.serverState.pts?.length > 2 ? this.serverState.pts : null;
+    }
+
     // Blocks keep the base class's empty render(): BlockLayer draws them all,
     // behind every other object, and uses this for those it cannot draw as tiles
     drawFlat(canvasCtx) {

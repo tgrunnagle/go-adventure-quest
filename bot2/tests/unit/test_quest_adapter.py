@@ -340,6 +340,30 @@ class TestWalls:
         assert rays[0] == (100 - WALL_STEP_PX) / WALL_RANGE_PX
         assert rays[4] == rays[8] == rays[12] == 1
 
+    def test_closed_gate_is_a_wall_until_it_opens(self) -> None:
+        """Issue #66, also with a `previous` state and without the blocks again."""
+        # Right of the skeleton at (400, 310), with a hero at the other side
+        closed = wall_state("gate-1", 480, 250, 20, 120) | {
+            "objectType": "gate",
+            "open": False,
+        }
+        hero = {HEROES[0]: {"x": 560.0, "y": 310.0}, SKELETON: {"x": 400.0, "y": 310.0}}
+        shut = _state(hero, {"gate-1": closed})
+        assert not shut.walls.is_free(400, 310, 560, 310)
+        assert QuestObserver().build(shut, SKELETON, 0.0)[HERO_PART + VISIBLE] == 0
+
+        def after(previous: QuestState, gate: dict[str, Any]) -> QuestState:
+            objects = {i: actor_state("hero", i) for i in HEROES} | {"gate-1": gate}
+            return parse_quest_state(objects, HEROES, previous, (800, 600))
+
+        assert after(shut, closed).walls is shut.walls
+        opened = after(shut, closed | {"open": True})
+        assert opened.walls.is_free(400, 310, 560, 310)
+        # The blocks are walls as before
+        assert not opened.walls.is_free(400, 310, 400, 5)
+        assert after(opened, closed | {"open": True}).walls is opened.walls
+        assert not after(opened, closed).walls.is_free(400, 310, 560, 310)
+
 
 class TestControls:
     def test_every_decision_sends_every_key(self) -> None:

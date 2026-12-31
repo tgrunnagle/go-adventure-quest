@@ -1127,8 +1127,7 @@ class Game {
       const { predictedX: x, predictedY: y } = own.interpPosition(timestamp);
       marks.push({ id: ownId, x, y, dead: own.serverState.dead, isOwn: true });
     }
-    const walls = Object.values(gameObjects).filter(({ isBlock }) => isBlock).map(({ serverState }) => serverState.pts ?? []);
-    drawZoneMap(canvas.getContext('2d'), { worldSizeX, worldSizeY, walls, marks, scale });
+    drawZoneMap(canvas.getContext('2d'), { worldSizeX, worldSizeY, walls: this.gameStateManager.walls(), marks, scale });
   }
 
   // Hides the system cursor over the canvas while the reticle stands in for it

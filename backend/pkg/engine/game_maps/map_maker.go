@@ -2,6 +2,7 @@ package game_maps
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"go-ws-server/pkg/engine/constants"
@@ -119,6 +120,47 @@ func rectCorners(r mergedRect) []*geo.Point {
 		{X: right, Y: bottom},
 		{X: left, Y: bottom},
 	}
+}
+
+// buildGates returns the gates that metadata describes, on a layout with these rows.
+func buildGates(metadata *MapMetadata, layout []string) ([]Gate, error) {
+	isOpen := func(cell LayoutIndex) bool {
+		return cell.Y >= 0 && cell.Y < len(layout) && cell.X >= 0 && cell.X < len(layout[cell.Y]) && layout[cell.Y][cell.X] != cellBlock
+	}
+	var gates []Gate
+	for i, gate := range metadata.Gates {
+		wrong := func(why string) error {
+			return fmt.Errorf("gate %q of map %s: %s", gate.ID, metadata.MapType, why)
+		}
+		if gate.ID == "" || slices.ContainsFunc(metadata.Gates[:i], func(other GateMetadata) bool { return other.ID == gate.ID }) {
+			return nil, wrong("its ID is empty or that of another gate")
+		}
+		if len(gate.Cells) == 0 {
+			return nil, wrong("it has no cells")
+		}
+		first, last := gate.Cells[0], gate.Cells[0]
+		seen := make(map[LayoutIndex]bool)
+		for _, cell := range gate.Cells {
+			if !isOpen(cell) {
+				return nil, wrong(fmt.Sprintf("its cell %v is no open one of the layout", cell))
+			}
+			seen[cell] = true
+			first = LayoutIndex{X: min(first.X, cell.X), Y: min(first.Y, cell.Y)}
+			last = LayoutIndex{X: max(last.X, cell.X), Y: max(last.Y, cell.Y)}
+		}
+		width, height := last.X-first.X+1, last.Y-first.Y+1
+		if len(seen) != width*height {
+			return nil, wrong("its cells do not fill a rectangle")
+		}
+		if !isOpen(gate.Lever) || seen[gate.Lever] {
+			return nil, wrong("its lever is in a block, in the gate or off the layout")
+		}
+		gates = append(gates, Gate{
+			ID: gate.ID, Corners: rectCorners(mergedRect{X: first.X, Y: first.Y, Width: width, Height: height}),
+			Lever: cellCenter(gate.Lever.X, gate.Lever.Y),
+		})
+	}
+	return gates, nil
 }
 
 // buildMap returns the map that metadata describes, with the blocks of its layout.

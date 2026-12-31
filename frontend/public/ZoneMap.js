@@ -19,7 +19,7 @@ export const zoneMapScale = (worldSizeX, worldSizeY, canvasWidth, canvasHeight) 
     Constants.ZONE_MAP_PART * Math.min(canvasWidth / worldSizeX, canvasHeight / worldSizeY);
 
 // Draws a zone over the whole canvas of ctx, whose resolution has the proportions of the zone. walls are the polygons
-// of the blocks as the server has them, and marks are { id, name, x, y, dead, isOwn }, all in places of the zone.
+// of the blocks and the closed gates as the server has them, and marks are { id, name, x, y, dead, isOwn }, all in places of the zone.
 // scale is that of zoneMapScale(), so that the marks and names have the same size on a map of any size
 export function drawZoneMap(ctx, { worldSizeX, worldSizeY, walls, marks, scale }) {
     const { width, height } = ctx.canvas;
