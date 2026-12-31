@@ -124,18 +124,18 @@ test('AC1.7: after a lost connection the numbers of the inputs begin anew, and t
   await Promise.all([client.close({ code: 4000 }), server.close()]);
   await expect.poll(() => connections.length, { timeout: 10_000 }).toBe(2);
   const numbers = () => connections[1].sent.map(({ payload }) => payload.n).filter(n => n !== undefined);
-  // The key is still held, so the page presses it again
-  await expect.poll(numbers).toEqual([1]);
-  await expect.poll(async () => (await heroOf(alice, 'Alice')).ack).toBe(1);
-  await alice.keyboard.up('s');
+  // The key is still held, so the page presses it again: for the server these are two
   await expect.poll(numbers).toEqual([1, 2]);
+  await expect.poll(async () => (await heroOf(alice, 'Alice')).ack).toBe(2);
+  await alice.keyboard.up('s');
+  await expect.poll(numbers).toEqual([1, 2, 3, 4]);
 
   const { received } = connections[1];
   const answer = received.findIndex(({ type }) => type === 'RejoinGameResponse');
   const first = received.slice(answer).find(({ type, payload }) => type === 'GameState' && payload.objectStates?.[id]).payload.objectStates[id];
   expect([first.ack, first.wait]).toEqual([0, 0]);
 
-  await expect.poll(async () => (await heroOf(alice, 'Alice')).ack).toBe(2);
+  await expect.poll(async () => (await heroOf(alice, 'Alice')).ack).toBe(4);
   await expect.poll(() => alice.evaluate((id) => {
     const hero = window.gameInstance.gameStateManager.gameObjects[id];
     const { predictedX, predictedY } = hero.interpPosition(performance.now());

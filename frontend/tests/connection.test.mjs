@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { heroState } from './fake-browser.mjs';
-import { PLAYER_ID, keyMessage, loadGameWithInput, playerUpdate } from './fake-game.mjs';
+import { PLAYER_ID, loadGameWithInput, playerUpdate, walkMessages } from './fake-game.mjs';
 
 // A connection whose events the test decides. A connection of the browser does not
 // deliver its close event before close() returns, and neither does this one.
@@ -285,7 +285,7 @@ test('after a drop the client rejoins, clears the error and walks on with the he
 
     second.receive('RejoinGameResponse', rejoined);
     assert.equal(shown.error, null);
-    assert.deepEqual(second.sent.slice(1), [keyMessage('D', true), keyMessage('W', true)], 'not A, let go since');
+    assert.deepEqual(second.sent.slice(1), walkMessages('DW', true), 'not A, let go since');
 });
 
 // AC1.6 of #70. The hero stays in the room meanwhile, and on the page too
@@ -413,7 +413,7 @@ test('a hero in another zone: the page drops the zone before, sends the held key
     socket.receive('RejoinGameResponse', moved);
     assert.deepEqual(held(), [], 'nothing of the zone before is left');
     assert.deepEqual([gameStateManager.worldSizeX, gameStateManager.worldSizeY], [2400, 1800]);
-    assert.deepEqual(socket.sent, [keyMessage('D', true)]);
+    assert.deepEqual(socket.sent, walkMessages('D', true));
     assert.deepEqual([infos.at(-1).roomId, infos.at(-1).zoneName], ['moor', 'The Moor']);
 
     // The updates of the new room count from its first. Until the full one the windows of the page stay as they are

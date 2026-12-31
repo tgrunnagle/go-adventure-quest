@@ -28,7 +28,7 @@ frontend/
 │   ├── config.js                   # Generated from .env (backend URLs, login)
 │   ├── GameModule.js               # WebSocket, input handling, animation loop
 │   ├── GameStateManager.js         # Object lifecycle, canvas rendering
-│   ├── Camera.js                   # Where in the world the view is
+│   ├── Camera.js                   # The projection of the ground to the screen, and where the view is
 │   ├── View.js                     # The size of the view and the scale of the overlay, by the window
 │   ├── Weapons.js                  # The look, name and numbers of each weapon
 │   ├── Progression.js              # How experience gives levels
@@ -45,12 +45,14 @@ frontend/
 │   ├── Prediction.js               # Shows the own hero's moves before the server answers
 │   ├── Movement.js                 # Moves a circle among blocks, as the server does
 │   ├── Aim.js                      # Angle wrapping, when to send the aim
+│   ├── WalkKeys.js                 # The walk keys for the server, from the held ones
 │   ├── Gamepad.js                  # Turns an Xbox controller's state into held controls
 │   ├── Sprites.js                  # Sprite sheets: frame names, loading, drawing, tinting
 │   ├── RoomThemes.js               # The room themes and a plain colour for each
-│   ├── BlockLayer.js               # Cached backdrop and tiled blocks, in the room's theme
+│   ├── BlockLayer.js               # Cached ground of the room, in its theme, and the walls' shadows
+│   ├── Walls.js                    # Blocks as walls that stand up, see-through in front of something
 │   ├── sprites/                    # Sprite sheets
-│   │   ├── tiles.png               # Tiles and decorations, a row per room theme (generated)
+│   │   ├── tiles.png               # Tiles of the walls, a row per room theme (generated)
 │   │   ├── quest.png               # Hero, enemies, weapons, bolt, fires, guard, stars and reticle (generated)
 │   │   └── backdrop-<theme>.png    # Backdrop of each room theme (generated)
 │   └── game_objects/
@@ -194,7 +196,10 @@ menu](react-app.md#overlay-and-menu)). They connect via a global singleton:
 | Sounds and mute | [Sounds.js](../../../frontend/public/Sounds.js) | `SOUNDS`, `OWN_ONLY_SOUNDS`, `SoundPlayer` |
 | Sprite frames and drawing | [Sprites.js](../../../frontend/public/Sprites.js) | `SHEETS`, `FRAMES`, `sprites` |
 | Size of the view, scale of the overlay | [View.js](../../../frontend/public/View.js) | `viewOf()`, `overlayScaleOf()` |
-| Backdrop and blocks | [BlockLayer.js](../../../frontend/public/BlockLayer.js) | `BlockLayer` |
+| Projection of the ground to the screen, camera | [Camera.js](../../../frontend/public/Camera.js) | `project()`, `unproject()`, `Camera` |
+| Ground | [BlockLayer.js](../../../frontend/public/BlockLayer.js) | `BlockLayer` |
+| Walls | [Walls.js](../../../frontend/public/Walls.js) | `Walls`, `WallCell` |
+| Walk keys for the server | [WalkKeys.js](../../../frontend/public/WalkKeys.js) | `turnWalkKeys()` |
 | Place and pose of the own hero | [Prediction.js](../../../frontend/public/Prediction.js) | `Prediction`, `HeroGameObject.interpPosition()` |
 | Drawn position of all others: snap to the server's, then extrapolate | [GameObject.js](../../../frontend/public/game_objects/GameObject.js) | `interpPosition()` |
 | Drawn direction: the own aim for the current player, else the server's | [GameObject.js](../../../frontend/public/game_objects/GameObject.js) | `interpDirection()` |

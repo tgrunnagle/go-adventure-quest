@@ -3,16 +3,13 @@ import {
   roomSettings, startTwoPlayerGame, test,
 } from './game.js';
 import {
-  BOW, enemyOf, goToMoor, goToVale, runAlong, strikeInReach, walkTo, walkToPlace, weaponOf,
+  BOW, enemyOf, goToMoor, goToVale, keysTo, onPage, strikeInReach, walkTo, walkToPlace, weaponOf,
 } from './quest.js';
 
 // Tests of #64: heroes walk between the Vale, where a world starts, and the Moor, in its west
 
 const VALE = { x: 2000, y: 1500 };
 const MOOR = { x: 2400, y: 1800 };
-// The view: what a window of the shape 16:9 shows of a map
-const SCREEN = { x: 800, y: 450 };
-
 // The fire in the camp of the Vale
 const FIRE = { id: 'checkpoint-8-8', x: 170, y: 170 };
 // The skeleton outside the east gate of the camp, and where it sees a hero
@@ -36,21 +33,19 @@ function noteDeaths(page) {
   return deaths;
 }
 
-// What the page shows of the map, and how large the map is
-const view = (page) => page.evaluate(() => {
-  const { camera: { x, y }, worldSizeX, worldSizeY } = window.gameInstance.gameStateManager;
-  return { x, y, world: { x: worldSizeX, y: worldSizeY } };
-});
-
-// The view has the hero in its middle, except near an edge of the map, where it stops. At is the corner of the view
-// that the test wants, on the axes it names
-async function expectView(page, name, world, at = {}) {
-  await expect.poll(async () => {
-    const [hero, shown] = [await heroOf(page, name), await view(page)];
-    const offBy = (axis) => Math.abs(shown[axis] - Math.max(0, Math.min(hero[axis] - SCREEN[axis] / 2, world[axis] - SCREEN[axis])));
-    return { follows: offBy('x') <= 2 && offBy('y') <= 2, world: shown.world, ...Object.fromEntries(Object.keys(at).map(axis => [axis, shown[axis]])) };
-  }).toEqual({ follows: true, world, ...at });
-}
+// The hero is in the middle of the window, also at the edge of a map, and the page knows how large the map is
+const expectInMiddle = (page, name, world) => expect.poll(async () => {
+  const hero = await heroOf(page, name);
+  if (!hero) return null;
+  const [{ x, y }, { width, height }] = [await onPage(page, hero), page.viewportSize()];
+  return {
+    isInMiddle: Math.hypot(x - width / 2, y - height / 2) < 3,
+    world: await page.evaluate(() => {
+      const { worldSizeX, worldSizeY } = window.gameInstance.gameStateManager;
+      return { x: worldSizeX, y: worldSizeY };
+    }),
+  };
+}).toEqual({ isInMiddle: true, world });
 
 test('AC1.1: two players go to the Moor one after the other, see each other move there, and one that goes back is gone', async ({ newPlayerPage }) => {
   test.setTimeout(90_000);
@@ -81,48 +76,20 @@ test('AC1.1: two players go to the Moor one after the other, see each other move
   await expectPlayerMoves(bob, 'Bob');
 });
 
-test('AC1.2: the view follows a hero to each edge of the Moor and stops there, also after a reload and back in the Vale', async ({ newPlayerPage }) => {
-  test.setTimeout(150_000);
+test('AC1.2: a hero is in the middle of the window at the edge of the Moor, also after a reload and back in the Vale', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
   await createGame(alice, 'Alice');
   await goToMoor(alice, 'Alice');
-  await expectView(alice, 'Alice', MOOR, { x: MOOR.x - SCREEN.x });
-
-  // Around the map, along a way where no enemy sees her
-  const [left, top, right, bottom] = [90, 70, 2290, 1730];
-  // Around the wall beside the arrival first
-  await runAlong(alice, 'Alice', [{ x: 2270, y: 826 }, { x: 2174, y: 826 }, { x: 2174, y: top }, { x: 2270, y: top }]);
-  await expectView(alice, 'Alice', MOOR, { x: MOOR.x - SCREEN.x, y: 0 });
-  // In the middle of the way the view has left the edge
-  await runAlong(alice, 'Alice', [{ x: 1200, y: top }]);
-  await expectView(alice, 'Alice', MOOR, { y: 0 });
-  expect((await view(alice)).x).toBeGreaterThan(700);
-  expect((await view(alice)).x).toBeLessThan(900);
-  await runAlong(alice, 'Alice', [{ x: left, y: top }]);
-  await expectView(alice, 'Alice', MOOR, { x: 0, y: 0 });
-  await runAlong(alice, 'Alice', [{ x: left, y: bottom }]);
-  await expectView(alice, 'Alice', MOOR, { x: 0, y: MOOR.y - SCREEN.y });
-
+  // 130 px from the east edge
+  await expectInMiddle(alice, 'Alice', MOOR);
   await alice.reload();
   await expectZone(alice, 'The Moor');
-  await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
-  await expectView(alice, 'Alice', MOOR, { x: 0, y: MOOR.y - SCREEN.y });
-  await runAlong(alice, 'Alice', [{ x: right, y: bottom }]);
-  await expectView(alice, 'Alice', MOOR, { x: MOOR.x - SCREEN.x, y: MOOR.y - SCREEN.y });
-
-  await runAlong(alice, 'Alice', [{ x: right, y: 1100 }, { x: 2174, y: 1100 }, { x: 2174, y: 990 }, { x: 2270, y: 990 }]);
+  await expectInMiddle(alice, 'Alice', MOOR);
   await goToVale(alice, 'Alice');
-  await expectView(alice, 'Alice', VALE, { x: 0 });
-  await alice.reload();
-  await expectZone(alice, 'The Vale');
-  await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
-  // South through the gate of the camp, until the view has left the upper edge
-  await walkToPlace(alice, 'Alice', { x: 245, y: 640 });
-  await expectView(alice, 'Alice', VALE, { x: 0 });
-  expect((await view(alice)).y).toBeGreaterThan(300);
+  await expectInMiddle(alice, 'Alice', VALE);
 });
 
-test('AC1.3: a hurt hero with a bow and a kill has them in the Moor, and walks on there while its key is held', async ({ newPlayerPage }) => {
+test('AC1.3: a hurt hero with a bow and a kill has them in the Moor, and walks on there while its keys are held', async ({ newPlayerPage }) => {
   test.setTimeout(90_000);
   const alice = await newPlayerPage();
   await createGame(alice, 'Alice');
@@ -144,11 +111,11 @@ test('AC1.3: a hurt hero with a bow and a kill has them in the Moor, and walks o
   expect(before).toMatchObject({ wpn: 'bow', kills: 1 });
   expect(before.h).toBeLessThan(100);
 
-  // The key is pressed once, and no page sends it again before it is up
-  await alice.keyboard.down('a');
+  // The keys are pressed once, and no page sends them again before they are up
+  for (const key of keysTo(-1, 0)) await alice.keyboard.down(key);
   await expectZone(alice, 'The Moor');
   await expect.poll(async () => (await heroOf(alice, 'Alice'))?.x, { intervals: [30] }).toBeLessThan(2270 - 40);
-  await alice.keyboard.up('a');
+  for (const key of keysTo(-1, 0)) await alice.keyboard.up(key);
   expect(kept(await heroOf(alice, 'Alice'))).toEqual(before);
   await expect.poll(async () => (await heroOf(alice, 'Alice')).dx).toBe(0);
   const { x } = await heroOf(alice, 'Alice');

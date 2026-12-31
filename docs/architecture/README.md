@@ -93,8 +93,9 @@ module's `initGame()`.
 
 - [Frontend overview, directory tree and quick reference](frontend/overview.md): tech stack,
   source tree, the hybrid design, key code locations, extension points
-- [Game engine and state](frontend/engine.md): `GameModule`, `GameStateManager`, aiming,
+- [Game engine and state](frontend/engine.md): `GameModule`, `GameStateManager`, the camera and its projection,
   animations, constants
+- [Input and aim](frontend/input.md): keyboard, mouse and controller, the walk keys turned for the server, aiming
 - [Prediction of the own hero](frontend/prediction.md): what the page shows before the server has answered, the numbers of
   the inputs, the correction
 - [Game objects](frontend/objects.md)
@@ -148,9 +149,9 @@ module's `initGame()`.
 | Add or change a CLI command | [bot/cli-and-config.md](bot/cli-and-config.md) | `bot2/src/bot/cli/` |
 | Draw a new type of object | [frontend/objects.md](frontend/objects.md#renderers-registryjs) | `frontend/public/game_objects/registry.js` |
 | Change how the client applies updates | [frontend/engine.md](frontend/engine.md) | `frontend/public/GameStateManager.js` |
-| Change the client's input, gamepad or aiming | [frontend/engine.md](frontend/engine.md) | `frontend/public/GameModule.js`, `Gamepad.js`, `Aim.js` |
+| Change the client's input, gamepad or aiming | [frontend/input.md](frontend/input.md) | `frontend/public/GameModule.js`, `WalkKeys.js`, `Gamepad.js`, `Aim.js` |
 | Change how the own hero is shown before the server answers | [frontend/prediction.md](frontend/prediction.md) | `frontend/public/Prediction.js`, `Movement.js`, `backend/pkg/quest/moves.go` |
-| Change the client's camera, view or overlay scale | [frontend/engine.md](frontend/engine.md#camera-camerajs) | `frontend/public/Camera.js`, `View.js` |
+| Change the client's camera, projection, view or overlay scale | [frontend/engine.md](frontend/engine.md#camera-camerajs) | `frontend/public/Camera.js`, `View.js` |
 | Change the menu or what else lies over the game | [frontend/react-app.md](frontend/react-app.md#overlay-and-menu) | `frontend/src/components/GameWrapper.js`, `GameMenu.js` |
 | Change the client's HTTP calls | [frontend/protocol.md](frontend/protocol.md) | `frontend/src/Api.js` |
 | Change drawing, sprites, room themes or render order | [frontend/rendering.md](frontend/rendering.md) | `frontend/public/Sprites.js`, `BlockLayer.js`, `RoomThemes.js` |
@@ -236,8 +237,10 @@ Each term links to the section that defines it.
   ([the party](bot/quest-training.md#the-party)).
 - **Checkpoint**: a fire where a hero that touched it comes back to life
   ([actors](backend/quest.md#actors)).
-- **View**: the part of a map that the client shows, in the shape of the window and at most 800×450 px. The **camera** says
-  where on the map it is ([camera](frontend/engine.md#camera-camerajs)).
+- **View**: the part of a map that the client shows, in the shape of the window and at most 800×450 px. The **camera** keeps
+  the player's hero in its middle ([camera](frontend/engine.md#camera-camerajs)).
+- **Projection**: where a place on the ground is on the screen, which shows the world from an angle. A square cell is a diamond there, and
+  walls stand up from the ground ([camera](frontend/engine.md#camera-camerajs)).
 - **Overlay**: what lies over the game in the window: the HUD, the names and the kill feed on the canvas, at the overlay scale
   ([camera](frontend/engine.md#camera-camerajs)), and the page's texts, buttons and windows
   ([overlay and menu](frontend/react-app.md#overlay-and-menu)).

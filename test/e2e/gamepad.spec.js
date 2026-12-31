@@ -1,5 +1,5 @@
 import { createGame, expect, expectRolls, expectStrikes, heldObjects, heroOf, openMenu, startTwoPlayerGame, test } from './game.js';
-import { enemyOf, walkTo } from './quest.js';
+import { enemyOf, onScreen, walkTo } from './quest.js';
 
 // Gives the page a controller that a test holds with holdPad(). It stands in for the
 // browser's, which Playwright cannot press.
@@ -39,14 +39,39 @@ const startGameWithPads = (newPlayerPage) => startTwoPlayerGame(async () => {
   return page;
 });
 
-const aliceX = async (page) => (await heroOf(page, 'Alice')).x;
-
-test('a player who holds the left stick moves in the other browser', async ({ newPlayerPage }) => {
+test('AC2.4: the left stick walks, the right one aims and B rolls where they point on the screen, as the other browser shows', async ({ newPlayerPage }) => {
   const { alice, bob } = await startGameWithPads(newPlayerPage);
-  const startX = await aliceX(bob);
+  const seenByBob = () => heroOf(bob, 'Alice');
+  // The angle on the screen of the way from there to where she is
+  const angleSince = async ({ x, y }) => {
+    const hero = await seenByBob();
+    const way = onScreen({ x: hero.x - x, y: hero.y - y });
+    return { px: Math.hypot(way.x, way.y), angle: Math.atan2(way.y, way.x) };
+  };
+  const start = await seenByBob();
   await holdPad(alice, { axes: { 0: 1 } });
-  await expect.poll(async () => await aliceX(bob) - startX, { intervals: [30] }).toBeGreaterThan(40);
+  await expect.poll(async () => (await angleSince(start)).px, { intervals: [30] }).toBeGreaterThan(40);
   await holdPad(alice);
+  expect((await angleSince(start)).angle).toBeCloseTo(0, 1);
+  await expect.poll(async () => (await seenByBob()).dx).toBe(0);
+
+  await holdPad(alice, { axes: { 3: -1 } });
+  await expect.poll(async () => {
+    const { dir } = await seenByBob();
+    const { x, y } = onScreen({ x: Math.cos(dir), y: Math.sin(dir) });
+    return Math.abs(Math.atan2(y, x) + Math.PI / 2);
+  }).toBeLessThan(0.05);
+
+  // To the left while she aims up
+  const before = await seenByBob();
+  await expectRolls(alice, 'Alice', async () => {
+    await holdPad(alice, { axes: { 0: -1, 3: -1 }, buttons: [B] });
+    await holdPad(alice);
+  }, bob);
+  await expect.poll(async () => (await seenByBob()).act).toBe('');
+  const rolled = await angleSince(before);
+  expect(rolled.px).toBeGreaterThan(80);
+  expect(Math.cos(rolled.angle - Math.PI)).toBeGreaterThan(0.99);
 });
 
 test('a player aims with the right stick and strikes an enemy with the right trigger', async ({ newPlayerPage }) => {
@@ -56,8 +81,8 @@ test('a player aims with the right stick and strikes an enemy with the right tri
   // It comes to her. Each blow goes where the enemy is by then
   await expect.poll(async () => {
     const [hero, enemy] = [await heroOf(alice, 'Alice'), await enemyOf(alice, ENEMY)];
-    const angle = Math.atan2(enemy.y - hero.y, enemy.x - hero.x);
-    const axes = { 2: Math.cos(angle), 3: Math.sin(angle) };
+    const { x, y } = onScreen({ x: enemy.x - hero.x, y: enemy.y - hero.y });
+    const axes = { 2: x / Math.hypot(x, y), 3: y / Math.hypot(x, y) };
     await holdPad(alice, { axes, buttons: [RIGHT_TRIGGER] });
     await holdPad(alice, { axes });
     return (await enemyOf(bob, ENEMY)).h;

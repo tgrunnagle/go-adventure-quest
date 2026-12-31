@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 import { wrapAngle } from '../public/Aim.js';
-import { Camera, project } from '../public/Camera.js';
+import { Camera, project, projectAngle } from '../public/Camera.js';
 import { Constants } from '../public/Constants.js';
 import { GameStateManager } from '../public/GameStateManager.js';
 import { sprites } from '../public/Sprites.js';
@@ -49,6 +49,7 @@ export const loadGame = async () => {
     game.canvas = { style: {}, isConnected: true };
     game.isRunning = true;
     game.keysPressed.clear();
+    game.walkKeys = [];
     game.guardDevices.clear();
     game.isGuardToRepeat = false;
     game.isGuardPressMissed = false;
@@ -124,14 +125,21 @@ export const assertSameAngle = (actual, expected, message) => {
     assert.ok(Math.abs(wrapAngle(actual - expected)) < 1e-9, `${message}: ${actual} is not ${expected}`);
 };
 
-// The right stick pushed at an angle, as axes for fakePad
-export const aimStick = (angle, length = 1) => ({ 2: length * Math.cos(angle), 3: length * Math.sin(angle) });
+// The right stick pushed so that it aims at an angle on the ground, as axes for fakePad
+export const aimStick = (dir, length = 1) => {
+    const angle = projectAngle(dir);
+    return { 2: length * Math.cos(angle), 3: length * Math.sin(angle) };
+};
 
 // A message without the last digits of its numbers, which depend on how a place was worked out
 const rounded = (message) => JSON.parse(JSON.stringify(message),
     (_, value) => (typeof value === 'number' ? Number(value.toFixed(9)) + 0 : value));
 
 export const keyMessage = (key, isDown) => ({ type: 'Key', payload: { key, isDown } });
+// The keys that the server gets for the held ones, which mean ways on the screen: the table of the issue
+export const TURNED_KEYS = { '': '', W: 'AW', D: 'DW', S: 'DS', A: 'AS', DW: 'W', DS: 'D', AS: 'S', AW: 'A' };
+// The messages that press or release the keys which the server gets for held ones, such as 'D' or 'DS'
+export const walkMessages = (held, isDown) => [...TURNED_KEYS[held]].map(key => keyMessage(key, isDown));
 export const aimMessage = (dir) => rounded({ type: 'ClientState', payload: { dir } });
 export const dodgeMessage = (direction) => rounded({ type: 'Action', payload: { type: 'dodge', direction } });
 export const guardMessage = (isDown, extra = {}) => ({ type: 'Action', payload: { type: 'guard', isDown, ...extra } });

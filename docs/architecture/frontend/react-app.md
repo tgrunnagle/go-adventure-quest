@@ -198,7 +198,7 @@ player walks and fights on beside it. It stays on the page while it is closed, s
 A window that is higher than the page scrolls inside itself.
 
 **The mouse.** The texts let it through to the game (`pointer-events: none`), so a click on the world's name strikes. A click on a
-button or in a window is no attack (see `handleCanvasMouseDown()` in [GameModule](engine.md#gamemodule-gamemodulejs)). A clicked
+button or in a window is no attack (see `handleCanvasMouseDown()` in [Input handling](input.md#input-handling-gamemodulejs)). A clicked
 button gives up the focus (`click()` in [click.js](../../../frontend/src/click.js)), or Space would press it again.
 
 ### The list of worlds
@@ -283,4 +283,6 @@ the corner has more rows, which lie over the map, so its buttons stay in reach.
   yellow diamond with "You" for the own hero. A dead one is dimmed. The own hero is where the page has it, without waiting
   for a `Party`. Enemies, items, bolts, fires and passages are not on it.
 - **Below it**: the players in other zones and the spectators, by name and zone.
-- **Size**: the whole zone with its proportions in at most `ZONE_MAP_PART` (75 %) of the width and the height of the game's canvas.
+- **Turned like the game**: the zone is a diamond, twice as wide as high, by the [projection](engine.md#camera-camerajs), so that up on
+  the map is up on the screen.
+- **Size**: the whole zone (`zoneMapSize()`) in at most `ZONE_MAP_PART` (75 %) of the width and the height of the game's canvas.

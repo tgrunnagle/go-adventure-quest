@@ -2,7 +2,7 @@ import {
   createGame, expect, expectPlayerMoves, expectPlayers, expectShown, expectStrikes, heldObjects, heroOf, joinGame,
   openCreateForm, openMenu, shownTexts, test,
 } from './game.js';
-import { allEnemies, enemyOf, strikeInReach, walkTo, walkToPlace } from './quest.js';
+import { allEnemies, enemyOf, expectLooksTowards, onPage, runAlong, strikeInReach, walkTo, walkToPlace } from './quest.js';
 
 // What of the quest's first map lies on the way of the tests: the start in a walled camp with a
 // fire, and an enemy outside its gate to the east, all on open ground at the same height
@@ -10,6 +10,7 @@ const WORLD = { x: 2000, y: 1500 };
 const FIRE = { x: 170, y: 170 };
 const GATE_X = 440;
 const FIRST_ENEMY = 'enemy-30-9';
+const SOUTH_OF_CAMP = 'enemy-5-28';
 const ENEMIES = 15;
 
 // A map of 800x600 with a skeleton, an archer and a brute, all of which see the start
@@ -20,10 +21,11 @@ const VIEW = { x: 800, y: 450 };
 
 const firstEnemy = (page) => enemyOf(page, FIRST_ENEMY);
 
-const camera = (page) => page.evaluate(() => {
-  const { x, y } = window.gameInstance.gameStateManager.camera;
-  return { x, y };
-});
+// How far the hero is from the middle of the window
+const offMiddle = async (page, name) => {
+  const [{ x, y }, { width, height }] = [await onPage(page, await heroOf(page, name)), page.viewportSize()];
+  return Math.hypot(x - width / 2, y - height / 2);
+};
 
 // Notes the blows that the page hears of from now on, each with the kind of the attacker and the health
 // that the one who is hit had before and has after it. Call it before the page opens the game
@@ -85,23 +87,16 @@ test('the camera follows the hero, which gets updates of what is near only', asy
   await createGame(alice, 'Alice');
   await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
   expect(await allEnemies(alice)).toHaveLength(ENEMIES);
-  expect(await camera(alice)).toEqual({ x: 0, y: 0 });
+  expect(await offMiddle(alice, 'Alice')).toBeLessThan(3);
   const nearStart = (await heldObjects(alice, 'enemy')).map(({ id }) => id);
-  expect(nearStart).toContain(FIRST_ENEMY);
+  expect(nearStart).toEqual(expect.arrayContaining([FIRST_ENEMY, SOUTH_OF_CAMP]));
   expect(nearStart.length).toBeLessThan(ENEMIES);
 
-  // South through the other gate of the camp, away from the enemies in the east
-  await walkToPlace(alice, 'Alice', { x: 245, y: 640 });
-  // The hero still walks for a moment after the key is up, so each look at a camera reads her place anew
-  await expect.poll(async () => {
-    const { y } = await heroOf(alice, 'Alice');
-    return Math.abs((await camera(alice)).y - (y - VIEW.y / 2));
-  }).toBeLessThanOrEqual(2);
-  const { x } = await heroOf(alice, 'Alice');
-  // To a device pixel
-  expect(Math.abs((await camera(alice)).x - Math.max(0, x - VIEW.x / 2))).toBeLessThanOrEqual(1);
-  // The first enemy has left the area, and others have come into it
-  await expect.poll(async () => (await heldObjects(alice, 'enemy')).map(({ id }) => id)).not.toContain(FIRST_ENEMY);
+  // Out of the south gate of the camp and to the east, too fast for the enemies on the way
+  await runAlong(alice, 'Alice', [{ x: 250, y: 290 }, { x: 255, y: 364 }, { x: 1100, y: 364 }]);
+  await expect.poll(() => offMiddle(alice, 'Alice')).toBeLessThan(3);
+  // An enemy near the start has left the area, and others have come into it
+  await expect.poll(async () => (await heldObjects(alice, 'enemy')).map(({ id }) => id)).not.toContain(SOUTH_OF_CAMP);
   expect((await heldObjects(alice, 'enemy')).some(({ id }) => !nearStart.includes(id))).toBe(true);
   // The page still has only some of them
   expect((await heldObjects(alice, 'enemy')).length).toBeLessThan(ENEMIES);
@@ -124,13 +119,12 @@ test('a hero that touched a fire dies and comes back there with its health', asy
   expect(Math.hypot(back.x - FIRE.x, back.y - FIRE.y)).toBeLessThan(80);
 });
 
-test('a hero walks in all directions with its keys, also diagonally, and a wall stops it', async ({ newPlayerPage }) => {
+test('W leads a hero straight up on the screen, into the corner of the camp, whose walls stop it', async ({ newPlayerPage }) => {
   const alice = await newPlayerPage();
   await createGame(alice, 'Alice');
   await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
   const start = await heroOf(alice, 'Alice');
   await alice.keyboard.down('w');
-  await alice.keyboard.down('a');
   await expect.poll(async () => {
     const { x, y } = await heroOf(alice, 'Alice');
     return x < start.x - 40 && y < start.y - 40;
@@ -141,7 +135,6 @@ test('a hero walks in all directions with its keys, also diagonally, and a wall 
     return [Math.round(x - rad), Math.round(y - rad)];
   }).toEqual([80, 80]);
   await alice.keyboard.up('w');
-  await alice.keyboard.up('a');
 });
 
 test('AC2.1: the arena has a skeleton, an archer and a brute', async ({ newPlayerPage }) => {
@@ -183,8 +176,8 @@ test('AC3.2: a bolt and a charge hurt a hero who stands still, and another playe
   await expect.poll(() => lost('brute'), { timeout: 20_000 }).toContain(35);
 });
 
-// Where on the page the canvas shows a point of the canvas, in game pixels
-const onPage = (page, point) => page.evaluate(({ x, y }) => {
+// Where on the page a point of the canvas is, in game pixels
+const canvasOnPage = (page, point) => page.evaluate(({ x, y }) => {
   const { canvas, canvasSizeX, canvasSizeY } = window.gameInstance;
   const rect = canvas.getBoundingClientRect();
   return {
@@ -216,18 +209,17 @@ test('AC2.1: a player starts in the Vale, walks, strikes, and sees the reticle a
   await alice.getByRole('button', { name: 'Start Game' }).click();
   await expectPlayerMoves(alice, 'Alice');
 
-  // On open ground of the camp, where nothing else is red
-  const target = { x: 330, y: 120 };
+  // In the camp, up to the right of the hero, where nothing else is red
+  const target = { x: 460, y: 180 };
   expect(await reticlePixels(alice, target)).toBe(0);
-  const { x, y } = await onPage(alice, target);
+  const { x, y } = await canvasOnPage(alice, target);
   await alice.mouse.move(x, y);
   await expect.poll(() => reticlePixels(alice, target)).toBeGreaterThan(0);
   await expect(alice.locator('canvas')).toHaveCSS('cursor', 'none');
 
   // A left click strikes towards it
   await expectStrikes(alice, 'Alice', () => alice.mouse.click(x, y));
-  const hero = await heroOf(alice, 'Alice');
-  expect(hero.dir).toBeCloseTo(Math.atan2(target.y - hero.y, target.x - hero.x), 1);
+  await expectLooksTowards(alice, 'Alice', { x, y });
 
   await (await openMenu(alice)).getByText('Controls', { exact: true }).click();
   for (const text of ['W, A, S and D to walk', 'to strike where you point', 'Space to roll where you walk', 'to pick up a weapon, Q for your next weapon']) {

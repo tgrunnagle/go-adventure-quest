@@ -189,7 +189,7 @@ for (const currentPlayerId of ['p1', 'p2']) {
         // Messages, keys and the pointer go on
         browser.sent.length = 0;
         browser.dispatch('keydown', { key: 'd' });
-        assert.deepEqual(browser.sent, [{ type: 'Key', payload: { key: 'D', isDown: true } }]);
+        assert.deepEqual(browser.sent, ['D', 'W'].map(key => ({ type: 'Key', payload: { key, isDown: true } })));
         update({ objectStates: statesById(heroState('p3', { x: 560 })) });
         browser.dispatch('mousemove', { clientX: 420, clientY: 300 });
 
