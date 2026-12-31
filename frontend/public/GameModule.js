@@ -1,12 +1,14 @@
 import GameStateManager from './GameStateManager.js';
 import { Constants } from './Constants.js';
 import { shouldSendAim, wrapAngle } from './Aim.js';
+import { unprojectAngle } from './Camera.js';
 import { findPad, readPad } from './Gamepad.js';
 import { weaponsOf } from './Inventory.js';
 import { heroSheet } from './Progression.js';
 import { sprites } from './Sprites.js';
 import { overlayScaleOf, viewOf } from './View.js';
-import { drawZoneMap, marksOf, unmarkedOf, zoneMapScale } from './ZoneMap.js';
+import { isWalkKey, turnWalkKeys } from './WalkKeys.js';
+import { drawZoneMap, marksOf, unmarkedOf, zoneMapScale, zoneMapSize } from './ZoneMap.js';
 
 const defaultOptions = () => {
   return {
@@ -44,9 +46,6 @@ const EXIT_TIMEOUT_MS = 2000;
 // backend/pkg/engine/server/message_handlers.go)
 const GONE_REASONS = ['Room not found', 'Player not found in room'];
 
-// The keys that do something for as long as they are held
-const WALK_KEYS = ['W', 'A', 'S', 'D'];
-
 // What can hold a key down. The server holds one state per key, whichever device it is from
 const KEYBOARD = 'keyboard';
 const PAD = 'pad';
@@ -57,10 +56,10 @@ const MENU = 'menu';
 const INVENTORY = 'inventory';
 const HERO = 'hero';
 
-// The server's name for the walking key of a keyboard event, or null if it is another key
+// The name of the walking key of a keyboard event, or null if it is another key
 const walkKey = (e) => {
   const key = e.key.toUpperCase();
-  return WALK_KEYS.includes(key) ? key : null;
+  return isWalkKey(key) ? key : null;
 }
 
 // Whether a key press goes to a field that takes text, where it is typed rather than played
@@ -124,6 +123,8 @@ class Game {
     this.zoneMapCanvas = null;
     // The held keys, in the order they were pressed: key -> Set of the devices that hold it
     this.keysPressed = new Map();
+    // The walk keys that the server holds for those (see turnWalkKeys())
+    this.walkKeys = [];
     // The devices that hold the guard, MOUSE and PAD. And whether to press it again after a lost connection: not if
     // a blow has broken it since the press
     this.guardDevices = new Set();
@@ -329,6 +330,7 @@ class Game {
     this.setHeroSheet(null);
     this.setParty(null);
     this.keysPressed.clear();
+    this.walkKeys = [];
     this.guardDevices.clear();
     this.isGuardToRepeat = false;
     this.isGuardPressMissed = false;
@@ -526,7 +528,7 @@ class Game {
   }
 
   sendKey(key, isDown) {
-    const move = WALK_KEYS.includes(key) ? { type: 'key', key, isDown } : { type: isDown ? 'attack' : null };
+    const move = isWalkKey(key) ? { type: 'key', key, isDown } : { type: isDown ? 'attack' : null };
     return this.sendMove('Key', { key, isDown }, move);
   }
 
@@ -924,7 +926,7 @@ class Game {
       if (!e.repeat) this.dodge();
     }
     const key = walkKey(e);
-    if (key && !e.repeat) this.pressKey(key, KEYBOARD);
+    if (key && !e.repeat) this.changeKeys(KEYBOARD, [], [key]);
   }
 
   // Opens and closes the menu, unless the browser closes something else with the key: a modal window, such as that of
@@ -941,7 +943,7 @@ class Game {
     if (e.key === ' ' && this.canvas?.isConnected && !isTextField(e.target)) e.preventDefault();
 
     // One released when the window lost focus has had its key-up already
-    this.releaseKey(walkKey(e), KEYBOARD);
+    this.changeKeys(KEYBOARD, [walkKey(e)], []);
   }
 
   // Without focus the window gets no key-ups, and the server would go on
@@ -952,35 +954,41 @@ class Game {
     this.losePad();
   }
 
-  // Presses a key for a device. The server has it already if another device holds it.
-  pressKey(key, device) {
-    const devices = this.keysPressed.get(key) ?? new Set();
-    const isHeldByOther = [...devices].some(other => other !== device);
-    this.keysPressed.set(key, devices.add(device));
-    if (isHeldByOther) return;
-    this.sendKey(key, true);
-    if (key === 'SPACE') this.warnWithoutStamina();
-  }
+  // Takes in which keys a device lets go of and presses at once, and sends what that changes. A key stays down
+  // while another device holds it
+  changeKeys(device, released, pressed) {
+    const wasAttacking = this.keysPressed.has('SPACE');
+    released.forEach((key) => {
+      const devices = this.keysPressed.get(key);
+      if (devices?.delete(device) && devices.size === 0) this.keysPressed.delete(key);
+    });
+    pressed.forEach(key => this.keysPressed.set(key, (this.keysPressed.get(key) ?? new Set()).add(device)));
 
-  // Releases a key a device holds. It stays down while another device holds it.
-  releaseKey(key, device) {
-    const devices = this.keysPressed.get(key);
-    if (!devices?.delete(device) || devices.size > 0) return;
-    this.keysPressed.delete(key);
-    this.sendKey(key, false);
+    // An attack goes last, so that it follows the direction of the same moment
+    this.sendWalkKeys();
+    const isAttacking = this.keysPressed.has('SPACE');
+    if (isAttacking === wasAttacking) return;
+    this.sendKey('SPACE', isAttacking);
+    if (isAttacking) this.warnWithoutStamina();
   }
 
   releaseKeys(device) {
-    [...this.keysPressed.keys()].forEach(key => this.releaseKey(key, device));
+    this.changeKeys(device, [...this.keysPressed.keys()], []);
+  }
+
+  // Sends how the keys that the server holds change with the held ones, which mean ways on the screen. Releases go
+  // first, so that it never holds two opposite keys
+  sendWalkKeys() {
+    const before = this.walkKeys;
+    this.walkKeys = turnWalkKeys([...this.keysPressed.keys()]);
+    before.filter(key => !this.walkKeys.includes(key)).forEach(key => this.sendKey(key, false));
+    this.walkKeys.filter(key => !before.includes(key)).forEach(key => this.sendKey(key, true));
   }
 
   // The server forgets the held keys when a player rejoins. Only the keys to walk are
-  // pressed again, in the order they were pressed: the others act when they are pressed,
-  // not while they are held.
+  // pressed again: the others act when they are pressed, not while they are held.
   resendMoveKeys() {
-    [...this.keysPressed.keys()]
-      .filter(key => WALK_KEYS.includes(key))
-      .forEach(key => this.sendKey(key, true));
+    this.walkKeys.forEach(key => this.sendKey(key, true));
   }
 
   // Holds the guard for a device. The newest aim goes first, since the guard covers where the hero looks. Each press
@@ -1015,14 +1023,13 @@ class Game {
     this.sendGuard(true, { isRepeat: true });
   }
 
-  // Converts a mouse position in the window ({clientX, clientY}, such as a mouse
-  // event) to game coordinates, which differ from page pixels because the canvas is scaled to fit the
-  // window and because it can show a part of the world only
+  // The place on the ground that a mouse position in the window ({clientX, clientY}, such as a mouse event) means. The
+  // mouse counts as half a body over the ground, so that pointing at the middle of an actor means its place
   toGameCoordinates(e) {
     const rect = this.canvas.getBoundingClientRect();
     return this.gameStateManager.camera.toWorld({
       x: (e.clientX - rect.left - this.canvas.clientLeft) * this.canvasSizeX / this.canvas.clientWidth,
-      y: (e.clientY - rect.top - this.canvas.clientTop) * this.canvasSizeY / this.canvas.clientHeight,
+      y: (e.clientY - rect.top - this.canvas.clientTop) * this.canvasSizeY / this.canvas.clientHeight + Constants.BODY_HEIGHT_PX,
     });
   }
 
@@ -1079,14 +1086,10 @@ class Game {
     this.warnWithoutStamina();
   }
 
-  // The direction in radians in which the held keys walk, or null without any. Of two opposite keys the one
-  // pressed last counts, as on the server
+  // The direction on the ground in radians in which the held keys walk, or null without any
   walkDirection() {
-    let [x, y] = [0, 0];
-    [...this.keysPressed.keys()].forEach((key) => {
-      if (key === 'A' || key === 'D') x = key === 'A' ? -1 : 1;
-      if (key === 'W' || key === 'S') y = key === 'W' ? -1 : 1;
-    });
+    const holds = (key) => Number(this.walkKeys.includes(key));
+    const [x, y] = [holds('D') - holds('A'), holds('S') - holds('W')];
     return x || y ? Math.atan2(y, x) : null;
   }
 
@@ -1115,14 +1118,16 @@ class Game {
     const now = readPad(pad, before);
     this.padState = now;
     if (now.isButtonPressed) this.unlockSounds();
-    if (now.isButtonPressed || now.aimAngle != null) this.gameStateManager.handlePadAim(now.aimAngle);
+    if (now.isButtonPressed || now.aimAngle != null) {
+      // The stick points somewhere on the screen
+      this.gameStateManager.handlePadAim(now.aimAngle == null ? null : unprojectAngle(now.aimAngle));
+    }
     return before && { before, now };
   }
 
   // Sends what changed on the controller, except the aim
   sendPadChanges({ before, now }) {
-    before.keys.filter(key => !now.keys.includes(key)).forEach(key => this.releaseKey(key, PAD));
-    now.keys.filter(key => !before.keys.includes(key)).forEach(key => this.pressKey(key, PAD));
+    this.changeKeys(PAD, before.keys.filter(key => !now.keys.includes(key)), now.keys.filter(key => !before.keys.includes(key)));
 
     if (before.isGuardHeld && !now.isGuardHeld) this.releaseGuard(PAD);
     if (now.isGuardHeld && !before.isGuardHeld) this.pressGuard(PAD);
@@ -1201,9 +1206,10 @@ class Game {
     if (!(scale > 0)) return;
 
     const pixelRatio = window.devicePixelRatio || 1;
-    for (const [side, worldSize] of [['width', worldSizeX], ['height', worldSizeY]]) {
-      const shown = `${Math.round(worldSize * scale)}px`;
-      const size = Math.round(worldSize * scale * pixelRatio);
+    const [width, height] = zoneMapSize(worldSizeX, worldSizeY);
+    for (const [side, mapSize] of [['width', width], ['height', height]]) {
+      const shown = `${Math.round(mapSize * scale)}px`;
+      const size = Math.round(mapSize * scale * pixelRatio);
       if (canvas.style[side] !== shown) canvas.style[side] = shown;
       if (canvas[side] !== size) canvas[side] = size;
     }
@@ -1212,8 +1218,7 @@ class Game {
     const marks = marksOf(this.party.players, this.roomInfo?.zoneName, ownId);
     const own = gameObjects[ownId];
     if (own) {
-      const { predictedX: x, predictedY: y } = own.interpPosition(timestamp);
-      marks.push({ id: ownId, x, y, dead: own.serverState.dead, isOwn: true });
+      marks.push({ id: ownId, ...own.place(timestamp), dead: own.serverState.dead, isOwn: true });
     }
     const walls = Object.values(gameObjects).filter(({ isBlock }) => isBlock).map(({ serverState }) => serverState.pts ?? []);
     drawZoneMap(canvas.getContext('2d'), { worldSizeX, worldSizeY, walls, marks, scale });

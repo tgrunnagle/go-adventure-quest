@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 
 import { wrapAngle } from '../public/Aim.js';
+import { Camera, project, projectAngle } from '../public/Camera.js';
+import { Constants } from '../public/Constants.js';
 import { GameStateManager } from '../public/GameStateManager.js';
 import { sprites } from '../public/Sprites.js';
 import { fakePad, heroState } from './fake-browser.mjs';
@@ -8,6 +10,12 @@ import { fakePad, heroState } from './fake-browser.mjs';
 export const PLAYER_ID = 'player-1';
 
 export const playerUpdate = (state) => ({ objectStates: { [PLAYER_ID]: heroState(PLAYER_ID, { dir: 3 * Math.PI / 2, ...state }) } });
+
+// Where the mouse points at an actor at a place of the world, on a canvas at its own size: at the middle of its body
+export const overPlace = (x, y, camera = new Camera()) => {
+    const shown = project({ x, y });
+    return { clientX: shown.x - camera.x, clientY: shown.y - camera.y - Constants.BODY_HEIGHT_PX };
+};
 
 export const managerWithPlayer = () => {
     const manager = new GameStateManager();
@@ -41,6 +49,7 @@ export const loadGame = async () => {
     game.canvas = { style: {}, isConnected: true };
     game.isRunning = true;
     game.keysPressed.clear();
+    game.walkKeys = [];
     game.guardDevices.clear();
     game.isGuardToRepeat = false;
     game.isGuardPressMissed = false;
@@ -89,10 +98,10 @@ export const loadGameWithInput = async (t) => {
         canvas,
         press: keyEvent('keydown'),
         release: keyEvent('keyup'),
-        // What a mouse does at a place on an element, the canvas if none is given. Returns whether the browser's own
-        // reaction was prevented
-        mouse: (type, button, { target = canvas, clientX = 200, clientY = 100 } = {}) => {
-            const event = Object.assign(new Event(type, { cancelable: true }), { button, clientX, clientY });
+        // What a mouse does over the place (200, 100) of the world, on an element, the canvas if none is given. Returns
+        // whether the browser's own reaction was prevented
+        mouse: (type, button, { target = canvas } = {}) => {
+            const event = Object.assign(new Event(type, { cancelable: true }), { button, ...overPlace(200, 100) });
             Object.defineProperty(event, 'target', { value: target });
             document.dispatchEvent(event);
             return event.defaultPrevented;
@@ -107,7 +116,7 @@ export const loadGameWithInput = async (t) => {
             navigator.getGamepads = () => [held ? fakePad(held) : null];
             game.animate(timestamp);
         },
-        sent: () => sent.splice(0),
+        sent: () => sent.splice(0).map(rounded),
     };
 };
 
@@ -116,14 +125,25 @@ export const assertSameAngle = (actual, expected, message) => {
     assert.ok(Math.abs(wrapAngle(actual - expected)) < 1e-9, `${message}: ${actual} is not ${expected}`);
 };
 
-// The right stick pushed at an angle, as axes for fakePad
-export const aimStick = (angle, length = 1) => ({ 2: length * Math.cos(angle), 3: length * Math.sin(angle) });
+// The right stick pushed so that it aims at an angle on the ground, as axes for fakePad
+export const aimStick = (dir, length = 1) => {
+    const angle = projectAngle(dir);
+    return { 2: length * Math.cos(angle), 3: length * Math.sin(angle) };
+};
+
+// A message without the last digits of its numbers, which depend on how a place was worked out
+const rounded = (message) => JSON.parse(JSON.stringify(message),
+    (_, value) => (typeof value === 'number' ? Number(value.toFixed(9)) + 0 : value));
 
 export const keyMessage = (key, isDown) => ({ type: 'Key', payload: { key, isDown } });
-export const aimMessage = (dir) => ({ type: 'ClientState', payload: { dir } });
-export const dodgeMessage = (direction) => ({ type: 'Action', payload: { type: 'dodge', direction } });
+// The keys that the server gets for the held ones, which mean ways on the screen: the table of the issue
+export const TURNED_KEYS = { '': '', W: 'AW', D: 'DW', S: 'DS', A: 'AS', DW: 'W', DS: 'D', AS: 'S', AW: 'A' };
+// The messages that press or release the keys which the server gets for held ones, such as 'D' or 'DS'
+export const walkMessages = (held, isDown) => [...TURNED_KEYS[held]].map(key => keyMessage(key, isDown));
+export const aimMessage = (dir) => rounded({ type: 'ClientState', payload: { dir } });
+export const dodgeMessage = (direction) => rounded({ type: 'Action', payload: { type: 'dodge', direction } });
 export const guardMessage = (isDown, extra = {}) => ({ type: 'Action', payload: { type: 'guard', isDown, ...extra } });
-export const attackMessage = ({ x, y }) => ({ type: 'Click', payload: { x, y, isDown: true, button: 0 } });
+export const attackMessage = ({ x, y }) => rounded({ type: 'Click', payload: { x, y, isDown: true, button: 0 } });
 // What a controller sends to attack: a point 120 px from the player, which is at (100, 100), at an angle
 export const padAttack = (angle, { x, y } = { x: 100, y: 100 }) =>
     attackMessage({ x: x + 120 * Math.cos(angle), y: y + 120 * Math.sin(angle) });

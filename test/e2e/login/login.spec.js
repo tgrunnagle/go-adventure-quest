@@ -2,7 +2,7 @@ import {
   addToCreate, clickCreateNewWorld, closeRoomSettings, exitGame, expect, expectInGame, expectPlayerMoves, expectPlayers,
   heldObjects, heroOf, openRoomSettings, roomOf, roomSettings, submitJoinForm, test,
 } from '../game.js';
-import { BOW, noteEnemies, walkToPlace, weaponOf } from '../quest.js';
+import { BOW, holdKeys, keysTo, letGo, noteEnemies, walkToPlace, weaponOf } from '../quest.js';
 import {
   addAccount, choosePassword, deleteAccount, endSessions, fillKeycloakForm, KEYCLOAK_URL, newAccount, signIn, signInButton,
   withTokenLife,
@@ -539,7 +539,8 @@ test('AC3.2: a trained model controls an enemy that has seen a player, with logi
   await signIn(page, ann);
   await createWorld(page, ann, 'arena');
   const controlled = await noteEnemies(page, 'ctl');
-  await page.keyboard.down('d');
+  // To the east, where the skeleton is
+  await holdKeys(page, keysTo(1, 0));
   await expect.poll(controlled, { intervals: [50], timeout: 20_000 }).not.toEqual([]);
-  await page.keyboard.up('d');
+  await letGo(page);
 });

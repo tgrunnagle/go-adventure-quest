@@ -648,25 +648,16 @@ func (r *rules) Stats() map[string]engine.Stats {
 	return all
 }
 
-// ViewArea returns what the screen of a player shows, with a margin: the client keeps its hero in the
-// middle of the screen, except near an edge of the map (see frontend/public/Camera.js).
+// ViewArea returns the square around the hero of a player with what its screen shows, with a margin: the client
+// keeps the hero in the middle of the screen, also at an edge of the map (see frontend/public/Camera.js).
 func (r *rules) ViewArea(playerID string) *geo.Box {
 	i := slices.IndexFunc(r.actors, func(a *Actor) bool { return a.GetID() == playerID })
 	if i < 0 {
 		return nil
 	}
-	mapX, mapY := r.room.Map().GetSize()
-	screenX, screenY := r.room.Map().GetCanvasSize()
-	left := screenStart(r.actors[i].x, screenX, mapX)
-	top := screenStart(r.actors[i].y, screenY, mapY)
-	area := geo.Box{Left: left, Top: top, Right: left + float64(screenX), Bottom: top + float64(screenY)}.Grow(viewMarginPx)
+	x, y := r.actors[i].x, r.actors[i].y
+	area := geo.Box{Left: x, Top: y, Right: x, Bottom: y}.Grow(viewReachPx)
 	return &area
-}
-
-// screenStart returns the first coordinate of a screen of a size with center in its middle, moved to
-// stay on the map.
-func screenStart(center float64, screenSize, mapSize int) float64 {
-	return max(0, min(center-float64(screenSize)/2, float64(mapSize-screenSize)))
 }
 
 // EpisodeOver reports whether as many enemies have died as the room's MaxKills.

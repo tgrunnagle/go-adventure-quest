@@ -1,6 +1,6 @@
 # go-adventure-quest
 
-A top-down 2D light-RPG souls-like with small-group co-op, in progress. So far it is a quest: heroes fight
+A 2D light-RPG souls-like with small-group co-op, seen from an angle, in progress. So far it is a quest: heroes fight
 the enemies of a map together. See
 [docs/plans/](docs/plans/) for where it is going and [docs/provenance.md](docs/provenance.md) for
 the game whose code it started from.
@@ -10,7 +10,7 @@ the game whose code it started from.
 - Online multiplayer: create a world and share its code and password
 - The lobby lists the worlds you have played in this browser, and a page finds its way back into its world after
   the server restarted
-- Heroes seen from above who fight skeletons, archers, brutes, shieldbearers, marauders and hunters together, in a world
+- Heroes seen from an angle who fight skeletons, archers, brutes, shieldbearers, marauders and hunters together, in a world
   of two large zones that heroes walk between
 - Swords, longswords and bows to find, equip and hand on, and fires to come back to after a death
 - Keyboard and mouse, or Xbox controller

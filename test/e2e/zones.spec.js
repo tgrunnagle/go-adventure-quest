@@ -1,32 +1,28 @@
 import {
   closeRoomSettings, expect, expectPlayerMoves, expectPlayers, expectZone, heroOf, openRoomSettings, roomSettings, startTwoPlayerGame, test,
 } from './game.js';
-import { goToMoor, goToVale } from './quest.js';
+import { goToMoor, goToVale, onPage } from './quest.js';
 
 // Tests of #64: heroes walk between the Vale, where a world starts, and the Moor, in its west
 
 const VALE = { x: 2000, y: 1500 };
 const MOOR = { x: 2400, y: 1800 };
-// The view: what a window of the shape 16:9 shows of a map
-const SCREEN = { x: 800, y: 450 };
 
 const roomIdOf = (page) => new URL(page.url()).searchParams.get('roomId');
 
-// What the page shows of the map, and how large the map is
-const view = (page) => page.evaluate(() => {
-  const { camera: { x, y }, worldSizeX, worldSizeY } = window.gameInstance.gameStateManager;
-  return { x, y, world: { x: worldSizeX, y: worldSizeY } };
-});
-
-// The view has the hero in its middle, except near an edge of the map, where it stops. At is the corner of the view
-// that the test wants, on the axes it names
-async function expectView(page, name, world, at = {}) {
-  await expect.poll(async () => {
-    const [hero, shown] = [await heroOf(page, name), await view(page)];
-    const offBy = (axis) => Math.abs(shown[axis] - Math.max(0, Math.min(hero[axis] - SCREEN[axis] / 2, world[axis] - SCREEN[axis])));
-    return { follows: offBy('x') <= 2 && offBy('y') <= 2, world: shown.world, ...Object.fromEntries(Object.keys(at).map(axis => [axis, shown[axis]])) };
-  }).toEqual({ follows: true, world, ...at });
-}
+// The hero is in the middle of the window, also at the edge of a map, and the page knows how large the map is
+const expectInMiddle = (page, name, world) => expect.poll(async () => {
+  const hero = await heroOf(page, name);
+  if (!hero) return null;
+  const [{ x, y }, { width, height }] = [await onPage(page, hero), page.viewportSize()];
+  return {
+    isInMiddle: Math.hypot(x - width / 2, y - height / 2) < 3,
+    world: await page.evaluate(() => {
+      const { worldSizeX, worldSizeY } = window.gameInstance.gameStateManager;
+      return { x: worldSizeX, y: worldSizeY };
+    }),
+  };
+}).toEqual({ isInMiddle: true, world });
 
 test('AC1.1: two players go to the Moor one after the other, see each other move there, and one that goes back is gone', async ({ newPlayerPage }) => {
   test.setTimeout(90_000);
@@ -34,8 +30,8 @@ test('AC1.1: two players go to the Moor one after the other, see each other move
   const vale = roomIdOf(alice);
   await expectZone(alice, 'The Vale');
   await goToMoor(alice, 'Alice');
-  // The view stops at the right edge, where she arrives
-  await expectView(alice, 'Alice', MOOR, { x: MOOR.x - SCREEN.x });
+  // 130 px from the east edge
+  await expectInMiddle(alice, 'Alice', MOOR);
   await expectPlayers(alice, ['Alice']);
   await expectPlayers(bob, ['Bob']);
   expect(roomIdOf(alice)).not.toBe(vale);
@@ -54,7 +50,7 @@ test('AC1.1: two players go to the Moor one after the other, see each other move
 
   await goToVale(alice, 'Alice');
   expect(roomIdOf(alice)).toBe(vale);
-  await expectView(alice, 'Alice', VALE, { x: 0 });
+  await expectInMiddle(alice, 'Alice', VALE);
   await expectPlayers(alice, ['Alice']);
   await expectPlayers(bob, ['Bob']);
   await expectPlayerMoves(bob, 'Bob');

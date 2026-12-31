@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { shouldSendAim } from '../public/Aim.js';
+import { Constants } from '../public/Constants.js';
 import { GameStateManager } from '../public/GameStateManager.js';
 import { GameObjectWithPosition } from '../public/game_objects/GameObject.js';
-import { loadGame, managerWithPlayer, PLAYER_ID, playerUpdate } from './fake-game.mjs';
+import { shownAt } from './fake-browser.mjs';
+import { loadGame, managerWithPlayer, overPlace, PLAYER_ID, playerUpdate } from './fake-game.mjs';
 
 const assertClose = (actual, expected, tolerance = 1e-9) => {
     assert.ok(
@@ -115,12 +117,13 @@ const reticleCentres = (manager) => {
     return centres;
 };
 
-test('the reticle is drawn at the pointer, only for a player', () => {
+test('the reticle is drawn where the mouse is, as high over the place it aims at as a body, only for a player', () => {
     const manager = managerWithPlayer();
     assert.deepEqual(reticleCentres(manager), [], 'pointer has not moved');
 
     manager.handleMouseMove(200, 150);
-    assert.deepEqual(reticleCentres(manager), [[200, 150]]);
+    const { x, y } = shownAt(manager, 200, 150);
+    assert.deepEqual(reticleCentres(manager), [[x, y - Constants.BODY_HEIGHT_PX]]);
 
     manager.setCurrentPlayerObjectId('spectator-1');
     assert.deepEqual(reticleCentres(manager), [], 'spectator');
@@ -233,15 +236,16 @@ test('aim stays on a still mouse when the canvas is resized, and cleanup forgets
 
     // The player is at (100, 100) in game coordinates
     game.canvas = canvasAt(0, 0, 800, 600);
-    game.handleCanvasMouseMove({ clientX: 200, clientY: 100 });
+    const mouse = overPlace(200, 100);
+    game.handleCanvasMouseMove(mouse);
     assertClose(frame(), 0);
 
-    // At twice the size the mouse is over (100, 50), above the player
-    game.canvas = canvasAt(0, 0, 1600, 1200);
-    assertClose(frame(), -Math.PI / 2);
-
-    // With the canvas moved right and up by 100 pixels it is over (50, 100), left of the player
-    game.canvas = canvasAt(100, -100, 1600, 1200);
+    // At twice the size it is over another place of the world, and again on a canvas that has moved
+    const at = overPlace(100, 200);
+    game.canvas = canvasAt(mouse.clientX - 2 * at.clientX, mouse.clientY - 2 * at.clientY, 1600, 1200);
+    assertClose(frame(), Math.PI / 2);
+    const left = overPlace(50, 100);
+    game.canvas = canvasAt(mouse.clientX - 2 * left.clientX, mouse.clientY - 2 * left.clientY, 1600, 1200);
     assertClose(Math.abs(frame()), Math.PI);
 
     game.cleanupGame();

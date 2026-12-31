@@ -82,8 +82,8 @@ training options it took (`trainingMode`, `tickMultiplier`, `maxGameDurationSec`
 `{playerName, roomCode, roomPassword, isSpectator, isBot}` and answers `{success, playerId,
 playerToken, roomId, roomCode, roomName, isSpectator, canvasSizeX, canvasSizeY, saved}`, for a saved room
 also its `mapType`, the map that the world began with, and for a training room also `trainingMode`, `tickMultiplier`, `maxGameDurationSec` and `maxKills`. `canvasSizeX` and
-`canvasSizeY` are the screen of the map (800x600 px for every shipped map, see [Maps](maps.md#maps)): how much of it the
-server sends a player, and the limit of the client's [view](../frontend/engine.md#camera-camerajs). A refusal of either is
+`canvasSizeY` are the screen of the map (800x600 px for every shipped map, see [Maps](maps.md#maps)), the limit
+of the client's [view](../frontend/engine.md#camera-camerajs). A refusal of either is
 `{success: false, saved: false, error}`, and a refused join also carries `isSpectator: false`.
 
 **Watching:** a join with `isSpectator: true` makes a [spectator](rooms.md#spectators) of a training room, which has no

@@ -16,12 +16,12 @@
 
 An `actor_died` event makes a kill felt. The body is gone at once:
 
-- **Particles.** `createBurstAnimation()` throws 12 squares in the victim's colour from the event's
+- **Particles.** `createBurstAnimation()` throws 12 squares in the victim's colour from the middle of its body, over the event's
   position. They fall and are gone after `KILL_PARTICLE_TIME_SEC` (0.6 s).
 - **Shake.** Only if the current player is among the killers or is the victim. `Impact.shakeOffset()` moves the world by at most `SHAKE_MAX_PX` (6 px), fading to
   nothing in `SHAKE_TIME_SEC` (0.25 s). Another kill restarts it and does not add to it. Only what
   `drawWorld()` draws moves, the names above the players included. The overlays and the reticle
-  stay, and the aim is computed without it. The theme's plain backdrop colour is first filled over
+  stay, and the aim is computed without it. The dark colour of what is past the map is first filled over
   the whole canvas, so the moved world leaves no earlier frame at the edges.
 - **Hit-pause.** A few frames held still at a kill, for `HIT_PAUSE_MS` (60 ms), with the shake. `renderWorld()` draws the world once to an offscreen canvas,
   on the first frame after the kill, and copies that picture until the pause ends. Messages, keys,
@@ -37,7 +37,7 @@ stay.
 An `actor_defended` event shows how a [guard](../backend/defence.md#the-guard) met a blow
 (`GameStateManager.handleActorDefended()`), by its `how`. An unknown one shows and plays nothing.
 
-- **`block`** throws sparks from the guard, to where whoever holds it looks.
+- **`block`** throws sparks from the guard, to where whoever holds it looks, as the screen shows that direction.
 - **`break`** throws twice as many in red, over twice as wide an angle.
 - **`parry`** throws blue ones, and a ring flashes around the hero and grows for `PARRY_FLASH_TIME_SEC` (0.35 s).
 

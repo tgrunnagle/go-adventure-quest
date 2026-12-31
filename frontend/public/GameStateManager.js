@@ -1,7 +1,7 @@
 import { RENDERERS } from './game_objects/registry.js';
 import { AnimationsManager } from './AnimationsManager.js';
 import { BlockLayer } from './BlockLayer.js';
-import { Camera } from './Camera.js';
+import { Camera, project } from './Camera.js';
 import { Constants } from './Constants.js';
 import { createDefenceAnimation } from './DefenceEffects.js';
 import { createBurstAnimation, Impact, isReducedMotion } from './KillEffects.js';
@@ -11,7 +11,9 @@ import { Prediction } from './Prediction.js';
 import { OWN_ONLY_SOUNDS, SoundPlayer } from './Sounds.js';
 import { itemInReach } from './Inventory.js';
 import { ART_SCALE, FRAMES, sprites } from './Sprites.js';
+import { Walls } from './Walls.js';
 import { weaponOf } from './Weapons.js';
+import { DEFAULT_THEME } from './RoomThemes.js';
 
 export class GameStateManager {
     // renderers has the class of each type of object, by its objectType
@@ -21,10 +23,10 @@ export class GameStateManager {
         this.trainingInfo = null;
         this.roomState = null;
         this.currentPlayerObjectId = null;
-        // Where the reticle is, in game coordinates as {x, y}: the last mouse position, or
+        // The place on the ground that the player aims at, as {x, y}: under the mouse, or
         // a point along aimAngle. Null until the player aims
         this.pointer = null;
-        // The angle a controller aims at in radians, null while the mouse aims
+        // The angle on the ground that a controller aims at in radians, null while the mouse aims
         this.aimAngle = null;
         // Where the player was drawn when its aim was last computed, as {x, y}
         this.aimOrigin = null;
@@ -39,6 +41,7 @@ export class GameStateManager {
         this.drawTrainingInfo = this.drawTrainingInfo.bind(this);
         this.animationManager = new AnimationsManager();
         this.blockLayer = new BlockLayer();
+        this.walls = new Walls();
         this.sounds = new SoundPlayer();
         this.killFeed = new KillFeed();
         this.impact = new Impact();
@@ -56,6 +59,8 @@ export class GameStateManager {
         this.worldSizeX = 0;
         this.worldSizeY = 0;
         this.camera = new Camera();
+        // The place that the camera last followed, or null before the first one
+        this.cameraPlace = null;
         // The blocks as walls for the prediction, or null until it needs them (see slide())
         this.solids = null;
         this.prediction = this.newPrediction();
@@ -79,6 +84,7 @@ export class GameStateManager {
         this.trainingInfo = null;
         this.roomState = null;
         this.blockLayer.reset();
+        this.walls.reset();
         this.animationManager.reset();
         this.impact.reset();
         this.heldPauseStartMs = null;
@@ -93,6 +99,7 @@ export class GameStateManager {
         this.aimAngle = null;
         this.aimOrigin = null;
         this.camera = new Camera();
+        this.cameraPlace = null;
         this.killFeed.reset();
         sprites.reset();
         this.prediction = this.newPrediction();
@@ -300,7 +307,7 @@ export class GameStateManager {
     // A blow that a guard met: how is 'block', 'parry' or 'break', which are also the names of their sounds
     handleActorDefended({ objectID: guardId, attackerID: attackerId, how, x, y }) {
         const dir = this.gameObjects[guardId]?.serverState.dir ?? 0;
-        const animation = createDefenceAnimation(how, x, y, dir);
+        const animation = createDefenceAnimation(how, ...this.bodyAt(x, y), dir);
         if (!animation) return;
         this.animationManager.registerAnimation(animation);
         this.playSound(how, this.isCurrentPlayer(attackerId) || this.isCurrentPlayer(guardId));
@@ -310,12 +317,18 @@ export class GameStateManager {
     handleActorDied({ objectID: victimId, killerIDs: killerIds, x, y }) {
         const victim = this.describePlayer(victimId);
         const killers = (killerIds ?? []).map(id => this.describePlayer(id)).filter(Boolean);
-        if (victim) this.animationManager.registerAnimation(createBurstAnimation(x, y, victim.color));
+        if (victim) this.animationManager.registerAnimation(createBurstAnimation(...this.bodyAt(x, y), victim.color));
         this.killFeed.add(killers, victim);
 
         const isOwn = [victimId, ...(killerIds ?? [])].some(id => this.isCurrentPlayer(id));
         this.playSound('kill', isOwn);
         if (isOwn && !isReducedMotion()) this.impact.start(performance.now(), true);
+    }
+
+    // Where the middle of the body of an actor at a place is on the screen (see project()), as [x, y]
+    bodyAt(placeX, placeY) {
+        const { x, y } = project({ x: placeX, y: placeY });
+        return [x, y - Constants.BODY_HEIGHT_PX];
     }
 
     // A player's name and colour for the kill feed, or null for one not held or another object
@@ -360,14 +373,14 @@ export class GameStateManager {
     }
 
     // Points the camera at the current player, or for a spectator at the first living actor that a
-    // camera can follow, where it is drawn in this frame
+    // camera can follow, where it is drawn in this frame. Without one it stays, and before the first one it shows the
+    // middle of the world
     updateCamera(timestamp, pixelsPerUnit) {
         const followed = this.gameObjects[this.currentPlayerObjectId]
             ?? Object.values(this.gameObjects).find(({ isFollowed, serverState }) => isFollowed && !serverState.dead);
-        if (!followed) return;
-        const { predictedX, predictedY } = followed.interpPosition(timestamp);
-        this.camera.lookAt(predictedX, predictedY,
-            [this.canvasSizeX, this.canvasSizeY], [this.worldSizeX, this.worldSizeY], pixelsPerUnit);
+        if (followed) this.cameraPlace = followed.place(timestamp);
+        const { x, y } = this.cameraPlace ?? { x: this.worldSizeX / 2, y: this.worldSizeY / 2 };
+        this.camera.lookAt(x, y, [this.canvasSizeX, this.canvasSizeY], pixelsPerUnit);
     }
 
     // Draws the world, or during a hit-pause the picture of it from the first
@@ -398,24 +411,32 @@ export class GameStateManager {
     drawWorld(canvasCtx, timestamp) {
         const shake = this.impact.shakeOffset(timestamp);
         canvasCtx.save();
-        if (shake.x || shake.y) {
-            // The moved block layer leaves a strip at the edges uncovered
-            canvasCtx.fillStyle = this.blockLayer.backdropColor;
-            canvasCtx.fillRect(0, 0, this.canvasSizeX, this.canvasSizeY);
-            canvasCtx.translate(shake.x, shake.y);
-        }
+        // What is past the edges of the map. It also covers the last frame
+        canvasCtx.fillStyle = Constants.OUTSIDE_COLOR;
+        canvasCtx.fillRect(0, 0, this.canvasSizeX, this.canvasSizeY);
+        const [left, top] = [this.camera.x - shake.x, this.camera.y - shake.y];
+        canvasCtx.translate(-left, -top);
 
-        canvasCtx.translate(-this.camera.x, -this.camera.y);
+        const [blocks, objects] = [[], []];
+        Object.values(this.gameObjects).forEach(gameObject => (gameObject.isBlock ? blocks : objects).push(gameObject));
+        this.blockLayer.render(canvasCtx, blocks, this.worldSizeX, this.worldSizeY);
 
-        // Covers the whole canvas unless shaken (see above), so there is no need to clear it
-        const objects = Object.values(this.gameObjects);
-        this.blockLayer.render(canvasCtx, objects.filter(gameObject => gameObject.isBlock), this.worldSizeX, this.worldSizeY);
-
-        // By layer, and in the order they came within one
+        // Of two things that stand on the ground, the one that is further south-east covers the other
         const viewer = this.gameObjects[this.currentPlayerObjectId];
-        objects.sort((a, b) => a.layer - b.layer).forEach(gameObject => {
-            gameObject.render(canvasCtx, timestamp, viewer, this.gamePxPerOverlayPx);
+        const things = objects.map((object) => {
+            const { x, y } = object.place(timestamp);
+            return { object, depth: x + y, box: object.bodyBox(timestamp) };
+        }).sort((a, b) => a.depth - b.depth);
+        this.walls.setBlocks(blocks);
+        const walls = this.walls.update(timestamp, things.filter(({ box }) => box),
+            { left, top, right: left + this.canvasSizeX, bottom: top + this.canvasSizeY });
+
+        things.forEach(({ object }) => object.renderGround(canvasCtx, timestamp, viewer));
+        [...things, ...walls].sort((a, b) => a.depth - b.depth).forEach((thing) => {
+            if (thing.object) thing.object.render(canvasCtx, timestamp, viewer);
+            else thing.draw(canvasCtx, this.blockLayer.theme ?? DEFAULT_THEME);
         });
+        things.forEach(({ object }) => object.renderOver(canvasCtx, timestamp, viewer, this.gamePxPerOverlayPx));
         // By the key of the device that the player aims with
         itemInReach(this.gameObjects, viewer)?.drawPrompt(canvasCtx, this.aimAngle == null ? 'E' : 'Y', this.gamePxPerOverlayPx);
         this.animationManager.render(canvasCtx, timestamp);
@@ -476,7 +497,7 @@ export class GameStateManager {
         return this.currentPlayerObjectId in this.gameObjects;
     }
 
-    // Aims at an angle instead of at the mouse, until endPadAim(). Without an angle
+    // Aims at an angle on the ground instead of at the mouse, until endPadAim(). Without an angle
     // the aim stays where it is, which before any aim is the one the server has.
     handlePadAim(angle = null) {
         const player = this.gameObjects[this.currentPlayerObjectId];
@@ -541,11 +562,13 @@ export class GameStateManager {
         return Boolean(this.pointer && this.gameObjects[this.currentPlayerObjectId]);
     }
 
-    // Marks the pointer position the aim is computed from
+    // Marks the place that the aim is computed from, as high over the ground as the middle of a body, which is where the
+    // mouse is (see toGameCoordinates() in GameModule.js)
     drawReticle(canvasCtx) {
         if (!this.isReticleShown()) return;
 
-        const { x, y } = this.camera.toCanvas(this.pointer);
+        const { x, y: groundY } = this.camera.toCanvas(this.pointer);
+        const y = groundY - Constants.BODY_HEIGHT_PX;
         if (sprites.isLoaded('quest')) {
             const { w, h } = FRAMES.reticle;
             sprites.draw(canvasCtx, 'reticle', x - w * ART_SCALE / 2, y - h * ART_SCALE / 2);

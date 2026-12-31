@@ -21,7 +21,7 @@ WebSocket; training sends the inputs of every room of an
 environment over HTTP, in one training step request. A room has a game master who manages its
 settings and bots, and can be a training room that runs faster than real time or a stepped room that
 advances only when the trainer steps it. The engine runs the rooms, and the rules are those of the game
-behind it: the quest, a top-down co-op game on maps larger than the
+behind it: the quest, a co-op game on maps larger than the
 screen. Most of its enemies follow a simple script or a model; a script-only enemy
 follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `stalk.go`, `paths.go`).
 
@@ -37,7 +37,7 @@ follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `
   to a zone and what to the world
 - [Login](backend/login.md): accounts and access tokens, the settings, what is checked where, Keycloak in compose
 - [Settings and the game master](backend/game-master.md)
-- [The quest](backend/quest.md): the top-down co-op game: heroes, enemies, attacks, bolts, checkpoints,
+- [The quest](backend/quest.md): the co-op game: heroes, enemies, attacks, bolts, checkpoints,
   and the scripts of the enemies, two of which find their way around walls
 - [Stamina, the dodge roll and the guard](backend/defence.md): what attacks, rolls and blocks cost, i-frames,
   guard break, parry and stagger, when an attack settles whether it hurts a hero, and what counts on a slow connection
@@ -93,8 +93,9 @@ module's `initGame()`.
 
 - [Frontend overview, directory tree and quick reference](frontend/overview.md): tech stack,
   source tree, the hybrid design, key code locations, extension points
-- [Game engine and state](frontend/engine.md): `GameModule`, `GameStateManager`, aiming,
+- [Game engine and state](frontend/engine.md): `GameModule`, `GameStateManager`, the camera and its projection,
   animations, constants
+- [Input and aim](frontend/input.md): keyboard, mouse and controller, the walk keys turned for the server, aiming
 - [Prediction of the own hero](frontend/prediction.md): what the page shows before the server has answered, the numbers of
   the inputs, the correction
 - [Game objects](frontend/objects.md)
@@ -148,12 +149,12 @@ module's `initGame()`.
 | Add or change a CLI command | [bot/cli-and-config.md](bot/cli-and-config.md) | `bot2/src/bot/cli/` |
 | Draw a new type of object | [frontend/objects.md](frontend/objects.md#renderers-registryjs) | `frontend/public/game_objects/registry.js` |
 | Change how the client applies updates | [frontend/engine.md](frontend/engine.md) | `frontend/public/GameStateManager.js` |
-| Change the client's input, gamepad or aiming | [frontend/engine.md](frontend/engine.md) | `frontend/public/GameModule.js`, `Gamepad.js`, `Aim.js` |
+| Change the client's input, gamepad or aiming | [frontend/input.md](frontend/input.md) | `frontend/public/GameModule.js`, `WalkKeys.js`, `Gamepad.js`, `Aim.js` |
 | Change how the own hero is shown before the server answers | [frontend/prediction.md](frontend/prediction.md) | `frontend/public/Prediction.js`, `Movement.js`, `backend/pkg/quest/moves.go` |
-| Change the client's camera, view or overlay scale | [frontend/engine.md](frontend/engine.md#camera-camerajs) | `frontend/public/Camera.js`, `View.js` |
+| Change the client's camera, projection, view or overlay scale | [frontend/engine.md](frontend/engine.md#camera-camerajs) | `frontend/public/Camera.js`, `View.js` |
 | Change the menu or what else lies over the game | [frontend/react-app.md](frontend/react-app.md#overlay-and-menu) | `frontend/src/components/GameWrapper.js`, `GameMenu.js` |
 | Change the client's HTTP calls | [frontend/protocol.md](frontend/protocol.md) | `frontend/src/Api.js` |
-| Change drawing, sprites, room themes or render order | [frontend/rendering.md](frontend/rendering.md) | `frontend/public/Sprites.js`, `BlockLayer.js`, `RoomThemes.js` |
+| Change drawing, sprites, room themes or render order | [frontend/rendering.md](frontend/rendering.md) | `frontend/public/Sprites.js`, `BlockLayer.js`, `Walls.js`, `RoomThemes.js` |
 | Change effects, the kill feed or sounds | [frontend/effects.md](frontend/effects.md) | `frontend/public/KillEffects.js`, `DefenceEffects.js`, `KillFeed.js`, `Sounds.js` |
 | Change the list of worlds in the lobby | [frontend/react-app.md](frontend/react-app.md#the-list-of-worlds) | `frontend/src/worlds.js`, `play.js`, `components/WorldList.js` |
 | Change how a page comes back into its world | [frontend/react-app.md](frontend/react-app.md#the-way-back) | `frontend/src/useWayBack.js` |
@@ -240,8 +241,10 @@ Each term links to the section that defines it.
   ([the party](bot/quest-training.md#the-party)).
 - **Checkpoint**: a fire where a hero that touched it comes back to life
   ([actors](backend/quest.md#actors)).
-- **View**: the part of a map that the client shows, in the shape of the window and at most 800×450 px. The **camera** says
-  where on the map it is ([camera](frontend/engine.md#camera-camerajs)).
+- **View**: the part of a map that the client shows, in the shape of the window and at most 800×450 px. The **camera** keeps
+  the player's hero in its middle ([camera](frontend/engine.md#camera-camerajs)).
+- **Projection**: where a place on the ground is on the screen, which shows the world from an angle. A square cell is a diamond there, and
+  walls stand up from the ground ([camera](frontend/engine.md#camera-camerajs)).
 - **Overlay**: what lies over the game in the window: the HUD, the names and the kill feed on the canvas, at the overlay scale
   ([camera](frontend/engine.md#camera-camerajs)), and the page's texts, buttons and windows
   ([overlay and menu](frontend/react-app.md#overlay-and-menu)).

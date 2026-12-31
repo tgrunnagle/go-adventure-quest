@@ -671,19 +671,33 @@ func TestParseAction_Refused(t *testing.T) {
 	}
 }
 
-// The view is the screen around the hero, moved to stay on the map, with its margin.
+// AC1.2 of the slanted view: wherever the hero is, its player is sent every place that a screen of up to 800x450
+// can show, with 100 px to spare along x and y, but not one 720 px to the east.
 func TestViewArea_FollowsTheHero(t *testing.T) {
 	t.Parallel()
 	room := newTestRoom(t, engine.Options{}, with(empty(50, 40), 25, 20, '@')...)
 	hero := room.join("ann")
-	for _, tt := range []struct{ x, y, left, top float64 }{
-		{500, 400, 400, 320}, {10, 10, 0, 0}, {990, 790, 800, 640},
-	} {
-		room.put(hero, tt.x, tt.y)
+	const spare = 100 - 1e-6
+	for _, at := range []geo.Point{{X: 500, Y: 400}, {X: 10, Y: 10}, {X: 990, Y: 10}, {X: 10, Y: 790}, {X: 990, Y: 790}} {
+		room.put(hero, at.X, at.Y)
 		area := room.rules.ViewArea("ann")
-		if area.Left != tt.left-viewMarginPx || area.Top != tt.top-viewMarginPx ||
-			area.Right != tt.left+200+viewMarginPx || area.Bottom != tt.top+160+viewMarginPx {
-			t.Errorf("hero at (%v, %v): view %+v", tt.x, tt.y, *area)
+		for _, view := range [][2]float64{{800, 450}, {600, 450}, {800, 335}, {450, 450}} {
+			// Over the whole screen with the hero in its middle, both edges included
+			for i := range 21 {
+				for j := range 21 {
+					right, down := view[0]*(float64(i)/20-0.5), view[1]*(float64(j)/20-0.5)
+					// The reverse of right = 0.7 (x - y), down = 0.35 (x + y)
+					x, y := at.X+(right/0.7+down/0.35)/2, at.Y+(down/0.35-right/0.7)/2
+					for _, by := range [][2]float64{{spare, 0}, {-spare, 0}, {0, spare}, {0, -spare}} {
+						if !area.Contains(x+by[0], y+by[1]) {
+							t.Fatalf("hero at %v: (%v, %v) shows in a view of %v, but the area is %+v", at, x, y, view, *area)
+						}
+					}
+				}
+			}
+		}
+		if area.Contains(at.X+720, at.Y) {
+			t.Errorf("hero at %v: a place 720 px to the east is sent in %+v", at, *area)
 		}
 	}
 }

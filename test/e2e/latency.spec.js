@@ -134,7 +134,8 @@ const firstMove = (page, key) => page.evaluate((key) => new Promise((resolve) =>
     }
     window.dispatchEvent(new KeyboardEvent('keyup', { key }));
     resolve(moved && {
-      afterMs: performance.now() - pressedMs, act: moved.act, serverMoved: Math.hypot(moved.server.x - before.server.x, moved.server.y - before.server.y),
+      afterMs: performance.now() - pressedMs, act: moved.act, way: { x: moved.x - before.x, y: moved.y - before.y },
+      serverMoved: Math.hypot(moved.server.x - before.server.x, moved.server.y - before.server.y),
     });
   };
   requestAnimationFrame(look);
@@ -148,7 +149,8 @@ test('AC1.1 of the prediction: with a round trip of 150 ms the hero walks and ro
   await aimBy(alice, 'Alice', 100, 0);
   setDelay(ONE_WAY_MS);
   await noteFrames(alice, 'Alice');
-  for (const [key, act] of [['s', ''], [' ', 'roll']]) {
+  // Down on the screen, and in a roll away from the aim in the east
+  for (const [key, act, way] of [['s', '', { x: 1, y: 1 }], [' ', 'roll', { x: -1, y: 0 }]]) {
     const tries = [];
     // A busy machine draws too few frames
     const isAtOnce = (move) => move?.afterMs <= 50;
@@ -159,6 +161,7 @@ test('AC1.1 of the prediction: with a round trip of 150 ms the hero walks and ro
     const best = tries.find(isAtOnce);
     expect(best, JSON.stringify(tries)).toBeDefined();
     expect(best.act).toBe(act);
+    expect(Math.cos(Math.atan2(best.way.y, best.way.x) - Math.atan2(way.y, way.x))).toBeGreaterThan(0.99);
     // The answer has not come yet
     expect(best.serverMoved).toBe(0);
   }
@@ -178,9 +181,9 @@ test('AC1.2 of the prediction: on a walk of 10 s with that delay the hero never 
   await alice.evaluate(() => new Promise((resolve) => {
     const { canvas } = window.gameInstance;
     const plan = [
-      [0, 'd'], [400, 'ds'], [900, 's', 'roll'], [1700, 'sa'], [2100, 'a', 'strike'], [2350, 'w', 'strike'], [3000, 'wa'],
-      [3900, 'a', 'roll'], [4100, 'w'], [4900, 'wd', 'strike'], [5500, 'd'], [6000, 's'], [6200, 'sd', 'roll'], [6900, 'sd', 'roll'],
-      [7600, 'a'], [8000, 'w', 'strike'], [8150, 'w', 'roll'], [9000, 'wa'], [9600, 'd'], [10_000, ''],
+      [0, 'sd'], [400, 's'], [900, 'sa', 'roll'], [1700, 'a'], [2100, 'wa', 'strike'], [2350, 'wd', 'strike'], [3000, 'w'],
+      [3900, 'wa', 'roll'], [4100, 'wd'], [4900, 'd', 'strike'], [5500, 'sd'], [6000, 'sa'], [6200, 's', 'roll'], [6900, 's', 'roll'],
+      [7600, 'wa'], [8000, 'wd', 'strike'], [8150, 'wd', 'roll'], [9000, 'w'], [9600, 'sd'], [10_000, ''],
     ];
     const held = new Set();
     for (const [atMs, keys, action] of plan) {
