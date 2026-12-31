@@ -65,6 +65,9 @@ type testRoom struct {
 	deaths  []string
 	// saved is what the rules have saved of each hero that has something, by whose it is
 	saved map[engine.Owner]json.RawMessage
+	// keepsakes are what they return of each hero that left, and leftAt when that was
+	keepsakes map[engine.Owner]*engine.Keepsake
+	leftAt    map[engine.Owner]time.Time
 	// passages are those that lead anywhere, and first is the first map of the world if it is not this one
 	passages []game_maps.Passage
 	first    game_maps.MapType
@@ -92,7 +95,10 @@ func newTestRoom(t testing.TB, options engine.Options, rows ...string) *testRoom
 }
 
 func roomOn(t testing.TB, options engine.Options, gameMap game_maps.Map) *testRoom {
-	room := &testRoom{t: t, options: options, clock: simclock.NewManualClock(), gameMap: gameMap, random: rand.New(rand.NewSource(1)), saved: make(map[engine.Owner]json.RawMessage)} //nolint:gosec // G404: the test needs repeatable draws
+	room := &testRoom{t: t, options: options, clock: simclock.NewManualClock(), gameMap: gameMap,
+		random:    rand.New(rand.NewSource(1)), //nolint:gosec // G404: the test needs repeatable draws
+		saved:     make(map[engine.Owner]json.RawMessage),
+		keepsakes: make(map[engine.Owner]*engine.Keepsake), leftAt: make(map[engine.Owner]time.Time)}
 	room.rules = Quest{}.NewRuleset(room).(*rules)
 	return room
 }
@@ -149,7 +155,12 @@ func (r *testRoom) join(id string) *Actor {
 
 // enter adds the hero of a join, with what is saved for its player, as the engine does.
 func (r *testRoom) enter(join engine.Join) *Actor {
-	join.Saved = r.saved[engine.NewOwner(join.Account, join.Username)]
+	owner := engine.NewOwner(join.Account, join.Username)
+	join.Saved = r.saved[owner]
+	if keepsake := r.keepsakes[owner]; keepsake != nil && r.clock.Now().Sub(r.leftAt[owner]) < keepsake.For {
+		join.Keepsake, join.KeptFor = keepsake, r.clock.Now().Sub(r.leftAt[owner])
+	}
+	delete(r.keepsakes, owner)
 	hero := r.rules.NewPlayer(join).(*Actor)
 	r.AddObject(hero)
 	return hero
@@ -1151,6 +1162,19 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 	heroes := []*Actor{room.join("ann"), room.join("ben"), room.join("cat"), room.join("dan")}
 	attributes := rand.New(rand.NewSource(seed)) //nolint:gosec // G404: the test needs repeatable draws
 	skills := rand.New(rand.NewSource(seed + 1)) //nolint:gosec // G404: the test needs repeatable draws
+	uses := rand.New(rand.NewSource(seed + 2))   //nolint:gosec // G404: the test needs repeatable draws
+	// spend lets a hero spend its points so that it can use the active skills of its weapon, until it moves them around
+	spend := func(hero *Actor) {
+		room.act(hero, types.Action{Type: "resetAttributes"})
+		room.act(hero, types.Action{Type: "resetSkills"})
+		for _, attribute := range []string{"str", "dex", "con"} {
+			room.raise(hero, attribute, 10)
+		}
+		for _, skill := range []string{"vigor", "bulwark", "bulwark", "bash", "whirl", "heavy", "volley"} {
+			room.learn(hero, skill, 1)
+		}
+		room.setStamina(hero, 100) // Which the many strikes leave little of
+	}
 	for _, hero := range heroes {
 		hero.xp = levels.start(6)
 		// So that guards cost less until a hero takes its points back
@@ -1215,6 +1239,23 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 				hero.health = 1 << 30
 			}
 		}
+		// The skills are for the last part, as they take the stamina that guards need
+		if i == ticks*2/3 {
+			for j, hero := range heroes {
+				hero.xp = levels.start(19)
+				if j%2 == 1 {
+					room.arm(hero, Bow)
+				}
+				spend(hero)
+			}
+		}
+		if i > ticks*2/3 && uses.Intn(8) == 0 {
+			hero := heroes[uses.Intn(len(heroes))]
+			if uses.Intn(4) == 0 {
+				spend(hero)
+			}
+			room.use(hero, activeSkills[uses.Intn(len(activeSkills))].id)
+		}
 		events := room.run(tick)
 		states := make([]map[string]interface{}, len(room.objects))
 		for j, object := range room.objects {
@@ -1228,7 +1269,8 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 // AC2.7 of the marauder: also in one with marauders, which find their way and share out the sides of a hero.
 // AC2.5 of the hunter: and with a hunter, which finds firing places.
 // AC3.2 of the stamina: rolls are among the inputs. AC2.7 of the guard: so are guards, some of which parry.
-// AC2.5 of the attributes: and points that heroes move. AC2.6 of the skills: and ranks. no e2e because determinism shows
+// AC2.5 of the attributes: and points that heroes move. AC2.6 of the skills: and ranks.
+// AC1.12 of the active skills: and those. no e2e because determinism shows
 // only in a seeded room.
 func TestSameInputs_SameGame(t *testing.T) {
 	t.Parallel()
@@ -1244,7 +1286,7 @@ func TestSameInputs_SameGame(t *testing.T) {
 		// sight of the hunter. A marauder also has to find a way around a wall. All live on, so that the
 		// marauders go on for the whole game
 		{seededFight{mapType: MapRuins, starts: []place{{750, 300}, {60, 500}, {340, 300}, {440, 190}}, isDeathless: true},
-			[]string{ObjectTypeHero, ObjectTypeEnemy, ObjectTypeBolt}},
+			[]string{ObjectTypeHero, ObjectTypeEnemy, ObjectTypeBolt, ObjectTypeItem}},
 	} {
 		t.Run(string(tt.mapType), func(t *testing.T) {
 			t.Parallel()
@@ -1259,7 +1301,7 @@ func TestSameInputs_SameGame(t *testing.T) {
 			first, other := played(1), played(2)
 			foundWay, hasSide, hasRaiders, foundPosts := false, false, false, make(map[place]bool)
 			hows, attrs, skills := make(map[any]bool), make(map[any]bool), make(map[string]bool)
-			hasBulwark := false
+			hasBulwark, used := false, make(map[any]bool)
 			tt.play(t, 1, ticks, func(room *testRoom, tick int, states []map[string]interface{}, events []*game_objects.GameEvent) {
 				for _, event := range ofType(events, EventActorDefended) {
 					hows[event.Data["how"]] = true
@@ -1296,6 +1338,7 @@ func TestSameInputs_SameGame(t *testing.T) {
 				for _, state := range states {
 					types[state["objectType"]] = true
 					acts[state[StateAct]] = true
+					used[state[StateUsedSkill]] = true
 					if state["objectType"] == ObjectTypeEnemy {
 						kinds[state[StateKind]] = true
 						attacks[state[StateKind]] = attacks[state[StateKind]] || state[StateSwing] == SwingWindup
@@ -1317,6 +1360,11 @@ func TestSameInputs_SameGame(t *testing.T) {
 			}
 			if len(skills) < 20 || !hasBulwark {
 				t.Errorf("the heroes have only %d ways to spend their skill points, and Bulwark: %v", len(skills), hasBulwark)
+			}
+			for _, skill := range activeSkills {
+				if !used[skill.id] {
+					t.Errorf("no hero uses %s", skill.id)
+				}
 			}
 			for _, objectType := range tt.objectTypes {
 				if !types[objectType] {

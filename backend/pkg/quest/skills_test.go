@@ -465,9 +465,9 @@ func TestLoad_SkillsThatDoNotFit(t *testing.T) {
 		{`{"con": 13}`, `{"vigor": 4}`, "", "vigor:4"},
 	} {
 		what := tt.attributes + " and " + tt.skills
-		document := fmt.Sprintf(`{"Zones": {"test": {"version": 6, "items": []}}, "Heroes": {
-			"username:ANN": {"version": 6, "xp": %d, "attributes": %s, "skills": %s},
-			"username:BEN": {"version": 6, "xp": 160, "attributes": {"dex": 3}, "skills": {"flight": 2}}}}`, level5+5, tt.attributes, tt.skills)
+		document := fmt.Sprintf(`{"Zones": {"test": {"version": 8, "items": []}}, "Heroes": {
+			"username:ANN": {"version": 8, "xp": %d, "attributes": %s, "skills": %s},
+			"username:BEN": {"version": 8, "xp": 160, "attributes": {"dex": 3}, "skills": {"flight": 2}}}}`, level5+5, tt.attributes, tt.skills)
 		room := newTestRoom(t, engine.Options{}, with(empty(20, 20), 5, 5, '@')...)
 		room = loadedRoom(t, room.gameMap, document)
 		if len(room.saved) != 2 {
@@ -489,11 +489,11 @@ func TestLoad_SkillsThatDoNotFit(t *testing.T) {
 	}
 
 	// The last rank counts also where there are points for more
-	saved, err := readHero(json.RawMessage(`{"version": 6, "xp": 53200, "skills": {"edge": 6}}`))
+	saved, err := readHero(json.RawMessage(`{"version": 8, "xp": 53200, "skills": {"edge": 6}}`))
 	if err != nil || saved.Skills != nil {
 		t.Errorf("rank 6 of 5: %+v, %v", saved, err)
 	}
-	if saved, err = readHero(json.RawMessage(`{"version": 6, "xp": 53200, "skills": {"edge": 5, "vigor": 5}}`)); err != nil || len(saved.Skills) != 2 {
+	if saved, err = readHero(json.RawMessage(`{"version": 8, "xp": 53200, "skills": {"edge": 5, "vigor": 5}}`)); err != nil || len(saved.Skills) != 2 {
 		t.Errorf("two last ranks: %+v, %v", saved, err)
 	}
 }
@@ -502,16 +502,41 @@ func TestLoad_SkillsThatDoNotFit(t *testing.T) {
 func TestSkills_DataFile(t *testing.T) {
 	t.Parallel()
 	want := []SkillTree{
-		{"Blade", []Skill{{"edge", "Sharp Edge", 5, PerRank{AttackSet: "melee", DamagePercent: 8}, nil}}},
-		{"Bow", []Skill{{"flight", "True Flight", 5, PerRank{AttackSet: "ranged", DamagePercent: 8}, nil}}},
-		{"Endurance", []Skill{
-			{"vigor", "Vigor", 5, PerRank{HealthPercent: 8}, nil},
-			{"breath", "Deep Breath", 5, PerRank{StaminaPercent: 6}, nil},
-			{"bulwark", "Bulwark", 5, PerRank{GuardStaminaPercent: 6}, []Need{{Attribute: "con", Value: 20}, {Skill: "vigor", Rank: 1}}},
+		{"Blade", "str", []Skill{
+			{ID: "edge", Name: "Sharp Edge", LastRank: 5, PerRank: PerRank{AttackSet: "melee", DamagePercent: 8}},
+			{ID: "bash", Name: "Bash", LastRank: 5, Active: &Active{
+				AttackSet: "melee", Attack: attackEntry{Mechanic: MechanicSweep, WindupMs: 300, RecoveryMs: 400, ReachPx: 34, HalfArcRad: 1.05},
+				StaggerMs: 600, Stamina: 25, CooldownMs: 4000, DamagePercent: 150, DamagePercentPerRank: 25,
+			}},
+			{ID: "whirl", Name: "Whirl", LastRank: 5, Active: &Active{
+				AttackSet: "melee", Attack: attackEntry{Mechanic: MechanicSweep, WindupMs: 220, RecoveryMs: 380, ReachPx: 40, HalfArcRad: 3.1416},
+				Stamina: 35, CooldownMs: 6000, DamagePercent: 110, DamagePercentPerRank: 15,
+				Synergy: &Synergy{"bash", 5}, PerPoint: ActiveExtras{ReachPx: 0.5},
+			}, Needs: []Need{{Attribute: "str", Value: 20}, {Skill: "bash", Rank: 1}}},
+		}},
+		{"Bow", "dex", []Skill{
+			{ID: "flight", Name: "True Flight", LastRank: 5, PerRank: PerRank{AttackSet: "ranged", DamagePercent: 8}},
+			{ID: "heavy", Name: "Heavy Shot", LastRank: 5, Active: &Active{
+				AttackSet: "ranged", Attack: attackEntry{Mechanic: MechanicShot, WindupMs: 500, RecoveryMs: 400, BoltRadiusPx: 8, BoltSpeedPxPerSec: 520, BoltRangePx: 420},
+				Stamina: 25, CooldownMs: 4000, DamagePercent: 200, DamagePercentPerRank: 30, PerPoint: ActiveExtras{BoltRangePx: 2},
+			}},
+			{ID: "volley", Name: "Volley", LastRank: 5, Active: &Active{
+				AttackSet: "ranged", Attack: attackEntry{Mechanic: MechanicShot, WindupMs: 300, RecoveryMs: 400, BoltRadiusPx: 5, BoltSpeedPxPerSec: 420, BoltRangePx: 360},
+				Bolts: 3, BoltsApartRad: 0.2, Stamina: 28, CooldownMs: 6000, DamagePercent: 70, DamagePercentPerRank: 10,
+				Synergy: &Synergy{"heavy", 3}, PerPoint: ActiveExtras{BoltRangePx: 2},
+			}, Needs: []Need{{Attribute: "dex", Value: 20}, {Skill: "heavy", Rank: 1}}},
+		}},
+		{"Endurance", "con", []Skill{
+			{ID: "vigor", Name: "Vigor", LastRank: 5, PerRank: PerRank{HealthPercent: 8}},
+			{ID: "breath", Name: "Deep Breath", LastRank: 5, PerRank: PerRank{StaminaPercent: 6}},
+			{ID: "bulwark", Name: "Bulwark", LastRank: 5, PerRank: PerRank{GuardStaminaPercent: 6}, Needs: []Need{{Attribute: "con", Value: 20}, {Skill: "vigor", Rank: 1}}},
 		}},
 	}
 	if levels.SkillPointsPerLevel != 1 || !reflect.DeepEqual(levels.SkillTrees, want) {
 		t.Errorf("%d skill points per level for %+v", levels.SkillPointsPerLevel, levels.SkillTrees)
+	}
+	if want := (ActiveSavings{CooldownPercent: 0.5, StaminaPercent: 0.25}); levels.ActivePerPoint != want {
+		t.Errorf("a point gives active skills %+v, want %+v", levels.ActivePerPoint, want)
 	}
 	if want := slices.Concat(want[0].Skills, want[1].Skills, want[2].Skills); !reflect.DeepEqual(levels.skills, want) {
 		t.Errorf("all skills are %+v", levels.skills)
@@ -521,6 +546,9 @@ func TestSkills_DataFile(t *testing.T) {
 		{`"skillPointsPerLevel": 1,`, ``, "", "skillPointsPerLevel"},
 		{`"skillTrees": [`, `"skillTrees": [], "others": [`, "", "others"},
 		{`"name": "Blade"`, `"name": ""`, "tree", "name"},
+		{`"name": "Bow", "attribute": "dex"`, `"name": "Bow"`, `"Bow"`, "attribute"},
+		{`"cooldownPercent": 0.5`, `"cooldownPercent": 2`, "activePerPoint", "cooldownPercent"},
+		{`"staminaPercent": 0.25`, `"staminaPercent": -1`, "activePerPoint", "staminaPercent"},
 		{`"flight"`, `"edge"`, `"edge"`, "two"},
 		{`"flight"`, `"d,x"`, `"d,x"`, "letters"},
 		{`"True Flight"`, `""`, `"flight"`, "name"},
@@ -537,6 +565,24 @@ func TestSkills_DataFile(t *testing.T) {
 		{vigor, `{"skill": "vigor"}`, `"bulwark"`, "rank"},
 		{vigor, `{"skill": "vigor", "rank": 6}`, `"bulwark"`, "rank"},
 		{vigor, `{"skill": "bulwark", "rank": 1}`, `"bulwark"`, "not before it"},
+		// Active skills
+		{`"name": "Bash", "lastRank": 5`, `"name": "Bash", "lastRank": 5, "perRank": {"healthPercent": 8}`, `"bash"`, "one of"},
+		{`"attackSet": "melee", "stamina": 25`, `"stamina": 25`, `"bash"`, "attackSet"},
+		{`"stamina": 25`, `"stamina": 0`, `"bash"`, "stamina"},
+		{`"cooldownMs": 4000`, `"cooldownMs": 0`, `"bash"`, "cooldownMs"},
+		{`"damagePercent": 150`, `"damagePercent": 0`, `"bash"`, "damagePercent"},
+		{`"staggerMs": 600`, `"staggerMs": 249`, `"bash"`, "250"},
+		{`"staggerMs": 600`, `"bolts": 3, "boltsApartRad": 0.2`, `"bash"`, "bolts"},
+		{`"bolts": 3`, `"bolts": 1`, `"volley"`, "bolts"},
+		{`"bolts": 3, `, ``, `"volley"`, "boltsApartRad"},
+		{`"mechanic": "sweep", "windupMs": 300`, `"mechanic": "leap", "windupMs": 300`, `"bash"`, "leap"},
+		{`"mechanic": "sweep", "windupMs": 300`, `"mechanic": "charge", "windupMs": 300`, `"bash"`, "charge"},
+		{`"windupMs": 300, "recoveryMs": 400, "reachPx": 34`, `"windupMs": 300, "recoveryMs": 400`, `"bash"`, "reachPx"},
+		{`"windupMs": 300, "recoveryMs": 400, "reachPx": 34`, `"windupMs": 300, "recoveryMs": 400, "reachPx": 34, "damage": 3`, `"bash"`, "damage"},
+		{`"synergy": {"skill": "bash"`, `"synergy": {"skill": "whirl"`, `"whirl"`, "not before it"},
+		{`"bash", "damagePercentPerRank": 5`, `"bash", "damagePercentPerRank": 0`, `"whirl"`, "synergy"},
+		{`"perPoint": {"reachPx": 0.5}`, `"perPoint": {"boltRangePx": 0.5}`, `"whirl"`, "perPoint"},
+		{`"perPoint": {"reachPx": 0.5}`, `"perPoint": {"reachPx": -1}`, `"whirl"`, "below 0"},
 		// Vigor would come after the skill that needs it
 		{`"perRank": {"attackSet": "ranged", "damagePercent": 8}`, `"perRank": {"attackSet": "ranged", "damagePercent": 8}, "needs": [` + vigor + `]`, `"flight"`, "not before it"},
 	} {

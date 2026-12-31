@@ -1,7 +1,7 @@
 # Input and aim
 
 > **Covers**: The keyboard, the mouse and the controller, how held keys become those that the server gets, the roll, the
-> guard, items, attributes and skills as inputs, and aiming.
+> guard, active skills, items, attributes and skills as inputs, and aiming.
 >
 > **Code**: [`frontend/public/GameModule.js`](../../../frontend/public/GameModule.js),
 > [`frontend/public/WalkKeys.js`](../../../frontend/public/WalkKeys.js),
@@ -38,7 +38,7 @@
   to the canvas. The other buttons do nothing, and the release of the left one sends nothing
 - `updatePad`, `sendPadChanges`, `losePad` - Controller input (see Controller below)
 - `sendDirection` - Current player's aim -> `ClientState` WebSocket message, called each frame and
-  before each attack with X or LB (see Aim below)
+  before each attack with X and each active skill (see Aim below)
 
 **Walking.** W, A, S and D, the left stick and the D-pad mean ways on the screen, and the server knows ways on the map, which the
 [projection](engine.md#camera-camerajs) turns. `turnWalkKeys()` ([WalkKeys.js](../../../frontend/public/WalkKeys.js)) gives
@@ -71,7 +71,13 @@ from the newest aim. The server rolls in the direction from the press, also if t
   broken the guard since. The server ignores it too after a break of which the page has not heard. A press
   that found no connection goes out as a release and that press, since the server does not know of it.
 
-**Without stamina.** After each press of an attack, a roll or the guard, `warnWithoutStamina()` lets the
+**Active skills.** The keys 1 to 4, and A, LB and a press of the left or the right stick of a controller, call `useSkill(place)` for a place in
+`ACTIVE_SKILLS` ([Progression.js](../../../frontend/public/Progression.js)): Bash, Whirl, Heavy Shot and Volley. It sends the newest aim, and right after
+it the message `Action` with `{type: "skill", target}`. It sends nothing for a dead hero, a [skill](../backend/progression.md#active-skills) that the hero has not learned,
+or one that does not work with the weapon that the player asked for in the last second, or without such a request with the weapon in hand (`currentWeapon()`). In a cooldown it does send, as the press can wait for the end. The keys act once
+while they are held, and under the same conditions as those of items.
+
+**Without stamina.** After each press of an attack, a skill, a roll or the guard, `warnWithoutStamina()` lets the
 [stamina bar](objects.md#individual-game-objects) flash if the living hero has none.
 
 **Zone map.** `toggleZoneMap()`, on M under the same conditions as the keys of items, opens and closes the
@@ -89,13 +95,13 @@ from the newest aim. The server rolls in the direction from the press, also if t
 spectator, in a text field, or with a modifier. `weaponsOf()` in
 [Inventory.js](../../../frontend/public/Inventory.js) has the order of the weapons: the sword, then the held
 items by their weapon and their ID, and after the last one the sword again. The server equips only after an
-attack, a roll or a stagger, so `nextWeapon()` goes on from the weapon asked for last (`wantedWeapon`) for `WEAPON_WANTED_MS`
+attack, a roll or a stagger, so `nextWeapon()` goes on from the weapon asked for last (`wantedWeapon`, `currentWeapon()`) for `WEAPON_WANTED_MS`
 (1 s) after that: two presses in an attack go two further. Any other action with items ends that.
 
 **Attributes and skills.** The buttons of the [hero window](react-app.md#hero-window) send the
 [actions with attributes](../backend/progression.md#actions-with-attributes), also for a dead hero: `raiseAttribute(id, points)` one `raise` for each point,
 no more than are free, `lowerAttribute(id)` and `resetAttributes()`. `learnSkill(id)`, `unlearnSkill(id)` and `resetSkills()` do so for skills. `heroSheet()` in
-[Progression.js](../../../frontend/public/Progression.js) reads what the window shows from `lvl`, `attrs` and `skills` of the hero.
+[Progression.js](../../../frontend/public/Progression.js) reads what the window shows from `lvl`, `attrs`, `skills` and `wpn` of the hero.
 
 **Controller** ([Gamepad.js](../../../frontend/public/Gamepad.js)). The client sends the same
 messages for a controller as for the keyboard and the mouse, so the server does not know of it.
@@ -106,10 +112,10 @@ messages for a controller as for the keyboard and the mouse, so the server does 
    `readPad()` (Gamepad.js) compares it with the last frame. The left stick and the triggers are
    pressed at one level and released below a lower one (the `PAD_*` constants), so one that wavers
    sends nothing more. The right stick has a single threshold, `PAD_AIM_PRESS`. The `CONTROLS` table
-   in Gamepad.js says what each control does. A does nothing.
+   in Gamepad.js says what each control does.
 2. The aim is updated and sent, at once if the frame presses an attack (see Aim below).
 3. `sendPadChanges()` sends the rest of what changed: the walk keys and then `SPACE` (`changeKeys()`),
-   the guard of LT, the items, the roll of B, and the click of RT last. An attack therefore follows the direction aimed in the same frame.
+   the guard of LT, the items, the roll of B, the active skills, and the click of RT last. An attack therefore follows the direction aimed in the same frame.
 
 A control that is held when the reading starts counts only after it has been released. That covers
 the window getting focus back, a reload, and the press that first makes the browser report the
@@ -158,8 +164,8 @@ has, or before any aim the one the server has, so the aim does not jump.
 **Attacking with a controller.** RT attacks towards a point `PAD_RETICLE_DISTANCE_PX` from the player along
 its aim, where the reticle is (`pointAlongAim()`).
 
-**Aim before an attack or a guard.** X and LB of a controller attack where the server has the hero looking, which
+**Aim before an attack, a skill or a guard.** X of a controller attacks, and a skill goes, where the server has the hero looking, which
 can be 50 ms old, and a guard covers what is there. So just before their key-down `animate()`, and just before a
-guard `pressGuard()`, sends the newest aim without waiting for the interval. It
+guard `pressGuard()` and before a skill `useSkill()`, sends the newest aim without waiting for the interval. It
 skips the send only when the aim
 matches both the server's last state and the last aim sent, since that state can be older than the send.

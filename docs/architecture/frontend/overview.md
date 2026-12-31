@@ -140,7 +140,7 @@ frontend/
 └── package.json                    # Dependencies and scripts
 ```
 
-The browser tests, which drive the lobby and games (fights, bots, the gamepad, items)
+The browser tests, which drive the lobby and games (fights, bots, the gamepad, items, skills)
 against a `task compose` deployment, are in `test/e2e/` at the repository root (`task fe:test:e2e`), and those of the [login](login.md) in
 `test/e2e/login/` (`task fe:test:e2e:login`).
 

@@ -131,6 +131,7 @@ module's `initGame()`.
 | Change how the Bot Service controls enemies in live games | [backend/enemy-control.md](backend/enemy-control.md), [bot/enemy-service.md](bot/enemy-service.md) | `backend/pkg/engine/server/enemy_control.go`, `bot2/src/bot/service/enemy_controller.py` |
 | Change which model plays a kind of enemy in live games | [bot/enemy-service.md](bot/enemy-service.md) | `bot2/src/bot/service/enemy_assignment.py` |
 | Change the levels, attributes or skills of heroes, or what a kill gives | [backend/progression.md](backend/progression.md), [frontend/react-app.md](frontend/react-app.md#hero-window) | `backend/pkg/quest/progression.json`, `progression.go`, `attributes.go`, `skills.go`, `actor.go` (`Actor.numbers()`), `kinds.json`; `frontend/public/Progression.js`, `frontend/src/components/HeroWindow.js` |
+| Change what an active skill does, or its cooldown, keys, look or sound | [backend/progression.md](backend/progression.md#active-skills), [frontend/input.md](frontend/input.md), [frontend/objects.md](frontend/objects.md#individual-game-objects) | `backend/pkg/quest/progression.json`, `active.go`, `rules.go`; `frontend/public/Progression.js`, `GameModule.js` (`useSkill()`), `Prediction.js`, `Weapons.js` (`SKILL_LOOKS`), `Sounds.js` |
 | Change the weapons of heroes, or what they do with items | [backend/items.md](backend/items.md), [frontend/react-app.md](frontend/react-app.md#inventory-window) | `backend/pkg/quest/items.json`, `weapons.go`, `item.go`, and its copy `bot2/src/bot/game/quest/items.json`; `frontend/public/Weapons.js` |
 | Change the zone map | [frontend/react-app.md](frontend/react-app.md#zone-map) | `frontend/public/ZoneMap.js`, `backend/pkg/engine/server/party.go` |
 | Change blocks | [backend/blocks.md](backend/blocks.md) | `backend/pkg/engine/game_objects/block_game_object.go` |
@@ -186,7 +187,7 @@ Each term links to the section that defines it.
 - **Attack mechanic**: how the blow of an attack reaches others: a sweep, a shot or a charge
   ([attack mechanics](backend/quest.md#attack-mechanics)).
 - **Bolt**: what an archer, a hunter or a hero with a bow shoots in the quest ([attack mechanics](backend/quest.md#attack-mechanics)).
-- **Stamina**: what a hero spends on attacks, rolls and blocked blows, and a shieldbearer on blocked blows, and
+- **Stamina**: what a hero spends on attacks, active skills, rolls and blocked blows, and a shieldbearer on blocked blows, and
   gets back after a pause
   ([stamina](backend/defence.md#stamina)).
 - **Roll**: the dodge of a hero: a quick move in one direction, and then a moment of standing
@@ -200,7 +201,7 @@ Each term links to the section that defines it.
 - **Shieldbearer**: the kind of enemy that guards ([the guard of an enemy](backend/defence.md#the-guard-of-an-enemy)).
 - **Parry**: to raise the guard just before a blow, which then costs nothing and staggers the attacker
   ([the parry](backend/defence.md#the-parry)).
-- **Stagger**: a time in which an actor can do nothing, after a guard break or as its blow is parried
+- **Stagger**: a time in which an actor can do nothing, after a guard break, as its blow is parried, or when a Bash harms it
   ([the stagger](backend/defence.md#the-stagger)).
 - **Seen time**: the sim time that a page showed as its player pressed something, from which a roll and a guard count
   ([seen time](backend/defence.md#seen-time)).
@@ -224,7 +225,10 @@ Each term links to the section that defines it.
   stamina more ([attributes](backend/progression.md#attributes)). Not an attribute of a [SIEM event](backend/siem-and-limits.md).
 - **Attribute point**: what each level after the first gives three of. A player spends one to raise an attribute of its hero by 1, and can
   take it back ([actions with attributes](backend/progression.md#actions-with-attributes)).
-- **Skill**: something that a hero can learn and that makes it better all the time, with a rank from 0 to 5 ([skills](backend/progression.md#skills)).
+- **Skill**: something that a hero can learn, with a rank from 0 to 5. A passive one makes it better all the time ([skills](backend/progression.md#skills)).
+- **Active skill**: a skill that is an attack of its own, which the player starts, such as Bash ([active skills](backend/progression.md#active-skills)).
+- **Cooldown**: the time after the start of an active skill in which the hero cannot start it again
+  ([active skills](backend/progression.md#active-skills)).
 - **Rank**: how many skill points are in a skill ([skills](backend/progression.md#skills)).
 - **Skill tree**: a group of skills, some of which need another one first: Blade, Bow or Endurance ([skills](backend/progression.md#skills)).
 - **Skill point**: what each level after the first gives one of, and a rank of a skill costs. A player can take it back

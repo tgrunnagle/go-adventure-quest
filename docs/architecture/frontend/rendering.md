@@ -90,11 +90,11 @@ animate(timestamp) {
     this.updateCanvasScale();
     const padChanges = this.updatePad();
     this.updateAim(timestamp);
-    // isPadAttack: whether the pad pressed X or LB in this frame
+    // isPadAttack: whether the pad pressed X in this frame
     this.sendDirection(timestamp, { immediately: isPadAttack });
     if (padChanges) this.sendPadChanges(padChanges);
     this.updateCursor();
-    this.gameStateManager.render(this.ctx, timestamp);
+    this.gameStateManager.render(this.ctx, timestamp, this.seenMs());
     this.animationFrame = requestAnimationFrame(this.animate);
 }
 ```
@@ -111,7 +111,7 @@ effects](effects.md#kill-effects-killeffectsjs)).
    the viewer covers what is behind it (`render()`); then what is over everything, such as names, health bars and bolts
    (`renderOver()`). After that come the name and key of the item that the player can pick up
 3. Render the animations
-4. Draw the player's HUD - bottom-left
+4. Draw the player's HUD, with the bar of its active skills beside it - bottom-left
 5. Draw training info overlay, then the kill feed below it - top-right
 6. Draw the reticle at the pointer
 

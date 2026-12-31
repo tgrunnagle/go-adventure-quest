@@ -135,6 +135,13 @@ export class Constants {
     static HUD_STAMINA_FLASH_COLOR = '#ff6a5c';
     static HUD_XP_BAR_HEIGHT_PX = 6; // of the way to the next level, below the line with the level
     static HUD_LINE_HEIGHT_PX = 20;
+    // The bar with the active skills, beside that
+    static HUD_SKILL_WIDTH_PX = 80;
+    static HUD_SKILL_HEIGHT_PX = 46;
+    static HUD_SKILL_PADDING_PX = 5;
+    static HUD_SKILL_FONT = '16px VT323, Arial';
+    static HUD_SKILL_DIMMED_ALPHA = 0.4;
+    static HUD_SKILL_COOLDOWN_COLOR = '#e8c33c';
     static HUD_DEAD_FONT = '48px VT323, Arial';
     static HUD_DEAD_TEXT = 'You died';
 

@@ -15,10 +15,13 @@ import (
 const (
 	// savedVersion is the version of the format of savedZone and savedHero. Versions 1 and 2 are of a world that was
 	// one room, whose state savedState2 is. A change that older code would read wrongly needs a new one, and SplitWorld
-	// and the readers have to go on reading the older ones.
-	savedVersion = 7
-	// skillsVersion has no gates, attributesVersion no skills either, experienceVersion no attributes either, and
-	// zonesVersion, the first with zones, no experience either. All else is as in savedVersion
+	// and the readers have to go on reading the older ones. It went up to 8 with the active skills: a server from before
+	// them would free all ranks of a hero that has learned one, so it has to refuse the world.
+	savedVersion = 8
+	// gatesVersion is from before there were active skills. skillsVersion has no gates either, attributesVersion no
+	// skills either, experienceVersion no attributes either, and zonesVersion, the first with zones, no experience
+	// either. All else is as in savedVersion
+	gatesVersion      = 7
 	skillsVersion     = 6
 	attributesVersion = 5
 	experienceVersion = 4
@@ -346,7 +349,7 @@ func decodeSaved(document json.RawMessage, state any, versions ...int) error {
 // readZone reads a savedZone that this server can play.
 func readZone(document json.RawMessage) (*savedZone, error) {
 	var zone savedZone
-	if err := decodeSaved(document, &zone, zonesVersion, experienceVersion, attributesVersion, skillsVersion, savedVersion); err != nil {
+	if err := decodeSaved(document, &zone, zonesVersion, experienceVersion, attributesVersion, skillsVersion, gatesVersion, savedVersion); err != nil {
 		return nil, err
 	}
 	for _, item := range zone.Items {
@@ -366,7 +369,7 @@ func readZone(document json.RawMessage) (*savedZone, error) {
 // fitSkills), which may have needed those points.
 func readHero(document json.RawMessage) (*savedHero, error) {
 	var hero savedHero
-	if err := decodeSaved(document, &hero, zonesVersion, experienceVersion, attributesVersion, skillsVersion, savedVersion); err != nil {
+	if err := decodeSaved(document, &hero, zonesVersion, experienceVersion, attributesVersion, skillsVersion, gatesVersion, savedVersion); err != nil {
 		return nil, err
 	}
 	for _, item := range hero.Items {

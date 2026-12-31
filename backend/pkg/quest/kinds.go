@@ -74,6 +74,13 @@ type Attack struct {
 	ChargeSpeedPxPerSec float64
 	ChargeTime          time.Duration
 
+	// Of an active skill of a hero (see active.go). Skill is its ID. Stagger is how long it staggers whom it harms, or 0.
+	// Bolts is how many bolts a shot has, 0 for one, and BoltsApartRad the angle between two of them
+	Skill         string
+	Stagger       time.Duration
+	Bolts         int
+	BoltsApartRad float64
+
 	// How the script uses a shot or a charge. StartPx is from how far away it attacks, and KeepAwayPx
 	// how near it lets its target come, 0 for as near as it likes. A sweep has neither: the script
 	// attacks from inside its ReachPx

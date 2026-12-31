@@ -165,7 +165,7 @@ func TestProgression_DataFile(t *testing.T) {
 	}
 	if p, err := parseProgression([]byte(`{"lastLevel": 2, "xpFactor": 1, "pointsPerLevel": 1, "skillPointsPerLevel": 1,
 		"attributes": [{"attribute": "con", "name": "Constitution", "start": 1, "perPoint": {"health": 1}}],
-		"skillTrees": [{"name": "Endurance", "skills": [{"skill": "vigor", "name": "Vigor", "lastRank": 1, "perRank": {"healthPercent": 1}}]}]}`), nil); err != nil || p.most() != 2 {
+		"skillTrees": [{"name": "Endurance", "attribute": "con", "skills": [{"skill": "vigor", "name": "Vigor", "lastRank": 1, "perRank": {"healthPercent": 1}}]}]}`), nil); err != nil || p.most() != 2 {
 		t.Errorf("two levels: %+v, %v", p, err)
 	}
 
@@ -198,6 +198,7 @@ func TestLoad_Experience(t *testing.T) {
 		{`{"version": 5, "xp": 40}`, 2, 40},
 		{`{"version": 6, "xp": 40}`, 2, 40},
 		{`{"version": 7, "xp": 40}`, 2, 40},
+		{`{"version": 8, "xp": 40}`, 2, 40},
 		{`{"version": 4}`, 1, 0},
 		{`{"version": 3}`, 1, 0},
 	} {

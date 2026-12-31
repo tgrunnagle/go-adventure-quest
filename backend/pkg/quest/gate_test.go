@@ -82,7 +82,7 @@ func TestGate_ClosedAndOpen(t *testing.T) {
 			room.settle(archer, 500, 210)
 			room.put(hero, 340, 210)
 			archer.dir = math.Pi
-			room.apply(room.rules.loose(archer, &archer.kind.Attack))
+			room.apply(room.rules.loose(archer, &archer.kind.Attack)[0])
 			for len(room.bolts()) > 0 {
 				room.run(tick)
 			}

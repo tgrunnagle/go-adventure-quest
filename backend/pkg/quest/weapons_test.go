@@ -267,7 +267,7 @@ func TestEnemy_ShotFromAfar_ChasesShooter(t *testing.T) {
 	enemy = room.enemy(0)
 	room.settle(enemy, 300, 400)
 	room.put(hero, 640, 400)
-	room.apply(room.rules.loose(aimed(hero, math.Pi), &Bow.Primary))
+	room.apply(room.rules.loose(aimed(hero, math.Pi), &Bow.Primary)[0])
 	room.leave("ann")
 	if room.run(2 * time.Second); enemy.health != Skeleton.MaxHealth-15 || enemy.x != 300 {
 		t.Errorf("the enemy has health %d and is at x = %v, want hit and at home", enemy.health, enemy.x)
@@ -290,7 +290,8 @@ func (r *testRoom) leave(id string) {
 		r.save()
 	}
 	r.objects = slices.DeleteFunc(r.objects, func(object game_objects.GameObject) bool { return object.GetID() == id })
-	r.rules.PlayerLeft(id)
+	hero := r.rules.actors[slices.IndexFunc(r.rules.actors, func(a *Actor) bool { return a.GetID() == id })]
+	r.keepsakes[hero.owner()], r.leftAt[hero.owner()] = r.rules.PlayerLeft(id), r.clock.Now()
 }
 
 // rejoin brings back a player that left.

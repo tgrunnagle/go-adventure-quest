@@ -277,7 +277,7 @@ func TestLoad_WithoutGates(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			const want = `{"version":7,"items":[{"id":"item-crypt-5-39","kind":"bow","x":1000,"y":500},{"id":"item-13-13","kind":"longsword","x":1040,"y":500}]}`
+			const want = `{"version":8,"items":[{"id":"item-crypt-5-39","kind":"bow","x":1000,"y":500},{"id":"item-13-13","kind":"longsword","x":1040,"y":500}]}`
 			if string(zone) != want {
 				t.Errorf("the zone is\n%s\nwant\n%s", zone, want)
 			}
@@ -285,7 +285,7 @@ func TestLoad_WithoutGates(t *testing.T) {
 	}
 }
 
-// An open gate is open in a room that loads what was saved. An ID that the map does not have is left out.
+// An open gate is open in a room that loads what was saved, here by the version before there were active skills. An ID that the map does not have is left out.
 func TestLoad_OpenGates(t *testing.T) {
 	t.Parallel()
 	const document = `{"version":7,"items":[],"openGates":["gate-crypt-gone","gate-crypt-way-back"]}`
@@ -300,7 +300,7 @@ func TestLoad_OpenGates(t *testing.T) {
 		t.Errorf("the state of the gate says %v, want it open", state)
 	}
 	zone, err := room.rules.SaveZone()
-	if want := `{"version":7,"items":[],"openGates":["gate-crypt-way-back"]}`; err != nil || string(zone) != want {
+	if want := `{"version":8,"items":[],"openGates":["gate-crypt-way-back"]}`; err != nil || string(zone) != want {
 		t.Errorf("the zone is\n%s, %v\nwant\n%s", zone, err, want)
 	}
 }

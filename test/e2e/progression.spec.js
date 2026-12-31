@@ -1,49 +1,26 @@
 import {
-  closeRoomSettings, createGame, exitGame, expect, expectInGame, expectShown, heldObjects, heroOf, menuOf, openRoomSettings, startTwoPlayerGame, test,
+  closeRoomSettings, createGame, exitGame, expect, expectInGame, expectShown, heroOf, menuOf, openRoomSettings, startTwoPlayerGame, test,
 } from './game.js';
-import { BOW, enemyOf, noteSent, strike, walkToPlace, weaponOf } from './quest.js';
-
-// In the Vale: the gate of the camp at the start, to its south, and an archer that stands alone in reach of a bow from it.
-// It gives 40 experience, with which level 2 begins
-const GATE = { x: 240, y: 342 };
-const ARCHER = 'enemy-5-28';
+import { button, heroWindow, noteSent, part, row, shootArcher, skillButton } from './quest.js';
 
 const levelOf = async (page, name) => {
   const hero = await heroOf(page, name);
   return hero && { lvl: hero.lvl, xp: hero.xp, kills: hero.kills };
 };
 
-const heroWindow = (page) => page.getByRole('dialog', { name: 'Hero' });
 const inventoryWindow = (page) => page.getByRole('dialog', { name: 'Inventory' });
-// The two parts of the window of a hero, and what is in one of them
-const part = (page, name) => heroWindow(page).getByRole('region', { name, exact: true });
-const button = (page, name, region = 'Attributes') => part(page, region).getByRole('button', { name, exact: true });
-const skillButton = (page, name) => button(page, name, 'Skills');
-const row = (page, region, name) => part(page, region).getByRole('listitem').filter({ has: page.locator('strong', { hasText: name }) });
 const attribute = (page, name) => row(page, 'Attributes', name);
 const skill = (page, name) => row(page, 'Skills', name);
 const ADD_BUTTONS = ['Strength', 'Dexterity', 'Constitution'].flatMap(name => [`${name} +1`, `${name} +5`]);
-const SKILLS = ['Sharp Edge', 'True Flight', 'Vigor', 'Deep Breath', 'Bulwark'];
+// Those that a hero can learn at level 2, and those that need more
+const SKILLS = ['Sharp Edge', 'Bash', 'True Flight', 'Heavy Shot', 'Vigor', 'Deep Breath', 'Whirl', 'Volley', 'Bulwark'];
+const FIRST_SKILLS = 6;
 
 // What the page knows of the numbers of a hero that its attributes and its skills change
 const fullOf = async (page, name) => {
   const hero = await heroOf(page, name);
   return hero && { mh: hero.mh, mst: hero.mst, attrs: hero.attrs, skills: hero.skills };
 };
-
-// The player of a new hero fetches the bow of the camp and shoots the archer with it
-async function shootArcher(page, name) {
-  await walkToPlace(page, name, BOW);
-  await page.keyboard.press('e');
-  await expect.poll(async () => (await heldObjects(page, 'item')).find(({ kind }) => kind === 'bow')?.own).toBe((await heroOf(page, name)).id);
-  await page.keyboard.press('q');
-  await expect.poll(() => weaponOf(page, name)).toBe('bow');
-  await walkToPlace(page, name, GATE);
-  await expect.poll(async () => {
-    await strike(page, ARCHER);
-    return (await enemyOf(page, ARCHER)).dead;
-  }, { intervals: [100], timeout: 25_000 }).toBe(true);
-}
 
 test('AC1.1: a kill gives its experience to every hero of the zone, and both players see their new level', async ({ newPlayerPage }) => {
   test.setTimeout(60_000);
@@ -194,8 +171,8 @@ test('AC3.2, AC3.3 of the attributes and the skills: points can be spent from le
   await expect(part(alice, 'Attributes')).toContainText('Attributes: 3 free points');
   await expect(part(alice, 'Skills')).toContainText('Skills: 1 free point');
 
-  for (const name of SKILLS.slice(0, 4)) await expect(skillButton(alice, `${name} +1`)).toBeEnabled();
-  await expect(skillButton(alice, 'Bulwark +1')).toBeDisabled();
+  for (const name of SKILLS.slice(0, FIRST_SKILLS)) await expect(skillButton(alice, `${name} +1`)).toBeEnabled();
+  for (const name of SKILLS.slice(FIRST_SKILLS)) await expect(skillButton(alice, `${name} +1`)).toBeDisabled();
   await expect(skill(alice, 'Bulwark')).toContainText('Needs 20 Constitution');
   await expect(skill(alice, 'Bulwark')).toContainText('Needs Vigor');
   await skillButton(alice, 'Sharp Edge +1').click();

@@ -10,23 +10,28 @@ import (
 
 // SkillTree is a group of skills, some of which need another one first.
 type SkillTree struct {
-	Name   string  `json:"name"`
-	Skills []Skill `json:"skills"`
+	Name string `json:"name"`
+	// Attribute is the ID of the attribute that makes the active skills of the tree better
+	Attribute string  `json:"attribute"`
+	Skills    []Skill `json:"skills"`
 }
 
-// Skill is something that a hero can learn. Each skill point in it is a rank, which makes the hero better all the time.
+// Skill is something that a hero can learn. Each skill point in it is a rank. That of a passive skill makes the hero
+// better all the time, and that of an active one the attack that it is.
 type Skill struct {
 	// ID names the skill in actions and states and in what is saved, and Name is for people
 	ID   string `json:"skill"`
 	Name string `json:"name"`
 	// LastRank is how many ranks it has
-	LastRank int     `json:"lastRank"`
-	PerRank  PerRank `json:"perRank"`
+	LastRank int `json:"lastRank"`
+	// PerRank is what a passive skill gives, and Active what an active one is, or nil for a passive one
+	PerRank PerRank `json:"perRank"`
+	Active  *Active `json:"active"`
 	// Needs are what a hero has to have for any rank of it
 	Needs []Need `json:"needs"`
 }
 
-// PerRank is what a rank of a skill gives a hero, in percent. The damage adds up with that of attributes, and the
+// PerRank is what a rank of a passive skill gives a hero, in percent. The damage adds up with that of attributes, and the
 // others work on what the attributes give.
 type PerRank struct {
 	// AttackSet and DamagePercent are how much more damage it does with the weapons of that attack set
@@ -59,6 +64,10 @@ func (p *progression) checkSkills(attackSets []string) error {
 		if tree.Name == "" || len(tree.Skills) == 0 {
 			return fmt.Errorf("skill tree %q: it must have a name and skills", tree.Name)
 		}
+		attribute := p.attribute(tree.Attribute)
+		if attribute < 0 {
+			return fmt.Errorf("skill tree %q: its attribute %q is not there", tree.Name, tree.Attribute)
+		}
 		for _, skill := range tree.Skills {
 			if err := skill.check(attackSets); err != nil {
 				return fmt.Errorf("skill %q: %w", skill.ID, err)
@@ -71,10 +80,16 @@ func (p *progression) checkSkills(attackSets []string) error {
 					return fmt.Errorf("skill %q: %w", skill.ID, err)
 				}
 			}
+			if skill.Active != nil {
+				if err := p.checkActive(skill.Active, attackSets); err != nil {
+					return fmt.Errorf("skill %q: %w", skill.ID, err)
+				}
+			}
 			p.skills = append(p.skills, skill)
+			p.attributeOf = append(p.attributeOf, attribute)
 		}
 	}
-	return nil
+	return p.checkActivePerPoint()
 }
 
 func (s Skill) check(attackSets []string) error {
@@ -86,6 +101,10 @@ func (s Skill) check(attackSets []string) error {
 		return errors.New("name must be given")
 	case s.LastRank <= 0:
 		return errors.New("lastRank must be given and more than 0")
+	case s.Active != nil && give != (PerRank{}):
+		return errors.New("it must have one of perRank and active")
+	case s.Active != nil:
+		return nil // See checkActive
 	case give.DamagePercent < 0 || give.HealthPercent < 0 || give.StaminaPercent < 0 || give.GuardStaminaPercent < 0:
 		return errors.New("perRank must have no number below 0")
 	case give.DamagePercent+give.HealthPercent+give.StaminaPercent+give.GuardStaminaPercent == 0:

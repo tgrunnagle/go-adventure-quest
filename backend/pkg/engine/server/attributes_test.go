@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -23,9 +24,11 @@ func TestAttributes_Refused(t *testing.T) {
 }
 
 // pointMoves are the actions that move the points of one kind: those that spend one and take one back, with one target
-// that there is, and the one that takes all back.
+// that there is, and the one that takes all back. Without the last two it is the use of an active skill.
 type pointMoves struct {
 	spend, takeBack, reset, known string
+	// unknown are further targets that there are not, besides one that nothing has
+	unknown []string
 	// event is their input event, and state the key of the points
 	event game_objects.EventType
 	state string
@@ -34,13 +37,25 @@ type pointMoves struct {
 // refusesMoves sends moves with an unknown target and for an enemy on each way in, and checks that they change nothing.
 func refusesMoves(t *testing.T, moves pointMoves) {
 	t.Helper()
-	const unknown = "luck<b>"
 	spend := types.Action{Type: moves.spend, Target: moves.known}
-	forEnemies := []types.Action{spend, {Type: moves.takeBack, Target: moves.known}, {Type: moves.reset}}
-	ofUnknown := []types.Action{{Type: moves.spend, Target: unknown}, {Type: moves.takeBack, Target: unknown}}
+	forEnemies := []types.Action{spend}
+	if moves.takeBack != "" {
+		forEnemies = append(forEnemies, types.Action{Type: moves.takeBack, Target: moves.known}, types.Action{Type: moves.reset})
+	}
+	unknown := append([]string{"luck<b>"}, moves.unknown...)
+	var ofUnknown []types.Action
+	for _, target := range unknown {
+		ofUnknown = append(ofUnknown, types.Action{Type: moves.spend, Target: target})
+		if moves.takeBack != "" {
+			ofUnknown = append(ofUnknown, types.Action{Type: moves.takeBack, Target: target})
+		}
+	}
 	isRefusal := func(t *testing.T, what, message string) {
 		t.Helper()
-		if !strings.Contains(strings.ToLower(message), "invalid action") || strings.Contains(message, "luck") {
+		if !strings.Contains(strings.ToLower(message), "invalid action") ||
+			slices.ContainsFunc(unknown, func(target string) bool {
+				return strings.Contains(message, target) || strings.Contains(message, "luck")
+			}) {
 			t.Errorf("%s gives %q, want an invalid action without what was sent", what, message)
 		}
 	}
@@ -135,7 +150,10 @@ func refusesMoves(t *testing.T, moves pointMoves) {
 		tick()
 		enemyID := engagedEnemy(t, room)
 		controller := st.connectController(room, issueControlToken(st.server, room))
-		sent := []map[string]any{{"type": moves.spend, "target": moves.known}, {"type": moves.takeBack, "target": moves.known}, {"type": moves.reset}}
+		var sent []map[string]any
+		for _, action := range forEnemies {
+			sent = append(sent, map[string]any{"type": action.Type, "target": action.Target})
+		}
 		controller.actorsHandled(st.server, room, map[string]any{enemyID: sent})
 		tick()
 		if got := controlledEnemies(room); len(got) != 0 {
@@ -274,6 +292,7 @@ func wakesOlder(t *testing.T, version int) (*worldTest, JoinGameHTTPResponse, *G
 		4: `"version":2,"zones":{"yard":{"version":4,"items":[]}},"heroes":{"username:ANN":{"version":4,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160}}`,
 		5: `"version":2,"zones":{"yard":{"version":5,"items":[]}},"heroes":{"username:ANN":{"version":5,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160,"attributes":{"str":2}}}`,
 		6: `"version":2,"zones":{"yard":{"version":6,"items":[]}},"heroes":{"username:ANN":{"version":6,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160,"attributes":{"str":2},"skills":{"edge":1}}}`,
+		7: `"version":2,"zones":{"yard":{"version":7,"items":[]}},"heroes":{"username:ANN":{"version":7,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160,"attributes":{"str":2},"skills":{"edge":1}}}`,
 	}[version]
 	database := storetest.NewDatabase(t)
 	wt := startWorldServer(t, levelGame(), database)

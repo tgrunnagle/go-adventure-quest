@@ -24,12 +24,13 @@ const Attribute = ({ attribute: { id, name, value, gives, canLower, heldBy }, fr
   </li>
 );
 
-const Skill = ({ skill: { id, name, rank, lastRank, now, next, canLearn, missing, canUnlearn, heldBy }, onLearn, onUnlearn }) => (
+const Skill = ({ skill: { id, name, rank, lastRank, now, next, details, needsWeapon, canLearn, missing, canUnlearn, heldBy }, onLearn, onUnlearn }) => (
   <li>
     <span>
       <strong>{name} {rank}{lastRank !== null && ` / ${lastRank}`}</strong>
       {now !== null && <small>{now}{next !== null && `, next ${next}`}</small>}
-      {[...missing, heldBy].filter(Boolean).map((text) => <small key={text} className="needs">{text}</small>)}
+      {details !== null && <small>{details}</small>}
+      {[needsWeapon, ...missing, heldBy].filter(Boolean).map((text) => <small key={text} className="needs">{text}</small>)}
     </span>
     <button type="button" className="btn" aria-label={`${name} +1`} disabled={!canLearn} onClick={click(() => onLearn(id))}>
       +1

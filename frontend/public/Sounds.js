@@ -15,6 +15,29 @@ export const SOUNDS = {
     swing: [
         { noise: 'bandpass', from: 900, to: 2400, sec: 0.12, gain: 0.35 },
     ],
+    // A heavy rush of air that ends in a thud
+    bash: [
+        { noise: 'bandpass', from: 500, to: 1500, sec: 0.16, gain: 0.5 },
+        { wave: 'square', from: 130, to: 50, sec: 0.22, gain: 0.4, at: 0.08 },
+    ],
+    // A rush of air that goes round: up, down and up
+    whirl: [
+        { noise: 'bandpass', from: 700, to: 2600, sec: 0.16, gain: 0.45 },
+        { noise: 'bandpass', from: 2600, to: 800, sec: 0.16, gain: 0.45, at: 0.1 },
+        { noise: 'bandpass', from: 800, to: 3000, sec: 0.2, gain: 0.4, at: 0.2 },
+    ],
+    // A deep twang and a long rush of air
+    heavy: [
+        { wave: 'triangle', from: 300, to: 80, sec: 0.4, gain: 0.75 },
+        { noise: 'bandpass', from: 2200, to: 400, sec: 0.45, gain: 0.7 },
+    ],
+    // Three quick, light twangs
+    volley: [
+        { wave: 'triangle', from: 620, to: 260, sec: 0.14, gain: 0.45 },
+        { wave: 'triangle', from: 700, to: 290, sec: 0.14, gain: 0.45, at: 0.05 },
+        { wave: 'triangle', from: 780, to: 320, sec: 0.18, gain: 0.45, at: 0.1 },
+        { noise: 'bandpass', from: 3400, to: 1000, sec: 0.25, gain: 0.5 },
+    ],
     // Cloth that sweeps over the ground
     roll: [
         { noise: 'lowpass', from: 500, to: 1400, sec: 0.14, gain: 0.45 },

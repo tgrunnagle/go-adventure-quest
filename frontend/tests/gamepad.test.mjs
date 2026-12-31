@@ -6,7 +6,7 @@ import { project } from '../public/Camera.js';
 import { readPad } from '../public/Gamepad.js';
 import { fakePad } from './fake-browser.mjs';
 import {
-    aimStick, assertSameAngle, dodgeMessage, guardMessage, keyMessage, loadGameWithInput, padAttack, PLAYER_ID, playerUpdate, walkMessages,
+    aimMessage, aimStick, assertSameAngle, dodgeMessage, guardMessage, keyMessage, loadGameWithInput, padAttack, PLAYER_ID, playerUpdate, skillMessage, walkMessages,
 } from './fake-game.mjs';
 
 // Reads a pad that was at rest, frame by frame
@@ -29,9 +29,12 @@ const CONTROLS = [
     { name: 'D-pad right', held: { buttons: { 15: 1 } }, messages: walk('D') },
     { name: 'D-pad up', held: { buttons: { 12: 1 } }, messages: walk('W') },
     { name: 'D-pad down', held: { buttons: { 13: 1 } }, messages: walk('S') },
+    // Of a hero without skills
     { name: 'A, which does nothing', held: { buttons: { 0: 1 } }, messages: [] },
     { name: 'X', held: { buttons: { 2: 1 } }, messages: key('SPACE') },
-    { name: 'LB', held: { buttons: { 4: 1 } }, messages: key('SPACE') },
+    { name: 'LB, which does not strike', held: { buttons: { 4: 1 } }, messages: [] },
+    { name: 'the left stick pressed', held: { buttons: { 10: 1 } }, messages: [] },
+    { name: 'the right stick pressed', held: { buttons: { 11: 1 } }, messages: [] },
     { name: 'RT', held: { buttons: { 7: 1 } }, messages: [[padAttack(STRAIGHT_UP)]] },
     { name: 'LT', held: { buttons: { 6: 1 } }, messages: [[guardMessage(true)], [guardMessage(false)]] },
     // Away from the aim, which is straight up
@@ -55,6 +58,31 @@ test('each control sends one press and one release', async (t) => {
         padFrame({});
         assert.deepEqual(sent(), [], `${name} let go`);
     }
+});
+
+// AC2.2 of the active skills: LB and the two sticks use the skills after the first, A is in the browser test too
+test('A, LB and the presses of the two sticks use the four skills where the right stick aims, and none of them strikes', async (t) => {
+    const { game, padFrame, sent } = await loadGameWithInput(t);
+    const skills = 'bash:1,whirl:1,heavy:1,volley:1';
+    const acts = () => sent().filter(({ type }) => type !== 'ClientState');
+    padFrame({}, 1000);
+    [['sword', 0, 'bash'], ['sword', 4, 'whirl'], ['bow', 10, 'heavy'], ['bow', 11, 'volley']].forEach(([kind, button, skill], i) => {
+        const aim = i - 1.5;
+        const item = { id: 'item-1', objectType: 'item', kind: 'bow', x: 0, y: 0, own: PLAYER_ID };
+        const { objectStates } = playerUpdate({ skills, wpn: kind, eq: kind === 'bow' ? 'item-1' : '' });
+        game.gameStateManager.handleGameStateUpdate({ objectStates: { ...objectStates, 'item-1': item } });
+        sent();
+        padFrame({ axes: aimStick(aim), buttons: { [button]: 1 } }, 2000 + 200 * i);
+        // The aim may go out twice, by itself and before the skill
+        assert.deepEqual(sent().slice(-2), [aimMessage(aim), skillMessage(skill)], skill);
+        padFrame({ axes: aimStick(aim), buttons: { [button]: 1 } }, 2010 + 200 * i);
+        padFrame({}, 2020 + 200 * i);
+        assert.deepEqual(acts(), [], `${skill}, held and let go`);
+        // The skills of the other weapon
+        const others = button < 10 ? [10, 11] : [0, 4];
+        others.forEach(other => [{ buttons: { [other]: 1 } }, {}].forEach(held => padFrame(held, 2030 + 200 * i)));
+        assert.deepEqual(acts(), [], `with a ${kind}`);
+    });
 });
 
 test('a wavering stick sends one press', async (t) => {
@@ -138,9 +166,9 @@ test('keys pressed at once are ordered with the attack last', () => {
 
 test('a key is held while one of its controls is', () => {
     const frames = readFrames(
-        { buttons: { 2: 1 } }, { buttons: { 2: 1, 4: 1 } }, { buttons: { 4: 1 } }, {},
+        { buttons: { 12: 1 } }, { axes: { 1: -1 }, buttons: { 12: 1 } }, { axes: { 1: -1 } }, {},
     );
-    assert.deepEqual(frames.map(({ keys }) => keys), [['SPACE'], ['SPACE'], ['SPACE'], []]);
+    assert.deepEqual(frames.map(({ keys }) => keys), [['W'], ['W'], ['W'], []]);
 });
 
 test('a control held when the reading starts counts after its release', () => {
