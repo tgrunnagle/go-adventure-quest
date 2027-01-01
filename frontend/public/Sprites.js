@@ -79,6 +79,9 @@ export const FRAMES = {
     // what Firebolt and Fireball shoot,
     firebolt: { sheet: 'quest', x: 358, y: 152, w: 30, h: 14 },
     fireball: { sheet: 'quest', x: 388, y: 152, w: 40, h: 22 },
+    // and Ice Bolt and Lightning,
+    icebolt: { sheet: 'quest', x: 428, y: 152, w: 32, h: 14 },
+    lightning: { sheet: 'quest', x: 428, y: 166, w: 46, h: 12 },
     // the reticle, what the guard of a hero covers, the two frames of the stars over somebody who is staggered,
     reticle: { sheet: 'quest', x: 380, y: 30, w: 30, h: 30 },
     guard: { sheet: 'quest', x: 440, y: 0, w: 16, h: 44 },
@@ -119,8 +122,8 @@ export class Sprites {
     }
 
     // Draws a frame of a loaded sheet with its top left corner at (x, y),
-    // mirrored left to right if flip is set and multiplied by tint if given
-    draw(canvasCtx, name, x, y, { flip = false, tint = null } = {}) {
+    // mirrored left to right if flip is set and multiplied by tint if given, or all in that colour if isFlat is set
+    draw(canvasCtx, name, x, y, { flip = false, tint = null, isFlat = false } = {}) {
         const { sheet, x: left, y: top, w: width, h: height } = FRAMES[name];
 
         canvasCtx.save();
@@ -131,15 +134,15 @@ export class Sprites {
             canvasCtx.scale(-1, 1);
         }
         if (tint) {
-            canvasCtx.drawImage(this.tintedFrame(name, tint), x, y, width, height);
+            canvasCtx.drawImage(this.tintedFrame(name, tint, isFlat), x, y, width, height);
         } else {
             canvasCtx.drawImage(this.images[sheet], left, top, width, height, x, y, width, height);
         }
         canvasCtx.restore();
     }
 
-    tintedFrame(name, tint) {
-        const key = `${name} ${tint}`;
+    tintedFrame(name, tint, isFlat = false) {
+        const key = `${name} ${tint} ${isFlat}`;
         if (!this.tinted.has(key)) {
             const { sheet, x, y, w, h } = FRAMES[name];
             const canvas = document.createElement('canvas');
@@ -148,7 +151,7 @@ export class Sprites {
             const ctx = canvas.getContext('2d');
             const drawFrame = () => ctx.drawImage(this.images[sheet], x, y, w, h, 0, 0, w, h);
             drawFrame();
-            ctx.globalCompositeOperation = 'multiply';
+            ctx.globalCompositeOperation = isFlat ? 'source-over' : 'multiply';
             ctx.fillStyle = tint;
             ctx.fillRect(0, 0, w, h);
             // The fill also covered the transparent pixels: cut it back to the frame

@@ -26,11 +26,11 @@ These are the numbers of a hero:
 | Full stamina | 100, and 1 more for each point of [Constitution](progression.md#attributes), and then 6% more for each rank of [Deep Breath](progression.md#skills) | `stamina` of the hero in `kinds.json` |
 | Comes back | 40 per second, from 800 ms after some was last spent | the same |
 | An attack | 15 with a sword, 20 with a longsword, 30 with a greatsword, 12 with a bow | `stamina` of the weapon in `items.json` |
-| An [active skill](progression.md#active-skills), but a [spell](progression.md#spells), which costs mana | 25 to 35, and 0.25% less for each point on its attribute | `skillTrees` and `activePerPoint` in `progression.json` |
+| An [active skill](progression.md#active-skills), but a [spell](spells.md#spells), which costs mana | 25 to 35, and 0.25% less for each point on its attribute | `skillTrees` and `activePerPoint` in `progression.json` |
 | A roll | 25 | `roll` of the hero in `kinds.json` |
 | A blocked blow | 1.5 for each point of its damage, and 6% less for each rank of [Bulwark](progression.md#skills) | `guard` of the hero in `kinds.json` |
 
-- **The last bit buys one more move.** An attack, a roll or a skill other than a [spell](progression.md#spells) can start with any stamina above 0. One that costs
+- **The last bit buys one more move.** An attack, a roll or a skill other than a [spell](spells.md#spells) can start with any stamina above 0. One that costs
   more than is left takes what there is, and is as good as any other (`spend()`).
 - It is paid as the wind-up or the roll begins, or the blow is blocked. Only that starts the pause of 800 ms again;
   walking does not.
@@ -42,7 +42,7 @@ These are the numbers of a hero:
 
 So a hero without [Deep Breath](progression.md#skills) and with every [attribute](progression.md#attributes) at 10 that strikes on and on with a sword is out of stamina after 7 blows, with a longsword after 5, with a
 greatsword after 4 and with a bow after 9. A skeleton takes 6 blows of a sword. A hero without stamina can still roll about every
-820 ms and cast [spells](progression.md#spells), but does nothing else then.
+820 ms and cast [spells](spells.md#spells), but does nothing else then.
 
 ## The roll
 
@@ -153,7 +153,7 @@ An actor does one thing at a time, an attack, of its weapon or of a skill, a rol
 `doingUntil` its one end. `swing()` and `act()` are read from it, so `sw` and `act` are never both set. While
 it runs the actor does not turn. An attack and a roll do not cancel each other, but a stagger ends both.
 
-- **A press** of an attack, a [skill](progression.md#the-action-skill) or a roll that cannot begin, because something runs, there is no stamina or too little [mana](progression.md#mana), an
+- **A press** of an attack, a [skill](progression.md#the-action-skill) or a roll that cannot begin, because something runs, there is no stamina or too little [mana](spells.md#mana), an
   enemy is in its [pause](#the-guard-of-an-enemy), or a skill is in its cooldown or has the wrong weapon, waits for 250 ms (`pressBuffer`) from its [seen time](#seen-time) and is then forgotten. Of all these the one pressed last counts
   (`Actor.pressed`, `startPressed()`).
 - **An action with an [item](items.md#actions)** waits for the end of an attack, a roll or a stagger however long that

@@ -12,7 +12,7 @@ const GameControls = () => (
     <p>Spells cost mana instead, the blue bar, which comes back all the time</p>
     <p><strong>E</strong> to pick up a weapon, <strong>Q</strong> for your next weapon, <strong>I</strong> to open or close your inventory, where you can also drop one</p>
     <p>Each new level gives you three points for attributes and one for skills. <strong>K</strong> opens or closes the window of your hero, where you spend them or take them back</p>
-    <p><strong>1</strong> to <strong>4</strong> to use the active skills in your four slots. What you learn goes into the first free one, and in the window of your hero you can move it. Bash and Whirl need a melee weapon, Heavy Shot and Volley a bow, the spells Firebolt and Fireball any weapon, and each skill needs time before you can use it again</p>
+    <p><strong>1</strong> to <strong>4</strong> to use the active skills in your four slots. What you learn goes into the first free one, and in the window of your hero you can move it. Bash and Whirl need a melee weapon, Heavy Shot and Volley a bow, spells any weapon, and each skill needs time before you can use it again</p>
     <p>Challenge works with any weapon: it heals you, and enemies near you turn on you</p>
     <p><strong>M</strong> to open or close the map of the zone, which shows where the other players are</p>
     <p>Touch a fire to come back there after you die</p>

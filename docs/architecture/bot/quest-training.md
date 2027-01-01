@@ -83,7 +83,7 @@ arena that is most of the time.
 - The name of the kind is not observed. Two kinds with the same mechanic and numbers look the same, so one
   policy can play several kinds, and a new kind with a known mechanic can use a policy that exists, unless it is
   script-only. How near the server's script goes (`startPx`, `keepAwayPx`) is not observed either.
-- [Items](../backend/items.md), the weapon, stamina, rolls and guard of a hero, stamina and guard of a shieldbearer, whether anybody is staggered, and the bolts of heroes are not observed
+- [Items](../backend/items.md), the weapon, stamina, rolls and guard of a hero, stamina and guard of a shieldbearer, whether anybody is staggered, whether an enemy is [slow](../backend/spells.md#slows), and the bolts of heroes are not observed
   (`parse_quest_state()` leaves them out). So a model that was trained when only enemies shot sees the same
   in a room where heroes have bows.
 - Of two actors at the same distance the first one comes first: heroes in the order they joined, enemies by

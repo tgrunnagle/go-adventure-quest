@@ -228,6 +228,37 @@ const drawFire = (name, radius) => drawFrame(name, (p) => {
 drawFire('firebolt', 5.5);
 drawFire('fireball', 9.5);
 
+// A shard of ice that flies to the right, light above and dark below, with flakes behind it
+drawFrame('icebolt', (p) => {
+    [[1, 7], [4, 4], [5, 9], [8, 6]].forEach(([x, y]) => p.rect(x, y, 2, 1, '#bfe6fb'));
+    for (let x = 9; x < 31; x++) {
+        // Broken off behind, widest before the middle, and then to a point
+        const reach = x < 16 ? 2 + (x - 9) * 0.5 : 5.5 * (31 - x) / 15;
+        for (let y = 0; y < p.height; y++) {
+            const off = y - (p.height - 1) / 2;
+            if (Math.abs(off) > reach) continue;
+            p.set(x, y, off < -reach * 0.35 ? '#f2fbff' : off < reach * 0.3 ? '#a9dcf7' : '#5b9fd8');
+        }
+    }
+    p.outline('#28558c');
+});
+
+// A zigzag of lightning that flies to the right, thin behind
+drawFrame('lightning', (p) => {
+    const corners = [[1, 6], [9, 3], [15, 8], [23, 3], [29, 8], [37, 4], [44, 6]];
+    const line = (half, color) => corners.slice(1).forEach(([toX, toY], i) => {
+        const [fromX, fromY] = corners[i];
+        for (let x = fromX; x <= toX; x++) {
+            const middle = fromY + (toY - fromY) * (x - fromX) / (toX - fromX);
+            const thick = half * (0.5 + 0.5 * Math.min(1, x / 24));
+            for (let y = 0; y < p.height; y++) if (Math.abs(y - middle) <= thick) p.set(x, y, color);
+        }
+    });
+    line(2.3, '#ffd94a');
+    line(1, '#fffbe0');
+    p.outline('#6a55c8');
+});
+
 // ------------------------------------------------------------------ effects
 
 // What a guard to the right covers: an arc, light on its outer side

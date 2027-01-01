@@ -6,7 +6,7 @@
 > **Code**: [`backend/pkg/quest/`](../../../backend/pkg/quest/)
 >
 > **Related**: [The seam between the engine and the game](ruleset.md), [Physics](physics.md),
-> [Items](items.md), [Experience, levels, attributes and skills](progression.md), [Stamina, the dodge roll and the guard](defence.md), [Maps](maps.md), [Zones and passages](zones.md), [WebSocket protocol](websocket.md), [Control of enemies in live games](enemy-control.md), [Game objects of the
+> [Items](items.md), [Experience, levels, attributes and skills](progression.md), [Mana and spells](spells.md), [Stamina, the dodge roll and the guard](defence.md), [Maps](maps.md), [Zones and passages](zones.md), [WebSocket protocol](websocket.md), [Control of enemies in live games](enemy-control.md), [Game objects of the
 > client](../frontend/objects.md), [Training step API](training-step.md)
 
 ## Overview
@@ -16,8 +16,6 @@ from there to the `moor` and on to the `crypt`, through [passages](zones.md#pass
 each. [Maps](maps.md#the-maps-of-the-quest) says what is on them. The quest is the
 game that `main.go` gives to `server.NewServer()`. It has no [bot players](bot-api.md#bot-players), but the Bot Service
 can [control its enemies](enemy-control.md).
-What a hero fights with, and picks up on the map, is in [Items of the quest](items.md), and what its
-attacks cost, how it rolls and how it guards in [Stamina, the dodge roll and the guard](defence.md).
 
 | File | Has |
 |------|-----|
@@ -30,6 +28,7 @@ attacks cost, how it rolls and how it guards in [Stamina, the dodge roll and the
 | [stamina.go, roll.go, guard.go, hold.go](defence.md) | Stamina, the dodge roll of heroes, the guard of heroes and shieldbearers, the stagger, and when a blow on a hero is settled |
 | [moves.go](../../../backend/pkg/quest/moves.go) | What a client needs to [predict](../frontend/prediction.md) its hero: `Moves`, and the numbers of its inputs |
 | [weapons.go, item.go, items.json](items.md) | The weapons of heroes, with their attacks, and the items |
+| [mana.go, slow.go, chain.go](spells.md) | Mana, slows, and the strikes of Chain Lightning |
 | [progression.go, attributes.go, skills.go, active.go, progression.json](progression.md) | The levels, attributes and skills of heroes, and what they give |
 | [brain.go](../../../backend/pkg/quest/brain.go) | The script of an enemy that is not script-only, and when it follows inputs instead |
 | [raid.go](../../../backend/pkg/quest/raid.go) | The script of a [script-only enemy](#script-only-enemies) with a sweep |
@@ -100,8 +99,7 @@ client](../frontend/objects.md#individual-game-objects), but no rule.
   the wind-up, in the direction that the actor had when the wind-up began. The actor stands still and
   cannot turn from the wind-up to the end of the recovery, so a blow can be dodged; only a charge moves
   it in between. A press that cannot begin at once counts for 250 ms (`pressBuffer`).
-- **Skill.** A hero has more attacks: the [active skills](progression.md#active-skills) that it has learned.
-  [Challenge](progression.md#challenge) heals it and taunts enemies, and [spells](progression.md#spells) cost mana, not stamina.
+- **Skill.** A hero has more attacks: the [active skills](progression.md#active-skills) that it has learned, [spells](spells.md) among them.
 - **Roll.** A hero can [roll](defence.md#the-roll) out of an attack, or through it.
 - **Guard.** A hero, and a [shieldbearer](defence.md#the-guard-of-an-enemy), can [block](defence.md#the-guard) a blow for stamina, and a hero can [parry](defence.md#the-parry) it, which
   staggers the attacker.
@@ -126,9 +124,9 @@ The `Mechanic` of an attack is how its blow reaches others. None harms the attac
   500 ms, so 225 px. It goes through everybody, is not pushed aside, does not slide along walls, and
   hits everyone in its way once. The first wall ends it, and the recovery begins.
 
-**Taunt** is the mechanic of [Challenge](progression.md#challenge) only, and hurts nobody.
+**Taunt** is the mechanic of [Challenge](progression.md#challenge) only, and hurts nobody. **Chain** is that of [Chain Lightning](spells.md#the-chain).
 
-An attack with `Attack.Stagger` [staggers](defence.md#the-stagger) whom it harms. Only a [skill](progression.md#active-skills) has it.
+An attack with `Attack.Stagger` [staggers](defence.md#the-stagger) whom it harms, and one with `Attack.Slow` [slows](spells.md#slows) that enemy. Only a [skill](progression.md#active-skills) has these.
 
 **Bolt.** A `Bolt` is an object of the room. That of the archer and the hunter has a radius of 5 px and flies
 at 320 px/s for 400 px, and that of a [bow](items.md#weapons-and-attack-sets) at 420 px/s for 360 px. A [skill](progression.md#active-skills) has its own numbers. It hits
@@ -137,8 +135,7 @@ passes through its own faction and the dead. It keeps the attack that it was sho
 changes its weapon, dies or leaves, and a shooter that is still in the room gets the hit and the kill. Its ID
 is `bolt-<n>`, counted from the last reset.
 
-**Explosion** (`explode()`). The bolt of [Fireball](progression.md#spells) (`ExplosionRadiusPx`) explodes where it ends. Each enemy whose edge is in the
-radius and no wall hides gets the blow once. A [guard](defence.md#the-guard-of-an-enemy) counts towards the centre, and one without a target goes to where the shot began.
+The bolt of a [spell](spells.md) can [explode](spells.md#explosions) where it ends, or [go through](spells.md#bolts-that-go-through) enemies.
 
 A hero in the [i-frames](defence.md#when-an-attack-settles) of its roll takes no harm from any of the three, and its [guard](defence.md#the-guard) can stop each of them.
 Nor does one that has [stepped out of the way](defence.md#a-step-out-of-the-way) by the time the blow is settled, and a bolt then flies on.
@@ -282,6 +279,7 @@ type `hero` or `enemy`) has:
 | `fac` | Its faction, `heroes` or `monsters` |
 | `kind` | Enemies only: `skeleton`, `archer`, `brute`, `marauder`, `hunter`, `shieldbearer` or `warden` |
 | `atk` | A [boss](boss.md#the-script) only: the mechanic of the attack that it does, `sweep` or `charge`, or empty |
+| `slow` | Enemies only: when its [slow](spells.md#slows) ends, in ms of the sim clock, or 0 |
 | `eng` | Enemies only: whether it is [engaged](#controlled-enemies) |
 | `ctl` | Enemies only: whether outside inputs move it now, so it is controlled, engaged and not just [taunted](progression.md#challenge) |
 | `sw` | The part of its attack: `windup`, `strike` (only in a charge), `recovery`, or empty |
@@ -304,6 +302,7 @@ their cell on the map, such as `enemy-30-9`, and on the Moor and in the Crypt th
 | `actor_defended` | `objectID`, `attackerID`, `how`, `x`, `y` ([guard](defence.md#state-keys-and-event)) |
 | `actor_taunted` | `objectID`, `attackerID`, `x`, `y`: an enemy by a hero ([Challenge](progression.md#challenge)) |
 | `exploded` | `x`, `y`, `radius`, `attackerID`: a bolt |
+| `chained` | `x`, `y`, `attackerID`, `points` ([the chain](spells.md#the-chain)) |
 | `actor_died` | `objectID`, `killerIDs` (everyone who harmed it in this life, first one first), `x`, `y` |
 
 A bolt comes and goes with the engine's `object_created` and `object_destroyed`.

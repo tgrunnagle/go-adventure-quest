@@ -135,7 +135,7 @@ of updates](protocol.md#order-of-updates)).
    theme from `mapTheme` (`BlockLayer.setTheme()`, see [Ground](rendering.md#ground-blocklayerjs)), and take `settings`,
    null when the update leaves it out
 5. Record the message's `seq` (`recordUpdateOrder()`)
-6. Process events: object_created, object_destroyed, actor_hit, actor_defended, actor_taunted, exploded, actor_died. One that names an object the
+6. Process events: object_created, object_destroyed, actor_hit, actor_defended, actor_taunted, exploded, chained, actor_died. One that names an object the
    client does not hold is ignored, except that a hit, a met blow and a kill of an unknown actor still get their sound,
    and a kill its line
 7. Store training info for overlay
@@ -180,7 +180,7 @@ decides the game, and effects never delay or change what the client sends. The e
 animations are the shake and the hit-pause, which change how the whole world is drawn, and the sounds. The
 death burst comes from `createBurstAnimation()` ([Kill effects](effects.md#kill-effects-killeffectsjs)), what a
 guard shows from `createDefenceAnimation()` ([Effects of a guard](effects.md#effects-of-a-guard-defenceeffectsjs)), an explosion from
-`createExplosionAnimation()` ([Explosions](effects.md#explosions-explosioneffectsjs)),
+`createExplosionAnimation()` ([Explosions](effects.md#explosions-explosioneffectsjs)), the path of Chain Lightning from `createChainAnimation()`,
 and a class of an object can return one from `onCreateAnimation()` and `onDestroyAnimation()`.
 
 **Key methods:**

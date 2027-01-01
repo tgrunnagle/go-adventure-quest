@@ -1,10 +1,12 @@
 # Effects, kill feed and sounds
 
-> **Covers**: Kill effects, the effects of a guard, explosions, the kill feed and sounds.
+> **Covers**: Kill effects, the effects of a guard, explosions, the ring and the path of two spells, the kill feed and sounds.
 >
 > **Code**: in `frontend/public/`:
 > [`ActorGameObject.js`](../../../frontend/public/game_objects/ActorGameObject.js),
 > [`DefenceEffects.js`](../../../frontend/public/DefenceEffects.js),
+> [`ChainEffects.js`](../../../frontend/public/ChainEffects.js),
+> [`NovaEffects.js`](../../../frontend/public/NovaEffects.js),
 > [`ExplosionEffects.js`](../../../frontend/public/ExplosionEffects.js),
 > [`KillEffects.js`](../../../frontend/public/KillEffects.js),
 > [`KillFeed.js`](../../../frontend/public/KillFeed.js),
@@ -44,8 +46,17 @@ An `actor_defended` event shows how a [guard](../backend/defence.md#the-guard) m
 
 ## Explosions ([ExplosionEffects.js](../../../frontend/public/ExplosionEffects.js))
 
-An `exploded` event of [Fireball](../backend/progression.md#spells) shows fire on the ground around its `x` and `y`, which grows as far as its `radius` within
+An `exploded` event of [Fireball](../backend/spells.md#spells) shows fire on the ground around its `x` and `y`, which grows as far as its `radius` within
 `EXPLOSION_GROW_SEC`, and sparks that rise, and all of it fades by `EXPLOSION_TIME_SEC` (`GameStateManager.handleExploded()`).
+
+## Ice and lightning ([NovaEffects.js](../../../frontend/public/NovaEffects.js), [ChainEffects.js](../../../frontend/public/ChainEffects.js))
+
+- **The ring of Frost Nova** lies on the ground around a hero whose `atk` is `nova` (`HeroGameObject.renderGround()`, `drawNova()`), as far as the spell reaches
+  (`novaReachOf()` in Progression.js, from the edge of the hero): faint in the wind-up. Then it grows from the hero to there within `NOVA_GROW_SEC`, with frost
+  inside and shards of ice on it, and fades by `NOVA_TIME_SEC`.
+- **The path of Chain Lightning**: a `chained` event of the [chain](../backend/spells.md#the-chain) shows jagged lightning along its `points`, from body to body, with sparks
+  around each enemy that it struck (`GameStateManager.handleChained()`, `createChainAnimation()`). With nobody struck the sparks are around the hero. It changes its shape every
+  `CHAIN_FRAME_MS` and fades by `CHAIN_TIME_SEC`.
 
 ## Kill feed ([KillFeed.js](../../../frontend/public/KillFeed.js))
 
@@ -73,7 +84,7 @@ makes with the Web Audio API. There are no sound files.
 | `block`, `parry`, `break` | `actor_defended`, by its `how` | `GameStateManager.handleActorDefended()` |
 | `stagger` | An actor begins to stagger (`act` becomes `stagger`) | `changeSounds()` in ActorGameObject.js |
 | `swing`, `shot` | An actor's blow falls (`sw` goes from `windup` to `recovery` or `strike`): `shot` for an archer, a hunter or a hero with a bow, `swing` for the others, but in an active skill (`atk`) that of the skill | `changeSounds()` in ActorGameObject.js |
-| `bash`, `whirl`, `heavy`, `volley`, `challenge`, `firebolt`, `fireball` | The blow of a hero's [active skill](../backend/progression.md#active-skills) falls, or its taunt begins | `SKILL_LOOKS` in Weapons.js, by `attackSound` in ActorGameObject.js |
+| `bash`, `whirl`, `heavy`, `volley`, `challenge`, `firebolt`, `fireball`, `icebolt`, `nova`, `lightning`, `chain` | The blow of a hero's [active skill](../backend/progression.md#active-skills) falls, or its taunt begins | `SKILL_LOOKS` in Weapons.js, by `attackSound` in ActorGameObject.js |
 | `explosion` | `exploded` | `GameStateManager.handleExploded()` |
 | `roll` | A hero begins to roll (`act` becomes `roll`) | `changeSounds()` of `HeroGameObject` |
 | `checkpoint` | A hero touches another checkpoint (`cp` changes) | `changeSounds()` of `HeroGameObject` |
