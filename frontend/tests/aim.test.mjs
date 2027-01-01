@@ -6,9 +6,9 @@ import { project, unproject } from '../public/Camera.js';
 import { Constants } from '../public/Constants.js';
 import { GameStateManager } from '../public/GameStateManager.js';
 import { GameObjectWithPosition } from '../public/game_objects/GameObject.js';
-import { boltState, heroState, shownAt } from './fake-browser.mjs';
+import { blockState, boltState, fakeClock, heroState, shownAt } from './fake-browser.mjs';
 import {
-    aimStick, attackMessage, guardMessage, loadGame, loadGameWithInput, managerWithPlayer, overPlace, padAttack, PLAYER_ID, playerUpdate, skillMessage,
+    aimStick, attackMessage, enemyState, gameWithEnemies, guardMessage, HERO, loadGame, managerWithPlayer, MAREN, overPlace, padAttack, PLAYER_ID, playerUpdate, skillMessage,
 } from './fake-game.mjs';
 
 const assertClose = (actual, expected, tolerance = 1e-9) => {
@@ -284,44 +284,6 @@ test('the system cursor is hidden over the canvas only while the reticle shows',
 
 // Pointing at a figure aims at where it stands. The browser test is that of AC1.1 in isometric.spec.js
 
-const HERO = { x: 500, y: 500 };
-const enemyState = (id, state) => ({ ...heroState(id, { kind: 'skeleton', ...state }), objectType: 'enemy' });
-
-// A game whose hero is at HERO, and in which the mouse is moved by its place on the screen that project() gives
-const gameWithEnemies = async (t) => {
-    const { game, canvas, padFrame, sent, press } = await loadGameWithInput(t);
-    const manager = game.gameStateManager;
-    manager.render = () => {};
-    const at = ({ x, y }) => ({ clientX: x - manager.camera.x, clientY: y - manager.camera.y });
-    return {
-        game, manager, padFrame, sent, press,
-        // Replaces everything in the game but the hero
-        update: (hero, ...others) => {
-            manager.handleGameStateUpdate({
-                fullUpdate: true, events: [],
-                objectStates: { ...playerUpdate({ ...HERO, ...hero }).objectStates, ...Object.fromEntries(others.map(state => [state.id, state])) },
-            });
-            manager.updateCamera(performance.now(), 1);
-        },
-        boxOf: (id) => manager.gameObjects[id].bodyBox(performance.now()),
-        point: (place) => game.handleCanvasMouseMove(at(place)),
-        // The aim with the mouse where it is
-        aim: () => {
-            game.updateAim(performance.now());
-            return manager.getAimState().aim;
-        },
-        raiseGuard: (place) => game.handleCanvasMouseDown({ ...at(place), button: 2, target: canvas }),
-        // The message of a click there
-        click: (place) => {
-            sent();
-            game.handleCanvasMouseDown({ ...at(place), button: 0, target: canvas });
-            const clicks = sent().filter(({ type }) => type === 'Click');
-            assert.equal(clicks.length, 1);
-            return clicks[0];
-        },
-    };
-};
-
 const wayTo = ({ x, y }) => Math.atan2(y - HERO.y, x - HERO.x);
 // The place on the ground that a mouse there means by itself
 const groundBelow = ({ x, y }) => unproject({ x, y: y + 18 });
@@ -493,4 +455,290 @@ test('a skill goes out with the height of the mouse on an enemy, and without one
     assert.deepEqual(used('2'), [skillMessage('volley', 3)]);
     point({ x, y: top - 1 });
     assert.deepEqual(used('1'), [skillMessage('heavy')]);
+});
+
+// The lock on an enemy. The browser test is that of AC2.1 of the lock in isometric.spec.js
+
+// The place on the ground that is this far from the hero on the screen
+const besideHero = (right, down) => {
+    const { x, y } = project(HERO);
+    return unproject({ x: x + right, y: y + down });
+};
+const middleOf = ({ left, top, right, bottom }) => ({ x: (left + right) / 2, y: (top + bottom) / 2 });
+const lockedId = (manager) => manager.lockedTarget?.serverState.id ?? null;
+
+test('AC1.1 of the lock: Z locks the living enemy in the view whose figure is nearest to the mouse, however far', async (t) => {
+    const { manager, update, boxOf, point, press } = await gameWithEnemies(t);
+    const [left, right, below] = [
+        enemyState('left', besideHero(-200, 0)), enemyState('right', besideHero(150, -50)), enemyState('below', besideHero(0, 150)),
+    ];
+    const locksAt = (mouse) => {
+        manager.setLock(null);
+        point(mouse);
+        press('z');
+        return lockedId(manager);
+    };
+    update({}, left, right, below);
+    for (const id of ['left', 'right', 'below']) {
+        const { x, y } = middleOf(boxOf(id));
+        assert.equal(locksAt({ x, y }), id, 'on its figure');
+        assert.equal(locksAt({ x: x + 40, y: y + 20 }), id, 'beside it');
+    }
+    const { x, y } = middleOf(boxOf('below'));
+    assert.equal(locksAt({ x, y: y + 300 }), 'below', 'from 300 px away');
+    // The feet of the skeleton are nearer to the mouse, but the middle of the larger brute is
+    update({}, enemyState('bones', besideHero(0, 100)), enemyState('bull', { ...besideHero(100, 100), kind: 'brute' }));
+    const [bones, bull] = ['bones', 'bull'].map(id => middleOf(boxOf(id)));
+    assert.ok(bull.y < bones.y, 'the brute is taller');
+    const between = { x: (bones.x + bull.x) / 2, y: bones.y };
+    assert.equal(locksAt({ ...between, y: bones.y - 60 }), 'bull');
+    assert.equal(locksAt({ ...between, y: bones.y + 60 }), 'bones');
+
+    // The view is 800 by 600 px and the hero in its middle. A figure is 32 px wide and 36 px high, over its place
+    const inside = enemyState('inside', besideHero(0, 60));
+    for (const [edge, mouse, beyond, partly] of [
+        ['right', [399, 0], [425, 0], [410, 0]], ['left', [-399, 0], [-425, 0], [-410, 0]],
+        ['top', [0, -299], [0, -305], [0, -295]], ['bottom', [0, 299], [0, 345], [0, 330]],
+    ]) {
+        const atEdge = { x: project(HERO).x + mouse[0], y: project(HERO).y + mouse[1] };
+        update({}, inside, enemyState('edge', besideHero(...beyond)));
+        assert.equal(locksAt(atEdge), 'inside', `not one past the ${edge} edge of the view`);
+        update({}, inside, enemyState('edge', besideHero(...partly)));
+        assert.equal(locksAt(atEdge), 'edge', `but one of whom a part is inside of the ${edge} edge`);
+    }
+
+    const dead = { ...right, dead: true, h: 0 };
+    update({}, left, dead);
+    assert.equal(locksAt(project(right)), 'left', 'not a dead one');
+    for (const others of [[], [dead], [enemyState('outside', besideHero(425, 0))], [heroState('ben', besideHero(50, 0))], [{ ...MAREN, ...besideHero(50, 0) }]]) {
+        update({}, ...others);
+        assert.equal(locksAt(project(HERO)), null, `with ${JSON.stringify(others)}`);
+    }
+});
+
+test('before the mouse has moved Z locks nobody', async (t) => {
+    const { manager, update, press } = await gameWithEnemies(t);
+    update({}, enemyState('bones', besideHero(50, 0)));
+    press('z');
+    assert.equal(manager.lockedTarget, null);
+});
+
+test('AC1.2 of the lock: Z changes to another enemy up to 48 px from the mouse, and else ends the lock', async (t) => {
+    const { manager, update, boxOf, point, press } = await gameWithEnemies(t);
+    update({}, enemyState('first', besideHero(-200, 0)), enemyState('second', besideHero(200, 0)));
+    const [first, second] = ['first', 'second'].map(id => middleOf(boxOf(id)));
+    const pressAt = (mouse) => {
+        point(mouse);
+        press('z');
+        return lockedId(manager);
+    };
+    for (const [offX, offY] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+        const from = (px) => ({ x: second.x + px * offX, y: second.y + px * offY });
+        assert.equal(pressAt(first), 'first');
+        assert.equal(pressAt(from(47)), 'second', '47 px away');
+        assert.equal(pressAt(from(47)), null, 'the nearest is the target now');
+        assert.equal(pressAt(first), 'first');
+        assert.equal(pressAt(from(49)), null, '49 px away');
+    }
+    assert.equal(pressAt(first), 'first');
+    assert.equal(pressAt(first), null, 'on the target itself');
+    assert.equal(pressAt(first), 'first');
+    assert.equal(pressAt({ x: first.x, y: first.y + 200 }), null, 'far from the target, which is still the nearest');
+    assert.equal(pressAt(first), 'first');
+    update({}, enemyState('first', besideHero(-900, 0)));
+    assert.equal(lockedId(manager), 'first');
+    assert.equal(pressAt(project(HERO)), null, 'without an enemy in the view');
+});
+
+test('AC1.3 of the lock: it ends with the target, the hero, the zone and the connection, and by the right stick', async (t) => {
+    const { game, manager, update, boxOf, point, press, padFrame } = await gameWithEnemies(t);
+    const [bones, other] = [enemyState('bones', besideHero(100, 50)), enemyState('other', besideHero(-100, 50))];
+    const mouse = { x: project(HERO).x - 60, y: project(HERO).y - 100 };
+    const toMouse = wayTo(groundBelow(mouse));
+    const stickDir = 2;
+    const change = (objectStates, rest = {}) => manager.handleGameStateUpdate({ objectStates, ...rest });
+    const rejoin = (roomId) => game.handleMessage({
+        data: JSON.stringify({ type: 'RejoinGameResponse', payload: { success: true, playerId: PLAYER_ID, roomId, mapSizeX: 2000, mapSizeY: 2000 } }),
+    });
+    const ends = {
+        'the target dies': () => change({ bones: { ...bones, dead: true, h: 0 } }),
+        'the server sends it no more': () => change({ bones: null }),
+        'a full update is without it': () => update({}, other),
+        'it is destroyed': () => change({ bones: null }, { events: [{ type: 'object_destroyed', data: { objectID: 'bones' } }] }),
+        'the hero dies': () => change(playerUpdate({ ...HERO, dead: true, h: 0 }).objectStates),
+        'the page joins again': () => rejoin('room-1'),
+        'the hero goes to another zone': () => rejoin('room-2'),
+        'the right stick aims': () => {
+            padFrame({});
+            padFrame({ axes: aimStick(stickDir) });
+        },
+    };
+    for (const [name, end] of Object.entries(ends)) {
+        padFrame(null);
+        rejoin('room-1');
+        update({}, bones, other);
+        point(middleOf(boxOf('bones')));
+        press('z');
+        point(mouse);
+        game.animate(performance.now());
+        assertClose(manager.getAimState().aim, wayTo(bones));
+        end();
+        assert.equal(manager.lockedTarget, null, name);
+        // The same enemy comes back, and is not locked again by itself
+        update({}, bones, other);
+        assert.equal(manager.lockedTarget, null, `${name}, and it comes back`);
+        game.animate(performance.now());
+        assertClose(manager.getAimState().aim, name === 'the right stick aims' ? stickDir : toMouse);
+    }
+});
+
+test('AC1.3 of the lock: the mouse, the other controls of a controller, a wall and leaving the view do not end it', async (t) => {
+    const { game, manager, update, point, press, click, padFrame, sent } = await gameWithEnemies(t);
+    const bones = enemyState('bones', besideHero(100, 50));
+    const mouse = { x: project(HERO).x - 60, y: project(HERO).y - 100 };
+    const assertLocked = (place, message) => {
+        game.animate(performance.now());
+        assert.equal(lockedId(manager), 'bones', message);
+        assertClose(manager.getAimState().aim, wayTo(place));
+    };
+    update({}, bones);
+    point(mouse);
+    press('z');
+    assertLocked(bones, 'locked');
+
+    point({ x: mouse.x - 50, y: mouse.y });
+    assertLocked(bones, 'the mouse moves');
+    click(mouse);
+    assertLocked(bones, 'a click');
+
+    padFrame({});
+    for (let button = 0; button < 17; button++) {
+        padFrame({ buttons: { [button]: 1 } });
+        assertLocked(bones, `button ${button}`);
+        const [[x, y]] = reticleCentres(manager);
+        assertClose(x, mouse.x - manager.camera.x);
+        assertClose(y, mouse.y - manager.camera.y);
+        padFrame({});
+    }
+    padFrame({ axes: { 0: 1 } });
+    assertLocked(bones, 'the left stick');
+    padFrame({});
+    sent();
+    padFrame({ buttons: { 7: 1 } });
+    assert.deepEqual(sent().filter(({ type }) => type === 'Click'), [attackMessage(bones)], 'RT strikes at the target');
+    padFrame(null);
+
+    const middle = { x: (HERO.x + bones.x) / 2, y: (HERO.y + bones.y) / 2 };
+    update({}, bones, blockState('wall', middle.x - 50, middle.y - 50));
+    assertLocked(bones, 'behind a wall');
+    const away = enemyState('bones', besideHero(900, 50));
+    update({}, away);
+    assertLocked(away, 'outside of the view');
+});
+
+test('with the reticle of a controller Z locks too, which its next push of the right stick ends', async (t) => {
+    const { manager, update, press, padFrame } = await gameWithEnemies(t);
+    const bones = enemyState('bones', besideHero(100, 50));
+    update({}, bones);
+    padFrame({});
+    padFrame({ axes: aimStick(3) });
+    padFrame({});
+    const before = reticleCentres(manager);
+    press('z');
+    padFrame({});
+    assertClose(manager.getAimState().aim, wayTo(bones));
+    assert.deepEqual(reticleCentres(manager), before, 'the reticle stays');
+    padFrame({ buttons: { 0: 1 } });
+    assertClose(manager.getAimState().aim, wayTo(bones));
+    padFrame({ axes: aimStick(1) });
+    assert.equal(manager.lockedTarget, null);
+    assertClose(manager.getAimState().aim, 1);
+});
+
+test('AC1.3 of the lock: the aim goes back to the last angle of the stick when the lock of a controller ends by itself', async (t) => {
+    const { manager, update, point, press, padFrame } = await gameWithEnemies(t);
+    const bones = enemyState('bones', besideHero(100, 50));
+    for (const [name, state] of Object.entries({ 'it dies': { ...bones, dead: true, h: 0 }, 'the server sends it no more': null })) {
+        update({}, bones);
+        // Where the aim would go if the mouse took over
+        point({ x: project(HERO).x + 120, y: project(HERO).y - 100 });
+        padFrame({});
+        padFrame({ axes: aimStick(3) });
+        padFrame({});
+        press('z');
+        padFrame({});
+        assertClose(manager.getAimState().aim, wayTo(bones));
+        manager.handleGameStateUpdate({ objectStates: { bones: state } });
+        padFrame({});
+        assert.equal(manager.lockedTarget, null, name);
+        assertClose(manager.getAimState().aim, 3);
+    }
+});
+
+test('AC2.2 of the lock: the aim follows the target as both walk, at most every 50 ms, and a click goes to its place', async (t) => {
+    const clock = fakeClock(t);
+    const { game, manager, update, point, press, click, sent } = await gameWithEnemies(t);
+    const start = besideHero(100, 50);
+    update({ dx: -60, dy: 30 }, enemyState('bones', { ...start, dx: 90, dy: 120 }));
+    const mouse = { x: project(HERO).x - 120, y: project(HERO).y - 100 };
+    point(mouse);
+    press('z');
+    sent();
+    const startMs = clock.now;
+    const sends = [];
+    for (let ms = 0; ms <= 1000; ms += 10) {
+        clock.now = startMs + ms;
+        game.animate(clock.now);
+        const drawn = { x: start.x + 0.09 * ms, y: start.y + 0.12 * ms };
+        const hero = { x: HERO.x - 0.06 * ms, y: HERO.y + 0.03 * ms };
+        const way = Math.atan2(drawn.y - hero.y, drawn.x - hero.x);
+        for (const { type, payload } of sent()) {
+            assert.equal(type, 'ClientState');
+            assert.ok(Math.abs(wrapAngle(payload.dir - way)) < 0.01, `${payload.dir} at ${ms} ms, not ${way}`);
+            sends.push(ms);
+        }
+        if (ms % 250 === 0) assert.deepEqual(click(mouse), attackMessage(drawn), `a click at ${ms} ms`);
+    }
+    assert.ok(sends.length > 5, `${sends.length} sends`);
+    sends.slice(1).forEach((ms, i) => assert.ok(ms - sends[i] >= 50, `sent at ${sends}`));
+
+    // Also with the mouse on the head of the target
+    clock.now = startMs;
+    update({}, enemyState('bones', start));
+    const { x, y } = project(start);
+    assert.deepEqual(click({ x, y: y - 31 }), attackMessage(start));
+});
+
+test('the guard and a skill go to the locked target, without a height', async (t) => {
+    const { update, boxOf, point, press, raiseGuard, sent } = await gameWithEnemies(t);
+    const bones = enemyState('bones', besideHero(100, 50));
+    update({ skills: 'bash:1', bar: 'bash,,,' }, bones);
+    const mouse = { x: project(HERO).x - 120, y: project(HERO).y - 100 };
+    // Without the lock a skill would have a height there
+    const { left, right, top } = boxOf('bones');
+    const head = { x: (left + right) / 2, y: top + 2 };
+    point(mouse);
+    press('z');
+    for (const [at, act, message] of [
+        [mouse, () => press('1'), skillMessage('bash')], [head, () => press('1'), skillMessage('bash')], [mouse, () => raiseGuard(mouse), guardMessage(true)],
+    ]) {
+        point(at);
+        sent();
+        act();
+        const messages = sent();
+        assert.deepEqual(messages.at(-1), message);
+        assertClose(messages[0].payload.dir, wayTo(bones));
+    }
+
+    // Each spell of Frost and Lightning too
+    const spells = ['icebolt', 'nova', 'lightning', 'chain'];
+    update({ skills: spells.map(spell => `${spell}:1`).join(), bar: spells.join() }, bones);
+    point(head);
+    spells.forEach((spell, i) => {
+        sent();
+        press(String(i + 1));
+        const messages = sent();
+        assert.deepEqual(messages.at(-1), skillMessage(spell));
+        assertClose(messages[0].payload.dir, wayTo(bones));
+    });
 });

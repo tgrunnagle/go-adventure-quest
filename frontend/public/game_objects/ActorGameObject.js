@@ -99,8 +99,8 @@ class ActorGameObject extends GameObjectWithPosition {
         return { left: x - w / 2, top: y - h, right: x + w / 2, bottom: y };
     }
 
-    // Its shadow, which is the circle that blows hit
-    renderGround(canvasCtx, timestamp) {
+    // Its shadow, which is the circle that blows hit, and a ring around that if the player has locked its aim on it
+    renderGround(canvasCtx, timestamp, viewer, isLocked = false) {
         const { dead, rad } = this.serverState;
         if (dead) return;
         const { x, y } = project(this.place(timestamp));
@@ -108,6 +108,19 @@ class ActorGameObject extends GameObjectWithPosition {
         canvasCtx.beginPath();
         canvasCtx.ellipse(x, y, ...groundOval(rad), 0, 0, Math.PI * 2);
         canvasCtx.fill();
+        if (isLocked) this.drawLockRing(canvasCtx, x, y);
+    }
+
+    // Light with a dark outline, so that it stands out from every ground
+    drawLockRing(canvasCtx, x, y) {
+        canvasCtx.beginPath();
+        canvasCtx.ellipse(x, y, ...groundOval(this.serverState.rad + Constants.LOCK_RING_GAP_PX), 0, 0, Math.PI * 2);
+        canvasCtx.lineWidth = Constants.LOCK_RING_LINE_WIDTH + 2 * Constants.LOCK_RING_OUTLINE_PX;
+        canvasCtx.strokeStyle = Constants.LOCK_RING_OUTLINE_COLOR;
+        canvasCtx.stroke();
+        canvasCtx.lineWidth = Constants.LOCK_RING_LINE_WIDTH;
+        canvasCtx.strokeStyle = Constants.LOCK_RING_COLOR;
+        canvasCtx.stroke();
     }
 
     render(canvasCtx, timestamp) {

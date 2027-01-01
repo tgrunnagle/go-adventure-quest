@@ -1,6 +1,6 @@
 import { expect, heldObjects, heroOf, startTwoPlayerGame, test } from './game.js';
 import {
-  aimBy, BOW, drawnPlayers, enemyOf, holdKeys, letGo, onPage, runAlong, SKELETON, strikeInReach, walkTo, walkToPlace, weaponOf,
+  aimAtEnemy, aimBy, BOW, drawnPlayers, enemyOf, holdKeys, letGo, onPage, runAlong, SKELETON, STRIKE_FROM_PX, strikeInReach, walkTo, walkToPlace, weaponOf,
 } from './quest.js';
 
 // Test of #90: the game is seen from an angle, with walls that stand up. This is its main path. The unit tests of the page
@@ -228,4 +228,63 @@ test('AC1.1 and AC2.1 of the aim at a figure: an arrow shot at the head of a ske
       expect(Math.abs(aside)).toBeLessThan(1);
     }
   }
+});
+
+// How many rings the page draws on the ground around the place of an enemy in its next frame
+const ringsAround = (page, id) => page.evaluate((id) => new Promise((resolve) => {
+  const { ctx, gameStateManager } = window.gameInstance;
+  const draw = gameStateManager.drawWorld;
+  gameStateManager.drawWorld = function (canvasCtx, timestamp) {
+    delete gameStateManager.drawWorld;
+    const rings = new Set();
+    let oval = null;
+    ctx.beginPath = () => {
+      oval = null;
+      CanvasRenderingContext2D.prototype.beginPath.call(ctx);
+    };
+    ctx.ellipse = (...args) => {
+      oval = args;
+      CanvasRenderingContext2D.prototype.ellipse.apply(ctx, args);
+    };
+    ctx.stroke = () => {
+      if (oval) rings.add(oval);
+      CanvasRenderingContext2D.prototype.stroke.call(ctx);
+    };
+    draw.call(this, canvasCtx, timestamp);
+    for (const method of ['beginPath', 'ellipse', 'stroke']) delete ctx[method];
+    // Where the ground around its feet is drawn
+    const { left, right, bottom } = this.gameObjects[id].bodyBox(timestamp);
+    resolve([...rings].filter(([x, y]) => Math.hypot(x - (left + right) / 2, y - bottom) < 1).length);
+  };
+}), id);
+
+test('AC2.1 of the lock: a player locks a skeleton with Z and hurts it with the mouse behind her hero, and only her page marks it', async ({ newPlayerPage }) => {
+  // It can take longer than 15 s on a slow machine: with two pages open the skeleton has to come to her
+  test.setTimeout(60_000);
+  const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
+  // She locks it from the camp, where it does not see her, so that it cannot strike before all is looked at
+  await runAlong(alice, 'Alice', [{ x: 300, y: 200 }]);
+  await aimAtEnemy(alice, SKELETON);
+  expect(await ringsAround(alice, SKELETON)).toBe(0);
+  await alice.keyboard.press('z');
+  const pointAway = async () => {
+    const [hero, enemy] = [await heroOf(alice, 'Alice'), await enemyOf(alice, SKELETON)];
+    const [offX, offY] = [enemy.x - hero.x, enemy.y - hero.y];
+    // To the other side of her hero, where her sword does not reach the skeleton
+    await aimBy(alice, 'Alice', -offX, -offY);
+    return Math.hypot(offX, offY) - enemy.rad;
+  };
+  await pointAway();
+  await expect.poll(() => ringsAround(alice, SKELETON)).toBe(1);
+  expect(await ringsAround(bob, SKELETON)).toBe(0);
+
+  await walkTo(alice, 'Alice', 'x', 440);
+  const { mh } = await enemyOf(alice, SKELETON);
+  await expect.poll(async () => {
+    if (await pointAway() < STRIKE_FROM_PX) {
+      await alice.mouse.down();
+      await alice.mouse.up();
+    }
+    return (await enemyOf(bob, SKELETON)).h;
+  }, { intervals: [100], timeout: 15_000 }).toBeLessThan(mh);
 });

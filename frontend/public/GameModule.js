@@ -613,6 +613,7 @@ class Game {
       this.awaitsNewZone = true;
     }
 
+    this.gameStateManager.setLock(null);
     // The server may have missed that the player has left a conversation
     this.isTalkLeft = false;
 
@@ -1021,6 +1022,7 @@ class Game {
       if (isKeyPress(e, 'I')) this.toggleInventory();
       if (isKeyPress(e, 'K')) this.toggleHero();
       if (isKeyPress(e, 'M')) this.toggleZoneMap();
+      if (isKeyPress(e, 'Z')) this.switchLock();
       for (let slot = 1; slot <= SLOT_COUNT; slot++) {
         if (!isKeyPress(e, String(slot))) continue;
         if (this.talk) this.choose(slot - 1);
@@ -1185,7 +1187,7 @@ class Game {
     this.isContextMenuBlocked = false;
   }
 
-  // Attacks towards a place, with the height of the mouse on the enemy there, if there is one (see aimedPlace() in
+  // Attacks towards a place, with the height of the mouse on the enemy there, if it has one (see aimedPlace() in
   // GameStateManager.js). The server does not need the release
   attack({ x, y, height }) {
     this.sendMove('Click', { x, y, height, isDown: true, button: 0 }, { type: 'attack' });
@@ -1279,7 +1281,7 @@ class Game {
     if (now.isNextWeaponPressed) this.nextWeapon();
     if (now.isDodgePressed) this.dodge();
     now.slotsPressed.forEach(slot => this.useSlot(slot));
-    if (now.isAttackPressed) this.attack(this.gameStateManager.pointAlongAim(Constants.PAD_RETICLE_DISTANCE_PX));
+    if (now.isAttackPressed) this.attack(this.gameStateManager.aimedPlace(performance.now()));
   }
 
   // Lets go of everything the controller holds when it can no longer be read
@@ -1289,13 +1291,20 @@ class Game {
     this.padState = null;
   }
 
-  // Points the current player at the mouse, or where the controller aims if that was used last
+  // Points the current player at the locked target or the mouse, or where the controller aims if that was used last
   updateAim(timestamp) {
     if (this.mousePosition && this.gameStateManager.aimAngle == null) {
       const { x, y } = this.toGameCoordinates(this.mousePosition);
       this.gameStateManager.handleMouseMove(x, y);
     }
     this.gameStateManager.updateAim(timestamp);
+  }
+
+  // Locks the aim on an enemy, changes to another one or ends the lock, by where the mouse is now
+  switchLock() {
+    const nowMs = performance.now();
+    this.updateAim(nowMs);
+    this.gameStateManager.switchLock(nowMs);
   }
 
   // Sends the player's aim when the server's differs, at a limited rate unless

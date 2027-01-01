@@ -32,10 +32,10 @@ export class GameStateManager {
         this.pointer = null;
         // The angle on the ground that a controller aims at in radians, null while the mouse aims
         this.aimAngle = null;
+        // The ID of the locked target, the enemy that the aim follows, or null without one (see switchLock())
+        this.lockedId = null;
         // Whether the player's hero is in a conversation, in which it begins no other one
         this.isTalking = false;
-        // Where the player was drawn when its aim was last computed, as {x, y}
-        this.aimOrigin = null;
 
         this.setCurrentPlayerObjectId = this.setCurrentPlayerObjectId.bind(this);
         this.handleGameStateUpdate = this.handleGameStateUpdate.bind(this);
@@ -84,8 +84,9 @@ export class GameStateManager {
         this.worldSizeY = worldSizeY;
     }
 
-    // Drops what belongs to the zone that the player has left. The player goes on aiming
+    // Drops what belongs to the zone that the player has left. The player goes on aiming, but not at a locked target
     leaveZone() {
+        this.setLock(null);
         this.gameObjects = {};
         this.trainingInfo = null;
         this.roomState = null;
@@ -103,7 +104,6 @@ export class GameStateManager {
         this.currentPlayerObjectId = null;
         this.pointer = null;
         this.aimAngle = null;
-        this.aimOrigin = null;
         this.camera = new Camera();
         this.cameraPlace = null;
         this.killFeed.reset();
@@ -299,7 +299,7 @@ export class GameStateManager {
             this.trainingInfoSeq = payload.seq ?? this.trainingInfoSeq;
             this.roomState = payload.roomState ?? null;
         }
-
+        this.checkLock();
     }
 
     // Tells the prediction of a new state of the player's hero, once the walls of the same update are there
@@ -464,11 +464,12 @@ export class GameStateManager {
         const walls = this.walls.update(timestamp, parts.filter(({ box }) => box),
             { left, top, right: left + this.canvasSizeX, bottom: top + this.canvasSizeY });
 
+        const { lockedTarget } = this;
         const byDepth = objects.map((object) => {
             const { x, y } = object.place(timestamp);
             return { object, depth: x + y };
         }).sort((a, b) => a.depth - b.depth);
-        byDepth.forEach(({ object }) => object.renderGround(canvasCtx, timestamp, viewer));
+        byDepth.forEach(({ object }) => object.renderGround(canvasCtx, timestamp, viewer, object === lockedTarget));
         [...parts, ...walls].sort((a, b) => a.depth - b.depth).forEach((part) => {
             if (part.render) part.render(canvasCtx, timestamp, viewer);
             else part.draw(canvasCtx, this.blockLayer.theme ?? DEFAULT_THEME);
@@ -538,14 +539,17 @@ export class GameStateManager {
     }
 
     // Aims at an angle on the ground instead of at the mouse, until endPadAim(). Without an angle
-    // the aim stays where it is, which before any aim is the one the server has.
+    // the aim stays where it is, which before any aim is the one the server has. An angle ends the lock, and without
+    // one a locked target stays and the reticle does too.
     handlePadAim(angle = null) {
         const player = this.gameObjects[this.currentPlayerObjectId];
         if (!player) return;
+        if (angle != null) this.setLock(null);
+        else if (this.lockedTarget) return;
         this.aimAngle = angle ?? (this.pointer ? player.clientState.dir : player.serverState.dir);
     }
 
-    // Whether the player used the controller last, and not the mouse
+    // Whether the player aims with the controller, and not with the mouse. Under a lock a button does not change that
     get isPadUsed() {
         return this.aimAngle != null;
     }
@@ -555,10 +559,59 @@ export class GameStateManager {
         this.aimAngle = null;
     }
 
-    // The place on the ground that the player aims at, as {x, y}: that of the living enemy on whose figure the mouse is, if
-    // any, and else the pointer. With an enemy it has the height too: how far over its feet the mouse is on the screen.
-    // Only with a pointer
+    // The enemy that the aim follows wherever the mouse is, or null without a lock
+    get lockedTarget() {
+        return this.gameObjects[this.lockedId] ?? null;
+    }
+
+    // Locks the aim on the enemy with an ID, or on none for null
+    setLock(id) {
+        if (id === this.lockedId) return;
+        this.lockedId = id;
+        // The picture of a hit-pause may show the other ring
+        this.heldPauseStartMs = null;
+    }
+
+    // Ends the lock if the target is dead or not held any more, or if the player has no living hero. It does not begin
+    // again by itself
+    checkLock() {
+        const player = this.gameObjects[this.currentPlayerObjectId];
+        if (!this.lockedTarget?.isAimedAt || !player || player.serverState.dead) this.setLock(null);
+    }
+
+    // Locks the aim on the living enemy in the view whose figure is nearest to the reticle. With a lock that one has to be
+    // another enemy and near to the reticle, or the lock ends. Only for a living hero, and once the player has aimed
+    switchLock(timestamp) {
+        const player = this.gameObjects[this.currentPlayerObjectId];
+        if (!this.pointer || !player || player.serverState.dead) return;
+
+        const nearest = this.nearestEnemy(timestamp);
+        const isNext = nearest && (!this.lockedTarget
+            || (nearest.id !== this.lockedId && nearest.distance <= Constants.LOCK_CHANGE_DISTANCE_PX));
+        this.setLock(isNext ? nearest.id : null);
+    }
+
+    // The living enemy of whose figure a part is in the view, with the middle of that nearest to the reticle on the screen,
+    // as { id, distance } in game pixels, or null without one
+    nearestEnemy(timestamp) {
+        const { x, y: groundY } = project(this.pointer);
+        const y = groundY - Constants.BODY_HEIGHT_PX;
+        const { x: viewLeft, y: viewTop } = this.camera;
+        const isInView = ({ left, top, right, bottom }) => right > viewLeft && left < viewLeft + this.canvasSizeX
+            && bottom > viewTop && top < viewTop + this.canvasSizeY;
+        return Object.entries(this.gameObjects)
+            .filter(([, object]) => object.isAimedAt)
+            .map(([id, object]) => ({ id, box: object.bodyBox(timestamp) }))
+            .filter(({ box }) => isInView(box))
+            .map(({ id, box }) => ({ id, distance: Math.hypot((box.left + box.right) / 2 - x, (box.top + box.bottom) / 2 - y) }))
+            .reduce((nearest, other) => (nearest && nearest.distance <= other.distance ? nearest : other), null);
+    }
+
+    // The place on the ground that the player aims at, as {x, y}: that of the locked target, or that of the living enemy on
+    // whose figure the mouse is, if any, and else the pointer. With an enemy under the mouse it has the height too: how far
+    // over its feet the mouse is on the screen. Only with a pointer
     aimedPlace(timestamp) {
+        if (this.lockedTarget) return this.lockedTarget.place(timestamp);
         const { x, y: groundY } = project(this.pointer);
         const y = groundY - Constants.BODY_HEIGHT_PX;
         const isUnderMouse = (object) => {
@@ -573,33 +626,27 @@ export class GameStateManager {
         return { ...place, height: project(place).y - y };
     }
 
-    // Points the current player at what the mouse aims at, or the pointer along the angle a
-    // controller aims at. Called every frame, since the player and the enemies move under
-    // a pointer that is still.
+    // Points the current player at the locked target or at what the mouse aims at, or along the angle a
+    // controller aims at, along which it also puts the pointer. Called every frame, since the player and
+    // the enemies move under a pointer that is still.
     updateAim(timestamp) {
         const player = this.gameObjects[this.currentPlayerObjectId];
         if (!player || (!this.pointer && this.aimAngle == null)) return;
 
         // Aim from where the player is drawn this frame
         const { predictedX, predictedY } = player.interpPosition(timestamp);
-        this.aimOrigin = { x: predictedX, y: predictedY };
-        if (this.aimAngle == null) {
+        if (this.aimAngle != null) {
+            this.pointer = {
+                x: predictedX + Constants.PAD_RETICLE_DISTANCE_PX * Math.cos(this.aimAngle),
+                y: predictedY + Constants.PAD_RETICLE_DISTANCE_PX * Math.sin(this.aimAngle),
+            };
+        }
+        if (this.aimAngle != null && !this.lockedTarget) {
+            player.setClientState(this.aimAngle, 'dir');
+        } else {
             const { x, y } = this.aimedPlace(timestamp);
             player.setClientState(Math.atan2(y - predictedY, x - predictedX), 'dir');
-        } else {
-            player.setClientState(this.aimAngle, 'dir');
-            this.pointer = this.pointAlongAim(Constants.PAD_RETICLE_DISTANCE_PX);
         }
-    }
-
-    // The point at a distance from where the player is drawn, along its aim. Only
-    // after updateAim() has computed one.
-    pointAlongAim(distance) {
-        const { dir } = this.gameObjects[this.currentPlayerObjectId].clientState;
-        return {
-            x: this.aimOrigin.x + distance * Math.cos(dir),
-            y: this.aimOrigin.y + distance * Math.sin(dir),
-        };
     }
 
     // The current player's aim next to the last one the server sent, or null

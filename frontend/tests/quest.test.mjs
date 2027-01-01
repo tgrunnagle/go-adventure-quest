@@ -922,6 +922,56 @@ test('AC2.3: the shadow of a living actor is as large as its footprint, also in 
     assert.ok(drawn.findLastIndex(isShadow) < firstBody);
 });
 
+test('AC2.5 of the lock: a ring is around the place where the locked target is drawn, larger than its footprint and below all that stands', (t) => {
+    const clock = fakeClock(t);
+    for (const [kind, rad] of [['skeleton', 14], ['brute', 22]]) {
+        clock.now = 10_000;
+        const bones = enemy('bones', { kind, rad, x: 1040, y: 720, dx: 50, dy: -20 });
+        const manager = questWith(hero('ann'), bones, enemy('other', { x: 960, y: 700 }));
+        // The outlines of ovals in a frame, where they are on the canvas
+        const ringsOf = () => {
+            const { ctx } = new FakeCanvas(800, 600);
+            manager.render(ctx, clock.now);
+            return ctx.strokes.filter(({ strokeStyle }) => strokeStyle === Constants.LOCK_RING_COLOR)
+                .map(({ order }) => ({ ring: ctx.drawn[order - 1], order, drawn: ctx.drawn })).filter(({ ring }) => ring?.name === 'ellipse');
+        };
+        assert.deepEqual(ringsOf(), [], 'without a lock');
+
+        manager.setLock('bones');
+        clock.now += 200;
+        const rings = ringsOf();
+        assert.equal(rings.length, 1, kind);
+        const [{ ring, order, drawn }] = rings;
+        assertAt(ring, shownAt(manager, 1050, 716), 'around where it is drawn');
+        const [, , halfWidth, halfHeight] = ring.args;
+        const [footWidth, footHeight] = groundOval(rad);
+        assert.ok(halfWidth > footWidth + 2 && halfHeight > footHeight + 1, `${halfWidth} by ${halfHeight}`);
+        assertNear(halfWidth / halfHeight, footWidth / footHeight, 'it lies on the ground');
+        // Every body is a circle until the sprites load
+        const firstBody = drawn.findIndex(({ name }) => name === 'arc');
+        assert.ok(firstBody >= order, 'below all that stands');
+
+        // It goes in the same frame, also in a hit-pause
+        manager.impact.start(clock.now, true);
+        const paused = () => {
+            const { ctx } = new FakeCanvas(800, 600);
+            manager.render(ctx, clock.now);
+            return manager.heldCanvas.ctx;
+        };
+        const hasRing = ({ strokes }) => strokes.some(({ strokeStyle }) => strokeStyle === Constants.LOCK_RING_COLOR);
+        const held = paused();
+        assert.ok(hasRing(held));
+        held.strokes = [];
+        held.drawn = [];
+        manager.setLock(null);
+        clock.now += 10;
+        assert.ok(!hasRing(paused()));
+        assert.ok(held.drawn.length > 0, 'the picture is a new one');
+        clock.now += 1000;
+        assert.deepEqual(ringsOf(), [], 'after the lock');
+    }
+});
+
 test('while it strikes or rolls, a hero is drawn as the server says and not as its player points', () => {
     const { gameObjects: { ann } } = questWith(hero('ann', { dir: 1 }));
     ann.setClientState(2, 'dir');
