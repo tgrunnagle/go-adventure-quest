@@ -438,7 +438,7 @@ func (r *rules) strike(a *Actor, attack *Attack) []*game_objects.GameEvent {
 	}
 }
 
-// sweep reaches everyone in the arc and reach of an actor that no wall hides.
+// sweep reaches everyone that the sweep of an actor touches and that no wall hides.
 func (r *rules) sweep(a *Actor, attack *Attack) []*game_objects.GameEvent {
 	var events []*game_objects.GameEvent
 	for _, other := range r.actorsNear(a.x, a.y, a.kind.RadiusPx+attack.ReachPx) {
