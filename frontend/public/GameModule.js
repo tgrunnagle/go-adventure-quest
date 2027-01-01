@@ -4,7 +4,7 @@ import { shouldSendAim, wrapAngle } from './Aim.js';
 import { unprojectAngle } from './Camera.js';
 import { findPad, readPad } from './Gamepad.js';
 import { weaponsOf } from './Inventory.js';
-import { heroSheet, SLOT_COUNT, slotsOf, worksWith } from './Progression.js';
+import { hasManaFor, heroSheet, manaCostOf, SLOT_COUNT, slotsOf, worksWith } from './Progression.js';
 import { sprites } from './Sprites.js';
 import { overlayScaleOf, viewOf } from './View.js';
 import { isWalkKey, turnWalkKeys } from './WalkKeys.js';
@@ -1112,7 +1112,7 @@ class Game {
     this.updateAim(nowMs);
     this.sendDirection(nowMs, { immediately: true });
     this.sendMove('Action', { type: 'skill', target: skill }, { type: 'skill', skill });
-    this.warnWithoutStamina();
+    this.warnWithoutCost(skill);
   }
 
   // Rolls to where the held keys lead, or without any backwards, away from the aim. The direction is that of
@@ -1132,6 +1132,14 @@ class Game {
     const holds = (key) => Number(this.walkKeys.includes(key));
     const [x, y] = [holds('D') - holds('A'), holds('S') - holds('W')];
     return x || y ? Math.atan2(y, x) : null;
+  }
+
+  // Lets the bar flash of what an active skill that the player has just pressed costs, if there is too little of it
+  warnWithoutCost(skill) {
+    const hero = this.ownHero();
+    const mana = manaCostOf(hero.attrs, skill);
+    if (mana === null) this.warnWithoutStamina();
+    else if (!hasManaFor(hero.mp, mana)) this.gameStateManager.gameObjects[this.playerInfo.playerId].flashMana(performance.now());
   }
 
   // Lets the stamina bar flash if there is none for what the player has just pressed

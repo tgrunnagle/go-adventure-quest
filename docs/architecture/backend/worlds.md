@@ -35,7 +35,7 @@ Each world is one JSON document (`worldDocument`), written whole each time:
 | `zones` | For each zone, by its map, what the rules saved of it. The engine does not read it |
 | `heroes` | For each [account or username](#whose-hero-it-is) that has anything, what the rules saved of it. The engine does not read it either |
 
-In the quest both have a version of their own, `savedVersion`, which is 10 ([saved.go](../../../backend/pkg/quest/saved.go)):
+In the quest both have a version of their own, `savedVersion`, which is 11 ([saved.go](../../../backend/pkg/quest/saved.go)):
 - a zone (`savedZone`) has every item on its ground, with its ID, its kind and its place, and the IDs of its open [gates](zones.md#gates) (`openGates`), and the kinds of the [bosses](boss.md#what-it-leaves)
   that have left their weapon (`bossesLeft`);
 - a hero (`savedHero`) has its items, the equipped one, its checkpoint with the zone of it, its [experience](progression.md), and the points that it has spent on
@@ -45,8 +45,8 @@ In the quest both have a version of their own, `savedVersion`, which is 10 ([sav
 
 So an item is in one place of the document. Who picks one up changes the zone and the hero, and both are saved in one document.
 
-**Not saved:** health, [stamina](defence.md#stamina), places and zones, attacks, rolls, [guards](defence.md#the-guard) and staggers of heroes, enemies, bolts, [cooldowns](progression.md#active-skills), kills and other statistics, and who the game
-master is. In a world that wakes, all enemies are at home, also a dead boss, and a hero starts at its checkpoint with full health and stamina, and its guard down.
+**Not saved:** health, [stamina](defence.md#stamina), [mana](progression.md#mana), places and zones, attacks, rolls, [guards](defence.md#the-guard) and staggers of heroes, enemies, bolts, [cooldowns](progression.md#active-skills), kills and other statistics, and who the game
+master is. In a world that wakes, all enemies are at home, also a dead boss, and a hero starts at its checkpoint with full health, stamina and mana, and its guard down.
 
 **Another version:** a server refuses to open a document with a version, an item, a map or a checkpoint that it does not know
 (see [Waking](#waking)). So a change of the format needs a new version, and the code has to go on reading the older ones.
@@ -54,13 +54,14 @@ master is. In a world that wakes, all enemies are at home, also a dead boss, and
 - **Format 1**, from before there were zones, has one `state` for the whole world. `SavedGame.SplitWorld()` makes a zone and heroes
   of it, as only the rules can read it. The state of the quest has a version of its own there: in 1 a hero is its username, and in 2 it can
   be an account's. The server reads both. The world is saved in format 2 with its next change. A server from before refuses it then, with 409.
-- **Versions 3 to 9 of the quest** have zones and heroes as now, and are read too. 9 is from before there were slots, so each hero gets its learned
+- **Versions 3 to 10 of the quest** have zones and heroes as now, and are read too. 10 is from before there were Intelligence and the tree of Fire. The version
+  went up with them so that an older server refuses the world, instead of freeing all points of a hero that has spent one there. 9 is also from before there were slots, so each hero gets its learned
   active skills in them, in the order of the file (`firstSlots()`). 8 is also from before there were bosses, so none has left
   its weapon. 7 is also from before there were active skills. The version
   went up with them so that an older server refuses the world, instead of freeing all ranks of a hero that has learned one. 6 is also from
   before there were gates, so all gates of its zones are closed, 5 also from before there were skills, so all skill points of its heroes are
   free, 4 also from before there were attributes, whose points are free too, and 3 also from before there was experience, so its heroes begin
-  at level 1. Each zone is saved in version 10 when it opens, and each hero with its next change, so a document can have both. A server
+  at level 1. Each zone is saved in version 11 when it opens, and each hero with its next change, so a document can have both. A server
   from before refuses it then, with 409.
 - **A zone that a document does not have**, such as the Crypt in one from before there was a Crypt, opens as its map has it.
 - **A gate that the map no longer has** is left out.

@@ -3,7 +3,7 @@
 // applied, the page replays the others. The rules are those of backend/pkg/quest (rules.move(), Actor.startPressed(),
 // Actor.updateGuard(), rules.roll()), and their numbers come from the server as `moves`
 
-import { parsePoints } from './Progression.js';
+import { hasManaFor, manaCostOf, parsePoints } from './Progression.js';
 
 // The server moves a hero once in a tick, by the whole time since the tick before (DefaultTickInterval)
 const TICK_MS = 20;
@@ -24,7 +24,7 @@ const GUARD = 'guard';
 const STAGGER = 'stagger';
 
 // What of a state the prediction starts from
-const BASE_KEYS = ['x', 'y', 'dx', 'dy', 'sw', 'atk', 'act', 'st', 'dead', 'wpn', 'skills', 'cd', 'ack', 'ackMs', 'endMs', 'wait'];
+const BASE_KEYS = ['x', 'y', 'dx', 'dy', 'sw', 'atk', 'act', 'st', 'mp', 'dead', 'wpn', 'attrs', 'skills', 'cd', 'ack', 'ackMs', 'endMs', 'wait'];
 // The types of the inputs that wait as presses until they can begin
 const PRESSES = ['attack', 'skill', 'roll'];
 
@@ -89,7 +89,12 @@ class PredictedHero {
             this.pressed = null;
             return;
         }
-        if (!this.hasStamina || (press.type === 'skill' && !this.canUse(press.skill))) return;
+        // A spell costs mana in place of stamina. What comes back until the next state does not count, so the server may
+        // begin one that the page does not
+        const manaCost = press.type === 'skill' ? manaCostOf(this.attrs, press.skill) : null;
+        const canPay = manaCost === null ? this.hasStamina : hasManaFor(this.mana, manaCost);
+        if (!canPay || (press.type === 'skill' && !this.canUse(press.skill))) return;
+        this.mana -= manaCost ?? 0;
         this.pressed = null;
         if (press.type === 'attack' && !this.strike) return; // With a weapon that this page does not know
         this.startedBy = press;
@@ -330,6 +335,7 @@ export class Prediction {
         return new PredictedHero({
             nowMs: fromMs, simOffsetMs, x: state.x, y: state.y, dx: state.dx, dy: state.dy, radius: state.rad,
             held: this.held, isGuardHeld: this.isGuardHeld, isGuardUp: act === GUARD, isDead: Boolean(dead), hasStamina: st > 0,
+            mana: state.mp ?? 0, attrs: state.attrs,
             strike, attack: state.atk ? this.moves.skills?.[state.atk] : strike, skill: state.atk ?? '',
             canWield: (skill) => this.worksWith(skill, attackSet), ranks: parsePoints(state.skills),
             cooldowns: new Map([...parsePoints(state.cd)].map(([skill, ms]) => [skill, ms + simOffsetMs])), doing, untilMs: endMs + simOffsetMs,

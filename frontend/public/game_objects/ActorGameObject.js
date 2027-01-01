@@ -190,6 +190,7 @@ export class HeroGameObject extends ActorGameObject {
     rollStartMs = null;
     rollFacing = 0;
     staminaFlashStartMs = null;
+    manaFlashStartMs = null;
     // For the hero of this page's player, its Prediction, and what that said last (see at() there), or null
     prediction = null;
     predicted = null;
@@ -302,11 +303,28 @@ export class HeroGameObject extends ActorGameObject {
         canvasCtx.restore();
     }
 
+    // The flame of a spell in the wind-up of its cast: it grows in front of the hero, where its bolt then flies
+    drawFlame(canvasCtx, timestamp, x, y, dir) {
+        const { sw, atk, rad } = this.shown;
+        const { cast, castSec } = SKILL_LOOKS.get(atk) ?? {};
+        if (!cast || sw !== WINDUP) return;
+        const size = Math.min(1, Math.max(0, timestamp - this.swingStartMs) / 1000 / castSec);
+        const { w, h } = FRAMES[cast];
+        canvasCtx.save();
+        canvasCtx.translate(x, y);
+        canvasCtx.rotate(projectAngle(dir));
+        canvasCtx.translate(rad, 0);
+        canvasCtx.scale(size, size);
+        sprites.draw(canvasCtx, cast, -w / 4, -h / 2);
+        canvasCtx.restore();
+    }
+
     // Under its guard it holds the weapon across, behind the arc that the guard covers
     drawWeapon(canvasCtx, timestamp, x, y, dir) {
         const { act, rad } = this.shown;
         if (act !== GUARD) {
             super.drawWeapon(canvasCtx, timestamp, x, y, dir);
+            this.drawFlame(canvasCtx, timestamp, x, y, dir);
             return;
         }
         const { frame } = this.weaponPose('', 0);
@@ -334,7 +352,16 @@ export class HeroGameObject extends ActorGameObject {
     }
 
     isStaminaFlashing(timestamp) {
-        return this.staminaFlashStartMs !== null && timestamp - this.staminaFlashStartMs < Constants.HUD_STAMINA_FLASH_MS;
+        return this.staminaFlashStartMs !== null && timestamp - this.staminaFlashStartMs < Constants.HUD_BAR_FLASH_MS;
+    }
+
+    // And that there is too little mana for a spell
+    flashMana(nowMs) {
+        this.manaFlashStartMs = nowMs;
+    }
+
+    isManaFlashing(timestamp) {
+        return this.manaFlashStartMs !== null && timestamp - this.manaFlashStartMs < Constants.HUD_BAR_FLASH_MS;
     }
 
     drawOverhead(canvasCtx, x, top, gamePxPerOverlayPx) {
@@ -373,12 +400,12 @@ export class HeroGameObject extends ActorGameObject {
         });
     }
 
-    // Its level and the way to the next, its health, stamina, kills and weapon, its active skills, and that it is dead
+    // Its level and the way to the next, its health, stamina, mana, kills and weapon, its active skills, and that it is dead
     drawHud(canvasCtx, width, height, timestamp, simMs = null) {
-        const { h, mh, st, mst, kills, dead, lvl, xp } = this.serverState;
+        const { h, mh, st, mst, mp, mmp, kills, dead, lvl, xp } = this.serverState;
         const padding = Constants.OVERLAY_MARGIN_PX;
         const [barWidth, barHeight] = [Constants.HUD_BAR_WIDTH_PX, Constants.HUD_BAR_HEIGHT_PX];
-        const barsHeight = 2 * barHeight + Constants.HUD_BAR_GAP_PX;
+        const barsHeight = 3 * barHeight + 2 * Constants.HUD_BAR_GAP_PX;
         const xpBarHeight = Constants.HUD_XP_BAR_HEIGHT_PX;
         const levelHeight = Constants.HUD_LINE_HEIGHT_PX + xpBarHeight + Constants.HUD_BAR_GAP_PX;
         const boxHeight = levelHeight + barsHeight + 3 * padding + 16 + Constants.HUD_LINE_HEIGHT_PX;
@@ -397,7 +424,9 @@ export class HeroGameObject extends ActorGameObject {
         const barsTop = top + padding + levelHeight;
         drawBar(barsTop, h / mh, Constants.HERO_HEALTH_COLOR, Constants.HEALTH_BAR_BG_COLOR);
         drawBar(barsTop + barHeight + Constants.HUD_BAR_GAP_PX, st / mst, Constants.HERO_STAMINA_COLOR,
-            this.isStaminaFlashing(timestamp) ? Constants.HUD_STAMINA_FLASH_COLOR : Constants.HEALTH_BAR_BG_COLOR);
+            this.isStaminaFlashing(timestamp) ? Constants.HUD_BAR_FLASH_COLOR : Constants.HEALTH_BAR_BG_COLOR);
+        drawBar(barsTop + 2 * (barHeight + Constants.HUD_BAR_GAP_PX), mp / mmp, Constants.HERO_MANA_COLOR,
+            this.isManaFlashing(timestamp) ? Constants.HUD_BAR_FLASH_COLOR : Constants.HEALTH_BAR_BG_COLOR);
 
         canvasCtx.fillStyle = Constants.HUD_TEXT_COLOR;
         canvasCtx.font = Constants.HUD_FONT;

@@ -181,7 +181,7 @@ test('figures, weapons and the fire keep their size on the screen and fill their
         ...Object.fromEntries(ACTORS.map(actor => [`${actor}Down0`, actor.startsWith('warden') ? [56, 64] : actor.startsWith('brute') ? [48, 52] : [32, 36]])),
         heroRollDown0: [28, 28],
         sword: [28, 10], boneClub: [28, 10], mace: [28, 10], longsword: [36, 10], maul: [32, 14], axe: [30, 18],
-        archerBow0: [20, 30], heroBow0: [20, 30], hunterBow0: [20, 30], bolt: [24, 10], heavyBolt: [38, 16], glaive: [52, 18], greatsword: [46, 14], shield: [12, 32], shieldDown: [12, 16],
+        archerBow0: [20, 30], heroBow0: [20, 30], hunterBow0: [20, 30], bolt: [24, 10], heavyBolt: [38, 16], firebolt: [30, 14], fireball: [40, 22], glaive: [52, 18], greatsword: [46, 14], shield: [12, 32], shieldDown: [12, 16],
         guard: [16, 44], reticle: [30, 30], fireOut: [28, 32], fireLit0: [28, 32], fireLit1: [28, 32],
     };
     for (const [name, [width, height]] of Object.entries(sizes)) {
@@ -530,6 +530,7 @@ test('every sprite is used: each sheet holds frames or is a backdrop, and the cl
     // The rest of what lies on the ground, flies and burns
     draw(ctx => new (RENDERERS.get('bolt'))(boltState('b')).renderOver(ctx, clockMs));
     draw(ctx => new (RENDERERS.get('bolt'))({ ...boltState('b'), rad: 8 }).renderOver(ctx, clockMs));
+    for (const atk of ['firebolt', 'fireball']) draw(ctx => new (RENDERERS.get('bolt'))({ ...boltState('b'), atk }).renderOver(ctx, clockMs));
     for (const kind of ['longsword', 'bow']) {
         draw(ctx => new (RENDERERS.get('item'))({ id: 'i', objectType: 'item', kind, x: 1, y: 1, own: '' }).render(ctx, clockMs));
     }

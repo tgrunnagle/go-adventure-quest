@@ -222,7 +222,7 @@ export const assertNear = (actual, expected, message) => (
 
 export const heroState = (id, state) => ({
     id, objectType: 'hero', name: id, x: 100, y: 100, dx: 0, dy: 0, dir: 0, rad: 14, h: 100, mh: 100, dead: false,
-    sw: '', act: '', st: 100, mst: 100, kills: 0, cp: '', ...state,
+    sw: '', act: '', st: 100, mst: 100, mp: 100, mmp: 100, kills: 0, cp: '', ...state,
 });
 export const boltState = (id, state) => ({
     id, objectType: 'bolt', x: 50, y: 50, dx: 10, dy: 0, dir: 0, rad: 5, ...state,

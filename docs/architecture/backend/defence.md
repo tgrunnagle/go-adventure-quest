@@ -26,7 +26,7 @@ These are the numbers of a hero:
 | Full stamina | 100, and 1 more for each point of [Constitution](progression.md#attributes), and then 6% more for each rank of [Deep Breath](progression.md#skills) | `stamina` of the hero in `kinds.json` |
 | Comes back | 40 per second, from 800 ms after some was last spent | the same |
 | An attack | 15 with a sword, 20 with a longsword, 30 with a greatsword, 12 with a bow | `stamina` of the weapon in `items.json` |
-| An [active skill](progression.md#active-skills) | 25 to 35, and 0.25% less for each point on its attribute | `skillTrees` and `activePerPoint` in `progression.json` |
+| An [active skill](progression.md#active-skills), but a [spell](progression.md#spells), which costs mana | 25 to 35, and 0.25% less for each point on its attribute | `skillTrees` and `activePerPoint` in `progression.json` |
 | A roll | 25 | `roll` of the hero in `kinds.json` |
 | A blocked blow | 1.5 for each point of its damage, and 6% less for each rank of [Bulwark](progression.md#skills) | `guard` of the hero in `kinds.json` |
 
@@ -67,7 +67,7 @@ down for an attack, a roll or a stagger, and up again after an attack or a roll 
 but it stays up without any. Under it the hero walks at 85 px/s (`speedPxPerSec`) and can turn.
 
 It covers 1.2 rad to each side of where the hero looks (`halfArcRad`, `covers()`). For a blow that counts from
-where the attacker stands, for a charge from where that was before the tick, and for a bolt from where it was shot.
+where the attacker stands, for a charge from where that was before the tick, for a bolt from where it was shot, and for an [explosion](quest.md#attack-mechanics) from its centre.
 `settleContact()` settles a blow that has reached an actor, by the guard as it was when the blow fell
 ([when an attack settles](#when-an-attack-settles)):
 
@@ -153,7 +153,7 @@ An actor does one thing at a time, an attack, of its weapon or of a skill, a rol
 `doingUntil` its one end. `swing()` and `act()` are read from it, so `sw` and `act` are never both set. While
 it runs the actor does not turn. An attack and a roll do not cancel each other, but a stagger ends both.
 
-- **A press** of an attack, a [skill](progression.md#the-action-skill) or a roll that cannot begin, because something runs, there is no stamina, an
+- **A press** of an attack, a [skill](progression.md#the-action-skill) or a roll that cannot begin, because something runs, there is no stamina or too little [mana](progression.md#mana), an
   enemy is in its [pause](#the-guard-of-an-enemy), or a skill is in its cooldown or has the wrong weapon, waits for 250 ms (`pressBuffer`) from its [seen time](#seen-time) and is then forgotten. Of all these the one pressed last counts
   (`Actor.pressed`, `startPressed()`).
 - **An action with an [item](items.md#actions)** waits for the end of an attack, a roll or a stagger however long that

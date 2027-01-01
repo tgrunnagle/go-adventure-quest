@@ -22,7 +22,7 @@ const newPrediction = (slide = open) => {
 };
 
 const stateOf = (changes) => ({
-    x: 100, y: 100, dx: 0, dy: 0, rad: 14, sw: '', act: '', st: 100, wpn: 'sword', dead: false, ack: 0, ackMs: 0, endMs: 0, wait: 0, ...changes,
+    x: 100, y: 100, dx: 0, dy: 0, rad: 14, sw: '', act: '', st: 100, mp: 100, attrs: '', wpn: 'sword', dead: false, ack: 0, ackMs: 0, endMs: 0, wait: 0, ...changes,
 });
 
 const TYPES = { dodge: 'roll', guard: 'guard', skill: 'skill' };
@@ -48,7 +48,7 @@ function play({ walls, inputs, states }, look) {
     }
 }
 
-// AC1.7 of Challenge: the last two recordings. AC2.4 of the active skills: the four before them, and the time in which
+// AC2.5 of mana: the last three recordings. AC1.7 of Challenge: the two before them. AC2.4 of the active skills: the four before those, and the time in which
 // the hero stands or walks on
 test('AC1.6: the page shows at once what the rules of the server then do with the same inputs', () => {
     assert.deepEqual(recordings.map(({ name }) => name), [
@@ -58,12 +58,15 @@ test('AC1.6: the page shows at once what the rules of the server then do with th
         'a skill, and a press too long before the end of its cooldown', 'another skill in the recovery of one, and then a strike',
         'the skills of a bow, and one for another weapon',
         'Challenge with a sword, a press in its cooldown, and a strike', 'Challenge with a bow',
+        'a spell, and one that there is too little mana for', 'a spell without stamina, and one in its recovery, in its cooldown',
+        'a spell that waits for its mana',
     ]);
     for (const recording of recordings) {
         const { name, states } = recording;
         // No page can know of the blow before the server tells it. After that the hero needs the time of a correction
-        const staggered = states.find(({ act }) => act === 'stagger')?.atMs;
-        const isSurprise = (pageMs) => pageMs >= staggered - oneWayMs && pageMs <= staggered + oneWayMs + 150;
+        // Nor does a page know when a spell that waits for its mana begins
+        const surprisedMs = states.find(({ act, atk }) => act === 'stagger' || (atk && name === 'a spell that waits for its mana'))?.atMs;
+        const isSurprise = (pageMs) => pageMs >= surprisedMs - oneWayMs && pageMs <= surprisedMs + oneWayMs + 150;
         let [furthest, compared] = [0, 0];
         play(recording, (prediction, pageMs) => {
             const drawn = prediction.at(pageMs);
@@ -157,6 +160,50 @@ test('a skill begins at once, and in its cooldown, without a rank or with anothe
     // A state counts from the tick before it
     assert.equal(waiting.at(1279).sw, '');
     assert.equal(waiting.at(1281).atk, 'bash');
+});
+
+// AC2.5 of mana
+test('a spell begins at once if there is the mana for it, without stamina too, and else the hero walks on', () => {
+    const after = (changes, ...casts) => {
+        const prediction = newPrediction();
+        prediction.setState(stateOf({ skills: 'firebolt:1,fireball:1', cd: '', atk: '', ...changes }), 1000, 1000);
+        prediction.note({ n: 1, atMs: 1000, seenMs: 1000, type: 'key', key: 'D', isDown: true });
+        casts.forEach(([atMs, skill], i) => prediction.note({ n: i + 2, atMs, seenMs: atMs, type: 'skill', skill }));
+        return prediction;
+    };
+    const cast = [1100, 'firebolt'];
+    for (const [what, changes, begins] of [
+        ['exactly the cost', { mp: 12 }, true], ['one less', { mp: 11 }, false], ['no stamina', { st: 0 }, true], ['a bow', { wpn: 'bow' }, true],
+        // 11.97 mana
+        ['Intelligence that makes it cheaper, but not enough', { mp: 11, attrs: 'int:1' }, false], ['the other spell', { mp: 12 }, false, 'fireball'],
+        ['enough Intelligence', { mp: 11, attrs: 'int:34' }, true], ['other attributes', { mp: 11, attrs: 'str:34' }, false],
+    ]) {
+        const prediction = after(changes, what === 'the other spell' ? [1100, 'fireball'] : cast);
+        const { x } = prediction.at(1100);
+        const drawn = prediction.at(1300);
+        assert.equal(drawn.atk !== '', begins, what);
+        assert.ok(Math.abs(drawn.x - (begins ? x : 151)) < 0.01, `${what}: it is at ${drawn.x}`);
+    }
+    // What it has cast since the state is gone, until the server says what there is
+    const second = [1750, 'fireball'];
+    assert.equal(after({ mp: 36 }, cast, second).at(1800).atk, '');
+    assert.equal(after({ mp: 37 }, cast, second).at(1800).atk, 'fireball');
+    // With the answer to the first the cost is not taken off again
+    const prediction = after({ mp: 37 }, cast);
+    prediction.setState(stateOf({ skills: 'firebolt:1,fireball:1', cd: 'firebolt:2600', mp: 25, ack: 2, ackMs: 1120 }), 1720, 1750);
+    prediction.note({ n: 3, atMs: 1760, seenMs: 1760, type: 'skill', skill: 'fireball' });
+    assert.equal(prediction.at(1770).atk, 'fireball');
+});
+
+test('a spell that the page took for too dear shows with the answer of the server, without a jump', () => {
+    const prediction = newPrediction();
+    const known = { skills: 'firebolt:1', cd: '', atk: '' };
+    prediction.setState(stateOf({ ...known, mp: 11 }), 1000, 1075);
+    prediction.note({ n: 1, atMs: 1100, seenMs: 1025, type: 'skill', skill: 'firebolt' });
+    assert.equal(prediction.at(1200).sw, '');
+    prediction.setState(stateOf({ ...known, mp: 0, sw: 'windup', atk: 'firebolt', ack: 1, ackMs: 1180, endMs: 1480 }), 1180, 1255);
+    const { sw, atk, x } = prediction.at(1260);
+    assert.deepEqual([sw, atk, x], ['windup', 'firebolt', 100]);
 });
 
 test('a swing of a weapon that this page does not know ends when the server says so', () => {
