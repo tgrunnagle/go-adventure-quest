@@ -5,7 +5,7 @@ const talkWindow = (page) => page.getByRole('dialog', { name: 'Maren' });
 const npcOf = async (page, name) => (await heldObjects(page, 'npc')).find(npc => npc.name === name);
 
 // AC2.1
-test('a player talks to Maren with the keyboard until it walks away, and another player sees her and no window', async ({ newPlayerPage }) => {
+test('a player talks to Maren with the keyboard and the mouse, and another player sees her and no window', async ({ newPlayerPage }) => {
   // It walks three ways
   test.setTimeout(60_000);
   const alice = await newPlayerPage();

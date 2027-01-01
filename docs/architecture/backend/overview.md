@@ -101,7 +101,7 @@ backend/
     │
     ├── quest/                        # The co-op game
     │   ├── quest.go, maps/           # The game, its actions and its maps
-    │   ├── kinds.go, kinds.json      # The numbers of each kind of actor, the attack mechanics
+    │   ├── kinds.go, kinds.json      # The numbers of each kind of actor, the attack mechanics; the JSON is embedded in the binary
     │   ├── constants.go              # State keys, events
     │   ├── actor.go                  # Heroes and enemies, their inputs and attacks; checkpoints
     │   ├── bolt.go                   # What archers and bows shoot

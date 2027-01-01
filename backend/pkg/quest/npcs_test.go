@@ -269,13 +269,13 @@ func TestTalk_BeginsAndEnds(t *testing.T) {
 	t.Run("in another zone", func(t *testing.T) {
 		t.Parallel()
 		// The guide is 40 px from the east passage, so the hero still talks as it goes through
-		room, hero := passageRoom(t), (*Actor)(nil)
+		room := passageRoom(t)
 		entries, err := parseNPCs([]byte(strings.Replace(guideNPC, `{"x": 20, "y": 20}`, `{"x": 23, "y": 10}`, 1)), room.gameMap)
 		if err != nil {
 			t.Fatal(err)
 		}
 		room.rules.placeNPCs(entries)
-		hero = room.join("ann")
+		hero := room.join("ann")
 		room.put(hero, 470, 250)
 		room.talk(hero, guideID)
 		room.run(tick)

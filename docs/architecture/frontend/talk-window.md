@@ -29,7 +29,7 @@ not know whether a wall is between the two; then the server ignores the action.
 | `name` | The name of the NPC |
 | `text` | The line |
 | `choices` | `{id, text}` of each choice, in order |
-| `selected` | The place of the choice that the controller is at, or null. A line that comes while the player aims with the mouse has none until the controller is used. One that is there stays when the player goes on to the mouse |
+| `selected` | The place of the choice that the controller is at, or null. A line that comes while the player aims with the mouse has none until the D-pad is pressed up or down, or A. A selection that is there stays when the player goes on to the mouse |
 
 `setTalk()` tells the page of each change with `onTalkChange`. Each line starts with `selected` at its first choice if the
 player aims with the controller then.
