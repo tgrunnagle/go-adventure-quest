@@ -429,7 +429,7 @@ export class HeroGameObject extends ActorGameObject {
     }
 
     // Its level and the way to the next, its health, stamina, mana, kills and weapon, its active skills, and that it is dead
-    drawHud(canvasCtx, width, height, timestamp, simMs = null) {
+    drawHud(canvasCtx, width, height, bottom, timestamp, simMs = null) {
         const { h, mh, st, mst, mp, mmp, kills, dead, lvl, xp } = this.serverState;
         const padding = Constants.OVERLAY_MARGIN_PX;
         const [barWidth, barHeight] = [Constants.HUD_BAR_WIDTH_PX, Constants.HUD_BAR_HEIGHT_PX];
@@ -437,7 +437,7 @@ export class HeroGameObject extends ActorGameObject {
         const xpBarHeight = Constants.HUD_XP_BAR_HEIGHT_PX;
         const levelHeight = Constants.HUD_LINE_HEIGHT_PX + xpBarHeight + Constants.HUD_BAR_GAP_PX;
         const boxHeight = levelHeight + barsHeight + 3 * padding + 16 + Constants.HUD_LINE_HEIGHT_PX;
-        const [left, top] = [padding, height - padding - boxHeight];
+        const [left, top] = [padding, bottom - padding - boxHeight];
 
         canvasCtx.fillStyle = Constants.HUD_BG_COLOR;
         canvasCtx.fillRect(left, top, barWidth + 2 * padding, boxHeight);
@@ -603,8 +603,8 @@ export class EnemyGameObject extends ActorGameObject {
             () => drawOutlinedText(canvasCtx, Constants.ENEMY_TAUNTED_TEXT, Constants.ENEMY_TAUNTED_COLOR));
     }
 
-    // The name and the health of a boss that fights, in the middle of the lower edge, wherever it is
-    drawBossBar(canvasCtx, width, height) {
+    // The name and the health of a boss that fights, in the middle of the lower edge, which is at bottom, wherever it is
+    drawBossBar(canvasCtx, width, bottom) {
         const { name, h, mh, eng, dead } = this.serverState;
         if (!this.isBoss || !eng || dead) return;
         const padding = Constants.OVERLAY_MARGIN_PX;
@@ -613,7 +613,7 @@ export class EnemyGameObject extends ActorGameObject {
         const boxWidth = Math.max(Constants.HUD_BOSS_MIN_WIDTH_PX, Math.min(Constants.HUD_BOSS_WIDTH_PX, width - 2 * beside));
         const boxHeight = Constants.HUD_LINE_HEIGHT_PX + Constants.HUD_BAR_HEIGHT_PX + 2 * padding;
         const [left, top] = [Math.max((width - boxWidth) / 2, Math.min(beside, width - boxWidth - padding)),
-            height - padding - Constants.HUD_SKILL_HEIGHT_PX - Constants.HUD_BAR_GAP_PX - boxHeight];
+            bottom - padding - Constants.HUD_SKILL_HEIGHT_PX - Constants.HUD_BAR_GAP_PX - boxHeight];
         const barWidth = boxWidth - 2 * padding;
 
         canvasCtx.fillStyle = Constants.HUD_BG_COLOR;

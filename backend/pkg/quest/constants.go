@@ -82,6 +82,8 @@ const (
 	// StateOpen is whether a gate is open, and StateLever the place of its lever
 	StateOpen  = "open"
 	StateLever = "lever"
+	// StateGoal is where the main quest leads next, of a hero (see story.go). A training room has none
+	StateGoal = "goal"
 	// StateLook is the picture of an NPC
 	StateLook = "look"
 	// StateTalk is the line of the conversation that a hero is in, as a text with JSON (see talkState), or ""
@@ -154,6 +156,8 @@ const (
 	// EventExploded is a bolt that has exploded: attackerID is who shot it, x and y are the centre, and radius is how far
 	// it reaches
 	EventExploded game_objects.EventType = "exploded"
+	// EventActorSpoke is what an actor says to everybody in its zone: objectID and text
+	EventActorSpoke game_objects.EventType = "actor_spoke"
 )
 
 // The keys of the data of the input events.
