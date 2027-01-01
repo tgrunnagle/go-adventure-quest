@@ -100,6 +100,7 @@ frontend/
 │   └── pages/
 │       ├── LandingPage.js          # The lobby: title, menu, create and join forms
 │       ├── LandingPage.css
+│       ├── LandingPage.test.js     # Tests of its menu and forms, as above
 │       ├── SignedInPage.js         # Where the login provider returns to
 │       └── GamePage.js             # Game container, URL param extraction
 │
@@ -217,7 +218,7 @@ menu](react-app.md#overlay-and-menu)). They connect via a global singleton:
 | React-game bridge | [GameWrapper.js](../../../frontend/src/components/GameWrapper.js) | `GameWrapper`, the `useEffect` that calls `initGame()` |
 | Create game form | [LandingPage.js](../../../frontend/src/pages/LandingPage.js) | `handleCreateGame()` |
 | Join game form | [LandingPage.js](../../../frontend/src/pages/LandingPage.js) | `handleJoinGame()` |
-| Continue, Play and Remove | [WorldList.js](../../../frontend/src/components/WorldList.js) | `handlePlay()` |
+| Continue and Play | [WorldList.js](../../../frontend/src/components/WorldList.js) | `handlePlay()` |
 | URL param extraction | [GamePage.js](../../../frontend/src/pages/GamePage.js) | `GamePage`, query params parsing |
 
 ### Extension Points

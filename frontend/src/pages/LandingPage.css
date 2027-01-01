@@ -12,7 +12,7 @@
 }
 
 /* The city, a picture of 640x360, which stays when the page scrolls. An art pixel has the least whole number of screen
-   pixels with which the picture covers the window. What does not fit is cut off at the left and at the top or the bottom,
+   pixels with which the picture covers the window. What does not fit is cut off at the sides and at the top or the bottom,
    so that the traveller stays in the window: column 510, and all above row 298 */
 .landing-page::before {
   --px: round(up, max(100vw / 640, 100vh / 360), 1px);
@@ -39,7 +39,7 @@
   color: var(--silver);
   font-size: clamp(3rem, 5.5vw, 8rem);
   line-height: 1.2; /* as high as the letters can be, so that nothing bright is right at them */
-  text-shadow: 0 3px 0 #4a515c, 0 6px 0 var(--night);
+  text-shadow: 0 3px 0 var(--silver-shade), 0 6px 0 var(--night);
 }
 
 .landing-header {
@@ -146,7 +146,7 @@
 }
 
 /* Back, below the form */
-.option-card > .btn {
+.option-card > form + .btn {
   margin-top: 0.5rem;
 }
 
@@ -167,25 +167,23 @@
   list-style: none;
 }
 
-/* Here all fits into the window: the list takes what the rest leaves, and scrolls in itself */
-@media (min-width: 1280px) and (min-height: 720px) {
+/* Here all fits into the window: the list takes what the rest leaves, and scrolls in itself. 45em are 720px unless the
+   default font of the browser is larger, which would leave no room for the list */
+@media (min-width: 1280px) and (min-height: 720px) and (min-height: 45em) {
   .landing-page {
     height: 100vh;
   }
 
   .landing-content {
-    flex: 0 1 auto;
     min-height: 0;
     margin-top: clamp(0px, (100vh - 720px) / 4, 8rem);
   }
 
   .worlds-card {
-    flex: 0 1 auto;
     min-height: 0;
   }
 
   .worlds {
-    flex: 0 1 auto;
     min-height: 0;
     max-height: 24rem;
   }

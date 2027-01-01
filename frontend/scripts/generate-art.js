@@ -11,8 +11,8 @@ const { random, randomInt, pick } = createRandom(7);
 
 // ---------------------------------------------------------------- landing page
 
-// A gothic city at night. The moon stands at the right, so that the title and the menu in the middle leave it in sight, and
-// the sky above it is dark, as the title lies there (see src/pages/LandingPage.css)
+// A gothic city at night. The moon stands at the right, clear of the menu in the middle. The sky above it is dark, as the
+// title lies there, or in some windows over the moon (see src/pages/LandingPage.css)
 const MOON = { x: 540, y: 134, r: 61 };
 const MIST = '#566270';
 const FAR = { wall: '#2c3542', dark: '#252d39', rim: '#414d5d', hole: '#1c232d' };
@@ -113,8 +113,8 @@ function drawLancet(p, x, y, height, stone, isLit) {
     p.set(x, y + 2, '#f0c070');
 }
 
-// A square tower with buttresses and a spire
-function drawTower(p, cx, top, bottom, width, spire, stone, lit = 0) {
+// A square tower with buttresses and a spire. litFloor is the one with light in a window, from 0 at the top, or -1
+function drawTower(p, cx, top, bottom, width, spire, stone, litFloor = -1) {
     const half = Math.floor(width / 2);
     const side = litSide(cx);
     p.rect(cx - half, top, half * 2 + 1, bottom - top, stone.wall);
@@ -125,7 +125,7 @@ function drawTower(p, cx, top, bottom, width, spire, stone, lit = 0) {
         p.rect(cx - half - 1, y, half * 2 + 3, 1, stone.rim);
     }
     for (let y = top + 6, floor = 0; y < bottom - 16; y += 26, floor++) {
-        (width > 14 ? [-4, 3] : [0]).forEach((dx, i) => drawLancet(p, cx + dx, y, 11, stone, floor === lit - 1 && i === 0));
+        (width > 14 ? [-4, 3] : [0]).forEach((dx, i) => drawLancet(p, cx + dx, y, 11, stone, floor === litFloor && i === 0));
     }
     p.rect(cx - half - 2, top - 1, half * 2 + 5, 3, stone.wall);
     p.rect(cx - half - 2, top - 1, half * 2 + 5, 1, stone.rim);
@@ -133,8 +133,8 @@ function drawTower(p, cx, top, bottom, width, spire, stone, lit = 0) {
     drawSpire(p, cx, top, half, spire, stone);
 }
 
-// A narrow house with a steep gable and a chimney
-function drawHouse(p, left, top, bottom, width, stone, lit) {
+// A narrow house with a steep gable and a chimney. litWindow is the one with light, from 0 at the top left, or -1
+function drawHouse(p, left, top, bottom, width, stone, litWindow) {
     const half = width / 2;
     const roof = Math.round(width * 1.1);
     for (let j = 0; j < roof; j++) {
@@ -147,21 +147,22 @@ function drawHouse(p, left, top, bottom, width, stone, lit) {
     p.rect(left, top, width, bottom - top, stone.wall);
     p.rect(litSide(left) > 0 ? left + width - 1 : left, top, 1, bottom - top, stone.rim);
     for (let y = top + 4, n = 0; y < bottom - 10; y += 15) {
-        for (let x = left + 3; x < left + width - 3; x += 6, n++) drawLancet(p, x, y, 6, stone, n === lit);
+        for (let x = left + 3; x < left + width - 3; x += 6, n++) drawLancet(p, x, y, 6, stone, n === litWindow);
     }
 }
 
-// A row of houses, with a tower here and there, from one x to another. Their tops are around the row that topAt gives
-function drawDistrict(p, from, to, topAt, bottom, stone, { lit = 0, towers = 0.3, size = 1 } = {}) {
+// A row of houses, with a tower here and there, from one x to another. Their tops are around the row that topAt gives, and
+// litShare of them may have a light
+function drawDistrict(p, from, to, topAt, bottom, stone, { litShare = 0, towers = 0.3, size = 1 } = {}) {
     for (let x = from; x < to;) {
         const top = Math.round(topAt(x)) + randomInt(-10, 10);
         if (random() < towers) {
             const width = Math.round(randomInt(11, 17) * size);
-            drawTower(p, x + (width >> 1), top - randomInt(14, 34), bottom, width, Math.round(randomInt(38, 64) * size), stone, random() < lit ? randomInt(1, 2) : 0);
+            drawTower(p, x + (width >> 1), top - randomInt(14, 34), bottom, width, Math.round(randomInt(38, 64) * size), stone, random() < litShare ? randomInt(0, 1) : -1);
             x += width + 1;
         } else {
             const width = Math.round(randomInt(15, 24) * size);
-            drawHouse(p, x, top, bottom, width, stone, random() < lit ? randomInt(0, 4) : -1);
+            drawHouse(p, x, top, bottom, width, stone, random() < litShare ? randomInt(0, 4) : -1);
             x += width - 1;
         }
     }
@@ -321,13 +322,13 @@ function drawLandingScene() {
         drawCloud(p, x, y, length, height, '#3b4755');
     });
     const skyline = createWaves([10, 31], [7, 13]);
-    drawDistrict(p, -8, 650, x => 196 + skyline(x), 360, FAR, { towers: 0.42, size: 0.8, lit: 0.05 });
+    drawDistrict(p, -8, 650, x => 196 + skyline(x), 360, FAR, { towers: 0.42, size: 0.8, litShare: 0.05 });
     drawMist(p, 226, 34, 0.75);
-    drawDistrict(p, -12, 452, x => 212 + x / 30 + skyline(x + 90), 360, MIDDLE, { towers: 0.34, lit: 0.22 });
-    drawDistrict(p, 616, 650, () => 214, 360, MIDDLE, { lit: 0.3 });
+    drawDistrict(p, -12, 452, x => 212 + x / 30 + skyline(x + 90), 360, MIDDLE, { towers: 0.34, litShare: 0.22 });
+    drawDistrict(p, 616, 650, () => 214, 360, MIDDLE, { litShare: 0.3 });
     drawCathedral(p, MOON.x, BRIDGE_TOP + 4);
     drawMist(p, 262, 36, 0.8);
-    drawDistrict(p, -16, 385, x => 264 + x / 9 + skyline(x + 200) * 0.7, 360, NEAR, { towers: 0.24, size: 1.35, lit: 0.3 });
+    drawDistrict(p, -16, 385, x => 264 + x / 9 + skyline(x + 200) * 0.7, 360, NEAR, { towers: 0.24, size: 1.35, litShare: 0.3 });
     drawMist(p, 322, 34, 0.6, '#3f4a57');
     drawMist(p, 358, 26, 0.9, '#1a202a');
     const lantern = { x: wanderer - 13, y: feet - 15 };

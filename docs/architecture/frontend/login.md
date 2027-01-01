@@ -23,7 +23,8 @@ components follow the login with `useLogin()`, as `{isLoading, account, reason}`
 
 - **Without a login the lobby shows only the title and "Sign in"** ([SignInCard](../../../frontend/src/components/SignInCard.js)), with
   the reason if a sign-in failed or the login has ended. With one it shows the account's name and "Sign out" in a corner, and its
-  menu, whose forms ask for no name and whose Continue and list have the worlds of that account only.
+  menu, whose forms ask for no name and whose Continue and list have the worlds of that account and those [from before
+  login](react-app.md#the-list-of-worlds).
 - **Only a click signs in** (`signIn()`), so no refusal can become a loop.
 - **The provider returns to `/signed-in`** ([SignedInPage](../../../frontend/src/pages/SignedInPage.js)), which goes on to
   where the player was (`finishSignIn()`). That place stays in `sessionStorage`: the address of a game holds the player
