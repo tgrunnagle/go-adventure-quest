@@ -473,7 +473,8 @@ func TestParseNPCs(t *testing.T) {
 	}
 }
 
-// AC1.6: every NPC of the game stands where a hero can walk up to it, unseen by any enemy at home. no e2e because it checks every place.
+// AC1.6: every NPC of the game stands where a hero can walk up to it, unseen by any enemy at home, and has enough to
+// say. no e2e because it checks every place.
 func TestShippedNPCs(t *testing.T) {
 	t.Parallel()
 	shipped, err := readNPCs(npcFiles, maps)
@@ -507,6 +508,10 @@ func TestShippedNPCs(t *testing.T) {
 						t.Errorf("%s sees a hero at (%v, %v) who talks to %s", a.GetID(), at.x, at.y, entry.Name)
 					}
 				}
+			}
+			start := slices.IndexFunc(entry.Lines, func(line lineEntry) bool { return line.ID == entry.Starts[0] })
+			if len(entry.Lines) < 6 || len(entry.Lines[start].Choices) < 2 {
+				t.Errorf("%s has %d lines and %d choices at the start, want at least 6 and 2", entry.Name, len(entry.Lines), len(entry.Lines[start].Choices))
 			}
 		}
 	}
