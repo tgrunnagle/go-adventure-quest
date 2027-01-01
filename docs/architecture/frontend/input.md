@@ -32,7 +32,7 @@
   handlers do not check that the canvas is on the page.
 - `handleCanvasMouseMove` - Stores the mouse position in the window (`mousePosition`) and makes the
   mouse the aim device (`aimWithMouse()`)
-- `handleCanvasMouseDown` - A left press sends a `Click` WebSocket message with its position, through
+- `handleCanvasMouseDown` - A left press sends a `Click` WebSocket message with the place that the mouse aims at (see Aim below), through
   `attack()`, which the pad calls too. A right press raises the guard (see Guard below). Both only on the canvas
   itself, so a click on a button or in a window of the overlay attacks nobody. The texts of the overlay let the mouse through
   to the canvas. The other buttons do nothing, and the release of the left one sends nothing
