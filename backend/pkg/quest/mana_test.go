@@ -33,11 +33,20 @@ func TestMana_Numbers(t *testing.T) {
 				full, back = 100, 3
 			}
 			for name, does := range map[string]func(room *testRoom, hero *Actor){
-				"nothing":        func(*testRoom, *Actor) {},
-				"a guard":        func(room *testRoom, hero *Actor) { room.guard(hero, true) },
-				"an attack":      func(room *testRoom, hero *Actor) { room.strikeAhead(hero) },
-				"a roll":         func(room *testRoom, hero *Actor) { room.dodge(hero, 0) },
-				"no stamina":     func(room *testRoom, hero *Actor) { room.setStamina(hero, 0) },
+				"nothing":    func(*testRoom, *Actor) {},
+				"a guard":    func(room *testRoom, hero *Actor) { room.guard(hero, true) },
+				"an attack":  func(room *testRoom, hero *Actor) { room.strikeAhead(hero) },
+				"a roll":     func(room *testRoom, hero *Actor) { room.dodge(hero, 0) },
+				"no stamina": func(room *testRoom, hero *Actor) { room.setStamina(hero, 0) },
+				"a spell": func(room *testRoom, hero *Actor) {
+					room.learn(hero, "firebolt", 1)
+					hero.setMana(50)
+					room.use(hero, "firebolt")
+					if hero.startPressed(); hero.swing() != SwingWindup || hero.mana() >= 50 {
+						t.Errorf("the spell has not begun: %q with %v mana", hero.swing(), hero.mana())
+					}
+					hero.setMana(10)
+				},
 				"a broken guard": func(_ *testRoom, hero *Actor) { hero.stagger(time.Second) },
 			} {
 				room, hero := aloneAt(t, 20)
@@ -88,6 +97,12 @@ func TestMana_NothingForFree(t *testing.T) {
 			room.lower(hero, "int", 57)
 			room.raise(hero, "int", 30)
 			room.act(hero, types.Action{Type: "resetAttributes"})
+			room.learn(hero, "warmth", 5)
+			room.act(hero, types.Action{Type: "unlearn", Target: "warmth"})
+			if rank := hero.ranks[levels.skill("warmth")]; rank != 4 {
+				t.Fatalf("Warmth has rank %d, want 4", rank)
+			}
+			room.act(hero, types.Action{Type: "resetSkills"})
 		}
 		if got := hero.mana(); got != start {
 			t.Errorf("with %v mana, points to and fro leave %v", start, got)
@@ -127,6 +142,20 @@ func TestMana_NothingForFree(t *testing.T) {
 	room.run(time.Second)
 	if got := hero.mana(); math.Abs(got-97.2) > 1e-9 {
 		t.Errorf("a second later there is %v, want 97.2", got)
+	}
+
+	// The same with Warmth: 10 s at 5.25 in a second, and 10 s at 3
+	room, hero = aloneAt(t, 20)
+	room.learn(hero, "warmth", 5)
+	hero.setMana(0)
+	room.run(10 * time.Second)
+	room.act(hero, types.Action{Type: "resetSkills"})
+	if got := hero.mana(); math.Abs(got-52.5) > 1e-9 {
+		t.Errorf("the time with Warmth gives %v, want 52.5", got)
+	}
+	room.run(10 * time.Second)
+	if got := hero.mana(); math.Abs(got-82.5) > 1e-9 {
+		t.Errorf("10 s without it lead to %v, want 82.5", got)
 	}
 }
 

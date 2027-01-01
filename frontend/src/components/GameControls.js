@@ -9,7 +9,7 @@ const GameControls = () => (
     <p>Hold the <strong>right mouse button</strong> to guard: blows from the front cost you stamina, not health, until you have none left and your guard breaks</p>
     <p>Raise your guard just before a blow lands to parry it, which costs nothing and leaves your attacker open</p>
     <p>Strikes, skills, rolls and blocked blows cost stamina, the yellow bar. It comes back when you pause and your guard is down</p>
-    <p>Spells cost mana in its place, the blue bar, and need their whole cost. It comes back all the time</p>
+    <p>Spells cost mana instead, the blue bar, which comes back all the time</p>
     <p><strong>E</strong> to pick up a weapon, <strong>Q</strong> for your next weapon, <strong>I</strong> to open or close your inventory, where you can also drop one</p>
     <p>Each new level gives you three points for attributes and one for skills. <strong>K</strong> opens or closes the window of your hero, where you spend them or take them back</p>
     <p><strong>1</strong> to <strong>4</strong> to use the active skills in your four slots. What you learn goes into the first free one, and in the window of your hero you can move it. Bash and Whirl need a melee weapon, Heavy Shot and Volley a bow, the spells Firebolt and Fireball any weapon, and each skill needs time before you can use it again</p>
