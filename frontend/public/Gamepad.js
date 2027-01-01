@@ -29,18 +29,18 @@ const CONTROLS = [
     stick((pad) => -axis(pad, 1), Constants.PAD_VERTICAL_PRESS, Constants.PAD_VERTICAL_RELEASE, { key: 'W' }),
     stick((pad) => axis(pad, 1), Constants.PAD_VERTICAL_PRESS, Constants.PAD_VERTICAL_RELEASE, { key: 'S' }),
     stick((pad) => Math.hypot(axis(pad, 2), axis(pad, 3)), Constants.PAD_AIM_PRESS, Constants.PAD_AIM_PRESS, { aims: true }),
-    button(0), // A
+    button(0, { skill: 0 }), // A
     button(1, { dodges: true }), // B
     button(2, { key: 'SPACE' }), // X
     button(3, { picksUp: true }), // Y
-    button(4, { key: 'SPACE' }), // LB
+    button(4, { skill: 1 }), // LB
     button(5, { switchesWeapon: true }), // RB
     trigger(6, { guards: true }), // LT
     trigger(7, { attacks: true }), // RT
     button(8), // View
     button(9), // Menu
-    button(10), // left stick, pressed
-    button(11), // right stick, pressed
+    button(10, { skill: 2 }), // left stick, pressed
+    button(11, { skill: 3 }), // right stick, pressed
     button(12, { key: 'W' }), // D-pad up
     button(13, { key: 'S' }), // D-pad down
     button(14, { key: 'A' }), // D-pad left
@@ -86,6 +86,8 @@ export function readPad(pad, previous = null) {
         isGuardHeld: held.some(control => control.guards),
         // Pressed since the last frame
         isAttackPressed: pressed.some(control => control.attacks),
+        // The places of the active skills in ACTIVE_SKILLS
+        skillsPressed: pressed.filter(control => control.skill !== undefined).map(control => control.skill),
         isDodgePressed: pressed.some(control => control.dodges),
         isPickUpPressed: pressed.some(control => control.picksUp),
         isNextWeaponPressed: pressed.some(control => control.switchesWeapon),

@@ -108,7 +108,7 @@ func (r *toyRules) NewPlayer(join engine.Join) game_objects.GameObject {
 	return newToyActor(join.PlayerID, "walker", toyWalkerStart)
 }
 
-func (r *toyRules) PlayerLeft(string) {}
+func (r *toyRules) PlayerLeft(string) *engine.Keepsake { return nil }
 
 func (r *toyRules) Controls(object game_objects.GameObject) bool {
 	_, isActor := object.(*toyActor)

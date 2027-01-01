@@ -284,6 +284,101 @@ func TestZones_KeepPoints(t *testing.T) {
 	roomState(t, yard, joined.PlayerID, quest.StateMaxHealth, 110)
 }
 
+// AC1.9 of the active skills: a cooldown goes on over a leave and a join that brings the hero into another zone than the
+// one that it left, and over a passage before that. no e2e because it needs the times of the server.
+func TestZones_KeepCooldowns(t *testing.T) {
+	t.Parallel()
+	st := startZones(t)
+	created, yard := st.create(zonesRequest)
+	field := zone(t, yard, "field")
+	yard.world.lock.Lock()
+	yard.world.state.Heroes[engine.Owner{Username: "BEN"}] = json.RawMessage(`{"version": 9, "xp": 160, "skills": {"bash": 1}}`)
+	yard.world.lock.Unlock()
+	// The end of the cooldown on the clock of a zone, less its time now
+	left := func(room *GameRoom, playerID string) time.Duration {
+		t.Helper()
+		var endMs int64
+		cooldowns, _ := storedState(t, room, playerID, quest.StateCooldowns).(string)
+		if _, err := fmt.Sscanf(cooldowns, "bash:%d", &endMs); err != nil {
+			t.Fatalf("in the %s the hero has the cooldowns %q", room.Map().GetType(), cooldowns)
+		}
+		return time.UnixMilli(endMs).Sub(room.clock.Now())
+	}
+	joined := joinRoom(t, st.server, created, "Ben", false)
+	ben := st.connect(yard, joined.PlayerID, joined.PlayerToken)
+	ben.walk(yard, joined.PlayerID, 200, 110)
+	ben.goThrough("D", joined.PlayerID, field)
+	ben.action(types.Action{Type: "skill", Target: "bash"})
+	waitUntil(t, "ben uses Bash", func() bool { return storedState(t, field, joined.PlayerID, quest.StateCooldowns) != "" })
+
+	before, at := left(field, joined.PlayerID), time.Now()
+	ben.exit()
+	back := joinRoom(t, st.server, created, "ben", false)
+	if back.RoomID != yard.ID {
+		t.Fatal("ben does not come back to the yard")
+	}
+	after := left(yard, back.PlayerID)
+	if off := before - time.Since(at) - after; after <= 0 || off < -100*time.Millisecond || off > 100*time.Millisecond {
+		t.Errorf("back in the yard %v of the cooldown is left, after %v in the field %v ago", after, before, time.Since(at))
+	}
+}
+
+// AC1.9 of the active skills: the time that a player was away counts for its cooldown. no e2e because it needs a clock
+// that the test moves.
+func TestWorld_CooldownWhileAway(t *testing.T) {
+	t.Parallel()
+	room, clock := newClockRoom(t, zonesGame(), "island", nil)
+	room.world.lock.Lock()
+	room.world.state.Heroes[engine.Owner{Username: "CAT"}] = json.RawMessage(`{"version": 9, "xp": 160, "skills": {"bash": 1}}`)
+	room.world.lock.Unlock()
+	addPlayer(t, room, "cat")
+	applyEvent(room, actionEvent(t, room, "cat", types.Action{Type: "skill", Target: "bash"}))
+	tickRoom(room, clock)
+	before := storedState(t, room, "cat", quest.StateCooldowns)
+	if want := fmt.Sprintf("bash:%d", clock.Now().Add(4*time.Second).UnixMilli()); before != want {
+		t.Fatalf("the hero has the cooldowns %q, want %q", before, want)
+	}
+	if !room.RemovePlayer("cat") {
+		t.Fatal("cat did not leave")
+	}
+	clock.Advance(2 * time.Second)
+	addPlayer(t, room, "cat")
+	if after := storedState(t, room, "cat", quest.StateCooldowns); after != before {
+		t.Errorf("after 2 s away the hero has the cooldowns %q, want %q", after, before)
+	}
+}
+
+// What a player leaves behind goes to its next join, once, and is forgotten when it does not count any more.
+func TestWorld_Keepsake(t *testing.T) {
+	t.Parallel()
+	room, clock := newClockRoom(t, zonesGame(), "island", nil)
+	w := room.world
+	ann, ben := engine.Owner{Username: "ANN"}, engine.Owner{Username: "BEN"}
+	keepsake := &engine.Keepsake{What: "x", For: 4 * time.Second}
+	w.keep(ann, keepsake)
+	clock.Advance(3 * time.Second)
+	if got, ago := w.takeKeepsake(ann); got != keepsake || ago != 3*time.Second {
+		t.Errorf("ann gets %v of %v ago", got, ago)
+	}
+	if got, _ := w.takeKeepsake(ann); got != nil {
+		t.Errorf("ann gets %v again", got)
+	}
+	w.keep(ann, keepsake)
+	clock.Advance(4 * time.Second)
+	if got, _ := w.takeKeepsake(ann); got != nil {
+		t.Errorf("ann gets %v when it does not count any more", got)
+	}
+	w.keep(ann, keepsake)
+	clock.Advance(4 * time.Second)
+	if w.keep(ben, nil); len(w.keepsakes) != 0 {
+		t.Errorf("the world keeps %v", w.keepsakes)
+	}
+	w.keep(ann, keepsake)
+	if w.forgetHeroes(); len(w.keepsakes) != 0 {
+		t.Errorf("after a reset the world keeps %v", w.keepsakes)
+	}
+}
+
 // AC1.3: a key that is let go while the hero is on its way does not go on moving it, and one that is held moves it
 // again once the page has sent it again. connection.test.mjs shows that the page sends it.
 func TestZones_KeyLetGoOnTheWay(t *testing.T) {

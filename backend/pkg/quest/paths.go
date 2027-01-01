@@ -11,7 +11,7 @@ import (
 const (
 	// latticePx is how far apart the places are that a search goes over
 	latticePx = 10
-	// searchPx is how far from the home of an enemy a search looks. It is more than LeashPx, so that there
+	// searchPx is how far from the home of an enemy that is no boss a search looks. It is more than LeashPx, so that there
 	// is a way around a wall near the end of the leash
 	searchPx = 600.0
 	// searchEvery is how long an enemy keeps what a search found before it wants another one, and
@@ -175,8 +175,8 @@ func (r *rules) searchWays() {
 	}
 }
 
-// findWay returns the corners of the shortest way of an enemy to a place, up to searchPx from its home, or
-// nil if there is none. The last one is the place of the lattice nearest to the goal that has it in sight.
+// findWay returns the corners of the shortest way of an enemy to a place, on the ground that its searches cover (see
+// isInSearch), or nil if there is none. The last one is the place of the lattice nearest to the goal that has it in sight.
 func (r *rules) findWay(a *Actor, to place) []place {
 	start, goal := r.startOf(a), r.goalAt(a, to)
 	if start < 0 || goal < 0 || r.paths.reach(a, start, func(i int) bool { return i == goal }) < 0 {
@@ -239,8 +239,12 @@ func (p *paths) nearest(a *Actor, to place, fits func(at place) bool) int {
 	return found
 }
 
-// isInSearch reports whether the searches of an enemy cover a place.
+// isInSearch reports whether the searches of an enemy cover a place: up to searchPx from its home, or for a boss all of its
+// hall, which it never leaves.
 func (b *brain) isInSearch(at place) bool {
+	if b.within != nil {
+		return b.within.Contains(at.x, at.y)
+	}
 	x, y := at.x-b.homeX, at.y-b.homeY
 	return x*x+y*y <= searchPx*searchPx
 }

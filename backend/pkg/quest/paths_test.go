@@ -252,7 +252,7 @@ func besieged(t testing.TB, isOpen bool) (*testRoom, *Actor) {
 		for x := middle - 12; x <= middle+12; x += 2 {
 			probe.put(scout, float64(x*20+10), float64(y*20+10))
 			if marauders < 15 && probe.rules.sees(scout, hero) && scout.distanceTo(hero.x, hero.y) > 120 &&
-				!probe.rules.isWayFree(scout, scout.x, scout.y, hero, scout.kind.RadiusPx) {
+				!probe.rules.isWayFree(scout, scout.x, scout.y, hero, &scout.kind.Attack, scout.kind.RadiusPx) {
 				rows = with(rows, x, y, 'M')
 				marauders++
 			}

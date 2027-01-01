@@ -616,3 +616,35 @@ func TestCatalogLoad_Gates(t *testing.T) {
 		}
 	}
 }
+
+// The hall of a map is the box of its cells, which must all be on the layout.
+func TestCatalogLoad_Hall(t *testing.T) {
+	t.Parallel()
+	hall := func(hall string) (*geo.Box, error) {
+		m, err := NewCatalog(fstest.MapFS{
+			"hall.json": {Data: []byte(`{"layout_file": "hall.txt", "view_size": {"x": 6, "y": 3}, "spawn_indices": [{"x": 1, "y": 1}]` + hall + `}`)},
+			"hall.txt":  {Data: []byte(layout("......", "BB..BB", "......"))},
+		}).Load("hall")
+		if err != nil {
+			return nil, err
+		}
+		return m.GetHall(), nil
+	}
+	if got, err := hall(``); err != nil || got != nil {
+		t.Errorf("a map without a hall has %v, %v", got, err)
+	}
+	want := geo.Box{Left: 20, Top: 20, Right: 120, Bottom: 60}
+	if got, err := hall(`, "hall": {"x": 1, "y": 1, "width": 5, "height": 2}`); err != nil || got == nil || *got != want {
+		t.Errorf("the hall is %v, %v, want %v", got, err, want)
+	}
+	for name, metadata := range map[string]string{
+		"no size":         `{"x": 1, "y": 1}`,
+		"too wide":        `{"x": 1, "y": 1, "width": 6, "height": 2}`,
+		"too high":        `{"x": 1, "y": 1, "width": 5, "height": 3}`,
+		"left of the map": `{"x": -1, "y": 1, "width": 5, "height": 2}`,
+	} {
+		if _, err := hall(`, "hall": ` + metadata); err == nil || !strings.Contains(err.Error(), "hall") {
+			t.Errorf("%s: the error is %v, want one about the hall", name, err)
+		}
+	}
+}

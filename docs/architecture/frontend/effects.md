@@ -66,7 +66,8 @@ makes with the Web Audio API. There are no sound files.
 | `hit` | `actor_hit` | `GameStateManager.handleActorHit()` |
 | `block`, `parry`, `break` | `actor_defended`, by its `how` | `GameStateManager.handleActorDefended()` |
 | `stagger` | An actor begins to stagger (`act` becomes `stagger`) | `changeSounds()` in ActorGameObject.js |
-| `swing`, `shot` | An actor's blow falls (`sw` goes from `windup` to `recovery` or `strike`): `shot` for an archer, a hunter or a hero with a bow, `swing` for the others | `changeSounds()` in ActorGameObject.js |
+| `swing`, `shot` | An actor's blow falls (`sw` goes from `windup` to `recovery` or `strike`): `shot` for an archer, a hunter or a hero with a bow, `swing` for the others, but in an active skill (`atk`) that of the skill | `changeSounds()` in ActorGameObject.js |
+| `bash`, `whirl`, `heavy`, `volley` | The blow of a hero's [active skill](../backend/progression.md#active-skills) falls | `SKILL_LOOKS` in Weapons.js, by `attackSound` in ActorGameObject.js |
 | `roll` | A hero begins to roll (`act` becomes `roll`) | `changeSounds()` of `HeroGameObject` |
 | `checkpoint` | A hero touches another checkpoint (`cp` changes) | `changeSounds()` of `HeroGameObject` |
 | `level` | A hero gets a new level (`lvl` grows) | `changeSounds()` of `HeroGameObject` |

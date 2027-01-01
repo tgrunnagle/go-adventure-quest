@@ -19,9 +19,13 @@ type progression struct {
 	// SkillPointsPerLevel is how many skill points it gives (see skills.go)
 	SkillPointsPerLevel int         `json:"skillPointsPerLevel"`
 	Attributes          []Attribute `json:"attributes"`
-	SkillTrees          []SkillTree `json:"skillTrees"`
-	// skills are those of all trees, in the order of the file
-	skills []Skill
+	// ActivePerPoint is what points on the attribute of a tree give its active skills (see active.go)
+	ActivePerPoint ActiveSavings `json:"activePerPoint"`
+	SkillTrees     []SkillTree   `json:"skillTrees"`
+	// skills are those of all trees, in the order of the file, and attributeOf the places of the attributes of their
+	// trees
+	skills      []Skill
+	attributeOf []int
 }
 
 //go:embed progression.json

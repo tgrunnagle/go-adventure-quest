@@ -2,9 +2,9 @@ import { wrapAngle } from '../Aim.js';
 import { project, projectAngle } from '../Camera.js';
 import { Constants } from '../Constants.js';
 import { playerColor } from '../PlayerColor.js';
-import { levelShare } from '../Progression.js';
+import { levelShare, skillSlots } from '../Progression.js';
 import { FRAMES, ROLL_FRAMES, sprites } from '../Sprites.js';
-import { bowPose, weaponAngle, weaponOf, WINDUP } from '../Weapons.js';
+import { bowPose, SKILL_LOOKS, weaponAngle, weaponOf, WINDUP } from '../Weapons.js';
 import { drawAtScale, drawOutlinedText, GameObjectWithPosition } from './GameObject.js';
 
 // The parts of an attack in the state `sw`, SwingWindup, SwingStrike and SwingRecovery on the server.
@@ -17,6 +17,8 @@ const ROLL = 'roll';
 const RECOVER = 'recover';
 const GUARD = 'guard';
 const STAGGER = 'stagger';
+// The state `atk` of an enemy with several attacks in its charge, MechanicCharge on the server
+const CHARGE = 'charge';
 
 // What shows of an actor for each of the 8 directions, 45 degrees apart on the ground, from the east on clockwise: its
 // pose in ACTOR_POSES, and whether that is mirrored. East is down to the right on the screen
@@ -200,7 +202,7 @@ export class HeroGameObject extends ActorGameObject {
         if (!predicted) return super.interpPosition(timestamp);
 
         const { x, y, dx, dy, sw, act, startedBy } = predicted;
-        // It looks where the player aimed as the attack or the roll began
+        // It looks where the player aimed as the attack, the skill or the roll began
         if (startedBy) startedBy.dir ??= this.clientState.dir;
         if (sw !== last.sw) this.swingStartMs = timestamp;
         if (act === ROLL) this.noteRoll(last.act !== ROLL, timestamp, dx, dy, this.shown.dir);
@@ -209,8 +211,8 @@ export class HeroGameObject extends ActorGameObject {
 
     get shown() {
         if (!this.predicted) return this.serverState;
-        const { dx, dy, sw, act, startedBy } = this.predicted;
-        return { ...this.serverState, dx, dy, sw, act, dir: startedBy?.dir ?? this.serverState.dir };
+        const { dx, dy, sw, atk, act, startedBy } = this.predicted;
+        return { ...this.serverState, dx, dy, sw, atk, act, dir: startedBy?.dir ?? this.serverState.dir };
     }
 
     get weapon() {
@@ -218,11 +220,11 @@ export class HeroGameObject extends ActorGameObject {
     }
 
     get attackSound() {
-        return this.weapon.sound;
+        return SKILL_LOOKS.get(this.serverState.atk)?.sound ?? this.weapon.sound;
     }
 
     weaponPose(swing, sec) {
-        return this.weapon.pose(swing, sec);
+        return this.weapon.pose(swing, sec, SKILL_LOOKS.get(this.shown.atk));
     }
 
     get isFollowed() {
@@ -326,8 +328,36 @@ export class HeroGameObject extends ActorGameObject {
         drawAtScale(canvasCtx, x, top - 13, gamePxPerOverlayPx, () => drawOutlinedText(canvasCtx, this.serverState.name));
     }
 
-    // Its level and the way to the next, its health, stamina, kills and weapon, and that it is dead
-    drawHud(canvasCtx, width, height, timestamp) {
+    // The bar with its active skills to the right of its numbers, from left on and down to bottom
+    drawSkills(canvasCtx, left, bottom, simMs) {
+        const [width, height] = [Constants.HUD_SKILL_WIDTH_PX, Constants.HUD_SKILL_HEIGHT_PX];
+        const [top, padding] = [bottom - height, Constants.HUD_SKILL_PADDING_PX];
+        canvasCtx.textBaseline = 'top';
+        skillSlots(this.serverState, simMs).forEach(({ key, name, isDimmed, secondsLeft }, i) => {
+            const x = left + i * (width + Constants.HUD_BAR_GAP_PX);
+            canvasCtx.fillStyle = Constants.HUD_BG_COLOR;
+            canvasCtx.fillRect(x, top, width, height);
+            canvasCtx.save();
+            if (!name || isDimmed || secondsLeft > 0) canvasCtx.globalAlpha = Constants.HUD_SKILL_DIMMED_ALPHA;
+            canvasCtx.fillStyle = Constants.HUD_TEXT_COLOR;
+            canvasCtx.font = Constants.HUD_FONT;
+            canvasCtx.textAlign = 'left';
+            canvasCtx.fillText(key, x + padding, top + padding);
+            if (name) {
+                canvasCtx.font = Constants.HUD_SKILL_FONT;
+                canvasCtx.fillText(name, x + padding, top + padding + Constants.HUD_LINE_HEIGHT_PX);
+            }
+            canvasCtx.restore();
+            if (!name || secondsLeft === 0) return;
+            canvasCtx.fillStyle = Constants.HUD_SKILL_COOLDOWN_COLOR;
+            canvasCtx.font = Constants.HUD_FONT;
+            canvasCtx.textAlign = 'right';
+            canvasCtx.fillText(`${secondsLeft} s`, x + width - padding, top + padding);
+        });
+    }
+
+    // Its level and the way to the next, its health, stamina, kills and weapon, its active skills, and that it is dead
+    drawHud(canvasCtx, width, height, timestamp, simMs = null) {
         const { h, mh, st, mst, kills, dead, lvl, xp } = this.serverState;
         const padding = Constants.OVERLAY_MARGIN_PX;
         const [barWidth, barHeight] = [Constants.HUD_BAR_WIDTH_PX, Constants.HUD_BAR_HEIGHT_PX];
@@ -364,6 +394,8 @@ export class HeroGameObject extends ActorGameObject {
         canvasCtx.textAlign = 'left';
         canvasCtx.fillText(`Weapon: ${this.weapon.name}`, left + padding, textY + Constants.HUD_LINE_HEIGHT_PX);
 
+        this.drawSkills(canvasCtx, left + barWidth + 2 * padding + Constants.HUD_BAR_GAP_PX, top + boxHeight, simMs);
+
         if (dead) {
             canvasCtx.font = Constants.HUD_DEAD_FONT;
             canvasCtx.textAlign = 'center';
@@ -378,9 +410,9 @@ export class HeroGameObject extends ActorGameObject {
 }
 
 // How each kind of enemy looks and sounds, by its state `kind`: its sprite and, if it has one of its own,
-// that of its wind-up and strike, its colour, the sound of its blow, and the frame and the angle of its
-// weapon, from the direction of the enemy, in a part of its attack that began sec ago. One that can guard has
-// the frames of its shield too
+// that of the wind-up and the strike of its charge, its colour, the sound of its blow, and the frame and the angle of
+// its weapon, from the direction of the enemy, in a part of its attack that began sec ago. One with several attacks
+// is told which it is. One that can guard has the frames of its shield too
 const ENEMY_LOOKS = new Map([
     ['skeleton', {
         sprite: 'skeleton',
@@ -421,6 +453,17 @@ const ENEMY_LOOKS = new Map([
         weaponPose: (swing, sec) => ({ frame: 'mace', angle: weaponAngle(swing, sec) }),
         shield: { up: 'shield', down: 'shieldDown' },
     }],
+    ['warden', {
+        sprite: 'warden',
+        attackSprite: 'wardenLow',
+        color: Constants.WARDEN_COLOR,
+        attackSound: 'swing',
+        // Raised to one side for a sweep, and pointed ahead for a charge, after which it is at rest
+        weaponPose: (swing, sec, attack) => {
+            if (attack !== CHARGE) return { frame: 'glaive', angle: weaponAngle(swing, sec) };
+            return { frame: 'glaive', angle: swing === RECOVERY ? weaponAngle('', sec) : 0 };
+        },
+    }],
 ]);
 
 export class EnemyGameObject extends ActorGameObject {
@@ -431,9 +474,15 @@ export class EnemyGameObject extends ActorGameObject {
         return ENEMY_LOOKS.get(this.serverState.kind) ?? ENEMY_LOOKS.get('skeleton');
     }
 
+    // Only a boss has several attacks, and says which it is in
+    get isBoss() {
+        return this.serverState.atk !== undefined;
+    }
+
     get sprite() {
         const { sprite, attackSprite } = this.look;
-        return attackSprite && [WINDUP, STRIKE].includes(this.serverState.sw) ? attackSprite : sprite;
+        const { sw, atk } = this.serverState;
+        return attackSprite && [WINDUP, STRIKE].includes(sw) && (!this.isBoss || atk === CHARGE) ? attackSprite : sprite;
     }
 
     get attackSound() {
@@ -445,7 +494,37 @@ export class EnemyGameObject extends ActorGameObject {
     }
 
     weaponPose(swing, sec) {
-        return this.look.weaponPose(swing, sec);
+        return this.look.weaponPose(swing, sec, this.serverState.atk);
+    }
+
+    // The name and the health of a boss that fights, in the middle of the lower edge, wherever it is
+    drawBossBar(canvasCtx, width, height) {
+        const { name, h, mh, eng, dead } = this.serverState;
+        if (!this.isBoss || !eng || dead) return;
+        const padding = Constants.OVERLAY_MARGIN_PX;
+        // Beside what is shown of the own hero at the left, as far from the right edge, and above its active skills
+        const beside = Constants.HUD_BAR_WIDTH_PX + 4 * padding;
+        const boxWidth = Math.max(Constants.HUD_BOSS_MIN_WIDTH_PX, Math.min(Constants.HUD_BOSS_WIDTH_PX, width - 2 * beside));
+        const boxHeight = Constants.HUD_LINE_HEIGHT_PX + Constants.HUD_BAR_HEIGHT_PX + 2 * padding;
+        const [left, top] = [Math.max((width - boxWidth) / 2, Math.min(beside, width - boxWidth - padding)),
+            height - padding - Constants.HUD_SKILL_HEIGHT_PX - Constants.HUD_BAR_GAP_PX - boxHeight];
+        const barWidth = boxWidth - 2 * padding;
+
+        canvasCtx.fillStyle = Constants.HUD_BG_COLOR;
+        canvasCtx.fillRect(left, top, boxWidth, boxHeight);
+        const barTop = top + padding + Constants.HUD_LINE_HEIGHT_PX;
+        canvasCtx.fillStyle = Constants.HEALTH_BAR_BG_COLOR;
+        canvasCtx.fillRect(left + padding, barTop, barWidth, Constants.HUD_BAR_HEIGHT_PX);
+        canvasCtx.fillStyle = this.healthColor;
+        canvasCtx.fillRect(left + padding, barTop, barWidth * h / mh, Constants.HUD_BAR_HEIGHT_PX);
+        canvasCtx.font = Constants.HUD_FONT;
+        canvasCtx.textBaseline = 'top';
+        canvasCtx.textAlign = 'left';
+        canvasCtx.fillStyle = this.color;
+        canvasCtx.fillText(name, left + padding, top + padding);
+        canvasCtx.textAlign = 'right';
+        canvasCtx.fillStyle = Constants.HUD_TEXT_COLOR;
+        canvasCtx.fillText(`${h} / ${mh}`, left + padding + barWidth, top + padding);
     }
 
     // With its shield, if it has one: in front of it while its guard is up, and else at its side

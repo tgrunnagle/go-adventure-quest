@@ -59,15 +59,17 @@ type Actor struct {
 
 	// held are the movement keys that are down, in the order they were pressed
 	held []string
-	// pressed is the last press of an attack or a roll, if that has not begun
+	// pressed is the last press of an attack, a skill or a roll, if that has not begun
 	pressed *press
 
 	// equipped is the item that a hero fights with, or nil for the default weapon, and itemAction what it
 	// wants to do with an item as soon as it neither attacks nor rolls
 	equipped   *Item
 	itemAction *itemAction
-	// begun is the attack that a hero began last, with the damage that it had then
+	// begun is the attack that a hero began last, with the numbers that it had then
 	begun *Attack
+	// cooldowns are when active skills of a hero can start again, by their places in the file (see active.go)
+	cooldowns map[int]time.Time
 
 	// doing is the one thing that keeps the actor busy, until doingUntil: a part of an attack (SwingWindup,
 	// SwingStrike or SwingRecovery) or of a roll (ActRoll or ActRecover), a stagger (ActStagger), or "". What
@@ -140,17 +142,17 @@ func (a *Actor) weapon() *Weapon {
 // numbers are those of an actor that can change while it plays.
 type numbers struct {
 	maxHealth, maxStamina int
-	// damage is that of its blows
-	damage int
+	// damage is that of its blows, and damagePercent what a hero does in percent of the damage of its weapon
+	damage, damagePercent int
 	// staminaPerDamage is what a blow that it blocks costs for each point of its damage
 	staminaPerDamage float64
 }
 
 // numbers returns the numbers of the actor as they are now. Whatever makes a hero better than its kind and its weapon
-// belongs here, and the rules read these numbers nowhere else.
+// belongs here or, for its active skills, in use, and the rules read these numbers nowhere else.
 func (a *Actor) numbers() numbers {
 	n := numbers{
-		maxHealth: a.kind.MaxHealth, maxStamina: a.kind.Stamina.Max, damage: a.kind.Attack.Damage,
+		maxHealth: a.kind.MaxHealth, maxStamina: a.kind.Stamina.Max, damage: a.attack().Damage,
 		staminaPerDamage: a.kind.Guard.StaminaPerDamage,
 	}
 	if a.brain == nil {
@@ -160,10 +162,15 @@ func (a *Actor) numbers() numbers {
 	return n
 }
 
-// attack returns the attack of the actor: that of its kind for an enemy, and for a hero the one that it is in, or else
-// that of its weapon. The latter has the times of the next attack, but not its damage (see begin).
+// attack returns the attack of the actor: that of its kind for an enemy, for a boss the one that it chose last, and for a
+// hero the one that it is in, or else that of its weapon. The latter has the times of the next strike, but not its damage
+// (see begin).
 func (a *Actor) attack() *Attack {
 	switch {
+	case a.kind.Boss != nil && a.brain.boss.chosen != nil:
+		return a.brain.boss.chosen
+	case a.kind.Boss != nil:
+		return &a.kind.Boss.Attacks[0]
 	case a.brain != nil:
 		return &a.kind.Attack
 	case a.swing() != "" && a.begun != nil:
@@ -173,15 +180,21 @@ func (a *Actor) attack() *Attack {
 	}
 }
 
-// begin starts the wind-up of an attack. From here on nothing changes what its blow does.
-func (a *Actor) begin() {
+// weaponAttack returns the attack of the weapon that a hero has, with the damage that it does now.
+func (a *Actor) weaponAttack() Attack {
+	attack := a.weapon().Primary
+	attack.Damage = a.numbers().damage
+	return attack
+}
+
+// begin starts the wind-up of an attack, which for a boss is the one that it chose last. From here on nothing changes
+// what its blow does.
+func (a *Actor) begin(attack Attack) {
 	if a.brain == nil {
-		attack := a.weapon().Primary
-		attack.Damage = a.numbers().damage
 		a.begun = &attack
 	}
 	a.doing = SwingWindup
-	a.doingUntil = a.clock.Now().Add(a.attack().Windup)
+	a.doingUntil = a.clock.Now().Add(attack.Windup)
 }
 
 // live puts the actor at a place, unharmed, rested and doing nothing. Keys that are held stay held, and so does
@@ -194,6 +207,7 @@ func (a *Actor) live(x, y float64) {
 	a.stop()
 	if a.brain != nil {
 		a.brain.wasEngaged = false
+		a.brain.boss = bossBrain{}
 	}
 	a.harmedBy = nil
 }
@@ -208,8 +222,8 @@ func (a *Actor) die() {
 	a.itemAction = nil
 }
 
-// stop ends an attack, a roll or a stagger, lowers the guard, and forgets the press of an attack or a roll and
-// the blows that are not settled.
+// stop ends an attack, a roll or a stagger, lowers the guard, and forgets the press of an attack, a skill or
+// a roll and the blows that are not settled.
 func (a *Actor) stop() {
 	a.lowerGuard()
 	a.doing, a.rollLeftPx, a.pressed = "", 0, nil
@@ -258,6 +272,7 @@ func (a *Actor) publish() bool {
 	}
 	if a.brain == nil {
 		next[StateKills] = a.stats.kills
+		next[StateUsedSkill], next[StateCooldowns] = a.usedSkill(), a.cooldownsText()
 		next[StateLevel], next[StateXP] = levels.level(a.xp), a.xp
 		next[StateAttributes], next[StateSkills] = a.attributesText(), a.skillsText()
 		next[StateCheckpoint] = checkpoint
@@ -271,6 +286,12 @@ func (a *Actor) publish() bool {
 	} else {
 		next[StateEngaged] = a.brain.target != nil
 		next[StateControlled] = a.followsInputs()
+	}
+	if a.kind.Boss != nil {
+		next[StateAttack] = ""
+		if a.swing() != "" {
+			next[StateAttack] = string(a.attack().Mechanic)
+		}
 	}
 	if a.kind.Stamina != (Stamina{}) {
 		next[StateStamina], next[StateMaxStamina] = a.shownStamina(), full.maxStamina
@@ -294,7 +315,7 @@ func (a *Actor) GetBoundingShape() geo.Shape {
 
 // GetEventTypes returns the inputs, which heroes and enemies take alike.
 func (a *Actor) GetEventTypes() []game_objects.EventType {
-	return []game_objects.EventType{EventMoveInput, EventTurnInput, EventAttackInput, EventInputReleased, EventItemInput, EventDodgeInput, EventGuardInput, EventAttributeInput, EventSkillInput}
+	return []game_objects.EventType{EventMoveInput, EventTurnInput, EventAttackInput, EventInputReleased, EventItemInput, EventDodgeInput, EventGuardInput, EventAttributeInput, EventSkillInput, EventUseSkillInput}
 }
 
 // Handle notes an input of the hero's player, or of whoever controls the enemy, or does it at once. It shows in the
@@ -331,6 +352,14 @@ func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObjec
 	if event.EventType == EventSkillInput {
 		if a.brain == nil {
 			a.moveSkills(event)
+		}
+		return unchanged
+	}
+	if event.EventType == EventUseSkillInput {
+		// Nor do enemies have skills. For a skill that the hero has not learned the press does not count
+		target, _ := event.Data[dataTarget].(string)
+		if i := levels.skill(target); a.brain == nil && !a.dead && i >= 0 && levels.skills[i].Active != nil && a.ranks[i] > 0 {
+			a.pressed = &press{at: at, isSeen: isSeen, number: number, isSkill: true, skill: i}
 		}
 		return unchanged
 	}
@@ -408,7 +437,7 @@ func (a *Actor) turn() {
 	}
 }
 
-// press is what an actor wants to do as soon as it can: attack, or roll in a direction.
+// press is what an actor wants to do as soon as it can: attack, use a skill, or roll in a direction.
 type press struct {
 	at time.Time
 	// isSeen is whether at is a seen time, and not that of the arrival
@@ -417,15 +446,23 @@ type press struct {
 	number    types.InputNumber
 	isRoll    bool
 	direction float64
+	// isSkill is whether it is of the active skill at the place skill in the file
+	isSkill bool
+	skill   int
 }
 
 func (a *Actor) pressAttack() {
 	a.pressed = &press{at: a.clock.Now()}
 }
 
-// pause keeps an enemy from its next attack for the pause of its kind, from now on.
+// pause keeps an enemy from its next attack for the pause of its kind, from now on. That of a boss depends on the health
+// that it has now.
 func (a *Actor) pause() {
-	a.attackFrom = a.clock.Now().Add(a.kind.Pause)
+	pause := a.kind.Pause
+	if a.kind.Boss != nil && 2*a.health <= a.numbers().maxHealth {
+		pause = a.kind.Boss.LowHealthPause
+	}
+	a.attackFrom = a.clock.Now().Add(pause)
 }
 
 // isPausing reports whether the pause of an enemy still runs.
@@ -433,8 +470,9 @@ func (a *Actor) isPausing() bool {
 	return a.clock.Now().Before(a.attackFrom)
 }
 
-// startPressed starts the attack or the roll that was pressed last, unless the actor does something. One for
-// which there is no stamina, or that comes in the pause of an enemy, stays due for as long as a press counts.
+// startPressed starts the attack, the skill or the roll that was pressed last, unless the actor does something. One for
+// which there is no stamina, that comes in the pause of an enemy, or for whose skill the hero has the wrong weapon or a
+// cooldown, stays due for as long as a press counts.
 func (a *Actor) startPressed() {
 	if a.doing != "" || a.pressed == nil {
 		return
@@ -447,15 +485,29 @@ func (a *Actor) startPressed() {
 	if a.isPausing() {
 		return
 	}
+	attack := *a.attack()
 	// An enemy pays nothing for an attack, also if it has stamina
 	if a.brain == nil {
-		cost := a.weapon().Stamina
-		if pressed.isRoll {
-			cost = a.kind.Roll.Stamina
+		var use skillUse
+		cost := float64(a.weapon().Stamina)
+		switch {
+		case pressed.isRoll:
+			cost = float64(a.kind.Roll.Stamina)
+		case pressed.isSkill:
+			if !a.canUse(pressed.skill) {
+				return
+			}
+			use = a.use(pressed.skill)
+			cost, attack = use.stamina, use.attack
+		default:
+			attack = a.weaponAttack()
 		}
 		before := a.stamina()
-		if !a.spend(float64(cost)) {
+		if !a.spend(cost) {
 			return
+		}
+		if pressed.isSkill {
+			a.coolDown(pressed.skill, use.cooldown)
 		}
 		a.defences.spent = append(a.defences.spent, payment{now, before - a.staminaLeft})
 	}
@@ -467,7 +519,7 @@ func (a *Actor) startPressed() {
 		}
 		a.startRoll(pressed.direction, iframesFrom)
 	} else {
-		a.begin()
+		a.begin(attack)
 	}
 }
 

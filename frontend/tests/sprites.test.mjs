@@ -111,7 +111,7 @@ test('no colour of the ground is brighter than 90, nor the plain one that shows 
     assert.deepEqual(tooBright, []);
 });
 
-const ACTORS = ['hero', 'skeleton', 'archer', 'marauder', 'hunter', 'shieldbearer', 'brute', 'bruteLow'];
+const ACTORS = ['hero', 'skeleton', 'archer', 'marauder', 'hunter', 'shieldbearer', 'brute', 'bruteLow', 'warden', 'wardenLow'];
 const STEPS = ACTOR_POSES.flatMap(pose => [pose + 0, pose + 1]);
 const quest = readSprites(SHEETS.quest);
 // The pixels of a frame, left to right and top to bottom
@@ -178,10 +178,10 @@ test('in each quarter of its turn a roll looks different in each of the eight di
 
 test('figures, weapons and the fire keep their size on the screen and fill their frames', () => {
     const sizes = {
-        ...Object.fromEntries(ACTORS.map(actor => [`${actor}Down0`, actor.startsWith('brute') ? [48, 52] : [32, 36]])),
+        ...Object.fromEntries(ACTORS.map(actor => [`${actor}Down0`, actor.startsWith('warden') ? [56, 64] : actor.startsWith('brute') ? [48, 52] : [32, 36]])),
         heroRollDown0: [28, 28],
         sword: [28, 10], boneClub: [28, 10], mace: [28, 10], longsword: [36, 10], maul: [32, 14], axe: [30, 18],
-        archerBow0: [20, 30], heroBow0: [20, 30], hunterBow0: [20, 30], bolt: [24, 10], shield: [12, 32], shieldDown: [12, 16],
+        archerBow0: [20, 30], heroBow0: [20, 30], hunterBow0: [20, 30], bolt: [24, 10], heavyBolt: [38, 16], glaive: [52, 18], greatsword: [46, 14], shield: [12, 32], shieldDown: [12, 16],
         guard: [16, 44], reticle: [30, 30], fireOut: [28, 32], fireLit0: [28, 32], fireLit1: [28, 32],
     };
     for (const [name, [width, height]] of Object.entries(sizes)) {
@@ -193,8 +193,8 @@ test('figures, weapons and the fire keep their size on the screen and fill their
         const { w } = FRAMES[name];
         const shown = pixelsOf(FRAMES[name]).flatMap(([, , , alpha], i) => (alpha ? [[i % w, Math.floor(i / w)]] : []));
         const reach = axis => Math.max(...shown.map(at => at[axis])) - Math.min(...shown.map(at => at[axis])) + 1;
-        // A figure stands upright, but for the brute with its head down
-        const least = ACTORS.includes(name.slice(0, -'Down0'.length)) && name !== 'bruteLowDown0' ? 0.9 : 0.75;
+        // A figure stands upright, but for the brute with its head down and the Warden in its charge
+        const least = ACTORS.includes(name.slice(0, -'Down0'.length)) && !name.includes('Low') ? 0.9 : 0.75;
         if (name !== 'fireOut') assert.ok(reach(1) >= height * least, `${name} is ${reach(1)} high`);
         assert.ok(reach(0) >= width * 0.5, `${name} is ${reach(0)} wide`);
     }
@@ -506,8 +506,9 @@ test('every sprite is used: each sheet holds frames or is a backdrop, and the cl
     // Actors in every pose, with every weapon, in every part of an attack
     const clockMs = performance.now();
     const looks = [
-        ...['', 'longsword', 'bow'].map(wpn => ({ objectType: 'hero', wpn })),
+        ...['', 'longsword', 'bow', 'greatsword'].map(wpn => ({ objectType: 'hero', wpn })),
         ...['skeleton', 'archer', 'brute', 'marauder', 'hunter', 'shieldbearer'].map(kind => ({ objectType: 'enemy', kind })),
+        ...['sweep', 'charge'].map(atk => ({ objectType: 'enemy', kind: 'warden', atk })),
     ];
     for (const look of looks) for (const dir of DIRECTIONS) for (const sw of ['', 'windup', 'strike', 'recovery']) {
         for (const ms of [0, 100, 200, 2000]) for (const dx of [0, 100]) {
@@ -528,6 +529,7 @@ test('every sprite is used: each sheet holds frames or is a backdrop, and the cl
     }
     // The rest of what lies on the ground, flies and burns
     draw(ctx => new (RENDERERS.get('bolt'))(boltState('b')).renderOver(ctx, clockMs));
+    draw(ctx => new (RENDERERS.get('bolt'))({ ...boltState('b'), rad: 8 }).renderOver(ctx, clockMs));
     for (const kind of ['longsword', 'bow']) {
         draw(ctx => new (RENDERERS.get('item'))({ id: 'i', objectType: 'item', kind, x: 1, y: 1, own: '' }).render(ctx, clockMs));
     }

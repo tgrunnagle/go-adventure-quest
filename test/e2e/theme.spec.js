@@ -65,7 +65,8 @@ test('every text of the menu, the inventory and the window of the hero can be re
   // Without a point to spend its buttons cannot be used
   const hero = alice.getByRole('dialog', { name: 'Hero' });
   await expect(hero.getByRole('button', { name: 'Strength +1' })).toBeDisabled();
-  await expectReadable(alice, hero, 'Hero', '+0% melee damage', '+1', 'Take back all points');
+  await expectReadable(alice, hero, 'Hero', '+0% melee damage', '25 stamina, 4 s cooldown, key 1', 'Needs 20 Strength', 'Needs a ranged weapon', '+1',
+    'Take back all points');
 });
 
 test('every text of the settings can be read, without a name and after a refusal', async ({ newPlayerPage }) => {

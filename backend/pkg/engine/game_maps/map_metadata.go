@@ -37,6 +37,14 @@ type GateMetadata struct {
 	Lever LayoutIndex `json:"lever"`
 }
 
+// HallMetadata is a rectangle of cells of a map.
+type HallMetadata struct {
+	X      int `json:"x"`
+	Y      int `json:"y"`
+	Width  int `json:"width"`
+	Height int `json:"height"`
+}
+
 type MapMetadata struct {
 	MapName        string        `json:"map_name"`
 	Theme          string        `json:"theme"` // Art the client draws the map with: a key of ROOM_THEMES in frontend/public/RoomThemes.js
@@ -57,8 +65,10 @@ type MapMetadata struct {
 	// Passages lead to other maps, which with this one are the zones of a world (see Catalog.Zones)
 	Passages []PassageMetadata `json:"passages"`
 	// Gates are closed when the map is new
-	Gates   []GateMetadata `json:"gates"`
-	MapType MapType        `json:"-"` // The name of the file, not read from it
+	Gates []GateMetadata `json:"gates"`
+	// Hall is the part of the map that its boss keeps to
+	Hall    *HallMetadata `json:"hall"`
+	MapType MapType       `json:"-"` // The name of the file, not read from it
 }
 
 // SizePx returns the size of the map in pixels.

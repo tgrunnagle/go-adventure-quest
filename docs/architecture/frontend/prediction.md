@@ -19,8 +19,8 @@ Only the hero of this page's player, and of it only the place and the pose:
 |---|---|
 | Walking, slower with the guard up | Blows, health and stamina |
 | The roll and the standing after it | Staggers, guard breaks and deaths |
-| Standing still in an attack | Bolts, items, and everybody else |
-| The poses of these (`sw`, `act`, the direction in an attack or a roll) | The sounds of these |
+| Standing still in an attack or an [active skill](../backend/progression.md#active-skills) | Bolts, items, and everybody else |
+| The poses of these (`sw`, `atk`, `act`, the direction in an attack or a roll) | The sounds of these |
 
 The camera, the aim and the place where the hero is drawn all come from `HeroGameObject.interpPosition()`, which asks
 `Prediction.at()`. `shown` is the state that it is drawn with; `serverState` stays what the server sent.
@@ -30,7 +30,7 @@ are not those of this page, as if the player has the game open twice. The hero i
 
 ## The numbers
 
-**Inputs.** The messages for what moves a hero (`Key`, `Click`, `dodge` and `guard`) go out through `sendMove()` in
+**Inputs.** The messages for what moves a hero (`Key`, `Click`, `dodge`, `skill` and `guard`) go out through `sendMove()` in
 GameModule.js with a number `n`, from 1 after each rejoin, and `Prediction.note()` remembers each with its time. When the hero goes
 into [another zone](protocol.md#into-another-zone) the numbers go on instead: an input that was on its way arrives there with its old one. An
 aim or an action with an item has none.
@@ -42,7 +42,7 @@ aim or an action with an item has none.
 | `ack` | The number of the newest input that has arrived, 0 before the first |
 | `ackMs` | The sim time of the tick that applied it |
 | `endMs` | The sim time at which the part of an attack or a roll, or the stagger, that the hero is in ends, or 0 |
-| `wait` | The number of the press that waits for that end, or for stamina, or 0. It is 0 too for one that will be forgotten before |
+| `wait` | The number of the press that waits for that end, for stamina, or for a cooldown, or 0. It is 0 too for one that will be forgotten before |
 
 An input without `n` counts as any other. One whose `n` is not a whole number from 1, or not higher than the last, counts too, but is
 not acknowledged. A rejoin and a reset set `ack`, `ackMs` and `wait` to 0 (`Actor.forgetNumbers()`).
@@ -50,7 +50,7 @@ not acknowledged. A rejoin and a reset set `ack`, `ackMs` and `wait` to 0 (`Acto
 **Rules.** The page has one number of its own for how a hero moves: the tick, `TICK_MS` in Prediction.js, a copy of `DefaultTickInterval`
 in [game_room.go](../../../backend/pkg/engine/server/game_room.go) that has to change with it. The others come from the server. `RejoinGameResponse` brings them as `moves`
 (`Moves` in moves.go): the speeds of the walk and under the guard, the speed and the times of the roll, the times of
-each attack set, how long a press waits, and how far back it can count. What a page does with them is a copy of the rules in
+each attack set and of each active skill, how long a press waits, and how far back it can count. What a page does with them is a copy of the rules in
 `PredictedHero`, so a change of `rules.move()`, `rules.roll()`, `startPressed()`, `advanceSwing()`, `advanceAct()` or `updateGuard()` needs the
 same change there.
 
@@ -67,7 +67,9 @@ have yet, each at the time at which its player pressed. Between two states `at()
   its button, but not of a press in the stagger after it. The state itself says whether the guard is up, what the hero is in and until when, and `wait` which press still counts.
 - **A press that waits** counts from its [seen time](../backend/defence.md#seen-time), as on the server. So with a round trip of
   150 ms an attack that is pressed more than 100 ms before the end of the one before is forgotten, on both sides.
-- **What cannot begin** does not: an attack or a roll of a dead hero, of one without stamina, or of one in another move. The cost of a move is
+- **What cannot begin** does not: an attack, a skill or a roll of a dead hero, of one without stamina, or of one in another move. Nor does a skill
+  without a rank (`skills`), with the wrong weapon, or in its cooldown (`cd`). How long the cooldown of one that the page has begun is only the server knows, so until its
+  answer the page does not begin that skill again. The cost of a move is
   not predicted. If the server refuses one after all, the correction takes it back.
 - **Walls.** `Solids.slide()` in Movement.js is the counterpart of `Solids.Slide()` on the
   [server](../backend/physics.md#movement-seen-from-above), over the blocks and the closed [gates](../backend/zones.md#gates) that the page holds.

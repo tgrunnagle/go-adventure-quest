@@ -8,8 +8,10 @@ import { Constants } from '../public/Constants.js';
 import { GameStateManager } from '../public/GameStateManager.js';
 import { RENDERERS } from '../public/game_objects/registry.js';
 import { FACINGS, facingOf } from '../public/game_objects/ActorGameObject.js';
-import { ATTRIBUTES, damageOf, heroSheet, LAST_LEVEL, levelShare, levelStart, POINTS_PER_LEVEL, SKILL_POINTS_PER_LEVEL, SKILL_TREES, XP_FACTOR } from '../public/Progression.js';
+import { ACTIVE_PER_POINT, ATTRIBUTES, damageOf, heroSheet, LAST_LEVEL, levelShare, levelStart, POINTS_PER_LEVEL, SKILL_POINTS_PER_LEVEL, SKILL_TREES, XP_FACTOR } from '../public/Progression.js';
+import { SOUNDS } from '../public/Sounds.js';
 import { DEFAULT_WEAPON, weaponAngle, WEAPONS } from '../public/Weapons.js';
+import { ROOM_THEMES } from '../public/RoomThemes.js';
 import { ACTOR_POSES, backdropSheet, FRAMES, SHEETS, sprites } from '../public/Sprites.js';
 import { assertNear, FakeCanvas, fakeClock, installFakeBrowser, playInWindow, shownAt } from './fake-browser.mjs';
 import { aimStick, loadGameWithInput, overPlace, PLAYER_ID } from './fake-game.mjs';
@@ -278,6 +280,50 @@ test('AC1.6: a player sees its level, and in a bar the way to the next, which is
     }
 });
 
+// AC2.1 of the active skills
+test('beside its health a player sees its skills with their keys, dimmed without the weapon or stamina, and the seconds of a cooldown', () => {
+    const slots = (state, simMs = 10_000) => {
+        const manager = questWith(hero('ann', { wpn: 'sword', ...state }));
+        const { ctx } = new FakeCanvas(800, 600);
+        manager.render(ctx, performance.now(), simMs);
+        const shown = ctx.drawn.filter(({ name }) => name === 'fillText').map(({ args, alpha }) => [args[0], alpha]);
+        return shown.slice(shown.findIndex(([text]) => text === '1')).map(([text, alpha]) => (alpha < 1 ? `(${text})` : text)).join(' ');
+    };
+    assert.equal(slots({}), '(1) (2) (3) (4)');
+    const skills = 'bash:1,heavy:2';
+    assert.equal(slots({ skills }), '1 Bash (2) (3) (Heavy Shot) (4)');
+    assert.equal(slots({ skills, wpn: 'bow' }), '(1) (Bash) (2) 3 Heavy Shot (4)');
+    assert.equal(slots({ skills, st: 0 }), '(1) (Bash) (2) (3) (Heavy Shot) (4)');
+    assert.equal(slots({ skills, cd: 'bash:13900' }), '(1) (Bash) 4 s (2) (3) (Heavy Shot) (4)');
+    // The time goes on without a new state
+    assert.equal(slots({ skills, cd: 'bash:13900' }, 13_899), '(1) (Bash) 1 s (2) (3) (Heavy Shot) (4)');
+    assert.equal(slots({ skills, cd: 'bash:13900' }, 13_900), '1 Bash (2) (3) (Heavy Shot) (4)');
+});
+
+test('the texts of the skills and of a boss stand out from the ground and the walls, also of a skill that is dimmed', () => {
+    const luminance = (color) => {
+        const [red, green, blue] = color.map(part => part / 255).map(part => (part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    };
+    const over = (color, behind, alpha) => color.map((part, i) => part * alpha + behind[i] * (1 - alpha));
+    const colors = [SHEETS.tiles, ...Object.keys(ROOM_THEMES).map(theme => SHEETS[backdropSheet(theme)])].flatMap((file) => {
+        const { width, height, at } = readSprites(file);
+        return Array.from({ length: width * height }, (_, i) => at(i % width, Math.floor(i / width))).filter(([, , , alpha]) => alpha);
+    });
+    const brightest = colors.reduce((best, color) => (luminance(color) > luminance(best) ? color : best));
+    const [, r, g, b, alpha] = Constants.HUD_BG_COLOR.match(/^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/).map(Number);
+    const box = over([r, g, b], brightest, alpha);
+    const warden = enemy('boss', { kind: 'warden', name: 'The Warden', atk: '', eng: true, h: 640, mh: 1000, rad: 26 });
+    const manager = questWith(hero('ann', { wpn: 'sword', skills: 'bash:1,heavy:2', cd: 'bash:13900' }), warden);
+    const { ctx } = new FakeCanvas(800, 600);
+    manager.render(ctx, performance.now(), 10_000);
+    for (const text of ['Bash', 'Heavy Shot', '2', '4 s', 'The Warden', '640 / 1000']) {
+        const { fillStyle, alpha: shown } = ctx.drawn.find(({ name, args }) => name === 'fillText' && args[0] === text);
+        const contrast = (luminance(over(rgbOf(fillStyle), box, shown)) + 0.05) / (luminance(box) + 0.05);
+        assert.ok(contrast >= 4.5, `${text}: ${contrast}`);
+    }
+});
+
 test('AC1.6: a new level plays its sound once, and a rejoin, a hero that comes into view and a reset none', (t) => {
     const manager = questWith(hero('ann', { lvl: 2, xp: 50 }));
     const played = t.mock.method(manager.sounds, 'play', () => {});
@@ -299,7 +345,7 @@ test('AC1.6: a new level plays its sound once, and a rejoin, a hero that comes i
 test('the client has the numbers of the levels, the attributes and the skills that the server has', () => {
     const file = new URL('../../backend/pkg/quest/progression.json', import.meta.url);
     const attributes = [...ATTRIBUTES].map(([attribute, numbers]) => ({ attribute, ...numbers }));
-    assert.deepEqual({ lastLevel: LAST_LEVEL, xpFactor: XP_FACTOR, pointsPerLevel: POINTS_PER_LEVEL, skillPointsPerLevel: SKILL_POINTS_PER_LEVEL, attributes, skillTrees: SKILL_TREES }, JSON.parse(readFileSync(file, 'utf8')));
+    assert.deepEqual({ lastLevel: LAST_LEVEL, xpFactor: XP_FACTOR, pointsPerLevel: POINTS_PER_LEVEL, skillPointsPerLevel: SKILL_POINTS_PER_LEVEL, attributes, activePerPoint: ACTIVE_PER_POINT, skillTrees: SKILL_TREES }, JSON.parse(readFileSync(file, 'utf8')));
     assert.deepEqual([1, 2, 3, 4, 6, 10, 20].map(levelStart), [0, 40, 160, 400, 1400, 6600, 53200]);
     assert.equal(levelShare(2, 100), 0.5);
 });
@@ -357,7 +403,7 @@ test('an actor shows one of eight directions that it looks to, and has a frame f
             assert.equal(flip ? `${pose} flip` : pose, look, `${i * 45 + off + turn} degrees`);
         }
     });
-    ['hero', 'heroTint', 'skeleton', 'archer', 'brute', 'bruteLow', 'marauder', 'hunter', 'shieldbearer'].forEach(kind => (
+    ['hero', 'heroTint', 'skeleton', 'archer', 'brute', 'bruteLow', 'marauder', 'hunter', 'shieldbearer', 'warden', 'wardenLow'].forEach(kind => (
         ACTOR_POSES.forEach(pose => [0, 1].forEach(step => assert.ok(FRAMES[kind + pose + step], kind + pose + step)))));
 });
 
@@ -391,6 +437,7 @@ test('an actor that looks away from the viewer hides what it holds, and in the o
     for (const [type, state, body, held] of [
         ['hero', hero('ann'), ['hero', 'heroTint'], ['sword']],
         ['enemy', enemy('guard', { kind: 'shieldbearer', act: 'guard' }), ['shieldbearer'], ['mace', 'shield']],
+        ['enemy', enemy('boss', { kind: 'warden', atk: '' }), ['warden'], ['glaive']],
         ['enemy', enemy('guard', { kind: 'shieldbearer' }), ['shieldbearer'], ['mace', 'shieldDown']],
     ]) {
         isAway.forEach((away, i) => {
@@ -550,6 +597,42 @@ test('the archer and the hunter draw their bows where they shoot, and the brute 
     assert.equal(framesOf(t, { kind: 'brute', sw: 'windup' })[0], 'bruteLowSide0 0');
     assert.equal(framesOf(t, { kind: 'brute', sw: 'strike', dx: 450 })[0], 'bruteLowSide0 0');
     assert.equal(framesOf(t, { kind: 'brute', sw: 'recovery' })[0], 'bruteSide0 0');
+});
+
+// AC1.1 of the Warden: a player can tell from the wind-up which attack comes
+test('the two attacks of the Warden look different from the first moment of the wind-up on, to every side', (t) => {
+    for (const [side, dir] of Object.entries(SIDES)) for (const sec of [0, 0.3, 0.59]) {
+        const [sweep, charge] = ['sweep', 'charge'].map(atk => framesOf(t, { kind: 'warden', atk, dir, sw: 'windup' }, sec));
+        const what = `${side} after ${sec} s: ${sweep} and ${charge}`;
+        assert.ok(sweep.some(frame => /^warden(Down|Up|Side)0 /.test(frame)) && charge.some(frame => /^wardenLow/.test(frame)), what);
+        const glaive = (frames) => frames.find(frame => /^glaive/.test(frame));
+        assert.ok(glaive(sweep) && glaive(charge) && glaive(sweep) !== glaive(charge), what);
+    }
+    assert.deepEqual(framesOf(t, { kind: 'warden', atk: 'charge', sw: 'strike', dx: 450 }), ['wardenLowSide0 0', 'glaive 0']);
+    assert.deepEqual(framesOf(t, { kind: 'warden', atk: 'charge', sw: 'recovery' }), framesOf(t, { kind: 'warden', atk: '' }), 'at rest after it');
+});
+
+const warden = (state) => enemy('boss', { kind: 'warden', name: 'The Warden', atk: '', eng: true, h: 640, mh: 1000, rad: 26, ...state });
+
+test('the name and the health of a boss that fights are at the lower edge, also when it is off the screen', () => {
+    for (const at of [{ x: 1000, y: 700 }, { x: 30, y: 1400 }]) {
+        const manager = questWith(hero('ann', { x: 1000, y: 750 }), warden(at));
+        const drawn = drawnBy(manager);
+        assert.ok(textsOf(manager).includes('The Warden') && textsOf(manager).includes('640 / 1000'), JSON.stringify(at));
+        // The bar, on the ground of a full one, in the lower middle beside what is shown of the hero
+        const wide = (color) => drawn.filter(({ name, args: [, , width], fillStyle }) => name === 'fillRect' && fillStyle === color && width > 100).at(-1).args;
+        const [full, left] = [wide(Constants.HEALTH_BAR_BG_COLOR), wide(Constants.ENEMY_HEALTH_COLOR)];
+        assert.ok(Math.abs(left[2] / full[2] - 0.64) < 1e-9 && left[0] === full[0] && left[1] === full[1], `${left} on ${full}`);
+        assert.ok(full[0] >= Constants.HUD_BAR_WIDTH_PX + 3 * Constants.OVERLAY_MARGIN_PX && full[1] > 500 && full[0] + full[2] < 800, `${full}`);
+        // The active skills of the hero are below it
+        const slots = drawn.filter(({ name, args: [, , width, height] }) => name === 'fillRect' && width === Constants.HUD_SKILL_WIDTH_PX && height === Constants.HUD_SKILL_HEIGHT_PX);
+        const bottom = full[1] + full[3] + Constants.OVERLAY_MARGIN_PX;
+        assert.ok(slots.length === 4 && slots.every(({ args: [, top] }) => top >= bottom), `${bottom} and ${slots.map(({ args }) => args)}`);
+    }
+    for (const state of [{ eng: false }, { dead: true, h: 0 }]) {
+        assert.ok(!textsOf(questWith(hero('ann'), warden(state))).includes('The Warden'), JSON.stringify(state));
+    }
+    assert.ok(!textsOf(questWith(hero('ann'), enemy('bull', { kind: 'brute', name: 'Brute', eng: true }))).includes('Brute'), 'no other enemy has one');
 });
 
 test('an attack sounds as its wind-up ends', () => {
@@ -909,16 +992,20 @@ test('the window of a hero shows its skills, what they give and what is missing,
 
     const first = sheet({ skills: '' });
     assert.equal(first.freeSkills, 0);
-    assert.deepEqual(first.trees.map(({ name, skills }) => [name, ...skills.map(({ id }) => id)]), [['Blade', 'edge'], ['Bow', 'flight'], ['Endurance', 'vigor', 'breath', 'bulwark']]);
+    assert.deepEqual(first.trees.map(({ name, skills }) => [name, ...skills.map(({ id }) => id)]), [['Blade', 'edge', 'bash', 'whirl'], ['Bow', 'flight', 'heavy', 'volley'], ['Endurance', 'vigor', 'breath', 'bulwark']]);
     assert.deepEqual(first.trees.flatMap(({ skills }) => skills).map(({ name, rank, lastRank, now, next }) => [name, rank, lastRank, now, next]), [
-        ['Sharp Edge', 0, 5, '+0% melee damage', '+8%'], ['True Flight', 0, 5, '+0% ranged damage', '+8%'], ['Vigor', 0, 5, '+0% health', '+8%'],
+        ['Sharp Edge', 0, 5, '+0% melee damage', '+8%'], ['Bash', 0, 5, '0 damage', '38'], ['Whirl', 0, 5, '0 damage', '28'],
+        ['True Flight', 0, 5, '+0% ranged damage', '+8%'], ['Heavy Shot', 0, 5, null, null], ['Volley', 0, 5, null, null], ['Vigor', 0, 5, '+0% health', '+8%'],
         ['Deep Breath', 0, 5, '+0% stamina', '+6%'], ['Bulwark', 0, 5, '\u22120% stamina for a blocked blow', '\u22126%'],
     ]);
-    assert.deepEqual(buttons({}), Array(5).fill([false, false]), 'level 1');
+    assert.deepEqual(buttons({}), Array(9).fill([false, false]), 'level 1');
+    assert.deepEqual(row(first, 'whirl').missing, ['Needs 20 Strength', 'Needs Bash']);
+    assert.deepEqual(row(first, 'volley').missing, ['Needs 20 Dexterity', 'Needs Heavy Shot']);
     assert.deepEqual(row(first, 'bulwark').missing, ['Needs 20 Constitution', 'Needs Vigor']);
 
-    assert.deepEqual(buttons({ lvl: 2 }), [...Array(4).fill([true, false]), [false, false]], 'a point, and a server without skills');
-    assert.deepEqual(buttons({ lvl: 2, skills: 'vigor:1' }), [[false, false], [false, false], [false, true], [false, false], [false, false]], 'the point is spent');
+    const [can, cannot] = [[true, false], [false, false]];
+    assert.deepEqual(buttons({ lvl: 2 }), [can, can, cannot, can, can, cannot, can, can, cannot], 'a point, and a server without skills');
+    assert.deepEqual(buttons({ lvl: 2, skills: 'vigor:1' }), [...Array(6).fill(cannot), [false, true], cannot, cannot], 'the point is spent');
     assert.deepEqual(row(sheet({ lvl: 20, attrs: 'con:9', skills: 'vigor:1' }), 'bulwark').missing, ['Needs 20 Constitution']);
     assert.deepEqual(row(sheet({ lvl: 20, attrs: 'con:10' }), 'bulwark').missing, ['Needs Vigor']);
     assert.equal(row(sheet({ lvl: 20, attrs: 'con:10', skills: 'vigor:1' }), 'bulwark').canLearn, true);
@@ -927,8 +1014,105 @@ test('the window of a hero shows its skills, what they give and what is missing,
     const { rank, now, next, canLearn, canUnlearn } = row(last, 'edge');
     assert.deepEqual([last.freeSkills, rank, now, next, canLearn, canUnlearn], [9, 5, '+40% melee damage', null, false, true]);
     assert.deepEqual(last.trees.at(-1), { name: 'Other', skills: [
-        { id: 'luck', name: 'luck', rank: 3, lastRank: null, now: null, next: null, canLearn: true, missing: [], canUnlearn: true, heldBy: null },
+        { id: 'luck', name: 'luck', rank: 3, lastRank: null, now: null, next: null, details: null, needsWeapon: null, canLearn: true, missing: [], canUnlearn: true, heldBy: null },
     ] });
+});
+
+// The table of damages of the active skills, and what they cost: TestActiveSkills_Numbers has the same numbers for the server
+test('the window shows the damage, the cost and the cooldown of an active skill, and the weapon that it needs', () => {
+    const row = (state, id) => heroSheet(hero('ann', { lvl: 20, ...state })).trees.flatMap(({ skills }) => skills).find(skill => skill.id === id);
+    const shown = (state, id) => {
+        const { now, next, details, needsWeapon } = row(state, id);
+        return [now, next, details, needsWeapon];
+    };
+    assert.deepEqual(shown({ attrs: 'str:3', skills: 'bash:1' }, 'bash'), ['39 damage', '45', '25 stamina, 3.94 s cooldown, key 1', null]);
+    assert.deepEqual(shown({ attrs: 'str:3', skills: 'bash:1', wpn: 'bow' }, 'bash'), [null, null, '25 stamina, 3.94 s cooldown, key 1', 'Needs a melee weapon']);
+    assert.deepEqual(shown({ attrs: 'str:3', skills: 'bash:1' }, 'heavy'), [null, null, '25 stamina, 4 s cooldown, key 3', 'Needs a ranged weapon']);
+    assert.deepEqual(shown({ wpn: 'halberd' }, 'bash').at(-1), 'Needs a melee weapon');
+    for (const [id, attribute, first, passive, wpn, want, [cost, cooldown, key], bonus] of [
+        ['bash', 'str', null, 'edge', 'sword', ['38', '41', '63', '123'], [22, '2.86', 1]],
+        ['whirl', 'str', 'bash', 'edge', 'sword', ['29', '32', '44', '96'], [31, '4.29', 2], '+25% from Bash, 5% for each rank. '],
+        ['heavy', 'dex', null, 'flight', 'bow', ['30', '33', '48', '95'], [22, '2.86', 3]],
+        ['volley', 'dex', 'heavy', 'flight', 'bow', ['3 \u00d7 11', '3 \u00d7 12', '3 \u00d7 17', '3 \u00d7 37'], [25, '4.29', 4], '+15% from Heavy Shot, 3% for each rank. '],
+    ]) {
+        [[0, 1, 1, 0], [10, 1, 1, 0], [0, 5, 1, 0], [57, 5, 5, 5]].forEach(([points, rank, firstRank, passiveRank], i) => {
+            const ranks = { [id]: rank, [passive]: passiveRank, ...(first ? { [first]: firstRank } : {}) };
+            const skills = Object.entries(ranks).map(([skill, n]) => `${skill}:${n}`).join(',');
+            const { now, next, details } = row({ wpn, attrs: `${attribute}:${points}`, skills }, id);
+            assert.equal(now, `${want[i]} damage`, `${id}, column ${i + 1}`);
+            assert.equal(next === null, rank === 5);
+            if (i === 3) assert.equal(details, `${bonus ?? ''}${cost} stamina, ${cooldown} s cooldown, key ${key}`);
+        });
+    }
+});
+
+// AC2.5 of the active skills
+test('each active skill has a pose or bolts and a sound of its own, for the own hero and for others', (t) => {
+    const skills = { bash: 'sword', whirl: 'sword', heavy: 'bow', volley: 'bow' };
+    const secs = [0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4];
+    // What the own hero shows is what its prediction says, and what others do is what the server says
+    for (const isOwn of [true, false]) {
+        const posesOf = (wpn, atk) => {
+            sprites.images = { quest: { sheet: 'quest' }, tiles: { sheet: 'tiles' } };
+            const manager = questWith(hero('ann'), hero('bob', { x: 1050 }));
+            const shown = manager.gameObjects[isOwn ? 'ann' : 'bob'];
+            Object.assign(shown.serverState, { wpn, atk: isOwn ? '' : atk });
+            if (isOwn) shown.predicted = { dx: 0, dy: 0, sw: 'windup', atk, act: '', startedBy: null };
+            return ['windup', 'recovery'].map(sw => secs.map(sec => {
+                (isOwn ? shown.predicted : shown.serverState).sw = sw;
+                const { frame, angle } = shown.weaponPose(sw, sec);
+                return `${frame} ${angle.toFixed(2)}`;
+            }).join()).join();
+        };
+        const poses = [posesOf('sword', ''), posesOf('bow', ''), ...Object.entries(skills).map(([atk, wpn]) => posesOf(wpn, atk))];
+        assert.equal(new Set(poses).size, 6, `the own hero: ${isOwn}`);
+    }
+    // Whirl goes all the way round, and Bash wider than a strike
+    const swept = (atk) => {
+        const { ann } = questWith(hero('ann', { wpn: 'sword', atk })).gameObjects;
+        return ann.weaponPose('recovery', 1).angle - ann.weaponPose('recovery', 0).angle;
+    };
+    assertNear(swept('whirl'), 2 * Math.PI, 'Whirl');
+    assert.ok(swept('bash') > swept('') && swept('bash') < swept('whirl'));
+    // A newer skill looks as a strike
+    assert.equal(swept('leap'), swept(''));
+
+    for (const id of ['ann', 'bob']) {
+        const manager = questWith(hero('ann'), hero('bob'));
+        const played = t.mock.method(manager.sounds, 'play', () => {});
+        let seq = 1;
+        const names = Object.entries({ ...skills, '': 'sword' }).map(([atk, wpn]) => {
+            for (const sw of ['windup', 'recovery', '']) {
+                manager.handleGameStateUpdate({ seq: ++seq, objectStates: byId(hero(id, { wpn, sw, atk: sw && atk })) });
+            }
+            return played.mock.calls.at(-1).arguments;
+        });
+        assert.equal(played.mock.callCount(), 5);
+        assert.deepEqual(names.map(([name]) => name), ['bash', 'whirl', 'heavy', 'volley', 'swing']);
+        assert.ok(names.every(([name, isOwn]) => SOUNDS[name] && isOwn === (id === 'ann')));
+    }
+    assert.equal(new Set(['swing', 'shot', 'bash', 'whirl', 'heavy', 'volley'].map(name => JSON.stringify(SOUNDS[name]))).size, 6);
+});
+
+// AC2.5 of the active skills: the bolt of Heavy Shot is wider
+test('a bolt is drawn at its radius, with its tip at the front of the circle that hits', () => {
+    const boxOf = (rad) => {
+        sprites.images = { quest: { sheet: 'quest' } };
+        const bolt = new (RENDERERS.get('bolt'))({ id: 'bolt-1', objectType: 'bolt', x: 1000, y: 700, dx: 0, dy: 0, dir: unprojectAngle(0), rad });
+        const { ctx } = new FakeCanvas();
+        bolt.renderOver(ctx, performance.now());
+        const { args, scale, x: left, y: top } = ctx.drawn.find(({ name }) => name === 'drawImage');
+        const [width, height] = args.slice(7).map(size => size * scale);
+        const { left: from, right: to } = bolt.bodyBox(performance.now());
+        const middle = project({ x: 1000, y: 700 });
+        return { tip: left + width - middle.x, height, aside: top + height / 2 - (middle.y - Constants.BODY_HEIGHT_PX), box: to - from };
+    };
+    // Each has a picture of its own, in which a pixel is a game pixel. A radius without one scales that of the next smaller
+    for (const [rad, { w, h }, scale] of [[5, FRAMES.bolt, 1], [8, FRAMES.heavyBolt, 1], [4, FRAMES.bolt, 0.8], [10, FRAMES.heavyBolt, 1.25]]) {
+        const want = { tip: rad, height: h * scale, aside: 0, box: w * scale };
+        const drawn = boxOf(rad);
+        Object.keys(want).forEach(key => assertNear(drawn[key], want[key], `${key} at ${rad} px`));
+    }
 });
 
 test('a point that a learned skill needs cannot be taken back, and the window says which skill', () => {

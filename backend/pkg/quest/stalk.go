@@ -50,7 +50,7 @@ func (r *rules) stalk(a *Actor, step float64) (float64, float64) {
 		}
 		if !inRange {
 			b.hasPost = false
-			return r.follow(a, sees)
+			return r.follow(a, &a.kind.Attack, sees)
 		}
 	}
 
@@ -75,7 +75,7 @@ func (r *rules) stalk(a *Actor, step float64) (float64, float64) {
 		a.face(target)
 		return 0, 0
 	}
-	return r.follow(a, sees)
+	return r.follow(a, &a.kind.Attack, sees)
 }
 
 // shoot begins an attack of an enemy from the place where it is, at where its target will be, or at the target

@@ -108,6 +108,7 @@ backend/
     │   ├── brain.go                  # The script of an enemy that inputs can control
     │   ├── raid.go                   # The script of a script-only enemy with a sweep
     │   ├── stalk.go                  # The script of a script-only enemy with a shot
+    │   ├── boss.go                   # The script of a boss, its hall, and what it leaves
     │   ├── paths.go                  # The ways of script-only enemies around walls
     │   ├── stamina.go, roll.go, guard.go # Stamina, the dodge roll of heroes, the guard of heroes and shieldbearers
     │   ├── hold.go                   # When a player pressed, and when a blow on a hero is settled
@@ -116,6 +117,7 @@ backend/
     │   ├── progression.go, progression.json # The levels of heroes, and how experience gives them
     │   ├── attributes.go             # The attributes of heroes, and the points that they spend on them
     │   ├── skills.go                 # The skill trees, and the ranks that heroes learn
+    │   ├── active.go                 # The active skills: their attacks, numbers and cooldowns
     │   ├── passage.go                # Passages to other zones, and what a hero takes along
     │   ├── gate.go                   # Gates and their levers
     │   ├── saved.go                  # What of the rules is saved with a world, and loaded again

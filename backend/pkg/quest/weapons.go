@@ -17,7 +17,8 @@ const slotPrimary = "primary"
 type Weapon struct {
 	// ID names the weapon in the states of heroes and items, and Name is for people
 	ID, Name string
-	// Cell is the character of a map's layout where such a weapon lies, or 0 for the default weapon
+	// Cell is the character of a map's layout where such a weapon lies, or 0 for the default weapon and for one that a
+	// boss leaves
 	Cell byte
 	// AttackSet names the attacks that the weapon gives
 	AttackSet string
@@ -30,8 +31,8 @@ type Weapon struct {
 //go:embed items.json
 var itemsFile []byte
 
-// defaultWeapon is what a hero has that has equipped no item, and itemWeapons are the weapons that lie on
-// maps, in the order of the file.
+// defaultWeapon is what a hero has that has equipped no item, and itemWeapons are the weapons that are items,
+// in the order of the file.
 var defaultWeapon, itemWeapons = mustParseItems(itemsFile)
 
 func mustParseItems(file []byte) (*Weapon, []*Weapon) {
@@ -53,7 +54,8 @@ type weaponEntry struct {
 }
 
 // parseItems reads a data file with the attack sets and the weapons, whose cells must not be those of
-// enemies. It returns the default weapon and the others. An error names the entry it is about.
+// enemies. A weapon that a boss among them leaves has none. It returns the default weapon and the others. An error names
+// the entry it is about.
 func parseItems(file []byte, enemies []Kind) (*Weapon, []*Weapon, error) {
 	var data struct {
 		// AttackSets has the attacks of each set by their slots
@@ -80,15 +82,19 @@ func parseItems(file []byte, enemies []Kind) (*Weapon, []*Weapon, error) {
 	}
 
 	cells := map[string]bool{"B": true, ".": true, string(cellCheckpoint): true}
+	leftBy := make(map[string]string)
 	for _, enemy := range enemies {
 		cells[string(enemy.Cell)] = true
+		if enemy.Boss != nil {
+			leftBy[enemy.Boss.Leaves] = enemy.ID
+		}
 	}
 	var byDefault *Weapon
 	var others []*Weapon
 	ids := make(map[string]bool)
 	for _, entry := range data.Weapons {
 		isDefault := entry.Weapon == data.DefaultWeapon
-		weapon, err := entry.parse(primaries, isDefault)
+		weapon, err := entry.parse(primaries, isDefault, leftBy[entry.Weapon] != "")
 		if err != nil {
 			return nil, nil, fmt.Errorf("weapon %q: %w", entry.Weapon, err)
 		}
@@ -100,11 +106,16 @@ func parseItems(file []byte, enemies []Kind) (*Weapon, []*Weapon, error) {
 			byDefault = weapon
 			continue
 		}
-		if cells[entry.Cell] {
+		if entry.Cell != "" && cells[entry.Cell] {
 			return nil, nil, fmt.Errorf("weapon %q: cell %q means something else", entry.Weapon, entry.Cell)
 		}
 		cells[entry.Cell] = true
 		others = append(others, weapon)
+	}
+	for _, id := range slices.Sorted(stdmaps.Keys(leftBy)) {
+		if !slices.ContainsFunc(others, func(weapon *Weapon) bool { return weapon.ID == id }) {
+			return nil, nil, fmt.Errorf("kind %q leaves the weapon %q, which is no item", leftBy[id], id)
+		}
 	}
 	return byDefault, others, nil
 }
@@ -123,7 +134,7 @@ func parseAttackSet(slots map[string]attackEntry) (Attack, error) {
 }
 
 // parse returns the weapon of an entry, whose attack is that of its set in primaries.
-func (e weaponEntry) parse(primaries map[string]Attack, isDefault bool) (*Weapon, error) {
+func (e weaponEntry) parse(primaries map[string]Attack, isDefault, isLeft bool) (*Weapon, error) {
 	if e.Weapon == "" || e.Name == "" {
 		return nil, fmt.Errorf("weapon and name (%q) must be given", e.Name)
 	}
@@ -142,9 +153,11 @@ func (e weaponEntry) parse(primaries map[string]Attack, isDefault bool) (*Weapon
 	switch {
 	case isDefault && e.Cell != "":
 		return nil, errors.New("the default weapon is no item, so it has no cell")
-	case !isDefault && len(e.Cell) != 1:
+	case isLeft && e.Cell != "":
+		return nil, errors.New("a boss leaves it, so it has no cell")
+	case !isDefault && !isLeft && len(e.Cell) != 1:
 		return nil, fmt.Errorf("cell %q must be one character", e.Cell)
-	case !isDefault:
+	case !isDefault && !isLeft:
 		weapon.Cell = e.Cell[0]
 	}
 	return weapon, nil

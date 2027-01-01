@@ -30,10 +30,11 @@ attacks cost, how it rolls and how it guards in [Stamina, the dodge roll and the
 | [stamina.go, roll.go, guard.go, hold.go](defence.md) | Stamina, the dodge roll of heroes, the guard of heroes and shieldbearers, the stagger, and when a blow on a hero is settled |
 | [moves.go](../../../backend/pkg/quest/moves.go) | What a client needs to [predict](../frontend/prediction.md) its hero: `Moves`, and the numbers of its inputs |
 | [weapons.go, item.go, items.json](items.md) | The weapons of heroes, with their attacks, and the items |
-| [progression.go, attributes.go, skills.go, progression.json](progression.md) | The levels, attributes and skills of heroes, and what they give |
+| [progression.go, attributes.go, skills.go, active.go, progression.json](progression.md) | The levels, attributes and skills of heroes, and what they give |
 | [brain.go](../../../backend/pkg/quest/brain.go) | The script of an enemy that is not script-only, and when it follows inputs instead |
 | [raid.go](../../../backend/pkg/quest/raid.go) | The script of a [script-only enemy](#script-only-enemies) with a sweep |
 | [stalk.go](../../../backend/pkg/quest/stalk.go) | The script of a script-only enemy with a shot, and its [firing places](#the-hunter) |
+| [boss.go](boss.md) | The script of [the Warden](boss.md), a boss, its hall, and what it leaves |
 | [paths.go](../../../backend/pkg/quest/paths.go) | [Path finding](#path-finding) for script-only enemies |
 | [passage.go](../../../backend/pkg/quest/passage.go) | The [passages](zones.md#passages) to other zones, and what a hero takes along |
 | [gate.go](../../../backend/pkg/quest/gate.go) | The [gates](zones.md#gates) and their levers |
@@ -86,7 +87,7 @@ the binary:
 attacks from further away than its bolt or charge goes, or that has an unknown mechanic or a cell that
 means something else, and an enemy with a recovery under [250 ms](defence.md#the-hold). It refuses an attack for the hero, whose attack is that of its weapon, `pauseMs` and `scriptOnly` for the hero, and `scriptOnly` for a
 kind whose mechanic has no script in `scripts`. An enemy needs its `xp`, and the hero has none. The error
-names the kind. `scriptOnly` makes the enemies of a kind [script-only](#script-only-enemies). **A new kind of enemy** with one of the
+names the kind. The seventh kind, `warden`, is a [boss](boss.md) with two attacks, and has its numbers there. `scriptOnly` makes the enemies of a kind [script-only](#script-only-enemies). **A new kind of enemy** with one of the
 mechanics needs an entry there, its cell in a layout and a [look in the
 client](../frontend/objects.md#individual-game-objects), but no rule.
 
@@ -99,11 +100,12 @@ client](../frontend/objects.md#individual-game-objects), but no rule.
   the wind-up, in the direction that the actor had when the wind-up began. The actor stands still and
   cannot turn from the wind-up to the end of the recovery, so a blow can be dodged; only a charge moves
   it in between. A press that cannot begin at once counts for 250 ms (`pressBuffer`).
+- **Skill.** A hero has other attacks than that of its weapon: the [active skills](progression.md#active-skills) that it has learned.
 - **Roll.** A hero can [roll](defence.md#the-roll) out of an attack, or through it.
 - **Guard.** A hero, and a [shieldbearer](defence.md#the-guard-of-an-enemy), can [block](defence.md#the-guard) a blow for stamina, and a hero can [parry](defence.md#the-parry) it, which
   staggers the attacker.
 - **Death.** Everyone who harmed an enemy since it came to life has killed it, and gets the kill. An
-  enemy returns to its home, a hero to its checkpoint, both with full health and full stamina, which for a hero follow from its [attributes](progression.md#attributes) and [skills](progression.md#skills).
+  enemy but a [boss](boss.md#what-it-leaves) returns to its home, a hero to its checkpoint, both with full health and full stamina, which for a hero follow from its [attributes](progression.md#attributes) and [skills](progression.md#skills).
 - **Checkpoints.** A hero that comes within 36 px of a checkpoint returns there from then on. Until it
   has touched one it returns to the start of the map, in a world of several [zones](zones.md) to that of the first. Several heroes at one place stand around it.
 - **Leaving.** A player that leaves keeps its checkpoint, its items, its [experience, its attributes and its skills](progression.md) for its account or username
@@ -114,14 +116,17 @@ client](../frontend/objects.md#individual-game-objects), but no rule.
 The `Mechanic` of an attack is how its blow reaches others. None harms the attacker's own faction.
 
 - **Sweep** (`sweep()`): hits everyone in its arc and reach that no wall hides, at once. The skeleton,
-  the marauder and the shieldbearer reach 28 px from their edge, and a hero with a sword 34 px.
-- **Shot** (`loose()`): sends a bolt from the middle of the attacker.
+  the marauder and the shieldbearer reach 28 px from their edge, and a hero with a sword 34 px. Half an arc of at least π is all round.
+- **Shot** (`loose()`): sends a bolt from the middle of the attacker, or several (`Attack.Bolts`), evenly to both sides of where it looks. Each
+  settles by itself.
 - **Charge** (`charge()`, `trample()`): the attacker moves straight on, for the brute at 450 px/s for
   500 ms, so 225 px. It goes through everybody, is not pushed aside, does not slide along walls, and
   hits everyone in its way once. The first wall ends it, and the recovery begins.
 
+An attack with `Attack.Stagger` [staggers](defence.md#the-stagger) whom it harms. Only a [skill](progression.md#active-skills) has it.
+
 **Bolt.** A `Bolt` is an object of the room. That of the archer and the hunter has a radius of 5 px and flies
-at 320 px/s for 400 px, and that of a [bow](items.md#weapons-and-attack-sets) at 420 px/s for 360 px. It hits
+at 320 px/s for 400 px, and that of a [bow](items.md#weapons-and-attack-sets) at 420 px/s for 360 px. A [skill](progression.md#active-skills) has its own numbers. It hits
 the first actor of the other faction that it touches and ends there, at a wall or at its range (`fly()`). At a hero it waits for the [hold](defence.md#the-hold) first. It
 passes through its own faction and the dead. It keeps the attack that it was shot with, whether its shooter
 changes its weapon, dies or leaves, and a shooter that is still in the room gets the hit and the kill. Its ID
@@ -164,7 +169,7 @@ No inputs control an enemy of a kind with `scriptOnly` in `kinds.json`: `Control
 [training step](training-step.md) refuses it as an unknown actor, the [enemy controller](enemy-control.md)
 cannot move it and its `ctl` is never true. The mechanic of its attack chooses its script, from `scripts` in
 brain.go: `raid()` for a sweep, that of the **marauder**, and `stalk()` for a shot, that of the
-[**hunter**](#the-hunter). There is none for a charge.
+[**hunter**](#the-hunter). There is none for a charge. A [boss](boss.md) has a script of its own, `confront()`, and only its ways around walls are as here.
 
 In an attack or a [stagger](defence.md#the-stagger) both only note whether the enemy still sees its target (`watch()`). They share how it chooses and
 follows one:
@@ -211,8 +216,9 @@ Death and a reset end all that it does about a hero (`pursue()`).
 
 An enemy goes straight to a place when it has room to, and otherwise follows the way of its last search
 (`goTo()`). A search (`findWay()`) goes over a lattice of places 10 px apart (`latticePx`), of those within
-600 px (`searchPx`) of the enemy's home on which it has room to stand. It finds the shortest way, of steps to
-all eight neighbours, and keeps its corners. Other enemies are not in the way: they push each other apart.
+600 px (`searchPx`) of the enemy's home, or for a [boss](boss.md#the-script) of all its hall, on which it has
+room to stand. It finds the shortest way, of steps to all eight neighbours, and keeps its corners. Other
+enemies are not in the way: they push each other apart.
 
 An enemy searches at most every 250 ms (`searchEvery`), and a room does at most 4 searches in a tick
 (`searchesPerTick`), those of the enemies whose last one is the longest ago first (`searchWays()`). What a
@@ -253,7 +259,7 @@ edge of the map. The page shows the map from an angle, with the hero always in t
 screen ([the camera](../frontend/engine.md#camera-camerajs)). A corner of that is up to 607 px away from the hero along x or
 y, and the other 100 px (`viewMarginPx`) are a margin, so that what comes in is there before it is seen. The constants in
 [constants.go](../../../backend/pkg/quest/constants.go) repeat the projection of the page. The engine sends only the objects in
-that area ([WebSocket protocol](websocket.md)). Spectators of a training room get the whole map.
+that area ([WebSocket protocol](websocket.md)). A hero in the [hall of a boss](boss.md#the-hall) gets all of the hall too. Spectators of a training room get the whole map.
 
 ## State keys and events
 
@@ -264,7 +270,8 @@ type `hero` or `enemy`) has:
 |-----|---------|
 | `mh` | Its full health |
 | `fac` | Its faction, `heroes` or `monsters` |
-| `kind` | Enemies only: `skeleton`, `archer`, `brute`, `marauder`, `hunter` or `shieldbearer` |
+| `kind` | Enemies only: `skeleton`, `archer`, `brute`, `marauder`, `hunter`, `shieldbearer` or `warden` |
+| `atk` | A [boss](boss.md#the-script) only: the mechanic of the attack that it does, `sweep` or `charge`, or empty |
 | `eng` | Enemies only: whether it is [engaged](#controlled-enemies) |
 | `ctl` | Enemies only: whether outside inputs move it now, so it is controlled and engaged |
 | `sw` | The part of its attack: `windup`, `strike` (only in a charge), `recovery`, or empty |
@@ -273,6 +280,7 @@ type `hero` or `enemy`) has:
 | `ack`, `ackMs`, `endMs`, `wait` | Heroes only: which inputs have arrived, and what the hero is in until when ([the numbers](../frontend/prediction.md#the-numbers)) |
 | `kills` | Heroes only: the enemies it has helped to kill since the reset |
 | `lvl`, `xp`, `attrs`, `skills` | Heroes only: its level, its experience, the attribute points that it has spent and the skills that it has learned ([keys](progression.md#state-keys)) |
+| `atk`, `cd` | Heroes only: the active skill that it uses now, and when its cooldowns end ([keys](progression.md#state-keys)) |
 | `cp` | Heroes only: the ID of its checkpoint, empty for the start |
 | `wpn`, `eq` | Heroes only: its weapon, and the ID of the item that it is ([items](items.md#items)) |
 

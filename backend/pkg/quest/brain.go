@@ -3,6 +3,8 @@ package quest
 import (
 	"math"
 	"time"
+
+	"go-ws-server/pkg/engine/geo"
 )
 
 // brain is what an enemy that follows a script knows: it waits at its home, chases a hero that it
@@ -11,7 +13,9 @@ import (
 // script-only enemy gets none, and has a script of its own in scripts.
 type brain struct {
 	homeX, homeY float64
-	target       *Actor
+	// within is the hall of a boss, all of which its searches for a way cover, or nil for any other enemy
+	within *geo.Box
+	target *Actor
 	// wasEngaged is whether it had a target in the last tick
 	wasEngaged bool
 	// seenX and seenY are where it last saw its target
@@ -43,6 +47,9 @@ type brain struct {
 	hasShot  bool
 	// waitsSince is since when it has had a target without a shot: since it got one, or its last recovery ended
 	waitsSince time.Time
+
+	// boss is what the script of a boss knows
+	boss bossBrain
 }
 
 const (
@@ -59,7 +66,8 @@ const (
 	boltRoom = 1.04
 )
 
-// scripts are those of script-only enemies, by the mechanic of their attack. Every other enemy has think.
+// scripts are those of script-only enemies, by the mechanic of their attack. A boss has confront, and every other
+// enemy think.
 var scripts = map[Mechanic]func(r *rules, a *Actor, step float64) (float64, float64){
 	MechanicSweep: (*rules).raid,
 	MechanicShot:  (*rules).stalk,
@@ -68,6 +76,9 @@ var scripts = map[Mechanic]func(r *rules, a *Actor, step float64) (float64, floa
 // decide returns the direction that an enemy walks in in this tick of step seconds: that of its inputs
 // if it is controlled and has a target, or else that of its script.
 func (r *rules) decide(a *Actor, step float64) (float64, float64) {
+	if a.kind.Boss != nil {
+		return r.confront(a)
+	}
 	if a.kind.ScriptOnly {
 		return scripts[a.kind.Attack.Mechanic](r, a, step)
 	}
@@ -142,13 +153,13 @@ func (r *rules) think(a *Actor, step float64) (float64, float64) {
 	}
 	if r.sees(a, b.target) {
 		b.seenX, b.seenY, b.seenAt = b.target.x, b.target.y, now
-		if r.canHit(a, b.target) {
+		if r.canHit(a, b.target, &a.kind.Attack) {
 			// Only from a target that it can hit: at a corner that is in the way it has to go nearer
 			if awayX, awayY := r.backAway(a, b.target, step); awayX != 0 || awayY != 0 {
 				a.dir = math.Atan2(-awayY, -awayX)
 				return awayX, awayY
 			}
-			aimX, aimY := r.aimPoint(a, b.target)
+			aimX, aimY := r.aimPoint(a, b.target, &a.kind.Attack)
 			a.dir = math.Atan2(aimY-a.y, aimX-a.x)
 			if !a.isPausing() {
 				// Else the press could wait for the end of the pause, and its target be gone by then
@@ -164,15 +175,14 @@ func (r *rules) think(a *Actor, step float64) (float64, float64) {
 	return a.towards(b.seenX, b.seenY)
 }
 
-// canHit reports whether an enemy is where it attacks a target that it sees.
-func (r *rules) canHit(a, target *Actor) bool {
-	attack := a.kind.Attack
+// canHit reports whether an enemy is where it attacks a target that it sees with one of its attacks.
+func (r *rules) canHit(a, target *Actor, attack *Attack) bool {
 	distance := a.distanceTo(target.x, target.y)
 	switch attack.Mechanic {
 	case MechanicShot:
-		return distance <= attack.StartPx && r.isWayFree(a, a.x, a.y, target, attack.BoltRadiusPx*boltRoom)
+		return distance <= attack.StartPx && r.isWayFree(a, a.x, a.y, target, attack, attack.BoltRadiusPx*boltRoom)
 	case MechanicCharge:
-		return distance <= attack.StartPx && r.isWayFree(a, a.x, a.y, target, a.kind.RadiusPx)
+		return distance >= attack.MinStartPx && distance <= attack.StartPx && r.isWayFree(a, a.x, a.y, target, attack, a.kind.RadiusPx)
 	default:
 		return distance <= a.kind.RadiusPx+attack.ReachPx+target.kind.RadiusPx-strikeRoomPx
 	}
@@ -180,9 +190,9 @@ func (r *rules) canHit(a, target *Actor) bool {
 
 // isWayFree reports whether something round can go from (x, y), where an actor is or will be, straight on
 // until it touches the target, so that an enemy does not shoot at or run into the corner that its target
-// looks around.
-func (r *rules) isWayFree(a *Actor, x, y float64, target *Actor, radius float64) bool {
-	aimX, aimY := r.aimPoint(a, target)
+// looks around. Where it aims depends on the attack.
+func (r *rules) isWayFree(a *Actor, x, y float64, target *Actor, attack *Attack, radius float64) bool {
+	aimX, aimY := r.aimPoint(a, target, attack)
 	distance := max(0, math.Hypot(aimX-x, aimY-y)-radius-target.kind.RadiusPx)
 	wayX, wayY := unit(aimX-x, aimY-y)
 	_, _, free := r.travel(x, y, radius, wayX*distance, wayY*distance)
@@ -192,9 +202,9 @@ func (r *rules) isWayFree(a *Actor, x, y float64, target *Actor, radius float64)
 // aimPoint returns where an enemy aims to hit a target: at its middle, or for a charge at the place
 // nearest to it where the enemy has room to stand. A hero beside a wall is nearer to it than a brute can
 // be, and a charge straight at the hero would end at the wall.
-func (r *rules) aimPoint(a, target *Actor) (float64, float64) {
+func (r *rules) aimPoint(a, target *Actor, attack *Attack) (float64, float64) {
 	touches := a.distanceTo(target.x, target.y) <= a.kind.RadiusPx+target.kind.RadiusPx
-	if a.kind.Attack.Mechanic != MechanicCharge || touches {
+	if attack.Mechanic != MechanicCharge || touches {
 		return target.x, target.y
 	}
 	return r.solids.Slide(target.x, target.y, a.kind.RadiusPx, 0, 0)
@@ -212,7 +222,7 @@ func (r *rules) backAway(a, target *Actor, step float64) (float64, float64) {
 		return 0, 0
 	}
 	stepPx := a.kind.SpeedPxPerSec * step
-	if !r.isWayFree(a, a.x+awayX*stepPx, a.y+awayY*stepPx, target, a.kind.Attack.BoltRadiusPx*boltRoom) {
+	if !r.isWayFree(a, a.x+awayX*stepPx, a.y+awayY*stepPx, target, &a.kind.Attack, a.kind.Attack.BoltRadiusPx*boltRoom) {
 		return 0, 0
 	}
 	return awayX, awayY

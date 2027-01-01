@@ -42,13 +42,14 @@ func TestItems_DataFile(t *testing.T) {
 		attack.Damage = damage
 		return attack
 	}
-	if len(items) != 2 {
-		t.Fatalf("%d weapons besides the sword, want 2", len(items))
+	if len(items) != 3 {
+		t.Fatalf("%d weapons besides the sword, want 3", len(items))
 	}
 	for _, tt := range []struct{ got, want Weapon }{
 		{*sword, Weapon{ID: "sword", Name: "Sword", AttackSet: "melee", Stamina: 15, Primary: withDamage(melee, 25)}},
 		{*items[0], Weapon{ID: "longsword", Name: "Longsword", Cell: 'L', AttackSet: "melee", Stamina: 20, Primary: withDamage(melee, 35)}},
 		{*items[1], Weapon{ID: "bow", Name: "Bow", Cell: 'W', AttackSet: "ranged", Stamina: 12, Primary: withDamage(ranged, 15)}},
+		{*items[2], Weapon{ID: "greatsword", Name: "Greatsword", AttackSet: "melee", Stamina: 30, Primary: withDamage(melee, 50)}},
 	} {
 		if tt.got != tt.want {
 			t.Errorf("%s = %+v, want %+v", tt.want.ID, tt.got, tt.want)
@@ -77,6 +78,8 @@ func TestItems_DataFile(t *testing.T) {
 		{"cell of the blocks", `"cell": "W"`, `"cell": "B"`, []string{`"bow"`, "cell"}},
 		{"cell of checkpoints", `"cell": "W"`, `"cell": "C"`, []string{`"bow"`, "cell"}},
 		{"cell of another weapon", `"cell": "W"`, `"cell": "L"`, []string{`"bow"`, "cell"}},
+		{"cell of one that a boss leaves", `"name": "Greatsword"`, `"name": "Greatsword", "cell": "G"`, []string{`"greatsword"`, "cell"}},
+		{"none of what a boss leaves", `"weapon": "greatsword"`, `"cell": "G", "weapon": "club"`, []string{`"warden"`, `"greatsword"`}},
 		{"cell of the sword", `"name": "Sword"`, `"name": "Sword", "cell": "S"`, []string{`"sword"`, "cell"}},
 		{"weapon twice", `"weapon": "bow"`, `"weapon": "longsword"`, []string{`"longsword"`, "two"}},
 		{"no such default", `"defaultWeapon": "sword"`, `"defaultWeapon": "fist"`, []string{`"fist"`}},
@@ -267,7 +270,7 @@ func TestEnemy_ShotFromAfar_ChasesShooter(t *testing.T) {
 	enemy = room.enemy(0)
 	room.settle(enemy, 300, 400)
 	room.put(hero, 640, 400)
-	room.apply(room.rules.loose(aimed(hero, math.Pi), &Bow.Primary))
+	room.apply(room.rules.loose(aimed(hero, math.Pi), &Bow.Primary)[0])
 	room.leave("ann")
 	if room.run(2 * time.Second); enemy.health != Skeleton.MaxHealth-15 || enemy.x != 300 {
 		t.Errorf("the enemy has health %d and is at x = %v, want hit and at home", enemy.health, enemy.x)
@@ -290,7 +293,8 @@ func (r *testRoom) leave(id string) {
 		r.save()
 	}
 	r.objects = slices.DeleteFunc(r.objects, func(object game_objects.GameObject) bool { return object.GetID() == id })
-	r.rules.PlayerLeft(id)
+	hero := r.rules.actors[slices.IndexFunc(r.rules.actors, func(a *Actor) bool { return a.GetID() == id })]
+	r.keepsakes[hero.owner()], r.leftAt[hero.owner()] = r.rules.PlayerLeft(id), r.clock.Now()
 }
 
 // rejoin brings back a player that left.

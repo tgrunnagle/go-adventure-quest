@@ -103,7 +103,7 @@ Manages game object instances, processes server updates, and renders to canvas.
 | `leaveZone()` | Drops every object, effect and overlay of a zone, but neither the pointer nor the kill feed. For a hero that goes into another zone, and a part of `reset()` |
 | `updatePrediction()` | Tells the [prediction](prediction.md) (`prediction`) of a new state of the player's hero, once the walls of the update are there |
 | `updateCamera()` | Points the camera at the player's object, each frame |
-| `render()` | Draws the world, then the overlays and the reticle |
+| `render()` | Draws the world, then the overlays and the reticle, at a time of the page and the sim time that it shows |
 | `renderWorld()` | Draws the world, or the picture held during a hit-pause |
 | `drawWorld()` | Draws the ground, then objects and walls from back to front, and animations, all moved by the camera and the shake (see [Render order](rendering.md#render-order-gamestatemanagerjs)) |
 | `handleMouseMove()` | Stores the pointer position and lets the mouse aim |
@@ -112,7 +112,7 @@ Manages game object instances, processes server updates, and renders to canvas.
 | `updateAim()` | Points the current player at the pointer or along the controller's angle, each frame |
 | `pointAlongAim()` | The point at a distance from the player along its aim |
 | `getAimState()` | Current player's aim, the server's aim for it, and whether it is alive |
-| `drawOverlay()` | Draws the HUD, the training info and the kill feed at the overlay scale |
+| `drawOverlay()` | Draws the HUD, the health of a [boss](objects.md#individual-game-objects) that fights, the training info and the kill feed at the overlay scale |
 | `drawTrainingInfo()` | Renders training mode overlay (top-right) and returns where it ends, so that the kill feed starts below it |
 | `isReticleShown()` | Whether there is a pointer position and a current player to aim |
 | `drawReticle()` | Draws the reticle at the pointer, or a plain ring until `quest.png` loads (`drawPlainReticle()`) |
@@ -203,7 +203,7 @@ Game timing and rendering constants:
 - Walls: height, how see-through they get and how fast, shadow, plain colours (`WALL_*`)
 - Aim sending: `AIM_SEND_INTERVAL_MS = 50`, `AIM_SEND_TOLERANCE_RAD = 0.01`
 - Controller settings (`PAD_*`): press and release levels, reticle distance
-- Actors: the height of the middle of a body (`BODY_HEIGHT_PX`), walk frames, swing, bow draw, health bars, rolls, guard, stagger (`ACTOR_*`, `HERO_*`, `ENEMY_*`), and the HUD with its bars
+- Actors: the height of the middle of a body (`BODY_HEIGHT_PX`), walk frames, swing, bow draw, health bars, rolls, guard, stagger (`ACTOR_*`, `HERO_*`, `ENEMY_*`), and the HUD with its bars and its active skills (`HUD_*`)
 - Texts in the world, which are names and those at items and passages: colour, outline and its width (`WORLD_TEXT_*`)
 - Items: `PICKUP_PX = 40`, mirroring the server's `PickupPx`, the look of an item and its text (`ITEM_*`),
   and `WEAPON_WANTED_MS`

@@ -25,6 +25,9 @@ const actorFrames = ['hero', 'heroTint', 'skeleton', 'archer', 'marauder', 'hunt
 // The brute is larger. Its second row has the head down, for its charge
 const bruteFrames = ['brute', 'bruteLow'].flatMap((kind, row) => actorRow(kind, 252 + row * 52, 48, 52));
 
+// The Warden is the largest, below the rolls. Its second row has it bent forward, for its charge
+const wardenFrames = ['warden', 'wardenLow'].flatMap((kind, row) => actorRow(kind, 468 + row * 64, 56, 64));
+
 // A hero in a roll, in the same directions: four quarters of a turn forward, and the same of what is to be tinted.
 // Below the brutes in the sheet, one after the other in rows that are as wide as those of the figures: two for each name
 export const ROLL_FRAMES = 4;
@@ -56,7 +59,7 @@ const tileFrames = Object.keys(ROOM_THEMES).flatMap((theme, row) => TILES.map(
 
 // Each named sprite's rectangle in its sheet. Everything with a direction is drawn facing right
 export const FRAMES = {
-    ...Object.fromEntries([...actorFrames, ...bruteFrames, ...rollFrames]),
+    ...Object.fromEntries([...actorFrames, ...bruteFrames, ...wardenFrames, ...rollFrames]),
     // To the right of the actors, in the same rows: the weapons, the shield in front of its owner and let down,
     ...Object.fromEntries([...bowFrames('archerBow', 320, 0), ...bowFrames('heroBow', 380, 0), ...bowFrames('hunterBow', 320, 30)]),
     shield: { sheet: 'quest', x: 456, y: 0, w: 12, h: 32 },
@@ -67,6 +70,10 @@ export const FRAMES = {
     longsword: { sheet: 'quest', x: 404, y: 106, w: 36, h: 10 },
     maul: { sheet: 'quest', x: 320, y: 116, w: 32, h: 14 },
     axe: { sheet: 'quest', x: 352, y: 116, w: 30, h: 18 },
+    // the glaive of the Warden and what it leaves, a bolt and the larger one of Heavy Shot,
+    glaive: { sheet: 'quest', x: 320, y: 134, w: 52, h: 18 },
+    greatsword: { sheet: 'quest', x: 372, y: 134, w: 46, h: 14 },
+    heavyBolt: { sheet: 'quest', x: 320, y: 152, w: 38, h: 16 },
     bolt: { sheet: 'quest', x: 384, y: 92, w: 24, h: 10 },
     // the reticle, what the guard of a hero covers, the two frames of the stars over somebody who is staggered,
     reticle: { sheet: 'quest', x: 380, y: 30, w: 30, h: 30 },

@@ -305,7 +305,50 @@ function bruteModel(step, isLow) {
     ];
 }
 
-// By the names of their frames, with where the ground is and how large a unit is (see render()), so that each fills its frame. The brute has one more, with its head down
+// The largest of all: a gaunt knight in blackened steel, with a plume on its tall helmet and a torn cape the red of dried
+// blood. For its charge it bends forward
+const WARDEN = {
+    steel: cloth('#a9b3c0', '#69717f', '#2f3540'),
+    brass: cloth('#d9b878', '#96733c', '#4f3b20'),
+    cape: cloth('#bb7a6e', '#7d2f30', '#3f191e'),
+    dark: { glow: '#0f1218' },
+    eye: { glow: '#a4f2ea' },
+};
+function wardenModel(step, isLow) {
+    const head = isLow ? [13, 0, 29] : [2, 0, 41];
+    const chest = isLow ? [5, 0, 25] : [0, 0, 29];
+    const onHead = (f, r, u) => [head[0] + f, r, head[2] + u];
+    const onChest = (f, r, u) => [chest[0] + f, r, chest[2] + u];
+    return [
+        ...legs('steel', 'steel', { step, hip: 19, apart: 5.4, radius: 3.5, reach: 4.4 }),
+        ...[1, -1].map(side => ball('brass', [1.4 + side * (step ? -2.4 : 2.4), side * 5.4, 9.4], [3.4, 3.4, 2])),
+        limb('cape', [0, 0, 19], [-0.6, 0, 12], 7.4, 8.8, { cut: ragged(8, 5) }),
+        // The cape, which hangs from the shoulders behind the legs
+        limb('cape', onChest(-4, 0, 6), [-9, 0, 9], 8, 11.6, { cut: (place) => ragged(3, 6)(place) || place[0] > -3 }),
+        ball('steel', chest, [8.4, 10.6, 9.4], {
+            paint: ([f, r, u]) => (f > chest[0] + 2 && u < chest[2] - 5 && Math.floor(u * 0.7) % 2 ? 'dark' : f > chest[0] + 2 && (Math.abs(r) < 0.8 || Math.abs(u - chest[2] + 4) < 0.8) ? 'brass' : null),
+        }),
+        ball('brass', [chest[0] * 0.3, 0, 19.4], [8.6, 8.8, 1.5]),
+        ...arms('steel', 'brass', { step, shoulder: onChest(0, 11.6, 4), at: [chest[0] + 7, 12.8, 18], radius: 2.9, swing: 2.4 }),
+        ...[1, -1].flatMap(side => [
+            ball('steel', onChest(0, side * 11.6, 6), [5.8, 5.2, 4.6], { paint: ([, , u]) => (u < chest[2] + 4.4 ? 'brass' : null) }),
+            limb('steel', onChest(0, side * 13.4, 9), onChest(-1, side * 16, 13), 1.7, 0.5),
+        ]),
+        ball('steel', onHead(-1, 0, -5), [5, 5.4, 2.6]),
+        limb('steel', onHead(0, 0, -1), onHead(-0.6, 0, 4.4), 5.2, 4.4, {
+            paint: ([f, r, u]) => {
+                if (f > head[0] + 1.6 && Math.abs(u - head[2] - 1) < 1.2) return 'dark';
+                if (f > head[0] + 1.6 && u < head[2] - 0.2 && Math.abs(r) > 1 && Math.floor(Math.abs(r) * 0.9) % 2) return 'dark';
+                return Math.abs(r) < 0.9 ? 'brass' : null;
+            },
+        }),
+        limb('cape', onHead(1, 0, 8.6), onHead(-4.4, 0, 9), 1.3, 2),
+        limb('cape', onHead(-4.4, 0, 9), onHead(-9, 0, 2), 2, 1.2),
+        ...eyes(head[0] + 4.7, 1.9, head[2] + 1, 0.9),
+    ];
+}
+
+// By the names of their frames, with where the ground is and how large a unit is (see render()), so that each fills its frame. The brute has one more, with its head down, and the Warden one that is bent forward
 const FIGURES = {
     hero: { materials: HERO, model: heroModel },
     skeleton: { materials: SKELETON, model: skeletonModel, up: 4, scale: 1.02 },
@@ -315,6 +358,8 @@ const FIGURES = {
     shieldbearer: { materials: SHIELDBEARER, model: shieldbearerModel },
     brute: { materials: BRUTE, model: (step) => bruteModel(step, false), up: 6.4, scale: 1.05 },
     bruteLow: { materials: BRUTE, model: (step) => bruteModel(step, true), up: 6.4, scale: 1.05 },
+    warden: { materials: WARDEN, model: (step) => wardenModel(step, false), up: 6.4, scale: 1.05 },
+    wardenLow: { materials: WARDEN, model: (step) => wardenModel(step, true), up: 9, scale: 1.05 },
 };
 
 // The pictures of a figure in a pose and a step, as { base, tint }, of the size of a frame

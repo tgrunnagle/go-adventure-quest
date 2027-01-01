@@ -25,11 +25,12 @@ These are the numbers of a hero:
 |---|---|---|
 | Full stamina | 100, and 1 more for each point of [Constitution](progression.md#attributes), and then 6% more for each rank of [Deep Breath](progression.md#skills) | `stamina` of the hero in `kinds.json` |
 | Comes back | 40 per second, from 800 ms after some was last spent | the same |
-| An attack | 15 with a sword, 20 with a longsword, 12 with a bow | `stamina` of the weapon in `items.json` |
+| An attack | 15 with a sword, 20 with a longsword, 30 with a greatsword, 12 with a bow | `stamina` of the weapon in `items.json` |
+| An [active skill](progression.md#active-skills) | 25 to 35, and 0.25% less for each point on its attribute | `skillTrees` and `activePerPoint` in `progression.json` |
 | A roll | 25 | `roll` of the hero in `kinds.json` |
 | A blocked blow | 1.5 for each point of its damage, and 6% less for each rank of [Bulwark](progression.md#skills) | `guard` of the hero in `kinds.json` |
 
-- **The last bit buys one more move.** An attack or a roll can start with any stamina above 0. One that costs
+- **The last bit buys one more move.** An attack, a skill or a roll can start with any stamina above 0. One that costs
   more than is left takes what there is, and is as good as any other (`spend()`).
 - It is paid as the wind-up or the roll begins, or the blow is blocked. Only that starts the pause of 800 ms again;
   walking does not.
@@ -39,8 +40,8 @@ These are the numbers of a hero:
   nothing adds up over the ticks, and uneven ticks give the same.
 - Coming to life and a reset give all of it back (`live()`).
 
-So a hero without [Deep Breath](progression.md#skills) and with every [attribute](progression.md#attributes) at 10 that strikes on and on with a sword is out of stamina after 7 blows, with a longsword after 5 and
-with a bow after 9. A skeleton takes 6 blows of a sword. A hero without stamina can still roll about every
+So a hero without [Deep Breath](progression.md#skills) and with every [attribute](progression.md#attributes) at 10 that strikes on and on with a sword is out of stamina after 7 blows, with a longsword after 5, with a
+greatsword after 4 and with a bow after 9. A skeleton takes 6 blows of a sword. A hero without stamina can still roll about every
 820 ms, but does nothing else then.
 
 ## The roll
@@ -110,7 +111,7 @@ same break and events. Its numbers are its `guard` and `stamina` in `kinds.json`
   it is dead. No input raises or lowers it.
 - **The pause.** The guard has its time between two attacks: `pauseMs` of the kind, 1500 ms from the end of an attack,
   however it ended, or from when the enemy became engaged, to the next wind-up (`Actor.pause()`, `noteEngaged()`). It holds for a controlled
-  enemy too, and a press of the attack in it waits as [any other](#one-thing-at-a-time). Other kinds have a pause of 0.
+  enemy too, and a press of the attack in it waits as [any other](#one-thing-at-a-time). Of the other kinds only a [boss](boss.md#numbers) has a pause.
 - It never parries: `parseKinds()` refuses the numbers of a parry in its entry.
 
 For blows of a hero with every [attribute](progression.md#attributes) at 10 and no skills:
@@ -139,18 +140,21 @@ not staggered. The attack still hurts others that it reaches.
 ## The stagger
 
 `stagger()` ends all that an actor does. It stands, does not turn, and can neither attack, roll nor guard until
-the time is over; a new stagger begins its time anew. Blows hurt it. `Actor.doing` is `stagger`, so [presses
+the time is over. A new stagger lasts for its own time from then on, but never ends the one before earlier. Blows hurt it. `Actor.doing` is `stagger`, so [presses
 wait](#one-thing-at-a-time) as in an attack. An enemy, whether scripted or
 [controlled](quest.md#controlled-enemies), keeps its target and then goes on.
 
+A parry, a guard break and the skill [Bash](progression.md#active-skills) stagger. Bash does so for 600 ms, and only whom it harms: not
+who blocks it.
+
 ## One thing at a time
 
-An actor does one thing at a time, an attack, a roll or a stagger: `Actor.doing` is the part of it that runs, and
+An actor does one thing at a time, an attack, of its weapon or of a skill, a roll or a stagger: `Actor.doing` is the part of it that runs, and
 `doingUntil` its one end. `swing()` and `act()` are read from it, so `sw` and `act` are never both set. While
 it runs the actor does not turn. An attack and a roll do not cancel each other, but a stagger ends both.
 
-- **A press** of an attack or a roll that cannot begin, because something runs, there is no stamina or an
-  enemy is in its [pause](#the-guard-of-an-enemy), waits for 250 ms (`pressBuffer`) from its [seen time](#seen-time) and is then forgotten. Of an attack and a roll the one pressed last counts
+- **A press** of an attack, a [skill](progression.md#the-action-skill) or a roll that cannot begin, because something runs, there is no stamina, an
+  enemy is in its [pause](#the-guard-of-an-enemy), or a skill is in its cooldown or has the wrong weapon, waits for 250 ms (`pressBuffer`) from its [seen time](#seen-time) and is then forgotten. Of all these the one pressed last counts
   (`Actor.pressed`, `startPressed()`).
 - **An action with an [item](items.md#actions)** waits for the end of an attack, a roll or a stagger however long that
   takes, and then goes before the press. A roll or a guard does not take its place, and under a guard it is done at
@@ -184,7 +188,7 @@ than now nor as more than 200 ms ago (`maxDelay`). So nobody gains by a wrong on
 |---|---|
 | The i-frames of a roll | The roll itself, which is played in full: its way, its 650 ms and its stamina |
 | The guard, and the 160 ms of a parry | Letting go of the guard |
-| The 500 ms between two presses that can parry | Attacks, walking (but for [a step out of the way](#a-step-out-of-the-way)), turning and items |
+| The 500 ms between two presses that can parry | Attacks and skills, walking (but for [a step out of the way](#a-step-out-of-the-way)), turning and items |
 | The 250 ms for which a press waits | A press with `isRepeat` |
 
 Neither i-frames nor a guard begin before the hero was free for them (`sinceFree()`): not in an attack, a roll or a

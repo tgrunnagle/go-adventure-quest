@@ -75,7 +75,7 @@ which may return an animation. No class of the quest does.
 | Class | File | Purpose |
 |-------|------|---------|
 | **HeroGameObject**, **EnemyGameObject** | [ActorGameObject.js](../../../frontend/public/game_objects/ActorGameObject.js) | An actor of [the quest](../backend/quest.md), a figure that stands on its place, looks to one of eight sides and walks in two frames (see How an actor turns below), with its weapon and a health bar. The weapon of a hero is the one of its `wpn` (see Weapons of heroes below). A sword, a club, an axe or a mace goes back in the wind-up (`sw`) and crosses the arc once the blow falls (`weaponAngle()` in Weapons.js). It flashes when it is hit, and a dead one is not drawn. While it attacks, rolls or is staggered it does not turn. The player's own is drawn in the pose that the page [predicts](prediction.md) (`shown`), others in that of `serverState`. A hero is tinted by its player's colour (`playerColor()` in PlayerColor.js, a hue from the player's ID) and has its name above; `drawHud()` shows its player its level with a bar for the way to the next, its health and its stamina as bars, its kills, the name of its weapon and "You died" at the bottom left. The kinds of enemies are below. |
-| **BoltGameObject** | [BoltGameObject.js](../../../frontend/public/game_objects/BoltGameObject.js) | A bolt, over every actor and wall, `BODY_HEIGHT_PX` (18) over the ground as the middle of a body, turned to its `dir` on the screen with its tip at the front of the circle that hits. A plain circle until the quest sheet loads. |
+| **BoltGameObject** | [BoltGameObject.js](../../../frontend/public/game_objects/BoltGameObject.js) | A bolt, over every actor and wall, `BODY_HEIGHT_PX` (18) over the ground as the middle of a body, turned to its `dir` on the screen with its tip at the front of the circle that hits. That of Heavy Shot, with a larger `rad`, has a larger picture (`heavyBolt`). A plain circle until the quest sheet loads. |
 | **ItemGameObject** | [ItemGameObject.js](../../../frontend/public/game_objects/ItemGameObject.js) | An [item](../backend/items.md) that floats a little over the ground, over its shadow. One that a hero holds (`own`) is not drawn. `GameStateManager` calls `drawPrompt()` of the one that the player would pick up (`itemInReach()` in Inventory.js), which writes its name and the key below it: E, or Y while the player aims with a controller. |
 | **CheckpointGameObject** | [CheckpointGameObject.js](../../../frontend/public/game_objects/CheckpointGameObject.js) | A fire. It burns for the player whose hero comes back there (`cp`), and is out for others. |
 | **PassageGameObject** | [PassageGameObject.js](../../../frontend/public/game_objects/PassageGameObject.js) | A [passage](../backend/zones.md#passages) to another zone: a light on the ground that pulses, as wide as the place where a hero goes through (`PASSAGE_RADIUS_PX`), between two posts, with the name of the zone over it. It is drawn with plain shapes, without a sprite. The light lies on the ground below the actors, and the posts stand there, in order with the actors and walls. |
@@ -103,6 +103,12 @@ shows its wind-up from the first moment:
 | `marauder` | Axe | Raises the axe to one side |
 | `hunter` | Bow of its own, violet as its hood | As the archer. Its bolts look like the archer's |
 | `shieldbearer` | Mace, and a shield | Lets its shield down and raises the mace to one side |
+| `warden` | Glaive | For a sweep raises the glaive to one side, upright. For a charge bends forward (`wardenLow`) and points the glaive ahead, and stays so in the charge |
+
+**The boss.** An enemy whose state has `atk` is a [boss](../backend/boss.md) (`isBoss`), and `atk` says which of its attacks it does. While
+it fights (`eng`), `drawBossBar()` shows its name, its health in numbers and a bar at the middle of the lower edge of the window
+(at most `HUD_BOSS_WIDTH_PX`, 420), also when it is off the screen. `drawOverlay()` calls it for every object that has one. The server
+sends the boss to each hero in its hall, wherever it is there.
 
 **Rolls.** While `act` is `roll`, a hero is a ball without a weapon that turns once in four frames, each for
 `HERO_ROLL_FRAME_MS` (100 ms), in the direction where it goes (`heroRollDown0` to `heroRollDown3` and so on). In `recover` it crouches, as
@@ -121,8 +127,12 @@ its own player still turns it at once. While `act` is `stagger`, two frames of s
 level. Progression.js has a copy of the server's `progression.json`, which a unit test compares. The
 [rules](../backend/progression.md) are the server's.
 
+**The active skills** are in a bar to the right of the numbers of the HUD (`drawSkills()`), in four slots with the keys 1 to 4 (`skillSlots()` in Progression.js). A slot
+has the name of its [skill](../backend/progression.md#active-skills) once the hero has learned it, and in its cooldown the seconds that are left, rounded up, from `cd` and the
+sim time that the page shows. It is dimmed without a rank, in the cooldown, with a weapon that the skill does not work with, and without stamina.
+
 **The stamina bar** is below that of the health in the HUD, `st` of `mst`. Its background flashes for
-`HUD_STAMINA_FLASH_MS` (300 ms) when the player presses an attack, a roll or the guard with `st` at 0
+`HUD_STAMINA_FLASH_MS` (300 ms) when the player presses an attack, a skill, a roll or the guard with `st` at 0
 (`Game.warnWithoutStamina()`, `flashStamina()`).
 
 **Weapons of heroes.** `WEAPONS` in [Weapons.js](../../../frontend/public/Weapons.js) has what the client
@@ -131,5 +141,14 @@ ground, its frame and angle in the hands in each part of an attack, and the soun
 compares the first three with the server's `items.json`. An unknown weapon looks like a sword and is called
 by its ID. A hero's bow is fully drawn after `HERO_BOW_DRAW_SEC` (0.12 s), since its wind-up is shorter than
 the archer's.
+
+**Active skills.** While `atk` names a skill, `SKILL_LOOKS` in Weapons.js changes the pose of the weapon in hand, and says which sound the blow has:
+
+| Skill | Look |
+|---|---|
+| `bash` | The blade goes 1.8 rad to each side, more slowly than in a strike |
+| `whirl` | The blade goes all the way round |
+| `heavy` | The bow is fully drawn after 0.35 s. Its bolt is larger |
+| `volley` | The bow is drawn as for a strike, but tilted. Three bolts leave it |
 
 A new kind of enemy needs an entry in `ENEMY_LOOKS`, a model in `FIGURES` (`scripts/figures.js`) and a row of frames in `Sprites.js`.

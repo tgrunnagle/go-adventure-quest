@@ -1,5 +1,5 @@
-import { createGame, expect, expectRolls, expectStrikes, heldObjects, heroOf, openMenu, startTwoPlayerGame, test } from './game.js';
-import { enemyOf, onScreen, walkTo } from './quest.js';
+import { createGame, expect, expectHeroGets, expectRolls, expectStrikes, heldObjects, heroOf, openMenu, startTwoPlayerGame, test } from './game.js';
+import { enemyOf, noteSent, onScreen, shootArcher, skillButton, walkTo, weaponOf } from './quest.js';
 
 // Gives the page a controller that a test holds with holdPad(). It stands in for the
 // browser's, which Playwright cannot press.
@@ -116,6 +116,39 @@ test('AC2.7: B rolls and does not strike, A does nothing, and RT strikes', async
   expect(Math.hypot(end.x - start.x, end.y - start.y)).toBeGreaterThan(80);
 });
 
+// The other controls are in frontend/tests/gamepad.test.mjs
+test('AC2.2 of the active skills: A uses the first skill where the right stick aims, and does not strike', async ({ newPlayerPage }) => {
+  test.setTimeout(60_000);
+  const sent = [];
+  let isAlice = true;
+  const { alice, bob } = await startTwoPlayerGame(async () => {
+    const page = await newPlayerPage();
+    await addPad(page);
+    if (isAlice) sent.push(noteSent(page, 'Action'), noteSent(page, 'Click'), noteSent(page, 'Key'));
+    isAlice = false;
+    return page;
+  });
+  const [actions, clicks, keys] = sent;
+  await shootArcher(alice, 'Alice');
+  await alice.keyboard.press('k');
+  await skillButton(alice, 'Bash +1').click();
+  await alice.keyboard.press('k');
+  await alice.keyboard.press('q');
+  await expect.poll(() => weaponOf(alice, 'Alice')).toBe('sword');
+  await expect.poll(async () => (await heroOf(alice, 'Alice')).skills).toBe('bash:1');
+
+  await holdPad(alice);
+  for (const list of sent) list.length = 0;
+  await expectHeroGets('atk', alice, 'Alice', async () => {
+    await holdPad(alice, { axes: { 2: -1 }, buttons: [A] });
+    // The left of the screen is south-west on the ground
+    await expect.poll(async () => Math.cos((await heroOf(bob, 'Alice')).dir - 3 * Math.PI / 4)).toBeGreaterThan(0.99);
+    await holdPad(alice);
+  }, bob);
+  expect(actions).toMatchObject([{ type: 'skill', target: 'bash' }]);
+  expect([...clicks, ...keys]).toEqual([]);
+});
+
 test('AC1.7: LT and the right mouse button hold the guard, and it stays up while either is held', async ({ newPlayerPage }) => {
   const { alice, bob } = await startGameWithPads(newPlayerPage);
   await expect.poll(() => heroOf(bob, 'Alice')).toBeDefined();
@@ -149,7 +182,8 @@ test('the game page tells a player how to use an Xbox controller', async ({ newP
   const instructions = alice.locator('.instructions');
   await instructions.getByText('Controls', { exact: true }).click();
   for (const text of [
-    'Left stick or D-pad to walk', 'Right stick to aim, RT, LB or X to strike, B to roll, hold LT to guard', 'Y to pick up a weapon, RB for your next weapon',
+    'Left stick or D-pad to walk', 'Right stick to aim, RT or X to strike, B to roll, hold LT to guard',
+    'A, LB and a press of the left or the right stick to use the four skills', 'Y to pick up a weapon, RB for your next weapon',
   ]) {
     await expect(instructions.getByText(text)).toBeVisible();
   }

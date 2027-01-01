@@ -65,6 +65,33 @@ drawWeapon('longsword', (p) => {
     p.rect(12, 5, 16, 1, '#38506e'); // a groove
 });
 
+// A blade as wide as a hand, in 14 rows, with a broken edge
+drawWeapon('greatsword', (p) => {
+    bars(p, 1, 11, 6, GRIP);
+    p.rect(1, 5, 2, 4, BRASS[0]);
+    p.rect(1, 7, 2, 2, BRASS[1]);
+    bars(p, 13, 42, 3, ['#ffffff', STEEL[0], STEEL[1], STEEL[1], STEEL[2], STEEL[2], STEEL[3], STEEL[3]]);
+    p.rect(16, 6, 22, 1, '#59626f');
+    [[42, 4, 6], [43, 5, 4], [44, 6, 2]].forEach(([x, y, h]) => p.rect(x, y, 1, h, STEEL[0]));
+    p.rect(11, 1, 2, 6, BRASS[0]);
+    p.rect(11, 7, 2, 6, BRASS[1]);
+});
+
+// The long blade of the Warden on a pole, with a hook at its back
+drawWeapon('glaive', (p) => {
+    bars(p, 1, 32, 8, GRIP);
+    bars(p, 1, 4, 7, [BRASS[0], BRASS[0], BRASS[1], BRASS[1]]);
+    bars(p, 29, 33, 6, [BRASS[0], BRASS[0], BRASS[0], BRASS[1], BRASS[1], BRASS[1]]);
+    for (let x = 33; x < 51; x++) {
+        const at = (x - 33) / 17;
+        const [top, bottom] = [Math.round(5 + 4 * at ** 3 - 2 * Math.sin(Math.PI * at)), Math.round(12 - 3 * at ** 2 + 3 * Math.sin(Math.PI * at))];
+        p.rect(x, top, 1, bottom - top, STEEL[1]);
+        p.rect(x, top, 1, 2, STEEL[0]);
+        if (bottom - top > 4) p.rect(x, bottom - 2, 1, 2, STEEL[2]);
+    }
+    [[33, 3], [32, 2], [31, 1]].forEach(([x, y]) => p.rect(x, y, 2, 2, STEEL[1]));
+});
+
 // The thigh of something large
 drawWeapon('boneClub', (p) => {
     bars(p, 1, 20, 3, OLD_BONE);
@@ -167,6 +194,20 @@ drawWeapon('bolt', (p) => {
         p.rect(18 + i, 5, 1, reach, '#c96a55');
     });
     p.set(22, 4, '#f1f5fa');
+});
+
+// That of Heavy Shot, as thick as three of them
+drawWeapon('heavyBolt', (p) => {
+    bars(p, 4, 29, 6, ['#dcc096', '#c9ad86', '#8c6a4b', '#6d4f38']);
+    [[1, 1], [2, 2], [3, 3], [4, 4], [5, 5]].forEach(([x, y]) => {
+        p.rect(x, y, 6, 1, '#efe7d4');
+        p.rect(x, 15 - y, 6, 1, '#b9ae95');
+    });
+    [6, 6, 5, 4, 4, 3, 2, 1].forEach((reach, i) => {
+        p.rect(28 + i, 8 - reach, 1, reach, '#f1f5fa');
+        p.rect(28 + i, 8, 1, reach, '#c96a55');
+    });
+    p.set(36, 7, '#f1f5fa');
 });
 
 // ------------------------------------------------------------------ effects
