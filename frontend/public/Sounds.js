@@ -38,6 +38,12 @@ export const SOUNDS = {
         { wave: 'triangle', from: 780, to: 320, sec: 0.18, gain: 0.45, at: 0.1 },
         { noise: 'bandpass', from: 3400, to: 1000, sec: 0.25, gain: 0.5 },
     ],
+    // A rough shout that rises and falls
+    challenge: [
+        { wave: 'sawtooth', from: 170, to: 290, sec: 0.25, gain: 0.45 },
+        { wave: 'sawtooth', from: 290, to: 150, sec: 0.4, gain: 0.45, at: 0.15 },
+        { noise: 'bandpass', from: 900, to: 500, sec: 0.5, gain: 0.35, at: 0.05 },
+    ],
     // Cloth that sweeps over the ground
     roll: [
         { noise: 'lowpass', from: 500, to: 1400, sec: 0.14, gain: 0.45 },

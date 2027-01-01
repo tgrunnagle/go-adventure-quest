@@ -111,6 +111,7 @@ func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 	saved := r.readSaved(join.Saved)
 	hero.checkpoint = r.savedCheckpoint(saved)
 	hero.xp, hero.spent, hero.ranks = saved.XP, saved.Attributes.spent(), saved.Skills.ranks()
+	hero.slots = readSlots(saved.Slots)
 	// The cooldowns that ran as it left. A hero that comes from another zone has its cooldowns in its luggage (see unpack)
 	if join.Keepsake != nil {
 		if left, ok := join.Keepsake.What.(cooldownsLeft); ok {
@@ -172,15 +173,15 @@ type blow struct {
 }
 
 // AfterTick moves the world on: the dead whose time has come return, everyone moves, gates open, and then the blows
-// are settled whose hold has passed, the bolts fly and the blows fall that are due. Nobody dies before all of them
-// have, so two actors can kill each other.
+// are settled whose hold has passed, the bolts fly, the blows fall that are due, and heroes taunt. Nobody dies before all
+// of them have, so two actors can kill each other.
 func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 	now := r.room.Clock().Now()
 	step := now.Sub(r.lastTick).Seconds()
 	r.lastTick = now
 
 	r.NoteChanges()
-	var blows []blow
+	var blows, taunts []blow
 	if r.paths != nil {
 		r.shareSides()
 	}
@@ -203,7 +204,11 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 		}
 		attack := a.attack()
 		if a.advanceSwing() {
-			blows = append(blows, blow{by: a, attack: attack})
+			if attack.Mechanic == MechanicTaunt {
+				taunts = append(taunts, blow{by: a, attack: attack})
+			} else {
+				blows = append(blows, blow{by: a, attack: attack})
+			}
 		}
 		a.advanceAct()
 		if a.brain == nil {
@@ -227,7 +232,7 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 	}
 
 	var result engine.TickResult
-	result.Events = slices.Concat(r.settleHeld(), r.fall(blows, step), r.bury())
+	result.Events = slices.Concat(r.settleHeld(), r.fall(blows, step), r.challenge(taunts), r.bury())
 	result.Departures = r.departures()
 	for _, a := range r.actors {
 		if a.publish() {
@@ -667,6 +672,7 @@ func (r *rules) Reset() {
 			a.xp, a.hasMovedPoints = 0, false
 			clear(a.spent)
 			clear(a.ranks)
+			a.slots = hotbar{}
 			a.cooldowns = nil
 			a.guardPressedAt, a.guardBroken = time.Time{}, false
 			a.forgetNumbers() // Its player holds nothing any more
@@ -679,7 +685,8 @@ func (r *rules) Reset() {
 
 // IsPublicEvent reports whether clients get events of a type.
 func (r *rules) IsPublicEvent(eventType game_objects.EventType) bool {
-	return eventType == EventActorHit || eventType == EventActorDefended || eventType == EventActorDied
+	return eventType == EventActorHit || eventType == EventActorDefended || eventType == EventActorDied ||
+		eventType == EventActorTaunted
 }
 
 // RoomState returns the RoomState.

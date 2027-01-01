@@ -13,14 +13,20 @@ export function weaponAngle(swing, sec, { arc = Constants.ACTOR_SWING_ARC_RAD, s
     return 0.9;
 }
 
+// The angle of a weapon that is held up without a blow, and shakes there
+const raisedAngle = (sec, { raisedTo }) => raisedTo + 0.15 * Math.sin(sec * 30);
+
 // How a bow with a frame at rest, one half drawn and one fully drawn is held in a part of an attack: it
 // points where it shoots, and is fully drawn drawSec after the start of the wind-up, or as a skill says
 export const bowPose = ([rest, half, full], drawSec) => (swing, sec, skill = {}) => {
+    if (swing && skill.raisedTo !== undefined) return { frame: rest, angle: raisedAngle(sec, skill) };
     if (swing !== WINDUP) return { frame: rest, angle: swing ? 0 : weaponAngle('', sec) };
     return { frame: sec < (skill.drawSec ?? drawSec) ? half : full, angle: skill.tilt ?? 0 };
 };
 
-const swordPose = (frame) => (swing, sec, skill) => ({ frame, angle: weaponAngle(swing, sec, skill) });
+const swordPose = (frame) => (swing, sec, skill) => ({
+    frame, angle: swing && skill?.raisedTo !== undefined ? raisedAngle(sec, skill) : weaponAngle(swing, sec, skill),
+});
 
 // What the client knows of each weapon of a hero, by its ID on the server, in the order in which a hero
 // goes through them. name, damage and attackSet are those of backend/pkg/quest/items.json, which a test
@@ -37,13 +43,15 @@ export const WEAPONS = new Map([
 ]);
 
 // How the attack of each active skill looks and sounds, by its ID: arc and swingSec for weaponAngle(), drawSec until the bow
-// is drawn, tilt of the drawn bow from the direction of the hero, and its sound
+// is drawn, tilt of the drawn bow from the direction of the hero, raisedTo the angle at which any weapon is held up instead of
+// a blow, and its sound
 export const SKILL_LOOKS = new Map([
     ['bash', { arc: 1.8, swingSec: 0.16, sound: 'bash' }],
     // All the way round
     ['whirl', { arc: Math.PI, swingSec: 0.28, sound: 'whirl' }],
     ['heavy', { drawSec: 0.35, sound: 'heavy' }],
     ['volley', { drawSec: 0.12, tilt: 0.35, sound: 'volley' }],
+    ['challenge', { raisedTo: -1.2, sound: 'challenge' }],
 ]);
 
 // What a hero has without an item (defaultWeapon in items.json)

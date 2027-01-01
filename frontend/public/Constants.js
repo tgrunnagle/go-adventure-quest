@@ -101,6 +101,13 @@ export class Constants {
     static HERO_BOW_DRAW_SEC = 0.12; // the same for a hero, whose wind-up is shorter
     static ACTOR_HIT_FLASH_MS = 120;
     static HERO_ROLL_FRAME_MS = 100; // time each of the four frames of a roll shows, which is one turn in all
+    static ENEMY_TAUNTED_MS = 1000; // time the mark over the head of an enemy shows that a hero has taunted
+    static ENEMY_TAUNTED_TEXT = '!';
+    static ENEMY_TAUNTED_FONT = '32px VT323, Arial';
+    static ENEMY_TAUNTED_COLOR = '#ffd34d';
+    static HERO_TAUNT_COLOR = '#ffd34d'; // of the ring around a hero, as far as it taunts
+    static HERO_TAUNT_WINDUP_ALPHA = 0.3;
+    static HERO_TAUNT_FADE_SEC = 0.3; // as long as its recovery
     static ACTOR_STAGGER_FRAME_MS = 150; // time each of the two frames of the stars over its head shows
     static HERO_GUARD_GAP_PX = 3; // from the edge of the hero to its guard
     static ENEMY_SHIELD_DOWN_RAD = -2; // from the direction of the enemy to the side where it lets its shield down

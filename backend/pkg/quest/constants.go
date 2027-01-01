@@ -43,6 +43,8 @@ const (
 	StateAttributes = "attrs"
 	// StateSkills are the ranks of the skills that a hero has learned (see skillsText)
 	StateSkills = "skills"
+	// StateBar are the active skills in the slots of a hero (see slotsText)
+	StateBar = "bar"
 	// StateUsedSkill is the ID of the active skill whose attack a hero is in, or "", and StateCooldowns are the skills
 	// that cool down (see cooldownsText)
 	StateUsedSkill = "atk"
@@ -127,6 +129,7 @@ const (
 	EventAttributeInput game_objects.EventType = "attribute_input"
 	EventSkillInput     game_objects.EventType = "skill_input"
 	EventUseSkillInput  game_objects.EventType = "use_skill_input"
+	EventAssignInput    game_objects.EventType = "assign_input"
 
 	// EventActorHit is a blow that hit: objectID, attackerID, damage, x and y
 	EventActorHit game_objects.EventType = "actor_hit"
@@ -135,6 +138,8 @@ const (
 	EventActorDefended game_objects.EventType = "actor_defended"
 	// EventActorDied is a death: objectID, killerIDs (everyone who harmed it in this life), x and y
 	EventActorDied game_objects.EventType = "actor_died"
+	// EventActorTaunted is an enemy that a hero has taunted: objectID, attackerID, x and y, which are those of the enemy
+	EventActorTaunted game_objects.EventType = "actor_taunted"
 )
 
 // The keys of the data of the input events.
@@ -146,6 +151,8 @@ const (
 	dataDirection = "direction"
 	dataAction    = "action"
 	dataTarget    = "target"
+	// dataSlot is the number of a slot, from 1 on
+	dataSlot = "slot"
 	// dataSeenMs is the seen time of the input, in milliseconds of the sim clock, if the client says it
 	dataSeenMs = "seenMs"
 	// dataNumber is the number of the input (types.InputNumber), if it has one
@@ -181,6 +188,9 @@ const (
 
 // actionSkill is the type of the action that uses an active skill.
 const actionSkill = "skill"
+
+// actionAssign is the type of the action that puts an active skill in a slot, or empties one.
+const actionAssign = "assign"
 
 const (
 	// SightPx is how far away an enemy sees a hero that no wall hides

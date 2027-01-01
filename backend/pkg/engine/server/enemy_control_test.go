@@ -4,14 +4,18 @@ import (
 	"encoding/json"
 	"io"
 	"log"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 
+	"go-ws-server/pkg/engine/constants"
+	"go-ws-server/pkg/engine/game_maps"
 	"go-ws-server/pkg/engine/game_objects"
 	"go-ws-server/pkg/engine/simclock"
 	"go-ws-server/pkg/engine/types"
@@ -393,6 +397,103 @@ func TestActorActions_OnlyControllerOnlyEnemies(t *testing.T) {
 	}
 	if got := controlledEnemies(room); len(got) != 0 {
 		t.Errorf("%v are controlled by messages with too many actions", got)
+	}
+}
+
+// AC1.5 of Challenge: an enemy that a controller moves goes for the hero that has taunted it for 6 s while other inputs
+// come, and then does what its inputs say again, still after that hero. no e2e because the browser tests have no trained
+// enemies.
+func TestChallenge_ControlledEnemy(t *testing.T) {
+	t.Parallel()
+	st := newControlTest(t, withoutEnemyControl())
+	// The skeleton is 180 px to the right of where heroes come in, and there is much room to its right
+	rows := make([]string, 11)
+	for y := range rows {
+		rows[y] = "B" + strings.Repeat(".", 48) + "B"
+	}
+	rows[0], rows[10] = strings.Repeat("B", 50), strings.Repeat("B", 50)
+	rows[5] = "B" + strings.Repeat(".", 23) + "E" + strings.Repeat(".", 24) + "B"
+	const skeleton = "enemy-24-5"
+	game := worldGame{maps: game_maps.NewCatalog(fstest.MapFS{
+		"lane.json": {Data: []byte(`{"map_name": "Lane", "layout_file": "lane.txt", "view_size": {"x": 50, "y": 11},
+			"screen_size": {"x": 20, "y": 10}, "spawn_indices": [{"x": 15, "y": 5}]}`)},
+		"lane.txt": {Data: []byte(strings.Join(rows, "\n"))},
+	})}
+	clock := simclock.NewManualClock()
+	room, bob, err := NewGameWithPlayerAndTrainingConfig(game, "room", "bob", "lane", nil, nil, WithClock(clock))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.server.roomManager.AddGameRoom(room)
+	act := func(id string, action types.Action) { applyEvent(room, actionEvent(t, room, id, action)) }
+	x := func(id string) float64 { return storedFloat(t, room, id, constants.StateX) }
+	is := func(key string, want any) func() bool {
+		return func() bool { return storedState(t, room, skeleton, key) == want }
+	}
+
+	// Bob gets his skill point by the skeleton, which comes back
+	tickUntil(t, room, clock, "Bob kills the skeleton", func() bool {
+		if math.Abs(x(skeleton)-x(bob.ID)) < 60 {
+			act(bob.ID, types.Action{Type: "click", X: x(skeleton), Y: storedFloat(t, room, skeleton, constants.StateY), IsDown: true})
+		}
+		return is(constants.StateDead, true)()
+	})
+	act(bob.ID, types.Action{Type: "learn", Target: "challenge"})
+	// Too far away to be seen, and Alice is near
+	act(bob.ID, keyAction("A", true))
+	tickUntil(t, room, clock, "Bob is far to the left", func() bool { return x(bob.ID) < 200 })
+	act(bob.ID, keyAction("A", false))
+	alice, err := AddPlayerToGame(room, "alice", room.Password, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tickUntil(t, room, clock, "the skeleton is after Alice", is(quest.StateEngaged, true))
+
+	controller := st.connectController(room, issueControlToken(st.server, room))
+	flees := func() {
+		controller.actorsHandled(st.server, room, map[string]any{skeleton: []map[string]any{{"type": "key", "key": "D", "isDown": true}, {"type": "direction", "direction": 0.0}}})
+	}
+	flees()
+	before := x(skeleton)
+	for range 5 {
+		tickRoom(room, clock)
+	}
+	if !is(quest.StateControlled, true)() || x(skeleton) <= before {
+		t.Fatalf("its inputs take the skeleton from %v to %v, want to the right", before, x(skeleton))
+	}
+
+	act(bob.ID, keyAction("D", true))
+	tickUntil(t, room, clock, "Bob is near enough", func() bool {
+		flees()
+		return x(skeleton)-x(bob.ID) < 200
+	})
+	act(bob.ID, keyAction("D", false))
+	act(bob.ID, types.Action{Type: "skill", Target: "challenge"})
+	flees()
+	tickUntil(t, room, clock, "the skeleton is taunted", is(quest.StateControlled, false))
+	taunted, last := clock.Now(), x(skeleton)
+	// He goes back to where it does not reach him in the 6 s, past Alice
+	act(bob.ID, keyAction("A", true))
+	tickUntil(t, room, clock, "the 6 s are over", func() bool {
+		flees()
+		if x(bob.ID) < 130 {
+			act(bob.ID, keyAction("A", false))
+		}
+		return is(quest.StateControlled, true)()
+	})
+	if lasted := clock.Now().Sub(taunted); lasted != 6*time.Second {
+		t.Errorf("its inputs do nothing for %v, want 6 s", lasted)
+	}
+	if x(skeleton) >= x(alice.ID) || x(skeleton) >= last {
+		t.Errorf("in the 6 s the skeleton came from %v to %v, want it past Alice at %v to Bob", last, x(skeleton), x(alice.ID))
+	}
+	last = x(skeleton)
+	for range 75 { // An attack that it may have begun at Bob takes 1.1 s
+		flees()
+		tickRoom(room, clock)
+	}
+	if x(skeleton) <= last {
+		t.Errorf("after the 6 s its inputs take it from %v to %v, want to the right", last, x(skeleton))
 	}
 }
 

@@ -1,12 +1,12 @@
 import {
-  clickCreateNewWorld, closeMenu, continueButton, createGame, expect, exitGame, fillCreateForm, menuOf, openCreateForm, openMenu,
-  openRoomSettings, roomSettings, startTwoPlayerGame, test,
+  clickCreateNewWorld, closeMenu, continueButton, createGame, expect, exitGame, fillCreateForm, heroOf, menuOf, openCreateForm,
+  openMenu, openRoomSettings, roomSettings, startTwoPlayerGame, test,
 } from './game.js';
-import { goToMoor } from './quest.js';
+import { goToMoor, heroWindow, shootArcher, skillButton } from './quest.js';
 import { addTools, expectReadable, screenshot } from './theme.js';
 
 // A window this high shows all of each panel, without scrolling
-const HIGH = { width: 1280, height: 1800 };
+const HIGH = { width: 1280, height: 2000 };
 
 test('every text of the lobby can be read, also a hint, an error and what cannot be used', async ({ newPlayerPage }) => {
   const page = await newPlayerPage();
@@ -85,8 +85,22 @@ test('every text of the menu, the inventory and the window of the hero can be re
   // Without a point to spend its buttons cannot be used
   const hero = alice.getByRole('dialog', { name: 'Hero' });
   await expect(hero.getByRole('button', { name: 'Strength +1' })).toBeDisabled();
-  await expectReadable(alice, hero, 'Hero', '+0% melee damage', '25 stamina, 4 s cooldown, key 1', 'Needs 20 Strength', 'Needs a ranged weapon', '+1',
+  await expectReadable(alice, hero, 'Hero', '+0% melee damage', '25 stamina, 4 s cooldown', 'Needs 20 Strength', 'Needs a ranged weapon', '+1',
     'Take back all points');
+});
+
+// Longer than 15 s on a busy machine, as level 2 takes a kill
+test('the numbers of the slots of a learned skill can be read, in the one that it is in and in the others', async ({ newPlayerPage }) => {
+  test.setTimeout(60_000);
+  const alice = await newPlayerPage();
+  await createGame(alice, 'Alice');
+  await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
+  await shootArcher(alice, 'Alice');
+  await alice.setViewportSize(HIGH);
+  await alice.keyboard.press('k');
+  await skillButton(alice, 'Challenge +1').click();
+  await expect(skillButton(alice, 'Challenge in slot 1')).toHaveAttribute('aria-pressed', 'true');
+  await expectReadable(alice, heroWindow(alice), 'Slot', '1', '2', '3', '4');
 });
 
 test('every text of the settings can be read, without a name and after a refusal', async ({ newPlayerPage }) => {

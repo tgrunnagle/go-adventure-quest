@@ -117,7 +117,7 @@ test('AC2.7: B rolls and does not strike, A does nothing, and RT strikes', async
 });
 
 // The other controls are in frontend/tests/gamepad.test.mjs
-test('AC2.2 of the active skills: A uses the first skill where the right stick aims, and does not strike', async ({ newPlayerPage }) => {
+test('AC2.2 of the active skills, AC2.7 of the slots: A uses the skill in slot 1, whatever it is, where the right stick aims, and does not strike', async ({ newPlayerPage }) => {
   test.setTimeout(60_000);
   const sent = [];
   let isAlice = true;
@@ -147,6 +147,19 @@ test('AC2.2 of the active skills: A uses the first skill where the right stick a
   }, bob);
   expect(actions).toMatchObject([{ type: 'skill', target: 'bash' }]);
   expect([...clicks, ...keys]).toEqual([]);
+
+  // The point goes into another skill, which takes the slot that is free again
+  await alice.keyboard.press('k');
+  await skillButton(alice, 'Bash \u22121').click();
+  await skillButton(alice, 'Challenge +1').click();
+  await alice.keyboard.press('k');
+  await expect.poll(async () => (await heroOf(alice, 'Alice')).bar).toBe('challenge,,,');
+  for (const list of sent) list.length = 0;
+  await expectHeroGets('atk', alice, 'Alice', async () => {
+    await holdPad(alice, { buttons: [A] });
+    await holdPad(alice);
+  }, bob);
+  expect(actions).toMatchObject([{ type: 'skill', target: 'challenge' }]);
 });
 
 test('AC1.7: LT and the right mouse button hold the guard, and it stays up while either is held', async ({ newPlayerPage }) => {
@@ -183,7 +196,7 @@ test('the game page tells a player how to use an Xbox controller', async ({ newP
   await instructions.getByText('Controls', { exact: true }).click();
   for (const text of [
     'Left stick or D-pad to walk', 'Right stick to aim, RT or X to strike, B to roll, hold LT to guard',
-    'A, LB and a press of the left or the right stick to use the four skills', 'Y to pick up a weapon, RB for your next weapon',
+    'A, LB and a press of the left or the right stick to use the skills in slots 1 to 4', 'Y to pick up a weapon, RB for your next weapon',
   ]) {
     await expect(instructions.getByText(text)).toBeVisible();
   }
