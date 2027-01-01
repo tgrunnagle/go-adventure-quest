@@ -120,7 +120,8 @@ The passive ones are:
 
 ## Active skills
 
-An **active skill** is an attack that the player starts, in place of the one of the weapon. These work with the weapons of one attack set, and [Challenge](#challenge) with any weapon:
+An **active skill** is an attack that the player starts, in place of the one of the weapon. Bash, Whirl, Heavy Shot and Volley each work
+with the weapons of one attack set, and [Challenge](#challenge) with any weapon:
 
 | | Bash | Whirl | Heavy Shot | Volley |
 |---|---|---|---|---|
@@ -265,7 +266,6 @@ The kill itself still counts only for those who [harmed the enemy](quest.md#acto
 | `skills` | Heroes only: the ranks that it has learned, in the same way, such as `edge:1,vigor:2` |
 | `atk` | Heroes only: the ID of the active skill whose attack it is in, or empty. `sw` has the part of that attack |
 | `cd` | Heroes only: when the cooldowns of its skills end, in ms of the sim clock, such as `bash:1234,heavy:5678`. One that is over stays in it until the hero uses a skill again, so that no update goes out for its end |
-
 | `bar` | Heroes only: the skills in its [slots](#slots), by their IDs, such as `bash,,heavy,`. A free slot is empty |
 
 There is no event for a new level: the client notices that `lvl` grows.

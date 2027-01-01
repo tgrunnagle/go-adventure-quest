@@ -53,7 +53,7 @@ time on the room's sim clock since the tick before:
    Then the [gates](zones.md#gates) open to whose levers a hero has come, and the [searches](#path-finding) of this tick are done.
 3. The bolts fly and the blows that are due fall, in the [order](defence.md#when-an-attack-settles) of their
    attackers. Nobody dies before all have, so two actors can kill each other. Before them settle the blows on heroes
-   whose [hold](defence.md#the-hold) has passed.
+   whose [hold](defence.md#the-hold) has passed, and after them the [heals and taunts](progression.md#challenge) that are due.
 4. Those without health die, the kills are counted, and the heroes get their [experience](progression.md#who-gets-it).
 5. Each actor, item and gate whose state changed and each bolt goes into the update.
 6. The heroes that touch a [passage](zones.md#passages), and the dead whose time has come and whose checkpoint is in another zone, leave.
@@ -250,6 +250,8 @@ once it is, but for a press of the attack, which is dropped.
   one without control gives up where it last saw it.
 - **Attack.** It has the full wind-up and recovery, in which the enemy neither walks nor turns, as for a
   hero, and a shieldbearer its [pause and its guard](defence.md#the-guard-of-an-enemy) too.
+- **Taunt.** For 6 s after a hero [taunts](progression.md#challenge) it the enemy follows its script, engaged or not, and presses of the
+  attack are dropped.
 - **End of control.** 500 ms (`controlFor`) of sim time after its last input the enemy lets go of its keys
   and follows its script. An attack that it has begun runs to its end first. A reset ends the control too.
 
@@ -276,7 +278,7 @@ type `hero` or `enemy`) has:
 | `kind` | Enemies only: `skeleton`, `archer`, `brute`, `marauder`, `hunter`, `shieldbearer` or `warden` |
 | `atk` | A [boss](boss.md#the-script) only: the mechanic of the attack that it does, `sweep` or `charge`, or empty |
 | `eng` | Enemies only: whether it is [engaged](#controlled-enemies) |
-| `ctl` | Enemies only: whether outside inputs move it now, so it is controlled and engaged |
+| `ctl` | Enemies only: whether outside inputs move it now, so it is controlled, engaged and not just [taunted](progression.md#challenge) |
 | `sw` | The part of its attack: `windup`, `strike` (only in a charge), `recovery`, or empty |
 | `act` | What it does besides attacks: a part of its roll, `guard`, `stagger`, or empty ([keys](defence.md#state-keys-and-event)) |
 | `st`, `mst` | Heroes and shieldbearers: its stamina and its full stamina |

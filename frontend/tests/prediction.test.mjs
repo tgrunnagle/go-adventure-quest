@@ -48,7 +48,8 @@ function play({ walls, inputs, states }, look) {
     }
 }
 
-// AC1.7 of Challenge: the last two recordings. AC2.4 of the active skills: the four before them, and the time in which the hero stands or walks on
+// AC1.7 of Challenge: the last two recordings. AC2.4 of the active skills: the four before them, and the time in which
+// the hero stands or walks on
 test('AC1.6: the page shows at once what the rules of the server then do with the same inputs', () => {
     assert.deepEqual(recordings.map(({ name }) => name), [
         'a walk with turns', 'a key changes in a roll', 'an attack in the recovery of the one before', 'a press that is forgotten',

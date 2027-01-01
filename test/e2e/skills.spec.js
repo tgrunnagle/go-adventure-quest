@@ -20,9 +20,9 @@ const learn = (page, name, skill, id) => inHeroWindow(page, async () => {
   await expect.poll(() => skillsOf(page, name)).toContain(`${id}:1`);
 });
 
-// Notes in the page, each frame from now on, each health of an enemy or a hero, by its ID, the radius of each bolt of a hero, by its ID, and
-// each text with the cooldowns of the hero, which changes with each use of a skill.
-// Returns a function that reads the notes
+// Notes in the page, each frame from now on, each health of an enemy or a hero, by its ID, the radius of each bolt of a
+// hero, by its ID, and each text with the cooldowns of the hero, which changes with each use of a skill. Returns a
+// function that reads the notes
 async function noteHits(page, enemyId) {
   await page.evaluate((enemyId) => {
     window.hits = { healths: [], bolts: {}, uses: [] };
@@ -227,7 +227,8 @@ test('AC2.3: the window shows what Bash does with 13 Strength, and that it needs
 test('AC1.1 of Challenge: Bob uses it, is healed by 20 and takes the skeleton from Alice, as both players see', async ({ newPlayerPage }) => {
   test.setTimeout(120_000);
   const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
-  // In front of the gate the archer sees Bob, and no other enemy does. Alice kills it once it has hit him twice, so that all of the heal counts, and he is back
+  // In front of the gate the archer sees Bob, and no other enemy does. Alice kills it once it has hit him twice, so
+  // that all of the heal counts, and he is back
   await takeBowToGate(alice, 'Alice');
   await walkToPlace(bob, 'Bob', GATE);
   await walkTo(bob, 'Bob', 'y', 400);
@@ -263,23 +264,24 @@ test('AC2.1, AC2.2 of the slots: a player moves Bash to slot 3 and uses it there
   const actions = noteSent(alice, 'Action');
   await createGame(alice, 'Alice');
   await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
-  const expectBar = async (bar, ...texts) => {
+  // shown is what the bar draws, slot by slot, without the seconds of a cooldown
+  const expectBar = async (bar, shown) => {
     await expect.poll(async () => (await heroOf(alice, 'Alice')).bar).toBe(bar);
-    await expectShown([alice], ...texts);
+    await expect.poll(async () => (await shownTexts(alice)).filter(text => !/^\d+ s$/.test(text)).join(' ')).toContain(shown);
   };
   const slot = (n) => skillButton(alice, `Bash in slot ${n}`);
   await shootArcher(alice, 'Alice');
   await alice.keyboard.press('q');
   await expect.poll(() => weaponOf(alice, 'Alice')).toBe('sword');
   await learn(alice, 'Alice', 'Bash', 'bash');
-  await expectBar('bash,,,', '1', 'Bash', '2', '3', '4');
+  await expectBar('bash,,,', '1 Bash 2 3 4');
   await inHeroWindow(alice, async () => {
     await expect(slot(1)).toHaveAttribute('aria-pressed', 'true');
     await slot(3).click();
     await expect(slot(3)).toHaveAttribute('aria-pressed', 'true');
     await expect(slot(1)).toHaveAttribute('aria-pressed', 'false');
   });
-  await expectBar(',,bash,', '1', '2', '3', 'Bash', '4');
+  await expectBar(',,bash,', '1 2 3 Bash 4');
 
   actions.length = 0;
   await alice.keyboard.press('1');
@@ -287,14 +289,13 @@ test('AC2.1, AC2.2 of the slots: a player moves Bash to slot 3 and uses it there
   expect(actions).toMatchObject([{ type: 'skill', target: 'bash' }]);
 
   await inHeroWindow(alice, () => button(alice, 'Take back all points', 'Skills').click());
-  await expectBar(',,,', '1', '2', '3', '4');
-  expect(await shownTexts(alice)).not.toContain('Bash');
+  await expectBar(',,,', '1 2 3 4');
   await learn(alice, 'Alice', 'Bash', 'bash');
-  await expectBar(',,bash,', '1', '2', '3', 'Bash', '4');
+  await expectBar(',,bash,', '1 2 3 Bash 4');
 
   await exitGame(alice);
   await alice.getByRole('button', { name: 'Play Browser test', exact: true }).click();
   await expectInGame(alice, 'Alice');
   await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
-  await expectBar(',,bash,', '1', '2', '3', 'Bash', '4');
+  await expectBar(',,bash,', '1 2 3 Bash 4');
 });

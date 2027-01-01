@@ -20,9 +20,9 @@ const (
 	// bosses: a server from before them would forget that one has left its item, and to 10 with the slots, which one from
 	// before them would forget.
 	savedVersion = 10
-	// bossesVersion has no slots. activesVersion has no bosses either. gatesVersion is from before there were active skills either. skillsVersion has no
-	// gates either, attributesVersion no skills either, experienceVersion no attributes either, and zonesVersion, the
-	// first with zones, no experience either. All else is as in savedVersion
+	// bossesVersion has no slots. activesVersion has no bosses either. gatesVersion is from before there were active
+	// skills either. skillsVersion has no gates either, attributesVersion no skills either, experienceVersion no
+	// attributes either, and zonesVersion, the first with zones, no experience either. All else is as in savedVersion
 	bossesVersion     = 9
 	activesVersion    = 8
 	gatesVersion      = 7
@@ -52,7 +52,8 @@ type savedItem struct {
 	Y    float64 `json:"y"`
 }
 
-// savedHero is what outlasts a hero: its checkpoint, its experience, its attributes, its skills, its slots and what it holds.
+// savedHero is what outlasts a hero: its checkpoint, its experience, its attributes, its skills, its slots and what it
+// holds.
 type savedHero struct {
 	Version int `json:"version"`
 	// Username is the one that the player of an account had last. A hero without an account has its username as its key

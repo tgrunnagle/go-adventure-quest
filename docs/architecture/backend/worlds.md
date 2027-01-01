@@ -39,7 +39,7 @@ In the quest both have a version of their own, `savedVersion`, which is 10 ([sav
 - a zone (`savedZone`) has every item on its ground, with its ID, its kind and its place, and the IDs of its open [gates](zones.md#gates) (`openGates`), and the kinds of the [bosses](boss.md#what-it-leaves)
   that have left their weapon (`bossesLeft`);
 - a hero (`savedHero`) has its items, the equipped one, its checkpoint with the zone of it, its [experience](progression.md), and the points that it has spent on
-  each [attribute](progression.md#attributes) the ranks of its [skills](progression.md#skills), and its [slots](progression.md#slots), also a skill
+  each [attribute](progression.md#attributes), the ranks of its [skills](progression.md#skills), and its [slots](progression.md#slots), also a skill
   that has a slot but no rank any more. That of an account also has the
   `username` that its player had last.
 

@@ -83,7 +83,8 @@ var errNoSuchAction = errors.New("Invalid action. Must be a key (W, A, S, D or S
 // SPACE attacks where it looks and a left click attacks where it points. pickup, equip and drop are for
 // items. dodge rolls in a direction, guard holds the guard up, raise, lower and resetAttributes move attribute
 // points, and learn, unlearn and resetSkills skill points, which only a hero can. skill uses an active skill, and
-// assign puts one in a slot, which also only a hero can. The seen time of an action means nothing in a training room, which every stepped room is.
+// assign puts one in a slot, which also only a hero can. The seen time of an action means nothing in a training room,
+// which every stepped room is.
 func (r *rules) ParseAction(actorID string, action types.Action) (*game_objects.GameEvent, error) {
 	data := map[string]interface{}{dataPlayerID: actorID}
 	if action.SeenMs != nil && !r.isTraining {

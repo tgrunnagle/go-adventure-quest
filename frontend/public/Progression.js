@@ -42,7 +42,8 @@ export const ACTIVE_PER_POINT = { cooldownPercent: 0.5, staminaPercent: 0.25 };
 // costs. An active one has an attack that works with the weapons of its attackSet: damagePercent of the damage of the weapon
 // at rank 1, damagePercentPerRank more for each further rank, and more for each rank of the skill of its synergy. perPoint
 // is what a point on the attribute of the tree gives its attack. One without an attackSet works with any weapon: it heals, at
-// rank 1 as much as its attack says and healPerRank more for each further rank, and taunts within tauntRadiusPx. needs are what a hero has to have for any rank: a value of an attribute, or a rank of a skill before it
+// rank 1 as much as its attack says and healPerRank more for each further rank, and taunts within tauntRadiusPx. needs
+// are what a hero has to have for any rank: a value of an attribute, or a rank of a skill before it
 export const SKILL_TREES = [
     { name: 'Blade', attribute: 'str', skills: [
         { skill: 'edge', name: 'Sharp Edge', lastRank: 5, perRank: { attackSet: 'melee', damagePercent: 8 } },

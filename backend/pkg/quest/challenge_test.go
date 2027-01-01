@@ -295,6 +295,32 @@ func TestChallenge_AttackUnderWay(t *testing.T) {
 	}
 }
 
+// A press of the attack that waits for an enemy to be free is dropped as a hero taunts it.
+func TestChallenge_PressThatWaits(t *testing.T) {
+	t.Parallel()
+	room, enemy, hero := engaged(t, "E") // Too far away for its script to strike
+	room.challenger(hero, 0, 1)
+	room.look(enemy, 0)
+	room.use(hero, "challenge")
+	room.run(280 * time.Millisecond)
+	enemy.doing, enemy.doingUntil = SwingRecovery, room.clock.Now().Add(100*time.Millisecond)
+	room.key(enemy, "SPACE", true)
+	if room.run(tick); enemy.pressed == nil || enemy.isTaunted() {
+		t.Fatalf("before the taunt the press waits: %v, and the enemy is taunted: %v", enemy.pressed != nil, enemy.isTaunted())
+	}
+	if room.run(tick); enemy.pressed != nil || !enemy.isTaunted() {
+		t.Fatalf("after the taunt the press waits: %v, and the enemy is taunted: %v", enemy.pressed != nil, enemy.isTaunted())
+	}
+	for range 10 {
+		if room.run(tick); enemy.swing() == SwingWindup {
+			t.Fatal("the press from before the taunt starts an attack")
+		}
+	}
+	if enemy.swing() != "" {
+		t.Errorf("it is still in %q, want it free", enemy.swing())
+	}
+}
+
 // AC1.5: inputs neither move an enemy for 6 s after a taunt nor make it attack, and do again after that. The test in the
 // server package does it through a controller.
 func TestChallenge_InputsOfAnEnemy(t *testing.T) {

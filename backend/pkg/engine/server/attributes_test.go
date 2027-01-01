@@ -24,7 +24,8 @@ func TestAttributes_Refused(t *testing.T) {
 }
 
 // pointMoves are the actions that move the points of one kind: those that spend one and take one back, with one target
-// that there is, and the one that takes all back. Without the last two it is the use of an active skill.
+// that there is, and the one that takes all back. Without the last two it is the use of an active skill, or its
+// assignment to a slot.
 type pointMoves struct {
 	spend, takeBack, reset, known string
 	// slot is the slot of an action that has one, and wrongSlots are those that there are not

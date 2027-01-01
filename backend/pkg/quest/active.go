@@ -13,7 +13,8 @@ import (
 )
 
 // Active is what makes a skill an active one: an attack that a player starts, with the weapon that its hero has in
-// hand, or a taunt, which has no damage and works with any weapon. The attribute of its tree makes it better (see ActiveSavings and ActiveExtras).
+// hand, or a taunt, which has no damage and works with any weapon. The attribute of its tree makes it better (see
+// ActiveSavings and ActiveExtras).
 type Active struct {
 	// AttackSet is the attack set of the weapons that it works with, or empty for a taunt
 	AttackSet string `json:"attackSet"`
