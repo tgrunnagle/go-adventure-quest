@@ -88,6 +88,8 @@ export const AT_WALL = { x: 434, y: 280 };
 
 // Walks out of the camp to where the skeleton comes, and from there to a place, and stops there
 export async function goOutside(page, name, place) {
+  // A hero in the gate to the south would walk against the side of that gate
+  if ((await heroOf(page, name)).y > 300) await walkTo(page, name, 'y', 360);
   await walkTo(page, name, 'x', OUTSIDE.x);
   for (const stop of [OUTSIDE, place]) {
     // Back again if the hero goes too far while the keys are let go
