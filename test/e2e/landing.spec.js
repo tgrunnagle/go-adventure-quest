@@ -41,12 +41,18 @@ for (const [width, height] of SIZES) {
           if (!isInside || [0, 1, 2].some(i => art.data[from + i] !== screen.data[at + i])) wrong += 1;
         }
       }
-      return { scale, wrong, size: [screen.width, screen.height] };
+      // The traveller is around column 510, and stands above row 298
+      const traveller = { x: left + 510 * scale, feet: top + 298 * scale };
+      return { scale, traveller, wrong, size: [screen.width, screen.height] };
     }, await screenshot(page));
     expect(shown.size).toEqual([width, height]);
     expect(shown.scale).toBeGreaterThanOrEqual(1);
     expect(Number.isInteger(shown.scale)).toBe(true);
     expect(shown.wrong).toBe(0);
+    expect(shown.traveller.x).toBeGreaterThan(0);
+    expect(shown.traveller.x).toBeLessThan(width);
+    expect(shown.traveller.feet).toBeGreaterThan(0);
+    expect(shown.traveller.feet).toBeLessThanOrEqual(height);
   });
 }
 
@@ -99,6 +105,19 @@ for (const [width, height] of SIZES) {
     if (height === 576) expect((await pageScrolls(page)).down).toBe(true);
   });
 }
+
+test('with a large default font the page scrolls, and the list keeps room for its worlds', async ({ playwright, baseURL }) => {
+  const browser = await playwright.chromium.launch({ args: ['--blink-settings=defaultFontSize=24'] });
+  try {
+    const page = await browser.newPage({ baseURL, viewport: { width: 1280, height: 720 } });
+    await openLobbyWith(page, worlds(20));
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe('24px');
+    expect((await page.getByRole('list').boundingBox()).height).toBeGreaterThan(100);
+    expect(await pageScrolls(page)).toEqual({ down: true, aside: false });
+  } finally {
+    await browser.close();
+  }
+});
 
 test('AC2.2 of #89: a new browser has only the two forms, in which a player creates a world and another one joins it', async ({ newPlayerPage }) => {
   const [alice, bob] = [await newPlayerPage(), await newPlayerPage()];

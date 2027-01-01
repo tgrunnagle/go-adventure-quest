@@ -45,10 +45,21 @@ test('every text of the lobby can be read, also a hint, an error and what cannot
   await expect(page.getByText('Your Worlds')).toBeVisible();
   await expectReadable(page, cards, 'Continue', 'Your Worlds', 'Browser test', 'Remove');
   // Refused, with all buttons disabled meanwhile
-  await page.route('**/api/joinGame', route => route.fulfill({
-    status: 409, headers: { 'Access-Control-Allow-Origin': '*' }, json: { success: false, error: 'Room is full' },
-  }));
+  let refuse;
+  const isJoining = new Promise((resolve) => {
+    page.route('**/api/joinGame', (route) => {
+      refuse = () => route.fulfill({
+        status: 409, headers: { 'Access-Control-Allow-Origin': '*' }, json: { success: false, error: 'Room is full' },
+      });
+      resolve();
+    }, { times: 1 });
+  });
   await continueButton(page).click();
+  await isJoining;
+  await expect(page.getByRole('button', { name: 'Opening...' })).toBeVisible();
+  for (const button of await page.getByRole('button').all()) await expect(button).toBeDisabled();
+  await expectReadable(page, cards, 'Opening...', 'Play', 'Create New World', 'Join Existing World');
+  await refuse();
   await expect(page.getByText('Room is full')).toBeVisible();
   await expectReadable(page, cards, 'Room is full');
 
