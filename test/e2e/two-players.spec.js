@@ -3,7 +3,7 @@ import {
   fillCreateForm, fillJoinForm, heldSettings, heroOf, inMenu, openCreateForm, openMenu, openRoomSettings, roomSettings, shownTexts,
   startTwoPlayerGame, submitJoinForm, test,
 } from './game.js';
-import { drawnPlayers, enemyOf, strikeInReach, walkTo } from './quest.js';
+import { drawnEnemies, drawnPlayers, enemyOf, strikeInReach, walkTo } from './quest.js';
 
 // Outside the gate of the camp, near the enemy that stands there
 const OUTSIDE_X = 480;
@@ -58,6 +58,8 @@ test('a second player joins with the displayed code and password, and both see b
 
   for (const page of [alice, bob]) {
     await expect.poll(() => drawnPlayers(page)).toEqual(['Alice', 'Bob']);
+    // And the skeleton outside the gate stands out from the ground
+    await expect.poll(() => drawnEnemies(page)).toContain(ENEMY);
   }
 });
 

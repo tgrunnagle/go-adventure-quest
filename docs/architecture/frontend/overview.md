@@ -68,7 +68,7 @@ frontend/
 │
 ├── src/                            # React application
 │   ├── index.js                    # React mount point
-│   ├── index.css                   # The castle theme both pages share
+│   ├── index.css                   # The dark theme both pages share, with all colours of texts and surfaces
 │   ├── App.js                      # Router (/, /game, /signed-in routes)
 │   ├── App.css
 │   ├── Api.js                      # Axios HTTP client
@@ -106,6 +106,7 @@ frontend/
 ├── tests/                          # Game engine unit tests (task fe:test:unit), not shipped
 │   ├── fake-game.mjs               # The shared game with a player and a socket that records
 │   ├── fake-browser.mjs            # Canvas, Web Audio and other browser stand-ins, clock
+│   ├── png.mjs                     # Reads the sprites, and says how bright a colour is
 │   ├── aim.test.mjs
 │   ├── bot-names.test.mjs
 │   ├── connection.test.mjs
@@ -131,7 +132,8 @@ frontend/
 │   ├── generate-art.js             # Draws the pages' images in src/assets/, run by hand
 │   ├── generate-room-art.js        # Draws tiles.png and the backdrops, run by hand
 │   ├── generate-quest-art.js       # Draws quest.png, run by hand
-│   ├── room-tiles.js               # The tiles of each room theme, as text
+│   ├── figures.js                  # The heroes and enemies as solid models, seen from each direction
+│   ├── room-tiles.js               # The tiles of each room theme, drawn by rules
 │   └── pixel-art.js                # What the art scripts share
 ├── Dockerfile                      # Builds with Node, serves the build with nginx
 ├── nginx.conf                      # Serves the build: .js uncached, .png revalidated
@@ -228,8 +230,9 @@ menu](react-app.md#overlay-and-menu)). They connect via a global singleton:
 | Game constants | Update public/Constants.js |
 | New animation type | Add method to AnimationsManager.js |
 | New sound | Add its layers to `SOUNDS` (Sounds.js), and play it by that name: from `changeSounds()` for a change of an object's state, or with `playSoundOf()` if a player causes it. Add it to `OWN_ONLY_SOUNDS` if only the player who causes it should hear it |
-| Sprite art | Change the drawing in scripts/generate-quest-art.js, not `quest.png`, and run `node scripts/generate-quest-art.js` from `frontend/`. Keep one image pixel per art pixel, with no partly transparent pixels, and draw things facing right |
-| Room art | Change a theme's tiles in scripts/room-tiles.js or its backdrop in scripts/generate-room-art.js, not the PNG files, and run `node scripts/generate-room-art.js` from `frontend/` |
+| Sprite art | Change the drawing in scripts/generate-quest-art.js, or the model of an actor in scripts/figures.js, not `quest.png`, and run `node scripts/generate-quest-art.js` from `frontend/`. No pixel may be partly transparent, and things face right. At least a quarter of the opaque pixels of a frame are 130 bright or more, or it would not stand out from the ground (see [Brightness](rendering.md#sprites-spritesjs)) |
+| Room art | Change a theme's tiles in scripts/room-tiles.js or its backdrop in scripts/generate-room-art.js, not the PNG files, and run `node scripts/generate-room-art.js` from `frontend/`. No colour of the ground may be brighter than 90, for the same reason |
 | New room theme | Add it at the end of `ROOM_THEMES` (public/RoomThemes.js), its tiles to `TILE_ART` (scripts/room-tiles.js) and a function that draws its backdrop to `BACKDROPS` (scripts/generate-room-art.js), run that script, and name the theme in a map's JSON file (see [backend/maps.md](../backend/maps.md#maps)) |
+| Colour of a text or surface of the pages | Add it to the custom properties in src/index.css, and that of a frame to scripts/generate-art.js too. test/e2e/theme.spec.js checks that the texts have a contrast of 4.5:1 or more, and test/e2e/login/ those that only a deployment with login shows |
 | New weapon | Add it to `WEAPONS` (public/Weapons.js), draw it in scripts/generate-quest-art.js and name its frames in `FRAMES`. See [backend/items.md](../backend/items.md#weapons-and-attack-sets) for the server |
 | New sprite frame | Draw it in a free area of `quest.png` in scripts/generate-quest-art.js (or enlarge the sheet), name its rectangle in `FRAMES` (Sprites.js), and draw it with `sprites.draw()`. `task fe:test:unit` checks that it fits the sheet and is used |

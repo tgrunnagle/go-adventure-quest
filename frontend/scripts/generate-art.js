@@ -1,4 +1,4 @@
-// Draws the castle-themed pixel art of the pages into src/assets/. The images are checked in; run
+// Draws the pixel art of the pages, black iron and worn brass before a castle, into src/assets/. The images are checked in; run
 // `node scripts/generate-art.js` from frontend/ after changing this file.
 const fs = require('fs');
 const path = require('path');
@@ -237,25 +237,29 @@ function drawFrame(name, { outline, light, base, dark, pressed = false }) {
     p.save(path.join(OUT_DIR, name));
 }
 
-// 24x24, of which the outer 8 pixels are the border: wood with iron corners around parchment
+// 24x24, of which the outer 8 pixels are the border: a black iron plate with a thin line of worn brass, and a stud in each
+// corner. The inside is --iron of src/index.css, as texts lie on it
 function drawPanel() {
     const p = new Picture(24, 24);
-    p.rect(0, 0, 24, 24, '#2a1a1c');
-    p.rect(1, 1, 22, 22, '#8a5a33');
-    p.rect(1, 1, 22, 1, '#b98045');
-    p.rect(1, 1, 1, 22, '#b98045');
-    p.rect(2, 22, 21, 1, '#5f3a24');
-    p.rect(22, 2, 1, 21, '#5f3a24');
-    p.rect(4, 4, 16, 16, '#2a1a1c');
-    p.rect(5, 5, 14, 14, '#ecd9ac');
-    p.rect(5, 5, 14, 1, '#c9ae7c');
-    p.rect(5, 5, 1, 14, '#c9ae7c');
-    [0, 17].forEach(x => [0, 17].forEach(y => {
-        p.rect(x, y, 7, 7, '#2a1a1c');
-        p.rect(x + 1, y + 1, 5, 5, '#85809a');
-        p.rect(x + 1, y + 1, 5, 1, '#b5b0c6');
-        p.rect(x + 1, y + 5, 5, 1, '#5b566f');
-        p.rect(x + 3, y + 3, 1, 1, '#2a1a1c');
+    p.rect(0, 0, 24, 24, '#050609');
+    p.rect(1, 1, 22, 22, '#262a33');
+    p.rect(1, 1, 22, 1, '#5b6474');
+    p.rect(1, 1, 1, 22, '#434a58');
+    p.rect(2, 22, 21, 1, '#16181e');
+    p.rect(22, 2, 1, 21, '#16181e');
+    p.rect(3, 3, 18, 18, '#050609');
+    p.rect(4, 4, 16, 16, '#6b5a3e');
+    p.rect(5, 5, 14, 14, '#050609');
+    p.rect(6, 6, 12, 12, '#14161b');
+    // The brass is worn off in places
+    [[10, 4], [13, 19], [4, 11], [19, 14]].forEach(([x, y]) => p.set(x, y, '#3b3327'));
+    [0, 17].forEach(x => [0, 17].forEach((y) => {
+        p.rect(x + 1, y + 1, 5, 5, '#262a33');
+        [[3, 0, 1], [2, 1, 3], [1, 2, 5], [0, 3, 7], [1, 4, 5], [2, 5, 3], [3, 6, 1]].forEach(([dx, dy, w]) => p.rect(x + dx, y + dy, w, 1, '#050609'));
+        [[3, 1, 1], [2, 2, 3], [1, 3, 5], [2, 4, 3], [3, 5, 1]].forEach(([dx, dy, w]) => p.rect(x + dx, y + dy, w, 1, '#8a7148'));
+        p.set(x + 3, y + 1, '#d3b27a');
+        p.rect(x + 2, y + 2, 2, 1, '#d3b27a');
+        p.set(x + 3, y + 3, '#4a3d29');
     }));
     p.save(path.join(OUT_DIR, 'panel.png'));
 }
@@ -265,8 +269,8 @@ function drawFormMarks() {
     const down = new Picture(7, 4);
     const right = new Picture(4, 7);
     for (let i = 0; i < 4; i++) {
-        down.rect(i, i, 7 - 2 * i, 1, '#5f3a24');
-        right.rect(i, i, 1, 7 - 2 * i, '#ffd23e');
+        down.rect(i, i, 7 - 2 * i, 1, '#b8945c');
+        right.rect(i, i, 1, 7 - 2 * i, '#dcb877');
     }
     down.save(path.join(OUT_DIR, 'arrow-down.png'));
     right.save(path.join(OUT_DIR, 'arrow-right.png'));
@@ -293,13 +297,16 @@ function stampOutlined(p, left, top, shape, colors, outline) {
 fs.mkdirSync(OUT_DIR, { recursive: true });
 drawLandingScene();
 drawPanel();
-const GOLD = { outline: '#2a1a1c', light: '#ffe07a', base: '#e5a536', dark: '#a8641f' };
-const GREY = { outline: '#17132a', light: '#b5b0c6', base: '#9a95b0', dark: '#5d5875' };
-const RED = { outline: '#24101c', light: '#ee8071', base: '#b93a45', dark: '#701f38' };
+// Each base is a surface of src/index.css, with a text on it
+const GOLD = { outline: '#050609', light: '#d3b27a', base: '#a8874f', dark: '#5f4a2a' };
+const GREY = { outline: '#050609', light: '#6a7384', base: '#3c4250', dark: '#22262f' };
+const RED = { outline: '#050609', light: '#a8443f', base: '#6e1f22', dark: '#3a1013' };
 Object.entries({ gold: GOLD, stone: GREY, red: RED }).forEach(([name, colors]) => {
     drawFrame(`button-${name}.png`, colors);
     drawFrame(`button-${name}-pressed.png`, { ...colors, pressed: true });
 });
-drawFrame('field.png', { outline: '#5f3a24', light: '#fffaf0', base: '#fbf1d3', dark: '#cdb88a', pressed: true });
-drawFrame('plaque.png', { outline: '#120f20', light: '#5d5675', base: '#262138', dark: '#1b172b' });
+drawFrame('button-disabled.png', { outline: '#050609', light: '#3c4250', base: '#262a33', dark: '#16181e' });
+drawFrame('field.png', { outline: '#6b5a3e', light: '#2b303b', base: '#1d2028', dark: '#0c0d11', pressed: true });
+drawFrame('field-disabled.png', { outline: '#3c4250', light: '#1d2028', base: '#14161b', dark: '#0c0d11', pressed: true });
+drawFrame('plaque.png', { outline: '#050609', light: '#434a58', base: '#14161b', dark: '#0c0d11' });
 drawFormMarks();

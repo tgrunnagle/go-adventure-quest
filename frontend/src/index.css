@@ -1,15 +1,41 @@
-/* The castle theme shared by both pages. scripts/generate-art.js draws the images,
-   which show at --art-px screen pixels per art pixel. */
+/* The dark theme shared by both pages: black iron, bone and worn brass. scripts/generate-art.js draws the images, which show
+   at --art-px screen pixels per art pixel. All colours of texts and surfaces are here. test/e2e/theme.spec.js checks that
+   every text has a contrast of 4.5:1 or more to what is behind it, so a new colour has to be tried on its surface. */
 :root {
+  color-scheme: dark;
   --art-px: 3px;
   /* For headings and buttons only: its 5 and 8 look like S, and its 0 like O */
   --title-font: 'Pixelify Sans', 'Courier New', monospace;
   --text-font: 'VT323', 'Courier New', monospace;
   /* For room codes and passwords, which mix 0 and O: its 0 has a slash */
   --code-font: 'Departure Mono', 'Courier New', monospace;
-  --ink: #3a2430;
-  --parchment: #fbf1d3;
-  --gold: #ffd23e;
+
+  /* Texts */
+  --bone: #d9d2c0;
+  --hint: #a8a292;
+  --brass: #b8945c; /* headings */
+  --brass-light: #dcb877; /* what stands out in a text, and names */
+  --warning: #e08a7a;
+  --disabled: #a8a396;
+  --on-brass: #14110c;
+
+  /* Surfaces. Those with a frame are pictures in the same colours */
+  --night: #0c0d11;
+  --iron: #14161b;
+  --field: #1d2028;
+  --stone: #3c4250;
+  --brass-plate: #a8874f;
+  --worn-line: #6b5a3e;
+  --warning-surface: #2a1214;
+  --warning-line: #7c2a2c;
+  --over-game: rgba(10, 11, 14, 0.8); /* behind a text that lies over the world */
+  --over-map: rgba(10, 11, 14, 0.35); /* the window of the map, which shows the game through */
+  --over-page: rgba(6, 7, 10, 0.78); /* over what a modal window covers */
+
+  --castle-sky: #1a1735; /* the top of the castle picture, above which a high window shows more */
+
+  /* Pale moonlight, which nothing else has */
+  --focus: #c9d6e8;
 }
 
 body {
@@ -17,8 +43,8 @@ body {
   font-family: var(--text-font);
   font-size: 1.3rem;
   line-height: 1.1;
-  background-color: #1a1729;
-  color: var(--ink);
+  background-color: var(--night);
+  color: var(--bone);
 }
 
 .btn,
@@ -30,7 +56,7 @@ body {
   border-image: url('./assets/button-gold.png') 5 fill;
   image-rendering: pixelated;
   background: none;
-  color: var(--ink);
+  color: var(--on-brass);
   font-family: var(--title-font);
   font-size: 1.15rem;
   font-weight: bold;
@@ -50,7 +76,8 @@ body {
 }
 
 .btn:disabled {
-  border-image-source: url('./assets/button-stone.png');
+  border-image-source: url('./assets/button-disabled.png');
+  color: var(--disabled);
   cursor: not-allowed;
   filter: none;
 }
@@ -59,7 +86,7 @@ button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 summary:focus-visible {
-  outline: var(--art-px) solid var(--gold);
+  outline: var(--art-px) solid var(--focus);
   outline-offset: 0;
 }
 
@@ -72,7 +99,7 @@ select {
   border-image: url('./assets/field.png') 4 fill;
   image-rendering: pixelated;
   background: none;
-  color: var(--ink);
+  color: var(--bone);
   font-family: inherit;
   font-size: 1.4rem;
 }
@@ -83,7 +110,7 @@ input {
 }
 
 input::placeholder {
-  color: #7d6653;
+  color: var(--hint);
   opacity: 1;
 }
 
@@ -92,21 +119,26 @@ select {
   padding-right: 2rem;
   /* Without fill, which would cover the arrow */
   border-image-slice: 4;
-  background: #fbf1d3 url('./assets/arrow-down.png') no-repeat right 0.25rem center;
+  background: var(--field) url('./assets/arrow-down.png') no-repeat right 0.25rem center;
   background-clip: padding-box;
   background-size: calc(7 * var(--art-px)) calc(4 * var(--art-px));
   cursor: pointer;
 }
 
+select:disabled {
+  background-color: var(--iron);
+}
+
 /* The open list is the browser's own */
 option {
-  background-color: var(--parchment);
-  color: var(--ink);
+  background-color: var(--field);
+  color: var(--bone);
 }
 
 input:disabled,
 select:disabled {
-  opacity: 0.6;
+  color: var(--disabled); /* not see-through, or it could not be read */
+  border-image-source: url('./assets/field-disabled.png');
   cursor: not-allowed;
 }
 

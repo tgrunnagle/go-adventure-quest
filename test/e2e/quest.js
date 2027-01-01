@@ -246,17 +246,18 @@ export async function expectLooksTowards(page, name, { x, y }) {
   expect(Math.cos(Math.atan2(way.y, way.x) - Math.atan2(y - at.y, x - at.x))).toBeGreaterThan(0.99);
 }
 
-// Which heroes a player can see in the page, by whether the middle of the body looks different in a frame without it.
-// Also a hero behind a wall counts, if the wall is see-through
-export const drawnPlayers = (page) => page.evaluate(async (BODY_HEIGHT_PX) => {
+// Which actors of a type a player can see in the page, by their state key: whether the middle of the body looks different in
+// a frame without it, and much of it brighter or darker than the ground. Also one behind a wall counts, if the wall is
+// see-through
+const drawnActors = (page, type, key) => page.evaluate(async ([BODY_HEIGHT_PX, type, key]) => {
   const { ctx, gameStateManager } = window.gameInstance;
   // The game requested its callback for this frame first, so it has already drawn when this one runs
   const frame = () => new Promise(resolve => { requestAnimationFrame(resolve); });
   const drawn = [];
-  for (const hero of Object.values(gameStateManager.gameObjects).filter(({ serverState }) => serverState.objectType === 'hero')) {
+  for (const actor of Object.values(gameStateManager.gameObjects).filter(({ serverState }) => serverState.objectType === type)) {
     const pixels = async () => {
       const timestamp = await frame();
-      const { predictedX, predictedY } = hero.interpPosition(timestamp);
+      const { predictedX, predictedY } = actor.interpPosition(timestamp);
       const { x, y } = gameStateManager.camera.toCanvas({ x: predictedX, y: predictedY });
       const middle = ctx.getTransform().transformPoint({ x, y: y - BODY_HEIGHT_PX });
       return ctx.getImageData(Math.floor(middle.x) - 5, Math.floor(middle.y) - 5, 11, 11).data;
@@ -264,15 +265,38 @@ export const drawnPlayers = (page) => page.evaluate(async (BODY_HEIGHT_PX) => {
     await frame();
     const shown = await pixels();
     const parts = ['renderGround', 'render', 'renderOver'];
-    for (const part of parts) hero[part] = () => {};
+    for (const part of parts) actor[part] = () => {};
     const without = await pixels();
-    for (const part of parts) delete hero[part];
-    const changed = shown.filter((value, i) => i % 4 === 0 && [0, 1, 2].some(color => shown[i + color] !== without[i + color]));
-    // Most of the 121 pixels
-    if (changed.length > 60) drawn.push(hero.serverState.name);
+    for (const part of parts) delete actor[part];
+    const starts = Array.from({ length: shown.length / 4 }, (_, i) => 4 * i);
+    const changed = starts.filter(i => [0, 1, 2].some(color => shown[i + color] !== without[i + color]));
+    const brightness = (data, i) => 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+    const standsOut = starts.filter(i => Math.abs(brightness(shown, i) - brightness(without, i)) >= 40);
+    // Most of the 121 pixels, and a fifth
+    if (changed.length > 60 && standsOut.length > 24) drawn.push(actor.serverState[key]);
   }
   return drawn.sort();
-}, BODY_HEIGHT_PX);
+}, [BODY_HEIGHT_PX, type, key]);
+export const drawnPlayers = (page) => drawnActors(page, 'hero', 'name');
+export const drawnEnemies = (page) => drawnActors(page, 'enemy', 'id');
+
+// Which picture of the quest sheet the page draws for the body of a hero in its next frame, and whether it is mirrored
+export const drawnFigure = (page, name) => page.evaluate((name) => new Promise((resolve) => {
+  const { ctx, gameStateManager } = window.gameInstance;
+  const hero = Object.values(gameStateManager.gameObjects).find(({ serverState }) => serverState.name === name);
+  hero.render = (...args) => {
+    delete hero.render;
+    const drawn = [];
+    ctx.drawImage = function (image, ...place) {
+      if (image.src?.endsWith('/quest.png')) drawn.push([...place.slice(0, 4), this.getTransform().a < 0 ? 'mirrored' : 'as it is']);
+      CanvasRenderingContext2D.prototype.drawImage.call(this, image, ...place);
+    };
+    hero.render(...args);
+    delete ctx.drawImage;
+    // Its weapon is smaller
+    resolve(String(drawn.find(([, , width, height]) => width === 32 && height === 36)));
+  };
+}), name);
 
 // Clicks on an enemy, where the page shows it
 export async function strike(page, id) {
