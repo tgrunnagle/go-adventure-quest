@@ -3,8 +3,15 @@ import { Constants } from '../Constants.js';
 import { FRAMES, sprites } from '../Sprites.js';
 import { boxAround, GameObjectWithPosition } from './GameObject.js';
 
-// The pictures of the bolts of spells, by the ID of the skill, each with the radius that it is drawn for
-const SPELL_LOOKS = new Map([['firebolt', { frame: 'firebolt', radius: 6 }], ['fireball', { frame: 'fireball', radius: 9 }]]);
+// The pictures of the bolts of spells, by the ID of the skill, each with the radius that it is drawn for and its
+// colour until the pictures load
+const FIRE_COLOR = Constants.EXPLOSION_COLORS[1];
+const SPELL_LOOKS = new Map([
+    ['firebolt', { frame: 'firebolt', radius: 6, color: FIRE_COLOR }],
+    ['fireball', { frame: 'fireball', radius: 9, color: FIRE_COLOR }],
+    ['icebolt', { frame: 'icebolt', radius: 6, color: Constants.ICE_COLOR }],
+    ['lightning', { frame: 'lightning', radius: 5, color: Constants.LIGHTNING_COLOR }],
+]);
 // And of the others: of Heavy Shot, and of all else
 const LOOKS = [{ frame: 'heavyBolt', radius: 8 }, { frame: 'bolt', radius: 5 }];
 
@@ -63,7 +70,7 @@ export class BoltGameObject extends GameObjectWithPosition {
             this.drawAlong(canvasCtx, middle, (from) => sprites.draw(canvasCtx, frame, from, -FRAMES[frame].h / 2));
             return;
         }
-        canvasCtx.fillStyle = SPELL_LOOKS.has(this.serverState.atk) ? Constants.EXPLOSION_COLORS[1] : Constants.BOLT_COLOR;
+        canvasCtx.fillStyle = this.look.color ?? Constants.BOLT_COLOR;
         canvasCtx.beginPath();
         canvasCtx.arc(middle.x, middle.y, this.serverState.rad, 0, Math.PI * 2);
         canvasCtx.fill();

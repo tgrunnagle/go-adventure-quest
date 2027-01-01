@@ -658,8 +658,13 @@ test('AC1.4: the page has the reach and the arc of each sweep of the server, and
     }
     assert.deepEqual([...ENEMY_LOOKS.keys()].sort(), enemies.map(({ kind }) => kind).sort());
     const actives = read('progression').skillTrees.flatMap(({ skills }) => skills).filter(({ active }) => active?.attack.mechanic === 'sweep');
-    assert.deepEqual(actives.map(({ skill }) => skill), ['bash', 'whirl']);
-    for (const { skill, active: { attack } } of actives) {
+    assert.deepEqual(actives.map(({ skill }) => skill), ['bash', 'whirl', 'nova']);
+    for (const { skill, active: { attack, mana } } of actives) {
+        if (mana) {
+            // No blade strikes in a spell: its ring shows how far it reaches
+            assert.deepEqual(sweepOf({ wpn: 'sword', atk: skill }), sweepOf({ wpn: 'sword' }), skill);
+            continue;
+        }
         const { reachPx, halfArcRad } = sweepOf({ wpn: 'sword', atk: skill });
         assert.equal(reachPx, attack.reachPx, skill);
         assertNear(halfArcRad, Math.min(Math.PI, attack.halfArcRad), skill);
@@ -1274,23 +1279,28 @@ test('the window of a hero shows its skills, what they give and what is missing,
 
     const first = sheet({ skills: '' });
     assert.equal(first.freeSkills, 0);
-    assert.deepEqual(first.trees.map(({ name, skills }) => [name, ...skills.map(({ id }) => id)]), [['Blade', 'edge', 'bash', 'whirl'], ['Bow', 'flight', 'heavy', 'volley'], ['Endurance', 'vigor', 'breath', 'bulwark', 'challenge'], ['Fire', 'warmth', 'firebolt', 'fireball']]);
+    assert.deepEqual(first.trees.map(({ name, skills }) => [name, ...skills.map(({ id }) => id)]), [['Blade', 'edge', 'bash', 'whirl'], ['Bow', 'flight', 'heavy', 'volley'], ['Endurance', 'vigor', 'breath', 'bulwark', 'challenge'], ['Fire', 'warmth', 'firebolt', 'fireball'],
+        ['Frost', 'chill', 'icebolt', 'nova'], ['Lightning', 'storm', 'lightning', 'chain']]);
     assert.deepEqual(first.trees.flatMap(({ skills }) => skills).map(({ name, rank, lastRank, now, next }) => [name, rank, lastRank, now, next]), [
         ['Sharp Edge', 0, 5, '+0% melee damage', '+8%'], ['Bash', 0, 5, '0 damage', '38'], ['Whirl', 0, 5, '0 damage', '28'],
         ['True Flight', 0, 5, '+0% ranged damage', '+8%'], ['Heavy Shot', 0, 5, null, null], ['Volley', 0, 5, null, null], ['Vigor', 0, 5, '+0% health', '+8%'],
         ['Deep Breath', 0, 5, '+0% stamina', '+6%'], ['Bulwark', 0, 5, '\u22120% stamina for a blocked blow', '\u22126%'],
         ['Challenge', 0, 5, 'Heals 0', 20],
         ['Warmth', 0, 5, '+0% mana back per second', '+15%'], ['Firebolt', 0, 5, '0 damage', 30], ['Fireball', 0, 5, '0 damage', 35],
+        ['Deep Chill', 0, 5, '+0 s for each slow', '+0.4 s'], ['Ice Bolt', 0, 5, '0 damage', 20], ['Frost Nova', 0, 5, '0 damage', 15],
+        ['Storm Mastery', 0, 5, '+0% damage of Lightning spells', '+8%'], ['Lightning', 0, 5, '0 damage', 22], ['Chain Lightning', 0, 5, '0 damage', 28],
     ]);
-    assert.deepEqual(buttons({}), Array(13).fill([false, false]), 'level 1');
+    assert.deepEqual(buttons({}), Array(19).fill([false, false]), 'level 1');
     assert.deepEqual(row(first, 'whirl').missing, ['Needs 20 Strength', 'Needs Bash']);
     assert.deepEqual(row(first, 'volley').missing, ['Needs 20 Dexterity', 'Needs Heavy Shot']);
     assert.deepEqual(row(first, 'bulwark').missing, ['Needs 20 Constitution', 'Needs Vigor']);
     assert.deepEqual(row(first, 'fireball').missing, ['Needs 20 Intelligence', 'Needs Firebolt']);
+    assert.deepEqual(row(first, 'nova').missing, ['Needs 20 Intelligence', 'Needs Ice Bolt']);
+    assert.deepEqual(row(first, 'chain').missing, ['Needs 20 Intelligence', 'Needs Lightning']);
 
     const [can, cannot] = [[true, false], [false, false]];
-    assert.deepEqual(buttons({ lvl: 2 }), [can, can, cannot, can, can, cannot, can, can, cannot, can, can, can, cannot], 'a point, and a server without skills');
-    assert.deepEqual(buttons({ lvl: 2, skills: 'vigor:1' }), [...Array(6).fill(cannot), [false, true], ...Array(6).fill(cannot)], 'the point is spent');
+    assert.deepEqual(buttons({ lvl: 2 }), [can, can, cannot, can, can, cannot, can, can, cannot, can, can, can, cannot, can, can, cannot, can, can, cannot], 'a point, and a server without skills');
+    assert.deepEqual(buttons({ lvl: 2, skills: 'vigor:1' }), [...Array(6).fill(cannot), [false, true], ...Array(12).fill(cannot)], 'the point is spent');
     assert.deepEqual(row(sheet({ lvl: 20, attrs: 'con:9', skills: 'vigor:1' }), 'bulwark').missing, ['Needs 20 Constitution']);
     assert.deepEqual(row(sheet({ lvl: 20, attrs: 'con:10' }), 'bulwark').missing, ['Needs Vigor']);
     assert.equal(row(sheet({ lvl: 20, attrs: 'con:10', skills: 'vigor:1' }), 'bulwark').canLearn, true);
@@ -1365,8 +1375,34 @@ test('the window shows the damage, the mana and the cooldown of a spell, whateve
 });
 
 // AC2.5 of the active skills
+// TestFrostAndLightning_Numbers has the same numbers for the server
+test('AC3.1: the window shows what the spells of Frost and Lightning do, how long they slow, and what the passive skills add', () => {
+    const shown = (attrs, skills, id) => {
+        const { now, next, details } = heroSheet(hero('ann', { lvl: 20, attrs, skills })).trees.flatMap(tree => tree.skills).find(skill => skill.id === id);
+        return [now, next, details];
+    };
+    const all = (rank) => ['chill', 'icebolt', 'nova', 'storm', 'lightning', 'chain'].map(id => `${id}:${rank}`).join();
+    const strikes = 'Strikes up to 3 enemies: one within 240 px, and then each within 120 px of the last';
+    for (const [id, atFirst, atLast] of [
+        ['icebolt', ['20 damage', 26, 'Slows for 2 s. 12 mana, 2 s cooldown'], ['69 damage', null, 'Slows for 4 s. 10.3 mana, 1.43 s cooldown']],
+        ['nova', ['17 damage', 22, '+2 from Ice Bolt, 2 for each rank. Hits all enemies within 100 px. Slows for 2 s. 25 mana, 6 s cooldown'],
+            ['71 damage', null, '+10 from Ice Bolt, 2 for each rank. Hits all enemies within 100 px. Slows for 4 s. 21.4 mana, 4.29 s cooldown']],
+        ['lightning', ['22 damage', 28, 'Flies through enemies. 14 mana, 2.5 s cooldown'], ['91 damage', null, 'Flies through enemies. 12 mana, 1.79 s cooldown']],
+        ['chain', ['31 damage', 38, `+3 from Lightning, 3 for each rank. ${strikes}. 28 mana, 6 s cooldown`],
+            ['140 damage', null, `+15 from Lightning, 3 for each rank. ${strikes}. 24 mana, 4.29 s cooldown`]],
+    ]) {
+        assert.deepEqual(shown('', 'icebolt:1,nova:1,lightning:1,chain:1', id), atFirst);
+        assert.deepEqual(shown('int:57', all(5), id), atLast);
+    }
+    assert.deepEqual(shown('', all(2), 'chill').slice(0, 2), ['+0.8 s for each slow', '+1.2 s']);
+    assert.deepEqual(shown('', all(2), 'storm').slice(0, 2), ['+16% damage of Lightning spells', '+24%']);
+    // Storm Mastery does nothing for the other trees
+    assert.deepEqual(shown('', 'storm:5,firebolt:1', 'firebolt').slice(0, 2), ['30 damage', 38]);
+});
+
 test('each active skill has a pose or bolts and a sound of its own, for the own hero and for others', (t) => {
-    const skills = { bash: 'sword', whirl: 'sword', heavy: 'bow', volley: 'bow', challenge: 'sword', firebolt: 'sword', fireball: 'bow' };
+    const skills = { bash: 'sword', whirl: 'sword', heavy: 'bow', volley: 'bow', challenge: 'sword', firebolt: 'sword', fireball: 'bow',
+        icebolt: 'sword', nova: 'sword', lightning: 'bow', chain: 'sword' };
     const secs = [0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4];
     // What the own hero shows is what its prediction says, and what others do is what the server says
     for (const isOwn of [true, false]) {
@@ -1383,8 +1419,9 @@ test('each active skill has a pose or bolts and a sound of its own, for the own 
             }).join()).join();
         };
         const poses = [posesOf('sword', ''), posesOf('bow', ''), ...Object.entries(skills).map(([atk, wpn]) => posesOf(wpn, atk))];
-        poses.push(posesOf('bow', 'challenge'), posesOf('bow', 'firebolt'), posesOf('sword', 'fireball'));
-        assert.equal(new Set(poses).size, 12, `the own hero: ${isOwn}`);
+        poses.push(posesOf('bow', 'challenge'), posesOf('bow', 'firebolt'), posesOf('sword', 'fireball'),
+            posesOf('bow', 'icebolt'), posesOf('bow', 'nova'), posesOf('sword', 'lightning'), posesOf('bow', 'chain'));
+        assert.equal(new Set(poses).size, 20, `the own hero: ${isOwn}`);
     }
     // Whirl goes all the way round, and Bash as wide as a strike, but more slowly
     const swept = (atk) => {
@@ -1407,32 +1444,33 @@ test('each active skill has a pose or bolts and a sound of its own, for the own 
             }
             return played.mock.calls.at(-1).arguments;
         });
-        assert.equal(played.mock.callCount(), 8);
-        assert.deepEqual(names.map(([name]) => name), ['bash', 'whirl', 'heavy', 'volley', 'challenge', 'firebolt', 'fireball', 'swing']);
+        assert.equal(played.mock.callCount(), 12);
+        assert.deepEqual(names.map(([name]) => name), ['bash', 'whirl', 'heavy', 'volley', 'challenge', 'firebolt', 'fireball', 'icebolt', 'nova', 'lightning', 'chain', 'swing']);
         assert.ok(names.every(([name, isOwn]) => SOUNDS[name] && isOwn === (id === 'ann')));
     }
-    assert.equal(new Set(['swing', 'shot', 'bash', 'whirl', 'heavy', 'volley', 'challenge', 'firebolt', 'fireball', 'explosion'].map(name => JSON.stringify(SOUNDS[name]))).size, 10);
+    const names = ['swing', 'shot', ...Object.keys(skills), 'explosion'];
+    assert.equal(new Set(names.map(name => JSON.stringify(SOUNDS[name]))).size, names.length);
 });
 
-test('a flame grows in front of a hero that casts a spell, and is gone as the bolt flies', (t) => {
+test('a flame, a shard or a spark grows in front of a hero that casts a spell, and is gone as the bolt flies', (t) => {
     t.mock.method(sprites, 'tintedFrame', name => ({ name }));
     sprites.images = { quest: { sheet: 'quest' }, tiles: { sheet: 'tiles' } };
-    const flame = (atk, sw, ms) => {
+    const flame = (atk, sw, ms, cast = atk) => {
         const { bob } = questWith(hero('bob', { atk, sw, dir: unprojectAngle(0) })).gameObjects;
         bob.swingStartMs = 1000;
         const { ctx } = new FakeCanvas();
         bob.render(ctx, 1000 + ms);
-        const { x, y, w, h } = FRAMES[atk] ?? {};
+        const { x, y, w, h } = FRAMES[cast] ?? {};
         const drawn = ctx.drawn.find(({ name, args }) => name === 'drawImage' && args[1] === x && args[2] === y && args[3] === w && args[4] === h);
         return drawn && { scale: drawn.scale, isAhead: drawn.x > project({ x: 1000, y: 700 }).x };
     };
-    for (const [atk, windupMs] of [['firebolt', 300], ['fireball', 450]]) {
-        const [early, late] = [flame(atk, 'windup', windupMs / 3), flame(atk, 'windup', windupMs)];
+    for (const [atk, windupMs, cast] of [['firebolt', 300], ['fireball', 450], ['icebolt', 300], ['lightning', 350], ['chain', 400, 'lightning']]) {
+        const [early, late] = [flame(atk, 'windup', windupMs / 3, cast), flame(atk, 'windup', windupMs, cast)];
         // As long as the projection shows the way to the right
         assertNear(early.scale, projectedLength(unprojectAngle(0)) / 3, `${atk} early`);
         assertNear(late.scale, projectedLength(unprojectAngle(0)), `${atk} late`);
         assert.ok(late.isAhead, `the flame of ${atk} is in front of the hero`);
-        assert.equal(flame(atk, 'recovery', 10), undefined);
+        assert.equal(flame(atk, 'recovery', 10, cast), undefined);
     }
     assert.equal(flame('bash', 'windup', 100), undefined);
 });
@@ -1461,6 +1499,95 @@ test('an explosion covers the ground as far as it harms, then fades, and is hear
     }
 });
 
+test('AC3.2: Frost Nova draws a ring of ice as far as it harms, faint in the wind-up, which then grows and fades, by the own hero and by others', () => {
+    for (const isOwn of [true, false]) {
+        const manager = questWith(hero('ann'), hero('bob'));
+        const caster = manager.gameObjects[isOwn ? 'ann' : 'bob'];
+        // What the own hero shows is what its prediction says
+        const ring = (atk, sw, ms, dead = false) => {
+            Object.assign(caster.serverState, { atk: isOwn ? '' : atk, sw: isOwn ? '' : sw, dead });
+            if (isOwn) caster.interpPosition = () => ({ predictedX: 1000, predictedY: 700 });
+            if (isOwn) caster.predicted = { dx: 0, dy: 0, sw, atk, act: '', startedBy: null };
+            caster.swingStartMs = 1000;
+            const { ctx } = new FakeCanvas();
+            caster.renderGround(ctx, 1000 + ms);
+            const [, oval] = ctx.drawn.filter(({ name }) => name === 'ellipse'); // The first is its shadow
+            return oval && { at: oval.args.slice(0, 4), alpha: ctx.strokes[0].alpha, shards: ctx.polygons.length };
+        };
+        const { x, y } = project({ x: 1000, y: 700 });
+        const whole = [x, y, ...groundOval(14 + 100)];
+        const [windup, early, grown, late] = [ring('nova', 'windup', 100), ring('nova', 'recovery', 50), ring('nova', 'recovery', 160), ring('nova', 'recovery', 300)];
+        assert.deepEqual(windup.at, whole);
+        assert.equal(windup.shards, 0);
+        assert.ok(early.at[2] < whole[2]);
+        assert.deepEqual([grown.at, late.at], [whole, whole]);
+        assert.ok(grown.alpha > windup.alpha && late.alpha < grown.alpha);
+        assert.equal(grown.shards, Constants.NOVA_SHARD_COUNT);
+        for (const none of [ring('nova', 'recovery', 400), ring('nova', '', 50), ring('nova', 'recovery', 50, true), ring('whirl', 'recovery', 50), ring('icebolt', 'windup', 50)]) {
+            assert.equal(none, undefined);
+        }
+    }
+});
+
+test('AC3.2: the path of Chain Lightning goes from body to body, and sparks at its caster if it strikes nobody', (t) => {
+    for (const attackerID of ['ann', 'bob']) {
+        const manager = questWith(hero('ann'), hero('bob'));
+        const played = t.mock.method(manager.sounds, 'play', () => {});
+        t.mock.method(performance, 'now', () => 5000);
+        const places = [[1000, 700], [1100, 700], [1150, 760]];
+        const pathsOf = (points, atMs) => {
+            manager.animationManager.reset();
+            manager.handleGameStateUpdate({ seq: 2, objectStates: byId(hero(attackerID)), events: [{ type: 'chained', data: { attackerID, x: 1000, y: 700, points } }] });
+            const { ctx } = new FakeCanvas();
+            manager.animationManager.render(ctx, atMs);
+            assert.equal(new Set(ctx.strokes.map(({ strokeStyle }) => strokeStyle)).size, atMs < 5400 ? 3 : 0);
+            return ctx.strokes[0]?.paths;
+        };
+        const bodies = places.map(([x, y]) => {
+            const at = project({ x, y });
+            return [at.x, at.y - Constants.BODY_HEIGHT_PX];
+        });
+        const paths = pathsOf(places, 5100);
+        for (const i of [0, 1]) {
+            const way = paths[i];
+            assert.deepEqual([way[0], way.at(-1)], [bodies[i], bodies[i + 1]]);
+            assert.ok(way.length > 3, 'it has corners');
+        }
+        // And sparks around the two
+        assert.deepEqual(paths.slice(2).map(([from]) => from), [...Array(6).fill(bodies[1]), ...Array(6).fill(bodies[2])]);
+        assert.deepEqual(pathsOf(places.slice(0, 1), 5100).map(([from]) => from), Array(6).fill(bodies[0]));
+        assert.equal(pathsOf(places, 5000 + Constants.CHAIN_TIME_SEC * 1000), undefined);
+        // Its sound is that of the cast
+        assert.equal(played.mock.callCount(), 0);
+        t.mock.reset();
+    }
+});
+
+test('AC1.1: a slow enemy is drawn bluish, and is as before when the slow is over', (t) => {
+    const tinted = t.mock.method(sprites, 'tintedFrame', (name, tint, isFlat) => ({ name, tint, isFlat }));
+    const drawnAlone = (state) => {
+        const { ctx } = new FakeCanvas();
+        questWith(enemy('bones', state)).gameObjects.bones.render(ctx, performance.now());
+        return ctx.drawn;
+    };
+    for (const kind of ENEMY_LOOKS.keys()) {
+        const coatsOf = (slow) => {
+            sprites.images = { quest: { sheet: 'quest' }, tiles: { sheet: 'tiles' } };
+            return drawnAlone({ kind, slow }).filter(({ name, args }) => name === 'drawImage' && args[0].isFlat);
+        };
+        const [coat, ...others] = coatsOf(4200);
+        assert.equal(others.length, 0);
+        assert.deepEqual([coat.args[0].tint, coat.alpha], [Constants.ACTOR_SLOW_COLOR, Constants.ACTOR_SLOW_ALPHA]);
+        assert.ok(coat.args[0].name.startsWith(ENEMY_LOOKS.get(kind).sprite), coat.args[0].name);
+        for (const slow of [0, undefined]) assert.equal(coatsOf(slow).length, 0);
+        // And before the pictures load
+        sprites.images = {};
+        const colorOf = (slow) => drawnAlone({ kind, slow }).find(({ name }) => name === 'arc').fillStyle;
+        assert.deepEqual([colorOf(4200), colorOf(0)], [Constants.ACTOR_SLOW_COLOR, ENEMY_LOOKS.get(kind).color]);
+    }
+    assert.ok(tinted.mock.callCount() > 0);
+});
+
 // AC2.5 of the active skills: the bolt of Heavy Shot is wider
 test('a bolt is drawn at its radius, with its tip at the front of the circle that hits', () => {
     const boxOf = (rad, atk = '') => {
@@ -1479,6 +1606,7 @@ test('a bolt is drawn at its radius, with its tip at the front of the circle tha
     for (const [rad, { w, h }, scale, atk] of [
         [5, FRAMES.bolt, 1], [8, FRAMES.heavyBolt, 1, 'heavy'], [4, FRAMES.bolt, 0.8], [10, FRAMES.heavyBolt, 1.25],
         [6, FRAMES.firebolt, 1, 'firebolt'], [9, FRAMES.fireball, 1, 'fireball'],
+        [6, FRAMES.icebolt, 1, 'icebolt'], [5, FRAMES.lightning, 1, 'lightning'],
     ]) {
         const want = { tip: rad * project({ x: 1, y: -1 }).x / Math.SQRT2, height: h * scale, aside: 0, box: w * scale };
         const drawn = boxOf(rad, atk);

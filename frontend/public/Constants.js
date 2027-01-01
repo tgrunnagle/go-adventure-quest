@@ -136,6 +136,25 @@ export class Constants {
     static EXPLOSION_SPARK_COUNT = 16;
     static EXPLOSION_SPARK_SIZE_PX = 4;
     static EXPLOSION_SPARK_RISE_PX = 34; // how high the highest gets over the ground
+    static ICE_COLOR = '#8fd0f5'; // of Ice Bolt until its sprite loads, and of the rim of Frost Nova
+    static LIGHTNING_COLOR = '#ffe98a'; // of Lightning until its sprite loads
+    static NOVA_FILL_COLOR = '#d9f2ff';
+    static NOVA_WINDUP_ALPHA = 0.25;
+    static NOVA_GROW_SEC = 0.15; // until the ring is as wide as it harms
+    static NOVA_TIME_SEC = 0.4; // in all, which is how long the hero recovers
+    static NOVA_FILL_ALPHA = 0.4;
+    static NOVA_SHARD_COUNT = 24; // that stand on the ring
+    static NOVA_SHARD_PX = 12; // how high they stand
+    static CHAIN_COLORS = ['#8f7bf0', '#ffe98a', '#ffffff']; // from the edge of the path to its middle
+    static CHAIN_WIDTHS_PX = [9, 4, 1.5];
+    static CHAIN_TIME_SEC = 0.4;
+    static CHAIN_TURN_EVERY_PX = 14; // between two corners of the path
+    static CHAIN_JAG_PX = 7; // how far a corner gets to a side
+    static CHAIN_FRAME_MS = 70; // until the path takes another shape
+    static CHAIN_SPARK_PX = 13; // how far the sparks reach around who is struck
+    // Over an actor that is slow
+    static ACTOR_SLOW_COLOR = '#3f8cff';
+    static ACTOR_SLOW_ALPHA = 0.5;
     // The shadows on the ground of who stands there, and of a bolt straight above it
     static ACTOR_SHADOW_COLOR = 'rgba(6, 7, 11, 0.4)';
     static BOLT_SHADOW_COLOR = 'rgba(6, 7, 11, 0.45)';

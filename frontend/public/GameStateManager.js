@@ -3,6 +3,7 @@ import { AnimationsManager } from './AnimationsManager.js';
 import { BlockLayer } from './BlockLayer.js';
 import { Camera, project } from './Camera.js';
 import { Constants } from './Constants.js';
+import { createChainAnimation } from './ChainEffects.js';
 import { createDefenceAnimation } from './DefenceEffects.js';
 import { createExplosionAnimation } from './ExplosionEffects.js';
 import { createBurstAnimation, Impact, isReducedMotion } from './KillEffects.js';
@@ -279,6 +280,9 @@ export class GameStateManager {
                     case "exploded":
                         this.handleExploded(event.data);
                         break;
+                    case "chained":
+                        this.handleChained(event.data);
+                        break;
                     case "actor_died":
                         this.handleActorDied(event.data);
                         break;
@@ -333,6 +337,14 @@ export class GameStateManager {
     handleExploded({ attackerID: attackerId, x, y, radius }) {
         this.animationManager.registerAnimation(createExplosionAnimation(x, y, radius));
         this.playSound('explosion', this.isCurrentPlayer(attackerId));
+    }
+
+    // A chain of lightning that has gone over these places, from that of its caster on. Its sound is that of the cast
+    handleChained({ points }) {
+        this.animationManager.registerAnimation(createChainAnimation(points.map(([x, y]) => {
+            const [bodyX, bodyY] = this.bodyAt(x, y);
+            return { x: bodyX, y: bodyY };
+        })));
     }
 
     // The death of an actor, by all those who harmed it

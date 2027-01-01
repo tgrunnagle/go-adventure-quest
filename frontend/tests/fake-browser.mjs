@@ -10,7 +10,7 @@ import { Constants } from '../public/Constants.js';
 // the context's transform is applied. scale is how many pixels of the canvas a unit was wide then, and alpha how
 // opaque all is drawn. polygons has the filled paths that have corners, each as {corners, fillStyle, alpha, order}, where
 // order is the number of entries of drawn before it. strokes has the lines and the outlines of texts, each as
-// {text, strokeStyle, lineWidth, order}, without a text for a line.
+// {text, strokeStyle, lineWidth, alpha, order}, and for a line its paths, a list of corners for each, in place of a text.
 export class FakeContext {
     constructor(canvas) {
         this.canvas = canvas;
@@ -68,10 +68,13 @@ export class FakeContext {
     closePath() {}
     moveTo(x, y) { this.path.push([this.at(x, y)]); }
     lineTo(x, y) { this.path.at(-1)?.push(this.at(x, y)); }
-    stroke() { this.strokeText(); }
+    stroke() {
+        this.strokeText();
+        this.strokes.at(-1).paths = [...this.path];
+    }
     strokeText(text) {
-        const { strokeStyle, lineWidth, drawn } = this;
-        this.strokes.push({ text, strokeStyle, lineWidth, order: drawn.length });
+        const { strokeStyle, lineWidth, globalAlpha: alpha, drawn } = this;
+        this.strokes.push({ text, strokeStyle, lineWidth, alpha, order: drawn.length });
     }
     fill() {
         this.path.forEach(corners => this.polygons.push(

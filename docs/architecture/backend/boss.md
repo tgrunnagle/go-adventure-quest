@@ -24,7 +24,7 @@ They are the kind `warden` in `kinds.json`: 1000 health, whatever the number of 
 | Charge | `charge` | 40 | 900 ms, 1300 ms | 450 px/s for 600 ms, so 270 px | At a hero from 120 px (`minStartPx`) to 270 px (`startPx`) away, with a way that is free and as wide as itself |
 
 Its [pause](defence.md#the-guard-of-an-enemy) between two attacks is 1200 ms, and 500 ms (`lowHealthPauseMs`) once its health is at half or less
-(`Actor.pause()`). It has no guard. A [parry](defence.md#the-parry) staggers it for 1.5 s as any other attacker, and [Bash](progression.md#active-skills) for 600 ms as any other enemy that it harms.
+(`Actor.pause()`). It has no guard. A [parry](defence.md#the-parry) staggers it for 1.5 s as any other attacker, and [Bash](progression.md#active-skills) for 600 ms as any other enemy that it harms. It can be [slow](spells.md#slows) too, and then walks at half its speed, but charges as fast as ever.
 
 In place of the numbers of one attack its kind has a list of them, `attacks`, with `lowHealthPauseMs` and `leaves`, the weapon that it leaves
 (`Kind.Boss`). `parseBoss()` refuses fewer than two attacks, a shot, two attacks

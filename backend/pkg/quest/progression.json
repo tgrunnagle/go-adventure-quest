@@ -56,6 +56,30 @@
         "synergy": {"skill": "firebolt", "damagePerRank": 3}, "perPoint": {"damagePercent": 1},
         "attack": {"mechanic": "shot", "windupMs": 450, "recoveryMs": 400, "boltRadiusPx": 9, "boltSpeedPxPerSec": 320, "boltRangePx": 380, "explosionRadiusPx": 60}
       }}
+    ]},
+    {"name": "Frost", "attribute": "int", "skills": [
+      {"skill": "chill", "name": "Deep Chill", "lastRank": 5, "perRank": {"slowMs": 400}},
+      {"skill": "icebolt", "name": "Ice Bolt", "lastRank": 5, "active": {
+        "mana": 12, "cooldownMs": 2000, "damage": 20, "damagePerRank": 6, "slowMs": 2000, "perPoint": {"damagePercent": 1},
+        "attack": {"mechanic": "shot", "windupMs": 300, "recoveryMs": 300, "boltRadiusPx": 6, "boltSpeedPxPerSec": 360, "boltRangePx": 380}
+      }},
+      {"skill": "nova", "name": "Frost Nova", "lastRank": 5, "needs": [{"attribute": "int", "value": 20}, {"skill": "icebolt", "rank": 1}], "active": {
+        "mana": 25, "cooldownMs": 6000, "damage": 15, "damagePerRank": 5, "slowMs": 2000,
+        "synergy": {"skill": "icebolt", "damagePerRank": 2}, "perPoint": {"damagePercent": 1},
+        "attack": {"mechanic": "sweep", "windupMs": 350, "recoveryMs": 400, "reachPx": 100, "halfArcRad": 3.1416}
+      }}
+    ]},
+    {"name": "Lightning", "attribute": "int", "skills": [
+      {"skill": "storm", "name": "Storm Mastery", "lastRank": 5, "perRank": {"spellPercent": 8}},
+      {"skill": "lightning", "name": "Lightning", "lastRank": 5, "active": {
+        "mana": 14, "cooldownMs": 2500, "damage": 22, "damagePerRank": 6, "goesThrough": true, "perPoint": {"damagePercent": 1},
+        "attack": {"mechanic": "shot", "windupMs": 350, "recoveryMs": 300, "boltRadiusPx": 5, "boltSpeedPxPerSec": 900, "boltRangePx": 400}
+      }},
+      {"skill": "chain", "name": "Chain Lightning", "lastRank": 5, "needs": [{"attribute": "int", "value": 20}, {"skill": "lightning", "rank": 1}], "active": {
+        "mana": 28, "cooldownMs": 6000, "damage": 28, "damagePerRank": 7,
+        "synergy": {"skill": "lightning", "damagePerRank": 3}, "perPoint": {"damagePercent": 1},
+        "attack": {"mechanic": "chain", "windupMs": 400, "recoveryMs": 400, "halfArcRad": 0.5, "chainFirstPx": 240, "chainNextPx": 120, "chainStrikes": 3}
+      }}
     ]}
   ]
 }
