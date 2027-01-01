@@ -12,7 +12,7 @@ const { random, randomInt, pick } = createRandom(7);
 // ---------------------------------------------------------------- landing page
 
 // A gothic city at night. The moon stands at the right, so that the title and the menu in the middle leave it in sight, and
-// nothing in the rows above it is bright, as the title lies there (see src/pages/LandingPage.css)
+// the sky above it is dark, as the title lies there (see src/pages/LandingPage.css)
 const MOON = { x: 540, y: 134, r: 61 };
 const MIST = '#566270';
 const FAR = { wall: '#2c3542', dark: '#252d39', rim: '#414d5d', hole: '#1c232d' };

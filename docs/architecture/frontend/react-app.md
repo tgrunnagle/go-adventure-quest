@@ -37,7 +37,7 @@ created all buttons are disabled, and Escape does nothing.
 **The picture** is `src/assets/city.png`, 640×360, drawn by [generate-art.js](../../../frontend/scripts/generate-art.js). In
 [LandingPage.css](../../../frontend/src/pages/LandingPage.css) an art pixel has the least whole number of screen pixels (`--px`) with
 which it covers the window. What is cut off is at the left, the top or the bottom, so that the figure on the bridge stays in the window.
-The title lies right on it, so nothing above the moon may be bright. In a window of 1280×720 or more everything fits, and only the list scrolls;
+The title lies on it, over a dark veil (`.landing-header::before`), as the moon is behind it in some windows. In a window of 1280×720 or more everything fits, and only the list scrolls;
 in a smaller one the page scrolls over the picture.
 
 **State**: openForm (`create`, `join` or null for the menu), lastForm, roomName, roomCode, playerName, roomPassword, error,

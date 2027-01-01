@@ -50,8 +50,8 @@ for (const [width, height] of SIZES) {
   });
 }
 
-// The last one is so low that the moon may be behind the title
-for (const [width, height] of [...SIZES, [844, 390]]) {
+// In the last ones the moon is behind the title
+for (const [width, height] of [...SIZES, [1366, 657], [1536, 730], [1440, 760], [844, 390]]) {
   test(`AC1.3 of #89: the title and every text on the picture can be read at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto('/');

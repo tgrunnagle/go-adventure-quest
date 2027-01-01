@@ -13,8 +13,7 @@
 
 /* The city, a picture of 640x360, which stays when the page scrolls. An art pixel has the least whole number of screen
    pixels with which the picture covers the window. What does not fit is cut off at the left and at the top or the bottom,
-   so that the traveller stays in the window: column 510, and all above row 298. The moon begins at row 73, which is below
-   the title at every size but in a low window (see .landing-header) */
+   so that the traveller stays in the window: column 510, and all above row 298 */
 .landing-page::before {
   --px: round(up, max(100vw / 640, 100vh / 360), 1px);
 
@@ -43,12 +42,19 @@
   text-shadow: 0 3px 0 #4a515c, 0 6px 0 var(--night);
 }
 
-/* So little of the picture shows in a low window that the moon may be behind the title */
-@media (max-height: 500px) {
-  .landing-header h1 {
-    padding: 0 1rem 0.5rem;
-    background: var(--over-game);
-  }
+.landing-header {
+  position: relative;
+  align-self: stretch;
+}
+
+/* The moon is behind the title in some windows, such as 1366x657. This darkens the sky there, and fades out below. Where the
+   sky is dark already it does not show */
+.landing-header::before {
+  content: '';
+  position: absolute;
+  inset: -6rem -1rem -5rem;
+  z-index: -1;
+  background: linear-gradient(var(--over-game) calc(100% - 5rem), transparent);
 }
 
 .landing-content {
