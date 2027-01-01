@@ -530,6 +530,10 @@ func TestSkills_DataFile(t *testing.T) {
 			{ID: "vigor", Name: "Vigor", LastRank: 5, PerRank: PerRank{HealthPercent: 8}},
 			{ID: "breath", Name: "Deep Breath", LastRank: 5, PerRank: PerRank{StaminaPercent: 6}},
 			{ID: "bulwark", Name: "Bulwark", LastRank: 5, PerRank: PerRank{GuardStaminaPercent: 6}, Needs: []Need{{Attribute: "con", Value: 20}, {Skill: "vigor", Rank: 1}}},
+			{ID: "challenge", Name: "Challenge", LastRank: 5, Active: &Active{
+				Attack:  attackEntry{Mechanic: MechanicTaunt, WindupMs: 300, RecoveryMs: 300, Heal: 20, TauntRadiusPx: 260, TauntMs: 6000},
+				Stamina: 30, CooldownMs: 30000, HealPerRank: 5, PerPoint: ActiveExtras{Heal: 0.5, TauntRadiusPx: 2},
+			}},
 		}},
 	}
 	if levels.SkillPointsPerLevel != 1 || !reflect.DeepEqual(levels.SkillTrees, want) {
@@ -583,6 +587,19 @@ func TestSkills_DataFile(t *testing.T) {
 		{`"bash", "damagePercentPerRank": 5`, `"bash", "damagePercentPerRank": 0`, `"whirl"`, "synergy"},
 		{`"perPoint": {"reachPx": 0.5}`, `"perPoint": {"boltRangePx": 0.5}`, `"whirl"`, "perPoint"},
 		{`"perPoint": {"reachPx": 0.5}`, `"perPoint": {"reachPx": -1}`, `"whirl"`, "below 0"},
+		{`"perPoint": {"reachPx": 0.5}`, `"perPoint": {"reachPx": 0.5, "heal": 1}`, `"whirl"`, "only a taunt"},
+		{`"damagePercent": 150`, `"damagePercent": 150, "healPerRank": 1`, `"bash"`, "healPerRank"},
+		{`"reachPx": 34`, `"reachPx": 34, "tauntRadiusPx": 260`, `"bash"`, "tauntRadiusPx"},
+		{`"stamina": 30`, `"stamina": 30, "attackSet": "melee"`, `"challenge"`, "attackSet"},
+		{`"stamina": 30`, `"stamina": 30, "damagePercent": 100`, `"challenge"`, "damagePercent"},
+		{`"stamina": 30`, `"stamina": 30, "synergy": {"skill": "bash", "damagePercentPerRank": 5}`, `"challenge"`, "synergy"},
+		{`"stamina": 30`, `"stamina": 0`, `"challenge"`, "stamina"},
+		{`"healPerRank": 5`, `"healPerRank": 0`, `"challenge"`, "healPerRank"},
+		{`{"heal": 0.5, "tauntRadiusPx": 2}`, `{"heal": -0.5, "tauntRadiusPx": 2}`, `"challenge"`, "below 0"},
+		{`{"heal": 0.5, "tauntRadiusPx": 2}`, `{"heal": 0.5, "reachPx": 2}`, `"challenge"`, "reachPx"},
+		{`"tauntRadiusPx": 260, `, ``, `"challenge"`, "tauntRadiusPx"},
+		{`, "tauntMs": 6000`, ``, `"challenge"`, "tauntMs"},
+		{`"tauntMs": 6000`, `"tauntMs": 6000, "damage": 3`, `"challenge"`, "damage"},
 		// Vigor would come after the skill that needs it
 		{`"perRank": {"attackSet": "ranged", "damagePercent": 8}`, `"perRank": {"attackSet": "ranged", "damagePercent": 8}, "needs": [` + vigor + `]`, `"flight"`, "not before it"},
 	} {

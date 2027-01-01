@@ -135,6 +135,8 @@ const (
 	EventActorDefended game_objects.EventType = "actor_defended"
 	// EventActorDied is a death: objectID, killerIDs (everyone who harmed it in this life), x and y
 	EventActorDied game_objects.EventType = "actor_died"
+	// EventActorTaunted is an enemy that a hero has taunted: objectID, attackerID, x and y, which are those of the enemy
+	EventActorTaunted game_objects.EventType = "actor_taunted"
 )
 
 // The keys of the data of the input events.

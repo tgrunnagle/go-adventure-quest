@@ -172,15 +172,15 @@ type blow struct {
 }
 
 // AfterTick moves the world on: the dead whose time has come return, everyone moves, gates open, and then the blows
-// are settled whose hold has passed, the bolts fly and the blows fall that are due. Nobody dies before all of them
-// have, so two actors can kill each other.
+// are settled whose hold has passed, the bolts fly, the blows fall that are due, and heroes taunt. Nobody dies before all
+// of them have, so two actors can kill each other.
 func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 	now := r.room.Clock().Now()
 	step := now.Sub(r.lastTick).Seconds()
 	r.lastTick = now
 
 	r.NoteChanges()
-	var blows []blow
+	var blows, taunts []blow
 	if r.paths != nil {
 		r.shareSides()
 	}
@@ -203,7 +203,11 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 		}
 		attack := a.attack()
 		if a.advanceSwing() {
-			blows = append(blows, blow{by: a, attack: attack})
+			if attack.Mechanic == MechanicTaunt {
+				taunts = append(taunts, blow{by: a, attack: attack})
+			} else {
+				blows = append(blows, blow{by: a, attack: attack})
+			}
 		}
 		a.advanceAct()
 		if a.brain == nil {
@@ -227,7 +231,7 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 	}
 
 	var result engine.TickResult
-	result.Events = slices.Concat(r.settleHeld(), r.fall(blows, step), r.bury())
+	result.Events = slices.Concat(r.settleHeld(), r.fall(blows, step), r.challenge(taunts), r.bury())
 	result.Departures = r.departures()
 	for _, a := range r.actors {
 		if a.publish() {
@@ -679,7 +683,8 @@ func (r *rules) Reset() {
 
 // IsPublicEvent reports whether clients get events of a type.
 func (r *rules) IsPublicEvent(eventType game_objects.EventType) bool {
-	return eventType == EventActorHit || eventType == EventActorDefended || eventType == EventActorDied
+	return eventType == EventActorHit || eventType == EventActorDefended || eventType == EventActorDied ||
+		eventType == EventActorTaunted
 }
 
 // RoomState returns the RoomState.

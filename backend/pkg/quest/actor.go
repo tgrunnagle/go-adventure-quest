@@ -208,6 +208,7 @@ func (a *Actor) live(x, y float64) {
 	if a.brain != nil {
 		a.brain.wasEngaged = false
 		a.brain.boss = bossBrain{}
+		a.brain.tauntedUntil = time.Time{}
 	}
 	a.harmedBy = nil
 }
@@ -411,6 +412,9 @@ func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObjec
 			a.aim = math.Atan2(y-a.y, x-a.x)
 			a.turn()
 		}
+		if a.isTaunted() {
+			return unchanged // Its script attacks for it
+		}
 		a.pressed = &press{at: at, isSeen: isSeen, number: number}
 	case EventInputReleased:
 		a.held = nil
@@ -424,9 +428,9 @@ func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObjec
 }
 
 // followsInputs reports whether the actor does what its inputs say: a hero always, an enemy while it is
-// controlled and has a target.
+// controlled and has a target, but not for a time after a taunt.
 func (a *Actor) followsInputs() bool {
-	return a.brain == nil || (a.brain.controlled && a.brain.target != nil)
+	return a.brain == nil || (a.brain.controlled && a.brain.target != nil && !a.isTaunted())
 }
 
 // turn lets an actor that follows its inputs look where they point, unless it is dead, attacks, rolls or
