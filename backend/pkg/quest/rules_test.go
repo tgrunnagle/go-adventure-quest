@@ -778,6 +778,9 @@ func TestShippedMaps(t *testing.T) {
 			}
 			room := roomOn(t, engine.Options{}, gameMap)
 			checkClosed(t, room)
+			if gates := gatesWithoutBoss(room); len(gates) != 0 {
+				t.Errorf("the boss of the gates %v is not on the map", gates)
+			}
 			kinds := make(map[string]int)
 			for _, a := range room.rules.actors {
 				kinds[a.kind.ID]++

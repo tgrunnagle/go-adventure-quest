@@ -33,8 +33,11 @@ type GateMetadata struct {
 	ID string `json:"id"`
 	// Cells are open ones of the layout, which fill a rectangle
 	Cells []LayoutIndex `json:"cells"`
-	// Lever is the cell at which it is opened
-	Lever LayoutIndex `json:"lever"`
+	// Lever is the cell at which it is opened, or nil for a gate with a Boss
+	Lever *LayoutIndex `json:"lever"`
+	// Boss says that it opens as a boss of the map falls: the one that the game knows by this name. Without one it has a
+	// Lever
+	Boss string `json:"boss"`
 }
 
 // HallMetadata is a rectangle of cells of a map.

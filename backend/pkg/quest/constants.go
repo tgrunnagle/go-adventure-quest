@@ -79,7 +79,8 @@ const (
 	StateZ = "z"
 	// StateOwner is the ID of the hero that holds an item, "" on the ground
 	StateOwner = "own"
-	// StateOpen is whether a gate is open, and StateLever the place of its lever
+	// StateOpen is whether a gate is open, and StateLever the place of its lever, which one that opens as a boss falls has
+	// not
 	StateOpen  = "open"
 	StateLever = "lever"
 	// StateGoal is where the main quest leads next, of a hero (see story.go). A training room has none

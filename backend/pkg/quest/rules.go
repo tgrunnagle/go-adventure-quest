@@ -554,6 +554,7 @@ func (r *rules) bury() []*game_objects.GameEvent {
 		}))
 		events = append(events, words...)
 	}
+	r.openBossGates()
 	return events
 }
 

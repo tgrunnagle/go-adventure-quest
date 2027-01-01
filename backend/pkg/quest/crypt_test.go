@@ -69,7 +69,7 @@ func checkCrypt(t *testing.T, room *testRoom, enemies int) {
 			}
 		}
 	}
-	lever := place{gate.leverX, gate.leverY}
+	lever := place{gate.lever.X, gate.lever.Y}
 	if ways[lever] == 0 {
 		t.Error("no hero can walk to the lever with the gate closed")
 	}
@@ -169,7 +169,7 @@ const (
 func TestCrypt_WayToTheLever(t *testing.T) {
 	t.Parallel()
 	end, wayBack := cryptWay[len(cryptWay)-1], cryptRoom(t).rules.gates[0]
-	if furthest := math.Hypot(math.Abs(end.x-wayBack.leverX)+cryptLeverPx, math.Abs(end.y-wayBack.leverY)+cryptLeverPx); furthest > LeverTouchPx {
+	if furthest := math.Hypot(math.Abs(end.x-wayBack.lever.X)+cryptLeverPx, math.Abs(end.y-wayBack.lever.Y)+cryptLeverPx); furthest > LeverTouchPx {
 		t.Errorf("who passes within %v px of the end can be %v px from the lever", cryptLeverPx, furthest)
 	}
 	for late := time.Duration(0); late <= 400*time.Millisecond; late += tick {

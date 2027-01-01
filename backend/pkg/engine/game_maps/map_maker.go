@@ -152,13 +152,18 @@ func buildGates(metadata *MapMetadata, layout []string) ([]Gate, error) {
 		if len(seen) != width*height {
 			return nil, wrong("its cells do not fill a rectangle")
 		}
-		if !isOpen(gate.Lever) || seen[gate.Lever] {
-			return nil, wrong("its lever is in a block, in the gate or off the layout")
+		if (gate.Lever == nil) == (gate.Boss == "") {
+			return nil, wrong("it must have either a lever or a boss")
 		}
-		gates = append(gates, Gate{
-			ID: gate.ID, Corners: rectCorners(mergedRect{X: first.X, Y: first.Y, Width: width, Height: height}),
-			Lever: cellCenter(gate.Lever.X, gate.Lever.Y),
-		})
+		built := Gate{ID: gate.ID, Corners: rectCorners(mergedRect{X: first.X, Y: first.Y, Width: width, Height: height}), Boss: gate.Boss}
+		if gate.Lever != nil {
+			if !isOpen(*gate.Lever) || seen[*gate.Lever] {
+				return nil, wrong("its lever is in a block, in the gate or off the layout")
+			}
+			lever := cellCenter(gate.Lever.X, gate.Lever.Y)
+			built.Lever = &lever
+		}
+		gates = append(gates, built)
 	}
 	return gates, nil
 }

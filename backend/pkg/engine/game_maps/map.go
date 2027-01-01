@@ -59,10 +59,12 @@ type Passage struct {
 // Gate is a wall that can be opened.
 type Gate struct {
 	ID string
-	// Corners are those of the rectangle that it closes, as those of a block, and Lever is the middle of the cell at
-	// which it is opened, in pixels
+	// Corners are those of the rectangle that it closes, as those of a block, in pixels
 	Corners []*geo.Point
-	Lever   Coords
+	// Lever is the middle of the cell at which it is opened, in pixels, or nil for a gate that opens as the Boss falls
+	Lever *Coords
+	// Boss is what the game calls that boss, or "". The map does not know whether there is such a one
+	Boss string
 }
 
 // Mark is a cell of the layout that is not a block.

@@ -94,6 +94,20 @@ test('a closed gate stands with bars and an open one without, each with its post
     assert.deepEqual(look(true), { feet: [], posts: 2, knobs: [Constants.LEVER_OPEN_COLOR] });
 });
 
+// AC3.4: such a gate opens as a boss falls, and the server sends no lever of it
+test('a gate without a lever stands closed and open like any other, with its posts only', () => {
+    for (const [open, bars] of [[false, 6], [true, 0]]) {
+        const { lever, ...gate } = gateState(970, 1030, open);
+        const manager = questWith(hero('ann'), gate);
+        const drawn = drawnBy(manager);
+        assert.equal(drawn.filter(isBar).length, bars, `open: ${open}`);
+        assert.equal(manager.wallPolygons().length, open ? 0 : 1, `open: ${open}`);
+        const ofFrame = drawn.filter(({ name, fillStyle }) => name === 'fillRect' && fillStyle === Constants.GATE_FRAME_COLOR);
+        assert.equal(ofFrame.length, 2, 'the posts, and no foot of a lever');
+        assert.ok(!drawn.some(({ fillStyle }) => [Constants.LEVER_CLOSED_COLOR, Constants.LEVER_OPEN_COLOR].includes(fillStyle)));
+    }
+});
+
 test('a hero is in front of a long gate on its south side and behind it on its north side, at both ends', () => {
     for (const x of [910, 1090]) {
         for (const [y, isInFront] of [[694, true], [646, false]]) {
