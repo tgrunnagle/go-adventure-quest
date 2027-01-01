@@ -56,164 +56,184 @@ func (r *testRoom) stepsAre(what string, enemy *Actor, ticks int, speed float64,
 // is no exception. no e2e because it needs exact ticks; the browser test is that of AC1.1.
 func TestSlow_EveryKind(t *testing.T) {
 	t.Parallel()
-	nothing := func() {}
 	for _, kind := range enemyKinds {
-		for _, tt := range []struct {
-			chill int
-			lasts time.Duration
-		}{{0, 2 * time.Second}, {1, 2400 * ms}, {5, 4 * time.Second}} {
-			room, hero := field(t, empty(80, 60), string(kind.Cell))
-			hero.health, hero.xp = 1<<30, levels.most()
-			room.learn(hero, "icebolt", 1)
-			room.learn(hero, "chill", tt.chill)
-			enemy := room.enemy(0)
-			room.settle(enemy, 1200, 600)
-			room.put(hero, 850, 600) // Out of its sight, so that it has no guard up
-			room.castAt(hero, enemy, "icebolt")
-			until := room.clock.Now().Add(tt.lasts)
-			if !enemy.slowUntil.Equal(until) || enemy.health != kind.MaxHealth-20 {
-				t.Fatalf("%s: an Ice Bolt leaves %d health and a slow until %v, want %v", kind.ID, enemy.health, enemy.slowUntil, until)
+		t.Run(kind.ID, func(t *testing.T) {
+			t.Parallel()
+			t.Run("walks", func(t *testing.T) { checkSlowWalk(t, kind) })
+			t.Run("attacks", func(t *testing.T) { checkSlowAttacks(t, kind) })
+			if !kind.ScriptOnly {
+				t.Run("controlled", func(t *testing.T) { checkSlowControlled(t, kind) })
 			}
-			slowIs(t, kind.ID+" as it is hit", enemy, until)
-
-			// On its way home, or for a boss to a hero, which is as far away
-			enemy.brain.homeX, enemy.brain.homeY = 100, 600
-			room.put(hero, 100, 600)
-			enemy.brain.pursue(nil)
-			enemy.stop()
-			ticks := int(tt.lasts / tick)
-			room.stepsAre(kind.ID+" while it is slow", enemy, ticks-1, kind.SpeedPxPerSec/2, nothing)
-			slowIs(t, kind.ID+" a tick before the end", enemy, until)
-			room.stepsAre(kind.ID+" in the last tick", enemy, 1, kind.SpeedPxPerSec/2, nothing)
-			slowIs(t, kind.ID+" at the end", enemy, time.Time{})
-			room.stepsAre(kind.ID+" afterwards", enemy, 20, kind.SpeedPxPerSec, nothing)
-		}
-
-		// Its attacks are the same, tick by tick, and so is the pause after them
-		attacks := []Attack{kind.Attack}
-		if kind.Boss != nil {
-			attacks = kind.Boss.Attacks
-		}
-		for _, attack := range attacks {
-			type moment struct {
-				swing       string
-				x, y        float64
-				end, attack time.Time
-			}
-			trace := func(isSlow bool) []moment {
-				room, _ := field(t, empty(80, 60), string(kind.Cell))
-				enemy := room.enemy(0)
-				room.settle(enemy, 400, 300)
-				if isSlow {
-					enemy.slow(time.Hour)
-				}
-				if kind.Boss != nil {
-					enemy.choose(&attack)
-				}
-				enemy.dir = 0
-				enemy.begin(attack)
-				var all []moment
-				for enemy.swing() != "" {
-					room.run(tick)
-					all = append(all, moment{enemy.swing(), enemy.x, enemy.y, enemy.doingUntil, enemy.attackFrom})
-				}
-				return all
-			}
-			slow, usual := trace(true), trace(false)
-			if !reflect.DeepEqual(slow, usual) {
-				t.Errorf("%s: a slow changes its %s:\n%v\nwant\n%v", kind.ID, attack.Mechanic, slow, usual)
-			}
-			went := slow[len(slow)-2].x - 400
-			if want := attack.ChargePx(); math.Abs(went-want) > 1e-6 || time.Duration(len(slow))*tick < attack.Windup+attack.Recovery {
-				t.Errorf("%s: its %s takes %d ticks and goes %v px, want %v", kind.ID, attack.Mechanic, len(slow), went, want)
-			}
-		}
-
-		// Controlled
-		if kind.ScriptOnly {
-			continue
-		}
-		room, enemy, hero := engaged(t, string(kind.Cell))
-		room.key(enemy, "D", true)
-		enemy.slow(2 * time.Second)
-		stay := func() {
-			room.look(enemy, 1) // An input now and then keeps it controlled, and a hero in sight engaged
-			room.put(hero, enemy.x-200, enemy.y)
-		}
-		room.stepsAre(kind.ID+", controlled", enemy, 100, kind.SpeedPxPerSec/2, stay)
-		room.stepsAre(kind.ID+", controlled, afterwards", enemy, 20, kind.SpeedPxPerSec, stay)
+		})
 	}
+	// What only some kinds do
+	t.Run("under a guard", checkSlowGuard)
+	for _, cell := range []string{"M", "H"} {
+		t.Run("around a wall, "+cell, func(t *testing.T) { checkSlowAroundWall(t, cell) })
+	}
+	t.Run("right to a firing place", checkSlowToPost)
+}
 
-	t.Run("under a guard", func(t *testing.T) {
-		t.Parallel()
-		room, hero := field(t, empty(60, 40), "S")
+// checkSlowWalk hits an enemy of a kind with Ice Bolt, and checks how fast it walks until the slow is over and after that.
+func checkSlowWalk(t *testing.T, kind Kind) {
+	t.Helper()
+	for _, tt := range []struct {
+		chill int
+		lasts time.Duration
+	}{{0, 2 * time.Second}, {1, 2400 * ms}, {5, 4 * time.Second}} {
+		room, hero := field(t, empty(80, 60), string(kind.Cell))
+		hero.health, hero.xp = 1<<30, levels.most()
+		room.learn(hero, "icebolt", 1)
+		room.learn(hero, "chill", tt.chill)
 		enemy := room.enemy(0)
-		enemy.kind.Guard.SpeedPxPerSec = 60 // Not that without a guard
-		room.settle(enemy, 400, 400)
-		room.put(hero, 650, 400)
-		room.run(tick)
-		enemy.slow(2 * time.Second)
-		room.stepsAre("with its guard up", enemy, 100, 30, func() { actIs(t, "slow", enemy, ActGuard) })
-		room.stepsAre("afterwards", enemy, 20, 60, func() { actIs(t, "afterwards", enemy, ActGuard) })
-	})
+		room.settle(enemy, 1200, 600)
+		room.put(hero, 850, 600) // Out of its sight, so that it has no guard up
+		room.castAt(hero, enemy, "icebolt")
+		until := room.clock.Now().Add(tt.lasts)
+		if !enemy.slowUntil.Equal(until) || enemy.health != kind.MaxHealth-20 {
+			t.Fatalf("%s: an Ice Bolt leaves %d health and a slow until %v, want %v", kind.ID, enemy.health, enemy.slowUntil, until)
+		}
+		slowIs(t, kind.ID+" as it is hit", enemy, until)
 
-	t.Run("around a wall", func(t *testing.T) {
-		t.Parallel()
-		for _, cell := range []string{"M", "H"} {
-			room, hero := field(t, pocket(), cell)
+		// On its way home, or for a boss to a hero, which is as far away
+		enemy.brain.homeX, enemy.brain.homeY = 100, 600
+		room.put(hero, 100, 600)
+		enemy.brain.pursue(nil)
+		enemy.stop()
+		ticks := int(tt.lasts / tick)
+		room.stepsAre(kind.ID+" while it is slow", enemy, ticks-1, kind.SpeedPxPerSec/2, func() {})
+		slowIs(t, kind.ID+" a tick before the end", enemy, until)
+		room.stepsAre(kind.ID+" in the last tick", enemy, 1, kind.SpeedPxPerSec/2, func() {})
+		slowIs(t, kind.ID+" at the end", enemy, time.Time{})
+		room.stepsAre(kind.ID+" afterwards", enemy, 20, kind.SpeedPxPerSec, func() {})
+	}
+}
+
+// checkSlowAttacks checks that each attack of a kind is the same when it is slow, tick by tick, and so is the pause after it.
+func checkSlowAttacks(t *testing.T, kind Kind) {
+	t.Helper()
+	attacks := []Attack{kind.Attack}
+	if kind.Boss != nil {
+		attacks = kind.Boss.Attacks
+	}
+	for _, attack := range attacks {
+		type moment struct {
+			swing       string
+			x, y        float64
+			end, attack time.Time
+		}
+		trace := func(isSlow bool) []moment {
+			room, _ := field(t, empty(80, 60), string(kind.Cell))
 			enemy := room.enemy(0)
-			hero.health = 1 << 30
-			room.settle(enemy, 450, 390)
-			room.put(hero, 300, 410)
-			room.run(tick)
-			enemy.stop()
-			room.put(hero, 570, 390) // Behind the wall
-			for i := 0; len(enemy.brain.way) == 0; i++ {
-				if i > 100 {
-					t.Fatalf("%s: it has no way", enemy.kind.ID)
-				}
+			room.settle(enemy, 400, 300)
+			if isSlow {
+				enemy.slow(time.Hour)
+			}
+			if kind.Boss != nil {
+				enemy.choose(&attack)
+			}
+			enemy.dir = 0
+			enemy.begin(attack)
+			var all []moment
+			for enemy.swing() != "" {
 				room.run(tick)
+				all = append(all, moment{enemy.swing(), enemy.x, enemy.y, enemy.doingUntil, enemy.attackFrom})
 			}
-			speed := enemy.kind.SpeedPxPerSec
-			enemy.slow(2 * time.Second)
-			went, turned := 0.0, 0.0
-			for range 100 {
-				x, y, dir := enemy.x, enemy.y, enemy.dir
-				enemy.brain.seenAt = room.clock.Now() // It does not forget the hero on the longer way
-				room.run(tick)
-				room.checkFree(enemy)
-				step := enemy.distanceTo(x, y)
-				if step > speed/2*tick.Seconds()+0.1 { // A corner can push it aside
-					t.Fatalf("%s: it goes %v px in a tick", enemy.kind.ID, step)
-				}
-				went += step
-				turned += math.Abs(math.Remainder(enemy.dir-dir, 2*math.Pi))
-			}
-			if went < 0.95*speed || turned == 0 {
-				t.Errorf("%s: it goes %v px in 2 s and turns by %v, want about %v px around a corner", enemy.kind.ID, went, turned, speed)
-			}
+			return all
 		}
-	})
+		slow, usual := trace(true), trace(false)
+		if !reflect.DeepEqual(slow, usual) {
+			t.Errorf("%s: a slow changes its %s:\n%v\nwant\n%v", kind.ID, attack.Mechanic, slow, usual)
+		}
+		went := slow[len(slow)-2].x - 400
+		if want := attack.ChargePx(); math.Abs(went-want) > 1e-6 || time.Duration(len(slow))*tick < attack.Windup+attack.Recovery {
+			t.Errorf("%s: its %s takes %d ticks and goes %v px, want %v", kind.ID, attack.Mechanic, len(slow), went, want)
+		}
+	}
+}
 
-	t.Run("right to a firing place", func(t *testing.T) {
-		t.Parallel()
-		room, _ := field(t, empty(60, 40), "H")
-		hunter := room.enemy(0)
-		room.settle(hunter, 400, 400)
-		hunter.slow(time.Minute)
-		hunter.brain.post, hunter.brain.hasPost = place{430.5, 400}, true
-		ticks := 0
-		for ; ticks < 100; ticks++ {
-			x, y := room.rules.goToPost(hunter, tick.Seconds())
-			if x == 0 && y == 0 {
-				break
-			}
-			room.rules.move(hunter, x, y, tick.Seconds())
+// checkSlowControlled checks how fast a controlled enemy of a kind walks while it is slow and after that.
+func checkSlowControlled(t *testing.T, kind Kind) {
+	t.Helper()
+	room, enemy, hero := engaged(t, string(kind.Cell))
+	room.key(enemy, "D", true)
+	enemy.slow(2 * time.Second)
+	stay := func() {
+		room.look(enemy, 1) // An input now and then keeps it controlled, and a hero in sight engaged
+		room.put(hero, enemy.x-200, enemy.y)
+	}
+	room.stepsAre(kind.ID+", controlled", enemy, 100, kind.SpeedPxPerSec/2, stay)
+	room.stepsAre(kind.ID+", controlled, afterwards", enemy, 20, kind.SpeedPxPerSec, stay)
+}
+
+// checkSlowGuard checks how fast a slow shieldbearer walks with its guard up.
+func checkSlowGuard(t *testing.T) {
+	room, hero := field(t, empty(60, 40), "S")
+	enemy := room.enemy(0)
+	enemy.kind.Guard.SpeedPxPerSec = 60 // Not that without a guard
+	room.settle(enemy, 400, 400)
+	room.put(hero, 650, 400)
+	room.run(tick)
+	enemy.slow(2 * time.Second)
+	room.stepsAre("with its guard up", enemy, 100, 30, func() { actIs(t, "slow", enemy, ActGuard) })
+	room.stepsAre("afterwards", enemy, 20, 60, func() { actIs(t, "afterwards", enemy, ActGuard) })
+}
+
+// checkSlowAroundWall checks that a slow enemy of a script-only kind finds its way around a wall at half its speed.
+func checkSlowAroundWall(t *testing.T, cell string) {
+	t.Helper()
+	room, hero := field(t, pocket(), cell)
+	enemy := room.enemy(0)
+	hero.health = 1 << 30
+	room.settle(enemy, 450, 390)
+	room.put(hero, 300, 410)
+	room.run(tick)
+	enemy.stop()
+	room.put(hero, 570, 390) // Behind the wall
+	for i := 0; len(enemy.brain.way) == 0; i++ {
+		if i > 100 {
+			t.Fatalf("%s: it has no way", enemy.kind.ID)
 		}
-		if want := int(math.Ceil(30.5 / (Hunter.SpeedPxPerSec / 2 * tick.Seconds()))); ticks != want || hunter.x != 430.5 {
-			t.Errorf("it is at x = %v after %d ticks, want 430.5 after %d", hunter.x, ticks, want)
+		room.run(tick)
+	}
+	speed := enemy.kind.SpeedPxPerSec
+	enemy.slow(2 * time.Second)
+	went, turned := 0.0, 0.0
+	for range 100 {
+		x, y, dir := enemy.x, enemy.y, enemy.dir
+		enemy.brain.seenAt = room.clock.Now() // It does not forget the hero on the longer way
+		room.run(tick)
+		room.checkFree(enemy)
+		step := enemy.distanceTo(x, y)
+		if step > speed/2*tick.Seconds()+0.1 { // A corner can push it aside
+			t.Fatalf("%s: it goes %v px in a tick", enemy.kind.ID, step)
 		}
-	})
+		went += step
+		turned += math.Abs(math.Remainder(enemy.dir-dir, 2*math.Pi))
+	}
+	if went < 0.95*speed || turned == 0 {
+		t.Errorf("%s: it goes %v px in 2 s and turns by %v, want about %v px around a corner", enemy.kind.ID, went, turned, speed)
+	}
+}
+
+// checkSlowToPost checks that a slow hunter stops right at its firing place.
+func checkSlowToPost(t *testing.T) {
+	room, _ := field(t, empty(60, 40), "H")
+	hunter := room.enemy(0)
+	room.settle(hunter, 400, 400)
+	hunter.slow(time.Minute)
+	hunter.brain.post, hunter.brain.hasPost = place{430.5, 400}, true
+	ticks := 0
+	for ; ticks < 100; ticks++ {
+		x, y := room.rules.goToPost(hunter, tick.Seconds())
+		if x == 0 && y == 0 {
+			break
+		}
+		room.rules.move(hunter, x, y, tick.Seconds())
+	}
+	if want := int(math.Ceil(30.5 / (Hunter.SpeedPxPerSec / 2 * tick.Seconds()))); ticks != want || hunter.x != 430.5 {
+		t.Errorf("it is at x = %v after %d ticks, want 430.5 after %d", hunter.x, ticks, want)
+	}
 }
 
 // AC1.3: what does not slow, and what ends a slow. no e2e because it needs exact ticks.

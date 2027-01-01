@@ -207,6 +207,7 @@ Game timing and rendering constants:
 - Controller settings (`PAD_*`): press and release levels, reticle distance
 - Actors: the height of the middle of a body (`BODY_HEIGHT_PX`), walk frames, swing, bow draw, health bars, rolls, guard, stagger, taunt, shadows (`ACTOR_*`, `HERO_*`, `ENEMY_*`), bolts (`BOLT_*`), and the HUD with its bars and its active skills (`HUD_*`)
 - Explosions: times, colours and sparks (`EXPLOSION_*`)
+- The ring of Frost Nova (`NOVA_*`) and the path of Chain Lightning (`CHAIN_*`): times, sizes and colours, and the colours of ice and lightning (`ICE_COLOR`, `LIGHTNING_COLOR`)
 - Texts in the world, which are names and those at items and passages: colour, outline and its width (`WORLD_TEXT_*`)
 - Items: `PICKUP_PX = 40`, mirroring the server's `PickupPx`, the look of an item and its text (`ITEM_*`),
   and `WEAPON_WANTED_MS`

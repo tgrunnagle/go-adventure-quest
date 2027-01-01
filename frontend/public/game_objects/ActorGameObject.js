@@ -344,9 +344,9 @@ export class HeroGameObject extends ActorGameObject {
         canvasCtx.restore();
     }
 
-    // The flame, the ice or the spark of a spell in the wind-up of its cast: it grows in front of the hero, where its bolt then flies, and as long
-    // as the projection shows that way, as the bolt
-    drawFlame(canvasCtx, timestamp, x, y, dir) {
+    // The flame, the ice or the spark of a spell in the wind-up of its cast: it grows in front of the hero,
+    // as long as the projection shows that way
+    drawCast(canvasCtx, timestamp, x, y, dir) {
         const { sw, atk, rad } = this.shown;
         const { cast, castSec } = SKILL_LOOKS.get(atk) ?? {};
         if (!cast || sw !== WINDUP) return;
@@ -367,7 +367,7 @@ export class HeroGameObject extends ActorGameObject {
         const { act, rad } = this.shown;
         if (act !== GUARD) {
             super.drawWeapon(canvasCtx, timestamp, x, y, dir);
-            this.drawFlame(canvasCtx, timestamp, x, y, dir);
+            this.drawCast(canvasCtx, timestamp, x, y, dir);
             return;
         }
         const { frame } = this.weaponPose('', 0);

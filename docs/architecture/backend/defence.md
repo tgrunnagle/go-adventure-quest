@@ -67,7 +67,8 @@ down for an attack, a roll or a stagger, and up again after an attack or a roll 
 but it stays up without any. Under it the hero walks at 85 px/s (`speedPxPerSec`) and can turn.
 
 It covers 1.2 rad to each side of where the hero looks (`halfArcRad`, `covers()`). For a blow that counts from
-where the attacker stands, for a charge from where that was before the tick, for a bolt from where it was shot, and for an [explosion](quest.md#attack-mechanics) from its centre.
+where the attacker stands, for a charge from where that was before the tick, for a bolt from where it was shot, for an [explosion](spells.md#explosions) from its centre,
+and for a strike of a [chain](spells.md#the-chain) from the enemy struck before, or for the first from the hero.
 `settleContact()` settles a blow that has reached an actor, by the guard as it was when the blow fell
 ([when an attack settles](#when-an-attack-settles)):
 

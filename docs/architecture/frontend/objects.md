@@ -153,7 +153,7 @@ the archer's.
 | `heavy` | The bow is fully drawn after 0.35 s. Its bolt is larger |
 | `volley` | The bow is drawn as for a strike, but tilted. Three bolts leave it |
 | `challenge` | The weapon, of either kind, is raised high (`raisedTo`) |
-| `firebolt`, `fireball` | The weapon, of either kind, is behind the hero (`raisedTo`), and a flame (`cast`) grows in front of it in the wind-up (`drawFlame()`) |
+| `firebolt`, `fireball` | The weapon, of either kind, is behind the hero (`raisedTo`), and a flame (`cast`) grows in front of it in the wind-up (`drawCast()`) |
 | `icebolt`, `lightning`, `chain` | As those, with a shard of ice or a zigzag of lightning in place of the flame. In `chain` the weapon is raised |
 | `nova` | The weapon, of either kind, is raised far back, and a [ring of ice](effects.md#ice-and-lightning-novaeffectsjs-chaineffectsjs) shows the reach. The blade strikes nobody, so it keeps its length (`sweepOfSkill()` is null for a spell) |
 

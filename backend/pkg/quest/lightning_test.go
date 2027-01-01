@@ -244,6 +244,9 @@ func TestChain_WhoIsStruck(t *testing.T) {
 					hit = append(hit, i)
 				}
 			}
+			if !room.rules.IsPublicEvent(EventChained) {
+				t.Error("clients do not get the event")
+			}
 			chained := ofType(events, EventChained)
 			if want := (map[string]interface{}{"attackerID": hero.GetID(), "x": 600.0, "y": 600.0, "points": points}); len(chained) != 1 || !reflect.DeepEqual(chained[0].Data, want) {
 				t.Errorf("it says %v, want once %v", chained, want)
