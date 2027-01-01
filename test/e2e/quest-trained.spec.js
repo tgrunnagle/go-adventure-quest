@@ -1,5 +1,5 @@
 import { createGame, expect, heldObjects, heroOf, test } from './game.js';
-import { allEnemies, fightUntil, holdKeys, keysTo, letGo, noteEnemies, walkTo } from './quest.js';
+import { allEnemies, fightUntil, holdKeys, keysTo, letGo, noteEnemies, runAlong } from './quest.js';
 
 // The enemies of the quest under the control of the Bot Service, which plays them with the shipped model.
 // How it plays is up to the model, and changes with it. So nothing here depends on what an enemy does:
@@ -45,7 +45,8 @@ test('AC2.1: a model controls the enemies that have seen a player, and no others
   await createGame(alice, 'Alice', undefined, { trainedEnemies: true });
   await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
   expect(await allEnemies(alice)).toHaveLength(VALE_ENEMIES);
-  await walkTo(alice, 'Alice', 'y', VALE_SEEN_FROM_Y);
+  // She starts 7 px from where the side of the gate would stop her, so she keeps away from it
+  await runAlong(alice, 'Alice', [{ x: 268, y: VALE_SEEN_FROM_Y }]);
 
   // Who is controlled, among which enemies, at one moment
   const look = async (read) => {

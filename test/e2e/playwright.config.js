@@ -8,7 +8,7 @@ if (!baseURL) {
 }
 
 // The tests play in real time, each in pages that draw all the time. With 16 at once the pages stood still for up to 0.4 s on a
-// machine with 32 cores, in which a hero walks 80 px too far, and with 8 for 0.03 s. Else half of the cores, as Playwright has it
+// machine with 32 cores, in which a hero walks 70 px too far, and with 8 for 0.03 s. Else half of the cores, as Playwright has it
 const MAX_WORKERS = 8;
 
 export default defineConfig({
