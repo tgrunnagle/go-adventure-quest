@@ -349,7 +349,7 @@ func TestNova_AllAround(t *testing.T) {
 	for y := 26; y < 34; y++ {
 		rows = with(rows, 33, y, 'B')
 	}
-	room, hero := field(t, rows, "EEEEESE")
+	room, hero := field(t, rows, "EEEEEEE")
 	hero.xp = levels.most()
 	room.raise(hero, "int", 10)
 	room.learn(hero, "icebolt", 1)

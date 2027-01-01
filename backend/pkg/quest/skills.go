@@ -46,6 +46,8 @@ type PerRank struct {
 	ManaBackPercent int `json:"manaBackPercent"`
 	// SlowMs is how much longer its slows last, in milliseconds
 	SlowMs int `json:"slowMs"`
+	// SpellPercent is how much more damage the spells of its tree do. It adds up with that of the attribute
+	SpellPercent int `json:"spellPercent"`
 }
 
 // Need is either a value of an attribute or a rank of another skill.
@@ -64,7 +66,7 @@ func (p *progression) checkSkills(attackSets []string) error {
 	if len(p.SkillTrees) == 0 {
 		return errors.New("skillTrees must be given")
 	}
-	for _, tree := range p.SkillTrees {
+	for i, tree := range p.SkillTrees {
 		if tree.Name == "" || len(tree.Skills) == 0 {
 			return fmt.Errorf("skill tree %q: it must have a name and skills", tree.Name)
 		}
@@ -90,7 +92,7 @@ func (p *progression) checkSkills(attackSets []string) error {
 				}
 			}
 			p.skills = append(p.skills, skill)
-			p.attributeOf = append(p.attributeOf, attribute)
+			p.attributeOf, p.treeOf = append(p.attributeOf, attribute), append(p.treeOf, i)
 		}
 	}
 	return p.checkActivePerPoint()
@@ -109,9 +111,9 @@ func (s Skill) check(attackSets []string) error {
 		return errors.New("it must have one of perRank and active")
 	case s.Active != nil:
 		return nil // See checkActive
-	case give.DamagePercent < 0 || give.HealthPercent < 0 || give.StaminaPercent < 0 || give.GuardStaminaPercent < 0 || give.ManaBackPercent < 0 || give.SlowMs < 0:
+	case give.DamagePercent < 0 || give.HealthPercent < 0 || give.StaminaPercent < 0 || give.GuardStaminaPercent < 0 || give.ManaBackPercent < 0 || give.SlowMs < 0 || give.SpellPercent < 0:
 		return errors.New("perRank must have no number below 0")
-	case give.DamagePercent+give.HealthPercent+give.StaminaPercent+give.GuardStaminaPercent+give.ManaBackPercent+give.SlowMs == 0:
+	case give.DamagePercent+give.HealthPercent+give.StaminaPercent+give.GuardStaminaPercent+give.ManaBackPercent+give.SlowMs+give.SpellPercent == 0:
 		return errors.New("perRank must give something")
 	case (give.AttackSet != "") != (give.DamagePercent > 0):
 		return errors.New("perRank must have both of attackSet and damagePercent, or neither")

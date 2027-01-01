@@ -23,6 +23,9 @@ const (
 	// MechanicTaunt does no harm: it heals the hero and makes it the target of the enemies around it. Only an active skill
 	// can have it (see challenge.go)
 	MechanicTaunt Mechanic = "taunt"
+	// MechanicChain strikes the nearest enemy ahead, and from there others, one after the other, in one tick. Only a spell
+	// can have it (see chain.go)
+	MechanicChain Mechanic = "chain"
 )
 
 // Kind is what the actors of a kind have in common.
@@ -79,7 +82,7 @@ type Attack struct {
 	Windup, Recovery time.Duration
 
 	// Of a sweep. ReachPx is how far it reaches from the edge of the actor, and HalfArcRad how far to
-	// either side of its direction
+	// either side of its direction, which a chain has too, for the first that it strikes
 	ReachPx, HalfArcRad float64
 
 	// Of a shot. BoltRangePx is how far the bolt flies
@@ -87,18 +90,25 @@ type Attack struct {
 	// ExplosionRadiusPx is how far from where the bolt ends it explodes, which only that of a spell can, or 0
 	ExplosionRadiusPx float64
 
+	// Of a chain. ChainFirstPx is how far away the first that it strikes can be, ChainNextPx how far the next from the one
+	// before, and ChainStrikes how many it strikes at most
+	ChainFirstPx, ChainNextPx float64
+	ChainStrikes              int
+
 	// Of a charge
 	ChargeSpeedPxPerSec float64
 	ChargeTime          time.Duration
 
 	// Of an active skill of a hero (see active.go). Skill is its ID. Stagger is how long it staggers whom it harms, or 0,
 	// and Slow how long it slows an enemy that it harms, or 0 (see slow.go).
-	// Bolts is how many bolts a shot has, 0 for one, and BoltsApartRad the angle between two of them
+	// Bolts is how many bolts a shot has, 0 for one, and BoltsApartRad the angle between two of them. GoesThrough is whether
+	// its bolts fly on through whom they harm
 	Skill         string
 	Stagger       time.Duration
 	Slow          time.Duration
 	Bolts         int
 	BoltsApartRad float64
+	GoesThrough   bool
 
 	// Of a taunt. Heal is how much health it gives, TauntRadiusPx how far away it taunts enemies, and TauntFor how long a
 	// taunted one follows its script, whatever its inputs say
@@ -165,6 +175,9 @@ type attackEntry struct {
 	BoltSpeedPxPerSec   float64  `json:"boltSpeedPxPerSec"`
 	BoltRangePx         float64  `json:"boltRangePx"`
 	ExplosionRadiusPx   float64  `json:"explosionRadiusPx"`
+	ChainFirstPx        float64  `json:"chainFirstPx"`
+	ChainNextPx         float64  `json:"chainNextPx"`
+	ChainStrikes        int      `json:"chainStrikes"`
 	ChargeSpeedPxPerSec float64  `json:"chargeSpeedPxPerSec"`
 	ChargeMs            int      `json:"chargeMs"`
 	StartPx             float64  `json:"startPx"`
@@ -328,7 +341,8 @@ func (e attackEntry) attack() Attack {
 		Mechanic: e.Mechanic, Damage: e.Damage, Windup: millis(e.WindupMs), Recovery: millis(e.RecoveryMs),
 		ReachPx: e.ReachPx, HalfArcRad: e.HalfArcRad,
 		BoltRadiusPx: e.BoltRadiusPx, BoltSpeedPxPerSec: e.BoltSpeedPxPerSec, BoltRangePx: e.BoltRangePx,
-		ExplosionRadiusPx:   e.ExplosionRadiusPx,
+		ExplosionRadiusPx: e.ExplosionRadiusPx,
+		ChainFirstPx:      e.ChainFirstPx, ChainNextPx: e.ChainNextPx, ChainStrikes: e.ChainStrikes,
 		ChargeSpeedPxPerSec: e.ChargeSpeedPxPerSec, ChargeTime: millis(e.ChargeMs),
 		StartPx: e.StartPx, KeepAwayPx: e.KeepAwayPx, MinStartPx: e.MinStartPx,
 		Heal: e.Heal, TauntRadiusPx: e.TauntRadiusPx, TauntFor: millis(e.TauntMs),
@@ -361,11 +375,14 @@ func (e attackEntry) check(ofEnemy bool) error {
 	return e.checkMechanic(ofEnemy)
 }
 
-// checkSpell returns an error if the numbers of an entry do not fit a spell: a sweep, or a shot, which may explode.
+// checkSpell returns an error if the numbers of an entry do not fit a spell: a sweep, a chain, or a shot, which may explode.
 func (e attackEntry) checkSpell() error {
+	if e.Mechanic == MechanicChain {
+		return e.checkChain()
+	}
 	switch {
 	case e.Mechanic != MechanicShot && e.Mechanic != MechanicSweep:
-		return errors.New("a spell must be a shot or a sweep")
+		return errors.New("a spell must be a shot, a sweep or a chain")
 	case e.ExplosionRadiusPx < 0 || e.ExplosionRadiusPx > 0 && e.Mechanic != MechanicShot:
 		return errors.New("explosionRadiusPx must not be less than 0, and is for a shot only")
 	}
@@ -374,10 +391,13 @@ func (e attackEntry) checkSpell() error {
 
 // checkMechanic returns an error if the numbers of an entry do not fit its mechanic, or who attacks. That of an
 // enemy has its damage and how the script uses it. One of an attack set has neither: the weapon has the
-// damage. Neither can be a taunt, which checkTaunt checks.
+// damage. Neither can be a taunt or a chain, which checkTaunt and checkChain check.
 func (e attackEntry) checkMechanic(ofEnemy bool) error {
 	if e.Mechanic == MechanicTaunt {
 		return errors.New("only an active skill can have the mechanic taunt")
+	}
+	if e.Mechanic == MechanicChain {
+		return errors.New("only a spell can have the mechanic chain")
 	}
 	isSweep, isShot, isCharge := e.Mechanic == MechanicSweep, e.Mechanic == MechanicShot, e.Mechanic == MechanicCharge
 	if !isSweep && !isShot && !isCharge {
@@ -392,6 +412,7 @@ func (e attackEntry) checkMechanic(ofEnemy bool) error {
 		{"chargeSpeedPxPerSec", e.ChargeSpeedPxPerSec, isCharge}, {"chargeMs", float64(e.ChargeMs), isCharge},
 		{"startPx", e.StartPx, ofEnemy && !isSweep},
 		{"heal", float64(e.Heal), false}, {"tauntRadiusPx", e.TauntRadiusPx, false}, {"tauntMs", float64(e.TauntMs), false},
+		{"chainFirstPx", e.ChainFirstPx, false}, {"chainNextPx", e.ChainNextPx, false}, {"chainStrikes", float64(e.ChainStrikes), false},
 	}
 	// Only the shot or charge of an enemy may have keepAwayPx, and it may leave it out
 	if !ofEnemy || isSweep {
@@ -425,6 +446,25 @@ func (e attackEntry) checkTaunt() error {
 	used := attackEntry{Mechanic: e.Mechanic, WindupMs: e.WindupMs, RecoveryMs: e.RecoveryMs, Heal: e.Heal, TauntRadiusPx: e.TauntRadiusPx, TauntMs: e.TauntMs}
 	if e != used {
 		return errors.New("a taunt has no numbers of another mechanic, and no damage")
+	}
+	return nil
+}
+
+// checkChain returns an error if the numbers of an entry do not fit a chain.
+func (e attackEntry) checkChain() error {
+	err := checkNumbers(string(MechanicChain), []number{
+		{"windupMs", float64(e.WindupMs), true}, {"recoveryMs", float64(e.RecoveryMs), true}, {"halfArcRad", e.HalfArcRad, true},
+		{"chainFirstPx", e.ChainFirstPx, true}, {"chainNextPx", e.ChainNextPx, true}, {"chainStrikes", float64(e.ChainStrikes), true},
+	})
+	if err != nil {
+		return err
+	}
+	used := attackEntry{
+		Mechanic: e.Mechanic, WindupMs: e.WindupMs, RecoveryMs: e.RecoveryMs, HalfArcRad: e.HalfArcRad,
+		ChainFirstPx: e.ChainFirstPx, ChainNextPx: e.ChainNextPx, ChainStrikes: e.ChainStrikes,
+	}
+	if e != used {
+		return errors.New("a chain has no numbers of another mechanic, and its damage is that of the spell")
 	}
 	return nil
 }

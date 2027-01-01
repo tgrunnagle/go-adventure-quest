@@ -27,6 +27,8 @@ type Active struct {
 	// Bolts is how many bolts a shot has, 0 for one, and BoltsApartRad the angle between two of them
 	Bolts         int     `json:"bolts"`
 	BoltsApartRad float64 `json:"boltsApartRad"`
+	// GoesThrough is whether the bolts of a shot fly on through the enemies that they harm
+	GoesThrough bool `json:"goesThrough"`
 	// Stamina or, of a spell, Mana is what a use costs, and CooldownMs how long after its start it cannot start again
 	Stamina    int `json:"stamina"`
 	Mana       int `json:"mana"`
@@ -114,6 +116,8 @@ func (p *progression) checkActive(active *Active, attackSets []string) error {
 		return fmt.Errorf("staggerMs must not be less than %d, or a parry could come after it", minRecovery.Milliseconds())
 	case active.Bolts != 0 && (!isShot || active.Bolts < 2), (active.Bolts != 0) != (active.BoltsApartRad > 0), active.BoltsApartRad < 0:
 		return errors.New("bolts must be more than 1, of a shot and with boltsApartRad, or left out")
+	case active.GoesThrough && !isShot:
+		return errors.New("only a shot can have goesThrough")
 	case active.PerPoint.ReachPx < 0 || active.PerPoint.BoltRangePx < 0:
 		return errors.New("perPoint must have no number below 0")
 	case active.PerPoint.ReachPx > 0 && isShot, active.PerPoint.BoltRangePx > 0 && !isShot:
@@ -156,8 +160,8 @@ func (active *Active) checkTaunt() error {
 	switch {
 	case err != nil:
 		return err
-	case active.AttackSet != "" || active.Synergy != nil:
-		return errors.New("a taunt has no attackSet, as it works with any weapon, and no synergy")
+	case active.AttackSet != "" || active.Synergy != nil || active.GoesThrough:
+		return errors.New("a taunt has no attackSet, as it works with any weapon, no synergy and no goesThrough")
 	case active.PerPoint.Heal < 0 || active.PerPoint.TauntRadiusPx < 0:
 		return errors.New("perPoint must have no number below 0")
 	}
@@ -182,11 +186,13 @@ func (active *Active) checkSpell() error {
 	if err != nil {
 		return err
 	}
-	if active.SlowMs < 0 {
+	switch {
+	case active.SlowMs < 0:
 		return errors.New("slowMs must not be less than 0")
-	}
-	if active.AttackSet != "" {
+	case active.AttackSet != "":
 		return errors.New("a spell has no attackSet, as it works with any weapon")
+	case active.GoesThrough && (active.Attack.Mechanic != MechanicShot || active.Attack.ExplosionRadiusPx > 0):
+		return errors.New("only a shot that does not explode can have goesThrough")
 	}
 	return nil
 }
@@ -216,7 +222,7 @@ type skillUse struct {
 func (active *Active) attack(skillID string) Attack {
 	attack := active.Attack.attack()
 	attack.Skill, attack.Stagger, attack.Slow = skillID, millis(active.StaggerMs), millis(active.SlowMs)
-	attack.Bolts, attack.BoltsApartRad = active.Bolts, active.BoltsApartRad
+	attack.Bolts, attack.BoltsApartRad, attack.GoesThrough = active.Bolts, active.BoltsApartRad, active.GoesThrough
 	return attack
 }
 
@@ -232,7 +238,13 @@ func (a *Actor) use(skill int) skillUse {
 		if synergy := active.Synergy; synergy != nil {
 			damage += a.ranks[levels.skill(synergy.Skill)] * synergy.DamagePerRank
 		}
-		attack.Damage = percentOf(damage, 100+points*active.PerPoint.DamagePercent)
+		percent := 100 + points*active.PerPoint.DamagePercent
+		for i, rank := range a.ranks {
+			if levels.treeOf[i] == levels.treeOf[skill] {
+				percent += rank * levels.skills[i].PerRank.SpellPercent
+			}
+		}
+		attack.Damage = percentOf(damage, percent)
 	} else {
 		percent := active.DamagePercent + (a.ranks[skill]-1)*active.DamagePercentPerRank
 		if synergy := active.Synergy; synergy != nil {

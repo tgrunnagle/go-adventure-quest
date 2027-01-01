@@ -556,6 +556,17 @@ func TestSkills_DataFile(t *testing.T) {
 				SlowMs: 2000, Mana: 25, CooldownMs: 6000, Damage: 15, DamagePerRank: 5, Synergy: &Synergy{Skill: "icebolt", DamagePerRank: 2}, PerPoint: ActiveExtras{DamagePercent: 1},
 			}, Needs: []Need{{Attribute: "int", Value: 20}, {Skill: "icebolt", Rank: 1}}},
 		}},
+		{"Lightning", "int", []Skill{
+			{ID: "storm", Name: "Storm Mastery", LastRank: 5, PerRank: PerRank{SpellPercent: 8}},
+			{ID: "lightning", Name: "Lightning", LastRank: 5, Active: &Active{
+				Attack:      attackEntry{Mechanic: MechanicShot, WindupMs: 350, RecoveryMs: 300, BoltRadiusPx: 5, BoltSpeedPxPerSec: 900, BoltRangePx: 400},
+				GoesThrough: true, Mana: 14, CooldownMs: 2500, Damage: 22, DamagePerRank: 6, PerPoint: ActiveExtras{DamagePercent: 1},
+			}},
+			{ID: "chain", Name: "Chain Lightning", LastRank: 5, Active: &Active{
+				Attack: attackEntry{Mechanic: MechanicChain, WindupMs: 400, RecoveryMs: 400, HalfArcRad: 0.5, ChainFirstPx: 240, ChainNextPx: 120, ChainStrikes: 3},
+				Mana:   28, CooldownMs: 6000, Damage: 28, DamagePerRank: 7, Synergy: &Synergy{Skill: "lightning", DamagePerRank: 3}, PerPoint: ActiveExtras{DamagePercent: 1},
+			}, Needs: []Need{{Attribute: "int", Value: 20}, {Skill: "lightning", Rank: 1}}},
+		}},
 	}
 	if levels.SkillPointsPerLevel != 1 || !reflect.DeepEqual(levels.SkillTrees, want) {
 		t.Errorf("%d skill points per level for %+v", levels.SkillPointsPerLevel, levels.SkillTrees)
@@ -642,6 +653,15 @@ func TestSkills_DataFile(t *testing.T) {
 		{`"boltRadiusPx": 6, `, ``, `"firebolt"`, "boltRadiusPx"},
 		{`"mechanic": "shot", "windupMs": 300, "recoveryMs": 300, "boltRadiusPx": 6, "boltSpeedPxPerSec": 380, "boltRangePx": 380`, `"mechanic": "charge", "windupMs": 300, "recoveryMs": 300, "chargeSpeedPxPerSec": 400, "chargeMs": 300`, `"firebolt"`, "a spell must be"},
 		{`"reachPx": 100`, `"reachPx": 100, "explosionRadiusPx": 60`, `"nova"`, "explosionRadiusPx"},
+		{`"spellPercent": 8`, `"spellPercent": -8`, `"storm"`, "below 0"},
+		{`"staggerMs": 600`, `"goesThrough": true`, `"bash"`, "goesThrough"},
+		{`"healPerRank": 5`, `"healPerRank": 5, "goesThrough": true`, `"challenge"`, "goesThrough"},
+		{`"damage": 35, `, `"damage": 35, "goesThrough": true, `, `"fireball"`, "goesThrough"},
+		{`"damage": 28, `, `"damage": 28, "goesThrough": true, `, `"chain"`, "goesThrough"},
+		{`"chainNextPx": 120, `, ``, `"chain"`, "chainNextPx"},
+		{`"chainStrikes": 3`, `"chainStrikes": 3, "reachPx": 30`, `"chain"`, "another mechanic"},
+		{`"reachPx": 34`, `"reachPx": 34, "chainStrikes": 3`, `"bash"`, "chainStrikes"},
+		{`"mechanic": "sweep", "windupMs": 300`, `"mechanic": "chain", "windupMs": 300`, `"bash"`, "only a spell"},
 		{`"slowMs": 400`, `"slowMs": -400`, `"chill"`, "below 0"},
 		{`"slowMs": 400`, `"slowMs": 0`, `"chill"`, "something"},
 		{`"slowMs": 2000`, `"slowMs": -2000`, `"icebolt"`, "slowMs"},

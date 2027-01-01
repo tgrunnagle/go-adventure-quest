@@ -148,6 +148,9 @@ const (
 	// EventExploded is a bolt that has exploded: attackerID is who shot it, x and y are the centre, and radius is how far
 	// it reaches
 	EventExploded game_objects.EventType = "exploded"
+	// EventChained is one use of a chain, also if it strikes nobody: attackerID, x and y, which are those of the hero, and
+	// points, the places [x, y] that it goes to one after the other, from the hero to the last enemy that it reaches
+	EventChained game_objects.EventType = "chained"
 )
 
 // The keys of the data of the input events.

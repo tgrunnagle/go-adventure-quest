@@ -191,15 +191,18 @@ type contact struct {
 	attack *Attack
 	// bolt is set for the blow of a bolt, which waits where it touched the actor
 	bolt *Bolt
-	// blast is the centre of an explosion, which the blow comes from then, and else nil
-	blast *geo.Point
+	// source is where the blow comes from for a guard, if that is not where the attacker stands: the centre of an explosion,
+	// or the enemy that a chain has struck before. Else it is nil
+	source *geo.Point
 	// fromX and fromY are where the attacker stands, for a charge where it was before the tick, and for a bolt and its
-	// explosion where it was shot. direction is the way from where the actor was to there, or to blast
+	// explosion where it was shot. direction is the way from where the actor was to there, or to source
 	fromX, fromY, direction float64
 	// attackerX, attackerY and attackerDir are the attacker as the blow fell. For a bolt attackerDir is where it flies
 	attackerX, attackerY, attackerDir float64
 	// at is when it fell, and due when it is settled
 	at, due time.Time
+	// isStopped is whether a guard has stopped it, so that it goes on to nobody else
+	isStopped bool
 }
 
 // touch lets a blow reach another actor. It settles it at once if the actor has no hold, and else notes it. It
@@ -207,8 +210,8 @@ type contact struct {
 func (r *rules) touch(other *Actor, c *contact) []*game_objects.GameEvent {
 	now := r.room.Clock().Now()
 	c.direction = math.Atan2(c.fromY-other.y, c.fromX-other.x)
-	if c.blast != nil {
-		c.direction = math.Atan2(c.blast.Y-other.y, c.blast.X-other.x)
+	if c.source != nil {
+		c.direction = math.Atan2(c.source.Y-other.y, c.source.X-other.x)
 	}
 	c.attackerX, c.attackerY, c.attackerDir = c.by.x, c.by.y, c.by.dir
 	if c.bolt != nil {
@@ -265,7 +268,7 @@ func (a *Actor) dropUnsettled() {
 
 // hasLeft reports whether an actor has stepped out of the way of a blow since it fell: a sweep would not reach it any
 // more where it is now, or it is out of the lane of a bolt or a charge. That lane goes on without an end, so nobody
-// leaves it who flees straight ahead. An explosion harms enemies only, for whom no blow waits.
+// leaves it who flees straight ahead. An explosion and a chain harm enemies only, for whom no blow waits.
 func (r *rules) hasLeft(other *Actor, c *contact) bool {
 	if !r.room.Clock().Now().After(c.at) {
 		return false
@@ -298,6 +301,7 @@ func (r *rules) settleContact(other *Actor, c *contact) (events []*game_objects.
 		if c.attack.Mechanic != MechanicShot && !a.dead {
 			a.stagger(other.kind.Guard.ParryStagger)
 		}
+		c.isStopped = true
 		return []*game_objects.GameEvent{r.defended(a, other, DefenceParry)}, false
 	}
 	if r.hasLeft(other, c) {
@@ -306,6 +310,7 @@ func (r *rules) settleContact(other *Actor, c *contact) (events []*game_objects.
 	if isGuarded {
 		var isBroken bool
 		if damage, isBroken = other.block(damage, c.at); !isBroken {
+			c.isStopped = true
 			return []*game_objects.GameEvent{r.defended(a, other, DefenceBlock)}, false
 		}
 		events = append(events, r.defended(a, other, DefenceBreak))
