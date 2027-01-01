@@ -8,10 +8,10 @@ const LOOKS = [{ frame: 'heavyBolt', radius: 8 }, { frame: 'bolt', radius: 5 }];
 
 // What an archer or a hero with a bow shoots in the quest. It flies straight on until the server takes it away
 export class BoltGameObject extends GameObjectWithPosition {
-    // Its middle on the screen, as high over the ground as the middle of an actor
+    // Its middle on the screen: as high over the ground as its server says, or else as the middle of an actor
     middle(timestamp) {
         const { x, y } = project(this.place(timestamp));
-        return { x, y: y - Constants.BODY_HEIGHT_PX };
+        return { x, y: y - (this.serverState.z ?? Constants.BODY_HEIGHT_PX) };
     }
 
     // The picture for its radius, or the one that is scaled for a radius that has none

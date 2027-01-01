@@ -310,3 +310,16 @@ test('AC3.4: in the middle of the Moor, with 16 heroes and all enemies, no wall 
     assert.equal(topsOf(ctx).length, inView.length);
     inView.forEach(([column, row]) => assert.ok(topAt(manager, ctx, column, row), `${column}, ${row}`));
 });
+
+// Scenario 2 of the aim at a figure. The browser test is that of AC1.1 in isometric.spec.js
+test('a bolt is drawn at its height straight above its place on the ground, and at 18 px without one', () => {
+    for (const [z, height] of [[4, 4], [18, 18], [32, 32], [undefined, 18]]) {
+        const { manager, frame } = gameWith([heroState('ann'), boltState('bolt', { x: 300, y: 200, dx: 0, dir: 1, z })]);
+        const ctx = frame();
+        const ground = shownAt(manager, 300, 200);
+        near(ctx.drawn[bodyOf(ctx, 5)], { x: ground.x, y: ground.y - height }, `at ${z}`);
+        // The middle of its shadow is a little behind the place, along the way of the bolt
+        const shadows = ctx.drawn.filter(({ name }) => name === 'ellipse').map(({ x, y }) => ({ x: ground.x - x, y: ground.y - y }));
+        assert.ok(shadows.some(({ x, y }) => Math.hypot(x, y) < 20 && Math.abs(wrapAngle(Math.atan2(y, x) - projectAngle(1))) < 1e-9));
+    }
+});

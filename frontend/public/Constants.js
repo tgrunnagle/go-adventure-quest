@@ -92,7 +92,7 @@ export class Constants {
     static KILL_FEED_LINE_GAP_PX = 4;
 
     // Actors (see ActorGameObject.js)
-    static BODY_HEIGHT_PX = 18; // from the ground up to the middle of a body, where weapons, bolts and the mouse are
+    static BODY_HEIGHT_PX = 18; // from the ground up to the middle of a body, where weapons, the mouse and bolts without a height of their own are
     static ACTOR_WALK_FRAME_MS = 160; // time each of the two walk frames shows
     static ACTOR_SWING_SEC = 0.12; // from the blow until the weapon has crossed the arc
     static ACTOR_WEAPON_INSET_PX = 2; // from the edge of the actor in to the grip of its weapon
