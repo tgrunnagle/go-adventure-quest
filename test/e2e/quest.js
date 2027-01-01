@@ -1,5 +1,8 @@
 // What the browser tests of fights and items share
 import { expect, expectZone, heldObjects, heroOf } from './game.js';
+import { KEYS_TO, pilot } from './pilot.js';
+
+export { KEYS_TO };
 
 // The enemies of the whole map, as the server has them. A page itself holds only those near its hero
 export async function allEnemies(page) {
@@ -17,11 +20,6 @@ export async function allEnemies(page) {
 
 export const enemyOf = async (page, id) => (await heldObjects(page, 'enemy')).find(enemy => enemy.id === id);
 
-// The page shows the ground turned: its axes lead down to the right (x) and down to the left (y). These are the keys that
-// walk along them, by the signs of the way in x and y
-export const KEYS_TO = {
-  '0,0': '', '1,0': 'sd', '-1,0': 'wa', '0,1': 'sa', '0,-1': 'wd', '1,1': 's', '-1,-1': 'w', '1,-1': 'd', '-1,1': 'a',
-};
 // The keys that lead a way over the ground, on the axes on which it is longer than some px
 export const keysTo = (offX, offY, px = 0) => KEYS_TO[[offX, offY].map(off => (Math.abs(off) > px ? Math.sign(off) : 0)).join()];
 
@@ -30,55 +28,13 @@ export const onScreen = ({ x, y }) => ({ x: 0.7 * (x - y), y: 0.35 * (x + y) });
 
 // Holds these walking keys, and no other. The page itself presses them, all at once: on a busy machine a call for each
 // takes so long that the hero walks another way until the last one
-export const holdKeys = (page, keys) => page.evaluate((keys) => {
-  const held = window.heldKeys ?? '';
-  window.heldKeys = keys;
-  for (const key of held) if (!keys.includes(key)) window.dispatchEvent(new KeyboardEvent('keyup', { key }));
-  for (const key of keys) if (!held.includes(key)) window.dispatchEvent(new KeyboardEvent('keydown', { key }));
-}, keys);
+export const holdKeys = (page, keys) => pilot(page, 'hold', keys);
 
-// Walks along one axis until the hero has passed a place on it
-export async function walkTo(page, name, axis, place, { timeoutMs = 15_000 } = {}) {
-  const start = (await heroOf(page, name))[axis];
-  const isForward = place > start;
-  const way = isForward ? 1 : -1;
-  await holdKeys(page, axis === 'x' ? keysTo(way, 0) : keysTo(0, way));
-  // The page itself lets the keys go: on a busy machine a call to it takes long enough to walk far past the place
-  await page.evaluate(([name, axis, place, isForward, timeoutMs]) => new Promise((resolve, reject) => {
-    const deadline = Date.now() + timeoutMs;
-    const look = () => {
-      const at = Object.values(window.gameInstance.gameStateManager.gameObjects).map(({ serverState }) => serverState)
-        .find(state => state.objectType === 'hero' && state.name === name)?.[axis];
-      const isThere = isForward ? at >= place : at <= place;
-      if (!isThere && Date.now() < deadline) {
-        setTimeout(look, 10);
-        return;
-      }
-      for (const key of window.heldKeys) window.dispatchEvent(new KeyboardEvent('keyup', { key }));
-      window.heldKeys = '';
-      if (isThere) resolve();
-      else reject(new Error(`${name} did not get to ${axis} ${place}, but to ${at}`));
-    };
-    look();
-  }), [name, axis, place, isForward, timeoutMs]);
-}
+// Walks along one axis until the hero has passed a place on it. It walks a little on after that
+export const walkTo = (page, name, axis, place, { timeoutMs = 15_000 } = {}) => pilot(page, 'pass', name, axis, place, { timeoutMs });
 
-// Walks until the hero stands within 15 px of a place on each axis. When a
-// busy page takes it past the place, it goes back
-export async function walkToPlace(page, name, place) {
-  const isNear = (hero, axis) => Math.abs(hero[axis] - place[axis]) <= 15;
-  await expect(async () => {
-    for (const axis of ['x', 'y']) {
-      if (!isNear(await heroOf(page, name), axis)) await walkTo(page, name, axis, place[axis]);
-    }
-    await expect.poll(async () => {
-      const { dx, dy } = await heroOf(page, name);
-      return [dx, dy];
-    }, { intervals: [20] }).toEqual([0, 0]);
-    const hero = await heroOf(page, name);
-    expect([isNear(hero, 'x'), isNear(hero, 'y')]).toEqual([true, true]);
-  }).toPass({ intervals: [20], timeout: 20_000 });
-}
+// Walks along x and then along y until the hero stands within 15 px of a place on each axis
+export const walkToPlace = (page, name, place) => pilot(page, 'stop', name, place, { withinPx: 15, oneByOne: true, timeoutMs: 20_000 });
 
 // Outside the gate of the camp of the Vale, which is open from y = 160 to 240, and the skeleton that stands there
 export const OUTSIDE = { x: 480, y: 280 };
@@ -91,14 +47,8 @@ export async function goOutside(page, name, place) {
   // A hero in the gate to the south would walk against the side of that gate
   if ((await heroOf(page, name)).y > 300) await walkTo(page, name, 'y', 360);
   await walkTo(page, name, 'x', OUTSIDE.x);
-  for (const stop of [OUTSIDE, place]) {
-    // Back again if the hero goes too far while the keys are let go
-    await expect.poll(async () => {
-      const hero = await heroOf(page, name);
-      await headFor(page, hero, stop);
-      return hero.dx === 0 && hero.dy === 0 && Math.abs(hero.x - stop.x) <= 10 && Math.abs(hero.y - stop.y) <= 10;
-    }, { intervals: [30] }).toBe(true);
-  }
+  await runAlong(page, name, [OUTSIDE]);
+  await pilot(page, 'stop', name, place, { withinPx: 10, oneByOne: false, timeoutMs: 15_000 });
 }
 
 // Points the mouse at an enemy, where the page shows it
@@ -146,62 +96,13 @@ export async function runToLever(page, name) {
 // Walks through the passage beside a hero until it is in the zone with a name. The page lets the keys go by itself, as
 // the hero walks on in the new zone
 async function goThrough(page, name, keys, zone) {
-  const { roomId } = await page.evaluate(() => window.gameInstance.roomInfo);
-  await holdKeys(page, keys);
-  await page.evaluate(([name, roomId]) => new Promise((resolve, reject) => {
-    const deadline = Date.now() + 10_000;
-    const look = () => {
-      const { roomInfo, gameStateManager } = window.gameInstance;
-      const isThere = roomInfo.roomId !== roomId && Object.values(gameStateManager.gameObjects)
-        .some(({ serverState }) => serverState.objectType === 'hero' && serverState.name === name);
-      if (!isThere && Date.now() < deadline) {
-        setTimeout(look, 10);
-        return;
-      }
-      for (const key of window.heldKeys) window.dispatchEvent(new KeyboardEvent('keyup', { key }));
-      window.heldKeys = '';
-      if (isThere) resolve();
-      else reject(new Error(`${name} did not get through the passage`));
-    };
-    look();
-  }), [name, roomId]);
+  await pilot(page, 'leave', name, keys, { timeoutMs: 10_000 });
   await expectZone(page, zone);
 }
 
-// Runs a hero from place to place without a stop, within withinPx on each axis. The page itself presses the keys: on a
-// busy machine each call to it takes so long that the hero would stop, or run far past a turn. A long way needs a
-// timeout of its own. Stops with an error if the hero dies
-export async function runAlong(page, name, places, { withinPx = 10, timeoutMs = 20_000 } = {}) {
-  await page.evaluate(([name, places, KEYS_TO, withinPx, timeoutMs]) => new Promise((resolve, reject) => {
-    const deadline = Date.now() + timeoutMs;
-    const held = new Set();
-    const hold = (wanted) => {
-      for (const key of ['w', 'a', 's', 'd']) {
-        if (wanted.includes(key) === held.has(key)) continue;
-        window.dispatchEvent(new KeyboardEvent(held.has(key) ? 'keyup' : 'keydown', { key }));
-        if (!held.delete(key)) held.add(key);
-      }
-    };
-    let left = places;
-    const look = () => {
-      const { x, y, dead } = Object.values(window.gameInstance.gameStateManager.gameObjects).map(({ serverState }) => serverState)
-        .find(state => state.objectType === 'hero' && state.name === name);
-      const isAt = (place) => Math.abs(place.x - x) <= withinPx && Math.abs(place.y - y) <= withinPx;
-      while (left.length > 0 && isAt(left[0])) left = left.slice(1);
-      if (left.length === 0 || dead || Date.now() > deadline) {
-        hold('');
-        if (left.length === 0) resolve();
-        else if (dead) reject(new Error(`${name} died at ${x}, ${y}`));
-        else reject(new Error(`${name} did not get to ${JSON.stringify(left[0])}, but to ${x}, ${y}`));
-        return;
-      }
-      const [offX, offY] = [left[0].x - x, left[0].y - y];
-      hold(KEYS_TO[[offX, offY].map(off => (Math.abs(off) > 10 ? Math.sign(off) : 0)).join()]);
-      setTimeout(look, 10);
-    };
-    look();
-  }), [name, places, KEYS_TO, withinPx, timeoutMs]);
-}
+// Runs a hero from place to place without a stop, within withinPx on each axis. A long way needs a timeout of its own.
+// Stops with an error if the hero dies
+export const runAlong = (page, name, places, { withinPx = 10, timeoutMs = 20_000 } = {}) => pilot(page, 'run', name, places, { withinPx, timeoutMs });
 
 // The weapons in the camp of the Vale, where players start
 export const BOW = { x: 230, y: 270 };
@@ -210,15 +111,7 @@ export const LONGSWORD = { x: 330, y: 270 };
 export const weaponOf = async (page, name) => (await heroOf(page, name))?.wpn;
 
 // Where the page shows a place on the ground of the map, or what is some px above it
-export const onPage = (page, place, heightPx = 0) => page.evaluate(([place, heightPx]) => {
-  const { canvas, canvasSizeX, canvasSizeY, gameStateManager } = window.gameInstance;
-  const { x, y } = gameStateManager.camera.toCanvas(place);
-  const rect = canvas.getBoundingClientRect();
-  return {
-    x: rect.left + canvas.clientLeft + x * canvas.clientWidth / canvasSizeX,
-    y: rect.top + canvas.clientTop + (y - heightPx) * canvas.clientHeight / canvasSizeY,
-  };
-}, [place, heightPx]);
+export const onPage = (page, place, heightPx = 0) => pilot(page, 'onPage', place, heightPx);
 
 // The hero is in the middle of the window, also at the edge of a map, and the page knows how large the map is
 export const expectInMiddle = (page, name, world) => expect.poll(async () => {
@@ -340,8 +233,14 @@ export async function noteEnemies(page, key) {
   return () => page.evaluate((key) => [...window.notedEnemies[key]], key);
 }
 
-// Holds the keys that lead the hero to a place, and no other direction
-export const headFor = (page, hero, place) => holdKeys(page, keysTo(place.x - hero.x, place.y - hero.y, 10));
+// The hero goes after the nearest living enemy, or the one with an ID, and strikes it, until isDone. One that dies goes on
+// when it is back, and an enemy keeps its wounds meanwhile, so this ends however they fight. With a way, the hero walks along
+// that until the enemy sees it
+export async function fightUntil(page, name, isDone, { id, way = [], timeoutMs = 90_000 } = {}) {
+  await pilot(page, 'startFight', name, { id, way, strikeFromPx: STRIKE_FROM_PX });
+  await expect.poll(isDone, { intervals: [50], timeout: timeoutMs }).toBe(true);
+  await pilot(page, 'stopFight');
+}
 
 export const letGo = (page) => holdKeys(page, '');
 

@@ -106,7 +106,8 @@ test('AC1.1: the map shows the outline of the whole Vale, and a player more than
   await expect(listed(ann)).toHaveCount(0);
 
   const { x } = (await drawnMarks(ann)).Bob;
-  await walkTo(bob, 'Bob', 'x', 1180);
+  // From where he stands, which is past the place where he let go
+  await walkTo(bob, 'Bob', 'x', (await heroOf(bob, 'Bob')).x + 80);
   await expectMarkAt(ann, 'Bob', bob, 'Bob');
   expect((await drawnMarks(ann)).Bob.x).toBeGreaterThan(x + 40);
 });

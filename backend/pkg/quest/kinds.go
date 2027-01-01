@@ -87,6 +87,8 @@ type Attack struct {
 
 	// Of a shot. BoltRangePx is how far the bolt flies
 	BoltRadiusPx, BoltSpeedPxPerSec, BoltRangePx float64
+	// BoltHeightPx is how high over the ground its bolts are drawn, or 0 for boltHeightPx. It decides nothing
+	BoltHeightPx float64
 	// ExplosionRadiusPx is how far from where the bolt ends it explodes, which only that of a spell can, or 0
 	ExplosionRadiusPx float64
 

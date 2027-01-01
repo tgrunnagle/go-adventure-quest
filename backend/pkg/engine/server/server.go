@@ -415,7 +415,7 @@ func (s *Server) handleConnection(conn *Connection) {
 				log.Printf("Error unmarshalling ClickStatus payload: %v", err)
 				continue
 			}
-			s.handleAction(conn, types.Action{Type: "click", X: req.X, Y: req.Y, IsDown: req.IsDown, Button: req.Button, SeenMs: req.SeenMs, N: req.N})
+			s.handleAction(conn, types.Action{Type: "click", X: req.X, Y: req.Y, IsDown: req.IsDown, Button: req.Button, Height: req.Height, SeenMs: req.SeenMs, N: req.N})
 
 		case "Action":
 			var action types.Action
