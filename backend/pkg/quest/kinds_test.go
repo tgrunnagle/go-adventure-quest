@@ -140,6 +140,7 @@ func TestKinds_DataFile(t *testing.T) {
 		{"cell of the blocks", `"cell": "A"`, `"cell": "B"`, []string{`"archer"`, "cell"}},
 		{"cell of another kind", `"cell": "R"`, `"cell": "A"`, []string{`"brute"`, "cell"}},
 		{"kind twice", `"kind": "brute"`, `"kind": "archer"`, []string{`"archer"`, "two"}},
+		{"a taunt", `"mechanic": "charge"`, `"mechanic": "taunt"`, []string{`"brute"`, "only an active skill"}},
 		{"script-only with a charge", `"cell": "R"`, `"cell": "R", "scriptOnly": true`, []string{`"brute"`, "scriptOnly", "charge"}},
 		{"script-only hero", `"respawnMs": 3000`, `"respawnMs": 3000, "scriptOnly": true`, []string{`"hero"`, "scriptOnly"}},
 		{"attacks of the hero", `"respawnMs": 3000`, `"respawnMs": 3000, "attacks": []`, []string{`"hero"`, "attacks"}},

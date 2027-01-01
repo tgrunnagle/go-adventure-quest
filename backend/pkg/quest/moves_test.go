@@ -120,6 +120,14 @@ func skilled(weapon *Weapon) func(room *testRoom, hero *Actor) {
 	}
 }
 
+// challenging is skilled for the skills of a weapon and Challenge.
+func challenging(weapon *Weapon) func(room *testRoom, hero *Actor) {
+	return func(room *testRoom, hero *Actor) {
+		skilled(weapon)(room, hero)
+		room.learn(hero, "challenge", 1)
+	}
+}
+
 // recordOf is record for a hero that prepare makes ready.
 func recordOf(t *testing.T, name string, prepare func(room *testRoom, hero *Actor), breakAt, d time.Duration, script ...recorded) recording {
 	t.Helper()
@@ -229,6 +237,12 @@ func TestMoves_Recorded(t *testing.T) {
 		recordOf(t, "the skills of a bow, and one for another weapon", skilled(Bow), 0, 3000*ms,
 			recorded{100 * ms, pressed("S")}, recorded{303 * ms, skillOf("heavy")}, recorded{1131 * ms, skillOf("volley")},
 			recorded{2100 * ms, skillOf("bash")}, recorded{2800 * ms, released("S")}),
+		recordOf(t, "Challenge with a sword, a press in its cooldown, and a strike", challenging(Sword), 0, 2200*ms,
+			recorded{100 * ms, pressed("A")}, recorded{303 * ms, skillOf("challenge")}, recorded{1103 * ms, skillOf("challenge")},
+			recorded{1405 * ms, strikeKey}, recorded{2000 * ms, released("A")}),
+		recordOf(t, "Challenge with a bow", challenging(Bow), 0, 2200*ms,
+			recorded{100 * ms, pressed("S")}, recorded{303 * ms, skillOf("challenge")}, recorded{805 * ms, skillOf("heavy")},
+			recorded{2000 * ms, released("S")}),
 	}}
 	var lines strings.Builder
 	encode := func(value any) string {

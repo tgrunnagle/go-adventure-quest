@@ -13,9 +13,10 @@ import (
 )
 
 // Active is what makes a skill an active one: an attack that a player starts, with the weapon that its hero has in
-// hand. The attribute of its tree makes it better (see ActiveSavings and ActiveExtras).
+// hand, or a taunt, which has no damage and works with any weapon. The attribute of its tree makes it better (see
+// ActiveSavings and ActiveExtras).
 type Active struct {
-	// AttackSet is the attack set of the weapons that it works with
+	// AttackSet is the attack set of the weapons that it works with, or empty for a taunt
 	AttackSet string `json:"attackSet"`
 	// Attack has the mechanic, the times and the numbers of the attack, but no damage
 	Attack attackEntry `json:"attack"`
@@ -31,6 +32,8 @@ type Active struct {
 	// further rank adds
 	DamagePercent        int `json:"damagePercent"`
 	DamagePercentPerRank int `json:"damagePercentPerRank"`
+	// HealPerRank is what each further rank adds to the heal of a taunt
+	HealPerRank int `json:"healPerRank"`
 	// Synergy is what the ranks of another skill add, or nil
 	Synergy  *Synergy     `json:"synergy"`
 	PerPoint ActiveExtras `json:"perPoint"`
@@ -44,9 +47,12 @@ type Synergy struct {
 
 // ActiveExtras is what each point on the attribute of its tree adds to the attack of an active skill.
 type ActiveExtras struct {
-	// ReachPx is for a sweep, and BoltRangePx for a shot
-	ReachPx     float64 `json:"reachPx"`
-	BoltRangePx float64 `json:"boltRangePx"`
+	// ReachPx is for a sweep, BoltRangePx for a shot, and Heal and TauntRadiusPx for a taunt. Only whole points of health
+	// count
+	ReachPx       float64 `json:"reachPx"`
+	BoltRangePx   float64 `json:"boltRangePx"`
+	Heal          float64 `json:"heal"`
+	TauntRadiusPx float64 `json:"tauntRadiusPx"`
 }
 
 // ActiveSavings is how much shorter the cooldowns of all active skills of a tree are, and how much less they cost, for
@@ -58,6 +64,9 @@ type ActiveSavings struct {
 
 // checkActive returns an error if an active skill makes no sense. The skill of its synergy has to be before it.
 func (p *progression) checkActive(active *Active, attackSets []string) error {
+	if active.Attack.Mechanic == MechanicTaunt {
+		return active.checkTaunt()
+	}
 	if !slices.Contains(attackSets, active.AttackSet) {
 		return fmt.Errorf("no weapon has the attackSet %q", active.AttackSet)
 	}
@@ -84,6 +93,8 @@ func (p *progression) checkActive(active *Active, attackSets []string) error {
 		return errors.New("perPoint must have no number below 0")
 	case active.PerPoint.ReachPx > 0 && isShot, active.PerPoint.BoltRangePx > 0 && !isShot:
 		return errors.New("perPoint must have reachPx only for a sweep and boltRangePx only for a shot")
+	case active.HealPerRank != 0 || active.PerPoint.Heal != 0 || active.PerPoint.TauntRadiusPx != 0:
+		return errors.New("only a taunt can have healPerRank, and heal and tauntRadiusPx in perPoint")
 	}
 	if synergy := active.Synergy; synergy != nil {
 		if p.skill(synergy.Skill) < 0 {
@@ -92,6 +103,29 @@ func (p *progression) checkActive(active *Active, attackSets []string) error {
 		if synergy.DamagePercentPerRank <= 0 {
 			return errors.New("the damagePercentPerRank of its synergy must be given and more than 0")
 		}
+	}
+	return nil
+}
+
+// checkTaunt returns an error if an active skill that is a taunt makes no sense.
+func (active *Active) checkTaunt() error {
+	if err := active.Attack.checkTaunt(); err != nil {
+		return err
+	}
+	err := checkNumbers("taunt", []number{
+		{"stamina", float64(active.Stamina), true}, {"cooldownMs", float64(active.CooldownMs), true},
+		{"healPerRank", float64(active.HealPerRank), true},
+		{"damagePercent", float64(active.DamagePercent), false}, {"damagePercentPerRank", float64(active.DamagePercentPerRank), false},
+		{"staggerMs", float64(active.StaggerMs), false}, {"bolts", float64(active.Bolts), false}, {"boltsApartRad", active.BoltsApartRad, false},
+		{"reachPx", active.PerPoint.ReachPx, false}, {"boltRangePx", active.PerPoint.BoltRangePx, false},
+	})
+	switch {
+	case err != nil:
+		return err
+	case active.AttackSet != "" || active.Synergy != nil:
+		return errors.New("a taunt has no attackSet, as it works with any weapon, and no synergy")
+	case active.PerPoint.Heal < 0 || active.PerPoint.TauntRadiusPx < 0:
+		return errors.New("perPoint must have no number below 0")
 	}
 	return nil
 }
@@ -138,6 +172,8 @@ func (a *Actor) use(skill int) skillUse {
 	attack.Damage = (a.weapon().Primary.Damage*a.numbers().damagePercent*percent + 5000) / 10000
 	attack.ReachPx += float64(points) * active.PerPoint.ReachPx
 	attack.BoltRangePx += float64(points) * active.PerPoint.BoltRangePx
+	attack.Heal += (a.ranks[skill]-1)*active.HealPerRank + int(float64(points)*active.PerPoint.Heal)
+	attack.TauntRadiusPx += float64(points) * active.PerPoint.TauntRadiusPx
 	lessBy := func(percent float64) float64 { return (100 - float64(points)*percent) / 100 }
 	return skillUse{
 		attack:   attack,
@@ -147,9 +183,10 @@ func (a *Actor) use(skill int) skillUse {
 }
 
 // canUse reports whether a hero can start an active skill now, stamina aside: it has learned it, holds a weapon for it,
-// and its cooldown is over.
+// if it needs one, and its cooldown is over.
 func (a *Actor) canUse(skill int) bool {
-	return a.ranks[skill] > 0 && a.weapon().AttackSet == levels.skills[skill].Active.AttackSet &&
+	attackSet := levels.skills[skill].Active.AttackSet
+	return a.ranks[skill] > 0 && (attackSet == "" || a.weapon().AttackSet == attackSet) &&
 		!a.clock.Now().Before(a.cooldowns[skill])
 }
 

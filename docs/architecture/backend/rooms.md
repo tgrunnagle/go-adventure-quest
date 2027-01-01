@@ -186,7 +186,7 @@ all at the same time. The quest does its whole [tick](quest.md#the-tick) there. 
 those of the tick.
 
 **Events sent to clients:** `GameEventManager` passes on `object_created`,
-`object_destroyed` and the event types that `Ruleset.IsPublicEvent()` names: `actor_hit`, `actor_defended` and `actor_died`
+`object_destroyed` and the event types that `Ruleset.IsPublicEvent()` names: `actor_hit`, `actor_defended`, `actor_taunted` and `actor_died`
 in the quest.
 
 ## Object Management

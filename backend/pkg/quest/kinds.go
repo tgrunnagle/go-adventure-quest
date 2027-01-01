@@ -20,6 +20,9 @@ const (
 	MechanicShot Mechanic = "shot"
 	// MechanicCharge moves the attacker straight on, into everyone in its way
 	MechanicCharge Mechanic = "charge"
+	// MechanicTaunt does no harm: it heals the hero and makes it the target of the enemies around it. Only an active skill
+	// can have it (see challenge.go)
+	MechanicTaunt Mechanic = "taunt"
 )
 
 // Kind is what the actors of a kind have in common.
@@ -93,6 +96,12 @@ type Attack struct {
 	Bolts         int
 	BoltsApartRad float64
 
+	// Of a taunt. Heal is how much health it gives, TauntRadiusPx how far away it taunts enemies, and TauntFor how long a
+	// taunted one follows its script, whatever its inputs say
+	Heal          int
+	TauntRadiusPx float64
+	TauntFor      time.Duration
+
 	// How the script uses a shot or a charge. StartPx is from how far away it attacks, and KeepAwayPx
 	// how near it lets its target come, 0 for as near as it likes. A sweep has neither: the script
 	// attacks from inside its ReachPx. MinStartPx is how far away its target has to be at least, which only an
@@ -156,6 +165,9 @@ type attackEntry struct {
 	StartPx             float64  `json:"startPx"`
 	KeepAwayPx          float64  `json:"keepAwayPx"`
 	MinStartPx          float64  `json:"minStartPx"`
+	Heal                int      `json:"heal"`
+	TauntRadiusPx       float64  `json:"tauntRadiusPx"`
+	TauntMs             int      `json:"tauntMs"`
 }
 
 // parseKinds reads a data file with the hero and the enemies. An error names the kind it is about.
@@ -313,6 +325,7 @@ func (e attackEntry) attack() Attack {
 		BoltRadiusPx: e.BoltRadiusPx, BoltSpeedPxPerSec: e.BoltSpeedPxPerSec, BoltRangePx: e.BoltRangePx,
 		ChargeSpeedPxPerSec: e.ChargeSpeedPxPerSec, ChargeTime: millis(e.ChargeMs),
 		StartPx: e.StartPx, KeepAwayPx: e.KeepAwayPx, MinStartPx: e.MinStartPx,
+		Heal: e.Heal, TauntRadiusPx: e.TauntRadiusPx, TauntFor: millis(e.TauntMs),
 	}
 }
 
@@ -335,8 +348,11 @@ func (e attackEntry) checkOfEnemy(isBoss bool) error {
 
 // check returns an error if the numbers of an entry do not fit its mechanic, or who attacks. That of an
 // enemy has its damage and how the script uses it. One of an attack set has neither: the weapon has the
-// damage.
+// damage. Neither can be a taunt, which checkTaunt checks.
 func (e attackEntry) check(ofEnemy bool) error {
+	if e.Mechanic == MechanicTaunt {
+		return errors.New("only an active skill can have the mechanic taunt")
+	}
 	isSweep, isShot, isCharge := e.Mechanic == MechanicSweep, e.Mechanic == MechanicShot, e.Mechanic == MechanicCharge
 	if !isSweep && !isShot && !isCharge {
 		return fmt.Errorf("unknown mechanic %q", e.Mechanic)
@@ -349,6 +365,7 @@ func (e attackEntry) check(ofEnemy bool) error {
 		{"boltRangePx", e.BoltRangePx, isShot},
 		{"chargeSpeedPxPerSec", e.ChargeSpeedPxPerSec, isCharge}, {"chargeMs", float64(e.ChargeMs), isCharge},
 		{"startPx", e.StartPx, ofEnemy && !isSweep},
+		{"heal", float64(e.Heal), false}, {"tauntRadiusPx", e.TauntRadiusPx, false}, {"tauntMs", float64(e.TauntMs), false},
 	}
 	// Only the shot or charge of an enemy may have keepAwayPx, and it may leave it out
 	if !ofEnemy || isSweep {
@@ -366,6 +383,22 @@ func (e attackEntry) check(ofEnemy bool) error {
 	}
 	if chargePx := e.attack().ChargePx(); isCharge && e.StartPx > chargePx {
 		return fmt.Errorf("startPx must not be more than the %v px of the charge", chargePx)
+	}
+	return nil
+}
+
+// checkTaunt returns an error if the numbers of an entry do not fit a taunt.
+func (e attackEntry) checkTaunt() error {
+	err := checkNumbers(string(MechanicTaunt), []number{
+		{"windupMs", float64(e.WindupMs), true}, {"recoveryMs", float64(e.RecoveryMs), true},
+		{"heal", float64(e.Heal), true}, {"tauntRadiusPx", e.TauntRadiusPx, true}, {"tauntMs", float64(e.TauntMs), true},
+	})
+	if err != nil {
+		return err
+	}
+	used := attackEntry{Mechanic: e.Mechanic, WindupMs: e.WindupMs, RecoveryMs: e.RecoveryMs, Heal: e.Heal, TauntRadiusPx: e.TauntRadiusPx, TauntMs: e.TauntMs}
+	if e != used {
+		return errors.New("a taunt has no numbers of another mechanic, and no damage")
 	}
 	return nil
 }

@@ -35,7 +35,8 @@ func (r *rules) hall() geo.Box {
 }
 
 // confront is the script of a boss. It fights the living heroes in its hall, wherever they are there, and nobody else. It
-// turns to the nearest whenever it is free to act, and stands still once it can reach it, also in its pause.
+// turns to the nearest whenever it is free to act, or for a time after a taunt to the one that taunted it, and stands
+// still once it can reach it, also in its pause.
 // It returns the direction that it walks in.
 func (r *rules) confront(a *Actor) (float64, float64) {
 	b, now := a.brain, r.room.Clock().Now()
@@ -45,6 +46,10 @@ func (r *rules) confront(a *Actor) (float64, float64) {
 		if !other.dead && a.canHarm(other) && hall.Contains(other.x, other.y) {
 			heroes = append(heroes, other)
 		}
+	}
+	if !slices.Contains(heroes, b.target) {
+		// Who taunted it is dead or gone. The taunt must not hold it to the next hero that it turns to
+		b.tauntedUntil = time.Time{}
 	}
 	if len(heroes) == 0 {
 		b.pursue(nil)
@@ -59,6 +64,9 @@ func (r *rules) confront(a *Actor) (float64, float64) {
 	b.boss.emptySince = time.Time{}
 	if a.doing != "" && slices.Contains(heroes, b.target) {
 		return 0, 0
+	}
+	if a.isTaunted() {
+		heroes = []*Actor{b.target}
 	}
 	slices.SortStableFunc(heroes, func(one, other *Actor) int {
 		return cmp.Compare(a.distanceTo(one.x, one.y), a.distanceTo(other.x, other.y))

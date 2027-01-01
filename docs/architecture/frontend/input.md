@@ -71,10 +71,10 @@ from the newest aim. The server rolls in the direction from the press, also if t
   broken the guard since. The server ignores it too after a break of which the page has not heard. A press
   that found no connection goes out as a release and that press, since the server does not know of it.
 
-**Active skills.** The keys 1 to 4, and A, LB and a press of the left or the right stick of a controller, call `useSkill(place)` for a place in
-`ACTIVE_SKILLS` ([Progression.js](../../../frontend/public/Progression.js)): Bash, Whirl, Heavy Shot and Volley. It sends the newest aim, and right after
-it the message `Action` with `{type: "skill", target}`. It sends nothing for a dead hero, a [skill](../backend/progression.md#active-skills) that the hero has not learned,
-or one that does not work with the weapon that the player asked for in the last second, or without such a request with the weapon in hand (`currentWeapon()`). In a cooldown it does send, as the press can wait for the end. The keys act once
+**Active skills.** The keys 1 to 4, and A, LB and a press of the left or the right stick of a controller, call `useSlot(slot)` for the
+skill in one of the hero's [slots](../backend/progression.md#slots), 1 to 4 (`slotsOf()` in [Progression.js](../../../frontend/public/Progression.js), from `bar`). It sends the newest aim, and right after
+it the message `Action` with `{type: "skill", target}`. It sends nothing for a dead hero, an empty slot,
+or a [skill](../backend/progression.md#active-skills) that does not work (`worksWith()`) with the weapon that the player asked for in the last second, or without such a request with the weapon in hand (`currentWeapon()`). In a cooldown it does send, as the press can wait for the end. The keys act once
 while they are held, and under the same conditions as those of items.
 
 **Without stamina.** After each press of an attack, a skill, a roll or the guard, `warnWithoutStamina()` lets the
@@ -100,8 +100,9 @@ attack, a roll or a stagger, so `nextWeapon()` goes on from the weapon asked for
 
 **Attributes and skills.** The buttons of the [hero window](react-app.md#hero-window) send the
 [actions with attributes](../backend/progression.md#actions-with-attributes), also for a dead hero: `raiseAttribute(id, points)` one `raise` for each point,
-no more than are free, `lowerAttribute(id)` and `resetAttributes()`. `learnSkill(id)`, `unlearnSkill(id)` and `resetSkills()` do so for skills. `heroSheet()` in
-[Progression.js](../../../frontend/public/Progression.js) reads what the window shows from `lvl`, `attrs`, `skills` and `wpn` of the hero.
+no more than are free, `lowerAttribute(id)` and `resetAttributes()`. `learnSkill(id)`, `unlearnSkill(id)` and `resetSkills()` do so for skills. `assignSlot(id, slot)`
+sends an [`assign`](../backend/progression.md#slots), with an empty target for no ID. `heroSheet()` in
+[Progression.js](../../../frontend/public/Progression.js) reads what the window shows from `lvl`, `attrs`, `skills`, `bar` and `wpn` of the hero.
 
 **Controller** ([Gamepad.js](../../../frontend/public/Gamepad.js)). The client sends the same
 messages for a controller as for the keyboard and the mouse, so the server does not know of it.
@@ -166,6 +167,6 @@ its aim, where the reticle is (`pointAlongAim()`).
 
 **Aim before an attack, a skill or a guard.** X of a controller attacks, and a skill goes, where the server has the hero looking, which
 can be 50 ms old, and a guard covers what is there. So just before their key-down `animate()`, and just before a
-guard `pressGuard()` and before a skill `useSkill()`, sends the newest aim without waiting for the interval. It
+guard `pressGuard()` and before a skill `useSlot()`, sends the newest aim without waiting for the interval. It
 skips the send only when the aim
 matches both the server's last state and the last aim sent, since that state can be older than the send.

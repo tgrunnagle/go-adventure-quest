@@ -127,9 +127,9 @@ its own player still turns it at once. While `act` is `stagger`, two frames of s
 level. Progression.js has a copy of the server's `progression.json`, which a unit test compares. The
 [rules](../backend/progression.md) are the server's.
 
-**The active skills** are in a bar to the right of the numbers of the HUD (`drawSkills()`), in four slots with the keys 1 to 4 (`skillSlots()` in Progression.js). A slot
-has the name of its [skill](../backend/progression.md#active-skills) once the hero has learned it, and in its cooldown the seconds that are left, rounded up, from `cd` and the
-sim time that the page shows. It is dimmed without a rank, in the cooldown, with a weapon that the skill does not work with, and without stamina.
+**The active skills** are in a bar to the right of the numbers of the HUD (`drawSkills()`), the hero's four [slots](../backend/progression.md#slots) with the keys 1 to 4 (`skillSlots()` in Progression.js, from `bar`). A slot
+has the name of its [skill](../backend/progression.md#active-skills), and in its cooldown the seconds that are left, rounded up, from `cd` and the
+sim time that the page shows. It is dimmed when it is empty, in the cooldown, with a weapon that the skill does not work with, and without stamina.
 
 **The stamina bar** is below that of the health in the HUD, `st` of `mst`. Its background flashes for
 `HUD_STAMINA_FLASH_MS` (300 ms) when the player presses an attack, a skill, a roll or the guard with `st` at 0
@@ -150,6 +150,11 @@ the archer's.
 | `whirl` | The blade goes all the way round |
 | `heavy` | The bow is fully drawn after 0.35 s. Its bolt is larger |
 | `volley` | The bow is drawn as for a strike, but tilted. Three bolts leave it |
+| `challenge` | The weapon, of either kind, is raised high (`raisedTo`) |
+
+**A taunt.** While a hero uses [Challenge](../backend/progression.md#challenge), a ring on the ground shows how far it reaches (`HeroGameObject.renderGround()`,
+`tauntRadiusOf()`): faint in the wind-up, then bright, and it fades within `HERO_TAUNT_FADE_SEC`. Each enemy that an event
+`actor_taunted` names has a "!" over its health bar for `ENEMY_TAUNTED_MS`, 1 s (`markTaunted()`).
 
 **Lengths and arcs of weapons.** A weapon, and the gap between it and the middle of its actor, are as long as the projection shows
 that way on the ground (`projectedLength()` in [Camera.js](../../../frontend/public/Camera.js)), and as thick in every direction (`ActorGameObject.drawWeapon()`).

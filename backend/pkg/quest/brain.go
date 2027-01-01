@@ -9,8 +9,8 @@ import (
 
 // brain is what an enemy that follows a script knows: it waits at its home, chases a hero that it
 // sees, attacks when that can hit, and goes home when it has lost the hero. How near it goes depends on
-// the mechanic of its attack. With a target it follows outside inputs instead while it gets any. A
-// script-only enemy gets none, and has a script of its own in scripts.
+// the mechanic of its attack. With a target it follows outside inputs instead while it gets any, but not for a
+// time after a taunt. A script-only enemy gets none, and has a script of its own in scripts.
 type brain struct {
 	homeX, homeY float64
 	// within is the hall of a boss, all of which its searches for a way cover, or nil for any other enemy
@@ -25,6 +25,9 @@ type brain struct {
 	// controlled is whether inputs control the enemy, the last of which came at inputAt
 	controlled bool
 	inputAt    time.Time
+	// tauntedUntil is how long the last taunt keeps the enemy from following inputs, and a boss from other heroes (see
+	// challenge.go)
+	tauntedUntil time.Time
 
 	// Of a script-only enemy. way has the corners that are left of the way that its last search found, and
 	// searchedAt is when that was
@@ -74,7 +77,7 @@ var scripts = map[Mechanic]func(r *rules, a *Actor, step float64) (float64, floa
 }
 
 // decide returns the direction that an enemy walks in in this tick of step seconds: that of its inputs
-// if it is controlled and has a target, or else that of its script.
+// if it is controlled, has a target and was not just taunted, or else that of its script.
 func (r *rules) decide(a *Actor, step float64) (float64, float64) {
 	if a.kind.Boss != nil {
 		return r.confront(a)
@@ -86,7 +89,7 @@ func (r *rules) decide(a *Actor, step float64) (float64, float64) {
 	if b.controlled && now.Sub(b.inputAt) >= controlFor {
 		a.endControl()
 	}
-	if !b.controlled {
+	if !b.controlled || a.isTaunted() {
 		return r.think(a, step)
 	}
 	// Also in an attack, which the script does not look up from

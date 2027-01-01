@@ -166,12 +166,12 @@ class PredictedHero {
 
 export class Prediction {
     // slide(x, y, radius, moveX, moveY) returns where a circle ends among the walls, as [x, y] (Solids in Movement.js),
-    // attackSetOf(weapon) the name of the attack set of a weapon, by its ID, and skillSetOf(skill) that of the weapons
-    // that an active skill works with
-    constructor(slide, attackSetOf, skillSetOf = () => null) {
+    // attackSetOf(weapon) the name of the attack set of a weapon, by its ID, and worksWith(skill, attackSet) whether an
+    // active skill works with the weapons of one
+    constructor(slide, attackSetOf, worksWith = () => false) {
         this.slide = slide;
         this.attackSetOf = attackSetOf;
-        this.skillSetOf = skillSetOf;
+        this.worksWith = worksWith;
         this.moves = null;
         this.start(null);
     }
@@ -331,7 +331,7 @@ export class Prediction {
             nowMs: fromMs, simOffsetMs, x: state.x, y: state.y, dx: state.dx, dy: state.dy, radius: state.rad,
             held: this.held, isGuardHeld: this.isGuardHeld, isGuardUp: act === GUARD, isDead: Boolean(dead), hasStamina: st > 0,
             strike, attack: state.atk ? this.moves.skills?.[state.atk] : strike, skill: state.atk ?? '',
-            canWield: (skill) => this.skillSetOf(skill) === attackSet, ranks: parsePoints(state.skills),
+            canWield: (skill) => this.worksWith(skill, attackSet), ranks: parsePoints(state.skills),
             cooldowns: new Map([...parsePoints(state.cd)].map(([skill, ms]) => [skill, ms + simOffsetMs])), doing, untilMs: endMs + simOffsetMs,
             rollLeftMs, rollDirection: this.roll?.direction, pressed: surePress, surePress,
         }, this.moves, this.slide);

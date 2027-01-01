@@ -135,7 +135,7 @@ of updates](protocol.md#order-of-updates)).
    theme from `mapTheme` (`BlockLayer.setTheme()`, see [Ground](rendering.md#ground-blocklayerjs)), and take `settings`,
    null when the update leaves it out
 5. Record the message's `seq` (`recordUpdateOrder()`)
-6. Process events: object_created, object_destroyed, actor_hit, actor_defended, actor_died. One that names an object the
+6. Process events: object_created, object_destroyed, actor_hit, actor_defended, actor_taunted, actor_died. One that names an object the
    client does not hold is ignored, except that a hit, a met blow and a kill of an unknown actor still get their sound,
    and a kill its line
 7. Store training info for overlay
@@ -204,7 +204,7 @@ Game timing and rendering constants:
 - Walls: height, how see-through they get and how fast, shadow, plain colours (`WALL_*`)
 - Aim sending: `AIM_SEND_INTERVAL_MS = 50`, `AIM_SEND_TOLERANCE_RAD = 0.01`
 - Controller settings (`PAD_*`): press and release levels, reticle distance
-- Actors: the height of the middle of a body (`BODY_HEIGHT_PX`), walk frames, swing, bow draw, health bars, rolls, guard, stagger, shadows (`ACTOR_*`, `HERO_*`, `ENEMY_*`), bolts (`BOLT_*`), and the HUD with its bars and its active skills (`HUD_*`)
+- Actors: the height of the middle of a body (`BODY_HEIGHT_PX`), walk frames, swing, bow draw, health bars, rolls, guard, stagger, taunt, shadows (`ACTOR_*`, `HERO_*`, `ENEMY_*`), bolts (`BOLT_*`), and the HUD with its bars and its active skills (`HUD_*`)
 - Texts in the world, which are names and those at items and passages: colour, outline and its width (`WORLD_TEXT_*`)
 - Items: `PICKUP_PX = 40`, mirroring the server's `PickupPx`, the look of an item and its text (`ITEM_*`),
   and `WEAPON_WANTED_MS`

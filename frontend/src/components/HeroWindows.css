@@ -97,6 +97,22 @@
   display: contents;
 }
 
+.hero-window li > .slots {
+  display: flex;
+  order: 2;
+  flex-basis: 100%;
+  gap: 0.25rem;
+}
+
+.hero-window .slots .btn[aria-pressed='false'] {
+  border-image-source: url('../assets/button-stone.png');
+  color: var(--bone);
+}
+
+.hero-window .slots .btn[aria-pressed='true'] {
+  text-decoration: underline;
+}
+
 .hero-window strong {
   flex: 1;
 }

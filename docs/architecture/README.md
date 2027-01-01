@@ -133,7 +133,7 @@ module's `initGame()`.
 | Change how the Bot Service controls enemies in live games | [backend/enemy-control.md](backend/enemy-control.md), [bot/enemy-service.md](bot/enemy-service.md) | `backend/pkg/engine/server/enemy_control.go`, `bot2/src/bot/service/enemy_controller.py` |
 | Change which model plays a kind of enemy in live games | [bot/enemy-service.md](bot/enemy-service.md) | `bot2/src/bot/service/enemy_assignment.py` |
 | Change the levels, attributes or skills of heroes, or what a kill gives | [backend/progression.md](backend/progression.md), [frontend/react-app.md](frontend/react-app.md#hero-window) | `backend/pkg/quest/progression.json`, `progression.go`, `attributes.go`, `skills.go`, `actor.go` (`Actor.numbers()`), `kinds.json`; `frontend/public/Progression.js`, `frontend/src/components/HeroWindow.js` |
-| Change what an active skill does, or its cooldown, keys, look or sound | [backend/progression.md](backend/progression.md#active-skills), [frontend/input.md](frontend/input.md), [frontend/objects.md](frontend/objects.md#individual-game-objects) | `backend/pkg/quest/progression.json`, `active.go`, `rules.go`; `frontend/public/Progression.js`, `GameModule.js` (`useSkill()`), `Prediction.js`, `Weapons.js` (`SKILL_LOOKS`), `Sounds.js` |
+| Change what an active skill does, or its cooldown, slots, look or sound | [backend/progression.md](backend/progression.md#active-skills), [frontend/input.md](frontend/input.md), [frontend/objects.md](frontend/objects.md#individual-game-objects) | `backend/pkg/quest/progression.json`, `active.go`, `challenge.go`, `hotbar.go`, `rules.go`; `frontend/public/Progression.js`, `GameModule.js` (`useSlot()`, `assignSlot()`), `Prediction.js`, `Weapons.js` (`SKILL_LOOKS`), `Sounds.js` |
 | Change the weapons of heroes, or what they do with items | [backend/items.md](backend/items.md), [frontend/react-app.md](frontend/react-app.md#inventory-window) | `backend/pkg/quest/items.json`, `weapons.go`, `item.go`, and its copy `bot2/src/bot/game/quest/items.json`; `frontend/public/Weapons.js` |
 | Change the zone map | [frontend/react-app.md](frontend/react-app.md#zone-map) | `frontend/public/ZoneMap.js`, `backend/pkg/engine/server/party.go` |
 | Change blocks | [backend/blocks.md](backend/blocks.md) | `backend/pkg/engine/game_objects/block_game_object.go` |
@@ -188,7 +188,7 @@ Each term links to the section that defines it.
   ([actors](backend/quest.md#actors)).
 - **Footprint**: the circle on the ground that an actor takes up, with its radius (`rad`). Blows hit it, and not the figure
   that is drawn ([attack mechanics](backend/quest.md#attack-mechanics)).
-- **Attack mechanic**: how the blow of an attack reaches others: a sweep, a shot or a charge
+- **Attack mechanic**: how the blow of an attack reaches others: a sweep, a shot, a charge or a taunt
   ([attack mechanics](backend/quest.md#attack-mechanics)).
 - **Bolt**: what an archer, a hunter or a hero with a bow shoots in the quest ([attack mechanics](backend/quest.md#attack-mechanics)).
 - **Stamina**: what a hero spends on attacks, active skills, rolls and blocked blows, and a shieldbearer on blocked blows, and
@@ -233,6 +233,8 @@ Each term links to the section that defines it.
 - **Active skill**: a skill that is an attack of its own, which the player starts, such as Bash ([active skills](backend/progression.md#active-skills)).
 - **Cooldown**: the time after the start of an active skill in which the hero cannot start it again
   ([active skills](backend/progression.md#active-skills)).
+- **Hotbar**: the four slots of a hero for its active skills, which the keys 1 to 4 use ([slots](backend/progression.md#slots)).
+- **Taunt**: what makes enemies turn on a hero and, for 6 s, follow no inputs ([Challenge](backend/progression.md#challenge)).
 - **Rank**: how many skill points are in a skill ([skills](backend/progression.md#skills)).
 - **Skill tree**: a group of skills, some of which need another one first: Blade, Bow or Endurance ([skills](backend/progression.md#skills)).
 - **Skill point**: what each level after the first gives one of, and a rank of a skill costs. A player can take it back

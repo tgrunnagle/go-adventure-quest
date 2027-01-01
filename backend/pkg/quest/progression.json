@@ -37,7 +37,11 @@
     {"name": "Endurance", "attribute": "con", "skills": [
       {"skill": "vigor", "name": "Vigor", "lastRank": 5, "perRank": {"healthPercent": 8}},
       {"skill": "breath", "name": "Deep Breath", "lastRank": 5, "perRank": {"staminaPercent": 6}},
-      {"skill": "bulwark", "name": "Bulwark", "lastRank": 5, "perRank": {"guardStaminaPercent": 6}, "needs": [{"attribute": "con", "value": 20}, {"skill": "vigor", "rank": 1}]}
+      {"skill": "bulwark", "name": "Bulwark", "lastRank": 5, "perRank": {"guardStaminaPercent": 6}, "needs": [{"attribute": "con", "value": 20}, {"skill": "vigor", "rank": 1}]},
+      {"skill": "challenge", "name": "Challenge", "lastRank": 5, "active": {
+        "stamina": 30, "cooldownMs": 30000, "healPerRank": 5, "perPoint": {"heal": 0.5, "tauntRadiusPx": 2},
+        "attack": {"mechanic": "taunt", "windupMs": 300, "recoveryMs": 300, "heal": 20, "tauntRadiusPx": 260, "tauntMs": 6000}
+      }}
     ]}
   ]
 }

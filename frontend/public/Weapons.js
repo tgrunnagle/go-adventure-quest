@@ -17,15 +17,21 @@ export function weaponAngle(swing, sec, { halfArcRad, swingSec = Constants.ACTOR
     return REST_RAD;
 }
 
+// The angle of a weapon that is held up without a blow, and shakes there
+const raisedAngle = (sec, { raisedTo }) => raisedTo + 0.15 * Math.sin(sec * 30);
+
 // How a bow with a frame at rest, one half drawn and one fully drawn is held in a part of an attack: it
 // points where it shoots, and is fully drawn drawSec after the start of the wind-up, or as a skill says
 export const bowPose = ([rest, half, full], drawSec) => (swing, sec, skill = {}) => {
+    if (swing && skill.raisedTo !== undefined) return { frame: rest, angle: raisedAngle(sec, skill) };
     if (swing !== WINDUP) return { frame: rest, angle: swing ? 0 : REST_RAD };
     return { frame: sec < (skill.drawSec ?? drawSec) ? half : full, angle: skill.tilt ?? 0 };
 };
 
-// How a weapon that sweeps is held. sweep is its halfArcRad, and the swingSec of a skill
-export const sweepPose = (frame) => (swing, sec, sweep) => ({ frame, angle: weaponAngle(swing, sec, sweep) });
+// How a weapon that sweeps is held. sweep is its halfArcRad, and the swingSec or raisedTo of a skill
+export const sweepPose = (frame) => (swing, sec, sweep) => ({
+    frame, angle: swing && sweep.raisedTo !== undefined ? raisedAngle(sec, sweep) : weaponAngle(swing, sec, sweep),
+});
 
 // The sweep of every blade: that of the melee attack set in items.json
 const BLADE_SWEEP = { reachPx: 34, halfArcRad: 1.05 };
@@ -46,13 +52,14 @@ export const WEAPONS = new Map([
 ]);
 
 // How the attack of each active skill looks and sounds, by its ID: swingSec for weaponAngle(), drawSec until the bow
-// is drawn, tilt of the drawn bow from the direction of the hero, and its sound. The
-// reach and the arc of a sweep are in Progression.js
+// is drawn, tilt of the drawn bow from the direction of the hero, raisedTo the angle at which any weapon is held up instead of
+// a blow, and its sound. The reach and the arc of a sweep are in Progression.js
 export const SKILL_LOOKS = new Map([
     ['bash', { swingSec: 0.16, sound: 'bash' }],
     ['whirl', { swingSec: 0.28, sound: 'whirl' }],
     ['heavy', { drawSec: 0.35, sound: 'heavy' }],
     ['volley', { drawSec: 0.12, tilt: 0.35, sound: 'volley' }],
+    ['challenge', { raisedTo: -1.2, sound: 'challenge' }],
 ]);
 
 // What a hero has without an item (defaultWeapon in items.json)

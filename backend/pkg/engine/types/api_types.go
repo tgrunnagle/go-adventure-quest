@@ -156,7 +156,7 @@ type ErrorMessage struct {
 // Action is one input of a player or of another actor that takes actions. The game says which types
 // it has and which fields they use (engine.Ruleset.ParseAction)
 type Action struct {
-	Type      string  `json:"type"`                // "key", "click", "direction", "dodge", "guard", "pickup", "equip" or "drop" of an item, "raise", "lower" or "resetAttributes", "learn", "unlearn" or "resetSkills", or "skill" to use an active one
+	Type      string  `json:"type"`                // "key", "click", "direction", "dodge", "guard", "pickup", "equip" or "drop" of an item, "raise", "lower" or "resetAttributes", "learn", "unlearn" or "resetSkills", "skill" to use an active one, or "assign" to put one in a slot
 	Key       string  `json:"key,omitempty"`       // For key actions: W/A/S/D/SPACE
 	IsDown    bool    `json:"isDown,omitempty"`    // For key/click/guard actions
 	IsRepeat  bool    `json:"isRepeat,omitempty"`  // For guard actions: it was held all the time, and is sent again after a rejoin
@@ -164,7 +164,8 @@ type Action struct {
 	Y         float64 `json:"y,omitempty"`         // For click actions
 	Button    int     `json:"button,omitempty"`    // For click actions: 0=left, 2=right
 	Direction float64 `json:"direction,omitempty"` // For direction and dodge actions (radians)
-	Target    string  `json:"target,omitempty"`    // For equip and drop actions: the ID of the item. For raise and lower actions: that of the attribute. For learn, unlearn and skill actions: that of the skill
+	Target    string  `json:"target,omitempty"`    // For equip and drop actions: the ID of the item. For raise and lower actions: that of the attribute. For learn, unlearn, skill and assign actions: that of the skill, which is empty for an assign that empties the slot
+	Slot      int     `json:"slot,omitempty"`      // For assign actions: the number of the slot, from 1 to 4
 	// SeenMs is the sim time that the player's page showed when the player did this: simTimeMs of its newest
 	// update and the time since that came. nil if the client does not say it
 	SeenMs *float64 `json:"seenMs,omitempty"`
