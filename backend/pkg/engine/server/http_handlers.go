@@ -1729,7 +1729,17 @@ func getBotServiceURL() string {
 
 // botServiceClient is a reusable HTTP client for Bot Service requests
 // This enables connection pooling and HTTP keep-alive
-var botServiceClient = &http.Client{Timeout: 10 * time.Second}
+var botServiceClient = &http.Client{Timeout: 10 * time.Second, Transport: botServiceTransport()}
+
+// botServiceIdleTimeout is how long a connection to the Bot Service stays open without a request. The service closes its
+// own after 5 s (uvicorn's timeout_keep_alive). A POST that is sent just then fails, and is not sent again.
+const botServiceIdleTimeout = 2 * time.Second
+
+func botServiceTransport() http.RoundTripper {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.IdleConnTimeout = botServiceIdleTimeout
+	return transport
+}
 
 // HandleAddBot handles POST /api/rooms/{roomId}/bots
 func (s *Server) HandleAddBot(w http.ResponseWriter, r *http.Request) {

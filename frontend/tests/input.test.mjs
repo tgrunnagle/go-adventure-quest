@@ -106,6 +106,24 @@ test('the stamina bar flashes when a press finds none', async (t) => {
     assert.equal(hero().isStaminaFlashing(performance.now()), false, 'to walk costs nothing');
 });
 
+// AC2.5 of mana
+test('the mana bar flashes when there is too little for a spell, which the page sends all the same', async (t) => {
+    const { game, press, sent } = await loadGameWithInput(t);
+    const hero = () => game.gameStateManager.gameObjects[PLAYER_ID];
+    for (const [state, flashes, staminaFlashes] of [
+        [{ mp: 11 }, true, false], [{ mp: 12 }, false, false], [{ mp: 11, attrs: 'int:34' }, false, false], [{ mp: 100, st: 0 }, false, false],
+        [{ mp: 0, bar: 'bash,,,' }, false, false], [{ mp: 0, st: 0, bar: 'bash,,,' }, false, true],
+    ]) {
+        game.gameStateManager.handleGameStateUpdate(playerUpdate({ skills: 'firebolt:1,bash:1', bar: 'firebolt,,,', ...state }));
+        [hero().manaFlashStartMs, hero().staminaFlashStartMs] = [null, null];
+        sent();
+        press('1');
+        const now = performance.now();
+        assert.deepEqual([hero().isManaFlashing(now), hero().isStaminaFlashing(now)], [flashes, staminaFlashes], JSON.stringify(state));
+        assert.equal(sent().filter(({ payload }) => payload.type === 'skill').length, 1);
+    }
+});
+
 // AC2.1 and AC2.2 of the active skills, and AC2.1 of the slots
 test('the keys 1 to 4 use the skills in the slots of the hero with the weapon that it has or was asked for', async (t) => {
     const { game, press, sent } = await loadGameWithInput(t);

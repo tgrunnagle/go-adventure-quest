@@ -78,7 +78,7 @@ or a [skill](../backend/progression.md#active-skills) that does not work (`works
 while they are held, and under the same conditions as those of items.
 
 **Without stamina.** After each press of an attack, a skill, a roll or the guard, `warnWithoutStamina()` lets the
-[stamina bar](objects.md#individual-game-objects) flash if the living hero has none.
+[stamina bar](objects.md#individual-game-objects) flash if the living hero has none. A spell lets the mana bar flash if there is too little for it (`warnWithoutCost()`).
 
 **Zone map.** `toggleZoneMap()`, on M under the same conditions as the keys of items, opens and closes the
 [zone map](react-app.md#zone-map), also for a spectator and a dead hero. `animate()` draws it with `drawZoneMap()`.
@@ -157,7 +157,7 @@ the enemy is drawn. Of several the one with the largest `x + y` counts, which is
 enemy or an item, it is the pointer, so a player can aim ahead of an enemy. `aimedPlace()` in
 [GameStateManager.js](../../../frontend/public/GameStateManager.js) returns it, and the look of the hero, clicks, skills, the guard and a
 roll without keys use it. On an enemy it also has `height`, how far the mouse is above the feet of that on the screen. Clicks and skills send it, and the server
-lets the arrow [fly that high](../backend/websocket.md#websocket-protocol). A controller aims at no enemy and sends no `height`.
+lets the arrow or the spell [fly that high](../backend/websocket.md#websocket-protocol). A controller aims at no enemy and sends no `height`.
 
 **The height of the pointer.** The mouse and the reticle are at the height of the middle of a body, `BODY_HEIGHT_PX` (18) over the ground, as
 weapons are. So `toGameCoordinates()` takes the place on the ground that far below the mouse, and `drawReticle()` draws the

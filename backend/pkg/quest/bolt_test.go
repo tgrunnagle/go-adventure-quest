@@ -148,10 +148,11 @@ func TestBolt_Height_IsThatOfItsPress(t *testing.T) {
 		})
 	}
 
-	for skill, bolts := range map[string]int{"heavy": 1, "volley": 3} {
+	for skill, bolts := range map[string]int{"heavy": 1, "volley": 3, "firebolt": 1} {
 		t.Run(skill, func(t *testing.T) {
 			t.Parallel()
 			room, hero := armed(t, Bow)
+			setRanks(hero, map[string]int{skill: 1})
 			known := make(map[string]bool)
 			room.act(hero, types.Action{Type: "skill", Target: skill, Height: &head})
 			heights := room.newHeights(100*time.Millisecond, known)

@@ -391,3 +391,27 @@ export async function killArcher(page) {
     return (await enemyOf(page, ARCHER)).dead;
   }, { intervals: [100], timeout: 25_000 }).toBe(true);
 }
+
+export const skillsOf = async (page, name) => (await heroOf(page, name)).skills;
+
+// Does this in the window of the hero, which it opens and closes
+export async function inHeroWindow(page, act) {
+  await page.keyboard.press('k');
+  await act();
+  await page.keyboard.press('k');
+}
+
+export const learn = (page, name, skill, id) => inHeroWindow(page, async () => {
+  await skillButton(page, `${skill} +1`).click();
+  await expect.poll(() => skillsOf(page, name)).toContain(`${id}:1`);
+});
+
+// The hero strikes the skeleton outside the camp, which comes to it, until it is dead. That gives level 2
+export async function killSkeleton(page, name) {
+  await goOutside(page, name, AT_WALL);
+  await expect.poll(async () => {
+    const skeleton = await enemyOf(page, SKELETON);
+    if (skeleton && !skeleton.dead) await strikeInReach(page, name, SKELETON);
+    return (await heroOf(page, name)).lvl;
+  }, { intervals: [50], timeout: 40_000 }).toBe(2);
+}

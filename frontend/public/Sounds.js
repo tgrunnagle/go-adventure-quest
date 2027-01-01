@@ -44,6 +44,21 @@ export const SOUNDS = {
         { wave: 'sawtooth', from: 290, to: 150, sec: 0.4, gain: 0.45, at: 0.15 },
         { noise: 'bandpass', from: 900, to: 500, sec: 0.5, gain: 0.35, at: 0.05 },
     ],
+    // A spark and a short hiss
+    firebolt: [
+        { noise: 'bandpass', from: 1200, to: 3600, sec: 0.2, gain: 0.5 },
+        { wave: 'sawtooth', from: 420, to: 180, sec: 0.16, gain: 0.25 },
+    ],
+    // A deep, long rush of fire
+    fireball: [
+        { noise: 'bandpass', from: 400, to: 1600, sec: 0.4, gain: 0.7 },
+        { wave: 'sawtooth', from: 200, to: 90, sec: 0.35, gain: 0.35 },
+    ],
+    // A thud, and fire that rolls away
+    explosion: [
+        { wave: 'sine', from: 150, to: 38, sec: 0.4, gain: 0.75 },
+        { noise: 'lowpass', from: 2600, to: 120, sec: 0.6, gain: 0.8 },
+    ],
     // Cloth that sweeps over the ground
     roll: [
         { noise: 'lowpass', from: 500, to: 1400, sec: 0.14, gain: 0.45 },

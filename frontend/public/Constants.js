@@ -117,6 +117,7 @@ export class Constants {
     static HEALTH_BAR_BG_COLOR = '#0c0e13';
     static HERO_HEALTH_COLOR = '#7fae62';
     static HERO_STAMINA_COLOR = '#e0b04a';
+    static HERO_MANA_COLOR = '#4f83e0';
     static HERO_XP_COLOR = '#a9bcd8';
     static ENEMY_HEALTH_COLOR = '#c4413f';
     // Of an enemy without sprites, its burst, and its name
@@ -128,6 +129,13 @@ export class Constants {
     static SHIELDBEARER_COLOR = '#95a8c8';
     static WARDEN_COLOR = '#d9b878';
     static BOLT_COLOR = '#efe7d4'; // until its sprite loads
+    static EXPLOSION_COLORS = ['#d8542e', '#f39a3c', '#ffd36b']; // from its edge to its middle
+    static EXPLOSION_GROW_SEC = 0.12; // until it is as wide as it harms
+    static EXPLOSION_TIME_SEC = 0.45; // in all
+    static EXPLOSION_ALPHA = 0.55; // of what it covers on the ground
+    static EXPLOSION_SPARK_COUNT = 16;
+    static EXPLOSION_SPARK_SIZE_PX = 4;
+    static EXPLOSION_SPARK_RISE_PX = 34; // how high the highest gets over the ground
     // The shadows on the ground of who stands there, and of a bolt straight above it
     static ACTOR_SHADOW_COLOR = 'rgba(6, 7, 11, 0.4)';
     static BOLT_SHADOW_COLOR = 'rgba(6, 7, 11, 0.45)';
@@ -139,9 +147,9 @@ export class Constants {
     static HUD_BG_COLOR = 'rgba(0, 0, 0, 0.7)';
     static HUD_BAR_WIDTH_PX = 190;
     static HUD_BAR_HEIGHT_PX = 12;
-    static HUD_BAR_GAP_PX = 4; // between the bars of health and stamina
-    static HUD_STAMINA_FLASH_MS = 300; // of the stamina bar when a press finds none
-    static HUD_STAMINA_FLASH_COLOR = '#e8705c';
+    static HUD_BAR_GAP_PX = 4; // between the bars of health, stamina and mana
+    static HUD_BAR_FLASH_MS = 300; // of the stamina bar when a press finds none, and of that of mana when it finds too little
+    static HUD_BAR_FLASH_COLOR = '#e8705c';
     static HUD_XP_BAR_HEIGHT_PX = 6; // of the way to the next level, below the line with the level
     static HUD_LINE_HEIGHT_PX = 20;
     // The bar with the active skills, beside that

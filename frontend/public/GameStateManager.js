@@ -4,6 +4,7 @@ import { BlockLayer } from './BlockLayer.js';
 import { Camera, project } from './Camera.js';
 import { Constants } from './Constants.js';
 import { createDefenceAnimation } from './DefenceEffects.js';
+import { createExplosionAnimation } from './ExplosionEffects.js';
 import { createBurstAnimation, Impact, isReducedMotion } from './KillEffects.js';
 import { KillFeed } from './KillFeed.js';
 import { Solids } from './Movement.js';
@@ -272,6 +273,9 @@ export class GameStateManager {
                     case "actor_taunted":
                         this.gameObjects[event.data["objectID"]]?.markTaunted?.(performance.now());
                         break;
+                    case "exploded":
+                        this.handleExploded(event.data);
+                        break;
                     case "actor_died":
                         this.handleActorDied(event.data);
                         break;
@@ -320,6 +324,12 @@ export class GameStateManager {
         if (!animation) return;
         this.animationManager.registerAnimation(animation);
         this.playSound(how, this.isCurrentPlayer(attackerId) || this.isCurrentPlayer(guardId));
+    }
+
+    // A spell that has exploded, with its centre at (x, y) and as far as radius
+    handleExploded({ attackerID: attackerId, x, y, radius }) {
+        this.animationManager.registerAnimation(createExplosionAnimation(x, y, radius));
+        this.playSound('explosion', this.isCurrentPlayer(attackerId));
     }
 
     // The death of an actor, by all those who harmed it

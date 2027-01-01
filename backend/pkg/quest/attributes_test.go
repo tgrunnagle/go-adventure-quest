@@ -538,6 +538,7 @@ func TestAttributes_DataFile(t *testing.T) {
 		{"str", "Strength", 10, PerPoint{AttackSet: "melee", DamagePercent: 1}},
 		{"dex", "Dexterity", 10, PerPoint{AttackSet: "ranged", DamagePercent: 1}},
 		{"con", "Constitution", 10, PerPoint{Health: 2, Stamina: 1}},
+		{"int", "Intelligence", 10, PerPoint{Mana: 2}},
 	}
 	if levels.PointsPerLevel != 3 || !slices.Equal(levels.Attributes, want) {
 		t.Errorf("%d points per level for %+v", levels.PointsPerLevel, levels.Attributes)
@@ -552,6 +553,9 @@ func TestAttributes_DataFile(t *testing.T) {
 		{`"start": 10`, `"start": 0`, `"str"`, "start"},
 		{`"health": 2`, `"health": -2`, `"con"`, "below 0"},
 		{`"health": 2, "stamina": 1`, ``, `"con"`, "something"},
+		{`"mana": 2`, `"mana": -2`, `"int"`, "below 0"},
+		{`"percentPerSec": 3`, `"percentPerSec": 0`, "mana", "percentPerSec"},
+		{`"mana": {"max": 100`, `"mana": {"max": 0`, "mana", "max"},
 		{`"attackSet": "melee", `, ``, `"str"`, "attackSet"},
 		{`"attackSet": "melee"`, `"attackSet": "magic"`, `"str"`, "magic"},
 		{`"ranged", "damagePercent": 1`, `"ranged", "health": 1`, `"dex"`, "damagePercent"},

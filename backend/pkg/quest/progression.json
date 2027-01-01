@@ -6,9 +6,11 @@
   "attributes": [
     {"attribute": "str", "name": "Strength", "start": 10, "perPoint": {"attackSet": "melee", "damagePercent": 1}},
     {"attribute": "dex", "name": "Dexterity", "start": 10, "perPoint": {"attackSet": "ranged", "damagePercent": 1}},
-    {"attribute": "con", "name": "Constitution", "start": 10, "perPoint": {"health": 2, "stamina": 1}}
+    {"attribute": "con", "name": "Constitution", "start": 10, "perPoint": {"health": 2, "stamina": 1}},
+    {"attribute": "int", "name": "Intelligence", "start": 10, "perPoint": {"mana": 2}}
   ],
-  "activePerPoint": {"cooldownPercent": 0.5, "staminaPercent": 0.25},
+  "mana": {"max": 100, "percentPerSec": 3},
+  "activePerPoint": {"cooldownPercent": 0.5, "costPercent": 0.25},
   "skillTrees": [
     {"name": "Blade", "attribute": "str", "skills": [
       {"skill": "edge", "name": "Sharp Edge", "lastRank": 5, "perRank": {"attackSet": "melee", "damagePercent": 8}},
@@ -41,6 +43,18 @@
       {"skill": "challenge", "name": "Challenge", "lastRank": 5, "active": {
         "stamina": 30, "cooldownMs": 30000, "healPerRank": 5, "perPoint": {"heal": 0.5, "tauntRadiusPx": 2},
         "attack": {"mechanic": "taunt", "windupMs": 300, "recoveryMs": 300, "heal": 20, "tauntRadiusPx": 260, "tauntMs": 6000}
+      }}
+    ]},
+    {"name": "Fire", "attribute": "int", "skills": [
+      {"skill": "warmth", "name": "Warmth", "lastRank": 5, "perRank": {"manaBackPercent": 15}},
+      {"skill": "firebolt", "name": "Firebolt", "lastRank": 5, "active": {
+        "mana": 12, "cooldownMs": 1500, "damage": 30, "damagePerRank": 8, "perPoint": {"damagePercent": 1},
+        "attack": {"mechanic": "shot", "windupMs": 300, "recoveryMs": 300, "boltRadiusPx": 6, "boltSpeedPxPerSec": 380, "boltRangePx": 380}
+      }},
+      {"skill": "fireball", "name": "Fireball", "lastRank": 5, "needs": [{"attribute": "int", "value": 20}, {"skill": "firebolt", "rank": 1}], "active": {
+        "mana": 25, "cooldownMs": 4000, "damage": 35, "damagePerRank": 9,
+        "synergy": {"skill": "firebolt", "damagePerRank": 3}, "perPoint": {"damagePercent": 1},
+        "attack": {"mechanic": "shot", "windupMs": 450, "recoveryMs": 400, "boltRadiusPx": 9, "boltSpeedPxPerSec": 320, "boltRangePx": 380, "explosionRadiusPx": 60}
       }}
     ]}
   ]
