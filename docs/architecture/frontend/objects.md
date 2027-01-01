@@ -74,7 +74,7 @@ which may return an animation. No class of the quest does.
 
 | Class | File | Purpose |
 |-------|------|---------|
-| **HeroGameObject**, **EnemyGameObject** | [ActorGameObject.js](../../../frontend/public/game_objects/ActorGameObject.js) | An actor of [the quest](../backend/quest.md), a figure that stands on its place and looks to one of four sides of the screen (`facingOf()` of the projected `dir`) and walks in two frames, with its weapon and a health bar. The weapon of a hero is the one of its `wpn` (see Weapons of heroes below). A sword, a club, an axe or a mace goes back in the wind-up (`sw`) and crosses the arc once the blow falls (`weaponAngle()` in Weapons.js). It flashes when it is hit, and a dead one is not drawn. While it attacks, rolls or is staggered it does not turn. The player's own is drawn in the pose that the page [predicts](prediction.md) (`shown`), others in that of `serverState`. A hero is tinted by its player's colour (`playerColor()` in PlayerColor.js, a hue from the player's ID) and has its name above; `drawHud()` shows its player its level with a bar for the way to the next, its health and its stamina as bars, its kills, the name of its weapon and "You died" at the bottom left. The kinds of enemies are below. |
+| **HeroGameObject**, **EnemyGameObject** | [ActorGameObject.js](../../../frontend/public/game_objects/ActorGameObject.js) | An actor of [the quest](../backend/quest.md), a figure that stands on its place and looks to one of four sides of the screen (`facingOf()` of the projected `dir`) and walks in two frames, with its weapon and a health bar. The weapon of a hero is the one of its `wpn` (see Weapons of heroes below). A sword, a club, an axe or a mace goes back in the wind-up (`sw`) and crosses the arc once the blow falls (`weaponAngle()` in Weapons.js). See Lengths and arcs below. It flashes when it is hit, and a dead one is not drawn. While it attacks, rolls or is staggered it does not turn. The player's own is drawn in the pose that the page [predicts](prediction.md) (`shown`), others in that of `serverState`. A hero is tinted by its player's colour (`playerColor()` in PlayerColor.js, a hue from the player's ID) and has its name above; `drawHud()` shows its player its level with a bar for the way to the next, its health and its stamina as bars, its kills, the name of its weapon and "You died" at the bottom left. The kinds of enemies are below. |
 | **BoltGameObject** | [BoltGameObject.js](../../../frontend/public/game_objects/BoltGameObject.js) | A bolt, over every actor and wall, `BODY_HEIGHT_PX` (18) over the ground as the middle of a body, turned to its `dir` on the screen with its tip at the front of the circle that hits, and as large as its `rad` says. A plain circle until the quest sheet loads. |
 | **ItemGameObject** | [ItemGameObject.js](../../../frontend/public/game_objects/ItemGameObject.js) | An [item](../backend/items.md) that floats a little over the ground, over its shadow. One that a hero holds (`own`) is not drawn. `GameStateManager` calls `drawPrompt()` of the one that the player would pick up (`itemInReach()` in Inventory.js), which writes its name and the key below it: E, or Y while the player aims with a controller. |
 | **CheckpointGameObject** | [CheckpointGameObject.js](../../../frontend/public/game_objects/CheckpointGameObject.js) | A fire. It burns for the player whose hero comes back there (`cp`), and is out for others. |
@@ -128,8 +128,8 @@ sim time that the page shows. It is dimmed without a rank, in the cooldown, with
 
 **Weapons of heroes.** `WEAPONS` in [Weapons.js](../../../frontend/public/Weapons.js) has what the client
 knows of each weapon by its ID: the name, damage and attack set that the page shows, its sprite on the
-ground, its frame and angle in the hands in each part of an attack, and the sound of its attack. A unit test
-compares the first three with the server's `items.json`. An unknown weapon looks like a sword and is called
+ground, the reach and arc of its sweep, its frame and angle in the hands in each part of an attack, and the sound of its attack. A unit test
+compares the first three and the sweep with the server's `items.json`. An unknown weapon looks like a sword and is called
 by its ID. A hero's bow is fully drawn after `HERO_BOW_DRAW_SEC` (0.12 s), since its wind-up is shorter than
 the archer's.
 
@@ -137,9 +137,19 @@ the archer's.
 
 | Skill | Look |
 |---|---|
-| `bash` | The blade goes 1.8 rad to each side, more slowly than in a strike |
+| `bash` | The blade goes as far to each side as in a strike, but more slowly |
 | `whirl` | The blade goes all the way round |
 | `heavy` | The bow is fully drawn after 0.35 s. Its bolt is larger |
 | `volley` | The bow is drawn as for a strike, but tilted. Three bolts leave it |
 
-A new kind of enemy needs an entry in `ENEMY_LOOKS`, a row in `generate-quest-art.js` and its frames in `Sprites.js`.
+**Lengths and arcs of weapons.** A weapon, and the gap between it and the middle of its actor, are as long as the projection shows
+that way on the ground (`projectedLength()` in [Camera.js](../../../frontend/public/Camera.js)), and as thick in every direction (`ActorGameObject.drawWeapon()`).
+One that sweeps has a `sweep` with `reachPx` and `halfArcRad`, in its entry of `WEAPONS` or that of its enemy in `ENEMY_LOOKS`:
+its sprite is stretched so that its tip is at the end of the reach, the radius of the actor and `reachPx`, and the blade
+crosses exactly the arc in which it hits. The frame of such a weapon in `Sprites.js` has to end at its tip. The numbers repeat the
+server's `items.json` and `kinds.json`, which a unit test compares. For Bash and Whirl they come from the copy of
+`progression.json` (`sweepOfSkill()` in Progression.js), so the blade of a Whirl gets longer with Strength. Bows and the maul
+do not hit, and have the length of their sprite on the ground. What a guard holds across, the guard and a shield cover
+an angle and have no reach, so they are as large in every direction.
+
+A new kind of enemy needs an entry in `ENEMY_LOOKS`, with the reach and the arc of its sweep if it has one, a row in `generate-quest-art.js` and its frames in `Sprites.js`.

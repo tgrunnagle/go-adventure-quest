@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { beforeEach, test } from 'node:test';
 
 import { wrapAngle } from '../public/Aim.js';
-import { Camera, groundOval, project, projectAngle, unproject, unprojectAngle } from '../public/Camera.js';
+import { Camera, groundOval, project, projectAngle, projectedLength, unproject, unprojectAngle } from '../public/Camera.js';
 import { Constants } from '../public/Constants.js';
 import { GameStateManager } from '../public/GameStateManager.js';
 import { Solids } from '../public/Movement.js';
@@ -29,6 +29,7 @@ test('east is down to the right, south down to the left, and a cell is a diamond
         const way = project({ x: Math.cos(dir), y: Math.sin(dir) });
         assert.ok(Math.abs(wrapAngle(projectAngle(dir) - Math.atan2(way.y, way.x))) < 1e-9);
         assert.ok(Math.abs(wrapAngle(unprojectAngle(projectAngle(dir)) - dir)) < 1e-9);
+        assert.ok(Math.abs(projectedLength(dir) - Math.hypot(way.x, way.y)) < 1e-9);
         assert.ok(Math.abs(way.x) <= halfWidth / 10 + 1e-9 && Math.abs(way.y) <= halfHeight / 10 + 1e-9);
     }
     near(unproject(project({ x: 123.4, y: 567.8 })), { x: 123.4, y: 567.8 }, 'there and back');

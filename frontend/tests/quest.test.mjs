@@ -7,10 +7,10 @@ import { Camera, project, unprojectAngle } from '../public/Camera.js';
 import { Constants } from '../public/Constants.js';
 import { GameStateManager } from '../public/GameStateManager.js';
 import { RENDERERS } from '../public/game_objects/registry.js';
-import { facingOf } from '../public/game_objects/ActorGameObject.js';
+import { ENEMY_LOOKS, facingOf } from '../public/game_objects/ActorGameObject.js';
 import { ACTIVE_PER_POINT, ATTRIBUTES, damageOf, heroSheet, LAST_LEVEL, levelShare, levelStart, POINTS_PER_LEVEL, SKILL_POINTS_PER_LEVEL, SKILL_TREES, XP_FACTOR } from '../public/Progression.js';
 import { SOUNDS } from '../public/Sounds.js';
-import { DEFAULT_WEAPON, weaponAngle, WEAPONS } from '../public/Weapons.js';
+import { DEFAULT_WEAPON, REST_RAD, weaponAngle, WEAPONS } from '../public/Weapons.js';
 import { ACTOR_POSES, ART_SCALE, backdropSheet, FRAMES, sprites } from '../public/Sprites.js';
 import { assertNear, FakeCanvas, fakeClock, installFakeBrowser, playInWindow, shownAt } from './fake-browser.mjs';
 import { aimStick, loadGameWithInput, overPlace, PLAYER_ID } from './fake-game.mjs';
@@ -375,12 +375,144 @@ test('an actor shows the side that it looks to, and has a frame for each', () =>
 });
 
 test('a weapon is raised before the blow, crosses the arc in it, and rests without one', () => {
-    const arc = Constants.ACTOR_SWING_ARC_RAD;
-    assert.ok(weaponAngle('windup', 0.1) < -arc);
-    assert.equal(weaponAngle('recovery', 0), -arc);
-    assert.equal(weaponAngle('recovery', Constants.ACTOR_SWING_SEC), arc);
-    assert.equal(weaponAngle('recovery', 10), arc);
-    assert.equal(weaponAngle('', 0), weaponAngle('', 5));
+    for (const halfArcRad of [0.8, 1.05]) {
+        const angle = (swing, sec) => weaponAngle(swing, sec, { halfArcRad });
+        assert.ok(angle('windup', 0.1) < -halfArcRad);
+        assert.equal(angle('recovery', 0), -halfArcRad);
+        assertNear(angle('recovery', Constants.ACTOR_SWING_SEC), halfArcRad, 'the end of the blow');
+        assertNear(angle('recovery', 10), halfArcRad, 'after the blow');
+        assert.equal(angle('', 0), angle('', 5));
+    }
+});
+
+// What an actor draws of a frame that lies along a direction, sec after its attack came to the part sw: where the
+// middles of its two ends are from the place of the actor on the screen, and how long and thick it is there
+const shapeOf = (t, actorState, frame, sw = '', sec = 0) => {
+    sprites.images = { quest: { sheet: 'quest' } };
+    let now = 1000;
+    const clock = t.mock.method(performance, 'now', () => now);
+    const tint = t.mock.method(sprites, 'tintedFrame', () => null);
+    const drawnActor = new (RENDERERS.get(actorState.objectType))(actorState);
+    drawnActor.setServerState({ ...drawnActor.serverState, sw });
+    now += sec * 1000;
+    const { ctx } = new FakeCanvas();
+    const shapes = [];
+    const feet = project(actorState);
+    ctx.drawImage = (image, x, y, w, h, left, top, width, height) => {
+        if (!image || x !== FRAMES[frame].x || y !== FRAMES[frame].y) return;
+        const at = (right, down) => {
+            const [shownX, shownY] = ctx.at(right, down);
+            return { x: shownX - feet.x, y: shownY - feet.y };
+        };
+        const apart = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+        const [from, to] = [at(left, top + height / 2), at(left + width, top + height / 2)];
+        shapes.push({ from, to, length: apart(from, to), thickness: apart(at(left, top), at(left, top + height)) });
+    };
+    drawnActor.render(ctx, now);
+    clock.mock.restore();
+    tint.mock.restore();
+    assert.equal(shapes.length, 1, `${frame} in ${sw}`);
+    return shapes[0];
+};
+const SIXTEEN = Array.from({ length: 16 }, (_, i) => i * Math.PI / 8);
+// Where the screen shows a place some px of ground away from an actor, as high as the middle of its body
+const reachedAt = (dir, px) => {
+    const { x, y } = project({ x: px * Math.cos(dir), y: px * Math.sin(dir) });
+    return { x, y: y - Constants.BODY_HEIGHT_PX };
+};
+
+test('AC1.2: in 16 directions the tip of a weapon that strikes is at the end of its reach on the ground', (t) => {
+    const swingSec = { whirl: 0.28, bash: 0.16 };
+    for (const [actorState, frame, reachPx] of [
+        [hero('ann', { wpn: 'sword' }), 'sword', 48],
+        [hero('ann', { wpn: 'longsword' }), 'longsword', 48],
+        [hero('ann', { wpn: 'greatsword' }), 'greatsword', 48],
+        [hero('ann', { wpn: 'sword', atk: 'bash' }), 'sword', 48],
+        // 20 Strength is 10 points
+        [hero('ann', { wpn: 'sword', atk: 'whirl', attrs: 'str:10' }), 'sword', 59],
+        [hero('ann', { wpn: 'longsword', atk: 'whirl', attrs: 'con:5' }), 'longsword', 54],
+        [enemy('bones', { kind: 'skeleton' }), 'boneClub', 42],
+        [enemy('bones', { kind: 'marauder' }), 'axe', 42],
+        [enemy('bones', { kind: 'shieldbearer' }), 'mace', 42],
+        [enemy('bones', { kind: 'warden', atk: 'sweep', rad: 26 }), 'glaive', 70],
+    ]) {
+        // In the middle of its swing a weapon points where the actor strikes
+        const sec = (swingSec[actorState.atk] ?? Constants.ACTOR_SWING_SEC) / 2;
+        for (const dir of SIXTEEN) {
+            const { to } = shapeOf(t, { ...actorState, dir }, frame, 'recovery', sec);
+            const want = reachedAt(dir, reachPx);
+            const off = Math.hypot(to.x - want.x, to.y - want.y);
+            assert.ok(off < 0.5, `${frame} of ${actorState.kind ?? actorState.atk ?? 'a hero'} at ${dir}: ${off} px off`);
+        }
+    }
+});
+
+test('AC1.3: a bow and a maul are 49.5% as long straight up the screen as on the ground and 99% to the side, and as thick as before', (t) => {
+    for (const [actorState, frame, sw] of [
+        [hero('ann', { wpn: 'bow' }), 'heroBow1', 'windup'], [enemy('bones', { kind: 'archer' }), 'archerBow1', 'windup'],
+        [enemy('bones', { kind: 'hunter' }), 'hunterBow1', 'windup'], [enemy('bones', { kind: 'brute', rad: 22 }), 'maul', ''],
+    ]) {
+        // The maul is at rest to one side
+        const aside = frame === 'maul' ? REST_RAD : 0;
+        const { w, h } = FRAMES[frame];
+        for (const [side, share] of [['right', 0.99], ['left', 0.99], ['up', 0.495], ['down', 0.495]]) {
+            const { from, length, thickness } = shapeOf(t, { ...actorState, dir: SIDES[side] - aside }, frame, sw);
+            const shown = (px) => Math.round(1000 * px) / 1000;
+            assert.ok(Math.abs(length / (w * ART_SCALE) - share) < 1e-3, `${frame} ${side}: ${shown(length)} px`);
+            assertNear(thickness, h * ART_SCALE, `${frame} ${side}`);
+            // So is the gap between it and the middle of the actor
+            const gap = Math.hypot(from.x, from.y + Constants.BODY_HEIGHT_PX);
+            assert.ok(Math.abs(gap / (actorState.rad - Constants.ACTOR_WEAPON_INSET_PX) - share) < 1e-3, `${frame} ${side}: a gap of ${shown(gap)} px`);
+        }
+    }
+});
+
+test('AC1.4: the page has the reach and the arc of each sweep of the server, and the blade ends its swing there', (t) => {
+    const read = (name) => JSON.parse(readFileSync(new URL(`../../backend/pkg/quest/${name}.json`, import.meta.url), 'utf8'));
+    const sweepIn = (...attacks) => {
+        const sweep = attacks.find(({ mechanic }) => mechanic === 'sweep');
+        return sweep && { reachPx: sweep.reachPx, halfArcRad: sweep.halfArcRad };
+    };
+    // Half a turn is the most that a blade can go to each side
+    const assertEndsAt = (drawnActor, { halfArcRad }, what) => {
+        for (const [sec, side] of [[0, -1], [1, 1]]) {
+            assertNear(drawnActor.weaponPose('recovery', sec).angle, side * Math.min(Math.PI, halfArcRad), what);
+        }
+    };
+    const { attackSets, weapons } = read('items');
+    const { ann } = questWith(hero('ann')).gameObjects;
+    const sweepOf = (state) => {
+        ann.setServerState(hero('ann', state));
+        return ann.sweep;
+    };
+    for (const { weapon, attackSet } of weapons) {
+        const sweep = sweepIn(attackSets[attackSet].primary);
+        assert.deepEqual(WEAPONS.get(weapon).sweep, sweep, weapon);
+        assert.deepEqual(sweepOf({ wpn: weapon }), sweep, weapon);
+        if (sweep) assertEndsAt(ann, sweep, weapon);
+    }
+    const { enemies } = read('kinds');
+    for (const { kind, attack, attacks = [attack] } of enemies) {
+        const sweep = sweepIn(...attacks);
+        assert.deepEqual(ENEMY_LOOKS.get(kind).sweep, sweep, kind);
+        if (sweep) assertEndsAt(new (RENDERERS.get('enemy'))(enemy('bones', { kind, atk: attacks.length > 1 ? 'sweep' : undefined })), sweep, kind);
+    }
+    assert.deepEqual([...ENEMY_LOOKS.keys()].sort(), enemies.map(({ kind }) => kind).sort());
+    const actives = read('progression').skillTrees.flatMap(({ skills }) => skills).filter(({ active }) => active?.attack.mechanic === 'sweep');
+    assert.deepEqual(actives.map(({ skill }) => skill), ['bash', 'whirl']);
+    for (const { skill, active: { attack } } of actives) {
+        const { reachPx, halfArcRad } = sweepOf({ wpn: 'sword', atk: skill });
+        assert.equal(reachPx, attack.reachPx, skill);
+        assertNear(halfArcRad, Math.min(Math.PI, attack.halfArcRad), skill);
+        assertEndsAt(ann, attack, skill);
+    }
+    // What the page does not know
+    const sword = shapeOf(t, hero('ann', { wpn: 'sword' }), 'sword', 'recovery', 1);
+    const club = shapeOf(t, enemy('bones', { kind: 'skeleton' }), 'boneClub', 'recovery', 1);
+    for (const unknown of ['halberd', 'constructor', undefined]) {
+        assert.deepEqual(shapeOf(t, hero('ann', { wpn: unknown }), 'sword', 'recovery', 1), sword);
+        assert.deepEqual(shapeOf(t, enemy('bones', { kind: unknown }), 'boneClub', 'recovery', 1), club);
+    }
 });
 
 // What an enemy draws from the quest sheet, sec after its attack came to the part sw: each frame's name,
@@ -953,13 +1085,14 @@ test('each active skill has a pose or bolts and a sound of its own, for the own 
         const poses = [posesOf('sword', ''), posesOf('bow', ''), ...Object.entries(skills).map(([atk, wpn]) => posesOf(wpn, atk))];
         assert.equal(new Set(poses).size, 6, `the own hero: ${isOwn}`);
     }
-    // Whirl goes all the way round, and Bash wider than a strike
+    // Whirl goes all the way round, and Bash as wide as a strike, but more slowly
     const swept = (atk) => {
         const { ann } = questWith(hero('ann', { wpn: 'sword', atk })).gameObjects;
         return ann.weaponPose('recovery', 1).angle - ann.weaponPose('recovery', 0).angle;
     };
     assertNear(swept('whirl'), 2 * Math.PI, 'Whirl');
-    assert.ok(swept('bash') > swept('') && swept('bash') < swept('whirl'));
+    assertNear(swept('bash'), swept(''), 'Bash');
+    assert.ok(swept('bash') < swept('whirl'));
     // A newer skill looks as a strike
     assert.equal(swept('leap'), swept(''));
 

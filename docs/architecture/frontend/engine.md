@@ -145,7 +145,8 @@ of updates](protocol.md#order-of-updates)).
 **The projection.** The server knows places on the ground, x to the east and y to the south, and the page shows them from an angle, from the
 south-east. `project()` gives where a place is on the screen, in game pixels: `right = 0.7 (x - y)` and `down = 0.35 (x + y)`. So a
 cell of 20 px is a diamond 28 px wide and 14 px high, north is up to the right, and a circle on the ground an oval (`groundOval()`).
-`unproject()` is the reverse, and `projectAngle()` and `unprojectAngle()` do the same for directions. Only these know the
+`unproject()` is the reverse, and `projectAngle()` and `unprojectAngle()` do the same for directions. `projectedLength()` gives how
+long a pixel along a direction on the ground looks: 0.99 straight to the side, 0.495 straight up or down. Only these know the
 numbers. The server has a copy of them, to send all that a view shows ([what a player
 sees](../backend/quest.md#what-a-player-sees)). What stands is drawn upright, up from the projected place.
 

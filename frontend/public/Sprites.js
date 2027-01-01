@@ -57,7 +57,8 @@ export const FRAMES = {
     ...Object.fromEntries(bruteFrames),
     ...Object.fromEntries(wardenFrames),
     ...Object.fromEntries(rollFrames),
-    sword: { sheet: 'quest', x: 0, y: 72, w: 14, h: 5 },
+    // Each frame of a weapon that sweeps ends at its tip
+    sword: { sheet: 'quest', x: 0, y: 72, w: 13, h: 5 },
     boneClub: { sheet: 'quest', x: 14, y: 72, w: 14, h: 5 },
     // At rest, half drawn and fully drawn
     archerBow0: { sheet: 'quest', x: 74, y: 72, w: 10, h: 15 },
