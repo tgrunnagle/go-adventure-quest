@@ -38,15 +38,16 @@ export const SKILL_POINTS_PER_LEVEL = 1;
 // tree, in percent
 export const ACTIVE_PER_POINT = { cooldownPercent: 0.5, costPercent: 0.25 };
 
-// The skill trees, in the order in which the window shows them. A passive skill has an ID on the server, and each rank gives what
-// perRank says: damagePercent is for the weapons of attackSet, guardStaminaPercent is how much less a blocked blow costs,
-// and manaBackPercent how much more mana comes back in a second. An active one has an attack that works with the weapons of its attackSet: damagePercent of the damage of the weapon
-// at rank 1, damagePercentPerRank more for each further rank, and more for each rank of the skill of its synergy. perPoint
+// The skill trees, in the order in which the window shows them. A passive skill has an ID on the server, and each rank
+// gives what perRank says: damagePercent is for the weapons of attackSet, guardStaminaPercent is how much less a blocked
+// blow costs, and manaBackPercent how much more mana comes back in a second. An active one has an attack that works with
+// the weapons of its attackSet: damagePercent of the damage of the weapon at rank 1, damagePercentPerRank more for each further rank, and more for each rank of the skill of its synergy. perPoint
 // is what a point on the attribute of the tree gives its attack. One without an attackSet works with any weapon. That is a
 // taunt: it heals, at rank 1 as much as its attack says and healPerRank more for each further rank, and taunts within
 // tauntRadiusPx. Or it is a spell, which costs mana in place of stamina. Its damage is not that of the weapon: damage at rank
 // 1, damagePerRank more for each further rank and for each rank of the skill of its synergy, and then damagePercent more for
-// each point. One with an explosionRadiusPx harms all enemies so near to where its bolt ends. needs are what a hero has to have for any rank: a value of an attribute, or a rank of a skill before it
+// each point. One with an explosionRadiusPx harms all enemies so near to where its bolt ends. needs are what a hero has
+// to have for any rank: a value of an attribute, or a rank of a skill before it
 export const SKILL_TREES = [
     { name: 'Blade', attribute: 'str', skills: [
         { skill: 'edge', name: 'Sharp Edge', lastRank: 5, perRank: { attackSet: 'melee', damagePercent: 8 } },

@@ -48,8 +48,8 @@ function play({ walls, inputs, states }, look) {
     }
 }
 
-// AC2.5 of mana: the last three recordings. AC1.7 of Challenge: the two before them. AC2.4 of the active skills: the four before those, and the time in which
-// the hero stands or walks on
+// AC2.5 of mana: the last three recordings. AC1.7 of Challenge: the two before them. AC2.4 of the active skills: the four before
+// those, and the time in which the hero stands or walks on
 test('AC1.6: the page shows at once what the rules of the server then do with the same inputs', () => {
     assert.deepEqual(recordings.map(({ name }) => name), [
         'a walk with turns', 'a key changes in a roll', 'an attack in the recovery of the one before', 'a press that is forgotten',
@@ -63,9 +63,10 @@ test('AC1.6: the page shows at once what the rules of the server then do with th
     ]);
     for (const recording of recordings) {
         const { name, states } = recording;
-        // No page can know of the blow before the server tells it. After that the hero needs the time of a correction
-        // Nor does a page know when a spell that waits for its mana begins
-        const surprisedMs = states.find(({ act, atk }) => act === 'stagger' || (atk && name === 'a spell that waits for its mana'))?.atMs;
+        // What no page can know before the server tells it: that a blow breaks the guard, and when a spell that waits for
+        // its mana begins. After that the hero needs the time of a correction
+        const isWaitForMana = name === 'a spell that waits for its mana';
+        const surprisedMs = states.find(({ act, atk }) => act === 'stagger' || (isWaitForMana && atk))?.atMs;
         const isSurprise = (pageMs) => pageMs >= surprisedMs - oneWayMs && pageMs <= surprisedMs + oneWayMs + 150;
         let [furthest, compared] = [0, 0];
         play(recording, (prediction, pageMs) => {

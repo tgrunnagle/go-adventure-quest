@@ -82,8 +82,8 @@ stronger one day belongs there. `progression.improve()` adds what attributes and
 - **A blow** does the damage from when its wind-up began (`Actor.begin()`), and a bolt that of its shot, whatever happens to the points of either kind
   meanwhile. A blow in its [hold](defence.md#the-hold) meets the health and stamina that the hero has as it is settled.
 - **No free health** (`setPoints()`). More Constitution, or a rank of a skill, gives none of the health and stamina at once, nor Intelligence of the mana: 60 of 100 become 60 of 106. Less of it cuts what is
-  over the new full number, also under a guard. The stamina that has come back until then counts, and what is left of its
-  pause stays. So points moved to and fro give nothing.
+  over the new full number, also under a guard. The stamina and the mana that have come back until then count, the mana at the rate
+  from before the change, also of a rank of Warmth, and what is left of the pause of stamina stays. So points moved to and fro give nothing.
 - A hero that comes to life has the full numbers of its attributes and skills.
 
 ## Skills

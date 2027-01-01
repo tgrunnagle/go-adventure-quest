@@ -523,19 +523,11 @@ func (a *Actor) startPressed() {
 		default:
 			attack = a.weaponAttack()
 		}
-		before := a.stamina()
-		canPay := a.spend
-		if isSpell {
-			canPay = a.spendMana
-		}
-		if !canPay(cost) {
+		if !a.payFor(cost, isSpell) {
 			return
 		}
 		if pressed.isSkill {
 			a.coolDown(pressed.skill, use.cooldown)
-		}
-		if !isSpell {
-			a.defences.spent = append(a.defences.spent, payment{now, before - a.staminaLeft})
 		}
 	}
 	a.pressed = nil
@@ -548,6 +540,19 @@ func (a *Actor) startPressed() {
 	} else {
 		a.begin(attack)
 	}
+}
+
+// payFor pays what a hero starts, a spell with mana and all else with stamina, and reports whether it can start.
+func (a *Actor) payFor(cost float64, isSpell bool) bool {
+	if isSpell {
+		return a.spendMana(cost)
+	}
+	before := a.stamina()
+	if !a.spend(cost) {
+		return false
+	}
+	a.defences.spent = append(a.defences.spent, payment{a.clock.Now(), before - a.staminaLeft})
+	return true
 }
 
 // speed returns how fast the actor walks now.

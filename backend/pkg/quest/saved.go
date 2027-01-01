@@ -21,9 +21,10 @@ const (
 	// before them would forget. It went up to 11 with mana, though no field is new: a server from before it does not know
 	// Intelligence and the spells, and would free all points of a hero that has some on them.
 	savedVersion = 11
-	// slotsVersion is from before Intelligence and the spells. bossesVersion has no slots either. activesVersion has no bosses either. gatesVersion is from before there were active
-	// skills either. skillsVersion has no gates either, attributesVersion no skills either, experienceVersion no
-	// attributes either, and zonesVersion, the first with zones, no experience either. All else is as in savedVersion
+	// slotsVersion is from before Intelligence and the spells. bossesVersion has no slots either. activesVersion has no
+	// bosses either. gatesVersion is from before there were active skills either. skillsVersion has no gates either,
+	// attributesVersion no skills either, experienceVersion no attributes either, and zonesVersion, the first with zones,
+	// no experience either. All else is as in savedVersion
 	slotsVersion      = 10
 	bossesVersion     = 9
 	activesVersion    = 8

@@ -193,8 +193,8 @@ type contact struct {
 	bolt *Bolt
 	// blast is the centre of an explosion, which the blow comes from then, and else nil
 	blast *geo.Point
-	// fromX and fromY are where its attacker stood as it began, and direction is the way from where the actor was to where
-	// the blow comes from
+	// fromX and fromY are where the attacker stands, for a charge where it was before the tick, and for a bolt and its
+	// explosion where it was shot. direction is the way from where the actor was to there, or to blast
 	fromX, fromY, direction float64
 	// attackerX, attackerY and attackerDir are the attacker as the blow fell. For a bolt attackerDir is where it flies
 	attackerX, attackerY, attackerDir float64

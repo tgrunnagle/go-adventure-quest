@@ -296,8 +296,8 @@ otherwise works as the inventory window does, in whose place it opens.
 - **−1** takes one back, and is disabled at the start of the attribute. So it is for a point that a learned skill needs, and the row says which: "Bulwark needs 20".
 - **+1** of a skill learns a rank, and is disabled without a free skill point, at the last rank, and without what the skill needs, which its row says: "Needs 20 Constitution",
   "Needs Vigor". **−1** takes a rank back, and is disabled at rank 0 and for a rank that another skill needs: "Bulwark needs rank 1".
-- An [active skill](../backend/progression.md#active-skills) shows its damage with the weapon in hand now and at the next rank, or "Needs a melee weapon" with one that it does not work with. Below that are
-  its synergy, its stamina, rounded up, or of a [spell](../backend/progression.md#spells) its mana, and its cooldown. Challenge shows how much it heals, and below that its taunt.
+- An [active skill](../backend/progression.md#active-skills) shows its damage with the weapon in hand now and at the next rank, or "Needs a melee weapon" with one that it does not work with. A [spell](../backend/progression.md#spells) shows its own damage, whatever the weapon. Below that are
+  its synergy, how far it explodes, its stamina, rounded up, or of a spell its mana, and its cooldown. Challenge shows how much it heals, and below that its taunt.
 - **Slot 1 to 4**: a learned active skill has a button for each [slot](../backend/progression.md#slots). The one that it is in is pressed (`aria-pressed`). Another one
   moves it there, where it changes places with what is there, and the pressed one empties its slot.
 - **Take back all points** does not ask, since it costs nothing to spend them again.

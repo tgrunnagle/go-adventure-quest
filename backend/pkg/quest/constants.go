@@ -45,8 +45,8 @@ const (
 	StateSkills = "skills"
 	// StateBar are the active skills in the slots of a hero (see slotsText)
 	StateBar = "bar"
-	// StateUsedSkill is the ID of the active skill whose attack a hero is in, or that has shot a bolt, or "", and StateCooldowns are the skills
-	// that cool down (see cooldownsText)
+	// StateUsedSkill is the ID of the active skill whose attack a hero is in, or that has shot a bolt, or "", and
+	// StateCooldowns are the skills that cool down (see cooldownsText)
 	StateUsedSkill = "atk"
 	StateCooldowns = "cd"
 	// StateAct is what an actor does besides attacks: "", ActRoll, ActRecover, ActGuard or ActStagger. An enemy

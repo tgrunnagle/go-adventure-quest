@@ -30,7 +30,7 @@ These are the numbers of a hero:
 | A roll | 25 | `roll` of the hero in `kinds.json` |
 | A blocked blow | 1.5 for each point of its damage, and 6% less for each rank of [Bulwark](progression.md#skills) | `guard` of the hero in `kinds.json` |
 
-- **The last bit buys one more move.** An attack, a skill or a roll can start with any stamina above 0. One that costs
+- **The last bit buys one more move.** An attack, a roll or a skill other than a [spell](progression.md#spells) can start with any stamina above 0. One that costs
   more than is left takes what there is, and is as good as any other (`spend()`).
 - It is paid as the wind-up or the roll begins, or the blow is blocked. Only that starts the pause of 800 ms again;
   walking does not.
@@ -42,7 +42,7 @@ These are the numbers of a hero:
 
 So a hero without [Deep Breath](progression.md#skills) and with every [attribute](progression.md#attributes) at 10 that strikes on and on with a sword is out of stamina after 7 blows, with a longsword after 5, with a
 greatsword after 4 and with a bow after 9. A skeleton takes 6 blows of a sword. A hero without stamina can still roll about every
-820 ms, but does nothing else then.
+820 ms and cast [spells](progression.md#spells), but does nothing else then.
 
 ## The roll
 
