@@ -53,6 +53,10 @@ type rules struct {
 	left map[engine.Owner]json.RawMessage
 	// bossesLeft are the IDs of the kinds of bosses that have left their item, in the order they did
 	bossesLeft []string
+	// fallenElsewhere are the IDs of the kinds of bosses that have fallen in the other zones of the world, and
+	// zonesRevision the number of the saved zones that they were read from (see readFallen)
+	fallenElsewhere []string
+	zonesRevision   int64
 	// zoneChanged is whether what SaveZone returns has changed since the last Save
 	zoneChanged bool
 }
@@ -107,6 +111,7 @@ func newRules(room engine.Room) *rules {
 // start of the map before it has one here. One that comes from another zone has with it what it had there, and one
 // that came through a passage is beside that.
 func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
+	r.readFallen() // The room may not have ticked since a boss fell in another zone
 	hero := newActor(join.PlayerID, join.Name, Hero, r.room.Clock())
 	hero.username, hero.account = join.Username, join.Account
 	hero.dir, hero.aim = math.Pi/2, math.Pi/2
@@ -182,6 +187,7 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 	step := now.Sub(r.lastTick).Seconds()
 	r.lastTick = now
 
+	r.readFallen()
 	r.NoteChanges()
 	var blows, taunts []blow
 	if r.paths != nil {

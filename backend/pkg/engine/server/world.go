@@ -46,6 +46,8 @@ type world struct {
 	// state is what the rules last saved of every zone and of every player that has something. It is empty in a
 	// training room and for a game that saves nothing
 	state engine.WorldState
+	// zonesRevision grows each time that the state of a zone becomes another one, also in a world that is not saved
+	zonesRevision int64
 	// keepsakes are what the rules keep of the players that left, by whose they are. They are not saved
 	keepsakes map[engine.Owner]keptThing
 	// closing is set from when the world begins to close, and closed if it stays open after all. Nobody comes
