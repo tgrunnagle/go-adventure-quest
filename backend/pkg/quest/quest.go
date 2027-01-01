@@ -116,6 +116,7 @@ func (r *rules) ParseAction(actorID string, action types.Action) (*game_objects.
 			return nil, fmt.Errorf("Invalid position of a click: %v, %v", action.X, action.Y) //nolint:staticcheck // ST1005: as above
 		}
 		data["x"], data["y"] = action.X, action.Y
+		data[dataHeight] = shotHeight(action.Height)
 		data[dataIsDown] = action.IsDown
 		return r.event(EventAttackInput, data), nil
 
@@ -169,6 +170,7 @@ func (r *rules) ParseAction(actorID string, action types.Action) (*game_objects.
 			return nil, errors.New("Invalid action. There is no such active skill") //nolint:staticcheck // ST1005: as above
 		}
 		data[dataTarget] = action.Target
+		data[dataHeight] = shotHeight(action.Height)
 		return r.event(EventUseSkillInput, data), nil
 
 	case actionAssign:

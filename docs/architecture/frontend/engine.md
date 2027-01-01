@@ -110,7 +110,8 @@ Manages game object instances, processes server updates, and renders to canvas.
 | `handleMouseMove()` | Stores the pointer position and lets the mouse aim |
 | `handlePadAim()` | Lets the controller aim, at an angle or at the aim the player has |
 | `endPadAim()` | Lets the mouse aim again, called by `aimWithMouse()` when the mouse moves or a button of it is pressed |
-| `updateAim()` | Points the current player at the pointer or along the controller's angle, each frame |
+| `updateAim()` | Points the current player at `aimedPlace()` or along the controller's angle, each frame |
+| `aimedPlace()` | The [place that the mouse aims at](input.md#aim-aimjs): that of the living enemy whose figure is under it, with the `height` of the mouse on that, or else the pointer |
 | `pointAlongAim()` | The point at a distance from the player along its aim |
 | `getAimState()` | Current player's aim, the server's aim for it, and whether it is alive |
 | `drawOverlay()` | Draws the HUD, the health of a [boss](objects.md#individual-game-objects) that fights, the training info and the kill feed at the overlay scale |
@@ -136,7 +137,7 @@ of updates](protocol.md#order-of-updates)).
    theme from `mapTheme` (`BlockLayer.setTheme()`, see [Ground](rendering.md#ground-blocklayerjs)), and take `settings`,
    null when the update leaves it out
 5. Record the message's `seq` (`recordUpdateOrder()`)
-6. Process events: object_created, object_destroyed, actor_hit, actor_defended, actor_taunted, actor_died. One that names an object the
+6. Process events: object_created, object_destroyed, actor_hit, actor_defended, actor_taunted, exploded, actor_died. One that names an object the
    client does not hold is ignored, except that a hit, a met blow and a kill of an unknown actor still get their sound,
    and a kill its line
 7. Store training info for overlay
@@ -171,7 +172,7 @@ names and prompts in the world are drawn at it, so they stay readable in a small
 with the world.
 
 Everything in the world is drawn where `project()` puts it, and the camera moves that. `toWorld()` gives the place on the ground
-that a point of the canvas shows, for a click and the pointer (`toGameCoordinates()`), and `toCanvas()` the reverse, for the reticle.
+that a point of the canvas shows, for the pointer (`toGameCoordinates()`), from which the [aim](input.md#aim-aimjs) and a click take their place, and `toCanvas()` the reverse, for the reticle.
 
 ## AnimationsManager ([AnimationsManager.js](../../../frontend/public/AnimationsManager.js))
 
@@ -180,7 +181,8 @@ something drawn or played because of a change in the game, with no influence on 
 decides the game, and effects never delay or change what the client sends. The effects that are not
 animations are the shake and the hit-pause, which change how the whole world is drawn, and the sounds. The
 death burst comes from `createBurstAnimation()` ([Kill effects](effects.md#kill-effects-killeffectsjs)), what a
-guard shows from `createDefenceAnimation()` ([Effects of a guard](effects.md#effects-of-a-guard-defenceeffectsjs)),
+guard shows from `createDefenceAnimation()` ([Effects of a guard](effects.md#effects-of-a-guard-defenceeffectsjs)), an explosion from
+`createExplosionAnimation()` ([Explosions](effects.md#explosions-explosioneffectsjs)),
 and a class of an object can return one from `onCreateAnimation()` and `onDestroyAnimation()`.
 
 **Key methods:**
@@ -206,6 +208,7 @@ Game timing and rendering constants:
 - Aim sending: `AIM_SEND_INTERVAL_MS = 50`, `AIM_SEND_TOLERANCE_RAD = 0.01`
 - Controller settings (`PAD_*`): press and release levels, reticle distance
 - Actors: the height of the middle of a body (`BODY_HEIGHT_PX`), walk frames, swing, bow draw, health bars, rolls, guard, stagger, taunt, shadows (`ACTOR_*`, `HERO_*`, `ENEMY_*`), bolts (`BOLT_*`), and the HUD with its bars and its active skills (`HUD_*`)
+- Explosions: times, colours and sparks (`EXPLOSION_*`)
 - Texts in the world, which are names and those at items and passages: colour, outline and its width (`WORLD_TEXT_*`)
 - Items: `PICKUP_PX = 40`, mirroring the server's `PickupPx`, the look of an item and its text (`ITEM_*`),
   and `WEAPON_WANTED_MS`

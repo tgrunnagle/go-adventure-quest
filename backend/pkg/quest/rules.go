@@ -690,7 +690,7 @@ func (r *rules) Reset() {
 // IsPublicEvent reports whether clients get events of a type.
 func (r *rules) IsPublicEvent(eventType game_objects.EventType) bool {
 	return eventType == EventActorHit || eventType == EventActorDefended || eventType == EventActorDied ||
-		eventType == EventActorTaunted
+		eventType == EventActorTaunted || eventType == EventExploded
 }
 
 // RoomState returns the RoomState.

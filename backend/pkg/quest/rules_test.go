@@ -1198,17 +1198,24 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 	attributes := rand.New(rand.NewSource(seed)) //nolint:gosec // G404: the test needs repeatable draws
 	skills := rand.New(rand.NewSource(seed + 1)) //nolint:gosec // G404: the test needs repeatable draws
 	uses := rand.New(rand.NewSource(seed + 2))   //nolint:gosec // G404: the test needs repeatable draws
+	var usable []string
+	for _, skill := range levels.skills {
+		if skill.Active != nil {
+			usable = append(usable, skill.ID)
+		}
+	}
 	// spend lets a hero spend its points so that it can use the active skills of its weapon, until it moves them around
 	spend := func(hero *Actor) {
 		room.act(hero, types.Action{Type: "resetAttributes"})
 		room.act(hero, types.Action{Type: "resetSkills"})
-		for _, attribute := range []string{"str", "dex", "con"} {
+		for _, attribute := range []string{"str", "dex", "con", "int"} {
 			room.raise(hero, attribute, 10)
 		}
-		for _, skill := range []string{"vigor", "bulwark", "bulwark", "bash", "whirl", "heavy", "volley", "challenge"} {
+		for _, skill := range []string{"vigor", "bulwark", "bulwark", "bash", "whirl", "heavy", "volley", "challenge", "firebolt", "fireball"} {
 			room.learn(hero, skill, 1)
 		}
 		room.setStamina(hero, 100) // Which the many strikes leave little of
+		hero.setMana(100)
 	}
 	for _, hero := range heroes {
 		hero.xp = levels.start(6)
@@ -1284,16 +1291,12 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 				spend(hero)
 			}
 		}
-		if i > ticks*2/3 && uses.Intn(8) == 0 {
+		if i > ticks*2/3 && uses.Intn(5) == 0 {
 			hero := heroes[uses.Intn(len(heroes))]
 			if uses.Intn(4) == 0 {
 				spend(hero)
 			}
-			if i := uses.Intn(len(activeSkills) + 1); i < len(activeSkills) {
-				room.use(hero, activeSkills[i].id)
-			} else {
-				room.use(hero, "challenge")
-			}
+			room.use(hero, usable[uses.Intn(len(usable))])
 		}
 		events := room.run(tick)
 		if f.isDeathless {
@@ -1314,8 +1317,8 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 // AC2.5 of the hunter: and with a hunter, which finds firing places.
 // AC3.2 of the stamina: rolls are among the inputs. AC2.7 of the guard: so are guards, some of which parry.
 // AC2.5 of the attributes: and points that heroes move. AC2.6 of the skills: and ranks.
-// AC1.12 of the active skills: and those. AC1.8 of Challenge: and that one. no e2e because determinism shows
-// only in a seeded room.
+// AC1.12 of the active skills: and those. AC1.8 of Challenge: and that one. AC2.7 of mana: and
+// both spells. no e2e because determinism shows only in a seeded room.
 func TestSameInputs_SameGame(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -1345,11 +1348,12 @@ func TestSameInputs_SameGame(t *testing.T) {
 			first, other := played(1), played(2)
 			foundWay, hasSide, hasRaiders, foundPosts := false, false, false, make(map[place]bool)
 			hows, attrs, skills := make(map[any]bool), make(map[any]bool), make(map[string]bool)
-			hasBulwark, hasTaunted, used := false, false, make(map[any]bool)
+			hasBulwark, hasTaunted, hasExploded, used := false, false, false, make(map[any]bool)
 			tt.play(t, 1, ticks, func(room *testRoom, tick int, states []map[string]interface{}, events []*game_objects.GameEvent) {
 				for _, event := range ofType(events, EventActorDefended) {
 					hows[event.Data["how"]] = true
 				}
+				hasExploded = hasExploded || len(ofType(events, EventExploded)) > 0
 				hasTaunted = hasTaunted || len(ofType(events, EventActorTaunted)) > 0
 				for _, a := range room.rules.actors {
 					if a.brain == nil {
@@ -1402,6 +1406,9 @@ func TestSameInputs_SameGame(t *testing.T) {
 			}
 			if tt.isDeathless && !hasTaunted {
 				t.Error("no hero taunts an enemy")
+			}
+			if !hasExploded {
+				t.Error("no spell explodes")
 			}
 			if len(attrs) < 20 {
 				t.Errorf("the heroes have only %d ways to spend their points", len(attrs))

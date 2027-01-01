@@ -4,6 +4,7 @@ import { BlockLayer } from './BlockLayer.js';
 import { Camera, project } from './Camera.js';
 import { Constants } from './Constants.js';
 import { createDefenceAnimation } from './DefenceEffects.js';
+import { createExplosionAnimation } from './ExplosionEffects.js';
 import { createBurstAnimation, Impact, isReducedMotion } from './KillEffects.js';
 import { KillFeed } from './KillFeed.js';
 import { Solids } from './Movement.js';
@@ -25,8 +26,8 @@ export class GameStateManager {
         this.trainingInfo = null;
         this.roomState = null;
         this.currentPlayerObjectId = null;
-        // The place on the ground that the player aims at, as {x, y}: under the mouse, or
-        // a point along aimAngle. Null until the player aims
+        // The place on the ground that the reticle marks, as {x, y}: under the mouse, or
+        // a point along aimAngle. Null until the player aims. See also aimedPlace()
         this.pointer = null;
         // The angle on the ground that a controller aims at in radians, null while the mouse aims
         this.aimAngle = null;
@@ -275,6 +276,9 @@ export class GameStateManager {
                     case "actor_taunted":
                         this.gameObjects[event.data["objectID"]]?.markTaunted?.(performance.now());
                         break;
+                    case "exploded":
+                        this.handleExploded(event.data);
+                        break;
                     case "actor_died":
                         this.handleActorDied(event.data);
                         break;
@@ -323,6 +327,12 @@ export class GameStateManager {
         if (!animation) return;
         this.animationManager.registerAnimation(animation);
         this.playSound(how, this.isCurrentPlayer(attackerId) || this.isCurrentPlayer(guardId));
+    }
+
+    // A spell that has exploded, with its centre at (x, y) and as far as radius
+    handleExploded({ attackerID: attackerId, x, y, radius }) {
+        this.animationManager.registerAnimation(createExplosionAnimation(x, y, radius));
+        this.playSound('explosion', this.isCurrentPlayer(attackerId));
     }
 
     // The death of an actor, by all those who harmed it
@@ -533,9 +543,27 @@ export class GameStateManager {
         this.aimAngle = null;
     }
 
-    // Points the current player at the pointer, or the pointer along the angle a
-    // controller aims at. Called every frame, since the player moves under a pointer
-    // that is still.
+    // The place on the ground that the player aims at, as {x, y}: that of the living enemy on whose figure the mouse is, if
+    // any, and else the pointer. With an enemy it has the height too: how far over its feet the mouse is on the screen.
+    // Only with a pointer
+    aimedPlace(timestamp) {
+        const { x, y: groundY } = project(this.pointer);
+        const y = groundY - Constants.BODY_HEIGHT_PX;
+        const isUnderMouse = (object) => {
+            const box = object.isAimedAt ? object.bodyBox(timestamp) : null;
+            return box && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+        };
+        const places = this.aimAngle == null
+            ? Object.values(this.gameObjects).filter(isUnderMouse).map(object => object.place(timestamp)) : [];
+        if (places.length === 0) return this.pointer;
+        // The one that is drawn over the others
+        const place = places.reduce((front, other) => (other.x + other.y > front.x + front.y ? other : front));
+        return { ...place, height: project(place).y - y };
+    }
+
+    // Points the current player at what the mouse aims at, or the pointer along the angle a
+    // controller aims at. Called every frame, since the player and the enemies move under
+    // a pointer that is still.
     updateAim(timestamp) {
         const player = this.gameObjects[this.currentPlayerObjectId];
         if (!player || (!this.pointer && this.aimAngle == null)) return;
@@ -544,7 +572,8 @@ export class GameStateManager {
         const { predictedX, predictedY } = player.interpPosition(timestamp);
         this.aimOrigin = { x: predictedX, y: predictedY };
         if (this.aimAngle == null) {
-            player.setClientState(Math.atan2(this.pointer.y - predictedY, this.pointer.x - predictedX), 'dir');
+            const { x, y } = this.aimedPlace(timestamp);
+            player.setClientState(Math.atan2(y - predictedY, x - predictedX), 'dir');
         } else {
             player.setClientState(this.aimAngle, 'dir');
             this.pointer = this.pointAlongAim(Constants.PAD_RETICLE_DISTANCE_PX);
@@ -585,8 +614,8 @@ export class GameStateManager {
         return Boolean(this.pointer && this.gameObjects[this.currentPlayerObjectId]);
     }
 
-    // Marks the place that the aim is computed from, as high over the ground as the middle of a body, which is where the
-    // mouse is (see toGameCoordinates() in GameModule.js)
+    // Marks the pointer, as high over the ground as the middle of a body, which is where the mouse is (see
+    // toGameCoordinates() in GameModule.js), also while the player aims at an enemy under it
     drawReticle(canvasCtx) {
         if (!this.isReticleShown()) return;
 

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { beforeEach, test } from 'node:test';
 
 import { drawBackdrop } from '../public/BlockLayer.js';
-import { Camera, groundOval, project, unprojectAngle } from '../public/Camera.js';
+import { Camera, groundOval, project, projectedLength, unprojectAngle } from '../public/Camera.js';
 import { Constants } from '../public/Constants.js';
 import { GameStateManager } from '../public/GameStateManager.js';
 import { RENDERERS } from '../public/game_objects/registry.js';
@@ -23,7 +23,7 @@ beforeEach(() => { sprites.images = {}; });
 const actor = (objectType, id, state) => ({
     id, objectType, name: id, x: 1000, y: 700, dx: 0, dy: 0, dir: 0, rad: 14, h: 100, mh: 100, dead: false, sw: '', ...state,
 });
-const hero = (id, state) => actor('hero', id, { act: '', st: 100, mst: 100, kills: 0, cp: '', lvl: 1, xp: 0, ...state });
+const hero = (id, state) => actor('hero', id, { act: '', st: 100, mst: 100, mp: 100, mmp: 100, kills: 0, cp: '', lvl: 1, xp: 0, ...state });
 const enemy = (id, state) => actor('enemy', id, state);
 const fire = (id, x, y) => ({ id, objectType: 'checkpoint', x, y });
 const item = (id, state) => ({ id, objectType: 'item', kind: 'bow', x: 1000, y: 700, own: '', ...state });
@@ -282,17 +282,20 @@ test('the texts at an item and at a passage have the size of the overlay, at the
     }
 });
 
-test('a player sees the stamina of its hero in a bar, which flashes for a moment when there is none', () => {
+test('a player sees the stamina and the mana of its hero in bars, which flash for a moment when there is too little', () => {
     const full = Constants.HUD_BAR_WIDTH_PX;
     const health = [[Constants.HEALTH_BAR_BG_COLOR, full], [Constants.HERO_HEALTH_COLOR, full]];
     const stamina = (width, background = Constants.HEALTH_BAR_BG_COLOR) => [[background, full], [Constants.HERO_STAMINA_COLOR, width]];
-    assert.deepEqual(barsOf(questWith(hero('ann'))), [...health, ...stamina(full)]);
-    assert.deepEqual(barsOf(questWith(hero('ann', { st: 25 }))), [...health, ...stamina(full / 4)]);
+    const mana = (width, background = Constants.HEALTH_BAR_BG_COLOR) => [[background, full], [Constants.HERO_MANA_COLOR, width]];
+    assert.deepEqual(barsOf(questWith(hero('ann'))), [...health, ...stamina(full), ...mana(full)]);
+    assert.deepEqual(barsOf(questWith(hero('ann', { st: 25, mp: 60, mmp: 120 }))), [...health, ...stamina(full / 4), ...mana(full / 2)]);
 
     const manager = questWith(hero('ann', { st: 0 }));
     manager.gameObjects.ann.flashStamina(1000);
-    assert.deepEqual(barsOf(manager, 1000), [...health, ...stamina(0, Constants.HUD_STAMINA_FLASH_COLOR)]);
-    assert.deepEqual(barsOf(manager, 1000 + Constants.HUD_STAMINA_FLASH_MS), [...health, ...stamina(0)]);
+    assert.deepEqual(barsOf(manager, 1000), [...health, ...stamina(0, Constants.HUD_BAR_FLASH_COLOR), ...mana(full)]);
+    manager.gameObjects.ann.flashMana(1000 + Constants.HUD_BAR_FLASH_MS);
+    assert.deepEqual(barsOf(manager, 1000 + Constants.HUD_BAR_FLASH_MS), [...health, ...stamina(0), ...mana(full, Constants.HUD_BAR_FLASH_COLOR)]);
+    assert.deepEqual(barsOf(manager, 1000 + 2 * Constants.HUD_BAR_FLASH_MS), [...health, ...stamina(0), ...mana(full)]);
 });
 
 test('AC1.6: a player sees its level, and in a bar the way to the next, which is empty at its start and full at level 20', () => {
@@ -328,6 +331,12 @@ test('beside its health a player sees the skills in its slots with their keys, d
     assert.equal(slots({ skills, bar, wpn: 'bow' }), '(1) (Bash) (2) 3 Heavy Shot (4)');
     assert.equal(slots({ skills, bar, st: 0 }), '(1) (Bash) (2) (3) (Heavy Shot) (4)');
     assert.equal(slots({ skills, bar, cd: 'bash:13900' }), '(1) (Bash) 4 s (2) (3) (Heavy Shot) (4)');
+    // A spell works with any weapon and without stamina, but not with too little mana
+    const spells = { skills: 'firebolt:1,fireball:1', bar: 'firebolt,fireball,,' };
+    for (const wpn of ['sword', 'bow']) assert.equal(slots({ ...spells, wpn, st: 0, mp: 25 }), '1 Firebolt 2 Fireball (3) (4)');
+    assert.equal(slots({ ...spells, mp: 24 }), '1 Firebolt (2) (Fireball) (3) (4)');
+    assert.equal(slots({ ...spells, mp: 24, attrs: 'int:20' }), '1 Firebolt 2 Fireball (3) (4)');
+    assert.equal(slots({ ...spells, mp: 11 }), '(1) (Firebolt) (2) (Fireball) (3) (4)');
     // The time goes on without a new state
     assert.equal(slots({ skills, bar, cd: 'bash:13900' }, 13_899), '(1) (Bash) 1 s (2) (3) (Heavy Shot) (4)');
     assert.equal(slots({ skills, bar, cd: 'bash:13900' }, 13_900), '1 Bash (2) (3) (Heavy Shot) (4)');
@@ -378,7 +387,10 @@ test('AC1.6: a new level plays its sound once, and a rejoin, a hero that comes i
 test('the client has the numbers of the levels, the attributes and the skills that the server has', () => {
     const file = new URL('../../backend/pkg/quest/progression.json', import.meta.url);
     const attributes = [...ATTRIBUTES].map(([attribute, numbers]) => ({ attribute, ...numbers }));
-    assert.deepEqual({ lastLevel: LAST_LEVEL, xpFactor: XP_FACTOR, pointsPerLevel: POINTS_PER_LEVEL, skillPointsPerLevel: SKILL_POINTS_PER_LEVEL, attributes, activePerPoint: ACTIVE_PER_POINT, skillTrees: SKILL_TREES }, JSON.parse(readFileSync(file, 'utf8')));
+    // The page needs no numbers of the mana of its own: it gets what is there and how much is full
+    const { mana, ...known } = JSON.parse(readFileSync(file, 'utf8'));
+    assert.ok(mana.max > 0);
+    assert.deepEqual({ lastLevel: LAST_LEVEL, xpFactor: XP_FACTOR, pointsPerLevel: POINTS_PER_LEVEL, skillPointsPerLevel: SKILL_POINTS_PER_LEVEL, attributes, activePerPoint: ACTIVE_PER_POINT, skillTrees: SKILL_TREES }, known);
     assert.deepEqual([1, 2, 3, 4, 6, 10, 20].map(levelStart), [0, 40, 160, 400, 1400, 6600, 53200]);
     assert.equal(levelShare(2, 100), 0.5);
 });
@@ -1247,11 +1259,12 @@ test('the window of a hero shows its points and what they give, also of an attri
         const { level, free, attributes } = heroSheet(hero('ann', state));
         return [level, free, ...attributes.map(({ name, value, points, gives }) => [name, value, points, gives])];
     };
-    const none = [['Strength', 10, 0, '+0% melee damage'], ['Dexterity', 10, 0, '+0% ranged damage'], ['Constitution', 10, 0, '+0 health, +0 stamina']];
+    const none = [['Strength', 10, 0, '+0% melee damage'], ['Dexterity', 10, 0, '+0% ranged damage'], ['Constitution', 10, 0, '+0 health, +0 stamina'], ['Intelligence', 10, 0, '+0 mana']];
     assert.deepEqual(sheet({ attrs: '' }), [1, 0, ...none]);
     assert.deepEqual(sheet({ lvl: 2 }), [2, 3, ...none], 'a server without attributes');
     assert.deepEqual(sheet({ lvl: 20, attrs: 'str:3,con:12,luck:2' }), [20, 40,
-        ['Strength', 13, 3, '+3% melee damage'], none[1], ['Constitution', 22, 12, '+24 health, +12 stamina'], ['luck', 12, 2, null]]);
+        ['Strength', 13, 3, '+3% melee damage'], none[1], ['Constitution', 22, 12, '+24 health, +12 stamina'], none[3], ['luck', 12, 2, null]]);
+    assert.deepEqual(sheet({ lvl: 2, attrs: 'int:3' }).at(-1), ['Intelligence', 13, 3, '+6 mana']);
 });
 
 test('the window of a hero shows its skills, what they give and what is missing, also of a skill that the page does not know', () => {
@@ -1261,21 +1274,23 @@ test('the window of a hero shows its skills, what they give and what is missing,
 
     const first = sheet({ skills: '' });
     assert.equal(first.freeSkills, 0);
-    assert.deepEqual(first.trees.map(({ name, skills }) => [name, ...skills.map(({ id }) => id)]), [['Blade', 'edge', 'bash', 'whirl'], ['Bow', 'flight', 'heavy', 'volley'], ['Endurance', 'vigor', 'breath', 'bulwark', 'challenge']]);
+    assert.deepEqual(first.trees.map(({ name, skills }) => [name, ...skills.map(({ id }) => id)]), [['Blade', 'edge', 'bash', 'whirl'], ['Bow', 'flight', 'heavy', 'volley'], ['Endurance', 'vigor', 'breath', 'bulwark', 'challenge'], ['Fire', 'warmth', 'firebolt', 'fireball']]);
     assert.deepEqual(first.trees.flatMap(({ skills }) => skills).map(({ name, rank, lastRank, now, next }) => [name, rank, lastRank, now, next]), [
         ['Sharp Edge', 0, 5, '+0% melee damage', '+8%'], ['Bash', 0, 5, '0 damage', '38'], ['Whirl', 0, 5, '0 damage', '28'],
         ['True Flight', 0, 5, '+0% ranged damage', '+8%'], ['Heavy Shot', 0, 5, null, null], ['Volley', 0, 5, null, null], ['Vigor', 0, 5, '+0% health', '+8%'],
         ['Deep Breath', 0, 5, '+0% stamina', '+6%'], ['Bulwark', 0, 5, '\u22120% stamina for a blocked blow', '\u22126%'],
         ['Challenge', 0, 5, 'Heals 0', 20],
+        ['Warmth', 0, 5, '+0% mana back per second', '+15%'], ['Firebolt', 0, 5, '0 damage', 30], ['Fireball', 0, 5, '0 damage', 35],
     ]);
-    assert.deepEqual(buttons({}), Array(10).fill([false, false]), 'level 1');
+    assert.deepEqual(buttons({}), Array(13).fill([false, false]), 'level 1');
     assert.deepEqual(row(first, 'whirl').missing, ['Needs 20 Strength', 'Needs Bash']);
     assert.deepEqual(row(first, 'volley').missing, ['Needs 20 Dexterity', 'Needs Heavy Shot']);
     assert.deepEqual(row(first, 'bulwark').missing, ['Needs 20 Constitution', 'Needs Vigor']);
+    assert.deepEqual(row(first, 'fireball').missing, ['Needs 20 Intelligence', 'Needs Firebolt']);
 
     const [can, cannot] = [[true, false], [false, false]];
-    assert.deepEqual(buttons({ lvl: 2 }), [can, can, cannot, can, can, cannot, can, can, cannot, can], 'a point, and a server without skills');
-    assert.deepEqual(buttons({ lvl: 2, skills: 'vigor:1' }), [...Array(6).fill(cannot), [false, true], cannot, cannot, cannot], 'the point is spent');
+    assert.deepEqual(buttons({ lvl: 2 }), [can, can, cannot, can, can, cannot, can, can, cannot, can, can, can, cannot], 'a point, and a server without skills');
+    assert.deepEqual(buttons({ lvl: 2, skills: 'vigor:1' }), [...Array(6).fill(cannot), [false, true], ...Array(6).fill(cannot)], 'the point is spent');
     assert.deepEqual(row(sheet({ lvl: 20, attrs: 'con:9', skills: 'vigor:1' }), 'bulwark').missing, ['Needs 20 Constitution']);
     assert.deepEqual(row(sheet({ lvl: 20, attrs: 'con:10' }), 'bulwark').missing, ['Needs Vigor']);
     assert.equal(row(sheet({ lvl: 20, attrs: 'con:10', skills: 'vigor:1' }), 'bulwark').canLearn, true);
@@ -1330,9 +1345,28 @@ test('the window shows the damage, the cost and the cooldown of an active skill,
     }
 });
 
+// TestFire_Numbers has the same numbers for the server
+test('the window shows the damage, the mana and the cooldown of a spell, whatever the weapon', () => {
+    const shown = (state, id) => {
+        const skills = heroSheet(hero('ann', { lvl: 20, ...state })).trees.flatMap(tree => tree.skills);
+        const { now, next, details, needsWeapon } = skills.find(skill => skill.id === id);
+        return [now, next, details, needsWeapon];
+    };
+    for (const wpn of ['sword', 'bow', 'halberd']) for (const [points, ranks, firebolt, fireball] of [
+        [0, [1, 1], ['30 damage', 38, '12 mana, 1.5 s cooldown'], ['38 damage', 47, '+3 from Firebolt, 3 for each rank. Explodes within 60 px. 25 mana, 4 s cooldown']],
+        [3, [1, 0], ['31 damage', 39, '11.9 mana, 1.48 s cooldown'], ['0 damage', 39, '+3 from Firebolt, 3 for each rank. Explodes within 60 px. 24.8 mana, 3.94 s cooldown']],
+        [10, [1, 1], ['33 damage', 42, '11.7 mana, 1.43 s cooldown'], ['42 damage', 52, '+3 from Firebolt, 3 for each rank. Explodes within 60 px. 24.4 mana, 3.8 s cooldown']],
+        [57, [5, 5], ['97 damage', null, '10.3 mana, 1.07 s cooldown'], ['135 damage', null, '+15 from Firebolt, 3 for each rank. Explodes within 60 px. 21.4 mana, 2.86 s cooldown']],
+    ]) {
+        const state = { wpn, attrs: `int:${points},str:5`, skills: `edge:5,firebolt:${ranks[0]},fireball:${ranks[1]}` };
+        assert.deepEqual(shown(state, 'firebolt'), [...firebolt, null], `${points} points with a ${wpn}`);
+        assert.deepEqual(shown(state, 'fireball'), [...fireball, null], `${points} points with a ${wpn}`);
+    }
+});
+
 // AC2.5 of the active skills
 test('each active skill has a pose or bolts and a sound of its own, for the own hero and for others', (t) => {
-    const skills = { bash: 'sword', whirl: 'sword', heavy: 'bow', volley: 'bow', challenge: 'sword' };
+    const skills = { bash: 'sword', whirl: 'sword', heavy: 'bow', volley: 'bow', challenge: 'sword', firebolt: 'sword', fireball: 'bow' };
     const secs = [0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4];
     // What the own hero shows is what its prediction says, and what others do is what the server says
     for (const isOwn of [true, false]) {
@@ -1349,8 +1383,8 @@ test('each active skill has a pose or bolts and a sound of its own, for the own 
             }).join()).join();
         };
         const poses = [posesOf('sword', ''), posesOf('bow', ''), ...Object.entries(skills).map(([atk, wpn]) => posesOf(wpn, atk))];
-        poses.push(posesOf('bow', 'challenge'));
-        assert.equal(new Set(poses).size, 8, `the own hero: ${isOwn}`);
+        poses.push(posesOf('bow', 'challenge'), posesOf('bow', 'firebolt'), posesOf('sword', 'fireball'));
+        assert.equal(new Set(poses).size, 12, `the own hero: ${isOwn}`);
     }
     // Whirl goes all the way round, and Bash as wide as a strike, but more slowly
     const swept = (atk) => {
@@ -1373,18 +1407,65 @@ test('each active skill has a pose or bolts and a sound of its own, for the own 
             }
             return played.mock.calls.at(-1).arguments;
         });
-        assert.equal(played.mock.callCount(), 6);
-        assert.deepEqual(names.map(([name]) => name), ['bash', 'whirl', 'heavy', 'volley', 'challenge', 'swing']);
+        assert.equal(played.mock.callCount(), 8);
+        assert.deepEqual(names.map(([name]) => name), ['bash', 'whirl', 'heavy', 'volley', 'challenge', 'firebolt', 'fireball', 'swing']);
         assert.ok(names.every(([name, isOwn]) => SOUNDS[name] && isOwn === (id === 'ann')));
     }
-    assert.equal(new Set(['swing', 'shot', 'bash', 'whirl', 'heavy', 'volley', 'challenge'].map(name => JSON.stringify(SOUNDS[name]))).size, 7);
+    assert.equal(new Set(['swing', 'shot', 'bash', 'whirl', 'heavy', 'volley', 'challenge', 'firebolt', 'fireball', 'explosion'].map(name => JSON.stringify(SOUNDS[name]))).size, 10);
+});
+
+test('a flame grows in front of a hero that casts a spell, and is gone as the bolt flies', (t) => {
+    t.mock.method(sprites, 'tintedFrame', name => ({ name }));
+    sprites.images = { quest: { sheet: 'quest' }, tiles: { sheet: 'tiles' } };
+    const flame = (atk, sw, ms) => {
+        const { bob } = questWith(hero('bob', { atk, sw, dir: unprojectAngle(0) })).gameObjects;
+        bob.swingStartMs = 1000;
+        const { ctx } = new FakeCanvas();
+        bob.render(ctx, 1000 + ms);
+        const { x, y, w, h } = FRAMES[atk] ?? {};
+        const drawn = ctx.drawn.find(({ name, args }) => name === 'drawImage' && args[1] === x && args[2] === y && args[3] === w && args[4] === h);
+        return drawn && { scale: drawn.scale, isAhead: drawn.x > project({ x: 1000, y: 700 }).x };
+    };
+    for (const [atk, windupMs] of [['firebolt', 300], ['fireball', 450]]) {
+        const [early, late] = [flame(atk, 'windup', windupMs / 3), flame(atk, 'windup', windupMs)];
+        // As long as the projection shows the way to the right
+        assertNear(early.scale, projectedLength(unprojectAngle(0)) / 3, `${atk} early`);
+        assertNear(late.scale, projectedLength(unprojectAngle(0)), `${atk} late`);
+        assert.ok(late.isAhead, `the flame of ${atk} is in front of the hero`);
+        assert.equal(flame(atk, 'recovery', 10), undefined);
+    }
+    assert.equal(flame('bash', 'windup', 100), undefined);
+});
+
+test('an explosion covers the ground as far as it harms, then fades, and is heard, louder by who caused it', (t) => {
+    for (const [attackerID, isOwn] of [['ann', true], ['bob', false]]) {
+        const manager = questWith(hero('ann'), hero('bob'));
+        const played = t.mock.method(manager.sounds, 'play', () => {});
+        let now = 5000;
+        t.mock.method(performance, 'now', () => now);
+        manager.handleGameStateUpdate({ seq: 2, objectStates: {}, events: [{ type: 'exploded', data: { x: 1030, y: 710, radius: 60, attackerID } }] });
+        assert.deepEqual(played.mock.calls.map(call => call.arguments), [['explosion', isOwn]]);
+        const ovals = (timestamp) => {
+            const { ctx } = new FakeCanvas();
+            manager.animationManager.render(ctx, timestamp);
+            return ctx.drawn.filter(({ name }) => name === 'ellipse');
+        };
+        const { x, y } = project({ x: 1030, y: 710 });
+        const widest = (timestamp) => Math.max(...ovals(timestamp).map(({ args }) => args[2]));
+        assert.ok(widest(5040) < groundOval(60)[0]);
+        const grown = ovals(5000 + Constants.EXPLOSION_GROW_SEC * 1000 + 1)[0];
+        assert.deepEqual(grown.args.slice(0, 4), [x, y, ...groundOval(60)]);
+        assert.ok(ovals(5300)[0].alpha < grown.alpha);
+        assert.equal(ovals(5000 + Constants.EXPLOSION_TIME_SEC * 1000 + 1).length, 0);
+        t.mock.reset();
+    }
 });
 
 // AC2.5 of the active skills: the bolt of Heavy Shot is wider
 test('a bolt is drawn at its radius, with its tip at the front of the circle that hits', () => {
-    const boxOf = (rad) => {
+    const boxOf = (rad, atk = '') => {
         sprites.images = { quest: { sheet: 'quest' } };
-        const bolt = new (RENDERERS.get('bolt'))({ id: 'bolt-1', objectType: 'bolt', x: 1000, y: 700, dx: 0, dy: 0, dir: unprojectAngle(0), rad });
+        const bolt = new (RENDERERS.get('bolt'))({ id: 'bolt-1', objectType: 'bolt', x: 1000, y: 700, dx: 0, dy: 0, dir: unprojectAngle(0), rad, atk });
         const { ctx } = new FakeCanvas();
         bolt.render(ctx, performance.now());
         const { args, scale, x: left, y: top } = ctx.drawn.find(({ name }) => name === 'drawImage');
@@ -1395,9 +1476,12 @@ test('a bolt is drawn at its radius, with its tip at the front of the circle tha
         return { tip: left + width - middle.x, height, aside: top + height / 2 - (middle.y - Constants.BODY_HEIGHT_PX), box: to - from };
     };
     // Each has a picture of its own, in which a pixel is a game pixel. A radius without one scales that of the next smaller
-    for (const [rad, { w, h }, scale] of [[5, FRAMES.bolt, 1], [8, FRAMES.heavyBolt, 1], [4, FRAMES.bolt, 0.8], [10, FRAMES.heavyBolt, 1.25]]) {
+    for (const [rad, { w, h }, scale, atk] of [
+        [5, FRAMES.bolt, 1], [8, FRAMES.heavyBolt, 1, 'heavy'], [4, FRAMES.bolt, 0.8], [10, FRAMES.heavyBolt, 1.25],
+        [6, FRAMES.firebolt, 1, 'firebolt'], [9, FRAMES.fireball, 1, 'fireball'],
+    ]) {
         const want = { tip: rad * project({ x: 1, y: -1 }).x / Math.SQRT2, height: h * scale, aside: 0, box: w * scale };
-        const drawn = boxOf(rad);
+        const drawn = boxOf(rad, atk);
         Object.keys(want).forEach(key => assertNear(drawn[key], want[key], `${key} at ${rad} px`));
     }
 });
@@ -1405,13 +1489,14 @@ test('a bolt is drawn at its radius, with its tip at the front of the circle tha
 test('a point that a learned skill needs cannot be taken back, and the window says which skill', () => {
     const held = (con, skills) => {
         const { attributes, trees } = heroSheet(hero('ann', { lvl: 20, attrs: `str:1,con:${con}`, skills }));
-        const vigor = trees.at(-1).skills[0];
+        const vigor = trees.find(({ name }) => name === 'Endurance').skills[0];
         return [...attributes.map(({ canLower, heldBy }) => [canLower, heldBy]), [vigor.canUnlearn, vigor.heldBy]];
     };
     const free = [true, null];
-    assert.deepEqual(held(10, 'vigor:1'), [free, [false, null], free, free]);
-    assert.deepEqual(held(10, 'vigor:1,bulwark:2'), [free, [false, null], [false, 'Bulwark needs 20'], [false, 'Bulwark needs rank 1']]);
-    assert.deepEqual(held(11, 'vigor:2,bulwark:2'), [free, [false, null], free, free]);
+    const none = [false, null];
+    assert.deepEqual(held(10, 'vigor:1'), [free, none, free, none, free]);
+    assert.deepEqual(held(10, 'vigor:1,bulwark:2'), [free, none, [false, 'Bulwark needs 20'], none, [false, 'Bulwark needs rank 1']]);
+    assert.deepEqual(held(11, 'vigor:2,bulwark:2'), [free, none, free, none, free]);
 });
 
 test('the damage of a weapon is that of the server for every table value, and the other attribute changes nothing', () => {

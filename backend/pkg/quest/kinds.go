@@ -84,6 +84,10 @@ type Attack struct {
 
 	// Of a shot. BoltRangePx is how far the bolt flies
 	BoltRadiusPx, BoltSpeedPxPerSec, BoltRangePx float64
+	// BoltHeightPx is how high over the ground its bolts are drawn, or 0 for boltHeightPx. It decides nothing
+	BoltHeightPx float64
+	// ExplosionRadiusPx is how far from where the bolt ends it explodes, which only that of a spell can, or 0
+	ExplosionRadiusPx float64
 
 	// Of a charge
 	ChargeSpeedPxPerSec float64
@@ -160,6 +164,7 @@ type attackEntry struct {
 	BoltRadiusPx        float64  `json:"boltRadiusPx"`
 	BoltSpeedPxPerSec   float64  `json:"boltSpeedPxPerSec"`
 	BoltRangePx         float64  `json:"boltRangePx"`
+	ExplosionRadiusPx   float64  `json:"explosionRadiusPx"`
 	ChargeSpeedPxPerSec float64  `json:"chargeSpeedPxPerSec"`
 	ChargeMs            int      `json:"chargeMs"`
 	StartPx             float64  `json:"startPx"`
@@ -323,6 +328,7 @@ func (e attackEntry) attack() Attack {
 		Mechanic: e.Mechanic, Damage: e.Damage, Windup: millis(e.WindupMs), Recovery: millis(e.RecoveryMs),
 		ReachPx: e.ReachPx, HalfArcRad: e.HalfArcRad,
 		BoltRadiusPx: e.BoltRadiusPx, BoltSpeedPxPerSec: e.BoltSpeedPxPerSec, BoltRangePx: e.BoltRangePx,
+		ExplosionRadiusPx:   e.ExplosionRadiusPx,
 		ChargeSpeedPxPerSec: e.ChargeSpeedPxPerSec, ChargeTime: millis(e.ChargeMs),
 		StartPx: e.StartPx, KeepAwayPx: e.KeepAwayPx, MinStartPx: e.MinStartPx,
 		Heal: e.Heal, TauntRadiusPx: e.TauntRadiusPx, TauntFor: millis(e.TauntMs),
@@ -346,10 +352,30 @@ func (e attackEntry) checkOfEnemy(isBoss bool) error {
 	return nil
 }
 
-// check returns an error if the numbers of an entry do not fit its mechanic, or who attacks. That of an
+// check returns an error if the numbers of an entry do not fit its mechanic, or who attacks, or if it explodes (see
+// checkSpell).
+func (e attackEntry) check(ofEnemy bool) error {
+	if e.ExplosionRadiusPx != 0 {
+		return errors.New("only a spell can have explosionRadiusPx")
+	}
+	return e.checkMechanic(ofEnemy)
+}
+
+// checkSpell returns an error if the numbers of an entry do not fit a spell: a shot, which may explode.
+func (e attackEntry) checkSpell() error {
+	if e.Mechanic != MechanicShot {
+		return errors.New("a spell must be a shot")
+	}
+	if e.ExplosionRadiusPx < 0 {
+		return errors.New("explosionRadiusPx must not be less than 0")
+	}
+	return e.checkMechanic(false)
+}
+
+// checkMechanic returns an error if the numbers of an entry do not fit its mechanic, or who attacks. That of an
 // enemy has its damage and how the script uses it. One of an attack set has neither: the weapon has the
 // damage. Neither can be a taunt, which checkTaunt checks.
-func (e attackEntry) check(ofEnemy bool) error {
+func (e attackEntry) checkMechanic(ofEnemy bool) error {
 	if e.Mechanic == MechanicTaunt {
 		return errors.New("only an active skill can have the mechanic taunt")
 	}

@@ -1,6 +1,10 @@
 package quest
 
-import "go-ws-server/pkg/engine/types"
+import (
+	"time"
+
+	"go-ws-server/pkg/engine/types"
+)
 
 // Moves are the numbers by which a hero moves, for a client that shows what the inputs of its player do before the
 // server has answered.
@@ -78,7 +82,7 @@ func (a *Actor) endMs() int64 {
 }
 
 // waiting returns the number of the press that waits, or 0 if there is none or if it will be forgotten before the
-// hero is free, or before the cooldown of its skill is over.
+// hero is free, before the cooldown of its skill is over, or before it has the mana for its spell.
 func (a *Actor) waiting() types.InputNumber {
 	if a.pressed == nil {
 		return 0
@@ -92,8 +96,16 @@ func (a *Actor) waiting() types.InputNumber {
 	case SwingRecovery, ActRecover, ActStagger:
 		freeAt = a.doingUntil
 	}
-	if end := a.cooldowns[a.pressed.skill]; a.pressed.isSkill && end.After(freeAt) {
-		freeAt = end
+	if a.pressed.isSkill {
+		canFrom := []time.Time{a.cooldowns[a.pressed.skill]}
+		if levels.skills[a.pressed.skill].Active.isSpell() {
+			canFrom = append(canFrom, a.manaFrom(a.use(a.pressed.skill).cost))
+		}
+		for _, at := range canFrom {
+			if at.After(freeAt) {
+				freeAt = at
+			}
+		}
 	}
 	if freeAt.Sub(a.pressed.at) > pressBuffer {
 		return 0

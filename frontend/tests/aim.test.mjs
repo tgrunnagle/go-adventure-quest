@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { shouldSendAim } from '../public/Aim.js';
+import { shouldSendAim, wrapAngle } from '../public/Aim.js';
+import { project, unproject } from '../public/Camera.js';
 import { Constants } from '../public/Constants.js';
 import { GameStateManager } from '../public/GameStateManager.js';
 import { GameObjectWithPosition } from '../public/game_objects/GameObject.js';
-import { shownAt } from './fake-browser.mjs';
-import { loadGame, managerWithPlayer, overPlace, PLAYER_ID, playerUpdate } from './fake-game.mjs';
+import { boltState, heroState, shownAt } from './fake-browser.mjs';
+import {
+    aimStick, attackMessage, guardMessage, loadGame, loadGameWithInput, managerWithPlayer, overPlace, padAttack, PLAYER_ID, playerUpdate, skillMessage,
+} from './fake-game.mjs';
 
 const assertClose = (actual, expected, tolerance = 1e-9) => {
     assert.ok(
@@ -277,4 +280,217 @@ test('the system cursor is hidden over the canvas only while the reticle shows',
     assert.equal(cursorAfterFrame(), 'none');
     game.cleanupGame();
     assert.equal(canvas.style.cursor, '', 'left the game');
+});
+
+// Pointing at a figure aims at where it stands. The browser test is that of AC1.1 in isometric.spec.js
+
+const HERO = { x: 500, y: 500 };
+const enemyState = (id, state) => ({ ...heroState(id, { kind: 'skeleton', ...state }), objectType: 'enemy' });
+
+// A game whose hero is at HERO, and in which the mouse is moved by its place on the screen that project() gives
+const gameWithEnemies = async (t) => {
+    const { game, canvas, padFrame, sent, press } = await loadGameWithInput(t);
+    const manager = game.gameStateManager;
+    manager.render = () => {};
+    const at = ({ x, y }) => ({ clientX: x - manager.camera.x, clientY: y - manager.camera.y });
+    return {
+        game, manager, padFrame, sent, press,
+        // Replaces everything in the game but the hero
+        update: (hero, ...others) => {
+            manager.handleGameStateUpdate({
+                fullUpdate: true, events: [],
+                objectStates: { ...playerUpdate({ ...HERO, ...hero }).objectStates, ...Object.fromEntries(others.map(state => [state.id, state])) },
+            });
+            manager.updateCamera(performance.now(), 1);
+        },
+        boxOf: (id) => manager.gameObjects[id].bodyBox(performance.now()),
+        point: (place) => game.handleCanvasMouseMove(at(place)),
+        // The aim with the mouse where it is
+        aim: () => {
+            game.updateAim(performance.now());
+            return manager.getAimState().aim;
+        },
+        raiseGuard: (place) => game.handleCanvasMouseDown({ ...at(place), button: 2, target: canvas }),
+        // The message of a click there
+        click: (place) => {
+            sent();
+            game.handleCanvasMouseDown({ ...at(place), button: 0, target: canvas });
+            const clicks = sent().filter(({ type }) => type === 'Click');
+            assert.equal(clicks.length, 1);
+            return clicks[0];
+        },
+    };
+};
+
+const wayTo = ({ x, y }) => Math.atan2(y - HERO.y, x - HERO.x);
+// The place on the ground that a mouse there means by itself
+const groundBelow = ({ x, y }) => unproject({ x, y: y + 18 });
+
+// The middle of a box, and the points this far inside of its corners
+const pointsIn = ({ left, top, right, bottom }, inset = 0.5) => [
+    { x: (left + right) / 2, y: (top + bottom) / 2 },
+    ...[left + inset, right - inset].flatMap(x => [top + inset, bottom - inset].map(y => ({ x, y }))),
+];
+
+test('AC1.2: the mouse anywhere on the figure of an enemy aims at where that is drawn, and so does a click', async (t) => {
+    const { update, boxOf, point, aim, click } = await gameWithEnemies(t);
+    for (const kind of ['skeleton', 'brute', 'warden']) for (let i = 0; i < 8; i++) for (const distance of [50, 100, 200, 300]) {
+        const dir = i * Math.PI / 4;
+        const place = { x: HERO.x + distance * Math.cos(dir), y: HERO.y + distance * Math.sin(dir) };
+        update({}, enemyState('bones', { ...place, kind }));
+        for (const mouse of pointsIn(boxOf('bones'))) {
+            const message = `${kind} ${i} at ${distance}, the mouse at ${JSON.stringify(mouse)}`;
+            point(mouse);
+            assert.ok(Math.abs(wrapAngle(aim() - dir)) < 0.01, message);
+            const { payload } = click(mouse);
+            assert.ok(Math.abs(wrapAngle(wayTo(payload) - dir)) < 0.01, `a click on ${message}`);
+            assert.ok(Math.abs(payload.height - (project(place).y - mouse.y)) < 1e-6, `the height of ${message}`);
+        }
+    }
+});
+
+test('an enemy that walks is aimed at where it is drawn, ahead of its last update', async (t) => {
+    const { manager, update, point, game } = await gameWithEnemies(t);
+    update({}, enemyState('bones', { x: 600, y: 400, dx: 100 }));
+    const { lastUpdateFromServer } = manager.gameObjects.bones.clientState;
+    const drawn = { x: 620, y: 400 };
+    const { x, y } = project(drawn);
+    point({ x, y: y - 32 });
+    game.updateAim(lastUpdateFromServer + 200);
+    assertClose(manager.getAimState().aim, wayTo(drawn));
+});
+
+test('AC1.3: of two figures under the mouse the one that is drawn over the other is aimed at', async (t) => {
+    const { update, boxOf, point, aim, click } = await gameWithEnemies(t);
+    const [back, front] = [{ x: 640, y: 420 }, { x: 650, y: 430 }];
+    for (const isFrontFirst of [true, false]) {
+        const states = [enemyState('back', back), enemyState('front', front)];
+        update({}, ...(isFrontFirst ? states.reverse() : states));
+        const [behind, before] = [boxOf('back'), boxOf('front')];
+        // In both, and then where only the one behind shows
+        const both = { x: (before.left + before.right) / 2, y: before.top + 2 };
+        assert.ok(both.y < behind.bottom && both.y > behind.top && both.x > behind.left && both.x < behind.right);
+        point(both);
+        assertClose(aim(), wayTo(front));
+        assertClose(wayTo(click(both).payload), wayTo(front));
+        point({ x: both.x, y: before.top - 2 });
+        assertClose(aim(), wayTo(back));
+    }
+});
+
+test('AC1.4: beside a figure, or on a hero, a dead enemy or an item, the aim is the ground below the mouse', async (t) => {
+    const { update, boxOf, point, aim, click } = await gameWithEnemies(t);
+    const place = { x: 620, y: 420 };
+    const assertGround = (mouse, message) => {
+        const ground = groundBelow(mouse);
+        point(mouse);
+        assertClose(aim(), wayTo(ground));
+        assert.deepEqual(click(mouse), attackMessage(ground), message);
+    };
+    update({}, enemyState('bones', place));
+    const box = boxOf('bones');
+    const [x, y] = [(box.left + box.right) / 2, (box.top + box.bottom) / 2];
+    for (const mouse of [{ x: box.left - 1, y }, { x: box.right + 1, y }, { x, y: box.top - 1 }, { x, y: box.bottom + 1 }]) {
+        assertGround(mouse, `beside it at ${JSON.stringify(mouse)}`);
+    }
+    const head = { x, y: box.top + 2 };
+    const item = { id: 'bow-1', objectType: 'item', kind: 'bow', ...place, own: '' };
+    for (const other of [heroState('ben', place), enemyState('bones', { ...place, dead: true, h: 0 }), item, boltState('bolt-1', place)]) {
+        update({}, other);
+        for (const mouse of [head, { x, y }, { x, y: box.bottom - 2 }]) assertGround(mouse, `on ${other.id}`);
+    }
+});
+
+test('AC1.4: a controller aims, strikes and uses skills as before, also with its reticle on an enemy', async (t) => {
+    const { manager, update, boxOf, point, aim, padFrame, sent } = await gameWithEnemies(t);
+    const dir = 0.3;
+    const learned = { wpn: 'bow', eq: 'bow-1', skills: 'heavy:1', bar: 'heavy,,,' };
+    const bow = { id: 'bow-1', objectType: 'item', kind: 'bow', ...HERO, own: PLAYER_ID };
+    // Its reticle is on the figure, beside the middle
+    update(learned, bow, enemyState('bones', { x: HERO.x + 120 * Math.cos(dir) + 4, y: HERO.y + 120 * Math.sin(dir) - 8 }));
+    point(pointsIn(boxOf('bones'))[1]);
+    aim();
+    padFrame({});
+    sent();
+    padFrame({ axes: aimStick(dir), buttons: { 7: 1 } });
+    assertClose(manager.getAimState().aim, dir);
+    assert.deepEqual(sent().filter(({ type }) => type === 'Click'), [padAttack(dir, HERO)]);
+    padFrame({ axes: aimStick(dir), buttons: { 0: 1 } });
+    assert.deepEqual(sent().filter(({ type }) => type === 'Action'), [skillMessage('heavy')]);
+});
+
+test('AC1.5: the aim follows an enemy that walks under a still mouse, at most every 50 ms, and the reticle stays', async (t) => {
+    const { game, manager, update, point, sent } = await gameWithEnemies(t);
+    // Straight to the right on the screen, through the mouse
+    update({}, enemyState('bones', { x: 600, y: 400, dx: 70, dy: -70 }));
+    const { lastUpdateFromServer: startMs } = manager.gameObjects.bones.clientState;
+    const start = project({ x: 600, y: 400 });
+    const mouse = { x: start.x + 10, y: start.y - 30 };
+    point(mouse);
+    sent();
+    const sends = [];
+    const frames = { on: 0, off: 0 };
+    for (let ms = 0; ms <= 600; ms += 10) {
+        game.animate(startMs + ms);
+        const drawn = { x: 600 + 0.07 * ms, y: 400 - 0.07 * ms };
+        const isOn = Math.abs(project(drawn).x - mouse.x) <= 16;
+        frames[isOn ? 'on' : 'off']++;
+        const aim = wayTo(isOn ? drawn : groundBelow(mouse));
+        assertClose(manager.getAimState().aim, aim);
+        const [[x, y]] = reticleCentres(manager);
+        assertClose(x, mouse.x - manager.camera.x);
+        assertClose(y, mouse.y - manager.camera.y);
+        for (const { type, payload } of sent()) {
+            assert.equal(type, 'ClientState');
+            assertClose(payload.dir, aim);
+            sends.push(ms);
+        }
+    }
+    assert.ok(frames.on > 20 && frames.off > 10, JSON.stringify(frames));
+    assert.ok(sends.length > 5);
+    sends.slice(1).forEach((ms, i) => assert.ok(ms - sends[i] >= 50, `sent at ${sends}`));
+});
+
+test('a roll without keys and the guard take the aim at an enemy under the mouse', async (t) => {
+    const { update, boxOf, point, press, raiseGuard, sent } = await gameWithEnemies(t);
+    const place = { x: 620, y: 420 };
+    update({}, enemyState('bones', place));
+    const { left, right, top } = boxOf('bones');
+    const head = { x: (left + right) / 2, y: top + 2 };
+    assert.ok(Math.abs(wrapAngle(wayTo(groundBelow(head)) - wayTo(place))) > 0.05, 'the ground below the mouse is another way');
+    point(head);
+    sent();
+    press(' ');
+    const [roll] = sent().filter(({ type }) => type === 'Action');
+    assert.equal(roll.payload.type, 'dodge');
+    assertClose(wrapAngle(roll.payload.direction - wayTo(place) - Math.PI), 0);
+    raiseGuard(head);
+    const [aim, guard] = sent();
+    assert.equal(aim.type, 'ClientState');
+    assertClose(aim.payload.dir, wayTo(place));
+    assert.deepEqual(guard, guardMessage(true));
+});
+
+// The page sends the height of the mouse as it is, and the server limits it
+test('a skill goes out with the height of the mouse on an enemy, and without one beside it', async (t) => {
+    const { update, boxOf, point, press, sent } = await gameWithEnemies(t);
+    const bow = { id: 'bow-1', objectType: 'item', kind: 'bow', ...HERO, own: PLAYER_ID };
+    const place = { x: 620, y: 420 };
+    update({ wpn: 'bow', eq: 'bow-1', skills: 'heavy:1,volley:1', bar: 'heavy,volley,,' }, bow, enemyState('bones', place));
+    const { left, right, top, bottom } = boxOf('bones');
+    const x = (left + right) / 2;
+    const used = (key) => {
+        sent();
+        press(key);
+        return sent().filter(({ type }) => type === 'Action');
+    };
+    sent();
+    press('1');
+    assert.deepEqual(sent().filter(({ type }) => type === 'Action'), [skillMessage('heavy')], 'before the mouse has moved');
+    point({ x, y: bottom - 30 });
+    assert.deepEqual(used('1'), [skillMessage('heavy', 30)]);
+    point({ x, y: bottom - 3 });
+    assert.deepEqual(used('2'), [skillMessage('volley', 3)]);
+    point({ x, y: top - 1 });
+    assert.deepEqual(used('1'), [skillMessage('heavy')]);
 });

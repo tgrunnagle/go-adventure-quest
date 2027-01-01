@@ -282,7 +282,7 @@ func TestLoad_WithoutGates(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			const want = `{"version":10,"items":[{"id":"item-crypt-5-39","kind":"bow","x":1000,"y":500},{"id":"item-13-13","kind":"longsword","x":1040,"y":500}]}`
+			const want = `{"version":11,"items":[{"id":"item-crypt-5-39","kind":"bow","x":1000,"y":500},{"id":"item-13-13","kind":"longsword","x":1040,"y":500}]}`
 			if string(zone) != want {
 				t.Errorf("the zone is\n%s\nwant\n%s", zone, want)
 			}
@@ -306,7 +306,7 @@ func TestLoad_OpenGates(t *testing.T) {
 		t.Errorf("the state of the gate says %v, want it open", state)
 	}
 	zone, err := room.rules.SaveZone()
-	if want := `{"version":10,"items":[],"openGates":["gate-crypt-way-back"]}`; err != nil || string(zone) != want {
+	if want := `{"version":11,"items":[],"openGates":["gate-crypt-way-back"]}`; err != nil || string(zone) != want {
 		t.Errorf("the zone is\n%s, %v\nwant\n%s", zone, err, want)
 	}
 }

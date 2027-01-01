@@ -295,15 +295,16 @@ func TestWorld_KeepsAttributes(t *testing.T) {
 func wakesOlder(t *testing.T, version int) (*worldTest, JoinGameHTTPResponse, *GameRoom) {
 	t.Helper()
 	state := map[int]string{
-		1: `"version":1,"state":` + firstVersion,
-		2: `"version":1,"state":{"version":2,"items":[],"heroes":[{"username":"ANN","checkpoint":"checkpoint-14-5"}]}`,
-		3: `"version":2,"zones":{"yard":{"version":3,"items":[]}},"heroes":{"username:ANN":{"version":3,"zone":"yard","checkpoint":"checkpoint-14-5"}}`,
-		4: `"version":2,"zones":{"yard":{"version":4,"items":[]}},"heroes":{"username:ANN":{"version":4,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160}}`,
-		5: `"version":2,"zones":{"yard":{"version":5,"items":[]}},"heroes":{"username:ANN":{"version":5,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160,"attributes":{"str":2}}}`,
-		6: `"version":2,"zones":{"yard":{"version":6,"items":[]}},"heroes":{"username:ANN":{"version":6,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160,"attributes":{"str":2},"skills":{"edge":1}}}`,
-		7: `"version":2,"zones":{"yard":{"version":7,"items":[]}},"heroes":{"username:ANN":{"version":7,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160,"attributes":{"str":2},"skills":{"edge":1}}}`,
-		8: `"version":2,"zones":{"yard":{"version":8,"items":[]}},"heroes":{"username:ANN":{"version":8,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160,"attributes":{"str":2},"skills":{"edge":1}}}`,
-		9: `"version":2,"zones":{"yard":{"version":9,"items":[]}},"heroes":{"username:ANN":{"version":9,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160,"attributes":{"str":2},"skills":{"edge":1}}}`,
+		1:  `"version":1,"state":` + firstVersion,
+		2:  `"version":1,"state":{"version":2,"items":[],"heroes":[{"username":"ANN","checkpoint":"checkpoint-14-5"}]}`,
+		3:  `"version":2,"zones":{"yard":{"version":3,"items":[]}},"heroes":{"username:ANN":{"version":3,"zone":"yard","checkpoint":"checkpoint-14-5"}}`,
+		4:  `"version":2,"zones":{"yard":{"version":4,"items":[]}},"heroes":{"username:ANN":{"version":4,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160}}`,
+		5:  `"version":2,"zones":{"yard":{"version":5,"items":[]}},"heroes":{"username:ANN":{"version":5,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160,"attributes":{"str":2}}}`,
+		6:  `"version":2,"zones":{"yard":{"version":6,"items":[]}},"heroes":{"username:ANN":{"version":6,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160,"attributes":{"str":2},"skills":{"edge":1}}}`,
+		7:  `"version":2,"zones":{"yard":{"version":7,"items":[]}},"heroes":{"username:ANN":{"version":7,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160,"attributes":{"str":2},"skills":{"edge":1}}}`,
+		8:  `"version":2,"zones":{"yard":{"version":8,"items":[]}},"heroes":{"username:ANN":{"version":8,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160,"attributes":{"str":2},"skills":{"edge":1}}}`,
+		9:  `"version":2,"zones":{"yard":{"version":9,"items":[]}},"heroes":{"username:ANN":{"version":9,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160,"attributes":{"str":2},"skills":{"edge":1}}}`,
+		10: `"version":2,"zones":{"yard":{"version":10,"items":[]}},"heroes":{"username:ANN":{"version":10,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160,"attributes":{"str":2},"skills":{"edge":1},"slots":["","","",""]}}`,
 	}[version]
 	return wakesSaved(t, state)
 }

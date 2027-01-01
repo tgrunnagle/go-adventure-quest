@@ -104,7 +104,7 @@ backend/
     │   ├── kinds.go, kinds.json      # The numbers of each kind of actor, the attack mechanics; the JSON is embedded in the binary
     │   ├── constants.go              # State keys, events
     │   ├── actor.go                  # Heroes and enemies, their inputs and attacks; checkpoints
-    │   ├── bolt.go                   # What archers and bows shoot
+    │   ├── bolt.go                   # What archers, bows and spells shoot, and explosions
     │   ├── brain.go                  # The script of an enemy that inputs can control
     │   ├── raid.go                   # The script of a script-only enemy with a sweep
     │   ├── stalk.go                  # The script of a script-only enemy with a shot
@@ -119,6 +119,7 @@ backend/
     │   ├── skills.go                 # The skill trees, and the ranks that heroes learn
     │   ├── active.go                 # The active skills: their attacks, numbers and cooldowns
     │   ├── challenge.go              # The heal and the taunt of Challenge
+    │   ├── mana.go                   # The mana of heroes, which spells cost
     │   ├── hotbar.go                 # The slots of heroes for their active skills
     │   ├── passage.go                # Passages to other zones, and what a hero takes along
     │   ├── gate.go                   # Gates and their levers

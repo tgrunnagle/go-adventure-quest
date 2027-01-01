@@ -1,7 +1,7 @@
 # Experience, levels, attributes and skills of heroes
 
 > **Covers**: The experience that a kill gives, who gets it, how it gives levels, the attributes
-> and the skill trees of a hero, its active skills with their cooldowns and slots, Challenge, the actions that move its points and use its skills, the data file,
+> and the skill trees of a hero, its active skills with their cooldowns and slots, its mana and its spells, Challenge, the actions that move its points and use its skills, the data file,
 > what happens to all of it on death, leaving and reset, state keys.
 >
 > **Code**: [`backend/pkg/quest/progression.go`](../../../backend/pkg/quest/progression.go),
@@ -9,6 +9,7 @@
 > [`backend/pkg/quest/skills.go`](../../../backend/pkg/quest/skills.go),
 > [`backend/pkg/quest/active.go`](../../../backend/pkg/quest/active.go),
 > [`backend/pkg/quest/challenge.go`](../../../backend/pkg/quest/challenge.go),
+> [`backend/pkg/quest/mana.go`](../../../backend/pkg/quest/mana.go),
 > [`backend/pkg/quest/hotbar.go`](../../../backend/pkg/quest/hotbar.go),
 > [`backend/pkg/quest/rules.go`](../../../backend/pkg/quest/rules.go)
 >
@@ -20,14 +21,15 @@ without experience. A new level does not heal. It gives points, with which the p
 
 | File | Has |
 |------|-----|
-| [progression.json](../../../backend/pkg/quest/progression.json) | `lastLevel` and `xpFactor`, from which all levels follow, `pointsPerLevel` and the `attributes` with what a point of each gives, and `skillPointsPerLevel`, the `skillTrees` with what a rank of each skill gives and needs, and `activePerPoint` |
+| [progression.json](../../../backend/pkg/quest/progression.json) | `lastLevel` and `xpFactor`, from which all levels follow, `pointsPerLevel` and the `attributes` with what a point of each gives, and `skillPointsPerLevel`, the `skillTrees` with what a rank of each skill gives and needs, `mana`, and `activePerPoint` |
 | [progression.go](../../../backend/pkg/quest/progression.go) | Reads and checks the file (`parseProgression()`), the level of an experience (`level()`), and `gain()` |
 | [attributes.go](../../../backend/pkg/quest/attributes.go) | `Attribute`, the points of a hero, and the actions that move them (`moveAttributes()`). What moves of both kinds share: `setPoints()`, `noteMovedPoints()` |
 | [skills.go](../../../backend/pkg/quest/skills.go) | `SkillTree`, `Skill`, the ranks of a hero, and the actions that move them (`moveSkills()`) |
 | [active.go](../../../backend/pkg/quest/active.go) | `Active`, the numbers of one use of an [active skill](#active-skills) (`Actor.use()`), and the cooldowns |
 | [challenge.go](../../../backend/pkg/quest/challenge.go) | The heal and the taunt of [Challenge](#challenge) |
+| [mana.go](../../../backend/pkg/quest/mana.go) | The [mana](#mana) of a hero (`Actor.mana()`, `spendMana()`) |
 | [hotbar.go](../../../backend/pkg/quest/hotbar.go) | `hotbar`, the [slots](#slots) of a hero (`fillSlots()`, `assign()`) |
-| [actor.go](../../../backend/pkg/quest/actor.go) | `Actor.numbers()`: the full health, the full stamina and the damage of an actor, and what it pays for a blocked blow |
+| [actor.go](../../../backend/pkg/quest/actor.go) | `Actor.numbers()`: the full health, stamina and mana and the damage of an actor, how fast its mana comes back, and what it pays for a blocked blow |
 | [kinds.json](../../../backend/pkg/quest/kinds.json) | `xp`: the experience that each kind of enemy gives |
 
 ## Levels
@@ -57,6 +59,7 @@ starts at 10 (`start`), and each point raises one by 1:
 | Strength | `str` | 1% more damage with weapons of the attack set `melee` |
 | Dexterity | `dex` | 1% more damage with weapons of the attack set `ranged` |
 | Constitution | `con` | 2 full health and 1 full stamina |
+| Intelligence | `int` | 2 full [mana](#mana), and 1% more damage of each [spell](#spells) |
 
 | Strength or Dexterity | 10 | 15 | 20 | 30 | 40 | 67 |
 |---|---|---|---|---|---|---|
@@ -78,16 +81,16 @@ stronger one day belongs there. `progression.improve()` adds what attributes and
 
 - **A blow** does the damage from when its wind-up began (`Actor.begin()`), and a bolt that of its shot, whatever happens to the points of either kind
   meanwhile. A blow in its [hold](defence.md#the-hold) meets the health and stamina that the hero has as it is settled.
-- **No free health** (`setPoints()`). More Constitution, or a rank of a skill, gives none of the health and stamina at once: 60 of 100 become 60 of 106. Less of it cuts what is
-  over the new full number, also under a guard. The stamina that has come back until then counts, and what is left of its
-  pause stays. So points moved to and fro give nothing.
+- **No free health** (`setPoints()`). More Constitution, or a rank of a skill, gives none of the health and stamina at once, nor Intelligence of the mana: 60 of 100 become 60 of 106. Less of it cuts what is
+  over the new full number, also under a guard. The stamina and the mana that have come back until then count, the mana at the rate
+  from before the change, also of a rank of Warmth, and what is left of the pause of stamina stays. So points moved to and fro give nothing.
 - A hero that comes to life has the full numbers of its attributes and skills.
 
 ## Skills
 
 Each level after the first also gives a **skill point** (`skillPointsPerLevel`), so a hero has 19 at level 20. Each point in a **skill** is a
 **rank**, from 0 to its `lastRank`, 5. A skill is passive, so that it always counts, or [active](#active-skills), so that the player uses it.
-They stand in three **skill trees**, each of which has an `attribute`: Strength for Blade, Dexterity for Bow and Constitution for Endurance.
+They stand in four **skill trees**, each of which has an `attribute`: Strength for Blade, Dexterity for Bow, Constitution for Endurance and Intelligence for Fire.
 The passive ones are:
 
 | Tree | Skill | ID | A rank gives | Needs |
@@ -97,6 +100,7 @@ The passive ones are:
 | Endurance | Vigor | `vigor` | 8% more full health | |
 | Endurance | Deep Breath | `breath` | 6% more full stamina | |
 | Endurance | Bulwark | `bulwark` | 6% less stamina for a [blocked](defence.md#the-guard) blow | 20 Constitution, and 1 rank of Vigor |
+| Fire | Warmth | `warmth` | [Mana](#mana) comes back 15% faster | |
 
 | Rank | 0 | 1 | 2 | 3 | 4 | 5 |
 |---|---|---|---|---|---|---|
@@ -121,7 +125,7 @@ The passive ones are:
 ## Active skills
 
 An **active skill** is an attack that the player starts, in place of the one of the weapon. Bash, Whirl, Heavy Shot and Volley each work
-with the weapons of one attack set, and [Challenge](#challenge) with any weapon:
+with the weapons of one attack set, and [Challenge](#challenge) and the [spells](#spells) with any weapon:
 
 | | Bash | Whirl | Heavy Shot | Volley |
 |---|---|---|---|---|
@@ -139,16 +143,48 @@ with the weapons of one attack set, and [Challenge](#challenge) with any weapon:
 - **Damage** is a percentage of that of the weapon in hand with all that attributes and passive skills give, and rounded once, halves up: at rank 1 with a
   sword and no points Bash does 25 × 1.5 = 37.5, so 38, and a bolt of Heavy Shot with a bow 30.
 - **Each point on the attribute of the tree** makes the cooldown 0.5% shorter and the use 0.25% cheaper (`activePerPoint`). It
-  also gives Whirl 0.5 px of reach, and the bolts of the two skills of the bow 2 px of range (`perPoint`).
+  also gives Whirl 0.5 px of reach, and the bolts of the two skills of the bow 2 px of range (`perPoint`), and to the spells 1% of damage.
 - **All of it is settled as the wind-up begins** (`Actor.use()`, `Actor.begin()`): the damage, the reach, the cost and the end of the cooldown. No moved point and
   no new weapon changes it after that.
 - **It is one thing at a time** with attacks, rolls and staggers, and its press [waits](defence.md#one-thing-at-a-time) for 250 ms as theirs do, also for the
-  end of its cooldown or for the right weapon (`Actor.canUse()`). It can start with any stamina above 0.
+  end of its cooldown or for the right weapon (`Actor.canUse()`). It can start with any stamina above 0, but a spell only with its whole mana.
 
 **Cooldowns.** A **cooldown** runs from the start of the wind-up, for each skill by itself, and the skill can start again exactly at its end. It
 goes on whatever happens: death, a stagger that ends the attack, points that are taken back and spent anew. It
 goes along through a [passage](zones.md#passages). The world keeps those of a hero that leaves (`cooldownsLeft`, as an
 [`engine.Keepsake`](ruleset.md)) for its next join, whichever zone that is in, so to leave and to join again does not end one. They are not saved: a world that wakes has none. A reset ends all.
+
+### Mana
+
+Every hero has **mana** for its [spells](#spells), and nothing else costs any. Full is 100 (`mana.max`), and 2 more for each point on Intelligence.
+3% of what is full comes back each second (`percentPerSec`), all the time: in any move, under the guard, and right after a spell. Each rank of Warmth makes that 15% faster
+than without it, so with 5 ranks it is 5.25%.
+
+- As for stamina, the hero keeps what it had when that last changed, and `mana()` works out what it has now.
+- A hero has all of it when it joins, comes to life, or is reset, and takes what it has along through a [passage](zones.md#passages). It is not [saved](worlds.md#what-is-saved).
+- Clients get it as `mp`, rounded down, so that a hero can pay whatever costs no more than that.
+
+### Spells
+
+A **spell** is an active skill with `mana` in place of `stamina` (`isSpell()`). It works with any weapon, and its damage is a number of its own, which the weapon and
+what makes it stronger do not change. Both are [shots](quest.md#attack-mechanics), in the tree of Fire:
+
+| | Firebolt | Fireball |
+|---|---|---|
+| ID | `firebolt` | `fireball` |
+| Needs | | 20 Intelligence, and 1 rank of Firebolt |
+| Bolt: radius, speed, range | 6 px, 380 px/s, 380 px | 9 px, 320 px/s, 380 px |
+| Wind-up, recovery | 300 ms, 300 ms | 450 ms, 400 ms |
+| Damage at rank 1, and for each further rank | 30, 8 | 35, 9 |
+| Synergy | | 3 for each rank of Firebolt |
+| Mana | 12 | 25 |
+| Cooldown | 1.5 s | 4 s |
+| Besides | | Explodes, 60 px wide to each side |
+
+- **Each point on Intelligence** gives 1% of the damage that the ranks and the synergy add up to, rounded once, halves up: Firebolt at rank 1 with 13 Intelligence
+  does 30 × 1.03 = 30.9, so 31. It also makes cooldown and cost less, as for every active skill.
+- **It starts only with its whole cost** (`spendMana()`), and needs no stamina. A press [waits](defence.md#one-thing-at-a-time) for mana that comes back within its 250 ms.
+- **Fireball explodes** where its bolt touches an enemy, at a wall, or at the end of its range: see [Explosion](quest.md#attack-mechanics).
 
 ### Challenge
 
@@ -191,7 +227,7 @@ A hero has 4 **slots** for its active skills, its **hotbar** (`hotbar`), which t
 ### The action `skill`
 
 `{"type": "skill", "target": <ID of an active skill>}` uses it where the hero looks, whatever slot it is in. It does nothing for a dead hero, or without a rank in the skill.
-`ParseAction()` refuses it for an enemy, and an unknown or a passive skill. The error does not repeat what was sent.
+`ParseAction()` refuses it for an enemy, and an unknown or a passive skill. The error does not repeat what was sent. It can have a [`height`](websocket.md#websocket-protocol), at which the bolts of a shot are drawn.
 
 ## Actions with attributes
 
@@ -266,6 +302,7 @@ The kill itself still counts only for those who [harmed the enemy](quest.md#acto
 | `skills` | Heroes only: the ranks that it has learned, in the same way, such as `edge:1,vigor:2` |
 | `atk` | Heroes only: the ID of the active skill whose attack it is in, or empty. `sw` has the part of that attack |
 | `cd` | Heroes only: when the cooldowns of its skills end, in ms of the sim clock, such as `bash:1234,heavy:5678`. One that is over stays in it until the hero uses a skill again, so that no update goes out for its end |
+| `mp`, `mmp` | Heroes only: its [mana](#mana), a whole number, rounded down, and its full mana |
 | `bar` | Heroes only: the skills in its [slots](#slots), by their IDs, such as `bash,,heavy,`. A free slot is empty |
 
 There is no event for a new level: the client notices that `lvl` grows.

@@ -74,7 +74,7 @@ func recordedState(hero *Actor, start time.Time) map[string]any {
 	for _, key := range []string{
 		constants.StateX, constants.StateY, constants.StateDx, constants.StateDy, constants.StateRadius, constants.StateDead,
 		StateSwing, StateAct, StateStamina, StateWeapon, StateAck, StateWait,
-		StateSkills, StateUsedSkill,
+		StateSkills, StateUsedSkill, StateMana, StateAttributes,
 	} {
 		state[key], _ = hero.GetStateValue(key)
 	}
@@ -125,6 +125,19 @@ func challenging(weapon *Weapon) func(room *testRoom, hero *Actor) {
 	return func(room *testRoom, hero *Actor) {
 		skilled(weapon)(room, hero)
 		room.learn(hero, "challenge", 1)
+	}
+}
+
+// casting gives a hero a weapon, the spells, and so much mana and stamina.
+func casting(weapon *Weapon, mana, stamina float64) func(room *testRoom, hero *Actor) {
+	return func(room *testRoom, hero *Actor) {
+		hero.xp = levels.most()
+		if weapon != Sword {
+			room.arm(hero, weapon)
+		}
+		room.learn(hero, "firebolt", 1)
+		hero.setMana(mana)
+		room.setStamina(hero, stamina)
 	}
 }
 
@@ -243,6 +256,16 @@ func TestMoves_Recorded(t *testing.T) {
 		recordOf(t, "Challenge with a bow", challenging(Bow), 0, 2200*ms,
 			recorded{100 * ms, pressed("S")}, recorded{303 * ms, skillOf("challenge")}, recorded{805 * ms, skillOf("heavy")},
 			recorded{2000 * ms, released("S")}),
+		// The cooldown is over as the second comes, but there is mana for the first alone
+		recordOf(t, "a spell, and one that there is too little mana for", casting(Sword, 15, 50), 0, 3400*ms,
+			recorded{100 * ms, pressed("A")}, recorded{303 * ms, skillOf("firebolt")}, recorded{2105 * ms, skillOf("firebolt")},
+			recorded{3200 * ms, released("A")}),
+		recordOf(t, "a spell without stamina, and one in its recovery, in its cooldown", casting(Bow, 100, 0), 0, 2200*ms,
+			recorded{100 * ms, pressed("S")}, recorded{203 * ms, skillOf("firebolt")}, recorded{705 * ms, skillOf("firebolt")},
+			recorded{2000 * ms, released("S")}),
+		// It has 12 mana at 367 ms, and the press counts until 403 ms
+		recordOf(t, "a spell that waits for its mana", casting(Sword, 10.9, 100), 0, 1600*ms,
+			recorded{100 * ms, pressed("A")}, recorded{303 * ms, skillOf("firebolt")}, recorded{1400 * ms, released("A")}),
 	}}
 	var lines strings.Builder
 	encode := func(value any) string {

@@ -45,7 +45,9 @@ POST <BOT_SERVICE_URL>/enemies/control
 
 The Bot Service answers 202 and connects afterwards, 409 without a model for any enemy, or 503 at its limit
 of rooms. Whatever the answer, the server asks for the same room again after 10 s
-(`requestInterval`) if it still has no controller.
+(`requestInterval`) if it still has no controller. The server closes a connection to the
+Bot Service after 2 s without a request (`botServiceIdleTimeout`), before the service does so after 5 s: a request
+sent just then would be lost.
 
 **Control token:** each request has a new random token, which replaces the one before. It is good for one
 room and one use, and is no player's token. It goes to the Bot Service only: into no response to a client,

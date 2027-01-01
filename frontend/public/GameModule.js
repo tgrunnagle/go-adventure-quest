@@ -4,7 +4,7 @@ import { shouldSendAim, wrapAngle } from './Aim.js';
 import { unprojectAngle } from './Camera.js';
 import { findPad, readPad } from './Gamepad.js';
 import { itemInReach, weaponsOf } from './Inventory.js';
-import { heroSheet, SLOT_COUNT, slotsOf, worksWith } from './Progression.js';
+import { hasManaFor, heroSheet, manaCostOf, SLOT_COUNT, slotsOf, worksWith } from './Progression.js';
 import { sprites } from './Sprites.js';
 import { npcInReach, readTalk } from './Talk.js';
 import { overlayScaleOf, viewOf } from './View.js';
@@ -1166,7 +1166,11 @@ class Game {
 
     // The left button attacks and the right one raises the guard, the other ones do nothing
     // https://developer.mozilla.org/en-US/docs/Web/API/MouseEvent/button
-    if (e.button === 0) this.attack(this.toGameCoordinates(e));
+    if (e.button === 0) {
+      const nowMs = performance.now();
+      this.updateAim(nowMs);
+      this.attack(this.gameStateManager.aimedPlace(nowMs));
+    }
     if (e.button === RIGHT_BUTTON) this.pressGuard(MOUSE);
   }
 
@@ -1181,9 +1185,10 @@ class Game {
     this.isContextMenuBlocked = false;
   }
 
-  // Attacks towards a point. The server does not need the release
-  attack({ x, y }) {
-    this.sendMove('Click', { x, y, isDown: true, button: 0 }, { type: 'attack' });
+  // Attacks towards a place, with the height of the mouse on the enemy there, if there is one (see aimedPlace() in
+  // GameStateManager.js). The server does not need the release
+  attack({ x, y, height }) {
+    this.sendMove('Click', { x, y, height, isDown: true, button: 0 }, { type: 'attack' });
     this.warnWithoutStamina();
   }
 
@@ -1198,8 +1203,9 @@ class Game {
     const nowMs = performance.now();
     this.updateAim(nowMs);
     this.sendDirection(nowMs, { immediately: true });
-    this.sendMove('Action', { type: 'skill', target: skill }, { type: 'skill', skill });
-    this.warnWithoutStamina();
+    const { height } = this.gameStateManager.pointer ? this.gameStateManager.aimedPlace(nowMs) : {};
+    this.sendMove('Action', { type: 'skill', target: skill, height }, { type: 'skill', skill });
+    this.warnWithoutCost(skill);
   }
 
   // Rolls to where the held keys lead, or without any backwards, away from the aim. The direction is that of
@@ -1219,6 +1225,14 @@ class Game {
     const holds = (key) => Number(this.walkKeys.includes(key));
     const [x, y] = [holds('D') - holds('A'), holds('S') - holds('W')];
     return x || y ? Math.atan2(y, x) : null;
+  }
+
+  // Lets the bar flash of what an active skill that the player has just pressed costs, if there is too little of it
+  warnWithoutCost(skill) {
+    const hero = this.ownHero();
+    const mana = manaCostOf(hero.attrs, skill);
+    if (mana === null) this.warnWithoutStamina();
+    else if (!hasManaFor(hero.mp, mana)) this.gameStateManager.gameObjects[this.playerInfo.playerId].flashMana(performance.now());
   }
 
   // Lets the stamina bar flash if there is none for what the player has just pressed

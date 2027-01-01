@@ -27,6 +27,7 @@ export const ATTRIBUTES = new Map([
     ['str', { name: 'Strength', start: 10, perPoint: { attackSet: 'melee', damagePercent: 1 } }],
     ['dex', { name: 'Dexterity', start: 10, perPoint: { attackSet: 'ranged', damagePercent: 1 } }],
     ['con', { name: 'Constitution', start: 10, perPoint: { health: 2, stamina: 1 } }],
+    ['int', { name: 'Intelligence', start: 10, perPoint: { mana: 2 } }],
 ]);
 const UNKNOWN_START = 10;
 
@@ -35,15 +36,18 @@ export const SKILL_POINTS_PER_LEVEL = 1;
 
 // How much shorter the cooldown of an active skill is, and how much less it costs, for each point on the attribute of its
 // tree, in percent
-export const ACTIVE_PER_POINT = { cooldownPercent: 0.5, staminaPercent: 0.25 };
+export const ACTIVE_PER_POINT = { cooldownPercent: 0.5, costPercent: 0.25 };
 
-// The skill trees, in the order in which the window shows them. A passive skill has an ID on the server, and each rank gives what
-// perRank says: damagePercent is for the weapons of attackSet, and guardStaminaPercent is how much less a blocked blow
-// costs. An active one has an attack that works with the weapons of its attackSet: damagePercent of the damage of the weapon
-// at rank 1, damagePercentPerRank more for each further rank, and more for each rank of the skill of its synergy. perPoint
-// is what a point on the attribute of the tree gives its attack. One without an attackSet works with any weapon: it heals, at
-// rank 1 as much as its attack says and healPerRank more for each further rank, and taunts within tauntRadiusPx. needs
-// are what a hero has to have for any rank: a value of an attribute, or a rank of a skill before it
+// The skill trees, in the order in which the window shows them. A passive skill has an ID on the server, and each rank
+// gives what perRank says: damagePercent is for the weapons of attackSet, guardStaminaPercent is how much less a blocked
+// blow costs, and manaBackPercent how much more mana comes back in a second. An active one has an attack that works with
+// the weapons of its attackSet: damagePercent of the damage of the weapon at rank 1, damagePercentPerRank more for each further rank, and more for each rank of the skill of its synergy. perPoint
+// is what a point on the attribute of the tree gives its attack. One without an attackSet works with any weapon. That is a
+// taunt: it heals, at rank 1 as much as its attack says and healPerRank more for each further rank, and taunts within
+// tauntRadiusPx. Or it is a spell, which costs mana in place of stamina. Its damage is not that of the weapon: damage at rank
+// 1, damagePerRank more for each further rank and for each rank of the skill of its synergy, and then damagePercent more for
+// each point. One with an explosionRadiusPx harms all enemies so near to where its bolt ends. needs are what a hero has
+// to have for any rank: a value of an attribute, or a rank of a skill before it
 export const SKILL_TREES = [
     { name: 'Blade', attribute: 'str', skills: [
         { skill: 'edge', name: 'Sharp Edge', lastRank: 5, perRank: { attackSet: 'melee', damagePercent: 8 } },
@@ -78,6 +82,17 @@ export const SKILL_TREES = [
             attack: { mechanic: 'taunt', windupMs: 300, recoveryMs: 300, heal: 20, tauntRadiusPx: 260, tauntMs: 6000 },
         } },
     ] },
+    { name: 'Fire', attribute: 'int', skills: [
+        { skill: 'warmth', name: 'Warmth', lastRank: 5, perRank: { manaBackPercent: 15 } },
+        { skill: 'firebolt', name: 'Firebolt', lastRank: 5, active: {
+            mana: 12, cooldownMs: 1500, damage: 30, damagePerRank: 8, perPoint: { damagePercent: 1 },
+            attack: { mechanic: 'shot', windupMs: 300, recoveryMs: 300, boltRadiusPx: 6, boltSpeedPxPerSec: 380, boltRangePx: 380 },
+        } },
+        { skill: 'fireball', name: 'Fireball', lastRank: 5, needs: [{ attribute: 'int', value: 20 }, { skill: 'firebolt', rank: 1 }], active: {
+            mana: 25, cooldownMs: 4000, damage: 35, damagePerRank: 9, synergy: { skill: 'firebolt', damagePerRank: 3 }, perPoint: { damagePercent: 1 },
+            attack: { mechanic: 'shot', windupMs: 450, recoveryMs: 400, boltRadiusPx: 9, boltSpeedPxPerSec: 320, boltRangePx: 380, explosionRadiusPx: 60 },
+        } },
+    ] },
 ];
 
 const SKILLS = SKILL_TREES.flatMap(({ attribute, skills }) => skills.map(skill => ({ ...skill, attribute })));
@@ -92,6 +107,19 @@ export function worksWith(id, attackSet) {
     const known = ACTIVE_SKILLS.find(({ skill }) => skill === id);
     return Boolean(known) && (!known.active.attackSet || known.active.attackSet === attackSet);
 }
+
+// What is left of a cost or a cooldown with points on the attribute of the tree, each of which takes so many percent off
+const leftOf = (points, percent) => (100 - points * percent) / 100;
+
+// How much mana a spell costs a hero whose points are attrs, as in its state, or null for a skill that is no spell
+export function manaCostOf(attrs, id) {
+    const known = ACTIVE_SKILLS.find(({ skill }) => skill === id);
+    if (!known?.active.mana) return null;
+    return known.active.mana * leftOf(parsePoints(attrs).get(known.attribute) ?? 0, ACTIVE_PER_POINT.costPercent);
+}
+
+// Whether so much mana pays for a cost. Sums of parts of it are not exact, as on the server (manaRounding)
+export const hasManaFor = (mana, cost) => mana + 1e-9 >= cost;
 
 // How far away a hero taunts enemies with a skill, or null for one that does not taunt
 export function tauntRadiusOf(hero, id) {
@@ -153,9 +181,30 @@ function activeDamage(hero, { active }, weaponDamage, rank) {
 }
 
 // What an active skill costs and how long it cools down with points on the attribute of its tree, for people
-function costOf({ stamina, cooldownMs }, points) {
-    const left = (percent) => (100 - points * percent) / 100;
-    return `${Math.ceil(stamina * left(ACTIVE_PER_POINT.staminaPercent))} stamina, ${Number((cooldownMs * left(ACTIVE_PER_POINT.cooldownPercent) / 1000).toFixed(2))} s cooldown`;
+function costOf({ stamina, mana, cooldownMs }, points) {
+    const left = leftOf(points, ACTIVE_PER_POINT.costPercent);
+    const cost = mana ? `${Number((mana * left).toFixed(1))} mana` : `${Math.ceil(stamina * left)} stamina`;
+    return `${cost}, ${Number((cooldownMs * leftOf(points, ACTIVE_PER_POINT.cooldownPercent) / 1000).toFixed(2))} s cooldown`;
+}
+
+// activeRow() of a spell. Its cost and its cooldown are the same at every rank
+function spellRow(hero, { attribute, active, lastRank }, rank) {
+    const { damage, damagePerRank, synergy, perPoint, attack } = active;
+    const points = parsePoints(hero.attrs).get(attribute) ?? 0;
+    const given = synergy ? (parsePoints(hero.skills).get(synergy.skill) ?? 0) * synergy.damagePerRank : 0;
+    // Rounded as on the server: halves up
+    const damageAt = (atRank) => (atRank === 0 ? 0
+        : Math.floor(((damage + (atRank - 1) * damagePerRank + given) * (100 + points * perPoint.damagePercent) + 50) / 100));
+    return {
+        now: `${damageAt(rank)} damage`,
+        next: rank < lastRank ? damageAt(rank + 1) : null,
+        details: [
+            synergy && `+${given} from ${SKILLS.find(({ skill }) => skill === synergy.skill).name}, ${synergy.damagePerRank} for each rank`,
+            attack.explosionRadiusPx && `Explodes within ${attack.explosionRadiusPx} px`,
+            costOf(active, points),
+        ].filter(Boolean).join('. '),
+        needsWeapon: null,
+    };
 }
 
 // activeRow() of a skill that heals and taunts
@@ -174,6 +223,7 @@ function tauntRow(hero, { skill, attribute, active, lastRank }, rank) {
 function activeRow(hero, known, rank) {
     const { attribute, active, lastRank } = known;
     const { attackSet, bolts, synergy } = active;
+    if (active.mana) return spellRow(hero, known, rank);
     if (!attackSet) return tauntRow(hero, known, rank);
     const weapon = weaponOf(hero.wpn);
     const points = parsePoints(hero.attrs).get(attribute) ?? 0;
@@ -192,34 +242,40 @@ function activeRow(hero, known, rank) {
 }
 
 // The slots of a hero as the bar shows them, as { key, name, isDimmed, secondsLeft }. name is null for an empty one,
-// isDimmed is whether the hero has the wrong weapon for the skill or no stamina, and secondsLeft is of its cooldown at a
-// sim time
+// isDimmed is whether the hero has the wrong weapon for the skill, or no stamina, or for a spell too little mana, and
+// secondsLeft is of its cooldown at a sim time
 export function skillSlots(hero, simMs) {
     const cooldowns = parsePoints(hero.cd);
+    const canPay = (id) => {
+        const mana = manaCostOf(hero.attrs, id);
+        return mana === null ? hero.st > 0 : hasManaFor(hero.mp, mana);
+    };
     return slotsOf(hero).map((id, i) => ({
         key: String(i + 1),
         name: id && (ACTIVE_SKILLS.find(({ skill }) => skill === id)?.name ?? id),
-        isDimmed: !worksWith(id, weaponOf(hero.wpn).attackSet) || !(hero.st > 0),
+        isDimmed: !worksWith(id, weaponOf(hero.wpn).attackSet) || !canPay(id),
         secondsLeft: simMs === null ? 0 : Math.max(0, Math.ceil(((cooldowns.get(id) ?? 0) - simMs) / 1000)),
     }));
 }
 
 // What points spent on an attribute give, for people
-function givenBy({ attackSet, damagePercent, health, stamina }, points) {
+function givenBy({ attackSet, damagePercent, health, stamina, mana }, points) {
     return [
         damagePercent && `+${points * damagePercent}% ${attackSet} damage`,
         health && `+${points * health} health`,
         stamina && `+${points * stamina} stamina`,
+        mana && `+${points * mana} mana`,
     ].filter(Boolean).join(', ');
 }
 
 // What a rank of a skill gives, for people: what it is of, and how much
-function rankGives({ attackSet, damagePercent, healthPercent, staminaPercent, guardStaminaPercent }, rank) {
+function rankGives({ attackSet, damagePercent, healthPercent, staminaPercent, guardStaminaPercent, manaBackPercent }, rank) {
     return [
         damagePercent && [`+${rank * damagePercent}%`, `${attackSet} damage`],
         healthPercent && [`+${rank * healthPercent}%`, 'health'],
         staminaPercent && [`+${rank * staminaPercent}%`, 'stamina'],
         guardStaminaPercent && [`\u2212${rank * guardStaminaPercent}%`, 'stamina for a blocked blow'],
+        manaBackPercent && [`+${rank * manaBackPercent}%`, 'mana back per second'],
     ].filter(Boolean);
 }
 

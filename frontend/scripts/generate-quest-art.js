@@ -212,6 +212,24 @@ drawWeapon('heavyBolt', (p) => {
     p.set(36, 7, '#f1f5fa');
 });
 
+// A ball of fire that flies to the right, with its tail behind it: radius is that of the ball
+const drawFire = (name, radius) => drawFrame(name, (p) => {
+    const [middleX, middleY] = [p.width - 2 - radius, (p.height - 1) / 2];
+    [['#d8542e', 1], ['#f39a3c', 0.76], ['#ffd36b', 0.5], ['#fff3cf', 0.26]].forEach(([color, share]) => {
+        const length = (middleX - 1) * (0.3 + 0.7 * share);
+        for (let y = 0; y < p.height; y++) for (let x = 0; x < p.width; x++) {
+            const behind = (middleX - x) / length;
+            // It gets thin towards its end, in tongues
+            const tail = radius * share * (1 - behind) * (1 + 0.25 * Math.sin(x * 1.1));
+            const isBall = Math.hypot(x - middleX, y - middleY) <= radius * share;
+            if (isBall || (behind > 0 && behind < 1 && Math.abs(y - middleY) <= tail)) p.set(x, y, color);
+        }
+    });
+    p.outline('#8a2f1c');
+});
+drawFire('firebolt', 5.5);
+drawFire('fireball', 9.5);
+
 // ------------------------------------------------------------------ effects
 
 // What a guard to the right covers: an arc, light on its outer side

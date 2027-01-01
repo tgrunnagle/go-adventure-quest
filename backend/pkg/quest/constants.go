@@ -46,8 +46,8 @@ const (
 	StateSkills = "skills"
 	// StateBar are the active skills in the slots of a hero (see slotsText)
 	StateBar = "bar"
-	// StateUsedSkill is the ID of the active skill whose attack a hero is in, or "", and StateCooldowns are the skills
-	// that cool down (see cooldownsText)
+	// StateUsedSkill is the ID of the active skill whose attack a hero is in, or that has shot a bolt, or "", and
+	// StateCooldowns are the skills that cool down (see cooldownsText)
 	StateUsedSkill = "atk"
 	StateCooldowns = "cd"
 	// StateAct is what an actor does besides attacks: "", ActRoll, ActRecover, ActGuard or ActStagger. An enemy
@@ -57,11 +57,14 @@ const (
 	// stamina
 	StateStamina    = "st"
 	StateMaxStamina = "mst"
+	// StateMana is the mana that a hero has, rounded down, and StateMaxMana its full mana (see mana.go)
+	StateMana    = "mp"
+	StateMaxMana = "mmp"
 	// Of a hero, for a client that shows what its inputs do before the server has answered. They change with
 	// inputs and moves, not with every tick. StateAck is the number of the newest input that has arrived, 0
 	// before the first, and StateAckMs the sim time of the tick that applied it. StateEndMs is when the part of an
 	// attack or a roll, or the stagger, that it is in ends, and StateWait the number of a press that waits for it to
-	// be free, or for stamina. Both are 0 without one
+	// be free, or for stamina or mana. Both are 0 without one
 	StateAck   = "ack"
 	StateAckMs = "ackMs"
 	StateEndMs = "endMs"
@@ -72,6 +75,8 @@ const (
 	// that it is, "" for the default weapon
 	StateWeapon   = "wpn"
 	StateEquipped = "eq"
+	// StateZ is how high over the ground a bolt is drawn. It decides nothing
+	StateZ = "z"
 	// StateOwner is the ID of the hero that holds an item, "" on the ground
 	StateOwner = "own"
 	// StateOpen is whether a gate is open, and StateLever the place of its lever
@@ -146,6 +151,9 @@ const (
 	EventActorDied game_objects.EventType = "actor_died"
 	// EventActorTaunted is an enemy that a hero has taunted: objectID, attackerID, x and y, which are those of the enemy
 	EventActorTaunted game_objects.EventType = "actor_taunted"
+	// EventExploded is a bolt that has exploded: attackerID is who shot it, x and y are the centre, and radius is how far
+	// it reaches
+	EventExploded game_objects.EventType = "exploded"
 )
 
 // The keys of the data of the input events.
@@ -159,6 +167,8 @@ const (
 	dataTarget    = "target"
 	// dataSlot is the number of a slot, from 1 on
 	dataSlot = "slot"
+	// dataHeight is how high the bolts of a click or a skill are drawn (see shotHeight)
+	dataHeight = "height"
 	// dataSeenMs is the seen time of the input, in milliseconds of the sim clock, if the client says it
 	dataSeenMs = "seenMs"
 	// dataNumber is the number of the input (types.InputNumber), if it has one
@@ -228,8 +238,14 @@ const (
 	// SpawnSpacingPx is how far apart heroes come to life at one place
 	SpawnSpacingPx = 36.0
 	// pressBuffer is how long the press of an attack, a skill or a roll waits until it can begin: for the attack,
-	// roll or stagger before it to end, for stamina, or for the weapon or the end of the cooldown of its skill
+	// roll or stagger before it to end, for stamina or mana, or for the weapon or the end of the cooldown of its skill
 	pressBuffer = 250 * time.Millisecond
+	// boltHeightPx is how high over the ground a bolt is drawn, the middle of a body, unless the player of its shooter
+	// pointed at an enemy. Then it is as high as that, from minBoltHeightPx to maxBoltHeightPx, which is lower than every
+	// standing figure, so that no bolt seems to fly over somebody that it hits
+	boltHeightPx    = 18.0
+	minBoltHeightPx = 4.0
+	maxBoltHeightPx = 32.0
 	// viewRightPerPx and viewDownPerPx are how far a client moves a place on the screen to the right and down for
 	// each pixel along x and y on the map: right = viewRightPerPx * (x - y), down = viewDownPerPx * (x + y). They, and
 	// the largest part of the map in viewSizeXPx and viewSizeYPx that a client shows, are those of

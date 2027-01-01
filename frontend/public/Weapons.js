@@ -53,13 +53,17 @@ export const WEAPONS = new Map([
 
 // How the attack of each active skill looks and sounds, by its ID: swingSec for weaponAngle(), drawSec until the bow
 // is drawn, tilt of the drawn bow from the direction of the hero, raisedTo the angle at which any weapon is held up instead of
-// a blow, and its sound. The reach and the arc of a sweep are in Progression.js
+// a blow, cast the frame of the flame that grows for castSec in front of a hero that casts a spell, and its sound. The reach
+// and the arc of a sweep are in Progression.js
 export const SKILL_LOOKS = new Map([
     ['bash', { swingSec: 0.16, sound: 'bash' }],
     ['whirl', { swingSec: 0.28, sound: 'whirl' }],
     ['heavy', { drawSec: 0.35, sound: 'heavy' }],
     ['volley', { drawSec: 0.12, tilt: 0.35, sound: 'volley' }],
     ['challenge', { raisedTo: -1.2, sound: 'challenge' }],
+    // The weapon is out of the way, behind the hero
+    ['firebolt', { raisedTo: 1.9, cast: 'firebolt', castSec: 0.3, sound: 'firebolt' }],
+    ['fireball', { raisedTo: 2.6, cast: 'fireball', castSec: 0.45, sound: 'fireball' }],
 ]);
 
 // What a hero has without an item (defaultWeapon in items.json)

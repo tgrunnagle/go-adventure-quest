@@ -111,11 +111,12 @@ const noteFrames = (page, name) => page.evaluate((name) => {
   requestAnimationFrame(look);
 }, name);
 
-// Waits until the server has all inputs of the page, and the hero stands and is drawn where the server has it
+// Waits until the server has all inputs of the page, and the hero stands and is drawn where the server has it. A
+// correction that still fades out would move the hero too, and turn the first step of a walk
 const untilStanding = (page) => page.waitForFunction(() => {
   const { act, sw, x, y, server } = window.frames.at(-1) ?? { act: 'none yet' };
-  const { pending, state } = window.gameInstance.gameStateManager.prediction;
-  return pending.length === 0 && !act && !sw && !state.dx && !state.dy && !state.act && !state.sw
+  const { pending, corrections, state } = window.gameInstance.gameStateManager.prediction;
+  return pending.length === 0 && corrections.length === 0 && !act && !sw && !state.dx && !state.dy && !state.act && !state.sw
     && Math.hypot(x - server.x, y - server.y) < 0.5;
 });
 
