@@ -76,6 +76,16 @@ const SHIELD = [
 ];
 const SHIELD_DOWN = ['oooooo', 'oBBBBo', 'oByyBo', 'oByyBo', 'oBBBBo', 'oBBBBo', '.oBBo.', '..oo..'];
 const SHIELD_COLORS = { a: '#6b4a34', o: '#1d2433', b: '#5f86d6', B: '#3f5f9e', y: '#e0b040' };
+// Of the first boss: its glaive, and the greatsword that it leaves
+const GLAIVE = [
+    '................oo........', '...............ossoo......', '...............osssssoo...', 'aa.............osssssssoo.', 'aaaaaaaaaaaaaaaygssssssSSo',
+    'aa.............osssSSSSoo.', '...............osSSSSoo...', '...............oSSoo......', '................oo........',
+];
+const GLAIVE_COLORS = { a: '#4a3340', o: '#161a26', y: '#d8a53a', g: '#8ff4e0', s: '#c9d6de', S: '#7d90a0' };
+const GREATSWORD = [
+    '.....oo................', '.....oy................', '.....oyssssssssssssss..', 'yaaaaoyssssssssssssssss', '.....oySSSSSSSSSSSSSS..', '.....oy................', '.....oo................',
+];
+const GREATSWORD_COLORS = { a: '#5b2f3f', o: '#8a5f1c', y: '#e8bd55', s: '#e4f7f2', S: '#79a5a8' };
 const BOLT = ['i.........I.', 'ii.......III', '.sssssssssII', 'ii.......III', 'i.........I.'];
 const BOLT_COLORS = { i: '#e6e0cf', s: '#7a4a2b', I: '#c8324a' };
 // Where a player aims
@@ -97,6 +107,13 @@ const STARS = [
 ];
 const STAR_COLORS = { s: '#ffd052', e: '#fff3c2', S: '#c98a2a' };
 
+const WARDEN_WIDTH = 28;
+const WARDEN_HEIGHT = 32;
+const WARDEN = {
+    o: '#161a26', steel: '#5d6f86', steelShade: '#3d4a60', plate: '#8398ad', plateShade: '#5d6f86', trim: '#d8a53a',
+    cape: '#7a2438', capeShade: '#561729', eye: '#8ff4e0', leg: '#333d50',
+};
+
 const LOGS = ['..............', '..kk......kk..', '..lkkk..kkkl..', '...llkkkkll...', '.gggllkkllggg.', 'ggGgGGllGGgGgg', '.gggggggggggg.'];
 const FLAMES = [
     ['......r.......', '......rr......', '.....rro......', '....rroor.....', '....roooor....', '...rrooyorr...', '...rooyyoor...', '...royyyyor...', '....oyywyo....'],
@@ -113,7 +130,9 @@ const rollTop = hunterTop + FRAME_HEIGHT;
 const guardTop = rollTop + ROLL.length;
 const GUARD_HEIGHT = 22;
 const shieldbearerTop = guardTop + GUARD_HEIGHT;
-const sheet = new Picture(6 * BRUTE_WIDTH, shieldbearerTop + FRAME_HEIGHT);
+const wardenTop = shieldbearerTop + FRAME_HEIGHT;
+const bossWeaponTop = wardenTop + 2 * WARDEN_HEIGHT;
+const sheet = new Picture(6 * WARDEN_WIDTH, bossWeaponTop + GLAIVE.length);
 
 function stamp(x, y, rows, colors) {
     rows.forEach((row) => { if (/[^\x20-\x7e]/.test(row)) throw new Error(`not ASCII: ${row}`); });
@@ -184,13 +203,13 @@ for (let j = 0; j < GUARD_HEIGHT; j++) {
 STARS.forEach((rows, i) => stamp(8 + i * 16, guardTop, rows, STAR_COLORS));
 
 // A filled oval with an outline, darker in its lower part
-function blob(cx, cy, rx, ry, color, shade) {
+function blob(cx, cy, rx, ry, color, shade, outline = BRUTE.o) {
     const isInside = (x, y) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
     for (let y = Math.floor(cy - ry); y <= cy + ry; y++) {
         for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
             if (!isInside(x, y)) continue;
             const isEdge = !(isInside(x - 1, y) && isInside(x + 1, y) && isInside(x, y - 1) && isInside(x, y + 1));
-            sheet.set(x, y, isEdge ? BRUTE.o : y > cy + ry * 0.35 ? shade : color);
+            sheet.set(x, y, isEdge ? outline : y > cy + ry * 0.35 ? shade : color);
         }
     }
 }
@@ -250,6 +269,79 @@ function drawBrute(left, top, pose, step, isLow) {
 ['Down', 'Up', 'Side'].forEach((pose, i) => [0, 1].forEach((step) => [false, true].forEach((isLow) => {
     drawBrute((i * 2 + step) * BRUTE_WIDTH, bruteTop + (isLow ? BRUTE_HEIGHT : 0), pose, step, isLow);
 })));
+// The Warden, the largest of all: a knight in a cape with a crest on its helmet. Its second row has it bent forward
+// behind its glaive, for its charge alone
+function drawWarden(left, top, pose, step, isLow) {
+    const rect = (x, y, w, h, color) => sheet.rect(left + x, top + y, w, h, color);
+    const oval = (x, y, rx, ry, color, shade) => blob(left + x, top + y, rx, ry, color, shade, WARDEN.o);
+    const legs = [[7, step], [15, 1 - step]];
+    legs.forEach(([x, lift]) => {
+        rect(x, 23, 6, 9 - lift, WARDEN.o);
+        rect(x + 1, 23, 4, 8 - lift, WARDEN.leg);
+        rect(x + 1, 28 - lift, 4, 1, WARDEN.trim);
+    });
+    const cape = (x, y, rx, ry) => oval(x, y, rx, ry, WARDEN.cape, WARDEN.capeShade);
+    const torso = (x, y, rx = 9.2, ry = 7.6) => {
+        oval(x, y, rx, ry, WARDEN.steel, WARDEN.steelShade);
+        rect(Math.round(x - rx + 2), Math.round(y + 3), Math.round(2 * rx - 3), 1, WARDEN.trim);
+    };
+    const shoulder = (x, y) => oval(x, y, 4.2, 3.6, WARDEN.plate, WARDEN.plateShade);
+    const helmet = (x, y, rx = 4.9, ry = 5.3) => oval(x, y, rx, ry, WARDEN.plate, WARDEN.plateShade);
+    const crest = (x, y, w, h) => {
+        rect(x - 1, y - 1, w + 2, h + 1, WARDEN.o);
+        rect(x, y, w, h, WARDEN.cape);
+    };
+    const visor = (x, y, w, ...eyes) => {
+        rect(x, y, w, 2, WARDEN.o);
+        eyes.forEach(eye => rect(eye, y, 2, 1, WARDEN.eye));
+    };
+    if (pose === 'Down') {
+        cape(13.5, 19, 11.4, 8.6);
+        torso(13.5, isLow ? 18 : 17);
+        const head = isLow ? 17 : 8;
+        shoulder(5, head + 5 - (isLow ? 4 : 0));
+        shoulder(22, head + 5 - (isLow ? 4 : 0));
+        crest(12, head - 7, 4, 5);
+        helmet(13.5, head);
+        visor(10, head, 8, 11, 15);
+        rect(13, head + 2, 2, 3, WARDEN.o);
+    } else if (pose === 'Up') {
+        const head = isLow ? 11 : 8;
+        if (isLow) {
+            crest(12, head - 7, 4, 5);
+            helmet(13.5, head);
+        }
+        torso(13.5, 17);
+        shoulder(5, 13);
+        shoulder(22, 13);
+        cape(13.5, 19.5, 10, 8.4);
+        rect(9, 13, 10, 1, WARDEN.trim);
+        if (!isLow) {
+            crest(12, head - 7, 4, 6);
+            helmet(13.5, head);
+        }
+    } else if (isLow) {
+        cape(8.5, 17, 8.2, 7.4);
+        torso(13, 17, 8.6, 7);
+        shoulder(14, 14);
+        crest(17, 8, 6, 3);
+        helmet(21, 15, 4.9, 4.9);
+        visor(20, 15, 6, 23);
+    } else {
+        cape(9, 19, 7.2, 9);
+        torso(13.5, 17, 7.6, 7.6);
+        shoulder(12, 13.5);
+        crest(12, 1, 6, 4);
+        helmet(16, 8);
+        visor(15, 8, 6, 18);
+    }
+}
+['Down', 'Up', 'Side'].forEach((pose, i) => [0, 1].forEach((step) => [false, true].forEach((isLow) => {
+    drawWarden((i * 2 + step) * WARDEN_WIDTH, wardenTop + (isLow ? WARDEN_HEIGHT : 0), pose, step, isLow);
+})));
+stamp(0, bossWeaponTop, GLAIVE, GLAIVE_COLORS);
+stamp(GLAIVE[0].length, bossWeaponTop, GREATSWORD, GREATSWORD_COLORS);
+
 // In the row of the marauder, beside its axe
 stamp(112, marauderTop, RETICLE, RETICLE_COLORS);
 

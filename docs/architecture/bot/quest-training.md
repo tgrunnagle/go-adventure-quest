@@ -32,7 +32,8 @@ game. What is the quest's own is its adapter and the opponents of its environmen
 [kinds.json](../../../backend/pkg/quest/kinds.json) and
 [items.json](../../../backend/pkg/quest/items.json), because the bot2 package is installed without the
 backend. A unit test compares them. `HERO.attack` is that of the [sword](../backend/items.md), the default
-weapon in `items.json`: the heroes of the party pick nothing up.
+weapon in `items.json`: the heroes of the party pick nothing up. A [boss](../backend/boss.md) has a list `attacks` in place of one `attack`:
+`Kind.attacks` has them all, `Kind.attack` the first, and `attack_with()` the one that the state key `atk` names. A hero of the party steps aside from that one.
 
 ## Rooms and the learner
 
@@ -44,7 +45,7 @@ reset.
 the archer, the brute and the shieldbearer (`LEARNABLE_KINDS`). At each reset the seed draws one of those that the map has (the arena has no shieldbearer),
 and then one enemy of that kind (`Quest.draw_learner()`), so each of these kinds is as likely as the others. The other
 enemies follow the server's [script](../backend/quest.md#the-scripted-enemies). No inputs control a [script-only
-enemy](../backend/quest.md#script-only-enemies), the marauder or the hunter, so it never learns, but it
+enemy](../backend/quest.md#script-only-enemies), the marauder, the hunter or the Warden, so it never learns, but it
 fights beside a learner on a map that has it. A list that is empty or names an unknown or a script-only
 kind is refused before any room is created. A map without an enemy of these kinds stops the run.
 

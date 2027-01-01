@@ -292,7 +292,7 @@ func TestZones_KeepCooldowns(t *testing.T) {
 	created, yard := st.create(zonesRequest)
 	field := zone(t, yard, "field")
 	yard.world.lock.Lock()
-	yard.world.state.Heroes[engine.Owner{Username: "BEN"}] = json.RawMessage(`{"version": 8, "xp": 160, "skills": {"bash": 1}}`)
+	yard.world.state.Heroes[engine.Owner{Username: "BEN"}] = json.RawMessage(`{"version": 9, "xp": 160, "skills": {"bash": 1}}`)
 	yard.world.lock.Unlock()
 	// The end of the cooldown on the clock of a zone, less its time now
 	left := func(room *GameRoom, playerID string) time.Duration {
@@ -329,7 +329,7 @@ func TestWorld_CooldownWhileAway(t *testing.T) {
 	t.Parallel()
 	room, clock := newClockRoom(t, zonesGame(), "island", nil)
 	room.world.lock.Lock()
-	room.world.state.Heroes[engine.Owner{Username: "CAT"}] = json.RawMessage(`{"version": 8, "xp": 160, "skills": {"bash": 1}}`)
+	room.world.state.Heroes[engine.Owner{Username: "CAT"}] = json.RawMessage(`{"version": 9, "xp": 160, "skills": {"bash": 1}}`)
 	room.world.lock.Unlock()
 	addPlayer(t, room, "cat")
 	applyEvent(room, actionEvent(t, room, "cat", types.Action{Type: "skill", Target: "bash"}))

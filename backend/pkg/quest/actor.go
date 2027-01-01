@@ -152,7 +152,7 @@ type numbers struct {
 // belongs here or, for its active skills, in use, and the rules read these numbers nowhere else.
 func (a *Actor) numbers() numbers {
 	n := numbers{
-		maxHealth: a.kind.MaxHealth, maxStamina: a.kind.Stamina.Max, damage: a.kind.Attack.Damage,
+		maxHealth: a.kind.MaxHealth, maxStamina: a.kind.Stamina.Max, damage: a.attack().Damage,
 		staminaPerDamage: a.kind.Guard.StaminaPerDamage,
 	}
 	if a.brain == nil {
@@ -162,10 +162,15 @@ func (a *Actor) numbers() numbers {
 	return n
 }
 
-// attack returns the attack of the actor: that of its kind for an enemy, and for a hero the one that it is in, or else
-// that of its weapon. The latter has the times of the next strike, but not its damage (see begin).
+// attack returns the attack of the actor: that of its kind for an enemy, for a boss the one that it chose last, and for a
+// hero the one that it is in, or else that of its weapon. The latter has the times of the next strike, but not its damage
+// (see begin).
 func (a *Actor) attack() *Attack {
 	switch {
+	case a.kind.Boss != nil && a.brain.boss.chosen != nil:
+		return a.brain.boss.chosen
+	case a.kind.Boss != nil:
+		return &a.kind.Boss.Attacks[0]
 	case a.brain != nil:
 		return &a.kind.Attack
 	case a.swing() != "" && a.begun != nil:
@@ -182,8 +187,8 @@ func (a *Actor) weaponAttack() Attack {
 	return attack
 }
 
-// begin starts the wind-up of an attack, which is that of its kind for an enemy. From here on nothing changes what its
-// blow does.
+// begin starts the wind-up of an attack, which for a boss is the one that it chose last. From here on nothing changes
+// what its blow does.
 func (a *Actor) begin(attack Attack) {
 	if a.brain == nil {
 		a.begun = &attack
@@ -202,6 +207,7 @@ func (a *Actor) live(x, y float64) {
 	a.stop()
 	if a.brain != nil {
 		a.brain.wasEngaged = false
+		a.brain.boss = bossBrain{}
 	}
 	a.harmedBy = nil
 }
@@ -280,6 +286,12 @@ func (a *Actor) publish() bool {
 	} else {
 		next[StateEngaged] = a.brain.target != nil
 		next[StateControlled] = a.followsInputs()
+	}
+	if a.kind.Boss != nil {
+		next[StateAttack] = ""
+		if a.swing() != "" {
+			next[StateAttack] = string(a.attack().Mechanic)
+		}
 	}
 	if a.kind.Stamina != (Stamina{}) {
 		next[StateStamina], next[StateMaxStamina] = a.shownStamina(), full.maxStamina
@@ -443,9 +455,14 @@ func (a *Actor) pressAttack() {
 	a.pressed = &press{at: a.clock.Now()}
 }
 
-// pause keeps an enemy from its next attack for the pause of its kind, from now on.
+// pause keeps an enemy from its next attack for the pause of its kind, from now on. That of a boss depends on the health
+// that it has now.
 func (a *Actor) pause() {
-	a.attackFrom = a.clock.Now().Add(a.kind.Pause)
+	pause := a.kind.Pause
+	if a.kind.Boss != nil && 2*a.health <= a.numbers().maxHealth {
+		pause = a.kind.Boss.LowHealthPause
+	}
+	a.attackFrom = a.clock.Now().Add(pause)
 }
 
 // isPausing reports whether the pause of an enemy still runs.
@@ -468,7 +485,7 @@ func (a *Actor) startPressed() {
 	if a.isPausing() {
 		return
 	}
-	attack := a.kind.Attack
+	attack := *a.attack()
 	// An enemy pays nothing for an attack, also if it has stamina
 	if a.brain == nil {
 		var use skillUse

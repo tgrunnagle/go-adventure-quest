@@ -69,12 +69,12 @@ func TestWorld_KeepsSkills(t *testing.T) {
 		hasSkills(t, woken, joinRoom(t, wt.server, created, "cat", false).PlayerID, "")
 	})
 
-	for version := 1; version <= 7; version++ {
+	for version := 1; version <= 8; version++ {
 		t.Run(fmt.Sprintf("version %d", version), func(t *testing.T) {
 			t.Parallel()
 			wt, back, woken := wakesOlder(t, version)
-			// What versions 6 and 7 have stays: 6 is from before there were gates and 7 from before there were active
-			// skills, but not from before there were skills
+			// What versions 6 to 8 have stays: 6 is from before there were gates, 7 from before there were active
+			// skills and 8 from before there were bosses, but not from before there were skills
 			attributes, skills := "", ""
 			if version >= 5 {
 				attributes = "str:2"

@@ -25,7 +25,7 @@ These are the numbers of a hero:
 |---|---|---|
 | Full stamina | 100, and 1 more for each point of [Constitution](progression.md#attributes), and then 6% more for each rank of [Deep Breath](progression.md#skills) | `stamina` of the hero in `kinds.json` |
 | Comes back | 40 per second, from 800 ms after some was last spent | the same |
-| An attack | 15 with a sword, 20 with a longsword, 12 with a bow | `stamina` of the weapon in `items.json` |
+| An attack | 15 with a sword, 20 with a longsword, 30 with a greatsword, 12 with a bow | `stamina` of the weapon in `items.json` |
 | An [active skill](progression.md#active-skills) | 25 to 35, and 0.25% less for each point on its attribute | `skillTrees` and `activePerPoint` in `progression.json` |
 | A roll | 25 | `roll` of the hero in `kinds.json` |
 | A blocked blow | 1.5 for each point of its damage, and 6% less for each rank of [Bulwark](progression.md#skills) | `guard` of the hero in `kinds.json` |
@@ -40,8 +40,8 @@ These are the numbers of a hero:
   nothing adds up over the ticks, and uneven ticks give the same.
 - Coming to life and a reset give all of it back (`live()`).
 
-So a hero without [Deep Breath](progression.md#skills) and with every [attribute](progression.md#attributes) at 10 that strikes on and on with a sword is out of stamina after 7 blows, with a longsword after 5 and
-with a bow after 9. A skeleton takes 6 blows of a sword. A hero without stamina can still roll about every
+So a hero without [Deep Breath](progression.md#skills) and with every [attribute](progression.md#attributes) at 10 that strikes on and on with a sword is out of stamina after 7 blows, with a longsword after 5, with a
+greatsword after 4 and with a bow after 9. A skeleton takes 6 blows of a sword. A hero without stamina can still roll about every
 820 ms, but does nothing else then.
 
 ## The roll
@@ -111,7 +111,7 @@ same break and events. Its numbers are its `guard` and `stamina` in `kinds.json`
   it is dead. No input raises or lowers it.
 - **The pause.** The guard has its time between two attacks: `pauseMs` of the kind, 1500 ms from the end of an attack,
   however it ended, or from when the enemy became engaged, to the next wind-up (`Actor.pause()`, `noteEngaged()`). It holds for a controlled
-  enemy too, and a press of the attack in it waits as [any other](#one-thing-at-a-time). Other kinds have a pause of 0.
+  enemy too, and a press of the attack in it waits as [any other](#one-thing-at-a-time). Of the other kinds only a [boss](boss.md#numbers) has a pause.
 - It never parries: `parseKinds()` refuses the numbers of a parry in its entry.
 
 For blows of a hero with every [attribute](progression.md#attributes) at 10 and no skills:

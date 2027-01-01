@@ -880,7 +880,7 @@ func TestActiveSkills_ParseRefused(t *testing.T) {
 	}
 }
 
-// AC1.11: a world of the version before opens with all that it had, and is saved in the new version. no e2e because it
+// AC1.11: a world of the version before active skills opens with all that it had, and is saved in the new version. no e2e because it
 // needs an older world.
 func TestLoad_BeforeActiveSkills(t *testing.T) {
 	t.Parallel()
@@ -906,8 +906,8 @@ func TestLoad_BeforeActiveSkills(t *testing.T) {
 		t.Fatal(err)
 	}
 	for what, document := range map[string]json.RawMessage{"zone": zone, "hero": room.saved[engine.Owner{Username: "ANN"}]} {
-		if version, err := versionOf(document); err != nil || version != 8 {
-			t.Errorf("the %s is saved as %s, want version 8", what, document)
+		if version, err := versionOf(document); err != nil || version != 9 {
+			t.Errorf("the %s is saved as %s, want version 9", what, document)
 		}
 	}
 	saved, err := readHero(room.saved[engine.Owner{Username: "ANN"}])

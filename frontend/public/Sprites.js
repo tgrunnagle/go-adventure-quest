@@ -28,6 +28,10 @@ const BRUTE_ROWS = ['brute', 'bruteLow'];
 const bruteFrames = BRUTE_ROWS.flatMap((kind, row) => ACTOR_POSES.map(
     (pose, column) => [kind + pose, { sheet: 'quest', x: column * 24, y: 88 + row * 26, w: 24, h: 26 }]));
 
+// The Warden is the largest. Its second row has it bent forward, for its charge
+const wardenFrames = ['warden', 'wardenLow'].flatMap((kind, row) => ACTOR_POSES.map(
+    (pose, column) => [kind + pose, { sheet: 'quest', x: column * 28, y: 246 + row * 32, w: 28, h: 32 }]));
+
 // A hero in a roll: four quarters of a turn to the right, and the same of what is to be tinted
 export const ROLL_FRAMES = 4;
 const rollFrames = ['heroRoll', 'heroTintRoll'].flatMap((name, i) => Array.from({ length: ROLL_FRAMES }, (_, turn) => (
@@ -51,6 +55,7 @@ export const FRAMES = {
     // Actors: what is to be tinted of a hero is grey in its own frame. The weapons point right
     ...Object.fromEntries(actorFrames),
     ...Object.fromEntries(bruteFrames),
+    ...Object.fromEntries(wardenFrames),
     ...Object.fromEntries(rollFrames),
     sword: { sheet: 'quest', x: 0, y: 72, w: 14, h: 5 },
     boneClub: { sheet: 'quest', x: 14, y: 72, w: 14, h: 5 },
@@ -75,6 +80,9 @@ export const FRAMES = {
     mace: { sheet: 'quest', x: 96, y: 228, w: 14, h: 5 },
     shield: { sheet: 'quest', x: 110, y: 228, w: 6, h: 16 },
     shieldDown: { sheet: 'quest', x: 116, y: 228, w: 6, h: 8 },
+    // Of the Warden, below its rows, and what it leaves
+    glaive: { sheet: 'quest', x: 0, y: 310, w: 26, h: 9 },
+    greatsword: { sheet: 'quest', x: 26, y: 310, w: 23, h: 7 },
     // What the guard of a hero covers, and the two frames of the stars over somebody who is staggered
     guard: { sheet: 'quest', x: 0, y: 206, w: 8, h: 22 },
     stars0: { sheet: 'quest', x: 8, y: 206, w: 16, h: 7 },

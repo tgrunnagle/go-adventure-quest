@@ -1,6 +1,7 @@
 package quest
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,18 @@ func TestKinds_DataFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	const ms = time.Millisecond
+	warden := enemies[6]
+	wantBoss := &Boss{LowHealthPause: 500 * ms, Leaves: "greatsword", Attacks: []Attack{
+		{Mechanic: MechanicSweep, Damage: 30, Windup: 600 * ms, Recovery: 700 * ms, ReachPx: 44, HalfArcRad: 1.2},
+		{
+			Mechanic: MechanicCharge, Damage: 40, Windup: 900 * ms, Recovery: 1300 * ms,
+			ChargeSpeedPxPerSec: 450, ChargeTime: 600 * ms, MinStartPx: 120, StartPx: 270,
+		},
+	}}
+	if !reflect.DeepEqual(warden.Boss, wantBoss) {
+		t.Errorf("the Warden has %+v, want %+v", warden.Boss, wantBoss)
+	}
+	warden.Boss = nil // The rest is compared below
 	for _, tt := range []struct {
 		got, want Kind
 	}{
@@ -66,13 +79,17 @@ func TestKinds_DataFile(t *testing.T) {
 			Stamina: Stamina{Max: 100, PerSec: 25, Pause: 800 * ms, UnderGuard: true},
 			Guard:   Guard{SpeedPxPerSec: 80, HalfArcRad: 1.2, StaminaPerDamage: 1.5, Break: 1500 * ms},
 		}},
+		{warden, Kind{
+			ID: "warden", Name: "The Warden", ObjectType: ObjectTypeEnemy, Faction: FactionMonsters, Cell: 'K',
+			MaxHealth: 1000, RadiusPx: 26, SpeedPxPerSec: 85, Respawn: 45 * time.Second, XP: 500, ScriptOnly: true, Pause: 1200 * ms,
+		}},
 	} {
 		if tt.got != tt.want {
 			t.Errorf("%s = %+v, want %+v", tt.want.ID, tt.got, tt.want)
 		}
 	}
-	if len(enemies) != 6 || Brute.Attack.ChargePx() != 225 {
-		t.Errorf("%d enemies and a charge of %v px, want 6 and 225", len(enemies), Brute.Attack.ChargePx())
+	if len(enemies) != 7 || Brute.Attack.ChargePx() != 225 {
+		t.Errorf("%d enemies and a charge of %v px, want 7 and 225", len(enemies), Brute.Attack.ChargePx())
 	}
 
 	// An enemy may attack from as far away as its bolt or charge goes
@@ -125,6 +142,21 @@ func TestKinds_DataFile(t *testing.T) {
 		{"kind twice", `"kind": "brute"`, `"kind": "archer"`, []string{`"archer"`, "two"}},
 		{"script-only with a charge", `"cell": "R"`, `"cell": "R", "scriptOnly": true`, []string{`"brute"`, "scriptOnly", "charge"}},
 		{"script-only hero", `"respawnMs": 3000`, `"respawnMs": 3000, "scriptOnly": true`, []string{`"hero"`, "scriptOnly"}},
+		{"attacks of the hero", `"respawnMs": 3000`, `"respawnMs": 3000, "attacks": []`, []string{`"hero"`, "attacks"}},
+		{"what a hero leaves", `"respawnMs": 3000`, `"respawnMs": 3000, "leaves": "bow"`, []string{`"hero"`, "leaves"}},
+		{"attacks that inputs could control", `"cell": "K", "scriptOnly": true`, `"cell": "K"`, []string{`"warden"`, "scriptOnly"}},
+		{"attack and attacks", `"attacks": [`, `"attack": {"mechanic": "sweep"}, "attacks": [`, []string{`"warden"`, "either"}},
+		{"one of attacks", `{"mechanic": "sweep", "damage": 30, "windupMs": 600, "recoveryMs": 700, "reachPx": 44, "halfArcRad": 1.2},`, ``, []string{`"warden"`, "two"}},
+		{"attacks that look the same", `"attacks": [`, `"attacks": [{"mechanic": "sweep", "damage": 1, "windupMs": 1, "recoveryMs": 700, "reachPx": 4, "halfArcRad": 1},`, []string{`"warden"`, "one sweep"}},
+		{"no pause at low health", `, "lowHealthPauseMs": 500`, ``, []string{`"warden"`, "lowHealthPauseMs"}},
+		{"longer pause at low health", `"lowHealthPauseMs": 500`, `"lowHealthPauseMs": 1201`, []string{`"warden"`, "lowHealthPauseMs"}},
+		{"pause at low health of another", `"name": "Archer", `, `"name": "Archer", "lowHealthPauseMs": 1, `, []string{`"archer"`, "lowHealthPauseMs"}},
+		{"boss that leaves nothing", `, "leaves": "greatsword"`, ``, []string{`"warden"`, "leaves"}},
+		{"wrong number in attacks", `"minStartPx": 120, "startPx": 270`, `"minStartPx": 120`, []string{`"warden"`, "attack 2 (charge)", "startPx"}},
+		{"charges from nowhere", `"minStartPx": 120`, `"minStartPx": 271`, []string{`"warden"`, "minStartPx"}},
+		{"least distance of another", `"startPx": 200`, `"minStartPx": 100, "startPx": 200`, []string{`"brute"`, "minStartPx"}},
+		{"boss that keeps away", `"minStartPx": 120`, `"keepAwayPx": 120`, []string{`"warden"`, "keepAwayPx"}},
+		{"recovery of a boss shorter than a hold", `"recoveryMs": 1300`, `"recoveryMs": 249`, []string{`"warden"`, "attack 2 (charge)", "recoveryMs"}},
 		{"misspelt number", `"radiusPx": 22`, `"radius": 22`, []string{"radius"}},
 	} {
 		changed := strings.Replace(string(kindsFile), tt.old, tt.new, 1)

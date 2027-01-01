@@ -163,6 +163,23 @@ func buildGates(metadata *MapMetadata, layout []string) ([]Gate, error) {
 	return gates, nil
 }
 
+// buildHall returns the hall that metadata describes, on a layout with these rows, or nil if it has none.
+func buildHall(metadata *MapMetadata, layout []string) (*geo.Box, error) {
+	hall := metadata.Hall
+	if hall == nil {
+		return nil, nil
+	}
+	isOnMap := hall.X >= 0 && hall.Y >= 0 && hall.Width > 0 && hall.Height > 0 && hall.Y+hall.Height <= len(layout)
+	for y := hall.Y; isOnMap && y < hall.Y+hall.Height; y++ {
+		isOnMap = hall.X+hall.Width <= len(layout[y])
+	}
+	if !isOnMap {
+		return nil, fmt.Errorf("the hall %+v of map %s is empty or not all on its layout", *hall, metadata.MapType)
+	}
+	box := geo.NewPolygon(rectCorners(mergedRect{X: hall.X, Y: hall.Y, Width: hall.Width, Height: hall.Height})).Bounds()
+	return &box, nil
+}
+
 // buildMap returns the map that metadata describes, with the blocks of its layout.
 func buildMap(metadata *MapMetadata, layout string) *BaseMap {
 	objects := make([]game_objects.GameObject, 0)

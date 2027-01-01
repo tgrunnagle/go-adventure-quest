@@ -31,12 +31,13 @@ and the [skills](progression.md#skills) of a hero add to the damage.
 |---|---|---|---|---|---|---|---|
 | Sword | `sword` | none | `melee`: a sweep | 25 | 15 | 140 ms, 260 ms | 34 px from the hero's edge, 1.05 rad to each side |
 | Longsword | `longsword` | `L` | `melee` | 35 | 20 | the same | the same |
+| Greatsword | `greatsword` | none | `melee` | 50 | 30 | the same | the same |
 | Bow | `bow` | `W` | `ranged`: a shot | 15 | 12 | 250 ms, 350 ms | a bolt of 5 px radius, 420 px/s, for 360 px |
 
 `defaultWeapon` names the weapon of a hero without an item. It is no item: it has no cell, and nobody can
-drop it. The file is embedded in the binary. `parseItems()` refuses a weapon without a known attack set, an
+drop it. The greatsword has no cell either, as only a [boss](boss.md#what-it-leaves) leaves one. The file is embedded in the binary. `parseItems()` refuses a weapon without a known attack set, an
 attack set without `primary`, a number that is missing or that its mechanic does not use, and a cell that
-means something else. The error names the entry.
+means something else, and a weapon without one that no boss leaves. The error names the entry.
 
 **A new weapon** with a known attack set needs an entry, its cell in a layout, a look in
 [Weapons.js](../../../frontend/public/Weapons.js) and a sprite, but no rule. bot2 has a [copy of the
@@ -44,14 +45,14 @@ file](../bot/quest-training.md), which has to change with it.
 
 ## Items
 
-The map brings the items (`placeItems()`), one for each cell of a weapon, and each stays the same for as
-long as the world does. So none is ever made or lost, and each has at most one owner. A hero takes what it holds along
+The map brings the items (`placeItems()`), one for each cell of a weapon, and a [boss](boss.md#what-it-leaves) leaves one
+the first time that it dies. Each stays the same for as long as the world does. So none is ever lost, and each has at most one owner. A hero takes what it holds along
 to another [zone](zones.md), and what it drops there stays there. It is an object of the
 room, except while its owner is away (see [Death, leaving and reset](#death-leaving-and-reset)).
 
 | Key | Meaning |
 |-----|---------|
-| `id` | `item-<column>-<row>`, the cell where the map has it, on a map with an [`id_prefix`](maps.md#ids-that-worlds-keep) `item-<prefix>-<column>-<row>` |
+| `id` | `item-<column>-<row>`, the cell where the map has it, on a map with an [`id_prefix`](maps.md#ids-that-worlds-keep) `item-<prefix>-<column>-<row>`. That of what a boss leaves is `item-of-<ID of the boss>` |
 | `kind` | The ID of its weapon |
 | `x`, `y` | Where it lies or, while a hero holds it, where it last lay |
 | `own` | The ID of the hero that holds it, `""` on the ground |
@@ -93,7 +94,7 @@ step](training-step.md) in its `actions`.
   (`dropAll()`).
 - A player that only lost its connection stays in the room with everything for 60 s, and then
   [leaves](rooms.md#without-a-connection).
-- A reset puts every item of the map back to its cell, also those of players that are away, and gives every hero the
+- A reset takes what bosses have left away, puts every item of the map back to its cell, also those of players that are away, and gives every hero the
   sword and no experience, attribute points or skill points. Nothing is kept for anybody after it. A [world](worlds.md) that is saved or has several zones cannot be reset.
 - With a database [all of this](worlds.md#what-is-saved) outlasts the rooms and the server: the place of
   every item on the ground, and the items, the equipped one, the checkpoint, the experience, the attributes and the skills of every hero.

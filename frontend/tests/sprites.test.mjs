@@ -400,8 +400,9 @@ test('every sprite is used: each sheet holds frames or is a backdrop, and the cl
     // Actors in every pose, with every weapon, in every part of an attack
     const clockMs = performance.now();
     const looks = [
-        ...['', 'longsword', 'bow'].map(wpn => ({ objectType: 'hero', wpn })),
+        ...['', 'longsword', 'bow', 'greatsword'].map(wpn => ({ objectType: 'hero', wpn })),
         ...['skeleton', 'archer', 'brute', 'marauder', 'hunter', 'shieldbearer'].map(kind => ({ objectType: 'enemy', kind })),
+        ...['sweep', 'charge'].map(atk => ({ objectType: 'enemy', kind: 'warden', atk })),
     ];
     for (const look of looks) for (const dir of [0, Math.PI / 2, -Math.PI / 2]) for (const sw of ['', 'windup', 'strike', 'recovery']) {
         for (const ms of [0, 100, 200, 2000]) for (const dx of [0, 100]) {

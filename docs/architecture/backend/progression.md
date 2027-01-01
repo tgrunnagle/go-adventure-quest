@@ -58,6 +58,7 @@ starts at 10 (`start`), and each point raises one by 1:
 |---|---|---|---|---|---|---|
 | Sword | 25 | 26 | 28 | 30 | 33 | 39 |
 | Longsword | 35 | 37 | 39 | 42 | 46 | 55 |
+| Greatsword | 50 | 53 | 55 | 60 | 65 | 79 |
 | Bow | 15 | 16 | 17 | 18 | 20 | 24 |
 
 | Constitution | 10 | 20 | 40 | 67 |
@@ -97,6 +98,7 @@ The passive ones are:
 |---|---|---|---|---|---|---|
 | Sword | 25 | 27 | 29 | 31 | 33 | 35 |
 | Longsword | 35 | 38 | 41 | 43 | 46 | 49 |
+| Greatsword | 50 | 54 | 58 | 62 | 66 | 70 |
 | Bow | 15 | 16 | 17 | 19 | 20 | 21 |
 | Stamina for a blow of 20, with Bulwark | 30 | 28.2 | 26.4 | 24.6 | 22.8 | 21 |
 
@@ -179,9 +181,9 @@ They cost nothing, and work anywhere, in a fight, in any move and for a dead her
 
 ## Who gets it
 
-| Skeleton | Archer | Brute | Marauder | Hunter | Shieldbearer |
-|---|---|---|---|---|---|
-| 50 | 40 | 100 | 40 | 50 | 60 |
+| Skeleton | Archer | Brute | Marauder | Hunter | Shieldbearer | Warden |
+|---|---|---|---|---|---|---|
+| 50 | 40 | 100 | 40 | 50 | 60 | 500 |
 
 When an enemy dies, `bury()` gives each hero of its [zone](zones.md) all of this, once, and does not share it out:
 
@@ -189,6 +191,7 @@ When an enemy dies, `bury()` gives each hero of its [zone](zones.md) all of this
   in its [hold](defence.md#the-hold).
 - **A dead hero** gets it only if it harmed the enemy in this life of the enemy. One that dies in the same tick counts as dead.
 - **A hero that left**, or that is in another zone, gets none.
+- **A [boss](boss.md#what-it-leaves)** gives it only the first time that it dies in a world.
 
 The kill itself still counts only for those who [harmed the enemy](quest.md#actors). All enemies of the Vale give 930 together.
 `parseKinds()` refuses an enemy without `xp`, or with none to give, and a hero with it.

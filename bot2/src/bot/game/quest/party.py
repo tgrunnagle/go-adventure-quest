@@ -142,7 +142,7 @@ class ScriptedHero:
             if not dodges or now_ms - since < self.settings.reaction_ms:
                 continue
             enemy = state.enemies[enemy_id]
-            attack = ENEMY_KINDS[enemy.kind].attack
+            attack = ENEMY_KINDS[enemy.kind].attack_with(enemy.attack)
             if attack.mechanic == "sweep":
                 reach = enemy.radius + attack.reach_px + me.radius + SAFE_PX
                 if me.distance_to(enemy) < reach:

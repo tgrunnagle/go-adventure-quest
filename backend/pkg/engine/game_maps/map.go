@@ -41,6 +41,8 @@ type Map interface {
 	GetPassages() []Passage
 	// Returns the gates, which are not among the objects
 	GetGates() []Gate
+	// Returns the hall that the boss of the map keeps to, in pixels, or nil for a map without one
+	GetHall() *geo.Box
 }
 
 // Passage is a place from which one comes to a passage of another map.
@@ -88,6 +90,7 @@ type BaseMap struct {
 	layout   []string
 	passages []Passage
 	gates    []Gate
+	hall     *geo.Box
 }
 
 // NewBaseMap returns a map that fits on its canvas.
@@ -139,6 +142,10 @@ func (m *BaseMap) GetPassages() []Passage {
 
 func (m *BaseMap) GetGates() []Gate {
 	return m.gates
+}
+
+func (m *BaseMap) GetHall() *geo.Box {
+	return m.hall
 }
 
 func (m *BaseMap) GetType() MapType {

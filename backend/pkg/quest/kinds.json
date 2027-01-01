@@ -50,6 +50,18 @@
       "attack": {"mechanic": "sweep", "damage": 20, "windupMs": 500, "recoveryMs": 800, "reachPx": 28, "halfArcRad": 0.8},
       "stamina": {"max": 100, "perSec": 25, "pauseMs": 800, "underGuard": true},
       "guard": {"speedPxPerSec": 80, "halfArcRad": 1.2, "staminaPerDamage": 1.5, "breakMs": 1500}
+    },
+    {
+      "kind": "warden", "name": "The Warden", "cell": "K", "scriptOnly": true, "pauseMs": 1200, "lowHealthPauseMs": 500,
+      "maxHealth": 1000, "radiusPx": 26, "speedPxPerSec": 85, "respawnMs": 45000, "xp": 500, "leaves": "greatsword",
+      "attacks": [
+        {"mechanic": "sweep", "damage": 30, "windupMs": 600, "recoveryMs": 700, "reachPx": 44, "halfArcRad": 1.2},
+        {
+          "mechanic": "charge", "damage": 40, "windupMs": 900, "recoveryMs": 1300,
+          "chargeSpeedPxPerSec": 450, "chargeMs": 600,
+          "minStartPx": 120, "startPx": 270
+        }
+      ]
     }
   ]
 }
