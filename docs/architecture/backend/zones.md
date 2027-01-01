@@ -62,7 +62,7 @@ room each is an object of type `passage`, with the place and, as `name`, the nam
   get past the passage in a long tick of a slow server.
 - It arrives on a free place at the arrival of the passage on the other side. It has to be off all passages once
   before it can use one (`Actor.onPassage`), so nobody that is pushed onto a passage goes to and fro.
-- **It keeps** its items, [experience, attributes, skills](progression.md), weapon, health, stamina, [cooldowns](progression.md#active-skills), broken guard, view and statistics (`luggage`), and its ID and token. The delays of its
+- **It keeps** its items, [experience, attributes, skills](progression.md), weapon, health, stamina, [mana](progression.md#mana), [cooldowns](progression.md#active-skills), broken guard, view and statistics (`luggage`), and its ID and token. The delays of its
   inputs go along too, so its [hold](defence.md#the-hold) is as long as before.
 - **It loses** what it does at that moment, the blows on it that are not settled yet, and its held keys. The page sends
   those again.

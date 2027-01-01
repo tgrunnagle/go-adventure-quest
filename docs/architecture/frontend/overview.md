@@ -35,6 +35,7 @@ frontend/
 │   ├── Inventory.js                # What a hero holds, and the item in its reach
 │   ├── AnimationsManager.js        # Short-lived visual effects
 │   ├── DefenceEffects.js           # Sparks of a blow that met a guard, and the flash of a parry
+│   ├── ExplosionEffects.js         # The fire of a spell that explodes
 │   ├── KillEffects.js              # A kill's particles, shake and hit-pause, reduced motion
 │   ├── KillFeed.js                 # Who killed whom, at the top right
 │   ├── PlayerColor.js              # The colour of a player, from its ID
@@ -62,7 +63,7 @@ frontend/
 │       ├── CheckpointGameObject.js # The fires of checkpoints
 │       ├── PassageGameObject.js    # The passages to other zones
 │       ├── GateGameObject.js       # The gates and their levers
-│       ├── BoltGameObject.js       # What archers and heroes with a bow shoot
+│       ├── BoltGameObject.js       # What archers, bows and spells shoot
 │       ├── ItemGameObject.js       # A weapon on the ground
 │       └── BlockGameObject.js      # Static walls
 │
@@ -202,6 +203,7 @@ menu](react-app.md#overlay-and-menu)). They connect via a global singleton:
 | State updates | [GameStateManager.js](../../../frontend/public/GameStateManager.js) | `handleGameStateUpdate()` |
 | Canvas rendering | [GameStateManager.js](../../../frontend/public/GameStateManager.js) | `render()`, `renderWorld()`, `drawWorld()` |
 | Effects of a guard | [DefenceEffects.js](../../../frontend/public/DefenceEffects.js) | `createDefenceAnimation` |
+| Explosions | [ExplosionEffects.js](../../../frontend/public/ExplosionEffects.js) | `createExplosionAnimation` |
 | Kill effects | [KillEffects.js](../../../frontend/public/KillEffects.js) | `createBurstAnimation`, `Impact` |
 | Kill feed | [KillFeed.js](../../../frontend/public/KillFeed.js) | `KillFeed` |
 | Sounds and mute | [Sounds.js](../../../frontend/public/Sounds.js) | `SOUNDS`, `OWN_ONLY_SOUNDS`, `SoundPlayer` |

@@ -1,10 +1,11 @@
 # Effects, kill feed and sounds
 
-> **Covers**: Kill effects, the effects of a guard, the kill feed and sounds.
+> **Covers**: Kill effects, the effects of a guard, explosions, the kill feed and sounds.
 >
 > **Code**: in `frontend/public/`:
 > [`ActorGameObject.js`](../../../frontend/public/game_objects/ActorGameObject.js),
 > [`DefenceEffects.js`](../../../frontend/public/DefenceEffects.js),
+> [`ExplosionEffects.js`](../../../frontend/public/ExplosionEffects.js),
 > [`KillEffects.js`](../../../frontend/public/KillEffects.js),
 > [`KillFeed.js`](../../../frontend/public/KillFeed.js),
 > [`Sounds.js`](../../../frontend/public/Sounds.js)
@@ -41,6 +42,11 @@ An `actor_defended` event shows how a [guard](../backend/defence.md#the-guard) m
 - **`break`** throws twice as many in light red, over twice as wide an angle.
 - **`parry`** throws pale blue ones, and a ring flashes around the hero and grows for `PARRY_FLASH_TIME_SEC` (0.35 s).
 
+## Explosions ([ExplosionEffects.js](../../../frontend/public/ExplosionEffects.js))
+
+An `exploded` event of [Fireball](../backend/progression.md#spells) shows fire on the ground around its `x` and `y`, which grows as far as its `radius` within
+`EXPLOSION_GROW_SEC`, and sparks that rise, and all of it fades by `EXPLOSION_TIME_SEC` (`GameStateManager.handleExploded()`).
+
 ## Kill feed ([KillFeed.js](../../../frontend/public/KillFeed.js))
 
 The last kills, at the top right, below the training box if there is one, both at the [overlay
@@ -67,7 +73,8 @@ makes with the Web Audio API. There are no sound files.
 | `block`, `parry`, `break` | `actor_defended`, by its `how` | `GameStateManager.handleActorDefended()` |
 | `stagger` | An actor begins to stagger (`act` becomes `stagger`) | `changeSounds()` in ActorGameObject.js |
 | `swing`, `shot` | An actor's blow falls (`sw` goes from `windup` to `recovery` or `strike`): `shot` for an archer, a hunter or a hero with a bow, `swing` for the others, but in an active skill (`atk`) that of the skill | `changeSounds()` in ActorGameObject.js |
-| `bash`, `whirl`, `heavy`, `volley`, `challenge` | The blow of a hero's [active skill](../backend/progression.md#active-skills) falls, or its taunt begins | `SKILL_LOOKS` in Weapons.js, by `attackSound` in ActorGameObject.js |
+| `bash`, `whirl`, `heavy`, `volley`, `challenge`, `firebolt`, `fireball` | The blow of a hero's [active skill](../backend/progression.md#active-skills) falls, or its taunt begins | `SKILL_LOOKS` in Weapons.js, by `attackSound` in ActorGameObject.js |
+| `explosion` | `exploded` | `GameStateManager.handleExploded()` |
 | `roll` | A hero begins to roll (`act` becomes `roll`) | `changeSounds()` of `HeroGameObject` |
 | `checkpoint` | A hero touches another checkpoint (`cp` changes) | `changeSounds()` of `HeroGameObject` |
 | `level` | A hero gets a new level (`lvl` grows) | `changeSounds()` of `HeroGameObject` |

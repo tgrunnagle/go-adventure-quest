@@ -156,6 +156,7 @@ func TestPassage_KeepsWhatAHeroHas(t *testing.T) {
 		hero.health = 41
 		hero.dir, hero.aim = 1, 1
 		hero.staminaLeft, hero.staminaBackFrom = 60, room.clock.Now().Add(10*time.Second)
+		hero.setMana(40)
 		room.key(hero, "D", true)
 		room.act(hero, act)
 		room.run(2 * tick)
@@ -169,6 +170,7 @@ func TestPassage_KeepsWhatAHeroHas(t *testing.T) {
 			t.Fatalf("%s: the departures %+v", act.Type, got)
 		}
 		stamina, wait, dir := hero.stamina(), hero.staminaBackFrom.Sub(room.clock.Now()), hero.dir
+		mana := hero.mana()
 		room.leave("ann")
 
 		next := passageRoom(t)
@@ -183,6 +185,9 @@ func TestPassage_KeepsWhatAHeroHas(t *testing.T) {
 		}
 		if math.Abs(came.stamina()-stamina) > 1e-6 || came.staminaBackFrom.Sub(next.clock.Now()) != wait {
 			t.Errorf("%s: arrives with stamina %v, back in %v, want %v and %v", act.Type, came.stamina(), came.staminaBackFrom.Sub(next.clock.Now()), stamina, wait)
+		}
+		if math.Abs(came.mana()-mana) > 1e-6 || mana < 40 {
+			t.Errorf("%s: arrives with mana %v, want %v", act.Type, came.mana(), mana)
 		}
 		if came.swing() != "" || came.act() != "" {
 			t.Errorf("%s: arrives doing %q%q", act.Type, came.swing(), came.act())

@@ -78,7 +78,7 @@ or a [skill](../backend/progression.md#active-skills) that does not work (`works
 while they are held, and under the same conditions as those of items.
 
 **Without stamina.** After each press of an attack, a skill, a roll or the guard, `warnWithoutStamina()` lets the
-[stamina bar](objects.md#individual-game-objects) flash if the living hero has none.
+[stamina bar](objects.md#individual-game-objects) flash if the living hero has none. A spell lets the mana bar flash if there is too little for it (`warnWithoutCost()`).
 
 **Zone map.** `toggleZoneMap()`, on M under the same conditions as the keys of items, opens and closes the
 [zone map](react-app.md#zone-map), also for a spectator and a dead hero. `animate()` draws it with `drawZoneMap()`.

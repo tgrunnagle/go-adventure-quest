@@ -17,7 +17,7 @@ Only the hero of this page's player, and of it only the place and the pose:
 
 | Predicted | Shown as the server says |
 |---|---|
-| Walking, slower with the guard up | Blows, health and stamina |
+| Walking, slower with the guard up | Blows, health, stamina and mana |
 | The roll and the standing after it | Staggers, guard breaks and deaths |
 | Standing still in an attack or an [active skill](../backend/progression.md#active-skills) | Bolts, items, and everybody else |
 | The poses of these (`sw`, `atk`, `act`, the direction in an attack or a roll) | The sounds of these |
@@ -42,7 +42,7 @@ aim or an action with an item has none.
 | `ack` | The number of the newest input that has arrived, 0 before the first |
 | `ackMs` | The sim time of the tick that applied it |
 | `endMs` | The sim time at which the part of an attack or a roll, or the stagger, that the hero is in ends, or 0 |
-| `wait` | The number of the press that waits for that end, for stamina, or for a cooldown, or 0. It is 0 too for one that will be forgotten before |
+| `wait` | The number of the press that waits for that end, for stamina or mana, or for a cooldown, or 0. It is 0 too for one that will be forgotten before |
 
 An input without `n` counts as any other. One whose `n` is not a whole number from 1, or not higher than the last, counts too, but is
 not acknowledged. A rejoin and a reset set `ack`, `ackMs` and `wait` to 0 (`Actor.forgetNumbers()`).
@@ -67,9 +67,10 @@ have yet, each at the time at which its player pressed. Between two states `at()
   its button, but not of a press in the stagger after it. The state itself says whether the guard is up, what the hero is in and until when, and `wait` which press still counts.
 - **A press that waits** counts from its [seen time](../backend/defence.md#seen-time), as on the server. So with a round trip of
   150 ms an attack that is pressed more than 100 ms before the end of the one before is forgotten, on both sides.
-- **What cannot begin** does not: an attack, a skill or a roll of a dead hero, of one without stamina, or of one in another move. Nor does a skill
-  without a rank (`skills`), with the wrong weapon (`worksWith()` in Progression.js; Challenge works with any), or in its cooldown (`cd`). How long the cooldown of one that the page has begun is only the server knows, so until its
-  answer the page does not begin that skill again. The cost of a move is
+- **What cannot begin** does not: an attack, a skill or a roll of a dead hero, of one without stamina, or of one in another move. A spell needs its whole mana instead (`hasManaFor()`), less what the
+  spells cost that the page has begun since the state. What comes back meanwhile is not predicted. Nor does a skill
+  without a rank (`skills`), with the wrong weapon (`worksWith()` in Progression.js; Challenge and the spells work with any), or in its cooldown (`cd`). How long the cooldown of one that the page has begun is only the server knows, so until its
+  answer the page does not begin that skill again. The stamina that a move costs is
   not predicted. If the server refuses one after all, the correction takes it back.
 - **Walls.** `Solids.slide()` in Movement.js is the counterpart of `Solids.Slide()` on the
   [server](../backend/physics.md#movement-seen-from-above), over the blocks and the closed [gates](../backend/zones.md#gates) that the page holds.

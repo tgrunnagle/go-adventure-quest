@@ -18,7 +18,7 @@ GameObject                        # Server/client state separation
     ├── CheckpointGameObject      # A fire
     ├── PassageGameObject         # A passage to another zone
     ├── GateGameObject            # A gate and its lever
-    ├── BoltGameObject            # What archers and heroes with a bow shoot
+    ├── BoltGameObject            # What archers, bows and spells shoot
     ├── ItemGameObject            # A weapon on the ground
     └── BlockGameObject           # Static polygon, drawn by BlockLayer and Walls
 ```
@@ -74,8 +74,8 @@ which may return an animation. No class of the quest does.
 
 | Class | File | Purpose |
 |-------|------|---------|
-| **HeroGameObject**, **EnemyGameObject** | [ActorGameObject.js](../../../frontend/public/game_objects/ActorGameObject.js) | An actor of [the quest](../backend/quest.md), a figure that stands on its place, looks to one of eight sides and walks in two frames (see How an actor turns below), with its weapon and a health bar. The weapon of a hero is the one of its `wpn` (see Weapons of heroes below). A sword, a club, an axe or a mace goes back in the wind-up (`sw`) and crosses the arc once the blow falls (`weaponAngle()` in Weapons.js). See Lengths and arcs below. It flashes when it is hit. A faint oval shadow on the ground shows its [footprint](../README.md#glossary), also in a roll (`renderGround()`). A dead one is not drawn, and has no shadow. While it attacks, rolls or is staggered it does not turn. The player's own is drawn in the pose that the page [predicts](prediction.md) (`shown`), others in that of `serverState`. A hero is tinted by its player's colour (`playerColor()` in PlayerColor.js, a hue from the player's ID) and has its name above; `drawHud()` shows its player its level with a bar for the way to the next, its health and its stamina as bars, its kills, the name of its weapon and "You died" at the bottom left. The kinds of enemies are below. |
-| **BoltGameObject** | [BoltGameObject.js](../../../frontend/public/game_objects/BoltGameObject.js) | A bolt, in order with the actors and walls, `BODY_HEIGHT_PX` (18) over the ground as the middle of a body, turned to its `dir` on the screen with its tip at the front of the circle that hits. It is as large as its `rad` says and as long as the projection shows its way (`projectedLength()`), and so is its shadow on the ground, straight below it. That of Heavy Shot, with a larger `rad`, has a larger picture (`heavyBolt`). A plain circle until the quest sheet loads. |
+| **HeroGameObject**, **EnemyGameObject** | [ActorGameObject.js](../../../frontend/public/game_objects/ActorGameObject.js) | An actor of [the quest](../backend/quest.md), a figure that stands on its place, looks to one of eight sides and walks in two frames (see How an actor turns below), with its weapon and a health bar. The weapon of a hero is the one of its `wpn` (see Weapons of heroes below). A sword, a club, an axe or a mace goes back in the wind-up (`sw`) and crosses the arc once the blow falls (`weaponAngle()` in Weapons.js). See Lengths and arcs below. It flashes when it is hit. A faint oval shadow on the ground shows its [footprint](../README.md#glossary), also in a roll (`renderGround()`). A dead one is not drawn, and has no shadow. While it attacks, rolls or is staggered it does not turn. The player's own is drawn in the pose that the page [predicts](prediction.md) (`shown`), others in that of `serverState`. A hero is tinted by its player's colour (`playerColor()` in PlayerColor.js, a hue from the player's ID) and has its name above; `drawHud()` shows its player its level with a bar for the way to the next, its health, its stamina and its mana as bars, its kills, the name of its weapon and "You died" at the bottom left. The kinds of enemies are below. |
+| **BoltGameObject** | [BoltGameObject.js](../../../frontend/public/game_objects/BoltGameObject.js) | A bolt, in order with the actors and walls, `BODY_HEIGHT_PX` (18) over the ground as the middle of a body, turned to its `dir` on the screen with its tip at the front of the circle that hits. It is as large as its `rad` says and as long as the projection shows its way (`projectedLength()`), and so is its shadow on the ground, straight below it. That of Heavy Shot, with a larger `rad`, has a larger picture (`heavyBolt`), and that of a spell, by its `atk`, one of fire (`SPELL_LOOKS`). A plain circle until the quest sheet loads. |
 | **ItemGameObject** | [ItemGameObject.js](../../../frontend/public/game_objects/ItemGameObject.js) | An [item](../backend/items.md) that floats a little over the ground, over its shadow. One that a hero holds (`own`) is not drawn. `GameStateManager` calls `drawPrompt()` of the one that the player would pick up (`itemInReach()` in Inventory.js), which writes its name and the key below it: E, or Y while the player aims with a controller. |
 | **CheckpointGameObject** | [CheckpointGameObject.js](../../../frontend/public/game_objects/CheckpointGameObject.js) | A fire. It burns for the player whose hero comes back there (`cp`), and is out for others. |
 | **PassageGameObject** | [PassageGameObject.js](../../../frontend/public/game_objects/PassageGameObject.js) | A [passage](../backend/zones.md#passages) to another zone: a light on the ground that pulses, as wide as the place where a hero goes through (`PASSAGE_RADIUS_PX`), between two posts, with the name of the zone over it. It is drawn with plain shapes, without a sprite. The light lies on the ground below the actors, and the posts stand there, in order with the actors and walls. |
@@ -129,11 +129,13 @@ level. Progression.js has a copy of the server's `progression.json`, which a uni
 
 **The active skills** are in a bar to the right of the numbers of the HUD (`drawSkills()`), the hero's four [slots](../backend/progression.md#slots) with the keys 1 to 4 (`skillSlots()` in Progression.js, from `bar`). A slot
 has the name of its [skill](../backend/progression.md#active-skills), and in its cooldown the seconds that are left, rounded up, from `cd` and the
-sim time that the page shows. It is dimmed when it is empty, in the cooldown, with a weapon that the skill does not work with, and without stamina.
+sim time that the page shows. It is dimmed when it is empty, in the cooldown, with a weapon that the skill does not work with, and without stamina, or, for a [spell](../backend/progression.md#spells), without the mana for it.
 
 **The stamina bar** is below that of the health in the HUD, `st` of `mst`. Its background flashes for
-`HUD_STAMINA_FLASH_MS` (300 ms) when the player presses an attack, a skill, a roll or the guard with `st` at 0
+`HUD_BAR_FLASH_MS` (300 ms) when the player presses an attack, a skill, a roll or the guard with `st` at 0
 (`Game.warnWithoutStamina()`, `flashStamina()`).
+
+**The mana bar**, blue, is below that, `mp` of `mmp`. It flashes in the same way when the player presses a spell that costs more than `mp` (`Game.warnWithoutCost()`, `flashMana()`).
 
 **Weapons of heroes.** `WEAPONS` in [Weapons.js](../../../frontend/public/Weapons.js) has what the client
 knows of each weapon by its ID: the name, damage and attack set that the page shows, its sprite on the
@@ -151,6 +153,7 @@ the archer's.
 | `heavy` | The bow is fully drawn after 0.35 s. Its bolt is larger |
 | `volley` | The bow is drawn as for a strike, but tilted. Three bolts leave it |
 | `challenge` | The weapon, of either kind, is raised high (`raisedTo`) |
+| `firebolt`, `fireball` | The weapon, of either kind, is behind the hero (`raisedTo`), and a flame (`cast`) grows in front of it in the wind-up (`drawFlame()`) |
 
 **A taunt.** While a hero uses [Challenge](../backend/progression.md#challenge), a ring on the ground shows how far it reaches (`HeroGameObject.renderGround()`,
 `tauntRadiusOf()`): faint in the wind-up, then bright, and it fades within `HERO_TAUNT_FADE_SEC`. Each enemy that an event

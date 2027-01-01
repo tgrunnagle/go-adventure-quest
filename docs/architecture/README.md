@@ -44,7 +44,7 @@ follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `
   guard break, parry and stagger, when an attack settles whether it hurts a hero, and what counts on a slow connection
 - [Items of the quest](backend/items.md): weapons and attack sets, items on the ground and held, picking
   up, equipping and dropping
-- [Experience, levels, attributes and skills](backend/progression.md): what a kill gives, who gets it, the levels, and what their points give
+- [Experience, levels, attributes and skills](backend/progression.md): what a kill gives, who gets it, the levels, what their points give, mana and spells
 - [Control of enemies in live games](backend/enemy-control.md): the Bot Service's enemy controller, its token
   and messages, and the fallback to the script
 - [Blocks](backend/blocks.md)
@@ -133,7 +133,7 @@ module's `initGame()`.
 | Change how the Bot Service controls enemies in live games | [backend/enemy-control.md](backend/enemy-control.md), [bot/enemy-service.md](bot/enemy-service.md) | `backend/pkg/engine/server/enemy_control.go`, `bot2/src/bot/service/enemy_controller.py` |
 | Change which model plays a kind of enemy in live games | [bot/enemy-service.md](bot/enemy-service.md) | `bot2/src/bot/service/enemy_assignment.py` |
 | Change the levels, attributes or skills of heroes, or what a kill gives | [backend/progression.md](backend/progression.md), [frontend/react-app.md](frontend/react-app.md#hero-window) | `backend/pkg/quest/progression.json`, `progression.go`, `attributes.go`, `skills.go`, `actor.go` (`Actor.numbers()`), `kinds.json`; `frontend/public/Progression.js`, `frontend/src/components/HeroWindow.js` |
-| Change what an active skill does, or its cooldown, slots, look or sound | [backend/progression.md](backend/progression.md#active-skills), [frontend/input.md](frontend/input.md), [frontend/objects.md](frontend/objects.md#individual-game-objects) | `backend/pkg/quest/progression.json`, `active.go`, `challenge.go`, `hotbar.go`, `rules.go`; `frontend/public/Progression.js`, `GameModule.js` (`useSlot()`, `assignSlot()`), `Prediction.js`, `Weapons.js` (`SKILL_LOOKS`), `Sounds.js` |
+| Change what an active skill or a spell does, mana, or a skill's cooldown, slots, look or sound | [backend/progression.md](backend/progression.md#active-skills), [frontend/input.md](frontend/input.md), [frontend/objects.md](frontend/objects.md#individual-game-objects) | `backend/pkg/quest/progression.json`, `active.go`, `mana.go`, `bolt.go` (`explode()`), `challenge.go`, `hotbar.go`, `rules.go`; `frontend/public/Progression.js`, `GameModule.js` (`useSlot()`, `assignSlot()`), `Prediction.js`, `Weapons.js` (`SKILL_LOOKS`), `ExplosionEffects.js`, `Sounds.js` |
 | Change the weapons of heroes, or what they do with items | [backend/items.md](backend/items.md), [frontend/react-app.md](frontend/react-app.md#inventory-window) | `backend/pkg/quest/items.json`, `weapons.go`, `item.go`, and its copy `bot2/src/bot/game/quest/items.json`; `frontend/public/Weapons.js` |
 | Change the zone map | [frontend/react-app.md](frontend/react-app.md#zone-map) | `frontend/public/ZoneMap.js`, `backend/pkg/engine/server/party.go` |
 | Change blocks | [backend/blocks.md](backend/blocks.md) | `backend/pkg/engine/game_objects/block_game_object.go` |
@@ -190,10 +190,11 @@ Each term links to the section that defines it.
   that is drawn ([attack mechanics](backend/quest.md#attack-mechanics)).
 - **Attack mechanic**: how the blow of an attack reaches others: a sweep, a shot, a charge or a taunt
   ([attack mechanics](backend/quest.md#attack-mechanics)).
-- **Bolt**: what an archer, a hunter or a hero with a bow shoots in the quest ([attack mechanics](backend/quest.md#attack-mechanics)).
-- **Stamina**: what a hero spends on attacks, active skills, rolls and blocked blows, and a shieldbearer on blocked blows, and
+- **Bolt**: what an archer, a hunter, a bow or a spell shoots in the quest ([attack mechanics](backend/quest.md#attack-mechanics)).
+- **Stamina**: what a hero spends on attacks, active skills but spells, rolls and blocked blows, and a shieldbearer on blocked blows, and
   gets back after a pause
   ([stamina](backend/defence.md#stamina)).
+- **Mana**: what a hero spends on spells. It comes back all the time ([mana](backend/progression.md#mana)).
 - **Roll**: the dodge of a hero: a quick move in one direction, and then a moment of standing
   ([the roll](backend/defence.md#the-roll)).
 - **I-frames**: the first 300 ms of a roll, in which no attack hurts the hero
@@ -225,18 +226,19 @@ Each term links to the section that defines it.
   ([items](backend/items.md), [inventory window](frontend/react-app.md#inventory-window)).
 - **Experience** and **level**: what the living heroes of a zone and those who harmed an enemy get when it dies, and the
   number from 1 to 20 that follows from it ([progression](backend/progression.md)).
-- **Attribute**: Strength, Dexterity or Constitution of a hero, a number that makes its blows harder or its health and
-  stamina more ([attributes](backend/progression.md#attributes)). Not an attribute of a [SIEM event](backend/siem-and-limits.md).
+- **Attribute**: Strength, Dexterity, Constitution or Intelligence of a hero, a number that makes its blows or spells harder or its health,
+  stamina or mana more ([attributes](backend/progression.md#attributes)). Not an attribute of a [SIEM event](backend/siem-and-limits.md).
 - **Attribute point**: what each level after the first gives three of. A player spends one to raise an attribute of its hero by 1, and can
   take it back ([actions with attributes](backend/progression.md#actions-with-attributes)).
 - **Skill**: something that a hero can learn, with a rank from 0 to 5. A passive one makes it better all the time ([skills](backend/progression.md#skills)).
 - **Active skill**: a skill that is an attack of its own, which the player starts, such as Bash ([active skills](backend/progression.md#active-skills)).
+- **Spell**: an active skill that costs mana in place of stamina and works with any weapon, such as Firebolt ([spells](backend/progression.md#spells)).
 - **Cooldown**: the time after the start of an active skill in which the hero cannot start it again
   ([active skills](backend/progression.md#active-skills)).
 - **Hotbar**: the four slots of a hero for its active skills, which the keys 1 to 4 use ([slots](backend/progression.md#slots)).
 - **Taunt**: what makes enemies turn on a hero and, for 6 s, follow no inputs ([Challenge](backend/progression.md#challenge)).
 - **Rank**: how many skill points are in a skill ([skills](backend/progression.md#skills)).
-- **Skill tree**: a group of skills, some of which need another one first: Blade, Bow or Endurance ([skills](backend/progression.md#skills)).
+- **Skill tree**: a group of skills, some of which need another one first: Blade, Bow, Endurance or Fire ([skills](backend/progression.md#skills)).
 - **Skill point**: what each level after the first gives one of, and a rank of a skill costs. A player can take it back
   ([actions with skills](backend/progression.md#actions-with-skills)).
 - **Controlled enemy**: an enemy that follows outside inputs in place of its script, in training or from an

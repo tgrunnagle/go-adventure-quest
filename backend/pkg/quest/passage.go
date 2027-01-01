@@ -44,6 +44,7 @@ type luggage struct {
 	health          int
 	stamina         float64
 	staminaBackIn   time.Duration
+	mana            float64
 	guardBroken     bool
 	hasPressedGuard bool
 	guardPressedAgo time.Duration
@@ -64,7 +65,7 @@ func (a *Actor) pack() luggage {
 	}
 	return luggage{
 		isDead: a.dead, stats: a.stats, inputs: a.inputs, delays: delays, cooldowns: a.cooldownsLeft(), health: a.health,
-		stamina: a.stamina(), staminaBackIn: max(0, a.staminaBackFrom.Sub(now)),
+		stamina: a.stamina(), staminaBackIn: max(0, a.staminaBackFrom.Sub(now)), mana: a.mana(),
 		guardBroken: a.guardBroken, hasPressedGuard: !a.guardPressedAt.IsZero(), guardPressedAgo: now.Sub(a.guardPressedAt),
 		dir: a.dir, aim: a.aim,
 	}
@@ -84,6 +85,7 @@ func (a *Actor) unpack(had luggage) {
 	}
 	a.health = had.health
 	a.staminaLeft, a.staminaBackFrom = had.stamina, now.Add(had.staminaBackIn)
+	a.setMana(had.mana)
 	a.guardBroken = had.guardBroken
 	if had.hasPressedGuard {
 		a.guardPressedAt = now.Add(-had.guardPressedAgo)

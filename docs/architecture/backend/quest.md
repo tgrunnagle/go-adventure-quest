@@ -100,13 +100,13 @@ client](../frontend/objects.md#individual-game-objects), but no rule.
   the wind-up, in the direction that the actor had when the wind-up began. The actor stands still and
   cannot turn from the wind-up to the end of the recovery, so a blow can be dodged; only a charge moves
   it in between. A press that cannot begin at once counts for 250 ms (`pressBuffer`).
-- **Skill.** A hero has other attacks than that of its weapon: the [active skills](progression.md#active-skills) that it has learned.
-  One of them, [Challenge](progression.md#challenge), heals it and taunts enemies.
+- **Skill.** A hero has more attacks: the [active skills](progression.md#active-skills) that it has learned.
+  [Challenge](progression.md#challenge) heals it and taunts enemies, and [spells](progression.md#spells) cost mana, not stamina.
 - **Roll.** A hero can [roll](defence.md#the-roll) out of an attack, or through it.
 - **Guard.** A hero, and a [shieldbearer](defence.md#the-guard-of-an-enemy), can [block](defence.md#the-guard) a blow for stamina, and a hero can [parry](defence.md#the-parry) it, which
   staggers the attacker.
 - **Death.** Everyone who harmed an enemy since it came to life has killed it, and gets the kill. An
-  enemy but a [boss](boss.md#what-it-leaves) returns to its home, a hero to its checkpoint, both with full health and full stamina, which for a hero follow from its [attributes](progression.md#attributes) and [skills](progression.md#skills).
+  enemy but a [boss](boss.md#what-it-leaves) returns to its home, a hero to its checkpoint, both with full health, stamina and mana, which for a hero follow from its [attributes](progression.md#attributes) and [skills](progression.md#skills).
 - **Checkpoints.** A hero that comes within 36 px of a checkpoint returns there from then on. Until it
   has touched one it returns to the start of the map, in a world of several [zones](zones.md) to that of the first. Several heroes at one place stand around it.
 - **Leaving.** A player that leaves keeps its checkpoint, its items, its [experience, its attributes and its skills](progression.md) for its account or username
@@ -136,6 +136,9 @@ the first actor of the other faction that it touches and ends there, at a wall o
 passes through its own faction and the dead. It keeps the attack that it was shot with, whether its shooter
 changes its weapon, dies or leaves, and a shooter that is still in the room gets the hit and the kill. Its ID
 is `bolt-<n>`, counted from the last reset.
+
+**Explosion** (`explode()`). The bolt of [Fireball](progression.md#spells) (`ExplosionRadiusPx`) explodes where it ends. Each enemy whose edge is in the
+radius and no wall hides gets the blow once. A [guard](defence.md#the-guard-of-an-enemy) counts towards the centre, and one without a target goes to where the shot began.
 
 A hero in the [i-frames](defence.md#when-an-attack-settles) of its roll takes no harm from any of the three, and its [guard](defence.md#the-guard) can stop each of them.
 Nor does one that has [stepped out of the way](defence.md#a-step-out-of-the-way) by the time the blow is settled, and a bolt then flies on.
@@ -287,11 +290,11 @@ type `hero` or `enemy`) has:
 | `ack`, `ackMs`, `endMs`, `wait` | Heroes only: which inputs have arrived, and what the hero is in until when ([the numbers](../frontend/prediction.md#the-numbers)) |
 | `kills` | Heroes only: the enemies it has helped to kill since the reset |
 | `lvl`, `xp`, `attrs`, `skills` | Heroes only: its level, its experience, the attribute points that it has spent and the skills that it has learned ([keys](progression.md#state-keys)) |
-| `atk`, `cd`, `bar` | Heroes only: the active skill that it uses now, when its cooldowns end, and its slots ([keys](progression.md#state-keys)) |
+| `atk`, `cd`, `bar`, `mp`, `mmp` | Heroes only: the active skill that it uses now, when its cooldowns end, its slots, and, as `mp` and `mmp`, its mana ([keys](progression.md#state-keys)) |
 | `cp` | Heroes only: the ID of its checkpoint, empty for the start |
 | `wpn`, `eq` | Heroes only: its weapon, and the ID of the item that it is ([items](items.md#items)) |
 
-A `bolt` has `id`, `x`, `y`, `dx`, `dy`, `dir`, `rad` and the `fac` of its shooter. A `checkpoint` has `id`,
+A `bolt` has `id`, `x`, `y`, `dx`, `dy`, `dir`, `rad`, the `fac` of its shooter and `atk`, its skill or empty. A `checkpoint` has `id`,
 `x` and `y`, an `item` has [its own keys](items.md#items), a `passage` has `id`, `x`, `y` and `name`, the name of the map that it leads to, and a `gate` has `id`, `x`, `y`, `pts`, `lever` (`X` and `Y`) and `open`. IDs of checkpoints, enemies and items name
 their cell on the map, such as `enemy-30-9`, and on the Moor and in the Crypt the map too, such as `enemy-moor-96-45` ([why](maps.md#ids-that-worlds-keep)).
 
@@ -300,6 +303,7 @@ their cell on the map, such as `enemy-30-9`, and on the Moor and in the Crypt th
 | `actor_hit` | `objectID`, `attackerID`, `damage`, `x`, `y` |
 | `actor_defended` | `objectID`, `attackerID`, `how`, `x`, `y` ([guard](defence.md#state-keys-and-event)) |
 | `actor_taunted` | `objectID`, `attackerID`, `x`, `y`: an enemy by a hero ([Challenge](progression.md#challenge)) |
+| `exploded` | `x`, `y`, `radius`, `attackerID`: a bolt |
 | `actor_died` | `objectID`, `killerIDs` (everyone who harmed it in this life, first one first), `x`, `y` |
 
 A bolt comes and goes with the engine's `object_created` and `object_destroyed`.
