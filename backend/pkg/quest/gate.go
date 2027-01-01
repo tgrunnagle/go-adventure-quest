@@ -10,8 +10,8 @@ import (
 )
 
 // Gate is a wall across a way until a hero comes to its lever or, if it has a boss in place of that, until that boss falls.
-// From then on it is open for good: only a reset closes it. It has no bounding shape, so every player gets it, wherever its hero is: what is closed is a wall for the client
-// too.
+// From then on it is open for good: only a reset closes it. It has no bounding shape, so every player gets it, wherever its
+// hero is: what is closed is a wall for the client too.
 type Gate struct {
 	*game_objects.BaseGameObject
 	// shape is what it closes, and is one of the solids while it is closed

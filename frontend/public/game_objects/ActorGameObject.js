@@ -20,6 +20,18 @@ const STAGGER = 'stagger';
 // The state `atk` of an enemy with several attacks in its charge, MechanicCharge on the server
 const CHARGE = 'charge';
 
+// The place of a boss on an overlay of a width, which ends at bottom: in the middle, but beside what is shown of the own
+// hero at the left and as far from the right edge, and above its active skills. Returns {left, width, bottom}
+export function bossSlot(overlayWidth, bottom) {
+    const margin = Constants.OVERLAY_MARGIN_PX;
+    const beside = Constants.HUD_BAR_WIDTH_PX + 4 * margin;
+    const width = Math.max(Constants.HUD_BOSS_MIN_WIDTH_PX, Math.min(Constants.HUD_BOSS_WIDTH_PX, overlayWidth - 2 * beside));
+    return {
+        left: Math.max((overlayWidth - width) / 2, Math.min(beside, overlayWidth - width - margin)), width,
+        bottom: bottom - margin - Constants.HUD_SKILL_HEIGHT_PX - Constants.HUD_BAR_GAP_PX,
+    };
+}
+
 // What shows of an actor for each of the 8 directions, 45 degrees apart on the ground, from the east on clockwise: its
 // pose in ACTOR_POSES, and whether that is mirrored. East is down to the right on the screen
 export const FACINGS = [
@@ -608,12 +620,9 @@ export class EnemyGameObject extends ActorGameObject {
         const { name, h, mh, eng, dead } = this.serverState;
         if (!this.isBoss || !eng || dead) return;
         const padding = Constants.OVERLAY_MARGIN_PX;
-        // Beside what is shown of the own hero at the left, as far from the right edge, and above its active skills
-        const beside = Constants.HUD_BAR_WIDTH_PX + 4 * padding;
-        const boxWidth = Math.max(Constants.HUD_BOSS_MIN_WIDTH_PX, Math.min(Constants.HUD_BOSS_WIDTH_PX, width - 2 * beside));
+        const { left, width: boxWidth, bottom: boxBottom } = bossSlot(width, bottom);
         const boxHeight = Constants.HUD_LINE_HEIGHT_PX + Constants.HUD_BAR_HEIGHT_PX + 2 * padding;
-        const [left, top] = [Math.max((width - boxWidth) / 2, Math.min(beside, width - boxWidth - padding)),
-            bottom - padding - Constants.HUD_SKILL_HEIGHT_PX - Constants.HUD_BAR_GAP_PX - boxHeight];
+        const top = boxBottom - boxHeight;
         const barWidth = boxWidth - 2 * padding;
 
         canvasCtx.fillStyle = Constants.HUD_BG_COLOR;

@@ -1,4 +1,5 @@
 import { Constants } from './Constants.js';
+import { bossSlot } from './game_objects/ActorGameObject.js';
 
 // The lines in which a text fits into a width, broken between its words. Each has at least one word
 function linesOf(canvasCtx, text, maxWidth) {
@@ -67,11 +68,9 @@ export class Story {
     render(canvasCtx, timestamp, width, height, bottom) {
         if (this.words && timestamp - this.words.startMs >= Constants.LAST_WORDS_TIME_MS) this.words = null;
         if (this.words) {
-            const beside = Constants.HUD_BAR_WIDTH_PX + 4 * Constants.OVERLAY_MARGIN_PX;
-            const maxWidth = Math.max(Constants.HUD_BOSS_MIN_WIDTH_PX, Math.min(Constants.HUD_BOSS_WIDTH_PX, width - 2 * beside));
-            const low = bottom - Constants.OVERLAY_MARGIN_PX - Constants.HUD_SKILL_HEIGHT_PX - Constants.HUD_BAR_GAP_PX;
-            const left = Math.max((width - maxWidth) / 2, Math.min(beside, width - maxWidth - Constants.OVERLAY_MARGIN_PX));
-            this.drawMiddle(canvasCtx, this.words.text, left + maxWidth / 2, maxWidth, Constants.LAST_WORDS_COLOR, boxHeight => low - boxHeight);
+            const slot = bossSlot(width, bottom);
+            this.drawMiddle(canvasCtx, this.words.text, slot.left + slot.width / 2, slot.width, Constants.LAST_WORDS_COLOR,
+                boxHeight => slot.bottom - boxHeight);
             return;
         }
         if (!this.news) return;

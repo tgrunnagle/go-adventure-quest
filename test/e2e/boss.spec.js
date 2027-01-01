@@ -1,5 +1,5 @@
 import {
-  createGame, expect, expectPlayers, expectShown, expectStrikes, heldObjects, heroOf, joinGame, shownTexts, test,
+  createGame, expect, expectPlayers, expectShown, expectStrikes, heldObjects, heroOf, joinGame, test,
 } from './game.js';
 import { enemyOf, KEYS_TO, runAlong, runToLever, strike, walkToPlace, weaponOf } from './quest.js';
 
@@ -156,13 +156,8 @@ test('AC1.1, AC2.1: two players beat the Warden, and one takes and swings its gr
   await expectShown(pages, 'The Warden', GOAL);
 
   await Promise.all([fight(alice, 'Alice'), fight(bob, 'Bob')]);
-  // AC2.1 of #123: his last words, and after them the new goal. Its lines are as long as fits
-  await expectShown(pages, LAST_WORDS);
-  await Promise.all(pages.map(page => expect.poll(async () => {
-    const texts = await shownTexts(page);
-    return texts.some(text => text.startsWith('New goal: Rest at the fire.')) && !texts.includes(LAST_WORDS);
-  }, { intervals: [100], timeout: 10_000 }).toBe(true)));
-  await expectShown(pages, NEXT_GOAL);
+  // AC2.1 of #123: his last words and the new goal. That it is announced after them is in frontend/tests/story.test.mjs
+  await expectShown(pages, LAST_WORDS, NEXT_GOAL);
   for (const page of pages) {
     await expect.poll(async () => (await enemyOf(page, WARDEN)).dead).toBe(true);
     const { shown, blows, harm, windUps } = await page.evaluate(() => window.boss);

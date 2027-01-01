@@ -78,6 +78,37 @@ test('the last words of a boss are in the lower middle for 6 s, and the new goal
     assert.deepEqual(textsAt(manager, 10_000), [SECOND]);
 });
 
+test('the health of a boss and its last words are above the goal, as far as they are from the edge without one', (t) => {
+    const clock = fakeClock(t, 1000);
+    const warden = heroState('warden', { objectType: 'enemy', fac: 'monsters', kind: 'warden', name: 'The Warden', atk: '', eng: true, h: 640, mh: 1000, rad: 26 });
+    // Where the box of the goal begins, and where those of the boss and of its words end, in a window in which the goal has two lines
+    const boxesOf = (goal) => {
+        const manager = new GameStateManager();
+        manager.setCanvasSize(300, 600);
+        manager.setWorldSize(2000, 1500);
+        manager.setCurrentPlayerObjectId('ann');
+        manager.handleGameStateUpdate({ fullUpdate: true, objectStates: statesById(heroState('ann', { goal }), warden), events: [spoke] });
+        const drawn = drawnAt(manager, clock.now);
+        const boxOf = (isText) => {
+            const at = drawn.findIndex((call) => call.name === 'fillText' && isText(call));
+            if (at < 0) return null;
+            return drawn.slice(0, at).findLast(({ name, fillStyle }) => name === 'fillRect' && fillStyle === Constants.HUD_BG_COLOR);
+        };
+        const goalBox = boxOf(({ fillStyle }) => fillStyle === Constants.GOAL_COLOR);
+        const endOf = ({ y, args }) => y + args[3];
+        return {
+            top: goalBox ? goalBox.y : 600, goalHeight: goalBox?.args[3] ?? 0,
+            boss: endOf(boxOf(({ args }) => args[0] === '640 / 1000')), words: endOf(boxOf(({ font }) => font === Constants.STORY_FONT)),
+        };
+    };
+    const [without, withGoal] = [boxesOf(undefined), boxesOf('Cross the Moor and end what stirs in the Crypt')];
+    assert.ok(withGoal.goalHeight >= 2 * Constants.HUD_LINE_HEIGHT_PX, 'the goal has more than one line');
+    for (const box of ['boss', 'words']) {
+        assert.ok(without[box] < 600);
+        assert.equal(withGoal.top - withGoal[box], without.top - without[box], box);
+    }
+});
+
 test('in another zone the words are gone, and only a goal that has changed on the way is new', (t) => {
     const clock = fakeClock(t, 1000);
     const { manager, update } = storyOf(FIRST);
