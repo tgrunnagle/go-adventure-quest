@@ -92,6 +92,8 @@ const bladesAlong = async (page, way) => (await page.evaluate(() => window.blade
 const [UP, RIGHT] = [-3 * Math.PI / 4, -Math.PI / 4];
 
 test('AC1.1 of the weapons: a hero hurts a skeleton straight above it, with a sword half as long there as to the side', async ({ newPlayerPage }) => {
+  // It takes longer than 15 s: with two pages open she strikes to the side, then leads the skeleton to where it is straight
+  // above her, and strikes until both pages have drawn a frame with the sword straight up
   test.setTimeout(60_000);
   const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
   const pages = [alice, bob];

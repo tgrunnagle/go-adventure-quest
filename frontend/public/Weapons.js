@@ -5,6 +5,8 @@ export const WINDUP = 'windup';
 const RECOVERY = 'recovery';
 // The angle of a weapon at rest
 export const REST_RAD = 0.9;
+// How far back to one side a brute holds its maul while it winds up and charges
+export const MAUL_RAISED_RAD = -1.55;
 
 // The angle of a weapon that strikes, from the direction of the actor: raised to one side before the
 // blow, across to the other in it, and at rest without one. sec is the time since that part began. A blow goes halfArcRad

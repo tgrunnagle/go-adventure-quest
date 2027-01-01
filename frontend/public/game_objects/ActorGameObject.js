@@ -4,7 +4,7 @@ import { Constants } from '../Constants.js';
 import { playerColor } from '../PlayerColor.js';
 import { levelShare, skillSlots, sweepOfSkill } from '../Progression.js';
 import { FRAMES, ROLL_FRAMES, sprites } from '../Sprites.js';
-import { bowPose, REST_RAD, SKILL_LOOKS, sweepPose, weaponAngle, weaponOf, WINDUP } from '../Weapons.js';
+import { bowPose, MAUL_RAISED_RAD, REST_RAD, SKILL_LOOKS, sweepPose, weaponAngle, weaponOf, WINDUP } from '../Weapons.js';
 import { drawAtScale, drawOutlinedText, GameObjectWithPosition } from './GameObject.js';
 
 // The parts of an attack in the state `sw`, SwingWindup, SwingStrike and SwingRecovery on the server.
@@ -160,12 +160,12 @@ class ActorGameObject extends GameObjectWithPosition {
         const grip = rad - Constants.ACTOR_WEAPON_INSET_PX;
         const { w: width, h: height } = FRAMES[frame];
         const length = this.sweep ? rad + this.sweep.reachPx - grip : width;
-        const shown = projectedLength(dir + angle);
+        const foreshortening = projectedLength(dir + angle);
         canvasCtx.save();
         canvasCtx.translate(x, y);
         canvasCtx.rotate(projectAngle(dir + angle));
-        canvasCtx.translate(grip * shown, 0);
-        canvasCtx.scale(length / width * shown, 1);
+        canvasCtx.translate(grip * foreshortening, 0);
+        canvasCtx.scale(length / width * foreshortening, 1);
         sprites.draw(canvasCtx, frame, 0, -height / 2);
         canvasCtx.restore();
     }
@@ -458,7 +458,7 @@ export const ENEMY_LOOKS = new Map([
         color: Constants.BRUTE_COLOR,
         attackSound: 'swing',
         // Held back while it charges: it is the brute that hits
-        weaponPose: (swing) => ({ frame: 'maul', angle: [WINDUP, STRIKE].includes(swing) ? -1.55 : REST_RAD }),
+        weaponPose: (swing) => ({ frame: 'maul', angle: [WINDUP, STRIKE].includes(swing) ? MAUL_RAISED_RAD : REST_RAD }),
     }],
     ['marauder', {
         sprite: 'marauder',
