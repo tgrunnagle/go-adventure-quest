@@ -15,6 +15,7 @@ const (
 	ObjectTypeItem       = "item"
 	ObjectTypePassage    = "passage"
 	ObjectTypeGate       = "gate"
+	ObjectTypeNPC        = "npc"
 )
 
 // State keys, besides those of the engine.
@@ -34,6 +35,8 @@ const (
 	StateEngaged = "eng"
 	// StateControlled is whether inputs move an enemy now: it gets some and has a target
 	StateControlled = "ctl"
+	// StateSlow is the sim time in milliseconds at which the slow of an enemy ends, or 0 without one (see slow.go)
+	StateSlow = "slow"
 	// StateKills is how many enemies a hero has helped to kill since the reset
 	StateKills = "kills"
 	// StateLevel is the level of a hero, and StateXP its experience in all (see progression.go)
@@ -81,6 +84,10 @@ const (
 	// StateOpen is whether a gate is open, and StateLever the place of its lever
 	StateOpen  = "open"
 	StateLever = "lever"
+	// StateLook is the picture of an NPC
+	StateLook = "look"
+	// StateTalk is the line of the conversation that a hero is in, as a text with JSON (see talkState), or ""
+	StateTalk = "talk"
 )
 
 // The parts of an attack. The blow falls between the wind-up and the recovery: at once, or for a charge
@@ -135,6 +142,7 @@ const (
 	EventSkillInput     game_objects.EventType = "skill_input"
 	EventUseSkillInput  game_objects.EventType = "use_skill_input"
 	EventAssignInput    game_objects.EventType = "assign_input"
+	EventTalkInput      game_objects.EventType = "talk_input"
 
 	// EventActorHit is a blow that hit: objectID, attackerID, damage, x and y
 	EventActorHit game_objects.EventType = "actor_hit"
@@ -148,6 +156,9 @@ const (
 	// EventExploded is a bolt that has exploded: attackerID is who shot it, x and y are the centre, and radius is how far
 	// it reaches
 	EventExploded game_objects.EventType = "exploded"
+	// EventChained is one use of a chain, also if it strikes nobody: attackerID, x and y, which are those of the hero, and
+	// points, the places [x, y] that it goes to one after the other, from the hero to the last enemy that it reaches
+	EventChained game_objects.EventType = "chained"
 )
 
 // The keys of the data of the input events.
@@ -202,6 +213,12 @@ const actionSkill = "skill"
 // actionAssign is the type of the action that puts an active skill in a slot, or empties one.
 const actionAssign = "assign"
 
+// The types of the actions that begin or end a conversation with an NPC, and pick a choice in it.
+const (
+	actionTalk   = "talk"
+	actionChoose = "choose"
+)
+
 const (
 	// SightPx is how far away an enemy sees a hero that no wall hides
 	SightPx = 260.0
@@ -219,6 +236,10 @@ const (
 	PassageTouchPx = 24.0
 	// PickupPx is how near to an item a hero has to be to pick it up
 	PickupPx = 40.0
+	// TalkPx is how near to an NPC a hero has to be to begin a conversation, and TalkEndPx how far away it can go until
+	// that ends
+	TalkPx    = 60.0
+	TalkEndPx = 90.0
 	// SpawnSpacingPx is how far apart heroes come to life at one place
 	SpawnSpacingPx = 36.0
 	// pressBuffer is how long the press of an attack, a skill or a roll waits until it can begin: for the attack,

@@ -3,6 +3,7 @@ import { AnimationsManager } from './AnimationsManager.js';
 import { BlockLayer } from './BlockLayer.js';
 import { Camera, project } from './Camera.js';
 import { Constants } from './Constants.js';
+import { createChainAnimation } from './ChainEffects.js';
 import { createDefenceAnimation } from './DefenceEffects.js';
 import { createExplosionAnimation } from './ExplosionEffects.js';
 import { createBurstAnimation, Impact, isReducedMotion } from './KillEffects.js';
@@ -11,6 +12,7 @@ import { Solids } from './Movement.js';
 import { Prediction } from './Prediction.js';
 import { OWN_ONLY_SOUNDS, SoundPlayer } from './Sounds.js';
 import { itemInReach } from './Inventory.js';
+import { npcInReach } from './Talk.js';
 import { FRAMES, sprites } from './Sprites.js';
 import { Walls } from './Walls.js';
 import { worksWith } from './Progression.js';
@@ -32,6 +34,8 @@ export class GameStateManager {
         this.aimAngle = null;
         // The ID of the locked target, the enemy that the aim follows, or null without one (see switchLock())
         this.lockedId = null;
+        // Whether the player's hero is in a conversation, in which it begins no other one
+        this.isTalking = false;
 
         this.setCurrentPlayerObjectId = this.setCurrentPlayerObjectId.bind(this);
         this.handleGameStateUpdate = this.handleGameStateUpdate.bind(this);
@@ -276,6 +280,9 @@ export class GameStateManager {
                     case "exploded":
                         this.handleExploded(event.data);
                         break;
+                    case "chained":
+                        this.handleChained(event.data);
+                        break;
                     case "actor_died":
                         this.handleActorDied(event.data);
                         break;
@@ -330,6 +337,14 @@ export class GameStateManager {
     handleExploded({ attackerID: attackerId, x, y, radius }) {
         this.animationManager.registerAnimation(createExplosionAnimation(x, y, radius));
         this.playSound('explosion', this.isCurrentPlayer(attackerId));
+    }
+
+    // A chain of lightning that has gone over these places, from that of its caster on. Its sound is that of the cast
+    handleChained({ points }) {
+        this.animationManager.registerAnimation(createChainAnimation(points.map(([x, y]) => {
+            const [bodyX, bodyY] = this.bodyAt(x, y);
+            return { x: bodyX, y: bodyY };
+        })));
     }
 
     // The death of an actor, by all those who harmed it
@@ -460,8 +475,11 @@ export class GameStateManager {
             else part.draw(canvasCtx, this.blockLayer.theme ?? DEFAULT_THEME);
         });
         byDepth.forEach(({ object }) => object.renderOver(canvasCtx, timestamp, viewer, this.gamePxPerOverlayPx));
-        // By the key of the device that the player aims with
-        itemInReach(this.gameObjects, viewer)?.drawPrompt(canvasCtx, this.aimAngle == null ? 'E' : 'Y', this.gamePxPerOverlayPx);
+        // By the key of the device that the player aims with, which does one thing at a time
+        const key = this.isPadUsed ? 'Y' : 'E';
+        const item = itemInReach(this.gameObjects, viewer);
+        item?.drawPrompt(canvasCtx, key, this.gamePxPerOverlayPx);
+        npcInReach(this.gameObjects, viewer)?.drawPrompt(canvasCtx, item || this.isTalking ? null : key, this.gamePxPerOverlayPx);
         this.animationManager.render(canvasCtx, timestamp);
         canvasCtx.restore();
     }
@@ -529,6 +547,11 @@ export class GameStateManager {
         if (angle != null) this.setLock(null);
         else if (this.lockedTarget) return;
         this.aimAngle = angle ?? (this.pointer ? player.clientState.dir : player.serverState.dir);
+    }
+
+    // Whether the player aims with the controller, and not with the mouse. Under a lock a button does not change that
+    get isPadUsed() {
+        return this.aimAngle != null;
     }
 
     // Lets the mouse aim again

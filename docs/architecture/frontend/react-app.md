@@ -183,6 +183,7 @@ children (what else lies over the game)
 - `onInventoryChange` - Sets the weapons of the player's hero, or null for a spectator,
   once for each change
 - `onHeroSheetChange` - Sets the level, the attributes and the skills of the hero, in the same way
+- `onTalkChange` - Sets the line of the [conversation](talk-window.md), or null
 - `onOpenWindowChange` - Which window is open: `menu`, `inventory`, `hero` or null
 - `onUnmarkedChange` - Sets who is listed below the [zone map](#zone-map), or null in a room without one, once for each
   change
@@ -206,6 +207,7 @@ over with a "Back to the lobby" button, and with "Sign in" too if the login has 
 - **The text of a spectator** at the bottom.
 - **The menu** ([GameMenu](../../../frontend/src/components/GameMenu.js)) or the window of the [inventory](#inventory-window) or the [hero](#hero-window), at the
   right. `openWindow` of `GameModule` says which one is open, so opening one closes the others.
+- **The [talk window](talk-window.md#the-window)** at the bottom right, in a conversation, whatever `openWindow` says.
 - **Messages** in the middle at the top: "Connecting to server...", an error, or the [way back](#the-way-back), so they show
   whichever window is open. Only a modal window, that of the settings, is over them.
 
@@ -296,8 +298,8 @@ otherwise works as the inventory window does, in whose place it opens.
 - **−1** takes one back, and is disabled at the start of the attribute. So it is for a point that a learned skill needs, and the row says which: "Bulwark needs 20".
 - **+1** of a skill learns a rank, and is disabled without a free skill point, at the last rank, and without what the skill needs, which its row says: "Needs 20 Constitution",
   "Needs Vigor". **−1** takes a rank back, and is disabled at rank 0 and for a rank that another skill needs: "Bulwark needs rank 1".
-- An [active skill](../backend/progression.md#active-skills) shows its damage with the weapon in hand now and at the next rank, or "Needs a melee weapon" with one that it does not work with. A [spell](../backend/progression.md#spells) shows its own damage, whatever the weapon. Below that are
-  its synergy, how far it explodes, its stamina, rounded up, or of a spell its mana, and its cooldown. Challenge shows how much it heals, and below that its taunt.
+- An [active skill](../backend/progression.md#active-skills) shows its damage with the weapon in hand now and at the next rank, or "Needs a melee weapon" with one that it does not work with. A [spell](../backend/spells.md#spells) shows its own damage, whatever the weapon. Below that are
+  its synergy, how far it explodes or reaches, whom it strikes and how long it slows, its stamina, rounded up, or of a spell its mana, and its cooldown. Challenge shows how much it heals, and below that its taunt.
 - **Slot 1 to 4**: a learned active skill has a button for each [slot](../backend/progression.md#slots). The one that it is in is pressed (`aria-pressed`). Another one
   moves it there, where it changes places with what is there, and the pressed one empties its slot.
 - **Take back all points** does not ask, since it costs nothing to spend them again.

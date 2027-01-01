@@ -7,7 +7,7 @@ import { turnWalkKeys } from '../public/WalkKeys.js';
 import { fakePad, heroState } from './fake-browser.mjs';
 import {
     aimMessage, aimStick, assertSameAngle, attackMessage, dodgeMessage, enemyState, gameWithEnemies, guardMessage, HERO, keyMessage, loadGameWithInput, managerWithPlayer, overPlace, padAttack, skillMessage, TURNED_KEYS, walkMessages,
-    PLAYER_ID, playerUpdate,
+    chooseMessage, loadGameWithMaren, MAREN, PLAYER_ID, playerUpdate, talkMessage, talkOf,
 } from './fake-game.mjs';
 
 // AC2.4 and AC2.7: Space rolls, and does not strike
@@ -1010,4 +1010,120 @@ test('AC2.4 of the lock: nothing that the page sends names the target or the loc
     }
     assert.deepEqual(all.filter(({ payload }) => payload.target).map(({ payload }) => payload.target), ['bash'], 'the only target is the skill');
     assert.deepEqual([...new Set(all.map(({ type, payload }) => payload.type ?? type))].sort(), ['Click', 'ClientState', 'Key', 'dodge', 'guard', 'pickup', 'skill']);
+});
+
+const SKILLS = { skills: 'bash:1,whirl:1', bar: 'bash,whirl,,' };
+const pickup = { type: 'Action', payload: { type: 'pickup' } };
+
+// AC2.2 of the NPCs
+test('in a conversation the keys 1 to 4 pick a choice, and after it they use the skills again', async (t) => {
+    const { press, release, update, actions, sent, heard } = await loadGameWithMaren(t);
+    const keys = () => ['1', '2', '3', '4'].forEach(key => press(key));
+    update(SKILLS);
+    press('1');
+    assert.deepEqual(actions(), [skillMessage('bash')]);
+    assert.deepEqual(heard(), []);
+
+    update({ ...SKILLS, talk: talkOf('hello', 'Who are you?', 'Goodbye.') });
+    assert.deepEqual(heard(), [{
+        name: 'Maren', text: 'The line hello.', selected: null,
+        choices: [{ id: 'npc-maren.hello.1', text: 'Who are you?' }, { id: 'npc-maren.hello.2', text: 'Goodbye.' }],
+    }]);
+    keys();
+    assert.deepEqual(actions(), [chooseMessage('npc-maren.hello.1'), chooseMessage('npc-maren.hello.2')], 'no skill, also for a key without a choice');
+    press('1', { repeat: true });
+    assert.deepEqual(actions(), []);
+
+    // The same line in another update is no news
+    update({ ...SKILLS, y: 101, talk: talkOf('hello', 'Who are you?', 'Goodbye.') });
+    assert.deepEqual(heard(), []);
+    update({ ...SKILLS, talk: talkOf('who', 'Goodbye.') });
+    assert.deepEqual(heard().map(({ text }) => text), ['The line who.']);
+    press('1');
+    assert.deepEqual(actions(), [chooseMessage('npc-maren.who.1')]);
+
+    // To walk, to roll and to guard work as always
+    press('d');
+    assert.deepEqual(sent(), walkMessages('D', true));
+    press(' ');
+    assert.deepEqual(actions().map(({ payload }) => payload.type), ['dodge']);
+    release('d');
+
+    update({ ...SKILLS, talk: '' });
+    assert.deepEqual(heard(), [null]);
+    press('1');
+    assert.deepEqual(actions(), [skillMessage('bash')]);
+});
+
+// AC2.2 of the NPCs
+test('Escape ends the conversation, and only the next one opens the menu', async (t) => {
+    const { game, press, update, actions, heard } = await loadGameWithMaren(t);
+    game.setOpenWindow(null);
+    const talking = { talk: talkOf('hello', 'Goodbye.') };
+    update(talking);
+    heard();
+    press('Escape');
+    assert.deepEqual([heard(), actions(), game.openWindow], [[null], [talkMessage()], null]);
+
+    // An update from before the server heard of it does not bring the window back
+    update({ ...talking, y: 101 });
+    assert.deepEqual(heard(), []);
+    press('Escape');
+    assert.deepEqual([actions(), game.openWindow], [[], 'menu']);
+    press('Escape');
+    assert.equal(game.openWindow, null);
+
+    // A new conversation at the same line shows again, also if no update had the end
+    press('e');
+    assert.deepEqual(actions(), [talkMessage(MAREN.id)]);
+    update(talking);
+    assert.deepEqual(heard().map(({ text }) => text), ['The line hello.']);
+
+    // The menu that lies over the conversation closes first
+    game.toggleMenu();
+    press('Escape');
+    assert.deepEqual([game.openWindow, heard()], [null, []]);
+
+    // The server has missed the end while there was no connection
+    const { socket } = game;
+    game.socket = null;
+    t.mock.method(console, 'error', () => {});
+    press('Escape');
+    assert.deepEqual(heard(), [null]);
+    game.socket = socket;
+    game.handleRejoinGameResponse({ success: true, playerId: PLAYER_ID, roomId: 'room-1' });
+    update(talking);
+    assert.equal(heard().length, 1);
+});
+
+// AC2.3 of the NPCs
+test('with an item and an NPC in reach E picks the item up, and then talks', async (t) => {
+    const { game, press, update, actions } = await loadGameWithMaren(t);
+    const item = { id: 'item-1', objectType: 'item', kind: 'bow', x: 100, y: 110, own: '' };
+    const pressE = () => {
+        press('e');
+        return actions();
+    };
+    update({}, { 'item-1': item });
+    assert.deepEqual(pressE(), [pickup]);
+    update({}, { 'item-1': { ...item, own: PLAYER_ID } });
+    assert.deepEqual(pressE(), [talkMessage(MAREN.id)]);
+
+    // To the nearest one, and only in reach
+    const tobb = { ...MAREN, id: 'npc-tobb', name: 'Tobb', y: 150 };
+    update({}, { 'npc-tobb': tobb });
+    assert.deepEqual(pressE(), [talkMessage('npc-tobb')]);
+    update({ y: 99 }, { 'npc-tobb': { ...tobb, y: 400 } });
+    assert.deepEqual(pressE(), [pickup], '61 px away');
+    update({ dead: true });
+    assert.deepEqual(pressE(), []);
+
+    // Not again to somebody it talks with
+    update({ talk: talkOf('hello', 'Goodbye.') });
+    assert.deepEqual(pressE(), []);
+    update({ talk: talkOf('hello', 'Goodbye.') }, { 'item-1': item });
+    assert.deepEqual(pressE(), [pickup]);
+
+    game.exitGame();
+    assert.equal(game.talk, null);
 });

@@ -3,9 +3,10 @@ import { Constants } from './Constants.js';
 import { shouldSendAim, wrapAngle } from './Aim.js';
 import { unprojectAngle } from './Camera.js';
 import { findPad, readPad } from './Gamepad.js';
-import { weaponsOf } from './Inventory.js';
+import { itemInReach, weaponsOf } from './Inventory.js';
 import { hasManaFor, heroSheet, manaCostOf, SLOT_COUNT, slotsOf, worksWith } from './Progression.js';
 import { sprites } from './Sprites.js';
+import { npcInReach, readTalk } from './Talk.js';
 import { overlayScaleOf, viewOf } from './View.js';
 import { isWalkKey, turnWalkKeys } from './WalkKeys.js';
 import { drawZoneMap, marksOf, unmarkedOf, zoneMapScale, zoneMapSize } from './ZoneMap.js';
@@ -20,6 +21,7 @@ const defaultOptions = () => {
     onSettingsChange: null,
     onInventoryChange: null,
     onHeroSheetChange: null,
+    onTalkChange: null,
     // Called with the window that is open, MENU, INVENTORY or HERO, or null without any
     onOpenWindowChange: null,
     onUnmarkedChange: null,
@@ -109,6 +111,13 @@ class Game {
     this.inventory = null;
     // Its level, its attributes and its skills (see heroSheet in Progression.js), or null without a hero
     this.heroSheet = null;
+    // The line that an NPC says to it and the choices, as { name, text, choices, selected } (see readTalk in Talk.js), or
+    // null without a conversation. selected is the place of the choice that the controller is at, or null before it is used
+    this.talk = null;
+    // The state key talk from which that is, and whether the player has left the conversation, of which the server may
+    // not know yet
+    this.talkState = '';
+    this.isTalkLeft = false;
     // MENU, INVENTORY, HERO or null. The zone map is apart from them
     this.openWindow = null;
     // The weapon that the player last asked for, as { id, atMs }: the server equips it after an attack, a roll
@@ -247,6 +256,10 @@ class Game {
       this.options.onHeroSheetChange = callbacks.onHeroSheetChange;
       this.options.onHeroSheetChange(this.heroSheet);
     }
+    if (callbacks.onTalkChange) {
+      this.options.onTalkChange = callbacks.onTalkChange;
+      this.options.onTalkChange(this.talk);
+    }
     if (callbacks.onOpenWindowChange) {
       this.options.onOpenWindowChange = callbacks.onOpenWindowChange;
       this.options.onOpenWindowChange(this.openWindow);
@@ -328,6 +341,8 @@ class Game {
     this.setSettings(null);
     this.setInventory(null);
     this.setHeroSheet(null);
+    this.setTalk(null);
+    this.isTalkLeft = false;
     this.setParty(null);
     this.keysPressed.clear();
     this.walkKeys = [];
@@ -599,6 +614,8 @@ class Game {
     }
 
     this.gameStateManager.setLock(null);
+    // The server may have missed that the player has left a conversation
+    this.isTalkLeft = false;
 
     // The updates that follow are numbered by this room, which may be another one
     this.gameStateManager.startUpdateOrder();
@@ -657,6 +674,8 @@ class Game {
       this.setIsSpectator(!(this.playerInfo?.playerId in (payload.objectStates ?? {})));
       this.awaitsNewZone = false;
     }
+    // No conversation goes on in another zone
+    this.updateTalk();
     // Until then the page keeps the settings and the items of the zone before, and its windows stay open
     if (this.awaitsNewZone) return;
     this.setSettings(this.gameStateManager.settings);
@@ -692,6 +711,58 @@ class Game {
     if (JSON.stringify(sheet) === JSON.stringify(this.heroSheet)) return;
     this.heroSheet = sheet;
     if (this.options.onHeroSheetChange) this.options.onHeroSheetChange(sheet);
+  }
+
+  // Takes over the line that the hero has on the server
+  updateTalk() {
+    const state = this.ownHero()?.talk ?? '';
+    if (!state) this.isTalkLeft = false;
+    if (!state || this.isTalkLeft) {
+      this.setTalk(null);
+    } else if (!this.talk || state !== this.talkState) {
+      this.talkState = state;
+      const talk = readTalk(this.gameStateManager.gameObjects, state);
+      this.setTalk({ ...talk, selected: this.gameStateManager.isPadUsed ? 0 : null });
+    }
+  }
+
+  // Sets the line of the conversation, and tells the page if it changed
+  setTalk(talk) {
+    if (talk === this.talk) return;
+    this.talk = talk;
+    this.gameStateManager.isTalking = Boolean(talk);
+    if (this.options.onTalkChange) this.options.onTalkChange(talk);
+  }
+
+  // Picks the choice at a place of the line, if there is one. Its ID names the line, so the server drops a second press
+  choose(index) {
+    const choice = this.talk?.choices[index];
+    if (choice) this.sendInput('Action', { type: 'choose', target: choice.id });
+  }
+
+  // Ends the conversation, for the page at once. Returns whether there was one
+  leaveTalk() {
+    if (!this.talk) return false;
+    this.sendInput('Action', { type: 'talk' });
+    this.isTalkLeft = true;
+    this.setTalk(null);
+    return true;
+  }
+
+  // Moves the controller by some choices, from the last one on to the first
+  selectChoice(step) {
+    const count = this.talk?.choices.length;
+    if (!count) return;
+    const { selected } = this.talk;
+    this.setTalk({ ...this.talk, selected: selected === null ? 0 : (selected + step + count) % count });
+  }
+
+  // Picks the choice that the controller is at, or ends a conversation without any. Before it is at one, it goes to the first
+  pickChoice() {
+    if (!this.talk) return;
+    if (this.talk.choices.length === 0) this.leaveTalk();
+    else if (this.talk.selected === null) this.selectChoice(0);
+    else this.choose(this.talk.selected);
   }
 
   // Opens MENU, INVENTORY or HERO in place of the window that is open, or with null closes that
@@ -797,6 +868,19 @@ class Game {
     const hero = this.ownHero();
     if (!hero || hero.dead) return false;
     return this.sendInput('Action', action);
+  }
+
+  // What E and Y do: pick up the item in reach, or without one talk to the NPC in reach
+  interact() {
+    const { gameObjects } = this.gameStateManager;
+    const hero = gameObjects[this.playerInfo?.playerId];
+    const npc = npcInReach(gameObjects, hero);
+    if (!npc || itemInReach(gameObjects, hero)) {
+      this.pickUp();
+    } else if (!this.talk) {
+      this.isTalkLeft = false;
+      this.sendInput('Action', { type: 'talk', target: npc.serverState.id });
+    }
   }
 
   // Picks up the nearest item in reach
@@ -933,14 +1017,16 @@ class Game {
   // Input handling
   handleKeyDown(e) {
     if (this.canvas?.isConnected) {
-      if (isKeyPress(e, 'E')) this.pickUp();
+      if (isKeyPress(e, 'E')) this.interact();
       if (isKeyPress(e, 'Q')) this.nextWeapon();
       if (isKeyPress(e, 'I')) this.toggleInventory();
       if (isKeyPress(e, 'K')) this.toggleHero();
       if (isKeyPress(e, 'M')) this.toggleZoneMap();
       if (isKeyPress(e, 'Z')) this.switchLock();
       for (let slot = 1; slot <= SLOT_COUNT; slot++) {
-        if (isKeyPress(e, String(slot))) this.useSlot(slot);
+        if (!isKeyPress(e, String(slot))) continue;
+        if (this.talk) this.choose(slot - 1);
+        else this.useSlot(slot);
       }
     }
 
@@ -958,13 +1044,13 @@ class Game {
     if (key && !e.repeat) this.changeKeys(KEYBOARD, [], [key]);
   }
 
-  // Opens and closes the menu, unless the browser closes something else with the key: a modal window, such as that of
+  // Ends a conversation, or else opens and closes the menu, unless the browser closes something else with the key: a modal window, such as that of
   // the settings, or the list of a select, which then gives up the focus so that the next press is the menu's
   handleEscape(e) {
     if (e.key !== 'Escape' || e.repeat || !this.pageCanvas?.isConnected) return;
     if (document.querySelector('dialog:modal')) return;
     if (e.target?.closest?.('select')) e.target.blur();
-    else this.toggleMenu();
+    else if (this.openWindow === MENU || !this.leaveTalk()) this.toggleMenu();
   }
 
   handleKeyUp(e) {
@@ -1173,7 +1259,7 @@ class Game {
     if (!pad) return null;
 
     const before = this.padState;
-    const now = readPad(pad, before);
+    const now = readPad(pad, before, Boolean(this.talk));
     this.padState = now;
     if (now.isButtonPressed) this.unlockSounds();
     if (now.isButtonPressed || now.aimAngle != null) {
@@ -1189,7 +1275,9 @@ class Game {
 
     if (before.isGuardHeld && !now.isGuardHeld) this.releaseGuard(PAD);
     if (now.isGuardHeld && !before.isGuardHeld) this.pressGuard(PAD);
-    if (now.isPickUpPressed) this.pickUp();
+    if (now.choiceStep) this.selectChoice(now.choiceStep);
+    if (now.isChoicePicked) this.pickChoice();
+    if (now.isInteractPressed) this.interact();
     if (now.isNextWeaponPressed) this.nextWeapon();
     if (now.isDodgePressed) this.dodge();
     now.slotsPressed.forEach(slot => this.useSlot(slot));

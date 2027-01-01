@@ -69,6 +69,10 @@ type Actor struct {
 	// wants to do with an item as soon as it neither attacks nor rolls
 	equipped   *Item
 	itemAction *itemAction
+	// talk is the conversation that a hero is in, or nil, and talksTo the ID of the NPC with whom it wants to begin one
+	// in the next tick (see npcs.go)
+	talk    *conversation
+	talksTo string
 	// begun is the attack that a hero began last, with the numbers that it had then
 	begun *Attack
 	// cooldowns are when active skills of a hero can start again, by their places in the file (see active.go)
@@ -88,6 +92,8 @@ type Actor struct {
 	chargeLeftPx             float64
 	chargeFromX, chargeFromY float64
 	trampled                 []*Actor
+	// slowUntil is when the slow of an enemy ends, or zero without one (see slow.go)
+	slowUntil time.Time
 
 	// diedAt is when the actor died, if it is dead
 	dead   bool
@@ -213,6 +219,7 @@ func (a *Actor) live(x, y float64) {
 	a.health, a.staminaLeft = full.maxHealth, float64(full.maxStamina)
 	a.setMana(float64(full.maxMana))
 	a.dead = false
+	a.slowUntil = time.Time{}
 	a.stop()
 	if a.brain != nil {
 		a.brain.wasEngaged = false
@@ -220,6 +227,7 @@ func (a *Actor) live(x, y float64) {
 		a.brain.tauntedUntil = time.Time{}
 	}
 	a.harmedBy = nil
+	a.endTalk()
 }
 
 // die ends the actor's life now.
@@ -228,7 +236,9 @@ func (a *Actor) die() {
 	a.diedAt = a.clock.Now()
 	a.health = 0
 	a.dx, a.dy = 0, 0
+	a.slowUntil = time.Time{}
 	a.stop()
+	a.endTalk()
 	a.itemAction = nil
 }
 
@@ -287,6 +297,7 @@ func (a *Actor) publish() bool {
 		next[StateLevel], next[StateXP] = levels.level(a.xp), a.xp
 		next[StateAttributes], next[StateSkills] = a.attributesText(), a.skillsText()
 		next[StateBar] = a.slotsText()
+		next[StateTalk] = a.talkText()
 		next[StateCheckpoint] = checkpoint
 		next[StateWeapon] = a.weapon().ID
 		next[StateEquipped] = ""
@@ -298,6 +309,7 @@ func (a *Actor) publish() bool {
 	} else {
 		next[StateEngaged] = a.brain.target != nil
 		next[StateControlled] = a.followsInputs()
+		next[StateSlow] = a.slowMs()
 	}
 	if a.kind.Boss != nil {
 		next[StateAttack] = ""
@@ -327,7 +339,7 @@ func (a *Actor) GetBoundingShape() geo.Shape {
 
 // GetEventTypes returns the inputs, which heroes and enemies take alike.
 func (a *Actor) GetEventTypes() []game_objects.EventType {
-	return []game_objects.EventType{EventMoveInput, EventTurnInput, EventAttackInput, EventInputReleased, EventItemInput, EventDodgeInput, EventGuardInput, EventAttributeInput, EventSkillInput, EventUseSkillInput, EventAssignInput}
+	return []game_objects.EventType{EventMoveInput, EventTurnInput, EventAttackInput, EventInputReleased, EventItemInput, EventDodgeInput, EventGuardInput, EventAttributeInput, EventSkillInput, EventUseSkillInput, EventAssignInput, EventTalkInput}
 }
 
 // Handle notes an input of the hero's player, or of whoever controls the enemy, or does it at once. It shows in the
@@ -370,6 +382,18 @@ func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObjec
 	if event.EventType == EventAssignInput {
 		if a.brain == nil {
 			a.assign(event)
+		}
+		return unchanged
+	}
+	if event.EventType == EventTalkInput {
+		// Nor do enemies talk
+		if a.brain == nil && !a.dead {
+			target, _ := event.Data[dataTarget].(string)
+			if event.Data[dataAction] == actionChoose {
+				a.answer(target)
+			} else {
+				a.noteTalk(target)
+			}
 		}
 		return unchanged
 	}
@@ -562,10 +586,14 @@ func (a *Actor) payFor(cost float64, isSpell bool) bool {
 
 // speed returns how fast the actor walks now.
 func (a *Actor) speed() float64 {
+	speed := a.kind.SpeedPxPerSec
 	if a.guardUp {
-		return a.kind.Guard.SpeedPxPerSec
+		speed = a.kind.Guard.SpeedPxPerSec
 	}
-	return a.kind.SpeedPxPerSec
+	if a.isSlow() {
+		speed *= slowSpeed
+	}
+	return speed
 }
 
 // steer returns the direction that the held keys give, as a vector of length 1 or 0. Of two opposite

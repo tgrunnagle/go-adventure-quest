@@ -188,8 +188,9 @@ test('figures, weapons and the fire keep their size on the screen and fill their
         ...Object.fromEntries(ACTORS.map(actor => [`${actor}Down0`, actor.startsWith('warden') ? [56, 64] : actor.startsWith('brute') ? [48, 52] : [32, 36]])),
         heroRollDown0: [28, 28],
         sword: [28, 10], boneClub: [27, 10], mace: [28, 10], longsword: [36, 10], maul: [32, 14], axe: [28, 18],
-        archerBow0: [20, 30], heroBow0: [20, 30], hunterBow0: [20, 30], bolt: [24, 10], heavyBolt: [38, 16], firebolt: [30, 14], fireball: [40, 22], glaive: [52, 18], greatsword: [46, 14], shield: [12, 32], shieldDown: [12, 16],
+        archerBow0: [20, 30], heroBow0: [20, 30], hunterBow0: [20, 30], bolt: [24, 10], heavyBolt: [38, 16], firebolt: [30, 14], fireball: [40, 22], icebolt: [32, 14], lightning: [46, 12], glaive: [52, 18], greatsword: [46, 14], shield: [12, 32], shieldDown: [12, 16],
         guard: [16, 44], reticle: [30, 30], fireOut: [28, 32], fireLit0: [28, 32], fireLit1: [28, 32],
+        maren: [32, 36], tobb: [32, 36], hangedMan: [56, 72],
     };
     for (const [name, [width, height]] of Object.entries(sizes)) {
         const ctx = recordingContext();
@@ -537,13 +538,16 @@ test('every sprite is used: each sheet holds frames or is a backdrop, and the cl
     // The rest of what lies on the ground, flies and burns
     draw(ctx => new (RENDERERS.get('bolt'))(boltState('b')).render(ctx, clockMs));
     draw(ctx => new (RENDERERS.get('bolt'))({ ...boltState('b'), rad: 8 }).render(ctx, clockMs));
-    for (const atk of ['firebolt', 'fireball']) draw(ctx => new (RENDERERS.get('bolt'))({ ...boltState('b'), atk }).render(ctx, clockMs));
+    for (const atk of ['firebolt', 'fireball', 'icebolt', 'lightning']) draw(ctx => new (RENDERERS.get('bolt'))({ ...boltState('b'), atk }).render(ctx, clockMs));
     for (const kind of ['longsword', 'bow']) {
         draw(ctx => new (RENDERERS.get('item'))({ id: 'i', objectType: 'item', kind, x: 1, y: 1, own: '' }).render(ctx, clockMs));
     }
     const viewer = new HeroGameObject(heroState('p', { cp: 'c' }));
     for (const ms of Array.from({ length: 20 }, (_, i) => i * 100)) for (const seenBy of [viewer, undefined]) {
         draw(ctx => new (RENDERERS.get('checkpoint'))({ id: 'c', objectType: 'checkpoint', x: 1, y: 1, rad: 14 }).render(ctx, clockMs + ms, seenBy));
+    }
+    for (const look of ['maren', 'tobb', 'hangedMan']) {
+        draw(ctx => new (RENDERERS.get('npc'))({ id: 'n', objectType: 'npc', name: 'N', look, x: 1, y: 1 }).render(ctx, clockMs));
     }
     draw(ctx => sprites.draw(ctx, 'reticle', 0, 0));
     const rock = new Walls();

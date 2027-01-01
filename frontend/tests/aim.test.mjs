@@ -8,7 +8,7 @@ import { GameStateManager } from '../public/GameStateManager.js';
 import { GameObjectWithPosition } from '../public/game_objects/GameObject.js';
 import { blockState, boltState, fakeClock, heroState, shownAt } from './fake-browser.mjs';
 import {
-    aimStick, attackMessage, enemyState, gameWithEnemies, guardMessage, HERO, loadGame, managerWithPlayer, overPlace, padAttack, PLAYER_ID, playerUpdate, skillMessage,
+    aimStick, attackMessage, enemyState, gameWithEnemies, guardMessage, HERO, loadGame, managerWithPlayer, MAREN, overPlace, padAttack, PLAYER_ID, playerUpdate, skillMessage,
 } from './fake-game.mjs';
 
 const assertClose = (actual, expected, tolerance = 1e-9) => {
@@ -510,7 +510,7 @@ test('AC1.1 of the lock: Z locks the living enemy in the view whose figure is ne
     const dead = { ...right, dead: true, h: 0 };
     update({}, left, dead);
     assert.equal(locksAt(project(right)), 'left', 'not a dead one');
-    for (const others of [[], [dead], [enemyState('outside', besideHero(425, 0))], [heroState('ben', besideHero(50, 0))]]) {
+    for (const others of [[], [dead], [enemyState('outside', besideHero(425, 0))], [heroState('ben', besideHero(50, 0))], [{ ...MAREN, ...besideHero(50, 0) }]]) {
         update({}, ...others);
         assert.equal(locksAt(project(HERO)), null, `with ${JSON.stringify(others)}`);
     }
@@ -729,4 +729,16 @@ test('the guard and a skill go to the locked target, without a height', async (t
         assert.deepEqual(messages.at(-1), message);
         assertClose(messages[0].payload.dir, wayTo(bones));
     }
+
+    // Each spell of Frost and Lightning too
+    const spells = ['icebolt', 'nova', 'lightning', 'chain'];
+    update({ skills: spells.map(spell => `${spell}:1`).join(), bar: spells.join() }, bones);
+    point(head);
+    spells.forEach((spell, i) => {
+        sent();
+        press(String(i + 1));
+        const messages = sent();
+        assert.deepEqual(messages.at(-1), skillMessage(spell));
+        assertClose(messages[0].payload.dir, wayTo(bones));
+    });
 });

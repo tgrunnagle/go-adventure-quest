@@ -105,10 +105,12 @@ Before the first push, each suite the branch touches passes once, and each level
 
 ### Browser tests (`test/e2e/`)
 
-- Import `test` and `expect` from `game.js`, not from Playwright. Its `newPlayerPage` fixture opens a page per player and closes it, and its helpers create, join and play games (`startTwoPlayerGame`, `expectPlayers`, `expectPlayerMoves`, `expectStrikes`). Those for fights are in `quest.js` (`walkTo`, `strike`), and `expectReadable` in `theme.js` checks the contrast of the texts of a page.
+- Import `test` and `expect` from `game.js`, not from Playwright. Its `newPlayerPage` fixture opens a page per player and closes it, and its helpers create, join and play games (`startTwoPlayerGame`, `expectPlayers`, `expectPlayerMoves`, `expectStrikes`). Those for walks and fights are in `quest.js` (`walkTo`, `walkToPlace`, `runAlong`, `fightUntil`, `runToHelp`), and `expectReadable` in `theme.js` checks the contrast of the texts of a page.
 - Act as a player does (clicks, keys, the gamepad), and find elements by role, label or text.
 - For multiplayer behaviour, check the result in the other player's page too: that shows it went through the server.
 - The game is drawn on a canvas. Read what the client holds or draws with `heldObjects`, `heroOf`, `heldSettings`, `shownTexts` and `expectShown`; only read `window.gameInstance`, don't change the game through it.
+- Don't steer a hero with a call to the page for each step: on a busy machine it runs past the place. Use the helpers of `quest.js`, whose steps run in the page (`pilot.js`), also for what a hero has to do in time while an enemy strikes. A hero walks on a little after its keys are let go, so measure from where it stands, not from where it was sent.
+- At most 8 tests run at once (`playwright.config.js`): more starve the pages, which play in real time.
 - Use `expect.poll` for state that arrives over the WebSocket. Let nothing random decide the result.
 - `startGame` and `createGame`, and `createWorld` of the login tests, create a game whose enemies follow their scripts. Pass `trainedEnemies: true` only in a test of the trained models: their choices are random, and such a game takes one of the Bot Service's 10 places for controlled rooms, for up to 2 minutes after the test, so repeating such tests many times exhausts them.
 - What needs an account goes in `test/e2e/login/`, whose `keycloak.js` makes accounts (`newAccount`), signs in (`signIn`), ends sessions and shortens the life of tokens. Everything else is tested without login.

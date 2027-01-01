@@ -33,8 +33,11 @@ frontend/
 │   ├── Weapons.js                  # The look, name and numbers of each weapon
 │   ├── Progression.js              # How experience gives levels, and what attributes and skills give
 │   ├── Inventory.js                # What a hero holds, and the item in its reach
+│   ├── Talk.js                     # The NPC in reach of a hero, and the line of its conversation
 │   ├── AnimationsManager.js        # Short-lived visual effects
 │   ├── DefenceEffects.js           # Sparks of a blow that met a guard, and the flash of a parry
+│   ├── ChainEffects.js             # The path of Chain Lightning
+│   ├── NovaEffects.js              # The ring of Frost Nova
 │   ├── ExplosionEffects.js         # The fire of a spell that explodes
 │   ├── KillEffects.js              # A kill's particles, shake and hit-pause, reduced motion
 │   ├── KillFeed.js                 # Who killed whom, at the top right
@@ -54,7 +57,7 @@ frontend/
 │   ├── Walls.js                    # Blocks as walls that stand up, see-through in front of something
 │   ├── sprites/                    # Sprite sheets
 │   │   ├── tiles.png               # Tiles of the walls, a row per room theme (generated)
-│   │   ├── quest.png               # Hero, enemies, weapons, bolt, fires, guard, stars and reticle (generated)
+│   │   ├── quest.png               # Hero, enemies, NPCs, weapons, bolt, fires, guard, stars and reticle (generated)
 │   │   └── backdrop-<theme>.png    # Backdrop of each room theme (generated)
 │   └── game_objects/
 │       ├── registry.js             # RENDERERS: the class of each objectType
@@ -63,6 +66,7 @@ frontend/
 │       ├── CheckpointGameObject.js # The fires of checkpoints
 │       ├── PassageGameObject.js    # The passages to other zones
 │       ├── GateGameObject.js       # The gates and their levers
+│       ├── NpcGameObject.js        # Who stands on the map and talks
 │       ├── BoltGameObject.js       # What archers, bows and spells shoot
 │       ├── ItemGameObject.js       # A weapon on the ground
 │       └── BlockGameObject.js      # Static walls
@@ -95,6 +99,9 @@ frontend/
 │   │   ├── InventoryWindow.js      # The window with the weapons of the player's hero
 │   │   ├── HeroWindow.js           # The window with the level, the attributes and the skill trees of the player's hero
 │   │   ├── HeroWindows.css         # The style of both windows
+│   │   ├── TalkWindow.js           # The window with what an NPC says, and the choices
+│   │   ├── TalkWindow.test.js
+│   │   ├── TalkWindow.css
 │   │   ├── ZoneMapWindow.js        # The window with the map of the zone
 │   │   ├── ZoneMapWindow.css
 │   │   └── GameWrapper.js          # Canvas, overlay and game engine bridge
@@ -134,7 +141,7 @@ frontend/
 │   ├── generate-art.js             # Draws the pages' images in src/assets/, run by hand
 │   ├── generate-room-art.js        # Draws tiles.png and the backdrops, run by hand
 │   ├── generate-quest-art.js       # Draws quest.png, run by hand
-│   ├── figures.js                  # The heroes and enemies as solid models, seen from each direction
+│   ├── figures.js                  # The heroes, enemies and NPCs as solid models, seen from each direction
 │   ├── room-tiles.js               # The tiles of each room theme, drawn by rules
 │   └── pixel-art.js                # What the art scripts share
 ├── Dockerfile                      # Builds with Node, serves the build with nginx
@@ -204,6 +211,7 @@ menu](react-app.md#overlay-and-menu)). They connect via a global singleton:
 | Canvas rendering | [GameStateManager.js](../../../frontend/public/GameStateManager.js) | `render()`, `renderWorld()`, `drawWorld()` |
 | Effects of a guard | [DefenceEffects.js](../../../frontend/public/DefenceEffects.js) | `createDefenceAnimation` |
 | Explosions | [ExplosionEffects.js](../../../frontend/public/ExplosionEffects.js) | `createExplosionAnimation` |
+| Ring of ice, path of lightning | [NovaEffects.js](../../../frontend/public/NovaEffects.js), [ChainEffects.js](../../../frontend/public/ChainEffects.js) | `drawNova`, `createChainAnimation` |
 | Kill effects | [KillEffects.js](../../../frontend/public/KillEffects.js) | `createBurstAnimation`, `Impact` |
 | Kill feed | [KillFeed.js](../../../frontend/public/KillFeed.js) | `KillFeed` |
 | Sounds and mute | [Sounds.js](../../../frontend/public/Sounds.js) | `SOUNDS`, `OWN_ONLY_SOUNDS`, `SoundPlayer` |

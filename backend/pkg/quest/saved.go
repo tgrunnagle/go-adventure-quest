@@ -19,12 +19,15 @@ const (
 	// them would free all ranks of a hero that has learned one, so it has to refuse the world. It went up to 9 with the
 	// bosses: a server from before them would forget that one has left its item, and to 10 with the slots, which one from
 	// before them would forget. It went up to 11 with mana, though no field is new: a server from before it does not know
-	// Intelligence and the spells, and would free all points of a hero that has some on them.
-	savedVersion = 11
-	// slotsVersion is from before Intelligence and the spells. bossesVersion has no slots either. activesVersion has no
+	// Intelligence and the spells, and would free all points of a hero that has some on them. And it went up to 12 with Frost
+	// and Lightning, again without a new field: a server from before them would free all ranks of a hero that has learned one
+	// of their skills.
+	savedVersion = 12
+	// manaVersion is from before Frost and Lightning. slotsVersion has no Intelligence and no spells either. bossesVersion has no slots either. activesVersion has no
 	// bosses either. gatesVersion is from before there were active skills either. skillsVersion has no gates either,
 	// attributesVersion no skills either, experienceVersion no attributes either, and zonesVersion, the first with zones,
 	// no experience either. All else is as in savedVersion
+	manaVersion       = 11
 	slotsVersion      = 10
 	bossesVersion     = 9
 	activesVersion    = 8
@@ -335,7 +338,7 @@ func checkKind(kind string) error {
 }
 
 // readVersions are those of a savedZone or savedHero that can be read.
-var readVersions = []int{zonesVersion, experienceVersion, attributesVersion, skillsVersion, gatesVersion, activesVersion, bossesVersion, slotsVersion, savedVersion}
+var readVersions = []int{zonesVersion, experienceVersion, attributesVersion, skillsVersion, gatesVersion, activesVersion, bossesVersion, slotsVersion, manaVersion, savedVersion}
 
 var errUnreadable = errors.New("its items cannot be read")
 

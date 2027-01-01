@@ -40,13 +40,16 @@ export const ACTIVE_PER_POINT = { cooldownPercent: 0.5, costPercent: 0.25 };
 
 // The skill trees, in the order in which the window shows them. A passive skill has an ID on the server, and each rank
 // gives what perRank says: damagePercent is for the weapons of attackSet, guardStaminaPercent is how much less a blocked
-// blow costs, and manaBackPercent how much more mana comes back in a second. An active one has an attack that works with
+// blow costs, manaBackPercent how much more mana comes back in a second, slowMs how much longer slows last, and spellPercent
+// how much more damage the spells of its tree do. An active one has an attack that works with
 // the weapons of its attackSet: damagePercent of the damage of the weapon at rank 1, damagePercentPerRank more for each further rank, and more for each rank of the skill of its synergy. perPoint
 // is what a point on the attribute of the tree gives its attack. One without an attackSet works with any weapon. That is a
 // taunt: it heals, at rank 1 as much as its attack says and healPerRank more for each further rank, and taunts within
 // tauntRadiusPx. Or it is a spell, which costs mana in place of stamina. Its damage is not that of the weapon: damage at rank
 // 1, damagePerRank more for each further rank and for each rank of the skill of its synergy, and then damagePercent more for
-// each point. One with an explosionRadiusPx harms all enemies so near to where its bolt ends. needs are what a hero has
+// each point. One with an explosionRadiusPx harms all enemies so near to where its bolt ends, one with slowMs slows those that it
+// harms, the bolt of one that goesThrough flies on, one that sweeps harms all around, and a chain strikes the nearest enemy ahead
+// within chainFirstPx, and then the nearest within chainNextPx of the last, until there are chainStrikes. needs are what a hero has
 // to have for any rank: a value of an attribute, or a rank of a skill before it
 export const SKILL_TREES = [
     { name: 'Blade', attribute: 'str', skills: [
@@ -93,9 +96,31 @@ export const SKILL_TREES = [
             attack: { mechanic: 'shot', windupMs: 450, recoveryMs: 400, boltRadiusPx: 9, boltSpeedPxPerSec: 320, boltRangePx: 380, explosionRadiusPx: 60 },
         } },
     ] },
+    { name: 'Frost', attribute: 'int', skills: [
+        { skill: 'chill', name: 'Deep Chill', lastRank: 5, perRank: { slowMs: 400 } },
+        { skill: 'icebolt', name: 'Ice Bolt', lastRank: 5, active: {
+            mana: 12, cooldownMs: 2000, damage: 20, damagePerRank: 6, slowMs: 2000, perPoint: { damagePercent: 1 },
+            attack: { mechanic: 'shot', windupMs: 300, recoveryMs: 300, boltRadiusPx: 6, boltSpeedPxPerSec: 360, boltRangePx: 380 },
+        } },
+        { skill: 'nova', name: 'Frost Nova', lastRank: 5, needs: [{ attribute: 'int', value: 20 }, { skill: 'icebolt', rank: 1 }], active: {
+            mana: 25, cooldownMs: 6000, damage: 15, damagePerRank: 5, slowMs: 2000, synergy: { skill: 'icebolt', damagePerRank: 2 }, perPoint: { damagePercent: 1 },
+            attack: { mechanic: 'sweep', windupMs: 350, recoveryMs: 400, reachPx: 100, halfArcRad: 3.1416 },
+        } },
+    ] },
+    { name: 'Lightning', attribute: 'int', skills: [
+        { skill: 'storm', name: 'Storm Mastery', lastRank: 5, perRank: { spellPercent: 8 } },
+        { skill: 'lightning', name: 'Lightning', lastRank: 5, active: {
+            mana: 14, cooldownMs: 2500, damage: 22, damagePerRank: 6, goesThrough: true, perPoint: { damagePercent: 1 },
+            attack: { mechanic: 'shot', windupMs: 350, recoveryMs: 300, boltRadiusPx: 5, boltSpeedPxPerSec: 900, boltRangePx: 400 },
+        } },
+        { skill: 'chain', name: 'Chain Lightning', lastRank: 5, needs: [{ attribute: 'int', value: 20 }, { skill: 'lightning', rank: 1 }], active: {
+            mana: 28, cooldownMs: 6000, damage: 28, damagePerRank: 7, synergy: { skill: 'lightning', damagePerRank: 3 }, perPoint: { damagePercent: 1 },
+            attack: { mechanic: 'chain', windupMs: 400, recoveryMs: 400, halfArcRad: 0.5, chainFirstPx: 240, chainNextPx: 120, chainStrikes: 3 },
+        } },
+    ] },
 ];
 
-const SKILLS = SKILL_TREES.flatMap(({ attribute, skills }) => skills.map(skill => ({ ...skill, attribute })));
+const SKILLS = SKILL_TREES.flatMap(({ name: tree, attribute, skills }) => skills.map(skill => ({ ...skill, tree, attribute })));
 
 const ACTIVE_SKILLS = SKILLS.filter(({ active }) => active);
 
@@ -129,17 +154,23 @@ export function tauntRadiusOf(hero, id) {
     return attack.tauntRadiusPx + (parsePoints(hero.attrs).get(attribute) ?? 0) * perPoint.tauntRadiusPx;
 }
 
+// How far a hero strikes all around with a spell, from its edge, or null for a skill that is none that sweeps
+export function novaReachOf(id) {
+    const known = ACTIVE_SKILLS.find(({ skill }) => skill === id);
+    return known?.active.mana && known.active.attack.mechanic === 'sweep' ? known.active.attack.reachPx : null;
+}
+
 // The IDs of the skills in the slots of a hero, from the first one on, with null for an empty one
 export function slotsOf(hero) {
     const ids = (hero.bar ?? '').split(',');
     return Array.from({ length: SLOT_COUNT }, (_, i) => ids[i] || null);
 }
 
-// The sweep of an active skill of a hero, as that of a weapon in Weapons.js, or null for a shot or a skill that the client
-// does not know
+// The sweep of an active skill of a hero, as that of a weapon in Weapons.js, or null for a shot, a spell, which
+// no weapon strikes, or a skill that the client does not know
 export function sweepOfSkill(hero, id) {
     const known = ACTIVE_SKILLS.find(({ skill }) => skill === id);
-    if (known?.active.attack.mechanic !== 'sweep') return null;
+    if (known?.active.attack.mechanic !== 'sweep' || known.active.mana) return null;
     const { attribute, active: { attack: { reachPx, halfArcRad }, perPoint } } = known;
     const points = parsePoints(hero.attrs).get(attribute) ?? 0;
     // The server has a little more than half a turn for all the way round
@@ -187,20 +218,31 @@ function costOf({ stamina, mana, cooldownMs }, points) {
     return `${cost}, ${Number((cooldownMs * leftOf(points, ACTIVE_PER_POINT.cooldownPercent) / 1000).toFixed(2))} s cooldown`;
 }
 
+// What all ranks of a hero give of a number that a passive skill has for each rank. isIt says which skills count
+const givenByRanks = (hero, number, isIt = () => true) => {
+    const ranks = parsePoints(hero.skills);
+    return SKILLS.filter(known => known.perRank?.[number] && isIt(known)).reduce((sum, { skill, perRank }) => sum + (ranks.get(skill) ?? 0) * perRank[number], 0);
+};
+
 // activeRow() of a spell. Its cost and its cooldown are the same at every rank
-function spellRow(hero, { attribute, active, lastRank }, rank) {
-    const { damage, damagePerRank, synergy, perPoint, attack } = active;
+function spellRow(hero, { tree, attribute, active, lastRank }, rank) {
+    const { damage, damagePerRank, synergy, perPoint, attack, slowMs, goesThrough } = active;
     const points = parsePoints(hero.attrs).get(attribute) ?? 0;
     const given = synergy ? (parsePoints(hero.skills).get(synergy.skill) ?? 0) * synergy.damagePerRank : 0;
+    const percent = 100 + points * perPoint.damagePercent + givenByRanks(hero, 'spellPercent', known => known.tree === tree);
     // Rounded as on the server: halves up
     const damageAt = (atRank) => (atRank === 0 ? 0
-        : Math.floor(((damage + (atRank - 1) * damagePerRank + given) * (100 + points * perPoint.damagePercent) + 50) / 100));
+        : Math.floor(((damage + (atRank - 1) * damagePerRank + given) * percent + 50) / 100));
     return {
         now: `${damageAt(rank)} damage`,
         next: rank < lastRank ? damageAt(rank + 1) : null,
         details: [
             synergy && `+${given} from ${SKILLS.find(({ skill }) => skill === synergy.skill).name}, ${synergy.damagePerRank} for each rank`,
             attack.explosionRadiusPx && `Explodes within ${attack.explosionRadiusPx} px`,
+            attack.mechanic === 'sweep' && `Hits all enemies within ${attack.reachPx} px`,
+            goesThrough && 'Flies through enemies',
+            attack.mechanic === 'chain' && `Strikes up to ${attack.chainStrikes} enemies: one within ${attack.chainFirstPx} px, and then each within ${attack.chainNextPx} px of the last`,
+            slowMs && `Slows for ${(slowMs + givenByRanks(hero, 'slowMs')) / 1000} s`,
             costOf(active, points),
         ].filter(Boolean).join('. '),
         needsWeapon: null,
@@ -268,14 +310,17 @@ function givenBy({ attackSet, damagePercent, health, stamina, mana }, points) {
     ].filter(Boolean).join(', ');
 }
 
-// What a rank of a skill gives, for people: what it is of, and how much
-function rankGives({ attackSet, damagePercent, healthPercent, staminaPercent, guardStaminaPercent, manaBackPercent }, rank) {
+// What a rank of a skill of a tree gives, for people: what it is of, and how much
+function rankGives({ tree, perRank }, rank) {
+    const { attackSet, damagePercent, healthPercent, staminaPercent, guardStaminaPercent, manaBackPercent, slowMs, spellPercent } = perRank;
     return [
         damagePercent && [`+${rank * damagePercent}%`, `${attackSet} damage`],
         healthPercent && [`+${rank * healthPercent}%`, 'health'],
         staminaPercent && [`+${rank * staminaPercent}%`, 'stamina'],
         guardStaminaPercent && [`\u2212${rank * guardStaminaPercent}%`, 'stamina for a blocked blow'],
         manaBackPercent && [`+${rank * manaBackPercent}%`, 'mana back per second'],
+        slowMs && [`+${rank * slowMs / 1000} s`, 'for each slow'],
+        spellPercent && [`+${rank * spellPercent}%`, `damage of ${tree} spells`],
     ].filter(Boolean);
 }
 
@@ -332,8 +377,8 @@ export function heroSheet(hero) {
         return {
             id, name, rank, lastRank,
             ...(perRank ? {
-                now: rankGives(perRank, rank).map(([amount, what]) => `${amount} ${what}`).join(', '),
-                next: rank < lastRank ? rankGives(perRank, rank + 1).map(([amount]) => amount).join(', ') : null,
+                now: rankGives(known, rank).map(([amount, what]) => `${amount} ${what}`).join(', '),
+                next: rank < lastRank ? rankGives(known, rank + 1).map(([amount]) => amount).join(', ') : null,
                 details: null, needsWeapon: null,
             } : activeRow(hero, known, rank)),
             canLearn: freeSkills > 0 && rank < lastRank && missing.length === 0, missing,

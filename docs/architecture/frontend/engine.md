@@ -40,6 +40,7 @@ starts loading the sprite sheets (`sprites.load()`).
   Null before the first one
 - `settings` - The room's settings from the newest full update, null without any (a training room)
 - `inventory`, `heroSheet` - What the player's hero has to fight with, and its level, attributes and skills, null without a hero
+- `talk` - The line of the conversation that the hero is in, or null ([talk window](talk-window.md))
 - `openWindow` - The window that is open over the game: `menu` ([menu](react-app.md#overlay-and-menu)), `inventory`
   ([inventory window](react-app.md#inventory-window)), `hero` ([hero window](react-app.md#hero-window)) or null, so one at most. `setOpenWindow()` tells React of a change
 - `party`, `unmarked`, `zoneMapOpen`, `zoneMapCanvas` - The newest `Party` message (null in a training room), who of it has no
@@ -137,7 +138,7 @@ of updates](protocol.md#order-of-updates)).
    theme from `mapTheme` (`BlockLayer.setTheme()`, see [Ground](rendering.md#ground-blocklayerjs)), and take `settings`,
    null when the update leaves it out
 5. Record the message's `seq` (`recordUpdateOrder()`)
-6. Process events: object_created, object_destroyed, actor_hit, actor_defended, actor_taunted, exploded, actor_died. One that names an object the
+6. Process events: object_created, object_destroyed, actor_hit, actor_defended, actor_taunted, exploded, chained, actor_died. One that names an object the
    client does not hold is ignored, except that a hit, a met blow and a kill of an unknown actor still get their sound,
    and a kill its line
 7. Store training info for overlay
@@ -182,7 +183,7 @@ decides the game, and effects never delay or change what the client sends. The e
 animations are the shake and the hit-pause, which change how the whole world is drawn, and the sounds. The
 death burst comes from `createBurstAnimation()` ([Kill effects](effects.md#kill-effects-killeffectsjs)), what a
 guard shows from `createDefenceAnimation()` ([Effects of a guard](effects.md#effects-of-a-guard-defenceeffectsjs)), an explosion from
-`createExplosionAnimation()` ([Explosions](effects.md#explosions-explosioneffectsjs)),
+`createExplosionAnimation()` ([Explosions](effects.md#explosions-explosioneffectsjs)), the path of Chain Lightning from `createChainAnimation()`,
 and a class of an object can return one from `onCreateAnimation()` and `onDestroyAnimation()`.
 
 **Key methods:**
@@ -210,6 +211,7 @@ Game timing and rendering constants:
 - The lock on an enemy (`LOCK_*`): how far from the reticle another one can be for a change to it, and the ring around the locked target
 - Actors: the height of the middle of a body (`BODY_HEIGHT_PX`), walk frames, swing, bow draw, health bars, rolls, guard, stagger, taunt, shadows (`ACTOR_*`, `HERO_*`, `ENEMY_*`), bolts (`BOLT_*`), and the HUD with its bars and its active skills (`HUD_*`)
 - Explosions: times, colours and sparks (`EXPLOSION_*`)
+- The ring of Frost Nova (`NOVA_*`) and the path of Chain Lightning (`CHAIN_*`): times, sizes and colours, and the colours of ice and lightning (`ICE_COLOR`, `LIGHTNING_COLOR`)
 - Texts in the world, which are names and those at items and passages: colour, outline and its width (`WORLD_TEXT_*`)
 - Items: `PICKUP_PX = 40`, mirroring the server's `PickupPx`, the look of an item and its text (`ITEM_*`),
   and `WEAPON_WANTED_MS`

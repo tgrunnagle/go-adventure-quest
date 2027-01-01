@@ -136,6 +136,25 @@ export class Constants {
     static EXPLOSION_SPARK_COUNT = 16;
     static EXPLOSION_SPARK_SIZE_PX = 4;
     static EXPLOSION_SPARK_RISE_PX = 34; // how high the highest gets over the ground
+    static ICE_COLOR = '#8fd0f5'; // of Ice Bolt until its sprite loads, and of the rim of Frost Nova
+    static LIGHTNING_COLOR = '#ffe98a'; // of Lightning until its sprite loads
+    static NOVA_FILL_COLOR = '#d9f2ff';
+    static NOVA_WINDUP_ALPHA = 0.25;
+    static NOVA_GROW_SEC = 0.15; // until the ring is as wide as it harms
+    static NOVA_TIME_SEC = 0.4; // in all, which is how long the hero recovers
+    static NOVA_FILL_ALPHA = 0.4;
+    static NOVA_SHARD_COUNT = 24; // that stand on the ring
+    static NOVA_SHARD_PX = 12; // how high they stand
+    static CHAIN_COLORS = ['#8f7bf0', '#ffe98a', '#ffffff']; // from the edge of the path to its middle
+    static CHAIN_WIDTHS_PX = [9, 4, 1.5];
+    static CHAIN_TIME_SEC = 0.4;
+    static CHAIN_TURN_EVERY_PX = 14; // between two corners of the path
+    static CHAIN_JAG_PX = 7; // how far a corner gets to a side
+    static CHAIN_FRAME_MS = 70; // until the path takes another shape
+    static CHAIN_SPARK_PX = 13; // how far the sparks reach around who is struck
+    // Over an actor that is slow
+    static ACTOR_SLOW_COLOR = '#3f8cff';
+    static ACTOR_SLOW_ALPHA = 0.5;
     // The shadows on the ground of who stands there, and of a bolt straight above it
     static ACTOR_SHADOW_COLOR = 'rgba(6, 7, 11, 0.4)';
     static BOLT_SHADOW_COLOR = 'rgba(6, 7, 11, 0.45)';
@@ -185,6 +204,14 @@ export class Constants {
     static ITEM_HEIGHT_PX = 8; // from the ground up to the middle of its picture
     static ITEM_PROMPT_FONT = '18px VT323, Arial';
     static ITEM_PROMPT_OFFSET_PX = 30; // from the item down to the middle of the text
+
+    // NPCs (see NpcGameObject.js and Talk.js)
+    static TALK_PX = 60; // how far a hero can be from one to begin a conversation, TalkPx on the server
+    static NPC_COLOR = '#e0a468'; // until its sprite loads
+    static NPC_RADIUS_PX = 12;
+    static NPC_BELOW_PX = 5; // from its place down to the lower edge of its picture
+    static NPC_NAME_ABOVE_PX = 8; // from its picture up to the middle of its name
+    static NPC_PROMPT_OFFSET_PX = 18; // from its place down to the middle of the text
 
     static PASSAGE_RADIUS_PX = 24; // how near a hero gets to go through, PassageTouchPx on the server
     static PASSAGE_POST_COLOR = '#6d7685';

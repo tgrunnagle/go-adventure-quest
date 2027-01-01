@@ -187,3 +187,26 @@ export const attackMessage = ({ x, y, height }) => rounded({ type: 'Click', payl
 // What a controller sends to attack: a point 120 px from the player, which is at (100, 100), at an angle
 export const padAttack = (angle, { x, y } = { x: 100, y: 100 }) =>
     attackMessage({ x: x + 120 * Math.cos(angle), y: y + 120 * Math.sin(angle) });
+
+// A conversation as the server sends it, in the state key talk of a hero
+export const talkOf = (line, ...choices) => JSON.stringify({
+    npc: 'npc-maren', text: `The line ${line}.`, choices: choices.map((text, i) => ({ id: `npc-maren.${line}.${i + 1}`, text })),
+});
+export const MAREN = { id: 'npc-maren', objectType: 'npc', name: 'Maren', look: 'maren', x: 100, y: 160 };
+export const talkMessage = (target) => ({ type: 'Action', payload: target ? { type: 'talk', target } : { type: 'talk' } });
+export const chooseMessage = (target) => ({ type: 'Action', payload: { type: 'choose', target } });
+
+// The game with Maren 60 px from the hero. update gives the hero a state, and adds other objects or with null takes them
+// away. actions returns the actions sent since, and heard the lines that the page was told of
+export const loadGameWithMaren = async (t) => {
+    const loaded = await loadGameWithInput(t);
+    const { game, sent } = loaded;
+    const heard = [];
+    game.options.onTalkChange = (talk) => heard.push(talk);
+    const update = (state = {}, others = {}) => game.handleGameStateUpdate({
+        objectStates: { ...playerUpdate({ x: 100, y: 100, ...state }).objectStates, [MAREN.id]: MAREN, ...others },
+    });
+    update();
+    sent();
+    return { ...loaded, update, heard: () => heard.splice(0), actions: () => sent().filter(({ type }) => type === 'Action') };
+};

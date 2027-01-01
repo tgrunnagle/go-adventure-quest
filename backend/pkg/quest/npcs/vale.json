@@ -1,0 +1,158 @@
+[
+  {
+    "id": "maren",
+    "name": "Maren",
+    "look": "maren",
+    "cell": {"x": 6, "y": 9},
+    "starts": ["hello"],
+    "lines": [
+      {
+        "id": "hello",
+        "text": "Back on your feet, then. Sit by the fire a moment. Everybody who comes back is cold at first.",
+        "choices": [
+          {"text": "Back? From where?", "to": "back"},
+          {"text": "Who are you?", "to": "who"},
+          {"text": "Where should I go?", "to": "road"},
+          {"text": "I have to go."}
+        ]
+      },
+      {
+        "id": "back",
+        "text": "From being dead, love. Don't look so shocked. You lie down out there, and the fire calls you, and here you are again. I stopped counting long ago.",
+        "choices": [
+          {"text": "Why does the fire call me?", "to": "fire"},
+          {"text": "So nobody dies any more?", "to": "nobody"},
+          {"text": "Let me ask something else.", "to": "else"}
+        ]
+      },
+      {
+        "id": "fire",
+        "text": "Because you once warmed your hands at it. It remembers that. Touch another on your way, and that one will call you instead.",
+        "choices": [
+          {"text": "And who keeps those burning?", "to": "who"},
+          {"text": "Let me ask something else.", "to": "else"}
+        ]
+      },
+      {
+        "id": "nobody",
+        "text": "Nobody stays dead. That is not the same, and it is not a kindness. Something stirs in the Crypt, and while it does, no grave in the Vale will hold.",
+        "choices": [
+          {"text": "How do I get to the Crypt?", "to": "road"},
+          {"text": "Let me ask something else.", "to": "else"}
+        ]
+      },
+      {
+        "id": "who",
+        "text": "Maren. I keep the fire. My mother kept it before me, and she got to stop. I would like to get to stop too.",
+        "choices": [
+          {"text": "What would let you stop?", "to": "nobody"},
+          {"text": "Let me ask something else.", "to": "else"}
+        ]
+      },
+      {
+        "id": "road",
+        "text": "Out by the west gate and over the Moor. Keep to its eastern edge and go north, and you will find the way down to the Crypt. End what stirs there.",
+        "choices": [
+          {"text": "What is it that stirs?", "to": "stirs"},
+          {"text": "Let me ask something else.", "to": "else"},
+          {"text": "I am on my way."}
+        ]
+      },
+      {
+        "id": "stirs",
+        "text": "I only know that it used to keep watch, and that it was good at it. Ask the one who hangs by the road. He has had time to think. Take company with you, if you can.",
+        "choices": [
+          {"text": "Let me ask something else.", "to": "else"},
+          {"text": "Thank you, Maren."}
+        ]
+      },
+      {
+        "id": "else",
+        "text": "Ask, then. The fire is not going anywhere, and neither am I.",
+        "choices": [
+          {"text": "Where did I come back from?", "to": "back"},
+          {"text": "Who are you?", "to": "who"},
+          {"text": "Where should I go?", "to": "road"},
+          {"text": "That was all."}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "tobb",
+    "name": "Tobb",
+    "look": "tobb",
+    "cell": {"x": 13, "y": 5},
+    "starts": ["hello"],
+    "lines": [
+      {
+        "id": "hello",
+        "text": "Mind the hole. It's taken. Well, it was this morning.",
+        "choices": [
+          {"text": "Who is it for?", "to": "aldous"},
+          {"text": "You dig the graves here?", "to": "trade"},
+          {"text": "I'll mind it. Goodbye."}
+        ]
+      },
+      {
+        "id": "aldous",
+        "text": "Aldous. Lovely man. I've buried him eleven times. The first time, people cried. Now they just ask me what time he'll be up.",
+        "choices": [
+          {"text": "Doesn't he mind?", "to": "mind"},
+          {"text": "Can't you dig deeper?", "to": "deeper"},
+          {"text": "Something else.", "to": "again"}
+        ]
+      },
+      {
+        "id": "mind",
+        "text": "He says the pillow's too hard. I say it's a rock, Aldous. He says that would explain it.",
+        "choices": [
+          {"text": "Can't you dig deeper?", "to": "deeper"},
+          {"text": "Something else.", "to": "again"}
+        ]
+      },
+      {
+        "id": "deeper",
+        "text": "I did, for the ninth. Twelve feet. He came up in a better mood than ever. Said it was the first good night's sleep he'd had.",
+        "choices": [
+          {"text": "So what will you do?", "to": "wait"},
+          {"text": "Something else.", "to": "again"}
+        ]
+      },
+      {
+        "id": "trade",
+        "text": "Forty years. Steady work, they told me. People will always need a grave. Nobody said it would be the same people.",
+        "choices": [
+          {"text": "Do you have one for me?", "to": "yours"},
+          {"text": "Who is this one for?", "to": "aldous"},
+          {"text": "Something else.", "to": "again"}
+        ]
+      },
+      {
+        "id": "yours",
+        "text": "I measured you while you were lying down. No offence. You keep getting up before I find the shovel, so I've stopped looking for it.",
+        "choices": [
+          {"text": "So what will you do?", "to": "wait"},
+          {"text": "Something else.", "to": "again"}
+        ]
+      },
+      {
+        "id": "wait",
+        "text": "Wait for somebody to put a stop to it, down in the Crypt. Then I'll bury Aldous once more, properly, and he'll owe me for twelve.",
+        "choices": [
+          {"text": "Something else.", "to": "again"},
+          {"text": "I'll see what I can do."}
+        ]
+      },
+      {
+        "id": "again",
+        "text": "Go on. I'm in no hurry, and nor is he.",
+        "choices": [
+          {"text": "Who is the hole for?", "to": "aldous"},
+          {"text": "How long have you done this?", "to": "trade"},
+          {"text": "Goodbye, Tobb."}
+        ]
+      }
+    ]
+  }
+]

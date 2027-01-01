@@ -25,10 +25,10 @@ lost on its next run. A unit test checks that every sheet has its file, and that
 `Up`), each in two frames of a step, such as `skeletonDownSide1`. The three to the left are the ones to the right, mirrored, so it shows
 eight (see [how an actor turns](objects.md#individual-game-objects)). A roll has four frames in each of the five
 (`heroRollDown0`). `figures.js` has each figure as a small solid model of balls and limbs, which the script looks at from
-each direction, in moonlight from the upper left: so a change to the model changes all of its pictures alike.
+each direction, in moonlight from the upper left: so a change to the model changes all of its pictures alike. An NPC has one picture, by its look (`maren`).
 
 **Brightness.** The brightness of a colour is `0.299 r + 0.587 g + 0.114 b`, from 0 to 255. Everything in play has to stand out from the
-dark ground (see [Backdrop](#ground-blocklayerjs)): of each frame of an actor, weapon, shield, bolt, guard, item and burning
+dark ground (see [Backdrop](#ground-blocklayerjs)): of each frame of an actor, NPC, weapon, shield, bolt, guard, item and burning
 fire at least a quarter of the opaque pixels are 130 or more, for a hero with its tint in every colour of a player. A dark outline separates it
 from what is lighter. The colours of players are 110 or more (`PLAYER_COLOR_LIGHTNESS_PCT`), and the texts in the world and the reticle
 180 or more, inside of an outline of 60 or less. Unit tests check all of these.
@@ -39,8 +39,8 @@ The shared `sprites` instance:
 |--------|---------|
 | `load()` | Starts loading the sheets, once, from `Game.initGame()`. A sheet that fails logs one error |
 | `isLoaded()` | Whether the named sheets can be drawn |
-| `draw()` | Draws a frame, optionally mirrored or tinted |
-| `tintedFrame()` | A frame multiplied by a colour, cached per frame and colour |
+| `draw()` | Draws a frame, optionally mirrored, and multiplied by a colour (`tint`) or all in it (`isFlat`) |
+| `tintedFrame()` | A frame multiplied by a colour, or filled with it if `isFlat` is set, cached per frame, colour and `isFlat` |
 | `reset()` | Drops the tinted frames, from `GameStateManager.reset()` |
 
 **Plain-shape fallback.** The game never waits for art. Until a sheet loads, or if it fails,
@@ -122,7 +122,8 @@ effects](effects.md#kill-effects-killeffectsjs)).
    ground, such as the shadows of actors, bolts and items (`renderGround()`); then what stands or flies, objects, bolts and cells of walls
    together, by `x + y` of their places, so that what is nearer to the viewer covers what is behind it (`render()`); then what is over
    everything, such as names and health bars
-   (`renderOver()`). After that come the name and key of the item that the player can pick up
+   (`renderOver()`). After that come the name and key of the item that the player can pick up, and
+   those of the [NPC](talk-window.md#the-prompt) that it can talk to
 3. Render the animations
 4. Draw the player's HUD, with the bar of its active skills beside it - bottom-left, and the health of a boss that fights - in the middle of the lower edge,
    above the height of that bar

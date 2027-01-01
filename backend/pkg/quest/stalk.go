@@ -104,7 +104,7 @@ func (r *rules) shoot(a *Actor, here place) (began, inRange bool) {
 func (r *rules) goToPost(a *Actor, step float64) (float64, float64) {
 	post := a.brain.post
 	distance := a.distanceTo(post.x, post.y)
-	stepPx := a.kind.SpeedPxPerSec * step
+	stepPx := a.speed() * step
 	if distance <= therePx || stepPx <= 0 {
 		return 0, 0
 	}
