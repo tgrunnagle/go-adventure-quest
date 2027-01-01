@@ -14,13 +14,13 @@
   border-image: url('../assets/panel.png') 8 fill;
   image-rendering: pixelated;
   background: none;
-  color: var(--ink);
+  color: var(--bone);
   text-align: center;
 }
 
 .game-window h2 {
   margin: 0 0 0.5rem;
-  color: #8c2f45;
+  color: var(--brass);
   font-family: var(--title-font);
   font-size: 1.5rem;
 }
@@ -45,12 +45,12 @@
 
 .game-window small {
   display: block;
-  color: #5f3a24;
+  color: var(--hint);
   font-size: 1rem;
 }
 
 .game-window em {
-  color: #8c2f45;
+  color: var(--brass-light);
 }
 
 .game-window .btn {
@@ -75,7 +75,7 @@
 }
 
 .hero-window h3 {
-  color: #8c2f45;
+  color: var(--brass);
 }
 
 .hero-window h4 {
@@ -107,7 +107,7 @@
 }
 
 .hero-window .needs {
-  color: #8c2f45;
+  color: var(--warning);
 }
 
 .hero-window .btn {

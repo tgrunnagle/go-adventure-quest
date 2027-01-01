@@ -1,10 +1,11 @@
+import { wrapAngle } from '../Aim.js';
 import { groundOval, project, projectAngle, projectedLength } from '../Camera.js';
 import { Constants } from '../Constants.js';
 import { playerColor } from '../PlayerColor.js';
 import { levelShare, skillSlots, sweepOfSkill } from '../Progression.js';
-import { ART_SCALE, FRAMES, ROLL_FRAMES, sprites } from '../Sprites.js';
+import { FRAMES, ROLL_FRAMES, sprites } from '../Sprites.js';
 import { bowPose, REST_RAD, SKILL_LOOKS, sweepPose, weaponAngle, weaponOf, WINDUP } from '../Weapons.js';
-import { drawAtScale, GameObjectWithPosition } from './GameObject.js';
+import { drawAtScale, drawOutlinedText, GameObjectWithPosition } from './GameObject.js';
 
 // The parts of an attack in the state `sw`, SwingWindup, SwingStrike and SwingRecovery on the server.
 // Only a charge has a strike
@@ -19,11 +20,22 @@ const STAGGER = 'stagger';
 // The state `atk` of an enemy with several attacks in its charge, MechanicCharge on the server
 const CHARGE = 'charge';
 
-// The side of an actor that shows when it looks at an angle on the screen: down, up or to a side
-export function facingOf(dir) {
-    const [x, y] = [Math.cos(dir), Math.sin(dir)];
-    if (Math.abs(x) >= Math.abs(y)) return { pose: 'Side', flip: x < 0 };
-    return { pose: y > 0 ? 'Down' : 'Up', flip: false };
+// What shows of an actor for each of the 8 directions, 45 degrees apart on the ground, from the east on clockwise: its
+// pose in ACTOR_POSES, and whether that is mirrored. East is down to the right on the screen
+export const FACINGS = [
+    { pose: 'DownSide', flip: false }, { pose: 'Down', flip: false }, { pose: 'DownSide', flip: true }, { pose: 'Side', flip: true },
+    { pose: 'UpSide', flip: true }, { pose: 'Up', flip: false }, { pose: 'UpSide', flip: false }, { pose: 'Side', flip: false },
+];
+const FACING_RAD = 2 * Math.PI / FACINGS.length;
+// How far past the middle between two directions an actor turns before it shows the next one. Without it the picture
+// would flicker while the aim is there
+const FACING_HOLD_RAD = Math.PI / 36;
+
+// The index in FACINGS for a direction on the ground, given the one that showed before, or null
+export function facingOf(dir, before = null) {
+    if (before !== null && Math.abs(wrapAngle(dir - before * FACING_RAD)) <= FACING_RAD / 2 + FACING_HOLD_RAD) return before;
+    const count = FACINGS.length;
+    return ((Math.round(dir / FACING_RAD) % count) + count) % count;
 }
 
 // Someone with health, who stands upright at its place, walks and strikes. A subclass has its sprite, healthColor,
@@ -34,6 +46,7 @@ class ActorGameObject extends GameObjectWithPosition {
         // When the part of the attack that the actor is in began
         this.swingStartMs = performance.now();
         this.flashStartMs = null;
+        this.facing = null;
     }
 
     setServerState(state, key = null) {
@@ -77,7 +90,7 @@ class ActorGameObject extends GameObjectWithPosition {
         if (this.serverState.dead) return null;
         const { x, y } = project(this.place(timestamp));
         const { w, h } = FRAMES[this.sprite + 'Down0'];
-        return { left: x - w * ART_SCALE / 2, top: y - h * ART_SCALE, right: x + w * ART_SCALE / 2, bottom: y };
+        return { left: x - w / 2, top: y - h, right: x + w / 2, bottom: y };
     }
 
     // Its shadow, which is the circle that blows hit
@@ -111,20 +124,22 @@ class ActorGameObject extends GameObjectWithPosition {
     }
 
     drawSprites(canvasCtx, timestamp, x, y, dir) {
-        const { pose, flip } = facingOf(projectAngle(dir));
+        this.facing = facingOf(dir, this.facing);
+        const { pose, flip } = FACINGS[this.facing];
         const isWalking = Boolean(this.shown.dx || this.shown.dy);
         const step = isWalking ? Math.floor(timestamp / Constants.ACTOR_WALK_FRAME_MS) % 2 : 0;
         const { w, h } = FRAMES[this.sprite + pose + step];
-        const [left, top] = [x - w * ART_SCALE / 2, y - h * ART_SCALE];
+        const [left, top] = [x - w / 2, y - h];
         const middle = y - Constants.BODY_HEIGHT_PX;
 
         canvasCtx.save();
         if (this.isFlashing(timestamp)) canvasCtx.globalAlpha = 0.5;
         // Away from the viewer the actor hides its weapon
-        if (pose === 'Up') this.drawWeapon(canvasCtx, timestamp, x, middle, dir);
+        const isAway = pose.startsWith('Up');
+        if (isAway) this.drawWeapon(canvasCtx, timestamp, x, middle, dir);
         sprites.draw(canvasCtx, this.sprite + pose + step, left, top, { flip });
         if (this.tintSprite) sprites.draw(canvasCtx, this.tintSprite + pose + step, left, top, { flip, tint: this.color });
-        if (pose !== 'Up') this.drawWeapon(canvasCtx, timestamp, x, middle, dir);
+        if (!isAway) this.drawWeapon(canvasCtx, timestamp, x, middle, dir);
         canvasCtx.restore();
     }
 
@@ -132,7 +147,7 @@ class ActorGameObject extends GameObjectWithPosition {
     drawStars(canvasCtx, timestamp, x, headTop) {
         const frame = `stars${Math.floor(timestamp / Constants.ACTOR_STAGGER_FRAME_MS) % 2}`;
         const { w, h } = FRAMES[frame];
-        sprites.draw(canvasCtx, frame, x - w * ART_SCALE / 2, headTop - h * ART_SCALE / 2);
+        sprites.draw(canvasCtx, frame, x - w / 2, headTop - h / 2);
     }
 
     // Around the middle of the body at (x, y), pointing along a direction on the ground as it looks on the screen, and as
@@ -143,7 +158,7 @@ class ActorGameObject extends GameObjectWithPosition {
         const { frame, angle } = this.weaponPose(sw, sec);
         const { rad } = this.serverState;
         const grip = rad - Constants.ACTOR_WEAPON_INSET_PX;
-        const [width, height] = [FRAMES[frame].w * ART_SCALE, FRAMES[frame].h * ART_SCALE];
+        const { w: width, h: height } = FRAMES[frame];
         const length = this.sweep ? rad + this.sweep.reachPx - grip : width;
         const shown = projectedLength(dir + angle);
         canvasCtx.save();
@@ -190,9 +205,9 @@ export class HeroGameObject extends ActorGameObject {
     sprite = 'hero';
     tintSprite = 'heroTint';
     healthColor = Constants.HERO_HEALTH_COLOR;
-    // When its last roll began, and whether that goes to the left
+    // When its last roll began, and where that goes, as an index in FACINGS
     rollStartMs = null;
-    isRollToLeft = false;
+    rollFacing = 0;
     staminaFlashStartMs = null;
     // For the hero of this page's player, its Prediction, and what that said last (see at() there), or null
     prediction = null;
@@ -269,11 +284,10 @@ export class HeroGameObject extends ActorGameObject {
     noteRoll(isNew, nowMs, dx, dy, dir) {
         if (isNew) {
             this.rollStartMs = nowMs;
-            this.isRollToLeft = Math.cos(projectAngle(dir)) < 0;
+            this.rollFacing = facingOf(dir);
         }
-        // Straight up or down on the screen, or against a wall, it keeps its side
-        const { x: toRight } = project({ x: dx || 0, y: dy || 0 });
-        if (Math.abs(toRight) > 1) this.isRollToLeft = toRight < 0;
+        // Against a wall it goes on turning the same way
+        if (Math.hypot(dx || 0, dy || 0) > 1) this.rollFacing = facingOf(Math.atan2(dy, dx), this.rollFacing);
     }
 
     // In a roll it is a ball that turns, and then crouches as it began, without a weapon in its hand
@@ -284,13 +298,14 @@ export class HeroGameObject extends ActorGameObject {
             return;
         }
         const turned = Math.floor(Math.max(0, timestamp - this.rollStartMs) / Constants.HERO_ROLL_FRAME_MS);
-        const frame = `Roll${act === ROLL ? turned % ROLL_FRAMES : 0}`;
+        const { pose, flip } = FACINGS[this.rollFacing];
+        const frame = `Roll${pose}${act === ROLL ? turned % ROLL_FRAMES : 0}`;
         const { w, h } = FRAMES[this.sprite + frame];
-        const [left, top] = [x - w * ART_SCALE / 2, y - h * ART_SCALE];
+        const [left, top] = [x - w / 2, y - h];
         canvasCtx.save();
         if (this.isFlashing(timestamp)) canvasCtx.globalAlpha = 0.5;
-        sprites.draw(canvasCtx, this.sprite + frame, left, top, { flip: this.isRollToLeft });
-        sprites.draw(canvasCtx, this.tintSprite + frame, left, top, { flip: this.isRollToLeft, tint: this.color });
+        sprites.draw(canvasCtx, this.sprite + frame, left, top, { flip });
+        sprites.draw(canvasCtx, this.tintSprite + frame, left, top, { flip, tint: this.color });
         canvasCtx.restore();
     }
 
@@ -304,7 +319,7 @@ export class HeroGameObject extends ActorGameObject {
         const { frame } = this.weaponPose('', 0);
         const drawCentred = (name) => {
             const { w, h } = FRAMES[name];
-            sprites.draw(canvasCtx, name, -w * ART_SCALE / 2, -h * ART_SCALE / 2);
+            sprites.draw(canvasCtx, name, -w / 2, -h / 2);
         };
         canvasCtx.save();
         canvasCtx.translate(x, y);
@@ -315,7 +330,7 @@ export class HeroGameObject extends ActorGameObject {
         if (FRAMES[frame].w > FRAMES[frame].h) canvasCtx.rotate(-Math.PI / 2);
         drawCentred(frame);
         canvasCtx.restore();
-        canvasCtx.translate(Constants.HERO_GUARD_GAP_PX + FRAMES.guard.w * ART_SCALE / 2, 0);
+        canvasCtx.translate(Constants.HERO_GUARD_GAP_PX + FRAMES.guard.w / 2, 0);
         drawCentred('guard');
         canvasCtx.restore();
     }
@@ -331,16 +346,10 @@ export class HeroGameObject extends ActorGameObject {
 
     drawOverhead(canvasCtx, x, top, gamePxPerOverlayPx) {
         super.drawOverhead(canvasCtx, x, top, gamePxPerOverlayPx);
-        canvasCtx.fillStyle = Constants.HERO_NAME_COLOR;
         canvasCtx.font = '16px VT323, Arial';
         canvasCtx.textAlign = 'center';
         canvasCtx.textBaseline = 'alphabetic';
-        canvasCtx.strokeStyle = Constants.HERO_NAME_OUTLINE_COLOR;
-        canvasCtx.lineWidth = 3;
-        drawAtScale(canvasCtx, x, top - 13, gamePxPerOverlayPx, () => {
-            canvasCtx.strokeText(this.serverState.name, 0, 0);
-            canvasCtx.fillText(this.serverState.name, 0, 0);
-        });
+        drawAtScale(canvasCtx, x, top - 13, gamePxPerOverlayPx, () => drawOutlinedText(canvasCtx, this.serverState.name));
     }
 
     // The bar with its active skills to the right of its numbers, from left on and down to bottom
@@ -569,7 +578,7 @@ export class EnemyGameObject extends ActorGameObject {
             const side = Math.sign(Math.cos(projectAngle(dir + Constants.ENEMY_SHIELD_DOWN_RAD)));
             canvasCtx.translate(side * Constants.ENEMY_SHIELD_DOWN_PX, Constants.ENEMY_SHIELD_DOWN_Y_PX);
         }
-        sprites.draw(canvasCtx, frame, -w * ART_SCALE / 2, -h * ART_SCALE / 2);
+        sprites.draw(canvasCtx, frame, -w / 2, -h / 2);
         canvasCtx.restore();
     }
 }

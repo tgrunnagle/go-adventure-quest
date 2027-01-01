@@ -7,7 +7,7 @@
   box-sizing: border-box;
   min-height: 100vh;
   padding: 1rem 2rem 2rem;
-  background: #1a1735 url('../assets/castle.png') no-repeat fixed center bottom;
+  background: var(--castle-sky) url('../assets/castle.png') no-repeat fixed center bottom;
   background-size: calc(640 * var(--castle-px)) calc(360 * var(--castle-px));
   image-rendering: pixelated;
   text-align: center;
@@ -27,8 +27,8 @@
 
 .landing-header {
   margin-bottom: 2rem;
-  color: var(--parchment);
-  text-shadow: 2px 2px 0 #1a1735;
+  color: var(--bone);
+  text-shadow: 2px 2px 0 var(--night);
 }
 
 .landing-header h1,
@@ -38,10 +38,10 @@
 
 .landing-header h1 {
   margin: 0.5rem 0;
-  color: var(--gold);
+  color: var(--brass-light);
   font-size: 3.5rem;
   line-height: 1;
-  text-shadow: 0 3px 0 #a8641f, 0 6px 0 #2a1a1c;
+  text-shadow: 0 3px 0 var(--worn-line), 0 6px 0 var(--night);
 }
 
 .landing-header p {
@@ -70,7 +70,7 @@
 
 .option-card h2 {
   margin: 0;
-  color: #8c2f45;
+  color: var(--brass);
   font-size: 1.8rem;
 }
 
@@ -86,9 +86,9 @@
 .error {
   margin: 0.75rem 0;
   padding: 0.5rem;
-  border: var(--art-px) solid #a02f48;
-  background-color: #f6cfc0;
-  color: #7d1f35;
+  border: var(--art-px) solid var(--warning-line);
+  background-color: var(--warning-surface);
+  color: var(--warning);
 }
 
 /* Who signed in, with login */
@@ -100,6 +100,11 @@
   gap: 1rem;
   margin-bottom: 1.5rem;
   overflow-wrap: anywhere;
+}
+
+.account span {
+  padding: 0.25rem 0.6rem;
+  background: var(--over-game); /* it lies right on the picture */
 }
 
 .sign-in-card {

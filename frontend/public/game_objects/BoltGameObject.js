@@ -1,10 +1,10 @@
 import { project, projectAngle, projectedLength } from '../Camera.js';
 import { Constants } from '../Constants.js';
-import { ART_SCALE, FRAMES, sprites } from '../Sprites.js';
+import { FRAMES, sprites } from '../Sprites.js';
 import { boxAround, GameObjectWithPosition } from './GameObject.js';
 
-// The radius of a bolt whose sprite has the size of the other art
-const PLAIN_RADIUS_PX = 5;
+// The pictures of bolts, each with the radius that it is drawn for: of Heavy Shot, and of all others
+const LOOKS = [{ frame: 'heavyBolt', radius: 8 }, { frame: 'bolt', radius: 5 }];
 
 // What an archer or a hero with a bow shoots in the quest. It flies straight on until the server takes it away
 export class BoltGameObject extends GameObjectWithPosition {
@@ -14,8 +14,18 @@ export class BoltGameObject extends GameObjectWithPosition {
         return { x, y: y - Constants.BODY_HEIGHT_PX };
     }
 
+    // The picture for its radius, or the one that is scaled for a radius that has none
+    get look() {
+        const { rad } = this.serverState;
+        return LOOKS.find(({ radius }) => radius <= rad) ?? LOOKS.at(-1);
+    }
+
+    get scale() {
+        return this.serverState.rad / this.look.radius;
+    }
+
     bodyBox(timestamp) {
-        const reach = FRAMES.bolt.w * ART_SCALE / 2 * this.serverState.rad / PLAIN_RADIUS_PX;
+        const reach = FRAMES[this.look.frame].w / 2 * this.scale;
         return boxAround(this.middle(timestamp), reach, reach);
     }
 
@@ -23,22 +33,23 @@ export class BoltGameObject extends GameObjectWithPosition {
     // radius says. draw(from, to) draws between two places on the x axis: its end, and its tip, which is at the front of the
     // circle that hits
     drawAlong(canvasCtx, { x, y }, draw) {
-        const { dir, rad } = this.serverState;
-        const size = rad / PLAIN_RADIUS_PX;
+        const { dir } = this.serverState;
+        const { frame, radius } = this.look;
         canvasCtx.save();
         canvasCtx.translate(x, y);
         canvasCtx.rotate(projectAngle(dir));
-        canvasCtx.scale(size * projectedLength(dir), size);
-        draw(PLAIN_RADIUS_PX - FRAMES.bolt.w * ART_SCALE, PLAIN_RADIUS_PX);
+        canvasCtx.scale(this.scale * projectedLength(dir), this.scale);
+        draw(radius - FRAMES[frame].w, radius);
         canvasCtx.restore();
     }
 
     // Its shadow, straight below it
     renderGround(canvasCtx, timestamp) {
+        const thickness = FRAMES[this.look.frame].h * Constants.BOLT_SHADOW_SHARE;
         this.drawAlong(canvasCtx, project(this.place(timestamp)), (from, to) => {
             canvasCtx.fillStyle = Constants.BOLT_SHADOW_COLOR;
             canvasCtx.beginPath();
-            canvasCtx.ellipse((from + to) / 2, 0, (to - from) / 2, Constants.BOLT_SHADOW_PX / 2, 0, 0, Math.PI * 2);
+            canvasCtx.ellipse((from + to) / 2, 0, (to - from) / 2, thickness / 2, 0, 0, Math.PI * 2);
             canvasCtx.fill();
         });
     }
@@ -46,7 +57,8 @@ export class BoltGameObject extends GameObjectWithPosition {
     render(canvasCtx, timestamp) {
         const middle = this.middle(timestamp);
         if (sprites.isLoaded('quest')) {
-            this.drawAlong(canvasCtx, middle, (from) => sprites.draw(canvasCtx, 'bolt', from, -FRAMES.bolt.h * ART_SCALE / 2));
+            const { frame } = this.look;
+            this.drawAlong(canvasCtx, middle, (from) => sprites.draw(canvasCtx, frame, from, -FRAMES[frame].h / 2));
             return;
         }
         canvasCtx.fillStyle = Constants.BOLT_COLOR;

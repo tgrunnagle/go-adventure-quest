@@ -2,8 +2,8 @@
 // maps (backend/pkg/quest/maps/). scripts/generate-room-art.js draws each theme's backdrop, which is the
 // ground and repeats over the map, and its row of tiles, in this order.
 export const ROOM_THEMES = {
-    vale: { backdropColor: '#b5d58c' },
-    crypt: { backdropColor: '#b3adbd' },
+    vale: { backdropColor: '#3a403f' },
+    crypt: { backdropColor: '#3a3844' },
 };
 
 export const DEFAULT_THEME = 'vale';

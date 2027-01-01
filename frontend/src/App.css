@@ -7,7 +7,7 @@
   position: fixed;
   inset: 0;
   overflow: hidden;
-  color: var(--parchment);
+  color: var(--bone);
 }
 
 /* GameModule.js matches the canvas resolution to this size, and the view to its shape */
@@ -15,7 +15,7 @@
   display: block;
   width: 100%;
   height: 100%;
-  background-color: #1a1729;
+  background-color: var(--night);
 }
 
 /* A click on a text goes to the game, and one on a button or a window does not */
@@ -46,7 +46,7 @@
 .game-title,
 .spectator-info {
   padding: 0.25rem 0.6rem;
-  background: rgba(0, 0, 0, 0.7);
+  background: var(--over-game);
   text-align: left;
 }
 
@@ -74,7 +74,7 @@
 .game-title h2,
 .game-title strong,
 .spectator-info strong {
-  color: var(--gold);
+  color: var(--brass-light);
 }
 
 .spectator-info {
@@ -125,13 +125,13 @@
 }
 
 .bots-error {
-  color: #8c2f45;
+  color: var(--warning);
 }
 
 .map-button,
 .window-button {
   border-image-source: url('./assets/button-stone.png');
-  color: #17132a;
+  color: var(--bone);
 }
 
 .map-button:active,
@@ -141,7 +141,7 @@
 
 .exit-button {
   border-image-source: url('./assets/button-red.png');
-  color: #fff6e0;
+  color: var(--bone);
 }
 
 .exit-button:active {
@@ -166,7 +166,7 @@
 }
 
 .error-message {
-  color: #ff9d8c;
+  color: var(--warning);
 }
 
 .signing-in {
@@ -182,7 +182,7 @@
 }
 
 .instructions p strong {
-  color: var(--gold);
+  color: var(--brass-light);
 }
 
 .instructions summary {
