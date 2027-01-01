@@ -19,6 +19,8 @@ type progression struct {
 	// SkillPointsPerLevel is how many skill points it gives (see skills.go)
 	SkillPointsPerLevel int         `json:"skillPointsPerLevel"`
 	Attributes          []Attribute `json:"attributes"`
+	// Mana is that of every hero (see mana.go)
+	Mana Mana `json:"mana"`
 	// ActivePerPoint is what points on the attribute of a tree give its active skills (see active.go)
 	ActivePerPoint ActiveSavings `json:"activePerPoint"`
 	SkillTrees     []SkillTree   `json:"skillTrees"`
@@ -73,6 +75,9 @@ func parseProgression(file []byte, attackSets []string) (progression, error) {
 		if p.attribute(attribute.ID) != i {
 			return progression{}, fmt.Errorf("progression: attribute %q: there are two of it", attribute.ID)
 		}
+	}
+	if err := p.Mana.check(); err != nil {
+		return progression{}, fmt.Errorf("progression: %w", err)
 	}
 	if err := p.checkSkills(attackSets); err != nil {
 		return progression{}, fmt.Errorf("progression: %w", err)

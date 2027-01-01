@@ -28,9 +28,10 @@ type PerPoint struct {
 	// theirs
 	AttackSet     string `json:"attackSet"`
 	DamagePercent int    `json:"damagePercent"`
-	// Health and Stamina are added to its full health and its full stamina
+	// Health, Stamina and Mana are added to its full health, its full stamina and its full mana
 	Health  int `json:"health"`
 	Stamina int `json:"stamina"`
+	Mana    int `json:"mana"`
 }
 
 // pointsID is what the ID of an attribute or a skill can be, so that the state of a hero can be read (see pointsText).
@@ -45,9 +46,9 @@ func (a Attribute) check(attackSets []string) error {
 		return errors.New("name must be given")
 	case a.Start <= 0:
 		return errors.New("start must be given and more than 0")
-	case give.DamagePercent < 0 || give.Health < 0 || give.Stamina < 0:
+	case give.DamagePercent < 0 || give.Health < 0 || give.Stamina < 0 || give.Mana < 0:
 		return errors.New("perPoint must have no number below 0")
-	case give.DamagePercent+give.Health+give.Stamina == 0:
+	case give.DamagePercent+give.Health+give.Stamina+give.Mana == 0:
 		return errors.New("perPoint must give something")
 	case (give.AttackSet != "") != (give.DamagePercent > 0):
 		return errors.New("perPoint must have both of attackSet and damagePercent, or neither")
@@ -75,6 +76,7 @@ func (p *progression) improve(n *numbers, spent, ranks []int, attackSet string) 
 		give := p.Attributes[i].PerPoint
 		n.maxHealth += points * give.Health
 		n.maxStamina += points * give.Stamina
+		n.maxMana += points * give.Mana
 		if give.AttackSet == attackSet {
 			percent += points * give.DamagePercent
 		}
@@ -92,6 +94,7 @@ func (p *progression) improve(n *numbers, spent, ranks []int, attackSet string) 
 	n.damage = percentOf(n.damage, percent)
 	n.maxHealth, n.maxStamina = percentOf(n.maxHealth, health), percentOf(n.maxStamina, stamina)
 	n.staminaPerDamage = n.staminaPerDamage * float64(max(0, guardStamina)) / 100
+	n.manaPerSec = float64(n.maxMana) * p.Mana.PercentPerSec / 100
 }
 
 // percentOf returns so many percent of a number, to the nearest whole number, halves up.
@@ -128,13 +131,14 @@ func (a *Actor) moveAttributes(event *game_objects.GameEvent) {
 }
 
 // setPoints gives a hero other points on its attributes and other ranks, and a slot to what it has learned anew. That
-// gives it no health and no stamina, and takes what is over once less of them is full.
+// gives it no health, no stamina and no mana, and takes what is over once less of them is full.
 func (a *Actor) setPoints(spent, ranks []int) {
 	if slices.Equal(spent, a.spent) && slices.Equal(ranks, a.ranks) {
 		return
 	}
-	// What has come back until now came back to what was full then. The rest of the pause stays
-	stamina, now := a.stamina(), a.clock.Now()
+	// What has come back until now came back to what was full then, and mana as fast as it did then. The rest of the pause
+	// stays
+	stamina, mana, now := a.stamina(), a.mana(), a.clock.Now()
 	before := a.ranks
 	a.spent, a.ranks = spent, ranks
 	a.fillSlots(before)
@@ -144,6 +148,7 @@ func (a *Actor) setPoints(spent, ranks []int) {
 	if a.staminaBackFrom.Before(now) {
 		a.staminaBackFrom = now
 	}
+	a.setMana(mana)
 	a.hasMovedPoints = true
 }
 

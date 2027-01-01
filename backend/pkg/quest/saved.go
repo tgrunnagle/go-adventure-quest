@@ -18,11 +18,13 @@ const (
 	// and the readers have to go on reading the older ones. It went up to 8 with the active skills: a server from before
 	// them would free all ranks of a hero that has learned one, so it has to refuse the world. It went up to 9 with the
 	// bosses: a server from before them would forget that one has left its item, and to 10 with the slots, which one from
-	// before them would forget.
-	savedVersion = 10
-	// bossesVersion has no slots. activesVersion has no bosses either. gatesVersion is from before there were active
+	// before them would forget. It went up to 11 with mana, though no field is new: a server from before it does not know
+	// Intelligence and the spells, and would free all points of a hero that has some on them.
+	savedVersion = 11
+	// slotsVersion is from before Intelligence and the spells. bossesVersion has no slots either. activesVersion has no bosses either. gatesVersion is from before there were active
 	// skills either. skillsVersion has no gates either, attributesVersion no skills either, experienceVersion no
 	// attributes either, and zonesVersion, the first with zones, no experience either. All else is as in savedVersion
+	slotsVersion      = 10
 	bossesVersion     = 9
 	activesVersion    = 8
 	gatesVersion      = 7
@@ -332,7 +334,7 @@ func checkKind(kind string) error {
 }
 
 // readVersions are those of a savedZone or savedHero that can be read.
-var readVersions = []int{zonesVersion, experienceVersion, attributesVersion, skillsVersion, gatesVersion, activesVersion, bossesVersion, savedVersion}
+var readVersions = []int{zonesVersion, experienceVersion, attributesVersion, skillsVersion, gatesVersion, activesVersion, bossesVersion, slotsVersion, savedVersion}
 
 var errUnreadable = errors.New("its items cannot be read")
 
@@ -405,7 +407,7 @@ func readHero(document json.RawMessage) (*savedHero, error) {
 	if !hero.Skills.fitSkills(level, hero.Attributes.spent()) {
 		hero.Skills = nil
 	}
-	if hero.Version < savedVersion {
+	if hero.Version < slotsVersion {
 		hero.Slots = firstSlots(hero.Skills.ranks()).savedSlots()
 	}
 	return &hero, nil

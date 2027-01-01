@@ -35,6 +35,9 @@ type Actor struct {
 	// only while its guard is down (see stamina)
 	staminaLeft     float64
 	staminaBackFrom time.Time
+	// manaLeft is the mana that a hero had at manaAt. It comes back all the time since then (see mana)
+	manaLeft float64
+	manaAt   time.Time
 	// guardHeld is whether the button of the guard is down, and guardUp whether the guard is up (see
 	// updateGuard)
 	guardHeld, guardUp bool
@@ -143,11 +146,13 @@ func (a *Actor) weapon() *Weapon {
 
 // numbers are those of an actor that can change while it plays.
 type numbers struct {
-	maxHealth, maxStamina int
+	maxHealth, maxStamina, maxMana int
 	// damage is that of its blows, and damagePercent what a hero does in percent of the damage of its weapon
 	damage, damagePercent int
 	// staminaPerDamage is what a blow that it blocks costs for each point of its damage
 	staminaPerDamage float64
+	// manaPerSec is how much mana comes back in a second. Enemies have none
+	manaPerSec float64
 }
 
 // numbers returns the numbers of the actor as they are now. Whatever makes a hero better than its kind and its weapon
@@ -159,6 +164,7 @@ func (a *Actor) numbers() numbers {
 	}
 	if a.brain == nil {
 		n.damage = a.weapon().Primary.Damage
+		n.maxMana = levels.Mana.Max
 		levels.improve(&n, a.spent, a.ranks, a.weapon().AttackSet)
 	}
 	return n
@@ -205,6 +211,7 @@ func (a *Actor) live(x, y float64) {
 	a.x, a.y, a.dx, a.dy = x, y, 0, 0
 	full := a.numbers()
 	a.health, a.staminaLeft = full.maxHealth, float64(full.maxStamina)
+	a.setMana(float64(full.maxMana))
 	a.dead = false
 	a.stop()
 	if a.brain != nil {
@@ -275,6 +282,7 @@ func (a *Actor) publish() bool {
 	}
 	if a.brain == nil {
 		next[StateKills] = a.stats.kills
+		next[StateMana], next[StateMaxMana] = a.shownMana(), full.maxMana
 		next[StateUsedSkill], next[StateCooldowns] = a.usedSkill(), a.cooldownsText()
 		next[StateLevel], next[StateXP] = levels.level(a.xp), a.xp
 		next[StateAttributes], next[StateSkills] = a.attributesText(), a.skillsText()

@@ -6,8 +6,10 @@
   "attributes": [
     {"attribute": "str", "name": "Strength", "start": 10, "perPoint": {"attackSet": "melee", "damagePercent": 1}},
     {"attribute": "dex", "name": "Dexterity", "start": 10, "perPoint": {"attackSet": "ranged", "damagePercent": 1}},
-    {"attribute": "con", "name": "Constitution", "start": 10, "perPoint": {"health": 2, "stamina": 1}}
+    {"attribute": "con", "name": "Constitution", "start": 10, "perPoint": {"health": 2, "stamina": 1}},
+    {"attribute": "int", "name": "Intelligence", "start": 10, "perPoint": {"mana": 2}}
   ],
+  "mana": {"max": 100, "percentPerSec": 3},
   "activePerPoint": {"cooldownPercent": 0.5, "staminaPercent": 0.25},
   "skillTrees": [
     {"name": "Blade", "attribute": "str", "skills": [

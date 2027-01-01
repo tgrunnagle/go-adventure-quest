@@ -56,6 +56,9 @@ const (
 	// stamina
 	StateStamina    = "st"
 	StateMaxStamina = "mst"
+	// StateMana is the mana that a hero has, rounded down, and StateMaxMana its full mana (see mana.go)
+	StateMana    = "mp"
+	StateMaxMana = "mmp"
 	// Of a hero, for a client that shows what its inputs do before the server has answered. They change with
 	// inputs and moves, not with every tick. StateAck is the number of the newest input that has arrived, 0
 	// before the first, and StateAckMs the sim time of the tick that applied it. StateEndMs is when the part of an

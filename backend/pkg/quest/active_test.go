@@ -906,8 +906,8 @@ func TestLoad_BeforeActiveSkills(t *testing.T) {
 		t.Fatal(err)
 	}
 	for what, document := range map[string]json.RawMessage{"zone": zone, "hero": room.saved[engine.Owner{Username: "ANN"}]} {
-		if version, err := versionOf(document); err != nil || version != 10 {
-			t.Errorf("the %s is saved as %s, want version 10", what, document)
+		if version, err := versionOf(document); err != nil || version != savedVersion {
+			t.Errorf("the %s is saved as %s, want version %d", what, document, savedVersion)
 		}
 	}
 	saved, err := readHero(room.saved[engine.Owner{Username: "ANN"}])
