@@ -5,11 +5,13 @@ import (
 	"io"
 	"log"
 	"math"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -836,5 +838,39 @@ func TestTrainedEnemies_FailedRequests_LoggedOnce(t *testing.T) {
 		if req.ControlToken == "" || strings.Contains(logged(), req.ControlToken) {
 			t.Fatal("the log has the control token of a request")
 		}
+	}
+}
+
+// The Bot Service closes a connection that had no request for 5 s, and a request that is sent just then is lost. So the
+// server closes it well before that.
+func TestBotServiceClient_ClosesIdleConnectionFirst(t *testing.T) {
+	t.Parallel()
+	if testing.Short() {
+		t.Skip("waits for an idle connection to close")
+	}
+	closed := make(chan struct{}, 1)
+	var asker atomic.Value // The address of the server. Other programs of the machine may look at a port that opens
+	service := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/enemies/control" {
+			asker.Store(r.RemoteAddr)
+		}
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	service.Config.ConnState = func(conn net.Conn, state http.ConnState) {
+		if state == http.StateClosed && conn.RemoteAddr().String() == asker.Load() {
+			closed <- struct{}{}
+		}
+	}
+	service.Start()
+	t.Cleanup(service.Close)
+	s := newQuietServer()
+	s.enemyControl = enemyControlSettings{requestInterval: time.Second, serviceURL: func() string { return service.URL }}
+	if err := s.requestControl("room", "token"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-closed:
+	case <-time.After(4 * time.Second):
+		t.Error("the connection is still open after 4 s without a request")
 	}
 }
