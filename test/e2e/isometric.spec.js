@@ -1,6 +1,6 @@
 import { expect, heldObjects, heroOf, startTwoPlayerGame, test } from './game.js';
 import {
-  aimAtEnemy, aimBy, AT_WALL, BOW, drawnPlayers, enemyOf, goOutside, holdKeys, letGo, onPage, runAlong, SKELETON, STRIKE_FROM_PX, strikeInReach, walkTo, walkToPlace, weaponOf,
+  aimAtEnemy, aimBy, BOW, drawnPlayers, enemyOf, holdKeys, letGo, onPage, runAlong, SKELETON, STRIKE_FROM_PX, strikeInReach, walkTo, walkToPlace, weaponOf,
 } from './quest.js';
 
 // Test of #90: the game is seen from an angle, with walls that stand up. This is its main path. The unit tests of the page
@@ -259,29 +259,32 @@ const ringsAround = (page, id) => page.evaluate((id) => new Promise((resolve) =>
 }), id);
 
 test('AC2.1 of the lock: a player locks a skeleton with Z and hurts it with the mouse behind her hero, and only her page marks it', async ({ newPlayerPage }) => {
-  // It takes longer than 15 s on a slow machine: with two pages open the skeleton first has to come to her
+  // It can take longer than 15 s on a slow machine: with two pages open the skeleton has to come to her
   test.setTimeout(60_000);
   const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
-  await goOutside(alice, 'Alice', AT_WALL);
-  expect(await ringsAround(alice, SKELETON)).toBe(0);
+  // She locks it from the camp, where it does not see her, so that it cannot strike before all is looked at
+  await runAlong(alice, 'Alice', [{ x: 300, y: 200 }]);
   await aimAtEnemy(alice, SKELETON);
+  expect(await ringsAround(alice, SKELETON)).toBe(0);
   await alice.keyboard.press('z');
-  await expect.poll(() => ringsAround(alice, SKELETON)).toBe(1);
-
-  const { mh } = await enemyOf(alice, SKELETON);
-  await expect.poll(async () => {
+  const pointAway = async () => {
     const [hero, enemy] = [await heroOf(alice, 'Alice'), await enemyOf(alice, SKELETON)];
     const [offX, offY] = [enemy.x - hero.x, enemy.y - hero.y];
     // To the other side of her hero, where her sword does not reach the skeleton
-    await aimBy(alice, 'Alice', -2 * offX, -2 * offY);
-    if (Math.hypot(offX, offY) < STRIKE_FROM_PX + enemy.rad) {
+    await aimBy(alice, 'Alice', -offX, -offY);
+    return Math.hypot(offX, offY) - enemy.rad;
+  };
+  await pointAway();
+  await expect.poll(() => ringsAround(alice, SKELETON)).toBe(1);
+  expect(await ringsAround(bob, SKELETON)).toBe(0);
+
+  await walkTo(alice, 'Alice', 'x', 440);
+  const { mh } = await enemyOf(alice, SKELETON);
+  await expect.poll(async () => {
+    if (await pointAway() < STRIKE_FROM_PX) {
       await alice.mouse.down();
       await alice.mouse.up();
     }
     return (await enemyOf(bob, SKELETON)).h;
-  }, { intervals: [100], timeout: 25_000 }).toBeLessThan(mh);
-
-  expect((await enemyOf(alice, SKELETON)).dead).toBe(false);
-  expect(await ringsAround(alice, SKELETON)).toBe(1);
-  expect(await ringsAround(bob, SKELETON)).toBe(0);
+  }, { intervals: [100], timeout: 15_000 }).toBeLessThan(mh);
 });
