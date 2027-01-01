@@ -519,6 +519,10 @@ export class EnemyGameObject extends ActorGameObject {
     // When a hero has taunted it last
     tauntedAtMs = null;
 
+    get isAimedAt() {
+        return !this.serverState.dead;
+    }
+
     // Shows for a second that a hero has taunted it
     markTaunted(nowMs) {
         this.tauntedAtMs = nowMs;

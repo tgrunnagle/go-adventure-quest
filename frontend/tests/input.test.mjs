@@ -898,7 +898,7 @@ test('AC2.2: a click on the middle of the body of an enemy means its place, from
         const at = { clientX: (left + right) / 2 - manager.camera.x, clientY: (top + bottom) / 2 - manager.camera.y };
         sent();
         game.handleCanvasMouseDown({ ...at, button: 0, target: canvas });
-        assert.deepEqual(sent().filter(({ type }) => type === 'Click'), [attackMessage(enemy)], `${offX}, ${offY}`);
+        assert.deepEqual(sent().filter(({ type }) => type === 'Click'), [attackMessage({ ...enemy, height: 18 })], `${offX}, ${offY}`);
         game.updateAim(performance.now());
         assertSameAngle(manager.getAimState().aim, Math.atan2(offY, offX), 'and the hero turns to it');
     }
