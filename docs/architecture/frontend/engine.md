@@ -109,7 +109,8 @@ Manages game object instances, processes server updates, and renders to canvas.
 | `handleMouseMove()` | Stores the pointer position and lets the mouse aim |
 | `handlePadAim()` | Lets the controller aim, at an angle or at the aim the player has |
 | `endPadAim()` | Lets the mouse aim again, called by `aimWithMouse()` when the mouse moves or a button of it is pressed |
-| `updateAim()` | Points the current player at the pointer or along the controller's angle, each frame |
+| `updateAim()` | Points the current player at `aimedPlace()` or along the controller's angle, each frame |
+| `aimedPlace()` | The [place that the mouse aims at](input.md#aim-aimjs): that of the living enemy whose figure is under it, with the `height` of the mouse on that, or else the pointer |
 | `pointAlongAim()` | The point at a distance from the player along its aim |
 | `getAimState()` | Current player's aim, the server's aim for it, and whether it is alive |
 | `drawOverlay()` | Draws the HUD, the health of a [boss](objects.md#individual-game-objects) that fights, the training info and the kill feed at the overlay scale |
@@ -170,7 +171,7 @@ names and prompts in the world are drawn at it, so they stay readable in a small
 with the world.
 
 Everything in the world is drawn where `project()` puts it, and the camera moves that. `toWorld()` gives the place on the ground
-that a point of the canvas shows, for a click and the pointer (`toGameCoordinates()`), and `toCanvas()` the reverse, for the reticle.
+that a point of the canvas shows, for the pointer (`toGameCoordinates()`), from which the [aim](input.md#aim-aimjs) and a click take their place, and `toCanvas()` the reverse, for the reticle.
 
 ## AnimationsManager ([AnimationsManager.js](../../../frontend/public/AnimationsManager.js))
 

@@ -81,6 +81,8 @@ type PlayerClickRequest struct {
 	Y      float64 `json:"y"`      // Click position Y
 	IsDown bool    `json:"isDown"` // True for mouse down, false for mouse up
 	Button int     `json:"button"` // 0 for left click, 2 for right click
+	// Height is as in Action
+	Height *float64 `json:"height,omitempty"`
 	// SeenMs is as in Action
 	SeenMs *float64 `json:"seenMs,omitempty"`
 	// N is as in Action
@@ -166,6 +168,9 @@ type Action struct {
 	Direction float64 `json:"direction,omitempty"` // For direction and dodge actions (radians)
 	Target    string  `json:"target,omitempty"`    // For equip and drop actions: the ID of the item. For raise and lower actions: that of the attribute. For learn, unlearn, skill and assign actions: that of the skill, which is empty for an assign that empties the slot
 	Slot      int     `json:"slot,omitempty"`      // For assign actions: the number of the slot, from 1 to 4
+	// Height is how far over the feet of the enemy that the player points at the mouse is, in pixels. For click and skill
+	// actions. nil if the player points at none
+	Height *float64 `json:"height,omitempty"`
 	// SeenMs is the sim time that the player's page showed when the player did this: simTimeMs of its newest
 	// update and the time since that came. nil if the client does not say it
 	SeenMs *float64 `json:"seenMs,omitempty"`

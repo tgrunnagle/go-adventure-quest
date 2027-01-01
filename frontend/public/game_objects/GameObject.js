@@ -137,6 +137,11 @@ export class GameObject {
         return false;
     }
 
+    // Whether the mouse aims at where the object stands while it is on its figure
+    get isAimedAt() {
+        return false;
+    }
+
     // The ID of the player who causes this object's sounds
     soundPlayerId() {
         return this.serverState.id;
