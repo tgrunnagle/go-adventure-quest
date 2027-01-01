@@ -1,6 +1,7 @@
 package quest
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"slices"
@@ -44,10 +45,19 @@ func newBolt(id string, shooter *Actor, attack *Attack, dir float64) *Bolt {
 		constants.StateID:     id,
 		constants.StateDir:    dir,
 		constants.StateRadius: attack.BoltRadiusPx,
+		StateZ:                cmp.Or(attack.BoltHeightPx, boltHeightPx),
 		StateFaction:          string(shooter.kind.Faction),
 	})
 	b.publish()
 	return b
+}
+
+// shotHeight returns how high the bolts of a press are drawn whose player pointed at a height of an enemy, or at none.
+func shotHeight(pointedAt *float64) float64 {
+	if pointedAt == nil {
+		return boltHeightPx
+	}
+	return min(max(*pointedAt, minBoltHeightPx), maxBoltHeightPx)
 }
 
 // publish writes where clients get that the bolt is, and how fast it flies.

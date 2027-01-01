@@ -291,7 +291,7 @@ type `hero` or `enemy`) has:
 | `cp` | Heroes only: the ID of its checkpoint, empty for the start |
 | `wpn`, `eq` | Heroes only: its weapon, and the ID of the item that it is ([items](items.md#items)) |
 
-A `bolt` has `id`, `x`, `y`, `dx`, `dy`, `dir`, `rad` and the `fac` of its shooter. A `checkpoint` has `id`,
+A `bolt` has `id`, `x`, `y`, `dx`, `dy`, `dir`, `rad`, the `fac` of its shooter, and `z`, how high it is drawn, which decides nothing. A `checkpoint` has `id`,
 `x` and `y`, an `item` has [its own keys](items.md#items), a `passage` has `id`, `x`, `y` and `name`, the name of the map that it leads to, and a `gate` has `id`, `x`, `y`, `pts`, `lever` (`X` and `Y`) and `open`. IDs of checkpoints, enemies and items name
 their cell on the map, such as `enemy-30-9`, and on the Moor and in the Crypt the map too, such as `enemy-moor-96-45` ([why](maps.md#ids-that-worlds-keep)).
 

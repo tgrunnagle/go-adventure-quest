@@ -369,7 +369,8 @@ func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObjec
 		// Nor do enemies have skills. For a skill that the hero has not learned the press does not count
 		target, _ := event.Data[dataTarget].(string)
 		if i := levels.skill(target); a.brain == nil && !a.dead && i >= 0 && levels.skills[i].Active != nil && a.ranks[i] > 0 {
-			a.pressed = &press{at: at, isSeen: isSeen, number: number, isSkill: true, skill: i}
+			height, _ := event.Data[dataHeight].(float64)
+			a.pressed = &press{at: at, isSeen: isSeen, number: number, isSkill: true, skill: i, height: height}
 		}
 		return unchanged
 	}
@@ -424,7 +425,8 @@ func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObjec
 		if a.isTaunted() {
 			return unchanged // Its script attacks for it
 		}
-		a.pressed = &press{at: at, isSeen: isSeen, number: number}
+		height, _ := event.Data[dataHeight].(float64)
+		a.pressed = &press{at: at, isSeen: isSeen, number: number, height: height}
 	case EventInputReleased:
 		a.held = nil
 		a.pressed = nil
@@ -462,6 +464,8 @@ type press struct {
 	// isSkill is whether it is of the active skill at the place skill in the file
 	isSkill bool
 	skill   int
+	// height is how high the bolts of a shot are drawn (see shotHeight), or 0 for a press without one
+	height float64
 }
 
 func (a *Actor) pressAttack() {
@@ -515,6 +519,7 @@ func (a *Actor) startPressed() {
 		default:
 			attack = a.weaponAttack()
 		}
+		attack.BoltHeightPx = pressed.height
 		before := a.stamina()
 		if !a.spend(cost) {
 			return

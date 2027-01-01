@@ -71,6 +71,8 @@ const (
 	// that it is, "" for the default weapon
 	StateWeapon   = "wpn"
 	StateEquipped = "eq"
+	// StateZ is how high over the ground a bolt is drawn. It decides nothing
+	StateZ = "z"
 	// StateOwner is the ID of the hero that holds an item, "" on the ground
 	StateOwner = "own"
 	// StateOpen is whether a gate is open, and StateLever the place of its lever
@@ -153,6 +155,8 @@ const (
 	dataTarget    = "target"
 	// dataSlot is the number of a slot, from 1 on
 	dataSlot = "slot"
+	// dataHeight is how high the bolts of a click or a skill are drawn (see shotHeight)
+	dataHeight = "height"
 	// dataSeenMs is the seen time of the input, in milliseconds of the sim clock, if the client says it
 	dataSeenMs = "seenMs"
 	// dataNumber is the number of the input (types.InputNumber), if it has one
@@ -214,6 +218,12 @@ const (
 	// pressBuffer is how long the press of an attack, a skill or a roll waits until it can begin: for the attack,
 	// roll or stagger before it to end, for stamina, or for the weapon or the end of the cooldown of its skill
 	pressBuffer = 250 * time.Millisecond
+	// boltHeightPx is how high over the ground a bolt is drawn, the middle of a body, unless the player of its shooter
+	// pointed at an enemy. Then it is as high as that, from minBoltHeightPx to maxBoltHeightPx, which is lower than every
+	// standing figure, so that no bolt seems to fly over somebody that it hits
+	boltHeightPx    = 18.0
+	minBoltHeightPx = 4.0
+	maxBoltHeightPx = 32.0
 	// viewRightPerPx and viewDownPerPx are how far a client moves a place on the screen to the right and down for
 	// each pixel along x and y on the map: right = viewRightPerPx * (x - y), down = viewDownPerPx * (x + y). They, and
 	// the largest part of the map in viewSizeXPx and viewSizeYPx that a client shows, are those of

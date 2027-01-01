@@ -191,7 +191,7 @@ A hero has 4 **slots** for its active skills, its **hotbar** (`hotbar`), which t
 ### The action `skill`
 
 `{"type": "skill", "target": <ID of an active skill>}` uses it where the hero looks, whatever slot it is in. It does nothing for a dead hero, or without a rank in the skill.
-`ParseAction()` refuses it for an enemy, and an unknown or a passive skill. The error does not repeat what was sent.
+`ParseAction()` refuses it for an enemy, and an unknown or a passive skill. The error does not repeat what was sent. It can have a [`height`](websocket.md#websocket-protocol), at which the bolts of a shot are drawn.
 
 ## Actions with attributes
 
