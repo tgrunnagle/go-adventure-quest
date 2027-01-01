@@ -74,7 +74,18 @@ body {
   border-image-source: url('./assets/button-gold-pressed.png');
 }
 
-.btn:disabled {
+/* A button that is not the main one of its place */
+.btn.secondary {
+  border-image-source: url('./assets/button-stone.png');
+  color: var(--bone);
+}
+
+.btn.secondary:active {
+  border-image-source: url('./assets/button-stone-pressed.png');
+}
+
+.btn:disabled,
+.btn.secondary:disabled {
   border-image-source: url('./assets/button-disabled.png');
   color: var(--disabled);
   cursor: not-allowed;

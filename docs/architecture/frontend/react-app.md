@@ -21,11 +21,26 @@ Three routes with `BrowserRouter` and `Routes` in `App`:
 
 ### LandingPage ([pages/LandingPage.js](../../../frontend/src/pages/LandingPage.js))
 
-Game lobby with the [list of worlds](#the-list-of-worlds) and below it the create/join forms (`Lobby`). With
-[login](login.md) it shows only "Sign in" until somebody has signed in, then also the account's name and "Sign out", and the
+The lobby is a title screen: a picture that fills the window, the title, and below it one menu in a column (`Lobby`). With
+[login](login.md) it shows only "Sign in" until somebody has signed in, then also the account's name and "Sign out" in a corner, and the
 forms have no Player Name.
 
-**State**: activeOption, roomName, roomCode, playerName, roomPassword, error,
+**The menu**, from above:
+- **Continue** and "Your Worlds", the [list of worlds](#the-list-of-worlds), if there are any
+- **Create New World** and **Join Existing World**, each of which opens its form in place of the menu. Without worlds the
+  first one is the main button, the large one
+
+**Back**, or Escape wherever the focus is, leads from a form to the menu. A form keeps what was typed until the page is left, but no
+error. A form that opens has the focus in its first field, and after Back the button that opened it has it. While a world is being opened or
+created all buttons are disabled, and Escape does nothing.
+
+**The picture** is `src/assets/city.png`, 640×360, drawn by [generate-art.js](../../../frontend/scripts/generate-art.js). In
+[LandingPage.css](../../../frontend/src/pages/LandingPage.css) an art pixel has the least whole number of screen pixels (`--px`) with
+which it covers the window. What is cut off is at the left, the top or the bottom, so that the figure on the bridge stays in the window.
+The title lies right on it, so nothing above the moon may be bright. In a window of 1280×720 or more everything fits, and only the list scrolls;
+in a smaller one the page scrolls over the picture.
+
+**State**: openForm (`create`, `join` or null for the menu), lastForm, roomName, roomCode, playerName, roomPassword, error,
 isLoading
 
 **Key functions:**
@@ -219,10 +234,11 @@ gave this browser in the world, each `{id, name}`, for [the way back](#the-way-b
   too. The list keeps the 20 played last (`MAX_WORLDS`) of each account.
 - **A new name** of the world comes with the room's settings, which GamePage passes to `renameWorld()`. That adds no
   entry.
-- **The lobby** shows them as "Your Worlds" ([WorldList](../../../frontend/src/components/WorldList.js)) above the forms, last played first, with the player's name.
-  Without any the section is not there. `useWorlds()` follows changes, those of other tabs included.
+- **The lobby** shows them as "Your Worlds" ([WorldList](../../../frontend/src/components/WorldList.js)) in its menu, last played first, with the player's name.
+  Without any neither the section nor Continue is there. `useWorlds()` follows changes, those of other tabs included.
 - **Play** joins with the password and the name of the entry, or with login that of the account, always as a player. When that is refused, the
   server's reason shows at the world, which stays in the list: it may be full, or the name or, with login, the account may be playing.
+- **Continue** does what Play does for the world played last, whose name it shows. A refusal shows below the button.
 - **Remove** takes the world off this list only, as the section says.
 - **A storage that is blocked, full or holds something else** never stops the page: what is no entry is left out, and
   what cannot be written is not kept.
