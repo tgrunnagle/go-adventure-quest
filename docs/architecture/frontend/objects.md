@@ -33,7 +33,8 @@ GameObject                        # Server/client state separation
 - `describe()` - The name and colour the kill feed shows for the object, null unless it is an
   actor
 - `place(timestamp)` - Where on the ground it is drawn, by which `drawWorld()` sorts what stands
-- `bodyBox(timestamp)` - What it takes up on the screen, so that [walls](rendering.md#walls-wallsjs) in front of it get see-through, or null
+- `bodyBox(timestamp)` - What it takes up on the screen, so that [walls](rendering.md#walls-wallsjs) in front of it get see-through and the mouse can be on it, or null
+- `isAimedAt` - Whether the mouse, while it is on the `bodyBox()`, [aims](input.md#aim-aimjs) at where the object stands: a living enemy
 - `isFollowed`, `drawHud()` - Whether a spectator's camera follows the object, and what its own player
   sees of it over the world
 - `renderGround(ctx, timestamp, viewer)`, `render(ctx, timestamp, viewer)`,

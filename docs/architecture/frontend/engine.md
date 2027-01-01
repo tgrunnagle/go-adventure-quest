@@ -171,7 +171,7 @@ names and prompts in the world are drawn at it, so they stay readable in a small
 with the world.
 
 Everything in the world is drawn where `project()` puts it, and the camera moves that. `toWorld()` gives the place on the ground
-that a point of the canvas shows, for a click and the pointer (`toGameCoordinates()`), and `toCanvas()` the reverse, for the reticle.
+that a point of the canvas shows, for the pointer (`toGameCoordinates()`), from which the [aim](input.md#aim-aimjs) and a click take their place, and `toCanvas()` the reverse, for the reticle.
 
 ## AnimationsManager ([AnimationsManager.js](../../../frontend/public/AnimationsManager.js))
 
