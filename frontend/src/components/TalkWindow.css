@@ -1,0 +1,42 @@
+/* At the bottom of the game, so that the hero and the NPC in its middle stay in sight */
+.talk-window {
+  inset: auto 0.5rem 0.5rem auto;
+  width: 26rem;
+}
+
+.talk-window p {
+  margin: 0 0 0.5rem;
+  font-size: 1.25rem;
+  text-align: left;
+}
+
+.talk-window ol {
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.talk-window li .btn {
+  width: 100%;
+  font-family: var(--text-font); /* The 2 of --title-font looks like an 8 */
+  text-align: left;
+}
+
+.talk-window li strong {
+  margin-right: 0.25rem;
+}
+
+/* The one that the controller is at */
+.talk-window .btn[aria-current] {
+  outline: 2px solid var(--brass-light);
+}
+
+/* Only for screen readers */
+.talk-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

@@ -38,6 +38,7 @@ attacks cost, how it rolls and how it guards in [Stamina, the dodge roll and the
 | [paths.go](../../../backend/pkg/quest/paths.go) | [Path finding](#path-finding) for script-only enemies |
 | [passage.go](../../../backend/pkg/quest/passage.go) | The [passages](zones.md#passages) to other zones, and what a hero takes along |
 | [gate.go](../../../backend/pkg/quest/gate.go) | The [gates](zones.md#gates) and their levers |
+| [npcs.go, npcs/](npcs.md) | The NPCs, and conversations with them |
 | [rules.go](../../../backend/pkg/quest/rules.go) | The `Ruleset`: the tick, blows, death, reset, the area a player sees |
 
 ## The tick
@@ -288,6 +289,7 @@ type `hero` or `enemy`) has:
 | `kills` | Heroes only: the enemies it has helped to kill since the reset |
 | `lvl`, `xp`, `attrs`, `skills` | Heroes only: its level, its experience, the attribute points that it has spent and the skills that it has learned ([keys](progression.md#state-keys)) |
 | `atk`, `cd`, `bar` | Heroes only: the active skill that it uses now, when its cooldowns end, and its slots ([keys](progression.md#state-keys)) |
+| `talk` | [Conversation](npcs.md#state) |
 | `cp` | Heroes only: the ID of its checkpoint, empty for the start |
 | `wpn`, `eq` | Heroes only: its weapon, and the ID of the item that it is ([items](items.md#items)) |
 

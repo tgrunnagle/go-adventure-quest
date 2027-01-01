@@ -25,7 +25,7 @@ lost on its next run. A unit test checks that every sheet has its file, and that
 `Up`), each in two frames of a step, such as `skeletonDownSide1`. The three to the left are the ones to the right, mirrored, so it shows
 eight (see [how an actor turns](objects.md#individual-game-objects)). A roll has four frames in each of the five
 (`heroRollDown0`). `figures.js` has each figure as a small solid model of balls and limbs, which the script looks at from
-each direction, in moonlight from the upper left: so a change to the model changes all of its pictures alike.
+each direction, in moonlight from the upper left: so a change to the model changes all of its pictures alike. An NPC has one picture, by its look (`maren`).
 
 **Brightness.** The brightness of a colour is `0.299 r + 0.587 g + 0.114 b`, from 0 to 255. Everything in play has to stand out from the
 dark ground (see [Backdrop](#ground-blocklayerjs)): of each frame of an actor, weapon, shield, bolt, guard, item and burning

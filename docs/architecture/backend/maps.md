@@ -9,7 +9,7 @@
 > [`backend/pkg/quest/maps/`](../../../backend/pkg/quest/maps/),
 > [`frontend/public/RoomThemes.js`](../../../frontend/public/RoomThemes.js)
 >
-> **Related**: [Zones and passages](zones.md), [Blocks](blocks.md), [Data models](../bot/data-models.md), [Rendering: sprites, blocks and render
+> **Related**: [Zones and passages](zones.md), [NPCs and conversations](npcs.md), [Blocks](blocks.md), [Data models](../bot/data-models.md), [Rendering: sprites, blocks and render
 > order](../frontend/rendering.md)
 
 ## Maps
@@ -43,7 +43,7 @@ type is the name of its JSON file without the extension. The metadata (`MapMetad
 - `passages`: the ways to other maps (see below).
 - `gates`: walls that a hero can open (see below).
 - `hall`: where a boss stays (see below).
-- `id_prefix`: what goes into the IDs of the items, checkpoints, enemies and gates of the map (see below).
+- `id_prefix`: what goes into the IDs of the items, checkpoints, enemies, gates and NPCs of the map (see below).
 
 Layout format: 'B' = block, '.' or any other character = empty. A game can give other characters a
 meaning and read their cells with `Map.GetMarks()`. `GET /api/maps` sends each map's

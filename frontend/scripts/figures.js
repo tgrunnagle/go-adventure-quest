@@ -348,6 +348,107 @@ function wardenModel(step, isLow) {
     ];
 }
 
+// Who keeps the fire: in a long dress and a shawl the colour of embers, with grey hair under a scarf and a poker in her hand
+const MAREN = {
+    dress: cloth('#a98a86', '#6f5358', '#3b2c33'),
+    shawl: cloth('#f0a86a', '#b8683e', '#5f3426'),
+    apron: cloth('#e2d6bd', '#b0a288', '#665c4d'),
+    hair: cloth('#dcd8d2', '#a7a29d', '#615d5c'),
+    skin: cloth('#ecc9a8', '#bd9276', '#6d5148'),
+    iron: IRON,
+    ember: { glow: '#ffb13d' },
+    eye: { glow: '#12141a' },
+};
+const MAREN_MODEL = [
+    limb('dress', [0, 0, 18], [0, 0, 4], 4.4, 7.4, {
+        cut: ([, , u]) => u < 0, paint: ([f, r, u]) => (f > 1 && Math.abs(r) < 3 && u < 13 && u > 3 ? 'apron' : null),
+    }),
+    ...arms('shawl', 'skin', { step: 0, shoulder: [0, 5.6, 18], at: [4, 6.6, 12], swing: 0 }),
+    ball('shawl', [-0.2, 0, 18.4], [5.6, 7, 4.2]),
+    limb('shawl', [4, 0, 17], [5, 1, 12], 2, 0.8),
+    ball('skin', [0.8, 0, 24.6], [4.1, 4.2, 4.3]),
+    ball('hair', [0.4, 0, 26], [4.4, 4.6, 3.6], { cut: ([f, r, u]) => f > 1.5 && Math.abs(r) < 3 && u < 27 }),
+    ball('shawl', [-0.8, 0, 26.2], [4.9, 4.9, 4.4], { cut: ([f]) => f > 1 }),
+    ...eyes(4.5, 1.7, 24.4),
+    limb('iron', [5, -7.6, 1.4], [3.6, -6.6, 20], 0.8),
+    ball('ember', [5.2, -7.8, 1.2], [1.3, 1.3, 1.3]),
+];
+
+// The gravedigger: broad, with a beard, a flat cap and a spade that he leans on
+const TOBB = {
+    coat: cloth('#8fa08a', '#566352', '#2f382f'),
+    vest: cloth('#a98b66', '#6e553c', '#3b2e24'),
+    boot: cloth('#7d6a58', '#4c4038', '#2a2422'),
+    cap: cloth('#a08f83', '#5f534d', '#332d2c'),
+    beard: cloth('#d9c6a5', '#a08a68', '#5c4d3c'),
+    skin: cloth('#e6bd9a', '#b3866a', '#664a3f'),
+    wood: RUST,
+    iron: IRON,
+    eye: { glow: '#12141a' },
+};
+const TOBB_MODEL = [
+    ...legs('boot', 'boot', { step: 0, apart: 3.4, reach: 0.6, radius: 2.3 }),
+    limb('coat', [0, 0, 18], [0, 0, 8], 6, 7, {
+        cut: ([, , u]) => u < 6, paint: ([f, r]) => (f > 2 && Math.abs(r) < 2.6 ? 'vest' : null),
+    }),
+    ball('coat', [-0.2, 0, 18], [6.2, 8.2, 4.2]),
+    ...arms('coat', 'skin', { step: 0, shoulder: [0, 7.4, 18], at: [4.4, 8, 13.4], swing: 0, radius: 2.1 }),
+    ball('skin', [0.8, 0, 24.4], [4.4, 4.6, 4.3]),
+    ball('beard', [2.6, 0, 21.8], [3.4, 3.8, 3.4]),
+    ball('skin', [5, 0, 24], [1.2, 1.1, 1.1]),
+    ...eyes(4.7, 1.9, 25.2),
+    ball('cap', [0.4, 0, 27.8], [5.4, 5.2, 2.2]),
+    ball('cap', [4.4, 0, 27], [2.8, 4, 0.9]),
+    limb('wood', [5, -8.6, 7], [4.4, -8.6, 24], 0.9),
+    limb('wood', [4.4, -6.8, 24.4], [4.4, -10.4, 24.4], 0.9),
+    ball('iron', [5.2, -8.6, 4.4], [0.9, 3.2, 4.4]),
+];
+
+// A man on his rope, who has hung there for long: pale, bent at the neck, with a smile. His gallows are a part of him
+const HANGED_MAN = {
+    wood: cloth('#a58a70', '#67523f', '#372c25'),
+    rope: cloth('#e2cf9f', '#b09a68', '#665736'),
+    shirt: cloth('#dcd6c6', '#a69f8e', '#5f594f'),
+    trousers: cloth('#8c8fa0', '#565969', '#2f313d'),
+    skin: cloth('#c9d3bd', '#98a48f', '#566054'),
+    hair: cloth('#9a7a5c', '#5f4938', '#33271f'),
+    mouth: { glow: '#3b1d1d' },
+    eye: { glow: '#12141a' },
+};
+const HANGED_MAN_MODEL = [
+    limb('wood', [-2, 19, 0], [-2, 19, 63], 2.3),
+    limb('wood', [-2, 24, 1], [-2, 14, 1], 2),
+    limb('wood', [-2, 21, 62], [-2, -5, 62], 2.2),
+    limb('wood', [-2, 19, 48], [-2, 7, 61], 1.6),
+    limb('rope', [-0.6, 0, 61], [-0.6, 0, 41], 0.9),
+    ball('rope', [0, 0, 40], [3, 3, 1.3]),
+    ...[1, -1].flatMap(side => [
+        limb('trousers', [0, side * 2.4, 23], [0.4, side * 2.2, 13], 2.4, 1.9),
+        limb('skin', [0.4, side * 2.2, 13], [1.8, side * 2.4, 9.4], 1.6, 1.3),
+        limb('shirt', [0, side * 5.6, 36], [-0.4, side * 7, 28], 2.1, 1.8),
+        limb('skin', [-0.4, side * 7, 28], [0.4, side * 6.6, 23], 1.5, 1.4),
+    ]),
+    limb('shirt', [0, 0, 35], [0, 0, 25], 5.2, 4.8, { cut: ragged(21, 3) }),
+    ball('shirt', [0, 0, 35.6], [4.6, 6.4, 3.2]),
+    // His head lies on his shoulder
+    ball('skin', [1.4, -2, 43.6], [4.2, 4.3, 4.4]),
+    ball('hair', [0, -2.4, 45.6], [4.5, 4.7, 3.6], { cut: ([f, , u]) => f > 2 && u < 46 }),
+    ball('eye', [5.2, -4, 44.2], [0.9, 0.9, 0.9]),
+    ball('eye', [5.2, -0.6, 43.2], [0.9, 0.9, 0.9]),
+    ...[[-3.6, 41.7], [-2.6, 41], [-1.6, 40.9], [-0.6, 41.1]].map(([r, u]) => ball('mouth', [4.9, r, u], [0.9, 0.8, 0.6])),
+];
+
+// The NPCs, by the names of their frames, each in the one pose in which it stands
+const NPCS = {
+    maren: { materials: MAREN, model: MAREN_MODEL, pose: 'Down' },
+    tobb: { materials: TOBB, model: TOBB_MODEL, pose: 'Down' },
+    hangedMan: { materials: HANGED_MAN, model: HANGED_MAN_MODEL, pose: 'Down' },
+};
+const drawNPC = (name, { w: width, h: height }) => {
+    const { materials, model, pose } = NPCS[name];
+    return render(model, materials, { width, height, up: 5, pose, scale: 0.94 }).base;
+};
+
 // By the names of their frames, with where the ground is and how large a unit is (see render()), so that each fills its frame. The brute has one more, with its head down, and the Warden one that is bent forward
 const FIGURES = {
     hero: { materials: HERO, model: heroModel },
@@ -372,4 +473,4 @@ function drawFigure(name, pose, step, { w: width, h: height }) {
 const drawRoll = (pose, quarters, { w: width, h: height }) => (
     render(HERO_ROLLED, HERO, { width, height, up: height / 2, pose, pitch: quarters * Math.PI / 2 }));
 
-module.exports = { FIGURES, OUTLINE, drawFigure, drawRoll };
+module.exports = { FIGURES, NPCS, OUTLINE, drawFigure, drawNPC, drawRoll };

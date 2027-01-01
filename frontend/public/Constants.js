@@ -170,6 +170,14 @@ export class Constants {
     static ITEM_PROMPT_FONT = '18px VT323, Arial';
     static ITEM_PROMPT_OFFSET_PX = 30; // from the item down to the middle of the text
 
+    // NPCs (see NpcGameObject.js and Talk.js)
+    static TALK_PX = 60; // how far a hero can be from one to begin a conversation, TalkPx on the server
+    static NPC_COLOR = '#e0a468'; // until its sprite loads
+    static NPC_RADIUS_PX = 12;
+    static NPC_BELOW_PX = 5; // from its place down to the lower edge of its picture
+    static NPC_NAME_ABOVE_PX = 8; // from its picture up to the middle of its name
+    static NPC_PROMPT_OFFSET_PX = 18; // from its place down to the middle of the text
+
     static PASSAGE_RADIUS_PX = 24; // how near a hero gets to go through, PassageTouchPx on the server
     static PASSAGE_POST_COLOR = '#6d7685';
     static PASSAGE_POST_TOP_COLOR = '#b4c0d0';

@@ -29,10 +29,10 @@ const CONTROLS = [
     stick((pad) => -axis(pad, 1), Constants.PAD_VERTICAL_PRESS, Constants.PAD_VERTICAL_RELEASE, { key: 'W' }),
     stick((pad) => axis(pad, 1), Constants.PAD_VERTICAL_PRESS, Constants.PAD_VERTICAL_RELEASE, { key: 'S' }),
     stick((pad) => Math.hypot(axis(pad, 2), axis(pad, 3)), Constants.PAD_AIM_PRESS, Constants.PAD_AIM_PRESS, { aims: true }),
-    button(0, { slot: 1 }), // A
+    button(0, { slot: 1, picksChoice: true }), // A
     button(1, { dodges: true }), // B
     button(2, { key: 'SPACE' }), // X
-    button(3, { picksUp: true }), // Y
+    button(3, { interacts: true }), // Y
     button(4, { slot: 2 }), // LB
     button(5, { switchesWeapon: true }), // RB
     trigger(6, { guards: true }), // LT
@@ -41,10 +41,10 @@ const CONTROLS = [
     button(9), // Menu
     button(10, { slot: 3 }), // left stick, pressed
     button(11, { slot: 4 }), // right stick, pressed
-    button(12, { key: 'W' }), // D-pad up
-    button(13, { key: 'S' }), // D-pad down
-    button(14, { key: 'A' }), // D-pad left
-    button(15, { key: 'D' }), // D-pad right
+    button(12, { key: 'W', isDPad: true, step: -1 }), // D-pad up
+    button(13, { key: 'S', isDPad: true, step: 1 }), // D-pad down
+    button(14, { key: 'A', isDPad: true }), // D-pad left
+    button(15, { key: 'D', isDPad: true }), // D-pad right
     button(16), // Xbox button
 ];
 
@@ -68,17 +68,22 @@ const nextPhase = ({ pressAt, releaseBelow }, level, phase) => {
 };
 
 // What a controller does now. previous is the result for the last frame, or null when
-// the reading starts.
-export function readPad(pad, previous = null) {
-    const phases = CONTROLS.map((control, i) => nextPhase(control, control.level(pad), previous?.phases[i] ?? WAITING));
+// the reading starts. In a conversation, as isTalking says, the D-pad moves between the choices and A picks one. As that
+// begins or ends, a held D-pad has to be let go of first
+export function readPad(pad, previous = null, isTalking = false) {
+    const phases = CONTROLS.map((control, i) => {
+        const isNew = !previous || (control.isDPad && previous.isTalking !== isTalking);
+        return nextPhase(control, control.level(pad), isNew ? WAITING : previous.phases[i]);
+    });
     const held = CONTROLS.filter((_, i) => phases[i] === DOWN);
     const pressed = CONTROLS.filter((_, i) => phases[i] === DOWN && previous?.phases[i] !== DOWN);
 
     return {
         index: pad.index,
         phases,
+        isTalking,
         // The keys held: the ways on the screen to walk, and SPACE to attack
-        keys: KEY_ORDER.filter(key => held.some(control => control.key === key)),
+        keys: KEY_ORDER.filter(key => held.some(control => control.key === key && !(isTalking && control.isDPad))),
         // The angle of the right stick on the screen in radians, 0 to the right and positive down, or
         // null while it is let go
         aimAngle: held.some(control => control.aims) ? Math.atan2(axis(pad, 3), axis(pad, 2)) : null,
@@ -87,9 +92,12 @@ export function readPad(pad, previous = null) {
         // Pressed since the last frame
         isAttackPressed: pressed.some(control => control.attacks),
         // The slots of the hero whose active skills it uses, from 1 on
-        slotsPressed: pressed.filter(control => control.slot !== undefined).map(control => control.slot),
+        slotsPressed: pressed.filter(control => control.slot !== undefined && !(isTalking && control.picksChoice)).map(control => control.slot),
+        // In a conversation: how many choices further down it goes, and whether it picks the one that it is at
+        choiceStep: isTalking ? pressed.reduce((sum, { step = 0 }) => sum + step, 0) : 0,
+        isChoicePicked: isTalking && pressed.some(control => control.picksChoice),
         isDodgePressed: pressed.some(control => control.dodges),
-        isPickUpPressed: pressed.some(control => control.picksUp),
+        isInteractPressed: pressed.some(control => control.interacts),
         isNextWeaponPressed: pressed.some(control => control.switchesWeapon),
         isButtonPressed: pressed.some(control => control.isButton),
     };

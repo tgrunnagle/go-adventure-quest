@@ -3,6 +3,7 @@ import { click } from '../click';
 import GameMenu from './GameMenu';
 import HeroWindow from './HeroWindow';
 import InventoryWindow from './InventoryWindow';
+import TalkWindow from './TalkWindow';
 import ZoneMapWindow from './ZoneMapWindow';
 import { canSignIn, INSECURE_TEXT, signIn, useLogin } from '../login';
 
@@ -47,6 +48,8 @@ const GameWrapper = ({
   // What the player's hero has, and its level, attributes and skills, or null without one (see GameModule.js)
   const [inventory, setInventory] = useState(null);
   const [heroSheet, setHeroSheet] = useState(null);
+  // The line of the conversation that it is in, or null without one
+  const [talk, setTalk] = useState(null);
   // The window that is open: 'menu', 'inventory', 'hero' or null
   const [openWindow, setOpenWindow] = useState(null);
 
@@ -102,6 +105,7 @@ const GameWrapper = ({
         },
         onInventoryChange: setInventory,
         onHeroSheetChange: setHeroSheet,
+        onTalkChange: setTalk,
         onOpenWindowChange: setOpenWindow,
         onUnmarkedChange: setUnmarked,
         onZoneMapOpenChange: setZoneMapOpen,
@@ -222,6 +226,12 @@ const GameWrapper = ({
           onClose={toggleHero}
         />
       )}
+
+      <TalkWindow
+        talk={talk}
+        onChoose={(index) => window.gameInstance?.choose(index)}
+        onLeave={() => window.gameInstance?.leaveTalk()}
+      />
 
       <div className="game-messages">
         {wayBack && (

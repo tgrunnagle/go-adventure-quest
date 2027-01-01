@@ -183,6 +183,7 @@ children (what else lies over the game)
 - `onInventoryChange` - Sets the weapons of the player's hero, or null for a spectator,
   once for each change
 - `onHeroSheetChange` - Sets the level, the attributes and the skills of the hero, in the same way
+- `onTalkChange` - Sets the line of the [conversation](talk-window.md), or null
 - `onOpenWindowChange` - Which window is open: `menu`, `inventory`, `hero` or null
 - `onUnmarkedChange` - Sets who is listed below the [zone map](#zone-map), or null in a room without one, once for each
   change

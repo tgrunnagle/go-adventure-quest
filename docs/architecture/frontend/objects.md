@@ -20,6 +20,7 @@ GameObject                        # Server/client state separation
     ├── GateGameObject            # A gate and its lever
     ├── BoltGameObject            # What archers and heroes with a bow shoot
     ├── ItemGameObject            # A weapon on the ground
+    ├── NpcGameObject             # Somebody who stands on the map and talks
     └── BlockGameObject           # Static polygon, drawn by BlockLayer and Walls
 ```
 
@@ -80,6 +81,7 @@ which may return an animation. No class of the quest does.
 | **CheckpointGameObject** | [CheckpointGameObject.js](../../../frontend/public/game_objects/CheckpointGameObject.js) | A fire. It burns for the player whose hero comes back there (`cp`), and is out for others. |
 | **PassageGameObject** | [PassageGameObject.js](../../../frontend/public/game_objects/PassageGameObject.js) | A [passage](../backend/zones.md#passages) to another zone: a light on the ground that pulses, as wide as the place where a hero goes through (`PASSAGE_RADIUS_PX`), between two posts, with the name of the zone over it. It is drawn with plain shapes, without a sprite. The light lies on the ground below the actors, and the posts stand there, in order with the actors and walls. |
 | **GateGameObject** | [GateGameObject.js](../../../frontend/public/game_objects/GateGameObject.js) | A [gate](../backend/zones.md#gates) and its lever, in plain shapes. Closed it has light bars, `GATE_HEIGHT_PX` (44) high, over a shade on the ground, and the lever leans to the left with a red knob. Open only its two posts are left, and the lever leans to the right with a green one. A hero can be in front of one end of a gate and behind the other, so each 20 px of the bars, each post and the lever are a part of their own (`parts()`). Walls in front of the lever get see-through. |
+| **NpcGameObject** | [NpcGameObject.js](../../../frontend/public/game_objects/NpcGameObject.js) | An [NPC](../backend/npcs.md): the frame of `quest.png` that its `look` names, over a shadow, or a plain circle until that loads and for a look that the client does not know. Each has one picture and does not turn. That of the hanged man has his gallows. `drawPrompt()` writes the name and the key of [the prompt](talk-window.md#the-prompt). |
 | **BlockGameObject** | [BlockGameObject.js](../../../frontend/public/game_objects/BlockGameObject.js) | Static polygon from a points array. Draws nothing by itself: `BlockLayer` draws its shadow, and `Walls` the wall. No animations. |
 
 **How an actor turns.** `facingOf()` gives which of the eight `FACINGS`, each 45° of the ground around, is the nearest to the actor's
