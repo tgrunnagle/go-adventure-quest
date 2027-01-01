@@ -84,7 +84,8 @@ async function textsIn(page, part) {
     const pixels = await pixelsOf(picture);
     return texts.map(({ text, color, alpha, rect }) => ({
       text,
-      contrast: Math.min(...pixels(...rect).map(behind => contrast(behind, color.map((part, i) => part * alpha + behind[i] * (1 - alpha))))),
+      // Not Math.min(...), as a large title has more pixels than a call can have arguments
+      contrast: pixels(...rect).reduce((low, behind) => Math.min(low, contrast(behind, color.map((part, i) => part * alpha + behind[i] * (1 - alpha)))), Infinity),
     }));
   }, picture);
 }

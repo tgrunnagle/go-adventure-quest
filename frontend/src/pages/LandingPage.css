@@ -1,34 +1,33 @@
 /* LandingPage.css */
 
-/* The castle keeps whole screen pixels per art pixel, and stands at the bottom of the
-   window. Its picture is 640x360. */
+/* A title screen: the picture fills the window, and the title and the menu lie on it in one column */
 .landing-page {
-  --castle-px: 3px;
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
   min-height: 100vh;
-  padding: 1rem 2rem 2rem;
-  background: var(--castle-sky) url('../assets/castle.png') no-repeat fixed center bottom;
-  background-size: calc(640 * var(--castle-px)) calc(360 * var(--castle-px));
+  padding: 0.5rem 1rem 1rem;
+}
+
+/* The city, a picture of 640x360, which stays when the page scrolls. An art pixel has the least whole number of screen
+   pixels with which the picture covers the window. What does not fit is cut off at the left and at the top or the bottom,
+   so that the traveller stays in the window: column 510, and all above row 298. The moon begins at row 73, which is below
+   the title at every size but in a low window (see .landing-header) */
+.landing-page::before {
+  --px: round(up, max(100vw / 640, 100vh / 360), 1px);
+
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--night) url('../assets/city.png') no-repeat;
+  background-position:
+    round(down, clamp(100vw - 640 * var(--px), 50vw - 510 * var(--px), 0px), 1px)
+    min(0px, 100vh - 298 * var(--px));
+  background-size: calc(640 * var(--px)) calc(360 * var(--px));
   image-rendering: pixelated;
-  text-align: center;
-}
-
-@media (min-width: 1921px), (min-height: 1081px) {
-  .landing-page {
-    --castle-px: 4px;
-  }
-}
-
-@media (min-width: 2561px), (min-height: 1441px) {
-  .landing-page {
-    --castle-px: 6px;
-  }
-}
-
-.landing-header {
-  margin-bottom: 2rem;
-  color: var(--bone);
-  text-shadow: 2px 2px 0 var(--night);
 }
 
 .landing-header h1,
@@ -37,16 +36,19 @@
 }
 
 .landing-header h1 {
-  margin: 0.5rem 0;
-  color: var(--brass-light);
-  font-size: 3.5rem;
-  line-height: 1;
-  text-shadow: 0 3px 0 var(--worn-line), 0 6px 0 var(--night);
+  margin: 0;
+  color: var(--silver);
+  font-size: clamp(3rem, 5.5vw, 8rem);
+  line-height: 1.2; /* as high as the letters can be, so that nothing bright is right at them */
+  text-shadow: 0 3px 0 #4a515c, 0 6px 0 var(--night);
 }
 
-.landing-header p {
-  margin: 0;
-  font-size: 1.6rem;
+/* So little of the picture shows in a low window that the moon may be behind the title */
+@media (max-height: 500px) {
+  .landing-header h1 {
+    padding: 0 1rem 0.5rem;
+    background: var(--over-game);
+  }
 }
 
 .options-container {

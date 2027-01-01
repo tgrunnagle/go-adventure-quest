@@ -199,7 +199,6 @@ const LandingPage = () => {
     <div className="landing-page">
       <div className="landing-header">
         <h1>Adventure Quest</h1>
-        <p>Create a new world or join an existing one</p>
       </div>
       {!isLoading && (isLoginOn && !account ? <SignInCard /> : <Lobby account={account} />)}
     </div>
