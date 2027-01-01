@@ -111,6 +111,7 @@ func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 	saved := r.readSaved(join.Saved)
 	hero.checkpoint = r.savedCheckpoint(saved)
 	hero.xp, hero.spent, hero.ranks = saved.XP, saved.Attributes.spent(), saved.Skills.ranks()
+	hero.slots = readSlots(saved.Slots)
 	// The cooldowns that ran as it left. A hero that comes from another zone has its cooldowns in its luggage (see unpack)
 	if join.Keepsake != nil {
 		if left, ok := join.Keepsake.What.(cooldownsLeft); ok {
@@ -671,6 +672,7 @@ func (r *rules) Reset() {
 			a.xp, a.hasMovedPoints = 0, false
 			clear(a.spent)
 			clear(a.ranks)
+			a.slots = hotbar{}
 			a.cooldowns = nil
 			a.guardPressedAt, a.guardBroken = time.Time{}, false
 			a.forgetNumbers() // Its player holds nothing any more

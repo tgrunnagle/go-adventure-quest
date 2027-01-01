@@ -27,6 +27,11 @@ func TestAttributes_Refused(t *testing.T) {
 // that there is, and the one that takes all back. Without the last two it is the use of an active skill.
 type pointMoves struct {
 	spend, takeBack, reset, known string
+	// slot is the slot of an action that has one, and wrongSlots are those that there are not
+	slot       int
+	wrongSlots []int
+	// without is what a hero without points has as the state
+	without string
 	// unknown are further targets that there are not, besides one that nothing has
 	unknown []string
 	// event is their input event, and state the key of the points
@@ -37,7 +42,7 @@ type pointMoves struct {
 // refusesMoves sends moves with an unknown target and for an enemy on each way in, and checks that they change nothing.
 func refusesMoves(t *testing.T, moves pointMoves) {
 	t.Helper()
-	spend := types.Action{Type: moves.spend, Target: moves.known}
+	spend := types.Action{Type: moves.spend, Target: moves.known, Slot: moves.slot}
 	forEnemies := []types.Action{spend}
 	if moves.takeBack != "" {
 		forEnemies = append(forEnemies, types.Action{Type: moves.takeBack, Target: moves.known}, types.Action{Type: moves.reset})
@@ -45,10 +50,13 @@ func refusesMoves(t *testing.T, moves pointMoves) {
 	unknown := append([]string{"luck<b>"}, moves.unknown...)
 	var ofUnknown []types.Action
 	for _, target := range unknown {
-		ofUnknown = append(ofUnknown, types.Action{Type: moves.spend, Target: target})
+		ofUnknown = append(ofUnknown, types.Action{Type: moves.spend, Target: target, Slot: moves.slot})
 		if moves.takeBack != "" {
 			ofUnknown = append(ofUnknown, types.Action{Type: moves.takeBack, Target: target})
 		}
+	}
+	for _, slot := range moves.wrongSlots {
+		ofUnknown = append(ofUnknown, types.Action{Type: moves.spend, Target: moves.known, Slot: slot})
 	}
 	isRefusal := func(t *testing.T, what, message string) {
 		t.Helper()
@@ -87,7 +95,7 @@ func refusesMoves(t *testing.T, moves pointMoves) {
 		if got, want := enemyStates(pair.room), enemyStates(untouched.room); !reflect.DeepEqual(got, want) {
 			t.Errorf("the enemies are %v, want %v as without the actions", got, want)
 		}
-		if points := storedState(t, pair.room, pair.firstID, moves.state); points != "" {
+		if points := storedState(t, pair.room, pair.firstID, moves.state); points != moves.without {
 			t.Errorf("the hero has %q", points)
 		}
 	})
@@ -117,7 +125,7 @@ func refusesMoves(t *testing.T, moves pointMoves) {
 			}
 		}
 		it.advance()
-		if points := it.state(it.player.ID)[moves.state]; points != "" {
+		if points := it.state(it.player.ID)[moves.state]; points != moves.without {
 			t.Errorf("the hero has %q", points)
 		}
 	})
@@ -152,7 +160,7 @@ func refusesMoves(t *testing.T, moves pointMoves) {
 		controller := st.connectController(room, issueControlToken(st.server, room))
 		var sent []map[string]any
 		for _, action := range forEnemies {
-			sent = append(sent, map[string]any{"type": action.Type, "target": action.Target})
+			sent = append(sent, map[string]any{"type": action.Type, "target": action.Target, "slot": action.Slot})
 		}
 		controller.actorsHandled(st.server, room, map[string]any{enemyID: sent})
 		tick()
@@ -294,7 +302,14 @@ func wakesOlder(t *testing.T, version int) (*worldTest, JoinGameHTTPResponse, *G
 		6: `"version":2,"zones":{"yard":{"version":6,"items":[]}},"heroes":{"username:ANN":{"version":6,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160,"attributes":{"str":2},"skills":{"edge":1}}}`,
 		7: `"version":2,"zones":{"yard":{"version":7,"items":[]}},"heroes":{"username:ANN":{"version":7,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160,"attributes":{"str":2},"skills":{"edge":1}}}`,
 		8: `"version":2,"zones":{"yard":{"version":8,"items":[]}},"heroes":{"username:ANN":{"version":8,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160,"attributes":{"str":2},"skills":{"edge":1}}}`,
+		9: `"version":2,"zones":{"yard":{"version":9,"items":[]}},"heroes":{"username:ANN":{"version":9,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160,"attributes":{"str":2},"skills":{"edge":1}}}`,
 	}[version]
+	return wakesSaved(t, state)
+}
+
+// wakesSaved returns the world of ann with a state from the store, and the hero that she has in it.
+func wakesSaved(t *testing.T, state string) (*worldTest, JoinGameHTTPResponse, *GameRoom) {
+	t.Helper()
 	database := storetest.NewDatabase(t)
 	wt := startWorldServer(t, levelGame(), database)
 	created, room := wt.create(worldRequest)

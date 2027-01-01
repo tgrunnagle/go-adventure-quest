@@ -465,9 +465,9 @@ func TestLoad_SkillsThatDoNotFit(t *testing.T) {
 		{`{"con": 13}`, `{"vigor": 4}`, "", "vigor:4"},
 	} {
 		what := tt.attributes + " and " + tt.skills
-		document := fmt.Sprintf(`{"Zones": {"test": {"version": 9, "items": []}}, "Heroes": {
-			"username:ANN": {"version": 9, "xp": %d, "attributes": %s, "skills": %s},
-			"username:BEN": {"version": 9, "xp": 160, "attributes": {"dex": 3}, "skills": {"flight": 2}}}}`, level5+5, tt.attributes, tt.skills)
+		document := fmt.Sprintf(`{"Zones": {"test": {"version": 10, "items": []}}, "Heroes": {
+			"username:ANN": {"version": 10, "xp": %d, "attributes": %s, "skills": %s},
+			"username:BEN": {"version": 10, "xp": 160, "attributes": {"dex": 3}, "skills": {"flight": 2}}}}`, level5+5, tt.attributes, tt.skills)
 		room := newTestRoom(t, engine.Options{}, with(empty(20, 20), 5, 5, '@')...)
 		room = loadedRoom(t, room.gameMap, document)
 		if len(room.saved) != 2 {
@@ -489,11 +489,11 @@ func TestLoad_SkillsThatDoNotFit(t *testing.T) {
 	}
 
 	// The last rank counts also where there are points for more
-	saved, err := readHero(json.RawMessage(`{"version": 9, "xp": 53200, "skills": {"edge": 6}}`))
+	saved, err := readHero(json.RawMessage(`{"version": 10, "xp": 53200, "skills": {"edge": 6}}`))
 	if err != nil || saved.Skills != nil {
 		t.Errorf("rank 6 of 5: %+v, %v", saved, err)
 	}
-	if saved, err = readHero(json.RawMessage(`{"version": 9, "xp": 53200, "skills": {"edge": 5, "vigor": 5}}`)); err != nil || len(saved.Skills) != 2 {
+	if saved, err = readHero(json.RawMessage(`{"version": 10, "xp": 53200, "skills": {"edge": 5, "vigor": 5}}`)); err != nil || len(saved.Skills) != 2 {
 		t.Errorf("two last ranks: %+v, %v", saved, err)
 	}
 }

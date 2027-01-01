@@ -101,6 +101,8 @@ type Actor struct {
 	// attributes.go and skills.go)
 	spent, ranks   []int
 	hasMovedPoints bool
+	// slots are where its player uses its active skills from (see hotbar.go). A change of them counts as a moved point
+	slots hotbar
 	// fromX and fromY are where the actor was before it moved in this tick
 	fromX, fromY float64
 	// onPassage is whether a hero has come through a passage and not been off all of them since
@@ -276,6 +278,7 @@ func (a *Actor) publish() bool {
 		next[StateUsedSkill], next[StateCooldowns] = a.usedSkill(), a.cooldownsText()
 		next[StateLevel], next[StateXP] = levels.level(a.xp), a.xp
 		next[StateAttributes], next[StateSkills] = a.attributesText(), a.skillsText()
+		next[StateBar] = a.slotsText()
 		next[StateCheckpoint] = checkpoint
 		next[StateWeapon] = a.weapon().ID
 		next[StateEquipped] = ""
@@ -316,7 +319,7 @@ func (a *Actor) GetBoundingShape() geo.Shape {
 
 // GetEventTypes returns the inputs, which heroes and enemies take alike.
 func (a *Actor) GetEventTypes() []game_objects.EventType {
-	return []game_objects.EventType{EventMoveInput, EventTurnInput, EventAttackInput, EventInputReleased, EventItemInput, EventDodgeInput, EventGuardInput, EventAttributeInput, EventSkillInput, EventUseSkillInput}
+	return []game_objects.EventType{EventMoveInput, EventTurnInput, EventAttackInput, EventInputReleased, EventItemInput, EventDodgeInput, EventGuardInput, EventAttributeInput, EventSkillInput, EventUseSkillInput, EventAssignInput}
 }
 
 // Handle notes an input of the hero's player, or of whoever controls the enemy, or does it at once. It shows in the
@@ -353,6 +356,12 @@ func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObjec
 	if event.EventType == EventSkillInput {
 		if a.brain == nil {
 			a.moveSkills(event)
+		}
+		return unchanged
+	}
+	if event.EventType == EventAssignInput {
+		if a.brain == nil {
+			a.assign(event)
 		}
 		return unchanged
 	}

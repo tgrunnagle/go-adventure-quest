@@ -820,7 +820,7 @@ func TestActiveSkills_Cooldown(t *testing.T) {
 				t.Fatal(err)
 			}
 			for key := range saved {
-				if !slices.Contains([]string{"version", "username", "xp", "attributes", "skills", "items", "equipped"}, key) {
+				if !slices.Contains([]string{"version", "username", "xp", "attributes", "skills", "slots", "items", "equipped"}, key) {
 					t.Errorf("%v is saved with %q", owner, key)
 				}
 			}
@@ -906,8 +906,8 @@ func TestLoad_BeforeActiveSkills(t *testing.T) {
 		t.Fatal(err)
 	}
 	for what, document := range map[string]json.RawMessage{"zone": zone, "hero": room.saved[engine.Owner{Username: "ANN"}]} {
-		if version, err := versionOf(document); err != nil || version != 9 {
-			t.Errorf("the %s is saved as %s, want version 9", what, document)
+		if version, err := versionOf(document); err != nil || version != 10 {
+			t.Errorf("the %s is saved as %s, want version 10", what, document)
 		}
 	}
 	saved, err := readHero(room.saved[engine.Owner{Username: "ANN"}])

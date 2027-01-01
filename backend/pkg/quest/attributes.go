@@ -127,7 +127,7 @@ func (a *Actor) moveAttributes(event *game_objects.GameEvent) {
 	a.setPoints(next, a.ranks)
 }
 
-// setPoints gives a hero other points on its attributes and other ranks. That gives it no health and no stamina, and
+// setPoints gives a hero other points on its attributes and other ranks, and a slot to what it has learned anew. That gives it no health and no stamina, and
 // takes what is over once less of them is full.
 func (a *Actor) setPoints(spent, ranks []int) {
 	if slices.Equal(spent, a.spent) && slices.Equal(ranks, a.ranks) {
@@ -135,7 +135,9 @@ func (a *Actor) setPoints(spent, ranks []int) {
 	}
 	// What has come back until now came back to what was full then. The rest of the pause stays
 	stamina, now := a.stamina(), a.clock.Now()
+	before := a.ranks
 	a.spent, a.ranks = spent, ranks
+	a.fillSlots(before)
 	full := a.numbers()
 	a.health = min(a.health, full.maxHealth)
 	a.staminaLeft = min(stamina, float64(full.maxStamina))
@@ -145,7 +147,7 @@ func (a *Actor) setPoints(spent, ranks []int) {
 	a.hasMovedPoints = true
 }
 
-// noteMovedPoints counts the points of both kinds that a hero has moved as a change to save. Not each move does that, since a room saves
+// noteMovedPoints counts the points of both kinds that a hero has moved, and its slots, as a change to save. Not each move does that, since a room saves
 // after every input, and a client can send many between two ticks.
 func (a *Actor) noteMovedPoints() {
 	a.hasChanged = a.hasChanged || a.hasMovedPoints
