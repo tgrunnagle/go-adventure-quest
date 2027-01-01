@@ -2,7 +2,7 @@ import {
   closeRoomSettings, createGame, exitGame, expect, expectHeroGets, expectInGame, expectShown, heldObjects, heroOf, joinGame, openRoomSettings, shownTexts, startTwoPlayerGame, test,
 } from './game.js';
 import {
-  aimAtEnemy, ARCHER, AT_WALL, BOW, button, enemyOf, GATE, goOutside, headFor, inHeroWindow, killArcher, killSkeleton, learn, letGo, noteEnemies, noteSent, row, runAlong, shootArcher, SKELETON, skillButton, skillsOf, strike, takeBowToGate,
+  aimAtEnemy, ARCHER, AT_WALL, BOW, button, enemyOf, fightUntil, GATE, goOutside, inHeroWindow, killArcher, killSkeleton, learn, letGo, noteEnemies, noteSent, row, runAlong, shootArcher, SKELETON, skillButton, skillsOf, strike, takeBowToGate,
   STRIKE_FROM_PX, walkTo, walkToPlace, weaponOf,
 } from './quest.js';
 
@@ -102,25 +102,6 @@ test('AC1.2: a player moves the point to Heavy Shot and hits an archer with one 
   expect(Object.values((await hits()).bolts).every(rad => rad === 8)).toBe(true);
 });
 
-// The hero fights whichever enemy of the Arena is nearest until isDone. One that dies comes back by itself
-async function fightAll(page, name, isDone) {
-  await expect.poll(async () => {
-    if (await isDone()) return true;
-    const hero = await heroOf(page, name);
-    const distance = ({ x, y }) => Math.hypot(x - hero.x, y - hero.y);
-    const [enemy] = (await heldObjects(page, 'enemy')).filter(({ dead }) => !dead).sort((a, b) => distance(a) - distance(b));
-    if (!enemy || hero.dead) return false;
-    if (distance(enemy) < STRIKE_FROM_PX + enemy.rad) {
-      await letGo(page);
-      await strike(page, enemy.id);
-    } else {
-      await headFor(page, hero, enemy);
-    }
-    return false;
-  }, { intervals: [40], timeout: 120_000 }).toBe(true);
-  await letGo(page);
-}
-
 test('AC2.1: each key uses its skill with its weapon, once for a press, and again when the seconds in the bar are over', async ({ newPlayerPage }) => {
   // Longer than 15 s: level 3 takes the experience of all three enemies, and Bash then has to cool down
   test.setTimeout(180_000);
@@ -136,7 +117,7 @@ test('AC2.1: each key uses its skill with its weapon, once for a press, and agai
   await alice.keyboard.press('e');
   await expect.poll(async () => (await heldObjects(alice, 'item')).find(({ kind }) => kind === 'bow').own).not.toBe('');
   const isDone = async () => (await heroOf(alice, 'Alice')).lvl >= 3;
-  await Promise.all([fightAll(alice, 'Alice', isDone), fightAll(bob, 'Bob', isDone)]);
+  await Promise.all([[alice, 'Alice'], [bob, 'Bob']].map(([page, name]) => fightUntil(page, name, isDone, { timeoutMs: 120_000 })));
   // From here on nobody has to live
   await expect.poll(async () => (await heroOf(alice, 'Alice')).dead).toBe(false);
   await learn(alice, 'Alice', 'Bash', 'bash');

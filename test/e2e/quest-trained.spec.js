@@ -1,5 +1,5 @@
 import { createGame, expect, heldObjects, heroOf, test } from './game.js';
-import { allEnemies, headFor, holdKeys, keysTo, letGo, noteEnemies, strike, STRIKE_FROM_PX, walkTo } from './quest.js';
+import { allEnemies, fightUntil, holdKeys, keysTo, letGo, noteEnemies, walkTo } from './quest.js';
 
 // The enemies of the quest under the control of the Bot Service, which plays them with the shipped model.
 // How it plays is up to the model, and changes with it. So nothing here depends on what an enemy does:
@@ -15,23 +15,6 @@ const VALE_SEEN_FROM_Y = 525;
 const VALE_SEERS = ['enemy-12-37', 'enemy-24-28', 'enemy-5-28'];
 // And this one is near, but does not
 const VALE_BLIND = 'enemy-30-9';
-
-// Goes after the nearest living enemy and strikes at it, also after deaths of its own, until the hero has
-// a kill. An enemy keeps its wounds while the hero is dead, so this ends however the enemies fight
-async function fightUntilKill(page, name) {
-  await expect.poll(async () => {
-    const hero = await heroOf(page, name);
-    if (hero.kills > 0) return hero.kills;
-    const away = (enemy) => Math.hypot(enemy.x - hero.x, enemy.y - hero.y);
-    const enemies = (await heldObjects(page, 'enemy')).filter(enemy => !enemy.dead).sort((a, b) => away(a) - away(b));
-    if (!hero.dead && enemies.length > 0) {
-      await headFor(page, hero, enemies[0]);
-      if (away(enemies[0]) < STRIKE_FROM_PX) await strike(page, enemies[0].id);
-    }
-    return 0;
-  }, { intervals: [50], timeout: 90_000 }).toBeGreaterThan(0);
-  await letGo(page);
-}
 
 test('AC1.1: a player meets an enemy that a trained model controls, and kills one', async ({ newPlayerPage }) => {
   test.setTimeout(120_000);
@@ -49,7 +32,7 @@ test('AC1.1: a player meets an enemy that a trained model controls, and kills on
   expect(Date.now() - createdAt).toBeLessThan(15_000);
   await letGo(alice);
 
-  await fightUntilKill(alice, 'Alice');
+  await fightUntil(alice, 'Alice', async () => (await heroOf(alice, 'Alice')).kills > 0);
   // The one that she killed was one of them
   const killed = (await heldObjects(alice, 'enemy')).filter(({ dead }) => dead).map(({ id }) => id);
   expect(killed).not.toEqual([]);
