@@ -196,7 +196,8 @@ test('the game page tells a player how to use an Xbox controller', async ({ newP
   await instructions.getByText('Controls', { exact: true }).click();
   for (const text of [
     'Left stick or D-pad to walk', 'Right stick to aim, RT or X to strike, B to roll, hold LT to guard',
-    'A, LB and a press of the left or the right stick to use the skills in slots 1 to 4', 'Y to pick up a weapon, RB for your next weapon',
+    'A, LB and a press of the left or the right stick to use the skills in slots 1 to 4', 'Y to pick up a weapon or to talk, RB for your next weapon',
+    'In a conversation, up and down on the D-pad to choose an answer and A to give it',
   ]) {
     await expect(instructions.getByText(text)).toBeVisible();
   }

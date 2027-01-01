@@ -44,6 +44,7 @@ type rules struct {
 	isTraining bool
 	// items are those on the ground and those that a hero in the room holds
 	items []*Item
+	npcs  []*NPC
 	// paths finds the ways of script-only enemies, and is nil in a room without one. raiders are those with a
 	// sweep that are after each hero
 	paths   *paths
@@ -98,6 +99,7 @@ func newRules(room engine.Room) *rules {
 		r.paths = r.newPaths(scriptOnly)
 	}
 	r.placeItems()
+	r.placeNPCs(npcEntries[room.Map().GetType()])
 	return r
 }
 
@@ -223,6 +225,7 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 		r.move(a, steerX, steerY, step)
 		if a.brain == nil {
 			r.touchCheckpoint(a)
+			r.converse(a)
 		}
 	}
 
@@ -482,6 +485,7 @@ func (r *rules) harm(a, other *Actor, damage int, fromX, fromY float64) []*game_
 		return nil
 	}
 	other.health -= damage
+	other.endTalk()
 	a.stats.damage += damage
 	if !slices.Contains(other.harmedBy, a.GetID()) {
 		other.harmedBy = append(other.harmedBy, a.GetID())

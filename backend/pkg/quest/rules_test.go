@@ -1331,7 +1331,7 @@ func TestSameInputs_SameGame(t *testing.T) {
 	}{
 		// A shieldbearer, a skeleton, an archer and a brute
 		{seededFight{mapType: MapVale, nearEnemies: []string{"enemy-66-14", "enemy-12-37", "enemy-84-10", "enemy-74-40"}},
-			[]string{ObjectTypeHero, ObjectTypeEnemy, ObjectTypeCheckpoint, ObjectTypeBolt, ObjectTypeItem}},
+			[]string{ObjectTypeHero, ObjectTypeEnemy, ObjectTypeCheckpoint, ObjectTypeBolt, ObjectTypeItem, ObjectTypeNPC}},
 		// The first hero begins where both marauders go after it, and the others apart from it, the last one in
 		// sight of the hunter. A marauder also has to find a way around a wall. All live on, so that the
 		// marauders go on for the whole game

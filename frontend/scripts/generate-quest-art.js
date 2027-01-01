@@ -1,9 +1,9 @@
-// Draws the actors, weapons, bolts and fires of the quest, the guard, stars and the reticle, into public/sprites/quest.png.
+// Draws the actors, NPCs, weapons, bolts and fires of the quest, the guard, stars and the reticle, into public/sprites/quest.png.
 // The image is checked in; run `node scripts/generate-quest-art.js` from frontend/ after changing this file or
-// figures.js, which has the actors. It takes half a minute. FRAMES in public/Sprites.js says where each frame is.
+// figures.js, which has the actors and the NPCs. It takes half a minute. FRAMES in public/Sprites.js says where each frame is.
 const path = require('path');
 
-const { FIGURES, OUTLINE, drawFigure, drawRoll } = require('./figures');
+const { FIGURES, NPCS, OUTLINE, drawFigure, drawNPC, drawRoll } = require('./figures');
 const { Picture } = require('./pixel-art');
 const { ACTOR_POSES, FRAMES, ROLL_FRAMES } = require('../public/Sprites.js');
 
@@ -32,6 +32,8 @@ ACTOR_POSES.forEach((pose) => {
         drawFrame(`heroTintRoll${pose}${quarters}`, picture => picture.paste(tint, 0, 0));
     }
 });
+
+Object.keys(NPCS).forEach(name => drawFrame(name, picture => picture.paste(drawNPC(name, FRAMES[name]), 0, 0)));
 
 // ------------------------------------------------------------------ weapons
 

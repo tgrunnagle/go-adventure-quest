@@ -121,7 +121,7 @@ rejected too. [Actors](quest.md#actors) says what each does, and `pickup`, `equi
 `direction`. A `click` and a `skill` can have the `height` of the [WebSocket messages](websocket.md#websocket-protocol), which only changes
 where the bolts of a hero are drawn. A `guard` with `isDown` holds the [guard](defence.md#the-action-guard) or lets go of it, and `raise`, `lower` and
 `resetAttributes` are the [actions with attributes](progression.md#actions-with-attributes), and `learn`, `unlearn` and `resetSkills` those
-[with skills](progression.md#actions-with-skills). `skill` uses an [active skill](progression.md#the-action-skill), and `assign` puts one in a [slot](progression.md#slots). A `direction` is the aim in radians, as `direction`; the WebSocket's
+[with skills](progression.md#actions-with-skills). `skill` uses an [active skill](progression.md#the-action-skill), and `assign` puts one in a [slot](progression.md#slots). `talk` and `choose` are for a [conversation](npcs.md#the-actions). A `direction` is the aim in radians, as `direction`; the WebSocket's
 `ClientState` names the same value `dir` (see [WebSocket protocol](websocket.md#websocket-protocol)).
 
 The token is the player's, from `X-Player-Token` or, on a server without login, `Authorization: Bearer`. A success answers

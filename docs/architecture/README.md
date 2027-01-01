@@ -44,6 +44,7 @@ follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `
   guard break, parry and stagger, when an attack settles whether it hurts a hero, and what counts on a slow connection
 - [Items of the quest](backend/items.md): weapons and attack sets, items on the ground and held, picking
   up, equipping and dropping
+- [NPCs and conversations](backend/npcs.md): who talks on the maps, the files with their lines, when a conversation begins and ends
 - [Experience, levels, attributes and skills](backend/progression.md): what a kill gives, who gets it, the levels, what their points give
 - [Mana and spells](backend/spells.md): what a spell costs, those of Fire, Frost and Lightning, slows, the chain, explosions
 - [Control of enemies in live games](backend/enemy-control.md): the Bot Service's enemy controller, its token
@@ -105,6 +106,7 @@ module's `initGame()`.
 - [Effects, kill feed and sounds](frontend/effects.md)
 - [React application](frontend/react-app.md): routing, landing page, game page, overlay and menu, the list of worlds, the way
   back into a world
+- [Talk window](frontend/talk-window.md): the prompt at an NPC, the window with the conversation, its keys
 - [Login in the page](frontend/login.md): signing in and out, renewing the token
 - [API client and WebSocket communication](frontend/protocol.md)
 - [Build configuration](frontend/build.md)
@@ -136,6 +138,7 @@ module's `initGame()`.
 | Change the levels, attributes or skills of heroes, or what a kill gives | [backend/progression.md](backend/progression.md), [frontend/react-app.md](frontend/react-app.md#hero-window) | `backend/pkg/quest/progression.json`, `progression.go`, `attributes.go`, `skills.go`, `actor.go` (`Actor.numbers()`), `kinds.json`; `frontend/public/Progression.js`, `frontend/src/components/HeroWindow.js` |
 | Change what an active skill or a spell does, mana, or a skill's cooldown, slots, look or sound | [backend/progression.md](backend/progression.md#active-skills), [backend/spells.md](backend/spells.md), [frontend/input.md](frontend/input.md), [frontend/objects.md](frontend/objects.md#individual-game-objects) | `backend/pkg/quest/progression.json`, `active.go`, `mana.go`, `slow.go`, `chain.go`, `bolt.go` (`explode()`), `challenge.go`, `hotbar.go`, `rules.go`; `frontend/public/Progression.js`, `GameModule.js` (`useSlot()`, `assignSlot()`), `Prediction.js`, `Weapons.js` (`SKILL_LOOKS`), `ExplosionEffects.js`, `NovaEffects.js`, `ChainEffects.js`, `Sounds.js` |
 | Change the weapons of heroes, or what they do with items | [backend/items.md](backend/items.md), [frontend/react-app.md](frontend/react-app.md#inventory-window) | `backend/pkg/quest/items.json`, `weapons.go`, `item.go`, and its copy `bot2/src/bot/game/quest/items.json`; `frontend/public/Weapons.js` |
+| Add an NPC or change what one says | [backend/npcs.md](backend/npcs.md), [frontend/talk-window.md](frontend/talk-window.md) | `backend/pkg/quest/npcs/`, `npcs.go`; `frontend/public/Talk.js`, `frontend/public/game_objects/NpcGameObject.js`, `frontend/src/components/TalkWindow.js` |
 | Change the zone map | [frontend/react-app.md](frontend/react-app.md#zone-map) | `frontend/public/ZoneMap.js`, `backend/pkg/engine/server/party.go` |
 | Change blocks | [backend/blocks.md](backend/blocks.md) | `backend/pkg/engine/game_objects/block_game_object.go` |
 | Add or change a map, a passage between two, or a gate | [backend/maps.md](backend/maps.md), [backend/zones.md](backend/zones.md#gates) | `backend/pkg/quest/maps/`, `backend/pkg/engine/game_maps/`, `backend/pkg/quest/gate.go`, `bot2/src/bot/models/scenarios.py` |
@@ -265,6 +268,9 @@ Each term links to the section that defines it.
   ([the party](bot/quest-training.md#the-party)).
 - **Checkpoint**: a fire where a hero that touched it comes back to life
   ([actors](backend/quest.md#actors)).
+- **NPC**: somebody on a map who talks with heroes and has no part in the fights ([NPCs](backend/npcs.md)).
+- **Conversation**: what a hero and an NPC say to each other: a line of the NPC at a time, with choices that lead to the next one
+  ([conversations](backend/npcs.md#the-actions), [talk window](frontend/talk-window.md)).
 - **View**: the part of a map that the client shows, in the shape of the window and at most 800×450 px. The **camera** keeps
   the player's hero in its middle ([camera](frontend/engine.md#camera-camerajs)).
 - **Projection**: where a place on the ground is on the screen, which shows the world from an angle. A square cell is a diamond there, and

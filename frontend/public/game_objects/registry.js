@@ -4,6 +4,7 @@ import { EnemyGameObject, HeroGameObject } from './ActorGameObject.js';
 import { BlockGameObject } from './BlockGameObject.js';
 import { GateGameObject } from './GateGameObject.js';
 import { ItemGameObject } from './ItemGameObject.js';
+import { NpcGameObject } from './NpcGameObject.js';
 import { PassageGameObject } from './PassageGameObject.js';
 
 // The class that holds and draws each type of object the server sends: its objectType -> a
@@ -17,4 +18,5 @@ export const RENDERERS = new Map([
     ['item', ItemGameObject],
     ['passage', PassageGameObject],
     ['gate', GateGameObject],
+    ['npc', NpcGameObject],
 ]);

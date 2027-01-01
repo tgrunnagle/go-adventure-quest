@@ -9,7 +9,7 @@
 > [`frontend/public/Aim.js`](../../../frontend/public/Aim.js)
 >
 > **Related**: [Game engine and state](engine.md), [Prediction of the own hero](prediction.md), [API client and WebSocket
-> communication](protocol.md)
+> communication](protocol.md), [Talk window](talk-window.md)
 
 ## Input handling ([GameModule.js](../../../frontend/public/GameModule.js))
 
@@ -18,7 +18,7 @@
   field of the page, such as the room's name in the window of settings, where they are typed (a
   space too) and not sent. The keys of items (see Items below) act without a modifier or a repeat, and unless they go to a
   field
-- `handleEscape` - Escape opens and closes the menu (`toggleMenu()`), also on a page whose game has ended, as in the
+- `handleEscape` - Escape ends a [conversation](talk-window.md#the-conversation-in-gamemodule), or without one opens and closes the menu (`toggleMenu()`), also on a page whose game has ended, as in the
   [way back](react-app.md#the-way-back). It leaves the key to the browser
   while a modal window is open, which it closes, and for the list of a select, which gives up the focus
 - `changeKeys` - Takes in the keys that one device lets go of and presses at once, and sends what that changes. `keysPressed`
@@ -71,7 +71,7 @@ from the newest aim. The server rolls in the direction from the press, also if t
   broken the guard since. The server ignores it too after a break of which the page has not heard. A press
   that found no connection goes out as a release and that press, since the server does not know of it.
 
-**Active skills.** The keys 1 to 4, and A, LB and a press of the left or the right stick of a controller, call `useSlot(slot)` for the
+**Active skills.** Outside of a [conversation](talk-window.md), in which the keys 1 to 4 and A pick a choice, the keys 1 to 4, and A, LB and a press of the left or the right stick of a controller, call `useSlot(slot)` for the
 skill in one of the hero's [slots](../backend/progression.md#slots), 1 to 4 (`slotsOf()` in [Progression.js](../../../frontend/public/Progression.js), from `bar`). It sends the newest aim, and right after
 it the message `Action` with `{type: "skill", target}`, and `height` if the mouse is on an enemy (see Aim below). It sends nothing for a dead hero, an empty slot,
 or a [skill](../backend/progression.md#active-skills) that does not work (`worksWith()`) with the weapon that the player asked for in the last second, or without such a request with the weapon in hand (`currentWeapon()`). In a cooldown it does send, as the press can wait for the end. The keys act once
@@ -87,7 +87,7 @@ while they are held, and under the same conditions as those of items.
 
 | Method | By | Sends |
 |---|---|---|
-| `pickUp()` | E, Y of the controller | `{type: "pickup"}` |
+| `interact()`, `pickUp()` | E, Y of the controller | `{type: "pickup"}`. With an NPC and no item in reach it [talks](talk-window.md#the-conversation-in-gamemodule) instead |
 | `nextWeapon()` | Q, RB | `{type: "equip", target}` for the weapon after the current one |
 | `equip(id)`, `dropItem(id)` | The buttons of the window | `{type: "equip"/"drop", target: id}` |
 
@@ -113,7 +113,7 @@ messages for a controller as for the keyboard and the mouse, so the server does 
    `readPad()` (Gamepad.js) compares it with the last frame. The left stick and the triggers are
    pressed at one level and released below a lower one (the `PAD_*` constants), so one that wavers
    sends nothing more. The right stick has a single threshold, `PAD_AIM_PRESS`. The `CONTROLS` table
-   in Gamepad.js says what each control does.
+   in Gamepad.js says what each control does, and that the D-pad and A are for the choices in a [conversation](talk-window.md).
 2. The aim is updated and sent, at once if the frame presses an attack (see Aim below).
 3. `sendPadChanges()` sends the rest of what changed: the walk keys and then `SPACE` (`changeKeys()`),
    the guard of LT, the items, the roll of B, the active skills, and the click of RT last. An attack therefore follows the direction aimed in the same frame.

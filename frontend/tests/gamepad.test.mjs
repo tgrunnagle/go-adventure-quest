@@ -6,7 +6,7 @@ import { project } from '../public/Camera.js';
 import { readPad } from '../public/Gamepad.js';
 import { fakePad } from './fake-browser.mjs';
 import {
-    aimMessage, aimStick, assertSameAngle, dodgeMessage, guardMessage, keyMessage, loadGameWithInput, padAttack, PLAYER_ID, playerUpdate, skillMessage, walkMessages,
+    aimMessage, aimStick, assertSameAngle, chooseMessage, dodgeMessage, guardMessage, keyMessage, loadGameWithInput, loadGameWithMaren, MAREN, padAttack, PLAYER_ID, playerUpdate, skillMessage, talkMessage, talkOf, walkMessages,
 } from './fake-game.mjs';
 
 // Reads a pad that was at rest, frame by frame
@@ -188,4 +188,77 @@ test('a control held when the reading starts counts after its release', () => {
 test('a pad with fewer buttons and axes reads as let go', () => {
     const { keys, isAttackPressed, aimAngle } = readPad({ index: 0, axes: [], buttons: [] });
     assert.deepEqual({ keys, isAttackPressed, aimAngle }, { keys: [], isAttackPressed: false, aimAngle: null });
+});
+
+// AC2.4 of the NPCs
+test('a controller begins to talk, moves between the choices, picks one, and then walks with the D-pad again', async (t) => {
+    const { game, padFrame, update, actions, sent, heard } = await loadGameWithMaren(t);
+    const [A, Y, UP, DOWN, LEFT, RIGHT] = [0, 3, 12, 13, 14, 15];
+    const press = (button) => {
+        padFrame({ buttons: { [button]: 1 } });
+        padFrame({ buttons: { [button]: 1 } });
+        padFrame({});
+    };
+    const keys = () => sent().filter(({ type }) => type === 'Key');
+    const SKILL = { skills: 'bash:1', bar: 'bash,,,' };
+    update(SKILL);
+    padFrame({});
+    press(Y);
+    assert.deepEqual(actions(), [talkMessage(MAREN.id)]);
+
+    // A D-pad that was held as the conversation begins stops walking, and moves only once it is pressed anew
+    padFrame({ buttons: { [DOWN]: 1 } });
+    assert.deepEqual(keys(), walkMessages('S', true));
+    update({ ...SKILL, talk: talkOf('hello', 'One', 'Two', 'Three') });
+    padFrame({ buttons: { [DOWN]: 1 } });
+    assert.deepEqual(keys(), walkMessages('S', false));
+    padFrame({});
+    assert.deepEqual(heard().map(({ selected }) => selected), [0]);
+
+    for (const [button, selected] of [[DOWN, 1], [DOWN, 2], [DOWN, 0], [UP, 2], [UP, 1]]) {
+        press(button);
+        assert.deepEqual(heard().map(talk => talk.selected), [selected]);
+    }
+    press(LEFT);
+    press(RIGHT);
+    assert.deepEqual(heard(), [], 'left and right choose nothing');
+    assert.deepEqual(sent(), [], 'the D-pad does not walk');
+    press(A);
+    assert.deepEqual(actions(), [chooseMessage('npc-maren.hello.2')], 'and no skill');
+
+    // The next line begins at its first choice. The left stick walks on
+    update({ ...SKILL, talk: talkOf('who', 'Bye') });
+    assert.deepEqual(heard().map(({ selected }) => selected), [0]);
+    padFrame({ axes: { 0: 1 } });
+    assert.deepEqual(keys(), walkMessages('D', true));
+    padFrame({});
+    sent();
+    padFrame({ buttons: { [A]: 1, [DOWN]: 1 } });
+    assert.deepEqual(actions(), [chooseMessage('npc-maren.who.1')]);
+
+    // After the end what is still held does nothing, and then all is as before
+    update({ ...SKILL, talk: '' });
+    padFrame({ buttons: { [A]: 1, [DOWN]: 1 } });
+    padFrame({});
+    assert.deepEqual(sent(), []);
+    padFrame({ buttons: { [DOWN]: 1 } });
+    assert.deepEqual(keys(), walkMessages('S', true));
+    padFrame({});
+    sent();
+    press(A);
+    assert.deepEqual(actions(), [skillMessage('bash')]);
+
+    // A line without choices is over with A
+    update({ ...SKILL, talk: talkOf('end') });
+    press(DOWN);
+    press(A);
+    assert.deepEqual([actions(), game.talk], [[talkMessage()], null]);
+
+    // Whoever began with the keyboard sees where the controller is before it picks
+    update(SKILL);
+    game.gameStateManager.endPadAim();
+    update({ ...SKILL, talk: talkOf('hello', 'One', 'Two') });
+    assert.equal(game.talk.selected, null);
+    press(A);
+    assert.deepEqual([actions(), game.talk.selected], [[], 0]);
 });

@@ -40,6 +40,7 @@ starts loading the sprite sheets (`sprites.load()`).
   Null before the first one
 - `settings` - The room's settings from the newest full update, null without any (a training room)
 - `inventory`, `heroSheet` - What the player's hero has to fight with, and its level, attributes and skills, null without a hero
+- `talk` - The line of the conversation that the hero is in, or null ([talk window](talk-window.md))
 - `openWindow` - The window that is open over the game: `menu` ([menu](react-app.md#overlay-and-menu)), `inventory`
   ([inventory window](react-app.md#inventory-window)), `hero` ([hero window](react-app.md#hero-window)) or null, so one at most. `setOpenWindow()` tells React of a change
 - `party`, `unmarked`, `zoneMapOpen`, `zoneMapCanvas` - The newest `Party` message (null in a training room), who of it has no
