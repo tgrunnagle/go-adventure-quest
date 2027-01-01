@@ -23,13 +23,13 @@ export function drawAtScale(canvasCtx, x, y, scale, draw) {
 export const boxAround = ({ x, y }, halfWidth, halfHeight) => (
     { left: x - halfWidth, top: y - halfHeight, right: x + halfWidth, bottom: y + halfHeight });
 
-// Draws a text at (0, 0) that can be read over anything in the world: light, with a dark outline
-export function drawOutlinedText(canvasCtx, text) {
+// Draws a text at (0, 0) that can be read over anything in the world: light, or in a color of its own, with a dark outline
+export function drawOutlinedText(canvasCtx, text, color = Constants.WORLD_TEXT_COLOR) {
     canvasCtx.lineJoin = 'round';
     canvasCtx.lineWidth = Constants.WORLD_TEXT_OUTLINE_PX * 2;
     canvasCtx.strokeStyle = Constants.WORLD_TEXT_OUTLINE_COLOR;
     canvasCtx.strokeText(text, 0, 0);
-    canvasCtx.fillStyle = Constants.WORLD_TEXT_COLOR;
+    canvasCtx.fillStyle = color;
     canvasCtx.fillText(text, 0, 0);
 }
 

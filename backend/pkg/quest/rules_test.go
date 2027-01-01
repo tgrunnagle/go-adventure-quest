@@ -1173,7 +1173,7 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 		for _, attribute := range []string{"str", "dex", "con"} {
 			room.raise(hero, attribute, 10)
 		}
-		for _, skill := range []string{"vigor", "bulwark", "bulwark", "bash", "whirl", "heavy", "volley"} {
+		for _, skill := range []string{"vigor", "bulwark", "bulwark", "bash", "whirl", "heavy", "volley", "challenge"} {
 			room.learn(hero, skill, 1)
 		}
 		room.setStamina(hero, 100) // Which the many strikes leave little of
@@ -1257,9 +1257,18 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 			if uses.Intn(4) == 0 {
 				spend(hero)
 			}
-			room.use(hero, activeSkills[uses.Intn(len(activeSkills))].id)
+			if i := uses.Intn(len(activeSkills) + 1); i < len(activeSkills) {
+				room.use(hero, activeSkills[i].id)
+			} else {
+				room.use(hero, "challenge")
+			}
 		}
 		events := room.run(tick)
+		if f.isDeathless {
+			for _, hero := range heroes {
+				hero.health = max(hero.health, 1<<29) // Challenge heals to full health, which is less
+			}
+		}
 		states := make([]map[string]interface{}, len(room.objects))
 		for j, object := range room.objects {
 			states[j] = object.GetState()
@@ -1273,7 +1282,7 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 // AC2.5 of the hunter: and with a hunter, which finds firing places.
 // AC3.2 of the stamina: rolls are among the inputs. AC2.7 of the guard: so are guards, some of which parry.
 // AC2.5 of the attributes: and points that heroes move. AC2.6 of the skills: and ranks.
-// AC1.12 of the active skills: and those. no e2e because determinism shows
+// AC1.12 of the active skills: and those. AC1.8 of Challenge: and that one. no e2e because determinism shows
 // only in a seeded room.
 func TestSameInputs_SameGame(t *testing.T) {
 	t.Parallel()
@@ -1304,11 +1313,12 @@ func TestSameInputs_SameGame(t *testing.T) {
 			first, other := played(1), played(2)
 			foundWay, hasSide, hasRaiders, foundPosts := false, false, false, make(map[place]bool)
 			hows, attrs, skills := make(map[any]bool), make(map[any]bool), make(map[string]bool)
-			hasBulwark, used := false, make(map[any]bool)
+			hasBulwark, hasTaunted, used := false, false, make(map[any]bool)
 			tt.play(t, 1, ticks, func(room *testRoom, tick int, states []map[string]interface{}, events []*game_objects.GameEvent) {
 				for _, event := range ofType(events, EventActorDefended) {
 					hows[event.Data["how"]] = true
 				}
+				hasTaunted = hasTaunted || len(ofType(events, EventActorTaunted)) > 0
 				for _, a := range room.rules.actors {
 					if a.brain == nil {
 						attrs[a.attributesText()], skills[a.skillsText()] = true, true
@@ -1358,15 +1368,18 @@ func TestSameInputs_SameGame(t *testing.T) {
 			if tt.isDeathless && (!hows[DefenceBlock] || !hows[DefenceBreak] || !hows[DefenceParry] || !acts[ActStagger]) {
 				t.Errorf("the guards give %v, and the actors are in %v; want every way to meet a blow, and staggers", hows, acts)
 			}
+			if tt.isDeathless && !hasTaunted {
+				t.Error("no hero taunts an enemy")
+			}
 			if len(attrs) < 20 {
 				t.Errorf("the heroes have only %d ways to spend their points", len(attrs))
 			}
 			if len(skills) < 20 || !hasBulwark {
 				t.Errorf("the heroes have only %d ways to spend their skill points, and Bulwark: %v", len(skills), hasBulwark)
 			}
-			for _, skill := range activeSkills {
-				if !used[skill.id] {
-					t.Errorf("no hero uses %s", skill.id)
+			for _, skill := range levels.skills {
+				if skill.Active != nil && !used[skill.ID] {
+					t.Errorf("no hero uses %s", skill.ID)
 				}
 			}
 			for _, objectType := range tt.objectTypes {

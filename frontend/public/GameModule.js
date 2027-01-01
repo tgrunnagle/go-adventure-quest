@@ -4,7 +4,7 @@ import { shouldSendAim, wrapAngle } from './Aim.js';
 import { unprojectAngle } from './Camera.js';
 import { findPad, readPad } from './Gamepad.js';
 import { weaponsOf } from './Inventory.js';
-import { ACTIVE_SKILLS, hasLearned, heroSheet } from './Progression.js';
+import { heroSheet, SLOT_COUNT, slotsOf, worksWith } from './Progression.js';
 import { sprites } from './Sprites.js';
 import { overlayScaleOf, viewOf } from './View.js';
 import { isWalkKey, turnWalkKeys } from './WalkKeys.js';
@@ -743,6 +743,11 @@ class Game {
     this.sendInput('Action', { type: 'resetSkills' });
   }
 
+  // Puts an active skill in a slot, from 1 on, or empties the slot for null
+  assignSlot(id, slot) {
+    this.sendInput('Action', { type: 'assign', target: id ?? '', slot });
+  }
+
   toggleMenu() {
     this.setOpenWindow(this.openWindow === MENU ? null : MENU);
   }
@@ -931,9 +936,9 @@ class Game {
       if (isKeyPress(e, 'I')) this.toggleInventory();
       if (isKeyPress(e, 'K')) this.toggleHero();
       if (isKeyPress(e, 'M')) this.toggleZoneMap();
-      ACTIVE_SKILLS.forEach((_, i) => {
-        if (isKeyPress(e, String(i + 1))) this.useSkill(i);
-      });
+      for (let slot = 1; slot <= SLOT_COUNT; slot++) {
+        if (isKeyPress(e, String(slot))) this.useSlot(slot);
+      }
     }
 
     // The browser's Back button leaves the game without a cleanup, and the keys
@@ -1095,14 +1100,14 @@ class Game {
     this.warnWithoutStamina();
   }
 
-  // Uses the active skill at a place in ACTIVE_SKILLS, where the player aims now, if the hero has learned it and has a
-  // weapon for it, or the player has just asked for one. In a cooldown the server lets the press wait or drops it
-  useSkill(place) {
-    const { skill, active } = ACTIVE_SKILLS[place];
+  // Uses the active skill in a slot, from 1 on, where the player aims now, if there is one and the hero has a weapon for
+  // it, or the player has just asked for one. In a cooldown the server lets the press wait or drops it
+  useSlot(slot) {
     const hero = this.ownHero();
-    if (!hero || hero.dead || !hasLearned(hero, skill)) return;
+    const skill = hero && slotsOf(hero)[slot - 1];
+    if (!skill || hero.dead) return;
     const { weapons } = this.readInventory();
-    if (weapons[this.currentWeapon(weapons)]?.attackSet !== active.attackSet) return;
+    if (!worksWith(skill, weapons[this.currentWeapon(weapons)]?.attackSet)) return;
     const nowMs = performance.now();
     this.updateAim(nowMs);
     this.sendDirection(nowMs, { immediately: true });
@@ -1170,7 +1175,7 @@ class Game {
     if (now.isPickUpPressed) this.pickUp();
     if (now.isNextWeaponPressed) this.nextWeapon();
     if (now.isDodgePressed) this.dodge();
-    now.skillsPressed.forEach(place => this.useSkill(place));
+    now.slotsPressed.forEach(slot => this.useSlot(slot));
     if (now.isAttackPressed) this.attack(this.gameStateManager.pointAlongAim(Constants.PAD_RETICLE_DISTANCE_PX));
   }
 

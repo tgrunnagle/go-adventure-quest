@@ -17,11 +17,13 @@ const (
 	// one room, whose state savedState2 is. A change that older code would read wrongly needs a new one, and SplitWorld
 	// and the readers have to go on reading the older ones. It went up to 8 with the active skills: a server from before
 	// them would free all ranks of a hero that has learned one, so it has to refuse the world. It went up to 9 with the
-	// bosses: a server from before them would forget that one has left its item.
-	savedVersion = 9
-	// activesVersion has no bosses. gatesVersion is from before there were active skills either. skillsVersion has no
-	// gates either, attributesVersion no skills either, experienceVersion no attributes either, and zonesVersion, the
-	// first with zones, no experience either. All else is as in savedVersion
+	// bosses: a server from before them would forget that one has left its item, and to 10 with the slots, which one from
+	// before them would forget.
+	savedVersion = 10
+	// bossesVersion has no slots. activesVersion has no bosses either. gatesVersion is from before there were active
+	// skills either. skillsVersion has no gates either, attributesVersion no skills either, experienceVersion no
+	// attributes either, and zonesVersion, the first with zones, no experience either. All else is as in savedVersion
+	bossesVersion     = 9
 	activesVersion    = 8
 	gatesVersion      = 7
 	skillsVersion     = 6
@@ -50,7 +52,8 @@ type savedItem struct {
 	Y    float64 `json:"y"`
 }
 
-// savedHero is what outlasts a hero: its checkpoint, its experience, its attributes, its skills and what it holds.
+// savedHero is what outlasts a hero: its checkpoint, its experience, its attributes, its skills, its slots and what it
+// holds.
 type savedHero struct {
 	Version int `json:"version"`
 	// Username is the one that the player of an account had last. A hero without an account has its username as its key
@@ -64,7 +67,9 @@ type savedHero struct {
 	Attributes savedPoints `json:"attributes,omitempty"`
 	// Skills are the ranks that it has learned
 	Skills savedPoints `json:"skills,omitempty"`
-	Items  []heldItem  `json:"items,omitempty"`
+	// Slots are the IDs of the active skills in its slots, also of one that it has no rank of, or empty for an empty slot
+	Slots []string   `json:"slots,omitempty"`
+	Items []heldItem `json:"items,omitempty"`
 	// Equipped is the ID of one of the items, or empty
 	Equipped string `json:"equipped,omitempty"`
 }
@@ -222,7 +227,7 @@ func savedName(hero *Actor) string {
 // saveHero returns what a hero has, or nil if that is nothing.
 func (r *rules) saveHero(hero *Actor) (json.RawMessage, error) {
 	saved := savedHero{Version: savedVersion, Username: savedName(hero), XP: hero.xp,
-		Attributes: savePoints(hero.spent, attributeAt), Skills: savePoints(hero.ranks, skillAt)}
+		Attributes: savePoints(hero.spent, attributeAt), Skills: savePoints(hero.ranks, skillAt), Slots: hero.slots.savedSlots()}
 	if hero.checkpoint != nil {
 		saved.Zone, saved.Checkpoint = string(hero.checkpoint.zone), hero.checkpoint.GetID()
 	}
@@ -327,7 +332,7 @@ func checkKind(kind string) error {
 }
 
 // readVersions are those of a savedZone or savedHero that can be read.
-var readVersions = []int{zonesVersion, experienceVersion, attributesVersion, skillsVersion, gatesVersion, activesVersion, savedVersion}
+var readVersions = []int{zonesVersion, experienceVersion, attributesVersion, skillsVersion, gatesVersion, activesVersion, bossesVersion, savedVersion}
 
 var errUnreadable = errors.New("its items cannot be read")
 
@@ -377,7 +382,8 @@ func readZone(document json.RawMessage) (*savedZone, error) {
 // readHero reads a savedHero whose items this server knows. One with more experience than the last level needs, such as
 // from a release with other numbers, has as much as that. If the points that it has spent on
 // attributes do not fit (see fitAttributes), it has all of them free, and then the same goes for its skills (see
-// fitSkills), which may have needed those points.
+// fitSkills), which may have needed those points. One from before there were slots has the active skills that it has left
+// in them.
 func readHero(document json.RawMessage) (*savedHero, error) {
 	var hero savedHero
 	if err := decodeSaved(document, &hero, readVersions...); err != nil {
@@ -398,6 +404,9 @@ func readHero(document json.RawMessage) (*savedHero, error) {
 	}
 	if !hero.Skills.fitSkills(level, hero.Attributes.spent()) {
 		hero.Skills = nil
+	}
+	if hero.Version < savedVersion {
+		hero.Slots = firstSlots(hero.Skills.ranks()).savedSlots()
 	}
 	return &hero, nil
 }

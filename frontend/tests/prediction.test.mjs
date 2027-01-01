@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import { Solids } from '../public/Movement.js';
 import { Prediction } from '../public/Prediction.js';
-import { attackSetOfSkill } from '../public/Progression.js';
+import { worksWith } from '../public/Progression.js';
 import { weaponOf } from '../public/Weapons.js';
 import { dodgeMessage, keyMessage, loadGameWithInput, PLAYER_ID, walkMessages } from './fake-game.mjs';
 import { heroState } from './fake-browser.mjs';
@@ -16,7 +16,7 @@ const { oneWayMs, moves, recordings } = JSON.parse(
 const open = (x, y, radius, moveX, moveY) => [x + moveX, y + moveY];
 
 const newPrediction = (slide = open) => {
-    const prediction = new Prediction(slide, weapon => weaponOf(weapon).attackSet, attackSetOfSkill);
+    const prediction = new Prediction(slide, weapon => weaponOf(weapon).attackSet, worksWith);
     prediction.start(moves);
     return prediction;
 };
@@ -48,7 +48,8 @@ function play({ walls, inputs, states }, look) {
     }
 }
 
-// AC2.4 of the active skills: the last four recordings, and the time in which the hero stands or walks on
+// AC1.7 of Challenge: the last two recordings. AC2.4 of the active skills: the four before them, and the time in which
+// the hero stands or walks on
 test('AC1.6: the page shows at once what the rules of the server then do with the same inputs', () => {
     assert.deepEqual(recordings.map(({ name }) => name), [
         'a walk with turns', 'a key changes in a roll', 'an attack in the recovery of the one before', 'a press that is forgotten',
@@ -56,6 +57,7 @@ test('AC1.6: the page shows at once what the rules of the server then do with th
         'a guard pressed in a stagger', 'a skill, and a press just before the end of its cooldown',
         'a skill, and a press too long before the end of its cooldown', 'another skill in the recovery of one, and then a strike',
         'the skills of a bow, and one for another weapon',
+        'Challenge with a sword, a press in its cooldown, and a strike', 'Challenge with a bow',
     ]);
     for (const recording of recordings) {
         const { name, states } = recording;
@@ -148,6 +150,7 @@ test('a skill begins at once, and in its cooldown, without a rank or with anothe
         const drawn = prediction.at(1300);
         assert.ok(Math.abs(drawn.x - 151) < 0.01 && drawn.sw === '' && drawn.atk === '', `${what}: it is at ${drawn.x} in "${drawn.sw}"`);
     }
+    for (const wpn of ['sword', 'bow']) assert.equal(after({ skills: 'challenge:1', wpn }, 'challenge').at(1300).atk, 'challenge', wpn);
     // A cooldown that is over does not matter, and a press just before the end of one waits
     assert.equal(after({ cd: 'bash:1050' }).at(1110).atk, 'bash');
     const waiting = after({ cd: 'bash:1300' });

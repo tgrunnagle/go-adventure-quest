@@ -41,7 +41,9 @@ export const ACTIVE_PER_POINT = { cooldownPercent: 0.5, staminaPercent: 0.25 };
 // perRank says: damagePercent is for the weapons of attackSet, and guardStaminaPercent is how much less a blocked blow
 // costs. An active one has an attack that works with the weapons of its attackSet: damagePercent of the damage of the weapon
 // at rank 1, damagePercentPerRank more for each further rank, and more for each rank of the skill of its synergy. perPoint
-// is what a point on the attribute of the tree gives its attack. needs are what a hero has to have for any rank: a value of an attribute, or a rank of a skill before it
+// is what a point on the attribute of the tree gives its attack. One without an attackSet works with any weapon: it heals, at
+// rank 1 as much as its attack says and healPerRank more for each further rank, and taunts within tauntRadiusPx. needs
+// are what a hero has to have for any rank: a value of an attribute, or a rank of a skill before it
 export const SKILL_TREES = [
     { name: 'Blade', attribute: 'str', skills: [
         { skill: 'edge', name: 'Sharp Edge', lastRank: 5, perRank: { attackSet: 'melee', damagePercent: 8 } },
@@ -71,16 +73,39 @@ export const SKILL_TREES = [
         { skill: 'vigor', name: 'Vigor', lastRank: 5, perRank: { healthPercent: 8 } },
         { skill: 'breath', name: 'Deep Breath', lastRank: 5, perRank: { staminaPercent: 6 } },
         { skill: 'bulwark', name: 'Bulwark', lastRank: 5, perRank: { guardStaminaPercent: 6 }, needs: [{ attribute: 'con', value: 20 }, { skill: 'vigor', rank: 1 }] },
+        { skill: 'challenge', name: 'Challenge', lastRank: 5, active: {
+            stamina: 30, cooldownMs: 30000, healPerRank: 5, perPoint: { heal: 0.5, tauntRadiusPx: 2 },
+            attack: { mechanic: 'taunt', windupMs: 300, recoveryMs: 300, heal: 20, tauntRadiusPx: 260, tauntMs: 6000 },
+        } },
     ] },
 ];
 
 const SKILLS = SKILL_TREES.flatMap(({ attribute, skills }) => skills.map(skill => ({ ...skill, attribute })));
 
-// The active skills, each with the attribute of its tree, in the order of the keys 1 to 4
-export const ACTIVE_SKILLS = SKILLS.filter(({ active }) => active);
+const ACTIVE_SKILLS = SKILLS.filter(({ active }) => active);
 
-// The attack set of the weapons that an active skill works with, or null for one that the client does not know
-export const attackSetOfSkill = (id) => ACTIVE_SKILLS.find(({ skill }) => skill === id)?.active.attackSet ?? null;
+// How many slots a hero has for its active skills, which the keys 1 to 4 and four controls of a controller use
+export const SLOT_COUNT = 4;
+
+// Whether an active skill works with the weapons of an attack set. One that the client does not know works with none
+export function worksWith(id, attackSet) {
+    const known = ACTIVE_SKILLS.find(({ skill }) => skill === id);
+    return Boolean(known) && (!known.active.attackSet || known.active.attackSet === attackSet);
+}
+
+// How far away a hero taunts enemies with a skill, or null for one that does not taunt
+export function tauntRadiusOf(hero, id) {
+    const known = ACTIVE_SKILLS.find(({ skill }) => skill === id);
+    if (!known?.active.attack.tauntRadiusPx) return null;
+    const { active: { attack, perPoint }, attribute } = known;
+    return attack.tauntRadiusPx + (parsePoints(hero.attrs).get(attribute) ?? 0) * perPoint.tauntRadiusPx;
+}
+
+// The IDs of the skills in the slots of a hero, from the first one on, with null for an empty one
+export function slotsOf(hero) {
+    const ids = (hero.bar ?? '').split(',');
+    return Array.from({ length: SLOT_COUNT }, (_, i) => ids[i] || null);
+}
 
 // Numbers by the IDs of what they are of, from a text of the server: points or ranks such as 'str:2,con:1', or the ends
 // of cooldowns such as 'bash:1234'
@@ -90,10 +115,8 @@ export function parsePoints(text) {
 
 const sumOf = (points) => [...points.values()].reduce((sum, n) => sum + n, 0);
 
-// Whether a hero has a rank of a skill. hero is its state on the server, as in all that follows
-export const hasLearned = (hero, id) => (parsePoints(hero.skills).get(id) ?? 0) > 0;
-
-// What the attributes and the passive skills of a hero make of the damage of a weapon of an attack set, in percent
+// What the attributes and the passive skills of a hero make of the damage of a weapon of an attack set, in percent. hero
+// is its state on the server, as in all that follows
 function damagePercentOf(hero, attackSet) {
     const spent = parsePoints(hero.attrs);
     const ranks = parsePoints(hero.skills);
@@ -118,13 +141,31 @@ function activeDamage(hero, { active }, weaponDamage, rank) {
     return Math.floor((weaponDamage * damagePercentOf(hero, attackSet) * percent + 5000) / 10000);
 }
 
+// What an active skill costs and how long it cools down with points on the attribute of its tree, for people
+function costOf({ stamina, cooldownMs }, points) {
+    const left = (percent) => (100 - points * percent) / 100;
+    return `${Math.ceil(stamina * left(ACTIVE_PER_POINT.staminaPercent))} stamina, ${Number((cooldownMs * left(ACTIVE_PER_POINT.cooldownPercent) / 1000).toFixed(2))} s cooldown`;
+}
+
+// activeRow() of a skill that heals and taunts
+function tauntRow(hero, { skill, attribute, active, lastRank }, rank) {
+    const points = parsePoints(hero.attrs).get(attribute) ?? 0;
+    const heal = (atRank) => (atRank === 0 ? 0 : active.attack.heal + (atRank - 1) * active.healPerRank + Math.floor(points * active.perPoint.heal));
+    return {
+        now: `Heals ${heal(rank)}`,
+        next: rank < lastRank ? heal(rank + 1) : null,
+        details: `Taunts enemies within ${tauntRadiusOf(hero, skill)} px for ${active.attack.tauntMs / 1000} s. ${costOf(active, points)}`,
+        needsWeapon: null,
+    };
+}
+
 // What the window shows of an active skill at a rank, as { now, next, details, needsWeapon }, for people
 function activeRow(hero, known, rank) {
     const { attribute, active, lastRank } = known;
-    const { attackSet, bolts, stamina, cooldownMs, synergy } = active;
+    const { attackSet, bolts, synergy } = active;
+    if (!attackSet) return tauntRow(hero, known, rank);
     const weapon = weaponOf(hero.wpn);
     const points = parsePoints(hero.attrs).get(attribute) ?? 0;
-    const left = (percent) => (100 - points * percent) / 100;
     const damage = (atRank) => `${bolts ? `${bolts} \u00d7 ` : ''}${activeDamage(hero, known, weapon.damage, atRank)}`;
     const isRight = weapon.attackSet === attackSet;
     const from = synergy && SKILLS.find(({ skill }) => skill === synergy.skill).name;
@@ -133,22 +174,22 @@ function activeRow(hero, known, rank) {
         next: isRight && rank < lastRank ? damage(rank + 1) : null,
         details: [
             synergy && `+${(parsePoints(hero.skills).get(synergy.skill) ?? 0) * synergy.damagePercentPerRank}% from ${from}, ${synergy.damagePercentPerRank}% for each rank`,
-            `${Math.ceil(stamina * left(ACTIVE_PER_POINT.staminaPercent))} stamina, ${Number((cooldownMs * left(ACTIVE_PER_POINT.cooldownPercent) / 1000).toFixed(2))} s cooldown, key ${ACTIVE_SKILLS.indexOf(known) + 1}`,
+            costOf(active, points),
         ].filter(Boolean).join('. '),
         needsWeapon: isRight ? null : `Needs a ${attackSet} weapon`,
     };
 }
 
-// The slots of the bar with the active skills, as { key, name, isDimmed, secondsLeft }. name is null for a skill that the
-// hero has not learned, isDimmed is whether it has the wrong weapon or no stamina, and secondsLeft is of its cooldown at
-// a sim time
+// The slots of a hero as the bar shows them, as { key, name, isDimmed, secondsLeft }. name is null for an empty one,
+// isDimmed is whether the hero has the wrong weapon for the skill or no stamina, and secondsLeft is of its cooldown at a
+// sim time
 export function skillSlots(hero, simMs) {
     const cooldowns = parsePoints(hero.cd);
-    return ACTIVE_SKILLS.map(({ skill, name, active }, i) => ({
+    return slotsOf(hero).map((id, i) => ({
         key: String(i + 1),
-        name: hasLearned(hero, skill) ? name : null,
-        isDimmed: weaponOf(hero.wpn).attackSet !== active.attackSet || !(hero.st > 0),
-        secondsLeft: simMs === null ? 0 : Math.max(0, Math.ceil(((cooldowns.get(skill) ?? 0) - simMs) / 1000)),
+        name: id && (ACTIVE_SKILLS.find(({ skill }) => skill === id)?.name ?? id),
+        isDimmed: !worksWith(id, weaponOf(hero.wpn).attackSet) || !(hero.st > 0),
+        secondsLeft: simMs === null ? 0 : Math.max(0, Math.ceil(((cooldowns.get(id) ?? 0) - simMs) / 1000)),
     }));
 }
 
@@ -192,8 +233,9 @@ function missingFor({ needs = [] }, valueOf, ranks) {
 // of each kind are free.
 // - Of an attribute { id, name, value, points, gives, canLower, heldBy }: heldBy says which learned skill needs the last point
 // - Of a tree { name, skills }, and of a skill { id, name, rank, lastRank, now, next, details, needsWeapon,
-//   canLearn, missing, canUnlearn, heldBy }: what it gives at this rank and the next, and what the hero has not that it
-//   needs. details are of an active skill only, and needsWeapon is what it says with a weapon that it does not work with
+//   canLearn, missing, canUnlearn, heldBy, slots }: what it gives at this rank and the next, and what the hero has not that
+//   it needs. details are of an active skill only, needsWeapon is what it says with a weapon that it does not work with, and
+//   slots is for each slot whether it has the skill, or null for one that cannot be in a slot or is not learned
 // heldBy is null if nothing does. What the client does not know has its ID as its name, and null for what it gives. Such
 // skills are in a tree of their own
 export function heroSheet(hero) {
@@ -229,11 +271,12 @@ export function heroSheet(hero) {
             } : activeRow(hero, known, rank)),
             canLearn: freeSkills > 0 && rank < lastRank && missing.length === 0, missing,
             canUnlearn: rank > 0 && !holder, heldBy: holder ? `${holder.name} needs rank ${holder.needs}` : null,
+            slots: known.active && rank > 0 ? slotsOf(hero).map(slot => slot === id) : null,
         };
     };
     const trees = SKILL_TREES.map(({ name, skills }) => ({ name, skills: skills.map(({ skill }) => rowOf(SKILLS.find(known => known.skill === skill))) }));
     const others = [...ranks].filter(([id]) => !SKILLS.some(({ skill }) => skill === id)).map(([id, rank]) => ({
-        id, name: id, rank, lastRank: null, now: null, next: null, details: null, needsWeapon: null, canLearn: freeSkills > 0, missing: [], canUnlearn: true, heldBy: null,
+        id, name: id, rank, lastRank: null, now: null, next: null, details: null, needsWeapon: null, canLearn: freeSkills > 0, missing: [], canUnlearn: true, heldBy: null, slots: null,
     }));
     if (others.length > 0) trees.push({ name: 'Other', skills: others });
 

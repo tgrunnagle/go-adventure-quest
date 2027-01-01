@@ -1,8 +1,8 @@
 import { wrapAngle } from '../Aim.js';
-import { project, projectAngle } from '../Camera.js';
+import { groundOval, project, projectAngle } from '../Camera.js';
 import { Constants } from '../Constants.js';
 import { playerColor } from '../PlayerColor.js';
-import { levelShare, skillSlots } from '../Progression.js';
+import { levelShare, skillSlots, tauntRadiusOf } from '../Progression.js';
 import { FRAMES, ROLL_FRAMES, sprites } from '../Sprites.js';
 import { bowPose, SKILL_LOOKS, weaponAngle, weaponOf, WINDUP } from '../Weapons.js';
 import { drawAtScale, drawOutlinedText, GameObjectWithPosition } from './GameObject.js';
@@ -266,6 +266,23 @@ export class HeroGameObject extends ActorGameObject {
         if (Math.hypot(dx || 0, dy || 0) > 1) this.rollFacing = facingOf(Math.atan2(dy, dx), this.rollFacing);
     }
 
+    // While it taunts, a ring on the ground as far as that goes: faint in the wind-up, and then bright until it fades
+    renderGround(canvasCtx, timestamp) {
+        const { x, y } = project(this.place(timestamp)); // Also brings what it is shown to do up to date
+        const { sw, atk, dead } = this.shown;
+        const radius = sw && !dead ? tauntRadiusOf(this.serverState, atk) : null;
+        if (radius === null) return;
+        const sec = Math.max(0, timestamp - this.swingStartMs) / 1000;
+        canvasCtx.save();
+        canvasCtx.globalAlpha = sw === WINDUP ? Constants.HERO_TAUNT_WINDUP_ALPHA : Math.max(0, 1 - sec / Constants.HERO_TAUNT_FADE_SEC);
+        canvasCtx.strokeStyle = Constants.HERO_TAUNT_COLOR;
+        canvasCtx.lineWidth = 3;
+        canvasCtx.beginPath();
+        canvasCtx.ellipse(x, y, ...groundOval(radius), 0, 0, Math.PI * 2);
+        canvasCtx.stroke();
+        canvasCtx.restore();
+    }
+
     // In a roll it is a ball that turns, and then crouches as it began, without a weapon in its hand
     drawSprites(canvasCtx, timestamp, x, y, dir) {
         const { act } = this.shown;
@@ -468,6 +485,13 @@ const ENEMY_LOOKS = new Map([
 
 export class EnemyGameObject extends ActorGameObject {
     healthColor = Constants.ENEMY_HEALTH_COLOR;
+    // When a hero has taunted it last
+    tauntedAtMs = null;
+
+    // Shows for a second that a hero has taunted it
+    markTaunted(nowMs) {
+        this.tauntedAtMs = nowMs;
+    }
 
     // One of a kind that this client does not know looks like a skeleton
     get look() {
@@ -495,6 +519,18 @@ export class EnemyGameObject extends ActorGameObject {
 
     weaponPose(swing, sec) {
         return this.look.weaponPose(swing, sec, this.serverState.atk);
+    }
+
+    renderOver(canvasCtx, timestamp, viewer, gamePxPerOverlayPx) {
+        super.renderOver(canvasCtx, timestamp, viewer, gamePxPerOverlayPx);
+        const box = this.bodyBox(timestamp);
+        if (!box || this.tauntedAtMs === null || timestamp - this.tauntedAtMs >= Constants.ENEMY_TAUNTED_MS) return;
+        canvasCtx.font = Constants.ENEMY_TAUNTED_FONT;
+        canvasCtx.textAlign = 'center';
+        canvasCtx.textBaseline = 'alphabetic';
+        // Above its health bar
+        drawAtScale(canvasCtx, (box.left + box.right) / 2, box.top - 13, gamePxPerOverlayPx,
+            () => drawOutlinedText(canvasCtx, Constants.ENEMY_TAUNTED_TEXT, Constants.ENEMY_TAUNTED_COLOR));
     }
 
     // The name and the health of a boss that fights, in the middle of the lower edge, wherever it is
