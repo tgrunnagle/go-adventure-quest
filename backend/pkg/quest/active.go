@@ -43,10 +43,11 @@ type Active struct {
 	PerPoint ActiveExtras `json:"perPoint"`
 }
 
-// Synergy is what each rank of a skill adds to the DamagePercent of another one.
+// Synergy is what each rank of a skill adds to the DamagePercent of another one, or to the Damage of a spell.
 type Synergy struct {
 	Skill                string `json:"skill"`
 	DamagePercentPerRank int    `json:"damagePercentPerRank"`
+	DamagePerRank        int    `json:"damagePerRank"`
 }
 
 // isSpell reports whether an active skill is a spell.
@@ -80,7 +81,10 @@ func (p *progression) checkActive(active *Active, attackSets []string) error {
 		return active.checkTaunt()
 	}
 	if active.Mana != 0 {
-		return active.checkSpell()
+		if err := active.checkSpell(); err != nil {
+			return err
+		}
+		return p.checkSynergy(active)
 	}
 	if !slices.Contains(attackSets, active.AttackSet) {
 		return fmt.Errorf("no weapon has the attackSet %q", active.AttackSet)
@@ -113,15 +117,22 @@ func (p *progression) checkActive(active *Active, attackSets []string) error {
 	case active.HealPerRank != 0 || active.PerPoint.Heal != 0 || active.PerPoint.TauntRadiusPx != 0:
 		return errors.New("only a taunt can have healPerRank, and heal and tauntRadiusPx in perPoint")
 	}
-	if synergy := active.Synergy; synergy != nil {
-		if p.skill(synergy.Skill) < 0 {
-			return fmt.Errorf("its synergy is with the skill %q, which is not before it", synergy.Skill)
-		}
-		if synergy.DamagePercentPerRank <= 0 {
-			return errors.New("the damagePercentPerRank of its synergy must be given and more than 0")
-		}
+	return p.checkSynergy(active)
+}
+
+// checkSynergy returns an error if the synergy of an active skill, if it has one, makes no sense.
+func (p *progression) checkSynergy(active *Active) error {
+	synergy := active.Synergy
+	if synergy == nil {
+		return nil
 	}
-	return nil
+	if p.skill(synergy.Skill) < 0 {
+		return fmt.Errorf("its synergy is with the skill %q, which is not before it", synergy.Skill)
+	}
+	return checkNumbers("synergy of this skill", []number{
+		{"damagePercentPerRank", float64(synergy.DamagePercentPerRank), !active.isSpell()},
+		{"damagePerRank", float64(synergy.DamagePerRank), active.isSpell()},
+	})
 }
 
 // checkTaunt returns an error if an active skill that is a taunt makes no sense.
@@ -151,10 +162,7 @@ func (active *Active) checkTaunt() error {
 
 // checkSpell returns an error if an active skill that is a spell makes no sense.
 func (active *Active) checkSpell() error {
-	if active.Attack.Mechanic != MechanicShot {
-		return errors.New("a spell must be a shot")
-	}
-	if err := active.Attack.check(false); err != nil {
+	if err := active.Attack.checkSpell(); err != nil {
 		return err
 	}
 	err := checkNumbers("spell", []number{
@@ -170,8 +178,8 @@ func (active *Active) checkSpell() error {
 	if err != nil {
 		return err
 	}
-	if active.AttackSet != "" || active.Synergy != nil {
-		return errors.New("a spell has no attackSet, as it works with any weapon, and no synergy")
+	if active.AttackSet != "" {
+		return errors.New("a spell has no attackSet, as it works with any weapon")
 	}
 	return nil
 }
@@ -213,7 +221,11 @@ func (a *Actor) use(skill int) skillUse {
 	cost := active.Stamina
 	if active.isSpell() {
 		cost = active.Mana
-		attack.Damage = percentOf(active.Damage+(a.ranks[skill]-1)*active.DamagePerRank, 100+points*active.PerPoint.DamagePercent)
+		damage := active.Damage + (a.ranks[skill]-1)*active.DamagePerRank
+		if synergy := active.Synergy; synergy != nil {
+			damage += a.ranks[levels.skill(synergy.Skill)] * synergy.DamagePerRank
+		}
+		attack.Damage = percentOf(damage, 100+points*active.PerPoint.DamagePercent)
 	} else {
 		percent := active.DamagePercent + (a.ranks[skill]-1)*active.DamagePercentPerRank
 		if synergy := active.Synergy; synergy != nil {

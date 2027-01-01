@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"go-ws-server/pkg/engine/game_objects"
+	"go-ws-server/pkg/engine/geo"
 )
 
 const (
@@ -190,7 +191,10 @@ type contact struct {
 	attack *Attack
 	// bolt is set for the blow of a bolt, which waits where it touched the actor
 	bolt *Bolt
-	// fromX and fromY are where it came from, and direction is the way there from where the actor was
+	// blast is the centre of an explosion, which the blow comes from then, and else nil
+	blast *geo.Point
+	// fromX and fromY are where its attacker stood as it began, and direction is the way from where the actor was to where
+	// the blow comes from
 	fromX, fromY, direction float64
 	// attackerX, attackerY and attackerDir are the attacker as the blow fell. For a bolt attackerDir is where it flies
 	attackerX, attackerY, attackerDir float64
@@ -203,6 +207,9 @@ type contact struct {
 func (r *rules) touch(other *Actor, c *contact) []*game_objects.GameEvent {
 	now := r.room.Clock().Now()
 	c.direction = math.Atan2(c.fromY-other.y, c.fromX-other.x)
+	if c.blast != nil {
+		c.direction = math.Atan2(c.blast.Y-other.y, c.blast.X-other.x)
+	}
 	c.attackerX, c.attackerY, c.attackerDir = c.by.x, c.by.y, c.by.dir
 	if c.bolt != nil {
 		c.attackerDir = math.Atan2(c.bolt.dy, c.bolt.dx)
@@ -258,7 +265,7 @@ func (a *Actor) dropUnsettled() {
 
 // hasLeft reports whether an actor has stepped out of the way of a blow since it fell: a sweep would not reach it any
 // more where it is now, or it is out of the lane of a bolt or a charge. That lane goes on without an end, so nobody
-// leaves it who flees straight ahead.
+// leaves it who flees straight ahead. An explosion harms enemies only, for whom no blow waits.
 func (r *rules) hasLeft(other *Actor, c *contact) bool {
 	if !r.room.Clock().Now().After(c.at) {
 		return false

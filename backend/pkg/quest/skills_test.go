@@ -511,7 +511,7 @@ func TestSkills_DataFile(t *testing.T) {
 			{ID: "whirl", Name: "Whirl", LastRank: 5, Active: &Active{
 				AttackSet: "melee", Attack: attackEntry{Mechanic: MechanicSweep, WindupMs: 220, RecoveryMs: 380, ReachPx: 40, HalfArcRad: 3.1416},
 				Stamina: 35, CooldownMs: 6000, DamagePercent: 110, DamagePercentPerRank: 15,
-				Synergy: &Synergy{"bash", 5}, PerPoint: ActiveExtras{ReachPx: 0.5},
+				Synergy: &Synergy{Skill: "bash", DamagePercentPerRank: 5}, PerPoint: ActiveExtras{ReachPx: 0.5},
 			}, Needs: []Need{{Attribute: "str", Value: 20}, {Skill: "bash", Rank: 1}}},
 		}},
 		{"Bow", "dex", []Skill{
@@ -523,7 +523,7 @@ func TestSkills_DataFile(t *testing.T) {
 			{ID: "volley", Name: "Volley", LastRank: 5, Active: &Active{
 				AttackSet: "ranged", Attack: attackEntry{Mechanic: MechanicShot, WindupMs: 300, RecoveryMs: 400, BoltRadiusPx: 5, BoltSpeedPxPerSec: 420, BoltRangePx: 360},
 				Bolts: 3, BoltsApartRad: 0.2, Stamina: 28, CooldownMs: 6000, DamagePercent: 70, DamagePercentPerRank: 10,
-				Synergy: &Synergy{"heavy", 3}, PerPoint: ActiveExtras{BoltRangePx: 2},
+				Synergy: &Synergy{Skill: "heavy", DamagePercentPerRank: 3}, PerPoint: ActiveExtras{BoltRangePx: 2},
 			}, Needs: []Need{{Attribute: "dex", Value: 20}, {Skill: "heavy", Rank: 1}}},
 		}},
 		{"Endurance", "con", []Skill{
@@ -541,6 +541,10 @@ func TestSkills_DataFile(t *testing.T) {
 				Attack: attackEntry{Mechanic: MechanicShot, WindupMs: 300, RecoveryMs: 300, BoltRadiusPx: 6, BoltSpeedPxPerSec: 380, BoltRangePx: 380},
 				Mana:   12, CooldownMs: 1500, Damage: 30, DamagePerRank: 8, PerPoint: ActiveExtras{DamagePercent: 1},
 			}},
+			{ID: "fireball", Name: "Fireball", LastRank: 5, Active: &Active{
+				Attack: attackEntry{Mechanic: MechanicShot, WindupMs: 450, RecoveryMs: 400, BoltRadiusPx: 9, BoltSpeedPxPerSec: 320, BoltRangePx: 380, ExplosionRadiusPx: 60},
+				Mana:   25, CooldownMs: 4000, Damage: 35, DamagePerRank: 9, Synergy: &Synergy{Skill: "firebolt", DamagePerRank: 3}, PerPoint: ActiveExtras{DamagePercent: 1},
+			}, Needs: []Need{{Attribute: "int", Value: 20}, {Skill: "firebolt", Rank: 1}}},
 		}},
 	}
 	if levels.SkillPointsPerLevel != 1 || !reflect.DeepEqual(levels.SkillTrees, want) {
@@ -591,7 +595,7 @@ func TestSkills_DataFile(t *testing.T) {
 		{`"windupMs": 300, "recoveryMs": 400, "reachPx": 34`, `"windupMs": 300, "recoveryMs": 400`, `"bash"`, "reachPx"},
 		{`"windupMs": 300, "recoveryMs": 400, "reachPx": 34`, `"windupMs": 300, "recoveryMs": 400, "reachPx": 34, "damage": 3`, `"bash"`, "damage"},
 		{`"synergy": {"skill": "bash"`, `"synergy": {"skill": "whirl"`, `"whirl"`, "not before it"},
-		{`"bash", "damagePercentPerRank": 5`, `"bash", "damagePercentPerRank": 0`, `"whirl"`, "synergy"},
+		{`"bash", "damagePercentPerRank": 5`, `"bash", "damagePercentPerRank": 0`, `"whirl"`, "damagePercentPerRank"},
 		{`"perPoint": {"reachPx": 0.5}`, `"perPoint": {"boltRangePx": 0.5}`, `"whirl"`, "perPoint"},
 		{`"perPoint": {"reachPx": 0.5}`, `"perPoint": {"reachPx": -1}`, `"whirl"`, "below 0"},
 		{`"perPoint": {"reachPx": 0.5}`, `"perPoint": {"reachPx": 0.5, "heal": 1}`, `"whirl"`, "only a taunt"},
@@ -623,6 +627,11 @@ func TestSkills_DataFile(t *testing.T) {
 		{`"cooldownMs": 1500`, `"cooldownMs": 0`, `"firebolt"`, "cooldownMs"},
 		{`"boltRadiusPx": 6, `, ``, `"firebolt"`, "boltRadiusPx"},
 		{`"mechanic": "shot", "windupMs": 300, "recoveryMs": 300, "boltRadiusPx": 6, "boltSpeedPxPerSec": 380, "boltRangePx": 380`, `"mechanic": "sweep", "windupMs": 300, "recoveryMs": 300, "reachPx": 30, "halfArcRad": 1`, `"firebolt"`, "shot"},
+		{`"explosionRadiusPx": 60`, `"explosionRadiusPx": -60`, `"fireball"`, "explosionRadiusPx"},
+		{`"reachPx": 34`, `"reachPx": 34, "explosionRadiusPx": 60`, `"bash"`, "explosionRadiusPx"},
+		{`"skill": "firebolt", "damagePerRank": 3`, `"skill": "fireball", "damagePerRank": 3`, `"fireball"`, "not before it"},
+		{`"skill": "firebolt", "damagePerRank": 3`, `"skill": "firebolt"`, `"fireball"`, "damagePerRank"},
+		{`"skill": "firebolt", "damagePerRank": 3`, `"skill": "firebolt", "damagePerRank": 3, "damagePercentPerRank": 3`, `"fireball"`, "damagePercentPerRank"},
 		{`"perPoint": {"reachPx": 0.5}`, `"perPoint": {"reachPx": 0.5, "damagePercent": 1}`, `"whirl"`, "damagePercent in perPoint"},
 		{`"damagePercent": 150`, `"damagePercent": 150, "damage": 3`, `"bash"`, "damage"},
 		// Vigor would come after the skill that needs it

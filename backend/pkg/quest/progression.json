@@ -50,6 +50,11 @@
       {"skill": "firebolt", "name": "Firebolt", "lastRank": 5, "active": {
         "mana": 12, "cooldownMs": 1500, "damage": 30, "damagePerRank": 8, "perPoint": {"damagePercent": 1},
         "attack": {"mechanic": "shot", "windupMs": 300, "recoveryMs": 300, "boltRadiusPx": 6, "boltSpeedPxPerSec": 380, "boltRangePx": 380}
+      }},
+      {"skill": "fireball", "name": "Fireball", "lastRank": 5, "needs": [{"attribute": "int", "value": 20}, {"skill": "firebolt", "rank": 1}], "active": {
+        "mana": 25, "cooldownMs": 4000, "damage": 35, "damagePerRank": 9,
+        "synergy": {"skill": "firebolt", "damagePerRank": 3}, "perPoint": {"damagePercent": 1},
+        "attack": {"mechanic": "shot", "windupMs": 450, "recoveryMs": 400, "boltRadiusPx": 9, "boltSpeedPxPerSec": 320, "boltRangePx": 380, "explosionRadiusPx": 60}
       }}
     ]}
   ]

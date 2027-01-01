@@ -143,6 +143,9 @@ const (
 	EventActorDied game_objects.EventType = "actor_died"
 	// EventActorTaunted is an enemy that a hero has taunted: objectID, attackerID, x and y, which are those of the enemy
 	EventActorTaunted game_objects.EventType = "actor_taunted"
+	// EventExploded is a bolt that has exploded: attackerID is who shot it, x and y are the centre, and radius is how far
+	// it reaches
+	EventExploded game_objects.EventType = "exploded"
 )
 
 // The keys of the data of the input events.

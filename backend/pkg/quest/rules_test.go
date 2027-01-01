@@ -1179,7 +1179,7 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 		for _, attribute := range []string{"str", "dex", "con", "int"} {
 			room.raise(hero, attribute, 10)
 		}
-		for _, skill := range []string{"vigor", "bulwark", "bulwark", "bash", "whirl", "heavy", "volley", "challenge", "firebolt"} {
+		for _, skill := range []string{"vigor", "bulwark", "bulwark", "bash", "whirl", "heavy", "volley", "challenge", "firebolt", "fireball"} {
 			room.learn(hero, skill, 1)
 		}
 		room.setStamina(hero, 100) // Which the many strikes leave little of
@@ -1316,11 +1316,12 @@ func TestSameInputs_SameGame(t *testing.T) {
 			first, other := played(1), played(2)
 			foundWay, hasSide, hasRaiders, foundPosts := false, false, false, make(map[place]bool)
 			hows, attrs, skills := make(map[any]bool), make(map[any]bool), make(map[string]bool)
-			hasBulwark, hasTaunted, used := false, false, make(map[any]bool)
+			hasBulwark, hasTaunted, hasExploded, used := false, false, false, make(map[any]bool)
 			tt.play(t, 1, ticks, func(room *testRoom, tick int, states []map[string]interface{}, events []*game_objects.GameEvent) {
 				for _, event := range ofType(events, EventActorDefended) {
 					hows[event.Data["how"]] = true
 				}
+				hasExploded = hasExploded || len(ofType(events, EventExploded)) > 0
 				hasTaunted = hasTaunted || len(ofType(events, EventActorTaunted)) > 0
 				for _, a := range room.rules.actors {
 					if a.brain == nil {
@@ -1373,6 +1374,9 @@ func TestSameInputs_SameGame(t *testing.T) {
 			}
 			if tt.isDeathless && !hasTaunted {
 				t.Error("no hero taunts an enemy")
+			}
+			if !hasExploded {
+				t.Error("no spell explodes")
 			}
 			if len(attrs) < 20 {
 				t.Errorf("the heroes have only %d ways to spend their points", len(attrs))

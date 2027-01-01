@@ -11,7 +11,7 @@ import (
 )
 
 // Bolt is what a shot sends: it flies straight on until it hits somebody it can harm or a wall, or
-// has flown its range. It is as it was shot, whatever becomes of its shooter meanwhile.
+// has flown its range. That of some spells explodes there. It is as it was shot, whatever becomes of its shooter meanwhile.
 type Bolt struct {
 	*game_objects.BaseGameObject
 	shooter *Actor
@@ -110,7 +110,8 @@ func (r *rules) endBolt(b *Bolt) *game_objects.GameEvent {
 }
 
 // advanceBolt moves a bolt for step seconds. It returns what it did to the one that it hit, if any, and whether
-// it ended. If it touches a hero with a hold it stays there until that is settled.
+// it ended. If it touches a hero with a hold it stays there until that is settled. One that explodes does so where it
+// touches somebody, at a wall, and at the end of its range.
 func (r *rules) advanceBolt(b *Bolt, step float64) (events []*game_objects.GameEvent, ended bool) {
 	attack := b.attack
 	fromX, fromY := b.x, b.y
@@ -132,6 +133,10 @@ func (r *rules) advanceBolt(b *Bolt, step float64) (events []*game_objects.GameE
 			first, firstAt = other, at
 		}
 	}
+	if first != nil && attack.ExplosionRadiusPx > 0 {
+		b.x, b.y = fromX+(x-fromX)*firstAt, fromY+(y-fromY)*firstAt
+		return r.explode(b), true
+	}
 	if first != nil {
 		events = r.touch(first, &contact{by: b.shooter, attack: attack, bolt: b, fromX: b.fromX, fromY: b.fromY})
 		if !b.isHeld {
@@ -143,5 +148,29 @@ func (r *rules) advanceBolt(b *Bolt, step float64) (events []*game_objects.GameE
 	}
 	b.x, b.y = x, y
 	b.leftPx -= distance
-	return nil, !free || b.leftPx <= 0
+	if free && b.leftPx > 0 {
+		return nil, false
+	}
+	if attack.ExplosionRadiusPx > 0 {
+		events = r.explode(b)
+	}
+	return events, true
+}
+
+// explode lets a bolt explode where it is. It harms everyone whose edge is within its radius and that no wall hides from
+// its centre, whom it has touched no more than the others. A guard counts by the way to the centre, but who has no target
+// goes looking where the shooter stood.
+func (r *rules) explode(b *Bolt) []*game_objects.GameEvent {
+	radius := b.attack.ExplosionRadiusPx
+	events := []*game_objects.GameEvent{r.event(EventExploded, map[string]interface{}{
+		"x": b.x, "y": b.y, "radius": radius, "attackerID": b.shooter.GetID(),
+	})}
+	for _, other := range r.actorsNear(b.x, b.y, radius) {
+		if other.health == 0 || !b.shooter.canHarm(other) || other.distanceTo(b.x, b.y) > radius+other.kind.RadiusPx ||
+			r.solids.Blocks(b.x, b.y, other.x, other.y) {
+			continue
+		}
+		events = append(events, r.touch(other, &contact{by: b.shooter, attack: b.attack, blast: geo.NewPoint(b.x, b.y), fromX: b.fromX, fromY: b.fromY})...)
+	}
+	return events
 }
