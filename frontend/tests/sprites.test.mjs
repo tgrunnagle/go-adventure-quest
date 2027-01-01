@@ -253,14 +253,14 @@ test('a block off the grid is a plain shape of the same height', () => {
     });
 });
 
-test('the game draws the ground from a picture, and then the walls and what flies over them', () => {
+test('the game draws the ground from a picture, and then the walls and what flies before them', () => {
     loadSheets('tiles', 'quest');
     const manager = new GameStateManager();
     manager.setCanvasSize(800, 600);
     manager.setWorldSize(800, 600);
     const objectStates = {
-        bolt: boltState('bolt'),
-        // In the view, which begins at the north corner of the world
+        bolt: boltState('bolt', { x: 170, y: 130 }),
+        // Behind the bolt, in the view, which begins at the north corner of the world
         ground: { objectType: 'block', ...block(6, 5, 2, 1).serverState },
     };
     const render = () => {
@@ -422,7 +422,7 @@ test('every sprite is used: each sheet holds frames or is a backdrop, and the cl
         draw(ctx => roller.render(ctx, clockMs + ms));
     }
     // The rest of what lies on the ground, flies and burns
-    draw(ctx => new (RENDERERS.get('bolt'))(boltState('b')).renderOver(ctx, clockMs));
+    draw(ctx => new (RENDERERS.get('bolt'))(boltState('b')).render(ctx, clockMs));
     for (const kind of ['longsword', 'bow']) {
         draw(ctx => new (RENDERERS.get('item'))({ id: 'i', objectType: 'item', kind, x: 1, y: 1, own: '' }).render(ctx, clockMs));
     }

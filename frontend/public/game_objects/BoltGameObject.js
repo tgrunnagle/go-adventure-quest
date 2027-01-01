@@ -1,4 +1,4 @@
-import { project, projectAngle } from '../Camera.js';
+import { project, projectAngle, projectedLength } from '../Camera.js';
 import { Constants } from '../Constants.js';
 import { ART_SCALE, FRAMES, sprites } from '../Sprites.js';
 import { boxAround, GameObjectWithPosition } from './GameObject.js';
@@ -19,24 +19,39 @@ export class BoltGameObject extends GameObjectWithPosition {
         return boxAround(this.middle(timestamp), reach, reach);
     }
 
-    // Over every actor and wall, so that none hides it
-    renderOver(canvasCtx, timestamp) {
-        const { x, y } = this.middle(timestamp);
+    // Draws along its way around a point of the screen, as long as the projection shows that way and as large as its
+    // radius says. draw(from, to) draws between two places on the x axis: its end, and its tip, which is at the front of the
+    // circle that hits
+    drawAlong(canvasCtx, { x, y }, draw) {
         const { dir, rad } = this.serverState;
+        const size = rad / PLAIN_RADIUS_PX;
         canvasCtx.save();
         canvasCtx.translate(x, y);
-        if (sprites.isLoaded('quest')) {
-            // Its tip is at the front of the circle that hits
-            const { w, h } = FRAMES.bolt;
-            canvasCtx.rotate(projectAngle(dir));
-            canvasCtx.scale(rad / PLAIN_RADIUS_PX, rad / PLAIN_RADIUS_PX);
-            sprites.draw(canvasCtx, 'bolt', PLAIN_RADIUS_PX - w * ART_SCALE, -h * ART_SCALE / 2);
-        } else {
-            canvasCtx.fillStyle = Constants.BOLT_COLOR;
-            canvasCtx.beginPath();
-            canvasCtx.arc(0, 0, rad, 0, Math.PI * 2);
-            canvasCtx.fill();
-        }
+        canvasCtx.rotate(projectAngle(dir));
+        canvasCtx.scale(size * projectedLength(dir), size);
+        draw(PLAIN_RADIUS_PX - FRAMES.bolt.w * ART_SCALE, PLAIN_RADIUS_PX);
         canvasCtx.restore();
+    }
+
+    // Its shadow, straight below it
+    renderGround(canvasCtx, timestamp) {
+        this.drawAlong(canvasCtx, project(this.place(timestamp)), (from, to) => {
+            canvasCtx.fillStyle = Constants.BOLT_SHADOW_COLOR;
+            canvasCtx.beginPath();
+            canvasCtx.ellipse((from + to) / 2, 0, (to - from) / 2, Constants.BOLT_SHADOW_PX / 2, 0, 0, Math.PI * 2);
+            canvasCtx.fill();
+        });
+    }
+
+    render(canvasCtx, timestamp) {
+        const middle = this.middle(timestamp);
+        if (sprites.isLoaded('quest')) {
+            this.drawAlong(canvasCtx, middle, (from) => sprites.draw(canvasCtx, 'bolt', from, -FRAMES.bolt.h * ART_SCALE / 2));
+            return;
+        }
+        canvasCtx.fillStyle = Constants.BOLT_COLOR;
+        canvasCtx.beginPath();
+        canvasCtx.arc(middle.x, middle.y, this.serverState.rad, 0, Math.PI * 2);
+        canvasCtx.fill();
     }
 }

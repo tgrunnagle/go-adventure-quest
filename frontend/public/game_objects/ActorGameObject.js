@@ -1,4 +1,4 @@
-import { project, projectAngle, projectedLength } from '../Camera.js';
+import { groundOval, project, projectAngle, projectedLength } from '../Camera.js';
 import { Constants } from '../Constants.js';
 import { playerColor } from '../PlayerColor.js';
 import { levelShare, skillSlots, sweepOfSkill } from '../Progression.js';
@@ -78,6 +78,17 @@ class ActorGameObject extends GameObjectWithPosition {
         const { x, y } = project(this.place(timestamp));
         const { w, h } = FRAMES[this.sprite + 'Down0'];
         return { left: x - w * ART_SCALE / 2, top: y - h * ART_SCALE, right: x + w * ART_SCALE / 2, bottom: y };
+    }
+
+    // Its shadow, which is the circle that blows hit
+    renderGround(canvasCtx, timestamp) {
+        const { dead, rad } = this.serverState;
+        if (dead) return;
+        const { x, y } = project(this.place(timestamp));
+        canvasCtx.fillStyle = Constants.ACTOR_SHADOW_COLOR;
+        canvasCtx.beginPath();
+        canvasCtx.ellipse(x, y, ...groundOval(rad), 0, 0, Math.PI * 2);
+        canvasCtx.fill();
     }
 
     render(canvasCtx, timestamp) {

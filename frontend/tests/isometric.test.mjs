@@ -123,6 +123,26 @@ test('AC1.4: whoever is further south-east covers the other, and an actor goes b
     }
 });
 
+// AC2.1 of the bolts that are drawn where they are
+test('a bolt behind an enemy or a wall is covered by it, and one before them covers them', () => {
+    const { manager, update, frame } = gameWith([heroState('ann', { x: 300, y: 300 })]);
+    // Each on both sides of the line on which x + y is the same, also where the bolt is further north or further east
+    for (const [x, y] of [[490, 490], [470, 520], [520, 470], [510, 510], [530, 480], [480, 530]]) {
+        const isInFront = x + y > 1000;
+        update(heroState('ann', { x: 300, y: 300 }), enemyState('bones', { x: 500, y: 500, rad: 15 }), boltState('bolt', { x, y, dx: 0 }));
+        const ctx = frame();
+        const [bolt, bones] = [bodyOf(ctx, 5), bodyOf(ctx, 15)];
+        assert.ok(bolt >= 0 && bones >= 0);
+        assert.equal(bolt > bones, isInFront, `an enemy, and the bolt at ${x}, ${y}`);
+    }
+    // A wall of one cell with its middle at (510, 510)
+    for (const [x, y] of [[495, 495], [480, 530], [530, 480], [525, 525], [540, 490], [490, 540]]) {
+        update(heroState('ann', { x: 300, y: 300 }), wallState('pillar', 25, 25, 1, 1), boltState('bolt', { x, y, dx: 0 }));
+        const ctx = frame();
+        assert.equal(topAt(manager, ctx, 25, 25).order <= bodyOf(ctx, 5), x + y > 1020, `a wall, and the bolt at ${x}, ${y}`);
+    }
+});
+
 // Things of each kind that can be behind a wall, at a place
 const THINGS = {
     'the own hero': (x, y) => heroState('ann', { x, y }),

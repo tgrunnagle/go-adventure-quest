@@ -123,6 +123,10 @@ export class Constants {
     static SHIELDBEARER_COLOR = '#7f9fdc';
     static WARDEN_COLOR = '#d8a53a';
     static BOLT_COLOR = '#c8324a'; // until its sprite loads
+    // The shadows on the ground of who stands there, and of a bolt straight above it
+    static ACTOR_SHADOW_COLOR = 'rgba(18, 15, 32, 0.25)';
+    static BOLT_SHADOW_COLOR = 'rgba(18, 15, 32, 0.4)';
+    static BOLT_SHADOW_PX = 4; // how thick it is, for an arrow
 
     // What the player of a hero sees of it, at the bottom left of the canvas
     static HUD_FONT = '20px VT323, Arial';
