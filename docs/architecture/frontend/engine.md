@@ -78,7 +78,6 @@ Manages game object instances, processes server updates, and renders to canvas.
 - `pointer` - The place on the ground that the reticle means, updated each frame: that of the mouse, or a
   point along the controller's aim. Null until the player aims and after `reset()`
 - `aimAngle` - The angle on the ground a controller aims at, null while the mouse aims (see [Aim](input.md#aim-aimjs))
-- `aimOrigin` - Where the player was drawn when its aim was last computed
 - `lockedId` - The ID of the [locked target](input.md#aim-aimjs), or null without one. `lockedTarget` is its object
 - `animationManager` - AnimationsManager instance
 - `blockLayer`, `walls` - BlockLayer and Walls instance (see [Ground](rendering.md#ground-blocklayerjs) and
@@ -110,7 +109,7 @@ Manages game object instances, processes server updates, and renders to canvas.
 | `handleMouseMove()` | Stores the pointer position and lets the mouse aim |
 | `handlePadAim()` | Lets the controller aim, at an angle or at the aim the player has |
 | `endPadAim()` | Lets the mouse aim again, called by `aimWithMouse()` when the mouse moves or a button of it is pressed |
-| `updateAim()` | Points the current player at `aimedPlace()` or along the controller's angle, each frame |
+| `updateAim()` | Points the current player at `aimedPlace()` or along the controller's angle, each frame. Under a lock that angle only places the pointer |
 | `aimedPlace()` | The [place that the mouse aims at](input.md#aim-aimjs): that of the locked target, or that of the living enemy whose figure is under it, with the `height` of the mouse on that, or else the pointer |
 | `switchLock()` | Locks the aim on the enemy nearest to the reticle, changes to another one or ends the [lock](input.md#aim-aimjs) |
 | `setLock()`, `checkLock()` | Sets the locked target, and ends the lock after an update in which the target or the hero died or went |
@@ -208,6 +207,7 @@ Game timing and rendering constants:
 - Walls: height, how see-through they get and how fast, shadow, plain colours (`WALL_*`)
 - Aim sending: `AIM_SEND_INTERVAL_MS = 50`, `AIM_SEND_TOLERANCE_RAD = 0.01`
 - Controller settings (`PAD_*`): press and release levels, reticle distance
+- The lock on an enemy (`LOCK_*`): how far from the reticle another one can be for a change to it, and the ring around the locked target
 - Actors: the height of the middle of a body (`BODY_HEIGHT_PX`), walk frames, swing, bow draw, health bars, rolls, guard, stagger, taunt, shadows (`ACTOR_*`, `HERO_*`, `ENEMY_*`), bolts (`BOLT_*`), and the HUD with its bars and its active skills (`HUD_*`)
 - Explosions: times, colours and sparks (`EXPLOSION_*`)
 - Texts in the world, which are names and those at items and passages: colour, outline and its width (`WORLD_TEXT_*`)

@@ -494,18 +494,23 @@ test('AC1.1 of the lock: Z locks the living enemy in the view whose figure is ne
     assert.equal(locksAt({ ...between, y: bones.y - 60 }), 'bull');
     assert.equal(locksAt({ ...between, y: bones.y + 60 }), 'bones');
 
-    // The view is 800 px wide and the hero in its middle
-    const outside = enemyState('outside', besideHero(425, 0));
-    update({}, left, outside);
-    const atEdge = { x: project(HERO).x + 399, y: project(HERO).y };
-    assert.equal(locksAt(atEdge), 'left', 'not one outside of the view');
-    update({}, left, enemyState('outside', besideHero(410, 0)));
-    assert.equal(locksAt(atEdge), 'outside', 'but one of whom a part is in it');
+    // The view is 800 by 600 px and the hero in its middle. A figure is 32 px wide and 36 px high, over its place
+    const inside = enemyState('inside', besideHero(0, 60));
+    for (const [edge, mouse, beyond, partly] of [
+        ['right', [399, 0], [425, 0], [410, 0]], ['left', [-399, 0], [-425, 0], [-410, 0]],
+        ['top', [0, -299], [0, -305], [0, -295]], ['bottom', [0, 299], [0, 345], [0, 330]],
+    ]) {
+        const atEdge = { x: project(HERO).x + mouse[0], y: project(HERO).y + mouse[1] };
+        update({}, inside, enemyState('edge', besideHero(...beyond)));
+        assert.equal(locksAt(atEdge), 'inside', `not one past the ${edge} edge of the view`);
+        update({}, inside, enemyState('edge', besideHero(...partly)));
+        assert.equal(locksAt(atEdge), 'edge', `but one of whom a part is inside of the ${edge} edge`);
+    }
 
     const dead = { ...right, dead: true, h: 0 };
     update({}, left, dead);
     assert.equal(locksAt(project(right)), 'left', 'not a dead one');
-    for (const others of [[], [dead], [outside], [heroState('ben', besideHero(50, 0))]]) {
+    for (const others of [[], [dead], [enemyState('outside', besideHero(425, 0))], [heroState('ben', besideHero(50, 0))]]) {
         update({}, ...others);
         assert.equal(locksAt(project(HERO)), null, `with ${JSON.stringify(others)}`);
     }
@@ -539,6 +544,10 @@ test('AC1.2 of the lock: Z changes to another enemy up to 48 px from the mouse, 
     assert.equal(pressAt(first), null, 'on the target itself');
     assert.equal(pressAt(first), 'first');
     assert.equal(pressAt({ x: first.x, y: first.y + 200 }), null, 'far from the target, which is still the nearest');
+    assert.equal(pressAt(first), 'first');
+    update({}, enemyState('first', besideHero(-900, 0)));
+    assert.equal(lockedId(manager), 'first');
+    assert.equal(pressAt(project(HERO)), null, 'without an enemy in the view');
 });
 
 test('AC1.3 of the lock: it ends with the target, the hero, the zone and the connection, and by the right stick', async (t) => {
@@ -646,6 +655,26 @@ test('with the reticle of a controller Z locks too, which its next push of the r
     assertClose(manager.getAimState().aim, 1);
 });
 
+test('AC1.3 of the lock: the aim goes back to the last angle of the stick when the lock of a controller ends by itself', async (t) => {
+    const { manager, update, point, press, padFrame } = await gameWithEnemies(t);
+    const bones = enemyState('bones', besideHero(100, 50));
+    for (const [name, state] of Object.entries({ 'it dies': { ...bones, dead: true, h: 0 }, 'the server sends it no more': null })) {
+        update({}, bones);
+        // Where the aim would go if the mouse took over
+        point({ x: project(HERO).x + 120, y: project(HERO).y - 100 });
+        padFrame({});
+        padFrame({ axes: aimStick(3) });
+        padFrame({});
+        press('z');
+        padFrame({});
+        assertClose(manager.getAimState().aim, wayTo(bones));
+        manager.handleGameStateUpdate({ objectStates: { bones: state } });
+        padFrame({});
+        assert.equal(manager.lockedTarget, null, name);
+        assertClose(manager.getAimState().aim, 3);
+    }
+});
+
 test('AC2.2 of the lock: the aim follows the target as both walk, at most every 50 ms, and a click goes to its place', async (t) => {
     const clock = fakeClock(t);
     const { game, manager, update, point, press, click, sent } = await gameWithEnemies(t);
@@ -681,13 +710,19 @@ test('AC2.2 of the lock: the aim follows the target as both walk, at most every 
 });
 
 test('the guard and a skill go to the locked target, without a height', async (t) => {
-    const { update, point, press, raiseGuard, sent } = await gameWithEnemies(t);
+    const { update, boxOf, point, press, raiseGuard, sent } = await gameWithEnemies(t);
     const bones = enemyState('bones', besideHero(100, 50));
     update({ skills: 'bash:1', bar: 'bash,,,' }, bones);
     const mouse = { x: project(HERO).x - 120, y: project(HERO).y - 100 };
+    // Without the lock a skill would have a height there
+    const { left, right, top } = boxOf('bones');
+    const head = { x: (left + right) / 2, y: top + 2 };
     point(mouse);
     press('z');
-    for (const [act, message] of [[() => press('1'), skillMessage('bash')], [() => raiseGuard(mouse), guardMessage(true)]]) {
+    for (const [at, act, message] of [
+        [mouse, () => press('1'), skillMessage('bash')], [head, () => press('1'), skillMessage('bash')], [mouse, () => raiseGuard(mouse), guardMessage(true)],
+    ]) {
+        point(at);
         sent();
         act();
         const messages = sent();

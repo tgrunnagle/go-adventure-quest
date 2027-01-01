@@ -975,7 +975,7 @@ test('AC2.3 of the lock: Space without a walk key rolls straight away from the t
 });
 
 test('AC2.4 of the lock: nothing that the page sends names the target or the lock', async (t) => {
-    const { game, update, point, press, release, click, raiseGuard, mouse, padFrame, sent } = await gameWithEnemies(t);
+    const { game, manager, update, point, press, release, click, raiseGuard, mouse, padFrame, sent } = await gameWithEnemies(t);
     const all = [];
     const take = () => all.push(...sent());
     update({ skills: 'bash:1', bar: 'bash,,,' }, { ...BONES, name: 'Bony' });
@@ -986,16 +986,21 @@ test('AC2.4 of the lock: nothing that the page sends names the target or the loc
     press('z');
     take();
     assert.deepEqual(all, [], 'the key itself sends nothing');
+    assert.equal(manager.lockedTarget?.serverState.id, 'bones');
     game.animate(performance.now() + 2000);
     all.push(...sent(), click(AWAY));
     for (const act of [
         () => press('1'), () => press(' '), () => press('d'), () => release('d'), () => press('e'),
         () => raiseGuard(AWAY), () => mouse('mouseup', 2), () => padFrame({}), () => padFrame({ buttons: { 7: 1 } }), () => padFrame(null),
-        () => press('z'), () => game.animate(performance.now() + 3000),
     ]) {
         act();
         take();
+        assert.equal(manager.lockedTarget?.serverState.id, 'bones', `after ${act}`);
     }
+    press('z');
+    assert.equal(manager.lockedTarget, null);
+    game.animate(performance.now() + 3000);
+    take();
     // The fields that each kind of message has without a lock too
     const FIELDS = { ClientState: ['dir'], Click: ['x', 'y', 'isDown', 'button'], Key: ['key', 'isDown'] };
     const ACTIONS = { skill: ['type', 'target'], dodge: ['type', 'direction'], pickup: ['type'], guard: ['type', 'isDown'] };

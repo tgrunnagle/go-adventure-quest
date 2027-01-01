@@ -30,8 +30,6 @@ export class GameStateManager {
         this.pointer = null;
         // The angle on the ground that a controller aims at in radians, null while the mouse aims
         this.aimAngle = null;
-        // Where the player was drawn when its aim was last computed, as {x, y}
-        this.aimOrigin = null;
         // The ID of the locked target, the enemy that the aim follows, or null without one (see switchLock())
         this.lockedId = null;
 
@@ -102,7 +100,6 @@ export class GameStateManager {
         this.currentPlayerObjectId = null;
         this.pointer = null;
         this.aimAngle = null;
-        this.aimOrigin = null;
         this.camera = new Camera();
         this.cameraPlace = null;
         this.killFeed.reset();
@@ -615,7 +612,6 @@ export class GameStateManager {
 
         // Aim from where the player is drawn this frame
         const { predictedX, predictedY } = player.interpPosition(timestamp);
-        this.aimOrigin = { x: predictedX, y: predictedY };
         if (this.aimAngle != null) {
             this.pointer = {
                 x: predictedX + Constants.PAD_RETICLE_DISTANCE_PX * Math.cos(this.aimAngle),

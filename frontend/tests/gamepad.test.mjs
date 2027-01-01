@@ -136,9 +136,10 @@ test('the right stick aims at an angle on the screen', async (t) => {
     padFrame({});
     for (const [x, y] of [[1, 0], [0, 1], [-1, 0], [0, -1], [0.6, -0.8]]) {
         padFrame({ axes: { 2: x, 3: y } });
-        const { aimOrigin, pointer } = game.gameStateManager;
-        assert.ok(Math.abs(Math.hypot(pointer.x - aimOrigin.x, pointer.y - aimOrigin.y) - 120) < 1e-9, 'as far on the ground each way');
-        const way = project({ x: pointer.x - aimOrigin.x, y: pointer.y - aimOrigin.y });
+        const { gameObjects, pointer } = game.gameStateManager;
+        const hero = gameObjects[PLAYER_ID].place(performance.now());
+        assert.ok(Math.abs(Math.hypot(pointer.x - hero.x, pointer.y - hero.y) - 120) < 1e-9, 'as far on the ground each way');
+        const way = project({ x: pointer.x - hero.x, y: pointer.y - hero.y });
         assertSameAngle(Math.atan2(way.y, way.x), Math.atan2(y, x), `the stick at ${x}, ${y}`);
     }
 });
