@@ -1,13 +1,15 @@
 # Experience, levels, attributes and skills of heroes
 
 > **Covers**: The experience that a kill gives, who gets it, how it gives levels, the attributes
-> and the skill trees of a hero, its active skills with their cooldowns, the actions that move its points and use its skills, the data file,
+> and the skill trees of a hero, its active skills with their cooldowns and slots, Challenge, the actions that move its points and use its skills, the data file,
 > what happens to all of it on death, leaving and reset, state keys.
 >
 > **Code**: [`backend/pkg/quest/progression.go`](../../../backend/pkg/quest/progression.go),
 > [`backend/pkg/quest/attributes.go`](../../../backend/pkg/quest/attributes.go),
 > [`backend/pkg/quest/skills.go`](../../../backend/pkg/quest/skills.go),
 > [`backend/pkg/quest/active.go`](../../../backend/pkg/quest/active.go),
+> [`backend/pkg/quest/challenge.go`](../../../backend/pkg/quest/challenge.go),
+> [`backend/pkg/quest/hotbar.go`](../../../backend/pkg/quest/hotbar.go),
 > [`backend/pkg/quest/rules.go`](../../../backend/pkg/quest/rules.go)
 >
 > **Related**: [The quest](quest.md), [Items](items.md), [Worlds](worlds.md), [Zones](zones.md), [Game
@@ -23,6 +25,8 @@ without experience. A new level does not heal. It gives points, with which the p
 | [attributes.go](../../../backend/pkg/quest/attributes.go) | `Attribute`, the points of a hero, and the actions that move them (`moveAttributes()`). What moves of both kinds share: `setPoints()`, `noteMovedPoints()` |
 | [skills.go](../../../backend/pkg/quest/skills.go) | `SkillTree`, `Skill`, the ranks of a hero, and the actions that move them (`moveSkills()`) |
 | [active.go](../../../backend/pkg/quest/active.go) | `Active`, the numbers of one use of an [active skill](#active-skills) (`Actor.use()`), and the cooldowns |
+| [challenge.go](../../../backend/pkg/quest/challenge.go) | The heal and the taunt of [Challenge](#challenge) |
+| [hotbar.go](../../../backend/pkg/quest/hotbar.go) | `hotbar`, the [slots](#slots) of a hero (`fillSlots()`, `assign()`) |
 | [actor.go](../../../backend/pkg/quest/actor.go) | `Actor.numbers()`: the full health, the full stamina and the damage of an actor, and what it pays for a blocked blow |
 | [kinds.json](../../../backend/pkg/quest/kinds.json) | `xp`: the experience that each kind of enemy gives |
 
@@ -116,7 +120,7 @@ The passive ones are:
 
 ## Active skills
 
-An **active skill** is an attack that the player starts, in place of the one of the weapon. It works with the weapons of one attack set:
+An **active skill** is an attack that the player starts, in place of the one of the weapon. These work with the weapons of one attack set, and [Challenge](#challenge) with any weapon:
 
 | | Bash | Whirl | Heavy Shot | Volley |
 |---|---|---|---|---|
@@ -145,9 +149,47 @@ goes on whatever happens: death, a stagger that ends the attack, points that are
 goes along through a [passage](zones.md#passages). The world keeps those of a hero that leaves (`cooldownsLeft`, as an
 [`engine.Keepsake`](ruleset.md)) for its next join, whichever zone that is in, so to leave and to join again does not end one. They are not saved: a world that wakes has none. A reset ends all.
 
+### Challenge
+
+Challenge (`challenge`, Endurance) needs no other skill and no attribute. Its [mechanic](quest.md#attack-mechanics) is a taunt: it has no damage, but heals
+its hero and makes enemies turn on it. Wind-up and recovery are 300 ms each. It costs 30 stamina and its cooldown is 30 s, and points on
+Constitution lower these two as for the other skills (`activePerPoint`).
+
+| | At rank 1 | More |
+|---|---|---|
+| Heal | 20 | 5 for each further rank (`healPerRank`), and 1 for every 2 points on Constitution |
+| Reach of the taunt, from middle to middle | 260 px | 2 px for each point on Constitution |
+| How long the taunt holds (`tauntMs`) | 6 s | |
+
+It happens once, at the end of the wind-up and after all blows of that tick (`rules.challenge()`). A hero that has died or
+staggers by then is not healed and taunts nobody, and the stamina and the cooldown are spent. The heal goes up to full health at most.
+
+**Who is taunted** (`isTauntedBy()`): each living enemy in reach, without a wall between, that would not lose the hero at once: the
+hero is within 520 px (`LeashPx`) of the home of the enemy. For the Warden the hero must be in its [hall](boss.md#the-hall) instead. Each gives an event [`actor_taunted`](quest.md#state-keys-and-events).
+
+**What it does** (`taunt()`): the hero becomes the target of the enemy, as if the enemy had seen it just now.
+
+- An attack that the enemy has begun goes on as it is. One that waits is dropped.
+- For 6 s (`isTaunted()`) the enemy does not follow [inputs](enemy-control.md#a-taunt), only its script, and the Warden [fights nobody else](boss.md#the-script).
+- It loses the hero for the same reasons as any other target, and then does what it does without one. A script changes its target as always, such
+  as when another hero hits an enemy that has lost its own. The taunt of another hero replaces the one before.
+
+### Slots
+
+A hero has 4 **slots** for its active skills, its **hotbar** (`hotbar`), which the page uses with the keys 1 to 4. They matter only to players: the action
+`skill` names the skill, and works without a slot.
+
+- **A newly learned skill** goes into the first free slot (`fillSlots()`), or into none if all are taken.
+- **A skill whose last rank is taken back** leaves its slot empty, but is remembered there, and is back in it when it is learned anew. Such a slot
+  counts as free (`isFree()`), so another skill that is learned before takes it.
+- **`{"type": "assign", "target": <ID of an active skill>, "slot": 1 to 4}`** puts a skill into a slot (`assign()`). If it was in another slot, the two slots
+  change places, so no skill is ever in two. An empty `target` empties the slot. It does nothing for a skill without a rank. It works for a dead
+  hero and in any move. `ParseAction()` refuses it for an enemy, for an unknown or a passive skill, and for another slot.
+- **They are [saved](worlds.md#what-is-saved)** with the next tick, as [moved points](#when-moved-points-count) are, and go along through a passage. A reset empties them.
+
 ### The action `skill`
 
-`{"type": "skill", "target": <ID of an active skill>}` uses it where the hero looks. It does nothing for a dead hero, or without a rank in the skill.
+`{"type": "skill", "target": <ID of an active skill>}` uses it where the hero looks, whatever slot it is in. It does nothing for a dead hero, or without a rank in the skill.
 `ParseAction()` refuses it for an enemy, and an unknown or a passive skill. The error does not repeat what was sent.
 
 ## Actions with attributes
@@ -211,7 +253,7 @@ The kill itself still counts only for those who [harmed the enemy](quest.md#acto
 - **Saved ranks that do not fit** are free again too, all of the hero: those of a skill that is gone, a rank that is not a whole number from 1 to
   the last, a need that is not met, or more ranks together than the level gives (`savedPoints.fitSkills()`). The attributes come
   first, so if they are free again, the ranks that needed them do not fit.
-- A reset takes all experience, all points of both kinds and all [cooldowns](#active-skills), also of the heroes that are away.
+- A reset takes all experience, all points of both kinds, all [slots](#slots) and all [cooldowns](#active-skills), also of the heroes that are away.
 
 ## State keys
 
@@ -223,5 +265,7 @@ The kill itself still counts only for those who [harmed the enemy](quest.md#acto
 | `skills` | Heroes only: the ranks that it has learned, in the same way, such as `edge:1,vigor:2` |
 | `atk` | Heroes only: the ID of the active skill whose attack it is in, or empty. `sw` has the part of that attack |
 | `cd` | Heroes only: when the cooldowns of its skills end, in ms of the sim clock, such as `bash:1234,heavy:5678`. One that is over stays in it until the hero uses a skill again, so that no update goes out for its end |
+
+| `bar` | Heroes only: the skills in its [slots](#slots), by their IDs, such as `bash,,heavy,`. A free slot is empty |
 
 There is no event for a new level: the client notices that `lvl` grows.

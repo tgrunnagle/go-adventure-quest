@@ -101,6 +101,7 @@ client](../frontend/objects.md#individual-game-objects), but no rule.
   cannot turn from the wind-up to the end of the recovery, so a blow can be dodged; only a charge moves
   it in between. A press that cannot begin at once counts for 250 ms (`pressBuffer`).
 - **Skill.** A hero has other attacks than that of its weapon: the [active skills](progression.md#active-skills) that it has learned.
+  One of them, [Challenge](progression.md#challenge), heals it and taunts enemies.
 - **Roll.** A hero can [roll](defence.md#the-roll) out of an attack, or through it.
 - **Guard.** A hero, and a [shieldbearer](defence.md#the-guard-of-an-enemy), can [block](defence.md#the-guard) a blow for stamina, and a hero can [parry](defence.md#the-parry) it, which
   staggers the attacker.
@@ -122,6 +123,8 @@ The `Mechanic` of an attack is how its blow reaches others. None harms the attac
 - **Charge** (`charge()`, `trample()`): the attacker moves straight on, for the brute at 450 px/s for
   500 ms, so 225 px. It goes through everybody, is not pushed aside, does not slide along walls, and
   hits everyone in its way once. The first wall ends it, and the recovery begins.
+
+**Taunt** is the mechanic of [Challenge](progression.md#challenge) only, and hurts nobody.
 
 An attack with `Attack.Stagger` [staggers](defence.md#the-stagger) whom it harms. Only a [skill](progression.md#active-skills) has it.
 
@@ -280,7 +283,7 @@ type `hero` or `enemy`) has:
 | `ack`, `ackMs`, `endMs`, `wait` | Heroes only: which inputs have arrived, and what the hero is in until when ([the numbers](../frontend/prediction.md#the-numbers)) |
 | `kills` | Heroes only: the enemies it has helped to kill since the reset |
 | `lvl`, `xp`, `attrs`, `skills` | Heroes only: its level, its experience, the attribute points that it has spent and the skills that it has learned ([keys](progression.md#state-keys)) |
-| `atk`, `cd` | Heroes only: the active skill that it uses now, and when its cooldowns end ([keys](progression.md#state-keys)) |
+| `atk`, `cd`, `bar` | Heroes only: the active skill that it uses now, when its cooldowns end, and its slots ([keys](progression.md#state-keys)) |
 | `cp` | Heroes only: the ID of its checkpoint, empty for the start |
 | `wpn`, `eq` | Heroes only: its weapon, and the ID of the item that it is ([items](items.md#items)) |
 
@@ -292,6 +295,7 @@ their cell on the map, such as `enemy-30-9`, and on the Moor and in the Crypt th
 |-------|------|
 | `actor_hit` | `objectID`, `attackerID`, `damage`, `x`, `y` |
 | `actor_defended` | `objectID`, `attackerID`, `how`, `x`, `y` ([guard](defence.md#state-keys-and-event)) |
+| `actor_taunted` | `objectID`, `attackerID`, `x`, `y`: an enemy by a hero ([Challenge](progression.md#challenge)) |
 | `actor_died` | `objectID`, `killerIDs` (everyone who harmed it in this life, first one first), `x`, `y` |
 
 A bolt comes and goes with the engine's `object_created` and `object_destroyed`.

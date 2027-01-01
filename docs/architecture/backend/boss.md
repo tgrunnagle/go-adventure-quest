@@ -48,7 +48,8 @@ The map says where a boss stays (`hall`, [maps](maps.md#the-hall-of-a-boss)). On
 `confront()` runs each tick. The Warden sees every living hero in its hall, also behind a wall, and is [engaged](quest.md#controlled-enemies) while there is one.
 
 1. In an attack or a [stagger](defence.md#the-stagger) it does nothing else.
-2. It turns to the nearest hero.
+2. It turns to the nearest hero. For 6 s after a [taunt](progression.md#challenge) the hero that taunted it is the only one that counts, here and in the next
+   steps, while that one lives and is in the hall. So a taunt never leads it out.
 3. `chooseAttack()` looks for an attack that can hit, at the nearest hero first. After the same attack three times in a row
    (`mostInRow`) it takes another one if that is possible, also at a hero farther away.
 4. With one, it stands still and begins it as its pause ends. Without one, it walks to the nearest hero, [around walls](quest.md#path-finding). Its searches for a way

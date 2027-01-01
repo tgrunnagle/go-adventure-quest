@@ -68,7 +68,7 @@ have yet, each at the time at which its player pressed. Between two states `at()
 - **A press that waits** counts from its [seen time](../backend/defence.md#seen-time), as on the server. So with a round trip of
   150 ms an attack that is pressed more than 100 ms before the end of the one before is forgotten, on both sides.
 - **What cannot begin** does not: an attack, a skill or a roll of a dead hero, of one without stamina, or of one in another move. Nor does a skill
-  without a rank (`skills`), with the wrong weapon, or in its cooldown (`cd`). How long the cooldown of one that the page has begun is only the server knows, so until its
+  without a rank (`skills`), with the wrong weapon (`worksWith()` in Progression.js; Challenge works with any), or in its cooldown (`cd`). How long the cooldown of one that the page has begun is only the server knows, so until its
   answer the page does not begin that skill again. The cost of a move is
   not predicted. If the server refuses one after all, the correction takes it back.
 - **Walls.** `Solids.slide()` in Movement.js is the counterpart of `Solids.Slide()` on the

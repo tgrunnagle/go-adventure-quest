@@ -78,6 +78,12 @@ All actions of a message are applied in one hold of `simLock`. The server drops,
 
 The server ignores every other message of a controller.
 
+### A taunt
+
+An enemy that a hero [taunts](progression.md#challenge) follows its script for 6 s, and then the inputs again. Actions that arrive in that time are not
+refused, but do nothing, and `ctl` is false. The controller is not told. A model does not see whom an enemy is after, so it could not
+obey a taunt by itself.
+
 ## What a controller is not
 
 It is a `Connection` of the room with `isController` set, and gets each update of the whole map. But it:
