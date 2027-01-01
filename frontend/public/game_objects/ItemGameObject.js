@@ -1,6 +1,6 @@
 import { groundOval, project } from '../Camera.js';
 import { Constants } from '../Constants.js';
-import { ART_SCALE, FRAMES, sprites } from '../Sprites.js';
+import { FRAMES, sprites } from '../Sprites.js';
 import { weaponOf } from '../Weapons.js';
 import { boxAround, drawAtScale, drawLabel, GameObject } from './GameObject.js';
 
@@ -17,7 +17,7 @@ export class ItemGameObject extends GameObject {
         const { kind, own } = this.serverState;
         if (own) return null;
         const { w, h } = FRAMES[weaponOf(kind).sprite];
-        const reach = (w + h) * ART_SCALE / 2 * Math.SQRT1_2;
+        const reach = (w + h) / 2 * Math.SQRT1_2;
         return boxAround(this.middle(), reach, reach);
     }
 
@@ -40,7 +40,7 @@ export class ItemGameObject extends GameObject {
             const { sprite } = weaponOf(kind);
             const { w, h } = FRAMES[sprite];
             canvasCtx.rotate(-Math.PI / 4);
-            sprites.draw(canvasCtx, sprite, -w * ART_SCALE / 2, -h * ART_SCALE / 2);
+            sprites.draw(canvasCtx, sprite, -w / 2, -h / 2);
         } else {
             canvasCtx.fillStyle = Constants.ITEM_COLOR;
             canvasCtx.fillRect(-10, -3, 20, 6);

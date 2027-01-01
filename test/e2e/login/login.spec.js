@@ -7,6 +7,7 @@ import {
   addAccount, choosePassword, deleteAccount, endSessions, fillKeycloakForm, KEYCLOAK_URL, newAccount, signIn, signInButton,
   withTokenLife,
 } from './keycloak.js';
+import { expectReadable } from '../theme.js';
 
 const LOST_AT_CLOSE = 4000;
 const ENDED = 'Your login has ended. Sign in again';
@@ -475,6 +476,15 @@ test('AC2.5: after a sign-out Keycloak asks for the password again, and the next
   await expect(entries(page).first()).toContainText(`As ${ann.name}`);
   await page.getByRole('button', { name: 'Play Browser test' }).click();
   await expectInGame(page, ann.name);
+});
+
+test('every text can be read of the card to sign in, and of the bar that names the account', async ({ newPlayerPage }) => {
+  const ann = await newAccount('ann');
+  const page = await newPlayerPage();
+  await page.goto('/');
+  await expectReadable(page, page.getByRole('region', { name: 'Sign in' }), 'Sign in');
+  await signIn(page, ann);
+  await expectReadable(page, page.locator('.account'), 'Signed in as', ann.name, 'Sign out');
 });
 
 test('AC2.6: the lobby shows once why a sign-in failed, and Keycloak never gets the player token', async ({ newPlayerPage }) => {

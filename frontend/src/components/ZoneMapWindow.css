@@ -12,11 +12,10 @@
   overflow: auto;
   margin: 0;
   padding: 0.25rem;
-  border: 2px solid #120f20;
-  background: rgba(18, 15, 32, 0.35);
-  color: var(--parchment);
+  border: 2px solid var(--worn-line);
+  background: var(--over-map);
+  color: var(--bone);
   text-align: center;
-  text-shadow: 1px 1px 0 #120f20;
 }
 
 .zone-map-window canvas {
@@ -34,6 +33,7 @@
   min-width: 100%;
   margin: 0 0 0.25rem;
   padding: 0;
+  background: var(--over-game); /* the window itself lets the game through */
   list-style: none;
 }
 
@@ -42,7 +42,7 @@
 }
 
 .zone-map-window strong {
-  color: var(--gold);
+  color: var(--brass-light);
 }
 
 .zone-map-window .btn {

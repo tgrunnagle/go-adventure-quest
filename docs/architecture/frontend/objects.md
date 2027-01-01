@@ -74,13 +74,22 @@ which may return an animation. No class of the quest does.
 
 | Class | File | Purpose |
 |-------|------|---------|
-| **HeroGameObject**, **EnemyGameObject** | [ActorGameObject.js](../../../frontend/public/game_objects/ActorGameObject.js) | An actor of [the quest](../backend/quest.md), a figure that stands on its place and looks to one of four sides of the screen (`facingOf()` of the projected `dir`) and walks in two frames, with its weapon and a health bar. The weapon of a hero is the one of its `wpn` (see Weapons of heroes below). A sword, a club, an axe or a mace goes back in the wind-up (`sw`) and crosses the arc once the blow falls (`weaponAngle()` in Weapons.js). It flashes when it is hit, and a dead one is not drawn. While it attacks, rolls or is staggered it does not turn. The player's own is drawn in the pose that the page [predicts](prediction.md) (`shown`), others in that of `serverState`. A hero is tinted by its player's colour (`playerColor()` in PlayerColor.js, a hue from the player's ID) and has its name above; `drawHud()` shows its player its level with a bar for the way to the next, its health and its stamina as bars, its kills, the name of its weapon and "You died" at the bottom left. The kinds of enemies are below. |
-| **BoltGameObject** | [BoltGameObject.js](../../../frontend/public/game_objects/BoltGameObject.js) | A bolt, over every actor and wall, `BODY_HEIGHT_PX` (18) over the ground as the middle of a body, turned to its `dir` on the screen with its tip at the front of the circle that hits, and as large as its `rad` says. A plain circle until the quest sheet loads. |
+| **HeroGameObject**, **EnemyGameObject** | [ActorGameObject.js](../../../frontend/public/game_objects/ActorGameObject.js) | An actor of [the quest](../backend/quest.md), a figure that stands on its place, looks to one of eight sides and walks in two frames (see How an actor turns below), with its weapon and a health bar. The weapon of a hero is the one of its `wpn` (see Weapons of heroes below). A sword, a club, an axe or a mace goes back in the wind-up (`sw`) and crosses the arc once the blow falls (`weaponAngle()` in Weapons.js). It flashes when it is hit, and a dead one is not drawn. While it attacks, rolls or is staggered it does not turn. The player's own is drawn in the pose that the page [predicts](prediction.md) (`shown`), others in that of `serverState`. A hero is tinted by its player's colour (`playerColor()` in PlayerColor.js, a hue from the player's ID) and has its name above; `drawHud()` shows its player its level with a bar for the way to the next, its health and its stamina as bars, its kills, the name of its weapon and "You died" at the bottom left. The kinds of enemies are below. |
+| **BoltGameObject** | [BoltGameObject.js](../../../frontend/public/game_objects/BoltGameObject.js) | A bolt, over every actor and wall, `BODY_HEIGHT_PX` (18) over the ground as the middle of a body, turned to its `dir` on the screen with its tip at the front of the circle that hits. That of Heavy Shot, with a larger `rad`, has a larger picture (`heavyBolt`). A plain circle until the quest sheet loads. |
 | **ItemGameObject** | [ItemGameObject.js](../../../frontend/public/game_objects/ItemGameObject.js) | An [item](../backend/items.md) that floats a little over the ground, over its shadow. One that a hero holds (`own`) is not drawn. `GameStateManager` calls `drawPrompt()` of the one that the player would pick up (`itemInReach()` in Inventory.js), which writes its name and the key below it: E, or Y while the player aims with a controller. |
 | **CheckpointGameObject** | [CheckpointGameObject.js](../../../frontend/public/game_objects/CheckpointGameObject.js) | A fire. It burns for the player whose hero comes back there (`cp`), and is out for others. |
 | **PassageGameObject** | [PassageGameObject.js](../../../frontend/public/game_objects/PassageGameObject.js) | A [passage](../backend/zones.md#passages) to another zone: a light on the ground that pulses, as wide as the place where a hero goes through (`PASSAGE_RADIUS_PX`), between two posts, with the name of the zone over it. It is drawn with plain shapes, without a sprite. The light lies on the ground below the actors, and the posts stand there, in order with the actors and walls. |
-| **GateGameObject** | [GateGameObject.js](../../../frontend/public/game_objects/GateGameObject.js) | A [gate](../backend/zones.md#gates) and its lever, in plain shapes. Closed it has bars, `GATE_HEIGHT_PX` (44) high, over a shade on the ground, and the lever leans to the left with a red knob. Open only its two posts are left, and the lever leans to the right with a green one. A hero can be in front of one end of a gate and behind the other, so each 20 px of the bars, each post and the lever are a part of their own (`parts()`). Walls in front of the lever get see-through. |
+| **GateGameObject** | [GateGameObject.js](../../../frontend/public/game_objects/GateGameObject.js) | A [gate](../backend/zones.md#gates) and its lever, in plain shapes. Closed it has light bars, `GATE_HEIGHT_PX` (44) high, over a shade on the ground, and the lever leans to the left with a red knob. Open only its two posts are left, and the lever leans to the right with a green one. A hero can be in front of one end of a gate and behind the other, so each 20 px of the bars, each post and the lever are a part of their own (`parts()`). Walls in front of the lever get see-through. |
 | **BlockGameObject** | [BlockGameObject.js](../../../frontend/public/game_objects/BlockGameObject.js) | Static polygon from a points array. Draws nothing by itself: `BlockLayer` draws its shadow, and `Walls` the wall. No animations. |
+
+**How an actor turns.** `facingOf()` gives which of the eight `FACINGS`, each 45° of the ground around, is the nearest to the actor's
+`dir`: a [pose](rendering.md#sprites-spritesjs), mirrored or not. East is down to the right on the screen. The actor
+keeps the one it shows until its direction is 5° past the middle to the next (`FACING_HOLD_RAD`), so that its picture does not flicker
+while the aim trembles there. Its weapon points along the exact direction, and is behind the body while the actor looks away from
+the viewer, in the three directions whose pose begins with `Up`.
+
+**Texts in the world**, the name over a hero and those at items and passages, are light with a dark outline
+(`drawOutlinedText()` in GameObject.js, `WORLD_TEXT_*`), so that they can be read over the ground, walls and fires.
 
 **Kinds of enemies.** `ENEMY_LOOKS` in ActorGameObject.js has the look of each `kind` that the server
 sends: its sprite, colour, weapon, the sound of its blow and, if it can guard, its shield. An unknown kind looks like a skeleton. Each
@@ -101,8 +110,8 @@ it fights (`eng`), `drawBossBar()` shows its name, its health in numbers and a b
 (at most `HUD_BOSS_WIDTH_PX`, 420), also when it is off the screen. `drawOverlay()` calls it for every object that has one. The server
 sends the boss to each hero in its hall, wherever it is there.
 
-**Rolls.** While `act` is `roll`, a hero is a ball without a weapon that turns once in four frames (`heroRoll0` to
-`heroRoll3`, each for `HERO_ROLL_FRAME_MS`, 100 ms), to the left if it goes there. In `recover` it crouches, as
+**Rolls.** While `act` is `roll`, a hero is a ball without a weapon that turns once in four frames, each for
+`HERO_ROLL_FRAME_MS` (100 ms), in the direction where it goes (`heroRollDown0` to `heroRollDown3` and so on). In `recover` it crouches, as
 the first frame shows it. The rules are in [Stamina, the dodge roll and the guard](../backend/defence.md).
 
 **The shield** of a shieldbearer is in front of it (the frame `shield`), turned to where it looks, exactly while `act` is
@@ -142,4 +151,4 @@ the archer's.
 | `heavy` | The bow is fully drawn after 0.35 s. Its bolt is larger |
 | `volley` | The bow is drawn as for a strike, but tilted. Three bolts leave it |
 
-A new kind of enemy needs an entry in `ENEMY_LOOKS`, a row in `generate-quest-art.js` and its frames in `Sprites.js`.
+A new kind of enemy needs an entry in `ENEMY_LOOKS`, a model in `FIGURES` (`scripts/figures.js`) and a row of frames in `Sprites.js`.

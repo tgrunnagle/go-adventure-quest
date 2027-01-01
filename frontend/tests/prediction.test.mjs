@@ -447,7 +447,7 @@ test('the pose, the aim and the camera of the own hero follow the prediction, an
     drawnAt(1150);
     assert.equal(hero.shown.act, 'roll');
     assert.equal(hero.rollStartMs, 1150);
-    assert.equal(hero.isRollToLeft, false);
+    assert.equal(hero.rollFacing, 0, 'east');
     assert.equal(hero.serverState.act, '');
     assert.equal(hero.serverState.x, 100);
     // It looks where it did as the roll began, also if the aim moves on

@@ -1,50 +1,143 @@
-// The surfaces of the walls of each room theme, seen straight on. generate-room-art.js slants them. A character is 2x2
-// game pixels: L, b, d and s are the colours of the rock from light to dark, and 1 and 2 those of what lies on it. n is the dark of a niche.
+// The surfaces of the walls of each room theme, seen straight on. generate-room-art.js slants them. A character is a
+// game pixel: L, b, d and s are the colours of the rock from light to dark, and 1 and 2 those of what lies on it. n is the
+// dark of a niche. What grows here must not pass for something in play, so all of it is dull and still
+const { createRandom } = require('./pixel-art');
 
-const ROCK = [
-    ['bbbbbbbbbb', 'bbLbbbbbbb', 'bLLbbbbbbb', 'bbbbbbbbbb', 'bbbbbbdbbb', 'bbbbbddbbb', 'bbbbbbbbbb', 'bbbbbbbbLb', 'bdbbbbbbbb', 'bbbbbbbbbb'],
-    ['bbbbbbbbbb', 'bbbbbLLbbb', 'bbbbLLbbbb', 'bbbbbbbbbb', 'bdbbbbbbbb', 'bddbbbbbbb', 'bbbbbbbbbb', 'bbbbbbbLbb', 'bbbbbbbbbb', 'bbbdbbbbbb'],
-    ['bbbbbbbbbb', 'b2bbbbbbbb', '2112bbbbbb', 'b222bbbbbb', 'bb2bbb2bbb', 'bbbbb212bb', 'bbbbbb2bbb', 'bLbbbbbbbb', 'bbbbbbbbbb', 'bbbbbdbbbb'],
-];
-// The layers of stones in a side of a wall, with a light edge at the top and grass at the foot
-const STONES = [
-    ['bbbbbbb', 'dddsddd', 'dddsddd', 'ddddddd', 'sssssss', 'sdddddd', 'sdddbdd', 'sdddddd', 'sssssss', 'dddddsd', 'dbdddsd', 'dddddsd', 'sssssss', 'ddsdddd',
-        'ddsdddd', 'ddsddbd', 'sssssss', 'ddddddd', 'ddddsdd', 'ddddsdd', 'sssssss', 'dsddddd', 'dsddddd', 'dsddddd', 'sssssss', 'dddddsd', 's1ddds2', '1122121'],
-    ['bbbbbbb', 'ddddddd', 'dddddds', 'dddddds', 'sssssss', 'ddsdddd', 'ddsdddd', 'ddsdddd', 'sssssss', 'ddddddd', 'sddddbd', 'sdddddd', 'sssssss', 'dddddds',
-        'dbdddds', 'dddddds', 'sssssss', 'dddsddd', 'dddsddd', 'dddsdbd', 'sssssss', 'ddddddd', 'ddddsdd', 'ddddsdd', 'sssssss', 'sdddddd', 'sdd1dd1', '2112112'],
-];
-// Dressed stone: the tops of large blocks, and courses of them with joints, some with a dark niche
-const MASONRY = [
-    ['LLLLLLLLLd', 'Lbbbbbbbbd', 'Lbbbbbbbbd', 'Lbbbbbbbbd', 'Lbbbbbbbbd', 'Lbbbbbbbbd', 'Lbbbbbbbbd', 'Lbbbbbbbbd', 'Lbbbbbbbbd', 'dddddddddd'],
-    ['LLLLLLLLLd', 'Lbbbbbbbbd', 'Lbbdbbbbbd', 'Lbbddbbbbd', 'Lbbbdbbbbd', 'Lbbbddbbbd', 'Lbbbbdbbbd', 'Lbbbbbbbbd', 'Lbbbbbbbbd', 'dddddddddd'],
-    ['LLLLLLLLLd', 'Lbbbbbbbbd', 'LbbbLLbbbd', 'LbbLddLbbd', 'LbbLddLbbd', 'LbbbLLbbbd', 'LbbbLLbbbd', 'LbbbLLbbbd', 'Lbbbbbbbbd', 'dddddddddd'],
-];
-const COURSES = [
-    ['bbbbbbb', 'bbbbbsb', 'dddddsd', 'dddddsd', 'dddddsd', 'dddddsd', 'dddddsd', 'sssssss', 'bsbbbbb', 'dsddddd', 'dsddddd', 'dsddddd', 'dsddddd', 'dsddddd',
-        'sssssss', 'bbbbbsb', 'dddddsd', 'dddddsd', 'dddddsd', 'dddddsd', 'dddddsd', 'sssssss', 'bsbbbbb', 'dsddddd', 'dsddddd', 'dsddddd', 'dsddddd', 'dsddddd'],
-    ['bbbbbbb', 'bbbbbsb', 'dddddsd', 'dddddsd', 'dddddsd', 'dddddsd', 'dddddsd', 'sssssss', 'ddsssdd', 'dsnnnsd', 'dsnnnsd', 'dsnnnsd', 'dsnnnsd', 'dsnnnsd',
-        'dsnnnsd', 'dsnnnsd', 'dsnnnsd', 'dbbbbbd', 'dddddsd', 'dddddsd', 'dddddsd', 'sssssss', 'bsbbbbb', 'dsddddd', 'dsddddd', 'dsddddd', 'dsddddd', 'dsddddd'],
-];
-// tops: the top of a cell of a wall, 10x10. sides: those that face the viewer, 7x28. shades: the colours of the
-// sides, of which the right one is turned away from the light
+const TOP = 20; // the side of the top of a cell of a wall
+const [SIDE_WIDTH, SIDE_HEIGHT] = [14, 56]; // of a side that faces the viewer
+
+// A surface of one character, and what draws on it: rectangles, of which what is past an edge is left out
+function surface(width, height, fill) {
+    const rows = Array.from({ length: height }, () => new Array(width).fill(fill));
+    const rect = (x, y, w, h, c) => {
+        for (let j = Math.max(0, y); j < Math.min(height, y + h); j++) for (let i = Math.max(0, x); i < Math.min(width, x + w); i++) rows[j][i] = c;
+    };
+    return { rect, done: () => rows.map(row => row.join('')) };
+}
+
+// A crack that wanders down from a place
+function crack({ randomInt }, rect, x, y, length, c) {
+    for (let i = 0; i < length; i++) {
+        rect(x, y + i, 1, 1, c);
+        if (randomInt(0, 2) === 0) x += randomInt(0, 1) ? 1 : -1;
+    }
+}
+
+// Weathered rock: chips that catch the moon, pits and cracks, and dead moss on some. Without an edge, as each cell has
+// others beside it
+const rockTop = (seed, { cracks = 0, moss = 0 } = {}) => {
+    const random = createRandom(seed);
+    const { randomInt } = random;
+    const { rect, done } = surface(TOP, TOP, 'b');
+    for (let i = 0; i < 7; i++) {
+        const [x, y, w] = [randomInt(1, TOP - 5), randomInt(1, TOP - 4), randomInt(2, 4)];
+        rect(x, y, w, 1, 'L');
+        rect(x + 1, y + 1, w, 1, 'd');
+    }
+    for (let i = 0; i < 5; i++) rect(randomInt(1, TOP - 3), randomInt(1, TOP - 3), 2, 1, 'd');
+    for (let i = 0; i < cracks; i++) crack(random, rect, randomInt(4, TOP - 5), randomInt(1, 6), randomInt(8, 12), 's');
+    for (let i = 0; i < moss; i++) {
+        const [x, y] = [randomInt(2, TOP - 7), randomInt(2, TOP - 6)];
+        rect(x, y + 1, 5, 3, '2');
+        rect(x + 1, y, 3, 1, '2');
+        rect(x + 1, y + 1, 2, 1, '1');
+        rect(x + 3, y + 3, 1, 1, '1');
+    }
+    return done();
+};
+
+// Layers of broken stones, which go on in the cells beside it, with a light edge at the top and dead grass at the foot
+const rockSide = (seed) => {
+    const random = createRandom(seed);
+    const { randomInt } = random;
+    const { rect, done } = surface(SIDE_WIDTH, SIDE_HEIGHT, 'd');
+    const LAYER = 8;
+    for (let top = 0; top < SIDE_HEIGHT; top += LAYER) {
+        const joint = randomInt(2, SIDE_WIDTH - 3);
+        rect(0, top, SIDE_WIDTH, 1, 'b');
+        rect(joint, top, 1, LAYER, 's');
+        rect(joint + 1, top + 1, 1, LAYER - 3, 'b');
+        rect(0, top + LAYER - 1, SIDE_WIDTH, 1, 's');
+        rect(randomInt(0, SIDE_WIDTH - 4), top + LAYER - 2, randomInt(2, 5), 1, 's');
+        for (let i = 0; i < 2; i++) rect(randomInt(0, SIDE_WIDTH - 3), top + randomInt(2, 5), 2, 1, i ? 's' : 'b');
+    }
+    crack(random, rect, randomInt(3, 10), randomInt(6, 20), 14, 's');
+    rect(0, 0, SIDE_WIDTH, 1, 'L');
+    for (let x = 0; x < SIDE_WIDTH; x++) {
+        const height = randomInt(1, 4);
+        rect(x, SIDE_HEIGHT - height, 1, height, randomInt(0, 2) ? '2' : '1');
+    }
+    return done();
+};
+
+// Dressed stone: the top of a large block, plain, cracked or with a cross that is cut into it
+const blockTop = (seed, draw = () => {}) => {
+    const random = createRandom(seed);
+    const { rect, done } = surface(TOP, TOP, 'b');
+    for (let i = 0; i < 8; i++) rect(random.randomInt(2, TOP - 5), random.randomInt(2, TOP - 3), 2, 1, i % 3 ? 'd' : 'L');
+    draw(rect, random);
+    rect(0, TOP - 1, TOP, 1, 'd');
+    rect(TOP - 1, 0, 1, TOP, 'd');
+    rect(0, 0, TOP - 1, 1, 'L');
+    rect(0, 0, 1, TOP - 1, 'L');
+    return done();
+};
+const drawCross = (rect) => [['L', 1], ['s', 0]].forEach(([c, off]) => {
+    rect(9 + off, 4 + off, 2, 12, c);
+    rect(6 + off, 7 + off, 8, 2, c);
+});
+
+// Courses of blocks with joints, one with a dark pointed niche
+const courses = (seed, hasNiche = false) => {
+    const { randomInt } = createRandom(seed);
+    const { rect, done } = surface(SIDE_WIDTH, SIDE_HEIGHT, 'd');
+    const COURSE = 14;
+    for (let i = 0; i < SIDE_HEIGHT / COURSE; i++) {
+        const top = i * COURSE;
+        rect(0, top, SIDE_WIDTH, 1, 'b');
+        rect(0, top + COURSE - 1, SIDE_WIDTH, 1, 's');
+        rect(i % 2 ? 3 : 10, top, 1, COURSE, 's');
+        rect(i % 2 ? 4 : 11, top + 1, 1, COURSE - 3, 'b');
+        for (let j = 0; j < 4; j++) rect(randomInt(0, SIDE_WIDTH - 3), top + randomInt(3, COURSE - 4), 2, 1, j % 2 ? 's' : 'b');
+    }
+    if (hasNiche) {
+        [1, 2, 3, 3, 4].forEach((half, i) => {
+            rect(7 - half - 1, 15 + i, 2 * half + 2, 1, 's');
+            rect(7 - half, 16 + i, 2 * half, 1, 'n');
+        });
+        rect(2, 20, 10, 15, 's');
+        rect(3, 20, 8, 15, 'n');
+        rect(1, 35, 12, 1, 'b');
+        rect(1, 36, 12, 1, 's');
+    }
+    rect(0, 0, SIDE_WIDTH, 1, 'L');
+    return done();
+};
+
+// tops: the top of a cell of a wall. sides: those that face the viewer. shades: the colours of the sides, of which the
+// right one is turned away from the moon
 const TILE_ART = {
     vale: {
-        colors: { L: '#b9b3a4', b: '#958f82', d: '#6f6a62', s: '#524e4b', 1: '#8fbf5a', 2: '#6f9f48' },
+        colors: { L: '#8894a6', b: '#5c6675', d: '#4a5361', s: '#2d343f', 1: '#6d6a58', 2: '#4d4e45' },
         shades: {
-            Left: { b: '#b9b3a4', d: '#7d776d', s: '#5f5a55', 1: '#8fbf5a', 2: '#6f9f48' },
-            Right: { b: '#958f82', d: '#5f5a55', s: '#474340', 1: '#6f9f48', 2: '#5f8f42' },
+            Left: { L: '#a5b2c6', b: '#697587', d: '#4b5564', s: '#2a303b', 1: '#6d6a58', 2: '#4d4e45' },
+            Right: { L: '#6c7788', b: '#454f5d', d: '#313945', s: '#1c2129', 1: '#4d4b40', 2: '#383a35' },
         },
-        tops: ROCK,
-        sides: STONES,
+        tops: [rockTop(11), rockTop(23, { cracks: 1 }), rockTop(37, { moss: 2 })],
+        sides: [rockSide(41), rockSide(53)],
     },
     crypt: {
-        colors: { L: '#8d86a0', b: '#6f6884', d: '#565069' },
+        colors: { L: '#807c93', b: '#565267', d: '#444054', s: '#2a2736' },
         shades: {
-            Left: { b: '#8d86a0', d: '#6f6884', s: '#4b465d', n: '#2c283a' },
-            Right: { b: '#6f6884', d: '#4b465d', s: '#363146', n: '#221f2d' },
+            Left: { L: '#a09bb5', b: '#676279', d: '#4b475c', s: '#2c2939', n: '#0d0c13' },
+            Right: { L: '#69647b', b: '#454155', d: '#322f40', s: '#1d1b27', n: '#09080d' },
         },
-        tops: MASONRY,
-        sides: COURSES,
+        tops: [
+            blockTop(61),
+            blockTop(67, (rect, random) => crack(random, rect, 9, 2, 15, 's')),
+            blockTop(71, drawCross),
+        ],
+        sides: [courses(73), courses(79, true)],
     },
 };
 

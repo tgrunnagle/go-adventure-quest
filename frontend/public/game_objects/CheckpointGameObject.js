@@ -1,6 +1,6 @@
 import { project } from '../Camera.js';
 import { Constants } from '../Constants.js';
-import { ART_SCALE, FRAMES, sprites } from '../Sprites.js';
+import { FRAMES, sprites } from '../Sprites.js';
 import { GameObjectWithPosition } from './GameObject.js';
 
 const FIRE_FRAME_MS = 180;
@@ -12,7 +12,7 @@ export class CheckpointGameObject extends GameObjectWithPosition {
         const { x, y } = project(this.place(timestamp));
         const { w, h } = FRAMES.fireOut;
         const bottom = y + FIRE_BELOW_PX;
-        return { left: x - w * ART_SCALE / 2, top: bottom - h * ART_SCALE, right: x + w * ART_SCALE / 2, bottom };
+        return { left: x - w / 2, top: bottom - h, right: x + w / 2, bottom };
     }
 
     render(canvasCtx, timestamp, viewer) {
@@ -20,7 +20,7 @@ export class CheckpointGameObject extends GameObjectWithPosition {
         const { x, y } = project(this.place(timestamp));
         const isLit = viewer?.serverState.cp === id;
         if (!sprites.isLoaded('quest')) {
-            canvasCtx.fillStyle = isLit ? '#ffb03a' : '#6b6157';
+            canvasCtx.fillStyle = isLit ? '#f39a3c' : '#646d7b';
             canvasCtx.beginPath();
             canvasCtx.arc(x, y, Constants.BLOCK_CELL_PX / 2, 0, Math.PI * 2);
             canvasCtx.fill();

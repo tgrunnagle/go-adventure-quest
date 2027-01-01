@@ -1,8 +1,8 @@
 import {
   createGame, expect, expectPlayerMoves, expectPlayers, expectShown, expectStrikes, heldObjects, heroOf, joinGame,
-  openCreateForm, openMenu, test,
+  openCreateForm, openMenu, startTwoPlayerGame, test,
 } from './game.js';
-import { allEnemies, enemyOf, expectLooksTowards, runAlong, strikeInReach, walkTo } from './quest.js';
+import { aimBy, allEnemies, drawnFigure, enemyOf, expectLooksTowards, runAlong, strikeInReach, walkTo } from './quest.js';
 
 // What of the quest's first map lies on the way of the tests: the start in a walled camp, and an
 // enemy outside its gate to the east, all on open ground at the same height
@@ -143,7 +143,7 @@ const canvasOnPage = (page, point) => page.evaluate(({ x, y }) => {
   };
 }, point);
 
-// How many pixels of the canvas near a point are of the red of the reticle sprite
+// How many pixels of the canvas near a point are of the light colour of the reticle sprite, which nothing else has
 const reticlePixels = (page, point) => page.evaluate(({ x, y }) => new Promise((resolve) => {
   // The game has requested its callback for this frame first, so it has drawn when this one runs
   requestAnimationFrame(() => {
@@ -152,7 +152,7 @@ const reticlePixels = (page, point) => page.evaluate(({ x, y }) => new Promise((
     const { data } = ctx.getImageData(from.x, from.y, to.x - from.x, to.y - from.y);
     let count = 0;
     for (let i = 0; i < data.length; i += 4) {
-      if (data[i] === 0xd6 && data[i + 1] === 0x45 && data[i + 2] === 0x45) count++;
+      if (data[i] === 0xff && data[i + 1] === 0xe2 && data[i + 2] === 0xb0) count++;
     }
     resolve(count);
   });
@@ -166,7 +166,7 @@ test('AC2.1: a player starts in the Vale, walks, strikes, and sees the reticle a
   await alice.getByRole('button', { name: 'Start Game' }).click();
   await expectPlayerMoves(alice, 'Alice');
 
-  // In the camp, up to the right of the hero, where nothing else is red
+  // In the camp, up to the right of the hero
   const target = { x: 460, y: 180 };
   expect(await reticlePixels(alice, target)).toBe(0);
   const { x, y } = await canvasOnPage(alice, target);
@@ -182,6 +182,22 @@ test('AC2.1: a player starts in the Vale, walks, strikes, and sees the reticle a
   for (const text of ['W, A, S and D to walk', 'to strike where you point', 'Space to roll where you walk', 'to pick up a weapon, Q for your next weapon']) {
     await expect(alice.getByText(text)).toBeVisible();
   }
+});
+
+test('a hero turns to eight sides as its player points around, and the other player sees the same', async ({ newPlayerPage }) => {
+  const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
+  const seen = [];
+  for (let i = 0; i < 8; i++) {
+    const angle = i * Math.PI / 4;
+    await aimBy(alice, 'Alice', 100 * Math.cos(angle), 100 * Math.sin(angle));
+    await expect.poll(async () => {
+      seen[i] = await drawnFigure(alice, 'Alice');
+      return !seen.slice(0, i).includes(seen[i]);
+    }).toBe(true);
+    await expect.poll(() => drawnFigure(bob, 'Alice')).toBe(seen[i]);
+  }
+  expect(new Set(seen).size).toBe(8);
+  for (const figure of seen) expect(figure).toMatch(/^\d+,\d+,32,36,/);
 });
 
 test('the page shows the game master and no bots', async ({ newPlayerPage }) => {

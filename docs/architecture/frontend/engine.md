@@ -203,7 +203,8 @@ Game timing and rendering constants:
 - Walls: height, how see-through they get and how fast, shadow, plain colours (`WALL_*`)
 - Aim sending: `AIM_SEND_INTERVAL_MS = 50`, `AIM_SEND_TOLERANCE_RAD = 0.01`
 - Controller settings (`PAD_*`): press and release levels, reticle distance
-- Actors: the height of the middle of a body (`BODY_HEIGHT_PX`), walk frames, swing, bow draw, health bars, names, rolls, guard, stagger (`ACTOR_*`, `HERO_*`, `ENEMY_*`), and the HUD with its bars and its active skills (`HUD_*`)
+- Actors: the height of the middle of a body (`BODY_HEIGHT_PX`), walk frames, swing, bow draw, health bars, rolls, guard, stagger (`ACTOR_*`, `HERO_*`, `ENEMY_*`), and the HUD with its bars and its active skills (`HUD_*`)
+- Texts in the world, which are names and those at items and passages: colour, outline and its width (`WORLD_TEXT_*`)
 - Items: `PICKUP_PX = 40`, mirroring the server's `PickupPx`, the look of an item and its text (`ITEM_*`),
   and `WEAPON_WANTED_MS`
 - Training overlay settings (`TRAINING_TEXT_*`)
