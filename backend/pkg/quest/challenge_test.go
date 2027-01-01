@@ -450,6 +450,38 @@ func TestChallenge_Warden(t *testing.T) {
 		}
 	})
 
+	t.Run("the one that taunts dies", func(t *testing.T) {
+		t.Parallel()
+		room, warden, heroes := wardenField(t, "ann", "ben", "cat")
+		ann, ben, cat := heroes[0], heroes[1], heroes[2]
+		room.challenger(ben, 0, 1)
+		stand := func(near, far *Actor) {
+			room.put(warden, 600, 400) // A charge would take them all out of the field
+			room.put(near, warden.x, warden.y+45)
+			room.put(far, warden.x, warden.y+150)
+			near.health, far.health = 1<<30, 1<<30
+		}
+		room.put(ben, 600, 640)
+		stand(ann, cat)
+		if got := tauntedIn(room.taunts(ben), ben); len(got) != 1 {
+			t.Fatalf("Ben taunts %v, want the Warden", got)
+		}
+		until := warden.brain.tauntedUntil
+		ben.health = 0
+		stand(ann, cat)
+		if room.run(2 * tick); warden.brain.target != ann { // He dies in the first tick
+			t.Fatalf("after Ben's death it is after %v, want Ann, the nearest", nameOf(warden.brain.target))
+		}
+		// Cat is the nearest from now on. The Warden turns to her once it is free, and not only as the 6 s end
+		for warden.brain.target != cat {
+			if !room.clock.Now().Before(until) {
+				t.Fatal("the taunt of the dead hero holds the Warden to Ann")
+			}
+			stand(cat, ann)
+			room.run(tick)
+		}
+	})
+
 	t.Run("from outside its hall", func(t *testing.T) {
 		t.Parallel()
 		room, warden := cryptWarden(t, engine.Options{})

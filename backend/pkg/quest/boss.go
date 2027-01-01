@@ -47,6 +47,10 @@ func (r *rules) confront(a *Actor) (float64, float64) {
 			heroes = append(heroes, other)
 		}
 	}
+	if !slices.Contains(heroes, b.target) {
+		// Who taunted it is dead or gone. The taunt must not hold it to the next hero that it turns to
+		b.tauntedUntil = time.Time{}
+	}
 	if len(heroes) == 0 {
 		b.pursue(nil)
 		if b.boss.emptySince.IsZero() {
@@ -61,7 +65,7 @@ func (r *rules) confront(a *Actor) (float64, float64) {
 	if a.doing != "" && slices.Contains(heroes, b.target) {
 		return 0, 0
 	}
-	if a.isTaunted() && slices.Contains(heroes, b.target) {
+	if a.isTaunted() {
 		heroes = []*Actor{b.target}
 	}
 	slices.SortStableFunc(heroes, func(one, other *Actor) int {
