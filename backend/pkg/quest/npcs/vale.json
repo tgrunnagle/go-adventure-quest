@@ -1,0 +1,113 @@
+[
+  {
+    "id": "maren",
+    "name": "Maren",
+    "look": "maren",
+    "cell": {
+      "x": 6,
+      "y": 9
+    },
+    "starts": [
+      "hello"
+    ],
+    "lines": [
+      {
+        "id": "hello",
+        "text": "Back on your feet, then. Sit by the fire a moment. Everybody who comes back is cold at first.",
+        "choices": [
+          {
+            "text": "Back? From where?",
+            "to": "back"
+          },
+          {
+            "text": "Who are you?",
+            "to": "who"
+          },
+          {
+            "text": "Where should I go?",
+            "to": "road"
+          },
+          {
+            "text": "I have to go."
+          }
+        ]
+      },
+      {
+        "id": "back",
+        "text": "From being dead, love. Don't look so shocked. You lie down out there, and the fire calls you, and here you are again. I stopped counting long ago.",
+        "choices": [
+          {
+            "text": "Goodbye."
+          }
+        ]
+      },
+      {
+        "id": "who",
+        "text": "Maren. I keep the fire. My mother kept it before me, and she got to stop. I would like to get to stop too.",
+        "choices": [
+          {
+            "text": "Goodbye."
+          }
+        ]
+      },
+      {
+        "id": "road",
+        "text": "Out by the west gate and over the Moor. Keep to its eastern edge and go north, and you will find the way down to the Crypt. End what stirs there.",
+        "choices": [
+          {
+            "text": "Goodbye."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "tobb",
+    "name": "Tobb",
+    "look": "tobb",
+    "cell": {
+      "x": 13,
+      "y": 5
+    },
+    "starts": [
+      "hello"
+    ],
+    "lines": [
+      {
+        "id": "hello",
+        "text": "Mind the hole. It's taken. Well, it was this morning.",
+        "choices": [
+          {
+            "text": "Who is it for?",
+            "to": "aldous"
+          },
+          {
+            "text": "You dig the graves here?",
+            "to": "trade"
+          },
+          {
+            "text": "I'll mind it. Goodbye."
+          }
+        ]
+      },
+      {
+        "id": "aldous",
+        "text": "Aldous. Lovely man. I've buried him eleven times. The first time, people cried. Now they just ask me what time he'll be up.",
+        "choices": [
+          {
+            "text": "Goodbye."
+          }
+        ]
+      },
+      {
+        "id": "trade",
+        "text": "Forty years. Steady work, they told me. People will always need a grave. Nobody said it would be the same people.",
+        "choices": [
+          {
+            "text": "Goodbye."
+          }
+        ]
+      }
+    ]
+  }
+]

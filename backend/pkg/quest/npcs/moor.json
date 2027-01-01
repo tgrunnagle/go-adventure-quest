@@ -1,0 +1,64 @@
+[
+  {
+    "id": "hanged-man",
+    "name": "The Hanged Man",
+    "look": "hangedMan",
+    "cell": {
+      "x": 112,
+      "y": 18
+    },
+    "starts": [
+      "hello"
+    ],
+    "lines": [
+      {
+        "id": "hello",
+        "text": "Don't get up. I can't either. Forgive me if I turn away while you talk, it is only the wind.",
+        "choices": [
+          {
+            "text": "How long have you hung here?",
+            "to": "long"
+          },
+          {
+            "text": "What lies north of here?",
+            "to": "crypt"
+          },
+          {
+            "text": "Shall I cut you down?",
+            "to": "rope"
+          },
+          {
+            "text": "Good day to you."
+          }
+        ]
+      },
+      {
+        "id": "long",
+        "text": "Since before they stopped letting people die. Bad luck, that. One week sooner and I'd have been done with it. Still, the view is lovely.",
+        "choices": [
+          {
+            "text": "Goodbye."
+          }
+        ]
+      },
+      {
+        "id": "crypt",
+        "text": "The way down into the Crypt. Follow the edge north and you can't miss it. Plenty go in. I wave to them, when the wind is right.",
+        "choices": [
+          {
+            "text": "Goodbye."
+          }
+        ]
+      },
+      {
+        "id": "rope",
+        "text": "Kind of you, but no. It's all that holds my head on, and I've grown used to the company of birds.",
+        "choices": [
+          {
+            "text": "Goodbye."
+          }
+        ]
+      }
+    ]
+  }
+]
