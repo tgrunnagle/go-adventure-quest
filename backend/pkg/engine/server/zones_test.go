@@ -477,6 +477,20 @@ func TestZones_ConnectionCut(t *testing.T) {
 		if !response.Success || response.PlayerID != created.PlayerID {
 			t.Fatalf("%s: the rejoin got %+v", what, response)
 		}
+		// The server lets go of the key of the lost connection after its answer, and until then the hero may go through
+		// the passage. The refusal of a wrong token shows that the server is done with the rejoin.
+		ann.send("RejoinGame", types.RejoinGameRequest{RoomID: asked.ID, PlayerID: player.ID, PlayerToken: "wrong"})
+		for next := ann.rejoinResponse(); next.Success; next = ann.rejoinResponse() {
+			response = next
+		}
+		var now *GameRoom
+		waitUntil(t, "ann is in a room", func() bool {
+			now, _ = yard.world.zoneNow(created.PlayerID)
+			return now != nil
+		})
+		if now.ID != response.RoomID {
+			response = ann.movesTo(now)
+		}
 		in := yard
 		if response.RoomID == field.ID {
 			in = field

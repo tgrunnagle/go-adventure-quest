@@ -39,7 +39,9 @@ func TestGameUpdate_SeqFollowsStates(t *testing.T) {
 	httpServer := httptest.NewServer(http.HandlerFunc(s.HandleWebSocket))
 	t.Cleanup(httpServer.Close)
 	client := connectPlayer(t, httpServer.URL, room, player)
-	pressKey(t, room, player.ID, "D")
+	// Over the connection: the server lets go of all keys after it has accepted a rejoin, and reads this one after that
+	client.key("D", true)
+	waitForState(t, room, player.ID, constants.StateDx, quest.Hero.SpeedPxPerSec)
 
 	go runConcurrently(ticks+fulls, func(i int) {
 		if i%4 == 0 {
