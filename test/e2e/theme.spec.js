@@ -1,6 +1,6 @@
 import {
-  clickCreateNewWorld, closeMenu, createGame, expect, exitGame, fillCreateForm, heroOf, menuOf, openCreateForm, openMenu,
-  openRoomSettings, roomSettings, startTwoPlayerGame, test,
+  clickCreateNewWorld, closeMenu, continueButton, createGame, expect, exitGame, fillCreateForm, heroOf, menuOf, openCreateForm,
+  openMenu, openRoomSettings, roomSettings, startTwoPlayerGame, test,
 } from './game.js';
 import { goToMoor, heroWindow, shootArcher, skillButton } from './quest.js';
 import { addTools, expectReadable, screenshot } from './theme.js';
@@ -13,7 +13,7 @@ test('every text of the lobby can be read, also a hint, an error and what cannot
   await page.setViewportSize(HIGH);
   const cards = page.locator('.landing-content');
   await openCreateForm(page);
-  await expectReadable(page, cards, 'Create World', 'Your Name', 'Enter world name', 'Enter your name', 'Start Game', 'Join Existing World');
+  await expectReadable(page, cards, 'Create World', 'Your Name', 'Enter world name', 'Enter your name', 'Start Game', 'Back');
 
   // The server takes its time, and then refuses
   let answer;
@@ -34,6 +34,8 @@ test('every text of the lobby can be read, also a hint, an error and what cannot
   await expect(page.getByText('The server is full')).toBeVisible();
   await expectReadable(page, cards, 'The server is full');
 
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expectReadable(page, cards, 'Create New World', 'Join Existing World');
   await page.getByRole('button', { name: 'Join Existing World' }).click();
   await expectReadable(page, cards, 'Enter world code', 'Enter world password', 'Join World');
 
@@ -41,7 +43,25 @@ test('every text of the lobby can be read, also a hint, an error and what cannot
   await createGame(page, 'Alice');
   await exitGame(page);
   await expect(page.getByText('Your Worlds')).toBeVisible();
-  await expectReadable(page, cards, 'Your Worlds', 'Browser test', 'Remove');
+  await expectReadable(page, cards, 'Continue', 'Your Worlds', 'Browser test', 'Remove');
+  // Refused, with all buttons disabled meanwhile
+  let refuse;
+  const isJoining = new Promise((resolve) => {
+    page.route('**/api/joinGame', (route) => {
+      refuse = () => route.fulfill({
+        status: 409, headers: { 'Access-Control-Allow-Origin': '*' }, json: { success: false, error: 'Room is full' },
+      });
+      resolve();
+    }, { times: 1 });
+  });
+  await continueButton(page).click();
+  await isJoining;
+  await expect(page.getByRole('button', { name: 'Opening...' })).toBeVisible();
+  for (const button of await page.getByRole('button').all()) await expect(button).toBeDisabled();
+  await expectReadable(page, cards, 'Opening...', 'Play', 'Create New World', 'Join Existing World');
+  await refuse();
+  await expect(page.getByText('Room is full')).toBeVisible();
+  await expectReadable(page, cards, 'Room is full');
 
   // A world that is not there
   await page.goto('/game?roomId=none&playerId=none&playerToken=none&canvasSizeX=800&canvasSizeY=450');
@@ -151,6 +171,7 @@ test('the text of each kind of button can be read while the mouse is over it and
   };
   await page.goto('/');
   await expectReadableUnderMouse(page.getByRole('button', { name: 'Create New World' }), 'Create New World');
+  await expectReadableUnderMouse(page.getByRole('button', { name: 'Join Existing World' }), 'Join Existing World');
   await createGame(page, 'Alice');
   await expectReadableUnderMouse(page.getByRole('button', { name: 'Inventory (I)' }), 'Inventory (I)');
   await expectReadableUnderMouse((await openMenu(page)).getByRole('button', { name: 'Exit Game' }), 'Exit Game');

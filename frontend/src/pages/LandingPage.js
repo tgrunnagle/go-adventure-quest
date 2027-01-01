@@ -1,20 +1,26 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import SignInCard from '../components/SignInCard';
 import WorldList from '../components/WorldList';
 import { MAX_ROOM_NAME_LENGTH } from '../components/RoomSettingsDialog';
 import { isLoginOn, signOut, useLogin } from '../login';
 import { createWorld, failureText, joinWorld } from '../play';
+import { useWorlds } from '../worlds';
 import './LandingPage.css';
 
 // The server refuses a longer player name
 const MAX_PLAYER_NAME_LENGTH = 64;
 
-// What the lobby offers who may play: anybody, or with login the account that signed in, whose name the player gets
+// What the lobby offers who may play: anybody, or with login the account that signed in, whose name the player gets. It is
+// a menu, or one of its two forms in place of it
 const Lobby = ({ account }) => {
   const navigate = useNavigate();
-  
-  const [activeOption, setActiveOption] = useState(null);
+  const hasWorlds = useWorlds().length > 0;
+
+  // The open form, 'create' or 'join', or null for the menu
+  const [openForm, setOpenForm] = useState(null);
+  // The form that was open before the menu, whose button then gets the focus
+  const [lastForm, setLastForm] = useState(null);
   const [roomName, setRoomName] = useState('');
   const [roomCode, setRoomCode] = useState('');
   const [playerName, setPlayerName] = useState('');
@@ -60,30 +66,56 @@ const Lobby = ({ account }) => {
     }
   }, [navigate, account, playerName, roomCode, roomPassword]);
 
+  const open = (form) => {
+    setError('');
+    setOpenForm(form);
+  };
+
+  const goBack = useCallback(() => {
+    setError('');
+    setLastForm(openForm);
+    setOpenForm(null);
+  }, [openForm]);
+
+  // Escape goes back wherever the focus is, but not while the form is being sent
+  useEffect(() => {
+    if (!openForm || isLoading) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape' && !event.isComposing) goBack();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [openForm, isLoading, goBack]);
+
+  const backButton = <button type="button" className="btn secondary" disabled={isLoading} onClick={goBack}>Back</button>;
+
   return (
-    <div className="landing-content">
+    <>
       {account && (
         <div className="account">
           <span>Signed in as <strong>{account.name || 'an account without a username'}</strong></span>
-          <button type="button" className="btn" disabled={isLoading} onClick={signOut}>Sign out</button>
+          <button type="button" className="btn secondary" disabled={isLoading} onClick={signOut}>Sign out</button>
         </div>
       )}
-      <WorldList isLoading={isLoading} setIsLoading={setIsLoading} />
-
-      <div className="options-container">
-        <div className="option-card">
-          <h2>Create World</h2>
-          <p>Start a new world that others can join</p>
-          {activeOption !== 'create' && (
-            <button 
-              className="btn" 
-              onClick={() => setActiveOption('create')}
-            >
+      <div className="landing-content">
+        {!openForm && (
+          <>
+            <WorldList isLoading={isLoading} setIsLoading={setIsLoading} />
+            <button type="button" className={hasWorlds ? 'btn secondary' : 'btn main-button'} disabled={isLoading}
+              autoFocus={lastForm === 'create'} onClick={() => open('create')}>
               Create New World
             </button>
-          )}
-          
-          {activeOption === 'create' && (
+            <button type="button" className="btn secondary" disabled={isLoading}
+              autoFocus={lastForm === 'join'} onClick={() => open('join')}>
+              Join Existing World
+            </button>
+          </>
+        )}
+
+        {openForm === 'create' && (
+          <div className="option-card">
+            <h2>Create World</h2>
+            <p>Start a new world that others can join</p>
             <form className="form" onSubmit={handleCreateGame}>
               <div className="form-group">
                 <label htmlFor="create-room-name">World Name</label>
@@ -95,10 +127,11 @@ const Lobby = ({ account }) => {
                   placeholder="Enter world name"
                   maxLength={MAX_ROOM_NAME_LENGTH}
                   required
+                  autoFocus
                   disabled={isLoading}
                 />
               </div>
-              
+
               {!account && (
                 <div className="form-group">
                   <label htmlFor="create-player-name">Your Name</label>
@@ -116,27 +149,19 @@ const Lobby = ({ account }) => {
               )}
 
               {error && <div className="error">{error}</div>}
-              
+
               <button type="submit" className="btn" disabled={isLoading}>
                 {isLoading ? 'Creating...' : 'Start Game'}
               </button>
             </form>
-          )}
-        </div>
-        
-        <div className="option-card">
-          <h2>Join World</h2>
-          <p>Join an existing world with a password</p>
-          {activeOption !== 'join' && (
-            <button 
-              className="btn" 
-              onClick={() => setActiveOption('join')}
-            >
-              Join Existing World
-            </button>
-          )}
-          
-          {activeOption === 'join' && (
+            {backButton}
+          </div>
+        )}
+
+        {openForm === 'join' && (
+          <div className="option-card">
+            <h2>Join World</h2>
+            <p>Join an existing world with a password</p>
             <form className="form" onSubmit={handleJoinGame}>
               <div className="form-group">
                 <label htmlFor="join-room-code">World Code</label>
@@ -147,10 +172,11 @@ const Lobby = ({ account }) => {
                   onChange={(e) => setRoomCode(e.target.value)}
                   placeholder="Enter world code"
                   required
+                  autoFocus
                   disabled={isLoading}
                 />
               </div>
-              
+
               <div className="form-group">
                 <label htmlFor="room-password">World Password</label>
                 <input
@@ -179,17 +205,18 @@ const Lobby = ({ account }) => {
                   />
                 </div>
               )}
-              
+
               {error && <div className="error">{error}</div>}
-              
+
               <button type="submit" className="btn" disabled={isLoading}>
                 {isLoading ? 'Joining...' : 'Join World'}
               </button>
             </form>
-          )}
-        </div>
+            {backButton}
+          </div>
+        )}
       </div>
-    </div>
+    </>
   );
 };
 
@@ -199,7 +226,6 @@ const LandingPage = () => {
     <div className="landing-page">
       <div className="landing-header">
         <h1>Adventure Quest</h1>
-        <p>Create a new world or join an existing one</p>
       </div>
       {!isLoading && (isLoginOn && !account ? <SignInCard /> : <Lobby account={account} />)}
     </div>

@@ -15,6 +15,8 @@
   --hint: #a8a292;
   --brass: #b8945c; /* headings */
   --brass-light: #dcb877; /* what stands out in a text, and names */
+  --silver: #b6bcc4; /* the title, which lies right on the picture of the lobby */
+  --silver-shade: #4a515c; /* its lower edge */
   --warning: #e08a7a;
   --disabled: #a8a396;
   --on-brass: #14110c;
@@ -31,8 +33,6 @@
   --over-game: rgba(10, 11, 14, 0.8); /* behind a text that lies over the world */
   --over-map: rgba(10, 11, 14, 0.35); /* the window of the map, which shows the game through */
   --over-page: rgba(6, 7, 10, 0.78); /* over what a modal window covers */
-
-  --castle-sky: #1a1735; /* the top of the castle picture, above which a high window shows more */
 
   /* Pale moonlight, which nothing else has */
   --focus: #c9d6e8;
@@ -75,7 +75,18 @@ body {
   border-image-source: url('./assets/button-gold-pressed.png');
 }
 
-.btn:disabled {
+/* A button that is not the main one of its place */
+.btn.secondary {
+  border-image-source: url('./assets/button-stone.png');
+  color: var(--bone);
+}
+
+.btn.secondary:active {
+  border-image-source: url('./assets/button-stone-pressed.png');
+}
+
+.btn:disabled,
+.btn.secondary:disabled {
   border-image-source: url('./assets/button-disabled.png');
   color: var(--disabled);
   cursor: not-allowed;

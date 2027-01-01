@@ -18,6 +18,24 @@ export const test = base.extend({
   },
 });
 
+// Where the page keeps its list of worlds
+export const STORAGE_KEY = 'adventure-quest.worlds';
+
+// An entry of that list for a world that is not there
+export const storedWorld = (i) => ({
+  code: `OLD${i}`, name: `World ${i}.`, password: 'PASSWORD', playerName: 'Alice', players: [], playedAt: 1000 + i,
+});
+
+// Puts a text in the storage of the page, and opens the lobby with it
+export async function openLobbyWith(page, text) {
+  await page.goto('/');
+  await page.evaluate(([key, text]) => window.localStorage.setItem(key, text), [STORAGE_KEY, text]);
+  await page.reload();
+}
+
+// The button into the world played last
+export const continueButton = (page) => page.getByRole('button', { name: 'Continue' });
+
 export const clickCreateNewWorld = (page) => page.getByRole('button', { name: 'Create New World' }).click();
 
 export async function openCreateForm(page) {

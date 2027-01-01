@@ -80,11 +80,11 @@ frontend/
 │   ├── click.js                    # The click of a button that gives up the focus
 │   ├── setupTests.js               # Runs before each file of React tests
 │   ├── useWayBack.test.js          # Tests of the way back (task fe:test:react, not shipped)
-│   ├── assets/                     # The pages' images: buttons, panels, backdrops (drawn by scripts/generate-art.js)
+│   ├── assets/                     # The pages' images: buttons, panels, the city behind the lobby (drawn by scripts/generate-art.js)
 │   ├── components/
 │   │   ├── GameControls.js         # The text on the controls
 │   │   ├── SignInCard.js           # What the lobby shows without a login
-│   │   ├── WorldList.js            # The list of worlds in the lobby
+│   │   ├── WorldList.js            # Continue and the list of worlds in the lobby
 │   │   ├── BotsPanel.js            # The "Bots" section of the game page
 │   │   ├── BotsPanel.test.js       # Tests of the "Bots" section, as above
 │   │   ├── RoomSettingsDialog.js   # The window of settings on the game page: the sound switch and the room's name
@@ -98,8 +98,9 @@ frontend/
 │   │   ├── ZoneMapWindow.css
 │   │   └── GameWrapper.js          # Canvas, overlay and game engine bridge
 │   └── pages/
-│       ├── LandingPage.js          # Create/join game lobby
+│       ├── LandingPage.js          # The lobby: title, menu, create and join forms
 │       ├── LandingPage.css
+│       ├── LandingPage.test.js     # Tests of its menu and forms, as above
 │       ├── SignedInPage.js         # Where the login provider returns to
 │       └── GamePage.js             # Game container, URL param extraction
 │
@@ -217,6 +218,7 @@ menu](react-app.md#overlay-and-menu)). They connect via a global singleton:
 | React-game bridge | [GameWrapper.js](../../../frontend/src/components/GameWrapper.js) | `GameWrapper`, the `useEffect` that calls `initGame()` |
 | Create game form | [LandingPage.js](../../../frontend/src/pages/LandingPage.js) | `handleCreateGame()` |
 | Join game form | [LandingPage.js](../../../frontend/src/pages/LandingPage.js) | `handleJoinGame()` |
+| Continue and Play | [WorldList.js](../../../frontend/src/components/WorldList.js) | `handlePlay()` |
 | URL param extraction | [GamePage.js](../../../frontend/src/pages/GamePage.js) | `GamePage`, query params parsing |
 
 ### Extension Points
@@ -233,6 +235,7 @@ menu](react-app.md#overlay-and-menu)). They connect via a global singleton:
 | Sprite art | Change the drawing in scripts/generate-quest-art.js, or the model of an actor in scripts/figures.js, not `quest.png`, and run `node scripts/generate-quest-art.js` from `frontend/`. No pixel may be partly transparent, and things face right. At least a quarter of the opaque pixels of a frame are 130 bright or more, or it would not stand out from the ground (see [Brightness](rendering.md#sprites-spritesjs)) |
 | Room art | Change a theme's tiles in scripts/room-tiles.js or its backdrop in scripts/generate-room-art.js, not the PNG files, and run `node scripts/generate-room-art.js` from `frontend/`. No colour of the ground may be brighter than 90, for the same reason |
 | New room theme | Add it at the end of `ROOM_THEMES` (public/RoomThemes.js), its tiles to `TILE_ART` (scripts/room-tiles.js) and a function that draws its backdrop to `BACKDROPS` (scripts/generate-room-art.js), run that script, and name the theme in a map's JSON file (see [backend/maps.md](../backend/maps.md#maps)) |
+| Picture of the lobby | Change `drawLandingScene()` in scripts/generate-art.js, not `city.png`, and run `node scripts/generate-art.js` from `frontend/`. test/e2e/landing.spec.js checks that it covers the window and that the title can be read on it |
 | Colour of a text or surface of the pages | Add it to the custom properties in src/index.css, and that of a frame to scripts/generate-art.js too. test/e2e/theme.spec.js checks that the texts have a contrast of 4.5:1 or more, and test/e2e/login/ those that only a deployment with login shows |
 | New weapon | Add it to `WEAPONS` (public/Weapons.js), draw it in scripts/generate-quest-art.js and name its frames in `FRAMES`. See [backend/items.md](../backend/items.md#weapons-and-attack-sets) for the server |
 | New sprite frame | Draw it in a free area of `quest.png` in scripts/generate-quest-art.js (or enlarge the sheet), name its rectangle in `FRAMES` (Sprites.js), and draw it with `sprites.draw()`. `task fe:test:unit` checks that it fits the sheet and is used |
