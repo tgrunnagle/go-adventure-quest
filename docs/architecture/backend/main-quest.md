@@ -29,7 +29,7 @@ The server does not start with such a file.
 
 A boss has **fallen** once it has died at least once in the life of the world, also if it is back. The only record of that is
 `bossesLeft` in what the zone of the boss [saves](worlds.md#what-is-saved), so the main quest adds nothing to the format, and it also
-counts in worlds from before there was one.
+counts in worlds from before there was a main quest.
 
 `Room.SavedZones()` gives the rules what all zones of their world last saved, from the memory of the `world`, also of zones
 that were not saved in the database. Its number, `zonesRevision`, grows each time that a zone saves something else, and not with the

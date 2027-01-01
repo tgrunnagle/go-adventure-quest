@@ -30,7 +30,7 @@ can [control its enemies](enemy-control.md).
 | [weapons.go, item.go, items.json](items.md) | The weapons of heroes, with their attacks, and the items |
 | [progression.go, attributes.go, skills.go, active.go, progression.json](progression.md) | The levels, attributes and skills of heroes, and what they give |
 | [brain.go](../../../backend/pkg/quest/brain.go) | The script of an enemy that is not script-only, and when it follows inputs instead |
-| [raid.go](../../../backend/pkg/quest/raid.go) | The script of a [script-only enemy](#script-only-enemies) with a sweep |
+| [raid.go](#the-marauder) | The script of a [script-only enemy](#script-only-enemies) with a sweep |
 | [stalk.go](#the-hunter) | The script of one with a shot, and its firing places |
 | [boss.go](boss.md) | The script of the Warden, a boss, its hall, and what it leaves |
 | [paths.go](../../../backend/pkg/quest/paths.go) | [Path finding](#path-finding) for script-only enemies |
