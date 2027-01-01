@@ -110,7 +110,7 @@ func TestStamina_ComesBackAfterPause(t *testing.T) {
 func TestStamina_SentOnlyWhenItChanges(t *testing.T) {
 	t.Parallel()
 	room, hero := alone(t)
-	hero.publish()
+	hero.publish(nil)
 	room.setStamina(hero, 98)
 	sent := 0
 	for range 100 {

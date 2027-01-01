@@ -255,7 +255,7 @@ func TestWarden_Bashed(t *testing.T) {
 			}
 			warden.begin(*warden.attack())
 			warden.doing = tt.part
-			bash := hero.use(levels.skill("bash")).attack
+			bash := hero.use(levels.skill("bash"), hero.weapon()).attack
 			room.rules.land(hero, warden, &bash, hero.x, hero.y)
 			if warden.health != Warden.MaxHealth-bash.Damage {
 				t.Fatalf("Bash leaves %d health", warden.health)

@@ -183,6 +183,14 @@ export function parsePoints(text) {
     return new Map((text || '').split(',').filter(Boolean).map(part => part.split(':')).map(([id, points]) => [id, Number(points)]));
 }
 
+// How long the attacks of a hero take now, from the text of the server (timesText): of a weapon by its ID, and of an active
+// skill with a weapon by both, such as 'sword+bash', as { windupMs, recoveryMs, cooldownMs }. The last is of a skill only
+export function parseTimes(text) {
+    return new Map((text || '').split(',').filter(Boolean).map(part => part.split(':')).map(([id, windupMs, recoveryMs, cooldownMs]) => (
+        [id, { windupMs: Number(windupMs), recoveryMs: Number(recoveryMs), ...(cooldownMs && { cooldownMs: Number(cooldownMs) }) }]
+    )));
+}
+
 const sumOf = (points) => [...points.values()].reduce((sum, n) => sum + n, 0);
 
 // What the attributes and the passive skills of a hero make of the damage of a weapon of an attack set, in percent. hero

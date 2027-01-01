@@ -5,8 +5,7 @@ import { test } from 'node:test';
 import { wrapAngle } from '../public/Aim.js';
 import { Solids } from '../public/Movement.js';
 import { Prediction } from '../public/Prediction.js';
-import { worksWith } from '../public/Progression.js';
-import { weaponOf } from '../public/Weapons.js';
+import { DEFAULT_WEAPON } from '../public/Weapons.js';
 import { dodgeMessage, keyMessage, loadGameWithInput, PLAYER_ID, walkMessages } from './fake-game.mjs';
 import { heroState } from './fake-browser.mjs';
 
@@ -17,13 +16,17 @@ const { oneWayMs, moves, recordings } = JSON.parse(
 const open = (x, y, radius, moveX, moveY) => [x + moveX, y + moveY];
 
 const newPrediction = (slide = open) => {
-    const prediction = new Prediction(slide, weapon => weaponOf(weapon).attackSet, worksWith);
+    const prediction = new Prediction(slide);
     prediction.start(moves);
     return prediction;
 };
 
+// As the server has them for a hero that holds a sword and a bow and has learned all skills that the tests use
+const TIMES = ['sword:140:260', 'sword+bash:300:400:4000', 'sword+challenge:300:300:30000', 'sword+firebolt:300:300:1500', 'sword+fireball:450:400:4000',
+    'bow:250:350', 'bow+heavy:500:400:4000', 'bow+challenge:300:300:30000', 'bow+firebolt:300:300:1500', 'bow+fireball:450:400:4000'].join(',');
+
 const stateOf = (changes) => ({
-    x: 100, y: 100, dx: 0, dy: 0, rad: 14, sw: '', act: '', st: 100, mp: 100, attrs: '', wpn: 'sword', dead: false, ack: 0, ackMs: 0, endMs: 0, wait: 0, ...changes,
+    x: 100, y: 100, dx: 0, dy: 0, rad: 14, sw: '', act: '', st: 100, mp: 100, attrs: '', wpn: 'sword', times: TIMES, dead: false, ack: 0, ackMs: 0, endMs: 0, wait: 0, ...changes,
 });
 
 const TYPES = { dodge: 'roll', guard: 'guard', skill: 'skill' };
@@ -37,7 +40,14 @@ function play({ walls, inputs, states }, look) {
     const solids = new Solids(walls.map(wall => wall.map(([X, Y]) => ({ X, Y }))));
     const prediction = newPrediction((...way) => solids.slide(...way));
     const messages = [
-        ...inputs.map(input => ({ atMs: input.atMs - oneWayMs, apply: (atMs) => prediction.note(inputOf(input, atMs)) })),
+        ...inputs.map(input => ({
+            atMs: input.atMs - oneWayMs,
+            apply: (atMs) => {
+                if (input.n) prediction.note(inputOf(input, atMs));
+                // Each item has the ID of its kind there
+                else if (input.type === 'equip') prediction.wantWeapon(input.target || DEFAULT_WEAPON, atMs);
+            },
+        })),
         ...states.map(state => ({ atMs: state.atMs + oneWayMs, apply: (atMs) => prediction.setState(state, state.atMs, atMs) })),
     ].sort((a, b) => a.atMs - b.atMs);
     for (let pageMs = states[0].atMs + oneWayMs; pageMs < states.at(-1).atMs + 200; pageMs += 5) {
@@ -49,7 +59,7 @@ function play({ walls, inputs, states }, look) {
     }
 }
 
-// AC2.5 of mana: the last three recordings. AC1.7 of Challenge: the two before them. AC2.4 of the active skills: the four before
+// AC2.3 of the weapons: the last four recordings. AC2.5 of mana: the three before those. AC1.7 of Challenge: the two before them. AC2.4 of the active skills: the four before
 // those, and the time in which the hero stands or walks on
 test('AC1.6: the page shows at once what the rules of the server then do with the same inputs', () => {
     assert.deepEqual(recordings.map(({ name }) => name), [
@@ -61,6 +71,8 @@ test('AC1.6: the page shows at once what the rules of the server then do with th
         'Challenge with a sword, a press in its cooldown, and a strike', 'Challenge with a bow',
         'a spell, and one that there is too little mana for', 'a spell without stamina, and one in its recovery, in its cooldown',
         'a spell that waits for its mana',
+        'a strike just after a change of weapon, and one after the change back', 'a change of weapon and Bash, both asked for in a strike',
+        'a point moved in Bash, and then Bash taken back', 'a point moved and Bash taken back between two attacks',
     ]);
     for (const recording of recordings) {
         const { name, states } = recording;
@@ -125,7 +137,7 @@ test('a move that the hero cannot make does not begin on the page', () => {
 
 // AC2.4 of the active skills
 test('a skill begins at once, and in its cooldown, without a rank or with another weapon the hero walks on', () => {
-    const { windupMs, recoveryMs } = moves.skills.bash;
+    const [windupMs, recoveryMs] = [300, 400];
     const after = (changes, skill = 'bash') => {
         const prediction = newPrediction();
         prediction.setState(stateOf({ skills: 'bash:1,heavy:1', cd: '', atk: '', ...changes }), 1000, 1000);
@@ -162,6 +174,105 @@ test('a skill begins at once, and in its cooldown, without a rank or with anothe
     // A state counts from the tick before it
     assert.equal(waiting.at(1279).sw, '');
     assert.equal(waiting.at(1281).atk, 'bash');
+});
+
+// The parts of an attack from its press on, which is at 1000: [when it is checked, the part then]
+const partsOf = ({ windupMs, recoveryMs }, atMs) => [
+    [atMs + windupMs - 1, 'windup'], [atMs + windupMs + 1, 'recovery'], [atMs + windupMs + recoveryMs - 1, 'recovery'], [atMs + windupMs + recoveryMs + 1, ''],
+];
+const ARMED = {
+    skills: 'bash:1', cd: '', atk: '',
+    times: 'sword:140:260,sword+bash:300:400:4000,longsword:240:460,longsword+bash:400:600:4000,bow:250:350',
+};
+const LONGSWORD = { strike: { windupMs: 240, recoveryMs: 460 }, bash: { windupMs: 400, recoveryMs: 600 } };
+const SWORD = { strike: { windupMs: 140, recoveryMs: 260 }, bash: { windupMs: 300, recoveryMs: 400 } };
+const pressOf = (what, atMs, n = 1) => ({ n, atMs, seenMs: atMs, ...(what === 'strike' ? { type: 'attack' } : { type: 'skill', skill: 'bash' }) });
+const assertParts = (prediction, times, atMs, what) => {
+    for (const [ms, sw] of partsOf(times, atMs)) assert.equal(prediction.at(ms).sw, sw, `${what}: at ${ms}`);
+};
+
+// AC2.3
+test('the next attack has the times of the weapon that the player asked for last, before the server answers and after', () => {
+    for (const attack of ['strike', 'bash']) {
+        const asked = newPrediction();
+        asked.setState(stateOf(ARMED), 1000, 1000);
+        asked.wantWeapon('longsword', 1095);
+        asked.note(pressOf(attack, 1100));
+        // A state from before the request has come changes nothing about it
+        asked.setState(stateOf({ ...ARMED, st: 99 }), 1060, 1110);
+        assertParts(asked, LONGSWORD[attack], 1100, `${attack}, asked for`);
+
+        const shown = newPrediction();
+        shown.setState(stateOf(ARMED), 1000, 1000);
+        shown.wantWeapon('longsword', 1050);
+        shown.setState(stateOf({ ...ARMED, wpn: 'longsword' }), 1100, 1100);
+        // Taken out of its hands
+        shown.setState(stateOf({ ...ARMED, wpn: 'sword' }), 1150, 1150);
+        shown.note(pressOf(attack, 1200));
+        assertParts(shown, SWORD[attack], 1200, `${attack}, shown`);
+    }
+    // One that it asks for in an attack does not change that, but the attack that waits for its end
+    const inStrike = newPrediction();
+    inStrike.setState(stateOf(ARMED), 1000, 1000);
+    inStrike.note(pressOf('strike', 1100));
+    inStrike.wantWeapon('longsword', 1150);
+    for (const [ms, sw] of partsOf(SWORD.strike, 1100).slice(0, 2)) assert.equal(inStrike.at(ms).sw, sw, `the strike, at ${ms}`);
+    inStrike.note(pressOf('bash', 1400, 2));
+    for (const [ms, sw] of [[1501, 'windup'], [1899, 'windup'], [1901, 'recovery']]) assert.equal(inStrike.at(ms).sw, sw, `Bash after it, at ${ms}`);
+
+    // With a weapon that the skill does not work with the hero walks on
+    const bow = newPrediction();
+    bow.setState(stateOf(ARMED), 1000, 1000);
+    bow.wantWeapon('bow', 1090);
+    bow.note(pressOf('bash', 1100));
+    assert.equal(bow.at(1150).sw, '');
+});
+
+test('after a request that the server refuses or that another one replaces, the weapon in hand counts again', () => {
+    for (const [askedMs, replacedMs, pressMs, times] of [
+        [1000, null, 1999, LONGSWORD], [1000, null, 2000, SWORD], [1000, 1100, 1200, SWORD], [1000, 1300, 1200, LONGSWORD],
+    ]) {
+        const prediction = newPrediction();
+        prediction.setState(stateOf(ARMED), 1000, 1000);
+        prediction.wantWeapon('longsword', askedMs);
+        if (replacedMs) prediction.wantWeapon(null, replacedMs);
+        prediction.note({ n: 1, atMs: pressMs - 10, seenMs: null, type: 'key', key: 'D', isDown: false });
+        prediction.note(pressOf('strike', pressMs, 2));
+        assertParts(prediction, times.strike, pressMs, `asked at ${askedMs}, replaced at ${replacedMs}, pressed at ${pressMs}`);
+    }
+});
+
+test('a running attack keeps the times that it began with, also when its skill is taken back', () => {
+    const changed = { times: 'sword:140:260,longsword:240:460', skills: '' };
+    const running = { ...ARMED, wpn: 'longsword', sw: 'windup', atk: 'bash', cd: 'bash:5100', ack: 1, ackMs: 1120, endMs: 1520 };
+    const play = (first) => {
+        const prediction = newPrediction();
+        prediction.setState(stateOf({ ...ARMED, wpn: 'longsword' }), 1000, 1000);
+        prediction.note(pressOf('bash', 1100));
+        prediction.setState(stateOf({ ...running, ...first }), 1120, 1140);
+        prediction.setState(stateOf({ ...running, ...changed }), 1300, 1320);
+        return prediction;
+    };
+    // Also if the first state of it that comes has the change already
+    for (const first of [{}, changed]) {
+        const prediction = play(first);
+        assertParts(prediction, LONGSWORD.bash, 1100, 'Bash');
+        assert.equal(prediction.at(2200).x, 100);
+    }
+});
+
+test('the times of a weapon and a skill that the page does not know count all the same, and without times nothing begins', () => {
+    const unknown = { wpn: 'halberd', skills: 'leap:1', cd: '', atk: '', times: 'sword:140:260,halberd:400:500,halberd+leap:200:300:1000' };
+    for (const [press, times] of [[{ type: 'attack' }, { windupMs: 400, recoveryMs: 500 }], [{ type: 'skill', skill: 'leap' }, { windupMs: 200, recoveryMs: 300 }]]) {
+        const prediction = newPrediction();
+        prediction.setState(stateOf(unknown), 1000, 1000);
+        prediction.note({ n: 1, atMs: 1100, seenMs: 1100, ...press });
+        assertParts(prediction, times, 1100, press.type);
+        const without = newPrediction();
+        without.setState(stateOf({ ...unknown, times: undefined }), 1000, 1000);
+        without.note({ n: 1, atMs: 1100, seenMs: 1100, ...press });
+        assert.equal(without.at(1150).sw, '', press.type);
+    }
 });
 
 // AC2.5 of mana
@@ -208,11 +319,11 @@ test('a spell that the page took for too dear shows with the answer of the serve
     assert.deepEqual([sw, atk, x], ['windup', 'firebolt', 100]);
 });
 
-test('a swing of a weapon that this page does not know ends when the server says so', () => {
-    const prediction = new Prediction(open, () => null);
+test('a swing whose times the server has not said ends when the server says so', () => {
+    const prediction = new Prediction(open);
     prediction.start(moves);
-    const state = { wpn: 'halberd', ack: 1, ackMs: 1020 };
-    prediction.setState(stateOf({ wpn: 'halberd' }), 1000, 1000);
+    const state = { wpn: 'halberd', times: '', ack: 1, ackMs: 1020 };
+    prediction.setState(stateOf({ wpn: 'halberd', times: '' }), 1000, 1000);
     prediction.note({ n: 1, atMs: 1000, seenMs: 1000, type: 'attack' });
     assert.equal(prediction.at(1010).sw, '');
     prediction.setState(stateOf({ ...state, sw: 'windup', endMs: 1200 }), 1020, 1020);
@@ -429,6 +540,25 @@ test('the swing of an attack begins with its press, and not again as the server 
     assert.equal(hero.serverState.sw, 'windup');
     drawnAt(1140);
     assert.equal(hero.swingStartMs, 1060);
+});
+
+// AC2.3, in the whole page: the predicted attack after Q has the times of the next weapon, and after a pickup no more
+test('the page predicts with the weapon that Q has asked for', async (t) => {
+    const { clock, drawnAt, game, press } = await startedGame(t);
+    const item = { objectType: 'item', id: 'i', kind: 'longsword', x: 100, y: 100, own: PLAYER_ID };
+    const hero = heroState(PLAYER_ID, stateOf(ARMED));
+    game.handleGameStateUpdate({ seq: 50, simTimeMs: 1000, fullUpdate: true, objectStates: { [PLAYER_ID]: hero, i: item } });
+    const swing = (ms) => {
+        drawnAt(ms);
+        return game.gameStateManager.gameObjects[PLAYER_ID].shown.sw;
+    };
+    press('q');
+    game.attack({ x: 200, y: 100 });
+    assert.deepEqual([1239, 1241, 1699, 1701].map(swing), ['windup', 'recovery', 'recovery', '']);
+    game.pickUp();
+    clock.ms = 1750;
+    game.attack({ x: 200, y: 100 });
+    assert.deepEqual([1889, 1891].map(swing), ['windup', 'recovery']);
 });
 
 test('the inputs that move the hero have numbers, which begin anew after a rejoin', async (t) => {

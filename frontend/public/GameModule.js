@@ -8,6 +8,7 @@ import { hasManaFor, heroSheet, manaCostOf, SLOT_COUNT, slotsOf, worksWith } fro
 import { sprites } from './Sprites.js';
 import { npcInReach, readTalk } from './Talk.js';
 import { overlayScaleOf, viewOf } from './View.js';
+import { DEFAULT_WEAPON } from './Weapons.js';
 import { isWalkKey, turnWalkKeys } from './WalkKeys.js';
 import { drawZoneMap, marksOf, unmarkedOf, zoneMapScale, zoneMapSize } from './ZoneMap.js';
 
@@ -865,6 +866,7 @@ class Game {
   // one that waits for the end of an attack, a roll or a stagger, so whatever was wanted before is no more
   sendItemAction(action) {
     this.wantedWeapon = null;
+    this.gameStateManager.prediction.wantWeapon(null, performance.now());
     const hero = this.ownHero();
     if (!hero || hero.dead) return false;
     return this.sendInput('Action', action);
@@ -890,7 +892,10 @@ class Game {
 
   // Equips a held item, or the sword for ''
   equip(id) {
-    if (this.sendItemAction({ type: 'equip', target: id })) this.wantedWeapon = { id, atMs: performance.now() };
+    if (!this.sendItemAction({ type: 'equip', target: id })) return;
+    this.wantedWeapon = { id, atMs: performance.now() };
+    const { gameObjects, prediction } = this.gameStateManager;
+    prediction.wantWeapon(id ? gameObjects[id]?.serverState.kind : DEFAULT_WEAPON, this.wantedWeapon.atMs);
   }
 
   dropItem(id) {

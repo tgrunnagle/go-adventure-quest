@@ -46,10 +46,10 @@ func TestItems_DataFile(t *testing.T) {
 		t.Fatalf("%d weapons besides the sword, want 3", len(items))
 	}
 	for _, tt := range []struct{ got, want Weapon }{
-		{*sword, Weapon{ID: "sword", Name: "Sword", AttackSet: "melee", Stamina: 15, Primary: withDamage(melee, 25)}},
-		{*items[0], Weapon{ID: "longsword", Name: "Longsword", Cell: 'L', AttackSet: "melee", Stamina: 20, Primary: withDamage(melee, 35)}},
-		{*items[1], Weapon{ID: "bow", Name: "Bow", Cell: 'W', AttackSet: "ranged", Stamina: 12, Primary: withDamage(ranged, 15)}},
-		{*items[2], Weapon{ID: "greatsword", Name: "Greatsword", AttackSet: "melee", Stamina: 30, Primary: withDamage(melee, 50)}},
+		{*sword, Weapon{ID: "sword", Name: "Sword", AttackSet: "melee", Stamina: 15, Primary: withDamage(melee, 25), SetPrimary: melee}},
+		{*items[0], Weapon{ID: "longsword", Name: "Longsword", Cell: 'L', AttackSet: "melee", Stamina: 20, Primary: withDamage(melee, 35), SetPrimary: melee}},
+		{*items[1], Weapon{ID: "bow", Name: "Bow", Cell: 'W', AttackSet: "ranged", Stamina: 12, Primary: withDamage(ranged, 15), SetPrimary: ranged}},
+		{*items[2], Weapon{ID: "greatsword", Name: "Greatsword", AttackSet: "melee", Stamina: 30, Primary: withDamage(melee, 50), SetPrimary: melee}},
 	} {
 		if tt.got != tt.want {
 			t.Errorf("%s = %+v, want %+v", tt.want.ID, tt.got, tt.want)

@@ -226,9 +226,14 @@ func (active *Active) attack(skillID string) Attack {
 	return attack
 }
 
-// use returns the numbers of an active skill of a hero that has learned it, as they are now. As those in numbers, the
-// rules read them nowhere else.
-func (a *Actor) use(skill int) skillUse {
+// worksWith reports whether an active skill works with a weapon.
+func (active *Active) worksWith(weapon *Weapon) bool {
+	return active.AttackSet == "" || active.AttackSet == weapon.AttackSet
+}
+
+// use returns the numbers of an active skill of a hero that has learned it, as they are now with a weapon that it works
+// with. As those in numbers, the rules read them nowhere else.
+func (a *Actor) use(skill int, weapon *Weapon) skillUse {
 	active, points := levels.skills[skill].Active, a.spent[levels.attributeOf[skill]]
 	attack := active.attack(levels.skills[skill].ID)
 	cost := active.Stamina
@@ -251,7 +256,7 @@ func (a *Actor) use(skill int) skillUse {
 			percent += a.ranks[levels.skill(synergy.Skill)] * synergy.DamagePercentPerRank
 		}
 		// Rounded once, as in percentOf
-		attack.Damage = (a.weapon().Primary.Damage*a.numbers().damagePercent*percent + 5000) / 10000
+		attack.Damage = (weapon.Primary.Damage*a.numbers().damagePercent*percent + 5000) / 10000
 	}
 	if attack.Slow > 0 {
 		for i, rank := range a.ranks {
@@ -273,8 +278,7 @@ func (a *Actor) use(skill int) skillUse {
 // canUse reports whether a hero can start an active skill now, stamina and mana aside: it has learned it, holds a
 // weapon for it, if it needs one, and its cooldown is over.
 func (a *Actor) canUse(skill int) bool {
-	attackSet := levels.skills[skill].Active.AttackSet
-	return a.ranks[skill] > 0 && (attackSet == "" || a.weapon().AttackSet == attackSet) &&
+	return a.ranks[skill] > 0 && levels.skills[skill].Active.worksWith(a.weapon()) &&
 		!a.clock.Now().Before(a.cooldowns[skill])
 }
 

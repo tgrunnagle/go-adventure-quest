@@ -24,8 +24,9 @@ type Weapon struct {
 	AttackSet string
 	// Stamina is what each attack with the weapon costs
 	Stamina int
-	// Primary is the attack of that set in slotPrimary, with the damage of the weapon
-	Primary Attack
+	// Primary is the attack of that set in slotPrimary, with the damage of the weapon, and SetPrimary the same one as the
+	// set has it
+	Primary, SetPrimary Attack
 }
 
 //go:embed items.json
@@ -34,6 +35,9 @@ var itemsFile []byte
 // defaultWeapon is what a hero has that has equipped no item, and itemWeapons are the weapons that are items,
 // in the order of the file.
 var defaultWeapon, itemWeapons = mustParseItems(itemsFile)
+
+// heroWeapons are all weapons that a hero can have: the default one, and then the items in the order of the file.
+var heroWeapons = append([]*Weapon{defaultWeapon}, itemWeapons...)
 
 func mustParseItems(file []byte) (*Weapon, []*Weapon) {
 	byDefault, others, err := parseItems(file, enemyKinds)
@@ -148,7 +152,7 @@ func (e weaponEntry) parse(primaries map[string]Attack, isDefault, isLeft bool) 
 	if !exists {
 		return nil, fmt.Errorf("there is no attack set %q", e.AttackSet)
 	}
-	weapon := &Weapon{ID: e.Weapon, Name: e.Name, AttackSet: e.AttackSet, Stamina: e.Stamina, Primary: primary}
+	weapon := &Weapon{ID: e.Weapon, Name: e.Name, AttackSet: e.AttackSet, Stamina: e.Stamina, Primary: primary, SetPrimary: primary}
 	weapon.Primary.Damage = e.Damage
 	switch {
 	case isDefault && e.Cell != "":

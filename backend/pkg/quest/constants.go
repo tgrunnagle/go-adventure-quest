@@ -52,6 +52,8 @@ const (
 	// StateCooldowns are the skills that cool down (see cooldownsText)
 	StateUsedSkill = "atk"
 	StateCooldowns = "cd"
+	// StateTimes is how long the attacks of a hero take now with each weapon that it holds (see timesText)
+	StateTimes = "times"
 	// StateAct is what an actor does besides attacks: "", ActRoll, ActRecover, ActGuard or ActStagger. An enemy
 	// never rolls
 	StateAct = "act"

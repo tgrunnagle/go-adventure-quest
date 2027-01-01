@@ -89,7 +89,7 @@ func newRules(room engine.Room) *rules {
 			enemy.dir = math.Pi / 2
 			enemy.live(mark.Center.X, mark.Center.Y)
 			r.place(enemy)
-			enemy.publish()
+			enemy.publish(nil)
 			r.actors = append(r.actors, enemy)
 			r.enemyIDs[enemy.GetID()] = true
 			room.AddObject(enemy)
@@ -134,7 +134,7 @@ func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 	// Such as one that the account has just got, or whose player has another name now
 	hero.hasChanged = join.Saved != nil && saved.Username != savedName(hero)
 	r.place(hero)
-	hero.publish()
+	hero.publish(r.items)
 	r.actors = append(r.actors, hero)
 	return hero
 }
@@ -238,7 +238,7 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 	result.Events = slices.Concat(r.settleHeld(), r.fall(blows, step), r.challenge(taunts), r.bury())
 	result.Departures = r.departures()
 	for _, a := range r.actors {
-		if a.publish() {
+		if a.publish(r.items) {
 			result.Updated = append(result.Updated, a)
 		}
 	}
@@ -685,7 +685,7 @@ func (r *rules) Reset() {
 			a.live(r.spawnPlace(a))
 		}
 		r.place(a)
-		a.publish()
+		a.publish(r.items)
 	}
 }
 

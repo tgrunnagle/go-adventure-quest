@@ -271,8 +271,8 @@ func (a *Actor) act() string {
 	return ""
 }
 
-// publish writes what clients get of the actor, and reports whether that changed.
-func (a *Actor) publish() bool {
+// publish writes what clients get of the actor, and reports whether that changed. items are those of its room.
+func (a *Actor) publish(items []*Item) bool {
 	checkpoint := ""
 	if a.checkpoint != nil {
 		checkpoint = a.checkpoint.GetID()
@@ -297,6 +297,7 @@ func (a *Actor) publish() bool {
 		next[StateLevel], next[StateXP] = levels.level(a.xp), a.xp
 		next[StateAttributes], next[StateSkills] = a.attributesText(), a.skillsText()
 		next[StateBar] = a.slotsText()
+		next[StateTimes] = a.timesText(items)
 		next[StateTalk] = a.talkText()
 		next[StateCheckpoint] = checkpoint
 		next[StateWeapon] = a.weapon().ID
@@ -546,7 +547,7 @@ func (a *Actor) startPressed() {
 			if !a.canUse(pressed.skill) {
 				return
 			}
-			use = a.use(pressed.skill)
+			use = a.use(pressed.skill, a.weapon())
 			cost, attack, isSpell = use.cost, use.attack, levels.skills[pressed.skill].Active.isSpell()
 		default:
 			attack = a.weaponAttack()

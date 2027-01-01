@@ -1,6 +1,9 @@
 package quest
 
 import (
+	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"go-ws-server/pkg/engine/types"
@@ -12,10 +15,11 @@ type Moves struct {
 	SpeedPxPerSec      float64   `json:"speedPxPerSec"`
 	GuardSpeedPxPerSec float64   `json:"guardSpeedPxPerSec"`
 	Roll               RollMoves `json:"roll"`
-	// AttackSets has the times of the attack of each attack set by its name in items.json
+	// AttackSets has the times of the attack of each attack set by its name in items.json, and Skills those of each
+	// active skill by its ID. Only a page that was open over the release that brought StateTimes reads them: a weapon can
+	// have other times than its set (see timesText)
 	AttackSets map[string]AttackMoves `json:"attackSets"`
-	// Skills has the times of the attack of each active skill by its ID
-	Skills map[string]AttackMoves `json:"skills"`
+	Skills     map[string]AttackMoves `json:"skills"`
 	// PressMs is how long the press of an attack, a skill or a roll waits until it can begin
 	PressMs int64 `json:"pressMs"`
 	// MaxDelayMs is how long before its arrival a press can count from, by its seen time
@@ -36,7 +40,7 @@ type AttackMoves struct {
 }
 
 // heroMoves are the moves of every hero. Nothing changes them.
-var heroMoves = movesOf(Hero, append([]*Weapon{defaultWeapon}, itemWeapons...), levels.skills)
+var heroMoves = movesOf(Hero, heroWeapons, levels.skills)
 
 func movesOf(hero Kind, weapons []*Weapon, skills []Skill) Moves {
 	moves := Moves{
@@ -48,7 +52,7 @@ func movesOf(hero Kind, weapons []*Weapon, skills []Skill) Moves {
 	}
 	for _, weapon := range weapons {
 		moves.AttackSets[weapon.AttackSet] = AttackMoves{
-			WindupMs: weapon.Primary.Windup.Milliseconds(), RecoveryMs: weapon.Primary.Recovery.Milliseconds(),
+			WindupMs: weapon.SetPrimary.Windup.Milliseconds(), RecoveryMs: weapon.SetPrimary.Recovery.Milliseconds(),
 		}
 	}
 	for _, skill := range skills {
@@ -57,6 +61,33 @@ func movesOf(hero Kind, weapons []*Weapon, skills []Skill) Moves {
 		}
 	}
 	return moves
+}
+
+// timesText returns how long the attacks of a hero take now, with each weapon that it holds among the items of its room,
+// and with each of its active skills that works with that weapon, as clients get them. An example is
+// "sword:140:260,sword+bash:300:400:3940", in the order of the data files: the wind-up, the recovery, and the cooldown
+// of a skill that would start now, in milliseconds.
+func (a *Actor) timesText(items []*Item) string {
+	var parts []string
+	for _, weapon := range heroWeapons {
+		if weapon != defaultWeapon {
+			held := slices.IndexFunc(items, func(item *Item) bool { return item.holder == a && item.weapon.ID == weapon.ID })
+			if held < 0 {
+				continue
+			}
+			weapon = items[held].weapon
+		}
+		parts = append(parts, fmt.Sprintf("%s:%d:%d", weapon.ID, weapon.Primary.Windup.Milliseconds(), weapon.Primary.Recovery.Milliseconds()))
+		for i, rank := range a.ranks {
+			if active := levels.skills[i].Active; rank == 0 || active == nil || !active.worksWith(weapon) {
+				continue
+			}
+			use := a.use(i, weapon)
+			parts = append(parts, fmt.Sprintf("%s+%s:%d:%d:%d", weapon.ID, levels.skills[i].ID,
+				use.attack.Windup.Milliseconds(), use.attack.Recovery.Milliseconds(), use.cooldown.Milliseconds()))
+		}
+	}
+	return strings.Join(parts, ",")
 }
 
 // inputAck is what the player of a hero is told of its numbered inputs.
@@ -99,7 +130,7 @@ func (a *Actor) waiting() types.InputNumber {
 	if a.pressed.isSkill {
 		canFrom := []time.Time{a.cooldowns[a.pressed.skill]}
 		if levels.skills[a.pressed.skill].Active.isSpell() {
-			canFrom = append(canFrom, a.manaFrom(a.use(a.pressed.skill).cost))
+			canFrom = append(canFrom, a.manaFrom(a.use(a.pressed.skill, a.weapon()).cost))
 		}
 		for _, at := range canFrom {
 			if at.After(freeAt) {
