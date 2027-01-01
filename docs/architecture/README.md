@@ -188,6 +188,8 @@ Each term links to the section that defines it.
   ([actors](backend/quest.md#actors)).
 - **Footprint**: the circle on the ground that an actor takes up, with its radius (`rad`). Blows hit it, and not the figure
   that is drawn ([attack mechanics](backend/quest.md#attack-mechanics)).
+- **Locked target**: the enemy that the aim of a player follows after a press of Z, until the lock ends. Only the page of that player
+  knows it. Not the target of an enemy, which is the hero that it is after ([the lock](frontend/input.md#aim-aimjs)).
 - **Attack mechanic**: how the blow of an attack reaches others: a sweep, a shot, a charge or a taunt
   ([attack mechanics](backend/quest.md#attack-mechanics)).
 - **Bolt**: what an archer, a hunter, a bow or a spell shoots in the quest ([attack mechanics](backend/quest.md#attack-mechanics)).

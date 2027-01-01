@@ -163,6 +163,7 @@ The passage to the Crypt, a dungeon, is in the north-east of the Moor.
 |---|---|---|
 | Walk | W, A, S and D | Left stick or D-pad |
 | Aim | Mouse | Right stick |
+| Lock the aim on the enemy nearest to the mouse, change to another one next to the mouse, or end the lock | Z | |
 | Strike | Left click | RT or X |
 | The active skills in your four slots | 1, 2, 3, 4 | A, LB, press the left stick, press the right stick |
 | Roll, where you walk or else backwards | Space | B |

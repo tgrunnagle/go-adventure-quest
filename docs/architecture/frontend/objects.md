@@ -37,9 +37,9 @@ GameObject                        # Server/client state separation
 - `isAimedAt` - Whether the mouse, while it is on the `bodyBox()`, [aims](input.md#aim-aimjs) at where the object stands: a living enemy
 - `isFollowed`, `drawHud()` - Whether a spectator's camera follows the object, and what its own player
   sees of it over the world
-- `renderGround(ctx, timestamp, viewer)`, `render(ctx, timestamp, viewer)`,
+- `renderGround(ctx, timestamp, viewer, isLocked)`, `render(ctx, timestamp, viewer)`,
   `renderOver(ctx, timestamp, viewer, gamePxPerOverlayPx)` - Draw what of it lies flat on the ground, what stands there, and what is over
-  everything, each where `project()` ([Camera](engine.md#camera-camerajs)) puts its place. A name is in the last part, with
+  everything (`isLocked` says whether the object is the [locked target](input.md#aim-aimjs) of the player), each where `project()` ([Camera](engine.md#camera-camerajs)) puts its place. A name is in the last part, with
   `drawAtScale()` and `drawLabel()` at the [overlay scale](engine.md#camera-camerajs), so that it stays readable
 - `parts(timestamp)` - What of it stands on the ground, as `{ depth, box, render }` for each part that `drawWorld()` sorts by itself: one for
   most objects, with the `bodyBox()` and `render()` of the object, and more for a gate
@@ -159,6 +159,10 @@ the archer's.
 **A taunt.** While a hero uses [Challenge](../backend/progression.md#challenge), a ring on the ground shows how far it reaches (`HeroGameObject.renderGround()`,
 `tauntRadiusOf()`): faint in the wind-up, then bright, and it fades within `HERO_TAUNT_FADE_SEC`. Each enemy that an event
 `actor_taunted` names has a "!" over its health bar for `ENEMY_TAUNTED_MS`, 1 s (`markTaunted()`).
+
+**The ring of a lock.** The [locked target](input.md#aim-aimjs) of this page's player has a ring on the ground around its footprint,
+`LOCK_RING_GAP_PX` (6) wider, light with a dark outline (`ActorGameObject.drawLockRing()`). It is drawn with the shadow, so under all
+that stands, and no other page shows it. A lock that changes in a hit-pause has the held picture drawn anew.
 
 **Lengths and arcs of weapons.** A weapon, and the gap between it and the middle of its actor, are as long as the projection shows
 that way on the ground (`projectedLength()` in [Camera.js](../../../frontend/public/Camera.js)), and as thick in every direction (`ActorGameObject.drawWeapon()`).

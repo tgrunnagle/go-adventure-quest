@@ -6,7 +6,7 @@ import { project } from '../public/Camera.js';
 import { turnWalkKeys } from '../public/WalkKeys.js';
 import { fakePad, heroState } from './fake-browser.mjs';
 import {
-    aimMessage, aimStick, assertSameAngle, attackMessage, dodgeMessage, guardMessage, keyMessage, loadGameWithInput, managerWithPlayer, overPlace, padAttack, skillMessage, TURNED_KEYS, walkMessages,
+    aimMessage, aimStick, assertSameAngle, attackMessage, dodgeMessage, enemyState, gameWithEnemies, guardMessage, HERO, keyMessage, loadGameWithInput, managerWithPlayer, overPlace, padAttack, skillMessage, TURNED_KEYS, walkMessages,
     PLAYER_ID, playerUpdate,
 } from './fake-game.mjs';
 
@@ -920,4 +920,89 @@ test('AC2.2: a click on the middle of the body of an enemy means its place, from
         game.updateAim(performance.now());
         assertSameAngle(manager.getAimState().aim, Math.atan2(offY, offX), 'and the hero turns to it');
     }
+});
+
+// The lock on an enemy
+
+// A skeleton down to the right of the hero, and a mouse to its left
+const BONES = enemyState('bones', { x: HERO.x + 100, y: HERO.y + 40 });
+const AWAY = { x: project(HERO).x - 150, y: project(HERO).y - 20 };
+
+test('AC1.4 of the lock: Z does nothing while it is held, with a modifier, in a text field, for the dead and for spectators', async (t) => {
+    const { manager, update, point, press } = await gameWithEnemies(t);
+    update({}, BONES);
+    point(AWAY);
+    const field = { closest: (selector) => (selector.includes('input') ? {} : null) };
+    const ignored = [{ repeat: true }, { ctrlKey: true }, { metaKey: true }, { altKey: true }, { target: field }];
+    const lockAfter = (key, options) => {
+        press(key, options);
+        return manager.lockedTarget?.serverState.id ?? null;
+    };
+    for (const options of ignored) assert.equal(lockAfter('z', options), null, JSON.stringify(options));
+    assert.equal(lockAfter('z'), 'bones');
+    for (const options of ignored) assert.equal(lockAfter('z', options), 'bones', `does not end it: ${JSON.stringify(options)}`);
+    assert.equal(lockAfter('Z'), null, 'with Caps Lock too');
+
+    update({ dead: true, h: 0 }, BONES);
+    assert.equal(lockAfter('z'), null, 'a dead hero');
+    update({}, BONES);
+    manager.setCurrentPlayerObjectId('spectator-1');
+    assert.equal(lockAfter('z'), null, 'a spectator');
+    manager.setCurrentPlayerObjectId(PLAYER_ID);
+    assert.equal(lockAfter('z'), 'bones');
+});
+
+test('AC2.3 of the lock: Space without a walk key rolls straight away from the target, and with one where it walks', async (t) => {
+    const { update, point, press, sent } = await gameWithEnemies(t);
+    const rolled = () => {
+        sent();
+        press(' ');
+        const rolls = sent().filter(({ payload }) => payload.type === 'dodge');
+        assert.equal(rolls.length, 1);
+        return rolls[0].payload.direction;
+    };
+    for (const [offX, offY] of [[100, 40], [-80, 30], [0, -120]]) {
+        update({}, enemyState('bones', { x: HERO.x + offX, y: HERO.y + offY }));
+        point(AWAY);
+        press('z');
+        assertSameAngle(rolled(), Math.atan2(-offY, -offX), `away from ${offX}, ${offY}`);
+        press('z');
+    }
+    update({}, BONES);
+    press('z');
+    press('d');
+    assertSameAngle(rolled(), -Math.PI / 4, 'where D walks');
+});
+
+test('AC2.4 of the lock: nothing that the page sends names the target or the lock', async (t) => {
+    const { game, update, point, press, release, click, raiseGuard, mouse, padFrame, sent } = await gameWithEnemies(t);
+    const all = [];
+    const take = () => all.push(...sent());
+    update({ skills: 'bash:1', bar: 'bash,,,' }, { ...BONES, name: 'Bony' });
+    point(AWAY);
+    game.animate(performance.now() + 1000);
+    sent();
+
+    press('z');
+    take();
+    assert.deepEqual(all, [], 'the key itself sends nothing');
+    game.animate(performance.now() + 2000);
+    all.push(...sent(), click(AWAY));
+    for (const act of [
+        () => press('1'), () => press(' '), () => press('d'), () => release('d'), () => press('e'),
+        () => raiseGuard(AWAY), () => mouse('mouseup', 2), () => padFrame({}), () => padFrame({ buttons: { 7: 1 } }), () => padFrame(null),
+        () => press('z'), () => game.animate(performance.now() + 3000),
+    ]) {
+        act();
+        take();
+    }
+    // The fields that each kind of message has without a lock too
+    const FIELDS = { ClientState: ['dir'], Click: ['x', 'y', 'isDown', 'button'], Key: ['key', 'isDown'] };
+    const ACTIONS = { skill: ['type', 'target'], dodge: ['type', 'direction'], pickup: ['type'], guard: ['type', 'isDown'] };
+    for (const { type, payload } of all) {
+        assert.deepEqual(Object.keys(payload).sort(), [...(FIELDS[type] ?? ACTIONS[payload.type])].sort(), type);
+        assert.doesNotMatch(JSON.stringify(payload), /bones|bony|lock/i);
+    }
+    assert.deepEqual(all.filter(({ payload }) => payload.target).map(({ payload }) => payload.target), ['bash'], 'the only target is the skill');
+    assert.deepEqual([...new Set(all.map(({ type, payload }) => payload.type ?? type))].sort(), ['Click', 'ClientState', 'Key', 'dodge', 'guard', 'pickup', 'skill']);
 });

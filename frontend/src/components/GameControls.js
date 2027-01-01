@@ -4,6 +4,7 @@ const GameControls = () => (
   <>
     <p><strong>W</strong>, <strong>A</strong>, <strong>S</strong> and <strong>D</strong> to walk</p>
     <p>Left click to strike where you point. You stand still while you strike</p>
+    <p><strong>Z</strong> to lock your aim on the enemy nearest to the mouse, which a ring marks for you alone. You look and strike at it, wherever the mouse is. Press it again to change to another enemy next to the mouse, or else to end the lock</p>
     <p><strong>Space</strong> to roll where you walk, or backwards if you stand. Nothing hurts you while you begin to roll</p>
     <p>Roll or step out of the way when an enemy raises its club</p>
     <p>Hold the <strong>right mouse button</strong> to guard: blows from the front cost you stamina, not health, until you have none left and your guard breaks</p>

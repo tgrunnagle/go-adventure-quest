@@ -120,6 +120,45 @@ export const loadGameWithInput = async (t) => {
     };
 };
 
+export const HERO = { x: 500, y: 500 };
+export const enemyState = (id, state) => ({ ...heroState(id, { kind: 'skeleton', ...state }), objectType: 'enemy' });
+
+// A game whose hero is at HERO, and in which the mouse is moved by its place on the screen that project() gives
+export const gameWithEnemies = async (t) => {
+    const { game, canvas, ...input } = await loadGameWithInput(t);
+    const { sent } = input;
+    const manager = game.gameStateManager;
+    manager.render = () => {};
+    const at = ({ x, y }) => ({ clientX: x - manager.camera.x, clientY: y - manager.camera.y });
+    return {
+        ...input, game, manager,
+        // Replaces everything in the game but the hero
+        update: (hero, ...others) => {
+            manager.handleGameStateUpdate({
+                fullUpdate: true, events: [],
+                objectStates: { ...playerUpdate({ ...HERO, ...hero }).objectStates, ...Object.fromEntries(others.map(state => [state.id, state])) },
+            });
+            manager.updateCamera(performance.now(), 1);
+        },
+        boxOf: (id) => manager.gameObjects[id].bodyBox(performance.now()),
+        point: (place) => game.handleCanvasMouseMove(at(place)),
+        // The aim with the mouse where it is
+        aim: () => {
+            game.updateAim(performance.now());
+            return manager.getAimState().aim;
+        },
+        raiseGuard: (place) => game.handleCanvasMouseDown({ ...at(place), button: 2, target: canvas }),
+        // The message of a click there
+        click: (place) => {
+            sent();
+            game.handleCanvasMouseDown({ ...at(place), button: 0, target: canvas });
+            const clicks = sent().filter(({ type }) => type === 'Click');
+            assert.equal(clicks.length, 1);
+            return clicks[0];
+        },
+    };
+};
+
 // Throws unless two angles in radians are the same direction
 export const assertSameAngle = (actual, expected, message) => {
     assert.ok(Math.abs(wrapAngle(actual - expected)) < 1e-9, `${message}: ${actual} is not ${expected}`);
