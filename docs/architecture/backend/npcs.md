@@ -24,7 +24,7 @@ it: the next one begins at the start again. Several heroes can talk to one NPC a
 |-----|---------|
 | `id` | What the [ID of the object](#state) has of it |
 | `name` | The name that players see |
-| `look` | The picture that the client draws: a frame of its [`QUEST_FRAMES`](../frontend/objects.md#individual-game-objects) |
+| `look` | The picture that the client draws: the name of one of the `FRAMES` in [Sprites.js](../../../frontend/public/Sprites.js) |
 | `cell` | The cell of the layout where it stands, `x` and `y` |
 | `starts` | The lines with which a conversation can begin. The first one does |
 | `lines` | Each has an `id`, a `text` and up to 4 `choices`. A choice has a `text`, and in `to` the line that it leads to. Without `to` it ends the conversation |
