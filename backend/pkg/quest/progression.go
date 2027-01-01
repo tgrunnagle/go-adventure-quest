@@ -24,10 +24,10 @@ type progression struct {
 	// ActivePerPoint is what points on the attribute of a tree give its active skills (see active.go)
 	ActivePerPoint ActiveSavings `json:"activePerPoint"`
 	SkillTrees     []SkillTree   `json:"skillTrees"`
-	// skills are those of all trees, in the order of the file, and attributeOf the places of the attributes of their
-	// trees
-	skills      []Skill
-	attributeOf []int
+	// skills are those of all trees, in the order of the file, treeOf the places of their trees, and attributeOf those of
+	// the attributes of these
+	skills              []Skill
+	treeOf, attributeOf []int
 }
 
 //go:embed progression.json

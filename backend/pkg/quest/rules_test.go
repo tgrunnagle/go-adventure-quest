@@ -1207,7 +1207,7 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 	heroes := []*Actor{room.join("ann"), room.join("ben"), room.join("cat"), room.join("dan")}
 	attributes := rand.New(rand.NewSource(seed)) //nolint:gosec // G404: the test needs repeatable draws
 	skills := rand.New(rand.NewSource(seed + 1)) //nolint:gosec // G404: the test needs repeatable draws
-	uses := rand.New(rand.NewSource(seed + 2))   //nolint:gosec // G404: the test needs repeatable draws
+	uses := rand.New(rand.NewSource(seed + 4))   //nolint:gosec // G404: the test needs repeatable draws
 	var usable []string
 	for _, skill := range levels.skills {
 		if skill.Active != nil {
@@ -1221,7 +1221,7 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 		for _, attribute := range []string{"str", "dex", "con", "int"} {
 			room.raise(hero, attribute, 10)
 		}
-		for _, skill := range []string{"vigor", "bulwark", "bulwark", "bash", "whirl", "heavy", "volley", "challenge", "firebolt", "fireball"} {
+		for _, skill := range []string{"vigor", "bulwark", "bulwark", "bash", "whirl", "heavy", "volley", "challenge", "firebolt", "fireball", "icebolt", "nova", "lightning", "chain"} {
 			room.learn(hero, skill, 1)
 		}
 		room.setStamina(hero, 100) // Which the many strikes leave little of
@@ -1250,6 +1250,15 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 		home := room.rules.actors[j]
 		room.put(heroes[i], home.x+60, home.y+40)
 	}
+	turnToNearest := func(hero *Actor) {
+		var near *Actor
+		for _, a := range room.rules.actors {
+			if a.kind.Faction != hero.kind.Faction && (near == nil || hero.distanceTo(a.x, a.y) < hero.distanceTo(near.x, near.y)) {
+				near = a
+			}
+		}
+		room.look(hero, math.Atan2(near.y-hero.y, near.x-hero.x))
+	}
 	for i := range ticks {
 		hero := heroes[script.Intn(len(heroes))]
 		room.key(hero, moveKeys[script.Intn(len(moveKeys))], script.Intn(2) == 0)
@@ -1261,14 +1270,7 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 			room.dodge(hero, script.Float64()*6)
 		}
 		if script.Intn(8) == 0 {
-			// Towards the enemy closest to it, so that the guard meets blows
-			var near *Actor
-			for _, a := range room.rules.actors {
-				if a.kind.Faction != hero.kind.Faction && (near == nil || hero.distanceTo(a.x, a.y) < hero.distanceTo(near.x, near.y)) {
-					near = a
-				}
-			}
-			room.look(hero, math.Atan2(near.y-hero.y, near.x-hero.x))
+			turnToNearest(hero) // So that the guard meets blows
 			room.guard(hero, script.Intn(3) > 0)
 		}
 		if attributes.Intn(10) == 0 {
@@ -1301,11 +1303,12 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 				spend(hero)
 			}
 		}
-		if i > ticks*2/3 && uses.Intn(5) == 0 {
+		if i > ticks*2/3 && uses.Intn(3) == 0 {
 			hero := heroes[uses.Intn(len(heroes))]
 			if uses.Intn(4) == 0 {
 				spend(hero)
 			}
+			turnToNearest(hero)
 			room.use(hero, usable[uses.Intn(len(usable))])
 		}
 		events := room.run(tick)
@@ -1328,7 +1331,7 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 // AC3.2 of the stamina: rolls are among the inputs. AC2.7 of the guard: so are guards, some of which parry.
 // AC2.5 of the attributes: and points that heroes move. AC2.6 of the skills: and ranks.
 // AC1.12 of the active skills: and those. AC1.8 of Challenge: and that one. AC2.7 of mana: and
-// both spells. no e2e because determinism shows only in a seeded room.
+// the spells. AC3.5 of Frost and Lightning: and slow enemies, and a chain. no e2e because determinism shows only in a seeded room.
 func TestSameInputs_SameGame(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -1358,13 +1361,15 @@ func TestSameInputs_SameGame(t *testing.T) {
 			first, other := played(1), played(2)
 			foundWay, hasSide, hasRaiders, foundPosts := false, false, false, make(map[place]bool)
 			hows, attrs, skills := make(map[any]bool), make(map[any]bool), make(map[string]bool)
-			hasBulwark, hasTaunted, hasExploded, used := false, false, false, make(map[any]bool)
+			hasBulwark, hasTaunted, hasExploded, hasSlowed, hasChained, used := false, false, false, false, false, make(map[any]bool)
 			tt.play(t, 1, ticks, func(room *testRoom, tick int, states []map[string]interface{}, events []*game_objects.GameEvent) {
 				for _, event := range ofType(events, EventActorDefended) {
 					hows[event.Data["how"]] = true
 				}
 				hasExploded = hasExploded || len(ofType(events, EventExploded)) > 0
+				hasChained = hasChained || slices.ContainsFunc(ofType(events, EventChained), func(e *game_objects.GameEvent) bool { return len(e.Data["points"].([][2]float64)) > 2 })
 				hasTaunted = hasTaunted || len(ofType(events, EventActorTaunted)) > 0
+				hasSlowed = hasSlowed || slices.ContainsFunc(room.rules.actors, (*Actor).isSlow)
 				for _, a := range room.rules.actors {
 					if a.brain == nil {
 						attrs[a.attributesText()], skills[a.skillsText()] = true, true
@@ -1419,6 +1424,12 @@ func TestSameInputs_SameGame(t *testing.T) {
 			}
 			if !hasExploded {
 				t.Error("no spell explodes")
+			}
+			if !hasChained {
+				t.Error("no spell goes on from one enemy to another")
+			}
+			if !hasSlowed {
+				t.Error("no spell slows an enemy")
 			}
 			if len(attrs) < 20 {
 				t.Errorf("the heroes have only %d ways to spend their points", len(attrs))

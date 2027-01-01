@@ -94,6 +94,8 @@ type Actor struct {
 	chargeLeftPx             float64
 	chargeFromX, chargeFromY float64
 	trampled                 []*Actor
+	// slowUntil is when the slow of an enemy ends, or zero without one (see slow.go)
+	slowUntil time.Time
 
 	// diedAt is when the actor died, if it is dead
 	dead   bool
@@ -219,6 +221,7 @@ func (a *Actor) live(x, y float64) {
 	a.health, a.staminaLeft = full.maxHealth, float64(full.maxStamina)
 	a.setMana(float64(full.maxMana))
 	a.dead = false
+	a.slowUntil = time.Time{}
 	a.stop()
 	if a.brain != nil {
 		a.brain.wasEngaged = false
@@ -235,6 +238,7 @@ func (a *Actor) die() {
 	a.diedAt = a.clock.Now()
 	a.health = 0
 	a.dx, a.dy = 0, 0
+	a.slowUntil = time.Time{}
 	a.stop()
 	a.endTalk()
 	a.itemAction = nil
@@ -310,6 +314,7 @@ func (a *Actor) publish() bool {
 	} else {
 		next[StateEngaged] = a.brain.target != nil
 		next[StateControlled] = a.followsInputs()
+		next[StateSlow] = a.slowMs()
 	}
 	if a.kind.Boss != nil {
 		next[StateAttack] = ""
@@ -586,10 +591,14 @@ func (a *Actor) payFor(cost float64, isSpell bool) bool {
 
 // speed returns how fast the actor walks now.
 func (a *Actor) speed() float64 {
+	speed := a.kind.SpeedPxPerSec
 	if a.guardUp {
-		return a.kind.Guard.SpeedPxPerSec
+		speed = a.kind.Guard.SpeedPxPerSec
 	}
-	return a.kind.SpeedPxPerSec
+	if a.isSlow() {
+		speed *= slowSpeed
+	}
+	return speed
 }
 
 // steer returns the direction that the held keys give, as a vector of length 1 or 0. Of two opposite

@@ -59,6 +59,30 @@ export const SOUNDS = {
         { wave: 'sine', from: 150, to: 38, sec: 0.4, gain: 0.75 },
         { noise: 'lowpass', from: 2600, to: 120, sec: 0.6, gain: 0.8 },
     ],
+    // Glass that rings, and a cold breath
+    icebolt: [
+        { wave: 'triangle', from: 1900, to: 1300, sec: 0.2, gain: 0.35 },
+        { noise: 'highpass', from: 2500, to: 5200, sec: 0.25, gain: 0.35 },
+    ],
+    // Ice that grows over the ground and cracks
+    nova: [
+        { noise: 'bandpass', from: 5000, to: 900, sec: 0.5, gain: 0.6 },
+        { wave: 'triangle', from: 1500, to: 500, sec: 0.35, gain: 0.35 },
+        { noise: 'highpass', from: 3000, to: 6000, sec: 0.08, gain: 0.5, at: 0.18 },
+        { noise: 'highpass', from: 3500, to: 6500, sec: 0.08, gain: 0.4, at: 0.3 },
+    ],
+    // One sharp crack
+    lightning: [
+        { noise: 'highpass', from: 6000, to: 1200, sec: 0.12, gain: 0.7 },
+        { wave: 'sawtooth', from: 1400, to: 90, sec: 0.18, gain: 0.35 },
+    ],
+    // Three cracks, one after the other, and thunder
+    chain: [
+        { noise: 'highpass', from: 6000, to: 1500, sec: 0.1, gain: 0.7 },
+        { noise: 'highpass', from: 6500, to: 1800, sec: 0.1, gain: 0.6, at: 0.08 },
+        { noise: 'highpass', from: 7000, to: 2000, sec: 0.1, gain: 0.5, at: 0.16 },
+        { noise: 'lowpass', from: 900, to: 70, sec: 0.7, gain: 0.7, at: 0.05 },
+    ],
     // Cloth that sweeps over the ground
     roll: [
         { noise: 'lowpass', from: 500, to: 1400, sec: 0.14, gain: 0.45 },

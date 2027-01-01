@@ -452,6 +452,8 @@ func (r *rules) strike(a *Actor, attack *Attack) []*game_objects.GameEvent {
 		return r.loose(a, attack)
 	case MechanicCharge:
 		return r.trample(a, attack)
+	case MechanicChain:
+		return r.chain(a, attack)
 	default:
 		return r.sweep(a, attack)
 	}
@@ -711,7 +713,8 @@ func (r *rules) Reset() {
 // IsPublicEvent reports whether clients get events of a type.
 func (r *rules) IsPublicEvent(eventType game_objects.EventType) bool {
 	return eventType == EventActorHit || eventType == EventActorDefended || eventType == EventActorDied ||
-		eventType == EventActorTaunted || eventType == EventExploded || eventType == EventActorSpoke
+		eventType == EventActorTaunted || eventType == EventExploded || eventType == EventChained ||
+		eventType == EventActorSpoke
 }
 
 // RoomState returns the RoomState.

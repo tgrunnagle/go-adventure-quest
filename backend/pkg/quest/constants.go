@@ -35,6 +35,8 @@ const (
 	StateEngaged = "eng"
 	// StateControlled is whether inputs move an enemy now: it gets some and has a target
 	StateControlled = "ctl"
+	// StateSlow is the sim time in milliseconds at which the slow of an enemy ends, or 0 without one (see slow.go)
+	StateSlow = "slow"
 	// StateKills is how many enemies a hero has helped to kill since the reset
 	StateKills = "kills"
 	// StateLevel is the level of a hero, and StateXP its experience in all (see progression.go)
@@ -157,6 +159,9 @@ const (
 	// EventExploded is a bolt that has exploded: attackerID is who shot it, x and y are the centre, and radius is how far
 	// it reaches
 	EventExploded game_objects.EventType = "exploded"
+	// EventChained is one use of a chain, also if it strikes nobody: attackerID, x and y, which are those of the hero, and
+	// points, the places [x, y] that it goes to one after the other, from the hero to the last enemy that it reaches
+	EventChained game_objects.EventType = "chained"
 	// EventActorSpoke is what an actor says to everybody in its zone: objectID and text
 	EventActorSpoke game_objects.EventType = "actor_spoke"
 )

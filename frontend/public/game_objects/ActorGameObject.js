@@ -1,8 +1,9 @@
 import { wrapAngle } from '../Aim.js';
 import { groundOval, project, projectAngle, projectedLength } from '../Camera.js';
 import { Constants } from '../Constants.js';
+import { drawNova } from '../NovaEffects.js';
 import { playerColor } from '../PlayerColor.js';
-import { levelShare, skillSlots, sweepOfSkill, tauntRadiusOf } from '../Progression.js';
+import { levelShare, novaReachOf, skillSlots, sweepOfSkill, tauntRadiusOf } from '../Progression.js';
 import { FRAMES, ROLL_FRAMES, sprites } from '../Sprites.js';
 import { bowPose, MAUL_RAISED_RAD, REST_RAD, SKILL_LOOKS, sweepPose, weaponAngle, weaponOf, WINDUP } from '../Weapons.js';
 import { drawAtScale, drawOutlinedText, GameObjectWithPosition } from './GameObject.js';
@@ -75,6 +76,11 @@ class ActorGameObject extends GameObjectWithPosition {
 
     describe() {
         return { name: this.serverState.name, color: this.color };
+    }
+
+    // Whether a spell has slowed it. Only enemies get slow
+    get isSlow() {
+        return false;
     }
 
     // The state that the actor is drawn with
@@ -151,6 +157,12 @@ class ActorGameObject extends GameObjectWithPosition {
         if (isAway) this.drawWeapon(canvasCtx, timestamp, x, middle, dir);
         sprites.draw(canvasCtx, this.sprite + pose + step, left, top, { flip });
         if (this.tintSprite) sprites.draw(canvasCtx, this.tintSprite + pose + step, left, top, { flip, tint: this.color });
+        if (this.isSlow) {
+            canvasCtx.save();
+            canvasCtx.globalAlpha *= Constants.ACTOR_SLOW_ALPHA;
+            sprites.draw(canvasCtx, this.sprite + pose + step, left, top, { flip, tint: Constants.ACTOR_SLOW_COLOR, isFlat: true });
+            canvasCtx.restore();
+        }
         if (!isAway) this.drawWeapon(canvasCtx, timestamp, x, middle, dir);
         canvasCtx.restore();
     }
@@ -186,7 +198,7 @@ class ActorGameObject extends GameObjectWithPosition {
     drawPlain(canvasCtx, x, y, dir) {
         const { rad } = this.serverState;
         const angle = projectAngle(dir);
-        canvasCtx.fillStyle = this.color;
+        canvasCtx.fillStyle = this.isSlow ? Constants.ACTOR_SLOW_COLOR : this.color;
         canvasCtx.beginPath();
         canvasCtx.arc(x, y, rad, 0, Math.PI * 2);
         canvasCtx.fill();
@@ -304,14 +316,17 @@ export class HeroGameObject extends ActorGameObject {
     }
 
     // Over its shadow, while it taunts, a ring on the ground as far as that goes: faint in the wind-up, and then bright until
-    // it fades
+    // it fades. And the ring of ice of a spell that strikes all around it
     renderGround(canvasCtx, timestamp) {
         super.renderGround(canvasCtx, timestamp);
         const { x, y } = project(this.place(timestamp)); // Also brings what it is shown to do up to date
         const { sw, atk, dead } = this.shown;
-        const radius = sw && !dead ? tauntRadiusOf(this.serverState, atk) : null;
-        if (radius === null) return;
+        if (!sw || dead) return;
         const sec = Math.max(0, timestamp - this.swingStartMs) / 1000;
+        const reach = novaReachOf(atk);
+        if (reach !== null) drawNova(canvasCtx, x, y, this.serverState.rad + reach, sw === WINDUP ? null : sec);
+        const radius = tauntRadiusOf(this.serverState, atk);
+        if (radius === null) return;
         canvasCtx.save();
         canvasCtx.globalAlpha = sw === WINDUP ? Constants.HERO_TAUNT_WINDUP_ALPHA : Math.max(0, 1 - sec / Constants.HERO_TAUNT_FADE_SEC);
         canvasCtx.strokeStyle = Constants.HERO_TAUNT_COLOR;
@@ -341,9 +356,9 @@ export class HeroGameObject extends ActorGameObject {
         canvasCtx.restore();
     }
 
-    // The flame of a spell in the wind-up of its cast: it grows in front of the hero, where its bolt then flies, and as long
-    // as the projection shows that way, as the bolt
-    drawFlame(canvasCtx, timestamp, x, y, dir) {
+    // The flame, the ice or the spark of a spell in the wind-up of its cast: it grows in front of the hero,
+    // as long as the projection shows that way
+    drawCast(canvasCtx, timestamp, x, y, dir) {
         const { sw, atk, rad } = this.shown;
         const { cast, castSec } = SKILL_LOOKS.get(atk) ?? {};
         if (!cast || sw !== WINDUP) return;
@@ -364,7 +379,7 @@ export class HeroGameObject extends ActorGameObject {
         const { act, rad } = this.shown;
         if (act !== GUARD) {
             super.drawWeapon(canvasCtx, timestamp, x, y, dir);
-            this.drawFlame(canvasCtx, timestamp, x, y, dir);
+            this.drawCast(canvasCtx, timestamp, x, y, dir);
             return;
         }
         const { frame } = this.weaponPose('', 0);
@@ -569,6 +584,10 @@ export class EnemyGameObject extends ActorGameObject {
     // Shows for a second that a hero has taunted it
     markTaunted(nowMs) {
         this.tauntedAtMs = nowMs;
+    }
+
+    get isSlow() {
+        return this.serverState.slow > 0;
     }
 
     // One of a kind that this client does not know looks like a skeleton

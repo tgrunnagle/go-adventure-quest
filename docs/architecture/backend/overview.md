@@ -120,6 +120,8 @@ backend/
     │   ├── active.go                 # The active skills: their attacks, numbers and cooldowns
     │   ├── challenge.go              # The heal and the taunt of Challenge
     │   ├── mana.go                   # The mana of heroes, which spells cost
+    │   ├── slow.go                   # How spells slow enemies
+    │   ├── chain.go                  # The strikes of Chain Lightning, one after the other
     │   ├── hotbar.go                 # The slots of heroes for their active skills
     │   ├── passage.go                # Passages to other zones, and what a hero takes along
     │   ├── gate.go                   # Gates, their levers and their bosses

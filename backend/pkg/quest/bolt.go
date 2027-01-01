@@ -12,7 +12,7 @@ import (
 )
 
 // Bolt is what a shot sends: it flies straight on until it hits somebody it can harm or a wall, or
-// has flown its range. That of some spells explodes there. It is as it was shot, whatever becomes of its shooter meanwhile.
+// has flown its range. That of some spells explodes there, and that of others goes on through whom it harms. It is as it was shot, whatever becomes of its shooter meanwhile.
 type Bolt struct {
 	*game_objects.BaseGameObject
 	shooter *Actor
@@ -21,7 +21,8 @@ type Bolt struct {
 	fromX, fromY float64
 
 	x, y, dx, dy float64
-	// passed are those that evaded it as it touched them or stepped out of its way, which it cannot hit any more
+	// passed are those that evaded it as it touched them or stepped out of its way, or that it has gone through, which it
+	// cannot hit any more
 	passed []*Actor
 	// leftPx is how far it still flies
 	leftPx float64
@@ -99,8 +100,7 @@ func (r *rules) loose(shooter *Actor, attack *Attack) []*game_objects.GameEvent 
 	return events
 }
 
-// fly moves a bolt for step seconds. It returns what it did to the one that it hit, if any, and its end, if it
-// ended.
+// fly moves a bolt for step seconds. It returns what it did to those that it hit, and its end, if it ended.
 func (r *rules) fly(b *Bolt, step float64) []*game_objects.GameEvent {
 	if b.isHeld {
 		return nil
@@ -119,9 +119,10 @@ func (r *rules) endBolt(b *Bolt) *game_objects.GameEvent {
 	return r.event(game_objects.EventObjectDestroyed, map[string]interface{}{"objectID": b.GetID()})
 }
 
-// advanceBolt moves a bolt for step seconds. It returns what it did to the one that it hit, if any, and whether
-// it ended. If it touches a hero with a hold it stays there until that is settled. One that explodes does so where it
-// touches somebody, at a wall, and at the end of its range.
+// advanceBolt moves a bolt for step seconds. It returns what it did to those that it hit, and whether it
+// ended. If it touches a hero with a hold it stays there until that is settled. One that explodes does so where it
+// touches somebody, at a wall, and at the end of its range. One that goes through whom it harms ends only at a guard that
+// stops it, at a wall, and at the end of its range.
 func (r *rules) advanceBolt(b *Bolt, step float64) (events []*game_objects.GameEvent, ended bool) {
 	attack := b.attack
 	fromX, fromY := b.x, b.y
@@ -129,8 +130,12 @@ func (r *rules) advanceBolt(b *Bolt, step float64) (events []*game_objects.GameE
 	wayX, wayY := unit(b.dx, b.dy)
 	x, y, free := r.travel(fromX, fromY, attack.BoltRadiusPx, wayX*distance, wayY*distance)
 
-	var first *Actor
-	firstAt := math.Inf(1)
+	// meeting is that it touches an actor, when it has gone a part of this way
+	type meeting struct {
+		with *Actor
+		at   float64
+	}
+	var meetings []meeting
 	for _, other := range r.actorsAlong(fromX, fromY, x, y, attack.BoltRadiusPx) {
 		if other.health == 0 || !b.shooter.canHarm(other) || slices.Contains(b.passed, other) {
 			continue
@@ -139,27 +144,37 @@ func (r *rules) advanceBolt(b *Bolt, step float64) (events []*game_objects.GameE
 		switch {
 		case touches && other.hold() == 0 && other.evadedAt(r.room.Clock().Now()):
 			b.passed = append(b.passed, other)
-		case touches && at < firstAt:
-			first, firstAt = other, at
+		case touches:
+			meetings = append(meetings, meeting{other, at})
 		}
 	}
-	if first != nil && attack.ExplosionRadiusPx > 0 {
-		b.x, b.y = fromX+(x-fromX)*firstAt, fromY+(y-fromY)*firstAt
+	slices.SortStableFunc(meetings, func(one, other meeting) int {
+		if one.at == other.at && attack.GoesThrough { // Such as of two that stand in the shooter
+			return cmp.Compare(one.with.distanceTo(fromX, fromY), other.with.distanceTo(fromX, fromY))
+		}
+		return cmp.Compare(one.at, other.at)
+	})
+	if len(meetings) > 0 && attack.ExplosionRadiusPx > 0 {
+		b.x, b.y = fromX+(x-fromX)*meetings[0].at, fromY+(y-fromY)*meetings[0].at
 		return r.explode(b), true
 	}
-	if first != nil {
-		events = r.touch(first, &contact{by: b.shooter, attack: attack, bolt: b, fromX: b.fromX, fromY: b.fromY})
-		if !b.isHeld {
+	for _, m := range meetings {
+		c := &contact{by: b.shooter, attack: attack, bolt: b, fromX: b.fromX, fromY: b.fromY}
+		events = append(events, r.touch(m.with, c)...)
+		if b.isHeld {
+			b.x, b.y = fromX+(x-fromX)*m.at, fromY+(y-fromY)*m.at
+			b.leftPx -= math.Hypot(b.x-fromX, b.y-fromY)
+			return events, false
+		}
+		if !attack.GoesThrough || c.isStopped {
 			return events, true
 		}
-		b.x, b.y = fromX+(x-fromX)*firstAt, fromY+(y-fromY)*firstAt
-		b.leftPx -= math.Hypot(b.x-fromX, b.y-fromY)
-		return nil, false
+		b.passed = append(b.passed, m.with)
 	}
 	b.x, b.y = x, y
 	b.leftPx -= distance
 	if free && b.leftPx > 0 {
-		return nil, false
+		return events, false
 	}
 	if attack.ExplosionRadiusPx > 0 {
 		events = r.explode(b)
@@ -180,7 +195,7 @@ func (r *rules) explode(b *Bolt) []*game_objects.GameEvent {
 			r.solids.Blocks(b.x, b.y, other.x, other.y) {
 			continue
 		}
-		events = append(events, r.touch(other, &contact{by: b.shooter, attack: b.attack, blast: geo.NewPoint(b.x, b.y), fromX: b.fromX, fromY: b.fromY})...)
+		events = append(events, r.touch(other, &contact{by: b.shooter, attack: b.attack, source: geo.NewPoint(b.x, b.y), fromX: b.fromX, fromY: b.fromY})...)
 	}
 	return events
 }

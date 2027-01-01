@@ -39,8 +39,8 @@ The shared `sprites` instance:
 |--------|---------|
 | `load()` | Starts loading the sheets, once, from `Game.initGame()`. A sheet that fails logs one error |
 | `isLoaded()` | Whether the named sheets can be drawn |
-| `draw()` | Draws a frame, optionally mirrored or tinted |
-| `tintedFrame()` | A frame multiplied by a colour, cached per frame and colour |
+| `draw()` | Draws a frame, optionally mirrored, and multiplied by a colour (`tint`) or all in it (`isFlat`) |
+| `tintedFrame()` | A frame multiplied by a colour, or filled with it if `isFlat` is set, cached per frame, colour and `isFlat` |
 | `reset()` | Drops the tinted frames, from `GameStateManager.reset()` |
 
 **Plain-shape fallback.** The game never waits for art. Until a sheet loads, or if it fails,
