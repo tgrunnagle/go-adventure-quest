@@ -1,11 +1,10 @@
 import {
-  clickCreateNewWorld, closeRoomSettings, createGame, exitGame, expect, expectInGame, expectPlayerMoves, expectPlayers, fillJoinForm,
-  heldObjects, heroOf, inMenu, joinGame, openCreateForm, openRoomSettings, roomSettings, startGame, startTwoPlayerGame,
-  menuOf, submitJoinForm, test,
+  addToCreate, clickCreateNewWorld, closeRoomSettings, continueButton, createGame, exitGame, expect, expectInGame, expectPlayerMoves,
+  expectPlayers, fillCreateForm, fillJoinForm, heldObjects, heroOf, inMenu, joinGame, menuOf, openCreateForm, openLobbyWith,
+  openRoomSettings, roomSettings, startGame, startTwoPlayerGame, STORAGE_KEY, storedWorld, submitJoinForm, test,
 } from './game.js';
 import { BOW, walkToPlace } from './quest.js';
 
-const STORAGE_KEY = 'adventure-quest.worlds';
 const LOST_AT_CLOSE = 4000;
 
 const worldsList = (page) => page.getByRole('region', { name: 'Your Worlds' });
@@ -34,17 +33,6 @@ const expectBow = (page, name) => expect.poll(async () => {
 }).toBe(true);
 
 const storedWorlds = (page) => page.evaluate((key) => JSON.parse(window.localStorage.getItem(key)), STORAGE_KEY);
-
-// Puts a text in the storage of the page, and opens the lobby with it
-async function openLobbyWith(page, text) {
-  await page.goto('/');
-  await page.evaluate(([key, text]) => window.localStorage.setItem(key, text), [STORAGE_KEY, text]);
-  await page.reload();
-}
-
-const storedWorld = (i) => ({
-  code: `OLD${i}`, name: `World ${i}.`, password: 'PASSWORD', playerName: 'Alice', players: [], playedAt: 1000 + i,
-});
 
 // Lets the test cut the connections of a page, which has to open its game after this
 async function controlConnection(page) {
@@ -116,9 +104,44 @@ test('AC1.1: a world that a player made is in its lobby, opens with the bow it p
   await expect(entries(alice)).toHaveCount(1);
 
   const other = await newPlayerPage();
-  await openCreateForm(other);
-  await expect(other.getByLabel('World Name')).toBeVisible();
+  await other.goto('/');
+  await expect(other.getByRole('button', { name: 'Create New World' })).toBeVisible();
   await expect(worldsList(other)).toHaveCount(0);
+});
+
+test('AC2.1 of #89: a player who opens the page anew continues in the world played last, with the same hero', async ({ newPlayerPage }) => {
+  const alice = await newPlayerPage();
+  await createGame(alice, 'Alice');
+  await pickUpBow(alice, 'Alice');
+  await exitGame(alice);
+  await alice.goto('/');
+  await expect(continueButton(alice)).toContainText('Browser test');
+  await continueButton(alice).click();
+  await expectInGame(alice, 'Alice');
+  await expectBow(alice, 'Alice');
+  await exitGame(alice);
+
+  // A second world is the last one until the first is played again
+  await addToCreate(alice, { scriptedEnemies: true });
+  await openCreateForm(alice);
+  await fillCreateForm(alice, 'Alice');
+  await alice.getByLabel('World Name').fill('Dusk');
+  await alice.getByRole('button', { name: 'Start Game' }).click();
+  await expectInGame(alice, 'Alice');
+  await exitGame(alice);
+  await alice.goto('/');
+  await continueButton(alice).click();
+  await expectInGame(alice, 'Alice');
+  await expect(alice.getByRole('heading', { name: 'World: Dusk' })).toBeVisible();
+  await exitGame(alice);
+  await playFromList(alice, 'Alice');
+  await exitGame(alice);
+  await alice.goto('/');
+  await expect(continueButton(alice)).toContainText('Browser test');
+  await continueButton(alice).click();
+  await expectInGame(alice, 'Alice');
+  await expect(alice.getByRole('heading', { name: 'World: Browser test' })).toBeVisible();
+  await expectBow(alice, 'Alice');
 });
 
 test('AC1.9 of #64: a world on the Arena that the page before kept is listed without its map, and opens', async ({ newPlayerPage }) => {
@@ -228,8 +251,9 @@ for (const [what, text] of [
     const errors = [];
     page.on('pageerror', error => errors.push(error));
     await openLobbyWith(page, text);
-    await clickCreateNewWorld(page);
+    await expect(page.getByRole('button', { name: 'Create New World' })).toBeVisible();
     await expect(worldsList(page)).toHaveCount(0);
+    await clickCreateNewWorld(page);
     await startGame(page, 'Alice');
     await exitGame(page);
     await expect(entryNames(page)).toHaveText(['Browser test']);

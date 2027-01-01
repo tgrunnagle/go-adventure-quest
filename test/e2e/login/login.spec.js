@@ -1,5 +1,5 @@
 import {
-  addToCreate, clickCreateNewWorld, closeRoomSettings, exitGame, expect, expectInGame, expectPlayerMoves, expectPlayers,
+  addToCreate, clickCreateNewWorld, closeRoomSettings, continueButton, exitGame, expect, expectInGame, expectPlayerMoves, expectPlayers,
   heldObjects, heroOf, openRoomSettings, roomOf, roomSettings, submitJoinForm, test,
 } from '../game.js';
 import { BOW, holdKeys, keysTo, letGo, noteEnemies, walkToPlace, weaponOf } from '../quest.js';
@@ -476,6 +476,32 @@ test('AC2.5: after a sign-out Keycloak asks for the password again, and the next
   await expect(entries(page).first()).toContainText(`As ${ann.name}`);
   await page.getByRole('button', { name: 'Play Browser test' }).click();
   await expectInGame(page, ann.name);
+});
+
+test('AC2.5 of #89: Continue opens the world of the account that signed in, and not that of another one in the same browser', async ({ newPlayerPage }) => {
+  const [ann, ben] = [await newAccount('ann'), await newAccount('ben')];
+  const page = await newPlayerPage();
+  await page.goto('/');
+  await expect(signInButton(page)).toBeVisible();
+  await expect(page.getByRole('button')).toHaveCount(1);
+
+  const codes = {};
+  for (const account of [ann, ben]) {
+    await signIn(page, account);
+    // Ben sees nothing of the world of Ann
+    await expect(page.getByRole('button', { name: 'Create New World' })).toBeVisible();
+    await expect(continueButton(page)).toHaveCount(0);
+    codes[account.name] = (await createWorld(page, account)).code;
+    await exitGame(page);
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await expect(signInButton(page)).toBeVisible();
+    await expect(page.getByRole('button')).toHaveCount(1);
+  }
+  // The world of Ben was played last in this browser
+  await signIn(page, ann);
+  await continueButton(page).click();
+  await expectInGame(page, ann.name);
+  expect((await roomOf(page)).code).toBe(codes[ann.name]);
 });
 
 test('every text can be read of the card to sign in, and of the bar that names the account', async ({ newPlayerPage }) => {

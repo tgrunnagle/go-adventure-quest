@@ -8,7 +8,7 @@ the game whose code it started from.
 ## Features
 
 - Online multiplayer: create a world and share its code and password
-- The lobby lists the worlds you have played in this browser, and a page finds its way back into its world after
+- The lobby lists the worlds you have played in this browser, with a button into the last one, and a page finds its way back into its world after
   the server restarted
 - Heroes seen from an angle who fight skeletons, archers, brutes, shieldbearers, marauders and hunters together, and a boss, in a world
   of three large zones that heroes walk between

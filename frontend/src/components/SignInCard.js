@@ -8,7 +8,7 @@ const SignInCard = () => {
     <section className="option-card sign-in-card" aria-label="Sign in">
       {reason && <div className="error" role="status">{reason}</div>}
       {!isPossible && <div className="error">{INSECURE_TEXT}</div>}
-      <button type="button" className="btn" disabled={!isPossible} onClick={() => signIn()}>Sign in</button>
+      <button type="button" className="btn main-button" disabled={!isPossible} onClick={() => signIn()}>Sign in</button>
     </section>
   );
 };
