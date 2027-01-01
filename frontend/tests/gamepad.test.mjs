@@ -60,16 +60,16 @@ test('each control sends one press and one release', async (t) => {
     }
 });
 
-// AC2.2 of the active skills: LB and the two sticks use the skills after the first, A is in the browser test too
-test('A, LB and the presses of the two sticks use the four skills where the right stick aims, and none of them strikes', async (t) => {
+// AC2.2 of the active skills: LB and the two sticks use the slots after the first, A is in the browser test too
+test('A, LB and the presses of the two sticks use the skills in the four slots where the right stick aims, and none of them strikes', async (t) => {
     const { game, padFrame, sent } = await loadGameWithInput(t);
-    const skills = 'bash:1,whirl:1,heavy:1,volley:1';
+    const state = { skills: 'bash:1,whirl:1,heavy:1,volley:1,challenge:1', bar: 'volley,bash,challenge,heavy' };
     const acts = () => sent().filter(({ type }) => type !== 'ClientState');
     padFrame({}, 1000);
-    [['sword', 0, 'bash'], ['sword', 4, 'whirl'], ['bow', 10, 'heavy'], ['bow', 11, 'volley']].forEach(([kind, button, skill], i) => {
+    [['bow', 0, 'volley'], ['sword', 4, 'bash'], ['sword', 10, 'challenge'], ['bow', 11, 'heavy']].forEach(([kind, button, skill], i) => {
         const aim = i - 1.5;
         const item = { id: 'item-1', objectType: 'item', kind: 'bow', x: 0, y: 0, own: PLAYER_ID };
-        const { objectStates } = playerUpdate({ skills, wpn: kind, eq: kind === 'bow' ? 'item-1' : '' });
+        const { objectStates } = playerUpdate({ ...state, wpn: kind, eq: kind === 'bow' ? 'item-1' : '' });
         game.gameStateManager.handleGameStateUpdate({ objectStates: { ...objectStates, 'item-1': item } });
         sent();
         padFrame({ axes: aimStick(aim), buttons: { [button]: 1 } }, 2000 + 200 * i);
@@ -79,7 +79,7 @@ test('A, LB and the presses of the two sticks use the four skills where the righ
         padFrame({}, 2020 + 200 * i);
         assert.deepEqual(acts(), [], `${skill}, held and let go`);
         // The skills of the other weapon
-        const others = button < 10 ? [10, 11] : [0, 4];
+        const others = kind === 'bow' ? [4] : [0, 11];
         others.forEach(other => [{ buttons: { [other]: 1 } }, {}].forEach(held => padFrame(held, 2030 + 200 * i)));
         assert.deepEqual(acts(), [], `with a ${kind}`);
     });

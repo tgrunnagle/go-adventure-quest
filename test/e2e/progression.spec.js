@@ -13,8 +13,8 @@ const attribute = (page, name) => row(page, 'Attributes', name);
 const skill = (page, name) => row(page, 'Skills', name);
 const ADD_BUTTONS = ['Strength', 'Dexterity', 'Constitution'].flatMap(name => [`${name} +1`, `${name} +5`]);
 // Those that a hero can learn at level 2, and those that need more
-const SKILLS = ['Sharp Edge', 'Bash', 'True Flight', 'Heavy Shot', 'Vigor', 'Deep Breath', 'Whirl', 'Volley', 'Bulwark'];
-const FIRST_SKILLS = 6;
+const SKILLS = ['Sharp Edge', 'Bash', 'True Flight', 'Heavy Shot', 'Vigor', 'Deep Breath', 'Challenge', 'Whirl', 'Volley', 'Bulwark'];
+const FIRST_SKILLS = 7;
 
 // What the page knows of the numbers of a hero that its attributes and its skills change
 const fullOf = async (page, name) => {

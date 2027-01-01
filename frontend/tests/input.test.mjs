@@ -94,7 +94,7 @@ test('the stamina bar flashes when a press finds none', async (t) => {
     };
     for (const [name, pressIt] of Object.entries(presses)) {
         for (const [state, flashes] of [[{ st: 0 }, true], [{ st: 1 }, false], [{ st: 0, dead: true }, false]]) {
-            game.gameStateManager.handleGameStateUpdate(playerUpdate({ skills: 'bash:1', ...state }));
+            game.gameStateManager.handleGameStateUpdate(playerUpdate({ skills: 'bash:1', bar: 'bash,,,', ...state }));
             hero().staminaFlashStartMs = null;
             pressIt();
             assert.equal(hero().isStaminaFlashing(performance.now()), flashes, `${name} with ${JSON.stringify(state)}`);
@@ -106,8 +106,8 @@ test('the stamina bar flashes when a press finds none', async (t) => {
     assert.equal(hero().isStaminaFlashing(performance.now()), false, 'to walk costs nothing');
 });
 
-// AC2.1 and AC2.2 of the active skills
-test('the keys 1 to 4 use the skills that the hero has learned with the weapon that it has or was asked for', async (t) => {
+// AC2.1 and AC2.2 of the active skills, and AC2.1 of the slots
+test('the keys 1 to 4 use the skills in the slots of the hero with the weapon that it has or was asked for', async (t) => {
     const { game, press, sent } = await loadGameWithInput(t);
     const bow = { id: 'bow-1', objectType: 'item', kind: 'bow', x: 0, y: 0, own: PLAYER_ID };
     const update = (state) => {
@@ -121,16 +121,23 @@ test('the keys 1 to 4 use the skills that the hero has learned with the weapon t
     });
     update({});
     assert.deepEqual(used(), [], 'nothing learned');
-    const skills = 'edge:1,bash:1,whirl:2,heavy:1';
+    const skills = 'edge:1,bash:1,whirl:2,heavy:1,challenge:1';
     update({ skills });
+    assert.deepEqual(used(), [], 'nothing in a slot');
+    update({ skills, bar: ',heavy,challenge,bash' });
+    assert.deepEqual(used(), ['3 skill challenge', '4 skill bash'], 'in other slots');
+    update({ skills, wpn: 'bow', eq: 'bow-1', bar: ',heavy,challenge,bash' });
+    assert.deepEqual(used(), ['2 skill heavy', '3 skill challenge'], 'with a bow');
+    const bar = 'bash,whirl,heavy,';
+    update({ skills, bar });
     assert.deepEqual(used(), ['1 skill bash', '2 skill whirl']);
-    update({ skills, cd: 'bash:99999999999999' });
+    update({ skills, bar, cd: 'bash:99999999999999' });
     assert.deepEqual(used(), ['1 skill bash', '2 skill whirl'], 'the server decides in a cooldown');
-    update({ skills, dead: true });
+    update({ skills, bar, dead: true });
     assert.deepEqual(used(), []);
 
     // Held down, with a modifier, and in a field
-    update({ skills });
+    update({ skills, bar });
     press('1', { repeat: true });
     press('1', { ctrlKey: true });
     press('1', { metaKey: true });
@@ -141,11 +148,11 @@ test('the keys 1 to 4 use the skills that the hero has learned with the weapon t
     press('q');
     assert.deepEqual(sent().map(({ payload }) => payload), [{ type: 'equip', target: 'bow-1' }]);
     assert.deepEqual(used(), ['3 skill heavy']);
-    update({ skills, wpn: 'bow', eq: 'bow-1' });
+    update({ skills, bar, wpn: 'bow', eq: 'bow-1' });
     assert.deepEqual(used(), ['3 skill heavy']);
 
     // The newest aim goes first
-    update({ skills });
+    update({ skills, bar });
     game.wantedWeapon = null;
     game.handleCanvasMouseMove(overPlace(200, 100));
     press('1');

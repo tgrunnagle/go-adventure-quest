@@ -24,7 +24,19 @@ const Attribute = ({ attribute: { id, name, value, gives, canLower, heldBy }, fr
   </li>
 );
 
-const Skill = ({ skill: { id, name, rank, lastRank, now, next, details, needsWeapon, canLearn, missing, canUnlearn, heldBy }, onLearn, onUnlearn }) => (
+// For each slot a button that puts the skill there, or empties the slot that it is in
+const Slots = ({ id, name, slots, onAssign }) => (
+  <span className="slots" role="group" aria-label={`Slot of ${name}`}>
+    Slot
+    {slots.map((isHere, i) => (
+      <button key={i} type="button" className="btn" aria-label={`${name} in slot ${i + 1}`} aria-pressed={isHere} onClick={click(() => onAssign(isHere ? null : id, i + 1))}>
+        {i + 1}
+      </button>
+    ))}
+  </span>
+);
+
+const Skill = ({ skill: { id, name, rank, lastRank, now, next, details, needsWeapon, canLearn, missing, canUnlearn, heldBy, slots }, onLearn, onUnlearn, onAssign }) => (
   <li>
     <span>
       <strong>{name} {rank}{lastRank !== null && ` / ${lastRank}`}</strong>
@@ -38,13 +50,15 @@ const Skill = ({ skill: { id, name, rank, lastRank, now, next, details, needsWea
     <button type="button" className="btn" aria-label={`${name} −1`} disabled={!canUnlearn} onClick={click(() => onUnlearn(id))}>
       −1
     </button>
+    {slots !== null && <Slots id={id} name={name} slots={slots} onAssign={onAssign} />}
   </li>
 );
 
 // A window over the game with the level, the attributes and the skill trees of the player's hero. It is not modal, as the
 // inventory. sheet is that of heroSheet in Progression.js. onRaise gets the ID of an attribute and how many points to spend
-// on it, at most, and onLower, onLearn and onUnlearn the ID of an attribute or a skill
-const HeroWindow = ({ sheet, onRaise, onLower, onReset, onLearn, onUnlearn, onResetSkills, onClose }) => (
+// on it, at most, and onLower, onLearn and onUnlearn the ID of an attribute or a skill. onAssign gets the ID of an active skill,
+// or null to empty the slot, and the number of a slot from 1 on
+const HeroWindow = ({ sheet, onRaise, onLower, onReset, onLearn, onUnlearn, onAssign, onResetSkills, onClose }) => (
   <dialog open className="game-window hero-window" aria-labelledby="hero-title">
     <h2 id="hero-title">Hero</h2>
     <p>Level {sheet.level}</p>
@@ -64,7 +78,7 @@ const HeroWindow = ({ sheet, onRaise, onLower, onReset, onLearn, onUnlearn, onRe
           <h4>{name}</h4>
           <ul aria-label={name}>
             {skills.map((skill) => (
-              <Skill key={skill.id} skill={skill} onLearn={onLearn} onUnlearn={onUnlearn} />
+              <Skill key={skill.id} skill={skill} onLearn={onLearn} onUnlearn={onUnlearn} onAssign={onAssign} />
             ))}
           </ul>
         </React.Fragment>

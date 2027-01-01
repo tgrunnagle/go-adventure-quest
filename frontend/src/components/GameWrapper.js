@@ -217,6 +217,7 @@ const GameWrapper = ({
           onReset={() => window.gameInstance?.resetAttributes()}
           onLearn={(id) => window.gameInstance?.learnSkill(id)}
           onUnlearn={(id) => window.gameInstance?.unlearnSkill(id)}
+          onAssign={(id, slot) => window.gameInstance?.assignSlot(id, slot)}
           onResetSkills={() => window.gameInstance?.resetSkills()}
           onClose={toggleHero}
         />

@@ -12,7 +12,7 @@ import { OWN_ONLY_SOUNDS, SoundPlayer } from './Sounds.js';
 import { itemInReach } from './Inventory.js';
 import { ART_SCALE, FRAMES, sprites } from './Sprites.js';
 import { Walls } from './Walls.js';
-import { attackSetOfSkill } from './Progression.js';
+import { worksWith } from './Progression.js';
 import { weaponOf } from './Weapons.js';
 import { DEFAULT_THEME } from './RoomThemes.js';
 
@@ -109,7 +109,7 @@ export class GameStateManager {
 
     // That of the hero of this page's player
     newPrediction() {
-        return new Prediction((...way) => this.slide(...way), weapon => weaponOf(weapon).attackSet, attackSetOfSkill);
+        return new Prediction((...way) => this.slide(...way), weapon => weaponOf(weapon).attackSet, worksWith);
     }
 
     // The polygons of all that is a wall now: the blocks and the closed gates
@@ -268,6 +268,9 @@ export class GameStateManager {
                         break;
                     case "actor_defended":
                         this.handleActorDefended(event.data);
+                        break;
+                    case "actor_taunted":
+                        this.gameObjects[event.data["objectID"]]?.markTaunted?.(performance.now());
                         break;
                     case "actor_died":
                         this.handleActorDied(event.data);

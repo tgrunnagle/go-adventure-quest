@@ -342,14 +342,24 @@ export const button = (page, name, region = 'Attributes') => part(page, region).
 export const skillButton = (page, name) => button(page, name, 'Skills');
 export const row = (page, region, name) => part(page, region).getByRole('listitem').filter({ has: page.locator('strong', { hasText: name }) });
 
-// The player of a new hero fetches the bow of the camp and shoots the archer with it
-export async function shootArcher(page, name) {
+// The player of a new hero fetches the bow of the camp, and stands with it where it reaches the archer
+export async function takeBowToGate(page, name) {
   await walkToPlace(page, name, BOW);
   await page.keyboard.press('e');
   await expect.poll(async () => (await heldObjects(page, 'item')).find(({ kind }) => kind === 'bow')?.own).toBe((await heroOf(page, name)).id);
   await page.keyboard.press('q');
   await expect.poll(() => weaponOf(page, name)).toBe('bow');
   await walkToPlace(page, name, GATE);
+}
+
+// The player of a new hero fetches that bow and shoots the archer with it
+export async function shootArcher(page, name) {
+  await takeBowToGate(page, name);
+  await killArcher(page);
+}
+
+// The player of a hero with a bow at the gate shoots the archer
+export async function killArcher(page) {
   await expect.poll(async () => {
     await strike(page, ARCHER);
     return (await enemyOf(page, ARCHER)).dead;
