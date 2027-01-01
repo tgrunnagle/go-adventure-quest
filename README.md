@@ -166,10 +166,12 @@ The passage to the Crypt, a dungeon, is in the north-east of the Moor.
 | The active skills in your four slots | 1, 2, 3, 4 | A, LB, press the left stick, press the right stick |
 | Roll, where you walk or else backwards | Space | B |
 | Guard | Hold the right mouse button | Hold LT |
-| Pick up a weapon | E | Y |
+| Pick up a weapon, or else talk to somebody near you | E | Y |
+| In a conversation, answer | 1, 2, 3, 4, or click an answer | D-pad up and down, then A |
+| End a conversation | Escape, or walk away | Walk away |
 | Next weapon | Q | RB |
 | Inventory, to equip or drop a weapon | I | |
 | Your hero, to spend the points of its levels and choose the slots of its skills | K | |
-| Menu, with the code of the world, the settings and Exit Game | Escape | |
+| Menu, with the code of the world, the settings and Exit Game | Escape, without a conversation | |
 | Map of the zone, with the other players | M | |
 | Sound on or off | In "Settings" | |

@@ -268,12 +268,32 @@ func TestTalk_BeginsAndEnds(t *testing.T) {
 
 	t.Run("in another zone", func(t *testing.T) {
 		t.Parallel()
-		room, hero := guideRoom(t, empty(60, 40), "")
+		// The guide is 40 px from the east passage, so the hero still talks as it goes through
+		room, hero := passageRoom(t), (*Actor)(nil)
+		entries, err := parseNPCs([]byte(strings.Replace(guideNPC, `{"x": 20, "y": 20}`, `{"x": 23, "y": 10}`, 1)), room.gameMap)
+		if err != nil {
+			t.Fatal(err)
+		}
+		room.rules.placeNPCs(entries)
+		hero = room.join("ann")
+		room.put(hero, 470, 250)
 		room.talk(hero, guideID)
 		room.run(tick)
-		room.rules.PlayerLeft(hero.GetID())
-		if back := room.join("ann"); lineOf(t, back) != "" {
-			t.Errorf("a hero that comes back still has the line %q", lineOf(t, back))
+		room.put(hero, 510, 210)
+		gone := room.departures()
+		if len(gone) != 1 || lineOf(t, hero) != "Hello." {
+			t.Fatalf("the departures are %+v with the line %q, want the hero to leave as it talks", gone, lineOf(t, hero))
+		}
+		room.leave("ann")
+
+		next := passageRoom(t)
+		next.saved = room.saved
+		came := next.enter(engine.Join{PlayerID: "ann", Name: "ann", Username: "ann", Arrival: &engine.Arrival{Passage: "west", Luggage: gone[0].Luggage}})
+		for _, when := range []string{"as it arrives", "a tick later"} {
+			if got := lineOf(t, came); got != "" {
+				t.Errorf("%s the hero still has the line %q", when, got)
+			}
+			next.run(tick)
 		}
 	})
 }

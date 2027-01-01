@@ -193,7 +193,7 @@ test('a pad with fewer buttons and axes reads as let go', () => {
 // AC2.4 of the NPCs
 test('a controller begins to talk, moves between the choices, picks one, and then walks with the D-pad again', async (t) => {
     const { game, padFrame, update, actions, sent, heard } = await loadGameWithMaren(t);
-    const [A, Y, UP, DOWN] = [0, 3, 12, 13];
+    const [A, Y, UP, DOWN, LEFT, RIGHT] = [0, 3, 12, 13, 14, 15];
     const press = (button) => {
         padFrame({ buttons: { [button]: 1 } });
         padFrame({ buttons: { [button]: 1 } });
@@ -219,6 +219,9 @@ test('a controller begins to talk, moves between the choices, picks one, and the
         press(button);
         assert.deepEqual(heard().map(talk => talk.selected), [selected]);
     }
+    press(LEFT);
+    press(RIGHT);
+    assert.deepEqual(heard(), [], 'left and right choose nothing');
     assert.deepEqual(sent(), [], 'the D-pad does not walk');
     press(A);
     assert.deepEqual(actions(), [chooseMessage('npc-maren.hello.2')], 'and no skill');

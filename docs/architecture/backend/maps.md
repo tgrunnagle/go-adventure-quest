@@ -88,6 +88,7 @@ Items, checkpoints and enemies have the ID of their cell, such as `item-16-13`, 
 released, **never move or remove a cell of an item or a checkpoint, and never change the `id_prefix`**: worlds that have the item or a hero with that checkpoint could
 not be opened any more. New ones may be added, but a world that has the zone already does not get a new item.
 The ID of a gate, such as `gate-crypt-way-back`, is saved while it is open. A gate may go: worlds that had it open leave it out.
+The ID of an [NPC](npcs.md#state) has the `id_prefix` too, but its `id` in the file in place of its cell. It is not saved, so an NPC may move or go.
 
 ### The maps of the quest
 
