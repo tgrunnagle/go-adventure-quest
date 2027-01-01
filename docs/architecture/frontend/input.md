@@ -143,7 +143,8 @@ somewhere on the screen, `updatePad()` turns that into an angle on the ground wi
 2. `GameStateManager.updateAim()`, which it then calls, computes the aim from the stored pointer and the enemies, so
    it stays right while the player or an enemy walks under a still mouse. While the controller
    aims, it takes that angle and places the pointer `PAD_RETICLE_DISTANCE_PX` (120) from the
-   player along it, on the ground: on the screen that is nearer up and down than to the sides.
+   player along it, on the ground: on the screen that is nearer up and down than to the sides. Under a lock (see The lock below) the
+   angle only places the pointer, and the aim goes to the locked target.
 3. `sendDirection()` sends it as `ClientState` when `shouldSendAim()` (Aim.js) allows: the pointer
    position is known, the player exists and is alive, the socket is open, the aim differs from the
    server's by more than `AIM_SEND_TOLERANCE_RAD` the short way round, and `AIM_SEND_INTERVAL_MS`
@@ -160,7 +161,7 @@ the enemy is drawn. Of several the one with the largest `x + y` counts, which is
 enemy or an item, it is the pointer, so a player can aim ahead of an enemy. `aimedPlace()` in
 [GameStateManager.js](../../../frontend/public/GameStateManager.js) returns it, and the look of the hero, clicks, skills, the guard and a
 roll without keys use it. On an enemy it also has `height`, how far the mouse is above the feet of that on the screen. Clicks and skills send it, and the server
-lets the arrow or the spell [fly that high](../backend/websocket.md#websocket-protocol). A controller aims at no enemy and sends no `height`.
+lets the arrow or the spell [fly that high](../backend/websocket.md#websocket-protocol). Without a lock a controller aims at no enemy, and it never sends a `height`.
 
 **The lock.** Z locks the aim on an enemy, the locked target (`lockedId` and `lockedTarget` in GameStateManager.js). `switchLock()`
 there decides by the living enemy in the view whose figure is nearest to the reticle (`nearestEnemy()`): from the reticle to the middle of its
