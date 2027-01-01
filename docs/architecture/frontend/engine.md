@@ -168,7 +168,7 @@ for a spectator at the first living object with `isFollowed`, a hero. Without an
 the first one it shows the middle of the world.
 
 **The overlay scale** is how many CSS pixels a pixel of the overlay is wide: 1 up to a window of 1280×720 and then
-growing with it, so 1.5 at 1920×1080 (`overlayScaleOf()`). The HUD, "You died", the training info, the kill feed, and the
+growing with it, so 1.5 at 1920×1080 (`overlayScaleOf()`). The HUD, "You died", the training info, the kill feed, what the [main quest](effects.md#the-main-quest-storyjs) says, and the
 names and prompts in the world are drawn at it, so they stay readable in a small window. The reticle and the health bars grow
 with the world.
 

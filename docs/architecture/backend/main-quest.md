@@ -49,7 +49,8 @@ place, so everybody in the zone gets it. A boss that falls again says nothing, n
 ## Another chapter
 
 Add it to `story.json`, with its [boss](boss.md#another-boss) on a map that passages lead to. A [gate](maps.md#gates) can open as that one falls.
-In a world in which the boss of the new chapter has not fallen, its goal shows at once, also if those after it have.
+Its goal shows once the bosses of all chapters
+before it have fallen, and so at once in a world that has passed them, also if bosses of later chapters have fallen there.
 
 ## Tests
 

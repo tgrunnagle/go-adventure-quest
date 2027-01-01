@@ -132,6 +132,7 @@ frontend/
 │   ├── quest.test.mjs
 │   ├── sounds.test.mjs
 │   ├── sprites.test.mjs
+│   ├── story.test.mjs
 │   ├── view.test.mjs
 │   └── zone-map.test.mjs
 │

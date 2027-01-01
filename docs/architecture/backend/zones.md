@@ -75,7 +75,7 @@ The metadata of a map lists its [gates](maps.md#gates). In a room each is an obj
 block has them, the place of its `lever`, if it has one, and whether it is `open`. It has no bounding shape, so every player gets it, wherever its hero is, as every block.
 
 - **Closed** it is a wall for everybody: actors, charges, bolts and the sight of enemies stop at it, as at a block, and so does
-  [path finding](quest.md#path-finding).
+  [path finding](enemies.md#path-finding).
 - **It opens** as soon as a living hero is within 36 px (`LeverTouchPx`) of the lever with no wall and no closed gate in between, for
   everybody in the same tick (`pullLevers()`). So a gate whose lever is on one side of it cannot be opened from the other.
 - **One with a boss** has no lever, and no hero can open it. It opens in the tick in which the [boss](boss.md) falls (`openBossGates()`), and is open

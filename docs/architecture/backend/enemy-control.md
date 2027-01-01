@@ -6,7 +6,7 @@
 > **Code**: [`backend/pkg/engine/server/enemy_control.go`](../../../backend/pkg/engine/server/enemy_control.go),
 > [`backend/pkg/engine/types/api_types.go`](../../../backend/pkg/engine/types/api_types.go)
 >
-> **Related**: [The quest](quest.md#controlled-enemies), [WebSocket protocol](websocket.md),
+> **Related**: [Controlled enemies](enemies.md#controlled-enemies), [WebSocket protocol](websocket.md),
 > [HTTP API](http-api.md), [the Bot Service's side](../bot/enemy-service.md), [Server, rooms and events](rooms.md),
 > [SIEM events and client limits](siem-and-limits.md)
 
@@ -18,8 +18,8 @@ it: an enemy without inputs follows its script, so a room plays the same whether
 refuses, stops or does not exist.
 
 An enemy here is an actor that takes actions and that no player plays (`enemyIDs()`), so the engine names no
-game. Each [zone](zones.md) of a world is a room of its own here. A [script-only enemy](quest.md#script-only-enemies) takes none, so it is not one. Only the quest has any. An enemy's state key `ctl` says whether outside inputs move it now (see
-[controlled enemies](quest.md#controlled-enemies)).
+game. Each [zone](zones.md) of a world is a room of its own here. A [script-only enemy](enemies.md#script-only-enemies) takes none, so it is not one. Only the quest has any. An enemy's state key `ctl` says whether outside inputs move it now (see
+[controlled enemies](enemies.md#controlled-enemies)).
 
 ## Which rooms
 
