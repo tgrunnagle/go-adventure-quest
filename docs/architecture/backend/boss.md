@@ -62,7 +62,8 @@ The state key `atk` has the mechanic of the attack that it does, from the wind-u
 
 The first time in the life of a world that the Warden dies, `leaveItem()` puts a [greatsword](items.md#weapons-and-attack-sets) where it
 died, and `bury()` gives the experience. No map has a greatsword, so a world never has a second one. A Warden killed again leaves nothing and gives
-no experience, but counts as a kill.
+no experience, but counts as a kill. That first death also ends a chapter of the [main quest](main-quest.md), with the last words of the
+Warden, and opens the [gates](zones.md#gates) that name it.
 
 It stays dead for as long as the world is [awake](worlds.md). A world that wakes has it again, at its place with full health.
 
@@ -75,7 +76,7 @@ before there was a Warden has none there, so it finds one in its Crypt.
 
 It needs a kind in `kinds.json`, with a copy in bot2, a weapon without a cell in `items.json`, with a copy in bot2 and a look and a
 sprite in [Weapons.js](../../../frontend/public/Weapons.js), a map with a `hall` and its
-cell, a sprite, and a look in `ENEMY_LOOKS`. A page tells its attacks apart by their mechanics. A map has one hall, and all bosses on it share it.
+cell, a sprite, and a look in `ENEMY_LOOKS`. A page tells its attacks apart by their mechanics. It can have a [chapter](main-quest.md#another-chapter) of the main quest. A map has one hall, and all bosses on it share it.
 
 ## Tests
 

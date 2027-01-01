@@ -31,11 +31,11 @@ can [control its enemies](enemy-control.md).
 | [progression.go, attributes.go, skills.go, active.go, progression.json](progression.md) | The levels, attributes and skills of heroes, and what they give |
 | [brain.go](../../../backend/pkg/quest/brain.go) | The script of an enemy that is not script-only, and when it follows inputs instead |
 | [raid.go](../../../backend/pkg/quest/raid.go) | The script of a [script-only enemy](#script-only-enemies) with a sweep |
-| [stalk.go](../../../backend/pkg/quest/stalk.go) | The script of a script-only enemy with a shot, and its [firing places](#the-hunter) |
-| [boss.go](boss.md) | The script of [the Warden](boss.md), a boss, its hall, and what it leaves |
+| [stalk.go](#the-hunter) | The script of one with a shot, and its firing places |
+| [boss.go](boss.md) | The script of the Warden, a boss, its hall, and what it leaves |
 | [paths.go](../../../backend/pkg/quest/paths.go) | [Path finding](#path-finding) for script-only enemies |
-| [passage.go](../../../backend/pkg/quest/passage.go) | The [passages](zones.md#passages) to other zones, and what a hero takes along |
-| [gate.go](../../../backend/pkg/quest/gate.go) | The [gates](zones.md#gates) and their levers |
+| [passage.go](zones.md#passages), [gate.go](zones.md#gates) | The passages to other zones, and what a hero takes along; the gates |
+| [story.go, story.json](main-quest.md) | The main quest |
 | [npcs.go, npcs/](npcs.md) | The NPCs and their conversations |
 | [rules.go](../../../backend/pkg/quest/rules.go) | The `Ruleset`: the tick, blows, death, reset, the area a player sees |
 
@@ -289,12 +289,12 @@ type `hero` or `enemy`) has:
 | `kills` | Heroes only: the enemies it helped to kill since the reset |
 | `lvl`, `xp`, `attrs`, `skills` | Heroes only: its level, its experience, its spent attribute points and its learned skills ([keys](progression.md#state-keys)) |
 | `atk`, `cd`, `bar`, `mp`, `mmp` | Heroes only: the active skill that it uses now, when its cooldowns end, its slots and its mana now and at most ([keys](progression.md#state-keys)) |
-| `talk` | Heroes only: its [conversation](npcs.md#state) |
+| `talk`, `goal` | Heroes only: its [conversation](npcs.md#state) and its [goal](main-quest.md#the-goal) |
 | `cp` | Heroes only: the ID of its checkpoint, empty for the start |
 | `wpn`, `eq` | Heroes only: its weapon, and the ID of the item that it is ([items](items.md#items)) |
 
 A `bolt` has `id`, `x`, `y`, `dx`, `dy`, `dir`, `rad`, the `fac` of its shooter, `atk`, its skill or empty, and `z`, only how high it is drawn. A `checkpoint` has `id`,
-`x` and `y`, an `item` has [its own keys](items.md#items), an `npc` [too](npcs.md#state), a `passage` has `id`, `x`, `y` and `name`, that of the map it leads to, and a `gate` has `id`, `x`, `y`, `pts`, `lever` (`X` and `Y`) and `open`. IDs of checkpoints, enemies and items name
+`x` and `y`, an `item` has [its own keys](items.md#items), an `npc` [too](npcs.md#state), a `passage` has `id`, `x`, `y` and `name`, that of the map it leads to, and a `gate` has `id`, `x`, `y`, `pts`, `lever` (`X` and `Y`, if any) and `open`. IDs of checkpoints, enemies and items name
 their cell on the map, such as `enemy-30-9`, and on the Moor and in the Crypt the map too, such as `enemy-moor-96-45` ([why](maps.md#ids-that-worlds-keep)).
 
 | Event | Data |
@@ -304,6 +304,7 @@ their cell on the map, such as `enemy-30-9`, and on the Moor and in the Crypt th
 | `actor_taunted` | `objectID`, `attackerID`, `x`, `y`: an enemy by a hero ([Challenge](progression.md#challenge)) |
 | `exploded` | `x`, `y`, `radius`, `attackerID`: a bolt |
 | `actor_died` | `objectID`, `killerIDs` (everyone who harmed it in this life, first one first), `x`, `y` |
+| `actor_spoke` | `objectID`, `text`: the [last words](main-quest.md#the-last-words) of a boss |
 
 A bolt comes and goes with the engine's `object_created` and `object_destroyed`.
 

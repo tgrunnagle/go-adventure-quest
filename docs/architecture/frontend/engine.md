@@ -89,6 +89,7 @@ Manages game object instances, processes server updates, and renders to canvas.
 - `impact` - Impact instance, the shake and hit-pause of the last kill (see [Kill
   effects](effects.md#kill-effects-killeffectsjs))
 - `killFeed` - KillFeed instance (see [Kill feed](effects.md#kill-feed-killfeedjs))
+- `story` - Story instance (see [The main quest](effects.md#the-main-quest-storyjs))
 - `sounds` - SoundPlayer instance (see [Sounds](effects.md#sounds-soundsjs))
 - `fullUpdateSeq`, `objectSeqs`, `trainingInfoSeq` - The order of updates, reset by
   `startUpdateOrder()`: the first two are advanced by `recordUpdateOrder()` and read by
@@ -101,7 +102,7 @@ Manages game object instances, processes server updates, and renders to canvas.
 |--------|---------|
 | `handleGameStateUpdate()` | Processes full/partial state updates, creates/updates/destroys objects |
 | `handleActorHit()`, `handleActorDied()` | Show a blow and a death: the flash or the burst, the kill feed line, the sound, and for a death of or by the player the shake and the hit-pause |
-| `leaveZone()` | Drops every object, effect and overlay of a zone, but neither the pointer nor the kill feed. For a hero that goes into another zone, and a part of `reset()` |
+| `leaveZone()` | Drops every object, effect and overlay of a zone, but neither the pointer, nor the kill feed, nor the goal. For a hero that goes into another zone, and a part of `reset()` |
 | `updatePrediction()` | Tells the [prediction](prediction.md) (`prediction`) of a new state of the player's hero, once the walls of the update are there |
 | `updateCamera()` | Points the camera at the player's object, each frame |
 | `render()` | Draws the world, then the overlays and the reticle, at a time of the page and the sim time that it shows |
@@ -114,7 +115,7 @@ Manages game object instances, processes server updates, and renders to canvas.
 | `aimedPlace()` | The [place that the mouse aims at](input.md#aim-aimjs): that of the living enemy whose figure is under it, with the `height` of the mouse on that, or else the pointer |
 | `pointAlongAim()` | The point at a distance from the player along its aim |
 | `getAimState()` | Current player's aim, the server's aim for it, and whether it is alive |
-| `drawOverlay()` | Draws the HUD, the health of a [boss](objects.md#individual-game-objects) that fights, the training info and the kill feed at the overlay scale |
+| `drawOverlay()` | Draws the HUD, the health of a [boss](objects.md#individual-game-objects) that fights, the [main quest](effects.md#the-main-quest-storyjs), the training info and the kill feed at the overlay scale |
 | `drawTrainingInfo()` | Renders training mode overlay (top-right) and returns where it ends, so that the kill feed starts below it |
 | `isReticleShown()` | Whether there is a pointer position and a current player to aim |
 | `drawReticle()` | Draws the reticle at the pointer, or a plain ring until `quest.png` loads (`drawPlainReticle()`) |
@@ -137,7 +138,7 @@ of updates](protocol.md#order-of-updates)).
    theme from `mapTheme` (`BlockLayer.setTheme()`, see [Ground](rendering.md#ground-blocklayerjs)), and take `settings`,
    null when the update leaves it out
 5. Record the message's `seq` (`recordUpdateOrder()`)
-6. Process events: object_created, object_destroyed, actor_hit, actor_defended, actor_taunted, exploded, actor_died. One that names an object the
+6. Process events: object_created, object_destroyed, actor_hit, actor_defended, actor_taunted, exploded, actor_died, actor_spoke. One that names an object the
    client does not hold is ignored, except that a hit, a met blow and a kill of an unknown actor still get their sound,
    and a kill its line
 7. Store training info for overlay
@@ -209,6 +210,7 @@ Game timing and rendering constants:
 - Controller settings (`PAD_*`): press and release levels, reticle distance
 - Actors: the height of the middle of a body (`BODY_HEIGHT_PX`), walk frames, swing, bow draw, health bars, rolls, guard, stagger, taunt, shadows (`ACTOR_*`, `HERO_*`, `ENEMY_*`), bolts (`BOLT_*`), and the HUD with its bars and its active skills (`HUD_*`)
 - Explosions: times, colours and sparks (`EXPLOSION_*`)
+- What the main quest says: times, width, font and colours (`GOAL_*`, `NEW_GOAL_*`, `LAST_WORDS_*`, `STORY_*`)
 - Texts in the world, which are names and those at items and passages: colour, outline and its width (`WORLD_TEXT_*`)
 - Items: `PICKUP_PX = 40`, mirroring the server's `PickupPx`, the look of an item and its text (`ITEM_*`),
   and `WEAPON_WANTED_MS`

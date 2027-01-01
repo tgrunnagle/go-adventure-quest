@@ -34,6 +34,7 @@ Each heading of the old single file, in its old order, with the topic file that 
   - [Blocks and backdrop (BlockLayer.js)](frontend/rendering.md#ground-blocklayerjs)
   - [Kill effects (KillEffects.js)](frontend/effects.md#kill-effects-killeffectsjs)
   - [Kill feed (KillFeed.js)](frontend/effects.md#kill-feed-killfeedjs)
+  - [The main quest (Story.js)](frontend/effects.md#the-main-quest-storyjs)
   - [Sounds (Sounds.js)](frontend/effects.md#sounds-soundsjs)
   - [Constants (Constants.js)](frontend/engine.md#constants-constantsjs)
 - [React Application](frontend/react-app.md#react-application)

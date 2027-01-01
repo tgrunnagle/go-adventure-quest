@@ -122,7 +122,8 @@ backend/
     │   ├── mana.go                   # The mana of heroes, which spells cost
     │   ├── hotbar.go                 # The slots of heroes for their active skills
     │   ├── passage.go                # Passages to other zones, and what a hero takes along
-    │   ├── gate.go                   # Gates and their levers
+    │   ├── gate.go                   # Gates, their levers and their bosses
+    │   ├── story.go, story.json      # The main quest: its chapters, goals and last words
     │   ├── npcs.go, npcs/            # NPCs, their files, and the conversations of heroes
     │   ├── saved.go                  # What of the rules is saved with a world, and loaded again
     │   └── rules.go                  # The rules of a room: the tick, blows, death, reset, views

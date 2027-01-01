@@ -39,6 +39,7 @@ frontend/
 │   ├── ExplosionEffects.js         # The fire of a spell that explodes
 │   ├── KillEffects.js              # A kill's particles, shake and hit-pause, reduced motion
 │   ├── KillFeed.js                 # Who killed whom, at the top right
+│   ├── Story.js                    # The goal of the main quest, and the last words of a boss
 │   ├── PlayerColor.js              # The colour of a player, from its ID
 │   ├── PlayerName.js               # Cuts a name for the kill feed and the zone map
 │   ├── ZoneMap.js                  # Draws the zone map: walls, players and their names
@@ -211,6 +212,7 @@ menu](react-app.md#overlay-and-menu)). They connect via a global singleton:
 | Explosions | [ExplosionEffects.js](../../../frontend/public/ExplosionEffects.js) | `createExplosionAnimation` |
 | Kill effects | [KillEffects.js](../../../frontend/public/KillEffects.js) | `createBurstAnimation`, `Impact` |
 | Kill feed | [KillFeed.js](../../../frontend/public/KillFeed.js) | `KillFeed` |
+| Main quest | [Story.js](../../../frontend/public/Story.js) | `Story` |
 | Sounds and mute | [Sounds.js](../../../frontend/public/Sounds.js) | `SOUNDS`, `OWN_ONLY_SOUNDS`, `SoundPlayer` |
 | Sprite frames and drawing | [Sprites.js](../../../frontend/public/Sprites.js) | `SHEETS`, `FRAMES`, `sprites` |
 | Size of the view, scale of the overlay | [View.js](../../../frontend/public/View.js) | `viewOf()`, `overlayScaleOf()` |
