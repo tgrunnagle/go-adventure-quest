@@ -186,6 +186,8 @@ Each term links to the section that defines it.
   script ([actors](backend/quest.md#actors)).
 - **Faction**: the side of an actor; those of one side cannot harm each other
   ([actors](backend/quest.md#actors)).
+- **Footprint**: the circle on the ground that an actor takes up, with its radius (`rad`). Blows hit it, and not the figure
+  that is drawn ([attack mechanics](backend/quest.md#attack-mechanics)).
 - **Attack mechanic**: how the blow of an attack reaches others: a sweep, a shot, a charge or a taunt
   ([attack mechanics](backend/quest.md#attack-mechanics)).
 - **Bolt**: what an archer, a hunter or a hero with a bow shoots in the quest ([attack mechanics](backend/quest.md#attack-mechanics)).

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { beforeEach, test } from 'node:test';
 
 import { wrapAngle } from '../public/Aim.js';
-import { Camera, groundOval, project, projectAngle, unproject, unprojectAngle } from '../public/Camera.js';
+import { Camera, groundOval, project, projectAngle, projectedLength, unproject, unprojectAngle } from '../public/Camera.js';
 import { Constants } from '../public/Constants.js';
 import { GameStateManager } from '../public/GameStateManager.js';
 import { Solids } from '../public/Movement.js';
@@ -29,6 +29,7 @@ test('east is down to the right, south down to the left, and a cell is a diamond
         const way = project({ x: Math.cos(dir), y: Math.sin(dir) });
         assert.ok(Math.abs(wrapAngle(projectAngle(dir) - Math.atan2(way.y, way.x))) < 1e-9);
         assert.ok(Math.abs(wrapAngle(unprojectAngle(projectAngle(dir)) - dir)) < 1e-9);
+        assert.ok(Math.abs(projectedLength(dir) - Math.hypot(way.x, way.y)) < 1e-9);
         assert.ok(Math.abs(way.x) <= halfWidth / 10 + 1e-9 && Math.abs(way.y) <= halfHeight / 10 + 1e-9);
     }
     near(unproject(project({ x: 123.4, y: 567.8 })), { x: 123.4, y: 567.8 }, 'there and back');
@@ -119,6 +120,26 @@ test('AC1.4: whoever is further south-east covers the other, and an actor goes b
         const ctx = frame();
         const wall = topAt(manager, ctx, 25, 25);
         assert.equal(wall.order <= bodyOf(ctx), x + y > 1020, `the hero at ${x}, ${y}`);
+    }
+});
+
+// AC2.1 of the bolts that are drawn where they are
+test('a bolt behind an enemy or a wall is covered by it, and one before them covers them', () => {
+    const { manager, update, frame } = gameWith([heroState('ann', { x: 300, y: 300 })]);
+    // Each on both sides of the line on which x + y is the same, also where the bolt is further north or further east
+    for (const [x, y] of [[490, 490], [470, 520], [520, 470], [510, 510], [530, 480], [480, 530]]) {
+        const isInFront = x + y > 1000;
+        update(heroState('ann', { x: 300, y: 300 }), enemyState('bones', { x: 500, y: 500, rad: 15 }), boltState('bolt', { x, y, dx: 0 }));
+        const ctx = frame();
+        const [bolt, bones] = [bodyOf(ctx, 5), bodyOf(ctx, 15)];
+        assert.ok(bolt >= 0 && bones >= 0);
+        assert.equal(bolt > bones, isInFront, `an enemy, and the bolt at ${x}, ${y}`);
+    }
+    // A wall of one cell with its middle at (510, 510)
+    for (const [x, y] of [[495, 495], [480, 530], [530, 480], [525, 525], [540, 490], [490, 540]]) {
+        update(heroState('ann', { x: 300, y: 300 }), wallState('pillar', 25, 25, 1, 1), boltState('bolt', { x, y, dx: 0 }));
+        const ctx = frame();
+        assert.equal(topAt(manager, ctx, 25, 25).order <= bodyOf(ctx, 5), x + y > 1020, `a wall, and the bolt at ${x}, ${y}`);
     }
 });
 

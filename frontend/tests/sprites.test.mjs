@@ -143,6 +143,13 @@ test('a quarter of each figure, weapon and effect or more is brighter than 130, 
     assert.deepEqual(Object.entries(shares).filter(([, share]) => !(share >= 0.25)), []);
 });
 
+test('the picture of each weapon that sweeps ends at its tip, which is drawn at the end of the reach', () => {
+    for (const name of ['sword', 'longsword', 'greatsword', 'boneClub', 'axe', 'mace', 'glaive']) {
+        const { w } = FRAMES[name];
+        assert.ok(pixelsOf(FRAMES[name]).some(([, , , alpha], i) => alpha && i % w === w - 1), name);
+    }
+});
+
 test('the colour of a player is brighter than 110 in every hue, and hues a sixth of the circle apart look different', () => {
     const color = hue => rgbOf(`hsl(${hue % 360}, ${Constants.PLAYER_COLOR_SATURATION_PCT}%, ${Constants.PLAYER_COLOR_LIGHTNESS_PCT}%)`);
     for (let hue = 0; hue < 360; hue++) {
@@ -180,7 +187,7 @@ test('figures, weapons and the fire keep their size on the screen and fill their
     const sizes = {
         ...Object.fromEntries(ACTORS.map(actor => [`${actor}Down0`, actor.startsWith('warden') ? [56, 64] : actor.startsWith('brute') ? [48, 52] : [32, 36]])),
         heroRollDown0: [28, 28],
-        sword: [28, 10], boneClub: [28, 10], mace: [28, 10], longsword: [36, 10], maul: [32, 14], axe: [30, 18],
+        sword: [28, 10], boneClub: [27, 10], mace: [28, 10], longsword: [36, 10], maul: [32, 14], axe: [28, 18],
         archerBow0: [20, 30], heroBow0: [20, 30], hunterBow0: [20, 30], bolt: [24, 10], heavyBolt: [38, 16], glaive: [52, 18], greatsword: [46, 14], shield: [12, 32], shieldDown: [12, 16],
         guard: [16, 44], reticle: [30, 30], fireOut: [28, 32], fireLit0: [28, 32], fireLit1: [28, 32],
     };
@@ -359,14 +366,14 @@ test('a block off the grid is a plain shape of the same height', () => {
     });
 });
 
-test('the game draws the ground from a picture, and then the walls and what flies over them', () => {
+test('the game draws the ground from a picture, and then the walls and what flies before them', () => {
     loadSheets('tiles', 'quest');
     const manager = new GameStateManager();
     manager.setCanvasSize(800, 600);
     manager.setWorldSize(800, 600);
     const objectStates = {
-        bolt: boltState('bolt'),
-        // In the view, which begins at the north corner of the world
+        bolt: boltState('bolt', { x: 170, y: 130 }),
+        // Behind the bolt, in the view, which begins at the north corner of the world
         ground: { objectType: 'block', ...block(6, 5, 2, 1).serverState },
     };
     const render = () => {
@@ -528,8 +535,8 @@ test('every sprite is used: each sheet holds frames or is a backdrop, and the cl
         draw(ctx => roller.render(ctx, clockMs + ms));
     }
     // The rest of what lies on the ground, flies and burns
-    draw(ctx => new (RENDERERS.get('bolt'))(boltState('b')).renderOver(ctx, clockMs));
-    draw(ctx => new (RENDERERS.get('bolt'))({ ...boltState('b'), rad: 8 }).renderOver(ctx, clockMs));
+    draw(ctx => new (RENDERERS.get('bolt'))(boltState('b')).render(ctx, clockMs));
+    draw(ctx => new (RENDERERS.get('bolt'))({ ...boltState('b'), rad: 8 }).render(ctx, clockMs));
     for (const kind of ['longsword', 'bow']) {
         draw(ctx => new (RENDERERS.get('item'))({ id: 'i', objectType: 'item', kind, x: 1, y: 1, own: '' }).render(ctx, clockMs));
     }

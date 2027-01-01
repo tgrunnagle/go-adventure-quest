@@ -612,13 +612,20 @@ func (a *Actor) strikesAt(other *Actor, attack *Attack) bool {
 	return a.strikesFrom(a.x, a.y, a.dir, other, attack)
 }
 
-// strikesFrom is strikesAt for a sweep from another place in another direction.
+// strikesFrom is strikesAt for a sweep from another place in another direction. The sweep covers a sector, from the middle of
+// the actor to the end of its reach, and hits whoever has a point of its circle in it.
 func (a *Actor) strikesFrom(x, y, dir float64, other *Actor, attack *Attack) bool {
 	offX, offY := other.x-x, other.y-y
-	if math.Hypot(offX, offY) > a.kind.RadiusPx+attack.ReachPx+other.kind.RadiusPx {
-		return false
+	distance, reach := math.Hypot(offX, offY), a.kind.RadiusPx+attack.ReachPx
+	// How far the middle of the other one is outside of the arc
+	outside := math.Abs(math.Remainder(math.Atan2(offY, offX)-dir, 2*math.Pi)) - attack.HalfArcRad
+	if outside <= 0 {
+		return distance <= reach+other.kind.RadiusPx
 	}
-	return math.Abs(math.Remainder(math.Atan2(offY, offX)-dir, 2*math.Pi)) <= attack.HalfArcRad
+	// The nearest point of the sector is then on the edge at that side
+	along, aside := distance*math.Cos(outside), distance*math.Sin(outside)
+	past := along - min(max(along, 0), reach)
+	return math.Hypot(past, aside) <= other.kind.RadiusPx
 }
 
 func (a *Actor) distanceTo(x, y float64) float64 {

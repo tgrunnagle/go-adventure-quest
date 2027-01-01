@@ -181,6 +181,33 @@ func TestBolt_EndsAtHeroWallOrRange(t *testing.T) {
 			t.Errorf("%s: the clients hear of %d ends, want 1", tt.name, len(ends))
 		}
 	}
+
+	// AC2.4 of the bolts that are drawn where they are: the arrow of a hero's bow, 5 px of it and 14 of the skeleton
+	for _, tt := range []struct {
+		name         string
+		ahead, aside float64
+		want         bool
+	}{
+		{"beside its way, touching it", 200, 18.9, true},
+		{"on the other side, touching it", 200, -18.9, true},
+		{"beside its way", 200, 19.1, false},
+		{"on the other side", 200, -19.1, false},
+		{"at the end of its 360 px", 378, 0, true},
+		{"past the end", 380, 0, false},
+	} {
+		room, hero := field(t, open, "E")
+		skeleton := room.enemy(0)
+		skeleton.kind.SpeedPxPerSec = 0
+		room.put(hero, 400, 410)
+		room.put(skeleton, 400+tt.ahead, 410+tt.aside)
+		hero.dir = 0
+		bow := itemWeapon("bow").Primary
+		room.apply(room.rules.loose(hero, &bow)[0])
+		hits := ofType(room.run(time.Second), EventActorHit)
+		if (len(hits) == 1) != tt.want || (skeleton.health < Skeleton.MaxHealth) != tt.want || len(room.bolts()) != 0 {
+			t.Errorf("the arrow at a skeleton %s: %d hits, %d health left, want a hit: %v", tt.name, len(hits), skeleton.health, tt.want)
+		}
+	}
 }
 
 // AC1.3: 225 px in a straight line or up to a wall, 35 health from each hero in the way, once.
@@ -348,6 +375,32 @@ func TestTelegraph_HeroWalksAside_IsNotHit(t *testing.T) {
 						t.Errorf("%s: %d hits", name, hits)
 					}
 				}
+			}
+		}
+	}
+
+	// AC3.5 of the sweeps that hit every body that they touch: also from so near that the bodies touch, a hero that walks
+	// straight aside from 180 ms after the start of a skeleton's wind-up on is out of the way in time. One that walks only
+	// from 300 ms on, or not before the blow, is not
+	for _, key := range []string{"W", "S"} {
+		for after, want := range map[time.Duration]int{180 * ms: 0, 300 * ms: 1, time.Second: 1} {
+			room, hero := field(t, empty(60, 40), "E")
+			enemy := room.enemy(0)
+			room.settle(enemy, 400, 400)
+			room.put(hero, 428, 400)
+			room.run(tick)
+			if enemy.swing() != SwingWindup {
+				t.Fatalf("it is in %q, want its wind-up", enemy.swing())
+			}
+			var events []*game_objects.GameEvent
+			for at := time.Duration(0); at < enemy.kind.Attack.Windup+2*tick; at += tick {
+				if at == after {
+					room.key(hero, key, true)
+				}
+				events = append(events, room.run(tick)...)
+			}
+			if hits := len(hitsBy(events, enemy)); hits != want {
+				t.Errorf("key %s after %v: %d hits, want %d", key, after, hits, want)
 			}
 		}
 	}

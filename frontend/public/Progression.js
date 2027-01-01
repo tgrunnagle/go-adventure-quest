@@ -107,6 +107,17 @@ export function slotsOf(hero) {
     return Array.from({ length: SLOT_COUNT }, (_, i) => ids[i] || null);
 }
 
+// The sweep of an active skill of a hero, as that of a weapon in Weapons.js, or null for a shot or a skill that the client
+// does not know
+export function sweepOfSkill(hero, id) {
+    const known = ACTIVE_SKILLS.find(({ skill }) => skill === id);
+    if (known?.active.attack.mechanic !== 'sweep') return null;
+    const { attribute, active: { attack: { reachPx, halfArcRad }, perPoint } } = known;
+    const points = parsePoints(hero.attrs).get(attribute) ?? 0;
+    // The server has a little more than half a turn for all the way round
+    return { reachPx: reachPx + points * (perPoint?.reachPx ?? 0), halfArcRad: Math.min(Math.PI, halfArcRad) };
+}
+
 // Numbers by the IDs of what they are of, from a text of the server: points or ranks such as 'str:2,con:1', or the ends
 // of cooldowns such as 'bash:1234'
 export function parsePoints(text) {

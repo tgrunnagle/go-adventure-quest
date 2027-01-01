@@ -7,10 +7,10 @@ import { Camera, groundOval, project, unprojectAngle } from '../public/Camera.js
 import { Constants } from '../public/Constants.js';
 import { GameStateManager } from '../public/GameStateManager.js';
 import { RENDERERS } from '../public/game_objects/registry.js';
-import { FACINGS, facingOf } from '../public/game_objects/ActorGameObject.js';
+import { ENEMY_LOOKS, FACINGS, facingOf } from '../public/game_objects/ActorGameObject.js';
 import { ACTIVE_PER_POINT, ATTRIBUTES, damageOf, heroSheet, LAST_LEVEL, levelShare, levelStart, POINTS_PER_LEVEL, SKILL_POINTS_PER_LEVEL, SKILL_TREES, XP_FACTOR } from '../public/Progression.js';
 import { SOUNDS } from '../public/Sounds.js';
-import { DEFAULT_WEAPON, weaponAngle, WEAPONS } from '../public/Weapons.js';
+import { DEFAULT_WEAPON, REST_RAD, weaponAngle, WEAPONS } from '../public/Weapons.js';
 import { ROOM_THEMES } from '../public/RoomThemes.js';
 import { ACTOR_POSES, backdropSheet, FRAMES, SHEETS, sprites } from '../public/Sprites.js';
 import { assertNear, FakeCanvas, fakeClock, installFakeBrowser, playInWindow, shownAt } from './fake-browser.mjs';
@@ -193,7 +193,9 @@ test('a taunt shows a ring as far as it goes, and a mark for a second over each 
     const clock = fakeClock(t);
     const ringOf = (state) => {
         const manager = questWith(hero('ann', { wpn: 'sword', attrs: 'con:10', ...state }));
-        return drawnBy(manager, clock.now).filter(({ name }) => name === 'ellipse').map(({ args, alpha }) => [args.slice(0, 4).map(Math.round), alpha]);
+        // The shadow of the hero is an oval too
+        const [shadowWidth] = groundOval(14);
+        return drawnBy(manager, clock.now).filter(({ name, args }) => name === 'ellipse' && args[2] !== shadowWidth).map(({ args, alpha }) => [args.slice(0, 4).map(Math.round), alpha]);
     };
     const { x, y } = project({ x: 1000, y: 700 });
     const ring = [x, y, ...groundOval(280)].map(Math.round);
@@ -520,12 +522,144 @@ test('names, the texts at items and passages, and the reticle are light with a d
 });
 
 test('a weapon is raised before the blow, crosses the arc in it, and rests without one', () => {
-    const arc = Constants.ACTOR_SWING_ARC_RAD;
-    assert.ok(weaponAngle('windup', 0.1) < -arc);
-    assert.equal(weaponAngle('recovery', 0), -arc);
-    assert.equal(weaponAngle('recovery', Constants.ACTOR_SWING_SEC), arc);
-    assert.equal(weaponAngle('recovery', 10), arc);
-    assert.equal(weaponAngle('', 0), weaponAngle('', 5));
+    for (const halfArcRad of [0.8, 1.05]) {
+        const angle = (swing, sec) => weaponAngle(swing, sec, { halfArcRad });
+        assert.ok(angle('windup', 0.1) < -halfArcRad);
+        assert.equal(angle('recovery', 0), -halfArcRad);
+        assertNear(angle('recovery', Constants.ACTOR_SWING_SEC), halfArcRad, 'the end of the blow');
+        assertNear(angle('recovery', 10), halfArcRad, 'after the blow');
+        assert.equal(angle('', 0), angle('', 5));
+    }
+});
+
+// What an actor draws of a frame that lies along a direction, sec after its attack came to the part sw: where the
+// middles of its two ends are from the place of the actor on the screen, and how long and thick it is there
+const shapeOf = (t, actorState, frame, sw = '', sec = 0) => {
+    sprites.images = { quest: { sheet: 'quest' } };
+    let now = 1000;
+    const clock = t.mock.method(performance, 'now', () => now);
+    const tint = t.mock.method(sprites, 'tintedFrame', () => null);
+    const drawnActor = new (RENDERERS.get(actorState.objectType))(actorState);
+    drawnActor.setServerState({ ...drawnActor.serverState, sw });
+    now += sec * 1000;
+    const { ctx } = new FakeCanvas();
+    const shapes = [];
+    const feet = project(actorState);
+    ctx.drawImage = (image, x, y, w, h, left, top, width, height) => {
+        if (!image || x !== FRAMES[frame].x || y !== FRAMES[frame].y) return;
+        const at = (right, down) => {
+            const [shownX, shownY] = ctx.at(right, down);
+            return { x: shownX - feet.x, y: shownY - feet.y };
+        };
+        const apart = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+        const [from, to] = [at(left, top + height / 2), at(left + width, top + height / 2)];
+        shapes.push({ from, to, length: apart(from, to), thickness: apart(at(left, top), at(left, top + height)) });
+    };
+    drawnActor.render(ctx, now);
+    clock.mock.restore();
+    tint.mock.restore();
+    assert.equal(shapes.length, 1, `${frame} in ${sw}`);
+    return shapes[0];
+};
+const SIXTEEN = Array.from({ length: 16 }, (_, i) => i * Math.PI / 8);
+// Where the screen shows a place some px of ground away from an actor, as high as the middle of its body
+const reachedAt = (dir, px) => {
+    const { x, y } = project({ x: px * Math.cos(dir), y: px * Math.sin(dir) });
+    return { x, y: y - Constants.BODY_HEIGHT_PX };
+};
+
+test('AC1.2: in 16 directions the tip of a weapon that strikes is at the end of its reach on the ground', (t) => {
+    const swingSec = { whirl: 0.28, bash: 0.16 };
+    for (const [actorState, frame, reachPx] of [
+        [hero('ann', { wpn: 'sword' }), 'sword', 48],
+        [hero('ann', { wpn: 'longsword' }), 'longsword', 48],
+        [hero('ann', { wpn: 'greatsword' }), 'greatsword', 48],
+        [hero('ann', { wpn: 'sword', atk: 'bash' }), 'sword', 48],
+        // 20 Strength is 10 points
+        [hero('ann', { wpn: 'sword', atk: 'whirl', attrs: 'str:10' }), 'sword', 59],
+        [hero('ann', { wpn: 'longsword', atk: 'whirl', attrs: 'con:5' }), 'longsword', 54],
+        [enemy('bones', { kind: 'skeleton' }), 'boneClub', 42],
+        [enemy('bones', { kind: 'marauder' }), 'axe', 42],
+        [enemy('bones', { kind: 'shieldbearer' }), 'mace', 42],
+        [enemy('bones', { kind: 'warden', atk: 'sweep', rad: 26 }), 'glaive', 70],
+    ]) {
+        // In the middle of its swing a weapon points where the actor strikes
+        const sec = (swingSec[actorState.atk] ?? Constants.ACTOR_SWING_SEC) / 2;
+        for (const dir of SIXTEEN) {
+            const { to } = shapeOf(t, { ...actorState, dir }, frame, 'recovery', sec);
+            const want = reachedAt(dir, reachPx);
+            const off = Math.hypot(to.x - want.x, to.y - want.y);
+            assert.ok(off < 0.5, `${frame} of ${actorState.kind ?? actorState.atk ?? 'a hero'} at ${dir}: ${off} px off`);
+        }
+    }
+});
+
+test('AC1.3: a bow and a maul are 49.5% as long straight up the screen as on the ground and 99% to the side, and as thick as before', (t) => {
+    for (const [actorState, frame, sw] of [
+        [hero('ann', { wpn: 'bow' }), 'heroBow1', 'windup'], [enemy('bones', { kind: 'archer' }), 'archerBow1', 'windup'],
+        [enemy('bones', { kind: 'hunter' }), 'hunterBow1', 'windup'], [enemy('bones', { kind: 'brute', rad: 22 }), 'maul', ''],
+    ]) {
+        // The maul is at rest to one side
+        const aside = frame === 'maul' ? REST_RAD : 0;
+        const { w, h } = FRAMES[frame];
+        for (const [side, share] of [['right', 0.99], ['left', 0.99], ['up', 0.495], ['down', 0.495]]) {
+            const { from, length, thickness } = shapeOf(t, { ...actorState, dir: SIDES[side] - aside }, frame, sw);
+            const shown = (px) => Math.round(1000 * px) / 1000;
+            assert.ok(Math.abs(length / w - share) < 1e-3, `${frame} ${side}: ${shown(length)} px`);
+            assertNear(thickness, h, `${frame} ${side}`);
+            // So is the gap between it and the middle of the actor
+            const gap = Math.hypot(from.x, from.y + Constants.BODY_HEIGHT_PX);
+            assert.ok(Math.abs(gap / (actorState.rad - Constants.ACTOR_WEAPON_INSET_PX) - share) < 1e-3, `${frame} ${side}: a gap of ${shown(gap)} px`);
+        }
+    }
+});
+
+test('AC1.4: the page has the reach and the arc of each sweep of the server, and the blade ends its swing there', (t) => {
+    const read = (name) => JSON.parse(readFileSync(new URL(`../../backend/pkg/quest/${name}.json`, import.meta.url), 'utf8'));
+    const sweepIn = (...attacks) => {
+        const sweep = attacks.find(({ mechanic }) => mechanic === 'sweep');
+        return sweep && { reachPx: sweep.reachPx, halfArcRad: sweep.halfArcRad };
+    };
+    // Half a turn is the most that a blade can go to each side
+    const assertEndsAt = (drawnActor, { halfArcRad }, what) => {
+        for (const [sec, side] of [[0, -1], [1, 1]]) {
+            assertNear(drawnActor.weaponPose('recovery', sec).angle, side * Math.min(Math.PI, halfArcRad), what);
+        }
+    };
+    const { attackSets, weapons } = read('items');
+    const { ann } = questWith(hero('ann')).gameObjects;
+    const sweepOf = (state) => {
+        ann.setServerState(hero('ann', state));
+        return ann.sweep;
+    };
+    for (const { weapon, attackSet } of weapons) {
+        const sweep = sweepIn(attackSets[attackSet].primary);
+        assert.deepEqual(WEAPONS.get(weapon).sweep, sweep, weapon);
+        assert.deepEqual(sweepOf({ wpn: weapon }), sweep, weapon);
+        if (sweep) assertEndsAt(ann, sweep, weapon);
+    }
+    const { enemies } = read('kinds');
+    for (const { kind, attack, attacks = [attack] } of enemies) {
+        const sweep = sweepIn(...attacks);
+        assert.deepEqual(ENEMY_LOOKS.get(kind).sweep, sweep, kind);
+        if (sweep) assertEndsAt(new (RENDERERS.get('enemy'))(enemy('bones', { kind, atk: attacks.length > 1 ? 'sweep' : undefined })), sweep, kind);
+    }
+    assert.deepEqual([...ENEMY_LOOKS.keys()].sort(), enemies.map(({ kind }) => kind).sort());
+    const actives = read('progression').skillTrees.flatMap(({ skills }) => skills).filter(({ active }) => active?.attack.mechanic === 'sweep');
+    assert.deepEqual(actives.map(({ skill }) => skill), ['bash', 'whirl']);
+    for (const { skill, active: { attack } } of actives) {
+        const { reachPx, halfArcRad } = sweepOf({ wpn: 'sword', atk: skill });
+        assert.equal(reachPx, attack.reachPx, skill);
+        assertNear(halfArcRad, Math.min(Math.PI, attack.halfArcRad), skill);
+        assertEndsAt(ann, attack, skill);
+    }
+    // What the page does not know
+    const sword = shapeOf(t, hero('ann', { wpn: 'sword' }), 'sword', 'recovery', 1);
+    const club = shapeOf(t, enemy('bones', { kind: 'skeleton' }), 'boneClub', 'recovery', 1);
+    for (const unknown of ['halberd', 'constructor', undefined]) {
+        assert.deepEqual(shapeOf(t, hero('ann', { wpn: unknown }), 'sword', 'recovery', 1), sword);
+        assert.deepEqual(shapeOf(t, enemy('bones', { kind: unknown }), 'boneClub', 'recovery', 1), club);
+    }
 });
 
 // What an enemy draws from the quest sheet, sec after its attack came to the part sw: each frame's name,
@@ -675,7 +809,7 @@ test('an attack sounds as its wind-up ends', () => {
     assert.deepEqual(sounds('bow', 'windup', ''), [], 'not when it dies');
 });
 
-test('a bolt is drawn over the actors, pointing where it flies, and moves on between updates', (t) => {
+test('a bolt is drawn pointing where it flies, as long as that looks on the screen, and moves on between updates', (t) => {
     let now = 1000;
     t.mock.method(performance, 'now', () => now);
     const bolt = { id: 'bolt-1', objectType: 'bolt', x: 1000, y: 700, dx: 0, dy: 320, dir: Math.PI / 2, rad: 5 };
@@ -688,18 +822,87 @@ test('a bolt is drawn over the actors, pointing where it flies, and moves on bet
 
     ['quest', 'tiles'].forEach(sheet => { sprites.images[sheet] = { sheet }; });
     const { ctx } = new FakeCanvas();
-    manager.gameObjects['bolt-1'].renderOver(ctx, now);
+    manager.gameObjects['bolt-1'].render(ctx, now);
     const [{ args, x, y }] = ctx.drawn;
     assert.deepEqual(args.slice(1, 3), [FRAMES.bolt.x, FRAMES.bolt.y]);
     // South is down to the left on the screen. Its tail is behind it, and half of its height to the side
     const [right, down] = [-0.7, 0.35].map(way => way / Math.hypot(0.7, 0.35));
     const middle = project({ x: 1000, y: 732 });
-    const [along, aside] = [5 - FRAMES.bolt.w, -FRAMES.bolt.h / 2];
+    const [along, aside] = [(5 - FRAMES.bolt.w) * Math.hypot(0.7, 0.35), -FRAMES.bolt.h / 2];
     const corner = [middle.x + along * right - aside * down, middle.y - Constants.BODY_HEIGHT_PX + along * down + aside * right];
-    assert.deepEqual([x, y].map(Math.round), corner.map(Math.round));
+    assertNear(x, corner[0], 'its corner');
+    assertNear(y, corner[1], 'its corner');
 
     manager.handleGameStateUpdate({ seq: 2, objectStates: { 'bolt-1': null }, events: [{ type: 'object_destroyed', data: { objectID: 'bolt-1' } }] });
     assert.ok(!('bolt-1' in manager.gameObjects));
+});
+
+// The ovals that a frame draws in a colour: where the middle and the ends of each are on the canvas
+const ovalsOf = (manager, color, now = performance.now()) => {
+    const { ctx } = new FakeCanvas(800, 600);
+    const ovals = [];
+    // The outline of an oval, such as the ring of a taunt, is none
+    let last = null;
+    ctx.beginPath = () => { last = null; };
+    ctx.fill = () => { if (last && ctx.fillStyle === color) ovals.push(last); };
+    ctx.ellipse = (x, y, halfWidth, halfHeight) => {
+        const [middle, back, front] = [[x, y], [x - halfWidth, y], [x + halfWidth, y]].map(at => ctx.at(...at)).map(([right, down]) => ({ x: right, y: down }));
+        last = { middle, back, front, size: [2 * halfWidth, 2 * halfHeight] };
+    };
+    manager.render(ctx, now);
+    return ovals;
+};
+const assertAt = (actual, expected, what) => assert.ok(
+    Math.hypot(actual.x - expected.x, actual.y - expected.y) < 1e-6, `${what}: ${JSON.stringify(actual)} is not ${JSON.stringify(expected)}`);
+
+test('AC2.2: the shadow of a bolt is on the ground 18 px below it, as long as the bolt, in 8 directions', () => {
+    sprites.images = { quest: { sheet: 'quest' }, tiles: { sheet: 'tiles' } };
+    for (const [rad, { w }] of [[5, FRAMES.bolt], [8, FRAMES.heavyBolt]]) for (let i = 0; i < 8; i++) {
+        const dir = i * Math.PI / 4;
+        const [boltX, boltY] = [1040, 720];
+        const manager = questWith(hero('ann'), { id: 'bolt-1', objectType: 'bolt', x: boltX, y: boltY, dx: 0, dy: 0, dir, rad });
+        const shadows = ovalsOf(manager, Constants.BOLT_SHADOW_COLOR);
+        assert.equal(shadows.length, 1);
+        // Over the ground from the front of the circle that hits back along its way
+        const placeAt = (px) => shownAt(manager, boltX + px * Math.cos(dir), boltY + px * Math.sin(dir));
+        const back = rad - w;
+        assertAt(shadows[0].front, placeAt(rad), `the tip at ${dir}`);
+        assertAt(shadows[0].back, placeAt(back), `the end at ${dir}`);
+
+        const { ctx } = new FakeCanvas();
+        const ends = [];
+        ctx.drawImage = (image, x, y, w, h, left, top, width, height) => {
+            for (const along of [left, left + width]) ends.push(ctx.at(along, top + height / 2));
+        };
+        manager.gameObjects['bolt-1'].render(ctx, performance.now());
+        // The bolt is drawn without the camera here
+        const shown = ends.map(([x, y]) => ({ x: x - manager.camera.x, y: y - manager.camera.y }));
+        [shadows[0].back, shadows[0].front].forEach(({ x, y }, end) => assertAt(shown[end], { x, y: y - 18 }, `the bolt at ${dir}`));
+    }
+});
+
+test('AC2.3: the shadow of a living actor is as large as its footprint, also in a roll, and below all that stands', () => {
+    for (const [state, width] of [
+        [hero('bob'), 28], [hero('bob', { act: 'roll' }), 28], [hero('bob', { sw: 'windup', atk: 'challenge' }), 28], [enemy('bones', { kind: 'skeleton' }), 28],
+        [enemy('bull', { kind: 'brute', rad: 22 }), 44], [enemy('boss', { kind: 'warden', rad: 26 }), 52],
+    ]) {
+        const manager = questWith({ ...state, x: 1040, y: 720 });
+        const shadows = ovalsOf(manager, Constants.ACTOR_SHADOW_COLOR);
+        assert.equal(shadows.length, 1, state.id);
+        assertAt(shadows[0].middle, shownAt(manager, 1040, 720), state.id);
+        // The projection shows a circle 1% smaller to the side
+        const [shownWidth, shownHeight] = shadows[0].size;
+        assert.ok(Math.abs(shownWidth - width) < 0.6 && Math.abs(shownHeight - width / 2) < 0.3, `${state.id}: ${shownWidth} by ${shownHeight}`);
+
+        manager.handleGameStateUpdate({ seq: 2, objectStates: { [state.id]: { ...state, h: 0, dead: true } } });
+        assert.deepEqual(ovalsOf(manager, Constants.ACTOR_SHADOW_COLOR), [], `${state.id} is dead`);
+    }
+    // That of who is further south-east is below the other one too
+    const drawn = drawnBy(questWith(hero('ann'), enemy('bones', { x: 1010, y: 710 }), { id: 'bolt-1', objectType: 'bolt', x: 1020, y: 720, dx: 0, dy: 0, dir: 0, rad: 5 }));
+    const firstBody = drawn.findIndex(({ name }) => name === 'arc');
+    const isShadow = ({ name, fillStyle }) => name === 'ellipse' && [Constants.ACTOR_SHADOW_COLOR, Constants.BOLT_SHADOW_COLOR].includes(fillStyle);
+    assert.equal(drawn.filter(isShadow).length, 3);
+    assert.ok(drawn.findLastIndex(isShadow) < firstBody);
 });
 
 test('while it strikes or rolls, a hero is drawn as the server says and not as its player points', () => {
@@ -791,8 +994,7 @@ test('the sparks of a guard fly from the body to where its holder looks on the s
 test('an item has an oval shadow, twice as wide as high, where it lies', () => {
     sprites.images = { quest: {} };
     const item = { id: 'item', objectType: 'item', kind: 'bow', own: '', x: 1000, y: 700 };
-    const shadow = drawnBy(questWith(hero('ann', { x: 900 }), item)).find(({ name }) => name === 'ellipse');
-    assert.equal(shadow.fillStyle, Constants.ITEM_SHADOW_COLOR);
+    const shadow = drawnBy(questWith(hero('ann', { x: 900 }), item)).find(({ name, fillStyle }) => name === 'ellipse' && fillStyle === Constants.ITEM_SHADOW_COLOR);
     const [x, y, halfWidth, halfHeight] = shadow.args;
     assert.deepEqual({ x, y }, project(item));
     assert.ok(Math.abs(halfWidth - 2 * halfHeight) < 1e-9 && halfHeight > 0, `${halfWidth} x ${halfHeight}`);
@@ -1114,13 +1316,14 @@ test('each active skill has a pose or bolts and a sound of its own, for the own 
         poses.push(posesOf('bow', 'challenge'));
         assert.equal(new Set(poses).size, 8, `the own hero: ${isOwn}`);
     }
-    // Whirl goes all the way round, and Bash wider than a strike
+    // Whirl goes all the way round, and Bash as wide as a strike, but more slowly
     const swept = (atk) => {
         const { ann } = questWith(hero('ann', { wpn: 'sword', atk })).gameObjects;
         return ann.weaponPose('recovery', 1).angle - ann.weaponPose('recovery', 0).angle;
     };
     assertNear(swept('whirl'), 2 * Math.PI, 'Whirl');
-    assert.ok(swept('bash') > swept('') && swept('bash') < swept('whirl'));
+    assertNear(swept('bash'), swept(''), 'Bash');
+    assert.ok(swept('bash') < swept('whirl'));
     // A newer skill looks as a strike
     assert.equal(swept('leap'), swept(''));
 
@@ -1147,16 +1350,17 @@ test('a bolt is drawn at its radius, with its tip at the front of the circle tha
         sprites.images = { quest: { sheet: 'quest' } };
         const bolt = new (RENDERERS.get('bolt'))({ id: 'bolt-1', objectType: 'bolt', x: 1000, y: 700, dx: 0, dy: 0, dir: unprojectAngle(0), rad });
         const { ctx } = new FakeCanvas();
-        bolt.renderOver(ctx, performance.now());
+        bolt.render(ctx, performance.now());
         const { args, scale, x: left, y: top } = ctx.drawn.find(({ name }) => name === 'drawImage');
-        const [width, height] = args.slice(7).map(size => size * scale);
+        // Turned to the right, it is as thick as on the ground, and 99% as long
+        const [width, height] = [args[7] * scale, args[8] * bolt.scale];
         const { left: from, right: to } = bolt.bodyBox(performance.now());
         const middle = project({ x: 1000, y: 700 });
         return { tip: left + width - middle.x, height, aside: top + height / 2 - (middle.y - Constants.BODY_HEIGHT_PX), box: to - from };
     };
     // Each has a picture of its own, in which a pixel is a game pixel. A radius without one scales that of the next smaller
     for (const [rad, { w, h }, scale] of [[5, FRAMES.bolt, 1], [8, FRAMES.heavyBolt, 1], [4, FRAMES.bolt, 0.8], [10, FRAMES.heavyBolt, 1.25]]) {
-        const want = { tip: rad, height: h * scale, aside: 0, box: w * scale };
+        const want = { tip: rad * project({ x: 1, y: -1 }).x / Math.SQRT2, height: h * scale, aside: 0, box: w * scale };
         const drawn = boxOf(rad);
         Object.keys(want).forEach(key => assertNear(drawn[key], want[key], `${key} at ${rad} px`));
     }

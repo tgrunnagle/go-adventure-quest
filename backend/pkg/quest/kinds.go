@@ -14,7 +14,7 @@ import (
 type Mechanic string
 
 const (
-	// MechanicSweep hits everyone in an arc in front of the attacker, at once
+	// MechanicSweep hits everyone whose circle touches the sector in front of the attacker, at once (see strikesFrom)
 	MechanicSweep Mechanic = "sweep"
 	// MechanicShot sends a Bolt
 	MechanicShot Mechanic = "shot"

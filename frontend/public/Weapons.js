@@ -3,14 +3,18 @@ import { Constants } from './Constants.js';
 // The part of an attack in which its weapon is raised or drawn (SwingWindup on the server)
 export const WINDUP = 'windup';
 const RECOVERY = 'recovery';
+// The angle of a weapon at rest
+export const REST_RAD = 0.9;
+// How far back to one side a brute holds its maul while it winds up and charges
+export const MAUL_RAISED_RAD = -1.55;
 
 // The angle of a weapon that strikes, from the direction of the actor: raised to one side before the
-// blow, across to the other in it, and at rest without one. sec is the time since that part began. A blow goes arc to
-// each side in swingSec
-export function weaponAngle(swing, sec, { arc = Constants.ACTOR_SWING_ARC_RAD, swingSec = Constants.ACTOR_SWING_SEC } = {}) {
-    if (swing === WINDUP) return -arc - 0.5;
-    if (swing === RECOVERY) return -arc + 2 * arc * Math.min(1, sec / swingSec);
-    return 0.9;
+// blow, across to the other in it, and at rest without one. sec is the time since that part began. A blow goes halfArcRad
+// to each side, which is the arc in which it hits, in swingSec
+export function weaponAngle(swing, sec, { halfArcRad, swingSec = Constants.ACTOR_SWING_SEC }) {
+    if (swing === WINDUP) return -halfArcRad - 0.5;
+    if (swing === RECOVERY) return -halfArcRad + 2 * halfArcRad * Math.min(1, sec / swingSec);
+    return REST_RAD;
 }
 
 // The angle of a weapon that is held up without a blow, and shakes there
@@ -20,35 +24,39 @@ const raisedAngle = (sec, { raisedTo }) => raisedTo + 0.15 * Math.sin(sec * 30);
 // points where it shoots, and is fully drawn drawSec after the start of the wind-up, or as a skill says
 export const bowPose = ([rest, half, full], drawSec) => (swing, sec, skill = {}) => {
     if (swing && skill.raisedTo !== undefined) return { frame: rest, angle: raisedAngle(sec, skill) };
-    if (swing !== WINDUP) return { frame: rest, angle: swing ? 0 : weaponAngle('', sec) };
+    if (swing !== WINDUP) return { frame: rest, angle: swing ? 0 : REST_RAD };
     return { frame: sec < (skill.drawSec ?? drawSec) ? half : full, angle: skill.tilt ?? 0 };
 };
 
-const swordPose = (frame) => (swing, sec, skill) => ({
-    frame, angle: swing && skill?.raisedTo !== undefined ? raisedAngle(sec, skill) : weaponAngle(swing, sec, skill),
+// How a weapon that sweeps is held. sweep is its halfArcRad, and the swingSec or raisedTo of a skill
+export const sweepPose = (frame) => (swing, sec, sweep) => ({
+    frame, angle: swing && sweep.raisedTo !== undefined ? raisedAngle(sec, sweep) : weaponAngle(swing, sec, sweep),
 });
+
+// The sweep of every blade: that of the melee attack set in items.json
+const BLADE_SWEEP = { reachPx: 34, halfArcRad: 1.05 };
 
 // What the client knows of each weapon of a hero, by its ID on the server, in the order in which a hero
 // goes through them. name, damage and attackSet are those of backend/pkg/quest/items.json, which a test
-// compares. sprite is its frame on the ground, pose the frame and the angle in a hero's hands, from the
+// compares, and so is sweep, for one that sweeps: how far that reaches from the edge of the hero, and how far to each side.
+// The weapon is drawn as long as that. sprite is its frame on the ground, pose the frame and the angle in a hero's hands, from the
 // direction of the hero, in a part of its attack that began sec ago, and sound that of its strike
 export const WEAPONS = new Map([
-    ['sword', { name: 'Sword', damage: 25, attackSet: 'melee', sprite: 'sword', pose: swordPose('sword'), sound: 'swing' }],
-    ['longsword', { name: 'Longsword', damage: 35, attackSet: 'melee', sprite: 'longsword', pose: swordPose('longsword'), sound: 'swing' }],
+    ['sword', { name: 'Sword', damage: 25, attackSet: 'melee', sprite: 'sword', sweep: BLADE_SWEEP, pose: sweepPose('sword'), sound: 'swing' }],
+    ['longsword', { name: 'Longsword', damage: 35, attackSet: 'melee', sprite: 'longsword', sweep: BLADE_SWEEP, pose: sweepPose('longsword'), sound: 'swing' }],
     ['bow', {
         name: 'Bow', damage: 15, attackSet: 'ranged', sprite: 'heroBow0',
         pose: bowPose(['heroBow0', 'heroBow1', 'heroBow2'], Constants.HERO_BOW_DRAW_SEC), sound: 'shot',
     }],
-    ['greatsword', { name: 'Greatsword', damage: 50, attackSet: 'melee', sprite: 'greatsword', pose: swordPose('greatsword'), sound: 'swing' }],
+    ['greatsword', { name: 'Greatsword', damage: 50, attackSet: 'melee', sprite: 'greatsword', sweep: BLADE_SWEEP, pose: sweepPose('greatsword'), sound: 'swing' }],
 ]);
 
-// How the attack of each active skill looks and sounds, by its ID: arc and swingSec for weaponAngle(), drawSec until the bow
+// How the attack of each active skill looks and sounds, by its ID: swingSec for weaponAngle(), drawSec until the bow
 // is drawn, tilt of the drawn bow from the direction of the hero, raisedTo the angle at which any weapon is held up instead of
-// a blow, and its sound
+// a blow, and its sound. The reach and the arc of a sweep are in Progression.js
 export const SKILL_LOOKS = new Map([
-    ['bash', { arc: 1.8, swingSec: 0.16, sound: 'bash' }],
-    // All the way round
-    ['whirl', { arc: Math.PI, swingSec: 0.28, sound: 'whirl' }],
+    ['bash', { swingSec: 0.16, sound: 'bash' }],
+    ['whirl', { swingSec: 0.28, sound: 'whirl' }],
     ['heavy', { drawSec: 0.35, sound: 'heavy' }],
     ['volley', { drawSec: 0.12, tilt: 0.35, sound: 'volley' }],
     ['challenge', { raisedTo: -1.2, sound: 'challenge' }],

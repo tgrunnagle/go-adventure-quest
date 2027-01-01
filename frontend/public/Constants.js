@@ -95,7 +95,6 @@ export class Constants {
     static BODY_HEIGHT_PX = 18; // from the ground up to the middle of a body, where weapons, bolts and the mouse are
     static ACTOR_WALK_FRAME_MS = 160; // time each of the two walk frames shows
     static ACTOR_SWING_SEC = 0.12; // from the blow until the weapon has crossed the arc
-    static ACTOR_SWING_ARC_RAD = 1.05; // to each side of the direction, as halfArcRad of the melee attack set in backend/pkg/quest/items.json
     static ACTOR_WEAPON_INSET_PX = 2; // from the edge of the actor in to the grip of its weapon
     static ACTOR_BOW_DRAW_SEC = 0.3; // from the start of the wind-up until the bow is fully drawn
     static HERO_BOW_DRAW_SEC = 0.12; // the same for a hero, whose wind-up is shorter
@@ -129,6 +128,10 @@ export class Constants {
     static SHIELDBEARER_COLOR = '#95a8c8';
     static WARDEN_COLOR = '#d9b878';
     static BOLT_COLOR = '#efe7d4'; // until its sprite loads
+    // The shadows on the ground of who stands there, and of a bolt straight above it
+    static ACTOR_SHADOW_COLOR = 'rgba(6, 7, 11, 0.4)';
+    static BOLT_SHADOW_COLOR = 'rgba(6, 7, 11, 0.45)';
+    static BOLT_SHADOW_SHARE = 0.4; // how thick it is, of the thickness of the bolt
 
     // What the player of a hero sees of it, at the bottom left of the canvas
     static HUD_FONT = '20px VT323, Arial';

@@ -116,7 +116,9 @@ client](../frontend/objects.md#individual-game-objects), but no rule.
 
 The `Mechanic` of an attack is how its blow reaches others. None harms the attacker's own faction.
 
-- **Sweep** (`sweep()`): hits everyone in its arc and reach that no wall hides, at once. The skeleton,
+- **Sweep** (`sweep()`): hits everyone that it touches and no wall hides, at once. It covers a sector, from the middle of the
+  attacker to the end of its reach, and touches whose footprint, the circle of its radius, has a point in it (`strikesFrom()`). So
+  it also hits who is so near that its footprint covers the middle of the attacker, even from behind. The skeleton,
   the marauder and the shieldbearer reach 28 px from their edge, and a hero with a sword 34 px. Half an arc of at least π is all round.
 - **Shot** (`loose()`): sends a bolt from the middle of the attacker, or several (`Attack.Bolts`), evenly to both sides of where it looks. Each
   settles by itself.
