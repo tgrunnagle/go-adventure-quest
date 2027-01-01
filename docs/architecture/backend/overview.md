@@ -101,7 +101,7 @@ backend/
     │
     ├── quest/                        # The co-op game
     │   ├── quest.go, maps/           # The game, its actions and its maps
-    │   ├── kinds.go, kinds.json      # The numbers of each kind of actor, the attack mechanics
+    │   ├── kinds.go, kinds.json      # The numbers of each kind of actor, the attack mechanics; the JSON is embedded in the binary
     │   ├── constants.go              # State keys, events
     │   ├── actor.go                  # Heroes and enemies, their inputs and attacks; checkpoints
     │   ├── bolt.go                   # What archers, bows and spells shoot, and explosions
@@ -123,6 +123,7 @@ backend/
     │   ├── hotbar.go                 # The slots of heroes for their active skills
     │   ├── passage.go                # Passages to other zones, and what a hero takes along
     │   ├── gate.go                   # Gates and their levers
+    │   ├── npcs.go, npcs/            # NPCs, their files, and the conversations of heroes
     │   ├── saved.go                  # What of the rules is saved with a world, and loaded again
     │   └── rules.go                  # The rules of a room: the tick, blows, death, reset, views
     │
@@ -152,6 +153,7 @@ backend/
 | New state key of an actor | Add it to `quest/constants.go` and `Actor.publish()` |
 | New kind of enemy | Add it to `quest/kinds.json` and its copy in bot2, its cell to a layout, and its look to `ActorGameObject.js` (see [The quest](quest.md#actors)). A new way to attack is a `Mechanic` in `quest/kinds.go`, with its part in `strike()` in `quest/rules.go` and `canHit()` in `quest/brain.go`. A script-only kind needs a script for its mechanic in `scripts` there |
 | New weapon of the quest | Add it to `quest/items.json` and its copy in bot2, its cell to a layout, and its look to `Weapons.js` (see [Items](items.md#weapons-and-attack-sets)) |
+| New NPC, or a new line of one | Add it to the file of its map in `quest/npcs/` (see [NPCs and conversations](npcs.md#the-files)), and a new look to `FRAMES` in the client's [Sprites.js](../../../frontend/public/Sprites.js) |
 | New HTTP endpoint | Add handler in `http_handlers.go`, register it in `RegisterRoutes()` in `routes.go`, or for a path under `/api/rooms/{id}/` in `routeRoomRequest()` there. If it makes something without a login, count it towards a [client limit](siem-and-limits.md#client-limits) after its validation, as `HandleCreateGame` does |
 | New WebSocket message | Add type to `types/api_types.go`, handler in `message_handlers.go`, and a `case` for it in the `switch msg.Type` of `handleConnection()` in `server.go` |
 | New check of a token, password or player | Report a refusal with `reportDenied()`, as the handlers do, and list a new `operation` or `reason` in [SIEM Events](siem-and-limits.md#siem-events) |

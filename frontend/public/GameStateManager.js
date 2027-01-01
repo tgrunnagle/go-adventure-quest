@@ -11,6 +11,7 @@ import { Solids } from './Movement.js';
 import { Prediction } from './Prediction.js';
 import { OWN_ONLY_SOUNDS, SoundPlayer } from './Sounds.js';
 import { itemInReach } from './Inventory.js';
+import { npcInReach } from './Talk.js';
 import { FRAMES, sprites } from './Sprites.js';
 import { Walls } from './Walls.js';
 import { worksWith } from './Progression.js';
@@ -30,6 +31,8 @@ export class GameStateManager {
         this.pointer = null;
         // The angle on the ground that a controller aims at in radians, null while the mouse aims
         this.aimAngle = null;
+        // Whether the player's hero is in a conversation, in which it begins no other one
+        this.isTalking = false;
         // Where the player was drawn when its aim was last computed, as {x, y}
         this.aimOrigin = null;
 
@@ -459,8 +462,11 @@ export class GameStateManager {
             else part.draw(canvasCtx, this.blockLayer.theme ?? DEFAULT_THEME);
         });
         byDepth.forEach(({ object }) => object.renderOver(canvasCtx, timestamp, viewer, this.gamePxPerOverlayPx));
-        // By the key of the device that the player aims with
-        itemInReach(this.gameObjects, viewer)?.drawPrompt(canvasCtx, this.aimAngle == null ? 'E' : 'Y', this.gamePxPerOverlayPx);
+        // By the key of the device that the player aims with, which does one thing at a time
+        const key = this.isPadUsed ? 'Y' : 'E';
+        const item = itemInReach(this.gameObjects, viewer);
+        item?.drawPrompt(canvasCtx, key, this.gamePxPerOverlayPx);
+        npcInReach(this.gameObjects, viewer)?.drawPrompt(canvasCtx, item || this.isTalking ? null : key, this.gamePxPerOverlayPx);
         this.animationManager.render(canvasCtx, timestamp);
         canvasCtx.restore();
     }
@@ -525,6 +531,11 @@ export class GameStateManager {
         const player = this.gameObjects[this.currentPlayerObjectId];
         if (!player) return;
         this.aimAngle = angle ?? (this.pointer ? player.clientState.dir : player.serverState.dir);
+    }
+
+    // Whether the player used the controller last, and not the mouse
+    get isPadUsed() {
+        return this.aimAngle != null;
     }
 
     // Lets the mouse aim again

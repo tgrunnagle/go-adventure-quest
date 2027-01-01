@@ -14,6 +14,7 @@ const GameControls = () => (
     <p>Each new level gives you three points for attributes and one for skills. <strong>K</strong> opens or closes the window of your hero, where you spend them or take them back</p>
     <p><strong>1</strong> to <strong>4</strong> to use the active skills in your four slots. What you learn goes into the first free one, and in the window of your hero you can move it. Bash and Whirl need a melee weapon, Heavy Shot and Volley a bow, the spells Firebolt and Fireball any weapon, and each skill needs time before you can use it again</p>
     <p>Challenge works with any weapon: it heals you, and enemies near you turn on you</p>
+    <p><strong>E</strong> also to talk to somebody near you, if there is nothing to pick up. Then <strong>1</strong> to <strong>4</strong> or a click to answer, and <strong>Escape</strong> to end the conversation. Walk away or get hurt, and it ends too</p>
     <p><strong>M</strong> to open or close the map of the zone, which shows where the other players are</p>
     <p>Touch a fire to come back there after you die</p>
     <p><strong>Escape</strong> to open or close the menu, which has the sound in its settings</p>
@@ -21,7 +22,8 @@ const GameControls = () => (
     <p><strong>Left stick</strong> or <strong>D-pad</strong> to walk</p>
     <p><strong>Right stick</strong> to aim, <strong>RT</strong> or <strong>X</strong> to strike, <strong>B</strong> to roll, hold <strong>LT</strong> to guard</p>
     <p><strong>A</strong>, <strong>LB</strong> and a press of the <strong>left</strong> or the <strong>right stick</strong> to use the skills in slots 1 to 4</p>
-    <p><strong>Y</strong> to pick up a weapon, <strong>RB</strong> for your next weapon</p>
+    <p><strong>Y</strong> to pick up a weapon or to talk, <strong>RB</strong> for your next weapon</p>
+    <p>In a conversation, up and down on the <strong>D-pad</strong> to choose an answer and <strong>A</strong> to give it</p>
   </>
 );
 

@@ -1101,6 +1101,42 @@ test('a player sees its weapon, and the name and the key of the nearest item in 
     assert.ok(textsOf(manager).includes('Y: Longsword'));
 });
 
+const npc = (id, state) => ({ id, objectType: 'npc', name: id, look: 'maren', x: 1000, y: 750, ...state });
+
+test('a player sees the name of the nearest NPC in reach, and which key talks to it if that does nothing else', () => {
+    const shown = (...states) => textsOf(questWith(...states)).filter(text => ['Maren', 'Tobb'].includes(text) || / to talk$/.test(text));
+    const [maren, tobb] = [npc('Maren'), npc('Tobb', { y: 745 })];
+    assert.deepEqual(shown(hero('ann'), maren), ['Maren', 'E to talk']);
+    assert.deepEqual(shown(hero('ann'), maren, tobb), ['Tobb', 'E to talk']);
+    assert.deepEqual(shown(hero('ann'), maren, item('bow')), ['Maren'], 'E picks up');
+    assert.deepEqual(shown(hero('ann'), npc('Maren', { y: 760 })), ['Maren', 'E to talk']);
+    assert.deepEqual(shown(hero('ann'), npc('Maren', { y: 761 })), []);
+    assert.deepEqual(shown(hero('ann', { dead: true }), maren), []);
+    assert.deepEqual(shown(hero('bob'), maren), [], 'a spectator');
+    const manager = questWith(hero('ann'), maren);
+    manager.handlePadAim(0);
+    assert.ok(textsOf(manager).includes('Y to talk'));
+    manager.isTalking = true;
+    assert.ok(!textsOf(manager).some(text => / to talk$/.test(text)), 'in a conversation');
+});
+
+test('an NPC stands on its shadow, as a plain shape until its picture is there or for a look that the page does not know', () => {
+    const drawn = (look) => {
+        const calls = drawnBy(questWith(hero('bob', { x: 200, y: 200 }), npc('n', { look })));
+        return { pictures: calls.filter(({ name }) => name === 'drawImage').length, circles: calls.filter(({ name }) => name === 'arc').length };
+    };
+    const plain = drawn('maren');
+    assert.deepEqual(plain.circles, drawn('nobody').circles);
+    assert.ok(plain.circles > 0);
+    sprites.images = { quest: {} };
+    assert.equal(drawn('maren').pictures, drawn('nobody').pictures + 1);
+});
+
+test('the page has a picture for each NPC of the server', () => {
+    const files = ['vale', 'moor'].map(map => JSON.parse(readFileSync(new URL(`../../backend/pkg/quest/npcs/${map}.json`, import.meta.url))));
+    for (const { look } of files.flat()) assert.ok(Object.hasOwn(FRAMES, look), look);
+});
+
 test('an item that a hero holds is not drawn on the ground', () => {
     const { ctx } = new FakeCanvas();
     new (RENDERERS.get('item'))(item('held', { own: 'ann' })).render(ctx, 0);

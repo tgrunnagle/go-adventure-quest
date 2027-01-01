@@ -183,6 +183,7 @@ children (what else lies over the game)
 - `onInventoryChange` - Sets the weapons of the player's hero, or null for a spectator,
   once for each change
 - `onHeroSheetChange` - Sets the level, the attributes and the skills of the hero, in the same way
+- `onTalkChange` - Sets the line of the [conversation](talk-window.md), or null
 - `onOpenWindowChange` - Which window is open: `menu`, `inventory`, `hero` or null
 - `onUnmarkedChange` - Sets who is listed below the [zone map](#zone-map), or null in a room without one, once for each
   change
@@ -206,6 +207,7 @@ over with a "Back to the lobby" button, and with "Sign in" too if the login has 
 - **The text of a spectator** at the bottom.
 - **The menu** ([GameMenu](../../../frontend/src/components/GameMenu.js)) or the window of the [inventory](#inventory-window) or the [hero](#hero-window), at the
   right. `openWindow` of `GameModule` says which one is open, so opening one closes the others.
+- **The [talk window](talk-window.md#the-window)** at the bottom right, in a conversation, whatever `openWindow` says.
 - **Messages** in the middle at the top: "Connecting to server...", an error, or the [way back](#the-way-back), so they show
   whichever window is open. Only a modal window, that of the settings, is over them.
 

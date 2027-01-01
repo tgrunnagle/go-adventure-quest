@@ -84,6 +84,10 @@ export const FRAMES = {
     guard: { sheet: 'quest', x: 440, y: 0, w: 16, h: 44 },
     stars0: { sheet: 'quest', x: 320, y: 92, w: 32, h: 14 },
     stars1: { sheet: 'quest', x: 352, y: 92, w: 32, h: 14 },
+    // the NPCs, to the right of the rolls, by the look that the server gives them,
+    maren: { sheet: 'quest', x: 288, y: 360, w: 32, h: 36 },
+    tobb: { sheet: 'quest', x: 324, y: 360, w: 32, h: 36 },
+    hangedMan: { sheet: 'quest', x: 360, y: 360, w: 56, h: 72 },
     // and the fire of a checkpoint: out, and lit in two frames
     fireOut: { sheet: 'quest', x: 320, y: 60, w: 28, h: 32 },
     fireLit0: { sheet: 'quest', x: 348, y: 60, w: 28, h: 32 },

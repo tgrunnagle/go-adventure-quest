@@ -1,0 +1,89 @@
+[
+  {
+    "id": "hanged-man",
+    "name": "The Hanged Man",
+    "look": "hangedMan",
+    "cell": {"x": 112, "y": 18},
+    "starts": ["hello"],
+    "lines": [
+      {
+        "id": "hello",
+        "text": "Don't get up. I can't either. Forgive me if I turn away while you talk, it is only the wind.",
+        "choices": [
+          {"text": "How long have you hung here?", "to": "long"},
+          {"text": "What lies north of here?", "to": "crypt"},
+          {"text": "Shall I cut you down?", "to": "rope"},
+          {"text": "Good day to you."}
+        ]
+      },
+      {
+        "id": "long",
+        "text": "Since before they stopped letting people die. Bad luck, that. One week sooner and I'd have been done with it. Still, the view is lovely.",
+        "choices": [
+          {"text": "What did you do?", "to": "crime"},
+          {"text": "Who stopped it?", "to": "oath"},
+          {"text": "Tell me something else.", "to": "else"}
+        ]
+      },
+      {
+        "id": "crime",
+        "text": "I listened at a door. Four people were swearing an oath behind it, and I sneezed.",
+        "choices": [
+          {"text": "What did they swear?", "to": "oath"},
+          {"text": "Tell me something else.", "to": "else"}
+        ]
+      },
+      {
+        "id": "oath",
+        "text": "Four of them, hand on hand: that nobody they loved would ever lie in the ground. It sounded beautiful through the door. They should have asked what would get up instead.",
+        "choices": [
+          {"text": "Who were the four?", "to": "four"},
+          {"text": "Tell me something else.", "to": "else"}
+        ]
+      },
+      {
+        "id": "four",
+        "text": "I saw three hoods and one helmet. The helmet went down into the Crypt to guard what they had done. They call him the Warden. Nobody ever told him to stop.",
+        "choices": [
+          {"text": "How do I get past the Warden?", "to": "warden"},
+          {"text": "Tell me something else.", "to": "else"}
+        ]
+      },
+      {
+        "id": "warden",
+        "text": "Not past. Through. When he bends forward he means to run you down, so be elsewhere. And don't go alone. I would come along, but you see how it is.",
+        "choices": [
+          {"text": "Tell me something else.", "to": "else"},
+          {"text": "Thank you. Hang in there."}
+        ]
+      },
+      {
+        "id": "crypt",
+        "text": "The way down into the Crypt. Follow the edge north and you can't miss it. Plenty go in. I wave to them, when the wind is right.",
+        "choices": [
+          {"text": "What is down there?", "to": "four"},
+          {"text": "Tell me something else.", "to": "else"},
+          {"text": "Then I'll go on."}
+        ]
+      },
+      {
+        "id": "rope",
+        "text": "Kind of you, but no. It's all that holds my head on, and I've grown used to the company of birds.",
+        "choices": [
+          {"text": "How long have you hung here?", "to": "long"},
+          {"text": "Tell me something else.", "to": "else"}
+        ]
+      },
+      {
+        "id": "else",
+        "text": "Gladly. You are the first this week who didn't scream.",
+        "choices": [
+          {"text": "How did you end up here?", "to": "long"},
+          {"text": "What is this oath?", "to": "oath"},
+          {"text": "What lies north of here?", "to": "crypt"},
+          {"text": "I have to go on."}
+        ]
+      }
+    ]
+  }
+]
