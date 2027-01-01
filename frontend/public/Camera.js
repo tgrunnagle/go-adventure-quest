@@ -31,6 +31,13 @@ const wayAlong = (angle) => ({ x: Math.cos(angle), y: Math.sin(angle) });
 export const projectAngle = (dir) => angleOf(project(wayAlong(dir)));
 export const unprojectAngle = (angle) => angleOf(unproject(wayAlong(angle)));
 
+// How long a pixel along a direction on the ground looks on the screen: 0.99 straight to the side, and 0.495 straight up
+// or down
+export function projectedLength(dir) {
+    const { x, y } = project(wayAlong(dir));
+    return Math.hypot(x, y);
+}
+
 // Which part of the world the canvas shows. (x, y) is where its top left corner is on the screen that project() gives
 export class Camera {
     constructor() {

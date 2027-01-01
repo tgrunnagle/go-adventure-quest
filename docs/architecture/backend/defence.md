@@ -232,7 +232,7 @@ blow. A step into a blow never adds one. Both go by the attacker as it was when 
 
 | Attack | The hero has left it |
 |---|---|
-| Sweep | Out of its reach or its arc, or with a wall between |
+| Sweep | With its whole [footprint](../README.md#glossary) out of the [sector](quest.md#attack-mechanics) that the sweep covers, or with a wall between |
 | Bolt | More than 19 px to the side of its way: 5 of the bolt and 14 of the hero |
 | Charge | More than 36 px to the side of its way: 22 of the brute and 14 of the hero |
 

@@ -334,6 +334,19 @@ func TestMelee_ReachArcFactionAndWalls(t *testing.T) {
 		{"beside", empty(20, 20), 0, 50, false},
 		{"behind", empty(20, 20), -40, 0, false},
 		{"in front, behind a wall", wall, 55, 0, false},
+		// 14 px to the edge of the hero, 34 px of reach and 14 px of the skeleton
+		{"straight ahead, at the end of the reach", empty(20, 20), 62, 0, true},
+		{"straight ahead, past the reach", empty(20, 20), 62.1, 0, false},
+		// 1.05 rad of the arc, and the 0.36 that a body of 14 px covers at 40 px
+		{"its side in the arc", empty(20, 20), 40 * math.Cos(1.40), 40 * math.Sin(1.40), true},
+		{"its side in the arc, on the other side", empty(20, 20), 40 * math.Cos(1.40), -40 * math.Sin(1.40), true},
+		{"beside the arc", empty(20, 20), 40 * math.Cos(1.41), 40 * math.Sin(1.41), false},
+		{"beside the arc, on the other side", empty(20, 20), 40 * math.Cos(1.41), -40 * math.Sin(1.41), false},
+		// The corner of the sector at the end of the reach is 48 px away
+		{"at the corner of the arc", empty(20, 20), 61.9 * math.Cos(1.05), 61.9 * math.Sin(1.05), true},
+		{"its side past the corner of the arc", empty(20, 20), 61.9 * math.Cos(1.15), 61.9 * math.Sin(1.15), false},
+		{"behind, over the middle of the hero", empty(20, 20), -13.9, 0, true},
+		{"behind, beside the middle of the hero", empty(20, 20), -14.1, 0, false},
 	} {
 		room := newTestRoom(t, engine.Options{}, with(with(tt.rows, 1, 1, 'E'), 2, 18, '@')...)
 		hero, friend, enemy := room.join("ann"), room.join("ben"), room.enemy(0)
@@ -354,6 +367,25 @@ func TestMelee_ReachArcFactionAndWalls(t *testing.T) {
 		}
 		if friend.health != Hero.MaxHealth {
 			t.Errorf("%s: the blow harmed a hero", tt.name)
+		}
+	}
+}
+
+// AC3.1: also for the sweep of an enemy, whichever way it looks.
+func TestMelee_SkeletonTouchesHero(t *testing.T) {
+	t.Parallel()
+	for _, dir := range []float64{0, 1, math.Pi, -math.Pi / 2} {
+		// 0.8 rad of its arc, and the 0.36 that the hero covers at 40 px
+		for off, want := range map[float64]bool{0: true, 1.15: true, -1.15: true, 1.16: false, -1.16: false, math.Pi: false} {
+			room := newTestRoom(t, engine.Options{}, with(with(empty(20, 20), 1, 1, 'E'), 2, 18, '@')...)
+			hero, enemy := room.join("ann"), room.enemy(0)
+			room.put(enemy, 200, 210)
+			room.put(hero, 200+40*math.Cos(dir+off), 210+40*math.Sin(dir+off))
+			enemy.dir = dir
+			hits := ofType(room.rules.sweep(enemy, enemy.attack()), EventActorHit)
+			if (len(hits) == 1) != want || (hero.health < Hero.MaxHealth) != want {
+				t.Errorf("%v rad from its direction %v: %d hits, health %d, want a hit: %v", off, dir, len(hits), hero.health, want)
+			}
 		}
 	}
 }

@@ -119,8 +119,9 @@ effects](effects.md#kill-effects-killeffectsjs)).
 
 1. Fill the canvas with the dark colour of what is past the edges of the map, and copy the cached ground
 2. Render all game objects and walls, in the three parts of [an object](objects.md#gameobject-classes-game_objects): what lies flat on the
-   ground (`renderGround()`); then what stands, objects and cells of walls together, by `x + y` of their places, so that what is nearer to
-   the viewer covers what is behind it (`render()`); then what is over everything, such as names, health bars and bolts
+   ground, such as the shadows of actors, bolts and items (`renderGround()`); then what stands or flies, objects, bolts and cells of walls
+   together, by `x + y` of their places, so that what is nearer to the viewer covers what is behind it (`render()`); then what is over
+   everything, such as names and health bars
    (`renderOver()`). After that come the name and key of the item that the player can pick up
 3. Render the animations
 4. Draw the player's HUD, with the bar of its active skills beside it - bottom-left, and the health of a boss that fights - in the middle of the lower edge,

@@ -100,8 +100,8 @@ client](../frontend/objects.md#individual-game-objects), but no rule.
   the wind-up, in the direction that the actor had when the wind-up began. The actor stands still and
   cannot turn from the wind-up to the end of the recovery, so a blow can be dodged; only a charge moves
   it in between. A press that cannot begin at once counts for 250 ms (`pressBuffer`).
-- **Skill.** A hero has other attacks than that of its weapon: the [active skills](progression.md#active-skills) that it has learned.
-  [Challenge](progression.md#challenge) heals it and taunts enemies, and [spells](progression.md#spells) cost mana in place of stamina.
+- **Skill.** A hero has more attacks: the [active skills](progression.md#active-skills) that it has learned.
+  [Challenge](progression.md#challenge) heals it and taunts enemies, and [spells](progression.md#spells) cost mana, not stamina.
 - **Roll.** A hero can [roll](defence.md#the-roll) out of an attack, or through it.
 - **Guard.** A hero, and a [shieldbearer](defence.md#the-guard-of-an-enemy), can [block](defence.md#the-guard) a blow for stamina, and a hero can [parry](defence.md#the-parry) it, which
   staggers the attacker.
@@ -116,7 +116,9 @@ client](../frontend/objects.md#individual-game-objects), but no rule.
 
 The `Mechanic` of an attack is how its blow reaches others. None harms the attacker's own faction.
 
-- **Sweep** (`sweep()`): hits everyone in its arc and reach that no wall hides, at once. The skeleton,
+- **Sweep** (`sweep()`): hits everyone that it touches and no wall hides, at once. It covers a sector, from the middle of the
+  attacker to the end of its reach, and touches whose footprint, the circle of its radius, has a point in it (`strikesFrom()`). So
+  it also hits who is so near that its footprint covers the middle of the attacker, even from behind. The skeleton,
   the marauder and the shieldbearer reach 28 px from their edge, and a hero with a sword 34 px. Half an arc of at least π is all round.
 - **Shot** (`loose()`): sends a bolt from the middle of the attacker, or several (`Attack.Bolts`), evenly to both sides of where it looks. Each
   settles by itself.
@@ -135,8 +137,8 @@ passes through its own faction and the dead. It keeps the attack that it was sho
 changes its weapon, dies or leaves, and a shooter that is still in the room gets the hit and the kill. Its ID
 is `bolt-<n>`, counted from the last reset.
 
-**Explosion** (`explode()`). A bolt with `ExplosionRadiusPx`, that of [Fireball](progression.md#spells), explodes where it ends. Each enemy whose edge is in the
-radius, with no wall between, gets the blow once. A [guard](defence.md#the-guard-of-an-enemy) counts towards the centre, and one without a target goes to where the shooter stood.
+**Explosion** (`explode()`). The bolt of [Fireball](progression.md#spells) (`ExplosionRadiusPx`) explodes where it ends. Each enemy whose edge is in the
+radius and no wall hides gets the blow once. A [guard](defence.md#the-guard-of-an-enemy) counts towards the centre, and one without a target goes to where the shot began.
 
 A hero in the [i-frames](defence.md#when-an-attack-settles) of its roll takes no harm from any of the three, and its [guard](defence.md#the-guard) can stop each of them.
 Nor does one that has [stepped out of the way](defence.md#a-step-out-of-the-way) by the time the blow is settled, and a bolt then flies on.
@@ -292,7 +294,7 @@ type `hero` or `enemy`) has:
 | `cp` | Heroes only: the ID of its checkpoint, empty for the start |
 | `wpn`, `eq` | Heroes only: its weapon, and the ID of the item that it is ([items](items.md#items)) |
 
-A `bolt` has `id`, `x`, `y`, `dx`, `dy`, `dir`, `rad`, the `fac` of its shooter and `atk`, the skill that shot it or empty. A `checkpoint` has `id`,
+A `bolt` has `id`, `x`, `y`, `dx`, `dy`, `dir`, `rad`, the `fac` of its shooter and `atk`, its skill or empty. A `checkpoint` has `id`,
 `x` and `y`, an `item` has [its own keys](items.md#items), a `passage` has `id`, `x`, `y` and `name`, the name of the map that it leads to, and a `gate` has `id`, `x`, `y`, `pts`, `lever` (`X` and `Y`) and `open`. IDs of checkpoints, enemies and items name
 their cell on the map, such as `enemy-30-9`, and on the Moor and in the Crypt the map too, such as `enemy-moor-96-45` ([why](maps.md#ids-that-worlds-keep)).
 

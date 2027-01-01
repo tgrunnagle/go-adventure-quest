@@ -1,10 +1,10 @@
 import { wrapAngle } from '../Aim.js';
-import { groundOval, project, projectAngle } from '../Camera.js';
+import { groundOval, project, projectAngle, projectedLength } from '../Camera.js';
 import { Constants } from '../Constants.js';
 import { playerColor } from '../PlayerColor.js';
-import { levelShare, skillSlots, tauntRadiusOf } from '../Progression.js';
+import { levelShare, skillSlots, sweepOfSkill, tauntRadiusOf } from '../Progression.js';
 import { FRAMES, ROLL_FRAMES, sprites } from '../Sprites.js';
-import { bowPose, SKILL_LOOKS, weaponAngle, weaponOf, WINDUP } from '../Weapons.js';
+import { bowPose, MAUL_RAISED_RAD, REST_RAD, SKILL_LOOKS, sweepPose, weaponAngle, weaponOf, WINDUP } from '../Weapons.js';
 import { drawAtScale, drawOutlinedText, GameObjectWithPosition } from './GameObject.js';
 
 // The parts of an attack in the state `sw`, SwingWindup, SwingStrike and SwingRecovery on the server.
@@ -39,7 +39,7 @@ export function facingOf(dir, before = null) {
 }
 
 // Someone with health, who stands upright at its place, walks and strikes. A subclass has its sprite, healthColor,
-// color, attackSound and weaponPose()
+// color, attackSound, weaponPose(), and as sweep the reach and the arc of its blow, or undefined if its weapon does not sweep
 class ActorGameObject extends GameObjectWithPosition {
     constructor(serverState, clientState) {
         super(serverState, clientState);
@@ -93,6 +93,17 @@ class ActorGameObject extends GameObjectWithPosition {
         return { left: x - w / 2, top: y - h, right: x + w / 2, bottom: y };
     }
 
+    // Its shadow, which is the circle that blows hit
+    renderGround(canvasCtx, timestamp) {
+        const { dead, rad } = this.serverState;
+        if (dead) return;
+        const { x, y } = project(this.place(timestamp));
+        canvasCtx.fillStyle = Constants.ACTOR_SHADOW_COLOR;
+        canvasCtx.beginPath();
+        canvasCtx.ellipse(x, y, ...groundOval(rad), 0, 0, Math.PI * 2);
+        canvasCtx.fill();
+    }
+
     render(canvasCtx, timestamp) {
         // Its feet are at (x, y)
         const { x, y } = project(this.place(timestamp));
@@ -139,15 +150,23 @@ class ActorGameObject extends GameObjectWithPosition {
         sprites.draw(canvasCtx, frame, x - w / 2, headTop - h / 2);
     }
 
-    // Around the middle of the body at (x, y), pointing along a direction on the ground as it looks on the screen
+    // Around the middle of the body at (x, y), pointing along a direction on the ground as it looks on the screen, and as
+    // long as that shows what it covers of the ground. The tip of a weapon that sweeps is at the end of its reach
     drawWeapon(canvasCtx, timestamp, x, y, dir) {
         const { sw } = this.shown;
         const sec = Math.max(0, timestamp - this.swingStartMs) / 1000;
         const { frame, angle } = this.weaponPose(sw, sec);
+        const { rad } = this.serverState;
+        const grip = rad - Constants.ACTOR_WEAPON_INSET_PX;
+        const { w: width, h: height } = FRAMES[frame];
+        const length = this.sweep ? rad + this.sweep.reachPx - grip : width;
+        const foreshortening = projectedLength(dir + angle);
         canvasCtx.save();
         canvasCtx.translate(x, y);
         canvasCtx.rotate(projectAngle(dir + angle));
-        sprites.draw(canvasCtx, frame, this.serverState.rad - Constants.ACTOR_WEAPON_INSET_PX, -FRAMES[frame].h / 2);
+        canvasCtx.translate(grip * foreshortening, 0);
+        canvasCtx.scale(length / width * foreshortening, 1);
+        sprites.draw(canvasCtx, frame, 0, -height / 2);
         canvasCtx.restore();
     }
 
@@ -224,8 +243,13 @@ export class HeroGameObject extends ActorGameObject {
         return SKILL_LOOKS.get(this.serverState.atk)?.sound ?? this.weapon.sound;
     }
 
+    // That of the skill that it uses, or else of its weapon
+    get sweep() {
+        return sweepOfSkill(this.serverState, this.shown.atk) ?? this.weapon.sweep;
+    }
+
     weaponPose(swing, sec) {
-        return this.weapon.pose(swing, sec, SKILL_LOOKS.get(this.shown.atk));
+        return this.weapon.pose(swing, sec, { ...SKILL_LOOKS.get(this.shown.atk), ...this.sweep });
     }
 
     get isFollowed() {
@@ -267,8 +291,10 @@ export class HeroGameObject extends ActorGameObject {
         if (Math.hypot(dx || 0, dy || 0) > 1) this.rollFacing = facingOf(Math.atan2(dy, dx), this.rollFacing);
     }
 
-    // While it taunts, a ring on the ground as far as that goes: faint in the wind-up, and then bright until it fades
+    // Over its shadow, while it taunts, a ring on the ground as far as that goes: faint in the wind-up, and then bright until
+    // it fades
     renderGround(canvasCtx, timestamp) {
+        super.renderGround(canvasCtx, timestamp);
         const { x, y } = project(this.place(timestamp)); // Also brings what it is shown to do up to date
         const { sw, atk, dead } = this.shown;
         const radius = sw && !dead ? tauntRadiusOf(this.serverState, atk) : null;
@@ -303,18 +329,20 @@ export class HeroGameObject extends ActorGameObject {
         canvasCtx.restore();
     }
 
-    // The flame of a spell in the wind-up of its cast: it grows in front of the hero, where its bolt then flies
+    // The flame of a spell in the wind-up of its cast: it grows in front of the hero, where its bolt then flies, and as long
+    // as the projection shows that way, as the bolt
     drawFlame(canvasCtx, timestamp, x, y, dir) {
         const { sw, atk, rad } = this.shown;
         const { cast, castSec } = SKILL_LOOKS.get(atk) ?? {};
         if (!cast || sw !== WINDUP) return;
         const size = Math.min(1, Math.max(0, timestamp - this.swingStartMs) / 1000 / castSec);
         const { w, h } = FRAMES[cast];
+        const foreshortening = projectedLength(dir);
         canvasCtx.save();
         canvasCtx.translate(x, y);
         canvasCtx.rotate(projectAngle(dir));
-        canvasCtx.translate(rad, 0);
-        canvasCtx.scale(size, size);
+        canvasCtx.translate(rad * foreshortening, 0);
+        canvasCtx.scale(size * foreshortening, size);
         sprites.draw(canvasCtx, cast, -w / 4, -h / 2);
         canvasCtx.restore();
     }
@@ -457,14 +485,16 @@ export class HeroGameObject extends ActorGameObject {
 
 // How each kind of enemy looks and sounds, by its state `kind`: its sprite and, if it has one of its own,
 // that of the wind-up and the strike of its charge, its colour, the sound of its blow, and the frame and the angle of
-// its weapon, from the direction of the enemy, in a part of its attack that began sec ago. One with several attacks
+// its weapon, from the direction of the enemy, in a part of its attack that began sec ago. One with a sweep has the reach
+// and the arc of it, which are those of backend/pkg/quest/kinds.json, which a test compares. One with several attacks
 // is told which it is. One that can guard has the frames of its shield too
-const ENEMY_LOOKS = new Map([
+export const ENEMY_LOOKS = new Map([
     ['skeleton', {
         sprite: 'skeleton',
         color: Constants.SKELETON_COLOR,
         attackSound: 'swing',
-        weaponPose: (swing, sec) => ({ frame: 'boneClub', angle: weaponAngle(swing, sec) }),
+        sweep: { reachPx: 28, halfArcRad: 0.8 },
+        weaponPose: sweepPose('boneClub'),
     }],
     ['archer', {
         sprite: 'archer',
@@ -478,13 +508,14 @@ const ENEMY_LOOKS = new Map([
         color: Constants.BRUTE_COLOR,
         attackSound: 'swing',
         // Held back while it charges: it is the brute that hits
-        weaponPose: (swing, sec) => ({ frame: 'maul', angle: weaponAngle([WINDUP, STRIKE].includes(swing) ? WINDUP : '', sec) }),
+        weaponPose: (swing) => ({ frame: 'maul', angle: [WINDUP, STRIKE].includes(swing) ? MAUL_RAISED_RAD : REST_RAD }),
     }],
     ['marauder', {
         sprite: 'marauder',
         color: Constants.MARAUDER_COLOR,
         attackSound: 'swing',
-        weaponPose: (swing, sec) => ({ frame: 'axe', angle: weaponAngle(swing, sec) }),
+        sweep: { reachPx: 28, halfArcRad: 0.8 },
+        weaponPose: sweepPose('axe'),
     }],
     ['hunter', {
         sprite: 'hunter',
@@ -496,7 +527,8 @@ const ENEMY_LOOKS = new Map([
         sprite: 'shieldbearer',
         color: Constants.SHIELDBEARER_COLOR,
         attackSound: 'swing',
-        weaponPose: (swing, sec) => ({ frame: 'mace', angle: weaponAngle(swing, sec) }),
+        sweep: { reachPx: 28, halfArcRad: 0.8 },
+        weaponPose: sweepPose('mace'),
         shield: { up: 'shield', down: 'shieldDown' },
     }],
     ['warden', {
@@ -505,9 +537,10 @@ const ENEMY_LOOKS = new Map([
         color: Constants.WARDEN_COLOR,
         attackSound: 'swing',
         // Raised to one side for a sweep, and pointed ahead for a charge, after which it is at rest
-        weaponPose: (swing, sec, attack) => {
-            if (attack !== CHARGE) return { frame: 'glaive', angle: weaponAngle(swing, sec) };
-            return { frame: 'glaive', angle: swing === RECOVERY ? weaponAngle('', sec) : 0 };
+        sweep: { reachPx: 44, halfArcRad: 1.2 },
+        weaponPose: (swing, sec, sweep, attack) => {
+            if (attack !== CHARGE) return { frame: 'glaive', angle: weaponAngle(swing, sec, sweep) };
+            return { frame: 'glaive', angle: swing === RECOVERY ? REST_RAD : 0 };
         },
     }],
 ]);
@@ -546,8 +579,12 @@ export class EnemyGameObject extends ActorGameObject {
         return this.look.color;
     }
 
+    get sweep() {
+        return this.look.sweep;
+    }
+
     weaponPose(swing, sec) {
-        return this.look.weaponPose(swing, sec, this.serverState.atk);
+        return this.look.weaponPose(swing, sec, this.sweep, this.serverState.atk);
     }
 
     renderOver(canvasCtx, timestamp, viewer, gamePxPerOverlayPx) {

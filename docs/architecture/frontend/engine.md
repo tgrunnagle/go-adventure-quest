@@ -145,7 +145,8 @@ of updates](protocol.md#order-of-updates)).
 **The projection.** The server knows places on the ground, x to the east and y to the south, and the page shows them from an angle, from the
 south-east. `project()` gives where a place is on the screen, in game pixels: `right = 0.7 (x - y)` and `down = 0.35 (x + y)`. So a
 cell of 20 px is a diamond 28 px wide and 14 px high, north is up to the right, and a circle on the ground an oval (`groundOval()`).
-`unproject()` is the reverse, and `projectAngle()` and `unprojectAngle()` do the same for directions. Only these know the
+`unproject()` is the reverse, and `projectAngle()` and `unprojectAngle()` do the same for directions. `projectedLength()` gives how
+long a pixel along a direction on the ground looks: 0.99 straight to the side, 0.495 straight up or down. Only these know the
 numbers. The server has a copy of them, to send all that a view shows ([what a player
 sees](../backend/quest.md#what-a-player-sees)). What stands is drawn upright, up from the projected place.
 
@@ -204,7 +205,7 @@ Game timing and rendering constants:
 - Walls: height, how see-through they get and how fast, shadow, plain colours (`WALL_*`)
 - Aim sending: `AIM_SEND_INTERVAL_MS = 50`, `AIM_SEND_TOLERANCE_RAD = 0.01`
 - Controller settings (`PAD_*`): press and release levels, reticle distance
-- Actors: the height of the middle of a body (`BODY_HEIGHT_PX`), walk frames, swing, bow draw, health bars, rolls, guard, stagger, taunt (`ACTOR_*`, `HERO_*`, `ENEMY_*`), and the HUD with its bars and its active skills (`HUD_*`)
+- Actors: the height of the middle of a body (`BODY_HEIGHT_PX`), walk frames, swing, bow draw, health bars, rolls, guard, stagger, taunt, shadows (`ACTOR_*`, `HERO_*`, `ENEMY_*`), bolts (`BOLT_*`), and the HUD with its bars and its active skills (`HUD_*`)
 - Explosions: times, colours and sparks (`EXPLOSION_*`)
 - Texts in the world, which are names and those at items and passages: colour, outline and its width (`WORLD_TEXT_*`)
 - Items: `PICKUP_PX = 40`, mirroring the server's `PickupPx`, the look of an item and its text (`ITEM_*`),

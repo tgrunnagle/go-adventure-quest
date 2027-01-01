@@ -861,7 +861,10 @@ func TestHold_StepAside(t *testing.T) {
 		{"E", "it steps back, still in reach", 15.9, 0, true},
 		{"E", "it steps back, out of reach", 16.1, 0, false},
 		{"E", "it steps aside, still in the arc", 0, 39, true},
-		{"E", "it steps aside, out of the arc", -10, 35, false},
+		{"E", "it steps aside, with its side still in the arc", -10, 35, true},
+		{"E", "it steps to the other side, with its side still in the arc", -10, -35, true},
+		{"E", "it steps aside, out of the arc", -30, 40, false},
+		{"E", "it steps to the other side, out of the arc", -30, -40, false},
 		{"E", "it steps past the enemy", -60, 0, false},
 		// 5 px of the bolt and 14 of the hero
 		{"A", "it stands", 0, 0, true},
