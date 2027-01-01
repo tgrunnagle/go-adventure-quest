@@ -6,7 +6,7 @@ import { goToMoor, heroWindow, shootArcher, skillButton } from './quest.js';
 import { addTools, expectReadable, screenshot } from './theme.js';
 
 // A window this high shows all of each panel, without scrolling
-const HIGH = { width: 1280, height: 2000 };
+const HIGH = { width: 1280, height: 2400 };
 
 test('every text of the lobby can be read, also a hint, an error and what cannot be used', async ({ newPlayerPage }) => {
   const page = await newPlayerPage();
