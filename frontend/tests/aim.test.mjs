@@ -8,7 +8,7 @@ import { GameStateManager } from '../public/GameStateManager.js';
 import { GameObjectWithPosition } from '../public/game_objects/GameObject.js';
 import { boltState, heroState, shownAt } from './fake-browser.mjs';
 import {
-    aimStick, attackMessage, loadGame, loadGameWithInput, managerWithPlayer, overPlace, padAttack, PLAYER_ID, playerUpdate, skillMessage,
+    aimStick, attackMessage, guardMessage, loadGame, loadGameWithInput, managerWithPlayer, overPlace, padAttack, PLAYER_ID, playerUpdate, skillMessage,
 } from './fake-game.mjs';
 
 const assertClose = (actual, expected, tolerance = 1e-9) => {
@@ -310,6 +310,7 @@ const gameWithEnemies = async (t) => {
             game.updateAim(performance.now());
             return manager.getAimState().aim;
         },
+        raiseGuard: (place) => game.handleCanvasMouseDown({ ...at(place), button: 2, target: canvas }),
         // The message of a click there
         click: (place) => {
             sent();
@@ -450,7 +451,27 @@ test('AC1.5: the aim follows an enemy that walks under a still mouse, at most ev
     sends.slice(1).forEach((ms, i) => assert.ok(ms - sends[i] >= 50, `sent at ${sends}`));
 });
 
-// Scenario 2. The server limits the height
+test('a roll without keys and the guard take the aim at an enemy under the mouse', async (t) => {
+    const { update, boxOf, point, press, raiseGuard, sent } = await gameWithEnemies(t);
+    const place = { x: 620, y: 420 };
+    update({}, enemyState('bones', place));
+    const { left, right, top } = boxOf('bones');
+    const head = { x: (left + right) / 2, y: top + 2 };
+    assert.ok(Math.abs(wrapAngle(wayTo(groundBelow(head)) - wayTo(place))) > 0.05, 'the ground below the mouse is another way');
+    point(head);
+    sent();
+    press(' ');
+    const [roll] = sent().filter(({ type }) => type === 'Action');
+    assert.equal(roll.payload.type, 'dodge');
+    assertClose(wrapAngle(roll.payload.direction - wayTo(place) - Math.PI), 0);
+    raiseGuard(head);
+    const [aim, guard] = sent();
+    assert.equal(aim.type, 'ClientState');
+    assertClose(aim.payload.dir, wayTo(place));
+    assert.deepEqual(guard, guardMessage(true));
+});
+
+// The page sends the height of the mouse as it is, and the server limits it
 test('a skill goes out with the height of the mouse on an enemy, and without one beside it', async (t) => {
     const { update, boxOf, point, press, sent } = await gameWithEnemies(t);
     const bow = { id: 'bow-1', objectType: 'item', kind: 'bow', ...HERO, own: PLAYER_ID };

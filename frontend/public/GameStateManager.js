@@ -541,8 +541,8 @@ export class GameStateManager {
     }
 
     // Points the current player at what the mouse aims at, or the pointer along the angle a
-    // controller aims at. Called every frame, since the player moves under a pointer
-    // that is still.
+    // controller aims at. Called every frame, since the player and the enemies move under
+    // a pointer that is still.
     updateAim(timestamp) {
         const player = this.gameObjects[this.currentPlayerObjectId];
         if (!player || (!this.pointer && this.aimAngle == null)) return;

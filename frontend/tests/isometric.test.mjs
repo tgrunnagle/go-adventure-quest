@@ -311,7 +311,7 @@ test('AC3.4: in the middle of the Moor, with 16 heroes and all enemies, no wall 
     inView.forEach(([column, row]) => assert.ok(topAt(manager, ctx, column, row), `${column}, ${row}`));
 });
 
-// Scenario 2 of the aim at a figure. The browser test is that of AC1.1 in isometric.spec.js
+// The arrow of a click on a figure flies at the height of the mouse. The browser test is that of AC1.1 in isometric.spec.js
 test('a bolt is drawn at its height straight above its place on the ground, and at 18 px without one', () => {
     for (const [z, height] of [[4, 4], [18, 18], [32, 32], [undefined, 18]]) {
         const { manager, frame } = gameWith([heroState('ann'), boltState('bolt', { x: 300, y: 200, dx: 0, dir: 1, z })]);

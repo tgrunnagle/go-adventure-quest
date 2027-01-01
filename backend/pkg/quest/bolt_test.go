@@ -164,6 +164,21 @@ func TestBolt_Height_IsThatOfItsPress(t *testing.T) {
 	}
 }
 
+// The height of a skill has the limits that a click has (TestQuest_ClickHeight_IsLimited).
+func TestBolt_Height_OfSkillIsLimited(t *testing.T) {
+	t.Parallel()
+	for height, want := range map[float64]float64{-5: 4, 0: 4, 1000: 32} {
+		t.Run(fmt.Sprint(height), func(t *testing.T) {
+			t.Parallel()
+			room, hero, _ := against(t, "E", Bow, 200)
+			room.act(hero, types.Action{Type: "skill", Target: "heavy", Height: &height})
+			if heights := room.newHeights(time.Second, make(map[string]bool)); !slices.Equal(heights, []float64{want}) {
+				t.Errorf("the arrows fly at %v, want one at %v", heights, want)
+			}
+		})
+	}
+}
+
 // The bolts of enemies fly at the middle of a body, also if the input of a controlled one has a height.
 func TestBolt_Height_OfEnemies(t *testing.T) {
 	t.Parallel()
