@@ -4,7 +4,7 @@ import { shouldSendAim, wrapAngle } from './Aim.js';
 import { unprojectAngle } from './Camera.js';
 import { findPad, readPad } from './Gamepad.js';
 import { weaponsOf } from './Inventory.js';
-import { heroSheet } from './Progression.js';
+import { ACTIVE_SKILLS, hasLearned, heroSheet } from './Progression.js';
 import { sprites } from './Sprites.js';
 import { overlayScaleOf, viewOf } from './View.js';
 import { isWalkKey, turnWalkKeys } from './WalkKeys.js';
@@ -65,9 +65,9 @@ const walkKey = (e) => {
 // Whether a key press goes to a field that takes text, where it is typed rather than played
 const isTextField = (target) => Boolean(target?.closest?.('input, textarea'));
 
-// Whether a key press is a letter that acts once: not a shortcut such as Cmd+M, nor its repeats, nor a
-// key for a field, whose list a letter can search
-const isLetterPress = (e, letter) => e.key.toUpperCase() === letter && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey
+// Whether a key press is a letter or a digit that acts once: not a shortcut such as Cmd+M, nor its repeats, nor a
+// key for a field, whose list it can search
+const isKeyPress = (e, key) => e.key.toUpperCase() === key && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey
   && !e.target?.closest?.('input, select, textarea');
 
 // The button of the mouse that raises the guard
@@ -811,10 +811,14 @@ class Game {
   nextWeapon() {
     const weapons = this.readInventory()?.weapons ?? [];
     if (weapons.length < 2) return;
+    this.equip(weapons[(this.currentWeapon(weapons) + 1) % weapons.length].id);
+  }
+
+  // The place in weapons of the one that the hero has, or that the player asked for just before
+  currentWeapon(weapons) {
     const isRecent = this.wantedWeapon && performance.now() - this.wantedWeapon.atMs < Constants.WEAPON_WANTED_MS;
     const wanted = isRecent ? weapons.findIndex(({ id }) => id === this.wantedWeapon.id) : -1;
-    const current = wanted >= 0 ? wanted : weapons.findIndex(({ isEquipped }) => isEquipped);
-    this.equip(weapons[(current + 1) % weapons.length].id);
+    return wanted >= 0 ? wanted : weapons.findIndex(({ isEquipped }) => isEquipped);
   }
 
   // Sets the room's settings, and tells the page if they changed
@@ -922,11 +926,14 @@ class Game {
   // Input handling
   handleKeyDown(e) {
     if (this.canvas?.isConnected) {
-      if (isLetterPress(e, 'E')) this.pickUp();
-      if (isLetterPress(e, 'Q')) this.nextWeapon();
-      if (isLetterPress(e, 'I')) this.toggleInventory();
-      if (isLetterPress(e, 'K')) this.toggleHero();
-      if (isLetterPress(e, 'M')) this.toggleZoneMap();
+      if (isKeyPress(e, 'E')) this.pickUp();
+      if (isKeyPress(e, 'Q')) this.nextWeapon();
+      if (isKeyPress(e, 'I')) this.toggleInventory();
+      if (isKeyPress(e, 'K')) this.toggleHero();
+      if (isKeyPress(e, 'M')) this.toggleZoneMap();
+      ACTIVE_SKILLS.forEach((_, i) => {
+        if (isKeyPress(e, String(i + 1))) this.useSkill(i);
+      });
     }
 
     // The browser's Back button leaves the game without a cleanup, and the keys
@@ -1088,6 +1095,21 @@ class Game {
     this.warnWithoutStamina();
   }
 
+  // Uses the active skill at a place in ACTIVE_SKILLS, where the player aims now, if the hero has learned it and has a
+  // weapon for it, or the player has just asked for one. In a cooldown the server lets the press wait or drops it
+  useSkill(place) {
+    const { skill, active } = ACTIVE_SKILLS[place];
+    const hero = this.ownHero();
+    if (!hero || hero.dead || !hasLearned(hero, skill)) return;
+    const { weapons } = this.readInventory();
+    if (weapons[this.currentWeapon(weapons)]?.attackSet !== active.attackSet) return;
+    const nowMs = performance.now();
+    this.updateAim(nowMs);
+    this.sendDirection(nowMs, { immediately: true });
+    this.sendMove('Action', { type: 'skill', target: skill }, { type: 'skill', skill });
+    this.warnWithoutStamina();
+  }
+
   // Rolls to where the held keys lead, or without any backwards, away from the aim. The direction is that of
   // the press, also if the server lets the roll wait
   dodge() {
@@ -1148,6 +1170,7 @@ class Game {
     if (now.isPickUpPressed) this.pickUp();
     if (now.isNextWeaponPressed) this.nextWeapon();
     if (now.isDodgePressed) this.dodge();
+    now.skillsPressed.forEach(place => this.useSkill(place));
     if (now.isAttackPressed) this.attack(this.gameStateManager.pointAlongAim(Constants.PAD_RETICLE_DISTANCE_PX));
   }
 
@@ -1255,7 +1278,7 @@ class Game {
     this.sendDirection(timestamp, { immediately: isPadAttack });
     if (padChanges) this.sendPadChanges(padChanges);
     this.updateCursor();
-    this.gameStateManager.render(this.ctx, timestamp);
+    this.gameStateManager.render(this.ctx, timestamp, this.seenMs());
     this.drawZoneMap(timestamp);
     this.animationFrame = requestAnimationFrame(this.animate);
   }

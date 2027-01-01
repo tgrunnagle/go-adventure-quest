@@ -4,6 +4,8 @@ import { test } from 'node:test';
 
 import { Solids } from '../public/Movement.js';
 import { Prediction } from '../public/Prediction.js';
+import { attackSetOfSkill } from '../public/Progression.js';
+import { weaponOf } from '../public/Weapons.js';
 import { dodgeMessage, keyMessage, loadGameWithInput, PLAYER_ID, walkMessages } from './fake-game.mjs';
 import { heroState } from './fake-browser.mjs';
 
@@ -14,7 +16,7 @@ const { oneWayMs, moves, recordings } = JSON.parse(
 const open = (x, y, radius, moveX, moveY) => [x + moveX, y + moveY];
 
 const newPrediction = (slide = open) => {
-    const prediction = new Prediction(slide, () => 'melee');
+    const prediction = new Prediction(slide, weapon => weaponOf(weapon).attackSet, attackSetOfSkill);
     prediction.start(moves);
     return prediction;
 };
@@ -23,9 +25,9 @@ const stateOf = (changes) => ({
     x: 100, y: 100, dx: 0, dy: 0, rad: 14, sw: '', act: '', st: 100, wpn: 'sword', dead: false, ack: 0, ackMs: 0, endMs: 0, wait: 0, ...changes,
 });
 
-const TYPES = { dodge: 'roll', guard: 'guard' };
-const inputOf = ({ n, seenMs, type, key, isDown = false, direction = 0 }, atMs) => ({
-    n, atMs, seenMs, type: TYPES[type] ?? (key === 'SPACE' ? 'attack' : 'key'), key, isDown, direction,
+const TYPES = { dodge: 'roll', guard: 'guard', skill: 'skill' };
+const inputOf = ({ n, seenMs, type, key, isDown = false, direction = 0, target: skill }, atMs) => ({
+    n, atMs, seenMs, type: TYPES[type] ?? (key === 'SPACE' ? 'attack' : 'key'), key, isDown, direction, skill,
 });
 
 // Lets a page with a slow connection send the inputs of a recording and get its states, and calls look(prediction,
@@ -46,11 +48,14 @@ function play({ walls, inputs, states }, look) {
     }
 }
 
+// AC2.4 of the active skills: the last four recordings, and the time in which the hero stands or walks on
 test('AC1.6: the page shows at once what the rules of the server then do with the same inputs', () => {
     assert.deepEqual(recordings.map(({ name }) => name), [
         'a walk with turns', 'a key changes in a roll', 'an attack in the recovery of the one before', 'a press that is forgotten',
         'a guard and then a roll', 'a roll in a roll, that waits', 'along a wall and into its gap', 'a blow breaks the guard',
-        'a guard pressed in a stagger',
+        'a guard pressed in a stagger', 'a skill, and a press just before the end of its cooldown',
+        'a skill, and a press too long before the end of its cooldown', 'another skill in the recovery of one, and then a strike',
+        'the skills of a bow, and one for another weapon',
     ]);
     for (const recording of recordings) {
         const { name, states } = recording;
@@ -71,8 +76,8 @@ test('AC1.6: the page shows at once what the rules of the server then do with th
             assert.ok(offPx < 3, `${name}: at ${serverMs} ms it is ${offPx} px off`);
             // An input that comes between two ticks shows up to a tick later on the server
             const near = [server, at(serverMs - 20), at(serverMs + 20)];
-            assert.ok(near.some(({ sw, act }) => sw === drawn.sw && act === drawn.act),
-                `${name}: at ${serverMs} ms it is in "${drawn.sw}${drawn.act}", and on the server in "${server.sw}${server.act}"`);
+            assert.ok(near.some(({ sw, act, atk }) => sw === drawn.sw && act === drawn.act && atk === drawn.atk),
+                `${name}: at ${serverMs} ms it is in "${drawn.sw}${drawn.atk}${drawn.act}", and on the server in "${server.sw}${server.atk}${server.act}"`);
         });
         assert.ok(compared > 40, name);
         assert.ok(furthest > 10, `${name}: it is never more than ${furthest} px ahead of the server`);
@@ -109,6 +114,46 @@ test('a move that the hero cannot make does not begin on the page', () => {
     prediction.note({ n: 2, atMs: 1400, seenMs: 1400, type: 'roll', direction: 0 });
     assert.equal(prediction.at(1490).x, 100);
     assert.equal(prediction.at(1510).act, 'roll');
+});
+
+// AC2.4 of the active skills
+test('a skill begins at once, and in its cooldown, without a rank or with another weapon the hero walks on', () => {
+    const { windupMs, recoveryMs } = moves.skills.bash;
+    const after = (changes, skill = 'bash') => {
+        const prediction = newPrediction();
+        prediction.setState(stateOf({ skills: 'bash:1,heavy:1', cd: '', atk: '', ...changes }), 1000, 1000);
+        prediction.note({ n: 1, atMs: 1000, seenMs: 1000, type: 'key', key: 'D', isDown: true });
+        prediction.note({ n: 2, atMs: 1100, seenMs: 1100, type: 'skill', skill });
+        return prediction;
+    };
+    const began = after({});
+    const { x } = began.at(1100);
+    assert.ok(x > 110);
+    for (const [ms, sw] of [[1101, 'windup'], [1100 + windupMs - 1, 'windup'], [1100 + windupMs + 1, 'recovery'], [1099 + windupMs + recoveryMs, 'recovery']]) {
+        const drawn = began.at(ms);
+        assert.deepEqual([drawn.x, drawn.sw, drawn.atk, drawn.startedBy?.skill], [x, sw, 'bash', 'bash'], `at ${ms}`);
+    }
+    // Then it walks on. Until the server says when the cooldown ends another press does nothing, but a strike does
+    assert.ok(began.at(2000).x > x + 20);
+    began.note({ n: 3, atMs: 2000, seenMs: 2000, type: 'skill', skill: 'bash' });
+    assert.deepEqual([began.at(2050).sw, began.at(2050).atk], ['', '']);
+    began.note({ n: 4, atMs: 2050, seenMs: 2050, type: 'attack' });
+    assert.deepEqual([began.at(2060).sw, began.at(2060).atk], ['windup', '']);
+
+    for (const [what, changes, skill] of [
+        ['a cooldown', { cd: 'heavy:900,bash:5000' }], ['a bow', { wpn: 'bow' }], ['a sword', {}, 'heavy'], ['no rank', { skills: 'heavy:1' }],
+        ['a skill that the page does not know', { skills: 'leap:1' }, 'leap'], ['no stamina', { st: 0 }],
+    ]) {
+        const prediction = after(changes, skill);
+        const drawn = prediction.at(1300);
+        assert.ok(Math.abs(drawn.x - 151) < 0.01 && drawn.sw === '' && drawn.atk === '', `${what}: it is at ${drawn.x} in "${drawn.sw}"`);
+    }
+    // A cooldown that is over does not matter, and a press just before the end of one waits
+    assert.equal(after({ cd: 'bash:1050' }).at(1110).atk, 'bash');
+    const waiting = after({ cd: 'bash:1300' });
+    // A state counts from the tick before it
+    assert.equal(waiting.at(1279).sw, '');
+    assert.equal(waiting.at(1281).atk, 'bash');
 });
 
 test('a swing of a weapon that this page does not know ends when the server says so', () => {

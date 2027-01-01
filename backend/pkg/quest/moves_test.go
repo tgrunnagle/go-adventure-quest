@@ -2,6 +2,7 @@ package quest
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"os"
 	"strings"
@@ -45,6 +46,7 @@ type recorded struct {
 
 func pressed(key string) types.Action  { return types.Action{Type: "key", Key: key, IsDown: true} }
 func released(key string) types.Action { return types.Action{Type: "key", Key: key} }
+func skillOf(id string) types.Action   { return types.Action{Type: "skill", Target: id} }
 func rollTo(direction float64) types.Action {
 	return types.Action{Type: "dodge", Direction: direction}
 }
@@ -72,6 +74,7 @@ func recordedState(hero *Actor, start time.Time) map[string]any {
 	for _, key := range []string{
 		constants.StateX, constants.StateY, constants.StateDx, constants.StateDy, constants.StateRadius, constants.StateDead,
 		StateSwing, StateAct, StateStamina, StateWeapon, StateAck, StateWait,
+		StateSkills, StateUsedSkill,
 	} {
 		state[key], _ = hero.GetStateValue(key)
 	}
@@ -83,12 +86,42 @@ func recordedState(hero *Actor, start time.Time) map[string]any {
 		}
 		state[key] = at
 	}
+	// The ends of the cooldowns count from the start too
+	var cooldowns []string
+	for i, skill := range levels.skills {
+		if end, exists := hero.cooldowns[i]; exists {
+			cooldowns = append(cooldowns, fmt.Sprintf("%s:%d", skill.ID, end.Sub(start).Milliseconds()))
+		}
+	}
+	state[StateCooldowns] = strings.Join(cooldowns, ",")
 	return state
 }
 
 // record lets a hero do what its player says and returns that with its states. breakAt is when a blow falls that
 // breaks its guard, or 0.
 func record(t *testing.T, name string, breakAt, d time.Duration, script ...recorded) recording {
+	t.Helper()
+	return recordOf(t, name, func(*testRoom, *Actor) {}, breakAt, d, script...)
+}
+
+// skilled gives a hero the last level, the points that make its cooldowns shortest, and the skills of a weapon.
+func skilled(weapon *Weapon) func(room *testRoom, hero *Actor) {
+	return func(room *testRoom, hero *Actor) {
+		hero.xp = levels.most()
+		attribute, skills := "str", []string{"bash", "whirl"}
+		if weapon == Bow {
+			attribute, skills = "dex", []string{"heavy", "volley"}
+			room.arm(hero, weapon)
+		}
+		room.raise(hero, attribute, 57)
+		for _, skill := range skills {
+			room.learn(hero, skill, 1)
+		}
+	}
+}
+
+// recordOf is record for a hero that prepare makes ready.
+func recordOf(t *testing.T, name string, prepare func(room *testRoom, hero *Actor), breakAt, d time.Duration, script ...recorded) recording {
 	t.Helper()
 	// A wall to the right of the hero, with a gap, and an enemy that does nothing by itself
 	rows := with(with(empty(60, 40), 30, 20, '@'), 58, 38, 'E')
@@ -100,6 +133,7 @@ func record(t *testing.T, name string, breakAt, d time.Duration, script ...recor
 	room := newTestRoom(t, engine.Options{}, rows...)
 	hero, enemy := room.join("ann"), room.enemy(0)
 	enemy.kind.SpeedPxPerSec = 0
+	prepare(room, hero)
 	start := room.clock.Now()
 	sinceStart := func(at time.Time) float64 { return float64(at.Sub(start)) / float64(ms) }
 
@@ -182,6 +216,19 @@ func TestMoves_Recorded(t *testing.T) {
 		record(t, "a guard pressed in a stagger", 600*ms, 2600*ms,
 			recorded{100 * ms, pressed("A")}, recorded{200 * ms, guardDown}, recorded{800 * ms, guardUp}, recorded{900 * ms, guardDown},
 			recorded{2300 * ms, guardUp}, recorded{2400 * ms, released("A")}),
+		// Bash starts at 320 ms, and 2860 ms later its cooldown is over
+		recordOf(t, "a skill, and a press just before the end of its cooldown", skilled(Sword), 0, 4400*ms,
+			recorded{100 * ms, pressed("A")}, recorded{303 * ms, skillOf("bash")}, recorded{1505 * ms, skillOf("bash")},
+			recorded{3097 * ms, skillOf("bash")}, recorded{4200 * ms, released("A")}),
+		recordOf(t, "a skill, and a press too long before the end of its cooldown", skilled(Sword), 0, 4400*ms,
+			recorded{100 * ms, pressed("A")}, recorded{303 * ms, skillOf("bash")}, recorded{3063 * ms, skillOf("bash")},
+			recorded{4200 * ms, released("A")}),
+		recordOf(t, "another skill in the recovery of one, and then a strike", skilled(Sword), 0, 2600*ms,
+			recorded{100 * ms, pressed("A")}, recorded{303 * ms, skillOf("bash")}, recorded{935 * ms, skillOf("whirl")},
+			recorded{1525 * ms, strikeKey}, recorded{2400 * ms, released("A")}),
+		recordOf(t, "the skills of a bow, and one for another weapon", skilled(Bow), 0, 3000*ms,
+			recorded{100 * ms, pressed("S")}, recorded{303 * ms, skillOf("heavy")}, recorded{1131 * ms, skillOf("volley")},
+			recorded{2100 * ms, skillOf("bash")}, recorded{2800 * ms, released("S")}),
 	}}
 	var lines strings.Builder
 	encode := func(value any) string {

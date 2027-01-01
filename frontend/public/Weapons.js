@@ -5,27 +5,27 @@ export const WINDUP = 'windup';
 const RECOVERY = 'recovery';
 
 // The angle of a weapon that strikes, from the direction of the actor: raised to one side before the
-// blow, across to the other in it, and at rest without one. sec is the time since that part began
-export function weaponAngle(swing, sec) {
-    const arc = Constants.ACTOR_SWING_ARC_RAD;
+// blow, across to the other in it, and at rest without one. sec is the time since that part began. A blow goes arc to
+// each side in swingSec
+export function weaponAngle(swing, sec, { arc = Constants.ACTOR_SWING_ARC_RAD, swingSec = Constants.ACTOR_SWING_SEC } = {}) {
     if (swing === WINDUP) return -arc - 0.5;
-    if (swing === RECOVERY) return -arc + 2 * arc * Math.min(1, sec / Constants.ACTOR_SWING_SEC);
+    if (swing === RECOVERY) return -arc + 2 * arc * Math.min(1, sec / swingSec);
     return 0.9;
 }
 
 // How a bow with a frame at rest, one half drawn and one fully drawn is held in a part of an attack: it
-// points where it shoots, and is fully drawn drawSec after the start of the wind-up
-export const bowPose = ([rest, half, full], drawSec) => (swing, sec) => {
+// points where it shoots, and is fully drawn drawSec after the start of the wind-up, or as a skill says
+export const bowPose = ([rest, half, full], drawSec) => (swing, sec, skill = {}) => {
     if (swing !== WINDUP) return { frame: rest, angle: swing ? 0 : weaponAngle('', sec) };
-    return { frame: sec < drawSec ? half : full, angle: 0 };
+    return { frame: sec < (skill.drawSec ?? drawSec) ? half : full, angle: skill.tilt ?? 0 };
 };
 
-const swordPose = (frame) => (swing, sec) => ({ frame, angle: weaponAngle(swing, sec) });
+const swordPose = (frame) => (swing, sec, skill) => ({ frame, angle: weaponAngle(swing, sec, skill) });
 
 // What the client knows of each weapon of a hero, by its ID on the server, in the order in which a hero
 // goes through them. name, damage and attackSet are those of backend/pkg/quest/items.json, which a test
 // compares. sprite is its frame on the ground, pose the frame and the angle in a hero's hands, from the
-// direction of the hero, in a part of its attack that began sec ago, and sound that of its attack
+// direction of the hero, in a part of its attack that began sec ago, and sound that of its strike
 export const WEAPONS = new Map([
     ['sword', { name: 'Sword', damage: 25, attackSet: 'melee', sprite: 'sword', pose: swordPose('sword'), sound: 'swing' }],
     ['longsword', { name: 'Longsword', damage: 35, attackSet: 'melee', sprite: 'longsword', pose: swordPose('longsword'), sound: 'swing' }],
@@ -34,6 +34,16 @@ export const WEAPONS = new Map([
         pose: bowPose(['heroBow0', 'heroBow1', 'heroBow2'], Constants.HERO_BOW_DRAW_SEC), sound: 'shot',
     }],
     ['greatsword', { name: 'Greatsword', damage: 50, attackSet: 'melee', sprite: 'greatsword', pose: swordPose('greatsword'), sound: 'swing' }],
+]);
+
+// How the attack of each active skill looks and sounds, by its ID: arc and swingSec for weaponAngle(), drawSec until the bow
+// is drawn, tilt of the drawn bow from the direction of the hero, and its sound
+export const SKILL_LOOKS = new Map([
+    ['bash', { arc: 1.8, swingSec: 0.16, sound: 'bash' }],
+    // All the way round
+    ['whirl', { arc: Math.PI, swingSec: 0.28, sound: 'whirl' }],
+    ['heavy', { drawSec: 0.35, sound: 'heavy' }],
+    ['volley', { drawSec: 0.12, tilt: 0.35, sound: 'volley' }],
 ]);
 
 // What a hero has without an item (defaultWeapon in items.json)

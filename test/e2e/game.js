@@ -176,7 +176,7 @@ export async function expectPlayerMoves(page, name, watcher = page, distance = 4
 
 // The state key of the hero of the player in page gets a value when it does act, such as a key press, seen in
 // the page watcher
-async function expectHeroGets(key, page, name, act, watcher) {
+export async function expectHeroGets(key, page, name, act, watcher) {
   // Looks at each frame, since a check from here can miss a short attack or roll
   const seen = watcher.waitForFunction(([name, key]) => Object.values(window.gameInstance.gameStateManager.gameObjects)
     .some(({ serverState }) => serverState.objectType === 'hero' && serverState.name === name && serverState[key]), [name, key]);

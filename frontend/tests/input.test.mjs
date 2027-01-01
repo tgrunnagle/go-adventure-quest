@@ -6,7 +6,7 @@ import { project } from '../public/Camera.js';
 import { turnWalkKeys } from '../public/WalkKeys.js';
 import { fakePad, heroState } from './fake-browser.mjs';
 import {
-    aimMessage, aimStick, assertSameAngle, attackMessage, dodgeMessage, guardMessage, keyMessage, loadGameWithInput, managerWithPlayer, overPlace, padAttack, TURNED_KEYS, walkMessages,
+    aimMessage, aimStick, assertSameAngle, attackMessage, dodgeMessage, guardMessage, keyMessage, loadGameWithInput, managerWithPlayer, overPlace, padAttack, skillMessage, TURNED_KEYS, walkMessages,
     PLAYER_ID, playerUpdate,
 } from './fake-game.mjs';
 
@@ -87,13 +87,14 @@ test('the stamina bar flashes when a press finds none', async (t) => {
     const presses = {
         'a click': () => game.handleCanvasMouseDown({ ...overPlace(200, 100), button: 0, target: game.canvas }),
         space: () => press(' '),
+        'a skill': () => press('1'),
         'a right click': () => ['mousedown', 'mouseup'].forEach(type => mouse(type, 2)),
-        ...Object.fromEntries([['B', 1], ['X', 2], ['LB', 4], ['LT', 6], ['RT', 7]].map(([name, button]) => (
+        ...Object.fromEntries([['B', 1], ['X', 2], ['A', 0], ['LT', 6], ['RT', 7]].map(([name, button]) => (
             [name, () => [{}, { buttons: { [button]: 1 } }, {}].forEach(held => padFrame(held))]))),
     };
     for (const [name, pressIt] of Object.entries(presses)) {
         for (const [state, flashes] of [[{ st: 0 }, true], [{ st: 1 }, false], [{ st: 0, dead: true }, false]]) {
-            game.gameStateManager.handleGameStateUpdate(playerUpdate(state));
+            game.gameStateManager.handleGameStateUpdate(playerUpdate({ skills: 'bash:1', ...state }));
             hero().staminaFlashStartMs = null;
             pressIt();
             assert.equal(hero().isStaminaFlashing(performance.now()), flashes, `${name} with ${JSON.stringify(state)}`);
@@ -103,6 +104,52 @@ test('the stamina bar flashes when a press finds none', async (t) => {
     hero().staminaFlashStartMs = null;
     press('d');
     assert.equal(hero().isStaminaFlashing(performance.now()), false, 'to walk costs nothing');
+});
+
+// AC2.1 and AC2.2 of the active skills
+test('the keys 1 to 4 use the skills that the hero has learned with the weapon that it has or was asked for', async (t) => {
+    const { game, press, sent } = await loadGameWithInput(t);
+    const bow = { id: 'bow-1', objectType: 'item', kind: 'bow', x: 0, y: 0, own: PLAYER_ID };
+    const update = (state) => {
+        const { objectStates } = playerUpdate(state);
+        game.gameStateManager.handleGameStateUpdate({ objectStates: { ...objectStates, 'bow-1': bow } });
+        sent();
+    };
+    const used = () => ['1', '2', '3', '4', '5'].flatMap(key => {
+        press(key);
+        return sent().filter(({ type }) => type === 'Action').map(({ payload }) => `${key} ${payload.type} ${payload.target}`);
+    });
+    update({});
+    assert.deepEqual(used(), [], 'nothing learned');
+    const skills = 'edge:1,bash:1,whirl:2,heavy:1';
+    update({ skills });
+    assert.deepEqual(used(), ['1 skill bash', '2 skill whirl']);
+    update({ skills, cd: 'bash:99999999999999' });
+    assert.deepEqual(used(), ['1 skill bash', '2 skill whirl'], 'the server decides in a cooldown');
+    update({ skills, dead: true });
+    assert.deepEqual(used(), []);
+
+    // Held down, with a modifier, and in a field
+    update({ skills });
+    press('1', { repeat: true });
+    press('1', { ctrlKey: true });
+    press('1', { metaKey: true });
+    press('1', { target: { closest: () => ({}) } });
+    assert.deepEqual(sent(), []);
+
+    // Right after a change of weapon, before the server has answered, and after it has
+    press('q');
+    assert.deepEqual(sent().map(({ payload }) => payload), [{ type: 'equip', target: 'bow-1' }]);
+    assert.deepEqual(used(), ['3 skill heavy']);
+    update({ skills, wpn: 'bow', eq: 'bow-1' });
+    assert.deepEqual(used(), ['3 skill heavy']);
+
+    // The newest aim goes first
+    update({ skills });
+    game.wantedWeapon = null;
+    game.handleCanvasMouseMove(overPlace(200, 100));
+    press('1');
+    assert.deepEqual(sent(), [aimMessage(0), skillMessage('bash')]);
 });
 
 test('movement keys are sent in either case, and no other key is', async (t) => {
@@ -219,7 +266,7 @@ test('a pad attack with a key sends the direction or the newest aim first', asyn
     padFrame({}, 1020);
     sent();
 
-    padFrame({ axes: { 1: -1 }, buttons: { 4: 1 } }, 1030);
+    padFrame({ axes: { 1: -1 }, buttons: { 2: 1 } }, 1030);
     assert.deepEqual(sent(), [...walkMessages('W', true), keyMessage('SPACE', true)], 'the stick up');
     padFrame({}, 1040);
     sent();

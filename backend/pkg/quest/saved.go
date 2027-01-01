@@ -15,10 +15,14 @@ import (
 const (
 	// savedVersion is the version of the format of savedZone and savedHero. Versions 1 and 2 are of a world that was
 	// one room, whose state savedState2 is. A change that older code would read wrongly needs a new one, and SplitWorld
-	// and the readers have to go on reading the older ones.
-	savedVersion = 8
-	// gatesVersion has no bosses, skillsVersion no gates either, attributesVersion no skills either, experienceVersion no
-	// attributes either, and zonesVersion, the first with zones, no experience either. All else is as in savedVersion
+	// and the readers have to go on reading the older ones. It went up to 8 with the active skills: a server from before
+	// them would free all ranks of a hero that has learned one, so it has to refuse the world. It went up to 9 with the
+	// bosses: a server from before them would forget that one has left its item.
+	savedVersion = 9
+	// activesVersion has no bosses. gatesVersion is from before there were active skills either. skillsVersion has no
+	// gates either, attributesVersion no skills either, experienceVersion no attributes either, and zonesVersion, the
+	// first with zones, no experience either. All else is as in savedVersion
+	activesVersion    = 8
 	gatesVersion      = 7
 	skillsVersion     = 6
 	attributesVersion = 5
@@ -323,7 +327,7 @@ func checkKind(kind string) error {
 }
 
 // readVersions are those of a savedZone or savedHero that can be read.
-var readVersions = []int{zonesVersion, experienceVersion, attributesVersion, skillsVersion, gatesVersion, savedVersion}
+var readVersions = []int{zonesVersion, experienceVersion, attributesVersion, skillsVersion, gatesVersion, activesVersion, savedVersion}
 
 var errUnreadable = errors.New("its items cannot be read")
 

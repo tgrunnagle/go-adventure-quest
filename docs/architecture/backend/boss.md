@@ -24,7 +24,7 @@ They are the kind `warden` in `kinds.json`: 1000 health, whatever the number of 
 | Charge | `charge` | 40 | 900 ms, 1300 ms | 450 px/s for 600 ms, so 270 px | At a hero from 120 px (`minStartPx`) to 270 px (`startPx`) away, with a way that is free and as wide as itself |
 
 Its [pause](defence.md#the-guard-of-an-enemy) between two attacks is 1200 ms, and 500 ms (`lowHealthPauseMs`) once its health is at half or less
-(`Actor.pause()`). It has no guard. A [parry](defence.md#the-parry) staggers it for 1.5 s as any other attacker.
+(`Actor.pause()`). It has no guard. A [parry](defence.md#the-parry) staggers it for 1.5 s as any other attacker, and [Bash](progression.md#active-skills) for 600 ms as any other enemy that it harms.
 
 In place of the numbers of one attack its kind has a list of them, `attacks`, with `lowHealthPauseMs` and `leaves`, the weapon that it leaves
 (`Kind.Boss`). `parseBoss()` refuses fewer than two attacks, a shot, two attacks
@@ -54,7 +54,7 @@ The map says where a boss stays (`hall`, [maps](maps.md#the-hall-of-a-boss)). On
 4. With one, it stands still and begins it as its pause ends. Without one, it walks to the nearest hero, [around walls](quest.md#path-finding). Its searches for a way
    cover all of the hall (`brain.within`), so no hero in there is out of its reach.
 
-The state key `atk` has the mechanic of the attack that it does, from the wind-up to the end of the recovery, and is empty otherwise. Only a boss has it. The page
+The state key `atk` has the mechanic of the attack that it does, from the wind-up to the end of the recovery, and is empty otherwise. No other enemy has it, and for heroes it is their [active skill](progression.md#active-skills). The page
 [draws](../frontend/objects.md#individual-game-objects) each wind-up in its own way.
 
 ## What it leaves

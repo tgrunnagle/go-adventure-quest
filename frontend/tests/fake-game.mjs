@@ -142,6 +142,7 @@ export const TURNED_KEYS = { '': '', W: 'AW', D: 'DW', S: 'DS', A: 'AS', DW: 'W'
 export const walkMessages = (held, isDown) => [...TURNED_KEYS[held]].map(key => keyMessage(key, isDown));
 export const aimMessage = (dir) => rounded({ type: 'ClientState', payload: { dir } });
 export const dodgeMessage = (direction) => rounded({ type: 'Action', payload: { type: 'dodge', direction } });
+export const skillMessage = (target) => ({ type: 'Action', payload: { type: 'skill', target } });
 export const guardMessage = (isDown, extra = {}) => ({ type: 'Action', payload: { type: 'guard', isDown, ...extra } });
 export const attackMessage = ({ x, y }) => rounded({ type: 'Click', payload: { x, y, isDown: true, button: 0 } });
 // What a controller sends to attack: a point 120 px from the player, which is at (100, 100), at an angle

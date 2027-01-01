@@ -1,12 +1,13 @@
 # Experience, levels, attributes and skills of heroes
 
 > **Covers**: The experience that a kill gives, who gets it, how it gives levels, the attributes
-> and the skill trees of a hero and the actions that move its points, the data file, what happens to all of it on death, leaving
-> and reset, state keys.
+> and the skill trees of a hero, its active skills with their cooldowns, the actions that move its points and use its skills, the data file,
+> what happens to all of it on death, leaving and reset, state keys.
 >
 > **Code**: [`backend/pkg/quest/progression.go`](../../../backend/pkg/quest/progression.go),
 > [`backend/pkg/quest/attributes.go`](../../../backend/pkg/quest/attributes.go),
 > [`backend/pkg/quest/skills.go`](../../../backend/pkg/quest/skills.go),
+> [`backend/pkg/quest/active.go`](../../../backend/pkg/quest/active.go),
 > [`backend/pkg/quest/rules.go`](../../../backend/pkg/quest/rules.go)
 >
 > **Related**: [The quest](quest.md), [Items](items.md), [Worlds](worlds.md), [Zones](zones.md), [Game
@@ -17,10 +18,11 @@ without experience. A new level does not heal. It gives points, with which the p
 
 | File | Has |
 |------|-----|
-| [progression.json](../../../backend/pkg/quest/progression.json) | `lastLevel` and `xpFactor`, from which all levels follow, `pointsPerLevel` and the `attributes` with what a point of each gives, and `skillPointsPerLevel` and the `skillTrees` with what a rank of each skill gives and needs |
+| [progression.json](../../../backend/pkg/quest/progression.json) | `lastLevel` and `xpFactor`, from which all levels follow, `pointsPerLevel` and the `attributes` with what a point of each gives, and `skillPointsPerLevel`, the `skillTrees` with what a rank of each skill gives and needs, and `activePerPoint` |
 | [progression.go](../../../backend/pkg/quest/progression.go) | Reads and checks the file (`parseProgression()`), the level of an experience (`level()`), and `gain()` |
 | [attributes.go](../../../backend/pkg/quest/attributes.go) | `Attribute`, the points of a hero, and the actions that move them (`moveAttributes()`). What moves of both kinds share: `setPoints()`, `noteMovedPoints()` |
 | [skills.go](../../../backend/pkg/quest/skills.go) | `SkillTree`, `Skill`, the ranks of a hero, and the actions that move them (`moveSkills()`) |
+| [active.go](../../../backend/pkg/quest/active.go) | `Active`, the numbers of one use of an [active skill](#active-skills) (`Actor.use()`), and the cooldowns |
 | [actor.go](../../../backend/pkg/quest/actor.go) | `Actor.numbers()`: the full health, the full stamina and the damage of an actor, and what it pays for a blocked blow |
 | [kinds.json](../../../backend/pkg/quest/kinds.json) | `xp`: the experience that each kind of enemy gives |
 
@@ -37,7 +39,7 @@ follows from it. So other numbers in the file change the levels of the heroes th
 
 `parseProgression()` refuses a last level below 2, a factor or points per level that are missing or not more than 0, an attribute
 that makes no sense, such as one that gives nothing or is there twice, and an entry it does not know. So it does a skill that makes no sense, or that needs an attribute value which no hero
-reaches or a skill that does not come before it in the file. The
+reaches or a skill that does not come before it in the file, and an active skill whose attack or numbers make no sense (`checkActive()`). The
 error names the entry. The client has a copy of all of the file in
 [Progression.js](../../../frontend/public/Progression.js), which a unit test compares.
 
@@ -64,11 +66,11 @@ starts at 10 (`start`), and each point raises one by 1:
 | Full health | 100 | 120 | 160 | 214 |
 | Full stamina | 100 | 110 | 130 | 157 |
 
-Damage is rounded to the nearest whole number, halves up, once all percentages of attributes and [skills](#skills) are added up. Nothing else changes: how fast a hero walks, rolls and attacks, and what its
-moves cost.
+Damage is rounded to the nearest whole number, halves up, once all percentages of attributes and [skills](#skills) are added up. An attribute also makes the [active skills](#active-skills) of its tree better. Nothing else changes: how fast a hero walks, rolls and attacks, and what its
+other moves cost.
 
 **One function works these numbers out**: `Actor.numbers()`. The rules read them nowhere else, so whatever else makes a hero
-stronger one day belongs there. `progression.improve()` adds what attributes and skills give.
+stronger one day belongs there. `progression.improve()` adds what attributes and passive skills give. `Actor.use()` does the same for a use of an active skill.
 
 - **A blow** does the damage from when its wind-up began (`Actor.begin()`), and a bolt that of its shot, whatever happens to the points of either kind
   meanwhile. A blow in its [hold](defence.md#the-hold) meets the health and stamina that the hero has as it is settled.
@@ -80,7 +82,9 @@ stronger one day belongs there. `progression.improve()` adds what attributes and
 ## Skills
 
 Each level after the first also gives a **skill point** (`skillPointsPerLevel`), so a hero has 19 at level 20. Each point in a **skill** is a
-**rank**, from 0 to its `lastRank`, 5. The skills are passive, and stand in three **skill trees**:
+**rank**, from 0 to its `lastRank`, 5. A skill is passive, so that it always counts, or [active](#active-skills), so that the player uses it.
+They stand in three **skill trees**, each of which has an `attribute`: Strength for Blade, Dexterity for Bow and Constitution for Endurance.
+The passive ones are:
 
 | Tree | Skill | ID | A rank gives | Needs |
 |---|---|---|---|---|
@@ -110,6 +114,42 @@ Each level after the first also gives a **skill point** (`skillPointsPerLevel`),
 
 - **What a skill needs** (`needs`) counts for all of its ranks, and stays as long as it has one: see below.
 
+## Active skills
+
+An **active skill** is an attack that the player starts, in place of the one of the weapon. It works with the weapons of one attack set:
+
+| | Bash | Whirl | Heavy Shot | Volley |
+|---|---|---|---|---|
+| ID, tree | `bash`, Blade | `whirl`, Blade | `heavy`, Bow | `volley`, Bow |
+| Needs | | 20 Strength, and 1 rank of Bash | | 20 Dexterity, and 1 rank of Heavy Shot |
+| Works with | `melee` | `melee` | `ranged` | `ranged` |
+| [Mechanic](quest.md#attack-mechanics) | Sweep, as wide and far as that of a sword | Sweep all round, 40 px from the edge | A bolt of 8 px radius, 520 px/s, for 420 px | 3 bolts 0.2 rad apart, else as those of a bow |
+| Wind-up, recovery | 300 ms, 400 ms | 220 ms, 380 ms | 500 ms, 400 ms | 300 ms, 400 ms |
+| Damage at rank 1, and for each further rank | 150%, 25% | 110%, 15% | 200%, 30% | 70%, 10% for each bolt |
+| **Synergy**: more for each rank of another skill | | 5% for Bash | | 3% for Heavy Shot |
+| Stamina | 25 | 35 | 25 | 28 |
+| Cooldown | 4 s | 6 s | 4 s | 6 s |
+| Besides | [Staggers](defence.md#the-stagger) whom it harms for 600 ms | | | Each bolt can hit another enemy |
+
+- **Damage** is a percentage of that of the weapon in hand with all that attributes and passive skills give, and rounded once, halves up: at rank 1 with a
+  sword and no points Bash does 25 × 1.5 = 37.5, so 38, and a bolt of Heavy Shot with a bow 30.
+- **Each point on the attribute of the tree** makes the cooldown 0.5% shorter and the use 0.25% cheaper (`activePerPoint`). It
+  also gives Whirl 0.5 px of reach, and the bolts of the two skills of the bow 2 px of range (`perPoint`).
+- **All of it is settled as the wind-up begins** (`Actor.use()`, `Actor.begin()`): the damage, the reach, the cost and the end of the cooldown. No moved point and
+  no new weapon changes it after that.
+- **It is one thing at a time** with attacks, rolls and staggers, and its press [waits](defence.md#one-thing-at-a-time) for 250 ms as theirs do, also for the
+  end of its cooldown or for the right weapon (`Actor.canUse()`). It can start with any stamina above 0.
+
+**Cooldowns.** A **cooldown** runs from the start of the wind-up, for each skill by itself, and the skill can start again exactly at its end. It
+goes on whatever happens: death, a stagger that ends the attack, points that are taken back and spent anew. It
+goes along through a [passage](zones.md#passages). The world keeps those of a hero that leaves (`cooldownsLeft`, as an
+[`engine.Keepsake`](ruleset.md)) for its next join, whichever zone that is in, so to leave and to join again does not end one. They are not saved: a world that wakes has none. A reset ends all.
+
+### The action `skill`
+
+`{"type": "skill", "target": <ID of an active skill>}` uses it where the hero looks. It does nothing for a dead hero, or without a rank in the skill.
+`ParseAction()` refuses it for an enemy, and an unknown or a passive skill. The error does not repeat what was sent.
+
 ## Actions with attributes
 
 | Action | Does |
@@ -137,7 +177,7 @@ They cost nothing, and work anywhere, in a fight, in any move and for a dead her
 - **They are saved with the next tick.** A move only marks the hero (`Actor.hasMovedPoints`), and `AfterTick()` makes one change to save of any
   number of them (`NoteChanges()`). A hero that leaves before that is saved as it leaves (`keepUnsaved()`), and the room calls
   `NoteChanges()` as it closes.
-- `ParseAction()` refuses an unknown attribute or skill, and all six for an enemy. The error does not repeat what was sent.
+- `ParseAction()` refuses an unknown attribute or skill, and all six actions for an enemy. The error does not repeat what was sent.
 
 ## Who gets it
 
@@ -171,7 +211,7 @@ The kill itself still counts only for those who [harmed the enemy](quest.md#acto
 - **Saved ranks that do not fit** are free again too, all of the hero: those of a skill that is gone, a rank that is not a whole number from 1 to
   the last, a need that is not met, or more ranks together than the level gives (`savedPoints.fitSkills()`). The attributes come
   first, so if they are free again, the ranks that needed them do not fit.
-- A reset takes all experience and all points of both kinds, also of the heroes that are away.
+- A reset takes all experience, all points of both kinds and all [cooldowns](#active-skills), also of the heroes that are away.
 
 ## State keys
 
@@ -181,5 +221,7 @@ The kill itself still counts only for those who [harmed the enemy](quest.md#acto
 | `xp` | Heroes only: its experience in all, not only since the last level |
 | `attrs` | Heroes only: the points that it has spent, as one text in the order of the file, such as `str:2,con:1`. An attribute without a point is not in it |
 | `skills` | Heroes only: the ranks that it has learned, in the same way, such as `edge:1,vigor:2` |
+| `atk` | Heroes only: the ID of the active skill whose attack it is in, or empty. `sw` has the part of that attack |
+| `cd` | Heroes only: when the cooldowns of its skills end, in ms of the sim clock, such as `bash:1234,heavy:5678`. One that is over stays in it until the hero uses a skill again, so that no update goes out for its end |
 
 There is no event for a new level: the client notices that `lvl` grows.

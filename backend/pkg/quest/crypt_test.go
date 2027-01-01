@@ -261,7 +261,7 @@ func TestLoad_WithoutGates(t *testing.T) {
 		"format 1": split(1), "format 2": split(2),
 		"format 3": json.RawMessage(`{"version": 3, ` + items + `}`), "format 4": json.RawMessage(`{"version": 4, ` + items + `}`),
 		"format 5": json.RawMessage(`{"version": 5, ` + items + `}`), "format 6": json.RawMessage(`{"version": 6, ` + items + `}`),
-		"format 7": json.RawMessage(`{"version": 7, ` + items + `}`),
+		"format 7": json.RawMessage(`{"version": 7, ` + items + `}`), "format 8": json.RawMessage(`{"version": 8, ` + items + `}`),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -282,7 +282,7 @@ func TestLoad_WithoutGates(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			const want = `{"version":8,"items":[{"id":"item-crypt-5-39","kind":"bow","x":1000,"y":500},{"id":"item-13-13","kind":"longsword","x":1040,"y":500}]}`
+			const want = `{"version":9,"items":[{"id":"item-crypt-5-39","kind":"bow","x":1000,"y":500},{"id":"item-13-13","kind":"longsword","x":1040,"y":500}]}`
 			if string(zone) != want {
 				t.Errorf("the zone is\n%s\nwant\n%s", zone, want)
 			}
@@ -290,7 +290,8 @@ func TestLoad_WithoutGates(t *testing.T) {
 	}
 }
 
-// An open gate is open in a room that loads what was saved. An ID that the map does not have is left out.
+// An open gate is open in a room that loads what was saved, here by the version before there were bosses. An ID that the
+// map does not have is left out.
 func TestLoad_OpenGates(t *testing.T) {
 	t.Parallel()
 	const document = `{"version":8,"items":[],"openGates":["gate-crypt-gone","gate-crypt-way-back"]}`
@@ -305,7 +306,7 @@ func TestLoad_OpenGates(t *testing.T) {
 		t.Errorf("the state of the gate says %v, want it open", state)
 	}
 	zone, err := room.rules.SaveZone()
-	if want := `{"version":8,"items":[],"openGates":["gate-crypt-way-back"]}`; err != nil || string(zone) != want {
+	if want := `{"version":9,"items":[],"openGates":["gate-crypt-way-back"]}`; err != nil || string(zone) != want {
 		t.Errorf("the zone is\n%s, %v\nwant\n%s", zone, err, want)
 	}
 }

@@ -144,7 +144,7 @@ def _actor(actor_id: str, state: Mapping[str, Any]) -> ActorState:
         dead=state["dead"],
         swing=state["sw"],
         engaged=state["eng"] if is_enemy else False,
-        attack=state.get("atk", ""),
+        attack=state.get("atk", "") if is_enemy else "",
     )
 
 

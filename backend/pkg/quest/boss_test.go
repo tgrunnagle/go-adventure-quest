@@ -230,6 +230,52 @@ func checkInHall(t *testing.T, warden *Actor) {
 	}
 }
 
+// Bash staggers the Warden as any other enemy, in the wind-up of either attack and on its charge, and it then fights on.
+func TestWarden_Bashed(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		mechanic Mechanic
+		part     string
+	}{
+		"in a sweep":           {MechanicSweep, SwingWindup},
+		"as it bends down":     {MechanicCharge, SwingWindup},
+		"while it is charging": {MechanicCharge, SwingStrike},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			room, warden, heroes := wardenField(t, "ann")
+			hero := heroes[0]
+			room.put(hero, 550, 400)
+			room.look(hero, 0)
+			room.master(hero, Sword)
+			for i := range warden.kind.Boss.Attacks {
+				if attack := &warden.kind.Boss.Attacks[i]; attack.Mechanic == tt.mechanic {
+					warden.choose(attack)
+				}
+			}
+			warden.begin(*warden.attack())
+			warden.doing = tt.part
+			bash := hero.use(levels.skill("bash")).attack
+			room.rules.land(hero, warden, &bash, hero.x, hero.y)
+			if warden.health != Warden.MaxHealth-bash.Damage {
+				t.Fatalf("Bash leaves %d health", warden.health)
+			}
+			x, y := warden.x, warden.y
+			for range int(600*ms/tick) - 1 {
+				room.run(tick)
+				actIs(t, "after Bash", warden, ActStagger)
+				if state, _ := warden.GetStateValue(StateAttack); state != "" || warden.x != x || warden.y != y {
+					t.Fatalf("in the stagger the Warden is in %q at (%v, %v)", state, warden.x, warden.y)
+				}
+			}
+			if room.run(tick); warden.act() != "" {
+				t.Error("the stagger lasts for more than 600 ms")
+			}
+			room.untilSwing(warden, SwingWindup)
+		})
+	}
+}
+
 // AC1.3: the Warden stays in its hall, also in a charge, and has no target once nobody alive is there. For 5 s it stays as
 // it is, and then it is at its place with full health. no e2e because it needs exact times.
 func TestWarden_StaysInItsHall(t *testing.T) {
@@ -353,7 +399,7 @@ func TestWarden_StaysInItsHall(t *testing.T) {
 		room, warden := cryptWarden(t, engine.Options{})
 		hero := room.join("ann")
 		room.put(hero, hallDoorX, hallTop-60)
-		room.apply(room.rules.loose(hero, &Bow.Primary))
+		room.apply(room.rules.loose(hero, &Bow.Primary)[0])
 		bolt := room.bolts()[0]
 		bolt.x, bolt.y, bolt.leftPx = warden.x, warden.y+40, 100
 		bolt.dx, bolt.dy = 0, -420

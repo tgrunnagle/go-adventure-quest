@@ -7,6 +7,7 @@ package engine
 
 import (
 	"encoding/json"
+	"time"
 
 	"go-ws-server/pkg/engine/game_maps"
 	"go-ws-server/pkg/engine/game_objects"
@@ -39,8 +40,9 @@ type Ruleset interface {
 	// PlayerLeft is called when the object of a player has been taken out of the room, as the player left
 	// it. In a room that is no training room, what the player had goes with it: the room has saved that (see
 	// SavedRuleset), for the next object of its account or, without
-	// login, of its username.
-	PlayerLeft(playerID string)
+	// login, of its username. It returns what else its next object in the world is to get, or nil for nothing. That is
+	// not saved, and what it is worth ends by itself.
+	PlayerLeft(playerID string) *Keepsake
 
 	// Controls reports whether actions can control an object: a player, or an actor of the game
 	// such as an enemy.
@@ -99,6 +101,19 @@ type Join struct {
 	Saved json.RawMessage
 	// Arrival is set for a player that comes from another zone of the world
 	Arrival *Arrival
+	// Keepsake is what the rules of the room that the account or username was in before, any zone of the world, returned
+	// from PlayerLeft, and KeptFor how long ago that was. Keepsake is nil for nothing, or if it does not count any more
+	Keepsake *Keepsake
+	KeptFor  time.Duration
+}
+
+// Keepsake is what a player leaves behind that is not saved, such as how long it has to wait for something.
+// The rooms of a world have clocks of their own, so it should have no times.
+type Keepsake struct {
+	// What is for the rules only. The world does not look into it
+	What any
+	// For is how long it counts, after which the world forgets it
+	For time.Duration
 }
 
 // Arrival is how a player comes from another zone.

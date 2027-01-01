@@ -28,21 +28,21 @@ type Bolt struct {
 	isHeld bool
 }
 
-// newBolt returns a bolt that leaves its shooter in the direction that the shooter has.
-func newBolt(id string, shooter *Actor, attack *Attack) *Bolt {
+// newBolt returns a bolt that leaves its shooter in a direction.
+func newBolt(id string, shooter *Actor, attack *Attack, dir float64) *Bolt {
 	b := &Bolt{
 		BaseGameObject: game_objects.NewBaseGameObject(id, ObjectTypeBolt),
 		shooter:        shooter,
 		attack:         attack,
 		fromX:          shooter.x, fromY: shooter.y,
 		x: shooter.x, y: shooter.y,
-		dx:     attack.BoltSpeedPxPerSec * math.Cos(shooter.dir),
-		dy:     attack.BoltSpeedPxPerSec * math.Sin(shooter.dir),
+		dx:     attack.BoltSpeedPxPerSec * math.Cos(dir),
+		dy:     attack.BoltSpeedPxPerSec * math.Sin(dir),
 		leftPx: attack.BoltRangePx,
 	}
 	b.SetStates(map[string]interface{}{
 		constants.StateID:     id,
-		constants.StateDir:    shooter.dir,
+		constants.StateDir:    dir,
 		constants.StateRadius: attack.BoltRadiusPx,
 		StateFaction:          string(shooter.kind.Faction),
 	})
@@ -73,12 +73,19 @@ func (b *Bolt) GetBoundingShape() geo.Shape {
 	return geo.NewCircle(geo.NewPoint(b.x, b.y), b.attack.BoltRadiusPx)
 }
 
-// loose lets a bolt leave its shooter. It flies from the next tick on.
-func (r *rules) loose(shooter *Actor, attack *Attack) *game_objects.GameEvent {
-	r.boltsLoosed++
-	bolt := newBolt(fmt.Sprintf("bolt-%d", r.boltsLoosed), shooter, attack)
-	r.bolts = append(r.bolts, bolt)
-	return r.event(game_objects.EventObjectCreated, map[string]interface{}{"type": ObjectTypeBolt, "object": bolt})
+// loose lets the bolts of a shot leave its shooter, evenly to both sides of where it looks. They fly from the next tick
+// on, and each settles by itself.
+func (r *rules) loose(shooter *Actor, attack *Attack) []*game_objects.GameEvent {
+	bolts := max(1, attack.Bolts)
+	events := make([]*game_objects.GameEvent, 0, bolts)
+	for i := range bolts {
+		r.boltsLoosed++
+		dir := shooter.dir + (float64(i)-float64(bolts-1)/2)*attack.BoltsApartRad
+		bolt := newBolt(fmt.Sprintf("bolt-%d", r.boltsLoosed), shooter, attack, dir)
+		r.bolts = append(r.bolts, bolt)
+		events = append(events, r.event(game_objects.EventObjectCreated, map[string]interface{}{"type": ObjectTypeBolt, "object": bolt}))
+	}
+	return events
 }
 
 // fly moves a bolt for step seconds. It returns what it did to the one that it hit, if any, and its end, if it

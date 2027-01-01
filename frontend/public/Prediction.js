@@ -3,6 +3,8 @@
 // applied, the page replays the others. The rules are those of backend/pkg/quest (rules.move(), Actor.startPressed(),
 // Actor.updateGuard(), rules.roll()), and their numbers come from the server as `moves`
 
+import { parsePoints } from './Progression.js';
+
 // The server moves a hero once in a tick, by the whole time since the tick before (DefaultTickInterval)
 const TICK_MS = 20;
 // How long it takes until a wrong prediction does not show any more, and how far off is too far for that
@@ -22,7 +24,9 @@ const GUARD = 'guard';
 const STAGGER = 'stagger';
 
 // What of a state the prediction starts from
-const BASE_KEYS = ['x', 'y', 'dx', 'dy', 'sw', 'act', 'st', 'dead', 'wpn', 'ack', 'ackMs', 'endMs', 'wait'];
+const BASE_KEYS = ['x', 'y', 'dx', 'dy', 'sw', 'atk', 'act', 'st', 'dead', 'wpn', 'skills', 'cd', 'ack', 'ackMs', 'endMs', 'wait'];
+// The types of the inputs that wait as presses until they can begin
+const PRESSES = ['attack', 'skill', 'roll'];
 
 // The held keys, in the order they were pressed, after a key is pressed or let go
 const withKey = (held, { key, isDown }) => {
@@ -44,7 +48,7 @@ const steer = (held) => {
 // A hero that moves on in the time of the page, by the rules of the server
 class PredictedHero {
     constructor(fields, moves, slide) {
-        Object.assign(this, { dx: 0, dy: 0, doing: '', untilMs: 0, rollLeftMs: 0, rollDirection: 0, pressed: null, startedBy: null }, fields);
+        Object.assign(this, { dx: 0, dy: 0, doing: '', skill: '', untilMs: 0, rollLeftMs: 0, rollDirection: 0, pressed: null, startedBy: null }, fields);
         this.moves = moves;
         this.slide = slide;
     }
@@ -53,7 +57,9 @@ class PredictedHero {
     take(input) {
         if (input.type === 'key') this.held = withKey(this.held, input);
         if (input.type === 'guard' && !(input.isDown && this.isDead)) this.isGuardHeld = input.isDown;
-        if ((input.type === 'attack' || input.type === 'roll') && !this.isDead) this.pressed = input;
+        // The press of a skill that the hero has not learned does not count
+        const isPress = PRESSES.includes(input.type) && (input.type !== 'skill' || this.ranks.get(input.skill) > 0);
+        if (isPress && !this.isDead) this.pressed = input;
         this.settle();
     }
 
@@ -62,7 +68,7 @@ class PredictedHero {
         while (this.doing && this.nowMs >= this.untilMs) {
             if (this.doing === WINDUP) {
                 this.doing = RECOVERY;
-                // With a weapon that this page does not know, until the server says that it is over
+                // In an attack that this page does not know, until the server says that it is over
                 this.untilMs += this.attack?.recoveryMs ?? Infinity;
             } else if (this.doing === ROLL) {
                 this.doing = RECOVER;
@@ -83,13 +89,27 @@ class PredictedHero {
             this.pressed = null;
             return;
         }
-        if (!this.hasStamina) return;
+        if (!this.hasStamina || (press.type === 'skill' && !this.canUse(press.skill))) return;
         this.pressed = null;
-        if (press.type === 'attack' && !this.attack) return; // With a weapon that this page does not know
+        if (press.type === 'attack' && !this.strike) return; // With a weapon that this page does not know
         this.startedBy = press;
-        this.doing = press.type === 'roll' ? ROLL : WINDUP;
-        this.untilMs = this.nowMs + (press.type === 'roll' ? this.moves.roll.movingMs : this.attack.windupMs);
-        if (press.type === 'roll') [this.rollLeftMs, this.rollDirection] = [this.moves.roll.movingMs, press.direction];
+        if (press.type === 'roll') {
+            this.doing = ROLL;
+            this.untilMs = this.nowMs + this.moves.roll.movingMs;
+            [this.rollLeftMs, this.rollDirection] = [this.moves.roll.movingMs, press.direction];
+            return;
+        }
+        this.skill = press.type === 'skill' ? press.skill : '';
+        this.attack = this.skill ? this.moves.skills[this.skill] : this.strike;
+        this.doing = WINDUP;
+        this.untilMs = this.nowMs + this.attack.windupMs;
+        // How long it is depends on the attributes, so the server has to say when it is over
+        if (this.skill) this.cooldowns.set(this.skill, Infinity);
+    }
+
+    // Whether the hero can begin a skill that it has learned: with the right weapon, and when its cooldown is over
+    canUse(skill) {
+        return Boolean(this.moves.skills?.[skill]) && this.canWield(skill) && this.nowMs >= (this.cooldowns.get(skill) ?? 0);
     }
 
     // Since when the server counts a press: what the page showed then is older than what it predicts
@@ -102,6 +122,9 @@ class PredictedHero {
         while (this.nowMs < toMs) {
             let endMs = Math.min(toMs, this.nowMs + TICK_MS);
             if (this.doing) endMs = Math.min(endMs, this.untilMs);
+            // A skill begins exactly at the end of its cooldown
+            const coolMs = this.pressed?.type === 'skill' ? this.cooldowns.get(this.pressed.skill) : null;
+            if (coolMs > this.nowMs) endMs = Math.min(endMs, coolMs);
             if (this.rollLeftMs > 0) endMs = Math.min(endMs, this.nowMs + this.rollLeftMs);
             this.move(endMs - this.nowMs);
             this.nowMs = endMs;
@@ -127,9 +150,13 @@ class PredictedHero {
         [this.x, this.y] = [x, y];
     }
 
-    // What clients get of what it does, as `sw` and `act`
+    // What clients get of what it does, as `sw`, `atk` and `act`
     get swing() {
         return this.doing === WINDUP || this.doing === RECOVERY ? this.doing : '';
+    }
+
+    get usedSkill() {
+        return this.swing ? this.skill : '';
     }
 
     get act() {
@@ -139,10 +166,12 @@ class PredictedHero {
 
 export class Prediction {
     // slide(x, y, radius, moveX, moveY) returns where a circle ends among the walls, as [x, y] (Solids in Movement.js),
-    // and attackSetOf(weapon) the name of the attack set of a weapon, by its ID
-    constructor(slide, attackSetOf) {
+    // attackSetOf(weapon) the name of the attack set of a weapon, by its ID, and skillSetOf(skill) that of the weapons
+    // that an active skill works with
+    constructor(slide, attackSetOf, skillSetOf = () => null) {
         this.slide = slide;
         this.attackSetOf = attackSetOf;
+        this.skillSetOf = skillSetOf;
         this.moves = null;
         this.start(null);
     }
@@ -196,7 +225,7 @@ export class Prediction {
     }
 
     // Notes an input that was sent: { n, atMs, seenMs, type }, where type is 'key' (with key and isDown), 'guard' (with
-    // isDown), 'attack', 'roll' (with direction) or null for one that does nothing
+    // isDown), 'attack', 'skill' (with skill, its ID), 'roll' (with direction) or null for one that does nothing
     note(input) {
         this.lastNumber = input.n;
         const isLost = this.hero && input.atMs > this.endMs();
@@ -267,7 +296,7 @@ export class Prediction {
             const input = this.pending.shift();
             if (input.type === 'key') this.held = withKey(this.held, input);
             if (input.type === 'guard') this.isGuardHeld = input.isDown;
-            if (input.type === 'attack' || input.type === 'roll') this.presses = [...this.presses, input].slice(-PRESSES_KEPT);
+            if (PRESSES.includes(input.type)) this.presses = [...this.presses, input].slice(-PRESSES_KEPT);
             this.newest = input;
             this.roundTripMs = nowMs - input.atMs;
         }
@@ -296,16 +325,20 @@ export class Prediction {
                 this.roll = { endMs, direction: press?.direction ?? Math.atan2(state.dy, state.dx) };
             }
         }
+        const attackSet = this.attackSetOf(state.wpn);
+        const strike = this.moves.attackSets[attackSet];
         return new PredictedHero({
             nowMs: fromMs, simOffsetMs, x: state.x, y: state.y, dx: state.dx, dy: state.dy, radius: state.rad,
             held: this.held, isGuardHeld: this.isGuardHeld, isGuardUp: act === GUARD, isDead: Boolean(dead), hasStamina: st > 0,
-            attack: this.moves.attackSets[this.attackSetOf(state.wpn)], doing, untilMs: endMs + simOffsetMs,
+            strike, attack: state.atk ? this.moves.skills?.[state.atk] : strike, skill: state.atk ?? '',
+            canWield: (skill) => this.skillSetOf(skill) === attackSet, ranks: parsePoints(state.skills),
+            cooldowns: new Map([...parsePoints(state.cd)].map(([skill, ms]) => [skill, ms + simOffsetMs])), doing, untilMs: endMs + simOffsetMs,
             rollLeftMs, rollDirection: this.roll?.direction, pressed: surePress, surePress,
         }, this.moves, this.slide);
     }
 
-    // Where the hero is drawn at a time of the page and what it does, as { x, y, dx, dy, sw, act, startedBy }: startedBy
-    // is the input of an attack or a roll that the server has not shown yet, or null. null if nothing is predicted
+    // Where the hero is drawn at a time of the page and what it does, as { x, y, dx, dy, sw, atk, act, startedBy }:
+    // startedBy is the input of an attack, a skill or a roll that the server has not shown yet, or null. null if nothing is predicted
     at(nowMs) {
         const { hero } = this;
         if (!hero) return null;
@@ -317,6 +350,6 @@ export class Prediction {
             x += offX * left;
             y += offY * left;
         }
-        return { x, y, dx: hero.dx, dy: hero.dy, sw: hero.swing, act: hero.act, startedBy: hero.doing ? hero.startedBy : null };
+        return { x, y, dx: hero.dx, dy: hero.dy, sw: hero.swing, atk: hero.usedSkill, act: hero.act, startedBy: hero.doing ? hero.startedBy : null };
     }
 }

@@ -8,14 +8,33 @@
     {"attribute": "dex", "name": "Dexterity", "start": 10, "perPoint": {"attackSet": "ranged", "damagePercent": 1}},
     {"attribute": "con", "name": "Constitution", "start": 10, "perPoint": {"health": 2, "stamina": 1}}
   ],
+  "activePerPoint": {"cooldownPercent": 0.5, "staminaPercent": 0.25},
   "skillTrees": [
-    {"name": "Blade", "skills": [
-      {"skill": "edge", "name": "Sharp Edge", "lastRank": 5, "perRank": {"attackSet": "melee", "damagePercent": 8}}
+    {"name": "Blade", "attribute": "str", "skills": [
+      {"skill": "edge", "name": "Sharp Edge", "lastRank": 5, "perRank": {"attackSet": "melee", "damagePercent": 8}},
+      {"skill": "bash", "name": "Bash", "lastRank": 5, "active": {
+        "attackSet": "melee", "stamina": 25, "cooldownMs": 4000, "damagePercent": 150, "damagePercentPerRank": 25, "staggerMs": 600,
+        "attack": {"mechanic": "sweep", "windupMs": 300, "recoveryMs": 400, "reachPx": 34, "halfArcRad": 1.05}
+      }},
+      {"skill": "whirl", "name": "Whirl", "lastRank": 5, "needs": [{"attribute": "str", "value": 20}, {"skill": "bash", "rank": 1}], "active": {
+        "attackSet": "melee", "stamina": 35, "cooldownMs": 6000, "damagePercent": 110, "damagePercentPerRank": 15,
+        "synergy": {"skill": "bash", "damagePercentPerRank": 5}, "perPoint": {"reachPx": 0.5},
+        "attack": {"mechanic": "sweep", "windupMs": 220, "recoveryMs": 380, "reachPx": 40, "halfArcRad": 3.1416}
+      }}
     ]},
-    {"name": "Bow", "skills": [
-      {"skill": "flight", "name": "True Flight", "lastRank": 5, "perRank": {"attackSet": "ranged", "damagePercent": 8}}
+    {"name": "Bow", "attribute": "dex", "skills": [
+      {"skill": "flight", "name": "True Flight", "lastRank": 5, "perRank": {"attackSet": "ranged", "damagePercent": 8}},
+      {"skill": "heavy", "name": "Heavy Shot", "lastRank": 5, "active": {
+        "attackSet": "ranged", "stamina": 25, "cooldownMs": 4000, "damagePercent": 200, "damagePercentPerRank": 30, "perPoint": {"boltRangePx": 2},
+        "attack": {"mechanic": "shot", "windupMs": 500, "recoveryMs": 400, "boltRadiusPx": 8, "boltSpeedPxPerSec": 520, "boltRangePx": 420}
+      }},
+      {"skill": "volley", "name": "Volley", "lastRank": 5, "needs": [{"attribute": "dex", "value": 20}, {"skill": "heavy", "rank": 1}], "active": {
+        "attackSet": "ranged", "stamina": 28, "cooldownMs": 6000, "damagePercent": 70, "damagePercentPerRank": 10,
+        "synergy": {"skill": "heavy", "damagePercentPerRank": 3}, "perPoint": {"boltRangePx": 2}, "bolts": 3, "boltsApartRad": 0.2,
+        "attack": {"mechanic": "shot", "windupMs": 300, "recoveryMs": 400, "boltRadiusPx": 5, "boltSpeedPxPerSec": 420, "boltRangePx": 360}
+      }}
     ]},
-    {"name": "Endurance", "skills": [
+    {"name": "Endurance", "attribute": "con", "skills": [
       {"skill": "vigor", "name": "Vigor", "lastRank": 5, "perRank": {"healthPercent": 8}},
       {"skill": "breath", "name": "Deep Breath", "lastRank": 5, "perRank": {"staminaPercent": 6}},
       {"skill": "bulwark", "name": "Bulwark", "lastRank": 5, "perRank": {"guardStaminaPercent": 6}, "needs": [{"attribute": "con", "value": 20}, {"skill": "vigor", "rank": 1}]}

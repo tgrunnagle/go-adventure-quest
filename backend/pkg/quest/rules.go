@@ -111,6 +111,12 @@ func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 	saved := r.readSaved(join.Saved)
 	hero.checkpoint = r.savedCheckpoint(saved)
 	hero.xp, hero.spent, hero.ranks = saved.XP, saved.Attributes.spent(), saved.Skills.ranks()
+	// The cooldowns that ran as it left. A hero that comes from another zone has its cooldowns in its luggage (see unpack)
+	if join.Keepsake != nil {
+		if left, ok := join.Keepsake.What.(cooldownsLeft); ok {
+			hero.goOnCoolingDown(left, join.KeptFor)
+		}
+	}
 	hero.live(r.spawnPlace(hero))
 	if join.Arrival != nil {
 		if x, y, exists := r.arrivalPlace(hero, join.Arrival.Passage); exists {
@@ -131,11 +137,11 @@ func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 }
 
 // PlayerLeft takes out the hero of a player that left, with what it holds. In a training room, that stays where it
-// was.
-func (r *rules) PlayerLeft(playerID string) {
+// was. It returns the cooldowns that still run.
+func (r *rules) PlayerLeft(playerID string) *engine.Keepsake {
 	i := slices.IndexFunc(r.actors, func(a *Actor) bool { return a.GetID() == playerID })
 	if i < 0 {
-		return
+		return nil
 	}
 	hero := r.actors[i]
 	if r.room.Options().Training {
@@ -147,6 +153,7 @@ func (r *rules) PlayerLeft(playerID string) {
 	hero.dropUnsettled()
 	r.places.Remove(hero)
 	r.actors = slices.Delete(r.actors, i, i+1)
+	return hero.cooldownsLeft().keepsake()
 }
 
 // Controls reports whether object is a hero or an enemy that is not script-only. Only a training step and
@@ -423,7 +430,7 @@ func (r *rules) apart(a *Actor) (float64, float64) {
 func (r *rules) strike(a *Actor, attack *Attack) []*game_objects.GameEvent {
 	switch attack.Mechanic {
 	case MechanicShot:
-		return []*game_objects.GameEvent{r.loose(a, attack)}
+		return r.loose(a, attack)
 	case MechanicCharge:
 		return r.trample(a, attack)
 	default:
@@ -660,6 +667,7 @@ func (r *rules) Reset() {
 			a.xp, a.hasMovedPoints = 0, false
 			clear(a.spent)
 			clear(a.ranks)
+			a.cooldowns = nil
 			a.guardPressedAt, a.guardBroken = time.Time{}, false
 			a.forgetNumbers() // Its player holds nothing any more
 			a.live(r.spawnPlace(a))

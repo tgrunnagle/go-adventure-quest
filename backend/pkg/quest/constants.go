@@ -26,7 +26,8 @@ const (
 	StateKind = "kind"
 	// StateSwing is where the actor is in its attack: "", SwingWindup, SwingStrike or SwingRecovery
 	StateSwing = "sw"
-	// StateAttack is the mechanic of the attack that a boss is in, or "". Other enemies have one attack, and not this key
+	// StateAttack is the mechanic of the attack that a boss is in, or "". Other enemies have one attack, and not this key.
+	// Heroes have the same key for StateUsedSkill
 	StateAttack = "atk"
 	// StateEngaged is whether an enemy has a target, so that it follows inputs if it gets any and
 	// is not script-only
@@ -42,6 +43,10 @@ const (
 	StateAttributes = "attrs"
 	// StateSkills are the ranks of the skills that a hero has learned (see skillsText)
 	StateSkills = "skills"
+	// StateUsedSkill is the ID of the active skill whose attack a hero is in, or "", and StateCooldowns are the skills
+	// that cool down (see cooldownsText)
+	StateUsedSkill = "atk"
+	StateCooldowns = "cd"
 	// StateAct is what an actor does besides attacks: "", ActRoll, ActRecover, ActGuard or ActStagger. An enemy
 	// never rolls
 	StateAct = "act"
@@ -121,6 +126,7 @@ const (
 	EventGuardInput     game_objects.EventType = "guard_input"
 	EventAttributeInput game_objects.EventType = "attribute_input"
 	EventSkillInput     game_objects.EventType = "skill_input"
+	EventUseSkillInput  game_objects.EventType = "use_skill_input"
 
 	// EventActorHit is a blow that hit: objectID, attackerID, damage, x and y
 	EventActorHit game_objects.EventType = "actor_hit"
@@ -173,6 +179,9 @@ const (
 	actionResetSkills = "resetSkills"
 )
 
+// actionSkill is the type of the action that uses an active skill.
+const actionSkill = "skill"
+
 const (
 	// SightPx is how far away an enemy sees a hero that no wall hides
 	SightPx = 260.0
@@ -192,8 +201,8 @@ const (
 	PickupPx = 40.0
 	// SpawnSpacingPx is how far apart heroes come to life at one place
 	SpawnSpacingPx = 36.0
-	// pressBuffer is how long the press of an attack or a roll waits until it can begin: for the attack,
-	// roll or stagger before it to end, or for stamina
+	// pressBuffer is how long the press of an attack, a skill or a roll waits until it can begin: for the attack,
+	// roll or stagger before it to end, for stamina, or for the weapon or the end of the cooldown of its skill
 	pressBuffer = 250 * time.Millisecond
 	// viewRightPerPx and viewDownPerPx are how far a client moves a place on the screen to the right and down for
 	// each pixel along x and y on the map: right = viewRightPerPx * (x - y), down = viewDownPerPx * (x + y). They, and

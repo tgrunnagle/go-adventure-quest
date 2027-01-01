@@ -10,7 +10,9 @@ type Moves struct {
 	Roll               RollMoves `json:"roll"`
 	// AttackSets has the times of the attack of each attack set by its name in items.json
 	AttackSets map[string]AttackMoves `json:"attackSets"`
-	// PressMs is how long the press of an attack or a roll waits until it can begin
+	// Skills has the times of the attack of each active skill by its ID
+	Skills map[string]AttackMoves `json:"skills"`
+	// PressMs is how long the press of an attack, a skill or a roll waits until it can begin
 	PressMs int64 `json:"pressMs"`
 	// MaxDelayMs is how long before its arrival a press can count from, by its seen time
 	MaxDelayMs int64 `json:"maxDelayMs"`
@@ -30,19 +32,24 @@ type AttackMoves struct {
 }
 
 // heroMoves are the moves of every hero. Nothing changes them.
-var heroMoves = movesOf(Hero, append([]*Weapon{defaultWeapon}, itemWeapons...))
+var heroMoves = movesOf(Hero, append([]*Weapon{defaultWeapon}, itemWeapons...), levels.skills)
 
-func movesOf(hero Kind, weapons []*Weapon) Moves {
+func movesOf(hero Kind, weapons []*Weapon, skills []Skill) Moves {
 	moves := Moves{
 		SpeedPxPerSec: hero.SpeedPxPerSec, GuardSpeedPxPerSec: hero.Guard.SpeedPxPerSec,
 		Roll: RollMoves{
 			SpeedPxPerSec: hero.Roll.SpeedPxPerSec, MovingMs: hero.Roll.Moving.Milliseconds(), RecoveryMs: hero.Roll.Recovery.Milliseconds(),
 		},
-		AttackSets: make(map[string]AttackMoves), PressMs: pressBuffer.Milliseconds(), MaxDelayMs: maxDelay.Milliseconds(),
+		AttackSets: make(map[string]AttackMoves), Skills: make(map[string]AttackMoves), PressMs: pressBuffer.Milliseconds(), MaxDelayMs: maxDelay.Milliseconds(),
 	}
 	for _, weapon := range weapons {
 		moves.AttackSets[weapon.AttackSet] = AttackMoves{
 			WindupMs: weapon.Primary.Windup.Milliseconds(), RecoveryMs: weapon.Primary.Recovery.Milliseconds(),
+		}
+	}
+	for _, skill := range skills {
+		if skill.Active != nil {
+			moves.Skills[skill.ID] = AttackMoves{WindupMs: int64(skill.Active.Attack.WindupMs), RecoveryMs: int64(skill.Active.Attack.RecoveryMs)}
 		}
 	}
 	return moves
@@ -71,7 +78,7 @@ func (a *Actor) endMs() int64 {
 }
 
 // waiting returns the number of the press that waits, or 0 if there is none or if it will be forgotten before the
-// hero is free.
+// hero is free, or before the cooldown of its skill is over.
 func (a *Actor) waiting() types.InputNumber {
 	if a.pressed == nil {
 		return 0
@@ -84,6 +91,9 @@ func (a *Actor) waiting() types.InputNumber {
 		freeAt = a.doingUntil.Add(a.kind.Roll.Recovery)
 	case SwingRecovery, ActRecover, ActStagger:
 		freeAt = a.doingUntil
+	}
+	if end := a.cooldowns[a.pressed.skill]; a.pressed.isSkill && end.After(freeAt) {
+		freeAt = end
 	}
 	if freeAt.Sub(a.pressed.at) > pressBuffer {
 		return 0

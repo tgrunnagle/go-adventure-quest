@@ -117,6 +117,7 @@ backend/
     │   ├── progression.go, progression.json # The levels of heroes, and how experience gives them
     │   ├── attributes.go             # The attributes of heroes, and the points that they spend on them
     │   ├── skills.go                 # The skill trees, and the ranks that heroes learn
+    │   ├── active.go                 # The active skills: their attacks, numbers and cooldowns
     │   ├── passage.go                # Passages to other zones, and what a hero takes along
     │   ├── gate.go                   # Gates and their levers
     │   ├── saved.go                  # What of the rules is saved with a world, and loaded again

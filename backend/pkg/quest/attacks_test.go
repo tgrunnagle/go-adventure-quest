@@ -142,7 +142,7 @@ func TestBolt_EndsAtHeroWallOrRange(t *testing.T) {
 		for i, x := range tt.skeletons {
 			room.put(room.enemy(i), x, 410)
 		}
-		room.apply(room.rules.loose(archer, archer.attack()))
+		room.apply(room.rules.loose(archer, archer.attack())[0])
 		bolt := room.bolts()[0]
 		var events []*game_objects.GameEvent
 		var lastX float64

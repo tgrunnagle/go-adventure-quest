@@ -12,6 +12,7 @@ import { OWN_ONLY_SOUNDS, SoundPlayer } from './Sounds.js';
 import { itemInReach } from './Inventory.js';
 import { ART_SCALE, FRAMES, sprites } from './Sprites.js';
 import { Walls } from './Walls.js';
+import { attackSetOfSkill } from './Progression.js';
 import { weaponOf } from './Weapons.js';
 import { DEFAULT_THEME } from './RoomThemes.js';
 
@@ -108,7 +109,7 @@ export class GameStateManager {
 
     // That of the hero of this page's player
     newPrediction() {
-        return new Prediction((...way) => this.slide(...way), weapon => weaponOf(weapon).attackSet);
+        return new Prediction((...way) => this.slide(...way), weapon => weaponOf(weapon).attackSet, attackSetOfSkill);
     }
 
     // The polygons of all that is a wall now: the blocks and the closed gates
@@ -357,20 +358,21 @@ export class GameStateManager {
         return objectId != null && objectId === this.currentPlayerObjectId;
     }
 
-    render(canvasCtx, timestamp) {
+    // simMs is the time of the sim clock that the page shows, or null before the first update
+    render(canvasCtx, timestamp, simMs = null) {
         // A canvas that is off the page has no size
         this.updateCamera(timestamp, canvasCtx.canvas.width / this.canvasSizeX || 1);
         this.renderWorld(canvasCtx, timestamp);
-        this.drawOverlay(canvasCtx, timestamp);
+        this.drawOverlay(canvasCtx, timestamp, simMs);
         this.drawReticle(canvasCtx);
     }
 
     // Draws what does not move with the world, in pixels of the overlay
-    drawOverlay(canvasCtx, timestamp) {
+    drawOverlay(canvasCtx, timestamp, simMs) {
         const [width, height] = [this.canvasSizeX / this.gamePxPerOverlayPx, this.canvasSizeY / this.gamePxPerOverlayPx];
         canvasCtx.save();
         canvasCtx.scale(this.gamePxPerOverlayPx, this.gamePxPerOverlayPx);
-        this.gameObjects[this.currentPlayerObjectId]?.drawHud(canvasCtx, width, height, timestamp);
+        this.gameObjects[this.currentPlayerObjectId]?.drawHud(canvasCtx, width, height, timestamp, simMs);
         Object.values(this.gameObjects).forEach(object => object.drawBossBar?.(canvasCtx, width, height));
         const trainingInfoBottom = this.drawTrainingInfo(canvasCtx, width);
         this.killFeed.render(canvasCtx, timestamp, width - Constants.OVERLAY_MARGIN_PX,
