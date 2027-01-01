@@ -286,7 +286,7 @@ func (r *rules) hasLeft(other *Actor, c *contact) bool {
 // settleContact decides what a blow does to the actor that it has touched, by what that one did as it fell and since.
 // It goes past one in its i-frames, or one that a blow before it has killed. A guard turns it away for nothing in the
 // time of a parry. It goes past one that has stepped out of its way (see hasLeft). A guard stops it for stamina, and
-// else it does harm, and staggers the actor if the attack does that and it lives. A parry staggers whoever struck it,
+// else it does harm, and staggers or slows the actor if the attack does that and it lives. A parry staggers whoever struck it,
 // but not one that shot from afar. It returns the events of it, and whether the blow went past.
 func (r *rules) settleContact(other *Actor, c *contact) (events []*game_objects.GameEvent, hasPassed bool) {
 	if other.health == 0 || other.evadedAt(c.at) {
@@ -313,6 +313,9 @@ func (r *rules) settleContact(other *Actor, c *contact) (events []*game_objects.
 	events = append(events, r.harm(a, other, damage, c.fromX, c.fromY)...)
 	if d := c.attack.Stagger; d > 0 && other.health > 0 && !other.reelsFor(d) {
 		other.stagger(d)
+	}
+	if other.health > 0 {
+		other.slow(c.attack.Slow)
 	}
 	return events, false
 }

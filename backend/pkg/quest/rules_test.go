@@ -1211,7 +1211,7 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 		for _, attribute := range []string{"str", "dex", "con", "int"} {
 			room.raise(hero, attribute, 10)
 		}
-		for _, skill := range []string{"vigor", "bulwark", "bulwark", "bash", "whirl", "heavy", "volley", "challenge", "firebolt", "fireball"} {
+		for _, skill := range []string{"vigor", "bulwark", "bulwark", "bash", "whirl", "heavy", "volley", "challenge", "firebolt", "fireball", "icebolt", "nova"} {
 			room.learn(hero, skill, 1)
 		}
 		room.setStamina(hero, 100) // Which the many strikes leave little of
@@ -1318,7 +1318,7 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 // AC3.2 of the stamina: rolls are among the inputs. AC2.7 of the guard: so are guards, some of which parry.
 // AC2.5 of the attributes: and points that heroes move. AC2.6 of the skills: and ranks.
 // AC1.12 of the active skills: and those. AC1.8 of Challenge: and that one. AC2.7 of mana: and
-// both spells. no e2e because determinism shows only in a seeded room.
+// the spells. AC3.5 of Frost and Lightning: and slow enemies. no e2e because determinism shows only in a seeded room.
 func TestSameInputs_SameGame(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -1348,13 +1348,14 @@ func TestSameInputs_SameGame(t *testing.T) {
 			first, other := played(1), played(2)
 			foundWay, hasSide, hasRaiders, foundPosts := false, false, false, make(map[place]bool)
 			hows, attrs, skills := make(map[any]bool), make(map[any]bool), make(map[string]bool)
-			hasBulwark, hasTaunted, hasExploded, used := false, false, false, make(map[any]bool)
+			hasBulwark, hasTaunted, hasExploded, hasSlowed, used := false, false, false, false, make(map[any]bool)
 			tt.play(t, 1, ticks, func(room *testRoom, tick int, states []map[string]interface{}, events []*game_objects.GameEvent) {
 				for _, event := range ofType(events, EventActorDefended) {
 					hows[event.Data["how"]] = true
 				}
 				hasExploded = hasExploded || len(ofType(events, EventExploded)) > 0
 				hasTaunted = hasTaunted || len(ofType(events, EventActorTaunted)) > 0
+				hasSlowed = hasSlowed || slices.ContainsFunc(room.rules.actors, (*Actor).isSlow)
 				for _, a := range room.rules.actors {
 					if a.brain == nil {
 						attrs[a.attributesText()], skills[a.skillsText()] = true, true
@@ -1409,6 +1410,9 @@ func TestSameInputs_SameGame(t *testing.T) {
 			}
 			if !hasExploded {
 				t.Error("no spell explodes")
+			}
+			if !hasSlowed {
+				t.Error("no spell slows an enemy")
 			}
 			if len(attrs) < 20 {
 				t.Errorf("the heroes have only %d ways to spend their points", len(attrs))

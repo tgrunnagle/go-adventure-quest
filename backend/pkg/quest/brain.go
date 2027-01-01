@@ -224,7 +224,7 @@ func (r *rules) backAway(a, target *Actor, step float64) (float64, float64) {
 	if _, _, free := r.travel(a.x, a.y, a.kind.RadiusPx, awayX*backStepPx, awayY*backStepPx); !free {
 		return 0, 0
 	}
-	stepPx := a.kind.SpeedPxPerSec * step
+	stepPx := a.speed() * step
 	if !r.isWayFree(a, a.x+awayX*stepPx, a.y+awayY*stepPx, target, &a.kind.Attack, a.kind.Attack.BoltRadiusPx*boltRoom) {
 		return 0, 0
 	}

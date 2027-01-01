@@ -91,10 +91,12 @@ type Attack struct {
 	ChargeSpeedPxPerSec float64
 	ChargeTime          time.Duration
 
-	// Of an active skill of a hero (see active.go). Skill is its ID. Stagger is how long it staggers whom it harms, or 0.
+	// Of an active skill of a hero (see active.go). Skill is its ID. Stagger is how long it staggers whom it harms, or 0,
+	// and Slow how long it slows an enemy that it harms, or 0 (see slow.go).
 	// Bolts is how many bolts a shot has, 0 for one, and BoltsApartRad the angle between two of them
 	Skill         string
 	Stagger       time.Duration
+	Slow          time.Duration
 	Bolts         int
 	BoltsApartRad float64
 
@@ -359,13 +361,13 @@ func (e attackEntry) check(ofEnemy bool) error {
 	return e.checkMechanic(ofEnemy)
 }
 
-// checkSpell returns an error if the numbers of an entry do not fit a spell: a shot, which may explode.
+// checkSpell returns an error if the numbers of an entry do not fit a spell: a sweep, or a shot, which may explode.
 func (e attackEntry) checkSpell() error {
-	if e.Mechanic != MechanicShot {
-		return errors.New("a spell must be a shot")
-	}
-	if e.ExplosionRadiusPx < 0 {
-		return errors.New("explosionRadiusPx must not be less than 0")
+	switch {
+	case e.Mechanic != MechanicShot && e.Mechanic != MechanicSweep:
+		return errors.New("a spell must be a shot or a sweep")
+	case e.ExplosionRadiusPx < 0 || e.ExplosionRadiusPx > 0 && e.Mechanic != MechanicShot:
+		return errors.New("explosionRadiusPx must not be less than 0, and is for a shot only")
 	}
 	return e.checkMechanic(false)
 }

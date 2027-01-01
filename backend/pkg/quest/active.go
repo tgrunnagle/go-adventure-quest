@@ -22,6 +22,8 @@ type Active struct {
 	Attack attackEntry `json:"attack"`
 	// StaggerMs is how long it staggers whom it harms, or 0
 	StaggerMs int `json:"staggerMs"`
+	// SlowMs is how long it slows an enemy that it harms, or 0 (see slow.go)
+	SlowMs int `json:"slowMs"`
 	// Bolts is how many bolts a shot has, 0 for one, and BoltsApartRad the angle between two of them
 	Bolts         int     `json:"bolts"`
 	BoltsApartRad float64 `json:"boltsApartRad"`
@@ -106,6 +108,8 @@ func (p *progression) checkActive(active *Active, attackSets []string) error {
 	switch {
 	case err != nil:
 		return err
+	case active.SlowMs < 0:
+		return errors.New("slowMs must not be less than 0")
 	case active.StaggerMs != 0 && millis(active.StaggerMs) < minRecovery:
 		return fmt.Errorf("staggerMs must not be less than %d, or a parry could come after it", minRecovery.Milliseconds())
 	case active.Bolts != 0 && (!isShot || active.Bolts < 2), (active.Bolts != 0) != (active.BoltsApartRad > 0), active.BoltsApartRad < 0:
@@ -144,7 +148,7 @@ func (active *Active) checkTaunt() error {
 		{"stamina", float64(active.Stamina), true}, {"cooldownMs", float64(active.CooldownMs), true},
 		{"healPerRank", float64(active.HealPerRank), true},
 		{"damagePercent", float64(active.DamagePercent), false}, {"damagePercentPerRank", float64(active.DamagePercentPerRank), false},
-		{"staggerMs", float64(active.StaggerMs), false}, {"bolts", float64(active.Bolts), false}, {"boltsApartRad", active.BoltsApartRad, false},
+		{"staggerMs", float64(active.StaggerMs), false}, {"slowMs", float64(active.SlowMs), false}, {"bolts", float64(active.Bolts), false}, {"boltsApartRad", active.BoltsApartRad, false},
 		{"reachPx", active.PerPoint.ReachPx, false}, {"boltRangePx", active.PerPoint.BoltRangePx, false},
 		{"damage", float64(active.Damage), false}, {"damagePerRank", float64(active.DamagePerRank), false},
 		{"damagePercent in perPoint", float64(active.PerPoint.DamagePercent), false},
@@ -178,6 +182,9 @@ func (active *Active) checkSpell() error {
 	if err != nil {
 		return err
 	}
+	if active.SlowMs < 0 {
+		return errors.New("slowMs must not be less than 0")
+	}
 	if active.AttackSet != "" {
 		return errors.New("a spell has no attackSet, as it works with any weapon")
 	}
@@ -208,7 +215,7 @@ type skillUse struct {
 // attack returns the attack of the entry, with all but its damage.
 func (active *Active) attack(skillID string) Attack {
 	attack := active.Attack.attack()
-	attack.Skill, attack.Stagger = skillID, millis(active.StaggerMs)
+	attack.Skill, attack.Stagger, attack.Slow = skillID, millis(active.StaggerMs), millis(active.SlowMs)
 	attack.Bolts, attack.BoltsApartRad = active.Bolts, active.BoltsApartRad
 	return attack
 }
@@ -233,6 +240,11 @@ func (a *Actor) use(skill int) skillUse {
 		}
 		// Rounded once, as in percentOf
 		attack.Damage = (a.weapon().Primary.Damage*a.numbers().damagePercent*percent + 5000) / 10000
+	}
+	if attack.Slow > 0 {
+		for i, rank := range a.ranks {
+			attack.Slow += time.Duration(rank) * millis(levels.skills[i].PerRank.SlowMs)
+		}
 	}
 	attack.ReachPx += float64(points) * active.PerPoint.ReachPx
 	attack.BoltRangePx += float64(points) * active.PerPoint.BoltRangePx

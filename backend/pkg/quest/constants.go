@@ -34,6 +34,8 @@ const (
 	StateEngaged = "eng"
 	// StateControlled is whether inputs move an enemy now: it gets some and has a target
 	StateControlled = "ctl"
+	// StateSlow is the sim time in milliseconds at which the slow of an enemy ends, or 0 without one (see slow.go)
+	StateSlow = "slow"
 	// StateKills is how many enemies a hero has helped to kill since the reset
 	StateKills = "kills"
 	// StateLevel is the level of a hero, and StateXP its experience in all (see progression.go)

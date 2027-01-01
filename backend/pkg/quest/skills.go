@@ -31,7 +31,7 @@ type Skill struct {
 	Needs []Need `json:"needs"`
 }
 
-// PerRank is what a rank of a passive skill gives a hero, in percent. The damage adds up with that of attributes, and the
+// PerRank is what a rank of a passive skill gives a hero, in percent but for SlowMs. The damage adds up with that of attributes, and the
 // others work on what the attributes give.
 type PerRank struct {
 	// AttackSet and DamagePercent are how much more damage it does with the weapons of that attack set
@@ -44,6 +44,8 @@ type PerRank struct {
 	GuardStaminaPercent int `json:"guardStaminaPercent"`
 	// ManaBackPercent is how much more mana comes back in a second
 	ManaBackPercent int `json:"manaBackPercent"`
+	// SlowMs is how much longer its slows last, in milliseconds
+	SlowMs int `json:"slowMs"`
 }
 
 // Need is either a value of an attribute or a rank of another skill.
@@ -107,9 +109,9 @@ func (s Skill) check(attackSets []string) error {
 		return errors.New("it must have one of perRank and active")
 	case s.Active != nil:
 		return nil // See checkActive
-	case give.DamagePercent < 0 || give.HealthPercent < 0 || give.StaminaPercent < 0 || give.GuardStaminaPercent < 0 || give.ManaBackPercent < 0:
+	case give.DamagePercent < 0 || give.HealthPercent < 0 || give.StaminaPercent < 0 || give.GuardStaminaPercent < 0 || give.ManaBackPercent < 0 || give.SlowMs < 0:
 		return errors.New("perRank must have no number below 0")
-	case give.DamagePercent+give.HealthPercent+give.StaminaPercent+give.GuardStaminaPercent+give.ManaBackPercent == 0:
+	case give.DamagePercent+give.HealthPercent+give.StaminaPercent+give.GuardStaminaPercent+give.ManaBackPercent+give.SlowMs == 0:
 		return errors.New("perRank must give something")
 	case (give.AttackSet != "") != (give.DamagePercent > 0):
 		return errors.New("perRank must have both of attackSet and damagePercent, or neither")
