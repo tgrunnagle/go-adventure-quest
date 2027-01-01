@@ -45,7 +45,7 @@ const (
 	StateSkills = "skills"
 	// StateBar are the active skills in the slots of a hero (see slotsText)
 	StateBar = "bar"
-	// StateUsedSkill is the ID of the active skill whose attack a hero is in, or "", and StateCooldowns are the skills
+	// StateUsedSkill is the ID of the active skill whose attack a hero is in, or that has shot a bolt, or "", and StateCooldowns are the skills
 	// that cool down (see cooldownsText)
 	StateUsedSkill = "atk"
 	StateCooldowns = "cd"
@@ -63,7 +63,7 @@ const (
 	// inputs and moves, not with every tick. StateAck is the number of the newest input that has arrived, 0
 	// before the first, and StateAckMs the sim time of the tick that applied it. StateEndMs is when the part of an
 	// attack or a roll, or the stagger, that it is in ends, and StateWait the number of a press that waits for it to
-	// be free, or for stamina. Both are 0 without one
+	// be free, or for stamina or mana. Both are 0 without one
 	StateAck   = "ack"
 	StateAckMs = "ackMs"
 	StateEndMs = "endMs"
@@ -215,7 +215,7 @@ const (
 	// SpawnSpacingPx is how far apart heroes come to life at one place
 	SpawnSpacingPx = 36.0
 	// pressBuffer is how long the press of an attack, a skill or a roll waits until it can begin: for the attack,
-	// roll or stagger before it to end, for stamina, or for the weapon or the end of the cooldown of its skill
+	// roll or stagger before it to end, for stamina or mana, or for the weapon or the end of the cooldown of its skill
 	pressBuffer = 250 * time.Millisecond
 	// viewRightPerPx and viewDownPerPx are how far a client moves a place on the screen to the right and down for
 	// each pixel along x and y on the map: right = viewRightPerPx * (x - y), down = viewDownPerPx * (x + y). They, and

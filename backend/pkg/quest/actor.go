@@ -492,8 +492,8 @@ func (a *Actor) isPausing() bool {
 }
 
 // startPressed starts the attack, the skill or the roll that was pressed last, unless the actor does something. One for
-// which there is no stamina, that comes in the pause of an enemy, or for whose skill the hero has the wrong weapon or a
-// cooldown, stays due for as long as a press counts.
+// which there is no stamina, or for a spell too little mana, that comes in the pause of an enemy, or for whose skill the
+// hero has the wrong weapon or a cooldown, stays due for as long as a press counts.
 func (a *Actor) startPressed() {
 	if a.doing != "" || a.pressed == nil {
 		return
@@ -510,7 +510,7 @@ func (a *Actor) startPressed() {
 	// An enemy pays nothing for an attack, also if it has stamina
 	if a.brain == nil {
 		var use skillUse
-		cost := float64(a.weapon().Stamina)
+		cost, isSpell := float64(a.weapon().Stamina), false
 		switch {
 		case pressed.isRoll:
 			cost = float64(a.kind.Roll.Stamina)
@@ -519,18 +519,24 @@ func (a *Actor) startPressed() {
 				return
 			}
 			use = a.use(pressed.skill)
-			cost, attack = use.stamina, use.attack
+			cost, attack, isSpell = use.cost, use.attack, levels.skills[pressed.skill].Active.isSpell()
 		default:
 			attack = a.weaponAttack()
 		}
 		before := a.stamina()
-		if !a.spend(cost) {
+		canPay := a.spend
+		if isSpell {
+			canPay = a.spendMana
+		}
+		if !canPay(cost) {
 			return
 		}
 		if pressed.isSkill {
 			a.coolDown(pressed.skill, use.cooldown)
 		}
-		a.defences.spent = append(a.defences.spent, payment{now, before - a.staminaLeft})
+		if !isSpell {
+			a.defences.spent = append(a.defences.spent, payment{now, before - a.staminaLeft})
+		}
 	}
 	a.pressed = nil
 	if pressed.isRoll {

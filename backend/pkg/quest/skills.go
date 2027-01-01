@@ -42,6 +42,8 @@ type PerRank struct {
 	StaminaPercent int `json:"staminaPercent"`
 	// GuardStaminaPercent is how much less stamina a blocked blow costs
 	GuardStaminaPercent int `json:"guardStaminaPercent"`
+	// ManaBackPercent is how much more mana comes back in a second
+	ManaBackPercent int `json:"manaBackPercent"`
 }
 
 // Need is either a value of an attribute or a rank of another skill.
@@ -105,9 +107,9 @@ func (s Skill) check(attackSets []string) error {
 		return errors.New("it must have one of perRank and active")
 	case s.Active != nil:
 		return nil // See checkActive
-	case give.DamagePercent < 0 || give.HealthPercent < 0 || give.StaminaPercent < 0 || give.GuardStaminaPercent < 0:
+	case give.DamagePercent < 0 || give.HealthPercent < 0 || give.StaminaPercent < 0 || give.GuardStaminaPercent < 0 || give.ManaBackPercent < 0:
 		return errors.New("perRank must have no number below 0")
-	case give.DamagePercent+give.HealthPercent+give.StaminaPercent+give.GuardStaminaPercent == 0:
+	case give.DamagePercent+give.HealthPercent+give.StaminaPercent+give.GuardStaminaPercent+give.ManaBackPercent == 0:
 		return errors.New("perRank must give something")
 	case (give.AttackSet != "") != (give.DamagePercent > 0):
 		return errors.New("perRank must have both of attackSet and damagePercent, or neither")

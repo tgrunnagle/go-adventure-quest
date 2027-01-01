@@ -45,6 +45,7 @@ func newBolt(id string, shooter *Actor, attack *Attack, dir float64) *Bolt {
 		constants.StateDir:    dir,
 		constants.StateRadius: attack.BoltRadiusPx,
 		StateFaction:          string(shooter.kind.Faction),
+		StateUsedSkill:        attack.Skill,
 	})
 	b.publish()
 	return b

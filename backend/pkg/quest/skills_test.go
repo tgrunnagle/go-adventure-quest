@@ -535,14 +535,21 @@ func TestSkills_DataFile(t *testing.T) {
 				Stamina: 30, CooldownMs: 30000, HealPerRank: 5, PerPoint: ActiveExtras{Heal: 0.5, TauntRadiusPx: 2},
 			}},
 		}},
+		{"Fire", "int", []Skill{
+			{ID: "warmth", Name: "Warmth", LastRank: 5, PerRank: PerRank{ManaBackPercent: 15}},
+			{ID: "firebolt", Name: "Firebolt", LastRank: 5, Active: &Active{
+				Attack: attackEntry{Mechanic: MechanicShot, WindupMs: 300, RecoveryMs: 300, BoltRadiusPx: 6, BoltSpeedPxPerSec: 380, BoltRangePx: 380},
+				Mana:   12, CooldownMs: 1500, Damage: 30, DamagePerRank: 8, PerPoint: ActiveExtras{DamagePercent: 1},
+			}},
+		}},
 	}
 	if levels.SkillPointsPerLevel != 1 || !reflect.DeepEqual(levels.SkillTrees, want) {
 		t.Errorf("%d skill points per level for %+v", levels.SkillPointsPerLevel, levels.SkillTrees)
 	}
-	if want := (ActiveSavings{CooldownPercent: 0.5, StaminaPercent: 0.25}); levels.ActivePerPoint != want {
+	if want := (ActiveSavings{CooldownPercent: 0.5, CostPercent: 0.25}); levels.ActivePerPoint != want {
 		t.Errorf("a point gives active skills %+v, want %+v", levels.ActivePerPoint, want)
 	}
-	if want := slices.Concat(want[0].Skills, want[1].Skills, want[2].Skills); !reflect.DeepEqual(levels.skills, want) {
+	if want := slices.Concat(want[0].Skills, want[1].Skills, want[2].Skills, want[3].Skills); !reflect.DeepEqual(levels.skills, want) {
 		t.Errorf("all skills are %+v", levels.skills)
 	}
 	const con, vigor = `{"attribute": "con", "value": 20}`, `{"skill": "vigor", "rank": 1}`
@@ -552,7 +559,7 @@ func TestSkills_DataFile(t *testing.T) {
 		{`"name": "Blade"`, `"name": ""`, "tree", "name"},
 		{`"name": "Bow", "attribute": "dex"`, `"name": "Bow"`, `"Bow"`, "attribute"},
 		{`"cooldownPercent": 0.5`, `"cooldownPercent": 2`, "activePerPoint", "cooldownPercent"},
-		{`"staminaPercent": 0.25`, `"staminaPercent": -1`, "activePerPoint", "staminaPercent"},
+		{`"costPercent": 0.25`, `"costPercent": -1`, "activePerPoint", "costPercent"},
 		{`"flight"`, `"edge"`, `"edge"`, "two"},
 		{`"flight"`, `"d,x"`, `"d,x"`, "letters"},
 		{`"True Flight"`, `""`, `"flight"`, "name"},
@@ -600,6 +607,24 @@ func TestSkills_DataFile(t *testing.T) {
 		{`"tauntRadiusPx": 260, `, ``, `"challenge"`, "tauntRadiusPx"},
 		{`, "tauntMs": 6000`, ``, `"challenge"`, "tauntMs"},
 		{`"tauntMs": 6000`, `"tauntMs": 6000, "damage": 3`, `"challenge"`, "damage"},
+		// Spells
+		{`"manaBackPercent": 15`, `"manaBackPercent": -15`, `"warmth"`, "below 0"},
+		{`"mana": 12`, `"mana": 0`, `"firebolt"`, "one of stamina and mana"},
+		{`"mana": 12`, `"mana": -12`, `"firebolt"`, "mana"},
+		{`"mana": 12`, `"mana": 12, "stamina": 12`, `"firebolt"`, "one of stamina and mana"},
+		{`"stamina": 25`, `"stamina": 25, "mana": 25`, `"bash"`, "one of stamina and mana"},
+		{`"stamina": 30`, `"mana": 30`, `"challenge"`, "stamina"},
+		{`"mana": 12`, `"mana": 12, "attackSet": "melee"`, `"firebolt"`, "attackSet"},
+		{`"mana": 12`, `"mana": 12, "damagePercent": 100`, `"firebolt"`, "damagePercent"},
+		{`"mana": 12`, `"mana": 12, "staggerMs": 600`, `"firebolt"`, "staggerMs"},
+		{`"mana": 12`, `"mana": 12, "bolts": 3, "boltsApartRad": 0.2`, `"firebolt"`, "bolts"},
+		{`"damage": 30, `, ``, `"firebolt"`, "damage"},
+		{`"damagePerRank": 8, `, ``, `"firebolt"`, "damagePerRank"},
+		{`"cooldownMs": 1500`, `"cooldownMs": 0`, `"firebolt"`, "cooldownMs"},
+		{`"boltRadiusPx": 6, `, ``, `"firebolt"`, "boltRadiusPx"},
+		{`"mechanic": "shot", "windupMs": 300, "recoveryMs": 300, "boltRadiusPx": 6, "boltSpeedPxPerSec": 380, "boltRangePx": 380`, `"mechanic": "sweep", "windupMs": 300, "recoveryMs": 300, "reachPx": 30, "halfArcRad": 1`, `"firebolt"`, "shot"},
+		{`"perPoint": {"reachPx": 0.5}`, `"perPoint": {"reachPx": 0.5, "damagePercent": 1}`, `"whirl"`, "damagePercent in perPoint"},
+		{`"damagePercent": 150`, `"damagePercent": 150, "damage": 3`, `"bash"`, "damage"},
 		// Vigor would come after the skill that needs it
 		{`"perRank": {"attackSet": "ranged", "damagePercent": 8}`, `"perRank": {"attackSet": "ranged", "damagePercent": 8}, "needs": [` + vigor + `]`, `"flight"`, "not before it"},
 	} {

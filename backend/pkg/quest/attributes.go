@@ -71,7 +71,7 @@ func (p *progression) points(level int) int {
 // improve adds to the numbers of a hero what the points that it has spent on each attribute and the ranks of its skills
 // give, when it fights with a weapon of an attack set.
 func (p *progression) improve(n *numbers, spent, ranks []int, attackSet string) {
-	percent, health, stamina, guardStamina := 100, 100, 100, 100
+	percent, health, stamina, guardStamina, manaBack := 100, 100, 100, 100, 100
 	for i, points := range spent {
 		give := p.Attributes[i].PerPoint
 		n.maxHealth += points * give.Health
@@ -86,6 +86,7 @@ func (p *progression) improve(n *numbers, spent, ranks []int, attackSet string) 
 		health += rank * give.HealthPercent
 		stamina += rank * give.StaminaPercent
 		guardStamina -= rank * give.GuardStaminaPercent
+		manaBack += rank * give.ManaBackPercent
 		if give.AttackSet == attackSet {
 			percent += rank * give.DamagePercent
 		}
@@ -94,7 +95,7 @@ func (p *progression) improve(n *numbers, spent, ranks []int, attackSet string) 
 	n.damage = percentOf(n.damage, percent)
 	n.maxHealth, n.maxStamina = percentOf(n.maxHealth, health), percentOf(n.maxStamina, stamina)
 	n.staminaPerDamage = n.staminaPerDamage * float64(max(0, guardStamina)) / 100
-	n.manaPerSec = float64(n.maxMana) * p.Mana.PercentPerSec / 100
+	n.manaPerSec = float64(n.maxMana) * p.Mana.PercentPerSec / 100 * float64(manaBack) / 100
 }
 
 // percentOf returns so many percent of a number, to the nearest whole number, halves up.
