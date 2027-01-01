@@ -79,6 +79,21 @@ function installPilot(KEYS_TO) {
     });
   };
 
+  // From now on waits until another hero loses health, runs from place to place then, and presses a key as soon as it is
+  // there. It returns at once, and endHelp() waits for the end
+  let helping = null;
+  const help = async (name, hurtName, places, key, { withinPx, timeoutMs }) => {
+    const { h } = heroOf(hurtName);
+    await until(name, `to see ${hurtName} hurt`, timeoutMs, () => heroOf(hurtName)?.h < h);
+    await run(name, places, { withinPx, timeoutMs });
+    for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { key }));
+  };
+  const startHelp = (...args) => {
+    helping = help(...args);
+    helping.catch(() => {}); // endHelp() throws it
+  };
+  const endHelp = () => helping;
+
   // Walks to a place and stands there, within withinPx on each axis. It lets the keys of an axis go near the middle and sets
   // out again only once the server has all of its keys and the hero stands, so it never turns back for a place that is old.
   // With oneByOne it walks along x first and then along y
@@ -177,7 +192,7 @@ function installPilot(KEYS_TO) {
     hold('');
   };
 
-  window.pilot = { hold, pass, run, stop, leave, onPage, startFight, stopFight };
+  window.pilot = { hold, pass, run, startHelp, endHelp, stop, leave, onPage, startFight, stopFight };
 }
 
 const piloted = new WeakSet();

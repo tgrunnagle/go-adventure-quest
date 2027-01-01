@@ -2,11 +2,14 @@ import {
   closeRoomSettings, createGame, exitGame, expect, expectHeroGets, expectInGame, expectShown, heldObjects, heroOf, joinGame, openRoomSettings, shownTexts, startTwoPlayerGame, test,
 } from './game.js';
 import {
-  aimAtEnemy, ARCHER, AT_WALL, BOW, button, enemyOf, fightUntil, GATE, goOutside, inHeroWindow, killArcher, killSkeleton, learn, letGo, noteEnemies, noteSent, row, runAlong, shootArcher, SKELETON, skillButton, skillsOf, strike, takeBowToGate,
-  STRIKE_FROM_PX, walkTo, walkToPlace, weaponOf,
+  aimAtEnemy, ARCHER, AT_WALL, BOW, button, enemyOf, fightUntil, GATE, goOutside, inHeroWindow, killSkeleton, learn, letGo, noteEnemies, noteSent, OUTSIDE, row, runAlong, runToHelp, shootArcher, SKELETON, skillButton, skillsOf, strike,
+  STRIKE_FROM_PX, walkToPlace, weaponOf,
 } from './quest.js';
 
-// Notes in the page, each frame from now on, each health of an enemy or a hero, by its ID, the radius of each bolt of a
+// What a shot of the archer takes, as backend/pkg/quest/kinds.json has it
+const ARCHER_DAMAGE = 15;
+
+// Notes in the page, each frame from now on, each health of an enemy, the radius of each bolt of a
 // hero, by its ID, and each text with the cooldowns of the hero, which changes with each use of a skill. Returns a
 // function that reads the notes
 async function noteHits(page, enemyId) {
@@ -180,38 +183,57 @@ test('AC2.3: the window shows what Bash does with 13 Strength, and that it needs
   await expect(bash).not.toContainText('Needs');
 });
 
-// Longer than 15 s, as level 2 takes a kill, and then both players walk to the next enemy
-test('AC1.1 of Challenge: Bob uses it, is healed by 20 and takes the skeleton from Alice, as both players see', async ({ newPlayerPage }) => {
+// Notes in the page, each frame from now on, the health of each of these heroes whenever one of them changes. Returns a
+// function that reads the notes
+async function noteHealths(page, names) {
+  await page.evaluate((names) => {
+    window.notedHealths = [];
+    const look = () => {
+      const states = Object.values(window.gameInstance.gameStateManager.gameObjects).map(({ serverState }) => serverState);
+      const now = names.map(name => states.find(({ objectType, name: its }) => objectType === 'hero' && its === name)?.h);
+      if (String(now) !== String(window.notedHealths.at(-1))) window.notedHealths.push(now);
+      requestAnimationFrame(look);
+    };
+    look();
+  }, names);
+  return () => page.evaluate(() => window.notedHealths);
+}
+
+// Longer than 15 s, as level 2 takes a kill, and then both players walk to the next enemy. What has to happen in time, while
+// an enemy strikes, happens in the pages, and the test itself does something only while nobody is in danger
+test('AC1.1 of Challenge: Bob uses it, is healed by 20 and takes the archer from Alice, as both players see', async ({ newPlayerPage }) => {
   test.setTimeout(120_000);
   const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
-  // In front of the gate the archer sees Bob, and no other enemy does. Alice kills it once it has hit him twice, so
-  // that all of the heal counts, and he is back
-  await takeBowToGate(alice, 'Alice');
-  await walkToPlace(bob, 'Bob', GATE);
-  await walkTo(bob, 'Bob', 'y', 400);
-  await expect.poll(async () => (await heroOf(bob, 'Bob')).h, { intervals: [50], timeout: 15_000 }).toBeLessThanOrEqual(80);
-  await walkTo(bob, 'Bob', 'y', 280);
-  await killArcher(alice);
+  // Alice waits in the camp, where no enemy comes to see her
+  await walkToPlace(alice, 'Alice', { x: 150, y: 280 });
+  // Bob kills the skeleton alone. That takes 6 blows, in which it strikes him at least once, so that all of the heal counts
+  await fightUntil(bob, 'Bob', async () => (await heroOf(bob, 'Bob')).lvl >= 2, { id: SKELETON, way: [{ x: 360, y: 200 }, OUTSIDE] });
   await learn(bob, 'Bob', 'Challenge', 'challenge');
+  // In the camp, where the archer does not see him
+  await runAlong(bob, 'Bob', [{ x: 480, y: 200 }, { x: 330, y: 200 }, { x: 330, y: 270 }]);
+  expect((await heroOf(bob, 'Bob')).h).toBeLessThanOrEqual(80);
+  expect((await heroOf(alice, 'Alice')).h).toBe(100);
 
-  // Behind the wall, where the skeleton does not see him, until it has hit Alice
-  await walkToPlace(bob, 'Bob', { x: 380, y: 280 });
-  const { id: bobId, h: hurt } = await heroOf(bob, 'Bob');
-  expect(hurt).toBeLessThanOrEqual(80);
-  const { h: unhurt } = await heroOf(alice, 'Alice');
-  const healths = await Promise.all([alice, bob].map(page => noteHits(page, bobId)));
-  await goOutside(alice, 'Alice', AT_WALL);
-  await expect.poll(async () => (await heroOf(alice, 'Alice')).h, { intervals: [50], timeout: 15_000 }).toBeLessThan(unhurt);
-  await runAlong(bob, 'Bob', [{ x: 380, y: 200 }, { x: 460, y: 200 }]);
-  expect((await enemyOf(bob, SKELETON)).eng).toBe(true);
-  await bob.keyboard.press('1');
+  // The archer shoots at Alice. It stays with a hero that lives and that it sees, so only the taunt can turn it to Bob
+  const healths = await Promise.all([alice, bob].map(page => noteHealths(page, ['Bob', 'Alice'])));
+  await runToHelp(bob, 'Bob', 'Alice', [{ x: 240, y: 280 }, { x: 240, y: 390 }], '1',
+    () => runAlong(alice, 'Alice', [{ x: 240, y: 280 }, { x: 240, y: 400 }, { x: 150, y: 420 }]));
   for (const healthsOf of healths) {
-    await expect.poll(async () => (await healthsOf()).healths.slice(0, 3), { timeout: 15_000 }).toEqual([hurt, hurt + 20, hurt]);
+    // His health before the heal, with it, and after the next shot, each with that of Alice. A shot at Alice can hit him on
+    // his way to her, so the heal does not have to come first
+    const fromHeal = async () => {
+      const noted = (await healthsOf()).filter(([h], i, all) => h !== all[i - 1]?.[0]);
+      const healed = noted.findIndex(([h], i) => h > noted[i - 1]?.[0]);
+      return healed < 0 ? [] : noted.slice(healed - 1, healed + 2);
+    };
+    await expect.poll(async () => (await fromHeal()).length, { timeout: 15_000 }).toBe(3);
+    const [[before], [healed, aliceThen], [shot, aliceNow]] = await fromHeal();
+    expect([healed - before, shot - healed]).toEqual([20, -ARCHER_DAMAGE]);
+    // Until then Alice lives, and a taunt does not stop the shot that the archer has begun, but it begins no other at her
+    expect(aliceThen).toBeLessThan(100);
+    expect(aliceNow).toBeGreaterThan(0);
+    expect(aliceNow).toBeGreaterThanOrEqual(aliceThen - ARCHER_DAMAGE);
   }
-  // It strikes at him again, and not at Alice, who stands as near
-  const { h } = await heroOf(alice, 'Alice');
-  await expect.poll(async () => (await heroOf(bob, 'Bob')).h, { timeout: 15_000 }).toBeLessThan(hurt);
-  expect((await heroOf(alice, 'Alice')).h).toBe(h);
 });
 
 // Longer than 15 s, as level 2 takes a kill

@@ -104,6 +104,14 @@ async function goThrough(page, name, keys, zone) {
 // Stops with an error if the hero dies
 export const runAlong = (page, name, places, { withinPx = 10, timeoutMs = 20_000 } = {}) => pilot(page, 'run', name, places, { withinPx, timeoutMs });
 
+// Runs a hero from place to place and presses a key there, once another hero loses health in what act does. The page does all
+// of it, and watches before act begins: the other hero can die while a test on a busy machine waits for an answer
+export async function runToHelp(page, name, hurtName, places, key, act) {
+  await pilot(page, 'startHelp', name, hurtName, places, key, { withinPx: 10, timeoutMs: 40_000 });
+  await act();
+  await pilot(page, 'endHelp');
+}
+
 // The weapons in the camp of the Vale, where players start
 export const BOW = { x: 230, y: 270 };
 export const LONGSWORD = { x: 330, y: 270 };
@@ -268,7 +276,7 @@ export const skillButton = (page, name) => button(page, name, 'Skills');
 export const row = (page, region, name) => part(page, region).getByRole('listitem').filter({ has: page.locator('strong', { hasText: name }) });
 
 // The player of a new hero fetches the bow of the camp, and stands with it where it reaches the archer
-export async function takeBowToGate(page, name) {
+async function takeBowToGate(page, name) {
   await walkToPlace(page, name, BOW);
   await page.keyboard.press('e');
   await expect.poll(async () => (await heldObjects(page, 'item')).find(({ kind }) => kind === 'bow')?.own).toBe((await heroOf(page, name)).id);
@@ -284,7 +292,7 @@ export async function shootArcher(page, name) {
 }
 
 // The player of a hero with a bow at the gate shoots the archer
-export async function killArcher(page) {
+async function killArcher(page) {
   await expect.poll(async () => {
     await strike(page, ARCHER);
     return (await enemyOf(page, ARCHER)).dead;
