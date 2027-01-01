@@ -1,5 +1,7 @@
-import { expect, heroOf, startTwoPlayerGame, test } from './game.js';
-import { aimBy, drawnPlayers, enemyOf, holdKeys, letGo, onPage, runAlong, SKELETON, strikeInReach, walkTo } from './quest.js';
+import { expect, heldObjects, heroOf, startTwoPlayerGame, test } from './game.js';
+import {
+  aimBy, BOW, drawnPlayers, enemyOf, holdKeys, letGo, onPage, runAlong, SKELETON, strikeInReach, walkTo, walkToPlace, weaponOf,
+} from './quest.js';
 
 // Test of #90: the game is seen from an angle, with walls that stand up. This is its main path. The unit tests of the page
 // have the rest: isometric.test.mjs the projection, the order and the walls, and input.test.mjs all keys and the pointer
@@ -130,4 +132,100 @@ test('AC1.1 of the weapons: a hero hurts a skeleton straight above it, with a sw
     const shares = await Promise.all(pages.map(async (page, i) => Math.min(...(await bladesAlong(page, UP)).map(({ length }) => length)) / longest[i]));
     return [isHurt, ...shares.map(share => share > 0.45 && share < 0.65)];
   }, { intervals: [100], timeout: 25_000 }).toEqual([true, true, true]);
+});
+
+// Notes in the page, each frame from now on, how high above its shadow the arrow of a hero is drawn, in game pixels, by its ID
+const noteArrows = (page) => page.evaluate(() => {
+  window.arrows = {};
+  const { gameStateManager, ctx } = window.gameInstance;
+  const draw = gameStateManager.drawWorld;
+  // Where the method of a bolt that draws one part of it puts that part on the canvas
+  const noteWhere = (bolt, method, painter, places) => {
+    bolt[method] = (...args) => {
+      ctx[painter] = (...shape) => {
+        const { e, f } = ctx.getTransform();
+        places[method] = { x: e, y: f };
+        CanvasRenderingContext2D.prototype[painter].apply(ctx, shape);
+      };
+      Object.getPrototypeOf(bolt)[method].apply(bolt, args);
+      delete ctx[painter];
+    };
+  };
+  gameStateManager.drawWorld = function (...args) {
+    const noted = Object.values(this.gameObjects).filter(({ serverState }) => serverState.objectType === 'bolt' && serverState.fac === 'heroes')
+      .map((bolt) => {
+        const places = {};
+        noteWhere(bolt, 'renderGround', 'ellipse', places);
+        noteWhere(bolt, 'render', 'drawImage', places);
+        return { bolt, places };
+      });
+    const gamePx = ctx.getTransform().d;
+    draw.apply(this, args);
+    for (const { bolt, places: { renderGround: shadow, render: arrow } } of noted) {
+      delete bolt.renderGround;
+      delete bolt.render;
+      if (shadow && arrow) (window.arrows[bolt.serverState.id] ??= []).push({ height: (shadow.y - arrow.y) / gamePx, aside: (arrow.x - shadow.x) / gamePx });
+    }
+  };
+});
+
+// Notes in the page for each click how far it is above the feet of the skeleton, in game pixels, where that stands from the
+// hero on the screen, and whether it has seen the hero
+const noteClicks = (page, name, id) => page.evaluate(([name, id]) => {
+  window.clicks = [];
+  window.addEventListener('mousedown', ({ clientY }) => {
+    const { canvas, canvasSizeY, gameStateManager: { camera, gameObjects } } = window.gameInstance;
+    const [feet, hero] = [gameObjects[id], Object.values(gameObjects).find(({ serverState }) => serverState.name === name)]
+      .map(actor => camera.toCanvas(actor.place(performance.now())));
+    const { top } = canvas.getBoundingClientRect();
+    const mouseY = (clientY - top - canvas.clientTop) * canvasSizeY / canvas.clientHeight;
+    window.clicks.push({ height: feet.y - mouseY, offX: feet.x - hero.x, offY: feet.y - hero.y, isSeen: gameObjects[id].serverState.eng });
+  }, { capture: true });
+}, [name, id]);
+
+// How high over its feet the head of the skeleton is clicked, and how high the server lets an arrow fly at most. Towards
+// the ground below the mouse an arrow would pass the skeleton 25 px from its middle, and it hits up to 19 px from that
+const [HEAD_PX, MAX_PX] = [31, 32];
+
+test('AC1.1 and AC2.1 of the aim at a figure: an arrow shot at the head of a skeleton to the side hits it, and flies that high on both pages', async ({ newPlayerPage }) => {
+  const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
+  await walkToPlace(alice, 'Alice', BOW);
+  await alice.keyboard.press('e');
+  const alicesId = (await heroOf(alice, 'Alice')).id;
+  await expect.poll(async () => (await heldObjects(alice, 'item')).find(({ kind }) => kind === 'bow')?.own).toBe(alicesId);
+  await alice.keyboard.press('q');
+  await expect.poll(() => weaponOf(alice, 'Alice')).toBe('bow');
+  for (const page of [alice, bob]) await noteArrows(page);
+  await noteClicks(alice, 'Alice', SKELETON);
+
+  // Out of the south gate to where the skeleton stands straight to the right on the screen, in reach of the bow but too far
+  // away to see her. One that came to her would walk into a bad shot too. She shoots one arrow
+  await runAlong(alice, 'Alice', [{ x: 240, y: 300 }, { x: 240, y: 380 }, { x: 390, y: 410 }]);
+  // Until she stands, the camera moves the ground under her mouse
+  await expect.poll(() => alice.evaluate((id) => {
+    const hero = window.gameInstance.gameStateManager.gameObjects[id];
+    const [{ x, y, dx, dy }, drawn] = [hero.serverState, hero.place(performance.now())];
+    return dx === 0 && dy === 0 && Math.hypot(drawn.x - x, drawn.y - y) < 0.1;
+  }, alicesId)).toBe(true);
+  const { x, y, h } = await enemyOf(alice, SKELETON);
+  const head = await onPage(alice, { x, y }, HEAD_PX);
+  await alice.mouse.click(head.x, head.y);
+  for (const page of [alice, bob]) await expect.poll(async () => (await enemyOf(page, SKELETON)).h).toBeLessThan(h);
+
+  const [click, ...others] = await alice.evaluate(() => window.clicks);
+  expect(others).toEqual([]);
+  expect(click.height).toBeGreaterThan(29);
+  expect(click.height).toBeLessThan(MAX_PX);
+  expect(click.isSeen).toBe(false);
+  expect(click.offX).toBeGreaterThan(200);
+  expect(Math.abs(click.offY)).toBeLessThan(0.1 * click.offX);
+  // Each page drew it in every frame at the height of the click, over its shadow
+  for (const page of [alice, bob]) {
+    const arrows = Object.values(await page.evaluate(() => window.arrows));
+    expect(arrows).toHaveLength(1);
+    for (const { height, aside } of arrows[0]) {
+      expect(Math.abs(height - click.height)).toBeLessThan(1);
+      expect(Math.abs(aside)).toBeLessThan(1);
+    }
+  }
 });

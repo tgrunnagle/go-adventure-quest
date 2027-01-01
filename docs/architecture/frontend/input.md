@@ -32,7 +32,7 @@
   handlers do not check that the canvas is on the page.
 - `handleCanvasMouseMove` - Stores the mouse position in the window (`mousePosition`) and makes the
   mouse the aim device (`aimWithMouse()`)
-- `handleCanvasMouseDown` - A left press sends a `Click` WebSocket message with its position, through
+- `handleCanvasMouseDown` - A left press sends a `Click` WebSocket message with the place that the mouse aims at (see Aim below), through
   `attack()`, which the pad calls too. A right press raises the guard (see Guard below). Both only on the canvas
   itself, so a click on a button or in a window of the overlay attacks nobody. The texts of the overlay let the mouse through
   to the canvas. The other buttons do nothing, and the release of the left one sends nothing
@@ -73,7 +73,7 @@ from the newest aim. The server rolls in the direction from the press, also if t
 
 **Active skills.** The keys 1 to 4, and A, LB and a press of the left or the right stick of a controller, call `useSlot(slot)` for the
 skill in one of the hero's [slots](../backend/progression.md#slots), 1 to 4 (`slotsOf()` in [Progression.js](../../../frontend/public/Progression.js), from `bar`). It sends the newest aim, and right after
-it the message `Action` with `{type: "skill", target}`. It sends nothing for a dead hero, an empty slot,
+it the message `Action` with `{type: "skill", target}`, and `height` if the mouse is on an enemy (see Aim below). It sends nothing for a dead hero, an empty slot,
 or a [skill](../backend/progression.md#active-skills) that does not work (`worksWith()`) with the weapon that the player asked for in the last second, or without such a request with the weapon in hand (`currentWeapon()`). In a cooldown it does send, as the press can wait for the end. The keys act once
 while they are held, and under the same conditions as those of items.
 
@@ -131,14 +131,14 @@ Browsers report a controller only after a button on it has been pressed, and som
 ## Aim ([Aim.js](../../../frontend/public/Aim.js))
 
 The current player's aim is an angle on the ground in radians, 0 to the east (+x) and positive to the south, as the server has it.
-With the mouse it is the angle from the player's place to the pointer's. With a controller, whose right stick points
+With the mouse it is the angle from the player's place to the one that the mouse aims at (see The place that the mouse aims at below). With a controller, whose right stick points
 somewhere on the screen, `updatePad()` turns that into an angle on the ground with `unprojectAngle()` (see Aim device below). `animate()` runs these in order each frame:
 
 1. `updateCanvasScale()` fits the view to the canvas. `updateAim()` (GameModule.js) then stores the pointer, converted from the last mouse position in the
    window to a place on the ground (`toGameCoordinates()`), so a resized or moved canvas does not leave
    it off the cursor. While the controller aims it leaves the mouse out.
-2. `GameStateManager.updateAim()`, which it then calls, computes the aim from the stored pointer, so
-   it stays on the pointer while the player walks under a still mouse. While the controller
+2. `GameStateManager.updateAim()`, which it then calls, computes the aim from the stored pointer and the enemies, so
+   it stays right while the player or an enemy walks under a still mouse. While the controller
    aims, it takes that angle and places the pointer `PAD_RETICLE_DISTANCE_PX` (120) from the
    player along it, on the ground: on the screen that is nearer up and down than to the sides.
 3. `sendDirection()` sends it as `ClientState` when `shouldSendAim()` (Aim.js) allows: the pointer
@@ -146,15 +146,22 @@ somewhere on the screen, `updatePad()` turns that into an angle on the ground wi
    server's by more than `AIM_SEND_TOLERANCE_RAD` the short way round, and `AIM_SEND_INTERVAL_MS`
    has passed since the last send.
 4. `render()` draws the frame. `drawReticle()` marks the stored pointer, so
-   the reticle shows exactly where the aim points. While it shows, `updateCursor()` hides the system
+   the reticle stays at the mouse, also while the aim is at an enemy under it. While it shows, `updateCursor()` hides the system
    cursor over the canvas. Spectators get no reticle and keep the cursor.
 
 Comparing with the `dir` last received, rather than sending on mouse moves, restores the aim after the
 server changed it, as when a hero comes back to life.
 
+**The place that the mouse aims at.** While the mouse is on the figure (`bodyBox()`) of a living enemy (`isAimedAt`), from the head to the feet, that is the place where
+the enemy is drawn. Of several the one with the largest `x + y` counts, which is drawn over the others. Anywhere else, also on a hero, a dead
+enemy or an item, it is the pointer, so a player can aim ahead of an enemy. `aimedPlace()` in
+[GameStateManager.js](../../../frontend/public/GameStateManager.js) returns it, and the look of the hero, clicks, skills, the guard and a
+roll without keys use it. On an enemy it also has `height`, how far the mouse is above the feet of that on the screen. Clicks and skills send it, and the server
+lets the arrow or the spell [fly that high](../backend/websocket.md#websocket-protocol). A controller aims at no enemy and sends no `height`.
+
 **The height of the pointer.** The mouse and the reticle are at the height of the middle of a body, `BODY_HEIGHT_PX` (18) over the ground, as
-bolts and weapons are. So `toGameCoordinates()` takes the place on the ground that far below the mouse, and `drawReticle()` draws the
-reticle that far above it: to point at the body of an enemy means the place where it stands.
+weapons are. So `toGameCoordinates()` takes the place on the ground that far below the mouse, and `drawReticle()` draws the
+reticle that far above it.
 
 **Aim device.** The device used last aims. Moving the mouse or pressing one of its buttons makes it
 the mouse. Pressing any button or trigger of the controller, or holding its right stick past the
