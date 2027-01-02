@@ -83,6 +83,9 @@ while they are held, and under the same conditions as those of items.
 **Zone map.** `toggleZoneMap()`, on M under the same conditions as the keys of items, opens and closes the
 [zone map](react-app.md#zone-map), also for a spectator and a dead hero. `animate()` draws it with `drawZoneMap()`.
 
+**Lock.** Z, under the same conditions as the keys of items, calls `switchLock()`, which locks the aim on an enemy, changes to another
+one or ends the lock (see The lock below). It sends nothing. A dead hero and a spectator lock nobody. No control of a controller does it.
+
 **Items.** A living hero acts with its items through these, which send the message [`Action`](../backend/items.md#actions):
 
 | Method | By | Sends |
@@ -140,7 +143,8 @@ somewhere on the screen, `updatePad()` turns that into an angle on the ground wi
 2. `GameStateManager.updateAim()`, which it then calls, computes the aim from the stored pointer and the enemies, so
    it stays right while the player or an enemy walks under a still mouse. While the controller
    aims, it takes that angle and places the pointer `PAD_RETICLE_DISTANCE_PX` (120) from the
-   player along it, on the ground: on the screen that is nearer up and down than to the sides.
+   player along it, on the ground: on the screen that is nearer up and down than to the sides. Under a lock (see The lock below) the
+   angle only places the pointer, and the aim goes to the locked target.
 3. `sendDirection()` sends it as `ClientState` when `shouldSendAim()` (Aim.js) allows: the pointer
    position is known, the player exists and is alive, the socket is open, the aim differs from the
    server's by more than `AIM_SEND_TOLERANCE_RAD` the short way round, and `AIM_SEND_INTERVAL_MS`
@@ -157,7 +161,25 @@ the enemy is drawn. Of several the one with the largest `x + y` counts, which is
 enemy or an item, it is the pointer, so a player can aim ahead of an enemy. `aimedPlace()` in
 [GameStateManager.js](../../../frontend/public/GameStateManager.js) returns it, and the look of the hero, clicks, skills, the guard and a
 roll without keys use it. On an enemy it also has `height`, how far the mouse is above the feet of that on the screen. Clicks and skills send it, and the server
-lets the arrow or the spell [fly that high](../backend/websocket.md#websocket-protocol). A controller aims at no enemy and sends no `height`.
+lets the arrow or the spell [fly that high](../backend/websocket.md#websocket-protocol). Without a lock a controller aims at no enemy, and it never sends a `height`.
+
+**The lock.** Z locks the aim on an enemy, the locked target (`lockedId` and `lockedTarget` in GameStateManager.js). `switchLock()`
+there decides by the living enemy in the view whose figure is nearest to the reticle (`nearestEnemy()`): from the reticle to the middle of its
+`bodyBox()`, on the screen in game pixels. An enemy is in the view if a part of its figure is.
+
+| Z is pressed | Then |
+|---|---|
+| Without a lock | That enemy is the locked target, however far away. Without one, or before the player has aimed, nothing happens |
+| With a lock, and that enemy is another one, at most `LOCK_CHANGE_DISTANCE_PX` (48) away | That one is the locked target |
+| With a lock, in every other case | The lock ends |
+
+- **What it does.** `aimedPlace()` is the place where the target is drawn, wherever the mouse is, and has no `height`, so that arrows fly at
+  the middle of the body. All that uses the aim follows it, RT of a controller too. The reticle stays at the mouse, since it says whom the next Z
+  means. A [ring](objects.md#individual-game-objects) marks the target.
+- **When it ends by itself.** When the target dies or the page does not hold it any more, or the hero dies (`checkLock()`, after each update), when
+  the hero goes to another zone or the page joins again (`handleRejoinGameResponse()`), and when the right stick of a controller aims
+  (`handlePadAim()`). No other enemy is locked then. A wall in between and leaving the view do not end it.
+- **The server** does not know of it: it gets the same angle and the same place of a click as without a lock.
 
 **The height of the pointer.** The mouse and the reticle are at the height of the middle of a body, `BODY_HEIGHT_PX` (18) over the ground, as
 weapons are. So `toGameCoordinates()` takes the place on the ground that far below the mouse, and `drawReticle()` draws the
@@ -167,10 +189,11 @@ reticle that far above it.
 the mouse. Pressing any button or trigger of the controller, or holding its right stick past the
 threshold, makes it the controller. `aimAngle` then keeps the last angle when the stick is let go,
 also while the player moves. A change to the controller by a button starts at the angle the player
-has, or before any aim the one the server has, so the aim does not jump.
+has, or before any aim the one the server has, so the aim does not jump. Under a lock a button does not change the device, so the
+reticle stays where it is.
 
 **Attacking with a controller.** RT attacks towards a point `PAD_RETICLE_DISTANCE_PX` from the player along
-its aim, where the reticle is (`pointAlongAim()`).
+its aim, where the reticle is, or under a lock towards the target (`aimedPlace()`).
 
 **Aim before an attack, a skill or a guard.** X of a controller attacks, and a skill goes, where the server has the hero looking, which
 can be 50 ms old, and a guard covers what is there. So just before their key-down `animate()`, and just before a

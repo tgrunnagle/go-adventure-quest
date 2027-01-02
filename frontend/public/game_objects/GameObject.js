@@ -84,8 +84,8 @@ export class GameObject {
     // The three parts of drawing it, each where project() puts its place: what lies flat on the ground, what stands there
     // and is behind whatever is nearer to the viewer, and what is over everything. viewer is the object of
     // this page's player, or undefined for a spectator. Texts are drawn gamePxPerOverlayPx times as large, in game
-    // pixels (see drawAtScale())
-    renderGround(canvasCtx, timestamp, viewer) {
+    // pixels (see drawAtScale()). isLocked says whether the object is the locked target of the player
+    renderGround(canvasCtx, timestamp, viewer, isLocked) {
         return;
     }
 

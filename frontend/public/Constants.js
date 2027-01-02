@@ -160,6 +160,14 @@ export class Constants {
     static BOLT_SHADOW_COLOR = 'rgba(6, 7, 11, 0.45)';
     static BOLT_SHADOW_SHARE = 0.4; // how thick it is, of the thickness of the bolt
 
+    // The ring on the ground around the locked target
+    static LOCK_RING_GAP_PX = 6; // from its footprint to the ring, on the ground
+    static LOCK_RING_LINE_WIDTH = 2;
+    static LOCK_RING_OUTLINE_PX = 1.5; // outline on each side of the line
+    static LOCK_RING_COLOR = '#ffe2b0';
+    static LOCK_RING_OUTLINE_COLOR = '#0c0e13';
+    static LOCK_CHANGE_DISTANCE_PX = 48; // how far from the reticle another enemy can be for a lock to change to it
+
     // What the player of a hero sees of it, at the bottom left of the canvas
     static HUD_FONT = '20px VT323, Arial';
     static HUD_TEXT_COLOR = '#FFFFFF';

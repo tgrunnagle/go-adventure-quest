@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
+import { wrapAngle } from '../public/Aim.js';
 import { Solids } from '../public/Movement.js';
 import { Prediction } from '../public/Prediction.js';
 import { worksWith } from '../public/Progression.js';
@@ -490,7 +491,9 @@ test('the pose, the aim and the camera of the own hero follow the prediction, an
     walkEast(press);
     drawnAt(1100);
     gameStateManager.updateAim(clock.ms);
-    assert.ok(Math.abs(gameStateManager.aimOrigin.x - 117) < 0.01);
+    const drawn = hero.place(clock.ms);
+    assert.ok(Math.abs(drawn.x - 117) < 0.01);
+    assert.ok(Math.abs(wrapAngle(hero.clientState.dir - Math.atan2(300 - drawn.y, 100 - drawn.x))) < 1e-9, 'it aims from where it is drawn');
     assert.ok(hero.shown.dx > 0);
 
     press(' ');

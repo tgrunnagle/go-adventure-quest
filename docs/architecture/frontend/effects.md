@@ -28,7 +28,8 @@ An `actor_died` event makes a kill felt. The body is gone at once:
   stay, and the aim is computed without it. The dark colour of what is past the map is first filled over
   the whole canvas, so the moved world leaves no earlier frame at the edges.
 - **Hit-pause.** A few frames held still at a kill, for `HIT_PAUSE_MS` (60 ms), with the shake. `renderWorld()` draws the world once to an offscreen canvas,
-  on the first frame after the kill, and copies that picture until the pause ends. Messages, keys,
+  on the first frame after the kill, and copies that picture until the pause ends. Only a change of the [locked target](input.md#aim-aimjs)
+  in the pause has it drawn anew, so that its ring comes and goes at once. Messages, keys,
   the aim, the reticle and the overlays go on, and the next frame shows the newest state. A kill
   during a hit-pause does not make it longer.
 
