@@ -2,7 +2,7 @@ import {
   createGame, expect, expectPlayerMoves, expectPlayers, expectShown, expectStrikes, heldObjects, heroOf, joinGame,
   openCreateForm, openMenu, startTwoPlayerGame, test,
 } from './game.js';
-import { aimBy, allEnemies, drawnFigure, enemyOf, expectLooksTowards, runAlong, strikeInReach, walkTo } from './quest.js';
+import { aimBy, allEnemies, drawnFigure, enemyOf, expectLooksTowards, runAlong, strikeInReach, walkTo, walkToPlace, weaponOf } from './quest.js';
 
 // What of the quest's first map lies on the way of the tests: the start in a walled camp, and an
 // enemy outside its gate to the east, all on open ground at the same height
@@ -131,6 +131,62 @@ test('AC3.2: a bolt and a charge hurt a hero who stands still, and another playe
   const lost = (by) => hits.filter(hit => hit.name === 'Alice' && hit.by === by && hit.from - hit.to >= hit.damage).map(({ damage }) => damage);
   await expect.poll(() => lost('archer'), { timeout: 20_000 }).toContain(15);
   await expect.poll(() => lost('brute'), { timeout: 20_000 }).toContain(35);
+});
+
+// Notes of each frame that a page draws from now on what it shows of the attacks of a hero: the part that the state says and
+// its length, the part of the clip, and the angle of the weapon, by frame in window.attackFrames
+const noteAttackFrames = (page, name) => page.evaluate((name) => {
+  window.attackFrames = [];
+  // The game requested its callback for this frame first, so it has already drawn when this one runs
+  const note = () => {
+    requestAnimationFrame(note);
+    const hero = Object.values(window.gameInstance.gameStateManager.gameObjects)
+      .find(({ serverState }) => serverState.objectType === 'hero' && serverState.name === name);
+    if (!hero) return;
+    const { sw, partMs } = hero.serverState;
+    window.attackFrames.push({ sw, partMs, clip: hero.animation.part, angle: hero.weaponPose(hero.shown.sw, hero.animation.progress).angle });
+  };
+  requestAnimationFrame(note);
+}, name);
+
+// The frames of the first attack that a page has noted from its wind-up to its blow: those of the wind-up, and the first one
+// after it. The enemies of the Arena can kill a hero in a wind-up, which then has no blow
+const firstAttack = (page) => page.evaluate(() => {
+  const frames = window.attackFrames;
+  const blow = frames.findIndex(({ sw }, i) => sw === 'recovery' && frames[i - 1]?.sw === 'windup');
+  if (blow < 0) return null;
+  const before = frames.slice(0, blow).findLastIndex(({ sw }) => sw !== 'windup');
+  return { windup: frames.slice(before + 1, blow), next: frames[blow] };
+});
+
+// Issue 106
+test('AC2.1: each of two players sees the other strike as fast as the weapon is, a sword and a longsword, and no blow before it falls', async ({ newPlayerPage }) => {
+  const alice = await newPlayerPage();
+  const room = await createGame(alice, 'Alice', ARENA_MAP);
+  await walkToPlace(alice, 'Alice', { x: 210, y: 270 }); // Where the longsword lies
+  await alice.keyboard.press('e');
+  await expect.poll(async () => (await heldObjects(alice, 'item')).find(({ kind }) => kind === 'longsword').own).not.toBe('');
+  await alice.keyboard.press('q');
+  await expect.poll(() => weaponOf(alice, 'Alice')).toBe('longsword');
+  const bob = await joinGame(newPlayerPage, 'Bob', room);
+  await expect.poll(() => weaponOf(bob, 'Alice')).toBe('longsword');
+  await expect.poll(() => weaponOf(alice, 'Bob')).toBe('sword');
+
+  await Promise.all([[alice, bob, 'Alice', 240], [bob, alice, 'Bob', 140]].map(async ([page, watcher, name, windupMs]) => {
+    await noteAttackFrames(watcher, name);
+    await aimBy(page, name, 100, 0);
+    await expect.poll(async () => {
+      await page.mouse.down();
+      await page.mouse.up();
+      return firstAttack(watcher);
+    }, { intervals: [500] }).not.toBeNull();
+    const { windup, next } = await firstAttack(watcher);
+    for (const frame of windup) expect(frame).toMatchObject({ partMs: windupMs, clip: 'windup' });
+    // The weapon goes up in all of them: a blow would bring it back
+    const angles = windup.map(({ angle }) => angle);
+    expect(angles).toEqual([...angles].sort((a, b) => b - a));
+    expect(next.clip).toBe('recovery');
+  }));
 });
 
 // Where on the page a point of the canvas is, in game pixels
