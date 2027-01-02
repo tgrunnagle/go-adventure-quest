@@ -556,6 +556,13 @@ test('the swing of an attack begins with its press, and not again as the server 
     const [part, progress] = shownAt(1134);
     assert.equal(part, 'windup');
     assert.ok(Math.abs(progress - 0.6) < 0.15, `${progress} is over`);
+
+    // A state that moves the end of the same wind-up by 30 ms does not begin it again either
+    const { endMs } = hero.predicted;
+    update({ sw: 'windup', ack: 1, ackMs: 1060, endMs: 1230, partMs: 140 }, { simTimeMs: 1080 });
+    const [samePart, laterProgress] = shownAt(1135);
+    assert.deepEqual([samePart, hero.predicted.endMs - endMs], ['windup', 30]);
+    assert.ok(laterProgress >= progress, `${laterProgress} after ${progress}`);
 });
 
 // AC2.3, in the whole page: the predicted attack after Q has the times of the next weapon, and after a pickup no more

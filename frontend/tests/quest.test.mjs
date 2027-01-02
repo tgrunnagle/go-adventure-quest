@@ -219,6 +219,16 @@ test('a taunt shows a ring as far as it goes, and a mark for a second over each 
     assert.deepEqual(ringOf({ sw: 'recovery', atk: 'challenge' }), [[ring, 1]]);
     for (const state of [{}, { sw: 'windup', atk: '' }, { sw: 'windup', atk: 'bash' }]) assert.deepEqual(ringOf(state), []);
 
+    // It fades over the recovery
+    const { ann } = questWith(hero('ann', { wpn: 'sword', attrs: 'con:10', sw: 'recovery', atk: 'challenge', endMs: 1400, partMs: 400 })).gameObjects;
+    const alphaAt = (simMs) => {
+        const { ctx } = new FakeCanvas();
+        ann.animate(simMs, simMs);
+        ann.renderGround(ctx, simMs);
+        return ctx.drawn.filter(({ name }) => name === 'ellipse').at(-1).alpha;
+    };
+    assert.deepEqual([1000, 1200, 1400].map(alphaAt), [1, 0.5, 0]);
+
     const manager = questWith(hero('ann'), enemy('bones'), enemy('other', { x: 1100 }));
     const marks = () => drawnBy(manager, clock.now).filter(({ name, args }) => name === 'fillText' && args[0] === Constants.ENEMY_TAUNTED_TEXT).length;
     assert.equal(marks(), 0);
@@ -1282,7 +1292,7 @@ test('AC3.3: each weapon has a sprite of its own, in the hand and on the ground'
     const errors = t.mock.method(console, 'error');
     const inHand = {};
     for (const kind of WEAPONS.keys()) {
-        const frames = ['', 'windup', 'recovery'].flatMap(sw => [0, 0.2].flatMap(sec => framesOfActor(t, hero('ann', { wpn: kind }), sw, sec)));
+        const frames = ['', 'windup', 'recovery'].flatMap(sw => [0, 0.2].flatMap(progress => framesOfActor(t, hero('ann', { wpn: kind }), sw, progress)));
         inHand[kind] = new Set(frames.map(frame => frame.split(' ')[0]).filter(frame => !frame.startsWith('heroDownSide')));
         assert.ok(inHand[kind].size > 0, kind);
     }

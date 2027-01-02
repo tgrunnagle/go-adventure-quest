@@ -122,6 +122,18 @@ test('AC2.3: a page that gets a wind-up when half of it is over shows its middle
 });
 
 // no e2e because it needs exact times
+test('a wind-up with a later end than the last one starts again, also when no state between them showed another part', () => {
+    for (const state of [enemy('skeleton'), hero({ wpn: 'sword' })]) {
+        const page = pageWith(state);
+        page.update({ sw: 'windup', endMs: 1600, partMs: 600 }, 1000);
+        page.frame(2000, 1000);
+        assert.equal(page.frame(2600, 1600).progress, 1);
+        page.update({ sw: 'windup', endMs: 2600, partMs: 600 }, 2000);
+        assertNear(page.frame(3150, 2150).progress, 0.25, 'the second wind-up');
+    }
+});
+
+// no e2e because it needs exact times
 test('AC2.4: a change of weapon or of a point in an attack leaves the running clip alone, and the next has its new length', () => {
     for (const changes of [{ wpn: 'longsword', times: 'sword:140:260,longsword:240:460' }, { attrs: 'str:5', times: 'sword+bash:300:400:3900' }]) {
         const page = pageWith(hero({ wpn: 'sword' }));

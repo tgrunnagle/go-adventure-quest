@@ -204,8 +204,8 @@ const cooldownOf = (hero, skill) => [...parseTimes(hero.times)].find(([id]) => i
 // The cooldowns of a hero as its page shows them. Each keeps the length that it had as it began, so that what is left of it
 // does not jump when a point is moved meanwhile
 export class Cooldowns {
-    // By the ID of the skill: when it ends on the sim clock, its length or null, whether it has shown that it runs, and the
-    // time of the page at which it then showed that it is over, or null
+    // By the ID of the skill: when it ends on the sim clock, its length or null, whether the server has left it out of `cd`
+    // since, whether it has shown that it runs, and the time of the page at which it then showed that it is over, or null
     known = new Map();
 
     // Notes a new state of the hero
@@ -363,8 +363,9 @@ function activeRow(hero, known, rank) {
 }
 
 // The slots of a hero as the bar shows them, as { key, id, name, isDimmed, secondsLeft, shareLeft }. id and name are null for an
-// empty one, isDimmed is whether the hero has the wrong weapon for the skill, or no stamina, or for a spell too little mana, and the
-// last two are of its cooldown at a sim time, of which cooldowns are the Cooldowns of the hero
+// empty one, isDimmed is whether the hero has the wrong weapon for the skill, or no stamina, or for a spell too little mana, and
+// `secondsLeft` and `shareLeft` say what is left of its cooldown at `simMs`. `cooldowns` is the Cooldowns of the hero, which
+// gives `shareLeft`
 export function skillSlots(hero, simMs, cooldowns) {
     const ends = parsePoints(hero.cd);
     const canPay = (id) => {

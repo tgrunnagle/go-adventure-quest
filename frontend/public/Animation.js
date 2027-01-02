@@ -11,7 +11,7 @@ export const RECOVERY = 'recovery';
 export const ROLL = 'roll';
 export const RECOVER = 'recover';
 
-// How long a part takes as long as nobody has said it: about as on the server
+// The length of a part for which neither the server nor the prediction has given one: about that of the server
 const DEFAULT_PART_MS = { [WINDUP]: 400, [RECOVERY]: 500, [ROLL]: 400, [RECOVER]: 250 };
 
 // A blade crosses its arc in the first SWEEP_SHARE of the recovery, and the rest of that brings it back

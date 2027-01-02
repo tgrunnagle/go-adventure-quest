@@ -33,6 +33,8 @@ GameObject                        # Server/client state separation
   causes them (see [Sounds](effects.md#sounds-soundsjs))
 - `describe()` - The name and colour the kill feed shows for the object, null unless it is an
   actor
+- `animate(timestamp, simMs)` - Brings what it shows up to a time of the page and the sim time that
+  shows then, before anything is drawn (see [Clips](#clips-animationjs))
 - `place(timestamp)` - Where on the ground it is drawn, by which `drawWorld()` sorts what stands
 - `bodyBox(timestamp)` - What it takes up on the screen, so that [walls](rendering.md#walls-wallsjs) in front of it get see-through and the mouse can be on it, or null
 - `isAimedAt` - Whether the mouse, while it is on the `bodyBox()`, [aims](input.md#aim-aimjs) at where the object stands: a living enemy

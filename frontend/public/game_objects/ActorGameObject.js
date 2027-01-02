@@ -274,8 +274,8 @@ export class HeroGameObject extends ActorGameObject {
         return { ...this.serverState, dx, dy, sw, atk, act, endMs, partMs, dir: startedBy?.dir ?? this.serverState.dir };
     }
 
-    // The prediction gives the ends in the time of the page, and moves them a bit with each state. The next part of the same
-    // kind ends later than a part takes
+    // The prediction gives the ends in the time of the page, and moves them a bit with each state. A new part of the same
+    // kind ends more than `partMs` after the last one, so a smaller shift is the same part
     clock(timestamp, simMs) {
         return this.predicted ? { clockMs: timestamp, slackMs: this.predicted.partMs } : super.clock(timestamp, simMs);
     }

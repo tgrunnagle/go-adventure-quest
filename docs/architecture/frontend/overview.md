@@ -119,6 +119,7 @@ frontend/
 │   ├── fake-browser.mjs            # Canvas, Web Audio and other browser stand-ins, clock
 │   ├── png.mjs                     # Reads the sprites, and says how bright a colour is
 │   ├── aim.test.mjs
+│   ├── animation.test.mjs
 │   ├── bot-names.test.mjs
 │   ├── connection.test.mjs
 │   ├── game-module.test.mjs
