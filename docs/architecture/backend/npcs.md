@@ -1,6 +1,6 @@
 # NPCs and conversations
 
-> **Covers**: The NPCs of the maps, their files, what is refused when those are read, the facts that heroes keep and
+> **Covers**: The NPCs of the maps, their files, what is refused when those are read, the side stories, the facts that heroes keep and
 > what depends on them, rewards, when a conversation begins and ends, the actions for it, state keys.
 >
 > **Code**: [`backend/pkg/quest/npcs.go`](../../../backend/pkg/quest/npcs.go),
@@ -67,11 +67,34 @@ The NPCs of the game:
 | Maren, who keeps the fire | `vale` | Beside the first fire |
 | Tobb, the gravedigger | `vale` | In the north of the camp |
 | Ilse, the smith | `vale` | In the south-west of the camp |
+| Pell, a child who plays hide and seek | `vale` | In the north-west corner of the camp |
+| Dace, a hero who gave up | `vale` | Beside the first fire, north of it |
+| A Wooden Horse | `vale` | In a dead end at the northern edge, east of the camp |
 | The Hanged Man | `moor` | At the eastern edge, on the way north to the Crypt |
 | The Peddler with No Cart | `moor` | South of the start, at the eastern edge |
 | A Broken Cart | `moor` | In a dead end between blocks, south of the Peddler |
+| A Rag Doll | `moor` | In a dead end at the southern edge, left of the middle |
+| Sir Aldous | `crypt` | Below the second fire, outside the hall of the Warden |
+| A Tin Whistle | `crypt` | In the north-west corner, behind a shelf of blocks |
+| A Worn Inscription | `crypt` | At the western wall of the hall with the longsword, in the south |
 
 `TestShippedNPCs` checks that a hero can walk up to each of them, and that no enemy at home sees one who talks there.
+`TestShippedNPCs_ThingsOffTheWay` checks that the horse, the doll, the whistle and the inscription are at least 200 px off the shortest ways between
+the passages and fires of their map: to find them one has to look.
+
+## The side stories
+
+Each goes by [facts](#facts-and-conditions) alone: a hero can find a thing, or read the inscription, before it has talked to whoever asks for it, and the
+things in any order. Only the telling comes after. `TestShippedStories` walks all orders of the last two.
+
+| Story | Steps | Facts |
+|-------|-------|-------|
+| The cart of the Peddler | Find the cart, tell him | `peddler-met`, `cart-found`, `cart-told` |
+| Hide and seek | Pell has hidden the horse, the doll and the whistle, and gives a riddle for each. Look at all three, tell Pell | `pell-met`, `pell-vale`, `pell-moor`, `pell-crypt`, `pell-done` |
+| The stone without a name | Tobb has a headstone that he cannot place. Read the inscription, tell him the name | `name-read`, `name-told` |
+
+Pell greets a hero by what it has found, also one that it has not met, and has a riddle only for what is left. Tobb greets one who has read the
+name by that.
 
 ## Facts and conditions
 
@@ -94,8 +117,8 @@ A **condition** has one key:
 What a hero is offered is settled when it gets the line. A condition may no longer hold as it chooses: then the choice does nothing, and
 the hero gets the same line anew with what is offered now (`rules.goOn()`).
 
-The facts of the game are `maren-met`, `hanged-man-met`, `ilse-truth` or `ilse-lie` (what the hero told Ilse of her father, the Warden), `peddler-met`,
-`cart-found` and `cart-told`.
+The facts of the game are `maren-met`, `hanged-man-met`, `ilse-truth` or `ilse-lie` (what the hero told Ilse of her father, the Warden), `dace-met`, `aldous-met`, `aldous-told` (that the hero has answered him after the fall of the Warden), and
+those of the [side stories](#the-side-stories).
 
 ## Rewards
 
@@ -108,6 +131,9 @@ comes. Only the hero that chooses gets anything.
 | The first talk with the Peddler | 20 experience |
 | To tell him of his cart, after having looked at it | 150 experience and a longsword |
 | To tell Ilse of her father, after he has fallen, whether true or not | 150 experience |
+| To find the horse, the doll or the whistle | 20 experience each |
+| To tell Pell, after having found all three | 150 experience |
+| To tell Tobb the name of the inscription | 150 experience |
 
 ## The actions
 

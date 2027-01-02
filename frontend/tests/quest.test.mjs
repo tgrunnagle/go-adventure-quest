@@ -1488,7 +1488,7 @@ test('an NPC stands on its shadow, as a plain shape until its picture is there o
 });
 
 test('the page has a picture for each NPC of the server', () => {
-    const files = ['vale', 'moor'].map(map => JSON.parse(readFileSync(new URL(`../../backend/pkg/quest/npcs/${map}.json`, import.meta.url))));
+    const files = ['vale', 'moor', 'crypt'].map(map => JSON.parse(readFileSync(new URL(`../../backend/pkg/quest/npcs/${map}.json`, import.meta.url))));
     for (const { look } of files.flat()) assert.ok(Object.hasOwn(FRAMES, look), look);
 });
 

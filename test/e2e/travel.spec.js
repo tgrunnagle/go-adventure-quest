@@ -26,7 +26,7 @@ test('AC1.1: a player touches two fires, and travels from the Moor to the camp o
   await page.keyboard.press('t');
   const moor = travelWindow(page).getByRole('region', { name: 'The Moor' });
   await expect(moor.getByRole('listitem')).toHaveText(['The Eastern MoorYou are here']);
-  await travelWindow(page).getByRole('region', { name: 'The Vale' }).getByRole('button', { name: 'Travel to The Camp' }).click();
+  await travelWindow(page).getByRole('region', { name: 'The Vale' }).getByRole('button', { name: 'Travel to Lastlight' }).click();
 
   await expectZone(page, 'The Vale');
   await expect(travelWindow(page)).toBeHidden();

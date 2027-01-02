@@ -1,0 +1,194 @@
+[
+  {
+    "id": "aldous",
+    "name": "Sir Aldous",
+    "look": "aldous",
+    "cell": {"x": 40, "y": 43},
+    "starts": [
+      {"line": "told", "if": [{"fallen": "warden"}, {"fact": "aldous-told"}]},
+      {"line": "after", "if": [{"fallen": "warden"}]},
+      {"line": "returned", "if": [{"fact": "aldous-met"}]},
+      {"line": "hello"}
+    ],
+    "lines": [
+      {
+        "id": "hello",
+        "text": "Halt! Ah, you're not him. Sir Aldous, at your service. You find me on the eve of a great victory. Tomorrow I go through there and beat the Warden.",
+        "choices": [
+          {"text": "Tomorrow?", "to": "tomorrow", "note": "aldous-met"},
+          {"text": "Have you tried before?", "to": "before", "note": "aldous-met"},
+          {"text": "Tobb is digging your grave.", "to": "tobb", "note": "aldous-met"},
+          {"text": "Good luck.", "note": "aldous-met"}
+        ]
+      },
+      {
+        "id": "returned",
+        "text": "You again! Excellent. One day you'll be able to say that you were here the day before.",
+        "choices": [
+          {"text": "How will you beat him?", "to": "plan"},
+          {"text": "Have you tried before?", "to": "before"},
+          {"text": "Until tomorrow, then."}
+        ]
+      },
+      {
+        "id": "tomorrow",
+        "text": "Certainly. Today my knee is stiff, and yesterday it was the light. One doesn't rush a thing like this. He isn't going anywhere. And nor, it seems, am I.",
+        "choices": [
+          {"text": "Have you tried before?", "to": "before"},
+          {"text": "How will you beat him?", "to": "plan"},
+          {"text": "Until tomorrow, then."}
+        ]
+      },
+      {
+        "id": "before",
+        "text": "Eleven times. I am wearing him down, you know. He was slower the last time. Or I was faster on the way out. It was one of those.",
+        "choices": [
+          {"text": "How will you beat him?", "to": "plan"},
+          {"text": "Tobb is digging your grave.", "to": "tobb"},
+          {"text": "Good luck."}
+        ]
+      },
+      {
+        "id": "plan",
+        "text": "When he lifts his glaive, be elsewhere. When he bends down, be elsewhere again. I have that part perfectly. It is only the hitting him that I'm saving for tomorrow.",
+        "choices": [
+          {"text": "Have you tried before?", "to": "before"},
+          {"text": "I'll remember that."}
+        ]
+      },
+      {
+        "id": "tobb",
+        "text": "A good man. Terrible pillows. Tell him to keep the hole open, I may need it tonight. But not after tomorrow!",
+        "choices": [
+          {"text": "How will you beat him?", "to": "plan"},
+          {"text": "I'll tell him."}
+        ]
+      },
+      {
+        "id": "after",
+        "text": "It's very quiet in there. I went in with my sword drawn, and there was nobody to draw it at. Tell me that you know nothing of this.",
+        "choices": [
+          {"text": "I do. We beat him.", "to": "insulted", "note": "aldous-told"},
+          {"text": "You wore him down. We only finished it.", "to": "relieved", "note": "aldous-told"},
+          {"text": "I know nothing of it.", "to": "nothing", "note": "aldous-told"}
+        ]
+      },
+      {
+        "id": "told",
+        "text": "Ah, it's you. Still quiet in there. I listen at the door every morning, and then I don't go in. I can recommend it.",
+        "choices": [
+          {"text": "What will you do now?", "to": "rest"},
+          {"text": "As you were, Sir Aldous."}
+        ]
+      },
+      {
+        "id": "insulted",
+        "text": "You? On a day like any other? I had a speech! I put eleven deaths into that man, and you simply walk in and... Well. I hope he was at least disappointed that it wasn't me.",
+        "choices": [
+          {"text": "What will you do now?", "to": "rest"},
+          {"text": "I'm sure that he was."}
+        ]
+      },
+      {
+        "id": "relieved",
+        "text": "I did, didn't I? Yes. So it was tomorrow after all, and somebody else just got up earlier. Don't tell anybody, but my knee feels better already.",
+        "choices": [
+          {"text": "What will you do now?", "to": "rest"},
+          {"text": "Your secret is safe."}
+        ]
+      },
+      {
+        "id": "nothing",
+        "text": "Then he heard that I was coming, and left. I thought as much. It's the only thing that makes sense.",
+        "choices": [
+          {"text": "What will you do now?", "to": "rest"},
+          {"text": "It must be."}
+        ]
+      },
+      {
+        "id": "rest",
+        "text": "Lie down, I think. Tobb has a place for me. For once I don't have to set out again in the morning, and I find that I don't mind about the pillow.",
+        "choices": [
+          {"text": "Rest well, Sir Aldous."}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "whistle",
+    "name": "A Tin Whistle",
+    "look": "tinWhistle",
+    "cell": {"x": 1, "y": 2},
+    "starts": [
+      {"line": "again", "if": [{"fact": "pell-crypt"}]},
+      {"line": "look"}
+    ],
+    "lines": [
+      {
+        "id": "look",
+        "text": "A tin whistle leans on a stone in the corner, with a red ribbon around it. The dust around it is as thick as a blanket, and has no steps in it.",
+        "choices": [
+          {"text": "Found you.", "to": "found", "note": "pell-crypt", "reward": {"xp": 20}},
+          {"text": "Leave it alone."}
+        ]
+      },
+      {
+        "id": "found",
+        "text": "On a scrap under the ribbon is: THIS IS PELL'S. IF YOU FOUND IT COME TO LASTLIGHT AND SAY SO. Below that, smaller: it is dark here.",
+        "choices": [
+          {"text": "Put it back."}
+        ]
+      },
+      {
+        "id": "again",
+        "text": "The whistle is back on its stone. Nobody has played it. In here, that is probably for the best.",
+        "choices": [
+          {"text": "Leave it there."}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "inscription",
+    "name": "A Worn Inscription",
+    "look": "inscription",
+    "cell": {"x": 58, "y": 87},
+    "starts": [
+      {"line": "again", "if": [{"fact": "name-read"}]},
+      {"line": "look"}
+    ],
+    "lines": [
+      {
+        "id": "look",
+        "text": "Letters are cut into a slab at the foot of the wall, so low that only somebody on their knees would read them. Dust fills most of them.",
+        "choices": [
+          {"text": "Wipe off the dust.", "to": "name", "note": "name-read"},
+          {"text": "Leave it alone."}
+        ]
+      },
+      {
+        "id": "name",
+        "text": "I CUT A STONE FOR EVERYBODY ELSE. IF NOBODY IS LEFT TO CUT MINE: ANSELM ROOK, MASON.",
+        "choices": [
+          {"text": "Look at the mark below it.", "to": "mark"},
+          {"text": "Remember the name."}
+        ]
+      },
+      {
+        "id": "mark",
+        "text": "A bird in three strokes. It was the mark of his work. Whoever digs the graves of the Vale would know it from the back of every headstone.",
+        "choices": [
+          {"text": "Remember the name."}
+        ]
+      },
+      {
+        "id": "again",
+        "text": "ANSELM ROOK, MASON. It is easier to read, now that you know what it says.",
+        "choices": [
+          {"text": "Look at the mark below it.", "to": "mark"},
+          {"text": "Leave it alone."}
+        ]
+      }
+    ]
+  }
+]

@@ -78,7 +78,7 @@ lever is in a block or in the gate, or that has both a lever and a boss or neith
 An entry of `fires` has the `cell` of a checkpoint and its `name`, which players see when they choose where to [travel](zones.md#travel). The Vale has:
 
 ```json
-{"cell": {"x": 8, "y": 8}, "name": "The Camp"}
+{"cell": {"x": 8, "y": 8}, "name": "Lastlight"}
 ```
 
 `GET /api/maps` lists them in the order of the file, each with the ID of its checkpoint (`MapMetadata.FireID()`). `TestShippedMaps` checks that every
@@ -107,18 +107,21 @@ The ID of an [NPC](npcs.md#state) has the `id_prefix` too, but its `id` in the f
 
 The [quest](quest.md) ships five maps, drawn with the theme `vale`, but for the Crypt, which has its own. Players come to three of them, which are the zones of a world; the other two are for training and tests.
 - `vale`, of 100×75 cells (2000×1500 px) with a screen of 40×30 cells: 15 enemies, five checkpoints, a
-  longsword and a bow in the camp at the start, and one more of each farther out. One archer stands alone
+  longsword and a bow in the camp at the start, which is called Lastlight, and one more of each farther out. One archer stands alone
   south of the camp. A hero that leaves the camp by its south opening and runs straight east, between two
   skeletons that cannot catch it, comes to a shieldbearer that it can fight alone. The camp also has an opening in the west, with
-  the passage to the Moor right behind it, where no enemy sees a hero that comes from the start.
+  the passage to the Moor right behind it, where no enemy sees a hero that comes from the start. Its [people](npcs.md#the-files) stand out of sight of every enemy at
+  home, but enemies can follow a hero into it. At the northern edge a pocket of blocks, open to the west, is the dead end with the wooden horse.
 - `moor`, of 120×90 cells (2400×1800 px) with a screen of 40×30 cells, in the west of the Vale: 18 enemies (5 skeletons, 4 archers,
   3 brutes and 2 each of shieldbearers, marauders and hunters), three checkpoints, a longsword and a bow. The passage to the Vale is at its east edge, between two walls, where no enemy sees
   who arrives. The passage to the Crypt is at the same edge in the north. A way around the whole edge of the map, past both, is out of sight of every enemy.
-  South of the start a pocket of blocks, open to the west, is the dead end with the [broken cart](npcs.md#the-files).
+  South of the start a pocket of blocks, open to the west, is the dead end with the [broken cart](npcs.md#the-files), and a smaller one at the southern edge, left of the middle, that with the rag doll.
 - `crypt`, of 128×90 cells (2560×1800 px) with a screen of 40×30 cells and the theme `crypt`: rooms and halls with ways between them, and
   19 enemies (5 skeletons, 3 archers, 2 each of brutes and shieldbearers, 3 each of marauders and hunters, and the Warden). The first room has the passage to the Moor and a fire. The way
   to the second fire, deep inside, leads through four halls. A [gate](zones.md#gates) with its lever
   on the side of the second fire joins the two rooms, and makes that way less than a third as long. The longsword and the bow lie in two halls off the way, beyond the first hall.
+  A shelf of blocks in the north-west corner makes the dead end with the [tin whistle](npcs.md#the-files), the worn inscription is at the western wall of the hall with the longsword, and
+  Sir Aldous stands below the second fire.
   Behind the second fire is the hall of the [Warden](boss.md), of 54×42 cells with nothing else in it.
 - `arena`, of 40×30 cells (800×600 px), so one screen: some cover, a longsword and a bow beside the start,
   and a skeleton, an archer and a brute, all of which see the start.

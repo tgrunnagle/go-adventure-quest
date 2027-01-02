@@ -8,7 +8,7 @@
   "view_size": {"x": 100, "y": 75},
   "screen_size": {"x": 40, "y": 30},
   "fires": [
-    {"cell": {"x": 8, "y": 8}, "name": "The Camp"},
+    {"cell": {"x": 8, "y": 8}, "name": "Lastlight"},
     {"cell": {"x": 56, "y": 29}, "name": "The Ruined Hall"},
     {"cell": {"x": 80, "y": 30}, "name": "The Eastern Field"},
     {"cell": {"x": 30, "y": 55}, "name": "Below the Long Wall"},

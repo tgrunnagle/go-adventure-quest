@@ -83,6 +83,13 @@ export const FRAMES = {
     ilse: { sheet: 'quest', x: 420, y: 360, w: 32, h: 36 },
     peddler: { sheet: 'quest', x: 456, y: 360, w: 32, h: 40 },
     cart: { sheet: 'quest', x: 420, y: 404, w: 64, h: 36 },
+    pell: { sheet: 'quest', x: 492, y: 360, w: 24, h: 30 },
+    dace: { sheet: 'quest', x: 520, y: 360, w: 32, h: 36 },
+    aldous: { sheet: 'quest', x: 492, y: 400, w: 32, h: 40 },
+    woodenHorse: { sheet: 'quest', x: 528, y: 400, w: 28, h: 28 },
+    ragDoll: { sheet: 'quest', x: 288, y: 400, w: 20, h: 26 },
+    tinWhistle: { sheet: 'quest', x: 312, y: 400, w: 28, h: 18 },
+    inscription: { sheet: 'quest', x: 288, y: 428, w: 36, h: 36 },
     // and the fire of a checkpoint: out, and lit in two frames
     fireOut: { sheet: 'quest', x: 320, y: 60, w: 28, h: 32 },
     fireLit0: { sheet: 'quest', x: 348, y: 60, w: 28, h: 32 },
