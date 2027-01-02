@@ -493,16 +493,20 @@ tasks:
   be:test:
     dir: backend
     desc: Run backend unit tests
+    # One package at a time: TestHandleTrainingStep_Throughput_MeetsFloor measures how fast rooms step, and on the few
+    # cores of a CI runner the tests of pkg/quest beside it take most of what it measures. Not being parallel keeps
+    # only the tests of its own package from running beside it
     cmds:
-      - go test ./... -v
+      - go test -p 1 ./... -v
 
   be:test:cover:
     dir: backend
     desc: Run backend unit tests with coverage; writes a per-package table to backend/coverage.md (no threshold)
+    # One package at a time, as in be:test
     cmds:
       - |
         set -eo pipefail
-        go test ./... -v -coverprofile=coverage.out | tee coverage.txt
+        go test -p 1 ./... -v -coverprofile=coverage.out | tee coverage.txt
         {
           echo "### Backend coverage"
           echo
