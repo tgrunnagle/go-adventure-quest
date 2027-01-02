@@ -169,7 +169,8 @@ type `hero` or `enemy`) has:
 | `sw` | The part of its attack: `windup`, `strike` (only in a charge), `recovery`, or empty |
 | `act` | What it does besides attacks: a part of its roll, `guard`, `stagger`, or empty ([keys](defence.md#state-keys-and-event)) |
 | `st`, `mst` | Heroes and shieldbearers: its stamina and its full stamina |
-| `ack`, `ackMs`, `endMs`, `wait` | Heroes only: which inputs have arrived, and what the hero is in until when ([the numbers](../frontend/prediction.md#the-numbers)) |
+| `endMs`, `partMs` | The sim time at which the [part](../README.md#glossary) of an attack or a roll that it is in ends, and how long that part takes in all, in ms ([when they are 0](defence.md#state-keys-and-event)) |
+| `ack`, `ackMs`, `wait` | Heroes only: which inputs have arrived, and which one waits ([the numbers](../frontend/prediction.md#the-numbers)) |
 | `kills` | Heroes only: the enemies it helped to kill since the reset |
 | `lvl`, `xp`, `attrs`, `skills` | Heroes only: its level, its experience, its spent attribute points and its learned skills ([keys](progression.md#state-keys)) |
 | `atk`, `cd`, `bar`, `mp`, `mmp` | Heroes only: the active skill that it uses now, when its cooldowns end, its slots and its mana now and at most ([keys](progression.md#state-keys)) |

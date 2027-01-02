@@ -490,7 +490,7 @@ func TestHunter_Reset_ForgetsAll(t *testing.T) {
 			hero.health = 1 << 30
 			room.put(hero, at.x, at.y)
 			room.run(tick)
-			states = append(states, room.enemy(0).GetState())
+			states = append(states, room.timelessState(room.enemy(0)))
 		}
 		return states
 	}

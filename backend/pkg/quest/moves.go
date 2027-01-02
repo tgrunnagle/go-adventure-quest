@@ -104,12 +104,30 @@ func (a *Actor) acknowledge() {
 	}
 }
 
-// endMs returns when what the actor does ends, in milliseconds of the sim clock, or 0 if it does nothing.
+// endMs returns when what the actor does ends, in milliseconds of the sim clock, or 0 if it does nothing or charges, which ends
+// at a wall.
 func (a *Actor) endMs() int64 {
-	if a.doing == "" {
+	if a.doing == "" || a.doing == SwingStrike {
 		return 0
 	}
 	return a.doingUntil.UnixMilli()
+}
+
+// partMs returns how long the part of an attack or a roll that the actor is in takes in all, in milliseconds, or 0 without one,
+// in a charge, and in a stagger, which can be cut or made longer. An attack keeps the times that it began with (see begin).
+func (a *Actor) partMs() int64 {
+	var d time.Duration
+	switch a.doing {
+	case SwingWindup:
+		d = a.attack().Windup
+	case SwingRecovery:
+		d = a.attack().Recovery
+	case ActRoll:
+		d = a.kind.Roll.Moving
+	case ActRecover:
+		d = a.kind.Roll.Recovery
+	}
+	return d.Milliseconds()
 }
 
 // waiting returns the number of the press that waits, or 0 if there is none or if it will be forgotten before the

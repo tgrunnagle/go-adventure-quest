@@ -66,13 +66,16 @@ const (
 	StateMaxMana = "mmp"
 	// Of a hero, for a client that shows what its inputs do before the server has answered. They change with
 	// inputs and moves, not with every tick. StateAck is the number of the newest input that has arrived, 0
-	// before the first, and StateAckMs the sim time of the tick that applied it. StateEndMs is when the part of an
-	// attack or a roll, or the stagger, that it is in ends, and StateWait the number of a press that waits for it to
-	// be free, or for stamina or mana. Both are 0 without one
+	// before the first, and StateAckMs the sim time of the tick that applied it. StateWait is the number of a press that
+	// waits for it to be free, or for stamina or mana, or 0
 	StateAck   = "ack"
 	StateAckMs = "ackMs"
-	StateEndMs = "endMs"
 	StateWait  = "wait"
+	// StateEndMs is when the part of an attack or a roll, or the stagger, that an actor is in ends, and StatePartMs how
+	// long that part takes in all. Both are 0 without one and in a charge, and StatePartMs in a stagger too. They
+	// change only with the part, or when a stagger gets another end
+	StateEndMs  = "endMs"
+	StatePartMs = "partMs"
 	// StateCheckpoint is the ID of the checkpoint where a hero comes back to life, "" for the start
 	StateCheckpoint = "cp"
 	// StateWeapon is the weapon of a hero, as items.json names it, and StateEquipped the ID of the item
