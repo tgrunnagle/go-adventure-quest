@@ -24,8 +24,8 @@ type Weapon struct {
 	AttackSet string
 	// Stamina is what each attack with the weapon costs
 	Stamina int
-	// Primary is the attack of that set in slotPrimary, with the damage of the weapon, and SetPrimary the same one as the
-	// set has it
+	// Primary is the attack that a press starts, with the damage of the weapon: that of its set in slotPrimary, with the
+	// numbers that the weapon has in place of some of them. SetPrimary is the one of the set
 	Primary, SetPrimary Attack
 }
 
@@ -55,6 +55,8 @@ type weaponEntry struct {
 	Damage    int    `json:"damage"`
 	Stamina   int    `json:"stamina"`
 	AttackSet string `json:"attackSet"`
+	// Primary has the numbers that the weapon has in place of those of the attack of its set, or is nil
+	Primary json.RawMessage `json:"primary"`
 }
 
 // parseItems reads a data file with the attack sets and the weapons, whose cells must not be those of
@@ -76,7 +78,7 @@ func parseItems(file []byte, enemies []Kind) (*Weapon, []*Weapon, error) {
 	if !slices.ContainsFunc(data.Weapons, func(entry weaponEntry) bool { return entry.Weapon == data.DefaultWeapon }) {
 		return nil, nil, fmt.Errorf("defaultWeapon %q is not a weapon", data.DefaultWeapon)
 	}
-	primaries := make(map[string]Attack)
+	primaries := make(map[string]attackEntry)
 	for _, name := range slices.Sorted(stdmaps.Keys(data.AttackSets)) {
 		primary, err := parseAttackSet(data.AttackSets[name])
 		if err != nil {
@@ -125,20 +127,40 @@ func parseItems(file []byte, enemies []Kind) (*Weapon, []*Weapon, error) {
 }
 
 // parseAttackSet checks every attack of a set, and returns the one that weapons use now.
-func parseAttackSet(slots map[string]attackEntry) (Attack, error) {
+func parseAttackSet(slots map[string]attackEntry) (attackEntry, error) {
 	if _, exists := slots[slotPrimary]; !exists {
-		return Attack{}, fmt.Errorf("it has no attack %q", slotPrimary)
+		return attackEntry{}, fmt.Errorf("it has no attack %q", slotPrimary)
 	}
 	for _, slot := range slices.Sorted(stdmaps.Keys(slots)) {
 		if err := slots[slot].check(false); err != nil {
-			return Attack{}, fmt.Errorf("attack %q: %w", slot, err)
+			return attackEntry{}, fmt.Errorf("attack %q: %w", slot, err)
 		}
 	}
-	return slots[slotPrimary].attack(), nil
+	return slots[slotPrimary], nil
 }
 
-// parse returns the weapon of an entry, whose attack is that of its set in primaries.
-func (e weaponEntry) parse(primaries map[string]Attack, isDefault, isLeft bool) (*Weapon, error) {
+// attack returns the attack of the weapon of an entry, which is that of its set but for the numbers that the entry has
+// itself.
+func (e weaponEntry) attack(ofSet attackEntry) (Attack, error) {
+	own := ofSet
+	if e.Primary != nil {
+		decoder := json.NewDecoder(bytes.NewReader(e.Primary))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&own); err != nil {
+			return Attack{}, fmt.Errorf("read its primary: %w", err)
+		}
+	}
+	if own.Mechanic != ofSet.Mechanic {
+		return Attack{}, fmt.Errorf("its primary has the mechanic %q, and that of its attack set is %q", own.Mechanic, ofSet.Mechanic)
+	}
+	if err := own.check(false); err != nil {
+		return Attack{}, fmt.Errorf("its primary: %w", err)
+	}
+	return own.attack(), nil
+}
+
+// parse returns the weapon of an entry, whose attack set is one of primaries.
+func (e weaponEntry) parse(primaries map[string]attackEntry, isDefault, isLeft bool) (*Weapon, error) {
 	if e.Weapon == "" || e.Name == "" {
 		return nil, fmt.Errorf("weapon and name (%q) must be given", e.Name)
 	}
@@ -148,11 +170,15 @@ func (e weaponEntry) parse(primaries map[string]Attack, isDefault, isLeft bool) 
 	if e.Stamina <= 0 {
 		return nil, errors.New("stamina must be given and more than 0")
 	}
-	primary, exists := primaries[e.AttackSet]
+	ofSet, exists := primaries[e.AttackSet]
 	if !exists {
 		return nil, fmt.Errorf("there is no attack set %q", e.AttackSet)
 	}
-	weapon := &Weapon{ID: e.Weapon, Name: e.Name, AttackSet: e.AttackSet, Stamina: e.Stamina, Primary: primary, SetPrimary: primary}
+	primary, err := e.attack(ofSet)
+	if err != nil {
+		return nil, err
+	}
+	weapon := &Weapon{ID: e.Weapon, Name: e.Name, AttackSet: e.AttackSet, Stamina: e.Stamina, Primary: primary, SetPrimary: ofSet.attack()}
 	weapon.Primary.Damage = e.Damage
 	switch {
 	case isDefault && e.Cell != "":

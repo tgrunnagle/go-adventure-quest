@@ -174,10 +174,10 @@ opaque (`isSlow`, and `isFlat` of `Sprites.draw()`). Its weapon keeps its colour
 **Lengths and arcs of weapons.** A weapon, and the gap between it and the middle of its actor, are as long as the projection shows
 that way on the ground (`projectedLength()` in [Camera.js](../../../frontend/public/Camera.js)), and as thick in every direction (`ActorGameObject.drawWeapon()`).
 One that sweeps has a `sweep` with `reachPx` and `halfArcRad`, in its entry of `WEAPONS` or that of its enemy in `ENEMY_LOOKS`:
-its sprite is stretched so that its tip is at the end of the reach, the radius of the actor and `reachPx`, and the blade
+its sprite is stretched so that its tip is at the end of the reach, the radius of the actor and `reachPx`, so a greatsword is drawn longer than a sword, and the blade
 crosses exactly the arc in which it hits. The frame of such a weapon in `Sprites.js` has to end at its tip. The numbers repeat the
 server's `items.json` and `kinds.json`, which a unit test compares. For Bash and Whirl they come from the copy of
-`progression.json` (`sweepOfSkill()` in Progression.js), so the blade of a Whirl gets longer with Strength. Bows and the maul
+`progression.json`, with what the weapon in hand has more than `MELEE_SWEEP`, the sweep of its attack set (`sweepOfSkill()` in Progression.js). So the blade of a Whirl gets longer with Strength. Bows and the maul
 do not hit, and have the length of their sprite on the ground. What a guard holds across, the guard and a shield cover
 an angle and have no reach, so they are as large in every direction.
 

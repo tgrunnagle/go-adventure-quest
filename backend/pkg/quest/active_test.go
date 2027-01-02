@@ -203,6 +203,113 @@ func TestActiveSkills_Numbers(t *testing.T) {
 	}
 }
 
+// AC1.4 of the weapons: a skill with an attack set takes what the weapon in hand has more than its set, and the others
+// take nothing. no e2e because it needs exact ticks and pixels.
+func TestActiveSkills_FollowWeapon(t *testing.T) {
+	t.Parallel()
+	type numbers struct {
+		windup, recovery time.Duration
+		length, halfArc  float64 // The length is the reach of a sweep or the range of a bolt
+	}
+	for _, tt := range []struct {
+		skill     string
+		weapon    *Weapon
+		want      numbers
+		perPoint  float64
+		cooldown  time.Duration
+		cooldown5 time.Duration // With 5 points on the attribute of the tree, 1% less for each
+	}{
+		{"bash", Sword, numbers{300 * ms, 400 * ms, 34, 1.05}, 0, 4 * time.Second, 3900 * ms},
+		{"bash", Longsword, numbers{400 * ms, 600 * ms, 46, 1.05}, 0, 4 * time.Second, 3900 * ms},
+		{"bash", Greatsword, numbers{510 * ms, 790 * ms, 60, 1.3}, 0, 4 * time.Second, 3900 * ms},
+		{"whirl", Sword, numbers{220 * ms, 380 * ms, 40, math.Pi}, 0.5, 6 * time.Second, 5850 * ms},
+		{"whirl", Longsword, numbers{320 * ms, 580 * ms, 52, math.Pi}, 0.5, 6 * time.Second, 5850 * ms},
+		{"whirl", Greatsword, numbers{430 * ms, 770 * ms, 66, math.Pi}, 0.5, 6 * time.Second, 5850 * ms},
+		{"heavy", Bow, numbers{500 * ms, 400 * ms, 420, 0}, 2, 4 * time.Second, 3900 * ms},
+		{"volley", Bow, numbers{300 * ms, 400 * ms, 360, 0}, 2, 6 * time.Second, 5850 * ms},
+	} {
+		for _, points := range []int{0, 5} {
+			room, hero := aloneAt(t, 20)
+			if tt.weapon != Sword {
+				room.arm(hero, tt.weapon)
+			}
+			for _, attribute := range []string{"str", "dex"} {
+				room.raise(hero, attribute, points)
+			}
+			setRanks(hero, map[string]int{tt.skill: 1})
+			room.use(hero, tt.skill)
+			room.run(tick)
+			attack := hero.attack()
+			got := numbers{attack.Windup, attack.Recovery, attack.ReachPx + attack.BoltRangePx, attack.HalfArcRad}
+			want := tt.want
+			want.length += float64(points) * tt.perPoint
+			if got.windup != want.windup || got.recovery != want.recovery || math.Abs(got.length-want.length) > 1e-9 || math.Abs(got.halfArc-want.halfArc) > 1e-9 {
+				t.Errorf("%s with a %s and %d points: %+v, want %+v", tt.skill, tt.weapon.ID, points, got, want)
+			}
+			cooldown := tt.cooldown
+			if points > 0 {
+				cooldown = tt.cooldown5
+			}
+			if left := hero.cooldowns[levels.skill(tt.skill)].Sub(room.clock.Now()); left != cooldown {
+				t.Errorf("%s with a %s and %d points: a cooldown of %v, want %v", tt.skill, tt.weapon.ID, points, left, cooldown)
+			}
+		}
+	}
+
+	// A skill that works with any weapon is the same with each of them
+	for i, skill := range levels.skills {
+		if skill.Active == nil || skill.Active.AttackSet != "" {
+			continue
+		}
+		_, hero := aloneAt(t, 20)
+		with := hero.use(i, Sword).attack
+		for _, weapon := range heroWeapons {
+			if got := hero.use(i, weapon).attack; got != with {
+				t.Errorf("%s with a %s: %+v, and with a sword %+v", skill.ID, weapon.ID, got, with)
+			}
+		}
+	}
+
+	// And the numbers are those of what happens: the blow falls at the end of the wind-up, up to the last pixel
+	for _, tt := range []struct {
+		skill   string
+		weapon  *Weapon
+		windup  time.Duration
+		reachPx float64 // With 20 Strength
+	}{{"bash", Longsword, 400 * ms, 46}, {"bash", Greatsword, 510 * ms, 60}, {"whirl", Longsword, 320 * ms, 57}, {"whirl", Greatsword, 430 * ms, 71}} {
+		for off, isHit := range map[float64]bool{-0.5: true, 0.5: false} {
+			room, hero, enemy := against(t, "E", tt.weapon, 14+tt.reachPx+14+off)
+			room.use(hero, tt.skill)
+			room.run(tt.windup.Truncate(tick)) // It begins at the end of the first tick
+			if enemy.health != Skeleton.MaxHealth {
+				t.Errorf("%s with a %s strikes before %v", tt.skill, tt.weapon.ID, tt.windup)
+			}
+			room.run(2 * tick)
+			if (enemy.health < Skeleton.MaxHealth) != isHit {
+				t.Errorf("%s with a %s from %v px: health %d, want a hit: %v", tt.skill, tt.weapon.ID, tt.reachPx+off, enemy.health, isHit)
+			}
+		}
+	}
+}
+
+// Whatever weapon a skill works with leaves it times and a length above 0, as the file could take too much away.
+func TestActiveSkills_EveryWeaponLeavesNumbers(t *testing.T) {
+	t.Parallel()
+	_, hero := alone(t)
+	for i, skill := range levels.skills {
+		for _, weapon := range heroWeapons {
+			if skill.Active == nil || !skill.Active.worksWith(weapon) {
+				continue
+			}
+			attack := hero.use(i, weapon).attack
+			if attack.Windup <= 0 || attack.Recovery <= 0 ||
+				(attack.Mechanic == MechanicSweep && (attack.ReachPx <= 0 || attack.HalfArcRad <= 0)) || (attack.Mechanic == MechanicShot && attack.BoltRangePx <= 0) {
+				t.Errorf("%s with a %s: %+v", skill.ID, weapon.ID, attack)
+			}
+		}
+	}
+}
+
 // AC1.4: Bash staggers whom it harms, and Whirl and Volley reach several. no e2e because it needs exact ticks; the
 // browser test of AC1.1 shows a stagger.
 func TestActiveSkills_WhatTheyDo(t *testing.T) {

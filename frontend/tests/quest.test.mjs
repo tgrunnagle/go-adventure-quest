@@ -10,7 +10,7 @@ import { RENDERERS } from '../public/game_objects/registry.js';
 import { ENEMY_LOOKS, FACINGS, facingOf } from '../public/game_objects/ActorGameObject.js';
 import { ACTIVE_PER_POINT, ATTRIBUTES, damageOf, heroSheet, LAST_LEVEL, levelShare, levelStart, POINTS_PER_LEVEL, SKILL_POINTS_PER_LEVEL, SKILL_TREES, XP_FACTOR } from '../public/Progression.js';
 import { SOUNDS } from '../public/Sounds.js';
-import { DEFAULT_WEAPON, REST_RAD, weaponAngle, WEAPONS } from '../public/Weapons.js';
+import { DEFAULT_WEAPON, MELEE_SWEEP, REST_RAD, weaponAngle, WEAPONS } from '../public/Weapons.js';
 import { ROOM_THEMES } from '../public/RoomThemes.js';
 import { ACTOR_POSES, backdropSheet, FRAMES, SHEETS, sprites } from '../public/Sprites.js';
 import { assertNear, FakeCanvas, fakeClock, installFakeBrowser, playInWindow, shownAt } from './fake-browser.mjs';
@@ -584,12 +584,16 @@ test('AC1.2: in 16 directions the tip of a weapon that strikes is at the end of 
     const swingSec = { whirl: 0.28, bash: 0.16 };
     for (const [actorState, frame, reachPx] of [
         [hero('ann', { wpn: 'sword' }), 'sword', 48],
-        [hero('ann', { wpn: 'longsword' }), 'longsword', 48],
-        [hero('ann', { wpn: 'greatsword' }), 'greatsword', 48],
+        [hero('ann', { wpn: 'longsword' }), 'longsword', 60],
+        [hero('ann', { wpn: 'greatsword' }), 'greatsword', 74],
         [hero('ann', { wpn: 'sword', atk: 'bash' }), 'sword', 48],
+        [hero('ann', { wpn: 'longsword', atk: 'bash' }), 'longsword', 60],
+        [hero('ann', { wpn: 'greatsword', atk: 'bash' }), 'greatsword', 74],
+        [hero('ann', { wpn: 'sword', atk: 'whirl' }), 'sword', 54],
         // 20 Strength is 10 points
         [hero('ann', { wpn: 'sword', atk: 'whirl', attrs: 'str:10' }), 'sword', 59],
-        [hero('ann', { wpn: 'longsword', atk: 'whirl', attrs: 'con:5' }), 'longsword', 54],
+        [hero('ann', { wpn: 'longsword', atk: 'whirl', attrs: 'con:5' }), 'longsword', 66],
+        [hero('ann', { wpn: 'greatsword', atk: 'whirl' }), 'greatsword', 80],
         [enemy('bones', { kind: 'skeleton' }), 'boneClub', 42],
         [enemy('bones', { kind: 'marauder' }), 'axe', 42],
         [enemy('bones', { kind: 'shieldbearer' }), 'mace', 42],
@@ -644,8 +648,9 @@ test('AC1.4: the page has the reach and the arc of each sweep of the server, and
         ann.setServerState(hero('ann', state));
         return ann.sweep;
     };
-    for (const { weapon, attackSet } of weapons) {
-        const sweep = sweepIn(attackSets[attackSet].primary);
+    assert.deepEqual(MELEE_SWEEP, sweepIn(attackSets.melee.primary));
+    for (const { weapon, attackSet, primary } of weapons) {
+        const sweep = sweepIn({ ...attackSets[attackSet].primary, ...primary });
         assert.deepEqual(WEAPONS.get(weapon).sweep, sweep, weapon);
         assert.deepEqual(sweepOf({ wpn: weapon }), sweep, weapon);
         if (sweep) assertEndsAt(ann, sweep, weapon);
@@ -665,10 +670,20 @@ test('AC1.4: the page has the reach and the arc of each sweep of the server, and
             assert.deepEqual(sweepOf({ wpn: 'sword', atk: skill }), sweepOf({ wpn: 'sword' }), skill);
             continue;
         }
-        const { reachPx, halfArcRad } = sweepOf({ wpn: 'sword', atk: skill });
-        assert.equal(reachPx, attack.reachPx, skill);
-        assertNear(halfArcRad, Math.min(Math.PI, attack.halfArcRad), skill);
-        assertEndsAt(ann, attack, skill);
+        for (const { weapon, primary } of weapons.filter(({ attackSet }) => attackSet === 'melee')) {
+            const own = { ...MELEE_SWEEP, ...primary };
+            const { reachPx, halfArcRad } = sweepOf({ wpn: weapon, atk: skill });
+            assert.equal(reachPx, attack.reachPx + own.reachPx - MELEE_SWEEP.reachPx, `${skill} with a ${weapon}`);
+            assertNear(halfArcRad, Math.min(Math.PI, attack.halfArcRad + own.halfArcRad - MELEE_SWEEP.halfArcRad), `${skill} with a ${weapon}`);
+            assertEndsAt(ann, { halfArcRad }, `${skill} with a ${weapon}`);
+        }
+    }
+    // AC3.3: how far to each side a strike and Bash go
+    for (const [wpn, halfArcRad] of [['sword', 1.05], ['longsword', 1.05], ['greatsword', 1.3]]) {
+        for (const atk of ['', 'bash']) {
+            assertNear(sweepOf({ wpn, atk }).halfArcRad, halfArcRad, `${atk} with a ${wpn}`);
+            assertEndsAt(ann, { halfArcRad }, `${atk} with a ${wpn}`);
+        }
     }
     // What the page does not know
     const sword = shapeOf(t, hero('ann', { wpn: 'sword' }), 'sword', 'recovery', 1);

@@ -30,16 +30,25 @@ and the [skills](progression.md#skills) of a hero add to the damage.
 | Weapon | ID | Cell | Attack set | Damage | Stamina | Wind-up, recovery | Reaches |
 |---|---|---|---|---|---|---|---|
 | Sword | `sword` | none | `melee`: a sweep | 25 | 15 | 140 ms, 260 ms | 34 px from the hero's edge, 1.05 rad to each side |
-| Longsword | `longsword` | `L` | `melee` | 35 | 20 | the same | the same |
-| Greatsword | `greatsword` | none | `melee` | 50 | 30 | the same | the same |
+| Longsword | `longsword` | `L` | `melee` | 35 | 26 | 240 ms, 460 ms | 46 px, 1.05 rad |
+| Greatsword | `greatsword` | none | `melee` | 50 | 38 | 350 ms, 650 ms | 60 px, 1.3 rad |
 | Bow | `bow` | `W` | `ranged`: a shot | 15 | 12 | 250 ms, 350 ms | a bolt of 5 px radius, 420 px/s, for 360 px |
+
+**Numbers of its own.** A weapon can have a `primary` with the numbers that it has in place of those of the attack of its set, as the
+longsword and the greatsword do. What it leaves out is that of the set. `parseItems()` refuses one with another mechanic than the set, with a number that the
+mechanic does not use, or with a damage. So `Weapon.Primary` is the attack of the weapon, and `Weapon.SetPrimary` that of the set. An [active skill](progression.md#active-skills) that
+works with one attack set adds the difference of the two to its own numbers, so Bash with a greatsword is slow and reaches far too.
+
+**The times of its attacks** are in the state of a hero as `times`, which the page needs to [predict](../frontend/prediction.md#the-numbers) them: for each kind of weapon that it holds, in the order of
+the file, `<weapon>:<wind-up>:<recovery>` in ms, and after each of these `<weapon>+<skill>:<wind-up>:<recovery>:<cooldown>` for each active skill that it has learned and that works
+with the weapon, such as `sword:140:260,sword+bash:300:400:4000` (`Actor.timesText()`). They change with the items, the skills and the points of the hero, in the tick of the change.
 
 `defaultWeapon` names the weapon of a hero without an item. It is no item: it has no cell, and nobody can
 drop it. The greatsword has no cell either, as only a [boss](boss.md#what-it-leaves) leaves one. The file is embedded in the binary. `parseItems()` refuses a weapon without a known attack set, an
 attack set without `primary`, a number that is missing or that its mechanic does not use, and a cell that
 means something else, and a weapon without one that no boss leaves. The error names the entry.
 
-**A new weapon** with a known attack set needs an entry, its cell in a layout, a look in
+**A new weapon** with a known attack set needs an entry, with a `primary` if it is faster, slower, longer or wider, its cell in a layout, a look in
 [Weapons.js](../../../frontend/public/Weapons.js) and a sprite, but no rule. bot2 has a [copy of the
 file](../bot/quest-training.md), which has to change with it.
 

@@ -14,7 +14,7 @@ import (
 // changes them. They are those that the rules then use. no e2e because it needs exact ticks.
 func TestTimes_FollowTheHero(t *testing.T) {
 	t.Parallel()
-	const sword, longsword, bow = "sword:140:260", "longsword:140:260", "bow:250:350"
+	const sword, longsword, bow = "sword:140:260", "longsword:240:460", "bow:250:350"
 	room, hero := aloneAt(t, levels.LastLevel)
 	timesAre := func(what string, isChange bool, want ...string) {
 		t.Helper()
@@ -42,16 +42,16 @@ func TestTimes_FollowTheHero(t *testing.T) {
 		timesAre("a longsword, and another one", isChange, sword, longsword, bow)
 	}
 	room.learn(hero, "bash", 1)
-	timesAre("Bash", true, sword, "sword+bash:300:400:4000", longsword, "longsword+bash:300:400:4000", bow)
+	timesAre("Bash", true, sword, "sword+bash:300:400:4000", longsword, "longsword+bash:400:600:4000", bow)
 	room.raise(hero, "str", 3)
-	timesAre("three points on Strength", true, sword, "sword+bash:300:400:3940", longsword, "longsword+bash:300:400:3940", bow)
+	timesAre("three points on Strength", true, sword, "sword+bash:300:400:3940", longsword, "longsword+bash:400:600:3940", bow)
 	room.learn(hero, "vigor", 1)
-	timesAre("a passive skill", false, sword, "sword+bash:300:400:3940", longsword, "longsword+bash:300:400:3940", bow)
+	timesAre("a passive skill", false, sword, "sword+bash:300:400:3940", longsword, "longsword+bash:400:600:3940", bow)
 	room.learn(hero, "heavy", 1)
 	room.learn(hero, "challenge", 1)
 	all := []string{
 		sword, "sword+bash:300:400:3940", "sword+challenge:300:300:30000",
-		longsword, "longsword+bash:300:400:3940", "longsword+challenge:300:300:30000",
+		longsword, "longsword+bash:400:600:3940", "longsword+challenge:300:300:30000",
 		bow, "bow+heavy:500:400:4000", "bow+challenge:300:300:30000",
 	}
 	timesAre("skills for a bow and for any weapon", true, all...)

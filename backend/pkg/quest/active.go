@@ -226,6 +226,17 @@ func (active *Active) attack(skillID string) Attack {
 	return attack
 }
 
+// follow adds to the attack of an active skill what the strike of the weapon in hand has more than that of its attack set,
+// or takes away what it has less. A half arc is at most a half turn.
+func (attack *Attack) follow(weapon *Weapon) {
+	own, ofSet := weapon.Primary, weapon.SetPrimary
+	attack.Windup += own.Windup - ofSet.Windup
+	attack.Recovery += own.Recovery - ofSet.Recovery
+	attack.ReachPx += own.ReachPx - ofSet.ReachPx
+	attack.BoltRangePx += own.BoltRangePx - ofSet.BoltRangePx
+	attack.HalfArcRad = min(math.Pi, attack.HalfArcRad+own.HalfArcRad-ofSet.HalfArcRad)
+}
+
 // worksWith reports whether an active skill works with a weapon.
 func (active *Active) worksWith(weapon *Weapon) bool {
 	return active.AttackSet == "" || active.AttackSet == weapon.AttackSet
@@ -262,6 +273,9 @@ func (a *Actor) use(skill int, weapon *Weapon) skillUse {
 		for i, rank := range a.ranks {
 			attack.Slow += time.Duration(rank) * millis(levels.skills[i].PerRank.SlowMs)
 		}
+	}
+	if active.AttackSet != "" {
+		attack.follow(weapon)
 	}
 	attack.ReachPx += float64(points) * active.PerPoint.ReachPx
 	attack.BoltRangePx += float64(points) * active.PerPoint.BoltRangePx

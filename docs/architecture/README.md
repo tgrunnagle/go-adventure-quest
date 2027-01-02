@@ -224,9 +224,9 @@ Each term links to the section that defines it.
   ([the correction](frontend/prediction.md#the-correction)).
 - **Item**: something of the quest that lies on the ground or that one hero holds; for now each is a
   weapon ([items](backend/items.md#items)).
-- **Weapon**: what a hero fights with: the sword, or an item that it has equipped. It has a damage and an
-  attack set ([weapons and attack sets](backend/items.md#weapons-and-attack-sets)).
-- **Attack set**: the attacks that a weapon gives, by their slots: `melee` or `ranged`
+- **Weapon**: what a hero fights with: the sword, or an item that it has equipped. It has a damage, an
+  attack set, and maybe numbers of its own in place of those of the set ([weapons and attack sets](backend/items.md#weapons-and-attack-sets)).
+- **Attack set**: the attacks that weapons of a sort have in common, by their slots: `melee` or `ranged`. A weapon can replace their numbers
   ([weapons and attack sets](backend/items.md#weapons-and-attack-sets)).
 - **Inventory**: all the items that a hero holds, and the window that shows them
   ([items](backend/items.md), [inventory window](frontend/react-app.md#inventory-window)).

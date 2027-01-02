@@ -107,8 +107,8 @@ def _read(name: str) -> dict[str, Any]:
 def _default_attack(items: dict[str, Any]) -> dict[str, Any]:
     """The attack of the weapon that a hero has without an item, with its damage."""
     [weapon] = [w for w in items["weapons"] if w["weapon"] == items["defaultWeapon"]]
-    primary = items["attackSets"][weapon["attackSet"]]["primary"]
-    return {**primary, "damage": weapon["damage"]}
+    of_set = items["attackSets"][weapon["attackSet"]]["primary"]
+    return {**of_set, **weapon.get("primary", {}), "damage": weapon["damage"]}
 
 
 _KINDS = _read("kinds.json")

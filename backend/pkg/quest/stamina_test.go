@@ -1,6 +1,7 @@
 package quest
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -39,7 +40,7 @@ func TestStamina_AttacksCost(t *testing.T) {
 		weapon *Weapon
 		// blows are how many it takes until the stamina is gone
 		cost, blows int
-	}{{Sword, 15, 7}, {Longsword, 20, 5}, {Bow, 12, 9}} {
+	}{{Sword, 15, 7}, {Longsword, 26, 4}, {Bow, 12, 9}} {
 		room, hero := alone(t)
 		if tt.weapon != Sword {
 			room.arm(hero, tt.weapon)
@@ -72,6 +73,24 @@ func TestStamina_AttacksCost(t *testing.T) {
 		if waited := began[tt.blows] - began[tt.blows-1]; waited != Hero.Stamina.Pause+tick {
 			t.Errorf("%s: blow %d comes %v after the one before, want %v", tt.weapon.ID, tt.blows+1, waited, Hero.Stamina.Pause+tick)
 		}
+	}
+}
+
+// An attack with a greatsword takes longer than the pause, so some stamina is back before the next one, and the hero never
+// has to wait.
+func TestStamina_GreatswordStrikesOn(t *testing.T) {
+	t.Parallel()
+	room, hero := alone(t)
+	room.arm(hero, Greatsword)
+	attack := Greatsword.Primary.Windup + Greatsword.Primary.Recovery
+	for i, want := range []int{62, 32, 2, 0, 0, 0} {
+		room.strikeAhead(hero)
+		room.run(tick)
+		staminaIs(t, fmt.Sprintf("blow %d", i+1), hero, want)
+		if hero.swing() != SwingWindup {
+			t.Fatalf("blow %d does not begin", i+1)
+		}
+		room.run(attack - tick)
 	}
 }
 

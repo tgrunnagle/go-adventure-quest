@@ -38,6 +38,9 @@ func TestItems_DataFile(t *testing.T) {
 	const ms = time.Millisecond
 	melee := Attack{Mechanic: MechanicSweep, Windup: 140 * ms, Recovery: 260 * ms, ReachPx: 34, HalfArcRad: 1.05}
 	ranged := Attack{Mechanic: MechanicShot, Windup: 250 * ms, Recovery: 350 * ms, BoltRadiusPx: 5, BoltSpeedPxPerSec: 420, BoltRangePx: 360}
+	long, great := melee, melee
+	long.Windup, long.Recovery, long.ReachPx = 240*ms, 460*ms, 46
+	great.Windup, great.Recovery, great.ReachPx, great.HalfArcRad = 350*ms, 650*ms, 60, 1.3
 	withDamage := func(attack Attack, damage int) Attack {
 		attack.Damage = damage
 		return attack
@@ -47,9 +50,9 @@ func TestItems_DataFile(t *testing.T) {
 	}
 	for _, tt := range []struct{ got, want Weapon }{
 		{*sword, Weapon{ID: "sword", Name: "Sword", AttackSet: "melee", Stamina: 15, Primary: withDamage(melee, 25), SetPrimary: melee}},
-		{*items[0], Weapon{ID: "longsword", Name: "Longsword", Cell: 'L', AttackSet: "melee", Stamina: 20, Primary: withDamage(melee, 35), SetPrimary: melee}},
+		{*items[0], Weapon{ID: "longsword", Name: "Longsword", Cell: 'L', AttackSet: "melee", Stamina: 26, Primary: withDamage(long, 35), SetPrimary: melee}},
 		{*items[1], Weapon{ID: "bow", Name: "Bow", Cell: 'W', AttackSet: "ranged", Stamina: 12, Primary: withDamage(ranged, 15), SetPrimary: ranged}},
-		{*items[2], Weapon{ID: "greatsword", Name: "Greatsword", AttackSet: "melee", Stamina: 30, Primary: withDamage(melee, 50), SetPrimary: melee}},
+		{*items[2], Weapon{ID: "greatsword", Name: "Greatsword", AttackSet: "melee", Stamina: 38, Primary: withDamage(great, 50), SetPrimary: melee}},
 	} {
 		if tt.got != tt.want {
 			t.Errorf("%s = %+v, want %+v", tt.want.ID, tt.got, tt.want)
@@ -72,6 +75,13 @@ func TestItems_DataFile(t *testing.T) {
 		{"damage of a set", `"reachPx": 34`, `"damage": 5, "reachPx": 34`, []string{`"melee"`, "damage"}},
 		{"no damage", `"damage": 35, `, ``, []string{`"longsword"`, "damage"}},
 		{"no stamina", `, "stamina": 12`, ``, []string{`"bow"`, "stamina"}},
+		{"primary with another mechanic", `"windupMs": 240`, `"mechanic": "shot", "windupMs": 240`, []string{`"longsword"`, `"shot"`, `"sweep"`}},
+		{"primary with the numbers of another mechanic", `"windupMs": 240`, `"boltRangePx": 300, "windupMs": 240`, []string{`"longsword"`, "boltRangePx"}},
+		{"primary with a damage", `"windupMs": 240`, `"damage": 5, "windupMs": 240`, []string{`"longsword"`, "damage"}},
+		{"primary with a distance of the script", `"windupMs": 240`, `"startPx": 5, "windupMs": 240`, []string{`"longsword"`, "startPx"}},
+		{"primary with a misspelt number", `"windupMs": 240`, `"windup": 240`, []string{`"longsword"`, "windup"}},
+		{"primary with no time", `"windupMs": 240`, `"windupMs": 0`, []string{`"longsword"`, "windupMs"}},
+		{"primary with a reach below 0", `"reachPx": 60`, `"reachPx": -1`, []string{`"greatsword"`, "reachPx"}},
 		{"no name", `"name": "Bow", `, ``, []string{`"bow"`, "name"}},
 		{"no cell", `"cell": "W", `, ``, []string{`"bow"`, "cell"}},
 		{"cell of an enemy", `"cell": "W"`, `"cell": "A"`, []string{`"bow"`, "cell"}},

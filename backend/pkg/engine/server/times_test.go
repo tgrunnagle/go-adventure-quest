@@ -13,7 +13,7 @@ import (
 // AC2.2: a player gets the times of its hero after a pickup, and with the first state after a rejoin and in another zone.
 func TestTimes_ReachThePlayer(t *testing.T) {
 	t.Parallel()
-	const sword, both = "sword:140:260,sword+bash:300:400:4000", "sword:140:260,sword+bash:300:400:4000,longsword:140:260,longsword+bash:300:400:4000"
+	const sword, both = "sword:140:260,sword+bash:300:400:4000", "sword:140:260,sword+bash:300:400:4000,longsword:240:460,longsword+bash:400:600:4000"
 	st := startZones(t)
 	created, yard := st.create(zonesRequest)
 	field := zone(t, yard, "field")
