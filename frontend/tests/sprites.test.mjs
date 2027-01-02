@@ -184,6 +184,21 @@ test('AC1.2: every clip of a hero has all its frames in every direction, no two 
     assert.deepEqual(tooDark, []);
 });
 
+test('a quarter of each weapon or more is brighter than 130 in every frame, with what is behind the body', () => {
+    const tooDark = [];
+    for (const { layer } of WEAPONS.values()) {
+        const byFrame = {};
+        for (const frame of actorFramesOf(layer)) {
+            (byFrame[`${layer} ${frame.clip} ${frame.direction} ${frame.frame}`] ??= []).push(...actorPixelsOf(layer, frame).filter(([, , , alpha]) => alpha));
+        }
+        for (const [name, pixels] of Object.entries(byFrame)) {
+            const share = pixels.filter(pixel => brightness(pixel) >= 130).length / pixels.length;
+            if (!(share >= 0.25)) tooDark.push(`${name}: ${share}`);
+        }
+    }
+    assert.deepEqual(tooDark, []);
+});
+
 test('AC2.3: no two weapons look the same in any frame that both have', () => {
     const looks = new Map();
     for (const { layer } of WEAPONS.values()) {

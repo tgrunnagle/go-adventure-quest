@@ -52,7 +52,7 @@ test('AC1.1, AC2.1, AC2.2 and AC3.1: a hero walks, hides behind a wall and strik
   await runAlong(alice, 'Alice', [{ x: 150, y: 300 }]);
   for (const page of [alice, bob]) {
     await expect.poll(() => wallsBefore(page, 'Alice')).toEqual([0.35]);
-    await expect.poll(() => drawnPlayers(page)).toEqual(['Alice', 'Bob']);
+    await expect.poll(() => drawnPlayers(page, 40 * (1 - 0.35))).toEqual(['Alice', 'Bob']);
   }
 
   // The mouse points at the body of the skeleton on her page, and Bob sees it hurt

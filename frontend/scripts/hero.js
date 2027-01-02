@@ -49,7 +49,7 @@ const STEEL = cloth('#f6f9fd', '#c8d1dd', '#8f9bab');
 const BLUE_STEEL = cloth('#ffffff', '#a9c6e2', '#7c9cc0');
 const BRASS = cloth('#ecce90', '#c39a55', '#7d5f31');
 const GRIP = cloth('#a98259', '#7d5b3e', '#4b3527');
-const WOOD = cloth('#f0d39a', '#c39c5c', '#8e6c38');
+const WOOD = cloth('#f6dca8', '#cfaa6c', '#a8854c');
 const WEAPON_MATERIALS = {
     steel: STEEL, blue: BLUE_STEEL, brass: BRASS, grip: GRIP, wood: WOOD, pale: cloth('#c9d6e4', '#93a5ba', '#5b6675'), string: { glow: '#e6e0cf' }, feather: { glow: '#efe7d4' },
 };

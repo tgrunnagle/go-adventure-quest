@@ -262,6 +262,19 @@ test('a hero turns to eight sides as its player points around, and the other pla
 // The steps of two directions on the ground, in radians, from one to the other
 const apart = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
+// Whether a figure that noteFigures() has noted is one body that does what the page shows and looks there, with nothing but its
+// sword, which is in the same frame as the body and at the same place
+function isRight({ dir, sw, layers }) {
+  const bodies = layers.filter(({ layer }) => layer === 'hero');
+  if (bodies.length !== 1) return false;
+  const [body] = bodies;
+  const fits = layers.every(({ layer, ...at }) => (
+    ['hero', 'sword'].includes(layer) && ['clip', 'direction', 'frame', 'x', 'y'].every(key => at[key] === body[key])));
+  // Of eight directions the last one stays until the hero has turned some degrees further than half the way to the next
+  const most = (body.directions === 16 ? 11.25 : 22.5 + 8) * Math.PI / 180;
+  return fits && (body.clip === 'strike') === (sw !== '') && apart(dir, body.direction * 2 * Math.PI / body.directions) <= most + 1e-6;
+}
+
 // Issue 108
 test('AC1.1: two players fight in the Vale, and each sees the other stand, walk and strike where it looks, with its weapon in its hand', async ({ newPlayerPage }) => {
   // It takes longer than 15 s, as both walk out of the camp to an enemy
@@ -289,20 +302,10 @@ test('AC1.1: two players fight in the Vale, and each sees the other stand, walk 
   for (const [page, watcher, name] of pairs) {
     for (const each of [watcher, page]) {
       await expect.poll(async () => [...clips(await notedFigures(each, name))]).toEqual(expect.arrayContaining(['stand', 'walk', 'strike']));
-      for (const { dir, sw, layers } of await notedFigures(each, name)) {
-        const [body, ...others] = layers.filter(({ layer }) => layer === 'hero');
-        expect(others).toEqual([]);
-        // The weapon is in the same frame as the body and at the same place
-        for (const { layer, clip, direction, frame, x, y } of layers) {
-          expect(['hero', 'sword']).toContain(layer);
-          expect({ clip, direction, frame, x, y }).toEqual({ clip: body.clip, direction: body.direction, frame: body.frame, x: body.x, y: body.y });
-        }
-        expect(body.clip === 'strike').toBe(sw !== '');
-        // Of eight directions the last one stays until the hero has turned some degrees further than half the way to the next
-        const most = (body.directions === 16 ? 11.25 : 22.5 + 8) * Math.PI / 180;
-        expect(apart(dir, body.direction * 2 * Math.PI / body.directions)).toBeLessThanOrEqual(most + 1e-6);
-      }
-      expect((await notedFigures(each, name)).filter(({ layers }) => layers.some(({ layer }) => layer === 'sword')).length).toBeGreaterThan(0);
+      const figures = await notedFigures(each, name);
+      // One assertion for all of the many frames, as each one takes time in the trace
+      expect(figures.filter(figure => !isRight(figure))).toEqual([]);
+      expect(figures.filter(({ layers }) => layers.some(({ layer }) => layer === 'sword')).length).toBeGreaterThan(0);
     }
   }
 });

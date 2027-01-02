@@ -149,8 +149,8 @@ export async function expectLooksTowards(page, name, { x, y }) {
 
 // Which actors of a type a player can see in the page, by their state key: whether the middle of the body looks different in
 // a frame without it, and much of it brighter or darker than the ground. Also one behind a wall counts, if the wall is
-// see-through
-const drawnActors = (page, type, key) => page.evaluate(async ([BODY_HEIGHT_PX, type, key]) => {
+// see-through: that takes a share of its contrast, so the least difference in brightness is less for it
+const drawnActors = (page, type, key, least = 40) => page.evaluate(async ([BODY_HEIGHT_PX, type, key, least]) => {
   const { ctx, gameStateManager } = window.gameInstance;
   // The game requested its callback for this frame first, so it has already drawn when this one runs
   const frame = () => new Promise(resolve => { requestAnimationFrame(resolve); });
@@ -172,13 +172,13 @@ const drawnActors = (page, type, key) => page.evaluate(async ([BODY_HEIGHT_PX, t
     const starts = Array.from({ length: shown.length / 4 }, (_, i) => 4 * i);
     const changed = starts.filter(i => [0, 1, 2].some(color => shown[i + color] !== without[i + color]));
     const brightness = (data, i) => 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-    const standsOut = starts.filter(i => Math.abs(brightness(shown, i) - brightness(without, i)) >= 40);
+    const standsOut = starts.filter(i => Math.abs(brightness(shown, i) - brightness(without, i)) >= least);
     // Most of the 121 pixels, and a fifth
     if (changed.length > 60 && standsOut.length > 24) drawn.push(actor.serverState[key]);
   }
   return drawn.sort();
-}, [BODY_HEIGHT_PX, type, key]);
-export const drawnPlayers = (page) => drawnActors(page, 'hero', 'name');
+}, [BODY_HEIGHT_PX, type, key, least]);
+export const drawnPlayers = (page, least) => drawnActors(page, 'hero', 'name', least);
 export const drawnEnemies = (page) => drawnActors(page, 'enemy', 'id');
 
 // Notes what the page draws of a hero in each frame from now on, in window.figures[name]: what the page shows it to do (sw,
