@@ -57,6 +57,8 @@ type rules struct {
 	// zonesRevision the number of the saved zones that they were read from (see readFallen)
 	fallenElsewhere []string
 	zonesRevision   int64
+	// worldFires are the checkpoints of all zones of the world, or nil before they are read (see isFire)
+	worldFires map[fire]bool
 	// zoneChanged is whether what SaveZone returns has changed since the last Save
 	zoneChanged bool
 }
@@ -117,7 +119,7 @@ func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 	hero.username, hero.account = join.Username, join.Account
 	hero.dir, hero.aim = math.Pi/2, math.Pi/2
 	saved := r.readSaved(join.Saved)
-	hero.checkpoint = r.savedCheckpoint(saved)
+	hero.checkpoint, hero.fires = r.savedCheckpoint(saved), r.savedFires(saved)
 	hero.xp, hero.spent, hero.ranks = saved.XP, saved.Attributes.spent(), saved.Skills.ranks()
 	hero.slots = readSlots(saved.Slots)
 	// The cooldowns that ran as it left. A hero that comes from another zone has its cooldowns in its luggage (see unpack)
@@ -234,6 +236,7 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 		if a.brain == nil {
 			r.touchCheckpoint(a)
 			r.converse(a)
+			r.beginTravel(a)
 		}
 	}
 
@@ -249,6 +252,7 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 	for _, a := range r.actors {
 		if a.brain == nil {
 			a.goal = goal
+			a.travels.isHunted = r.isHunted(a)
 		}
 		if a.publish(r.items) {
 			result.Updated = append(result.Updated, a)
@@ -585,11 +589,17 @@ func (r *rules) returnToLife(a *Actor, now time.Time) {
 	r.place(a)
 }
 
+// touchCheckpoint makes the checkpoint that a hero is at the one where it comes back to life, and one of those to which it
+// can travel. For one that is about to leave for a fire in another zone, that stays its checkpoint.
 func (r *rules) touchCheckpoint(hero *Actor) {
+	if hero.travels.isLeaving {
+		return
+	}
 	touched := hero.checkpoint
 	for _, checkpoint := range r.checkpoints {
-		if hero.distanceTo(checkpoint.x, checkpoint.y) <= CheckpointTouchPx {
+		if hero.isBeside(checkpoint) {
 			touched = checkpoint
+			hero.touchFire(fireOf(checkpoint))
 		}
 	}
 	if touched != hero.checkpoint {
@@ -684,7 +694,8 @@ func (r *rules) Reset() {
 		a.dead = true
 		a.dir, a.aim = math.Pi/2, math.Pi/2
 		a.stats = actorStats{}
-		a.checkpoint = nil
+		a.checkpoint, a.fires = nil, nil
+		a.travels = travels{}
 		a.hasChanged = true
 	}
 	for _, a := range r.actors {

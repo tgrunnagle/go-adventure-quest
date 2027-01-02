@@ -13,6 +13,7 @@ import { Prediction } from './Prediction.js';
 import { OWN_ONLY_SOUNDS, SoundPlayer } from './Sounds.js';
 import { itemInReach } from './Inventory.js';
 import { npcInReach } from './Talk.js';
+import { fireToTravelFrom } from './Travel.js';
 import { FRAMES, sprites } from './Sprites.js';
 import { Story } from './Story.js';
 import { Walls } from './Walls.js';
@@ -489,6 +490,7 @@ export class GameStateManager {
         const item = itemInReach(this.gameObjects, viewer);
         item?.drawPrompt(canvasCtx, key, this.gamePxPerOverlayPx);
         npcInReach(this.gameObjects, viewer)?.drawPrompt(canvasCtx, item || this.isTalking ? null : key, this.gamePxPerOverlayPx);
+        fireToTravelFrom(this.gameObjects, viewer)?.drawPrompt(canvasCtx, timestamp, this.gamePxPerOverlayPx);
         this.animationManager.render(canvasCtx, timestamp);
         canvasCtx.restore();
     }

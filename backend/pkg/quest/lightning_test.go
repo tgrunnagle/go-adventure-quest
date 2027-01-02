@@ -432,8 +432,8 @@ func TestLoad_BeforeFrost(t *testing.T) {
 		t.Fatal(err)
 	}
 	for what, document := range map[string]json.RawMessage{"zone": zone, "hero": room.saved[engine.Owner{Username: "ANN"}]} {
-		if version, err := versionOf(document); err != nil || version != 12 {
-			t.Errorf("the %s is saved as %s, want version 12", what, document)
+		if version, err := versionOf(document); err != nil || version != savedVersion {
+			t.Errorf("the %s is saved as %s, want version %d", what, document, savedVersion)
 		}
 	}
 	back := loadedRoom(t, room.gameMap, savedBy(t, room)).enter(engine.Join{PlayerID: "1", Name: "ann", Username: "ANN"})

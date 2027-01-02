@@ -184,7 +184,8 @@ children (what else lies over the game)
   once for each change
 - `onHeroSheetChange` - Sets the level, the attributes and the skills of the hero, in the same way
 - `onTalkChange` - Sets the line of the [conversation](talk-window.md), or null
-- `onOpenWindowChange` - Which window is open: `menu`, `inventory`, `hero` or null
+- `onTravelChange` - Sets the [travels](travel-window.md) that the hero can begin, or null
+- `onOpenWindowChange` - Which window is open: `menu`, `inventory`, `hero`, `travel` or null
 - `onUnmarkedChange` - Sets who is listed below the [zone map](#zone-map), or null in a room without one, once for each
   change
 - `onZoneMapOpenChange` - Shows and hides the zone map
@@ -205,7 +206,7 @@ over with a "Back to the lobby" button, and with "Sign in" too if the login has 
 - **The corner** at the top left, always: the world's name and the zone, "Menu (Esc)", "Map (M)" in a world, and for a hero "Inventory (I)" and "Hero (K)". With free
   points the last one says how many, of attributes and skills together: "Hero (K): 4".
 - **The text of a spectator** at the bottom.
-- **The menu** ([GameMenu](../../../frontend/src/components/GameMenu.js)) or the window of the [inventory](#inventory-window) or the [hero](#hero-window), at the
+- **The menu** ([GameMenu](../../../frontend/src/components/GameMenu.js)) or the window of the [inventory](#inventory-window), the [hero](#hero-window) or the [fires](travel-window.md), at the
   right. `openWindow` of `GameModule` says which one is open, so opening one closes the others.
 - **The [talk window](talk-window.md#the-window)** at the bottom right, in a conversation, whatever `openWindow` says.
 - **Messages** in the middle at the top: "Connecting to server...", an error, or the [way back](#the-way-back), so they show

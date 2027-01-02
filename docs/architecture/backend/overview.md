@@ -112,6 +112,7 @@ backend/
     │   ├── paths.go                  # The ways of script-only enemies around walls
     │   ├── stamina.go, roll.go, guard.go # Stamina, the dodge roll of heroes, the guard of heroes and shieldbearers
     │   ├── hold.go                   # When a player pressed, and when a blow on a hero is settled
+    │   ├── moves.go                  # What a client needs to predict its hero
     │   ├── weapons.go, items.json    # The weapons of heroes and their attack sets
     │   ├── item.go                   # Items on the ground and held, the actions with them
     │   ├── progression.go, progression.json # The levels of heroes, and how experience gives them
@@ -124,6 +125,8 @@ backend/
     │   ├── chain.go                  # The strikes of Chain Lightning, one after the other
     │   ├── hotbar.go                 # The slots of heroes for their active skills
     │   ├── passage.go                # Passages to other zones, and what a hero takes along
+    │   ├── fires.go                  # The fires that a hero has touched
+    │   ├── travel.go                 # The travel of heroes between them
     │   ├── gate.go                   # Gates, their levers and their bosses
     │   ├── story.go, story.json      # The main quest: its chapters, goals and last words
     │   ├── npcs.go, npcs/            # NPCs, their files, and the conversations of heroes

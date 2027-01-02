@@ -156,7 +156,7 @@ The passage to the Crypt, a dungeon, is in the north-east of the Moor.
 - A gate in the Crypt closes the short way between its entrance and the fire deep inside. Walk to the lever on the inner side, and it is open for everybody, for good
 - The Warden waits in the great hall behind the fire deep in the Crypt, and never leaves it. When it raises its glaive it is about to sweep: get out of reach, or behind it. When it bends down and points the glaive at you it is about to charge: step aside. Leave it alone for 5 seconds and it is as good as new. It drops a greatsword, the strongest weapon, the first time that it dies in a world
 - You begin with a sword. Longswords, which hit harder, and bows, which shoot, lie in all zones: pick them up, and equip one at a time. Drop a weapon to give it to another player
-- Touch a fire, and you come back there 3 seconds after you die, also from another zone, with all your weapons
+- Touch a fire, and you come back there 3 seconds after you die, also from another zone, with all your weapons. From one fire you can travel to any other that you have touched, while no enemy is after you
 - Your hero stays yours: leave a game and join it again with the same account, and you have your weapons, your level and your fire back. Without login your name is your hero, and nobody can join under the name of somebody who is playing
 
 | Action | Keyboard and mouse | Xbox controller |
@@ -171,6 +171,7 @@ The passage to the Crypt, a dungeon, is in the north-east of the Moor.
 | Pick up a weapon, or else talk to somebody near you | E | Y |
 | In a conversation, answer | 1, 2, 3, 4, or click an answer | D-pad up and down, then A |
 | End a conversation | Escape, or walk away | Walk away |
+| Beside a fire, choose another one to travel to | T | |
 | Next weapon | Q | RB |
 | Inventory, to equip or drop a weapon | I | |
 | Your hero, to spend the points of its levels and choose the slots of its skills | K | |

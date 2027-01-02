@@ -101,7 +101,7 @@ makes with the Web Audio API. There are no sound files.
 | `bash`, `whirl`, `heavy`, `volley`, `challenge`, `firebolt`, `fireball`, `icebolt`, `nova`, `lightning`, `chain` | The blow of a hero's [active skill](../backend/progression.md#active-skills) falls, or its taunt begins | `SKILL_LOOKS` in Weapons.js, by `attackSound` in ActorGameObject.js |
 | `explosion` | `exploded` | `GameStateManager.handleExploded()` |
 | `roll` | A hero begins to roll (`act` becomes `roll`) | `changeSounds()` of `HeroGameObject` |
-| `checkpoint` | A hero touches another checkpoint (`cp` changes) | `changeSounds()` of `HeroGameObject` |
+| `checkpoint` | A hero touches another checkpoint, or travels to one in its zone (`cp` changes) | `changeSounds()` of `HeroGameObject` |
 | `level` | A hero gets a new level (`lvl` grows) | `changeSounds()` of `HeroGameObject` |
 
 - Every player's sounds play, except those in `OWN_ONLY_SOUNDS` (Sounds.js), for now `checkpoint` and `level`:

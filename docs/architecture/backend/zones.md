@@ -1,12 +1,13 @@
 # Zones and passages
 
-> **Covers**: The zones of a world, the passages between them, the gates in them, the way of a hero from one zone to another, and
+> **Covers**: The zones of a world, the passages between them, travel between fires, the gates in them, the way of a hero from one zone to another, and
 > what belongs to a zone and what to the world.
 >
 > **Code**: [`backend/pkg/engine/server/zones.go`](../../../backend/pkg/engine/server/zones.go),
 > [`backend/pkg/engine/server/world.go`](../../../backend/pkg/engine/server/world.go),
 > [`backend/pkg/engine/server/party.go`](../../../backend/pkg/engine/server/party.go),
 > [`backend/pkg/quest/passage.go`](../../../backend/pkg/quest/passage.go),
+> [`backend/pkg/quest/travel.go`](../../../backend/pkg/quest/travel.go),
 > [`backend/pkg/quest/gate.go`](../../../backend/pkg/quest/gate.go),
 > [`backend/pkg/engine/game_maps/catalog.go`](../../../backend/pkg/engine/game_maps/catalog.go)
 >
@@ -32,7 +33,7 @@ without a database, and also the only room of a training game.
 |---|---|
 | Code, password, name, `scriptedEnemies`, the map it began with | A room with an ID, a tick loop and a sim clock |
 | Its members, at most 16 in all zones together | The members that are in it, and the ones that see each other |
-| For each [hero](worlds.md#whose-hero-it-is) its items, its weapon, its experience, its attributes, its skills, and its checkpoint with the zone of it | The items on its ground, its enemies, its bolts and its gates, and which [bosses](boss.md) have left their weapon |
+| For each [hero](worlds.md#whose-hero-it-is) its items, its weapon, its experience, its attributes, its skills, its checkpoint and all [fires](#travel) that it has touched, with their zones | The items on its ground, its enemies, its bolts and its gates, and which [bosses](boss.md) have left their weapon |
 | The newest saved state of every zone and hero, and the revision | A [game master](game-master.md#game-master) of its own |
 
 - All zones open together when a world is made or wakes, and close together when nobody is in any of them. So a
@@ -68,6 +69,28 @@ room each is an object of type `passage`, with the place and, as `name`, the nam
   those again.
 - A dead hero comes to life at its checkpoint, or at the start of the first zone. If that is in another zone, it goes there
   when its time has come, with its statistics.
+
+## Travel
+
+A **fire** is a checkpoint. A hero keeps every one that it has touched, in all zones (`Actor.fires`, [fires.go](../../../backend/pkg/quest/fires.go)), and has
+their IDs as the state key `fires`, in the order in which it first touched them. They are [saved](worlds.md#what-is-saved) with it, and its checkpoint is always
+among them. `Room.ZoneMaps()` gives the rules the maps of the other zones, by which they know which fires there are.
+
+From one fire it can travel to any other that it has touched, in its own zone and in another one ([travel.go](../../../backend/pkg/quest/travel.go)).
+`{"type": "travel", "target": <ID of a checkpoint>}` asks for it, which an enemy cannot. The next tick does it or drops it (`beginTravel()`):
+
+- **From where:** a hero can travel only if it is alive and within 36 px (`CheckpointTouchPx`) of a fire, and not within 36 px of the one that it names. It must not be in an attack, a roll or a
+  stagger, and no enemy of the zone may have it as its target. The state key `hunted` of a hero says whether one has.
+- **The fire becomes its checkpoint**, and it arrives there at a free place, as after a death, but with all that it
+  keeps in a [passage](#passages). What it does at that moment ends in the same way.
+- **In its zone** it is there in that tick. The way there counts as none, so it goes through no passage in between.
+- **To another zone** it departs at the end of the tick, as at a passage but without one ([the way of a hero](#the-way-of-a-hero)). If the room does not let it
+  go it is due again in each tick, and until it has gone the fire beside it does not become its checkpoint again (`travels.isLeaving`). If it dies first, it
+  goes the way of the dead, to the fire that it chose.
+- **Not again for 3 s** (`TravelEvery`), which go on through zones (`luggage`), so that no page makes two zones send full updates all the time.
+
+`TestTravel_*` has the rules ([travel_test.go](../../../backend/pkg/quest/travel_test.go)) and two heroes at once, a room that lets nobody go and a world that
+closes ([the one of the server](../../../backend/pkg/engine/server/travel_test.go)), and `travel.spec.js` the page.
 
 ## Gates
 

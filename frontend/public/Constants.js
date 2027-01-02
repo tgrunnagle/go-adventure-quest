@@ -223,6 +223,9 @@ export class Constants {
     static NPC_NAME_ABOVE_PX = 8; // from its picture up to the middle of its name
     static NPC_PROMPT_OFFSET_PX = 18; // from its place down to the middle of the text
 
+    static TRAVEL_PX = 36; // how far a hero can be from a fire to travel, CheckpointTouchPx on the server
+    static FIRE_PROMPT_OFFSET_PX = 22; // from its place down to the middle of the text
+
     static PASSAGE_RADIUS_PX = 24; // how near a hero gets to go through, PassageTouchPx on the server
     static PASSAGE_POST_COLOR = '#6d7685';
     static PASSAGE_POST_TOP_COLOR = '#b4c0d0';

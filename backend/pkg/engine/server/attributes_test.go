@@ -305,6 +305,8 @@ func wakesOlder(t *testing.T, version int) (*worldTest, JoinGameHTTPResponse, *G
 		8:  `"version":2,"zones":{"yard":{"version":8,"items":[]}},"heroes":{"username:ANN":{"version":8,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160,"attributes":{"str":2},"skills":{"edge":1}}}`,
 		9:  `"version":2,"zones":{"yard":{"version":9,"items":[]}},"heroes":{"username:ANN":{"version":9,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160,"attributes":{"str":2},"skills":{"edge":1}}}`,
 		10: `"version":2,"zones":{"yard":{"version":10,"items":[]}},"heroes":{"username:ANN":{"version":10,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160,"attributes":{"str":2},"skills":{"edge":1},"slots":["","","",""]}}`,
+		11: `"version":2,"zones":{"yard":{"version":11,"items":[]}},"heroes":{"username:ANN":{"version":11,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160,"attributes":{"str":2},"skills":{"edge":1},"slots":["","","",""]}}`,
+		12: `"version":2,"zones":{"yard":{"version":12,"items":[]}},"heroes":{"username:ANN":{"version":12,"zone":"yard","checkpoint":"checkpoint-14-5","xp":160,"attributes":{"str":2},"skills":{"edge":1},"slots":["","","",""]}}`,
 	}[version]
 	return wakesSaved(t, state)
 }
