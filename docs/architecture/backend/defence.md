@@ -25,7 +25,7 @@ These are the numbers of a hero:
 |---|---|---|
 | Full stamina | 100, and 1 more for each point of [Constitution](progression.md#attributes), and then 6% more for each rank of [Deep Breath](progression.md#skills) | `stamina` of the hero in `kinds.json` |
 | Comes back | 40 per second, from 800 ms after some was last spent | the same |
-| An attack | 15 with a sword, 26 with a longsword, 38 with a greatsword, 12 with a bow | `stamina` of the weapon in `items.json` |
+| An attack | 15 with a sword, 26 with a longsword, 38 with a greatsword, 46 with a mace, 12 with a bow | `stamina` of the weapon in `items.json` |
 | An [active skill](progression.md#active-skills), but a [spell](spells.md#spells), which costs mana | 25 to 35, and 0.25% less for each point on its attribute | `skillTrees` and `activePerPoint` in `progression.json` |
 | A roll | 25 | `roll` of the hero in `kinds.json` |
 | A blocked blow | 1.5 for each point of its damage, and 6% less for each rank of [Bulwark](progression.md#skills) | `guard` of the hero in `kinds.json` |
@@ -41,7 +41,7 @@ These are the numbers of a hero:
 - Coming to life and a reset give all of it back (`live()`).
 
 So a hero without [Deep Breath](progression.md#skills) and with every [attribute](progression.md#attributes) at 10 that strikes on and on with a sword is out of stamina after 7 blows, with a longsword after 4 and
-with a bow after 9. An attack with a greatsword takes longer than the pause, so some is back before the next one, and it never has to stop. A skeleton takes 6 or 7 blows of a sword. A hero without stamina can still roll about every
+with a bow after 9. An attack with a greatsword or a mace takes longer than the pause, so some is back before the next one, and it never has to stop. A skeleton takes 6 or 7 blows of a sword. A hero without stamina can still roll about every
 820 ms and cast [spells](spells.md#spells), but does nothing else then.
 
 ## The roll

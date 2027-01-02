@@ -215,7 +215,7 @@ Each term links to the section that defines it.
   ([the guard](backend/defence.md#the-guard)).
 - **Guard break**: a blow that costs more stamina than who guards has left: the rest hurts, and that one is
   staggered ([the guard](backend/defence.md#the-guard)).
-- **Shieldbearer**: the kind of enemy that guards ([the guard of an enemy](backend/defence.md#the-guard-of-an-enemy)).
+- **Shieldbearer**: the kind of enemy, other than a boss, that guards ([the guard of an enemy](backend/defence.md#the-guard-of-an-enemy)).
 - **Parry**: to raise the guard just before a blow, which then costs nothing and staggers the attacker
   ([the parry](backend/defence.md#the-parry)).
 - **Stagger**: a time in which an actor can do nothing, after a guard break, as its blow is parried, or when a Bash harms it

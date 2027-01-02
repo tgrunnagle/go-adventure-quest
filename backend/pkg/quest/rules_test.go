@@ -827,9 +827,6 @@ func TestShippedMaps(t *testing.T) {
 			for _, kind := range enemyKinds {
 				if kind.Boss != nil {
 					bosses++
-					if mapType == MapMoor && kinds[kind.ID] != 0 {
-						t.Errorf("%s is on the Moor", kind.ID)
-					}
 				}
 			}
 			enemies := len(room.rules.actors)
@@ -858,6 +855,11 @@ func TestShippedMaps(t *testing.T) {
 				}
 				if enemies < 15 || enemies > 20 || len(kinds) != len(enemyKinds)-bosses {
 					t.Errorf("%d enemies, %v, want 15 to 20 with some of each kind but the bosses", enemies, kinds)
+				}
+				for _, kind := range enemyKinds {
+					if kind.Boss != nil && kinds[kind.ID] != 0 {
+						t.Errorf("%s is on the Moor", kind.ID)
+					}
 				}
 				if len(room.rules.checkpoints) != 3 {
 					t.Errorf("%d checkpoints, want 3", len(room.rules.checkpoints))
@@ -1016,13 +1018,13 @@ func TestShippedMaps_Zones(t *testing.T) {
 					}
 					homes[object.GetID()] = zone
 				}
-				// The start of a map that is not the first is where one comes in, so all ways begin at a passage
 				// Gates with a lever stay closed, and those of a boss are open, as they are once it has fallen
 				for _, gate := range room.rules.gates {
 					room.rules.bossesLeft = append(room.rules.bossesLeft, gate.boss)
 				}
 				room.rules.openBossGates()
 				hall := gameMap.GetHall()
+				// The start of a map that is not the first is where one comes in, so all ways begin at a passage
 				reached := walkable(room, func(place) bool { return true })
 				for _, passage := range gameMap.GetPassages() {
 					passages[zone][passage.ID] = passage

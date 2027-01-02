@@ -577,7 +577,7 @@ const drawNPC = (name, { w: width, h: height }) => {
     return render(model, materials, { width, height, up: 5, pose, scale: 0.94 }).base;
 };
 
-// By the names of their frames, with where the ground is and how large a unit is (see render()), so that each fills its frame. The brute has one more, with its head down, and the Warden one that is bent forward
+// By the names of their frames, with where the ground is and how large a unit is (see render()), so that each fills its frame. The brute has one more, with its head down, and the Warden and Mother Osk one each that is bent forward
 const FIGURES = {
     hero: { materials: HERO, model: heroModel },
     skeleton: { materials: SKELETON, model: skeletonModel, up: 4, scale: 1.02 },

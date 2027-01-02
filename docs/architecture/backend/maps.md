@@ -105,7 +105,7 @@ The ID of an [NPC](npcs.md#state) has the `id_prefix` too, but its `id` in the f
 
 ### The maps of the quest
 
-The [quest](quest.md) ships six maps, drawn with the theme `vale`, but for the Crypt and the Drowned Parish, which have their own. Players come to three of them, which are the zones of a world; the other two are for training and tests.
+The [quest](quest.md) ships six maps, drawn with the theme `vale`, but for the Crypt and the Drowned Parish, which have their own. Players come to four of them, which are the zones of a world; the other two are for training and tests.
 - `vale`, of 100×75 cells (2000×1500 px) with a screen of 40×30 cells: 15 enemies, five checkpoints, a
   longsword and a bow in the camp at the start, and one more of each farther out. One archer stands alone
   south of the camp. A hero that leaves the camp by its south opening and runs straight east, between two
