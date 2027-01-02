@@ -25,9 +25,10 @@ const actorFrames = ['hero', 'heroTint', 'skeleton', 'archer', 'marauder', 'hunt
 // The brute is larger. Its second row has the head down, for its charge
 const bruteFrames = ['brute', 'bruteLow'].flatMap((kind, row) => actorRow(kind, 252 + row * 52, 48, 52));
 
-// The Warden and Mother Osk are the largest. He is below the rolls. Its second row has it bent forward, for its charge
+// The Warden and Mother Osk are the largest. The two rows of the Warden are below the rolls, and the second one has the
+// Warden bent forward, for the charge
 const wardenFrames = ['warden', 'wardenLow'].flatMap((kind, row) => actorRow(kind, 468 + row * 64, 56, 64));
-// Mother Osk in the same two ways, below him
+// The two rows of Mother Osk, upright and bent forward too, are below those of the Warden
 const oskFrames = ['osk', 'oskLow'].flatMap((kind, row) => actorRow(kind, 596 + row * 64, 56, 64));
 
 // A hero in a roll, in the same directions: four quarters of a turn forward, and the same of what is to be tinted.
