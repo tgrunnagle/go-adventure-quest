@@ -4,7 +4,7 @@ import { groundOval, project, projectAngle, projectedLength } from '../Camera.js
 import { Constants } from '../Constants.js';
 import { drawNova } from '../NovaEffects.js';
 import { playerColor } from '../PlayerColor.js';
-import { levelShare, novaReachOf, skillSlots, sweepOfSkill, tauntRadiusOf } from '../Progression.js';
+import { Cooldowns, levelShare, novaReachOf, skillSlots, sweepOfSkill, tauntRadiusOf } from '../Progression.js';
 import { FRAMES, ROLL_FRAMES, sprites } from '../Sprites.js';
 import { bowPose, MAUL_RAISED_RAD, REST_RAD, SKILL_LOOKS, sweepPose, weaponAngle, weaponOf } from '../Weapons.js';
 import { drawAtScale, drawOutlinedText, GameObjectWithPosition } from './GameObject.js';
@@ -242,11 +242,17 @@ export class HeroGameObject extends ActorGameObject {
     healthColor = Constants.HERO_HEALTH_COLOR;
     // Where its last roll goes, as an index in FACINGS
     rollFacing = 0;
+    cooldowns = new Cooldowns();
     staminaFlashStartMs = null;
     manaFlashStartMs = null;
     // For the hero of this page's player, its Prediction, and what that said last (see at() there), or null
     prediction = null;
     predicted = null;
+
+    constructor(serverState, clientState) {
+        super(serverState, clientState);
+        this.cooldowns.note(this.serverState);
+    }
 
     // The hero of this page's player is where its inputs lead, and does what they say
     interpPosition(timestamp) {
@@ -312,6 +318,7 @@ export class HeroGameObject extends ActorGameObject {
     setServerState(state, key = null) {
         const { act } = this.serverState;
         super.setServerState(state, key);
+        this.cooldowns.note(this.serverState);
         // interpPosition() notes a predicted roll
         if (!this.predicted && this.serverState.act === ROLL) {
             this.noteRoll(act !== ROLL, this.serverState.dx, this.serverState.dy, this.serverState.dir);
@@ -435,15 +442,24 @@ export class HeroGameObject extends ActorGameObject {
         drawAtScale(canvasCtx, x, top - 13, gamePxPerOverlayPx, () => drawOutlinedText(canvasCtx, this.serverState.name));
     }
 
-    // The bar with its active skills to the right of its numbers, from left on and down to bottom
-    drawSkills(canvasCtx, left, bottom, simMs) {
+    // The bar with its active skills to the right of its numbers, from left on and down to bottom. Behind the texts of a slot a
+    // shade sinks as the cooldown runs down, and as that is over the slot flashes
+    drawSkills(canvasCtx, left, bottom, timestamp, simMs) {
         const [width, height] = [Constants.HUD_SKILL_WIDTH_PX, Constants.HUD_SKILL_HEIGHT_PX];
         const [top, padding] = [bottom - height, Constants.HUD_SKILL_PADDING_PX];
         canvasCtx.textBaseline = 'top';
-        skillSlots(this.serverState, simMs).forEach(({ key, name, isDimmed, secondsLeft }, i) => {
+        this.cooldowns.show(timestamp, simMs);
+        skillSlots(this.serverState, simMs, this.cooldowns).forEach(({ key, id, name, isDimmed, secondsLeft, shareLeft }, i) => {
             const x = left + i * (width + Constants.HUD_BAR_GAP_PX);
             canvasCtx.fillStyle = Constants.HUD_BG_COLOR;
             canvasCtx.fillRect(x, top, width, height);
+            if (shareLeft > 0) {
+                canvasCtx.fillStyle = Constants.HUD_SKILL_SHADE_COLOR;
+                canvasCtx.fillRect(x, bottom - height * shareLeft, width, height * shareLeft);
+            } else if (this.cooldowns.isFlashing(id, timestamp)) {
+                canvasCtx.fillStyle = Constants.HUD_SKILL_READY_COLOR;
+                canvasCtx.fillRect(x, top, width, height);
+            }
             canvasCtx.save();
             if (!name || isDimmed || secondsLeft > 0) canvasCtx.globalAlpha = Constants.HUD_SKILL_DIMMED_ALPHA;
             canvasCtx.fillStyle = Constants.HUD_TEXT_COLOR;
@@ -503,7 +519,7 @@ export class HeroGameObject extends ActorGameObject {
         canvasCtx.textAlign = 'left';
         canvasCtx.fillText(`Weapon: ${this.weapon.name}`, left + padding, textY + Constants.HUD_LINE_HEIGHT_PX);
 
-        this.drawSkills(canvasCtx, left + barWidth + 2 * padding + Constants.HUD_BAR_GAP_PX, top + boxHeight, simMs);
+        this.drawSkills(canvasCtx, left + barWidth + 2 * padding + Constants.HUD_BAR_GAP_PX, top + boxHeight, timestamp, simMs);
 
         if (dead) {
             canvasCtx.font = Constants.HUD_DEAD_FONT;

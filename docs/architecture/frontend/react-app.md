@@ -300,7 +300,7 @@ otherwise works as the inventory window does, in whose place it opens.
 - **+1** of a skill learns a rank, and is disabled without a free skill point, at the last rank, and without what the skill needs, which its row says: "Needs 20 Constitution",
   "Needs Vigor". **−1** takes a rank back, and is disabled at rank 0 and for a rank that another skill needs: "Bulwark needs rank 1".
 - An [active skill](../backend/progression.md#active-skills) shows its damage with the weapon in hand now and at the next rank, or "Needs a melee weapon" with one that it does not work with. A [spell](../backend/spells.md#spells) shows its own damage, whatever the weapon. Below that are
-  its synergy, how far it explodes or reaches, whom it strikes and how long it slows, its stamina, rounded up, or of a spell its mana, and its cooldown. Challenge shows how much it heals, and below that its taunt.
+  its synergy, how far it explodes or reaches, whom it strikes and how long it slows, its stamina, rounded up, or of a spell its mana, and its cooldown, once learned that of `times` if that has it. Challenge shows how much it heals, and below that its taunt.
 - **Slot 1 to 4**: a learned active skill has a button for each [slot](../backend/progression.md#slots). The one that it is in is pressed (`aria-pressed`). Another one
   moves it there, where it changes places with what is there, and the pressed one empties its slot.
 - **Take back all points** does not ask, since it costs nothing to spend them again.

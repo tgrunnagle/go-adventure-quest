@@ -179,6 +179,9 @@ export class Constants {
     static HUD_SKILL_FONT = '16px VT323, Arial';
     static HUD_SKILL_DIMMED_ALPHA = 0.55; // what is less could not be read
     static HUD_SKILL_COOLDOWN_COLOR = '#e0b04a';
+    static HUD_SKILL_SHADE_COLOR = 'rgba(40, 64, 128, 0.55)'; // over what is left of a cooldown, behind the texts
+    static HUD_SKILL_READY_COLOR = 'rgba(255, 226, 176, 0.45)'; // of the flash when it is over
+    static HUD_SKILL_READY_MS = 200; // how long that lasts
     static HUD_BOSS_WIDTH_PX = 420; // of the health bar of a boss, in the lower middle and higher than that, if there is so much room
     static HUD_BOSS_MIN_WIDTH_PX = 180;
     static HUD_DEAD_FONT = '48px VT323, Arial';

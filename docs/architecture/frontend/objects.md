@@ -151,7 +151,9 @@ level. Progression.js has a copy of the server's `progression.json`, which a uni
 
 **The active skills** are in a bar to the right of the numbers of the HUD (`drawSkills()`), the hero's four [slots](../backend/progression.md#slots) with the keys 1 to 4 (`skillSlots()` in Progression.js, from `bar`). A slot
 has the name of its [skill](../backend/progression.md#active-skills), and in its cooldown the seconds that are left, rounded up, from `cd` and the
-sim time that the page shows. It is dimmed when it is empty, in the cooldown, with a weapon that the skill does not work with, and without stamina, or, for a [spell](../backend/spells.md#spells), without the mana for it.
+sim time that the page shows. Behind the texts a shade sinks as the cooldown runs down, and when it is over the slot flashes once, for
+`HUD_SKILL_READY_MS` (200 ms). `Cooldowns` in Progression.js keeps the length that `times` had when `cd` got its new end, so a point that is moved meanwhile does not make the
+shade jump; after a rejoin it takes the one of then, and the shade is never more than full. The slot is dimmed when it is empty, in the cooldown, with a weapon that the skill does not work with, and without stamina, or, for a [spell](../backend/spells.md#spells), without the mana for it.
 
 **The stamina bar** is below that of the health in the HUD, `st` of `mst`. Its background flashes for
 `HUD_BAR_FLASH_MS` (300 ms) when the player presses an attack, a skill, a roll or the guard with `st` at 0
