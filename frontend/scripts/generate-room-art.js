@@ -103,6 +103,18 @@ function drawGround(p, ground) {
     return places;
 }
 
+// Returns what draws rectangles on the picture of a ground with those pixels. A pixel outside of the diamond is inside of
+// a neighbour, which has the same picture
+function upright(p, places) {
+    return (x, y, w, h, color) => {
+        for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) {
+            for (const [column, row] of [[i, j], ...[-1, 1].flatMap(a => [-1, 1].map(b => [i + a * WIDTH / 2, j + b * HEIGHT / 2]))]) {
+                if (places.has(`${column},${row}`)) p.set(column, row, color);
+            }
+        }
+    };
+}
+
 // ----------------------------------------------------------------------- vale
 
 // A square of the ground, as rows of colours, and what draws rectangles on it that go on at the opposite edge
@@ -208,16 +220,7 @@ function drawVale(p) {
     drawGrass(rect);
     drawEarth(rect);
     drawCobbles(rect);
-    const places = drawGround(p, ground);
-
-    // A pixel outside of the diamond is inside of a neighbour, which has the same picture
-    const spot = (x, y, w, h, color) => {
-        for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) {
-            for (const [column, row] of [[i, j], ...[-1, 1].flatMap(a => [-1, 1].map(b => [i + a * WIDTH / 2, j + b * HEIGHT / 2]))]) {
-                if (places.has(`${column},${row}`)) p.set(column, row, color);
-            }
-        }
-    };
+    const spot = upright(p, drawGround(p, ground));
     drawTufts(spot);
     drawRoots(spot);
     drawStones(spot);
@@ -255,9 +258,70 @@ function drawCrypt(p) {
     drawGround(p, ground);
 }
 
+// --------------------------------------------------------------------- parish
+
+// Water that has come over the grass, in wide shallow pools with a rim of mud, in which the moon shows as short strokes
+function drawFlood(rect) {
+    const pools = Array.from({ length: 13 }, () => [groundPlace(), groundPlace(), randomInt(20, 52)]);
+    for (const [x, y, r] of pools) eachPatchRow(x, y, r + 5, (...row) => rect(...row, 1, '#3b3a32'));
+    for (const [x, y, r] of pools) eachPatchRow(x, y, r, (...row) => rect(...row, 1, '#22363c'));
+    for (const [x, y, r] of pools) {
+        eachPatchRow(x, y, Math.round(r * 0.7), (...row) => rect(...row, 1, '#1d2f37'));
+        for (let i = 0; i < r / 4; i++) {
+            const [dx, dy] = [randomInt(-r, r) * 0.6, randomInt(-r, r) * 0.6].map(Math.round);
+            rect(x + dx, y + dy, randomInt(6, 14), 2, pick(['#375259', '#304b55', '#3d5a5f']));
+        }
+    }
+}
+
+// Paving of the squares, sunk and green, of which the water has taken most
+function drawSunkenPaving(rect) {
+    for (let i = 0; i < 6; i++) {
+        const [x, y, columns, rows] = [groundPlace(), groundPlace(), randomInt(3, 5), randomInt(2, 4)];
+        for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) {
+            if (randomInt(0, 3) === 0) continue;
+            const [left, top, w, h] = [x + column * 20 + (row % 2) * 9, y + row * 16, randomInt(15, 17), randomInt(12, 13)];
+            rect(left - 2, top - 2, w + 4, h + 4, '#263029');
+            rect(left, top, w, h, pick(['#47544b', '#4c5a50', '#414e48']));
+            rect(left, top, w, 2, '#525f55');
+        }
+    }
+}
+
+// Reeds in clumps, and planks that have floated off
+function drawReeds(spot) {
+    for (let i = 0; i < 190; i++) {
+        const [x, y] = anywhere();
+        for (let j = 0; j < 4; j++) {
+            const height = randomInt(3, 7);
+            spot(x + j * 2, y - height, 1, height, pick(['#4f5d45', '#48563f', '#2c3a30']));
+        }
+    }
+    for (let i = 0; i < 9; i++) {
+        const [x, y, length] = [...anywhere(), randomInt(10, 20)];
+        for (let j = 0; j < length; j++) {
+            spot(x + j, y + Math.floor(j / 2), 1, 2, '#5b5142');
+            spot(x + j, y + Math.floor(j / 2) + 2, 1, 1, '#25231e');
+        }
+    }
+}
+
+// Grey-green grass that stands in water. That is only drawn: who walks through it is as fast as elsewhere
+function drawParish(p) {
+    const { ground, rect } = flatGround('#35423c');
+    for (let i = 0; i < 46; i++) {
+        const color = pick(['#303c37', '#3a4840', '#404e42']);
+        eachPatchRow(groundPlace(), groundPlace(), randomInt(14, 46), (x, y, w) => rect(x, y, w, 1, color));
+    }
+    drawSunkenPaving(rect);
+    drawFlood(rect);
+    drawReeds(upright(p, drawGround(p, ground)));
+}
+
 const BACKDROPS = {
     vale: drawVale,
     crypt: drawCrypt,
+    parish: drawParish,
 };
 
 Object.keys(ROOM_THEMES).forEach((theme) => {

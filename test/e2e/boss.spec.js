@@ -16,7 +16,7 @@ const MOST_SWORD_DAMAGE = 28;
 // Of the main quest (see backend/pkg/quest/story.json)
 const LAST_WORDS = 'Then you hold it.';
 const GOAL = 'Cross the Moor and end what stirs in the Crypt';
-const NEXT_GOAL = 'Rest at the fire. The way on is not open yet';
+const NEXT_GOAL = 'Follow the bells into the Drowned Parish';
 
 // Notes in the page from now on: who hits whom in the fight with the Warden, and with which attack of it, what the page
 // shows of its health, and how it draws the wind-ups of its attacks

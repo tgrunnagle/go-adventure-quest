@@ -105,7 +105,7 @@ The ID of an [NPC](npcs.md#state) has the `id_prefix` too, but its `id` in the f
 
 ### The maps of the quest
 
-The [quest](quest.md) ships five maps, drawn with the theme `vale`, but for the Crypt, which has its own. Players come to three of them, which are the zones of a world; the other two are for training and tests.
+The [quest](quest.md) ships six maps, drawn with the theme `vale`, but for the Crypt and the Drowned Parish, which have their own. Players come to three of them, which are the zones of a world; the other two are for training and tests.
 - `vale`, of 100×75 cells (2000×1500 px) with a screen of 40×30 cells: 15 enemies, five checkpoints, a
   longsword and a bow in the camp at the start, and one more of each farther out. One archer stands alone
   south of the camp. A hero that leaves the camp by its south opening and runs straight east, between two
@@ -120,6 +120,11 @@ The [quest](quest.md) ships five maps, drawn with the theme `vale`, but for the 
   to the second fire, deep inside, leads through four halls. A [gate](zones.md#gates) with its lever
   on the side of the second fire joins the two rooms, and makes that way less than a third as long. The longsword and the bow lie in two halls off the way, beyond the first hall.
   Behind the second fire is the hall of the [Warden](boss.md), of 54×42 cells with nothing else in it.
+- `parish`, the Drowned Parish, of 120×90 cells (2400×1800 px) with a screen of 40×30 cells and the theme `parish`: squares with houses, which are blocks, joined by
+  causeways three cells wide, on which a hero can hardly step out of the way of a charge. The water is only [drawn](../frontend/rendering.md#ground-blocklayerjs), and slows nobody. It has
+  20 enemies (5 shieldbearers, more than any other map, 6 skeletons, 2 each of archers, hunters, marauders and brutes, and Mother Osk). One arrives in the north-west, in sight of the first fire.
+  The second fire is in the last square before the hall of [Mother Osk](boss.md), of 50×34 cells in the south-east. Off the way between them are the square in the north-east with the longsword, that in the
+  south-west with the bow, and those in the west and in the east, where brutes wait.
 - `arena`, of 40×30 cells (800×600 px), so one screen: some cover, a longsword and a bow beside the start,
   and a skeleton, an archer and a brute, all of which see the start.
 - `ruins`, of 40×30 cells: a skeleton and two marauders, each in a corner of its own between walls of 200 px
@@ -128,12 +133,12 @@ The [quest](quest.md) ships five maps, drawn with the theme `vale`, but for the 
   can meet each of them alone. The wall beside the start has a foot, in whose corner a hero is out of sight.
   The map has no items and no checkpoints.
 
-Their order in the list is `vale`, `arena`, `ruins`, `moor`, `crypt`. A room keeps the map it was created with. Their layouts
+Their order in the list is `vale`, `arena`, `ruins`, `moor`, `crypt`, `parish`. A room keeps the map it was created with. Their layouts
 also have `C`, a checkpoint, and the homes of enemies: `E` for a skeleton, `A` for an archer,
-`R` for a brute, `M` for a marauder, `H` for a hunter, `S` for a shieldbearer and `K` for the Warden, the `cell` of each kind in `kinds.json`.
+`R` for a brute, `M` for a marauder, `H` for a hunter, `S` for a shieldbearer, `K` for the Warden and `O` for Mother Osk, the `cell` of each kind in `kinds.json`.
 [Items](items.md) lie at `L`, a longsword, and `W`, a bow, the `cell` of each weapon in `items.json`.
 `TestShippedMaps` checks that each map is closed, that everybody in it stands on free ground, and that a hero
-can walk to every item, and that the Crypt is as above (`checkCrypt()`). `TestShippedMaps_Zones` checks each world of several zones: every map is larger than the screen in both
+can walk to every item, and that the Crypt and the Parish are as above (`checkCrypt()`, `checkParish()`). `TestShippedMaps_Zones` checks each world of several zones: every map is larger than the screen in both
 directions, each passage leads back, both ends can be walked to, no enemy sees an arrival, and no ID is there twice.
 
 The `theme` of the metadata names the art the game client draws the map with, a key of `ROOM_THEMES`

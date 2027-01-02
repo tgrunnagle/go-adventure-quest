@@ -22,6 +22,8 @@ The main quest is the same in every world: a list of **chapters**, each of which
 | `goal` | What the page shows until that one has fallen |
 | `lastWords` | What it says as it falls |
 
+There are two chapters, that of the Warden in the Crypt and that of Mother Osk in the Drowned Parish.
+
 `parseStory()` refuses a boss that does not exist or that two chapters have, a text that is missing and a key that it does not know.
 The server does not start with such a file.
 

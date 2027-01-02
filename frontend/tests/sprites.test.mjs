@@ -215,6 +215,14 @@ test('AC2.3: the Crypt has a backdrop and tiles of its own', () => {
     ['colors', 'shades', 'tops', 'sides'].forEach(part => assert.notDeepEqual(crypt[part], vale[part], part));
 });
 
+test('the Parish has a backdrop and tiles of its own', () => {
+    const data = theme => readFileSync(new URL(`../public/sprites/${backdropSheet(theme)}.png`, import.meta.url));
+    for (const other of ['vale', 'crypt']) {
+        assert.notDeepEqual(data('parish'), data(other));
+        ['colors', 'shades', 'tops', 'sides'].forEach(part => assert.notDeepEqual(roomTiles.TILE_ART.parish[part], roomTiles.TILE_ART[other][part], part));
+    }
+});
+
 // CI runs only this component's tests when only the client's themes change
 test('every map of the server names a theme', () => {
     const maps = new URL('../../backend/pkg/quest/maps/', import.meta.url);

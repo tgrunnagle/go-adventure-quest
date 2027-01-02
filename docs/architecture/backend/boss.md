@@ -10,7 +10,7 @@
 > objects of the client](../frontend/objects.md)
 
 A **boss** is an enemy of a kind with more than one attack, which stays in one part of a map, its hall, and leaves a weapon the first
-time that it dies. The **Warden** is at the cell `K` in the south-west of the [Crypt](maps.md#the-maps-of-the-quest). **Mother Osk**, whose cell is `O`, guards while she does not attack. Both are
+time that it dies. The **Warden** is at the cell `K` in the south-west of the [Crypt](maps.md#the-maps-of-the-quest). **Mother Osk**, at the cell `O` in the south-east of the Drowned Parish, guards while she does not attack. Both are
 [script-only](enemies.md#script-only-enemies), so no model and no training step can control them.
 
 ## Numbers

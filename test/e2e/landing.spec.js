@@ -185,7 +185,7 @@ test('AC1.9 of #64: the lobby shows no map, and a new world starts in the Vale f
   const alice = await newPlayerPage();
   const asked = [];
   alice.on('request', request => asked.push(new URL(request.url()).pathname));
-  const expectNoMap = () => expect(alice.locator('body')).not.toContainText(/\b(map|vale|moor|arena|ruins|crypt)\b/i);
+  const expectNoMap = () => expect(alice.locator('body')).not.toContainText(/\b(map|vale|moor|arena|ruins|crypt|parish)\b/i);
   await alice.goto('/');
   await expect(button(alice, 'Create New World')).toBeVisible();
   await expectNoMap();

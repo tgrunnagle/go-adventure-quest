@@ -794,7 +794,7 @@ func TestShippedMaps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(slices.Sorted(slices.Values(shipped)), []string{string(MapArena), string(MapCrypt), string(MapMoor), string(MapRuins), string(MapVale)}) {
+	if !slices.Equal(slices.Sorted(slices.Values(shipped)), []string{string(MapArena), string(MapCrypt), string(MapMoor), string(MapParish), string(MapRuins), string(MapVale)}) {
 		t.Fatalf("the maps are %v", shipped)
 	}
 	metadata, err := maps.Metadata()
@@ -871,6 +871,11 @@ func TestShippedMaps(t *testing.T) {
 					t.Errorf("the theme is %q, want crypt", theme)
 				}
 				checkCrypt(t, room, enemies)
+				if items["longsword"] != 1 || items["bow"] != 1 || len(items) != 2 {
+					t.Errorf("the items are %v, want a longsword and a bow", items)
+				}
+			case MapParish:
+				checkParish(t, room, enemies)
 				if items["longsword"] != 1 || items["bow"] != 1 || len(items) != 2 {
 					t.Errorf("the items are %v, want a longsword and a bow", items)
 				}

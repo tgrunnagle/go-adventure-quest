@@ -57,7 +57,7 @@ shadows of the walls once to an offscreen canvas, which `render()` copies to the
 blocks' points, the world's size or the theme change, or the theme's backdrop loads, so the periodic full update does not redraw it.
 
 **Theme.** `ROOM_THEMES` in [RoomThemes.js](../../../frontend/public/RoomThemes.js) lists the themes
-a room can be drawn with, for now `vale` and `crypt`. Each map of the server names one, which
+a room can be drawn with, for now `vale`, `crypt` and `parish`. Each map of the server names one, which
 arrives as `mapTheme` in `RejoinGameResponse` and in every full update, and goes to `setTheme()`.
 `handleGameStateUpdate()` ignores the `mapTheme` of a full update older than the last full one it
 applied, like its blocks (see [Order of updates](protocol.md#order-of-updates)). A name this client

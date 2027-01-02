@@ -1,0 +1,16 @@
+{
+  "map_name": "The Drowned Parish",
+  "order": 6,
+  "theme": "parish",
+  "layout_file": "parish_layout.txt",
+  "origin_index": {"x": 0, "y": 0},
+  "spawn_indices": [{"x": 6, "y": 5}],
+  "view_size": {"x": 120, "y": 90},
+  "screen_size": {"x": 40, "y": 30},
+  "id_prefix": "parish",
+  "fires": [
+    {"cell": {"x": 10, "y": 8}, "name": "The Lychgate"},
+    {"cell": {"x": 59, "y": 73}, "name": "The Bell Green"}
+  ],
+  "hall": {"x": 69, "y": 55, "width": 50, "height": 34}
+}

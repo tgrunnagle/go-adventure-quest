@@ -105,7 +105,7 @@ func TestHandleGetMaps_Fires(t *testing.T) {
 			}
 		}
 	}
-	if want := (map[string]int{"vale": 5, "moor": 3, "crypt": 2, "arena": 0, "ruins": 0}); fmt.Sprint(counts) != fmt.Sprint(want) {
+	if want := (map[string]int{"vale": 5, "moor": 3, "crypt": 2, "parish": 2, "arena": 0, "ruins": 0}); fmt.Sprint(counts) != fmt.Sprint(want) {
 		t.Errorf("the maps have %v fires, want %v", counts, want)
 	}
 }

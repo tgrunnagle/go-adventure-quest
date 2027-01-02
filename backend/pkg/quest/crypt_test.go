@@ -74,7 +74,7 @@ func checkCrypt(t *testing.T, room *testRoom, enemies int) {
 		t.Error("no hero can walk to the lever with the gate closed")
 	}
 	checkCryptWays(t, room, room.rules.actors[:enemies], entrance, deep)
-	checkBossHall(t, room, room.rules.actors[:enemies], entrance, deep)
+	checkBossHall(t, room, room.rules.actors[:enemies], entrance, deep, 50, 40)
 }
 
 // checkCryptWays fails the test if the way between the fires, or that to an item, is not as it has to be.
@@ -110,13 +110,13 @@ func checkCryptWays(t *testing.T, room *testRoom, enemies []*Actor, entrance, de
 	}
 }
 
-// checkBossHall fails the test unless the hall of the map is free ground of at least 50x40 cells, further from the first
-// fire than the deep one, with the Warden in it, which no other enemy sees.
-func checkBossHall(t *testing.T, room *testRoom, enemies []*Actor, entrance, deep place) {
+// checkBossHall fails the test unless the hall of the map is free ground of at least so many cells, further from the first
+// fire than the deep one, with a boss in it, which no other enemy sees.
+func checkBossHall(t *testing.T, room *testRoom, enemies []*Actor, entrance, deep place, columns, rows float64) {
 	t.Helper()
 	hall := room.gameMap.GetHall()
-	if hall == nil || hall.Right-hall.Left < 50*20 || hall.Bottom-hall.Top < 40*20 {
-		t.Fatalf("the hall is %v, want one of at least 50x40 cells", hall)
+	if hall == nil || hall.Right-hall.Left < columns*20 || hall.Bottom-hall.Top < rows*20 {
+		t.Fatalf("the hall is %v, want one of at least %vx%v cells", hall, columns, rows)
 	}
 	bosses := 0
 	for _, a := range enemies {

@@ -184,7 +184,7 @@ type `hero` or `enemy`) has:
 
 A `bolt` has `id`, `x`, `y`, `dx`, `dy`, `dir`, `rad`, the `fac` of its shooter, `atk`, its skill or empty, and `z`, only how high it is drawn. A `checkpoint` has `id`,
 `x` and `y`, an `item` has [its own keys](items.md#items), an `npc` [too](npcs.md#state), a `passage` has `id`, `x`, `y` and `name`, that of the map it leads to, and a `gate` has `id`, `x`, `y`, `pts`, `lever` (`X` and `Y`, if any) and `open`. IDs of checkpoints, enemies and items name
-their cell on the map, such as `enemy-30-9`, and on the Moor and in the Crypt the map too, such as `enemy-moor-96-45` ([why](maps.md#ids-that-worlds-keep)).
+their cell on the map, such as `enemy-30-9`, and on the Moor, in the Crypt and in the Parish the map too, such as `enemy-moor-96-45` ([why](maps.md#ids-that-worlds-keep)).
 
 | Event | Data |
 |-------|------|

@@ -95,7 +95,7 @@ func TestHandleGetMaps_Quest_ValeFirst(t *testing.T) {
 			t.Errorf("map %q is of the game %q, want quest", m.Type, m.Game)
 		}
 	}
-	if want := []string{"vale", "arena", "ruins", "moor", "crypt"}; !slices.Equal(types, want) {
+	if want := []string{"vale", "arena", "ruins", "moor", "crypt", "parish"}; !slices.Equal(types, want) {
 		t.Errorf("the maps are %v, want %v", types, want)
 	}
 }
@@ -106,7 +106,7 @@ func TestHandleCreateGame_UnknownMap_RefusedWithValidMaps(t *testing.T) {
 	s := NewServer(quest.Quest{})
 	rr := doJSON(t, s.HandleCreateGame, http.MethodPost, "/api/createGame",
 		CreateGameHTTPRequest{PlayerName: "player", RoomName: "room", MapType: "default"}, nil)
-	assertRefused(t, rr, http.StatusBadRequest, "invalid mapType 'default', valid types are: [vale arena ruins moor crypt]")
+	assertRefused(t, rr, http.StatusBadRequest, "invalid mapType 'default', valid types are: [vale arena ruins moor crypt parish]")
 	if ids := s.roomManager.GetGameRoomIDs(); len(ids) != 0 {
 		t.Errorf("rooms %v after a refused create, want none", ids)
 	}
