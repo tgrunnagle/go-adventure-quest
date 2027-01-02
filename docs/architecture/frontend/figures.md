@@ -91,13 +91,16 @@ node scripts/generate-actor-art.js sword        # only one
 node scripts/generate-actor-art.js --preview    # also .preview/clips.html
 ```
 
+`quest.png` has the pictures of the weapons on the ground, from the same shapes. So a change of the shapes or the colours of a weapon also needs
+`node scripts/generate-quest-art.js`.
+
 The page in `.preview/` shows each clip with each weapon at the speed of the game. It is not checked in.
 
 ## Add a weapon
 
-1. Add its entry to `THINGS` in hero.js. A blade is `holdsBlade()` with its measures. Anything else has, as the bow: `hangsOn: 'hand'`, its `clips`, its `materials`,
+1. Add it to `WEAPONS` with its `layer`, its `sweep` if it is a blade, and the `clips` in which a hero stands, walks and strikes with it.
+2. Add its entry to `THINGS` in hero.js. A blade is `holdsBlade()` with its measures, and shows in its `clips` of `WEAPONS` and those of `CLIPS_OF_BLADES`. Anything else has, as the bow: `hangsOn: 'hand'`, its `clips`, its `materials`,
    `frame(pose, joints)` (the hand that holds it, and its axes), `shapes(pose, joints)` in that frame, and `lying`: how it lies as an item, with its axes, its extent and its shapes.
-2. Add it to `WEAPONS` with its `layer`, and the `clips` in which a hero stands, walks and strikes with it.
 3. Name the frame of its picture on the ground in `FRAMES` with the same name. The script renders it from the same shapes (`drawItem()`), with a shorter blade.
 4. Run `generate-actor-art.js` and `generate-quest-art.js`. The unit tests check its grip, its tip and its brightness.
 

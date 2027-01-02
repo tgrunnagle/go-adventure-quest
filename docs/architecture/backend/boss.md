@@ -74,8 +74,8 @@ before there was a Warden has none there, so it finds one in its Crypt.
 
 ## Another boss
 
-It needs a kind in `kinds.json`, with a copy in bot2, a weapon without a cell in `items.json`, with a copy in bot2 and a look and a
-sprite in [Weapons.js](../../../frontend/public/Weapons.js), a map with a `hall` and its
+It needs a kind in `kinds.json`, with a copy in bot2, a weapon without a cell in `items.json`, with a copy in bot2 and, as a hero can hold it, a look and
+[pictures](../frontend/figures.md#add-a-weapon), a map with a `hall` and its
 cell, a sprite, and a look in `ENEMY_LOOKS`. A page tells its attacks apart by their mechanics. It can have a [chapter](main-quest.md#another-chapter) of the main quest. A map has one hall, and all bosses on it share it.
 
 ## Tests
