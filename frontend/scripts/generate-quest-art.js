@@ -44,8 +44,8 @@ const STEEL = ['#f1f5fa', '#c3ccd8', '#7d8896', '#59626f'];
 const OLD_IRON = ['#c9ced4', '#8e8f95', '#6c5f58', '#4c4240'];
 const OLD_BONE = ['#f3ecd9', '#d9cfb6', '#ab9f84', '#7a705c'];
 
-// The weapons of heroes as they lie on the ground, from the models that heroes hold
-Object.keys(THINGS).forEach(name => drawFrame(name, picture => picture.paste(drawItem(name, FRAMES[name]), 0, 0)));
+// The weapons of heroes as they lie on the ground, from the models that heroes hold. What is worn has no such picture
+Object.keys(THINGS).filter(name => THINGS[name].lying).forEach(name => drawFrame(name, picture => picture.paste(drawItem(name, FRAMES[name]), 0, 0)));
 
 // The long blade of the Warden on a pole, with a hook at its back
 drawWeapon('glaive', (p) => {

@@ -95,7 +95,8 @@ The page in `.preview/` shows each clip with each weapon at the speed of the gam
 
 ## Add a weapon
 
-1. Add its entry to `THINGS` in hero.js: its shapes along its first axis from the hand, and its `clips`.
+1. Add its entry to `THINGS` in hero.js. A blade is `holdsBlade()` with its measures. Anything else has, as the bow: `hangsOn: 'hand'`, its `clips`, its `materials`,
+   `frame(pose, joints)` (the hand that holds it, and its axes), `shapes(pose, joints)` in that frame, and `lying`: how it lies as an item, with its axes, its extent and its shapes.
 2. Add it to `WEAPONS` with its `layer`, and the `clips` in which a hero stands, walks and strikes with it.
 3. Name the frame of its picture on the ground in `FRAMES` with the same name. The script renders it from the same shapes (`drawItem()`), with a shorter blade.
 4. Run `generate-actor-art.js` and `generate-quest-art.js`. The unit tests check its grip, its tip and its brightness.

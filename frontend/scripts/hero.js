@@ -91,13 +91,13 @@ function frameOfBlade(weapon, taken, { rightHand }) {
     const way = unit(add(tip, rightHand.at, -1)).map(settled);
     return { at: rightHand.at, axes: [way, [-way[1], way[0], 0], [0, 0, 1]] };
 }
-const holdsBlade = (weapon, shapes) => ({
+const holdsBlade = (weapon, blade, shapes = swordShapes(blade)) => ({
     hangsOn: 'hand',
     clips: CLIPS_OF[weapon],
     materials: WEAPON_MATERIALS,
     frame: (taken, joints) => frameOfBlade(weapon, taken, joints),
     shapes: (taken, joints) => hang(frameOfBlade(weapon, taken, joints), shapes(tipOf(weapon) - HELD_AT)),
-    lying: shapes,
+    lying: { axes: [[0, -1, 0], [0, 0, -1], [1, 0, 0]], from: -blade.handle - 2.4, half: blade.guard + 1, shapes },
 });
 const CLIPS_OF = {
     sword: ['stand', 'walk', 'strike', ...SHARED],
@@ -109,18 +109,21 @@ const CLIPS_OF = {
 // What a hero can have equipped, by the name of its layer. hangsOn is the joint on which it hangs: what hangs on a hand is
 // drawn in two parts, one behind the body and one in front of it, and everything else in one, over the body and under what the
 // hands hold. clips are the clips in which it shows, or all if it has none, materials the colours, and shapes(pose, joints) the
-// shapes of it, each in the frame of its joint
+// shapes of it, each in the frame of its joint. What a hand holds also has frame(pose, joints), which is where it is and its axes, and
+// lying, for its picture as an item, which what is worn has not: its axes there (the first to the right of the viewer and another one
+// down), from where to where it goes along the first and how far to each side of it, and its shapes. Without a to it is as long as the
+// picture has room for, and the shapes are given that length
 const THINGS = {
-    sword: holdsBlade('sword', swordShapes({ steel: 'steel', guard: 4.2, handle: 5.4, width: 1.9, thick: 0.9 })),
-    longsword: holdsBlade('longsword', swordShapes({ steel: 'blue', guard: 5, handle: 7, width: 2, thick: 0.9, hilt: 'pale' })),
-    greatsword: holdsBlade('greatsword', swordShapes({ steel: 'steel', guard: 6.6, handle: 9, width: 3.6, thick: 1.2 })),
+    sword: holdsBlade('sword', { steel: 'steel', guard: 4.2, handle: 5.4, width: 1.9, thick: 0.9 }),
+    longsword: holdsBlade('longsword', { steel: 'blue', guard: 5, handle: 7, width: 2, thick: 0.9, hilt: 'pale' }),
+    greatsword: holdsBlade('greatsword', { steel: 'steel', guard: 6.6, handle: 9, width: 3.6, thick: 1.2 }),
     bow: {
         hangsOn: 'hand',
         clips: CLIPS_OF.bow,
         materials: WEAPON_MATERIALS,
         frame: (taken, { leftHand }) => leftHand,
         shapes: ({ pull }, { leftHand }) => hang(leftHand, bowShapes(pull)),
-        lying: () => bowShapes(0),
+        lying: { axes: [[0, -1, 0], [1, 0, 0], [0, 0, 1]], from: -6.4, to: 1.1, half: 13.3, shapes: () => bowShapes(0) },
     },
 };
 const clipsOf = ({ clips }) => clips ?? Object.keys(CLIPS);
@@ -176,21 +179,11 @@ const partsOf = (layer) => (layer === BODY ? ['body'] : THINGS[layer].hangsOn ==
 // A weapon that lies with its tip to the right, as an item on the ground, in a picture of a size that it fills. So that
 // it is no thin line there, a blade is as thick as the height has room for, and shorter than in the hand
 function drawItem(name, { w: width, h: height }) {
-    const { lying, materials } = THINGS[name];
-    const isBow = name === 'bow';
-    // Flat, seen from above: its first axis to the right of the viewer, and the second or, for a bow, the third one down
-    const axes = isBow ? [[0, -1, 0], [1, 0, 0], [0, 0, 1]] : [[0, -1, 0], [0, 0, -1], [1, 0, 0]];
-    const [least, most, half] = isBow ? [-6.4, 1.1, 13.3] : extentOf(lying(0));
+    const { lying: { axes, from, to, half, shapes }, materials } = THINGS[name];
     const scale = (height - 2) / (2 * half);
-    const length = (width - 2) / scale + least;
-    const [shapes, end] = isBow ? [lying(), most] : [lying(length), length];
-    const at = [0, (least + end) / 2, 0];
-    return paint(look(hang({ at, axes }, shapes), { width, height, up: height / 2, turn: [1, 0], scale }), materials).base;
-}
-// How far the hilt of a sword goes along its first axis, from and to, and to each side
-function extentOf(shapes) {
-    const [pommel, guard] = [shapes[1], shapes[2]];
-    return [pommel.middle[0] - pommel.radii[0], 0, guard.to[1] + guard.toRadius];
+    const end = to ?? (width - 2) / scale + from;
+    const at = [0, (from + end) / 2, 0];
+    return paint(look(hang({ at, axes }, shapes(end)), { width, height, up: height / 2, turn: [1, 0], scale }), materials).base;
 }
 
 module.exports = { BODY, FEET, THINGS, clipsOf, cutOut, drawBody, drawItem, drawThing, partsOf, viewTo };
