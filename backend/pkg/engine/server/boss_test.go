@@ -45,6 +45,20 @@ func (c *playerClient) drain() {
 	}()
 }
 
+// againstWarden returns which keys a hero holds or lets go of to get to the Warden in its hall, and whether it strikes.
+func againstWarden(hero, warden map[string]any) (keys map[string]bool, strikes bool) {
+	x, y := hero[constants.StateX].(float64), hero[constants.StateY].(float64)
+	wardenX, wardenY := warden[constants.StateX].(float64), warden[constants.StateY].(float64)
+	toX, toY := wardenX, wardenY
+	if y < 960 {
+		// Through the door of the hall, which is from x = 900 to 980
+		if toX, toY = 940, y; math.Abs(x-940) < 20 {
+			toY = 1000
+		}
+	}
+	return map[string]bool{"A": x > toX+15, "D": x < toX-15, "W": y > toY+15, "S": y < toY-15}, math.Hypot(wardenX-x, wardenY-y) < 70
+}
+
 // killWarden lets ben, cat and dan join a world and kill the Warden in its hall, with its room running as always. Whoever
 // dies comes back from the fire.
 func (wt *worldTest) killWarden(saved CreateGameHTTPResponse) *GameRoom {
@@ -83,22 +97,14 @@ func (wt *worldTest) killWarden(saved CreateGameHTTPResponse) *GameRoom {
 		}
 		wardenX, wardenY := warden[constants.StateX].(float64), warden[constants.StateY].(float64)
 		for _, f := range fighters {
-			hero := state(f.id)
-			x, y := hero[constants.StateX].(float64), hero[constants.StateY].(float64)
-			toX, toY := wardenX, wardenY
-			if y < 960 {
-				// Through the door of the hall, which is from x = 900 to 980
-				if toX, toY = 940, y; math.Abs(x-940) < 20 {
-					toY = 1000
-				}
-			}
-			for key, isDown := range map[string]bool{"A": x > toX+15, "D": x < toX-15, "W": y > toY+15, "S": y < toY-15} {
+			keys, strikes := againstWarden(state(f.id), warden)
+			for key, isDown := range keys {
 				if f.held[key] != isDown {
 					f.key(key, isDown)
 					f.held[key] = isDown
 				}
 			}
-			if math.Hypot(wardenX-x, wardenY-y) < 70 {
+			if strikes {
 				f.action(types.Action{Type: "click", X: wardenX, Y: wardenY, IsDown: true})
 			}
 		}

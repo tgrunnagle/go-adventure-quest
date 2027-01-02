@@ -11,7 +11,7 @@
 
 A **boss** is an enemy of a kind with more than one attack, which stays in one part of a map, its hall, and leaves a weapon the first
 time that it dies. The only one is the **Warden**, at the cell `K` in the south-west of the [Crypt](maps.md#the-maps-of-the-quest). It is
-[script-only](quest.md#script-only-enemies), so no model and no training step can control it.
+[script-only](enemies.md#script-only-enemies), so no model and no training step can control it.
 
 ## Numbers
 
@@ -45,14 +45,14 @@ The map says where a boss stays (`hall`, [maps](maps.md#the-hall-of-a-boss)). On
 
 ## The script
 
-`confront()` runs each tick. The Warden sees every living hero in its hall, also behind a wall, and is [engaged](quest.md#controlled-enemies) while there is one.
+`confront()` runs each tick. The Warden sees every living hero in its hall, also behind a wall, and is [engaged](enemies.md#controlled-enemies) while there is one.
 
 1. In an attack or a [stagger](defence.md#the-stagger) it does nothing else.
 2. It turns to the nearest hero. For 6 s after a [taunt](progression.md#challenge) the hero that taunted it is the only one that counts, here and in the next
    steps, while that one lives and is in the hall. So a taunt never leads it out.
 3. `chooseAttack()` looks for an attack that can hit, at the nearest hero first. After the same attack three times in a row
    (`mostInRow`) it takes another one if that is possible, also at a hero farther away.
-4. With one, it stands still and begins it as its pause ends. Without one, it walks to the nearest hero, [around walls](quest.md#path-finding). Its searches for a way
+4. With one, it stands still and begins it as its pause ends. Without one, it walks to the nearest hero, [around walls](enemies.md#path-finding). Its searches for a way
    cover all of the hall (`brain.within`), so no hero in there is out of its reach.
 
 The state key `atk` has the mechanic of the attack that it does, from the wind-up to the end of the recovery, and is empty otherwise. No other enemy has it, and for heroes it is their [active skill](progression.md#active-skills). The page
@@ -62,7 +62,8 @@ The state key `atk` has the mechanic of the attack that it does, from the wind-u
 
 The first time in the life of a world that the Warden dies, `leaveItem()` puts a [greatsword](items.md#weapons-and-attack-sets) where it
 died, and `bury()` gives the experience. No map has a greatsword, so a world never has a second one. A Warden killed again leaves nothing and gives
-no experience, but counts as a kill.
+no experience, but counts as a kill. That first death also ends a chapter of the [main quest](main-quest.md), with the last words of the
+Warden, and opens the [gates](zones.md#gates) that name it.
 
 It stays dead for as long as the world is [awake](worlds.md). A world that wakes has it again, at its place with full health.
 
@@ -75,7 +76,7 @@ before there was a Warden has none there, so it finds one in its Crypt.
 
 It needs a kind in `kinds.json`, with a copy in bot2, a weapon without a cell in `items.json`, with a copy in bot2 and a look and a
 sprite in [Weapons.js](../../../frontend/public/Weapons.js), a map with a `hall` and its
-cell, a sprite, and a look in `ENEMY_LOOKS`. A page tells its attacks apart by their mechanics. A map has one hall, and all bosses on it share it.
+cell, a sprite, and a look in `ENEMY_LOOKS`. A page tells its attacks apart by their mechanics. It can have a [chapter](main-quest.md#another-chapter) of the main quest. A map has one hall, and all bosses on it share it.
 
 ## Tests
 

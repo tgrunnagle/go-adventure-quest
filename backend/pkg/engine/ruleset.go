@@ -177,6 +177,11 @@ type Room interface {
 	Passages() []game_maps.Passage
 	// FirstMap returns the map of the first zone of the room's world, where players start.
 	FirstMap() game_maps.MapType
+	// SavedZones returns what the rules of each zone of the room's world last saved, the room's own among them, by
+	// their maps, with a number that grows each time that a zone saves something else, and never with what players have.
+	// The map is the caller's, and the states must not be changed. There are none in a training room, and for a game
+	// that saves nothing. It may be called while the room holds its simulation lock.
+	SavedZones() (zones map[game_maps.MapType]json.RawMessage, revision int64)
 	// Intn returns a random number in [0, n) from the room's random source, which a seed makes
 	// repeatable. n must be positive.
 	Intn(n int) int

@@ -126,7 +126,7 @@ effects](effects.md#kill-effects-killeffectsjs)).
    those of the [NPC](talk-window.md#the-prompt) that it can talk to
 3. Render the animations
 4. Draw the player's HUD, with the bar of its active skills beside it - bottom-left, and the health of a boss that fights - in the middle of the lower edge,
-   above the height of that bar
+   above the height of that bar. All of it is above the [goal](effects.md#the-main-quest-storyjs), which is drawn first. Then the last words of a boss or a new goal
 5. Draw training info overlay, then the kill feed below it - top-right
 6. Draw the reticle at the pointer
 

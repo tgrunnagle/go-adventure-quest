@@ -38,8 +38,11 @@ follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `
 - [Login](backend/login.md): accounts and access tokens, the settings, what is checked where, Keycloak in compose
 - [Settings and the game master](backend/game-master.md)
 - [The quest](backend/quest.md): the co-op game: heroes, enemies, attacks, bolts, checkpoints,
-  and the scripts of the enemies, some of which find their way around walls
+  what a player sees, state keys and events
+- [The enemies of the quest and their scripts](backend/enemies.md): what an enemy does by itself, the marauder and the hunter, path
+  finding, enemies that follow inputs
 - [The boss of the quest](backend/boss.md): the Warden, its hall, its two attacks, and what it leaves
+- [The main quest](backend/main-quest.md): its chapters, the goal of a hero, the last words of a boss, who has fallen in which zone
 - [Stamina, the dodge roll and the guard](backend/defence.md): what attacks, rolls and blocks cost, i-frames,
   guard break, parry and stagger, when an attack settles whether it hurts a hero, and what counts on a slow connection
 - [Items of the quest](backend/items.md): weapons and attack sets, items on the ground and held, picking
@@ -103,7 +106,7 @@ module's `initGame()`.
   the inputs, the correction
 - [Game objects](frontend/objects.md)
 - [Rendering: sprites, blocks and render order](frontend/rendering.md)
-- [Effects, kill feed and sounds](frontend/effects.md)
+- [Effects, kill feed, main quest and sounds](frontend/effects.md)
 - [React application](frontend/react-app.md): routing, landing page, game page, overlay and menu, the list of worlds, the way
   back into a world
 - [Talk window](frontend/talk-window.md): the prompt at an NPC, the window with the conversation, its keys
@@ -128,11 +131,12 @@ module's `initGame()`.
 | Change the tables or the SQL | [backend/worlds.md](backend/worlds.md#the-database) | `backend/pkg/store/store.go` |
 | Change room settings or the game master | [backend/game-master.md](backend/game-master.md) | `backend/pkg/engine/server/settings.go`, `settings_handlers.go`, `game_master.go` |
 | Change how actors move among walls | [backend/physics.md](backend/physics.md#movement-seen-from-above) | `backend/pkg/engine/movement/slide.go` and its copy `frontend/public/Movement.js`, `backend/pkg/engine/grid/grid.go` |
-| Change the quest: heroes, enemies, attacks, checkpoints | [backend/quest.md](backend/quest.md) | `backend/pkg/quest/rules.go`, `actor.go`, `bolt.go`, `brain.go` |
+| Change the quest: heroes, enemies, attacks, checkpoints | [backend/quest.md](backend/quest.md), [backend/enemies.md](backend/enemies.md) | `backend/pkg/quest/rules.go`, `actor.go`, `bolt.go`, `brain.go` |
 | Change stamina, the dodge roll, the guard of heroes or shieldbearers, the parry or when an attack hurts | [backend/defence.md](backend/defence.md) | `backend/pkg/quest/stamina.go`, `roll.go`, `guard.go`, `hold.go`, `bolt.go`, `rules.go`, `kinds.json` |
 | Change the numbers of the quest, or add a kind of enemy | [backend/quest.md](backend/quest.md#actors) | `backend/pkg/quest/kinds.json`, `kinds.go`, and its copy `bot2/src/bot/game/quest/kinds.json` |
-| Change how the marauder or the hunter fights, or how a script-only enemy finds its way | [backend/quest.md](backend/quest.md#script-only-enemies) | `backend/pkg/quest/raid.go`, `stalk.go`, `paths.go` |
+| Change how the marauder or the hunter fights, or how a script-only enemy finds its way | [backend/enemies.md](backend/enemies.md#script-only-enemies) | `backend/pkg/quest/raid.go`, `stalk.go`, `paths.go` |
 | Change the Warden, or add a boss | [backend/boss.md](backend/boss.md) | `backend/pkg/quest/boss.go`, `kinds.json`, `items.json`; `frontend/public/game_objects/ActorGameObject.js` |
+| Change the main quest: its chapters, goals or last words | [backend/main-quest.md](backend/main-quest.md), [frontend/effects.md](frontend/effects.md#the-main-quest-storyjs) | `backend/pkg/quest/story.json`, `story.go`; `frontend/public/Story.js` |
 | Change how the Bot Service controls enemies in live games | [backend/enemy-control.md](backend/enemy-control.md), [bot/enemy-service.md](bot/enemy-service.md) | `backend/pkg/engine/server/enemy_control.go`, `bot2/src/bot/service/enemy_controller.py` |
 | Change which model plays a kind of enemy in live games | [bot/enemy-service.md](bot/enemy-service.md) | `bot2/src/bot/service/enemy_assignment.py` |
 | Change the levels, attributes or skills of heroes, or what a kill gives | [backend/progression.md](backend/progression.md), [frontend/react-app.md](frontend/react-app.md#hero-window) | `backend/pkg/quest/progression.json`, `progression.go`, `attributes.go`, `skills.go`, `actor.go` (`Actor.numbers()`), `kinds.json`; `frontend/public/Progression.js`, `frontend/src/components/HeroWindow.js` |
@@ -182,7 +186,7 @@ Each term links to the section that defines it.
 - **Zone map**: the window that shows the outline of the zone and where its players are
   ([zone map](frontend/react-app.md#zone-map)). It is not a map, which is a level.
 - **Passage**: a place of a map that leads to a passage of another zone ([passages](backend/zones.md#passages)).
-- **Gate**: a wall across a way in a zone, which a hero opens for good ([gates](backend/zones.md#gates)).
+- **Gate**: a wall across a way in a zone, which a hero or the fall of a boss opens for good ([gates](backend/zones.md#gates)).
 - **Lever**: the place where a hero opens a gate ([gates](backend/zones.md#gates)).
 - **Awake** and **asleep**: a world is awake while it has rooms, and otherwise asleep, only in the database
   ([worlds](backend/worlds.md)).
@@ -253,15 +257,19 @@ Each term links to the section that defines it.
   ([actions with skills](backend/progression.md#actions-with-skills)).
 - **Controlled enemy**: an enemy that follows outside inputs in place of its script, in training or from an
   enemy controller, while it is **engaged**, which means that it has a target
-  ([controlled enemies](backend/quest.md#controlled-enemies)).
+  ([controlled enemies](backend/enemies.md#controlled-enemies)).
 - **Script-only enemy**: an enemy of a kind that no inputs can control, with a script of its own that finds
-  its way around walls: the marauder, the hunter or a boss ([script-only enemies](backend/quest.md#script-only-enemies)).
+  its way around walls: the marauder, the hunter or a boss ([script-only enemies](backend/enemies.md#script-only-enemies)).
 - **Boss**: an enemy with several attacks that stays in its **hall** and leaves a weapon the first time that it dies. The only one is the
   **Warden** ([the boss](backend/boss.md)).
+- **Fallen**: what a boss is that has died at least once in the life of the world, also if it is back ([who has
+  fallen](backend/main-quest.md#who-has-fallen)).
+- **Chapter**: a step of the main quest, which ends as its boss falls ([the main quest](backend/main-quest.md)).
+- **Goal**: the text that tells a player what to do next in the main quest ([the goal](backend/main-quest.md#the-goal)).
 - **Hunter**: the script-only kind with a shot, which aims where a hero will be and moves between its shots
-  ([the hunter](backend/quest.md#the-hunter)).
+  ([the hunter](backend/enemies.md#the-hunter)).
 - **Firing place**: ground from which a hunter can hit its hero, neither too near nor too far away and not where
-  it last shot ([the hunter](backend/quest.md#the-hunter)).
+  it last shot ([the hunter](backend/enemies.md#the-hunter)).
 - **Enemy controller**: the connection of the Bot Service that sends the inputs of the enemies of one live
   room ([control of enemies](backend/enemy-control.md)).
 - **Control token**: what the server gives the Bot Service to become the enemy controller of a room, once

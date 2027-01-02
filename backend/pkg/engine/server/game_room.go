@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"go-ws-server/pkg/engine"
@@ -450,7 +451,7 @@ func (r *GameRoom) loadZone(saved *engine.WorldState) error {
 	if err != nil {
 		return fmt.Errorf("the state of the rules cannot be saved: %w", err)
 	}
-	r.world.state.Zones[zone] = state
+	r.world.noteZone(zone, state)
 	return nil
 }
 
@@ -779,6 +780,11 @@ func (r *GameRoom) Passages() []game_maps.Passage {
 // FirstMap returns the map of the first zone of the world.
 func (r *GameRoom) FirstMap() game_maps.MapType {
 	return r.world.mapType
+}
+
+// SavedZones returns what the rules of each zone of the world last saved.
+func (r *GameRoom) SavedZones() (map[game_maps.MapType]json.RawMessage, int64) {
+	return r.world.savedZones()
 }
 
 // Intn returns a random number in [0, n) from the room's random source.

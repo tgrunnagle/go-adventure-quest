@@ -83,9 +83,12 @@ const (
 	StateZ = "z"
 	// StateOwner is the ID of the hero that holds an item, "" on the ground
 	StateOwner = "own"
-	// StateOpen is whether a gate is open, and StateLever the place of its lever
+	// StateOpen is whether a gate is open, and StateLever the place of its lever, which one that opens as a boss falls has
+	// not
 	StateOpen  = "open"
 	StateLever = "lever"
+	// StateGoal is where the main quest leads next, of a hero (see story.go). A training room has none
+	StateGoal = "goal"
 	// StateLook is the picture of an NPC
 	StateLook = "look"
 	// StateTalk is the line of the conversation that a hero is in, as a text with JSON (see talkState), or ""
@@ -161,6 +164,8 @@ const (
 	// EventChained is one use of a chain, also if it strikes nobody: attackerID, x and y, which are those of the hero, and
 	// points, the places [x, y] that it goes to one after the other, from the hero to the last enemy that it reaches
 	EventChained game_objects.EventType = "chained"
+	// EventActorSpoke is what an actor says to everybody in its zone: objectID and text
+	EventActorSpoke game_objects.EventType = "actor_spoke"
 )
 
 // The keys of the data of the input events.

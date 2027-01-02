@@ -73,6 +73,8 @@ type Actor struct {
 	// in the next tick (see npcs.go)
 	talk    *conversation
 	talksTo string
+	// goal is where the main quest leads a hero next, or "" in a training room
+	goal string
 	// intn draws a number in [0, n) from the random source of the room, for a hero (engine.Room.Intn)
 	intn func(n int) int
 	// begun is the attack that a hero began last, with the numbers that it had then, its damage among them
@@ -302,6 +304,9 @@ func (a *Actor) publish(items []*Item) bool {
 		next[StateBar] = a.slotsText()
 		next[StateTimes] = a.timesText(items)
 		next[StateTalk] = a.talkText()
+		if a.goal != "" {
+			next[StateGoal] = a.goal
+		}
 		next[StateCheckpoint] = checkpoint
 		next[StateWeapon] = a.weapon().ID
 		next[StateEquipped] = ""

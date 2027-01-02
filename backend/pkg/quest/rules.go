@@ -53,6 +53,10 @@ type rules struct {
 	left map[engine.Owner]json.RawMessage
 	// bossesLeft are the IDs of the kinds of bosses that have left their item, in the order they did
 	bossesLeft []string
+	// fallenElsewhere are the IDs of the kinds of bosses that have fallen in the other zones of the world, and
+	// zonesRevision the number of the saved zones that they were read from (see readFallen)
+	fallenElsewhere []string
+	zonesRevision   int64
 	// zoneChanged is whether what SaveZone returns has changed since the last Save
 	zoneChanged bool
 }
@@ -107,6 +111,7 @@ func newRules(room engine.Room) *rules {
 // start of the map before it has one here. One that comes from another zone has with it what it had there, and one
 // that came through a passage is beside that.
 func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
+	r.readFallen() // The room may not have ticked since a boss fell in another zone
 	hero := newActor(join.PlayerID, join.Name, Hero, r.room.Clock())
 	hero.intn = r.room.Intn
 	hero.username, hero.account = join.Username, join.Account
@@ -132,6 +137,7 @@ func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 		}
 	}
 	r.giveBack(hero, saved)
+	hero.goal = r.goal()
 	// Such as one that the account has just got, or whose player has another name now
 	hero.hasChanged = join.Saved != nil && saved.Username != savedName(hero)
 	r.place(hero)
@@ -183,6 +189,7 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 	step := now.Sub(r.lastTick).Seconds()
 	r.lastTick = now
 
+	r.readFallen()
 	r.NoteChanges()
 	var blows, taunts []blow
 	if r.paths != nil {
@@ -238,7 +245,11 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 	var result engine.TickResult
 	result.Events = slices.Concat(r.settleHeld(), r.fall(blows, step), r.challenge(taunts), r.bury())
 	result.Departures = r.departures()
+	goal := r.goal()
 	for _, a := range r.actors {
+		if a.brain == nil {
+			a.goal = goal
+		}
 		if a.publish(r.items) {
 			result.Updated = append(result.Updated, a)
 		}
@@ -505,7 +516,7 @@ func (r *rules) harm(a, other *Actor, damage int, fromX, fromY float64) []*game_
 
 // bury ends the life of those without health and counts it: everyone who harmed one has killed it. The experience
 // of an enemy goes to each of them and to all heroes here that live on, but to nobody in a training room. A boss gives it,
-// and its item, only the first time in the life of the world.
+// and its item, only the first time in the life of the world, and says its last words.
 func (r *rules) bury() []*game_objects.GameEvent {
 	var events []*game_objects.GameEvent
 	for _, a := range r.actors {
@@ -515,8 +526,15 @@ func (r *rules) bury() []*game_objects.GameEvent {
 		a.die()
 		a.stats.deaths++
 		gives := a.brain != nil && !r.isTraining
-		if a.kind.Boss != nil && !r.leaveItem(a) {
-			gives = false
+		var words []*game_objects.GameEvent
+		if a.kind.Boss != nil {
+			hadFallen := r.hasFallen(a.kind.ID)
+			if !r.leaveItem(a) {
+				gives = false
+			}
+			if !hadFallen {
+				words = r.speakLast(a)
+			}
 		}
 		for _, killer := range r.actors {
 			hasKilled := slices.Contains(a.harmedBy, killer.GetID())
@@ -537,7 +555,9 @@ func (r *rules) bury() []*game_objects.GameEvent {
 		events = append(events, r.event(EventActorDied, map[string]interface{}{
 			"objectID": a.GetID(), "killerIDs": slices.Clone(a.harmedBy), "x": a.x, "y": a.y,
 		}))
+		events = append(events, words...)
 	}
+	r.openBossGates()
 	return events
 }
 
@@ -683,6 +703,7 @@ func (r *rules) Reset() {
 			a.cooldowns = nil
 			a.guardPressedAt, a.guardBroken = time.Time{}, false
 			a.forgetNumbers() // Its player holds nothing any more
+			a.goal = r.goal()
 			a.live(r.spawnPlace(a))
 		}
 		r.place(a)
@@ -693,7 +714,8 @@ func (r *rules) Reset() {
 // IsPublicEvent reports whether clients get events of a type.
 func (r *rules) IsPublicEvent(eventType game_objects.EventType) bool {
 	return eventType == EventActorHit || eventType == EventActorDefended || eventType == EventActorDied ||
-		eventType == EventActorTaunted || eventType == EventExploded || eventType == EventChained
+		eventType == EventActorTaunted || eventType == EventExploded || eventType == EventChained ||
+		eventType == EventActorSpoke
 }
 
 // RoomState returns the RoomState.

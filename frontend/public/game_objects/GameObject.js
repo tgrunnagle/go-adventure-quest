@@ -147,9 +147,9 @@ export class GameObject {
         return this.serverState.id;
     }
 
-    // Draws over the world what the player of this object sees of it, such as its health, on an overlay of a size, at a
-    // time of the page and one of the sim clock
-    drawHud(canvasCtx, width, height, timestamp, simMs) {
+    // Draws over the world what the player of this object sees of it, such as its health, on an overlay of a size, of
+    // which it ends at bottom, at a time of the page and one of the sim clock
+    drawHud(canvasCtx, width, height, bottom, timestamp, simMs) {
         return;
     }
 
