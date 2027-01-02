@@ -3,6 +3,7 @@ package quest
 import (
 	"encoding/json"
 	"fmt"
+	stdmaps "maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -103,7 +104,7 @@ func TestFacts_Conditions(t *testing.T) {
 	}
 }
 
-// Maren and the Hanged Man greet a hero by whether they have met it, and after the fall of the Warden everybody with the
+// Maren, the Hanged Man, Dace and Sir Aldous greet a hero by whether they have met it, and after the fall of the Warden everybody with the
 // same line. no e2e because it takes the fall of the Warden.
 func TestFacts_Greetings(t *testing.T) {
 	t.Parallel()
@@ -114,6 +115,8 @@ func TestFacts_Greetings(t *testing.T) {
 	}{
 		{MapVale, "npc-maren", "maren-met", "hello", "returned", "after"},
 		{MapMoor, "npc-moor-hanged-man", "hanged-man-met", "hello", "returned", "after"},
+		{MapVale, "npc-dace", "dace-met", "hello", "returned", "after"},
+		{MapCrypt, "npc-crypt-aldous", "aldous-met", "hello", "returned", "after"},
 	} {
 		t.Run(tt.npcID, func(t *testing.T) {
 			t.Parallel()
@@ -135,27 +138,78 @@ func TestFacts_Greetings(t *testing.T) {
 				t.Fatalf("after the first talk the hero has the facts %q, want %s", hero.facts, tt.fact)
 			}
 			greets("a hero that it has met", hero, tt.met)
-			room.saves(MapCrypt, fallenWarden, true)
+			if tt.mapType == MapCrypt {
+				room.rules.bossesLeft = []string{"warden"} // A room knows by itself who has fallen in its own zone
+			} else {
+				room.saves(MapCrypt, fallenWarden, true)
+			}
 			greets("the same hero after the fall", hero, tt.fell)
 			greets("a new hero after the fall", other, tt.fell)
 		})
 	}
 }
 
+// sharingFacts returns the NPCs of the game by their IDs, in groups: no NPC depends on a fact that one of another group notes.
+func sharingFacts() []map[string]npcEntry {
+	type group struct {
+		npcs  map[string]npcEntry
+		facts map[string]bool
+	}
+	var groups []group
+	for _, entries := range npcEntries {
+		for _, entry := range entries {
+			joined := group{map[string]npcEntry{entry.ID: entry}, make(map[string]bool)}
+			for _, c := range entry.conditions() {
+				if fact := c.Fact + c.NotFact; fact != "" {
+					joined.facts[fact] = true
+				}
+			}
+			for _, line := range entry.Lines {
+				for _, choice := range line.Choices {
+					if choice.Note != "" {
+						joined.facts[choice.Note] = true
+					}
+				}
+			}
+			var others []group
+			for _, other := range groups {
+				isApart := true
+				for fact := range other.facts {
+					isApart = isApart && !joined.facts[fact]
+				}
+				if isApart {
+					others = append(others, other)
+					continue
+				}
+				stdmaps.Copy(joined.npcs, other.npcs)
+				stdmaps.Copy(joined.facts, other.facts)
+			}
+			groups = append(others, joined)
+		}
+	}
+	all := make([]map[string]npcEntry, 0, len(groups))
+	for _, group := range groups {
+		all = append(all, group.npcs)
+	}
+	return all
+}
+
 // Every line of the game is met by some hero that only talks, before or after the fall of the Warden. The walk goes on from
 // each start by each choice that is offered, with the facts that the choices before gave, also those of other maps.
 func TestShippedNPCs_EachLineIsMet(t *testing.T) {
 	t.Parallel()
+	for _, npcs := range sharingFacts() {
+		checkEachLineIsMet(t, npcs)
+	}
+}
+
+// checkEachLineIsMet fails the test for each line of the NPCs that no hero can meet that talks only to them.
+func checkEachLineIsMet(t *testing.T, npcs map[string]npcEntry) {
+	t.Helper()
 	room, hero := field(t, empty(60, 40), "")
 	type at struct {
 		npcID, lineID, facts string
 		hasFallen            bool
-	}
-	npcs := make(map[string]npcEntry)
-	for _, entries := range npcEntries {
-		for _, entry := range entries {
-			npcs[entry.ID] = entry
-		}
 	}
 	met, isSeen := make(map[string]bool), make(map[at]bool)
 	// A place without an NPC is a hero in no conversation

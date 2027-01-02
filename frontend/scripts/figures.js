@@ -523,6 +523,151 @@ const CART_MODEL = [
     limb('ribbon', [4, -1, 0.8], [8, -4, 0.8], 0.9),
 ];
 
+// The child of the camp: small, with hair on end, a tunic that is too large and a scarf
+const PELL = {
+    tunic: cloth('#8fb56e', '#557a45', '#2c4029'),
+    scarf: cloth('#e0785a', '#a44433', '#56251f'),
+    boot: cloth('#7d6a58', '#4c4038', '#2a2422'),
+    hair: cloth('#e6c37a', '#b08a45', '#5e4826'),
+    skin: cloth('#f0cfae', '#c3987b', '#6f534a'),
+    eye: { glow: '#12141a' },
+};
+const PELL_MODEL = [
+    ...legs('boot', 'boot', { step: 0, hip: 7, apart: 2.2, reach: 0.6, radius: 1.5 }),
+    limb('tunic', [0, 0, 12], [0, 0, 5], 3.4, 5, { cut: ([, , u]) => u < 3.6 }),
+    ...arms('tunic', 'skin', { step: 0, shoulder: [0, 4, 12], at: [2.6, 5.4, 8], swing: 0, radius: 1.5 }),
+    ball('scarf', [0.2, 0, 13.6], [3.8, 4.4, 1.7]),
+    limb('scarf', [3.4, 1.6, 13], [4, 2.2, 8.4], 1.2, 0.9),
+    ball('skin', [0.8, 0, 18.4], [3.9, 4.1, 4]),
+    ball('hair', [0, 0, 20], [4.3, 4.6, 3.5], { cut: ([f, r, u]) => f > 1.5 && Math.abs(r) < 3 && u < 21 }),
+    ...[[-2.6, 24.4], [0, 25.4], [2.6, 24.2]].map(([r, u]) => limb('hair', [0, r * 0.7, 22], [-0.4, r, u], 1.5, 0.5)),
+    ...eyes(4.3, 1.6, 18.2),
+];
+
+// A hero who gave up: unshaven, in a worn blue cloak over mail, with a mug in his hand and no weapon
+const DACE = {
+    mail: IRON,
+    cloak: cloth('#7f95b8', '#465a7c', '#252f45'),
+    boot: cloth('#a87a54', '#6f4c33', '#3d2a1e'),
+    hair: cloth('#a08468', '#67503c', '#372a20'),
+    skin: cloth('#ecc9a8', '#bd9276', '#6d5148'),
+    mug: cloth('#d0ab7c', '#94704a', '#523c29'),
+    eye: { glow: '#12141a' },
+};
+const DACE_MODEL = [
+    ...legs('boot', 'boot', { step: 0, apart: 3, reach: 0.6, radius: 2.1 }),
+    limb('cloak', [-1, 0, 18], [-1.4, 0, 5], 5, 7.4, { cut: (place) => ragged(4, 3)(place) || place[0] > 1.6 }),
+    limb('mail', [0.4, 0, 18], [0.4, 0, 9], 4.6, 5.2, { cut: ([, , u]) => u < 7, paint: ([, , u]) => (u > 10 && u < 12 ? 'boot' : null) }),
+    ball('cloak', [-0.4, 0, 19], [5.4, 7.4, 3.4]),
+    ...arms('cloak', 'skin', { step: 0, shoulder: [0, 6.6, 18], at: [4.4, 7, 13], swing: 0 }),
+    ball('skin', [0.8, 0, 24.6], [4.1, 4.2, 4.3]),
+    ball('hair', [0, 0, 26.4], [4.6, 4.8, 3.6], { cut: ([f, r, u]) => f > 1.5 && Math.abs(r) < 3 && u < 27.4 }),
+    ball('hair', [2, 0, 21.6], [3, 3.6, 2]),
+    ...eyes(4.6, 1.7, 24.8),
+    limb('mug', [6, -7, 12.4], [6, -7, 16], 2.2),
+];
+
+// A knight who is sure of himself: in plate that was polished, with a large white moustache, a red plume and his sword held up
+const ALDOUS = {
+    plate: cloth('#dbe2ea', '#98a3b1', '#48505c'),
+    brass: cloth('#d9b878', '#96733c', '#4f3b20'),
+    tabard: cloth('#e0785a', '#a44433', '#56251f'),
+    white: cloth('#f2eee4', '#c4bdb0', '#6e6960'),
+    skin: cloth('#ecc9a8', '#bd9276', '#6d5148'),
+    steel: cloth('#f1f5fa', '#c3ccd8', '#59626f'),
+    eye: { glow: '#12141a' },
+};
+const ALDOUS_MODEL = [
+    ...legs('plate', 'plate', { step: 0, apart: 3.2, reach: 0.6, radius: 2.3 }),
+    limb('plate', [0, 0, 18], [0, 0, 9], 5, 5.8, {
+        cut: ([, , u]) => u < 6.6, paint: ([f, r]) => (f > 1 && Math.abs(r) < 3.4 ? 'tabard' : null),
+    }),
+    ball('plate', [-0.2, 0, 18.4], [5.2, 7, 3.8], { paint: ([f, r]) => (f > 2 && Math.abs(r) < 3.4 ? 'tabard' : null) }),
+    ...[1, -1].map(side => ball('brass', [0, side * 7, 19.6], [3, 2.8, 2.4])),
+    ...arms('plate', 'brass', { step: 0, shoulder: [0, 7, 18], at: [4.6, 8, 14], swing: 0 }),
+    ball('skin', [0.8, 0, 25], [4.1, 4.2, 4.3]),
+    ball('plate', [0, 0, 27], [4.9, 5, 4], { cut: ([f, r, u]) => f > 1.5 && Math.abs(r) < 3.4 && u < 27.6 }),
+    limb('tabard', [0.4, 0, 30], [-2.6, 0, 32.4], 1.4, 1.9),
+    limb('tabard', [-2.6, 0, 32.4], [-6, 0, 29.4], 1.9, 1),
+    ...[1, -1].map(side => limb('white', [4.8, side * 0.6, 23], [4, side * 4.4, 22], 1.3, 0.7)),
+    ...eyes(4.6, 1.7, 25.4),
+    limb('steel', [5.4, -8.4, 15], [5.4, -9.4, 34], 1.1, 0.7),
+    limb('brass', [5.4, -6, 15], [5.4, -11, 15.4], 0.9),
+];
+
+// What Pell has hidden. A wooden horse on wheels, seen from its side
+const WOODEN_HORSE = {
+    wood: cloth('#d9b27e', '#a0784a', '#573f29'),
+    mane: cloth('#e0785a', '#a44433', '#56251f'),
+    wheel: cloth('#b48a62', '#775638', '#402d20'),
+    eye: { glow: '#12141a' },
+};
+const WOODEN_HORSE_MODEL = [
+    limb('wheel', [0, -9, 2.6], [0, 9, 2.6], 1.2),
+    ...[1, -1].map(side => ball('wheel', [2.6, side * 7.4, 2.6], [1.2, 2.8, 2.8])),
+    ...[1, -1].map(side => limb('wood', [0, side * 5, 10], [0, side * 6, 3.4], 1.7, 1.3)),
+    limb('wood', [0, -5, 11.4], [0, 5.4, 11.4], 3.4, 3.6),
+    limb('wood', [0, 5.4, 12], [0, 8.6, 18], 2.8, 2.2),
+    limb('wood', [0, 8.6, 18.4], [0, 12.6, 16], 2.3, 1.6),
+    limb('wood', [0.4, 8, 19.6], [0.4, 7.4, 22], 1, 0.5),
+    limb('mane', [0.4, 6.6, 19.6], [0.4, 3.8, 13.6], 1.4, 1.2),
+    limb('mane', [0, -8, 12.4], [0, -11.4, 7.4], 1.5, 0.8),
+    ball('eye', [2.3, 9.4, 18.8], [0.8, 0.8, 0.8]),
+];
+
+// A rag doll that sits with her arms crossed
+const RAG_DOLL = {
+    dress: cloth('#c79ad0', '#8a5b96', '#472f50'),
+    cloth: cloth('#f0e4cc', '#c0b196', '#6b6150'),
+    hair: cloth('#e0785a', '#a44433', '#56251f'),
+    eye: { glow: '#12141a' },
+};
+const RAG_DOLL_MODEL = [
+    limb('dress', [0, 0, 9.4], [0.6, 0, 2.6], 2.8, 5.4, { cut: ([, , u]) => u < 0 }),
+    ...[1, -1].flatMap(side => [
+        limb('cloth', [2, side * 2.2, 1.6], [8, side * 3.4, 1.4], 1.5),
+        limb('cloth', [0, side * 3, 9.6], [3.6, side * 3.4, 7.6], 1.3),
+        limb('cloth', [3.6, side * 3.4, 7.6], [4.4, side * -1.6, 7.4 + side * 0.6], 1.3, 1.1),
+    ]),
+    ball('cloth', [0.6, 0, 15], [3.9, 4.4, 4.2]),
+    ball('hair', [-0.4, 0, 16.6], [4.3, 4.9, 3.6], { cut: ([f, , u]) => f > 1.4 && u < 17.6 }),
+    ...[1, -1].map(side => limb('hair', [0, side * 4.4, 15.6], [0.4, side * 6, 11.4], 1.5, 1)),
+    ...eyes(4.2, 1.6, 15.2),
+];
+
+// A tin whistle with a red ribbon, which leans on a stone
+const TIN_WHISTLE = {
+    tin: cloth('#eef2f6', '#a9b4c1', '#525b67'),
+    ribbon: cloth('#e0785a', '#a44433', '#56251f'),
+    stone: cloth('#a3a6ae', '#686b75', '#353842'),
+    hole: { glow: '#1b1f27' },
+};
+const TIN_WHISTLE_MODEL = [
+    ball('stone', [-2, -6, 3], [5, 5.6, 5]),
+    limb('tin', [3, 11, 1.6], [3, -7, 9.4], 1.9, 2.1, { paint: ([f, r]) => (f > 3.6 && r > -3 && r < 9 && Math.floor(r + 20) % 3 === 0 ? 'hole' : null) }),
+    ball('ribbon', [4.4, -4.4, 8.4], [1.7, 2, 2]),
+    limb('ribbon', [4.6, -4.4, 7.4], [5.4, -6, 1.6], 1.1, 0.8),
+    limb('ribbon', [4.6, -4, 7.4], [5.8, -1.4, 1.8], 1.1, 0.8),
+];
+
+// A slab of the wall with worn letters, of which a part is broken off
+const INSCRIPTION = {
+    stone: cloth('#c0c4cc', '#8b909c', '#444853'),
+    letter: { glow: '#23262e' },
+};
+// Rows of short strokes, with gaps where they have worn away
+const isLetter = (r, u) => {
+    const [row, column] = [Math.floor((u - 5) / 4.2), Math.floor((r + 30) / 1.3)];
+    return row >= 0 && row < 5 && Math.abs(r) < 12.5 && u - 5 - row * 4.2 > 1.6 && (column * 7 + row * 5) % 11 % 3 !== 0;
+};
+const INSCRIPTION_MODEL = [
+    ...[-12, -4, 4, 12].map((r, i) => limb('stone', [-1, r, 2], [-1, r, [23, 26, 25, 18][i]], 4.6, 4.6, {
+        cut: ([f]) => f > 2, paint: ([f, r, u]) => (f > 1.2 && isLetter(r, u) ? 'letter' : null),
+    })),
+    ball('stone', [5, 13, 1.6], [3.4, 3.8, 2.6]),
+    ball('stone', [5.4, -14, 1], [2.4, 2.4, 1.8]),
+];
+
 // The NPCs, by the names of their frames, each in the one pose in which it stands
 const NPCS = {
     maren: { materials: MAREN, model: MAREN_MODEL, pose: 'Down' },
@@ -531,6 +676,13 @@ const NPCS = {
     ilse: { materials: ILSE, model: ILSE_MODEL, pose: 'Down' },
     peddler: { materials: PEDDLER, model: PEDDLER_MODEL, pose: 'Down' },
     cart: { materials: CART, model: CART_MODEL, pose: 'Down' },
+    pell: { materials: PELL, model: PELL_MODEL, pose: 'Down' },
+    dace: { materials: DACE, model: DACE_MODEL, pose: 'Down' },
+    aldous: { materials: ALDOUS, model: ALDOUS_MODEL, pose: 'Down' },
+    woodenHorse: { materials: WOODEN_HORSE, model: WOODEN_HORSE_MODEL, pose: 'Down' },
+    ragDoll: { materials: RAG_DOLL, model: RAG_DOLL_MODEL, pose: 'Down' },
+    tinWhistle: { materials: TIN_WHISTLE, model: TIN_WHISTLE_MODEL, pose: 'Down' },
+    inscription: { materials: INSCRIPTION, model: INSCRIPTION_MODEL, pose: 'Down' },
 };
 const drawNPC = (name, { w: width, h: height }) => {
     const { materials, model, pose } = NPCS[name];

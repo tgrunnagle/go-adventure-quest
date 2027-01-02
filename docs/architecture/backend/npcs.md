@@ -67,9 +67,12 @@ The NPCs of the game:
 | Maren, who keeps the fire | `vale` | Beside the first fire |
 | Tobb, the gravedigger | `vale` | In the north of the camp |
 | Ilse, the smith | `vale` | In the south-west of the camp |
+| Pell, a child who plays hide and seek | `vale` | In the north-west corner of the camp |
+| Dace, a hero who gave up | `vale` | Beside the first fire, north of it |
 | The Hanged Man | `moor` | At the eastern edge, on the way north to the Crypt |
 | The Peddler with No Cart | `moor` | South of the start, at the eastern edge |
 | A Broken Cart | `moor` | In a dead end between blocks, south of the Peddler |
+| Sir Aldous | `crypt` | Below the second fire, outside the hall of the Warden |
 
 `TestShippedNPCs` checks that a hero can walk up to each of them, and that no enemy at home sees one who talks there.
 
@@ -94,7 +97,7 @@ A **condition** has one key:
 What a hero is offered is settled when it gets the line. A condition may no longer hold as it chooses: then the choice does nothing, and
 the hero gets the same line anew with what is offered now (`rules.goOn()`).
 
-The facts of the game are `maren-met`, `hanged-man-met`, `ilse-truth` or `ilse-lie` (what the hero told Ilse of her father, the Warden), `peddler-met`,
+The facts of the game are `maren-met`, `hanged-man-met`, `ilse-truth` or `ilse-lie` (what the hero told Ilse of her father, the Warden), `dace-met`, `aldous-met`, `peddler-met`,
 `cart-found` and `cart-told`.
 
 ## Rewards

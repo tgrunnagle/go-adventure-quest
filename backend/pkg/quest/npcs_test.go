@@ -540,7 +540,11 @@ func TestShippedNPCs(t *testing.T) {
 			}
 		}
 	}
-	if want := (map[game_maps.MapType][]string{MapVale: {"Maren", "Tobb", "Ilse"}, MapMoor: {"The Hanged Man", "The Peddler with No Cart", "A Broken Cart"}}); !reflect.DeepEqual(names, want) {
+	if want := (map[game_maps.MapType][]string{
+		MapVale:  {"Maren", "Tobb", "Ilse", "Pell", "Dace"},
+		MapMoor:  {"The Hanged Man", "The Peddler with No Cart", "A Broken Cart"},
+		MapCrypt: {"Sir Aldous"},
+	}); !reflect.DeepEqual(names, want) {
 		t.Errorf("the game has the NPCs %v, want %v", names, want)
 	}
 }
