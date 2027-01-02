@@ -25,8 +25,11 @@ const actorFrames = ['hero', 'heroTint', 'skeleton', 'archer', 'marauder', 'hunt
 // The brute is larger. Its second row has the head down, for its charge
 const bruteFrames = ['brute', 'bruteLow'].flatMap((kind, row) => actorRow(kind, 252 + row * 52, 48, 52));
 
-// The Warden is the largest, below the rolls. Its second row has it bent forward, for its charge
+// The Warden and Mother Osk are the largest. The two rows of the Warden are below the rolls, and the second one has the
+// Warden bent forward, for the charge
 const wardenFrames = ['warden', 'wardenLow'].flatMap((kind, row) => actorRow(kind, 468 + row * 64, 56, 64));
+// The two rows of Mother Osk, upright and bent forward too, are below those of the Warden
+const oskFrames = ['osk', 'oskLow'].flatMap((kind, row) => actorRow(kind, 596 + row * 64, 56, 64));
 
 // A hero in a roll, in the same directions: four quarters of a turn forward, and the same of what is to be tinted.
 // Below the brutes in the sheet, one after the other in rows that are as wide as those of the figures: two for each name
@@ -59,7 +62,7 @@ const tileFrames = Object.keys(ROOM_THEMES).flatMap((theme, row) => TILES.map(
 
 // Each named sprite's rectangle in its sheet. Everything with a direction is drawn facing right
 export const FRAMES = {
-    ...Object.fromEntries([...actorFrames, ...bruteFrames, ...wardenFrames, ...rollFrames]),
+    ...Object.fromEntries([...actorFrames, ...bruteFrames, ...wardenFrames, ...oskFrames, ...rollFrames]),
     // To the right of the actors, in the same rows: the weapons, the shield in front of its owner and let down,
     ...Object.fromEntries([...bowFrames('archerBow', 320, 0), ...bowFrames('heroBow', 380, 0), ...bowFrames('hunterBow', 320, 30)]),
     shield: { sheet: 'quest', x: 456, y: 0, w: 12, h: 32 },
@@ -71,9 +74,14 @@ export const FRAMES = {
     longsword: { sheet: 'quest', x: 404, y: 106, w: 36, h: 10 },
     maul: { sheet: 'quest', x: 320, y: 116, w: 32, h: 14 },
     axe: { sheet: 'quest', x: 352, y: 116, w: 28, h: 18 },
-    // the glaive of the Warden and what it leaves, a bolt and the larger one of Heavy Shot,
+    // the glaive of the Warden and what it leaves,
     glaive: { sheet: 'quest', x: 320, y: 134, w: 52, h: 18 },
     greatsword: { sheet: 'quest', x: 372, y: 134, w: 46, h: 14 },
+    // the bell on a pole of Mother Osk, which she leaves, and the door that she holds as a shield, up and let down,
+    bellMace: { sheet: 'quest', x: 420, y: 134, w: 46, h: 18 },
+    oskShield: { sheet: 'quest', x: 458, y: 34, w: 14, h: 46 },
+    oskShieldDown: { sheet: 'quest', x: 412, y: 30, w: 18, h: 26 },
+    // the larger bolt of Heavy Shot and a plain one,
     heavyBolt: { sheet: 'quest', x: 320, y: 152, w: 38, h: 16 },
     bolt: { sheet: 'quest', x: 384, y: 92, w: 24, h: 10 },
     // what Firebolt and Fireball shoot,

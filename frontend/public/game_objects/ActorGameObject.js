@@ -594,6 +594,19 @@ export const ENEMY_LOOKS = new Map([
             return { frame: 'glaive', angle: swing === RECOVERY ? REST_RAD : 0 };
         },
     }],
+    ['osk', {
+        sprite: 'osk',
+        attackSprite: 'oskLow',
+        color: Constants.OSK_COLOR,
+        attackSound: 'swing',
+        sweep: { reachPx: 54, halfArcRad: 1.6 },
+        // Raised to one side for a sweep. For a charge she drags it behind her: it is she that hits
+        weaponPose: (swing, progress, sweep, attack) => {
+            if (attack !== CHARGE) return { frame: 'bellMace', angle: weaponAngle(swing, progress, sweep) };
+            return { frame: 'bellMace', angle: swing === RECOVERY ? REST_RAD : Constants.OSK_DRAGGED_RAD };
+        },
+        shield: { up: 'oskShield', down: 'oskShieldDown', asidePx: 18, belowPx: 2 },
+    }],
 ]);
 
 export class EnemyGameObject extends ActorGameObject {
@@ -658,23 +671,32 @@ export class EnemyGameObject extends ActorGameObject {
             () => drawOutlinedText(canvasCtx, Constants.ENEMY_TAUNTED_TEXT, Constants.ENEMY_TAUNTED_COLOR));
     }
 
-    // The name and the health of a boss that fights, in the middle of the lower edge, which is at bottom, wherever it is
+    // The name and the health of a boss that fights, in the middle of the lower edge, which is at bottom, wherever it is.
+    // One with a guard has its stamina below that
     drawBossBar(canvasCtx, width, bottom) {
-        const { name, h, mh, eng, dead } = this.serverState;
+        const { name, h, mh, st, mst, eng, dead } = this.serverState;
         if (!this.isBoss || !eng || dead) return;
         const padding = Constants.OVERLAY_MARGIN_PX;
         const { left, width: boxWidth, bottom: boxBottom } = bossSlot(width, bottom);
-        const boxHeight = Constants.HUD_LINE_HEIGHT_PX + Constants.HUD_BAR_HEIGHT_PX + 2 * padding;
+        const staminaHeight = mst ? Constants.HUD_BAR_GAP_PX + Constants.HUD_BOSS_STAMINA_HEIGHT_PX : 0;
+        const boxHeight = Constants.HUD_LINE_HEIGHT_PX + Constants.HUD_BAR_HEIGHT_PX + staminaHeight + 2 * padding;
         const top = boxBottom - boxHeight;
         const barWidth = boxWidth - 2 * padding;
 
         canvasCtx.fillStyle = Constants.HUD_BG_COLOR;
         canvasCtx.fillRect(left, top, boxWidth, boxHeight);
+        const drawBar = (barTop, share, color, height) => {
+            canvasCtx.fillStyle = Constants.HEALTH_BAR_BG_COLOR;
+            canvasCtx.fillRect(left + padding, barTop, barWidth, height);
+            canvasCtx.fillStyle = color;
+            canvasCtx.fillRect(left + padding, barTop, barWidth * share, height);
+        };
         const barTop = top + padding + Constants.HUD_LINE_HEIGHT_PX;
-        canvasCtx.fillStyle = Constants.HEALTH_BAR_BG_COLOR;
-        canvasCtx.fillRect(left + padding, barTop, barWidth, Constants.HUD_BAR_HEIGHT_PX);
-        canvasCtx.fillStyle = this.healthColor;
-        canvasCtx.fillRect(left + padding, barTop, barWidth * h / mh, Constants.HUD_BAR_HEIGHT_PX);
+        drawBar(barTop, h / mh, this.healthColor, Constants.HUD_BAR_HEIGHT_PX);
+        if (mst) {
+            drawBar(barTop + Constants.HUD_BAR_HEIGHT_PX + Constants.HUD_BAR_GAP_PX, st / mst,
+                Constants.HERO_STAMINA_COLOR, Constants.HUD_BOSS_STAMINA_HEIGHT_PX);
+        }
         canvasCtx.font = Constants.HUD_FONT;
         canvasCtx.textBaseline = 'top';
         canvasCtx.textAlign = 'left';
@@ -701,7 +723,8 @@ export class EnemyGameObject extends ActorGameObject {
         } else {
             // Upright, on the side away from its weapon
             const side = Math.sign(Math.cos(projectAngle(dir + Constants.ENEMY_SHIELD_DOWN_RAD)));
-            canvasCtx.translate(side * Constants.ENEMY_SHIELD_DOWN_PX, Constants.ENEMY_SHIELD_DOWN_Y_PX);
+            const { asidePx = Constants.ENEMY_SHIELD_DOWN_PX, belowPx = Constants.ENEMY_SHIELD_DOWN_Y_PX } = shield;
+            canvasCtx.translate(side * asidePx, belowPx);
         }
         sprites.draw(canvasCtx, frame, -w / 2, -h / 2);
         canvasCtx.restore();

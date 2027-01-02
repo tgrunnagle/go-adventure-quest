@@ -16,7 +16,7 @@ func TestKinds_DataFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	const ms = time.Millisecond
-	warden := enemies[6]
+	warden, osk := enemies[6], enemies[7]
 	wantBoss := &Boss{LowHealthPause: 500 * ms, Leaves: "greatsword", Attacks: []Attack{
 		{Mechanic: MechanicSweep, Damage: 30, Windup: 600 * ms, Recovery: 700 * ms, ReachPx: 44, HalfArcRad: 1.2},
 		{
@@ -27,7 +27,17 @@ func TestKinds_DataFile(t *testing.T) {
 	if !reflect.DeepEqual(warden.Boss, wantBoss) {
 		t.Errorf("the Warden has %+v, want %+v", warden.Boss, wantBoss)
 	}
-	warden.Boss = nil // The rest is compared below
+	wantBoss = &Boss{LowHealthPause: 1000 * ms, Leaves: "mace", Attacks: []Attack{
+		{Mechanic: MechanicSweep, Damage: 40, Windup: 800 * ms, Recovery: 1200 * ms, ReachPx: 54, HalfArcRad: 1.6},
+		{
+			Mechanic: MechanicCharge, Damage: 35, Windup: 800 * ms, Recovery: 1200 * ms,
+			ChargeSpeedPxPerSec: 450, ChargeTime: 400 * ms, MinStartPx: 110, StartPx: 180,
+		},
+	}}
+	if !reflect.DeepEqual(osk.Boss, wantBoss) {
+		t.Errorf("Mother Osk has %+v, want %+v", osk.Boss, wantBoss)
+	}
+	warden.Boss, osk.Boss = nil, nil // The rest is compared below
 	for _, tt := range []struct {
 		got, want Kind
 	}{
@@ -83,13 +93,19 @@ func TestKinds_DataFile(t *testing.T) {
 			ID: "warden", Name: "The Warden", ObjectType: ObjectTypeEnemy, Faction: FactionMonsters, Cell: 'K',
 			MaxHealth: 1000, RadiusPx: 26, SpeedPxPerSec: 85, Respawn: 45 * time.Second, XP: 500, ScriptOnly: true, Pause: 1200 * ms,
 		}},
+		{osk, Kind{
+			ID: "osk", Name: "Mother Osk", ObjectType: ObjectTypeEnemy, Faction: FactionMonsters, Cell: 'O',
+			MaxHealth: 1200, RadiusPx: 26, SpeedPxPerSec: 70, Respawn: 45 * time.Second, XP: 800, ScriptOnly: true, Pause: 1800 * ms,
+			Stamina: Stamina{Max: 140, PerSec: 25, Pause: 800 * ms, UnderGuard: true},
+			Guard:   Guard{SpeedPxPerSec: 50, HalfArcRad: 1.2, StaminaPerDamage: 1.5, Break: 2 * time.Second},
+		}},
 	} {
 		if tt.got != tt.want {
 			t.Errorf("%s = %+v, want %+v", tt.want.ID, tt.got, tt.want)
 		}
 	}
-	if len(enemies) != 7 || Brute.Attack.ChargePx() != 225 {
-		t.Errorf("%d enemies and a charge of %v px, want 7 and 225", len(enemies), Brute.Attack.ChargePx())
+	if len(enemies) != 8 || Brute.Attack.ChargePx() != 225 {
+		t.Errorf("%d enemies and a charge of %v px, want 8 and 225", len(enemies), Brute.Attack.ChargePx())
 	}
 
 	// An enemy may attack from as far away as its bolt or charge goes

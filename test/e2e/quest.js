@@ -77,6 +77,12 @@ export async function goToCrypt(page, name) {
   await goThrough(page, name, keysTo(1, 0), 'The Crypt');
 }
 
+// The hero of a player at the start of the Parish, which is in sight of the passage, walks to the Crypt
+export const goFromParish = (page, name) => goThrough(page, name, keysTo(-1, 0), 'The Crypt');
+
+// The hero of a player that has just come from there walks back
+export const goToParish = (page, name) => goThrough(page, name, keysTo(1, 0), 'The Drowned Parish');
+
 // From the start of the Crypt to near the lever of its gate, past enemies that do not catch who does not stop. With
 // CRYPT_LEVER the same as cryptWay in backend/pkg/quest/crypt_test.go, whose test shows that a runner who turns up to
 // 400 ms late gets there too

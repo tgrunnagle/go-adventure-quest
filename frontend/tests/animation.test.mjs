@@ -43,6 +43,7 @@ const film = (state, part, partMs, count = 41) => {
 const MECHANICS = [
     ['a sweep of a sword', hero({ wpn: 'sword' }), { windup: ['sword'], recovery: ['sword'] }],
     ['a sweep of a greatsword', hero({ wpn: 'greatsword' }), { windup: ['greatsword'], recovery: ['greatsword'] }],
+    ['a sweep of a mace', hero({ wpn: 'mace' }), { windup: ['bellMace'], recovery: ['bellMace'] }],
     ['Whirl', hero({ wpn: 'sword', atk: 'whirl' }), { windup: ['sword'], recovery: ['sword'] }],
     ['a bolt of a bow', hero({ wpn: 'bow' }), { windup: ['heroBow1', 'heroBow2'], recovery: ['heroBow0'] }],
     ['Heavy Shot', hero({ wpn: 'bow', atk: 'heavy' }), { windup: ['heroBow1', 'heroBow2'], recovery: ['heroBow0'] }],
@@ -55,9 +56,11 @@ const MECHANICS = [
     ['a charge of a brute', enemy('brute', { rad: 22 }), { windup: ['maul'], recovery: ['maul'] }],
     ['a sweep of the Warden', enemy('warden', { rad: 26, atk: 'sweep' }), { windup: ['glaive'], recovery: ['glaive'] }],
     ['a charge of the Warden', enemy('warden', { rad: 26, atk: 'charge' }), { windup: ['glaive'], recovery: ['glaive'] }],
+    ['a sweep of Mother Osk', enemy('osk', { rad: 26, atk: 'sweep' }), { windup: ['bellMace', 'oskShieldDown'], recovery: ['bellMace', 'oskShieldDown'] }],
+    ['a charge of Mother Osk', enemy('osk', { rad: 26, atk: 'charge' }), { windup: ['bellMace', 'oskShieldDown'], recovery: ['bellMace', 'oskShieldDown'] }],
     ['a roll', hero({ dx: 1e-9 }), { roll: [0, 1, 2, 3].map(i => `heroRollDownSide${i}`), recover: ['heroRollDownSide0'] }],
 ];
-const BODY = /^(hero|skeleton|archer|brute|bruteLow|warden|wardenLow)(Down|Up)?(Side)?0$/;
+const BODY = /^(hero|skeleton|archer|brute|bruteLow|warden|wardenLow|osk|oskLow)(Down|Up)?(Side)?0$/;
 
 // no e2e because it needs exact times
 test('AC2.2: a part twice as long shows each frame twice as long and changes nothing else, and every frame is one of its part', () => {
@@ -199,7 +202,7 @@ test('AC2.5: a walk of 56 px shows each frame once at any speed, and in reverse 
 
 // no e2e because it needs exact times
 test('the strike of a charge is a loop with a time of its own at any speed, which ends with the state', () => {
-    for (const [kind, atk, body] of [['brute', undefined, 'bruteLow'], ['warden', 'charge', 'wardenLow']]) for (const speed of [200, 450]) {
+    for (const [kind, atk, body] of [['brute', undefined, 'bruteLow'], ['warden', 'charge', 'wardenLow'], ['osk', 'charge', 'oskLow']]) for (const speed of [200, 450]) {
         const bull = drawnActor(enemy(kind, { atk, rad: 22, sw: 'strike', dx: speed, endMs: 0, partMs: 0 }));
         const startMs = bull.clientState.lastUpdateFromServer;
         const frameAt = (ms) => {

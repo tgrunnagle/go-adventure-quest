@@ -52,7 +52,7 @@ its own, which the weapon and what makes it stronger do not change. There are tw
 An enemy that an attack with `Attack.Slow` harms, and that lives on, is **slow** for that time (`Actor.slow()`): it walks at half its speed (`slowSpeed`), by its
 script as under [control](enemies.md#controlled-enemies). Ice Bolt and Frost Nova slow for 2 s (`slowMs`), and each rank of Deep Chill adds 0.4 s.
 
-- **Who:** every kind of enemy, the [Warden](boss.md) too. Heroes are never slowed, as the page [predicts](../frontend/prediction.md) how they walk, so an attack of an
+- **Who:** every kind of enemy, the [Warden](boss.md) and Mother Osk too. Heroes are never slowed, as the page [predicts](../frontend/prediction.md) how they walk, so an attack of an
   enemy has no `slowMs`.
 - **What stays as fast:** its attacks, the charge included, turning, and its bolts.
 - **No harm, no slow:** a [guard](defence.md#the-guard-of-an-enemy) that stops the blow stops the slow.

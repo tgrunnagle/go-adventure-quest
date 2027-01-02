@@ -185,7 +185,7 @@ test('the names of the world and of the zone can be read over the brightest and 
   const [darkest, brightest] = await page.evaluate(async () => {
     const { luminance, pixelsOf } = window.theme;
     const colors = new Map();
-    for (const sheet of ['tiles', 'backdrop-vale', 'backdrop-crypt']) {
+    for (const sheet of ['tiles', 'backdrop-vale', 'backdrop-crypt', 'backdrop-parish']) {
       const url = `/sprites/${sheet}.png`;
       const image = new Image();
       image.src = url;

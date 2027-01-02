@@ -12,7 +12,7 @@
 ## Overview
 
 Heroes explore the maps of a world and fight their enemies together. They start in the `vale`, and walk
-from there to the `moor` and on to the `crypt`, through [passages](zones.md#passages). All are larger than the screen. Training and tests also use the one-screen
+from there to the `moor`, on to the `crypt` and, once the Warden has fallen, to the `parish`, through [passages](zones.md#passages). All are larger than the screen. Training and tests also use the one-screen
 `arena` and `ruins`. [Maps](maps.md#the-maps-of-the-quest) says what is on them. The quest is the
 game that `main.go` gives to `server.NewServer()`. It has no [bot players](bot-api.md#bot-players), but the Bot Service
 can [control its enemies](enemy-control.md).
@@ -33,7 +33,7 @@ can [control its enemies](enemy-control.md).
 | [brain.go](../../../backend/pkg/quest/brain.go) | The script of enemies that are not script-only, and when they follow inputs instead |
 | [raid.go](../../../backend/pkg/quest/raid.go) | The script of a [script-only enemy](enemies.md#script-only-enemies) with a sweep |
 | [stalk.go](../../../backend/pkg/quest/stalk.go) | The script of a script-only enemy with a shot, and its [firing places](enemies.md#the-hunter) |
-| [boss.go](boss.md) | The script of the Warden, a boss, its hall, and what it leaves |
+| [boss.go](boss.md) | The script of the bosses, their halls, and what they leave |
 | [paths.go](../../../backend/pkg/quest/paths.go) | [Path finding](enemies.md#path-finding) for script-only enemies |
 | [passage.go](../../../backend/pkg/quest/passage.go) | The [passages](zones.md#passages), and what a hero takes along |
 | [fires.go](../../../backend/pkg/quest/fires.go) | The [fires](zones.md#travel) that a hero has touched |
@@ -90,7 +90,7 @@ A `Kind` has the numbers that all actors of a kind share. They are in `kinds.jso
 attacks from further away than its bolt or charge goes, or that has an unknown mechanic or a cell that
 means something else, and an enemy with a recovery under [250 ms](defence.md#the-hold). It refuses an attack for the hero, whose attack is that of its weapon, `pauseMs` and `scriptOnly` for the hero, and `scriptOnly` for a
 kind whose mechanic has no script in `scripts`. An enemy needs its `xp`, and the hero has none. The error
-names the kind. The seventh kind, `warden`, is a [boss](boss.md) with two attacks, and has its numbers there. `scriptOnly` makes the enemies of a kind [script-only](enemies.md#script-only-enemies). **A new kind of enemy** with one of the
+names the kind. The kinds `warden` and `osk` are [bosses](boss.md) with two attacks each, and have their numbers there. `scriptOnly` makes the enemies of a kind [script-only](enemies.md#script-only-enemies). **A new kind of enemy** with one of the
 mechanics needs an entry there, its cell in a layout and a [look in the
 client](../frontend/objects.md#individual-game-objects), but no rule.
 
@@ -105,7 +105,7 @@ client](../frontend/objects.md#individual-game-objects), but no rule.
   it in between. A press that cannot begin at once counts for 250 ms (`pressBuffer`).
 - **Skill.** A hero has more attacks: the [active skills](progression.md#active-skills) that it has learned, [spells](spells.md) among them.
 - **Roll.** A hero can [roll](defence.md#the-roll) out of an attack, or through it.
-- **Guard.** A hero, and a [shieldbearer](defence.md#the-guard-of-an-enemy), can [block](defence.md#the-guard) a blow for stamina, and a hero can [parry](defence.md#the-parry) it, which
+- **Guard.** A hero, a [shieldbearer](defence.md#the-guard-of-an-enemy) and a boss with a guard can [block](defence.md#the-guard) a blow for stamina, and a hero can [parry](defence.md#the-parry) it, which
   staggers the attacker.
 - **Death.** Everyone who harmed an enemy since it came to life has killed it, and gets the kill. An
   enemy but a [boss](boss.md#what-it-leaves) returns to its home, a hero to its checkpoint, both with full health, stamina and mana, which for a hero follow from its [attributes](progression.md#attributes) and [skills](progression.md#skills).
@@ -164,14 +164,14 @@ type `hero` or `enemy`) has:
 |-----|---------|
 | `mh` | Its full health |
 | `fac` | Its faction, `heroes` or `monsters` |
-| `kind` | Enemies only: `skeleton`, `archer`, `brute`, `marauder`, `hunter`, `shieldbearer` or `warden` |
+| `kind` | Enemies only: `skeleton`, `archer`, `brute`, `marauder`, `hunter`, `shieldbearer`, `warden` or `osk` |
 | `atk` | A [boss](boss.md#the-script) only: the mechanic of the attack that it does, `sweep` or `charge`, or empty |
 | `slow` | Enemies only: when its [slow](spells.md#slows) ends, in ms of the sim clock, or 0 |
 | `eng` | Enemies only: whether it is [engaged](enemies.md#controlled-enemies) |
 | `ctl` | Enemies only: whether outside inputs move it now, so it is controlled, engaged and not just [taunted](progression.md#challenge) |
 | `sw` | The part of its attack: `windup`, `strike` (only in a charge), `recovery`, or empty |
 | `act` | What it does besides attacks: a part of its roll, `guard`, `stagger`, or empty ([keys](defence.md#state-keys-and-event)) |
-| `st`, `mst` | Heroes and shieldbearers: its stamina and its full stamina |
+| `st`, `mst` | Heroes, shieldbearers and Mother Osk: its stamina and its full stamina |
 | `endMs`, `partMs` | The sim time at which the [part](../README.md#glossary) of an attack or a roll that it is in ends, and how long that part takes in all, in ms ([when they are 0](defence.md#state-keys-and-event)) |
 | `ack`, `ackMs`, `wait` | Heroes only: which inputs have arrived, and which one waits ([the numbers](../frontend/prediction.md#the-numbers)) |
 | `kills` | Heroes only: the enemies it helped to kill since the reset |
@@ -185,7 +185,7 @@ type `hero` or `enemy`) has:
 
 A `bolt` has `id`, `x`, `y`, `dx`, `dy`, `dir`, `rad`, the `fac` of its shooter, `atk`, its skill or empty, and `z`, only how high it is drawn. A `checkpoint` has `id`,
 `x` and `y`, an `item` has [its own keys](items.md#items), an `npc` [too](npcs.md#state), a `passage` has `id`, `x`, `y` and `name`, that of the map it leads to, and a `gate` has `id`, `x`, `y`, `pts`, `lever` (`X` and `Y`, if any) and `open`. IDs of checkpoints, enemies and items name
-their cell on the map, such as `enemy-30-9`, and on the Moor and in the Crypt the map too, such as `enemy-moor-96-45` ([why](maps.md#ids-that-worlds-keep)).
+their cell on the map, such as `enemy-30-9`, and on the Moor, in the Crypt and in the Parish the map too, such as `enemy-moor-96-45` ([why](maps.md#ids-that-worlds-keep)).
 
 | Event | Data |
 |-------|------|

@@ -36,10 +36,11 @@ skills, also of an active skill, count for the drawn number, and the product is 
 | Sword | `sword` | none | `melee`: a sweep | 22–28 | 15 | 140 ms, 260 ms | 34 px from the hero's edge, 1.05 rad to each side |
 | Longsword | `longsword` | `L` | `melee` | 34–56 | 26 | 240 ms, 460 ms | 46 px, 1.05 rad |
 | Greatsword | `greatsword` | none | `melee` | 50–90 | 38 | 350 ms, 650 ms | 60 px, 1.3 rad |
+| Mace | `mace` | none | `melee` | 70–100 | 46 | 420 ms, 780 ms | 50 px, 1.2 rad |
 | Bow | `bow` | `W` | `ranged`: a shot | 12–18 | 12 | 250 ms, 350 ms | a bolt of 5 px radius, 420 px/s, for 360 px |
 
 **Numbers of its own.** A weapon can have a `primary` with the numbers that it has in place of those of the attack of its set, as the
-longsword and the greatsword do. What it leaves out is that of the set. `parseItems()` refuses one with another mechanic than the set, with a number that the
+longsword, the greatsword and the mace do. What it leaves out is that of the set. `parseItems()` refuses one with another mechanic than the set, with a number that the
 mechanic does not use, or with a damage. So `Weapon.Primary` is the attack of the weapon, and `Weapon.SetPrimary` that of the set. An [active skill](progression.md#active-skills) that
 works with one attack set adds the difference of the two to its own numbers, so Bash with a greatsword is slow and reaches far too.
 
@@ -48,7 +49,7 @@ the file, `<weapon>:<wind-up>:<recovery>` in ms, and after each of these `<weapo
 with the weapon, such as `sword:140:260,sword+bash:300:400:4000` (`Actor.timesText()`). They change with the items, the skills and the points of the hero, in the tick of the change.
 
 `defaultWeapon` names the weapon of a hero without an item. It is no item: it has no cell, and nobody can
-drop it. The greatsword has no cell either, as only a [boss](boss.md#what-it-leaves) leaves one. The file is embedded in the binary. `parseItems()` refuses a weapon without a known attack set, an
+drop it. The greatsword and the mace have no cell either, as only a [boss](boss.md#what-it-leaves) leaves one. The file is embedded in the binary. `parseItems()` refuses a weapon without a known attack set, an
 attack set without `primary`, a least damage under 1 or a most under the least, a number that is missing or that its mechanic does not use, and a cell that
 means something else, and a weapon without one that no boss leaves. The error names the entry.
 

@@ -28,6 +28,8 @@ const (
 	MapMoor game_maps.MapType = "moor"
 	// MapCrypt is the dungeon below the Moor
 	MapCrypt game_maps.MapType = "crypt"
+	// MapParish is the drowned village behind the hall of the Crypt
+	MapParish game_maps.MapType = "parish"
 	// MapArena is one screen with a skeleton, an archer and a brute, all of which see the start
 	MapArena game_maps.MapType = "arena"
 	// MapRuins is one screen with a skeleton, two marauders and a hunter between long walls. None sees the start

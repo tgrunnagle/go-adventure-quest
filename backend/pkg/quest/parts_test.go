@@ -103,6 +103,14 @@ func TestParts_Times(t *testing.T) {
 		room.put(heroes[0], warden.x+tt.distance, warden.y)
 		partsAre(t, fmt.Sprintf("the Warden at %v px", tt.distance), room.partsOfNext(warden), tt.want...)
 	}
+	for _, tt := range []struct {
+		distance float64
+		want     []string
+	}{{60, []string{"windup:800", "recovery:1200"}}, {150, []string{"windup:800", "strike:0", "recovery:1200"}}} {
+		room, osk, hero := oskField(t)
+		room.put(hero, osk.x+tt.distance, osk.y)
+		partsAre(t, fmt.Sprintf("Mother Osk at %v px", tt.distance), room.partsOfNext(osk), tt.want...)
+	}
 
 	room, hero := aloneAt(t, levels.LastLevel)
 	setRanks(hero, map[string]int{
@@ -117,6 +125,7 @@ func TestParts_Times(t *testing.T) {
 		{Sword, ":140:260 bash:300:400 whirl:220:380 challenge:300:300" + spells},
 		{Longsword, ":240:460 bash:400:600 whirl:320:580 challenge:300:300" + spells},
 		{Greatsword, ":350:650 bash:510:790 whirl:430:770 challenge:300:300" + spells},
+		{Mace, ":420:780 bash:580:920 whirl:500:900 challenge:300:300" + spells},
 		{Bow, ":250:350 heavy:500:400 volley:300:400 challenge:300:300" + spells},
 	} {
 		if tt.weapon != Sword {

@@ -14,6 +14,7 @@ import (
 
 const (
 	firstGoal = "Cross the Moor and end what stirs in the Crypt"
+	oskGoal   = "Follow the bells into the Drowned Parish"
 	lastGoal  = "Rest at the fire. The way on is not open yet"
 )
 
@@ -92,11 +93,11 @@ func TestStory_Goal(t *testing.T) {
 
 	room.put(ann, 500, 1370) // In the hall, or the Warden would be unharmed again
 	room.killBy(ann, warden)
-	wantGoal(t, "in the tick in which the Warden falls", ann, lastGoal)
+	wantGoal(t, "in the tick in which the Warden falls", ann, oskGoal)
 	room.leave("ann")
-	wantGoal(t, "after the rejoin", room.join("ann"), lastGoal)
+	wantGoal(t, "after the rejoin", room.join("ann"), oskGoal)
 	room.run(time.Second)
-	wantGoal(t, "after a second", room.rules.actors[len(room.rules.actors)-1], lastGoal)
+	wantGoal(t, "after a second", room.rules.actors[len(room.rules.actors)-1], oskGoal)
 
 	// In another zone, which has not ticked since the Warden fell in the Crypt
 	field := newTestRoom(t, engine.Options{}, with(empty(20, 20), 5, 5, '@')...)
@@ -108,10 +109,32 @@ func TestStory_Goal(t *testing.T) {
 	}
 	field.saves(MapCrypt, string(zone), true)
 	ben := field.enter(engine.Join{PlayerID: "ben", Name: "ben", Username: "ben", Arrival: &engine.Arrival{}})
-	wantGoal(t, "as he comes from another zone", ben, lastGoal)
+	wantGoal(t, "as he comes from another zone", ben, oskGoal)
 	wantGoal(t, "before the next tick", dan, firstGoal)
 	field.run(tick)
-	wantGoal(t, "after the next tick", dan, lastGoal)
+	wantGoal(t, "after the next tick", dan, oskGoal)
+
+	// The fall of Mother Osk ends the chapter after it, in the Parish and in every other zone
+	parish := parishRoom(t)
+	parish.saves(MapCrypt, string(zone), true)
+	cat, osk := parish.join("cat"), parish.enemyOf(Osk)
+	wantGoal(t, "in the Parish", cat, oskGoal)
+	parish.put(cat, osk.x-50, osk.y)
+	events := parish.killBy(cat, osk)
+	wantGoal(t, "in the tick in which Mother Osk falls", cat, lastGoal)
+	if words := ofType(events, EventActorSpoke); len(words) != 1 || words[0].Data["objectID"] != osk.GetID() || words[0].Data["text"] != "They were only sleeping." {
+		t.Errorf("as she falls Mother Osk says %+v", words)
+	}
+	parishZone, err := parish.rules.SaveZone()
+	if err != nil {
+		t.Fatal(err)
+	}
+	field.savedZones = map[game_maps.MapType]json.RawMessage{MapCrypt: zone, MapParish: parishZone}
+	field.zonesRevision++
+	wantGoal(t, "before the next tick after that", dan, oskGoal)
+	field.run(tick)
+	wantGoal(t, "after the next tick after that", dan, lastGoal)
+	wantGoal(t, "the other hero of that zone", ben, lastGoal)
 }
 
 // AC2.3: a boss says its last words the first time that it falls in the life of the world, to everybody in the zone, and

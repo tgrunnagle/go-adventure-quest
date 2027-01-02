@@ -16,7 +16,8 @@ const MOST_SWORD_DAMAGE = 28;
 // Of the main quest (see backend/pkg/quest/story.json)
 const LAST_WORDS = 'Then you hold it.';
 const GOAL = 'Cross the Moor and end what stirs in the Crypt';
-const NEXT_GOAL = 'Rest at the fire. The way on is not open yet';
+const NEXT_GOAL = 'Follow the bells into the Drowned Parish';
+const wayOnIsOpen = async (page) => (await heldObjects(page, 'gate')).find(({ id }) => id === 'gate-crypt-way-on').open;
 
 // Notes in the page from now on: who hits whom in the fight with the Warden, and with which attack of it, what the page
 // shows of its health, and how it draws the wind-ups of its attacks
@@ -154,10 +155,13 @@ test('AC1.1, AC2.1: two players beat the Warden, and one takes and swings its gr
   await runAlong(alice, 'Alice', [DOOR, { x: 940, y: 990 }]);
   await runAlong(bob, 'Bob', [DOOR, { x: 940, y: 990 }]);
   await expectShown(pages, 'The Warden', GOAL);
+  for (const page of pages) expect(await wayOnIsOpen(page)).toBe(false);
 
   await Promise.all([fight(alice, 'Alice'), fight(bob, 'Bob')]);
   // AC2.1 of #123: his last words and the new goal. That it is announced after them is in frontend/tests/story.test.mjs
   await expectShown(pages, LAST_WORDS, NEXT_GOAL);
+  // AC1.2 of #127: the way on to the Parish opens as he falls
+  for (const page of pages) await expect.poll(() => wayOnIsOpen(page)).toBe(true);
   for (const page of pages) {
     await expect.poll(async () => (await enemyOf(page, WARDEN)).dead).toBe(true);
     const { shown, blows, harm, windUps } = await page.evaluate(() => window.boss);

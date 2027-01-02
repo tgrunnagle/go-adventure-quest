@@ -10,6 +10,7 @@ import (
 
 	"go-ws-server/pkg/engine"
 	"go-ws-server/pkg/engine/game_maps"
+	"go-ws-server/pkg/engine/game_objects"
 )
 
 func cryptRoom(t testing.TB) *testRoom {
@@ -45,8 +46,18 @@ func checkCrypt(t *testing.T, room *testRoom, enemies int) {
 	if enemies < 15 || enemies > 20 || scriptOnly < 5 {
 		t.Errorf("%d enemies, %d of them marauders or hunters, want 15 to 20 with at least 5", enemies, scriptOnly)
 	}
-	if len(room.rules.checkpoints) != 2 || len(room.rules.gates) != 1 {
-		t.Fatalf("%d fires and %d gates, want 2 and 1", len(room.rules.checkpoints), len(room.rules.gates))
+	if len(room.rules.checkpoints) != 2 || len(room.rules.gates) != 2 {
+		t.Fatalf("%d fires and %d gates, want 2 and 2", len(room.rules.checkpoints), len(room.rules.gates))
+	}
+	// The first gate has a lever, and the second one the Warden
+	if on := room.rules.gates[1]; on.GetID() != "gate-crypt-way-on" || on.boss != Warden.ID || on.lever != nil || on.isOpen {
+		t.Errorf("the second gate is %+v, want the closed one of the Warden", on)
+	}
+	// Saved worlds have these IDs, which are those of the cells
+	for _, id := range []string{"item-crypt-5-39", "item-crypt-69-85", "checkpoint-crypt-46-23", "checkpoint-crypt-42-40"} {
+		if !slices.ContainsFunc(room.objects, func(object game_objects.GameObject) bool { return object.GetID() == id }) {
+			t.Errorf("the Crypt has no %s any more", id)
+		}
 	}
 	start := room.gameMap.GetRespawnLocations()[0]
 	ways := waysFrom(room, place{start.X, start.Y}, anywhere)
@@ -74,7 +85,7 @@ func checkCrypt(t *testing.T, room *testRoom, enemies int) {
 		t.Error("no hero can walk to the lever with the gate closed")
 	}
 	checkCryptWays(t, room, room.rules.actors[:enemies], entrance, deep)
-	checkBossHall(t, room, room.rules.actors[:enemies], entrance, deep)
+	checkBossHall(t, room, room.rules.actors[:enemies], entrance, deep, 50, 40)
 }
 
 // checkCryptWays fails the test if the way between the fires, or that to an item, is not as it has to be.
@@ -110,13 +121,13 @@ func checkCryptWays(t *testing.T, room *testRoom, enemies []*Actor, entrance, de
 	}
 }
 
-// checkBossHall fails the test unless the hall of the map is free ground of at least 50x40 cells, further from the first
-// fire than the deep one, with the Warden in it, which no other enemy sees.
-func checkBossHall(t *testing.T, room *testRoom, enemies []*Actor, entrance, deep place) {
+// checkBossHall fails the test unless the hall of the map is free ground of at least so many cells, further from the first
+// fire than the deep one, with a boss in it, which no other enemy sees.
+func checkBossHall(t *testing.T, room *testRoom, enemies []*Actor, entrance, deep place, columns, rows float64) {
 	t.Helper()
 	hall := room.gameMap.GetHall()
-	if hall == nil || hall.Right-hall.Left < 50*20 || hall.Bottom-hall.Top < 40*20 {
-		t.Fatalf("the hall is %v, want one of at least 50x40 cells", hall)
+	if hall == nil || hall.Right-hall.Left < columns*20 || hall.Bottom-hall.Top < rows*20 {
+		t.Fatalf("the hall is %v, want one of at least %vx%v cells", hall, columns, rows)
 	}
 	bosses := 0
 	for _, a := range enemies {

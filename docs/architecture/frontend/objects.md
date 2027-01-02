@@ -130,17 +130,18 @@ shows its wind-up from the first moments:
 | `hunter` | Bow of its own, violet as its hood | As the archer. Its bolts look like the archer's |
 | `shieldbearer` | Mace, and a shield | Lets its shield down and raises the mace to one side |
 | `warden` | Glaive | For a sweep raises the glaive to one side, upright. For a charge bends forward (`wardenLow`) and points the glaive ahead, and stays so in the charge |
+| `osk` | A bell on a pole (`bellMace`), and the door of a church as a shield | Lets the shield down. For a sweep raises the bell to one side, upright. For a charge bends forward (`oskLow`) and drags the bell behind her, and stays so in the charge |
 
 **The boss.** An enemy whose state has `atk` is a [boss](../backend/boss.md) (`isBoss`), and `atk` says which of its attacks it does. While
 it fights (`eng`), `drawBossBar()` shows its name, its health in numbers and a bar at the middle of the lower edge of the window, above the goal
-(at most `HUD_BOSS_WIDTH_PX`, 420), also when it is off the screen. `drawOverlay()` calls it for every object that has one. The server
+(at most `HUD_BOSS_WIDTH_PX`, 420), and for one with `mst` the bar of its stamina below that, also when it is off the screen. `drawOverlay()` calls it for every object that has one. The server
 sends the boss to each hero in its hall, wherever it is there.
 
 **Rolls.** While `act` is `roll`, a hero is a ball without a weapon that turns once in four frames, in the direction where it goes (`heroRollDown0` to `heroRollDown3` and so on). In `recover` it crouches, as
 the first frame shows it. The rules are in [Stamina, the dodge roll and the guard](../backend/defence.md).
 
-**The shield** of a shieldbearer is in front of it (the frame `shield`), turned to where it looks, exactly while `act` is
-`guard`, and at its side (`shieldDown`) otherwise, so also in an attack and a stagger (`EnemyGameObject.drawWeapon()`).
+**The shield** of a shieldbearer or of Mother Osk is in front of it (the frame `shield` or `oskShield`), turned to where it looks, exactly while `act` is
+`guard`, and at its side (`shieldDown`, `oskShieldDown`) otherwise, so also in an attack and a stagger (`EnemyGameObject.drawWeapon()`).
 
 **Guard and stagger.** While `act` is `guard`, a hero holds its weapon across, behind an arc (the frame `guard`), and
 its own player still turns it at once. While `act` is `stagger`, two frames of stars (`stars0`, `stars1`, each for

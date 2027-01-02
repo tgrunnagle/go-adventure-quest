@@ -105,7 +105,7 @@ The ID of an [NPC](npcs.md#state) has the `id_prefix` too, but its `id` in the f
 
 ### The maps of the quest
 
-The [quest](quest.md) ships five maps, drawn with the theme `vale`, but for the Crypt, which has its own. Players come to three of them, which are the zones of a world; the other two are for training and tests.
+The [quest](quest.md) ships six maps, drawn with the theme `vale`, but for the Crypt and the Drowned Parish, which have their own. Players come to four of them, which are the zones of a world; the other two are for training and tests.
 - `vale`, of 100×75 cells (2000×1500 px) with a screen of 40×30 cells: 15 enemies, five checkpoints, a
   longsword and a bow in the camp at the start, which is called Lastlight, and one more of each farther out. One archer stands alone
   south of the camp. A hero that leaves the camp by its south opening and runs straight east, between two
@@ -116,13 +116,19 @@ The [quest](quest.md) ships five maps, drawn with the theme `vale`, but for the 
   3 brutes and 2 each of shieldbearers, marauders and hunters), three checkpoints, a longsword and a bow. The passage to the Vale is at its east edge, between two walls, where no enemy sees
   who arrives. The passage to the Crypt is at the same edge in the north. A way around the whole edge of the map, past both, is out of sight of every enemy.
   South of the start a pocket of blocks, open to the west, is the dead end with the [broken cart](npcs.md#the-files), and a smaller one at the southern edge, left of the middle, that with the rag doll.
-- `crypt`, of 128×90 cells (2560×1800 px) with a screen of 40×30 cells and the theme `crypt`: rooms and halls with ways between them, and
+- `crypt`, of 128×103 cells (2560×2060 px) with a screen of 40×30 cells and the theme `crypt`: rooms and halls with ways between them, and
   19 enemies (5 skeletons, 3 archers, 2 each of brutes and shieldbearers, 3 each of marauders and hunters, and the Warden). The first room has the passage to the Moor and a fire. The way
   to the second fire, deep inside, leads through four halls. A [gate](zones.md#gates) with its lever
   on the side of the second fire joins the two rooms, and makes that way less than a third as long. The longsword and the bow lie in two halls off the way, beyond the first hall.
   A shelf of blocks in the north-west corner makes the dead end with the [tin whistle](npcs.md#the-files), the worn inscription is at the western wall of the hall with the longsword, and
   Sir Aldous stands below the second fire.
   Behind the second fire is the hall of the [Warden](boss.md), of 54×42 cells with nothing else in it.
+  A gate in its south wall opens as he falls, and behind that is a room with the passage to the Parish.
+- `parish`, the Drowned Parish, of 120×90 cells (2400×1800 px) with a screen of 40×30 cells and the theme `parish`: squares with houses, which are blocks, joined by
+  causeways three cells wide, on which a hero can hardly step out of the way of a charge. The water is only [drawn](../frontend/rendering.md#ground-blocklayerjs), and slows nobody. It has
+  20 enemies (5 shieldbearers, more than any other map, 6 skeletons, 2 each of archers, hunters, marauders and brutes, and Mother Osk). The passage to the Crypt is in the north-west, in sight of the first fire.
+  The second fire is in the last square before the hall of [Mother Osk](boss.md), of 50×34 cells in the south-east. Off the way between them are the square in the north-east with the longsword, that in the
+  south-west with the bow, and those in the west and in the east, where brutes wait.
 - `arena`, of 40×30 cells (800×600 px), so one screen: some cover, a longsword and a bow beside the start,
   and a skeleton, an archer and a brute, all of which see the start.
 - `ruins`, of 40×30 cells: a skeleton and two marauders, each in a corner of its own between walls of 200 px
@@ -131,12 +137,12 @@ The [quest](quest.md) ships five maps, drawn with the theme `vale`, but for the 
   can meet each of them alone. The wall beside the start has a foot, in whose corner a hero is out of sight.
   The map has no items and no checkpoints.
 
-Their order in the list is `vale`, `arena`, `ruins`, `moor`, `crypt`. A room keeps the map it was created with. Their layouts
+Their order in the list is `vale`, `arena`, `ruins`, `moor`, `crypt`, `parish`. A room keeps the map it was created with. Their layouts
 also have `C`, a checkpoint, and the homes of enemies: `E` for a skeleton, `A` for an archer,
-`R` for a brute, `M` for a marauder, `H` for a hunter, `S` for a shieldbearer and `K` for the Warden, the `cell` of each kind in `kinds.json`.
+`R` for a brute, `M` for a marauder, `H` for a hunter, `S` for a shieldbearer, `K` for the Warden and `O` for Mother Osk, the `cell` of each kind in `kinds.json`.
 [Items](items.md) lie at `L`, a longsword, and `W`, a bow, the `cell` of each weapon in `items.json`.
 `TestShippedMaps` checks that each map is closed, that everybody in it stands on free ground, and that a hero
-can walk to every item, and that the Crypt is as above (`checkCrypt()`). `TestShippedMaps_Zones` checks each world of several zones: every map is larger than the screen in both
+can walk to every item, and that the Crypt and the Parish are as above (`checkCrypt()`, `checkParish()`). `TestShippedMaps_Zones` checks each world of several zones: every map is larger than the screen in both
 directions, each passage leads back, both ends can be walked to, no enemy sees an arrival, and no ID is there twice.
 
 The `theme` of the metadata names the art the game client draws the map with, a key of `ROOM_THEMES`

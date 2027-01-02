@@ -10,8 +10,8 @@ the game whose code it started from.
 - Online multiplayer: create a world and share its code and password
 - The lobby lists the worlds you have played in this browser, with a button into the last one, and a page finds its way back into its world after
   the server restarted
-- Heroes seen from an angle who fight skeletons, archers, brutes, shieldbearers, marauders and hunters together, and a boss, in a world
-  of three large zones that heroes walk between
+- Heroes seen from an angle who fight skeletons, archers, brutes, shieldbearers, marauders and hunters together, and two bosses, in a world
+  of four large zones that heroes walk between
 - Swords, longswords and bows to find, equip and hand on, and fires to come back to after a death
 - Keyboard and mouse, or Xbox controller
 - Go game server that runs the simulation and sends real-time state over WebSockets
@@ -139,11 +139,11 @@ See [bot2/README.md](bot2/README.md) to install it and train models, and
 
 ## Game Rules
 
-A world has three zones, the Vale, the Moor and the Crypt. Everybody starts in Lastlight, the camp of the Vale. An opening in its west has the passage to
+A world has four zones, the Vale, the Moor, the Crypt and the Drowned Parish. Everybody starts in Lastlight, the camp of the Vale. An opening in its west has the passage to
 the Moor right behind it: walk onto the light to go there, and take the one in the east of the Moor to come back.
-The passage to the Crypt, a dungeon, is in the north-east of the Moor.
+The passage to the Crypt, a dungeon, is in the north-east of the Moor. The way from the Crypt to the Drowned Parish opens once the Warden has fallen, in the south of his hall.
 
-- Fight the enemies together: everyone who harmed one gets the kill. They come back after 45 seconds, and the Warden once everybody has left the world
+- Fight the enemies together: everyone who harmed one gets the kill. They come back after 45 seconds, and a boss once everybody has left the world
 - An enemy that dies gives experience to every living hero of the zone, wherever it stands, and to a dead one that harmed it. With enough of it you get a new level, up to 20. The pale blue bar at the bottom left shows the way to the next one. Each new level also gives you three points for your attributes. A point of Strength makes your swords 1% stronger and one of Dexterity your bows, one of Constitution gives you 2 health and 1 stamina, and one of Intelligence 2 mana and spells that are 1% stronger. Each new level gives you a point for a skill too. The skills are in six trees: Sharp Edge makes your swords 8% stronger with each rank and True Flight your bows, Vigor gives you 8% more health and Deep Breath 6% more stamina, and Bulwark, which needs 20 Constitution and Vigor, makes a blocked blow 6% cheaper. Warmth brings your mana back 15% faster, Deep Chill makes the slows of your spells 0.4 seconds longer, and Storm Mastery your spells of lightning 8% stronger. Eleven more you use with a key, and they then need a while before you can use them again. With a sword Bash hits hard and staggers, and Whirl, which needs 20 Strength and Bash, hits all around you. With a bow Heavy Shot sends one large bolt, and Volley, which needs 20 Dexterity and Heavy Shot, three at once. With any weapon Challenge heals you, and the enemies near you turn on you. The six spells work with any weapon too: Firebolt shoots a bolt of fire, and Fireball, which needs 20 Intelligence and Firebolt, shoots one that explodes and hurts all enemies near it. Ice Bolt and Frost Nova, which strikes all around you, slow the enemies that they hurt to half their speed for 2 seconds. Lightning flies through enemies, and Chain Lightning strikes up to three, from one to the next. Frost Nova and Chain Lightning need 20 Intelligence and the first spell of their tree. You can take points back at any time and spend them anew
 - Skeletons swing at who is in front of them, archers shoot from a distance, and brutes charge in a straight line. Marauders find their way around walls, come at you from several sides and step back after each blow. Hunters shoot at where you will be if you walk on, and move to another place after each shot
 - Shieldbearers hold a shield up while they wait to strike, and blows from the front cost them stamina, not health. Break their guard with three quick blows of your sword, get behind them, parry them, or strike while they attack
@@ -152,9 +152,10 @@ The passage to the Crypt, a dungeon, is in the north-east of the Moor.
 - Raise your guard just before a blow lands and you parry it: it costs nothing, and whoever struck you, unless from afar, stands open for a second and a half. To press again and again does not work
 - Strikes, skills, rolls and blocked blows cost stamina, the yellow bar, which comes back when you pause and your guard is down
 - Spells, such as Firebolt and Ice Bolt, cost mana instead, the blue bar. They need their whole cost, and it comes back all the time
-- You keep your weapons, health, kills and level on the way, and enemies do not follow you. The Moor and the Crypt are larger than the Vale, and only they have marauders and hunters
+- You keep your weapons, health, kills and level on the way, and enemies do not follow you. The Moor, the Crypt and the Parish are larger than the Vale, and only they have marauders and hunters
 - A gate in the Crypt closes the short way between its entrance and the fire deep inside. Walk to the lever on the inner side, and it is open for everybody, for good
-- The Warden waits in the great hall behind the fire deep in the Crypt, and never leaves it. When it raises its glaive it is about to sweep: get out of reach, or behind it. When it bends down and points the glaive at you it is about to charge: step aside. Leave it alone for 5 seconds and it is as good as new. It drops a greatsword, the strongest weapon, the first time that it dies in a world
+- The Warden waits in the great hall behind the fire deep in the Crypt, and never leaves it. When it raises its glaive it is about to sweep: get out of reach, or behind it. When it bends down and points the glaive at you it is about to charge: step aside. Leave it alone for 5 seconds and it is as good as new. It drops a greatsword, which hits harder than a longsword, the first time that it dies in a world
+- Mother Osk waits in the south-east of the Drowned Parish, behind a shield. Blows from the front cost her stamina until her guard breaks, and she stands open for two seconds: get behind her, strike while she attacks, or break her guard. She sweeps and charges too, and drops a mace, which hits the hardest of all but is slow, the first time that she dies
 - You begin with a sword. Longswords, which hit harder, and bows, which shoot, lie in all zones: pick them up, and equip one at a time. Drop a weapon to give it to another player
 - Touch a fire, and you come back there 3 seconds after you die, also from another zone, with all your weapons. From one fire you can travel to any other that you have touched, while no enemy is after you
 - Your hero stays yours: leave a game and join it again with the same account, and you have your weapons, your level and your fire back. Without login your name is your hero, and nobody can join under the name of somebody who is playing

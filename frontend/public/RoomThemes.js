@@ -4,6 +4,7 @@
 export const ROOM_THEMES = {
     vale: { backdropColor: '#3a403f' },
     crypt: { backdropColor: '#3a3844' },
+    parish: { backdropColor: '#35423c' },
 };
 
 export const DEFAULT_THEME = 'vale';

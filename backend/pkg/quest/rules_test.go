@@ -32,6 +32,7 @@ var (
 	Skeleton, Archer, Brute = enemyKind("skeleton"), enemyKind("archer"), enemyKind("brute")
 	Marauder, Hunter        = enemyKind("marauder"), enemyKind("hunter")
 	Shieldbearer, Warden    = enemyKind("shieldbearer"), enemyKind("warden")
+	Osk                     = enemyKind("osk")
 )
 
 // The weapons that heroes have in the tests. Their least and most damage are equal, so that each test can say what a blow
@@ -39,6 +40,7 @@ var (
 var (
 	Sword, Longsword = withDamage(defaultWeapon, 25), withDamage(itemWeapon("longsword"), 35)
 	Bow, Greatsword  = withDamage(itemWeapon("bow"), 15), withDamage(itemWeapon("greatsword"), 50)
+	Mace             = withDamage(itemWeapon("mace"), 70)
 )
 
 // withDamage gives a weapon of the rules one damage, before any test runs.
@@ -792,7 +794,7 @@ func TestShippedMaps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(slices.Sorted(slices.Values(shipped)), []string{string(MapArena), string(MapCrypt), string(MapMoor), string(MapRuins), string(MapVale)}) {
+	if !slices.Equal(slices.Sorted(slices.Values(shipped)), []string{string(MapArena), string(MapCrypt), string(MapMoor), string(MapParish), string(MapRuins), string(MapVale)}) {
 		t.Fatalf("the maps are %v", shipped)
 	}
 	metadata, err := maps.Metadata()
@@ -821,6 +823,12 @@ func TestShippedMaps(t *testing.T) {
 			for _, a := range room.rules.actors {
 				kinds[a.kind.ID]++
 			}
+			bosses := 0
+			for _, kind := range enemyKinds {
+				if kind.Boss != nil {
+					bosses++
+				}
+			}
 			enemies := len(room.rules.actors)
 			for _, id := range []string{"ann", "ben", "cat", "dan"} {
 				room.join(id)
@@ -845,8 +853,13 @@ func TestShippedMaps(t *testing.T) {
 				if sizeX < 120*20 || sizeY < 90*20 || screenX != 800 || screenY != 600 {
 					t.Errorf("the map has %dx%d px on a screen of %dx%d, want at least 2400x1800 on one of 800x600", sizeX, sizeY, screenX, screenY)
 				}
-				if enemies < 15 || enemies > 20 || len(kinds) != len(enemyKinds)-1 || kinds["warden"] != 0 {
-					t.Errorf("%d enemies, %v, want 15 to 20 with some of each kind but the boss", enemies, kinds)
+				if enemies < 15 || enemies > 20 || len(kinds) != len(enemyKinds)-bosses {
+					t.Errorf("%d enemies, %v, want 15 to 20 with some of each kind but the bosses", enemies, kinds)
+				}
+				for _, kind := range enemyKinds {
+					if kind.Boss != nil && kinds[kind.ID] != 0 {
+						t.Errorf("%s is on the Moor", kind.ID)
+					}
 				}
 				if len(room.rules.checkpoints) != 3 {
 					t.Errorf("%d checkpoints, want 3", len(room.rules.checkpoints))
@@ -860,6 +873,11 @@ func TestShippedMaps(t *testing.T) {
 					t.Errorf("the theme is %q, want crypt", theme)
 				}
 				checkCrypt(t, room, enemies)
+				if items["longsword"] != 1 || items["bow"] != 1 || len(items) != 2 {
+					t.Errorf("the items are %v, want a longsword and a bow", items)
+				}
+			case MapParish:
+				checkParish(t, room, enemies)
 				if items["longsword"] != 1 || items["bow"] != 1 || len(items) != 2 {
 					t.Errorf("the items are %v, want a longsword and a bow", items)
 				}
@@ -1000,6 +1018,12 @@ func TestShippedMaps_Zones(t *testing.T) {
 					}
 					homes[object.GetID()] = zone
 				}
+				// Gates with a lever stay closed, and those of a boss are open, as they are once it has fallen
+				for _, gate := range room.rules.gates {
+					room.rules.bossesLeft = append(room.rules.bossesLeft, gate.boss)
+				}
+				room.rules.openBossGates()
+				hall := gameMap.GetHall()
 				// The start of a map that is not the first is where one comes in, so all ways begin at a passage
 				reached := walkable(room, func(place) bool { return true })
 				for _, passage := range gameMap.GetPassages() {
@@ -1011,6 +1035,9 @@ func TestShippedMaps_Zones(t *testing.T) {
 					}
 					if math.Hypot(passage.Arrival.X-passage.Center.X, passage.Arrival.Y-passage.Center.Y) <= PassageTouchPx {
 						t.Errorf("one comes in on the passage %s of %s", passage.ID, zone)
+					}
+					if hall != nil && hall.Contains(passage.Arrival.X, passage.Arrival.Y) {
+						t.Errorf("one comes in through %s of %s in the hall of a boss", passage.ID, zone)
 					}
 					for _, a := range room.rules.actors {
 						if a.distanceTo(passage.Arrival.X, passage.Arrival.Y) <= SightPx && !room.rules.solids.Blocks(a.x, a.y, passage.Arrival.X, passage.Arrival.Y) {
@@ -1029,8 +1056,8 @@ func TestShippedMaps_Zones(t *testing.T) {
 		})
 	}
 	// The world of the game can begin on any of its maps
-	if worlds != 3 {
-		t.Errorf("%d maps have passages, want the Vale, the Moor and the Crypt", worlds)
+	if worlds != 4 {
+		t.Errorf("%d maps have passages, want the Vale, the Moor, the Crypt and the Parish", worlds)
 	}
 }
 

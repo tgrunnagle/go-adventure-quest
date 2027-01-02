@@ -110,7 +110,7 @@ backend/
     │   ├── stalk.go                  # The script of a script-only enemy with a shot
     │   ├── boss.go                   # The script of a boss, its hall, and what it leaves
     │   ├── paths.go                  # The ways of script-only enemies around walls
-    │   ├── stamina.go, roll.go, guard.go # Stamina, the dodge roll of heroes, the guard of heroes and shieldbearers
+    │   ├── stamina.go, roll.go, guard.go # Stamina, the dodge roll of heroes, the guard of heroes and enemies
     │   ├── hold.go                   # When a player pressed, and when a blow on a hero is settled
     │   ├── moves.go                  # What a client needs to predict its hero
     │   ├── weapons.go, items.json    # The weapons of heroes and their attack sets

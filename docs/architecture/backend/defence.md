@@ -1,7 +1,7 @@
 # Stamina, the dodge roll and the guard
 
 > **Covers**: The stamina of heroes and what costs some, the roll, its i-frames, the guard of heroes and of
-> shieldbearers, its break and the parry, the stagger, when and in which order attacks settle whether they hurt a hero, seen time and the hold, one thing at a time,
+> shieldbearers and of Mother Osk, its break and the parry, the stagger, when and in which order attacks settle whether they hurt a hero, seen time and the hold, one thing at a time,
 > the actions `dodge` and `guard`, the state keys `st`, `mst` and `act`, the event `actor_defended`.
 >
 > **Code**: [`stamina.go`](../../../backend/pkg/quest/stamina.go), [`roll.go`](../../../backend/pkg/quest/roll.go),
@@ -11,7 +11,7 @@
 > **Related**: [The quest](quest.md), [Items](items.md), [WebSocket protocol](websocket.md),
 > [Game engine of the client](../frontend/engine.md), [Game objects of the client](../frontend/objects.md)
 
-Heroes have stamina, a roll and a guard, and of the enemies the [shieldbearer](#the-guard-of-an-enemy) has stamina
+Heroes have stamina, a roll and a guard, and of the enemies the [shieldbearer and Mother Osk](#the-guard-of-an-enemy) have stamina
 and a guard. No enemy pays for its attacks, and the script of an enemy does not
 look at the guard of a hero, only a hunter aims for how slowly the hero walks. `parseKinds()` refuses a hero without one of the three, a
 `roll` in the entry of an enemy, and only one of `stamina` and `guard` there.
@@ -25,7 +25,7 @@ These are the numbers of a hero:
 |---|---|---|
 | Full stamina | 100, and 1 more for each point of [Constitution](progression.md#attributes), and then 6% more for each rank of [Deep Breath](progression.md#skills) | `stamina` of the hero in `kinds.json` |
 | Comes back | 40 per second, from 800 ms after some was last spent | the same |
-| An attack | 15 with a sword, 26 with a longsword, 38 with a greatsword, 12 with a bow | `stamina` of the weapon in `items.json` |
+| An attack | 15 with a sword, 26 with a longsword, 38 with a greatsword, 46 with a mace, 12 with a bow | `stamina` of the weapon in `items.json` |
 | An [active skill](progression.md#active-skills), but a [spell](spells.md#spells), which costs mana | 25 to 35, and 0.25% less for each point on its attribute | `skillTrees` and `activePerPoint` in `progression.json` |
 | A roll | 25 | `roll` of the hero in `kinds.json` |
 | A blocked blow | 1.5 for each point of its damage, and 6% less for each rank of [Bulwark](progression.md#skills) | `guard` of the hero in `kinds.json` |
@@ -34,14 +34,14 @@ These are the numbers of a hero:
   more than is left takes what there is, and is as good as any other (`spend()`).
 - It is paid as the wind-up or the roll begins, or the blow is blocked. Only that starts the pause of 800 ms again;
   walking does not.
-- **Under the guard** none comes back, unless the kind has `underGuard` in its `stamina`, as the shieldbearer. The time still counts for the pause, so once the guard is down stamina comes
+- **Under the guard** none comes back, unless the kind has `underGuard` in its `stamina`, as the shieldbearer and Mother Osk. The time still counts for the pause, so once the guard is down stamina comes
   back at once, or after what is left of the pause (`lowerGuard()`).
 - The actor keeps what it had left when it last spent some or raised its guard, and `stamina()` works out what it has now. So
   nothing adds up over the ticks, and uneven ticks give the same.
 - Coming to life and a reset give all of it back (`live()`).
 
 So a hero without [Deep Breath](progression.md#skills) and with every [attribute](progression.md#attributes) at 10 that strikes on and on with a sword is out of stamina after 7 blows, with a longsword after 4 and
-with a bow after 9. An attack with a greatsword takes longer than the pause, so some is back before the next one, and it never has to stop. A skeleton takes 6 or 7 blows of a sword. A hero without stamina can still roll about every
+with a bow after 9. An attack with a greatsword or a mace takes longer than the pause, so some is back before the next one, and it never has to stop. A skeleton takes 6 or 7 blows of a sword. A hero without stamina can still roll about every
 820 ms and cast [spells](spells.md#spells), but does nothing else then.
 
 ## The roll
@@ -97,25 +97,25 @@ A blocked or parried bolt ends. A blocked charge goes on past the hero, which it
 
 ## The guard of an enemy
 
-A **shieldbearer** guards with the code of a hero's guard: the same arc of 1.2 rad to each side and 1.5 stamina per damage, the
-same break and events. Its numbers are its `guard` and `stamina` in `kinds.json`:
+A **shieldbearer** and the boss **[Mother Osk](boss.md)** guard with the code of a hero's guard: the same arc of 1.2 rad to each side and 1.5 stamina per damage, the
+same break and events. Their numbers are their `guard` and `stamina` in `kinds.json`:
 
-| Number | Value |
-|---|---|
-| Speed under the guard | 80 px/s, its full speed |
-| Full stamina | 100 |
-| Comes back | 25 per second, from 800 ms after it last blocked, also under the guard |
-| Stagger at a guard break | 1500 ms, in which its stamina comes back at once |
+| Number | Shieldbearer | Mother Osk |
+|---|---|---|
+| Speed under the guard | 80 px/s, its full speed | 50 px/s, of 70 |
+| Full stamina | 100 | 140 |
+| Comes back | 25 per second, from 800 ms after it last blocked, also under the guard | the same |
+| Stagger at a guard break | 1500 ms, in which its stamina comes back at once | 2000 ms |
 
 - **When it is up.** From the tick in which it became [engaged](enemies.md#controlled-enemies) on, or the next one if a blow did that, whenever it is not in an
   attack or a stagger (`wantsGuard()`). So it is down from the wind-up to the end of the recovery, on its way home and when
   it is dead. No input raises or lowers it.
-- **The pause.** The guard has its time between two attacks: `pauseMs` of the kind, 1500 ms from the end of an attack,
+- **The pause.** The guard has its time between two attacks: `pauseMs` of the kind, for a shieldbearer 1500 ms from the end of an attack,
   however it ended, or from when the enemy became engaged, to the next wind-up (`Actor.pause()`, `noteEngaged()`). It holds for a controlled
-  enemy too, and a press of the attack in it waits as [any other](#one-thing-at-a-time). Of the other kinds only a [boss](boss.md#numbers) has a pause.
+  enemy too, and a press of the attack in it waits as [any other](#one-thing-at-a-time). Of the other kinds only the [bosses](boss.md#numbers) have a pause, with a guard or without one.
 - It never parries: `parseKinds()` refuses the numbers of a parry in its entry.
 
-For blows of a hero with every [attribute](progression.md#attributes) at 10 and no skills, each of which [draws](items.md#weapons-and-attack-sets) the middle of its range:
+For blows of a hero with every [attribute](progression.md#attributes) at 10 and no skills, each of which [draws](items.md#weapons-and-attack-sets) the middle of its range, on a shieldbearer:
 
 | Blow from the front | Costs | A full guard holds | The next one finds | and takes |
 |---|---|---|---|---|
@@ -126,6 +126,8 @@ A sword draws 22–28, so a full guard holds 2 blows, and a third one only if al
 
 Three blows of a sword take 940 ms, so they fit in one pause, and cost the hero 45 stamina. A blow in its back, or in the
 1300 ms of its attack, does full damage. A [parry](#the-parry) of its blow staggers it.
+
+The guard of Mother Osk holds 3 blows of a sword in the middle of its range, 6 of a bow and 1 of a [greatsword or a mace](items.md#weapons-and-attack-sets), and the next one breaks it.
 
 ## The parry
 
@@ -267,9 +269,9 @@ let go of the button or pressed it.
 
 | Key | Meaning |
 |-----|---------|
-| `st` | Heroes and shieldbearers: its stamina, a whole number, rounded up: 0 means that neither an attack nor a roll of a hero can start |
-| `mst` | Heroes and shieldbearers: its full stamina |
-| `act` | What an actor does besides attacks: `roll` or `recover` (the parts of a roll), `guard` while its guard is up, `stagger`, or empty. An enemy has only `stagger` or empty, and a shieldbearer also `guard` |
+| `st` | Heroes, shieldbearers and Mother Osk: its stamina, a whole number, rounded up: 0 means that neither an attack nor a roll of a hero can start |
+| `mst` | Heroes, shieldbearers and Mother Osk: its full stamina |
+| `act` | What an actor does besides attacks: `roll` or `recover` (the parts of a roll), `guard` while its guard is up, `stagger`, or empty. An enemy has only `stagger` or empty, and a shieldbearer and Mother Osk also `guard` |
 | `endMs` | The sim time in ms at which the part of an attack or a roll, or the stagger, that an actor is in ends. 0 without one, and in the `strike` of a charge, which ends at a wall |
 | `partMs` | How long that part takes in all, in ms. 0 whenever `endMs` is, and also in a stagger, which can be cut or made longer |
 

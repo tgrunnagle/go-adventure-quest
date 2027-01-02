@@ -163,7 +163,7 @@ func TestNewServer_PlaysTheQuestOnly(t *testing.T) {
 	for _, m := range listed.Maps {
 		maps = append(maps, m.Game+" "+m.Type)
 	}
-	if want := []string{"quest vale", "quest arena", "quest ruins", "quest moor", "quest crypt"}; !slices.Equal(maps, want) {
+	if want := []string{"quest vale", "quest arena", "quest ruins", "quest moor", "quest crypt", "quest parish"}; !slices.Equal(maps, want) {
 		t.Errorf("the maps are %q, want %q", maps, want)
 	}
 
@@ -177,7 +177,7 @@ func TestNewServer_PlaysTheQuestOnly(t *testing.T) {
 	if err := json.NewDecoder(refused.Body).Decode(&reply); err != nil {
 		t.Fatal(err)
 	}
-	if refused.StatusCode != http.StatusBadRequest || !strings.Contains(reply.Error, "[vale arena ruins moor crypt]") {
+	if refused.StatusCode != http.StatusBadRequest || !strings.Contains(reply.Error, "[vale arena ruins moor crypt parish]") {
 		t.Errorf("a create on a map that is no more: %d %q, want 400 and the maps of the quest", refused.StatusCode, reply.Error)
 	}
 }

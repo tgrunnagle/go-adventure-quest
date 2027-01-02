@@ -62,6 +62,20 @@
           "minStartPx": 120, "startPx": 270
         }
       ]
+    },
+    {
+      "kind": "osk", "name": "Mother Osk", "cell": "O", "scriptOnly": true, "pauseMs": 1800, "lowHealthPauseMs": 1000,
+      "maxHealth": 1200, "radiusPx": 26, "speedPxPerSec": 70, "respawnMs": 45000, "xp": 800, "leaves": "mace",
+      "attacks": [
+        {"mechanic": "sweep", "damage": 40, "windupMs": 800, "recoveryMs": 1200, "reachPx": 54, "halfArcRad": 1.6},
+        {
+          "mechanic": "charge", "damage": 35, "windupMs": 800, "recoveryMs": 1200,
+          "chargeSpeedPxPerSec": 450, "chargeMs": 400,
+          "minStartPx": 110, "startPx": 180
+        }
+      ],
+      "stamina": {"max": 140, "perSec": 25, "pauseMs": 800, "underGuard": true},
+      "guard": {"speedPxPerSec": 50, "halfArcRad": 1.2, "staminaPerDamage": 1.5, "breakMs": 2000}
     }
   ]
 }

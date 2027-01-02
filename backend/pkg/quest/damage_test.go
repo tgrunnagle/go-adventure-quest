@@ -9,7 +9,7 @@ import (
 )
 
 // realWeaponsInOrder are the IDs of the weapons in realWeapons.
-var realWeaponsInOrder = []string{"sword", "longsword", "greatsword", "bow"}
+var realWeaponsInOrder = []string{"sword", "longsword", "greatsword", "mace", "bow"}
 
 // drawsLeast and drawsMost are random sources that always give the one end of a range.
 func drawsLeast(int) int  { return 0 }
@@ -28,6 +28,7 @@ func TestWeapon_Numbers(t *testing.T) {
 		{"sword", DamageRange{22, 28}, 140 * ms, 260 * ms, 34, 1.05, 15},
 		{"longsword", DamageRange{34, 56}, 240 * ms, 460 * ms, 46, 1.05, 26},
 		{"greatsword", DamageRange{50, 90}, 350 * ms, 650 * ms, 60, 1.3, 38},
+		{"mace", DamageRange{70, 100}, 420 * ms, 780 * ms, 50, 1.2, 46},
 		{"bow", DamageRange{12, 18}, 250 * ms, 350 * ms, 360, 0, 12},
 	} {
 		weapon := realWeapons[tt.weapon]

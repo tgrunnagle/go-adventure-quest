@@ -38,17 +38,19 @@ func TestItems_DataFile(t *testing.T) {
 	const ms = time.Millisecond
 	melee := Attack{Mechanic: MechanicSweep, Windup: 140 * ms, Recovery: 260 * ms, ReachPx: 34, HalfArcRad: 1.05}
 	ranged := Attack{Mechanic: MechanicShot, Windup: 250 * ms, Recovery: 350 * ms, BoltRadiusPx: 5, BoltSpeedPxPerSec: 420, BoltRangePx: 360}
-	long, great := melee, melee
+	long, great, mace := melee, melee, melee
 	long.Windup, long.Recovery, long.ReachPx = 240*ms, 460*ms, 46
 	great.Windup, great.Recovery, great.ReachPx, great.HalfArcRad = 350*ms, 650*ms, 60, 1.3
-	if len(items) != 3 {
-		t.Fatalf("%d weapons besides the sword, want 3", len(items))
+	mace.Windup, mace.Recovery, mace.ReachPx, mace.HalfArcRad = 420*ms, 780*ms, 50, 1.2
+	if len(items) != 4 {
+		t.Fatalf("%d weapons besides the sword, want 4", len(items))
 	}
 	for _, tt := range []struct{ got, want Weapon }{
 		{*sword, Weapon{ID: "sword", Name: "Sword", AttackSet: "melee", Stamina: 15, Damage: DamageRange{22, 28}, Primary: melee, SetPrimary: melee}},
 		{*items[0], Weapon{ID: "longsword", Name: "Longsword", Cell: 'L', AttackSet: "melee", Stamina: 26, Damage: DamageRange{34, 56}, Primary: long, SetPrimary: melee}},
 		{*items[1], Weapon{ID: "bow", Name: "Bow", Cell: 'W', AttackSet: "ranged", Stamina: 12, Damage: DamageRange{12, 18}, Primary: ranged, SetPrimary: ranged}},
 		{*items[2], Weapon{ID: "greatsword", Name: "Greatsword", AttackSet: "melee", Stamina: 38, Damage: DamageRange{50, 90}, Primary: great, SetPrimary: melee}},
+		{*items[3], Weapon{ID: "mace", Name: "Mace", AttackSet: "melee", Stamina: 46, Damage: DamageRange{70, 100}, Primary: mace, SetPrimary: melee}},
 	} {
 		if tt.got != tt.want {
 			t.Errorf("%s = %+v, want %+v", tt.want.ID, tt.got, tt.want)

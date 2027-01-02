@@ -20,7 +20,7 @@
 - **First zone**: the zone that a world began with. New heroes start there.
 
 The first zone and all maps that passages lead to, from zone to zone, are the zones of a world
-(`Catalog.Zones()`). In the quest a world has the Vale, the Moor and the [Crypt](maps.md#the-maps-of-the-quest), in a row. No passage
+(`Catalog.Zones()`). In the quest a world has the Vale, the Moor, the Crypt and the [Drowned Parish](maps.md#the-maps-of-the-quest), in a row. No passage
 leads to the Arena or the Ruins, so a world on one of them has one zone, as has every training and stepped room:
 `Room.Passages()` is empty there, and the rules put no passage in the room.
 
@@ -103,11 +103,13 @@ block has them, the place of its `lever`, if it has one, and whether it is `open
   everybody in the same tick (`pullLevers()`). So a gate whose lever is on one side of it cannot be opened from the other.
 - **One with a boss** has no lever, and no hero can open it. It opens in the tick in which the [boss](boss.md) falls (`openBossGates()`), and is open
   exactly while that boss is in `bossesLeft` of its zone, which is what is saved: also after the boss is back, and in a zone from before the map had the gate.
-  No map of the quest has such a gate yet.
+  `gate-crypt-way-on` is one: the Warden's, on the way from his hall to the Parish. A world that begins in the Parish alone, as in
+  tests, has it closed too, so its heroes get no further than the room behind it.
 - **It stays open**: the world [saves](worlds.md#what-is-saved) it. Only a reset, which there is in training and stepped rooms alone, closes it again.
 
 `TestGate_*` ([gate_test.go](../../../backend/pkg/quest/gate_test.go)) has the rules, `TestWorld_GateStaysOpen` a restart of the server,
-and `crypt.spec.js` the page.
+`TestShippedMaps_WayToParish` and `TestLoad_OldWorldWithParish` ([parish_test.go](../../../backend/pkg/quest/parish_test.go)) the way to the Parish,
+and `crypt.spec.js` and `boss.spec.js` the page.
 
 ## The way of a hero
 
@@ -141,8 +143,8 @@ HTTP a token works only for the zone of its player, and gets 403 for the others.
 
 `TestPassage_*` ([passage_test.go](../../../backend/pkg/quest/passage_test.go)) has the rules, `TestZones_*` and
 `TestWorld_*` ([zones_test.go](../../../backend/pkg/engine/server/zones_test.go)) the ways between rooms, and
-`zones.spec.js` the page. `BenchmarkWorlds` runs 50 worlds of three zones, each with a connected
-player, and reports how many ticks a second their rooms do:
+`zones.spec.js` the page. `BenchmarkWorlds` runs 50 worlds of three, of four and of seven zones, each with a connected
+player (copies of the Parish stand in for zones that the quest does not have), and reports how many ticks a second their rooms do:
 
 ```
 cd backend && go test ./pkg/engine/server -run '^$' -bench BenchmarkWorlds -benchtime 10x

@@ -21,6 +21,10 @@
     {
       "weapon": "greatsword", "name": "Greatsword", "damage": {"min": 50, "max": 90}, "attackSet": "melee", "stamina": 38,
       "primary": {"windupMs": 350, "recoveryMs": 650, "reachPx": 60, "halfArcRad": 1.3}
+    },
+    {
+      "weapon": "mace", "name": "Mace", "damage": {"min": 70, "max": 100}, "attackSet": "melee", "stamina": 46,
+      "primary": {"windupMs": 420, "recoveryMs": 780, "reachPx": 50, "halfArcRad": 1.2}
     }
   ]
 }

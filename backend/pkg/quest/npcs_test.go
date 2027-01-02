@@ -554,7 +554,7 @@ func TestShippedNPCs(t *testing.T) {
 }
 
 // AC1.3 of #126: the things of the two stories of Lastlight are at least 200 px off the shortest ways between the passages
-// and fires of their map, in the Crypt with its gate closed and open. no e2e because it is about files of the build.
+// and fires of their map, in the Crypt with the gate of the lever closed and open. no e2e because it is about files of the build.
 func TestShippedNPCs_ThingsOffTheWay(t *testing.T) {
 	t.Parallel()
 	const leastPx = 200.0
@@ -572,6 +572,10 @@ func TestShippedNPCs_ThingsOffTheWay(t *testing.T) {
 			}
 			if len(things) != len(looks) {
 				t.Fatalf("the map has %d things of %v", len(things), looks)
+			}
+			// The gates of bosses are open, or there would be no way to what is behind them
+			for _, gate := range room.rules.gates {
+				room.rules.bossesLeft = append(room.rules.bossesLeft, gate.boss)
 			}
 			for _, isOpen := range []bool{false, true} {
 				room.rules.setGates(func(*Gate) bool { return isOpen })

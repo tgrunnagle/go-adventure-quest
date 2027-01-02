@@ -46,7 +46,7 @@ The file and its models are read once, when the service starts. The service does
 wrong, with an error that names the file and the kind (`EnemyAssignmentError`):
 
 - the kind is unknown, or a [script-only](../backend/enemies.md#script-only-enemies) one such as the marauder, the
-  hunter or the Warden, which no model can play;
+  hunter or a boss, which no model can play;
 - the model is not in the registry, or does not load;
 - the model is not of the quest, or does not fit its observation and controls;
 - the model never played the attack mechanic of the kind. One that was trained on another kind with the same

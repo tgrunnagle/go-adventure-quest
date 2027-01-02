@@ -41,7 +41,7 @@ follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `
   what a player sees, state keys and events
 - [The enemies of the quest and their scripts](backend/enemies.md): what an enemy does by itself, the marauder and the hunter, path
   finding, enemies that follow inputs
-- [The boss of the quest](backend/boss.md): the Warden, its hall, its two attacks, and what it leaves
+- [The bosses of the quest](backend/boss.md): the Warden and Mother Osk, their halls, their attacks, the guard of Osk, and what they leave
 - [The main quest](backend/main-quest.md): its chapters, the goal of a hero, the last words of a boss, who has fallen in which zone
 - [Stamina, the dodge roll and the guard](backend/defence.md): what attacks, rolls and blocks cost, i-frames,
   guard break, parry and stagger, when an attack settles whether it hurts a hero, and what counts on a slow connection
@@ -133,10 +133,10 @@ module's `initGame()`.
 | Change room settings or the game master | [backend/game-master.md](backend/game-master.md) | `backend/pkg/engine/server/settings.go`, `settings_handlers.go`, `game_master.go` |
 | Change how actors move among walls | [backend/physics.md](backend/physics.md#movement-seen-from-above) | `backend/pkg/engine/movement/slide.go` and its copy `frontend/public/Movement.js`, `backend/pkg/engine/grid/grid.go` |
 | Change the quest: heroes, enemies, attacks, checkpoints | [backend/quest.md](backend/quest.md), [backend/enemies.md](backend/enemies.md) | `backend/pkg/quest/rules.go`, `actor.go`, `bolt.go`, `brain.go` |
-| Change stamina, the dodge roll, the guard of heroes or shieldbearers, the parry or when an attack hurts | [backend/defence.md](backend/defence.md) | `backend/pkg/quest/stamina.go`, `roll.go`, `guard.go`, `hold.go`, `bolt.go`, `rules.go`, `kinds.json` |
+| Change stamina, the dodge roll, the guard of heroes or enemies, the parry or when an attack hurts | [backend/defence.md](backend/defence.md) | `backend/pkg/quest/stamina.go`, `roll.go`, `guard.go`, `hold.go`, `bolt.go`, `rules.go`, `kinds.json` |
 | Change the numbers of the quest, or add a kind of enemy | [backend/quest.md](backend/quest.md#actors) | `backend/pkg/quest/kinds.json`, `kinds.go`, and its copy `bot2/src/bot/game/quest/kinds.json` |
 | Change how the marauder or the hunter fights, or how a script-only enemy finds its way | [backend/enemies.md](backend/enemies.md#script-only-enemies) | `backend/pkg/quest/raid.go`, `stalk.go`, `paths.go` |
-| Change the Warden, or add a boss | [backend/boss.md](backend/boss.md) | `backend/pkg/quest/boss.go`, `kinds.json`, `items.json`; `frontend/public/game_objects/ActorGameObject.js` |
+| Change the Warden or Mother Osk, or add a boss | [backend/boss.md](backend/boss.md) | `backend/pkg/quest/boss.go`, `kinds.json`, `items.json`; `frontend/public/game_objects/ActorGameObject.js` |
 | Change the main quest: its chapters, goals or last words | [backend/main-quest.md](backend/main-quest.md), [frontend/effects.md](frontend/effects.md#the-main-quest-storyjs) | `backend/pkg/quest/story.json`, `story.go`; `frontend/public/Story.js` |
 | Change how the Bot Service controls enemies in live games | [backend/enemy-control.md](backend/enemy-control.md), [bot/enemy-service.md](bot/enemy-service.md) | `backend/pkg/engine/server/enemy_control.go`, `bot2/src/bot/service/enemy_controller.py` |
 | Change which model plays a kind of enemy in live games | [bot/enemy-service.md](bot/enemy-service.md) | `bot2/src/bot/service/enemy_assignment.py` |
@@ -204,7 +204,7 @@ Each term links to the section that defines it.
 - **Attack mechanic**: how the blow of an attack reaches others: a sweep, a shot, a charge, a taunt or a chain
   ([attack mechanics](backend/quest.md#attack-mechanics)).
 - **Bolt**: what an archer, a hunter, a bow or a spell shoots in the quest ([attack mechanics](backend/quest.md#attack-mechanics)).
-- **Stamina**: what a hero spends on attacks, active skills but spells, rolls and blocked blows, and a shieldbearer on blocked blows, and
+- **Stamina**: what a hero spends on attacks, active skills but spells, rolls and blocked blows, and an enemy with a guard on blocked blows, and
   gets back after a pause
   ([stamina](backend/defence.md#stamina)).
 - **Mana**: what a hero spends on spells. It comes back all the time ([mana](backend/spells.md#mana)).
@@ -215,11 +215,11 @@ Each term links to the section that defines it.
 - **Clip**: the frames that show what an actor does, with a stretch for each part ([clips](frontend/objects.md#clips-animationjs)).
 - **I-frames**: the first 300 ms of a roll, in which no attack hurts the hero
   ([the roll](backend/defence.md#the-roll), [when an attack settles](backend/defence.md#when-an-attack-settles)).
-- **Guard**: what a hero or a shieldbearer holds up against blows from the front. A blocked blow costs stamina in place of health
+- **Guard**: what a hero, a shieldbearer or Mother Osk holds up against blows from the front. A blocked blow costs stamina in place of health
   ([the guard](backend/defence.md#the-guard)).
 - **Guard break**: a blow that costs more stamina than who guards has left: the rest hurts, and that one is
   staggered ([the guard](backend/defence.md#the-guard)).
-- **Shieldbearer**: the kind of enemy that guards ([the guard of an enemy](backend/defence.md#the-guard-of-an-enemy)).
+- **Shieldbearer**: the kind of enemy, other than a boss, that guards ([the guard of an enemy](backend/defence.md#the-guard-of-an-enemy)).
 - **Parry**: to raise the guard just before a blow, which then costs nothing and staggers the attacker
   ([the parry](backend/defence.md#the-parry)).
 - **Stagger**: a time in which an actor can do nothing, after a guard break, as its blow is parried, or when a Bash harms it
@@ -266,8 +266,8 @@ Each term links to the section that defines it.
   ([controlled enemies](backend/enemies.md#controlled-enemies)).
 - **Script-only enemy**: an enemy of a kind that no inputs can control, with a script of its own that finds
   its way around walls: the marauder, the hunter or a boss ([script-only enemies](backend/enemies.md#script-only-enemies)).
-- **Boss**: an enemy with several attacks that stays in its **hall** and leaves a weapon the first time that it dies. The only one is the
-  **Warden** ([the boss](backend/boss.md)).
+- **Boss**: an enemy with several attacks that stays in its **hall** and leaves a weapon the first time that it dies: the
+  **Warden**, or **Mother Osk**, who guards ([the bosses](backend/boss.md)).
 - **Fallen**: what a boss is that has died at least once in the life of the world, also if it is back ([who has
   fallen](backend/main-quest.md#who-has-fallen)).
 - **Chapter**: a step of the main quest, which ends as its boss falls ([the main quest](backend/main-quest.md)).
