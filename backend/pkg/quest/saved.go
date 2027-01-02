@@ -24,10 +24,11 @@ const (
 	// of their skills. It went up to 13 with the facts, which a server from before them would forget, and give their rewards
 	// again.
 	savedVersion = 13
-	// stormVersion has no facts. manaVersion is from before Frost and Lightning too. slotsVersion has no Intelligence and no spells either. bossesVersion has no slots either. activesVersion has no
-	// bosses either. gatesVersion is from before there were active skills either. skillsVersion has no gates either,
-	// attributesVersion no skills either, experienceVersion no attributes either, and zonesVersion, the first with zones,
-	// no experience either. All else is as in savedVersion
+	// stormVersion has no facts. manaVersion is from before Frost and Lightning too. slotsVersion has no Intelligence and
+	// no spells either. bossesVersion has no slots either. activesVersion has no bosses either. gatesVersion is from
+	// before there were active skills either. skillsVersion has no gates either, attributesVersion no skills either,
+	// experienceVersion no attributes either, and zonesVersion, the first with zones, no experience either. All else is
+	// as in savedVersion
 	stormVersion      = 12
 	manaVersion       = 11
 	slotsVersion      = 10

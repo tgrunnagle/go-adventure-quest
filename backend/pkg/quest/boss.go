@@ -172,8 +172,8 @@ func (r *rules) leaveItem(a *Actor) bool {
 	return true
 }
 
-// takeLeft takes the items that the map does not have out of the room, for a reset: what bosses have left, and rewards.
-func (r *rules) takeLeft() {
+// takeNotOfMap takes the items that the map does not have out of the room, for a reset: what bosses have left, and rewards.
+func (r *rules) takeNotOfMap() {
 	r.items = slices.DeleteFunc(r.items, func(item *Item) bool {
 		if r.isOfMap(item) {
 			return false

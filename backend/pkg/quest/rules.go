@@ -661,9 +661,9 @@ func (r *rules) isActor(a *Actor) bool {
 func (r *rules) AfterEvent(*game_objects.GameEvent) {}
 
 // Reset puts the enemies back to their homes and the heroes, in the order they joined, to the start of
-// the map, all alive and without items, experience, points of either kind or facts, and all items to where the map has them, also
-// those of players that are away. It takes away what bosses have left and heroes got as rewards, removes the bolts, closes the gates, and sets all
-// counts to 0.
+// the map, all alive and without items, experience, points of either kind or facts, and all items to where the map has
+// them, also those of players that are away. It takes away what bosses have left and heroes got as rewards, removes the
+// bolts, closes the gates, and sets all counts to 0.
 func (r *rules) Reset() {
 	for _, b := range r.bolts {
 		r.room.RemoveObject(b.GetID())
@@ -671,7 +671,7 @@ func (r *rules) Reset() {
 	r.bolts, r.boltsLoosed = nil, 0
 	r.enemyDeaths = 0
 	r.lastTick = r.room.Clock().Now()
-	r.takeLeft()
+	r.takeNotOfMap()
 	for _, item := range r.items {
 		item.lie(item.homeX, item.homeY)
 	}

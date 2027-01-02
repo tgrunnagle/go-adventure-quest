@@ -241,6 +241,23 @@ func TestCheckWorld_Refused(t *testing.T) {
 	}
 }
 
+// A saved fact that no file has any more does not keep the world from opening, and is saved again.
+func TestLoad_UnknownFact(t *testing.T) {
+	t.Parallel()
+	room := newTestRoom(t, engine.Options{}, with(empty(20, 20), 5, 5, '@')...)
+	room = loadedRoom(t, room.gameMap, `{"Zones": {"test": {"version": 13, "items": []}}, "Heroes": {"username:ANN": {"version": 13, "facts": ["gone-fact"]}}}`)
+	if err := (Quest{}).CheckWorld(Quest{}.Maps(), &engine.WorldState{Heroes: room.saved}); err != nil {
+		t.Errorf("the world is refused: %v", err)
+	}
+	hero := room.enter(engine.Join{PlayerID: "1", Name: "ann", Username: "ANN"})
+	room.run(tick)
+	hero.xp, hero.hasChanged = 50, true
+	room.save()
+	if got, want := string(room.saved[engine.Owner{Username: "ANN"}]), `{"version":13,"xp":50,"facts":["gone-fact"]}`; got != want {
+		t.Errorf("the hero is saved as %s, want %s", got, want)
+	}
+}
+
 // A state of format 1 is split into its zone and its heroes, with all that it had.
 func TestSplitWorld(t *testing.T) {
 	t.Parallel()

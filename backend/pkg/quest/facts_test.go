@@ -10,6 +10,7 @@ import (
 	"testing/fstest"
 
 	"go-ws-server/pkg/engine"
+	"go-ws-server/pkg/engine/game_maps"
 	"go-ws-server/pkg/engine/types"
 )
 
@@ -99,6 +100,108 @@ func TestFacts_Conditions(t *testing.T) {
 	}
 	if ann.xp != 150 || ben.xp != 150 {
 		t.Errorf("after the greetings the heroes have %d and %d experience", ann.xp, ben.xp)
+	}
+}
+
+// Maren and the Hanged Man greet a hero by whether they have met it, and after the fall of the Warden everybody with the
+// same line. no e2e because it takes the fall of the Warden.
+func TestFacts_Greetings(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		mapType          game_maps.MapType
+		npcID, fact      string
+		hello, met, fell string
+	}{
+		{MapVale, "npc-maren", "maren-met", "hello", "returned", "after"},
+		{MapMoor, "npc-moor-hanged-man", "hanged-man-met", "hello", "returned", "after"},
+	} {
+		t.Run(tt.npcID, func(t *testing.T) {
+			t.Parallel()
+			room := shippedRoom(t, engine.Options{}, tt.mapType)
+			npc := room.rules.npcs[slices.IndexFunc(room.rules.npcs, func(n *NPC) bool { return n.GetID() == tt.npcID })]
+			hero, other := room.join("ann"), room.join("ben")
+			at := around(room, npc, TalkPx)[0]
+			greets := func(what string, hero *Actor, lineID string) {
+				t.Helper()
+				room.put(hero, at.x, at.y)
+				if got, want := room.talksTo(hero, tt.npcID), npc.entry.line(lineID).Text; got != want {
+					t.Errorf("%s is greeted with %q, want %q", what, got, want)
+				}
+			}
+			greets("a new hero", hero, tt.hello)
+			room.choose(hero, talkOf(t, hero).Choices[0].ID)
+			room.run(tick)
+			if !slices.Equal(hero.facts, []string{tt.fact}) {
+				t.Fatalf("after the first talk the hero has the facts %q, want %s", hero.facts, tt.fact)
+			}
+			greets("a hero that it has met", hero, tt.met)
+			room.saves(MapCrypt, fallenWarden, true)
+			greets("the same hero after the fall", hero, tt.fell)
+			greets("a new hero after the fall", other, tt.fell)
+		})
+	}
+}
+
+// Every line of the game is met by some hero that only talks, before or after the fall of the Warden. The walk goes on from
+// each start by each choice that is offered, with the facts that the choices before gave, also those of other maps.
+func TestShippedNPCs_EachLineIsMet(t *testing.T) {
+	t.Parallel()
+	room, hero := field(t, empty(60, 40), "")
+	type at struct {
+		npcID, lineID, facts string
+		hasFallen            bool
+	}
+	npcs := make(map[string]npcEntry)
+	for _, entries := range npcEntries {
+		for _, entry := range entries {
+			npcs[entry.ID] = entry
+		}
+	}
+	met, isSeen := make(map[string]bool), make(map[at]bool)
+	// A place without an NPC is a hero in no conversation
+	next := []at{{}, {hasFallen: true}}
+	for len(next) > 0 {
+		now := next[0]
+		next = next[1:]
+		if isSeen[now] {
+			continue
+		}
+		isSeen[now] = true
+		hero.facts, room.rules.bossesLeft = strings.Fields(now.facts), nil
+		if now.hasFallen {
+			room.rules.bossesLeft = []string{"warden"}
+		}
+		if now.npcID == "" {
+			for id, entry := range npcs {
+				start := slices.IndexFunc(entry.Starts, func(start startEntry) bool { return room.rules.holdAll(start.If, hero) })
+				next = append(next, at{id, entry.Starts[start].Line, now.facts, now.hasFallen})
+			}
+			continue
+		}
+		met[now.npcID+"."+now.lineID] = true
+		for _, choice := range npcs[now.npcID].line(now.lineID).Choices {
+			if !room.rules.holdAll(choice.If, hero) {
+				continue
+			}
+			facts := strings.Fields(now.facts)
+			if choice.Note != "" && !slices.Contains(facts, choice.Note) {
+				facts = append(facts, choice.Note)
+				slices.Sort(facts)
+			}
+			then := at{facts: strings.Join(facts, " "), hasFallen: now.hasFallen}
+			next = append(next, then, at{facts: then.facts, hasFallen: true})
+			if choice.To != nil {
+				then.npcID, then.lineID = now.npcID, *choice.To
+				next = append(next, then)
+			}
+		}
+	}
+	for id, entry := range npcs {
+		for _, line := range entry.Lines {
+			if !met[id+"."+line.ID] {
+				t.Errorf("no hero can meet the line %q of %s", line.ID, id)
+			}
+		}
 	}
 }
 
@@ -222,6 +325,32 @@ func TestReward_Once(t *testing.T) {
 				t.Errorf("the second time the hero got %+v, and has %d experience, %d items and the facts %q", got, hero.xp, len(room.rules.items), hero.facts)
 			}
 		})
+	}
+}
+
+// A reward of experience alone gives a hero at level 20 nothing, so the next line does not say that it got something.
+func TestReward_NothingToGain(t *testing.T) {
+	t.Parallel()
+	room, hero := guideWith(t, `{"line": "hello"}`, `{"text": "Give", "to": "more", "note": "a", "reward": {"xp": 150}}`)
+	hero.xp = levels.most()
+	room.talksTo(hero, guideID)
+	room.says(hero, "Give")
+	room.run(tick)
+	if got := talkOf(t, hero); got.Text != "More." || got.Got != nil || !slices.Equal(hero.facts, []string{"a"}) {
+		t.Errorf("the hero has the line %+v and the facts %q, want the next line without what it got, and the fact", got, hero.facts)
+	}
+}
+
+// A choice that comes after the player has left the conversation, in the same tick, gives nothing.
+func TestReward_AfterLeaving(t *testing.T) {
+	t.Parallel()
+	room, hero := guideWith(t, `{"line": "hello"}`, `{"text": "Give", "to": "more", "note": "a", "reward": {"xp": 5}}`)
+	room.talksTo(hero, guideID)
+	room.act(hero, types.Action{Type: "talk"})
+	room.says(hero, "Give")
+	room.run(tick)
+	if got := lineOf(t, hero); got != "" || hero.xp != 0 || len(hero.facts) != 0 {
+		t.Errorf("the hero has the line %q, %d experience and the facts %q, want nothing", got, hero.xp, hero.facts)
 	}
 }
 
