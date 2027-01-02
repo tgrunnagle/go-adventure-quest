@@ -37,6 +37,7 @@ can [control its enemies](enemy-control.md).
 | [paths.go](../../../backend/pkg/quest/paths.go) | [Path finding](enemies.md#path-finding) for script-only enemies |
 | [passage.go](../../../backend/pkg/quest/passage.go) | The [passages](zones.md#passages), and what a hero takes along |
 | [fires.go](../../../backend/pkg/quest/fires.go) | The [fires](zones.md#travel) that a hero has touched |
+| [travel.go](../../../backend/pkg/quest/travel.go) | The [travel](zones.md#travel) between them |
 | [gate.go](../../../backend/pkg/quest/gate.go) | The [gates](zones.md#gates), their levers and their bosses |
 | [story.go, story.json](main-quest.md) | The main quest |
 | [npcs.go, npcs/](npcs.md) | The NPCs and their conversations |
@@ -51,14 +52,14 @@ time on the room's sim clock since the tick before:
 2. Every other actor chooses where it goes (a hero by its held keys, an enemy by its script or
    its [inputs](enemies.md#controlled-enemies)), takes its attack or [roll](defence.md#the-roll) further and walks, or charges. A
    hero that does neither, and is not staggered, does what it wants with an [item](items.md#actions) before its next attack or roll
-   begins. After its walk its [conversation](npcs.md#the-actions) begins or ends.
+   begins. After its walk its [conversation](npcs.md#the-actions) begins or ends, and it may [travel](zones.md#travel) to another fire.
    Then the [gates](zones.md#gates) open to whose levers a hero has come, and the [searches](enemies.md#path-finding) of this tick are done.
 3. The bolts fly and the blows that are due fall, in the [order](defence.md#when-an-attack-settles) of their
    attackers. Nobody dies before all have, so two actors can kill each other. Before them settle the blows on heroes
    whose [hold](defence.md#the-hold) has passed, and after them the [heals and taunts](progression.md#challenge) that are due.
 4. Those without health die, the kills are counted, and the heroes get their [experience](progression.md#who-gets-it).
 5. Each actor, item and gate whose state changed and each bolt goes into the update.
-6. The heroes that touch a [passage](zones.md#passages), and the dead whose time has come and whose checkpoint is in another zone, leave.
+6. The heroes that touch a [passage](zones.md#passages) or [travel](zones.md#travel) to another zone, and the dead whose time has come and whose checkpoint is in another zone, leave.
 
 Actors are looked up in a [grid](physics.md) of 100 px cells, so the cost of a tick grows with the
 number of enemies, not its square: about 1 µs for an enemy without path finding. With 15
@@ -177,6 +178,7 @@ type `hero` or `enemy`) has:
 | `talk`, `goal` | Heroes only: its [conversation](npcs.md#state) and its [goal](main-quest.md#the-goal) |
 | `cp` | Heroes only: the ID of its checkpoint, empty for the start |
 | `fires` | Heroes only: the IDs of all [fires](zones.md#travel) that it has touched, as one text with commas |
+| `hunted` | Heroes only: whether an enemy has it as its target, so that it cannot [travel](zones.md#travel) |
 | `wpn`, `eq` | Heroes only: its weapon, and the ID of the item that it is ([items](items.md#items)) |
 
 A `bolt` has `id`, `x`, `y`, `dx`, `dy`, `dir`, `rad`, the `fac` of its shooter, `atk`, its skill or empty, and `z`, only how high it is drawn. A `checkpoint` has `id`,

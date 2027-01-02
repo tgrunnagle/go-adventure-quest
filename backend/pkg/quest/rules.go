@@ -235,6 +235,7 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 		if a.brain == nil {
 			r.touchCheckpoint(a)
 			r.converse(a)
+			r.beginTravel(a)
 		}
 	}
 
@@ -250,6 +251,7 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 	for _, a := range r.actors {
 		if a.brain == nil {
 			a.goal = goal
+			a.travels.isHunted = r.isHunted(a)
 		}
 		if a.publish() {
 			result.Updated = append(result.Updated, a)
@@ -586,9 +588,12 @@ func (r *rules) returnToLife(a *Actor, now time.Time) {
 	r.place(a)
 }
 
-// touchCheckpoint makes the checkpoint that a hero is at the one where it comes back to life, and one of the fires that it
-// has touched.
+// touchCheckpoint makes the checkpoint that a hero is at the one where it comes back to life, and one of those to which it
+// can travel. For one that is about to leave for a fire in another zone, that stays its checkpoint.
 func (r *rules) touchCheckpoint(hero *Actor) {
+	if hero.travels.isLeaving {
+		return
+	}
 	touched := hero.checkpoint
 	for _, checkpoint := range r.checkpoints {
 		if hero.distanceTo(checkpoint.x, checkpoint.y) <= CheckpointTouchPx {
@@ -689,6 +694,7 @@ func (r *rules) Reset() {
 		a.dir, a.aim = math.Pi/2, math.Pi/2
 		a.stats = actorStats{}
 		a.checkpoint, a.fires = nil, nil
+		a.travels = travels{}
 		a.hasChanged = true
 	}
 	for _, a := range r.actors {
