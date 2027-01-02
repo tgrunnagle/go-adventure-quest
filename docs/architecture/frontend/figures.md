@@ -83,7 +83,7 @@ sword is not in `shot`, and a bow not in `bash`.
 `generate-actor-art.js` writes a sheet for each layer to `public/sprites/actors/`, and
 [ActorFrames.js](../../../frontend/public/ActorFrames.js) with the place of each frame in it and its offset from the place of the hero. The sheet of the
 body has two halves: what keeps its colour, and below it, in grey, what gets that of the player (see [Player colours](rendering.md#sprites-spritesjs)).
-Run it from `frontend/` after a change to the poses, the shapes, `CLIPS`, or a reach or arc in `WEAPONS`, and commit all that it writes:
+Run it from `frontend/` after a change to the poses, the shapes, `CLIPS`, or the reach, arc or clips of a weapon in `WEAPONS`, and commit all that it writes:
 
 ```bash
 node scripts/generate-actor-art.js              # all layers, in less than a minute
@@ -98,10 +98,11 @@ The page in `.preview/` shows each clip with each weapon at the speed of the gam
 
 ## Add a weapon
 
-1. Add it to `WEAPONS` with its `layer`, its `sweep` if it is a blade, and the `clips` in which a hero stands, walks and strikes with it.
+1. Add it to `WEAPONS` with all fields of an entry (the comment there says what each is): its `layer`, its `sweep` if it is a blade, the `clips` in which a hero stands, walks and strikes with it,
+   its `sound`, and as `sprite` the name of the frame of step 3.
 2. Add its entry to `THINGS` in hero.js. A blade is `holdsBlade()` with its measures, and shows in its `clips` of `WEAPONS` and those of `CLIPS_OF_BLADES`. Anything else has, as the bow: `hangsOn: 'hand'`, its `clips`, its `materials`,
    `frame(pose, joints)` (the hand that holds it, and its axes), `shapes(pose, joints)` in that frame, and `lying`: how it lies as an item, with its axes, its extent and its shapes.
-3. Name the frame of its picture on the ground in `FRAMES` with the same name. The script renders it from the same shapes (`drawItem()`), with a shorter blade.
+3. Name the frame of its picture on the ground in `FRAMES` in [Sprites.js](../../../frontend/public/Sprites.js) by the name of its entry in `THINGS`. The script renders it from the same shapes (`drawItem()`), with a shorter blade.
 4. Run `generate-actor-art.js` and `generate-quest-art.js`. The unit tests check its grip, its tip and its brightness.
 
 ## Add something worn

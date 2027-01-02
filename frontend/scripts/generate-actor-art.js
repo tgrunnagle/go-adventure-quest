@@ -1,6 +1,6 @@
 // Draws the hero in all its poses and what it can hold, one sheet for each layer in public/sprites/actors/, and writes public/ActorFrames.js,
 // which says where each frame is. All of these are checked in. Run from frontend/ after a change to poses.js, hero.js or
-// solids.js, to the clips in public/Clips.js, or to the reach or the half arc of a weapon in public/Weapons.js:
+// solids.js, to the clips in public/Clips.js, or to the reach, the half arc or the clips of a weapon in public/Weapons.js:
 //
 //   node scripts/generate-actor-art.js              all layers, in less than a minute
 //   node scripts/generate-actor-art.js sword        only one

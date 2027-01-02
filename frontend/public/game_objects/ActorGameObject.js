@@ -31,8 +31,8 @@ export function bossSlot(overlayWidth, bottom) {
 }
 
 // The 8 directions of every actor, 45 degrees apart on the ground, from the east on clockwise. East is down to the right on the
-// screen. pose and flip are what shows of an enemy there: its pose in ACTOR_POSES, and whether that is mirrored. A hero has a
-// clip for each of them
+// screen. pose and flip are what shows of an enemy there: its pose in ACTOR_POSES, and whether that is mirrored. A hero has
+// pictures for them in its clips, some of which have 16 directions instead (Clips.js)
 export const FACINGS = [
     { pose: 'DownSide', flip: false }, { pose: 'Down', flip: false }, { pose: 'DownSide', flip: true }, { pose: 'Side', flip: true },
     { pose: 'UpSide', flip: true }, { pose: 'Up', flip: false }, { pose: 'UpSide', flip: false }, { pose: 'Side', flip: false },
