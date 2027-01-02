@@ -280,12 +280,13 @@ test('AC2.2: the name over a hero has the size of the overlay, in the middle ove
     }
 });
 
-test('the texts at an item and at a passage have the size of the overlay, at their places in the world', async () => {
+test('the texts at an item, at a fire and at a passage have the size of the overlay, at their places in the world', async () => {
     for (const [size, scale] of [[[1280, 720], 1], [[1920, 1080], 1.5]]) {
         const world = size[0] / 800;
         const passage = { id: 'passage-moor', objectType: 'passage', x: 1010, y: 690, name: 'The Moor' };
-        const drawn = await drawnInWindow(size, [hero('ann'), item('bow', { x: 1020, y: 710 }), passage]);
-        for (const [text, [east, south], below] of [['E: Bow', [20, 10], Constants.ITEM_PROMPT_OFFSET_PX], ['The Moor', [10, -10], -34]]) {
+        const drawn = await drawnInWindow(size, [hero('ann', { fires: 'camp,hall' }), item('bow', { x: 1020, y: 710 }), fire('camp', 1005, 720), passage]);
+        for (const [text, [east, south], below] of [['E: Bow', [20, 10], Constants.ITEM_PROMPT_OFFSET_PX],
+            ['T to travel', [5, 20], Constants.FIRE_PROMPT_OFFSET_PX], ['The Moor', [10, -10], -34]]) {
             const { x, y, scale: shown } = drawn.find(({ name, args }) => name === 'fillText' && args[0] === text);
             assertNear(shown, scale, text);
             const { x: offX, y: offGround } = project({ x: east, y: south });
@@ -1187,6 +1188,18 @@ test('a player sees the name of the nearest NPC in reach, and which key talks to
     assert.ok(textsOf(manager).includes('Y to talk'));
     manager.isTalking = true;
     assert.ok(!textsOf(manager).some(text => / to talk$/.test(text)), 'in a conversation');
+});
+
+test('a player sees "T to travel" beside a fire once its hero has touched another one', () => {
+    const isShown = (...states) => textsOf(questWith(...states)).includes('T to travel');
+    const both = { fires: 'camp,hall', cp: 'camp' };
+    assert.ok(isShown(hero('ann', both), fire('camp', 1000, 700)));
+    assert.ok(isShown(hero('ann', both), fire('camp', 1000, 736)));
+    assert.ok(!isShown(hero('ann', both), fire('camp', 1000, 737)), '37 px away');
+    assert.ok(!isShown(hero('ann', { fires: 'camp', cp: 'camp' }), fire('camp', 1000, 700)), 'the only one');
+    assert.ok(!isShown(hero('ann', { fires: '' }), fire('camp', 1000, 700)), 'none yet');
+    assert.ok(!isShown(hero('ann', { ...both, dead: true }), fire('camp', 1000, 700)), 'a dead hero');
+    assert.ok(!isShown(hero('bob', both), fire('camp', 1000, 700)), 'a spectator');
 });
 
 test('an NPC stands on its shadow, as a plain shape until its picture is there or for a look that the page does not know', () => {

@@ -34,6 +34,7 @@ frontend/
 │   ├── Progression.js              # How experience gives levels, and what attributes and skills give
 │   ├── Inventory.js                # What a hero holds, and the item in its reach
 │   ├── Talk.js                     # The NPC in reach of a hero, and the line of its conversation
+│   ├── Travel.js                   # The fires between which a hero can travel
 │   ├── AnimationsManager.js        # Short-lived visual effects
 │   ├── DefenceEffects.js           # Sparks of a blow that met a guard, and the flash of a parry
 │   ├── ChainEffects.js             # The path of Chain Lightning
@@ -81,6 +82,8 @@ frontend/
 │   ├── login.js                    # Sign-in, access tokens and accounts
 │   ├── play.js                     # Create and join, for the lobby and the way back
 │   ├── worlds.js                   # The list of worlds in localStorage
+│   ├── useMaps.js                  # The maps of the server, with the names of their fires
+│   ├── useMaps.test.js
 │   ├── useWayBack.js               # Brings the game page back into its world
 │   ├── botNames.js                 # nextBotName(): the name of the next bot
 │   ├── click.js                    # The click of a button that gives up the focus
@@ -103,6 +106,8 @@ frontend/
 │   │   ├── TalkWindow.js           # The window with what an NPC says, and the choices
 │   │   ├── TalkWindow.test.js
 │   │   ├── TalkWindow.css
+│   │   ├── TravelWindow.js         # The window with the fires to which the player's hero can travel
+│   │   ├── TravelWindow.test.js
 │   │   ├── ZoneMapWindow.js        # The window with the map of the zone
 │   │   ├── ZoneMapWindow.css
 │   │   └── GameWrapper.js          # Canvas, overlay and game engine bridge

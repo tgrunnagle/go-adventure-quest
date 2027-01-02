@@ -110,6 +110,7 @@ module's `initGame()`.
 - [React application](frontend/react-app.md): routing, landing page, game page, overlay and menu, the list of worlds, the way
   back into a world
 - [Talk window](frontend/talk-window.md): the prompt at an NPC, the window with the conversation, its keys
+- [Travel window](frontend/travel-window.md): the prompt at a fire, the window with the fires to travel to, their names
 - [Login in the page](frontend/login.md): signing in and out, renewing the token
 - [API client and WebSocket communication](frontend/protocol.md)
 - [Build configuration](frontend/build.md)
@@ -143,6 +144,7 @@ module's `initGame()`.
 | Change what an active skill or a spell does, mana, or a skill's cooldown, slots, look or sound | [backend/progression.md](backend/progression.md#active-skills), [backend/spells.md](backend/spells.md), [frontend/input.md](frontend/input.md), [frontend/objects.md](frontend/objects.md#individual-game-objects) | `backend/pkg/quest/progression.json`, `active.go`, `mana.go`, `slow.go`, `chain.go`, `bolt.go` (`explode()`), `challenge.go`, `hotbar.go`, `rules.go`; `frontend/public/Progression.js`, `GameModule.js` (`useSlot()`, `assignSlot()`), `Prediction.js`, `Weapons.js` (`SKILL_LOOKS`), `ExplosionEffects.js`, `NovaEffects.js`, `ChainEffects.js`, `Sounds.js` |
 | Change the weapons of heroes, or what they do with items | [backend/items.md](backend/items.md), [frontend/react-app.md](frontend/react-app.md#inventory-window) | `backend/pkg/quest/items.json`, `weapons.go`, `item.go`, and its copy `bot2/src/bot/game/quest/items.json`; `frontend/public/Weapons.js` |
 | Add an NPC or change what one says | [backend/npcs.md](backend/npcs.md), [frontend/talk-window.md](frontend/talk-window.md) | `backend/pkg/quest/npcs/`, `npcs.go`; `frontend/public/Talk.js`, `frontend/public/game_objects/NpcGameObject.js`, `frontend/src/components/TalkWindow.js` |
+| Change how heroes travel between fires, or name a fire | [backend/zones.md](backend/zones.md#travel), [backend/maps.md](backend/maps.md#fires), [frontend/travel-window.md](frontend/travel-window.md) | `backend/pkg/quest/travel.go`, `fires.go`, `maps/*.json`; `frontend/public/Travel.js`, `frontend/src/components/TravelWindow.js` |
 | Change the zone map | [frontend/react-app.md](frontend/react-app.md#zone-map) | `frontend/public/ZoneMap.js`, `backend/pkg/engine/server/party.go` |
 | Change blocks | [backend/blocks.md](backend/blocks.md) | `backend/pkg/engine/game_objects/block_game_object.go` |
 | Add or change a map, a passage between two, or a gate | [backend/maps.md](backend/maps.md), [backend/zones.md](backend/zones.md#gates) | `backend/pkg/quest/maps/`, `backend/pkg/engine/game_maps/`, `backend/pkg/quest/gate.go`, `bot2/src/bot/models/scenarios.py` |
@@ -279,7 +281,7 @@ Each term links to the section that defines it.
 - **Checkpoint**: a fire where a hero that touched it comes back to life
   ([actors](backend/quest.md#actors)).
 - **Travel**: the way of a hero from one fire to another that it has touched, at once and from zone to zone
-  ([travel](backend/zones.md#travel)).
+  ([travel](backend/zones.md#travel), [travel window](frontend/travel-window.md)).
 - **NPC**: somebody on a map who talks with heroes and has no part in the fights ([NPCs](backend/npcs.md)).
 - **Conversation**: what a hero and an NPC say to each other: a line of the NPC at a time, with choices that lead to the next one
   ([conversations](backend/npcs.md#the-actions), [talk window](frontend/talk-window.md)).
