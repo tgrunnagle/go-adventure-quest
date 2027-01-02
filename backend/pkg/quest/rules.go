@@ -119,6 +119,7 @@ func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 	hero.checkpoint = r.savedCheckpoint(saved)
 	hero.xp, hero.spent, hero.ranks = saved.XP, saved.Attributes.spent(), saved.Skills.ranks()
 	hero.slots = readSlots(saved.Slots)
+	hero.facts = saved.Facts
 	// The cooldowns that ran as it left. A hero that comes from another zone has its cooldowns in its luggage (see unpack)
 	if join.Keepsake != nil {
 		if left, ok := join.Keepsake.What.(cooldownsLeft); ok {
@@ -660,7 +661,7 @@ func (r *rules) isActor(a *Actor) bool {
 func (r *rules) AfterEvent(*game_objects.GameEvent) {}
 
 // Reset puts the enemies back to their homes and the heroes, in the order they joined, to the start of
-// the map, all alive and without items, experience or points of either kind, and all items to where the map has them, also
+// the map, all alive and without items, experience, points of either kind or facts, and all items to where the map has them, also
 // those of players that are away. It takes away what bosses have left, removes the bolts, closes the gates, and sets all
 // counts to 0.
 func (r *rules) Reset() {
@@ -699,6 +700,7 @@ func (r *rules) Reset() {
 			clear(a.spent)
 			clear(a.ranks)
 			a.slots = hotbar{}
+			a.facts = nil
 			a.cooldowns = nil
 			a.guardPressedAt, a.guardBroken = time.Time{}, false
 			a.forgetNumbers() // Its player holds nothing any more

@@ -4,7 +4,7 @@
     "name": "The Hanged Man",
     "look": "hangedMan",
     "cell": {"x": 112, "y": 18},
-    "starts": ["hello"],
+    "starts": [{"line": "hello"}],
     "lines": [
       {
         "id": "hello",

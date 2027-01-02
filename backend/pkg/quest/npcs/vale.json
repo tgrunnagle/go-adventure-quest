@@ -4,7 +4,7 @@
     "name": "Maren",
     "look": "maren",
     "cell": {"x": 6, "y": 9},
-    "starts": ["hello"],
+    "starts": [{"line": "hello"}],
     "lines": [
       {
         "id": "hello",
@@ -83,7 +83,7 @@
     "name": "Tobb",
     "look": "tobb",
     "cell": {"x": 13, "y": 5},
-    "starts": ["hello"],
+    "starts": [{"line": "hello"}],
     "lines": [
       {
         "id": "hello",
