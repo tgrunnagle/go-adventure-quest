@@ -12,8 +12,8 @@ import (
 )
 
 // Item is a weapon that lies on the ground or that one hero holds. A map brings it, a boss leaves it (see
-// leaveItem), or a hero gets it as a reward (see note), and from then on it is in one zone of the world, on the ground or with a hero, or saved for the
-// username of one, so none is ever lost.
+// leaveItem), or a hero gets it as a reward (see note), and from then on it is in one zone of the world, on the
+// ground or with a hero, or saved for the username of one, so none is ever lost.
 type Item struct {
 	*game_objects.BaseGameObject
 	weapon *Weapon

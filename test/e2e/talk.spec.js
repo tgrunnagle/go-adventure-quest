@@ -1,7 +1,7 @@
 import { createGame, expect, expectShown, heldObjects, heroOf, joinGame, menuOf, test } from './game.js';
-import { walkToPlace } from './quest.js';
+import { runAlong, walkToPlace } from './quest.js';
 
-const talkWindow = (page) => page.getByRole('dialog', { name: 'Maren' });
+const talkWindow = (page, name = 'Maren') => page.getByRole('dialog', { name });
 const npcOf = async (page, name) => (await heldObjects(page, 'npc')).find(npc => npc.name === name);
 
 // AC2.1
@@ -26,7 +26,6 @@ test('a player talks to Maren with the keyboard and the mouse, and another playe
   await alice.keyboard.press('2');
   await expect(line).not.toHaveText(first);
   await expect(line).not.toBeEmpty();
-  const second = await line.textContent();
   // Bob's page has the state of her hero, and shows nothing of it
   await expect.poll(async () => (await heroOf(bob, 'Alice'))?.talk).toContain('npc-maren');
   await expect(talkWindow(bob)).toHaveCount(0);
@@ -36,13 +35,56 @@ test('a player talks to Maren with the keyboard and the mouse, and another playe
   await expect(talkWindow(alice)).toHaveCount(0);
   await expect(menuOf(alice)).toBeHidden();
 
-  // The same with the mouse
+  // The same with the mouse. Maren remembers her
   await walkToPlace(alice, 'Alice', { x: x + 45, y });
   await alice.keyboard.press('e');
-  await expect(line).toHaveText(first);
+  await expect(line).toHaveText(/^You again/);
   await talkWindow(alice).getByRole('listitem').nth(1).getByRole('button').click();
-  await expect(line).toHaveText(second);
+  await expect(line).toHaveText(/^Ask, then/);
   await talkWindow(alice).getByRole('button', { name: 'Leave (Esc)' }).click();
   await expect(talkWindow(alice)).toHaveCount(0);
   await expect.poll(async () => (await heroOf(alice, 'Alice')).talk).toBe('');
+});
+
+// AC2.1 of the facts and rewards
+test('a player finds the cart on the Moor, and gets a longsword from the Peddler for it, once', async ({ newPlayerPage }) => {
+  // It walks for about 7 s
+  test.setTimeout(60_000);
+  const alice = await newPlayerPage();
+  await createGame(alice, 'Alice', 'moor');
+  await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
+  const say = (name, text) => talkWindow(alice, name).getByRole('button', { name: text }).click();
+  const inventory = alice.getByRole('dialog', { name: 'Inventory' });
+
+  // Out of sight of every enemy, around the wall below the start and into the dead end
+  await runAlong(alice, 'Alice', [{ x: 2200, y: 1000 }, { x: 2155, y: 1010 }, { x: 2145, y: 1120 }, { x: 2140, y: 1380 }]);
+  await walkToPlace(alice, 'Alice', { x: 2215, y: 1380 });
+  await expectShown([alice], 'A Broken Cart', 'E to talk');
+  await alice.keyboard.press('e');
+  await say('A Broken Cart', 'Look under the cloth.');
+  await expect(talkWindow(alice, 'A Broken Cart')).toContainText('Pots, all of them cracked');
+  await say('A Broken Cart', 'Leave it.');
+  await expect(talkWindow(alice, 'A Broken Cart')).toHaveCount(0);
+
+  const peddler = 'The Peddler with No Cart';
+  await runAlong(alice, 'Alice', [{ x: 2140, y: 1380 }, { x: 2145, y: 1200 }]);
+  await walkToPlace(alice, 'Alice', { x: 2200, y: 1170 });
+  await alice.keyboard.press('e');
+  await say(peddler, 'What happened to your cart?');
+  await expect(talkWindow(alice, peddler)).toContainText('You got: 20 experience');
+  await say(peddler, 'I have found your cart.');
+  await expect(talkWindow(alice, peddler)).toContainText('You got: 150 experience, Longsword');
+  await expect.poll(async () => (await heroOf(alice, 'Alice')).xp).toBe(170);
+  await say(peddler, 'Thank you.');
+  await expect(talkWindow(alice, peddler)).toHaveCount(0);
+
+  await alice.keyboard.press('e');
+  await expect(talkWindow(alice, peddler)).toContainText('No more swords');
+  await expect(talkWindow(alice, peddler)).not.toContainText('You got');
+  await say(peddler, 'Goodbye.');
+  await alice.keyboard.press('i');
+  // The sword that every hero has, and one longsword
+  await expect(inventory.getByRole('listitem')).toHaveCount(2);
+  await expect(inventory.getByRole('listitem').filter({ hasText: 'Longsword' })).toHaveCount(1);
+  expect((await heroOf(alice, 'Alice')).xp).toBe(170);
 });

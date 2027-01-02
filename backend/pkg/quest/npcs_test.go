@@ -531,13 +531,16 @@ func TestShippedNPCs(t *testing.T) {
 					}
 				}
 			}
+			if entry.Look == "cart" {
+				continue // Nobody who talks
+			}
 			start := slices.IndexFunc(entry.Lines, func(line lineEntry) bool { return line.ID == entry.Starts[0].Line })
 			if len(entry.Lines) < 6 || len(entry.Lines[start].Choices) < 2 {
 				t.Errorf("%s has %d lines and %d choices at the start, want at least 6 and 2", entry.Name, len(entry.Lines), len(entry.Lines[start].Choices))
 			}
 		}
 	}
-	if want := (map[game_maps.MapType][]string{MapVale: {"Maren", "Tobb"}, MapMoor: {"The Hanged Man"}}); !reflect.DeepEqual(names, want) {
+	if want := (map[game_maps.MapType][]string{MapVale: {"Maren", "Tobb", "Ilse"}, MapMoor: {"The Hanged Man", "The Peddler with No Cart", "A Broken Cart"}}); !reflect.DeepEqual(names, want) {
 		t.Errorf("the game has the NPCs %v, want %v", names, want)
 	}
 }

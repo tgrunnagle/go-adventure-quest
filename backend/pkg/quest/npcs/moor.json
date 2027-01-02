@@ -4,16 +4,46 @@
     "name": "The Hanged Man",
     "look": "hangedMan",
     "cell": {"x": 112, "y": 18},
-    "starts": [{"line": "hello"}],
+    "starts": [
+      {"line": "after", "if": [{"fallen": "warden"}]},
+      {"line": "returned", "if": [{"fact": "hanged-man-met"}]},
+      {"line": "hello"}
+    ],
     "lines": [
       {
         "id": "hello",
         "text": "Don't get up. I can't either. Forgive me if I turn away while you talk, it is only the wind.",
         "choices": [
-          {"text": "How long have you hung here?", "to": "long"},
+          {"text": "How long have you hung here?", "to": "long", "note": "hanged-man-met"},
+          {"text": "What lies north of here?", "to": "crypt", "note": "hanged-man-met"},
+          {"text": "Shall I cut you down?", "to": "rope", "note": "hanged-man-met"},
+          {"text": "Good day to you.", "note": "hanged-man-met"}
+        ]
+      },
+      {
+        "id": "returned",
+        "text": "Ah, you came back. People say they will, and then they take the other road.",
+        "choices": [
           {"text": "What lies north of here?", "to": "crypt"},
-          {"text": "Shall I cut you down?", "to": "rope"},
-          {"text": "Good day to you."}
+          {"text": "Tell me something.", "to": "else"},
+          {"text": "Just passing by."}
+        ]
+      },
+      {
+        "id": "after",
+        "text": "I heard it from here. A sound like a door that was held shut for years. So the helmet has come off at last. And I still hang here, so somebody else is still holding on.",
+        "choices": [
+          {"text": "Who else is there?", "to": "others"},
+          {"text": "Tell me something.", "to": "else"},
+          {"text": "Rest well, if you can."}
+        ]
+      },
+      {
+        "id": "others",
+        "text": "Three hoods. I never saw a face. But I heard one of them weep, one of them pray, and one of them count. I would worry about the one who counted.",
+        "choices": [
+          {"text": "Tell me something else.", "to": "else"},
+          {"text": "I will keep that in mind."}
         ]
       },
       {
@@ -45,7 +75,7 @@
         "id": "four",
         "text": "I saw three hoods and one helmet. The helmet went down into the Crypt to guard what they had done. They call him the Warden. Nobody ever told him to stop.",
         "choices": [
-          {"text": "How do I get past the Warden?", "to": "warden"},
+          {"text": "How do I get past the Warden?", "to": "warden", "if": [{"notFallen": "warden"}]},
           {"text": "Tell me something else.", "to": "else"}
         ]
       },
@@ -82,6 +112,148 @@
           {"text": "What is this oath?", "to": "oath"},
           {"text": "What lies north of here?", "to": "crypt"},
           {"text": "I have to go on."}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "peddler",
+    "name": "The Peddler with No Cart",
+    "look": "peddler",
+    "cell": {"x": 111, "y": 57},
+    "starts": [
+      {"line": "thanks", "if": [{"fact": "cart-told"}]},
+      {"line": "back", "if": [{"fact": "peddler-met"}]},
+      {"line": "hello"}
+    ],
+    "lines": [
+      {
+        "id": "hello",
+        "text": "Welcome, welcome! Pots, ribbons, a very fine ladder! That is, I had them. I had a cart. Now I have a good voice and nothing to shout about.",
+        "choices": [
+          {"text": "What happened to your cart?", "to": "cart", "note": "peddler-met", "reward": {"xp": 20}},
+          {"text": "Who are you?", "to": "who", "note": "peddler-met", "reward": {"xp": 20}},
+          {"text": "I'm not buying."}
+        ]
+      },
+      {
+        "id": "back",
+        "text": "Back again! If you came to buy, I can sell you this stone. It is a good stone. I have come to know it.",
+        "choices": [
+          {"text": "I have found your cart.", "to": "found", "if": [{"fact": "cart-found"}, {"notFact": "cart-told"}], "note": "cart-told", "reward": {"xp": 150, "weapon": "longsword"}},
+          {"text": "What happened to your cart?", "to": "cart"},
+          {"text": "Who are you?", "to": "who"},
+          {"text": "Keep the stone."}
+        ]
+      },
+      {
+        "id": "cart",
+        "text": "Brutes! Three of them, or one, three times. They took hold of it and ran off laughing. South of here, along the edge. I heard it break something, or something break it.",
+        "choices": [
+          {"text": "I have found your cart.", "to": "found", "if": [{"fact": "cart-found"}, {"notFact": "cart-told"}], "note": "cart-told", "reward": {"xp": 150, "weapon": "longsword"}},
+          {"text": "Why would brutes want a cart?", "to": "why"},
+          {"text": "What was on it?", "to": "goods"},
+          {"text": "I'll keep my eyes open."}
+        ]
+      },
+      {
+        "id": "why",
+        "text": "Why does a brute want anything? It was there, and it had wheels. I had the brake off, I admit. I may have been asleep. But brutes! Write that down.",
+        "choices": [
+          {"text": "I have found your cart.", "to": "found", "if": [{"fact": "cart-found"}, {"notFact": "cart-told"}], "note": "cart-told", "reward": {"xp": 150, "weapon": "longsword"}},
+          {"text": "What was on it?", "to": "goods"},
+          {"text": "I'll keep my eyes open."}
+        ]
+      },
+      {
+        "id": "goods",
+        "text": "Pots. Ribbons. The ladder. And a longsword, a real one, from before all this. Whoever finds my cart can have that. I only sell it, I don't want to be near it.",
+        "choices": [
+          {"text": "I have found your cart.", "to": "found", "if": [{"fact": "cart-found"}, {"notFact": "cart-told"}], "note": "cart-told", "reward": {"xp": 150, "weapon": "longsword"}},
+          {"text": "Who are you?", "to": "who"},
+          {"text": "I'll keep my eyes open."}
+        ]
+      },
+      {
+        "id": "who",
+        "text": "A peddler. I walk from village to village, and lately I meet the same customers in every one. They died in the last, you see, and woke up in the next.",
+        "choices": [
+          {"text": "I have found your cart.", "to": "found", "if": [{"fact": "cart-found"}, {"notFact": "cart-told"}], "note": "cart-told", "reward": {"xp": 150, "weapon": "longsword"}},
+          {"text": "What happened to your cart?", "to": "cart"},
+          {"text": "Goodbye."}
+        ]
+      },
+      {
+        "id": "found",
+        "text": "You found it! In a dead end? Down a slope? With nobody near it? Well. Brutes are tidy, sometimes. Here, the sword is yours. I carried it all this time, I was just too ashamed to say.",
+        "choices": [
+          {"text": "You had it on you?", "to": "had"},
+          {"text": "Thank you."}
+        ]
+      },
+      {
+        "id": "had",
+        "text": "A man with no cart can't tell people that he has a sword. They would ask him to go and look for it himself.",
+        "choices": [
+          {"text": "Goodbye."}
+        ]
+      },
+      {
+        "id": "thanks",
+        "text": "My friend! No more swords, I'm afraid. But I tell everybody about you. In my story there are six brutes, and you are taller.",
+        "choices": [
+          {"text": "And your cart?", "to": "leave-it"},
+          {"text": "Goodbye."}
+        ]
+      },
+      {
+        "id": "leave-it",
+        "text": "I'll fetch it when it is safe. Or when it has grown new wheels. I am in no hurry to push it up that slope.",
+        "choices": [
+          {"text": "Goodbye."}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "cart",
+    "name": "A Broken Cart",
+    "look": "cart",
+    "cell": {"x": 112, "y": 68},
+    "starts": [
+      {"line": "again", "if": [{"fact": "cart-found"}]},
+      {"line": "look"}
+    ],
+    "lines": [
+      {
+        "id": "look",
+        "text": "A cart lies on its side against the rocks, with one wheel gone. The tracks lead straight down here from the slope. There are no others beside them.",
+        "choices": [
+          {"text": "Look under the cloth.", "to": "cloth", "note": "cart-found"},
+          {"text": "Leave it alone."}
+        ]
+      },
+      {
+        "id": "cloth",
+        "text": "Pots, all of them cracked, and a mile of ribbon. Painted on the side is a smiling man with his arms full of both. Something long was tied here, and is gone.",
+        "choices": [
+          {"text": "Look at the brake.", "to": "brake"},
+          {"text": "Leave it."}
+        ]
+      },
+      {
+        "id": "brake",
+        "text": "There is nothing wrong with the brake. It was never on.",
+        "choices": [
+          {"text": "Leave it."}
+        ]
+      },
+      {
+        "id": "again",
+        "text": "The cart is where it was. So are the pots.",
+        "choices": [
+          {"text": "Look at the brake.", "to": "brake"},
+          {"text": "Leave it."}
         ]
       }
     ]

@@ -4,16 +4,46 @@
     "name": "Maren",
     "look": "maren",
     "cell": {"x": 6, "y": 9},
-    "starts": [{"line": "hello"}],
+    "starts": [
+      {"line": "after", "if": [{"fallen": "warden"}]},
+      {"line": "returned", "if": [{"fact": "maren-met"}]},
+      {"line": "hello"}
+    ],
     "lines": [
       {
         "id": "hello",
         "text": "Back on your feet, then. Sit by the fire a moment. Everybody who comes back is cold at first.",
         "choices": [
-          {"text": "Back? From where?", "to": "back"},
-          {"text": "Who are you?", "to": "who"},
+          {"text": "Back? From where?", "to": "back", "note": "maren-met"},
+          {"text": "Who are you?", "to": "who", "note": "maren-met"},
+          {"text": "Where should I go?", "to": "road", "note": "maren-met"},
+          {"text": "I have to go.", "note": "maren-met"}
+        ]
+      },
+      {
+        "id": "returned",
+        "text": "You again. Good. I like it better when you come to my fire on your own feet.",
+        "choices": [
           {"text": "Where should I go?", "to": "road"},
-          {"text": "I have to go."}
+          {"text": "I have a question.", "to": "else"},
+          {"text": "I only came to get warm."}
+        ]
+      },
+      {
+        "id": "after",
+        "text": "The fire burned blue for a moment, and then I knew. He has stopped. Sit, love. You have carried that a long way.",
+        "choices": [
+          {"text": "Can you stop now?", "to": "stop"},
+          {"text": "I have a question.", "to": "else"},
+          {"text": "I will rest a while."}
+        ]
+      },
+      {
+        "id": "stop",
+        "text": "Not yet. One oath is broken, and four people swore. But last night somebody in the Vale slept until morning. I had forgotten what that sounds like.",
+        "choices": [
+          {"text": "Let me ask something else.", "to": "else"},
+          {"text": "Good night, Maren."}
         ]
       },
       {
@@ -21,7 +51,7 @@
         "text": "From being dead, love. Don't look so shocked. You lie down out there, and the fire calls you, and here you are again. I stopped counting long ago.",
         "choices": [
           {"text": "Why does the fire call me?", "to": "fire"},
-          {"text": "So nobody dies any more?", "to": "nobody"},
+          {"text": "So nobody dies any more?", "to": "nobody", "if": [{"notFallen": "warden"}]},
           {"text": "Let me ask something else.", "to": "else"}
         ]
       },
@@ -45,7 +75,7 @@
         "id": "who",
         "text": "Maren. I keep the fire. My mother kept it before me, and she got to stop. I would like to get to stop too.",
         "choices": [
-          {"text": "What would let you stop?", "to": "nobody"},
+          {"text": "What would let you stop?", "to": "nobody", "if": [{"notFallen": "warden"}]},
           {"text": "Let me ask something else.", "to": "else"}
         ]
       },
@@ -72,7 +102,7 @@
         "choices": [
           {"text": "Where did I come back from?", "to": "back"},
           {"text": "Who are you?", "to": "who"},
-          {"text": "Where should I go?", "to": "road"},
+          {"text": "Where should I go?", "to": "road", "if": [{"notFallen": "warden"}]},
           {"text": "That was all."}
         ]
       }
@@ -83,7 +113,9 @@
     "name": "Tobb",
     "look": "tobb",
     "cell": {"x": 13, "y": 5},
-    "starts": [{"line": "hello"}],
+    "starts": [
+      {"line": "hello"}
+    ],
     "lines": [
       {
         "id": "hello",
@@ -151,6 +183,139 @@
           {"text": "Who is the hole for?", "to": "aldous"},
           {"text": "How long have you done this?", "to": "trade"},
           {"text": "Goodbye, Tobb."}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ilse",
+    "name": "Ilse",
+    "look": "ilse",
+    "cell": {"x": 7, "y": 14},
+    "starts": [
+      {"line": "truth-again", "if": [{"fact": "ilse-truth"}]},
+      {"line": "lie-again", "if": [{"fact": "ilse-lie"}]},
+      {"line": "asks", "if": [{"fallen": "warden"}]},
+      {"line": "hello"}
+    ],
+    "lines": [
+      {
+        "id": "hello",
+        "text": "Mind the sparks. If you want something mended, put it there. If you want something killed, you will have to do that yourself.",
+        "choices": [
+          {"text": "You are the smith?", "to": "smith"},
+          {"text": "What do you know of the Warden?", "to": "warden"},
+          {"text": "I'll leave you to it."}
+        ]
+      },
+      {
+        "id": "smith",
+        "text": "Ilse. I mend what the Vale breaks. The same swords, over and over, for the same people. Nobody buys a new one when nobody gets to leave.",
+        "choices": [
+          {"text": "Who taught you?", "to": "taught"},
+          {"text": "What do you know of the Warden?", "to": "warden"},
+          {"text": "I'll leave you to it."}
+        ]
+      },
+      {
+        "id": "taught",
+        "text": "My father. He was a soldier, but he could not leave a dull edge alone. He showed me how to hold the hammer, and then he went to hold something else.",
+        "choices": [
+          {"text": "Where is he now?", "to": "warden"},
+          {"text": "I am sorry.", "to": "sorry"}
+        ]
+      },
+      {
+        "id": "warden",
+        "text": "He stands down there in the Crypt, in the armour I used to polish. He is my father. Or he was. He guards a door, and he has not come home for supper in nine years.",
+        "choices": [
+          {"text": "Should I spare him?", "to": "spare"},
+          {"text": "I am sorry.", "to": "sorry"}
+        ]
+      },
+      {
+        "id": "spare",
+        "text": "No. He would not thank you, and nor would I. Whatever still stands there, it is only the part of him that could not stop.",
+        "choices": [
+          {"text": "I am sorry.", "to": "sorry"},
+          {"text": "Then I will end it."}
+        ]
+      },
+      {
+        "id": "sorry",
+        "text": "Don't be. Be careful. He hits harder than he means to.",
+        "choices": [
+          {"text": "Tell me about your work.", "to": "smith"},
+          {"text": "I will be careful."}
+        ]
+      },
+      {
+        "id": "asks",
+        "text": "You were down there. I felt the hammer go quiet in my hand. Tell me one thing, and then I won't ask again. Did he speak, at the end?",
+        "choices": [
+          {"text": "\"Then you hold it.\" That was all.", "to": "truth", "note": "ilse-truth", "reward": {"xp": 150}},
+          {"text": "He spoke of you. He said he was proud.", "to": "lie", "note": "ilse-lie", "reward": {"xp": 150}},
+          {"text": "I can't say. Not now."}
+        ]
+      },
+      {
+        "id": "truth",
+        "text": "\"Hold it.\" That's all he ever said to me, too. The hammer, the door, my tongue. Thank you. Anybody else would have made something up.",
+        "choices": [
+          {"text": "He held it to the end.", "to": "held"},
+          {"text": "Goodbye, Ilse."}
+        ]
+      },
+      {
+        "id": "held",
+        "text": "He did. Somebody should have told him that he could put it down. I suppose you were the one who did.",
+        "choices": [
+          {"text": "Goodbye, Ilse."}
+        ]
+      },
+      {
+        "id": "lie",
+        "text": "Proud. He said that? He never... Well. People change, at the end. Thank you. I will think about that while I work.",
+        "choices": [
+          {"text": "He meant it.", "to": "meant"},
+          {"text": "Goodbye, Ilse."}
+        ]
+      },
+      {
+        "id": "meant",
+        "text": "Then I will believe it. It weighs less than the other thing I was going to believe.",
+        "choices": [
+          {"text": "Goodbye, Ilse."}
+        ]
+      },
+      {
+        "id": "truth-again",
+        "text": "There you are. The one who tells me how it was. Sit, if you like. I have put his hammer on the wall, and mine is lighter for it.",
+        "choices": [
+          {"text": "How are you?", "to": "truth-how"},
+          {"text": "I'll leave you to it."}
+        ]
+      },
+      {
+        "id": "truth-how",
+        "text": "Tired. But it is the kind that ends with sleep. I had forgotten that there is one.",
+        "choices": [
+          {"text": "Good night, Ilse."}
+        ]
+      },
+      {
+        "id": "lie-again",
+        "text": "I told Maren what he said. That he was proud. She gave me such a look. Tell me, were those his words? No. Don't. Leave it as it is.",
+        "choices": [
+          {"text": "How are you?", "to": "lie-how"},
+          {"text": "I'll leave you to it."}
+        ]
+      },
+      {
+        "id": "lie-how",
+        "text": "Better. I say it to myself at the anvil. Proud, proud, proud. It keeps a good beat, whoever said it.",
+        "choices": [
+          {"text": "Good night, Ilse."}
         ]
       }
     ]

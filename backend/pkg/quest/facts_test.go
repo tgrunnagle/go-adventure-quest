@@ -9,6 +9,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"go-ws-server/pkg/engine"
 	"go-ws-server/pkg/engine/types"
 )
 
@@ -53,6 +54,52 @@ func guideWith(t *testing.T, starts, choices string) (*testRoom, *Actor) {
 	room.rules.placeNPCs(entries)
 	room.put(hero, 470, 410)
 	return room, hero
+}
+
+// AC1.1: Ilse speaks of the Warden as alive until he has fallen, and then asks about him. Two heroes who answer differently
+// get different greetings from then on. no e2e because it takes the fall of the Warden.
+func TestFacts_Conditions(t *testing.T) {
+	t.Parallel()
+	const ilse = "npc-ilse"
+	room := shippedRoom(t, engine.Options{}, MapVale)
+	i := slices.IndexFunc(room.rules.npcs, func(n *NPC) bool { return n.GetID() == ilse })
+	ann, ben := room.join("ann"), room.join("ben")
+	for _, hero := range []*Actor{ann, ben} {
+		room.put(hero, room.rules.npcs[i].x+40, room.rules.npcs[i].y-20)
+	}
+
+	before := room.talksTo(ann, ilse)
+	room.says(ann, "What do you know of the Warden?")
+	room.run(tick)
+	if got := lineOf(t, ann); !strings.Contains(got, "He stands down there in the Crypt") {
+		t.Errorf("before the fall Ilse says %q of the Warden, want that he stands there", got)
+	}
+
+	room.saves(MapCrypt, fallenWarden, true)
+	for _, hero := range []*Actor{ann, ben} {
+		if got := room.talksTo(hero, ilse); got == before || !strings.Contains(got, "Did he speak") {
+			t.Fatalf("after the fall Ilse begins with %q, want her question", got)
+		}
+	}
+	room.says(ann, `"Then you hold it." That was all.`)
+	room.says(ben, "He spoke of you. He said he was proud.")
+	room.run(tick)
+	if ann.xp != 150 || ben.xp != 150 {
+		t.Errorf("the heroes have %d and %d experience, want 150 for the end of the story either way", ann.xp, ben.xp)
+	}
+	if got := lineOf(t, ann); !strings.Contains(got, "That's all he ever said to me, too.") {
+		t.Errorf("Ilse answers the truth with %q", got)
+	}
+	for range 2 {
+		for hero, want := range map[*Actor]string{ann: "The one who tells me how it was", ben: "were those his words?"} {
+			if got := room.talksTo(hero, ilse); !strings.Contains(got, want) {
+				t.Errorf("Ilse greets %s with %q, want one with %q", hero.GetID(), got, want)
+			}
+		}
+	}
+	if ann.xp != 150 || ben.xp != 150 {
+		t.Errorf("after the greetings the heroes have %d and %d experience", ann.xp, ben.xp)
+	}
 }
 
 // AC1.1: all conditions of a list must hold, and each kind of them says what it has to. no e2e because it is about every

@@ -46,13 +46,13 @@ file](../bot/quest-training.md), which has to change with it.
 ## Items
 
 The map brings the items (`placeItems()`), one for each cell of a weapon, and a [boss](boss.md#what-it-leaves) leaves one
-the first time that it dies. Each stays the same for as long as the world does. So none is ever lost, and each has at most one owner. A hero takes what it holds along
+the first time that it dies. A [reward](npcs.md#rewards) of a conversation can make one more for each hero, which has it in its hands from the start. Each stays the same for as long as the world does. So none is ever lost, and each has at most one owner. A hero takes what it holds along
 to another [zone](zones.md), and what it drops there stays there. It is an object of the
 room, except while its owner is away (see [Death, leaving and reset](#death-leaving-and-reset)).
 
 | Key | Meaning |
 |-----|---------|
-| `id` | `item-<column>-<row>`, the cell where the map has it, on a map with an [`id_prefix`](maps.md#ids-that-worlds-keep) `item-<prefix>-<column>-<row>`. That of what a boss leaves is `item-of-<ID of the boss>` |
+| `id` | `item-<column>-<row>`, the cell where the map has it, on a map with an [`id_prefix`](maps.md#ids-that-worlds-keep) `item-<prefix>-<column>-<row>`. That of what a boss leaves is `item-of-<ID of the boss>`, and that of a reward `item-<fact>-<ID of the hero>` |
 | `kind` | The ID of its weapon |
 | `x`, `y` | Where it lies or, while a hero holds it, where it last lay |
 | `own` | The ID of the hero that holds it, `""` on the ground |
@@ -94,7 +94,7 @@ step](training-step.md) in its `actions`.
   (`dropAll()`).
 - A player that only lost its connection stays in the room with everything for 60 s, and then
   [leaves](rooms.md#without-a-connection).
-- A reset takes what bosses have left away, puts every item of the map back to its cell, also those of players that are away, and gives every hero the
-  sword and no experience, attribute points or skill points. Nothing is kept for anybody after it. A [world](worlds.md) that is saved or has several zones cannot be reset.
+- A reset takes what bosses have left and what conversations gave away (every item that the map does not have, `isOfMap()`), puts every item of the map back to its cell, also those of players that are away, and gives every hero the
+  sword and no experience, attribute points, skill points or [facts](npcs.md#facts-and-conditions). Nothing is kept for anybody after it. A [world](worlds.md) that is saved or has several zones cannot be reset.
 - With a database [all of this](worlds.md#what-is-saved) outlasts the rooms and the server: the place of
   every item on the ground, and the items, the equipped one, the checkpoint, the experience, the attributes and the skills of every hero.
