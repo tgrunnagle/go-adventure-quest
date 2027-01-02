@@ -1,11 +1,13 @@
-// Draws the actors, NPCs, weapons, bolts and fires of the quest, the guard, stars and the reticle, into public/sprites/quest.png.
+// Draws the enemies, NPCs, weapons, bolts and fires of the quest, the guard, stars and the reticle, into public/sprites/quest.png.
 // The image is checked in; run `node scripts/generate-quest-art.js` from frontend/ after changing this file or
-// figures.js, which has the actors and the NPCs.. FRAMES in public/Sprites.js says where each frame is.
+// figures.js, which has the enemies and the NPCs, or the models of weapons in hero.js. FRAMES in public/Sprites.js says where each frame is.
 const path = require('path');
 
-const { FIGURES, NPCS, OUTLINE, drawFigure, drawNPC, drawRoll } = require('./figures');
+const { FIGURES, NPCS, drawFigure, drawNPC } = require('./figures');
+const { THINGS, drawItem } = require('./hero');
 const { Picture } = require('./pixel-art');
-const { ACTOR_POSES, FRAMES, ROLL_FRAMES } = require('../public/Sprites.js');
+const { OUTLINE } = require('./solids');
+const { ACTOR_POSES, FRAMES } = require('../public/Sprites.js');
 
 const frames = Object.values(FRAMES).filter(({ sheet }) => sheet === 'quest');
 const sheet = new Picture(Math.max(...frames.map(({ x, w }) => x + w)), Math.max(...frames.map(({ y, h }) => y + h)));
@@ -21,17 +23,9 @@ function drawFrame(name, draw) {
 // ------------------------------------------------------------------- actors
 
 Object.keys(FIGURES).forEach((figure) => ACTOR_POSES.forEach((pose) => [0, 1].forEach((step) => {
-    const { base, tint } = drawFigure(figure, pose, step, FRAMES[figure + pose + step]);
-    drawFrame(figure + pose + step, picture => picture.paste(base, 0, 0));
-    if (figure === 'hero') drawFrame(`heroTint${pose}${step}`, picture => picture.paste(tint, 0, 0));
+    const name = figure + pose + step;
+    drawFrame(name, picture => picture.paste(drawFigure(figure, pose, step, FRAMES[name]), 0, 0));
 })));
-ACTOR_POSES.forEach((pose) => {
-    for (let quarters = 0; quarters < ROLL_FRAMES; quarters++) {
-        const { base, tint } = drawRoll(pose, quarters, FRAMES[`heroRoll${pose}${quarters}`]);
-        drawFrame(`heroRoll${pose}${quarters}`, picture => picture.paste(base, 0, 0));
-        drawFrame(`heroTintRoll${pose}${quarters}`, picture => picture.paste(tint, 0, 0));
-    }
-});
 
 Object.keys(NPCS).forEach(name => drawFrame(name, picture => picture.paste(drawNPC(name, FRAMES[name]), 0, 0)));
 
@@ -50,34 +44,8 @@ const STEEL = ['#f1f5fa', '#c3ccd8', '#7d8896', '#59626f'];
 const OLD_IRON = ['#c9ced4', '#8e8f95', '#6c5f58', '#4c4240'];
 const OLD_BONE = ['#f3ecd9', '#d9cfb6', '#ab9f84', '#7a705c'];
 
-// A blade that gets thin at its tip, in the middle of 10 rows
-function drawSword(p, { guardAt, tip, guard, blade }) {
-    bars(p, 1, guardAt, 4, GRIP);
-    p.rect(1, 3, 2, 4, guard[0]); // the pommel
-    p.rect(1, 5, 2, 2, guard[1]);
-    bars(p, guardAt + 2, tip - 3, 3, blade);
-    bars(p, tip - 3, tip - 1, 4, blade.slice(0, 2));
-    p.set(tip - 1, 4, blade[0]);
-    p.rect(guardAt, 1, 2, 4, guard[0]);
-    p.rect(guardAt, 5, 2, 4, guard[1]);
-}
-drawWeapon('sword', p => drawSword(p, { guardAt: 6, tip: 27, guard: BRASS, blade: STEEL }));
-drawWeapon('longsword', (p) => {
-    drawSword(p, { guardAt: 8, tip: 35, guard: ['#a9b6c6', '#5b6675'], blade: ['#ffffff', '#a9c6e2', '#6d8db0', '#4b6382'] });
-    p.rect(12, 5, 16, 1, '#38506e'); // a groove
-});
-
-// A blade as wide as a hand, in 14 rows, with a broken edge
-drawWeapon('greatsword', (p) => {
-    bars(p, 1, 11, 6, GRIP);
-    p.rect(1, 5, 2, 4, BRASS[0]);
-    p.rect(1, 7, 2, 2, BRASS[1]);
-    bars(p, 13, 42, 3, ['#ffffff', STEEL[0], STEEL[1], STEEL[1], STEEL[2], STEEL[2], STEEL[3], STEEL[3]]);
-    p.rect(16, 6, 22, 1, '#59626f');
-    [[42, 4, 6], [43, 5, 4], [44, 6, 2]].forEach(([x, y, h]) => p.rect(x, y, 1, h, STEEL[0]));
-    p.rect(11, 1, 2, 6, BRASS[0]);
-    p.rect(11, 7, 2, 6, BRASS[1]);
-});
+// The weapons of heroes as they lie on the ground, from the models that heroes hold
+Object.keys(THINGS).forEach(name => drawFrame(name, picture => picture.paste(drawItem(name, FRAMES[name]), 0, 0)));
 
 // The long blade of the Warden on a pole, with a hook at its back
 drawWeapon('glaive', (p) => {
@@ -157,7 +125,6 @@ const drawBow = (name, [light, plain, dark]) => [0, 4, 8].forEach((pull, i) => d
     }
 }));
 drawBow('archerBow', ['#c4a57c', '#a98760', '#5a4230']);
-drawBow('heroBow', ['#e6c78a', '#b08a4e', '#6d5128']);
 drawBow('hunterBow', ['#b9ade0', '#8c7dbb', '#453b6b']);
 
 // The shield of the shieldbearer: held up in front of it, seen from above, and let down at its side

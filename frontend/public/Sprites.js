@@ -1,3 +1,4 @@
+import { ACTOR_FRAMES } from './ActorFrames.js';
 import { ROOM_THEMES } from './RoomThemes.js';
 
 // Name of the sheet with a room theme's backdrop
@@ -9,39 +10,26 @@ export function backdropSheet(theme) {
 export const SHEETS = {
     tiles: 'tiles.png',
     quest: 'quest.png', // drawn by scripts/generate-quest-art.js
+    // The actors in poses and what they hold, a sheet for each layer, drawn by scripts/generate-actor-art.js
+    ...Object.fromEntries(Object.keys(ACTOR_FRAMES).map(layer => [layer, `actors/${layer}.png`])),
     // The backdrop of each room theme. Drawn whole, so without frames
     ...Object.fromEntries(Object.keys(ROOM_THEMES).map(theme => [backdropSheet(theme), `${backdropSheet(theme)}.png`])),
 };
 
-// The five directions on the screen that an actor is drawn in: towards the viewer, half to the right, to the right, and
+// The five directions on the screen that an enemy is drawn in: towards the viewer, half to the right, to the right, and
 // half and fully away. The three to the left are the mirrored ones to the right (see FACINGS in ActorGameObject.js).
 // Each has two frames of a step, side by side in the quest sheet, which has a row for each figure
 export const ACTOR_POSES = ['Down', 'DownSide', 'Side', 'UpSide', 'Up'];
 const actorRow = (kind, y, w, h) => ACTOR_POSES.flatMap((pose, i) => [0, 1].map(
     step => [kind + pose + step, { sheet: 'quest', x: (2 * i + step) * w, y, w, h }]));
-// heroTint is what of a hero has the colour of its player
-const actorFrames = ['hero', 'heroTint', 'skeleton', 'archer', 'marauder', 'hunter', 'shieldbearer']
-    .flatMap((kind, row) => actorRow(kind, row * 36, 32, 36));
+// Below two rows that are free
+const actorFrames = ['skeleton', 'archer', 'marauder', 'hunter', 'shieldbearer']
+    .flatMap((kind, row) => actorRow(kind, 72 + row * 36, 32, 36));
 // The brute is larger. Its second row has the head down, for its charge
 const bruteFrames = ['brute', 'bruteLow'].flatMap((kind, row) => actorRow(kind, 252 + row * 52, 48, 52));
 
-// The Warden is the largest, below the rolls. Its second row has it bent forward, for its charge
+// The Warden is the largest, below rows that are free but for the NPCs at their right end. Its second row has it bent forward, for its charge
 const wardenFrames = ['warden', 'wardenLow'].flatMap((kind, row) => actorRow(kind, 468 + row * 64, 56, 64));
-
-// A hero in a roll, in the same directions: four quarters of a turn forward, and the same of what is to be tinted.
-// Below the brutes in the sheet, one after the other in rows that are as wide as those of the figures: two for each name
-export const ROLL_FRAMES = 4;
-const ROLL_TOP = 356;
-const ROLL_SIZE = 28;
-const ROLL_COLUMNS = 10;
-const rollFrames = ['heroRoll', 'heroTintRoll'].flatMap((name, row) => ACTOR_POSES.flatMap((pose, i) => (
-    Array.from({ length: ROLL_FRAMES }, (_, turn) => {
-        const at = i * ROLL_FRAMES + turn;
-        const [column, line] = [at % ROLL_COLUMNS, 2 * row + Math.floor(at / ROLL_COLUMNS)];
-        return [name + pose + turn, {
-            sheet: 'quest', x: column * ROLL_SIZE, y: ROLL_TOP + line * ROLL_SIZE, w: ROLL_SIZE, h: ROLL_SIZE,
-        }];
-    }))));
 
 // The three frames of a bow, side by side: at rest, half drawn and fully drawn
 const bowFrames = (name, x, y) => [0, 1, 2].map(i => [name + i, { sheet: 'quest', x: x + i * 20, y, w: 20, h: 30 }]);
@@ -59,12 +47,13 @@ const tileFrames = Object.keys(ROOM_THEMES).flatMap((theme, row) => TILES.map(
 
 // Each named sprite's rectangle in its sheet. Everything with a direction is drawn facing right
 export const FRAMES = {
-    ...Object.fromEntries([...actorFrames, ...bruteFrames, ...wardenFrames, ...rollFrames]),
+    ...Object.fromEntries([...actorFrames, ...bruteFrames, ...wardenFrames]),
     // To the right of the actors, in the same rows: the weapons, the shield in front of its owner and let down,
-    ...Object.fromEntries([...bowFrames('archerBow', 320, 0), ...bowFrames('heroBow', 380, 0), ...bowFrames('hunterBow', 320, 30)]),
+    ...Object.fromEntries([...bowFrames('archerBow', 320, 0), ...bowFrames('hunterBow', 320, 30)]),
+    bow: { sheet: 'quest', x: 380, y: 0, w: 20, h: 30 }, // that of heroes, as it lies on the ground
     shield: { sheet: 'quest', x: 456, y: 0, w: 12, h: 32 },
     shieldDown: { sheet: 'quest', x: 468, y: 0, w: 12, h: 16 },
-    // (each frame of a weapon that sweeps ends at its tip)
+    // (those of heroes as they lie on the ground, and those of enemies, whose frames end at their tip)
     sword: { sheet: 'quest', x: 320, y: 106, w: 28, h: 10 },
     boneClub: { sheet: 'quest', x: 348, y: 106, w: 27, h: 10 },
     mace: { sheet: 'quest', x: 376, y: 106, w: 28, h: 10 },
@@ -87,7 +76,7 @@ export const FRAMES = {
     guard: { sheet: 'quest', x: 440, y: 0, w: 16, h: 44 },
     stars0: { sheet: 'quest', x: 320, y: 92, w: 32, h: 14 },
     stars1: { sheet: 'quest', x: 352, y: 92, w: 32, h: 14 },
-    // the NPCs, to the right of the rolls, by the look that the server gives them,
+    // the NPCs, by the look that the server gives them,
     maren: { sheet: 'quest', x: 288, y: 360, w: 32, h: 36 },
     tobb: { sheet: 'quest', x: 324, y: 360, w: 32, h: 36 },
     hangedMan: { sheet: 'quest', x: 360, y: 360, w: 56, h: 72 },
@@ -102,11 +91,18 @@ export const FRAMES = {
     ...Object.fromEntries(tileFrames),
 };
 
+function createCanvas(width, height) {
+    const canvas = document.createElement('canvas');
+    Object.assign(canvas, { width, height });
+    return canvas;
+}
+
 export class Sprites {
     constructor() {
         this.requested = false;
         this.images = {}; // loaded sheets by name
-        this.tinted = new Map(); // canvases by frame name and colour
+        this.filled = new Map(); // canvases by frame name and colour
+        this.coloured = new Map(); // canvases by layer and colour
     }
 
     // Starts loading every sheet, once. The game does not wait for them:
@@ -129,8 +125,8 @@ export class Sprites {
     }
 
     // Draws a frame of a loaded sheet with its top left corner at (x, y),
-    // mirrored left to right if flip is set and multiplied by tint if given, or all in that colour if isFlat is set
-    draw(canvasCtx, name, x, y, { flip = false, tint = null, isFlat = false } = {}) {
+    // mirrored left to right if flip is set, and all in a colour if fill is given
+    draw(canvasCtx, name, x, y, { flip = false, fill = null } = {}) {
         const { sheet, x: left, y: top, w: width, h: height } = FRAMES[name];
 
         canvasCtx.save();
@@ -140,38 +136,70 @@ export class Sprites {
             canvasCtx.translate(2 * x + width, 0);
             canvasCtx.scale(-1, 1);
         }
-        if (tint) {
-            canvasCtx.drawImage(this.tintedFrame(name, tint, isFlat), x, y, width, height);
+        if (fill) {
+            canvasCtx.drawImage(this.filledFrame(name, fill), x, y, width, height);
         } else {
             canvasCtx.drawImage(this.images[sheet], left, top, width, height, x, y, width, height);
         }
         canvasCtx.restore();
     }
 
-    tintedFrame(name, tint, isFlat = false) {
-        const key = `${name} ${tint} ${isFlat}`;
-        if (!this.tinted.has(key)) {
+    filledFrame(name, color) {
+        const key = `${name} ${color}`;
+        if (!this.filled.has(key)) {
             const { sheet, x, y, w, h } = FRAMES[name];
-            const canvas = document.createElement('canvas');
-            canvas.width = w;
-            canvas.height = h;
+            const canvas = createCanvas(w, h);
             const ctx = canvas.getContext('2d');
-            const drawFrame = () => ctx.drawImage(this.images[sheet], x, y, w, h, 0, 0, w, h);
-            drawFrame();
-            ctx.globalCompositeOperation = isFlat ? 'source-over' : 'multiply';
-            ctx.fillStyle = tint;
+            ctx.drawImage(this.images[sheet], x, y, w, h, 0, 0, w, h);
+            // Only where the frame is
+            ctx.globalCompositeOperation = 'source-in';
+            ctx.fillStyle = color;
             ctx.fillRect(0, 0, w, h);
-            // The fill also covered the transparent pixels: cut it back to the frame
-            ctx.globalCompositeOperation = 'destination-in';
-            drawFrame();
-            this.tinted.set(key, canvas);
+            this.filled.set(key, canvas);
         }
-        return this.tinted.get(key);
+        return this.filled.get(key);
     }
 
-    // Drops the cached tinted frames. The sheets stay loaded.
+    // Draws a picture of a loaded layer of an actor that stands at (x, y): one of a part and a clip in ACTOR_FRAMES, by its
+    // number in the clip. With a color, that of a player, what is to have it does
+    drawLayer(canvasCtx, layer, part, clip, index, x, y, color = null) {
+        const [fromX, fromY, width, height, left, top] = ACTOR_FRAMES[layer][part][clip].slice(6 * index, 6 * index + 6);
+        if (!width) return;
+        canvasCtx.save();
+        canvasCtx.imageSmoothingEnabled = false;
+        const image = color ? this.colouredSheet(layer, color) : this.images[layer];
+        canvasCtx.drawImage(image, fromX, fromY, width, height, x + left, y + top, width, height);
+        canvasCtx.restore();
+    }
+
+    // The sheet of a body in the colour of a player, all at once. What is to have the colour is grey, and in the lower half of
+    // the picture, at the same place as the rest of its frame in the upper one
+    colouredSheet(layer, color) {
+        const key = `${layer} ${color}`;
+        if (!this.coloured.has(key)) {
+            const image = this.images[layer];
+            const [width, height] = [image.width, image.height / 2];
+            const canvas = createCanvas(width, height);
+            const ctx = canvas.getContext('2d');
+            const drawGrey = () => ctx.drawImage(image, 0, height, width, height, 0, 0, width, height);
+            drawGrey();
+            ctx.globalCompositeOperation = 'multiply';
+            ctx.fillStyle = color;
+            ctx.fillRect(0, 0, width, height);
+            // The fill also covered the transparent pixels: cut it back to the grey ones
+            ctx.globalCompositeOperation = 'destination-in';
+            drawGrey();
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.drawImage(image, 0, 0, width, height, 0, 0, width, height);
+            this.coloured.set(key, canvas);
+        }
+        return this.coloured.get(key);
+    }
+
+    // Drops what was coloured. The sheets stay loaded.
     reset() {
-        this.tinted.clear();
+        this.filled.clear();
+        this.coloured.clear();
     }
 }
 

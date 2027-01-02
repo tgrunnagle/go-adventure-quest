@@ -181,23 +181,49 @@ const drawnActors = (page, type, key) => page.evaluate(async ([BODY_HEIGHT_PX, t
 export const drawnPlayers = (page) => drawnActors(page, 'hero', 'name');
 export const drawnEnemies = (page) => drawnActors(page, 'enemy', 'id');
 
-// Which picture of the quest sheet the page draws for the body of a hero in its next frame, and whether it is mirrored
-export const drawnFigure = (page, name) => page.evaluate((name) => new Promise((resolve) => {
-  const { ctx, gameStateManager } = window.gameInstance;
-  const hero = Object.values(gameStateManager.gameObjects).find(({ serverState }) => serverState.name === name);
-  hero.render = (...args) => {
-    delete hero.render;
-    const drawn = [];
+// Notes what the page draws of a hero in each frame from now on, in window.figures[name]: what the page shows it to do (sw,
+// act, and dir, where it looks), and its layers in the order in which they are drawn. Each layer has its clip, direction and
+// frame, as the page looks them up in the sheet, where the picture of it was put (x, y), which is the same for all layers that
+// fit together, and how far on the screen it goes from the middle of the body (far)
+export const noteFigures = (page, name) => page.evaluate(async ([name, heightPx]) => {
+  const [{ ACTOR_FRAMES }, { CLIPS, frameCount }] = await Promise.all([import('/ActorFrames.js'), import('/Clips.js')]);
+  const { gameObjects } = window.gameInstance.gameStateManager;
+  const frameAt = (layer, x, y, w, h, left, top) => {
+    for (const [part, clips] of Object.entries(ACTOR_FRAMES[layer])) for (const [clip, numbers] of Object.entries(clips)) {
+      for (let i = 0; i < numbers.length; i += 6) {
+        if (!w || numbers[i] !== x || numbers[i + 1] !== y || numbers[i + 2] !== w) continue;
+        const [offX, offY] = numbers.slice(i + 4, i + 6);
+        const count = frameCount(CLIPS[clip]);
+        return {
+          layer, part, clip, direction: Math.floor(i / 6 / count), directions: CLIPS[clip].directions, frame: i / 6 % count,
+          x: Math.round(left - offX), y: Math.round(top - offY), far: Math.max(-offX, offX + w, -heightPx - offY, offY + h + heightPx),
+        };
+      }
+    }
+    return null;
+  };
+  window.figures ??= {};
+  window.figures[name] = [];
+  const heroes = Object.getPrototypeOf(Object.values(gameObjects).find(({ serverState }) => serverState.name === name));
+  const { drawSprites } = heroes;
+  heroes.drawSprites = function (ctx, ...args) {
+    if (this.serverState.name !== name) return drawSprites.call(this, ctx, ...args);
+    const layers = [];
     ctx.drawImage = function (image, ...place) {
-      if (image.src?.endsWith('/quest.png')) drawn.push([...place.slice(0, 4), this.getTransform().a < 0 ? 'mirrored' : 'as it is']);
+      // The coloured sheet of a body is a canvas
+      const layer = image instanceof HTMLCanvasElement ? 'hero' : image.src.match(/\/actors\/(\w+)\.png$/)?.[1];
+      const shown = layer && frameAt(layer, ...place);
+      if (shown) layers.push(shown);
       CanvasRenderingContext2D.prototype.drawImage.call(this, image, ...place);
     };
-    hero.render(...args);
+    drawSprites.call(this, ctx, ...args);
     delete ctx.drawImage;
-    // Its weapon is smaller
-    resolve(String(drawn.find(([, , width, height]) => width === 32 && height === 36)));
+    const { sw, act } = this.shown;
+    if (layers.length > 0) window.figures[name].push({ sw, act, dir: this.direction(), layers });
   };
-}), name);
+}, [name, BODY_HEIGHT_PX]);
+export const notedFigures = (page, name) => page.evaluate(name => window.figures[name], name);
+export const lastFigure = async (page, name) => (await notedFigures(page, name)).at(-1);
 
 // Clicks on an enemy, where the page shows it
 export async function strike(page, id) {

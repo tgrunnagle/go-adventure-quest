@@ -4,19 +4,25 @@ import { beforeEach, test } from 'node:test';
 import { Animation, CHARGE_STEP_MS, WALK_CYCLE_PX } from '../public/Animation.js';
 import { RENDERERS } from '../public/game_objects/registry.js';
 import { GameStateManager } from '../public/GameStateManager.js';
+import { actorFrameAt, LAYERS } from './actor-frames.mjs';
 import { FRAMES, sprites } from '../public/Sprites.js';
 import { assertNear, FakeCanvas, heroState, installFakeBrowser } from './fake-browser.mjs';
 
 installFakeBrowser();
-sprites.tintedFrame = name => ({ name });
-beforeEach(() => { sprites.images = { quest: { sheet: 'quest' } }; });
+sprites.colouredSheet = layer => ({ sheet: layer });
+beforeEach(() => { sprites.images = Object.fromEntries(['quest', ...LAYERS].map(sheet => [sheet, { sheet }])); });
 
 const START_MS = 5000;
 const hero = (state) => heroState('ann', { objectType: 'hero', x: 1000, y: 700, dir: 0, dx: 0, dy: 0, act: '', sw: '', atk: '', ...state });
 const enemy = (kind, state) => hero({ objectType: 'enemy', kind, atk: undefined, ...state });
 const drawnActor = (state) => new (RENDERERS.get(state.objectType))(state);
 
-const frameOf = ([image, x, y]) => Object.keys(FRAMES).find(name => FRAMES[name].sheet === image?.sheet && FRAMES[name].x === x && FRAMES[name].y === y);
+// Of a layer of a hero its name, its clip and the number of its frame
+const frameOf = ([image, x, y]) => {
+    const held = actorFrameAt(image?.sheet, x, y);
+    return held ? `${held.layer} ${held.clip} ${held.frame}` : frameInQuest(image, x, y);
+};
+const frameInQuest = (image, x, y) => Object.keys(FRAMES).find(name => FRAMES[name].sheet === image?.sheet && FRAMES[name].x === x && FRAMES[name].y === y);
 // All that an actor draws of itself at a time of the page, each thing as a text with its place and its transform, and the
 // names of its frames
 const picture = (actor, nowMs) => {
@@ -39,25 +45,32 @@ const film = (state, part, partMs, count = 41) => {
     });
 };
 
+const numbered = (name, first, count) => Array.from({ length: count }, (_, i) => `${name} ${first + i}`);
+// The frames of the body and of the weapon in a clip whose wind-up and recovery have so many, and in the wind-up something else
+const held = (wpn, clip, windup, recovery, ...others) => {
+    const inBoth = (first, count) => ['hero', wpn].flatMap(layer => numbered(`${layer} ${clip}`, first, count));
+    return { windup: [...inBoth(0, windup), ...others], recovery: inBoth(windup, recovery) };
+};
 // Each mechanic of an attack, and of a roll, with the frames of its parts beside those of the body
 const MECHANICS = [
-    ['a sweep of a sword', hero({ wpn: 'sword' }), { windup: ['sword'], recovery: ['sword'] }],
-    ['a sweep of a greatsword', hero({ wpn: 'greatsword' }), { windup: ['greatsword'], recovery: ['greatsword'] }],
-    ['Whirl', hero({ wpn: 'sword', atk: 'whirl' }), { windup: ['sword'], recovery: ['sword'] }],
-    ['a bolt of a bow', hero({ wpn: 'bow' }), { windup: ['heroBow1', 'heroBow2'], recovery: ['heroBow0'] }],
-    ['Heavy Shot', hero({ wpn: 'bow', atk: 'heavy' }), { windup: ['heroBow1', 'heroBow2'], recovery: ['heroBow0'] }],
-    ['a taunt', hero({ wpn: 'sword', atk: 'challenge', skills: 'challenge:1' }), { windup: ['sword'], recovery: ['sword'] }],
-    ['a bolt of a spell', hero({ wpn: 'sword', atk: 'firebolt' }), { windup: ['sword', 'firebolt'], recovery: ['sword'] }],
-    ['a nova', hero({ wpn: 'sword', atk: 'nova' }), { windup: ['sword'], recovery: ['sword'] }],
-    ['a chain', hero({ wpn: 'sword', atk: 'chain' }), { windup: ['sword', 'lightning'], recovery: ['sword'] }],
+    ['a sweep of a sword', hero({ wpn: 'sword' }), held('sword', 'strike', 4, 6)],
+    ['a sweep of a greatsword', hero({ wpn: 'greatsword' }), held('greatsword', 'strikeTwo', 4, 6)],
+    ['Bash', hero({ wpn: 'longsword', atk: 'bash' }), held('longsword', 'bash', 4, 6)],
+    ['Whirl', hero({ wpn: 'sword', atk: 'whirl' }), held('sword', 'whirl', 4, 6)],
+    ['a bolt of a bow', hero({ wpn: 'bow' }), held('bow', 'shot', 5, 3)],
+    ['Heavy Shot', hero({ wpn: 'bow', atk: 'heavy' }), held('bow', 'shot', 5, 3)],
+    ['a taunt', hero({ wpn: 'sword', atk: 'challenge', skills: 'challenge:1' }), held('sword', 'raise', 4, 4)],
+    ['a bolt of a spell', hero({ wpn: 'sword', atk: 'firebolt' }), held('sword', 'cast', 4, 4, 'firebolt')],
+    ['a nova', hero({ wpn: 'sword', atk: 'nova' }), held('sword', 'raise', 4, 4)],
+    ['a chain', hero({ wpn: 'sword', atk: 'chain' }), held('sword', 'raise', 4, 4, 'lightning')],
     ['a sweep of a skeleton', enemy('skeleton'), { windup: ['boneClub'], recovery: ['boneClub'] }],
     ['a bolt of an archer', enemy('archer'), { windup: ['archerBow1', 'archerBow2'], recovery: ['archerBow0'] }],
     ['a charge of a brute', enemy('brute', { rad: 22 }), { windup: ['maul'], recovery: ['maul'] }],
     ['a sweep of the Warden', enemy('warden', { rad: 26, atk: 'sweep' }), { windup: ['glaive'], recovery: ['glaive'] }],
     ['a charge of the Warden', enemy('warden', { rad: 26, atk: 'charge' }), { windup: ['glaive'], recovery: ['glaive'] }],
-    ['a roll', hero({ dx: 1e-9 }), { roll: [0, 1, 2, 3].map(i => `heroRollDownSide${i}`), recover: ['heroRollDownSide0'] }],
+    ['a roll', hero({ dx: 1e-9 }), { roll: numbered('hero roll', 0, 8), recover: numbered('hero crouch', 0, 2) }],
 ];
-const BODY = /^(hero|skeleton|archer|brute|bruteLow|warden|wardenLow)(Down|Up)?(Side)?0$/;
+const BODY = /^(skeleton|archer|brute|bruteLow|warden|wardenLow)(Down|Up)?(Side)?0$/;
 
 // no e2e because it needs exact times
 test('AC2.2: a part twice as long shows each frame twice as long and changes nothing else, and every frame is one of its part', () => {
@@ -71,8 +84,9 @@ test('AC2.2: a part twice as long shows each frame twice as long and changes not
     }
     // A test of frames that never change would show nothing: what moves, moves
     const changes = (state, part) => new Set(film(state, part, 450).map(({ text }) => text)).size;
-    assert.ok(changes(hero({ wpn: 'sword' }), 'windup') > 35 && changes(hero({ wpn: 'sword' }), 'recovery') > 35);
-    assert.equal(changes(hero({ dx: 1e-9 }), 'roll'), 4);
+    assert.ok(changes(enemy('skeleton'), 'windup') > 35 && changes(enemy('skeleton'), 'recovery') > 35);
+    assert.deepEqual([changes(hero({ wpn: 'sword' }), 'windup'), changes(hero({ wpn: 'sword' }), 'recovery')], [4, 6]);
+    assert.equal(changes(hero({ dx: 1e-9 }), 'roll'), 8);
 
     // Also before its start and after its end, and a bow is fully drawn from 80% on
     const drawnAt = (progress) => {
@@ -99,7 +113,9 @@ const pageWith = (state) => {
         frame: (nowMs, simMs) => {
             manager.render(new FakeCanvas(800, 600).ctx, nowMs, simMs);
             const { ann } = manager.gameObjects;
-            return { part: ann.animation.part, progress: ann.animation.progress, ...ann.weaponPose?.(ann.shown.sw, ann.animation.progress) };
+            const { part, progress } = ann.animation;
+            // A hero goes on by frames, and an enemy by the angle of its weapon
+            return { part, progress, ...(ann.weaponPose ? { angle: -ann.weaponPose(ann.shown.sw, progress).angle } : { frame: ann.pictureAt(0).frame }) };
         },
     };
 };
@@ -113,7 +129,8 @@ test('AC2.3: a page that gets a wind-up when half of it is over shows its middle
         assertNear(middle.progress, 0.5, 'the progress');
         const last = page.frame(2300, 10600);
         assert.equal(last.progress, 1);
-        assert.ok(last.angle < middle.angle);
+        if (state.objectType === 'hero') assert.deepEqual([middle.frame, last.frame], [2, 3]);
+        else assert.ok(last.angle > middle.angle);
         for (const lateMs of [20, 60, 100]) assert.deepEqual(page.frame(2300 + lateMs, 10600 + lateMs), last);
         // The blow goes on from there, as far as it is
         page.update({ sw: 'recovery', endMs: 11000, partMs: 400 }, 10700);
@@ -143,7 +160,7 @@ test('AC2.4: a change of weapon or of a point in an attack leaves the running cl
         page.update({ ...part, ...changes }, 1070);
         const after = page.frame(2070, 1070);
         assertNear(after.progress, 0.5, 'the progress goes on');
-        assert.ok(after.angle < before.angle && before.angle - after.angle < 0.05, `from ${before.angle} to ${after.angle}`);
+        assert.deepEqual([before.frame, after.frame], [1, 2]);
         page.update({ ...changes, sw: 'recovery', endMs: 1400, partMs: 260 }, 1140);
         page.frame(2140, 1140);
         page.update({ ...changes }, 1400);
@@ -157,6 +174,7 @@ test('AC2.4: a change of weapon or of a point in an attack leaves the running cl
 // no e2e because it needs exact places
 test('AC2.5: a walk of 56 px shows each frame once at any speed, and in reverse order away from where the hero looks', () => {
     assert.equal(WALK_CYCLE_PX, 56);
+    const EIGHT = [0, 1, 2, 3, 4, 5, 6, 7];
     // The frames of a walk of a length, each once for as long as it shows
     const stepsOf = (speed, dir, way, lengthPx = 56) => {
         const ann = drawnActor(hero({ dir, dx: speed * Math.cos(way), dy: speed * Math.sin(way) }));
@@ -165,7 +183,7 @@ test('AC2.5: a walk of 56 px shows each frame once at any speed, and in reverse 
         for (let px = 0; px < lengthPx - 0.01; px += 0.9) {
             const nowMs = startMs + 1000 * px / speed;
             ann.animate(nowMs, nowMs);
-            const step = Number(picture(ann, nowMs).frames.find(name => /^hero(Down|Up|Side)/.test(name)).at(-1));
+            const step = Number(picture(ann, nowMs).frames.find(name => name.startsWith('hero walk')).at(-1));
             if (steps.at(-1)?.step === step) steps.at(-1).count++;
             else steps.push({ step, count: 1 });
         }
@@ -174,11 +192,12 @@ test('AC2.5: a walk of 56 px shows each frame once at any speed, and in reverse 
     for (const speed of [70, 85, 170, 400]) for (const way of [0, 1, 2.5, -2]) {
         for (const turned of [0, 1, -1.5]) {
             const steps = stepsOf(speed, way + turned, way);
-            assert.deepEqual(steps.map(({ step }) => step), [0, 1], `${speed} px/s, turned by ${turned}`);
-            assert.ok(Math.abs(steps[0].count - steps[1].count) <= 2, `as long as each other: ${JSON.stringify(steps)}`);
+            assert.deepEqual(steps.map(({ step }) => step), EIGHT, `${speed} px/s, turned by ${turned}`);
+            const counts = steps.map(({ count }) => count);
+            assert.ok(Math.max(...counts) - Math.min(...counts) <= 2, `as long as each other: ${JSON.stringify(steps)}`);
         }
         // Backwards it ends with the frame that it begins with forwards, after the first moment in which it stands there
-        assert.deepEqual(stepsOf(speed, way + Math.PI, way).map(({ step }) => step), [0, 1, 0], `${speed} px/s backwards`);
+        assert.deepEqual(stepsOf(speed, way + Math.PI, way).map(({ step }) => step), [0, ...EIGHT.toReversed()], `${speed} px/s backwards`);
     }
 
     // The same on the animation itself, whose way runs back. Standing begins a new walk

@@ -2,19 +2,25 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { beforeEach, test } from 'node:test';
 
+import { ACTOR_FRAMES } from '../public/ActorFrames.js';
 import { Animation } from '../public/Animation.js';
 import { drawBackdrop } from '../public/BlockLayer.js';
 import { Camera, groundOval, project, projectedLength, unprojectAngle } from '../public/Camera.js';
+import { CLIPS } from '../public/Clips.js';
 import { Constants } from '../public/Constants.js';
+import { EQUIPMENT } from '../public/Equipment.js';
 import { GameStateManager } from '../public/GameStateManager.js';
 import { RENDERERS } from '../public/game_objects/registry.js';
 import { ENEMY_LOOKS, FACINGS, facingOf } from '../public/game_objects/ActorGameObject.js';
 import { weaponsOf } from '../public/Inventory.js';
 import { ACTIVE_PER_POINT, ATTRIBUTES, damageOf, heroSheet, LAST_LEVEL, levelShare, levelStart, POINTS_PER_LEVEL, rangeText, SKILL_POINTS_PER_LEVEL, SKILL_TREES, XP_FACTOR } from '../public/Progression.js';
 import { SOUNDS } from '../public/Sounds.js';
-import { DEFAULT_WEAPON, MELEE_SWEEP, REST_RAD, weaponAngle, WEAPONS } from '../public/Weapons.js';
+import { DEFAULT_WEAPON, HERO_RADIUS_PX, MELEE_SWEEP, REST_RAD, weaponAngle, WEAPONS } from '../public/Weapons.js';
 import { ROOM_THEMES } from '../public/RoomThemes.js';
 import { ACTOR_POSES, backdropSheet, FRAMES, SHEETS, sprites } from '../public/Sprites.js';
+import actorArt from '../scripts/hero.js';
+import poses from '../scripts/poses.js';
+import { actorFrameAt, loadHeroSheets } from './actor-frames.mjs';
 import { assertNear, FakeCanvas, fakeClock, installFakeBrowser, playInWindow, shownAt } from './fake-browser.mjs';
 import { aimStick, loadGameWithInput, overPlace, PLAYER_ID } from './fake-game.mjs';
 import { brightness, readSprites, rgbOf } from './png.mjs';
@@ -44,6 +50,12 @@ const drawnBy = (manager, now = performance.now(), simMs = null) => {
     const { ctx } = new FakeCanvas(800, 600);
     manager.render(ctx, now, simMs);
     return ctx.drawn;
+};
+// What of its layers a hero draws, in order (see actorFrameAt())
+const heroDrawn = (shown, now) => {
+    const { ctx } = new FakeCanvas();
+    shown.render(ctx, now);
+    return ctx.drawn.filter(({ name }) => name === 'drawImage').map(({ args: [image, x, y] }) => actorFrameAt(image.sheet, x, y)).filter(Boolean);
 };
 const textsOf = (manager) => drawnBy(manager).filter(({ name }) => name === 'fillText').map(({ args }) => args[0]);
 
@@ -500,36 +512,27 @@ test('the client has the numbers of the levels, the attributes and the skills th
 test('a hero that rolls turns once as a ball, to the side where it goes, and then crouches', (t) => {
     let now = 1000;
     t.mock.method(performance, 'now', () => now);
-    t.mock.method(sprites, 'tintedFrame', (name) => ({ name }));
-    ['quest', 'tiles'].forEach(sheet => { sprites.images[sheet] = { sheet }; });
-    const manager = questWith(hero('ann'));
-    const { ann } = manager.gameObjects;
-    // The frame of the hero, that of its tint, and whether they are flipped
-    const drawn = () => {
-        const calls = [];
-        const draw = t.mock.method(sprites, 'draw', (_, name, x, y, { flip = false } = {}) => { calls.push(`${name} ${Number(flip)}`); });
-        ann.render(new FakeCanvas().ctx, now);
-        draw.mock.restore();
-        return calls;
-    };
-    // Where it goes, and where it looked as it began, which counts while it does not move. East is down to the right
-    for (const [dx, dy, dir, pose, flip] of [
-        [270, 0, Math.PI, 'DownSide', 0], [190, 190, Math.PI, 'Down', 0], [0, 270, 0, 'DownSide', 1], [-190, 190, 0, 'Side', 1],
-        [-270, 0, 0, 'UpSide', 1], [-190, -190, 0, 'Up', 0], [0, -270, Math.PI, 'UpSide', 0], [190, -190, Math.PI, 'Side', 0],
-        [0, 0, 0, 'DownSide', 0], [0, 0, Math.PI, 'UpSide', 1],
+    loadHeroSheets(t);
+    const { ann } = questWith(hero('ann')).gameObjects;
+    const drawn = () => heroDrawn(ann, now).map(({ layer, clip, direction, frame }) => `${layer} ${clip} ${direction} ${frame}`);
+    // Where it goes, and where it looked as it began, which counts while it does not move. East is the first direction
+    for (const [dx, dy, dir, direction] of [
+        [270, 0, Math.PI, 0], [190, 190, Math.PI, 1], [0, 270, 0, 2], [-190, 190, 0, 3],
+        [-270, 0, 0, 4], [-190, -190, 0, 5], [0, -270, Math.PI, 6], [190, -190, Math.PI, 7],
+        [0, 0, 0, 0], [0, 0, Math.PI, 4],
     ]) {
         ann.setServerState(hero('ann', { act: '' }));
         ann.setServerState(hero('ann', { act: 'roll', dx, dy, dir, endMs: now + 400, partMs: 400 }));
-        // From one turn to the next, and the last until the crouch
-        for (const turn of [0, 1, 2, 3, 3]) {
+        // From one turn to the next, and the last until the crouch. No weapon shows
+        for (const turn of [0, 1, 2, 3, 4, 5, 6, 7, 7]) {
             ann.animate(now, now);
-            assert.deepEqual(drawn(), [`heroRoll${pose}${turn} ${flip}`, `heroTintRoll${pose}${turn} ${flip}`]);
-            now += 100;
+            assert.deepEqual(drawn(), [`hero roll ${direction} ${turn}`]);
+            now += 50;
         }
         ann.setServerState(hero('ann', { act: 'recover', dir, endMs: now + 250, partMs: 250 }));
-        for (const ms of [0, 249]) {
+        for (const [ms, frame] of [[0, 0], [249, 1]]) {
             ann.animate(now + ms, now + ms);
-            assert.deepEqual(drawn(), [`heroRoll${pose}0 ${flip}`, `heroTintRoll${pose}0 ${flip}`]);
+            assert.deepEqual(drawn(), [`hero crouch ${direction} ${frame}`]);
         }
     }
     ann.setServerState(hero('ann'));
@@ -545,7 +548,7 @@ test('the fire where the hero comes back burns, and the others are out', () => {
     assert.equal(drawn.filter(at => String(at) === String(frame(FRAMES.fireOut))).length, 1);
 });
 
-test('an actor shows one of eight directions that it looks to, and has a frame for each', () => {
+test('an enemy shows one of eight directions that it looks to, and has a frame for each', () => {
     const shown = (degrees, before) => facingOf(degrees * Math.PI / 180, before);
     // On the ground, from the east on: down to the right, down, and on around
     const looks = ['DownSide', 'Down', 'DownSide flip', 'Side flip', 'UpSide flip', 'Up', 'UpSide', 'Side'];
@@ -555,7 +558,7 @@ test('an actor shows one of eight directions that it looks to, and has a frame f
             assert.equal(flip ? `${pose} flip` : pose, look, `${i * 45 + off + turn} degrees`);
         }
     });
-    ['hero', 'heroTint', 'skeleton', 'archer', 'brute', 'bruteLow', 'marauder', 'hunter', 'shieldbearer', 'warden', 'wardenLow'].forEach(kind => (
+    ['skeleton', 'archer', 'brute', 'bruteLow', 'marauder', 'hunter', 'shieldbearer', 'warden', 'wardenLow'].forEach(kind => (
         ACTOR_POSES.forEach(pose => [0, 1].forEach(step => assert.ok(FRAMES[kind + pose + step], kind + pose + step)))));
 });
 
@@ -582,12 +585,11 @@ test('between two directions an actor shows one of them, and keeps it while its 
     assert.deepEqual(frames, Array(4).fill(String([FRAMES.skeletonDownSide0.x, FRAMES.skeletonDownSide0.y])));
 });
 
-test('an actor that looks away from the viewer hides what it holds, and in the other directions that is in front', (t) => {
+test('an enemy that looks away from the viewer hides what it holds, and in the other directions that is in front', (t) => {
     const draw = t.mock.method(sprites, 'draw', () => {});
     sprites.images = { quest: { sheet: 'quest' } };
     const isAway = [false, false, false, false, true, true, true, false]; // clockwise from the east, which is down to the right
     for (const [type, state, body, held] of [
-        ['hero', hero('ann'), ['hero', 'heroTint'], ['sword']],
         ['enemy', enemy('guard', { kind: 'shieldbearer', act: 'guard' }), ['shieldbearer'], ['mace', 'shield']],
         ['enemy', enemy('boss', { kind: 'warden', atk: '' }), ['warden'], ['glaive']],
         ['enemy', enemy('guard', { kind: 'shieldbearer' }), ['shieldbearer'], ['mace', 'shieldDown']],
@@ -663,7 +665,6 @@ const shapeOf = (t, actorState, frame, sw = '', progress = 0) => {
     sprites.images = { quest: { sheet: 'quest' } };
     const now = 1000;
     const clock = t.mock.method(performance, 'now', () => now);
-    const tint = t.mock.method(sprites, 'tintedFrame', () => null);
     const drawnActor = new (RENDERERS.get(actorState.objectType))({ ...actorState, ...partAt(sw, progress) });
     drawnActor.animate(now, 0);
     const { ctx } = new FakeCanvas();
@@ -681,7 +682,6 @@ const shapeOf = (t, actorState, frame, sw = '', progress = 0) => {
     };
     drawnActor.render(ctx, now);
     clock.mock.restore();
-    tint.mock.restore();
     assert.equal(shapes.length, 1, `${frame} in ${sw}`);
     return shapes[0];
 };
@@ -692,19 +692,9 @@ const reachedAt = (dir, px) => {
     return { x, y: y - Constants.BODY_HEIGHT_PX };
 };
 
-test('AC1.2: in 16 directions the tip of a weapon that strikes is at the end of its reach on the ground', (t) => {
+// Those of heroes are in figures.test.mjs
+test('AC1.2: in 16 directions the tip of a weapon of an enemy that strikes is at the end of its reach on the ground', (t) => {
     for (const [actorState, frame, reachPx] of [
-        [hero('ann', { wpn: 'sword' }), 'sword', 48],
-        [hero('ann', { wpn: 'longsword' }), 'longsword', 60],
-        [hero('ann', { wpn: 'greatsword' }), 'greatsword', 74],
-        [hero('ann', { wpn: 'sword', atk: 'bash' }), 'sword', 48],
-        [hero('ann', { wpn: 'longsword', atk: 'bash' }), 'longsword', 60],
-        [hero('ann', { wpn: 'greatsword', atk: 'bash' }), 'greatsword', 74],
-        [hero('ann', { wpn: 'sword', atk: 'whirl' }), 'sword', 54],
-        // 20 Strength is 10 points
-        [hero('ann', { wpn: 'sword', atk: 'whirl', attrs: 'str:10' }), 'sword', 59],
-        [hero('ann', { wpn: 'longsword', atk: 'whirl', attrs: 'con:5' }), 'longsword', 66],
-        [hero('ann', { wpn: 'greatsword', atk: 'whirl' }), 'greatsword', 80],
         [enemy('bones', { kind: 'skeleton' }), 'boneClub', 42],
         [enemy('bones', { kind: 'marauder' }), 'axe', 42],
         [enemy('bones', { kind: 'shieldbearer' }), 'mace', 42],
@@ -715,14 +705,14 @@ test('AC1.2: in 16 directions the tip of a weapon that strikes is at the end of 
             const { to } = shapeOf(t, { ...actorState, dir }, frame, 'recovery', 0.15);
             const want = reachedAt(dir, reachPx);
             const off = Math.hypot(to.x - want.x, to.y - want.y);
-            assert.ok(off < 0.5, `${frame} of ${actorState.kind ?? actorState.atk ?? 'a hero'} at ${dir}: ${off} px off`);
+            assert.ok(off < 0.5, `${frame} of ${actorState.kind} at ${dir}: ${off} px off`);
         }
     }
 });
 
 test('AC1.3: a bow and a maul are 49.5% as long straight up the screen as on the ground and 99% to the side, and as thick as before', (t) => {
     for (const [actorState, frame, sw] of [
-        [hero('ann', { wpn: 'bow' }), 'heroBow1', 'windup'], [enemy('bones', { kind: 'archer' }), 'archerBow1', 'windup'],
+        [enemy('bones', { kind: 'archer' }), 'archerBow1', 'windup'],
         [enemy('bones', { kind: 'hunter' }), 'hunterBow1', 'windup'], [enemy('bones', { kind: 'brute', rad: 22 }), 'maul', ''],
     ]) {
         // The maul is at rest to one side
@@ -740,7 +730,7 @@ test('AC1.3: a bow and a maul are 49.5% as long straight up the screen as on the
     }
 });
 
-test('AC1.4: the page has the reach and the arc of each sweep of the server, and the blade ends its swing there', (t) => {
+test('AC1.4: the page has the reach and the arc of each sweep of the server, and the blade of an enemy ends its swing there', (t) => {
     const read = (name) => JSON.parse(readFileSync(new URL(`../../backend/pkg/quest/${name}.json`, import.meta.url), 'utf8'));
     const sweepIn = (...attacks) => {
         const sweep = attacks.find(({ mechanic }) => mechanic === 'sweep');
@@ -758,12 +748,12 @@ test('AC1.4: the page has the reach and the arc of each sweep of the server, and
         ann.setServerState(hero('ann', state));
         return ann.sweep;
     };
+    assert.equal(HERO_RADIUS_PX, read('kinds').hero.radiusPx);
     assert.deepEqual(MELEE_SWEEP, sweepIn(attackSets.melee.primary));
     for (const { weapon, attackSet, primary } of weapons) {
         const sweep = sweepIn({ ...attackSets[attackSet].primary, ...primary });
         assert.deepEqual(WEAPONS.get(weapon).sweep, sweep, weapon);
         assert.deepEqual(sweepOf({ wpn: weapon }), sweep, weapon);
-        if (sweep) assertEndsAt(ann, sweep, weapon);
     }
     const { enemies } = read('kinds');
     for (const { kind, attack, attacks = [attack] } of enemies) {
@@ -785,21 +775,17 @@ test('AC1.4: the page has the reach and the arc of each sweep of the server, and
             const { reachPx, halfArcRad } = sweepOf({ wpn: weapon, atk: skill });
             assert.equal(reachPx, attack.reachPx + own.reachPx - MELEE_SWEEP.reachPx, `${skill} with a ${weapon}`);
             assertNear(halfArcRad, Math.min(Math.PI, attack.halfArcRad + own.halfArcRad - MELEE_SWEEP.halfArcRad), `${skill} with a ${weapon}`);
-            assertEndsAt(ann, { halfArcRad }, `${skill} with a ${weapon}`);
         }
     }
     // AC3.3: how far to each side a strike and Bash go
     for (const [wpn, halfArcRad] of [['sword', 1.05], ['longsword', 1.05], ['greatsword', 1.3]]) {
         for (const atk of ['', 'bash']) {
             assertNear(sweepOf({ wpn, atk }).halfArcRad, halfArcRad, `${atk} with a ${wpn}`);
-            assertEndsAt(ann, { halfArcRad }, `${atk} with a ${wpn}`);
         }
     }
     // What the page does not know
-    const sword = shapeOf(t, hero('ann', { wpn: 'sword' }), 'sword', 'recovery', 1);
     const club = shapeOf(t, enemy('bones', { kind: 'skeleton' }), 'boneClub', 'recovery', 1);
-    for (const unknown of ['halberd', 'constructor', undefined]) {
-        assert.deepEqual(shapeOf(t, hero('ann', { wpn: unknown }), 'sword', 'recovery', 1), sword);
+    for (const unknown of ['dragon', 'constructor', undefined]) {
         assert.deepEqual(shapeOf(t, enemy('bones', { kind: unknown }), 'boneClub', 'recovery', 1), club);
     }
 });
@@ -811,6 +797,7 @@ test('AC2.7: the blows of a sword and a greatsword that begin at once show after
     const [oneWayMs, pressMs, simPressMs] = [75, 5000, 1000];
     let now = 0;
     t.mock.method(performance, 'now', () => now);
+    loadHeroSheets(t);
     for (const isOwn of [true, false]) {
         const blowsAfter = [['sword', 140, 260], ['greatsword', 350, 650]].map(([wpn, windupMs, recoveryMs]) => {
             now = pressMs - 500;
@@ -846,31 +833,132 @@ test('AC2.7: the blows of a sword and a greatsword that begin at once show after
                 drawnBy(manager, now, simTime.ms + now - simTime.cameAtMs);
                 const actorShown = manager.gameObjects[id];
                 const { sw } = actorShown.shown;
-                shown.push({ sw, atMs: now - begunMs, angle: actorShown.weaponPose(sw, actorShown.animation.progress).angle });
+                shown.push({ sw, atMs: now - begunMs, frame: heroDrawn(actorShown, now).find(({ layer }) => layer === wpn).frame });
             }
             const windup = shown.filter(({ sw }) => sw === 'windup');
             const blow = shown.find(({ sw }) => sw === 'recovery');
             const what = `${id} with a ${wpn}`;
             // It rises to the blow, and is up in the last frame before that
-            assert.ok(windup.every(({ angle }, i) => i === 0 || angle <= windup[i - 1].angle), what);
-            assert.ok(windup.at(-1).angle < -WEAPONS.get(wpn).sweep.halfArcRad - 0.45, `${what}: ${windup.at(-1).angle}`);
+            assert.ok(windup.every(({ frame }, i) => i === 0 || frame >= windup[i - 1].frame), what);
+            assert.deepEqual([windup[0].frame, windup.at(-1).frame], [0, 3], what);
             // The prediction needs no tick of the server
             const blowMs = isOwn ? windupMs : fellMs - beganMs;
             assert.ok(blow.atMs >= blowMs && blow.atMs <= blowMs + 7, `${what}: the blow shows after ${blow.atMs} ms`);
             assert.ok(windup.at(-1).atMs < blowMs, what);
-            assert.ok(blow.angle > windup.at(-1).angle, `${what}: it crosses`);
+            assert.equal(blow.frame, 4, `${what}: it crosses`);
             return blow.atMs;
         });
         assert.ok(blowsAfter[1] - blowsAfter[0] > 200, String(blowsAfter));
     }
 });
 
-// What an enemy draws from the quest sheet, at a progress of the part sw of its attack and after a walk of some px: each
-// frame's name, and the angle its canvas is turned by, in degrees
+// Of a hero, as both show at a time of the page
+const heroAt = (t, state, sw, progress) => {
+    loadHeroSheets(t);
+    const shown = new (RENDERERS.get('hero'))({ ...hero('ann', state), ...partAt(sw, progress) });
+    shown.animate(1000, 0);
+    return shown;
+};
+
+test('AC1.4: the body of a hero, its name and its health bar stay in place in every frame of every clip', (t) => {
+    let now = 1000;
+    t.mock.method(performance, 'now', () => now);
+    loadHeroSheets(t);
+    const manager = questWith(hero('ann', { x: 400 }), hero('bob'));
+    const { bob } = manager.gameObjects;
+    const placesNow = () => {
+        const { ctx } = new FakeCanvas(800, 600);
+        manager.render(ctx, now, 0);
+        const name = ctx.drawn.find(({ args }) => args[0] === 'bob');
+        const bars = ctx.drawn.filter(({ name: call, fillStyle }) => call === 'fillRect' && [Constants.HERO_HEALTH_COLOR, Constants.HEALTH_BAR_BG_COLOR].includes(fillStyle));
+        assert.ok(name && bars.length > 0);
+        return JSON.stringify([bob.bodyBox(now), name.x, name.y, bars.map(({ x, y, args }) => [x, y, ...args.slice(2)])]);
+    };
+    const { x, y } = project({ x: 1000, y: 700 });
+    assert.deepEqual(bob.bodyBox(now), { left: x - 16, top: y - 36, right: x + 16, bottom: y });
+    const standing = placesNow();
+    const seen = new Set();
+    for (const [what, state] of Object.entries({
+        stand: {}, guard: { act: 'guard' }, stagger: { act: 'stagger' }, roll: { act: 'roll' }, crouch: { act: 'recover' },
+        strike: { sw: 'windup' }, shot: { sw: 'windup', wpn: 'bow' }, strikeTwo: { sw: 'windup', wpn: 'greatsword' }, standTwo: { wpn: 'greatsword' },
+        bash: { sw: 'windup', atk: 'bash' }, whirl: { sw: 'windup', atk: 'whirl' }, cast: { sw: 'windup', atk: 'firebolt' }, raise: { sw: 'windup', atk: 'nova' },
+    })) for (const dir of SIXTEEN) for (const sw of state.sw ? ['windup', 'recovery'] : [undefined]) for (let i = 0; i <= 10; i++) {
+        bob.setServerState(hero('bob', { ...state, dir, ...(sw && { sw }), endMs: 1000 - 100 * i, partMs: 1000 }));
+        now += 100;
+        bob.setClientState(bob.serverState.dir, 'dir');
+        assert.equal(placesNow(), standing, `${what} ${i}`);
+        const shown = heroDrawn(bob, now)[0];
+        seen.add(shown.clip);
+    }
+    // The feet walk in its place here
+    for (const wpn of ['sword', 'greatsword']) for (let px = 0; px < 56; px += 5) {
+        bob.setServerState(hero('bob', { wpn, dx: 1e-9 }));
+        bob.animation.wayPx = px;
+        assert.equal(placesNow(), standing, `a walk with a ${wpn}`);
+        seen.add(heroDrawn(bob, now)[0].clip);
+    }
+    assert.deepEqual([...seen].sort(), Object.keys(CLIPS).sort());
+});
+
+test('AC1.5: for 360 aims what shows of a bow, of a strike and of Bash in the middle of its arc is off by 11.25 degrees or less on the ground', (t) => {
+    const { THINGS } = actorArt;
+    for (const [wpn, atk, sw, progress] of [
+        ['bow', '', 'windup', 0.9], ['sword', '', 'recovery', 0.15], ['longsword', '', 'recovery', 0.15], ['greatsword', '', 'recovery', 0.15],
+        ['sword', 'bash', 'recovery', 0.15], ['longsword', 'bash', 'recovery', 0.15], ['greatsword', 'bash', 'recovery', 0.15],
+    ]) {
+        const directions = new Set();
+        // One hero that turns, as what it showed before must not count
+        const shown = heroAt(t, { wpn, atk }, sw, progress);
+        for (let degrees = 0; degrees < 360; degrees++) {
+            const dir = degrees * Math.PI / 180;
+            shown.setServerState({ ...shown.serverState, dir });
+            const { clip, direction, frame } = heroDrawn(shown, 1000).find(({ layer }) => layer === wpn);
+            directions.add(direction);
+            const taken = poses.POSES[clip][frame];
+            const held = THINGS[wpn].frame(taken, poses.jointsOf(taken));
+            // A bow points along its arrow, and a blade to its tip, from the middle of the hero
+            const length = wpn === 'bow' ? 0 : poses.unitsOfGround(HERO_RADIUS_PX + WEAPONS.get(wpn).sweep.reachPx) - poses.HELD_AT;
+            const [forward, right] = length ? poses.add(held.at, held.axes[0], length) : held.axes[0];
+            const turned = Math.atan2(right, forward) + 2 * Math.PI * direction / CLIPS[clip].directions;
+            const off = Math.abs(Math.atan2(Math.sin(turned - dir), Math.cos(turned - dir))) * 180 / Math.PI;
+            assert.ok(off <= 11.25 + 1e-3, `${wpn} ${atk} at ${degrees} degrees is ${off} off`);
+        }
+        assert.equal(directions.size, 16);
+    }
+});
+
+test('AC2.5: a suit that is added to the equipment is drawn over the body of a hero and under the front part of its weapon', (t) => {
+    // A number per frame, and the sheet of its own. What draws it is in figures.test.mjs
+    ACTOR_FRAMES.suit = { worn: Object.fromEntries(Object.entries(ACTOR_FRAMES.hero.body).map(([clip, numbers]) => [clip, [...numbers]])) };
+    EQUIPMENT.push(() => ({ layer: 'suit', hangsOn: 'chest' }));
+    t.after(() => {
+        EQUIPMENT.pop();
+        delete ACTOR_FRAMES.suit;
+    });
+    loadHeroSheets(t, ['quest', 'hero', 'sword', 'suit']);
+    for (const [state, clip] of [[{}, 'stand'], [{ act: 'guard' }, 'guard'], [{ act: 'roll' }, 'roll'], [{ act: 'stagger' }, 'stagger'], [{ sw: 'recovery' }, 'strike']]) {
+        for (let i = 0; i < 8; i++) {
+            const shown = new (RENDERERS.get('hero'))(hero('ann', { ...state, dir: i * Math.PI / 4 }));
+            shown.animate(1000, 0);
+            const drawn = heroDrawn(shown, 1000);
+            const parts = drawn.map(({ layer, part }) => `${layer} ${part}`);
+            const all = ['sword behind', 'hero body', 'suit worn', 'sword front'];
+            assert.deepEqual(parts, all.filter(part => parts.includes(part)), clip);
+            assert.ok(parts.includes('suit worn') && parts.includes('sword front') === (clip !== 'roll') || parts.includes('sword behind'), `${clip}: ${parts}`);
+            // All of them in the same frame
+            assert.equal(new Set(drawn.map(({ clip: shownClip, direction, frame }) => `${shownClip} ${direction} ${frame}`)).size, 1);
+            assert.equal(drawn[0].clip, clip);
+        }
+    }
+});
+
+// What an actor draws, at a progress of the part sw of its attack and after a walk of some px: each frame's name in the quest sheet, and the
+// angle its canvas is turned by, in degrees, and for a frame of a hero its layer, part, clip, direction and number
 // It looks to the right on the screen unless the state says where
 const framesOf = (t, state, progress = 0, walkedPx = 0) => framesOfActor(t, enemy('bones', { dir: SIDES.right, ...state }), state.sw, progress, walkedPx);
 const framesOfActor = (t, actorState, sw = '', progress = 0, walkedPx = 0, startMs = 1000) => {
-    sprites.images = { quest: { sheet: 'quest' } };
+    sprites.images = {};
+    loadHeroSheets(t);
     let now = startMs;
     const clock = t.mock.method(performance, 'now', () => now);
     const bones = new (RENDERERS.get(actorState.objectType))({ ...actorState, ...partAt(sw, progress) });
@@ -881,17 +969,18 @@ const framesOfActor = (t, actorState, sw = '', progress = 0, walkedPx = 0, start
     }
     const { ctx } = new FakeCanvas();
     const drawn = [];
-    // The tinted part of a hero is a picture of its own
-    const tint = t.mock.method(sprites, 'tintedFrame', () => null);
     ctx.drawImage = (image, x, y) => {
-        if (!image) return;
+        const held = actorFrameAt(image.sheet, x, y);
+        if (held) {
+            drawn.push(`${held.layer} ${held.part} ${held.clip} ${held.direction} ${held.frame}`);
+            return;
+        }
         const [cos, sin] = ctx.matrix;
         const name = Object.keys(FRAMES).find(name => FRAMES[name].sheet === image.sheet && FRAMES[name].x === x && FRAMES[name].y === y);
         drawn.push(`${name} ${Math.round(Math.atan2(sin, cos) * 180 / Math.PI)}`);
     };
     bones.render(ctx, now);
     clock.mock.restore();
-    tint.mock.restore();
     return drawn;
 };
 // On the ground, where an actor looks to this side of the screen, and the angle on the screen in degrees
@@ -1177,13 +1266,20 @@ test('while it strikes or rolls, a hero is drawn as the server says and not as i
 
 test('a hero under its guard holds its weapon across, and stars circle over whoever is staggered', (t) => {
     const at = { dir: SIDES.right };
-    assert.deepEqual(framesOfActor(t, hero('ann', { ...at, act: 'guard' })), ['heroSide0 0', 'sword -90', 'guard 0']);
-    assert.deepEqual(framesOfActor(t, hero('ann', { ...at, act: 'guard', wpn: 'bow' })), ['heroSide0 0', 'heroBow0 0', 'guard 0']);
-    for (const [actorState, sprite] of [[hero('ann', { ...at, act: 'stagger' }), 'hero'], [enemy('bones', { ...at, kind: 'brute', act: 'stagger' }), 'brute']]) {
+    // To the right on the screen is the last of the eight directions
+    for (const wpn of WEAPONS.keys()) {
+        const guarded = framesOfActor(t, hero('ann', { ...at, act: 'guard', wpn }));
+        assert.deepEqual(guarded.filter(name => !name.includes(' behind ')), ['hero body guard 7 0', `${wpn} front guard 7 0`, 'guard 0']);
+    }
+    // Across: at least 60 degrees from where it looks, in the model
+    const { right, left, hold: [turn] } = poses.POSES.guard[0];
+    assert.ok(Math.abs(turn) > Math.PI / 3 && right[0] > 5 && left[0] > 5, 'in front of the body');
+    for (const [actorState, body] of [[hero('ann', { ...at, act: 'stagger' }), /^hero body stagger 7 /], [enemy('bones', { ...at, kind: 'brute', act: 'stagger' }), /^bruteSide0 0/]]) {
         // The first frame shows from 900 to 1050 ms
         for (const [star, atMs] of [[0, 1000], [1, 1100]]) {
             const drawn = framesOfActor(t, actorState, '', 0, 0, atMs);
-            assert.deepEqual([drawn[0], drawn.at(-1)], [`${sprite}Side0 0`, `stars${star} 0`]);
+            assert.ok(drawn.some(name => body.test(name)), String(drawn));
+            assert.equal(drawn.at(-1), `stars${star} 0`);
         }
     }
 });
@@ -1294,7 +1390,7 @@ test('AC3.3: each weapon has a sprite of its own, in the hand and on the ground'
     const inHand = {};
     for (const kind of WEAPONS.keys()) {
         const frames = ['', 'windup', 'recovery'].flatMap(sw => [0, 0.2].flatMap(progress => framesOfActor(t, hero('ann', { wpn: kind }), sw, progress)));
-        inHand[kind] = new Set(frames.map(frame => frame.split(' ')[0]).filter(frame => !frame.startsWith('heroDownSide')));
+        inHand[kind] = new Set(frames.map(frame => frame.split(' ')[0]).filter(frame => frame !== 'hero'));
         assert.ok(inHand[kind].size > 0, kind);
     }
     const all = Object.values(inHand).flatMap(frames => [...frames]);
@@ -1321,10 +1417,16 @@ test('AC3.3: a weapon that the client does not know is drawn as a sword', (t) =>
 });
 
 test('a hero draws a bow where it shoots, and the shot sounds as one', (t) => {
-    const weapon = (sw, progress) => framesOfActor(t, hero('ann', { wpn: 'bow', dir: SIDES.right }), sw, progress).at(-1);
-    assert.equal(weapon('windup'), 'heroBow1 0');
-    assert.equal(weapon('windup', 0.81), 'heroBow2 0');
-    assert.equal(weapon('recovery'), 'heroBow0 0');
+    const weapon = (sw, progress) => framesOfActor(t, hero('ann', { wpn: 'bow', dir: SIDES.right }), sw, progress).filter(name => name.startsWith('bow'));
+    // To the right on the screen is the one before the last but one of 16 directions
+    for (const [sw, progress, frame] of [['windup', 0, 0], ['windup', 0.5, 2], ['windup', 0.81, 4], ['recovery', 0, 5]]) {
+        const drawn = weapon(sw, progress);
+        assert.ok(drawn.length > 0 && drawn.every(name => name.endsWith(` shot 14 ${frame}`)), String(drawn));
+    }
+    // Drawn further in each frame of the wind-up, and let go in the next
+    assert.deepEqual(poses.POSES.shot.map(({ pull }) => Math.sign(pull)), [1, 1, 1, 1, 1, 0, 0, 0]);
+    const pulls = poses.POSES.shot.slice(0, 5).map(({ pull }) => pull);
+    assert.ok(pulls.every((pull, i) => i === 0 || pull > pulls[i - 1]) && pulls.at(-1) === 1);
     const { ann } = questWith(hero('ann', { wpn: 'bow' })).gameObjects;
     assert.deepEqual(ann.changeSounds({ sw: 'windup' }, { sw: 'recovery' }), ['shot']);
 });
@@ -1671,42 +1773,39 @@ test('AC3.1: the window shows what the spells of Frost and Lightning do, how lon
     assert.deepEqual(shown('', 'storm:5,firebolt:1', 'firebolt').slice(0, 2), ['30 damage', 38]);
 });
 
-test('each active skill has a pose or bolts and a sound of its own, for the own hero and for others', (t) => {
+test('each active skill has a clip and a sound of its own, for the own hero and for others', (t) => {
     const skills = { bash: 'sword', whirl: 'sword', heavy: 'bow', volley: 'bow', challenge: 'sword', firebolt: 'sword', fireball: 'bow',
         icebolt: 'sword', nova: 'sword', lightning: 'bow', chain: 'sword' };
-    const progresses = [0, 0.1, 0.2, 0.3, 0.5, 0.7, 0.9, 1];
     // What the own hero shows is what its prediction says, and what others do is what the server says
     for (const isOwn of [true, false]) {
-        const posesOf = (wpn, atk) => {
-            sprites.images = { quest: { sheet: 'quest' }, tiles: { sheet: 'tiles' } };
+        const clipOf = (wpn, atk) => {
+            sprites.images = { tiles: { sheet: 'tiles' } };
+            loadHeroSheets(t);
             const manager = questWith(hero('ann'), hero('bob', { x: 1050 }));
             const shown = manager.gameObjects[isOwn ? 'ann' : 'bob'];
             Object.assign(shown.serverState, { wpn, atk: isOwn ? '' : atk });
-            if (isOwn) shown.predicted = { dx: 0, dy: 0, sw: 'windup', atk, act: '', startedBy: null };
-            return ['windup', 'recovery'].map(sw => progresses.map(progress => {
-                (isOwn ? shown.predicted : shown.serverState).sw = sw;
-                const { frame, angle } = shown.weaponPose(sw, progress);
-                return `${frame} ${angle.toFixed(2)}`;
-            }).join()).join();
+            const clips = ['windup', 'recovery'].flatMap((sw) => {
+                shown.serverState.sw = isOwn ? '' : sw;
+                if (isOwn) shown.prediction = { at: () => ({ x: 1000, y: 700, dx: 0, dy: 0, sw, atk, act: '', startedBy: null }) };
+                shown.animation.show(sw, {}, performance.now());
+                const drawn = heroDrawn(shown, performance.now());
+                assert.ok(drawn.some(({ layer }) => layer === wpn), `${wpn} shows in ${atk}`);
+                return drawn.map(({ clip }) => clip);
+            });
+            assert.equal(new Set(clips).size, 1, `${atk} with a ${wpn}: ${clips}`);
+            return clips[0];
         };
-        const poses = [posesOf('sword', ''), posesOf('bow', ''), ...Object.entries(skills).map(([atk, wpn]) => posesOf(wpn, atk))];
-        poses.push(posesOf('bow', 'challenge'), posesOf('bow', 'firebolt'), posesOf('sword', 'fireball'),
-            posesOf('bow', 'icebolt'), posesOf('bow', 'nova'), posesOf('sword', 'lightning'), posesOf('bow', 'chain'));
-        // Bash and Heavy Shot look as a strike with the same weapon, in times of their own
-        const [strike, shot, bash, , heavy] = poses;
-        assert.deepEqual([bash, heavy], [strike, shot]);
-        assert.equal(new Set(poses).size, 18, `the own hero: ${isOwn}`);
+        // A newer skill looks as a strike, and so does one that the weapon has no pictures for
+        const expected = {
+            sword: { '': 'strike', bash: 'bash', whirl: 'whirl', challenge: 'raise', nova: 'raise', chain: 'raise', firebolt: 'cast', fireball: 'cast', icebolt: 'cast', lightning: 'cast', leap: 'strike' },
+            bow: { '': 'shot', heavy: 'shot', volley: 'shot', challenge: 'raise', nova: 'raise', chain: 'raise', firebolt: 'cast', fireball: 'cast', icebolt: 'cast', lightning: 'cast', bash: 'shot' },
+            greatsword: { '': 'strikeTwo', bash: 'bash', whirl: 'whirl', nova: 'raise', firebolt: 'cast' },
+            longsword: { '': 'strike', bash: 'bash', whirl: 'whirl', nova: 'raise', firebolt: 'cast' },
+        };
+        for (const [wpn, clips] of Object.entries(expected)) for (const [atk, clip] of Object.entries(clips)) {
+            assert.equal(clipOf(wpn, atk), clip, `${atk} with a ${wpn}, the own hero: ${isOwn}`);
+        }
     }
-    // Whirl goes all the way round, and Bash as wide as a strike
-    const swept = (atk) => {
-        const { ann } = questWith(hero('ann', { wpn: 'sword', atk })).gameObjects;
-        return ann.weaponPose('recovery', 0.3).angle - ann.weaponPose('recovery', 0).angle;
-    };
-    assertNear(swept('whirl'), 2 * Math.PI, 'Whirl');
-    assertNear(swept('bash'), swept(''), 'Bash');
-    assert.ok(swept('bash') < swept('whirl'));
-    // A newer skill looks as a strike
-    assert.equal(swept('leap'), swept(''));
 
     for (const id of ['ann', 'bob']) {
         const manager = questWith(hero('ann'), hero('bob'));
@@ -1727,15 +1826,15 @@ test('each active skill has a pose or bolts and a sound of its own, for the own 
 });
 
 test('a flame, a shard or a spark grows in front of a hero that casts a spell, and is gone as the bolt flies', (t) => {
-    t.mock.method(sprites, 'tintedFrame', name => ({ name }));
-    sprites.images = { quest: { sheet: 'quest' }, tiles: { sheet: 'tiles' } };
+    sprites.images.tiles = { sheet: 'tiles' };
+    loadHeroSheets(t);
     const flame = (atk, sw, progress, cast = atk) => {
         const { bob } = questWith(hero('bob', { atk, dir: unprojectAngle(0), ...partAt(sw, progress) })).gameObjects;
         bob.animate(1000, 0);
         const { ctx } = new FakeCanvas();
         bob.render(ctx, 1000);
         const { x, y, w, h } = FRAMES[cast] ?? {};
-        const drawn = ctx.drawn.find(({ name, args }) => name === 'drawImage' && args[1] === x && args[2] === y && args[3] === w && args[4] === h);
+        const drawn = ctx.drawn.find(({ name, args }) => name === 'drawImage' && args[0].sheet === 'quest' && args[1] === x && args[2] === y && args[3] === w && args[4] === h);
         return drawn && { scale: drawn.scale, isAhead: drawn.x > project({ x: 1000, y: 700 }).x };
     };
     for (const [atk, cast] of [['firebolt'], ['fireball'], ['icebolt'], ['lightning'], ['chain', 'lightning']]) {
@@ -1840,7 +1939,7 @@ test('AC3.2: the path of Chain Lightning goes from body to body, and sparks at i
 });
 
 test('AC1.1: a slow enemy is drawn bluish, and is as before when the slow is over', (t) => {
-    const tinted = t.mock.method(sprites, 'tintedFrame', (name, tint, isFlat) => ({ name, tint, isFlat }));
+    const tinted = t.mock.method(sprites, 'filledFrame', (name, fill) => ({ name, fill }));
     const drawnAlone = (state) => {
         const { ctx } = new FakeCanvas();
         questWith(enemy('bones', state)).gameObjects.bones.render(ctx, performance.now());
@@ -1849,11 +1948,11 @@ test('AC1.1: a slow enemy is drawn bluish, and is as before when the slow is ove
     for (const kind of ENEMY_LOOKS.keys()) {
         const coatsOf = (slow) => {
             sprites.images = { quest: { sheet: 'quest' }, tiles: { sheet: 'tiles' } };
-            return drawnAlone({ kind, slow }).filter(({ name, args }) => name === 'drawImage' && args[0].isFlat);
+            return drawnAlone({ kind, slow }).filter(({ name, args }) => name === 'drawImage' && args[0].fill);
         };
         const [coat, ...others] = coatsOf(4200);
         assert.equal(others.length, 0);
-        assert.deepEqual([coat.args[0].tint, coat.alpha], [Constants.ACTOR_SLOW_COLOR, Constants.ACTOR_SLOW_ALPHA]);
+        assert.deepEqual([coat.args[0].fill, coat.alpha], [Constants.ACTOR_SLOW_COLOR, Constants.ACTOR_SLOW_ALPHA]);
         assert.ok(coat.args[0].name.startsWith(ENEMY_LOOKS.get(kind).sprite), coat.args[0].name);
         for (const slow of [0, undefined]) assert.equal(coatsOf(slow).length, 0);
         // And before the pictures load

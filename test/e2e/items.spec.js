@@ -1,7 +1,7 @@
 import {
   closeRoomSettings, createGame, expect, expectShown, heldObjects, heroOf, joinGame, openRoomSettings, test,
 } from './game.js';
-import { AT_WALL, BOW, enemyOf, goOutside, LONGSWORD, noteSent, SKELETON, strike, strikeInReach, walkToPlace, weaponOf } from './quest.js';
+import { aimBy, AT_WALL, BOW, enemyOf, goOutside, lastFigure, LONGSWORD, noteFigures, noteSent, SKELETON, strike, strikeInReach, walkToPlace, weaponOf } from './quest.js';
 
 // In the Vale: the gate of the camp at the start, to its south, and an archer that stands alone in reach of it
 const GATE = { x: 240, y: 342 };
@@ -22,6 +22,49 @@ async function enterVale(page, name) {
   return room;
 }
 
+// Issue 108
+test('AC2.1: a player goes from the sword to the bow and to the longsword, and another player sees each of them in its hand', async ({ newPlayerPage }) => {
+  // It takes longer than 15 s on a busy machine: two walks with two pages open
+  test.setTimeout(60_000);
+  const alice = await newPlayerPage();
+  const room = await enterVale(alice, 'Alice');
+  const bob = await joinGame(newPlayerPage, 'Bob', room);
+  await expect.poll(() => heroOf(bob, 'Alice')).toBeDefined();
+  for (const page of [alice, bob]) await noteFigures(page, 'Alice');
+  // What is drawn with the body: each layer, if it is in the same frame as the body and at the same place, and the order of the parts is right
+  const held = async (page) => {
+    const figure = await lastFigure(page, 'Alice');
+    if (!figure) return null;
+    const { layers } = figure;
+    const body = layers.find(({ layer }) => layer === 'hero');
+    const isFitting = layers.every(shown => ['clip', 'direction', 'frame', 'x', 'y'].every(key => shown[key] === body[key]));
+    const order = ['behind', 'body', 'front'];
+    const isOrdered = layers.every(({ part }, i) => i === 0 || order.indexOf(layers[i - 1].part) < order.indexOf(part));
+    return { clip: body.clip, others: [...new Set(layers.map(({ layer }) => layer))].filter(layer => layer !== 'hero'), isFitting, isOrdered };
+  };
+  const expectHeld = async (layer) => {
+    for (const page of [alice, bob]) {
+      await expect.poll(() => held(page)).toEqual({ clip: 'stand', others: [layer], isFitting: true, isOrdered: true });
+    }
+  };
+  // Towards the viewer, where no body hides what a hand holds
+  await aimBy(alice, 'Alice', 100, 100);
+  await expectHeld('sword');
+  for (const [kind, place, presses] of [['bow', BOW, 1], ['longsword', LONGSWORD, 2]]) {
+    await walkToPlace(alice, 'Alice', place);
+    await alice.keyboard.press('e');
+    await expect.poll(() => ownerOf(alice, kind)).not.toBe('');
+    for (let i = 0; i < presses; i++) {
+      const before = await weaponOf(alice, 'Alice');
+      await alice.keyboard.press('q');
+      await expect.poll(() => weaponOf(alice, 'Alice')).not.toBe(before);
+    }
+    await expect.poll(() => weaponOf(bob, 'Alice')).toBe(kind);
+    await aimBy(alice, 'Alice', 100, 100);
+    await expectHeld(kind);
+  }
+});
+
 test('AC2.1, AC2.2: a player kills an archer from afar with a bow, and drops it for another player', async ({ newPlayerPage }) => {
   test.setTimeout(60_000);
   const alice = await newPlayerPage();
@@ -38,7 +81,6 @@ test('AC2.1, AC2.2: a player kills an archer from afar with a bow, and drops it 
   await expectShown([alice], 'Weapon: Bow');
   // In Bob's page the hero has the bow in its hands
   await expect.poll(() => weaponOf(bob, 'Alice')).toBe('bow');
-  expect(await bob.evaluate((id) => window.gameInstance.gameStateManager.gameObjects[id].weaponPose('', 0).frame, aliceId)).toBe('heroBow0');
 
   // From here on Alice's page notes how near the archer comes, and Bob's the bolts of heroes that it holds
   await alice.evaluate(([heroId, archerId]) => {

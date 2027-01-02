@@ -1,11 +1,14 @@
 import { wrapAngle } from '../Aim.js';
-import { Animation, frameAt, RECOVER, RECOVERY, ROLL, STRIKE, WINDUP } from '../Animation.js';
+import { ACTOR_FRAMES } from '../ActorFrames.js';
+import { Animation, RECOVER, RECOVERY, ROLL, STRIKE, WINDUP } from '../Animation.js';
+import { CLIPS, directionOf, frameCount, frameOfPart } from '../Clips.js';
 import { groundOval, project, projectAngle, projectedLength } from '../Camera.js';
 import { Constants } from '../Constants.js';
 import { drawNova } from '../NovaEffects.js';
 import { playerColor } from '../PlayerColor.js';
 import { Cooldowns, levelShare, novaReachOf, skillSlots, sweepOfSkill, tauntRadiusOf } from '../Progression.js';
-import { FRAMES, ROLL_FRAMES, sprites } from '../Sprites.js';
+import { equippedBy } from '../Equipment.js';
+import { FRAMES, sprites } from '../Sprites.js';
 import { bowPose, MAUL_RAISED_RAD, REST_RAD, SKILL_LOOKS, sweepPose, weaponAngle, weaponOf } from '../Weapons.js';
 import { drawAtScale, drawOutlinedText, GameObjectWithPosition } from './GameObject.js';
 
@@ -27,7 +30,7 @@ export function bossSlot(overlayWidth, bottom) {
     };
 }
 
-// What shows of an actor for each of the 8 directions, 45 degrees apart on the ground, from the east on clockwise: its
+// What shows of an enemy for each of the 8 directions, 45 degrees apart on the ground, from the east on clockwise: its
 // pose in ACTOR_POSES, and whether that is mirrored. East is down to the right on the screen
 export const FACINGS = [
     { pose: 'DownSide', flip: false }, { pose: 'Down', flip: false }, { pose: 'DownSide', flip: true }, { pose: 'Side', flip: true },
@@ -45,9 +48,13 @@ export function facingOf(dir, before = null) {
     return ((Math.round(dir / FACING_RAD) % count) + count) % count;
 }
 
-// Someone with health, who stands upright at its place, walks and strikes. A subclass has its sprite, healthColor,
-// color, attackSound, weaponPose(), and as sweep the reach and the arc of its blow, or undefined if its weapon does not sweep
+// Someone with health, who stands upright at its place, walks and strikes. A subclass has its sprite, healthColor, color,
+// attackSound, weaponPose(), unless it has a drawSprites() of its own, and as sweep the reach and the arc of its blow, or
+// undefined if its weapon does not sweep
 class ActorGameObject extends GameObjectWithPosition {
+    // The sheets without which it is a plain shape
+    sheets = ['quest'];
+
     constructor(serverState, clientState) {
         super(serverState, clientState);
         this.animation = new Animation();
@@ -108,8 +115,12 @@ class ActorGameObject extends GameObjectWithPosition {
     bodyBox(timestamp) {
         if (this.serverState.dead) return null;
         const { x, y } = project(this.place(timestamp));
-        const { w, h } = FRAMES[this.sprite + 'Down0'];
+        const { w, h } = this.bodySize;
         return { left: x - w / 2, top: y - h, right: x + w / 2, bottom: y };
+    }
+
+    get bodySize() {
+        return FRAMES[this.sprite + 'Down0'];
     }
 
     // Its shadow, which is the circle that blows hit, and a ring around that if the player has locked its aim on it
@@ -142,7 +153,7 @@ class ActorGameObject extends GameObjectWithPosition {
         const dir = this.direction() ?? 0;
         if (this.serverState.dead) return;
 
-        if (sprites.isLoaded('quest')) {
+        if (sprites.isLoaded(...this.sheets)) {
             this.drawSprites(canvasCtx, timestamp, x, y, dir);
             if (this.shown.act === STAGGER) this.drawStars(canvasCtx, timestamp, x, this.bodyBox(timestamp).top);
         } else {
@@ -169,11 +180,10 @@ class ActorGameObject extends GameObjectWithPosition {
         const isAway = pose.startsWith('Up');
         if (isAway) this.drawWeapon(canvasCtx, timestamp, x, middle, dir);
         sprites.draw(canvasCtx, this.sprite + pose + step, left, top, { flip });
-        if (this.tintSprite) sprites.draw(canvasCtx, this.tintSprite + pose + step, left, top, { flip, tint: this.color });
         if (this.isSlow) {
             canvasCtx.save();
             canvasCtx.globalAlpha *= Constants.ACTOR_SLOW_ALPHA;
-            sprites.draw(canvasCtx, this.sprite + pose + step, left, top, { flip, tint: Constants.ACTOR_SLOW_COLOR, isFlat: true });
+            sprites.draw(canvasCtx, this.sprite + pose + step, left, top, { flip, fill: Constants.ACTOR_SLOW_COLOR });
             canvasCtx.restore();
         }
         if (!isAway) this.drawWeapon(canvasCtx, timestamp, x, middle, dir);
@@ -236,9 +246,13 @@ class ActorGameObject extends GameObjectWithPosition {
     }
 }
 
+// The layer of its body in ACTOR_FRAMES
+const HERO_LAYER = 'hero';
+
 export class HeroGameObject extends ActorGameObject {
-    sprite = 'hero';
-    tintSprite = 'heroTint';
+    sheets = ['quest', HERO_LAYER];
+    // That of a hero that stands, in every clip, so that what is over it and the walls before it stay as they are
+    bodySize = { w: Constants.HERO_WIDTH_PX, h: Constants.HERO_HEIGHT_PX };
     healthColor = Constants.HERO_HEALTH_COLOR;
     // Where its last roll goes, as an index in FACINGS
     rollFacing = 0;
@@ -293,8 +307,33 @@ export class HeroGameObject extends ActorGameObject {
         return sweepOfSkill(this.serverState, this.shown.atk) ?? this.weapon.sweep;
     }
 
-    weaponPose(swing, progress) {
-        return this.weapon.pose(swing, progress, { ...SKILL_LOOKS.get(this.shown.atk), ...this.sweep });
+    // Which clip it shows: that of the skill, unless there are no pictures of its weapon in that, or of the weapon
+    get clip() {
+        const { sw, atk, act, dx, dy } = this.shown;
+        const { clips, layer } = this.weapon;
+        if (act === ROLL) return 'roll';
+        if (act === RECOVER) return 'crouch';
+        if (act === STAGGER) return 'stagger';
+        if (sw) {
+            const { clip } = SKILL_LOOKS.get(atk) ?? {};
+            return clip && clip in ACTOR_FRAMES[layer].front ? clip : clips.strike;
+        }
+        if (act === GUARD) return 'guard';
+        return dx || dy ? clips.walk : clips.stand;
+    }
+
+    // The picture that it shows now if it looks along dir: a clip, one of its directions and one of its frames
+    pictureAt(dir) {
+        const name = this.clip;
+        const clip = CLIPS[name];
+        const { animation } = this;
+        this.facing = facingOf(dir, this.facing);
+        const direction = name === 'roll' || name === 'crouch' ? this.rollFacing
+            : clip.directions === FACINGS.length ? this.facing : directionOf(clip, dir);
+        if (clip.parts) return { clip: name, direction, frame: frameOfPart(clip, animation.part, animation.progress) };
+        const isLoop = name === 'stagger' || name === this.weapon.clips.stand;
+        const loopMs = name === 'stagger' ? Constants.ACTOR_STAGGER_FRAME_MS : Constants.HERO_STAND_FRAME_MS;
+        return { clip: name, direction, frame: isLoop ? animation.loopFrame(clip.count, loopMs) : animation.walkFrame(clip.count) };
     }
 
     get isFollowed() {
@@ -353,21 +392,40 @@ export class HeroGameObject extends ActorGameObject {
         canvasCtx.restore();
     }
 
-    // In a roll it is a ball that turns once, and then crouches as it began, without a weapon in its hand
+    // What it holds behind its body, its body, what it wears, and what it holds in front of that. A weapon whose sheet is not
+    // there is left out, and in a roll none shows
     drawSprites(canvasCtx, timestamp, x, y, dir) {
-        const { act } = this.shown;
-        if (act !== ROLL && act !== RECOVER) {
-            super.drawSprites(canvasCtx, timestamp, x, y, dir);
-            return;
-        }
-        const { pose, flip } = FACINGS[this.rollFacing];
-        const frame = `Roll${pose}${act === ROLL ? frameAt(this.animation.progress, ROLL_FRAMES) : 0}`;
-        const { w, h } = FRAMES[this.sprite + frame];
-        const [left, top] = [x - w / 2, y - h];
+        const { clip, direction, frame } = this.pictureAt(dir);
+        const index = direction * frameCount(CLIPS[clip]) + frame;
+        const things = equippedBy(this.serverState).filter(({ layer }) => sprites.isLoaded(layer));
+        const drawPart = (part, isHeld) => things.filter(({ hangsOn }) => (hangsOn === 'hand') === isHeld).forEach(({ layer }) => {
+            if (ACTOR_FRAMES[layer][part][clip]) sprites.drawLayer(canvasCtx, layer, part, clip, index, x, y);
+        });
+        const isAway = FACINGS[this.facing].pose.startsWith('Up');
+        const middle = y - Constants.BODY_HEIGHT_PX;
         canvasCtx.save();
         if (this.isFlashing(timestamp)) canvasCtx.globalAlpha = 0.5;
-        sprites.draw(canvasCtx, this.sprite + frame, left, top, { flip });
-        sprites.draw(canvasCtx, this.tintSprite + frame, left, top, { flip, tint: this.color });
+        if (isAway) this.drawAhead(canvasCtx, x, middle, dir);
+        drawPart('behind', true);
+        sprites.drawLayer(canvasCtx, HERO_LAYER, 'body', clip, index, x, y, this.color);
+        drawPart('worn', false);
+        drawPart('front', true);
+        if (!isAway) this.drawAhead(canvasCtx, x, middle, dir);
+        canvasCtx.restore();
+    }
+
+    // What is ahead of a hero whose middle is at (x, y) and that looks along dir: the arc that its guard covers, or what its spell makes
+    drawAhead(canvasCtx, x, y, dir) {
+        const { act, rad } = this.shown;
+        if (act !== GUARD) {
+            this.drawCast(canvasCtx, x, y, dir);
+            return;
+        }
+        const { h } = FRAMES.guard;
+        canvasCtx.save();
+        canvasCtx.translate(x, y);
+        canvasCtx.rotate(projectAngle(dir));
+        sprites.draw(canvasCtx, 'guard', rad + Constants.HERO_GUARD_GAP_PX, -h / 2);
         canvasCtx.restore();
     }
 
@@ -386,33 +444,6 @@ export class HeroGameObject extends ActorGameObject {
         canvasCtx.translate(rad * foreshortening, 0);
         canvasCtx.scale(size * foreshortening, size);
         sprites.draw(canvasCtx, cast, -w / 4, -h / 2);
-        canvasCtx.restore();
-    }
-
-    // Under its guard it holds the weapon across, behind the arc that the guard covers
-    drawWeapon(canvasCtx, timestamp, x, y, dir) {
-        const { act, rad } = this.shown;
-        if (act !== GUARD) {
-            super.drawWeapon(canvasCtx, timestamp, x, y, dir);
-            this.drawCast(canvasCtx, x, y, dir);
-            return;
-        }
-        const { frame } = this.weaponPose('', 0);
-        const drawCentred = (name) => {
-            const { w, h } = FRAMES[name];
-            sprites.draw(canvasCtx, name, -w / 2, -h / 2);
-        };
-        canvasCtx.save();
-        canvasCtx.translate(x, y);
-        canvasCtx.rotate(projectAngle(dir));
-        canvasCtx.translate(rad, 0);
-        canvasCtx.save();
-        // A bow is across already
-        if (FRAMES[frame].w > FRAMES[frame].h) canvasCtx.rotate(-Math.PI / 2);
-        drawCentred(frame);
-        canvasCtx.restore();
-        canvasCtx.translate(Constants.HERO_GUARD_GAP_PX + FRAMES.guard.w / 2, 0);
-        drawCentred('guard');
         canvasCtx.restore();
     }
 

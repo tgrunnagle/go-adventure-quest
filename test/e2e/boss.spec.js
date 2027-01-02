@@ -1,7 +1,7 @@
 import {
   createGame, expect, expectPlayers, expectShown, expectStrikes, heldObjects, heroOf, joinGame, test,
 } from './game.js';
-import { enemyOf, KEYS_TO, runAlong, runToLever, strike, walkToPlace, weaponOf } from './quest.js';
+import { enemyOf, KEYS_TO, lastFigure, noteFigures, runAlong, runToLever, strike, walkToPlace, weaponOf } from './quest.js';
 
 // The test of #67: two players fight the Warden in its hall in the Crypt, and get what it leaves
 
@@ -185,7 +185,7 @@ test('AC1.1, AC2.1: two players beat the Warden, and one takes and swings its gr
   await alice.keyboard.press('q');
   await expectShown([alice], 'Weapon: Greatsword');
   await expect.poll(() => weaponOf(bob, 'Alice')).toBe('greatsword');
+  await noteFigures(bob, 'Alice');
   await expectStrikes(alice, 'Alice', () => strike(alice, WARDEN), bob);
-  expect(await bob.evaluate((id) => window.gameInstance.gameStateManager.gameObjects[id].weaponPose('windup', 0).frame, (await heroOf(bob, 'Alice')).id))
-    .toBe('greatsword');
+  await expect.poll(async () => (await lastFigure(bob, 'Alice'))?.layers.map(({ layer }) => layer)).toContain('greatsword');
 });

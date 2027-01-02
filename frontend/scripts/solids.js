@@ -98,14 +98,13 @@ const intoFrame = ({ at, axes }, place) => {
 // Looks at a model from a direction, and returns what each pixel of a picture of width by height shows of it, row by row: null, or how near
 // its surface is to the viewer (over the ground, from the place [0, 0, 0]), its material and how far it is turned to the
 // moon. The place [0, 0, 0] is in the middle and up px over the lower edge. turn is the cosine and the sine of the way from looking at the viewer to
-// looking to the right and on to the back. scale is how many pixels a unit of the model gets. pitch turns it head over heels, around that place
-function look(model, { width, height, up, turn, scale = 1, pitch = 0 }) {
+// looking to the right and on to the back. scale is how many pixels a unit of the model gets.
+function look(model, { width, height, up, turn, scale = 1 }) {
     const [cos, sin] = turn;
-    const [cosPitch, sinPitch] = [Math.cos(pitch), Math.sin(pitch)];
     // From [right, towards the viewer, up] on the screen to [forward, right, up] in the model
     const toModel = (x, near, z) => {
-        const [f, r] = [cos * (near / scale) + sin * (x / scale), sin * (near / scale) - cos * (x / scale)];
-        return [cosPitch * f - sinPitch * (z / scale), r, sinPitch * f + cosPitch * (z / scale)];
+        const [right, towards] = [x / scale, near / scale];
+        return [cos * towards + sin * right, sin * towards - cos * right, z / scale];
     };
     const moon = toModel(...MOON.map(value => value * scale));
     const reach = Math.ceil(Math.max(width, height) * 3) / 4;
@@ -122,9 +121,8 @@ function look(model, { width, height, up, turn, scale = 1, pitch = 0 }) {
         const shownMoon = frame ? frame.axes.map(axis => dot(moon, axis)) : moon;
         // The part of the picture that the ball around it covers
         const middle = frame ? [0, 1, 2].map(i => frame.at[i] + bounds.middle.reduce((sum, value, j) => sum + value * frame.axes[j][i], 0)) : bounds.middle;
-        const upright = [cosPitch * middle[0] + sinPitch * middle[2], middle[1], cosPitch * middle[2] - sinPitch * middle[0]];
-        const [right, near] = [scale * (sin * upright[0] - cos * upright[1]), scale * (cos * upright[0] + sin * upright[1])];
-        const [x, y] = [width / 2 + right, height - up - (scale * upright[2] - near / 2)];
+        const [right, near] = [scale * (sin * middle[0] - cos * middle[1]), scale * (cos * middle[0] + sin * middle[1])];
+        const [x, y] = [width / 2 + right, height - up - (scale * middle[2] - near / 2)];
         const size = bounds.radius * scale * 1.12 + 1.5;
         const columns = [Math.max(0, Math.floor(x - size)), Math.min(width - 1, Math.ceil(x + size))];
         const rows = [Math.max(0, Math.floor(y - size)), Math.min(height - 1, Math.ceil(y + size))];

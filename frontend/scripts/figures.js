@@ -1,6 +1,6 @@
 // The enemies and the NPCs of the quest as small solid models (see solids.js), so that one model gives the pictures of all
 // directions. generate-quest-art.js puts them on the sheet. The hero, which takes poses, is in hero.js
-const { OUTLINE, ball, limb, render } = require('./solids');
+const { ball, limb, render } = require('./solids');
 
 // The directions that are drawn, as the turn from looking at the viewer to looking to the right, and on to the back
 const DEGREES = { Down: 0, DownSide: 45, Side: 90, UpSide: 135, Up: 180 };
@@ -44,41 +44,6 @@ function arms(sleeve, hand, { step, shoulder, at, radius = 1.8, swing = 1.5 }) {
 }
 
 const eyes = (forward, apart, up, size = 0.9) => [1, -1].map(side => ball('eye', [forward, side * apart, up], [size, size, size]));
-
-// A hunter in a long coat with a short cape, and a hat with a wide brim. What has the colour of its player is grey
-const HERO = {
-    coat: { ...cloth('#ffffff', '#c6c6c6', '#777777'), isTint: true },
-    hat: cloth('#958a80', '#4d4542', '#292527'),
-    band: cloth('#d8cdb4', '#a3977e', '#5f5748'),
-    skin: cloth('#ecc9a8', '#bd9276', '#6d5148'),
-    mask: cloth('#6b6570', '#3f3b45', '#25232b'),
-    leather: cloth('#a88664', '#5d4634', '#33271f'),
-    eye: { glow: '#12141a' },
-};
-const heroModel = (step) => [
-    ...legs('leather', 'leather', { step }),
-    // The coat is open in front, below the belt
-    limb('coat', [0, 0, 19], [-0.6, 0, 7], 4.9, 6.6, { cut: ([f, r, u]) => u < 5.5 || (f > 1 && Math.abs(r) < 1.5 && u < 10) }),
-    ball('leather', [0, 0, 12.5], [5.9, 5.9, 1.1]),
-    ball('coat', [-0.4, 0, 18.5], [6.1, 7.4, 3.6]),
-    ...arms('coat', 'leather', { step, shoulder: [0, 6, 18], at: [3, 7, 11] }),
-    ball('mask', [0.4, 0, 21.8], [4.4, 4.8, 2]),
-    ball('skin', [0.8, 0, 24.6], [4.3, 4.3, 4.3], { paint: ([f, , u]) => (f > 1 && u < 22.8 ? 'mask' : null) }),
-    ...eyes(4.4, 1.7, 24.4),
-    ball('hat', [-1, 0, 27.8], [7.2, 7.4, 1.2]),
-    limb('hat', [-0.6, 0, 28], [-1, 0, 29.6], 4.1, 3, { paint: ([, , u]) => (u < 29.8 ? 'band' : null) }),
-];
-// Curled up, around its own middle
-const HERO_ROLLED = [
-    ball('coat', [-1, 0, 0], [9.6, 8, 9.6]),
-    ball('leather', [-1, 0, 0], [9.9, 1.1, 9.9]),
-    ball('hat', [4.5, 0, 6.6], [5.4, 6.4, 4]),
-    ball('skin', [7.2, 0, 3.4], [3.2, 3.8, 3]),
-    ...[1, -1].flatMap(side => [
-        ball('leather', [7.4, side * 3.6, -3], [3, 2.6, 3.4]),
-        ball('leather', [2.4, side * 4, -8.2], [4, 2.4, 2.4]),
-    ]),
-];
 
 // Bare bones, bent forward, with a rag around the hips
 const SKELETON = { bone: BONE, gap: { glow: '#1b1716' }, rag: cloth('#94605a', '#6a3634', '#3a2021'), eye: { glow: '#e2503c' } };
@@ -456,7 +421,6 @@ const drawNPC = (name, { w: width, h: height }) => {
 
 // By the names of their frames, with where the ground is and how large a unit is (see render()), so that each fills its frame. The brute has one more, with its head down, and the Warden one that is bent forward
 const FIGURES = {
-    hero: { materials: HERO, model: heroModel },
     skeleton: { materials: SKELETON, model: skeletonModel, up: 4, scale: 1.02 },
     archer: { materials: ARCHER, model: archerModel },
     marauder: { materials: MARAUDER, model: marauderModel },
@@ -468,14 +432,10 @@ const FIGURES = {
     wardenLow: { materials: WARDEN, model: (step) => wardenModel(step, true), up: 9, scale: 1.05 },
 };
 
-// The pictures of a figure in a pose and a step, as { base, tint }, of the size of a frame
+// The picture of a figure in a pose and a step, of the size of a frame
 function drawFigure(name, pose, step, { w: width, h: height }) {
     const { materials, model, up = 4.5, scale = 0.94 } = FIGURES[name];
-    return render(model(step), materials, { width, height, up, turn: turnOf(pose), scale });
+    return render(model(step), materials, { width, height, up, turn: turnOf(pose), scale }).base;
 }
 
-// Those of the hero in a roll, after some quarters of a turn forward
-const drawRoll = (pose, quarters, { w: width, h: height }) => (
-    render(HERO_ROLLED, HERO, { width, height, up: height / 2, turn: turnOf(pose), pitch: quarters * Math.PI / 2 }));
-
-module.exports = { cloth, FIGURES, NPCS, OUTLINE, drawFigure, drawNPC, drawRoll };
+module.exports = { cloth, FIGURES, NPCS, drawFigure, drawNPC };

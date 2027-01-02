@@ -2,7 +2,9 @@ import {
   createGame, expect, expectPlayerMoves, expectPlayers, expectShown, expectStrikes, heldObjects, heroOf, joinGame,
   openCreateForm, openMenu, startTwoPlayerGame, test,
 } from './game.js';
-import { aimBy, allEnemies, drawnFigure, enemyOf, expectLooksTowards, runAlong, strikeInReach, walkTo, walkToPlace, weaponOf } from './quest.js';
+import {
+  aimBy, allEnemies, AT_WALL, enemyOf, expectLooksTowards, goOutside, lastFigure, noteFigures, notedFigures, runAlong, SKELETON, strikeInReach, walkTo, walkToPlace, weaponOf,
+} from './quest.js';
 
 // What of the quest's first map lies on the way of the tests: the start in a walled camp, and an
 // enemy outside its gate to the east, all on open ground at the same height
@@ -134,7 +136,7 @@ test('AC3.2: a bolt and a charge hurt a hero who stands still, and another playe
 });
 
 // Notes of each frame that a page draws from now on what it shows of the attacks of a hero: the part that the state says and
-// its length, the part of the clip, and the angle of the weapon, by frame in window.attackFrames
+// its length, the part of the clip, and the number of its frame, by frame in window.attackFrames
 const noteAttackFrames = (page, name) => page.evaluate((name) => {
   window.attackFrames = [];
   // The game requested its callback for this frame first, so it has already drawn when this one runs
@@ -144,7 +146,7 @@ const noteAttackFrames = (page, name) => page.evaluate((name) => {
       .find(({ serverState }) => serverState.objectType === 'hero' && serverState.name === name);
     if (!hero) return;
     const { sw, partMs } = hero.serverState;
-    window.attackFrames.push({ sw, partMs, clip: hero.animation.part, angle: hero.weaponPose(hero.shown.sw, hero.animation.progress).angle });
+    window.attackFrames.push({ sw, partMs, clip: hero.animation.part, frame: hero.pictureAt(hero.direction() ?? 0).frame });
   };
   requestAnimationFrame(note);
 }, name);
@@ -182,10 +184,12 @@ test('AC2.1: each of two players sees the other strike as fast as the weapon is,
     }, { intervals: [500] }).not.toBeNull();
     const { windup, next } = await firstAttack(watcher);
     for (const frame of windup) expect(frame).toMatchObject({ partMs: windupMs, clip: 'windup' });
-    // The weapon goes up in all of them: a blow would bring it back
-    const angles = windup.map(({ angle }) => angle);
-    expect(angles).toEqual([...angles].sort((a, b) => b - a));
+    // The weapon goes up in all of them, in the first four frames of the clip: a blow is in a later one
+    const frames = windup.map(({ frame }) => frame);
+    expect(frames).toEqual([...frames].sort((a, b) => a - b));
+    expect(frames.at(-1)).toBeLessThan(4);
     expect(next.clip).toBe('recovery');
+    expect(next.frame).toBeGreaterThanOrEqual(4);
   }));
 });
 
@@ -242,18 +246,65 @@ test('AC2.1: a player starts in the Vale, walks, strikes, and sees the reticle a
 
 test('a hero turns to eight sides as its player points around, and the other player sees the same', async ({ newPlayerPage }) => {
   const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
-  const seen = [];
+  for (const page of [alice, bob]) await noteFigures(page, 'Alice');
+  // The direction of her body, of the eight that a hero stands in
+  const sideOn = async (page) => {
+    const body = (await lastFigure(page, 'Alice'))?.layers.find(({ layer }) => layer === 'hero');
+    return body && `${body.clip} ${body.direction}`;
+  };
   for (let i = 0; i < 8; i++) {
     const angle = i * Math.PI / 4;
     await aimBy(alice, 'Alice', 100 * Math.cos(angle), 100 * Math.sin(angle));
-    await expect.poll(async () => {
-      seen[i] = await drawnFigure(alice, 'Alice');
-      return !seen.slice(0, i).includes(seen[i]);
-    }).toBe(true);
-    await expect.poll(() => drawnFigure(bob, 'Alice')).toBe(seen[i]);
+    for (const page of [alice, bob]) await expect.poll(() => sideOn(page)).toBe(`stand ${i}`);
   }
-  expect(new Set(seen).size).toBe(8);
-  for (const figure of seen) expect(figure).toMatch(/^\d+,\d+,32,36,/);
+});
+
+// The steps of two directions on the ground, in radians, from one to the other
+const apart = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+
+// Issue 108
+test('AC1.1: two players fight in the Vale, and each sees the other stand, walk and strike where it looks, with its weapon in its hand', async ({ newPlayerPage }) => {
+  // It takes longer than 15 s, as both walk out of the camp to an enemy
+  test.setTimeout(60_000);
+  const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
+  const pairs = [[alice, bob, 'Alice'], [bob, alice, 'Bob']];
+  for (const [page, watcher, name] of pairs) for (const each of [page, watcher]) await noteFigures(each, name);
+  const { mh } = await enemyOf(alice, SKELETON);
+  for (const [page, , name] of pairs) await goOutside(page, name, AT_WALL);
+  for (const [page, , name] of pairs) {
+    await expect.poll(async () => {
+      await strikeInReach(page, name, SKELETON);
+      // Also if the other one has killed the skeleton: a strike hits nothing then
+      if ((await enemyOf(page, SKELETON)).dead) {
+        await aimBy(page, name, 60, 0);
+        await page.mouse.down();
+        await page.mouse.up();
+      }
+      return (await notedFigures(page, name)).some(({ sw }) => sw === 'recovery');
+    }, { intervals: [100], timeout: 15_000 }).toBe(true);
+  }
+  await expect.poll(async () => (await enemyOf(bob, SKELETON)).h).toBeLessThan(mh);
+
+  const clips = (figures) => new Set(figures.flatMap(({ layers }) => layers.map(({ clip }) => clip)));
+  for (const [page, watcher, name] of pairs) {
+    for (const each of [watcher, page]) {
+      await expect.poll(async () => [...clips(await notedFigures(each, name))]).toEqual(expect.arrayContaining(['stand', 'walk', 'strike']));
+      for (const { dir, sw, layers } of await notedFigures(each, name)) {
+        const [body, ...others] = layers.filter(({ layer }) => layer === 'hero');
+        expect(others).toEqual([]);
+        // The weapon is in the same frame as the body and at the same place
+        for (const { layer, clip, direction, frame, x, y } of layers) {
+          expect(['hero', 'sword']).toContain(layer);
+          expect({ clip, direction, frame, x, y }).toEqual({ clip: body.clip, direction: body.direction, frame: body.frame, x: body.x, y: body.y });
+        }
+        expect(body.clip === 'strike').toBe(sw !== '');
+        // Of eight directions the last one stays until the hero has turned some degrees further than half the way to the next
+        const most = (body.directions === 16 ? 11.25 : 22.5 + 8) * Math.PI / 180;
+        expect(apart(dir, body.direction * 2 * Math.PI / body.directions)).toBeLessThanOrEqual(most + 1e-6);
+      }
+      expect((await notedFigures(each, name)).filter(({ layers }) => layers.some(({ layer }) => layer === 'sword')).length).toBeGreaterThan(0);
+    }
+  }
 });
 
 test('the page shows the game master and no bots', async ({ newPlayerPage }) => {
