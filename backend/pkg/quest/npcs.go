@@ -39,11 +39,19 @@ type talkState struct {
 	NPC     string        `json:"npc"`
 	Text    string        `json:"text"`
 	Choices []choiceState `json:"choices"`
+	// Got is what the choice that led to the line gave the hero, or nil for nothing
+	Got *gotState `json:"got,omitempty"`
 }
 
 type choiceState struct {
 	ID   string `json:"id"`
 	Text string `json:"text"`
+}
+
+// gotState is what a hero got: the experience by which it has grown, and the ID of a weapon.
+type gotState struct {
+	XP     int    `json:"xp,omitempty"`
+	Weapon string `json:"weapon,omitempty"`
 }
 
 // GetBoundingShape returns the place of the NPC. It is not solid.
@@ -95,6 +103,15 @@ type choiceEntry struct {
 	If []condition `json:"if"`
 	// Note is the fact that the hero has from then on, if any
 	Note string `json:"note"`
+	// Reward is what a hero gets who does not have that fact yet
+	Reward *rewardEntry `json:"reward"`
+}
+
+type rewardEntry struct {
+	// XP is nil if it gives no experience
+	XP *int `json:"xp"`
+	// Weapon is the ID of a weapon that can be an item, or empty
+	Weapon string `json:"weapon"`
 }
 
 //go:embed npcs
@@ -204,8 +221,10 @@ func (e npcEntry) check(gameMap game_maps.Map) error {
 		if err := line.check(); err != nil {
 			return fmt.Errorf("line %q: %w", line.ID, err)
 		}
-		if size := len(e.talkState(gameMap, line, line.allChoices())); size > maxTalkBytes {
-			return fmt.Errorf("line %q: with its choices it has %d bytes, and %d is the most", line.ID, size, maxTalkBytes)
+		for _, got := range e.gotAt(line) {
+			if size := len(e.talkState(gameMap, line, line.allChoices(), got)); size > maxTalkBytes {
+				return fmt.Errorf("line %q: with its choices it has %d bytes, and %d is the most", line.ID, size, maxTalkBytes)
+			}
 		}
 		lines[line.ID] = line
 	}
@@ -231,6 +250,23 @@ func (e npcEntry) conditions() []condition {
 	return all
 }
 
+// gotAt returns what a hero can have got as it comes to a line: nothing, or the reward of a choice that leads there.
+func (e npcEntry) gotAt(line lineEntry) []*gotState {
+	all := []*gotState{nil}
+	for _, from := range e.Lines {
+		for _, choice := range from.Choices {
+			if choice.Reward != nil && choice.To != nil && *choice.To == line.ID {
+				got := &gotState{Weapon: choice.Reward.Weapon}
+				if choice.Reward.XP != nil {
+					got.XP = *choice.Reward.XP
+				}
+				all = append(all, got)
+			}
+		}
+	}
+	return all
+}
+
 func (c condition) check() error {
 	given := slices.DeleteFunc([]string{c.Fact, c.NotFact, c.Fallen, c.NotFallen}, func(id string) bool { return id == "" })
 	if len(given) != 1 {
@@ -238,6 +274,26 @@ func (c condition) check() error {
 	}
 	if boss := c.Fallen + c.NotFallen; boss != "" && !slices.ContainsFunc(enemyKinds, func(kind Kind) bool { return kind.ID == boss && kind.Boss != nil }) {
 		return fmt.Errorf("a condition is about the boss %q, which there is not", boss)
+	}
+	return nil
+}
+
+// checkReward returns an error if a hero could not get the reward, could get it more than once, or would not be told of it.
+func (c choiceEntry) checkReward() error {
+	reward := c.Reward
+	switch {
+	case reward == nil:
+		return nil
+	case c.Note == "":
+		return errors.New("a reward needs a note, so that each hero gets it once")
+	case c.To == nil:
+		return errors.New("a reward needs a to, as the next line says what the hero got")
+	case reward.XP == nil && reward.Weapon == "":
+		return errors.New("a reward must have xp or weapon")
+	case reward.XP != nil && *reward.XP < 1:
+		return fmt.Errorf("a reward of %d experience, and 1 is the least", *reward.XP)
+	case reward.Weapon != "" && savedKind(reward.Weapon) == nil:
+		return fmt.Errorf("a reward is the weapon %q, which is no item", reward.Weapon)
 	}
 	return nil
 }
@@ -289,6 +345,9 @@ func (l lineEntry) check() error {
 		if err := checkText(fmt.Sprintf("choice %d", i+1), choice.Text, maxChoiceLength); err != nil {
 			return err
 		}
+		if err := choice.checkReward(); err != nil {
+			return fmt.Errorf("choice %d: %w", i+1, err)
+		}
 	}
 	return nil
 }
@@ -327,9 +386,9 @@ func (l lineEntry) allChoices() []int {
 	return all
 }
 
-// talkState returns what clients get of a line with the choices at some places.
-func (e npcEntry) talkState(gameMap game_maps.Map, line lineEntry, offered []int) string {
-	state := talkState{NPC: e.objectID(gameMap), Text: line.Text, Choices: []choiceState{}}
+// talkState returns what clients get of a line with the choices at some places, for a hero that got something on the way.
+func (e npcEntry) talkState(gameMap game_maps.Map, line lineEntry, offered []int, got *gotState) string {
+	state := talkState{NPC: e.objectID(gameMap), Text: line.Text, Choices: []choiceState{}, Got: got}
 	for _, i := range offered {
 		state.Choices = append(state.Choices, choiceState{ID: e.choiceID(gameMap, line, i), Text: line.Choices[i].Text})
 	}
@@ -397,8 +456,8 @@ func (r *rules) holdAll(conditions []condition, hero *Actor) bool {
 	})
 }
 
-// say shows a hero a line of an NPC with the choices that are offered now.
-func (r *rules) say(hero *Actor, npc *NPC, line lineEntry) {
+// say shows a hero a line of an NPC with the choices that are offered now, and what it got on the way there, if anything.
+func (r *rules) say(hero *Actor, npc *NPC, line lineEntry, got *gotState) {
 	said := &conversation{with: npc, line: line}
 	for i, choice := range line.Choices {
 		if r.holdAll(choice.If, hero) {
@@ -406,7 +465,7 @@ func (r *rules) say(hero *Actor, npc *NPC, line lineEntry) {
 			said.ids = append(said.ids, npc.entry.choiceID(r.room.Map(), line, i))
 		}
 	}
-	said.state = npc.entry.talkState(r.room.Map(), line, said.offered)
+	said.state = npc.entry.talkState(r.room.Map(), line, said.offered, got)
 	hero.talk = said
 }
 
@@ -425,7 +484,7 @@ func (a *Actor) answer(id string) {
 	}
 }
 
-// goOn goes on with the conversation of a hero by the choice that it has made, if any. If its
+// goOn goes on with the conversation of a hero by the choice that it has made, if any, with all that this gives it. If its
 // conditions do not hold any more, the hero gets the line anew instead.
 func (r *rules) goOn(hero *Actor) {
 	answered := hero.answered
@@ -436,23 +495,45 @@ func (r *rules) goOn(hero *Actor) {
 	npc, line := hero.talk.with, hero.talk.line
 	choice := line.Choices[hero.talk.offered[slices.Index(hero.talk.ids, answered)]]
 	if !r.holdAll(choice.If, hero) {
-		r.say(hero, npc, line)
+		r.say(hero, npc, line, nil)
 		return
 	}
-	hero.note(choice.Note)
+	got := r.note(hero, choice)
 	if choice.To == nil {
 		hero.talk = nil
 		return
 	}
-	r.say(hero, npc, npc.entry.line(*choice.To))
+	r.say(hero, npc, npc.entry.line(*choice.To), got)
 }
 
-// note gives a hero the fact of a choice, if it has one.
-func (a *Actor) note(fact string) {
-	if fact != "" && !slices.Contains(a.facts, fact) {
-		a.facts = append(a.facts, fact)
-		a.hasChanged = true
+// note gives a hero the fact of a choice, and its reward if the fact is new. It returns what the hero got, or nil for nothing.
+// All of it is in the next document of the hero, or nothing.
+func (r *rules) note(hero *Actor, choice choiceEntry) *gotState {
+	if choice.Note == "" || slices.Contains(hero.facts, choice.Note) {
+		return nil
 	}
+	hero.facts = append(hero.facts, choice.Note)
+	hero.hasChanged = true
+	if choice.Reward == nil {
+		return nil
+	}
+	got := gotState{Weapon: choice.Reward.Weapon}
+	if choice.Reward.XP != nil {
+		before := hero.xp
+		hero.gain(*choice.Reward.XP)
+		got.XP = hero.xp - before
+	}
+	if got.Weapon != "" {
+		// Nobody else has the ID of the player, and it gets the fact once
+		item := newItem(fmt.Sprintf("item-%s-%s", choice.Note, hero.GetID()), savedKind(got.Weapon), hero.x, hero.y)
+		item.giveTo(hero)
+		r.items = append(r.items, item)
+		r.room.AddObject(item)
+	}
+	if got == (gotState{}) {
+		return nil
+	}
+	return &got
 }
 
 // endTalk ends the conversation of a hero, and one that is about to begin.
@@ -481,7 +562,7 @@ func (r *rules) converse(hero *Actor) {
 		npc := r.npcs[i]
 		if hero.distanceTo(npc.x, npc.y) <= TalkPx && !r.solids.Blocks(hero.x, hero.y, npc.x, npc.y) {
 			start := slices.IndexFunc(npc.entry.Starts, func(start startEntry) bool { return r.holdAll(start.If, hero) })
-			r.say(hero, npc, npc.entry.line(npc.entry.Starts[start].Line))
+			r.say(hero, npc, npc.entry.line(npc.entry.Starts[start].Line), nil)
 		}
 	}
 	if hero.talk != nil && hero.distanceTo(hero.talk.with.x, hero.talk.with.y) > TalkEndPx {

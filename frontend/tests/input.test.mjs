@@ -1026,7 +1026,7 @@ test('in a conversation the keys 1 to 4 pick a choice, and after it they use the
 
     update({ ...SKILLS, talk: talkOf('hello', 'Who are you?', 'Goodbye.') });
     assert.deepEqual(heard(), [{
-        name: 'Maren', text: 'The line hello.', selected: null,
+        name: 'Maren', text: 'The line hello.', got: null, selected: null,
         choices: [{ id: 'npc-maren.hello.1', text: 'Who are you?' }, { id: 'npc-maren.hello.2', text: 'Goodbye.' }],
     }]);
     keys();
@@ -1053,6 +1053,18 @@ test('in a conversation the keys 1 to 4 pick a choice, and after it they use the
     assert.deepEqual(heard(), [null]);
     press('1');
     assert.deepEqual(actions(), [skillMessage('bash')]);
+});
+
+test('the page is told what the hero got, with the name of the weapon', async (t) => {
+    const { update, heard } = await loadGameWithMaren(t);
+    const withGot = (line, got) => update({ talk: JSON.stringify({ ...JSON.parse(talkOf(line, 'Goodbye.')), got }) });
+    withGot('a', { xp: 150, weapon: 'longsword' });
+    withGot('b', { xp: 20 });
+    withGot('c', { weapon: 'bow' });
+    withGot('d');
+    assert.deepEqual(heard().map(({ got }) => got), [
+        { xp: 150, weapon: 'Longsword' }, { xp: 20, weapon: null }, { xp: 0, weapon: 'Bow' }, null,
+    ]);
 });
 
 // AC2.2 of the NPCs

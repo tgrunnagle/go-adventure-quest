@@ -1,11 +1,15 @@
 package quest
 
 import (
+	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"go-ws-server/pkg/engine/types"
 )
 
 // talksTo lets a hero begin a conversation, and returns its first line.
@@ -88,7 +92,7 @@ func TestFacts_EachCondition(t *testing.T) {
 			if got := room.talksTo(hero, guideID); got != start {
 				t.Errorf("the conversation begins with %q, want %q", got, start)
 			}
-			room.rules.say(hero, room.rules.npcs[0], room.rules.npcs[0].entry.line("hello"))
+			room.rules.say(hero, room.rules.npcs[0], room.rules.npcs[0].entry.line("hello"), nil)
 			room.run(tick)
 			if got := offered(t, hero); !slices.Equal(got, choices) {
 				t.Errorf("the hero is offered %q, want %q", got, choices)
@@ -101,7 +105,7 @@ func TestFacts_EachCondition(t *testing.T) {
 // is offered now. One that was not offered as the line was shown does nothing either. no e2e because it is a race.
 func TestFacts_ChoiceGone(t *testing.T) {
 	t.Parallel()
-	room, hero := guideWith(t, `{"line": "hello"}`, `{"text": "He lives", "to": "more", "if": [{"notFallen": "warden"}], "note": "a"},
+	room, hero := guideWith(t, `{"line": "hello"}`, `{"text": "He lives", "to": "more", "if": [{"notFallen": "warden"}], "note": "a", "reward": {"xp": 9, "weapon": "bow"}},
 		{"text": "He fell", "to": "more", "if": [{"fallen": "warden"}]}, {"text": "Bye"}`)
 	room.talksTo(hero, guideID)
 	if got, want := offered(t, hero), []string{"He lives", "Bye"}; !slices.Equal(got, want) {
@@ -129,12 +133,90 @@ func TestFacts_ChoiceGone(t *testing.T) {
 	}
 }
 
+// AC2.3: choosing twice before the next tick gives one reward, and so does choosing again later. A hero at level 20 gets the
+// weapon and no more experience. no e2e because it needs exact ticks.
+func TestReward_Once(t *testing.T) {
+	t.Parallel()
+	const choices = `{"text": "Give", "to": "hello", "note": "a", "reward": {"xp": 150, "weapon": "longsword"}}, {"text": "Bye", "to": "more"}`
+	for name, tt := range map[string]struct {
+		xp, want int
+		got      *gotState
+	}{
+		"a new hero":    {0, 150, &gotState{XP: 150, Weapon: "longsword"}},
+		"near the last": {levels.most() - 10, levels.most(), &gotState{XP: 10, Weapon: "longsword"}},
+		"at level 20":   {levels.most(), levels.most(), &gotState{Weapon: "longsword"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			room, hero := guideWith(t, `{"line": "hello"}`, choices)
+			hero.xp = tt.xp
+			room.talksTo(hero, guideID)
+			room.save()
+			room.says(hero, "Give")
+			room.says(hero, "Give")
+			room.run(tick)
+			if got := talkOf(t, hero).Got; !reflect.DeepEqual(got, tt.got) {
+				t.Errorf("the next line says that the hero got %+v, want %+v", got, tt.got)
+			}
+
+			// Fact and reward are in one document
+			var saved savedHero
+			if err := json.Unmarshal(room.save().Heroes[hero.owner()], &saved); err != nil {
+				t.Fatal(err)
+			}
+			items := []heldItem{{ID: "item-a-ann", Kind: "longsword"}}
+			if saved.XP != tt.want || !slices.Equal(saved.Facts, []string{"a"}) || !slices.Equal(saved.Items, items) || saved.Equipped != "" {
+				t.Errorf("the hero is saved as %+v, want %d experience, the fact and the longsword, which is not equipped", saved, tt.want)
+			}
+
+			room.says(hero, "Give")
+			room.run(tick)
+			if got := talkOf(t, hero).Got; got != nil || hero.xp != tt.want || len(room.rules.items) != 1 || len(hero.facts) != 1 {
+				t.Errorf("the second time the hero got %+v, and has %d experience, %d items and the facts %q", got, hero.xp, len(room.rules.items), hero.facts)
+			}
+		})
+	}
+}
+
+// A player that answers and leaves the conversation in one tick has what the choice gives, and the conversation ends.
+func TestReward_ThenLeave(t *testing.T) {
+	t.Parallel()
+	room, hero := guideWith(t, `{"line": "hello"}`, `{"text": "Give", "to": "more", "note": "a", "reward": {"xp": 5}}`)
+	room.talksTo(hero, guideID)
+	room.says(hero, "Give")
+	room.act(hero, types.Action{Type: "talk"})
+	room.run(tick)
+	if got := lineOf(t, hero); got != "" || hero.xp != 5 || !slices.Equal(hero.facts, []string{"a"}) {
+		t.Errorf("the hero has the line %q, %d experience and the facts %q, want none, 5 and the one", got, hero.xp, hero.facts)
+	}
+}
+
+// A reset takes the facts and the rewards, so that a hero can get them again.
+func TestReward_Reset(t *testing.T) {
+	t.Parallel()
+	room, hero := guideWith(t, `{"line": "hello"}`, `{"text": "Give", "to": "more", "note": "a", "reward": {"weapon": "longsword"}}`)
+	for i := range 2 {
+		room.put(hero, 470, 410)
+		room.talksTo(hero, guideID)
+		room.says(hero, "Give")
+		room.run(tick)
+		item := room.item("item-a-ann")
+		if item.holder != hero || len(hero.facts) != 1 {
+			t.Fatalf("time %d: the longsword is not with the hero, which has the facts %q", i+1, hero.facts)
+		}
+		room.rules.Reset()
+		if len(room.rules.items) != 0 || room.inRoom(item) || len(hero.facts) != 0 {
+			t.Fatalf("after reset %d there are %d items, and the hero has the facts %q", i+1, len(room.rules.items), hero.facts)
+		}
+	}
+}
+
 // Two files of NPCs, where one depends on what another map's notes.
 const (
 	smithFile = `[{"id": "smith", "name": "Smith", "look": "maren", "cell": {"x": 6, "y": 9}, "starts": [{"line": "again", "if": [{"fact": "seen"}, {"fallen": "warden"}]}, {"line": "hello"}],
 		"lines": [{"id": "hello", "text": "Hello.", "choices": [{"text": "Bye", "if": [{"notFact": "seen"}]}]}, {"id": "again", "text": "Again.", "choices": []}]}]`
 	seerFile = `[{"id": "seer", "name": "Seer", "look": "maren", "cell": {"x": 112, "y": 18}, "starts": [{"line": "hello"}],
-		"lines": [{"id": "hello", "text": "Look.", "choices": [{"text": "I see", "to": "hello", "note": "seen"}]}]}]`
+		"lines": [{"id": "hello", "text": "Look.", "choices": [{"text": "I see", "to": "hello", "note": "seen", "reward": {"xp": 1, "weapon": "longsword"}}]}]}]`
 )
 
 // refuses fails the test unless the files are refused once old is new in one of them, with a text, the map and the NPC.
@@ -187,4 +269,38 @@ func TestParseNPCs_Conditions(t *testing.T) {
 			refuses(t, tt.old, tt.new, inSmith, tt.want)
 		})
 	}
+}
+
+// AC2.4: a reward that a hero could not get, or get again, is refused. no e2e because it is about files of the build.
+func TestParseNPCs_Rewards(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct{ old, new, want string }{
+		"without a note":           {`"note": "seen", `, ``, "needs a note"},
+		"an unknown weapon":        {`"weapon": "longsword"`, `"weapon": "wand"`, `"wand"`},
+		"a weapon that is no item": {`"weapon": "longsword"`, `"weapon": "sword"`, `"sword"`},
+		"no experience":            {`"xp": 1`, `"xp": 0`, "0 experience"},
+		"less than none":           {`"xp": 1`, `"xp": -5`, "-5 experience"},
+		"nothing":                  {`"xp": 1, "weapon": "longsword"`, ``, "xp or weapon"},
+		"without a next line":      {`"to": "hello", `, ``, "needs a to"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			refuses(t, tt.old, tt.new, inSeer, tt.want)
+		})
+	}
+	t.Run("too many bytes", func(t *testing.T) {
+		t.Parallel()
+		// Without the reward the line has just as many bytes as it may have
+		file := strings.NewReplacer(`"Look."`, `"`+strings.Repeat("語", 240)+`"`, `"I see"`, `"`+strings.Repeat("語", 70)+strings.Repeat("x", 8)+`"`).Replace(seerFile)
+		for reward, want := range map[string]bool{`"xp": 1, "weapon": "longsword"`: false, "": true} {
+			file := file
+			if reward == "" {
+				file = strings.Replace(file, `, "reward": {"xp": 1, "weapon": "longsword"}`, "", 1)
+			}
+			_, err := readNPCs(fstest.MapFS{"npcs/moor.json": {Data: []byte(file)}}, maps)
+			if (err == nil) != want || !want && !strings.Contains(err.Error(), "bytes") {
+				t.Errorf("with the reward {%s} the error is %v", reward, err)
+			}
+		}
+	})
 }

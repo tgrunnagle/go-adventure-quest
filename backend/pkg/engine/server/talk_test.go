@@ -18,6 +18,10 @@ type conversation struct {
 		ID   string `json:"id"`
 		Text string `json:"text"`
 	} `json:"choices"`
+	Got struct {
+		XP     int    `json:"xp"`
+		Weapon string `json:"weapon"`
+	} `json:"got"`
 }
 
 // talkWhere reads a connection up to an update in which the talk of a hero has changed to one that meets a condition.

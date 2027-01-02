@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import TalkWindow from './TalkWindow';
 
 const line = (text, choices, selected = null) => ({
-  name: 'Maren', text, selected, choices: choices.map((choice, i) => ({ id: `npc-maren.${text}.${i + 1}`, text: choice })),
+  name: 'Maren', text, got: null, selected, choices: choices.map((choice, i) => ({ id: `npc-maren.${text}.${i + 1}`, text: choice })),
 });
 
 const renderWindow = (talk) => {
@@ -24,6 +24,23 @@ test('the choices are buttons with their key and their text, in order, and a cli
   expect(onLeave).not.toHaveBeenCalled();
   fireEvent.click(within(talkWindow).getByRole('button', { name: 'Leave (Esc)' }));
   expect(onLeave).toHaveBeenCalledTimes(1);
+});
+
+test('a line after a reward says what the hero got, in the window and to a screen reader, and the next one does not', () => {
+  const { container, show } = renderWindow(line('Here, the sword is yours.', ['Thank you.']));
+  const region = container.querySelector('[aria-live="polite"]');
+  for (const [got, text] of [
+    [{ xp: 150, weapon: 'Longsword' }, 'You got: 150 experience, Longsword'],
+    [{ xp: 20, weapon: null }, 'You got: 20 experience'],
+    [{ xp: 0, weapon: 'Longsword' }, 'You got: Longsword'],
+  ]) {
+    show({ ...line('Here, the sword is yours.', ['Thank you.']), got });
+    expect(within(screen.getByRole('dialog', { name: 'Maren' })).getByText(text)).toBeTruthy();
+    expect(region.textContent).toBe(`Maren: Here, the sword is yours. ${text}`);
+  }
+  show(line('Goodbye.', []));
+  expect(container.textContent).not.toContain('You got');
+  expect(region.textContent).toBe('Maren: Goodbye.');
 });
 
 test('only the choice that the controller is at is marked', () => {

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"go-ws-server/pkg/engine/game_maps"
 	"go-ws-server/pkg/engine/geo"
 )
 
@@ -171,10 +172,10 @@ func (r *rules) leaveItem(a *Actor) bool {
 	return true
 }
 
-// takeLeft takes what bosses have left out of the room, for a reset.
+// takeLeft takes the items that the map does not have out of the room, for a reset: what bosses have left, and rewards.
 func (r *rules) takeLeft() {
 	r.items = slices.DeleteFunc(r.items, func(item *Item) bool {
-		if !item.isLeft() {
+		if r.isOfMap(item) {
 			return false
 		}
 		r.room.RemoveObject(item.GetID())
@@ -183,7 +184,9 @@ func (r *rules) takeLeft() {
 	r.bossesLeft = nil
 }
 
-// isLeft reports whether a boss has left the item, and no map has it.
-func (i *Item) isLeft() bool {
-	return i.weapon.Cell == 0
+// isOfMap reports whether the map has the item. A room that can be reset has none of another map.
+func (r *rules) isOfMap(item *Item) bool {
+	return slices.ContainsFunc(r.room.Map().GetMarks(item.weapon.Cell), func(mark game_maps.Mark) bool {
+		return markID(r.room.Map(), "item", mark) == item.GetID()
+	})
 }

@@ -111,8 +111,8 @@ class Game {
     this.inventory = null;
     // Its level, its attributes and its skills (see heroSheet in Progression.js), or null without a hero
     this.heroSheet = null;
-    // The line that an NPC says to it and the choices, as { name, text, choices, selected } (see readTalk in Talk.js), or
-    // null without a conversation. selected is the place of the choice that the controller is at, or null before it is used
+    // The line that an NPC says to it and the choices, as { name, text, choices, got, selected } (see readTalk in Talk.js),
+    // or null without a conversation. selected is the place of the choice that the controller is at, or null before it is used
     this.talk = null;
     // The state key talk from which that is, and whether the player has left the conversation, of which the server may
     // not know yet

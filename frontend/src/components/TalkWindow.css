@@ -10,6 +10,10 @@
   text-align: left;
 }
 
+.talk-window .talk-got {
+  color: var(--brass-light);
+}
+
 .talk-window ol {
   margin: 0 0 0.5rem;
   padding: 0;

@@ -160,7 +160,7 @@ func TestTalk_Branches(t *testing.T) {
 				for _, line := range entry.Lines {
 					for j, choice := range line.Choices {
 						meet(choice.If)
-						room.rules.say(hero, npc, line)
+						room.rules.say(hero, npc, line, nil)
 						room.run(tick)
 						shows("before "+choice.Text, line)
 						room.choose(hero, fmt.Sprintf("%s.%s.%d", npc.GetID(), line.ID, j+1))

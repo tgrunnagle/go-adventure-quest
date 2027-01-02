@@ -21,7 +21,8 @@ const (
 	// before them would forget. It went up to 11 with mana, though no field is new: a server from before it does not know
 	// Intelligence and the spells, and would free all points of a hero that has some on them. And it went up to 12 with Frost
 	// and Lightning, again without a new field: a server from before them would free all ranks of a hero that has learned one
-	// of their skills. It went up to 13 with the facts, which a server from before them would forget.
+	// of their skills. It went up to 13 with the facts, which a server from before them would forget, and give their rewards
+	// again.
 	savedVersion = 13
 	// stormVersion has no facts. manaVersion is from before Frost and Lightning too. slotsVersion has no Intelligence and no spells either. bossesVersion has no slots either. activesVersion has no
 	// bosses either. gatesVersion is from before there were active skills either. skillsVersion has no gates either,
