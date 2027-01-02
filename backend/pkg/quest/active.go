@@ -213,6 +213,9 @@ func (p *progression) checkActivePerPoint() error {
 // skillUse is one use of an active skill.
 type skillUse struct {
 	attack Attack
+	// damagePercent is the damage in percent of what the weapon draws, as the attack does not have it. It is 0 for a spell, whose
+	// damage is in the attack, and for a skill that harms nobody
+	damagePercent int
 	// cost is what it costs: mana for a spell, and else stamina
 	cost     float64
 	cooldown time.Duration
@@ -226,12 +229,28 @@ func (active *Active) attack(skillID string) Attack {
 	return attack
 }
 
-// use returns the numbers of an active skill of a hero that has learned it, as they are now. As those in numbers, the
-// rules read them nowhere else.
-func (a *Actor) use(skill int) skillUse {
+// follow adds to the attack of an active skill what the strike of the weapon in hand has more than that of its attack set,
+// or takes away what it has less. A half arc is at most a half turn.
+func (attack *Attack) follow(weapon *Weapon) {
+	own, ofSet := weapon.Primary, weapon.SetPrimary
+	attack.Windup += own.Windup - ofSet.Windup
+	attack.Recovery += own.Recovery - ofSet.Recovery
+	attack.ReachPx += own.ReachPx - ofSet.ReachPx
+	attack.BoltRangePx += own.BoltRangePx - ofSet.BoltRangePx
+	attack.HalfArcRad = min(math.Pi, attack.HalfArcRad+own.HalfArcRad-ofSet.HalfArcRad)
+}
+
+// worksWith reports whether an active skill works with a weapon.
+func (active *Active) worksWith(weapon *Weapon) bool {
+	return active.AttackSet == "" || active.AttackSet == weapon.AttackSet
+}
+
+// use returns the numbers of an active skill of a hero that has learned it, as they are now with a weapon that it works
+// with. As those in numbers, the rules read them nowhere else.
+func (a *Actor) use(skill int, weapon *Weapon) skillUse {
 	active, points := levels.skills[skill].Active, a.spent[levels.attributeOf[skill]]
 	attack := active.attack(levels.skills[skill].ID)
-	cost := active.Stamina
+	cost, damagePercent := active.Stamina, 0
 	if active.isSpell() {
 		cost = active.Mana
 		damage := active.Damage + (a.ranks[skill]-1)*active.DamagePerRank
@@ -250,13 +269,15 @@ func (a *Actor) use(skill int) skillUse {
 		if synergy := active.Synergy; synergy != nil {
 			percent += a.ranks[levels.skill(synergy.Skill)] * synergy.DamagePercentPerRank
 		}
-		// Rounded once, as in percentOf
-		attack.Damage = (a.weapon().Primary.Damage*a.numbers().damagePercent*percent + 5000) / 10000
+		damagePercent = percent
 	}
 	if attack.Slow > 0 {
 		for i, rank := range a.ranks {
 			attack.Slow += time.Duration(rank) * millis(levels.skills[i].PerRank.SlowMs)
 		}
+	}
+	if active.AttackSet != "" {
+		attack.follow(weapon)
 	}
 	attack.ReachPx += float64(points) * active.PerPoint.ReachPx
 	attack.BoltRangePx += float64(points) * active.PerPoint.BoltRangePx
@@ -264,17 +285,17 @@ func (a *Actor) use(skill int) skillUse {
 	attack.TauntRadiusPx += float64(points) * active.PerPoint.TauntRadiusPx
 	lessBy := func(percent float64) float64 { return (100 - float64(points)*percent) / 100 }
 	return skillUse{
-		attack:   attack,
-		cost:     float64(cost) * lessBy(levels.ActivePerPoint.CostPercent),
-		cooldown: time.Duration(math.Round(float64(millis(active.CooldownMs)) * lessBy(levels.ActivePerPoint.CooldownPercent))),
+		attack:        attack,
+		damagePercent: damagePercent,
+		cost:          float64(cost) * lessBy(levels.ActivePerPoint.CostPercent),
+		cooldown:      time.Duration(math.Round(float64(millis(active.CooldownMs)) * lessBy(levels.ActivePerPoint.CooldownPercent))),
 	}
 }
 
 // canUse reports whether a hero can start an active skill now, stamina and mana aside: it has learned it, holds a
 // weapon for it, if it needs one, and its cooldown is over.
 func (a *Actor) canUse(skill int) bool {
-	attackSet := levels.skills[skill].Active.AttackSet
-	return a.ranks[skill] > 0 && (attackSet == "" || a.weapon().AttackSet == attackSet) &&
+	return a.ranks[skill] > 0 && levels.skills[skill].Active.worksWith(a.weapon()) &&
 		!a.clock.Now().Before(a.cooldowns[skill])
 }
 

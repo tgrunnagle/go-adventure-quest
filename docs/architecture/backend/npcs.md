@@ -125,7 +125,7 @@ the line, so the second press of a key that comes late does not answer the next 
 tick the first counts. Fact and reward come in one tick, so a saved world has both or neither. Who chooses and leaves in the same tick has them too.
 
 The game goes on meanwhile, and the hero can walk and fight. The conversation ends by itself in the tick in which the hero
-is more than 90 px (`TalkEndPx`) away from the NPC, is harmed or dies, and when it goes to another zone or leaves. A blow that
+is more than 90 px (`TalkEndPx`) away from the NPC, is harmed or dies, and when it [travels](zones.md#travel), goes to another zone or leaves. A blow that
 costs no health, such as a parried one, does not end it. `rules.converse()` checks the distances after the hero has walked.
 
 ## State

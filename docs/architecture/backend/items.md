@@ -24,22 +24,35 @@ hero holds is its **inventory**, which has no limit.
 An **attack set** is a named set of attacks by their slots. There is one slot, `primary`, which the press of
 an attack starts. It also decides which [active skills](progression.md#active-skills) work with a weapon: those attacks are in `progression.json`. An attack there has the numbers of its [mechanic](quest.md#attack-mechanics), as in
 `kinds.json`, but neither a damage nor the distances of the script (`startPx`, `keepAwayPx`). A weapon names
-its attack set and has the damage, and the [stamina](defence.md#stamina) that each attack costs. The [attributes](progression.md#attributes)
+its attack set and has the range of its damage, and the [stamina](defence.md#stamina) that each attack costs. The [attributes](progression.md#attributes)
 and the [skills](progression.md#skills) of a hero add to the damage.
+
+**The damage** is a range, `{"min": 22, "max": 28}`. Each attack draws one whole number from it as its wind-up begins, each as likely as the others, from the random source of the
+[room](rooms.md) (`Actor.drawDamage()`, `Room.Intn()`). All whom a sweep hits, and all bolts of a Volley, get that one number, and nothing changes it after that. The percentages of the attributes and
+skills, also of an active skill, count for the drawn number, and the product is rounded once. A press that cannot begin draws nothing, nor does a roll, Challenge or a spell. Enemies have one fixed damage.
 
 | Weapon | ID | Cell | Attack set | Damage | Stamina | Wind-up, recovery | Reaches |
 |---|---|---|---|---|---|---|---|
-| Sword | `sword` | none | `melee`: a sweep | 25 | 15 | 140 ms, 260 ms | 34 px from the hero's edge, 1.05 rad to each side |
-| Longsword | `longsword` | `L` | `melee` | 35 | 20 | the same | the same |
-| Greatsword | `greatsword` | none | `melee` | 50 | 30 | the same | the same |
-| Bow | `bow` | `W` | `ranged`: a shot | 15 | 12 | 250 ms, 350 ms | a bolt of 5 px radius, 420 px/s, for 360 px |
+| Sword | `sword` | none | `melee`: a sweep | 22–28 | 15 | 140 ms, 260 ms | 34 px from the hero's edge, 1.05 rad to each side |
+| Longsword | `longsword` | `L` | `melee` | 34–56 | 26 | 240 ms, 460 ms | 46 px, 1.05 rad |
+| Greatsword | `greatsword` | none | `melee` | 50–90 | 38 | 350 ms, 650 ms | 60 px, 1.3 rad |
+| Bow | `bow` | `W` | `ranged`: a shot | 12–18 | 12 | 250 ms, 350 ms | a bolt of 5 px radius, 420 px/s, for 360 px |
+
+**Numbers of its own.** A weapon can have a `primary` with the numbers that it has in place of those of the attack of its set, as the
+longsword and the greatsword do. What it leaves out is that of the set. `parseItems()` refuses one with another mechanic than the set, with a number that the
+mechanic does not use, or with a damage. So `Weapon.Primary` is the attack of the weapon, and `Weapon.SetPrimary` that of the set. An [active skill](progression.md#active-skills) that
+works with one attack set adds the difference of the two to its own numbers, so Bash with a greatsword is slow and reaches far too.
+
+**The times of its attacks** are in the state of a hero as `times`, which the page needs to [predict](../frontend/prediction.md#the-numbers) them: for the sword and for each other kind of weapon that it holds, in the order of
+the file, `<weapon>:<wind-up>:<recovery>` in ms, and after each of these `<weapon>+<skill>:<wind-up>:<recovery>:<cooldown>` for each active skill that it has learned and that works
+with the weapon, such as `sword:140:260,sword+bash:300:400:4000` (`Actor.timesText()`). They change with the items, the skills and the points of the hero, in the tick of the change.
 
 `defaultWeapon` names the weapon of a hero without an item. It is no item: it has no cell, and nobody can
 drop it. The greatsword has no cell either, as only a [boss](boss.md#what-it-leaves) leaves one. The file is embedded in the binary. `parseItems()` refuses a weapon without a known attack set, an
-attack set without `primary`, a number that is missing or that its mechanic does not use, and a cell that
+attack set without `primary`, a least damage under 1 or a most under the least, a number that is missing or that its mechanic does not use, and a cell that
 means something else, and a weapon without one that no boss leaves. The error names the entry.
 
-**A new weapon** with a known attack set needs an entry, its cell in a layout, a look in
+**A new weapon** with a known attack set needs an entry, with a `primary` if it is faster, slower, longer or wider, its cell in a layout, a look in
 [Weapons.js](../../../frontend/public/Weapons.js) and a sprite, but no rule. bot2 has a [copy of the
 file](../bot/quest-training.md), which has to change with it.
 
@@ -87,8 +100,9 @@ step](training-step.md) in its `actions`.
 ## Death, leaving and reset
 
 - A dead hero keeps its items and its weapon, and comes back with them. Death discards an action that waits.
-- When a player leaves, its items, the equipped one, its checkpoint, its [experience, its attributes and its skills](progression.md),
-  and its [facts](npcs.md#facts-and-conditions) go out of the room with it (`putAway()`). The world has them saved for its account or, without login, its [username](rooms.md#usernames) (`savedHero`), so nobody sees or
+- When a player leaves, its items, the equipped one, its checkpoint, its [fires](zones.md#travel), its [experience, its attributes
+  and its skills](progression.md), and its [facts](npcs.md#facts-and-conditions) go out of the room with it (`putAway()`). The world
+  has them saved for its account or, without login, its [username](rooms.md#usernames) (`savedHero`), so nobody sees or
   gets them meanwhile. That [player](worlds.md#whose-hero-it-is) gets everything back at its next join (`giveBack()`) and
   stands at the checkpoint, in the zone where that is, with full health.
 - In a training room nothing is kept: the items of a player that leaves lie where its hero last was
@@ -100,5 +114,5 @@ step](training-step.md) in its `actions`.
   sword and no experience, attribute points, skill points or [facts](npcs.md#facts-and-conditions). Nothing is kept for anybody
   after it. A [world](worlds.md) that is saved or has several zones cannot be reset.
 - With a database [all of this](worlds.md#what-is-saved) outlasts the rooms and the server: the place of
-  every item on the ground, and the items, the equipped one, the checkpoint, the experience, the attributes, the skills
+  every item on the ground, and the items, the equipped one, the checkpoint, the fires, the experience, the attributes, the skills
   and the facts of every hero.

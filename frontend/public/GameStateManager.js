@@ -13,11 +13,10 @@ import { Prediction } from './Prediction.js';
 import { OWN_ONLY_SOUNDS, SoundPlayer } from './Sounds.js';
 import { itemInReach } from './Inventory.js';
 import { npcInReach } from './Talk.js';
+import { fireToTravelFrom } from './Travel.js';
 import { FRAMES, sprites } from './Sprites.js';
 import { Story } from './Story.js';
 import { Walls } from './Walls.js';
-import { worksWith } from './Progression.js';
-import { weaponOf } from './Weapons.js';
 import { DEFAULT_THEME } from './RoomThemes.js';
 
 export class GameStateManager {
@@ -118,7 +117,7 @@ export class GameStateManager {
 
     // That of the hero of this page's player
     newPrediction() {
-        return new Prediction((...way) => this.slide(...way), weapon => weaponOf(weapon).attackSet, worksWith);
+        return new Prediction((...way) => this.slide(...way));
     }
 
     // The polygons of all that is a wall now: the blocks and the closed gates
@@ -491,6 +490,7 @@ export class GameStateManager {
         const item = itemInReach(this.gameObjects, viewer);
         item?.drawPrompt(canvasCtx, key, this.gamePxPerOverlayPx);
         npcInReach(this.gameObjects, viewer)?.drawPrompt(canvasCtx, item || this.isTalking ? null : key, this.gamePxPerOverlayPx);
+        fireToTravelFrom(this.gameObjects, viewer)?.drawPrompt(canvasCtx, timestamp, this.gamePxPerOverlayPx);
         this.animationManager.render(canvasCtx, timestamp);
         canvasCtx.restore();
     }

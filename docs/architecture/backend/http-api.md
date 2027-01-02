@@ -33,7 +33,7 @@ Handlers: [http_handlers.go](../../../backend/pkg/engine/server/http_handlers.go
 |----------|--------|---------|---------|
 | `/health` | GET | `HandleHealth` | Health check: `{status: "ok", timestamp}` |
 | `/ws` | GET | `HandleWebSocket` | WebSocket upgrade |
-| `/api/maps` | GET | `HandleGetMaps` | List available maps: `{maps: [{type, name, game, theme, layout, canvas_size_x, canvas_size_y}]}` (`MapInfo`), by the `order` of each map, `game` being the game's name, whose size keys are the only snake_case keys of the API (see [Maps](maps.md#maps)) |
+| `/api/maps` | GET | `HandleGetMaps` | List available maps: `{maps: [{type, name, game, theme, layout, fires, canvas_size_x, canvas_size_y}]}` (`MapInfo`), by the `order` of each map, `fires` being the `id` and the `name` of each [checkpoint](maps.md#fires) in the order of the file, `game` being the game's name, whose size keys are the only snake_case keys of the API (see [Maps](maps.md#maps)) |
 | `/api/botModels` | GET | `HandleGetBotModels` | List the models that bot players can play, from the Bot Service |
 | `/api/createGame` | POST | `HandleCreateGame` | Create new room (see Creating and joining below) |
 | `/api/joinGame` | POST | `HandleJoinGame` | Join existing room (see Creating and joining below) |
@@ -123,7 +123,7 @@ answers `{success: true}` or `{success: false, error}`:
 | A wrong `roomPassword` | 403 "Invalid room password", a denied access (`reset`, `wrong_password`) |
 
 **Stepped rooms:** `POST /api/createGame` accepts `stepped` (bool) and `seed` (optional int64).
-`seed` seeds the room's random source, which the quest does not draw from; without it the room seeds itself from real
+`seed` seeds the room's random source, which the quest draws the [damage of attacks](items.md#weapons-and-attack-sets) from; without it the room seeds itself from real
 entropy. `stepped: true` requires `trainingMode: true` and a server started with
 `TRAINING_STEP_API_ENABLED=true` (400 otherwise), and at most 256 stepped rooms may exist at once
 (429 beyond that). A stepped room accepts simulation input only through `/api/training/step`, and

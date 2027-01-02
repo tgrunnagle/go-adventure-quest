@@ -1,9 +1,11 @@
 // Shows what the inputs of this page's player do to its hero before the server has answered. The page numbers the
 // inputs that move a hero. From each state of the hero that the server sends, whose `ack` says which of them it has
 // applied, the page replays the others. The rules are those of backend/pkg/quest (rules.move(), Actor.startPressed(),
-// Actor.updateGuard(), rules.roll()), and their numbers come from the server as `moves`
+// Actor.updateGuard(), rules.roll()). Their numbers come from the server: those for moving as `moves`, and the times of the
+// attacks as the key `times` of the hero
 
-import { hasManaFor, manaCostOf, parsePoints } from './Progression.js';
+import { Constants } from './Constants.js';
+import { hasManaFor, manaCostOf, parsePoints, parseTimes } from './Progression.js';
 
 // The server moves a hero once in a tick, by the whole time since the tick before (DefaultTickInterval)
 const TICK_MS = 20;
@@ -24,7 +26,7 @@ const GUARD = 'guard';
 const STAGGER = 'stagger';
 
 // What of a state the prediction starts from
-const BASE_KEYS = ['x', 'y', 'dx', 'dy', 'sw', 'atk', 'act', 'st', 'mp', 'dead', 'wpn', 'attrs', 'skills', 'cd', 'ack', 'ackMs', 'endMs', 'wait'];
+const BASE_KEYS = ['x', 'y', 'dx', 'dy', 'sw', 'atk', 'act', 'st', 'mp', 'dead', 'wpn', 'attrs', 'skills', 'times', 'cd', 'ack', 'ackMs', 'endMs', 'wait'];
 // The types of the inputs that wait as presses until they can begin
 const PRESSES = ['attack', 'skill', 'roll'];
 
@@ -68,7 +70,7 @@ class PredictedHero {
         while (this.doing && this.nowMs >= this.untilMs) {
             if (this.doing === WINDUP) {
                 this.doing = RECOVERY;
-                // In an attack that this page does not know, until the server says that it is over
+                // In an attack whose times the server has not said, until it says that it is over
                 this.untilMs += this.attack?.recoveryMs ?? Infinity;
             } else if (this.doing === ROLL) {
                 this.doing = RECOVER;
@@ -93,10 +95,11 @@ class PredictedHero {
         // begin one that the page does not
         const manaCost = press.type === 'skill' ? manaCostOf(this.attrs, press.skill) : null;
         const canPay = manaCost === null ? this.hasStamina : hasManaFor(this.mana, manaCost);
-        if (!canPay || (press.type === 'skill' && !this.canUse(press.skill))) return;
+        if (!canPay || (press.type === 'skill' && !this.canUse(press))) return;
         this.mana -= manaCost ?? 0;
         this.pressed = null;
-        if (press.type === 'attack' && !this.strike) return; // With a weapon that this page does not know
+        const attack = this.timesOf(press);
+        if (press.type === 'attack' && !attack) return; // The server has not said how long a strike takes
         this.startedBy = press;
         if (press.type === 'roll') {
             this.doing = ROLL;
@@ -105,16 +108,21 @@ class PredictedHero {
             return;
         }
         this.skill = press.type === 'skill' ? press.skill : '';
-        this.attack = this.skill ? this.moves.skills[this.skill] : this.strike;
+        this.attack = attack;
         this.doing = WINDUP;
-        this.untilMs = this.nowMs + this.attack.windupMs;
-        // How long it is depends on the attributes, so the server has to say when it is over
-        if (this.skill) this.cooldowns.set(this.skill, Infinity);
+        this.untilMs = this.nowMs + attack.windupMs;
+        if (this.skill) this.cooldowns.set(this.skill, this.nowMs + (attack.cooldownMs ?? Infinity));
+    }
+
+    // The times of a strike, or of a skill, that would begin now, or undefined if the hero has none with its weapon
+    timesOf({ type, skill }) {
+        const weapon = this.weaponAt(this.nowMs);
+        return this.times.get(type === 'skill' ? `${weapon}+${skill}` : weapon);
     }
 
     // Whether the hero can begin a skill that it has learned: with the right weapon, and when its cooldown is over
-    canUse(skill) {
-        return Boolean(this.moves.skills?.[skill]) && this.canWield(skill) && this.nowMs >= (this.cooldowns.get(skill) ?? 0);
+    canUse(press) {
+        return Boolean(this.timesOf(press)) && this.nowMs >= (this.cooldowns.get(press.skill) ?? 0);
     }
 
     // Since when the server counts a press: what the page showed then is older than what it predicts
@@ -170,13 +178,9 @@ class PredictedHero {
 }
 
 export class Prediction {
-    // slide(x, y, radius, moveX, moveY) returns where a circle ends among the walls, as [x, y] (Solids in Movement.js),
-    // attackSetOf(weapon) the name of the attack set of a weapon, by its ID, and worksWith(skill, attackSet) whether an
-    // active skill works with the weapons of one
-    constructor(slide, attackSetOf, worksWith = () => false) {
+    // slide(x, y, radius, moveX, moveY) returns where a circle ends among the walls, as [x, y] (Solids in Movement.js)
+    constructor(slide) {
         this.slide = slide;
-        this.attackSetOf = attackSetOf;
-        this.worksWith = worksWith;
         this.moves = null;
         this.start(null);
     }
@@ -211,6 +215,19 @@ export class Prediction {
         [this.hero, this.state, this.isStarting] = [null, null, false];
     }
 
+    // Notes that the player has asked for the weapon of a kind, or with null for something that takes the place of that on
+    // the server
+    wantWeapon(kind, atMs) {
+        this.wanted = [...this.wanted.filter(wanted => atMs - wanted.atMs < Constants.WEAPON_WANTED_MS), { kind, atMs }];
+    }
+
+    // The weapon with which an attack begins at a time: the one in hand, or the one that the player has asked for last, until
+    // a state shows that. The server does not say that it has refused one, so that counts only so long
+    weaponAt(atMs) {
+        const last = this.wanted.findLast(wanted => wanted.atMs <= atMs);
+        return last?.kind && atMs - last.atMs < Constants.WEAPON_WANTED_MS ? last.kind : this.state.wpn;
+    }
+
     forgetInputs() {
         // The inputs that the server is not known to have, oldest first
         this.pending = [];
@@ -218,9 +235,13 @@ export class Prediction {
         this.held = [];
         this.isGuardHeld = false;
         this.presses = [];
-        // The newest input that it has, and the end and the direction of the last roll
+        // The newest input that it has, the end and the direction of the last roll, and the end of the wind-up of the last
+        // attack, with its times
         this.newest = null;
         this.roll = null;
+        this.attack = null;
+        // The weapons that the player has asked for and no state has shown, oldest first, as { kind, atMs }
+        this.wanted = [];
     }
 
     // The number of the next input, or null if it needs none
@@ -256,6 +277,9 @@ export class Prediction {
         if (this.hero && !this.hero.isStopped) this.hero.advance(Math.min(drawnMs, this.endMs()));
         this.isStarting = false;
         this.state = state;
+        if (before && state.wpn !== before.wpn) {
+            this.wanted = this.wanted.slice(this.wanted.findLastIndex(({ kind }) => kind === state.wpn) + 1);
+        }
         this.cameAtMs = nowMs;
         // Numbers that this page has not given come from another page of the same player
         if (state.ack == null || simMs == null || state.ack > this.lastNumber) {
@@ -330,14 +354,19 @@ export class Prediction {
                 this.roll = { endMs, direction: press?.direction ?? Math.atan2(state.dy, state.dx) };
             }
         }
-        const attackSet = this.attackSetOf(state.wpn);
-        const strike = this.moves.attackSets[attackSet];
+        const times = parseTimes(state.times);
+        const skill = state.atk ?? '';
+        // Its times are those that it began with, also if they change meanwhile. If the first state of it came without them,
+        // the hero of this page may have begun it too
+        if (state.sw === WINDUP && this.attack?.endMs !== endMs) {
+            const own = this.hero?.swing && this.hero.skill === skill ? this.hero.attack : undefined;
+            this.attack = { endMs, times: times.get(skill ? `${state.wpn}+${skill}` : state.wpn) ?? own };
+        }
         return new PredictedHero({
             nowMs: fromMs, simOffsetMs, x: state.x, y: state.y, dx: state.dx, dy: state.dy, radius: state.rad,
             held: this.held, isGuardHeld: this.isGuardHeld, isGuardUp: act === GUARD, isDead: Boolean(dead), hasStamina: st > 0,
             mana: state.mp ?? 0, attrs: state.attrs,
-            strike, attack: state.atk ? this.moves.skills?.[state.atk] : strike, skill: state.atk ?? '',
-            canWield: (skill) => this.worksWith(skill, attackSet), ranks: parsePoints(state.skills),
+            times, weaponAt: (atMs) => this.weaponAt(atMs), attack: this.attack?.times, skill, ranks: parsePoints(state.skills),
             cooldowns: new Map([...parsePoints(state.cd)].map(([skill, ms]) => [skill, ms + simOffsetMs])), doing, untilMs: endMs + simOffsetMs,
             rollLeftMs, rollDirection: this.roll?.direction, pressed: surePress, surePress,
         }, this.moves, this.slide);

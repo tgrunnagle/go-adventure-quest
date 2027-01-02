@@ -92,7 +92,6 @@ func (p *progression) improve(n *numbers, spent, ranks []int, attackSet string) 
 		}
 	}
 	n.damagePercent = percent
-	n.damage = percentOf(n.damage, percent)
 	n.maxHealth, n.maxStamina = percentOf(n.maxHealth, health), percentOf(n.maxStamina, stamina)
 	n.staminaPerDamage = n.staminaPerDamage * float64(max(0, guardStamina)) / 100
 	n.manaPerSec = float64(n.maxMana) * p.Mana.PercentPerSec / 100 * float64(manaBack) / 100

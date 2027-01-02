@@ -1139,3 +1139,81 @@ test('with an item and an NPC in reach E picks the item up, and then talks', asy
     game.exitGame();
     assert.equal(game.talk, null);
 });
+
+// The travel between fires
+
+// The game with a hero 36 px from the fire of the camp, which has touched that of the hall too. travels returns what the page
+// was told since
+const loadGameAtFire = async (t) => {
+    const loaded = await loadGameWithInput(t);
+    const { game, sent } = loaded;
+    const camp = { id: 'camp', objectType: 'checkpoint', x: 100, y: 136 };
+    const told = [];
+    game.options.onTravelChange = travel => told.push(travel);
+    const update = (state = {}, others = {}) => game.handleGameStateUpdate({
+        objectStates: { ...playerUpdate({ x: 100, y: 100, fires: 'camp,hall', hunted: false, ...state }).objectStates, camp, ...others },
+    });
+    update();
+    sent();
+    return { ...loaded, update, travels: () => told.splice(0), actions: () => sent().filter(({ type }) => type === 'Action') };
+};
+
+test('AC2.2 of the travel: T does nothing away from a fire, in a text field and with Ctrl', async (t) => {
+    const { game, press, update, actions } = await loadGameAtFire(t);
+    const windowAfter = (options) => {
+        press('t', options);
+        return game.openWindow;
+    };
+    const field = { closest: (selector) => (selector.includes('input') ? {} : null) };
+    const ignored = [{ repeat: true }, { ctrlKey: true }, { metaKey: true }, { altKey: true }, { target: field }];
+    for (const options of ignored) assert.equal(windowAfter(options), null, JSON.stringify(options));
+    for (const [why, state] of Object.entries({
+        '37 px away': { y: 99 }, 'without another fire': { fires: 'camp' }, 'without any': { fires: '' }, dead: { dead: true },
+    })) {
+        update(state);
+        assert.equal(windowAfter(), null, why);
+    }
+    update();
+    assert.equal(windowAfter(), 'travel');
+    for (const options of ignored) assert.equal(windowAfter(options), 'travel', `does not close it: ${JSON.stringify(options)}`);
+    assert.equal(windowAfter(), null);
+    press('i');
+    assert.equal(windowAfter(), 'travel', 'in place of another window');
+    assert.deepEqual(actions(), [], 'the window alone sends nothing');
+});
+
+test('the page hears of the fires, and the window closes as the hero leaves the fire, travels, dies or goes', async (t) => {
+    const { game, press, update, travels, actions } = await loadGameAtFire(t);
+    const atCamp = { here: 'camp', fires: ['camp', 'hall'], isHunted: false };
+    update({ y: 101 });
+    assert.deepEqual([game.travel, travels()], [atCamp, [atCamp]]);
+    update({ hunted: true });
+    update({ hunted: true, fires: 'camp,hall,gate' });
+    assert.deepEqual(travels(), [{ ...atCamp, isHunted: true }, { ...atCamp, isHunted: true, fires: ['camp', 'hall', 'gate'] }]);
+
+    const hall = { id: 'hall', objectType: 'checkpoint', x: 500, y: 500 };
+    for (const [why, state] of Object.entries({
+        'leaves the fire': { y: 90 }, 'travels in its zone': { x: 500, y: 490 }, dies: { dead: true },
+    })) {
+        update({}, { hall });
+        press('t');
+        update({ y: 101 }, { hall });
+        assert.equal(game.openWindow, 'travel', `before it ${why}`);
+        update(state, { hall });
+        assert.equal(game.openWindow, null, why);
+    }
+    // Another window stays open
+    update();
+    press('i');
+    update({ y: 90 });
+    assert.equal(game.openWindow, 'inventory');
+
+    update();
+    press('t');
+    game.travelTo('hall');
+    assert.deepEqual(actions(), [{ type: 'Action', payload: { type: 'travel', target: 'hall' } }]);
+    assert.equal(game.openWindow, 'travel', 'until the hero is there');
+    game.handleMessage({ data: JSON.stringify({ type: 'RejoinGameResponse', payload: { success: true, playerId: PLAYER_ID, roomId: 'the-moor' } }) });
+    game.handleGameStateUpdate({ objectStates: {} });
+    assert.deepEqual([game.openWindow, game.travel], [null, null], 'in another zone');
+});

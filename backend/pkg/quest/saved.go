@@ -21,15 +21,16 @@ const (
 	// before them would forget. It went up to 11 with mana, though no field is new: a server from before it does not know
 	// Intelligence and the spells, and would free all points of a hero that has some on them. And it went up to 12 with Frost
 	// and Lightning, again without a new field: a server from before them would free all ranks of a hero that has learned one
-	// of their skills. It went up to 13 with the facts, which a server from before them would forget, and give their rewards
-	// again.
-	savedVersion = 13
-	// stormVersion has no facts. manaVersion is from before Frost and Lightning too. slotsVersion has no Intelligence and
-	// no spells either. bossesVersion has no slots either. activesVersion has no bosses either. gatesVersion is from
-	// before there were active skills either. skillsVersion has no gates either, attributesVersion no skills either,
-	// experienceVersion no attributes either, and zonesVersion, the first with zones, no experience either. All else is
-	// as in savedVersion
-	stormVersion      = 12
+	// of their skills. It went up to 13 with the fires that heroes have touched, which one from before them would forget, and
+	// to 14 with the facts, which one from before them would forget, and give their rewards again.
+	savedVersion = 14
+	// firesVersion has no facts. frostVersion is from before heroes kept their fires either: each hero has its checkpoint as
+	// the only one. manaVersion is from before Frost and Lightning either. slotsVersion has no Intelligence and no spells
+	// either. bossesVersion has no slots either. activesVersion has no bosses either. gatesVersion is from before there were
+	// active skills either. skillsVersion has no gates either, attributesVersion no skills either, experienceVersion no
+	// attributes either, and zonesVersion, the first with zones, no experience either. All else is as in savedVersion
+	firesVersion      = 13
+	frostVersion      = 12
 	manaVersion       = 11
 	slotsVersion      = 10
 	bossesVersion     = 9
@@ -62,8 +63,8 @@ type savedItem struct {
 	Y    float64 `json:"y"`
 }
 
-// savedHero is what outlasts a hero: its checkpoint, its experience, its attributes, its skills, its slots, its facts
-// and what it holds.
+// savedHero is what outlasts a hero: its checkpoint, the fires that it has touched, its experience, its attributes, its
+// skills, its slots, its facts and what it holds.
 type savedHero struct {
 	Version int `json:"version"`
 	// Username is the one that the player of an account had last. A hero without an account has its username as its key
@@ -71,6 +72,9 @@ type savedHero struct {
 	// Zone is the map of the checkpoint. Both are empty before it has one
 	Zone       string `json:"zone,omitempty"`
 	Checkpoint string `json:"checkpoint,omitempty"`
+	// Fires are the checkpoints that it has touched, also in other zones, and its checkpoint is one of them. One that no
+	// map has any more is left out
+	Fires []savedFire `json:"fires,omitempty"`
 	// XP is all of its experience. Its level is not saved, as it follows from that
 	XP int `json:"xp,omitempty"`
 	// Attributes are the points that it has spent
@@ -84,6 +88,11 @@ type savedHero struct {
 	Items []heldItem `json:"items,omitempty"`
 	// Equipped is the ID of one of the items, or empty
 	Equipped string `json:"equipped,omitempty"`
+}
+
+type savedFire struct {
+	Zone string `json:"zone"`
+	ID   string `json:"id"`
 }
 
 type heldItem struct {
@@ -244,6 +253,9 @@ func (r *rules) saveHero(hero *Actor) (json.RawMessage, error) {
 	if hero.checkpoint != nil {
 		saved.Zone, saved.Checkpoint = string(hero.checkpoint.zone), hero.checkpoint.GetID()
 	}
+	for _, touched := range hero.fires {
+		saved.Fires = append(saved.Fires, savedFire{Zone: string(touched.zone), ID: touched.id})
+	}
 	for _, item := range r.items {
 		if item.holder == hero {
 			saved.Items = append(saved.Items, heldItem{ID: item.GetID(), Kind: item.weapon.ID})
@@ -310,10 +322,7 @@ func (r *rules) savedCheckpoint(saved *savedHero) *Checkpoint {
 	if saved.Checkpoint == "" {
 		return nil
 	}
-	if i := slices.IndexFunc(r.checkpoints, func(c *Checkpoint) bool { return c.GetID() == saved.Checkpoint }); i >= 0 {
-		return r.checkpoints[i]
-	}
-	return newCheckpoint(game_maps.MapType(saved.Zone), saved.Checkpoint, 0, 0)
+	return r.checkpointOf(fire{zone: game_maps.MapType(saved.Zone), id: saved.Checkpoint})
 }
 
 // giveBack gives a new hero the items that were saved for its player.
@@ -345,7 +354,7 @@ func checkKind(kind string) error {
 }
 
 // readVersions are those of a savedZone or savedHero that can be read.
-var readVersions = []int{zonesVersion, experienceVersion, attributesVersion, skillsVersion, gatesVersion, activesVersion, bossesVersion, slotsVersion, manaVersion, stormVersion, savedVersion}
+var readVersions = []int{zonesVersion, experienceVersion, attributesVersion, skillsVersion, gatesVersion, activesVersion, bossesVersion, slotsVersion, manaVersion, frostVersion, firesVersion, savedVersion}
 
 var errUnreadable = errors.New("its items cannot be read")
 
@@ -396,7 +405,7 @@ func readZone(document json.RawMessage) (*savedZone, error) {
 // from a release with other numbers, has as much as that. If the points that it has spent on
 // attributes do not fit (see fitAttributes), it has all of them free, and then the same goes for its skills (see
 // fitSkills), which may have needed those points. One from before there were slots has the active skills that it has left
-// in them.
+// in them. Its checkpoint is always among the fires that it has touched, also for one from before those were saved.
 func readHero(document json.RawMessage) (*savedHero, error) {
 	var hero savedHero
 	if err := decodeSaved(document, &hero, readVersions...); err != nil {
@@ -420,6 +429,9 @@ func readHero(document json.RawMessage) (*savedHero, error) {
 	}
 	if hero.Version < slotsVersion {
 		hero.Slots = firstSlots(hero.Skills.ranks()).savedSlots()
+	}
+	if at := (savedFire{Zone: hero.Zone, ID: hero.Checkpoint}); hero.Checkpoint != "" && !slices.Contains(hero.Fires, at) {
+		hero.Fires = append(hero.Fires, at)
 	}
 	return &hero, nil
 }

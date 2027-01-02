@@ -225,27 +225,31 @@ func TestAttributes_Numbers(t *testing.T) {
 	for _, tt := range []struct {
 		weapon       *Weapon
 		better, same string
-		want         []int
+		want         []DamageRange
 	}{
-		{Sword, "str", "dex", []int{25, 26, 28, 30, 33, 39}},
-		{Longsword, "str", "dex", []int{35, 37, 39, 42, 46, 55}},
-		{Bow, "dex", "str", []int{15, 16, 17, 18, 20, 24}},
+		{realWeapons["sword"], "str", "dex", []DamageRange{{22, 28}, {23, 29}, {24, 31}, {26, 34}, {29, 36}, {35, 44}}},
+		{realWeapons["longsword"], "str", "dex", []DamageRange{{34, 56}, {36, 59}, {37, 62}, {41, 67}, {44, 73}, {53, 88}}},
+		{realWeapons["greatsword"], "str", "dex", []DamageRange{{50, 90}, {53, 95}, {55, 99}, {60, 108}, {65, 117}, {79, 141}}},
+		{realWeapons["bow"], "dex", "str", []DamageRange{{12, 18}, {13, 19}, {13, 20}, {14, 22}, {16, 23}, {19, 28}}},
 	} {
-		for i, value := range values {
+		// Each value with the least that can be drawn, and then with the most
+		for n := range 2 * len(values) {
+			i, draw := n/2, drawsLeast
+			if n%2 == 1 {
+				draw = drawsMost
+			}
+			value := values[i]
 			for _, attribute := range []string{tt.better, tt.same, "con"} {
 				room, hero := alone(t)
 				hero.xp = levels.most()
-				if tt.weapon != Sword {
-					room.arm(hero, tt.weapon)
-				}
+				room.arm(hero, tt.weapon)
+				hero.intn = draw
 				room.raise(hero, attribute, value-10)
-				want := tt.weapon.Primary.Damage
+				ends := tt.weapon.Damage
 				if attribute == tt.better {
-					want = tt.want[i]
+					ends = tt.want[i]
 				}
-				if got := hero.numbers().damage; got != want {
-					t.Errorf("%s with %d %s: %d damage, want %d", tt.weapon.ID, value, attribute, got, want)
-				}
+				want := []int{ends.Min, ends.Max}[n%2]
 				room.strikeAhead(hero)
 				room.untilSwing(hero, SwingWindup)
 				// All else is that of the weapon
@@ -395,7 +399,7 @@ func blowUnderWay(t *testing.T, improve func(room *testRoom, hero *Actor), bette
 		weapon          *Weapon
 		afterItIsLoosed bool
 	}{{Sword, false}, {Bow, false}, {Bow, true}} {
-		damage := tt.weapon.Primary.Damage
+		damage := tt.weapon.Damage.Min
 		room, hero := field(t, empty(60, 40), "E")
 		enemy := room.enemy(0)
 		enemy.kind.SpeedPxPerSec, enemy.kind.Attack.Damage = 0, 0

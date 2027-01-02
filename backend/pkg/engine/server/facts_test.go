@@ -157,7 +157,7 @@ func TestWorld_KeepsFacts(t *testing.T) {
 		ann.talksTo(maren, marenAgain)
 
 		second := wt.restart(database)
-		if document := second.document(created.RoomCode); !strings.Contains(document, `"username:ANN":{"version":13,"facts":["maren-met","cart-found"]}`) {
+		if document := second.document(created.RoomCode); !strings.Contains(document, `"username:ANN":{"version":14,"facts":["maren-met","cart-found"]}`) {
 			t.Errorf("the world is saved as %s, want ann with her facts and nothing else", document)
 		}
 		for name, line := range map[string]string{"ann": marenAgain, "cat": marenHello} {
@@ -167,7 +167,7 @@ func TestWorld_KeepsFacts(t *testing.T) {
 		}
 	})
 
-	for version := 1; version <= 12; version++ {
+	for version := 1; version <= 13; version++ {
 		t.Run(fmt.Sprintf("version %d", version), func(t *testing.T) {
 			t.Parallel()
 			// What each version has is that of the ones before it, and more
@@ -188,6 +188,9 @@ func TestWorld_KeepsFacts(t *testing.T) {
 			if version >= 10 {
 				hero += `,"slots":["","","bash",""]`
 				bar = ",,bash,"
+			}
+			if version >= 13 {
+				hero += `,"fires":[{"zone":"vale","id":"checkpoint-5-12"}]`
 			}
 			var state string
 			switch version {
@@ -211,6 +214,7 @@ func TestWorld_KeepsFacts(t *testing.T) {
 			roomState(t, ann.room, ann.id, quest.StateBar, bar)
 			roomState(t, ann.room, ann.id, quest.StateEquipped, "item-1-1")
 			roomState(t, ann.room, ann.id, quest.StateCheckpoint, "checkpoint-5-12")
+			roomState(t, ann.room, ann.id, quest.StateFires, "checkpoint-5-12")
 			ann.walk(ann.room, ann.id, 160, 190)
 			ann.talksTo(maren, marenHello)
 		})

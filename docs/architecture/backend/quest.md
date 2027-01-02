@@ -36,6 +36,8 @@ can [control its enemies](enemy-control.md).
 | [boss.go](boss.md) | The script of the Warden, a boss, its hall, and what it leaves |
 | [paths.go](../../../backend/pkg/quest/paths.go) | [Path finding](enemies.md#path-finding) for script-only enemies |
 | [passage.go](../../../backend/pkg/quest/passage.go) | The [passages](zones.md#passages), and what a hero takes along |
+| [fires.go](../../../backend/pkg/quest/fires.go) | The [fires](zones.md#travel) that a hero has touched |
+| [travel.go](../../../backend/pkg/quest/travel.go) | The [travel](zones.md#travel) between them |
 | [gate.go](../../../backend/pkg/quest/gate.go) | The [gates](zones.md#gates), their levers and their bosses |
 | [story.go, story.json](main-quest.md) | The main quest |
 | [npcs.go, npcs/](npcs.md) | The NPCs and their conversations |
@@ -51,14 +53,14 @@ time on the room's sim clock since the tick before:
    its [inputs](enemies.md#controlled-enemies)), takes its attack or [roll](defence.md#the-roll) further and walks, or charges. A
    hero that does neither, and is not staggered, does what it wants with an [item](items.md#actions) before its next attack or roll
    begins. After its walk its [conversation](npcs.md#the-actions) begins, goes on by the choice that
-   its player made, with the fact and the reward of that, or ends.
+   its player made, with the fact and the reward of that, or ends, and it may [travel](zones.md#travel) to another fire.
    Then the [gates](zones.md#gates) open to whose levers a hero has come, and the [searches](enemies.md#path-finding) of this tick are done.
 3. The bolts fly and the blows that are due fall, in the [order](defence.md#when-an-attack-settles) of their
    attackers. Nobody dies before all have, so two actors can kill each other. Before them settle the blows on heroes
    whose [hold](defence.md#the-hold) has passed, and after them the [heals and taunts](progression.md#challenge) that are due.
 4. Those without health die, the kills are counted, and the heroes get their [experience](progression.md#who-gets-it).
 5. Each actor, item and gate whose state changed and each bolt goes into the update.
-6. The heroes that touch a [passage](zones.md#passages), and the dead whose time has come and whose checkpoint is in another zone, leave.
+6. The heroes that touch a [passage](zones.md#passages) or [travel](zones.md#travel) to another zone, and the dead whose time has come and whose checkpoint is in another zone, leave.
 
 Actors are looked up in a [grid](physics.md) of 100 px cells, so the cost of a tick grows with the
 number of enemies, not its square: about 1 µs for an enemy without path finding. With 15
@@ -109,7 +111,7 @@ client](../frontend/objects.md#individual-game-objects), but no rule.
   enemy but a [boss](boss.md#what-it-leaves) returns to its home, a hero to its checkpoint, both with full health, stamina and mana, which for a hero follow from its [attributes](progression.md#attributes) and [skills](progression.md#skills).
 - **Checkpoints.** A hero that comes within 36 px of a checkpoint returns there from then on. Until it
   has touched one it returns to the start of the map, in a world of several [zones](zones.md) to that of the first. Several heroes at one place stand around it.
-- **Leaving.** A player that leaves keeps its checkpoint, its items, its [experience, its attributes and its skills](progression.md), and its [facts](npcs.md#facts-and-conditions) for its account or username
+- **Leaving.** A player that leaves keeps its checkpoint, its [fires](zones.md#travel), its items, its [experience, its attributes and its skills](progression.md), and its [facts](npcs.md#facts-and-conditions) for its account or username
   ([items](items.md#death-leaving-and-reset)). Its statistics go.
 
 ## Attack mechanics
@@ -119,7 +121,7 @@ The `Mechanic` of an attack is how its blow reaches others. None harms the attac
 - **Sweep** (`sweep()`): hits everyone that it touches and no wall hides, at once. It covers a sector, from the middle of the
   attacker to the end of its reach, and touches whose footprint, the circle of its radius, has a point in it (`strikesFrom()`). So
   it also hits who is so near that its footprint covers the middle of the attacker, even from behind. The skeleton,
-  the marauder and the shieldbearer reach 28 px from their edge, and a hero with a sword 34 px. Half an arc of at least π is all round.
+  the marauder and the shieldbearer reach 28 px from their edge, a sword 34 px. Half an arc of at least π is all round.
 - **Shot** (`loose()`): sends a bolt from the middle of the attacker, or several (`Attack.Bolts`), evenly to both sides of where it looks. Each
   settles by itself.
 - **Charge** (`charge()`, `trample()`): the attacker moves straight on, for the brute at 450 px/s for
@@ -176,7 +178,9 @@ type `hero` or `enemy`) has:
 | `atk`, `cd`, `bar`, `mp`, `mmp` | Heroes only: the active skill that it uses now, when its cooldowns end, its slots and its mana now and at most ([keys](progression.md#state-keys)) |
 | `talk`, `goal` | Heroes only: its [conversation](npcs.md#state) and its [goal](main-quest.md#the-goal) |
 | `cp` | Heroes only: the ID of its checkpoint, empty for the start |
-| `wpn`, `eq` | Heroes only: its weapon, and the ID of the item that it is ([items](items.md#items)) |
+| `fires` | Heroes only: the IDs of all [fires](zones.md#travel) that it has touched, as one text with commas |
+| `hunted` | Heroes only: whether an enemy has it as its target, so that it cannot [travel](zones.md#travel) |
+| `wpn`, `eq`, `times` | Heroes only: its weapon, its [item](items.md#items) and how long its [attacks](items.md#weapons-and-attack-sets) take |
 
 A `bolt` has `id`, `x`, `y`, `dx`, `dy`, `dir`, `rad`, the `fac` of its shooter, `atk`, its skill or empty, and `z`, only how high it is drawn. A `checkpoint` has `id`,
 `x` and `y`, an `item` has [its own keys](items.md#items), an `npc` [too](npcs.md#state), a `passage` has `id`, `x`, `y` and `name`, that of the map it leads to, and a `gate` has `id`, `x`, `y`, `pts`, `lever` (`X` and `Y`, if any) and `open`. IDs of checkpoints, enemies and items name

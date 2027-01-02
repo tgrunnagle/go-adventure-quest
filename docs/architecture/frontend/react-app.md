@@ -184,7 +184,8 @@ children (what else lies over the game)
   once for each change
 - `onHeroSheetChange` - Sets the level, the attributes and the skills of the hero, in the same way
 - `onTalkChange` - Sets the line of the [conversation](talk-window.md), or null
-- `onOpenWindowChange` - Which window is open: `menu`, `inventory`, `hero` or null
+- `onTravelChange` - Sets the [travels](travel-window.md) that the hero can begin, or null
+- `onOpenWindowChange` - Which window is open: `menu`, `inventory`, `hero`, `travel` or null
 - `onUnmarkedChange` - Sets who is listed below the [zone map](#zone-map), or null in a room without one, once for each
   change
 - `onZoneMapOpenChange` - Shows and hides the zone map
@@ -205,7 +206,7 @@ over with a "Back to the lobby" button, and with "Sign in" too if the login has 
 - **The corner** at the top left, always: the world's name and the zone, "Menu (Esc)", "Map (M)" in a world, and for a hero "Inventory (I)" and "Hero (K)". With free
   points the last one says how many, of attributes and skills together: "Hero (K): 4".
 - **The text of a spectator** at the bottom.
-- **The menu** ([GameMenu](../../../frontend/src/components/GameMenu.js)) or the window of the [inventory](#inventory-window) or the [hero](#hero-window), at the
+- **The menu** ([GameMenu](../../../frontend/src/components/GameMenu.js)) or the window of the [inventory](#inventory-window), the [hero](#hero-window) or the [fires](travel-window.md), at the
   right. `openWindow` of `GameModule` says which one is open, so opening one closes the others.
 - **The [talk window](talk-window.md#the-window)** at the bottom right, in a conversation, whatever `openWindow` says.
 - **Messages** in the middle at the top: "Connecting to server...", an error, or the [way back](#the-way-back), so they show
@@ -279,8 +280,9 @@ the page joins the world again by itself: `useWayBack()` in [useWayBack.js](../.
 
 [InventoryWindow](../../../frontend/src/components/InventoryWindow.js), which `GameWrapper` shows over the
 right of the game while the player has it open: with I, the "Inventory (I)" button or its own **Close**. It
-lists the weapons of the hero in the order in which Q goes through them, the sword first, each with its name,
-damage, with the [attributes](../backend/progression.md#attributes) and the [skills](../backend/progression.md#skills) of the hero, and attack set. The equipped one says "Equipped" and the others have **Equip**. All but the sword have
+lists the weapons of the hero in the order in which Q goes through them, the sword first, each with its name
+and what it does (`detailsOf()` in Inventory.js), such as "22–28 damage, melee, 0.4 s, reach 34" or for a bow "range 360": the range of its damage with the [attributes](../backend/progression.md#attributes) and the
+[skills](../backend/progression.md#skills) of the hero, its attack set, how long an attack takes by the hero's `times`, and how far it goes. The equipped one says "Equipped" and the others have **Equip**. All but the sword have
 **Drop**. The list is `inventory` of `GameModule`, which follows the server's updates, so it changes with
 each pickup and only once the server has done what a button asks. The buttons are disabled while the hero is
 dead.
@@ -291,7 +293,7 @@ As the [menu](#overlay-and-menu), it is not modal, and a click in it is no attac
 
 [HeroWindow](../../../frontend/src/components/HeroWindow.js) shows `heroSheet` of `GameModule`: the level, and two parts, each with its free points and its own
 **Take back all points**. "Attributes" has each [attribute](../backend/progression.md#attributes) with its value and what it gives now. "Skills" has the
-[skill trees](../backend/progression.md#skills), and each skill with its rank as "2 / 5" and what it gives now and at the next rank. It opens and closes with K, "Hero (K)" or its **Close**, and
+[skill trees](../backend/progression.md#skills), and each skill with its rank as "2 / 5" and what it gives now and at the next rank, the damage of one that works with the weapon in hand as a range. It opens and closes with K, "Hero (K)" or its **Close**, and
 otherwise works as the inventory window does, in whose place it opens.
 
 - **+1** and **+5** spend points on an attribute, +5 as many as there are up to five. They are disabled without a free point.

@@ -4,8 +4,10 @@ import GameMenu from './GameMenu';
 import HeroWindow from './HeroWindow';
 import InventoryWindow from './InventoryWindow';
 import TalkWindow from './TalkWindow';
+import TravelWindow from './TravelWindow';
 import ZoneMapWindow from './ZoneMapWindow';
 import { canSignIn, INSECURE_TEXT, signIn, useLogin } from '../login';
+import { useMaps } from '../useMaps';
 
 const GameWrapper = ({
   roomId,
@@ -50,7 +52,10 @@ const GameWrapper = ({
   const [heroSheet, setHeroSheet] = useState(null);
   // The line of the conversation that it is in, or null without one
   const [talk, setTalk] = useState(null);
-  // The window that is open: 'menu', 'inventory', 'hero' or null
+  // The travels that it can begin from the fire beside it, or null without one
+  const [travel, setTravel] = useState(null);
+  const maps = useMaps(Boolean(travel));
+  // The window that is open: 'menu', 'inventory', 'hero', 'travel' or null
   const [openWindow, setOpenWindow] = useState(null);
 
   // The next page begins without a window, also after the browser's Back button, which leaves the game open
@@ -106,6 +111,7 @@ const GameWrapper = ({
         onInventoryChange: setInventory,
         onHeroSheetChange: setHeroSheet,
         onTalkChange: setTalk,
+        onTravelChange: setTravel,
         onOpenWindowChange: setOpenWindow,
         onUnmarkedChange: setUnmarked,
         onZoneMapOpenChange: setZoneMapOpen,
@@ -224,6 +230,15 @@ const GameWrapper = ({
           onAssign={(id, slot) => window.gameInstance?.assignSlot(id, slot)}
           onResetSkills={() => window.gameInstance?.resetSkills()}
           onClose={toggleHero}
+        />
+      )}
+
+      {travel && openWindow === 'travel' && (
+        <TravelWindow
+          travel={travel}
+          maps={maps}
+          onTravel={(id) => window.gameInstance?.travelTo(id)}
+          onClose={() => window.gameInstance?.toggleTravel()}
         />
       )}
 

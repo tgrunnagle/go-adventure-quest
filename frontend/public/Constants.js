@@ -223,6 +223,9 @@ export class Constants {
     static NPC_NAME_ABOVE_PX = 8; // from its picture up to the middle of its name
     static NPC_PROMPT_OFFSET_PX = 18; // from its place down to the middle of the text
 
+    static TRAVEL_PX = 36; // how far a hero can be from a fire to travel, CheckpointTouchPx on the server
+    static FIRE_PROMPT_OFFSET_PX = 22; // from its place down to the middle of the text
+
     static PASSAGE_RADIUS_PX = 24; // how near a hero gets to go through, PassageTouchPx on the server
     static PASSAGE_POST_COLOR = '#6d7685';
     static PASSAGE_POST_TOP_COLOR = '#b4c0d0';
@@ -234,7 +237,8 @@ export class Constants {
     static LEVER_CLOSED_COLOR = '#dd5a4c';
     static LEVER_OPEN_COLOR = '#8fc470';
     // How long after a press for the next weapon another press goes on from it, rather than from the weapon
-    // that the server says. Longer than any attack, roll or stagger of a hero, for whose end the server waits
+    // that the server says, and how long the prediction attacks with a weapon that the player asked for. The server
+    // waits for the end of what the hero does, which takes longer only with a Bash or a Whirl of a greatsword
     static WEAPON_WANTED_MS = 1000;
 
     // The zone map (see ZoneMap.js), in pixels of the page. The game shows through its colours

@@ -131,3 +131,19 @@
   border-width: calc(3 * var(--art-px));
   font-family: var(--text-font); /* The 5 of --title-font looks like an S */
 }
+
+/* That of the fires: a list for each zone */
+.travel-window h3 {
+  margin: 0;
+  color: var(--brass);
+  font-size: 1.2rem;
+  text-align: left;
+}
+
+.travel-window p {
+  margin: 0 0 0.5rem;
+}
+
+.travel-window [role='status'] {
+  color: var(--warning);
+}

@@ -17,7 +17,7 @@ const GameControls = () => (
     <p>Challenge works with any weapon: it heals you, and enemies near you turn on you</p>
     <p><strong>E</strong> also to talk to somebody near you, if there is nothing to pick up. Then <strong>1</strong> to <strong>4</strong> or a click to answer, and <strong>Escape</strong> to end the conversation. Walk away or get hurt, and it ends too</p>
     <p><strong>M</strong> to open or close the map of the zone, which shows where the other players are</p>
-    <p>Touch a fire to come back there after you die</p>
+    <p>Touch a fire to come back there after you die. Beside a fire, <strong>T</strong> opens or closes the window with all that you have touched, to travel to another one while no enemy is after you</p>
     <p><strong>Escape</strong> to open or close the menu, which has the sound in its settings</p>
     <p>With an Xbox controller:</p>
     <p><strong>Left stick</strong> or <strong>D-pad</strong> to walk</p>

@@ -387,6 +387,38 @@ func TestReward_Reset(t *testing.T) {
 	}
 }
 
+// A hero of the version from before facts has its fires and its slots, and no fact. Once it has one, all three are saved
+// together and there again, and a hero from before fires were kept has its checkpoint as the only one.
+func TestLoad_FiresAndFacts(t *testing.T) {
+	t.Parallel()
+	const before = `"zone":"test","checkpoint":"` + westFire + `","fires":[{"zone":"home","id":"` + homeFire + `"},{"zone":"test","id":"` + westFire + `"}],"xp":160,"skills":{"bash":1},"slots":["","","bash",""]`
+	room := travelRoom(t, false, nil)
+	ann := engine.Owner{Username: "ann"}
+	room.saved[ann] = json.RawMessage(`{"version":13,` + before + `}`)
+	hero := room.join("ann")
+	if got := hero.firesText(); got != homeFire+","+westFire || len(hero.facts) != 0 {
+		t.Errorf("the hero opens with the fires %q and the facts %q, want both fires and no fact", got, hero.facts)
+	}
+	barIs(t, "opened", room, hero, ",,bash,")
+
+	hero.facts, hero.hasChanged = []string{"a"}, true
+	room.save()
+	if got, want := string(room.saved[ann]), `{"version":14,`+before+`,"facts":["a"]}`; got != want {
+		t.Errorf("the hero is saved as\n%s\nwant\n%s", got, want)
+	}
+	again := travelRoom(t, false, nil)
+	again.saved[ann] = room.saved[ann]
+	again.saved[engine.Owner{Username: "ben"}] = json.RawMessage(`{"version":12,"zone":"test","checkpoint":"` + eastFire + `"}`)
+	hero = again.join("ann")
+	if got := hero.firesText(); got != homeFire+","+westFire || !slices.Equal(hero.facts, []string{"a"}) {
+		t.Errorf("opened again the hero has the fires %q and the facts %q", got, hero.facts)
+	}
+	barIs(t, "opened again", again, hero, ",,bash,")
+	if ben := again.join("ben"); ben.firesText() != eastFire || len(ben.facts) != 0 {
+		t.Errorf("the hero of version 12 has the fires %q and the facts %q, want its checkpoint and none", ben.firesText(), ben.facts)
+	}
+}
+
 // Two files of NPCs, where one depends on what another map's notes.
 const (
 	smithFile = `[{"id": "smith", "name": "Smith", "look": "maren", "cell": {"x": 6, "y": 9}, "starts": [{"line": "again", "if": [{"fact": "seen"}, {"fallen": "warden"}]}, {"line": "hello"}],

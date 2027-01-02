@@ -184,7 +184,7 @@ func TestParry_Mechanics(t *testing.T) {
 			health := enemy.health
 			for i := range 75 {
 				actIs(t, "parried", enemy, ActStagger)
-				if lost, strikes := health-enemy.health, i/25; i%25 == 0 && lost != strikes*Sword.Primary.Damage {
+				if lost, strikes := health-enemy.health, i/25; i%25 == 0 && lost != strikes*Sword.Damage.Min {
 					t.Errorf("%s: %d strikes in the stagger take %d health", cell, strikes, lost)
 				}
 				if i == 0 || i == 25 {

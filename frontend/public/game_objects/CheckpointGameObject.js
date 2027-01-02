@@ -1,7 +1,7 @@
 import { project } from '../Camera.js';
 import { Constants } from '../Constants.js';
 import { FRAMES, sprites } from '../Sprites.js';
-import { GameObjectWithPosition } from './GameObject.js';
+import { drawAtScale, drawLabel, GameObjectWithPosition } from './GameObject.js';
 
 const FIRE_FRAME_MS = 180;
 const FIRE_BELOW_PX = 8; // from its place down to the lower edge of its stones
@@ -29,5 +29,11 @@ export class CheckpointGameObject extends GameObjectWithPosition {
         const frame = isLit ? `fireLit${Math.floor(timestamp / FIRE_FRAME_MS) % 2}` : 'fireOut';
         const { left, top } = this.bodyBox(timestamp);
         sprites.draw(canvasCtx, frame, left, top);
+    }
+
+    // Says below it which key opens the window with the other fires (see fireToTravelFrom in Travel.js)
+    drawPrompt(canvasCtx, timestamp, gamePxPerOverlayPx) {
+        const { x, y } = project(this.place(timestamp));
+        drawAtScale(canvasCtx, x, y + Constants.FIRE_PROMPT_OFFSET_PX, gamePxPerOverlayPx, () => drawLabel(canvasCtx, 'T to travel'));
     }
 }

@@ -7,7 +7,9 @@ import { itemInReach, weaponsOf } from './Inventory.js';
 import { hasManaFor, heroSheet, manaCostOf, SLOT_COUNT, slotsOf, worksWith } from './Progression.js';
 import { sprites } from './Sprites.js';
 import { npcInReach, readTalk } from './Talk.js';
+import { readTravel } from './Travel.js';
 import { overlayScaleOf, viewOf } from './View.js';
+import { DEFAULT_WEAPON } from './Weapons.js';
 import { isWalkKey, turnWalkKeys } from './WalkKeys.js';
 import { drawZoneMap, marksOf, unmarkedOf, zoneMapScale, zoneMapSize } from './ZoneMap.js';
 
@@ -22,7 +24,8 @@ const defaultOptions = () => {
     onInventoryChange: null,
     onHeroSheetChange: null,
     onTalkChange: null,
-    // Called with the window that is open, MENU, INVENTORY or HERO, or null without any
+    onTravelChange: null,
+    // Called with the window that is open, MENU, INVENTORY, HERO or TRAVEL, or null without any
     onOpenWindowChange: null,
     onUnmarkedChange: null,
     onZoneMapOpenChange: null,
@@ -57,6 +60,7 @@ const MOUSE = 'mouse';
 const MENU = 'menu';
 const INVENTORY = 'inventory';
 const HERO = 'hero';
+const TRAVEL = 'travel';
 
 // The name of the walking key of a keyboard event, or null if it is another key
 const walkKey = (e) => {
@@ -118,7 +122,9 @@ class Game {
     // not know yet
     this.talkState = '';
     this.isTalkLeft = false;
-    // MENU, INVENTORY, HERO or null. The zone map is apart from them
+    // The travels that the hero can begin, as { here, fires, isHunted } (see readTravel in Travel.js), or null away from a fire
+    this.travel = null;
+    // MENU, INVENTORY, HERO, TRAVEL or null. The zone map is apart from them
     this.openWindow = null;
     // The weapon that the player last asked for, as { id, atMs }: the server equips it after an attack, a roll
     // or a stagger
@@ -260,6 +266,10 @@ class Game {
       this.options.onTalkChange = callbacks.onTalkChange;
       this.options.onTalkChange(this.talk);
     }
+    if (callbacks.onTravelChange) {
+      this.options.onTravelChange = callbacks.onTravelChange;
+      this.options.onTravelChange(this.travel);
+    }
     if (callbacks.onOpenWindowChange) {
       this.options.onOpenWindowChange = callbacks.onOpenWindowChange;
       this.options.onOpenWindowChange(this.openWindow);
@@ -343,6 +353,7 @@ class Game {
     this.setHeroSheet(null);
     this.setTalk(null);
     this.isTalkLeft = false;
+    this.setTravel(null);
     this.setParty(null);
     this.keysPressed.clear();
     this.walkKeys = [];
@@ -676,6 +687,9 @@ class Game {
     }
     // No conversation goes on in another zone
     this.updateTalk();
+    // Nor does the hero stay beside its fire
+    const { gameObjects } = this.gameStateManager;
+    this.setTravel(readTravel(gameObjects, this.ownHero() && gameObjects[this.playerInfo.playerId]));
     // Until then the page keeps the settings and the items of the zone before, and its windows stay open
     if (this.awaitsNewZone) return;
     this.setSettings(this.gameStateManager.settings);
@@ -765,7 +779,16 @@ class Game {
     else this.choose(this.talk.selected);
   }
 
-  // Opens MENU, INVENTORY or HERO in place of the window that is open, or with null closes that
+  // Sets the travels that the hero can begin, and tells the page if they changed. Without any, and at another fire, their
+  // window closes
+  setTravel(travel) {
+    if (this.openWindow === TRAVEL && travel?.here !== this.travel?.here) this.setOpenWindow(null);
+    if (JSON.stringify(travel) === JSON.stringify(this.travel)) return;
+    this.travel = travel;
+    if (this.options.onTravelChange) this.options.onTravelChange(travel);
+  }
+
+  // Opens MENU, INVENTORY, HERO or TRAVEL in place of the window that is open, or with null closes that
   setOpenWindow(name) {
     if (name === this.openWindow) return;
     this.openWindow = name;
@@ -784,6 +807,17 @@ class Game {
 
   toggleHero() {
     this.toggleHeroWindow(HERO);
+  }
+
+  // Opens the window with the fires, beside one from which the hero can travel, or closes it
+  toggleTravel() {
+    if (this.openWindow === TRAVEL) this.setOpenWindow(null);
+    else if (this.travel) this.setOpenWindow(TRAVEL);
+  }
+
+  // Lets the hero travel to a fire that it has touched. The window closes once it is there
+  travelTo(id) {
+    this.sendInput('Action', { type: 'travel', target: id });
   }
 
   // Spends points on an attribute, as many as asked for or as there are. Unlike actions with items, those with
@@ -865,6 +899,7 @@ class Game {
   // one that waits for the end of an attack, a roll or a stagger, so whatever was wanted before is no more
   sendItemAction(action) {
     this.wantedWeapon = null;
+    this.gameStateManager.prediction.wantWeapon(null, performance.now());
     const hero = this.ownHero();
     if (!hero || hero.dead) return false;
     return this.sendInput('Action', action);
@@ -890,11 +925,16 @@ class Game {
 
   // Equips a held item, or the sword for ''
   equip(id) {
-    if (this.sendItemAction({ type: 'equip', target: id })) this.wantedWeapon = { id, atMs: performance.now() };
+    if (!this.sendItemAction({ type: 'equip', target: id })) return;
+    this.wantedWeapon = { id, atMs: performance.now() };
+    const { gameObjects, prediction } = this.gameStateManager;
+    prediction.wantWeapon(id ? gameObjects[id]?.serverState.kind : DEFAULT_WEAPON, this.wantedWeapon.atMs);
   }
 
+  // Drops a held item. Without the one in its hands the hero has the sword
   dropItem(id) {
-    this.sendItemAction({ type: 'drop', target: id });
+    if (!this.sendItemAction({ type: 'drop', target: id })) return;
+    if (this.ownHero().eq === id) this.gameStateManager.prediction.wantWeapon(DEFAULT_WEAPON, performance.now());
   }
 
   // Equips the weapon after the one that the hero has, or that the player asked for just before, as in an
@@ -1021,6 +1061,7 @@ class Game {
       if (isKeyPress(e, 'Q')) this.nextWeapon();
       if (isKeyPress(e, 'I')) this.toggleInventory();
       if (isKeyPress(e, 'K')) this.toggleHero();
+      if (isKeyPress(e, 'T')) this.toggleTravel();
       if (isKeyPress(e, 'M')) this.toggleZoneMap();
       if (isKeyPress(e, 'Z')) this.switchLock();
       for (let slot = 1; slot <= SLOT_COUNT; slot++) {

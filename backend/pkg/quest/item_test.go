@@ -190,7 +190,7 @@ func TestEquip_DuringAttack_Waits(t *testing.T) {
 	if enemy.health != Skeleton.MaxHealth-35 || longsword.holder != hero || hero.weapon() != Longsword {
 		t.Errorf("in the attack: health %d, want a blow of 35 by a hero that holds the longsword", enemy.health)
 	}
-	room.run(120 * time.Millisecond)
+	room.run(420 * time.Millisecond)
 	itemIs(t, "after the attack", longsword, hero.x, hero.y, "")
 	if hero.weapon() != Sword {
 		t.Error("the hero does not have the sword after it dropped its weapon")

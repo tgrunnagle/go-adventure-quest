@@ -782,6 +782,15 @@ func (r *GameRoom) FirstMap() game_maps.MapType {
 	return r.world.mapType
 }
 
+// ZoneMaps returns the maps of the zones of the world.
+func (r *GameRoom) ZoneMaps() []game_maps.Map {
+	zoneMaps := make([]game_maps.Map, 0, len(r.world.zones))
+	for _, zone := range r.world.zones {
+		zoneMaps = append(zoneMaps, zone.Map())
+	}
+	return zoneMaps
+}
+
 // SavedZones returns what the rules of each zone of the world last saved.
 func (r *GameRoom) SavedZones() (map[game_maps.MapType]json.RawMessage, int64) {
 	return r.world.savedZones()

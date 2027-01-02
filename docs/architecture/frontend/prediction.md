@@ -49,10 +49,18 @@ not acknowledged. A rejoin and a reset set `ack`, `ackMs` and `wait` to 0 (`Acto
 
 **Rules.** The page has one number of its own for how a hero moves: the tick, `TICK_MS` in Prediction.js, a copy of `DefaultTickInterval`
 in [game_room.go](../../../backend/pkg/engine/server/game_room.go) that has to change with it. The others come from the server. `RejoinGameResponse` brings them as `moves`
-(`Moves` in moves.go): the speeds of the walk and under the guard, the speed and the times of the roll, the times of
-each attack set and of each active skill, how long a press waits, and how far back it can count. What a page does with them is a copy of the rules in
+(`Moves` in moves.go): the speeds of the walk and under the guard, the speed and the times of the roll, how long a press
+waits, and how far back it can count. (It also has the times of each attack set and active skill, which this page does not read.) What a page does with them is a copy of the rules in
 `PredictedHero`, so a change of `rules.move()`, `rules.roll()`, `startPressed()`, `advanceSwing()`, `advanceAct()` or `updateGuard()` needs the
 same change there.
+
+**The times of an attack** depend on the weapon, and come with the state of the hero as [`times`](../backend/items.md#weapons-and-attack-sets) (`parseTimes()` in
+Progression.js). The page looks up the weapon, or `<weapon>+<skill>`, when a press begins (`timesOf()`), and begins nothing without an entry. So it needs to know neither the weapon nor the skill by its ID.
+An attack keeps the times that it began with, also when `times` changes in it or loses its entry (`Prediction.attack`).
+
+**A change of weapon** is not in the state before the server has answered. So `wantWeapon()` notes each weapon that the player asks for, with Q or in the inventory, and an
+attack that begins after that has its times (`weaponAt()`), until a state shows the weapon. The server does not say when it refuses, so after `WEAPON_WANTED_MS`
+(1 s) the weapon in hand counts again. To drop the weapon in hand asks for the sword. To pick up or to drop something else ends the wait too, as on the server a newer action replaces the one that waits.
 
 ## The replay
 
@@ -69,8 +77,7 @@ have yet, each at the time at which its player pressed. Between two states `at()
   150 ms an attack that is pressed more than 100 ms before the end of the one before is forgotten, on both sides.
 - **What cannot begin** does not: an attack, a skill or a roll of a dead hero, of one without stamina, or of one in another move. A spell needs its whole mana instead (`hasManaFor()`), less what the
   spells cost that the page has begun since the state. What comes back meanwhile is not predicted. Nor does a skill
-  without a rank (`skills`), with the wrong weapon (`worksWith()` in Progression.js; Challenge and the spells work with any), or in its cooldown (`cd`). How long the cooldown of one that the page has begun is only the server knows, so until its
-  answer the page does not begin that skill again. The stamina that a move costs is
+  without a rank (`skills`), with the wrong weapon, which `times` has no entry for, or in its cooldown (`cd`, or for one that the page has begun what `times` says). The stamina that a move costs is
   not predicted. If the server refuses one after all, the correction takes it back.
 - **Walls.** `Solids.slide()` in Movement.js is the counterpart of `Solids.Slide()` on the
   [server](../backend/physics.md#movement-seen-from-above), over the blocks and the closed [gates](../backend/zones.md#gates) that the page holds.

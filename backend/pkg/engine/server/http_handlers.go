@@ -112,6 +112,10 @@ func mapInfos(game engine.Game) ([]MapInfo, error) {
 			return nil, err
 		}
 		canvasSizeX, canvasSizeY := md.CanvasSizePx()
+		fires := make([]FireInfo, 0, len(md.Fires))
+		for _, fire := range md.Fires {
+			fires = append(fires, FireInfo{ID: md.FireID(fire), Name: fire.Name})
+		}
 		infos = append(infos, MapInfo{
 			Type:        string(md.MapType),
 			Name:        md.MapName,
@@ -120,6 +124,7 @@ func mapInfos(game engine.Game) ([]MapInfo, error) {
 			CanvasSizeY: canvasSizeY,
 			Theme:       md.Theme,
 			Layout:      layout,
+			Fires:       fires,
 		})
 	}
 	return infos, nil
