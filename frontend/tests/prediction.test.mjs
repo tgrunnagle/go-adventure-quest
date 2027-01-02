@@ -561,6 +561,23 @@ test('the page predicts with the weapon that Q has asked for', async (t) => {
     assert.deepEqual([1889, 1891].map(swing), ['windup', 'recovery']);
 });
 
+test('the page predicts with the sword once the weapon in hand is dropped, and with that weapon if another one is', async (t) => {
+    for (const [dropped, windupMs] of [['i', 140], ['j', 240]]) {
+        const { drawnAt, game } = await startedGame(t);
+        const item = { objectType: 'item', id: 'i', kind: 'longsword', x: 100, y: 100, own: PLAYER_ID };
+        const hero = heroState(PLAYER_ID, stateOf({ ...ARMED, wpn: 'longsword', eq: 'i' }));
+        game.handleGameStateUpdate({
+            seq: 50, simTimeMs: 1000, fullUpdate: true, objectStates: { [PLAYER_ID]: hero, i: item, j: { ...item, id: 'j', kind: 'bow' } },
+        });
+        game.dropItem(dropped);
+        game.attack({ x: 200, y: 100 });
+        for (const [ms, sw] of [[999 + windupMs, 'windup'], [1001 + windupMs, 'recovery']]) {
+            drawnAt(ms);
+            assert.equal(game.gameStateManager.gameObjects[PLAYER_ID].shown.sw, sw, `${dropped} dropped, at ${ms}`);
+        }
+    }
+});
+
 test('the inputs that move the hero have numbers, which begin anew after a rejoin', async (t) => {
     const { game, press, release, rejoin, sent, clock } = await startedGame(t);
     const withNumber = ({ type, payload }, n, seenMs = clock.ms) => ({ type, payload: { ...payload, n, ...(seenMs && { seenMs }) } });

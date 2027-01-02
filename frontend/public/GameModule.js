@@ -898,8 +898,10 @@ class Game {
     prediction.wantWeapon(id ? gameObjects[id]?.serverState.kind : DEFAULT_WEAPON, this.wantedWeapon.atMs);
   }
 
+  // Drops a held item. Without the one in its hands the hero has the sword
   dropItem(id) {
-    this.sendItemAction({ type: 'drop', target: id });
+    if (!this.sendItemAction({ type: 'drop', target: id })) return;
+    if (this.ownHero().eq === id) this.gameStateManager.prediction.wantWeapon(DEFAULT_WEAPON, performance.now());
   }
 
   // Equips the weapon after the one that the hero has, or that the player asked for just before, as in an
