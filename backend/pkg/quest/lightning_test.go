@@ -313,7 +313,7 @@ func TestFrostAndLightning_Numbers(t *testing.T) {
 	t.Parallel()
 	check := func(what string, hero *Actor, skill string, damage int, mana float64, cooldown time.Duration) {
 		t.Helper()
-		use := hero.use(levels.skill(skill))
+		use := hero.use(levels.skill(skill), hero.weapon())
 		if use.attack.Damage != damage || math.Abs(use.cost-mana) > 1e-9 || use.cooldown != cooldown {
 			t.Errorf("%s: %s does %d damage for %v mana and %v, want %d, %v and %v", what, skill, use.attack.Damage, use.cost, use.cooldown, damage, mana, cooldown)
 		}
@@ -362,7 +362,7 @@ func TestFrostAndLightning_Numbers(t *testing.T) {
 		for skill, want := range map[string]time.Duration{
 			"icebolt": 2*time.Second + time.Duration(rank)*400*ms, "nova": 2*time.Second + time.Duration(rank)*400*ms, "firebolt": 0, "lightning": 0, "chain": 0,
 		} {
-			if got := hero.use(levels.skill(skill)).attack.Slow; got != want {
+			if got := hero.use(levels.skill(skill), hero.weapon()).attack.Slow; got != want {
 				t.Errorf("with rank %d of Deep Chill %s slows for %v, want %v", rank, skill, got, want)
 			}
 		}

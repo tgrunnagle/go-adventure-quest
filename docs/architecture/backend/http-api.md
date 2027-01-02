@@ -123,7 +123,7 @@ answers `{success: true}` or `{success: false, error}`:
 | A wrong `roomPassword` | 403 "Invalid room password", a denied access (`reset`, `wrong_password`) |
 
 **Stepped rooms:** `POST /api/createGame` accepts `stepped` (bool) and `seed` (optional int64).
-`seed` seeds the room's random source, which the quest does not draw from; without it the room seeds itself from real
+`seed` seeds the room's random source, which the quest draws the [damage of attacks](items.md#weapons-and-attack-sets) from; without it the room seeds itself from real
 entropy. `stepped: true` requires `trainingMode: true` and a server started with
 `TRAINING_STEP_API_ENABLED=true` (400 otherwise), and at most 256 stepped rooms may exist at once
 (429 beyond that). A stepped room accepts simulation input only through `/api/training/step`, and

@@ -120,7 +120,7 @@ The `Mechanic` of an attack is how its blow reaches others. None harms the attac
 - **Sweep** (`sweep()`): hits everyone that it touches and no wall hides, at once. It covers a sector, from the middle of the
   attacker to the end of its reach, and touches whose footprint, the circle of its radius, has a point in it (`strikesFrom()`). So
   it also hits who is so near that its footprint covers the middle of the attacker, even from behind. The skeleton,
-  the marauder and the shieldbearer reach 28 px from their edge, and a hero with a sword 34 px. Half an arc of at least π is all round.
+  the marauder and the shieldbearer reach 28 px from their edge, a sword 34 px. Half an arc of at least π is all round.
 - **Shot** (`loose()`): sends a bolt from the middle of the attacker, or several (`Attack.Bolts`), evenly to both sides of where it looks. Each
   settles by itself.
 - **Charge** (`charge()`, `trample()`): the attacker moves straight on, for the brute at 450 px/s for
@@ -179,7 +179,7 @@ type `hero` or `enemy`) has:
 | `cp` | Heroes only: the ID of its checkpoint, empty for the start |
 | `fires` | Heroes only: the IDs of all [fires](zones.md#travel) that it has touched, as one text with commas |
 | `hunted` | Heroes only: whether an enemy has it as its target, so that it cannot [travel](zones.md#travel) |
-| `wpn`, `eq` | Heroes only: its weapon, and the ID of the item that it is ([items](items.md#items)) |
+| `wpn`, `eq`, `times` | Heroes only: its weapon, its [item](items.md#items) and how long its [attacks](items.md#weapons-and-attack-sets) take |
 
 A `bolt` has `id`, `x`, `y`, `dx`, `dy`, `dir`, `rad`, the `fac` of its shooter, `atk`, its skill or empty, and `z`, only how high it is drawn. A `checkpoint` has `id`,
 `x` and `y`, an `item` has [its own keys](items.md#items), an `npc` [too](npcs.md#state), a `passage` has `id`, `x`, `y` and `name`, that of the map it leads to, and a `gate` has `id`, `x`, `y`, `pts`, `lever` (`X` and `Y`, if any) and `open`. IDs of checkpoints, enemies and items name

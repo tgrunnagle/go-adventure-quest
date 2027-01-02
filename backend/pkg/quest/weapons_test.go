@@ -38,18 +38,17 @@ func TestItems_DataFile(t *testing.T) {
 	const ms = time.Millisecond
 	melee := Attack{Mechanic: MechanicSweep, Windup: 140 * ms, Recovery: 260 * ms, ReachPx: 34, HalfArcRad: 1.05}
 	ranged := Attack{Mechanic: MechanicShot, Windup: 250 * ms, Recovery: 350 * ms, BoltRadiusPx: 5, BoltSpeedPxPerSec: 420, BoltRangePx: 360}
-	withDamage := func(attack Attack, damage int) Attack {
-		attack.Damage = damage
-		return attack
-	}
+	long, great := melee, melee
+	long.Windup, long.Recovery, long.ReachPx = 240*ms, 460*ms, 46
+	great.Windup, great.Recovery, great.ReachPx, great.HalfArcRad = 350*ms, 650*ms, 60, 1.3
 	if len(items) != 3 {
 		t.Fatalf("%d weapons besides the sword, want 3", len(items))
 	}
 	for _, tt := range []struct{ got, want Weapon }{
-		{*sword, Weapon{ID: "sword", Name: "Sword", AttackSet: "melee", Stamina: 15, Primary: withDamage(melee, 25)}},
-		{*items[0], Weapon{ID: "longsword", Name: "Longsword", Cell: 'L', AttackSet: "melee", Stamina: 20, Primary: withDamage(melee, 35)}},
-		{*items[1], Weapon{ID: "bow", Name: "Bow", Cell: 'W', AttackSet: "ranged", Stamina: 12, Primary: withDamage(ranged, 15)}},
-		{*items[2], Weapon{ID: "greatsword", Name: "Greatsword", AttackSet: "melee", Stamina: 30, Primary: withDamage(melee, 50)}},
+		{*sword, Weapon{ID: "sword", Name: "Sword", AttackSet: "melee", Stamina: 15, Damage: DamageRange{22, 28}, Primary: melee, SetPrimary: melee}},
+		{*items[0], Weapon{ID: "longsword", Name: "Longsword", Cell: 'L', AttackSet: "melee", Stamina: 26, Damage: DamageRange{34, 56}, Primary: long, SetPrimary: melee}},
+		{*items[1], Weapon{ID: "bow", Name: "Bow", Cell: 'W', AttackSet: "ranged", Stamina: 12, Damage: DamageRange{12, 18}, Primary: ranged, SetPrimary: ranged}},
+		{*items[2], Weapon{ID: "greatsword", Name: "Greatsword", AttackSet: "melee", Stamina: 38, Damage: DamageRange{50, 90}, Primary: great, SetPrimary: melee}},
 	} {
 		if tt.got != tt.want {
 			t.Errorf("%s = %+v, want %+v", tt.want.ID, tt.got, tt.want)
@@ -60,8 +59,8 @@ func TestItems_DataFile(t *testing.T) {
 		name, old, new string
 		want           []string
 	}{
-		{"no attack set", `"damage": 15, "attackSet": "ranged"`, `"damage": 15`, []string{`"bow"`, "attack set"}},
-		{"unknown attack set", `"damage": 15, "attackSet": "ranged"`, `"damage": 15, "attackSet": "magic"`, []string{`"bow"`, `"magic"`}},
+		{"no attack set", `"max": 18}, "attackSet": "ranged"`, `"max": 18}`, []string{`"bow"`, "attack set"}},
+		{"unknown attack set", `"max": 18}, "attackSet": "ranged"`, `"max": 18}, "attackSet": "magic"`, []string{`"bow"`, `"magic"`}},
 		{"no primary", `"primary": {"mechanic": "sweep"`, `"second": {"mechanic": "sweep"`, []string{`"melee"`, `"primary"`}},
 		{"unknown mechanic", `"mechanic": "shot"`, `"mechanic": "spell"`, []string{`"ranged"`, `"primary"`, `"spell"`}},
 		{"no number of a shot", `, "boltRangePx": 360`, ``, []string{`"ranged"`, `"primary"`, "boltRangePx"}},
@@ -70,8 +69,21 @@ func TestItems_DataFile(t *testing.T) {
 		{"distance of the script", `"boltRadiusPx": 5`, `"startPx": 5, "boltRadiusPx": 5`, []string{`"ranged"`, "startPx"}},
 		{"distance that the script keeps", `"reachPx": 34`, `"keepAwayPx": 5, "reachPx": 34`, []string{`"melee"`, "keepAwayPx"}},
 		{"damage of a set", `"reachPx": 34`, `"damage": 5, "reachPx": 34`, []string{`"melee"`, "damage"}},
-		{"no damage", `"damage": 35, `, ``, []string{`"longsword"`, "damage"}},
+		{"no damage", `"damage": {"min": 34, "max": 56}, `, ``, []string{`"longsword"`, "damage"}},
+		{"a single damage", `{"min": 34, "max": 56}`, `34`, []string{"damage"}},
+		{"least damage of 0", `"min": 34`, `"min": 0`, []string{`"longsword"`, "min"}},
+		{"least damage below 0", `"min": 34`, `"min": -3`, []string{`"longsword"`, "min"}},
+		{"no least damage", `"min": 34, `, ``, []string{`"longsword"`, "min"}},
+		{"most damage under the least", `"max": 56`, `"max": 33`, []string{`"longsword"`, "max"}},
+		{"no most damage", `, "max": 56`, ``, []string{`"longsword"`, "max"}},
 		{"no stamina", `, "stamina": 12`, ``, []string{`"bow"`, "stamina"}},
+		{"primary with another mechanic", `"windupMs": 240`, `"mechanic": "shot", "windupMs": 240`, []string{`"longsword"`, `"shot"`, `"sweep"`}},
+		{"primary with the numbers of another mechanic", `"windupMs": 240`, `"boltRangePx": 300, "windupMs": 240`, []string{`"longsword"`, "boltRangePx"}},
+		{"primary with a damage", `"windupMs": 240`, `"damage": 5, "windupMs": 240`, []string{`"longsword"`, "damage"}},
+		{"primary with a distance of the script", `"windupMs": 240`, `"startPx": 5, "windupMs": 240`, []string{`"longsword"`, "startPx"}},
+		{"primary with a misspelt number", `"windupMs": 240`, `"windup": 240`, []string{`"longsword"`, "windup"}},
+		{"primary with no time", `"windupMs": 240`, `"windupMs": 0`, []string{`"longsword"`, "windupMs"}},
+		{"primary with a reach below 0", `"reachPx": 60`, `"reachPx": -1`, []string{`"greatsword"`, "reachPx"}},
 		{"no name", `"name": "Bow", `, ``, []string{`"bow"`, "name"}},
 		{"no cell", `"cell": "W", `, ``, []string{`"bow"`, "cell"}},
 		{"cell of an enemy", `"cell": "W"`, `"cell": "A"`, []string{`"bow"`, "cell"}},
@@ -270,7 +282,7 @@ func TestEnemy_ShotFromAfar_ChasesShooter(t *testing.T) {
 	enemy = room.enemy(0)
 	room.settle(enemy, 300, 400)
 	room.put(hero, 640, 400)
-	room.apply(room.rules.loose(aimed(hero, math.Pi), &Bow.Primary)[0])
+	room.apply(room.rules.loose(aimed(hero, math.Pi), attackOf(Bow))[0])
 	room.leave("ann")
 	if room.run(2 * time.Second); enemy.health != Skeleton.MaxHealth-15 || enemy.x != 300 {
 		t.Errorf("the enemy has health %d and is at x = %v, want hit and at home", enemy.health, enemy.x)

@@ -32,7 +32,7 @@ game. What is the quest's own is its adapter and the opponents of its environmen
 [kinds.json](../../../backend/pkg/quest/kinds.json) and
 [items.json](../../../backend/pkg/quest/items.json), because the bot2 package is installed without the
 backend. A unit test compares them. `HERO.attack` is that of the [sword](../backend/items.md), the default
-weapon in `items.json`: the heroes of the party pick nothing up. A [boss](../backend/boss.md) has a list `attacks` in place of one `attack`:
+weapon in `items.json`, with the numbers of its `primary` if it has one and the mean of its damage, 25 (`_default_attack()`): the heroes of the party pick nothing up. A [boss](../backend/boss.md) has a list `attacks` in place of one `attack`:
 `Kind.attacks` has them all, `Kind.attack` the first, and `attack_with()` the one that the state key `atk` names. A hero of the party steps aside from that one.
 
 ## Rooms and the learner

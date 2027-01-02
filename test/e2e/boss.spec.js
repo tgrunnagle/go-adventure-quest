@@ -12,7 +12,7 @@ const FIRE = { x: 870, y: 800 };
 // The way into the hall, which begins at y = 940, is from x = 900 to 980
 const DOOR = { x: 940, y: 860 };
 const HALL_TOP = 940;
-const SWORD_DAMAGE = 25;
+const MOST_SWORD_DAMAGE = 28;
 // Of the main quest (see backend/pkg/quest/story.json)
 const LAST_WORDS = 'Then you hold it.';
 const GOAL = 'Cross the Moor and end what stirs in the Crypt';
@@ -165,7 +165,7 @@ test('AC1.1, AC2.1: two players beat the Warden, and one takes and swings its gr
     // fell with those of either: without them it would have fallen by less
     const fell = shown.reduce((sum, health, i) => sum + Math.max(0, (shown[i - 1] ?? 1000) - health), 0);
     const dealt = blows.reduce((sum, { damage }) => sum + damage, 0);
-    expect(fell, `of ${dealt} dealt`).toBeGreaterThanOrEqual(dealt - 2 * SWORD_DAMAGE);
+    expect(fell, `of ${dealt} dealt`).toBeGreaterThanOrEqual(dealt - 2 * MOST_SWORD_DAMAGE);
     for (const name of ['Alice', 'Bob']) {
       expect(blows.filter(({ by }) => by === name).length, `blows of ${name}`).toBeGreaterThan(3);
       expect(harm).toEqual(expect.arrayContaining([`${name} sweep`, `${name} charge`]));
