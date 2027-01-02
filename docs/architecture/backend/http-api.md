@@ -33,7 +33,7 @@ Handlers: [http_handlers.go](../../../backend/pkg/engine/server/http_handlers.go
 |----------|--------|---------|---------|
 | `/health` | GET | `HandleHealth` | Health check: `{status: "ok", timestamp}` |
 | `/ws` | GET | `HandleWebSocket` | WebSocket upgrade |
-| `/api/maps` | GET | `HandleGetMaps` | List available maps: `{maps: [{type, name, game, theme, layout, canvas_size_x, canvas_size_y}]}` (`MapInfo`), by the `order` of each map, `game` being the game's name, whose size keys are the only snake_case keys of the API (see [Maps](maps.md#maps)) |
+| `/api/maps` | GET | `HandleGetMaps` | List available maps: `{maps: [{type, name, game, theme, layout, fires, canvas_size_x, canvas_size_y}]}` (`MapInfo`), by the `order` of each map, `fires` being the `id` and the `name` of each [checkpoint](maps.md#fires) in the order of the file, `game` being the game's name, whose size keys are the only snake_case keys of the API (see [Maps](maps.md#maps)) |
 | `/api/botModels` | GET | `HandleGetBotModels` | List the models that bot players can play, from the Bot Service |
 | `/api/createGame` | POST | `HandleCreateGame` | Create new room (see Creating and joining below) |
 | `/api/joinGame` | POST | `HandleJoinGame` | Join existing room (see Creating and joining below) |

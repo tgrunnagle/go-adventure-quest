@@ -41,6 +41,13 @@ export const joinGame = async ({ playerName, roomCode, roomPassword }) => {
   return response.data;
 };
 
+// The maps of the server, in the order of the zones, each with its fires: [{ type, name, fires: [{ id, name }] }]
+export const getMaps = async () => {
+  const response = await api.get('/api/maps');
+  if (!Array.isArray(response.data.maps)) throw new Error('The list of maps is missing');
+  return response.data.maps;
+};
+
 // Adding a bot may take the backend 12 s, longer than the client's usual timeout
 export const ADD_BOT_TIMEOUT_MS = 15000;
 

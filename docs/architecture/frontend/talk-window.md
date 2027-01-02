@@ -29,6 +29,7 @@ not know whether a wall is between the two; then the server ignores the action.
 | `name` | The name of the NPC |
 | `text` | The line |
 | `choices` | `{id, text}` of each choice, in order |
+| `got` | What the choice before gave the hero, as `{xp, weapon}` with the name of the weapon, or null. 0 and null for what it did not give |
 | `selected` | The place of the choice that the controller is at, or null. A line that comes while the player aims with the mouse has none until the D-pad is pressed up or down, or A. A selection that is there stays when the player goes on to the mouse |
 
 `setTalk()` tells the page of each change with `onTalkChange`. Each line starts with `selected` at its first choice if the
@@ -54,8 +55,8 @@ a conversation.
 ## The window
 
 [TalkWindow](../../../frontend/src/components/TalkWindow.js) is at the bottom right of the overlay, beside the two who talk, who are in the
-middle. It can be open beside the menu or a window of the hero. It has the name, the line, a button for each choice with its key, and **Leave (Esc)**. The button of the
+middle. It can be open beside the menu or a window of the hero. It has the name, the line, what the hero got ("You got: 150 experience, Longsword"), a button for each choice with its key, and **Leave (Esc)**. The button of the
 selected choice has a frame and `aria-current`. As the [other windows](react-app.md#overlay-and-menu), it is not modal, and a click in it is no attack.
 
 `TalkWindow` is rendered without a conversation too: then it has only an empty region with `aria-live="polite"`, which cannot be
-seen. Each new line goes into it, with the name, so a screen reader reads it out.
+seen. Each new line goes into it, with the name and what the hero got, so a screen reader reads it out.

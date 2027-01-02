@@ -9,7 +9,8 @@
 > [`frontend/public/Aim.js`](../../../frontend/public/Aim.js)
 >
 > **Related**: [Game engine and state](engine.md), [Prediction of the own hero](prediction.md), [API client and WebSocket
-> communication](protocol.md), [Talk window](talk-window.md)
+> communication](protocol.md), [Talk window](talk-window.md),
+> [Travel window](travel-window.md)
 
 ## Input handling ([GameModule.js](../../../frontend/public/GameModule.js))
 
@@ -82,6 +83,8 @@ while they are held, and under the same conditions as those of items.
 
 **Zone map.** `toggleZoneMap()`, on M under the same conditions as the keys of items, opens and closes the
 [zone map](react-app.md#zone-map), also for a spectator and a dead hero. `animate()` draws it with `drawZoneMap()`.
+
+**Travel.** T, under the same conditions as the keys of items, calls `toggleTravel()`, which opens and closes the [window with the fires](travel-window.md) while the hero is beside one. No control of a controller does it.
 
 **Lock.** Z, under the same conditions as the keys of items, calls `switchLock()`, which locks the aim on an enemy, changes to another
 one or ends the lock (see The lock below). It sends nothing. A dead hero and a spectator lock nobody. No control of a controller does it.

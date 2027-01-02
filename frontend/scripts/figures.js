@@ -438,11 +438,99 @@ const HANGED_MAN_MODEL = [
     ...[[-3.6, 41.7], [-2.6, 41], [-1.6, 40.9], [-0.6, 41.1]].map(([r, u]) => ball('mouth', [4.9, r, u], [0.9, 0.8, 0.6])),
 ];
 
+// The smith: bare arms, a leather apron over a grey dress, red hair in a knot, and a hammer
+const ILSE = {
+    dress: cloth('#93a0ae', '#5b6673', '#323942'),
+    apron: cloth('#a87a54', '#6f4c33', '#3d2a1e'),
+    hair: cloth('#d0774a', '#96492d', '#542a20'),
+    skin: cloth('#ecc9a8', '#bd9276', '#6d5148'),
+    wood: RUST,
+    iron: IRON,
+    eye: { glow: '#12141a' },
+};
+const ILSE_MODEL = [
+    limb('dress', [0, 0, 18], [0, 0, 4], 4.8, 7, {
+        cut: ([, , u]) => u < 0, paint: ([f, r, u]) => (f > 1 && Math.abs(r) < 4.4 && u > 3 ? 'apron' : null),
+    }),
+    ball('dress', [-0.2, 0, 18.2], [5, 6.8, 4], { paint: ([f, r]) => (f > 2 && Math.abs(r) < 3 ? 'apron' : null) }),
+    ...arms('skin', 'skin', { step: 0, shoulder: [0, 6.6, 18], at: [4.4, 7.4, 12.6], swing: 0, radius: 2 }),
+    ball('skin', [0.8, 0, 24.6], [4.1, 4.2, 4.3]),
+    ball('hair', [0, 0, 26], [4.5, 4.7, 3.8], { cut: ([f, r, u]) => f > 1.5 && Math.abs(r) < 3.2 && u < 27.4 }),
+    ball('hair', [-1.4, 0, 30.2], [2.3, 2.3, 2]),
+    ...eyes(4.5, 1.7, 24.4),
+    limb('wood', [5, -7.6, 12], [5, -8.4, 3.6], 0.9),
+    limb('iron', [5, -5.6, 3.4], [5, -11, 3.4], 2.1),
+];
+
+// The peddler: thin, in a patched coat of many colours and a tall hat that leans, with his hands held out
+const PEDDLER = {
+    coat: cloth('#8fb0a8', '#4f746d', '#2c403f'),
+    patch: cloth('#e0b45c', '#a57a31', '#5c431f'),
+    hat: cloth('#a884ae', '#69496f', '#3a293f'),
+    band: cloth('#e0b45c', '#a57a31', '#5c431f'),
+    boot: cloth('#7d6a58', '#4c4038', '#2a2422'),
+    moustache: cloth('#b0a493', '#756a5d', '#433c35'),
+    skin: cloth('#ecc9a8', '#bd9276', '#6d5148'),
+    eye: { glow: '#12141a' },
+};
+const PEDDLER_MODEL = [
+    ...legs('boot', 'boot', { step: 0, apart: 2.8, reach: 0.6, radius: 1.8 }),
+    limb('coat', [0, 0, 18], [0, 0, 7], 4.4, 6.2, {
+        cut: ([, , u]) => u < 4.6,
+        paint: ([, r, u]) => ((r > 1.4 && r < 4.4 && u > 9 && u < 12.4) || (r < -2 && u > 5.4 && u < 8.4) ? 'patch' : null),
+    }),
+    ball('coat', [-0.2, 0, 18], [4.6, 6, 3.6]),
+    ...[1, -1].flatMap(side => [
+        limb('coat', [0, side * 5.6, 18.4], [1.4, side * 9.4, 14.4], 2, 1.8),
+        limb('coat', [1.4, side * 9.4, 14.4], [4, side * 12, 18], 1.8, 1.6),
+        ball('skin', [4.6, side * 12.8, 19.4], [1.7, 1.7, 1.7]),
+    ]),
+    ball('skin', [0.8, 0, 23.8], [3.8, 3.8, 4.2]),
+    ball('skin', [4.8, 0, 23.4], [1.3, 1, 1]),
+    ...[1, -1].map(side => limb('moustache', [4.4, side * 0.6, 21.8], [3.6, side * 3.6, 22.4], 1, 0.6)),
+    ...eyes(4.3, 1.7, 24.8),
+    ball('hat', [0.4, 0, 27], [5.8, 6, 1.2]),
+    limb('hat', [0.2, 0, 28], [-0.6, -1.8, 33.4], 3.6, 3, { paint: ([, , u]) => (u < 29.6 ? 'band' : null) }),
+];
+
+// His cart, on its side: the bed stands up, one wheel is still on it and the other lies in front, among pots and a ribbon
+const CART = {
+    wood: cloth('#b48a62', '#775638', '#402d20'),
+    pale: cloth('#d0ab7c', '#94704a', '#523c29'),
+    iron: IRON,
+    cloth: cloth('#e2d6bd', '#b0a288', '#665c4d'),
+    pot: cloth('#cf8660', '#964f36', '#532c22'),
+    ribbon: cloth('#e0708a', '#a23c56', '#5a2433'),
+};
+// What is left out of a disc for it to be a wheel: all but the rim, the hub and six spokes. x and y are from its middle
+const isBetweenSpokes = (x, y, radius) => {
+    const off = Math.hypot(x, y);
+    return off < radius * 0.72 && off > radius * 0.24 && Math.abs(Math.sin(3 * Math.atan2(y, x))) * off > 1.9;
+};
+const CART_MODEL = [
+    ...[3, 7.4, 11.8, 16.2, 20.6].map((u, i) => limb(i % 2 ? 'pale' : 'wood', [-13, -16, u], [-13, i === 4 ? 9 : 18, u], 2.2)),
+    ...[-14, 0, 14].map(r => limb('wood', [-10.6, r, 2], [-10.6, r, 20], 1.3)),
+    limb('wood', [-12, -16, 6], [-4, -29, 1.6], 1.4),
+    limb('wood', [-12, -16, 17], [-6, -30, 12], 1.4),
+    limb('iron', [-11, 12, 12], [-5, 12, 12], 1.2),
+    ball('wood', [-5, 12, 12], [1.5, 10.4, 10.4], { cut: ([, r, u]) => isBetweenSpokes(r - 12, u - 12, 10.4) }),
+    ball('wood', [1, -15, 1.6], [9, 9, 1.6], { cut: ([f, r]) => isBetweenSpokes(f - 1, r + 15, 9) }),
+    ball('cloth', [-6, -3, 1.6], [6, 7, 4]),
+    ball('pot', [3, 4, 3], [3.4, 3.4, 3.2]),
+    ball('pot', [3, 4, 6.2], [2.2, 2.2, 1]),
+    ball('pot', [5, 13, 2.2], [2.6, 3.4, 2.6]),
+    limb('ribbon', [0, -4, 1], [4, -1, 0.8], 0.9),
+    limb('ribbon', [4, -1, 0.8], [8, -4, 0.8], 0.9),
+];
+
 // The NPCs, by the names of their frames, each in the one pose in which it stands
 const NPCS = {
     maren: { materials: MAREN, model: MAREN_MODEL, pose: 'Down' },
     tobb: { materials: TOBB, model: TOBB_MODEL, pose: 'Down' },
     hangedMan: { materials: HANGED_MAN, model: HANGED_MAN_MODEL, pose: 'Down' },
+    ilse: { materials: ILSE, model: ILSE_MODEL, pose: 'Down' },
+    peddler: { materials: PEDDLER, model: PEDDLER_MODEL, pose: 'Down' },
+    cart: { materials: CART, model: CART_MODEL, pose: 'Down' },
 };
 const drawNPC = (name, { w: width, h: height }) => {
     const { materials, model, pose } = NPCS[name];

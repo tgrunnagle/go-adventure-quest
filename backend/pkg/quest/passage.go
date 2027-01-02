@@ -49,6 +49,8 @@ type luggage struct {
 	hasPressedGuard bool
 	guardPressedAgo time.Duration
 	dir, aim        float64
+	// travelsAgainIn is how long it cannot travel yet
+	travelsAgainIn time.Duration
 }
 
 // packedDelay is an inputDelay with how long ago its input came.
@@ -67,7 +69,7 @@ func (a *Actor) pack() luggage {
 		isDead: a.dead, stats: a.stats, inputs: a.inputs, delays: delays, cooldowns: a.cooldownsLeft(), health: a.health,
 		stamina: a.stamina(), staminaBackIn: max(0, a.staminaBackFrom.Sub(now)), mana: a.mana(),
 		guardBroken: a.guardBroken, hasPressedGuard: !a.guardPressedAt.IsZero(), guardPressedAgo: now.Sub(a.guardPressedAt),
-		dir: a.dir, aim: a.aim,
+		dir: a.dir, aim: a.aim, travelsAgainIn: max(0, a.travels.againFrom.Sub(now)),
 	}
 }
 
@@ -80,6 +82,7 @@ func (a *Actor) unpack(had luggage) {
 		a.delays = append(a.delays, d.inputDelay)
 	}
 	a.goOnCoolingDown(had.cooldowns, 0)
+	a.travels.againFrom = now.Add(had.travelsAgainIn)
 	if had.isDead {
 		return
 	}
@@ -119,14 +122,11 @@ func (r *rules) passageBetween(fromX, fromY, toX, toY float64) *Passage {
 	return nil
 }
 
-// departures returns the heroes that go into another zone now. Of the living, those are the ones that touch a passage,
-// or did on their way in this tick, which is long when the server was slow. One that has come through a passage has to
-// get off all of them first. Of the dead, those are the ones whose time has come and whose checkpoint is in another
-// zone. If the room does not let a hero go, it is due in the next tick again.
+// departures returns the heroes that go into another zone now. Of the living, those are the ones that travel to a fire
+// there, and the ones that touch a passage, or did on their way in this tick, which is long when the server was slow. One
+// that has come through a passage has to get off all of them first. Of the dead, those are the ones whose time has come
+// and whose checkpoint is in another zone. If the room does not let a hero go, it is due in the next tick again.
 func (r *rules) departures() []engine.Departure {
-	if len(r.passages) == 0 {
-		return nil
-	}
 	var departures []engine.Departure
 	for _, a := range r.actors {
 		if a.brain != nil {
@@ -136,6 +136,11 @@ func (r *rules) departures() []engine.Departure {
 			if home := r.homeZone(a); home != r.room.Map().GetType() && r.isDue(a, r.lastTick) {
 				departures = append(departures, engine.Departure{PlayerID: a.GetID(), To: home, Luggage: a.pack()})
 			}
+			continue
+		}
+		if a.travels.isLeaving {
+			a.travels.againFrom = r.lastTick.Add(TravelEvery)
+			departures = append(departures, engine.Departure{PlayerID: a.GetID(), To: a.checkpoint.zone, Luggage: a.pack()})
 			continue
 		}
 		if a.onPassage {

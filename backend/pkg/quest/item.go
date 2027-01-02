@@ -1,7 +1,6 @@
 package quest
 
 import (
-	"fmt"
 	"slices"
 
 	"go-ws-server/pkg/engine"
@@ -11,9 +10,9 @@ import (
 	"go-ws-server/pkg/engine/geo"
 )
 
-// Item is a weapon that lies on the ground or that one hero holds. A map brings it, or a boss leaves it (see
-// leaveItem), and from then on it is in one zone of the world, on the ground or with a hero, or saved for the
-// username of one, so none is ever lost.
+// Item is a weapon that lies on the ground or that one hero holds. A map brings it, a boss leaves it (see
+// leaveItem), or a hero gets it as a reward (see note), and from then on it is in one zone of the world, on the
+// ground or with a hero, or saved for the username of one, so none is ever lost.
 type Item struct {
 	*game_objects.BaseGameObject
 	weapon *Weapon
@@ -90,7 +89,7 @@ func (r *rules) placeItems() {
 // markID returns the ID of the object of a kind, such as an item, that a map has at a mark. No two maps of a world
 // give the same.
 func markID(gameMap game_maps.Map, kind string, mark game_maps.Mark) string {
-	return fmt.Sprintf("%s-%s%d-%d", kind, gameMap.GetIDPrefix(), mark.Column, mark.Row)
+	return game_maps.MarkID(kind, gameMap.GetIDPrefix(), mark.Column, mark.Row)
 }
 
 // applyItemAction does what a hero wants with an item, if anything, unless it cannot.

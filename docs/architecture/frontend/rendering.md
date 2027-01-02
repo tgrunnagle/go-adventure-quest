@@ -123,7 +123,7 @@ effects](effects.md#kill-effects-killeffectsjs)).
    together, by `x + y` of their places, so that what is nearer to the viewer covers what is behind it (`render()`); then what is over
    everything, such as names and health bars
    (`renderOver()`). After that come the name and key of the item that the player can pick up, and
-   those of the [NPC](talk-window.md#the-prompt) that it can talk to
+   those of the [NPC](talk-window.md#the-prompt) that it can talk to, and the key at the [fire](travel-window.md#the-prompt) from which it can travel
 3. Render the animations
 4. Draw the player's HUD, with the bar of its active skills beside it - bottom-left, and the health of a boss that fights - in the middle of the lower edge,
    above the height of that bar. All of it is above the [goal](effects.md#the-main-quest-storyjs), which is drawn first. Then the last words of a boss or a new goal

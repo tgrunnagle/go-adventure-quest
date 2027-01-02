@@ -1131,7 +1131,7 @@ func TestReset_ForgetsTheAway(t *testing.T) {
 	t.Parallel()
 	st := newGameSIEMTest(t, worldGame{maps: game_maps.NewCatalog(zoneFiles(false))})
 	created, yard := st.create(zonesRequest)
-	const yardFire, sword = "checkpoint-14-2", "item-4-4"
+	const sword = "item-4-4"
 	ann := st.connect(yard, created.PlayerID, created.PlayerToken)
 	ann.action(types.Action{Type: "pickup"})
 	roomState(t, yard, sword, quest.StateOwner, created.PlayerID)
@@ -1177,7 +1177,7 @@ func TestWorld_ZonesSleepAndWake(t *testing.T) {
 	first := startWorldServer(t, zonesGame(), database)
 	created, yard := first.create(zonesRequest)
 	field := zone(t, yard, "field")
-	const yardFire, sword, bow, fieldBow = "checkpoint-14-2", "item-4-4", "item-4-6", "item-field-20-7"
+	const sword, bow, fieldBow = "item-4-4", "item-4-6", "item-field-20-7"
 	ann := first.connect(yard, created.PlayerID, created.PlayerToken)
 	// Ann drops the bow of the yard in the field, brings that of the field to the yard, and touches the fire of the yard
 	// with the longsword in hand

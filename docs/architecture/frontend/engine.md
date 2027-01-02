@@ -41,8 +41,9 @@ starts loading the sprite sheets (`sprites.load()`).
 - `settings` - The room's settings from the newest full update, null without any (a training room)
 - `inventory`, `heroSheet` - What the player's hero has to fight with, and its level, attributes and skills, null without a hero
 - `talk` - The line of the conversation that the hero is in, or null ([talk window](talk-window.md))
+- `travel` - The travels that the hero can begin from the fire beside it, as `{here, fires, isHunted}`, or null ([travel window](travel-window.md))
 - `openWindow` - The window that is open over the game: `menu` ([menu](react-app.md#overlay-and-menu)), `inventory`
-  ([inventory window](react-app.md#inventory-window)), `hero` ([hero window](react-app.md#hero-window)) or null, so one at most. `setOpenWindow()` tells React of a change
+  ([inventory window](react-app.md#inventory-window)), `hero` ([hero window](react-app.md#hero-window)), `travel` or null, so one at most. `setOpenWindow()` tells React of a change
 - `party`, `unmarked`, `zoneMapOpen`, `zoneMapCanvas` - The newest `Party` message (null in a training room), who of it has no
   mark on the [zone map](react-app.md#zone-map), whether its window is open, also beside `openWindow`, and its canvas while the page shows it
 - `sentSize` - The size that the page got in its address: the limit of the view (see [Camera](#camera-camerajs))

@@ -78,6 +78,10 @@ const (
 	StatePartMs = "partMs"
 	// StateCheckpoint is the ID of the checkpoint where a hero comes back to life, "" for the start
 	StateCheckpoint = "cp"
+	// StateFires are the IDs of the checkpoints that a hero has touched, in all zones (see Actor.firesText)
+	StateFires = "fires"
+	// StateHunted is whether an enemy has a hero as its target, so that it cannot travel
+	StateHunted = "hunted"
 	// StateWeapon is the weapon of a hero, as items.json names it, and StateEquipped the ID of the item
 	// that it is, "" for the default weapon
 	StateWeapon   = "wpn"
@@ -151,6 +155,7 @@ const (
 	EventUseSkillInput  game_objects.EventType = "use_skill_input"
 	EventAssignInput    game_objects.EventType = "assign_input"
 	EventTalkInput      game_objects.EventType = "talk_input"
+	EventTravelInput    game_objects.EventType = "travel_input"
 
 	// EventActorHit is a blow that hit: objectID, attackerID, damage, x and y
 	EventActorHit game_objects.EventType = "actor_hit"
@@ -229,6 +234,9 @@ const (
 	actionChoose = "choose"
 )
 
+// actionTravel is the type of the action that lets a hero travel to a fire that it has touched.
+const actionTravel = "travel"
+
 const (
 	// SightPx is how far away an enemy sees a hero that no wall hides
 	SightPx = 260.0
@@ -240,6 +248,9 @@ const (
 	forgetAfter = 3 * time.Second
 	// CheckpointTouchPx is how near to a checkpoint a hero has to be to touch it
 	CheckpointTouchPx = 36.0
+	// TravelEvery is how long after a hero has travelled it can do that again, so that no page can send two zones full
+	// updates all the time
+	TravelEvery = 3 * time.Second
 	// LeverTouchPx is how near to a lever a hero has to be to open its gate
 	LeverTouchPx = 36.0
 	// PassageTouchPx is how near to a passage a hero has to be to go through it

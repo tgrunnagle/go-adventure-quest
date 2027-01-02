@@ -73,6 +73,12 @@ type Actor struct {
 	// in the next tick (see npcs.go)
 	talk    *conversation
 	talksTo string
+	// answered is the ID of the choice that it has made since the last tick, or "", and leavesTalk whether it has left the
+	// conversation since
+	answered   string
+	leavesTalk bool
+	// facts are the IDs of what a hero remembers of conversations, in the order in which it got them
+	facts []string
 	// goal is where the main quest leads a hero next, or "" in a training room
 	goal string
 	// intn draws a number in [0, n) from the random source of the room, for a hero (engine.Room.Intn)
@@ -107,6 +113,11 @@ type Actor struct {
 
 	// checkpoint is where a hero comes back to life, or nil for the start of the world. It may be in another zone
 	checkpoint *Checkpoint
+	// fires are all checkpoints that a hero has touched, also in other zones, in the order in which it first did. Its
+	// checkpoint is among them
+	fires []fire
+	// travels are those between its fires (see travel.go)
+	travels travels
 	// xp is the experience of a hero in all, from which its level follows (see progression.go)
 	xp int
 	// spent are the attribute points of a hero that it has spent, by the places of the attributes in the file, and
@@ -245,6 +256,7 @@ func (a *Actor) die() {
 	a.stop()
 	a.endTalk()
 	a.itemAction = nil
+	a.travels.to, a.travels.isLeaving = "", false
 }
 
 // stop ends an attack, a roll or a stagger, lowers the guard, and forgets the press of an attack, a skill or
@@ -310,6 +322,8 @@ func (a *Actor) publish(items []*Item) bool {
 			next[StateGoal] = a.goal
 		}
 		next[StateCheckpoint] = checkpoint
+		next[StateFires] = a.firesText()
+		next[StateHunted] = a.travels.isHunted
 		next[StateWeapon] = a.weapon().ID
 		next[StateEquipped] = ""
 		if a.equipped != nil {
@@ -350,7 +364,7 @@ func (a *Actor) GetBoundingShape() geo.Shape {
 
 // GetEventTypes returns the inputs, which heroes and enemies take alike.
 func (a *Actor) GetEventTypes() []game_objects.EventType {
-	return []game_objects.EventType{EventMoveInput, EventTurnInput, EventAttackInput, EventInputReleased, EventItemInput, EventDodgeInput, EventGuardInput, EventAttributeInput, EventSkillInput, EventUseSkillInput, EventAssignInput, EventTalkInput}
+	return []game_objects.EventType{EventMoveInput, EventTurnInput, EventAttackInput, EventInputReleased, EventItemInput, EventDodgeInput, EventGuardInput, EventAttributeInput, EventSkillInput, EventUseSkillInput, EventAssignInput, EventTalkInput, EventTravelInput}
 }
 
 // Handle notes an input of the hero's player, or of whoever controls the enemy, or does it at once. It shows in the
@@ -405,6 +419,13 @@ func (a *Actor) Handle(event *game_objects.GameEvent, _ []game_objects.GameObjec
 			} else {
 				a.noteTalk(target)
 			}
+		}
+		return unchanged
+	}
+	if event.EventType == EventTravelInput {
+		// Nor do enemies travel
+		if a.brain == nil && !a.dead {
+			a.noteTravel(event)
 		}
 		return unchanged
 	}

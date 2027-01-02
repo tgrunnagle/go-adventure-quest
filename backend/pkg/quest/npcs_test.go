@@ -18,7 +18,7 @@ import (
 )
 
 // An NPC in the cell with the middle (410, 410), to whose first line there are three answers.
-const guideNPC = `[{"id": "guide", "name": "Guide", "look": "maren", "cell": {"x": 20, "y": 20}, "starts": ["hello"], "lines": [
+const guideNPC = `[{"id": "guide", "name": "Guide", "look": "maren", "cell": {"x": 20, "y": 20}, "starts": [{"line": "hello"}], "lines": [
 	{"id": "hello", "text": "Hello.", "choices": [{"text": "On", "to": "more"}, {"text": "Again", "to": "hello"}, {"text": "Bye"}]},
 	{"id": "more", "text": "More.", "choices": [{"text": "Back", "to": "hello"}, {"text": "Bye"}]}]}]`
 
@@ -53,12 +53,12 @@ func (r *testRoom) choose(hero *Actor, choiceID string) {
 }
 
 // lineOf returns the text of the line that clients get of the conversation of a hero, or "" without one.
-func lineOf(t *testing.T, hero *Actor) string {
+func lineOf(t testing.TB, hero *Actor) string {
 	t.Helper()
 	return talkOf(t, hero).Text
 }
 
-func talkOf(t *testing.T, hero *Actor) talkState {
+func talkOf(t testing.TB, hero *Actor) talkState {
 	t.Helper()
 	text, isText := "", false
 	if value, exists := hero.GetStateValue(StateTalk); exists {
@@ -120,42 +120,51 @@ func TestTalk_Branches(t *testing.T) {
 					lines[line.ID] = line
 				}
 
-				// shows fails the test unless the hero has a line with the choices of the file
-				shows := func(what string, line lineEntry) {
-					t.Helper()
-					got := talkOf(t, hero)
-					if got.NPC != npc.GetID() || got.Text != line.Text || len(got.Choices) != len(line.Choices) {
-						t.Fatalf("%s: the hero has %+v, want the line %q of %s", what, got, line.ID, npc.GetID())
-					}
-					for j, choice := range got.Choices {
-						if choice.Text != line.Choices[j].Text {
-							t.Errorf("%s: choice %d is %q, want %q", what, j+1, choice.Text, line.Choices[j].Text)
+				// meet makes some conditions hold, and no other that asks for a fact or the fall of a boss
+				meet := func(conditions []condition) {
+					hero.facts, room.rules.bossesLeft = nil, nil
+					for _, c := range conditions {
+						if c.Fact != "" {
+							hero.facts = append(hero.facts, c.Fact)
+						}
+						if c.Fallen != "" {
+							room.rules.bossesLeft = append(room.rules.bossesLeft, c.Fallen)
 						}
 					}
 				}
-				// pick picks a choice of the line that the hero has
-				pick := func(j int) {
-					room.choose(hero, talkOf(t, hero).Choices[j].ID)
-					room.run(tick)
-				}
-				// begin talks to the NPC and picks choices in order, as often as it is called
-				begin := func(picks []int) {
+				// shows fails the test unless the hero has a line with the choices of the file whose conditions hold
+				shows := func(what string, line lineEntry) {
 					t.Helper()
-					room.talk(hero, npc.GetID())
-					room.run(tick)
-					shows("at the start", lines[entry.Starts[0]])
-					for _, j := range picks {
-						pick(j)
+					var want []string
+					for _, choice := range line.Choices {
+						if room.rules.holdAll(choice.If, hero) {
+							want = append(want, choice.Text)
+						}
+					}
+					got := talkOf(t, hero)
+					var texts []string
+					for _, choice := range got.Choices {
+						texts = append(texts, choice.Text)
+					}
+					if got.NPC != npc.GetID() || got.Text != line.Text || !slices.Equal(texts, want) {
+						t.Fatalf("%s: the hero has %+v, want the line %q of %s with %q", what, got, line.ID, npc.GetID(), want)
 					}
 				}
 
-				// ways are the choices that lead to each line from the start
-				ways := map[string][]int{entry.Starts[0]: {}}
-				for next := []string{entry.Starts[0]}; len(next) > 0; next = next[1:] {
-					for j, choice := range lines[next[0]].Choices {
-						begin(ways[next[0]])
-						shows("on the way", lines[next[0]])
-						pick(j)
+				for _, start := range entry.Starts {
+					meet(start.If)
+					room.talk(hero, npc.GetID())
+					room.run(tick)
+					shows("at the start", lines[start.Line])
+				}
+				for _, line := range entry.Lines {
+					for j, choice := range line.Choices {
+						meet(choice.If)
+						room.rules.say(hero, npc, line, nil)
+						room.run(tick)
+						shows("before "+choice.Text, line)
+						room.choose(hero, fmt.Sprintf("%s.%s.%d", npc.GetID(), line.ID, j+1))
+						room.run(tick)
 						if choice.To == nil {
 							if state, _ := hero.GetStateValue(StateTalk); state != "" {
 								t.Errorf("after %q, which ends the conversation, the hero has %v", choice.Text, state)
@@ -163,14 +172,7 @@ func TestTalk_Branches(t *testing.T) {
 							continue
 						}
 						shows("after "+choice.Text, lines[*choice.To])
-						if _, isKnown := ways[*choice.To]; !isKnown {
-							ways[*choice.To] = append(slices.Clone(ways[next[0]]), j)
-							next = append(next, *choice.To)
-						}
 					}
-				}
-				if len(ways) != len(entry.Lines) {
-					t.Errorf("the walk met %d lines, want all %d", len(ways), len(entry.Lines))
 				}
 			})
 		}
@@ -445,8 +447,8 @@ func TestParseNPCs(t *testing.T) {
 		return strings.Repeat(`{"text": "`+text+`"}, `, n-1) + `{"text": "` + text + `"}`
 	}
 	for name, tt := range map[string]struct{ old, new, want string }{
-		"a start that does not exist":  {`"starts": ["hello"]`, `"starts": ["hello", "nowhere"]`, `no line "nowhere"`},
-		"no start":                     {`"starts": ["hello"]`, `"starts": []`, "starts"},
+		"a start that does not exist":  {`"starts": [{"line": "hello"}]`, `"starts": [{"line": "hello", "if": [{"fallen": "warden"}]}, {"line": "nowhere"}]`, `no line "nowhere"`},
+		"no start":                     {`"starts": [{"line": "hello"}]`, `"starts": []`, "starts"},
 		"a to that does not exist":     {`"to": "more"`, `"to": "nowhere"`, `no line "nowhere"`},
 		"an empty to":                  {`"to": "more"`, `"to": ""`, `no line ""`},
 		"a line nothing leads to":      {`"to": "more"`, `"to": "hello"`, `line "more": nothing leads to it`},
@@ -529,13 +531,16 @@ func TestShippedNPCs(t *testing.T) {
 					}
 				}
 			}
-			start := slices.IndexFunc(entry.Lines, func(line lineEntry) bool { return line.ID == entry.Starts[0] })
+			if entry.Look == "cart" {
+				continue // Nobody who talks
+			}
+			start := slices.IndexFunc(entry.Lines, func(line lineEntry) bool { return line.ID == entry.Starts[0].Line })
 			if len(entry.Lines) < 6 || len(entry.Lines[start].Choices) < 2 {
 				t.Errorf("%s has %d lines and %d choices at the start, want at least 6 and 2", entry.Name, len(entry.Lines), len(entry.Lines[start].Choices))
 			}
 		}
 	}
-	if want := (map[game_maps.MapType][]string{MapVale: {"Maren", "Tobb"}, MapMoor: {"The Hanged Man"}}); !reflect.DeepEqual(names, want) {
+	if want := (map[game_maps.MapType][]string{MapVale: {"Maren", "Tobb", "Ilse"}, MapMoor: {"The Hanged Man", "The Peddler with No Cart", "A Broken Cart"}}); !reflect.DeepEqual(names, want) {
 		t.Errorf("the game has the NPCs %v, want %v", names, want)
 	}
 }

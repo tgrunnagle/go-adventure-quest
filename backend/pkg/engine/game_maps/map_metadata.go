@@ -40,6 +40,12 @@ type GateMetadata struct {
 	Boss string `json:"boss"`
 }
 
+// FireMetadata is the name of a checkpoint, which players read as a fire.
+type FireMetadata struct {
+	Cell LayoutIndex `json:"cell"`
+	Name string      `json:"name"`
+}
+
 // HallMetadata is a rectangle of cells of a map.
 type HallMetadata struct {
 	X      int `json:"x"`
@@ -69,6 +75,9 @@ type MapMetadata struct {
 	Passages []PassageMetadata `json:"passages"`
 	// Gates are closed when the map is new
 	Gates []GateMetadata `json:"gates"`
+	// Fires are the names of the checkpoints of the map, in the order in which clients list them. The game says which
+	// cells of the layout are checkpoints
+	Fires []FireMetadata `json:"fires"`
 	// Hall is the part of the map that its boss keeps to
 	Hall    *HallMetadata `json:"hall"`
 	MapType MapType       `json:"-"` // The name of the file, not read from it
@@ -89,4 +98,17 @@ func (m *MapMetadata) CanvasSizePx() (int, int) {
 
 func (s ViewSize) px() (int, int) {
 	return int(float64(s.X) * constants.BlockSizeUnitPixels), int(float64(s.Y) * constants.BlockSizeUnitPixels)
+}
+
+// objectIDPrefix returns what the IDs of the objects of the map have before their cell (see Map.GetIDPrefix).
+func (m *MapMetadata) objectIDPrefix() string {
+	if m.IDPrefix == "" {
+		return ""
+	}
+	return m.IDPrefix + "-"
+}
+
+// FireID returns the ID of the checkpoint that a name of the map is for.
+func (m *MapMetadata) FireID(fire FireMetadata) string {
+	return MarkID("checkpoint", m.objectIDPrefix(), fire.Cell.X, fire.Cell.Y)
 }
